@@ -46,6 +46,7 @@ pub(crate) fn fill_command(
         state.leader_points = unit.military_points as f32;
         state.leader_price = leader_threshold(leadership, unit.military_leaders) as f32;
         state.shaken = view.shaken.contains(&unit.id);
+        state.lost_leader = unit.lost_leader;
         if unit.holds_soldiers() {
             state.help_percent = view.lead_of(unit.id) * PERCENT;
             state.helpers = view

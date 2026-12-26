@@ -71,6 +71,13 @@ pub struct Headquarters {
 }
 
 impl OrderOfBattle {
+    /// Note that `unit`'s leader died in the post, or that somebody took it since.
+    pub fn mark_lost_leader(&mut self, unit: UnitId, lost: bool) {
+        if let Some(unit) = self.units.get_mut(&unit) {
+            unit.lost_leader = lost;
+        }
+    }
+
     /// The headquarters people asked of `band`'s levy row.
     pub fn headquarters_want_at(&self, band: BandId) -> u32 {
         self.units
@@ -535,6 +542,9 @@ fn overrun(world: &mut World, unit: UnitId, enemy: FactionId) {
         if let Some((id, leader)) = held {
             if crate::leaders::death_draw(map_seed ^ tick, id) < config.headquarters_leader_death {
                 registry.die(id);
+                world
+                    .resource_mut::<OrderOfBattle>()
+                    .mark_lost_leader(unit, true);
                 fate = format!(" leader={} name={leader}", id.0);
             } else {
                 registry.release(id);

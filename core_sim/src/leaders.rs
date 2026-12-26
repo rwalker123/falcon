@@ -754,14 +754,17 @@ fn band_of(
 /// **`assign_leader`**: put `leader` in `target`. The post's holder goes to the pool; a band post
 /// the leader leaves is taken by `fill` (who must be in the pool once the leader has moved, so the
 /// person just displaced is legal) and else by [`fill_band_post`]; a tribe whose leader leaves goes
-/// back to an acting one. Every post taken goes on the feed once, here. A refusal changes nothing.
+/// back to an acting one. `target` `None` is the pool, which only a unit's leader can be sent to:
+/// a band, a tribe and a city are never left without one. Every post taken goes on the feed once,
+/// here. A refusal changes nothing.
 pub fn assign_leader(
     world: &mut World,
     faction: FactionId,
     leader: LeaderId,
-    target: LeaderPost,
+    target: impl Into<Option<LeaderPost>>,
     fill: Option<LeaderId>,
 ) -> Result<(), LeaderRefusal> {
+    let target = target.into();
     crate::army::sync_order_of_battle_world(world);
     reconcile_world(world);
     let tick = world.resource::<SimulationTick>().0;
@@ -776,7 +779,17 @@ pub fn assign_leader(
 
     // The target, and who holds it now.
     let (place, displaced) = match target {
-        LeaderPost::Unit(unit) => {
+        None => match person.post {
+            Some(LeaderPost::Unit(_)) => (String::new(), None),
+            None => return refuse(format!("{} is already in the pool.", person.name)),
+            Some(_) => {
+                return refuse(format!(
+                    "{} leads there until somebody takes over; choose who.",
+                    person.name
+                ))
+            }
+        },
+        Some(LeaderPost::Unit(unit)) => {
             let Some(found) = world
                 .resource::<OrderOfBattle>()
                 .get(unit)
@@ -792,10 +805,10 @@ pub fn assign_leader(
             }
             (
                 crate::army::orders::describe(world, unit),
-                holder_of(world.resource::<LeaderRegistry>(), target),
+                holder_of(world.resource::<LeaderRegistry>(), LeaderPost::Unit(unit)),
             )
         }
-        LeaderPost::Band(band) => {
+        Some(LeaderPost::Band(band)) => {
             let Some((_, leadership, name)) = band_of(world, faction, band) else {
                 return refuse("That band is not one of your people's.");
             };
@@ -808,7 +821,7 @@ pub fn assign_leader(
             };
             (name, Some(holder.id))
         }
-        LeaderPost::Tribe(id) => {
+        Some(LeaderPost::Tribe(id)) => {
             let Some(tribe) = world
                 .resource::<TribeRegistry>()
                 .get(id)
@@ -822,7 +835,7 @@ pub fn assign_leader(
             )
         }
     };
-    if person.post == Some(target) {
+    if target.is_some() && person.post == target {
         return refuse(format!("{} already leads {place}.", person.name));
     }
     check_move(world, &person, target)?;
@@ -862,7 +875,7 @@ pub fn assign_leader(
             let mut replacement = world.resource::<LeaderRegistry>().get(fill).cloned();
             if let Some(replacement) = replacement.as_mut() {
                 replacement.post = None;
-                check_move(world, replacement, LeaderPost::Unit(unit))?;
+                check_move(world, replacement, Some(LeaderPost::Unit(unit)))?;
             }
         }
     }
@@ -872,10 +885,21 @@ pub fn assign_leader(
         .resource_mut::<LeaderRegistry>()
         .set_post(leader, None);
     match target {
-        LeaderPost::Unit(unit) => {
+        None => {
+            world
+                .resource_mut::<CommandEventLog>()
+                .push(CommandEventEntry::new(
+                    tick,
+                    CommandEventKind::LeaderPosted,
+                    faction,
+                    format!("{} is in the pool", person.name),
+                    Some(format!("leader={} name={}", leader.0, person.name)),
+                ));
+        }
+        Some(LeaderPost::Unit(unit)) => {
             seat_in_unit(world, unit, leader, tick);
         }
-        LeaderPost::Band(band) => {
+        Some(LeaderPost::Band(band)) => {
             let Some((entity, mut leadership, _)) = band_of(world, faction, band) else {
                 return refuse("That band is not one of your people's.");
             };
@@ -890,7 +914,7 @@ pub fn assign_leader(
                 .resource_mut::<CommandEventLog>()
                 .push(band_posted_entry(tick, faction, band, &taken));
         }
-        LeaderPost::Tribe(id) => {
+        Some(LeaderPost::Tribe(id)) => {
             world.resource_scope(|world, mut tribes: Mut<TribeRegistry>| {
                 if let Some(tribe) = tribes.get_mut(id) {
                     let mut registry = world.resource_mut::<LeaderRegistry>();
@@ -981,16 +1005,20 @@ fn unit_walking(world: &World, standing: &Standing, unit: UnitId) -> bool {
     }
 }
 
-/// **Whether `person` can go from where they are to `target`**: word of a new post does not travel,
+/// **Whether `person` can go from where they are to `target`** (`None` = the pool): word of a new post does not travel,
 /// so a unit away from its people's camps is taken only by a leader standing with it, and a leader
 /// out with a unit stays with it.
-fn check_move(world: &mut World, person: &Leader, target: LeaderPost) -> Result<(), LeaderRefusal> {
+fn check_move(
+    world: &mut World,
+    person: &Leader,
+    target: Option<LeaderPost>,
+) -> Result<(), LeaderRefusal> {
     let present = match person.post {
         Some(LeaderPost::Unit(unit)) => Some(unit),
         _ => None,
     };
     let taken = match target {
-        LeaderPost::Unit(unit) => Some(unit),
+        Some(LeaderPost::Unit(unit)) => Some(unit),
         _ => None,
     };
     if present.is_none() && taken.is_none() {
@@ -1032,7 +1060,7 @@ fn check_move(world: &mut World, person: &Leader, target: LeaderPost) -> Result<
         })
     });
     if out && !beside {
-        return refuse(format!("{} is out with another unit.", person.name));
+        return refuse(format!("{} is out with their unit.", person.name));
     }
     let reachable = taken_at.is_none_or(|at| standing.is_camp_of(person.faction, at));
     if !reachable && !beside {
@@ -1050,6 +1078,9 @@ fn seat_in_unit(world: &mut World, unit: UnitId, id: LeaderId, turn: u64) {
         .resource::<OrderOfBattle>()
         .get(unit)
         .and_then(|u| u.band.or_else(|| u.headquarters.as_ref().map(|h| h.band)));
+    world
+        .resource_mut::<OrderOfBattle>()
+        .mark_lost_leader(unit, false);
     let mut registry = world.resource_mut::<LeaderRegistry>();
     registry.vacate(LeaderPost::Unit(unit), id);
     registry.set_post(id, Some(LeaderPost::Unit(unit)));

@@ -8312,7 +8312,8 @@ fn handle_tribe_order(
     }
 }
 
-/// **`assign_leader`** (#956): put a leader in a band's or a tribe's post
+/// **`assign_leader`** (#956): put a leader in a band's, a tribe's or a unit's post, or a
+/// unit's leader in the pool
 /// (`core_sim::leaders::assign_leader`, which writes the feed's lines). A refusal goes out as a command
 /// failure carrying its sentence, and changes nothing.
 fn handle_assign_leader(
@@ -8324,9 +8325,12 @@ fn handle_assign_leader(
 ) {
     use core_sim::{leaders::assign_leader, LeaderId, LeaderPost, TribeId};
     let post = match target {
-        sim_runtime::LeaderPostTarget::Band(band) => LeaderPost::Band(BandId(band)),
-        sim_runtime::LeaderPostTarget::Tribe(tribe) => LeaderPost::Tribe(TribeId(tribe)),
-        sim_runtime::LeaderPostTarget::Unit(unit) => LeaderPost::Unit(core_sim::army::UnitId(unit)),
+        sim_runtime::LeaderPostTarget::Band(band) => Some(LeaderPost::Band(BandId(band))),
+        sim_runtime::LeaderPostTarget::Tribe(tribe) => Some(LeaderPost::Tribe(TribeId(tribe))),
+        sim_runtime::LeaderPostTarget::Unit(unit) => {
+            Some(LeaderPost::Unit(core_sim::army::UnitId(unit)))
+        }
+        sim_runtime::LeaderPostTarget::Pool => None,
     };
     match assign_leader(
         &mut app.world,

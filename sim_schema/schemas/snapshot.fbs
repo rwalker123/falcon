@@ -7581,6 +7581,8 @@ table UnitState {
   commandMedium:string;
   hqExposed:bool;
   hqEnemyDistance:uint;
+  // Appended: its leader died in the post and nobody has taken it since.
+  lostLeader:bool;
 }
 
 table UnitHelperState {

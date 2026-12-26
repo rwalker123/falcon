@@ -199,6 +199,8 @@ pub enum LeaderPostTarget {
     Band(u64),
     Tribe(u64),
     Unit(u64),
+    /// No post: the leader leaves the unit they lead and waits in the pool.
+    Pool,
 }
 
 /// Supported command payloads.
@@ -512,7 +514,7 @@ pub enum CommandPayload {
         action: CityOrderAction,
     },
     /// **Put a leader in a band's or a tribe's post** (#956;
-    /// `assign_leader <faction> <leader_id> band=<id>|tribe=<id> [fill=<leader_id>]`).
+    /// `assign_leader <faction> <leader_id> band=<id>|tribe=<id>|unit=<id>|pool [fill=<leader_id>]`).
     AssignLeader {
         faction_id: u32,
         leader_id: u64,
@@ -2774,6 +2776,7 @@ impl CommandEnvelope {
                     LeaderPostTarget::Band(band) => (Some(band), None, None),
                     LeaderPostTarget::Tribe(tribe) => (None, Some(tribe), None),
                     LeaderPostTarget::Unit(unit) => (None, None, Some(unit)),
+                    LeaderPostTarget::Pool => (None, None, None),
                 };
                 pb::command_envelope::Command::AssignLeader(pb::AssignLeaderCommand {
                     faction_id: *faction_id,
@@ -2781,6 +2784,7 @@ impl CommandEnvelope {
                     band_id,
                     tribe_id,
                     unit_id,
+                    to_pool: *target == LeaderPostTarget::Pool,
                     fill_leader_id: *fill,
                 })
             }
@@ -3913,10 +3917,11 @@ impl CommandEnvelope {
             pb::command_envelope::Command::AssignLeader(cmd) => CommandPayload::AssignLeader {
                 faction_id: cmd.faction_id,
                 leader_id: cmd.leader_id,
-                target: match (cmd.band_id, cmd.tribe_id, cmd.unit_id) {
-                    (Some(band), None, None) => LeaderPostTarget::Band(band),
-                    (None, Some(tribe), None) => LeaderPostTarget::Tribe(tribe),
-                    (None, None, Some(unit)) => LeaderPostTarget::Unit(unit),
+                target: match (cmd.band_id, cmd.tribe_id, cmd.unit_id, cmd.to_pool) {
+                    (Some(band), None, None, false) => LeaderPostTarget::Band(band),
+                    (None, Some(tribe), None, false) => LeaderPostTarget::Tribe(tribe),
+                    (None, None, Some(unit), false) => LeaderPostTarget::Unit(unit),
+                    (None, None, None, true) => LeaderPostTarget::Pool,
                     _ => {
                         return Err(CommandDecodeError::InvalidEnum {
                             field: "AssignLeaderCommand.post",

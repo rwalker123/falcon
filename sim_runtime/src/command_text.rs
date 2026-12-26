@@ -449,8 +449,8 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
     CommandVerbHelp {
         verb: "assign_leader",
         aliases: &[],
-        summary: "PUT A LEADER IN A POST: a band's, a tribe's or a unit's. The post's holder goes to the pool. A unit left is left without a leader unless `fill=` is given. A band the chosen leader leaves takes `fill=<leader_id>` (a leader in the pool, the one just displaced included), else the pool's most experienced leader, else a new untried one. A tribe whose leader leaves is led by a stand-in again. Refused for a band that has never earned a leader.",
-        usage: "assign_leader <faction_id> <leader_id> band=<band_id>|tribe=<tribe_id>|unit=<unit_id> [fill=<leader_id>]",
+        summary: "PUT A LEADER IN A POST: a band's, a tribe's or a unit's. The post's holder goes to the pool. `pool` takes a unit's leader out of its post. A unit left is left without a leader unless `fill=` is given. A band the chosen leader leaves takes `fill=<leader_id>` (a leader in the pool, the one just displaced included), else the pool's most experienced leader, else a new untried one. A tribe whose leader leaves is led by a stand-in again. Refused for a band that has never earned a leader.",
+        usage: "assign_leader <faction_id> <leader_id> band=<band_id>|tribe=<tribe_id>|unit=<unit_id>|pool [fill=<leader_id>]",
     },
     CommandVerbHelp {
         verb: "unit_station",
@@ -1644,7 +1644,7 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
             })
         }
         // **ASSIGN A LEADER** (#956):
-        // `assign_leader <f> <leader_id> band=<id>|tribe=<id> [fill=<leader_id>]`.
+        // `assign_leader <f> <leader_id> band=<id>|tribe=<id>|unit=<id>|pool [fill=<leader_id>]`.
         "assign_leader" => {
             let faction_str = parts
                 .next()
@@ -1653,7 +1653,7 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 .next()
                 .ok_or(CommandParseError::MissingArgument("leader_id"))?;
             let post = parts.next().ok_or(CommandParseError::MissingArgument(
-                "band=<id>|tribe=<id>|unit=<id>",
+                "band=<id>|tribe=<id>|unit=<id>|pool",
             ))?;
             let target = match post.split_once('=') {
                 Some(("band", id)) => LeaderPostTarget::Band(parse_u64(id, "assign_leader band")?),
@@ -1661,6 +1661,7 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 Some(("tribe", id)) => {
                     LeaderPostTarget::Tribe(parse_u64(id, "assign_leader tribe")?)
                 }
+                None if post == "pool" => LeaderPostTarget::Pool,
                 _ => return Err(CommandParseError::UnexpectedToken(post.to_string())),
             };
             let fill = match parts.next() {
@@ -3936,6 +3937,7 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
                 LeaderPostTarget::Band(band) => format!("band={band}"),
                 LeaderPostTarget::Tribe(tribe) => format!("tribe={tribe}"),
                 LeaderPostTarget::Unit(unit) => format!("unit={unit}"),
+                LeaderPostTarget::Pool => "pool".to_string(),
             };
             let mut line = format!("assign_leader {faction_id} {leader_id} {post}");
             if let Some(fill) = fill {
@@ -7340,6 +7342,13 @@ mod tests {
             (
                 "assign_leader 0 7 tribe=2 fill=9",
                 LeaderPostTarget::Tribe(2),
+                Some(9),
+            ),
+            ("assign_leader 0 7 unit=4", LeaderPostTarget::Unit(4), None),
+            ("assign_leader 0 7 pool", LeaderPostTarget::Pool, None),
+            (
+                "assign_leader 0 7 pool fill=9",
+                LeaderPostTarget::Pool,
                 Some(9),
             ),
         ];

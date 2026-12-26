@@ -147,6 +147,8 @@ pub struct Unit {
     /// Soldiers of an away Squad left on its band's levy row when it set out (its wounded), until
     /// the levy next restates the row: they are not headquarters people.
     pub left_behind: u32,
+    /// Its leader died in the post and nobody has taken it since.
+    pub lost_leader: bool,
 }
 
 /// **A unit on its way to a new station**: the band whose camp it set out from, the band it is

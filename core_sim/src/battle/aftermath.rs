@@ -139,6 +139,9 @@ fn leader_deaths(world: &mut World, config: &CommandConfig, battles: &[Battle], 
             let Some(dead) = world.resource_mut::<LeaderRegistry>().die(leader) else {
                 continue;
             };
+            world
+                .resource_mut::<OrderOfBattle>()
+                .mark_lost_leader(loss.unit, true);
             if let Some(held) = world.resource_mut::<Battles>().by_id.get_mut(&battle.id) {
                 held.shaken.insert(loss.unit);
             }

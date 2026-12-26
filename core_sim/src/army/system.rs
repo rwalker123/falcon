@@ -135,6 +135,7 @@ impl OrderOfBattle {
                 military_points: 0.0,
                 military_leaders: 0,
                 left_behind: 0,
+                lost_leader: false,
             },
         );
         id

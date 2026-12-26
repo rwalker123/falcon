@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Leaders</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#efe3cd}a:hover{color:#fbf3e2}
+.g button{font:inherit;color:inherit;cursor:pointer;text-align:left}
+.g button:focus-visible{outline:2px solid #efe3cd;outline-offset:1px}
+.row{display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;padding:7px 8px;background:transparent;border:1px solid transparent;border-radius:5px}
+.row:hover{background:#2e251c}
+.btn{background:#2b2219;border:1px solid #5c4a38;border-radius:4px;padding:5px 11px}
+.btn:hover{background:#3d3226}
+.go{background:#4a3d2e;border:1px solid #a08d6d;border-radius:4px;padding:7px 14px;font-weight:600}
+.go:hover{background:#5a4b39}
+.cap{font-size:11px;letter-spacing:.06em;color:#b09f85;display:flex;justify-content:space-between}
+.dim{color:#b09f85}
+.scroll{overflow-y:auto;scrollbar-color:#5c4a38 transparent;scrollbar-width:thin}
+</style>
+</helmet>
+<div style="width: 1500px; height: 1000px; background: #e9e6e1; font-family: 'Open Sans', sans-serif; box-sizing: border-box">
+  <div style="height: 100px; box-sizing: border-box; padding: 12px 16px; font: 13px system-ui, sans-serif; color: #333; display: flex; flex-direction: column; gap: 9px">
+    <div style="display: flex; gap: 8px; align-items: center"><b>Prototype setup, not part of the game.</b>
+      <sc-for list="{{scenarios}}" as="s" hint-placeholder-count="2"><button style="{{s.style}}" onClick="{{s.pick}}">{{s.label}}</button></sc-for>
+    </div>
+    <div>{{hint}}</div>
+  </div>
+
+  <div class="g" style="position: relative; width: 1500px; height: 900px; background: #1b262b; overflow: hidden; color: #f4ead7; font-size: 13px">
+
+    <div style="position: absolute; left: 0; top: 0; width: 344px; height: 900px; box-sizing: border-box; background: #221b15; border-right: 2px solid #8d7a5c; padding: 12px; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; align-items: center; gap: 8px">
+        <div style="flex: 1; min-width: 0"><div style="font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{page.name}}</div><div class="dim" style="font-size: 11px">{{page.sub}}</div></div>
+        <button class="btn" aria-label="Previous" onClick="{{prev}}">◀</button><span class="dim" style="font-size: 11px">{{pageNo}}</span><button class="btn" aria-label="Next" onClick="{{next}}">▶</button>
+      </div>
+
+      <sc-if value="{{isFaction}}" hint-placeholder-val="{{false}}">
+        <div style="display: flex; gap: 14px; font-size: 12px; color: #b09f85; border-bottom: 1px solid #3a2e23; padding-bottom: 6px"><span>Faction</span><span>Work</span><span>Parties</span><span>Army</span><span style="color: #f4ead7; border-bottom: 1px solid #efe3cd">Leaders</span></div>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap">
+          <sc-for list="{{tabKinds}}" as="k" hint-placeholder-count="4"><button style="{{k.style}}" onClick="{{k.pick}}">{{k.label}}</button></sc-for>
+        </div>
+        <input aria-label="Find a leader" placeholder="Find a leader or place" value="{{tabQ}}" onChange="{{setTabQ}}" style="font: inherit; box-sizing: border-box; background: #1a140f; color: #f4ead7; border: 1px solid #5c4a38; border-radius: 4px; padding: 6px 9px; width: 100%">
+        <div class="scroll" style="flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px">
+          <sc-for list="{{tabGroups}}" as="grp" hint-placeholder-count="2">
+            <div style="display: flex; flex-direction: column; gap: 2px">
+              <div class="cap"><span>{{grp.label}}</span><span>{{grp.count}}</span></div>
+              <sc-for list="{{grp.rows}}" as="r" hint-placeholder-count="3">
+                <div class="row" style="{{r.box}}">
+                  <img src="{{r.face}}" alt="" style="width: 36px; height: 36px; border-radius: 4px; flex: none">
+                  <span style="flex: 1; min-width: 0"><span style="display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.name}}</span><span class="dim" style="display: block; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.kind}} · {{r.where}}</span></span>
+                  <span title="Experience" style="font-size: 12px">{{r.exp}}</span>
+                  <button class="btn" style="padding: 4px 8px; font-size: 12px" aria-label="{{r.aria}}" onClick="{{r.assign}}">{{r.verb}}</button>
+                </div>
+              </sc-for>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{isPost}}" hint-placeholder-val="{{true}}">
+        <div style="display: flex; gap: 14px; font-size: 12px; color: #b09f85; border-bottom: 1px solid #3a2e23; padding-bottom: 6px"><span style="color: #f4ead7; border-bottom: 1px solid #efe3cd">{{page.tab}}</span><span>Work</span></div>
+        <div style="{{page.leaderBox}}">
+          <sc-if value="{{page.face}}" hint-placeholder-val="{{true}}"><img src="{{page.face}}" alt="" style="width: 56px; height: 56px; border-radius: 4px; flex: none"></sc-if>
+          <sc-if value="{{page.noFace}}" hint-placeholder-val="{{false}}"><div style="width: 56px; height: 56px; border: 1px dashed #7d6a52; border-radius: 4px; flex: none; box-sizing: border-box"></div></sc-if>
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+            <div style="font-size: 15px">{{page.leaderName}}</div>
+            <div class="dim" style="font-size: 12px">{{page.leaderSub}}</div>
+            <div style="font-size: 12px; color: #e0a63c">{{page.actingNote}}</div>
+          </div>
+          <sc-if value="{{page.canChange}}" hint-placeholder-val="{{true}}"><button class="{{page.changeClass}}" onClick="{{page.change}}">{{page.changeLabel}}</button></sc-if>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 5px" title="{{page.bankTip}}">
+          <div class="cap"><span>{{page.bankLabel}}</span><span>{{page.bankText}}</span></div>
+          <div style="height: 8px; background: #3a2e23; display: flex; gap: 1px"><sc-for list="{{page.bankParts}}" as="b" hint-placeholder-count="3"><div style="{{b.style}}"></div></sc-for></div>
+          <div class="dim" style="font-size: 11px">{{page.bankKey}}</div>
+        </div>
+        <div style="font-size: 14px; color: #a5b878"><span style="text-decoration: underline; color: #f4ead7">Food</span>&nbsp; {{page.food}}</div>
+        <sc-if value="{{page.hasMembers}}" hint-placeholder-val="{{true}}">
+          <div class="cap"><span>{{page.membersLabel}}</span><span>{{page.membersCount}}</span></div>
+          <div class="scroll" style="flex: 1; min-height: 0">
+            <sc-for list="{{page.members}}" as="m" hint-placeholder-count="4">
+              <button class="row" onClick="{{m.go}}">
+                <sc-if value="{{m.face}}" hint-placeholder-val="{{true}}"><img src="{{m.face}}" alt="" style="width: 32px; height: 32px; border-radius: 4px; flex: none"></sc-if>
+                <sc-if value="{{m.noFace}}" hint-placeholder-val="{{false}}"><span style="width: 32px; height: 32px; border: 1px dashed #7d6a52; border-radius: 4px; flex: none; box-sizing: border-box"></span></sc-if>
+                <span style="flex: 1; min-width: 0"><span style="display: block">{{m.name}}</span><span class="dim" style="display: block; font-size: 11px">{{m.sub}}</span></span><span class="dim" style="font-size: 12px">{{m.people}}</span>
+              </button>
+            </sc-for>
+          </div>
+        </sc-if>
+      </sc-if>
+    </div>
+
+    <sc-if value="{{pick.open}}" hint-placeholder-val="{{false}}">
+      <div role="dialog" aria-label="Choose a leader" style="position: absolute; left: 392px; top: 60px; width: 700px; height: 720px; box-sizing: border-box; background: #221b15; border: 1px solid #5c4a38; border-radius: 8px; box-shadow: 0 8px 30px rgba(0,0,0,.5); padding: 16px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; align-items: center"><div style="flex: 1"><div style="font-size: 17px">{{pick.title}}</div><div class="dim" style="font-size: 12px">{{pick.now}}</div></div><button class="btn" aria-label="Close" onClick="{{pick.close}}">✕</button></div>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap">
+          <sc-for list="{{pick.kinds}}" as="k" hint-placeholder-count="4"><button style="{{k.style}}" onClick="{{k.pick}}">{{k.label}}</button></sc-for>
+        </div>
+        <div class="scroll" style="flex: 1; min-height: 0; border-top: 1px solid #3a2e23; border-bottom: 1px solid #3a2e23; padding: 6px 0; display: flex; flex-direction: column; gap: 8px">
+          <sc-for list="{{pick.groups}}" as="grp" hint-placeholder-count="2">
+            <div><div class="cap" style="padding: 4px 8px"><span>{{grp.label}}</span><span>{{grp.count}}</span></div>
+              <sc-for list="{{grp.rows}}" as="r" hint-placeholder-count="3">
+                <button class="row" style="{{r.style}}" aria-pressed="{{r.on}}" onClick="{{r.pick}}">
+                  <img src="{{r.face}}" alt="" style="width: 44px; height: 44px; border-radius: 4px; flex: none">
+                  <span style="width: 220px; min-width: 0"><span style="display: block; font-size: 14px">{{r.name}}</span><span class="dim" style="display: block; font-size: 12px">{{r.kind}}</span></span>
+                  <span style="flex: 1; min-width: 0; font-size: 12px"><span style="display: block">{{r.where}}</span><span style="{{r.homeStyle}}">{{r.home}}</span></span>
+                  <span style="width: 120px"><span style="display: flex; justify-content: space-between; font-size: 11px"><span class="dim">Experience</span><span>{{r.exp}}</span></span><span style="display: block; height: 6px; margin-top: 4px; background: #3a2e23"><span style="{{r.bar}}"></span></span></span>
+                </button>
+              </sc-for>
+            </div>
+          </sc-for>
+        </div>
+        <sc-if value="{{pick.needsFill}}" hint-placeholder-val="{{false}}">
+          <div style="background: #2b2219; border: 1px solid #a07a35; border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px">
+            <div>{{pick.fillTitle}}</div>
+            <div class="scroll" style="display: flex; flex-wrap: wrap; gap: 8px; max-height: 226px">
+              <sc-for list="{{pick.fills}}" as="f" hint-placeholder-count="3">
+                <button style="{{f.style}}" aria-pressed="{{f.on}}" onClick="{{f.pick}}">
+                  <sc-if value="{{f.face}}" hint-placeholder-val="{{true}}"><img src="{{f.face}}" alt="" style="width: 28px; height: 28px; border-radius: 4px; flex: none"></sc-if>
+                  <span style="min-width: 0"><span style="display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.name}}</span><span class="dim" style="display: block; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.sub}}</span></span>
+                </button>
+              </sc-for>
+            </div>
+            <sc-if value="{{pick.fillMore}}" hint-placeholder-val="{{false}}"><button class="btn" style="align-self: flex-start; padding: 3px 9px; font-size: 12px" onClick="{{pick.toggleFill}}">{{pick.fillMore}}</button></sc-if>
+          </div>
+        </sc-if>
+        <div style="display: flex; justify-content: flex-end; align-items: center; gap: 10px"><span class="dim" style="flex: 1; font-size: 12px">{{pick.result}}</span><button class="btn" style="padding: 7px 14px" onClick="{{pick.close}}">Not now</button><button class="go" onClick="{{pick.apply}}">{{pick.go}}</button></div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{asg.open}}" hint-placeholder-val="{{false}}">
+      <div role="dialog" aria-label="Assign a leader" style="position: absolute; left: 392px; top: 60px; width: 700px; height: 760px; box-sizing: border-box; background: #221b15; border: 1px solid #5c4a38; border-radius: 8px; box-shadow: 0 8px 30px rgba(0,0,0,.5); padding: 16px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; align-items: center; gap: 12px"><img src="{{asg.face}}" alt="" style="width: 48px; height: 48px; border-radius: 4px"><div style="flex: 1"><div style="font-size: 17px">{{asg.title}}</div><div class="dim" style="font-size: 12px">{{asg.sub}}</div></div><button class="btn" aria-label="Close" onClick="{{asg.close}}">✕</button></div>
+        <div style="display: flex; gap: 6px; align-items: center">
+          <input aria-label="Find a place or a leader" placeholder="Find a place or its leader" value="{{asg.q}}" onChange="{{asg.setQ}}" style="font: inherit; box-sizing: border-box; background: #1a140f; color: #f4ead7; border: 1px solid #5c4a38; border-radius: 4px; padding: 6px 9px; flex: 1; min-width: 0">
+          <sc-for list="{{asg.types}}" as="k" hint-placeholder-count="4"><button style="{{k.style}}" onClick="{{k.pick}}">{{k.label}}</button></sc-for>
+        </div>
+        <div class="scroll" style="flex: 1; min-height: 0; border-top: 1px solid #3a2e23; border-bottom: 1px solid #3a2e23; padding: 6px 0; display: flex; flex-direction: column; gap: 2px">
+          <sc-for list="{{asg.lines}}" as="n" hint-placeholder-count="6">
+            <div>
+              <sc-if value="{{n.isCap}}" hint-placeholder-val="{{false}}"><div class="cap" style="padding: 8px 8px 3px"><span>{{n.label}}</span><span>{{n.count}}</span></div></sc-if>
+              <sc-if value="{{n.isGroup}}" hint-placeholder-val="{{false}}"><button class="row" aria-expanded="{{n.on}}" onClick="{{n.pick}}"><span class="dim" style="width: 12px">{{n.arrow}}</span><span style="flex: 1">{{n.name}}</span><span class="dim" style="font-size: 12px">{{n.count}}</span></button></sc-if>
+              <sc-if value="{{n.isPost}}" hint-placeholder-val="{{true}}">
+                <button class="row" style="{{n.style}}" aria-pressed="{{n.on}}" onClick="{{n.pick}}">
+                  <span style="width: 200px; min-width: 0"><span style="display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{n.name}}</span><span style="{{n.subStyle}}">{{n.sub}}</span></span>
+                  <sc-if value="{{n.face}}" hint-placeholder-val="{{true}}"><img src="{{n.face}}" alt="" style="width: 34px; height: 34px; border-radius: 4px; flex: none"></sc-if>
+                  <span style="flex: 1; min-width: 0"><span style="display: block">{{n.who}}</span><span class="dim" style="display: block; font-size: 11px">{{n.whoSub}}</span></span>
+                  <span style="{{n.diffStyle}}">{{n.diff}}</span>
+                </button>
+              </sc-if>
+            </div>
+          </sc-for>
+        </div>
+        <sc-if value="{{asg.needsFill}}" hint-placeholder-val="{{false}}">
+          <div style="background: #2b2219; border: 1px solid #a07a35; border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px">
+            <div>{{asg.fillTitle}}</div>
+            <div class="scroll" style="display: flex; flex-wrap: wrap; gap: 8px; max-height: 226px">
+              <sc-for list="{{asg.fills}}" as="f" hint-placeholder-count="3">
+                <button style="{{f.style}}" aria-pressed="{{f.on}}" onClick="{{f.pick}}">
+                  <sc-if value="{{f.face}}" hint-placeholder-val="{{true}}"><img src="{{f.face}}" alt="" style="width: 28px; height: 28px; border-radius: 4px; flex: none"></sc-if>
+                  <span style="min-width: 0"><span style="display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.name}}</span><span class="dim" style="display: block; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.sub}}</span></span>
+                </button>
+              </sc-for>
+            </div>
+            <sc-if value="{{asg.fillMore}}" hint-placeholder-val="{{false}}"><button class="btn" style="align-self: flex-start; padding: 3px 9px; font-size: 12px" onClick="{{asg.toggleFill}}">{{asg.fillMore}}</button></sc-if>
+          </div>
+        </sc-if>
+        <div style="display: flex; justify-content: flex-end; align-items: center; gap: 10px"><span class="dim" style="flex: 1; font-size: 12px">{{asg.result}}</span><button class="btn" style="padding: 7px 14px" onClick="{{asg.close}}">Not now</button><sc-if value="{{asg.go}}" hint-placeholder-val="{{false}}"><button class="go" onClick="{{asg.apply}}">{{asg.go}}</button></sc-if></div>
+      </div>
+    </sc-if>
+
+    <div aria-live="polite" style="{{newsStyle}}">{{news}}</div>
+
+    <div style="position: absolute; right: 12px; bottom: 110px; width: 348px; box-sizing: border-box; background: #221b15; border: 1px solid #46372a; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 6px">
+      <div class="cap" style="font-size: 12px"><span>NEEDS YOUR ATTENTION</span><span>{{orbCount}}</span></div>
+      <sc-for list="{{orb}}" as="o" hint-placeholder-count="2">
+        <div style="display: flex; align-items: center; gap: 10px; border: 1px solid #3a2e23; border-left: 2px solid #e0a63c; border-radius: 5px; padding: 7px 9px">
+          <span aria-hidden="true" style="color: #e0a63c">★</span>
+          <span style="flex: 1; min-width: 0"><span style="display: block">{{o.title}}</span><span class="dim" style="display: block; font-size: 11px">{{o.sub}}</span></span>
+          <button class="btn" onClick="{{o.act}}">{{o.label}}</button>
+        </div>
+      </sc-for>
+      <button class="go" style="text-align: center" onClick="{{advance}}">Advance ▸</button>
+    </div>
+    <div style="position: absolute; right: 12px; bottom: 24px; width: 72px; height: 72px; box-sizing: border-box; border: 2px solid #e0a63c; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #e0a63c"><span style="font-size: 9px; letter-spacing: .1em">TURN</span><span style="font-size: 22px; line-height: 1">{{turn}}</span></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1500,"height":1000}}'>
+const FACES = ['/_blob/c11adcb539a717d8a465d17446f9d784','/_blob/c3632b440a9ad9fb941b54d36aef9715','/_blob/b001934242d0a10b96fd1e175efdaa7d','/_blob/3f013d9cd5367b1ef8ff387f209cfa37','/_blob/ce5d11d3d7dc2cd4b9e53b00fba9486e','/_blob/d9e11a62ea6a7b4cae1bb28b20bfff38','/_blob/d37a80b8341c2aaf17164d515f49ea8c','/_blob/ae5d3abcdd6336e6ae9421758430576e'];
+const KINDS = { civic: 'Civic Leader', military: 'Military Leader', religious: 'Religious Leader', engineer: 'Engineer', education: 'Education Leader' };
+const CHIP = { civic: 'Civic', military: 'Military', religious: 'Religious', engineer: 'Engineer', education: 'Education' };
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = this.load('formed'); }
+  load(key) {
+    const L = [], P = [];
+    const lead = (id, name, kind, home, exp) => { L.push({ id, name, kind, home, exp, face: FACES[L.length % 8] }); return id; };
+    const post = (id, name, type, parent, leader, people, bank, need) => P.push({ id, name, type, parent, leader, people, bank, need, acting: false, turns: 0 });
+    if (key === 'formed') {
+      lead('l1', 'Brisk Ammon', 'civic', 'pine', 31); lead('l2', 'Oda Fen', 'civic', 'grey', 18); lead('l3', 'Sel Marrow', 'civic', 'salt', 12);
+      lead('l4', 'Tamsin Reed', 'civic', 'grey', 20); lead('l5', 'Harn Oakfist', 'military', 'pine', 14); lead('l6', 'Wren Halloway', 'religious', 'salt', 10);
+      post('reed', 'Reedwater tribe', 'tribe', null, 'l1', 444, [2, 1, 0, 0], 10);
+      Object.assign(P[0], { acting: true, turns: 5 });
+      post('pine', 'Pinewold', 'band', 'reed', 'l1', 148, [6, 3, 0, 5], 20); post('grey', 'Greyfen', 'band', 'reed', 'l2', 131, [3, 0, 4, 0], 30);
+      post('salt', 'Saltmarch', 'band', 'reed', 'l3', 97, [9, 3, 0, 5], 20); post('ash', 'Ashfell', 'band', 'reed', null, 68, [3, 3, 0, 0], 10);
+      return { key, L, P, page: 1, turn: 61, pick: null, asg: null, tabQ: '', open: null, tabKind: 'all', news: '', seq: 1, fresh: ['l4'] };
+    }
+    const first = ['Hale','Mara','Zeke','Orrin','Dara','Ivo','Nessa','Corin','Tova','Bram','Elke','Joss','Runa','Pell','Isa','Garrick','Moll','Teague','Sunniva','Wyn','Astrid','Col','Fenna','Rook','Linnet','Osk','Brenna','Ludo','Tirza','Kit'];
+    const last = ['Varo','Quill','Thorne','Ashdown','Merrow','Sedge','Holt','Barrow','Lark','Stone','Rill','Fallow','Crane'];
+    let n = 0; const mk = (kind, home, exp) => lead('l' + (++n), first[(n - 1) % 30] + ' ' + last[(n * 5 + Math.floor((n - 1) / 390)) % 13], kind, home, exp);
+    let gov = [['rush', 'Rushford', 'city', ['Stagmoor', 'Brackwater', 'Lowfen', 'Pinewold', 'Thornhollow']], ['mill', 'Millstone', 'city', ['Ashby', 'Fenwick', 'Oakhurst', 'Greyfen']], ['reed', 'Reedwater tribe', 'tribe', ['Saltmarch', 'Ashfell', 'Highmere']]];
+    const ks = Object.keys(KINDS);
+    if (key === 'nation') {
+      const A = ['Rush', 'Mill', 'Fen', 'Oak', 'Stag', 'Brack', 'Thorn', 'High', 'Salt', 'Ash', 'Grey', 'Pine'], B = ['ford', 'wick', 'moor', 'hollow', 'stead', 'mere', 'bury', 'gate', 'low', 'holt'];
+      const names = []; for (let j = 1; j < 10; j++) A.forEach((x, i) => names.push(x + B[(i + j) % 10]));
+      gov = A.map((a, i) => ['c' + i, a + B[i % 10], i < 10 ? 'city' : 'tribe', names.splice(0, i < 10 ? 9 : 4)]);
+      gov[10][1] += ' tribe'; gov[11][1] += ' tribe';
+    }
+    gov.forEach(([id, name, type, bands], g) => {
+      const ids = bands.map((b, i) => id + i + b);
+      post(id, name, type, null, mk('civic', ids[0], Math.max(24, 88 - g * 21 + (g > 3 ? g * 17 : 0))), Math.max(310, 1240 - g * 390 + (g > 2 ? g * 340 : 0)), [14, 6, 0, 10], 50);
+      bands.forEach((b, i) => post(ids[i], b, 'band', id, mk(i === 2 ? 'religious' : 'civic', ids[i], Math.max(3, 42 - i * 4 - (g * 7) % 19)), Math.max(60, 288 - i * 21 - (g * 24) % 90), [9, 3, i * 2, 5], 30 + 10 * (i % 2)));
+    });
+    for (let i = 0; i < (key === 'nation' ? 64 : 17); i++) { const p = P[(i * 4) % P.length]; mk(ks[(i * 2 + 1) % 5], p.id, 6 + (i * 11) % 47); }
+    return { key, L, P, page: key === 'nation' ? 0 : 1, turn: 212, pick: null, asg: null, tabQ: '', open: null, tabKind: 'all', news: '', seq: 1, fresh: [L[L.length - 1].id] };
+  }
+  l(id, s) { return (s || this.state).L.find((x) => x.id === id); }
+  p(id, s) { return (s || this.state).P.find((x) => x.id === id); }
+  held(id, s) { return (s || this.state).P.find((x) => x.leader === id && !x.acting); }
+  title(p) { return p.type === 'tribe' ? 'paramount chief' : p.type === 'city' ? 'Mayor' : p.parent && this.p(p.parent).type === 'city' ? 'alderman' : 'chief'; }
+  up(a, b) { let x = this.p(a); while (x) { if (x.id === b) return true; x = x.parent && this.p(x.parent); } return false; }
+  atHome(l, p) { return this.up(l.home, p.id) || this.up(p.id, l.home); }
+  where(l) { const h = this.held(l.id); return h ? this.cap(this.title(h)) + ' of ' + h.name : 'In the pool'; }
+  cap(s) { return s[0].toUpperCase() + s.slice(1); }
+  pool(s) { return (s || this.state).L.filter((x) => !this.held(x.id, s)).sort((a, b) => b.exp - a.exp); }
+  chip(on) { return 'padding:4px 10px;border-radius:12px;font-size:12px;border:1px solid ' + (on ? '#efe3cd' : '#5c4a38') + ';background:' + (on ? '#4a3d2e' : 'transparent'); }
+  kindChips(list, cur, set) {
+    const c = [{ label: 'All ' + list.length, style: this.chip(cur === 'all'), pick: () => set('all') }];
+    Object.keys(KINDS).forEach((k) => { const n = list.filter((x) => x.kind === k).length; if (n) c.push({ label: CHIP[k] + ' ' + n, style: this.chip(cur === k), pick: () => set(k) }); });
+    return c;
+  }
+  openPick(postId, sel) {
+    const p = this.p(postId), free = this.pool();
+    const best = sel || (p.acting ? p.leader : (free.find((x) => this.atHome(x, p)) || free[0] || {}).id) || null;
+    this.setState({ pick: { post: postId, sel: best, fill: null, kind: 'all' }, asg: null, open: null });
+  }
+  fillChoices(pk) {
+    const p = this.p(pk.post), from = this.held(pk.sel);
+    if (!from || from.type !== 'band') return null;
+    const list = this.pool().slice();
+    if (p.leader && !p.acting) list.push(this.l(p.leader));
+    return { from, list: list.sort((a, b) => b.exp - a.exp) };
+  }
+  settle(postId, sel, fill) {
+    const s = this.state, P = s.P.map((x) => ({ ...x })), L = s.L.slice(); let seq = s.seq;
+    const p = P.find((x) => x.id === postId), who = L.find((x) => x.id === sel);
+    const prev = P.find((x) => x.leader === sel && !x.acting && x.id !== postId);
+    p.leader = sel; p.acting = false; p.turns = 0;
+    let news = who.name + ' is now ' + this.title(p) + ' of ' + p.name + '.';
+    if (prev && prev.type === 'band') {
+      const held = (id) => P.some((x) => x.leader === id && !x.acting && x !== prev);
+      if (!fill) { const f = L.filter((x) => !held(x.id)).sort((a, b) => b.exp - a.exp)[0]; fill = f ? f.id : 'new'; }
+      if (fill === 'new') { const id = 'n' + seq; L.push({ id, name: ['Ivo Sedge', 'Runa Holt', 'Pell Rill', 'Tova Crane'][seq % 4], kind: 'civic', home: prev.id, exp: 0, face: FACES[(seq * 3) % 8] }); seq++; fill = id; }
+      prev.leader = fill; news += ' ' + L.find((x) => x.id === fill).name + ' leads ' + prev.name + '.';
+    } else if (prev) {
+      const c = P.filter((x) => x.parent === prev.id && x.leader).map((x) => L.find((y) => y.id === x.leader)).sort((a, b) => b.exp - a.exp)[0];
+      prev.leader = c.id; prev.acting = true; prev.turns = 5; news += ' ' + c.name + ' leads ' + prev.name + ' until you choose.';
+    }
+    return { P, L, seq, news, pick: null, asg: null, fresh: s.fresh.filter((x) => x !== sel && x !== fill) };
+  }
+  advance() {
+    const s = this.state, a = s.P.find((x) => x.acting);
+    if (a && a.turns <= 1) { this.setState({ ...this.settle(a.id, a.leader, null), turn: s.turn + 1 }); return; }
+    this.setState({ turn: s.turn + 1, news: '', pick: null, asg: null, P: s.P.map((x) => (x.acting ? { ...x, turns: x.turns - 1 } : x)) });
+  }
+  pageVals(p) {
+    const s = this.state, l = p.leader && this.l(p.leader), city = p.type === 'city', kids = s.P.filter((x) => x.parent === p.id);
+    const have = p.bank.reduce((a, b) => a + b, 0), cols = ['#c4b08c', '#7fa3bf', '#93a866', '#e0a63c'], names = ['builds', 'splits', 'herding', 'settling'];
+    const word = p.type === 'band' ? (p.parent && this.p(p.parent).type === 'city' ? 'Ward' : 'Band') : city ? 'City' : 'Tribe';
+    return {
+      name: p.name, sub: p.type === 'band' ? word + ' · ' + p.people + ' people' : word + ' · ' + kids.length + (city ? ' wards · ' : ' bands · ') + p.people + ' people', tab: word,
+      face: l && l.face, noFace: !l, leaderName: l ? l.name : 'No leader yet',
+      leaderSub: l ? (p.acting ? 'Leads until you choose' : this.cap(this.title(p)) + ' · ' + KINDS[l.kind]) : 'The people decide together',
+      actingNote: p.acting ? 'Takes the post in ' + p.turns + (p.turns === 1 ? ' turn' : ' turns') : '',
+      leaderBox: 'display:flex;align-items:center;gap:10px;padding:9px;border-radius:6px;border:1px solid ' + (p.acting ? '#a07a35' : '#3a2e23'),
+      canChange: !!l, changeLabel: p.acting ? 'Choose…' : 'Change…', changeClass: p.acting ? 'go' : 'btn', change: () => this.openPick(p.id),
+      bankLabel: l || p.type !== 'band' ? 'NEXT LEADER' : 'FIRST LEADER', bankText: have + ' of ' + p.need,
+      bankTip: p.type === 'band' ? 'Earned by work that needs organising' : 'Earned by the works this ' + p.type + ' orders',
+      bankParts: p.bank.map((b, i) => ({ style: 'width:' + (100 * b / p.need) + '%;background:' + cols[i] })),
+      bankKey: p.bank.map((b, i) => (b ? names[i] + ' ' + b : '')).filter(Boolean).join(' · '),
+      food: Math.round(p.people * 0.57) + ' (22 turns) · +0.98 /turn', hasMembers: kids.length > 0, membersLabel: city ? 'WARDS' : 'BANDS', membersCount: kids.length,
+      members: kids.map((k) => { const kl = k.leader && this.l(k.leader); return { name: k.name, face: kl && kl.face, noFace: !kl, sub: kl ? kl.name + ' · ' + KINDS[kl.kind] : 'No leader yet', people: k.people, go: () => this.setState({ page: s.P.indexOf(k) + 1 }) }; })
+    };
+  }
+  fillVals(pk, set) {
+    const f = pk.sel && pk.post && this.fillChoices(pk), who = pk.sel && this.l(pk.sel);
+    if (!f) return { fill: null, needsFill: false, fills: [], fillMore: '' };
+    const fill = pk.fill || (f.list[0] ? f.list[0].id : 'new'), TOP = 3, chosen = f.list.find((x) => x.id === fill);
+    let list = pk.fillAll ? f.list : f.list.slice(0, TOP);
+    if (chosen && !list.includes(chosen)) list = [chosen].concat(list.slice(0, TOP - 1));
+    const st = (on) => 'display:flex;align-items:center;gap:8px;width:' + (pk.fillAll ? 208 : 154) + 'px;box-sizing:border-box;padding:6px 8px;border-radius:5px;background:' + (on ? '#4a3d2e' : '#221b15') + ';border:1px solid ' + (on ? '#efe3cd' : '#5c4a38');
+    return {
+      fill, needsFill: true, fillTitle: 'Who leads ' + f.from.name + ' in ' + who.name + '’s place?',
+      fills: list.map((x) => ({ name: x.name, face: x.face, sub: CHIP[x.kind] + ' ' + x.exp + (this.atHome(x, f.from) ? ' · home' : ''), on: fill === x.id, style: st(fill === x.id), pick: () => set({ fill: x.id }) })).concat([{ name: 'Someone new', face: null, sub: 'Very inexperienced', on: fill === 'new', style: st(fill === 'new'), pick: () => set({ fill: 'new' }) }]),
+      fillMore: f.list.length > TOP ? (pk.fillAll ? 'Show the best ' + TOP : 'All ' + f.list.length + ' in the pool…') : '', toggleFill: () => set({ fillAll: !pk.fillAll })
+    };
+  }
+  asgVals() {
+    const a = this.state.asg; if (!a) return { open: false, types: [], lines: [], fills: [] };
+    const s = this.state, x = this.l(a.sel), mine = this.held(a.sel), set = (o) => this.setState({ asg: { ...a, ...o } });
+    const can = s.P.filter((p) => p !== mine), led = can.filter((p) => p.leader), inc = (p) => this.l(p.leader);
+    const q = a.q.trim().toLowerCase(), hit = (p) => (a.type === 'all' || p.type === a.type) && (!q || p.name.toLowerCase().includes(q) || (p.leader && inc(p).name.toLowerCase().includes(q)));
+    const row = (p, inTree) => {
+      const on = a.post === p.id, l = p.leader && inc(p), d = l ? x.exp - l.exp : 0, home = this.atHome(x, p), par = p.parent && this.p(p.parent);
+      return { isPost: true, name: p.name, sub: this.cap(this.title(p)) + (par && !inTree ? ' · ' + par.name : '') + (home ? ' · at home' : ''), subStyle: 'display:block;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:' + (home ? '#a5b878' : '#b09f85'),
+        face: l && l.face, who: l ? l.name : 'No leader yet', whoSub: l ? (p.acting ? 'Leads until you choose' : KINDS[l.kind] + ' · ' + l.exp) : 'Earns its first one: ' + p.bank.reduce((m, n) => m + n, 0) + ' of ' + p.need,
+        diff: !l ? '' : (d > 0 ? '+' + d : d < 0 ? '−' + -d : 'same') + (d ? ' experience' : ' experience'), diffStyle: 'font-size:12px;white-space:nowrap;color:' + (d > 0 ? '#a5b878' : '#b09f85'), on,
+        style: (inTree ? 'padding-left:30px;' : '') + (on ? 'background:#3a2e22;border-color:#efe3cd;' : '') + (l ? '' : 'opacity:.75;cursor:default'), pick: () => { if (l) set({ post: p.id, fill: null, fillAll: false }); } };
+    };
+    const lines = [], cap = (label, count) => lines.push({ isCap: true, label, count });
+    if (q || a.type !== 'all') {
+      const f = can.filter(hit); cap(f.length ? 'FOUND' : 'NOTHING BY THAT NAME', f.length || ''); f.forEach((p) => lines.push(row(p)));
+    } else {
+      const need = led.filter((p) => p.acting && !(p.leader === x.id)); if (need.length) { cap('NEEDS A LEADER', need.length); need.forEach((p) => lines.push(row(p))); }
+      const best = led.filter((p) => !p.acting && x.exp > inc(p).exp).sort((m, n) => (this.atHome(x, n) - this.atHome(x, m)) || inc(m).exp - inc(n).exp).slice(0, 5);
+      if (best.length) { cap('WHERE THEY WOULD HELP MOST', best.length); best.forEach((p) => lines.push(row(p))); }
+      cap('EVERYWHERE', can.length);
+      s.P.filter((g) => !g.parent).sort((m, n) => this.atHome(x, n) - this.atHome(x, m)).forEach((g) => {
+        const kids = can.filter((p) => p.parent === g.id), on = !!a.tree[g.id], here = this.atHome(x, g);
+        lines.push({ isGroup: true, on, arrow: on ? '▾' : '▸', name: g.name, count: kids.length + (g.type === 'city' ? ' wards' : ' bands') + (here ? ' · their home' : ''), pick: () => set({ tree: { ...a.tree, [g.id]: !on } }) });
+        if (on) { if (g !== mine) lines.push(row(g, true)); kids.forEach((p) => lines.push(row(p, true))); }
+      });
+    }
+    const t = a.post && this.p(a.post), F = this.fillVals(a, set), n = (k) => can.filter((p) => p.type === k).length;
+    const types = [['all', 'All ' + can.length], ['city', 'Cities ' + n('city')], ['tribe', 'Tribes ' + n('tribe')], ['band', 'Bands ' + n('band')]].filter((k) => k[0] === 'all' || n(k[0])).map(([k, label]) => ({ label, style: this.chip(a.type === k) + ';white-space:nowrap', pick: () => set({ type: k }) }));
+    return { ...F, open: true, face: x.face, title: 'Where should ' + x.name + ' lead?', sub: KINDS[x.kind] + ' · experience ' + x.exp + ' · from ' + this.p(x.home).name + (mine ? ' · leads ' + mine.name + ' now' : ''), q: a.q, setQ: (e) => set({ q: e.target.value }), types, lines, close: () => this.setState({ asg: null }),
+      result: t ? (t.acting ? (t.leader === x.id ? '' : inc(t).name + ' stays with ' + this.held(t.leader).name + '.') : inc(t).name + ' goes to the pool.') : 'Pick a place.', go: t ? 'Make ' + x.name + ' ' + this.title(t) : '', apply: () => this.setState(this.settle(t.id, x.id, F.fill)) };
+  }
+  pickVals() {
+    const pk = this.state.pick; if (!pk) return { open: false, kinds: [], groups: [], fills: [] };
+    const p = this.p(pk.post), set = (o) => this.setState({ pick: { ...pk, ...o } }), cur = p.leader && this.l(p.leader);
+    const all = this.state.L.filter((x) => p.acting || x.id !== p.leader), shown = all.filter((x) => pk.kind === 'all' || x.kind === pk.kind);
+    const max = Math.max(...this.state.L.map((x) => x.exp), 1), ord = (a, b) => (this.atHome(b, p) - this.atHome(a, p)) || b.exp - a.exp;
+    const row = (x) => { const on = pk.sel === x.id, h = this.atHome(x, p); return { name: x.name, face: x.face, kind: KINDS[x.kind], where: this.where(x), home: 'From ' + this.p(x.home).name + (h ? ' · at home' : ''), homeStyle: 'display:block;color:' + (h ? '#a5b878' : '#b09f85'), exp: x.exp, bar: 'display:block;height:6px;background:#c4b08c;width:' + (100 * x.exp / max) + '%', on, style: on ? 'background:#3a2e22;border-color:#efe3cd' : '', pick: () => set({ sel: x.id, fill: null, fillAll: false }) }; };
+    const inPool = shown.filter((x) => !this.held(x.id)).sort(ord), own = shown.filter((x) => { const h = this.held(x.id); return h && this.up(h.id, p.id); }).sort(ord), other = shown.filter((x) => this.held(x.id) && !own.includes(x)).sort(ord);
+    const groups = [[p.type === 'city' ? 'LEADING ITS WARDS' : 'LEADING ITS BANDS', own], ['IN THE POOL', inPool], ['LEADING ELSEWHERE', other]].filter((g) => g[1].length).map(([label, r]) => ({ label, count: r.length, rows: r.map(row) }));
+    const who = pk.sel && this.l(pk.sel), F = this.fillVals(pk, set);
+    return {
+      ...F, open: true, title: 'Who leads ' + p.name + '?', now: cur ? cur.name + (p.acting ? ' leads until you choose, and still leads ' + this.held(cur.id).name : ' leads now and would go to the pool') : '',
+      kinds: this.kindChips(all, pk.kind, (k) => set({ kind: k })), groups, close: () => this.setState({ pick: null }),
+      result: '', go: who ? 'Make ' + who.name + ' ' + this.title(p) : 'Choose a leader', apply: () => { if (who) this.setState(this.settle(p.id, pk.sel, F.fill)); }
+    };
+  }
+  renderVals() {
+    const s = this.state, n = s.P.length + 1, cur = s.page > 0 ? s.P[s.page - 1] : null, go = (d) => this.setState({ page: (s.page + d + n) % n, open: null });
+    const tq = s.tabQ.trim().toLowerCase(), inQ = (x) => !tq || x.name.toLowerCase().includes(tq) || this.p(x.home).name.toLowerCase().includes(tq) || (this.held(x.id) && this.held(x.id).name.toLowerCase().includes(tq)), shown = s.L.filter((x) => (s.tabKind === 'all' || x.kind === s.tabKind) && inQ(x)).sort((a, b) => b.exp - a.exp);
+    const row = (x) => { const h = this.held(x.id); return { name: x.name, face: x.face, kind: KINDS[x.kind], where: h ? h.name : 'from ' + this.p(x.home).name, exp: x.exp, box: s.open === x.id ? 'background:#2b2219;border-color:#5c4a38' : '', verb: h ? 'Move' : 'Assign', aria: (h ? 'Move ' : 'Assign ') + x.name, assign: () => this.setState({ open: x.id, pick: null, asg: { sel: x.id, post: null, fill: null, fillAll: false, q: '', type: 'all', tree: {} } }) }; };
+    const free = shown.filter((x) => !this.held(x.id)), busy = shown.filter((x) => this.held(x.id));
+    const orb = s.P.filter((x) => x.acting).map((x) => ({ title: x.name + ' needs a leader', sub: this.l(x.leader).name + ' takes the post in ' + x.turns + (x.turns === 1 ? ' turn' : ' turns'), label: 'Choose…', act: () => this.openPick(x.id) }))
+      .concat(s.fresh.filter((id) => !this.held(id)).map((id) => { const x = this.l(id); return { title: x.name + ', ' + KINDS[x.kind], sub: 'Has risen in ' + this.p(x.home).name + ' and joined the pool', label: 'See', act: () => this.setState({ page: 0, pick: null, asg: null, tabQ: '', open: id, tabKind: 'all', fresh: s.fresh.filter((y) => y !== id) }) }; }));
+    const sb = (on) => 'font:inherit;cursor:pointer;padding:4px 10px;border-radius:4px;border:1px solid #777;background:' + (on ? '#333' : '#fff') + ';color:' + (on ? '#fff' : '#222');
+    return {
+      scenarios: [['formed', 'A tribe has just formed'], ['big', 'Two cities and a tribe'], ['nation', 'A nation: 110 places to lead']].map(([k, label]) => ({ label, style: sb(s.key === k), pick: () => this.setState(this.load(k)) })),
+      tabQ: s.tabQ, setTabQ: (e) => this.setState({ tabQ: e.target.value }), asg: this.asgVals(),
+      hint: s.key === 'nation' ? 'Try: press Assign on anyone in the pool. Search for a place, open a city, or take one of the places they would help most.' : s.key === 'formed' ? 'Try: press Choose… and promote Brisk Ammon, then see who takes over Pinewold. Or press Advance ▸ five times without choosing. ◀ from the tribe opens the Leaders tab.' : 'Try: Change… on Rushford’s Mayor, filter by kind, and pick someone leading elsewhere. ◀ opens the Leaders tab for the whole people.',
+      page: cur ? this.pageVals(cur) : { name: 'Corvasi', sub: 'Your people · ' + s.L.length + ' leaders', members: [], bankParts: [] },
+      isFaction: !cur, isPost: !!cur, pageNo: (s.page + 1) + ' / ' + n, prev: () => go(-1), next: () => go(1),
+      tabKinds: this.kindChips(s.L, s.tabKind, (k) => this.setState({ tabKind: k, open: null })),
+      tabGroups: [['IN THE POOL', free], ['LEADING', busy]].filter((g) => g[1].length).map(([label, r]) => ({ label, count: r.length, rows: r.map(row) })),
+      pick: this.pickVals(), orb, orbCount: orb.length + (orb.length === 1 ? ' item' : ' items'), turn: s.turn, advance: () => this.advance(),
+      news: s.news, newsStyle: 'position:absolute;left:392px;bottom:24px;width:700px;box-sizing:border-box;background:#221b15;border:1px solid #46372a;border-radius:6px;padding:10px 14px;display:' + (s.news ? 'block' : 'none')
+    };
+  }
+}
+</script>
+</body>
+</html>

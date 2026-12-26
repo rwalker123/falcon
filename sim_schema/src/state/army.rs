@@ -197,6 +197,9 @@ pub struct UnitState {
     pub hq_exposed: bool,
     #[serde(default)]
     pub hq_enemy_distance: u32,
+    /// Its leader died in the post and nobody has taken it since.
+    #[serde(default)]
+    pub lost_leader: bool,
 }
 
 /// **One walk between two member bands of a tribe**: the turns a unit takes to go from `from_band`

@@ -387,6 +387,26 @@ fn each_refusal_is_one_sentence_and_changes_nothing() {
         .unwrap_err()
         .contains("on the walk"));
     assert_eq!(registry(&rig).get(other).unwrap().post, None);
+    let to_pool = |rig: &mut Rig, leader| {
+        assign_leader(&mut rig.app.world, PLAYER, leader, None, None).map_err(|refusal| refusal.0)
+    };
+    assert!(to_pool(&mut rig, leader).unwrap_err().contains("walk"));
+    assert!(to_pool(&mut rig, other).unwrap_err().contains("already"));
+    check_leader_agreement(&mut rig.app.world).expect("the registry agrees");
+
+    // At home a unit's leader goes to the pool and the post stays empty; a band's cannot.
+    let mut rig = self::rig();
+    let leader = mint(&mut rig.app, PLAYER, SEASONED);
+    let squad = rig.squad;
+    assign(&mut rig, leader, squad).unwrap();
+    to_pool(&mut rig, leader).expect("a unit's leader at home");
+    assert_eq!(registry(&rig).get(leader).unwrap().post, None);
+    let chief = registry(&rig)
+        .iter()
+        .find(|person| matches!(person.post, Some(LeaderPost::Band(_))))
+        .map(|person| person.id)
+        .expect("the band's chief");
+    assert!(to_pool(&mut rig, chief).is_err());
     check_leader_agreement(&mut rig.app.world).expect("the registry agrees");
 }
 
@@ -513,6 +533,15 @@ fn a_death_is_drawn_the_same_every_time_and_shakes_only_that_battle() {
     let mut rig = rig;
     rig.app.world.resource_mut::<Battles>().by_id.clear();
     assert_eq!(lead_of(&rig, rig.squad), 0.0);
+
+    // The unit remembers it until somebody takes the post.
+    let mut rig = run();
+    let squad = rig.squad;
+    rig.app.world.resource_mut::<Battles>().by_id.clear();
+    assert!(oob(&rig).units[&squad].lost_leader);
+    let next = mint(&mut rig.app, PLAYER, SEASONED);
+    assign(&mut rig, next, squad).expect("the squad is at home");
+    assert!(!oob(&rig).units[&squad].lost_leader);
 }
 
 #[test]

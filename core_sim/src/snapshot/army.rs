@@ -495,6 +495,7 @@ pub(crate) fn unit_states(
                 command_medium: String::new(),
                 hq_exposed: false,
                 hq_enemy_distance: 0,
+                lost_leader: false,
             }
         })
         .collect();

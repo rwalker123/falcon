@@ -551,8 +551,10 @@ message AssignLeaderCommand {
   optional uint64 band_id = 3;
   optional uint64 tribe_id = 4;
   optional uint64 fill_leader_id = 5;
-  // A unit's post (exactly one of band_id, tribe_id, unit_id).
+  // A unit's post (exactly one of band_id, tribe_id, unit_id and to_pool).
   optional uint64 unit_id = 6;
+  // No post: the leader leaves the unit they lead for the pool.
+  bool to_pool = 7;
 }
 
 // Travel a band toward a target tile at band_move_tiles_per_turn/turn.

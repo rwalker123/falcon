@@ -122,7 +122,7 @@ leader and nothing earned.
 
 ## The `assign_leader` command
 
-`assign_leader <faction> <leader_id> band=<id>|tribe=<id>|unit=<id> [fill=<leader_id>]`
+`assign_leader <faction> <leader_id> band=<id>|tribe=<id>|unit=<id>|pool [fill=<leader_id>]`
 (`leaders::assign_leader`; proto `AssignLeaderCommand`, envelope field 115;
 `CommandPayload::AssignLeader`; seat-gated by `faction`).
 
@@ -166,12 +166,14 @@ fills one by itself. `assign_leader` refuses, each in one sentence: not the peop
 leads it; the unit is in a battle; the leader's present unit is in a battle; a walking unit or
 headquarters; the leader is out with another unit; the unit is away from its people's camps and the
 leader is not on its hex (a pool leader is at home). `fill=` passes the same checks, and a unit left
-without it stays without a leader.
+without it stays without a leader. `pool` takes a unit's leader out of the post under the same checks;
+it is refused for a band's or a tribe's leader, whose posts are never empty.
 
 **Death in battle.** A unit that loses people in a turn's rounds loses its leader with probability
 killed / standing before x `leader_exposure`, drawn from the battle seed and the leader id
 (`death_draw`). `LeaderRegistry::die` removes the person, the feed gets `leader_died`, and the unit
 is **shaken** until that battle ends: `shaken_penalty` off in place of its own leader's help.
+`Unit.lost_leader` (`lostLeader` on the wire) stays set until somebody takes the post.
 
 ## What a leader gives
 
