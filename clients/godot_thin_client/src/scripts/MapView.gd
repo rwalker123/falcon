@@ -2706,7 +2706,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			# Swiping the way that scrolls a page up zooms in, as wheel-up does.
 			_apply_zoom(-gesture.delta.y * SWIPE_ZOOM_STEP * ClientSettings.zoom_speed_multiplier, get_local_mouse_position())
 		else:
-		_apply_pan(-gesture.delta * ClientSettings.pan_speed_multiplier)
+			_apply_pan(-gesture.delta * ClientSettings.pan_speed_multiplier)
 		_mark_input_handled()
 	elif event is InputEventMagnifyGesture:
 		var magnify: InputEventMagnifyGesture = event
