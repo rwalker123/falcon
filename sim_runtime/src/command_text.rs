@@ -261,6 +261,12 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
         usage: "tribe_scout <faction_id> <band_id> <range>",
     },
     CommandVerbHelp {
+        verb: "tribe_rename",
+        aliases: &[],
+        summary: "NAME A TRIBE AND ITS CITY, ordered through one of its member bands or wards: everything after the band is the bare name (a trailing `tribe` or `City` is dropped), and the tribe and city take it together. A lone band's city is renamed the same way. Refused `empty_name`, `name_too_long` (`leadership_config.tribe_name_max_chars`), `name_taken` (another tribe or city), `name_is_a_band` (one of your bands), `no_such_band` and `band_not_in_tribe` (in neither a tribe nor a city).",
+        usage: "tribe_rename <faction_id> <band_id> <name>",
+    },
+    CommandVerbHelp {
         verb: "tribe_proposal",
         aliases: &[],
         summary: "ANSWER THE TRIBE LEADER'S PROPOSAL, ordered through one of its member bands: `approve` adds the proposed works to the tribe's list (a monument or a storage pit is one work, a road is one road tile work per tile still below grade) at the default priority, exactly as `tribe_work` would; `defer` puts the proposal off for `labor_config.band_orders.proposal_not_now_turns` turns (\"Not now\"). The key is the one the frame's `tribeProposal` carries (`monument@x,y`, `storage:<rung>@x,y`, `road:<bandA>-<bandB>`); a key that is no longer the tribe's proposal is refused `no_such_proposal`.",
@@ -640,7 +646,7 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
         verb: "set_config_override",
         aliases: &[],
         summary: "Stage a sparse config patch, validated now and applied at the next new_game.",
-        usage: "set_config_override <simulation|labor|demographics|expedition|combat|materials|recipes|wellbeing|fauna|mobility|leadership|turn_pipeline|supply_network|connections|intensification_ladder|settlement_stage|control|diplomacy> <json>",
+        usage: "set_config_override <simulation|labor|demographics|expedition|combat|materials|recipes|wellbeing|fauna|mobility|leadership|turn_pipeline|supply_network|connections|intensification_ladder|settlement_stage|control|diplomacy|logistics|command> <json>",
     },
     CommandVerbHelp {
         verb: "clear_config_overrides",
@@ -1620,6 +1626,23 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 band_id: parse_u64(band_str, "tribe_scout band")?,
                 action: TribeOrderAction::Scout {
                     range: parse_u32(range, "tribe_scout range")?,
+                },
+            })
+        }
+        // `tribe_rename <f> <b> <name...>`: everything after the band is the name; the sim
+        // refuses an empty one.
+        "tribe_rename" => {
+            let faction_str = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("faction_id"))?;
+            let band_str = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("band_id"))?;
+            Ok(CommandPayload::TribeOrder {
+                faction_id: parse_u32(faction_str, "tribe_rename faction")?,
+                band_id: parse_u64(band_str, "tribe_rename band")?,
+                action: TribeOrderAction::Rename {
+                    name: parts.by_ref().collect::<Vec<_>>().join(" "),
                 },
             })
         }
@@ -3987,6 +4010,9 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             }
             TribeOrderAction::DeferProposal { key } => {
                 format!("tribe_proposal {faction_id} {band_id} defer {key}")
+            }
+            TribeOrderAction::Rename { name } => {
+                format!("tribe_rename {faction_id} {band_id} {name}")
             }
         },
         CommandPayload::CityOrder {
@@ -7519,6 +7545,12 @@ mod tests {
                 },
             ),
             ("tribe_scout 0 904 6", TribeOrderAction::Scout { range: 6 }),
+            (
+                "tribe_rename 0 904 New Oskar",
+                TribeOrderAction::Rename {
+                    name: "New Oskar".into(),
+                },
+            ),
             (
                 "tribe_proposal 0 904 approve monument@44,28",
                 TribeOrderAction::ApproveProposal {

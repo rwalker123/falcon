@@ -262,6 +262,7 @@ func _ready() -> void:
 	_drive_warrior_verbs()
 	_drive_chief_proposal()
 	_drive_tribe_scout()
+	_drive_tribe_rename()
 	await _drive_stop_labor()
 	await _drive_unqueue()
 	_assert_retired_kit_verbs()
@@ -792,6 +793,21 @@ func _drive_tribe_scout() -> void:
 
 ## The range the tribe-scout drive sends, in tiles past the local range.
 const TRIBE_SCOUT_RANGE := 4
+
+## **`tribe_rename <faction> <band> <bare name>`** - the header pencil on a tribe or city page, addressed by the
+## first member band. Driven through the panel controller's own emitter.
+func _drive_tribe_rename() -> void:
+	var panel: BandPanelController = _hud._bandpanel
+	var send := func(p: Dictionary) -> void:
+		_record("tribe_rename", p, MAIN_SCRIPT.format_tribe_command(p))
+	panel.tribe_command_requested.connect(send)
+	panel._emit_tribe_command({HudTribeVocab.ACTION_KEY: HudTribeVocab.COMMAND_RENAME,
+		HudTribeVocab.RENAME_KEY: TRIBE_RENAME_TO}, [{"faction": HudConst.PLAYER_FACTION_ID, "band_id": BAND_ID,
+		"entity": 1}])
+	panel.tribe_command_requested.disconnect(send)
+
+## The name the rename drive sends: two words, so the line carries the rest of itself as the name.
+const TRIBE_RENAME_TO := "Old Velmar"
 
 func _drive_band_order() -> void:
 	var controller := BandOrdersController.new(_hud._band_labor)
@@ -1700,6 +1716,8 @@ const EXPECTED_KINDS := {
 	"war_party": 2,
 	# A band post, a tribe post, and a tribe post with the band post left behind filled. See `_drive_assign_leader`.
 	"assign_leader": 3,
+	# The header pencil on a tribe or city page.
+	"tribe_rename": 1,
 }
 
 func _assert_every_command_emitted() -> void:

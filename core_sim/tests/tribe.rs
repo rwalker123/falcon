@@ -223,6 +223,28 @@ fn events(app: &App, kind: CommandEventKind) -> Vec<CommandEventEntry> {
         .collect()
 }
 
+/// The name of the tribe band 1 is in.
+fn tribe_name(app: &App) -> String {
+    registry(app)
+        .tribe_of(id(1))
+        .expect("band 1 is in a tribe")
+        .name
+        .clone()
+}
+
+/// The formation line with `leader` standing in.
+fn formed_label(app: &App, leader: &str) -> String {
+    let turns = app
+        .world
+        .resource::<LeadershipConfigHandle>()
+        .get()
+        .acting_leader_turns;
+    format!(
+        "{} forms; {leader} takes over in {turns} turns",
+        tribe_name(app)
+    )
+}
+
 fn registry(app: &App) -> &TribeRegistry {
     app.world.resource::<TribeRegistry>()
 }
@@ -254,7 +276,8 @@ fn a_fresh_split_becomes_a_tribe_when_its_bank_fills() {
     assert_eq!(ran, TURNS_TO_CLOSE_A_KIN_PAIR);
     let tribe = registry(&app).tribe_of(id(1)).expect("the bank closed it");
     assert_eq!(tribe.members.len(), 2);
-    assert_eq!(tribe.name, "Test2 tribe", "named for the largest band");
+    assert_eq!(tribe.name, tribe_name(&app), "a name of its own");
+    assert!(!tribe.name.starts_with("Test"), "{}", tribe.name);
 }
 
 #[test]
@@ -272,10 +295,7 @@ fn a_members_own_leader_acts_for_a_new_tribe_and_is_its_seat() {
     let formed = events(&app, CommandEventKind::TribeFormed);
     assert_eq!(formed.len(), 1);
     assert_eq!(formed[0].band, id(2).0);
-    assert_eq!(
-        formed[0].label,
-        "Test2 tribe forms; Chief1 leads it until you choose"
-    );
+    assert_eq!(formed[0].label, formed_label(&app, "Chief1"));
     let detail = formed[0].detail.as_deref().unwrap();
     assert!(detail.contains("kind=paramount_chief"), "{detail}");
     assert!(detail.contains("leader=Chief1"), "{detail}");
@@ -295,10 +315,7 @@ fn a_council_is_promoted_to_a_council_of_chiefs() {
     assert_eq!(tribe.leader.name, "Maren");
     assert_eq!(tribe.leader.kind, TribeLeaderKind::CouncilOfChiefs);
     let formed = events(&app, CommandEventKind::TribeFormed);
-    assert_eq!(
-        formed[0].label,
-        "Test1 tribe forms; Maren speaks for it until you choose"
-    );
+    assert_eq!(formed[0].label, formed_label(&app, "Maren"));
 }
 
 #[test]
@@ -603,7 +620,7 @@ fn a_third_band_joins_when_its_pairs_close_and_a_lapsed_tie_leaves() {
     assert_eq!(left.len(), 1);
     assert_eq!(
         left[0].label,
-        format!("Band {} leaves the Test2 tribe", id(3).0)
+        format!("Band {} leaves the {}", id(3).0, tribe_name(&app))
     );
     assert!(left[0]
         .detail
@@ -626,7 +643,7 @@ fn a_joining_band_is_announced_by_its_durable_id() {
     assert_eq!(joined.len(), 1);
     assert_eq!(
         joined[0].label,
-        format!("Band {} joins the Test2 tribe", id(3).0)
+        format!("Band {} joins the {}", id(3).0, tribe_name(&app))
     );
     assert!(joined[0]
         .detail
@@ -904,7 +921,7 @@ fn every_member_of_a_formed_tribe_publishes_it_chiefless_ones_included() {
     turns(&mut app, TURNS_TO_FILL_BANK);
     assert_eq!(registry(&app).len(), 1, "one tribe of three");
     let expected = (
-        "Test2 tribe".to_string(),
+        tribe_name(&app),
         vec![
             "Test2".to_string(),
             "Test3".to_string(),
@@ -1179,4 +1196,33 @@ fn reach_is_published_for_a_chiefed_band_a_tribe_member_and_a_chiefless_member()
     );
     // Neither leader nor tribe: nothing to show.
     assert_eq!(with_row(&mut app, 5, read), (0.0, 0.0, 0.0, 0.0, 0.0));
+}
+
+#[test]
+fn two_peoples_tribes_never_share_a_name_and_no_tribe_takes_a_bands_name() {
+    let mut app = spawn_world();
+    member(&mut app, 1, 40, Some(PLACE_A), 1);
+    member(&mut app, 2, 90, Some(PLACE_A), 1);
+    for (n, size) in [(3, 40), (4, 90)] {
+        let entity = member(&mut app, n, size, Some(PLACE_B), 3);
+        app.world
+            .get_mut::<PopulationCohort>(entity)
+            .unwrap()
+            .faction = FactionId(1);
+    }
+    tie_all(&mut app, &[1, 2]);
+    tie_all(&mut app, &[3, 4]);
+    turns(&mut app, TURNS_TO_FILL_BANK);
+    assert_eq!(registry(&app).len(), 2, "one tribe to each people");
+    let names: Vec<String> = registry(&app).iter().map(|t| t.name.clone()).collect();
+    assert_ne!(names[0], names[1]);
+    let bands: Vec<String> = app
+        .world
+        .query::<&BandName>()
+        .iter(&app.world)
+        .map(|band| format!("{} tribe", band.0))
+        .collect();
+    for name in &names {
+        assert!(!bands.contains(name), "{name} is a band's name");
+    }
 }

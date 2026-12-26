@@ -186,7 +186,7 @@ func _view(place: Dictionary) -> Dictionary:
 	var council := int(band.get("leader_kind", 0)) == HudFormat.LEADER_KIND_ELDER_COUNCIL if is_band \
 		else int(band.get(V.KEY_TRIBE_LEADER_KIND, 0)) == HudFormat.TRIBE_LEADER_COUNCIL
 	return {"faction": int(band.get("faction", HudConst.PLAYER_FACTION_ID)),
-		"name": String(leader.get(V.KEY_NAME, "")), "title": place["title"],
+		"name": String(leader.get(V.KEY_NAME, "")), "title": place["title"], "kind": place["kind"],
 		"kind_word": String(leader.get(V.KEY_SPECIALTY_WORD, "")), "council": council,
 		"era": LeaderPortrait.ERA_CITY if int(place["city_id"]) != HudTribeVocab.NO_CITY else LeaderPortrait.ERA_EARLY,
 		"acting": bool(place["acting"]), "turns": int(place["turns"])}
@@ -278,12 +278,9 @@ func needed_rows() -> Array:
 		if not bool(place["acting"]) or not _by_id.has(int(place["leader"])):
 			continue
 		var leader: Dictionary = _by_id[int(place["leader"])]
-		var turns := int(place["turns"])
 		rows.append(_orb_row(V.ORB_NEEDED_KIND, HudAttentionVocab.ATTENTION_SEVERITY_WARN,
 			V.ORB_NEEDED_FORMAT % place["name"],
-			V.ORB_NEEDED_DETAIL_ONE % leader[V.KEY_NAME] if turns == 1
-				else V.ORB_NEEDED_DETAIL_FORMAT % [leader[V.KEY_NAME], turns],
-			int(place["id"]), V.REPLACE_BUTTON))
+			V.takes_over(String(leader[V.KEY_NAME]), int(place["turns"])), int(place["id"]), V.CHOOSE_BUTTON))
 	var word := ArmyLeadership.soldier_word(_units)
 	for problem in ArmyLeadership.problems(_units, free_military_count()):
 		var unit: Dictionary = problem[ArmyLeadership.PROBLEM_UNIT]
@@ -323,7 +320,7 @@ func risen_rows(leader_ids: Array) -> Array:
 			continue
 		rows.append(_orb_row(V.ORB_RISEN_KIND, HudAttentionVocab.ATTENTION_SEVERITY_INFO,
 			V.ORB_RISEN_FORMAT % [leader[V.KEY_NAME], leader[V.KEY_SPECIALTY_WORD]],
-			V.ORB_RISEN_DETAIL_FORMAT % leader[V.KEY_HOME_NAME], int(id),
+			V.ORB_RISEN_DETAIL_FORMAT % LeaderRules.home_label(leader, _places, _by_key), int(id),
 			V.ORB_ASSIGN if String(leader[V.KEY_SPECIALTY]) == V.SPECIALTY_MILITARY else V.ORB_SEE))
 	return rows
 

@@ -20,6 +20,7 @@ use crate::belief::BeliefRegistry;
 use crate::components::{BandId, SourcePriority};
 use crate::ladder_ids::BranchId;
 use crate::tribe::{found_scenario_tribe, MIN_TRIBE_BANDS};
+use crate::tribe_names::{check_new_name, TribeNameAllocator};
 
 /// One tribe the file founds.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
@@ -27,6 +28,9 @@ use crate::tribe::{found_scenario_tribe, MIN_TRIBE_BANDS};
 pub struct TribeEntry {
     /// The scenario ids of the member bands, all of this faction.
     pub bands: Vec<String>,
+    /// Optional: the tribe's own name (and its city's), bare, on the `tribe_rename` verb's rules.
+    /// Absent mints one.
+    pub name: Option<String>,
     /// Optional: the works the tribe owns at load, each replayed through the `tribe_work` verb after
     /// the tribe is founded. Absent adds none.
     pub works: Option<Vec<WorkEntry>>,
@@ -158,6 +162,15 @@ pub(super) fn check(
 /// around one, so a file with none is refused. Refusals are collected.
 pub(super) fn apply(world: &mut World, setup: &ScenarioSetup, refusals: &mut Vec<ScenarioRefusal>) {
     let mut founded = false;
+    // Every name the file gives is held before any tribe is founded, so no minted one takes it.
+    for name in setup
+        .factions
+        .iter()
+        .flat_map(|faction| faction.tribes.iter().flatten())
+        .filter_map(|entry| entry.name.as_deref())
+    {
+        world.resource_mut::<TribeNameAllocator>().take(name);
+    }
     for faction_setup in &setup.factions {
         for (k, entry) in faction_setup.tribes.iter().flatten().enumerate() {
             let at = format!("factions[{}].tribes[{k}]", faction_setup.file_index);
@@ -181,9 +194,25 @@ pub(super) fn apply(world: &mut World, setup: &ScenarioSetup, refusals: &mut Vec
                 ));
                 continue;
             };
-            if let Err(reason) =
-                found_scenario_tribe(world, faction_setup.faction, &members, anchor)
+            let name = match entry
+                .name
+                .as_deref()
+                .map(|raw| check_new_name(world, faction_setup.faction, None, None, raw))
             {
+                None => None,
+                Some(Ok(name)) => Some(name),
+                Some(Err(refusal)) => {
+                    refusals.push(ScenarioRefusal::new(format!("{at}.name"), refusal.message));
+                    continue;
+                }
+            };
+            if let Err(reason) = found_scenario_tribe(
+                world,
+                faction_setup.faction,
+                &members,
+                anchor,
+                name.as_deref(),
+            ) {
                 refusals.push(ScenarioRefusal::new(&at, reason));
                 continue;
             }

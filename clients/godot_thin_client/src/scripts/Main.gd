@@ -2815,7 +2815,8 @@ static func format_tribe_scout(payload: Dictionary) -> Dictionary:
 ##   `tribe_work <f> <b> <branch> <x> <y> [<rung>] [high|normal|low]` - start or update a shared work, `rung` the
 ##       catalog's own `<branch>:<rung>` id (omitted keeps what stands);
 ##   `tribe_work <f> <b> stop <branch> <x> <y>` - put one down;
-##   `tribe_levy <f> <b> none|low|normal|high` - the levy ceiling.
+##   `tribe_levy <f> <b> none|low|normal|high` - the levy ceiling;
+##   `tribe_rename <f> <b> <bare name>` - the tribe's (or city's) name.
 ## Declines on a missing band, branch, tile or unknown level rather than guessing one.
 static func format_tribe_command(payload: Dictionary) -> Dictionary:
     var band_id := int(payload.get("band_id", HudConst.NO_BAND_ID))
@@ -2842,6 +2843,13 @@ static func format_tribe_command(payload: Dictionary) -> Dictionary:
             return {}
         HudTribeVocab.COMMAND_CITY_JOIN:
             return {"line": "city_join %d %d" % [faction, band_id], "message": "Joined the city."}
+        HudTribeVocab.COMMAND_RENAME:
+            # `tribe_rename <f> <b> <bare name>` - the name is the rest of the line, so no line break may ride it.
+            var new_name := String(payload.get(HudTribeVocab.RENAME_KEY, "")).replace("\n", " ").strip_edges()
+            if new_name == "":
+                return {}
+            return {"line": "tribe_rename %d %d %s" % [faction, band_id, new_name],
+                "message": HudTribeVocab.RENAME_COMMAND_MESSAGE}
         HudTribeVocab.COMMAND_STOP, HudTribeVocab.COMMAND_WORK:
             var branch := String(payload.get("branch", "")).strip_edges()
             var x := int(payload.get("x", -1))

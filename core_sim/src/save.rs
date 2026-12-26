@@ -220,7 +220,8 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 123 | A kit order's count is the whole kit's: `KitOrder` lost `done` for `parts` (`KitPart { recipe_id, finished_made }`, one per item of the kit, what a finished and off-queue part made), so a raised kit count can put a finished part back with its `made`; `done` on the wire (`BenchKitOrder.done`) is their sum, and `BenchKitOrder.kitsMade` is the lowest made across the parts. The bench rides `BandRecord::bench`, so a version-122 blob does not decode |
 /// | 124 | One leader pool (#956): `SimState` gained `leaders` (`LeaderRegistry`); `BandLeadership` gained `leaders_earned`, `first_leader_turn`, `unposted_experience` and `pending_tribe_practice`, its `BandLeader` an `id`; `Tribe` gained `seat`, `practice` and `leaders_earned`, its `TribeLeader` `id` and `acting` (and lost `band`); `CityLeader` gained `id`. `CommandEventKind` gained `LeaderRose` and `LeaderPosted`, appended; a version-121 blob lacks them |
 /// | 125 | Military leaders and headquarters (#956): `Unit` gained `headquarters`, `military_points`, `military_leaders`, `left_behind` and `lost_leader`, and lost its `leader` name; `BandLeadership` gained `military_practice` and `military_leaders_earned`; `Leader` gained `unit_fallback`, with unit posts and homes; `BattleGroup` gained `lead` and `Battle` `shaken`; `MarchTarget` gained `Headquarters` and `SightKind` `Headquarters`; `CommandEventKind` gained `LeaderDied` and `HeadquartersOverrun`, appended. A version-122 blob lacks them |
-pub const SAVE_FORMAT_VERSION: u32 = 125;
+/// | 126 | A tribe's own name (#956): `SimState` gained `tribe_names` (`TribeNameAllocator`, the world's one tribe-and-city name counter and the names it may not hand out again). A version-125 blob does not decode |
+pub const SAVE_FORMAT_VERSION: u32 = 126;
 
 /// gzip level for the payload document.
 ///

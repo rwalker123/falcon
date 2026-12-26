@@ -14,7 +14,7 @@ const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const Lead := preload("res://tools/ui_preview/fixtures_leadership.gd")
 const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
 
-const EXPECTED_CHECKPOINTS := 115
+const EXPECTED_CHECKPOINTS := 158
 
 const TURN := 7
 const TICK := TURN - 1
@@ -22,6 +22,8 @@ const TRIBE_ID := 7
 const CITY_TRIBE_ID := 9
 const CITY_ID := 3
 const LONG_NAME := "Greyfen-upon-the-Long-and-Winding-Reedwater"
+## A tribe / city name at the rename's cap (`HudTribeVocab.RENAME_MAX_LENGTH`), unbroken.
+const CAP_NAME := "Abcdefghijklmnopqrstuvwx"
 const NETHER := 8101
 const STILL := 8102
 const PINE := 8103
@@ -209,6 +211,7 @@ func run(harness) -> void:
 	await _band_block()
 	await _tribe_and_city()
 	await _picker()
+	await _headers()
 	await _leaders_tab()
 	await _assign()
 	await _orb()
@@ -283,8 +286,14 @@ func _tribe_and_city() -> void:
 	h._hud._bandpanel.render_tribe(TRIBE_ID)
 	await _settle_twice()
 	var text := _block_texts()
-	h._assert_hud("acting: the turns left and Replace (%s)" % text,
-		text.contains("Takes the post in 3 turns") and text.contains("Replace…"))
+	h._assert_hud("acting: an empty post, who takes over and Choose (%s)" % text,
+		text.contains("No tribe leader") and text.contains("Orrin takes over in 3 turns") and text.contains("Choose…")
+		and not text.contains("Replace…"))
+	var faces := _panel.find_children("*", "Control", true, false).filter(func(n): return n is LeaderPortrait)
+	h._assert_hud("...with the empty frame and no face",
+		faces.size() == 1 and (faces[0] as LeaderPortrait).is_empty_slot())
+	h._assert_hud("...and no title for the stand-in",
+		not text.contains("Paramount") and not text.contains("paramount"))
 	await h._save("leaders_tribe_acting")
 	_publish(_leaders(false), _roster(false))
 	h._hud._bandpanel.render_tribe(TRIBE_ID)
@@ -300,6 +309,23 @@ func _tribe_and_city() -> void:
 	var banks := _all_meta(_panel, V.BANK_META)
 	h._assert_hud("...with the city's bar", not banks.is_empty() and _texts(banks[0]).contains("12 of 20"))
 	await h._save("leaders_city")
+	var standing := _roster(true)
+	for band in standing:
+		if int(band["tribe_id"]) == CITY_TRIBE_ID:
+			band["tribe_leader_acting"] = true
+			band["tribe_leader_acting_turns_left"] = 1
+	_publish(_leaders(true), standing)
+	h._hud._bandpanel.render_city(CITY_ID)
+	await _settle_twice()
+	text = _block_texts()
+	h._assert_hud("an acting city reads its empty post (%s)" % text, text.contains("No city leader")
+		and text.contains("Tamsin takes over in 1 turn") and not text.contains("Mayor"))
+	await h._save("leaders_city_acting")
+	var seat := _band_row(standing, PINE)
+	h._assert_hud("...and the seat ward claims no city title",
+		not HudFormat.band_leader_phrase(seat).contains("Mayor") and not LeaderRules.is_seat(seat)
+		and LeaderRules.index_places(LeaderRules.build_places(standing))[LeaderRules.band_key(PINE)]["title"]
+			== V.TITLE_ALDERMAN)
 
 func _picker() -> void:
 	_publish(_leaders(true), _roster(true))
@@ -310,14 +336,14 @@ func _picker() -> void:
 	var sheet := _sheet()
 	var text := _texts(sheet)
 	h._assert_hud("Replace… opens the picker", sheet.is_open() and text.contains("Who leads Reedwater tribe?"))
-	h._assert_hud("...saying who stands in", text.contains("Orrin leads until you choose, and still leads Netherford"))
+	h._assert_hud("...saying who stands in", text.contains("Orrin takes over in 3 turns"))
 	h._assert_hud("...grouped", text.contains("LEADING ITS BANDS") and text.contains("IN THE POOL")
 		and text.contains("LEADING ELSEWHERE"))
 	h._assert_hud("...offering everyone", _all_meta(sheet, V.ROW_META).size() == 10)
 	h._assert_hud("...opened on the stand-in", _sheet_apply().text == "Make Orrin paramount chief")
 	h._assert_hud("the card stays inside the window", _sheet_inside_window())
 	h._assert_hud("a fill strip asks who takes Netherford",
-		text.contains("Who leads Netherford in Orrin’s place?") and _all_meta(sheet, V.FILL_META).size() == V.FILL_TOP)
+		text.contains("Who leads Netherford band in Orrin’s place?") and _all_meta(sheet, V.FILL_META).size() == V.FILL_TOP)
 	await h._save("leaders_picker_formed")
 	_press(_by_meta(sheet, V.FILL_META, 9))
 	await h._settle()
@@ -328,7 +354,7 @@ func _picker() -> void:
 	_press(_by_meta(sheet, V.ROW_META, 3))
 	await _settle_twice()
 	h._assert_hud("picking another band's chief asks for that band",
-		_texts(sheet).contains("Who leads Stillmere in Sela’s place?"))
+		_texts(sheet).contains("Who leads Stillmere band in Sela’s place?"))
 	_press(_by_meta(sheet, V.FILL_META, 4))
 	await _settle_twice()
 	await h._save("leaders_picker_fill")
@@ -373,6 +399,102 @@ func _picker() -> void:
 	_press(_sheet_apply())
 	await h._settle()
 	h._assert_hud("...which sends no fill", _sent.size() == 1 and not (_sent[0] as Dictionary).has("fill"))
+
+## **THE HEADER SAYS WHAT IT IS SHOWING**: the typed title at each level, no leader in the second line, the level's
+## colour, a 24-character name inside the side dock's card, and the pencil's rename.
+func _headers() -> void:
+	_publish(_leaders(false), _roster(false))
+	var panel = h._hud._bandpanel
+	var accents := {}
+	panel.render_band(_band_row(_roster(false), STILL))
+	await _settle_twice()
+	h._assert_hud("a band's title (%s)" % _panel._name_label.text, _panel._name_label.text == "Stillmere band"
+		and not _panel._rename_button.visible)
+	accents[_panel._level] = true
+	await h._save("leaders_header_band")
+	panel.render_band(_band_row(_roster(false), PINE))
+	await _settle_twice()
+	h._assert_hud("a ward's title and breadcrumb (%s)" % _panel._name_label.text,
+		_panel._name_label.text == "Pinewold ward" and _panel._breadcrumb_link.text == "‹ Highmoor City")
+	accents[_panel._level] = true
+	await h._save("leaders_header_ward")
+	panel.render_tribe(TRIBE_ID)
+	await _settle_twice()
+	h._assert_hud("a tribe's title and second line (%s | %s)" % [_panel._name_label.text, _panel._position_label.text],
+		_panel._name_label.text == "Reedwater tribe" and _panel._position_label.text.begins_with("2 bands")
+		and _panel._stage_label.text == "" and _panel._rename_button.visible)
+	accents[_panel._level] = true
+	panel.render_city(CITY_ID)
+	await _settle_twice()
+	h._assert_hud("a city's title and second line (%s | %s)" % [_panel._name_label.text, _panel._position_label.text],
+		_panel._name_label.text == "Highmoor City" and _panel._position_label.text == "2 wards")
+	accents[_panel._level] = true
+	panel.render_faction()
+	await _settle_twice()
+	h._assert_hud("the faction page has no pencil", not _panel._rename_button.visible)
+	accents[_panel._level] = true
+	await h._save("leaders_header_people")
+	var colors := {}
+	for level in accents:
+		colors[HudStyle.level_accent(level).to_html()] = true
+	h._assert_hud("five levels, five colours (%d)" % colors.size(), accents.size() == 5 and colors.size() == 5)
+	await _rename()
+	await _cap_name()
+
+func _rename() -> void:
+	var panel = h._hud._bandpanel
+	var lines: Array = []
+	var record := func(payload: Dictionary) -> void:
+		lines.append(String(MAIN_SCRIPT.format_tribe_command(payload).get("line", "")))
+	h._hud.tribe_command_requested.connect(record)
+	panel.render_tribe(TRIBE_ID)
+	await _settle_twice()
+	_panel._rename_button.pressed.emit()
+	await _settle_twice()
+	var field: LineEdit = _panel._rename_field
+	h._assert_hud("the pencil opens a field holding the bare name", field != null and field.text == "Reedwater"
+		and field.has_focus() and field.max_length == HudTribeVocab.RENAME_MAX_LENGTH)
+	field.text = "Velmar"
+	h._hud.update_band_alerts(_roster(false))
+	await _settle_twice()
+	h._assert_hud("a snapshot keeps the typed name", _panel._rename_field != null and _panel._rename_field.text == "Velmar")
+	h._assert_hud("the field stays clear of the line below", _panel._rename_field.get_global_rect().end.y
+		<= _panel._position_label.get_global_rect().position.y + 0.5)
+	await h._save("leaders_header_rename")
+	_panel._rename_field.text_submitted.emit("Velmar")
+	await h._settle()
+	h._assert_hud("Enter sends the rename (%s)" % str(lines), lines == ["tribe_rename 0 %d Velmar" % NETHER]
+		and _panel._rename_field == null)
+	panel.render_city(CITY_ID)
+	await _settle_twice()
+	_panel._rename_button.pressed.emit()
+	await _settle_twice()
+	_panel._rename_field.text = "Other"
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	h.get_viewport().push_input(escape)
+	await h._settle()
+	h._assert_hud("Esc puts the title back and sends nothing", _panel._rename_field == null
+		and _panel._name_label.visible and _panel._name_label.text == "Highmoor City" and lines.size() == 1
+		and h.get_viewport().gui_get_focus_owner() == null)
+	h._hud.tribe_command_requested.disconnect(record)
+
+## A name at the cap, on the left dock: the card keeps its width and the pencil stays on it.
+func _cap_name() -> void:
+	var roster := _roster(false)
+	for band in roster:
+		if int(band["tribe_id"]) == TRIBE_ID:
+			band["tribe_name"] = CAP_NAME + " tribe"
+	_publish(_leaders(false), roster)
+	h._hud._bandpanel.render_tribe(TRIBE_ID)
+	await _settle_twice()
+	var card := _panel.card_rect()
+	h._assert_hud("a 24-character name keeps the card at the dock's width (%d)" % int(card.size.x),
+		card.size.x <= BandCityPanel.PANEL_WIDTH + 0.5
+		and card.grow(0.5).encloses(_panel._rename_button.get_global_rect())
+		and _panel._name_label.tooltip_text == CAP_NAME + " tribe")
+	await h._save("leaders_header_cap_name")
 
 func _leaders_tab() -> void:
 	_publish(_leaders(true), _roster(true))
@@ -424,9 +546,13 @@ func _assign() -> void:
 	var sheet := _sheet()
 	var text := _texts(sheet)
 	h._assert_hud("Assign opens Where should Hale lead?", sheet.is_open() and text.contains("Where should Hale lead?")
-		and text.contains("Civic Leader · experience 44 · from Stillmere"))
+		and text.contains("Civic Leader · experience 44 · from Stillmere band"))
 	h._assert_hud("...with what needs a leader and where they would help",
 		text.contains("NEEDS A LEADER") and text.contains("WHERE THEY WOULD HELP MOST") and text.contains("EVERYWHERE"))
+	var open_post := _by_meta(sheet, V.PLACE_ROW_META, LeaderRules.tribe_key(TRIBE_ID))
+	h._assert_hud("a stand-in's post reads as nobody's, with no difference (%s)" % _texts(open_post),
+		_texts(open_post).contains("No leader") and _texts(open_post).contains("Orrin takes over in 3 turns")
+		and not _texts(open_post).contains("experience"))
 	h._assert_hud("...the tree closed", _by_meta(sheet, V.PLACE_ROW_META, LeaderRules.band_key(NETHER)) == null
 		or not _by_meta(sheet, V.GROUP_ROW_META, LeaderRules.tribe_key(TRIBE_ID)) == null)
 	h._assert_hud("...and nothing to make yet", _sheet_apply() == null and text.contains("Pick a place."))
@@ -464,10 +590,10 @@ func _assign() -> void:
 	h._assert_hud("close puts the sheet away", not sheet.is_open())
 	_controller().open_assign(3)
 	await _settle_twice()
-	h._assert_hud("a leader in a band post states it", _texts(sheet).contains("leads Stillmere now"))
+	h._assert_hud("a leader in a band post states it", _texts(sheet).contains("leads Stillmere band now"))
 	_press(_by_meta(sheet, V.PLACE_ROW_META, LeaderRules.tribe_key(TRIBE_ID)))
 	await _settle_twice()
-	h._assert_hud("a stand-in keeps their band", _texts(sheet).contains("Orrin stays with Netherford."))
+	h._assert_hud("a stand-in keeps their band", _texts(sheet).contains("Orrin stays with Netherford band."))
 	await h._save("leaders_assign_move")
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
@@ -504,13 +630,13 @@ func _orb() -> void:
 	var needed := _orb_button("Reedwater tribe needs a leader")
 	var risen := _orb_button("Corin, Civic Leader")
 	h._assert_hud("the orb asks for the tribe's leader", needed != null
-		and _texts(needed).contains("Orrin takes the post in 3 turns") and _texts(needed).contains("Replace…"))
+		and _texts(needed).contains("Orrin takes over in 3 turns") and _texts(needed).contains("Choose…"))
 	h._assert_hud("...and announces the leader who rose", risen != null
 		and _texts(risen).contains("joined the pool") and _texts(risen).contains("See"))
 	await h._save("leaders_orb")
 	needed.pressed.emit()
 	await _settle_twice()
-	h._assert_hud("Replace… opens the tribe's picker", _sheet().is_open()
+	h._assert_hud("Choose… opens the tribe's picker", _sheet().is_open()
 		and _texts(_sheet()).contains("Who leads Reedwater tribe?"))
 	_sheet().close()
 	h._hud.turn_orb.open_popover()

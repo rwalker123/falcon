@@ -114,7 +114,8 @@ fn turn_losses(battle: &Battle, tick: u64) -> Vec<TurnLoss> {
 }
 
 /// **Death in battle**: a unit that lost people loses its leader with probability (killed this turn /
-/// standing before) x `leader_exposure`, and is shaken for the rest of that battle.
+/// standing before) x `leader_exposure`, always when every one of them was killed, and is shaken for the
+/// rest of that battle.
 fn leader_deaths(world: &mut World, config: &CommandConfig, battles: &[Battle], tick: u64) {
     let map_seed = world.resource::<SimulationConfig>().map_seed;
     for battle in battles {
@@ -123,6 +124,7 @@ fn leader_deaths(world: &mut World, config: &CommandConfig, battles: &[Battle], 
             if loss.standing_before == 0 || loss.killed == 0 {
                 continue;
             }
+            let wiped_out = loss.killed >= loss.standing_before;
             let chance = loss.killed as f32 / loss.standing_before as f32 * config.leader_exposure;
             let Some(leader) = world
                 .resource::<LeaderRegistry>()
@@ -132,7 +134,7 @@ fn leader_deaths(world: &mut World, config: &CommandConfig, battles: &[Battle], 
             else {
                 continue;
             };
-            if leaders::death_draw(seed, leader) >= chance {
+            if !wiped_out && leaders::death_draw(seed, leader) >= chance {
                 continue;
             }
             let unit_name = crate::army::orders::describe(world, loss.unit);

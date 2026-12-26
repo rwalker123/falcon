@@ -42,7 +42,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Mutated across turns, and a later turn reads it. A checkpoint that omits any of these produces
 /// a world that diverges from the one it claims to restore.
-const SIM_STATE_RESOURCES: [&str; 73] = [
+const SIM_STATE_RESOURCES: [&str; 74] = [
     "ActiveCrisisLedger",
     // Belief on every place. Only ever grows and outlives the bands whose dead put it there, so
     // nothing rebuilds it — the roads' reason exactly.
@@ -52,6 +52,7 @@ const SIM_STATE_RESOURCES: [&str; 73] = [
     // The per-faction band-NAME counters, on the same rule: restore the bands without them and the
     // next band founded is minted a name a living band already answers to.
     "BandNameAllocator",
+    "TribeNameAllocator",
     "BeatLedger",
     "CapabilityFlags",
     // Append-only. A restore must TRUNCATE this to the checkpoint's length, not replace it —
@@ -377,10 +378,12 @@ const NOT_SIM_STATE_RESOURCES: [(&str, &str); 15] = [
 /// record beside each handle. `SimulationConfig` sits here because it is config the operator edits,
 /// not state the turn evolves — note the hot-reload path in `bin/server.rs` means a replay is only
 /// reproducible against the config it originally ran with.
-const CONFIG_RESOURCES: [&str; 52] = [
+const CONFIG_RESOURCES: [&str; 54] = [
     "BandNameCatalogHandle",
     "BandNameCatalogMetadata",
     "FactionNameCatalogHandle",
+    "TribeNameCatalogHandle",
+    "TribeNameCatalogMetadata",
     "FactionNameCatalogMetadata",
     "PersonalityCatalogHandle",
     "PersonalityCatalogMetadata",

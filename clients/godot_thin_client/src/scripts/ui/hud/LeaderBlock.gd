@@ -7,9 +7,10 @@ extends RefCounted
 
 const V := preload("res://src/scripts/ui/hud/hud_leader_vocab.gd")
 
-## A settled post reads `Title · Civic Leader` with a `Replace…`; a stand-in reads the turns
-## left before they take the post and a primary `Replace…`; no leader reads `No leader yet` and carries no button. `lines` are
-## the extra text lines under the sub line (`[{text, color}]`), the band's reach among them.
+## A settled post reads `Title · Civic Leader` with a `Replace…`. **A STAND-IN IS DRAWN AS AN EMPTY POST** (the
+## empty portrait frame, `No city leader` / `No tribe leader`, amber `X takes over in N turns`, a primary `Choose…`, no
+## face and no title); no leader at all reads the same name line and carries no button. `lines` are the extra text lines
+## under the sub line (`[{text, color}]`), the band's reach among them.
 static func build(view: Dictionary, on_press: Callable, lines: Array = [], tooltip: String = "") -> Control:
 	var block := HBoxContainer.new()
 	block.name = HudWorkVocab.BAND_LEADER_BLOCK_NAME
@@ -19,19 +20,18 @@ static func build(view: Dictionary, on_press: Callable, lines: Array = [], toolt
 	block.add_theme_constant_override("separation", HudWorkVocab.BAND_LEADER_BLOCK_SEPARATION)
 	block.tooltip_text = tooltip
 	var leader_name := String(view.get("name", ""))
-	var empty := leader_name == ""
 	var acting := bool(view.get("acting", false))
+	var empty := leader_name == "" or acting
 	block.add_child(LeaderPortrait.make(int(view.get("faction", HudConst.PLAYER_FACTION_ID)), empty,
-		bool(view.get("council", false)), leader_name, int(view.get("era", LeaderPortrait.ERA_EARLY))))
+		bool(view.get("council", false)), "" if acting else leader_name, int(view.get("era", LeaderPortrait.ERA_EARLY))))
 	var body := "[color=#%s]%s[/color]" % [HudStyle.INK.to_html(false),
-		V.NO_LEADER_NAME if empty else leader_name]
-	if not empty and not acting:
+		String(V.NO_GOVERNMENT_LEADER.get(String(view.get("kind", "")), V.NO_LEADER_NAME)) if empty else leader_name]
+	if not empty:
 		body += "\n[color=#%s]%s[/color]" % [HudStyle.INK_DIM.to_html(false),
 			V.BLOCK_SUB_FORMAT % [V.cap(String(view.get("title", ""))), String(view.get("kind_word", ""))]]
 	if acting:
-		var turns := int(view.get("turns", 0))
 		body += "\n[color=#%s]%s[/color]" % [HudStyle.WARN.to_html(false),
-			V.BLOCK_TURNS_ONE if turns == 1 else V.BLOCK_TURNS_FORMAT % turns]
+			V.takes_over(leader_name, int(view.get("turns", 0)))]
 	for line in lines:
 		body += "\n[color=#%s]%s[/color]" % [(line["color"] as Color).to_html(false), String(line["text"])]
 	var text := RichTextLabel.new()
@@ -46,9 +46,9 @@ static func build(view: Dictionary, on_press: Callable, lines: Array = [], toolt
 	text.text = body
 	text.tooltip_text = tooltip
 	block.add_child(text)
-	if not empty:
+	if acting or not empty:
 		var button := Button.new()
-		button.text = V.REPLACE_BUTTON
+		button.text = V.CHOOSE_BUTTON if acting else V.REPLACE_BUTTON
 		button.focus_mode = Control.FOCUS_NONE
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		HudStyle.apply_button(button, "primary" if acting else "ghost")

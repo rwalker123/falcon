@@ -41,7 +41,8 @@ pub struct CommandConfig {
     pub military_points_lost: f64,
     /// Broke.
     pub military_points_broke: f64,
-    /// A unit leader's chance of dying in a turn's rounds is the share of the unit killed times this.
+    /// A unit leader's chance of dying in a turn's rounds is the share of the unit killed times this
+    /// (1 = a soldier's own risk). A unit wiped out loses its leader whatever this says.
     pub leader_exposure: f32,
     /// What a unit whose leader died fights at, less, for the rest of that battle.
     pub shaken_penalty: f32,

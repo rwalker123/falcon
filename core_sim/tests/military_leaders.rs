@@ -25,10 +25,11 @@ use core_sim::save::{decode_save, encode_save};
 use core_sim::sim_state::{capture_sim_state, restore_sim_state};
 use core_sim::{
     build_test_app, check_leader_agreement, leader_threshold, recapture_snapshot_in_place,
-    run_turn, BandId, BandLeadership, CommandConfig, CommandEventKind, CommandEventLog, FactionId,
-    LaborAllocation, LaborConfigHandle, LaborTarget, LeaderHome, LeaderId, LeaderNameCatalogHandle,
-    LeaderPost, LeaderRegistry, LeaderSpecialty, LeadershipConfigHandle, PopulationCohort, Scalar,
-    SimulationConfig, SimulationTick, SnapshotHistory, Tile, TileRegistry, ViewerFaction,
+    run_turn, BandId, BandLeadership, CommandConfig, CommandConfigHandle, CommandEventKind,
+    CommandEventLog, FactionId, LaborAllocation, LaborConfigHandle, LaborTarget, LeaderHome,
+    LeaderId, LeaderNameCatalogHandle, LeaderPost, LeaderRegistry, LeaderSpecialty,
+    LeadershipConfigHandle, PopulationCohort, Scalar, SimulationConfig, SimulationTick,
+    SnapshotHistory, Tile, TileRegistry, ViewerFaction,
 };
 use sim_runtime::{CommandRangeQuery, QueryPayload, QueryReply};
 use sim_schema::{UnitState, WorldSnapshot};
@@ -554,6 +555,34 @@ fn a_death_is_drawn_the_same_every_time_and_shakes_only_that_battle() {
     let next = mint(&mut rig.app, PLAYER, SEASONED);
     assign(&mut rig, next, squad).expect("the squad is at home");
     assert!(!oob(&rig).units[&squad].lost_leader);
+}
+
+/// `leader_exposure` scales the risk of a leader whose unit lost some of its people, and a unit wiped
+/// out loses its leader whatever it says.
+#[test]
+fn the_leaders_risk_is_a_setting_but_a_unit_wiped_out_always_loses_its_leader() {
+    let deaths_at = |exposure: f32, killed: f32| {
+        let mut rig = squad_rig();
+        let config = CommandConfig {
+            leader_exposure: exposure,
+            ..CommandConfig::default()
+        };
+        rig.app
+            .world
+            .insert_resource(CommandConfigHandle::new(std::sync::Arc::new(config)));
+        let leader = mint(&mut rig.app, PLAYER, SEASONED);
+        let squad = rig.squad;
+        assign(&mut rig, leader, squad).unwrap();
+        let fought = battle(&rig, squad, None, false, killed);
+        fight(&mut rig, fought);
+        events(&rig, CommandEventKind::LeaderDied).len()
+    };
+    let no_risk = 0.0;
+    let certain = FIELDED;
+    let one_killed = 1.0;
+    assert_eq!(deaths_at(no_risk, one_killed), 0);
+    assert_eq!(deaths_at(certain, one_killed), 1);
+    assert_eq!(deaths_at(no_risk, FIELDED), 1);
 }
 
 #[test]

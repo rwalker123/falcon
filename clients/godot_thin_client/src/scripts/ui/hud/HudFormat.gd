@@ -272,31 +272,29 @@ static func city_join_line(entry: Dictionary) -> String:
     var left := int(entry.get(HudTribeVocab.KEY_CITY_JOIN_TURNS_LEFT, 0))
     if left <= 0 or int(entry.get(HudTribeVocab.KEY_CITY_ID, HudTribeVocab.NO_CITY)) != HudTribeVocab.NO_CITY:
         return ""
-    return HudTribeVocab.JOIN_BAND_LINE_FORMAT % [String(entry.get(HudTribeVocab.KEY_CITY_JOIN_TARGET_NAME, "")),
+    return HudTribeVocab.JOIN_BAND_LINE_FORMAT % [TribeRoster.city_title(String(entry.get(HudTribeVocab.KEY_CITY_JOIN_TARGET_NAME, ""))),
         join_clock_text(left)]
 
-## The city page's sub line off its first ward: `City · 3 wards · Mayor Tamsin`, or for an assembly
-## `City · 3 wards · City assembly — Tamsin speaks`; the head is dropped while the city has no head.
-static func city_subtitle(ward: Dictionary, ward_count: int) -> String:
-    var head := HudTribeVocab.CITY_SUBTITLE_ONE if ward_count == 1 else HudTribeVocab.CITY_SUBTITLE_FORMAT % ward_count
-    var mayor := String(ward.get(HudTribeVocab.KEY_CITY_MAYOR_NAME, "")).strip_edges()
-    if mayor == "":
-        return head
-    var who := HudTribeVocab.CITY_ASSEMBLY_FORMAT % mayor \
-        if int(ward.get(HudTribeVocab.KEY_CITY_MAYOR_KIND, 0)) == HudTribeVocab.MAYOR_KIND_ASSEMBLY \
-        else HudTribeVocab.CITY_MAYOR_FORMAT % mayor
-    return HudTribeVocab.SUB_LINE_SEPARATOR.join(PackedStringArray([head, who]))
+## A city's second header line: its ward count. Who leads it is the leader block right below.
+static func city_subtitle(ward_count: int) -> String:
+    return HudTribeVocab.CITY_SUBTITLE_ONE if ward_count == 1 else HudTribeVocab.CITY_SUBTITLE_FORMAT % ward_count
 
 ## `joins in 4 turns unless it moves`.
 static func join_clock_text(turns_left: int) -> String:
     return HudTribeVocab.JOIN_CLOCK_ONE if turns_left == 1 else HudTribeVocab.JOIN_CLOCK_FORMAT % turns_left
 
+## The ward whose leader holds the city's post. While the post is only stood in for (`tribe_leader_acting`) no ward is,
+## so the stand-in keeps their ward title.
+static func is_seat_ward(entry: Dictionary) -> bool:
+    var mayor := String(entry.get(HudTribeVocab.KEY_CITY_MAYOR_NAME, "")).strip_edges()
+    return mayor != "" and String(entry.get("leader_name", "")).strip_edges() == mayor \
+        and not bool(entry.get(HudLeaderVocab.KEY_TRIBE_LEADER_ACTING, false))
+
 ## A ward's leader (`docs/plan_city_from_tribe.md` §6): an Alderman / Ward council, and in the seat ward (its leader
 ## is the city's head) the Mayor / City assembly.
 static func _ward_leader_phrase(entry: Dictionary, leader_name: String) -> String:
     var council := int(entry.get("leader_kind", LEADER_KIND_NONE)) == LEADER_KIND_ELDER_COUNCIL
-    var is_seat := leader_name == String(entry.get(HudTribeVocab.KEY_CITY_MAYOR_NAME, "")).strip_edges()
-    if is_seat:
+    if is_seat_ward(entry):
         return HudTribeVocab.CITY_ASSEMBLY_LEADER_FORMAT % leader_name if council \
             else HudTribeVocab.MAYOR_FORMAT % leader_name
     return HudTribeVocab.WARD_COUNCIL_FORMAT % leader_name if council \
@@ -987,7 +985,15 @@ static func _tribe_formed(entry: Dictionary, tribe_name: String) -> Dictionary:
     tooltip.append(TRIBE_NAME_SEPARATOR.join(names))
     var leader := String(entry.get("tribe_leader_name", ""))
     var is_ward := int(entry.get(HudTribeVocab.KEY_CITY_ID, HudTribeVocab.NO_CITY)) != HudTribeVocab.NO_CITY
-    if is_ward:
+    var acting := bool(entry.get(HudLeaderVocab.KEY_TRIBE_LEADER_ACTING, false))
+    if acting:
+        # A stand-in's post is empty: the hover claims no title and states no reach for them.
+        var kind := "city" if is_ward else "tribe"
+        tooltip.append(String(HudLeaderVocab.NO_GOVERNMENT_LEADER[kind]))
+        var stand_in := String(entry.get(HudTribeVocab.KEY_CITY_MAYOR_NAME, "")) if is_ward else leader
+        tooltip.append(HudLeaderVocab.takes_over(stand_in,
+            int(entry.get(HudLeaderVocab.KEY_TRIBE_LEADER_TURNS, 0))))
+    elif is_ward:
         # A ward's tribe line is the CITY's (same bands): `City: Reedwater · 3 wards`, led by its Mayor / assembly.
         leader = String(entry.get(HudTribeVocab.KEY_CITY_MAYOR_NAME, ""))
         tooltip.append((HudTribeVocab.CITY_LED_ASSEMBLY_FORMAT
@@ -999,11 +1005,12 @@ static func _tribe_formed(entry: Dictionary, tribe_name: String) -> Dictionary:
                 tooltip.append(TRIBE_LED_PARAMOUNT_FORMAT % leader)
             TRIBE_LEADER_COUNCIL:
                 tooltip.append(TRIBE_LED_COUNCIL_FORMAT % leader)
-    var formed_text := HudTribeVocab.CITY_LINE_FORMAT % [String(entry.get(HudTribeVocab.KEY_CITY_NAME, "")), members.size()] \
+    var formed_text := HudTribeVocab.CITY_LINE_FORMAT % [TribeRoster.city_title(
+        String(entry.get(HudTribeVocab.KEY_CITY_NAME, ""))), members.size()] \
         if is_ward else TRIBE_FORMED_FORMAT % [tribe_name, members.size()]
     var line := "[color=#%s]%s[/color]" % [HudStyle.INK.to_html(false), formed_text]
     var reach := int(roundf(float(entry.get("tribe_leader_reach", 0.0))))
-    if reach > 0:
+    if reach > 0 and not acting:
         var load_bands := int(roundf(float(entry.get("tribe_leader_load", 0.0))))
         if load_bands > reach:
             tooltip.append(TRIBE_REACH_OVER_FORMAT % [leader, reach, load_bands])

@@ -29,8 +29,9 @@ member's cohort dict with `tribe_member_bands` (band ids, parallel to `tribe_mem
 
 ## Drill-in
 
-A member's panel is its ordinary panel plus a breadcrumb above the title, `‹ Reedwater tribe › Greyfen`
-(`BandCityPanel.set_breadcrumb`, `breadcrumb_activated`); the `‹ tribe` half renders the tribe page. A member's
+A member's panel is titled `Greyfen band` and is otherwise its ordinary panel plus a breadcrumb above the
+title, `‹ Reedwater tribe`
+(`BandCityPanel.set_breadcrumb`, `breadcrumb_activated`), which renders the tribe page. A member's
 Scouting range is read-only there, `+N tiles · set by the tribe`; the stepper lives on the tribe page and reaches
 `tribe_scout_requested` through `_emit_tribe_scout`, addressed by the first member. A labor row with `for_tribe` wears a
 `for the tribe` mark beside its name on every Band panel (`_add_for_tribe_mark`, in the four row builders).
@@ -68,11 +69,10 @@ guard's one Squad, so its soldier stepper is in front of the player). No guard u
   docks with every member opened.
 - **Both tribe zones keep the band page's inset, and nothing in the Work zone may ask for more width than the zone.**
   The inset is the card's: the zone host sits 12px inside each edge of a card that is exactly the strip the dock
-  reserves (440 on a vertical dock). The tribe page once drew a 444px card, so its content ran flush against the dock
-  seam on both tabs: the header's second line was one unclipped label (`Tribe · 3 bands · gathering place (13, 11)`,
-  191px) and set the header row's minimum at 420, the card's at 420 + its chrome. The member count now rides the stage
-  slot and the gathering place the position slot (`ANCHOR_FORMAT`), the slot that trims with an ellipsis and carries
-  its whole text on a tooltip, as a band's coordinates do. The Work zone's scroll has horizontal scrolling off, so it
+  reserves (440 on a vertical dock). The header's second line (`3 bands · gathering place (13, 11)`, a city's `4 wards`)
+  rides the position slot, which trims with an ellipsis and carries its whole text on a tooltip; an unclipped label
+  there once set the header row's minimum past the card's width. The second line names no leader: the leader block is
+  directly below it. The Work zone's scroll has horizontal scrolling off, so it
   reports its content's minimum width as its own; content wider than the zone makes the scroll wider than its zone host
   and the host clips the right edge, while the card keeps its width. A band line's name is a button that shrinks to its
   text, so an unclipped sim-minted name was such a width: `TribePage.clipped_name` cuts it at `BAND_NAME_MAX_CHARS` with
@@ -170,24 +170,27 @@ and `ward_focus` (0 none, 1 food, 2 crafts, 3 learning, 4 belief). A band that i
   band is a city with no tribe behind it, so the key cannot be `tribe_id`). `render_city` and `render_tribe` share
   `_render_group_page`; `render_tribe` of a tribe whose bands are wards renders the city, so a caller holding a
   `tribe_id` (the tile card's shared-works landing) lands on the right page. Every gate asks `_is_aggregate_page()`.
-- **`TribePage` in city mode** (`city_mode`): the header is the city name over `City · 3 wards · Mayor Tamsin` (an
-  assembly: `City · 3 wards · City assembly — Tamsin speaks`, `HudFormat.city_subtitle`, in the position slot that trims
-  with an ellipsis); the Tribe zone opens with ONE amber line while `city_failing_turns > 0`, `Failing: short of a
+- **`TribePage` in city mode** (`city_mode`): the header is `<name> City` over `3 wards`
+  (`HudFormat.city_subtitle`); the Tribe zone opens with ONE amber line while `city_failing_turns > 0`, `Failing: short of a
   granary · 14 turns left` (`TribePage.failing_text`: the `city_short_of` bits named in the row's own order and joined
   `A, B and C`; turns left = grace less failed, never below 1); the Work zone's Bands section is the **Wards** list: each
   line is the band line (fold, underlined `<name> ward` link that drills in, sub line, crew bar) plus a
   `Focus [None|Food|Crafts|Learning|Belief]` picker whose pick leaves through `tribe_command_requested` as
   `{action: city_focus, focus: <token>}` addressed by THAT ward, spelled `city_focus <f> <band> <token>` by
   `Main.format_tribe_command`. Fold keys are `c<city_id>:<band_id>`. Works, levy and scouting are the tribe's, unchanged.
-- **Drilled in.** A ward's panel is titled `Greyfen ward` (`TribeRoster.band_label`), with the breadcrumb
-  `‹ Reedwater › Greyfen ward` (the `‹` half renders the city page), and the drilled walk is the city's wards.
+- **Drilled in.** A ward's panel is titled `Greyfen ward` (`TribeRoster.qualified_band_name`), with the breadcrumb
+  `‹ Reedwater City` (which renders the city page), and the drilled walk is the city's wards.
   `HudFormat.band_leader_phrase` words a ward's head by §6: `Alderman Orrin` / `Ward council — Orrin speaks`, and for the
-  seat ward (its `leader_name` equals `city_mayor_name`) `Mayor Tamsin` / `City assembly — Tamsin speaks`.
-- **`Band:` picker.** A city is the tribe-kind entry `Reedwater city` with its wards indented as `Greyfen ward`, picked
+  seat ward (`HudFormat.is_seat_ward`: its `leader_name` equals `city_mayor_name`, and the city's post is not merely
+  stood in for) `Mayor Tamsin` / `City assembly — Tamsin speaks`.
+- **`Band:` picker.** A city is the tribe-kind entry `Reedwater City` with its wards indented as `Greyfen ward`, picked
   and addressed exactly as the tribe is (the city's tribe id); a city with no tribe lists its ward as a plain band. The
   fold's tooltips say `city's wards`. The Production overlay walks a city as its tribe (`subject_index_of_tribe` matches a
   city entry by its tribe id).
-- **The join offer** is the orb row `Greyfen can join Reedwater` (`AttentionController.city_join_attention`, one per
+- **Names.** `city_name` is bare and every screen writes `TribeRoster.city_title` (`Reedwater City`); `tribe_name` already
+  ends in `tribe`. `tribe_rename <f> <first member band> <bare name>` comes from the header pencil
+  (`band-city-panel.md`), bare name prefilled and capped at `HudTribeVocab.RENAME_MAX_LENGTH`.
+- **The join offer** is the orb row `Greyfen can join Reedwater City` (`AttentionController.city_join_attention`, one per
   band whose `city_join_offer` is set, locating the band) with ONE button, **Join now** — no Not now, since moving the
   band is the only way to say no — and the line `joins in N turns unless it moves` (`HudFormat.join_clock_text`).
   The block carries `ORB_JOIN_FLAG`; `Main.format_chief_proposal` answers it `city_join <f> <b>`, never a proposal answer.

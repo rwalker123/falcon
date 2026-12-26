@@ -186,6 +186,8 @@ pub struct SimState {
     /// restore the bands but not the counters and the next band founded after a rollback is minted
     /// a name a living band already answers to.
     pub band_names: BandNameAllocator,
+    /// The world's one tribe-and-city name counter and the names it may not hand out again.
+    pub tribe_names: crate::tribe_names::TribeNameAllocator,
     pub beat_ledger: BeatLedger,
     pub capability_flags: CapabilityFlags,
     pub command_events: CommandEventLog,
@@ -507,6 +509,9 @@ pub fn capture_sim_state(world: &World) -> SimState {
         bands,
         band_ids: *world.resource::<BandIdAllocator>(),
         band_names: world.resource::<BandNameAllocator>().clone(),
+        tribe_names: world
+            .resource::<crate::tribe_names::TribeNameAllocator>()
+            .clone(),
         active_crises: world.resource::<ActiveCrisisLedger>().checkpoint(),
         beat_ledger: world.resource::<BeatLedger>().clone(),
         capability_flags: *world.resource::<CapabilityFlags>(),
@@ -784,6 +789,7 @@ pub fn restore_sim_state(world: &mut World, state: &SimState) {
     // re-founded while replaying the log from its origin has to re-mint the very name it held in the
     // run being replayed.
     world.insert_resource(state.band_names.clone());
+    world.insert_resource(state.tribe_names.clone());
     world.insert_resource(state.beat_ledger.clone());
     world.insert_resource(state.capability_flags);
     // Installing the checkpoint's copy IS the truncation: the log is append-only, so the captured

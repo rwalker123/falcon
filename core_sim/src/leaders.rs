@@ -14,11 +14,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     army::{OrderOfBattle, UnitId, UnitKind},
-    city::CityId,
+    city::{CityId, CityRegistry},
     components::{BandId, BandName, PopulationCohort, ResidentBand},
     leader_help::Standing,
     leader_names::{LeaderNameCatalog, LeaderNameCatalogHandle},
     leadership::{BandLeader, BandLeadership, LeaderKind},
+    leadership_config::LeadershipConfigHandle,
     orders::FactionId,
     resources::{
         CommandEventEntry, CommandEventKind, CommandEventLog, SimulationConfig, SimulationTick,
@@ -699,8 +700,25 @@ pub fn band_posted_entry(
     .with_band(band)
 }
 
-/// A leader took a tribe's post (settled) or began acting for it.
-pub fn tribe_posted_entry(tick: u64, tribe: &Tribe) -> CommandEventEntry {
+/// The shortest wait a stand-in line names.
+const SHORTEST_WAIT_TURNS: u32 = 1;
+
+/// "1 turn" / "5 turns".
+pub(crate) fn turns_phrase(turns: u32) -> String {
+    match turns {
+        1 => "1 turn".to_string(),
+        _ => format!("{turns} turns"),
+    }
+}
+
+/// A leader took a tribe's post (settled) or began acting for it. `place` is
+/// `CityRegistry::title_of_tribe`.
+pub fn tribe_posted_entry(
+    tick: u64,
+    tribe: &Tribe,
+    place: &str,
+    acting_turns: u32,
+) -> CommandEventEntry {
     let leader = &tribe.leader;
     let verb = if leader.kind.is_council() {
         "speaks for"
@@ -708,9 +726,17 @@ pub fn tribe_posted_entry(tick: u64, tribe: &Tribe) -> CommandEventEntry {
         "leads"
     };
     let label = if leader.acting {
-        format!("{} {verb} the {} until you choose", leader.name, tribe.name)
+        // What is left of the stand-in's wait; a wait that is up reads as the next turn.
+        let waited = u32::try_from(tick.saturating_sub(leader.since_turn)).unwrap_or(u32::MAX);
+        let left = acting_turns.saturating_sub(waited).max(SHORTEST_WAIT_TURNS);
+        format!(
+            "{} takes over {} in {}",
+            leader.name,
+            place,
+            turns_phrase(left)
+        )
     } else {
-        format!("{} now {verb} the {}", leader.name, tribe.name)
+        format!("{} now {verb} {place}", leader.name)
     };
     CommandEventEntry::new(
         tick,
@@ -933,7 +959,12 @@ pub fn assign_leader(
                 if let Some(tribe) = tribes.get_mut(id) {
                     let mut registry = world.resource_mut::<LeaderRegistry>();
                     settle_in_tribe(&mut registry, tribe, leader, tick);
-                    let entry = tribe_posted_entry(tick, tribe);
+                    let acting_turns = world
+                        .resource::<LeadershipConfigHandle>()
+                        .get()
+                        .acting_leader_turns;
+                    let place = world.resource::<CityRegistry>().title_of_tribe(tribe);
+                    let entry = tribe_posted_entry(tick, tribe, &place, acting_turns);
                     world.resource_mut::<CommandEventLog>().push(entry);
                 }
             });
@@ -1139,7 +1170,13 @@ fn uphold_tribes(world: &mut World, faction: FactionId) {
             let members = member_leaders(tribe, |band| holders.get(&band).copied());
             let mut registry = world.resource_mut::<LeaderRegistry>();
             if uphold_tribe_post(&mut registry, tribe, &members, began).is_some() {
-                let entry = tribe_posted_entry(world.resource::<SimulationTick>().0, tribe);
+                let acting_turns = world
+                    .resource::<LeadershipConfigHandle>()
+                    .get()
+                    .acting_leader_turns;
+                let place = world.resource::<CityRegistry>().title_of_tribe(tribe);
+                let tick = world.resource::<SimulationTick>().0;
+                let entry = tribe_posted_entry(tick, tribe, &place, acting_turns);
                 world.resource_mut::<CommandEventLog>().push(entry);
             }
         }

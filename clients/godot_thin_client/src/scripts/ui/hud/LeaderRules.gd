@@ -98,16 +98,15 @@ static func _band_place(band: Dictionary, parent: String) -> Dictionary:
 	elif council:
 		title = V.TITLE_ELDERS
 	return {"key": band_key(int(band.get("band_id", -1))), "kind": V.TYPE_BAND,
-		"id": int(band.get("band_id", -1)), "name": HudFormat.band_name(band), "parent": parent,
+		"id": int(band.get("band_id", -1)), "name": TribeRoster.qualified_band_name(band), "parent": parent,
 		"leader": int(band.get(V.KEY_LEADER_ID, V.NO_LEADER)), "acting": false, "turns": 0,
 		"earned": int(band.get(V.KEY_LEADERS_EARNED, 0)) > 0,
 		"practice": float(band.get(V.KEY_BAND_PRACTICE, 0.0)), "need": float(band.get(V.KEY_BAND_THRESHOLD, 0.0)),
 		"title": title, "city_id": TribeRoster.city_id_of(band), "band": band, "members": 1}
 
-## A ward whose leader is the city's head (the Mayor, acting for the city from their ward).
+## A ward whose leader is the city's head (the Mayor, from their ward). A stand-in is not one.
 static func is_seat(band: Dictionary) -> bool:
-	var mayor := String(band.get(HudTribeVocab.KEY_CITY_MAYOR_NAME, "")).strip_edges()
-	return mayor != "" and String(band.get("leader_name", "")).strip_edges() == mayor
+	return HudFormat.is_seat_ward(band)
 
 static func index_places(places: Array) -> Dictionary:
 	var out := {}
@@ -140,6 +139,22 @@ static func held_key(leader: Dictionary) -> String:
 		V.POST_UNIT:
 			return unit_key(int(leader[V.KEY_POST_ID]))
 	return ""
+
+## **THE HOME AS THE SCREENS NAME IT**: the home place's own qualified name (`Fen band`, `Greyfen ward`, `Velmar
+## City`), else the wire's bare `home_name` qualified by its kind. `""` for a leader with no home name.
+static func home_label(leader: Dictionary, places: Array, by_key: Dictionary) -> String:
+	var bare := String(leader.get(V.KEY_HOME_NAME, ""))
+	if bare == "":
+		return ""
+	var home: Dictionary = by_key.get(home_key(leader, places), {})
+	if not home.is_empty():
+		return String(home["name"])
+	match int(leader.get(V.KEY_HOME_KIND, V.HOME_BAND)):
+		V.HOME_CITY:
+			return TribeRoster.city_title(bare)
+		V.HOME_BAND:
+			return TribeRoster.qualified_band_name({"name": bare})
+	return bare
 
 ## The place key of the leader's home.
 static func home_key(leader: Dictionary, places: Array) -> String:
@@ -339,8 +354,9 @@ static func assignable(leader: Dictionary, places: Array) -> Array:
 static func pickable(place: Dictionary) -> bool:
 	return place["kind"] != V.TYPE_BAND or (bool(place["earned"]) and int(place["leader"]) != V.NO_LEADER)
 
-static func needs_leader(leader: Dictionary, places: Array) -> Array:
-	return places.filter(func(p): return bool(p["acting"]) and int(p["leader"]) != int(leader[V.KEY_ID]))
+## Every post a stand-in holds open, the stand-in's own included: choosing them settles it.
+static func needs_leader(places: Array) -> Array:
+	return places.filter(func(p): return bool(p["acting"]))
 
 ## **WHERE THEY WOULD HELP MOST**: settled posts whose holder is less experienced, at home first, then the
 ## least experienced holder; `HELP_MOST_COUNT` of them.

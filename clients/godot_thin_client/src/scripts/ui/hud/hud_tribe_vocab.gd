@@ -68,8 +68,8 @@ const ACTION_KEY := "action"
 
 # ---- the page's words -------------------------------------------------------------------------------
 const TITLE_FORMAT := "%s"
-const SUBTITLE_FORMAT := "Tribe · %d bands"
-const SUBTITLE_ONE := "Tribe · 1 band"
+const SUBTITLE_FORMAT := "%d bands"
+const SUBTITLE_ONE := "1 band"
 const ANCHOR_FORMAT := "gathering place (%d, %d)"
 const ZONE_TAB_TRIBE := "Tribe"
 const BANDS_CHIP_FORMAT := "%d bands"
@@ -120,7 +120,7 @@ const BREADCRUMB_FONT_SIZE := 13
 ## Room a closed option picker spends beside its text: the arrow icon and the side margins.
 const PICKER_TEXT_PADDING := 44.0
 const BREADCRUMB_BACK_FORMAT := "‹ %s"
-const BREADCRUMB_TAIL_FORMAT := "› %s"
+const BREADCRUMB_TIP_FORMAT := "%s\n%s"
 
 # ---- widths and sizes (no bare literals in the builders) ---------------------------------------------
 const FOLD_BUTTON_WIDTH := 22.0
@@ -248,7 +248,7 @@ const COMMAND_CITY_JOIN := "city_join"
 
 # Inside a city the people are wards, not a tribe: every phrase a ward can show that says "tribe" has a city twin
 # (the city and its tribe are the same bands, so the city wording REPLACES the tribe's on a ward).
-const CITY_LINE_FORMAT := "City: %s · %d wards"
+const CITY_LINE_FORMAT := "%s · %d wards"
 const CITY_LED_MAYOR_FORMAT := "Led by Mayor %s"
 const CITY_LED_ASSEMBLY_FORMAT := "Led by the city assembly: %s speaks"
 const CITY_WARDS_CHIP_FORMAT := "%d wards"
@@ -261,11 +261,23 @@ const CITY_CREW_FOR := "for the city"
 const CITY_CREW_TIP_FORMAT := "%s: %d at home, %d for the city, %d idle"
 
 # The page's words.
-const CITY_SUBTITLE_FORMAT := "City · %d wards"
-const CITY_SUBTITLE_ONE := "City · 1 ward"
-const CITY_MAYOR_FORMAT := "Mayor %s"
-const CITY_ASSEMBLY_FORMAT := "City assembly — %s speaks"
-const CITY_LABEL_FORMAT := "%s city"
+const CITY_SUBTITLE_FORMAT := "%d wards"
+const CITY_SUBTITLE_ONE := "1 ward"
+## **A NAME THAT SAYS WHICH ONE** (`TribeRoster.city_title` / `qualified_band_name`). A tribe's wire name already ends
+## in `TRIBE_NAME_SUFFIX`.
+const CITY_LABEL_FORMAT := "%s City"
+const BAND_TITLE_FORMAT := "%s band"
+const BAND_WORD := "band"
+const TRIBE_NAME_SUFFIX := " tribe"
+
+# ---- renaming a tribe or city -----------------------------------------------------------------------------
+const COMMAND_RENAME := "tribe_rename"
+const RENAME_KEY := "name"
+## The bare name's cap in the header field.
+const RENAME_MAX_LENGTH := 24
+const RENAME_GLYPH := "✎"
+const RENAME_TIP := "Rename"
+const RENAME_COMMAND_MESSAGE := "Name sent."
 const CITY_ZONE_TAB := "City"
 const WARDS_HEAD := "Wards"
 const WARD_NAME_FORMAT := "%s ward"

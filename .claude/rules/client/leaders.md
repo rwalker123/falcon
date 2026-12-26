@@ -27,8 +27,7 @@ revision bumped whenever the rows move). Hex distance is the one geometry done h
   ARMY, not in the government tree.
 - **Field rule** (`ArmyLeadership.is_fixed`): a walking or fighting unit, or a marching one that has a
   leader or nobody marching on its hex, cannot be chosen for.
-- **The button** reads `Replace…` wherever somebody holds the post, a stand-in included, and
-  `Choose…` on an empty one.
+- **The button** reads `Replace…` wherever somebody holds the post and `Choose…` on an empty one.
 - **The fill strip** of a unit post defaults to **Nobody yet** (no `fill=`); a band post always fills.
 - **The sheet** has four modes: pick, assign, fill empty posts (one `assign_leader` per pair), and
   where a headquarters stands (station rows ask `command_range` only while on screen).
@@ -40,6 +39,22 @@ revision bumped whenever the rows move). Hex distance is the one geometry done h
   soldiers or camp guard it, amber when `hq_exposed`.
 - **A band's fill** (`LeaderRules.by_organising`) is in the sim's order: the most experience earned
   outside fighting first, so Military Leaders come last.
+
+## A stand-in is an empty post
+
+While `tribe_leader_acting`, the tribe or city is drawn with nobody in it, and the one wording for who
+fills it is `takes over in N turns` (`HudLeaderVocab.takes_over`). The leader block draws the empty
+frame, `No tribe leader` / `No city leader` and `Choose…`; the assign panel's row reads `No leader`
+with no experience difference and is listed under NEEDS A LEADER for everyone, the stand-in included;
+the picker's subtitle and the orb row say the same. The stand-in's own rows carry only the band or
+ward title they hold: `HudFormat.is_seat_ward` is false for the whole city, and a band's tribe line
+states no title or reach for them.
+
+## Names on these screens
+
+A post is named with its kind (`Fen band`, `Greyfen ward`, `Reedwater tribe`, `Reedwater City`): a
+band or ward place's `name` is `TribeRoster.qualified_band_name`, and a leader's home is written by
+`LeaderRules.home_label`.
 
 ## Order within a frame
 

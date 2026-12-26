@@ -44,13 +44,11 @@ use crate::{
     systems::band_label,
     tile_improvement::TileImprovementRegistry,
     tribe::{TribeId, TribeRegistry},
+    tribe_names::{bare_name, TribeNaming},
 };
 
 /// The first id a city takes. `0` is the wire's "not a ward" (`cityId`).
 pub const FIRST_CITY_ID: u64 = 1;
-
-/// The suffix a tribe's name carries, dropped to name its city.
-const TRIBE_NAME_SUFFIX: &str = " tribe";
 
 /// A city's durable identity. Allocated from [`CityRegistry`]; never reused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -202,7 +200,8 @@ pub struct JoinClock {
 pub struct City {
     pub id: CityId,
     pub faction: FactionId,
-    /// The tribe's name without its " tribe" suffix (a lone band: its own name). Fixed at forming.
+    /// The tribe's name without its " tribe" suffix (a lone band's city mints its own,
+    /// `crate::tribe_names`), changed only by `tribe_rename`.
     pub name: String,
     /// The band the city is led from: its largest chiefed ward.
     pub seat: BandId,
@@ -297,6 +296,14 @@ impl CityRegistry {
     /// The city that stands on `tribe`: one whose wards belong to it.
     pub fn city_of_tribe(&self, tribe: TribeId) -> Option<&City> {
         self.cities.values().find(|city| city.tribe == Some(tribe))
+    }
+
+    /// What a feed line calls `tribe`: "Velmar City" once a city stands on it, else "the Velmar tribe".
+    pub fn title_of_tribe(&self, tribe: &crate::tribe::Tribe) -> String {
+        match self.city_of_tribe(tribe.id) {
+            Some(city) => format!("{}{}", city.name, crate::tribe_names::CITY_NAME_SUFFIX),
+            None => format!("the {}", tribe.name),
+        }
     }
 
     /// The city `band`'s tribe-mates are wards of (a band that is not itself a ward).
@@ -616,6 +623,7 @@ pub fn advance_cities(
     links: LinkWorld,
     mut registry: ResMut<CityRegistry>,
     mut event_log: ResMut<CommandEventLog>,
+    mut naming: TribeNaming,
     bands: Query<CityBandParts, With<ResidentBand>>,
 ) {
     let turn = inputs.tick.0;
@@ -761,14 +769,7 @@ pub fn advance_cities(
         let name = candidate
             .tribe
             .and_then(|tribe| inputs.tribes.get(tribe))
-            .map(|tribe| {
-                tribe
-                    .name
-                    .strip_suffix(TRIBE_NAME_SUFFIX)
-                    .unwrap_or(&tribe.name)
-                    .to_string()
-            })
-            .unwrap_or_else(|| views[&seat].name.clone());
+            .map(|tribe| bare_name(&tribe.name).to_string());
         let Some(mayor) = CityLeader::of(
             seat,
             candidate.tribe.and_then(|tribe| inputs.tribes.get(tribe)),
@@ -778,6 +779,8 @@ pub fn advance_cities(
         ) else {
             continue;
         };
+        // Named once the city is certain, so a refused candidate takes no name from the pool.
+        let name = name.unwrap_or_else(|| naming.mint());
         let id = registry.allocate();
         let city = City {
             id,

@@ -52,7 +52,8 @@ pub fn found_tribe(world: &mut World, faction: FactionId, parent: Entity, at: UV
         .expect("the parent splits a kin band");
     core_sim::give_band_leader(world, parent, Some("Orrin"), LeaderKind::Chief, 0);
     let members: BTreeSet<BandId> = [parent_id, kin.band].into_iter().collect();
-    let tribe = found_scenario_tribe(world, faction, &members, at).expect("the tribe is founded");
+    let tribe =
+        found_scenario_tribe(world, faction, &members, at, None).expect("the tribe is founded");
     sync_order_of_battle_world(world);
     tribe
 }

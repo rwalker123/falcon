@@ -111,7 +111,19 @@ command center**: shown whenever ≥1 player band exists, always displaying a
   width/height, `COLLAPSED_SIZE` when railed, or 0 when hidden), so the map + HUD
   reflow off the reserved edge. All geometry/typography are named constants +
   `HudStyle`; the map-facing edge gets a `SIGNAL_DEEP` accent seam.
-- **Header chrome.** Settlement **stage glyph + name + stage label + the band's hex coordinates**
+- **The header says what it is showing.** The title carries the type word at full size (`Rushford band`,
+  `Rushford ward`, `Velmar tribe`, `Velmar City`; the faction page keeps its own title), trimmed with an ellipsis and
+  whole on its tooltip. `set_header`'s `level` (`HudStyle.LEVEL_*`) picks the accent (`HudStyle.level_accent`: band
+  faint ink, ward pigment tan, tribe green, city blue, people violet, none of them a warning ink), drawn as a strip
+  along `_header_frame`'s top and a wash behind the emblem and title. A band's strip is thinner and its wash fainter
+  than the other four (`level_strip_width`, `level_wash`). The emblem is 32px; the collapsed rail's is
+  `RAIL_EMBLEM_SIZE`, the largest that leaves the rail `COLLAPSED_SIZE` on a top or bottom dock. `_header_height()`
+  measures `_header_frame`.
+- **Renaming** a tribe or city: `set_header` takes the bare name and the page key, which draws a pencil right after the
+  title. `_title_row` is a plain `Control` laid out by hand, so neither name, pencil nor field can widen the card. The
+  field sends on Enter (`rename_submitted`), and Esc is taken in its `gui_input`, so it never reaches
+  `Main.escape_claimant`. A re-render of the same page keeps what is typed; any other subject closes the field.
+- **Header chrome.** Settlement **stage emblem + name + stage label + the band's hex coordinates**
   (`set_header` — glyph/label from `HudFormat.settlement_stage_view(band)`: the TRIBE's stage with its
   member count, `Village · 3 bands`, when the band is in a tribe — `tribe_settlement_stage_*` +
   `tribe_member_names` — else the band's own `settlement_stage_*`; neutral glyph fallback), a `◀ n/N ▶` **cycler**

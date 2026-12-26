@@ -44,6 +44,8 @@ class_name BandCityPanel
 ## All geometry/typography flows from named constants + `HudStyle` (no magic
 ## numbers, one visual-language source).
 
+## Loaded by path: the arbiter has no `class_name`.
+const KeyboardArbiter := preload("res://src/scripts/KeyboardArbiter.gd")
 const HudStyle = preload("res://src/scripts/ui/HudStyle.gd")
 
 # ---- geometry (canvas-space px) --------------------------------------------
@@ -68,10 +70,20 @@ const LAYER_INDEX := 103
 const SEAM_THICKNESS := 2.0
 
 # ---- chrome typography / sizing --------------------------------------------
-const STAGE_GLYPH_FONT_SIZE := 20
-## Bundled stage sprite box, sized to the glyph label's font size so swapping a `Label` for a
-## `TextureRect` leaves the header's height and the rows beside it exactly where they were.
-const STAGE_SPRITE_SIZE := Vector2(STAGE_GLYPH_FONT_SIZE, STAGE_GLYPH_FONT_SIZE)
+## The header emblem's box, and the glyph size that fills it for a stage with no bundled art.
+const STAGE_SPRITE_SIZE := Vector2(32.0, 32.0)
+const STAGE_GLYPH_FONT_SIZE := 24
+## The collapsed rail's emblem: with the level strip over it, the largest that leaves the rail `COLLAPSED_SIZE` on a
+## top or bottom dock.
+const RAIL_EMBLEM_SIZE := Vector2(22.0, 22.0)
+const RAIL_GLYPH_FONT_SIZE := 15
+const RAIL_STRIP_MAX_WIDTH := 3
+## The rename pencil beside a tribe's or city's title, and the field it opens.
+const RENAME_BUTTON_SIZE := 22.0
+## The title row's height on a tribe or city page: room for the pencil and the field, so neither covers the line below.
+const RENAME_ROW_HEIGHT := 25.0
+const RENAME_FIELD_PADDING_V := 0
+const RENAME_FIELD_PADDING_H := 6
 const NAME_FONT_SIZE := 15
 const STAGE_LABEL_FONT_SIZE := 10
 ## Gap between the stage word and the band's hex coordinates on the header's second line. Its own
@@ -389,6 +401,8 @@ signal subject_activated
 ## The breadcrumb's `‹ Reedwater tribe` was pressed: the subject is a member band and the player asked for
 ## the tribe's page. The panel only says so; the controller decides what that renders.
 signal breadcrumb_activated
+## The header pencil's Enter on a tribe or city page, with the new bare name.
+signal rename_submitted(new_name: String)
 ## The panel's registered `⚒` was pressed — open the Production overlay
 ## (`.claude/rules/client/production-overlay.md`).
 ##
@@ -448,6 +462,19 @@ var _root: Control
 var _panel: PanelContainer
 var _seam: ColorRect
 var _header_full: HBoxContainer
+## The frame around `_header_full` that draws the level's coloured strip; the header's measured height is its.
+var _header_frame: PanelContainer
+## The collapsed rail's emblem box, wearing the same strip and wash.
+var _rail_emblem: PanelContainer
+## The level the header wears (`HudStyle.LEVEL_*`).
+var _level: StringName = HudStyle.LEVEL_BAND
+var _subject_hovered := false
+## A plain `Control`, so the title can never widen the card: the name, the pencil right after it, or the field.
+var _title_row: Control
+var _rename_button: Button
+var _rename_field: LineEdit
+var _rename_name := ""
+var _rename_key := ""
 ## THE COLLAPSED RAIL. A bare `BoxContainer`, never an `HBox`/`VBox`: its `vertical` flips with the
 ## dock's orientation (`_apply_header_rail_orientation`), and the two subclasses REFUSE that write
 ## ("Can't change orientation of VBoxContainer").
@@ -464,10 +491,9 @@ var _rail_glyph_label: Label
 var _stage_glyph_sprite: TextureRect
 var _rail_glyph_sprite: TextureRect
 var _name_label: Label
-## The line above the title while the subject is a member band: `‹ <tribe>` (a link) then `› <band>`.
-var _breadcrumb_row: HBoxContainer
+## The line above the title while the subject is a member band: `‹ <tribe>` or `‹ <city>`, a link.
+var _breadcrumb_row: Control
 var _breadcrumb_link: Button
-var _breadcrumb_tail: Label
 var _stage_label: Label
 ## The band's hex coordinates, beside the stage word on the header's second line. IDENTITY, not a
 ## vital: it answers "which band am I looking at", exactly as the name and the stage do, so it lives
@@ -611,14 +637,24 @@ func _ready() -> void:
 ## (the config is user-editable) keeps its emoji.
 ## `position_label` is a preformatted `String` the CALLER resolves (the panel never reads a band
 ## dict), and `""` renders nothing — the caller could not resolve the coordinates.
+## `level` picks the header's colour. A tribe or city page passes its bare name as `rename_name` (which draws the
+## pencil) and the page's key as `rename_key`; a field already open for that key keeps what was typed.
 func set_header(stage_id: String, glyph: String, subject_name: String, stage_label: String,
-		position_label: String = "") -> void:
+		position_label: String = "", level: StringName = HudStyle.LEVEL_BAND, rename_name: String = "",
+		rename_key: String = "") -> void:
 	var resolved_glyph := glyph if not glyph.is_empty() else DEFAULT_STAGE_GLYPH
 	var sprite := StageSprites.for_stage(stage_id)
 	_apply_stage_visual(_stage_glyph_label, _stage_glyph_sprite, sprite, resolved_glyph)
 	_apply_stage_visual(_rail_glyph_label, _rail_glyph_sprite, sprite, resolved_glyph)
+	_apply_level(level)
+	if rename_key != _rename_key or rename_name == "":
+		_close_rename()
+	_rename_name = rename_name
+	_rename_key = rename_key
 	if _name_label != null:
 		_name_label.text = subject_name
+		_name_label.tooltip_text = subject_name
+		_layout_title_row()
 	if _stage_label != null:
 		_stage_label.text = stage_label
 	if _position_label != null:
@@ -626,14 +662,118 @@ func set_header(stage_id: String, glyph: String, subject_name: String, stage_lab
 		_position_label.tooltip_text = position_label
 		_position_label.visible = not position_label.is_empty()
 
-## Put the breadcrumb above the title: `‹ <tribe_name> › <band_name>`, the first half a link back to the
-## tribe's page. An empty `tribe_name` hides it.
-func set_breadcrumb(tribe_name: String, band_name: String) -> void:
+func _apply_level(level: StringName) -> void:
+	_level = level
+	var accent := HudStyle.level_accent(level)
+	if _header_frame != null:
+		var frame := StyleBoxFlat.new()
+		frame.draw_center = false
+		frame.border_color = accent
+		frame.border_width_top = HudStyle.level_strip_width(level)
+		# Every level takes the widest strip's room, so the header's height does not change with the subject.
+		frame.content_margin_top = HudStyle.LEVEL_STRIP_WIDTH + SUBJECT_HOVER_PADDING_V
+		_header_frame.add_theme_stylebox_override("panel", frame)
+	if _rail_emblem != null:
+		var box := StyleBoxFlat.new()
+		box.bg_color = HudStyle.level_wash(level)
+		box.border_color = accent
+		box.border_width_top = mini(HudStyle.level_strip_width(level), RAIL_STRIP_MAX_WIDTH)
+		box.content_margin_top = RAIL_STRIP_MAX_WIDTH
+		_rail_emblem.add_theme_stylebox_override("panel", box)
+	_set_subject_hover(_subject_hovered)
+
+## The name takes its own width up to the room left, the pencil sits right after it; an open field takes the row.
+func _layout_title_row() -> void:
+	if _title_row == null:
+		return
+	var editing := _rename_field != null
+	var pencil := _rename_name != "" and not editing
+	_name_label.visible = not editing
+	_rename_button.visible = pencil
+	var height := maxf(_name_label.get_combined_minimum_size().y, RENAME_ROW_HEIGHT if _rename_name != "" else 0.0)
+	_title_row.custom_minimum_size.y = height
+	if editing:
+		_rename_field.position = Vector2.ZERO
+		_rename_field.size = Vector2(_title_row.size.x, height)
+		return
+	var reserved := RENAME_BUTTON_SIZE + STAGE_ROW_SEPARATION if pencil else 0.0
+	var font := _name_label.get_theme_font("font")
+	var text_width := ceilf(font.get_string_size(_name_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
+		NAME_FONT_SIZE).x)
+	_name_label.position = Vector2.ZERO
+	_name_label.size = Vector2(maxf(minf(text_width, _title_row.size.x - reserved), 0.0), height)
+	_rename_button.size = Vector2(RENAME_BUTTON_SIZE, RENAME_BUTTON_SIZE)
+	_rename_button.position = Vector2(_name_label.size.x + STAGE_ROW_SEPARATION,
+		floorf((height - RENAME_BUTTON_SIZE) * 0.5))
+
+## The pencil: the title turns into a field holding the bare name. Enter sends it, Esc puts the title back.
+func _open_rename() -> void:
+	if _rename_field != null or _rename_name == "":
+		return
+	var field := LineEdit.new()
+	field.text = _rename_name
+	field.max_length = HudTribeVocab.RENAME_MAX_LENGTH
+	field.add_theme_font_size_override("font_size", NAME_FONT_SIZE)
+	HudStyle.apply_line_edit(field)
+	# `read_only` counts towards a LineEdit's minimum height, so it is trimmed with the faces that draw.
+	for state in ["normal", "focus", "read_only"]:
+		var box := field.get_theme_stylebox(state).duplicate() as StyleBox
+		box.content_margin_top = RENAME_FIELD_PADDING_V
+		box.content_margin_bottom = RENAME_FIELD_PADDING_V
+		box.content_margin_left = RENAME_FIELD_PADDING_H
+		box.content_margin_right = RENAME_FIELD_PADDING_H
+		field.add_theme_stylebox_override(state, box)
+	field.text_submitted.connect(_submit_rename)
+	field.gui_input.connect(_on_rename_input)
+	_rename_field = field
+	_title_row.add_child(field)
+	_layout_title_row()
+	field.grab_focus()
+	field.select_all()
+
+func _on_rename_input(event: InputEvent) -> void:
+	if KeyboardArbiter.is_escape_key(event):
+		_rename_field.accept_event()
+		_close_rename()
+
+func _submit_rename(text: String) -> void:
+	var new_name := text.strip_edges()
+	var changed := new_name != "" and new_name != _rename_name
+	_close_rename()
+	if changed:
+		rename_submitted.emit(new_name)
+
+func _close_rename() -> void:
+	if _rename_field == null:
+		return
+	var field := _rename_field
+	_rename_field = null
+	field.release_focus()
+	field.get_parent().remove_child(field)
+	field.queue_free()
+	_layout_title_row()
+
+## Put the breadcrumb above the title: `‹ <parent_name>`, a link back to the tribe's or city's page. An empty
+## `parent_name` hides it.
+func set_breadcrumb(parent_name: String) -> void:
 	if _breadcrumb_row == null:
 		return
-	_breadcrumb_row.visible = tribe_name != ""
-	_breadcrumb_link.text = HudTribeVocab.BREADCRUMB_BACK_FORMAT % tribe_name
-	_breadcrumb_tail.text = HudTribeVocab.BREADCRUMB_TAIL_FORMAT % band_name
+	_breadcrumb_row.visible = parent_name != ""
+	_breadcrumb_link.text = HudTribeVocab.BREADCRUMB_BACK_FORMAT % parent_name
+	_breadcrumb_link.tooltip_text = HudTribeVocab.BREADCRUMB_TIP_FORMAT % [parent_name, HudTribeVocab.BREADCRUMB_TIP]
+	_layout_breadcrumb()
+
+## The link takes its own width up to the row's, so the row's empty end is not part of it.
+func _layout_breadcrumb() -> void:
+	if _breadcrumb_row == null:
+		return
+	var natural := _breadcrumb_link.get_theme_font("font").get_string_size(_breadcrumb_link.text,
+		HORIZONTAL_ALIGNMENT_LEFT, -1.0, HudTribeVocab.BREADCRUMB_FONT_SIZE).x
+	var box := _breadcrumb_link.get_theme_stylebox("normal")
+	var height := _breadcrumb_link.get_combined_minimum_size().y
+	_breadcrumb_row.custom_minimum_size.y = height
+	_breadcrumb_link.position = Vector2.ZERO
+	_breadcrumb_link.size = Vector2(minf(ceilf(natural + box.get_minimum_size().x), _breadcrumb_row.size.x), height)
 
 ## Update the cycler readout ("index+1 / count"). count <= 0 blanks it.
 func set_cycler(index: int, count: int) -> void:
@@ -1066,10 +1206,15 @@ func _build() -> void:
 	_build_rail()
 
 	_header_full = _build_header_full()
-	column.add_child(_header_full)
+	_header_frame = PanelContainer.new()
+	_header_frame.name = "HeaderFrame"
+	_header_frame.mouse_filter = Control.MOUSE_FILTER_PASS
+	_header_frame.add_child(_header_full)
+	column.add_child(_header_frame)
 
 	_header_rail = _build_header_rail()
 	column.add_child(_header_rail)
+	_apply_level(_level)
 
 	# TITLE -> ACTIONS -> TABS -> CONTENT, on a VERTICAL dock (a horizontal one mounts its actions on
 	# the title row itself and this bar takes no height). The bar acts on the SUBJECT whichever view is
@@ -1191,6 +1336,8 @@ func _build_header_full() -> HBoxContainer:
 	_stage_glyph_label.add_theme_font_size_override("font_size", STAGE_GLYPH_FONT_SIZE)
 	_stage_glyph_label.text = DEFAULT_STAGE_GLYPH
 	_stage_glyph_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_stage_glyph_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stage_glyph_label.custom_minimum_size = STAGE_SPRITE_SIZE
 	_stage_glyph_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cluster_row.add_child(_stage_glyph_label)
 
@@ -1206,7 +1353,25 @@ func _build_header_full() -> HBoxContainer:
 	_name_label.add_theme_color_override("font_color", HudStyle.INK)
 	_name_label.text = ""
 	_name_label.clip_text = true
-	_name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_name_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	_title_row = Control.new()
+	_title_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title_row.resized.connect(_layout_title_row)
+	_title_row.add_child(_name_label)
+	_rename_button = make_icon_button(HudTribeVocab.RENAME_GLYPH, HudTribeVocab.RENAME_TIP)
+	_rename_button.custom_minimum_size = Vector2(RENAME_BUTTON_SIZE, RENAME_BUTTON_SIZE)
+	for state in ["normal", "hover", "pressed"]:
+		var face := _rename_button.get_theme_stylebox(state).duplicate() as StyleBox
+		face.content_margin_top = RENAME_FIELD_PADDING_V
+		face.content_margin_bottom = RENAME_FIELD_PADDING_V
+		face.content_margin_left = RENAME_FIELD_PADDING_V
+		face.content_margin_right = RENAME_FIELD_PADDING_V
+		_rename_button.add_theme_stylebox_override(state, face)
+	_rename_button.visible = false
+	_rename_button.pressed.connect(_open_rename)
+	_title_row.add_child(_rename_button)
 	_stage_label = Label.new()
 	_stage_label.add_theme_font_size_override("font_size", STAGE_LABEL_FONT_SIZE)
 	_stage_label.add_theme_color_override("font_color", HudStyle.INK_FAINT)
@@ -1231,25 +1396,24 @@ func _build_header_full() -> HBoxContainer:
 	_position_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	stage_row.add_child(_stage_label)
 	stage_row.add_child(_position_label)
-	_breadcrumb_row = HBoxContainer.new()
+	# A plain `Control` for `_title_row`'s reason: a long tribe or city name trims instead of widening the card.
+	_breadcrumb_row = Control.new()
 	_breadcrumb_row.visible = false
-	_breadcrumb_row.add_theme_constant_override("separation", STAGE_ROW_SEPARATION)
+	_breadcrumb_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_breadcrumb_row.resized.connect(_layout_breadcrumb)
 	_breadcrumb_link = Button.new()
 	_breadcrumb_link.flat = true
 	_breadcrumb_link.focus_mode = Control.FOCUS_NONE
-	_breadcrumb_link.tooltip_text = HudTribeVocab.BREADCRUMB_TIP
+	_breadcrumb_link.clip_text = true
+	_breadcrumb_link.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_breadcrumb_link.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_breadcrumb_link.add_theme_font_size_override("font_size", HudTribeVocab.BREADCRUMB_FONT_SIZE)
 	HudStyle.apply_link_button(_breadcrumb_link, HudStyle.SIGNAL_DEEP)
 	_breadcrumb_link.set_meta(HudTribeVocab.BREADCRUMB_META, true)
 	_breadcrumb_link.pressed.connect(func() -> void: breadcrumb_activated.emit())
-	_breadcrumb_tail = Label.new()
-	_breadcrumb_tail.add_theme_font_size_override("font_size", HudTribeVocab.BREADCRUMB_FONT_SIZE)
-	_breadcrumb_tail.add_theme_color_override("font_color", HudStyle.INK_FAINT)
-	_breadcrumb_tail.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_breadcrumb_row.add_child(_breadcrumb_link)
-	_breadcrumb_row.add_child(_breadcrumb_tail)
 	subject.add_child(_breadcrumb_row)
-	subject.add_child(_name_label)
+	subject.add_child(_title_row)
 	subject.add_child(stage_row)
 	cluster_row.add_child(subject)
 
@@ -1277,11 +1441,11 @@ func _build_header_full() -> HBoxContainer:
 
 	return header
 
-## Subject-cluster background: transparent normally, a subtle SIGNAL_WASH tint on hover. Same
+## Subject-cluster background: the level's faint wash, stronger on hover. Same
 ## content margins in both states so hovering never shifts the header.
 func _subject_stylebox(hover: bool) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = HudStyle.SIGNAL_WASH if hover else Color(0.0, 0.0, 0.0, 0.0)
+	sb.bg_color = HudStyle.level_wash(_level, hover)
 	sb.set_corner_radius_all(SUBJECT_HOVER_CORNER_RADIUS)
 	sb.content_margin_left = SUBJECT_HOVER_PADDING_H
 	sb.content_margin_right = SUBJECT_HOVER_PADDING_H
@@ -1290,6 +1454,7 @@ func _subject_stylebox(hover: bool) -> StyleBoxFlat:
 	return sb
 
 func _set_subject_hover(hover: bool) -> void:
+	_subject_hovered = hover
 	if _subject_cluster != null:
 		_subject_cluster.add_theme_stylebox_override("panel", _subject_stylebox(hover))
 
@@ -1353,17 +1518,26 @@ func _build_header_rail() -> BoxContainer:
 	rail.alignment = BoxContainer.ALIGNMENT_CENTER
 	rail.add_theme_constant_override("separation", HEADER_SEPARATION)
 
+	_rail_emblem = PanelContainer.new()
+	_rail_emblem.name = "RailEmblem"
+	_rail_emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_rail_emblem.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_rail_emblem.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rail.add_child(_rail_emblem)
+
 	_rail_glyph_label = Label.new()
-	_rail_glyph_label.add_theme_font_size_override("font_size", STAGE_GLYPH_FONT_SIZE)
+	_rail_glyph_label.add_theme_font_size_override("font_size", RAIL_GLYPH_FONT_SIZE)
+	_rail_glyph_label.custom_minimum_size = RAIL_EMBLEM_SIZE
 	_rail_glyph_label.text = DEFAULT_STAGE_GLYPH
 	_rail_glyph_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# Centred on the cross axis of a HORIZONTAL rail, where the glyph's line box is taller than the
 	# rail's interior — the same treatment the expanded header's glyph gets beside its icon controls.
 	_rail_glyph_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	rail.add_child(_rail_glyph_label)
+	_rail_emblem.add_child(_rail_glyph_label)
 
 	_rail_glyph_sprite = _make_stage_glyph_sprite()
-	rail.add_child(_rail_glyph_sprite)
+	_rail_glyph_sprite.custom_minimum_size = RAIL_EMBLEM_SIZE
+	_rail_emblem.add_child(_rail_glyph_sprite)
 
 	# The registry's THIRD mount, next to the subject the same way the other two are — the glyph is all
 	# the subject a collapsed rail shows. Hidden when it is not the live mount or holds nothing.
@@ -2068,9 +2242,9 @@ func _interior_size() -> Vector2:
 ## Height of the header row — pure chrome (two text rows beside the icon controls), so measuring it
 ## keeps the interior maths content-independent. Falls back before the first layout pass.
 func _header_height() -> float:
-	if _header_full == null:
+	if _header_frame == null:
 		return HEADER_HEIGHT_FALLBACK
-	var measured := _header_full.get_combined_minimum_size().y
+	var measured := _header_frame.get_combined_minimum_size().y
 	return measured if measured > 0.0 else HEADER_HEIGHT_FALLBACK
 
 ## Height the narrow shell's tab bar takes off the body (plus the gap under it).
@@ -2755,8 +2929,8 @@ func _position_seam() -> void:
 			_seam.offset_top = -SEAM_THICKNESS; _seam.offset_bottom = 0.0
 
 func _refresh_collapse_state() -> void:
-	if _header_full != null:
-		_header_full.visible = not _collapsed
+	if _header_frame != null:
+		_header_frame.visible = not _collapsed
 	if _body_host != null:
 		_body_host.visible = not _collapsed
 	if _header_rail != null:

@@ -1683,7 +1683,7 @@ func _build_role_card(band: Dictionary, role_name: String, hint: String, kind: S
                 _band_labor.scouting_state(band), int(band.get("watched_radius", 0)),
                 int(band.get("predators_kept_off", 0)))
             if HudBandLaborState.in_tribe(band):
-                var tip_head := HudWorkVocab.SCOUT_CITY_TOOLTIP_FORMAT % String(band.get(HudTribeVocab.KEY_CITY_NAME, "")) \
+                var tip_head := HudWorkVocab.SCOUT_CITY_TOOLTIP_FORMAT % TribeRoster.city_title(String(band.get(HudTribeVocab.KEY_CITY_NAME, ""))) \
                     if TribeRoster.is_ward(band) \
                     else HudWorkVocab.SCOUT_TRIBE_TOOLTIP_FORMAT % String(band.get("tribe_name", ""))
                 range_tip = tip_head + "\n" + range_tip
@@ -8936,8 +8936,9 @@ func render_band(unit: Dictionary) -> void:
     var glyph := String(stage_view["icon"])
     var stage_label := String(stage_view["label"])
     var index := _index_of_player_band(int(_band_labor.panel_band().get("entity", -1)))
-    _panel.set_header(stage_id, glyph, TribeRoster.band_label(_band_labor.panel_band()), stage_label,
-        _panel_position_label(_band_labor.panel_band()))
+    _panel.set_header(stage_id, glyph, TribeRoster.qualified_band_name(_band_labor.panel_band()), stage_label,
+        _panel_position_label(_band_labor.panel_band()),
+        HudStyle.LEVEL_WARD if TribeRoster.is_ward(_band_labor.panel_band()) else HudStyle.LEVEL_BAND)
     _push_band_cycler(_band_labor.panel_band(), index)
     _push_breadcrumb(_band_labor.panel_band())
     # A band HAS a tile, and its `band` zone is a band's, so both header affordances come back on. Both
@@ -9008,7 +9009,7 @@ func render_faction() -> void:
     # No stage id ⇒ no bundled art resolves and the emoji stands; the band count takes the stage word's
     # slot, and the empty position label hides the coordinate slot outright.
     _panel.set_header("", HudFormat.FACTION_PAGE_GLYPH, HudFormat.faction_page_title(),
-        _faction_subtitle(), "")
+        _faction_subtitle(), "", HudStyle.LEVEL_PEOPLE)
     _panel.set_cycler(FACTION_CYCLER_INDEX, _cycler_count())
     _push_breadcrumb({})
     # A faction has no tile to jump to. (The narrow shell's first tab reads `Faction` rather than
@@ -9420,7 +9421,10 @@ func _render_group_page(members: Array, group_id: int, is_city: bool) -> void:
     _work_zone_band = {}
     var first: Dictionary = members[0]
     var page := _group_work_page(members, group_id, is_city)
-    page.tribe_name = String(first.get(HudTribeVocab.KEY_CITY_NAME if is_city else HudTribeVocab.KEY_TRIBE_NAME, ""))
+    var bare_name := String(first.get(HudTribeVocab.KEY_CITY_NAME, "")) if is_city \
+        else TribeRoster.bare_tribe_name(String(first.get(HudTribeVocab.KEY_TRIBE_NAME, "")))
+    page.tribe_name = TribeRoster.city_title(bare_name) if is_city \
+        else String(first.get(HudTribeVocab.KEY_TRIBE_NAME, ""))
     page.on_scout = func(tiles: int) -> void: _emit_tribe_scout(TribeRoster.address_band(members), tiles)
     page.on_levy = func(token: String) -> void: _emit_tribe_command({
         HudTribeVocab.ACTION_KEY: HudTribeVocab.COMMAND_LEVY, "level": token}, members)
@@ -9447,19 +9451,22 @@ func _render_group_page(members: Array, group_id: int, is_city: bool) -> void:
         BandCityPanel.ZONE_BAND: page.build_band_zone(),
         BandCityPanel.ZONE_WORK: page.build_work_zone(),
     })
-    # The member count rides the stage slot and the gathering place the position slot, exactly as a band's stage
-    # word and coordinates do: the position slot trims with an ellipsis, so a long subtitle cannot widen the card.
+    # The second line rides the position slot, which trims with an ellipsis, so it cannot widen the card.
+    var page_key := ("city:%d" if is_city else "tribe:%d") % group_id
     if is_city:
         _panel.set_header(String(first.get(HudTribeVocab.KEY_CITY_STAGE_ID, "")),
             String(first.get(HudTribeVocab.KEY_CITY_STAGE_ICON, HudFormat.FACTION_PAGE_GLYPH)),
-            page.tribe_name, "", HudFormat.city_subtitle(first, members.size()))
+            page.tribe_name, "", HudFormat.city_subtitle(members.size()), HudStyle.LEVEL_CITY, bare_name, page_key)
     else:
         var anchor := TribeRoster.gathering_place(members)
-        var subtitle := HudTribeVocab.SUBTITLE_FORMAT % members.size()
-        var anchor_line := "" if anchor.x < 0 else HudTribeVocab.ANCHOR_FORMAT % [anchor.x, anchor.y]
+        var parts := PackedStringArray([HudTribeVocab.SUBTITLE_ONE if members.size() == 1
+            else HudTribeVocab.SUBTITLE_FORMAT % members.size()])
+        if anchor.x >= 0:
+            parts.append(HudTribeVocab.ANCHOR_FORMAT % [anchor.x, anchor.y])
         _panel.set_header(String(first.get(HudTribeVocab.KEY_STAGE_ID, "")),
             String(first.get(HudTribeVocab.KEY_STAGE_ICON, HudFormat.FACTION_PAGE_GLYPH)),
-            HudTribeVocab.TITLE_FORMAT % page.tribe_name, subtitle, anchor_line)
+            page.tribe_name, "", HudTribeVocab.SUB_LINE_SEPARATOR.join(parts), HudStyle.LEVEL_TRIBE,
+            bare_name, page_key)
     _panel.set_cycler(_cycler_index(), _cycler_count())
     _push_breadcrumb({})
     _panel.set_subject_jumpable(false)
@@ -9835,6 +9842,8 @@ func set_panel(panel: BandCityPanel) -> void:
     # Re-PAGE the work board on it — the other two zones are unaffected by a box change.
     if panel != null and not panel.breadcrumb_activated.is_connected(_on_breadcrumb_activated):
         panel.breadcrumb_activated.connect(_on_breadcrumb_activated)
+    if panel != null and not panel.rename_submitted.is_connected(_on_rename_submitted):
+        panel.rename_submitted.connect(_on_rename_submitted)
     if panel != null and not panel.zones_resized.is_connected(_on_zones_resized):
         panel.zones_resized.connect(_on_zones_resized)
     # …and the narrow shell's TAB, which moves what is on screen without moving any box — the one
@@ -10044,17 +10053,27 @@ func _push_band_cycler(band: Dictionary, _roster_index: int) -> void:
         return
     _panel.set_cycler(_cycler_index(), _cycler_count())
 
-## The breadcrumb above a member band's title (`‹ Reedwater tribe › Greyfen`); none for any other subject.
+## The breadcrumb above a member band's title (`‹ Reedwater tribe`); none for any other subject.
 func _push_breadcrumb(band: Dictionary) -> void:
     if _panel == null:
         return
     if not band.is_empty() and TribeRoster.is_ward(band):
-        _panel.set_breadcrumb(String(band.get(HudTribeVocab.KEY_CITY_NAME, "")), TribeRoster.band_label(band))
+        _panel.set_breadcrumb(TribeRoster.city_title(String(band.get(HudTribeVocab.KEY_CITY_NAME, ""))))
         return
     if band.is_empty() or not TribeRoster.is_member(band):
-        _panel.set_breadcrumb("", "")
+        _panel.set_breadcrumb("")
         return
-    _panel.set_breadcrumb(String(band.get(HudTribeVocab.KEY_TRIBE_NAME, "")), HudFormat.band_name(band))
+    _panel.set_breadcrumb(String(band.get(HudTribeVocab.KEY_TRIBE_NAME, "")))
+
+## The header pencil's Enter on a tribe or city page: `tribe_rename`, addressed by the first member band.
+func _on_rename_submitted(new_name: String) -> void:
+    var members := TribeRoster.wards(_band_labor.player_bands(), _city_page_id) \
+        if _city_page_id != HudTribeVocab.NO_CITY \
+        else TribeRoster.members(_band_labor.player_bands(), _tribe_page_id)
+    if members.is_empty():
+        return
+    _emit_tribe_command({HudTribeVocab.ACTION_KEY: HudTribeVocab.COMMAND_RENAME,
+        HudTribeVocab.RENAME_KEY: new_name}, members)
 
 ## The breadcrumb's `‹ Reedwater tribe`: render the tribe the panel's band belongs to.
 func _on_breadcrumb_activated() -> void:

@@ -142,6 +142,7 @@ pub const TRIBE_ACTION_LEVY: &str = "levy";
 pub const TRIBE_ACTION_SCOUT: &str = "scout";
 pub const TRIBE_ACTION_APPROVE_PROPOSAL: &str = "approve_proposal";
 pub const TRIBE_ACTION_DEFER_PROPOSAL: &str = "defer_proposal";
+pub const TRIBE_ACTION_RENAME: &str = "rename";
 
 /// **What a tribe is ordered to do** (#862). Levels, priorities and rungs travel as the player's
 /// words: which exist is the sim's to say, and it refuses an unknown one by name.
@@ -166,6 +167,8 @@ pub enum TribeOrderAction {
     ApproveProposal { key: String },
     /// Put the tribe leader's proposal named by `key` off ("Not now", #863).
     DeferProposal { key: String },
+    /// Rename the tribe and its city (`tribe_rename`). The player's words; the sim judges them.
+    Rename { name: String },
 }
 
 /// The wire tokens of a [`CommandPayload::CityOrder`]'s action.
@@ -2209,6 +2212,8 @@ pub enum ConfigOverrideKind {
     Diplomacy,
     /// The logistics pass (`logistics_config.json`) - look-ahead, safety buffers and goal defaults.
     Logistics,
+    /// Army leaders, headquarters and command range (`command_config.json`, #956).
+    Command,
 }
 
 impl ConfigOverrideKind {
@@ -2234,6 +2239,7 @@ impl ConfigOverrideKind {
         ConfigOverrideKind::Control,
         ConfigOverrideKind::Diplomacy,
         ConfigOverrideKind::Logistics,
+        ConfigOverrideKind::Command,
     ];
 
     /// The wire spelling, shared with the client's `tuning_manifest.json` `kind` field.
@@ -2258,6 +2264,7 @@ impl ConfigOverrideKind {
             ConfigOverrideKind::Control => "control",
             ConfigOverrideKind::Diplomacy => "diplomacy",
             ConfigOverrideKind::Logistics => "logistics",
+            ConfigOverrideKind::Command => "command",
         }
     }
 
@@ -2790,6 +2797,10 @@ impl CommandEnvelope {
                     TribeOrderAction::DeferProposal { key } => {
                         cmd.action = TRIBE_ACTION_DEFER_PROPOSAL.to_string();
                         cmd.key = key.clone();
+                    }
+                    TribeOrderAction::Rename { name } => {
+                        cmd.action = TRIBE_ACTION_RENAME.to_string();
+                        cmd.name = name.clone();
                     }
                 }
                 pb::command_envelope::Command::TribeOrder(cmd)
@@ -3965,6 +3976,7 @@ impl CommandEnvelope {
                         TribeOrderAction::ApproveProposal { key: cmd.key }
                     }
                     TRIBE_ACTION_DEFER_PROPOSAL => TribeOrderAction::DeferProposal { key: cmd.key },
+                    TRIBE_ACTION_RENAME => TribeOrderAction::Rename { name: cmd.name },
                     _ => {
                         return Err(CommandDecodeError::InvalidEnum {
                             field: "TribeOrderCommand.action",
@@ -5101,6 +5113,7 @@ fn config_override_kind_to_proto(kind: ConfigOverrideKind) -> pb::ConfigOverride
         ConfigOverrideKind::Control => pb::ConfigOverrideKind::Control,
         ConfigOverrideKind::Diplomacy => pb::ConfigOverrideKind::Diplomacy,
         ConfigOverrideKind::Logistics => pb::ConfigOverrideKind::Logistics,
+        ConfigOverrideKind::Command => pb::ConfigOverrideKind::Command,
     }
 }
 
@@ -5127,6 +5140,7 @@ fn config_override_kind_from_proto(value: i32) -> Result<ConfigOverrideKind, Com
         Ok(pb::ConfigOverrideKind::Control) => Ok(ConfigOverrideKind::Control),
         Ok(pb::ConfigOverrideKind::Diplomacy) => Ok(ConfigOverrideKind::Diplomacy),
         Ok(pb::ConfigOverrideKind::Logistics) => Ok(ConfigOverrideKind::Logistics),
+        Ok(pb::ConfigOverrideKind::Command) => Ok(ConfigOverrideKind::Command),
         Ok(pb::ConfigOverrideKind::Unspecified) | Err(_) => Err(CommandDecodeError::InvalidEnum {
             field: "ConfigOverrideKind",
             value,

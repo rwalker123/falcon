@@ -5,12 +5,16 @@
 
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
+use core_sim::army::{OrderOfBattle, UnitKind};
 use core_sim::city::{city_focus, city_join, ward_stays_put_refusal, CityRegistry, WardFocus};
+use core_sim::save::{decode_save, encode_save};
 use core_sim::scenario::{build_scenario_world, parse_scenario, ScenarioContext};
+use core_sim::sim_state::{capture_sim_state, restore_sim_state};
+use core_sim::tribe_names::{rename_tribe, TribeNameAllocator};
 use core_sim::{
-    build_test_app, run_turn, BandId, BranchId, CommandEventKind, CommandEventLog,
-    EquipmentConfigHandle, LaborAllocation, LeadershipConfigHandle, PopulationCohort,
-    SettlementStages, TileImprovementRegistry, TribeRegistry,
+    build_test_app, run_turn, BandId, BandName, BranchId, CommandEventKind, CommandEventLog,
+    EquipmentConfigHandle, FactionId, LaborAllocation, LeadershipConfigHandle, PopulationCohort,
+    SettlementStages, TileImprovementRegistry, TribeId, TribeRegistry,
 };
 use serde_json::{json, Value};
 
@@ -146,6 +150,14 @@ fn a_city_forms_with_every_band_a_ward_and_the_tribe_leader_as_mayor() {
         format!("{} tribe", city.name),
         tribe.name,
         "the city is named for its tribe"
+    );
+    let city_name = city.name.clone();
+    assert!(
+        app.world
+            .query::<&BandName>()
+            .iter(&app.world)
+            .all(|band| band.0 != city_name),
+        "{city_name} is a ward's name"
     );
     assert_eq!(count(&app, CommandEventKind::SettlementStageReached), 1);
     // It stays one line however long the city stands.
@@ -1171,4 +1183,132 @@ fn when_the_city_falls_the_cut_off_camp_and_the_old_tribe_merge_again() {
         )
     });
     println!("MERGED {merged_after} turns after the fall");
+}
+
+/// The faction's guard title, and its tribe's and city's names.
+fn names_on_screen(app: &App) -> (String, String, String) {
+    let guard = app
+        .world
+        .resource::<OrderOfBattle>()
+        .units
+        .values()
+        .find(|unit| unit.kind == UnitKind::Guard)
+        .expect("the guard")
+        .title
+        .clone();
+    let tribe = app.world.resource::<TribeRegistry>().iter().next().unwrap();
+    let city = app.world.resource::<CityRegistry>().iter().next().unwrap();
+    (guard, tribe.name.clone(), city.name.clone())
+}
+
+#[test]
+fn a_rename_moves_the_tribe_the_city_and_the_guard_and_survives_a_save() {
+    let mut app = load(CITY);
+    turns_until_a_city(&mut app, FORMING_CAP);
+    // The guard takes the city's title on the turn after the city forms.
+    run_turn(&mut app);
+    let (old_guard, old_tribe, old_city) = names_on_screen(&app);
+    assert!(old_guard.starts_with(&old_city), "{old_guard}");
+    let (faction, ward) = {
+        let city = app.world.resource::<CityRegistry>().iter().next().unwrap();
+        (city.faction, *city.wards.iter().next().unwrap())
+    };
+    let before = capture_sim_state(&app.world);
+
+    let line = rename_tribe(&mut app.world, faction, ward, " Zebulon City ").unwrap();
+    assert_eq!(
+        line,
+        format!("{old_city} City is now Zebulon City"),
+        "a typed suffix is dropped"
+    );
+    let (guard, tribe, city) = names_on_screen(&app);
+    assert_eq!(
+        (tribe.as_str(), city.as_str()),
+        ("Zebulon tribe", "Zebulon")
+    );
+    assert_eq!(guard, old_guard.replace(&old_city, "Zebulon"));
+    run_turn(&mut app);
+    assert_eq!(names_on_screen(&app), (guard.clone(), tribe, city));
+
+    let (_, payload) = decode_save(&encode_save(&app.world).expect("saves")).expect("decodes");
+    assert_eq!(payload.sim.tribes, *app.world.resource::<TribeRegistry>());
+    assert_eq!(payload.sim.cities, *app.world.resource::<CityRegistry>());
+    assert_eq!(
+        payload.sim.tribe_names,
+        *app.world.resource::<TribeNameAllocator>()
+    );
+    restore_sim_state(&mut app.world, &before);
+    assert_eq!(names_on_screen(&app), (old_guard, old_tribe, old_city));
+}
+
+#[test]
+fn a_rename_is_refused_in_plain_words() {
+    let mut app = load_with_a_straggler();
+    let straggler = id_of(&mut app, STRAGGLER);
+    let tribe = app
+        .world
+        .resource::<TribeRegistry>()
+        .iter()
+        .next()
+        .unwrap()
+        .clone();
+    let ward = tribe.seat;
+    let faction = tribe.faction;
+    let mut other = tribe.clone();
+    other.id = TribeId(tribe.id.0 + 1);
+    other.members.clear();
+    other.name = "Quillon tribe".to_string();
+    app.world.resource_mut::<TribeRegistry>().insert(other);
+    let band_name = app
+        .world
+        .query::<&BandName>()
+        .iter(&app.world)
+        .next()
+        .unwrap()
+        .0
+        .clone();
+    let long = "a".repeat(
+        app.world
+            .resource::<LeadershipConfigHandle>()
+            .get()
+            .tribe_name_max_chars as usize
+            + 1,
+    );
+    let mut refused = |faction: FactionId, band: BandId, name: &str| {
+        rename_tribe(&mut app.world, faction, band, name)
+            .expect_err("refused")
+            .token
+    };
+    assert_eq!(refused(faction, ward, "  "), "empty_name");
+    assert_eq!(refused(faction, ward, " City"), "empty_name");
+    assert_eq!(refused(faction, ward, &long), "name_too_long");
+    assert_eq!(refused(faction, ward, "quillon"), "name_taken");
+    assert_eq!(refused(faction, ward, &band_name), "name_is_a_band");
+    assert_eq!(
+        refused(FactionId(faction.0 + 1), ward, "Zebulon"),
+        "no_such_band"
+    );
+    assert_eq!(refused(faction, straggler, "Zebulon"), "band_not_in_tribe");
+    assert_eq!(
+        app.world
+            .resource::<TribeRegistry>()
+            .get(tribe.id)
+            .unwrap()
+            .name,
+        tribe.name,
+        "a refusal changes nothing"
+    );
+}
+
+#[test]
+fn a_scenario_names_its_tribe_and_the_city_keeps_that_name() {
+    let mut file: Value = serde_json::from_str(CITY).unwrap();
+    file["factions"][0]["tribes"][0]["name"] = json!("Zebulon");
+    let mut app = load(&file.to_string());
+    turns_until_a_city(&mut app, FORMING_CAP);
+    let (_, tribe, city) = names_on_screen(&app);
+    assert_eq!(
+        (tribe.as_str(), city.as_str()),
+        ("Zebulon tribe", "Zebulon")
+    );
 }

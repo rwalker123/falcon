@@ -5717,7 +5717,7 @@ func _collect_buttons(node: Node, into: Array[Node]) -> void:
 ## action bar occupies in the card's content column, read off the laid-out rects rather than off the
 ## bar's own minimum, so a hidden node that still took a slot would be visible here.
 func _header_to_body_gap() -> float:
-	return _panel._body_host.position.y - (_panel._header_full.position.y + _panel._header_full.size.y)
+	return _panel._body_host.position.y - (_panel._header_frame.position.y + _panel._header_frame.size.y)
 
 ## GUARD: the Target row must carry the target's live position, and a target gone from telemetry
 ## must still be NAMED (issue #378). Requires `_world_herds` already set to `_herd_fixtures()`. Drives
@@ -8541,9 +8541,9 @@ func _assert_faction_work_at_scale() -> void:
 
 ## The hierarchy fixture: the scale roster's first nine bands as one city (4 wards), one tribe (3 bands) and two lone bands.
 const HIER_CITY_ID := 41
-const HIER_CITY_NAME := "Rushford"
+const HIER_CITY_NAME := "Velmar"
 const HIER_TRIBE_ID := 42
-const HIER_TRIBE_NAME := "Reedwater"
+const HIER_TRIBE_NAME := "Reedwater tribe"
 const HIER_WARDS := 4
 const HIER_TRIBE_BANDS := 3
 const HIER_LONE := 2
@@ -8613,7 +8613,7 @@ func _assert_faction_hierarchy() -> void:
 	_assert_zone_content_fits()
 	var zone: Node = _zone_of(BandCityPanel.ZONE_WORK)
 	# TOP LEVEL: cities, tribes, then lone bands, each group by name.
-	var want_titles: Array[String] = [HIER_CITY_NAME, HIER_TRIBE_NAME, SCALE_BAND_NAMES[HIER_WARDS + HIER_TRIBE_BANDS + 1],
+	var want_titles: Array[String] = [HudTribeVocab.CITY_LABEL_FORMAT % HIER_CITY_NAME, HIER_TRIBE_NAME, SCALE_BAND_NAMES[HIER_WARDS + HIER_TRIBE_BANDS + 1],
 		SCALE_BAND_NAMES[HIER_WARDS + HIER_TRIBE_BANDS]]
 	_assert_band_panel("hierarchy: the top level is the city, the tribe, then the two lone bands by name (%s)"
 		% str(_group_name_links(zone)), _group_name_links(zone) == want_titles)

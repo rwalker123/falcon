@@ -30,6 +30,8 @@ pub struct LeadershipConfig {
     pub practice_growth_per_leader: f64,
     /// Turns a member-band leader acts for a tribe before being made its leader for good.
     pub acting_leader_turns: u32,
+    /// The most characters a `tribe_rename` name (a tribe's or city's) may hold.
+    pub tribe_name_max_chars: u32,
     /// Practice one finished Cultivate, Sow, Tame, Corral, storage or monument build adds (`RungDef::directed_work`).
     pub practice_per_directed_build: f64,
     /// Practice a commanded band split adds to EACH of the two bands.
@@ -191,6 +193,7 @@ impl LeadershipConfig {
         }
         for (name, value) in [
             ("acting_leader_turns", self.acting_leader_turns),
+            ("tribe_name_max_chars", self.tribe_name_max_chars),
             ("city_decay_grace_turns", self.city_decay_grace_turns),
             ("city_join_offer_turns", self.city_join_offer_turns),
             ("city_join_auto_turns", self.city_join_auto_turns),

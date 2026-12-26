@@ -528,3 +528,23 @@ fn a_new_tribe_above_its_members_stage_announces_the_climb() {
     assert_eq!(events.len(), 1, "{events:?}");
     assert!(events[0].detail.as_deref().unwrap().contains("tribe="));
 }
+
+#[test]
+fn a_lone_bands_city_takes_its_own_name_and_can_be_renamed() {
+    let (mut app, one) = city_grade_band(CITY_PEOPLE, A_FULL_GRANARY, A_GREAT_URN);
+    crown(&mut app, one, "Chief1");
+    settle(&mut app);
+    app.world.run_system_once(core_sim::city::advance_cities);
+    let name = lone_city_name(&app);
+    assert_ne!(name, "Test1", "not the band's name");
+    let faction = faction_of(&app, one);
+    let line = core_sim::tribe_names::rename_tribe(&mut app.world, faction, id(1), "Zebulon")
+        .expect("a lone band's city is renamed");
+    assert_eq!(line, format!("{name} City is now Zebulon City"));
+    assert_eq!(lone_city_name(&app), "Zebulon");
+}
+
+fn lone_city_name(app: &App) -> String {
+    let cities = app.world.resource::<core_sim::city::CityRegistry>();
+    cities.iter().next().expect("a city").name.clone()
+}

@@ -301,12 +301,12 @@ func _render_head() -> void:
 		var leader: Dictionary = _by_id[_leader_id]
 		row.add_child(_face(leader, V.ASSIGN_PORTRAIT_FACE))
 		words.add_child(_clipped(V.ASSIGN_TITLE_FORMAT % leader[V.KEY_NAME], V.TITLE_FONT_SIZE, HudStyle.INK))
-		var sub := V.ASSIGN_SUB_FORMAT % [leader[V.KEY_SPECIALTY_WORD], LeaderRules.experience(leader),
-			leader[V.KEY_HOME_NAME]]
+		var home_name := LeaderRules.home_label(leader, _places, _by_key)
+		var sub := V.ASSIGN_SUB_FORMAT % [leader[V.KEY_SPECIALTY_WORD], LeaderRules.experience(leader), home_name]
 		var held := LeaderRules.held_key(leader)
 		if _by_key.has(held):
 			sub += V.ASSIGN_SUB_LEADS_FORMAT % _by_key[held]["name"]
-		if String(leader[V.KEY_HOME_NAME]) == "":
+		if home_name == "":
 			sub = V.ASSIGN_SUB_FORMAT.get_slice(" · from", 0) % [leader[V.KEY_SPECIALTY_WORD],
 				LeaderRules.experience(leader)]
 		words.add_child(_clipped(sub, V.BODY_FONT_SIZE, HudStyle.INK_DIM))
@@ -329,10 +329,7 @@ func _now_line(place: Dictionary) -> String:
 	var current: Dictionary = _by_id[int(place["leader"])]
 	if not bool(place["acting"]):
 		return V.PICK_NOW_FORMAT % current[V.KEY_NAME]
-	var held := LeaderRules.held_key(current)
-	if not _by_key.has(held):
-		return ""
-	return V.PICK_NOW_ACTING_FORMAT % [current[V.KEY_NAME], _by_key[held]["name"]]
+	return V.takes_over(String(current[V.KEY_NAME]), int(place["turns"]))
 
 func _render_chips() -> void:
 	_empty(_chips)
@@ -470,7 +467,7 @@ func _pick_row(place: Dictionary, leader: Dictionary) -> Control:
 	where.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	where.add_child(_clipped(LeaderRules.where(leader, _by_key), V.BODY_FONT_SIZE, HudStyle.INK))
 	var home := LeaderRules.at_home(leader, place, _places, _by_key)
-	where.add_child(_clipped(V.FROM_FORMAT % leader[V.KEY_HOME_NAME] + (V.AT_HOME if home else ""),
+	where.add_child(_clipped(V.FROM_FORMAT % LeaderRules.home_label(leader, _places, _by_key) + (V.AT_HOME if home else ""),
 		V.SMALL_FONT_SIZE, HudStyle.HEALTHY if home else HudStyle.INK_DIM))
 	line.add_child(where)
 	var current: Dictionary = _by_id.get(int(place["leader"]), {})
@@ -543,7 +540,7 @@ func _assign_list() -> void:
 		for place in found:
 			_list.add_child(_place_row(leader, place, true, 0.0))
 		return
-	_section(leader, V.CAP_NEEDS, LeaderRules.needs_leader(leader, places))
+	_section(leader, V.CAP_NEEDS, LeaderRules.needs_leader(places))
 	_section(leader, V.CAP_HELP, LeaderRules.help_most(leader, places, _by_id, _places))
 	var civic := places.filter(func(p): return p["kind"] != V.TYPE_UNIT)
 	if not civic.is_empty():
@@ -742,7 +739,14 @@ func _place_row(leader: Dictionary, place: Dictionary, with_parent: bool, indent
 		HudStyle.HEALTHY if home else HudStyle.INK_DIM))
 	line.add_child(who)
 	var current: Dictionary = _by_id.get(int(place["leader"]), {})
-	if current.is_empty():
+	# A stand-in's post reads as empty: no face, no name, no experience difference.
+	var standing_in := ""
+	if bool(place["acting"]) and not current.is_empty():
+		standing_in = String(current[V.KEY_NAME])
+		current = {}
+	if standing_in != "":
+		line.add_child(_boxed(LeaderPortrait.make(_faction, true, false), V.ASSIGN_PORTRAIT))
+	elif current.is_empty():
 		var gap := Control.new()
 		gap.custom_minimum_size.x = V.ASSIGN_WHO_PORTRAIT_SLOT
 		line.add_child(gap)
@@ -750,9 +754,12 @@ func _place_row(leader: Dictionary, place: Dictionary, with_parent: bool, indent
 		line.add_child(_face(current, V.ASSIGN_PORTRAIT))
 	var holder := _stack(0.0)
 	holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	holder.add_child(_clipped(String(current.get(V.KEY_NAME, V.NO_LEADER_NAME)), V.BODY_FONT_SIZE, HudStyle.INK))
+	var nobody := V.UNIT_NO_LEADER if standing_in != "" else V.NO_LEADER_NAME
+	holder.add_child(_clipped(String(current.get(V.KEY_NAME, nobody)), V.BODY_FONT_SIZE, HudStyle.INK))
 	var holder_sub := ""
-	if not current.is_empty():
+	if standing_in != "":
+		holder_sub = V.takes_over(standing_in, int(place["turns"]))
+	elif not current.is_empty():
 		holder_sub = V.WHO_EXP_FORMAT % [current[V.KEY_SPECIALTY_WORD], LeaderRules.experience(current)]
 	elif not bool(place["earned"]):
 		holder_sub = V.EARNS_FIRST_FORMAT % [int(floor(minf(place["practice"], place["need"]))),

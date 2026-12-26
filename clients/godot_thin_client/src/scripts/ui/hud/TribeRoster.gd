@@ -52,6 +52,24 @@ static func band_label(band: Dictionary) -> String:
 	var band_name := HudFormat.band_name(band)
 	return HudTribeVocab.WARD_NAME_FORMAT % band_name if is_ward(band) else band_name
 
+## A city as every screen writes it, `Velmar City`, composed from the wire's bare `city_name`.
+static func city_title(city_name: String) -> String:
+	return "" if city_name == "" else HudTribeVocab.CITY_LABEL_FORMAT % city_name
+
+## A band named by its kind, for the panel title and the leader screens: `Greyfen ward`, `Rushford band`. A name
+## that already says `band` (the id fallback) is left alone.
+static func qualified_band_name(band: Dictionary) -> String:
+	if is_ward(band):
+		return band_label(band)
+	var band_name := HudFormat.band_name(band)
+	if band_name.to_lower().contains(HudTribeVocab.BAND_WORD):
+		return band_name
+	return HudTribeVocab.BAND_TITLE_FORMAT % band_name
+
+## The wire's `tribe_name` without its ` tribe`: what `tribe_rename` takes.
+static func bare_tribe_name(tribe_name: String) -> String:
+	return tribe_name.trim_suffix(HudTribeVocab.TRIBE_NAME_SUFFIX)
+
 ## The own bands of one tribe that are NOT wards of a city (a city's tribe is shown as the city).
 static func tribe_members_outside_city(bands: Array, tribe_id: int) -> Array:
 	var out: Array = []
@@ -101,7 +119,7 @@ static func subjects(bands: Array) -> Array[Dictionary]:
 			seen_cities[city_id] = true
 			out.append({SUBJECT_KIND: SUBJECT_CITY, SUBJECT_CITY_ID: city_id,
 				SUBJECT_TRIBE_ID: tribe_id_of(band),
-				SUBJECT_NAME: String(band.get(HudTribeVocab.KEY_CITY_NAME, "")),
+				SUBJECT_NAME: city_title(String(band.get(HudTribeVocab.KEY_CITY_NAME, ""))),
 				SUBJECT_MEMBERS: wards(bands, city_id)})
 			continue
 		if not is_member(band):

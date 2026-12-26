@@ -40,6 +40,7 @@ use crate::{
     settlement_stage_config::{SettlementStageConfig, SettlementStageConfigHandle},
     systems::band_label,
     tile_improvement::TileImprovementRegistry,
+    tribe_names::{tribe_label, TribeNameAllocator, TribeNaming},
     wellbeing_config::WellbeingConfigHandle,
 };
 
@@ -190,7 +191,8 @@ impl TribeWork {
 pub struct Tribe {
     pub id: TribeId,
     pub faction: FactionId,
-    /// "<largest member band's name> tribe", fixed at formation.
+    /// "<its own name> tribe" (`crate::tribe_names`): minted at formation, changed only by
+    /// `tribe_rename`, or taken from the city its bands are wards of.
     pub name: String,
     pub members: BTreeSet<BandId>,
     /// The member band the tribe is led from.
@@ -636,16 +638,13 @@ fn largest_chiefed<'a>(
         .map(|(_, band, leader)| (band, leader))
 }
 
-/// The feed line for a tribe's formation, naming who acts for it.
-fn tribe_formed_label(tribe: &Tribe) -> String {
-    let verb = if tribe.leader.kind.is_council() {
-        "speaks for"
-    } else {
-        "leads"
-    };
+/// The feed line for a tribe's formation, naming who takes it over and when.
+fn tribe_formed_label(tribe: &Tribe, acting_turns: u32) -> String {
     format!(
-        "{} forms; {} {verb} it until you choose",
-        tribe.name, tribe.leader.name
+        "{} forms; {} takes over in {}",
+        tribe.name,
+        tribe.leader.name,
+        leaders::turns_phrase(acting_turns)
     )
 }
 
@@ -773,6 +772,7 @@ pub fn advance_tribes(
     mut registry: ResMut<TribeRegistry>,
     mut event_log: ResMut<CommandEventLog>,
     mut people: LeaderParams,
+    mut naming_tribes: TribeNaming,
     mut bands: Query<TribeBandParts, With<ResidentBand>>,
 ) {
     let turn = tick.0;
@@ -976,6 +976,10 @@ pub fn advance_tribes(
         let joined: Vec<BandId> = group.members.difference(&tribe.members).copied().collect();
         let left: Vec<BandId> = tribe.members.difference(&group.members).copied().collect();
         tribe.members = group.members.clone();
+        // A tribe of a city's wards goes by the city's name.
+        if let Some(city) = city_name_of(&cities, &tribe.members) {
+            tribe.name = tribe_label(city);
+        }
         // The seat left: the largest led member takes its place.
         if !tribe.members.contains(&tribe.seat) {
             if let Some((band, _)) = largest_chiefed(tribe.members.iter(), &facts) {
@@ -1023,6 +1027,11 @@ pub fn advance_tribes(
             group.faction,
             &group.members,
             &facts,
+            config.acting_leader_turns,
+            || {
+                city_name_of(&cities, &group.members)
+                    .map_or_else(|| naming_tribes.mint(), str::to_string)
+            },
         );
     }
 
@@ -1038,7 +1047,12 @@ pub fn advance_tribes(
         let tribe = registry.tribes.get_mut(&id).expect("listed above");
         let members = leaders::member_leaders(tribe, |band| holders.get(&band).copied());
         if leaders::uphold_tribe_post(people, tribe, &members, turn).is_some() {
-            event_log.push(leaders::tribe_posted_entry(turn, tribe));
+            event_log.push(leaders::tribe_posted_entry(
+                turn,
+                tribe,
+                &cities.title_of_tribe(tribe),
+                config.acting_leader_turns,
+            ));
         }
         let waited = turn.saturating_sub(tribe.leader.since_turn);
         if tribe.leader.acting && waited >= u64::from(config.acting_leader_turns) {
@@ -1048,7 +1062,12 @@ pub fn advance_tribes(
                 _ => None,
             });
             leaders::settle_in_tribe(people, tribe, chosen, turn);
-            event_log.push(leaders::tribe_posted_entry(turn, tribe));
+            event_log.push(leaders::tribe_posted_entry(
+                turn,
+                tribe,
+                &cities.title_of_tribe(tribe),
+                config.acting_leader_turns,
+            ));
             if let Some(band) = vacated {
                 if let Some((_, _, _, _, Some(mut leadership), _)) = entities
                     .get(&band)
@@ -1139,11 +1158,21 @@ fn bank_tribe_works(
     }
 }
 
+/// The name of the city any of `members` is a ward of.
+fn city_name_of<'a>(cities: &'a CityRegistry, members: &BTreeSet<BandId>) -> Option<&'a str> {
+    members
+        .iter()
+        .find_map(|band| cities.city_of(*band))
+        .map(|city| city.name.as_str())
+}
+
 /// **Found one tribe of `members`**, the one body both a group's formation in [`advance_tribes`]
-/// and a scenario's `tribes` entry run: the id, the name (the largest member's, then "tribe"), the
+/// and a scenario's `tribes` entry run: the id, the name (`bare_name`, then "tribe"; asked for only
+/// when a tribe is founded, so a refused group takes no name from the pool), the
 /// acting leader (the most experienced member-band leader, whose band is the seat), the opening
 /// scouting range, the `formed` count and the `TribeFormed` feed line. `None` when no member is
 /// resident or none is led.
+#[allow(clippy::too_many_arguments)]
 fn found_tribe(
     registry: &mut TribeRegistry,
     people: &mut LeaderRegistry,
@@ -1152,6 +1181,8 @@ fn found_tribe(
     faction: FactionId,
     members: &BTreeSet<BandId>,
     facts: &BTreeMap<BandId, BandFacts>,
+    acting_turns: u32,
+    bare_name: impl FnOnce() -> String,
 ) -> Option<TribeId> {
     let largest = largest_band(members.iter(), facts)?;
     let led: Vec<(BandId, LeaderId)> = members
@@ -1164,7 +1195,7 @@ fn found_tribe(
     let mut tribe = Tribe {
         id,
         faction,
-        name: format!("{} tribe", facts[&largest].name),
+        name: tribe_label(&bare_name()),
         members: members.clone(),
         seat,
         leader: TribeLeader {
@@ -1195,7 +1226,7 @@ fn found_tribe(
         CommandEventKind::TribeFormed,
         &tribe,
         largest,
-        tribe_formed_label(&tribe),
+        tribe_formed_label(&tribe, acting_turns),
         format!(
             "tribe={} kind={} leader={} acting=1",
             tribe.id.0,
@@ -1216,18 +1247,20 @@ fn found_tribe(
 ///   long acquaintance would leave it);
 /// - every pair's points bank is full, so the pair is close and the tribe is one component.
 ///
+/// `name` is the file's bare name, already passed by [`crate::tribe_names::check_new_name`]; `None`
+/// mints one.
+///
 /// `Err` is the refusal's text.
 pub fn found_scenario_tribe(
     world: &mut World,
     faction: FactionId,
     members: &BTreeSet<BandId>,
     anchor: UVec2,
+    name: Option<&str>,
 ) -> Result<TribeId, String> {
     let turn = world.resource::<SimulationTick>().0;
-    let threshold = world
-        .resource::<LeadershipConfigHandle>()
-        .get()
-        .tribe_score_threshold;
+    let config = world.resource::<LeadershipConfigHandle>().get();
+    let threshold = config.tribe_score_threshold;
     let mut facts: BTreeMap<BandId, BandFacts> = BTreeMap::new();
     let mut entities: Vec<Entity> = Vec::new();
     let mut query = world.query_filtered::<TribeBandParts, With<ResidentBand>>();
@@ -1286,6 +1319,14 @@ pub fn found_scenario_tribe(
             }
         }
     }
+    // Every check above has passed, so the founding cannot waste the name it takes.
+    let bare = match name {
+        Some(name) => {
+            world.resource_mut::<TribeNameAllocator>().take(name);
+            name.to_string()
+        }
+        None => crate::tribe_names::mint_in_world(world),
+    };
     let mut event_log = world
         .remove_resource::<CommandEventLog>()
         .expect("the command event log");
@@ -1303,6 +1344,8 @@ pub fn found_scenario_tribe(
         faction,
         members,
         &facts,
+        config.acting_leader_turns,
+        || bare,
     );
     for (i, a) in ids.iter().enumerate() {
         for b in &ids[i + 1..] {

@@ -41,13 +41,13 @@ static func build(view: Dictionary, on_filter: Callable, on_query: Callable, on_
 		FlowColumns.keep_with_next(cap)
 		column.add_child(cap)
 		for leader in group["rows"]:
-			var row := _row(int(view["faction"]), leader, by_key, int(view["highlight"]), on_assign)
+			var row := _row(int(view["faction"]), leader, view["places"], by_key, int(view["highlight"]), on_assign)
 			if int(leader[V.KEY_ID]) == int(view["highlight"]):
 				highlighted = row
 			column.add_child(row)
 	return {"column": column, "field": field, "highlighted": highlighted}
 
-static func _row(faction: int, leader: Dictionary, by_key: Dictionary, highlight: int,
+static func _row(faction: int, leader: Dictionary, places: Array, by_key: Dictionary, highlight: int,
 		on_assign: Callable) -> Control:
 	var id := int(leader[V.KEY_ID])
 	var panel := PanelContainer.new()
@@ -66,7 +66,7 @@ static func _row(faction: int, leader: Dictionary, by_key: Dictionary, highlight
 	words.add_child(LeaderSheet._clipped(String(leader[V.KEY_NAME]), V.BODY_FONT_SIZE, HudStyle.INK))
 	var held := LeaderRules.held_key(leader)
 	var where := LeaderRules.where(leader, by_key) if by_key.has(held) \
-		else V.TAB_FROM_FORMAT % leader[V.KEY_HOME_NAME]
+		else V.TAB_FROM_FORMAT % LeaderRules.home_label(leader, places, by_key)
 	words.add_child(LeaderSheet._clipped(V.TAB_ROW_SUB_FORMAT % [leader[V.KEY_SPECIALTY_WORD], where],
 		V.SMALL_FONT_SIZE, HudStyle.INK_DIM))
 	line.add_child(words)

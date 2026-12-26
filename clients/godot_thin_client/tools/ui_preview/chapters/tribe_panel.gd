@@ -497,8 +497,8 @@ func run(harness) -> void:
 	h._assert_hud("the tribe is entry 2 of 3 (%s)" % _count_text(), _count_text() == "2 / 3")
 	h._assert_hud("the tribe page's title is the tribe's name (%s)" % _panel()._name_label.text,
 		_panel()._name_label.text == TRIBE_NAME)
-	var subtitle := "Tribe · 3 bands · gathering place (%d, %d)" % [ANCHOR.x, ANCHOR.y]
-	var drawn_subtitle: String = "%s · %s" % [_panel()._stage_label.text, _panel()._position_label.text]
+	var subtitle := "3 bands · gathering place (%d, %d)" % [ANCHOR.x, ANCHOR.y]
+	var drawn_subtitle: String = _panel()._position_label.text
 	h._assert_hud("…and its subtitle states the bands and the gathering place (%s)" % drawn_subtitle,
 		drawn_subtitle == subtitle)
 	h._assert_hud("a band's own breadcrumb is hidden on the tribe page", not _panel()._breadcrumb_row.visible)
@@ -615,7 +615,7 @@ func run(harness) -> void:
 	await h._settle()
 	h._assert_hud("a member's panel is its own, with the breadcrumb above the title",
 		_panel()._breadcrumb_row.visible and _panel()._breadcrumb_link.text == "‹ Reedwater tribe"
-			and _panel()._breadcrumb_tail.text == "› Greyfen" and _panel()._name_label.text == "Greyfen")
+			and _panel()._name_label.text == "Greyfen band")
 	h._assert_hud("while drilled in the cycler counts the tribe's members only (%s)" % _count_text(),
 		_count_text() == "2 / 3")
 	var drilled := _labels_text(_panel())
@@ -628,11 +628,11 @@ func run(harness) -> void:
 	bandpanel.cycle_band(1)
 	await h._settle()
 	h._assert_hud("the arrows step through the members (Saltmarch, 3 / 3)",
-		_panel()._name_label.text == "Saltmarch" and _count_text() == "3 / 3")
+		_panel()._name_label.text == "Saltmarch band" and _count_text() == "3 / 3")
 	bandpanel.cycle_band(1)
 	await h._settle()
 	h._assert_hud("…and wrap within the tribe (Pinewold, 1 / 3), never onto Ashfell",
-		_panel()._name_label.text == "Pinewold" and _count_text() == "1 / 3")
+		_panel()._name_label.text == "Pinewold band" and _count_text() == "1 / 3")
 	var crumb := _collect_meta(_panel(), HudTribeVocab.BREADCRUMB_META)
 	h._assert_hud("the breadcrumb link is a control", crumb.size() == 1)
 	(crumb[0] as Button).pressed.emit()
@@ -653,7 +653,7 @@ func run(harness) -> void:
 	h._hud.update_band_alerts(dissolved)
 	await h._settle()
 	h._assert_hud("a dissolved tribe falls back to its first former member's own panel",
-		bandpanel._tribe_page_id == 0 and _panel()._name_label.text == "Pinewold")
+		bandpanel._tribe_page_id == 0 and _panel()._name_label.text == "Pinewold band")
 	h._hud.update_band_alerts(roster)
 
 	# ---- THE ROAD CARD'S `Band:` PICKER ----------------------------------------------------------------

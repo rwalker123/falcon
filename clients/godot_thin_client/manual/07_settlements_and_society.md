@@ -38,7 +38,7 @@ A led band keeps earning. **Next leader** under the leader on the Band tab shows
 
 ## Choosing and moving leaders
 
-- **Replace…** beside a leader, on the Band, Tribe or City tab, opens **Who leads …?** Pick anyone: a leader from the pool, or one already leading somewhere else.
+- **Replace…** beside a leader, or **Choose…** on an empty post, on the Band, Tribe or City tab, opens **Who leads …?** Pick anyone: a leader from the pool, or one already leading somewhere else.
 - The **Leaders** tab on the Faction page lists everyone. **Assign** or **Move** opens **Where should … lead?**, with the places that need a leader and where they would help most.
 - When your pick leaves a band, you choose who takes it over. With the pool empty, **someone new** steps up, very inexperienced.
 - A band can be given a leader once it has earned its first.
@@ -46,12 +46,18 @@ A led band keeps earning. **Next leader** under the leader on the Band tab shows
 
 ## A new tribe's leader
 
-When a tribe forms, one of its band leaders stands in until you choose. **Replace…** on the Tribe tab or the turn orb settles it; after the turns shown, the stand-in takes the post. You can keep ending turns while you decide.
+When a tribe forms, its leader's post is empty. The Tribe tab shows **No tribe leader** and who takes over, for example *Jessamy takes over in 5 turns*. Press **Choose…** there or on the turn orb to pick. Until then Jessamy keeps her own band, and you can keep ending turns while you decide.
 
 ## Tribes and cities
 
 - **Tribe**: bands that are in touch and share a gathering place form a tribe when one of them has a chief. A tribe can call on its bands and its leader proposes shared works, which you **Approve** or decline with **Not now**.
 - **City**: a tribe grows into a city. Its bands become **wards** under a **mayor**, and you set the city's focus to **Food**, **Crafts**, **Learning** or **Belief**.
+
+## Names
+
+A tribe and its city have a name of their own, such as *Velmar tribe* or *Velmar City*. The pencil beside the name on the Tribe or City tab renames it. **Enter** keeps the new name and **Esc** keeps the old one.
+
+The panel's title says what you are looking at: a band, a ward, a tribe, a city or your whole people, each with its own colour.
 
 ## Breaking away
 

@@ -171,7 +171,8 @@ without it stays without a leader. `pool` takes a unit's leader out of the post 
 it is refused for a band's or a tribe's leader, whose posts are never empty.
 
 **Death in battle.** A unit that loses people in a turn's rounds loses its leader with probability
-killed / standing before x `leader_exposure`, drawn from the battle seed and the leader id
+killed / standing before x `leader_exposure` (0.4 of a soldier's own risk), and always when every one
+of them was killed; drawn from the battle seed and the leader id
 (`death_draw`). `LeaderRegistry::die` removes the person, the feed gets `leader_died`, and the unit
 is **shaken** until that battle ends: `shaken_penalty` off in place of its own leader's help.
 `Unit.lost_leader` (`lostLeader` on the wire) stays set until somebody takes the post.
@@ -188,8 +189,8 @@ a headquarters' reach above it (`battles.md` -> "Headquarters").
 
 | File | Purpose |
 |---|---|
-| `src/data/leadership_config.json` (env `LEADERSHIP_CONFIG_PATH`; `leadership_config.rs`) | `practice_threshold` (10.0), `practice_growth_per_leader` (1.0, finite `>= 0`), `acting_leader_turns` (5, `>= 1`), `practice_per_directed_build` (3.0), `practice_per_split` (3.0), `practice_per_herd_hex` (1.0), `practice_per_stage_reached` (5.0); and the tribe levers `tribe_weight_origin` (3.0), `tribe_weight_likeness` (3.0), `tribe_weight_tie` (2.0), `tribe_weight_belief` (1.0), `tribe_weight_acting` (3.0), `tribe_weight_settlement` (2.0), `tribe_weight_monument` (2.0), `tribe_weight_settlement` (2.0), `tribe_points_fade_turns` (100.0), `tribe_score_threshold` (100.0); and the reach levers `reach_chief_people` (150.0), `reach_paramount_bands` (4.0), `over_reach_efficiency` (0.5); and the levy levers `levy_share_low` (0.25), `levy_share_normal` (0.5), `levy_share_high` (1.0), `tribe_acting_full_share` (0.2); and the city levers `city_decay_grace_turns` (20), `city_join_offer_turns` (5), `city_join_auto_turns` (5), `specialization_food_extra_turns` (10), `teaching_share_per_teacher` (0.002), `rites_belief_per_worker` (0.003), `rites_half_saturation` (50.0) ("A city grows out of a tribe"). Strict: every key required, unknown keys rejected; the practice levers, the fade turns, the threshold and the two reaches finite and `> 0`, the seven weights finite and `>= 0`, `over_reach_efficiency` finite and in `(0, 1]`, the three levy shares `0 < low <= normal <= high <= 1`, `tribe_acting_full_share` in `(0, 1]`. All are Workbench levers (`ConfigOverrideKind::Leadership`, proto 11) |
-| `src/data/command_config.json` (env `COMMAND_CONFIG_PATH`; `command_config.rs`) | military leaders and headquarters: `military_points_won` 3, `military_points_lost` 5, `military_points_broke` 2, `leader_exposure` 1.0, `shaken_penalty` 0.1, `help_per_experience` 0.003, `other_kind_share` 0.5, `home_bonus` 1.25, `level_share` 0.7, `headquarters_people` (by level 1..7: 2, 3, 4, 6, 8, 12, 16), `headquarters_leader_death` 1.0, `range_first` 3, `range_growth` 1.5, `experience_per_range_hex` 20, `range_fade_multiple` 2.0, `road_hex_cost` 0.5, `exposed_tiles` 3, and `media` (id, word, range multiplier, required knowledge or null; the best known is used; one row, `runners` x1) |
+| `src/data/leadership_config.json` (env `LEADERSHIP_CONFIG_PATH`; `leadership_config.rs`) | `practice_threshold` (10.0), `practice_growth_per_leader` (1.0, finite `>= 0`), `acting_leader_turns` (5, `>= 1`), `tribe_name_max_chars` (24, `>= 1`), `practice_per_directed_build` (3.0), `practice_per_split` (3.0), `practice_per_herd_hex` (1.0), `practice_per_stage_reached` (5.0); and the tribe levers `tribe_weight_origin` (3.0), `tribe_weight_likeness` (3.0), `tribe_weight_tie` (2.0), `tribe_weight_belief` (1.0), `tribe_weight_acting` (3.0), `tribe_weight_settlement` (2.0), `tribe_weight_monument` (2.0), `tribe_weight_settlement` (2.0), `tribe_points_fade_turns` (100.0), `tribe_score_threshold` (100.0); and the reach levers `reach_chief_people` (150.0), `reach_paramount_bands` (4.0), `over_reach_efficiency` (0.5); and the levy levers `levy_share_low` (0.25), `levy_share_normal` (0.5), `levy_share_high` (1.0), `tribe_acting_full_share` (0.2); and the city levers `city_decay_grace_turns` (20), `city_join_offer_turns` (5), `city_join_auto_turns` (5), `specialization_food_extra_turns` (10), `teaching_share_per_teacher` (0.002), `rites_belief_per_worker` (0.003), `rites_half_saturation` (50.0) ("A city grows out of a tribe"). Strict: every key required, unknown keys rejected; the practice levers, the fade turns, the threshold and the two reaches finite and `> 0`, the seven weights finite and `>= 0`, `over_reach_efficiency` finite and in `(0, 1]`, the three levy shares `0 < low <= normal <= high <= 1`, `tribe_acting_full_share` in `(0, 1]`. All are Workbench levers (`ConfigOverrideKind::Leadership`, proto 11) |
+| `src/data/command_config.json` (env `COMMAND_CONFIG_PATH`; `command_config.rs`) | military leaders and headquarters: `military_points_won` 3, `military_points_lost` 5, `military_points_broke` 2, `leader_exposure` 0.4, `shaken_penalty` 0.1, `help_per_experience` 0.003, `other_kind_share` 0.5, `home_bonus` 1.25, `level_share` 0.7, `headquarters_people` (by level 1..7: 2, 3, 4, 6, 8, 12, 16), `headquarters_leader_death` 1.0, `range_first` 3, `range_growth` 1.5, `experience_per_range_hex` 20, `range_fade_multiple` 2.0, `road_hex_cost` 0.5, `exposed_tiles` 3, and `media` (id, word, range multiplier, required knowledge or null; the best known is used; one row, `runners` x1). Workbench levers under Army leaders (`ConfigOverrideKind::Command`, proto 20) |
 | `src/data/leader_names.json` (env `LEADER_NAMES_PATH`; `leader_names.rs`) | The leader-name pool — content, not tuning. A duplicate or empty pool is refused at load |
 | `intensification_ladder.json` → `rungs[].directed_work` | `true` on `cultivate`, `sow`, `tame`, `corral`, `food_stores:storage_pit`, `food_stores:granary` and `belief:monument` |
 
@@ -403,7 +404,9 @@ for join/leave. A tribe with no group of its people dissolves.
 opens as the first acting leader's band; if it leaves, it becomes the largest led member. The tribe's
 `TribeLeader { id, name, kind, since_turn, acting }` takes its kind from the seat band when the tribe
 forms (`Chief` -> `ParamountChief`, `ElderCouncil` -> `CouncilOfChiefs`) and keeps it. The tribe's
-**name** is "<largest member band's name> tribe" (largest by people overall), fixed at formation.
+**name** is "<its own name> tribe", never a member band's: minted at formation, taken from the city its
+bands are wards of where there is one, and changed only by `tribe_rename` (`band-names.md` -> "Tribe
+and city names").
 
 - **Acting.** When a tribe forms, or its post falls empty, the most experienced member-band leader
   acts for it and keeps their band post (`acting: true`, `since_turn` the turn it began). An acting
@@ -422,14 +425,17 @@ same as experience. The price, growth and `leaders_earned` are the band's rule, 
 person raised joins the pool with the tribe as home, or the city when one stands on it.
 
 **What the player is told.** A leader taking a tribe's post, or beginning to act for it, is a
-`leader_posted` line against the seat (detail `leader= name= tribe= acting=0|1`). Four tribe
+`leader_posted` line against the seat (detail `leader= name= tribe= acting=0|1`): "Orrin takes over
+the Velmar tribe in 5 turns" while acting (the turns left of the wait), "Orrin now leads the Velmar
+tribe" (a council: "speaks for") once settled; a tribe a city stands on reads "Velmar City"
+(`CityRegistry::title_of_tribe`). Four tribe
 `CommandEventKind`s, each filed under the tribe's people with
 `with_band`. Bands are spelled in labels as `Band <id>` (`systems::band_label`) and in details as
 `band=<BandId.0>`, so the client swaps in the roster name; no detail carries `name=`.
 
 | Kind | Label | Detail | Against |
 |---|---|---|---|
-| `TribeFormed` | "Reedwater tribe forms; Orrin leads it until you choose" (a council: "... Orrin speaks for it until you choose") | `tribe=<id> kind=paramount_chief\|council_of_chiefs leader=<name> acting=1` | the largest band |
+| `TribeFormed` | "Velmar tribe forms; Orrin takes over in 5 turns" (`acting_leader_turns`; the same sentence for a council) | `tribe=<id> kind=paramount_chief\|council_of_chiefs leader=<name> acting=1` | the largest band |
 | `TribeBandJoined` | "Band 4 joins the Reedwater tribe" | `tribe=<id> band=<BandId>` | that band |
 | `TribeBandLeft` | "Band 4 leaves the Reedwater tribe" (a band that no longer exists is not announced) | `tribe=<id> band=<BandId>` | that band |
 | `TribeDissolved` | "The Reedwater tribe breaks up" | `tribe=<id>` | the largest former band still standing |
@@ -510,12 +516,13 @@ echoed on the band's feed (`push_band_event`):
 | `tribe_work <f> <b> <branch> <x> <y> [<branch>:<rung>] [high\|normal\|low]` | add or update a work. With a rung the work declares a build to it through `build_gates::validate_tile_verb`, the band's own `build` verb's gate (knowledge, `rung_site_refusal`, the rung beneath, another people's improvement). **With no rung** the work is accepted exactly where `assign_labor ... tile` would be, through the same seam (`build_gates::place_tile_improvement_root`): another people's improvement on the site is refused `build_refused` with the band's own sentence ("The improvement at (x, y) belongs to another people."), and an empty site gets the branch's root. A **road work** (`route`) is one road tile and **requires** its rung (`route:dirt_road` = grade, `route:paved_road` = pave); its gate is `build_gates::validate_road_verb`, the band's own `grade` / `pave` gate, asked of the work's carrier | `not_a_tribe_work`, `road_needs_rung`, `road_kept_by_another_tribe` ("Another tribe keeps the road at (x, y)."), `unknown_rung`, `build_refused` (the gate's own sentence), `unknown_priority` |
 | `tribe_work <f> <b> stop <branch> <x> <y>` | remove the work and drop its levy rows; a road work's declared build goes with it, the road and its keeper stay | `no_such_work` |
 | `tribe_levy <f> <b> none\|low\|normal\|high` | set the ceiling | `unknown_levy` |
+| `tribe_rename <f> <b> <name...>` | rename the tribe and, when the band is a ward, its city; a lone band's city too (`band-names.md` -> "Tribe and city names") | `empty_name`, `name_too_long`, `name_taken`, `name_is_a_band`; `band_not_in_tribe` for a band in neither a tribe nor a city |
 | `tribe_scout <f> <b> <N>` | set the tribe's one range, clamped to `labor_config.scout.range_past_local_max` exactly as `assign_labor ... scout` clamps | - |
 | `tribe_proposal <f> <b> approve\|defer <key>` | answer the tribe leader's proposal ("The tribe leader proposes tribe works" below): `approve` adds its works through `tribe_work` at the default priority, `defer` hides the key for `labor_config.band_orders.proposal_not_now_turns` | `no_such_proposal` (the key is not the tribe's current offer, or no longer a candidate) |
 
 `assign_labor <f> <b> scout <N>` on a member is refused `scouting_set_by_tribe` when `N` (clamped) is not the band's current range; naming the current range with a `kit` is accepted and applies the kit alone, because the tribe owns the range and the kit is the band's (a band in no tribe is unchanged). Wire: one proto message `TribeOrderCommand` (field 100, `action` = `work | stop_work | levy |
-scout`), one `CommandPayload::TribeOrder { faction_id, band_id, action: TribeOrderAction }`; the text verbs
-are `tribe_work`, `tribe_levy`, `tribe_scout`, and `render_command_line` writes them back in the parser's
+scout | rename | ...`), one `CommandPayload::TribeOrder { faction_id, band_id, action: TribeOrderAction }`; the text verbs
+are `tribe_work`, `tribe_levy`, `tribe_scout`, `tribe_proposal` and `tribe_rename`, and `render_command_line` writes them back in the parser's
 own shapes. `xtask`'s command guard classifies it as band-addressed (durable `BandId`).
 
 **The tribe pass** (`tribe_levy::apply_tribe_pass`; `advance_tribe_levy` runs it for every tribe at the end
@@ -732,8 +739,8 @@ group is parked in `SettlementStages::city_candidates`; `advance_cities` (Popula
 `.after(advance_settlements).before(advance_tribe_levy)`) founds the city from it the first turn. A lone
 chiefed band at the row is a candidate of its own. **The announcement is the existing
 `SettlementStageReached` line, and it is not re-fired while a city stands** (a stage that dips and
-recovers inside the grace says nothing). The city is named for the tribe, minus its " tribe" suffix (a
-lone band: its own name), fixed at forming.
+recovers inside the grace says nothing). The city is named for the tribe, minus its " tribe" suffix; a
+lone band's city mints its own name, never the band's (`band-names.md` -> "Tribe and city names").
 
 ### The tribe splits when the city forms
 
@@ -807,7 +814,8 @@ under the Leadership kind.
 
 ### State, save and wire
 
-`CityRegistry` (`SimState::cities`, `SAVE_FORMAT_VERSION` 89): per city `{ id, faction, name, seat,
+`CityRegistry` (`SimState::cities`, `SAVE_FORMAT_VERSION` 89; names are minted through
+`SimState::tribe_names`, version 126): per city `{ id, faction, name, seat,
 tribe, wards, ward_tiles, ward_people, mayor, since_turn, failing_turns, stage, short_of, focus }`, every
 band's join clock, the teaching marks; `SettlementStages::city_candidates` rides with it. Events:
 `CityFell`, `WardJoined` ("Greyfen becomes a ward of Reedwater"), `WardLeft` ("Greyfen is cut off from
@@ -889,6 +897,7 @@ resolved once (`advance_settlements`), so the world opens at its stage.
 
 | key | meaning | refused when |
 |---|---|---|
+| `tribes[].name` | optional: the tribe's own bare name (and its city's), held to `tribe_rename`'s rules; absent mints one. Every name the file gives is held before any tribe is founded | empty, over `tribe_name_max_chars`, another tribe's or city's, or one of the people's bands' at `tribes[k].name` |
 | `tribes[].bands` | the member bands' scenario ids, all of this faction (a tribe is one people, so another people's band is "not a band of this faction") | fewer than `MIN_TRIBE_BANDS` (2) bands at `tribes[k].bands`; an id the faction does not declare; an id listed twice in one tribe or in two tribes; at apply time, no member with a leader (`leader: true`, or one the build turn emerged) at `tribes[k]`; no place of belief on the map |
 
 **`tribes[].city`** is optional (`true` only; `false` is refused at `tribes[k].city`): it stands the tribe's city at load by running `city::advance_cities` once after the tribes are founded and `advance_settlements` has resolved their stages, so the city (name, wards, seat, Mayor) is the game's own and is on the first frame; a tribe that does not meet the city row at load is refused at `tribes[k].city`. Without it a city forms on a later turn, or never.
@@ -905,5 +914,5 @@ section (`rung: trail`) and its lesson listed in `knowledge`; any refusal the ve
 priority included) stops that tribe's works at `factions[i].tribes[k].works[w]` with the verb's message.
 `core_sim/scenarios/tribe_bench_playtest.json` uses it (tests: `tests/tribe_bench_scenario.rs`).
 
-Export writes no tribes and notes "tribes are not exported" (so no works either).
+Export writes no tribes and notes "tribes are not exported" (so no names or works either).
 

@@ -154,6 +154,7 @@ pub mod trade_history;
 pub mod treaties;
 mod tribe;
 pub mod tribe_levy;
+pub mod tribe_names;
 pub mod tribe_proposals;
 mod turn_pipeline_config;
 pub mod turn_profile;
@@ -835,6 +836,8 @@ pub fn build_headless_app() -> App {
     let (faction_names_catalog, faction_names_metadata) =
         faction_names::load_faction_names_from_env();
     let faction_names_handle = faction_names::FactionNameCatalogHandle::new(faction_names_catalog);
+    let (tribe_names_catalog, tribe_names_metadata) = tribe_names::load_tribe_names_from_env();
+    let tribe_names_handle = tribe_names::TribeNameCatalogHandle::new(tribe_names_catalog);
     // The lean a starting faction is born with. Content on the same boot seam as the name pools.
     let (personalities_catalog, personalities_metadata) =
         personalities::load_personalities_from_env();
@@ -1116,6 +1119,8 @@ pub fn build_headless_app() -> App {
         .insert_resource(band_names_metadata)
         .insert_resource(faction_names_handle)
         .insert_resource(faction_names_metadata)
+        .insert_resource(tribe_names_handle)
+        .insert_resource(tribe_names_metadata)
         .insert_resource(personalities_handle)
         .insert_resource(personalities_metadata)
         // Empty until worldgen mints it from the roster and the final map seed (Startup).
@@ -1227,6 +1232,7 @@ pub fn build_headless_app() -> App {
         .insert_resource(connections::ConnectionLedger::default())
         .insert_resource(connections::GatheringLedger::default())
         .insert_resource(tribe::TribeRegistry::default())
+        .insert_resource(tribe_names::TribeNameAllocator::default())
         .insert_resource(leaders::LeaderRegistry::default())
         .insert_resource(settlement::SettlementStages::default())
         .insert_resource(city::CityRegistry::default())

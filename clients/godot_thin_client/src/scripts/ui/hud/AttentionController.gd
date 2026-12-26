@@ -550,7 +550,8 @@ func tribe_proposal_attention(player_bands: Array) -> Array:
         var proposal: Variant = first.get(HudTribeVocab.KEY_PROPOSAL, {})
         if not (proposal is Dictionary) or String((proposal as Dictionary).get(HudTribeVocab.PROPOSAL_KEY, "")) == "":
             continue
-        var tribe_name := String(first.get(HudTribeVocab.KEY_TRIBE_NAME, ""))
+        var tribe_name := TribeRoster.city_title(String(first.get(HudTribeVocab.KEY_CITY_NAME, ""))) \
+            if TribeRoster.is_ward(first) else String(first.get(HudTribeVocab.KEY_TRIBE_NAME, ""))
         var tile_x := int((proposal as Dictionary).get(HudTribeVocab.PROPOSAL_TILE_X, -1))
         var tile_y := int((proposal as Dictionary).get(HudTribeVocab.PROPOSAL_TILE_Y, -1))
         rows.append({
@@ -588,7 +589,7 @@ func city_join_attention(player_bands: Array) -> Array:
             continue
         var left := int(band.get(HudTribeVocab.KEY_CITY_JOIN_TURNS_LEFT, 0))
         var label := HudTribeVocab.JOIN_OFFER_LABEL_FORMAT % [HudFormat.band_name(band),
-            String(band.get(HudTribeVocab.KEY_CITY_JOIN_TARGET_NAME, ""))]
+            TribeRoster.city_title(String(band.get(HudTribeVocab.KEY_CITY_JOIN_TARGET_NAME, "")))]
         rows.append({
             "kind": HudTribeVocab.ORB_JOIN_KIND,
             "owner": int(band.get("entity", -1)),

@@ -66,11 +66,14 @@ const SPECIALTY_CHIPS := {"civic": "Civic", "military": "Military"}
 
 # ---- the leader block -----------------------------------------------------------------------------------------
 const BLOCK_SUB_FORMAT := "%s · %s"
-const BLOCK_TURNS_FORMAT := "Takes the post in %d turns"
-const BLOCK_TURNS_ONE := "Takes the post in 1 turn"
+## **THE ONE WORDING FOR A STAND-IN** (`takes_over`): the post is shown empty and this says who fills it.
+const TAKES_OVER_FORMAT := "%s takes over in %d turns"
+const TAKES_OVER_ONE := "%s takes over in 1 turn"
 const REPLACE_BUTTON := "Replace…"
 const CHOOSE_BUTTON := "Choose…"
 const NO_LEADER_NAME := "No leader yet"
+## A tribe's or city's empty post, by its kind (`TYPE_TRIBE` / `TYPE_CITY`).
+const NO_GOVERNMENT_LEADER := {"tribe": "No tribe leader", "city": "No city leader"}
 
 # ---- the NEXT LEADER bar ----------------------------------------------------------------------------------------
 const BANK_HEAD := "NEXT LEADER"
@@ -100,7 +103,6 @@ const JOIN := " · "
 
 # ---- the picker ------------------------------------------------------------------------------------------------
 const PICK_TITLE_FORMAT := "Who leads %s?"
-const PICK_NOW_ACTING_FORMAT := "%s leads until you choose, and still leads %s"
 const PICK_NOW_FORMAT := "%s leads now and would go to the pool"
 const PICK_GROUP_BANDS := "LEADING ITS BANDS"
 const PICK_GROUP_WARDS := "LEADING ITS WARDS"
@@ -166,8 +168,6 @@ const MOVE_BUTTON := "Move"
 const ORB_NEEDED_KIND := "leader_needed"
 const ORB_RISEN_KIND := "leader_risen"
 const ORB_NEEDED_FORMAT := "%s needs a leader"
-const ORB_NEEDED_DETAIL_FORMAT := "%s takes the post in %d turns"
-const ORB_NEEDED_DETAIL_ONE := "%s takes the post in 1 turn"
 const ORB_RISEN_FORMAT := "%s, %s"
 const ORB_RISEN_DETAIL_FORMAT := "Has risen in %s and joined the pool"
 const ORB_SEE := "See"
@@ -435,6 +435,9 @@ static func counted(count: int, word: String) -> String:
 
 static func hexes(count: int) -> String:
 	return "%d %s" % [count, HEX_WORD if count == 1 else HEXES_WORD]
+
+static func takes_over(leader_name: String, count: int) -> String:
+	return TAKES_OVER_ONE % leader_name if count == 1 else TAKES_OVER_FORMAT % [leader_name, count]
 
 static func turns(count: int) -> String:
 	return TURN_ONE if count == 1 else TURNS_FORMAT % count

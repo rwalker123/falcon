@@ -2,7 +2,7 @@
   "military_points_won": 3.0,
   "military_points_lost": 5.0,
   "military_points_broke": 2.0,
-  "leader_exposure": 1.0,
+  "leader_exposure": 0.4,
   "shaken_penalty": 0.1,
   "help_per_experience": 0.003,
   "other_kind_share": 0.5,

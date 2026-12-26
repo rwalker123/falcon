@@ -8418,6 +8418,9 @@ fn handle_tribe_order(
         TribeOrderAction::DeferProposal { key } => {
             core_sim::tribe_proposals::defer_tribe_proposal(&mut app.world, faction, band, &key)
         }
+        TribeOrderAction::Rename { name } => {
+            core_sim::tribe_names::rename_tribe(&mut app.world, faction, band, &name)
+        }
     };
     // The works or the ceiling may have moved: the leader's offer is re-derived (a proposal answer
     // already did).
