@@ -121,7 +121,8 @@ jobs:
     # `main`, but only under the same key — and rust-cache's default key is the job id. No run on
     # `main` is a `pr-build`, so with the default every PR found "No cache found" and compiled all
     # ~500 dependencies from scratch. `stable` is push-build's key: main saves it whenever
-    # the key changes or the cache is gone (`on:` above), and the PR reads it. A PR does not save (`save-if`): its cache would be readable only
+    # the key changes or the cache is gone (`on:` above), and the PR reads it.
+    # A PR does not save (`save-if`): its cache would be readable only
     # by itself and would count against the repo's cache quota, evicting main's.
     - name: Cache Rust dependencies
       uses: Swatinem/rust-cache@v2
