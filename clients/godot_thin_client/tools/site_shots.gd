@@ -9,6 +9,11 @@ const TAG := "site_shots"
 const FAIL_FORMAT := "%s: FAIL — %s"
 const OUT_ARG := "--out="
 
+## Settings for this run only, beside the pictures in the output folder.
+const DOCK_PREFS_FILE := "dock.cfg"
+const HUD_PREFS_FILE := "hud.cfg"
+const SETTINGS_FILE := "settings.cfg"
+
 const REVEAL_TIMEOUT_MSEC := 75_000
 ## Rendered frames for a camera move or a panel to settle.
 const SETTLE_FRAMES := 30
@@ -27,7 +32,8 @@ const FRAMING_TOLERANCE := 4.0
 
 const KNOWLEDGE_FILE := "shot-knowledge.webp"
 const KNOWLEDGE_QUALITY := 0.9
-const KNOWLEDGE_SIZE := Vector2i(1920, 1080)
+## Wide enough that the screen is its full width between the docked panels.
+const KNOWLEDGE_SIZE := Vector2i(2400, 1080)
 const KNOWLEDGE_TAB := &"food"
 const KNOWLEDGE_NODE := "herding"
 
@@ -45,6 +51,7 @@ func _ready() -> void:
 	if _out == "" or not DirAccess.dir_exists_absolute(_out):
 		_fail("pass -- %s<existing folder>" % OUT_ARG)
 	else:
+		_use_default_settings()
 		_view = SubViewport.new()
 		_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		_view.size_2d_override_stretch = true
@@ -56,6 +63,17 @@ func _ready() -> void:
 	_watchdog.call("disarm")
 	print("%s: %s" % [TAG, "PASS" if _failures == 0 else "%d failure(s)" % _failures])
 	get_tree().quit(0 if _failures == 0 else 1)
+
+
+## The game as a new player finds it. Read from the real files, the pictures would follow whatever
+## layout and options the person running this last played with.
+func _use_default_settings() -> void:
+	ClientSettings.config_path_override = _out.path_join(SETTINGS_FILE)
+	ClientSettings.restore_defaults()
+	HudPalette.apply(ClientSettings.theme)
+	BandCityPanel.config_path_override = _out.path_join(DOCK_PREFS_FILE)
+	NarrativeForkPanel.config_path_override = _out.path_join(HUD_PREFS_FILE)
+	EventDockPanel.config_path_override = _out.path_join(HUD_PREFS_FILE)
 
 
 func _fail(message: String) -> void:
@@ -142,6 +160,10 @@ func _shoot_knowledge() -> void:
 		_fail("the knowledge screen did not open on '%s'" % KNOWLEDGE_NODE)
 		return
 	var panel: Control = controller.get("_panel")
+	var drawn: Control = panel.call("card")
+	if drawn.size.x > panel.size.x:
+		_fail("the knowledge screen needs %.0f px and has %.0f" % [drawn.size.x, panel.size.x])
+		return
 	var image := _view.get_texture().get_image()
 	_save(image.get_region(Rect2i(panel.get_global_rect())), KNOWLEDGE_FILE, KNOWLEDGE_QUALITY)
 
