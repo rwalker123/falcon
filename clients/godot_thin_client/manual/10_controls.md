@@ -15,7 +15,7 @@ Keys do nothing while you are typing in a text field or while the menu is open, 
 | Click the minimap | Jump there |
 | C | Fit the map |
 
-To make a swipe zoom, set **Swipe on the map** to Zoom in **Options**. Option + swipe then pans. On Windows and Linux the key is Alt.
+To make a swipe zoom, set **Swipe** to Zoom in **Options**. Option + swipe then pans. This covers the order of battle too. On Windows and Linux the key is Alt.
 
 ## Selecting on the map
 
@@ -60,8 +60,8 @@ To make a swipe zoom, set **Swipe on the map** to Zoom in **Options**. Option + 
 
 | Control | Action |
 |---|---|
-| Drag, or two-finger swipe | Pan |
-| Mouse wheel, or pinch | Zoom |
+| Drag, or swipe | Pan |
+| Mouse wheel, pinch, or Option + swipe | Zoom |
 | Double-click a muster point's name | Rename it |
 
 ## Escape

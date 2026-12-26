@@ -2701,8 +2701,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				queue_redraw()
 	elif event is InputEventPanGesture:
 		var gesture: InputEventPanGesture = event
-		# Option (Alt) does whichever of the two the setting did not choose.
-		if ClientSettings.swipe_zooms != gesture.alt_pressed:
+		if ClientSettings.swipe_zooms_now(gesture):
 			# Swiping the way that scrolls a page up zooms in, as wheel-up does.
 			_apply_zoom(-gesture.delta.y * SWIPE_ZOOM_STEP * ClientSettings.zoom_speed_multiplier, get_local_mouse_position())
 		else:

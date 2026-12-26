@@ -296,14 +296,15 @@ breadcrumb and went with it, so no seam claim about this helper has pixels behin
 macOS reports a Magic Mouse swipe and a two-finger trackpad swipe as the same `InputEventPanGesture`,
 so the map cannot tell the devices apart, and a Magic Mouse has neither a wheel nor a pinch. What a
 swipe does is therefore the player's choice: `ClientSettings.swipe_zooms` (`[map] swipe_zooms`, default
-false = pan), picked in the Options pane's **Swipe on the map** row. Option (`alt_pressed`) does whichever
-one the setting did not choose, so both are always reachable.
+false = pan), picked in the Options pane's **Swipe** row. Option (`alt_pressed`) does whichever
+one the setting did not choose, so both are always reachable. The one test is
+`ClientSettings.swipe_zooms_now(gesture)`, and the order of battle's chart (`ArmyChart`) asks it too.
 
 A zooming swipe reads only the vertical part, zooms at the cursor, follows the wheel's direction
 (`delta.y` is negative where the wheel would report up) and is scaled by the zoom-speed slider.
 `SWIPE_ZOOM_STEP` is per unit of gesture delta, and Godot multiplies macOS scroll points by 0.03 before
 they arrive, so one unit is about 33 points of finger travel. `map_preview`'s `_assert_swipe` drives all
-four combinations.
+four combinations, and the `order_of_battle` chapter of `ui_preview` does the same for the chart.
 
 ## A POINTER-DRIVEN NAVIGATION INPUT IS DECLINED WHERE A CONTROL CLAIMS THE PIXEL
 

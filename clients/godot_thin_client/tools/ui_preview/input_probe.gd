@@ -31,10 +31,11 @@ static func hover(viewport: Viewport, window_point: Vector2) -> void:
 ## A trackpad two-finger scroll. **This is what a macOS scroll actually is** — a Magic Mouse or
 ## trackpad delivers `InputEventPanGesture`, not a wheel button, which is why the reported defect
 ## PANNED the map rather than zooming it.
-static func pan_gesture(viewport: Viewport, window_point: Vector2, delta: Vector2) -> void:
+static func pan_gesture(viewport: Viewport, window_point: Vector2, delta: Vector2, option := false) -> void:
 	var gesture := InputEventPanGesture.new()
 	gesture.position = window_point
 	gesture.delta = delta
+	gesture.alt_pressed = option
 	viewport.push_input(gesture)
 
 ## A trackpad pinch.

@@ -12,6 +12,7 @@ extends RefCounted
 const EXPECTED_CHECKPOINTS := 109
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
+const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
 ## Where the hosted tab sits on the frame, and the room it gets beside the card's chrome.
@@ -342,7 +343,39 @@ func _nation(oob) -> void:
 	await h._settle()
 	await h._save("oob_view_nation_fit")
 	h._assert_hud("oob view: Fit leaves the whole tree in view at or under 100%", chart.zoom() <= 1.0)
+	await _swipes(chart)
 	oob.close()
+
+## A swipe on the chart pans or zooms by the Options setting, and Option does the other: all four combinations, pushed as
+## real gestures. Assigns the settings MEMBER, since the setter writes the developer's own file.
+const SWIPE_DELTA := Vector2(4.0, -4.0)
+
+func _swipes(chart: ArmyChart) -> void:
+	var before: bool = ClientSettings.swipe_zooms
+	var viewport := chart.get_viewport()
+	var at := InputProbe.canvas_to_window(viewport, h.get_window(), chart.get_global_rect().get_center())
+	# An earlier chapter leaves the orb's list open, and its full-screen catcher would take the gesture.
+	var orb = h._hud.turn_orb
+	var list_was_open: bool = orb._popover_open
+	if list_was_open:
+		orb.toggle_popover()
+	await h._settle()
+	InputProbe.hover(viewport, at)   # a gesture goes to the hovered control
+	h._assert_hud("oob view: the pointer is over the chart", viewport.gui_get_hovered_control() == chart)
+	# Swipe zooms?, Option held?, and whether that swipe should zoom.
+	for row in [[false, false, false], [false, true, true], [true, false, true], [true, true, false]]:
+		chart.fit()
+		ClientSettings.swipe_zooms = row[0]
+		var zoom := chart.zoom()
+		var pan := chart.pan()
+		InputProbe.pan_gesture(viewport, at, SWIPE_DELTA, row[1])
+		var ok: bool = chart.zoom() > zoom if row[2] else chart.zoom() == zoom and chart.pan() != pan
+		h._assert_hud("oob view: a swipe set to %s%s %s" % ["zoom" if row[0] else "pan",
+			", with Option," if row[1] else "", "zooms in" if row[2] else "pans"], ok)
+	ClientSettings.swipe_zooms = before
+	chart.fit()
+	if list_was_open:
+		orb.open_popover()
 
 const HOME_BAND_NAME := "Rushford"
 

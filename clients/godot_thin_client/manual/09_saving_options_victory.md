@@ -15,7 +15,7 @@
 | Frame rate | 30, 60 (default), 120, Unlimited. The game slows down while in the background |
 | Fog of war | On or off. Off only when you are alone; with other peoples present the switch is locked on |
 | Map pan speed, Zoom speed | Camera feel |
-| Swipe on the map | Pan (default) or Zoom, for a trackpad or Magic Mouse. Hold Option while swiping to do the other |
+| Swipe | Pan (default) or Zoom on the map and the order of battle, with a trackpad or Magic Mouse. Hold Option while swiping to do the other |
 | Narration, Narration volume | The Telling's spoken narrator |
 
 **Restore defaults** resets everything.

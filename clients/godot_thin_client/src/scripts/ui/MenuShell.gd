@@ -419,7 +419,7 @@ var _fog_toggle: CheckButton = null
 var _theme_picker: OptionButton = null
 ## The Frame rate row's picker, held so "Restore defaults" can move it.
 var _max_fps_picker: OptionButton = null
-## The "Swipe on the map" row's picker, kept so "Restore defaults" can reset it.
+## The "Swipe" row's picker, kept so "Restore defaults" can reset it.
 var _swipe_picker: OptionButton = null
 const MAX_FPS_LABEL_FORMAT := "%d fps"
 const MAX_FPS_UNLIMITED_LABEL := "Unlimited"
@@ -427,7 +427,7 @@ const MAX_FPS_CAPTION_FORMAT := "Lower runs cooler; drops to %d fps when the gam
 const SWIPE_LABELS := ["Pan", "Zoom"]
 const SWIPE_MODIFIER_MACOS := "Option"
 const SWIPE_MODIFIER := "Alt"
-const SWIPE_CAPTION_FORMAT := "For a trackpad or Magic Mouse. Hold %s while swiping to do the other."
+const SWIPE_CAPTION_FORMAT := "Trackpad or Magic Mouse, on the map and the order of battle. Hold %s while swiping to do the other."
 var _theme_caption: Label = null
 var _theme_apply: Button = null
 ## The Manuals pane's body, held so Escape can close its reader (`consume_escape`) and re-nulled with
@@ -1381,7 +1381,7 @@ func _make_max_fps_row() -> Control:
 	return _make_picker_row("Frame rate", _max_fps_picker, MAX_FPS_CAPTION_FORMAT % ClientSettings.UNFOCUSED_MAX_FPS)
 
 
-## One "Swipe on the map" row: what a trackpad or Magic Mouse swipe does. The item index IS the setting (0 pans, 1 zooms).
+## One "Swipe" row: what a trackpad or Magic Mouse swipe does on the map and the order of battle. The item index IS the setting (0 pans, 1 zooms).
 func _make_swipe_row() -> Control:
 	_swipe_picker = OptionButton.new()
 	for label in SWIPE_LABELS:
@@ -1389,7 +1389,7 @@ func _make_swipe_row() -> Control:
 	_swipe_picker.select(int(ClientSettings.swipe_zooms))
 	_swipe_picker.item_selected.connect(func(index: int) -> void: ClientSettings.set_swipe_zooms(bool(index)))
 	var modifier := SWIPE_MODIFIER_MACOS if OS.get_name() == "macOS" else SWIPE_MODIFIER
-	return _make_picker_row("Swipe on the map", _swipe_picker, SWIPE_CAPTION_FORMAT % modifier)
+	return _make_picker_row("Swipe", _swipe_picker, SWIPE_CAPTION_FORMAT % modifier)
 
 
 ## One "title / picker" row with a caption under it, around an OptionButton the caller has filled.

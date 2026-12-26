@@ -80,7 +80,7 @@ const ZOOM_SPEED_MIN := 0.25
 const ZOOM_SPEED_MAX := 3.0
 const ZOOM_SPEED_DEFAULT := 1.0
 
-## What a swipe on the map does: false pans, true zooms at the cursor. Ships panning, the trackpad convention. A setting
+## What a swipe does on the map and the order of battle's chart: false pans, true zooms at the cursor. Ships panning, the trackpad convention. A setting
 ## and not a guess, because macOS reports a Magic Mouse swipe and a two-finger trackpad swipe as the same event, and a
 ## Magic Mouse has neither a wheel nor a pinch to zoom with.
 const SWIPE_ZOOMS_DEFAULT := false
@@ -226,6 +226,10 @@ func set_zoom_speed_multiplier(v: float) -> void:
 	zoom_speed_multiplier = clampf(v, ZOOM_SPEED_MIN, ZOOM_SPEED_MAX)
 	_save()
 	changed.emit()
+
+## Whether THIS swipe zooms. Option (Alt) does whichever of the two the setting did not choose.
+func swipe_zooms_now(gesture: InputEventPanGesture) -> bool:
+	return swipe_zooms != gesture.alt_pressed
 
 func set_swipe_zooms(v: bool) -> void:
 	swipe_zooms = v

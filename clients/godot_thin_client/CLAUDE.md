@@ -284,8 +284,8 @@ out. One registry declares every gameplay key and one pure arbiter decides who m
 (`src/scripts/KeyboardArbiter.gd`, gated by `cargo xtask hotkey-guard`); a new hotkey that is not a
 row in it fails that gate. See `.claude/rules/client/keyboard-arbiter.md`.
 
-**Swipe:** a trackpad or Magic Mouse swipe pans, or zooms if Options → **Swipe on the map** says so; Option (Alt) held
-does the other (`.claude/rules/client/map-renderers.md`).
+**Swipe:** a trackpad or Magic Mouse swipe on the map or the order of battle pans, or zooms if Options → **Swipe** says
+so; Option (Alt) held does the other (`.claude/rules/client/map-renderers.md`).
 
 **Speed scaling:** WASD pan / Q·E zoom, the trackpad pan + pinch gestures, and mouse-wheel zoom are
 all scaled by the Options menu's **Map pan speed** / **Zoom speed** sliders (`ClientSettings`,
