@@ -36,7 +36,7 @@ use serde::{Deserialize, Serialize};
 use sim_runtime::ConfigOverrideKind;
 
 pub use bands::{
-    Ages, BandEntry, FactionSection, FactionSetup, LarderEntry, Outfit, ScenarioSetup,
+    Ages, BandEntry, FactionSection, FactionSetup, LarderEntry, Outfit, PoolLeader, ScenarioSetup,
     AGES_SUM_TOLERANCE,
 };
 pub use bench::BenchEntry;
@@ -892,6 +892,7 @@ pub fn export_scenario(world: &mut World, name: &str) -> ScenarioExport {
         );
     }
     let deposits = deposits::export(world);
+    bands::export_unexpressed_leaders(world, &ids, &mut notes);
     bands::export_unexpressed(world, &mut notes);
     notes.push(TILES_NOT_EXPORTED_NOTE.to_string());
     if !world.resource::<crate::TribeRegistry>().is_empty() {
@@ -1122,6 +1123,7 @@ pub fn finish_scenario(
     // band's own row holds. The reservation is removed whichever way the replay ends.
     world.insert_resource(labor::reservations(&setup, &herds));
     bands::apply_leaders(world, &setup, &mut refusals);
+    bands::apply_leader_pool(world, &setup);
     bands::apply_militia(world, &setup);
     if refusals.is_empty() {
         tribes::apply(world, &setup, &mut refusals);
@@ -1236,6 +1238,8 @@ pub fn finish_scenario(
         refusals.push(refusal);
         return Err(refusals);
     }
+    // **Banked leadership practice last**: the stage it marks paid is read off the finished world.
+    bands::apply_leadership_practice(world, &setup);
     // **Resolve the settlements once more on the finished world**: the tribes, the held rungs and the
     // builds were applied after the build turn's own pass, so the stages and the progress toward the
     // next one the load frame publishes would otherwise read the world before the file's setup.

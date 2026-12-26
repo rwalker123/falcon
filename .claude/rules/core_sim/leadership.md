@@ -18,6 +18,8 @@ paths:
   - "core_sim/src/tribe_levy.rs"
   - "core_sim/tests/tribe_levy.rs"
   - "core_sim/tests/leadership_consent.rs"
+  - "core_sim/tests/leaders_playtest_scenario.rs"
+  - "core_sim/scenarios/leaders_playtest.json"
   - "core_sim/src/food_orders.rs"
 ---
 
@@ -775,23 +777,49 @@ reading, decay and a silent recovery, the focuses, the checkpoint).
 
 ## Scenario section
 
-A scenario band takes the optional key `bands[].leader: true` (`core_sim/src/scenario/bands.rs`,
-`apply_leaders`). The file names neither the kind nor the name. The setter runs in `finish_scenario`
-after the outfit and auto-craft replays and immediately before labor (a `band_order` entry needs a
-leader, and a led band's restaff runs its chief's managing pass; a `leader: true` band's build-turn
-leadership, orders and listed rows are reset first, and its build-turn holder removed). It mints a
-real person through `leaders::raise_first_band_leader`, the body emergence runs, with no experience
-and `leaders_earned` 1: the kind is `LeaderKind::for_axis_value` of the band's own
-`HierarchicalEgalitarian` reading, `since_turn` is the current tick, and the practice bar is left
-where it stands. The same `LeaderEmerged` feed line (`emergence_entry`) is written. A band that
-already has a leader is left alone. A band with no culture layer is refused at
-`factions[i].bands[j].leader`; a band has one by the time `finish_scenario` runs, so no test reaches
-that refusal. A scenario tribe opens with an acting leader, as any new tribe does.
+The leader keys of the bands and factions sections (`core_sim/src/scenario/bands.rs`), all optional.
+The file names neither a leader's kind nor anyone's name.
 
-Export writes `leader: true` on a band that holds one and notes that its name and kind are derived
-again on load (the name from the new leader's id, the kind from the culture axis then). The pool and
-the tribe's leader are not exported. A leaderless band with banked practice above zero is noted ("its
-leadership practice X of Y is not exported").
+| key | meaning | refused when |
+|---|---|---|
+| `bands[].leader: true` | the band opens with a leader (`apply_leaders`) | the band has no culture layer (`bands[j].leader`; a band has one by the time `finish_scenario` runs, so no test reaches it) |
+| `bands[].leader_experience` | that leader's experience; absent is untried | without `leader: true`, negative or not finite (`bands[j].leader_experience`) |
+| `bands[].leadership_practice` | the practice banked toward the band's next leader, the figure at load | negative or not finite (`bands[j].leadership_practice`) |
+| `factions[].leader_pool: [{ home, experience }]` | leaders waiting in the pool at load; `home` is a band id of this faction (`apply_leader_pool`) | `home` is not a band of this faction (`leader_pool[k].home`); `experience` negative or not finite (`leader_pool[k].experience`) |
+
+**`leader: true`.** The setter runs in `finish_scenario` after the outfit and auto-craft replays and
+immediately before labor (a `band_order` entry needs a leader, and a led band's restaff runs its
+chief's managing pass; a `leader: true` band's build-turn leadership, orders and listed rows are
+reset first, and its build-turn holder removed). It mints a real person through
+`leaders::raise_first_band_leader`, the body emergence runs, with `leaders_earned` 1: the kind is
+`LeaderKind::for_axis_value` of the band's own `HierarchicalEgalitarian` reading, `since_turn` is the
+current tick, and the same `LeaderEmerged` feed line (`emergence_entry`) is written. A band that
+already has a leader is left alone. A scenario tribe opens with an acting leader, as any new tribe
+does.
+
+**`leader_pool`.** Each entry is minted through `LeaderRegistry::mint` in file order, after every
+band's own leader, with no feed line. **A pool leader counts as earned by the home band**: its
+`leaders_earned` rises by one per entry, because that is what `BandLeadership::earn` does for every
+later leader a band raises, so the band's next one costs `leader_threshold` of the raised count (a
+band with `leader: true` and one pool leader pays for its third). A home band with no leader counts
+them the same way.
+
+**`leadership_practice`** (`apply_leadership_practice`, on the finished world) replaces the bank: the
+figure is held as `from_builds`, the other three sources are zeroed, and `stages_paid` is raised to
+the stage the band stands in, so neither the build turn's banking nor the first turn's stage credit
+moves it. A stage reached after load pays as usual. At or over the price, the game's own pass raises
+a leader on the first turn.
+
+**Export** writes all four keys: `leader: true`, `leader_experience` (the holder's experience with
+the points not yet handed over, absent at 0), `leadership_practice` (always on a led band, else when
+above 0) and `leader_pool` (the faction's waiting leaders whose home is a band of its section). Noted
+and not exported: a leader's name and kind (derived again from the new leader id and the culture
+axis), a tribe's settled leader, a waiting leader whose home is a tribe, a city or a band outside the
+section, and a band whose reload counts a different `leaders_earned` (one of its people holds another
+post). A band's post holder reloads with that band as home.
+
+`core_sim/scenarios/leaders_playtest.json` sets all of them on `city_forming_playtest.json`'s economy
+(`tests/leaders_playtest_scenario.rs`).
 
 ### The `tribes` section
 
