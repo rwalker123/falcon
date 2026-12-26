@@ -362,7 +362,7 @@ chief on at least one side adds the rate to its bank each turn. Every weight is 
   `.claude/rules/core_sim/leadership.md`): from the pool or from one of its bands, whose post is then
   filled again. Until the player chooses, the most experienced of its bands' leaders stands in, and
   after five turns takes the post for good. The kind follows the people: a paramount chief or a council
-  of chiefs.
+  of chiefs. A tribe with no led band left dissolves.
 - **Identity survives a split.** When a network splits, the side holding most of the old members
   keeps the tribe; any other side that meets the conditions and the line is a new tribe. When two
   tribes come together, the one with more of its members there keeps it.
