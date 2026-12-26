@@ -1014,6 +1014,31 @@ message BenchRaiseKitCommand {
   uint32 kit_order = 3;
 }
 
+// CHANGE A WHOLE KIT ORDER'S COUNT: `kits` and every part's target become `count`. A part that has
+// made that many leaves the queue (its set-aside piles go back to the store); a part that finished
+// earlier with fewer goes back on the queue inside the kit. Refused for an unknown kit order, a
+// count below 1, and a count at or below the whole kits already made.
+message BenchKitCountCommand {
+  uint32 faction_id = 1;
+  uint64 band_id = 2;
+  uint32 kit_order = 3;
+  uint32 count = 4;
+}
+
+// MOVE ONE BENCH UNIT (a single order, or a whole kit order) to a priority group and a place in it:
+// the unit takes `level` and becomes the `place`-th unit (0-based, counted with the moved unit taken
+// out first) of that group in rank order; a `place` past the end is the end. `kit_order != 0` names a
+// kit order (ids start at 1) and `order` is then ignored; `kit_order == 0` names the single order at
+// queue index `order`.
+message BenchMoveCommand {
+  uint32 faction_id = 1;
+  uint64 band_id = 2;
+  uint32 order = 3;
+  uint32 kit_order = 4;
+  string level = 5;      // "high" | "normal" | "low"
+  uint32 place = 6;
+}
+
 // Mark one band's CRAFTING BENCH with the player's own rank - `high` | `normal` | `low`.
 //
 // The bench's own verb rather than a `work_priority` token, because every other bench command
@@ -2189,5 +2214,9 @@ message CommandEnvelope {
     SupplyNotNowCommand supply_not_now = 112;
     SupplyAnswerForMeCommand supply_answer_for_me = 113;
     BandGoalCommand band_goal = 114;
+    // 110-114 are held by the logistics verbs, so the whole-kit count takes 115 (append-only).
+    BenchKitCountCommand bench_kit_count = 115;
+    // 115 is held by `bench_kit_count`, so the rank-aware bench move takes 116 (append-only).
+    BenchMoveCommand bench_move = 116;
   }
 }

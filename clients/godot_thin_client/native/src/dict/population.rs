@@ -1791,6 +1791,8 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
             // AUTO-CRAFT QUEUED THIS ORDER (not the player) - the only kind `bench_auto_skip`
             // applies to.
             let _ = row.insert("auto", order.auto());
+            // THE CHIEF QUEUED THIS ORDER (always with `auto`): the chief's gear, not the Auto switch.
+            let _ = row.insert("by_chief", order.byChief());
             // THE KIT ORDER THIS ORDER IS A PART OF (`bench.kit_orders[].id`); `0` for a plain order.
             let _ = row.insert("kit_order", i64::from(order.kitOrder()));
             let _ = row.insert(
@@ -1862,6 +1864,8 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
             let _ = row.insert("kit_id", kit.kitId().unwrap_or(""));
             let _ = row.insert("kits", i64::from(kit.kits()));
             let _ = row.insert("done", i64::from(kit.done()));
+            // WHOLE KITS MADE: the lowest `made` across the parts, finished parts included.
+            let _ = row.insert("kits_made", i64::from(kit.kitsMade()));
             kit_orders.push(&row.to_variant());
         }
     }

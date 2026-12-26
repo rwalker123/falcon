@@ -191,7 +191,7 @@ func _is_concerning(kind: String, band: Dictionary) -> bool:
         # tinted that row's caret; the row is gone from both the band and the faction page, and what
         # replaced it is the event dock's `kit_life` line — the same two seams, pushed rather than
         # waited for. `DetailFormat.band_kit_is_dry` / `band_kit_is_short` were its only readers and
-        # went with it; the kit leaves the crafting panel and the compose sheet still read stayed.
+        # went with it; the kit leaves the Production overlay and the compose sheet still read stayed.
         _:
             return DetailFormat.morale_is_concerning(band)
 

@@ -555,7 +555,7 @@ next rung on offer), `work_strip_forage_sheet_rung_card` (the chip pressed, the 
 `work_strip_hunt_sheet`, and `work_strip_worked_sheet` (a worked patch, the chip filling and the footer's
 `Show on map`). Two more frames, `work_strip_hands_to_bench_one` / `_two`, put the sim's `hands_to_bench`
 sentence on its own line under the worked row's strip (the two-order string reads in full at the sheet's width); an empty sentence is asserted to
-draw no label. `crafting_bench` asserts the High order's Priority hover carries the High line and a Normal's
+draw no label. `production_overlay` asserts the High order's Priority hover carries the High line and a Normal's
 does not.
 
 The claims a frame cannot make: the card is a visible `Window` over the sheet's `CanvasLayer` (read off
@@ -968,14 +968,6 @@ twelve frames and one hundred and four `PASS`es (counted on the `: PASS` delimit
 assertions carrying the bare word in its prose); the band-compose arc three frames and twelve `PASS`es (the
 drawer pair's three, the dock frame's three, and the two-band compose pair below).
 
-**The crafting STOCK-ROW readout is worth six `PASS`es and NO frame** — measured, `1575 → 1581`, exit
-0 both, **370 frames unchanged**. Two of the six ride the existing `crafting_panel` save and four are
-PNG-less. **It moves about ten frames without adding one**, which is the accounting that matters here:
-giving the fixture band a `cordage` material and two batches of it puts a fourth group in the rail of
-every state built on `_crafting_band()` / `_two_tier_band()` — `crafting_panel`,
-`crafting_panel_reserved_edges`, `crafting_panel_event_bar`, the three band-dock states, the
-re-render state, both two-tier states and `crafting_bench_priority`.
-
 **And the `1575` is a RUN, not a subtraction.** It was first reported as `1581 − 6`, which is exactly
 the "never sum a delta onto a recorded figure" trap below wearing the other face — the arithmetic
 happened to come out right, and it was still not evidence. The baseline was re-taken by restoring the
@@ -1100,48 +1092,6 @@ unconditionally fails only the idle bench's absence claim; wiring the ✕ to Mak
 both halves of the verb pair (`[]` against `[{…recipe_id: "baskets"}]`); and composing the tooltip
 out of the recipe's inputs — the forbidden implementation — fails both tooltip halves at *"20 fibre
 already cut"* against the 2 fibre · 0.2 hide the store really lost.
-
-### A scroll over the card must not also drive the map
-
-The last block of `chapters/crafting_bench.gd`, PNG-less. It guards `MapView`'s pointer-navigation
-routing (`map-renderers.md` → "A POINTER-DRIVEN NAVIGATION INPUT IS DECLINED WHERE A CONTROL CLAIMS
-THE PIXEL"), on the crafting card because that is the surface it was reported on — but the rule is
-every floating and docked card's, and the state stands a real `MapView` up rather than owning one.
-
-**Every claim is a PAIRING, because a one-sided one passes on a map that has stopped answering
-gestures at all**: over the card the map must hold still, over open map the same event must still
-move it. It runs all four probes for each of the three event kinds (pan gesture, pinch, wheel):
-
-| probe | what only IT can say |
-|---|---|
-| the card's own CHROME (top-left corner, inside the card and outside the scroll) | the map's guard, with no `ScrollContainer` in the picture |
-| the LEDGER parked at its top | the event reached the RIGHT surface — the scroll offset moved (and, for a pinch, rightly did not) |
-| the LEDGER parked at its FLOOR | the reported case: a container with nothing left to give stops accepting a pan gesture |
-| open map | the vacuity guard for all three above |
-
-**THE LEDGER-AT-TOP PROBE IS THE WEAK ONE AND IT IS NOT THERE FOR THE MAP CLAIM.** A
-`ScrollContainer` with room left accepts a scroll and a wheel itself, so over a scrolling ledger the
-map holds still whatever `MapView` does — measured: the first cut of this state probed only the
-ledger centre, and with the guard removed **only the PINCH failed**, no scroll container taking one.
-That is the whole reason the chrome and floor probes exist.
-
-**The open-map point is SEARCHED, and searched with a LEFT press.** A press is the one pointer input
-the GUI pass really does stop, so "a press here reached `_unhandled_input`" is a reading of "this
-pixel is open map" that is independent of the hover the fix under test is built on. A lattice walk
-rather than a literal point, this frame carrying a left dock, a bottom bar and a centred card; the
-state PRINTS the point it found and fails loudly when the frame offers none.
-
-The `MapView` is `visible = false`, data only, and freed again — the `band_panel_preview` idiom, and
-for its reason: a surviving instance paints a stray minimap thumbnail into every later frame, that
-being its own `CanvasLayer` which `visible = false` does not hide. It is never handed a HUD
-reference, so the minimap is never built at all.
-
-**Sabotage-verified: with the guard removed the run fails exactly SEVEN** — the three chrome claims,
-the three floor claims and the pinch's ledger claim — while all three open-map claims, both
-ledger-took-it claims and the pinch's ledger-ignored-it claim stay green. **Zero frames moved**, in
-this harness (295/295 byte-identical against a run with the block disabled) or in
-`band_panel_preview` (93/93 against a run on the pre-change `MapView`, which also read the identical
-235 `assert OK` / 342 `: PASS`).
 
 ### The compose sheet composes for the PANEL band, not the first one
 
@@ -1272,7 +1222,7 @@ a sentence is a string — a frame shows a plausible verdict whichever clock it 
 > **Sabotage-verified**: dropping the `refresh_connections` call fails exactly the update claim
 > (`75% · growing`) and the badge claim (`30, want 31`).
 
-**Sits after `crafting_bench` in `CHAPTERS`** — it was appended last when it landed, and
+**Sits late in `CHAPTERS`** — it was appended last when it landed, and
 `selective_gather`, `knowledge_panel` and `supply_network` have followed it since, which is exactly
 the case the release note at the end of this paragraph exists for. **Seventeen frames and one hundred
 and three `PASS`** (`EXPECTED_CHECKPOINTS := 120`) — nine for the shipment itself, then seven for the
@@ -2201,7 +2151,7 @@ line's own instruction being earned again.
 >   `get_script_constant_map()`; a `var` is deliberately not accepted, since the run could move it.
 >
 > Falsified twice, disjointly: the real regression restored, and a planted `assert(false)` at the top of
-> `crafting_bench.run()`. Both `EXIT=1`, each naming the chapter and the count it reached.
+> a chapter's `run()`. Both `EXIT=1`, each naming the chapter and the count it reached.
 >
 > **So `$?` now covers a chapter dying mid-run.** It still does not cover a claim that is *present and
 > wrong* — that is what the sabotage discipline is for.
@@ -2514,130 +2464,6 @@ becoming *every* bench line. Confirmed rather than assumed: it reads Notable wit
 `ui_preview` before **1351 PASS / 0 FAIL**, after **1356 / 0**, exit 0 both. `band_panel_preview` is
 untouched at **805 / 0**.
 
-## The bench's RANK — one frame, twenty claims, three disjoint sabotages
-
-`docs/plan_standing_upkeep.md` §4.9 item 9b's crafting half. The behaviour is `crafting-panel.md`'s;
-what belongs here is the shape of the drive and the ONE measurement that moved the design.
-
-**`crafting_bench_priority` is appended LAST in `chapters/crafting_bench.gd`**, after the map-gesture
-block and before the chapter hands the HUD back, so no earlier frame moves. It is the whole new
-state in one picture: an IDLE bench (no job, hence no ✕), a HIGH mark leading its line two, the
-picker OPEN beneath it and its `High` rung lit against two unlit ones.
-
-**A MARKED BENCH AND AN UNMARKED ONE CANNOT SHARE A PNG** — the card renders one band's bench — so
-the unmarked half is a claim rather than a picture, made on the reference band in the same block and
-**PAIRED** with the marked one. Neither is worth anything alone: *prints a prefix* passes on a panel
-that always prints one, *prints nothing* on a panel that lost the mark entirely.
-
-**⛔ THE LINK COSTS THE WELL NO ROW, AND ONE ASSERTION IS WHY.** Built as a fourth line under the
-teach line, it added ~24px to every bench well — and `crafting_panel_band_dock_collapsed`'s ledger
-clears its 1072px room by **18px**, so the state whose `expect_overflow` is `false` began scrolling
-and the run failed there. The link rides the trailing edge of LINE TWO instead (the sub label expands
-into the slack), which is a placement measurement made by an existing assertion rather than by
-inspection.
-
-**Every press is REAL POINTER INPUT** through `InputProbe` — the link's and each rung's —
-`pressed.emit()` being unable to see a covered, disabled, zero-size or IGNORE-filtered control. The
-command is asserted on the LINE through `MAIN_SCRIPT.format_bench_priority`, the work board's own
-idiom, for **all three** levels: a commit hard-wired to `normal` satisfies any single-level claim.
-Beside each, what did NOT go out — a mis-wired rung emitting `bench_remove` satisfies
-a bare *something was emitted*.
-
-**The LIT test is the SAME one `band_panel_preview._assert_work_priority_picker_lit` makes** — the
-primary variant's own background — so the one control cannot be judged by two notions of "selected"
-on the two surfaces that mount it.
-
-### Falsifications
-
-`ui_preview` before **1356 PASS / 0 FAIL / 349 frames**, after **1376 / 0 / 350**, exit 0 both.
-`band_panel_preview` untouched at **805 / 0**, exit 0.
-
-| Restored defect | Failures |
-|---|---|
-| the commit emits `WORK_PRIORITY_NORMAL` whatever rung was pressed | **2** — the `high` and `low` line claims, each naming `got "bench_priority 0 4971 normal"`. The `normal` claim correctly stays green |
-| the link and the picker gated on `recipe_id != ""` (hidden on an idle bench) | **3** — `the bench well carries a \`Priority\` link to press`, `the picker renders on an IDLE bench`, `…opened on HIGH rather than on the default ()`. Both MARK claims stay green |
-| the line-two prefix never rendered | **3** — the HIGH mark, its ink, and the LOW mark's face-and-ink pair. `a NORMAL bench prints no rank prefix` correctly stays green |
-
-**None passed vacuously**, and each sabotage's green half is the pairing doing its job: the mark and
-the control are independent, so a defect in one must leave the other's claims standing.
-
-| Restored defect | Failures |
-|---|---|
-| `status=stalled` at `RUNG_ALERT` | **3** — `is Notable … (got alert)`; `NOT the Alert a lapsed row earns`; the iff naming `["status=stalled(▾ wants ⚠)"]` |
-| `status=stalled` wearing `STATUS_SHED_GLYPH` | **2** — `wears the reduction mark beside the cut … (got "⚠")`; the iff naming `["status=stalled(⚠ wants ▾)"]` |
-| its `DETAIL_STATUS_WORK_LINK` row removed | **2** — `exactly the 4 rows that NAME a band offer the jump (got 3 links)`; `asked [3, 5, 7], want [3, 5, 5, 7]` |
-
-None passed vacuously: each restoration was named by at least one assertion that reads the RENDER and
-one that reads the table.
-
-## One ledger row per thing made, its recipes behind a link (`chapters/crafting_bench.gd`)
-
-Two frames and the recipe block's claims, appended LAST in the chapter (`_recipe_states`) so no
-earlier frame moves in count. The behaviour is `crafting-panel.md`'s — "ONE SHORT ROW PER THING
-MADE"; what belongs here is the shape of the drive.
-
-| frame | what only IT can say |
-|---|---|
-| `crafting_panel` (existing) | the ledger at rest: `Gear` · `Bench tools` · `Materials`, and `2 recipes` under Baskets and Spears only |
-| `crafting_recipes_popup` | the popup under Spears' link, `Bone` / `Flint` with an Owned column of `×6` / `—` |
-| `crafting_make_picker` | the picker under the Spears row: the short bone recipe's radio disabled with its reason, the flint one lit |
-
-**The fixtures are the new wire shape**: one offer per recipe, one `suggested` per row, and two items
-chosen as the two popup cases — Spears (bone makes `plain`, knapping makes `flint`, so each offer states
-its own `owned_at_tier`) and Baskets (reed and withy make ONE tier, so both publish `-1`). The store
-gained wood and stone, because the flint offer is published AVAILABLE and a band holding no stone
-could not make it. The two-tier fixture moved off the invented `bronze` onto the shipped `flint`, and
-both spear recipes can be made there, which is what makes Start's claim about the CHOICE: it presses
-the non-suggested radio, so "sends the chosen one" and "sends the suggested one" answer differently.
-
-**Every claim is a pair and every press is real pointer input** (`_press_control`, which now FAILS a
-claim on a null control instead of raising — a raise aborts the chapter and surfaces only as the
-checkpoint guard's short count). `Esc` is a real `InputEventKey` pushed through the viewport, and the
-outside click lands on the card's own chrome. **The block opens by CLOSING the card**: the rank picker
-the state above it leaves open is VIEW state the card carries until dismissal, and it sat over both
-new frames on the first run.
-
-⛔ **ONE STATE IS A SHAPE THE SHIPPED SIM DOES NOT SEND.** *Make is live when only the non-suggested
-recipe can be made* stages a suggested recipe that cannot be made beside one that can; the sim's own
-pick prefers an available recipe, so that never arrives. It is staged because the client's rule is
-"any offer available" and nothing else can tell that from "the suggested one available" — paired with
-the clubs row, whose only recipe is short and whose Make must stay disabled.
-
-**Sabotage-verified in two runs.** Three disjoint mutations together — the popup's Owned column shown
-unconditionally, Start sending the suggested recipe, Make gated on the suggested offer alone — fail
-**exactly three** claims, one each, naming `["spears_flint"]` for the Start one. Then Make on a
-two-recipe row sending its suggested recipe directly, plus the link drawn on every row: **fifteen** —
-the whole picker chain (with three *the control to press was rendered* guards where the picker's
-controls were never built) and the single-recipe link claim with the two role-line claims it took
-down, while *Make on a single-recipe row sends that recipe* and *…opens no picker* correctly stay green.
-
-### …and no tier word reaches an Owned cell
-
-**No tier word reaches an Owned cell at all** (`crafting-panel.md` → "NO TIER WORD REACHES THE OWNED
-CELL AT ALL"). The fixtures publish a `tier_id` on every batch they own, exactly as the sim does, which
-is what gives the negative something to catch: *no Owned cell carries any tier word*, behind a
-precondition that the band really publishes tier ids, asked of the two-tier band and of the reference
-band. Beside it, *an Owned cell carries nothing beside its grades* is asked of the Spears cell as
-*everything that is not a count or a legend word*, so a line composed client-side fails it. The
-positive half is the popup's per-tier Owned column above (`×6` / `—` on Spears). Sabotage-verified by
-rendering each batch's `tier_id` in the Owned cell: exactly **three** claims fail — the tier-word
-negative on both bands and the nothing-beside-its-grades claim — while the popup's `×6` / `—` column
-stays green. The fixture offers carry no `output_tier_name` / `output_tier_rank`: those fields are
-not on the wire.
-
-### …and a material is a thing made
-
-`_assert_one_row_per_material_made`, PNG-less, at the end of `_recipe_states`. It pushes a recipe book
-carrying two stock recipes that both make `hurdles` (labelled `Wood` and `Withy`, since the sim
-requires labels on sibling recipes) and a band publishing an offer for each, one of them `suggested`,
-and asks for exactly **one** `Hurdles` row carrying the `2 recipes` link — **paired** with the
-reference band's single-recipe `Cordage` row, which must stay one row with NO link, or the first claim
-passes on a panel that links every stock row. The recipe book and the band are handed back
-afterwards, so no frame after it moves. Sabotage-verified by keying a stock row by its recipe again:
-exactly **one** claim fails, naming `2 rows, no link`, while the Cordage half stays green.
-**MEASURED ON THIS TREE: `455 / 2256`**, exit 0; `EXPECTED_CHECKPOINTS` **187**, RE-MEASURED by raising
-the const to an impossible number and reading `reached 187` back.
-
 ## The event dock's long detail, and the compose layer (`chapters/event_dock.gd`)
 
 Four frames and twenty-five `PASS`, appended to the event-dock chapter before it frees its panel —
@@ -2782,32 +2608,6 @@ reported count, set it exactly.
 **`band_panel_queue_expanded_autoscroll.png` IS NON-DETERMINISTIC BETWEEN RUNS** and is not attributable
 to any change — measured directly: two consecutive runs of the unmodified tree agree with each other
 and differ from a third. Anything comparing frame sets across runs has to expect it.
-
-## The material-only row's two sentences (`chapters/crafting_bench.gd`)
-
-Six `PASS` and NO frame, all six riding the existing `crafting_panel` save. The behaviour and the
-claims' pairing are `crafting-panel.md`'s; what belongs here is the tally and the fixture correction.
-
-**MEASURED, BEFORE AND AFTER, ON THIS TREE**: `370 / 1591` → `370 / 1597`, exit 0 both. The
-before-figure was taken as a RUN on the merge base, not by subtracting six from the after — the
-"never sum a delta onto a recorded figure" rule above — and it happened to agree with the recorded
-`370 / 1589` to within the two `PASS`es that had drifted in un-recorded since, which is the usual
-outcome and still not evidence.
-
-**`crafting_bench`'s `EXPECTED_CHECKPOINTS` moved 143 → 149, RE-MEASURED rather than adjusted by the
-delta** — the const was raised to an impossible number, the run read back `reached 149 checkpoints`,
-and 149 was set exactly. Six claims added to a floor of 143 happens to be 149 here; that arithmetic
-is a coincidence to check, never a substitute for the read.
-
-**NO FRAME MOVED IN COUNT AND ELEVEN MOVED IN CONTENT** — every state built on `_crafting_band()` /
-`_two_tier_band()` renders the ledger's one stock row, whose second line and whose refusal both
-changed their wording. That is the shape of a copy fix: the same states, reading differently.
-
-⛔ **THE FIXTURE'S OWN CORDAGE REFUSAL WAS STAGING A PAYLOAD NO SIM CAN RESOLVE.** It read
-`Reed .70 → strong` — a `→ grade` tail on a material-only recipe — which `RecipeDef::grade_for` has
-stopped producing, so the chapter was asserting against a shape the server cannot send. It is
-`Reed, no loom` now, and the `baskets` KIT offer's existing `Reed, no loom → fair` became the
-vacuity guard beside it: same bench material, same absent loom, one word of difference.
 
 ## The hint's pen column was a tautology (`chapters/compose_rungs.gd`, PR #589 review)
 
@@ -3706,36 +3506,6 @@ Two frames and twelve assertions, appended after the carry states (`_heart_state
 reading `reached 154 checkpoints` back (the chapter also carries main's `_ancestors_states`). **A clean
 run on the merged tree is 491 frames / 2707 `PASS` / 0 `FAIL`, exit 0.**
 
-## The bench queue and the suggestions (`chapters/crafting_bench.gd`, issue #776)
-
-Two frames appended LAST in the chapter — `crafting_queue_suggestions` and
-`crafting_suggestion_picker` — and 26 claims; the behaviour and each claim's pairing are
-`crafting-panel.md`'s. **`crafting_bench`'s `EXPECTED_CHECKPOINTS` moved 187 → 218, RE-MEASURED**: the
-const was raised to an impossible number, the run read back `reached 218 checkpoints`, and 218 was
-set. **Run totals on this tree: 2653 `PASS` / 0 `FAIL` / 482 frames, exit 0 (2662 / 0 / 483 after the short-head follow-up).**
-
-**EVERY STATE BUILT ON `_crafting_band()` MOVED IN CONTENT, NONE IN COUNT.** The running bench now
-publishes its one-order queue (`orders[0]`, `1/2`), so the well carries the head's `Made` stepper, the
-progress line lost its `· 1 finished` clause (that count's one home is the stepper's `made/count`
-face), the running Baskets row's Make reads live `Make` rather than the retired spent *On the bench*,
-and the idle bench's crew `+` is live (the crew stays with the bench across orders).
-
-⛔ **A HEAD ROW UNDER THE WELL FAILED `crafting_panel_band_dock_collapsed`'s FIT PRECONDITION**, which
-is why the well is the head's row: with every order — head included — drawn as a row, the one-order
-reference bench grew ~26px and that state's ledger, which fits its room with under 20px to spare,
-began scrolling. Measured by the run (`FAIL — precondition: the collapsed BOTTOM-dock ledger fits
-inside its room`), not estimated.
-
-**The bench-wide crew stepper and its harness helpers are gone** (#873): the order rows' count steppers are
-reached by `ORDER_DECREMENT_META` / `ORDER_INCREMENT_META` valued the order index, never by face.
-
-**THE SHORT-HEAD FOLLOW-UP added one frame and nine claims** — `crafting_queue_short_head`
-(`_short_head_state`, after the queue state): the well follows `BenchState.worked`, the skipped head
-is a `WAITING` queue row with its tinted reason, and the head row's `+`/✕ send `order 0` while the
-well's send `order 1`. Every fixture bench now carries `worked` and every order `blocked_reason` /
-`blocked_severity`. **`EXPECTED_CHECKPOINTS` moved 218 → 228, RE-MEASURED** the same way (the run read
-back `reached 228`); the PR #784 review's pausing-raise pair (a WAITING order's ↑ claims no pause) took it to 230 and the run to 2664 `PASS` / 0 `FAIL` / 483 frames.
-
 ## `chapters/migration_mode.gd` — the Move camp box (`docs/plan_roaming_bands.md`, #797)
 
 Appended LAST in `CHAPTERS`, so no existing frame moves. Four frames — `herd_follow_unchecked`,
@@ -3750,18 +3520,6 @@ commit line is captured off the real `assign_labor_requested` signal, and **each
 pending overlay first**: a commit leaves its optimistic row behind and the sheet seeds from the
 pending-aware map, so the previous state's `follow` would seed the next. The Work-tab row's frames and
 claims are `harness-band-panel.md`'s.
-
-## `chapters/crafting_bench.gd` — the auto-craft frames (issue #779)
-
-Three frames and thirteen claims, appended LAST in the chapter (`_auto_craft_states`), so no earlier frame moves; `EXPECTED_CHECKPOINTS` 241 -> **258**, RE-MEASURED by raising the const and reading `reached` back. The behaviour is `crafting-panel.md` -> "AUTO-CRAFT".
-
-- `crafting_auto_waiting` -- an auto head short of bone: the `AUTO` tag on the well title, the Skip link under the red blocked line, the switch ON. PNG-less beside it: a REAL press on the switch sends `bench_auto <f> <band> off` and on Skip `bench_auto_skip <f> <band>` (asserted on the command LINE through `Main.format_bench_auto*`), and the negatives that make the pair mean something -- a waiting head the PLAYER queued gets no Skip/tag, and Auto OFF hides Skip even on an auto-tagged head while the switch reads OFF.
-- `crafting_auto_working` -- an auto order being worked, the clubs suggestion in `auto_skipped`: its note by equality (`Auto skipped — back when bone is in`), no red shortfall line, Queue live, no Skip. PNG-less: the same item with nothing short reads the free-bench line, and a queued auto order on a queue ROW wears the tag.
-- `crafting_auto_idle` -- Auto on over an idle bench reads `Auto: nothing to make.` and not the Make-a-row prompt.
-- `crafting_auto_wait_idle` / `crafting_auto_wait_note` -- `auto_wait_reason` as the idle sub line (`Auto: <reason>.`) and as the dim note under a bench with orders; an empty reason falls back / draws no note.
-- `crafting_every_hand` -- an uncrewed order's long neutral `blocked_reason` renders on its row, whole on the tooltip.
-
-- `crafting_build_queue_suggestion` (`_build_queue_suggestion_states`, after the auto frames) -- a declared-build suggestion reading `2 builders, for (12, 7)` (`1 builder, for (12, 7)` at one), the label being the build's own site name with no position (`HudWorkVocab.build_site_subject`). PNG-less beside it: a Sled short for a take AND a declared build keeps `3 hunters without`.
 
 ## `chapters/migration_mode.gd` — the need sheet (issue #798)
 
@@ -4102,3 +3860,16 @@ test (`ArmyChart._click` at a box's `box_screen_rect`). Frames: `oob_attack_mode
 lines, that leaving the mode empties the pick set, and the no-bleed claim: after the mode, a box press only selects
 and the chart carries no tick square. Help mode's multi-select (`help_mode_multi`, one press sending two `unit_station`
 lines) is asserted in `chapters/guard_stations.gd`, beside the guard fixtures it needs.
+
+## The `crafting_bench` chapter is retired (#993)
+
+`chapters/crafting_bench.gd` and `CraftingPanel` went together. Its sim-shaped fixtures live on in
+`tools/ui_preview/fixtures_crafting.gd` (`CraftingFixtures`) and `fixtures_production.gd`; its claims moved to
+`chapters/production_overlay.gd` where the Production overlay renders the same thing: the refusal verbatim
+with its severity tint, the urgency order, the order rows and their verbs as `Main` formats them, the kit
+box, the Make picker and the suggestions, the priority rung as real pointer input, the reserved-edge room bounds (a Band panel docked left and bottom)
+and that a press on a panel does not reach the map. Claims with no counterpart were retired with
+their surface: the `N recipes` popup and its owned-at-tier column (the Make picker's recipe column replaced
+it), the ledger's group folds, the Owned cell's tier-word negative, the shrug dimming (the overlay dims
+nothing for a shrug), the event-bar overlay bound and the re-render rect and scroll-offset pair (the overlay's
+panels mount once and keep their scroll; `ProductionLayout` is pure arithmetic over the room).

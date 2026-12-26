@@ -14,7 +14,7 @@ class_name HudSprites
 ## the map's, so the art takes the `crops/` sub-style (no outline, front-on, pale fill on near-black)
 ## and `assets/icons/icon_prompts.txt` documents it per DIRECTORY: everything in `hud/` takes it.
 ##
-## **THE TABLE CARRIES ALL FORTY-FIVE MARKS `assets/icons/hud/` SHIPS** (plus `orders_tab`, the shared flag symbol under its full path) — the `cairn` of issue #581,
+## **THE TABLE CARRIES ALL THE MARKS `assets/icons/hud/` SHIPS** (plus `orders_tab`, the shared flag symbol under its full path) — the `cairn` of issue #581,
 ## the twelve wired by issue #249: `forage` / `hunt` / `scout` / `warrior` (activities and kit
 ## faces), `deny` / `trade` (band verbs, which are also the party MISSION marks the Parties rows and the selection card's party rows draw, with `station` the stationed party's and `envoy` the envoy's),  `workers` (turn-orb rows, and the tile card's door rows at 16px, `DetailFormat.door_mark`) / `starving` (turn-orb rows), `children` /
 ## `working_age` / `elders` (the PEOPLE key) and `kit_fallback`; and `move` / `split`, which close
@@ -40,6 +40,9 @@ class_name HudSprites
 const SPRITE_DIR := "res://assets/icons/hud/"
 const SPRITE_PATHS := {
 	"cairn": SPRITE_DIR + "cairn.png",
+	"chief": SPRITE_DIR + "chief.png",
+	"bench": SPRITE_DIR + "bench.png",
+	"crafter": SPRITE_DIR + "crafter.png",
 	"storage_pit": SPRITE_DIR + "storage_pit.png",
 	"monument": SPRITE_DIR + "monument.png",
 	"forage": SPRITE_DIR + "forage.png",
@@ -94,7 +97,7 @@ const SPRITE_PATHS := {
 ## contract every other art family has with its emoji.
 ##
 ## Takes `IconSprites.texture_for`'s DEFAULT `warn: true`: this family's coverage is complete for
-## what it declares — all FORTY-FIVE `hud/` keys above have a committed, imported PNG behind them — so a
+## what it declares — all the `hud/` keys above have a committed, imported PNG behind them — so a
 ## failed load is a DEFECT and must surface. (Contrast `FloraSprites`, the one family that passes
 ## `false` because a species without art is its expected state.)
 static func for_mark(mark_id: String) -> Texture2D:
@@ -106,6 +109,8 @@ static func for_mark(mark_id: String) -> Texture2D:
 ## `null` otherwise, with NO warning. `for_mark` is the contract for a mark the table ships (a missing
 ## file there is a defect and warns); this one is for surfaces that name art before it is made, so
 ## art arriving is a drop-in with no code edit. The caller falls back to its own letter or draws nothing.
+## The GOODS marks (`clubs`, `loom`, `timber`, …) come this way, named by the good's own id: the Production
+## overlay's rail asks for whatever good the sim lists, so a config-added good simply has no art yet.
 static func for_mark_optional(mark_id: String) -> Texture2D:
 	if mark_id == "":
 		return null

@@ -78,9 +78,8 @@ top of the sections list and partitions the rows through `BandOrdersController.s
   the rows (name = the row's own Work-tab title) and `build_group` takes them as `kit_by_kind`. The
   clause is a link (`ORDER_KIT_META`) in an `HFlowContainer` beside the state, so it wraps under it on
   a narrow dock; the tooltip is one `Tended Patch (29, 24) needs 3 hoes` line per row. Visible folded
-  and open; absent when nothing is short. Pressing it emits `BandOrdersController.crafting_requested`,
-  which `Hud` answers with `CraftingPanelController.open_for(band)` -- the bench has no
-  open-at-recipe seam, so it opens the bench on that band as the header's `⚒` does (open, never toggle).
+  and open; absent when nothing is short. Pressing it emits `BandOrdersController.production_requested`, which `Hud` answers with `ProductionController.launch(band, false)` --
+  it opens the overlay on that band as the header's `⚒` does (open, never toggle).
 - **The state is the first match of `HudOrdersVocab.state_of`**: (1) `sustainable < draw`, any kind ->
   amber `Falling X a turn — <why>` (`the land gives too little` food, `the patches give too little`
   fodder, `the stands regrow too little` a material); (2) `take < draw` AND (hold short OR `limit` is

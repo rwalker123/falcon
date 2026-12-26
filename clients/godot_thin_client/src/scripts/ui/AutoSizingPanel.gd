@@ -57,7 +57,7 @@ var room_bounds: Control = null
 ## The constraint the park was protecting is unchanged and is the reason this flag is not simply the
 ## default: **the ceiling has to be the whole room rather than the room below a centred card.** A
 ## centred card measured against the room beneath it throws away everything above it, which is the
-## defect that once clamped the Materials & Crafting ledger to four rows.
+## defect that once clamped the Production overlay to four rows.
 var centred_in_room: bool = false
 
 ## The width the last fit settled on. The height fit re-asserts the card's width every pass (the

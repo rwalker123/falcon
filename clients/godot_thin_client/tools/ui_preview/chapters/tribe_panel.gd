@@ -2,7 +2,7 @@ extends RefCounted
 
 ## THE TRIBE ON SCREEN (#863, `.claude/rules/client/tribe-panel.md`): the tribe replaces its bands in the
 ## Band panel's switcher, owns a page, drills into a member band with a breadcrumb, stands in for its members on
-## the `Band:` picker and Materials & Crafting's picker, and raises its leader's proposal on the turn orb.
+## the `Band:` picker and the Production overlay's picker, and raises its leader's proposal on the turn orb.
 ##
 ## One chapter of the `ui_preview` state walk, appended LAST so no earlier frame moves. Every claim is made
 ## against fixture dicts shaped as the native decoder shapes them (`tribe_id`, `tribe_member_bands`,
@@ -834,35 +834,44 @@ func run(harness) -> void:
 		_sheet_picker_face() == "Greyfen")
 	h._hud._drawercompose.close_compose_sheet()
 
-	# ---- MATERIALS & CRAFTING ----------------------------------------------------------------------------
+	# ---- THE PRODUCTION OVERLAY'S SCOPE -------------------------------------------------------------------
+	# The overlay's dropdown lists the whole people, then the tribe in place of its members with a fold beside it,
+	# exactly as the switcher does; the tribe's ⚒ launches it scoped to the tribe, and the member walk follows.
 	h._hud.update_band_alerts(roster)
-	var crafting = h._hud._crafting
-	crafting.open_for(roster[0])
+	var bands: Array = h._hud._band_labor.player_bands()
+	var labels: Array = []
+	for entry in ProductionScope.entries(bands, false):
+		labels.append(String(entry[ProductionScope.KEY_LABEL]))
+	h._assert_hud("the production picker lists the whole people, the tribe in place of its members, then Ashfell (%s)" % str(labels),
+		labels == [ProductionScope.whole_label(), TRIBE_NAME, "Ashfell"])
+	labels = []
+	for entry in ProductionScope.entries(bands, true):
+		labels.append(String(entry[ProductionScope.KEY_LABEL]))
+	h._assert_hud("opening the fold lists the members' benches (%s)" % str(labels),
+		labels == [ProductionScope.whole_label(), TRIBE_NAME, "Pinewold", "Greyfen", "Saltmarch", "Ashfell"])
+	var launched: Dictionary = roster[0].duplicate()
+	launched[HudTribeVocab.OPEN_TRIBE_KEY] = true
+	var opens: Array = []
+	var on_open := func() -> void: opens.append(true)
+	h._hud.production_open_requested.connect(on_open)
+	h._hud.production().launch(launched)
+	h._hud.production_open_requested.disconnect(on_open)
+	h._assert_hud("the tribe page's ⚒ asks for the overlay once, scoped to the tribe", opens.size() == 1)
+	h._hud.production().note_channel(OverlayChannels.PRODUCTION_KEY)
 	await h._settle()
-	var craft_panel: CraftingPanel = crafting.panel()
-	var options := _crafting_options(craft_panel)
-	h._assert_hud("the crafting picker lists the tribe in place of its members, then Ashfell (%s)" % str(options),
-		options == [TRIBE_NAME, "Ashfell"])
-	h._assert_hud("…with a fold beside it", not _collect_meta(craft_panel, HudTribeVocab.FOLD_META).is_empty())
-	crafting._on_tribe_selected(TRIBE_ID)
+	h._assert_hud("…and the overlay opens on the tribe's scope (%s)" % str(h._hud.production().scope()),
+		ProductionScope.is_tribe(h._hud.production().scope())
+			and ProductionScope.tribe_of(h._hud.production().scope()) == TRIBE_ID)
+	await h._save("tribe_production_scope")
+	var picked: Dictionary = roster[1].duplicate()
+	picked[HudCraftingVocab.BAND_BENCH_KEY] = {"orders": [], "workers": 0}
+	h._hud.production().on_unit_selected(picked)
 	await h._settle()
-	var craft_text := _labels_text(craft_panel)
-	var view_present := ResourceLoader.exists(HudTribeVocab.CRAFTING_VIEW_PATH)
-	h._assert_hud("picking the tribe shows the tribe view, or the placeholder while #864's script is absent",
-		(view_present and not _collect_meta(craft_panel, HudTribeVocab.CRAFTING_TRIBE_VIEW_META).is_empty())
-			or (not view_present and craft_text.contains(HudTribeVocab.CRAFTING_NO_BENCH)))
-	h._assert_hud("…and no bench is drawn for the tribe", not craft_text.contains("Materials on hand"))
-	await h._save("tribe_crafting_picker")
-	crafting._on_tribe_fold_toggled()
+	h._assert_hud("a member selected on the map scopes the overlay to its own bench",
+		ProductionScope.is_band(h._hud.production().scope())
+			and ProductionScope.entity_of(h._hud.production().scope()) == int(roster[1]["entity"]))
+	h._hud.production().note_channel("")
 	await h._settle()
-	options = _crafting_options(craft_panel)
-	h._assert_hud("opening the fold lists the members' benches (%s)" % str(options),
-		options == [TRIBE_NAME, "Pinewold", "Greyfen", "Saltmarch", "Ashfell"])
-	crafting._on_band_selected(int(roster[1]["entity"]))
-	await h._settle()
-	h._assert_hud("picking a member opens its own bench, and the arrows walk the members (%s)" % str(craft_panel.card().get_child_count()),
-		_count_in_header(craft_panel) == "2 / 3")
-	crafting.close()
 
 	# ---- THE TURN ORB ----------------------------------------------------------------------------------
 	var orb_lines: Array = []
@@ -1047,30 +1056,6 @@ func _sheet_commit() -> Button:
 	for control in _collect_meta(h._hud._drawercompose._compose_sheet, HudWidgets.COMPOSE_COMMIT_META):
 		return control
 	return null
-
-func _crafting_options(craft_panel: CraftingPanel) -> Array:
-	var picker: OptionButton = null
-	for node in _all_buttons(craft_panel):
-		pass
-	var stack: Array = [craft_panel]
-	while not stack.is_empty():
-		var node: Node = stack.pop_back()
-		if node is OptionButton:
-			picker = node
-			break
-		stack.append_array(node.get_children())
-	var out: Array = []
-	if picker != null:
-		for i in range(picker.item_count):
-			out.append(picker.get_item_text(i))
-	return out
-
-func _count_in_header(craft_panel: CraftingPanel) -> String:
-	var parts := _labels_text(craft_panel._header).split(" | ")
-	for part in parts:
-		if part.contains(" / "):
-			return part
-	return ""
 
 func _orb_buttons(face: String) -> Array:
 	var found: Array = []

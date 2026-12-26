@@ -419,7 +419,7 @@ func _kit_and_doors() -> void:
 	var sheet_cb := func(entity: int, kind: String) -> void: opened.append(kind)
 	var bench_cb := func(b: Dictionary) -> void: bench.append(b)
 	orders.order_sheet_requested.connect(sheet_cb)
-	orders.crafting_requested.connect(bench_cb)
+	orders.production_requested.connect(bench_cb)
 	var doors := {
 		"name": _meta_button(HudOrdersVocab.ORDER_NAME_META, "food"),
 		"detail": _meta_button(HudOrdersVocab.ORDER_DETAIL_META, "food"),
@@ -438,12 +438,15 @@ func _kit_and_doors() -> void:
 			button.tooltip_text == "Set Orrin's food order")
 	var clause := _meta_button(HudOrdersVocab.ORDER_KIT_META)
 	bench.clear()
+	var asked: Array = []
+	var ask_cb := func() -> void: asked.append(true)
+	h._hud.production_open_requested.connect(ask_cb)
 	clause.pressed.emit()
+	h._hud.production_open_requested.disconnect(ask_cb)
 	h._assert_band_panel("…pressing the kit clause reaches the bench-open path", bench.size() == 1)
-	h._assert_band_panel("…and the crafting bench opens", h._hud.crafting_panel().is_open())
-	h._hud.close_crafting_panel()
+	h._assert_band_panel("…and the Production overlay is asked to open on that band", asked.size() == 1)
 	orders.order_sheet_requested.disconnect(sheet_cb)
-	orders.crafting_requested.disconnect(bench_cb)
+	orders.production_requested.disconnect(bench_cb)
 
 	# Hover looks: the name link, the chip and the chevron lit.
 	var link: Button = doors["name"]

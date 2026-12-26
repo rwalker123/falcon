@@ -15,7 +15,7 @@
      "chapters": ["05_food_and_work.md", "08_other_peoples.md"]},
     {"id": "rushford_weapons", "kind": "state", "state": "herds_pens_t17.txt",
      "question": "If Rushford gets attacked, is my militia ready to fight?",
-     "reference": "Not fully: Rushford has 27 militia, but 22 of the workers called up have no weapon to take, so they would stay out of a fight. Make weapons (clubs and spears) at the bench in Materials & Crafting.",
+     "reference": "Not fully: Rushford has 27 militia, but 22 of the workers called up have no weapon to take, so they would stay out of a fight. Make weapons (clubs and spears) at a bench in Production.",
      "chapters": ["08_war.md", "05_food_and_work.md"]},
     {"id": "rushford_tribe", "kind": "state", "state": "herds_pens_t17.txt",
      "question": "Have my people formed a tribe yet?",

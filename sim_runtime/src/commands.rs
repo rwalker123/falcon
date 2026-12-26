@@ -176,6 +176,15 @@ pub enum CityOrderAction {
     Join,
 }
 
+/// **WHAT A `bench_move` MOVES**: the single order at a queue index, or a whole kit order by its id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BenchMoveTarget {
+    /// The single order at this queue index (a kit part is refused: move the kit).
+    Order(u32),
+    /// The whole kit order with this `BenchKitOrder.id`.
+    KitOrder(u32),
+}
+
 /// Supported command payloads.
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq)]
@@ -617,6 +626,23 @@ pub enum CommandPayload {
         faction_id: u32,
         band_id: u64,
         kit_order: u32,
+    },
+    /// **Move one bench unit to a priority group and a place in it** - see [`BenchMoveTarget`].
+    BenchMove {
+        faction_id: u32,
+        band_id: u64,
+        target: BenchMoveTarget,
+        /// The level token: `"high"`, `"normal"` or `"low"`.
+        level: String,
+        /// The 0-based place among the group's units, with the moved unit taken out first.
+        place: u32,
+    },
+    /// **Change a whole kit order's count** - `kits` and every part's target become `count`.
+    BenchKitCount {
+        faction_id: u32,
+        band_id: u64,
+        kit_order: u32,
+        count: u32,
     },
     /// **Move a whole kit order up** over the unit directly ahead of it.
     BenchRaiseKit {
@@ -2819,6 +2845,37 @@ impl CommandEnvelope {
                 band_id: *band_id,
                 kit_order: *kit_order,
             }),
+            CommandPayload::BenchMove {
+                faction_id,
+                band_id,
+                target,
+                level,
+                place,
+            } => pb::command_envelope::Command::BenchMove(pb::BenchMoveCommand {
+                faction_id: *faction_id,
+                band_id: *band_id,
+                order: match target {
+                    BenchMoveTarget::Order(index) => *index,
+                    BenchMoveTarget::KitOrder(_) => 0,
+                },
+                kit_order: match target {
+                    BenchMoveTarget::Order(_) => 0,
+                    BenchMoveTarget::KitOrder(id) => *id,
+                },
+                level: level.clone(),
+                place: *place,
+            }),
+            CommandPayload::BenchKitCount {
+                faction_id,
+                band_id,
+                kit_order,
+                count,
+            } => pb::command_envelope::Command::BenchKitCount(pb::BenchKitCountCommand {
+                faction_id: *faction_id,
+                band_id: *band_id,
+                kit_order: *kit_order,
+                count: *count,
+            }),
             CommandPayload::BenchRaiseKit {
                 faction_id,
                 band_id,
@@ -3876,6 +3933,23 @@ impl CommandEnvelope {
                 faction_id: cmd.faction_id,
                 band_id: cmd.band_id,
                 kit_order: cmd.kit_order,
+            },
+            pb::command_envelope::Command::BenchMove(cmd) => CommandPayload::BenchMove {
+                faction_id: cmd.faction_id,
+                band_id: cmd.band_id,
+                target: if cmd.kit_order == 0 {
+                    BenchMoveTarget::Order(cmd.order)
+                } else {
+                    BenchMoveTarget::KitOrder(cmd.kit_order)
+                },
+                level: cmd.level,
+                place: cmd.place,
+            },
+            pb::command_envelope::Command::BenchKitCount(cmd) => CommandPayload::BenchKitCount {
+                faction_id: cmd.faction_id,
+                band_id: cmd.band_id,
+                kit_order: cmd.kit_order,
+                count: cmd.count,
             },
             pb::command_envelope::Command::BenchRaiseKit(cmd) => CommandPayload::BenchRaiseKit {
                 faction_id: cmd.faction_id,

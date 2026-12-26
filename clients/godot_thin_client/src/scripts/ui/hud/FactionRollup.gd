@@ -574,7 +574,7 @@ static func severity_color(severity: String) -> Color:
 ## **`_kit_face` IS RETIRED** with the `Kit` row it composed — see `_upkeep_line` above for what the
 ## row's discovery path became. The `DetailFormat` kit leaves it read (`kit_condition_face`,
 ## `kit_is_equipped`, the label and durability tables) stay: the compose sheet's role hint and the
-## crafting panel's ledger still read every one of them.
+## the Production overlay's ledger still read every one of them.
 
 ## One row of a drill-down: the band's name, its value, and an optional dim note. The NAME is a
 ## clickable `[url]` so the popover doubles as the page's second, better way to reach a band.

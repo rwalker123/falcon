@@ -18,7 +18,7 @@ A band with no leader is yours to run. It never asks for anything and never give
 
 When a band is short, the turn orb says so (*Ashfell goes hungry next turn*), with a button for each way to cover it:
 
-- **Craft ›** when the band can make what it is short of from what it holds. It opens **⚒ Materials & Crafting** on that band.
+- **Craft ›** when the band can make what it is short of from what it holds. It opens the **Production** overlay on that band.
 - **Supply ›** when a camp of yours in reach has some to give.
 
 When neither shows, the line under the alert says what stops the band making it (*Short 2 spears · Needs Bone-working*).

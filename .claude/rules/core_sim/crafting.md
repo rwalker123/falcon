@@ -534,8 +534,9 @@ one reading of "how many hands are at the bench".
   (a tool is live, or the material's `hand_working` rate is above zero). An order short of an input
   with nothing in flight is not workable and **takes nobody**.
 - **Rank order** - every per-order walk (staffing inputs, set-aside, shortfall forecast, material
-  income, muster) goes priority High to Low, then queue order (`BandBench::ranked`). `bench_raise`
-  still reorders the queue; it is the tie-break within a priority.
+  income, muster) goes priority High to Low, then queue order (`BandBench::ranked`). The stored queue
+  is never sorted by priority; queue order is the tie-break within a priority, and `bench_raise` /
+  `bench_move` (below) edit the rank order through the stored queue.
 - **An order carries its items in flight** (`BenchOrder::items`, oldest first): each is an
   `ItemInFlight { progress, drawn }`, `drawn` being what was set aside for that item with the grade
   fixed there (`DrawnInputs::at_tool` says whether the bench tool was in hand, and gates the wear
@@ -552,9 +553,10 @@ one reading of "how many hands are at the bench".
 | verb | does | refused when |
 |---|---|---|
 | `bench_enqueue <f> <b> recipe <id> count <n>` | appends an order (Normal priority); restaffs the band | unknown recipe, unlearned craft, `count` 0 |
-| `bench_order_count <f> <b> order <i> count <n>` | sets one order's count | no order `i`, `count` 0, `count <= made` |
-| `bench_remove <f> <b> order <i>` | takes one order off, returning its set-aside | no order `i` |
-| `bench_raise <f> <b> order <i>` | swaps the order with the one above it | no order `i`, `i` is the head, `i` is a kit part |
+| `bench_order_count <f> <b> order <i> count <n>` | sets one order's count | no order `i`, `count` 0, `count <= made`, `i` is a kit part (`KitPartCountLocked`), a chief's order (`ChiefsOrder`) or an Auto order (`AutoOrder`) |
+| `bench_remove <f> <b> order <i>` | takes one order off, returning its set-aside | no order `i`, a chief's order (`ChiefsOrder`) |
+| `bench_raise <f> <b> order <i>` | rank-aware (`BandBench::raise_unit`): the unit moves above the unit ahead of it in its own priority group; first in its group, it takes the next priority up (Low to Normal, Normal to High, even into an empty group) and becomes the LAST of that group | no order `i`, `i` is first in High, `i` is a kit part |
+| `bench_move <f> <b> order <i>\|kit_order <id> priority high\|normal\|low place <k>` (proto 116) | `BandBench::move_order` / `move_kit`: the unit takes the level and becomes the `k`-th unit (0-based) of that group in rank order, counted with the moved unit taken out first; `k` past the end is the end; an empty group puts it at the back of the stored queue. Units are single orders or whole kit blocks, so a block is never split; piles, items in flight and `made` are untouched; the band is restaffed as after `bench_priority`. A move that changes nothing is accepted | no order `i`, no kit order `id`, `order i` is a kit part (move the kit), unknown level |
 | `bench_priority <f> <b> order <i> high\|normal\|low` | ranks one order (a kit part ranks its whole kit block) | no order `i`, unknown level |
 
 Every bench command restaffs the band so the snapshot shows the new crews at once. They are
@@ -1538,30 +1540,33 @@ kits at once.
 
 **The grouping is queue structure, not a second queue.** A kit order is the ordinary `BenchOrder`s
 for its items, appended contiguously and each tagged `BenchOrder::kit_order` (the id; `0` =
-`NOT_A_KIT_PART`), plus one `KitOrder { id, kit_id, kits, done }` on `BandBench::kit_orders`
+`NOT_A_KIT_PART`), plus one `KitOrder { id, kit_id, kits, parts }` (`parts`: one `KitPart { recipe_id, finished_made }` per item) on `BandBench::kit_orders`
 (`next_kit_order` counts ids ever issued, so ids start at 1 and are never reused). Everything the bench
 already does — the per-order items and the forecast — is untouched; a part is
 worked like any order.
 
 **The invariant is that a kit order's parts stay contiguous**, kept by the editors:
 
-- `raise_order` on a **plain** order whose predecessor is a kit part jumps over that **whole** block
-  (`unit_at` finds it); on a **kit part** it is refused (`BenchQueueError::KitPartCannotMove`) — the kit
-  moves as one.
-- `raise_kit(id)` moves the whole block above the unit directly ahead (a single order, or another
-  kit's whole block); refused at the head.
+- `raise_order` on a **kit part** is refused (`BenchQueueError::KitPartCannotMove`) — the kit moves as
+  one. Both raises and both moves share `place_unit`, which lands a unit only between units (`unit_at`
+  finds a block), so a block stays contiguous whatever it passes.
+- `raise_kit(id)` is the same rank-aware raise for a whole block; refused only when it is first in High
+  (`BenchQueueError::AlreadyAtHead`).
 - `remove_kit(id)` removes every part and hands the parts back, and the command returns what each
   part had set aside for its items in flight, exactly as a single `remove_order` does (the command's
-  event says `piles_returned`). A single part may still be removed or have its count edited (the well's
-  ✕ and the part stepper) — the block stays contiguous either way.
+  event says `piles_returned`). A single part may still be removed with `bench_remove`, and the
+  block stays contiguous; its count is the kit's (`KitPartCountLocked`).
 - **One helper drops a `KitOrder`**: `prune_kit_orders` retains only the kit orders some order still
   carries, and `remove_order`, `remove_kit` and `retire_done_orders` all call it. A kit order is
   therefore never left without parts and never outlives them, however the last one went.
-- `retire_done_orders` banks a finished part's `made` into its `KitOrder::done` before the part leaves
+- `retire_done_orders` stores a finished part's `made` on its `KitPart::finished_made` before the part leaves
   (`finish_item` counts each item into `made` as it completes); a part still queued reports its own
-  `made` (the grouped box's progress is `done` + the live parts').
+  `made`. The wire's `BenchKitOrder.done` is `KitOrder::done()`, the sum of the `finished_made`s (the
+  grouped box's progress is `done` + the live parts'), and `BenchKitOrder.kitsMade` is
+  `BandBench::kits_made`: the lowest made across the parts, finished ones included. A part removed with
+  `bench_remove` leaves `parts`, so a count change never brings it back.
 - **Auto-craft queues at the END** of the queue, behind any kit block, so it never interleaves with one.
-- **Persisted** (`BandRecord::bench`; `SAVE_FORMAT_VERSION` 44).
+- **Persisted** (`BandRecord::bench`; `SAVE_FORMAT_VERSION` 44, `KitOrder::parts` from 123).
 
 **Commands** (proto 85-87, `CommandEventKind::Craft`, band-addressed with a required handle in `xtask`'s
 guard):
@@ -1570,7 +1575,12 @@ guard):
 |---|---|---|
 | `bench_enqueue_kit <f> <b> kit <id> kits <n> recipe <id> [recipe <id> …]` | queues `n` of every item of the kit (one recipe named per item) as one kit order; each part writes `last_started`, as `bench_enqueue` does; the crew is untouched | the kit is unknown or carries nothing (`none`); `n` is below 1; a recipe fails `command_seam::bench_recipe_check` (the same predicate `bench_enqueue` uses); a recipe's output item is not one the kit `uses`; two recipes make the same item; an item of the kit has no recipe. **Fails whole** — nothing queues on any failure |
 | `bench_remove_kit <f> <b> kit_order <id>` | removes every part | no such kit order |
-| `bench_raise_kit <f> <b> kit_order <id>` | raises the whole block | no such kit order; already at the head |
+| `bench_raise_kit <f> <b> kit_order <id>` | raises the whole block one place, by `bench_raise`'s rule (`BandBench::raise_unit`) | no such kit order; the block is first in High |
+| `bench_kit_count <f> <b> kit_order <id> count <n>` (proto 115) | `BandBench::set_kit_count`: `kits` and every part's target become `n`. A queued part with `made < n` takes `n`; one with `made >= n` finishes and leaves the queue (its set-aside piles go back through `return_set_aside`, its made stays on the kit); a part that finished earlier with `made < n` goes back inside the block in the kit's part order with its `made` carried and the block's priority | no such kit order; `n` below 1; `n` at or below the whole kits already made (that would finish the order: `bench_remove_kit` stops it) |
+
+**A kit's count is the kit's, never one part's**: `bench_order_count` on a kit part is refused
+(`KitPartCountLocked`) with a pointer to `bench_kit_count`. The rival AI never queues a kit order
+(`sim_ai` sends no `bench_enqueue_kit`), so it has no use for the verb.
 
 **The order is a COUNT OF KITS the player chooses, and nothing nets it down.** One kit is one unit of
 each item in the kit's `uses`, so each part's count is `kits` (items, as `BenchOrder::count` always
@@ -1627,6 +1637,23 @@ behaviour; `BandBench::auto` is the per-band toggle (`bench_auto <f> <b> on|off`
 `BandBench::auto_skipped` the items the player passed over, `BenchOrder::auto` the tag on an order
 auto-craft queued. All three ride `BandRecord::bench` (`SAVE_FORMAT_VERSION` 33) and the wire
 (`BenchState.auto` / `autoSkipped`, `BenchOrder.auto`).
+
+`BenchOrder::auto` means the band's own sims queued the order: the Auto fill, or the chief queueing the gear his
+crews lack (`auto_craft::ensure_gear_order`, which runs with the band's switch off too). `BenchOrder::by_chief`
+(wire `BenchOrder.byChief`, `SAVE_FORMAT_VERSION` 122) tells the two apart: it is set only where
+`ensure_gear_order` creates an order (`BandBench::enqueue_by_chief`, always with `auto`), and an order keeps the
+origin it was created with through the other's top-up or resize. Queue position, top-up and sizing read `auto` and
+treat both alike; a count edit, a removal and a skip do not (below).
+
+**The chief's order is his to size.** Every restaff, including the one each bench command runs, sets it to exactly
+the gear his jobs lack, so an edited count was undone at once and a removed order came straight back.
+`BandBench::set_order_count` and `remove_order` refuse a `by_chief` order (`BenchQueueError::ChiefsOrder`); its
+priority and place are still the player's. `bench_auto_skip` refuses it too, before it marks the item skipped, and
+the rival AI proposes no skip for one (`sim_ai` `craft.rs::head_is_stuck`). A player who wants more queues an order of their own, which stands apart,
+and `ensure_gear_order` finds the auto order on the item's row wherever it stands, so a player's order ahead of the
+chief's never freezes his. An Auto fill's order refuses a count too (`BenchQueueError::AutoOrder`), because the fill
+tops it up and the chief re-sizes it, but it can be removed. Pinned by
+`tests/auto_craft.rs::{the_player_cannot_count_or_remove_the_chiefs_order,the_chief_sizes_his_own_order_behind_a_players_for_the_same_item}`.
 
 - **It adds ONE order only when the bench has room** (`auto_craft::bench_has_room`): every workable order
   is already at its `crew_cap` (or none is workable). **No idle hand is needed**: `auto_craft_fill` queues
@@ -1686,7 +1713,7 @@ auto-craft queued. All three ride `BandRecord::bench` (`SAVE_FORMAT_VERSION` 33)
   longer holds the bench: the next fill queues what can be made. Only the player's skip parks it.
 - **It never picks a crew.** The sim staffs every order in the labor passes (`BandBench::crew_total`).
 - **Skip** (`bench_auto_skip <f> <b>`, field 83) is valid only when no order is workable (`bench_plan`) **and** the
-  head is `auto`; otherwise it is refused by name. It parks the head's row key (its recipe's
+  head is `auto` and not the chief's; otherwise it is refused by name, with nothing changed. It parks the head's row key (its recipe's
   `RecipeDef::row_key`: the equipment id, else the material id, so hurdles can be skipped) in
   `auto_skipped`, removes the head (a drawn order is workable, so a waiting
   head holds no pile and nothing is forfeited) and refills.
@@ -1779,7 +1806,7 @@ replay, when the faction's `knowledge` is already seeded. **The first replay ref
 (`factions[i].bench[k]: <the handler's sentence>`), because a later entry may depend on an earlier one.
 
 **The verbs that edit a queue are not entries** (`bench_order_count`, `bench_remove_order`,
-`bench_raise_order`, `bench_remove_kit`, `bench_raise_kit`, `bench_priority`, `bench_auto`,
+`bench_raise_order`, `bench_remove_kit`, `bench_raise_kit`, `bench_kit_count`, `bench_move`, `bench_priority`, `bench_auto`,
 `bench_auto_skip`). A
 scenario states the queue it wants.
 

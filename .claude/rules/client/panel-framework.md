@@ -72,8 +72,8 @@ first. The bounds are applied in order now and the ceiling plainly wins.
 The reserved-edge registry below insets `MapView` and the HUD's `LayoutRoot` by every docked
 panel's strip, so once anything is docked the raw viewport is a rectangle **nothing else in
 the client is using**. A free-floating card measured against it grows over the dock and over
-whatever overlays the edge it just claimed — reported in play on the Materials & Crafting
-panel, which ran the full height of the window and covered the top of the screen.
+whatever overlays the edge it just claimed — reported in play on the old crafting
+card (retired into the Production overlay), which ran the full height of the window and covered the top of the screen.
 
 **`room_bounds` is the seam, and it is one rect for both jobs.** Set it to the Control the
 registry has already inset (the HUD's `LayoutRoot`) and `available_room(margin)` gives the
@@ -88,7 +88,7 @@ caller CENTRES once the fit is done is nowhere in particular at fit time, so it 
 room's whole height, and it is measured **without being moved**: the ceiling comes off the room
 rect, never off `global_position.y`. The constraint is the same either way — a centred card
 measured against the room beneath it throws away everything above it, which is the measured
-clamp `crafting-panel.md` records — but satisfying it by parking the card at the top of the
+clamp the Production overlay's old card recorded — but satisfying it by parking the card at the top of the
 room, measuring, and centring it again puts the card there for a whole RENDERED frame, because
 a measurement can only be taken a frame after its content was mounted. That is a visible jump on
 both axes every re-render.
@@ -102,7 +102,7 @@ exactly when the content did not fit.
 
 The event dock reserves nothing by design (it overlays the map — `event-dock.md`), so it is
 not in the reservation registry and a card bounded by `LayoutRoot` shares a band with it: the
-Materials & Crafting header was reported drawn *underneath* a top-docked event bar.
+Production card's header was reported drawn *underneath* a top-docked event bar.
 
 **A docked panel is drawn under the bar by its container; a free-floating card is drawn
 through it**, because it places itself by arithmetic against a rect. So the fix is a rect and
@@ -130,7 +130,7 @@ Three properties it is easy to get wrong:
   term **contains** the shallower and the maximum drops nothing. Take the offset out of
   `occupied_extent()` and it stops being true immediately: the panel's 335 outranks the bar's 66,
   the room's bottom becomes 335, and the card is drawn straight through the bar
-  (`crafting_panel_co_edge_bottom` fails on exactly that, at `card bottom 805 vs bar top 751`).
+  (the retired `crafting_panel_co_edge_bottom` failed on exactly that, at `card bottom 805 vs bar top 751`).
   **An overlay whose `size` is its own height rather than its depth from the edge cannot be
   registered here** — it must publish the absolute figure or the max will lose it.
 - **`size <= 0` releases it, which is what a hidden surface publishes.** The event dock's
@@ -140,7 +140,7 @@ Three properties it is easy to get wrong:
   toggleable (`R`), flips edge, and grows a row on a preference change; a docked panel arrives,
   changes edge, collapses and is released — all under an already-open card, and none of them is a
   snapshot. So `set_reserved_inset` and `set_overlay_inset` both end in `Hud._refit_floating_cards`
-  → `CraftingPanelController.refit_room()`, which re-fits (never re-renders — the payload is
+  → the free-floating cards' re-fit, which re-fits (never re-renders — the payload is
   unchanged and a rebuild would lose the player's scroll position). **The reserved half is the one
   that reads as optional and is not**: a card open while the Band/City panel docked stayed fitted to
   a room that no longer existed and was sliced mid-row by the panel. `EventDockPanel` publishes
@@ -225,7 +225,7 @@ the panel.
 charges exactly one of the two.** `overlays` is `band_dock_overlays_hud`'s verdict; this is what the
 verdict MEANS to the HUD. Both are `static` and node-free because the offline harnesses fan a
 reservation out by hand, and a harness publishing half of it renders a card the live client bounds —
-which is also the reason to call it rather than restate it (`band_panel_preview`, `crafting_bench`
+which is also the reason to call it rather than restate it (`band_panel_preview`, `production_overlay`
 and `tile_panel` all do).
 
 The depth published to the overlay registry is absolute from the screen edge, as that registry
@@ -452,7 +452,7 @@ when the stack actually overflows.
 positioning that used to overlap the Victory panel). `StockpilePanel` and
 `VictoryPanel` are still plain `PanelContainer`s (correctly container-sized, but
 not yet cards). `AutoSizingPanel.gd`'s callers are the Inspector,
-`ui/hud/WorkInspectorDialog.gd` and `ui/hud/CraftingPanel.gd` — each the
+`ui/hud/WorkInspectorDialog.gd` and `ui/production/ProductionPanel.gd` — each the
 free-floating case by the test at the top of this file: its ceiling is the
 VIEWPORT, not a dock's remaining height, so `PanelCard` + `DockScrollFit` there
 would fight a container that does not exist.

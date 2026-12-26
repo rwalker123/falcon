@@ -725,7 +725,7 @@ static func craft_unlock_note(craft_id: String, display: String, recipes: Array)
 
 ## **A CRAFT TRACK'S 0..1, AGAINST THE SIM'S OWN DENOMINATOR.** `completion_threshold` rides on the
 ## wire precisely so the client draws no scale of its own (`CraftKnowledgeState`), and a guessed
-## denominator would put this panel's meter and the crafting panel's rail at different fills for one
+## denominator would put this panel's meter and the Production overlay's rail at different fills for one
 ## track. A `known` craft reads `1.0` whatever its raw progress says — the sim's `known` is the
 ## authority on completion, not an inequality the client re-derives.
 static func craft_fraction(row: Dictionary) -> float:
@@ -865,11 +865,11 @@ static func capability_in_use_count(capability: String, model: Dictionary) -> in
 ## needs (`RecipeDefState.craft`). So the join is: any recipe of this craft whose OUTPUT the faction
 ## is carrying, or which is on a bench right now.
 ##
-## **IT IS NOT "does a recipe of this craft exist in the ledger".** The crafting panel publishes ONE
+## **IT IS NOT "does a recipe of this craft exist in the ledger".** The Production overlay publishes ONE
 ## ROW PER RECIPE, ALWAYS — that is its contract, so a recipe's mere presence is true of every craft
 ## on every turn and would answer "in use" for all of them forever.
 ##
-## **OWNERSHIP IS `count` / `amount`, NEVER `remaining`** — the crafting panel's own rule: a batch
+## **OWNERSHIP IS `count` / `amount`, NEVER `remaining`** — the Production overlay's own rule: a batch
 ## that runs out of units is REMOVED, so a worn-out item and one never made both read `remaining 0`,
 ## and only the count can tell "we have some" from "we have none".
 ##

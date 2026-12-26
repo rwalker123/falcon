@@ -1727,7 +1727,7 @@ fn recipe_outputs_to_array(
     array
 }
 
-/// The RECIPE BOOK (`SubsistenceSection.recipes`). The Materials & Crafting ledger reads `inputs` for
+/// The RECIPE BOOK (`SubsistenceSection.recipes`). The Production overlay ledger reads `inputs` for
 /// the rebuild cost and `outputs` for what a stock recipe makes; the per-band `craft_offers` row
 /// beside it carries the RESOLVED refusal, which is never re-derived from this.
 pub(crate) fn recipes_to_array(

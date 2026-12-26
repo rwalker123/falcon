@@ -1789,6 +1789,14 @@ enum Command {
         order: u32,
         level: String,
     },
+    /// **Move one bench unit to a priority group and a place in it** - see `handle_bench_move`.
+    BenchMove {
+        faction: FactionId,
+        band_id: u64,
+        target: sim_runtime::commands::BenchMoveTarget,
+        level: String,
+        place: u32,
+    },
     /// **Turn one band's bench auto-craft on or off** — see `handle_bench_auto`.
     BenchAuto {
         faction: FactionId,
@@ -7072,15 +7080,31 @@ fn bench_queue_refusal(verb: &str, band_label: &str, order: u32, error: BenchQue
              finish it; remove the order to stop it."
         ),
         BenchQueueError::AlreadyAtHead => {
-            format!("{verb}: order {order} is already being made — it cannot move up.")
+            format!("{verb}: {order} is already first in High — it cannot move up.")
         }
         BenchQueueError::KitPartCannotMove => format!(
-            "{verb}: order {order} is part of a kit order — raise the whole kit with \
-             bench_raise_kit."
+            "{verb}: order {order} is part of a kit order — move the whole kit with \
+             bench_move kit_order or bench_raise_kit."
         ),
         BenchQueueError::NoSuchKitOrder { id } => {
             format!("{verb}: {band_label} has no kit order {id} on its bench queue.")
         }
+        BenchQueueError::KitCountAtOrBelowMade { made } => format!(
+            "{verb}: kit order {order} has already made {made} whole kit(s) - a count of {made} or \
+             fewer would finish it; remove the kit order to stop it."
+        ),
+        BenchQueueError::KitPartCountLocked => format!(
+            "{verb}: order {order} is part of a kit order - change the kit's count with \
+             bench_kit_count."
+        ),
+        BenchQueueError::ChiefsOrder => format!(
+            "{verb}: order {order} is the chief's, sized to the gear his jobs lack - queue an order \
+             of your own to make more."
+        ),
+        BenchQueueError::AutoOrder => format!(
+            "{verb}: order {order} was queued by the band's Auto switch, which sets its count - \
+             queue an order of your own to make more."
+        ),
         BenchQueueError::EmptyKitOrder => format!(
             "{verb}: a kit order needs at least one part with a count of {MIN_ORDER_COUNT} or \
              more."
@@ -7095,6 +7119,8 @@ enum BenchKitEdit {
     Remove,
     /// `bench_raise_kit … kit_order <id>`.
     Raise,
+    /// `bench_kit_count … kit_order <id> count <n>`.
+    Count(u32),
 }
 
 impl BenchKitEdit {
@@ -7102,6 +7128,7 @@ impl BenchKitEdit {
         match self {
             BenchKitEdit::Remove => "bench_remove_kit",
             BenchKitEdit::Raise => "bench_raise_kit",
+            BenchKitEdit::Count(_) => "bench_kit_count",
         }
     }
 }
@@ -7197,6 +7224,23 @@ fn handle_bench_kit_edit(
                     format!(
                         "status=applied action={verb} kit_order={kit_order} kit={kit_id} \
                          parts={parts} piles_returned={spent}"
+                    ),
+                )
+            }),
+            BenchKitEdit::Count(count) => bench.set_kit_count(kit_order, count).map(|finished| {
+                let ended: Vec<String> =
+                    finished.iter().map(|part| part.recipe_id.clone()).collect();
+                let piles = finished
+                    .iter()
+                    .filter(|part| !part.items.is_empty())
+                    .count();
+                returned = finished;
+                (
+                    format!("{}: the {kit_id} kit order is now x{count}", band.label),
+                    format!(
+                        "status=applied action={verb} kit_order={kit_order} kit={kit_id} \
+                         count={count} finished={} piles_returned={piles}",
+                        ended.join(",")
                     ),
                 )
             }),
@@ -7309,15 +7353,19 @@ fn handle_bench_queue_edit(
                 returned.push(removed);
                 text
             }),
-            BenchQueueEdit::Raise => bench.raise_order(index).map(|()| {
-                let recipe = bench.orders[index - core_sim::command_seam::ONE_ORDER]
-                    .recipe_id
-                    .clone();
-                (
-                    format!("{}: {recipe} moved up the bench queue", band.label),
-                    format!("status=applied action={verb} order={order} recipe={recipe}"),
-                )
-            }),
+            BenchQueueEdit::Raise => {
+                let recipe = bench
+                    .orders
+                    .get(index)
+                    .map(|raised| raised.recipe_id.clone())
+                    .unwrap_or_default();
+                bench.raise_order(index).map(|()| {
+                    (
+                        format!("{}: {recipe} moved up the bench queue", band.label),
+                        format!("status=applied action={verb} order={order} recipe={recipe}"),
+                    )
+                })
+            }
         }
     };
     return_set_aside(app, band.entity, returned);
@@ -7454,6 +7502,86 @@ fn handle_bench_priority(
         sentence,
         Some(format!(
             "status=applied action=bench_priority order={order} level={} band={band_id}",
+            priority.as_str()
+        )),
+    );
+}
+
+/// **MOVE ONE BENCH UNIT TO A PRIORITY GROUP AND A PLACE IN IT** -
+/// `bench_move <faction> <band> order <i>|kit_order <id> priority <level> place <k>`
+/// (`.claude/rules/core_sim/crafting.md` -> "Moving a unit").
+///
+/// A unit is a single order or a whole kit block; it takes the level and becomes the `k`-th unit of
+/// that group in rank order ([`BandBench::ranked`]). Refused by name: an unknown level, no such
+/// order or kit order, an `order` that is a kit part (move the kit). The stored queue is not sorted,
+/// piles and items in flight are untouched, and the band is restaffed as `bench_priority` does.
+fn handle_bench_move(
+    app: &mut bevy::prelude::App,
+    faction: FactionId,
+    band_id: u64,
+    target: sim_runtime::commands::BenchMoveTarget,
+    level: &str,
+    place: u32,
+) {
+    const VERB: &str = "bench_move";
+    let event_kind = CommandEventKind::Craft;
+    let Some(priority) = SourcePriority::from_token(level.trim().to_ascii_lowercase().as_str())
+    else {
+        emit_command_failure(
+            app,
+            event_kind,
+            faction,
+            format!(
+                "Unknown bench priority '{}' — expected {}, {} or {}.",
+                level.trim(),
+                SourcePriority::High.as_str(),
+                SourcePriority::Normal.as_str(),
+                SourcePriority::Low.as_str()
+            ),
+        );
+        return;
+    };
+    let Some(band) = select_starting_band(app, faction, Some(band_id), VERB, event_kind) else {
+        return;
+    };
+    let (moved, number) = match target {
+        sim_runtime::commands::BenchMoveTarget::Order(index) => (
+            band_bench_mut(app, band.entity).move_order(index as usize, priority, place as usize),
+            index,
+        ),
+        sim_runtime::commands::BenchMoveTarget::KitOrder(id) => (
+            band_bench_mut(app, band.entity).move_kit(id, priority, place as usize),
+            id,
+        ),
+    };
+    if let Err(error) = moved {
+        emit_command_failure(
+            app,
+            event_kind,
+            faction,
+            bench_queue_refusal(VERB, &band.label, number, error),
+        );
+        return;
+    }
+    restaff_and_reseed(app, band.entity);
+    let (what, key) = match target {
+        sim_runtime::commands::BenchMoveTarget::Order(_) => ("order", "order"),
+        sim_runtime::commands::BenchMoveTarget::KitOrder(_) => ("kit order", "kit_order"),
+    };
+    let tick = app.world.resource::<SimulationTick>().0;
+    push_band_event(
+        app,
+        tick,
+        event_kind,
+        faction,
+        band.id,
+        format!(
+            "{}: bench {what} {number} moved to {}",
+            band.label,
+            priority.as_str()
+        ),
+        Some(format!(
+            "status=applied action={VERB} {key}={number} level={} place={place} band={band_id}",
             priority.as_str()
         )),
     );
@@ -7818,6 +7946,9 @@ fn handle_bench_auto_skip(app: &mut bevy::prelude::App, faction: FactionId, band
                 }
                 AutoSkipRefusal::HeadNotAuto => {
                     "is waiting on an order you queued - remove it to move on"
+                }
+                AutoSkipRefusal::HeadIsChiefs => {
+                    "is waiting on the chief's order, sized to the gear his jobs lack - it cannot be skipped"
                 }
             };
             emit_command_failure(
@@ -9589,6 +9720,19 @@ fn command_from_payload(
             },
             level,
         }),
+        ProtoCommandPayload::BenchMove {
+            faction_id,
+            band_id,
+            target,
+            level,
+            place,
+        } => Some(Command::BenchMove {
+            faction: FactionId(faction_id),
+            band_id,
+            target,
+            level,
+            place,
+        }),
         ProtoCommandPayload::BenchPriority {
             faction_id,
             band_id,
@@ -9712,6 +9856,17 @@ fn command_from_payload(
             band_id: Some(band_id),
             kit_order,
             edit: BenchKitEdit::Remove,
+        }),
+        ProtoCommandPayload::BenchKitCount {
+            faction_id,
+            band_id,
+            kit_order,
+            count,
+        } => Some(Command::BenchKitEdit {
+            faction: FactionId(faction_id),
+            band_id: Some(band_id),
+            kit_order,
+            edit: BenchKitEdit::Count(count),
         }),
         ProtoCommandPayload::BenchRaiseKit {
             faction_id,
@@ -10372,6 +10527,7 @@ fn commanding_faction(command: &Command) -> Option<(FactionId, &'static str)> {
         Command::BandGoal { faction, .. } => Some((*faction, "band_goal")),
         Command::WorkPriority { faction, .. } => Some((*faction, "work_priority")),
         Command::BenchPriority { faction, .. } => Some((*faction, "bench_priority")),
+        Command::BenchMove { faction, .. } => Some((*faction, "bench_move")),
         Command::BenchAuto { faction, .. } => Some((*faction, "bench_auto")),
         Command::WarriorSettings { faction, .. } => Some((*faction, "warrior_settings")),
         Command::UnitOrder { faction, .. } => Some((*faction, "unit_order")),
@@ -11045,6 +11201,15 @@ fn apply_command(app: &mut bevy::prelude::App, command: Command) {
             level,
         } => {
             handle_bench_priority(app, faction, band_id, order, level);
+        }
+        Command::BenchMove {
+            faction,
+            band_id,
+            target,
+            level,
+            place,
+        } => {
+            handle_bench_move(app, faction, band_id, target, &level, place);
         }
         Command::BenchAuto {
             faction,
@@ -24611,8 +24776,14 @@ mod tests {
             &app,
             &format!("has already made {ALREADY_MADE}")
         ));
+        // First in Normal, a raise takes the order up to High; first in High, it is refused.
         handle_bench_queue_edit(&mut app, faction, None, HEAD, BenchQueueEdit::Raise);
-        assert!(craft_event_mentions(&app, "already being made"));
+        assert_eq!(
+            the_bench(&app, band).orders[HEAD as usize].priority,
+            SourcePriority::High
+        );
+        handle_bench_queue_edit(&mut app, faction, None, HEAD, BenchQueueEdit::Raise);
+        assert!(craft_event_mentions(&app, "first in High"));
         assert_eq!(
             the_bench(&app, band).orders[HEAD as usize].count,
             BENCH_TEST_ORDER,
@@ -24744,12 +24915,137 @@ mod tests {
 
         handle_bench_kit_edit(&mut app, faction, None, 1, BenchKitEdit::Raise);
         assert!(
-            craft_event_mentions(&app, "already being made"),
-            "the kit order is already at the head"
+            the_bench(&app, band)
+                .orders
+                .iter()
+                .all(|order| order.priority == SourcePriority::High),
+            "first in Normal, the kit order takes the next priority up"
+        );
+        handle_bench_kit_edit(&mut app, faction, None, 1, BenchKitEdit::Raise);
+        assert!(
+            craft_event_mentions(&app, "first in High"),
+            "the kit order is first in High"
         );
         handle_bench_kit_edit(&mut app, faction, None, 1, BenchKitEdit::Remove);
         let bench = the_bench(&app, band);
         assert!(bench.orders.is_empty() && bench.kit_orders.is_empty());
+    }
+
+    /// **`bench_kit_count` CHANGES THE WHOLE KIT AND SAYS WHY WHEN IT REFUSES; A SINGLE PART'S COUNT
+    /// IS REFUSED WITH A POINTER TO IT.**
+    #[test]
+    fn a_kit_count_changes_the_whole_kit_and_refuses_with_a_reason() {
+        const STALKING: &str = "big_game";
+        const KITS: u32 = 3;
+        const RAISED: u32 = 8;
+        const MADE: u32 = 2;
+        let mut app = build_test_app();
+        app.update();
+        let faction = FactionId(0);
+        let band = first_resident_band(&mut app);
+        handle_bench_enqueue_kit(
+            &mut app,
+            faction,
+            None,
+            STALKING,
+            KITS,
+            &ids(&[BENCH_IDLE_RECIPE, "spears"]),
+        );
+        assert_eq!(the_bench(&app, band).orders.len(), 2, "LIVENESS: queued");
+
+        handle_bench_kit_edit(&mut app, faction, None, 1, BenchKitEdit::Count(RAISED));
+        let bench = the_bench(&app, band);
+        assert!(bench.orders.iter().all(|order| order.count == RAISED));
+        assert_eq!(bench.kit_orders[0].kits, RAISED);
+
+        handle_bench_queue_edit(
+            &mut app,
+            faction,
+            None,
+            HEAD,
+            BenchQueueEdit::Count(RAISED + 1),
+        );
+        assert!(
+            craft_event_mentions(&app, "bench_kit_count"),
+            "a part's own count is refused, naming the kit verb"
+        );
+        assert_eq!(the_bench(&app, band).orders[0].count, RAISED);
+
+        handle_bench_kit_edit(&mut app, faction, None, 9, BenchKitEdit::Count(RAISED));
+        assert!(craft_event_mentions(&app, "no kit order 9"));
+        handle_bench_kit_edit(&mut app, faction, None, 1, BenchKitEdit::Count(0));
+        assert!(craft_event_mentions(&app, "at least"));
+        app.world.get_mut::<BandBench>(band).expect("bench").orders[0].made = MADE;
+        app.world.get_mut::<BandBench>(band).expect("bench").orders[1].made = MADE;
+        handle_bench_kit_edit(&mut app, faction, None, 1, BenchKitEdit::Count(MADE));
+        assert!(craft_event_mentions(&app, "would finish it"));
+        assert_eq!(the_bench(&app, band).kit_orders[0].kits, RAISED);
+    }
+
+    /// **`bench_move` PUTS A UNIT AT A LEVEL AND A PLACE, AND REFUSES BY NAME.**
+    #[test]
+    fn a_bench_move_places_a_unit_and_refuses_with_a_reason() {
+        use sim_runtime::commands::BenchMoveTarget::{KitOrder, Order};
+        const STALKING: &str = "big_game";
+        const KITS: u32 = 3;
+        let mut app = build_test_app();
+        app.update();
+        let faction = FactionId(0);
+        let band = first_resident_band(&mut app);
+        let band_id = app.world.get::<core_sim::BandId>(band).expect("band id").0;
+        handle_bench_enqueue(&mut app, faction, None, BENCH_IDLE_RECIPE, BENCH_TEST_ORDER);
+        handle_bench_enqueue_kit(
+            &mut app,
+            faction,
+            None,
+            STALKING,
+            KITS,
+            &ids(&[BENCH_IDLE_RECIPE, "spears"]),
+        );
+        let ranked = |app: &bevy::prelude::App| {
+            let bench = the_bench(app, band);
+            bench
+                .ranked()
+                .into_iter()
+                .map(|i| (bench.orders[i].kit_order, bench.orders[i].priority))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            ranked(&app).len(),
+            3,
+            "LIVENESS: a single and a two-part kit"
+        );
+
+        handle_bench_move(&mut app, faction, band_id, KitOrder(1), "HIGH", 0);
+        assert_eq!(
+            ranked(&app).iter().map(|(kit, _)| *kit).collect::<Vec<_>>(),
+            vec![1, 1, 0],
+            "the kit is first and whole"
+        );
+        assert!(the_bench(&app, band)
+            .orders
+            .iter()
+            .filter(|o| o.kit_order == 1)
+            .all(|o| o.priority == SourcePriority::High));
+        handle_bench_move(&mut app, faction, band_id, Order(0), "low", 5);
+        assert_eq!(
+            the_bench(&app, band)
+                .orders
+                .iter()
+                .find(|o| o.kit_order == 0)
+                .map(|o| o.priority),
+            Some(SourcePriority::Low)
+        );
+
+        for (target, level, needle) in [
+            (Order(99), "high", "no order 99"),
+            (KitOrder(9), "high", "no kit order 9"),
+            (Order(1), "high", "part of a kit order"),
+            (Order(0), "sideways", "Unknown bench priority"),
+        ] {
+            handle_bench_move(&mut app, faction, band_id, target, level, 0);
+            assert!(craft_event_mentions(&app, needle), "{needle}");
+        }
     }
 
     /// **QUEUEING AN ORDER RECORDS WHICH OF THE ITEM'S RECIPES THE BAND CHOSE — and emptying the

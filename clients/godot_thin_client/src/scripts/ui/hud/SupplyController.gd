@@ -13,7 +13,7 @@ const MODE_SEND := SupplyPlan.MODE_SEND
 
 ## `{verb, faction, ...}`: see `Main.format_supply_command`.
 signal command_requested(payload: Dictionary)
-## The orb's Craft button: open the crafting panel on this band (`Hud` relays to `CraftingPanelController.open_for`).
+## The orb's Craft button: open the Production overlay on this band (`Hud` relays to `ProductionController.launch`).
 signal craft_requested(band: Dictionary)
 
 const VERB_MOVE := "supply_move"
