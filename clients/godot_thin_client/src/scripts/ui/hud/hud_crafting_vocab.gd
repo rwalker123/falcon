@@ -176,6 +176,17 @@ const SUGGESTION_BENCH_TURNS_SAVED_KEY := "bench_turns_saved"
 const SUGGESTION_BENCH_BUILD_TURNS_KEY := "bench_build_turns"
 ## A DECLARED BUILD whose builders are short of the item (`buildToe` on the source row).
 const SOURCE_KIND_BUILD := "build"
+## A NEIGHBOUR'S REQUEST that this band's bench make the item for him (#1079): `asked_band` is the asker's durable
+## band id; `job`, `material` and the target keys are empty, so no reader may take it for a crew or a tile.
+const SOURCE_KIND_ASKED := "asked"
+const SOURCE_ASKED_BAND_KEY := "asked_band"
+## Every source asked: `Ashfell needs 3`, `Ashfell and 1 more need 5` (units = the sources' missing units, rounded up).
+const SUGGESTION_ASKED_ONE_FORMAT := "%s needs %d"
+const SUGGESTION_ASKED_MANY_FORMAT := "%s and %d more need %d"
+## An asked source's hover line: `Ashfell: 3 needed, 6 people going without` (`1 person` at one).
+const SUGGESTION_ASKED_SOURCE_FORMAT := "%s: %s needed, %s going without"
+const SUGGESTION_ASKED_PEOPLE_FORMAT := "%s people"
+const SUGGESTION_ASKED_PERSON := "1 person"
 ## `N builders, for <the build's site>` - a suggestion whose only shortage is a declared build.
 const SUGGESTION_BUILD_FORMAT := "%s builders, for %s"
 ## Its singular, for exactly one builder going without (`1 builder, for Tame Wild Boar`).
@@ -509,8 +520,27 @@ const SUGGESTION_TITLE_FORMAT := "%s ×%d"
 ## levy rows are owed; the panel only words it. `0` says nothing.
 const SUGGESTION_FOR_TRIBE_COUNT_KEY := "for_tribe_count"
 const ORDER_FOR_TRIBE_KEY := "for_tribe"
+## Why the chief queued a bench order (#1079): 0 the band's own need, 1 another band asked for it, 2 spares up to
+## his goal. A neighbour or spare order still at Low is worked by spare hands only.
+const ORDER_PURPOSE_KEY := "purpose"
+const ORDER_PURPOSE_OWN := 0
+const ORDER_PURPOSE_NEIGHBOUR := 1
+const ORDER_PURPOSE_SPARE := 2
+## The asking bands the order's owed units are made for: `[{band_id, units}]`, own demand and the tribe's first.
+const ORDER_FOR_BANDS_KEY := "for_bands"
+const ORDER_FOR_BAND_ID_KEY := "band_id"
+const ORDER_FOR_BAND_UNITS_KEY := "units"
+const FOR_BAND_MARK_FORMAT := "for %s"
+const FOR_BAND_MARK_MORE_FORMAT := "for %s +%d"
+## One line per band on the mark's hover: `2 for Ashfell`.
+const FOR_BAND_TIP_LINE_FORMAT := "%d for %s"
+const SPARE_MARK := "spare"
+const SPARE_MARK_TIP := "Extra kit up to the chief's goal. Only crafters with nothing else to do make it."
+const LOW_ONLY_SPARE_HANDS_TIP := "Only crafters with nothing else to do make it."
 const FOR_TRIBE_ALL_MARK := " — for the tribe"
 const FOR_TRIBE_PART_MARK_FORMAT := " — %d for the tribe"
+## The dash that leads a mark on the name's line; on its own second line the mark starts without it.
+const MARK_LEADER := " — "
 const FOR_TRIBE_MARK_FONT_SIZE := 12
 const FOR_TRIBE_MARK_SEPARATION := 0
 

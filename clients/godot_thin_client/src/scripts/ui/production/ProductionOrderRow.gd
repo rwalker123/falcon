@@ -118,7 +118,7 @@ static func action_width(level: int) -> float:
 ## The closed row. `on_press` (invalid = a row that does not open) is called when the row, not one of its buttons,
 ## is pressed. A spec with `part` true is a part of a kit: the WHOLE row shifts right by `ROW_PART_INDENT`, taken
 ## out of the name column, with a guide line down the left.
-static func line(spec: Dictionary, level: int, on_press: Callable) -> Control:
+static func line(spec: Dictionary, level: int, on_press: Callable, row_width: float = 0.0) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", separation(level))
 	row.custom_minimum_size.y = HudProductionVocab.ORDER_ROW_HEIGHT
@@ -132,11 +132,12 @@ static func line(spec: Dictionary, level: int, on_press: Callable) -> Control:
 	row.add_child(_dot(spec.get("dot", &"")))
 	if has_icon(level):
 		row.add_child(_icon(spec.get("icon", null)))
-	row.add_child(_name(spec, level, part))
+	var plan := _plan(spec, level, part, row_width)
+	row.add_child(_name(spec, level, part, plan))
 	if has_bar(level):
 		row.add_child(_bar(spec))
 	row.add_child(_count(spec))
-	row.add_child(_status(spec))
+	row.add_child(_status(spec, bool(plan["stack_status"])))
 	if spec.has("action"):
 		var slot := _slot(HudProductionVocab.CELL_UP, action_width(level), spec["action"])
 		row.add_child(slot)
@@ -147,8 +148,15 @@ static func line(spec: Dictionary, level: int, on_press: Callable) -> Control:
 	if dim < 1.0:
 		row.modulate.a = dim
 	var shown: Control = row
+	if bool(plan["stack_marks"]) or bool(plan["stack_status"]):
+		var stacked := VBoxContainer.new()
+		stacked.add_theme_constant_override("separation", 0)
+		stacked.mouse_filter = Control.MOUSE_FILTER_PASS
+		stacked.add_child(row)
+		stacked.add_child(_second_line(spec, level, part, plan))
+		shown = stacked
 	if on_press.is_valid():
-		shown = ProductionWidgets.hover_row(row, on_press)
+		shown = ProductionWidgets.hover_row(shown, on_press)
 		shown.tooltip_text = String(spec.get("row_tip", ""))
 		if grip != null:
 			shown.mouse_entered.connect(func() -> void: grip.set_lit(true))
@@ -237,7 +245,7 @@ static func _icon(texture: Variant) -> Control:
 	return _slot(HudProductionVocab.CELL_ICON, HudProductionVocab.ROW_ICON_SIZE, art)
 
 ## The name and its chips, clipped to a fixed column.
-static func _name(spec: Dictionary, level: int, part: bool) -> Control:
+static func _name(spec: Dictionary, level: int, part: bool, plan: Dictionary) -> Control:
 	var cell := Control.new()
 	# A part's indent is taken out of the name column, so every column after it stays where it is.
 	var width := name_width(level) - (HudProductionVocab.ROW_PART_INDENT if part else 0.0)
@@ -261,6 +269,8 @@ static func _name(spec: Dictionary, level: int, part: bool) -> Control:
 	words.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	words.mouse_filter = Control.MOUSE_FILTER_PASS
 	words.tooltip_text = String(spec.get("name_tip", ""))
+	if words.tooltip_text == "" and bool(plan["name_trimmed"]):
+		words.tooltip_text = words.text
 	if bool(spec.get("open", false)):
 		# The open row's name reads heavier.
 		var heavy := FontVariation.new()
@@ -268,9 +278,10 @@ static func _name(spec: Dictionary, level: int, part: bool) -> Control:
 		heavy.variation_embolden = HudProductionVocab.ROW_OPEN_EMBOLDEN
 		words.add_theme_font_override("font", heavy)
 	inner.add_child(words)
-	for chip in spec.get("chips", []):
-		(chip as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		inner.add_child(chip)
+	if not bool(plan["stack_marks"]):
+		for chip in spec.get("chips", []):
+			(chip as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			inner.add_child(chip)
 	cell.add_child(inner)
 	return cell
 
@@ -312,8 +323,8 @@ static func _count(spec: Dictionary) -> Control:
 	return slot
 
 ## The status text: takes what the fixed columns leave, trimmed with an ellipsis, in full on the hover.
-static func _status(spec: Dictionary) -> Control:
-	var words := ProductionWidgets.label(String(spec.get("status", "")), HudProductionVocab.SMALL_FONT_SIZE,
+static func _status(spec: Dictionary, stacked: bool = false) -> Control:
+	var words := ProductionWidgets.label("" if stacked else String(spec.get("status", "")), HudProductionVocab.SMALL_FONT_SIZE,
 		spec.get("status_ink", HudStyle.INK_DIM))
 	words.clip_text = true
 	words.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -325,6 +336,94 @@ static func _status(spec: Dictionary) -> Control:
 	words.tooltip_text = String(spec.get("status_tip", spec.get("status", "")))
 	words.set_meta(HudProductionVocab.ROW_CELL_META, HudProductionVocab.CELL_STATUS)
 	return words
+
+# ---- the second line ---------------------------------------------------------------------------------------------
+
+## The width a control asks for once it is in the tree, the control kept (unlike `_measured_in_tree`).
+static func _asked_width(node: Control) -> float:
+	var root := (Engine.get_main_loop() as SceneTree).root
+	root.add_child(node)
+	var asked := node.get_combined_minimum_size().x
+	root.remove_child(node)
+	return asked
+
+static func _words_width(text: String, font_size: int) -> float:
+	var probe := ProductionWidgets.label(text, font_size, HudStyle.INK)
+	var asked := _measured_in_tree(probe).x
+	return asked
+
+## **WHERE THE MARKS AND A LONG CONSEQUENCE GO**, decided by measured text. An item's name is never trimmed or pushed out
+## by its marks: when the name and every chip fit the name column they stay on its line; when they do not, ALL the chips
+## go on a second line under the name. A spec with `status_stack` (Make next) whose consequence is wider than the status
+## room (`row_width` minus the other columns; `0` = unknown) moves it there too.
+## `{stack_marks, stack_status, name_trimmed}`.
+static func _plan(spec: Dictionary, level: int, part: bool, row_width: float) -> Dictionary:
+	var width := name_width(level) - (HudProductionVocab.ROW_PART_INDENT if part else 0.0)
+	var name_text := String(spec.get("name", ""))
+	var name_w := _words_width(name_text, HudProductionVocab.BODY_FONT_SIZE)
+	var chips: Array = spec.get("chips", [])
+	var stack_marks := false
+	if not chips.is_empty():
+		var used := name_w
+		for chip in chips:
+			used += _asked_width(chip as Control) + float(separation(level))
+		stack_marks = used > width
+	var stack_status := false
+	var status_text := String(spec.get("status", ""))
+	if bool(spec.get("status_stack", false)) and row_width > 0.0 and status_text != "":
+		var room := row_width - min_width(level) + status_min(level)
+		stack_status = _words_width(status_text, HudProductionVocab.SMALL_FONT_SIZE) > room
+	return {"stack_marks": stack_marks, "stack_status": stack_status,
+		"name_trimmed": stack_marks or name_w > width}
+
+## The cells ahead of the name, as one width: the second line starts at the name's left edge.
+static func _lead_width(level: int, part: bool) -> float:
+	var widths: Array[float] = [HudProductionVocab.ROW_GRIP_WIDTH]
+	if part:
+		widths.append(HudProductionVocab.ROW_PART_INDENT - float(separation(level)))
+	widths.append(HudProductionVocab.ROW_CARET_WIDTH)
+	widths.append(HudProductionVocab.STATE_DOT_SIZE)
+	if has_icon(level):
+		widths.append(HudProductionVocab.ROW_ICON_SIZE)
+	var total := 0.0
+	for width in widths:
+		total += width
+	return total + float(widths.size()) * float(separation(level))
+
+## Under the name, from its left edge to the row's buttons: the chips, then (Make next) the consequence. A flow, so a
+## line too long for the room wraps instead of running over the buttons.
+static func _second_line(spec: Dictionary, level: int, part: bool, plan: Dictionary) -> Control:
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 0)
+	line.mouse_filter = Control.MOUSE_FILTER_PASS
+	line.set_meta(HudProductionVocab.ROW_CELL_META, HudProductionVocab.CELL_MARKS)
+	line.add_child(_gap(_lead_width(level, part)))
+	var flow := HFlowContainer.new()
+	flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	flow.add_theme_constant_override("h_separation", separation(level))
+	flow.add_theme_constant_override("v_separation", 0)
+	flow.mouse_filter = Control.MOUSE_FILTER_PASS
+	if bool(plan["stack_marks"]):
+		for chip in spec.get("chips", []):
+			if chip is Label and (chip as Label).text.begins_with(HudCraftingVocab.MARK_LEADER):
+				(chip as Label).text = (chip as Label).text.substr(HudCraftingVocab.MARK_LEADER.length())
+			(chip as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			flow.add_child(chip)
+	if bool(plan["stack_status"]):
+		var words := ProductionWidgets.label(String(spec.get("status", "")), HudProductionVocab.SMALL_FONT_SIZE,
+			spec.get("status_ink", HudStyle.INK_DIM))
+		words.tooltip_text = String(spec.get("status_tip", spec.get("status", "")))
+		words.mouse_filter = Control.MOUSE_FILTER_PASS
+		flow.add_child(words)
+	line.add_child(flow)
+	line.add_child(_gap(action_width(level) + float(separation(level))))
+	return line
+
+static func _gap(width: float) -> Control:
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(width, 0.0)
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return gap
 
 # ---- the words an order's status column carries ----------------------------------------------------------------
 

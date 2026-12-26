@@ -292,7 +292,7 @@ fn fill_idle_bench(
 }
 
 /// **THE CHIEF'S GEAR ORDER FOR ONE ITEM** - the bench order for `item` (made by `recipe_id`) sized by the chief's
-/// [`GearSizing`] (his people's need, a neighbour's request, or spare kit to his goal), queued as an auto order tagged
+/// [`GearSizing`](crate::staffing::GearSizing) (his people's need, a neighbour's request, or spare kit to his goal), queued as an auto order tagged
 /// `by_chief` (the only caller is the chief): no order on the item's row queues one for the sized units; an
 /// auto order that is no kit part is sized to owe exactly them (grown or cut, never under its items in flight); a player's
 /// order or a kit part is left alone (the row is theirs, as in [`auto_pick`]). A row holding both a player's order and an
@@ -535,7 +535,7 @@ fn band_take_gear(
 
 /// **THE UNITS OF EACH KIT ITEM A CHIEF BAND'S JOBS LACK, BEFORE ANY NETTING** (#1079, part D): per
 /// item, the larger of the chief's own committed lack ([`crate::staffing::chief_committed_gear_lacks`])
-/// and the whole shortfall of the winning suggestion lines ([`TribeDemand::total`], struck before the
+/// and the whole shortfall of the winning suggestion lines ([`TribeDemand::total`](crate::craft_suggestions::TribeDemand::total), struck before the
 /// queue or a neighbour's spare nets it), less what his bench already has in flight. By construction
 /// this is what the spare-netting of the bench side can withhold, so anything withheld is asked of the
 /// neighbours next pass.

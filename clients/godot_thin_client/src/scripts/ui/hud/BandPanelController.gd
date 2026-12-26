@@ -8807,6 +8807,7 @@ func _stores_callbacks() -> Dictionary:
         "send": func(band: Dictionary) -> void: _supply.open_sheet(band, SupplyController.MODE_SEND, ""),
         "goal": func(band: Dictionary, good: String, value: int) -> void: _supply.send_goal(band, good, value),
         "moved": func(band: Dictionary) -> Array: return _supply.moved_this_turn(band),
+        "band_name": func(band_id: int) -> String: return _supply.band_name_of(band_id),
     }
 
 var _supply: SupplyController = null

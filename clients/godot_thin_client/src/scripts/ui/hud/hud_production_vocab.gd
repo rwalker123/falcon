@@ -384,6 +384,8 @@ const CELL_CARET := "caret"
 const CELL_GUIDE := "guide"
 const CELL_ICON := "icon"
 const CELL_STATUS := "status"
+## The second line under a row's name: its marks, and a Make next consequence too long for the status column.
+const CELL_MARKS := "marks"
 const CELL_UP := "up"
 const CELL_REMOVE := "remove"
 const CELL_COUNT := "count"

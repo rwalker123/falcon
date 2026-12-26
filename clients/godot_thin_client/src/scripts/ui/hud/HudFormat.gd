@@ -88,6 +88,8 @@ static func expedition_mission_mark(mission: String) -> String:
 ## tell instead of a blank row. The `#` is deliberate: this is an id, so it stays put when another
 ## band dies, unlike the positional "Band 2" this replaced.
 const BAND_ID_FALLBACK_NAME_FORMAT := "Band #%d"
+## What a durable band id that resolves to no band the client holds reads as (a maker, an asker).
+const ANOTHER_BAND_NAME := "another band"
 ## The band's hex coordinates in the Band/City panel HEADER, beside its stage word — the header's
 ## other word is `band_name` below, so the pair lives together. Coordinates are the
 ## band's IDENTITY ("which one am I looking at"), not a vital, which is why they read as a bare
@@ -232,6 +234,15 @@ static func food_module_label(module_key: String) -> String:
 ##
 ## An empty `name` falls back to `BAND_ID_FALLBACK_NAME_FORMAT` — see its own comment for why that
 ## is unreachable from a real snapshot.
+## THE ONE ID-TO-NAME RESOLVER (#1079): the display name of the band whose durable `band_id` is `band_id` among
+## `bands`, else `ANOTHER_BAND_NAME`. Stores (maker) and Production (asker) both read it.
+static func band_name_for_id(bands: Array, band_id: int) -> String:
+    for band in bands:
+        if band is Dictionary and int((band as Dictionary).get("band_id", HudConst.NO_BAND_ID)) == band_id \
+                and band_id != HudConst.NO_BAND_ID:
+            return band_name(band as Dictionary)
+    return ANOTHER_BAND_NAME
+
 static func band_name(entry: Dictionary) -> String:
     var name := String(entry.get("name", "")).strip_edges()
     if name == "":
