@@ -650,6 +650,9 @@ const ZOOM_BUTTON_STEP := 0.5
 # rather than degenerating into a near-zero step.
 const ZOOM_RUNG_EPSILON := 0.001
 const KEYBOARD_ZOOM_SPEED := 0.8
+# Zoom per unit of a swipe's delta, when a swipe zooms. Godot scales macOS scroll points by 0.03, so one unit is about
+# 33 points of finger travel.
+const SWIPE_ZOOM_STEP := 0.1
 const KEYBOARD_PAN_SPEED := 600.0
 # The smallest interface scale this node will take the reciprocal of. `ClientSettings` clamps the
 # setting to a far higher UI_SCALE_MIN, so this is the guard for a hand-edited config file only —
@@ -2698,8 +2701,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				queue_redraw()
 	elif event is InputEventPanGesture:
 		var gesture: InputEventPanGesture = event
-		if gesture.alt_pressed:
-			return
+		# Option (Alt) does whichever of the two the setting did not choose.
+		if ClientSettings.swipe_zooms != gesture.alt_pressed:
+			# Swiping the way that scrolls a page up zooms in, as wheel-up does.
+			_apply_zoom(-gesture.delta.y * SWIPE_ZOOM_STEP * ClientSettings.zoom_speed_multiplier, get_local_mouse_position())
+		else:
 		_apply_pan(-gesture.delta * ClientSettings.pan_speed_multiplier)
 		_mark_input_handled()
 	elif event is InputEventMagnifyGesture:

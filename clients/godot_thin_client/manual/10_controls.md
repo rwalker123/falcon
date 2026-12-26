@@ -11,8 +11,11 @@ Keys do nothing while you are typing in a text field or while the menu is open, 
 | Mouse wheel | Zoom at the cursor |
 | Right or middle drag | Pan |
 | Trackpad | Two-finger swipe to pan, pinch to zoom |
+| Magic Mouse | Swipe to pan, Option + swipe to zoom |
 | Click the minimap | Jump there |
 | C | Fit the map |
+
+To make a swipe zoom, set **Swipe on the map** to Zoom in **Options**. Option + swipe then pans. On Windows and Linux the key is Alt.
 
 ## Selecting on the map
 

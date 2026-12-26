@@ -555,6 +555,9 @@ const ROAD_REMOTENESS_AT_HOME := 1.0
 # pixel is far tighter than any zoom step (the smallest, MOUSE_ZOOM_STEP, moves the radius by ~0.2 ×
 # base) yet immune to float drift.
 const MAX_ZOOM_RADIUS_EPSILON := 0.01
+## The swipe probe: a zoom with room either side, and a swipe toward "zoom in" that also has a sideways part to pan by.
+const SWIPE_PROBE_ZOOM := 3.0
+const SWIPE_PROBE_DELTA := Vector2(4.0, -4.0)
 
 # The zoom-rail LADDER guard (`_assert_zoom_ladder`), in RUNGS above MIN_ZOOM_FACTOR so the probes
 # follow ZOOM_BUTTON_STEP rather than restating it. The on-rung probe sits clear of both limits, so
@@ -2216,6 +2219,7 @@ func _ready() -> void:
 	await _save("map_max_zoom")
 
 	_assert_zoom_ladder()
+	_assert_swipe()
 
 	await _overlay_picker_state()
 	await _ready_for_improvement_state()
@@ -3195,6 +3199,32 @@ func _assert_zoom_ladder() -> void:
 		_map.zoom_step(1)
 		walk.append("%.1f" % _map.zoom_factor)
 	print("map_preview: zoom ladder = ", " → ".join(walk))
+
+## **A SWIPE PANS OR ZOOMS BY THE PLAYER'S SETTING, AND OPTION DOES THE OTHER**: all four combinations, driven as real
+## gestures. SAVES NO PNG. Assigns the settings MEMBER, since the setter writes the developer's own file.
+func _assert_swipe() -> void:
+	var zoom_before: float = _map.zoom_factor
+	var swipe_before: bool = ClientSettings.swipe_zooms
+	# Swipe zooms?, Option held?, and whether that swipe should zoom.
+	for row in [[false, false, false], [false, true, true], [true, false, true], [true, true, false]]:
+		var label := "swipe %s%s" % ["zooms" if row[0] else "pans", " with Option" if row[1] else ""]
+		_map.set_zoom_factor(SWIPE_PROBE_ZOOM)
+		ClientSettings.swipe_zooms = row[0]
+		var pan: Vector2 = _map.pan_offset
+		_swipe(SWIPE_PROBE_DELTA, row[1])
+		_assert_map(label + ": zooms", (_map.zoom_factor > SWIPE_PROBE_ZOOM) == row[2])
+		_assert_map(label + ": pans", row[2] or not _map.pan_offset.is_equal_approx(pan))
+		if row[2]:
+			_swipe(-SWIPE_PROBE_DELTA, row[1])
+			_assert_map(label + ": swiping back returns", is_equal_approx(_map.zoom_factor, SWIPE_PROBE_ZOOM))
+	ClientSettings.swipe_zooms = swipe_before
+	_map.set_zoom_factor(zoom_before)
+
+func _swipe(delta: Vector2, option: bool) -> void:
+	var swipe := InputEventPanGesture.new()
+	swipe.delta = delta
+	swipe.alt_pressed = option
+	_map._unhandled_input(swipe)
 
 ## **THE SELECTION OUTLINE IS STAMPED WHERE THE CLICK LANDED**, on a wrapping map as much as a flat
 ## one. It SAVES NO PNG (the frame set stays a bit-identity reference) and could not usefully be one

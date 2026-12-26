@@ -291,6 +291,20 @@ and `map_routes` are non-wrapping fixtures, so they show the refactor changed no
 the seam behaviour at all. The seam probe that had pixels behind it drove the herd-trail
 breadcrumb and went with it, so no seam claim about this helper has pixels behind it.
 
+## A SWIPE PANS OR ZOOMS BY A SETTING, AND OPTION DOES THE OTHER
+
+macOS reports a Magic Mouse swipe and a two-finger trackpad swipe as the same `InputEventPanGesture`,
+so the map cannot tell the devices apart, and a Magic Mouse has neither a wheel nor a pinch. What a
+swipe does is therefore the player's choice: `ClientSettings.swipe_zooms` (`[map] swipe_zooms`, default
+false = pan), picked in the Options pane's **Swipe on the map** row. Option (`alt_pressed`) does whichever
+one the setting did not choose, so both are always reachable.
+
+A zooming swipe reads only the vertical part, zooms at the cursor, follows the wheel's direction
+(`delta.y` is negative where the wheel would report up) and is scaled by the zoom-speed slider.
+`SWIPE_ZOOM_STEP` is per unit of gesture delta, and Godot multiplies macOS scroll points by 0.03 before
+they arrive, so one unit is about 33 points of finger travel. `map_preview`'s `_assert_swipe` drives all
+four combinations.
+
 ## A POINTER-DRIVEN NAVIGATION INPUT IS DECLINED WHERE A CONTROL CLAIMS THE PIXEL
 
 **The GUI pass stops a press for the map and stops a scroll for nobody.** Measured in Godot 4.7 by
