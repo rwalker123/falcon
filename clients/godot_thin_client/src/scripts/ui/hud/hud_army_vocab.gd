@@ -53,6 +53,7 @@ const NO_BATTLE := 0
 const STATUS_HOME := "home"
 const STATUS_MARCHING := "marching"
 const STATUS_ARRIVED := "arrived"
+const STATUS_HOLDING := "holding"
 const STATUS_ENGAGED := "engaged"
 const STATUS_AWAITING_VICTORY := "awaiting_victory"
 const STATUS_RETURNING := "returning"
@@ -123,12 +124,16 @@ const VERB_MOVE := "move"
 const VERB_MARCH := "march"
 const VERB_RECALL := "recall"
 const VERB_VICTORY := "victory"
+## A unit holding a source: `raze`, or `take band=<id>` (#844).
+const VERB_SOURCE := "source"
+const PAYLOAD_SOURCE := "source"
+const PAYLOAD_SOURCE_ORDER := "source_order"
 ## `unit_attack <faction> <unit> <enemy_unit>`: send a unit at a SIGHTED army (a chase, not a march on a band).
 const VERB_ATTACK := "attack"
 ## `unit_station <faction> <unit> <band>`: a unit (any size) goes to stand at a member band of its guard's tribe.
 const VERB_STATION := "station"
 const VERBS := [VERB_NEW, VERB_WAR_PARTY, VERB_RESIZE, VERB_DISBAND, VERB_RENAME, VERB_ORDERS, VERB_REQUEST, VERB_MOVE,
-	VERB_MARCH, VERB_RECALL, VERB_VICTORY, VERB_ATTACK, VERB_STATION]
+	VERB_MARCH, VERB_RECALL, VERB_VICTORY, VERB_ATTACK, VERB_STATION, VERB_SOURCE]
 
 ## The four victory orders, in the order the buttons are drawn; the word is the command's own.
 const VICTORY_RAID := "raid"
@@ -773,6 +778,10 @@ static func is_away(unit: Dictionary) -> bool:
 	var status := String(unit.get(UNIT_STATUS_KEY, STATUS_HOME))
 	return status != STATUS_HOME and status != ""
 
+## Whether the unit's march (or hold) is aimed at a SOURCE (a tile or a herd) rather than a band (#844).
+static func has_target_source(unit: Dictionary) -> bool:
+	return int(Dictionary(unit.get("target_source", {})).get("kind", 0)) != 0
+
 ## The unit's target, named: the wire name when the people knew it, else `Band <id>`.
 static func target_label(unit: Dictionary) -> String:
 	var named := String(unit.get(UNIT_TARGET_NAME_KEY, "")).strip_edges()
@@ -789,9 +798,13 @@ static func status_line(unit: Dictionary, home_name: String = "") -> String:
 	match status:
 		STATUS_HOME, "":
 			return at_home_text(home_name)
+		STATUS_HOLDING:
+			return HudWarnVocab.STATUS_HOLDING_FORMAT % HudWarnVocab.source_words(Dictionary(unit.get("target_source", {})))
 		STATUS_MARCHING:
 			if int(unit.get(UNIT_TARGET_UNIT_KEY, 0)) != 0:
 				return STATUS_CHASING_FORMAT % target_label(unit)
+			if has_target_source(unit):
+				return HudWarnVocab.STATUS_MARCHING_ON_FORMAT % HudWarnVocab.source_words(Dictionary(unit.get("target_source", {})))
 			return STATUS_MARCHING_FORMAT % target_label(unit)
 		STATUS_ARRIVED:
 			return STATUS_ARRIVED_FORMAT % target_label(unit)
@@ -815,6 +828,8 @@ static func status_tag(unit: Dictionary, home_name: String = "") -> String:
 	match status:
 		STATUS_HOME, "":
 			return at_home_text(home_name)
+		STATUS_HOLDING:
+			return HudWarnVocab.TAG_HOLDING
 		STATUS_MARCHING:
 			return STATUS_TAG_MARCHING
 		STATUS_ARRIVED:

@@ -42,7 +42,7 @@ static func people(band_labor: HudBandLaborState, policy: Dictionary) -> Array[i
 
 ## What the block is built from, so a refresh that changes none of it touches nothing.
 static func signature(band_labor: HudBandLaborState, policy: Dictionary) -> Array:
-	return [band_labor.goodwill(), band_labor.treaties(), policy.get("hospitality", true),
+	return [band_labor.goodwill(), band_labor.treaties(), band_labor.warn_off().section(), policy.get("hospitality", true),
 		policy.get("hospitality_overrides", []), band_labor.foreign_factions(), band_labor.remembered_factions(),
 		band_labor.current_turn()]
 
@@ -107,6 +107,13 @@ static func _build_row(faction: int, band_labor: HudBandLaborState, policy: Dict
 	if word_line != null:
 		row.add_child(word_line)
 
+	var warn := band_labor.warn_off()
+	var hostility := warn.hostility_with(faction)
+	if not hostility.is_empty():
+		row.add_child(_hostile_line(hostility))
+	for line in _promise_lines(warn, faction, band_labor):
+		row.add_child(line)
+
 	var terms_text := HudDealingsVocab.TREATY_NONE
 	var terms_tip := HudDealingsVocab.TREATY_NONE
 	var terms_ink := HudStyle.INK_FAINT
@@ -119,7 +126,7 @@ static func _build_row(faction: int, band_labor: HudBandLaborState, policy: Dict
 	HudWidgets.set_label_tooltip(second, terms_tip)
 	row.add_child(second)
 	row.add_child(_build_strip(faction, not treaty.is_empty(),
-		hospitality_state(faction, band_labor, policy), actions))
+		hospitality_state(faction, band_labor, policy), actions, not hostility.is_empty()))
 	return row
 
 ## One regard cell (`They: friendly`), or `null` where the sim published no row or no cuts. The hover
@@ -203,7 +210,7 @@ static func _word_ink(word: String) -> Color:
 ## `Propose a treaty · End treaty · Welcome`. End treaty exists only where a treaty is in force;
 ## each link is greyed (never hidden) where its Callable is missing.
 static func _build_strip(faction: int, has_treaty: bool, hospitality: Dictionary,
-		actions: Dictionary) -> HBoxContainer:
+		actions: Dictionary, hostile: bool = false) -> HBoxContainer:
 	var strip := HBoxContainer.new()
 	strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	strip.add_theme_constant_override("separation", HudWorkVocab.ZONE_HEAD_SEPARATION)
@@ -211,6 +218,10 @@ static func _build_strip(faction: int, has_treaty: bool, hospitality: Dictionary
 	var entries: Array[Dictionary] = [{
 		"id": HudDealingsVocab.PEOPLE_ACTION_PROPOSE, "text": HudDealingsVocab.TREATY_PROPOSE_LABEL,
 		"tip": HudDealingsVocab.TREATY_PROPOSE_TOOLTIP, "ink": HudStyle.SIGNAL, "args": [faction]}]
+	if hostile:
+		# At war a treaty cannot be proposed; the way out is peace.
+		entries[0] = {"id": HudDealingsVocab.PEOPLE_ACTION_OFFER_PEACE, "text": HudWarnVocab.OFFER_PEACE_LABEL,
+			"tip": HudWarnVocab.OFFER_PEACE_TIP, "ink": HudStyle.SIGNAL, "args": [faction]}
 	if has_treaty:
 		entries.append({"id": HudDealingsVocab.PEOPLE_ACTION_END, "text": HudDealingsVocab.TREATY_END_LABEL,
 			"tip": HudDealingsVocab.TREATY_END_TOOLTIP, "ink": HudStyle.DANGER, "args": [faction]})
@@ -231,6 +242,40 @@ static func _build_strip(faction: int, has_treaty: bool, hospitality: Dictionary
 		link.disabled = not callback.is_valid()
 		strip.add_child(link)
 	return strip
+
+## `Hostile since turn N · they attacked first`, in danger ink, with the war leader on the hover when named.
+static func _hostile_line(hostility: Dictionary) -> Label:
+	var who := HudWarnVocab.HOSTILE_WHO_US if int(hostility.get("started_by", -1)) == HudConst.PLAYER_FACTION_ID \
+		else HudWarnVocab.HOSTILE_WHO_THEM
+	var line := _line_label(HudWarnVocab.HOSTILE_FORMAT % [int(hostility.get("since_turn", 0)), who],
+		HudStyle.DANGER, HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
+	var tip := HudWarnVocab.HOSTILE_TIP
+	var leader := String(hostility.get("war_leader", ""))
+	if leader != "":
+		tip = HudWarnVocab.HOSTILE_WAR_LEADER_FORMAT % leader + "\n" + tip
+	HudWidgets.set_label_tooltip(line, tip)
+	return line
+
+## One line per promise and contract between us and `faction`, in the words of the brief.
+static func _promise_lines(warn: WarnOffState, faction: int, band_labor: HudBandLaborState) -> Array:
+	var out: Array = []
+	var us := HudConst.PLAYER_FACTION_ID
+	var held := warn.dealings_with(us, faction)
+	for row in held["promises"]:
+		var noun := HudWarnVocab.source_noun(Dictionary(row.get("source", {})))
+		var text := (HudWarnVocab.PROMISE_OURS_FORMAT if int(row.get("promiser", -1)) == us \
+			else HudWarnVocab.PROMISE_THEIRS_FORMAT) % noun
+		out.append(_line_label(text, HudStyle.INK_DIM, HudWorkVocab.ALLOC_SECTION_FONT_SIZE))
+	for row in held["contracts"]:
+		var noun2 := HudWarnVocab.source_noun(Dictionary(row.get("source", {})))
+		var left := HudWarnVocab.PAYMENT_ON_ITS_WAY
+		if String(row.get("state", "")) == HudWarnVocab.CONTRACT_RUNNING:
+			left = HudWarnVocab.turns_left_words(maxi(0, int(row.get("ends_turn", 0)) - band_labor.current_turn()))
+		var goods := HudDealingsVocab.goods_text(Dictionary(row.get("goods", {})))
+		var format := HudWarnVocab.CONTRACT_WE_PAY_FORMAT if int(row.get("payer", -1)) == us \
+			else HudWarnVocab.CONTRACT_THEY_PAY_FORMAT
+		out.append(_line_label(format % [goods, noun2, left], HudStyle.INK_DIM, HudWorkVocab.ALLOC_SECTION_FONT_SIZE))
+	return out
 
 static func _hospitality_tooltip(source: String) -> String:
 	match source:

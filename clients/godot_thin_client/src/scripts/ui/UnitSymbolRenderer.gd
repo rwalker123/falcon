@@ -294,7 +294,7 @@ static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles:
 			SPEC_COMMAND: not ArmyTree.children_of(army, id).is_empty(),
 			SPEC_BROKEN: bool(unit.get("routed", false)),
 			SPEC_ENGAGED: int(unit.get(HudArmyVocab.UNIT_BATTLE_KEY, 0)) != 0,
-			SPEC_OUT_OF_SUPPLY: (status == HudArmyVocab.STATUS_MARCHING or status == HudArmyVocab.STATUS_ARRIVED)
+			SPEC_OUT_OF_SUPPLY: (status == HudArmyVocab.STATUS_MARCHING or status == HudArmyVocab.STATUS_ARRIVED or status == HudArmyVocab.STATUS_HOLDING)
 				and not bool(unit.get("in_supply", true)),
 			SPEC_IN_SIGHT: true,
 			SPEC_TURNS_AGO: 0,

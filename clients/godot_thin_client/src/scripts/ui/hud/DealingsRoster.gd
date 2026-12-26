@@ -38,8 +38,10 @@ static func direction_of(dealing: Dictionary, band_id: int) -> int:
 		return DIRECTION_INCOMING
 	return DIRECTION_OUTGOING
 
+## A dealing that waits on the PEOPLES tab, never the Trade tab: a treaty proposal, a demand to leave, a
+## stay offer or an offer of peace (`HudWarnVocab.NON_TRADE_KINDS`).
 static func is_treaty(dealing: Dictionary) -> bool:
-	return String(dealing.get("kind", "")) == HudDealingsVocab.KIND_TREATY_PROPOSAL
+	return HudWarnVocab.NON_TRADE_KINDS.has(String(dealing.get("kind", "")))
 
 ## A gift: an offer-kind dealing the sender made with no return in mind (`terms == gift`). It is read as
 ## a gift and accepted bare, like a reply -- there is nothing to name back.
@@ -367,6 +369,20 @@ static func what_text(dealing: Dictionary, direction: int, band_id: int,
 		var terms := HudDealingsVocab.terms_text(Dictionary(dealing.get("treaty", {})))
 		return (HudDealingsVocab.TREATY_IN_FORMAT if incoming \
 			else HudDealingsVocab.TREATY_OUT_FORMAT) % terms
+	if kind == HudWarnVocab.KIND_DEMAND:
+		var noun := HudWarnVocab.source_noun(Dictionary(dealing.get("source", {})))
+		return (HudWarnVocab.ANSWER_DEMAND_FORMAT if incoming else HudWarnVocab.OUT_DEMAND_FORMAT) % noun
+	if kind == HudWarnVocab.KIND_STAY_OFFER:
+		var stay_noun := HudWarnVocab.source_noun(Dictionary(dealing.get("source", {})))
+		var pay := HudDealingsVocab.goods_text(Dictionary(dealing.get("pay_goods", {})))
+		return (HudWarnVocab.ANSWER_STAY_FORMAT if incoming else HudWarnVocab.OUT_STAY_FORMAT) % [
+			pay, stay_noun, int(dealing.get("stay_turns", 0))]
+	if kind == HudWarnVocab.KIND_PEACE:
+		var given := HudDealingsVocab.goods_text(Dictionary(dealing.get("goods_sent", {})))
+		var has_goods := not Dictionary(dealing.get("goods_sent", {})).is_empty() and given != ""
+		if not incoming:
+			return HudWarnVocab.OUT_PEACE
+		return HudWarnVocab.ANSWER_PEACE_GOODS_FORMAT % given if has_goods else HudWarnVocab.ANSWER_PEACE
 	var sent := HudDealingsVocab.goods_text(Dictionary(dealing.get("goods_sent", {})))
 	if is_gift(dealing):
 		return (HudDealingsVocab.GIFT_IN_FORMAT if incoming else HudDealingsVocab.GIFT_OUT_FORMAT) % sent
@@ -483,7 +499,33 @@ static func _build_actions(dealing: Dictionary, actions: Dictionary,
 	var is_offer := String(dealing.get("kind", "")) == HudDealingsVocab.KIND_OFFER
 	var gift := is_gift(dealing)
 	var entries: Array[Dictionary] = []
-	if is_reply(dealing):
+	var kind := String(dealing.get("kind", ""))
+	if kind == HudWarnVocab.KIND_DEMAND:
+		entries = [
+			{"id": HudDealingsVocab.ANSWER_ACCEPT, "text": HudWarnVocab.ACTION_LEAVE,
+				"tip": HudWarnVocab.TIP_LEAVE, "ink": HudStyle.HEALTHY},
+			{"id": HudDealingsVocab.ANSWER_COUNTER, "text": HudWarnVocab.ACTION_PAY_TO_STAY,
+				"tip": HudWarnVocab.TIP_PAY, "ink": HudStyle.SIGNAL},
+			{"id": HudDealingsVocab.ANSWER_REFUSE, "text": HudWarnVocab.ACTION_REFUSE,
+				"tip": HudWarnVocab.TIP_REFUSE_DEMAND, "ink": HudStyle.DANGER},
+		]
+	elif kind == HudWarnVocab.KIND_PEACE:
+		entries = [
+			{"id": HudDealingsVocab.ANSWER_ACCEPT, "text": HudWarnVocab.ACTION_ACCEPT,
+				"tip": HudWarnVocab.TIP_ACCEPT_PEACE, "ink": HudStyle.HEALTHY},
+			{"id": HudDealingsVocab.ANSWER_REFUSE, "text": HudWarnVocab.ACTION_REFUSE,
+				"tip": HudWarnVocab.TIP_REFUSE, "ink": HudStyle.DANGER},
+		]
+	elif kind == HudWarnVocab.KIND_STAY_OFFER:
+		entries = [
+			{"id": HudDealingsVocab.ANSWER_ACCEPT, "text": HudWarnVocab.ACTION_ACCEPT,
+				"tip": HudWarnVocab.TIP_ACCEPT_STAY, "ink": HudStyle.HEALTHY},
+			{"id": HudDealingsVocab.ANSWER_COUNTER, "text": HudWarnVocab.ACTION_COUNTER,
+				"tip": HudWarnVocab.TIP_COUNTER_STAY, "ink": HudStyle.SIGNAL},
+			{"id": HudDealingsVocab.ANSWER_REFUSE, "text": HudWarnVocab.ACTION_REFUSE,
+				"tip": HudWarnVocab.TIP_REFUSE, "ink": HudStyle.DANGER},
+		]
+	elif is_reply(dealing):
 		entries = [
 			{"id": HudDealingsVocab.ANSWER_ACCEPT, "text": HudDealingsVocab.ACTION_TAKE_IT,
 				"tip": HudDealingsVocab.TAKE_IT_TOOLTIP, "ink": HudStyle.HEALTHY},

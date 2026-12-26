@@ -62,8 +62,11 @@ static func build_chooser(units: Array, model: Dictionary, on_toggle: Callable, 
 	var column := VBoxContainer.new()
 	column.name = "Chooser"
 	column.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
-	column.add_child(_label(HudArmyVocab.CHOOSER_MARCH_TITLE if marching else HudArmyVocab.CHOOSER_RECALL_TITLE,
-		HudStyle.INK, HudArmyVocab.HEADER_NAME_FONT_SIZE))
+	var aimed := model.has("source")
+	var title := HudArmyVocab.CHOOSER_MARCH_TITLE if marching else HudArmyVocab.CHOOSER_RECALL_TITLE
+	if aimed:
+		title = HudWarnVocab.SEND_TITLE_FORMAT % String(model.get("target_label", ""))
+	column.add_child(_label(title, HudStyle.INK, HudArmyVocab.HEADER_NAME_FONT_SIZE))
 	for row_variant in chooser_rows(units, mode, picked, model.get("bands", {})):
 		var row: Dictionary = row_variant
 		var box := CheckBox.new()
@@ -88,6 +91,9 @@ static func build_chooser(units: Array, model: Dictionary, on_toggle: Callable, 
 		pick.name = "ChooserPick"
 		var armed := bool(model.get("armed", false))
 		pick.text = HudArmyVocab.PICK_BUTTON_ARMED_TEXT if armed else HudArmyVocab.PICK_BUTTON_TEXT
+		if aimed:
+			# Aimed at a source already: no map pick, the button sends.
+			pick.text = HudWarnVocab.SEND_GO
 		pick.disabled = picked.is_empty()
 		pick.tooltip_text = HudArmyVocab.PICK_BUTTON_TOOLTIP
 		pick.focus_mode = Control.FOCUS_NONE

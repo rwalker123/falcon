@@ -267,6 +267,21 @@ pub(crate) fn army_to_array(list: Vector<'_, ForwardsUOffset<fb::UnitState<'_>>>
         let _ = dict.insert("muster_y", i64::from(unit.musterY()));
         let _ = dict.insert("muster_in", i64::from(unit.musterIn()));
         let _ = dict.insert("muster_of", i64::from(unit.musterOf()));
+        // The source the unit marches on or holds (`kind` 0 = none) and the people whose crew is scattered
+        // there (`has_target_source_faction`; faction 0 is real); whether `unit_source raze` / `take` would be
+        // accepted now; and the band `take` defaults to (0 = none). docs/plan_warn_off.md.
+        let _ = dict.insert(
+            "target_source",
+            &super::dealings::warn_source_to_dict(unit.targetSource()),
+        );
+        let _ = dict.insert(
+            "target_source_faction",
+            i64::from(unit.targetSourceFaction()),
+        );
+        let _ = dict.insert("has_target_source_faction", unit.hasTargetSourceFaction());
+        let _ = dict.insert("can_raze", unit.canRaze());
+        let _ = dict.insert("can_take", unit.canTake());
+        let _ = dict.insert("take_band", unit.takeBand() as i64);
         array.push(&dict.to_variant());
     }
     array

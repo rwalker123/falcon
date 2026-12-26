@@ -81,6 +81,14 @@ pub(crate) fn dealings_to_array(
         let _ = dict.insert("party_band", dealing.partyBand() as i64);
         // "gift" | "offer" on an offer-kind dealing (a gift takes nothing back), "" on every other kind.
         let _ = dict.insert("terms", dealing.terms().unwrap_or_default());
+        // WARN-OFF kinds ("demand", "stay_offer", "peace"): the place (an empty-kind dict on a peace
+        // dealing) and the stay offer's terms; `0` / empty on every other kind.
+        let _ = dict.insert("source", &warn_source_to_dict(dealing.source()));
+        let _ = dict.insert("stay_turns", i64::from(dealing.stayTurns()));
+        let _ = dict.insert("payer_faction", i64::from(dealing.payerFaction()));
+        let _ = dict.insert("demander_faction", i64::from(dealing.demanderFaction()));
+        let _ = dict.insert("pay_goods", &goods_to_dict(dealing.payGoods()));
+        let _ = dict.insert("answers_demand", dealing.answersDemand());
         array.push(&dict.to_variant());
     }
     array
@@ -126,6 +134,9 @@ fn goodwill_rows_to_array(
         let _ = dict.insert("link", f64::from(row.link()));
         let _ = dict.insert("treaty", f64::from(row.treaty()));
         let _ = dict.insert("breach", f64::from(row.breach()));
+        // The reasons a demand it complied with and an attack cost (docs/plan_warn_off.md).
+        let _ = dict.insert("demanded", f64::from(row.demanded()));
+        let _ = dict.insert("attacked", f64::from(row.attacked()));
         let _ = dict.insert("total", f64::from(row.total()));
         let _ = dict.insert("reported_turn", row.reportedTurn() as i64);
         // The people's word: its reasons and their sum, beside the opinion's.
@@ -237,4 +248,122 @@ pub(crate) fn treaties_delta_dict(
         }
     }
     Some(dict)
+}
+
+/// `{kind, x, y, herd_id}` of a warn-off source: `kind` 0 none, 1 tile (`x`, `y`), 2 herd (`herd_id`).
+/// Always a full dict, so a reader never branches on an absent table.
+pub(crate) fn warn_source_to_dict(source: Option<fb::WarnSourceState<'_>>) -> VarDictionary {
+    let mut dict = VarDictionary::new();
+    let _ = dict.insert("kind", source.map_or(0, |s| i64::from(s.kind())));
+    let _ = dict.insert("x", source.map_or(0, |s| i64::from(s.x())));
+    let _ = dict.insert("y", source.map_or(0, |s| i64::from(s.y())));
+    let _ = dict.insert(
+        "herd_id",
+        source.and_then(|s| s.herdId()).unwrap_or_default(),
+    );
+    dict
+}
+
+/// The warn-off section (docs/plan_warn_off.md, #844): `{hostilities: [{other_faction, since_turn,
+/// last_attack_turn, started_by, war_leader}], refused_demands: [{demander, refuser, source, turn}],
+/// leave_promises: [{promiser, to, source, turn}], stay_contracts: [{id, payer, demander, source, goods,
+/// turns, state, ends_turn}], foreign_workings: [{source, x, y, faction, band}], held_sources: [{holder,
+/// against, source, unit, since_turn}], stay_default_turns}`. `band` is `0` when the working band's own row
+/// is not published to the viewer. Never hands, rungs, progress or yields.
+pub(crate) fn warn_off_to_dict(section: fb::WarnOffSection<'_>) -> VarDictionary {
+    let mut dict = VarDictionary::new();
+    let mut hostilities = VarArray::new();
+    if let Some(list) = section.hostilities() {
+        for row in list {
+            let mut d = VarDictionary::new();
+            let _ = d.insert("other_faction", i64::from(row.otherFaction()));
+            let _ = d.insert("since_turn", row.sinceTurn() as i64);
+            let _ = d.insert("last_attack_turn", row.lastAttackTurn() as i64);
+            let _ = d.insert("started_by", i64::from(row.startedBy()));
+            let _ = d.insert("war_leader", row.warLeader().unwrap_or_default());
+            hostilities.push(&d.to_variant());
+        }
+    }
+    let mut refused = VarArray::new();
+    if let Some(list) = section.refusedDemands() {
+        for row in list {
+            let mut d = VarDictionary::new();
+            let _ = d.insert("demander", i64::from(row.demander()));
+            let _ = d.insert("refuser", i64::from(row.refuser()));
+            let _ = d.insert("source", &warn_source_to_dict(row.source()));
+            let _ = d.insert("turn", row.turn() as i64);
+            refused.push(&d.to_variant());
+        }
+    }
+    let mut promises = VarArray::new();
+    if let Some(list) = section.leavePromises() {
+        for row in list {
+            let mut d = VarDictionary::new();
+            let _ = d.insert("promiser", i64::from(row.promiser()));
+            let _ = d.insert("to", i64::from(row.to()));
+            let _ = d.insert("source", &warn_source_to_dict(row.source()));
+            let _ = d.insert("turn", row.turn() as i64);
+            promises.push(&d.to_variant());
+        }
+    }
+    let mut contracts = VarArray::new();
+    if let Some(list) = section.stayContracts() {
+        for row in list {
+            let mut d = VarDictionary::new();
+            let _ = d.insert("id", row.id() as i64);
+            let _ = d.insert("payer", i64::from(row.payer()));
+            let _ = d.insert("demander", i64::from(row.demander()));
+            let _ = d.insert("source", &warn_source_to_dict(row.source()));
+            let _ = d.insert("goods", &goods_to_dict(row.goods()));
+            let _ = d.insert("turns", i64::from(row.turns()));
+            // "awaiting_payment" | "running".
+            let _ = d.insert("state", row.state().unwrap_or_default());
+            let _ = d.insert("ends_turn", row.endsTurn() as i64);
+            contracts.push(&d.to_variant());
+        }
+    }
+    let mut workings = VarArray::new();
+    if let Some(list) = section.foreignWorkings() {
+        for row in list {
+            let mut d = VarDictionary::new();
+            let _ = d.insert("source", &warn_source_to_dict(row.source()));
+            let _ = d.insert("x", i64::from(row.x()));
+            let _ = d.insert("y", i64::from(row.y()));
+            let _ = d.insert("faction", i64::from(row.faction()));
+            let _ = d.insert("band", row.band() as i64);
+            workings.push(&d.to_variant());
+        }
+    }
+    let mut held = VarArray::new();
+    if let Some(list) = section.heldSources() {
+        for row in list {
+            let mut d = VarDictionary::new();
+            let _ = d.insert("holder", i64::from(row.holder()));
+            let _ = d.insert("against", i64::from(row.against()));
+            let _ = d.insert("source", &warn_source_to_dict(row.source()));
+            let _ = d.insert("unit", row.unit() as i64);
+            let _ = d.insert("since_turn", row.sinceTurn() as i64);
+            held.push(&d.to_variant());
+        }
+    }
+    let _ = dict.insert("hostilities", &hostilities);
+    let _ = dict.insert("refused_demands", &refused);
+    let _ = dict.insert("leave_promises", &promises);
+    let _ = dict.insert("stay_contracts", &contracts);
+    let _ = dict.insert("foreign_workings", &workings);
+    let _ = dict.insert("held_sources", &held);
+    let _ = dict.insert("stay_default_turns", i64::from(section.stayDefaultTurns()));
+    dict
+}
+
+/// True when any list of a delta's warn-off section rode the frame. The sim restates EVERY list when any
+/// moves (`WarnOffSection` is one `Whole`), so any list present is the change signal and an absent section
+/// means "unchanged".
+pub(crate) fn warn_off_changed(section: fb::WarnOffSection<'_>) -> bool {
+    section.hostilities().is_some()
+        || section.refusedDemands().is_some()
+        || section.leavePromises().is_some()
+        || section.stayContracts().is_some()
+        || section.foreignWorkings().is_some()
+        || section.heldSources().is_some()
 }

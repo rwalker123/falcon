@@ -144,6 +144,10 @@ var _subject_fit_last_height: float = NAN
 
 ## The sighted-army card's `Attack`: the HUD opens the order of battle in attack mode for this army.
 signal army_attack_requested(enemy_unit: int)
+## A link on the tile card's warn-off lines (`WarnOffCard.ACTION_*`, the line's payload). `Hud` relays it.
+signal warn_action_requested(action: String, payload: Dictionary)
+
+var _warn_box: VBoxContainer = null
 
 func _init(selection: HudSelectionState, band_labor: HudBandLaborState,
         selectioncard: SelectionCardController, drawercompose: DrawerComposeController,
@@ -199,11 +203,61 @@ func render_subject_drawer(from_selection: bool = false) -> void:
     else:
         _render_occupant_drawer(from_selection)
     _mount_verb_form()
+    _render_warn_lines()
     # An OPEN compose sheet re-renders IN PLACE against the fresh subject. This is the SNAPSHOT path
     # (`reapply_selection` → here, every turn), and it must NOT close the sheet — closing would make
     # it unusable under autoplay (§15). A SELECTION change has already closed the sheet by the time it
     # reaches here, so this is a no-op there.
     _drawercompose.refresh_compose_sheet()
+    fit_subject_drawer()
+
+## **THE WARN-OFF LINES** (#844): one line per other people on the selected tile or herd, last in the drawer.
+## Built fresh each render (they are a handful of controls) and hidden for every other subject.
+func _render_warn_lines() -> void:
+    if _subject_body == null:
+        return
+    if _warn_box != null and is_instance_valid(_warn_box):
+        _subject_body.remove_child(_warn_box)
+        _warn_box.queue_free()
+    _warn_box = null
+    var source := _warn_source()
+    if source.is_empty():
+        return
+    var warn := _band_labor.warn_off()
+    var our := WarnOffState.our_working_band(_band_labor.current_player_bands(), source)
+    var lines := WarnOffCard.lines_for(source, {"us": HudConst.PLAYER_FACTION_ID, "warn": warn,
+        "dealings": _band_labor.dealings(), "turn": _band_labor.current_turn(),
+        "our_band": int(our.get("band_id", -1)) if not our.is_empty() else -1,
+        "send_block": _send_block})
+    if lines.is_empty():
+        return
+    _warn_box = WarnOffCard.build(lines, func(action: String, payload: Dictionary) -> void:
+        warn_action_requested.emit(action, payload))
+    _subject_body.add_child(_warn_box)
+
+## The source the drawer shows, in the wire's shape, or `{}`: the land on a lit land row, the herd on a
+## lit herd row. A band, army or expedition subject has none.
+func _warn_source() -> Dictionary:
+    var subject := _selection.subject()
+    if subject == HudSelectionState.SUBJECT_LAND:
+        var info := _selection.tile_info()
+        if info.is_empty():
+            return {}
+        return WarnOffState.tile_source(int(info.get("x", -1)), int(info.get("y", -1)))
+    var herd := _selection.herd()
+    if subject == HudSelectionState.SUBJECT_HERD and not herd.is_empty():
+        return WarnOffState.herd_source(String(herd.get("id", "")))
+    return {}
+
+## `(source, people) -> String`: why Send soldiers… cannot go now (`WarnOffController.send_block`), set by the HUD.
+var _send_block: Callable = Callable()
+
+func set_send_block(provider: Callable) -> void:
+    _send_block = provider
+
+## A warn-off frame changed what the lines say: redraw them in place and refit the drawer.
+func refresh_warn_off() -> void:
+    _render_warn_lines()
     fit_subject_drawer()
 
 ## **A FORECAST ANSWER LANDED — redraw only if it is about the party this drawer is showing.**

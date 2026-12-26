@@ -516,6 +516,7 @@ const PEOPLE_ACTION_META := &"peoples_diplomacy_action"
 const PEOPLE_GOODWILL_META := &"peoples_goodwill_cell"
 ## A word cell, valued `known` (our word) or `own` (their word).
 const PEOPLE_WORD_META := &"peoples_word_cell"
+const PEOPLE_ACTION_OFFER_PEACE := "offer_peace"
 const PEOPLE_ACTION_PROPOSE := "propose"
 const PEOPLE_ACTION_END := "end_treaty"
 const PEOPLE_ACTION_HOSPITALITY := "hospitality"
@@ -542,6 +543,8 @@ const REASON_COMPONENTS := [
 	["link", "a road between us"],
 	["treaty", "our treaty"],
 	["breach", "a broken treaty"],
+	["demanded", "a demand to leave"],
+	["attacked", "an attack"],
 ]
 ## A component this small is rounding, not a reason.
 const REASON_EPSILON := 0.05

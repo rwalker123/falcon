@@ -203,7 +203,10 @@ static func open_equipment(host: Node, band: Dictionary, item_names: Dictionary)
 ## The war-party form: how many of the militia and how many turns of food, then the button that arms the MAP pick for
 ## the target (`targeting.md`) -- the click on a band commits. `on_pick(count, food)` arms it; the form closes first so
 ## it never floats over the map being clicked.
-static func open_war_party(host: Node, band: Dictionary, on_pick: Callable) -> PopupPanel:
+## A non-empty `send_text` makes it the form of a send already aimed (soldiers sent at a source another people
+## works): the button reads that and calls `on_pick` at once, with no map pick after it.
+static func open_war_party(host: Node, band: Dictionary, on_pick: Callable, send_text: String = "",
+		send_tip: String = "") -> PopupPanel:
 	var popup := PopupPanel.new()
 	popup.name = WAR_PARTY_POPOVER_NAME
 	var column := VBoxContainer.new()
@@ -245,8 +248,8 @@ static func open_war_party(host: Node, band: Dictionary, on_pick: Callable) -> P
 	var buttons := HBoxContainer.new()
 	var pick := Button.new()
 	pick.name = HudBattleVocab.WAR_PARTY_NODE_SEND
-	pick.text = HudArmyVocab.PICK_BUTTON_TEXT
-	pick.tooltip_text = HudArmyVocab.PICK_BUTTON_TOOLTIP
+	pick.text = send_text if send_text != "" else HudArmyVocab.PICK_BUTTON_TEXT
+	pick.tooltip_text = send_tip if send_text != "" else HudArmyVocab.PICK_BUTTON_TOOLTIP
 	pick.focus_mode = Control.FOCUS_NONE
 	pick.disabled = cap <= 0
 	HudStyle.apply_button(pick, "primary")

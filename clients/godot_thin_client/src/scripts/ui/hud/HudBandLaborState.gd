@@ -413,6 +413,7 @@ func set_grid(width: int, height: int, wrap_horizontal_flag: bool) -> void:
 
 func set_world_herds(herds: Array) -> void:
 	_world_herds = herds
+	WarnSourceNames.update(herds)
 	changed.emit(&"world_herds")
 
 ## Ingest the viewer's contact ties. A whole-section replace, like the herd list above: the sim
@@ -486,12 +487,25 @@ func set_material_catalog(materials_variant: Variant) -> void:
 func material_ids() -> Array:
 	return _material_ids
 
+## The warn-off section (#844), replaced whole when a frame carries it. The model is `WarnOffState`.
+var _warn_off := WarnOffState.new()
+
+func set_warn_off(section_variant: Variant) -> void:
+	if not (section_variant is Dictionary):
+		return
+	_warn_off.set_section(section_variant)
+	changed.emit(&"warn_off")
+
+func warn_off() -> WarnOffState:
+	return _warn_off
+
 ## Forget the three diplomacy sections -- a new world restarts its dealing ids and its band handles.
 func reset_diplomacy() -> void:
 	_dealings = []
 	_goodwill = {}
 	_treaties = {}
 	_trade_history = []
+	_warn_off.reset()
 	changed.emit(&"dealings")
 
 ## The goodwill section (`{known, own, cuts}`) and the treaty section (`{treaties, standing_links}`),
@@ -636,6 +650,29 @@ func treaty_with(faction: int) -> Dictionary:
 ## the wire states which people a band belongs to -- then, after those, the bands any tie of the people
 ## remembers under that people (`subject_faction`, clock 1), live or PARKED. An envoy's destination is picked
 ## from these; it is the people-level knowledge the Trade and Station surfaces read (`people_knows_band`).
+## The people a band that is not ours belongs to, read off whatever the wire names it by (a seen band, a standing link,
+## a dealing), or NO_FACTION_ID.
+func faction_of_band(band_id: int) -> int:
+	if _foreign_bands.has(band_id):
+		return int((_foreign_bands[band_id] as Dictionary).get("faction", HudConst.NO_FACTION_ID))
+	for link_variant in Array(_treaties.get("standing_links", [])):
+		if link_variant is Dictionary and int((link_variant as Dictionary).get("other_band", HudConst.NO_BAND_ID)) == band_id:
+			return int((link_variant as Dictionary).get("other_faction", HudConst.NO_FACTION_ID))
+	for row_variant in _dealings:
+		if not (row_variant is Dictionary):
+			continue
+		var row: Dictionary = row_variant
+		if int(row.get("sender_band", HudConst.NO_BAND_ID)) == band_id:
+			return int(row.get("sender_faction", HudConst.NO_FACTION_ID))
+		if int(row.get("receiver_band", HudConst.NO_BAND_ID)) == band_id:
+			return int(row.get("receiver_faction", HudConst.NO_FACTION_ID))
+	return HudConst.NO_FACTION_ID
+
+## Whether the people that owns `band_id` is hostile to us: the sim refuses an offer, a proposal or a trade to it.
+func is_band_hostile(band_id: int) -> bool:
+	var faction := faction_of_band(band_id)
+	return faction != HudConst.NO_FACTION_ID and _warn_off.is_hostile(faction)
+
 func known_bands_of_people(faction: int) -> Array:
 	var ids: Dictionary = {}
 	for band_id in _foreign_bands:
