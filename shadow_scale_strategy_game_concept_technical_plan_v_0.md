@@ -184,12 +184,13 @@ Shadow-Scale supports several victory archetypes; scenarios can enable/disable s
 Two scores run under several of them: **Heritage**, how deeply a people holds the land it stands on, and **Influence**, how far its world reaches beyond it (see `docs/plan_heritage_and_influence.md`). Each band climbs a ladder on each score, and every rung pays a bonus that is worth something only while the band keeps playing that way.
 
 One victory is **balanced**; the rest reward a specialist.
-- Legacy (balanced): lead across the board — population, production, stability, Heritage and Influence together.
+- Legacy (balanced): be the most well-rounded people — good at everything, not necessarily best at anything. It uses the specialists' own measures (culture, diplomacy, military, trade and knowledge); your weakest area is your score, and you win by holding every area above a set share of the world for N turns.
 - Cultural (specialist): your Influence wins over the other peoples. Influence carried over your ties to a people pushes against that people's own Heritage; a deeply rooted people is hard to win over.
-- Diplomatic (specialist): treaties and goodwill with the other peoples, with Influence as what diplomacy spends.
+- Diplomatic (specialist): treaties and goodwill with the other peoples, with Influence as what diplomacy spends. What winning looks like is open; the leading candidate is Union, where other peoples join yours by choice until most of the world is one confederation.
 - Military (specialist): hold all opposing capitals for N turns.
 - Economic (specialist): sustain a dominant share of global trade throughput and reserve currency influence while meeting stability and emissions/impact limits. (Enabled midgame+.)
 - Scientific/Ascension (specialist): resolve a defined set of late-tier Great Discoveries and complete an Ascension Project (advanced power megaproject). Survive resulting crisis pressure for N turns. (Enabled mid/late.)
+- Peopling the world (specialist): your bands live, and live well, in more kinds of land than any other people's — ice, desert, coast, mountains. It counts kinds of land, not hexes, and gives roaming peoples their own way to win.
 - Stewardship: meet ecological recovery targets across biomes (pollution drawdown, biodiversity/chemistry harmony) while achieving minimum development thresholds.
 - Survival/Crises: neutralize or co-govern the endgame crisis vector (eradicate, contain, or integrate) depending on its nature (see §8 Crises).
 

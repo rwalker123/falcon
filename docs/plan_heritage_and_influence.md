@@ -77,18 +77,24 @@ to rebuild.
 | Victory | Kind | What it measures |
 |---|---|---|
 | **Cultural** | specialist | one people's Influence winning over another's Heritage (below) |
-| **Diplomatic** | specialist | treaties and goodwill (#233), with Influence as what diplomacy spends |
+| **Diplomatic** | specialist | treaties and goodwill (#233), with Influence as what diplomacy spends; the end point is open (below) |
 | **Military** | specialist | conquest: holding the other peoples' capitals |
 | **Economic** | specialist | a dominant share of trade (the manual's existing entry) |
 | **Scientific** | specialist | late Great Discoveries and an Ascension project (the manual's Ascension) |
-| **Legacy** | balanced | leading across the board: population, production, stability, Heritage and Influence |
+| **Peopling the world** | specialist | bands living well in more kinds of land than any other people's |
+| **Legacy** | balanced | being the most well-rounded: the weakest of culture, diplomacy, military, trade and knowledge |
 
 - **The manual's Hegemony was two victories.** Its "hold all opposing capitals" clause is the Military
-  victory; its share of population and production plus stability is the core of Legacy. Hegemony
-  retires as a name.
-- **Legacy counts Influence as well as Heritage.** If only Heritage fed the balanced win while
-  Influence fed Cultural and Diplomatic, Influence would be worth more. The balanced win rewards a
-  people that did some of everything.
+  victory. Its share of population and production is no victory of its own. Hegemony retires as a
+  name.
+- **Legacy is the well-rounded win** (#1169). A people can win it without being the best at anything.
+  It reads the specialist victories' own measures, so a player has no second set of numbers to
+  learn. The weakest area is the score, so a huge army never hides having no culture. It is won by
+  holding every area above a set share of the world for a number of turns. "Lead across the board",
+  the earlier wording, could only be won by a runaway leader.
+- **Peopling the world rewards spreading out** (#1173). It counts the kinds of land a people lives
+  well in, not hexes, so it does not become painting the map. It gives roaming peoples their own way
+  to win.
 - **Stewardship and Survival stay as the manual has them** until the crisis arc is designed; they are
   about the world's crises, not about a people.
 
@@ -122,8 +128,8 @@ use.
 - `victory.rs` knows `Hegemony`, `Ascension`, `Economic`, `Diplomatic`, `Stewardship` and `Survival`;
   `victory_config.json` enables Hegemony only. Hegemony's progress is
   `0.45 × population + 0.25 × morale + 0.2 × grid relief + 0.1 × surplus`, an absolute measure.
-  Diplomatic's is a placeholder (morale plus a turn ramp). There is no Cultural kind and no Military
-  kind.
+  Diplomatic's is a placeholder (morale plus a turn ramp). There is no Cultural, Military,
+  Legacy or Peopling the world kind.
 - `SedentarizationScore` and `MobilityScore` are per people (faction); the settlement stage is per
   band.
 
@@ -137,24 +143,36 @@ use.
   so a band cannot earn rungs standing still and then wander off with them.
 - **The victory measures** — the share or points rule for each victory, the Cultural contest's
   per-tie arithmetic, and the thresholds. Workbench levers once built.
+- **What a Diplomatic win looks like** (#836). "Treaties and goodwill" names no end point. The leading
+  candidate is **Union**: other peoples join yours by choice until most of the world is one
+  confederation. How that sits with confederating into a nation (#879) and with absorbing minor
+  peoples (#808) is part of the question.
+- **Legacy's areas** (#1169): how Cultural and Diplomatic, measured people against people, become a
+  share of the world; whether Peopling the world counts as an area; and whether the most well-rounded
+  people takes a game that reaches a final turn with no winner.
+- **Peopling the world's terms** (#1173): what counts as a kind of land, what living well means and
+  for how long, and what stops a people winning by scattering tiny bands.
 - **Which victories a default game enables.**
 
 ## Slices
 
-Proposed issues; none filed yet.
+The scores and ladders are filed under #831, the victories under #226.
 
-1. **Rename the scores to Heritage and Influence** — the sim's resources, wire fields, config files
+1. **Rename the scores to Heritage and Influence** (#832) — the sim's resources, wire fields, config files
    and client vocabulary; the faction page rows retitled; "From the dead" folded into Heritage's
    breakdown.
-2. **Per-band Heritage and Influence** — the open item above, settled first because both ladders read it.
-3. **The Heritage ladder** — the settlement stages gain a Heritage criterion; rungs 1 and 2 bonuses.
-4. **The Influence ladder** — the rungs, their names, rungs 1 and 2 bonuses.
-5. **Victory list rework** — split Hegemony into Military and Legacy; add Cultural; the relative
-   measures (updates #226–#229, rescopes #234).
+2. **Per-band Heritage and Influence** (#833) — the open item above, settled first because both
+   ladders read it.
+3. **The Heritage ladder** (#834) — the settlement stages gain a Heritage criterion; rungs 1 and 2
+   bonuses.
+4. **The Influence ladder** (#835) — the rungs, their names, rungs 1 and 2 bonuses.
+5. **Victory list rework** — retire Hegemony; the shared win detection and the relative measures
+   (#228), then a slice per victory: Military (#1170), Economic (#1171), Scientific (#1172),
+   Peopling the world (#1173) and, once the others have measures, Legacy (#1169).
 6. **The Cultural contest** — Influence over a people read off ties, against that people's Heritage
    (#234, rescoped).
-7. **The Diplomatic victory** — on treaties and goodwill (#233), spending Influence.
-8. **The faction page leads with victories** — progress per enabled victory, feeders as details.
+7. **The Diplomatic victory** — on treaties and goodwill (#233), spending Influence (#836).
+8. **The faction page leads with victories** (#230) — progress per enabled victory, feeders as details.
 
 ## See Also
 
