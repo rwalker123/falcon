@@ -113,6 +113,9 @@ How each forms, how big it is, how it moves and what it gives are open, in those
   challenge, so only harsh land counts. It is won by holding 25% (an opening value) of all the
   world's harsh land, added together across kinds, and more of it than any other people, for a number
   of turns.
+  - **And not all from one kind:** at least 10% (an opening value) of the harsh land outside the map's
+    most common harsh kind, which is often tundra. It is measured against the land that is there, so
+    it can be met on any map; "no more than half from one kind" cannot on small ones.
   - **Holding means heartland or held land**, the two stronger states of a claim
     ([`docs/plan_borders.md`](plan_borders.md)); frontier does not count. Only a city claims, so a
     city stands behind all of it. A Horde (above) counts the same. Land stops counting when they
@@ -178,9 +181,8 @@ use.
 - **Legacy's areas** (#1169): how Cultural and Diplomatic, measured people against people, become a
   share of the world; whether Peopling the world counts as an area; and whether the most well-rounded
   people takes a game that reaches a final turn with no winner.
-- **Peopling the world's terms** (#1173): the turns; how much must come from more than one kind of
-  land, since tundra can be most of a small map's harsh land; whether the percentage follows the
-  number of rivals; and how a Horde claims land.
+- **Peopling the world's terms** (#1173): the turns; whether the 25% follows the number of rivals;
+  and how a Horde claims land.
 - **The roaming tribe, the Horde and the roaming nation** (#1177, #1175, #1176): all of their design beyond §The Horde.
 - **Which victories a default game enables.**
 

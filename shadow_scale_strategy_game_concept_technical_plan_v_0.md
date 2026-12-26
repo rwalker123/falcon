@@ -190,7 +190,7 @@ One victory is **balanced**; the rest reward a specialist.
 - Military (specialist): hold all opposing capitals for N turns.
 - Economic (specialist): sustain a dominant share of global trade throughput and reserve currency influence while meeting stability and emissions/impact limits. (Enabled midgame+.)
 - Scientific/Ascension (specialist): resolve a defined set of late-tier Great Discoveries and complete an Ascension Project (advanced power megaproject). Survive resulting crisis pressure for N turns. (Enabled mid/late.)
-- Peopling the world (specialist): master the harshest land in the world (glacier, tundra, high mountains, desert). Hold a set share of all the world's harsh land as heartland or held land, with a city or a Horde behind it, and more than any other people, for N turns. The city may live on food carried in; keeping that supply open is the challenge.
+- Peopling the world (specialist): master the harshest land in the world (glacier, tundra, high mountains, desert). Hold a set share of all the world's harsh land as heartland or held land, with a city or a Horde behind it, and more than any other people, for N turns; some of it must be harsh land other than the map's most common kind. The city may live on food carried in; keeping that supply open is the challenge.
 - Stewardship: meet ecological recovery targets across biomes (pollution drawdown, biodiversity/chemistry harmony) while achieving minimum development thresholds.
 - Survival/Crises: neutralize or co-govern the endgame crisis vector (eradicate, contain, or integrate) depending on its nature (see §8 Crises).
 
