@@ -13,9 +13,11 @@ name: Rust
 #   - a release: `scripts/release_build.sh` and release.yml start it on the branch they published
 #     (`workflow_dispatch`; also `gh workflow run rust.yml`);
 #   - a merge that changes one of the files under `push: paths` below. Those are what the Rust cache
-#     key is made of, and PRs can restore only a cache saved on `main` (see pr-build), so without
-#     this run every PR after a dependency or toolchain change would compile everything from
-#     scratch. Any other merge has nothing to save: rust-cache skips the save when the key matches;
+#     key is made of, and PRs can restore only a cache saved on `main` (see pr-build). Without this
+#     run, every PR after a toolchain change (or a change to the CARGO*/RUST* variables here) would
+#     compile everything from scratch, and every PR after a dependency change would recompile the
+#     crates that changed. Any other merge has nothing to save: rust-cache skips the save when the
+#     key matches;
 #   - the 1st and 15th of each month (`schedule`), so `main` is never untested for long when
 #     releases are rare, and so a cache GitHub evicted (it drops one unused for 7 days) comes back.
 on:
@@ -248,6 +250,10 @@ jobs:
     - name: Install the pinned Rust toolchain
       # The version and components come from rust-toolchain.toml.
       run: rustup toolchain install
+    # ⛔ A FAILED RUN SAVES NO CACHE, AND THE NEXT MERGE DOES NOT RETRY IT. After fixing `main`, run
+    # `gh workflow run rust.yml`, or PRs keep starting without the new cache. Do not set
+    # `cache-on-failure` instead: a run that fails early would save a partial cache under the final
+    # key, and rust-cache never replaces a cache whose key matches.
     - name: Cache Rust dependencies
       uses: Swatinem/rust-cache@v2
       with:
