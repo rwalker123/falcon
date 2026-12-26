@@ -51,6 +51,10 @@ func set_item_names(names: Dictionary) -> void:
 	if _sheet != null:
 		_sheet.set_names(names)
 
+## The counted nouns (`{item_id: {"one", "many"}}`) the Stores hovers speak in.
+func count_names() -> Dictionary:
+	return _count_names
+
 func set_item_count_names(count_names: Dictionary) -> void:
 	_count_names = count_names
 	if _sheet != null:
@@ -117,18 +121,18 @@ func _on_sheet_move(moves: Array) -> void:
 
 func send_move(from_id: int, to_id: int, good: String, amount: int) -> void:
 	command_requested.emit({"verb": VERB_MOVE, "faction": HudConst.PLAYER_FACTION_ID,
-		"from": from_id, "to": to_id, "good": _wire_good(good), "amount": amount,
+		"from": from_id, "to": to_id, "good": good, "amount": amount,
 		HudStoresVocab.KEY_FROM_NAME: band_name_of(from_id), HudStoresVocab.KEY_TO_NAME: band_name_of(to_id),
 		HudStoresVocab.KEY_GOOD_NAME: "%d %s" % [amount, HudStoresVocab.count_label(good, amount, _names, _count_names)]})
 
 func send_fill(to_id: int, good: String = "") -> void:
 	command_requested.emit({"verb": VERB_FILL, "faction": HudConst.PLAYER_FACTION_ID, "to": to_id,
-		"good": _wire_good(good), HudStoresVocab.KEY_TO_NAME: band_name_of(to_id),
+		"good": good, HudStoresVocab.KEY_TO_NAME: band_name_of(to_id),
 		HudStoresVocab.KEY_GOOD_NAME: _plural_name(good)})
 
 func send_not_now(asker_id: int, good: String) -> void:
 	command_requested.emit({"verb": VERB_NOT_NOW, "faction": HudConst.PLAYER_FACTION_ID, "asker": asker_id,
-		"good": _wire_good(good), HudStoresVocab.KEY_TO_NAME: band_name_of(asker_id),
+		"good": good, HudStoresVocab.KEY_TO_NAME: band_name_of(asker_id),
 		HudStoresVocab.KEY_GOOD_NAME: _plural_name(good)})
 
 func send_answer_for_me(on: bool) -> void:
@@ -137,16 +141,12 @@ func send_answer_for_me(on: bool) -> void:
 ## `band_goal <faction> <band> <good> <value>`: turns for food and fodder, units otherwise.
 func send_goal(band: Dictionary, good: String, value: int) -> void:
 	command_requested.emit({"verb": VERB_GOAL, "faction": _faction_of(band),
-		"band": int(band.get("band_id", -1)), "good": _wire_good(good), "value": value,
+		"band": int(band.get("band_id", -1)), "good": good, "value": value,
 		HudStoresVocab.KEY_BAND_NAME: HudFormat.band_name(band), HudStoresVocab.KEY_GOOD_NAME: _plural_name(good)})
 
 ## The good as an uncounted mention ("spears"): what the event dock's sentence names.
 func _plural_name(good: String) -> String:
 	return HudStoresVocab.many_label(good, _names, _count_names)
-
-## The store rows say `food`; the sim's own word for the larder is the same on the verbs, so nothing is translated.
-func _wire_good(good: String) -> String:
-	return good
 
 # ---- The chip on a Stores row -----------------------------------------------------------------------------------
 
@@ -159,7 +159,8 @@ func moved_this_turn(band: Dictionary) -> Array:
 		if int(crossing.get("cause", -1)) != HudStoresVocab.CAUSE_DELIVERED:
 			continue
 		var commodity := String(crossing.get("commodity", ""))
-		var good := HudStoresVocab.GOOD_FOOD if commodity == HudTradeVocab.COMMODITY_FOOD else commodity
+		# A crossing's commodity is the wire's good id (`provisions` for the larder), the same one the store rows carry.
+		var good := commodity
 		var incoming := int(crossing.get("direction", 0)) == HudTradeVocab.DIRECTION_IN
 		var amount := int(roundf(float(crossing.get("amount", 0.0))))
 		if amount <= 0:
@@ -204,8 +205,13 @@ func _severity(row: Dictionary) -> String:
 	return HudAttentionVocab.ATTENTION_SEVERITY_CRITICAL if HudStoresVocab.is_hungry(row) \
 		else HudAttentionVocab.ATTENTION_SEVERITY_WARN
 
-func _dots(rows: Array) -> Array:
-	return rows.map(func(r): return HudStoresVocab.good_color(r))
+## The orb's extra goods: `{texture, tip}` each, the good's art (null where it has none) and its name on the hover. The orb draws
+## them without knowing what a supply is.
+func _goods(rows: Array) -> Array:
+	return rows.map(func(r: Variant) -> Dictionary:
+		var good := String((r as Dictionary).get("good", ""))
+		return {HudStoresVocab.ORB_GOOD_TEXTURE: ProductionWidgets.icon_for(good),
+			HudStoresVocab.ORB_GOOD_TIP: HudStoresVocab.good_title(good, _names)})
 
 func _short_row(band: Dictionary, short: Array) -> Dictionary:
 	var worst: Dictionary = short[0]
@@ -248,7 +254,7 @@ func _short_row(band: Dictionary, short: Array) -> Dictionary:
 	if short.size() > 1:
 		detail += HudStoresVocab.ORB_SUB_MORE_FORMAT % (short.size() - 1)
 	return _row(HudStoresVocab.KIND_SHORT, _severity(worst), title, detail, {
-		"dots": _dots(short.slice(1)), "actions": actions})
+		"goods": _goods(short.slice(1)), "actions": actions})
 
 func _ask_row(band: Dictionary) -> Dictionary:
 	var asks := HudStoresVocab.live_asks(band, _turn)
@@ -281,7 +287,7 @@ func _ask_row(band: Dictionary) -> Dictionary:
 		var amount := mini(int(first.get("want", 0)), int(source["give"]))
 		actions.append(_action(HudStoresVocab.ORB_GIVE_FORMAT % String(source["name"]), "primary", "", ACTION_GIVE,
 			{"band_id": id, "good": good, "giver_id": int(source["id"]), "amount": amount}))
-	return _row(HudStoresVocab.KIND_ASK, _severity(first), title, detail, {"dots": _dots(asks.slice(1)), "actions": actions})
+	return _row(HudStoresVocab.KIND_ASK, _severity(first), title, detail, {"goods": _goods(asks.slice(1)), "actions": actions})
 
 ## The closest leaderless band in reach of `asker` that can give the ask: `{id, name, give}` or `{}`.
 func give_source(asker: Dictionary, ask: Dictionary) -> Dictionary:

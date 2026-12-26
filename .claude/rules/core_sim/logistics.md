@@ -46,6 +46,11 @@ moves goods.
   included) is added, since the plan stages no builders. The pass strikes the plan once per band per turn
   and stores it in `WorkKitHands` (derived, not saved; refreshed at every recapture) for the snapshot's
   `storeRows`, so the row and the ask read one figure.
+  The larder has two names: its good is `components::FOOD` ("provisions", the `StoreRowState.good` and the
+  `band_goal` token the client sends) and its order is filed under `keep_on_hand::FOOD_KIND` ("food"). The
+  materials set takes the order keys that are not `keep_on_hand::is_row_kind` (food, fodder), so the food
+  order is never a material row; `allocation.goals` holds only goods with no order, `band_goal` routing
+  `provisions`/`food`/`fodder` to the order (`logistics_commands::good_key`, `order_kind`).
 
 ## Committed inputs and purposes (#1079)
 

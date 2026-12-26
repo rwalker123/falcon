@@ -13,7 +13,7 @@ const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const StubInspector := preload("res://tools/ui_preview/stub_inspector.gd")
 const BAND_PANEL_RESERVER := &"band_panel"
 
-const EXPECTED_CHECKPOINTS := 63
+const EXPECTED_CHECKPOINTS := 103
 
 const ASHFELL := 9101
 const THORNHOLLOW := 9102
@@ -31,7 +31,7 @@ func _good(good: String, group: String, stock: float, use: float, net: float, fo
 		goal: float, goal_value: int, hands: float, short: int, status: int, urgency: int,
 		gives: Array = [0, 0, 0]) -> Dictionary:
 	return {"good": good, "group": group, "stock": stock, "use": use, "net": net, "forecast": forecast, "runout": runout,
-		"goal": goal, "goal_turns": good == "food" or good == "fodder", "goal_value": goal_value, "hands": hands,
+		"goal": goal, "goal_turns": good == "provisions" or good == "fodder", "goal_value": goal_value, "hands": hands,
 		"short": short, "status": status, "urgency": urgency, "give_hungry": gives[0], "give_slipping": gives[1],
 		"give_routine": gives[2], "people_without": 0.0}
 
@@ -57,28 +57,28 @@ func _link(id: int, tiles: int) -> Dictionary:
 
 func _roster() -> Array:
 	var ashfell := _band(ASHFELL, "Ashfell", "", [
-		_good("food", "food", 18.0, 22.0, -9.0, 0.0, 2.0, 0.0, 0, 0.0, 22, 0, 0),
+		_good("provisions", "food", 18.0, 22.0, -9.0, 0.0, 2.0, 0.0, 0, 0.0, 22, 0, 0),
 		_good("fodder", "food", 12.0, 2.0, 0.0, 12.0, -1.0, 0.0, 0, 0.0, 0, 6, 2),
 		_good("hide", "material", 14.0, 1.0, 0.0, 14.0, -1.0, 0.0, 0, 0.0, 0, 3, 2, [0, 6, 9]),
 		_good("stone", "material", 3.0, 3.0, -1.0, 0.0, 3.0, 0.0, 0, 0.0, 6, 1, 1),
-		_good("basket", "kit", 4.0, 0.0, -0.4, 2.0, -1.0, 0.0, 0, 9.0, 5, 1, 1),
-		_good("hoe", "kit", 6.0, 0.0, 0.0, 6.0, -1.0, 0.0, 0, 6.0, 0, 6, 2),
+		_good("baskets", "kit", 4.0, 0.0, -0.4, 2.0, -1.0, 0.0, 0, 9.0, 5, 1, 1),
+		_good("hoes", "kit", 6.0, 0.0, 0.0, 6.0, -1.0, 0.0, 0, 6.0, 0, 6, 2),
 		_good("bone", "material", 2.0, 0.0, 0.0, 2.0, -1.0, 0.0, 0, 0.0, 0, 4, 2),
 	], [_link(THORNHOLLOW, 3), _link(MOORESIDE, 5), _link(COPPERMERE, 8)],
 	{"transfer_crossings": [BandFx.transfer_crossing("provisions", 0, 12, 22.0, [], THORNHOLLOW, "Thornhollow")]})
 	var thornhollow := _band(THORNHOLLOW, "Thornhollow", "Orrin", [
-		_good("food", "food", 118.0, 4.0, 3.0, 133.0, -1.0, 60.0, 15, 0.0, 0, 3, 2, [108, 70, 58]),
+		_good("provisions", "food", 118.0, 4.0, 3.0, 133.0, -1.0, 60.0, 15, 0.0, 0, 3, 2, [108, 70, 58]),
 		_good("fodder", "food", 20.0, 2.0, 0.0, 20.0, -1.0, 40.0, 20, 0.0, 0, 2, 2),
 		_good("hide", "material", 35.0, 1.0, 0.5, 37.0, -1.0, 35.0, 35, 0.0, 0, 6, 2, [10, 6, 4]),
 		_good("wood", "material", 22.0, 2.0, 0.0, 22.0, -1.0, 40.0, 40, 0.0, 0, 2, 2),
-		_good("basket", "kit", 9.0, 0.0, 0.0, 9.0, -1.0, 9.0, 9, 7.0, 0, 6, 2, [2, 2, 2]),
+		_good("baskets", "kit", 9.0, 0.0, 0.0, 9.0, -1.0, 9.0, 9, 7.0, 0, 6, 2, [2, 2, 2]),
 	], [_link(ASHFELL, 3), _link(COPPERMERE, 4), _link(MOORESIDE, 6)])
 	var coppermere := _band(COPPERMERE, "Coppermere", "Mara", [
-		_good("food", "food", 30.0, 8.0, -5.0, 5.0, 5.0, 80.0, 10, 0.0, 9, 1, 1),
+		_good("provisions", "food", 30.0, 8.0, -5.0, 5.0, 5.0, 80.0, 10, 0.0, 9, 1, 1),
 	], [_link(THORNHOLLOW, 4), _link(MOORESIDE, 4)])
-	coppermere["open_asks"] = [{"good": "food", "want": 9, "urgency": 1, "runout": 5.0, "snoozed_until": -1}]
+	coppermere["open_asks"] = [{"good": "provisions", "want": 9, "urgency": 1, "runout": 5.0, "snoozed_until": -1}]
 	var mooreside := _band(MOORESIDE, "Mooreside", "", [
-		_good("food", "food", 90.0, 5.0, 2.0, 100.0, -1.0, 0.0, 0, 0.0, 0, 3, 2, [70, 60, 44]),
+		_good("provisions", "food", 90.0, 5.0, 2.0, 100.0, -1.0, 0.0, 0, 0.0, 0, 3, 2, [70, 60, 44]),
 		_good("hide", "material", 20.0, 0.0, 0.0, 20.0, -1.0, 0.0, 0, 0.0, 0, 3, 2, [20, 20, 20]),
 	], [_link(ASHFELL, 5), _link(COPPERMERE, 4), _link(THORNHOLLOW, 6)])
 	return [ashfell, thornhollow, coppermere, mooreside]
@@ -142,9 +142,9 @@ func run(harness) -> void:
 	h._assert_hud("Stores flows as a zone of the wide shell", zone != null and _texts(zone).contains("STORES"))
 	h._assert_hud("…SHORT first, then the groups", _texts(zone).find("SHORT") < _texts(zone).find("FOOD AND FODDER")
 		and HudStoresVocab.status_text(roster[0]["store_rows"][0]) == "hungry · short 22")
-	h._assert_hud("…the summary counts short and kept up", _texts(zone).contains("short ·") and _texts(zone).contains("kept up"))
-	h._assert_hud("…a chiefless band's legend says hands, and offers Send…", _texts(zone).contains("hands that carry it")
-		and _texts(zone).contains("Send…"))
+	h._assert_hud("…the summary counts short, below goal and kept up", _texts(zone).contains("short ·") and _texts(zone).contains("kept up"))
+	h._assert_hud("…no legend (no goal line, no hands words, no ▼), and it offers Send…", not _texts(zone).contains("hands that carry it")
+		and not _texts(zone).contains("drag to set") and not _texts(zone).contains("▼") and _texts(zone).contains("Send…"))
 	h._assert_hud("…no goal handle on a chiefless row", _find_all_meta(zone, "store_good").size() > 0)
 
 	# ---- WIDE: a leader band -------------------------------------------------------------------------------
@@ -155,7 +155,7 @@ func run(harness) -> void:
 	await h._settle()
 	await h._save("stores_wide_leader")
 	zone = panel.block_host(BandCityPanel.ZONE_STORES, null)
-	h._assert_hud("a leader band's legend says drag to set", _texts(zone).contains("goal · drag to set")
+	h._assert_hud("a leader band has no legend and no Send…", not _texts(zone).contains("goal · drag to set")
 		and not _texts(zone).contains("Send…"))
 
 	# ---- NARROW: the tab, badged -------------------------------------------------------------------------
@@ -173,7 +173,7 @@ func run(harness) -> void:
 
 	# ---- THE SHEET ------------------------------------------------------------------------------------------
 	var sheet: SupplySheet = h._hud._supply.sheet()
-	h._hud._supply.open_sheet(roster[0], SupplyController.MODE_SUPPLY, "food")
+	h._hud._supply.open_sheet(roster[0], SupplyController.MODE_SUPPLY, "provisions")
 	await h._settle()
 	await h._save("supply_sheet_empty")
 	h._assert_hud("the sheet heads Ashfell's hunger", _texts(sheet).contains("Ashfell is short of 22 food"))
@@ -185,7 +185,7 @@ func run(harness) -> void:
 	await h._settle()
 	await h._save("supply_sheet_filled")
 	h._assert_hud("Fill every need plans the 22 closest-first (got `%s`)" % str(sheet.amounts()),
-		SupplyPlan.planned_total(sheet.amounts(), "food") == 22)
+		SupplyPlan.planned_total(sheet.amounts(), "provisions") == 22)
 	var move: Button = _find_all_meta(sheet, "supply_move")[0]
 	h._assert_hud("Move names what is asked of chiefs: `%s`" % move.text, move.text.begins_with("Move "))
 	_sent.clear()
@@ -196,7 +196,7 @@ func run(harness) -> void:
 
 	# Nobody in reach can give: both Fill buttons are disabled and say why.
 	h._hud._supply.close_sheet()
-	sheet.open(int(roster[0].get("band_id", -1)), SupplyController.MODE_SUPPLY, "food", [roster[0]])
+	sheet.open(int(roster[0].get("band_id", -1)), SupplyController.MODE_SUPPLY, "provisions", [roster[0]])
 	await h._settle()
 	var lone_fill: Button = _find_all_meta(sheet, "supply_fill_good")[0]
 	var lone_all: Button = _find_all_meta(sheet, "supply_fill_all")[0]
@@ -226,16 +226,17 @@ func run(harness) -> void:
 	await _short_row_cases()
 	_send_path_cases(roster)
 	await _queued_cases()
+	await _clean_up_cases()
 
 ## A chiefless band short of spears, optionally with a giver in reach and a craft offer that is (or is not) available.
 func _spear_band(craftable: bool, giver: bool, short := 2) -> Array:
 	var tarnside := _band(TARNSIDE, "Tarnside", "", [
-		_good("spear", "kit", 1.0, 0.0, 0.0, 1.0, -1.0, 0.0, 0, 3.0, short, 1, 1),
+		_good("spears", "kit", 1.0, 0.0, 0.0, 1.0, -1.0, 0.0, 0, 3.0, short, 1, 1),
 	], [_link(BRIGHTWATER, 3)], {"craft_offers": [{
-		"recipe_id": "spear_bone", "output_item_id": "spear", "output_material_id": "", "available": craftable,
+		"recipe_id": "spear_bone", "output_item_id": "spears", "output_material_id": "", "available": craftable,
 		"suggested": true, "reason": "" if craftable else BONE_REASON}]})
 	var brightwater := _band(BRIGHTWATER, "Brightwater", "", [
-		_good("spear", "kit", 6.0 if giver else 0.0, 0.0, 0.0, 6.0, -1.0, 0.0, 0, 0.0, 0, 6, 2, [0, 0, 4]),
+		_good("spears", "kit", 6.0 if giver else 0.0, 0.0, 0.0, 6.0, -1.0, 0.0, 0, 0.0, 0, 6, 2, [0, 0, 4]),
 	], [_link(TARNSIDE, 3)])
 	return [tarnside, brightwater]
 
@@ -283,14 +284,14 @@ func _short_row_text(roster: Array) -> Dictionary:
 
 func _short_row_cases() -> void:
 	# The item's counted nouns reach the controller through the real setter, as Hud.gd does from the loadout.
-	h._hud._supply.set_item_count_names({"spear": {HudStoresVocab.COUNT_NAME_ONE: "spear", HudStoresVocab.COUNT_NAME_MANY: "spears"}})
+	h._hud._supply.set_item_count_names({"spears": {HudStoresVocab.COUNT_NAME_ONE: "spear", HudStoresVocab.COUNT_NAME_MANY: "spears"}})
 	var craft_only := _short_actions(_spear_band(true, false))
 	h._assert_hud("craftable only: one Craft > button, primary (got %s)" % str(_labels(craft_only)),
 		_labels(craft_only) == [HudStoresVocab.ORB_CRAFT_BUTTON] and String(craft_only[0]["variant"]) == "primary")
 	var supply_only := _short_actions(_spear_band(false, true))
 	h._assert_hud("giver only: one Supply > button, primary (got %s)" % str(_labels(supply_only)),
 		_labels(supply_only) == [HudStoresVocab.ORB_SUPPLY_BUTTON] and String(supply_only[0]["variant"]) == "primary")
-	h._assert_hud("...naming the good the giver can give", String(supply_only[0]["payload"]["good"]) == "spear")
+	h._assert_hud("...naming the good the giver can give", String(supply_only[0]["payload"]["good"]) == "spears")
 	var both_roster := _spear_band(true, true)
 	var both := _short_actions(both_roster)
 	h._assert_hud("both: Craft ghost then Supply primary (got %s)" % str(_labels(both)),
@@ -349,7 +350,7 @@ func _short_row_cases() -> void:
 ## it was handed. `Main` is stood up without its scene (`_ready` never runs; only `inspector` is set).
 func _send_path_cases(roster: Array) -> void:
 	var supply: SupplyController = h._hud._supply
-	supply.set_item_count_names({"spear": {HudStoresVocab.COUNT_NAME_ONE: "spear", HudStoresVocab.COUNT_NAME_MANY: "spears"}})
+	supply.set_item_count_names({"spears": {HudStoresVocab.COUNT_NAME_ONE: "spear", HudStoresVocab.COUNT_NAME_MANY: "spears"}})
 	supply.refresh(roster, {"answer_for_me": false}, TURN)
 	var main = MAIN_SCRIPT.new()
 	var inspector := StubInspector.new()
@@ -360,11 +361,11 @@ func _send_path_cases(roster: Array) -> void:
 	supply.send_move(THORNHOLLOW, ASHFELL, "bone", 1)
 	supply.send_fill(ASHFELL, "bone")
 	supply.send_fill(ASHFELL)
-	supply.send_not_now(ASHFELL, "spear")
+	supply.send_not_now(ASHFELL, "spears")
 	supply.send_answer_for_me(true)
 	supply.send_answer_for_me(false)
-	supply.send_goal(ashfell, "spear", 12)
-	supply.send_goal(ashfell, "food", 15)
+	supply.send_goal(ashfell, "spears", 12)
+	supply.send_goal(ashfell, "provisions", 15)
 	# A payload that carries no names still sends, with the fallback words.
 	supply.command_requested.emit({"verb": SupplyController.VERB_MOVE, "faction": 0, "from": THORNHOLLOW, "to": ASHFELL,
 		"good": "bone", "amount": 1})
@@ -373,11 +374,11 @@ func _send_path_cases(roster: Array) -> void:
 		["supply_move 0 %d %d bone 1" % [THORNHOLLOW, ASHFELL], "Moving 1 bone from Thornhollow to Ashfell"],
 		["supply_fill 0 %d bone" % ASHFELL, "Filling Ashfell's bone"],
 		["supply_fill 0 %d" % ASHFELL, "Filling Ashfell's needs"],
-		["supply_not_now 0 %d spear" % ASHFELL, "Told Ashfell not now: spears"],
+		["supply_not_now 0 %d spears" % ASHFELL, "Told Ashfell not now: spears"],
 		["supply_answer_for_me 0 on", "Chiefs' asks will be answered for you"],
 		["supply_answer_for_me 0 off", "You will answer chiefs' asks"],
-		["band_goal 0 %d spear 12" % ASHFELL, "Ashfell's goal for spears is now 12"],
-		["band_goal 0 %d food 15" % ASHFELL, "Ashfell's goal for food is now 15 turns"],
+		["band_goal 0 %d spears 12" % ASHFELL, "Ashfell's goal for spears is now 12"],
+		["band_goal 0 %d provisions 15" % ASHFELL, "Ashfell's goal for food is now 15 turns"],
 		["supply_move 0 %d %d bone 1" % [THORNHOLLOW, ASHFELL], "Moving goods from a band to a band"],
 	]
 	h._assert_hud("every logistics verb reaches the inspector (%d of %d sent)" % [inspector.sent.size(), want.size()],
@@ -402,25 +403,25 @@ func _queued(row: Dictionary, coming: int, leaving: int = 0) -> Dictionary:
 ## giver) has hide and food leaving. Coppermere's ask is covered by what is coming; Mooreside's is not.
 func _queued_roster() -> Array:
 	var ashfell := _band(ASHFELL, "Ashfell", "", [
-		_queued(_good("food", "food", 18.0, 22.0, -9.0, 0.0, 2.0, 0.0, 0, 0.0, 22, 0, 0), 22),
+		_queued(_good("provisions", "food", 18.0, 22.0, -9.0, 0.0, 2.0, 0.0, 0, 0.0, 22, 0, 0), 22),
 		_queued(_good("stone", "material", 3.0, 3.0, -1.0, 0.0, 3.0, 0.0, 0, 0.0, 6, 1, 1), 2),
-		_good("basket", "kit", 4.0, 0.0, -0.4, 2.0, -1.0, 0.0, 0, 9.0, 5, 1, 1),
+		_good("baskets", "kit", 4.0, 0.0, -0.4, 2.0, -1.0, 0.0, 0, 9.0, 5, 1, 1),
 		_good("hide", "material", 14.0, 1.0, 0.0, 14.0, -1.0, 0.0, 0, 0.0, 0, 3, 2, [0, 6, 9]),
 		_queued(_good("wood", "material", 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0, 0.0, 0, 0, 0), 3),
 	], [_link(THORNHOLLOW, 3), _link(MOORESIDE, 5), _link(COPPERMERE, 8)])
 	var thornhollow := _band(THORNHOLLOW, "Thornhollow", "Orrin", [
-		_queued(_good("food", "food", 118.0, 4.0, 3.0, 133.0, -1.0, 60.0, 15, 0.0, 0, 3, 2, [108, 70, 58]), 0, 22),
+		_queued(_good("provisions", "food", 118.0, 4.0, 3.0, 133.0, -1.0, 60.0, 15, 0.0, 0, 3, 2, [108, 70, 58]), 0, 22),
 		_queued(_good("hide", "material", 35.0, 1.0, 0.5, 37.0, -1.0, 35.0, 35, 0.0, 0, 6, 2, [10, 6, 4]), 0, 4),
 		_queued(_good("stone", "material", 20.0, 1.0, 0.0, 20.0, -1.0, 12.0, 12, 0.0, 0, 6, 2, [8, 8, 8]), 0, 3),
 	], [_link(ASHFELL, 3), _link(COPPERMERE, 4), _link(MOORESIDE, 6)])
 	var coppermere := _band(COPPERMERE, "Coppermere", "Mara", [
-		_queued(_good("food", "food", 30.0, 8.0, -5.0, 5.0, 5.0, 80.0, 10, 0.0, 9, 1, 1), 9),
+		_queued(_good("provisions", "food", 30.0, 8.0, -5.0, 5.0, 5.0, 80.0, 10, 0.0, 9, 1, 1), 9),
 	], [_link(THORNHOLLOW, 4), _link(MOORESIDE, 4)])
-	coppermere["open_asks"] = [{"good": "food", "want": 9, "urgency": 1, "runout": 5.0, "snoozed_until": -1}]
+	coppermere["open_asks"] = [{"good": "provisions", "want": 9, "urgency": 1, "runout": 5.0, "snoozed_until": -1}]
 	var mooreside := _band(MOORESIDE, "Mooreside", "Wren", [
-		_queued(_good("food", "food", 40.0, 8.0, -5.0, 5.0, 5.0, 80.0, 10, 0.0, 9, 1, 1), 3),
+		_queued(_good("provisions", "food", 40.0, 8.0, -5.0, 5.0, 5.0, 80.0, 10, 0.0, 9, 1, 1), 3),
 	], [_link(ASHFELL, 5), _link(COPPERMERE, 4), _link(THORNHOLLOW, 6)])
-	mooreside["open_asks"] = [{"good": "food", "want": 9, "urgency": 1, "runout": 5.0, "snoozed_until": -1}]
+	mooreside["open_asks"] = [{"good": "provisions", "want": 9, "urgency": 1, "runout": 5.0, "snoozed_until": -1}]
 	return [ashfell, thornhollow, coppermere, mooreside]
 
 func _queued_cases() -> void:
@@ -428,7 +429,7 @@ func _queued_cases() -> void:
 	var ashfell: Dictionary = roster[0]
 	var thornhollow: Dictionary = roster[1]
 	# ---- the one figure every reader takes ---------------------------------------------------------------------
-	var food: Dictionary = HudStoresVocab.row_of(ashfell, "food")
+	var food: Dictionary = HudStoresVocab.row_of(ashfell, "provisions")
 	var stone: Dictionary = HudStoresVocab.row_of(ashfell, "stone")
 	var wood: Dictionary = HudStoresVocab.row_of(ashfell, "wood")
 	h._assert_hud("a covered good is no longer short, and is not hungry however the wire marks it",
@@ -442,7 +443,7 @@ func _queued_cases() -> void:
 	h._assert_hud("a row of only `coming` (wire status 0) is healthy and never hungry",
 		not HudStoresVocab.is_short(wood) and not HudStoresVocab.is_hungry(wood) and HudStoresVocab.status_color(wood) == HudStyle.HEALTHY
 		and HudStoresVocab.status_text(wood) == "3 coming" and HudStoresVocab.is_drawn(wood))
-	var giver_food: Dictionary = HudStoresVocab.row_of(thornhollow, "food")
+	var giver_food: Dictionary = HudStoresVocab.row_of(thornhollow, "provisions")
 	h._assert_hud("a giver's spare nets what is leaving (108 - 22 = %d)" % HudStoresVocab.give_at(giver_food, HudStoresVocab.URGENCY_HUNGRY),
 		HudStoresVocab.give_at(giver_food, HudStoresVocab.URGENCY_HUNGRY) == 86 and HudStoresVocab.queued_text(giver_food) == "22 leaving")
 	# ---- the Stores zone, in every dock ------------------------------------------------------------------------
@@ -510,10 +511,382 @@ func _queued_cases() -> void:
 	h._assert_hud("...and does not list the covered food", not _texts(sheet).contains("Food"))
 	var sheet_text := _texts(sheet)
 	h._hud._supply.close_sheet()
-	var plan := SupplyPlan.candidates(ashfell, "food", roster, SupplyPlan.MODE_SUPPLY)
+	var plan := SupplyPlan.candidates(ashfell, "provisions", roster, SupplyPlan.MODE_SUPPLY)
 	var thorn_entry := {}
 	for entry in plan:
 		if int((entry as Dictionary)["id"]) == THORNHOLLOW:
 			thorn_entry = entry
 	h._assert_hud("a giver's cap on the sheet nets its leaving (got %s)" % str(thorn_entry.get("cap", "?")), int(thorn_entry.get("cap", -1)) == 86)
 	h._assert_hud("...and the reopened sheet shows it: Thornhollow gives up to 5 stone, not 8", sheet_text.contains("Gives up to 5 while Ashfell is going short"))
+
+# ---- STORES CLEAN-UP (#1079): food's wire name, no legend, art, figures, summary, names ---------------------------------
+
+const CONFIG_DIR := "../../core_sim/src/data/"
+## The narrowest side dock: the band panel's own width less its chrome (`BandCityPanel.PANEL_CHROME_H`).
+const NARROWEST_ROW_WIDTH := BandCityPanel.PANEL_WIDTH - BandCityPanel.PANEL_CHROME_H
+const FOOD_GOAL_TURNS := 20
+const FOOD_USE_PER_TURN := 4.0
+const FOOD_BAR_UNITS := 133.0
+const COUNT_NAMES := {"baskets": {HudStoresVocab.COUNT_NAME_ONE: "basket", HudStoresVocab.COUNT_NAME_MANY: "baskets"}}
+
+func _config(file: String) -> Dictionary:
+	var text := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://") + CONFIG_DIR + file)
+	var parsed: Variant = JSON.parse_string(text)
+	return parsed as Dictionary if parsed is Dictionary else {}
+
+## The rows of a zone in draw order.
+func _row_views(zone: Node) -> Array:
+	var out: Array = []
+	for node in _find_all_meta(zone, "store_good"):
+		if node is StoreRowView:
+			out.append(node)
+	return out
+
+func _row_for(zone: Node, good: String) -> StoreRowView:
+	for view in _row_views(zone):
+		if (view as StoreRowView).good() == good:
+			return view as StoreRowView
+	return null
+
+func _mouse(view: Control, x: float, y: float, pressed: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = pressed
+	event.position = Vector2(x, y)
+	view._gui_input(event)
+
+func _motion(view: Control, x: float, y: float) -> void:
+	var event := InputEventMouseMotion.new()
+	event.position = Vector2(x, y)
+	view._gui_input(event)
+
+func _clean_up_cases() -> void:
+	var roster := _roster()
+	var panel: BandCityPanel = _panel()
+	var bandpanel = h._hud._bandpanel
+	var equipment: Dictionary = _config("equipment.json").get("items", {})
+	var materials: Dictionary = _config("materials.json").get("materials", {})
+	var names := {}
+	var count_names := {}
+	for id in equipment:
+		var item: Dictionary = equipment[id]
+		names[id] = String(item.get("display_name", id))
+		count_names[id] = {HudStoresVocab.COUNT_NAME_ONE: String(item.get("singular_name", id)),
+			HudStoresVocab.COUNT_NAME_MANY: String(item.get("plural_name", id))}
+	h._hud._supply.set_item_names(names)
+	h._hud._supply.set_item_count_names(count_names)
+	h._hud._bandpanel.set_item_display_names(names)
+	h._hud.update_band_alerts(roster)
+	# ---- 1. FOOD IS `provisions` ON THE WIRE, "food" TO THE PLAYER ------------------------------------------------------
+	h._assert_hud("food: the client's name for the larder is the wire's (`%s`)" % HudStoresVocab.GOOD_FOOD,
+		HudStoresVocab.GOOD_FOOD == "provisions" and HudStoresVocab.is_turns_good("provisions"))
+	h._assert_hud("food: the word the player reads is `food`, never `provisions`",
+		HudStoresVocab.good_label("provisions") == "food" and HudStoresVocab.good_title("provisions") == "Food"
+		and HudStoresVocab.count_label("provisions", 3) == "food" and HudStoresVocab.many_label("provisions") == "food"
+		and not HudStoresVocab.tip_text(roster[0]["store_rows"][0]).contains("rovisions")
+		and not HudStoresVocab.keep_text(roster[0]["store_rows"][0], 15).contains("rovisions"))
+	panel.set_dock(SIDE_LEFT)
+	bandpanel.render_band(roster[1])
+	panel.set_active_tab(BandCityPanel.ZONE_STORES)
+	await h._settle()
+	await h._settle()
+	var zone: Control = panel.block_host(BandCityPanel.ZONE_STORES, null)
+	var food_row := _row_for(zone, "provisions")
+	h._assert_hud("food: the Stores tab has a food row, first under FOOD AND FODDER, above fodder",
+		food_row != null and _row_views(zone).find(food_row) < _row_views(zone).find(_row_for(zone, "fodder")))
+	var wrong_word := false
+	for view in _row_views(zone):
+		if (view as Control)._get_tooltip(Vector2.ZERO).contains("rovisions") or _texts(zone).contains("Provisions"):
+			wrong_word = true
+	h._assert_hud("food: no `Provisions` text on the Stores tab, in a label or a hover", not wrong_word)
+	# A drag on the food row to 20 turns, through the real send path.
+	var main = MAIN_SCRIPT.new()
+	var inspector := StubInspector.new()
+	main.inspector = inspector
+	var relay := Callable(main, "_on_hud_supply_command")
+	h._hud._supply.command_requested.connect(relay)
+	h._hud._supply.refresh(roster, {"answer_for_me": false}, TURN)
+	var row_rect := food_row._bar_rect()
+	# The drop point from the fixture's own figures, not from the code under test: Thornhollow's food uses 4.0 a turn, so 20 turns is
+	# 80 units; the bar is as wide as the fixture's largest figure, its 133 forecast (30 turns of use, 120, is smaller).
+	var drop_x := row_rect.position.x + row_rect.size.x * (FOOD_GOAL_TURNS * FOOD_USE_PER_TURN) / FOOD_BAR_UNITS
+	var mid_y := food_row.size.y * 0.5
+	_mouse(food_row, row_rect.position.x + _handle_offset(food_row), mid_y, true)
+	_motion(food_row, drop_x, mid_y)
+	_mouse(food_row, drop_x, mid_y, false)
+	h._assert_hud("food: a drag to 20 turns sends `band_goal ... provisions 20` (sent %s)"
+			% str(inspector.sent.map(func(e): return e["line"])),
+		inspector.sent.size() == 1 and String(inspector.sent[0]["line"]) == "band_goal 0 %d provisions %d" % [THORNHOLLOW, FOOD_GOAL_TURNS]
+		and String(inspector.sent[0]["message"]) == "Thornhollow's goal for food is now 20 turns")
+	h._hud._supply.command_requested.disconnect(relay)
+	inspector.free()
+	main.free()
+	# The food moved chip.
+	var moved: Array = h._hud._supply.moved_this_turn(roster[0])
+	h._assert_hud("food: a local delivery of food shows its moved chip (%s)" % str(moved),
+		moved.size() == 1 and String(moved[0]["good"]) == "provisions" and String(moved[0]["text"]) == "+22")
+	# ---- 2. NO LEGEND, NO ▼; HOVER BY POSITION; THE CURSOR; THE TREND ARROW -----
+	bandpanel.render_band(roster[1])
+	await h._settle()
+	await h._settle()
+	zone = panel.block_host(BandCityPanel.ZONE_STORES, null)
+	food_row = _row_for(zone, "provisions")
+	mid_y = food_row.size.y * 0.5
+	h._assert_hud("legend: a leader band's Stores tab has no legend words and no ▼",
+		not _texts(zone).contains("drag to set") and not _texts(zone).contains("hands that carry") and not _texts(zone).contains("▼"))
+	var hide_row := _row_for(zone, "hide")
+	var basket_row := _row_for(zone, "baskets")
+	h._assert_hud("hover: over the food handle: the goal in turns (`%s`)" % food_row._get_tooltip(_handle_at(food_row)),
+		food_row._get_tooltip(_handle_at(food_row)) == "Goal: 15 turns of food. Drag to change.")
+	h._assert_hud("hover: over a material's handle: its units",
+		hide_row._get_tooltip(_handle_at(hide_row)) == "Goal: 35 hide. Drag to change.")
+	h._assert_hud("hover: over a kit's handle: its count in the item's noun (`%s`)" % basket_row._get_tooltip(_handle_at(basket_row)),
+		basket_row._get_tooltip(_handle_at(basket_row)) == "Goal: 9 baskets. Drag to change.")
+	var tick := _tick_at(basket_row)
+	h._assert_hud("hover: over a kit's hands tick: what the workers need (`%s`)" % basket_row._get_tooltip(tick),
+		basket_row._get_tooltip(tick) == "Your workers need 7 baskets.")
+	var a_few_px := Vector2(HudStoresVocab.MARK_HIT_SLOP - 1.0, 0.0)
+	h._assert_hud("hover: both marks answer a few pixels either side of their drawn width",
+		basket_row._get_tooltip(tick + a_few_px).begins_with("Your workers") and basket_row._get_tooltip(tick - a_few_px).begins_with("Your workers")
+		and food_row._get_tooltip(_handle_at(food_row) + a_few_px).begins_with("Goal:")
+		and food_row._get_tooltip(_handle_at(food_row) - a_few_px).begins_with("Goal:"))
+	h._assert_hud("hover: anywhere else on the bar the row's own sentence (`%s`)" % food_row._get_tooltip(Vector2(2.0, 2.0)),
+		food_row._get_tooltip(Vector2(2.0, 2.0)) == food_row.tooltip_text and food_row.tooltip_text.begins_with("Food — has 118"))
+	_motion(food_row, _handle_at(food_row).x, mid_y)
+	var over_handle_cursor := food_row.mouse_default_cursor_shape
+	_motion(food_row, 2.0, mid_y)
+	h._assert_hud("cursor: the handle takes the resize cursor, the rest of the row the pointing hand",
+		over_handle_cursor == Control.CURSOR_HSIZE and food_row.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND)
+	h._assert_hud("trend: an arrow where the forecast stands a unit or more off the stock, none otherwise",
+		HudStoresVocab.trend(food_row._row) == 1 and HudStoresVocab.trend(hide_row._row) == 1
+		and HudStoresVocab.trend({"stock": 10.0, "forecast": 8.9}) == -1 and HudStoresVocab.trend({"stock": 10.0, "forecast": 10.9}) == 0
+		and HudStoresVocab.trend({"stock": 10.0, "forecast": 9.1}) == 0)
+	# ---- 3. THE FIGURES: A LEADER KIT ROW'S SECOND FIGURE IS ITS GOAL ----------------------------------------------------------
+	h._assert_hud("figures: a leader kit row reads `have / goal` (`%s`)" % basket_row.figure_text(), basket_row.figure_text() == "9 / 9")
+	basket_row._held_value = 11
+	h._assert_hud("figures: …and follows the handle while it is held (`%s`)" % basket_row.figure_text(), basket_row.figure_text() == "9 / 11")
+	basket_row._held_value = -1
+	bandpanel.render_band(roster[0])
+	await h._settle()
+	await h._settle()
+	zone = panel.block_host(BandCityPanel.ZONE_STORES, null)
+	h._assert_hud("figures: a chiefless band's kit row keeps hands (`%s`)" % _row_for(zone, "baskets").figure_text(),
+		_row_for(zone, "baskets").figure_text() == "4 / 9")
+	h._assert_hud("figures: …and its other rows state no goal", _row_for(zone, "hide").figure_text() == "14")
+	# ---- 4. THE SUMMARY -------------------------------------------------------------------------------------------------------
+	h._assert_hud("summary: all kept up only when nothing is short or below goal",
+		HudStoresVocab.summary_text(17, 0, 0) == "all 17 kept up" and HudStoresVocab.summary_text(17, 2, 6) == "2 short · 6 below goal · 9 kept up"
+		and HudStoresVocab.summary_text(5, 0, 2) == "2 below goal · 3 kept up" and HudStoresVocab.summary_text(4, 2, 2) == "2 short · 2 below goal"
+		and HudStoresVocab.summary_text(5, 2, 0) == "2 short · 3 kept up")
+	var mixed := _band(ASHFELL, "Ashfell", "", [
+		_good("provisions", "food", 18.0, 22.0, -9.0, 0.0, 2.0, 0.0, 0, 0.0, 22, 0, 0),
+		_good("stone", "material", 3.0, 3.0, -1.0, 0.0, 3.0, 0.0, 0, 0.0, 6, 1, 1),
+		_good("hide", "material", 14.0, 1.0, 0.0, 14.0, -1.0, 0.0, 0, 0.0, 0, 2, 2),
+		_good("wood", "material", 14.0, 1.0, 0.0, 14.0, -1.0, 0.0, 0, 0.0, 0, 2, 2),
+		_queued(_good("bone", "material", 1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 0, 0.0, 4, 1, 1), 4),
+		_good("fodder", "food", 12.0, 2.0, 0.0, 12.0, -1.0, 0.0, 0, 0.0, 0, 6, 2),
+		_good("bone_awl", "kit", 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0, 0.0, 0, 2, 2),
+	], [])
+	var parts := HudStoresVocab.partition(mixed)
+	h._assert_hud("summary: two short, two below goal (a covered row is not one), the rest kept up (`%s`)"
+			% HudStoresVocab.summary_text(int(parts["drawn"]), (parts["short"] as Array).size(), HudStoresVocab.below_goal_count(parts)),
+		HudStoresVocab.below_goal_count(parts) == 2 and (parts["short"] as Array).size() == 2
+		and HudStoresVocab.summary_text(int(parts["drawn"]), 2, 2) == "2 short · 2 below goal · 2 kept up")
+	h._assert_hud("summary: the ink is the worst short row's, else amber below goal, else green",
+		HudStoresVocab.summary_color(parts) == HudStyle.DANGER
+		and HudStoresVocab.summary_color({"short": [], "groups": {"food": [], "material": [{"status": 2}], "kit": []}}) == HudStyle.WARN
+		and HudStoresVocab.summary_color({"short": [], "groups": {"food": [], "material": [{"status": 6}], "kit": []}}) == HudStyle.HEALTHY)
+	# ---- 5. NAMES ARE NEVER CUT ---------------------------------------------------------------------------------------------------
+	var widest := 0.0
+	var widest_name := ""
+	var every_good: Array = equipment.keys() + materials.keys() + ["provisions", "fodder"]
+	for id in every_good:
+		var title_px := BandStoresView.title_width(HudStoresVocab.good_title(String(id), names))
+		if title_px > widest:
+			widest = title_px
+			widest_name = HudStoresVocab.good_title(String(id), names)
+	h._assert_hud("names: the name column's max holds every item and material name in the config (widest `%s` %.1f of %.1f; %d goods)"
+			% [widest_name, widest, HudStoresVocab.NAME_WIDTH_MAX, every_good.size()],
+		equipment.size() > 0 and materials.size() > 0 and widest <= HudStoresVocab.NAME_WIDTH_MAX)
+	h._assert_hud("names: the column is as wide as the widest drawn title, between its two bounds",
+		StoreRowView.measure([{"good": "hide"}], false, names, {})[StoreRowView.COL_NAME] == HudStoresVocab.NAME_WIDTH_MIN
+		and is_equal_approx(float(StoreRowView.measure([{"good": "stone_dressing"}, {"good": "hide"}], false, names, {})[StoreRowView.COL_NAME]),
+			clampf(BandStoresView.title_width(HudStoresVocab.good_title("stone_dressing", names)),
+			HudStoresVocab.NAME_WIDTH_MIN, HudStoresVocab.NAME_WIDTH_MAX)))
+	# The narrowest side dock, the widest name beside the longest status word: the bar gives, nothing else does.
+	var fit_failures: Array[String] = []
+	var bars: Array[float] = []
+	for id in every_good:
+		var long_row := _good(String(id), "kit", 22.0, 3.0, -4.0, 2.0, 2.0, 0.0, 0, 9.0, 22, 0, 0)
+		var probe := StoreRowView.new()
+		var worst := StoreRowView.measure([long_row], false, names, {})
+		worst[StoreRowView.COL_NAME] = HudStoresVocab.NAME_WIDTH_MAX
+		probe.setup(long_row, false, names, "", "", HudFormat.ANOTHER_BAND_NAME, worst, COUNT_NAMES)
+		h.add_child(probe)
+		probe.size = Vector2(NARROWEST_ROW_WIDTH, HudStoresVocab.ROW_HEIGHT)
+		if not probe.fits():
+			fit_failures.append(String(id))
+		bars.append(float(probe._geometry()["bar_w"]))
+		probe.queue_free()
+	h._assert_hud("names: at the narrowest side dock (%.0f px) every good's name and `hungry · short 22` fit whole (misfits: %s; bar %.0f-%.0f)"
+			% [NARROWEST_ROW_WIDTH, str(fit_failures), bars.min(), bars.max()],
+		fit_failures.is_empty() and bars.min() >= HudStoresVocab.BAR_MIN_WIDTH)
+	var long_figure := _good("hide", "material", 1280.0, 3.0, -4.0, 1300.0, 2.0, 2100.0, 2100, 0.0, 0, 6, 2)
+	var figure_cols := StoreRowView.measure([long_figure], true, names, {})
+	var figure_font_px := ThemeDB.fallback_font.get_string_size("1280 / 2100", HORIZONTAL_ALIGNMENT_LEFT, -1.0, HudStoresVocab.SMALL_FONT_SIZE).x
+	h._assert_hud("figures: the figure column holds the widest figure and its arrow (%.1f of %.1f)"
+			% [figure_font_px + HudStoresVocab.TREND_GAP + HudStoresVocab.TREND_HALF_WIDTH * 2.0, float(figure_cols[StoreRowView.COL_HAVE])],
+		is_equal_approx(float(figure_cols[StoreRowView.COL_HAVE]),
+			figure_font_px + HudStoresVocab.TREND_GAP + HudStoresVocab.TREND_HALF_WIDTH * 2.0)
+		and StoreRowView.figure_for(long_figure, true) == "1280 / 2100")
+	# ---- 6. ART, NOT DOTS ----------------------------------------------------------------------------------------------------------
+	var artless: Array[String] = []
+	for id in every_good:
+		if ProductionWidgets.icon_for(String(id)) == null:
+			artless.append(String(id))
+	h._assert_hud("art: every item, material, the larder and fodder has art (missing: %s)" % str(artless), artless.is_empty())
+	h._assert_hud("art: the larder wears the food mark and fodder the crop art, one lookup for the bench and Stores",
+		ProductionWidgets.icon_for("provisions") == HudSprites.for_mark("food")
+		and ProductionWidgets.icon_for("fodder") != null and ProductionWidgets.icon_for("grape") == FloraSprites.texture_for("grapevine"))
+	h._assert_hud("art: a good with none draws a faint dot, not a colour key",
+		ProductionWidgets.icon_for("no_such_good") == null)
+	# The orb's extra goods are `{texture, tip}`.
+	h._hud._supply.refresh(roster, {"answer_for_me": false}, TURN)
+	var extra: Array = []
+	for row in h._hud._supply.attention_rows():
+		if String((row as Dictionary).get("kind", "")) == HudStoresVocab.KIND_SHORT:
+			extra = row["supply"]["goods"]
+	h._assert_hud("art: the orb is handed textures and names for its extra goods, not colours (%d)" % extra.size(),
+		extra.size() == 2 and extra[0]["texture"] is Texture2D and String(extra[0]["tip"]) != "" and not (extra[0] is Color))
+	h._hud.turn_orb.set_attention(h._hud._supply.attention_rows())
+	h._hud.turn_orb.open_popover()
+	await h._settle()
+	await h._save("supply_orb_good_marks")
+	h._assert_hud("art: …and its marks carry the good's name as their hover",
+		_hover_tips(h._hud.turn_orb._popover).has("Stone") and _hover_tips(h._hud.turn_orb._popover).has("Baskets"))
+	h._hud.turn_orb.toggle_popover()
+	await h._settle()
+	# ---- the frames ------------------------------------------------------------------------------------------------------------------
+	var crowded := _crowded_band(names)
+	for case in [["leader", true], ["chiefless", false]]:
+		var band := _band(THORNHOLLOW, "Thornhollow", "Orrin" if case[1] else "", crowded.duplicate(true), [])
+		h._hud.update_band_alerts([band])
+		for dock in [[SIDE_LEFT, "side"], [SIDE_BOTTOM, "bottom"]]:
+			panel.set_dock(int(dock[0]))
+			bandpanel.render_band(band)
+			panel.set_active_tab(BandCityPanel.ZONE_STORES)
+			await h._settle()
+			await h._settle()
+			if int(dock[0]) == SIDE_BOTTOM:
+				_scroll_to_stores(panel)
+				await h._settle()
+			await h._save("stores_%s_%s_17" % [case[0], dock[1]])
+			var crowded_zone: Control = panel.block_host(BandCityPanel.ZONE_STORES, null)
+			var fault := _alignment_fault(crowded_zone)
+			var spare_zero := false
+			for view in _row_views(crowded_zone):
+				spare_zero = spare_zero or HudStoresVocab.status_text((view as StoreRowView)._row) == "spare 0"
+			h._assert_hud("columns: %s / %s dock: %d goods, one bar x and width, one figure x, one status x, nothing clipped (%s)"
+					% [case[0], dock[1], _row_views(crowded_zone).size(), fault if fault != "" else "ok"],
+				_row_views(crowded_zone).size() >= 17 and fault == "" and not spare_zero)
+			if case[1] and int(dock[0]) == SIDE_LEFT:
+				await _held_handle_cases(crowded_zone)
+	# A band with one `+22` chip and one `1 coming` (and a making count): the moved column exists, on every row.
+	var chip_band := _band(ASHFELL, "Ashfell", "", [
+		_good("provisions", "food", 18.0, 22.0, -9.0, 0.0, 2.0, 0.0, 0, 0.0, 22, 0, 0),
+		_good("fodder", "food", 12.0, 2.0, 0.0, 12.0, -1.0, 0.0, 0, 0.0, 0, 6, 2),
+		_queued(_good("hide", "material", 14.0, 1.0, 0.0, 14.0, -1.0, 0.0, 0, 0.0, 0, 3, 2, [0, 6, 9]), 1),
+		_good("stone", "material", 3.0, 3.0, -1.0, 0.0, 3.0, 0.0, 0, 0.0, 6, 1, 1),
+		_good("baskets", "kit", 4.0, 0.0, -0.4, 2.0, -1.0, 0.0, 0, 9.0, 5, 1, 1),
+		_good("bone", "material", 2.0, 0.0, 0.0, 2.0, -1.0, 0.0, 0, 0.0, 0, 4, 2),
+	], [_link(THORNHOLLOW, 3)], {"transfer_crossings": [BandFx.transfer_crossing("provisions", 0, 12, 22.0, [], THORNHOLLOW, "Thornhollow")]})
+	(chip_band["store_rows"][3] as Dictionary)["making"] = 2
+	(chip_band["store_rows"][3] as Dictionary)["maker_band"] = THORNHOLLOW
+	h._hud._supply.refresh([chip_band], {"answer_for_me": false}, TURN)
+	h._hud.update_band_alerts([chip_band])
+	for dock in [[SIDE_LEFT, "side"], [SIDE_BOTTOM, "bottom"]]:
+		panel.set_dock(int(dock[0]))
+		bandpanel.render_band(chip_band)
+		panel.set_active_tab(BandCityPanel.ZONE_STORES)
+		await h._settle()
+		await h._settle()
+		if int(dock[0]) == SIDE_BOTTOM:
+			_scroll_to_stores(panel)
+			await h._settle()
+		await h._save("stores_chips_%s" % dock[1])
+		var chip_zone: Control = panel.block_host(BandCityPanel.ZONE_STORES, null)
+		var chip_fault := _alignment_fault(chip_zone)
+		var moved_cols := float((_row_views(chip_zone)[0] as StoreRowView)._cols[StoreRowView.COL_MOVED])
+		h._assert_hud("columns: a band with a `+22` chip and a `1 coming`, %s dock: a moved column, and every row lines up (%s; moved %.0f px)"
+				% [dock[1], chip_fault if chip_fault != "" else "ok", moved_cols],
+			chip_fault == "" and moved_cols > 0.0)
+	panel.set_dock(SIDE_LEFT)
+
+## Why the tab's columns do not line up, or `""` when they do: every row's bar at one x and width, figure at one x, status at one x,
+## and nothing clipped (`fits`).
+func _alignment_fault(zone: Node) -> String:
+	var rows := _row_views(zone)
+	if rows.is_empty():
+		return "no rows"
+	var first: Dictionary = (rows[0] as StoreRowView)._geometry()
+	for view in rows:
+		var g: Dictionary = (view as StoreRowView)._geometry()
+		for key in ["bar_x", "bar_w", "have_x", "status_x"]:
+			if not is_equal_approx(float(g[key]), float(first[key])):
+				return "%s: %s %.1f vs %.1f" % [(view as StoreRowView).good(), key, float(g[key]), float(first[key])]
+		if not (view as StoreRowView).fits():
+			return "%s clipped" % (view as StoreRowView).good()
+	return ""
+
+## A held handle moves nothing: the bar's rect and every column are the same held as at rest, and the `keep ...` words are not cut.
+func _held_handle_cases(zone: Node) -> void:
+	var view := _row_for(zone, "provisions")
+	var at_rest: Dictionary = view._geometry()
+	view._held_value = 31
+	var held: Dictionary = view._geometry()
+	var right_edge := view.held_words_right()
+	var limit := view.size.x - float(HudStoresVocab.ROW_PADDING)
+	h._assert_hud("columns: a held handle leaves the bar and columns where they were, and its `keep` words are not cut (%.1f of %.1f)"
+			% [right_edge, limit],
+		at_rest == held and right_edge <= limit + 0.01 and view.status_origin_x() > float(held["have_x"]))
+	view._held_value = -1
+
+## The hover texts of every control under `root`.
+func _hover_tips(root: Node) -> Array:
+	var tips: Array = []
+	for node in root.find_children("*", "Control", true, false):
+		if (node as Control).tooltip_text != "":
+			tips.append((node as Control).tooltip_text)
+	return tips
+
+## A row's handle, as a position inside the row.
+func _handle_at(view: StoreRowView) -> Vector2:
+	var rect := view._bar_rect()
+	return Vector2(rect.position.x + view._px(view._goal_units()), rect.get_center().y)
+
+## A kit row's hands tick, as a position inside the row.
+func _tick_at(view: StoreRowView) -> Vector2:
+	var rect := view._bar_rect()
+	return Vector2(rect.position.x + view._px(float(view._row.get("hands", 0.0))), rect.get_center().y)
+
+## Where on the bar the handle stands now, from the bar's own left edge.
+func _handle_offset(view: StoreRowView) -> float:
+	return view._px(view._goal_units())
+
+## Seventeen goods with the longest real names in the config, for the crowded frames.
+func _crowded_band(names: Dictionary) -> Array:
+	var rows: Array = [
+		_good("provisions", "food", 22.0, 6.0, -5.0, 0.0, 3.0, 60.0, 15, 0.0, 22, 0, 0),
+		_good("fodder", "food", 12.0, 2.0, 0.0, 12.0, -1.0, 40.0, 20, 0.0, 0, 6, 2),
+	]
+	var materials := ["hide", "wood", "stone", "bone", "cordage", "fibre", "leather", "timber", "tea", "grape"]
+	for i in materials.size():
+		var status := 1 if i == 2 else (2 if i % 3 == 0 else 3)
+		rows.append(_good(materials[i], "material", 128.0 if i == 0 else 30.0 + float(i), 1.0, 0.0, 30.0, -1.0,
+			210.0 if i == 0 else 40.0, 210 if i == 0 else 40, 0.0, 6 if i == 2 else 0, status, 1 if i == 2 else 2,
+			[4, 4, 4] if status == 3 else [0, 0, 0]))
+	var kits := ["stone_dressing", "wayfinding", "bone_awl", "carpenters_bench", "earthmoving"]
+	for i in kits.size():
+		rows.append(_good(kits[i], "kit", 6.0, 0.0, 0.0, 6.0 if i % 2 == 0 else 3.0, -1.0, 8.0, 8, 7.0, 2 if i == 1 else 0,
+			1 if i == 1 else 6, 1 if i == 1 else 2))
+	return rows

@@ -39,22 +39,22 @@ const NO_RUNOUT := -1.0
 ## `OpenAskState.snoozed_until` when the ask is not snoozed.
 const NOT_SNOOZED := -1
 
-const GOOD_FOOD := "food"
+## **THE WIRE'S NAME FOR THE LARDER IS `provisions`** (group `food`); the player is only ever told "food". `good_label` makes that
+## one translation, so Stores, the Supply sheet, the orb and the event dock all say "food", and the verbs still send `provisions`.
+const GOOD_FOOD := HudConst.STORE_ITEM_PROVISIONS
+const GOOD_FOOD_LABEL := "food"
 const GOOD_FODDER := "fodder"
 
 # ---- The zone, the head and the legend --------------------------------------------------------------
 
 const ZONE_TAB := "Stores"
 const HEAD_TITLE := "STORES"
-const SUMMARY_SHORT_FORMAT := "%d short · %d kept up"
+## The head's summary: only the parts that are not zero, joined; `all N kept up` when nothing is short or below goal.
+const SUMMARY_SHORT_FORMAT := "%d short"
+const SUMMARY_BELOW_FORMAT := "%d below goal"
+const SUMMARY_KEPT_FORMAT := "%d kept up"
+const SUMMARY_JOIN := " · "
 const SUMMARY_ALL_FORMAT := "all %d kept up"
-const LEGEND_GOAL_LEADER := "goal · drag to set"
-const LEGEND_GOAL_CHIEFLESS := "hands that carry it"
-const LEGEND_FORECAST := "▼ in %d turns"
-## The forecast horizon when no row can reveal it: `look_ahead_turns` in `logistics_config.json`.
-const DEFAULT_LOOK_TURNS := 5
-## A row must move at least this fast (units a turn) for its forecast to reveal the horizon.
-const LOOK_PROBE_MIN_NET := 0.05
 const SEND_PADDING_V := 2
 const SEND_BUTTON := "Send…"
 const SEND_TIP := "Send what this band can spare to another of your bands"
@@ -64,16 +64,27 @@ const EMPTY_LINE := "This band holds nothing yet."
 
 const ROW_HEIGHT := 30.0
 const ROW_SEPARATION := 3.0
-const ROW_PADDING := 6
+const ROW_PADDING := 4
 const ROW_CELL_GAP := 6
 const CHEVRON_WIDTH := 12.0
-const NAME_WIDTH := 64.0
-const DOT_SIZE := 8.0
+## The name column is one width for the whole tab: the widest drawn title, held between these two. The max fits every item and
+## material name in the game's config (a preview check reads them); a name is never cut.
+const NAME_WIDTH_MIN := 56.0
+const NAME_WIDTH_MAX := 122.0
+## The good's art, drawn square; a good with no art draws a faint dot of this fraction of that, so the names still line up.
+const ICON_SIZE := 16.0
+const NO_ART_DOT_FRACTION := 0.3
+const NO_ART_DOT_ALPHA := 0.35
 const BAR_WIDTH := 90.0
+## Where the row runs out of room the BAR gives, down to this; the name, the figures and the status word never do.
+const BAR_MIN_WIDTH := 16.0
 const BAR_HEIGHT := 8.0
 const BAR_CORNER := 2
-const HAVE_WIDTH := 50.0
-const MOVED_WIDTH := 44.0
+## The trend arrow after the figure: shown when the forecast stands at least this many units off the stock.
+const TREND_MIN_UNITS := 1.0
+const TREND_HALF_WIDTH := 3.5
+const TREND_HEIGHT := 6.0
+const TREND_GAP := 4.0
 const STATUS_WIDTH := 96.0
 const ROW_FONT_SIZE := 12
 const SMALL_FONT_SIZE := 11
@@ -81,14 +92,13 @@ const HEAD_FONT_SIZE := 11
 const HEAD_SUMMARY_FONT_SIZE := 11
 const CHEVRON := "›"
 
-## The forecast marker: a small triangle hung under the bar at `forecast`.
-const FORECAST_HALF_WIDTH := 3.5
-const FORECAST_DROP := 5.0
 ## The goal line / draggable handle: a bar-tall tick, widened into a grip on a leader band's row.
 const GOAL_LINE_WIDTH := 2.0
 const GOAL_HANDLE_WIDTH := 6.0
 const GOAL_HANDLE_OVERHANG := 3.0
 const HANDS_TICK_WIDTH := 2.0
+## A mark answers the pointer this far either side of its drawn width, so it is easy to hit.
+const MARK_HIT_SLOP := 4.0
 ## The bar's lit state while dragged or focused.
 const GRIP_LIT := Color("e9e3d6")
 
@@ -197,7 +207,11 @@ const TIP_LINE_JOIN := "\n"
 const TIP_MAKING_FORMAT := "%s is making %d for this band."
 ## Materials the band's lined-up orders and builds will still draw (`committed`), rounded up.
 const TIP_COMMITTED_FORMAT := "%d more needed to finish what is lined up."
-const HANDLE_TIP_FORMAT := "%s's goal for %s: drag, or use ← → (Shift ×5)"
+## Over a leader row's goal handle: the goal in the row's own words (turns of use for food and fodder), and how to change it.
+const HANDLE_TURNS_TIP_FORMAT := "Goal: %d turns of %s. Drag to change."
+const HANDLE_UNITS_TIP_FORMAT := "Goal: %d %s. Drag to change."
+## Over a kit row's hands tick: `hands` is the units of the kit the band's workers need.
+const HANDS_TIP_FORMAT := "Your workers need %d %s."
 
 # ---- The sheet -------------------------------------------------------------------------------------------
 
@@ -272,8 +286,11 @@ const ORB_CHOOSE_BUTTON := "Supply…"
 const ORB_GIVE_FORMAT := "Give from %s"
 const ORB_ANSWER_LABEL := "Answer chiefs' asks for me"
 const ORB_ANSWER_TIP := "Your chiefs' asks are filled from your other bands without asking you"
-## The key a supply row carries its block under (`{dots, actions}`), read by the orb without knowing what a supply is.
+## The key a supply row carries its block under (`{goods, actions}`), read by the orb without knowing what a supply is.
 const ORB_SUPPLY_KEY := "supply"
+## The orb's extra goods: `{texture, tip}` each (`texture` null when the good has no art).
+const ORB_GOOD_TEXTURE := "texture"
+const ORB_GOOD_TIP := "tip"
 const KIND_SHORT := "supply_short"
 const KIND_ASK := "supply_ask"
 
@@ -377,10 +394,39 @@ static func partition(band: Dictionary) -> Dictionary:
     short.sort_custom(short_less)
     return {"short": short, "groups": groups, "drawn": drawn}
 
-static func summary_text(drawn: int, short: int) -> String:
+## A drawn row the band is below its goal on: `below goal` on the wire, and not one the queued moves already cover.
+static func is_below_goal(row: Dictionary) -> bool:
+    return int(row.get("status", STATUS_KEPT_UP)) == STATUS_BELOW_GOAL and not is_covered(row)
+
+## How many of a partition's DRAWN, not-short rows are below goal.
+static func below_goal_count(parts: Dictionary) -> int:
+    var count := 0
+    for group in (parts["groups"] as Dictionary).values():
+        for row in group as Array:
+            if is_below_goal(row as Dictionary):
+                count += 1
+    return count
+
+## `2 short · 6 below goal · 9 kept up`, a zero part left out; `all 17 kept up` only when nothing is short or below goal.
+static func summary_text(drawn: int, short: int, below: int = 0) -> String:
+    if short <= 0 and below <= 0:
+        return SUMMARY_ALL_FORMAT % drawn
+    var parts: Array[String] = []
     if short > 0:
-        return SUMMARY_SHORT_FORMAT % [short, drawn - short]
-    return SUMMARY_ALL_FORMAT % drawn
+        parts.append(SUMMARY_SHORT_FORMAT % short)
+    if below > 0:
+        parts.append(SUMMARY_BELOW_FORMAT % below)
+    var kept := drawn - short - below
+    if kept > 0:
+        parts.append(SUMMARY_KEPT_FORMAT % kept)
+    return SUMMARY_JOIN.join(parts)
+
+## The summary's ink: the worst short row's colour, else amber while anything is below goal, else green.
+static func summary_color(parts: Dictionary) -> Color:
+    var short: Array = parts["short"]
+    if not short.is_empty():
+        return status_color(short[0])
+    return HudStyle.WARN if below_goal_count(parts) > 0 else HudStyle.HEALTHY
 
 ## What a giver can give an asker at `urgency`, off the giver's own row.
 static func give_at(row: Dictionary, urgency: int) -> int:
@@ -394,6 +440,8 @@ static func give_at(row: Dictionary, urgency: int) -> int:
 
 ## How the goods are named: the roster's name for an item, else the id with spaces.
 static func good_label(good: String, names: Dictionary = {}) -> String:
+    if good == GOOD_FOOD:
+        return GOOD_FOOD_LABEL
     if names.has(good):
         return String(names[good]).to_lower()
     return good.replace("_", " ")
@@ -420,23 +468,6 @@ static func many_label(good: String, names: Dictionary = {}, count_names: Dictio
 static func good_title(good: String, names: Dictionary = {}) -> String:
     var label := good_label(good, names)
     return label.substr(0, 1).to_upper() + label.substr(1)
-
-## A good's dot: food green, fodder amber, a material its work colour, kit the info blue.
-static func good_color(row_or_good: Variant) -> Color:
-    var good := ""
-    var group := ""
-    if row_or_good is Dictionary:
-        good = String((row_or_good as Dictionary).get("good", ""))
-        group = String((row_or_good as Dictionary).get("group", ""))
-    else:
-        good = String(row_or_good)
-    if good == GOOD_FOOD:
-        return HudStyle.HEALTHY
-    if good == GOOD_FODDER:
-        return HudStyle.WARN
-    if group == GROUP_KIT:
-        return HudStyle.INFO
-    return HudStyle.work_material_color(good)
 
 ## A status's ink: hungry red, short amber, kept up green, everything else dim.
 static func status_color(row: Dictionary) -> Color:
@@ -539,6 +570,27 @@ static func queued_text(row: Dictionary) -> String:
     if leaving_of(row) > 0:
         return LEAVING_FORMAT % leaving_of(row)
     return ""
+
+## The trend arrow after the figure: `1` up (the forecast stands `TREND_MIN_UNITS` or more above the stock), `-1` down, `0` none.
+static func trend(row: Dictionary) -> int:
+    var change := float(row.get("forecast", 0.0)) - float(row.get("stock", 0.0))
+    if change >= TREND_MIN_UNITS:
+        return 1
+    if -change >= TREND_MIN_UNITS:
+        return -1
+    return 0
+
+## The hover over a leader row's goal handle.
+static func handle_tip(row: Dictionary, value: int, names: Dictionary = {}, count_names: Dictionary = {}) -> String:
+    var good := String(row.get("good", ""))
+    if is_turns_good(good):
+        return HANDLE_TURNS_TIP_FORMAT % [value, good_label(good, names)]
+    return HANDLE_UNITS_TIP_FORMAT % [value, count_label(good, value, names, count_names)]
+
+## The hover over a kit row's hands tick.
+static func hands_tip(row: Dictionary, names: Dictionary = {}, count_names: Dictionary = {}) -> String:
+    var hands := int(roundf(float(row.get("hands", 0.0))))
+    return HANDS_TIP_FORMAT % [hands, count_label(String(row.get("good", "")), hands, names, count_names)]
 
 ## The bar's full-width value on a row: fixed for a leader band's (so a drag does not rescale), flexible otherwise.
 static func bar_scale(row: Dictionary, leader: bool) -> float:

@@ -24,8 +24,8 @@ use crate::{
     grid_utils::hex_distance_wrapped,
     labor_config::LaborConfig,
     logistics::{
-        forecast_good, giveable, goal_for, is_turns_kind, priority_order, Ask, GoodFigures,
-        GoodGroup, GoodInputs, LogisticsState, OpenAsk, QueuedKind, QueuedMove, Urgency,
+        forecast_good, giveable, goal_for, priority_order, Ask, GoodFigures, GoodGroup, GoodInputs,
+        LogisticsState, OpenAsk, QueuedKind, QueuedMove, Urgency,
     },
     logistics_config::{LogisticsConfig, LogisticsConfigHandle},
     orders::{FactionId, FactionRegistry},
@@ -421,7 +421,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
             allocation
                 .orders
                 .keys()
-                .filter(|kind| !is_turns_kind(kind))
+                .filter(|kind| !crate::keep_on_hand::is_row_kind(kind))
                 .cloned(),
         );
         for map in [

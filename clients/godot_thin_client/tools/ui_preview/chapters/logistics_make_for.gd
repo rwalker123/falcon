@@ -80,12 +80,12 @@ func run(harness) -> void:
 # ---- Stores ------------------------------------------------------------------------------------------
 
 func _stores_states() -> void:
-	var ashfell := _stores_band(ASHFELL, "Ashfell", [_row("food", "food", 40.0, 0, 6)])
+	var ashfell := _stores_band(ASHFELL, "Ashfell", [_row("provisions", "food", 40.0, 0, 6)])
 	var orrin := _stores_band(ORRIN_BAND, "Thornhollow", [
-		_row("food", "food", 40.0, 0, 6),
+		_row("provisions", "food", 40.0, 0, 6),
 		_row("hide", "material", 6.0, 3, 1, {"committed": 5.2}),
-		_row("basket", "kit", 2.0, 3, 1, {"making": 2, "maker_band": ASHFELL, "hands": 6.0, "goal": 6.0, "goal_value": 6}),
-		_row("spear", "kit", 1.0, 4, 0, {"making": 12, "maker_band": 0, "hands": 6.0, "goal": 6.0, "goal_value": 6}),
+		_row("baskets", "kit", 2.0, 3, 1, {"making": 2, "maker_band": ASHFELL, "hands": 6.0, "goal": 6.0, "goal_value": 6}),
+		_row("spears", "kit", 1.0, 4, 0, {"making": 12, "maker_band": 0, "hands": 6.0, "goal": 6.0, "goal_value": 6}),
 	])
 	var roster := [ashfell, orrin]
 	h._hud.update_band_alerts(roster)
@@ -99,9 +99,9 @@ func _stores_states() -> void:
 	await h._settle()
 	await h._save("make_for_stores_side")
 	var zone: Control = panel.block_host(BandCityPanel.ZONE_STORES, null)
-	var basket := _row_of(zone, "basket")
+	var basket := _row_of(zone, "baskets")
 	var hide := _row_of(zone, "hide")
-	var spear := _row_of(zone, "spear")
+	var spear := _row_of(zone, "spears")
 	h._assert_hud("make-for: a row with units being made wears the count in its status (`%s`)" % HudStoresVocab.status_with_making(orrin["store_rows"][2]),
 		HudStoresVocab.status_with_making(orrin["store_rows"][2]) == "short 3 · 2 being made")
 	h._assert_hud("make-for: the maker is named on the tooltip (`%s`)" % (basket.tooltip_text if basket != null else ""),

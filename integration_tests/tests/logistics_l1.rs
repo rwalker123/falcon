@@ -217,3 +217,139 @@ fn the_stores_rows_are_published_for_an_own_band() {
     assert!(food.stock > 0.0, "the row carries the larder: {food:?}");
     assert!(food.use_per_turn > 0.0, "and what the people eat: {food:?}");
 }
+
+/// Turns of food the order test asks for through `band_goal`.
+const FOOD_GOAL_TURNS: u32 = 20;
+/// The fodder order's target in turns.
+const FODDER_GOAL_TURNS: u32 = 5;
+/// The name the larder's order is filed under, which is not the name of its good.
+const FOOD_ORDER: &str = core_sim::keep_on_hand::FOOD_KIND;
+
+/// A leader band of the town holding a food order and a fodder order, a turn run, and its published
+/// frame cohort. Returns the app, the band and its id.
+fn a_leader_with_food_and_fodder_orders() -> (bevy::prelude::App, Entity, BandId) {
+    let mut app = build_test_app();
+    app.world.insert_resource(EquipmentConfigHandle::default());
+    let plan = parse_scenario(TOWN, &ScenarioContext::from_world(&app.world)).expect("parses");
+    build_scenario_world(&mut app, &plan).expect("loads");
+    run_turn(&mut app);
+    let (band, id) = {
+        let mut query = app.world.query::<(
+            Entity,
+            &BandId,
+            &core_sim::BandLeadership,
+            &core_sim::LaborAllocation,
+        )>();
+        query
+            .iter(&app.world)
+            .map(|(entity, id, _, _)| (entity, *id))
+            .next()
+            .expect("a leader band")
+    };
+    {
+        let mut allocation = app
+            .world
+            .get_mut::<core_sim::LaborAllocation>(band)
+            .expect("an allocation");
+        for (kind, target) in [
+            (FOOD_ORDER, FOOD_GOAL_TURNS),
+            (core_sim::keep_on_hand::FODDER_KIND, FODDER_GOAL_TURNS),
+        ] {
+            allocation.orders.insert(
+                kind.to_string(),
+                core_sim::BandOrder {
+                    target,
+                    priority: core_sim::SourcePriority::Normal,
+                    owner: core_sim::OrderOwner::Chief,
+                },
+            );
+        }
+    }
+    run_turn(&mut app);
+    (app, band, id)
+}
+
+fn published_cohort(app: &mut bevy::prelude::App, id: BandId) -> sim_schema::PopulationCohortState {
+    recapture_snapshot_in_place(&mut app.world);
+    let snapshot = app
+        .world
+        .resource::<SnapshotHistory>()
+        .latest_entry()
+        .expect("a snapshot")
+        .snapshot;
+    let bytes = sim_schema::encode_snapshot_flatbuffer(snapshot.as_ref());
+    let frame = sim_schema::decode_snapshot_flatbuffer(bytes.as_ref()).expect("a valid frame");
+    frame
+        .populations
+        .into_iter()
+        .find(|cohort| cohort.band_id == id.0)
+        .expect("the band's cohort")
+}
+
+/// **One Food row**: a band holding a food order and a fodder order publishes the larder as one
+/// `provisions` row, in turns, and no row or ask is called `food` (the order's own name).
+#[test]
+fn a_food_order_publishes_one_provisions_row_and_no_food_material() {
+    let (mut app, _, id) = a_leader_with_food_and_fodder_orders();
+    let cohort = published_cohort(&mut app, id);
+    let food_rows: Vec<_> = cohort
+        .store_rows
+        .iter()
+        .filter(|row| row.group == "food" && row.good != core_sim::keep_on_hand::FODDER_KIND)
+        .collect();
+    assert_eq!(food_rows.len(), 1, "one food row: {food_rows:?}");
+    assert_eq!(food_rows[0].good, FOOD);
+    assert!(food_rows[0].goal_turns, "the goal is in turns");
+    assert!(
+        cohort.store_rows.iter().all(|row| row.good != FOOD_ORDER),
+        "no row is named for the order: {:?}",
+        cohort.store_rows
+    );
+    assert!(
+        cohort.open_asks.iter().all(|ask| ask.good != FOOD_ORDER),
+        "no ask is named for the order: {:?}",
+        cohort.open_asks
+    );
+}
+
+/// **`band_goal provisions N`**, the name the client sends, sets the food order's target to N turns.
+#[test]
+fn band_goal_on_provisions_sets_the_food_orders_target() {
+    let (mut app, band, id) = a_leader_with_food_and_fodder_orders();
+    let faction = app
+        .world
+        .get::<PopulationCohort>(band)
+        .expect("band")
+        .faction;
+    let turns = FOOD_GOAL_TURNS + 1;
+    core_sim::logistics_commands::apply_band_goal(&mut app.world, faction, id, FOOD, turns)
+        .expect("the goal is accepted");
+    let target = app
+        .world
+        .get::<core_sim::LaborAllocation>(band)
+        .expect("an allocation")
+        .order_for(FOOD_ORDER)
+        .expect("the food order")
+        .target;
+    assert_eq!(target, turns);
+    assert!(
+        !app.world
+            .get::<core_sim::LaborAllocation>(band)
+            .expect("an allocation")
+            .goals
+            .contains_key(FOOD),
+        "the larder's goal is the order, not a stored goal"
+    );
+    run_turn(&mut app);
+    let cohort = published_cohort(&mut app, id);
+    let row = cohort
+        .store_rows
+        .iter()
+        .find(|row| row.good == FOOD)
+        .expect("the larder's row");
+    assert_eq!(row.goal_value, turns);
+    assert!(
+        (row.goal - turns as f32 * row.use_per_turn).abs() < 0.01 * row.goal.max(1.0),
+        "goal is turns x use: {row:?}"
+    );
+}

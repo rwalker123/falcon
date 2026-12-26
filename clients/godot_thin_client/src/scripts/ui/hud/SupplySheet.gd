@@ -197,12 +197,7 @@ func _need_row(subject: Dictionary, row: Dictionary, covered: bool) -> Control:
 	line.offset_left = 6
 	line.offset_right = -6
 	line.add_theme_constant_override("separation", 6)
-	var dot := ColorRect.new()
-	dot.color = HudStoresVocab.good_color(row)
-	dot.custom_minimum_size = Vector2(HudStoresVocab.DOT_SIZE, HudStoresVocab.DOT_SIZE)
-	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	line.add_child(dot)
+	line.add_child(HudWidgets.good_mark(ProductionWidgets.icon_for(good_id), HudStoresVocab.ICON_SIZE))
 	var name_label := _label(HudStoresVocab.good_title(good_id, _names), HudStoresVocab.BODY_FONT_SIZE,
 		HudStyle.INK_FAINT if covered else HudStyle.INK)
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE

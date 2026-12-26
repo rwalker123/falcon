@@ -55,13 +55,24 @@ static func state_dot(state: StringName) -> Control:
 	dot.mouse_filter = Control.MOUSE_FILTER_STOP
 	return dot
 
-## **A GOOD'S ART** — the game's own mark for it where one exists (`HudSprites`, by the good's id then its
-## singular), else `null` and the tile stays text. Nothing is generated or invented here.
+## **A GOOD'S ART** — the game's own mark for it where one exists, else `null` and the tile stays text. Nothing is generated
+## or invented here. THE ONE good-id -> art lookup, shared by the bench, Stores, the Supply sheet and the orb:
+##   - the larder (`provisions`, the wire's name for food) wears the HUD's `food` mark;
+##   - `fodder` wears the crop-role fodder art (`CropRoleSprites`);
+##   - an item or material wears `hud/<id>.png` (by the id, then its singular);
+##   - a plant good wears its species art (`FloraSprites`): `tea`, `tobacco`, and a material named for a plant (`grape` is
+##     `GOOD_FLORA_SPECIES`'s `grapevine`).
 static func icon_for(good_id: String) -> Texture2D:
 	var id := good_id.strip_edges().to_lower()
+	if id == HudConst.STORE_ITEM_PROVISIONS:
+		return HudSprites.for_mark(HudProductionVocab.FOOD_MARK)
+	if id == HudConst.CARGO_ITEM_FODDER:
+		return IconSprites.texture_for(CropRoleSprites.path_for(HudProductionVocab.FODDER_CROP_ROLE), false)
 	var texture := HudSprites.for_mark_optional(id)
 	if texture == null and id.ends_with("s"):
 		texture = HudSprites.for_mark_optional(id.trim_suffix("s"))
+	if texture == null:
+		texture = FloraSprites.texture_for(String(HudProductionVocab.GOOD_FLORA_SPECIES.get(id, id)))
 	return texture
 
 ## `[art] N`: how many benches or crafters, the mark standing for the noun and the whole phrase on the hover.

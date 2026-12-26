@@ -6,8 +6,8 @@ Food, fodder, materials and kit stay where they are made until someone moves the
 
 Every band has a **Stores** tab. It lists each good the band holds or uses, one row per good:
 
-- the **bar** shows what the band has; the **▼** marks what it will have in 5 turns at the rate it makes and uses it
-- the **line** on the bar is the band's goal, or for kit, the hands that carry it
+- the **bar** shows what the band has; a small **arrow** after the figures points up or down when the stock is about to rise or fall by a unit or more
+- the **mark** on the bar is the band's goal, or for kit in a band without a chief, how many its workers need; point at it to read it
 - the **status** says how it stands: *hungry · short 22*, *short 3*, *spare 68*, *lasts 8 turns*, *below goal*, *unused* or *kept up*
 
 Materials that lined-up crafting and building still need count too, so a band can be short of hide before it starts using it. When another band's bench is making kit for this one, the row says so (*short 3 · 2 being made*).
@@ -39,8 +39,8 @@ Goods move when the turn ends. Until then the orb and Stores count them as on th
 
 A band with a chief keeps its own stores. Its chief sets a **goal** for each good, and his people work towards it.
 
-- **Setting a goal.** On the band's Stores tab, drag the goal line on a row, or select it and use ← → (Shift moves 5). Food and fodder goals are in turns of eating; materials and kit in units. The Work tab names the goal its orders are filling to; you set the goal on Stores.
-- **Kit goals.** Kit rows also show a fixed mark at the hands that carry it. The goal starts a little above the hands, so there are spares for what wears out, and you can set it lower if you accept some workers going without.
+- **Setting a goal.** On the band's Stores tab, drag the goal mark on a row (point at it and it says what the goal is), or select it and use ← → (Shift moves 5). Food and fodder goals are in turns of eating; materials and kit in units. The Work tab names the goal its orders are filling to; you set the goal on Stores.
+- **Kit goals.** Kit rows also show a fixed mark at what the workers need; point at it to read the number. The goal starts a little above that, so there are spares for what wears out, and you can set it lower if you accept some workers going without.
 - **Asking.** A chief asks for help only when he can't keep up: when his band will run short in the next 5 turns, not just when he is below his goal. Other chiefs of your people in reach answer him first.
 - **Making kit.** When a chief is short of kit, he takes spares from your other bands first, then his own bench makes the rest, up to his goal. Spares beyond what his people need are made last, only by crafters with nothing else to do.
 - **When his bench can't keep up.** If his people would still be short in 5 turns, the closest bench with room and materials makes the kit and sends it to him. That can be another chief's bench, or one of your own bands' if you have ticked **Answer chiefs' asks for me** (below). Crafters there do this only when they have nothing else to do, unless you raise the order's priority. If that band's **Auto** switch is off, the request waits under **Make next** for you.

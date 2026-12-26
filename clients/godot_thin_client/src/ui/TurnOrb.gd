@@ -75,7 +75,9 @@ signal answer_link_requested(kind: String, subject: int)
 ## whose panel has one window per band. `0` is "no band" throughout this client.
 const PANEL_SUBJECT_NONE := 0
 ## One good's dot in a supply block.
-const SUPPLY_DOT_SIZE := 8.0
+## The art of a supply row's extra goods, drawn square.
+const SUPPLY_ICON_SIZE := 16.0
+const SUPPLY_GOOD_GAP := 3
 const SUPPLY_CARD_BORDER := 1
 const SUPPLY_CARD_RADIUS := 4
 
@@ -1174,7 +1176,11 @@ func _supply_card_stylebox() -> StyleBoxFlat:
 	sb.set_corner_radius_all(SUPPLY_CARD_RADIUS)
 	return sb
 
-## A supply row's block: its good dots, then its buttons. The orb only draws what `entry["supply"]` lists.
+## One extra good on a supply row, handed as `{texture, tip}`: its art (a faint dot where it has none), its name on the hover.
+func _supply_good_mark(entry: Dictionary) -> Control:
+	return HudWidgets.good_mark(entry.get("texture") as Texture2D, SUPPLY_ICON_SIZE, String(entry.get("tip", "")))
+
+## A supply row's block: its extra goods' art, then its buttons. The orb only draws what `entry["supply"]` lists.
 func _supply_block(supply: Dictionary) -> Control:
 	var panel := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
@@ -1188,16 +1194,13 @@ func _supply_block(supply: Dictionary) -> Control:
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", ROW_SEPARATION)
 	panel.add_child(line)
-	var dots := HBoxContainer.new()
-	dots.add_theme_constant_override("separation", 3)
-	dots.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dots.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	for dot_color in supply.get("dots", []) as Array:
-		var dot := ColorRect.new()
-		dot.color = dot_color as Color
-		dot.custom_minimum_size = Vector2(SUPPLY_DOT_SIZE, SUPPLY_DOT_SIZE)
-		dots.add_child(dot)
-	line.add_child(dots)
+	var goods := HBoxContainer.new()
+	goods.add_theme_constant_override("separation", SUPPLY_GOOD_GAP)
+	goods.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	goods.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for entry in supply.get("goods", []) as Array:
+		goods.add_child(_supply_good_mark(entry as Dictionary))
+	line.add_child(goods)
 	for action in supply.get("actions", []) as Array:
 		var button := Button.new()
 		button.text = String((action as Dictionary).get("label", ""))
