@@ -12,9 +12,9 @@ use core_sim::auto_craft::auto_craft_fill;
 use core_sim::staffing::restaff_band;
 use core_sim::{
     advance_crafting, build_test_app, recapture_snapshot_in_place, scalar_from_f32, BandBench,
-    BandEquipment, BandLeader, BandLeadership, BenchOrder, BuildSource, KeepingIssue,
-    LaborAllocation, LeaderKind, LocalStore, MaterialsConfigHandle, PopulationCohort, ResidentBand,
-    SimulationTick, SnapshotHistory, SourcePriority,
+    BandEquipment, BenchOrder, BuildSource, KeepingIssue, LaborAllocation, LeaderKind, LocalStore,
+    MaterialsConfigHandle, PopulationCohort, ResidentBand, SimulationTick, SnapshotHistory,
+    SourcePriority,
 };
 use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
 use std::collections::BTreeMap;
@@ -964,14 +964,7 @@ fn a_band_that_gains_a_leader_publishes_no_leaderless_bench_state() {
         !bench(&app, band).hold_losses.is_empty() && bench(&app, band).first_call.pool > 0,
         "liveness: the leaderless deal wrote first_call and hold_losses"
     );
-    app.world
-        .get_mut::<BandLeadership>(band)
-        .expect("a spawned band carries its leadership")
-        .leader = Some(BandLeader {
-        name: "Orrin".to_string(),
-        kind: LeaderKind::Chief,
-        since_turn: 1,
-    });
+    core_sim::give_band_leader(&mut app.world, band, Some("Orrin"), LeaderKind::Chief, 1);
     staff(&mut app, band);
     assert!(
         bench(&app, band).hold_losses.is_empty(),

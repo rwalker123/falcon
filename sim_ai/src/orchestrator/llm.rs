@@ -945,6 +945,10 @@ mod tests {
             quantity: 5 * FIXED_POINT_SCALE,
         }];
         snapshot.demographics[0].faction = FACTION;
+        // The armies are remembered, not in sight, so none of them is a threat.
+        for army in &mut snapshot.sighted_armies {
+            army.in_sight = false;
+        }
         SeatView {
             snapshot,
             last_acted_tick: None,

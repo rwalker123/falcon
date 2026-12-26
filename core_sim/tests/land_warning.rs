@@ -5,9 +5,8 @@
 use bevy::prelude::{App, Entity, With};
 use core_sim::chief_proposals::{refresh_proposals, ChiefProposalBook, LAND_SHORTFALL_KEY};
 use core_sim::{
-    build_test_app, scalar_from_f32, BandId, BandLeader, BandLeadership, DiscoveryProgressLedger,
-    LaborConfigHandle, LadderConfigHandle, LeaderKind, PopulationCohort, ResidentBand,
-    SimulationConfig,
+    build_test_app, scalar_from_f32, BandId, DiscoveryProgressLedger, LaborConfigHandle,
+    LadderConfigHandle, LeaderKind, PopulationCohort, ResidentBand, SimulationConfig,
 };
 
 /// Food a turn the start ground's wild sites cannot give but its known-and-unbuilt rungs can.
@@ -24,14 +23,7 @@ fn world() -> (App, Entity, BandId) {
         let (band, id) = query.iter(&app.world).next().expect("a resident band");
         (band, *id)
     };
-    app.world.entity_mut(band).insert(BandLeadership {
-        leader: Some(BandLeader {
-            name: "Ash".to_string(),
-            kind: LeaderKind::Chief,
-            since_turn: 0,
-        }),
-        ..Default::default()
-    });
+    core_sim::give_band_leader(&mut app.world, band, Some("Ash"), LeaderKind::Chief, 0);
     (app, band, id)
 }
 

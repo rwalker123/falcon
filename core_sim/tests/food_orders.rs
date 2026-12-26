@@ -83,14 +83,7 @@ fn world_with_sites(every_patch_a_site: bool) -> (App, Entity) {
         let mut query = app.world.query_filtered::<Entity, With<ResidentBand>>();
         query.iter(&app.world).next().expect("a resident band")
     };
-    app.world.entity_mut(band).insert(BandLeadership {
-        leader: Some(BandLeader {
-            name: "Ash".to_string(),
-            kind: LeaderKind::Chief,
-            since_turn: 0,
-        }),
-        ..Default::default()
-    });
+    core_sim::give_band_leader(&mut app.world, band, Some("Ash"), LeaderKind::Chief, 0);
     (app, band)
 }
 
@@ -606,6 +599,7 @@ fn the_arrival_line_reads_food_and_fodder_as_turns_and_materials_as_amounts() {
         Keeper::of(
             Some(&BandLeadership {
                 leader: Some(BandLeader {
+                    id: core_sim::LeaderId(1),
                     name: "Orrin".to_string(),
                     kind,
                     since_turn: 0,

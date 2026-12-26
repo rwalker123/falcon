@@ -1,0 +1,451 @@
+class_name HudLeaderVocab
+
+## **THE LEADER SCREENS' WIRE KEYS, WORDS AND SIZES** (#956, `.claude/rules/client/leaders.md`): the leader
+## block, the NEXT LEADER bar, the "Who leads X?" picker, the "Where should X lead?" panel, the faction
+## page's Leaders tab, the turn orb's two rows and the event dock's two lines. Every on-screen word of
+## these surfaces is spelled here.
+
+# ---- wire keys of the `leaders` rows (`native/src/dict/leaders.rs`) ------------------------------------------
+const KEY_ID := "id"
+const KEY_NAME := "name"
+const KEY_SPECIALTY := "specialty"
+const KEY_SPECIALTY_WORD := "specialty_word"
+const KEY_EXPERIENCE := "experience"
+const KEY_MILITARY_EXPERIENCE := "military_experience"
+const KEY_HOME_KIND := "home_kind"
+const KEY_HOME_ID := "home_id"
+const KEY_HOME_NAME := "home_name"
+const KEY_POST_KIND := "post_kind"
+const KEY_POST_ID := "post_id"
+const HOME_BAND := 1
+const HOME_TRIBE := 2
+const HOME_CITY := 3
+const POST_POOL := 0
+const POST_BAND := 1
+const POST_TRIBE := 2
+const HOME_UNIT := 4
+const POST_UNIT := 3
+const SPECIALTY_MILITARY := "military"
+
+# ---- wire keys of the cohort rows ----------------------------------------------------------------------------
+const KEY_LEADER_ID := "leader_id"
+const KEY_LEADERS_EARNED := "leaders_earned"
+const KEY_TRIBE_LEADER_ID := "tribe_leader_id"
+const KEY_TRIBE_LEADER_ACTING := "tribe_leader_acting"
+const KEY_TRIBE_LEADER_TURNS := "tribe_leader_acting_turns_left"
+const KEY_TRIBE_PRACTICE := "tribe_leadership_practice"
+const KEY_TRIBE_THRESHOLD := "tribe_leadership_threshold"
+const KEY_TRIBE_LEADER_KIND := "tribe_leader_kind"
+const KEY_BAND_PRACTICE := "leadership_practice"
+const KEY_BAND_THRESHOLD := "leadership_threshold"
+
+const NO_LEADER := 0
+
+# ---- the command ---------------------------------------------------------------------------------------------
+const CMD_VERB := "assign_leader"
+const CMD_FACTION := "faction"
+const CMD_LEADER := "leader"
+const CMD_BAND := "band"
+const CMD_TRIBE := "tribe"
+const CMD_FILL := "fill"
+const CMD_UNIT := "unit"
+const CMD_POOL := "pool"
+const CMD_MESSAGE := "Leader assignment sent."
+
+# ---- titles: a post's title, lowercase as it reads inside a sentence -----------------------------------------
+const TITLE_CHIEF := "chief"
+const TITLE_ELDERS := "elders' council speaker"
+const TITLE_ALDERMAN := "alderman"
+const TITLE_WARD_COUNCIL := "ward council speaker"
+const TITLE_PARAMOUNT := "paramount chief"
+const TITLE_CHIEFS_COUNCIL := "council of chiefs speaker"
+const TITLE_MAYOR := "Mayor"
+const TITLE_CITY_ASSEMBLY := "city assembly speaker"
+## The chip word per specialty token (`LeaderSpecialty::token`).
+const SPECIALTY_CHIPS := {"civic": "Civic", "military": "Military"}
+
+# ---- the leader block -----------------------------------------------------------------------------------------
+const BLOCK_SUB_FORMAT := "%s · %s"
+const BLOCK_ACTING_SUB := "Leads until you choose"
+const BLOCK_TURNS_FORMAT := "Takes the post in %d turns"
+const BLOCK_TURNS_ONE := "Takes the post in 1 turn"
+const CHANGE_BUTTON := "Change…"
+const CHOOSE_BUTTON := "Choose…"
+const NO_LEADER_NAME := "No leader yet"
+
+# ---- the NEXT LEADER bar ----------------------------------------------------------------------------------------
+const BANK_HEAD := "NEXT LEADER"
+const BANK_FIGURE_FORMAT := "%d of %d"
+const BANK_TIP_BAND := "Earned by work that needs organising"
+const BANK_TIP_TRIBE := "Earned by the works this tribe orders"
+const BANK_TIP_CITY := "Earned by the works this city orders"
+## One word per source, in `HudFormat.CHIEF_SOURCE_KEYS` order.
+const BANK_SOURCE_WORDS := ["builds", "splits", "herding", "settling"]
+const BANK_KEY_FORMAT := "%s %d"
+const BANK_KEY_SEPARATOR := " · "
+
+# ---- shared by the sheets --------------------------------------------------------------------------------------
+const CHIP_ALL_FORMAT := "All %d"
+const CHIP_KIND_FORMAT := "%s %d"
+const CLOSE_GLYPH := "✕"
+const CLOSE_TIP := "Close"
+const NOT_NOW := "Not now"
+const MAKE_FORMAT := "Make %s %s"
+const EXPERIENCE_WORD := "Experience"
+const WHERE_POST_FORMAT := "%s of %s"
+const WHERE_POOL := "In the pool"
+const FROM_FORMAT := "From %s"
+const AT_HOME := " · at home"
+const HOME_SHORT := " · home"
+const JOIN := " · "
+
+# ---- the picker ------------------------------------------------------------------------------------------------
+const PICK_TITLE_FORMAT := "Who leads %s?"
+const PICK_NOW_ACTING_FORMAT := "%s leads until you choose, and still leads %s"
+const PICK_NOW_FORMAT := "%s leads now and would go to the pool"
+const PICK_GROUP_BANDS := "LEADING ITS BANDS"
+const PICK_GROUP_WARDS := "LEADING ITS WARDS"
+const PICK_GROUP_POOL := "IN THE POOL"
+const PICK_GROUP_ELSEWHERE := "LEADING ELSEWHERE"
+const PICK_CHOOSE := "Choose a leader"
+
+# ---- the fill strip ---------------------------------------------------------------------------------------------
+const FILL_TITLE_FORMAT := "Who leads %s in %s’s place?"
+const FILL_NEW_NAME := "Someone new"
+const FILL_NEW_SUB := "Very inexperienced"
+const FILL_SUB_FORMAT := "%s %d"
+const FILL_ALL_FORMAT := "All %d in the pool…"
+const FILL_BEST_FORMAT := "Show the best %d"
+const FILL_TOP := 3
+## `fill` value of the "Someone new" chip: the command then carries no `fill` and the sim raises one.
+const FILL_NEW := -1
+
+# ---- the assign panel -------------------------------------------------------------------------------------------
+const ASSIGN_TITLE_FORMAT := "Where should %s lead?"
+const ASSIGN_SUB_FORMAT := "%s · experience %d · from %s"
+const ASSIGN_SUB_LEADS_FORMAT := " · leads %s now"
+const ASSIGN_SEARCH_PLACEHOLDER := "Find a place or its leader"
+const TYPE_ALL := "all"
+const TYPE_CITY := "city"
+const TYPE_TRIBE := "tribe"
+const TYPE_BAND := "band"
+const TYPE_UNIT := "unit"
+const TYPE_LABELS := {TYPE_CITY: "Cities", TYPE_TRIBE: "Tribes", TYPE_BAND: "Bands"}
+const CAP_FOUND := "FOUND"
+const CAP_NONE_FOUND := "NOTHING BY THAT NAME"
+const CAP_NEEDS := "NEEDS A LEADER"
+const CAP_HELP := "WHERE THEY WOULD HELP MOST"
+const CAP_EVERYWHERE := "EVERYWHERE"
+const HELP_MOST_COUNT := 5
+const GROUP_WARDS_FORMAT := "%d wards"
+const GROUP_WARDS_ONE := "1 ward"
+const GROUP_BANDS_FORMAT := "%d bands"
+const GROUP_BANDS_ONE := "1 band"
+const GROUP_HOME := " · their home"
+const ARROW_OPEN := "▾"
+const ARROW_CLOSED := "▸"
+const EARNS_FIRST_FORMAT := "Earns its first one: %d of %d"
+const WHO_EXP_FORMAT := "%s · %d"
+const DIFF_MORE_FORMAT := "+%d experience"
+const DIFF_LESS_FORMAT := "−%d experience"
+const DIFF_SAME := "same experience"
+const RESULT_PICK := "Pick a place."
+const RESULT_POOL_FORMAT := "%s goes to the pool."
+const RESULT_STAYS_FORMAT := "%s stays with %s."
+
+# ---- the faction page's Leaders tab -----------------------------------------------------------------------------
+const ZONE_TAB := "Leaders"
+const TAB_SEARCH_PLACEHOLDER := "Find a leader or place"
+const TAB_GROUP_POOL := "IN THE POOL"
+const TAB_GROUP_LEADING := "LEADING"
+const TAB_FROM_FORMAT := "from %s"
+const TAB_ROW_SUB_FORMAT := "%s · %s"
+const ASSIGN_BUTTON := "Assign"
+const MOVE_BUTTON := "Move"
+
+# ---- the turn orb and the event dock ----------------------------------------------------------------------------
+const ORB_NEEDED_KIND := "leader_needed"
+const ORB_RISEN_KIND := "leader_risen"
+const ORB_NEEDED_FORMAT := "%s needs a leader"
+const ORB_NEEDED_DETAIL_FORMAT := "%s takes the post in %d turns"
+const ORB_NEEDED_DETAIL_ONE := "%s takes the post in 1 turn"
+const ORB_RISEN_FORMAT := "%s, %s"
+const ORB_RISEN_DETAIL_FORMAT := "Has risen in %s and joined the pool"
+const ORB_SEE := "See"
+const EVENT_ROSE := "leader_rose"
+const EVENT_POSTED := "leader_posted"
+const EVENT_LEADER_TOKEN := "leader="
+const EVENT_ROSE_ARTICLE := ", a "
+const EVENT_ROSE_ARTICLE_SHORT := ", "
+const EVENT_ROSE_TAIL := " and joined the pool"
+
+# ---- sizes ------------------------------------------------------------------------------------------------------
+const SHEET_WIDTH := 700.0
+const PICK_SHEET_HEIGHT := 720.0
+const ASSIGN_SHEET_HEIGHT := 760.0
+## Room the sheet keeps to the window's edges when the window is shorter or narrower than its fixed size.
+const SHEET_MARGIN := 24.0
+const SHEET_PADDING := 16.0
+const SHEET_SEPARATION := 12
+const SCRIM_COLOR := Color(0.0, 0.0, 0.0, 0.45)
+const TITLE_FONT_SIZE := 17
+const NAME_FONT_SIZE := 15
+const BODY_FONT_SIZE := 13
+const SMALL_FONT_SIZE := 12
+const CAP_FONT_SIZE := 11
+const GAP := 8
+const TIGHT_GAP := 2
+const ROW_GAP := 10
+const ROW_PADDING := 8.0
+const PICK_ROW_HEIGHT := 56.0
+const PICK_PORTRAIT := 44.0
+const PICK_NAME_WIDTH := 220.0
+const PICK_EXP_WIDTH := 120.0
+const BAR_HEIGHT := 6.0
+const BANK_BAR_HEIGHT := 8.0
+const BANK_PART_GAP := 1
+const ASSIGN_ROW_HEIGHT := 52.0
+const ASSIGN_NAME_WIDTH := 200.0
+const ASSIGN_PORTRAIT := 34.0
+const ASSIGN_WHO_PORTRAIT_SLOT := 34.0
+const ASSIGN_PORTRAIT_FACE := 48.0
+const ASSIGN_TREE_INDENT := 22.0
+const ASSIGN_GROUP_HEIGHT := 30.0
+const ARROW_WIDTH := 14.0
+const UNPICKABLE_ALPHA := 0.6
+const FILL_CHIP_WIDTH := 154.0
+const FILL_CHIP_WIDE := 208.0
+const FILL_CHIP_HEIGHT := 46.0
+const FILL_PORTRAIT := 28.0
+const FILL_SCROLL_HEIGHT := 226.0
+## The most of the window the opened strip may take.
+const FILL_SCROLL_SHARE := 0.3
+const TAB_ROW_HEIGHT := 48.0
+const TAB_PORTRAIT := 36.0
+const CHIP_PADDING_H := 10
+const CHIP_PADDING_V := 3
+
+# ---- node metas (the harness's stable handles) ------------------------------------------------------------------
+const SHEET_NAME := "LeaderSheet"
+const BLOCK_BUTTON_META := "leader_block_button"
+const BANK_META := "leader_bank"
+const CLOSE_META := "leader_sheet_close"
+const APPLY_META := "leader_sheet_apply"
+const NOT_NOW_META := "leader_sheet_not_now"
+const ROW_META := "leader_pick_row"
+const PLACE_ROW_META := "leader_place_row"
+const GROUP_ROW_META := "leader_group_row"
+const CHIP_META := "leader_chip"
+const FILL_META := "leader_fill"
+const FILL_MORE_META := "leader_fill_more"
+const SEARCH_META := "leader_search"
+const RESULT_META := "leader_result"
+const TAB_ITEM_META := "leader_tab_item"
+const TAB_ROW_META := "leader_tab_row"
+const TAB_BUTTON_META := "leader_tab_button"
+
+# ---- army leaders and headquarters (#956): the detail column ---------------------------------------------------
+const UNIT_NO_LEADER := "No leader"
+const UNIT_LEADER_SUB_FORMAT := "%s · experience %d"
+const HQ_NO_LEADER_SUB := "Gives no help until it has one"
+const SOLDIER_NO_LEADER_SUB := "No help of its own"
+const NOTE_SHAKEN := "Shaken: lost its leader in this battle."
+const NOTE_MARCH_LED := "Marching. Can be changed when they are home."
+const NOTE_MARCH_NOBODY := "Nobody else marching can take over."
+const NOTE_IN_BATTLE := "In a battle. Can be changed when it ends."
+const SEND_TO_POOL := "Send to the pool"
+const CAP_HEADQUARTERS := "HEADQUARTERS"
+const CAP_ON_THE_MOVE := "ON THE MOVE"
+const CAP_STATIONED := "STATIONED AT"
+const SPOT_MARCHING := "Marching"
+const SPOT_WALKING_FORMAT := "Walking to %s · %s"
+const SPOT_MOVING_FORMAT := "On the move · %s"
+const SPOT_FIELD := "In the field"
+const TURN_ONE := "1 turn"
+const TURNS_FORMAT := "%d turns"
+const STAFF_FORMAT := "A leader’s post and %s"
+const PERSON_ONE := "1 person"
+const PEOPLE_FORMAT := "%d people"
+const EXPOSED_FORMAT := "Enemy %s away, and no %s here to guard it"
+const ENEMY_NEAR_FORMAT := "Enemy %s away"
+const ENEMY_HERE := "The enemy stands here"
+const EXPOSED_HERE_FORMAT := "The enemy stands here, and no %s guards it"
+const HEX_WORD := "hex"
+const HEXES_WORD := "hexes"
+const MOVE_BUTTON_TEXT := "Move…"
+const STATION_BUTTON_TEXT := "Station…"
+const RANGE_UNIT_ONE := "hex command range"
+const RANGE_UNIT_MANY := "hexes command range"
+const SPLIT_PREFIX_FORMAT := "%s: %s"
+const SPLIT_IN_FORMAT := "%d in range"
+const SPLIT_FADING_FORMAT := "%d further out, less help"
+const SPLIT_OUT_FORMAT := "%d too far"
+const IN_BATTLE_FROM_LEADERS := "in battle, from its leaders"
+const PERCENT_FORMAT := "+%d%%"
+const NO_HELP := "No leader helps it yet."
+const HELPER_LEADS_FORMAT := "Leads this %s"
+const HELPER_SUB_FORMAT := "%s · %s"
+const SAME_HEX := "same hex"
+const HELPER_OUT := ", out of range"
+const HEADQUARTERS_NAME_FORMAT := "%s headquarters"
+const HEADQUARTERS_WORD := "headquarters"
+const AT_HEADQUARTERS_FORMAT := "%d at headquarters"
+const SHOW_ON_MAP := "Show on the map"
+const SHOW_ORDER_OF_BATTLE := "Order of battle"
+const FILL_EMPTY_BUTTON := "Fill empty posts…"
+const BANK_TIP_UNIT := "Earned by this unit’s battles"
+const BANK_SOURCE_BATTLES := "battles"
+const BANK_HEAD_UNIT := "NEXT LEADER"
+
+# ---- the boxes, figures and problem stepper ---------------------------------------------------------------------
+const BOX_LOST := "Lost its leader"
+const BOX_EXPOSED := "Exposed"
+const BOX_OUT_OF_RANGE := "Out of range"
+const BOX_MARCHING := "marching"
+const BOX_WALKING := "walking"
+const BOX_SEPARATOR := " · "
+const FIGURE_AT_HQ := "at headquarters"
+const FIGURE_LEADERS := "leaders in the army"
+const FIGURE_FREE_ONE := "Military Leader free"
+const FIGURE_FREE := "Military Leaders free"
+const PROBLEM_LOST := "Lost its leader"
+const PROBLEM_NONE := "No leader"
+const PROBLEM_RANGE := "Out of command range"
+const PROBLEM_EXPOSED := "Headquarters exposed"
+const PROBLEM_LEADERS_FORMAT := "%d leader problems"
+const PROBLEM_MIXED_FORMAT := "%d problems"
+const PROBLEM_STEP_FORMAT := "%d of %d · %s"
+const PROBLEM_SHORT_FORMAT := "%s short"
+const PROBLEM_MARK_FORMAT := "⚠ %s"
+
+# ---- the unit picker, the assign panel's units and the post sheets ----------------------------------------------
+const PICK_GROUP_MARCHING := "MARCHING WITH THEM"
+const PICK_GROUP_UNITS := "LEADING ITS UNITS"
+const PICK_SEARCH_PLACEHOLDER := "Find a leader"
+const PICK_NOBODY := "NOBODY BY THAT NAME"
+const PICK_FIELD_SUB := "In the field: only leaders marching with them can take over"
+const PICK_NO_LEADER_SUB := "No leader now"
+const PICK_ONE := "Pick a leader."
+const PUT_IN_CHARGE_FORMAT := "Put %s in charge"
+const PUT_IN_CHARGE_NONE := "Choose a leader"
+const ASSIGN_UNIT_SEARCH := "Find a place, unit or leader"
+const CAP_EVERY_ARMY := "EVERY ARMY"
+const LEADS_UNIT_FORMAT := "Leads %s"
+const UNIT_GROUP_FORMAT := "%s · %s"
+const ROW_MARCHING := "Marching"
+const ROW_IN_BATTLE := "In a battle"
+const EXPERIENCE_FORMAT := "Experience %d"
+const FILL_NOBODY_NAME := "Nobody yet"
+const FILL_NOBODY_SUB := "No leader"
+const FILL_NOBODY_AWAY_SUB := "Until they are home"
+const FILL_NOBODY := 0
+const FOOT_BATTLE_FORMAT := "+%d%% in battle."
+const FOOT_RANGE_FORMAT := "Command range %s: %s in range."
+const FOOT_ALL_FORMAT := "all %s"
+const FOOT_SOME_FORMAT := "%d of %s"
+const FILL_DIALOG_TITLE_FORMAT := "Fill empty posts in %s"
+const FILL_DIALOG_SUB := "Your most experienced free Military Leaders, headquarters first"
+const FILL_DIALOG_CAP := "LEADERS TO PLACE"
+const FILL_LEFT_ONE := "1 post stays empty."
+const FILL_LEFT_FORMAT := "%d posts stay empty."
+const FILL_LEFT_NONE := "Every post has a leader."
+const FILL_PLACE_ONE := "Place 1 leader"
+const FILL_PLACE_FORMAT := "Place %d leaders"
+const STATION_TITLE_FORMAT := "Where should %s stand?"
+const STATION_SUB_FORMAT := "Command range: %s"
+const STATION_NO_RANGE_SUB := "It has no leader, so no command range"
+const STATION_HQ_ONLY := "Headquarters only"
+const STATION_WHOLE_FORMAT := "The whole %s"
+const STATION_CAP_CAMPS := "YOUR CAMPS"
+const STATION_CAP_UNITS := "WITH ONE OF ITS UNITS"
+const STATION_SEARCH := "Find a camp"
+const STATION_HERE_NOW := "Stands here now"
+const STATION_HERE := "Here"
+const STATION_AWAY_FORMAT := "%s away"
+const STATION_ENEMY_FORMAT := "enemy %s away"
+const STATION_ENEMY_HERE := "the enemy stands there"
+const STATION_IN_RANGE_FORMAT := "%d of %s in range"
+const STATION_HQ_RANGE_FORMAT := "In range of %d of %d headquarters"
+const STATION_STAY_FORMAT := "Its %s stay where they are."
+const STATION_PICK := "Pick a camp."
+const STATION_GO_FORMAT := "Station at %s"
+const STATION_WITH_GO_FORMAT := "Stand with %s"
+const STATION_GO_NONE := "Pick a camp"
+
+# ---- the move pick ------------------------------------------------------------------------------------------------
+const MOVE_TITLE_FORMAT := "Where should %s go?"
+const MOVE_PROMPT_FORMAT := "Pick any hex. Its %s stay where they are."
+const MOVE_HOVER_FORMAT := "%s away · %d of %s in range"
+const MOVE_HOVER_BARE_FORMAT := "%s away"
+const MOVE_ENEMY_FORMAT := "Enemy %s away"
+const MOVE_ENEMY_HERE := "The enemy stands there"
+const MOVE_REFUSAL := "Pick dry ground on the map."
+
+# ---- the turn orb and the event dock, army rows --------------------------------------------------------------------
+const ORB_LOST_KIND := "leader_unit_lost"
+const ORB_EMPTY_KIND := "leader_unit_none"
+const ORB_EXPOSED_KIND := "leader_hq_exposed"
+const ORB_KINDS := [ORB_NEEDED_KIND, ORB_RISEN_KIND, ORB_LOST_KIND, ORB_EMPTY_KIND, ORB_EXPOSED_KIND]
+const ORB_LOST_FORMAT := "%s lost its leader"
+const ORB_EMPTY_FORMAT := "%s has no leader"
+const ORB_EMPTY_DETAIL_FORMAT := "It gives its %s no help"
+const ORB_EXPOSED_DETAIL_FORMAT := "Enemy %s away, no %s to guard it"
+const ORB_EXPOSED_HERE_FORMAT := "The enemy stands there, no %s to guard it"
+const ORB_SHOW := "Show"
+const ORB_ASSIGN := "Assign…"
+const EVENT_DIED := "leader_died"
+const EVENT_OVERRUN := "headquarters_overrun"
+const EVENT_SHOW_LINK := "Show"
+
+# ---- army sizes -------------------------------------------------------------------------------------------------------
+const UNIT_ROW_HEIGHT := 52.0
+const UNIT_SYMBOL_WIDTH := 34.0
+const UNIT_NAME_WIDTH := 215.0
+const SPLIT_HEIGHT := 9.0
+const SPLIT_GAP := 3
+const HELPER_BAR_HEIGHT := 5.0
+const RANGE_FONT_SIZE := 19
+const DETAIL_FACE := 52.0
+const SPLIT_IN_COLOR := Color(0.80, 0.71, 0.55)
+const SPLIT_FADING_COLOR := Color(0.42, 0.35, 0.25)
+const POOL_BUTTON_NAME := "LeaderToPool"
+const CHOOSE_UNIT_NAME := "UnitLeaderChoose"
+const MOVE_NAME := "HqMove"
+const STATION_NAME := "HqStation"
+const SWAP_NAME := "ArmySwap"
+const FILL_EMPTY_NAME := "FillEmptyPosts"
+const BLOCK_NAME := "UnitLeaderBlock"
+const HQ_BLOCK_NAME := "HqBlock"
+const RANGE_NAME := "CommandRange"
+const HELPERS_NAME := "UnitHelpers"
+const STATION_ROW_META := "leader_station_row"
+const FILL_ROW_META := "leader_fill_row"
+const UNIT_ROW_META := "leader_unit_row"
+
+## `Company` -> `Companies`, `Squad` -> `Squads`: the plural of a level word the wire names.
+static func plural(word: String) -> String:
+	# `Corps` is its own plural.
+	if word.ends_with("s"):
+		return word
+	if word.length() > 1 and word.ends_with("y") and not "aeiou".contains(word[word.length() - 2]):
+		return word.left(word.length() - 1) + "ies"
+	return word + "s"
+
+static func counted(count: int, word: String) -> String:
+	return "%d %s" % [count, word if count == 1 else plural(word)]
+
+static func hexes(count: int) -> String:
+	return "%d %s" % [count, HEX_WORD if count == 1 else HEXES_WORD]
+
+static func turns(count: int) -> String:
+	return TURN_ONE if count == 1 else TURNS_FORMAT % count
+
+static func people(count: int) -> String:
+	return PERSON_ONE if count == 1 else PEOPLE_FORMAT % count
+
+static func headquarters_name(unit_name: String) -> String:
+	return HEADQUARTERS_NAME_FORMAT % unit_name
+
+## `first letter upper` of a title, leaving the rest as spelled.
+static func cap(text: String) -> String:
+	return text.left(1).to_upper() + text.substr(1) if text != "" else text

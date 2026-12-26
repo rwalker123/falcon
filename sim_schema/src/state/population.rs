@@ -2166,6 +2166,27 @@ pub struct PopulationCohortState {
     /// A leader band's asks the pass could not fill this turn. Own bands only.
     #[serde(default)]
     pub open_asks: Vec<OpenAskState>,
+    /// The holder of this band's post (`0` none). Own bands only. Appended last.
+    #[serde(default)]
+    pub leader_id: u64,
+    /// How many leaders the band has earned. Appended last.
+    #[serde(default)]
+    pub leaders_earned: u32,
+    /// Who leads the band's tribe (`0` in no tribe). Appended last.
+    #[serde(default)]
+    pub tribe_leader_id: u64,
+    /// Whether that is a member-band leader standing in. Appended last.
+    #[serde(default)]
+    pub tribe_leader_acting: bool,
+    /// Turns before the stand-in is made leader for good (`0` with a settled leader). Appended last.
+    #[serde(default)]
+    pub tribe_leader_acting_turns_left: u32,
+    /// The tribe's own leadership bank. Appended last.
+    #[serde(default)]
+    pub tribe_leadership_practice: f32,
+    /// The price of the tribe's next leader. Appended last.
+    #[serde(default)]
+    pub tribe_leadership_threshold: f32,
 }
 
 /// **ONE GOOD AT ONE BAND, FORECAST** (`snapshot.fbs` `StoreRowState`) - a row of

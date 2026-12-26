@@ -2311,3 +2311,133 @@ fn a_herds_raid_target_sets_off_a_raider_for_a_band_in_the_file() {
     refused(herd("deer", "placed", "home"), "never raids");
     refused(herd("wolf", "worldgen", "home"), "only a placed herd");
 }
+
+/// The leaders playtest file, as JSON to be broken one key at a time. Its `config` (the city row) is
+/// emptied: the leader keys do not read it, and the plain `load` builds no config layer.
+fn leaders_file() -> Value {
+    let mut file: Value =
+        serde_json::from_str(include_str!("../scenarios/leaders_playtest.json")).expect("JSON");
+    file["config"] = json!({});
+    file
+}
+
+/// The pass-1 refusal paths a file draws.
+fn refused_paths(file: &Value) -> Vec<String> {
+    pass_one(&file.to_string())
+        .err()
+        .map(|all| all.into_iter().map(|r| r.path).collect())
+        .unwrap_or_default()
+}
+
+#[test]
+fn the_leader_keys_load_onto_their_band_and_the_pool() {
+    use core_sim::{BandLeadership, CommandEventKind, CommandEventLog, LeaderHome, LeaderRegistry};
+    let mut file = leaders_file();
+    // A leaderless band's bank is the file's figure too.
+    let outlier = &mut file["factions"][0]["bands"][4];
+    let outlier = outlier.as_object_mut().expect("a band");
+    outlier.remove("leader");
+    outlier.remove("leader_experience");
+    outlier.insert("leadership_practice".into(), Value::from(4.5));
+    // Its `band_order` rows need a leader.
+    file["factions"][0]["labor"]
+        .as_array_mut()
+        .expect("rows")
+        .retain(|row| !row.to_string().contains("\"outlier\""));
+    let (mut app, applied) = load(&file.to_string()).expect("loads");
+    let east = applied.bands["east"];
+    let held: Vec<(BandId, BandLeadership)> = app
+        .world
+        .query::<(&BandId, &BandLeadership)>()
+        .iter(&app.world)
+        .map(|(id, leadership)| (*id, leadership.clone()))
+        .collect();
+    let record = |band: BandId| &held.iter().find(|(id, _)| *id == band).expect("the band").1;
+    assert_eq!(record(east).practice(), 27.0);
+    assert_eq!(record(applied.bands["outlier"]).practice(), 4.5);
+    assert_eq!(
+        record(east).leaders_earned,
+        2,
+        "the chief and one in the pool"
+    );
+
+    let registry = app.world.resource::<LeaderRegistry>();
+    let chief = record(east).leader.as_ref().expect("a chief").id;
+    assert_eq!(
+        registry.get(chief).expect("a person").total_experience(),
+        18.0
+    );
+    let pool: Vec<(LeaderHome, f64)> = registry
+        .pool_of(core_sim::FactionId(0))
+        .map(|leader| (leader.home, leader.total_experience()))
+        .collect();
+    let expected: Vec<(LeaderHome, f64)> = [
+        ("east", 44.0),
+        ("outlier", 27.0),
+        ("home", 12.0),
+        ("south", 6.0),
+        ("west", 3.0),
+    ]
+    .into_iter()
+    .map(|(band, experience)| (LeaderHome::Band(applied.bands[band]), experience))
+    .collect();
+    assert_eq!(pool, expected, "the pool in file order");
+    let first_pooled = registry
+        .pool_of(core_sim::FactionId(0))
+        .map(|leader| leader.id)
+        .min()
+        .expect("a pool");
+    assert!(
+        held.iter()
+            .filter_map(|(_, leadership)| leadership.leader.as_ref())
+            .all(|leader| leader.id < first_pooled),
+        "the chiefs are minted before the pool"
+    );
+    let risen = app
+        .world
+        .resource::<CommandEventLog>()
+        .iter()
+        .any(|entry| entry.kind == CommandEventKind::LeaderRose);
+    assert!(!risen, "a person the file states has not newly risen");
+}
+
+#[test]
+fn leader_experience_needs_a_leader_and_is_never_negative() {
+    let path = "factions[0].bands[1].leader_experience";
+    let mut file = leaders_file();
+    file["factions"][0]["bands"][1]["leader_experience"] = Value::from(-1.0);
+    assert_eq!(refused_paths(&file), vec![path.to_string()]);
+    let mut file = leaders_file();
+    file["factions"][0]["bands"][1]
+        .as_object_mut()
+        .expect("a band")
+        .remove("leader");
+    assert_eq!(refused_paths(&file), vec![path.to_string()]);
+}
+
+#[test]
+fn a_negative_leadership_practice_is_refused() {
+    let mut file = leaders_file();
+    file["factions"][0]["bands"][1]["leadership_practice"] = Value::from(-0.5);
+    assert_eq!(
+        refused_paths(&file),
+        vec!["factions[0].bands[1].leadership_practice".to_string()]
+    );
+}
+
+#[test]
+fn a_pool_leader_needs_a_home_band_of_its_faction_and_real_experience() {
+    let mut file = leaders_file();
+    file["factions"][0]["leader_pool"][1]["home"] = Value::from("nowhere");
+    file["factions"][0]["leader_pool"][2]["experience"] = Value::from(-3.0);
+    assert_eq!(
+        refused_paths(&file),
+        vec![
+            "factions[0].leader_pool[1].home".to_string(),
+            "factions[0].leader_pool[2].experience".to_string(),
+        ]
+    );
+    let mut file = leaders_file();
+    file["factions"][0]["leader_pool"][0]["name"] = Value::from("Orrin");
+    assert!(pass_one(&file.to_string()).is_err(), "an unknown key");
+}

@@ -551,6 +551,9 @@ fn fight_field(
             .and_then(|h| bands.get_mut(h).ok())
             .map_or(0.0, |(_, _, _, alloc, _)| alloc.skill.army);
     }
+    for (index, unit, _) in &fielded {
+        battle.groups[*index].lead = pass.leads.unit(*unit);
+    }
     let reports = fight_turn(battle, &ctx);
     // One line per people, summing its groups: (killed, wounded) by people.
     let mut losses: BTreeMap<FactionId, (f32, f32)> = BTreeMap::new();

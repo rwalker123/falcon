@@ -122,7 +122,6 @@ impl OrderOfBattle {
                 title: String::new(),
                 city: false,
                 name: None,
-                leader: String::new(),
                 warriors: 0,
                 sent: 0,
                 orders: None,
@@ -132,6 +131,11 @@ impl OrderOfBattle {
                 left_home_turn: 0,
                 station: None,
                 station_walk: None,
+                headquarters: None,
+                military_points: 0.0,
+                military_leaders: 0,
+                left_behind: 0,
+                lost_leader: false,
             },
         );
         id
@@ -187,6 +191,8 @@ impl OrderOfBattle {
                 squad.left_home_turn = old.left_home_turn;
                 squad.station = old.station;
                 squad.station_walk = old.station_walk;
+                squad.military_points = old.military_points;
+                squad.military_leaders = old.military_leaders;
             }
             if let Some(unit) = self.units.get_mut(&guard) {
                 unit.band = None;
@@ -196,6 +202,8 @@ impl OrderOfBattle {
                 unit.left_home_turn = 0;
                 unit.station = None;
                 unit.station_walk = None;
+                unit.military_points = 0.0;
+                unit.military_leaders = 0;
             }
         } else {
             for other in self.units.values_mut() {
@@ -337,6 +345,7 @@ impl OrderOfBattle {
         }
         self.prune_empty_units();
         self.advance_stations(&live, &tribe_facts, plan);
+        self.sync_headquarters(&tribe_facts, plan);
     }
 
     /// Remove every non-guard unit above Squad size that holds nothing, until none is left.
@@ -440,6 +449,8 @@ pub fn sync_order_of_battle(
     tick: Res<crate::resources::SimulationTick>,
     labor: Option<Res<crate::labor_config::LaborConfigHandle>>,
     tiles: Query<&crate::components::Tile>,
+    command: Option<Res<crate::command_config::CommandConfigHandle>>,
+    mut leaders: Option<ResMut<crate::leaders::LeaderRegistry>>,
 ) {
     let army = army.map(|handle| handle.get()).unwrap_or_default();
     let inputs = SyncInputs::new(&sim, profile.as_deref(), &army);
@@ -464,6 +475,11 @@ pub fn sync_order_of_battle(
         grid_width: sim.grid_size.x,
         wrap: sim.map_topology.wrap_horizontal,
         tiles_per_turn: labor.map_or(1, |handle| handle.get().band_move_tiles_per_turn),
+        headquarters_people: command
+            .map(|handle| handle.get())
+            .unwrap_or_default()
+            .headquarters_people
+            .clone(),
     };
     oob.sync(
         &facts,
@@ -472,6 +488,9 @@ pub fn sync_order_of_battle(
         &|faction| inputs.ladder_for(faction),
         &plan,
     );
+    if let Some(leaders) = leaders.as_deref_mut() {
+        crate::leaders::reconcile_units(leaders, &oob);
+    }
 }
 
 /// **The same sync, from a bare `World`** - what every command body calls before it reads the tree,
@@ -507,6 +526,7 @@ pub fn sync_order_of_battle_world(world: &mut World) {
         &|faction| inputs.ladder_for(faction),
         &plan,
     );
+    crate::leaders::reconcile_units_world(world);
 }
 
 #[cfg(test)]
@@ -670,6 +690,7 @@ mod tests {
             grid_width: 64,
             wrap: false,
             tiles_per_turn: 1,
+            headquarters_people: Vec::new(),
         }
     }
 

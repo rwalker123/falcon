@@ -284,7 +284,8 @@ that today only changes a label or an icon now changes what the player manages.
   consent"). So there is no dead end, and
   the culture still costs something.
 - **A leader is a named person.** The Telling narrates them (*a chief, then a line of chiefs*).
-  Leaders carry no stats yet; what a leader is good at and how hard they push is #905.
+  Where leaders come from, the pool and the posts are #956; what a leader is like (their traits) is
+  #905.
 - **Before a nation, the player commands each city and tribe directly.** There are no orders above
   them until level 4 exists.
 
@@ -357,9 +358,11 @@ chief on at least one side adds the rate to its bank each turn. Every weight is 
   parting is re-earned quickly and a long one has to be rebuilt.
 - **A band needs no chief of its own to join.** A member without one carries the tribe's orders out
   worse — the lossy shape of "A leader can only run so much well" below.
-- **The tribe's leader is that chief, promoted** — a band's chief becomes the paramount chief, an
-  elders' council becomes the council of chiefs; with several, the largest band's. If the leader's
-  band leaves, the next chief among the members takes over; with no chief left the tribe dissolves.
+- **The tribe has a leader of its own, and the player chooses who** (#956,
+  `.claude/rules/core_sim/leadership.md`): from the pool or from one of its bands, whose post is then
+  filled again. Until the player chooses, the most experienced of its bands' leaders stands in, and
+  after five turns takes the post for good. The kind follows the people: a paramount chief or a council
+  of chiefs. A tribe with no led band left dissolves.
 - **Identity survives a split.** When a network splits, the side holding most of the old members
   keeps the tribe; any other side that meets the conditions and the line is a new tribe. When two
   tribes come together, the one with more of its members there keeps it.

@@ -442,6 +442,8 @@ func _ready() -> void:
             hud.connect("band_order_requested", Callable(self, "_on_hud_band_order"))
         if hud.has_signal("supply_command_requested") and not hud.is_connected("supply_command_requested", Callable(self, "_on_hud_supply_command")):
             hud.connect("supply_command_requested", Callable(self, "_on_hud_supply_command"))
+        if hud.has_signal("leader_command_requested") and not hud.is_connected("leader_command_requested", Callable(self, "_on_hud_leader_command")):
+            hud.connect("leader_command_requested", Callable(self, "_on_hud_leader_command"))
         if hud.has_signal("upkeep_mode_requested") and not hud.is_connected("upkeep_mode_requested", Callable(self, "_on_hud_upkeep_mode")):
             hud.connect("upkeep_mode_requested", Callable(self, "_on_hud_upkeep_mode"))
         if hud.has_signal("tribe_scout_requested") and not hud.is_connected("tribe_scout_requested", Callable(self, "_on_hud_tribe_scout")):
@@ -460,6 +462,8 @@ func _ready() -> void:
             hud.connect("camp_story_map_changed", Callable(self, "_on_hud_camp_story_map_changed"))
         if hud.has_signal("muster_map_changed") and not hud.is_connected("muster_map_changed", Callable(self, "_on_hud_muster_map_changed")):
             hud.connect("muster_map_changed", Callable(self, "_on_hud_muster_map_changed"))
+        if hud.has_signal("command_range_changed") and not hud.is_connected("command_range_changed", Callable(self, "_on_hud_command_range_changed")):
+            hud.connect("command_range_changed", Callable(self, "_on_hud_command_range_changed"))
         if hud.has_signal("diplomacy_command_requested") and not hud.is_connected("diplomacy_command_requested", Callable(self, "_on_hud_diplomacy_command")):
             hud.connect("diplomacy_command_requested", Callable(self, "_on_hud_diplomacy_command"))
         if hud.has_signal("improvement_requested") and not hud.is_connected("improvement_requested", Callable(self, "_on_hud_improvement")):
@@ -1355,6 +1359,9 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
         _hud_invoke("update_stance_axes", [snapshot["stance_axes"]])
     if snapshot.has("voice_medium") and SnapshotSections.changed(snapshot, "voice_medium"):
         _hud_invoke("update_voice_medium", [snapshot["voice_medium"]])
+    # The leaders' rows go first: the band alerts and the command events below read them.
+    if snapshot.has("leaders") and SnapshotSections.changed(snapshot, "leaders"):
+        _hud_invoke("update_leaders", [snapshot["leaders"]])
     if snapshot.has("populations") and SnapshotSections.changed(snapshot, "populations"):
         _hud_invoke("update_band_alerts", [snapshot["populations"]])
     # `command_events` is PER-FRAME HISTORY, never reconstructible: a delta carries only the rows
@@ -2886,6 +2893,30 @@ static func format_band_order(payload: Dictionary) -> Dictionary:
             return {"line": "%s %s%s" % [head, action, address], "message": message}
     return {}
 
+## `assign_leader <faction> <leader> band=<id>|tribe=<id>|unit=<id>|pool [fill=<leader>]` (#956).
+static func format_leader_command(payload: Dictionary) -> Dictionary:
+    if payload.has(HudLeaderVocab.CMD_POOL):
+        var pooled := int(payload.get(HudLeaderVocab.CMD_LEADER, HudLeaderVocab.NO_LEADER))
+        if pooled == HudLeaderVocab.NO_LEADER:
+            return {}
+        return {"line": "%s %d %d %s" % [HudLeaderVocab.CMD_VERB,
+            int(payload.get(HudLeaderVocab.CMD_FACTION, HudConst.PLAYER_FACTION_ID)), pooled, HudLeaderVocab.CMD_POOL],
+            "message": HudLeaderVocab.CMD_MESSAGE}
+    var target_key := HudLeaderVocab.CMD_TRIBE
+    if payload.has(HudLeaderVocab.CMD_BAND):
+        target_key = HudLeaderVocab.CMD_BAND
+    elif payload.has(HudLeaderVocab.CMD_UNIT):
+        target_key = HudLeaderVocab.CMD_UNIT
+    var leader := int(payload.get(HudLeaderVocab.CMD_LEADER, HudLeaderVocab.NO_LEADER))
+    if leader == HudLeaderVocab.NO_LEADER or not payload.has(target_key):
+        return {}
+    var line := "%s %d %d %s=%d" % [HudLeaderVocab.CMD_VERB,
+        int(payload.get(HudLeaderVocab.CMD_FACTION, HudConst.PLAYER_FACTION_ID)), leader, target_key,
+        int(payload[target_key])]
+    if payload.has(HudLeaderVocab.CMD_FILL):
+        line += " %s=%d" % [HudLeaderVocab.CMD_FILL, int(payload[HudLeaderVocab.CMD_FILL])]
+    return {"line": line, "message": HudLeaderVocab.CMD_MESSAGE}
+
 ## **THE LOGISTICS VERBS** (L1, #1075), one payload shape: `{verb, faction, ...}` --
 ## `supply_move <f> <from> <to> <good> <amount>`, `supply_fill <f> <to> [<good>]`, `supply_not_now <f> <asker> <good>`,
 ## `supply_answer_for_me <f> on|off`, `band_goal <f> <band> <good> <value>`. Declines on an unknown verb, a missing id or a
@@ -2988,7 +3019,8 @@ static func format_battle_order(payload: Dictionary) -> Dictionary:
 ## `food`; spelled `war_party <f> <band> <count> <target_band>|unit=<enemy> [food=<n>]`), `resize` (`unit`, `warriors`, 0 allowed),
 ## `disband` (`unit`), `rename` (`unit`, `name`), `orders` (`unit` and `follow`, or any of `defence` / `front` /
 ## `pursue`), `request` (`unit`, `item`, and a `count` -- absent means back to the default) and `move`
-## (`unit`, `parent`) and `station` (`unit`, `band_id`). Declines on an unknown verb, a missing id, or a setting the grammar does not know.
+## (`unit`, `parent`), `station` (`unit`, `band_id`) and `headquarters` (`unit` and one of `band_id`, `with`, or `x` and
+## `y`; spelled `unit_headquarters <f> <unit> at=<x>,<y>|band=<id>|with=<unit>`). Declines on an unknown verb, a missing id, or a setting the grammar does not know.
 static func format_unit_order(payload: Dictionary) -> Dictionary:
     var verb := String(payload.get(HudArmyVocab.VERB_KEY, ""))
     # The four muster-point verbs name no unit and are not `unit_*` commands.
@@ -3043,6 +3075,17 @@ static func format_unit_order(payload: Dictionary) -> Dictionary:
             if not payload.has(HudArmyVocab.PAYLOAD_BAND):
                 return {}
             return {"line": "%s %d" % [base, int(payload[HudArmyVocab.PAYLOAD_BAND])], "message": HudArmyVocab.MESSAGE_STATION}
+        HudArmyVocab.VERB_HEADQUARTERS:
+            if payload.has(HudArmyVocab.PAYLOAD_BAND):
+                return {"line": "%s band=%d" % [base, int(payload[HudArmyVocab.PAYLOAD_BAND])],
+                    "message": HudArmyVocab.MESSAGE_HEADQUARTERS}
+            var beside := int(payload.get(HudArmyVocab.PAYLOAD_WITH, HudArmyVocab.NO_UNIT))
+            if beside != HudArmyVocab.NO_UNIT:
+                return {"line": "%s with=%d" % [base, beside], "message": HudArmyVocab.MESSAGE_HEADQUARTERS}
+            if not (payload.has(HudArmyVocab.PAYLOAD_X) and payload.has(HudArmyVocab.PAYLOAD_Y)):
+                return {}
+            return {"line": "%s at=%d,%d" % [base, int(payload[HudArmyVocab.PAYLOAD_X]), int(payload[HudArmyVocab.PAYLOAD_Y])],
+                "message": HudArmyVocab.MESSAGE_HEADQUARTERS}
         HudArmyVocab.VERB_VICTORY:
             var victory := String(payload.get(HudArmyVocab.PAYLOAD_VICTORY, "")).strip_edges().to_lower()
             if not HudArmyVocab.VICTORY_ORDERS.has(victory):
@@ -3438,6 +3481,9 @@ func _on_hud_tribe_scout(payload: Dictionary) -> void:
 func _on_hud_tribe_command(payload: Dictionary) -> void:
     _send_formatted_command(format_tribe_command(payload))
 
+func _on_hud_leader_command(payload: Dictionary) -> void:
+    _send_formatted_command(format_leader_command(payload))
+
 ## Send a logistics verb. No optimistic write: the next snapshot carries the rows, the books and the asks.
 func _on_hud_supply_command(payload: Dictionary) -> void:
     _send_formatted_command(format_supply_command(payload))
@@ -3474,6 +3520,11 @@ func _on_hud_camp_story_map_changed(story: Dictionary) -> void:
 func _on_hud_muster_map_changed(model: Dictionary) -> void:
     if map_view != null and map_view.has_method("set_muster_marks"):
         map_view.set_muster_marks(model)
+
+## The selected headquarters' command range (`ArmyMapController`; `{}` draws nothing) goes to the map.
+func _on_hud_command_range_changed(model: Dictionary) -> void:
+    if map_view != null and map_view.has_method("set_command_range"):
+        map_view.set_command_range(model)
 
 ## Send one of the diplomacy commands (answer a dealing, propose a trade, the gift toggle). No
 ## optimistic write: the pending item leaves the next `dealings` section the server sends.
@@ -3665,6 +3716,7 @@ const ESC_OPENING_CARD := "opening_card"
 const ESC_COMPOSE_SHEET := "compose_sheet"
 ## The Supply sheet (#1075) is a modal like the compose sheet: it answers ESC ahead of a pick or the stage.
 const ESC_SUPPLY_SHEET := "supply_sheet"
+const ESC_LEADER_SHEET := "leader_sheet"
 const ESC_TARGETING := "targeting"
 const ESC_VERB_FORM := "verb_form"
 const ESC_WORK_INSPECTOR := "work_inspector"
@@ -3684,7 +3736,8 @@ const ESC_PAUSE := "pause"
 static func escape_claimant(pause_open: bool, compose_open: bool, targeting: bool,
         work_inspector_open: bool, knowledge_detail_open: bool, verb_form_open: bool = false,
         opening_card_open: bool = false, stage_open: bool = false, order_of_battle_open: bool = false,
-        supply_sheet_open: bool = false, production_open: bool = false) -> String:
+        supply_sheet_open: bool = false, leader_sheet_open: bool = false,
+        production_open: bool = false) -> String:
     if pause_open:
         return ESC_RESUME
     if opening_card_open:
@@ -3693,6 +3746,8 @@ static func escape_claimant(pause_open: bool, compose_open: bool, targeting: boo
         return ESC_COMPOSE_SHEET
     if supply_sheet_open:
         return ESC_SUPPLY_SHEET
+    if leader_sheet_open:
+        return ESC_LEADER_SHEET
     if targeting:
         return ESC_TARGETING
     if verb_form_open:
@@ -3727,6 +3782,7 @@ func _unhandled_input(event: InputEvent) -> void:
             hud != null and hud.has_method("is_stage_open") and bool(hud.call("is_stage_open")),
             hud != null and hud.has_method("order_of_battle_has_escape_step") and bool(hud.call("order_of_battle_has_escape_step")),
             hud != null and hud.has_method("is_supply_sheet_open") and bool(hud.call("is_supply_sheet_open")),
+            hud != null and hud.has_method("is_leader_sheet_open") and bool(hud.call("is_leader_sheet_open")),
             hud != null and hud.has_method("is_production_open") and bool(hud.call("is_production_open")))
         match claimant:
             ESC_RESUME:
@@ -3744,6 +3800,9 @@ func _unhandled_input(event: InputEvent) -> void:
                 get_viewport().set_input_as_handled()
             ESC_SUPPLY_SHEET:
                 hud.call("close_supply_sheet")
+                get_viewport().set_input_as_handled()
+            ESC_LEADER_SHEET:
+                hud.call("close_leader_sheet")
                 get_viewport().set_input_as_handled()
             ESC_TARGETING:
                 return
@@ -4377,6 +4436,11 @@ func _connect_event_dock() -> void:
     if event_dock.has_signal("army_attack_requested") and not event_dock.is_connected(
             "army_attack_requested", Callable(self, "_on_event_dock_army_attack_requested")):
         event_dock.connect("army_attack_requested", Callable(self, "_on_event_dock_army_attack_requested"))
+    # A dead leader's or an overrun headquarters' `Show`.
+    if event_dock.has_signal("army_event_link_requested") and not event_dock.is_connected(
+            "army_event_link_requested", Callable(self, "_on_event_dock_army_event_link_requested")):
+        event_dock.connect("army_event_link_requested",
+            Callable(self, "_on_event_dock_army_event_link_requested"))
     # Seed BOTH bounds: nothing else will, since the dock never enters `_apply_reservation`'s fan-out.
     # Wiring runs after `_connect_band_city_panel`, so the reservers are already in `_reservations`.
     _update_event_dock_insets()
@@ -4417,6 +4481,13 @@ func _on_band_labels_changed(labels: Dictionary) -> void:
 ## The dock's `Attack` button on an army-sighted row: the HUD opens the order of battle in attack mode.
 func _on_event_dock_army_attack_requested(enemy_unit: int, near_unit: int, near_band: int) -> void:
     _hud_invoke("show_attack_mode", [enemy_unit, near_unit, near_band])
+
+func _on_event_dock_army_event_link_requested(unit_id: int, hex: Vector2i) -> void:
+    if hex.x >= 0:
+        if map_view != null and map_view.has_method("focus_and_select_tile"):
+            map_view.focus_and_select_tile(hex.x, hex.y)
+        return
+    _hud_invoke("show_army_unit", [unit_id])
 
 ## The dock's `Work tab` link, relayed to the HUD. **The band arrives as the sim's durable `band_id`**
 ## — the dock's only handle on a band is an event's `band=` detail token — and the roster join onto

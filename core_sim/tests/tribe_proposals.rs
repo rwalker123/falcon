@@ -19,7 +19,7 @@ use core_sim::tribe_proposals::{
 };
 use core_sim::{
     advance_tribes, publish_baseline_snapshot, reconcile_band_culture_layers, scalar_from_f32,
-    BandId, BandLeader, BandLeadership, BandName, BeliefRegistry, ConnectionKey, ConnectionLedger,
+    BandId, BandLeadership, BandName, BeliefRegistry, ConnectionKey, ConnectionLedger,
     CultureManager, CultureOwner, DiscoveryProgressLedger, FactionId, FoundingLines,
     LaborAllocation, LeaderKind, LocalStore, PopulationCohort, ResidentBand, RungId, Sighting,
     SimulationConfig, SimulationTick, SnapshotHistory, Tile, TileImprovementRegistry, TribeId,
@@ -79,17 +79,17 @@ fn member(app: &mut App, n: u64, size: u32, origin: u64) -> Entity {
             ResidentBand,
             id(n),
             BandName(format!("Test{n}")),
-            BandLeadership {
-                leader: Some(BandLeader {
-                    name: format!("Chief{n}"),
-                    kind: LeaderKind::Chief,
-                    since_turn: 1,
-                }),
-                ..BandLeadership::default()
-            },
+            BandLeadership::default(),
             LaborAllocation::default(),
         ))
         .id();
+    core_sim::give_band_leader(
+        &mut app.world,
+        entity,
+        Some(&format!("Chief{n}")),
+        LeaderKind::Chief,
+        1,
+    );
     app.world.run_system_once(reconcile_band_culture_layers);
     let mut culture = app.world.resource_mut::<CultureManager>();
     let layer = culture
@@ -247,7 +247,7 @@ fn a_monument_is_proposed_once_ritual_is_known_and_the_place_holds_belief_and_no
     assert_eq!(proposal.key, "monument@10,10");
     assert_eq!(
         proposal.text,
-        "Chief2 proposes: raise a monument at (10, 10)"
+        "Chief1 proposes: raise a monument at (10, 10)"
     );
     assert_eq!(
         (proposal.tile_x, proposal.tile_y, proposal.for_band),
@@ -289,7 +289,7 @@ fn a_pit_is_proposed_for_the_rotting_band_without_one_and_the_carrier_is_that_ba
     );
     assert_eq!(
         proposal.text,
-        "Chief2 proposes: dig a storage pit for Test1 at (10, 10)"
+        "Chief1 proposes: dig a storage pit for Test1 at (10, 10)"
     );
     approve_tribe_proposal(&mut app.world, FACTION, id(2), &proposal.key).expect("approved");
     let tribe_row = registry(&app).get(tribe).unwrap();
@@ -459,7 +459,7 @@ fn approving_a_road_adds_one_work_per_tile_still_below_grade() {
     assert_eq!(proposal.key, format!("road:{}-{}", id(1).0, id(2).0));
     assert_eq!(
         proposal.text,
-        "Chief2 proposes: build a road from Test1 to Test2"
+        "Chief1 proposes: build a road from Test1 to Test2"
     );
     approve_tribe_proposal(&mut app.world, FACTION, id(1), &proposal.key).expect("approved");
     assert_eq!(

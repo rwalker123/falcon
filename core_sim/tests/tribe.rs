@@ -20,12 +20,12 @@ use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
 use core_sim::sim_state::{capture_sim_state, restore_sim_state};
 use core_sim::{
     advance_tribes, points_per_turn, publish_baseline_snapshot, reconcile_band_culture_layers,
-    tile_rung_span, BandId, BandLeader, BandLeadership, BandName, BeliefRegistry, BranchId,
-    CommandEventEntry, CommandEventKind, CommandEventLog, ConnectionKey, ConnectionLedger,
-    ConnectionsConfigHandle, CultureManager, CultureOwner, FactionId, FoundingLines,
-    LadderConfigHandle, LeaderKind, LeadershipConfigHandle, PopulationCohort, ResidentBand, RungId,
-    Sighting, SimulationConfig, SimulationTick, SnapshotHistory, Tile, TileImprovementRegistry,
-    TribeLeaderKind, TribeRegistry, TribeStanding, CULTURE_TRAIT_AXES, CULTURE_TRAIT_SPAN,
+    tile_rung_span, BandId, BandLeadership, BandName, BeliefRegistry, BranchId, CommandEventEntry,
+    CommandEventKind, CommandEventLog, ConnectionKey, ConnectionLedger, ConnectionsConfigHandle,
+    CultureManager, CultureOwner, FactionId, FoundingLines, LadderConfigHandle, LeaderKind,
+    LeadershipConfigHandle, PopulationCohort, ResidentBand, RungId, Sighting, SimulationConfig,
+    SimulationTick, SnapshotHistory, Tile, TileImprovementRegistry, TribeLeaderKind, TribeRegistry,
+    TribeStanding, CULTURE_TRAIT_AXES, CULTURE_TRAIT_SPAN,
 };
 
 /// Test bands' ids start well clear of any worldgen band.
@@ -157,11 +157,7 @@ fn set_anchor(app: &mut App, band: Entity, anchor: Option<UVec2>) {
 
 /// Give a band a chief of its own (what `advance_leadership` would have made it).
 fn crown(app: &mut App, band: Entity, name: &str, kind: LeaderKind) {
-    app.world.get_mut::<BandLeadership>(band).unwrap().leader = Some(BandLeader {
-        name: name.to_string(),
-        kind,
-        since_turn: 1,
-    });
+    core_sim::give_band_leader(&mut app.world, band, Some(name), kind, 1);
 }
 
 /// One turn: advance the fixture tick and run the tribe system.
@@ -262,31 +258,38 @@ fn a_fresh_split_becomes_a_tribe_when_its_bank_fills() {
 }
 
 #[test]
-fn the_leader_is_the_largest_chiefed_members_own_person_promoted() {
+fn a_members_own_leader_acts_for_a_new_tribe_and_is_its_seat() {
     let (mut app, _, _) = kin_pair();
     until_formed(&mut app);
     let tribe = registry(&app).tribe_of(id(1)).unwrap();
-    assert_eq!(tribe.leader.name, "Chief2", "band 2 is the larger");
-    assert_eq!(tribe.leader.band, id(2));
+    assert_eq!(
+        tribe.leader.name, "Chief1",
+        "nobody is more experienced, so the longest-standing leader acts"
+    );
+    assert!(tribe.leader.acting);
+    assert_eq!(tribe.seat, id(1));
     assert_eq!(tribe.leader.kind, TribeLeaderKind::ParamountChief);
     let formed = events(&app, CommandEventKind::TribeFormed);
     assert_eq!(formed.len(), 1);
     assert_eq!(formed[0].band, id(2).0);
     assert_eq!(
         formed[0].label,
-        "Test2 tribe forms; Chief2 is paramount chief"
+        "Test2 tribe forms; Chief1 leads it until you choose"
     );
     let detail = formed[0].detail.as_deref().unwrap();
     assert!(detail.contains("kind=paramount_chief"), "{detail}");
-    assert!(detail.contains("leader=Chief2"), "{detail}");
+    assert!(detail.contains("leader=Chief1"), "{detail}");
+    assert!(detail.contains("acting=1"), "{detail}");
 }
 
 #[test]
 fn a_council_is_promoted_to_a_council_of_chiefs() {
-    let (mut app, one, _) = kin_pair();
+    let (mut app, one, two) = kin_pair();
     // Band 1 is made the larger and an elders' council.
     app.world.get_mut::<PopulationCohort>(one).unwrap().size = 200;
     crown(&mut app, one, "Maren", LeaderKind::ElderCouncil);
+    // Re-crowned after her, so Maren is the longest-standing and acts.
+    crown(&mut app, two, "Chief2", LeaderKind::Chief);
     until_formed(&mut app);
     let tribe = registry(&app).tribe_of(id(1)).unwrap();
     assert_eq!(tribe.leader.name, "Maren");
@@ -294,7 +297,7 @@ fn a_council_is_promoted_to_a_council_of_chiefs() {
     let formed = events(&app, CommandEventKind::TribeFormed);
     assert_eq!(
         formed[0].label,
-        "Test1 tribe forms; a council of chiefs gathers, Maren speaks for it"
+        "Test1 tribe forms; Maren speaks for it until you choose"
     );
 }
 
@@ -645,27 +648,29 @@ fn a_tribe_with_no_chiefed_member_left_dissolves() {
 }
 
 #[test]
-fn the_leader_is_re_promoted_quietly_when_its_band_leaves() {
+fn another_member_acts_when_the_acting_leaders_band_leaves() {
     let mut app = spawn_world();
     let sizes = [40, 90, 70];
     let entities: Vec<Entity> = (1..=3)
         .map(|n| member(&mut app, n, sizes[n as usize - 1], Some(PLACE_A), 1))
         .collect();
     tie_all(&mut app, &[1, 2, 3]);
-    turns(&mut app, TURNS_TO_FILL_BANK);
+    until_formed(&mut app);
     let tribe = registry(&app).tribe_of(id(1)).unwrap().clone();
-    assert_eq!(tribe.leader.name, "Chief2");
+    assert!(tribe.leader.acting);
+    assert_eq!(tribe.leader.name, "Chief1");
 
-    // The leader's band goes to another place; the tribe is the other two.
-    set_anchor(&mut app, entities[1], Some(PLACE_B));
+    // The acting leader's band goes to another place; the tribe is the other two.
+    set_anchor(&mut app, entities[0], Some(PLACE_B));
     turn(&mut app);
-    let kept = registry(&app).tribe_of(id(1)).unwrap();
+    let kept = registry(&app).tribe_of(id(2)).unwrap();
     assert_eq!(kept.id, tribe.id, "identity survives");
     assert_eq!(
-        kept.leader.name, "Chief3",
-        "the next largest chiefed member"
+        kept.leader.name, "Chief2",
+        "the next longest-standing member leader"
     );
-    assert_eq!(kept.leader.band, id(3));
+    assert!(kept.leader.acting);
+    assert_eq!(kept.seat, id(2), "the largest led member left");
     assert!(events(&app, CommandEventKind::TribeFormed).is_empty());
     assert_eq!(events(&app, CommandEventKind::TribeBandLeft).len(), 1);
 }

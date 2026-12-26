@@ -51,7 +51,10 @@ pub struct MarchedThisTurn(pub std::collections::BTreeSet<UnitId>);
 fn halt_at(war: &crate::combat_config::WarConfig, target: &MarchTarget) -> (u32, bool) {
     if target.band().is_some() && war.standoff_turns > 0 {
         (war.standoff_radius.max(war.assault_radius), true)
-    } else if matches!(target, MarchTarget::Recon { .. }) {
+    } else if matches!(
+        target,
+        MarchTarget::Recon { .. } | MarchTarget::Headquarters { .. }
+    ) {
         (war.contact_radius.max(war.assault_radius), false)
     } else {
         (war.assault_radius, false)
@@ -436,6 +439,7 @@ pub fn advance_war(world: &mut World) {
     let tick = world.resource::<crate::resources::SimulationTick>().0;
     announce_at_gates(world, &parties, tick);
     settle_folded_units(world, &live);
+    crate::army::headquarters::walk_headquarters(world);
 }
 
 /// **Where a march's target stands now**, if it is still an enemy: the camp's tile for a band, the
@@ -453,6 +457,13 @@ fn target_position(world: &mut World, party: &Party) -> Option<UVec2> {
             let entity = crate::army::march::find_party(world, unit)?;
             let tile = world.get::<PopulationCohort>(entity)?.current_tile;
             world.get::<Tile>(tile).map(|t| t.position)
+        }
+        MarchTarget::Headquarters { faction, unit } => {
+            let enemy = world.resource::<OrderOfBattle>().units.get(&unit)?;
+            if enemy.faction != faction || faction == party.faction {
+                return None;
+            }
+            enemy.headquarters.map(|headquarters| headquarters.tile)
         }
         MarchTarget::Recon { faction, party: id } => {
             let mut query = world.query::<(&Expedition, &BandId, &PopulationCohort)>();
@@ -517,6 +528,34 @@ fn resume_march(world: &mut World, party: &Party) -> Option<(MarchTarget, UVec2)
         expedition.phase = ExpeditionPhase::Outbound;
     }
     Some((target, pos))
+}
+
+/// **The target of `unit`'s march is gone from under it**: it takes back the camp it turned aside
+/// from, else goes home.
+pub(crate) fn leave_target(world: &mut World, unit: UnitId) {
+    let found = {
+        let mut query = world.query::<(Entity, &Expedition, &PopulationCohort)>();
+        query
+            .iter(world)
+            .find_map(|(entity, expedition, cohort)| match &expedition.mission {
+                ExpeditionMission::Attack {
+                    target,
+                    unit: carried,
+                    ..
+                } if *carried == unit => Some(Party {
+                    entity,
+                    unit,
+                    target: *target,
+                    faction: cohort.faction,
+                    home: expedition.home_band,
+                    phase: expedition.phase,
+                }),
+                _ => None,
+            })
+    };
+    if found.is_none_or(|party| resume_march(world, &party).is_none()) {
+        send_home(world, unit);
+    }
 }
 
 /// The target band's faction and current tile, among resident bands.

@@ -1,0 +1,963 @@
+extends RefCounted
+
+## **THE LEADER SCREENS** (#956, `.claude/rules/client/leaders.md`): the block and NEXT LEADER bar on the Band
+## tab, the tribe page and the city page; the picker and the assign panel with their fill strip; the faction
+## page's Leaders tab; the turn orb's two rows; the event dock's two lines; a faction of 110 places and 174
+## leaders; and the sheets at 3840x1050. Rows are shaped as the native decoder shapes them. Appended LAST so no
+## earlier frame moves.
+
+const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
+const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
+const V := preload("res://src/scripts/ui/hud/hud_leader_vocab.gd")
+const BAND_PANEL_RESERVER := &"band_panel"
+const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
+const Lead := preload("res://tools/ui_preview/fixtures_leadership.gd")
+const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
+
+const EXPECTED_CHECKPOINTS := 115
+
+const TURN := 7
+const TICK := TURN - 1
+const TRIBE_ID := 7
+const CITY_TRIBE_ID := 9
+const CITY_ID := 3
+const LONG_NAME := "Greyfen-upon-the-Long-and-Winding-Reedwater"
+const NETHER := 8101
+const STILL := 8102
+const PINE := 8103
+const SALT := 8104
+const ASHE := 8105
+const BARE := 8106
+const WIDE_SIZE := Vector2i(3840, 1050)
+const STRESS_TRIBES := 8
+const STRESS_TRIBE_BANDS := 10
+const STRESS_LONE_BANDS := 22
+const STRESS_LEADERS := 174
+const STRESS_PLACES := 110
+
+var h
+var _sent: Array = []
+var _panel: BandCityPanel = null
+
+func _leader(id: int, name: String, exp_points: float, home_kind: int, home_id: int, home_name: String,
+		post_kind: int = V.POST_POOL, post_id: int = 0) -> Dictionary:
+	return {"id": id, "name": name, "specialty": "civic", "specialty_word": "Civic Leader",
+		"experience": exp_points, "civic_experience": exp_points, "home_kind": home_kind, "home_id": home_id,
+		"home_name": home_name, "post_kind": post_kind, "post_id": post_id, "post_name": "",
+		"earned_turn": 1, "since_turn": 1}
+
+func _band(id: int, band_name: String, leader_id: int, leader_name: String, extra: Dictionary = {}) -> Dictionary:
+	var band := BandFx.band_fixture()
+	band.merge({"entity": id, "band_id": id, "name": band_name, "id": band_name, "faction": 0,
+		"leader_id": leader_id, "leader_name": leader_name, "leader_kind": 1 if leader_id > 0 else 0,
+		"leaders_earned": 1 if leader_id > 0 else 0, "leadership_practice": 6.0,
+		"leadership_threshold": 20.0 if leader_id > 0 else 10.0, "leadership_from_builds": 4.0,
+		"leadership_from_splits": 2.0, "leadership_from_herd": 0.0, "leadership_from_stages": 0.0,
+		"leader_reach": 60.0 if leader_id > 0 else 0.0, "leader_load": 45.0,
+		"tribe_id": 0, "tribe_name": "", "tribe_member_names": [], "tribe_member_bands": [],
+		"tribe_leader_id": 0, "tribe_leader_acting": false, "tribe_leader_acting_turns_left": 0,
+		"tribe_leadership_practice": 0.0, "tribe_leadership_threshold": 0.0, "city_id": 0}, true)
+	band.merge(extra, true)
+	return band
+
+func _tribe(leader_id: int, acting: bool) -> Dictionary:
+	return {"tribe_id": TRIBE_ID, "tribe_name": "Reedwater tribe", "tribe_member_names": ["Netherford", "Stillmere"],
+		"tribe_member_bands": [NETHER, STILL], "tribe_levy_ceiling": 3, "tribe_works": [], "tribe_proposal": {},
+		"tribe_leader_id": leader_id, "tribe_leader_name": "Orrin", "tribe_leader_kind": 1,
+		"tribe_leader_acting": acting, "tribe_leader_acting_turns_left": 3 if acting else 0,
+		"tribe_leadership_practice": 7.0, "tribe_leadership_threshold": 20.0}
+
+func _city() -> Dictionary:
+	return {"tribe_id": CITY_TRIBE_ID, "tribe_name": "Highmoor tribe", "tribe_member_names": ["Pinewold", "Saltmarch"],
+		"tribe_member_bands": [PINE, SALT], "tribe_levy_ceiling": 3, "tribe_works": [], "tribe_proposal": {},
+		"city_id": CITY_ID, "city_name": "Highmoor", "city_ward_bands": [PINE, SALT],
+		"city_ward_names": ["Pinewold", "Saltmarch"], "city_mayor_name": "Tamsin",
+		"city_mayor_kind": HudTribeVocab.MAYOR_KIND_MAYOR, "city_stage_id": "village", "city_stage_label": "Village",
+		"city_stage_icon": "🏘", "city_failing_turns": 0, "city_grace_turns": 20, "city_short_of": 0,
+		"ward_focus": 0, "tribe_leader_id": 7, "tribe_leader_name": "Tamsin", "tribe_leader_kind": 1,
+		"tribe_leader_acting": false, "tribe_leader_acting_turns_left": 0, "tribe_leadership_practice": 12.0,
+		"tribe_leadership_threshold": 20.0}
+
+func _roster(acting: bool = true) -> Array:
+	var tribe := _tribe(1, acting)
+	if not acting:
+		tribe = _tribe(2, false)
+	return [
+		_band(NETHER, "Netherford", 1, "Orrin", tribe),
+		_band(STILL, "Stillmere", 3, "Sela", tribe),
+		_band(PINE, "Pinewold", 7, "Tamsin", _city()),
+		_band(SALT, "Saltmarch", 5, "Bram", _city()),
+		_band(ASHE, "Ashfell", 6, "Mara"),
+		_band(BARE, LONG_NAME, 0, ""),
+	]
+
+func _leaders(acting: bool = true) -> Array:
+	var out := [
+		_leader(1, "Orrin", 31.0, V.HOME_BAND, NETHER, "Netherford", V.POST_BAND, NETHER),
+		_leader(2, "Hale", 44.0, V.HOME_BAND, STILL, "Stillmere",
+			V.POST_POOL if acting else V.POST_TRIBE, 0 if acting else TRIBE_ID),
+		_leader(3, "Sela", 18.0, V.HOME_BAND, STILL, "Stillmere", V.POST_BAND, STILL),
+		_leader(4, "Ivo", 12.0, V.HOME_BAND, NETHER, "Netherford"),
+		_leader(5, "Bram", 9.0, V.HOME_BAND, SALT, "Saltmarch", V.POST_BAND, SALT),
+		_leader(6, "Mara", 22.0, V.HOME_BAND, ASHE, "Ashfell", V.POST_BAND, ASHE),
+		_leader(7, "Tamsin", 52.0, V.HOME_CITY, CITY_ID, "Highmoor", V.POST_BAND, PINE),
+		_leader(8, "Corin", 3.0, V.HOME_BAND, BARE, LONG_NAME),
+		_leader(9, "Wen", 27.0, V.HOME_BAND, ASHE, "Ashfell"),
+		_leader(10, "Rusk", 6.0, V.HOME_TRIBE, TRIBE_ID, "Reedwater tribe"),
+	]
+	if acting:
+		# The stand-in: the tribe's post is Orrin's while he keeps his band.
+		out[0]["post_kind"] = V.POST_BAND
+	return out
+
+# ---- reading what is on screen --------------------------------------------------------------------------------
+
+func _texts(root: Node) -> String:
+	var parts: Array[String] = []
+	_collect(root, parts)
+	return " | ".join(parts)
+
+func _collect(node: Node, parts: Array[String]) -> void:
+	if node is Label:
+		parts.append((node as Label).text)
+	elif node is Button and (node as Button).text != "":
+		parts.append((node as Button).text)
+	elif node is RichTextLabel:
+		parts.append((node as RichTextLabel).get_parsed_text())
+	for child in node.get_children():
+		_collect(child, parts)
+
+func _all_meta(root: Node, meta: String, out: Array = []) -> Array:
+	if root.has_meta(meta):
+		out.append(root)
+	for child in root.get_children():
+		_all_meta(child, meta, out)
+	return out
+
+func _by_meta(root: Node, meta: String, value: Variant) -> Node:
+	for node in _all_meta(root, meta):
+		if node.get_meta(meta) == value:
+			return node
+	return null
+
+func _controller() -> LeaderController:
+	return h._hud._leaders
+
+func _sheet() -> LeaderSheet:
+	return _controller().sheet()
+
+func _publish(leaders: Array, roster: Array) -> void:
+	h._hud.update_leaders(leaders)
+	h._hud.update_band_alerts(roster)
+
+func _settle_twice() -> void:
+	await h._settle()
+	await h._settle()
+
+func _band_row(roster: Array, id: int) -> Dictionary:
+	for band in roster:
+		if int(band["band_id"]) == id:
+			return band
+	return {}
+
+func _block_texts() -> String:
+	var blocks := _all_meta(_panel, String(HudWorkVocab.BAND_LEADER_BLOCK_META))
+	return "" if blocks.is_empty() else _texts(blocks[0])
+
+func _press_block_button() -> void:
+	var buttons := _all_meta(_panel, V.BLOCK_BUTTON_META)
+	if not buttons.is_empty():
+		(buttons[0] as Button).pressed.emit()
+
+func _press(node: Node) -> void:
+	if node is Button and not (node as Button).disabled:
+		(node as Button).pressed.emit()
+
+func _sheet_apply() -> Button:
+	var found := _all_meta(_sheet(), V.APPLY_META)
+	return found[0] if not found.is_empty() else null
+
+func _sheet_inside_window() -> bool:
+	var cards := _sheet().find_children("*", "PanelContainer", true, false)
+	if cards.is_empty():
+		return false
+	var rect: Rect2 = (cards[0] as Control).get_global_rect()
+	return _sheet().get_global_rect().grow(1.0).encloses(rect)
+
+# ---- the run ----------------------------------------------------------------------------------------------------
+
+func run(harness) -> void:
+	h = harness
+	for child in h.get_children():
+		if child is BandCityPanel:
+			child.queue_free()
+	await h.get_tree().process_frame
+	_panel = h.BAND_CITY_PANEL_SCENE.instantiate()
+	h.add_child(_panel)
+	await h.get_tree().process_frame
+	_panel.reservation_changed.connect(func(edge: int, size: float) -> void:
+		MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, edge, size,
+			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, _panel)))
+	h._hud.set_band_city_panel(_panel)
+	# No army from an earlier chapter: its units would be places on the sheet.
+	h._hud.update_army([])
+	h._hud.leader_command_requested.connect(func(payload: Dictionary) -> void: _sent.append(payload))
+	_panel.set_dock(SIDE_LEFT)
+	_panel.set_active_tab(BandCityPanel.ZONE_BAND)
+
+	await _rules()
+	await _band_block()
+	await _tribe_and_city()
+	await _picker()
+	await _leaders_tab()
+	await _assign()
+	await _orb()
+	await _events()
+	await _stress()
+	await _ultrawide()
+	await _army_screens()
+
+	_controller().reset_world_state()
+	h._hud.update_band_alerts([])
+	_panel.queue_free()
+	await h._settle()
+
+## The pure rules, and the line each choice puts on the wire.
+func _rules() -> void:
+	var places := LeaderRules.build_places(_roster())
+	var by_key := LeaderRules.index_places(places)
+	var leaders := _leaders()
+	var by_id := LeaderRules.index_leaders(leaders)
+	var tribe: Dictionary = by_key[LeaderRules.tribe_key(TRIBE_ID)]
+	h._assert_hud("places: a city, a tribe and every band", places.size() == 8)
+	h._assert_hud("at home: a band of the tribe is home to the tribe's post",
+		LeaderRules.at_home(by_id[4], tribe, places, by_key))
+	h._assert_hud("at home: the tribe is home to its bands",
+		LeaderRules.at_home(by_id[10], by_key[LeaderRules.band_key(STILL)], places, by_key))
+	h._assert_hud("at home: a city home is its tribe's post",
+		LeaderRules.at_home(by_id[7], by_key[LeaderRules.tribe_key(CITY_TRIBE_ID)], places, by_key))
+	h._assert_hud("at home: another band is not home",
+		not LeaderRules.at_home(by_id[9], by_key[LeaderRules.band_key(STILL)], places, by_key))
+	h._assert_hud("the picker opens on the stand-in", LeaderRules.default_pick(tribe, leaders, places) == 1)
+	var choices := LeaderRules.fill_choices(tribe, by_id[3], leaders, places)
+	h._assert_hud("leaving a band post offers the pool to fill it",
+		(choices["list"] as Array).size() == 5 and int((choices["list"] as Array)[0]["id"]) == 2)
+	h._assert_hud("a leader from the pool leaves nothing to fill",
+		LeaderRules.fill_choices(tribe, by_id[2], leaders, places).is_empty())
+	var only := [by_id[3]]
+	h._assert_hud("an empty pool offers someone new",
+		(LeaderRules.fill_choices(tribe, by_id[3], only, places)["list"] as Array).is_empty())
+	var help := LeaderRules.help_most(by_id[7], LeaderRules.assignable(by_id[7], places), by_id, places)
+	h._assert_hud("help most: settled posts only, weaker holders only", not help.is_empty() and help.all(
+		func(p): return not bool(p["acting"]) and LeaderRules.experience(by_id[p["leader"]]) < 52))
+	h._assert_hud("a band that has earned no leader cannot be picked",
+		not LeaderRules.pickable(by_key[LeaderRules.band_key(BARE)]))
+	var band_line := MAIN_SCRIPT.format_leader_command(
+		LeaderRules.command(0, 9, by_key[LeaderRules.band_key(STILL)], V.NO_LEADER))
+	h._assert_hud("the band line (%s)" % band_line.get("line", ""), band_line.get("line", "") == "assign_leader 0 9 band=8102")
+	var tribe_line := MAIN_SCRIPT.format_leader_command(LeaderRules.command(0, 3, tribe, 4))
+	h._assert_hud("the tribe line with fill (%s)" % tribe_line.get("line", ""),
+		tribe_line.get("line", "") == "assign_leader 0 3 tribe=7 fill=4")
+
+func _band_block() -> void:
+	var roster := _roster()
+	_publish(_leaders(), roster)
+	h._hud._bandpanel.render_band(_band_row(roster, STILL))
+	await _settle_twice()
+	var text := _block_texts()
+	h._assert_hud("the block names the leader (%s)" % text, text.contains("Sela") and text.contains("Chief · Civic Leader"))
+	h._assert_hud("...with its Change button and reach line", text.contains("Change…") and text.contains("45"))
+	var banks := _all_meta(_panel, V.BANK_META)
+	h._assert_hud("...and the NEXT LEADER bar reads 6 of 20",
+		not banks.is_empty() and _texts(banks[0]).contains("NEXT LEADER") and _texts(banks[0]).contains("6 of 20"))
+	h._assert_hud("...keyed by source", not banks.is_empty() and _texts(banks[0]).contains("builds 4 · splits 2"))
+	await h._save("leaders_band_block")
+	h._hud._bandpanel.render_band(_band_row(roster, BARE))
+	await _settle_twice()
+	h._assert_hud("a band with no leader keeps its progress bar and no button",
+		_all_meta(_panel, V.BLOCK_BUTTON_META).is_empty() and _all_meta(_panel, V.BANK_META).is_empty())
+	await h._save("leaders_band_none")
+
+func _tribe_and_city() -> void:
+	_publish(_leaders(true), _roster(true))
+	h._hud._bandpanel.render_tribe(TRIBE_ID)
+	await _settle_twice()
+	var text := _block_texts()
+	h._assert_hud("acting: leads until you choose (%s)" % text,
+		text.contains("Leads until you choose") and text.contains("Takes the post in 3 turns") and text.contains("Choose…"))
+	await h._save("leaders_tribe_acting")
+	_publish(_leaders(false), _roster(false))
+	h._hud._bandpanel.render_tribe(TRIBE_ID)
+	await _settle_twice()
+	text = _block_texts()
+	h._assert_hud("settled: title and Change (%s)" % text,
+		text.contains("Hale") and text.contains("Paramount chief · Civic Leader") and text.contains("Change…"))
+	await h._save("leaders_tribe_settled")
+	h._hud._bandpanel.render_city(CITY_ID)
+	await _settle_twice()
+	text = _block_texts()
+	h._assert_hud("the city reads its Mayor (%s)" % text, text.contains("Tamsin") and text.contains("Mayor · Civic Leader"))
+	var banks := _all_meta(_panel, V.BANK_META)
+	h._assert_hud("...with the city's bar", not banks.is_empty() and _texts(banks[0]).contains("12 of 20"))
+	await h._save("leaders_city")
+
+func _picker() -> void:
+	_publish(_leaders(true), _roster(true))
+	h._hud._bandpanel.render_tribe(TRIBE_ID)
+	await _settle_twice()
+	_press_block_button()
+	await _settle_twice()
+	var sheet := _sheet()
+	var text := _texts(sheet)
+	h._assert_hud("Choose… opens the picker", sheet.is_open() and text.contains("Who leads Reedwater tribe?"))
+	h._assert_hud("...saying who stands in", text.contains("Orrin leads until you choose, and still leads Netherford"))
+	h._assert_hud("...grouped", text.contains("LEADING ITS BANDS") and text.contains("IN THE POOL")
+		and text.contains("LEADING ELSEWHERE"))
+	h._assert_hud("...offering everyone", _all_meta(sheet, V.ROW_META).size() == 10)
+	h._assert_hud("...opened on the stand-in", _sheet_apply().text == "Make Orrin paramount chief")
+	h._assert_hud("the card stays inside the window", _sheet_inside_window())
+	h._assert_hud("a fill strip asks who takes Netherford",
+		text.contains("Who leads Netherford in Orrin’s place?") and _all_meta(sheet, V.FILL_META).size() == V.FILL_TOP)
+	await h._save("leaders_picker_formed")
+	_press(_by_meta(sheet, V.FILL_META, 9))
+	await h._settle()
+	_press(_all_meta(sheet, V.FILL_MORE_META)[0])
+	await _settle_twice()
+	h._assert_hud("All N in the pool… lists the whole pool", _all_meta(sheet, V.FILL_META).size() == 5)
+	await h._save("leaders_picker_fill_all")
+	_press(_by_meta(sheet, V.ROW_META, 3))
+	await _settle_twice()
+	h._assert_hud("picking another band's chief asks for that band",
+		_texts(sheet).contains("Who leads Stillmere in Sela’s place?"))
+	_press(_by_meta(sheet, V.FILL_META, 4))
+	await _settle_twice()
+	await h._save("leaders_picker_fill")
+	_sent.clear()
+	_press(_sheet_apply())
+	await h._settle()
+	h._assert_hud("Make sends the post and the fill, then closes", _sent.size() == 1 and not sheet.is_open()
+		and MAIN_SCRIPT.format_leader_command(_sent[0])["line"] == "assign_leader 0 3 tribe=7 fill=4")
+	_controller().open_picker(LeaderRules.band_key(STILL))
+	await _settle_twice()
+	text = _texts(sheet)
+	h._assert_hud("a band's picker says where the holder goes", text.contains("Sela leads now and would go to the pool"))
+	_press(_by_meta(sheet, V.ROW_META, 6))
+	await h._settle()
+	_press(_by_meta(sheet, V.FILL_META, 3))
+	await h._settle()
+	h._assert_hud("...and the displaced holder may fill the post left", _by_meta(sheet, V.FILL_META, 3) != null)
+	await h._save("leaders_picker_band")
+	sheet.close()
+	# An empty pool: the one case the strip can say "Someone new".
+	var posted := _leaders(false).filter(func(l): return LeaderRules.held_key(l) != "")
+	var posted_acting := _leaders(true).filter(func(l): return LeaderRules.held_key(l) != "")
+	_publish(posted, _roster(false))
+	_controller().open_picker(LeaderRules.band_key(STILL))
+	await h._settle()
+	_press(_by_meta(sheet, V.ROW_META, 6))
+	await _settle_twice()
+	_press(_by_meta(sheet, V.FILL_META, 3))
+	await h._settle()
+	h._assert_hud("...the holder fills before anyone new", _by_meta(sheet, V.FILL_META, V.FILL_NEW) == null)
+	_controller().open_picker(LeaderRules.tribe_key(CITY_TRIBE_ID))
+	await h._settle()
+	sheet.close()
+	var roster := _roster(true)
+	_publish(posted_acting, roster)
+	_controller().open_picker(LeaderRules.tribe_key(TRIBE_ID))
+	await _settle_twice()
+	h._assert_hud("an empty pool offers Someone new", _by_meta(sheet, V.FILL_META, V.FILL_NEW) != null
+		and _texts(sheet).contains("Very inexperienced"))
+	await h._save("leaders_picker_someone_new")
+	_sent.clear()
+	_press(_sheet_apply())
+	await h._settle()
+	h._assert_hud("...which sends no fill", _sent.size() == 1 and not (_sent[0] as Dictionary).has("fill"))
+
+func _leaders_tab() -> void:
+	_publish(_leaders(true), _roster(true))
+	var bandpanel = h._hud._bandpanel
+	bandpanel.render_faction()
+	_panel.set_active_tab(BandCityPanel.ZONE_LEADERS)
+	await _settle_twice()
+	var text := _texts(_panel)
+	h._assert_hud("the Leaders tab groups pool and leading", text.contains("IN THE POOL") and text.contains("LEADING"))
+	h._assert_hud("...one row per leader", _all_meta(_panel, V.TAB_ROW_META).size() == 10)
+	h._assert_hud("...Assign from the pool, Move from a post",
+		(_by_meta(_panel, V.TAB_BUTTON_META, 4) as Button).text == "Assign"
+		and (_by_meta(_panel, V.TAB_BUTTON_META, 3) as Button).text == "Move")
+	await h._save("leaders_tab_left")
+	var field: LineEdit = _all_meta(_panel, V.SEARCH_META)[0]
+	field.grab_focus()
+	field.text = "still"
+	field.caret_column = field.text.length()
+	field.text_changed.emit(field.text)
+	await _settle_twice()
+	field = _all_meta(_panel, V.SEARCH_META)[0]
+	h._assert_hud("search keeps the field focused and filters", field.has_focus() and field.text == "still"
+		and _all_meta(_panel, V.TAB_ROW_META).size() == 2)
+	# A snapshot landing mid-word keeps the keyboard too.
+	h._hud.update_band_alerts(_roster(true))
+	await _settle_twice()
+	field = _all_meta(_panel, V.SEARCH_META)[0]
+	h._assert_hud("...through a snapshot", field.has_focus() and field.caret_column == 5)
+	field.release_focus()
+	_controller()._on_tab_query("")
+	_panel.set_dock(SIDE_BOTTOM)
+	bandpanel.render_faction()
+	await _settle_twice()
+	if _panel._wide_scroll != null:
+		_panel._wide_scroll.scroll_horizontal = 100000
+	await _settle_twice()
+	h._assert_hud("the bottom dock shows the tab's rows", _all_meta(_panel, V.TAB_ROW_META).size() == 10)
+	await h._save("leaders_tab_bottom")
+	_panel.set_dock(SIDE_LEFT)
+	await _settle_twice()
+
+func _assign() -> void:
+	_publish(_leaders(true), _roster(true))
+	h._hud._bandpanel.render_faction()
+	_panel.set_active_tab(BandCityPanel.ZONE_LEADERS)
+	await _settle_twice()
+	_press(_by_meta(_panel, V.TAB_BUTTON_META, 2))
+	await _settle_twice()
+	var sheet := _sheet()
+	var text := _texts(sheet)
+	h._assert_hud("Assign opens Where should Hale lead?", sheet.is_open() and text.contains("Where should Hale lead?")
+		and text.contains("Civic Leader · experience 44 · from Stillmere"))
+	h._assert_hud("...with what needs a leader and where they would help",
+		text.contains("NEEDS A LEADER") and text.contains("WHERE THEY WOULD HELP MOST") and text.contains("EVERYWHERE"))
+	h._assert_hud("...the tree closed", _by_meta(sheet, V.PLACE_ROW_META, LeaderRules.band_key(NETHER)) == null
+		or not _by_meta(sheet, V.GROUP_ROW_META, LeaderRules.tribe_key(TRIBE_ID)) == null)
+	h._assert_hud("...and nothing to make yet", _sheet_apply() == null and text.contains("Pick a place."))
+	await h._save("leaders_assign_default")
+	_press(_by_meta(sheet, V.GROUP_ROW_META, LeaderRules.tribe_key(TRIBE_ID)))
+	await _settle_twice()
+	h._assert_hud("a branch opens to its bands", _by_meta(sheet, V.PLACE_ROW_META, LeaderRules.band_key(STILL)) != null)
+	var scroll: ScrollContainer = sheet.find_children("*", "ScrollContainer", true, false)[0]
+	scroll.scroll_vertical = 100000
+	await _settle_twice()
+	var bare := _by_meta(sheet, V.PLACE_ROW_META, LeaderRules.band_key(BARE)) as Button
+	h._assert_hud("a band that has earned no leader is dimmed and not pickable",
+		bare != null and bare.disabled and _texts(bare).contains("Earns its first one: 6 of 10"))
+	await h._save("leaders_assign_branch")
+	_press(_by_meta(sheet, V.PLACE_ROW_META, LeaderRules.band_key(STILL)))
+	await _settle_twice()
+	h._assert_hud("a pick says who goes to the pool", _texts(sheet).contains("Sela goes to the pool.")
+		and _sheet_apply().text == "Make Hale chief")
+	await h._save("leaders_assign_picked")
+	var field: LineEdit = _all_meta(sheet, V.SEARCH_META)[0]
+	field.grab_focus()
+	field.text = "ash"
+	field.text_changed.emit("ash")
+	await _settle_twice()
+	h._assert_hud("search finds by place and leader and keeps the field", field.has_focus()
+		and _texts(sheet).contains("FOUND") and _all_meta(sheet, V.PLACE_ROW_META).size() == 1)
+	await h._save("leaders_assign_search")
+	field.text = "zzz"
+	field.text_changed.emit("zzz")
+	await h._settle()
+	h._assert_hud("...or says there is nothing by that name", _texts(sheet).contains("NOTHING BY THAT NAME"))
+	field.release_focus()
+	_press(_all_meta(sheet, V.CLOSE_META)[0])
+	await h._settle()
+	h._assert_hud("close puts the sheet away", not sheet.is_open())
+	_controller().open_assign(3)
+	await _settle_twice()
+	h._assert_hud("a leader in a band post states it", _texts(sheet).contains("leads Stillmere now"))
+	_press(_by_meta(sheet, V.PLACE_ROW_META, LeaderRules.tribe_key(TRIBE_ID)))
+	await _settle_twice()
+	h._assert_hud("a stand-in keeps their band", _texts(sheet).contains("Orrin stays with Netherford."))
+	await h._save("leaders_assign_move")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	sheet._gui_input(click)
+	h._assert_hud("a press on the scrim closes", not sheet.is_open())
+	_controller().open_assign(3)
+	h._assert_hud("Esc is claimed by the leader sheet", MAIN_SCRIPT.escape_claimant(false, false, false, false,
+		false, false, false, false, false, false, h._hud.is_leader_sheet_open()) == MAIN_SCRIPT.ESC_LEADER_SHEET)
+	h._hud.close_leader_sheet()
+
+func _risen_event(id: int, name: String, place: String, band_id: int, seq: int) -> Dictionary:
+	return {"kind": V.EVENT_ROSE, "tick": TICK, "seq": seq, "faction": 0,
+		"label": "%s, a Civic Leader, has risen in %s" % [name, place],
+		"detail": "leader=%d name=%s band=%d" % [id, name, band_id], "band": band_id}
+
+func _orb_button(label: String) -> Button:
+	var popover: Node = h._hud.turn_orb._popover
+	if popover == null:
+		return null
+	for button in popover.find_children("*", "Button", true, false):
+		if _texts(button).contains(label):
+			return button
+	return null
+
+func _orb() -> void:
+	_publish(_leaders(true), _roster(true))
+	h._hud._bandpanel.render_band(_band_row(_roster(true), STILL))
+	h._hud.update_overlay(TURN, {})
+	h._hud.ingest_command_events([_risen_event(8, "Corin", LONG_NAME, BARE, 901)])
+	await _settle_twice()
+	h._hud.turn_orb.open_popover()
+	await _settle_twice()
+	var needed := _orb_button("Reedwater tribe needs a leader")
+	var risen := _orb_button("Corin, Civic Leader")
+	h._assert_hud("the orb asks for the tribe's leader", needed != null
+		and _texts(needed).contains("Orrin takes the post in 3 turns") and _texts(needed).contains("Choose…"))
+	h._assert_hud("...and announces the leader who rose", risen != null
+		and _texts(risen).contains("joined the pool") and _texts(risen).contains("See"))
+	await h._save("leaders_orb")
+	needed.pressed.emit()
+	await _settle_twice()
+	h._assert_hud("Choose… opens the tribe's picker", _sheet().is_open()
+		and _texts(_sheet()).contains("Who leads Reedwater tribe?"))
+	_sheet().close()
+	h._hud.turn_orb.open_popover()
+	await _settle_twice()
+	_orb_button("Corin, Civic Leader").pressed.emit()
+	await _settle_twice()
+	h._assert_hud("See opens the Leaders tab on them", _controller().highlighted_row() != null
+		and int(_controller().highlighted_row().get_meta(V.TAB_ROW_META)) == 8)
+	await h._save("leaders_orb_see")
+
+func _events() -> void:
+	var dock: EventDockPanel = EVENT_DOCK_SCENE.instantiate()
+	h.add_child(dock)
+	await h.get_tree().process_frame
+	dock.set_recent_count(3)
+	dock.set_band_labels({str(STILL): "Stillmere"})
+	dock.ingest_events([
+		_risen_event(9, "Wen", "Ashfell", ASHE, 911),
+		{"kind": V.EVENT_POSTED, "tick": TICK, "seq": 912, "faction": 0, "label": "Ivo now leads Band 8102",
+			"detail": "leader=4 name=Ivo band=%d" % STILL, "band": STILL},
+		{"kind": V.EVENT_POSTED, "tick": TICK, "seq": 913, "faction": 0,
+			"label": "Hale now leads the Reedwater tribe", "detail": "leader=2 name=Hale tribe=7 acting=0"},
+	])
+	await _settle_twice()
+	var text := _texts(dock)
+	h._assert_hud("a risen line joins them to the pool (%s)" % text,
+		text.contains("Wen, Civic Leader, has risen in Ashfell and joined the pool"))
+	h._assert_hud("a posted line names the band", text.contains("Ivo now leads Stillmere"))
+	h._assert_hud("...and prints no ids", not text.contains("leader="))
+	await h._save("leaders_events")
+	dock.queue_free()
+	await h._settle()
+
+## The picker's chosen row lies inside its list.
+func _chosen_row_in_view(sheet: LeaderSheet) -> bool:
+	var row := _by_meta(sheet, V.ROW_META, sheet._pick) as Control
+	return row != null and sheet._scroll.get_global_rect().encloses(row.get_global_rect())
+
+## 110 places and 174 leaders.
+func _stress_world() -> Array:
+	var bands: Array = []
+	var leaders: Array = []
+	var next_band := 20000
+	var next_leader := 500
+	for t in range(STRESS_TRIBES):
+		var tribe_name := (LONG_NAME if t == 0 else "Tribe%02d" % t) + " tribe"
+		var members: Array = []
+		for i in range(STRESS_TRIBE_BANDS):
+			members.append(next_band + i)
+		var tribe_leader := next_leader
+		next_leader += 1
+		leaders.append(_leader(tribe_leader, "Head%02d" % t, 40.0 + t, V.HOME_TRIBE, 100 + t, tribe_name,
+			V.POST_TRIBE, 100 + t))
+		for i in range(STRESS_TRIBE_BANDS):
+			var band_name := LONG_NAME if i == 0 else "Camp%d-%d" % [t, i]
+			var earned := i != STRESS_TRIBE_BANDS - 1
+			var id := next_leader if earned else 0
+			if earned:
+				leaders.append(_leader(id, "Chief%03d" % id, float(id % 37), V.HOME_BAND, next_band, band_name,
+					V.POST_BAND, next_band))
+				next_leader += 1
+			bands.append(_band(next_band, band_name, id, "Chief%03d" % id if earned else "", {"tribe_id": 100 + t,
+				"tribe_name": tribe_name, "tribe_member_bands": members, "tribe_leader_id": tribe_leader,
+				"tribe_leader_kind": 1, "tribe_leadership_practice": 3.0, "tribe_leadership_threshold": 20.0}))
+			next_band += 1
+	for i in range(STRESS_LONE_BANDS):
+		var id := next_leader
+		next_leader += 1
+		leaders.append(_leader(id, "Chief%03d" % id, float(id % 41), V.HOME_BAND, next_band, "Lone%02d" % i,
+			V.POST_BAND, next_band))
+		bands.append(_band(next_band, "Lone%02d" % i, id, "Chief%03d" % id))
+		next_band += 1
+	while leaders.size() < STRESS_LEADERS:
+		leaders.append(_leader(next_leader, "Free%03d" % next_leader, float(next_leader % 53), V.HOME_BAND,
+			20000 + leaders.size() % 40, "Camp0-%d" % (1 + leaders.size() % 8)))
+		next_leader += 1
+	return [leaders, bands]
+
+func _stress() -> void:
+	var world := _stress_world()
+	var leaders: Array = world[0]
+	var bands: Array = world[1]
+	_publish(leaders, bands)
+	h._assert_hud("the stress world holds %d places" % STRESS_PLACES, _controller().places().size() == STRESS_PLACES)
+	var started := Time.get_ticks_msec()
+	_controller().open_picker(LeaderRules.tribe_key(100))
+	var pick_ms := Time.get_ticks_msec() - started
+	await _settle_twice()
+	var sheet := _sheet()
+	h._assert_hud("the picker lists %d leaders but the holder (%d ms)" % [STRESS_LEADERS, pick_ms],
+		_all_meta(sheet, V.ROW_META).size() == STRESS_LEADERS - 1)
+	h._assert_hud("...inside the window", _sheet_inside_window())
+	h._assert_hud("...and opens on the leader it has chosen", _chosen_row_in_view(sheet))
+	await h._save("leaders_picker_174")
+	sheet.close()
+	started = Time.get_ticks_msec()
+	_controller().open_assign(int(leaders[leaders.size() - 1]["id"]))
+	var assign_ms := Time.get_ticks_msec() - started
+	await _settle_twice()
+	h._assert_hud("the assign panel builds only its sections and closed groups (%d rows, %d ms)"
+		% [_all_meta(sheet, V.PLACE_ROW_META).size(), assign_ms],
+		_all_meta(sheet, V.PLACE_ROW_META).size() <= STRESS_LONE_BANDS + V.HELP_MOST_COUNT)
+	_press(_by_meta(sheet, V.GROUP_ROW_META, LeaderRules.tribe_key(100)))
+	await _settle_twice()
+	var scroll: ScrollContainer = sheet.find_children("*", "ScrollContainer", true, false)[0]
+	var row := _by_meta(sheet, V.PLACE_ROW_META, LeaderRules.band_key(20000)) as Control
+	scroll.ensure_control_visible(row)
+	await _settle_twice()
+	h._assert_hud("a long name stays inside its row", _sheet_inside_window()
+		and row.get_global_rect().size.x <= scroll.get_global_rect().size.x)
+	await h._save("leaders_assign_110")
+	sheet.close()
+	h._hud._bandpanel.render_faction()
+	_panel.set_active_tab(BandCityPanel.ZONE_LEADERS)
+	await _settle_twice()
+	h._assert_hud("the tab lists all %d" % STRESS_LEADERS, _all_meta(_panel, V.TAB_ROW_META).size() == STRESS_LEADERS)
+	await h._save("leaders_tab_174")
+
+## The sheet in a 3840x1050 viewport: capped width, centred.
+func _ultrawide() -> void:
+	var viewport := SubViewport.new()
+	viewport.size = WIDE_SIZE
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	h.add_child(viewport)
+	_publish(_leaders(true), _roster(true))
+	for mode in ["pick", "assign"]:
+		var sheet := LeaderSheet.new()
+		viewport.add_child(sheet)
+		sheet.set_world(0, _controller().leaders(), _controller().places())
+		if mode == "pick":
+			sheet.open_pick(LeaderRules.tribe_key(TRIBE_ID))
+		else:
+			sheet.open_assign(2)
+		await _settle_twice()
+		var card: Control = sheet.find_children("*", "PanelContainer", true, false)[0]
+		var rect := card.get_global_rect()
+		h._assert_hud("3840x1050 %s: capped and centred (%s)" % [mode, str(rect)],
+			is_equal_approx(rect.size.x, V.SHEET_WIDTH) and absf(rect.get_center().x - WIDE_SIZE.x * 0.5) <= 1.0
+			and rect.size.y <= WIDE_SIZE.y)
+		RenderingServer.force_draw()
+		await h.get_tree().process_frame
+		var image := viewport.get_texture().get_image()
+		h._assert_hud("3840x1050 %s: frame written" % mode, image != null
+			and image.save_png("%s/leaders_wide_%s.png" % [h.OUT_DIR, mode]) == OK)
+		sheet.queue_free()
+		await h.get_tree().process_frame
+	viewport.queue_free()
+
+# ---- army leaders and headquarters (#956) -----------------------------------------------------------------------
+
+var _asks: Array = []
+var _army: Array = []
+var _army_leaders: Array = []
+var _orders: Array = []
+
+func _send_query(request_id: int, ask: Dictionary) -> bool:
+	_asks.append([request_id, ask])
+	return true
+
+## Answer every `command_range` question asked so far.
+func _answer_ranges() -> void:
+	var replies: Array = []
+	for entry in _asks:
+		var reply: Dictionary = Lead.answer(_army, entry[1])
+		reply["request_id"] = entry[0]
+		replies.append(reply)
+	_asks.clear()
+	h._hud.forecast_query().deliver(replies)
+	await _settle_twice()
+
+func _army_bands() -> Array:
+	var tribe := {"tribe_id": ArmyFx.TRIBE_ID, "tribe_name": "Reed", "tribe_member_bands": [Lead.CAMP_A, Lead.CAMP_B]}
+	var a := tribe.duplicate()
+	a.merge({"current_x": Lead.CAMP_HEX_A.x, "current_y": Lead.CAMP_HEX_A.y})
+	var b := tribe.duplicate()
+	b.merge({"current_x": Lead.CAMP_HEX_B.x, "current_y": Lead.CAMP_HEX_B.y})
+	return [_band(Lead.CAMP_A, "Pinewold", 0, "", a), _band(Lead.CAMP_B, "Thornbury", 0, "", b)]
+
+func _publish_army(units: Array, leaders: Array) -> void:
+	_army = units
+	_army_leaders = leaders
+	h._hud.update_leaders(leaders)
+	h._hud.update_army(units)
+	await _settle_twice()
+
+func _oob() -> OrderOfBattleController:
+	return h._hud.order_of_battle()
+
+func _find_named(node_name: String) -> Node:
+	var view := _oob().view_node()
+	return view.detail().find_child(node_name, true, false) if view != null and view.detail() != null else null
+
+## A guard of one Platoon: a Squad-and-headquarters world with one leader in the pool.
+func _guard_world() -> Array:
+	var units := Lead.tree(1, [3])
+	var leaders: Array = []
+	var squads := Lead.ids_at(units, 0)
+	Lead.post(units, leaders, squads[1], 14.0)
+	Lead.post(units, leaders, 0, 20.0, squads[0])
+	Lead.wire_helpers(units)
+	return [units, leaders]
+
+## Two Companies under a Battalion: leaders, a marching Platoon, one outlying camp, a lost leader.
+func _city_world() -> Array:
+	var units := Lead.tree(3, [3, 2, 2])
+	var leaders: Array = []
+	var battalion: int = Lead.ids_at(units, 3)[0]
+	var companies := Lead.ids_at(units, 2)
+	var platoons := Lead.ids_at(units, 1)
+	var squads := Lead.ids_at(units, 0)
+	Lead.post(units, leaders, battalion, 31.0)
+	Lead.post(units, leaders, companies[0], 22.0)
+	Lead.post(units, leaders, platoons[0], 16.0)
+	Lead.post(units, leaders, platoons[2], 12.0)
+	Lead.post(units, leaders, squads[0], 9.0)
+	Lead.post(units, leaders, 0, 18.0, platoons[1])
+	Lead.post(units, leaders, 0, 7.0, squads[2])
+	Lead.move_tree(units, platoons[1], Lead.FIELD_HEX, true)
+	Lead.move_tree(units, squads[squads.size() - 1], Lead.CAMP_HEX_B, false)
+	for unit in units:
+		if int(unit["id"]) == companies[1]:
+			unit["lost_leader"] = true
+	Lead.wire_helpers(units, {battalion: {squads[squads.size() - 1]: "fading", squads[squads.size() - 2]: "out"}})
+	return [units, leaders]
+
+func _army_screens() -> void:
+	h._hud.forecast_query().set_sender(_send_query)
+	if not h._hud.unit_order_requested.is_connected(_record_order):
+		h._hud.unit_order_requested.connect(_record_order)
+		h._hud.leader_command_requested.connect(_record_order)
+	_panel.visible = false
+	MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, _panel._dock_edge, 0.0, false)
+	h._hud.update_band_alerts(_army_bands())
+	await _guard_frames()
+	await _city_frames()
+	await _level_frames()
+	await _map_frames()
+	await _feed_frames()
+	_oob().close()
+	_oob().map_view_controller().close()
+	h._hud.forecast_query().set_sender(Callable())
+	h._hud.update_army([])
+	h._hud.update_leaders([])
+	_panel.visible = true
+	await _settle_twice()
+
+func _record_order(payload: Dictionary) -> void:
+	_orders.append(payload)
+
+func _guard_frames() -> void:
+	var world := _guard_world()
+	await _publish_army(world[0], world[1])
+	var squads := Lead.ids_at(world[0], 0)
+	var platoon: int = Lead.ids_at(world[0], 1)[0]
+	_oob().open_view(squads[1])
+	await _settle_twice()
+	h._assert_hud("army: a led Squad shows its leader, percent and helper", _texts(_oob().view_node().detail())
+		.contains("Harn Oakfist") and _find_named(V.HELPERS_NAME) != null and _find_named("LeaderCard") == null)
+	await h._save("leaders_army_squad")
+	_oob().select_unit(platoon)
+	await _settle_twice()
+	h._assert_hud("army: a headquarters with no leader says so and names no range",
+		_texts(_oob().view_node().detail()).contains(V.HQ_NO_LEADER_SUB) and _find_named(V.RANGE_NAME) == null)
+	await h._save("leaders_army_headquarters_empty")
+	_controller().open_picker(LeaderRules.unit_key(platoon))
+	await _settle_twice()
+	h._assert_hud("picker: a unit opens with nobody chosen", _sheet().is_open() and _sheet_apply().disabled)
+	_press(_by_meta(_sheet(), V.ROW_META, 2))
+	await _settle_twice()
+	await _answer_ranges()
+	h._assert_hud("picker: the footer states the asked range", _texts(_sheet()).contains("Command range 4 hexes:"))
+	await h._save("leaders_army_picker")
+	_sheet_apply().pressed.emit()
+	h._assert_hud("picker: the command names the unit",
+		not _orders.is_empty() and Main_line(_orders[-1]) == "assign_leader 0 2 unit=%d" % platoon)
+	_controller().open_assign(2)
+	await _settle_twice()
+	h._assert_hud("assign: units are offered under EVERY ARMY", _texts(_sheet()).contains(V.CAP_EVERY_ARMY))
+	_press(_by_meta(_sheet(), V.PLACE_ROW_META, LeaderRules.unit_key(platoon)))
+	await _settle_twice()
+	await _answer_ranges()
+	await h._save("leaders_army_assign")
+	_sheet().close()
+
+func Main_line(payload: Dictionary) -> String:
+	if payload.has(HudArmyVocab.VERB_KEY):
+		return String(MAIN_SCRIPT.format_unit_order(payload).get("line", ""))
+	return String(MAIN_SCRIPT.format_leader_command(payload).get("line", ""))
+
+func _city_frames() -> void:
+	var world := _city_world()
+	await _publish_army(world[0], world[1])
+	var units: Array = world[0]
+	var battalion: int = Lead.ids_at(units, 3)[0]
+	var companies := Lead.ids_at(units, 2)
+	_oob().open_view(battalion)
+	await _settle_twice()
+	h._assert_hud("army: a led headquarters shows its range and the split of its Squads",
+		_find_named(V.RANGE_NAME) != null and _texts(_oob().view_node().detail()).contains("too far"))
+	await h._save("leaders_army_city")
+	_oob().step_problem(1)
+	await _settle_twice()
+	await h._save("leaders_army_problem")
+	var close := _oob().view_node().find_child("Close", true, false) as Control
+	h._assert_hud("army: a named problem never pushes Close off the top bar",
+		_oob().view_node().card().get_global_rect().encloses(close.get_global_rect()))
+	var guarded: Dictionary = ArmyTree.index(units)[battalion]
+	guarded["hq_enemy_near"] = true
+	guarded["hq_enemy_distance"] = 2
+	_oob().select_unit(battalion)
+	await _settle_twice()
+	h._assert_hud("army: an enemy near a guarded headquarters is stated, not alarmed",
+		_texts(_oob().view_node().detail()).contains("Enemy 2 hexes away")
+		and not _texts(_oob().view_node().detail()).contains("to guard it"))
+	guarded["hq_enemy_near"] = false
+	guarded["hq_enemy_distance"] = 0
+	_oob().select_unit(battalion)
+	await _settle_twice()
+	# Station: the headquarters alone, then the whole unit.
+	_press(_find_named(HudArmyVocab.STATION_BUTTON_NAME))
+	await _settle_twice()
+	await _answer_ranges()
+	h._assert_hud("station: the camps and the units it can stand with are listed",
+		_sheet().is_open() and _texts(_sheet()).contains(V.STATION_CAP_CAMPS)
+		and _texts(_sheet()).contains(V.STATION_CAP_UNITS) and _texts(_sheet()).contains("in range"))
+	_press(_by_meta(_sheet(), V.STATION_ROW_META, {"band": Lead.CAMP_B}))
+	await _settle_twice()
+	await h._save("leaders_army_station")
+	_sheet_apply().pressed.emit()
+	h._assert_hud("station: headquarters only sends unit_headquarters band=",
+		Main_line(_orders[-1]) == "unit_headquarters 0 %d band=%d" % [battalion, Lead.CAMP_B])
+	_controller().open_fill(battalion)
+	await _settle_twice()
+	var placed := _all_meta(_sheet(), V.FILL_ROW_META).size()
+	h._assert_hud("fill: the free Military Leaders are offered the empty posts", placed == 2)
+	await h._save("leaders_army_fill")
+	var before := _orders.size()
+	_sheet_apply().pressed.emit()
+	h._assert_hud("fill: one assign_leader per pair", _orders.size() - before == placed)
+	h._hud.turn_orb.open_popover()
+	await _settle_twice()
+	h._assert_hud("orb: the lost leader is listed with Choose",
+		_orb_button(V.ORB_LOST_FORMAT % _unit_name(companies[1])) != null)
+	await h._save("leaders_army_orb")
+	h._hud.turn_orb.toggle_popover()
+	_controller().open_picker(LeaderRules.unit_key(companies[1]))
+	await _settle_twice()
+	await h._save("leaders_army_picker_company")
+	_sheet().close()
+
+## An Army: every level, 128 Squads; and the same at 3840x1050.
+func _level_frames() -> void:
+	var units := Lead.tree(7, [2, 2, 2, 2, 2, 2, 2])
+	var leaders: Array = []
+	for level in range(8):
+		Lead.post(units, leaders, Lead.ids_at(units, level)[0], 30.0 - level)
+	for n in range(6):
+		Lead.post(units, leaders, 0, 25.0 - n, Lead.ids_at(units, 0)[n])
+	Lead.wire_helpers(units)
+	await _publish_army(units, leaders)
+	_oob().open_view(Lead.ids_at(units, 7)[0])
+	await _settle_twice()
+	var chart: ArmyChart = _oob().view_node().chart()
+	chart.fit()
+	await _settle_twice()
+	await h._save("leaders_army_nation")
+	# The first of each level, unfolded: the whole size row.
+	_oob().open_view(Lead.ids_at(units, 0)[0])
+	await _settle_twice()
+	await h._save("leaders_army_levels")
+	var marks: Array = []
+	for level in range(8):
+		marks.append(ArmyTree.level_mark(level))
+	h._assert_hud("marks: the NATO row for levels 0..7", marks == HudArmyVocab.LEVEL_MARKS and marks.size() == 8)
+	_controller().open_assign(leaders.size())
+	await _settle_twice()
+	h._assert_hud("assign: 255 units stay behind closed armies",
+		_all_meta(_sheet(), V.PLACE_ROW_META).size() <= V.HELP_MOST_COUNT + Lead.ids_at(units, 7).size() + _army_bands().size())
+	await h._save("leaders_army_assign_nation")
+	_sheet().close()
+
+## The card on the map, and the move pick.
+func _map_frames() -> void:
+	var world := _city_world()
+	await _publish_army(world[0], world[1])
+	var battalion: int = Lead.ids_at(world[0], 3)[0]
+	var models: Array = []
+	var record := func(model: Dictionary) -> void: models.append(model)
+	h._hud.command_range_changed.connect(record)
+	_oob().open_view(battalion)
+	await _settle_twice()
+	_press(_find_named(V.SWAP_NAME))
+	await _settle_twice()
+	await _answer_ranges()
+	var card := _oob().map_view_controller().card()
+	h._assert_hud("map: Show on the map swaps to the card and draws the range", not _oob().is_open()
+		and card != null and card.is_visible_in_tree() and not models.is_empty()
+		and not (models[-1].get("full", []) as Array).is_empty()
+		and not (models[-1].get("amber", []) as Array).is_empty())
+	await h._save("leaders_army_map_card")
+	_press(card.find_child(V.MOVE_NAME, true, false))
+	await _settle_twice()
+	var targeting: TargetingController = h._hud._targeting
+	targeting.note_hover({"x": Lead.CAMP_HEX_B.x, "y": Lead.CAMP_HEX_B.y, "tags_mask": 0})
+	await h.get_tree().create_timer(0.3, true, false, true).timeout
+	await _answer_ranges()
+	h._assert_hud("move: the banner names the headquarters and the hovered range",
+		targeting.banner_text().contains("headquarters go?") and targeting.banner_text().contains("in range"))
+	await h._save("leaders_army_move")
+	var mover := _oob().map_view_controller()
+	mover.hover_move({"x": 1, "y": 1, "tags_mask": MapView.PASTURE_WATER_TAG})
+	h._assert_hud("move: water is refused",
+		mover.commit_move({TargetingController.PICK_TILE_KEY: Vector2i(1, 1)}) == V.MOVE_REFUSAL)
+	mover.hover_move({"x": 12, "y": 12, "tags_mask": 0})
+	mover.commit_move({TargetingController.PICK_TILE_KEY: Vector2i(12, 12)})
+	h._assert_hud("move: the click sends unit_headquarters at=",
+		Main_line(_orders[-1]) == "unit_headquarters 0 %d at=12,12" % battalion)
+	targeting.disarm_verb_picks()
+	mover.close()
+	h._hud.command_range_changed.disconnect(record)
+
+func _feed_frames() -> void:
+	var dock: EventDockPanel = EVENT_DOCK_SCENE.instantiate()
+	h.add_child(dock)
+	await _settle_twice()
+	dock.ingest_events([
+		{"tick": TICK, "kind": "leader_died", "faction": 0, "seq": 8001,
+			"label": "Ilsa Dorne, who led 2nd Platoon, has died in battle",
+			"detail": "hex=11,7 leader=4 name=Ilsa Dorne unit=8 unit_name=2nd Platoon"},
+		{"tick": TICK, "kind": "headquarters_overrun", "faction": 0, "seq": 8002,
+			"label": "The headquarters of 1st Company is overrun",
+			"detail": "side=owner unit=3 unit_name=1st Company people=3 hex=14,10"},
+		{"tick": TICK, "kind": "headquarters_overrun", "faction": 0, "seq": 8003,
+			"label": "The enemy headquarters of Ashen Host is overrun",
+			"detail": "side=attacker unit=900 unit_name=Ashen Host people=4 hex=18,8"}])
+	await _settle_twice()
+	var rungs: Array = []
+	for event in dock._events:
+		rungs.append(event["rung"])
+	h._assert_hud("feed: a death and our overrun are alerts, theirs is notable",
+		rungs == [HudEventVocab.RUNG_ALERT, HudEventVocab.RUNG_ALERT, HudEventVocab.RUNG_NOTABLE])
+	await h._save("leaders_army_events")
+	dock.queue_free()
+	await _settle_twice()
+
+func _unit_name(unit_id: int) -> String:
+	for unit in _army:
+		if int(unit["id"]) == unit_id:
+			return String(unit["name"])
+	return ""

@@ -701,9 +701,18 @@ fn apply_to_member(
 /// whose want is the sum of those Squads' wants (`OrderOfBattle::want_at`); with no want the row is
 /// dropped. The levy deals it like any other levy row; the heads it staffs are the Squads' soldiers.
 fn sync_guard_row(world: &mut World, entity: Entity, band: BandId, id: TribeId) {
+    // The Squads' wants and, on top, the people of the headquarters homed here.
     let want = world
         .get_resource::<crate::army::OrderOfBattle>()
-        .map_or(0, |oob| oob.want_at(band));
+        .map_or(0, |oob| oob.want_at(band) + oob.headquarters_want_at(band));
+    // The row is being restated: it no longer carries an away Squad's left-behind soldiers.
+    if let Some(mut oob) = world.get_resource_mut::<crate::army::OrderOfBattle>() {
+        for unit in oob.units.values_mut() {
+            if unit.band == Some(band) {
+                unit.left_behind = 0;
+            }
+        }
+    }
     if want == 0 {
         drop_levy_row(world, entity, &LaborTarget::Warrior);
         return;

@@ -22,8 +22,8 @@ use crate::battle::FrontOrder;
 use crate::combat::{CombatStats, CombatTuning};
 use crate::combat_config::CombatConfigHandle;
 use crate::components::{
-    BandEquipment, BandId, BandName, Expedition, ExpeditionMission, PopulationCohort, ResidentBand,
-    Tile,
+    BandEquipment, BandId, BandName, Expedition, ExpeditionMission, LaborAllocation, LaborTarget,
+    PopulationCohort, ResidentBand, Tile,
 };
 use crate::creatures_config::CreaturesConfigHandle;
 use crate::equipment_config::EquipmentConfig;
@@ -42,6 +42,8 @@ use crate::visibility::VisibilityLedger;
 /// The level word and status a recon party is shown under.
 const RECON_WORD: &str = "recon";
 const RECON_STATUS: &str = "following";
+/// The level word, status and name suffix a headquarters is shown under.
+const HEADQUARTERS_WORD: &str = "headquarters";
 
 /// A recon party's player-facing name: its home band's, then "recon".
 pub fn recon_name(band_name: &str) -> String {
@@ -80,6 +82,8 @@ pub enum SightKind {
     #[default]
     Army,
     Scouts,
+    /// A headquarters standing outside its people's camps; `size` is its people.
+    Headquarters,
 }
 
 impl SightKind {
@@ -88,6 +92,7 @@ impl SightKind {
         match self {
             SightKind::Army => "army",
             SightKind::Scouts => "scouts",
+            SightKind::Headquarters => "headquarters",
         }
     }
 }
@@ -102,6 +107,22 @@ pub fn recon_key(party: BandId) -> UnitId {
     UnitId(RECON_KEY_BASE + party.0)
 }
 
+/// The first key a headquarters is filed under: below the recon keys, above every unit id.
+pub const HQ_KEY_BASE: u64 = 1 << 61;
+
+/// The key a unit's headquarters is sighted under.
+pub fn hq_key(unit: UnitId) -> UnitId {
+    UnitId(HQ_KEY_BASE + unit.0)
+}
+
+/// The unit whose headquarters a sighted key names, when it names one.
+pub fn hq_unit_of(key: UnitId) -> Option<UnitId> {
+    key.0
+        .checked_sub(HQ_KEY_BASE)
+        .filter(|_| key.0 < RECON_KEY_BASE)
+        .map(UnitId)
+}
+
 /// The recon party a sighted key names, when it names one.
 pub fn recon_party_of(key: UnitId) -> Option<BandId> {
     key.0.checked_sub(RECON_KEY_BASE).map(BandId)
@@ -114,7 +135,9 @@ pub fn recon_party_of(key: UnitId) -> Option<BandId> {
 pub fn seen_from(kind: SightKind, distance: u32, war: &crate::combat_config::WarConfig) -> bool {
     match kind {
         SightKind::Army => distance <= war.unit_sight_tiles,
-        SightKind::Scouts => distance + war.scout_conceal_tiles <= war.unit_sight_tiles,
+        SightKind::Scouts | SightKind::Headquarters => {
+            distance + war.scout_conceal_tiles <= war.unit_sight_tiles
+        }
     }
 }
 
@@ -313,8 +336,10 @@ type PartyRow = (
 
 /// What the Strength and Readiness reads need beyond the sweep's own inputs.
 #[derive(bevy::ecs::system::SystemParam)]
-pub struct StrengthReads<'w> {
+pub struct StrengthReads<'w, 's> {
     battles: Option<Res<'w, crate::battle::Battles>>,
+    /// The levy rows a headquarters' people are read from.
+    rows: Query<'w, 's, (&'static BandId, &'static LaborAllocation), With<ResidentBand>>,
     creatures: Option<Res<'w, CreaturesConfigHandle>>,
 }
 
@@ -464,6 +489,34 @@ pub fn advance_sightings(
         })
         .collect();
     let army_cfg = army_config.get();
+    // Headquarters standing outside their people's camps: seen, never seeing.
+    let rows: BTreeMap<BandId, u32> = reads
+        .rows
+        .iter()
+        .map(|(id, allocation)| (*id, allocation.workers_on(&LaborTarget::Warrior)))
+        .collect();
+    let headquarters: Vec<Away> = oob
+        .units
+        .values()
+        .filter_map(|unit| {
+            let pos = unit.headquarters.as_ref()?.tile;
+            let size = oob.headquarters_people(unit.id, &rows);
+            let in_camp = resident
+                .iter()
+                .any(|(_, _, faction, at)| *faction == unit.faction && *at == pos);
+            (size > 0 && !in_camp).then(|| Away {
+                kind: SightKind::Headquarters,
+                unit: hq_key(unit.id),
+                faction: unit.faction,
+                pos,
+                size,
+                weapons: Vec::new(),
+                wounded: 0,
+                tiredness: 0.0,
+                follows: None,
+            })
+        })
+        .collect();
     let names = super::ArmyNames::new(
         &army_cfg,
         faction_names.as_deref(),
@@ -497,6 +550,7 @@ pub fn advance_sightings(
         let enemies = aways
             .iter()
             .chain(recon.iter().map(|(away, _)| away))
+            .chain(headquarters.iter())
             .filter(|a| a.faction != people);
         for enemy in enemies {
             let previous = sighted.entry(people, enemy.unit);
@@ -527,6 +581,7 @@ pub fn advance_sightings(
                 .filter(|p| p.in_sight)
                 .map_or(tick.0, |p| p.first_seen_turn);
             let scouts = enemy.kind == SightKind::Scouts;
+            let headquarters_of = hq_unit_of(enemy.unit);
             let eye = observers
                 .iter()
                 .map(|pos| hex_distance_wrapped(*pos, enemy.pos, width, wrap))
@@ -557,6 +612,8 @@ pub fn advance_sightings(
                 faction: enemy.faction,
                 name: if scouts {
                     recon_names.get(&enemy.unit).cloned().unwrap_or_default()
+                } else if let Some(unit) = headquarters_of {
+                    format!("{} {HEADQUARTERS_WORD}", oob.unit_name(unit, &names))
                 } else {
                     oob.unit_name(enemy.unit, &names)
                 },
@@ -566,16 +623,22 @@ pub fn advance_sightings(
                 first_seen_turn,
                 level: if scouts {
                     0
+                } else if let Some(unit) = headquarters_of {
+                    oob.get(unit).map_or(0, |unit| u32::from(unit.level))
                 } else {
                     oob.get(enemy.unit).map_or(0, |unit| u32::from(unit.level))
                 },
                 level_word: if scouts {
                     RECON_WORD.to_string()
+                } else if headquarters_of.is_some() {
+                    HEADQUARTERS_WORD.to_string()
                 } else {
                     oob.level_word(enemy.unit, &army_cfg).to_string()
                 },
                 status: if scouts {
                     RECON_STATUS.to_string()
+                } else if headquarters_of.is_some() {
+                    HEADQUARTERS_WORD.to_string()
                 } else {
                     oob.units
                         .get(&enemy.unit)
@@ -615,7 +678,7 @@ pub fn advance_sightings(
                 chain: std::mem::take(&mut intel.chain),
             };
             // Closing on a camp of this people: it moved this sweep and got nearer that camp.
-            let closing = (army.prev_tile != army.tile && !scouts)
+            let closing = (army.prev_tile != army.tile && army.kind == SightKind::Army)
                 .then(|| {
                     resident
                         .iter()
@@ -654,6 +717,7 @@ pub fn advance_sightings(
     sighted.positions = aways
         .iter()
         .chain(recon.iter().map(|(away, _)| away))
+        .chain(headquarters.iter())
         .map(|away| (away.unit, away.pos))
         .collect();
 }
@@ -886,7 +950,11 @@ fn sighting_event(
         army.tile.x,
         army.tile.y,
         count_label(army),
-        if scouts { "people" } else { "soldiers" }
+        if army.kind == SightKind::Army {
+            "soldiers"
+        } else {
+            "people"
+        }
     );
     let mut detail = format!(
         "unit={} faction={} x={} y={} size_low={} size_high={} kind={} status={}",

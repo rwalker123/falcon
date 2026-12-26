@@ -1,6 +1,7 @@
 //! `SnapshotDecoder` -- the GDScript entry point that turns a FlatBuffers envelope
 //! into the snapshot `Dictionary` the client renders from.
 
+use crate::dict::leaders::leaders_to_array;
 use godot::meta::AsArg;
 use godot::prelude::*;
 use shadow_scale_flatbuffers::shadow_scale::sim as fb;
@@ -899,6 +900,10 @@ fn decode_delta_against(
     // battle now" (a settled battle rides one frame, then the list empties).
     if let Some(battles) = delta.battles().and_then(|s| s.battles()) {
         frame.insert_changed("battles", &battles_to_array(battles));
+    }
+    // The viewer's people's leaders: a whole-section replace (absent = unchanged).
+    if let Some(rows) = delta.leaders().and_then(|s| s.leaders()) {
+        frame.insert_changed("leaders", &leaders_to_array(rows));
     }
     // The viewer's own order of battle: a whole-section replace, present-and-EMPTY meaning "no units".
     if let Some(units) = delta.army().and_then(|s| s.units()) {

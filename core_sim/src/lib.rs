@@ -33,6 +33,8 @@ pub mod city;
 pub mod climate;
 pub mod combat;
 mod combat_config;
+pub mod command_config;
+mod command_range_query;
 pub mod command_seam;
 mod components;
 pub mod config_fingerprint;
@@ -86,7 +88,9 @@ pub mod labor_commands;
 mod labor_config;
 pub mod ladder_ids;
 pub mod land_warning;
+pub mod leader_help;
 mod leader_names;
+pub mod leaders;
 mod leadership;
 mod leadership_config;
 mod lineage;
@@ -427,6 +431,7 @@ pub use band_improvement::{
     NO_HANDS_ON_THE_BAND_IMPROVEMENT,
 };
 pub use city::{City, CityId, CityRegistry, WardFocus};
+pub use command_config::{CommandConfig, CommandConfigHandle};
 pub use control::{control_grid, ControlGrid, ControlMap, PeopleStanding, StandingBand};
 pub use control_config::{
     control_config_builtin_json, load_control_config_from_env, ControlConfig, ControlConfigHandle,
@@ -476,9 +481,13 @@ pub use leader_names::{
     load_leader_names_from_env, LeaderNameCatalog, LeaderNameCatalogHandle,
     LeaderNameCatalogMetadata, LeaderNamesError, BUILTIN_LEADER_NAMES, LEADER_NAME_SALT,
 };
+pub use leaders::{
+    check_agreement as check_leader_agreement, give_band_leader, Leader, LeaderHome, LeaderId,
+    LeaderPost, LeaderRegistry, LeaderSpecialty,
+};
 pub use leadership::{
-    advance_leadership, judge_leader, BandLeader, BandLeadership, LeaderKind, LEADER_KIND_CHIEF,
-    LEADER_KIND_ELDER_COUNCIL, LEADER_KIND_NONE,
+    advance_leadership, judge_leader, leader_threshold, BandLeader, BandLeadership, LeaderKind,
+    LEADER_KIND_CHIEF, LEADER_KIND_ELDER_COUNCIL, LEADER_KIND_NONE,
 };
 pub use leadership_config::{
     load_leadership_config_from_env, LeadershipConfig, LeadershipConfigHandle,
@@ -927,6 +936,8 @@ pub fn build_headless_app() -> App {
         panic!("start profiles do not reconcile with the army config: {err}");
     }
     let army_handle = army_config::ArmyConfigHandle::new(army_config);
+    let (command_config, command_metadata) = command_config::load_command_config_from_env();
+    let command_handle = command_config::CommandConfigHandle::new(command_config);
     let (creatures_config, creatures_metadata) = creatures_config::load_creatures_config_from_env();
     let creatures_handle = creatures_config::CreaturesConfigHandle::new(creatures_config);
     let (equipment_config, equipment_metadata) = equipment_config::load_equipment_config_from_env();
@@ -1190,6 +1201,8 @@ pub fn build_headless_app() -> App {
         .insert_resource(combat_handle)
         .insert_resource(army_handle)
         .insert_resource(army_metadata)
+        .insert_resource(command_handle)
+        .insert_resource(command_metadata)
         .init_resource::<army::OrderOfBattle>()
         .init_resource::<army::sighting::SightedArmies>()
         .init_resource::<army::pack_sighting::SightedPacks>()
@@ -1214,6 +1227,7 @@ pub fn build_headless_app() -> App {
         .insert_resource(connections::ConnectionLedger::default())
         .insert_resource(connections::GatheringLedger::default())
         .insert_resource(tribe::TribeRegistry::default())
+        .insert_resource(leaders::LeaderRegistry::default())
         .insert_resource(settlement::SettlementStages::default())
         .insert_resource(city::CityRegistry::default())
         .insert_resource(systems::HeartLedger::default())
@@ -1779,15 +1793,17 @@ pub fn build_headless_app() -> App {
                 // current: a carnivore with `aggression > 0` that has set off for a camp and
                 // stands on its tile opens a battle, or a carried-over one is fought on (`battle::system`).
                 battle::resolve_battles.after(systems::announce_bench_material_short),
+                battle::aftermath::advance_command_aftermath.after(battle::resolve_battles),
                 // Wellbeing migration runs after demographics + this turn's yield payouts so
                 // morale/discontent are current and productivity has already been applied at each
                 // yield site; it then relocates discontented people (population conserved).
                 // **A party the battles left empty ends where it stands** (its home band takes the
                 // gear back), so the unit counts as home before the tribe pass restates its levy row.
                 war::end_empty_parties
-                    .after(battle::resolve_battles)
+                    .after(battle::aftermath::advance_command_aftermath)
                     .before(systems::advance_population_migration),
-                systems::advance_population_migration.after(battle::resolve_battles),
+                systems::advance_population_migration
+                    .after(battle::aftermath::advance_command_aftermath),
                 // A breeding population above its ceiling sheds the excess (#690): after
                 // migration, which overwrites each band's `last_emigrated` / `last_immigrated`,
                 // and before independence, which judges the roster the break-off may grow.

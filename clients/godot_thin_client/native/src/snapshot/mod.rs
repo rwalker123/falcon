@@ -6,6 +6,7 @@ pub(crate) mod cache;
 pub(crate) mod delta;
 pub(crate) mod raster;
 
+use crate::dict::leaders::leaders_to_array;
 use godot::prelude::*;
 use shadow_scale_flatbuffers::shadow_scale::sim as fb;
 use std::collections::BTreeSet;
@@ -1667,6 +1668,10 @@ pub(crate) fn snapshot_to_dict(
     // The viewer's own camp battles: a whole-section replace, the same shape the delta carries.
     if let Some(battles) = snapshot.battles().and_then(|s| s.battles()) {
         let _ = dict.insert("battles", &battles_to_array(battles));
+    }
+    // The viewer's people's leaders: a whole-section replace.
+    if let Some(rows) = snapshot.leaders().and_then(|s| s.leaders()) {
+        let _ = dict.insert("leaders", &leaders_to_array(rows));
     }
     // The viewer's own order of battle: a whole-section replace, the same shape the delta carries.
     if let Some(units) = snapshot.army().and_then(|s| s.units()) {

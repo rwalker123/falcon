@@ -9,20 +9,22 @@ pub use sim_schema::*;
 pub mod commands;
 /// The query channel — the one direction on the command socket the server *answers*.
 pub use commands::{
-    query_error, ArchetypeCapacity, ArchetypeCount, DenialRaidForecastQuery,
-    DenialRaidForecastReply, DenialRow, DepositCrewTakeQuery, DepositCrewTakeReply,
-    DepositCrewTakeRow, FactionCapacityQuery, FactionCapacityReply, ForageCrewTakeQuery,
-    ForageCrewTakeReply, ForageCrewTakeRow, HuntCrewTakeQuery, HuntCrewTakeReply, HuntCrewTakeRow,
-    QueryPayload, QueryReply, QueryReplyEnvelope, ScenarioListing, ScenarioOpReply,
-    StaffingPreviewLoss, StaffingPreviewQuery, StaffingPreviewReply, WorkPartyForecastQuery,
-    WorkPartyForecastReply, WorkPartySource, WorldStatusReply,
+    query_error, ArchetypeCapacity, ArchetypeCount, CommandRangeQuery, CommandRangeReply,
+    DenialRaidForecastQuery, DenialRaidForecastReply, DenialRow, DepositCrewTakeQuery,
+    DepositCrewTakeReply, DepositCrewTakeRow, FactionCapacityQuery, FactionCapacityReply,
+    ForageCrewTakeQuery, ForageCrewTakeReply, ForageCrewTakeRow, HuntCrewTakeQuery,
+    HuntCrewTakeReply, HuntCrewTakeRow, QueryPayload, QueryReply, QueryReplyEnvelope,
+    ScenarioListing, ScenarioOpReply, StaffingPreviewLoss, StaffingPreviewQuery,
+    StaffingPreviewReply, WorkPartyForecastQuery, WorkPartyForecastReply, WorkPartySource,
+    WorldStatusReply,
 };
 pub use commands::{
     BandOrderAction, BandOrderRow, BundleRequest, CancelScope, CityOrderAction, CommandDecodeError,
     CommandEncodeError, CommandEnvelope, CommandPayload, ConfigOverrideKind, DealingReply,
-    OrdersDirective, ReloadConfigKind, SecurityPolicyKind, StartingKitAllocation,
-    StartingMaterialAllocation, StrangersKind, TradeCargoItem, TreatyTermsRequest,
-    TribeOrderAction, UnitOrderAction, FODDER_CARGO_KEY, FOOD_CARGO_KEY, MAX_PROTO_FRAME,
+    HeadquartersTarget, LeaderPostTarget, OrdersDirective, ReloadConfigKind, SecurityPolicyKind,
+    StartingKitAllocation, StartingMaterialAllocation, StrangersKind, TradeCargoItem,
+    TreatyTermsRequest, TribeOrderAction, UnitOrderAction, FODDER_CARGO_KEY, FOOD_CARGO_KEY,
+    MAX_PROTO_FRAME,
 };
 
 pub mod worth;
@@ -374,6 +376,7 @@ pub mod knowledge {
                 trade_history: Vec::new(),
                 battles: Vec::new(),
                 army: Vec::new(),
+                leaders: Vec::new(),
                 sighted_armies: Vec::new(),
                 occupations: Vec::new(),
                 army_learning: Default::default(),

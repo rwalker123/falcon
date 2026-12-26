@@ -821,26 +821,29 @@ governments already use for work: nothing is borrowed.
 
 ### Where leaders come from (#956)
 
-Agreed now, built in #956. A war leader is not handed out, as a chief is not: a chief comes from
-work that needs organising, a war leader from fighting.
+The whole leader system is #956 and `.claude/rules/core_sim/leadership.md`: one pool per people, posts
+at a band, a tribe, a city or an army unit. This is its military part. A war leader is not handed out,
+as a chief is not: a chief comes from work that needs organising, a war leader from fighting.
 
-- **No unit starts with a leader**; the chief is a people's first war leader, leading its band's top
-  unit (this much ships in #850).
-- **War leaders come from fighting.** A unit banks leadership points for every battle it fights, won
-  or lost — a beaten unit that held together learned the most, and leaders come from need, not from
-  winning. Past a threshold one of its own warriors becomes a leader. The more a people fights, the
-  more leaders it has.
-- **Leaders are a pool.** A new leader joins the people's pool; the player assigns any leader to any
-  unit on the Leader tab.
+- **No unit starts with a leader**, a new guard included.
+- **Military Leaders come from fighting.** A unit banks points for every battle it fights, won or lost;
+  a beaten unit that held together learned the most, and leaders come from need, not from winning. Past
+  a threshold one of its own warriors becomes a leader and joins the people's pool.
+- **The player chooses who leads a unit, always.** A unit post stays empty until then, and the turn orb
+  asks. In the field only a leader marching with the unit can take it; pool leaders wait until it is home.
+- **No leader means no bonus and no standing penalty.** Losing a leader in a battle shakes that unit for
+  the rest of that battle.
+- **Every unit above a Squad has a headquarters**: the leader's post and a few people, a unit on the map
+  drawn with NATO's headquarters mark. It moves on its own, and its people count toward the soldiers a
+  guard is allowed. Enemies can attack it and kill its leader, so it usually stands back from the front.
+- **Each level helps all the way down, less at each level**, within its **command range**: a default
+  distance that grows with the level, a little more for the leader, times how word travels
+  (`docs/plan_logistics.md` §3.8). Built roads carry word further along them.
 - **Leaders are people.** They age with the people's own clock, can die in battle, and grow old. They
   live longer than others by a config lever, and an old leader is announced a few turns before
   death, so it is not a surprise.
-- **Succession is not a chore.** When a leader dies, the most experienced free leader in the pool
-  takes the unit, the player is told in one line and can change it; with an empty pool the unit goes
-  on with no leader. The player acts only when they want to.
-- **Chiefs age and die by the same rule**, with the same automatic succession — today a chief never
-  dies. That is the leadership design's to build (`docs/plan_labor_at_scale.md`), decided together
-  with this.
+- **Bands, tribes and cities are never left without a leader**: someone acts or is raised at once, and
+  the player can change it. Only a unit post waits.
 - **The clock.** A turn has no stated length, and the people's ageing works out to about a year a
   turn: child to adult about 20 turns, adult to elder about 40, an elder about 5 (65 in all). A
   leader made in battle as an adult, at 1.5 times a normal life, leads for about 40–60 turns, so a

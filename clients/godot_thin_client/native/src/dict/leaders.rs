@@ -1,0 +1,33 @@
+//! The viewer's people's leaders (`LeaderSection`), one dict per leader.
+
+use flatbuffers::{ForwardsUOffset, Vector};
+use godot::prelude::*;
+use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
+
+/// `[{id, name, specialty, specialty_word, experience, civic_experience,
+/// military_experience, home_kind, home_id,
+/// home_name, post_kind, post_id, post_name, earned_turn, since_turn}]`, in id order. `home_kind` is
+/// 1 band, 2 tribe, 3 city, 4 unit; `post_kind` 0 the pool, 1 a band, 2 a tribe, 3 a unit.
+pub(crate) fn leaders_to_array(list: Vector<'_, ForwardsUOffset<fb::LeaderState<'_>>>) -> VarArray {
+    let mut array = VarArray::new();
+    for row in list {
+        let mut dict = VarDictionary::new();
+        let _ = dict.insert("id", row.id() as i64);
+        let _ = dict.insert("name", row.name().unwrap_or_default());
+        let _ = dict.insert("specialty", row.specialty().unwrap_or_default());
+        let _ = dict.insert("specialty_word", row.specialtyWord().unwrap_or_default());
+        let _ = dict.insert("experience", f64::from(row.experience()));
+        let _ = dict.insert("civic_experience", f64::from(row.civicExperience()));
+        let _ = dict.insert("military_experience", f64::from(row.militaryExperience()));
+        let _ = dict.insert("home_kind", i64::from(row.homeKind()));
+        let _ = dict.insert("home_id", row.homeId() as i64);
+        let _ = dict.insert("home_name", row.homeName().unwrap_or_default());
+        let _ = dict.insert("post_kind", i64::from(row.postKind()));
+        let _ = dict.insert("post_id", row.postId() as i64);
+        let _ = dict.insert("post_name", row.postName().unwrap_or_default());
+        let _ = dict.insert("earned_turn", row.earnedTurn() as i64);
+        let _ = dict.insert("since_turn", row.sinceTurn() as i64);
+        array.push(&dict.to_variant());
+    }
+    array
+}

@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Army leaders</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#efe3cd}a:hover{color:#fbf3e2}
+.g button{font:inherit;color:inherit;cursor:pointer;text-align:left}
+.g button:focus-visible{outline:2px solid #efe3cd;outline-offset:1px}
+.row{display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;padding:7px 8px;background:transparent;border:1px solid transparent;border-radius:5px}
+.row:hover{background:#2e251c}
+.btn{background:#2b2219;border:1px solid #5c4a38;border-radius:4px;padding:5px 11px}
+.btn:hover{background:#3d3226}
+.go{background:#4a3d2e;border:1px solid #a08d6d;border-radius:4px;padding:7px 14px;font-weight:600}
+.go:hover{background:#5a4b39}
+.cap{font-size:11px;letter-spacing:.06em;color:#b09f85;display:flex;justify-content:space-between}
+.dim{color:#b09f85}
+.scroll{overflow-y:auto;scrollbar-color:#5c4a38 transparent;scrollbar-width:thin}
+</style>
+</helmet>
+<div style="width: 1500px; height: 1000px; background: #e9e6e1; font-family: 'Open Sans', sans-serif; box-sizing: border-box">
+  <div style="height: 100px; box-sizing: border-box; padding: 8px 16px; font: 13px system-ui, sans-serif; color: #333; display: flex; flex-direction: column; gap: 6px">
+    <div style="display: flex; gap: 8px; align-items: center"><b>Prototype setup, not part of the game.</b>
+      <sc-for list="{{scenarios}}" as="s" hint-placeholder-count="3"><button style="{{s.style}}" onClick="{{s.pick}}">{{s.label}}</button></sc-for>
+    </div>
+    <div style="display: flex; gap: 8px; align-items: center"><span>How word travels:</span><sc-for list="{{word}}" as="w" hint-placeholder-count="5"><button style="{{w.style}}" onClick="{{w.pick}}">{{w.label}}</button></sc-for></div>
+    <div style="font-size: 12px">{{hint}}</div>
+  </div>
+  <div class="g" style="position: relative; width: 1500px; height: 900px; background: #1b262b; overflow: hidden; color: #f4ead7; font-size: 13px">
+    <sc-if value="{{isMap}}" hint-placeholder-val="{{false}}"><div><div style="{{m.ground}}"></div><div style="{{m.over}}"></div>
+      <sc-for list="{{m.camps}}" as="c" hint-placeholder-count="3"><div><div style="{{c.dot}}"></div><div style="{{c.pill}}">{{c.name}}</div></div></sc-for>
+      <sc-for list="{{m.marks}}" as="k" hint-placeholder-count="3"><div style="{{k.style}}"><button aria-label="{{k.label}}" style="background: none; border: 0; padding: 0; display: block" onClick="{{k.pick}}"><img src="{{k.src}}" alt="" style="{{k.img}}"></button><span style="{{k.badgeStyle}}">{{k.badge}}</span></div></sc-for>
+      <div style="{{m.aim}}" onMouseMove="{{aimMove}}" onClick="{{aimPick}}"></div>
+      <sc-if value="{{aiming}}" hint-placeholder-val="{{false}}"><div style="position: absolute; left: 500px; top: 16px; width: 520px; box-sizing: border-box; background: #221b15; border: 1px solid #a08d6d; border-radius: 6px; padding: 10px 14px; display: flex; align-items: center; gap: 12px"><div style="flex: 1; min-width: 0"><div style="font-size: 14px">{{aimTitle}}</div><div class="dim" style="font-size: 12px">{{aimText}}</div><div style="font-size: 12px; color: #e0a63c">{{aimWarn}}</div></div><button class="btn" onClick="{{aimStop}}">Not now</button></div></sc-if>
+      <div style="position: absolute; left: 16px; top: 16px; width: 330px; box-sizing: border-box; background: #221b15; border: 1px solid #46372a; border-radius: 6px; padding: 14px; display: flex; flex-direction: column; gap: 12px"><div style="display: flex; gap: 10px; align-items: center"><img src="{{u.sym}}" alt="" style="width: 42px; height: 46px; flex: none"><div style="flex: 1; min-width: 0"><div style="font-size: 16px">{{u.name}}</div><div class="dim" style="font-size: 12px">{{u.sub}}</div></div></div>
+          <div style="{{u.box}}">
+            <div style="display: flex; gap: 10px; align-items: center"><sc-if value="{{u.face}}" hint-placeholder-val="{{true}}"><img src="{{u.face}}" alt="" style="width: 52px; height: 52px; border-radius: 4px; flex: none"></sc-if><div style="flex: 1; min-width: 0"><div style="font-size: 14px">{{u.leader}}</div><div class="dim" style="font-size: 12px">{{u.leaderSub}}</div></div>
+            <sc-if value="{{u.canChoose}}" hint-placeholder-val="{{true}}"><button class="btn" onClick="{{u.choose}}">{{u.verb}}</button></sc-if></div>
+            <sc-if value="{{u.note}}" hint-placeholder-val="{{false}}"><div style="font-size: 12px; color: #e0a63c">{{u.note}}</div></sc-if>
+            <sc-if value="{{u.canFree}}" hint-placeholder-val="{{false}}"><button class="btn" style="align-self: flex-start; font-size: 12px; padding: 3px 9px" onClick="{{u.free}}">Send to the pool</button></sc-if>
+          </div>
+          <div style="border: 1px solid #46372a; border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 10px">
+            <div style="display: flex; gap: 10px; align-items: center"><div style="flex: 1; min-width: 0"><div class="cap">{{u.placeCap}}</div><div>{{u.where}}</div><div class="dim" style="font-size: 11px">{{u.staff}}</div></div></div>
+            <sc-if value="{{u.danger}}" hint-placeholder-val="{{false}}"><div style="font-size: 12px; color: #e0a63c">{{u.danger}}</div></sc-if>
+            <div style="display: flex; gap: 8px"><sc-if value="{{u.canMove}}" hint-placeholder-val="{{true}}"><button class="btn" onClick="{{u.move}}">Move…</button></sc-if><sc-if value="{{u.canStation}}" hint-placeholder-val="{{true}}"><button class="btn" onClick="{{u.station}}">Station…</button></sc-if></div>
+            <sc-if value="{{u.isHq}}" hint-placeholder-val="{{true}}"><div style="border-top: 1px solid #3a2e23; padding-top: 9px"><div style="display: flex; align-items: baseline; gap: 6px"><span style="font-size: 19px">{{u.range}}</span><span>{{u.rangeUnit}}</span></div><div class="dim" style="font-size: 11px; padding-bottom: 8px">{{u.rangeWhy}}</div>
+              <div style="display: flex; gap: 3px"><sc-for list="{{u.segs}}" as="g" hint-placeholder-count="3"><span style="{{g.style}}"></span></sc-for></div><div class="dim" style="font-size: 12px; padding-top: 5px">Squads: {{u.segText}}</div></div></sc-if>
+            <sc-if value="{{u.isSquad}}" hint-placeholder-val="{{false}}"><div style="border-top: 1px solid #3a2e23; padding-top: 9px"><div style="display: flex; align-items: baseline; gap: 6px; padding-bottom: 5px"><span style="font-size: 19px">{{u.total}}</span><span>in battle, from its leaders</span></div>
+              <sc-for list="{{u.helpers}}" as="h" hint-placeholder-count="2"><button class="row" onClick="{{h.pick}}"><img src="{{h.sym}}" alt="" style="width: 27px; height: 30px; flex: none"><span style="flex: 1; min-width: 0"><span style="display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{h.name}}</span><span style="{{h.subStyle}}">{{h.sub}}</span><span style="{{h.bar}}"></span></span><span>{{h.pc}}</span></button></sc-for>
+              <sc-if value="{{u.noHelp}}" hint-placeholder-val="{{false}}"><div class="dim" style="font-size: 12px">{{u.noHelp}}</div></sc-if></div></sc-if>
+          </div>
+          <div style="display: flex; align-items: center; gap: 8px"><div style="flex: 1"><span style="font-size: 17px">{{u.soldiers}}</span> <span class="dim">{{u.soldierSub}}</span></div><button class="btn" onClick="{{u.doSwap}}">{{u.swap}}</button></div>
+          <sc-if value="{{u.canFill}}" hint-placeholder-val="{{false}}"><button class="go" style="text-align: center" onClick="{{u.fill}}">Fill empty posts…</button></sc-if></div>
+    </div></sc-if>
+    <sc-if value="{{isArmy}}" hint-placeholder-val="{{true}}"><div style="position: absolute; left: 16px; top: 16px; width: 1180px; height: 868px; box-sizing: border-box; background: #221b15; border: 1px solid #46372a; border-radius: 6px; display: flex; flex-direction: column; overflow: hidden">
+      <div style="height: 62px; box-sizing: border-box; padding: 9px 16px; display: flex; align-items: center; gap: 28px; border-bottom: 1px solid #46372a">
+        <div><div class="cap">ORDER OF BATTLE</div><div style="font-size: 17px">The Corvasi</div></div>
+        <sc-for list="{{stats}}" as="s" hint-placeholder-count="3"><div><div style="font-size: 17px">{{s.n}}</div><div class="dim" style="font-size: 11px">{{s.label}}</div></div></sc-for>
+        <span style="flex: 1"></span>
+        <sc-if value="{{hasProb}}" hint-placeholder-val="{{true}}"><div style="display: flex; align-items: center; border: 1px solid #a07a35; border-radius: 16px; color: #e0a63c; padding: 0 4px"><button aria-label="Previous" style="background: none; border: 0; padding: 7px 9px" onClick="{{probPrev}}">‹</button><button style="background: none; border: 0; padding: 7px 2px" onClick="{{probNext}}">⚠ {{probText}}</button><button aria-label="Next" style="background: none; border: 0; padding: 7px 9px" onClick="{{probNext}}">›</button></div></sc-if>
+      </div>
+      <div style="flex: 1; min-height: 0; display: flex">
+        <div style="position: relative; width: 838px; overflow: hidden; background: #14100c; cursor: grab" onMouseDown="{{panStart}}" onMouseMove="{{panMove}}" onMouseUp="{{panEnd}}" onMouseLeave="{{panEnd}}">
+          <div style="{{chart}}">
+            <sc-for list="{{lines}}" as="l" hint-placeholder-count="3"><div style="{{l.style}}"></div></sc-for>
+            <sc-for list="{{boxes}}" as="b" hint-placeholder-count="6">
+              <div style="{{b.style}}">
+                <button style="{{b.btn}}" aria-pressed="{{b.on}}" onClick="{{b.pick}}">
+                  <img src="{{b.sym}}" alt="" style="width: 36px; height: 39px; flex: none"><span style="flex: 1; min-width: 0"><span style="display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{b.name}}</span><span style="{{b.subStyle}}">{{b.sub}}</span></span>
+                  <sc-if value="{{b.face}}" hint-placeholder-val="{{true}}"><img src="{{b.face}}" alt="" style="width: 26px; height: 26px; border-radius: 4px; flex: none"></sc-if><sc-if value="{{b.empty}}" hint-placeholder-val="{{false}}"><span style="width: 26px; height: 26px; box-sizing: border-box; border: 1px dashed #7a6650; border-radius: 4px; flex: none"></span></sc-if>
+                </button>
+                <sc-if value="{{b.canFold}}" hint-placeholder-val="{{false}}"><button style="{{b.foldStyle}}" aria-label="Open or close this branch" onClick="{{b.fold}}">{{b.foldText}}</button></sc-if>
+              </div>
+            </sc-for>
+          </div>
+          <div style="position: absolute; right: 12px; bottom: 12px; display: flex; gap: 5px"><button class="btn" aria-label="Zoom out" onClick="{{zoomOut}}">−</button><button class="btn" aria-label="Zoom in" onClick="{{zoomIn}}">+</button><button class="btn" onClick="{{fit}}">Fit</button><button class="btn" onClick="{{toSel}}">Selected</button></div>
+        </div>
+        <div class="scroll" style="flex: 1; min-width: 0; box-sizing: border-box; border-left: 1px solid #46372a; padding: 14px; display: flex; flex-direction: column; gap: 13px">
+          <div style="display: flex; gap: 10px; align-items: center"><img src="{{u.sym}}" alt="" style="width: 42px; height: 46px; flex: none"><div style="flex: 1; min-width: 0"><div style="font-size: 16px">{{u.name}}</div><div class="dim" style="font-size: 12px">{{u.sub}}</div></div></div>
+          <div style="{{u.box}}">
+            <div style="display: flex; gap: 10px; align-items: center"><sc-if value="{{u.face}}" hint-placeholder-val="{{true}}"><img src="{{u.face}}" alt="" style="width: 52px; height: 52px; border-radius: 4px; flex: none"></sc-if><div style="flex: 1; min-width: 0"><div style="font-size: 14px">{{u.leader}}</div><div class="dim" style="font-size: 12px">{{u.leaderSub}}</div></div>
+            <sc-if value="{{u.canChoose}}" hint-placeholder-val="{{true}}"><button class="btn" onClick="{{u.choose}}">{{u.verb}}</button></sc-if></div>
+            <sc-if value="{{u.note}}" hint-placeholder-val="{{false}}"><div style="font-size: 12px; color: #e0a63c">{{u.note}}</div></sc-if>
+            <sc-if value="{{u.canFree}}" hint-placeholder-val="{{false}}"><button class="btn" style="align-self: flex-start; font-size: 12px; padding: 3px 9px" onClick="{{u.free}}">Send to the pool</button></sc-if>
+          </div>
+          <div style="border: 1px solid #46372a; border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 10px">
+            <div style="display: flex; gap: 10px; align-items: center"><div style="flex: 1; min-width: 0"><div class="cap">{{u.placeCap}}</div><div>{{u.where}}</div><div class="dim" style="font-size: 11px">{{u.staff}}</div></div></div>
+            <sc-if value="{{u.danger}}" hint-placeholder-val="{{false}}"><div style="font-size: 12px; color: #e0a63c">{{u.danger}}</div></sc-if>
+            <div style="display: flex; gap: 8px"><sc-if value="{{u.canMove}}" hint-placeholder-val="{{true}}"><button class="btn" onClick="{{u.move}}">Move…</button></sc-if><sc-if value="{{u.canStation}}" hint-placeholder-val="{{true}}"><button class="btn" onClick="{{u.station}}">Station…</button></sc-if></div>
+            <sc-if value="{{u.isHq}}" hint-placeholder-val="{{true}}"><div style="border-top: 1px solid #3a2e23; padding-top: 9px"><div style="display: flex; align-items: baseline; gap: 6px"><span style="font-size: 19px">{{u.range}}</span><span>{{u.rangeUnit}}</span></div><div class="dim" style="font-size: 11px; padding-bottom: 8px">{{u.rangeWhy}}</div>
+              <div style="display: flex; gap: 3px"><sc-for list="{{u.segs}}" as="g" hint-placeholder-count="3"><span style="{{g.style}}"></span></sc-for></div><div class="dim" style="font-size: 12px; padding-top: 5px">Squads: {{u.segText}}</div></div></sc-if>
+            <sc-if value="{{u.isSquad}}" hint-placeholder-val="{{false}}"><div style="border-top: 1px solid #3a2e23; padding-top: 9px"><div style="display: flex; align-items: baseline; gap: 6px; padding-bottom: 5px"><span style="font-size: 19px">{{u.total}}</span><span>in battle, from its leaders</span></div>
+              <sc-for list="{{u.helpers}}" as="h" hint-placeholder-count="2"><button class="row" onClick="{{h.pick}}"><img src="{{h.sym}}" alt="" style="width: 27px; height: 30px; flex: none"><span style="flex: 1; min-width: 0"><span style="display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{h.name}}</span><span style="{{h.subStyle}}">{{h.sub}}</span><span style="{{h.bar}}"></span></span><span>{{h.pc}}</span></button></sc-for>
+              <sc-if value="{{u.noHelp}}" hint-placeholder-val="{{false}}"><div class="dim" style="font-size: 12px">{{u.noHelp}}</div></sc-if></div></sc-if>
+          </div>
+          <div style="display: flex; align-items: center; gap: 8px"><div style="flex: 1"><span style="font-size: 17px">{{u.soldiers}}</span> <span class="dim">{{u.soldierSub}}</span></div><button class="btn" onClick="{{u.doSwap}}">{{u.swap}}</button></div>
+          <sc-if value="{{u.canFill}}" hint-placeholder-val="{{false}}"><button class="go" style="text-align: center" onClick="{{u.fill}}">Fill empty posts…</button></sc-if>
+          <sc-if value="{{u.hasReports}}" hint-placeholder-val="{{true}}"><div><div class="cap" style="padding-bottom: 4px"><span>UNITS BELOW</span><span>{{u.repCount}}</span></div>
+            <sc-for list="{{u.reports}}" as="r" hint-placeholder-count="4"><button class="row" onClick="{{r.pick}}"><img src="{{r.sym}}" alt="" style="width: 27px; height: 30px; flex: none"><span style="flex: 1; min-width: 0"><span style="display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.name}}</span><span class="dim" style="display: block; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.sub}}</span></span><sc-if value="{{r.face}}" hint-placeholder-val="{{true}}"><img src="{{r.face}}" alt="" style="width: 28px; height: 28px; border-radius: 4px; flex: none"></sc-if></button></sc-for></div></sc-if>
+        </div>
+      </div>
+    </div></sc-if>
+
+    <div style="position: absolute; right: 16px; bottom: 100px; width: 272px; box-sizing: border-box; background: #221b15; border: 1px solid #46372a; border-radius: 6px; padding: 12px; display: flex; flex-direction: column; gap: 7px">
+      <div class="cap"><span>NEEDS YOUR ATTENTION</span><span>{{orbCount}}</span></div>
+      <sc-for list="{{orb}}" as="o" hint-placeholder-count="1"><div style="border: 1px solid #3a2e23; border-left: 2px solid #e0a63c; border-radius: 4px; padding: 8px; display: flex; align-items: center; gap: 8px"><div style="flex: 1; min-width: 0"><div>{{o.title}}</div><div class="dim" style="font-size: 11px">{{o.sub}}</div></div><button class="btn" onClick="{{o.act}}">{{o.label}}</button></div></sc-for>
+      <button class="go" style="text-align: center" onClick="{{advance}}">Advance ▸</button>
+    </div>
+    <div style="position: absolute; right: 20px; bottom: 16px; width: 72px; height: 72px; box-sizing: border-box; border: 2px solid #e0a63c; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #e0a63c; background: #221b15"><span style="font-size: 9px; letter-spacing: .1em">TURN</span><span style="font-size: 19px">{{turn}}</span></div>
+    <div aria-live="polite" style="{{newsStyle}}">{{news}}</div>
+
+    <sc-if value="{{d.open}}" hint-placeholder-val="{{false}}">
+      <div role="dialog" aria-label="Army leaders" style="position: absolute; left: 90px; top: 70px; width: 720px; height: 770px; box-sizing: border-box; background: #221b15; border: 1px solid #5c4a38; border-radius: 8px; box-shadow: 0 8px 30px rgba(0,0,0,.6); padding: 16px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; align-items: center; gap: 12px"><sc-if value="{{d.face}}" hint-placeholder-val="{{true}}"><img src="{{d.face}}" alt="" style="width: 48px; height: 48px; border-radius: 4px; flex: none"></sc-if><div style="flex: 1"><div style="font-size: 17px">{{d.title}}</div><div class="dim" style="font-size: 12px">{{d.sub}}</div></div><button class="btn" aria-label="Close" onClick="{{d.close}}">✕</button></div>
+        <sc-if value="{{d.search}}" hint-placeholder-val="{{true}}"><div style="display: flex; gap: 6px; align-items: center">
+          <input aria-label="Search" placeholder="{{d.search}}" value="{{d.q}}" onChange="{{d.setQ}}" style="font: inherit; box-sizing: border-box; background: #1a140f; color: #f4ead7; border: 1px solid #5c4a38; border-radius: 4px; padding: 6px 9px; flex: 1; min-width: 0">
+          <sc-for list="{{d.chips}}" as="k" hint-placeholder-count="4"><button style="{{k.style}}" onClick="{{k.pick}}">{{k.label}}</button></sc-for></div></sc-if>
+        <div class="scroll" style="flex: 1; min-height: 0; border-top: 1px solid #3a2e23; border-bottom: 1px solid #3a2e23; padding: 6px 0; display: flex; flex-direction: column; gap: 2px">
+          <sc-for list="{{d.lines}}" as="n" hint-placeholder-count="6"><div>
+            <sc-if value="{{n.isCap}}" hint-placeholder-val="{{false}}"><div class="cap" style="padding: 8px 8px 3px"><span>{{n.label}}</span><span>{{n.count}}</span></div></sc-if>
+            <sc-if value="{{n.isGroup}}" hint-placeholder-val="{{false}}"><button class="row" aria-expanded="{{n.on}}" onClick="{{n.pick}}"><span class="dim" style="width: 12px">{{n.arrow}}</span><span style="flex: 1">{{n.name}}</span><span class="dim" style="font-size: 12px">{{n.count}}</span></button></sc-if>
+            <sc-if value="{{n.isRow}}" hint-placeholder-val="{{true}}"><button class="row" style="{{n.style}}" aria-pressed="{{n.on}}" onClick="{{n.pick}}"><sc-if value="{{n.lead}}" hint-placeholder-val="{{true}}"><img src="{{n.lead}}" alt="" style="width: 34px; height: 34px; border-radius: 4px; flex: none"></sc-if><sc-if value="{{n.sym}}" hint-placeholder-val="{{false}}"><img src="{{n.sym}}" alt="" style="width: 27px; height: 30px; flex: none"></sc-if><span style="width: 215px; flex: none; min-width: 0"><span style="display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{n.name}}</span><span class="dim" style="display: block; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{n.sub}}</span></span><sc-if value="{{n.face}}" hint-placeholder-val="{{true}}"><img src="{{n.face}}" alt="" style="width: 34px; height: 34px; border-radius: 4px; flex: none"></sc-if><span style="flex: 1; min-width: 0"><span style="display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{n.who}}</span><span class="dim" style="display: block; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{n.whoSub}}</span></span><span style="{{n.endStyle}}">{{n.end}}</span></button></sc-if>
+          </div></sc-for>
+        </div>
+        <sc-if value="{{d.fillTitle}}" hint-placeholder-val="{{false}}"><div style="background: #2b2219; border: 1px solid #a07a35; border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px"><div>{{d.fillTitle}}</div>
+          <div class="scroll" style="display: flex; flex-wrap: wrap; gap: 8px; max-height: 180px"><sc-for list="{{d.fills}}" as="f" hint-placeholder-count="3"><button style="{{f.style}}" aria-pressed="{{f.on}}" onClick="{{f.pick}}"><sc-if value="{{f.face}}" hint-placeholder-val="{{true}}"><img src="{{f.face}}" alt="" style="width: 28px; height: 28px; border-radius: 4px; flex: none"></sc-if><span style="flex: 1; min-width: 0"><span style="display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.name}}</span><span class="dim" style="display: block; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.sub}}</span></span></button></sc-for></div>
+          <sc-if value="{{d.more}}" hint-placeholder-val="{{false}}"><button class="btn" style="align-self: flex-start; padding: 3px 9px; font-size: 12px" onClick="{{d.toggleMore}}">{{d.more}}</button></sc-if></div></sc-if>
+        <div style="display: flex; align-items: center; gap: 10px"><div style="flex: 1; min-width: 0; font-size: 12px"><div>{{d.result}}</div><div style="color: #e0a63c">{{d.warn}}</div></div><button class="btn" style="padding: 7px 14px" onClick="{{d.close}}">Not now</button><sc-if value="{{d.go}}" hint-placeholder-val="{{true}}"><button class="go" onClick="{{d.apply}}">{{d.go}}</button></sc-if></div>
+      </div>
+    </sc-if>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1500,"height":1000}}'>
+const FACES = ['/_blob/c11adcb539a717d8a465d17446f9d784','/_blob/c3632b440a9ad9fb941b54d36aef9715','/_blob/b001934242d0a10b96fd1e175efdaa7d','/_blob/3f013d9cd5367b1ef8ff387f209cfa37','/_blob/ce5d11d3d7dc2cd4b9e53b00fba9486e','/_blob/d9e11a62ea6a7b4cae1bb28b20bfff38','/_blob/d37a80b8341c2aaf17164d515f49ea8c','/_blob/ae5d3abcdd6336e6ae9421758430576e'];
+const KINDS = { civic: 'Civic Leader', military: 'Military Leader', religious: 'Religious Leader', engineer: 'Engineer', education: 'Education Leader' };
+const CHIP = { civic: 'Civic', military: 'Military', religious: 'Religious', engineer: 'Engineer', education: 'Education' };
+const SIZE = ['Squad', 'Platoon', 'Company', 'Battalion', 'Brigade', 'Division', 'Corps', 'Army'], MANY = ['Squads', 'Platoons', 'Companies', 'Battalions', 'Brigades', 'Divisions', 'Corps', 'Armies'];
+// Command range: a default for the smallest headquarters, half as far again at each level up, times how word travels.
+const RANGE_FIRST = 3, RANGE_GROWTH = 1.5, RANGE = SIZE.map((_, i) => (i ? Math.round(RANGE_FIRST * Math.pow(RANGE_GROWTH, i - 1)) : 0)), STAFF = [0, 2, 3, 4, 6, 8, 12, 16];
+// How word travels: [button, words on the panel, times the default, what a road hex counts as].
+const WORD = { runners: ['Runners', 'runners', 1, 1], riders: ['Roads and riders', 'riders', 1.5, 0.5], telegraph: ['Telegraph', 'telegraph', 3, 0.5], radio: ['Radio', 'radio', 8, 0.5], satellites: ['Satellites', 'satellites', Infinity, 0.5] };
+const ENEMY_NEAR = 3, UP = 0.7, PER_EXP = 0.3;
+const BW = 226, BH = 62, GX = 12, GY = 40, VW = 838, VH = 804;
+let HW, HR, COLS, ROWS, PLACES, ROADS, GROUND, COST = {};
+const LAND = {
+  near: { hw: 50, cols: 31, rows: 21, places: { Rushford: [15, 9], Millstone: [20, 5], Pinewold: [12, 14], Greyfen: [21, 13], Saltmarch: [11, 5], Thornbury: [16, 15], Eastwatch: [25, 9], Oakmere: [17, 7] }, roads: ['Rushford Oakmere', 'Oakmere Millstone', 'Rushford Pinewold', 'Pinewold Thornbury', 'Rushford Greyfen', 'Rushford Saltmarch', 'Greyfen Eastwatch'] },
+  far: { hw: 25, cols: 61, rows: 42, places: { Rushford: [28, 18], Millstone: [40, 10], Pinewold: [22, 28], Greyfen: [43, 26], Saltmarch: [21, 10], Thornbury: [32, 32], Eastwatch: [50, 17], Oakmere: [35, 14], Fenwick: [30, 7], Stagmoor: [37, 23], Lowfen: [26, 37], Highgate: [47, 7] }, roads: ['Rushford Oakmere', 'Oakmere Millstone', 'Millstone Highgate', 'Rushford Pinewold', 'Pinewold Lowfen', 'Pinewold Thornbury', 'Rushford Stagmoor', 'Stagmoor Greyfen', 'Greyfen Eastwatch', 'Rushford Saltmarch', 'Saltmarch Fenwick'] }
+};
+const ell = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+const pl = (n, w) => n + ' ' + (n === 1 ? w : SIZE.includes(w) ? MANY[SIZE.indexOf(w)] : w + (w === 'hex' ? 'es' : 's'));
+const uri = (s) => 'data:image/svg+xml,' + encodeURIComponent(s);
+// The game's own symbol: people's colour, 3:2 frame, infantry X, level mark above, and NATO's headquarters staff from the lower left corner.
+const SYM = {};
+const sym = (size, o = {}) => { const k = size + (o.dim ? 'd' : '') + (o.bare ? 'b' : ''); if (SYM[k]) return SYM[k];
+  const m = size < 2 ? (size ? [16, 24, 32] : [24]).map((x) => `<circle cx="${x}" cy="4.5" r="2.4" fill="#f4ead7"/>`).join('') : size < 4 ? Array.from({ length: size - 1 }, (_, i) => `<rect x="${24 - (size - 2) * 3.5 + i * 7 - 1.4}" y="0" width="2.8" height="8.5" fill="#f4ead7"/>`).join('') : Array.from({ length: size - 3 }, (_, i) => { const x = 24 - (size - 4) * 5 + i * 10; return `<path d="M${x - 3.4} .8L${x + 3.4} 8.4M${x + 3.4} .8L${x - 3.4} 8.4" stroke="#f4ead7" stroke-width="2.3"/>`; }).join('');
+  return (SYM[k] = uri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 52">${m}<g opacity="${o.dim ? 0.55 : 1}"><rect x="6" y="12" width="36" height="24" fill="#3d9be0" stroke="#0d0d12" stroke-width="2.6"/><path d="M11 15.5L37 32.5M37 15.5L11 32.5" stroke="#121217" stroke-width="2.2"/></g>${size ? '<path d="M6 35V51" stroke="#0d0d12" stroke-width="5"/><path d="M6 35V50" stroke="#f4ead7" stroke-width="2.4"/>' : ''}</svg>`)); };
+const FOE = uri('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 52"><rect x="22.6" y="0" width="2.8" height="7" fill="#f4ead7"/><path d="M24 9L43 28L24 47L5 28Z" fill="#d5473c" stroke="#0d0d12" stroke-width="2.6"/><path d="M15 19L33 37M33 19L15 37" stroke="#121217" stroke-width="2.2"/></svg>');
+const hx = (c, r) => [HW / 2 + c * HW + (r & 1 ? HW / 2 : 0), HR + r * HR * 1.5];
+const cube = ([c, r]) => { const x = c - (r - (r & 1)) / 2; return [x, r, -x - r]; };
+const dist = (a, b) => { const p = cube(a), q = cube(b); return Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]), Math.abs(p[2] - q[2])); };
+const around = ([c, r]) => (r & 1 ? [[1, 0], [1, 1], [0, 1], [-1, 0], [0, -1], [1, -1]] : [[1, 0], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1]]).map(([x, y]) => [c + x, r + y]);
+const vert = (p, i) => { const [x, y] = hx(p[0], p[1]), a = ((i * 60 - 90) * Math.PI) / 180; return (x + HR * Math.cos(a)).toFixed(1) + ' ' + (y + HR * Math.sin(a)).toFixed(1); };
+const hex = (p) => 'M' + [0, 1, 2, 3, 4, 5].map((i) => vert(p, i)).join('L') + 'Z';
+const EDGE = [[1, 2], [2, 3], [3, 4], [4, 5], [5, 0], [0, 1]];
+const water = (c, r) => c > COLS * 0.89 - Math.sin(r * 0.5) * 1.6;
+const inside = ([c, r]) => c >= 0 && r >= 0 && c < COLS && r < ROWS;
+const land = (key) => {
+  const G = LAND[key]; HW = G.hw; HR = HW / Math.sqrt(3); COLS = G.cols; ROWS = G.rows; PLACES = G.places; COST = {};
+  G.road = G.road || (() => { const o = new Set(); G.roads.forEach((l) => { const [a, b] = l.split(' ').map((p) => PLACES[p]); let p = a; o.lines = o.lines || []; const line = [a]; o.lines.push(line); o.add(p.join()); while (dist(p, b)) { p = around(p).sort((m, n) => dist(m, b) - dist(n, b) || Math.hypot(hx(...m)[0] - hx(...b)[0], hx(...m)[1] - hx(...b)[1]) - Math.hypot(hx(...n)[0] - hx(...b)[0], hx(...n)[1] - hx(...b)[1]))[0]; o.add(p.join()); line.push(p); } }); return o; })(); ROADS = G.road;
+  G.ground = G.ground || (() => { const col = ['#59683f', '#616f44', '#6b7549', '#4d5f3d', '#77744d', '#46563a', '#2f5063'], ds = col.map(() => []), k = 25 / HW * 2;
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { const x = c / k, y = r / k, n = Math.sin(x * 0.55 + y * 0.31) + Math.sin(y * 0.62 - x * 0.23) + Math.sin((c + r) * 1.9) * 0.35; ds[water(c, r) ? 6 : Math.max(0, Math.min(5, Math.floor((n + 2.35) * 1.28)))].push(hex([c, r])); }
+    return uri(`<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="900">${ds.map((d, i) => `<path d="${d.join('')}" fill="${col[i]}" stroke="#2c3627" stroke-width="${HW / 50}"/>`).join('')}</svg>`); })(); GROUND = G.ground;
+};
+// How far word has to go from a place: a hex counts 1, a road hex less.
+const words = (at, road) => { const key = at.join() + '/' + road; if (COST[key]) return COST[key]; const o = { [at.join()]: 0 }, b = [[at]];
+  for (let i = 0; i < b.length; i++) (b[i] || []).forEach((p) => { const me = o[p.join()]; if (Math.round(me * 2) !== i) return; around(p).forEach((q) => { if (!inside(q)) return; const k = q.join(), v = me + (ROADS.has(k) && ROADS.has(p.join()) ? road : 1); if (o[k] === undefined || v < o[k]) { o[k] = v; const j = Math.round(v * 2); (b[j] = b[j] || []).push(q); } }); });
+  return (COST[key] = o); };
+const cells = (w, r) => Object.keys(w).filter((k) => w[k] <= r).map((k) => k.split(',').map(Number));
+const rim = (w, r) => cells(w, r).flatMap((p) => around(p).map((q, i) => (!(w[q.join()] <= r) ? 'M' + vert(p, EDGE[i][0]) + 'L' + vert(p, EDGE[i][1]) : ''))).join('');
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = this.load('guard'); }
+  load(key, word) {
+    land(key === 'army' || key === 'nation' ? 'far' : 'near'); word = word || { guard: 'runners', city: 'runners', nation: 'riders', army: 'telegraph' }[key];
+    const L = [], U = [], ord = (n) => n + (['th', 'st', 'nd', 'rd'][n] || 'th');
+    const first = ['Hale', 'Mara', 'Zeke', 'Orrin', 'Dara', 'Ivo', 'Nessa', 'Corin', 'Tova', 'Bram', 'Elke', 'Joss', 'Runa', 'Pell', 'Isa', 'Garrick', 'Moll', 'Teague'], last = ['Varo', 'Quill', 'Thorne', 'Ashdown', 'Merrow', 'Sedge', 'Holt', 'Barrow', 'Lark', 'Stone', 'Rill'];
+    const lead = (kind, home, exp, name) => { const n = L.length; L.push({ id: 'l' + n, name: name || first[n % 18] + ' ' + last[(n * 3) % 11], kind, home, exp, face: FACES[(n * 3) % 8] }); return 'l' + n; };
+    const add = (name, size, parent, shape, place) => {
+      const id = 'u' + U.length; U.push({ id, name, size, parent, leader: null, away: false, station: place, at: PLACES[place], walk: null, field: false, soldiers: size ? STAFF[size] : 8 + U.length % 5 });
+      if (size) for (let i = 1; i <= shape[size - 1]; i++) add(ord(i) + ' ' + SIZE[size - 1], size - 1, id, shape, place);
+      return id;
+    };
+    const get = (id) => U.find((u) => u.id === id), kid = (id, ...path) => path.reduce((p, i) => U.filter((u) => u.parent === p)[i].id, id), put = (id, l) => { get(id).leader = l; };
+    const all = (id) => [id].concat(U.filter((u) => u.parent === id).flatMap((u) => all(u.id))), send = (id, place) => all(id).forEach((i) => { get(i).station = place; get(i).at = PLACES[place]; }), march = (id, at) => all(id).forEach((i) => { get(i).away = true; get(i).at = at; });
+    let sel, fresh, fold = {}, foes = [];
+    if (key === 'guard') {
+      sel = add('Reedwater Guard', 1, null, [3], 'Pinewold'); send(kid(sel, 2), 'Thornbury');
+      fresh = lead('military', kid(sel, 0), 14, 'Harn Oakfist'); lead('civic', null, 20, 'Tamsin Reed');
+    } else if (key === 'city') {
+      const a = add('Rushford Guard', 2, null, [4, 2], 'Rushford'), b = add('Reedwater Guard', 1, null, [3], 'Pinewold'); sel = a;
+      send(kid(b, 2), 'Thornbury'); send(kid(a, 0, 3), 'Millstone'); march(kid(a, 1), [18, 4]);
+      put(a, lead('military', kid(a, 0), 31)); put(kid(a, 0, 1), lead('military', kid(a, 0, 1), 16)); put(kid(a, 1), lead('military', kid(a, 1), 22)); put(kid(a, 1, 1), lead('military', kid(a, 1, 1), 12)); put(b, lead('military', kid(b, 0), 12)); put(kid(b, 1), lead('military', kid(b, 1), 8));
+      foes = [[21, 2]]; fresh = lead('military', kid(a, 0, 0), 18); lead('religious', null, 30); fold = { [kid(a, 1)]: true, [b]: true };
+    } else if (key === 'army') {
+      const a = add('National Army', 7, null, [2, 2, 2, 2, 2, 2, 2], 'Rushford'), P = ['Millstone', 'Highgate', 'Eastwatch', 'Eastwatch', 'Greyfen', 'Greyfen', 'Stagmoor', 'Oakmere', 'Fenwick', 'Saltmarch', 'Rushford', 'Rushford', 'Pinewold', 'Lowfen', 'Thornbury', 'Thornbury']; sel = a;
+      U.filter((u) => u.size === 3).forEach((u, i) => send(u.id, P[i])); [6, 5, 4].reverse().forEach((z) => U.filter((u) => u.size === z).forEach((u) => { get(u.id).station = get(kid(u.id, 1)).station; get(u.id).at = get(kid(u.id, 1)).at; }));
+      U.filter((u) => u.size > 1).sort((x, y) => y.size - x.size).forEach((u, i) => { if (u.size > 2 || i % 3) put(u.id, lead('military', kid(u.id, 0), u.size * 11 + 10 + (i * 7) % 12)); });
+      foes = [[53, 14], [47, 30]]; fresh = lead('military', kid(a, 0, 1, 0, 1, 0), 26); [24, 19, 17, 12, 9].forEach((x, i) => lead('military', kid(a, 1, i % 2, 0, 0, 1), x));
+      march(kid(a, 0, 0, 1, 0, 0), [51, 15]); U.forEach((u) => { fold[u.id] = u.size < 5; });
+    } else {
+      foes = [[53, 22], [33, 1]]; const a = add('National Army', 3, null, [3, 3, 2], 'Rushford'), b = add('Rushford Guard', 2, null, [3, 2], 'Rushford'), c = add('Millstone Guard', 2, null, [3, 2], 'Millstone'), d = add('Reedwater Guard', 1, null, [3], 'Pinewold'), e = add('Ashfell Guard', 1, null, [2], 'Thornbury'); sel = a;
+      send(kid(a, 0, 1), 'Saltmarch'); send(kid(a, 0, 2), 'Pinewold'); send(kid(a, 1), 'Greyfen'); send(kid(a, 1, 2), 'Eastwatch'); send(kid(b, 1, 2), 'Saltmarch'); send(kid(c, 1), 'Eastwatch'); send(kid(d, 2), 'Thornbury'); march(kid(a, 0, 0), [31, 3]);
+      [[a, 58], [kid(a, 0), 44], [kid(a, 0, 0), 27], [kid(a, 0, 1), 22], [kid(a, 1, 0), 24], [kid(a, 0, 0, 1), 12], [b, 33], [kid(b, 0), 19], [c, 21], [d, 15]].forEach(([id, exp]) => put(id, lead('military', id, exp)));
+      fresh = lead('military', kid(a, 1, 1), 26); [20, 17, 9].forEach((x, i) => lead('military', kid(b, 1, i), x)); lead('civic', null, 40); lead('engineer', null, 25); lead('religious', null, 18);
+      U.forEach((u) => { if (u.size === 1 || !u.parent) fold[u.id] = u.id !== a; });
+    }
+    const s = { key, L, U, sel, fresh, fold, word, foes, move: null, over: null, scr: 'army', turn: { guard: 84, city: 141, nation: 212, army: 486 }[key], step: 0, d: null, prob: -1, news: '' };
+    return { ...s, ...this.view(U, fold, sel, key === 'guard' ? 0 : 0.8) };
+  }
+  // ---- tree
+  u(id, U) { return (U || this.state.U).find((x) => x.id === id); }
+  l(id) { return this.state.L.find((x) => x.id === id); }
+  kids(id, U) { return (U || this.state.U).filter((x) => x.parent === id); }
+  up(x, U) { const o = []; while (x) { o.push(x); x = x.parent && this.u(x.parent, U); } return o; }
+  squads(x, U) { return x.size ? this.kids(x.id, U).flatMap((k) => this.squads(k, U)) : [x]; }
+  below(x, U) { return [x].concat(this.kids(x.id, U).flatMap((k) => this.below(k, U))); }
+  held(id, U) { return (U || this.state.U).find((x) => x.leader === id); }
+  free() { return this.state.L.filter((x) => !this.held(x.id)).sort((a, b) => (b.kind === 'military') - (a.kind === 'military') || b.exp - a.exp); }
+  atHome(l, x, U) { const h = l.home && this.u(l.home, U); return !!h && (this.up(h, U).includes(x) || this.up(x, U).includes(h)); }
+  place(U, uid, lid, fill) { return U.map((x) => (x.id === uid ? { ...x, leader: lid, lost: false } : x.leader === lid ? { ...x, leader: fill || null } : fill && x.leader === fill ? { ...x, leader: null } : x)); }
+  full(x) { const r = this.up(x).slice(-1)[0]; return x.parent ? x.name + ', ' + (x.size === r.size - 1 ? '' : this.up(x)[1].name + ', ') + r.name : x.name; }
+  unit(x) { return x.size ? x.name + ' headquarters' : x.name; }
+  // ---- command range: full help inside it, fading to none at twice the distance
+  plus(l) { return l.kind === 'military' ? Math.floor(l.exp / 20) : 0; }
+  range(x, l) { l = l || (x.leader && this.l(x.leader)); return Math.round((RANGE[x.size] + (l ? this.plus(l) : 0)) * this.how()[2]); }
+  how() { return WORD[this.state.word]; }
+  word(a, b) { return words(a, this.how()[3])[b.join()]; }
+  hexes(n) { return n === Infinity ? 'Everywhere' : pl(n, 'hex'); }
+  foe(at) { return Math.min(...this.state.foes.map((f) => dist(f, at)), 99); }
+  exposed(x, U, at) { return x.size > 0 && this.foe(at || x.at) <= ENEMY_NEAR && !(U || this.state.U).some((y) => !y.size && dist(y.at, at || x.at) === 0); }
+  reach(x, q, r) { if (x.id === q.id || r === Infinity) return 1; const d = this.word(x.at, q.at); return d <= r ? 1 : Math.max(0, 1 - (d - r) / r); }
+  give(x, q, U) { const l = this.l(x.leader); return l.exp * PER_EXP * (l.kind === 'military' ? 1 : 0.5) * (this.atHome(l, x, U) ? 1.25 : 1) * Math.pow(UP, x.size) * this.reach(x, q, this.range(x)); }
+  helped(q, U) { return this.up(q, U).filter((x) => x.leader).reduce((t, x) => t + this.give(x, q, U), 0); }
+  pct(q, U) { return this.up(q, U).filter((x) => x.leader).reduce((t, x) => t + Math.round(this.give(x, q, U)), 0); }
+  help(U) { return U.filter((x) => !x.size).reduce((t, q) => t + this.helped(q, U), 0); }
+  within(x, r, at) { return this.squads(x).filter((q) => this.word(at || x.at, q.at) <= r).length; }
+  effect(x, l, U2) {
+    if (x.leader) { const d = l.exp - this.l(x.leader).exp; return (d < 0 ? '−' + -d : '+' + d) + ' experience'; }
+    if (!x.size) return '+' + (this.pct(this.u(x.id, U2), U2) - this.pct(x)) + '% in battle';
+    const n = this.squads(x).length, k = this.within(x, this.range(x, l)); return 'Helps ' + (k === n ? pl(n, 'Squad') : k + ' of ' + pl(n, 'Squad'));
+  }
+  // Who may take an empty post in the field: anyone marching in the same party.
+  party(x) { return this.state.U.filter((y) => (y.away || y.field) && y.leader && y !== x && dist(y.at, x.at) === 0).map((y) => y.leader); }
+  fixed(x) { return x.away && (!!x.leader || !this.party(x).length); }
+  problems(U) {
+    const all = U || this.state.U;
+    return all.filter((x) => !x.leader && !x.away && (x.lost || (!x.parent && x.size))).concat(all.filter((x) => x.away && x.lost && !x.leader)).map((x) => ({ x, t: x.lost ? 'Lost its leader' : 'No leader' }))
+      .concat(all.filter((q) => { if (q.size || q.away) return false; const p = this.up(q, all).slice(1).find((y) => y.leader); return p && !this.up(q, all).slice(1, 4).some((y) => y.leader && this.reach(y, q, this.range(y)) === 1); }).map((x) => ({ x, t: 'Out of command range' })), all.filter((x) => x.leader && this.exposed(x, all)).map((x) => ({ x, t: 'Headquarters exposed' })));
+  }
+  // ---- chart
+  layout(U, fold) {
+    const at = {}, lines = []; let cx = 0;
+    const walk = (x, y) => { const ks = fold[x.id] ? [] : this.kids(x.id, U); let px;
+      if (ks.length) { const xs = ks.map((k) => walk(k, y + BH + GY)); px = (xs[0] + xs[xs.length - 1]) / 2; const my = y + BH + GY / 2 + 6, c = px + BW / 2;
+        lines.push([c, y + BH, 1, my - y - BH], [xs[0] + BW / 2, my, xs[xs.length - 1] - xs[0] + 1, 1]); xs.forEach((k) => lines.push([k + BW / 2, my, 1, y + BH + GY - my]));
+      } else { px = cx; cx += BW + GX; } at[x.id] = [px, y]; return px; };
+    U.filter((x) => !x.parent).forEach((x) => { walk(x, 0); cx += 20; });
+    return { at, lines, w: cx - 20 - GX, h: Math.max(...Object.values(at).map((p) => p[1])) + BH };
+  }
+  view(U, fold, id, zoom) {
+    const a = this.layout(U, fold), z = zoom || Math.min(1.15, (VW - 48) / a.w, (VH - 110) / a.h), p = a.at[id];
+    return zoom ? { z, px: Math.min(24, VW / 2 - (p[0] + BW / 2) * z), py: Math.min(40, VH * 0.6 - p[1] * z) } : { z, px: (VW - a.w * z) / 2, py: 40 };
+  }
+  go(id, extra) { const fold = { ...this.state.fold }; this.up(this.u(id)).slice(1).forEach((p) => { fold[p.id] = false; }); this.setState({ sel: id, fold, news: '', ...this.view(this.state.U, fold, id, Math.max(0.8, this.state.z)), ...extra }); }
+  zoomBy(f) { const z = Math.max(0.3, Math.min(1.6, this.state.z * f)), k = z / this.state.z; this.setState({ z, px: VW / 2 - (VW / 2 - this.state.px) * k, py: VH / 2 - (VH / 2 - this.state.py) * k }); }
+  // ---- actions
+  ask(o, id) { const d = { leader: null, unit: null, f: 'all', q: '', tree: {}, ...o }; if (id) this.go(id, { d }); else this.setState({ news: '', d }); }
+  settle(uid, lid, fill) {
+    const s = this.state, x = this.u(uid), from = this.held(lid), old = x.leader && this.l(x.leader), U = this.place(s.U, uid, lid, fill), who = this.l(lid);
+    let news = who.name + ' now leads ' + x.name + '.'; if (from && fill) news += ' ' + this.l(fill).name + ' leads ' + from.name + '.'; else if (old && fill !== old.id) news += ' ' + old.name + ' is in the pool.';
+    this.go(uid, { U, d: null, prob: -1, news });
+  }
+  send(x, to) {
+    const name = Object.keys(PLACES).find((p) => !dist(PLACES[p], to)) || null, far = dist(x.at, to);
+    this.setState({ move: null, over: null, prob: -1, U: this.state.U.map((y) => (y === x ? { ...y, away: false, station: name, field: !name, walk: far ? { to, name } : null } : y)), news: this.unit(x) + ' sets out' + (name ? ' for ' + name : '') + ', ' + pl(far, 'turn') + '.' });
+  }
+  station(x, whole, place) {
+    const ids = (whole ? this.below(x) : [x]).filter((y) => !y.away).map((y) => y.id), to = PLACES[place], far = Math.max(...ids.map((i) => dist(this.u(i).at, to)));
+    this.setState({ d: null, prob: -1, U: this.state.U.map((y) => (ids.includes(y.id) ? { ...y, station: place, field: false, walk: dist(y.at, to) ? { to, name: place } : null } : y)), news: (whole ? x.name : this.unit(x)) + (far ? ' sets out for ' + place + ', ' + pl(far, 'turn') + '.' : ' stands at ' + place + '.') });
+  }
+  advance() {
+    const s = this.state, turn = s.turn + 1, news = []; let L = s.L;
+    let U = s.U.map((x) => { x = x.shaken ? { ...x, shaken: false } : x; if (!x.walk) return x; const to = x.walk.to, at = around(x.at).sort((a, b) => dist(a, to) - dist(b, to))[0], there = dist(at, to) === 0; if (there && x.size) news.push(this.unit(x) + (x.walk.name ? ' has reached ' + x.walk.name + '.' : ' is in place.')); return { ...x, at, walk: there ? null : x.walk }; });
+    const hit = U.find((x) => x.size && x.leader && this.foe(x.at) <= 1 && this.exposed(x, U));
+    if (hit) { const dead = this.l(hit.leader); U = U.map((x) => (x.id === hit.id ? { ...x, leader: null, lost: true, soldiers: 0 } : x)); L = L.filter((x) => x !== dead); news.push('The enemy overran ' + this.unit(hit) + '. ' + dead.name + ' fell.'); }
+    else if (s.step === 0) {
+      const f = U.find((x) => x.leader && x.away && !x.size);
+      if (f) { const dead = this.l(f.leader); U = U.map((x) => (x.id === f.id ? { ...x, leader: null, lost: true, shaken: true } : x)); L = L.filter((x) => x !== dead); news.unshift(dead.name + ' fell leading ' + this.full(f) + '. The Squad is shaken for the rest of this battle.'); }
+    } else if (s.step === 2 && U.some((x) => x.away)) { U = U.map((x) => (x.away ? { ...x, away: false, walk: { to: PLACES[x.station], name: x.station } } : x)); news.push('The party is walking home.'); }
+    this.setState({ U, L, turn, step: s.step + 1, news: news.slice(0, 2).join(' ') || 'A quiet turn.', d: null, prob: -1 });
+  }
+  // ---- the one panel: a leader looking for a unit, a unit looking for a leader, a whole army being filled, or a headquarters looking for a camp
+  chip(on) { return 'white-space:nowrap;border-radius:14px;padding:4px 10px;font-size:12px;border:1px solid ' + (on ? '#efe3cd' : '#5c4a38') + ';background:' + (on ? '#4a3d2e' : 'transparent'); }
+  row(o) { return { isRow: true, lead: null, sym: null, face: null, who: '', whoSub: '', end: '', ...o, endStyle: 'font-size:12px;text-align:right;color:' + (o.good ? '#a5b878' : '#b09f85'), style: (o.inTree ? 'padding-left:' + (12 + 16 * o.inTree) + 'px;' : '') + (o.on ? 'background:#3a2e22;border-color:#efe3cd;' : '') + (o.off ? 'opacity:.6;cursor:default' : '') }; }
+  path(x) { return x.parent ? ' · ' + this.up(x).slice(1).map((p) => p.name).join(' · ') : ''; }
+  unitRow(x, l, d, set, depth) {
+    const off = x.away, cur = x.leader && this.l(x.leader), U2 = this.place(this.state.U, x.id, l.id, null);
+    return this.row({ sym: sym(x.size), name: x.name, sub: SIZE[x.size] + (x.size ? ' headquarters' : '') + (depth ? '' : this.path(x)) + (this.atHome(l, x) ? ' · at home' : ''), face: cur ? cur.face : null, who: cur ? cur.name : 'No leader', whoSub: cur ? CHIP[cur.kind] + ' · ' + cur.exp : '',
+      end: off ? 'Marching' : this.effect(x, l, U2), good: !off && this.help(U2) > this.help(this.state.U), off, on: d.unit === x.id, inTree: depth, pick: () => { if (!off) set({ unit: x.id, fill: undefined, all: false }); } });
+  }
+  panel() {
+    const d = this.state.d, none = { open: false, lines: [], chips: [], fills: [] }; if (!d) return none;
+    const s = this.state, set = (o) => this.setState({ d: { ...d, ...o } }), close = () => this.setState({ d: null }), q = (d.q || '').trim().toLowerCase(), lines = [], cap = (label, count) => lines.push({ isCap: true, label, count });
+    if (d.mode === 'fill') {
+      const top = this.u(d.unit), left = d.left; cap('LEADERS TO PLACE', d.moves.length);
+      let U2 = s.U; d.moves.forEach(([uid, lid]) => { const l = this.l(lid), x = this.u(uid), U1 = U2; U2 = this.place(U2, uid, lid, null); const e = x.size ? this.effect(x, l, U2) : '+' + (this.pct(this.u(uid, U2), U2) - this.pct(this.u(uid, U1), U1)) + '% in battle';
+        lines.push(this.row({ sym: sym(x.size), name: x.name, sub: SIZE[x.size] + (x.size ? ' headquarters' : '') + this.path(x), face: l.face, who: l.name, whoSub: 'Military · ' + l.exp, end: e, good: true, pick: () => {} })); });
+      return { ...none, open: true, title: 'Fill empty posts in ' + top.name, sub: 'Your most experienced free Military Leaders, headquarters first', lines, close, result: left ? pl(left, 'post') + (left === 1 ? ' stays' : ' stay') + ' empty.' : 'Every post has a leader.', warn: '', go: 'Place ' + pl(d.moves.length, 'leader'), apply: () => this.setState({ U: U2, d: null, prob: -1, news: pl(d.moves.length, 'leader') + ' placed in ' + top.name + '.' }) };
+    }
+    if (d.mode === 'station') {
+      const x = this.u(d.unit), whole = d.f === 'whole', r = x.size ? this.range(x) : 0, up = this.up(x).slice(1).filter((y) => y.leader), n = this.squads(x).length;
+      const score = (p) => (whole ? up.filter((y) => this.word(y.at, PLACES[p]) <= this.range(y)).length : x.size ? this.within(x, r, PLACES[p]) : up.filter((y) => this.word(y.at, PLACES[p]) <= this.range(y)).length);
+      const list = this.camps().filter((p) => p.toLowerCase().includes(q)).sort((a, b) => score(b) - score(a) || dist(x.at, PLACES[a]) - dist(x.at, PLACES[b])); cap('YOUR CAMPS', list.length);
+      const best = Math.max(...list.map(score));
+      list.forEach((p) => { const dd = dist(x.at, PLACES[p]), here = x.station === p && !x.walk; lines.push(this.row({ name: p, sub: (here ? 'Stands here now' : dd ? pl(dd, 'turn') + ' away' : 'Here') + (x.size && !whole && this.foe(PLACES[p]) <= ENEMY_NEAR ? ' · enemy ' + pl(this.foe(PLACES[p]), 'hex') + ' away' : ''), end: x.size && !whole ? score(p) + ' of ' + pl(n, 'Squad') + ' in range' : up.length ? 'In range of ' + score(p) + ' of ' + pl(up.length, 'headquarter').replace(/headquarters?$/, 'headquarters') : '', good: score(p) === best && best > 0, on: d.leader === p, off: here && !whole, pick: () => { if (!(here && !whole)) set({ leader: p }); } })); });
+      return { ...none, open: true, title: 'Where should ' + (whole ? x.name : this.unit(x)) + ' stand?', sub: x.size ? 'Command range: ' + this.hexes(r).toLowerCase() : 'A Squad defends the camp it stands at', search: 'Find a camp', q: d.q, setQ: (e) => set({ q: e.target.value }), chips: x.size ? [['all', 'Headquarters only'], ['whole', 'The whole ' + SIZE[x.size]]].map(([k, label]) => ({ label, style: this.chip(d.f === k), pick: () => set({ f: k }) })) : [], lines, close, result: d.leader ? (x.size && !whole ? 'Its Squads stay where they are.' : '') : 'Pick a camp.', warn: '', go: d.leader ? 'Station at ' + d.leader : '', apply: () => this.station(x, whole, d.leader) };
+    }
+    const byLeader = d.mode === 'leader', l = d.leader && this.l(d.leader), x = d.unit && this.u(d.unit), from = l && this.held(l.id);
+    let chips, title, sub;
+    if (byLeader) {
+      const can = s.U.filter((y) => y !== from), hit = (y) => (d.f === 'all' || y.size === d.f) && (!q || this.full(y).toLowerCase().includes(q) || (y.leader && this.l(y.leader).name.toLowerCase().includes(q)));
+      title = 'Where should ' + l.name + ' lead?'; sub = KINDS[l.kind] + ' · experience ' + l.exp + (this.plus(l) ? ' · adds ' + this.plus(l) + ' to command range' : '') + (l.home ? ' · from ' + this.full(this.u(l.home)) : '') + (from ? ' · leads ' + from.name + ' now' : '');
+      chips = [['all', 'All ' + can.length]].concat([7, 6, 5, 4, 3, 2, 1, 0].filter((k) => can.some((y) => y.size === k)).map((k) => [k, MANY[k] + ' ' + can.filter((y) => y.size === k).length]));
+      if (q || d.f !== 'all') { const f = can.filter(hit); cap(f.length ? 'FOUND' : 'NOTHING BY THAT NAME', f.length || ''); f.forEach((y) => lines.push(this.unitRow(y, l, d, set))); }
+      else {
+        const h0 = this.help(s.U), best = can.filter((y) => !y.away).map((y) => [this.help(this.place(s.U, y.id, l.id, null)) - h0, y]).filter((b) => b[0] > 0).sort((a, b) => b[0] - a[0]).slice(0, can.length > 9 ? 5 : 2);
+        if (best.length) { cap('WHERE THEY WOULD HELP MOST', best.length); best.forEach((b) => lines.push(this.unitRow(b[1], l, d, set))); }
+        const roots = s.U.filter((y) => !y.parent); cap('EVERY ARMY', roots.length);
+        roots.forEach((r) => { const on = d.tree[r.id] === undefined ? roots.length === 1 : d.tree[r.id]; lines.push({ isGroup: true, on, arrow: on ? '▾' : '▸', name: r.name, count: SIZE[r.size] + ' · ' + pl(this.squads(r).length, 'Squad'), pick: () => set({ tree: { ...d.tree, [r.id]: !on } }) }); if (on) this.below(r).filter((y) => y !== from).forEach((y) => lines.push(this.unitRow(y, l, d, set, this.up(y).length))); });
+      }
+    } else {
+      const field = x.away, near = field ? this.party(x) : [], cur = x.leader && this.l(x.leader);
+      title = 'Who leads ' + x.name + '?'; sub = field ? 'In the field: only leaders marching with them can take over' : cur ? cur.name + ' leads now and would go to the pool' : 'No leader now';
+      const all = s.L.filter((y) => y.id !== x.leader && (!field || near.includes(y.id))), ok = (y) => (d.f === 'all' || y.kind === d.f) && (!q || y.name.toLowerCase().includes(q)), under = this.below(x).slice(1).map((y) => y.leader), sort = (a, b) => (b.kind === 'military') - (a.kind === 'military') || b.exp - a.exp;
+      chips = [['all', 'All ' + all.length]].concat(Object.keys(KINDS).filter((k) => all.some((y) => y.kind === k)).map((k) => [k, CHIP[k] + ' ' + all.filter((y) => y.kind === k).length]));
+      const groups = field ? [['MARCHING WITH THEM', all]] : [['IN THE POOL', all.filter((y) => !this.held(y.id))], ['LEADING ITS UNITS', all.filter((y) => under.includes(y.id))], ['LEADING ELSEWHERE', all.filter((y) => this.held(y.id) && !under.includes(y.id))]];
+      groups.forEach(([n, g]) => { g = g.filter(ok).sort(sort); if (!g.length) return; cap(n, g.length);
+        g.forEach((y) => { const h = this.held(y.id), off = !field && h && h.away; lines.push(this.row({ lead: y.face, name: y.name, sub: KINDS[y.kind], who: h ? 'Leads ' + h.name : 'In the pool', whoSub: (y.home ? 'From ' + this.full(this.u(y.home)) : 'From a band') + (this.atHome(y, x) ? ' · at home' : ''), end: off ? 'Marching' : 'Experience ' + y.exp + (x.size ? ' · range ' + this.hexes(this.range(x, y)).toLowerCase() : ''), off, on: d.leader === y.id, pick: () => { if (!off) set({ leader: y.id, fill: undefined, all: false }); } })); }); });
+      if (!lines.length) cap('NOBODY BY THAT NAME', '');
+    }
+    const base = { ...none, open: true, face: byLeader ? l.face : null, title, sub, search: byLeader ? 'Find a unit or its leader' : 'Find a leader', q: d.q || '', setQ: (e) => set({ q: e.target.value }), chips: chips.map(([k, label]) => ({ label, style: this.chip(d.f === k), pick: () => set({ f: k }) })), lines, close };
+    if (!l || !x) return { ...base, result: byLeader ? 'Pick a unit.' : 'Pick a leader.' };
+    let F = {}, fill = null;
+    if (from) {
+      const list = from.away ? [] : this.free().concat(x.leader ? [this.l(x.leader)] : []).sort((a, b) => (b.kind === 'military') - (a.kind === 'military') || b.exp - a.exp); fill = d.fill === undefined ? null : d.fill;
+      const show = d.all ? list : list.slice(0, 3), st = (on) => 'display:flex;align-items:center;gap:8px;width:' + (d.all ? 212 : 157) + 'px;box-sizing:border-box;padding:6px 8px;border-radius:5px;background:' + (on ? '#4a3d2e' : '#221b15') + ';border:1px solid ' + (on ? '#efe3cd' : '#5c4a38');
+      F = { fillTitle: 'Who leads ' + from.name + ' in ' + l.name + '’s place?', fills: [{ name: 'Nobody yet', sub: from.away ? 'Until they are home' : 'No leader', face: null, on: !fill, style: st(!fill), pick: () => set({ fill: null }) }].concat(show.map((y) => ({ name: y.name, face: y.face, sub: CHIP[y.kind] + ' ' + y.exp + (this.atHome(y, from) ? ' · home' : ''), on: fill === y.id, style: st(fill === y.id), pick: () => set({ fill: y.id }) }))), more: list.length > 3 ? (d.all ? 'Show the best 3' : 'All ' + list.length + ' in the pool…') : '', toggleMore: () => set({ all: !d.all }) };
+    }
+    const U2 = this.place(s.U, x.id, l.id, fill), old = x.leader && this.l(x.leader), r = this.range(x, l), n = this.squads(x).length, k = this.within(x, r);
+    return { ...base, ...F, result: (x.size ? 'Command range ' + this.hexes(r).toLowerCase() + ': ' + (k === n ? 'all ' + pl(n, 'Squad') : k + ' of ' + pl(n, 'Squad')) + ' in range.' : '+' + this.pct(this.u(x.id, U2), U2) + '% in battle.') + (old && fill !== old.id ? ' ' + old.name + ' goes to the pool.' : ''), warn: '', go: 'Put ' + l.name + ' in charge', apply: () => this.settle(x.id, l.id, fill) };
+  }
+  openFill(id) {
+    const F = this.free().filter((x) => x.kind === 'military'), empty = this.below(this.u(id)).filter((x) => !x.leader && !x.away).sort((a, b) => b.size - a.size);
+    this.setState({ news: '', d: { mode: 'fill', unit: id, moves: empty.slice(0, F.length).map((x, i) => [x.id, F[i].id]), left: Math.max(0, empty.length - F.length) } });
+  }
+  camps() { return { guard: ['Pinewold', 'Thornbury'], city: ['Rushford', 'Oakmere', 'Millstone', 'Pinewold', 'Thornbury'] }[this.state.key] || Object.keys(PLACES); }
+  spot(x) { return x.away ? 'Marching' : x.walk ? (x.walk.name ? 'Walking to ' + x.walk.name : 'On the move') + ' · ' + pl(dist(x.at, x.walk.to), 'turn') : x.field ? 'In the field' : x.station; }
+  detail() {
+    const s = this.state, x = this.u(s.move || s.sel), l = x.leader && this.l(x.leader), Q = this.squads(x), F = this.free().filter((y) => y.kind === 'military').length, empty = this.below(x).filter((y) => !y.leader && !y.away).length, hq = x.size > 0, r = l && hq ? this.range(x) : 0;
+    const got = l && hq ? Q.map((q) => this.reach(x, q, r)) : [], n1 = got.filter((g) => g === 1).length, n2 = got.filter((g) => g > 0 && g < 1).length, n0 = got.length - n1 - n2;
+    const seg = (n, c, line) => ({ style: 'height:9px;border-radius:2px;box-sizing:border-box;flex:' + n + ';background:' + c + ';border:1px solid ' + line + ';display:' + (n ? 'block' : 'none') });
+    const chain = this.up(x).filter((y) => y.leader), gives = chain.map((y) => this.give(y, x)), top = Math.max(1, ...gives), total = this.pct(x), party = x.away && !l ? this.party(x).length : 0;
+    return {
+      sym: sym(x.size), name: x.name, sub: SIZE[x.size] + this.path(x), box: 'border:1px solid ' + (x.lost && !l ? '#a07a35' : '#46372a') + ';border-radius:6px;padding:10px;display:flex;flex-direction:column;gap:10px',
+      face: l && l.face, leader: l ? l.name : 'No leader', leaderSub: l ? KINDS[l.kind] + ' · experience ' + l.exp + (this.atHome(l, x) ? ' · at home' : '') : hq ? 'Gives no help until it has one' : 'No help of its own',
+      canChoose: !this.fixed(x), verb: l ? 'Change…' : 'Choose…', choose: () => this.ask({ mode: 'unit', unit: x.id }), note: x.shaken ? 'Shaken: lost its leader in this battle.' : x.away && l ? 'Marching. Can be changed when they are home.' : x.away && !party ? 'Nobody else marching can take over.' : '',
+      canFree: !!l && !x.away, free: () => this.setState({ U: s.U.map((y) => (y === x ? { ...y, leader: null } : y)), prob: -1, news: l.name + ' is in the pool.' }),
+      placeCap: hq ? 'HEADQUARTERS' : x.away || x.walk ? 'ON THE MOVE' : 'STATIONED AT', where: this.spot(x), staff: hq ? 'A leader’s post and ' + pl(x.soldiers, 'person').replace('persons', 'people') : '', danger: hq && this.foe(x.at) <= ENEMY_NEAR ? 'Enemy ' + pl(this.foe(x.at), 'hex') + ' away' + (this.exposed(x) ? ', and no Squad here to guard it' : '') : '', canMove: hq && !(x.away && !l), move: () => this.setState({ scr: 'map', move: x.id, over: null, news: '', d: null }), canStation: !x.away, station: () => this.ask({ mode: 'station', unit: x.id }),
+      isHq: hq && !!l, range: r === Infinity ? 'Everywhere' : r, rangeUnit: r === Infinity ? 'in command range' : 'hexes command range', rangeWhy: SIZE[x.size] + ' ' + RANGE[x.size] + (l && this.plus(l) ? ' · ' + l.name + ' +' + this.plus(l) : '') + (r === Infinity ? ' · by satellites' : (this.how()[2] !== 1 ? ' · ' + this.how()[1] + ' ×' + this.how()[2] : '') + (this.how()[3] < 1 ? ' · road hexes count half' : '')),
+      segs: [seg(n1, '#cdb48b', '#cdb48b'), seg(n2, '#6b5a40', '#cdb48b'), seg(n0, 'transparent', '#e0a63c')], segText: [n1 + ' in range', n2 ? n2 + ' further out, less help' : '', n0 ? n0 + ' too far' : ''].filter(Boolean).join(' · '),
+      isSquad: !hq, total: '+' + total + '%', helpers: chain.map((y, i) => { const dd = this.word(y.at, x.at), rr = this.range(y); return { sym: sym(y.size), name: this.l(y.leader).name, pc: '+' + Math.round(gives[i]) + '%', sub: y === x ? 'Leads this Squad' : y.name + ' · ' + (dist(y.at, x.at) ? pl(dist(y.at, x.at), 'hex') : 'same hex') + (dd > rr ? ', out of range' : ''), subStyle: 'display:block;font-size:11px;' + ell + 'color:' + (dd > rr && y !== x ? '#e0a63c' : '#b09f85'), bar: 'display:block;height:5px;margin-top:3px;border-radius:2px;background:#cdb48b;width:' + Math.max(2, Math.round(gives[i] / top * 100)) + '%', pick: () => this.go(y.id) }; }), noHelp: !hq && !chain.length ? 'No leader helps it yet.' : '',
+      soldiers: Q.reduce((t, q) => t + q.soldiers, 0), soldierSub: hq ? 'soldiers · ' + this.below(x).filter((y) => y.size).reduce((t, y) => t + y.soldiers, 0) + ' at headquarters' : 'soldiers',
+      canFill: hq && empty > 0 && F > 0, fill: () => this.openFill(x.id),
+      swap: s.scr === 'army' ? 'Show on the map' : 'Order of battle', doSwap: () => (s.scr === 'army' ? this.setState({ scr: 'map', news: '' }) : this.go(x.id, { scr: 'army' })),
+      hasReports: hq, repCount: hq ? pl(this.kids(x.id).length, SIZE[x.size - 1]) : '', reports: hq ? this.kids(x.id).map((k) => ({ sym: sym(k.size), name: k.name, sub: k.leader ? this.l(k.leader).name + ' · ' + this.l(k.leader).exp : 'No leader', face: k.leader && this.l(k.leader).face, pick: () => this.go(k.id) })) : []
+    };
+  }
+  // ---- the map
+  map() {
+    const s = this.state, x = this.u(s.move || s.sel), chain = new Set(this.below(x).concat(this.up(x)).map((y) => y.id)), stacks = {}; s.U.forEach((y) => { const k = y.at.join(); (stacks[k] = stacks[k] || []).push(y); });
+    let o = ''; const l = x.leader && this.l(x.leader), mine = x.size ? this.squads(x) : [];
+    const rd = this.how()[3] < 1; if (rd) { o += `<path d="${ROADS.lines.map((l) => 'M' + l.map((p) => hx(...p).join(' ')).join('L')).join('')}" stroke="#c9ad7a" stroke-width="${Math.max(3, HW / 10)}" stroke-linecap="round" stroke-linejoin="round"/>`; }
+    const at = s.move && s.over ? s.over : x.at, thin = HW / 50;
+    if (x.size && (l || s.move)) { const r = this.range(x), w = words(at, this.how()[3]);
+      if (r !== Infinity) o += `<path d="${cells(w, r).map(hex).join('')}" fill="#f4ead7" fill-opacity=".13"/><path d="${rim(w, r)}" stroke="#f4ead7" stroke-width="3.2" stroke-linecap="round"/><path d="${rim(w, r * 2 - 0.5)}" stroke="#f4ead7" stroke-width="2" stroke-dasharray="7 7" opacity=".7"/>`;
+      mine.forEach((q) => { if (w[q.at.join()] > r) o += `<path d="${hex(q.at)}" fill="none" stroke="#e0a63c" stroke-width="${1 + 2.2 * thin}"/>`; }); }
+    if (s.move && s.over) o += `<path d="M${hx(...x.at).join(' ')}L${hx(...s.over).join(' ')}" stroke="#fff" stroke-width="2.4" stroke-dasharray="3 6"/><path d="${hex(s.over)}" stroke="#fff" stroke-width="3" fill="#fff" fill-opacity=".25"/>`;
+    if (!x.size) this.up(x).slice(1).filter((y) => y.leader && dist(y.at, x.at)).forEach((y) => { const a = hx(...y.at), b = hx(...x.at), g = this.reach(y, x, this.range(y)); o += `<path d="M${a.join(' ')}L${b.join(' ')}" stroke="${g === 1 ? '#f4ead7' : '#e0a63c'}" stroke-width="2.4" ${g === 1 ? '' : 'stroke-dasharray="6 7"'}/>`; });
+    o += `<path d="${hex(x.at)}" fill="none" stroke="#fff" stroke-width="2.4"/>`;
+    const abs = (l0, t, w, h) => 'position:absolute;left:' + (l0 - w / 2) + 'px;top:' + t + 'px;width:' + w + 'px;height:' + h + 'px;', marks = [], camps = [];
+    const show = (list, cx, ty) => { list = list.slice().sort((a, b) => b.size - a.size); const i = list.findIndex((y) => y.id === s.sel), t = list[Math.max(0, i)], n = list.length; marks.push({ src: sym(t.size), label: this.full(t), style: abs(cx, ty, 42, 46) + (list.some((y) => chain.has(y.id)) ? '' : 'opacity:.5;'), img: 'width:42px;height:46px;display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7))' + (i >= 0 ? ' drop-shadow(0 0 3px #fff)' : ''), badge: n > 1 ? n : '', badgeStyle: 'position:absolute;right:-7px;bottom:7px;min-width:16px;height:16px;box-sizing:border-box;padding:0 3px;border-radius:8px;background:#17120e;border:1px solid #efe3cd;font-size:10px;line-height:14px;text-align:center;display:' + (n > 1 ? 'block' : 'none'), pick: () => this.setState({ sel: list[(i + 1) % n].id, news: '', prob: -1 }) }); };
+    this.camps().forEach((p) => { const at = PLACES[p], [cx, cy] = hx(...at), here = (stacks[at.join()] || []).filter((y) => !y.away && !y.walk && !y.field); camps.push({ name: p, dot: abs(cx, cy + 1, HW > 30 ? 18 : 12, HW > 30 ? 18 : 12) + 'border-radius:50%;background:#e5d3ad;border:3px solid #3d9be0;box-sizing:border-box', pill: abs(cx, cy + (HW > 30 ? 22 : 15), HW > 30 ? 96 : 76, 18) + 'text-align:center;font-size:11px;line-height:18px;border-radius:9px;background:rgba(23,18,14,.82)' }); if (here.length) show(here, cx, cy - 45); });
+    Object.keys(stacks).forEach((k) => { const g = stacks[k].filter((y) => y.away || y.walk || y.field); if (g.length) { const [cx, cy] = hx(...k.split(',').map(Number)); show(g, cx, cy - 23); } });
+    s.foes.forEach((f) => { const [cx, cy] = hx(...f); marks.push({ src: FOE, label: 'Enemy army', style: abs(cx, cy - 23, 42, 46), img: 'width:42px;height:46px;display:block;cursor:default;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7))', badge: '', badgeStyle: 'display:none', pick: () => {} }); });
+    return { aim: 'position:absolute;inset:0;cursor:crosshair;display:' + (s.move ? 'block' : 'none'), ground: 'position:absolute;inset:0;background:#2c3627 url("' + GROUND + '") 0 0 no-repeat', over: 'position:absolute;inset:0;pointer-events:none;background:url("' + uri(`<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="900" fill="none">${o}</svg>`) + '") 0 0 no-repeat', camps, marks };
+  }
+  aim() {
+    const s = this.state, x = s.move && this.u(s.move), hexAt = (e) => { const n = e.nativeEvent || e, X = n.offsetX, Y = n.offsetY, r0 = Math.round((Y - HR) / (HR * 1.5)); let best = null, bd = 1e9; for (let r = r0 - 1; r <= r0 + 1; r++) { const c0 = Math.round((X - HW / 2 - (r & 1 ? HW / 2 : 0)) / HW); for (let c = c0 - 1; c <= c0 + 1; c++) { const [a, b] = hx(c, r), d = Math.hypot(a - X, b - Y); if (d < bd) { bd = d; best = [c, r]; } } } return inside(best) && !water(...best) ? best : null; };
+    if (!x) return { aiming: false, aimTitle: '', aimText: '', aimWarn: '', aimMove: () => {}, aimPick: () => {}, aimStop: () => {} };
+    const o = s.over, n = this.squads(x).length, r = this.range(x), foe = o ? this.foe(o) : 99;
+    return { aiming: true, aimTitle: 'Where should ' + this.unit(x) + ' go?', aimText: o ? pl(dist(x.at, o), 'turn') + ' away · ' + this.within(x, r, o) + ' of ' + pl(n, 'Squad') + ' in range' : 'Pick any hex. Its Squads stay where they are.', aimWarn: foe <= ENEMY_NEAR ? (foe ? 'Enemy ' + pl(foe, 'hex') + ' away' : 'The enemy stands there') : '',
+      aimMove: (e) => { const h = hexAt(e); if ((h || []).join() !== (s.over || []).join()) this.setState({ over: h }); }, aimPick: (e) => { const h = hexAt(e); if (h && dist(h, x.at) && this.foe(h)) this.send(x, h); }, aimStop: () => this.setState({ move: null, over: null }) };
+  }
+  renderVals() {
+    const s = this.state, a = this.layout(s.U, s.fold), P = this.problems(), sel = this.u(s.sel), under = sel.size && sel.leader ? this.squads(sel).map((q) => q.id) : [], px = (b) => 'position:absolute;left:' + b[0] + 'px;top:' + b[1] + 'px;';
+    const step = (n) => { const i = ((s.prob < 0 ? (n > 0 ? -1 : 0) : s.prob) + n + P.length) % P.length; this.go(P[i].x.id, { prob: i, d: null }); };
+    const fr = s.fresh && this.l(s.fresh), F = this.free(), onMap = s.scr === 'map';
+    const orb = P.filter((p) => p.t !== 'Out of command range').slice(0, 3).map((p) => { if (p.t === 'Headquarters exposed') return { title: this.unit(p.x), sub: 'Enemy ' + pl(this.foe(p.x.at), 'hex') + ' away, no Squad to guard it', label: 'Move…', act: () => this.setState({ sel: p.x.id, scr: 'map', move: p.x.id, over: null, d: null, news: '' }) }; const stuck = p.x.away && !this.party(p.x).length; return { title: p.x.name + (p.x.lost ? ' lost its leader' : ' has no leader'), sub: p.x.lost ? this.up(p.x).slice(1).map((y) => y.name).join(' · ') || SIZE[p.x.size] : 'It gives its Squads no help', label: stuck ? 'Show' : 'Choose…', act: () => (stuck ? this.go(p.x.id) : this.ask({ mode: 'unit', unit: p.x.id }, p.x.id)) }; }).concat(fr && !this.held(fr.id) ? [{ title: fr.name + ', ' + KINDS[fr.kind], sub: 'Has risen in ' + this.full(this.u(fr.home)), label: 'Assign…', act: () => this.ask({ mode: 'leader', leader: fr.id }) }] : []);
+    return {
+      scenarios: [['guard', 'First Military Leader'], ['city', 'A city and a tribe'], ['nation', 'A nation: 35 Squads'], ['army', 'An Army: every level, 128 Squads']].map(([k, label]) => ({ label, style: 'font:inherit;cursor:pointer;padding:4px 10px;border-radius:4px;border:1px solid #777;background:' + (s.key === k ? '#333' : '#fff') + ';color:' + (s.key === k ? '#fff' : '#222'), pick: () => { const n = this.load(k); this.setState(n); } })),
+      hint: { guard: 'Try: Assign… Harn Oakfist to the guard’s headquarters, then Show on the map.', city: 'Try: Show on the map, then Move… the headquarters to any hex. Put it beside the enemy with no Squad and press Advance ▸. Then switch how word travels.', nation: 'Try: Show on the map and click the units. The range runs further along roads. Switch how word travels and watch it change.', army: 'Try: Show on the map and click units of different levels. Switch how word travels.' }[s.key],
+      isArmy: !onMap, isMap: onMap, word: Object.keys(WORD).map((k) => ({ label: WORD[k][0], style: 'font:inherit;cursor:pointer;padding:4px 10px;border-radius:4px;border:1px solid #777;background:' + (s.word === k ? '#333' : '#fff') + ';color:' + (s.word === k ? '#fff' : '#222'), pick: () => this.setState({ word: k, prob: -1 }) })),
+      ...this.aim(), m: onMap ? this.map() : { aim: 'display:none', ground: '', over: 'display:none', camps: [], marks: [] },
+      stats: [[s.U.reduce((t, x) => t + (x.size ? 0 : x.soldiers), 0), 'soldiers'], [s.U.reduce((t, x) => t + (x.size ? x.soldiers : 0), 0), 'at headquarters'], [s.U.filter((x) => x.away && !x.size).length, 'Squads marching'], [s.U.filter((x) => x.leader).length, 'leaders in the army'], [F.filter((x) => x.kind === 'military').length, 'Military Leaders free']].map(([n, label]) => ({ n, label })),
+      hasProb: P.length > 0, probText: s.prob >= 0 && P[s.prob] ? (s.prob + 1) + ' of ' + P.length + ' · ' + P[s.prob].t : P.length === 1 ? P[0].t : P.length + ' leader problems', probNext: () => step(1), probPrev: () => step(-1),
+      chart: 'position:absolute;left:0;top:0;transform-origin:0 0;transform:translate(' + s.px + 'px,' + s.py + 'px) scale(' + s.z + ')', lines: a.lines.map((b) => ({ style: px(b) + 'width:' + b[2] + 'px;height:' + b[3] + 'px;background:#5c4a38' })),
+      boxes: s.U.filter((x) => a.at[x.id]).map((x) => { const l = x.leader && this.l(x.leader), on = x.id === s.sel, bad = P.find((p) => p.x === x), inside = s.fold[x.id] && P.some((p) => p.x !== x && this.up(p.x).includes(x)), got = under.includes(x.id) ? this.reach(sel, x, this.range(sel)) : -1, pc = !x.size ? this.pct(x) : 0;
+        const tail = got >= 0 && got < 1 ? 'Out of range' : x.away ? 'marching' : x.walk ? 'walking' : '';
+        return { sym: sym(x.size), name: x.name, on, face: l ? l.face : null, empty: !l, sub: tail === 'Out of range' && !l ? tail : [bad && bad.t !== 'Out of command range' ? (bad.t === 'Headquarters exposed' ? 'Exposed' : bad.t) : l ? l.name : 'No leader', !x.size && !tail && pc ? '+' + pc + '%' : '', tail].filter(Boolean).join(' · '), subStyle: 'display:block;font-size:11px;' + ell + 'color:' + (bad || (got >= 0 && got < 1) ? '#e0a63c' : '#b09f85'),
+          style: px(a.at[x.id]) + 'width:' + BW + 'px;height:' + BH + 'px', btn: 'width:100%;height:100%;box-sizing:border-box;padding:6px 8px;display:flex;align-items:center;gap:8px;border-radius:4px;background:' + (got === 1 && !on ? '#33291f' : '#241c15') + ';border:' + (on ? '2px solid #efe3cd' : '1px solid ' + (got === 1 ? '#cdb48b' : bad || got >= 0 ? '#a07a35' : '#46372a')),
+          pick: () => this.setState({ sel: x.id, news: '' }), canFold: x.size > 0, foldText: s.fold[x.id] ? '▸ ' + this.kids(x.id).length + (inside ? ' ⚠' : '') : '▾', foldStyle: 'position:absolute;left:50%;top:' + (BH - 5) + 'px;transform:translateX(-50%);z-index:1;font-size:11px;padding:1px 7px;border-radius:4px;background:#221b15;border:1px solid #5c4a38;white-space:nowrap;color:' + (inside ? '#e0a63c' : '#b09f85'), fold: () => this.setState({ fold: { ...s.fold, [x.id]: !s.fold[x.id] } }) }; }),
+      panStart: (e) => { this.drag = [e.clientX, e.clientY, s.px, s.py]; }, panMove: (e) => { if (this.drag) this.setState({ px: this.drag[2] + e.clientX - this.drag[0], py: this.drag[3] + e.clientY - this.drag[1] }); }, panEnd: () => { this.drag = null; },
+      zoomIn: () => this.zoomBy(1.2), zoomOut: () => this.zoomBy(1 / 1.2), fit: () => this.setState(this.view(s.U, s.fold, s.sel, 0)), toSel: () => this.go(s.sel),
+      u: this.detail(), d: this.panel(), orb, orbCount: pl(orb.length, 'item'), turn: s.turn, advance: () => this.advance(), news: s.news, newsStyle: 'position:absolute;left:' + (onMap ? 390 : 40) + 'px;bottom:32px;max-width:640px;background:#221b15;border:1px solid #a08d6d;border-radius:6px;padding:10px 14px;display:' + (s.news && !s.d ? 'block' : 'none')
+    };
+  }
+}
+</script>
+</body>
+</html>

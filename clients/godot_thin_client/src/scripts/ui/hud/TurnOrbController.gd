@@ -33,6 +33,8 @@ signal focus_requested(x: int, y: int, kind: String, subject: int)
 # receiving band's Dealings tab forward (`BandPanelController.focus_dealings`). The row is
 # non-locating, so it reaches this controller through `panel_requested`, not a map jump.
 signal dealings_focus_requested(band_id: int)
+## A leader row's `Choose…` / `See` (#956): `LeaderController` knows what its subject is.
+signal leader_row_requested(kind: String, subject: int)
 ## A gates row's `Open ▸`: that camp's gates card is wanted (relayed by `HudLayer` to the camp story).
 signal gates_focus_requested(band_id: int)
 ## An answered CAMP row's `Change ▸` (`surface_id`, `subject`): relayed to `HudLayer`, which hands it to the camp story.
@@ -77,6 +79,8 @@ var _knowledge_attention: Array = []
 ## half because `Main` ingests that stream AFTER `update_band_alerts`, so the rows exist only once
 ## `HudLayer.ingest_command_events` has run; pushed from there, they land the frame they arrive.
 var _event_attention: Array = []
+## The leaders half: one row per tribe or city whose leader only stands in (`LeaderController.needed_rows`).
+var _leader_attention: Array = []
 ## The OUTFITTING half (issue #629) — its own half for `_knowledge_attention`'s reason: it is produced
 ## by a cluster whose ingest is not this controller's, so a snapshot that moves a window without
 ## moving the band alerts must still be able to replace it alone. **It carries ONE ROW PER BAND with
@@ -283,6 +287,12 @@ func set_band_attention(attention: Array) -> void:
 
 ## Store the EVENT half (hand-offs, gatherings) and push the whole registry. Guarded on
 ## equality like the other event-sized halves: it is empty on most frames.
+func set_leader_attention(rows: Array) -> void:
+	if _leader_attention == rows:
+		return
+	_leader_attention = rows
+	_push_attention()
+
 func set_event_attention(attention: Array) -> void:
 	if _event_attention == attention:
 		return
@@ -362,6 +372,7 @@ func _push_attention() -> void:
 		return
 	var attention: Array = _band_attention.duplicate(true)
 	attention.append_array(_event_attention)
+	attention.append_array(_leader_attention)
 	attention.append_array(_knowledge_attention)
 	attention.append_array(_loadout_attention)
 	attention.append_array(_dealing_attention)
@@ -600,6 +611,9 @@ func _on_turn_orb_panel_requested(kind: String, subject: int) -> void:
 		return
 	if HudAttentionVocab.is_waiting_kind(kind):
 		_stage.bring_forward(HudAttentionVocab.waiting_surface(kind))
+		return
+	if HudLeaderVocab.ORB_KINDS.has(kind):
+		leader_row_requested.emit(kind, subject)
 		return
 	if kind == HudDealingsVocab.ATTENTION_KIND_DEALING:
 		# The row's own band, carried as its panel subject: the dealing is addressed to ONE band and

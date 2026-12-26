@@ -46,6 +46,7 @@ const LEADER_CHIEF: u8 = 1;
 const LEADER_COUNCIL: u8 = 2;
 /// `SightedArmyState::kind` of a recon party (the other kind is `"army"`).
 const SIGHTED_SCOUTS: &str = "scouts";
+const SIGHTED_HEADQUARTERS: &str = "headquarters";
 /// The crew rows that keep a tile-kind / band-kind improvement (`core_sim` `TILE_ROLE_KEY` /
 /// `BAND_ROLE_KEY`).
 const ROLE_TILE: &str = "tile";
@@ -228,6 +229,8 @@ fn faction_lines(view: &SeatView, seat: u32, row: &ScoreRow) -> Vec<String> {
             "{} sighted: {people} {} ({} to {} people) at {},{}",
             if army.kind == SIGHTED_SCOUTS {
                 "Scouts"
+            } else if army.kind == SIGHTED_HEADQUARTERS {
+                "Headquarters"
             } else {
                 "Army"
             },

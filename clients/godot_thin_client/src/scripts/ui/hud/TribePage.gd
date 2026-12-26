@@ -25,6 +25,8 @@ var on_scout: Callable = Callable()
 var on_levy: Callable = Callable()
 ## `Callable(work: Dictionary)` — stop one shared work.
 var on_stop: Callable = Callable()
+## `Callable() -> Array[Control]` — this government's leader block and NEXT LEADER bar (#956).
+var leader_blocks: Callable = Callable()
 ## `Callable(band) -> Control` — the band's rows exactly as the Band panel builds them.
 var build_rows: Callable = Callable()
 ## `Callable(branch) -> String`, `Callable(x, y, branch, target_rung) -> String`.
@@ -220,6 +222,12 @@ func build_band_zone() -> VBoxContainer:
 		var failing := _build_failing_line()
 		if failing != null:
 			col.add_child(failing)
+	if leader_blocks.is_valid():
+		var blocks: Array[Control] = leader_blocks.call()
+		if not blocks.is_empty():
+			FlowColumns.keep_with_next(blocks[0])
+		for block in blocks:
+			col.add_child(block)
 	var toward := build_settlement_block(
 		TribeRoster.address_band(members).get(HudTribeVocab.KEY_SETTLEMENT_PROGRESS, {}))
 	if toward != null:

@@ -7,6 +7,10 @@ paths:
   - "core_sim/src/snapshot/army.rs"
   - "core_sim/tests/battle*.rs"
   - "core_sim/tests/order_of_battle.rs"
+  - "core_sim/src/leader_help.rs"
+  - "core_sim/src/command_range_query.rs"
+  - "core_sim/src/snapshot/command.rs"
+  - "core_sim/tests/military_leaders.rs"
 ---
 
 # Battles — the brawl at one camp
@@ -320,7 +324,8 @@ faction's army is **one tree of units under the people's box**, held in the `Ord
   `<tribe> tribe Guard` / `<city> City Guard` (`army.guard_word`, `army.city_word`), `<ordinal> <word>` for a unit
   (`1st Squad`, `2nd Platoon`), `<band> war party` (`army.war_party_word`), `<word> of <Faction>` for the root. A
   player's name overrides the derived one. `Unit.city` is the government word (`city` when the tribe is a city's).
-- **Leaders.** No unit has a leader (`Unit.leader` is empty) except a war party, which carries its home band's chief.
+- **Leaders.** A unit's leader is the person holding its post (`leadership.md` -> "Military leaders"),
+  published by `snapshot/command.rs`. The root and a war party have no post, so no leader.
 - **Effective orders** (`OrderOfBattle::effective_orders`): the unit's own set, else the nearest ancestor's, else the
   `battle` levers (`UnitOrders::opening`). It returns the set and the unit it came from (`ordersFrom` on the wire).
 - **Requested** (`army/requested.rs`): the default is `round(soldiers x defence_share)` of the best weapon for defence
@@ -917,6 +922,45 @@ turn that wounded anyone. Field battles never write it. It rides `PopulationCoho
 card's militia clamped to the workers in camp (wounded, unfit, warriors and posted-party workers out) - recomputed every
 frame. Pinned by `tests/battle_camp.rs` and `tests/battle_wire.rs`.
 
+## Leaders in the fight
+
+`BattleGroup.lead` multiplies attack and defence by `(1 + lead)` beside skill, in
+`front::effective` only. It is set each turn where skill is copied in, from where everyone stands
+then (`leader_help::Leads`). A camp's pooled army takes the soldier-weighted mean over its units;
+militia and packs take 0. With no unit leader and nobody shaken it is exactly 0.
+
+## Headquarters (`army/headquarters.rs`)
+
+Every unit above Squad size has one: `Unit.headquarters` (home band = its first Squad's, the hex, a
+goal `Camp` / `Hex` / `With`, the people wanted). It opens in its home camp.
+
+- **Its people** (`command_config.json` -> `headquarters_people`) are asked of the home band's levy
+  row on top of its Squads' wants and are dealt after them. Every reader of the row as soldiers takes
+  `OrderOfBattle::soldier_row`; they never fight, are never called to the militia, and are not in
+  camp while the headquarters is elsewhere (`battle::system::HqHeads`).
+- **It walks by itself** at the end of `advance_war`, people on foot, by the band's step; `Camp` and
+  `With` follow. Water is not entered. `unit_headquarters <faction> <unit>
+  at=<x>,<y>|band=<id>|with=<unit>` sets the goal, refused during a battle on its hex.
+- **Command range** (`leader_help::command_range`): the level's range (3, 5, 7, 10, 15, 23, 34) plus
+  one hex per `experience_per_range_hex` of its leader's Military experience, times the medium.
+  Distance is **word distance**: a hex costs 1, a step between two kept built roads
+  `road_hex_cost`, another people's road discounted as `road_reach_for` decides. Help is whole
+  within the range, falls evenly to 0 at `range_fade_multiple` times it, and is 0 with no people.
+- **Overrun** (`overrun_headquarters`, in the aftermath step): an enemy away unit with a fit soldier
+  within `war.contact_radius`, unless it stands in a camp of its people or on the hex of one of
+  their soldier units; then only when that camp is taken or a unit breaks there. The leader dies
+  (`headquarters_leader_death`), its people die as combat casualties on the home band, it re-forms
+  at home for the levy to refill, and both peoples get `headquarters_overrun`.
+- **Sighted** outside a camp of its people like a recon party (`SightKind::Headquarters`, key
+  `HQ_KEY_BASE`, count = its people), and a legal `unit_attack` target.
+- **Read**: the viewer's own `UnitState` rows (`snapshot/command.rs`) and the seat-gated
+  `command_range` query, both off `leader_help::CommandView`, which the battle reads too.
+  The query also answers `turns_away`, the walk to the asked hex, and an enemy within `exposed_tiles`.
+  `UnitState` carries `hqEnemyNear` with its distance for any enemy that near, and `hqExposed` only
+  when nothing guards the headquarters.
+  For a soldier unit the query answers `help_percent`: what it would fight at with the asked leader in
+  its own post (`CommandView::help_under`).
+
 ## Species fields
 
 `SpeciesDef.speed` (hexes a turn; `0` = never gives chase) is required positive for a **carnivore** with
@@ -928,4 +972,4 @@ frame. Pinned by `tests/battle_camp.rs` and `tests/battle_wire.rs`.
 | File | Purpose |
 |------|---------|
 | `src/data/combat_config.json` → `battle` | `rounds_per_turn` 3, `regroup_blow_share` 0.25, `stray_share` 0.1, `break_point_defence` 0.35, `break_point_attack` 0.2, `break_min_losses` 2, `pursuit_blow_share` 0.5, `militia_opening_share` 0.3, `opening_defence_share` 0.8, `tiredness_per_round` 0.15, `tiredness_floor` 0.4, `recovery_waiting` 0.1, `recovery_regroup` 0.05, `recovery_overnight` 0.8, `skill_max` 0.5, `skill_trained` 0.15, `train_rate_per_turn` 0.01, `battle_gain` 0.02, `skill_tier_trained` 0.10 / `skill_tier_seasoned` 0.25 / `skill_tier_veteran` 0.40, `surprise_ready_share` 0.5, `surprise_landing` 0.6. People on foot walk `labor_config.json` -> `band_move_tiles_per_turn` (1), the one pace bands and work parties walk (`movement::MovementTuning::from_labor`); the battle block has no speed of its own. All opening values to playtest; the block is required. |
-| `src/data/army_config.json` | `ladders` (`decimal`: Ten, Hundred, Thousand, Ten-thousand, Host, Great Host; `reed`: Hearth, Spear, Banner, Host, Great Host, Horde; `modern`: the US Army chain, Squad, Platoon, Company, Battalion, Brigade, Division, Corps, Army) - the level words a faction's units take, one ladder per start archetype (`start_profiles.json` -> `unit_ladder`: `major` `decimal`, `minor` `reed`); a level past the end reads the last word. `guard_word` ("Guard"), `city_word` ("City") and `war_party_word` ("war party") (the words a guard, a city guard and a war party are named with), `battles_per_size` 3 (battles a people fights to learn the next unit size), `guard_cap_tribe` 2 and `guard_cap_city` 3 (the biggest unit size, a ladder index, a tribe's and a city's guard grows to), `muster_points_max` 12 (muster points a people may keep) and `muster_name_max_chars` 32 (the longest muster point name; both validated >= 1). Strict loader (`ARMY_CONFIG_PATH`); a blank id or word, a repeated word in a ladder, an empty file or an archetype naming an unknown ladder is a boot panic. Content, not tuning |
+| `src/data/army_config.json` | `ladders` (`decimal`: Ten, Hundred, Thousand, Ten-thousand, Host, Great Host, Grand Host, Army; `reed`: Hearth, Spear, Banner, Host, Great Host, Horde, Great Horde, Army; `modern`: the US Army chain, Squad, Platoon, Company, Battalion, Brigade, Division, Corps, Army) - the level words a faction's units take, one ladder per start archetype (`start_profiles.json` -> `unit_ladder`: `major` `decimal`, `minor` `reed`); a level past the end reads the last word. `guard_word` ("Guard"), `city_word` ("City") and `war_party_word` ("war party") (the words a guard, a city guard and a war party are named with), `battles_per_size` 3 (battles a people fights to learn the next unit size), `guard_cap_tribe` 2 and `guard_cap_city` 3 (the biggest unit size, a ladder index, a tribe's and a city's guard grows to), `muster_points_max` 12 (muster points a people may keep) and `muster_name_max_chars` 32 (the longest muster point name; both validated >= 1). Strict loader (`ARMY_CONFIG_PATH`); a blank id or word, a repeated word in a ladder, an empty file or an archetype naming an unknown ladder is a boot panic. Content, not tuning |

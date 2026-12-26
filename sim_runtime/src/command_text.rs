@@ -3,8 +3,8 @@ use std::num::{ParseFloatError, ParseIntError};
 use thiserror::Error;
 
 use crate::commands::{
-    BandOrderAction, BandOrderRow, BenchMoveTarget, CityOrderAction, TribeOrderAction,
-    UnitOrderAction,
+    BandOrderAction, BandOrderRow, BenchMoveTarget, CityOrderAction, HeadquartersTarget,
+    LeaderPostTarget, TribeOrderAction, UnitOrderAction,
 };
 
 /// Describes a runtime command verb, its aliases, and usage hint.
@@ -459,10 +459,22 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
         usage: "unit_move <faction_id> <unit_id> <new_parent_unit_id>",
     },
     CommandVerbHelp {
+        verb: "assign_leader",
+        aliases: &[],
+        summary: "PUT A LEADER IN A POST: a band's, a tribe's or a unit's. The post's holder goes to the pool. `pool` takes a unit's leader out of its post. A unit left is left without a leader unless `fill=` is given. A band the chosen leader leaves takes `fill=<leader_id>` (a leader in the pool, the one just displaced included), else the pool's most experienced leader, else a new untried one. A tribe whose leader leaves is led by a stand-in again. Refused for a band that has never earned a leader.",
+        usage: "assign_leader <faction_id> <leader_id> band=<band_id>|tribe=<tribe_id>|unit=<unit_id>|pool [fill=<leader_id>]",
+    },
+    CommandVerbHelp {
         verb: "unit_station",
         aliases: &[],
         summary: "STATION A UNIT at a band of its guard's tribe: every Squad at or under the unit walks to that band's camp and defends it, while the band it was raised from keeps paying and feeding it. Choosing the band it stood at before the walk cancels the walk.",
         usage: "unit_station <faction_id> <unit_id> <band_id>",
+    },
+    CommandVerbHelp {
+        verb: "unit_headquarters",
+        aliases: &[],
+        summary: "SEND A UNIT'S HEADQUARTERS to a hex, to a member band's camp (it follows the camp) or with a soldier unit under it (it follows the unit). Only a unit above Squad size has one. Refused during a battle where it stands, and for a water or off-map hex.",
+        usage: "unit_headquarters <faction_id> <unit_id> at=<x>,<y>|band=<band_id>|with=<unit_id>",
     },
     CommandVerbHelp {
         verb: "unit_march",
@@ -1643,6 +1655,44 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 action: CityOrderAction::Join,
             })
         }
+        // **ASSIGN A LEADER** (#956):
+        // `assign_leader <f> <leader_id> band=<id>|tribe=<id>|unit=<id>|pool [fill=<leader_id>]`.
+        "assign_leader" => {
+            let faction_str = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("faction_id"))?;
+            let leader_str = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("leader_id"))?;
+            let post = parts.next().ok_or(CommandParseError::MissingArgument(
+                "band=<id>|tribe=<id>|unit=<id>|pool",
+            ))?;
+            let target = match post.split_once('=') {
+                Some(("band", id)) => LeaderPostTarget::Band(parse_u64(id, "assign_leader band")?),
+                Some(("unit", id)) => LeaderPostTarget::Unit(parse_u64(id, "assign_leader unit")?),
+                Some(("tribe", id)) => {
+                    LeaderPostTarget::Tribe(parse_u64(id, "assign_leader tribe")?)
+                }
+                None if post == "pool" => LeaderPostTarget::Pool,
+                _ => return Err(CommandParseError::UnexpectedToken(post.to_string())),
+            };
+            let fill = match parts.next() {
+                None => None,
+                Some(token) => match token.split_once('=') {
+                    Some(("fill", id)) => Some(parse_u64(id, "assign_leader fill")?),
+                    _ => return Err(CommandParseError::UnexpectedToken(token.to_string())),
+                },
+            };
+            if let Some(extra) = parts.next() {
+                return Err(CommandParseError::UnexpectedToken(extra.to_string()));
+            }
+            Ok(CommandPayload::AssignLeader {
+                faction_id: parse_u32(faction_str, "assign_leader faction")?,
+                leader_id: parse_u64(leader_str, "assign_leader leader")?,
+                target,
+                fill,
+            })
+        }
         // **THE TRIBE LEADER'S PROPOSAL** (#863) - `tribe_proposal <f> <b> approve|defer <key>`.
         "tribe_proposal" => {
             let faction_str = parts
@@ -2245,7 +2295,7 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
         }
         "unit_new" | "war_party" | "unit_resize" | "unit_disband" | "unit_rename"
         | "unit_orders" | "unit_request" | "unit_move" | "unit_station" | "unit_march"
-        | "unit_attack" | "unit_recall" | "unit_victory" => {
+        | "unit_headquarters" | "unit_attack" | "unit_recall" | "unit_victory" => {
             let faction_str = parts
                 .next()
                 .ok_or(CommandParseError::MissingArgument("faction_id"))?;
@@ -2413,6 +2463,15 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                         "unit_victory order",
                     )?,
                 },
+                "unit_headquarters" => {
+                    let token = parts
+                        .next()
+                        .ok_or(CommandParseError::MissingArgument("at=|band=|with="))?;
+                    UnitOrderAction::Headquarters {
+                        unit: first_id,
+                        target: parse_headquarters_target(token)?,
+                    }
+                }
                 "unit_station" => UnitOrderAction::Station {
                     unit: first_id,
                     band: parse_u64(
@@ -3652,6 +3711,24 @@ fn parse_build_source(tokens: &[&str]) -> Result<BuildSourceTokens, CommandParse
 
 /// **The `key=` tokens a march takes after its target**, in any order: `food=<turns>` (only when
 /// `food_allowed`) and `muster=<x>,<y>`. A repeated or unknown token is refused.
+/// `at=<x>,<y>`, `band=<id>` or `with=<unit>`.
+fn parse_headquarters_target(token: &str) -> Result<HeadquartersTarget, CommandParseError> {
+    let unexpected = || CommandParseError::UnexpectedToken(token.to_string());
+    let (key, value) = token.split_once('=').ok_or_else(unexpected)?;
+    Ok(match key {
+        "at" => {
+            let (x, y) = value.split_once(',').ok_or_else(unexpected)?;
+            HeadquartersTarget::At {
+                x: parse_u32(x, "unit_headquarters x")?,
+                y: parse_u32(y, "unit_headquarters y")?,
+            }
+        }
+        "band" => HeadquartersTarget::Band(parse_u64(value, "unit_headquarters band")?),
+        "with" => HeadquartersTarget::With(parse_u64(value, "unit_headquarters unit")?),
+        _ => return Err(unexpected()),
+    })
+}
+
 #[allow(clippy::type_complexity)]
 fn parse_march_tokens<'a>(
     parts: &mut impl Iterator<Item = &'a str>,
@@ -3922,6 +3999,24 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             }
             CityOrderAction::Join => format!("city_join {faction_id} {band_id}"),
         },
+        CommandPayload::AssignLeader {
+            faction_id,
+            leader_id,
+            target,
+            fill,
+        } => {
+            let post = match target {
+                LeaderPostTarget::Band(band) => format!("band={band}"),
+                LeaderPostTarget::Tribe(tribe) => format!("tribe={tribe}"),
+                LeaderPostTarget::Unit(unit) => format!("unit={unit}"),
+                LeaderPostTarget::Pool => "pool".to_string(),
+            };
+            let mut line = format!("assign_leader {faction_id} {leader_id} {post}");
+            if let Some(fill) = fill {
+                line.push_str(&format!(" fill={fill}"));
+            }
+            line
+        }
         CommandPayload::ApproveProposal {
             faction_id,
             band_id,
@@ -4104,6 +4199,14 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             }
             UnitOrderAction::Station { unit, band } => {
                 format!("unit_station {faction_id} {unit} {band}")
+            }
+            UnitOrderAction::Headquarters { unit, target } => {
+                let target = match target {
+                    HeadquartersTarget::At { x, y } => format!("at={x},{y}"),
+                    HeadquartersTarget::Band(band) => format!("band={band}"),
+                    HeadquartersTarget::With(other) => format!("with={other}"),
+                };
+                format!("unit_headquarters {faction_id} {unit} {target}")
             }
             UnitOrderAction::March {
                 unit,
@@ -7223,6 +7326,10 @@ mod tests {
             "unit_request 1 4 spear default",
             "unit_move 1 4 2",
             "unit_station 1 4 3",
+            "unit_headquarters 1 4 at=0,7",
+            "unit_headquarters 1 4 band=3",
+            "unit_headquarters 1 4 with=9",
+            "assign_leader 1 2 unit=4 fill=3",
             "unit_march 1 4 12 food=6 muster=3,0",
             "unit_march 1 4 12 muster=3,0",
             "unit_attack 1 4 17 muster=5,6",
@@ -7314,6 +7421,60 @@ mod tests {
             "battle_order 1 7 army charge",
             "battle_order 1 7 army hold extra",
             "battle_order 1 7 army hold pursue=maybe",
+        ] {
+            assert!(parse_command_line(line).is_err(), "{line}");
+        }
+    }
+
+    #[test]
+    fn assign_leader_parses_renders_back_and_round_trips_the_proto() {
+        use crate::commands::{CommandEnvelope, LeaderPostTarget};
+        let cases = [
+            (
+                "assign_leader 0 7 band=904",
+                LeaderPostTarget::Band(904),
+                None,
+            ),
+            (
+                "assign_leader 0 7 tribe=2",
+                LeaderPostTarget::Tribe(2),
+                None,
+            ),
+            (
+                "assign_leader 0 7 tribe=2 fill=9",
+                LeaderPostTarget::Tribe(2),
+                Some(9),
+            ),
+            ("assign_leader 0 7 unit=4", LeaderPostTarget::Unit(4), None),
+            ("assign_leader 0 7 pool", LeaderPostTarget::Pool, None),
+            (
+                "assign_leader 0 7 pool fill=9",
+                LeaderPostTarget::Pool,
+                Some(9),
+            ),
+        ];
+        for (line, target, fill) in cases {
+            let expected = CommandPayload::AssignLeader {
+                faction_id: 0,
+                leader_id: 7,
+                target,
+                fill,
+            };
+            let parsed = parse_command_line(line).expect(line);
+            assert_eq!(parsed, expected, "{line}");
+            assert_eq!(render_command_line(&parsed), line, "{line}");
+            let envelope = CommandEnvelope {
+                payload: parsed,
+                correlation_id: None,
+            };
+            let bytes = envelope.encode_to_vec().expect(line);
+            let decoded = CommandEnvelope::decode(&bytes).expect(line);
+            assert_eq!(decoded.payload, expected, "{line}");
+        }
+        for line in [
+            "assign_leader 0 7",
+            "assign_leader 0 7 city=1",
+            "assign_leader 0 7 band=904 9",
         ] {
             assert!(parse_command_line(line).is_err(), "{line}");
         }

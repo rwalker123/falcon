@@ -15,8 +15,8 @@ use super::round::{fight_turn, rest_overnight, Bodies, RoundContext};
 use super::surprise::{is_surprised, WorldView};
 use super::system::{
     army_skill_mix, battle_seed, camp_muster, credit_army_skill, end_battle, garrison_of, line,
-    record_last_camp_battle, round_tally, scaled_skill_change, settle_camp, weapons_on_hand,
-    BattleConfigs, Camp, CampParts, Settle, TurnTotals,
+    raised_row, record_last_camp_battle, round_tally, scaled_skill_change, settle_camp,
+    weapons_on_hand, BattleConfigs, Camp, CampParts, HqHeads, Settle, TurnTotals,
 };
 use super::{
     Attacker, Battle, BattleGroup, BattleId, BattleOutcome, Battles, GroupKind, GroupOrder,
@@ -54,6 +54,8 @@ pub(super) struct UnitPass<'a> {
     pub recon_parties: &'a BTreeMap<BandId, Entity>,
     /// The units that walked this turn (`war::MarchedThisTurn`): they attack no recon party.
     pub marched: &'a std::collections::BTreeSet<UnitId>,
+    /// What leaders add to each unit this turn.
+    pub leads: &'a crate::leader_help::Leads,
 }
 
 /// A feed line for the attacking people, who do not own the camp's band.
@@ -139,7 +141,13 @@ pub(super) fn resolve_unit_battles(
             };
             let camp_faction = cohort.faction;
             let camp_tile = cohort.current_tile;
-            let camp = Camp::of(&cohort, &alloc).garrisoned(&force);
+            let hq = HqHeads::of(
+                Some(&*oob),
+                camp_id,
+                alloc.workers_on(&crate::LaborTarget::Warrior),
+                tiles.get(camp_tile).ok().map(|t| t.position),
+            );
+            let camp = Camp::of(&cohort, &alloc, hq).garrisoned(&force);
             if camp.working <= 0.0 {
                 continue;
             }
@@ -455,10 +463,16 @@ fn fight_camp(
         let Ok(pos) = tiles.get(cohort.current_tile).map(|t| t.position) else {
             return;
         };
+        let hq = HqHeads::of(
+            Some(&*oob),
+            camp_id,
+            alloc.workers_on(&crate::LaborTarget::Warrior),
+            Some(pos),
+        );
         (
             cohort.faction,
             pos,
-            Camp::of(&cohort, &alloc).garrisoned(&force),
+            Camp::of(&cohort, &alloc, hq).garrisoned(&force),
         )
     };
     let attackers_fighting = battle
@@ -518,6 +532,7 @@ fn fight_camp(
                 .get_mut(*home)
                 .map_or(0.0, |(_, _, _, alloc, _)| alloc.skill.army);
             battle.groups[f.index].skill = skill;
+            battle.groups[f.index].lead = pass.leads.unit(f.unit);
             skill
         })
         .collect();
@@ -530,6 +545,9 @@ fn fight_camp(
             return;
         };
         for group in &mut battle.groups {
+            if group.kind == GroupKind::Army {
+                group.lead = pass.leads.group(&force.units);
+            }
             match group.kind {
                 GroupKind::Army => group.skill = army_before,
                 GroupKind::Militia => group.skill = alloc.skill.militia,
@@ -551,6 +569,7 @@ fn fight_camp(
             &force,
             army_after - army_before,
             combat.battle.skill_max,
+            Some(&*oob),
         );
         let totals = TurnTotals::of(&reports);
         // Warriors lost at the camp shake the band (`war.warrior_lost_morale_shock` each).
@@ -612,8 +631,8 @@ fn fight_camp(
     let mut march_losses: BTreeMap<FactionId, (f32, f32)> = BTreeMap::new();
     for ((f, home), before) in fielded.iter().zip(&homes).zip(&unit_before) {
         // Only the party fought: its band's skill moves by the party's share of the band's army.
-        if let Ok((_, _, cohort, mut alloc, _)) = bands.get_mut(*home) {
-            let raised = cohort.fighting_warriors(alloc.workers_on(&crate::LaborTarget::Warrior));
+        if let Ok((_, band, cohort, mut alloc, _)) = bands.get_mut(*home) {
+            let raised = cohort.fighting_warriors(raised_row(Some(&*oob), *band, &alloc));
             let change = battle.groups[f.index].skill - *before;
             let share = scaled_skill_change(change, battle.groups[f.index].start_count, raised);
             alloc.skill.army = (*before + share).clamp(0.0, combat.battle.skill_max);

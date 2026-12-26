@@ -2552,6 +2552,24 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
         "leader_orders_carried_out",
         f64::from(cohort.leaderOrdersCarriedOut()),
     );
+    // The posts (#956): who holds the band's, how many leaders it has earned (0: it cannot be given
+    // one), who leads its tribe, and the tribe's own leadership bank.
+    let _ = dict.insert("leader_id", cohort.leaderId() as i64);
+    let _ = dict.insert("leaders_earned", i64::from(cohort.leadersEarned()));
+    let _ = dict.insert("tribe_leader_id", cohort.tribeLeaderId() as i64);
+    let _ = dict.insert("tribe_leader_acting", cohort.tribeLeaderActing());
+    let _ = dict.insert(
+        "tribe_leader_acting_turns_left",
+        i64::from(cohort.tribeLeaderActingTurnsLeft()),
+    );
+    let _ = dict.insert(
+        "tribe_leadership_practice",
+        f64::from(cohort.tribeLeadershipPractice()),
+    );
+    let _ = dict.insert(
+        "tribe_leadership_threshold",
+        f64::from(cohort.tribeLeadershipThreshold()),
+    );
     // The storage pit is its band's second larder (#709): the ledger's two store terms and the
     // food in the stores the band owns within reach.
     let _ = dict.insert("food_into_store", f64::from(cohort.foodIntoStore()));

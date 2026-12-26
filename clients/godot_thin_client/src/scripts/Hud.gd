@@ -159,6 +159,8 @@ signal band_order_requested(payload: Dictionary)
 ## A logistics verb (Logistics L1, #1075): `{verb, faction, ...}` from `SupplyController`; Main formats `supply_move`,
 ## `supply_fill`, `supply_not_now`, `supply_answer_for_me` and `band_goal` (`Main.format_supply_command`).
 signal supply_command_requested(payload: Dictionary)
+## The leader screens' `assign_leader` (#956): `{faction, leader, band|tribe, fill?}` (`Main.format_leader_command`).
+signal leader_command_requested(payload: Dictionary)
 ## Emitted when the player flips the faction page's HOSPITALITY toggle (issue #512,
 ## `docs/plan_band_fission.md` §Defection). Payload keys: { faction, open }. Main formats
 ## `set_hospitality <faction> open|closed`. A FACTION policy — whether another people's leavers and
@@ -174,6 +176,8 @@ signal battle_panel_closed
 signal camp_story_map_changed(story: Dictionary)
 ## The muster points' map outline model, `{points, visible}` (`MusterController.map_changed`, relayed by the order of battle).
 signal muster_map_changed(model: Dictionary)
+## The selected headquarters' command range for the map (`ArmyMapController`; `{}` draws nothing).
+signal command_range_changed(model: Dictionary)
 ## One order-of-battle command (`unit_draft` / `unit_resize` / ... / `unit_move`): `{ verb, faction, ... }`,
 ## spelled by `Main.format_unit_order`. RELAYED from `OrderOfBattleController`.
 signal unit_order_requested(payload: Dictionary)
@@ -476,6 +480,7 @@ var _overlays: Dictionary = {}
 # `set_band_attention`, and the five reflective methods are thin delegators below.
 var _turnorb: TurnOrbController = null
 var _supply: SupplyController = null
+var _leaders: LeaderController = null
 ## THE STAGE (`docs/plan_panel_stage.md`): the one place opened screens and the game's questions are shown. Built
 ## before every controller that hands it a surface.
 var _stage: StageController = null
@@ -644,6 +649,23 @@ func is_supply_sheet_open() -> bool:
 func close_supply_sheet() -> void:
     if _supply != null:
         _supply.close_sheet()
+
+## The leader sheet, for the same Esc claimant chain.
+func is_leader_sheet_open() -> bool:
+    return _leaders != null and _leaders.is_sheet_open()
+
+func close_leader_sheet() -> void:
+    if _leaders != null:
+        _leaders.close_sheet()
+
+## The snapshot's `leaders` section (the player's own people, whole list). `Main` sends it ahead of the
+## populations and the command events, which read the leaders' rows.
+func update_leaders(leaders_variant: Variant) -> void:
+    if not (leaders_variant is Array):
+        return
+    _leaders.set_leaders(leaders_variant)
+    _turnorb.set_event_attention(_attention.event_attention())
+    _bandpanel.rerender()
 
 func compose_host() -> Node:
     return _compose_layer
@@ -884,6 +906,11 @@ func _ready() -> void:
     _supply.setup(compose_host, _turnorb)
     _supply.command_requested.connect(func(payload: Dictionary) -> void: supply_command_requested.emit(payload))
     _bandpanel.set_supply(_supply)
+    # THE LEADER SCREENS (#956): the picker and assign panel, the leader blocks, the Leaders tab and the orb's rows.
+    _leaders = LeaderController.new()
+    _leaders.setup(compose_host, _turnorb, _bandpanel)
+    _leaders.command_requested.connect(func(payload: Dictionary) -> void: leader_command_requested.emit(payload))
+    _bandpanel.set_leaders(_leaders)
     _bandorders.order_sheet_requested.connect(_drawercompose.open_order_sheet)
     _bandorders.stores_requested.connect(func() -> void: _bandpanel.show_stores_tab())
     # A click on a Work-tab row opens that source's sheet (issue #877): the row has already selected
@@ -1019,6 +1046,21 @@ func _ready() -> void:
     # The Army tab's learned figure opens the knowledge screen, where every size reads under War.
     _order_of_battle.knowledge_requested.connect(func() -> void: _knowledge.open())
     _order_of_battle.muster_map_changed.connect(func(model: Dictionary) -> void: muster_map_changed.emit(model))
+    _order_of_battle.command_range_changed.connect(func(model: Dictionary) -> void: command_range_changed.emit(model))
+    _order_of_battle.set_leader_controller(_leaders)
+    _order_of_battle.set_distance_provider(func(from: Vector2i, to: Vector2i) -> int:
+        return SourceForecast.hex_distance_wrapped(from.x, from.y, to.x, to.y, _band_labor.grid_width(),
+            _band_labor.wrap_horizontal()))
+    _order_of_battle.map_view_controller().set_pick_hooks(
+        func(band: Dictionary, mission: String, commit: Callable, hover: Callable) -> void:
+            _targeting.begin_verb_pick(band, mission, commit, hover),
+        func(mission: String) -> bool: return _targeting.is_verb_pick_armed(mission),
+        func(mission: String) -> void:
+            if _targeting.is_verb_pick_armed(mission):
+                _targeting.disarm_verb_picks(),
+        func() -> void: _targeting.refresh_hover())
+    _targeting.targeting_changed.connect(
+        func(_info: Dictionary) -> void: _order_of_battle.map_view_controller().on_targeting_changed())
     _bandpanel.set_army_zone_provider(func() -> Control: return _order_of_battle.build_zone())
     _bandpanel.set_army_units_provider(func() -> Array: return _order_of_battle.units())
     # March on… is picked on the map: the ONE verb pick (`targeting.md`), armed here and committed by the click.
@@ -1139,6 +1181,7 @@ func _ready() -> void:
     # (a second relayer into that one signal alongside `_bandpanel`'s is fine — Main connects to it once).
     # The orb's focus signal is wired here, now that `_attention` exists (see the deferred connect above).
     _attention = AttentionController.new(_band_labor, _bandpanel, _herd_label_for_id)
+    _attention.set_risen_rows_provider(_leaders.risen_rows)
     _attention.alert_focus_requested.connect(
         func(x: int, y: int) -> void: alert_focus_requested.emit(x, y))
     # A "a people awaits your answer" orb row brings the receiving band's Trade (or Peoples) tab forward.
@@ -1158,6 +1201,7 @@ func _ready() -> void:
     # the ONLY thing that tells a sheet to redraw. Both listen; whichever is not showing that subject
     # rebuilds into the same pixels.
     _drawercompose.set_forecast_query(_forecast_query)
+    _leaders.set_query(_forecast_query)
     _bandpanel.set_forecast_query(_forecast_query)
     # …and the OCCUPANTS DRAWER, which renders a launched denial party's `Collapse:` row off the same
     # seam. It is fanned out here rather than in `_drawer`'s own construction for the ordinary reason
@@ -1171,6 +1215,7 @@ func _ready() -> void:
         _drawercompose.refresh_compose_sheet(false)
         _bandpanel.rerender()
         _drawer.on_forecast_answered(subject)
+        _leaders.on_answered(subject)
         # The Deny pick's hover banner prices the herd under the pointer through the same seam.
         _targeting.refresh_hover())
     _turnorb.focus_requested.connect(_attention.on_turn_orb_focus)
@@ -1762,6 +1807,8 @@ func update_army_learning(learning: Variant) -> void:
         _refresh_knowledge_readouts()
 
 func update_army(units: Variant) -> void:
+    if units is Array:
+        _leaders.set_units(units)
     _order_of_battle.update_army(units)
     _battles.update_army(units)
     _camp_story.update_army(units)
@@ -1830,6 +1877,10 @@ func close_order_of_battle() -> void:
 ## mode); with none, Esc is the stage's Back.
 func order_of_battle_has_escape_step() -> bool:
     return _order_of_battle != null and _order_of_battle.has_escape_step()
+
+## A feed row's `Show` on an army event: the unit in the order of battle.
+func show_army_unit(unit_id: int) -> void:
+    _order_of_battle.open_view(unit_id)
 
 ## The order-of-battle cluster, for the harnesses' assertions.
 func order_of_battle() -> OrderOfBattleController:
@@ -2559,6 +2610,7 @@ func _recompute_overlays() -> void:
 ## module resets ITSELF; nothing but delegation belongs here.
 func reset_world_state() -> void:
     _topbar.reset_world_state()
+    _leaders.reset_world_state()
     # The dealings, goodwill and treaties belong to ONE world: their ids and band handles restart in the
     # next, and a held "awaits your answer" row would name a band that no longer exists.
     _band_labor.reset_diplomacy()
@@ -3069,6 +3121,7 @@ func update_band_alerts(populations_variant: Variant) -> void:
     _turnorb.set_band_attention(attention)
     _supply.refresh(player_bands, _topbar.faction_policy(), _band_labor.current_turn())
     _camp_story.note_bands()
+    _leaders.set_bands(player_bands)
     # Pending was reconciled at step 1a; the panels now render the confirmed state.
     # Keep the dockable Band/City panel a persistent, live command center: shown whenever ≥1
     # player band exists, re-rendering the current _band_labor.panel_band() so its steppers/idle stay current.

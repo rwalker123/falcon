@@ -7,8 +7,7 @@ extends VBoxContainer
 ## fixed width, so nothing done here moves the tree. Built fresh for every model; it holds no state: each control
 ## emits an intent and `OrderOfBattleController` answers with a new model.
 ##
-## The header is the portrait (a button: it toggles a small leader card under the header), the name, `Guard · III
-## Platoon`, and a `⋯` menu holding Rename (the name turns into a field, Enter saves, Esc cancels), one `Move under
+## The header is the unit's symbol, the name, `Platoon · <the units above>`, and a `⋯` menu holding Rename (the name turns into a field, Enter saves, Esc cancels), one `Move under
 ## <unit>` per legal parent and Disband (the armed colour; never on a top-level army).
 
 signal tab_requested(tab: String)
@@ -21,7 +20,8 @@ signal rename_started
 signal rename_saved(unit_name: String)
 signal rename_cancelled
 signal draft_edited(text: String)
-signal leader_toggled
+## A leader, headquarters or range control (`ArmyLeaderCards.ACT_*`) and the unit or leader it is about (#956).
+signal leadership_action(action: String, id: int)
 signal chooser_toggled(ids: Array, on: bool)
 signal chooser_pick_requested
 signal chooser_food_edited(text: String)
@@ -35,7 +35,8 @@ var _units: Array = []
 var _unit: Dictionary = {}
 var _model: Dictionary = {}
 
-## `model`: `units`, `unit`, `turn`, `tab`, `item_names`, `bands`, `chooser`, `menu_open`, `renaming`, `draft`, `leader_open`.
+## `model`: `units`, `unit`, `turn`, `tab`, `item_names`, `bands`, `chooser`, `menu_open`, `renaming`, `draft`,
+## `leadership` (the `LeaderController`), `distance`, `on_map` (the column is the map's card).
 func build(model: Dictionary) -> void:
 	_model = model
 	_units = model.get("units", [])
@@ -65,11 +66,29 @@ func build(model: Dictionary) -> void:
 	add_child(_build_header())
 	if bool(model.get("menu_open", false)):
 		add_child(_build_menu())
-	if bool(model.get("leader_open", false)):
-		add_child(_build_leader_card())
+	var ctx := {"units": _units, "unit": _unit, "bands": model.get("bands", {}), "leadership": model.get("leadership"),
+		"distance": model.get("distance", Callable()), "threatened": model.get("threatened", {}),
+		"on_map": model.get("on_map", false)}
+	var led: bool = ctx["leadership"] != null and not ArmyTree.is_root(_unit) and not ArmyTree.is_war_party(_unit)
+	var act := func(action: String, id: int) -> void:
+		if action == ArmyLeaderCards.ACT_TURN_BACK:
+			_turn_back()
+		elif action == ArmyLeaderCards.ACT_STATION:
+			station_requested.emit()
+		else:
+			leadership_action.emit(action, id)
+	if led:
+		add_child(ArmyLeaderCards.leader_block(ctx, act))
+		add_child(ArmyLeaderCards.place_block(ctx, act))
 	add_child(_build_soldiers_block())
-	if ArmyStation.offers_station(_units, _unit):
-		add_child(_build_station_block())
+	if led:
+		add_child(ArmyLeaderCards.foot_row(ctx, act))
+		var fill := ArmyLeaderCards.fill_button(ctx, act)
+		if fill != null:
+			add_child(fill)
+	# The map's card stops at the leadership: orders and equipment live in the order of battle.
+	if bool(model.get("on_map", false)):
+		return
 	var tab := String(model.get("tab", HudArmyVocab.TAB_ORDERS))
 	add_child(_build_tabs(tab))
 	var body := UnitDetailView.new()
@@ -80,6 +99,10 @@ func build(model: Dictionary) -> void:
 	body.command_requested.connect(func(payload: Dictionary) -> void: command_requested.emit(payload))
 	body.battle_requested.connect(func(unit_id: int) -> void: battle_requested.emit(unit_id))
 	add_child(body)
+	if led:
+		var below := ArmyLeaderCards.reports(ctx, act)
+		if below != null:
+			add_child(below)
 
 func _turn() -> int:
 	return int(_model.get("turn", 0))
@@ -103,13 +126,15 @@ func _button(node_name: String, text: String, variant: String, tip: String = "")
 	HudStyle.apply_button(button, variant)
 	return button
 
-## `Guard · III Platoon`, or `I Hundred` for a unit that is not a guard.
+## `Company · Second Battalion · Reedwater Guard`: the size the wire names and the units above.
 func subline() -> String:
-	var mark := ArmyTree.level_mark(int(_unit.get(HudArmyVocab.UNIT_LEVEL_KEY, 0)))
-	var word := String(_unit.get(HudArmyVocab.UNIT_LEVEL_WORD_KEY, ""))
-	if ArmyTree.kind_of(_unit) == HudArmyVocab.KIND_GUARD:
-		return HudArmyVocab.DETAIL_SUBLINE_GUARD_FORMAT % [mark, word]
-	return HudArmyVocab.DETAIL_SUBLINE_FORMAT % [mark, word]
+	var parts := PackedStringArray([String(_unit.get(HudArmyVocab.UNIT_LEVEL_WORD_KEY, ""))])
+	if ArmyLeadership.has_hq(_unit):
+		parts.append(HudLeaderVocab.HEADQUARTERS_WORD)
+		parts = PackedStringArray([" ".join(parts)])
+	for above in ArmyLeadership.path_names(_units, _id()):
+		parts.append(String(above))
+	return HudLeaderVocab.BOX_SEPARATOR.join(parts)
 
 # ---- the header ------------------------------------------------------------------------------------------------
 
@@ -117,13 +142,9 @@ func _build_header() -> Control:
 	var row := HBoxContainer.new()
 	row.name = HudArmyVocab.DETAIL_HEADER_NAME
 	row.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION + HudArmyVocab.ROW_SEPARATION)
-	var leader := String(_unit.get(HudArmyVocab.UNIT_LEADER_KEY, "")).strip_edges()
-	var portrait := InitialsDisc.make(leader, HudArmyVocab.DETAIL_PORTRAIT_SIZE, true)
-	portrait.name = HudArmyVocab.DETAIL_PORTRAIT_NAME
-	portrait.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	portrait.tooltip_text = leader if leader != "" else HudArmyVocab.LEADER_PORTRAIT_NO_LEADER_TOOLTIP
-	portrait.pressed.connect(func() -> void: leader_toggled.emit())
-	row.add_child(portrait)
+	var symbol := ArmySymbol.make(_unit)
+	symbol.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(symbol)
 	var column := VBoxContainer.new()
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -138,6 +159,8 @@ func _build_header() -> Control:
 		column.add_child(title)
 	var sub := _label(subline(), HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
 	sub.name = HudArmyVocab.DETAIL_SUB_NAME
+	sub.clip_text = true
+	sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	column.add_child(sub)
 	# An empty unit shows its fill bar under the name (the readiness gauge below is dropped while nobody stands).
 	if SoldierFillBar.is_empty_unit(_unit):
@@ -214,40 +237,6 @@ func _menu_item(node_name: String, text: String, variant: String) -> Button:
 	var item := _button(node_name, text, variant)
 	item.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	return item
-
-## The leader card: the big portrait, the name and `Leads <unit>`, or `No leader — leaders come from fighting`.
-func _build_leader_card() -> Control:
-	var panel := PanelContainer.new()
-	panel.name = HudArmyVocab.LEADER_CARD_NAME
-	var style := HudStyle.card_stylebox()
-	style.bg_color = HudStyle.GROUND_2
-	style.set_content_margin_all(HudArmyVocab.LEADER_CARD_PADDING)
-	panel.add_theme_stylebox_override("panel", style)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", HudArmyVocab.COLUMN_SEPARATION)
-	panel.add_child(row)
-	var leader := String(_unit.get(HudArmyVocab.UNIT_LEADER_KEY, "")).strip_edges()
-	var disc := InitialsDisc.make(leader, HudArmyVocab.LEADER_DISC_SIZE, true)
-	disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(disc)
-	var column := VBoxContainer.new()
-	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	if leader == "":
-		var none := _label(HudArmyVocab.LEADER_CARD_NO_LEADER, HudStyle.INK_DIM, HudBattleVocab.CARD_ROW_FONT_SIZE)
-		none.name = "NoLeader"
-		none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		column.add_child(none)
-	else:
-		var leader_name := _label(leader, HudStyle.INK, HudArmyVocab.LEADER_NAME_FONT_SIZE)
-		leader_name.name = "LeaderName"
-		column.add_child(leader_name)
-		var leads := _label(HudArmyVocab.LEADER_LEADS_FORMAT % String(_unit.get(HudArmyVocab.UNIT_NAME_KEY, "")),
-			HudStyle.INK_DIM, HudBattleVocab.CARD_ROW_FONT_SIZE)
-		leads.name = "LeaderLeads"
-		column.add_child(leads)
-	row.add_child(column)
-	return panel
 
 # ---- the soldiers row and the tabs ---------------------------------------------------------------------------------
 
@@ -368,62 +357,6 @@ func _build_stepper() -> Control:
 func _resize(wanted: int) -> void:
 	command_requested.emit({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_RESIZE, HudArmyVocab.PAYLOAD_UNIT: _id(),
 		HudArmyVocab.PAYLOAD_WARRIORS: maxi(wanted, 0)})
-
-## **STATIONED AT** (issue #983): where the unit (or the units under it) stand, the Station… button, and an amber line
-## with Turn back while anything walks to a new station.
-func _build_station_block() -> Control:
-	var bands: Dictionary = _model.get("bands", {})
-	var frame := PanelContainer.new()
-	frame.name = HudArmyVocab.STATION_ROW_NAME
-	var style := HudStyle.card_stylebox()
-	style.bg_color = HudStyle.GROUND_2
-	style.set_content_margin_all(HudArmyVocab.LEADER_CARD_PADDING)
-	frame.add_theme_stylebox_override("panel", style)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
-	frame.add_child(column)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION + HudArmyVocab.ROW_SEPARATION)
-	column.add_child(row)
-	var mark := TextureRect.new()
-	mark.name = HudArmyVocab.STATION_MARK_NAME
-	mark.texture = HudSprites.for_mark(HudArmyVocab.MARK_STATION)
-	mark.custom_minimum_size = Vector2(HudArmyVocab.MARK_SIZE, HudArmyVocab.MARK_SIZE)
-	mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	mark.modulate = HudStyle.INK_DIM
-	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(mark)
-	var key := _label(HudArmyVocab.STATION_KEY_TEXT, HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
-	key.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(key)
-	var at := _label(ArmyStation.detail_where(_units, _id(), bands), HudStyle.INK, HudBattleVocab.CARD_ROW_FONT_SIZE)
-	at.name = HudArmyVocab.STATION_AT_NAME
-	at.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	at.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	at.clip_text = true
-	at.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	row.add_child(at)
-	var button := _button(HudArmyVocab.STATION_BUTTON_NAME, HudArmyVocab.STATION_BUTTON_TEXT, "primary",
-		HudArmyVocab.STATION_BUTTON_TOOLTIP)
-	button.pressed.connect(func() -> void: station_requested.emit())
-	row.add_child(button)
-	var walking := ArmyStation.walking_line(_units, _id(), bands, _model.get("threatened", {}))
-	if walking != "":
-		var line := _label(walking, HudStyle.WARN, HudArmyVocab.SMALL_FONT_SIZE)
-		line.name = HudArmyVocab.STATION_WALK_LINE_NAME
-		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var back := _button(HudArmyVocab.TURN_BACK_NAME, HudArmyVocab.TURN_BACK_TEXT, "ghost", HudArmyVocab.TURN_BACK_TOOLTIP)
-		back.pressed.connect(_turn_back)
-		var walk_row := HBoxContainer.new()
-		walk_row.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
-		walk_row.add_child(line)
-		walk_row.add_child(back)
-		column.add_child(walk_row)
-	return frame
 
 ## Every walker under the unit is stationed at the band it set out from, which the sim takes as cancelling its walk.
 func _turn_back() -> void:

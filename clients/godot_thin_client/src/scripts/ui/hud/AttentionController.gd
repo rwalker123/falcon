@@ -85,6 +85,8 @@ var _handoff_seqs: Dictionary = {}
 ## de-duplicated on `seq` (the set above -- `seq` is global, so one set serves both), dropped whole
 ## when the turn changes. ONE per band. After a load there is no event for an old chief, so no row.
 var _leaders: Array[Dictionary] = []
+var _risen_leaders: Array[int] = []
+var _risen_rows: Callable = Callable()
 
 func _init(band_labor: HudBandLaborState, bandpanel: BandPanelController,
         herd_label_for_id: Callable) -> void:
@@ -192,6 +194,7 @@ func ingest_command_events(events_variant: Variant, turn: int) -> void:
         _handoffs.clear()
         _gatherings.clear()
         _leaders.clear()
+        _risen_leaders.clear()
         _handoff_seqs.clear()
         _handoff_turn = turn
     for entry_variant in events_variant:
@@ -215,6 +218,9 @@ func ingest_command_events(events_variant: Variant, turn: int) -> void:
             continue
         if String(entry.get("kind", "")) == HudAttentionVocab.LEADER_EVENT_KIND:
             _ingest_leader_event(entry, detail)
+            continue
+        if String(entry.get("kind", "")) == HudLeaderVocab.EVENT_ROSE:
+            _ingest_risen_event(entry, detail)
             continue
         if not detail.contains(HANDOFF_ACTION_TOKEN):
             continue
@@ -310,6 +316,29 @@ func _ingest_leader_event(entry: Dictionary, detail: String) -> void:
         leader_name = detail.substr(
             name_at + HudAttentionVocab.LEADER_DETAIL_NAME_TOKEN.length()).strip_edges()
     _leaders.append({"band_id": band_id, "kind": kind, "name": leader_name})
+
+## Hold the leader id of one `leader_rose` for the turn (#956), under the tick filter and `seq` de-dup the
+## rows above use. The words come from the leader's own row, which `LeaderController` holds.
+func _ingest_risen_event(entry: Dictionary, detail: String) -> void:
+    if int(entry.get(HANDOFF_TICK_KEY, HANDOFF_TICK_NONE)) != _handoff_turn - RESOLUTION_TICK_LAG:
+        return
+    if entry.has("faction") and int(entry["faction"]) != HudConst.PLAYER_FACTION_ID:
+        return
+    var at := detail.find(HudLeaderVocab.EVENT_LEADER_TOKEN)
+    if at < 0:
+        return
+    var seq := int(entry.get(HANDOFF_SEQ_KEY, HANDOFF_SEQ_UNSEQUENCED))
+    if seq != HANDOFF_SEQ_UNSEQUENCED:
+        if _handoff_seqs.has(seq):
+            return
+        _handoff_seqs[seq] = true
+    var id := int(detail.substr(at + HudLeaderVocab.EVENT_LEADER_TOKEN.length()).get_slice(" ", 0))
+    if not _risen_leaders.has(id):
+        _risen_leaders.append(id)
+
+## `Callable(leader_ids) -> Array`: the orb rows for leaders who joined the pool this turn.
+func set_risen_rows_provider(provider: Callable) -> void:
+    _risen_rows = provider
 
 ## Turn-orb items for the bands that gained a leader this turn (#859). `info` news, located on the
 ## band's CURRENT tile (so it wears `Jump →`). The band is found in THIS snapshot's roster; a band
@@ -793,6 +822,8 @@ func event_attention() -> Array:
     var rows: Array = _crew_handoff_attention()
     rows.append_array(_gathering_attention())
     rows.append_array(_leader_emerged_attention(_band_labor.player_bands()))
+    if _risen_rows.is_valid():
+        rows.append_array(_risen_rows.call(_risen_leaders))
     return rows
 
 ## **THE DEALINGS HALF OF THE REGISTRY** (early diplomacy) -- one row per band with an item addressed to

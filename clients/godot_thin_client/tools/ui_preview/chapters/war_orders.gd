@@ -8,7 +8,7 @@ extends RefCounted
 ## **THE COMMAND LINES ARE ASSERTED BY EQUALITY** through the real `Main` builders: a payload can carry a
 ## perfectly good order and still be formatted into a line the server parses as something else.
 
-const EXPECTED_CHECKPOINTS := 67
+const EXPECTED_CHECKPOINTS := 66
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -516,9 +516,8 @@ func _open_feed() -> void:
 	dock.queue_free()
 	await h._settle()
 
-## **No leader**: units start leaderless (the wire's empty leader name); only a band's top unit is led by its
-## chief. The box's disc is a dashed ring, the header's portrait says so on hover and the leader card it opens
-## explains where leaders come from.
+## **No leader**: units start leaderless (the wire's empty leader name). The box says so under its name, its
+## face is the dashed ring, and the column's leader block states it with a `Choose…`.
 func _no_leader() -> void:
 	var oob = h._hud.order_of_battle()
 	h._hud.update_army(ArmyFx.leaderless(ArmyFx.two_level(), [ArmyFx.HOME]))
@@ -529,23 +528,11 @@ func _no_leader() -> void:
 	var chart: ArmyChart = panel.chart()
 	var no_leader_tip := String(chart._get_tooltip(chart.box_screen_rect(ArmyFx.HOME).get_center()))
 	h._assert_hud("leader: a leaderless unit's box tooltip says 'no leader'", no_leader_tip.ends_with("no leader"))
-	var header_disc := panel.find_child("HeaderPortrait", true, false) as InitialsDisc
-	h._assert_hud("leader: the header disc is the plain placeholder (no portrait) and says why on hover",
-		header_disc != null and not header_disc.has_portrait()
-		and header_disc.tooltip_text == HudArmyVocab.LEADER_PORTRAIT_NO_LEADER_TOOLTIP)
-	h._assert_hud("leader: the leader card is shut until the portrait is pressed",
-		panel.find_child(HudArmyVocab.LEADER_CARD_NAME, true, false) == null)
+	h._assert_hud("leader: the column's block says there is no leader",
+		_text_of(panel, "LeaderName") == HudLeaderVocab.UNIT_NO_LEADER)
+	h._assert_hud("leader: the column offers Choose",
+		panel.find_child(HudLeaderVocab.CHOOSE_UNIT_NAME, true, false) is Button)
 	await h._save("oob_no_leader_orders")
-	header_disc.pressed.emit()
-	await h._settle()
-	h._assert_hud("leader: the leader card says where leaders come from",
-		_text_of(panel, "NoLeader") == HudArmyVocab.LEADER_CARD_NO_LEADER)
-	await h._save("oob_no_leader_card")
-	oob.select_unit(ArmyFx.BAND_UNIT)
-	await h._settle()
-	h._assert_hud("leader: a led unit still shows its leader and a portrait",
-		panel.find_child("NoLeader", true, false) == null)
-	oob.select_tab(HudArmyVocab.TAB_ORDERS)
 	oob.close()
 	h._hud.update_army([])
 	await h._settle()

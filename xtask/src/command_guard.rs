@@ -47,7 +47,9 @@ use std::process::Command;
 
 use serde_json::Value;
 use sim_runtime::commands::CommandPayload;
-use sim_runtime::{DealingReply, StrangersKind, TreatyTermsRequest, UnitOrderAction};
+use sim_runtime::{
+    DealingReply, LeaderPostTarget, StrangersKind, TreatyTermsRequest, UnitOrderAction,
+};
 
 /// Where the Godot half writes what it emitted.
 const EMITTED: &str = "clients/godot_thin_client/ui_preview_out/emitted_band_commands.json";
@@ -426,6 +428,11 @@ fn band_handle(payload: &CommandPayload) -> BandHandle {
         // **A city's order is addressed by a ward** (#865): a focus names the ward it sets, a join the
         // offered band, so the handle is the durable `BandId`.
         CommandPayload::CityOrder { band_id, .. } => Some(*band_id),
+        // **A leader assignment names its post** (#956): a band by its durable id, or a tribe.
+        CommandPayload::AssignLeader {
+            target: LeaderPostTarget::Band(band_id),
+            ..
+        } => Some(*band_id),
         // **THE CHIEF'S PROPOSAL IS A BAND'S**: approving declares that band's build and Not now hides it
         // for that band, so both name it (the orb sends them with the band's durable id).
         CommandPayload::ApproveProposal { band_id, .. } => Some(*band_id),
@@ -474,6 +481,7 @@ fn band_handle(payload: &CommandPayload) -> BandHandle {
         // resolved among the commanding faction's units, so there is no band handle to check - a
         // stated fact about the parsed variant rather than a fall through to `_`.
         CommandPayload::UnitOrder { .. } => return BandHandle::FactionAddressed,
+        CommandPayload::AssignLeader { .. } => return BandHandle::FactionAddressed,
         CommandPayload::AnswerDealing { .. }
         | CommandPayload::EndTreaty { .. }
         | CommandPayload::SetHospitality { .. }

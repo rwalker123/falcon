@@ -201,6 +201,11 @@ pub struct SnapshotContext<'w> {
     pub tribe_proposals: Option<Res<'w, crate::tribe_proposals::TribeProposalBook>>,
     /// Every city and every band's join clock (`crate::city`), published on every own row.
     pub cities: Option<Res<'w, crate::city::CityRegistry>>,
+    /// Every leader of every people (`crate::leaders`); the viewer's own are published.
+    pub leader_registry: Option<Res<'w, crate::leaders::LeaderRegistry>>,
+    /// The leaders' help and headquarters levers, and the knowledge a medium of word is held by.
+    /// `Option` for the hand-rolled capture worlds that install neither.
+    pub command_config: Option<Res<'w, crate::command_config::CommandConfigHandle>>,
     pub supply_membership: Res<'w, SupplyNetworkMembership>,
     /// The supply-network tuning — read for the base of a band's **ferry reach**
     /// ([`crate::carry::move_ferry_reach_tiles`]), echoed on every cohort. `Option` so a
@@ -373,6 +378,7 @@ pub(crate) struct SeatPublishState {
     attack_walks: Whole<Vec<AttackWalkState>>,
     muster_points: Whole<Vec<MusterPointState>>,
     muster_walks: Whole<Vec<MusterWalkState>>,
+    leaders: Whole<Vec<LeaderState>>,
     goodwill: Whole<Vec<GoodwillState>>,
     own_goodwill: Whole<Vec<GoodwillState>>,
     goodwill_cuts: Whole<GoodwillCutsState>,
@@ -761,6 +767,7 @@ struct CampaignParts {
     attack_walks: Option<Vec<AttackWalkState>>,
     muster_points: Option<Vec<MusterPointState>>,
     muster_walks: Option<Vec<MusterWalkState>>,
+    leaders: Option<Vec<LeaderState>>,
     goodwill: Option<Vec<GoodwillState>>,
     own_goodwill: Option<Vec<GoodwillState>>,
     goodwill_cuts: Option<GoodwillCutsState>,
@@ -803,6 +810,7 @@ struct CampaignBaselines<'a> {
     attack_walks: &'a mut Whole<Vec<AttackWalkState>>,
     muster_points: &'a mut Whole<Vec<MusterPointState>>,
     muster_walks: &'a mut Whole<Vec<MusterWalkState>>,
+    leaders: &'a mut Whole<Vec<LeaderState>>,
     goodwill: &'a mut Whole<Vec<GoodwillState>>,
     own_goodwill: &'a mut Whole<Vec<GoodwillState>>,
     goodwill_cuts: &'a mut Whole<GoodwillCutsState>,
@@ -864,6 +872,7 @@ fn diff_campaign(
         attack_walks: diff_whole(baseline.attack_walks, &snapshot.attack_walks, write),
         muster_points: diff_whole(baseline.muster_points, &snapshot.muster_points, write),
         muster_walks: diff_whole(baseline.muster_walks, &snapshot.muster_walks, write),
+        leaders: diff_whole(baseline.leaders, &snapshot.leaders, write),
         goodwill: diff_whole(baseline.goodwill, &snapshot.goodwill, write),
         own_goodwill: diff_whole(baseline.own_goodwill, &snapshot.own_goodwill, write),
         goodwill_cuts: diff_whole(baseline.goodwill_cuts, &snapshot.goodwill_cuts, write),
@@ -1107,6 +1116,7 @@ impl SeatPublishState {
             attack_walks: Whole::default(),
             muster_points: Whole::default(),
             muster_walks: Whole::default(),
+            leaders: Whole::default(),
             goodwill: Whole::default(),
             own_goodwill: Whole::default(),
             goodwill_cuts: Whole::default(),
@@ -1292,6 +1302,7 @@ impl SeatPublishState {
             attack_walks,
             muster_points,
             muster_walks,
+            leaders,
             goodwill,
             own_goodwill,
             goodwill_cuts,
@@ -1430,6 +1441,7 @@ impl SeatPublishState {
                             attack_walks,
                             muster_points,
                             muster_walks,
+                            leaders,
                             goodwill,
                             own_goodwill,
                             goodwill_cuts,
@@ -1557,6 +1569,7 @@ impl SeatPublishState {
             attack_walks: campaign_parts.attack_walks,
             muster_points: campaign_parts.muster_points,
             muster_walks: campaign_parts.muster_walks,
+            leaders: campaign_parts.leaders,
             goodwill: campaign_parts.goodwill,
             own_goodwill: campaign_parts.own_goodwill,
             goodwill_cuts: campaign_parts.goodwill_cuts,
@@ -1786,6 +1799,7 @@ impl SeatPublishState {
         self.muster_points
             .reset(entry.snapshot.muster_points.clone());
         self.muster_walks.reset(entry.snapshot.muster_walks.clone());
+        self.leaders.reset(entry.snapshot.leaders.clone());
         self.goodwill.reset(entry.snapshot.goodwill.clone());
         self.own_goodwill.reset(entry.snapshot.own_goodwill.clone());
         self.goodwill_cuts
@@ -2037,6 +2051,7 @@ impl SeatPublishState {
             attack_walks: None,
             muster_points: None,
             muster_walks: None,
+            leaders: None,
             goodwill: None,
             own_goodwill: None,
             goodwill_cuts: None,
@@ -2204,6 +2219,7 @@ impl SeatPublishState {
             attack_walks: None,
             muster_points: None,
             muster_walks: None,
+            leaders: None,
             goodwill: None,
             own_goodwill: None,
             goodwill_cuts: None,
@@ -2355,6 +2371,7 @@ impl SeatPublishState {
             attack_walks: None,
             muster_points: None,
             muster_walks: None,
+            leaders: None,
             goodwill: None,
             own_goodwill: None,
             goodwill_cuts: None,
@@ -2975,7 +2992,9 @@ pub fn capture_snapshot(
         leadership_config,
         tribes,
         tribe_proposals,
+        leader_registry,
         cities,
+        command_config,
         supply_membership,
         supply_network,
         logistics_config,
@@ -3546,6 +3565,13 @@ pub fn capture_snapshot(
                 band_id.copied().filter(|_| has_leader)
             })
             .collect();
+        // **When each live band's holder took its post**, for the leader rows.
+        let band_post_turns: std::collections::HashMap<BandId, u64> = populations
+            .iter()
+            .filter_map(|(_, _, _, _, _, band_id, _, _, _, leadership)| {
+                Some((*band_id?, leadership?.leader.as_ref()?.since_turn))
+            })
+            .collect();
         // **The ground under a tile**, for an `extract` row's crew curve (`usefulCutters`).
         let ground_of = |pos: UVec2| {
             tile_registry
@@ -3582,6 +3608,7 @@ pub fn capture_snapshot(
                         continue;
                     }
                     let row = allocation.workers_on(&crate::components::LaborTarget::Warrior);
+                    let row = oob.map_or(row, |tree| tree.soldier_row(*id, row));
                     homes.push(*id, row, cohort.fighting_warriors(row));
                     if let Some(gear) = gear {
                         shelves.insert(
@@ -3720,6 +3747,8 @@ pub fn capture_snapshot(
                                     &band_sizes,
                                     settlement_stages.as_deref(),
                                     tribe_proposals.as_deref(),
+                                    &leadership_cfg,
+                                    tick.0,
                                 )
                             })
                         })
@@ -3875,7 +3904,9 @@ pub fn capture_snapshot(
                         band_id,
                         band_name,
                         leadership,
-                        leadership_threshold,
+                        leadership_threshold: leadership.map_or(leadership_threshold, |l| {
+                            l.threshold(&leadership_cfg) as f32
+                        }),
                         // Own bands with a leader only (a foreign row returned redacted above); a
                         // chiefless band and a party row, which carries its home band's id,
                         // publish the defaults.
@@ -4855,9 +4886,10 @@ pub fn capture_snapshot(
             grid_width: config.grid_size.x,
             wrap: config.map_topology.wrap_horizontal,
             tiles_per_turn: labor_config.band_move_tiles_per_turn,
+            headquarters_people: Vec::new(),
         };
         // **THE VIEWER'S OWN ARMY** - the order of battle of the viewer's faction only.
-        let army_states = order_of_battle
+        let mut army_states = order_of_battle
             .as_deref()
             .map(|oob| {
                 let own_bands: std::collections::BTreeMap<BandId, crate::snapshot::army::OwnBand> =
@@ -5041,6 +5073,85 @@ pub fn capture_snapshot(
                 )
             })
             .unwrap_or_default();
+        // **EACH UNIT'S LEADER, HELP AND HEADQUARTERS**, from the view the battle reads.
+        if let (Some(oob), Some(registry)) =
+            (order_of_battle.as_deref(), leader_registry.as_deref())
+        {
+            let standing = crate::leader_help::Standing {
+                camps: populations
+                    .iter()
+                    .filter_map(|(_, cohort, _, _, expedition, band_id, ..)| {
+                        let at = tile_positions.get(&cohort.current_tile.to_bits())?;
+                        expedition
+                            .is_none()
+                            .then_some((*band_id?, (cohort.faction, *at)))
+                    })
+                    .collect(),
+                parties: populations
+                    .iter()
+                    .filter_map(|(_, cohort, _, _, expedition, ..)| {
+                        let crate::components::ExpeditionMission::Attack { unit, .. } =
+                            &expedition?.mission
+                        else {
+                            return None;
+                        };
+                        Some((*unit, *tile_positions.get(&cohort.current_tile.to_bits())?))
+                    })
+                    .collect(),
+                rows: populations
+                    .iter()
+                    .filter_map(|(_, _, allocation, _, expedition, band_id, ..)| {
+                        let row = allocation?.workers_on(&crate::components::LaborTarget::Warrior);
+                        expedition.is_none().then_some((*band_id?, row))
+                    })
+                    .collect(),
+                walks: station_plan.clone(),
+            };
+            let command_cfg = command_config.as_deref().map_or_else(
+                crate::command_config::CommandConfig::builtin,
+                crate::command_config::CommandConfigHandle::get,
+            );
+            let leadership = leadership_config.as_deref().map_or_else(
+                crate::leadership_config::LeadershipConfig::builtin,
+                |handle| handle.get(),
+            );
+            let view = crate::leader_help::CommandView::new(
+                crate::leader_help::ViewParts {
+                    config: &command_cfg,
+                    oob,
+                    registry,
+                    tribes: tribes.as_deref(),
+                    cities: cities.as_deref(),
+                    roads: Some(&roads),
+                    treaties: treaties.as_deref(),
+                    foreign: crate::routes::foreign_roads(
+                        diplomacy_config.as_deref(),
+                        &ladder_config,
+                    ),
+                    progress: Some(&discovery_progress),
+                    knowledge_threshold: ladder_config.knowledge.completion_threshold,
+                    grid: crate::leader_help::WordGrid {
+                        width: config.grid_size.x,
+                        height: config.grid_size.y,
+                        wrap: config.map_topology.wrap_horizontal,
+                    },
+                },
+                standing,
+                crate::leader_help::shaken_units(battles.as_deref()),
+            );
+            let enemies: Vec<UVec2> = sighted_states
+                .iter()
+                .filter(|army| army.in_sight)
+                .map(|army| UVec2::new(army.x, army.y))
+                .collect();
+            crate::snapshot::command::fill_command(
+                &mut army_states,
+                &view,
+                &leadership,
+                &enemies,
+                labor_config.band_move_tiles_per_turn,
+            );
+        }
         // **THE WALKS BETWEEN A GUARD'S MEMBER BANDS**, from the one `station_walk_turns` function.
         let station_walk_states = order_of_battle
             .as_deref()
@@ -5067,6 +5178,27 @@ pub fn capture_snapshot(
             &muster_point_states,
             &station_plan,
         );
+        // **THE VIEWER'S PEOPLE'S LEADERS**, and the posts they hold.
+        let leader_states = leader_registry
+            .as_deref()
+            .map(|registry| {
+                crate::snapshot::leaders::leader_states(
+                    registry,
+                    viewer,
+                    &band_names,
+                    &band_post_turns,
+                    tribes.as_deref(),
+                    cities.as_deref(),
+                    &|unit| {
+                        army_states
+                            .iter()
+                            .find(|state| state.id == unit.0)
+                            .map(|state| state.name.clone())
+                            .unwrap_or_default()
+                    },
+                )
+            })
+            .unwrap_or_default();
         // **WHAT THE VIEWER'S PEOPLE HAS LEARNED OF UNIT SIZES.**
         let army_learning_state = order_of_battle
             .as_deref()
@@ -5407,6 +5539,7 @@ pub fn capture_snapshot(
             attack_walks: attack_walk_states,
             muster_points: muster_point_states,
             muster_walks: muster_walk_states,
+            leaders: leader_states,
             goodwill: goodwill_states,
             own_goodwill: own_goodwill_states,
             goodwill_cuts: goodwill_cuts_state,

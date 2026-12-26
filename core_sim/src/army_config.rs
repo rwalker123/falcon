@@ -247,7 +247,7 @@ mod tests {
         let config = ArmyConfig::default();
         assert_eq!(config.level_word("decimal", 0), "Ten");
         assert_eq!(config.level_word("decimal", 1), "Hundred");
-        assert_eq!(config.level_word("decimal", 99), "Great Host");
+        assert_eq!(config.level_word("decimal", 99), "Army");
     }
 
     /// A config document with `ladders` and the rest at their opening values, plus `extra`.

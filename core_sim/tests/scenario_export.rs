@@ -340,7 +340,7 @@ fn a_band_the_file_gives_a_leader_holds_one_made_the_way_emergence_makes_it() {
         .world
         .resource::<LeaderNameCatalogHandle>()
         .get()
-        .name_for_band(seed, band);
+        .name_for_leader(seed, leader.id);
     assert_eq!(leader.name, name, "name per the catalog");
     let emerged = app
         .world
@@ -640,5 +640,77 @@ fn a_led_bands_chief_leaves_a_later_led_bands_row_alone() {
             .get_resource::<core_sim::source_holders::ScenarioLaborReservations>()
             .is_none(),
         "the reservation ends with the replay"
+    );
+}
+
+/// [`two_outfitted_bands_with`] the second band led, experienced and holding two waiting leaders,
+/// its bank exactly at its next leader's price.
+fn leaders_of_the_second_band() -> String {
+    let mut file: Value =
+        serde_json::from_str(&two_outfitted_bands_with(30, 3, true)).expect("JSON");
+    let second = file["factions"][0]["bands"][1]["id"].clone();
+    let price = {
+        let app = build_test_app();
+        let config = app
+            .world
+            .resource::<core_sim::LeadershipConfigHandle>()
+            .get();
+        // The chief and the two waiting leaders are what the band has earned.
+        core_sim::leader_threshold(&config, 3)
+    };
+    let band = &mut file["factions"][0]["bands"][1];
+    band["leader_experience"] = serde_json::json!(31.0);
+    band["leadership_practice"] = serde_json::json!(price);
+    file["factions"][0]["leader_pool"] = serde_json::json!([
+        { "home": second, "experience": 44.0 },
+        { "home": second, "experience": 3.0 },
+        { "home": second, "experience": 12.0, "kind": "military" },
+    ]);
+    file.to_string()
+}
+
+#[test]
+fn leaders_their_experience_the_pool_and_banked_practice_round_trip() {
+    use core_sim::{BandLeadership, FactionId, LeaderRegistry};
+    let text = leaders_of_the_second_band();
+    let a = round_trips(&text, 0);
+    let faction = &a["factions"][0];
+    assert_eq!(len_of(&a, "/factions/0/leader_pool"), 3);
+    assert_eq!(faction["leader_pool"][2]["kind"], "military");
+    assert!(faction["leader_pool"][0].get("kind").is_none());
+    assert_eq!(faction["bands"][1]["leader_experience"], 31.0);
+    assert!(faction["bands"][1]["leadership_practice"].as_f64() > Some(0.0));
+
+    // After a turn another leader has risen, and the figures that moved are carried too.
+    let mut live = loaded(&text, 1);
+    let (export, after, exported) = export_of(&mut live);
+    assert_eq!(len_of(&after, "/factions/0/leader_pool"), 4);
+    let mut reloaded = loaded(&exported, 0);
+    let people = |app: &mut App| {
+        let banks: Vec<(f64, u32)> = {
+            let mut query = app.world.query::<(&core_sim::BandId, &BandLeadership)>();
+            let mut bands: Vec<_> = query.iter(&app.world).collect();
+            bands.sort_by_key(|(id, _)| **id);
+            bands
+                .iter()
+                .map(|(_, leadership)| (leadership.practice(), leadership.leaders_earned))
+                .collect()
+        };
+        let pool: Vec<f64> = app
+            .world
+            .resource::<LeaderRegistry>()
+            .pool_of(FactionId(0))
+            .map(|leader| leader.total_experience())
+            .collect();
+        (banks, pool)
+    };
+    assert_eq!(people(&mut live), people(&mut reloaded));
+    assert!(
+        export
+            .notes
+            .iter()
+            .all(|note| !note.contains("practice") && !note.contains("is not exported: leader")),
+        "banked practice has a key: {:?}",
+        export.notes
     );
 }

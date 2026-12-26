@@ -42,7 +42,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Mutated across turns, and a later turn reads it. A checkpoint that omits any of these produces
 /// a world that diverges from the one it claims to restore.
-const SIM_STATE_RESOURCES: [&str; 72] = [
+const SIM_STATE_RESOURCES: [&str; 73] = [
     "ActiveCrisisLedger",
     // Belief on every place. Only ever grows and outlives the bands whose dead put it there, so
     // nothing rebuilds it — the roads' reason exactly.
@@ -66,6 +66,7 @@ const SIM_STATE_RESOURCES: [&str; 72] = [
     // Every tribe: identity, members, name and the leader fixed at formation, plus the cumulative
     // formation count the Telling diffs. Nothing rebuilds a leader once chosen.
     "TribeRegistry",
+    "LeaderRegistry",
     // Every settlement's stage: the stage-reached event's edge gate, and published by the capture
     // before a restored world has run a turn.
     "SettlementStages",
@@ -433,9 +434,11 @@ const CONFIG_RESOURCES: [&str; 52] = [
 
 /// The remaining config handles, split out only because Rust array consts need a fixed length and
 /// one 50-entry literal reads worse than two.
-const CONFIG_RESOURCES_CONT: [&str; 37] = [
+const CONFIG_RESOURCES_CONT: [&str; 39] = [
     "ArmyConfigHandle",
     "ArmyConfigMetadata",
+    "CommandConfigHandle",
+    "CommandConfigMetadata",
     "DiplomacyConfigHandle",
     "DiplomacyConfigMetadata",
     "LeaderNameCatalogHandle",

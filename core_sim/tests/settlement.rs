@@ -14,12 +14,12 @@ use bevy::prelude::{Entity, With};
 use core_sim::sim_state::{capture_sim_state, restore_sim_state};
 use core_sim::{
     advance_settlements, advance_tribes, reconcile_band_culture_layers, scalar_from_f32,
-    tile_rung_span, BandId, BandLeader, BandLeadership, BandName, BeliefRegistry, BranchId,
-    CommandEventEntry, CommandEventKind, CommandEventLog, ConnectionKey, ConnectionLedger,
-    CultureManager, CultureOwner, FactionId, FoundingLines, LadderConfigHandle, LeaderKind,
-    LeadershipConfigHandle, PopulationCohort, ResidentBand, RungId, SettlementStageConfigHandle,
-    SettlementStages, Sighting, SimulationConfig, SimulationTick, TileImprovementRegistry,
-    TribeRegistry, CULTURE_TRAIT_AXES,
+    tile_rung_span, BandId, BandLeadership, BandName, BeliefRegistry, BranchId, CommandEventEntry,
+    CommandEventKind, CommandEventLog, ConnectionKey, ConnectionLedger, CultureManager,
+    CultureOwner, FactionId, FoundingLines, LadderConfigHandle, LeaderKind, LeadershipConfigHandle,
+    PopulationCohort, ResidentBand, RungId, SettlementStageConfigHandle, SettlementStages,
+    Sighting, SimulationConfig, SimulationTick, TileImprovementRegistry, TribeRegistry,
+    CULTURE_TRAIT_AXES,
 };
 
 /// Test bands' ids start well clear of any worldgen band.
@@ -91,11 +91,7 @@ fn band(app: &mut App, n: u64, size: u32, origin: u64) -> Entity {
 }
 
 fn crown(app: &mut App, band: Entity, name: &str) {
-    app.world.get_mut::<BandLeadership>(band).unwrap().leader = Some(BandLeader {
-        name: name.to_string(),
-        kind: LeaderKind::Chief,
-        since_turn: 1,
-    });
+    core_sim::give_band_leader(&mut app.world, band, Some(name), LeaderKind::Chief, 1);
 }
 
 fn tie_all(app: &mut App, ns: &[u64]) {

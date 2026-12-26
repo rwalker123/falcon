@@ -1285,6 +1285,7 @@ var _unit_symbols: UnitSymbolRenderer = null
 var _camp_story_marks: CampStoryRenderer = null
 ## The muster points' hex outlines (`MusterRenderer`), shown while the order of battle is open or a unit gathers.
 var _muster_marks: MusterRenderer = null
+var _command_range: CommandRangeRenderer = null
 # Selected-band / selected-herd overlays — range borders, worked-source highlights, the dashed-amber
 # pending overlay, the travel destination, the graze-range + pen-footprint rings, and the deferred
 # yield-label batch (owned by BandOverlayRenderer — see ui/BandOverlayRenderer.gd).
@@ -1432,6 +1433,7 @@ func _ready() -> void:
 	_unit_symbols = UnitSymbolRenderer.new(self)
 	_camp_story_marks = CampStoryRenderer.new(self)
 	_muster_marks = MusterRenderer.new(self)
+	_command_range = CommandRangeRenderer.new(self)
 	_band_overlays = BandOverlayRenderer.new(self)
 	_annotations = AnnotationRenderer.new(self)
 	_exchange_network = ExchangeNetworkRenderer.new(self)
@@ -2328,6 +2330,7 @@ func _draw() -> void:
 	# the corner icons, a double line just inside the hex edge. It takes no slot.
 	_camp_story_marks.draw_battlefields(radius, origin)
 	_muster_marks.draw_marks(radius, origin)
+	_command_range.draw_range(radius, origin)
 
 	# Selected + hovered hex outlines: the TOPMOST tile border, drawn after every per-tile overlay
 	# border above — each of those stamps an outline on EVERY tile of its disk, so a selection drawn
@@ -2759,6 +2762,8 @@ func reset_world_state() -> void:
 		_camp_story_marks.reset()
 	if _muster_marks != null:
 		_muster_marks.reset()
+	if _command_range != null:
+		_command_range.reset()
 	_band_overlays.reset_world_state()
 	# The bar describes a band of the world we are leaving; its model is rebuilt from the next frame's
 	# selection, and until then it must not stand over the new map.
@@ -3225,6 +3230,15 @@ func set_muster_marks(model: Dictionary) -> void:
 	if _muster_marks != null:
 		_muster_marks.set_model(model)
 	queue_redraw()
+
+## The selected headquarters' command range (`ArmyMapController.range_changed`, relayed by `Main`).
+func set_command_range(model: Dictionary) -> void:
+	if _command_range != null:
+		_command_range.set_model(model)
+	queue_redraw()
+
+func command_range_marks() -> CommandRangeRenderer:
+	return _command_range
 
 func muster_marks() -> MusterRenderer:
 	return _muster_marks

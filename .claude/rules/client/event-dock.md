@@ -1391,3 +1391,13 @@ style table — amber `HUNT_DANGER_ACCENT` for the sighting, crimson `THREAT_ACC
 Both stay on the default channel (a pack is not a battle). Their detail is hidden like `army_sighted`'s: the label names the species, the place and the
 camp, and `herd=` / `species=` are ids. The Warrior card reads the matching per-cohort fields
 (`packs_in_sight`, `pack_closing`) — see `band-city-panel.md`.
+
+## Leader lines (#956)
+
+`leader_rose` and `leader_posted` are Notable with their own mark; how their words and details are
+composed is `leaders.md`.
+
+`leader_died` is an Alert. `headquarters_overrun` is an Alert for its owner and Notable for the
+attacker: both copies carry the reader's faction, so the detail's `side=owner|attacker`
+(`HudEventVocab.OVERRUN_SIDE_ATTACKER`) tells them apart. `people=` is a head count. Both rows carry a
+`Show` (`army_event_link_requested`): the `hex=` on the map, else the unit in the order of battle.

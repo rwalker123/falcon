@@ -16,18 +16,22 @@ use super::tiles::TileOverride;
 use super::{
     band_scenario_id, round_export, ExportIds, ExportedBand, ScenarioContext, ScenarioRefusal,
 };
+use crate::belief::BeliefRegistry;
 use crate::components::{
     BandBench, BandEquipment, BandId, Expedition, LaborAllocation, PopulationCohort, ResidentBand,
     Tile, FODDER,
 };
 use crate::culture::{CultureManager, CultureOwner, CultureTraitAxis};
 use crate::dealings::PendingDealings;
+use crate::demographics_config::DemographicsConfigHandle;
 use crate::equipment_config::{EquipmentConfig, EquipmentConfigHandle};
 use crate::goodwill::Goodwill;
 use crate::intensification::{knows, LadderConfigHandle};
 use crate::leader_names::LeaderNameCatalogHandle;
+use crate::leaders::{
+    self, LeaderHome, LeaderNaming, LeaderPost, LeaderRegistry, LeaderSpecialty, NewLeader,
+};
 use crate::leadership::{emergence_entry, BandLeadership};
-use crate::leadership_config::LeadershipConfigHandle;
 use crate::materials_config::{MaterialsConfigHandle, READING_MAX, READING_MIN};
 use crate::orders::{FactionId, FactionRegistry};
 use crate::recipes_config::RecipesConfigHandle;
@@ -35,6 +39,8 @@ use crate::resources::{
     CommandEventLog, DiscoveryProgressLedger, SimulationConfig, SimulationTick,
 };
 use crate::scalar::scalar_from_f32;
+use crate::settlement;
+use crate::settlement_stage_config::SettlementStageConfigHandle;
 use crate::start_profile::{ActiveStartProfile, StartProfileKnowledgeTagsHandle};
 use crate::starting_loadout::{
     allocation_load, expand_kits, faction_carry, party_held_items, window_people, KitAllocation,
@@ -79,6 +85,59 @@ pub struct FactionSection {
     /// a faction with no `tribes` entry has no guard to grow and is refused.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub army_sizes_learned: Option<u32>,
+    /// Leaders of the faction waiting in its pool at load, in order ([`apply_leader_pool`]); each is
+    /// one its home band has earned, so it raises the price of that band's next leader. Absent waits
+    /// nobody.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub leader_pool: Option<Vec<PoolLeader>>,
+}
+
+/// One leader waiting in a faction's pool.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PoolLeader {
+    /// The scenario id of the band the leader was earned by: a band of this faction.
+    #[schemars(extend("x-pick" = "band"))]
+    pub home: String,
+    /// The leader's experience, of their kind: at least 0.
+    pub experience: f64,
+    /// What they were earned by. Absent: `civic`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<PoolLeaderKind>,
+}
+
+/// A waiting leader's kind, as a scenario spells it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PoolLeaderKind {
+    /// Organising work.
+    Civic,
+    /// Fighting.
+    Military,
+}
+
+impl PoolLeaderKind {
+    fn specialty(self) -> LeaderSpecialty {
+        match self {
+            Self::Civic => LeaderSpecialty::Civic,
+            Self::Military => LeaderSpecialty::Military,
+        }
+    }
+
+    /// `None` for the kind an absent key means.
+    fn exported(specialty: LeaderSpecialty) -> Option<Self> {
+        match specialty {
+            LeaderSpecialty::Civic => None,
+            LeaderSpecialty::Military => Some(Self::Military),
+        }
+    }
+}
+
+impl PoolLeader {
+    fn specialty(&self) -> LeaderSpecialty {
+        self.kind
+            .map_or(LeaderSpecialty::Civic, PoolLeaderKind::specialty)
+    }
 }
 
 /// One band.
@@ -106,6 +165,15 @@ pub struct BandEntry {
     /// neither the kind nor the name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub leader: Option<bool>,
+    /// The experience of the leader `leader: true` gives the band: at least 0, and only valid beside
+    /// that key. Absent gives an untried leader.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub leader_experience: Option<f64>,
+    /// The practice banked toward the band's NEXT leader at load ([`apply_leadership_practice`]): at
+    /// least 0. At or over that leader's price, one rises on the first turn. Absent leaves what the
+    /// build turn banked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub leadership_practice: Option<f64>,
     /// The band's militia count (`warrior_settings militia=<n>`): the workers that answer when its
     /// camp is attacked. Absent leaves the opening share the build turn gave it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -317,6 +385,26 @@ pub(super) fn check(
             }
             check_band(band, &at, ctx, refusals);
         }
+        for (k, pooled) in section.leader_pool.iter().flatten().enumerate() {
+            let at = format!("factions[{i}].leader_pool[{k}]");
+            if !section.bands.iter().any(|band| band.id == pooled.home) {
+                refusals.push(ScenarioRefusal::new(
+                    format!("{at}.home"),
+                    format!("'{}' is not a band of this faction", pooled.home),
+                ));
+            }
+            check_leader_points(pooled.experience, format!("{at}.experience"), refusals);
+        }
+    }
+}
+
+/// An experience or practice figure is a finite number, at least 0.
+fn check_leader_points(value: f64, path: String, refusals: &mut Vec<ScenarioRefusal>) {
+    if !value.is_finite() || value < 0.0 {
+        refusals.push(ScenarioRefusal::new(
+            path,
+            format!("{value} must be a number of at least 0"),
+        ));
     }
 }
 
@@ -331,6 +419,19 @@ fn check_band(
             format!("{at}.size"),
             "a band needs at least one person",
         ));
+    }
+    if let Some(experience) = band.leader_experience {
+        let path = format!("{at}.leader_experience");
+        if band.leader != Some(true) {
+            refusals.push(ScenarioRefusal::new(
+                path.clone(),
+                "only a band with `leader: true` has a leader to give experience",
+            ));
+        }
+        check_leader_points(experience, path, refusals);
+    }
+    if let Some(practice) = band.leadership_practice {
+        check_leader_points(practice, format!("{at}.leadership_practice"), refusals);
     }
     if band.founding_lines == 0 {
         refusals.push(ScenarioRefusal::new(
@@ -641,6 +742,7 @@ pub struct FactionSetup {
     pub roads: Vec<super::roads::RoadEntry>,
     pub tribes: Option<Vec<super::tribes::TribeEntry>>,
     pub army_sizes_learned: Option<u32>,
+    pub leader_pool: Option<Vec<PoolLeader>>,
 }
 
 impl ScenarioSetup {
@@ -662,6 +764,7 @@ impl ScenarioSetup {
                     roads: section.roads.clone(),
                     tribes: section.tribes.clone(),
                     army_sizes_learned: section.army_sizes_learned,
+                    leader_pool: section.leader_pool.clone(),
                 })
                 .collect(),
             ..Self::default()
@@ -790,9 +893,13 @@ pub(super) fn export_ids(world: &World, notes: &mut Vec<String>) -> ExportIds {
     ids
 }
 
+/// The experience of a scenario leader the file states none for.
+const UNTRIED_EXPERIENCE: f64 = 0.0;
+
 /// **The `leader` setter**: each band the file says holds a leader is given one through
-/// [`BandLeadership::appoint`], the body emergence runs, so the kind is the band's own
-/// `HierarchicalEgalitarian` reading's and the name is the catalog's for the band. A band that already
+/// [`leaders::raise_first_band_leader`], the body emergence runs, so the kind is the band's own
+/// `HierarchicalEgalitarian` reading's and the person is a real one in the registry, with the
+/// band's `leader_experience`. A band that already
 /// has one (the build turn can make one) is left alone, and the practice bar is not touched. A band
 /// with no culture layer yet is refused: there is no axis to read, and nothing is defaulted. The same
 /// `LeaderEmerged` feed line emergence writes is pushed.
@@ -836,7 +943,7 @@ pub(super) fn apply_leaders(
             else {
                 continue;
             };
-            let Some(mut leadership) = world.get_mut::<BandLeadership>(entity) else {
+            let Some(leadership) = world.get::<BandLeadership>(entity) else {
                 refusals.push(ScenarioRefusal::new(
                     path,
                     "the band carries no leadership record",
@@ -846,10 +953,110 @@ pub(super) fn apply_leaders(
             if leadership.leader.is_some() {
                 continue;
             }
-            let leader = leadership.appoint(axis, tick, names.name_for_band(map_seed, band));
+            let mut leadership = leadership.clone();
+            leadership.leaders_earned = leadership.leaders_earned.max(1);
+            let leader = leaders::raise_first_band_leader(
+                &mut world.resource_mut::<LeaderRegistry>(),
+                LeaderNaming {
+                    catalog: &names,
+                    map_seed,
+                },
+                &mut leadership,
+                band,
+                faction_setup.faction,
+                LeaderSpecialty::Civic,
+                axis,
+                entry.leader_experience.unwrap_or(UNTRIED_EXPERIENCE),
+                tick,
+            );
+            world.entity_mut(entity).insert(leadership);
             world
                 .resource_mut::<CommandEventLog>()
                 .push(emergence_entry(tick, faction_setup.faction, band, &leader));
+        }
+    }
+}
+
+/// **The `leader_pool` setter**: each entry is a person minted into the faction's pool through
+/// [`LeaderRegistry::mint`], in file order and after the bands' own leaders. The home band has earned
+/// them, as it has a leader [`BandLeadership::earn`] paid for, so its count of that kind earned (and the
+/// price of its next one) rises by one each. No feed line is written.
+pub(super) fn apply_leader_pool(world: &mut World, setup: &ScenarioSetup) {
+    let tick = world.resource::<SimulationTick>().0;
+    let map_seed = world.resource::<SimulationConfig>().map_seed;
+    let names = world.resource::<LeaderNameCatalogHandle>().get();
+    for faction_setup in &setup.factions {
+        for pooled in faction_setup.leader_pool.iter().flatten() {
+            let Some(band) = setup.spawned.get(&pooled.home).copied() else {
+                continue;
+            };
+            let Some(entity) = band_entity_of(world, band) else {
+                continue;
+            };
+            world.resource_mut::<LeaderRegistry>().mint(
+                LeaderNaming {
+                    catalog: &names,
+                    map_seed,
+                },
+                NewLeader {
+                    faction: faction_setup.faction,
+                    specialty: pooled.specialty(),
+                    home: LeaderHome::Band(band),
+                    experience: pooled.experience,
+                    turn: tick,
+                },
+            );
+            if let Some(mut leadership) = world.get_mut::<BandLeadership>(entity) {
+                match pooled.specialty() {
+                    LeaderSpecialty::Civic => leadership.leaders_earned += 1,
+                    LeaderSpecialty::Military => leadership.military_leaders_earned += 1,
+                }
+            }
+        }
+    }
+}
+
+/// **The `leadership_practice` setter**: the band's bank is exactly the file's figure, held as
+/// finished-build practice, and the settlement stage the band stands in is marked paid, so neither
+/// the build turn's banking nor the first turn's stage credit moves it. Runs on the finished world
+/// (the held rungs and builds the stage reads are in place).
+pub(super) fn apply_leadership_practice(world: &mut World, setup: &ScenarioSetup) {
+    let ladder = world.resource::<LadderConfigHandle>().get();
+    let demographics = world.resource::<DemographicsConfigHandle>().get();
+    let stages = world.resource::<SettlementStageConfigHandle>().get();
+    let mut query = world.query_filtered::<(&BandId, &PopulationCohort), With<ResidentBand>>();
+    let readings = settlement::read_bands(
+        query.iter(world),
+        world.get_resource::<TileImprovementRegistry>(),
+        &ladder,
+        &demographics.keeping,
+    );
+    for faction_setup in &setup.factions {
+        for entry in &faction_setup.bands {
+            let Some(practice) = entry.leadership_practice else {
+                continue;
+            };
+            let Some(band) = setup.spawned.get(&entry.id).copied() else {
+                continue;
+            };
+            let Some(entity) = band_entity_of(world, band) else {
+                continue;
+            };
+            let paid = readings.get(&band).map(|reading| {
+                settlement::band_stage(
+                    reading,
+                    world.resource::<BeliefRegistry>(),
+                    &ladder,
+                    &stages,
+                )
+            });
+            if let Some(mut leadership) = world.get_mut::<BandLeadership>(entity) {
+                leadership.from_builds = practice;
+                leadership.from_splits = 0.0;
+                leadership.from_herd = 0.0;
+                leadership.from_stages = 0.0;
+                leadership.stages_paid = leadership.stages_paid.max(paid.unwrap_or_default());
+            }
         }
     }
 }
@@ -1187,7 +1394,9 @@ fn over_carry(
     allocation_load(&equipment, &carry_cfg, &materials_cfg, kits, materials) > capacity
 }
 
-/// One band's entry: its position, size, ages, larder, outfit, and `leader: true` / `auto_craft: true` where it has them. Every band carries its own outfit.
+/// One band's entry: its position, size, ages, larder, outfit, and `leader: true` (with its
+/// experience), banked practice and `auto_craft: true` where it has them. Every band carries its own
+/// outfit.
 fn export_band(
     world: &World,
     faction: FactionId,
@@ -1262,27 +1471,25 @@ fn export_band(
         .get::<LaborAllocation>(band.entity)
         .map(|allocation| allocation.militia)
         .filter(|count| *count > 0);
-    let leader = world
-        .get::<BandLeadership>(band.entity)
-        .is_some_and(|leadership| leadership.leader.is_some())
-        .then_some(true);
-    if leader.is_some() {
-        notes.push(format!(
-            "{}: its leader's name and kind are derived again on load (the name from the band id, the \
-             kind from the culture axis then), so they can differ from this game's",
-            band.scenario_id
-        ));
-    } else if let Some(practice) = world
-        .get::<BandLeadership>(band.entity)
+    let leadership = world.get::<BandLeadership>(band.entity);
+    let holder = leadership.and_then(|leadership| leadership.leader.as_ref());
+    let leader = holder.is_some().then_some(true);
+    // Points earned since the last hand-over to the holder are experience too.
+    let leader_experience = holder
+        .and_then(|holder| world.resource::<LeaderRegistry>().get(holder.id))
+        .map(|person| {
+            person.total_experience()
+                + leadership.map_or(0.0, |leadership| leadership.unposted_experience)
+        })
+        .filter(|experience| *experience > 0.0);
+    // A led band states its bank even at 0: without the key a reload would pay its stage again.
+    let leadership_practice = leadership
         .map(BandLeadership::practice)
-        .filter(|practice| *practice > 0.0)
-    {
-        let bar = world
-            .resource::<LeadershipConfigHandle>()
-            .get()
-            .practice_threshold;
+        .filter(|practice| holder.is_some() || *practice > 0.0);
+    if holder.is_some() {
         notes.push(format!(
-            "{}: its leadership practice {practice:.2} of {bar:.2} is not exported",
+            "{}: its leader's name and kind are derived again on load (the name from the new \
+             leader's id, the kind from the culture axis then), so they can differ from this game's",
             band.scenario_id
         ));
     }
@@ -1296,6 +1503,8 @@ fn export_band(
         outfit,
         auto_craft,
         leader,
+        leader_experience,
+        leadership_practice,
         militia,
         soldiers: None,
         wounded_soldiers: None,
@@ -1339,6 +1548,7 @@ pub(super) fn export(
     ids.faction_bands
         .iter()
         .map(|(faction, listed)| FactionSection {
+            leader_pool: export_leader_pool(world, *faction, listed, ids, notes),
             faction: faction.0,
             knowledge: export_knowledge(world, *faction, notes),
             bands: listed
@@ -1356,8 +1566,99 @@ pub(super) fn export(
         .collect()
 }
 
+/// **The faction's waiting leaders** whose home is one of its exported bands, in id order. A band
+/// whose reload would count a different number of earned leaders than it has is noted.
+fn export_leader_pool(
+    world: &World,
+    faction: FactionId,
+    listed: &[ExportedBand],
+    ids: &ExportIds,
+    notes: &mut Vec<String>,
+) -> Option<Vec<PoolLeader>> {
+    let registry = world.resource::<LeaderRegistry>();
+    let pool: Vec<PoolLeader> = registry
+        .pool_of(faction)
+        .filter_map(|person| {
+            let LeaderHome::Band(home) = person.home else {
+                return None;
+            };
+            Some(PoolLeader {
+                home: exported_home(ids, faction, home)?.to_string(),
+                experience: person.total_experience(),
+                kind: PoolLeaderKind::exported(person.specialty),
+            })
+        })
+        .collect();
+    for band in listed {
+        let Some(leadership) = world.get::<BandLeadership>(band.entity) else {
+            continue;
+        };
+        let waiting = |specialty: LeaderSpecialty| {
+            pool.iter()
+                .filter(|pooled| pooled.home == band.scenario_id && pooled.specialty() == specialty)
+                .count() as u32
+        };
+        for (earned, reloaded, who) in [
+            (
+                leadership.leaders_earned,
+                u32::from(leadership.leader.is_some()) + waiting(LeaderSpecialty::Civic),
+                "leader",
+            ),
+            (
+                leadership.military_leaders_earned,
+                waiting(LeaderSpecialty::Military),
+                "Military Leader",
+            ),
+        ] {
+            if reloaded != earned {
+                notes.push(format!(
+                    "{}: it has earned {earned} {who}(s) and reloads having earned {reloaded}, so \
+                     its next {who}'s price differs",
+                    band.scenario_id
+                ));
+            }
+        }
+    }
+    (!pool.is_empty()).then_some(pool)
+}
+
+/// The scenario id of `home` as a band of `faction`'s own section, if the file lists it there.
+fn exported_home(ids: &ExportIds, faction: FactionId, home: BandId) -> Option<&str> {
+    ids.faction_bands
+        .get(&faction)?
+        .iter()
+        .any(|band| ids.band(home) == Some(band.scenario_id.as_str()))
+        .then(|| ids.band(home))
+        .flatten()
+}
+
+/// **The leaders the file cannot say**: a tribe's settled leader, and a waiting leader whose home is
+/// a tribe, a city or a band the file does not list under their people.
+pub(super) fn export_unexpressed_leaders(world: &World, ids: &ExportIds, notes: &mut Vec<String>) {
+    for person in world.resource::<LeaderRegistry>().iter() {
+        let why = match (person.post, person.home) {
+            (Some(LeaderPost::Band(_)), _) => continue,
+            (Some(LeaderPost::Tribe(_)), _) => "leads a tribe",
+            (None, LeaderHome::Tribe(_)) => "waits with a tribe as home",
+            (None, LeaderHome::City(_)) => "waits with a city as home",
+            (Some(LeaderPost::Unit(_)), _) => "leads a unit",
+            (None, LeaderHome::Unit(_)) => "waits with a unit as home",
+            (None, LeaderHome::Band(home)) => {
+                if exported_home(ids, person.faction, home).is_some() {
+                    continue;
+                }
+                "waits with a home band that is not exported"
+            }
+        };
+        notes.push(format!(
+            "faction {}: leader {} {why} and is not exported",
+            person.faction.0, person.name
+        ));
+    }
+}
+
 /// **What no section owns**: parties in the field, pending dealings, treaties, goodwill, the
-/// improvements a tile or a band holds. One line each, counted (a leader is written as the band's `leader: true`, not noted).
+/// improvements a tile or a band holds. One line each, counted (a band's leader and the pool are written by their keys, not noted).
 pub(super) fn export_unexpressed(world: &World, notes: &mut Vec<String>) {
     let mut parties: BTreeMap<FactionId, usize> = BTreeMap::new();
     for entity in world.iter_entities() {

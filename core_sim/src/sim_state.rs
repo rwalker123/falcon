@@ -73,6 +73,7 @@ use crate::{
     great_discovery::{GreatDiscoveryLedger, GreatDiscoveryReadiness, GreatDiscoveryTelemetry},
     influencers::{InfluencerImpacts, InfluentialRoster, InfluentialRosterCheckpoint},
     knowledge_ledger::{KnowledgeLedger, KnowledgeLedgerCheckpoint},
+    leaders::LeaderRegistry,
     leadership::BandLeadership,
     mobility::MobilityScore,
     resources::{
@@ -202,6 +203,9 @@ pub struct SimState {
     /// (`tribe::TribeRegistry`). **State, not derived**: a tribe's identity and its leader persist
     /// across turns, and the Telling diffs the formation count.
     pub tribes: TribeRegistry,
+    /// Every leader of every people (`leaders::LeaderRegistry`, #956). **State, not derived**: who
+    /// they are, their experience and the post each holds.
+    pub leaders: LeaderRegistry,
     /// Every settlement's stage (`settlement::SettlementStages`). **State, not derived**: the
     /// stored stage is the edge gate of the stage-reached event, and the capture publishes it
     /// before a restored world has run a turn.
@@ -510,6 +514,7 @@ pub fn capture_sim_state(world: &World) -> SimState {
         connections: world.resource::<ConnectionLedger>().clone(),
         gatherings: world.resource::<GatheringLedger>().clone(),
         tribes: world.resource::<TribeRegistry>().clone(),
+        leaders: world.resource::<LeaderRegistry>().clone(),
         settlement_stages: world.resource::<SettlementStages>().clone(),
         cities: world.resource::<crate::city::CityRegistry>().clone(),
         roads: world.resource::<RoadRegistry>().clone(),
@@ -787,6 +792,7 @@ pub fn restore_sim_state(world: &mut World, state: &SimState) {
     world.insert_resource(state.connections.clone());
     world.insert_resource(state.gatherings.clone());
     world.insert_resource(state.tribes.clone());
+    world.insert_resource(state.leaders.clone());
     world.insert_resource(state.settlement_stages.clone());
     world.insert_resource(state.roads.clone());
     world

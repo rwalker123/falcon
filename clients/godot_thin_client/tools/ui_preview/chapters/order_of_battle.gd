@@ -525,6 +525,15 @@ func _chip_texts(root: Node, kind: String) -> Array:
 		out.append(((chip as Node).find_child("Text", true, false) as Label).text)
 	return out
 
+## Whether a control sits in a scroller that lies inside the card: the part of it past the card is clipped away.
+func _clipped_by_card(control: Control, card: Rect2) -> bool:
+	var node := control.get_parent()
+	while node != null:
+		if node is ScrollContainer:
+			return card.grow(0.5).encloses((node as ScrollContainer).get_global_rect())
+		node = node.get_parent()
+	return false
+
 ## **THE ORDER OF BATTLE IS A STAGE WORK SCREEN**: a held entry with a strip tab, taking no click outside its card, toggled
 ## by B, and Esc is its inner steps first and then the stage's Back.
 func _on_the_stage(oob) -> void:
@@ -545,7 +554,7 @@ func _on_the_stage(oob) -> void:
 	for node in view.find_children("*", "Control", true, false):
 		var control := node as Control
 		if control.mouse_filter == Control.MOUSE_FILTER_STOP and control.is_visible_in_tree() \
-				and not card.grow(0.5).encloses(control.get_global_rect()):
+				and not card.grow(0.5).encloses(control.get_global_rect()) and not _clipped_by_card(control, card):
 			catchers.append(control.name)
 	h._assert_hud("stage: no input-catching control lies outside the card, so the map, docks and orb stay live (%s)"
 		% [catchers], catchers.is_empty() and view.mouse_filter == Control.MOUSE_FILTER_IGNORE

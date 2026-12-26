@@ -413,13 +413,13 @@ func _close_and_stage_states() -> void:
 	await h._settle()
 	h._assert_hud("choosing it again brings them back", _controller().is_showing())
 	h._assert_hud("Esc with the overlay open (and nothing more transient) is the production step",
-		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, false, false, false, true)
+		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, false, false, false, false, true)
 			== MAIN_SCRIPT.ESC_PRODUCTION)
 	h._assert_hud("…a stage surface outranks it",
-		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, true, false, false, true)
+		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, true, false, false, false, true)
 			== MAIN_SCRIPT.ESC_STAGE_BACK)
 	h._assert_hud("…and with it closed Esc is the pause menu",
-		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, false, false, false, false)
+		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, false, false, false, false, false)
 			== MAIN_SCRIPT.ESC_PAUSE)
 	h._assert_hud("the HUD answers the Esc probe by name", h._hud.has_method("is_production_open") and h._hud.is_production_open())
 	h._hud.close_production()

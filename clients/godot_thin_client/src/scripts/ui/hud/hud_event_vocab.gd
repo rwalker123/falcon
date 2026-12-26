@@ -38,6 +38,10 @@ const RUNG_ORDER: Array[String] = [RUNG_ALERT, RUNG_NOTABLE, RUNG_ROUTINE]
 ## since an unknown kind that defaulted to Alert would interrupt for anything the sim ever adds.
 const DEFAULT_RUNG := RUNG_ROUTINE
 
+## An army event's `hex=x,y` token, and the `side=` of an overrun headquarters the reader took.
+const HEX_TOKEN := "hex="
+const OVERRUN_SIDE_ATTACKER := "attacker"
+
 # ---- the three channels ----------------------------------------------------
 const CHANNEL_WORLD := "world"
 const CHANNEL_SYSTEM := "system"
@@ -286,6 +290,8 @@ const IGNORED_KINDS := {
 ##     or losing a person is the plainest such change there is — while a person having a birthday is
 ##     not, however consequential the bracket it moves them into.
 const RUNG_BY_KIND := {
+	HudLeaderVocab.EVENT_DIED: RUNG_ALERT,
+	HudLeaderVocab.EVENT_OVERRUN: RUNG_ALERT,
 	# Alert — violence, an investment lost, and the client's own faults.
 	KIND_BATTLE_STARTED: RUNG_ALERT,
 	KIND_BATTLE_GROUP_BROKE: RUNG_ALERT,
@@ -367,6 +373,10 @@ const RUNG_BY_KIND := {
 	# "The elders' council forms; Orrin speaks for it") already names the person and the form, so
 	# `kind` (hidden below) and `name` add nothing as raw tokens.
 	"leader_emerged": RUNG_NOTABLE,
+	# **A LEADER JOINING THE POOL OR TAKING A POST** (#956): who speaks for whom changed, nothing is lost.
+	# Their `leader=` details are ids and repeats of the label, so `EventDockPanel.detail_phrase` shows none.
+	HudLeaderVocab.EVENT_ROSE: RUNG_NOTABLE,
+	HudLeaderVocab.EVENT_POSTED: RUNG_NOTABLE,
 	# **A TRIBE FORMING, A BAND JOINING OR LEAVING ONE, A TRIBE BREAKING UP** (#861, detail `tribe=<id>`,
 	# plus `kind=` / `leader=` on a forming). Notable, `leader_emerged`'s rung: the people's organisation
 	# changed and nothing is lost. Left unlisted they took `DEFAULT_RUNG` and a tribe formed silently.
@@ -692,6 +702,8 @@ static func apply_palette() -> void:
 		RUNG_ROUTINE: {"glyph": "◦", "color": HudStyle.INK_FAINT},
 	}
 	KIND_STYLE = {
+		HudLeaderVocab.EVENT_ROSE: {"glyph": "★", "color": HudStyle.SIGNAL},
+		HudLeaderVocab.EVENT_POSTED: {"glyph": "★", "color": HudStyle.SIGNAL},
 		KIND_BATTLE_STARTED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		KIND_BATTLE_ROUND: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		KIND_BATTLE_GROUP_BROKE: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
