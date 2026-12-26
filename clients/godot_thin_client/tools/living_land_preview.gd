@@ -174,6 +174,12 @@ const BOARD := [
 const ROCKY := Rect2i(1, 10, 12, 7)
 const ROCKY_CREW := Vector2i(6, 13)
 
+## A worked farm on the board, and enough herds beside it to leave more icons than the hex shows: the
+## land draws three of them.
+const CROWDED := Vector2i(7, 3)
+const HERDS_ON_LAND := 3
+const CROWDED_HERDS := HERDS_ON_LAND + MapView.SECONDARY_VISIBLE_CAP + 1
+
 func _board() -> void:
 	_map.display_snapshot(RUNG_FX.stamp_snapshot(_board_snapshot()))
 	_look_at(Vector2(6.0, 4.0), 74.0)
@@ -216,6 +222,7 @@ func _board() -> void:
 	await _check_still()
 	_look_at(Vector2(6.0, 4.0), 74.0)
 	await _check_fog()
+	await _check_hidden_chip()
 	await _check_icons_return()
 
 func _shoot_rocky() -> void:
@@ -351,6 +358,21 @@ func _check_fog() -> void:
 	_check("a neighbour's does not", _map.living_anchor(_map.secondary_food_key(10, 3)) == LivingLandLayer.NO_ANCHOR)
 	_check("nothing shows on unknown ground", _map.living_anchor(_map.secondary_food_key(11, 5)) == LivingLandLayer.NO_ANCHOR)
 	_map.set_fow_enabled(false)
+	_map.display_snapshot(RUNG_FX.stamp_snapshot(_board_snapshot()))
+
+## The `+N` chip reports what it hides, never a source in plain sight on the land.
+func _check_hidden_chip() -> void:
+	var snap := _board_snapshot()
+	for i in CROWDED_HERDS:
+		snap["herds"].append({"id": "herd_crowd_%d" % i, "label": "Red Deer", "species": "Red Deer",
+			"x": CROWDED.x, "y": CROWDED.y, "biomass": 3000.0, "body_mass": 60.0,
+			"carrying_capacity": 3000.0, "current_rung": "animal:wild", "has_owner": false})
+	_map.display_snapshot(RUNG_FX.stamp_snapshot(snap))
+	await _shoot("living_board_crowded")
+	_check("the crowded hex has a +N chip", _map._secondary_markers.overflow_at(CROWDED) > 0)
+	_check("its farm is in plain sight", _on_land(_map.secondary_food_key(CROWDED.x, CROWDED.y)))
+	var hidden: Dictionary = _map._band_overlays.hidden_source_state().get(CROWDED, {})
+	_check("so the chip does not report it, %s" % [hidden], hidden.is_empty())
 	_map.display_snapshot(RUNG_FX.stamp_snapshot(_board_snapshot()))
 
 func _check_icons_return() -> void:

@@ -803,7 +803,8 @@ func draw_worked_source_marks(radius: float, origin: Vector2) -> void:
 			SourceForecast.IMPROVEMENT_NONE, bool(working.get("overdraws", false)))
 
 ## Fold a worked source the marker cap HID into its tile's roll-up, so the `+N` chip can report it.
-## A source with a visible slot returns immediately — its own badge already says everything.
+## A source with a visible slot, or one the living land draws (no slot, but an anchor), is in sight
+## and returns immediately.
 ##
 ## NOT called at far zoom in any meaningful sense: `compute_slots` returns early there, so every key
 ## answers -1 but `_secondary_overflow` is empty too and no chip draws. The roll-up is therefore only
@@ -812,7 +813,7 @@ func draw_worked_source_marks(radius: float, origin: Vector2) -> void:
 ## rung answers key on it, never on the harvest stance, which no longer names a build at all.
 func _note_if_hidden(key: String, tile: Vector2i, kind: String, source: Dictionary,
 		improvement: String, overdraws: bool) -> void:
-	if _view.secondary_slot_of(key) >= 0:
+	if _view.secondary_slot_of(key) >= 0 or _view.living_anchor(key) != LivingLandLayer.NO_ANCHOR:
 		return
 	var state: Dictionary = _hidden_source_state.get(tile, {"worked": false, "ready": false, "warn": false})
 	state["worked"] = true

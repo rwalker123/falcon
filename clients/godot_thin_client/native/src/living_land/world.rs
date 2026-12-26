@@ -11,7 +11,7 @@ use super::herd::{Herd, Zoom};
 use super::lanes::lane;
 use super::motion::{pop, smooth};
 use super::traffic::{Dispatcher, Hex, Route};
-use super::{hex_center, HEX_WIDTH, ROW_STEP};
+use super::{hex_center, hex_distance, HEX_WIDTH, ROW_STEP};
 
 /// Goods come from no further than this many hexes away.
 const LANE_REACH: i32 = 7;
@@ -239,16 +239,22 @@ impl World {
         }
     }
 
-    /// Where a herd came from, seen from where it is, the short way round the map.
+    /// Where a herd came from, seen from where it is.
     fn moved(&self, from: Hex, to: Hex) -> Option<(f32, f32)> {
+        let (dx, dy) = self.offset(from, to);
+        let far = dx.hypot(dy);
+        (far > 0.0 && far < FARTHEST_MOVE).then_some((dx, dy))
+    }
+
+    /// `from` seen from `to`, in hex radii, the short way round the map.
+    fn offset(&self, from: Hex, to: Hex) -> (f32, f32) {
         let (a, b) = (hex_center(from.0, from.1), hex_center(to.0, to.1));
         let (mut dx, dy) = (a.0 - b.0, a.1 - b.1);
         if self.wraps {
             let round = self.size.0 as f32 * HEX_WIDTH;
             dx -= (dx / round).round() * round;
         }
-        let far = dx.hypot(dy);
-        (far > 0.0 && far < FARTHEST_MOVE).then_some((dx, dy))
+        (dx, dy)
     }
 
     fn dry(&self, col: i32, row: i32) -> bool {
@@ -269,9 +275,7 @@ impl World {
         let mut wanted: HashMap<Hex, Vec<Route>> = HashMap::new();
         let mut in_use = HashSet::new();
         for s in supplies {
-            let Some((dx, dy)) = self.moved(s.site, s.camp) else {
-                continue;
-            };
+            let (dx, dy) = self.offset(s.site, s.camp);
             if dx.hypot(dy) <= DOORSTEP {
                 continue;
             }
@@ -280,6 +284,10 @@ impl World {
             if self.wraps {
                 let w = self.size.0;
                 site.0 -= ((site.0 - s.camp.0) as f32 / w as f32).round() as i32 * w;
+            }
+            // A lane's search box is square, so it reaches further than this on its own.
+            if hex_distance(site, s.camp) > LANE_REACH {
+                continue;
             }
             let found = match self.lanes.get(&(s.site, s.camp)) {
                 Some(known) => known.clone(),
@@ -780,6 +788,31 @@ mod tests {
         w.set_scene(Vec::new(), &[near, far], 1.0);
         assert_eq!(w.camps.len(), 1);
         assert!(!w.frame(view(3.0)).1.is_empty());
+    }
+
+    #[test]
+    fn carriers_walk_from_every_distance_within_reach() {
+        const NEAREST: i32 = 2;
+        const BEYOND: i32 = LANE_REACH + 3;
+        // The second camp's sites lie across the map's seam.
+        for camp in [(20, 12), (1, 12)] {
+            let mut wrong = Vec::new();
+            for row in camp.1 - BEYOND..=camp.1 + BEYOND {
+                for col in camp.0 - BEYOND..=camp.0 + BEYOND {
+                    let far = hex_distance((col, row), camp);
+                    if far > BEYOND {
+                        continue;
+                    }
+                    let mut w = world();
+                    let site = (col.rem_euclid(W), row);
+                    w.set_scene(Vec::new(), &[Supply { site, camp }], 0.0);
+                    if w.camps.is_empty() == (NEAREST..=LANE_REACH).contains(&far) {
+                        wrong.push((site, far));
+                    }
+                }
+            }
+            assert!(wrong.is_empty(), "camp {camp:?}: {wrong:?}");
+        }
     }
 
     /// A busy screen at whole-map zoom has to fit a frame many times over.
