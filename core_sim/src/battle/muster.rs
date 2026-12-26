@@ -206,6 +206,7 @@ fn group(
         break_point: None,
         front,
         skill: 0.0,
+        lead: 0.0,
         unit: None,
         holds_side: false,
     }

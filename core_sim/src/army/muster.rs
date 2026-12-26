@@ -348,6 +348,10 @@ mod tests {
             left_home_turn: 0,
             station: None,
             station_walk: None,
+            headquarters: None,
+            military_points: 0.0,
+            military_leaders: 0,
+            left_behind: 0,
         }
     }
 

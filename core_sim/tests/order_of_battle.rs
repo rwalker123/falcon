@@ -426,6 +426,8 @@ fn a_fresh_world_has_no_leaders_in_the_tree() {
     }
 }
 
+/// The people of a level-1 headquarters (`command_config.json`).
+const HQ_PEOPLE: u32 = 2;
 /// Soldiers asked of the first and second Squad of a grown guard.
 const FIRST_WANT: u32 = 4;
 const SECOND_WANT: u32 = 3;
@@ -465,17 +467,21 @@ fn the_levy_row_wants_the_sum_of_the_home_squads_and_the_actuals_are_dealt_in_or
 
     let (levied, want, stood) = warrior_row_of(&mut app, band_id).expect("the levy row");
     assert!(levied, "a levy row, not the player's");
-    assert_eq!(want, Some(FIRST_WANT + SECOND_WANT));
-    assert!(stood <= FIRST_WANT + SECOND_WANT);
+    // The grown guard's headquarters asks for its people on top of the Squads.
+    assert_eq!(want, Some(FIRST_WANT + SECOND_WANT + HQ_PEOPLE));
+    assert!(stood <= FIRST_WANT + SECOND_WANT + HQ_PEOPLE);
 
     // The actuals are the row's heads dealt to the Squads in unit-id order, each up to its want.
     let frame = decoded_frame(&mut app);
     let (a, b) = (unit_in(&frame, first), unit_in(&frame, second));
     assert_eq!(a.warriors, stood.min(FIRST_WANT));
-    assert_eq!(b.warriors, stood.saturating_sub(FIRST_WANT));
+    assert_eq!(
+        b.warriors,
+        stood.saturating_sub(FIRST_WANT).min(SECOND_WANT)
+    );
     assert_eq!(
         unit_in(&frame, guard).warriors,
-        stood,
+        stood.min(FIRST_WANT + SECOND_WANT),
         "the guard sums them"
     );
 
@@ -483,7 +489,7 @@ fn the_levy_row_wants_the_sum_of_the_home_squads_and_the_actuals_are_dealt_in_or
     apply_unit_resize(&mut app.world, PLAYER, second, IMPOSSIBLE_WANT).expect("a huge want");
     run_turn(&mut app);
     let (_, want, stood) = warrior_row_of(&mut app, band_id).expect("the levy row");
-    assert_eq!(want, Some(FIRST_WANT + IMPOSSIBLE_WANT));
+    assert_eq!(want, Some(FIRST_WANT + IMPOSSIBLE_WANT + HQ_PEOPLE));
     assert!(
         stood < FIRST_WANT + IMPOSSIBLE_WANT,
         "the ceiling caps the actual"
@@ -500,12 +506,13 @@ fn the_levy_row_wants_the_sum_of_the_home_squads_and_the_actuals_are_dealt_in_or
         .home_squads(core_sim::BandId(band_id));
     assert_eq!(squads, vec![UnitId(first), UnitId(second)]);
 
-    // A guard with no want leaves no levy row.
+    // With no Squad want only the headquarters is asked for.
     apply_unit_resize(&mut app.world, PLAYER, first, 0).expect("none");
     apply_unit_resize(&mut app.world, PLAYER, second, 0).expect("none");
     run_turn(&mut app);
-    assert!(
-        warrior_row_of(&mut app, band_id).is_none(),
-        "no want, no row"
+    assert_eq!(
+        warrior_row_of(&mut app, band_id).map(|(_, want, _)| want),
+        Some(Some(HQ_PEOPLE)),
+        "with no Squad want the row asks for the headquarters alone"
     );
 }

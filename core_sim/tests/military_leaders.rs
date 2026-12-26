@@ -1,0 +1,971 @@
+//! **Military leaders, unit posts, what a leader gives, and headquarters** (#956,
+//! `.claude/rules/core_sim/leadership.md` -> "Military leaders", `battles.md` -> "Headquarters").
+//!
+//! The battles here are written down as settled `Battle` rows and run through the turn's aftermath,
+//! so each ending is exactly the one under test.
+
+use bevy::ecs::system::RunSystemOnce;
+use bevy::prelude::*;
+use core_sim::army::headquarters::{
+    apply_unit_headquarters, overrun_headquarters, walk_headquarters, FallenGuard,
+    HeadquartersGoal, HeadquartersOrder,
+};
+use core_sim::army::march::apply_war_party;
+use core_sim::army::orders::apply_unit_station;
+use core_sim::army::{sync_order_of_battle_world, OrderOfBattle, UnitId};
+use core_sim::battle::aftermath::advance_command_aftermath;
+use core_sim::battle::{
+    Attacker, Battle, BattleGroup, BattleId, BattleOutcome, BattleSite, Battles, GroupKind,
+    RoundLogEntry, RoundLogGroup,
+};
+use core_sim::forecast_query::answer_forecast_query;
+use core_sim::leader_help::{view_of_world, Standing};
+use core_sim::leaders::{assign_leader, LeaderNaming, NewLeader};
+use core_sim::save::{decode_save, encode_save};
+use core_sim::sim_state::{capture_sim_state, restore_sim_state};
+use core_sim::{
+    build_test_app, check_leader_agreement, leader_threshold, recapture_snapshot_in_place,
+    run_turn, BandId, BandLeadership, CommandConfig, CommandEventKind, CommandEventLog, FactionId,
+    LaborAllocation, LaborTarget, LeaderHome, LeaderId, LeaderNameCatalogHandle, LeaderPost,
+    LeaderRegistry, LeaderSpecialty, LeadershipConfigHandle, PopulationCohort, Scalar,
+    SimulationConfig, SimulationTick, SnapshotHistory, Tile, TileRegistry, ViewerFaction,
+};
+use sim_runtime::{CommandRangeQuery, QueryPayload, QueryReply};
+use sim_schema::{UnitState, WorldSnapshot};
+
+mod common;
+use common::army_rig::{found_tribe, raise_squad, set_soldiers};
+
+const PLAYER: FactionId = FactionId(0);
+/// Working hands of the rival's camp.
+const RIVAL_WORKERS: u32 = 6;
+const RIVAL: FactionId = FactionId(9);
+/// Soldiers of the player's first Squad.
+const SOLDIERS: u32 = 10;
+/// The people of a level-1 headquarters.
+const HQ_PEOPLE: u32 = 2;
+const HOME_WORKERS: f32 = 80.0;
+const FOOD_PER_WORKER: f32 = 40.0;
+/// Hexes east of the home camp the kin camp is moved to.
+const KIN_DISTANCE: u32 = 3;
+/// Hexes south of the home camp a headquarters or an enemy is set down at.
+const FAR: u32 = 12;
+/// A battle id no turn opens.
+const BATTLE: u64 = 700;
+/// Military experience of a test leader.
+const SEASONED: f64 = 20.0;
+/// Head counts of the written battles' groups.
+const FIELDED: f32 = 10.0;
+
+struct Rig {
+    app: App,
+    guard: UnitId,
+    squad: UnitId,
+    home: BandId,
+    home_entity: Entity,
+    kin: BandId,
+    at: UVec2,
+}
+
+fn band_entity(app: &mut App, id: BandId) -> Entity {
+    let mut query = app.world.query::<(Entity, &BandId)>();
+    query
+        .iter(&app.world)
+        .find(|(_, band)| **band == id)
+        .map(|(entity, _)| entity)
+        .expect("the band exists")
+}
+
+fn tile_entity(app: &App, at: UVec2) -> Entity {
+    app.world
+        .resource::<TileRegistry>()
+        .index(at.x, at.y)
+        .expect("a tile on the map")
+}
+
+fn move_band(app: &mut App, entity: Entity, to: UVec2) {
+    let tile = tile_entity(app, to);
+    let mut cohort = app.world.get_mut::<PopulationCohort>(entity).unwrap();
+    cohort.current_tile = tile;
+    cohort.home = tile;
+}
+
+/// A two-band tribe whose guard is one Squad of [`SOLDIERS`] on the home band (no headquarters).
+fn squad_rig() -> Rig {
+    let mut app = build_test_app();
+    run_turn(&mut app);
+    let (entity, tile) = {
+        let mut query = app
+            .world
+            .query_filtered::<(Entity, &PopulationCohort), Without<core_sim::Expedition>>();
+        let (entity, cohort) = query
+            .iter(&app.world)
+            .find(|(_, cohort)| cohort.faction == PLAYER)
+            .expect("the player's band");
+        (entity, cohort.current_tile)
+    };
+    let at = app.world.get::<Tile>(tile).unwrap().position;
+    {
+        let mut cohort = app.world.get_mut::<PopulationCohort>(entity).unwrap();
+        cohort.working = Scalar::from_f32(HOME_WORKERS);
+        cohort.sync_size();
+        cohort
+            .stores
+            .add_food("dry", Scalar::from_f32(HOME_WORKERS * FOOD_PER_WORKER));
+    }
+    found_tribe(&mut app.world, PLAYER, entity, at);
+    let guard = raise_squad(&mut app.world, PLAYER, SOLDIERS);
+    let home = app.world.resource::<OrderOfBattle>().units[&guard]
+        .band
+        .expect("the guard's home band");
+    let kin = {
+        let mut query = app.world.query::<(&BandId, &PopulationCohort)>();
+        query
+            .iter(&app.world)
+            .find(|(id, cohort)| cohort.faction == PLAYER && **id != home)
+            .map(|(id, _)| *id)
+            .expect("the kin band")
+    };
+    let kin_entity = band_entity(&mut app, kin);
+    move_band(&mut app, kin_entity, UVec2::new(at.x + KIN_DISTANCE, at.y));
+    Rig {
+        app,
+        guard,
+        squad: guard,
+        home,
+        home_entity: entity,
+        kin,
+        at,
+    }
+}
+
+/// [`squad_rig`] grown one size: the guard holds a headquarters over the 1st Squad.
+fn rig() -> Rig {
+    let mut rig = squad_rig();
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .learned
+        .insert(PLAYER, 1);
+    sync_order_of_battle_world(&mut rig.app.world);
+    rig.squad = rig
+        .app
+        .world
+        .resource::<OrderOfBattle>()
+        .soldier_units_under(rig.guard)[0];
+    set_soldiers(&mut rig.app.world, rig.home_entity, SOLDIERS + HQ_PEOPLE);
+    rig
+}
+
+fn mint(app: &mut App, faction: FactionId, military: f64) -> LeaderId {
+    let names = app.world.resource::<LeaderNameCatalogHandle>().get();
+    let map_seed = app.world.resource::<SimulationConfig>().map_seed;
+    app.world.resource_mut::<LeaderRegistry>().mint(
+        LeaderNaming {
+            catalog: &names,
+            map_seed,
+        },
+        NewLeader {
+            faction,
+            specialty: LeaderSpecialty::Military,
+            home: LeaderHome::Band(BandId(0)),
+            experience: military,
+            turn: 0,
+        },
+    )
+}
+
+fn assign(rig: &mut Rig, leader: LeaderId, unit: UnitId) -> Result<(), String> {
+    assign_leader(
+        &mut rig.app.world,
+        PLAYER,
+        leader,
+        LeaderPost::Unit(unit),
+        None,
+    )
+    .map_err(|refusal| refusal.0)
+}
+
+fn registry(rig: &Rig) -> &LeaderRegistry {
+    rig.app.world.resource::<LeaderRegistry>()
+}
+
+fn oob(rig: &Rig) -> &OrderOfBattle {
+    rig.app.world.resource::<OrderOfBattle>()
+}
+
+fn lead_of(rig: &Rig, unit: UnitId) -> f32 {
+    let config = CommandConfig::builtin();
+    view_of_world(&rig.app.world, &config)
+        .expect("a view")
+        .lead_of(unit)
+}
+
+fn group(kind: GroupKind, unit: Option<UnitId>, broken: bool) -> BattleGroup {
+    BattleGroup {
+        kind,
+        start_count: FIELDED,
+        contingents: Vec::new(),
+        killed: 0.0,
+        wounded: 0.0,
+        killed_carry: 0.0,
+        order: Default::default(),
+        pursuit: Default::default(),
+        broken,
+        ledger: Default::default(),
+        break_point: None,
+        front: Default::default(),
+        skill: 0.0,
+        lead: 0.0,
+        unit,
+        holds_side: false,
+    }
+}
+
+/// A camp battle at `camp` against the rival's `attacker`, fought this turn: `killed` of the
+/// defending army's [`FIELDED`] fell.
+fn battle(
+    rig: &Rig,
+    defender: UnitId,
+    outcome: Option<BattleOutcome>,
+    broken: bool,
+    killed: f32,
+) -> Battle {
+    let tick = rig.app.world.resource::<SimulationTick>().0;
+    let mut army = group(GroupKind::Army, None, broken);
+    army.killed = killed;
+    Battle {
+        id: BattleId(BATTLE),
+        site: BattleSite::Camp(rig.home),
+        attacker: Attacker::Pack {
+            herd: "no_such_pack".to_string(),
+        },
+        started_turn: tick,
+        rounds_fought: 1,
+        groups: vec![army],
+        outcome,
+        surprise: Default::default(),
+        round_log: vec![RoundLogEntry {
+            round: 1,
+            turn: tick,
+            groups: vec![RoundLogGroup {
+                standing: FIELDED - killed,
+                killed,
+                wounded: 0.0,
+                broken,
+            }],
+            hidden_killed: 0.0,
+            hidden_wounded: 0.0,
+        }],
+        hidden_killed_carry: 0.0,
+        hidden_wounded_carry: 0.0,
+        hidden_lost_this_turn: 0.0,
+        hidden_killed: 0.0,
+        hidden_wounded: 0.0,
+        carried: false,
+        defenders: vec![(defender, FIELDED as u32)],
+        shaken: Default::default(),
+    }
+}
+
+fn fight(rig: &mut Rig, fought: Battle) {
+    let mut battles = rig.app.world.resource_mut::<Battles>();
+    battles.by_id.clear();
+    battles.by_id.insert(fought.id, fought);
+    advance_command_aftermath(&mut rig.app.world);
+}
+
+fn events(rig: &Rig, kind: CommandEventKind) -> Vec<String> {
+    rig.app
+        .world
+        .resource::<CommandEventLog>()
+        .iter()
+        .filter(|entry| entry.kind == kind)
+        .map(|entry| entry.label.clone())
+        .collect()
+}
+
+#[test]
+fn each_way_a_battle_ends_banks_its_points_and_the_price_raises_a_leader() {
+    let config = CommandConfig::builtin();
+    for (outcome, broken, expected) in [
+        (BattleOutcome::CampHeld, false, config.military_points_won),
+        (BattleOutcome::CampTaken, false, config.military_points_lost),
+        (BattleOutcome::CampTaken, true, config.military_points_broke),
+    ] {
+        let mut rig = squad_rig();
+        let fought = battle(&rig, rig.squad, Some(outcome), broken, 0.0);
+        fight(&mut rig, fought);
+        assert_eq!(oob(&rig).units[&rig.squad].military_points, expected);
+    }
+
+    let mut rig = squad_rig();
+    let leadership = rig.app.world.resource::<LeadershipConfigHandle>().get();
+    let first = leader_threshold(&leadership, 0);
+    let second = leader_threshold(&leadership, 1);
+    assert!(second > first);
+    let won = battle(&rig, rig.squad, Some(BattleOutcome::CampHeld), false, 0.0);
+    let needed = (first / config.military_points_won).ceil() as u32;
+    for _ in 0..needed {
+        fight(&mut rig, won.clone());
+    }
+    let squad = oob(&rig).units[&rig.squad].clone();
+    assert_eq!(squad.military_leaders, 1);
+    assert_eq!(
+        squad.military_points,
+        f64::from(needed) * config.military_points_won - first
+    );
+    let raised = registry(&rig)
+        .iter()
+        .find(|leader| leader.home == LeaderHome::Unit(rig.squad))
+        .expect("a leader rose in the unit");
+    assert_eq!(raised.specialty, LeaderSpecialty::Military);
+    assert_eq!(raised.experience_in(LeaderSpecialty::Military), first);
+    assert_eq!(raised.post, None, "he joins the pool");
+    assert_eq!(events(&rig, CommandEventKind::LeaderRose).len(), 1);
+}
+
+#[test]
+fn the_militia_banks_to_its_band_apart_from_civic_practice() {
+    let mut rig = squad_rig();
+    let mut fought = battle(&rig, rig.squad, Some(BattleOutcome::CampHeld), false, 0.0);
+    fought.groups = vec![group(GroupKind::Militia, None, false)];
+    fought.defenders.clear();
+    let before = rig
+        .app
+        .world
+        .get::<BandLeadership>(rig.home_entity)
+        .unwrap()
+        .clone();
+    fight(&mut rig, fought);
+    let after = rig
+        .app
+        .world
+        .get::<BandLeadership>(rig.home_entity)
+        .unwrap();
+    assert_eq!(
+        after.military_practice,
+        CommandConfig::builtin().military_points_won
+    );
+    assert_eq!(after.from_builds, before.from_builds);
+    assert_eq!(oob(&rig).units[&rig.squad].military_points, 0.0);
+}
+
+#[test]
+fn each_refusal_is_one_sentence_and_changes_nothing() {
+    let mut rig = rig();
+    let leader = mint(&mut rig.app, PLAYER, SEASONED);
+    let other = mint(&mut rig.app, PLAYER, SEASONED);
+    let (squad, guard) = (rig.squad, rig.guard);
+
+    assert!(assign(&mut rig, leader, UnitId(9_999))
+        .unwrap_err()
+        .contains("not one of your"));
+    assign(&mut rig, leader, squad).expect("a squad at home takes a pool leader");
+    assert!(assign(&mut rig, leader, squad)
+        .unwrap_err()
+        .contains("already leads"));
+
+    let fought = battle(&rig, squad, None, false, 0.0);
+    rig.app
+        .world
+        .resource_mut::<Battles>()
+        .by_id
+        .insert(fought.id, fought);
+    assert_eq!(
+        assign(&mut rig, other, squad).unwrap_err(),
+        "That unit is in a battle."
+    );
+    assert!(assign(&mut rig, leader, guard)
+        .unwrap_err()
+        .contains("unit is in a battle"));
+    rig.app.world.resource_mut::<Battles>().by_id.clear();
+
+    let kin = rig.kin;
+    apply_unit_station(&mut rig.app.world, PLAYER, squad.0, kin.0).expect("the squad walks");
+    assert!(assign(&mut rig, other, squad)
+        .unwrap_err()
+        .contains("on the walk"));
+    assert_eq!(registry(&rig).get(other).unwrap().post, None);
+    check_leader_agreement(&mut rig.app.world).expect("the registry agrees");
+}
+
+#[test]
+fn a_unit_away_from_camp_is_taken_only_by_a_leader_standing_with_it() {
+    let mut rig = rig();
+    let (squad, guard) = (rig.squad, rig.guard);
+    let pooled = mint(&mut rig.app, PLAYER, SEASONED);
+    let beside = mint(&mut rig.app, PLAYER, SEASONED);
+    assign(&mut rig, beside, guard).expect("the guard's post is filled at home");
+    // March the Squad out and stand the headquarters beside its party.
+    let out = UVec2::new(rig.at.x, rig.at.y + FAR);
+    let home = rig.home;
+    let kin = rig.kin;
+    set_soldiers(&mut rig.app.world, rig.home_entity, SOLDIERS + HQ_PEOPLE);
+    let rival = rival_band(&mut rig, out);
+    core_sim::army::march::apply_unit_march(
+        &mut rig.app.world,
+        PLAYER,
+        squad.0,
+        rival.0,
+        None,
+        None,
+    )
+    .expect("the squad marches");
+    move_party(&mut rig.app, squad, UVec2::new(out.x, out.y - 1));
+    let refused = assign(&mut rig, pooled, squad).unwrap_err();
+    assert!(refused.contains("away from your camps"), "{refused}");
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&guard)
+        .unwrap()
+        .headquarters
+        .as_mut()
+        .unwrap()
+        .tile = UVec2::new(out.x, out.y - 1);
+    // It has arrived there: a headquarters on the walk changes no leader.
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&guard)
+        .unwrap()
+        .headquarters
+        .as_mut()
+        .unwrap()
+        .goal = HeadquartersGoal::Hex(UVec2::new(out.x, out.y - 1));
+    assign(&mut rig, beside, squad).expect("the leader standing with it takes it");
+    assert_eq!(
+        registry(&rig).get(beside).unwrap().post,
+        Some(LeaderPost::Unit(squad))
+    );
+    assert_ne!(home, kin);
+}
+
+/// A camp of the rival's at `at`, with working hands.
+fn rival_band(rig: &mut Rig, at: UVec2) -> BandId {
+    let settle = core_sim::SettleConfig {
+        min_founding_workers: 1,
+        parent_min_workers: 0,
+    };
+    let split = core_sim::split_band_from_parent(
+        &mut rig.app.world,
+        rig.home_entity,
+        RIVAL_WORKERS,
+        &settle,
+    )
+    .expect("a band to hand to the rival");
+    let entity = band_entity(&mut rig.app, split.band);
+    move_band(&mut rig.app, entity, at);
+    rig.app
+        .world
+        .get_mut::<PopulationCohort>(entity)
+        .unwrap()
+        .faction = RIVAL;
+    sync_order_of_battle_world(&mut rig.app.world);
+    split.band
+}
+
+fn move_party(app: &mut App, unit: UnitId, to: UVec2) {
+    let tile = tile_entity(app, to);
+    let mut query = app
+        .world
+        .query::<(&core_sim::Expedition, &mut PopulationCohort)>();
+    for (expedition, mut cohort) in query.iter_mut(&mut app.world) {
+        if matches!(
+            expedition.mission,
+            core_sim::ExpeditionMission::Attack { unit: carried, .. } if carried == unit
+        ) {
+            cohort.current_tile = tile;
+        }
+    }
+}
+
+#[test]
+fn a_death_is_drawn_the_same_every_time_and_shakes_only_that_battle() {
+    let run = || {
+        let mut rig = squad_rig();
+        let leader = mint(&mut rig.app, PLAYER, SEASONED);
+        let squad = rig.squad;
+        assign(&mut rig, leader, squad).unwrap();
+        // Everyone fell, so the draw cannot miss.
+        let fought = battle(&rig, squad, None, false, FIELDED);
+        fight(&mut rig, fought);
+        rig
+    };
+    let rig = run();
+    let config = CommandConfig::builtin();
+    let view = view_of_world(&rig.app.world, &config).unwrap();
+    assert!(
+        view.leader_of(rig.squad).is_none(),
+        "the unit's leader is gone"
+    );
+    assert_eq!(events(&rig, CommandEventKind::LeaderDied).len(), 1);
+    assert_eq!(
+        events(&run(), CommandEventKind::LeaderDied),
+        events(&rig, CommandEventKind::LeaderDied)
+    );
+    let shaken = &rig.app.world.resource::<Battles>().by_id[&BattleId(BATTLE)].shaken;
+    assert!(shaken.contains(&rig.squad));
+    assert_eq!(lead_of(&rig, rig.squad), -config.shaken_penalty);
+    let mut rig = rig;
+    rig.app.world.resource_mut::<Battles>().by_id.clear();
+    assert_eq!(lead_of(&rig, rig.squad), 0.0);
+}
+
+#[test]
+fn a_unit_with_no_leader_over_it_fights_at_exactly_nothing_extra() {
+    let rig = rig();
+    assert_eq!(lead_of(&rig, rig.squad), 0.0);
+    let config = CommandConfig::builtin();
+    let view = view_of_world(&rig.app.world, &config).unwrap();
+    assert!(view.leads().0.is_empty());
+}
+
+#[test]
+fn help_from_headquarters_is_whole_in_range_fading_past_it_and_gone_at_twice() {
+    let mut rig = rig();
+    let leader = mint(&mut rig.app, PLAYER, SEASONED);
+    let guard = rig.guard;
+    assign(&mut rig, leader, guard).unwrap();
+    let config = CommandConfig::builtin();
+    let range = view_of_world(&rig.app.world, &config)
+        .unwrap()
+        .range_of(guard, registry(&rig).get(leader));
+    let at = rig.at;
+    let helped = |rig: &mut Rig, hexes: u32| {
+        rig.app
+            .world
+            .resource_mut::<OrderOfBattle>()
+            .units
+            .get_mut(&guard)
+            .unwrap()
+            .headquarters
+            .as_mut()
+            .unwrap()
+            .tile = UVec2::new(at.x, at.y + hexes);
+        lead_of(rig, rig.squad)
+    };
+    let whole = helped(&mut rig, range);
+    assert!(whole > 0.0);
+    assert_eq!(helped(&mut rig, 0), whole);
+    let half = helped(&mut rig, range + range / 2);
+    assert!(half > 0.0 && half < whole, "{half} {whole}");
+    assert_eq!(helped(&mut rig, range * 2), 0.0);
+}
+
+#[test]
+fn headquarters_people_are_asked_of_the_levy_row_and_are_never_soldiers() {
+    let mut rig = rig();
+    let warrior_row = |rig: &Rig| {
+        rig.app
+            .world
+            .get::<LaborAllocation>(rig.home_entity)
+            .unwrap()
+            .assignments
+            .iter()
+            .find(|row| row.target == LaborTarget::Warrior)
+            .map(|row| (row.workers, row.max_workers))
+            .expect("the levy row")
+    };
+    // The tribe pass asks the levy for the headquarters on top of the Squad.
+    set_soldiers(&mut rig.app.world, rig.home_entity, SOLDIERS);
+    run_turn(&mut rig.app);
+    assert_eq!(warrior_row(&rig).1, Some(SOLDIERS + HQ_PEOPLE));
+    set_soldiers(&mut rig.app.world, rig.home_entity, SOLDIERS + HQ_PEOPLE);
+    let row = warrior_row(&rig).0;
+    assert_eq!(oob(&rig).soldier_row(rig.home, row), SOLDIERS);
+    let standing = Standing::of_world(&rig.app.world);
+    assert_eq!(
+        standing.headquarters_people(oob(&rig), rig.guard),
+        HQ_PEOPLE
+    );
+    let squads = oob(&rig).squad_actuals(&std::collections::BTreeMap::from([(rig.home, row)]));
+    assert_eq!(squads[&rig.squad], SOLDIERS);
+}
+
+#[test]
+fn a_headquarters_walks_to_each_kind_of_goal_and_follows_it() {
+    let mut rig = rig();
+    let (guard, squad, kin) = (rig.guard, rig.squad, rig.kin);
+    let hq = |rig: &Rig| oob(rig).units[&guard].headquarters.unwrap();
+    let walk = |rig: &mut Rig| {
+        for _ in 0..(FAR * 3) {
+            walk_headquarters(&mut rig.app.world);
+        }
+    };
+    assert_eq!(hq(&rig).tile, rig.at);
+
+    let hex = UVec2::new(rig.at.x + 2, rig.at.y);
+    apply_unit_headquarters(
+        &mut rig.app.world,
+        PLAYER,
+        guard.0,
+        HeadquartersOrder::At(hex),
+    )
+    .expect("a hex");
+    walk_headquarters(&mut rig.app.world);
+    assert_ne!(hq(&rig).tile, rig.at, "it moves by itself");
+    assert_ne!(hq(&rig).tile, hex, "one turn's walk at a time");
+    walk(&mut rig);
+    assert_eq!(hq(&rig).tile, hex);
+
+    apply_unit_headquarters(
+        &mut rig.app.world,
+        PLAYER,
+        guard.0,
+        HeadquartersOrder::Band(kin),
+    )
+    .expect("a member band");
+    walk(&mut rig);
+    let kin_entity = band_entity(&mut rig.app, kin);
+    assert_eq!(hq(&rig).tile, UVec2::new(rig.at.x + KIN_DISTANCE, rig.at.y));
+    let moved = UVec2::new(rig.at.x, rig.at.y + 2);
+    move_band(&mut rig.app, kin_entity, moved);
+    walk(&mut rig);
+    assert_eq!(hq(&rig).tile, moved, "the camp goal follows the camp");
+
+    apply_unit_headquarters(
+        &mut rig.app.world,
+        PLAYER,
+        guard.0,
+        HeadquartersOrder::With(squad),
+    )
+    .expect("a squad under it");
+    assert_eq!(hq(&rig).goal, HeadquartersGoal::With(squad));
+    walk(&mut rig);
+    assert_eq!(hq(&rig).tile, rig.at, "the squad stands at home");
+
+    assert!(apply_unit_headquarters(
+        &mut rig.app.world,
+        PLAYER,
+        squad.0,
+        HeadquartersOrder::At(hex)
+    )
+    .is_err());
+    assert!(apply_unit_headquarters(
+        &mut rig.app.world,
+        PLAYER,
+        guard.0,
+        HeadquartersOrder::With(guard)
+    )
+    .is_err());
+}
+
+#[test]
+fn an_unguarded_headquarters_is_overrun_and_a_guarded_one_holds_until_its_guard_falls() {
+    let mut rig = rig();
+    let guard = rig.guard;
+    let leader = mint(&mut rig.app, PLAYER, SEASONED);
+    assign(&mut rig, leader, guard).unwrap();
+    let out = UVec2::new(rig.at.x, rig.at.y + FAR);
+    let home = rig.home;
+    let rival = rival_band(&mut rig, out);
+    let entity = band_entity(&mut rig.app, rival);
+    rig.app
+        .world
+        .get_mut::<LaborAllocation>(entity)
+        .unwrap()
+        .militia = 4;
+    let party = apply_war_party(&mut rig.app.world, RIVAL, rival.0, 3, home.0, 0, Some(20))
+        .expect("the rival's party")
+        .unit;
+    set_soldiers(&mut rig.app.world, rig.home_entity, SOLDIERS + HQ_PEOPLE);
+
+    // Beside the home camp: in the camp of its people, so it holds.
+    move_party(&mut rig.app, party, UVec2::new(rig.at.x, rig.at.y + 1));
+    overrun_headquarters(&mut rig.app.world, &[]);
+    assert!(events(&rig, CommandEventKind::HeadquartersOverrun).is_empty());
+
+    // The camp taken: it falls, to both peoples' feeds.
+    let taken = FallenGuard {
+        faction: PLAYER,
+        tile: rig.at,
+        enemy: RIVAL,
+        camp_taken: true,
+    };
+    let people_before = rig
+        .app
+        .world
+        .get::<PopulationCohort>(rig.home_entity)
+        .unwrap()
+        .working;
+    overrun_headquarters(&mut rig.app.world, &[taken]);
+    assert_eq!(events(&rig, CommandEventKind::HeadquartersOverrun).len(), 2);
+    assert!(registry(&rig).get(leader).is_none(), "its leader dies");
+    let cohort = rig
+        .app
+        .world
+        .get::<PopulationCohort>(rig.home_entity)
+        .unwrap();
+    assert!(cohort.working < people_before, "its people die");
+    let held = oob(&rig).units[&guard].headquarters.unwrap();
+    assert_eq!(held.goal, HeadquartersGoal::Camp(rig.home));
+
+    // Out in the open, unguarded, the enemy beside it.
+    let mut rig = self::rig();
+    let guard = rig.guard;
+    let out = UVec2::new(rig.at.x, rig.at.y + FAR);
+    let home = rig.home;
+    let rival = rival_band(&mut rig, out);
+    let entity = band_entity(&mut rig.app, rival);
+    rig.app
+        .world
+        .get_mut::<LaborAllocation>(entity)
+        .unwrap()
+        .militia = 4;
+    let party = apply_war_party(&mut rig.app.world, RIVAL, rival.0, 3, home.0, 0, Some(20))
+        .expect("the rival's party")
+        .unit;
+    set_soldiers(&mut rig.app.world, rig.home_entity, SOLDIERS + HQ_PEOPLE);
+    let open = UVec2::new(rig.at.x + 3, rig.at.y + 3);
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&guard)
+        .unwrap()
+        .headquarters
+        .as_mut()
+        .unwrap()
+        .tile = open;
+    move_party(&mut rig.app, party, UVec2::new(open.x, open.y + 1));
+    overrun_headquarters(&mut rig.app.world, &[]);
+    assert_eq!(events(&rig, CommandEventKind::HeadquartersOverrun).len(), 2);
+}
+
+#[test]
+fn a_squad_on_its_hex_guards_a_headquarters_until_it_breaks() {
+    let mut rig = rig();
+    let (guard, squad, home) = (rig.guard, rig.squad, rig.home);
+    let out = UVec2::new(rig.at.x, rig.at.y + FAR);
+    let rival = rival_band(&mut rig, out);
+    let entity = band_entity(&mut rig.app, rival);
+    rig.app
+        .world
+        .get_mut::<LaborAllocation>(entity)
+        .unwrap()
+        .militia = 4;
+    let party = apply_war_party(&mut rig.app.world, RIVAL, rival.0, 3, home.0, 0, Some(20))
+        .expect("the rival's party")
+        .unit;
+    set_soldiers(&mut rig.app.world, rig.home_entity, SOLDIERS + HQ_PEOPLE);
+    core_sim::army::march::apply_unit_march(
+        &mut rig.app.world,
+        PLAYER,
+        squad.0,
+        rival.0,
+        None,
+        None,
+    )
+    .expect("the Squad marches");
+
+    // Out in the open with the Squad on its hex and the enemy beside it: guarded.
+    let open = UVec2::new(rig.at.x + 3, rig.at.y + 3);
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&guard)
+        .unwrap()
+        .headquarters
+        .as_mut()
+        .unwrap()
+        .tile = open;
+    move_party(&mut rig.app, squad, open);
+    move_party(&mut rig.app, party, UVec2::new(open.x, open.y + 1));
+    overrun_headquarters(&mut rig.app.world, &[]);
+    assert!(events(&rig, CommandEventKind::HeadquartersOverrun).is_empty());
+
+    // The Squad breaks there: the headquarters falls with it.
+    let broke = FallenGuard {
+        faction: PLAYER,
+        tile: open,
+        enemy: RIVAL,
+        camp_taken: false,
+    };
+    overrun_headquarters(&mut rig.app.world, &[broke]);
+    assert_eq!(events(&rig, CommandEventKind::HeadquartersOverrun).len(), 2);
+}
+
+#[test]
+fn the_query_answers_what_the_battle_applies() {
+    let mut rig = rig();
+    let leader = mint(&mut rig.app, PLAYER, SEASONED);
+    let (guard, squad) = (rig.guard, rig.squad);
+    assign(&mut rig, leader, guard).unwrap();
+    let at = rig.at;
+    let ask = |rig: &mut Rig, x: u32, y: u32| {
+        let query = QueryPayload::CommandRange(CommandRangeQuery {
+            faction_id: PLAYER.0,
+            unit_id: guard.0,
+            leader_id: 0,
+            x,
+            y,
+        });
+        match answer_forecast_query(&mut rig.app.world, &query) {
+            QueryReply::CommandRange(reply) => reply,
+            other => panic!("{other:?}"),
+        }
+    };
+    let here = ask(&mut rig, at.x, at.y);
+    assert_eq!(here.units_in, vec![squad.0]);
+    assert!(here.full.contains(&(at.x, at.y)));
+    let far = ask(&mut rig, at.x, at.y + here.range * 2);
+    assert_eq!(far.units_out, vec![squad.0]);
+    assert!(lead_of(&rig, squad) > 0.0);
+}
+
+fn frame_for(app: &mut App, viewer: FactionId) -> WorldSnapshot {
+    app.world.insert_resource(ViewerFaction(viewer));
+    recapture_snapshot_in_place(&mut app.world);
+    let snapshot = app
+        .world
+        .resource::<SnapshotHistory>()
+        .latest_entry()
+        .expect("a captured snapshot")
+        .snapshot;
+    let bytes = sim_schema::encode_snapshot_flatbuffer(snapshot.as_ref());
+    sim_schema::decode_snapshot_flatbuffer(bytes.as_ref()).expect("the frame decodes")
+}
+
+#[test]
+fn the_wire_carries_the_viewers_own_leaders_and_headquarters_only() {
+    let mut rig = rig();
+    let leader = mint(&mut rig.app, PLAYER, SEASONED);
+    let (guard, squad) = (rig.guard, rig.squad);
+    assign(&mut rig, leader, guard).unwrap();
+    let own = frame_for(&mut rig.app, PLAYER);
+    let row = |id: UnitId| -> &UnitState {
+        own.army
+            .iter()
+            .find(|unit| unit.id == id.0)
+            .expect("the unit's row")
+    };
+    let hq = row(guard);
+    assert_eq!(hq.leader_id, leader.0);
+    assert!(hq.has_headquarters);
+    assert_eq!(hq.hq_people, HQ_PEOPLE);
+    assert_eq!(hq.command_medium, "Runners");
+    assert!(hq.command_range > 0);
+    let under = row(squad);
+    assert!(under.help_percent > 0.0);
+    assert_eq!(under.helpers.len(), 1);
+    assert_eq!(under.helpers[0].reach, "in");
+    let posted = own
+        .leaders
+        .iter()
+        .find(|state| state.id == leader.0)
+        .expect("the leader row");
+    assert_eq!(posted.post_id, guard.0);
+    assert!(!posted.post_name.is_empty());
+    assert_eq!(f64::from(posted.military_experience), SEASONED);
+    let other = frame_for(&mut rig.app, RIVAL);
+    assert!(other.army.iter().all(|unit| unit.id != guard.0));
+    assert!(other.leaders.iter().all(|state| state.id != leader.0));
+}
+
+#[test]
+fn a_rollback_and_a_save_keep_posts_banks_and_headquarters() {
+    let mut rig = rig();
+    let leader = mint(&mut rig.app, PLAYER, SEASONED);
+    let guard = rig.guard;
+    assign(&mut rig, leader, guard).unwrap();
+    let fought = battle(&rig, rig.squad, None, false, 0.0);
+    rig.app
+        .world
+        .resource_mut::<Battles>()
+        .by_id
+        .insert(fought.id, fought);
+    let tree = oob(&rig).clone();
+    let held = registry(&rig).clone();
+    let checkpoint = capture_sim_state(&rig.app.world);
+    let (_, payload) =
+        decode_save(&encode_save(&rig.app.world).expect("the world saves")).expect("it decodes");
+    assert_eq!(payload.sim.leaders, held);
+
+    rig.app.world.resource_mut::<LeaderRegistry>().die(leader);
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&guard)
+        .unwrap()
+        .headquarters = None;
+    restore_sim_state(&mut rig.app.world, &checkpoint);
+    assert_eq!(oob(&rig), &tree);
+    assert_eq!(registry(&rig), &held);
+}
+
+#[test]
+fn a_posted_leader_learns_from_the_battle_and_the_headquarters_a_level_less() {
+    let mut rig = rig();
+    let at_squad = mint(&mut rig.app, PLAYER, SEASONED);
+    let at_headquarters = mint(&mut rig.app, PLAYER, SEASONED);
+    let (guard, squad) = (rig.guard, rig.squad);
+    assign(&mut rig, at_squad, squad).unwrap();
+    assign(&mut rig, at_headquarters, guard).unwrap();
+    let fought = battle(&rig, squad, Some(BattleOutcome::CampHeld), false, 0.0);
+    fight(&mut rig, fought);
+    let config = CommandConfig::builtin();
+    let military = |rig: &Rig, id: LeaderId| {
+        registry(rig)
+            .get(id)
+            .unwrap()
+            .experience_in(LeaderSpecialty::Military)
+    };
+    let points = config.military_points_won;
+    assert_eq!(military(&rig, at_squad), SEASONED + points);
+    let above = SEASONED + points * f64::from(config.level_share);
+    assert!((military(&rig, at_headquarters) - above).abs() < f64::EPSILON * above);
+}
+
+#[test]
+fn a_headquarters_outside_its_camps_is_sighted_and_can_be_sent_at() {
+    let mut rig = rig();
+    let guard = rig.guard;
+    let out = UVec2::new(rig.at.x, rig.at.y + FAR);
+    let rival = rival_band(&mut rig, out);
+    let entity = band_entity(&mut rig.app, rival);
+    rig.app
+        .world
+        .get_mut::<LaborAllocation>(entity)
+        .unwrap()
+        .militia = 4;
+    // The headquarters stands beside the rival's camp, well away from its own.
+    let beside = UVec2::new(out.x, out.y - 1);
+    {
+        let mut tree = rig.app.world.resource_mut::<OrderOfBattle>();
+        let held = tree
+            .units
+            .get_mut(&guard)
+            .unwrap()
+            .headquarters
+            .as_mut()
+            .unwrap();
+        held.tile = beside;
+        held.goal = HeadquartersGoal::Hex(beside);
+    }
+    // A turn for the rival's sight to settle, then the sweep with the row staffed.
+    run_turn(&mut rig.app);
+    set_soldiers(&mut rig.app.world, rig.home_entity, SOLDIERS + HQ_PEOPLE);
+    // The rival is a people the sweep looks for.
+    rig.app
+        .world
+        .insert_resource(core_sim::FactionRegistry::with_ai_factions(RIVAL.0));
+    rig.app
+        .world
+        .run_system_once(core_sim::army::sighting::advance_sightings);
+    let key = core_sim::army::sighting::hq_key(guard);
+    let seen = rig
+        .app
+        .world
+        .resource::<core_sim::army::sighting::SightedArmies>()
+        .get(RIVAL, key)
+        .cloned()
+        .expect("the rival sees the headquarters");
+    assert_eq!(seen.kind.as_str(), "headquarters");
+    assert_eq!(seen.tile, beside);
+}

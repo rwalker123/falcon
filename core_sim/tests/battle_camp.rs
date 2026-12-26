@@ -888,6 +888,7 @@ fn open_battle(app: &mut App, broken_militia: bool) {
         break_point: None,
         front: core_sim::battle::FrontOrder::default(),
         skill: 0.0,
+        lead: 0.0,
         unit: None,
         holds_side: false,
     };

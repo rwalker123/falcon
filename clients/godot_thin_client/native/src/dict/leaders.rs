@@ -4,9 +4,10 @@ use flatbuffers::{ForwardsUOffset, Vector};
 use godot::prelude::*;
 use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
 
-/// `[{id, name, specialty, specialty_word, experience, civic_experience, home_kind, home_id,
+/// `[{id, name, specialty, specialty_word, experience, civic_experience,
+/// military_experience, home_kind, home_id,
 /// home_name, post_kind, post_id, post_name, earned_turn, since_turn}]`, in id order. `home_kind` is
-/// 1 band, 2 tribe, 3 city; `post_kind` 0 the pool, 1 a band, 2 a tribe.
+/// 1 band, 2 tribe, 3 city, 4 unit; `post_kind` 0 the pool, 1 a band, 2 a tribe, 3 a unit.
 pub(crate) fn leaders_to_array(list: Vector<'_, ForwardsUOffset<fb::LeaderState<'_>>>) -> VarArray {
     let mut array = VarArray::new();
     for row in list {
@@ -17,6 +18,7 @@ pub(crate) fn leaders_to_array(list: Vector<'_, ForwardsUOffset<fb::LeaderState<
         let _ = dict.insert("specialty_word", row.specialtyWord().unwrap_or_default());
         let _ = dict.insert("experience", f64::from(row.experience()));
         let _ = dict.insert("civic_experience", f64::from(row.civicExperience()));
+        let _ = dict.insert("military_experience", f64::from(row.militaryExperience()));
         let _ = dict.insert("home_kind", i64::from(row.homeKind()));
         let _ = dict.insert("home_id", row.homeId() as i64);
         let _ = dict.insert("home_name", row.homeName().unwrap_or_default());

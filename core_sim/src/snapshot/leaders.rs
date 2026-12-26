@@ -3,11 +3,12 @@
 use std::collections::HashMap;
 
 use sim_schema::state::{
-    LeaderState, LEADER_HOME_BAND, LEADER_HOME_CITY, LEADER_HOME_TRIBE, LEADER_POST_BAND,
-    LEADER_POST_POOL, LEADER_POST_TRIBE,
+    LeaderState, LEADER_HOME_BAND, LEADER_HOME_CITY, LEADER_HOME_TRIBE, LEADER_HOME_UNIT,
+    LEADER_POST_BAND, LEADER_POST_POOL, LEADER_POST_TRIBE, LEADER_POST_UNIT,
 };
 
 use crate::{
+    army::UnitId,
     city::CityRegistry,
     components::BandId,
     leaders::{LeaderHome, LeaderPost, LeaderRegistry, LeaderSpecialty},
@@ -26,6 +27,7 @@ pub(crate) fn leader_states(
     band_post_turns: &HashMap<BandId, u64>,
     tribes: Option<&TribeRegistry>,
     cities: Option<&CityRegistry>,
+    unit_name: &dyn Fn(UnitId) -> String,
 ) -> Vec<LeaderState> {
     let band_name = |band: BandId| {
         band_names
@@ -43,6 +45,7 @@ pub(crate) fn leader_states(
             let (home_kind, home_id, home_name) = match leader.home {
                 LeaderHome::Band(band) => (LEADER_HOME_BAND, band.0, band_name(band)),
                 LeaderHome::Tribe(id) => (LEADER_HOME_TRIBE, id.0, tribe_name(id)),
+                LeaderHome::Unit(id) => (LEADER_HOME_UNIT, id.0, unit_name(id)),
                 LeaderHome::City(id) => (
                     LEADER_HOME_CITY,
                     id.0,
@@ -53,6 +56,7 @@ pub(crate) fn leader_states(
             };
             let (post_kind, post_id, post_name, since_turn) = match leader.post {
                 None => (LEADER_POST_POOL, 0, String::new(), 0),
+                Some(LeaderPost::Unit(id)) => (LEADER_POST_UNIT, id.0, unit_name(id), 0),
                 Some(LeaderPost::Band(band)) => (
                     LEADER_POST_BAND,
                     band.0,
@@ -73,6 +77,7 @@ pub(crate) fn leader_states(
                 specialty_word: leader.specialty.title().to_string(),
                 experience: leader.total_experience() as f32,
                 civic_experience: leader.experience_in(LeaderSpecialty::Civic) as f32,
+                military_experience: leader.experience_in(LeaderSpecialty::Military) as f32,
                 home_kind,
                 home_id,
                 home_name,

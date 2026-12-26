@@ -13,7 +13,9 @@
 //!   either ending starts the `tuning.attack_rest_turns` rest.
 
 use crate::geometry::Tile;
-use crate::specialists::targeting::{any_unit_away_on, estimated_size, Targeting, KIND_SCOUTS};
+use crate::specialists::targeting::{
+    any_unit_away_on, estimated_size, Targeting, KIND_HEADQUARTERS, KIND_SCOUTS,
+};
 use crate::view::{band_tile, SeatView};
 
 /// `SightedArmyState::status` of an army standing at a camp's gates (`army/mod.rs`).
@@ -64,7 +66,7 @@ impl Threat {
 }
 
 /// **Every foreign army that threatens the seat in this frame**: sighted (in sight, size above
-/// zero, not a `scouts` party) within `reach_tiles` of an own resident band or at its gates.
+/// zero, not a `scouts` party or a headquarters) within `reach_tiles` of an own resident band or at its gates.
 pub fn sighted_threats(view: &SeatView, faction: u32, reach_tiles: u32) -> Vec<Threat> {
     let grid = view.grid();
     view.snapshot
@@ -75,6 +77,7 @@ pub fn sighted_threats(view: &SeatView, faction: u32, reach_tiles: u32) -> Vec<T
                 && estimated_size(army) > 0
                 && army.faction != faction
                 && army.kind != KIND_SCOUTS
+                && army.kind != KIND_HEADQUARTERS
         })
         .filter_map(|army| {
             let at = Tile::new(army.x, army.y);

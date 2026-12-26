@@ -927,6 +927,7 @@ pub(super) fn apply_leaders(
                 &mut leadership,
                 band,
                 faction_setup.faction,
+                LeaderSpecialty::Civic,
                 axis,
                 entry.leader_experience.unwrap_or(UNTRIED_EXPERIENCE),
                 tick,
@@ -1586,6 +1587,8 @@ pub(super) fn export_unexpressed_leaders(world: &World, ids: &ExportIds, notes: 
             (Some(LeaderPost::Tribe(_)), _) => "leads a tribe",
             (None, LeaderHome::Tribe(_)) => "waits with a tribe as home",
             (None, LeaderHome::City(_)) => "waits with a city as home",
+            (Some(LeaderPost::Unit(_)), _) => "leads a unit",
+            (None, LeaderHome::Unit(_)) => "waits with a unit as home",
             (None, LeaderHome::Band(home)) => {
                 if exported_home(ids, person.faction, home).is_some() {
                     continue;

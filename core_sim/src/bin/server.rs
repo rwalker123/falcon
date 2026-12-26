@@ -7565,6 +7565,21 @@ fn handle_unit_order(
         UnitOrderAction::Station { unit, band } => {
             unit_orders::apply_unit_station(world, faction, *unit, *band)
         }
+        UnitOrderAction::Headquarters { unit, target } => {
+            use core_sim::army::headquarters::{apply_unit_headquarters, HeadquartersOrder};
+            let order = match *target {
+                sim_runtime::HeadquartersTarget::At { x, y } => {
+                    HeadquartersOrder::At(bevy::math::UVec2::new(x, y))
+                }
+                sim_runtime::HeadquartersTarget::Band(band) => {
+                    HeadquartersOrder::Band(BandId(band))
+                }
+                sim_runtime::HeadquartersTarget::With(other) => {
+                    HeadquartersOrder::With(core_sim::army::UnitId(other))
+                }
+            };
+            apply_unit_headquarters(world, faction, *unit, order)
+        }
         UnitOrderAction::March {
             unit,
             target_band,
@@ -8311,6 +8326,7 @@ fn handle_assign_leader(
     let post = match target {
         sim_runtime::LeaderPostTarget::Band(band) => LeaderPost::Band(BandId(band)),
         sim_runtime::LeaderPostTarget::Tribe(tribe) => LeaderPost::Tribe(TribeId(tribe)),
+        sim_runtime::LeaderPostTarget::Unit(unit) => LeaderPost::Unit(core_sim::army::UnitId(unit)),
     };
     match assign_leader(
         &mut app.world,
@@ -10108,6 +10124,8 @@ fn command_kind_display(kind: CommandEventKind) -> &'static str {
         CommandEventKind::BattleWitnessed => "Battle witnessed",
         CommandEventKind::LeaderRose => "Leader risen",
         CommandEventKind::LeaderPosted => "Leader assignment",
+        CommandEventKind::LeaderDied => "Leader died",
+        CommandEventKind::HeadquartersOverrun => "Headquarters overrun",
         CommandEventKind::MilitiaShort => "Militia short of weapons",
         CommandEventKind::CancelOrder => "Cancel order",
         CommandEventKind::SiteDiscovered => "Site discovered",
@@ -10513,6 +10531,7 @@ fn querying_faction(query: &QueryPayload) -> Option<(FactionId, &'static str)> {
         }
         QueryPayload::ForageCrewTake(ask) => Some((FactionId(ask.faction_id), "forage_crew_take")),
         QueryPayload::StaffingPreview(ask) => Some((FactionId(ask.faction_id), "staffing_preview")),
+        QueryPayload::CommandRange(ask) => Some((FactionId(ask.faction_id), "command_range")),
         // The save headers on disk, and the roster ceiling for a grid size. Neither reads a
         // faction's state, and both are asked from the landing screen — before a world, and
         // therefore before any seat — so a gate applied to them would close the load menu.

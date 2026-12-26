@@ -1908,6 +1908,10 @@ pub enum CommandEventKind {
     LeaderRose,
     /// A leader took a post, or began acting for a tribe (#956).
     LeaderPosted,
+    /// A unit's leader died in battle (#956).
+    LeaderDied,
+    /// A headquarters was overrun; both peoples get one (#956).
+    HeadquartersOverrun,
 }
 
 impl CommandEventKind {
@@ -1984,6 +1988,8 @@ impl CommandEventKind {
             CommandEventKind::BattleWitnessed => "battle_witnessed",
             CommandEventKind::LeaderRose => "leader_rose",
             CommandEventKind::LeaderPosted => "leader_posted",
+            CommandEventKind::LeaderDied => "leader_died",
+            CommandEventKind::HeadquartersOverrun => "headquarters_overrun",
         }
     }
 }

@@ -434,9 +434,11 @@ const CONFIG_RESOURCES: [&str; 52] = [
 
 /// The remaining config handles, split out only because Rust array consts need a fixed length and
 /// one 50-entry literal reads worse than two.
-const CONFIG_RESOURCES_CONT: [&str; 37] = [
+const CONFIG_RESOURCES_CONT: [&str; 39] = [
     "ArmyConfigHandle",
     "ArmyConfigMetadata",
+    "CommandConfigHandle",
+    "CommandConfigMetadata",
     "DiplomacyConfigHandle",
     "DiplomacyConfigMetadata",
     "LeaderNameCatalogHandle",

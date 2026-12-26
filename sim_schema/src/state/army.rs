@@ -15,6 +15,16 @@ pub struct UnitItemState {
     pub has: u32,
 }
 
+/// One leader's help to a unit, the unit's own leader or one above it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct UnitHelperState {
+    pub unit: u64,
+    pub leader_id: u64,
+    pub percent: f32,
+    /// `"in"`, `"fading"` or `"out"`.
+    pub reach: String,
+}
+
 /// **One unit of the viewer's own army.**
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct UnitState {
@@ -139,6 +149,54 @@ pub struct UnitState {
     /// Units of its muster group (same hex, same target) standing on the hex now, and the group's size.
     pub muster_in: u32,
     pub muster_of: u32,
+    // The unit's leader, what he gives, and its headquarters (#956). Appended last.
+    #[serde(default)]
+    pub leader_id: u64,
+    /// Military points banked toward the unit's next leader, and that leader's price.
+    #[serde(default)]
+    pub leader_points: f32,
+    #[serde(default)]
+    pub leader_price: f32,
+    /// What leaders add to its attack and defence now, in percent (soldier units).
+    #[serde(default)]
+    pub help_percent: f32,
+    #[serde(default)]
+    pub helpers: Vec<UnitHelperState>,
+    /// Its leader died in the battle it is in.
+    #[serde(default)]
+    pub shaken: bool,
+    #[serde(default)]
+    pub has_headquarters: bool,
+    #[serde(default)]
+    pub hq_people: u32,
+    #[serde(default)]
+    pub hq_want: u32,
+    #[serde(default)]
+    pub hq_x: u32,
+    #[serde(default)]
+    pub hq_y: u32,
+    #[serde(default)]
+    pub hq_goal_kind: String,
+    #[serde(default)]
+    pub hq_goal_band: u64,
+    #[serde(default)]
+    pub hq_goal_unit: u64,
+    #[serde(default)]
+    pub hq_goal_x: u32,
+    #[serde(default)]
+    pub hq_goal_y: u32,
+    #[serde(default)]
+    pub hq_turns_left: u32,
+    /// Command range in hexes of word travel, and the medium's word.
+    #[serde(default)]
+    pub command_range: u32,
+    #[serde(default)]
+    pub command_medium: String,
+    /// An enemy is in sight close by and nothing guards the headquarters; `hq_enemy_distance` then.
+    #[serde(default)]
+    pub hq_exposed: bool,
+    #[serde(default)]
+    pub hq_enemy_distance: u32,
 }
 
 /// **One walk between two member bands of a tribe**: the turns a unit takes to go from `from_band`

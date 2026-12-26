@@ -71,7 +71,7 @@ pub(super) fn own_unit(
         .ok_or_else(|| refused(kind(), format!("Unit {unit} is not a unit of your army.")))
 }
 
-fn describe(world: &World, id: UnitId) -> String {
+pub(crate) fn describe(world: &World, id: UnitId) -> String {
     let oob = world.resource::<OrderOfBattle>();
     let army = world
         .get_resource::<crate::army_config::ArmyConfigHandle>()

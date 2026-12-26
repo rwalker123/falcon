@@ -8,11 +8,13 @@ use serde::{Deserialize, Serialize};
 pub const LEADER_HOME_BAND: u8 = 1;
 pub const LEADER_HOME_TRIBE: u8 = 2;
 pub const LEADER_HOME_CITY: u8 = 3;
+pub const LEADER_HOME_UNIT: u8 = 4;
 
 /// `LeaderState::post_kind`: waiting in the pool, leading a band, leading a tribe.
 pub const LEADER_POST_POOL: u8 = 0;
 pub const LEADER_POST_BAND: u8 = 1;
 pub const LEADER_POST_TRIBE: u8 = 2;
+pub const LEADER_POST_UNIT: u8 = 3;
 
 /// **One leader of the viewer's own people.**
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -25,6 +27,7 @@ pub struct LeaderState {
     /// Total experience across specialties.
     pub experience: f32,
     pub civic_experience: f32,
+    pub military_experience: f32,
     /// `LEADER_HOME_*`.
     pub home_kind: u8,
     pub home_id: u64,

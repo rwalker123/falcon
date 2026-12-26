@@ -2474,6 +2474,17 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         .fold(kit_levers.person_intrinsic.attack, f32::max);
     let camp_orders =
         camp_orders.unwrap_or_else(|| crate::army::UnitOrders::opening(kit_levers.battle));
+    // The headquarters people in the band's levy row: not soldiers.
+    let hq = band_id.map_or_else(Default::default, |band| {
+        crate::battle::system::HqHeads::of(
+            order_of_battle,
+            *band,
+            allocation.map_or(0, |alloc| {
+                alloc.workers_on(&crate::components::LaborTarget::Warrior)
+            }),
+            current_position,
+        )
+    });
     // **THE WARRIOR CARD** (`docs/plan_battles.md`): what the camp would field if a pack came now -
     // the very muster a battle opens with. A detached party has no camp to defend.
     let warrior_kit = garrison
@@ -2492,6 +2503,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 alloc,
                 camp_orders,
                 warrior_kit,
+                hq,
             )),
         )),
         _ => None,
@@ -2511,6 +2523,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 alloc,
                 camp_orders,
                 warrior_kit,
+                hq,
             )
             .round() as u32
         });
@@ -2524,6 +2537,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 &kit_levers.tuning,
                 alloc,
                 warrior_kit,
+                hq,
             )
             .round() as u32
         });
@@ -3979,7 +3993,9 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         militia: warrior_card.as_ref().map_or(0, |(alloc, _)| alloc.militia),
         stationed_soldiers: garrison.as_ref().map_or(0, |force| force.warriors as u32),
         levied_soldiers: warrior_card.as_ref().map_or(0, |(alloc, _)| {
-            alloc.workers_on(&crate::components::LaborTarget::Warrior)
+            alloc
+                .workers_on(&crate::components::LaborTarget::Warrior)
+                .saturating_sub(hq.total())
         }),
         levy_government,
         army_toe: warrior_card

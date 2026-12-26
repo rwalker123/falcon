@@ -203,6 +203,9 @@ pub struct SnapshotContext<'w> {
     pub cities: Option<Res<'w, crate::city::CityRegistry>>,
     /// Every leader of every people (`crate::leaders`); the viewer's own are published.
     pub leader_registry: Option<Res<'w, crate::leaders::LeaderRegistry>>,
+    /// The leaders' help and headquarters levers, and the knowledge a medium of word is held by.
+    /// `Option` for the hand-rolled capture worlds that install neither.
+    pub command_config: Option<Res<'w, crate::command_config::CommandConfigHandle>>,
     pub supply_membership: Res<'w, SupplyNetworkMembership>,
     /// The supply-network tuning — read for the base of a band's **ferry reach**
     /// ([`crate::carry::move_ferry_reach_tiles`]), echoed on every cohort. `Option` so a
@@ -2991,6 +2994,7 @@ pub fn capture_snapshot(
         tribe_proposals,
         leader_registry,
         cities,
+        command_config,
         supply_membership,
         supply_network,
         logistics_config,
@@ -3604,6 +3608,7 @@ pub fn capture_snapshot(
                         continue;
                     }
                     let row = allocation.workers_on(&crate::components::LaborTarget::Warrior);
+                    let row = oob.map_or(row, |tree| tree.soldier_row(*id, row));
                     homes.push(*id, row, cohort.fighting_warriors(row));
                     if let Some(gear) = gear {
                         shelves.insert(
@@ -4881,9 +4886,10 @@ pub fn capture_snapshot(
             grid_width: config.grid_size.x,
             wrap: config.map_topology.wrap_horizontal,
             tiles_per_turn: labor_config.band_move_tiles_per_turn,
+            headquarters_people: Vec::new(),
         };
         // **THE VIEWER'S OWN ARMY** - the order of battle of the viewer's faction only.
-        let army_states = order_of_battle
+        let mut army_states = order_of_battle
             .as_deref()
             .map(|oob| {
                 let own_bands: std::collections::BTreeMap<BandId, crate::snapshot::army::OwnBand> =
@@ -5067,6 +5073,85 @@ pub fn capture_snapshot(
                 )
             })
             .unwrap_or_default();
+        // **EACH UNIT'S LEADER, HELP AND HEADQUARTERS**, from the view the battle reads.
+        if let (Some(oob), Some(registry)) =
+            (order_of_battle.as_deref(), leader_registry.as_deref())
+        {
+            let standing = crate::leader_help::Standing {
+                camps: populations
+                    .iter()
+                    .filter_map(|(_, cohort, _, _, expedition, band_id, ..)| {
+                        let at = tile_positions.get(&cohort.current_tile.to_bits())?;
+                        expedition
+                            .is_none()
+                            .then_some((*band_id?, (cohort.faction, *at)))
+                    })
+                    .collect(),
+                parties: populations
+                    .iter()
+                    .filter_map(|(_, cohort, _, _, expedition, ..)| {
+                        let crate::components::ExpeditionMission::Attack { unit, .. } =
+                            &expedition?.mission
+                        else {
+                            return None;
+                        };
+                        Some((*unit, *tile_positions.get(&cohort.current_tile.to_bits())?))
+                    })
+                    .collect(),
+                rows: populations
+                    .iter()
+                    .filter_map(|(_, _, allocation, _, expedition, band_id, ..)| {
+                        let row = allocation?.workers_on(&crate::components::LaborTarget::Warrior);
+                        expedition.is_none().then_some((*band_id?, row))
+                    })
+                    .collect(),
+                walks: station_plan.clone(),
+            };
+            let command_cfg = command_config.as_deref().map_or_else(
+                crate::command_config::CommandConfig::builtin,
+                crate::command_config::CommandConfigHandle::get,
+            );
+            let leadership = leadership_config.as_deref().map_or_else(
+                crate::leadership_config::LeadershipConfig::builtin,
+                |handle| handle.get(),
+            );
+            let view = crate::leader_help::CommandView::new(
+                crate::leader_help::ViewParts {
+                    config: &command_cfg,
+                    oob,
+                    registry,
+                    tribes: tribes.as_deref(),
+                    cities: cities.as_deref(),
+                    roads: Some(&roads),
+                    treaties: treaties.as_deref(),
+                    foreign: crate::routes::foreign_roads(
+                        diplomacy_config.as_deref(),
+                        &ladder_config,
+                    ),
+                    progress: Some(&discovery_progress),
+                    knowledge_threshold: ladder_config.knowledge.completion_threshold,
+                    grid: crate::leader_help::WordGrid {
+                        width: config.grid_size.x,
+                        height: config.grid_size.y,
+                        wrap: config.map_topology.wrap_horizontal,
+                    },
+                },
+                standing,
+                crate::leader_help::shaken_units(battles.as_deref()),
+            );
+            let enemies: Vec<UVec2> = sighted_states
+                .iter()
+                .filter(|army| army.in_sight)
+                .map(|army| UVec2::new(army.x, army.y))
+                .collect();
+            crate::snapshot::command::fill_command(
+                &mut army_states,
+                &view,
+                &leadership,
+                &enemies,
+                labor_config.band_move_tiles_per_turn,
+            );
+        }
         // **THE WALKS BETWEEN A GUARD'S MEMBER BANDS**, from the one `station_walk_turns` function.
         let station_walk_states = order_of_battle
             .as_deref()
@@ -5104,6 +5189,13 @@ pub fn capture_snapshot(
                     &band_post_turns,
                     tribes.as_deref(),
                     cities.as_deref(),
+                    &|unit| {
+                        army_states
+                            .iter()
+                            .find(|state| state.id == unit.0)
+                            .map(|state| state.name.clone())
+                            .unwrap_or_default()
+                    },
                 )
             })
             .unwrap_or_default();

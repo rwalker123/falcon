@@ -21,6 +21,11 @@ paths:
   - "core_sim/tests/leaders_playtest_scenario.rs"
   - "core_sim/scenarios/leaders_playtest.json"
   - "core_sim/src/food_orders.rs"
+  - "core_sim/src/leader_help.rs"
+  - "core_sim/src/command_config.rs"
+  - "core_sim/src/data/command_config.json"
+  - "core_sim/src/battle/aftermath.rs"
+  - "core_sim/tests/military_leaders.rs"
 ---
 
 # Leadership: a chief emerges from work that needs an organiser
@@ -39,10 +44,10 @@ earned_turn, post }`.
 | Field | What it holds |
 |---|---|
 | `id` | minted from the registry, never 0, never reused |
-| `specialty` | `LeaderSpecialty::Civic` ("Civic Leader") |
-| `home` | `LeaderHome` `Band`, `Tribe` or `City`: where the person was earned or raised |
+| `specialty` | `LeaderSpecialty::Civic` ("Civic Leader") or `Military` ("Military Leader") |
+| `home` | `LeaderHome` `Band`, `Tribe`, `City` or `Unit`: where the person was earned or raised |
 | `experience` | per specialty; "most experienced" is the sum, ties to the lowest id (`most_experienced`) |
-| `post` | `LeaderPost::Band` or `Tribe`; `None` = waiting in the pool |
+| `post` | `LeaderPost::Band`, `Tribe` or `Unit`; `None` = waiting in the pool |
 
 One person holds at most one post and a post has at most one holder. **Every change of holder goes
 through `leaders.rs`**, which keeps the registry, `BandLeadership.leader` and `Tribe.leader` in step
@@ -117,7 +122,7 @@ leader and nothing earned.
 
 ## The `assign_leader` command
 
-`assign_leader <faction> <leader_id> band=<id>|tribe=<id> [fill=<leader_id>]`
+`assign_leader <faction> <leader_id> band=<id>|tribe=<id>|unit=<id> [fill=<leader_id>]`
 (`leaders::assign_leader`; proto `AssignLeaderCommand`, envelope field 115;
 `CommandPayload::AssignLeader`; seat-gated by `faction`).
 
@@ -132,11 +137,56 @@ leader and nothing earned.
 `assign_leader` logs each post taken once, and a refusal is a `leader_posted` entry too. A success
 re-reads the city mayors and the tribe proposals.
 
+## Military leaders
+
+**Earned by fighting** (`battle/aftermath.rs`, the turn's step after `resolve_battles`). Every battle
+that ends after at least one round banks points by side: won, lost and held together, or broke (a
+`Spared` ending is broke for both sides).
+
+| Who fought | Where it banks |
+|---|---|
+| a soldier unit, marching or defending from its station | `Unit.military_points`, priced by `Unit.military_leaders` |
+| a camp's militia | the camp band's `BandLeadership.military_practice` |
+| a war party | its home band's bank |
+
+The price is `leader_threshold`, counted per bank. One bank raises at most one leader per turn. A
+unit's leader joins the pool with the price paid as Military experience, home the unit; no soldier
+leaves the unit. A band with no leader seats its first from the military bank exactly as a Civic one
+(`raise_first_band_leader`); a band with no culture layer keeps the points and waits. A guard that
+grows hands bank and count to its new 1st Squad. A unit removed or changing people leaves its
+earned leaders at home with the guard's tribe, else the band (`reconcile_units`,
+`Leader.unit_fallback`). A recon skirmish is not a stored battle and banks nothing.
+
+**Experience in a post.** A unit's leader gains Military experience equal to the points their
+unit banked. A headquarters' leader gains the best of the units under them that fought within reach,
+times `level_share` once per level above.
+
+**Unit posts.** Every unit of a guard, containers included; never the root or a war party. Nothing
+fills one by itself. `assign_leader` refuses, each in one sentence: not the people's unit; already
+leads it; the unit is in a battle; the leader's present unit is in a battle; a walking unit or
+headquarters; the leader is out with another unit; the unit is away from its people's camps and the
+leader is not on its hex (a pool leader is at home). `fill=` passes the same checks, and a unit left
+without it stays without a leader.
+
+**Death in battle.** A unit that loses people in a turn's rounds loses its leader with probability
+killed / standing before x `leader_exposure`, drawn from the battle seed and the leader id
+(`death_draw`). `LeaderRegistry::die` removes the person, the feed gets `leader_died`, and the unit
+is **shaken** until that battle ends: `shaken_penalty` off in place of its own leader's help.
+
+## What a leader gives
+
+`leader_help::help_of`, summed over a soldier unit and every unit above it below the root:
+`(military + other_kind_share x other experience) x help_per_experience x home_bonus (at home)
+x level_share ^ levels up x reach`. At home for a unit post: earned in that unit, below it or above it
+in its chain, or by the tribe, city or band the guard serves. Reach is 1 for a unit's own leader and
+a headquarters' reach above it (`battles.md` -> "Headquarters").
+
 ## Config
 
 | File | Purpose |
 |---|---|
 | `src/data/leadership_config.json` (env `LEADERSHIP_CONFIG_PATH`; `leadership_config.rs`) | `practice_threshold` (10.0), `practice_growth_per_leader` (1.0, finite `>= 0`), `acting_leader_turns` (5, `>= 1`), `practice_per_directed_build` (3.0), `practice_per_split` (3.0), `practice_per_herd_hex` (1.0), `practice_per_stage_reached` (5.0); and the tribe levers `tribe_weight_origin` (3.0), `tribe_weight_likeness` (3.0), `tribe_weight_tie` (2.0), `tribe_weight_belief` (1.0), `tribe_weight_acting` (3.0), `tribe_weight_settlement` (2.0), `tribe_weight_monument` (2.0), `tribe_weight_settlement` (2.0), `tribe_points_fade_turns` (100.0), `tribe_score_threshold` (100.0); and the reach levers `reach_chief_people` (150.0), `reach_paramount_bands` (4.0), `over_reach_efficiency` (0.5); and the levy levers `levy_share_low` (0.25), `levy_share_normal` (0.5), `levy_share_high` (1.0), `tribe_acting_full_share` (0.2); and the city levers `city_decay_grace_turns` (20), `city_join_offer_turns` (5), `city_join_auto_turns` (5), `specialization_food_extra_turns` (10), `teaching_share_per_teacher` (0.002), `rites_belief_per_worker` (0.003), `rites_half_saturation` (50.0) ("A city grows out of a tribe"). Strict: every key required, unknown keys rejected; the practice levers, the fade turns, the threshold and the two reaches finite and `> 0`, the seven weights finite and `>= 0`, `over_reach_efficiency` finite and in `(0, 1]`, the three levy shares `0 < low <= normal <= high <= 1`, `tribe_acting_full_share` in `(0, 1]`. All are Workbench levers (`ConfigOverrideKind::Leadership`, proto 11) |
+| `src/data/command_config.json` (env `COMMAND_CONFIG_PATH`; `command_config.rs`) | military leaders and headquarters: `military_points_won` 3, `military_points_lost` 5, `military_points_broke` 2, `leader_exposure` 1.0, `shaken_penalty` 0.1, `help_per_experience` 0.003, `other_kind_share` 0.5, `home_bonus` 1.25, `level_share` 0.7, `headquarters_people` (by level 1..7: 2, 3, 4, 6, 8, 12, 16), `headquarters_leader_death` 1.0, `range_first` 3, `range_growth` 1.5, `experience_per_range_hex` 20, `range_fade_multiple` 2.0, `road_hex_cost` 0.5, `exposed_tiles` 3, and `media` (id, word, range multiplier, required knowledge or null; the best known is used; one row, `runners` x1) |
 | `src/data/leader_names.json` (env `LEADER_NAMES_PATH`; `leader_names.rs`) | The leader-name pool — content, not tuning. A duplicate or empty pool is refused at load |
 | `intensification_ladder.json` → `rungs[].directed_work` | `true` on `cultivate`, `sow`, `tame`, `corral`, `food_stores:storage_pit`, `food_stores:granary` and `belief:monument` |
 

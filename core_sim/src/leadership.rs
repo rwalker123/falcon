@@ -124,6 +124,11 @@ pub struct BandLeadership {
     pub pending_tribe_practice: f64,
     /// Written only by `crate::leaders`.
     pub leader: Option<BandLeader>,
+    /// **Military points** banked by the band's militia and war parties, which have no lasting unit
+    /// (`battle::aftermath`). A bank of its own, priced by its own count.
+    pub military_practice: f64,
+    /// Military leaders the band has raised.
+    pub military_leaders_earned: u32,
 }
 
 impl BandLeadership {
@@ -513,6 +518,7 @@ pub fn advance_leadership(
             leadership,
             **band,
             cohort.faction,
+            LeaderSpecialty::Civic,
             axis_value,
             paid,
             tick.0,

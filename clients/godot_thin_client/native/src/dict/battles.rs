@@ -245,6 +245,39 @@ pub(crate) fn army_to_array(list: Vector<'_, ForwardsUOffset<fb::UnitState<'_>>>
         let _ = dict.insert("fallen_last_battle", i64::from(unit.fallenLastBattle()));
         let _ = dict.insert("last_battle_turn", unit.lastBattleTurn() as i64);
         let _ = dict.insert("left_home_turn", unit.leftHomeTurn() as i64);
+        // The unit's leader, what leaders add, and its headquarters (#956).
+        let _ = dict.insert("leader_id", unit.leaderId() as i64);
+        let _ = dict.insert("hq_people", i64::from(unit.hqPeople()));
+        let _ = dict.insert("hq_want", i64::from(unit.hqWant()));
+        let _ = dict.insert("hq_x", i64::from(unit.hqX()));
+        let _ = dict.insert("hq_y", i64::from(unit.hqY()));
+        let _ = dict.insert("hq_goal_band", unit.hqGoalBand() as i64);
+        let _ = dict.insert("hq_goal_unit", unit.hqGoalUnit() as i64);
+        let _ = dict.insert("hq_goal_x", i64::from(unit.hqGoalX()));
+        let _ = dict.insert("hq_goal_y", i64::from(unit.hqGoalY()));
+        let _ = dict.insert("hq_turns_left", i64::from(unit.hqTurnsLeft()));
+        let _ = dict.insert("command_range", i64::from(unit.commandRange()));
+        let _ = dict.insert("hq_enemy_distance", i64::from(unit.hqEnemyDistance()));
+        let _ = dict.insert("leader_points", f64::from(unit.leaderPoints()));
+        let _ = dict.insert("leader_price", f64::from(unit.leaderPrice()));
+        let _ = dict.insert("help_percent", f64::from(unit.helpPercent()));
+        let _ = dict.insert("shaken", unit.shaken());
+        let _ = dict.insert("has_headquarters", unit.hasHeadquarters());
+        let _ = dict.insert("hq_exposed", unit.hqExposed());
+        let _ = dict.insert("hq_goal_kind", unit.hqGoalKind().unwrap_or_default());
+        let _ = dict.insert("command_medium", unit.commandMedium().unwrap_or_default());
+        let mut helpers = VarArray::new();
+        if let Some(rows) = unit.helpers() {
+            for row in rows {
+                let mut helper = VarDictionary::new();
+                let _ = helper.insert("unit", row.unit() as i64);
+                let _ = helper.insert("leader_id", row.leaderId() as i64);
+                let _ = helper.insert("percent", f64::from(row.percent()));
+                let _ = helper.insert("reach", row.reach().unwrap_or_default());
+                helpers.push(&helper.to_variant());
+            }
+        }
+        let _ = dict.insert("helpers", &helpers);
         let _ = dict.insert("has_battle", unit.hasBattle());
         let _ = dict.insert("strength_last_battle", i64::from(unit.strengthLastBattle()));
         let _ = dict.insert("break_point", f64::from(unit.breakPoint()));

@@ -1921,16 +1921,18 @@ table LeaderState {
   // Total experience across specialties, and the civic part of it.
   experience:float = 0;
   civicExperience:float = 0;
-  // Where the leader was earned: 1 band, 2 tribe, 3 city.
+  // Where the leader was earned: 1 band, 2 tribe, 3 city, 4 unit.
   homeKind:ubyte = 0;
   homeId:ulong = 0;
   homeName:string;
-  // The post held: 0 the pool, 1 a band, 2 a tribe. `sinceTurn` is when it was taken (0 in the pool).
+  // The post held: 0 the pool, 1 a band, 2 a tribe, 3 a unit. `sinceTurn` is when it was taken (0 in the pool).
   postKind:ubyte = 0;
   postId:ulong = 0;
   postName:string;
   earnedTurn:ulong = 0;
   sinceTurn:ulong = 0;
+  // Appended: the military part of the experience.
+  militaryExperience:float = 0;
 }
 
 // Viewer-scoped: every leader of the viewer's people, in id order. The whole list.
@@ -7557,6 +7559,36 @@ table UnitState {
   musterOf:uint = 0;
   // Appended: the tick the unit's current (or latest) trip away began (0 = never left); kept once home.
   leftHomeTurn:ulong = 0;
+  // Appended: the unit's leader, what leaders add, and its headquarters (#956).
+  leaderId:ulong;
+  leaderPoints:float;
+  leaderPrice:float;
+  helpPercent:float;
+  helpers:[UnitHelperState];
+  shaken:bool;
+  hasHeadquarters:bool;
+  hqPeople:uint;
+  hqWant:uint;
+  hqX:uint;
+  hqY:uint;
+  hqGoalKind:string;
+  hqGoalBand:ulong;
+  hqGoalUnit:ulong;
+  hqGoalX:uint;
+  hqGoalY:uint;
+  hqTurnsLeft:uint;
+  commandRange:uint;
+  commandMedium:string;
+  hqExposed:bool;
+  hqEnemyDistance:uint;
+}
+
+table UnitHelperState {
+  unit:ulong = 0;
+  leaderId:ulong = 0;
+  percent:float = 0;
+  // "in", "fading" or "out".
+  reach:string;
 }
 
 // ONE WALK BETWEEN TWO MEMBER BANDS OF A TRIBE: the turns a Squad takes to stand at `toBand` after

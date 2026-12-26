@@ -119,6 +119,7 @@ pub(crate) mod army;
 pub(crate) mod battles;
 mod campaign;
 mod capture;
+pub(crate) mod command;
 mod connections;
 pub(crate) mod crafting;
 mod culture;

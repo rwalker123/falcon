@@ -429,9 +429,15 @@ fn resolve_army_target(
             faction: sighted.faction,
             party,
         },
-        _ => MarchTarget::Army {
-            faction: sighted.faction,
-            unit: enemy_id,
+        _ => match super::sighting::hq_unit_of(enemy_id) {
+            Some(unit) => MarchTarget::Headquarters {
+                faction: sighted.faction,
+                unit,
+            },
+            None => MarchTarget::Army {
+                faction: sighted.faction,
+                unit: enemy_id,
+            },
         },
     };
     Ok(ArmyTarget {
@@ -700,6 +706,11 @@ pub(crate) fn launch_party(
     );
     let warriors = heads;
     let from_levy = found.kind != UnitKind::WarParty;
+    let left_behind = if from_levy {
+        squad_soldiers(world, found.id).saturating_sub(heads)
+    } else {
+        0
+    };
     let orders = world
         .resource::<OrderOfBattle>()
         .effective_orders(found.id, &battle.battle)
@@ -824,6 +835,7 @@ pub(crate) fn launch_party(
         .get_mut(&found.id)
     {
         unit.sent = heads;
+        unit.left_behind = left_behind;
         unit.left_home_turn = tick;
         unit.march = Some(UnitMarch {
             target,

@@ -46,10 +46,10 @@
 
 use godot::prelude::*;
 use sim_runtime::{
-    CommandEncodeError, CommandEnvelope, CommandPayload, DenialRaidForecastQuery,
-    DepositCrewTakeQuery, FactionCapacityQuery, ForageCrewTakeQuery, HuntCrewTakeQuery,
-    QueryPayload, QueryReply, QueryReplyEnvelope, StaffingPreviewQuery, WorkPartyForecastQuery,
-    WorkPartySource, MAX_PROTO_FRAME,
+    CommandEncodeError, CommandEnvelope, CommandPayload, CommandRangeQuery,
+    DenialRaidForecastQuery, DepositCrewTakeQuery, FactionCapacityQuery, ForageCrewTakeQuery,
+    HuntCrewTakeQuery, QueryPayload, QueryReply, QueryReplyEnvelope, StaffingPreviewQuery,
+    WorkPartyForecastQuery, WorkPartySource, MAX_PROTO_FRAME,
 };
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -124,6 +124,9 @@ pub(crate) const QUERY_KIND_FORAGE_CREW_TAKE: &str = "forage_crew_take";
 /// **The compose sheets' dry run of the real staffing** — *"what crew would this row be given, and
 /// which rows lose hands?"* Same source addressing as the work-party ask.
 pub(crate) const QUERY_KIND_STAFFING_PREVIEW: &str = "staffing_preview";
+/// **What a unit's headquarters would reach from a hex** (`faction_id`, `unit`, `leader` with 0 =
+/// its own, `x`, `y`).
+pub(crate) const QUERY_KIND_COMMAND_RANGE: &str = "command_range";
 pub(crate) const WORK_PARTY_SOURCE_HUNT: &str = "hunt";
 pub(crate) const WORK_PARTY_SOURCE_FORAGE: &str = "forage";
 pub(crate) const WORK_PARTY_SOURCE_EXTRACT: &str = "extract";
@@ -355,6 +358,13 @@ pub(crate) fn dispatch(
                 floor: dict_f32(ask, "floor"),
             })
         }
+        QUERY_KIND_COMMAND_RANGE => QueryPayload::CommandRange(CommandRangeQuery {
+            faction_id: dict_u32(ask, "faction_id"),
+            unit_id: dict_u64(ask, "unit"),
+            leader_id: dict_u64(ask, "leader"),
+            x: dict_u32(ask, "x"),
+            y: dict_u32(ask, "y"),
+        }),
         QUERY_KIND_STAFFING_PREVIEW => QueryPayload::StaffingPreview(StaffingPreviewQuery {
             faction_id: dict_u32(ask, "faction_id"),
             band_id: dict_u64(ask, "band_id"),
@@ -460,7 +470,8 @@ fn names_a_faction(query: &QueryPayload) -> bool {
         | QueryPayload::WorkPartyForecast(_)
         | QueryPayload::DepositCrewTake(_)
         | QueryPayload::ForageCrewTake(_)
-        | QueryPayload::StaffingPreview(_) => true,
+        | QueryPayload::StaffingPreview(_)
+        | QueryPayload::CommandRange(_) => true,
         // The save headers on disk and the roster ceiling for a grid size. Neither reads a faction's
         // state, and both are asked before a world — and therefore before a seat — exists.
         // Whether a world is running names no faction and is asked before any seat exists.
@@ -794,6 +805,36 @@ fn answer_to_dict(answer: &QueryAnswer) -> VarDictionary {
                 archetypes.push(&row.to_variant());
             }
             let _ = dict.insert("archetypes", &archetypes);
+        }
+        Ok(QueryReply::CommandRange(reply)) => {
+            let _ = dict.insert("ok", true);
+            let _ = dict.insert("kind", QUERY_KIND_COMMAND_RANGE);
+            let _ = dict.insert("range", i64::from(reply.range));
+            let hexes = |list: &[(u32, u32)]| {
+                let mut out = VarArray::new();
+                for (x, y) in list {
+                    let hex = Vector2i::new(*x as i32, *y as i32);
+                    out.push(&hex.to_variant());
+                }
+                out
+            };
+            let ids = |list: &[u64]| {
+                let mut out = VarArray::new();
+                for id in list {
+                    out.push(&(*id as i64).to_variant());
+                }
+                out
+            };
+            let _ = dict.insert("full", &hexes(&reply.full));
+            let _ = dict.insert("fading", &hexes(&reply.fading));
+            let _ = dict.insert("units_in", &ids(&reply.units_in));
+            let _ = dict.insert("units_fading", &ids(&reply.units_fading));
+            let _ = dict.insert("units_out", &ids(&reply.units_out));
+            let _ = dict.insert("has_enemy", reply.enemy_distance.is_some());
+            let _ = dict.insert(
+                "enemy_distance",
+                i64::from(reply.enemy_distance.unwrap_or_default()),
+            );
         }
         Ok(QueryReply::WorldStatus(reply)) => {
             let _ = dict.insert("ok", true);

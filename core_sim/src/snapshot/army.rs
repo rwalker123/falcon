@@ -398,12 +398,21 @@ pub(crate) fn unit_states(
                     .march
                     .as_ref()
                     .and_then(|march| {
-                        march.target.army_unit().or_else(|| {
-                            march
-                                .target
-                                .recon_party()
-                                .map(crate::army::sighting::recon_key)
-                        })
+                        march
+                            .target
+                            .army_unit()
+                            .or_else(|| {
+                                march
+                                    .target
+                                    .recon_party()
+                                    .map(crate::army::sighting::recon_key)
+                            })
+                            .or_else(|| match march.target {
+                                crate::army::MarchTarget::Headquarters { unit, .. } => {
+                                    Some(crate::army::sighting::hq_key(unit))
+                                }
+                                _ => None,
+                            })
                     })
                     .map_or(0, |enemy| enemy.0),
                 target_name: unit
@@ -464,6 +473,28 @@ pub(crate) fn unit_states(
                     .map_or(0, |hex| hex.y),
                 muster_in: 0,
                 muster_of: 0,
+                // The command fields are filled by `snapshot::command::fill_command`.
+                leader_id: 0,
+                leader_points: 0.0,
+                leader_price: 0.0,
+                help_percent: 0.0,
+                helpers: Vec::new(),
+                shaken: false,
+                has_headquarters: false,
+                hq_people: 0,
+                hq_want: 0,
+                hq_x: 0,
+                hq_y: 0,
+                hq_goal_kind: String::new(),
+                hq_goal_band: 0,
+                hq_goal_unit: 0,
+                hq_goal_x: 0,
+                hq_goal_y: 0,
+                hq_turns_left: 0,
+                command_range: 0,
+                command_medium: String::new(),
+                hq_exposed: false,
+                hq_enemy_distance: 0,
             }
         })
         .collect();

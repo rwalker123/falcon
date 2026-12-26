@@ -14,6 +14,7 @@
 //!
 //! A unit's **size** (`level`) is stored: a child is always one below its parent.
 
+pub mod headquarters;
 pub mod march;
 pub mod muster;
 pub mod orders;
@@ -37,6 +38,7 @@ use crate::components::BandId;
 use crate::orders::FactionId;
 use crate::tribe::TribeId;
 
+pub use headquarters::{Headquarters, HeadquartersGoal};
 pub use station::{attack_walk_turns, station_walk_turns, StationPlan};
 pub use system::{sync_order_of_battle, sync_order_of_battle_world, ArmyNames};
 
@@ -136,6 +138,17 @@ pub struct Unit {
     pub station: Option<BandId>,
     /// **A walk to a new station** under way; the unit defends no camp until it lands.
     pub station_walk: Option<StationWalk>,
+    /// **The headquarters of a unit above Squad size**, from the moment it exists; `None` for every
+    /// unit that holds soldiers itself, the root and a war party.
+    pub headquarters: Option<Headquarters>,
+    /// Military points banked toward this unit's next leader (`battle::aftermath`).
+    pub military_points: f64,
+    /// Military leaders this unit has raised; prices the next.
+    pub military_leaders: u32,
+    /// Soldiers of an away Squad left on its band's levy row when it set out (its wounded), until
+    /// the levy next restates the row: they are not headquarters people.
+    #[serde(default)]
+    pub left_behind: u32,
 }
 
 /// **A unit on its way to a new station**: the band whose camp it set out from, the band it is
@@ -235,6 +248,8 @@ pub enum MarchTarget {
     /// Another people's recon party (a scout party following an army), chased at its CURRENT tile
     /// each turn. `party` is the party's durable `BandId`.
     Recon { faction: FactionId, party: BandId },
+    /// Another people's headquarters, walked to at its CURRENT hex each turn.
+    Headquarters { faction: FactionId, unit: UnitId },
 }
 
 impl MarchTarget {
@@ -242,7 +257,9 @@ impl MarchTarget {
     pub fn band(self) -> Option<BandId> {
         match self {
             MarchTarget::Band(band) => Some(band),
-            MarchTarget::Army { .. } | MarchTarget::Recon { .. } => None,
+            MarchTarget::Army { .. }
+            | MarchTarget::Recon { .. }
+            | MarchTarget::Headquarters { .. } => None,
         }
     }
 
@@ -250,7 +267,9 @@ impl MarchTarget {
     pub fn army_unit(self) -> Option<UnitId> {
         match self {
             MarchTarget::Army { unit, .. } => Some(unit),
-            MarchTarget::Band(_) | MarchTarget::Recon { .. } => None,
+            MarchTarget::Band(_) | MarchTarget::Recon { .. } | MarchTarget::Headquarters { .. } => {
+                None
+            }
         }
     }
 
@@ -510,7 +529,9 @@ impl OrderOfBattle {
         row_soldiers: u32,
         actuals: &BTreeMap<UnitId, u32>,
     ) -> Vec<(UnitId, u32)> {
-        let away_wounded = row_soldiers.saturating_sub(self.want_at(band));
+        let away_wounded = self
+            .soldier_row(band, row_soldiers)
+            .saturating_sub(self.want_at(band));
         let mut left = band_wounded.saturating_sub(away_wounded);
         self.home_squads(band)
             .into_iter()

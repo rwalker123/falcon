@@ -3,13 +3,18 @@
 //! `most_experienced` rule); a band it leaves is filled from the pool. Settled tribes and band posts
 //! are left as they are: experience has no effect on play, so moving people would be churn.
 //!
+//! **Unit posts** are filled after that: each of the seat's own units with no leader that stands at
+//! home takes a pool leader, highest unit first, the most military experience first. A band's or a
+//! tribe's leader is never moved, a unit in the field is left alone, and headquarters stay where they
+//! are (no `unit_headquarters` is ever sent).
+//!
 //! **A duty, not a bid**: it spends no worker and claims nothing, so it is a standing proposal.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use sim_runtime::{
-    CommandPayload, LeaderPostTarget, LeaderState, PopulationCohortState, LEADER_POST_BAND,
-    LEADER_POST_POOL,
+    CommandPayload, LeaderPostTarget, LeaderState, PopulationCohortState, UnitState,
+    LEADER_POST_BAND, LEADER_POST_POOL,
 };
 
 use super::{intent_key, Cost, Proposal, Proposals, Specialist, SpecialistId, SPECIALIST_LEADERS};
@@ -19,8 +24,23 @@ use crate::view::{SeatMemory, SeatView};
 
 /// The intent class of an order (`leaders:assign:<tribe>`).
 pub const INTENT_ASSIGN: &str = "assign";
+/// The intent class of a unit's post (`leaders:unit:<unit>`).
+pub const INTENT_UNIT: &str = "unit";
+/// The unit kinds that can have a leader of their own.
+const LED_UNIT_KINDS: [&str; 3] = ["guard", "unit", "squad"];
+/// The status of a unit that is not away.
+const STATUS_HOME: &str = "home";
 /// A duty is weighed at face value; the score only orders the log.
 const DUTY_SCORE: f32 = 1.0;
+
+/// Whether `unit` is where a pool leader can be given to it: at home, in no battle, not walking,
+/// its headquarters (if it has one) where it was making for.
+fn at_home(unit: &UnitState) -> bool {
+    unit.status == STATUS_HOME
+        && unit.battle == 0
+        && unit.walking_to == 0
+        && (!unit.has_headquarters || unit.hq_turns_left == 0)
+}
 
 /// The sim's "most experienced": the most total experience, ties to the lowest id.
 fn most_experienced<'a>(leaders: impl Iterator<Item = &'a LeaderState>) -> Option<&'a LeaderState> {
@@ -89,6 +109,55 @@ impl Leaders {
                     "tribe {tribe} has an acting leader: {} has the most experience ({:.1})",
                     chosen.name, chosen.experience
                 ),
+                memo: None,
+                standing: true,
+            });
+        }
+        proposals.extend(self.unit_posts(view, &mut taken));
+        proposals
+    }
+
+    /// One order per empty unit post a pool leader is left for, highest unit first.
+    fn unit_posts(&self, view: &SeatView, taken: &mut BTreeSet<u64>) -> Vec<Proposal> {
+        let mut units: Vec<&UnitState> = view
+            .snapshot
+            .army
+            .iter()
+            .filter(|unit| {
+                LED_UNIT_KINDS.contains(&unit.kind.as_str()) && unit.leader_id == 0 && at_home(unit)
+            })
+            .collect();
+        units.sort_by(|a, b| b.level.cmp(&a.level).then(a.id.cmp(&b.id)));
+        let mut proposals = Vec::new();
+        for unit in units {
+            let Some(chosen) = view
+                .snapshot
+                .leaders
+                .iter()
+                .filter(|leader| {
+                    leader.post_kind == LEADER_POST_POOL && !taken.contains(&leader.id)
+                })
+                .max_by(|a, b| {
+                    a.military_experience
+                        .total_cmp(&b.military_experience)
+                        .then_with(|| a.experience.total_cmp(&b.experience))
+                        .then_with(|| b.id.cmp(&a.id))
+                })
+            else {
+                break;
+            };
+            taken.insert(chosen.id);
+            proposals.push(Proposal {
+                commands: vec![CommandPayload::AssignLeader {
+                    faction_id: self.faction,
+                    leader_id: chosen.id,
+                    target: LeaderPostTarget::Unit(unit.id),
+                    fill: None,
+                }],
+                intent: intent_key(SPECIALIST_LEADERS, INTENT_UNIT, unit.id),
+                score: DUTY_SCORE,
+                cost: Cost::default(),
+                reason: format!("{} has no leader: {} takes it", unit.name, chosen.name),
                 memo: None,
                 standing: true,
             });
@@ -237,6 +306,41 @@ mod tests {
             orders(&view),
             vec![assign(1, TRIBE, None), assign(2, TRIBE + 1, None)]
         );
+    }
+
+    #[test]
+    fn empty_unit_posts_take_pool_leaders_highest_unit_and_best_soldier_first() {
+        let unit = |id: u64, level: u32, status: &str| UnitState {
+            id,
+            level,
+            kind: "squad".to_string(),
+            status: status.to_string(),
+            ..Default::default()
+        };
+        let soldier = |id: u64, military: f32| LeaderState {
+            military_experience: military,
+            ..leader(id, military, None)
+        };
+        let mut view = view(vec![
+            soldier(1, 2.0),
+            soldier(2, 8.0),
+            leader(3, 50.0, Some(MEMBER)),
+        ]);
+        for band in &mut view.snapshot.populations {
+            band.tribe_leader_acting = false;
+        }
+        view.snapshot.army = vec![
+            unit(4, 0, STATUS_HOME),
+            unit(5, 1, STATUS_HOME),
+            unit(6, 2, "marching"),
+        ];
+        let post = |leader_id, unit| CommandPayload::AssignLeader {
+            faction_id: FACTION,
+            leader_id,
+            target: LeaderPostTarget::Unit(unit),
+            fill: None,
+        };
+        assert_eq!(orders(&view), vec![post(2, 5), post(1, 4)]);
     }
 
     #[test]

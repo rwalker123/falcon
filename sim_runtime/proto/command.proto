@@ -551,6 +551,8 @@ message AssignLeaderCommand {
   optional uint64 band_id = 3;
   optional uint64 tribe_id = 4;
   optional uint64 fill_leader_id = 5;
+  // A unit's post (exactly one of band_id, tribe_id, unit_id).
+  optional uint64 unit_id = 6;
 }
 
 // Travel a band toward a target tile at band_move_tiles_per_turn/turn.
@@ -1086,7 +1088,7 @@ message WarriorSettingsCommand {
 message UnitOrderCommand {
   uint32 faction_id = 1;
   // "new", "resize", "disband", "rename", "orders", "request", "move", "station", "march", "attack", "recall",
-  // "victory", "war_party", "muster_add", "muster_rename", "muster_remove" or "muster_default".
+  // "victory", "war_party", "muster_add", "muster_rename", "muster_remove", "muster_default" or "headquarters".
   string action = 2;
   // war_party: the band whose militia gives the people. station: the band the unit is stationed at.
   uint64 band_id = 3;
@@ -1120,6 +1122,8 @@ message UnitOrderCommand {
   bool has_muster = 16;
   uint32 muster_x = 17;
   uint32 muster_y = 18;
+  // headquarters: the unit `unit`'s headquarters is sent to the hex (`muster_x`, `muster_y`) when
+  // `has_muster`, else with the soldier unit `target_unit` when non-zero, else to the camp `band_id`.
   // muster_rename, muster_remove, muster_default: the point acted on (`0` = none, for default).
   uint32 muster_id = 19;
 }
@@ -1416,6 +1420,8 @@ message QueryCommand {
     // 10 is held by `staffing_preview`, so the world-status question takes 11 (append-only).
     // Answered BEFORE the world gate, like `list_saves`: it is asked while the server is idle.
     WorldStatusQuery world_status = 11;
+    // Seat-gated: answered out of the named unit's headquarters.
+    CommandRangeQuery command_range = 12;
   }
 }
 
@@ -1751,6 +1757,7 @@ message QueryReplyEnvelope {
     ScenarioOpReply scenario_op = 14;
     // 14 is held by `scenario_op`, so the world-status answer takes 15.
     WorldStatusReply world_status = 15;
+    CommandRangeReply command_range = 16;
   }
 }
 
@@ -2204,4 +2211,33 @@ message CommandEnvelope {
     // 114 is held by `band_goal`, so the leader assignment takes 115 (append-only).
     AssignLeaderCommand assign_leader = 115;
   }
+}
+
+// What a unit's headquarters would reach from the hex (`x`, `y`) under a leader (`leader_id` 0 =
+// its own, which may be nobody).
+message CommandRangeQuery {
+  uint32 faction_id = 1;
+  uint64 unit_id = 2;
+  uint64 leader_id = 3;
+  uint32 x = 4;
+  uint32 y = 5;
+}
+
+message CommandRangeHex {
+  uint32 x = 1;
+  uint32 y = 2;
+}
+
+message CommandRangeReply {
+  uint32 range = 1;
+  // Hexes help arrives whole at, and hexes where it is fading.
+  repeated CommandRangeHex full = 2;
+  repeated CommandRangeHex fading = 3;
+  // The soldier units under it, by where each stands.
+  repeated uint64 units_in = 4;
+  repeated uint64 units_fading = 5;
+  repeated uint64 units_out = 6;
+  // The nearest enemy in sight, when there is one.
+  bool has_enemy = 7;
+  uint32 enemy_distance = 8;
 }

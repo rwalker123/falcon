@@ -62,6 +62,8 @@ pub struct BattleConfigs<'w> {
     pub belief: Res<'w, BeliefConfigHandle>,
     /// The labor config: people on foot walk its `band_move_tiles_per_turn`.
     pub labor: Res<'w, crate::labor_config::LaborConfigHandle>,
+    /// What leaders' help is read from.
+    pub command: crate::leader_help::CommandReads<'w>,
 }
 
 /// **Units of each weapon in camp, per tier** — every weapon some wielder may hold, priced through
@@ -288,6 +290,46 @@ pub(super) type CampParts = (
     Option<&'static mut BandEquipment>,
 );
 
+/// **The headquarters heads in a band's levy row**: those on the camp's hex and those elsewhere.
+/// They never fight and are never called to the militia; those elsewhere are not in camp.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct HqHeads {
+    pub home: u32,
+    pub away: u32,
+}
+
+impl HqHeads {
+    pub fn total(self) -> u32 {
+        self.home + self.away
+    }
+
+    /// The heads of `band`'s headquarters, its row and camp as given.
+    pub fn of(
+        oob: Option<&OrderOfBattle>,
+        band: BandId,
+        row: u32,
+        camp: Option<bevy::math::UVec2>,
+    ) -> Self {
+        let mut out = Self::default();
+        let Some(oob) = oob else {
+            return out;
+        };
+        let rows = BTreeMap::from([(band, row)]);
+        for unit in oob.units.values() {
+            let Some(headquarters) = unit.headquarters.as_ref().filter(|h| h.band == band) else {
+                continue;
+            };
+            let people = oob.headquarters_people(unit.id, &rows);
+            if camp == Some(headquarters.tile) {
+                out.home += people;
+            } else {
+                out.away += people;
+            }
+        }
+        out
+    }
+}
+
 /// The people a camp can field right now.
 pub(super) struct Camp {
     pub(super) working: f32,
@@ -297,14 +339,21 @@ pub(super) struct Camp {
     own_row: f32,
     /// Workers away in posted work parties — not in camp.
     posted: f32,
+    /// Headquarters people of this band (in its levy row, not soldiers).
+    hq: HqHeads,
 }
 
 impl Camp {
-    pub(super) fn of(cohort: &PopulationCohort, allocation: &LaborAllocation) -> Self {
+    pub(super) fn of(cohort: &PopulationCohort, allocation: &LaborAllocation, hq: HqHeads) -> Self {
         // Who can fight: the wounded and the unfit are out, through the cohort's one fighting pool.
         let working = cohort.fight_pool_scalar().to_f32();
-        let own_row = cohort.fighting_warriors(allocation.workers_on(&LaborTarget::Warrior));
+        let own_row = cohort.fighting_warriors(
+            allocation
+                .workers_on(&LaborTarget::Warrior)
+                .saturating_sub(hq.total()),
+        );
         Self {
+            hq,
             working,
             warriors: own_row,
             own_row,
@@ -324,7 +373,12 @@ impl Camp {
     }
 
     pub(super) fn in_camp(&self) -> f32 {
-        (self.working - self.own_row - self.posted).max(0.0)
+        (self.working - self.own_row - self.posted - self.hq.away as f32).max(0.0)
+    }
+
+    /// Those in camp the militia may be called from.
+    fn callable(&self) -> f32 {
+        (self.in_camp() - self.hq.home as f32).max(0.0)
     }
 }
 
@@ -342,7 +396,7 @@ pub(super) fn camp_muster(
     muster(&MusterInput {
         warriors: camp.warriors,
         defence_share: orders.defence_share,
-        workers_in_camp: camp.in_camp(),
+        workers_in_camp: camp.callable(),
         militia: allocation.militia as f32,
         weapons,
         bare,
@@ -363,6 +417,7 @@ pub enum CampKit<'a> {
 
 /// **What the camp would field if the pack came now** - the Warrior card's readout. Armed from the
 /// camp's own weapons ([`camp_weapons`]), so it is what [`resolve_battles`] would muster.
+#[allow(clippy::too_many_arguments)]
 pub fn camp_preview(
     equipment: &EquipmentConfig,
     battle: &crate::combat_config::BattleConfig,
@@ -371,8 +426,9 @@ pub fn camp_preview(
     allocation: &LaborAllocation,
     orders: UnitOrders,
     kit: CampKit<'_>,
+    hq: HqHeads,
 ) -> Muster {
-    let camp = Camp::of(cohort, allocation);
+    let camp = Camp::of(cohort, allocation, hq);
     let (weapons, camp) = match kit {
         CampKit::Garrison(force) => (force.weapons.clone(), camp.garrisoned(force)),
         CampKit::Own(wear) => (
@@ -401,6 +457,7 @@ fn standing_stock(
     equipment: &EquipmentConfig,
     allocation: &LaborAllocation,
     kit: CampKit<'_>,
+    hq: HqHeads,
 ) -> (Vec<Weapon>, u32) {
     match kit {
         CampKit::Garrison(force) => (
@@ -410,7 +467,9 @@ fn standing_stock(
         CampKit::Own(wear) => (
             wear.map(|wear| camp_weapons(equipment, wear, allocation))
                 .unwrap_or_default(),
-            allocation.workers_on(&LaborTarget::Warrior),
+            allocation
+                .workers_on(&LaborTarget::Warrior)
+                .saturating_sub(hq.total()),
         ),
     }
 }
@@ -429,9 +488,12 @@ pub fn camp_strength_of(
     allocation: &LaborAllocation,
     orders: UnitOrders,
     kit: CampKit<'_>,
+    hq: HqHeads,
 ) -> f32 {
-    let (weapons, warriors) = standing_stock(equipment, allocation, kit);
-    let muster = camp_preview(equipment, battle, person, cohort, allocation, orders, kit);
+    let (weapons, warriors) = standing_stock(equipment, allocation, kit, hq);
+    let muster = camp_preview(
+        equipment, battle, person, cohort, allocation, orders, kit, hq,
+    );
     let militia = muster.militia.start_count.max(0.0).floor() as u32;
     super::strength::camp_strength(warriors, militia, &weapons, &person, tuning)
 }
@@ -445,8 +507,9 @@ pub fn guard_strength_of(
     tuning: &crate::combat::CombatTuning,
     allocation: &LaborAllocation,
     kit: CampKit<'_>,
+    hq: HqHeads,
 ) -> f32 {
-    let (weapons, warriors) = standing_stock(equipment, allocation, kit);
+    let (weapons, warriors) = standing_stock(equipment, allocation, kit, hq);
     super::strength::camp_strength(warriors, 0, &weapons, &person, tuning)
 }
 
@@ -462,6 +525,7 @@ pub(super) fn garrison_of(
     let mut homes = Homes::default();
     for (_, id, cohort, alloc, _) in bands.iter() {
         let row = alloc.workers_on(&LaborTarget::Warrior);
+        let row = oob.map_or(row, |tree| tree.soldier_row(*id, row));
         homes.push(*id, row, cohort.fighting_warriors(row));
     }
     let deployed = deployment(oob, &homes);
@@ -482,11 +546,24 @@ pub(super) fn garrison_of(
 /// **A band's skill belongs to the band that raised the soldiers.** Each band settles its army
 /// skill against the fighting soldiers of its own Warrior row, wherever they stand (home, stationed
 /// or walking), so a camp's garrison headcount never moves a skill.
-pub(super) fn settle_raised_skill(bands: &mut Query<CampParts, With<ResidentBand>>) {
-    for (_, _, cohort, mut alloc, _) in bands.iter_mut() {
-        let raised = cohort.fighting_warriors(alloc.workers_on(&LaborTarget::Warrior));
+pub(super) fn settle_raised_skill(
+    bands: &mut Query<CampParts, With<ResidentBand>>,
+    oob: Option<&OrderOfBattle>,
+) {
+    for (_, id, cohort, mut alloc, _) in bands.iter_mut() {
+        let raised = cohort.fighting_warriors(raised_row(oob, *id, &alloc));
         alloc.skill.settle_headcount(raised);
     }
+}
+
+/// A band's levy row less its headquarters people: the soldiers it raised.
+pub(super) fn raised_row(
+    oob: Option<&OrderOfBattle>,
+    band: BandId,
+    allocation: &LaborAllocation,
+) -> u32 {
+    let row = allocation.workers_on(&LaborTarget::Warrior);
+    oob.map_or(row, |tree| tree.soldier_row(band, row))
 }
 
 /// The homes whose soldiers `force` fields, with their heads; an empty garrison is the camp's own.
@@ -540,12 +617,13 @@ pub(super) fn credit_army_skill(
     force: &Force,
     change: f32,
     skill_max: f32,
+    oob: Option<&OrderOfBattle>,
 ) {
     for (home, fought) in skill_origins(camp, force) {
         if let Some((_, _, cohort, mut alloc, _)) =
             bands.iter_mut().find(|(_, id, ..)| **id == home)
         {
-            let raised = cohort.fighting_warriors(alloc.workers_on(&LaborTarget::Warrior));
+            let raised = cohort.fighting_warriors(raised_row(oob, home, &alloc));
             let share = scaled_skill_change(change, fought as f32, raised);
             alloc.skill.army = (alloc.skill.army + share).clamp(0.0, skill_max);
         }
@@ -762,7 +840,38 @@ pub fn resolve_battles(
     }
 
     // **Skill belongs to the band that raised the soldiers**: settled before any battle reads it.
-    settle_raised_skill(&mut bands);
+    settle_raised_skill(&mut bands, army.as_deref());
+
+    // **What leaders add this turn**, from where everyone stands now.
+    let leads = army.as_deref().map_or_else(Default::default, |tree| {
+        let mut standing = crate::leader_help::Standing::default();
+        for (_, id, cohort, allocation, _) in bands.iter() {
+            if let Ok(tile) = tiles.get(cohort.current_tile) {
+                standing.camps.insert(*id, (cohort.faction, tile.position));
+            }
+            standing
+                .rows
+                .insert(*id, allocation.workers_on(&LaborTarget::Warrior));
+        }
+        for (_, expedition, cohort, _) in parties.iter() {
+            if let crate::components::ExpeditionMission::Attack { unit, .. } = &expedition.mission {
+                if let Ok(tile) = tiles.get(cohort.current_tile) {
+                    standing.parties.insert(*unit, tile.position);
+                }
+            }
+        }
+        standing.time_walks(tick, Some(&sim_config), Some(&configs.labor));
+        configs.command.leads(
+            tree,
+            crate::leader_help::WordGrid {
+                width: grid.width,
+                height: grid_height,
+                wrap: grid.wrap,
+            },
+            standing,
+            crate::leader_help::shaken_units(Some(&battles)),
+        )
+    });
 
     // **Marching units fight first**: a camp whose battle has a marching attacker is settled here
     // and left alone below; a unit at a camp already in a pack battle waits.
@@ -776,6 +885,7 @@ pub fn resolve_battles(
                 visibility: witness.visibility.as_deref(),
                 recon_parties: &recon_parties,
                 marched: &marched,
+                leads: &leads,
             },
             &mut battles,
             tree,
@@ -840,7 +950,13 @@ pub fn resolve_battles(
             continue;
         };
         let faction = cohort.faction;
-        let camp = Camp::of(&cohort, &alloc).garrisoned(&force);
+        let hq = HqHeads::of(
+            army.as_deref(),
+            band_id,
+            alloc.workers_on(&LaborTarget::Warrior),
+            Some(camp_pos),
+        );
+        let camp = Camp::of(&cohort, &alloc, hq).garrisoned(&force);
         if camp.working <= 0.0 {
             continue;
         }
@@ -993,6 +1109,10 @@ pub fn resolve_battles(
                 GroupKind::Militia => alloc.skill.militia,
                 GroupKind::Pack | GroupKind::Unit => 0.0,
             };
+            group.lead = match group.kind {
+                GroupKind::Army => leads.group(&force.units),
+                GroupKind::Militia | GroupKind::Pack | GroupKind::Unit => 0.0,
+            };
         }
         let reports = fight_turn(battle, &ctx);
         let mut army_after = army_before;
@@ -1009,6 +1129,7 @@ pub fn resolve_battles(
             &force,
             army_after - army_before,
             combat.battle.skill_max,
+            army.as_deref(),
         );
         let totals = TurnTotals::of(&reports);
 

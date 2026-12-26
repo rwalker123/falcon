@@ -10,6 +10,7 @@
 //! **State holds no `Entity`.** A battle names its camp by [`BandId`] and its attacker by herd id, so
 //! the [`Battles`] resource rides a checkpoint and a save as it stands.
 
+pub mod aftermath;
 pub mod field;
 pub mod front;
 pub mod garrison;
@@ -253,6 +254,10 @@ pub struct BattleGroup {
     /// `(1 + skill)`. A working copy of the band's [`BandSkill`], copied in before a turn's rounds
     /// and written back after; a pack's stays `0`.
     pub skill: f32,
+    /// What its leaders add above its skill (`leader_help`): multiplies attack and defence by
+    /// `(1 + lead)`. Set each turn from where everyone stands; `0` with no leader.
+    #[serde(default)]
+    pub lead: f32,
     /// The unit a [`GroupKind::Unit`] group is; `None` for every other kind.
     #[serde(default)]
     pub unit: Option<UnitId>,
@@ -403,6 +408,9 @@ pub struct Battle {
     /// **The units whose soldiers make up the camp's Army group**, with the heads each fielded when
     /// the battle opened. The group pools them, so this is the only record of who defended.
     pub defenders: Vec<(UnitId, u32)>,
+    /// Units whose leader died in this battle: shaken until it ends.
+    #[serde(default)]
+    pub shaken: std::collections::BTreeSet<UnitId>,
 }
 
 /// One defending unit's part in a camp battle ([`Battle::defending_units`]).
@@ -564,6 +572,7 @@ impl Battles {
                 hidden_lost_this_turn: 0.0,
                 carried: false,
                 defenders: Vec::new(),
+                shaken: Default::default(),
             },
         );
         id
@@ -610,6 +619,7 @@ mod tests {
             break_point: None,
             front: FrontOrder::default(),
             skill: 0.0,
+            lead: 0.0,
             unit: None,
             holds_side: false,
         }

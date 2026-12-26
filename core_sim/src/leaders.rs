@@ -13,8 +13,10 @@ use bevy::{ecs::system::SystemParam, prelude::*};
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    army::{OrderOfBattle, UnitId, UnitKind},
     city::CityId,
     components::{BandId, BandName, PopulationCohort, ResidentBand},
+    leader_help::Standing,
     leader_names::{LeaderNameCatalog, LeaderNameCatalogHandle},
     leadership::{BandLeader, BandLeadership, LeaderKind},
     orders::FactionId,
@@ -40,6 +42,8 @@ pub struct LeaderId(pub u64);
 pub enum LeaderSpecialty {
     /// Organising work.
     Civic,
+    /// Fighting.
+    Military,
 }
 
 impl LeaderSpecialty {
@@ -47,6 +51,7 @@ impl LeaderSpecialty {
     pub fn token(self) -> &'static str {
         match self {
             LeaderSpecialty::Civic => "civic",
+            LeaderSpecialty::Military => "military",
         }
     }
 
@@ -54,6 +59,7 @@ impl LeaderSpecialty {
     pub fn title(self) -> &'static str {
         match self {
             LeaderSpecialty::Civic => "Civic Leader",
+            LeaderSpecialty::Military => "Military Leader",
         }
     }
 }
@@ -64,6 +70,7 @@ pub enum LeaderHome {
     Band(BandId),
     Tribe(TribeId),
     City(CityId),
+    Unit(UnitId),
 }
 
 /// A post a leader can hold.
@@ -71,6 +78,7 @@ pub enum LeaderHome {
 pub enum LeaderPost {
     Band(BandId),
     Tribe(TribeId),
+    Unit(UnitId),
 }
 
 /// One leader.
@@ -86,6 +94,9 @@ pub struct Leader {
     pub earned_turn: u64,
     /// The post held; `None` is the pool.
     pub post: Option<LeaderPost>,
+    /// Where a leader earned in a unit is at home once that unit is gone: its guard's tribe, else
+    /// its home band. Refreshed while the unit stands.
+    pub unit_fallback: Option<LeaderHome>,
 }
 
 impl Leader {
@@ -193,6 +204,7 @@ impl LeaderRegistry {
                 experience: BTreeMap::from([(new.specialty, new.experience)]),
                 earned_turn: new.turn,
                 post: None,
+                unit_fallback: None,
             },
         );
         id
@@ -203,6 +215,16 @@ impl LeaderRegistry {
         if let Some(leader) = self.leaders.get_mut(&id) {
             *leader.experience.entry(specialty).or_insert(0.0) += points;
         }
+    }
+
+    /// **A leader dies**: the person is gone, and with them whatever post they held.
+    pub fn die(&mut self, id: LeaderId) -> Option<Leader> {
+        self.leaders.remove(&id)
+    }
+
+    /// Send a leader to the pool.
+    pub fn release(&mut self, id: LeaderId) {
+        self.set_post(id, None);
     }
 
     fn set_post(&mut self, id: LeaderId, post: Option<LeaderPost>) {
@@ -258,6 +280,7 @@ pub fn raise_first_band_leader(
     leadership: &mut BandLeadership,
     band: BandId,
     faction: FactionId,
+    specialty: LeaderSpecialty,
     axis_value: f32,
     experience: f64,
     turn: u64,
@@ -266,7 +289,7 @@ pub fn raise_first_band_leader(
         naming,
         NewLeader {
             faction,
-            specialty: LeaderSpecialty::Civic,
+            specialty,
             home: LeaderHome::Band(band),
             experience,
             turn,
@@ -486,6 +509,58 @@ pub fn reconcile(registry: &mut LeaderRegistry, bands: &BTreeMap<BandId, Faction
     });
 }
 
+/// **SETTLE THE UNIT POSTS AND UNIT HOMES AGAINST THE ARMY**: a unit removed, or now another
+/// people's, sends its leader to the pool and leaves those earned in it at home with its guard's
+/// tribe, else its home band.
+pub fn reconcile_units(registry: &mut LeaderRegistry, oob: &OrderOfBattle) {
+    let standing =
+        |unit: UnitId, faction: FactionId| oob.get(unit).filter(|found| found.faction == faction);
+    for leader in registry.leaders.values_mut() {
+        if let Some(LeaderPost::Unit(unit)) = leader.post {
+            if standing(unit, leader.faction).is_none() {
+                leader.post = None;
+            }
+        }
+        let LeaderHome::Unit(home) = leader.home else {
+            continue;
+        };
+        match standing(home, leader.faction) {
+            Some(unit) => {
+                let guard = oob
+                    .guard_above(home)
+                    .and_then(|guard| oob.get(guard))
+                    .and_then(|guard| guard.tribe)
+                    .map(LeaderHome::Tribe);
+                let band = unit
+                    .band
+                    .or_else(|| {
+                        let squad = oob.soldier_units_under(home).first().copied()?;
+                        oob.get(squad)?.band
+                    })
+                    .map(LeaderHome::Band);
+                leader.unit_fallback = guard.or(band).or(leader.unit_fallback);
+            }
+            None => {
+                if let Some(fallback) = leader.unit_fallback {
+                    leader.home = fallback;
+                }
+            }
+        }
+    }
+}
+
+/// [`reconcile_units`] over a world.
+pub fn reconcile_units_world(world: &mut World) {
+    if !world.contains_resource::<LeaderRegistry>() {
+        return;
+    }
+    world.resource_scope(|world, mut registry: Mut<LeaderRegistry>| {
+        if let Some(oob) = world.get_resource::<OrderOfBattle>() {
+            reconcile_units(&mut registry, oob);
+        }
+    });
+}
+
 /// [`reconcile`] over a world, for a command that reads the registry between turns.
 pub fn reconcile_world(world: &mut World) {
     let mut query = world.query_filtered::<(&BandId, &PopulationCohort), With<BandLeadership>>();
@@ -512,6 +587,7 @@ pub fn check_agreement(world: &mut World) -> Result<(), String> {
         .collect();
     let registry = world.resource::<LeaderRegistry>();
     let tribes = world.resource::<TribeRegistry>();
+    let army = world.get_resource::<OrderOfBattle>();
     for leader in registry.iter() {
         let agrees = match leader.post {
             None => true,
@@ -523,9 +599,20 @@ pub fn check_agreement(world: &mut World) -> Result<(), String> {
                     && tribe.leader.id == leader.id
                     && tribe.faction == leader.faction
             }),
+            Some(LeaderPost::Unit(id)) => army
+                .and_then(|army| army.get(id))
+                .is_some_and(|unit| unit.faction == leader.faction),
         };
         if !agrees {
             return Err(format!("leader {:?} holds a post that disagrees", leader));
+        }
+    }
+    let mut unit_posts = std::collections::BTreeSet::new();
+    for leader in registry.iter() {
+        if let Some(LeaderPost::Unit(unit)) = leader.post {
+            if !unit_posts.insert(unit) {
+                return Err(format!("unit {} has two leaders", unit.0));
+            }
         }
     }
     for (band, (_, holder)) in &bands {
@@ -675,6 +762,7 @@ pub fn assign_leader(
     target: LeaderPost,
     fill: Option<LeaderId>,
 ) -> Result<(), LeaderRefusal> {
+    crate::army::sync_order_of_battle_world(world);
     reconcile_world(world);
     let tick = world.resource::<SimulationTick>().0;
     let Some(person) = world
@@ -688,6 +776,25 @@ pub fn assign_leader(
 
     // The target, and who holds it now.
     let (place, displaced) = match target {
+        LeaderPost::Unit(unit) => {
+            let Some(found) = world
+                .resource::<OrderOfBattle>()
+                .get(unit)
+                .filter(|found| found.faction == faction)
+            else {
+                return refuse("That unit is not one of your people's.");
+            };
+            if !matches!(
+                found.kind,
+                UnitKind::Guard | UnitKind::Unit | UnitKind::Squad
+            ) {
+                return refuse("That unit cannot have a leader of its own.");
+            }
+            (
+                crate::army::orders::describe(world, unit),
+                holder_of(world.resource::<LeaderRegistry>(), target),
+            )
+        }
         LeaderPost::Band(band) => {
             let Some((_, leadership, name)) = band_of(world, faction, band) else {
                 return refuse("That band is not one of your people's.");
@@ -695,7 +802,7 @@ pub fn assign_leader(
             let Some(holder) = leadership
                 .leader
                 .as_ref()
-                .filter(|_| leadership.leaders_earned > 0)
+                .filter(|_| leadership.leaders_earned + leadership.military_leaders_earned > 0)
             else {
                 return refuse(format!("{name} has not earned a leader yet."));
             };
@@ -718,6 +825,7 @@ pub fn assign_leader(
     if person.post == Some(target) {
         return refuse(format!("{} already leads {place}.", person.name));
     }
+    check_move(world, &person, target)?;
 
     // The band post the leader leaves, and whether `fill` may take it.
     let source = person.post;
@@ -725,8 +833,12 @@ pub fn assign_leader(
         Some(LeaderPost::Band(band)) => Some(band),
         _ => None,
     };
+    let source_unit = match source {
+        Some(LeaderPost::Unit(unit)) => Some(unit),
+        _ => None,
+    };
     if let Some(fill) = fill {
-        if source_band.is_none() {
+        if source_band.is_none() && source_unit.is_none() {
             return refuse(format!(
                 "{} leaves no band without a leader, so there is nobody to replace.",
                 person.name
@@ -745,6 +857,14 @@ pub fn assign_leader(
                 "The replacement must be one of your people's leaders who holds no post.",
             );
         }
+        if let Some(unit) = source_unit {
+            // The replacement is at home, so the unit left behind has to be reachable.
+            let mut replacement = world.resource::<LeaderRegistry>().get(fill).cloned();
+            if let Some(replacement) = replacement.as_mut() {
+                replacement.post = None;
+                check_move(world, replacement, LeaderPost::Unit(unit))?;
+            }
+        }
     }
 
     // Move.
@@ -752,6 +872,9 @@ pub fn assign_leader(
         .resource_mut::<LeaderRegistry>()
         .set_post(leader, None);
     match target {
+        LeaderPost::Unit(unit) => {
+            seat_in_unit(world, unit, leader, tick);
+        }
         LeaderPost::Band(band) => {
             let Some((entity, mut leadership, _)) = band_of(world, faction, band) else {
                 return refuse("That band is not one of your people's.");
@@ -806,9 +929,147 @@ pub fn assign_leader(
             }
         }
     }
+    if let (Some(unit), Some(fill)) = (source_unit, fill) {
+        seat_in_unit(world, unit, fill, tick);
+    }
     uphold_tribes(world, faction);
     crate::city::sync_mayors(world);
     Ok(())
+}
+
+/// Whoever holds `post`.
+fn holder_of(registry: &LeaderRegistry, post: LeaderPost) -> Option<LeaderId> {
+    registry
+        .iter()
+        .find(|leader| leader.post == Some(post))
+        .map(|leader| leader.id)
+}
+
+/// Whether `unit` is in a battle still being fought: a soldier unit by its own group or among a
+/// camp's defenders, a headquarters by a battle on its hex.
+fn unit_in_battle(world: &World, standing: &Standing, unit: UnitId) -> bool {
+    let Some(found) = world.resource::<OrderOfBattle>().get(unit) else {
+        return false;
+    };
+    if let Some(headquarters) = &found.headquarters {
+        return crate::army::headquarters::battle_on_hex(world, standing, headquarters.tile);
+    }
+    world
+        .get_resource::<crate::battle::Battles>()
+        .is_some_and(|battles| {
+            battles
+                .by_id
+                .values()
+                .filter(|battle| battle.outcome.is_none())
+                .any(|battle| {
+                    battle.groups.iter().any(|g| g.unit == Some(unit))
+                        || battle.defenders.iter().any(|(id, _)| *id == unit)
+                })
+        })
+}
+
+/// Whether `unit`, or its headquarters, is on a walk.
+fn unit_walking(world: &World, standing: &Standing, unit: UnitId) -> bool {
+    let oob = world.resource::<OrderOfBattle>();
+    let Some(found) = oob.get(unit) else {
+        return false;
+    };
+    match &found.headquarters {
+        Some(headquarters) => crate::army::headquarters::goal_tile(oob, standing, headquarters)
+            .is_some_and(|goal| goal != headquarters.tile),
+        None => found.station_walk.is_some(),
+    }
+}
+
+/// **Whether `person` can go from where they are to `target`**: word of a new post does not travel,
+/// so a unit away from its people's camps is taken only by a leader standing with it, and a leader
+/// out with a unit stays with it.
+fn check_move(world: &mut World, person: &Leader, target: LeaderPost) -> Result<(), LeaderRefusal> {
+    let present = match person.post {
+        Some(LeaderPost::Unit(unit)) => Some(unit),
+        _ => None,
+    };
+    let taken = match target {
+        LeaderPost::Unit(unit) => Some(unit),
+        _ => None,
+    };
+    if present.is_none() && taken.is_none() {
+        return Ok(());
+    }
+    let standing = Standing::of_world(world);
+    let oob = world.resource::<OrderOfBattle>();
+    let taken_at = taken.and_then(|unit| standing.unit_tile(oob, unit));
+    // Where the person is: with their unit, or in their band's camp; a pool leader is at home.
+    let stands_at = match person.post {
+        Some(LeaderPost::Unit(unit)) => standing.unit_tile(oob, unit),
+        Some(LeaderPost::Band(band)) => standing.camps.get(&band).map(|(_, at)| *at),
+        Some(LeaderPost::Tribe(tribe)) => world
+            .get_resource::<TribeRegistry>()
+            .and_then(|tribes| tribes.get(tribe))
+            .and_then(|tribe| standing.camps.get(&tribe.seat))
+            .map(|(_, at)| *at),
+        None => None,
+    };
+    let beside = stands_at.is_some() && stands_at == taken_at;
+    if taken.is_some_and(|unit| unit_in_battle(world, &standing, unit)) {
+        return refuse("That unit is in a battle.");
+    }
+    if present.is_some_and(|unit| unit_in_battle(world, &standing, unit)) {
+        return refuse(format!("{}'s unit is in a battle.", person.name));
+    }
+    if taken.is_some_and(|unit| unit_walking(world, &standing, unit))
+        || present.is_some_and(|unit| unit_walking(world, &standing, unit))
+    {
+        return refuse("Nobody changes leader on the walk; wait until it arrives.");
+    }
+    let oob = world.resource::<OrderOfBattle>();
+    let out = present.is_some_and(|unit| {
+        oob.get(unit).is_some_and(|found| {
+            found.is_away()
+                || standing
+                    .unit_tile(oob, unit)
+                    .is_none_or(|at| !standing.is_camp_of(found.faction, at))
+        })
+    });
+    if out && !beside {
+        return refuse(format!("{} is out with another unit.", person.name));
+    }
+    let reachable = taken_at.is_none_or(|at| standing.is_camp_of(person.faction, at));
+    if !reachable && !beside {
+        return refuse(
+            "That unit is away from your camps; only a leader standing with it can take it.",
+        );
+    }
+    Ok(())
+}
+
+/// Seat `id` in `unit`'s post (its holder goes to the pool) and tell the feed.
+fn seat_in_unit(world: &mut World, unit: UnitId, id: LeaderId, turn: u64) {
+    let place = crate::army::orders::describe(world, unit);
+    let band = world
+        .resource::<OrderOfBattle>()
+        .get(unit)
+        .and_then(|u| u.band.or_else(|| u.headquarters.as_ref().map(|h| h.band)));
+    let mut registry = world.resource_mut::<LeaderRegistry>();
+    registry.vacate(LeaderPost::Unit(unit), id);
+    registry.set_post(id, Some(LeaderPost::Unit(unit)));
+    let Some(leader) = registry.get(id).cloned() else {
+        return;
+    };
+    let mut entry = CommandEventEntry::new(
+        turn,
+        CommandEventKind::LeaderPosted,
+        leader.faction,
+        format!("{} now leads {place}", leader.name),
+        Some(format!(
+            "leader={} name={} unit={}",
+            leader.id.0, leader.name, unit.0
+        )),
+    );
+    if let Some(band) = band {
+        entry = entry.with_band(band);
+    }
+    world.resource_mut::<CommandEventLog>().push(entry);
 }
 
 /// Keep every tribe of `faction` led after a command moved people about.
@@ -838,4 +1099,13 @@ fn uphold_tribes(world: &mut World, faction: FactionId) {
             }
         }
     });
+}
+
+/// **The draw a leader's death is decided by**: in `[0, 1)`, a pure function of `seed` and the
+/// leader.
+pub fn death_draw(seed: u64, leader: LeaderId) -> f32 {
+    /// Bits of the draw kept: an `f32` mantissa's worth, so the quotient is exact and below 1.
+    const DRAW_BITS: u32 = 24;
+    let mixed = crate::hashing::splitmix64(crate::hashing::splitmix64(seed) ^ leader.0);
+    (mixed >> (u64::BITS - DRAW_BITS)) as f32 / (1u64 << DRAW_BITS) as f32
 }

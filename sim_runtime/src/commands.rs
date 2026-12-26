@@ -45,6 +45,7 @@ pub const UNIT_ACTION_ORDERS: &str = "orders";
 pub const UNIT_ACTION_REQUEST: &str = "request";
 pub const UNIT_ACTION_MOVE: &str = "move";
 pub const UNIT_ACTION_STATION: &str = "station";
+pub const UNIT_ACTION_HEADQUARTERS: &str = "headquarters";
 pub const UNIT_ACTION_MARCH: &str = "march";
 pub const UNIT_ACTION_ATTACK: &str = "attack";
 pub const UNIT_ACTION_RECALL: &str = "recall";
@@ -96,6 +97,11 @@ pub enum UnitOrderAction {
     /// **Station a unit at a member band of its guard's tribe** (`unit_station`): every soldier-holding
     /// unit at or under `unit` walks to `band`'s camp and defends it.
     Station { unit: u64, band: u64 },
+    /// **Send a unit's headquarters somewhere** (`unit_headquarters`).
+    Headquarters {
+        unit: u64,
+        target: HeadquartersTarget,
+    },
     /// **Send a drafted unit at a rival band's camp** (`target_band` is the band's id, which the
     /// sender's people must have met); `food_turns` overrides the march's supply.
     March {
@@ -176,11 +182,23 @@ pub enum CityOrderAction {
     Join,
 }
 
+/// Where `unit_headquarters` sends a headquarters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeadquartersTarget {
+    /// A hex (`at=<x>,<y>`).
+    At { x: u32, y: u32 },
+    /// A member band's camp (`band=<id>`).
+    Band(u64),
+    /// A soldier unit under it (`with=<unit>`).
+    With(u64),
+}
+
 /// **The post an [`CommandPayload::AssignLeader`] names.**
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LeaderPostTarget {
     Band(u64),
     Tribe(u64),
+    Unit(u64),
 }
 
 /// Supported command payloads.
@@ -1042,6 +1060,34 @@ pub enum QueryPayload {
     /// *"Is a world running, and which one?"* Answered before the world gate, like
     /// [`Self::ListSaves`], because it is asked while the server may be idle.
     WorldStatus,
+    /// What a headquarters would reach from a hex. See [`CommandRangeQuery`].
+    CommandRange(CommandRangeQuery),
+}
+
+/// **What a unit's headquarters would reach** from the hex (`x`, `y`) under `leader_id` (`0` = its
+/// own, which may be nobody).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CommandRangeQuery {
+    pub faction_id: u32,
+    pub unit_id: u64,
+    pub leader_id: u64,
+    pub x: u32,
+    pub y: u32,
+}
+
+/// The answer to [`CommandRangeQuery`].
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct CommandRangeReply {
+    pub range: u32,
+    /// Hexes help arrives whole at, and hexes where it is fading.
+    pub full: Vec<(u32, u32)>,
+    pub fading: Vec<(u32, u32)>,
+    /// The soldier units under the headquarters, by where each stands.
+    pub units_in: Vec<u64>,
+    pub units_fading: Vec<u64>,
+    pub units_out: Vec<u64>,
+    /// The distance of the nearest enemy in sight.
+    pub enemy_distance: Option<u32>,
 }
 
 /// **THE DRY RUN OF THE REAL STAFFING** — *"if this band added (or re-stated) this row at this
@@ -1439,6 +1485,8 @@ pub enum QueryReply {
     ScenarioOp(Box<ScenarioOpReply>),
     /// Whether a world is running and its epoch.
     WorldStatus(WorldStatusReply),
+    /// The reach of a headquarters.
+    CommandRange(Box<CommandRangeReply>),
 }
 
 /// **Whether this connection now drives that faction.**
@@ -1641,6 +1689,12 @@ pub mod query_error {
     pub const UNKNOWN_DEPOSIT: &str = "unknown_deposit";
     /// No band of the queried faction carries the queried `BandId`.
     pub const UNKNOWN_BAND: &str = "unknown_band";
+    /// A command-range question naming no unit of the faction's own.
+    pub const UNKNOWN_UNIT: &str = "unknown_unit";
+    /// The named unit has no headquarters.
+    pub const NO_HEADQUARTERS: &str = "no_headquarters";
+    /// The named leader is not one of the faction's.
+    pub const UNKNOWN_LEADER: &str = "unknown_leader";
     /// The queried `kit_id` names no `equipment.json` roster entry.
     pub const UNKNOWN_KIT: &str = "unknown_kit";
     /// The kit exists but its `jobs` list does not cover hunting.
@@ -2713,15 +2767,17 @@ impl CommandEnvelope {
                 target,
                 fill,
             } => {
-                let (band_id, tribe_id) = match *target {
-                    LeaderPostTarget::Band(band) => (Some(band), None),
-                    LeaderPostTarget::Tribe(tribe) => (None, Some(tribe)),
+                let (band_id, tribe_id, unit_id) = match *target {
+                    LeaderPostTarget::Band(band) => (Some(band), None, None),
+                    LeaderPostTarget::Tribe(tribe) => (None, Some(tribe), None),
+                    LeaderPostTarget::Unit(unit) => (None, None, Some(unit)),
                 };
                 pb::command_envelope::Command::AssignLeader(pb::AssignLeaderCommand {
                     faction_id: *faction_id,
                     leader_id: *leader_id,
                     band_id,
                     tribe_id,
+                    unit_id,
                     fill_leader_id: *fill,
                 })
             }
@@ -2963,6 +3019,19 @@ impl CommandEnvelope {
                         cmd.action = UNIT_ACTION_STATION.to_string();
                         cmd.unit = *unit;
                         cmd.band_id = *band;
+                    }
+                    UnitOrderAction::Headquarters { unit, target } => {
+                        cmd.action = UNIT_ACTION_HEADQUARTERS.to_string();
+                        cmd.unit = *unit;
+                        match *target {
+                            HeadquartersTarget::At { x, y } => {
+                                cmd.has_muster = true;
+                                cmd.muster_x = x;
+                                cmd.muster_y = y;
+                            }
+                            HeadquartersTarget::Band(band) => cmd.band_id = band,
+                            HeadquartersTarget::With(other) => cmd.target_unit = other,
+                        }
                     }
                     UnitOrderAction::March {
                         unit,
@@ -3360,6 +3429,15 @@ impl CommandEnvelope {
                         }
                         QueryPayload::ListSaves => {
                             pb::query_command::Query::ListSaves(pb::ListSavesQuery {})
+                        }
+                        QueryPayload::CommandRange(ask) => {
+                            pb::query_command::Query::CommandRange(pb::CommandRangeQuery {
+                                faction_id: ask.faction_id,
+                                unit_id: ask.unit_id,
+                                leader_id: ask.leader_id,
+                                x: ask.x,
+                                y: ask.y,
+                            })
                         }
                         QueryPayload::WorldStatus => {
                             pb::query_command::Query::WorldStatus(pb::WorldStatusQuery {})
@@ -3832,9 +3910,10 @@ impl CommandEnvelope {
             pb::command_envelope::Command::AssignLeader(cmd) => CommandPayload::AssignLeader {
                 faction_id: cmd.faction_id,
                 leader_id: cmd.leader_id,
-                target: match (cmd.band_id, cmd.tribe_id) {
-                    (Some(band), None) => LeaderPostTarget::Band(band),
-                    (None, Some(tribe)) => LeaderPostTarget::Tribe(tribe),
+                target: match (cmd.band_id, cmd.tribe_id, cmd.unit_id) {
+                    (Some(band), None, None) => LeaderPostTarget::Band(band),
+                    (None, Some(tribe), None) => LeaderPostTarget::Tribe(tribe),
+                    (None, None, Some(unit)) => LeaderPostTarget::Unit(unit),
                     _ => {
                         return Err(CommandDecodeError::InvalidEnum {
                             field: "AssignLeaderCommand.post",
@@ -3990,6 +4069,16 @@ impl CommandEnvelope {
                     UNIT_ACTION_STATION => UnitOrderAction::Station {
                         unit: cmd.unit,
                         band: cmd.band_id,
+                    },
+                    UNIT_ACTION_HEADQUARTERS => UnitOrderAction::Headquarters {
+                        unit: cmd.unit,
+                        target: match muster_hex(&cmd) {
+                            Some((x, y)) => HeadquartersTarget::At { x, y },
+                            None if cmd.target_unit != 0 => {
+                                HeadquartersTarget::With(cmd.target_unit)
+                            }
+                            None => HeadquartersTarget::Band(cmd.band_id),
+                        },
                     },
                     UNIT_ACTION_MARCH => UnitOrderAction::March {
                         unit: cmd.unit,
@@ -4200,6 +4289,15 @@ impl CommandEnvelope {
                     }
                     pb::query_command::Query::ListSaves(_) => QueryPayload::ListSaves,
                     pb::query_command::Query::WorldStatus(_) => QueryPayload::WorldStatus,
+                    pb::query_command::Query::CommandRange(ask) => {
+                        QueryPayload::CommandRange(CommandRangeQuery {
+                            faction_id: ask.faction_id,
+                            unit_id: ask.unit_id,
+                            leader_id: ask.leader_id,
+                            x: ask.x,
+                            y: ask.y,
+                        })
+                    }
                     pb::query_command::Query::FactionCapacity(ask) => {
                         QueryPayload::FactionCapacity(FactionCapacityQuery {
                             width: ask.width,
@@ -4544,6 +4642,23 @@ impl QueryReplyEnvelope {
                         .collect(),
                 })
             }
+            QueryReply::CommandRange(reply) => {
+                let hexes = |list: &[(u32, u32)]| {
+                    list.iter()
+                        .map(|(x, y)| pb::CommandRangeHex { x: *x, y: *y })
+                        .collect()
+                };
+                pb::query_reply_envelope::Reply::CommandRange(pb::CommandRangeReply {
+                    range: reply.range,
+                    full: hexes(&reply.full),
+                    fading: hexes(&reply.fading),
+                    units_in: reply.units_in.clone(),
+                    units_fading: reply.units_fading.clone(),
+                    units_out: reply.units_out.clone(),
+                    has_enemy: reply.enemy_distance.is_some(),
+                    enemy_distance: reply.enemy_distance.unwrap_or_default(),
+                })
+            }
             QueryReply::WorldStatus(reply) => {
                 pb::query_reply_envelope::Reply::WorldStatus(pb::WorldStatusReply {
                     world_active: reply.world_active,
@@ -4736,6 +4851,20 @@ impl QueryReplyEnvelope {
                             public: listing.public,
                         })
                         .collect(),
+                }))
+            }
+            pb::query_reply_envelope::Reply::CommandRange(reply) => {
+                let hexes = |list: Vec<pb::CommandRangeHex>| {
+                    list.into_iter().map(|hex| (hex.x, hex.y)).collect()
+                };
+                QueryReply::CommandRange(Box::new(CommandRangeReply {
+                    range: reply.range,
+                    full: hexes(reply.full),
+                    fading: hexes(reply.fading),
+                    units_in: reply.units_in,
+                    units_fading: reply.units_fading,
+                    units_out: reply.units_out,
+                    enemy_distance: reply.has_enemy.then_some(reply.enemy_distance),
                 }))
             }
             pb::query_reply_envelope::Reply::WorldStatus(reply) => {
@@ -5852,6 +5981,26 @@ mod tests {
             CommandPayload::UnitOrder {
                 faction_id: 1,
                 action: UnitOrderAction::Station { unit: 4, band: 3 },
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::Headquarters {
+                    unit: 4,
+                    target: HeadquartersTarget::At { x: 0, y: 7 },
+                },
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::Headquarters {
+                    unit: 4,
+                    target: HeadquartersTarget::Band(0),
+                },
+            },
+            CommandPayload::AssignLeader {
+                faction_id: 1,
+                leader_id: 2,
+                target: LeaderPostTarget::Unit(4),
+                fill: Some(3),
             },
             CommandPayload::BattleOrder {
                 faction_id: 1,

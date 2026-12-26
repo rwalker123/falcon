@@ -605,6 +605,10 @@ fn a_stationed_unit_raises_its_bands_camp_in_the_world() {
                 left_home_turn: 0,
                 station: None,
                 station_walk: None,
+                headquarters: None,
+                military_points: 0.0,
+                military_leaders: 0,
+                left_behind: 0,
             },
         );
     }
