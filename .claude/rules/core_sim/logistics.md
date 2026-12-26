@@ -42,6 +42,23 @@ moves goods.
   and stores it in `WorkKitHands` (derived, not saved; refreshed at every recapture) for the snapshot's
   `storeRows`, so the row and the ask read one figure.
 
+## Committed inputs and purposes (#1079)
+
+- `GoodInputs.committed` (a material only): `max(0, bench draw + declared builds' remaining piles -
+  what the queue itself makes)`. The bench draw is `systems::queue_material_needs` (the walk
+  `queue_material_shortfalls` uses, gross of stock); the piles are `craft_suggestions::declared_build_piles`
+  over `systems::remaining_build_materials`, which reads the world's real road and tile-improvement
+  registries so a half-laid road owes only the rest. A non-kit shortage is `asked_use x safety + committed`;
+  `giveable` holds `committed` back; a material with `committed > 0` has a row and is never `unused`.
+- **Shown vs asked.** `use_per_turn` / `net` are what the row SHOWS (the builds' last draw included); `asked_use` /
+  `asked_net` are what shortfall, giveable, urgency, the ask's runout and the default goal read, without the
+  builds' draw (`last_build_material_draw` holds only `allocation.builds` entries, levied ones included), since
+  `committed` carries that need whole once.
+- **Purposes.** `Purpose { WorkGear, ArmyGear, Build, ComingUp }` and `purpose_tiers` order both the craft
+  suggestions (`craft_suggestions::rank_of`: a suggestion ranks at the smallest tier among its lines, keyed by
+  the people going without over the lines at that tier) and the asks (`priority_order`: hungry floor, tier,
+  people going without). `SupplySource::purpose` names a line's purpose.
+
 ## Links
 
 `supply::form_links` is the one link rule: `balance_supply_networks` calls it each turn, and
@@ -68,7 +85,7 @@ and old saves; nothing writes it.
 Goals live in `LaborAllocation.goals` (units) or a `BandOrder.target` (turns, food/fodder); leader bands
 only. Verbs: `supply_move`, `supply_fill`, `supply_not_now`, `supply_answer_for_me`, `band_goal`
 (`logistics_commands.rs`). Answer-for-me defaults on for AI factions, off for the human. `SimState.logistics`
-carries it, the snoozes, queued moves and the open asks (`SAVE_FORMAT_VERSION` 119).
+carries it, the snoozes, queued moves and the open asks (`SAVE_FORMAT_VERSION` 123).
 
 ## Wire
 
@@ -89,7 +106,7 @@ intent `supply:level:<to_band>`.
 
 | File | Keys |
 |---|---|
-| `src/data/logistics_config.json` | `look_ahead_turns`, `starving_turns`, `safety_turns` (food, fodder, material), `default_goal_turns_material`, `kit_wear_per_turn`, `bench_lead_turns`, `not_now_turns`. Workbench kind `logistics`, env `LOGISTICS_CONFIG_PATH`. |
+| `src/data/logistics_config.json` | `look_ahead_turns`, `starving_turns`, `safety_turns` (food, fodder, material), `default_goal_turns_material`, `kit_wear_per_turn`, `bench_lead_turns`, `not_now_turns`, `purpose_tiers` (`work_gear` 0, `army_gear` 0, `build` 1, `coming_up` 2: smaller is served first). Workbench kind `logistics`, env `LOGISTICS_CONFIG_PATH`. |
 
 `supply_network_config.json`'s `throughput_per_turn`, `friction` and `min_transfer_fraction` fed the
 retired pooling and are removed; the file now holds the link reaches and the books. The rung field

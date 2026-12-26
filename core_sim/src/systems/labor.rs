@@ -5778,13 +5778,16 @@ fn head_ring_leg(
 
 /// **THE GOODS A DECLARED BUILD STILL HAS TO DRAW, PER MATERIAL** - the entry's pile times the share of
 /// its climb left (`pile x owed / width` per leg, the same legs and draw the settlement uses), so a
-/// pen 64% built owes 36% of its hurdles. A source this cannot lay legs for (a road or a tile
-/// improvement, whose registries the capture does not hold) is quoted its whole pile - the honest
-/// over-estimate - and a job that eats nothing (`set_herd_output`) owes nothing.
+/// pen 64% built owes 36% of its hurdles, and a half-laid road or a half-built tile improvement owes
+/// the rest of its pile (the caller passes the world's real registries). A source that has gone from
+/// its registry is quoted its whole pile - the honest over-estimate - and a job that eats nothing
+/// (`set_herd_output`) owes nothing.
 pub(crate) fn remaining_build_materials(
     entry: &BuildDeclaration,
     forage_registry: &ForageRegistry,
     registry: &HerdRegistry,
+    roads: &crate::routes::RoadRegistry,
+    tile_improvements: &crate::tile_improvement::TileImprovementRegistry,
     deposits: &crate::extraction::DepositRegistry,
     ladder: &LadderConfig,
 ) -> BTreeMap<String, f32> {
@@ -5795,8 +5798,8 @@ pub(crate) fn remaining_build_materials(
                 *rung,
                 forage_registry,
                 registry,
-                &crate::routes::RoadRegistry::default(),
-                &crate::tile_improvement::TileImprovementRegistry::default(),
+                roads,
+                tile_improvements,
                 deposits,
                 ladder,
             );

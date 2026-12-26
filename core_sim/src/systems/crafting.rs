@@ -315,6 +315,39 @@ pub fn queue_material_shortfalls(
     forecast
 }
 
+/// **WHAT THE WHOLE QUEUE WILL DRAW, GROSS OF STOCK** - per material, the passes every order still has
+/// to DRAW x [`required`] at the band's current tiers: the same walk as [`queue_material_shortfalls`]
+/// (one `run_needs`, the same passes and tiers) with every claim granted whole, so nothing is netted
+/// against what the store holds. `skip` leaves an order out (an order the chief only holds in spare).
+pub fn queue_material_needs(
+    bench: Option<&BandBench>,
+    recipes: &crate::recipes_config::RecipesConfig,
+    materials: &MaterialsConfig,
+    equipment: &crate::equipment_config::EquipmentConfig,
+    wear: &BandEquipment,
+    skip: impl Fn(&crate::components::BenchOrder) -> bool,
+) -> std::collections::BTreeMap<String, f32> {
+    let mut needs: std::collections::BTreeMap<String, f32> = std::collections::BTreeMap::new();
+    let Some(bench) = bench else {
+        return needs;
+    };
+    for order in bench.orders.iter().filter(|order| !skip(order)) {
+        let Some((recipe, material)) = recipes
+            .recipe(&order.recipe_id)
+            .and_then(|recipe| Some((recipe, recipe.bench_material()?)))
+        else {
+            continue;
+        };
+        let tiers = bench_tiers(material, materials, equipment, wear);
+        let passes = order.remaining().saturating_sub(order.items.len() as u32);
+        run_needs(recipe, passes, &tiers, |id, need| {
+            *needs.entry(id.to_string()).or_default() += need.to_f32();
+            need
+        });
+    }
+    needs
+}
+
 /// **WHAT A SUGGESTED COUNT OF `item` WOULD NEED THAT THE QUEUE LEAVES UNCOVERED** — `count` units
 /// is `ceil(count / the recipe's per-pass output of the item)` passes of `recipe`, drawn against
 /// [`QueueForecast::left_of`]: a queued suggestion lands at the queue's end. Empty when the stock

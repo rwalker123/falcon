@@ -46,6 +46,9 @@ pub struct BandFacts<'a> {
     pub hands: &'a BTreeMap<String, f32>,
     /// The band's bench, whose crewed orders are the kits' income (`None`: no bench component).
     pub bench: Option<&'a BandBench>,
+    /// What the band's declared builds still have to draw, per material, gross of stock
+    /// ([`crate::craft_suggestions::declared_build_piles`]).
+    pub build_piles: &'a BTreeMap<String, f32>,
 }
 
 /// The configs the figures read.
@@ -178,6 +181,32 @@ pub fn world_hands_over(
     kit_hands(allocation, &levied, take_rows, equipment, plan_units)
 }
 
+/// **WHAT A BAND'S DECLARED BUILDS STILL HAVE TO DRAW**, off the world's claim sources: the input
+/// [`BandFacts::build_piles`] reads, one function for the pass and the commands.
+pub fn world_build_piles(world: &World, band: Entity, faction: FactionId) -> BTreeMap<String, f32> {
+    let Some(allocation) = world.get::<LaborAllocation>(band) else {
+        return BTreeMap::new();
+    };
+    let (no_roads, no_improvements) = Default::default();
+    let roads = world
+        .get_resource::<crate::routes::RoadRegistry>()
+        .unwrap_or(&no_roads);
+    let improvements = world
+        .get_resource::<crate::tile_improvement::TileImprovementRegistry>()
+        .unwrap_or(&no_improvements);
+    with_world_sources(world, faction, |sources| {
+        crate::craft_suggestions::declared_build_piles(
+            allocation,
+            sources.forage,
+            sources.herds,
+            roads,
+            improvements,
+            sources.deposits,
+            sources.ladder,
+        )
+    })
+}
+
 /// What a band makes of a material per turn: every row's yield of it.
 fn material_income(allocation: &LaborAllocation, material: &str) -> f32 {
     allocation
@@ -206,6 +235,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
         has_leader,
         hands,
         bench,
+        build_piles,
     } = facts;
     let people = cohort.total().to_f32();
     let orders = &cfgs.labor.band_orders;
@@ -243,8 +273,11 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
                     hands: f32,
                     safety: f32,
                     workers_per_unit: f32,
-                    breaking: f32| {
-        let goal = goal(good, group, use_per_turn, hands);
+                    breaking: f32,
+                    committed: f32,
+                    build_hands: f32,
+                    asked: (f32, f32)| {
+        let goal = goal(good, group, asked.0, hands);
         goods.push(forecast_good(
             GoodInputs {
                 good: good.to_string(),
@@ -262,6 +295,10 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
                 goal_value: goal.map_or(0, |g| g.2),
                 workers_per_unit,
                 people,
+                committed,
+                build_hands,
+                asked_use: asked.0,
+                asked_net: asked.1,
             },
             cfg,
         ));
@@ -280,6 +317,9 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
         cfg.safety_turns.food,
         1.0,
         0.0,
+        0.0,
+        0.0,
+        (demand, income - demand),
     );
     // Fodder.
     let fodder_stock = cohort.stores.get(FODDER).to_f32();
@@ -301,6 +341,9 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
             cfg.safety_turns.fodder,
             1.0,
             0.0,
+            0.0,
+            0.0,
+            (fodder_use, fodder_made - fodder_use),
         );
     }
     // Materials: whatever is held, drawn, ordered or given a goal.
@@ -332,8 +375,39 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
             materials.extend(map.keys().cloned());
         }
     }
+    let bench_need = crate::systems::queue_material_needs(
+        *bench,
+        cfgs.recipes,
+        cfgs.materials,
+        cfgs.equipment,
+        wear,
+        |_| false,
+    );
+    let committed_of = |material: &str| -> f32 {
+        let bench_draw = bench_need.get(material).copied().unwrap_or(0.0);
+        let bench_makes =
+            crate::craft_suggestions::queued_material_units(*bench, cfgs.recipes, material);
+        // The declared builds' whole remaining pile: their last draw is left out of the asked use,
+        // so nothing is counted twice.
+        let build_draw = build_piles.get(material).copied().unwrap_or(0.0);
+        (bench_draw + build_draw - bench_makes).max(0.0)
+    };
+    materials.extend(
+        bench_need
+            .keys()
+            .chain(build_piles.keys())
+            .filter(|material| committed_of(material) > 0.0)
+            .cloned(),
+    );
     for material in materials {
         let use_per_turn = allocation.map_or(0.0, |a| a.material_draw(&material));
+        // The ask is struck without the declared builds' draw: `committed` carries their remaining
+        // pile whole (`last_build_material_draw` holds only `allocation.builds` entries' draws, the
+        // levied ones included, and `build_piles` covers every one of them).
+        let asked_use = use_per_turn
+            - allocation
+                .and_then(|a| a.last_build_material_draw.get(&material).copied())
+                .unwrap_or(0.0);
         let made = allocation.map_or(0.0, |a| material_income(a, &material));
         push(
             &material,
@@ -346,6 +420,9 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
             cfg.safety_turns.material,
             1.0,
             0.0,
+            committed_of(&material),
+            0.0,
+            (asked_use, made - asked_use),
         );
     }
     // Kit: every item held, wanted, or given a goal.
@@ -369,6 +446,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
         let durability = def.default_tier().starting_durability.max(f32::EPSILON);
         let wear_rate = wear.wear_rate(&item);
         let wear_units = wear_rate / durability;
+        let made_units = made.get(&item).copied().unwrap_or(0.0);
         let breaking =
             wear.breaking_within(&item, wear_rate, cfg.look_ahead_turns, cfgs.equipment) as f32;
         push(
@@ -377,11 +455,20 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
             false,
             wear.live_units(&item, cfgs.equipment) as f32,
             wear_units,
-            made.get(&item).copied().unwrap_or(0.0) - wear_units,
+            made_units - wear_units,
             hands.get(&item).copied().unwrap_or(0.0),
             0.0,
             def.workers_per_unit as f32,
             breaking,
+            0.0,
+            allocation.map_or(0.0, |a| {
+                a.last_build_toe
+                    .iter()
+                    .filter(|line| line.item == item)
+                    .map(|line| line.required)
+                    .sum()
+            }),
+            (wear_units, made_units - wear_units),
         );
     }
     goods
@@ -589,7 +676,7 @@ impl Plan {
 }
 
 /// The needs of a leader band as asks.
-fn asks_of(books: &[Book]) -> Vec<Ask> {
+fn asks_of(books: &[Book], tiers: &crate::logistics::PurposeTiers) -> Vec<Ask> {
     let mut asks = Vec::new();
     for book in books.iter().filter(|b| b.has_leader) {
         for figures in book.goods.values().filter(|f| f.short > 0) {
@@ -600,11 +687,12 @@ fn asks_of(books: &[Book]) -> Vec<Ask> {
                 urgency: figures.urgency,
                 runout: figures.runout,
                 people_without: figures.people_without,
+                purpose: figures.purpose,
                 at: (book.pos.x, book.pos.y),
             });
         }
     }
-    asks.sort_by(priority_order);
+    asks.sort_by(|a, b| priority_order(a, b, tiers));
     asks
 }
 
@@ -676,6 +764,7 @@ pub fn advance_logistics(world: &mut World) {
         let hands = world_hands_over(world, entity, &equipment, &plan_units);
         planned.push((id, plan_units));
         let wear = crate::auto_craft::band_wear(world, entity, &equipment);
+        let build_piles = world_build_piles(world, entity, cohort.faction);
         let facts = BandFacts {
             cohort,
             allocation: world.get::<LaborAllocation>(entity),
@@ -683,6 +772,7 @@ pub fn advance_logistics(world: &mut World) {
             has_leader,
             hands: &hands,
             bench: world.get::<BandBench>(entity),
+            build_piles: &build_piles,
         };
         let goods = band_goods(&facts, &cfgs)
             .into_iter()
@@ -745,7 +835,7 @@ pub fn advance_logistics(world: &mut World) {
     }
 
     // 3. Chief asks, filled by chiefs in reach, closest first.
-    let asks = asks_of(&plan.books);
+    let asks = asks_of(&plan.books, &cfg.purpose_tiers);
     for ask in &asks {
         let to = plan.index[&ask.band];
         fill_ask(&mut plan, to, ask, true, &cfg);
@@ -1048,6 +1138,10 @@ mod tests {
             goal_value: 0,
             workers_per_unit: 1.0,
             people: 20.0,
+            committed: 0.0,
+            build_hands: 0.0,
+            asked_use: 5.0,
+            asked_net: 0.0,
         }
     }
 

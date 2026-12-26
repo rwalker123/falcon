@@ -18,6 +18,8 @@
 
 use std::collections::BTreeMap;
 
+pub use crate::logistics_config::{Purpose, PurposeTiers};
+
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -150,6 +152,21 @@ pub struct GoodInputs {
     pub workers_per_unit: f32,
     /// The band's head count: how many go hungry when the larder runs out.
     pub people: f32,
+    /// A material's units its bench orders and declared builds still have to DRAW, gross of stock and
+    /// less what the queue will itself make and what the per-turn figure already counts. `0` for any
+    /// other good. A shortage that is only this reads as a [`Purpose::Build`] ask.
+    pub committed: f32,
+    /// **THE USE THE ASK IS STRUCK ON** (a material): [`Self::use_per_turn`] less the declared builds'
+    /// last draw, which [`Self::committed`] carries whole as a one-off need. A build's draw read as
+    /// endless use would be asked for again every turn (a build with 1 stone left that drew 3 would
+    /// read short `3 x 1 + 3 x 5`). Every other good: equal to `use_per_turn`. The shortfall, the
+    /// giveable, the urgency, the ask's runout and the default goal read this pair; the row's SHOWN
+    /// figures (`use_per_turn`, `net`, forecast, runout, Falling / Unused) read the other.
+    pub asked_use: f32,
+    /// [`Self::net`] on the same footing as [`Self::asked_use`].
+    pub asked_net: f32,
+    /// A kit's hands that only declared builds want (their builders' lines). `0` for any other good.
+    pub build_hands: f32,
 }
 
 impl GoodInputs {
@@ -177,6 +194,8 @@ pub struct GoodFigures {
     pub give_routine: u32,
     /// People who go without while this good is short (priority input).
     pub people_without: f32,
+    /// Why the band wants it (an ask's rank key).
+    pub purpose: Purpose,
 }
 
 impl GoodFigures {
@@ -206,23 +225,23 @@ pub fn runout_turns(stock: f32, net: f32) -> Option<f32> {
 /// **THE STOCK LEFT AT THE LOOK-AHEAD'S END.** A kit loses only the whole items that break (a worn
 /// item is still in hand until its durability runs out) and gains what its benches make; anything
 /// else is [`raw_forecast`]. `use_per_turn` is a kit's wear, so `net + use_per_turn` is its output.
-fn look_stock(inputs: &GoodInputs, cfg: &LogisticsConfig) -> f32 {
+fn look_stock(inputs: &GoodInputs, net: f32, cfg: &LogisticsConfig) -> f32 {
     if inputs.is_kit() {
-        let made = inputs.net + inputs.use_per_turn;
+        let made = net + inputs.use_per_turn;
         inputs.stock - inputs.breaking + made * cfg.look_ahead_turns as f32
     } else {
-        raw_forecast(inputs.stock, inputs.net, cfg.look_ahead_turns)
+        raw_forecast(inputs.stock, net, cfg.look_ahead_turns)
     }
 }
 
 /// **WHAT A BAND IS SHORT OF**, in whole units, by the end of the look-ahead. A kit is short of the
 /// hands it will go without; anything else of the safety buffer it will not hold.
 pub fn shortfall(inputs: &GoodInputs, cfg: &LogisticsConfig) -> u32 {
-    let forecast = look_stock(inputs, cfg);
+    let forecast = look_stock(inputs, inputs.asked_net, cfg);
     let wanted = if inputs.is_kit() {
         inputs.hands
     } else {
-        inputs.use_per_turn * inputs.safety_turns
+        inputs.asked_use * inputs.safety_turns + inputs.committed
     };
     let short = wanted - forecast - WHOLE_UNIT_TOLERANCE;
     if short <= 0.0 {
@@ -238,9 +257,9 @@ pub fn urgency_of(inputs: &GoodInputs, short: u32, cfg: &LogisticsConfig) -> Urg
         return Urgency::Routine;
     }
     if inputs.is_larder {
-        let runs_out = runout_turns(inputs.stock, inputs.net)
+        let runs_out = runout_turns(inputs.stock, inputs.asked_net)
             .is_some_and(|turns| turns <= cfg.starving_turns as f32);
-        if runs_out || inputs.stock < inputs.use_per_turn {
+        if runs_out || inputs.stock < inputs.asked_use {
             return Urgency::Hungry;
         }
     }
@@ -261,11 +280,11 @@ pub fn giveable(inputs: &GoodInputs, stock: f32, asker: Urgency, cfg: &Logistics
     let burn = if inputs.is_kit() {
         inputs.breaking
     } else {
-        (-inputs.net * cfg.look_ahead_turns as f32).max(0.0)
+        (-inputs.asked_net * cfg.look_ahead_turns as f32).max(0.0)
     };
     let hold = if inputs.has_leader {
         if asker == Urgency::Hungry && !inputs.is_kit() {
-            inputs.use_per_turn * inputs.safety_turns
+            inputs.asked_use * inputs.safety_turns + inputs.committed
         } else {
             let goal = inputs.goal_units.unwrap_or(0.0);
             let floor = if inputs.is_kit() {
@@ -273,15 +292,15 @@ pub fn giveable(inputs: &GoodInputs, stock: f32, asker: Urgency, cfg: &Logistics
             } else {
                 goal
             };
-            floor + burn
+            floor + inputs.committed + burn
         }
     } else {
         let base = if inputs.is_kit() {
             inputs.hands
         } else {
-            inputs.use_per_turn * inputs.safety_turns
+            inputs.asked_use * inputs.safety_turns
         };
-        base + burn
+        base + inputs.committed + burn
     };
     let spare = stock - hold + WHOLE_UNIT_TOLERANCE;
     if spare <= 0.0 {
@@ -290,15 +309,43 @@ pub fn giveable(inputs: &GoodInputs, stock: f32, asker: Urgency, cfg: &Logistics
     spare.floor() as u32
 }
 
+/// **WHY A SHORT GOOD IS WANTED**: a kit only declared builds want, or a material short only because
+/// of what the bench and builds still draw, is a [`Purpose::Build`]; everything else is work gear.
+fn purpose_of(inputs: &GoodInputs, short: u32, cfg: &LogisticsConfig) -> Purpose {
+    if short == 0 {
+        return Purpose::WorkGear;
+    }
+    if inputs.is_kit() {
+        let only_builds =
+            inputs.hands > NO_FLOW && inputs.build_hands + WHOLE_UNIT_TOLERANCE >= inputs.hands;
+        return if only_builds {
+            Purpose::Build
+        } else {
+            Purpose::WorkGear
+        };
+    }
+    if inputs.committed > NO_FLOW {
+        let without = GoodInputs {
+            committed: 0.0,
+            ..inputs.clone()
+        };
+        if shortfall(&without, cfg) == 0 {
+            return Purpose::Build;
+        }
+    }
+    Purpose::WorkGear
+}
+
 /// **ONE GOOD, FORECAST** — the whole row.
 pub fn forecast_good(inputs: GoodInputs, cfg: &LogisticsConfig) -> GoodFigures {
-    let forecast = look_stock(&inputs, cfg).max(0.0);
+    let forecast = look_stock(&inputs, inputs.net, cfg).max(0.0);
     let runout = runout_turns(inputs.stock, inputs.net);
     let short = shortfall(&inputs, cfg);
     let urgency = urgency_of(&inputs, short, cfg);
     let give_hungry = giveable(&inputs, inputs.stock, Urgency::Hungry, cfg);
     let give_slipping = giveable(&inputs, inputs.stock, Urgency::Slipping, cfg);
     let give_routine = giveable(&inputs, inputs.stock, Urgency::Routine, cfg);
+    let purpose = purpose_of(&inputs, short, cfg);
     let people_without = match (short, inputs.is_kit(), urgency) {
         (0, _, _) => 0.0,
         (units, true, _) => units as f32 * inputs.workers_per_unit,
@@ -311,7 +358,8 @@ pub fn forecast_good(inputs: GoodInputs, cfg: &LogisticsConfig) -> GoodFigures {
             .is_some_and(|goal| goal > 0.0 && inputs.stock + WHOLE_UNIT_TOLERANCE < goal);
     let unused = inputs.use_per_turn <= NO_FLOW
         && inputs.goal_units.unwrap_or(0.0) <= 0.0
-        && inputs.hands <= NO_FLOW;
+        && inputs.hands <= NO_FLOW
+        && inputs.committed <= NO_FLOW;
     let status = if short > 0 && urgency == Urgency::Hungry {
         StoreStatus::Hungry
     } else if short > 0 {
@@ -338,6 +386,7 @@ pub fn forecast_good(inputs: GoodInputs, cfg: &LogisticsConfig) -> GoodFigures {
         give_slipping,
         give_routine,
         people_without,
+        purpose,
     }
 }
 
@@ -405,6 +454,9 @@ pub struct Ask {
     pub urgency: Urgency,
     pub runout: Option<f32>,
     pub people_without: f32,
+    /// Why the asker wants it; its tier (`LogisticsConfig::purpose_tiers`) ranks the ask after the
+    /// survival floor and before the people going without.
+    pub purpose: Purpose,
     /// The asker's camp, the last tie-break before the band number so that a band's number never
     /// decides who is served (two camps swapping numbers serve alike).
     pub at: (u32, u32),
@@ -413,11 +465,12 @@ pub struct Ask {
 /// **WHO IS SERVED FIRST** (`docs/plan_logistics.md` §3.5): the survival floor (hungry first), then
 /// the people going without (most first), then urgency, then run-out (fewest turns first), then band
 /// id and good for a stable tie. The ask list is sorted by this and walked in order.
-pub fn priority_order(a: &Ask, b: &Ask) -> std::cmp::Ordering {
+pub fn priority_order(a: &Ask, b: &Ask, tiers: &PurposeTiers) -> std::cmp::Ordering {
     let hungry = |ask: &Ask| ask.urgency != Urgency::Hungry;
     let runout = |ask: &Ask| ask.runout.unwrap_or(f32::INFINITY);
     hungry(a)
         .cmp(&hungry(b))
+        .then(tiers.of(a.purpose).cmp(&tiers.of(b.purpose)))
         .then(b.people_without.total_cmp(&a.people_without))
         .then(a.urgency.cmp(&b.urgency))
         .then(runout(a).total_cmp(&runout(b)))
@@ -512,6 +565,10 @@ mod tests {
             goal_value: 0,
             workers_per_unit: 1.0,
             people: 20.0,
+            committed: 0.0,
+            build_hands: 0.0,
+            asked_use: use_per_turn,
+            asked_net: net,
         }
     }
 
@@ -588,6 +645,10 @@ mod tests {
             goal_value: 0,
             workers_per_unit: 4.0,
             people: 20.0,
+            committed: 0.0,
+            build_hands: 0.0,
+            asked_use: wear,
+            asked_net: -wear,
         }
     }
 
@@ -707,6 +768,7 @@ mod tests {
     #[test]
     fn asks_are_served_hungry_first_then_most_people_then_soonest_out() {
         let ask = |band: u64, urgency, people, runout: Option<f32>| Ask {
+            purpose: Purpose::WorkGear,
             band: BandId(band),
             good: FOOD.to_string(),
             want: 1,
@@ -721,7 +783,7 @@ mod tests {
             ask(3, Urgency::Slipping, 80.0, Some(9.0)),
             ask(4, Urgency::Slipping, 80.0, Some(2.0)),
         ];
-        asks.sort_by(priority_order);
+        asks.sort_by(|a, b| priority_order(a, b, &PurposeTiers::default()));
         let order: Vec<u64> = asks.iter().map(|ask| ask.band.0).collect();
         assert_eq!(order, vec![2, 4, 3, 1]);
     }
@@ -734,5 +796,95 @@ mod tests {
         inputs.group = GoodGroup::Material;
         let figures = forecast_good(inputs, &cfg());
         assert_eq!(figures.status, StoreStatus::Unused);
+    }
+
+    fn material(stock: f32, committed: f32, leader: bool) -> GoodInputs {
+        GoodInputs {
+            good: "stone".to_string(),
+            group: GoodGroup::Material,
+            is_larder: false,
+            stock,
+            use_per_turn: 0.0,
+            net: 0.0,
+            hands: 0.0,
+            breaking: 0.0,
+            safety_turns: 1.0,
+            has_leader: leader,
+            goal_units: leader.then_some(0.0),
+            goal_in_turns: false,
+            goal_value: 0,
+            workers_per_unit: 1.0,
+            people: 10.0,
+            committed,
+            build_hands: 0.0,
+            asked_use: 0.0,
+            asked_net: 0.0,
+        }
+    }
+
+    #[test]
+    fn committed_inputs_make_a_material_short_and_are_kept_by_the_giver() {
+        let cfg = cfg();
+        let short = forecast_good(material(0.0, 3.0, false), &cfg);
+        assert_eq!(short.short, 3);
+        assert_eq!(short.purpose, Purpose::Build);
+        // A giver holding 5 with 3 committed can give 2, not 5.
+        let giver = material(5.0, 3.0, false);
+        assert_eq!(giveable(&giver, 5.0, Urgency::Slipping, &cfg), 2);
+        // A band with nothing committed and no use is unused; committed makes it not.
+        assert_ne!(
+            forecast_good(material(0.0, 0.0, false), &cfg).status,
+            StoreStatus::Short
+        );
+        assert_ne!(short.status, StoreStatus::Unused);
+    }
+
+    #[test]
+    fn purpose_tiers_order_asks_and_shipped_tiers_keep_work_before_build() {
+        let tiers = PurposeTiers::default();
+        let ask = |band: u64, purpose| Ask {
+            band: BandId(band),
+            good: "x".to_string(),
+            want: 1,
+            urgency: Urgency::Slipping,
+            runout: None,
+            people_without: if purpose == Purpose::Build { 9.0 } else { 1.0 },
+            purpose,
+            at: (0, 0),
+        };
+        let mut asks = [ask(1, Purpose::Build), ask(2, Purpose::WorkGear)];
+        asks.sort_by(|a, b| priority_order(a, b, &tiers));
+        assert_eq!(
+            asks[0].band,
+            BandId(2),
+            "work gear outranks a bigger build want"
+        );
+        let raised = PurposeTiers { build: 0, ..tiers };
+        asks.sort_by(|a, b| priority_order(a, b, &raised));
+        assert_eq!(
+            asks[0].band,
+            BandId(1),
+            "equal tiers fall back to people going without"
+        );
+    }
+
+    #[test]
+    fn a_builds_draw_is_asked_once_not_as_endless_use() {
+        let cfg = cfg();
+        // A build with 1 stone left drew 3 last turn: shown use 3, asked use 0, committed 1.
+        let mut stone = material(0.0, 1.0, false);
+        stone.use_per_turn = 3.0;
+        stone.net = -3.0;
+        let figures = forecast_good(stone.clone(), &cfg);
+        assert_eq!(figures.short, 1, "only the one stone left is asked for");
+        assert_eq!(
+            figures.inputs.use_per_turn, 3.0,
+            "the row still shows the draw"
+        );
+        assert!(figures.runout.is_none() || figures.runout == Some(0.0));
+        // A giver holds back exactly the remaining pile once.
+        let mut giver = stone;
+        giver.stock = 10.0;
+        assert_eq!(giveable(&giver, 10.0, Urgency::Slipping, &cfg), 9);
     }
 }

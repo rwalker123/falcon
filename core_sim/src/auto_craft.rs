@@ -495,6 +495,10 @@ fn band_suggestions_and_offers(
     };
     let offers = band_craft_state(&cohort.stores, Some(bench), &[], &wear, &inputs).craft_offers;
     // The offers come first: the wear forecast reads the recipe each item's row marks `suggested`.
+    let logistics = world
+        .get_resource::<crate::logistics_config::LogisticsConfigHandle>()?
+        .get();
+    let tiers = logistics.purpose_tiers;
     let mut suggestions = band_suggestions(
         allocation,
         &levied,
@@ -504,6 +508,7 @@ fn band_suggestions_and_offers(
         SuggestionConfigs {
             recipes: &configs.recipes,
             equipment: &configs.equipment,
+            tiers: &tiers,
         },
         &wear,
         Some(ForecastInputs {
@@ -513,6 +518,13 @@ fn band_suggestions_and_offers(
     );
     // **A declared build short of the GOODS it draws** (hurdles for a pen) is a suggestion like any
     // other - the same wrapper the snapshot merges - so an empty auto bench works it down.
+    let (no_roads, no_improvements) = Default::default();
+    let roads = world
+        .get_resource::<crate::routes::RoadRegistry>()
+        .unwrap_or(&no_roads);
+    let improvements = world
+        .get_resource::<crate::tile_improvement::TileImprovementRegistry>()
+        .unwrap_or(&no_improvements);
     let build_materials = with_world_sources(world, cohort.faction, |sources| {
         build_material_suggestions_in_world(
             allocation,
@@ -520,9 +532,11 @@ fn band_suggestions_and_offers(
             &configs.recipes,
             Some(bench),
             sources,
+            roads,
+            improvements,
         )
     });
-    merge_build_material_suggestions(&mut suggestions, build_materials);
+    merge_build_material_suggestions(&mut suggestions, build_materials, &tiers);
     // **A bench tool that pays for itself** is on the list auto-craft works down, ranked where the
     // snapshot ranks it.
     bench_tool_suggestions(

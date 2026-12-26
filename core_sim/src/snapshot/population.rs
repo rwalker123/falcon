@@ -1614,6 +1614,10 @@ pub(crate) struct PopulationStateInputs<'a> {
 pub(crate) struct BuildSourceInputs<'a> {
     pub(crate) forage: &'a crate::forage::ForageRegistry,
     pub(crate) herds: &'a crate::fauna::HerdRegistry,
+    /// **The roads and tile improvements** a declared build's remaining pile is read off
+    /// ([`crate::systems::remaining_build_materials`]): a half-laid road owes the rest of its pile.
+    pub(crate) roads: &'a crate::routes::RoadRegistry,
+    pub(crate) tile_improvements: &'a crate::tile_improvement::TileImprovementRegistry,
     /// **The deposit workings and their table** — what an `extract` row's crew curve
     /// ([`crate::extraction::useful_cutters`]) prices the working off.
     pub(crate) deposits: &'a crate::extraction::DepositRegistry,
@@ -1783,6 +1787,9 @@ pub(crate) fn empty_build_sources() -> &'static BuildSourceInputs<'static> {
     use std::sync::OnceLock;
     static FORAGE: OnceLock<crate::forage::ForageRegistry> = OnceLock::new();
     static HERDS: OnceLock<crate::fauna::HerdRegistry> = OnceLock::new();
+    static ROADS: OnceLock<crate::routes::RoadRegistry> = OnceLock::new();
+    static TILE_IMPROVEMENTS: OnceLock<crate::tile_improvement::TileImprovementRegistry> =
+        OnceLock::new();
     static DEPOSITS: OnceLock<crate::extraction::DepositRegistry> = OnceLock::new();
     static EXTRACTION: OnceLock<std::sync::Arc<crate::extraction_config::ExtractionConfig>> =
         OnceLock::new();
@@ -1795,6 +1802,8 @@ pub(crate) fn empty_build_sources() -> &'static BuildSourceInputs<'static> {
     INPUTS.get_or_init(|| BuildSourceInputs {
         forage: FORAGE.get_or_init(Default::default),
         herds: HERDS.get_or_init(Default::default),
+        roads: ROADS.get_or_init(Default::default),
+        tile_improvements: TILE_IMPROVEMENTS.get_or_init(Default::default),
         deposits: DEPOSITS.get_or_init(Default::default),
         extraction: EXTRACTION.get_or_init(crate::extraction_config::ExtractionConfig::builtin),
         labor: LABOR.get_or_init(crate::labor_config::LaborConfig::builtin),
@@ -3163,6 +3172,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 crate::craft_suggestions::SuggestionConfigs {
                     recipes: craft_inputs.recipes,
                     equipment: craft_inputs.equipment,
+                    tiers: &logistics.purpose_tiers,
                 },
                 &kit,
                 Some(crate::craft_suggestions::ForecastInputs {
@@ -3180,7 +3190,10 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                     craft_inputs.recipes,
                     bench,
                     &claim_sources,
+                    build_sources.roads,
+                    build_sources.tile_improvements,
                 ),
+                &logistics.purpose_tiers,
             );
             // **A BENCH TOOL THAT PAYS FOR ITSELF** in bench time on the work lined up (queued
             // orders plus the suggestions above) - the one function auto-craft calls too.
@@ -3332,8 +3345,18 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 craft_inputs.equipment,
                 &work_kit_units,
             );
+            let build_piles = crate::craft_suggestions::declared_build_piles(
+                alloc,
+                build_sources.forage,
+                build_sources.herds,
+                build_sources.roads,
+                build_sources.tile_improvements,
+                build_sources.deposits,
+                build_sources.ladder,
+            );
             crate::logistics_pass::band_goods(
                 &crate::logistics_pass::BandFacts {
+                    build_piles: &build_piles,
                     cohort,
                     allocation: Some(alloc),
                     wear: &kit,

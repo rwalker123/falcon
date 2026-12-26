@@ -67,7 +67,9 @@ pub fn world_band_goods(world: &World, entity: Entity) -> BTreeMap<String, GoodF
     };
     let hands = world_hands(world, entity, &equipment);
     let wear = crate::auto_craft::band_wear(world, entity, &equipment);
+    let build_piles = crate::logistics_pass::world_build_piles(world, entity, cohort.faction);
     let facts = BandFacts {
+        build_piles: &build_piles,
         cohort,
         allocation: world.get::<LaborAllocation>(entity),
         wear: &wear,

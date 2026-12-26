@@ -10,5 +10,7 @@
   "default_goal_turns_material": 5,
   "kit_wear_per_turn": 0.05,
   "bench_lead_turns": 5,
-  "not_now_turns": 20
+  "not_now_turns": 20,
+  "_comment_purpose_tiers": "Why a good is wanted ranks it: smaller tier is served and suggested first. work_gear = gear for the band's own crews (and every food, fodder and material ask not a build's); army_gear = the warriors' weapons; build = goods and gear only a declared build wants; coming_up = kit only wearing out. Shipped tiers keep the old order (work and army 0, build 1, coming up 2).",
+  "purpose_tiers": { "work_gear": 0, "army_gear": 0, "build": 1, "coming_up": 2 }
 }

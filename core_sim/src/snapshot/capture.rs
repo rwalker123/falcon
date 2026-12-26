@@ -4054,6 +4054,8 @@ pub fn capture_snapshot(
                         build_sources: &crate::snapshot::population::BuildSourceInputs {
                             forage: &forage_registry,
                             herds: &herd_registry,
+                            roads: &roads,
+                            tile_improvements: &tile_improvements,
                             deposits: &deposits,
                             extraction: &extraction_config,
                             labor: &labor_config,

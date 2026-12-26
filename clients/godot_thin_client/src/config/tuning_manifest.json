@@ -1175,6 +1175,50 @@
           "default": 20,
           "unit": "turns",
           "hint": "How long an ask stays quiet after you tell it Not now. It returns early if things get worse."
+        },
+        {
+          "pointer": "/purpose_tiers/work_gear",
+          "label": "Work gear first",
+          "type": "int",
+          "min": 0,
+          "max": 5,
+          "step": 1,
+          "default": 0,
+          "unit": "rank",
+          "hint": "Where gear for a band's own crews ranks in what to make and what to ask for. Lower is served first."
+        },
+        {
+          "pointer": "/purpose_tiers/army_gear",
+          "label": "Army gear first",
+          "type": "int",
+          "min": 0,
+          "max": 5,
+          "step": 1,
+          "default": 0,
+          "unit": "rank",
+          "hint": "Where the warriors' weapons rank. Raise it above work gear and the clubs wait behind the tools."
+        },
+        {
+          "pointer": "/purpose_tiers/build",
+          "label": "Build goods first",
+          "type": "int",
+          "min": 0,
+          "max": 5,
+          "step": 1,
+          "default": 1,
+          "unit": "rank",
+          "hint": "Where goods and gear only a declared build wants rank."
+        },
+        {
+          "pointer": "/purpose_tiers/coming_up",
+          "label": "Coming up first",
+          "type": "int",
+          "min": 0,
+          "max": 5,
+          "step": 1,
+          "default": 2,
+          "unit": "rank",
+          "hint": "Where kit that is only wearing out ranks. Lower is served first."
         }
       ]
     },
