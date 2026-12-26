@@ -65,18 +65,21 @@ impl Craft {
     }
 
     /// **Would the engine take a skip?** `auto_craft_skip` refuses while ANY order on the bench is
-    /// workable (`BenchIsWorking`) and when the head is not auto (`HeadNotAuto`). The frame's
+    /// workable (`BenchIsWorking`) and when the head is not auto (`HeadNotAuto`) or the chief's (`HeadIsChiefs`). The frame's
     /// reading of "workable" is the order's `blocked_severity`: an order short of an input with
     /// nothing in flight is `danger` and not workable, while a workable order reads `neutral`
     /// ("No spare hands this turn", crewless) or nothing (crewed). So the bench is stuck only
-    /// when **every** order is `danger` and the head is auto. A crewless workable order beside a
+    /// when **every** order is `danger` and the head is auto and not the chief's. A crewless workable order beside a
     /// short head is working as far as the engine is concerned: skipping it was refused.
     /// The frame is last turn's resolution; the engine judges the order against the stores as the
     /// command lands, so a turn's difference can still refuse a skip the frame allowed.
     fn head_is_stuck(band: &PopulationCohortState) -> bool {
         let orders = &band.bench.orders;
         let not_workable = |order: &BenchOrderState| order.blocked_severity == SEVERITY_SHORT;
-        orders.first().is_some_and(|head| head.auto) && orders.iter().all(not_workable)
+        orders
+            .first()
+            .is_some_and(|head| head.auto && !head.by_chief)
+            && orders.iter().all(not_workable)
     }
 
     /// Extend or restart the band's streak for `tick`; the turns waited including this one.
@@ -335,6 +338,13 @@ mod tests {
         run(&mut craft, &view_at(5, FED, true, stuck()));
         run(&mut craft, &view_at(6, FED, true, stuck()));
         assert!(run(&mut craft, &view_at(2, FED, true, stuck())).is_empty());
+        // A chief's order at the head is never skipped: the engine refuses it.
+        let mut craft = self::craft();
+        let mut chiefs = order(true, "Short 1 bone", SEVERITY_SHORT);
+        chiefs.by_chief = true;
+        for tick in 1..=SKIP_AFTER as u64 + 1 {
+            assert!(run(&mut craft, &view_at(tick, FED, true, vec![chiefs.clone()])).is_empty());
+        }
         // A player's order at the head is never skipped.
         let mut craft = self::craft();
         let player = vec![order(false, "Short 1 bone", SEVERITY_SHORT)];

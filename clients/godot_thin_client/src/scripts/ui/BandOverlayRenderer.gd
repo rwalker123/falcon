@@ -315,35 +315,12 @@ const OUTLINE_SOLID_ALPHA := 0.95
 const OUTLINE_JOB_GAP := 0.03
 ## An arc or trail of a kind that is not the highlighted one.
 const WORK_DIM_ALPHA := 0.12
-## The hex perimeter starts at the top vertex and runs clockwise (screen angles grow clockwise).
-const HEX_VERTEX_COUNT := 6
-const PERIMETER_START_ANGLE := -PI * 0.5
 ## Ring around the camp token, in px, and the gap between kinds as a share of the circle.
 const TOKEN_RING_WIDTH := 3.0
 const TOKEN_RING_UNDER_EXTRA := 2.0
 const TOKEN_RING_GAP := 0.02
 const TOKEN_RING_SEGMENTS := 48
 const TOKEN_RING_ALPHA := 0.95
-
-## The point `u` (0..1) of the way round a hex of radius `r`, clockwise from the top vertex.
-static func perimeter_point(center: Vector2, r: float, u: float) -> Vector2:
-	var edge := clampf(u, 0.0, 1.0) * float(HEX_VERTEX_COUNT)
-	var i := mini(int(floor(edge)), HEX_VERTEX_COUNT - 1)
-	var frac := edge - float(i)
-	var a := PERIMETER_START_ANGLE + float(i) * TAU / float(HEX_VERTEX_COUNT)
-	var b := a + TAU / float(HEX_VERTEX_COUNT)
-	return center + Vector2(cos(a), sin(a)).lerp(Vector2(cos(b), sin(b)), frac) * r
-
-## The polyline of the perimeter between `u0` and `u1`, corners included.
-static func perimeter_polyline(center: Vector2, r: float, u0: float, u1: float) -> PackedVector2Array:
-	var pts := PackedVector2Array()
-	pts.append(perimeter_point(center, r, u0))
-	for k in range(1, HEX_VERTEX_COUNT):
-		var uk := float(k) / float(HEX_VERTEX_COUNT)
-		if uk > u0 and uk < u1:
-			pts.append(perimeter_point(center, r, uk))
-	pts.append(perimeter_point(center, r, u1))
-	return pts
 
 ## Alpha factor of anything of `kind_id` under the current highlight (1.0 with none).
 func _kind_alpha(kind_id: String) -> float:
@@ -396,7 +373,7 @@ func draw_work_outlines(radius: float) -> void:
 			var staffed := clampf(float(arc["workers"]) / float(arc["wanted"]), 0.0, 1.0)
 			var dim := _kind_alpha(String(arc["kind"]))
 			var r := radius * OUTLINE_INSET
-			var full := perimeter_polyline(hex, r, u0, u1)
+			var full := HexPerimeter.polyline(hex, r, u0, u1)
 			var under := OUTLINE_UNDER_COLOR
 			under.a = OUTLINE_UNDER_ALPHA * dim
 			_view.draw_polyline(full, under, OUTLINE_WIDTH + OUTLINE_UNDER_EXTRA, true)
@@ -407,7 +384,7 @@ func draw_work_outlines(radius: float) -> void:
 			if staffed > 0.0:
 				var solid := color
 				solid.a = OUTLINE_SOLID_ALPHA * dim
-				_view.draw_polyline(perimeter_polyline(hex, r, u0, u0 + (u1 - u0) * staffed), solid,
+				_view.draw_polyline(HexPerimeter.polyline(hex, r, u0, u0 + (u1 - u0) * staffed), solid,
 					OUTLINE_WIDTH, true)
 
 func _draw_build_progress(hex: Vector2, radius: float, progress: float, color: Color) -> void:
@@ -415,12 +392,12 @@ func _draw_build_progress(hex: Vector2, radius: float, progress: float, color: C
 	var r := radius * PROGRESS_INSET
 	var track := color
 	track.a = OUTLINE_FAINT_ALPHA * dim
-	_view.draw_polyline(perimeter_polyline(hex, r, 0.0, 1.0), track, PROGRESS_WIDTH, true)
+	_view.draw_polyline(HexPerimeter.polyline(hex, r, 0.0, 1.0), track, PROGRESS_WIDTH, true)
 	var fill := clampf(progress, 0.0, 1.0)
 	if fill > 0.0:
 		var solid := color
 		solid.a = OUTLINE_SOLID_ALPHA * dim
-		_view.draw_polyline(perimeter_polyline(hex, r, 0.0, fill), solid, PROGRESS_WIDTH, true)
+		_view.draw_polyline(HexPerimeter.polyline(hex, r, 0.0, fill), solid, PROGRESS_WIDTH, true)
 
 ## **THE RING ON THE CAMP TOKEN** (section 1d): the band's hands split by kind of work, from the top,
 ## clockwise, with small gaps. Drawn in the last pass so the token does not paint over it; warriors are not
@@ -440,8 +417,8 @@ func _draw_token_ring() -> void:
 	var gap := TOKEN_RING_GAP if _work_kinds.size() > 1 else 0.0
 	for kind in _work_kinds:
 		var share := float(kind[WorkOverlayModel.KIND_HANDS]) / float(total)
-		var a0 := PERIMETER_START_ANGLE + (cursor + gap * 0.5) * TAU
-		var a1 := PERIMETER_START_ANGLE + (cursor + share - gap * 0.5) * TAU
+		var a0 := HexPerimeter.START_ANGLE + (cursor + gap * 0.5) * TAU
+		var a1 := HexPerimeter.START_ANGLE + (cursor + share - gap * 0.5) * TAU
 		cursor += share
 		if a1 <= a0:
 			continue

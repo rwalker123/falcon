@@ -1150,7 +1150,7 @@ unused, without and with the row) and `losses`: one `{ kind, x, y, herd_id, mate
 after, order_name }` per row whose crew falls, High priority first then row order, declared builds
 next (`kind` is `build:<kind>` for their builders), bench orders last (`kind` is `bench`,
 `STAFFING_LOSS_KIND_BENCH`, ranked High first then queue order). A bench row is named by
-`order_name`, the made item's row name (`RecipeDef::row_name`), the name the Crafting panel gives the
+`order_name`, the made item's row name (`RecipeDef::row_name`), the name the Production overlay gives the
 order; the field is empty on every other kind. The bench is staffed in the same passes as the rows
 (`crafting.md`), so a previewed row can take a crafter off an order.
 

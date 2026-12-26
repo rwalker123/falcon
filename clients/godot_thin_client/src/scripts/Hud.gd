@@ -5,6 +5,12 @@ class_name HudLayer
 ## `map_zoom_fit` fits the map to the view. Main wires both to the single MapView zoom path.
 signal map_zoom_step(direction: int)
 signal map_zoom_fit
+## The Production overlay asks to be closed (strip ✕, Esc): `Main` clears the map's overlay channel.
+signal production_close_requested
+## A launcher asks for the Production overlay: `Main` switches the map's channel to it.
+signal production_open_requested
+## The bands making the picked good and the open bench's band entity, for the map's rings; `Main` hands them to MapView.
+signal production_focus_changed(making_entities: Array, open_entity: int)
 ## Emitted when the player clears ALL of a band's labor assignments (the "Clear all"
 ## affordance); carries the band dict so Main can extract faction + entity bits for the
 ## repurposed `cancel_order` command (now a clear-all → fully idle).
@@ -181,44 +187,51 @@ signal unit_order_requested(payload: Dictionary)
 ## `BandPanelController`, its only emitter.
 signal diplomacy_command_requested(payload: Dictionary)
 ## Emitted when the player presses **Make** (count 1) or a suggestion's **Queue** (its whole count) in
-## Materials & Crafting — an ORDER joins the back of the band's bench queue and nobody is recruited
+## the Production overlay — an ORDER joins the back of the band's bench queue and nobody is recruited
 ## onto it. **The sim staffs the bench**, so there is no crew argument here: every order is staffed each
 ## turn from the band's idle hands, and there is no Crafter role card anywhere.
 ## Payload keys: { faction, band_id, recipe_id, count }. Main formats
-## `bench_enqueue <faction> <band> recipe <id> count <n>`. RELAYED from `CraftingPanelController`.
+## `bench_enqueue <faction> <band> recipe <id> count <n>`. RELAYED from `ProductionController`.
 signal bench_enqueue_requested(payload: Dictionary)
 ## Emitted when a queued order's own `− n +` moves. Payload keys: { faction, band_id, order, count },
 ## `order` the order's index in `bench.orders` (0 = the head). Main formats
-## `bench_order_count <faction> <band> order <i> count <n>`. RELAYED from `CraftingPanelController`.
+## `bench_order_count <faction> <band> order <i> count <n>`. RELAYED from `ProductionController`.
 signal bench_order_count_requested(payload: Dictionary)
 ## Emitted when an order's ✕ is pressed — the well's ✕ is `order <worked>`. A drawn pile is lost (the control's
 ## tooltip says so). Payload keys: { faction, band_id, order }. Main formats
-## `bench_remove <faction> <band> order <i>`. RELAYED from `CraftingPanelController`.
+## `bench_remove <faction> <band> order <i>`. RELAYED from `ProductionController`.
 signal bench_remove_requested(payload: Dictionary)
-## Emitted when an order's ↑ is pressed — never on index 0. Payload keys: { faction, band_id, order }.
-## Main formats `bench_raise <faction> <band> order <i>`. RELAYED from `CraftingPanelController`.
+## Emitted when an order's ↑ is pressed — never on an unset index. Payload keys: { faction, band_id, order }.
+## Main formats `bench_raise <faction> <band> order <i>`. RELAYED from `ProductionController`.
 signal bench_raise_requested(payload: Dictionary)
 ## Emitted when a rung of an order's rank picker is pressed (#873): the player's own answer to which
 ## order the crew staffs first. Payload keys: { faction, band_id, order, level }, `order` the order's
 ## index in `bench.orders`, `level` one of `high` / `normal` / `low`. Main formats
 ## `bench_priority <faction> <band> order <i> <level>` — a SIBLING verb of `work_priority`, not a token
-## of it. RELAYED from `CraftingPanelController`.
+## of it. RELAYED from `ProductionController`.
 signal bench_priority_requested(payload: Dictionary)
 ## Emitted when the bench's Auto switch is flipped. Payload keys: { faction, band_id, on }. Main formats
-## `bench_auto <faction> <band> on|off`. RELAYED from `CraftingPanelController`.
+## `bench_auto <faction> <band> on|off`. RELAYED from `ProductionController`.
 signal bench_auto_requested(payload: Dictionary)
 ## Emitted when the Skip link under a waiting auto order is pressed. Payload keys: { faction, band_id }.
-## Main formats `bench_auto_skip <faction> <band>`. RELAYED from `CraftingPanelController`.
+## Main formats `bench_auto_skip <faction> <band>`. RELAYED from `ProductionController`.
 signal bench_auto_skip_requested(payload: Dictionary)
 ## Emitted when a kit picker's Start is pressed (#780). Payload keys: { faction, band_id, kit_id, kits,
-## recipe_ids }. Main formats `bench_enqueue_kit <faction> <band> kit <id> kits <n> recipe <id> ...`. RELAYED from `CraftingPanelController`.
+## recipe_ids }. Main formats `bench_enqueue_kit <faction> <band> kit <id> kits <n> recipe <id> ...`. RELAYED from `ProductionController`.
 signal bench_enqueue_kit_requested(payload: Dictionary)
 ## Emitted when a kit order's box ✕ is pressed. Payload keys: { faction, band_id, kit_order }. Main formats
-## `bench_remove_kit <faction> <band> kit_order <id>`. RELAYED from `CraftingPanelController`.
+## `bench_remove_kit <faction> <band> kit_order <id>`. RELAYED from `ProductionController`.
 signal bench_remove_kit_requested(payload: Dictionary)
 ## Emitted when a kit order's box ↑ is pressed. Payload keys: { faction, band_id, kit_order }. Main formats
-## `bench_raise_kit <faction> <band> kit_order <id>`. RELAYED from `CraftingPanelController`.
+## `bench_raise_kit <faction> <band> kit_order <id>`. RELAYED from `ProductionController`.
 signal bench_raise_kit_requested(payload: Dictionary)
+## Emitted when a kit row's − or + is pressed. Payload keys: { faction, band_id, kit_order, count } (whole kits).
+## Main formats `bench_kit_count <faction> <band> kit_order <id> count <n>`. RELAYED from `ProductionController`.
+signal bench_kit_count_requested(payload: Dictionary)
+## Emitted when a bench row is dropped into a priority group. Payload keys: { faction, band_id, order | kit_order,
+## level, place }. Main formats `bench_move <faction> <band> (order <i> | kit_order <id>) priority <level> place <k>`.
+## RELAYED from `ProductionController`.
+signal bench_move_requested(payload: Dictionary)
 ## Emitted on EVERY stepper press on the OPENING LOADOUT picker (issue #629) — the card holds no
 ## draft and defers no order. Payload keys:
 ## { faction, band_id, kits: [{id, count}], materials: [{id, units}], revert_kits, revert_materials }.
@@ -509,12 +522,10 @@ var _attention: AttentionController = null
 # vertical dock is untouched. Constructed in `_ready` after `_connect_zoom_rail()`, since it MEASURES
 # the nav backing and that call is what applies the stylebox whose padding is part of the measurement.
 var _dockrow: DockRowController = null
-# The MATERIALS & CRAFTING cluster (`docs/plan_crafting_and_materials.md` §7): its own free-floating
-# panel, launched from the Band/City panel HEADER, holding the per-world crafting catalogues and the
-# band it is open on. It emits its own two command signals, which HudLayer relays like every other
-# controller's; `_bandpanel.crafting_requested` is the launch edge, so the two controllers never talk
-# to each other directly.
-var _crafting: CraftingPanelController = null
+# The Production overlay's launch edge: `_bandpanel.production_requested` (the header's ⚒) and
+# `_bandorders.production_requested` reach `_production.launch`, so the controllers never talk to each other directly.
+## The Production overlay's panel group (#993); open exactly while its overlay channel is active.
+var _production: ProductionController = null
 # The BATTLES cluster (`docs/plan_battles.md`): the battle panel, a free-floating card on the floating
 # room, with the battles the server sent held by id.
 var _battles: BattleController = null
@@ -962,7 +973,7 @@ func _ready() -> void:
         func(payload: Dictionary) -> void: abandon_requested.emit(payload))
     _bandpanel.roster_occupant_selected.connect(
         func(kind: String, id: Variant) -> void: roster_occupant_selected.emit(kind, id))
-    # MATERIALS & CRAFTING. Constructed after `_bandpanel` because the launch edge comes off it, and
+    # PRODUCTION OVERLAY. Constructed after `_bandpanel` because the launch edge comes off it, and
     # handed the SAME labor model plus this CanvasLayer as the node it parents its panel into (a
     # `RefCounted` cannot `add_child` — the `TurnOrbController` pattern). Its two command signals relay
     # onto HudLayer's, like every other controller's; the two controllers are mediated here and never
@@ -972,30 +983,42 @@ func _ready() -> void:
     # merely OVERLAYS an edge (`set_overlay_inset`, the event bar). So the card is bounded both by
     # what the map and the HUD are drawn in and by what is drawn OVER them, neither of which the raw
     # viewport describes.
-    _crafting = CraftingPanelController.new()
-    _crafting.setup(self, _band_labor, _stage, _herd_label_for_id)
-    _crafting.bench_enqueue_requested.connect(
+    _production = ProductionController.new()
+    _production.setup(self, floating_room, _band_labor, _stage,
+        func() -> Dictionary: return _selection.unit(), _herd_label_for_id)
+    # The group follows the stage's room whenever either rect behind it resizes (a dock moving, a window resize).
+    floating_room.resized.connect(_production.refit)
+    center_room.resized.connect(_production.refit)
+    _production.close_requested.connect(func() -> void: production_close_requested.emit())
+    _production.open_requested.connect(func() -> void: production_open_requested.emit())
+    _production.focus_changed.connect(
+        func(making: Array, open_entity: int) -> void: production_focus_changed.emit(making, open_entity))
+    _production.bench_enqueue_requested.connect(
         func(payload: Dictionary) -> void: bench_enqueue_requested.emit(payload))
-    _crafting.bench_order_count_requested.connect(
+    _production.bench_order_count_requested.connect(
         func(payload: Dictionary) -> void: bench_order_count_requested.emit(payload))
-    _crafting.bench_remove_requested.connect(
+    _production.bench_remove_requested.connect(
         func(payload: Dictionary) -> void: bench_remove_requested.emit(payload))
-    _crafting.bench_raise_requested.connect(
+    _production.bench_raise_requested.connect(
         func(payload: Dictionary) -> void: bench_raise_requested.emit(payload))
-    _crafting.bench_priority_requested.connect(
+    _production.bench_priority_requested.connect(
         func(payload: Dictionary) -> void: bench_priority_requested.emit(payload))
-    _crafting.bench_auto_requested.connect(
+    _production.bench_auto_requested.connect(
         func(payload: Dictionary) -> void: bench_auto_requested.emit(payload))
-    _crafting.bench_auto_skip_requested.connect(
+    _production.bench_auto_skip_requested.connect(
         func(payload: Dictionary) -> void: bench_auto_skip_requested.emit(payload))
-    _crafting.bench_enqueue_kit_requested.connect(
+    _production.bench_enqueue_kit_requested.connect(
         func(payload: Dictionary) -> void: bench_enqueue_kit_requested.emit(payload))
-    _crafting.bench_remove_kit_requested.connect(
+    _production.bench_remove_kit_requested.connect(
         func(payload: Dictionary) -> void: bench_remove_kit_requested.emit(payload))
-    _crafting.bench_raise_kit_requested.connect(
+    _production.bench_raise_kit_requested.connect(
         func(payload: Dictionary) -> void: bench_raise_kit_requested.emit(payload))
-    _bandpanel.crafting_requested.connect(
-        func(band: Dictionary) -> void: _crafting.toggle_for(band))
+    _production.bench_kit_count_requested.connect(
+        func(payload: Dictionary) -> void: bench_kit_count_requested.emit(payload))
+    _production.bench_move_requested.connect(
+        func(payload: Dictionary) -> void: bench_move_requested.emit(payload))
+    _bandpanel.production_requested.connect(
+        func(band: Dictionary) -> void: _production.launch(band))
     _battles = BattleController.new()
     _battles.setup(self, _band_labor, _stage)
     _battles.battle_order_requested.connect(
@@ -1106,10 +1129,10 @@ func _ready() -> void:
         func(payload: Dictionary) -> void: unit_order_requested.emit(payload))
     # An order line's `· short 3 hoes` clause OPENS the bench (never toggles it shut) on that band; the
     # bench has no open-at-item seam, so it opens as the header's `⚒` does.
-    _bandorders.crafting_requested.connect(
-        func(band: Dictionary) -> void: _crafting.open_for(band))
-    # The orb's Craft › opens the bench on that band (open, never toggle: a second press must not close it).
-    _supply.craft_requested.connect(func(band: Dictionary) -> void: _crafting.open_for(band))
+    _bandorders.production_requested.connect(
+        func(band: Dictionary) -> void: _production.launch(band, false))
+    # The orb's Craft › opens the Production overlay on that band (open, never toggle: a second press must not close it).
+    _supply.craft_requested.connect(func(band: Dictionary) -> void: _production.launch(band, false))
     # The knowledge screen, on the same room and the same launch idiom. It takes `_topbar` as well,
     # that cluster being where the player-faction filter over the intensification vector lives.
     _knowledge = KnowledgePanelController.new()
@@ -1708,10 +1731,10 @@ func update_kit_roster(kits_variant: Variant, default_hunt: Variant, default_for
 ## shared rating vocabulary, the recipe book and each faction's craft knowledge. Forwarded by `Main`
 ## as ONE call for the reason the kit roster is: they are one fact, and a recipe book ingested without
 ## its materials would render a rail with no craft tracks and costs in materials the panel cannot name.
-## They live on `CraftingPanelController` rather than on a state model — one cluster reads them.
+## They live on `ProductionController` rather than on a state model — one cluster reads them.
 func update_crafting_catalogues(materials: Variant, characteristic_bands: Variant,
         recipes: Variant, craft_knowledge: Variant) -> void:
-    _crafting.set_catalogues(materials, characteristic_bands, recipes, craft_knowledge)
+    _production.set_catalogues(materials, characteristic_bands, recipes, craft_knowledge)
     # …and the diplomacy sheets' ask lists name goods the band may not hold, so they need the catalogue.
     _band_labor.set_material_catalog(materials)
     # …and every load computation weighs a material by the catalogue's own `carry_weight`.
@@ -1719,7 +1742,7 @@ func update_crafting_catalogues(materials: Variant, characteristic_bands: Varian
     # The knowledge screen reads TWO of the four: the recipe book, for its "is anything made of this
     # craft" join, and the craft tracks, which are its whole CRAFT column. Two readers of one wire
     # field rather than a copy — re-deriving either would be a second answer to a question the
-    # crafting panel already asks.
+    # the Production overlay already asks.
     _knowledge.set_catalogues(recipes, craft_knowledge)
     # …and the opening-loadout picker is the THIRD reader of the recipe book: its "what this builds"
     # column prices every row off the published `inputs` and `work`, and re-deriving a cost anywhere
@@ -1731,17 +1754,22 @@ func update_crafting_catalogues(materials: Variant, characteristic_bands: Varian
     # what the faction knows. Idempotent within a turn.
     _refresh_knowledge_readouts()
 
-## Open Materials & Crafting on `band`. Reached BY NAME from the preview harnesses, which stand the
-## panel up without a Band/City panel to launch it from.
-func open_crafting_panel(band: Dictionary) -> void:
-    _crafting.open_for(band)
+## The overlay channel the map now shows (`Main` relays `MapView.overlay_legend_changed`): the Production
+## panels are open exactly while it is a channel that brings them.
+func note_overlay_channel(key: String) -> void:
+    _production.note_channel(key)
 
-func close_crafting_panel() -> void:
-    _crafting.close()
+## Is the Production overlay's group open? `Main.escape_claimant` asks BY NAME (a `has_method` probe).
+func is_production_open() -> bool:
+    return _production != null and _production.is_open()
 
-## The panel's controller, for the harnesses' assertions.
-func crafting_panel() -> CraftingPanelController:
-    return _crafting
+## Esc / the strip's ✕: ask for the overlay to be cleared.
+func close_production() -> void:
+    _production.request_close()
+
+## The Production controller, for the harnesses' assertions.
+func production() -> ProductionController:
+    return _production
 
 ## The snapshot's `battles` section (the viewer's own camp battles). Reached BY NAME from `Main`.
 func update_battles(battles: Variant) -> void:
@@ -1873,8 +1901,8 @@ func update_opening_loadout(state: Variant) -> void:
 ## the sim publishing a second copy of a list it already sends.
 func update_equipment_config(config_json: Variant) -> void:
     _loadout.set_equipment_config(config_json)
-    # ...and the Materials & Crafting panel reads a bench tool's craft stats off the same blob.
-    _crafting.set_equipment_config(config_json)
+    # ...and the Production overlay reads a bench tool's craft stats off the same blob.
+    _production.set_equipment_config(config_json)
     # ...and the order of battle names its weapons off the same roster.
     _order_of_battle.set_item_display_names(_loadout.item_display_names())
     _aftermath.set_item_names(_loadout.item_display_names())
@@ -1885,7 +1913,7 @@ func update_equipment_config(config_json: Variant) -> void:
     TradeLedger.set_item_names(_loadout.item_display_names())
 
 ## Open / close the OPENING LOADOUT picker. Reached BY NAME from the preview harnesses, which stand
-## the panel up without a live campaign — the `open_crafting_panel` idiom.
+## the panel up without a live campaign — a by-name opener, like the others.
 func open_starting_loadout_panel() -> void:
     _loadout.open()
 
@@ -1905,7 +1933,7 @@ func revert_starting_loadout(payload: Dictionary) -> void:
     _loadout.revert_order(payload)
 
 ## Open / close the knowledge screen. Reached BY NAME from the preview harnesses, which stand the
-## panel up without a Band/City panel to launch it from — the `open_crafting_panel` idiom.
+## panel up without a Band/City panel to launch it from — a by-name opener, like the others.
 func open_knowledge_panel() -> void:
     _knowledge.open()
 
@@ -2440,7 +2468,7 @@ func set_reserved_inset(id: StringName, edge: int, size: float) -> void:
 ## `LayoutRoot` — doing that would push the whole layout down and undo a decision that has nothing to
 ## do with whoever is colliding with the bar. But a FREE-FLOATING card is not laid out by a
 ## container; it places itself by arithmetic against a rect, and a rect that ignores the bar puts the
-## card's header underneath it (reported in play: the Materials & Crafting title drawn through a
+## card's header underneath it (reported in play: a card's title drawn through a
 ## top-docked event bar).
 ##
 ## So the overlay publishes what it covers and only the FREE-FLOATING ROOM shrinks. `size` is the
@@ -2477,6 +2505,8 @@ func _refit_floating_cards() -> void:
     # The outfitting card's collapsed reopen pill is not on the stage; it re-places itself against the stage's region.
     if _loadout != null:
         _loadout.refit_room()
+    if _production != null:
+        _production.refit()
 
 ## Write the two rects every other surface measures itself against: `LayoutRoot`, which the docked
 ## reservations inset and the HUD lays out inside, and `FloatingRoom`, which is that rect pulled
@@ -2597,10 +2627,9 @@ func reset_world_state() -> void:
     # world's composed key exactly and renders the old world's numbers as a live forecast. See
     # `ForecastQuery.reset`.
     _forecast_query.reset()
-    # Materials & Crafting is open on a BAND ENTITY, and a new world renumbers entities from the same
-    # low range — so a panel left open would silently re-resolve onto a different band's bench and
-    # rail. Closing is the honest answer: nothing about the previous world's crafting survives.
-    _crafting.close()
+    # The Production overlay is scoped to BAND ENTITIES, and a new world renumbers entities from the same
+    # low range, so `reset` drops its scope: nothing about the previous world's crafting survives.
+    _production.reset()
     # Battles are keyed to the old world's bands and camps.
     _battles.reset_world_state()
     _aftermath.reset_world_state()
@@ -2665,6 +2694,7 @@ func show_unit_selection(unit_data: Dictionary) -> void:
     _bandpanel.note_selection_occupant(unit_data)
     _selection.set_tile_info(tile_info)
     _selection.select_unit(unit_data.duplicate(true))
+    _production.on_unit_selected(unit_data)
     # **THE ONE `from_selection` CALLER.** This is the player picking an occupant — a map-marker click,
     # a roster pick relayed from the map, the cycler's own hop through `_select_band_on_map` — so a
     # player band chosen here becomes the Band/City panel's subject even if the faction page is up.
@@ -3096,10 +3126,9 @@ func update_band_alerts(populations_variant: Variant) -> void:
     # Keep the dockable Band/City panel a persistent, live command center: shown whenever ≥1
     # player band exists, re-rendering the current _band_labor.panel_band() so its steppers/idle stay current.
     _bandpanel.refresh_snapshot()
-    # Materials & Crafting is a live surface too: its bench progress, its material rail and the
-    # ledger's life all move every turn. Refreshed from the same seam as the dock, so the two can
-    # never be a turn apart about the same band.
-    _crafting.refresh_snapshot()
+    # The Production overlay is a live surface too: its bench progress and its goods move every turn.
+    # Refreshed from the same seam as the dock, so the two can never be a turn apart about the same band.
+    _production.refresh_snapshot()
     # The Home guard's militia rows read the cohort, which moves with the muster.
     _order_of_battle.refresh_bands()
     # The knowledge screen is live too, and its readouts run whether or not the panel is OPEN: the

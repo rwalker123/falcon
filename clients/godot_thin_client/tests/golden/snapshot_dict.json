@@ -26271,31 +26271,36 @@
             "done": 52,
             "id": 171,
             "kit_id": "populations[0].bench.kit_orders[0].kit_id",
-            "kits": 143
+            "kits": 143,
+            "kits_made": 79
           },
           {
             "done": 113,
             "id": 102,
             "kit_id": "populations[0].bench.kit_orders[1].kit_id",
-            "kits": 46
+            "kits": 46,
+            "kits_made": 100
           },
           {
             "done": 150,
             "id": 101,
             "kit_id": "populations[0].bench.kit_orders[2].kit_id",
-            "kits": 65
+            "kits": 65,
+            "kits_made": 57
           },
           {
             "done": 11,
             "id": 200,
             "kit_id": "populations[0].bench.kit_orders[3].kit_id",
-            "kits": 152
+            "kits": 152,
+            "kits_made": 102
           },
           {
             "done": 40,
             "id": 7,
             "kit_id": "populations[0].bench.kit_orders[4].kit_id",
-            "kits": 123
+            "kits": 123,
+            "kits_made": 123
           }
         ],
         "lent_to_hunt": 43,
@@ -26305,6 +26310,7 @@
             "bench_tool": "populations[0].bench.orders[0].bench_tool",
             "blocked_reason": "populations[0].bench.orders[0].blocked_reason",
             "blocked_severity": "populations[0].bench.orders[0].blocked_severity",
+            "by_chief": false,
             "count": 198,
             "crew_at_tool": 101,
             "crew_by_hand": 24,
@@ -26384,6 +26390,7 @@
             "bench_tool": "populations[0].bench.orders[1].bench_tool",
             "blocked_reason": "populations[0].bench.orders[1].blocked_reason",
             "blocked_severity": "populations[0].bench.orders[1].blocked_severity",
+            "by_chief": true,
             "count": 157,
             "crew_at_tool": 88,
             "crew_by_hand": 53,
@@ -26463,13 +26470,14 @@
             "bench_tool": "populations[0].bench.orders[2].bench_tool",
             "blocked_reason": "populations[0].bench.orders[2].blocked_reason",
             "blocked_severity": "populations[0].bench.orders[2].blocked_severity",
+            "by_chief": true,
             "count": 172,
             "crew_at_tool": 79,
             "crew_by_hand": 122,
             "crew_cap": 175,
             "crew_per_item": 110,
             "display_name": "populations[0].bench.orders[2].display_name",
-            "drawn": true,
+            "drawn": false,
             "drawn_inputs": [
               {
                 "amount": 81.610001,
@@ -26542,13 +26550,14 @@
             "bench_tool": "populations[0].bench.orders[3].bench_tool",
             "blocked_reason": "populations[0].bench.orders[3].blocked_reason",
             "blocked_severity": "populations[0].bench.orders[3].blocked_severity",
+            "by_chief": true,
             "count": 195,
             "crew_at_tool": 98,
             "crew_by_hand": 47,
             "crew_cap": 198,
             "crew_per_item": 29,
             "display_name": "populations[0].bench.orders[3].display_name",
-            "drawn": true,
+            "drawn": false,
             "drawn_inputs": [
               {
                 "amount": 37.580002,
@@ -26621,13 +26630,14 @@
             "bench_tool": "populations[0].bench.orders[4].bench_tool",
             "blocked_reason": "populations[0].bench.orders[4].blocked_reason",
             "blocked_severity": "populations[0].bench.orders[4].blocked_severity",
+            "by_chief": true,
             "count": 154,
             "crew_at_tool": 81,
             "crew_by_hand": 60,
             "crew_cap": 49,
             "crew_per_item": 32,
             "display_name": "populations[0].bench.orders[4].display_name",
-            "drawn": true,
+            "drawn": false,
             "drawn_inputs": [
               {
                 "amount": 112.080002,
@@ -33750,31 +33760,36 @@
             "done": 65,
             "id": 94,
             "kit_id": "populations[1].bench.kit_orders[0].kit_id",
-            "kits": 78
+            "kits": 78,
+            "kits_made": 172
           },
           {
             "done": 188,
             "id": 179,
             "kit_id": "populations[1].bench.kit_orders[1].kit_id",
-            "kits": 15
+            "kits": 15,
+            "kits_made": 175
           },
           {
             "done": 163,
             "id": 40,
             "kit_id": "populations[1].bench.kit_orders[2].kit_id",
-            "kits": 24
+            "kits": 24,
+            "kits_made": 110
           },
           {
             "done": 94,
             "id": 85,
             "kit_id": "populations[1].bench.kit_orders[3].kit_id",
-            "kits": 17
+            "kits": 17,
+            "kits_made": 153
           },
           {
             "done": 141,
             "id": 2,
             "kit_id": "populations[1].bench.kit_orders[4].kit_id",
-            "kits": 130
+            "kits": 130,
+            "kits_made": 128
           }
         ],
         "lent_to_hunt": 170,
@@ -33784,6 +33799,7 @@
             "bench_tool": "populations[1].bench.orders[0].bench_tool",
             "blocked_reason": "populations[1].bench.orders[0].blocked_reason",
             "blocked_severity": "populations[1].bench.orders[0].blocked_severity",
+            "by_chief": false,
             "count": 189,
             "crew_at_tool": 8,
             "crew_by_hand": 77,
@@ -33863,6 +33879,7 @@
             "bench_tool": "populations[1].bench.orders[1].bench_tool",
             "blocked_reason": "populations[1].bench.orders[1].blocked_reason",
             "blocked_severity": "populations[1].bench.orders[1].blocked_severity",
+            "by_chief": true,
             "count": 46,
             "crew_at_tool": 133,
             "crew_by_hand": 64,
@@ -33942,13 +33959,14 @@
             "bench_tool": "populations[1].bench.orders[2].bench_tool",
             "blocked_reason": "populations[1].bench.orders[2].blocked_reason",
             "blocked_severity": "populations[1].bench.orders[2].blocked_severity",
+            "by_chief": true,
             "count": 75,
             "crew_at_tool": 106,
             "crew_by_hand": 175,
             "crew_cap": 182,
             "crew_per_item": 101,
             "display_name": "populations[1].bench.orders[2].display_name",
-            "drawn": true,
+            "drawn": false,
             "drawn_inputs": [
               {
                 "amount": 84.550003,
@@ -34021,13 +34039,14 @@
             "bench_tool": "populations[1].bench.orders[3].bench_tool",
             "blocked_reason": "populations[1].bench.orders[3].blocked_reason",
             "blocked_severity": "populations[1].bench.orders[3].blocked_severity",
+            "by_chief": true,
             "count": 44,
             "crew_at_tool": 183,
             "crew_by_hand": 154,
             "crew_cap": 183,
             "crew_per_item": 142,
             "display_name": "populations[1].bench.orders[3].display_name",
-            "drawn": true,
+            "drawn": false,
             "drawn_inputs": [
               {
                 "amount": 106.839996,
@@ -34100,13 +34119,14 @@
             "bench_tool": "populations[1].bench.orders[4].bench_tool",
             "blocked_reason": "populations[1].bench.orders[4].blocked_reason",
             "blocked_severity": "populations[1].bench.orders[4].blocked_severity",
+            "by_chief": true,
             "count": 177,
             "crew_at_tool": 164,
             "crew_by_hand": 17,
             "crew_cap": 80,
             "crew_per_item": 87,
             "display_name": "populations[1].bench.orders[4].display_name",
-            "drawn": true,
+            "drawn": false,
             "drawn_inputs": [
               {
                 "amount": 25.309999,
@@ -41127,31 +41147,36 @@
             "done": 118,
             "id": 61,
             "kit_id": "populations[2].bench.kit_orders[0].kit_id",
-            "kits": 169
+            "kits": 169,
+            "kits_made": 65
           },
           {
             "done": 195,
             "id": 88,
             "kit_id": "populations[2].bench.kit_orders[1].kit_id",
-            "kits": 144
+            "kits": 144,
+            "kits_made": 166
           },
           {
             "done": 172,
             "id": 35,
             "kit_id": "populations[2].bench.kit_orders[2].kit_id",
-            "kits": 47
+            "kits": 47,
+            "kits_made": 119
           },
           {
             "done": 153,
             "id": 46,
             "kit_id": "populations[2].bench.kit_orders[3].kit_id",
-            "kits": 14
+            "kits": 14,
+            "kits_made": 44
           },
           {
             "done": 154,
             "id": 97,
             "kit_id": "populations[2].bench.kit_orders[4].kit_id",
-            "kits": 93
+            "kits": 93,
+            "kits_made": 5
           }
         ],
         "lent_to_hunt": 137,
@@ -41161,6 +41186,7 @@
             "bench_tool": "populations[2].bench.orders[0].bench_tool",
             "blocked_reason": "populations[2].bench.orders[0].blocked_reason",
             "blocked_severity": "populations[2].bench.orders[0].blocked_severity",
+            "by_chief": false,
             "count": 40,
             "crew_at_tool": 115,
             "crew_by_hand": 22,
@@ -41240,6 +41266,7 @@
             "bench_tool": "populations[2].bench.orders[1].bench_tool",
             "blocked_reason": "populations[2].bench.orders[1].blocked_reason",
             "blocked_severity": "populations[2].bench.orders[1].blocked_severity",
+            "by_chief": true,
             "count": 183,
             "crew_at_tool": 118,
             "crew_by_hand": 171,
@@ -41319,13 +41346,14 @@
             "bench_tool": "populations[2].bench.orders[2].bench_tool",
             "blocked_reason": "populations[2].bench.orders[2].blocked_reason",
             "blocked_severity": "populations[2].bench.orders[2].blocked_severity",
+            "by_chief": true,
             "count": 170,
             "crew_at_tool": 113,
             "crew_by_hand": 28,
             "crew_cap": 129,
             "crew_per_item": 136,
             "display_name": "populations[2].bench.orders[2].display_name",
-            "drawn": true,
+            "drawn": false,
             "drawn_inputs": [
               {
                 "amount": 16.26,
@@ -41398,13 +41426,14 @@
             "bench_tool": "populations[2].bench.orders[3].bench_tool",
             "blocked_reason": "populations[2].bench.orders[3].blocked_reason",
             "blocked_severity": "populations[2].bench.orders[3].blocked_severity",
+            "by_chief": true,
             "count": 113,
             "crew_at_tool": 116,
             "crew_by_hand": 1,
             "crew_cap": 104,
             "crew_per_item": 175,
             "display_name": "populations[2].bench.orders[3].display_name",
-            "drawn": true,
+            "drawn": false,
             "drawn_inputs": [
               {
                 "amount": 82.120003,
@@ -41477,13 +41506,14 @@
             "bench_tool": "populations[2].bench.orders[4].bench_tool",
             "blocked_reason": "populations[2].bench.orders[4].blocked_reason",
             "blocked_severity": "populations[2].bench.orders[4].blocked_severity",
+            "by_chief": true,
             "count": 148,
             "crew_at_tool": 31,
             "crew_by_hand": 2,
             "crew_cap": 23,
             "crew_per_item": 54,
             "display_name": "populations[2].bench.orders[4].display_name",
-            "drawn": true,
+            "drawn": false,
             "drawn_inputs": [
               {
                 "amount": 77.290001,
@@ -48606,31 +48636,36 @@
             "done": 163,
             "id": 184,
             "kit_id": "populations[3].bench.kit_orders[0].kit_id",
-            "kits": 88
+            "kits": 88,
+            "kits_made": 46
           },
           {
             "done": 86,
             "id": 85,
             "kit_id": "populations[3].bench.kit_orders[1].kit_id",
-            "kits": 1
+            "kits": 1,
+            "kits_made": 1
           },
           {
             "done": 65,
             "id": 86,
             "kit_id": "populations[3].bench.kit_orders[2].kit_id",
-            "kits": 182
+            "kits": 182,
+            "kits_made": 60
           },
           {
             "done": 4,
             "id": 155,
             "kit_id": "populations[3].bench.kit_orders[3].kit_id",
-            "kits": 95
+            "kits": 95,
+            "kits_made": 23
           },
           {
             "done": 79,
             "id": 44,
             "kit_id": "populations[3].bench.kit_orders[4].kit_id",
-            "kits": 124
+            "kits": 124,
+            "kits_made": 18
           }
         ],
         "lent_to_hunt": 184,
@@ -48640,6 +48675,7 @@
             "bench_tool": "populations[3].bench.orders[0].bench_tool",
             "blocked_reason": "populations[3].bench.orders[0].blocked_reason",
             "blocked_severity": "populations[3].bench.orders[0].blocked_severity",
+            "by_chief": false,
             "count": 7,
             "crew_at_tool": 198,
             "crew_by_hand": 115,
@@ -48719,6 +48755,7 @@
             "bench_tool": "populations[3].bench.orders[1].bench_tool",
             "blocked_reason": "populations[3].bench.orders[1].blocked_reason",
             "blocked_severity": "populations[3].bench.orders[1].blocked_severity",
+            "by_chief": true,
             "count": 32,
             "crew_at_tool": 67,
             "crew_by_hand": 118,
@@ -48798,13 +48835,14 @@
             "bench_tool": "populations[3].bench.orders[2].bench_tool",
             "blocked_reason": "populations[3].bench.orders[2].blocked_reason",
             "blocked_severity": "populations[3].bench.orders[2].blocked_severity",
+            "by_chief": true,
             "count": 113,
             "crew_at_tool": 164,
             "crew_by_hand": 177,
             "crew_cap": 64,
             "crew_per_item": 191,
             "display_name": "populations[3].bench.orders[2].display_name",
-            "drawn": true,
+            "drawn": false,
             "drawn_inputs": [
               {
                 "amount": 8.98,
@@ -48877,13 +48915,14 @@
             "bench_tool": "populations[3].bench.orders[3].bench_tool",
             "blocked_reason": "populations[3].bench.orders[3].blocked_reason",
             "blocked_severity": "populations[3].bench.orders[3].blocked_severity",
+            "by_chief": true,
             "count": 122,
             "crew_at_tool": 185,
             "crew_by_hand": 92,
             "crew_cap": 161,
             "crew_per_item": 64,
             "display_name": "populations[3].bench.orders[3].display_name",
-            "drawn": true,
+            "drawn": false,
             "drawn_inputs": [
               {
                 "amount": 38.060001,
@@ -48956,13 +48995,14 @@
             "bench_tool": "populations[3].bench.orders[4].bench_tool",
             "blocked_reason": "populations[3].bench.orders[4].blocked_reason",
             "blocked_severity": "populations[3].bench.orders[4].blocked_severity",
+            "by_chief": true,
             "count": 131,
             "crew_at_tool": 50,
             "crew_by_hand": 15,
             "crew_cap": 6,
             "crew_per_item": 141,
             "display_name": "populations[3].bench.orders[4].display_name",
-            "drawn": true,
+            "drawn": false,
             "drawn_inputs": [
               {
                 "amount": 6.92,
@@ -55983,31 +56023,36 @@
             "done": 120,
             "id": 167,
             "kit_id": "populations[4].bench.kit_orders[0].kit_id",
-            "kits": 99
+            "kits": 99,
+            "kits_made": 51
           },
           {
             "done": 173,
             "id": 34,
             "kit_id": "populations[4].bench.kit_orders[1].kit_id",
-            "kits": 50
+            "kits": 50,
+            "kits_made": 80
           },
           {
             "done": 10,
             "id": 25,
             "kit_id": "populations[4].bench.kit_orders[2].kit_id",
-            "kits": 37
+            "kits": 37,
+            "kits_made": 189
           },
           {
             "done": 31,
             "id": 148,
             "kit_id": "populations[4].bench.kit_orders[3].kit_id",
-            "kits": 148
+            "kits": 148,
+            "kits_made": 50
           },
           {
             "done": 20,
             "id": 115,
             "kit_id": "populations[4].bench.kit_orders[4].kit_id",
-            "kits": 63
+            "kits": 63,
+            "kits_made": 103
           }
         ],
         "lent_to_hunt": 63,
@@ -56017,6 +56062,7 @@
             "bench_tool": "populations[4].bench.orders[0].bench_tool",
             "blocked_reason": "populations[4].bench.orders[0].blocked_reason",
             "blocked_severity": "populations[4].bench.orders[0].blocked_severity",
+            "by_chief": false,
             "count": 58,
             "crew_at_tool": 185,
             "crew_by_hand": 116,
@@ -56096,6 +56142,7 @@
             "bench_tool": "populations[4].bench.orders[1].bench_tool",
             "blocked_reason": "populations[4].bench.orders[1].blocked_reason",
             "blocked_severity": "populations[4].bench.orders[1].blocked_severity",
+            "by_chief": true,
             "count": 153,
             "crew_at_tool": 4,
             "crew_by_hand": 137,
@@ -56175,13 +56222,14 @@
             "bench_tool": "populations[4].bench.orders[2].bench_tool",
             "blocked_reason": "populations[4].bench.orders[2].blocked_reason",
             "blocked_severity": "populations[4].bench.orders[2].blocked_severity",
+            "by_chief": true,
             "count": 48,
             "crew_at_tool": 155,
             "crew_by_hand": 86,
             "crew_cap": 139,
             "crew_per_item": 162,
             "display_name": "populations[4].bench.orders[2].display_name",
-            "drawn": true,
+            "drawn": false,
             "drawn_inputs": [
               {
                 "amount": 40.150002,
@@ -56254,13 +56302,14 @@
             "bench_tool": "populations[4].bench.orders[3].bench_tool",
             "blocked_reason": "populations[4].bench.orders[3].blocked_reason",
             "blocked_severity": "populations[4].bench.orders[3].blocked_severity",
+            "by_chief": true,
             "count": 47,
             "crew_at_tool": 38,
             "crew_by_hand": 83,
             "crew_cap": 2,
             "crew_per_item": 161,
             "display_name": "populations[4].bench.orders[3].display_name",
-            "drawn": true,
+            "drawn": false,
             "drawn_inputs": [
               {
                 "amount": 57.529999,
@@ -56333,13 +56382,14 @@
             "bench_tool": "populations[4].bench.orders[4].bench_tool",
             "blocked_reason": "populations[4].bench.orders[4].blocked_reason",
             "blocked_severity": "populations[4].bench.orders[4].blocked_severity",
+            "by_chief": true,
             "count": 118,
             "crew_at_tool": 165,
             "crew_by_hand": 152,
             "crew_cap": 101,
             "crew_per_item": 116,
             "display_name": "populations[4].bench.orders[4].display_name",
-            "drawn": true,
+            "drawn": false,
             "drawn_inputs": [
               {
                 "amount": 1.58,

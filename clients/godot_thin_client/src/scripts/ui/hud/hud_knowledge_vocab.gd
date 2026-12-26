@@ -450,7 +450,7 @@ const PRACTISE_NOTES := {
 ## lesson per ITEM FINISHED rather than per turn worked, which is the one thing a player has to know to
 ## make it happen.
 const CRAFT_PRACTISE_NOTE := "Finish things made of it at the bench"
-## What a craft lets you do, from the recipe catalog the crafting panel already receives: the recipes
+## What a craft lets you do, from the recipe catalog the Production overlay already receives: the recipes
 ## whose `craft` is this craft, by their display names, lowercased as the work strip words a kit.
 ## The fallback, for a craft with no recipe on the wire.
 const CRAFT_UNLOCK_NOTE_FORMAT := "Things made of %s can be worked at a bench."

@@ -2488,6 +2488,9 @@ pub struct BenchKitOrderState {
     pub kits: u32,
     /// Items its finished parts made.
     pub done: u32,
+    /// Whole kits made: the lowest `made` across its parts, finished ones included.
+    #[serde(default)]
+    pub kits_made: u32,
 }
 
 /// **ONE PEOPLE PULLING ONE BAND** — a row of [`PopulationCohortState::culture_pressures`].
@@ -2918,9 +2921,12 @@ pub struct BenchOrderState {
     /// **What the stock on hand cannot cover of this order's whole run** - a forecast, not a block.
     #[serde(default)]
     pub short_to_finish: Vec<MaterialShortfallState>,
-    /// Auto-craft queued this order rather than the player.
+    /// The band's own sims queued this order rather than the player: auto-craft or the chief.
     #[serde(default)]
     pub auto: bool,
+    /// The chief queued this order (always with `auto`), not the Auto switch.
+    #[serde(default)]
+    pub by_chief: bool,
     /// **The kit order this order is a part of** ([`BenchKitOrderState::id`]); `0` for a plain
     /// order. A kit order's parts are contiguous in [`BenchState::orders`].
     #[serde(default)]

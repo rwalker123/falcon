@@ -124,7 +124,7 @@ leader and nothing earned.
 ## The `assign_leader` command
 
 `assign_leader <faction> <leader_id> band=<id>|tribe=<id>|unit=<id>|pool [fill=<leader_id>]`
-(`leaders::assign_leader`; proto `AssignLeaderCommand`, envelope field 115;
+(`leaders::assign_leader`; proto `AssignLeaderCommand`, envelope field 117;
 `CommandPayload::AssignLeader`; seat-gated by `faction`).
 
 - The target post's holder goes to the pool.
@@ -196,7 +196,7 @@ a headquarters' reach above it (`battles.md` -> "Headquarters").
 ## Save, wire and the Telling
 
 - **Save**: `SimState::leaders` (`LeaderRegistry`) and `BandRecord::leadership`; no `Entity` in
-  either (`SAVE_FORMAT_VERSION` 123).
+  either (`SAVE_FORMAT_VERSION` 125).
 - **Wire, the band row**: appended to `PopulationCohortState` — `leaderName`, `leaderKind` (0 none, 1
   chief, 2 elders' council), `leadershipPractice` (the sum), `leadershipThreshold` (the price of the
   band's NEXT leader) and the four per-source parts `leadershipFromBuilds`, `leadershipFromSplits`,

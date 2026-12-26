@@ -378,7 +378,7 @@ const FACTION_ALERT_GLYPH := "⚠"
 ## **THE FACTION `Kit` ROW'S VOCABULARY IS RETIRED** (`docs/plan_standing_upkeep.md` §4.9 item 12) —
 ## `FACTION_KIT_ALL_EQUIPPED`, `FACTION_KIT_DRY_NOTE` and `FACTION_KIT_SHORT_NOTE` went with the row
 ## that was their only reader. The durabilities never aggregated, so the row was an alert and a
-## drill-down; the crafting panel's kit ledger states the items in full, and the event dock's
+## drill-down; the Production overlay's kit ledger states the items in full, and the event dock's
 ## `kit_life` line pushes the two `life_readout` seams the row could only be read for.
 
 ## **THE SUMMARY TABS' VOCABULARY.** Work and Parties are one idea in two scopes — a row per thing,

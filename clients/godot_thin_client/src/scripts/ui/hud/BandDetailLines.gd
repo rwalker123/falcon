@@ -149,7 +149,7 @@ const BELIEFS_UNTIED_TOOLTIP := "No sacred site draws it yet."
 # `trade_goods` store key and the `trade_yield` rates, both of which the sim has stopped writing, so
 # the row would have stood at a permanent `Trade: 0.0 · +0.00 /turn` on every band forever. What a
 # band holds beyond food and fodder is MATERIALS — one pile per material per rating — and that is a
-# LIST, not a vitals row: the Crafting panel's rail is where it reads, and no summary line here may
+# LIST, not a vitals row: the Production overlay's rail is where it reads, and no summary line here may
 # collapse it back into one number.
 
 # ---- **THE BAND'S `Gear` ROW IS RETIRED** (`docs/plan_standing_upkeep.md` §4.9 item 12), with
@@ -162,7 +162,7 @@ const BELIEFS_UNTIED_TOOLTIP := "No sacred site draws it yet."
 # read off a vitals block.
 #
 # ⛔ **THE `DetailFormat` KIT LEAVES STAY** (`band_states_kit`, `kit_coverage`, `kit_condition_face`,
-# `kit_is_equipped`, the label and durability tables): the crafting panel's ledger and the compose
+# `kit_is_equipped`, the label and durability tables): the Production overlay's ledger and the compose
 # sheet still read every one of them, and `DisclosureController.kit_breakdown_lines` still composes
 # the popover the crafting surface opens.
 

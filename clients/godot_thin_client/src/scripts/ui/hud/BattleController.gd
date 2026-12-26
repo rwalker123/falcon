@@ -5,7 +5,7 @@ extends RefCounted
 ## controller half of `BattlePanel`: it owns one panel per battle, holds the battles the server has sent, decides when each
 ## is asked of the player, and turns the panel's signals into the `battle_order` commands.
 ##
-## Built on the `CraftingPanelController` idiom: `HudLayer` holds one as `_battles`, hands it the shared
+## Built on the `ProductionController` idiom: `HudLayer` holds one as `_battles`, hands it the shared
 ## `HudBandLaborState` BY REFERENCE, a HOST `Node` and the stage, keeps thin delegators for the entry points reached by
 ## name, and RELAYS this controller's signals onto its own so `Main` can format the command.
 ##

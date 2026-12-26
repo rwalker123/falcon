@@ -2216,6 +2216,7 @@ func _ready() -> void:
 
 	await _overlay_picker_state()
 	await _ready_for_improvement_state()
+	await _production_marks_states()
 	await _worked_working_states()
 	await _work_overlay_states()
 	await _faction_palette_state()
@@ -2564,6 +2565,8 @@ func _overlay_picker_state() -> void:
 			# The generic lerp climbs to exactly this tint, so the table's answer IS the map's.
 			if face != _map.overlay_color_for(shown):
 				face_lies.append("'%s' wears %s, not its own %s" % [shown, face, _map.overlay_color_for(shown)])
+		elif String(descriptor.get("icon", "")) != "" and picker.legend_face_glyph() == String(descriptor["icon"]):
+			pass  # A channel that wears its icon states no tint; the icon is its readout.
 		elif neutral:
 			pass  # A channel with no colour to state says so, which is the whole point of the glyph.
 		elif _map_paints_color(face):
@@ -2574,6 +2577,7 @@ func _overlay_picker_state() -> void:
 	_assert_map("overlay picker — every channel's face states a colour the map really paints, else the neutral glyph%s"
 		% ("" if face_lies.is_empty() else " — " + ", ".join(face_lies)),
 		face_lies.is_empty())
+
 	# **THE POSITIVE COMPANION, and it NAMES ITS CHANNEL, because the claim above is satisfied by a
 	# picker that gave up and went neutral on everything.** A channel painted through a ramp of its
 	# own still has a colour to state — the ramp's own top — and losing its `OVERLAY_COLORS` row does
@@ -9809,3 +9813,123 @@ func _narrowing_bar_stays_full() -> bool:
 		strengths.append(float(specs[0].get(UnitSymbolRenderer.SPEC_STRENGTH, -1.0)))
 	return is_equal_approx(strengths[0], 1.0) and is_equal_approx(strengths[1], 1.0) \
 		and is_equal_approx(strengths[2], float(NARROWING_LOST_LOW) / float(NARROWING_LOW))
+
+
+# ---- the Production channel's marks on a real map (#993) ------------------------------------------------
+
+## A bench order in the decoder's shape; `severity` is the sim's own (`""`, `"neutral"`, `"danger"`).
+func _production_order(severity: String) -> Dictionary:
+	return {"recipe_id": "baskets_reed", "count": 2, "made": 0, "progress": 0.0, "blocked_severity": severity,
+		"blocked_reason": "" if severity == "" else "x", "kit_order": 0, "crew_at_tool": 1 if severity == "" else 0,
+		"crew_by_hand": 0, "work": 12.0, "rate_per_turn": 4.0 if severity == "" else 0.0}
+
+## One own band with a bench whose orders are `states` (an array of severities); `[]` is an idle bench.
+func _production_band(entity: int, x: int, y: int, states: Array) -> Dictionary:
+	var band := _band_at(entity, x, y)
+	var orders: Array = []
+	for severity in states:
+		orders.append(_production_order(String(severity)))
+	band["bench"] = {"workers": 1, "orders": orders, "kit_orders": []}
+	return band
+
+const PRODUCTION_FIRST_ENTITY := 7000
+## The state mixes the map walk lays across 28 own bands: working, short of material or tool, short of
+## hands, a mix of all three, and idle.
+const PRODUCTION_MIXES := [[""], ["danger"], ["neutral"], ["", "danger", "neutral"], [], ["", ""], ["", "danger"]]
+
+func _snapshot_production() -> Dictionary:
+	var bands: Array = []
+	var index := 0
+	for row in range(1, GRID_H - 1, 2):
+		for col in range(1, GRID_W - 1, 2):
+			if bands.size() >= 28:
+				break
+			bands.append(_production_band(PRODUCTION_FIRST_ENTITY + index, col, row,
+				PRODUCTION_MIXES[index % PRODUCTION_MIXES.size()]))
+			index += 1
+	# Two more bands on the first band's hex: one hex, one merged outline.
+	bands.append(_production_band(PRODUCTION_FIRST_ENTITY + 100, 1, 1, ["danger"]))
+	return {
+		"grid": {"width": GRID_W, "height": GRID_H, "wrap_horizontal": false},
+		"overlays": {"terrain": _terrain_array()},
+		"populations": bands,
+		"herds": [],
+	}
+
+func _snapshot_production_far() -> Dictionary:
+	var terrain: Array = []
+	terrain.resize(FAR_GRID_W * FAR_GRID_H)
+	terrain.fill(TERRAIN_ID)
+	var bands: Array = []
+	for i in range(28):
+		var col := 2 + (i % 7) * (FAR_GRID_W - 4) / 7
+		var row := 2 + (i / 7) * (FAR_GRID_H - 4) / 4
+		bands.append(_production_band(PRODUCTION_FIRST_ENTITY + i, col, row, PRODUCTION_MIXES[i % PRODUCTION_MIXES.size()]))
+	return {
+		"grid": {"width": FAR_GRID_W, "height": FAR_GRID_H, "wrap_horizontal": false},
+		"overlays": {"terrain": terrain},
+		"populations": bands,
+		"herds": [],
+	}
+
+func _production_marks_states() -> void:
+	await _set_canvas(DEFAULT_CANVAS_SIZE)
+	_map.set_fow_enabled(false)
+	_map.set_labor_pending({})
+	_map.selected_unit_id = -1
+	_map.selected_herd_id = ""
+	_map.selected_tile = Vector2i(-1, -1)
+	_display_snapshot(_snapshot_production())
+	_map._fit_map_to_view()
+	await _settle()
+	var picker: OverlayPicker = _map._minimap._minimap_2d.overlay_picker
+	_assert_map("production channel — the roster offers it once the player has a bench",
+		Array(_roster_keys(picker)).has(OverlayChannels.PRODUCTION_KEY))
+	picker.open_channels()
+	await _settle()
+	await _save("map_production_picker")
+	picker.close_popover()
+	picker.select_channel(OverlayChannels.PRODUCTION_KEY)
+	await _settle()
+	var legend: Dictionary = _map.current_overlay_legend()
+	_assert_map("production channel — active with no raster behind it, the terrain art still showing",
+		_map.active_overlay_key == OverlayChannels.PRODUCTION_KEY and _map.terrain_art_showing())
+	_assert_map("production channel — its legend states the three order states (%d rows)"
+		% (legend.get("rows", []) as Array).size(), (legend.get("rows", []) as Array).size() == 3)
+	var camps: Array = _map.production_camps()
+	_assert_map("production channel — one outline per own camp hex (%d camps for 29 bands on 28 hexes)" % camps.size(),
+		camps.size() == 28)
+	await _save("map_production_far")
+	# A real far zoom: the same 28 benches on a map the size of the far-zoom state's, so each hex is small.
+	_display_snapshot(_snapshot_production_far())
+	_map._fit_map_to_view()
+	await _settle()
+	await _save("map_production_farthest")
+	_display_snapshot(_snapshot_production())
+	_map._fit_map_to_view()
+	await _settle()
+	picker.open_legend()
+	await _settle()
+	await _save("map_production_legend")
+	picker.close_popover()
+	await _settle()
+	# The picked-good pale ring on the working benches and the open bench's gold ring.
+	var making: Array = []
+	for i in range(0, 28, PRODUCTION_MIXES.size()):
+		making.append(PRODUCTION_FIRST_ENTITY + i)
+	_map.set_production_focus(making, PRODUCTION_FIRST_ENTITY + 3)
+	_map.set_zoom_factor(_map.zoom_factor * 1.8)
+	await _settle()
+	await _save("map_production_mid")
+	_map.set_zoom_factor(MAP_VIEW.MAX_ZOOM_FACTOR)
+	_map.focus_on_tile(1, 1)
+	await _settle()
+	await _save("map_production_close")
+	_map.focus_on_tile(7, 1)
+	await _settle()
+	await _save("map_production_close_open")
+	_map.set_production_focus([], -1)
+	picker.select_channel("")
+	await _settle()
+	_assert_map("production channel — choosing another overlay leaves the terrain art and no marks",
+		_map.active_overlay_key == "")

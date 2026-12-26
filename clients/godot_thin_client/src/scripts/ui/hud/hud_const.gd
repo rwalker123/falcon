@@ -59,7 +59,7 @@ const TIE_STRENGTH_NONE := 0.0
 # **`STORE_ITEM_TRADE_GOODS` IS RETIRED** (arc #527) along with the `TRADE_GOODS` commodity itself:
 # the sim writes no such key onto a band's `stores` map any more. What a harvest pays beyond food and
 # fodder is MATERIALS, which are batches on the cohort (`material_batches`) rather than a scalar in
-# the larder, and which the Crafting panel reads.
+# the larder, and which the Production overlay reads.
 
 # Early-Game Labor (docs/plan_early_game_labor.md, slice 3b). Assignment kinds mirror
 # the sim's LaborAssignment.kind; the source-centric allocation targets the single

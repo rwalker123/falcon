@@ -37,6 +37,12 @@ var _gap := HudWorkVocab.CREW_SPLIT_MARK_GAP
 var _radius := HudWorkVocab.CREW_SPLIT_MARK_RADIUS
 var _words := ""
 var _focus_card: PanelContainer = null
+## Draw the run from the control's START instead of its end: for a line the marks lead (the bench's orders)
+## rather than one where they sit under a crew number.
+var align_start := false:
+    set(value):
+        align_start = value
+        queue_redraw()
 
 ## Build the bar for a crew of `keepers + builders + kitted + bare` (four segments, drawn in that order,
 ## always aligned to the end). `kit_names` is the kit's on-screen item words (`baskets`), `hold_crew` the
@@ -155,7 +161,7 @@ func _draw() -> void:
     var total := _row_width(drawn, mark, gap)
     if overflow > 0:
         total += gap + _overflow_width(overflow)
-    var x := size.x - total
+    var x := 0.0 if align_start else size.x - total
     var y := (size.y - mark) * 0.5
     for i in drawn:
         _draw_mark(Rect2(x, y, mark, mark), segments[i])

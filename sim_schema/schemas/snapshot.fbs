@@ -5644,7 +5644,8 @@ table BenchOrder {
   // WHAT THE STOCK ON HAND CANNOT COVER OF THIS ORDER'S WHOLE RUN, against what the orders ranked
   // ahead of it leave. A forecast, not a block.
   shortToFinish:[MaterialShortfall];
-  // AUTO-CRAFT QUEUED THIS ORDER rather than the player.
+  // THE BAND'S OWN SIMS QUEUED THIS ORDER rather than the player: auto-craft or the chief's gear
+  // (`byChief` tells them apart).
   auto:bool = false;
   // THE KIT ORDER THIS ORDER IS A PART OF (`BenchKitOrder.id`), 0 for a plain order.
   kitOrder:uint = 0;
@@ -5682,6 +5683,10 @@ table BenchOrder {
   // the item first (in queue order), then the tribe's, and this order's share of the tribe's units is
   // what this reports. 0 for a band in no tribe and for an order nobody levied.
   forTribe:uint = 0;
+  // THE CHIEF QUEUED THIS ORDER (the gear his crews lack), not the player and not the band's Auto
+  // switch. Always with `auto` true: `auto` means "the band's own sims queued it" (auto-craft or the
+  // chief), `byChief` says which. Appended last.
+  byChief:bool = false;
 }
 
 // ONE WHOLE-KIT ORDER on the bench's queue (#780) - what `bench_enqueue_kit` queued. `done` is the
@@ -5691,6 +5696,9 @@ table BenchKitOrder {
   kitId:string;
   kits:uint;
   done:uint;
+  // WHOLE KITS MADE: the lowest `made` across the kit's parts, a finished part counting what it
+  // made. Appended last.
+  kitsMade:uint = 0;
 }
 
 // ONE SUGGESTION — an item the band's consumers are short of, and how many to make.

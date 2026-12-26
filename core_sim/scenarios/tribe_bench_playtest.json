@@ -1,7 +1,7 @@
 {
   "name": "tribe_bench_playtest",
   "opening": false,
-  "note": "A tribe of three kin bands under chiefs (home at (13, 11), east at (16, 11), south at (13, 14)). The tribe owns five works: grade the trail tiles at (14, 11), (15, 11) and (14, 12) to dirt road, pave the dirt road at (15, 10), and dig a storage pit at south's camp (a pit needs no tools, so it marks nothing). Every band holds its own kits and plenty of wood, stone, bone and fibre, but NO earthmoving or stone dressing tools, so the road builders go short. WHAT TO LOOK AT, after pressing End Turn once: select home (auto-craft off), open Crafting, read Make next: Earthmoving x6 reads 'for the tribe'. Then select east (auto-craft on): its bench queue holds Stone dressing x4 and Earthmoving x3, each marked 'for the tribe'; they are made over the next few turns and the marks go with the orders.",
+  "note": "A tribe of three kin bands under chiefs (home at (13, 11), east at (16, 11), south at (13, 14)). The tribe owns five works: grade the trail tiles at (14, 11), (15, 11) and (14, 12) to dirt road, pave the dirt road at (15, 10), and dig a storage pit at south's camp (a pit needs no tools, so it marks nothing). Every band holds its own kits and plenty of wood, stone, bone and fibre, but NO earthmoving or stone dressing tools, so the road builders go short. WHAT TO LOOK AT, after pressing End Turn once: select home (auto-craft off), open Production, read Make next: Earthmoving x6 reads 'for the tribe'. Then select east (auto-craft on): its bench queue holds Stone dressing x4 and Earthmoving x3, each marked 'for the tribe'; they are made over the next few turns and the marks go with the orders.",
   "world": {
     "preset": "earthlike",
     "width": 80,

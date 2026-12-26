@@ -6172,7 +6172,7 @@ static func narrowed_source(src: Dictionary, prefix: String, rates: Dictionary) 
 ## The two keys of ONE per-material payoff row, as `native/src/dict/subsistence.rs` writes them.
 ## `material_id` is the `materials.json` id (`fibre`, `tobacco`, `grape`) — the same id the material
 ## CATALOGUE (`SubsistenceSection.materials`) and a band's `material_batches` are keyed by, which is
-## what lets a picker row and the Crafting panel's rail name one material identically.
+## what lets a picker row and the Production overlay's rail name one material identically.
 const MATERIAL_PAYOFF_ID_KEY := "material_id"
 const MATERIAL_PAYOFF_AMOUNT_KEY := "amount"
 
