@@ -72,6 +72,20 @@ to rebuild.
   and 70 above reuse the score's existing thresholds.
 - Rung names on the Influence ladder are provisional.
 
+### The Horde: roaming has a top of its own
+
+Settling climbs to town, city and nation. The Influence ladder stopped at Herd people, so roaming led
+nowhere and every people would have had to settle in the end. Decided:
+
+- **Roaming can win the game.** It is not a phase every people must leave.
+- **The roaming equal of a city is the Horde** (working name, #1175): many roaming bands under one
+  leader, moving across a region with their herds. It is as hard to reach as a city and counts the
+  same for Peopling the world. One people can hold cities and Hordes at once.
+- **Above it sits a roaming nation** (#1176). Today's design needs at least one city to form a nation
+  (#879), which a people that only roams can never meet.
+
+How a Horde forms, how big it is, how it moves and what it gives are open, in those two issues.
+
 ### The victories: specialists and one balanced win
 
 | Victory | Kind | What it measures |
@@ -81,7 +95,7 @@ to rebuild.
 | **Military** | specialist | conquest: holding the other peoples' capitals |
 | **Economic** | specialist | a dominant share of trade (the manual's existing entry) |
 | **Scientific** | specialist | late Great Discoveries and an Ascension project (the manual's Ascension) |
-| **Peopling the world** | specialist | bands living well in more kinds of land than any other people's |
+| **Peopling the world** | specialist | cities or Hordes in a set share of the world's harshest kinds of land |
 | **Legacy** | balanced | being the most well-rounded: the weakest of culture, diplomacy, military, trade and knowledge |
 
 - **The manual's Hegemony was two victories.** Its "hold all opposing capitals" clause is the Military
@@ -92,9 +106,12 @@ to rebuild.
   learn. The weakest area is the score, so a huge army never hides having no culture. It is won by
   holding every area above a set share of the world for a number of turns. "Lead across the board",
   the earlier wording, could only be won by a runaway leader.
-- **Peopling the world rewards spreading out** (#1173). It counts the kinds of land a people lives
-  well in, not hexes, so it does not become painting the map. It gives roaming peoples their own way
-  to win.
+- **Peopling the world is mastery of the harshest land** (#1173). Living on fertile land is no
+  challenge, so only the harshest kinds of land count, and a people needs a set percentage of them.
+  A band is not enough: each needs a city there, or a Horde (below). A land stops counting when they
+  leave it. It is won by holding that percentage, and more of those lands than any other people, for
+  a number of turns. Every hex already has a living rating (Hospitable, Fair, Harsh, Hostile) from
+  its terrain and temperature, which says which land is harsh.
 - **Stewardship and Survival stay as the manual has them** until the crisis arc is designed; they are
   about the world's crises, not about a people.
 
@@ -150,8 +167,10 @@ use.
 - **Legacy's areas** (#1169): how Cultural and Diplomatic, measured people against people, become a
   share of the world; whether Peopling the world counts as an area; and whether the most well-rounded
   people takes a game that reaches a final turn with no winner.
-- **Peopling the world's terms** (#1173): what counts as a kind of land, what living well means and
-  for how long, and what stops a people winning by scattering tiny bands.
+- **Peopling the world's terms** (#1173): the percentage and the turns; whether every Harsh and
+  Hostile kind counts, rare ones included; what puts a city in a land; and whether a city can be fed
+  there or lives on food carried in.
+- **The Horde and the roaming nation** (#1175, #1176): all of their design beyond §The Horde.
 - **Which victories a default game enables.**
 
 ## Slices
@@ -165,7 +184,8 @@ The scores and ladders are filed under #831, the victories under #226.
    ladders read it.
 3. **The Heritage ladder** (#834) — the settlement stages gain a Heritage criterion; rungs 1 and 2
    bonuses.
-4. **The Influence ladder** (#835) — the rungs, their names, rungs 1 and 2 bonuses.
+4. **The Influence ladder** (#835) — the rungs, their names, rungs 1 and 2 bonuses. Above them, the
+   Horde (#1175), then the roaming nation (#1176).
 5. **Victory list rework** — retire Hegemony; the shared win detection and the relative measures
    (#228), then a slice per victory: Military (#1170), Economic (#1171), Scientific (#1172),
    Peopling the world (#1173) and, once the others have measures, Legacy (#1169).
