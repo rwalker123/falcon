@@ -1016,7 +1016,9 @@ fn stone(
         if b.rng.index(OUTCROP_EVERY) == 0 {
             let (x, y) = (0.4 + b.rng.jitter(0.16), -0.2 + b.rng.jitter(0.16));
             let kind = OUTCROPS[b.rng.index(OUTCROPS.len())];
-            b.prop(kind, x, y, OUTCROP_SIZE).fixed = true;
+            let rock = b.prop(kind, x, y, OUTCROP_SIZE);
+            // The only sign of stone for hexes around, so it shows as far out as the map is played.
+            (rock.fixed, rock.rank) = (true, Rank::Hero);
             b.mark(MarkKind::Stone, x, y - OUTCROP_SIZE, true);
         }
         return;
@@ -1792,7 +1794,12 @@ mod tests {
                 }),
                 ..hex()
             };
-            compose(&h, &atlas).props.len()
+            let seen_far_out = |p: &&Prop| p.rank == Rank::Hero;
+            compose(&h, &atlas)
+                .props
+                .iter()
+                .filter(seen_far_out)
+                .count()
         };
         const HEXES: i32 = 500;
         let shown = |capacity, workers| {

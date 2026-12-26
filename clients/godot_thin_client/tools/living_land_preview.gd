@@ -227,6 +227,9 @@ func _shoot_rocky() -> void:
 	for i in COST_FRAMES:
 		await get_tree().process_frame   # the crew and its rock come up over a second or so
 	await _shoot("living_board_rocky")
+	_look_at(Vector2(6.0, 13.0), 31.0)
+	await _settle()
+	await _shoot("living_board_rocky_far")
 	_map.display_snapshot(RUNG_FX.stamp_snapshot(_board_snapshot()))
 
 func _toggle(key: String, on: bool) -> void:
