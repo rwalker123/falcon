@@ -69,6 +69,9 @@ The backlog lives in **GitHub Issues + the Falcon Backlog project**:
 - `site/index.html` (the public landing page, deployed on merge by `.github/workflows/site.yml`)
   **repeats game facts**: the settlement stage thresholds, how some knowledge is learned, and how
   other peoples behave. When one of those changes, update the page in the same PR. No check catches it.
+  Its **pictures are copies too**. After changing how the map or knowledge screen looks, run
+  `scripts/site/refresh_shots.sh`; after changing the title painting, app icon, portraits, settlement
+  icons or Fraunces font, run `scripts/site/refresh_art.py`. Look at the result, then commit it.
 - When a PR **adds a command verb or snapshot data**, say what the rival AI does with it: one
   `AI: uses it — <how>` / `AI: no change — <why>` / `AI: #<issue>` line in the PR body. **CI
   enforces this** (`scripts/check_ai_coverage.sh`); what to weigh is in
