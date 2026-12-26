@@ -271,6 +271,36 @@ pub enum CommandPayload {
         faction: u32,
         other_faction: u32,
     },
+    /// **Tell another people to leave a source** (`docs/plan_warn_off.md` §2): over a standing link
+    /// the turn it is made, or by an envoy of `envoy_workers` hands. Proto field 115.
+    DemandLeave {
+        faction_id: u32,
+        band_id: Option<u64>,
+        /// The addressed band's `BandId` — a durable id, never an entity.
+        destination_band_id: u64,
+        source: DealingSource,
+        envoy_workers: Option<u32>,
+    },
+    /// **Offer to pay to stay on a source**: the sender is the payer, `pay` goods for `turns` turns.
+    /// Over a standing link or by an envoy. Proto field 116.
+    OfferStay {
+        faction_id: u32,
+        band_id: Option<u64>,
+        destination_band_id: u64,
+        source: DealingSource,
+        turns: u32,
+        pay: Vec<TradeCargoItem>,
+        envoy_workers: Option<u32>,
+    },
+    /// **Offer peace** to a people hostile to the sender's: over a standing link, or by an envoy
+    /// that may carry `give` goods. Proto field 117.
+    ProposePeace {
+        faction_id: u32,
+        band_id: Option<u64>,
+        destination_band_id: u64,
+        envoy_workers: Option<u32>,
+        give: Vec<TradeCargoItem>,
+    },
     AdjustCounterIntelBudget {
         faction: u32,
         reserve: Option<f32>,
@@ -1686,6 +1716,46 @@ pub enum DealingReply {
     CounterTerms {
         terms: TreatyTermsRequest,
     },
+    /// **Answer a demand or a stay offer with a pay-to-stay offer**: stay `turns` turns for `pay`.
+    CounterStay {
+        turns: u32,
+        pay: Vec<TradeCargoItem>,
+    },
+}
+
+/// **A source a demand or a stay offer names** (`docs/plan_warn_off.md` §1): a tile or a herd.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DealingSource {
+    Tile { x: u32, y: u32 },
+    Herd { id: String },
+}
+
+impl DealingSource {
+    fn to_proto(&self) -> pb::DealingSourceMsg {
+        match self {
+            DealingSource::Tile { x, y } => pb::DealingSourceMsg {
+                herd_id: None,
+                x: *x,
+                y: *y,
+            },
+            DealingSource::Herd { id } => pb::DealingSourceMsg {
+                herd_id: Some(id.clone()),
+                x: 0,
+                y: 0,
+            },
+        }
+    }
+
+    fn from_proto(source: Option<pb::DealingSourceMsg>) -> Self {
+        let source = source.unwrap_or_default();
+        match source.herd_id {
+            Some(id) => DealingSource::Herd { id },
+            None => DealingSource::Tile {
+                x: source.x,
+                y: source.y,
+            },
+        }
+    }
 }
 
 /// **One standing exchange as a command names it**: a shipment carrying `give` is paid `ask`.
@@ -2330,12 +2400,13 @@ impl CommandEnvelope {
                 dealing_id,
                 reply,
             } => {
-                let (answer, returned, give, ask, counter_terms) = match reply {
+                let (answer, returned, give, ask, counter_terms, stay) = match reply {
                     DealingReply::Accept { returned } => (
                         pb::DealingAnswerKind::Accept,
                         cargo_to_proto(returned),
                         Vec::new(),
                         Vec::new(),
+                        None,
                         None,
                     ),
                     DealingReply::Refuse => (
@@ -2344,12 +2415,14 @@ impl CommandEnvelope {
                         Vec::new(),
                         Vec::new(),
                         None,
+                        None,
                     ),
                     DealingReply::Counter { give, ask } => (
                         pb::DealingAnswerKind::Counter,
                         Vec::new(),
                         cargo_to_proto(give),
                         cargo_to_proto(ask),
+                        None,
                         None,
                     ),
                     DealingReply::CounterTerms { terms } => (
@@ -2358,7 +2431,20 @@ impl CommandEnvelope {
                         Vec::new(),
                         Vec::new(),
                         Some(terms_to_proto(terms)),
+                        None,
                     ),
+                    DealingReply::CounterStay { turns, pay } => (
+                        pb::DealingAnswerKind::Counter,
+                        Vec::new(),
+                        Vec::new(),
+                        Vec::new(),
+                        None,
+                        Some((*turns, cargo_to_proto(pay))),
+                    ),
+                };
+                let (counter_turns, pay) = match stay {
+                    Some((turns, pay)) => (Some(turns), pay),
+                    None => (None, Vec::new()),
                 };
                 pb::command_envelope::Command::AnswerDealing(pb::AnswerDealingCommand {
                     faction: *faction,
@@ -2368,6 +2454,8 @@ impl CommandEnvelope {
                     give,
                     ask,
                     counter_terms,
+                    counter_turns,
+                    pay,
                 })
             }
             CommandPayload::ProposeTrade {
@@ -2415,6 +2503,49 @@ impl CommandEnvelope {
             } => pb::command_envelope::Command::EndTreaty(pb::EndTreatyCommand {
                 faction: *faction,
                 other_faction: *other_faction,
+            }),
+            CommandPayload::DemandLeave {
+                faction_id,
+                band_id,
+                destination_band_id,
+                source,
+                envoy_workers,
+            } => pb::command_envelope::Command::DemandLeave(pb::DemandLeaveCommand {
+                faction_id: *faction_id,
+                band_id: *band_id,
+                destination_band_id: *destination_band_id,
+                source: Some(source.to_proto()),
+                envoy_workers: *envoy_workers,
+            }),
+            CommandPayload::OfferStay {
+                faction_id,
+                band_id,
+                destination_band_id,
+                source,
+                turns,
+                pay,
+                envoy_workers,
+            } => pb::command_envelope::Command::OfferStay(pb::OfferStayCommand {
+                faction_id: *faction_id,
+                band_id: *band_id,
+                destination_band_id: *destination_band_id,
+                source: Some(source.to_proto()),
+                turns: *turns,
+                pay: cargo_to_proto(pay),
+                envoy_workers: *envoy_workers,
+            }),
+            CommandPayload::ProposePeace {
+                faction_id,
+                band_id,
+                destination_band_id,
+                envoy_workers,
+                give,
+            } => pb::command_envelope::Command::ProposePeace(pb::ProposePeaceCommand {
+                faction_id: *faction_id,
+                band_id: *band_id,
+                destination_band_id: *destination_band_id,
+                envoy_workers: *envoy_workers,
+                give: cargo_to_proto(give),
             }),
             CommandPayload::AdjustCounterIntelBudget {
                 faction,
@@ -3522,15 +3653,21 @@ impl CommandEnvelope {
                         returned: cargo_from_proto(cmd.returned),
                     },
                     Ok(pb::DealingAnswerKind::Refuse) => DealingReply::Refuse,
-                    Ok(pb::DealingAnswerKind::Counter) => match cmd.counter_terms {
-                        Some(terms) => DealingReply::CounterTerms {
-                            terms: terms_from_proto(Some(terms)),
-                        },
-                        None => DealingReply::Counter {
-                            give: cargo_from_proto(cmd.give),
-                            ask: cargo_from_proto(cmd.ask),
-                        },
-                    },
+                    Ok(pb::DealingAnswerKind::Counter) => {
+                        match (cmd.counter_terms, cmd.counter_turns) {
+                            (_, Some(turns)) => DealingReply::CounterStay {
+                                turns,
+                                pay: cargo_from_proto(cmd.pay),
+                            },
+                            (Some(terms), None) => DealingReply::CounterTerms {
+                                terms: terms_from_proto(Some(terms)),
+                            },
+                            (None, None) => DealingReply::Counter {
+                                give: cargo_from_proto(cmd.give),
+                                ask: cargo_from_proto(cmd.ask),
+                            },
+                        }
+                    }
                     _ => {
                         return Err(CommandDecodeError::InvalidEnum {
                             field: "AnswerDealingCommand.answer",
@@ -3568,6 +3705,29 @@ impl CommandEnvelope {
             pb::command_envelope::Command::EndTreaty(cmd) => CommandPayload::EndTreaty {
                 faction: cmd.faction,
                 other_faction: cmd.other_faction,
+            },
+            pb::command_envelope::Command::DemandLeave(cmd) => CommandPayload::DemandLeave {
+                faction_id: cmd.faction_id,
+                band_id: cmd.band_id,
+                destination_band_id: cmd.destination_band_id,
+                source: DealingSource::from_proto(cmd.source),
+                envoy_workers: cmd.envoy_workers,
+            },
+            pb::command_envelope::Command::OfferStay(cmd) => CommandPayload::OfferStay {
+                faction_id: cmd.faction_id,
+                band_id: cmd.band_id,
+                destination_band_id: cmd.destination_band_id,
+                source: DealingSource::from_proto(cmd.source),
+                turns: cmd.turns,
+                pay: cargo_from_proto(cmd.pay),
+                envoy_workers: cmd.envoy_workers,
+            },
+            pb::command_envelope::Command::ProposePeace(cmd) => CommandPayload::ProposePeace {
+                faction_id: cmd.faction_id,
+                band_id: cmd.band_id,
+                destination_band_id: cmd.destination_band_id,
+                envoy_workers: cmd.envoy_workers,
+                give: cargo_from_proto(cmd.give),
             },
             pb::command_envelope::Command::AdjustCounterIntelBudget(cmd) => {
                 CommandPayload::AdjustCounterIntelBudget {
@@ -5654,6 +5814,69 @@ mod tests {
                 faction: 1,
                 dealing_id: 9,
                 reply: DealingReply::CounterTerms { terms },
+            },
+        ] {
+            let envelope = CommandEnvelope {
+                payload: payload.clone(),
+                correlation_id: None,
+            };
+            let bytes = envelope.encode_to_vec().expect("encode");
+            assert_eq!(
+                CommandEnvelope::decode(&bytes).expect("decode").payload,
+                payload
+            );
+        }
+    }
+
+    /// **The warn-off verbs survive the envelope**: both kinds of source, an envoy's party size, a
+    /// stay offer's turns and goods, peace with goods, and the pay-to-stay counter.
+    #[test]
+    fn the_warn_off_verbs_round_trip_through_the_envelope() {
+        let goods = vec![TradeCargoItem {
+            id: FOOD_CARGO_KEY.to_string(),
+            is_material: false,
+            amount: 4.0,
+        }];
+        for payload in [
+            CommandPayload::DemandLeave {
+                faction_id: 0,
+                band_id: Some(7),
+                destination_band_id: 12,
+                source: DealingSource::Tile { x: 3, y: 4 },
+                envoy_workers: None,
+            },
+            CommandPayload::DemandLeave {
+                faction_id: 0,
+                band_id: None,
+                destination_band_id: 12,
+                source: DealingSource::Herd {
+                    id: "herd-1".to_string(),
+                },
+                envoy_workers: Some(2),
+            },
+            CommandPayload::OfferStay {
+                faction_id: 1,
+                band_id: Some(8),
+                destination_band_id: 3,
+                source: DealingSource::Tile { x: 0, y: 0 },
+                turns: 20,
+                pay: goods.clone(),
+                envoy_workers: Some(2),
+            },
+            CommandPayload::ProposePeace {
+                faction_id: 1,
+                band_id: Some(8),
+                destination_band_id: 3,
+                envoy_workers: Some(2),
+                give: goods.clone(),
+            },
+            CommandPayload::AnswerDealing {
+                faction: 1,
+                dealing_id: 9,
+                reply: DealingReply::CounterStay {
+                    turns: 12,
+                    pay: goods,
+                },
             },
         ] {
             let envelope = CommandEnvelope {

@@ -391,8 +391,8 @@ fn while_hostile_trades_and_treaties_are_refused_with_a_reason() {
         &[food_line()],
         &[],
     );
-    let reason = trade.expect_err("a trade is refused at war");
-    assert!(reason.contains("at war"), "{reason}");
+    let reason = trade.expect_err("a trade is refused while hostile");
+    assert!(reason.contains("hostile"), "{reason}");
     let treaty = propose_treaty(
         &mut rig.app.world,
         PLAYER,
@@ -404,8 +404,8 @@ fn while_hostile_trades_and_treaties_are_refused_with_a_reason() {
             bundles: Vec::new(),
         },
     );
-    let reason = treaty.expect_err("a treaty is refused at war");
-    assert!(reason.contains("at war"), "{reason}");
+    let reason = treaty.expect_err("a treaty is refused while hostile");
+    assert!(reason.contains("hostile"), "{reason}");
     assert!(core_sim::refusal_while_hostile(&rig.app.world, PLAYER, RIVAL).is_some());
     assert!(core_sim::refusal_while_hostile(&rig.app.world, PLAYER, FactionId(5)).is_none());
 }
@@ -741,4 +741,125 @@ fn an_offer_party_that_arrives_at_a_hostile_people_goes_home_and_posts_nothing()
         }
     }
     assert!(turned_home, "the party walks home on arrival");
+}
+
+// ---- Part A: the turn a camp attack settles, and parties meeting hostility ----------------------
+
+#[test]
+fn a_camp_attack_opens_hostility_the_turn_it_lands_and_charges_goodwill_once() {
+    let mut rig = rig();
+    let cost = rig
+        .app
+        .world
+        .resource::<DiplomacyConfigHandle>()
+        .get()
+        .goodwill
+        .attack;
+    apply_war_party(
+        &mut rig.app.world,
+        PLAYER,
+        rig.home_id.0,
+        RAIDERS,
+        rig.rival_id.0,
+        0,
+        Some(FIELD_FOOD),
+    )
+    .expect("the war party goes out");
+    let mut opened = None;
+    for _ in 0..BATTLE_TURNS {
+        run_turn(&mut rig.app);
+        if hostile(&rig.app) {
+            opened = Some(rig.app.world.resource::<SimulationTick>().0);
+            break;
+        }
+    }
+    let opened = opened.expect("the first blow opens hostility the turn it lands");
+    let charged = attacked(&rig.app, RIVAL, PLAYER);
+    assert!(
+        (charged + cost).abs() < cost * 0.5,
+        "charged on the opening turn {opened}, got {charged}"
+    );
+    for _ in 0..3 {
+        run_turn(&mut rig.app);
+    }
+    assert!(attacked(&rig.app, RIVAL, PLAYER) >= charged - cost * 0.1);
+    assert!(
+        attacked(&rig.app, RIVAL, PLAYER) > -cost * 1.5,
+        "once, not per turn"
+    );
+}
+
+fn peoples_word(app: &App) -> (core_sim::word::WordEntry, core_sim::word::WordEntry) {
+    let word = app.world.resource::<core_sim::word::PeoplesWord>();
+    (word.get(PLAYER, RIVAL), word.get(RIVAL, PLAYER))
+}
+
+#[test]
+fn an_offer_party_arriving_at_a_friendly_camp_posts_but_a_hostile_one_goes_home_with_its_cargo() {
+    // Control: the same arrival, not hostile, posts the offer.
+    let mut rig = rig();
+    launch_offer(&mut rig);
+    let mut posted = false;
+    for _ in 0..BATTLE_TURNS {
+        run_turn(&mut rig.app);
+        if !rig.app.world.resource::<PendingDealings>().is_empty() {
+            posted = true;
+            break;
+        }
+    }
+    assert!(
+        posted,
+        "a party arriving at a camp that is not hostile posts"
+    );
+
+    // Hostile: it goes home and nothing is posted.
+    let mut rig = rig_();
+    let party = launch_offer(&mut rig);
+    rig.app
+        .world
+        .get_mut::<core_sim::Expedition>(party)
+        .unwrap()
+        .cargo
+        .add_food("dry", scalar_from_f32(5.0));
+    open(&mut rig.app, None, HostilityCause::Field);
+    let before = peoples_word(&rig.app);
+    for _ in 0..BATTLE_TURNS {
+        run_turn(&mut rig.app);
+        assert!(rig.app.world.resource::<PendingDealings>().is_empty());
+    }
+    assert_eq!(peoples_word(&rig.app).0.unpaid, before.0.unpaid);
+}
+
+fn rig_() -> Rig {
+    rig()
+}
+
+#[test]
+fn an_agreed_trade_already_walking_when_hostility_opens_costs_neither_word() {
+    let mut rig = rig();
+    let party = launch_offer(&mut rig);
+    {
+        let mut expedition = rig
+            .app
+            .world
+            .get_mut::<core_sim::Expedition>(party)
+            .unwrap();
+        expedition.cargo.add_food("dry", scalar_from_f32(5.0));
+        if let core_sim::ExpeditionMission::Trade { terms, .. } = &mut expedition.mission {
+            *terms = core_sim::ShipmentTerms::Agreed {
+                agreed_return: core_sim::GoodsLines::default(),
+                dealing: core_sim::DealingId(1),
+            };
+        }
+    }
+    open(&mut rig.app, None, HostilityCause::Field);
+    let before = peoples_word(&rig.app);
+    for _ in 0..BATTLE_TURNS {
+        run_turn(&mut rig.app);
+    }
+    let after = peoples_word(&rig.app);
+    assert_eq!(after.0.unpaid, before.0.unpaid);
+    assert_eq!(after.1.unpaid, before.1.unpaid);
+    assert_eq!(after.0.broken, before.0.broken);
+    assert_eq!(after.1.broken, before.1.broken);
 }

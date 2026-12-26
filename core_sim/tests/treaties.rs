@@ -1185,7 +1185,7 @@ fn launch_envoy(scene: &mut Scene, terms: TreatyTerms) -> Entity {
                     destination_faction: RECEIVER_PEOPLE,
                     destination_name: String::new(),
                     terms: ShipmentTerms::Envoy {
-                        proposed: terms,
+                        errand: core_sim::EnvoyErrand::Treaty(terms),
                         outcome: None,
                     },
                 },

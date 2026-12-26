@@ -20,7 +20,7 @@ pub use commands::{
 pub use commands::{
     BandOrderAction, BandOrderRow, BundleRequest, CancelScope, CityOrderAction, CommandDecodeError,
     CommandEncodeError, CommandEnvelope, CommandPayload, ConfigOverrideKind, DealingReply,
-    OrdersDirective, ReloadConfigKind, SecurityPolicyKind, StartingKitAllocation,
+    DealingSource, OrdersDirective, ReloadConfigKind, SecurityPolicyKind, StartingKitAllocation,
     StartingMaterialAllocation, StrangersKind, TradeCargoItem, TreatyTermsRequest,
     TribeOrderAction, UnitOrderAction, FODDER_CARGO_KEY, FOOD_CARGO_KEY, MAX_PROTO_FRAME,
 };

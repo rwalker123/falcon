@@ -50,7 +50,7 @@ espionage tooling, `scout`, `follow_herd` and `forage`.
 
 | Area | Verbs |
 |---|---|
-| Diplomacy | `propose_treaty`, `send_envoy`, `end_treaty`, `propose_trade`, `send_trade_expedition`, `set_hospitality`, `set_accept_own_gifts` |
+| Diplomacy | `propose_treaty`, `send_envoy`, `end_treaty`, `demand_leave`, `offer_stay`, `propose_peace`, `propose_trade`, `send_trade_expedition`, `set_hospitality`, `set_accept_own_gifts` |
 | Tribe and city | `tribe_work`, `tribe_levy`, `tribe_scout`, `tribe_proposal`, `city_focus`, `city_join` |
 | Battle | `warrior_settings`, `battle_order`, `unit_orders`, `unit_new`, `unit_disband`, `unit_move` |
 | Herds and land | `extend_pen`, `set_herd_output`, `abandon`, `abandon_working`, `unqueue`, `upkeep_mode` |

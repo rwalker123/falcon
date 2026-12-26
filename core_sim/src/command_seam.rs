@@ -661,6 +661,11 @@ fn apply_deposit_verb(
             format!("'{verb}' is not a build verb this ladder knows."),
         ));
     };
+    if let Some(source) =
+        BuildSource::of(&target).and_then(|s| crate::warn_off::SourceRef::of_build(&s))
+    {
+        crate::warn_dealings::break_promise_if_any(world, faction, &source);
+    }
     let declared =
         queue_build_on_working_bands(world, faction, &target, BuildJob::Climb(declared_rung));
     if declared == 0 {
@@ -861,6 +866,11 @@ pub fn apply_build_rung(
             }
         },
     );
+    if let Some(source) =
+        BuildSource::of(&target).and_then(|s| crate::warn_off::SourceRef::of_build(&s))
+    {
+        crate::warn_dealings::break_promise_if_any(world, faction, &source);
+    }
     let switched =
         queue_build_on_working_bands(world, faction, &target, BuildJob::Climb(rung.rung_id()));
     if switched == 0 {

@@ -1222,6 +1222,13 @@ pub fn apply_assign_labor(
             .place(*held_by, *branch, &ladder);
     }
 
+    // **A PLAYER ORDER THAT WORKS A SOURCE BREAKS A PROMISE TO LEAVE IT** (`docs/plan_warn_off.md`
+    // §2): staffing a row on it, or ordering the row at all (a staffed row works with no hands).
+    if workers > 0 || target.is_staffed() {
+        if let Some(source) = crate::warn_off::SourceRef::of_target(&target) {
+            crate::warn_dealings::break_promise_if_any(world, faction, &source);
+        }
+    }
     let kind_label = target.kind();
     // **AN OFF-SITE CREW IS A SOWING CREW**: the root rung's rule refuses the ground and the placing
     // rung admits it, so the crew exists to raise the farm - the sow is declared with it.

@@ -119,6 +119,50 @@ message AnswerDealingCommand {
   // The counter's FULL proposed terms; meaningful on COUNTER of a TREATY PROPOSAL only (a treaty
   // proposal carries terms, not legs, so give/ask stay empty there).
   optional TreatyTermsMsg counter_terms = 7;
+  // A PAY-TO-STAY COUNTER (docs/plan_warn_off.md section 2), on a demand or a stay offer: `counter_turns`
+  // present means COUNTER carries `counter_turns` turns for `pay` goods.
+  optional uint32 counter_turns = 8;
+  repeated TradeCargoItem pay = 9;
+}
+
+// A SOURCE A DEMAND OR A STAY OFFER NAMES (docs/plan_warn_off.md section 1): a herd by id when
+// `herd_id` is set, else the tile (`x`, `y`).
+message DealingSourceMsg {
+  optional string herd_id = 1;
+  uint32 x = 2;
+  uint32 y = 3;
+}
+
+// TELL ANOTHER PEOPLE TO LEAVE A SOURCE (docs/plan_warn_off.md section 2): over a standing link the
+// turn it is made, or with an envoy of `envoy_workers` hands when set. Fails closed.
+message DemandLeaveCommand {
+  uint32 faction_id = 1;
+  optional uint64 band_id = 2;
+  uint64 destination_band_id = 3;
+  DealingSourceMsg source = 4;
+  optional uint32 envoy_workers = 5;
+}
+
+// OFFER TO PAY TO STAY ON A SOURCE (docs/plan_warn_off.md section 2): the sender is the payer; `pay`
+// goods for `turns` turns. Over a standing link or with an envoy.
+message OfferStayCommand {
+  uint32 faction_id = 1;
+  optional uint64 band_id = 2;
+  uint64 destination_band_id = 3;
+  DealingSourceMsg source = 4;
+  uint32 turns = 5;
+  repeated TradeCargoItem pay = 6;
+  optional uint32 envoy_workers = 7;
+}
+
+// OFFER PEACE TO A PEOPLE HOSTILE TO THE SENDER'S (docs/plan_warn_off.md section 4): over a standing
+// link, or with an envoy of `envoy_workers` hands, which may carry `give` goods (envoy only).
+message ProposePeaceCommand {
+  uint32 faction_id = 1;
+  optional uint64 band_id = 2;
+  uint64 destination_band_id = 3;
+  optional uint32 envoy_workers = 4;
+  repeated TradeCargoItem give = 5;
 }
 
 // ONE STANDING EXCHANGE of an agreed trade (docs/plan_early_diplomacy.md §3): a shipment carrying
@@ -2189,5 +2233,9 @@ message CommandEnvelope {
     SupplyNotNowCommand supply_not_now = 112;
     SupplyAnswerForMeCommand supply_answer_for_me = 113;
     BandGoalCommand band_goal = 114;
+    // 114 is held by `band_goal`, so warn-off's three verbs (issue #844) take 115-117 (append-only).
+    DemandLeaveCommand demand_leave = 115;
+    OfferStayCommand offer_stay = 116;
+    ProposePeaceCommand propose_peace = 117;
   }
 }

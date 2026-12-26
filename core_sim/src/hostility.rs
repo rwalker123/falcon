@@ -124,7 +124,7 @@ impl Hostilities {
     }
 }
 
-/// **Has the leader who started this war gone?** A hostility with no war leader never had one to
+/// **Has the leader who started this hostility gone?** A hostility with no war leader never had one to
 /// outlive, so it is gone. No leader dies yet, so a hostility that has a war leader never reads as
 /// gone; ageing and succession (#956) supply the answer for that case and replace this body.
 pub fn war_leader_is_gone(hostility: &Hostility) -> bool {
@@ -133,7 +133,7 @@ pub fn war_leader_is_gone(hostility: &Hostility) -> bool {
 
 /// The refusal text for a dealing proposed between two hostile peoples.
 pub const HOSTILE_REFUSAL: &str =
-    "your peoples are at war; only a gift or an offer of peace will be heard.";
+    "your peoples are hostile; only a gift or an offer of peace will be heard.";
 
 /// **The reason a dealing between these two peoples is refused for hostility**, `None` when it may
 /// go on. Gifts and peace never call it.
@@ -189,6 +189,9 @@ pub fn open_hostility(
     let already = world
         .resource_mut::<Hostilities>()
         .touch(attacker, victim, tick);
+    // A fresh attack withdraws an offer of peace that waits; hostility never withdraws one
+    // otherwise (`dealings::withdraw_between` leaves peace alone).
+    crate::warn_dealings::withdraw_peace_between(world, attacker, victim);
     if already {
         return;
     }
@@ -236,9 +239,15 @@ pub fn open_hostility(
     let mut log = world.resource_mut::<CommandEventLog>();
     for (told, other) in [(attacker, victim), (victim, attacker)] {
         let label = if told == attacker {
-            format!("You are now at war with Faction {}", other.0)
+            format!(
+                "You have attacked Faction {}: your peoples are now hostile",
+                other.0
+            )
         } else {
-            format!("Faction {} has attacked you: you are at war", other.0)
+            format!(
+                "Faction {} has attacked you: your peoples are now hostile",
+                other.0
+            )
         };
         push_line(
             &mut log,
@@ -277,7 +286,7 @@ fn end_lines(world: &mut World, tick: u64, a: FactionId, b: FactionId, status: &
         let label = if status == "peace" {
             format!("You are at peace with Faction {}", other.0)
         } else {
-            format!("The war with Faction {} has cooled", other.0)
+            format!("Your people and Faction {} are no longer hostile", other.0)
         };
         push_line(
             &mut log,
@@ -502,6 +511,8 @@ pub fn open_hostilities_from_skirmishes(world: &mut World) {
 /// - A refused demand is dropped when the refuser no longer works anything on the source.
 /// - A promise is dropped when its herd is gone.
 /// - A running stay contract past its end turn is removed, told to both.
+/// - A contract awaiting payment whose party is lost, recalled or never arrives is voided and the
+///   payer's word drops as an unpaid trade does.
 pub fn advance_warn_off(world: &mut World) {
     let tick = world.resource::<SimulationTick>().0;
     let cool_turns = u64::from(world.get_resource::<DiplomacyConfigHandle>().map_or_else(
@@ -541,6 +552,8 @@ pub fn advance_warn_off(world: &mut World) {
     for id in extinct_contracts {
         world.resource_mut::<StayContracts>().remove(id);
     }
+    // A payment party that is lost, recalled or never arrives voids its contract.
+    crate::warn_dealings::void_lost_payments(world);
     // A demand stands only while the refuser still works the source.
     let demands: Vec<(FactionId, FactionId, SourceRef)> = world
         .resource::<RefusedDemands>()

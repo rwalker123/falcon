@@ -40,7 +40,7 @@ const NO_ROAD_CLEARS_FLOOR: u32 = u32::MAX;
 /// moment it was written.
 const MIN_TRADE_HISTORY_LEN: u32 = 1;
 /// A stay contract of no turns would end the turn it began.
-const MIN_STAY_TURNS: u32 = 1;
+pub const MIN_STAY_TURNS: u32 = 1;
 /// A hostility that cools after no turns would end the turn it began.
 const MIN_COOL_TURNS: u32 = 1;
 /// Goodwill runs `-1..=+1`; the word cuts are measured on that scale.

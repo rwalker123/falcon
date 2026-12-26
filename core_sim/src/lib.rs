@@ -159,6 +159,7 @@ mod visibility;
 mod visibility_config;
 mod visibility_systems;
 pub mod war;
+pub mod warn_dealings;
 pub mod warn_off;
 mod wellbeing_config;
 pub mod word;
@@ -420,6 +421,11 @@ pub use trade_history::{
 pub use treaties::{
     credit_treaty_goodwill, dissolve_extinct_peoples, end_treaty, match_bundles, BreachCost,
     Bundle, BundleMatch, EnvoyOutcome, Treaties, Treaty, TreatyTerms, NO_TREATIES,
+};
+pub use warn_dealings::{
+    apply_leave, break_promise_if_any, fail_stay_payment, gate_demand, gate_peace, gate_stay_offer,
+    post_arrived_envoys, register_stay_payment, send_demand, send_peace, send_stay_offer,
+    EnvoyErrand, StayLaunch, StayTerms, WarnProposal, WarnTerms, NOBODY_THERE,
 };
 pub use warn_off::{
     works_source, LeavePromises, RefusedDemands, SourceRef, StayContract, StayContracts, StayState,
@@ -1703,7 +1709,10 @@ pub fn build_headless_app() -> App {
                 systems::advance_expeditions.after(war::advance_war),
                 // Pending dealings: an offer `advance_expeditions` just posted is judged against
                 // its deadline and its waiting party in the same turn; silence is a refusal.
-                dealings::advance_dealings.after(systems::advance_expeditions),
+                // An envoy that arrived to demand, offer a stay or ask for peace posts its errand
+                // between the two, after rechecking what it was sent about.
+                warn_dealings::post_arrived_envoys.after(systems::advance_expeditions),
+                dealings::advance_dealings.after(warn_dealings::post_arrived_envoys),
                 // **A stationed party's standing in a foreign host's camp raises the host people's
                 // opinion of its own.** It reads every party's phase (settled by
                 // `advance_expeditions`) and `PopulationCohort`, which the rest of the stage

@@ -31,6 +31,40 @@ impl SourceRef {
             y: tile.y,
         }
     }
+
+    /// The source a labor row works: its tile, or the herd it hunts. `None` for a band-wide role,
+    /// a road or a band improvement, which are not sources a demand can name.
+    pub fn of_target(target: &LaborTarget) -> Option<Self> {
+        match target {
+            LaborTarget::Forage { tile, .. }
+            | LaborTarget::Extract { tile, .. }
+            | LaborTarget::Tile { tile, .. } => Some(Self::tile(*tile)),
+            LaborTarget::Hunt { fauna_id, .. } => Some(Self::Herd {
+                id: fauna_id.clone(),
+            }),
+            _ => None,
+        }
+    }
+
+    /// The source a declared build raises: its tile, or the herd it tames. A road is no source.
+    pub fn of_build(source: &crate::components::BuildSource) -> Option<Self> {
+        use crate::components::BuildSource;
+        match source {
+            BuildSource::Patch(tile)
+            | BuildSource::Deposit { tile, .. }
+            | BuildSource::Tile { tile, .. } => Some(Self::tile(*tile)),
+            BuildSource::Herd(id) => Some(Self::Herd { id: id.clone() }),
+            BuildSource::Road(_) | BuildSource::Band { .. } => None,
+        }
+    }
+
+    /// The source as a phrase for a feed line.
+    pub fn describe(&self) -> String {
+        match self {
+            Self::Tile { x, y } => format!("tile ({x}, {y})"),
+            Self::Herd { id } => format!("herd {id}"),
+        }
+    }
 }
 
 /// **Does `faction` work `source`?** The one answer every reader of "works a source" asks.
@@ -76,8 +110,13 @@ pub fn owns_source(world: &World, faction: FactionId, source: &SourceRef) -> boo
                 .get_resource::<ForageRegistry>()
                 .and_then(|registry| registry.patches.get(&tile))
                 .is_some_and(|patch| patch.owner == Some(faction));
-            let improved =
-                world
+            // A tile improvement's faction is not optional, so one a people promised to leave stays
+            // its own on paper but no longer counts as that people working the tile.
+            let promised = world
+                .get_resource::<LeavePromises>()
+                .is_some_and(|promises| promises.promised_by(faction, source));
+            let improved = !promised
+                && world
                     .get_resource::<TileImprovementRegistry>()
                     .is_some_and(|registry| {
                         registry
@@ -254,11 +293,35 @@ impl StayContracts {
         self.items.is_empty()
     }
 
-    /// Whether a contract on `source` between these two peoples stands in any state.
-    pub fn covers(&self, a: FactionId, b: FactionId, source: &SourceRef) -> bool {
+    /// Whether a contract binds `demander` to leave `payer` alone on `source`, in any state. A
+    /// contract binds the demander toward the payer only: the payer may still demand of the demander.
+    pub fn covers(&self, demander: FactionId, payer: FactionId, source: &SourceRef) -> bool {
+        self.items.values().any(|contract| {
+            contract.demander == demander && contract.payer == payer && contract.source == *source
+        })
+    }
+
+    /// The id of the running contract of this payer, demander and source, when one stands.
+    pub fn running_between(
+        &self,
+        payer: FactionId,
+        demander: FactionId,
+        source: &SourceRef,
+    ) -> Option<u64> {
         self.items
-            .values()
-            .any(|contract| contract.between(a, b) && contract.source == *source)
+            .iter()
+            .find(|(_, contract)| {
+                contract.payer == payer
+                    && contract.demander == demander
+                    && contract.source == *source
+                    && matches!(contract.state, StayState::Running { .. })
+            })
+            .map(|(id, _)| *id)
+    }
+
+    /// The id the next added contract will take.
+    pub fn next_id(&self) -> u64 {
+        self.next_id
     }
 
     /// Remove every contract between two peoples; returns what was removed.

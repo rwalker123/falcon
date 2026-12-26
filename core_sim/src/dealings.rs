@@ -86,6 +86,16 @@ pub enum DealingKind {
     /// stands in the receiver's camp until the sender answers, and nothing has moved. Not a standing-link
     /// dealing: the party standing in the camp carries it.
     Reply,
+    /// **A demand to leave a source** (`docs/plan_warn_off.md` §2): "take your workers off this
+    /// tile or herd", addressed to the people working it. Answered by leaving, a pay-to-stay
+    /// counter, or a refusal; silence is a refusal.
+    Demand,
+    /// **A pay-to-stay offer**: "I pay these goods to be left alone on this source for this many
+    /// turns", unasked or as the answer to a demand.
+    StayOffer,
+    /// **An offer of peace** between two hostile peoples. An envoy may carry goods that are handed
+    /// over when it is accepted.
+    Peace,
 }
 
 impl DealingKind {
@@ -97,7 +107,19 @@ impl DealingKind {
             DealingKind::Counter => "counter",
             DealingKind::TreatyProposal => "treaty_proposal",
             DealingKind::Reply => "reply",
+            DealingKind::Demand => "demand",
+            DealingKind::StayOffer => "stay_offer",
+            DealingKind::Peace => "peace",
         }
+    }
+
+    /// Is this a warn-off dealing (a demand, a stay offer or peace)? It carries
+    /// [`Dealing::warn`] and travels like a treaty proposal.
+    pub fn is_warn(self) -> bool {
+        matches!(
+            self,
+            DealingKind::Demand | DealingKind::StayOffer | DealingKind::Peace
+        )
     }
 
     /// Is this a treaty proposal?
@@ -323,6 +345,9 @@ pub struct Dealing {
     pub agreement: Option<Agreement>,
     /// **The terms and the carrier**, for a treaty proposal; `None` for every other kind.
     pub treaty: Option<TreatyProposal>,
+    /// **The terms and the carrier**, for a demand, a stay offer or peace; `None` for every other
+    /// kind.
+    pub warn: Option<crate::warn_dealings::WarnProposal>,
     pub posted_turn: u64,
     /// `posted_turn + offer_wait_turns`: the first resolve at which silence refuses it.
     pub expires_turn: u64,
@@ -450,7 +475,7 @@ pub fn manifest(store: &LocalStore) -> Vec<String> {
     lines
 }
 
-fn band_label(band: BandId) -> String {
+pub(crate) fn band_label(band: BandId) -> String {
     format!("band {}", band.0)
 }
 
@@ -646,7 +671,7 @@ pub fn trade_history_cap(config: Option<&crate::diplomacy_config::DiplomacyConfi
 /// trade. A dealing that names legs (a proposal, a counter, a reply) states them from its agreement;
 /// an offer states its cargo manifest and what was asked.
 pub fn trade_facts_of(dealing: &Dealing, turn: u64) -> Option<TradeFacts> {
-    if dealing.kind.is_treaty() {
+    if dealing.kind.is_treaty() || dealing.kind.is_warn() {
         return None;
     }
     Some(match &dealing.agreement {
@@ -983,6 +1008,11 @@ pub enum DealingAnswer {
     CounterTerms {
         terms: sim_runtime::TreatyTermsRequest,
     },
+    /// **Answer a demand or a stay offer with a pay-to-stay offer**: stay `turns` turns for `pay`.
+    CounterStay {
+        turns: u32,
+        pay: Vec<TradeCargoItem>,
+    },
 }
 
 /// What a successful answer did, for the caller's log line.
@@ -1005,10 +1035,13 @@ pub struct AnswerReport {
     /// Why an accepted proposal could not go ahead (the shipper could not honour its leg). The
     /// dealing is closed and nothing moved.
     pub failed: Option<String>,
+    /// **The payment party to send**, when an accepted stay offer leaves the payer's band to walk
+    /// the goods to the demander's. The launch lives in the server binary; it reads this.
+    pub stay_launch: Option<crate::warn_dealings::StayLaunch>,
 }
 
 impl AnswerReport {
-    fn bare(id: DealingId, kind: DealingKind, accepted: bool) -> Self {
+    pub(crate) fn bare(id: DealingId, kind: DealingKind, accepted: bool) -> Self {
         Self {
             id,
             kind,
@@ -1018,6 +1051,7 @@ impl AnswerReport {
             counter: None,
             reply: None,
             failed: None,
+            stay_launch: None,
         }
     }
 }
@@ -1025,7 +1059,7 @@ impl AnswerReport {
 const VERB: &str = "answer_dealing";
 const PROPOSE_VERB: &str = "propose_trade";
 
-fn resident_band_entity(world: &mut World, band: BandId) -> Option<Entity> {
+pub(crate) fn resident_band_entity(world: &mut World, band: BandId) -> Option<Entity> {
     let mut query = world.query_filtered::<(Entity, &BandId), With<ResidentBand>>();
     query
         .iter(world)
@@ -1033,7 +1067,7 @@ fn resident_band_entity(world: &mut World, band: BandId) -> Option<Entity> {
         .map(|(entity, _)| entity)
 }
 
-fn party_entity(world: &mut World, party: BandId) -> Option<Entity> {
+pub(crate) fn party_entity(world: &mut World, party: BandId) -> Option<Entity> {
     let mut query = world.query_filtered::<(Entity, &BandId), With<Expedition>>();
     query
         .iter(world)
@@ -1041,7 +1075,7 @@ fn party_entity(world: &mut World, party: BandId) -> Option<Entity> {
         .map(|(entity, _)| entity)
 }
 
-/// **Refuse a dealing that a war between the two peoples forbids** (an offer, a trade or treaty
+/// **Refuse a dealing that hostility between the two peoples forbids** (an offer, a trade or treaty
 /// proposal, an envoy). A gift and a peace never ask. Names the verb, as every gate here does.
 pub fn check_not_hostile(
     world: &World,
@@ -1056,7 +1090,7 @@ pub fn check_not_hostile(
 }
 
 /// `offers.offer_wait_turns` — the installed config's, else the builtin's.
-fn offer_wait_turns(world: &World) -> u32 {
+pub(crate) fn offer_wait_turns(world: &World) -> u32 {
     match world.get_resource::<crate::diplomacy_config::DiplomacyConfigHandle>() {
         Some(handle) => handle.get().offers.offer_wait_turns,
         None => {
@@ -1082,7 +1116,7 @@ fn per_load(world: &World) -> f32 {
 /// **A people that agreed to pay for goods could not pay when payment fell due**: `word.unpaid_trade`
 /// off `shipper`'s word of `short`, learned by both peoples at once; goodwill does not move.
 /// Same-people dealings never count.
-fn record_unpaid_shipment(world: &mut World, shipper: FactionId, short: FactionId, tick: u64) {
+pub fn record_unpaid_shipment(world: &mut World, shipper: FactionId, short: FactionId, tick: u64) {
     let amount = world
         .get_resource::<crate::diplomacy_config::DiplomacyConfigHandle>()
         .map(|handle| handle.get().word.unpaid_trade)
@@ -1221,7 +1255,7 @@ pub fn check_destination(
 
 /// The materials table a load is priced with — the live handle, or the builtin in a hand-rolled
 /// test `World` that never installed one.
-fn materials_of(world: &World) -> std::sync::Arc<MaterialsConfig> {
+pub(crate) fn materials_of(world: &World) -> std::sync::Arc<MaterialsConfig> {
     world
         .get_resource::<MaterialsConfigHandle>()
         .map_or_else(MaterialsConfig::builtin, |handle| handle.get())
@@ -1602,6 +1636,9 @@ pub fn answer_dealing(
     if dealing.kind.is_treaty() {
         return answer_treaty(world, dealing, answer, tick);
     }
+    if dealing.kind.is_warn() {
+        return crate::warn_dealings::answer_warn(world, dealing, answer, tick);
+    }
     let ends = DealingEnds::of(&dealing);
 
     // --- the party is still standing in the camp -------------------------------------------
@@ -1626,7 +1663,9 @@ pub fn answer_dealing(
 
     let returned = match answer {
         DealingAnswer::Accept { returned } => returned,
-        DealingAnswer::Counter { .. } | DealingAnswer::CounterTerms { .. } => {
+        DealingAnswer::Counter { .. }
+        | DealingAnswer::CounterTerms { .. }
+        | DealingAnswer::CounterStay { .. } => {
             return Err(format!(
                 "{VERB}: only a proposal or a counter can be countered; offer {} waits on an \
                  answer of accept or refuse.",
@@ -1705,7 +1744,7 @@ pub fn answer_dealing(
 }
 
 /// **The party of a dealing, if it is still standing in the camp** (`AwaitingOrders`).
-fn standing_party(world: &mut World, party: Option<BandId>) -> Option<Entity> {
+pub(crate) fn standing_party(world: &mut World, party: Option<BandId>) -> Option<Entity> {
     party
         .and_then(|party| party_entity(world, party))
         .filter(|&party| {
@@ -1801,6 +1840,7 @@ fn post_reply(
             ask: return_goods.clone(),
         }),
         treaty: None,
+        warn: None,
         posted_turn: tick,
         expires_turn: tick + u64::from(wait),
     };
@@ -2016,7 +2056,9 @@ fn answer_reply(
         ));
     };
     match answer {
-        DealingAnswer::Counter { .. } | DealingAnswer::CounterTerms { .. } => Err(format!(
+        DealingAnswer::Counter { .. }
+        | DealingAnswer::CounterTerms { .. }
+        | DealingAnswer::CounterStay { .. } => Err(format!(
             "{VERB}: a return is taken or declined; reply {} waits on accept or refuse.",
             id.0
         )),
@@ -2131,7 +2173,7 @@ fn answer_agreement(
     let answerer_is_shipper = dealing.receiver_band == agreement.shipper_band;
 
     match answer {
-        DealingAnswer::CounterTerms { .. } => Err(format!(
+        DealingAnswer::CounterTerms { .. } | DealingAnswer::CounterStay { .. } => Err(format!(
             "{VERB}: {} {} is a trade; counter it with 'give … ask …'.",
             dealing.kind.as_str(),
             id.0
@@ -2186,6 +2228,7 @@ fn answer_agreement(
                     ..agreement
                 }),
                 treaty: None,
+                warn: None,
                 posted_turn: tick,
                 expires_turn: tick + u64::from(offer_wait_turns(world)),
             };
@@ -2418,6 +2461,7 @@ pub fn propose_trade(
         goods_asked: LocalStore::new(),
         agreement: Some(agreement.clone()),
         treaty: None,
+        warn: None,
         posted_turn: tick,
         expires_turn: tick + u64::from(offer_wait_turns(world)),
     };
@@ -2451,6 +2495,7 @@ pub fn advance_dealings(
     mut parties: Query<(&BandId, &mut Expedition)>,
     mut history: Option<ResMut<TradeHistory>>,
     config: Option<Res<crate::diplomacy_config::DiplomacyConfigHandle>>,
+    mut refused: Option<ResMut<crate::warn_off::RefusedDemands>>,
 ) {
     if pending.is_empty() {
         return;
@@ -2508,6 +2553,55 @@ pub fn advance_dealings(
                 &ends,
                 status,
                 &terms,
+                tell_sender,
+            );
+            continue;
+        }
+        // A demand, a stay offer or peace: a treaty proposal's shape. Silence refuses it, and a
+        // refused (or ignored) demand is recorded; a withdrawal records nothing.
+        if kind.is_warn() {
+            let Some(dealing) = pending.get(id).cloned() else {
+                continue;
+            };
+            let Some(warn) = dealing.warn.clone() else {
+                pending.remove(id);
+                continue;
+            };
+            let (status, tell_sender) = match party {
+                None => {
+                    if !expired {
+                        continue;
+                    }
+                    (crate::warn_dealings::WarnStatus::Expired, true)
+                }
+                Some(party) => {
+                    let waiting = parties.iter_mut().find(|(band, expedition)| {
+                        **band == party && expedition.phase == ExpeditionPhase::AwaitingOrders
+                    });
+                    match waiting {
+                        None => (crate::warn_dealings::WarnStatus::Withdrawn, false),
+                        Some(_) if !expired => continue,
+                        Some((_, mut expedition)) => {
+                            set_envoy_outcome(&mut expedition, EnvoyOutcome::Expired);
+                            expedition.after_dealing();
+                            (crate::warn_dealings::WarnStatus::Expired, false)
+                        }
+                    }
+                }
+            };
+            pending.remove(id);
+            if status == crate::warn_dealings::WarnStatus::Expired {
+                if let Some(refused) = refused.as_deref_mut() {
+                    crate::warn_dealings::note_expiry(refused, &dealing, now);
+                }
+            }
+            crate::warn_dealings::push_warn_events(
+                &mut event_log,
+                now,
+                id,
+                &ends,
+                &warn.terms,
+                status,
                 tell_sender,
             );
             continue;
@@ -2755,9 +2849,15 @@ pub fn report_envoy_home(
     tick: u64,
     wait: u32,
     ends: &DealingEnds,
-    proposed: &TreatyTerms,
+    errand: &crate::warn_dealings::EnvoyErrand,
     outcome: &EnvoyOutcome,
 ) {
+    let crate::warn_dealings::EnvoyErrand::Treaty(proposed) = errand else {
+        crate::warn_dealings::report_warn_envoy_home(
+            log, pending, tick, wait, ends, errand, outcome,
+        );
+        return;
+    };
     let kind = DealingKind::TreatyProposal.as_str();
     let (status, line) = match outcome {
         EnvoyOutcome::Accepted => (
@@ -2788,6 +2888,14 @@ pub fn report_envoy_home(
                 "Your envoy returns: {} asks for different terms ({})",
                 band_label(ends.receiver_band),
                 terms.describe()
+            ),
+        ),
+        // A pay-to-stay counter answers a demand or a stay offer, never a treaty.
+        EnvoyOutcome::CounteredStay(_) => (
+            "countered",
+            format!(
+                "Your envoy returns: {} answered with different terms",
+                band_label(ends.receiver_band)
             ),
         ),
     };
@@ -2823,6 +2931,7 @@ pub fn report_envoy_home(
                 terms: terms.clone(),
                 carrier: TreatyCarrier::Envoy,
             }),
+            warn: None,
             posted_turn: tick,
             expires_turn: tick + u64::from(wait),
         };
@@ -2864,6 +2973,7 @@ pub fn post_envoy_proposal(
         goods_asked: LocalStore::new(),
         agreement: None,
         treaty: Some(proposal.clone()),
+        warn: None,
         posted_turn: tick,
         expires_turn: tick + u64::from(wait),
     });
@@ -3048,6 +3158,7 @@ fn answer_treaty(
                 goods_asked: LocalStore::new(),
                 agreement: None,
                 treaty: Some(TreatyProposal { terms, carrier }),
+                warn: None,
                 posted_turn: tick,
                 expires_turn: tick + u64::from(wait),
             };
@@ -3066,7 +3177,7 @@ fn answer_treaty(
                 ..AnswerReport::bare(id, dealing.kind, false)
             })
         }
-        DealingAnswer::Counter { .. } => Err(format!(
+        DealingAnswer::Counter { .. } | DealingAnswer::CounterStay { .. } => Err(format!(
             "{VERB}: treaty proposal {} names terms, not legs; counter it with the terms you \
              would accept.",
             id.0
@@ -3137,6 +3248,7 @@ pub fn propose_treaty(
         goods_asked: LocalStore::new(),
         agreement: None,
         treaty: Some(proposal.clone()),
+        warn: None,
         posted_turn: tick,
         expires_turn: tick + u64::from(offer_wait_turns(world)),
     };
@@ -3182,13 +3294,26 @@ pub fn check_not_own_people(
 /// walks home by the ordinary path (`Expedition::after_dealing`), carrying its own cargo. The two
 /// peoples are told through the withdrawn feed lines every other withdrawal writes.
 pub fn withdraw_between(world: &mut World, a: FactionId, b: FactionId) {
+    withdraw_matching(world, a, b, |dealing| dealing.kind != DealingKind::Peace);
+}
+
+/// **Withdraw the pending dealings between two peoples that `matching` picks.** The one withdrawal
+/// routine: [`withdraw_between`] (everything but an offer of peace, which hostility must not
+/// withdraw) and [`crate::warn_dealings::withdraw_peace_between`] both go through it.
+pub(crate) fn withdraw_matching(
+    world: &mut World,
+    a: FactionId,
+    b: FactionId,
+    matching: impl Fn(&Dealing) -> bool,
+) {
     let now = world.resource::<SimulationTick>().0;
     let ids: Vec<DealingId> = match world.get_resource::<PendingDealings>() {
         Some(pending) => pending
             .iter()
             .filter(|dealing| {
-                (dealing.sender_faction == a && dealing.receiver_faction == b)
-                    || (dealing.sender_faction == b && dealing.receiver_faction == a)
+                ((dealing.sender_faction == a && dealing.receiver_faction == b)
+                    || (dealing.sender_faction == b && dealing.receiver_faction == a))
+                    && matching(dealing)
             })
             .map(|dealing| dealing.id)
             .collect(),
@@ -3203,7 +3328,7 @@ pub fn withdraw_between(world: &mut World, a: FactionId, b: FactionId) {
             if let Some((_, mut expedition)) = parties.iter_mut(world).find(|(band, expedition)| {
                 **band == party && expedition.phase == ExpeditionPhase::AwaitingOrders
             }) {
-                if dealing.kind.is_treaty() {
+                if dealing.kind.is_treaty() || dealing.kind.is_warn() {
                     set_envoy_outcome(&mut expedition, EnvoyOutcome::Expired);
                 }
                 expedition.after_dealing();
@@ -3224,6 +3349,16 @@ pub fn withdraw_between(world: &mut World, a: FactionId, b: FactionId) {
                     &ends,
                     TreatyStatus::Withdrawn,
                     &terms,
+                    false,
+                );
+            } else if let Some(warn) = dealing.warn.as_ref() {
+                crate::warn_dealings::push_warn_events(
+                    &mut log,
+                    now,
+                    id,
+                    &ends,
+                    &warn.terms,
+                    crate::warn_dealings::WarnStatus::Withdrawn,
                     false,
                 );
             } else {
@@ -3259,6 +3394,7 @@ mod tests {
             goods_asked: LocalStore::new(),
             agreement: None,
             treaty: None,
+            warn: None,
             posted_turn: posted,
             expires_turn: posted + wait,
         }
