@@ -1606,6 +1606,8 @@ pub(crate) struct PopulationStateInputs<'a> {
     pub(crate) requests: crate::logistics::BenchBrief,
     /// **What neighbours' benches are making for this band** (`logistics_pass::making_for`): `(item, maker, units)`.
     pub(crate) making_for: Vec<(String, crate::components::BandId, u32)>,
+    /// **What the viewer's queued moves will do to this band** per good, `(coming, leaving)` (`logistics_pass::queued_figures`); empty for a band the viewer does not own.
+    pub(crate) queued_goods: BTreeMap<String, (u32, u32)>,
     /// **What this band's stores preserve** (#708) - its drying rack and its people's nearby pit -
     /// resolved once per band at capture by [`crate::spoilage::PreservationScene::held_by`], so the
     /// runway, the rot forecast and the hunt meal all read the shelf lives the turn's rot did.
@@ -2190,6 +2192,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         spares,
         requests,
         making_for,
+        queued_goods,
     } = inputs;
     let homeward: &[crate::work_party::HomewardWalk] =
         allocation.map_or(&[], |allocation| allocation.homeward.as_slice());
@@ -3387,7 +3390,15 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 build_sources.deposits,
                 build_sources.ladder,
             );
-            crate::logistics_pass::band_goods(
+            let figure_cfgs = crate::logistics_pass::FigureConfigs {
+                logistics,
+                labor: build_sources.labor,
+                demographics,
+                equipment: craft_inputs.equipment,
+                recipes: craft_inputs.recipes,
+                materials: craft_inputs.materials,
+            };
+            let mut rows = crate::logistics_pass::band_goods(
                 &crate::logistics_pass::BandFacts {
                     build_piles: &build_piles,
                     cohort,
@@ -3398,14 +3409,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                     bench,
                     army_hands: &army,
                 },
-                &crate::logistics_pass::FigureConfigs {
-                    logistics,
-                    labor: build_sources.labor,
-                    demographics,
-                    equipment: craft_inputs.equipment,
-                    recipes: craft_inputs.recipes,
-                    materials: craft_inputs.materials,
-                },
+                &figure_cfgs,
             )
             .iter()
             .map(|figures| {
@@ -3417,9 +3421,24 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                     row.making = *units;
                     row.maker_band = maker.0;
                 }
+                if let Some((coming, leaving)) = queued_goods.get(&figures.inputs.good) {
+                    row.coming = *coming;
+                    row.leaving = *leaving;
+                }
                 row
             })
-            .collect()
+            .collect::<Vec<_>>();
+            // A good the band neither holds nor wants, but units are coming: a row of its own.
+            for (good, (coming, _)) in queued_goods.iter().filter(|(_, (coming, _))| *coming > 0) {
+                if !rows.iter().any(|row| row.good == *good) {
+                    rows.push(crate::logistics_pass::arriving_row_state(
+                        good,
+                        &figure_cfgs,
+                        *coming,
+                    ));
+                }
+            }
+            rows
         }
         _ => Vec::new(),
     };
@@ -4730,6 +4749,7 @@ mod tests {
             spares: BTreeMap::new(),
             requests: Default::default(),
             making_for: Vec::new(),
+            queued_goods: Default::default(),
             held_preservation: crate::spoilage::HeldPreservation::none(),
             reachable_stores: crate::fixed_store::ReachableStores::none(),
             cohort,

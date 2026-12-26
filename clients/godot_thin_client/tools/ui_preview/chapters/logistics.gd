@@ -10,9 +10,10 @@ extends RefCounted
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const NodeQuery := preload("res://tools/ui_preview/node_query.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
+const StubInspector := preload("res://tools/ui_preview/stub_inspector.gd")
 const BAND_PANEL_RESERVER := &"band_panel"
 
-const EXPECTED_CHECKPOINTS := 25
+const EXPECTED_CHECKPOINTS := 63
 
 const ASHFELL := 9101
 const THORNHOLLOW := 9102
@@ -223,6 +224,8 @@ func run(harness) -> void:
 
 	# ---- THE ORB'S SHORT ROW: Craft > and Supply > by what can actually be done (#1075 follow-up) ------------------
 	await _short_row_cases()
+	_send_path_cases(roster)
+	await _queued_cases()
 
 ## A chiefless band short of spears, optionally with a giver in reach and a craft offer that is (or is not) available.
 func _spear_band(craftable: bool, giver: bool, short := 2) -> Array:
@@ -338,3 +341,179 @@ func _short_row_cases() -> void:
 		got.size() == 1 and int((got[0] as Dictionary).get("band_id", -1)) == TARNSIDE)
 	h._hud.turn_orb.toggle_popover()
 	await h._settle()
+
+## **EVERY ONE OF THE FIVE LOGISTICS VERBS, SENT.** `Main.format_supply_command` returned a line with no `message` for a release
+## and `Main._send_formatted_command` indexes both, so no order ever left the client; the chapter had only asserted the BUILT
+## line. This one goes the whole way a press does: the controller's own `send_*` -> `command_requested` ->
+## `Main._on_hud_supply_command` -> `_send_formatted_command` -> `_send_runtime_command` -> an inspector stub that records what
+## it was handed. `Main` is stood up without its scene (`_ready` never runs; only `inspector` is set).
+func _send_path_cases(roster: Array) -> void:
+	var supply: SupplyController = h._hud._supply
+	supply.set_item_count_names({"spear": {HudStoresVocab.COUNT_NAME_ONE: "spear", HudStoresVocab.COUNT_NAME_MANY: "spears"}})
+	supply.refresh(roster, {"answer_for_me": false}, TURN)
+	var main = MAIN_SCRIPT.new()
+	var inspector := StubInspector.new()
+	main.inspector = inspector
+	var relay := Callable(main, "_on_hud_supply_command")
+	supply.command_requested.connect(relay)
+	var ashfell: Dictionary = roster[0]
+	supply.send_move(THORNHOLLOW, ASHFELL, "bone", 1)
+	supply.send_fill(ASHFELL, "bone")
+	supply.send_fill(ASHFELL)
+	supply.send_not_now(ASHFELL, "spear")
+	supply.send_answer_for_me(true)
+	supply.send_answer_for_me(false)
+	supply.send_goal(ashfell, "spear", 12)
+	supply.send_goal(ashfell, "food", 15)
+	# A payload that carries no names still sends, with the fallback words.
+	supply.command_requested.emit({"verb": SupplyController.VERB_MOVE, "faction": 0, "from": THORNHOLLOW, "to": ASHFELL,
+		"good": "bone", "amount": 1})
+	supply.command_requested.disconnect(relay)
+	var want := [
+		["supply_move 0 %d %d bone 1" % [THORNHOLLOW, ASHFELL], "Moving 1 bone from Thornhollow to Ashfell"],
+		["supply_fill 0 %d bone" % ASHFELL, "Filling Ashfell's bone"],
+		["supply_fill 0 %d" % ASHFELL, "Filling Ashfell's needs"],
+		["supply_not_now 0 %d spear" % ASHFELL, "Told Ashfell not now: spears"],
+		["supply_answer_for_me 0 on", "Chiefs' asks will be answered for you"],
+		["supply_answer_for_me 0 off", "You will answer chiefs' asks"],
+		["band_goal 0 %d spear 12" % ASHFELL, "Ashfell's goal for spears is now 12"],
+		["band_goal 0 %d food 15" % ASHFELL, "Ashfell's goal for food is now 15 turns"],
+		["supply_move 0 %d %d bone 1" % [THORNHOLLOW, ASHFELL], "Moving goods from a band to a band"],
+	]
+	h._assert_hud("every logistics verb reaches the inspector (%d of %d sent)" % [inspector.sent.size(), want.size()],
+		inspector.sent.size() == want.size())
+	for i in mini(inspector.sent.size(), want.size()):
+		var got: Dictionary = inspector.sent[i]
+		h._assert_hud("sent line %d is `%s` (got `%s`)" % [i, want[i][0], got["line"]], String(got["line"]) == want[i][0])
+		h._assert_hud("sent message %d is `%s` (got `%s`)" % [i, want[i][1], got["message"]], String(got["message"]) == want[i][1])
+	inspector.free()
+	main.free()
+
+# ---- A QUEUED MOVE, shown at once (#1079) ------------------------------------------------------------------------
+
+## A row with the viewer's queued moves on it (`coming` to the receiver, `leaving` from the giver).
+func _queued(row: Dictionary, coming: int, leaving: int = 0) -> Dictionary:
+	row["coming"] = coming
+	row["leaving"] = leaving
+	return row
+
+## Ashfell (chiefless, the receiver): food fully covered, stone partly, baskets not at all, and wood a row of its own (held
+## nothing, wants nothing, three on the way: status 0 and no figures, as the server publishes it). Thornhollow (a chief, the
+## giver) has hide and food leaving. Coppermere's ask is covered by what is coming; Mooreside's is not.
+func _queued_roster() -> Array:
+	var ashfell := _band(ASHFELL, "Ashfell", "", [
+		_queued(_good("food", "food", 18.0, 22.0, -9.0, 0.0, 2.0, 0.0, 0, 0.0, 22, 0, 0), 22),
+		_queued(_good("stone", "material", 3.0, 3.0, -1.0, 0.0, 3.0, 0.0, 0, 0.0, 6, 1, 1), 2),
+		_good("basket", "kit", 4.0, 0.0, -0.4, 2.0, -1.0, 0.0, 0, 9.0, 5, 1, 1),
+		_good("hide", "material", 14.0, 1.0, 0.0, 14.0, -1.0, 0.0, 0, 0.0, 0, 3, 2, [0, 6, 9]),
+		_queued(_good("wood", "material", 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0, 0.0, 0, 0, 0), 3),
+	], [_link(THORNHOLLOW, 3), _link(MOORESIDE, 5), _link(COPPERMERE, 8)])
+	var thornhollow := _band(THORNHOLLOW, "Thornhollow", "Orrin", [
+		_queued(_good("food", "food", 118.0, 4.0, 3.0, 133.0, -1.0, 60.0, 15, 0.0, 0, 3, 2, [108, 70, 58]), 0, 22),
+		_queued(_good("hide", "material", 35.0, 1.0, 0.5, 37.0, -1.0, 35.0, 35, 0.0, 0, 6, 2, [10, 6, 4]), 0, 4),
+		_queued(_good("stone", "material", 20.0, 1.0, 0.0, 20.0, -1.0, 12.0, 12, 0.0, 0, 6, 2, [8, 8, 8]), 0, 3),
+	], [_link(ASHFELL, 3), _link(COPPERMERE, 4), _link(MOORESIDE, 6)])
+	var coppermere := _band(COPPERMERE, "Coppermere", "Mara", [
+		_queued(_good("food", "food", 30.0, 8.0, -5.0, 5.0, 5.0, 80.0, 10, 0.0, 9, 1, 1), 9),
+	], [_link(THORNHOLLOW, 4), _link(MOORESIDE, 4)])
+	coppermere["open_asks"] = [{"good": "food", "want": 9, "urgency": 1, "runout": 5.0, "snoozed_until": -1}]
+	var mooreside := _band(MOORESIDE, "Mooreside", "Wren", [
+		_queued(_good("food", "food", 40.0, 8.0, -5.0, 5.0, 5.0, 80.0, 10, 0.0, 9, 1, 1), 3),
+	], [_link(ASHFELL, 5), _link(COPPERMERE, 4), _link(THORNHOLLOW, 6)])
+	mooreside["open_asks"] = [{"good": "food", "want": 9, "urgency": 1, "runout": 5.0, "snoozed_until": -1}]
+	return [ashfell, thornhollow, coppermere, mooreside]
+
+func _queued_cases() -> void:
+	var roster := _queued_roster()
+	var ashfell: Dictionary = roster[0]
+	var thornhollow: Dictionary = roster[1]
+	# ---- the one figure every reader takes ---------------------------------------------------------------------
+	var food: Dictionary = HudStoresVocab.row_of(ashfell, "food")
+	var stone: Dictionary = HudStoresVocab.row_of(ashfell, "stone")
+	var wood: Dictionary = HudStoresVocab.row_of(ashfell, "wood")
+	h._assert_hud("a covered good is no longer short, and is not hungry however the wire marks it",
+		HudStoresVocab.still_short(food) == 0 and not HudStoresVocab.is_short(food) and not HudStoresVocab.is_hungry(food)
+		and HudStoresVocab.status_color(food) == HudStyle.HEALTHY)
+	h._assert_hud("...its status reads `22 coming` (got `%s`)" % HudStoresVocab.status_text(food),
+		HudStoresVocab.status_text(food) == "22 coming")
+	h._assert_hud("a partly covered good counts only what is left (got `%s`)" % HudStoresVocab.status_text(stone),
+		HudStoresVocab.still_short(stone) == 4 and HudStoresVocab.is_short(stone) and HudStoresVocab.status_text(stone) == "short 4"
+		and HudStoresVocab.queued_text(stone) == "2 coming")
+	h._assert_hud("a row of only `coming` (wire status 0) is healthy and never hungry",
+		not HudStoresVocab.is_short(wood) and not HudStoresVocab.is_hungry(wood) and HudStoresVocab.status_color(wood) == HudStyle.HEALTHY
+		and HudStoresVocab.status_text(wood) == "3 coming" and HudStoresVocab.is_drawn(wood))
+	var giver_food: Dictionary = HudStoresVocab.row_of(thornhollow, "food")
+	h._assert_hud("a giver's spare nets what is leaving (108 - 22 = %d)" % HudStoresVocab.give_at(giver_food, HudStoresVocab.URGENCY_HUNGRY),
+		HudStoresVocab.give_at(giver_food, HudStoresVocab.URGENCY_HUNGRY) == 86 and HudStoresVocab.queued_text(giver_food) == "22 leaving")
+	# ---- the Stores zone, in every dock ------------------------------------------------------------------------
+	var panel: BandCityPanel = _panel()
+	var bandpanel = h._hud._bandpanel
+	h._hud.update_band_alerts(roster)
+	for dock in [[SIDE_BOTTOM, "bottom"], [SIDE_LEFT, "left"], [SIDE_RIGHT, "right"], [SIDE_TOP, "top"]]:
+		panel.set_dock(int(dock[0]))
+		bandpanel.render_band(roster[0])
+		panel.set_active_tab(BandCityPanel.ZONE_STORES)
+		await h._settle()
+		await h._settle()
+		_scroll_to_stores(panel)
+		await h._settle()
+		await h._save("stores_queued_receiver_%s" % dock[1])
+		var zone: Control = panel.block_host(BandCityPanel.ZONE_STORES, null)
+		if int(dock[0]) == SIDE_BOTTOM or int(dock[0]) == SIDE_TOP:
+			h._assert_hud("%s dock: the summary and the group count only what is still short" % dock[1],
+				zone != null and _texts(zone).contains("2 short ·"))
+		h._assert_hud("%s dock: the tab badge counts only what is still short (got `%s`)" % [dock[1], str((panel._tab_badges.get(BandCityPanel.ZONE_STORES, {}) as Dictionary).get("text", ""))],
+			String((panel._tab_badges.get(BandCityPanel.ZONE_STORES, {}) as Dictionary).get("text", "")) == "2")
+	panel.set_dock(SIDE_BOTTOM)
+	bandpanel.render_band(roster[1])
+	await h._settle()
+	await h._settle()
+	_scroll_to_stores(panel)
+	await h._settle()
+	await h._save("stores_queued_giver_bottom")
+	panel.set_dock(SIDE_LEFT)
+	bandpanel.render_band(roster[1])
+	panel.set_active_tab(BandCityPanel.ZONE_STORES)
+	await h._settle()
+	await h._settle()
+	await h._save("stores_queued_giver_left")
+	# ---- the orb -------------------------------------------------------------------------------------------------
+	h._hud._supply.refresh(roster, {"answer_for_me": false}, TURN)
+	var rows: Array = h._hud._supply.attention_rows()
+	var ashfell_row := {}
+	var asks := 0
+	var ask_text := ""
+	for row in rows:
+		var kind := String((row as Dictionary).get("kind", ""))
+		if kind == HudStoresVocab.KIND_SHORT:
+			ashfell_row = row
+		elif kind == HudStoresVocab.KIND_ASK:
+			asks += 1
+			ask_text = String(row["label"])
+	h._assert_hud("the orb keeps Ashfell for what is left (got `%s`)" % str(ashfell_row.get("detail", "")),
+		String(ashfell_row.get("detail", "")).begins_with("Short 4 stone") or String(ashfell_row.get("detail", "")).begins_with("Short 5 basket"))
+	h._assert_hud("...and its severity is not critical now food is covered", String(ashfell_row.get("severity", "")) != HudAttentionVocab.ATTENTION_SEVERITY_CRITICAL)
+	h._assert_hud("a chief's ask the queue covers has no row, a part-covered one asks for the rest (%d row: `%s`)" % [asks, ask_text],
+		asks == 1 and ask_text.contains("asks for 6 food"))
+	h._hud.turn_orb.set_attention(rows)
+	h._hud.turn_orb.open_popover()
+	await h._settle()
+	await h._save("supply_orb_queued")
+	h._hud.turn_orb.toggle_popover()
+	await h._settle()
+	# ---- the sheet, reopened after a move --------------------------------------------------------------------------
+	h._hud._supply.open_sheet(ashfell, SupplyController.MODE_SUPPLY, "stone")
+	await h._settle()
+	var sheet: SupplySheet = h._hud._supply.sheet()
+	await h._save("supply_sheet_reopened")
+	h._assert_hud("the reopened sheet needs what is left, not the gross short", _texts(sheet).contains("short 4"))
+	h._assert_hud("...and does not list the covered food", not _texts(sheet).contains("Food"))
+	var sheet_text := _texts(sheet)
+	h._hud._supply.close_sheet()
+	var plan := SupplyPlan.candidates(ashfell, "food", roster, SupplyPlan.MODE_SUPPLY)
+	var thorn_entry := {}
+	for entry in plan:
+		if int((entry as Dictionary)["id"]) == THORNHOLLOW:
+			thorn_entry = entry
+	h._assert_hud("a giver's cap on the sheet nets its leaving (got %s)" % str(thorn_entry.get("cap", "?")), int(thorn_entry.get("cap", -1)) == 86)
+	h._assert_hud("...and the reopened sheet shows it: Thornhollow gives up to 5 stone, not 8", sheet_text.contains("Gives up to 5 while Ashfell is going short"))

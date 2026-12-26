@@ -477,7 +477,9 @@ fn band_handle(payload: &CommandPayload) -> BandHandle {
         CommandPayload::AnswerDealing { .. }
         | CommandPayload::EndTreaty { .. }
         | CommandPayload::SetHospitality { .. }
-        | CommandPayload::SetAcceptOwnGifts { .. } => return BandHandle::FactionAddressed,
+        | CommandPayload::SetAcceptOwnGifts { .. }
+        // **THE STANDING ANSWER IS A PEOPLE'S** (#1075): `supply_answer_for_me <faction> on|off` names no band.
+        | CommandPayload::SupplyAnswerForMe { .. } => return BandHandle::FactionAddressed,
         // ⛔ **AND `abandon_working` NAMES A PLACE TOO**: a faction, a tile and a MATERIAL and no
         // band - a working's keeper is whoever already cuts it, so the verb drops that band's hold
         // on the one working the pair names. It is a separate verb from `abandon` - which names a
@@ -687,6 +689,15 @@ fn diplomacy_field_failures(
         }
     }
     match payload {
+        // **A MOVE NAMES TWO BANDS** and is addressed by the sender (`band_handle`); the receiver is the
+        // other `u64` that must be a durable `BandId`, so the drive states which one it composed.
+        CommandPayload::SupplyMove { to_band, .. } => match extra_u64(map, "expected_to_band") {
+            None => failures.push(missing(label, line, "expected_to_band")),
+            Some(want) if want != *to_band => failures.push(format!(
+                "{label}: moved to band {to_band}, the drive composed {want}. Line: `{line}`"
+            )),
+            Some(_) => {}
+        },
         CommandPayload::ProposeTreaty { terms, .. } | CommandPayload::SendEnvoy { terms, .. } => {
             failures.extend(terms_failures(label, line, terms, map));
         }

@@ -33,6 +33,8 @@ Press **Supply ›**, or click a row on Stores, to open the **Supply** sheet:
 
 Each camp can carry only so much in a turn: 12 for each worker, for every good it sends together. Goods are weighed as in any other carry, so a load of stone fills the packs faster than the same count of fibre (see Bands).
 
+Goods move when the turn ends. Until then the orb and Stores count them as on the way (*1 coming* on the band that receives them, *1 leaving* on the one that gives them), so a band you have already helped stops showing as short.
+
 ## Chiefs
 
 A band with a chief keeps its own stores. Its chief sets a **goal** for each good, and his people work towards it.

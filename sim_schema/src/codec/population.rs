@@ -2128,6 +2128,8 @@ fn decode_population(
             committed: row.committed(),
             making: row.making(),
             maker_band: row.makerBand(),
+            coming: row.coming(),
+            leaving: row.leaving(),
         }),
         open_asks: map_rows(cohort.openAsks(), |row| OpenAskState {
             good: text(row.good()),
@@ -2999,6 +3001,8 @@ fn create_store_rows<'a>(
                     committed: row.committed,
                     making: row.making,
                     makerBand: row.maker_band,
+                    coming: row.coming,
+                    leaving: row.leaving,
                 },
             )
         })

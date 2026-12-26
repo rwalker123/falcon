@@ -117,15 +117,19 @@ func _on_sheet_move(moves: Array) -> void:
 
 func send_move(from_id: int, to_id: int, good: String, amount: int) -> void:
 	command_requested.emit({"verb": VERB_MOVE, "faction": HudConst.PLAYER_FACTION_ID,
-		"from": from_id, "to": to_id, "good": _wire_good(good), "amount": amount})
+		"from": from_id, "to": to_id, "good": _wire_good(good), "amount": amount,
+		HudStoresVocab.KEY_FROM_NAME: band_name_of(from_id), HudStoresVocab.KEY_TO_NAME: band_name_of(to_id),
+		HudStoresVocab.KEY_GOOD_NAME: "%d %s" % [amount, HudStoresVocab.count_label(good, amount, _names, _count_names)]})
 
 func send_fill(to_id: int, good: String = "") -> void:
 	command_requested.emit({"verb": VERB_FILL, "faction": HudConst.PLAYER_FACTION_ID, "to": to_id,
-		"good": _wire_good(good)})
+		"good": _wire_good(good), HudStoresVocab.KEY_TO_NAME: band_name_of(to_id),
+		HudStoresVocab.KEY_GOOD_NAME: _plural_name(good)})
 
 func send_not_now(asker_id: int, good: String) -> void:
 	command_requested.emit({"verb": VERB_NOT_NOW, "faction": HudConst.PLAYER_FACTION_ID, "asker": asker_id,
-		"good": _wire_good(good)})
+		"good": _wire_good(good), HudStoresVocab.KEY_TO_NAME: band_name_of(asker_id),
+		HudStoresVocab.KEY_GOOD_NAME: _plural_name(good)})
 
 func send_answer_for_me(on: bool) -> void:
 	command_requested.emit({"verb": VERB_ANSWER, "faction": HudConst.PLAYER_FACTION_ID, "on": on})
@@ -133,7 +137,12 @@ func send_answer_for_me(on: bool) -> void:
 ## `band_goal <faction> <band> <good> <value>`: turns for food and fodder, units otherwise.
 func send_goal(band: Dictionary, good: String, value: int) -> void:
 	command_requested.emit({"verb": VERB_GOAL, "faction": _faction_of(band),
-		"band": int(band.get("band_id", -1)), "good": _wire_good(good), "value": value})
+		"band": int(band.get("band_id", -1)), "good": _wire_good(good), "value": value,
+		HudStoresVocab.KEY_BAND_NAME: HudFormat.band_name(band), HudStoresVocab.KEY_GOOD_NAME: _plural_name(good)})
+
+## The good as an uncounted mention ("spears"): what the event dock's sentence names.
+func _plural_name(good: String) -> String:
+	return HudStoresVocab.many_label(good, _names, _count_names)
 
 ## The store rows say `food`; the sim's own word for the larder is the same on the verbs, so nothing is translated.
 func _wire_good(good: String) -> String:
@@ -230,7 +239,7 @@ func _short_row(band: Dictionary, short: Array) -> Dictionary:
 	if supply_good != "":
 		actions.append(_action(HudStoresVocab.ORB_SUPPLY_BUTTON, "primary", "", ACTION_SHEET,
 			{"band_id": band_id, "good": supply_good}))
-	var short_count := int(worst.get("short", 0))
+	var short_count := HudStoresVocab.still_short(worst)
 	var detail := HudStoresVocab.ORB_SUB_FORMAT % [short_count, HudStoresVocab.count_label(good, short_count, _names, _count_names)]
 	if actions.is_empty():
 		var reason := HudCraftingVocab.make_reason(band, good)

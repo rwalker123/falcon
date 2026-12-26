@@ -25,7 +25,7 @@ use crate::{
     labor_config::LaborConfig,
     logistics::{
         forecast_good, giveable, goal_for, is_turns_kind, priority_order, Ask, GoodFigures,
-        GoodGroup, GoodInputs, LogisticsState, OpenAsk, QueuedKind, Urgency,
+        GoodGroup, GoodInputs, LogisticsState, OpenAsk, QueuedKind, QueuedMove, Urgency,
     },
     logistics_config::{LogisticsConfig, LogisticsConfigHandle},
     orders::{FactionId, FactionRegistry},
@@ -565,6 +565,74 @@ pub fn making_for(
         .collect()
 }
 
+/// **WHAT THE PLAYER'S QUEUED MOVES WILL DO TO ONE BAND**, per good: `(coming, leaving)` units, off
+/// [`LogisticsState::queued`] before the pass drains it. The one source of the published `coming` /
+/// `leaving` and of the queue-time clamps in `logistics_commands`.
+pub fn queued_figures(queued: &[QueuedMove], band: BandId) -> BTreeMap<String, (u32, u32)> {
+    let mut figures: BTreeMap<String, (u32, u32)> = BTreeMap::new();
+    for q in queued {
+        if q.to == band {
+            figures.entry(q.good.clone()).or_default().0 += q.amount;
+        }
+        if q.from == band {
+            figures.entry(q.good.clone()).or_default().1 += q.amount;
+        }
+    }
+    figures
+}
+
+/// **THE PACK WEIGHT ALREADY SPOKEN FOR** by the moves queued out of `band`: each good at its
+/// [`unit_load`]; a good the band's `goods` do not know weighs nothing.
+pub fn queued_pack_load(
+    queued: &[QueuedMove],
+    band: BandId,
+    goods: &BTreeMap<String, GoodFigures>,
+    carry: &CarryConfig,
+    materials: &crate::materials_config::MaterialsConfig,
+) -> f32 {
+    queued
+        .iter()
+        .filter(|q| q.from == band)
+        .filter_map(|q| {
+            let group = goods.get(&q.good)?.inputs.group;
+            Some(q.amount as f32 * unit_load(group, &q.good, carry, materials))
+        })
+        .sum()
+}
+
+/// **HOW MANY UNITS FIT IN THE PACK ROOM LEFT** at `weight` each, capped at `want`. The one carry
+/// arithmetic both [`Plan::plan`] and the queue-time clamps use.
+pub fn pack_fit(room: f32, weight: f32, want: u32) -> u32 {
+    if weight > 0.0 {
+        want.min((room / weight).floor().max(0.0) as u32)
+    } else {
+        want
+    }
+}
+
+/// **A good a receiver neither holds nor wants, shown because units are coming**: a row of its name
+/// and group only, its figures zero.
+pub fn arriving_row_state(
+    good: &str,
+    cfgs: &FigureConfigs<'_>,
+    coming: u32,
+) -> sim_schema::StoreRowState {
+    let group = if good == FOOD || good == FODDER {
+        GoodGroup::Food
+    } else if is_item(cfgs, good) {
+        GoodGroup::Kit
+    } else {
+        GoodGroup::Material
+    };
+    sim_schema::StoreRowState {
+        good: good.to_string(),
+        group: group.wire_word().to_string(),
+        runout: crate::logistics::NO_RUNOUT,
+        coming,
+        ..Default::default()
+    }
+}
+
 /// **A forecast good as its published stores row.**
 pub fn store_row_state(figures: &GoodFigures) -> sim_schema::StoreRowState {
     let inputs = &figures.inputs;
@@ -591,6 +659,9 @@ pub fn store_row_state(figures: &GoodFigures) -> sim_schema::StoreRowState {
         // Stamped by the capture, which holds every band's brief (`making_for`).
         making: NOTHING_MADE_FOR,
         maker_band: NO_MAKER,
+        // Stamped by the capture, which holds the queue (`queued_figures`).
+        coming: 0,
+        leaving: 0,
     }
 }
 
@@ -699,11 +770,7 @@ impl Plan {
         };
         let weight = unit_load(group, good, &self.books[from].carry, &self.materials);
         let by_stock = self.books[from].stock(good).max(0.0).floor() as u32;
-        let by_carry = if weight > 0.0 {
-            (self.books[from].carry_left / weight).floor().max(0.0) as u32
-        } else {
-            u32::MAX
-        };
+        let by_carry = pack_fit(self.books[from].carry_left, weight, u32::MAX);
         let units = want.min(by_stock).min(by_carry);
         if units == 0 {
             return 0;

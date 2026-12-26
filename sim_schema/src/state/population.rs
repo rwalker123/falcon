@@ -2198,6 +2198,9 @@ pub struct StoreRowState {
     /// Units a neighbour's bench is making for this band, and whose (`BandId`); `0` / `0` for none.
     pub making: u32,
     pub maker_band: u64,
+    /// Units the viewer's own queued moves will bring this band / take from it when the turn resolves; both gross-`short` figures stay un-netted.
+    pub coming: u32,
+    pub leaving: u32,
 }
 
 /// **ONE OPEN ASK** (`snapshot.fbs` `OpenAskState`) - a row of [`PopulationCohortState::open_asks`].

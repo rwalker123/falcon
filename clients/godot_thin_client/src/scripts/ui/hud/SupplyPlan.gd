@@ -24,7 +24,7 @@ static func candidates(subject: Dictionary, good: String, others: Array, mode: S
 		var entry := {
 			"band": other, "id": id, "name": HudFormat.band_name(other), "leader": HudOrdersVocab.has_leader(other),
 			"distance": distance, "in_reach": distance >= 0, "urgency": urgency,
-			"stock": int(floorf(float(row.get("stock", 0.0)))), "short": int(row.get("short", 0)),
+			"stock": HudStoresVocab.free_stock(row), "short": HudStoresVocab.still_short(row),
 		}
 		if mode == MODE_SUPPLY:
 			var give := HudStoresVocab.give_at(row, urgency)
@@ -63,7 +63,7 @@ static func closest_first(entries: Array) -> Array:
 
 ## The amounts that cover `subject`'s short of `good`, closest in-reach giver first, each up to its cap: `{band_id: amount}`.
 static func fill_supply(subject: Dictionary, good: String, others: Array) -> Dictionary:
-	var need := int(HudStoresVocab.row_of(subject, good).get("short", 0))
+	var need := HudStoresVocab.still_short(HudStoresVocab.row_of(subject, good))
 	var plan := {}
 	for entry_variant in closest_first(candidates(subject, good, others, MODE_SUPPLY)):
 		var entry: Dictionary = entry_variant
@@ -99,7 +99,7 @@ static func left_goods(subject: Dictionary, mode: String) -> Array:
 		return HudStoresVocab.short_rows(subject)
 	var out: Array = []
 	for row in HudStoresVocab.rows_of(subject):
-		if int((row as Dictionary).get("give_routine", 0)) > 0:
+		if HudStoresVocab.give_at(row as Dictionary, HudStoresVocab.URGENCY_ROUTINE) > 0:
 			out.append(row)
 	return out
 
@@ -127,5 +127,5 @@ static func totals(subject: Dictionary, others: Array, amounts: Dictionary, mode
 
 ## Is `good` covered by what is planned (supply mode)?
 static func is_covered(subject: Dictionary, good: String, amounts: Dictionary) -> bool:
-	var short := int(HudStoresVocab.row_of(subject, good).get("short", 0))
+	var short := HudStoresVocab.still_short(HudStoresVocab.row_of(subject, good))
 	return short > 0 and planned_total(amounts, good) >= short

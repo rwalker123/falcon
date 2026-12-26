@@ -665,6 +665,10 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
             let _ = entry.insert("committed", f64::from(row.committed()));
             let _ = entry.insert("making", i64::from(row.making()));
             let _ = entry.insert("maker_band", row.makerBand() as i64);
+            // Units the viewer's own queued moves will bring this band / take from it when the
+            // turn resolves; `short`, `status` and `give_*` above stay gross, the client nets them.
+            let _ = entry.insert("coming", i64::from(row.coming()));
+            let _ = entry.insert("leaving", i64::from(row.leaving()));
             store_rows.push(&entry.to_variant());
         }
     }

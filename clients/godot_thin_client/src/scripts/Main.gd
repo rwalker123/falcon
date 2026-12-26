@@ -2898,22 +2898,22 @@ static func format_supply_command(payload: Dictionary) -> Dictionary:
             var amount := int(payload.get("amount", 0))
             if good == "" or amount <= 0 or not payload.has("from") or not payload.has("to"):
                 return {}
-            return {"line": "supply_move %d %d %d %s %d" % [faction, int(payload["from"]), int(payload["to"]), good, amount]}
+            return {"line": "supply_move %d %d %d %s %d" % [faction, int(payload["from"]), int(payload["to"]), good, amount], "message": HudStoresVocab.supply_message(payload)}
         "supply_fill":
             if not payload.has("to"):
                 return {}
             var tail := (" " + good) if good != "" else ""
-            return {"line": "supply_fill %d %d%s" % [faction, int(payload["to"]), tail]}
+            return {"line": "supply_fill %d %d%s" % [faction, int(payload["to"]), tail], "message": HudStoresVocab.supply_message(payload)}
         "supply_not_now":
             if good == "" or not payload.has("asker"):
                 return {}
-            return {"line": "supply_not_now %d %d %s" % [faction, int(payload["asker"]), good]}
+            return {"line": "supply_not_now %d %d %s" % [faction, int(payload["asker"]), good], "message": HudStoresVocab.supply_message(payload)}
         "supply_answer_for_me":
-            return {"line": "supply_answer_for_me %d %s" % [faction, "on" if bool(payload.get("on", false)) else "off"]}
+            return {"line": "supply_answer_for_me %d %s" % [faction, "on" if bool(payload.get("on", false)) else "off"], "message": HudStoresVocab.supply_message(payload)}
         "band_goal":
             if good == "" or not payload.has("band") or not payload.has("value"):
                 return {}
-            return {"line": "band_goal %d %d %s %d" % [faction, int(payload["band"]), good, maxi(int(payload["value"]), 0)]}
+            return {"line": "band_goal %d %d %s %d" % [faction, int(payload["band"]), good, maxi(int(payload["value"]), 0)], "message": HudStoresVocab.supply_message(payload)}
     return {}
 
 ## **`warrior_settings <faction> <band> [defence=<0..1>] [militia=<n>] [pursue=on|off] [front=strike_hard|wear_down]`** --

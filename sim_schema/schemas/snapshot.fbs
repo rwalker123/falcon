@@ -1892,6 +1892,12 @@ table StoreRowState {
   // maker's durable band id (`BandId`, never entity bits). 0 / 0 when nobody is making it.
   making:uint = 0;
   makerBand:ulong = 0;
+  // Units the VIEWER'S OWN queued moves (`supply_move` / `supply_fill`, drained when the turn resolves)
+  // will bring this band (`coming`) or take from it (`leaving`). 0 / 0 once the turn has resolved, and
+  // for every band the viewer does not own. `short`, `status`, `give*` and the open asks stay GROSS:
+  // they do not net the queue, the client does.
+  coming:uint = 0;
+  leaving:uint = 0;
 }
 
 // ONE OPEN ASK of a leader band - a row of `PopulationCohortState.openAsks`.

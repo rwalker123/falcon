@@ -1585,6 +1585,7 @@ mod tests {
             spares: Default::default(),
             requests: Default::default(),
             making_for: Vec::new(),
+            queued_goods: Default::default(),
             held_preservation: crate::spoilage::HeldPreservation::none(),
             reachable_stores: crate::fixed_store::ReachableStores::none(),
             cohort,

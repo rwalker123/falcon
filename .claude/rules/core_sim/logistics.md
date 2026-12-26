@@ -29,6 +29,11 @@ moves goods.
 - `giveable`: a leader keeps its goal (a kit `max(goal, hands)`) plus `max(0, -net x look)`; to a Hungry
   asker a leader keeps only `use x safety`. A leaderless giver keeps `(kit ? hands : use x safety) + burn`.
 - The pass re-caps every queued move at carry time (`QueuedMove.kind`, `QueuedKind::{Fill, Move}`) by `giveable` (at the receiver's urgency) of the stock the Book then holds: a fill for every giver, a move only from a leader giver, so two queued gives from one giver cannot take more than it can spare. A move from a leaderless giver stays capped by stock alone.
+- `apply_supply_move` / `apply_supply_fill` clamp at queue time too, so a figure shown as coming is what arrives: the giver's stock
+  less what is already queued out of it (the stock handed to `giveable`), and its pack (`band_carry_capacity` less the `unit_load`
+  of everything already queued out, `queued_pack_load`) through `pack_fit`, the arithmetic `Plan::plan` also uses. A move that
+  fits no more answers `Band N can carry no more this turn.`; a fill nets `coming` off `short` first and refuses when the need
+  is already on its way.
 - Asks are ordered Hungry first, then people going without, then urgency, runout, camp position, band id (a band number never decides who is served: two camps swapping numbers serve alike).
 - `band_goods` (`logistics_pass.rs`) is the one function the pass AND the snapshot's `storeRows` read:
   food use is the forward demand (`snapshot::population::band_food_rates`), fodder use is
@@ -82,6 +87,10 @@ moves goods.
   in flight), and removes it when nothing is asked or in flight; the band's own going without turns it into a Need
   order at Normal.
 - `making` / `makerBand` on the asker's stores row are read off every band's brief by `making_for`.
+- `coming` / `leaving` on a stores row are the viewer's OWN queued moves into / out of that band (`queued_figures`, stamped in the
+  capture only for a band of the viewer's faction), so they show at once on the recapture after the command and read 0 once the
+  pass drains the queue. A receiver with no row for the good gets a name-and-group row (`arriving_row_state`). `short`, `status`,
+  `give*` and the open asks stay gross: the client nets `coming`. `LogisticsState.queued` was already saved, so the save format is unchanged.
 
 ## Links
 
@@ -114,7 +123,7 @@ carries it, the snoozes, queued moves and the open asks (`SAVE_FORMAT_VERSION` 1
 ## Wire
 
 `PopulationCohortState.storeRows` / `openAsks` (own bands only) and `FactionPolicyState.answerForMe`.
-Appended by #1079: `StoreRowState.committed`, `making`, `makerBand` (that order), `BenchOrder.purpose` and
+Appended by #1079: `StoreRowState.committed`, `making`, `makerBand`, `coming`, `leaving` (that order), `BenchOrder.purpose` and
 `forBands` (`BenchOrderFor { bandId, units }`), and `CraftSuggestionSource.askedBand` with kind word `asked`.
 `poolingSteadyNet` is retired (`deprecated` in the schema); the food runway has no pooling term.
 

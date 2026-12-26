@@ -19527,6 +19527,7 @@
       ],
       "store_rows": [
         {
+          "coming": 140,
           "committed": 26.469999,
           "forecast": 5.35,
           "give_hungry": 24,
@@ -19538,6 +19539,7 @@
           "good": "populations[0].store_rows[0].good",
           "group": "populations[0].store_rows[0].group",
           "hands": 13.27,
+          "leaving": 41,
           "maker_band": 167,
           "making": 38,
           "net": 14.69,
@@ -19550,6 +19552,7 @@
           "use": 68.239998
         },
         {
+          "coming": 133,
           "committed": 7.53,
           "forecast": 52.669998,
           "give_hungry": 135,
@@ -19561,6 +19564,7 @@
           "good": "populations[0].store_rows[1].good",
           "group": "populations[0].store_rows[1].group",
           "hands": 86.760002,
+          "leaving": 190,
           "maker_band": 94,
           "making": 167,
           "net": 102.900002,
@@ -19573,6 +19577,7 @@
           "use": 48.959999
         },
         {
+          "coming": 70,
           "committed": 43.18,
           "forecast": 30.83,
           "give_hungry": 22,
@@ -19584,6 +19589,7 @@
           "good": "populations[0].store_rows[2].good",
           "group": "populations[0].store_rows[2].group",
           "hands": 33.110001,
+          "leaving": 3,
           "maker_band": 77,
           "making": 188,
           "net": 20.16,
@@ -19596,6 +19602,7 @@
           "use": 78.150002
         },
         {
+          "coming": 175,
           "committed": 70.470001,
           "forecast": 105.120003,
           "give_hungry": 53,
@@ -19607,6 +19614,7 @@
           "good": "populations[0].store_rows[3].good",
           "group": "populations[0].store_rows[3].group",
           "hands": 82.419998,
+          "leaving": 24,
           "maker_band": 116,
           "making": 133,
           "net": 102.589996,
@@ -24425,6 +24433,7 @@
       ],
       "store_rows": [
         {
+          "coming": 57,
           "committed": 109.120003,
           "forecast": 48.560001,
           "give_hungry": 59,
@@ -24436,6 +24445,7 @@
           "good": "populations[1].store_rows[0].good",
           "group": "populations[1].store_rows[0].group",
           "hands": 53.599998,
+          "leaving": 82,
           "maker_band": 154,
           "making": 27,
           "net": 38.68,
@@ -24448,6 +24458,7 @@
           "use": 91.75
         },
         {
+          "coming": 48,
           "committed": 42.790001,
           "forecast": 43.759998,
           "give_hungry": 124,
@@ -24459,6 +24470,7 @@
           "good": "populations[1].store_rows[1].good",
           "group": "populations[1].store_rows[1].group",
           "hands": 23.23,
+          "leaving": 109,
           "maker_band": 171,
           "making": 58,
           "net": 101.610001,
@@ -24471,6 +24483,7 @@
           "use": 91.940002
         },
         {
+          "coming": 155,
           "committed": 43.439999,
           "forecast": 22.09,
           "give_hungry": 113,
@@ -24482,6 +24495,7 @@
           "good": "populations[1].store_rows[2].good",
           "group": "populations[1].store_rows[2].group",
           "hands": 45.84,
+          "leaving": 12,
           "maker_band": 192,
           "making": 97,
           "net": 61.459999,
@@ -24494,6 +24508,7 @@
           "use": 47.349998
         },
         {
+          "coming": 58,
           "committed": 70.360001,
           "forecast": 5.53,
           "give_hungry": 122,
@@ -24505,6 +24520,7 @@
           "good": "populations[1].store_rows[3].good",
           "group": "populations[1].store_rows[3].group",
           "hands": 90.629997,
+          "leaving": 95,
           "maker_band": 153,
           "making": 16,
           "net": 2.19,
@@ -29453,6 +29469,7 @@
       ],
       "store_rows": [
         {
+          "coming": 62,
           "committed": 7.99,
           "forecast": 6.68,
           "give_hungry": 6,
@@ -29464,6 +29481,7 @@
           "good": "populations[2].store_rows[0].good",
           "group": "populations[2].store_rows[0].group",
           "hands": 71.279999,
+          "leaving": 107,
           "maker_band": 173,
           "making": 12,
           "net": 10.51,
@@ -29476,6 +29494,7 @@
           "use": 71.18
         },
         {
+          "coming": 39,
           "committed": 76.839996,
           "forecast": 110.93,
           "give_hungry": 45,
@@ -29487,6 +29506,7 @@
           "good": "populations[2].store_rows[1].good",
           "group": "populations[2].store_rows[1].group",
           "hands": 26.309999,
+          "leaving": 200,
           "maker_band": 132,
           "making": 157,
           "net": 84.279999,
@@ -29499,6 +29519,7 @@
           "use": 85.669998
         },
         {
+          "coming": 172,
           "committed": 88.440002,
           "forecast": 63.799999,
           "give_hungry": 72,
@@ -29510,6 +29531,7 @@
           "good": "populations[2].store_rows[2].good",
           "group": "populations[2].store_rows[2].group",
           "hands": 80.519997,
+          "leaving": 137,
           "maker_band": 15,
           "making": 86,
           "net": 29.74,
@@ -29522,6 +29544,7 @@
           "use": 10.45
         },
         {
+          "coming": 189,
           "committed": 53.740002,
           "forecast": 27.459999,
           "give_hungry": 31,
@@ -29533,6 +29556,7 @@
           "good": "populations[2].store_rows[3].good",
           "group": "populations[2].store_rows[3].group",
           "hands": 34.189999,
+          "leaving": 102,
           "maker_band": 110,
           "making": 103,
           "net": 72.07,
@@ -34351,6 +34375,7 @@
       ],
       "store_rows": [
         {
+          "coming": 195,
           "committed": 102.459999,
           "forecast": 49.669998,
           "give_hungry": 33,
@@ -34362,6 +34387,7 @@
           "good": "populations[3].store_rows[0].good",
           "group": "populations[3].store_rows[0].group",
           "hands": 68.099998,
+          "leaving": 12,
           "maker_band": 16,
           "making": 145,
           "net": 30.5,
@@ -34374,6 +34400,7 @@
           "use": 102.949997
         },
         {
+          "coming": 194,
           "committed": 27.799999,
           "forecast": 3.59,
           "give_hungry": 82,
@@ -34385,6 +34412,7 @@
           "good": "populations[3].store_rows[1].good",
           "group": "populations[3].store_rows[1].group",
           "hands": 79.589996,
+          "leaving": 167,
           "maker_band": 169,
           "making": 152,
           "net": 87.889999,
@@ -34397,6 +34425,7 @@
           "use": 10.88
         },
         {
+          "coming": 73,
           "committed": 36.580002,
           "forecast": 19.16,
           "give_hungry": 91,
@@ -34408,6 +34437,7 @@
           "good": "populations[3].store_rows[2].good",
           "group": "populations[3].store_rows[2].group",
           "hands": 81.919998,
+          "leaving": 74,
           "maker_band": 10,
           "making": 35,
           "net": 65.379997,
@@ -34420,6 +34450,7 @@
           "use": 43.990002
         },
         {
+          "coming": 88,
           "committed": 90.589996,
           "forecast": 10.74,
           "give_hungry": 156,
@@ -34431,6 +34462,7 @@
           "good": "populations[3].store_rows[3].good",
           "group": "populations[3].store_rows[3].group",
           "hands": 51.549999,
+          "leaving": 13,
           "maker_band": 99,
           "making": 154,
           "net": 15.81,

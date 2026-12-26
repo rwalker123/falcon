@@ -88,7 +88,7 @@ static func _look_ahead(band: Dictionary) -> int:
 
 static func _has_spare(band: Dictionary) -> bool:
 	for row in HudStoresVocab.rows_of(band):
-		if int((row as Dictionary).get("give_routine", 0)) > 0:
+		if HudStoresVocab.give_at(row as Dictionary, HudStoresVocab.URGENCY_ROUTINE) > 0:
 			return true
 	return false
 

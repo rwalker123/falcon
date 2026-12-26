@@ -211,10 +211,10 @@ func _need_row(subject: Dictionary, row: Dictionary, covered: bool) -> Control:
 	var figure := ""
 	var ink := HudStyle.INK_DIM
 	if _mode == SupplyPlan.MODE_SUPPLY:
-		figure = "✓" if covered else "short %d" % int(row.get("short", 0))
+		figure = "✓" if covered else "short %d" % HudStoresVocab.still_short(row)
 		ink = HudStyle.HEALTHY if covered else HudStoresVocab.status_color(row)
 	else:
-		figure = "spare %d" % int(row.get("give_routine", 0))
+		figure = "spare %d" % HudStoresVocab.give_at(row, HudStoresVocab.URGENCY_ROUTINE)
 	var figure_label := _label(figure, HudStoresVocab.SMALL_FONT_SIZE, ink)
 	figure_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_child(figure_label)
@@ -233,10 +233,10 @@ func _right_column(subject: Dictionary) -> Control:
 	var row := HudStoresVocab.row_of(subject, _good)
 	var label := HudStoresVocab.many_label(_good, _names, _count_names)
 	var name := HudFormat.band_name(subject)
-	var short := int(row.get("short", 0))
+	var short := HudStoresVocab.still_short(row)
 	var head := ""
 	if _mode == SupplyPlan.MODE_SEND:
-		var spare := int(row.get("give_routine", 0))
+		var spare := HudStoresVocab.give_at(row, HudStoresVocab.URGENCY_ROUTINE)
 		head = HudStoresVocab.HEAD_SEND_FORMAT % [name, spare, HudStoresVocab.count_label(_good, spare, _names, _count_names)]
 	elif HudStoresVocab.is_hungry(row):
 		head = HudStoresVocab.HEAD_HUNGRY_FORMAT % [name, short, HudStoresVocab.count_label(_good, short, _names, _count_names)]
@@ -276,13 +276,13 @@ func _right_column(subject: Dictionary) -> Control:
 	return column
 
 func _planned_bar(row: Dictionary) -> Control:
-	var short := maxf(float(row.get("short", 0)), 1.0)
+	var short := maxf(float(HudStoresVocab.still_short(row)), 1.0)
 	var planned := float(SupplyPlan.planned_total(_amounts, _good))
 	var bar := ProgressBar.new()
 	bar.custom_minimum_size.y = HudStoresVocab.BAR_HEIGHT
 	bar.show_percentage = false
 	bar.min_value = 0.0
-	bar.max_value = short if _mode == SupplyPlan.MODE_SUPPLY else maxf(float(row.get("give_routine", 1)), 1.0)
+	bar.max_value = short if _mode == SupplyPlan.MODE_SUPPLY else maxf(float(HudStoresVocab.give_at(row, HudStoresVocab.URGENCY_ROUTINE)), 1.0)
 	bar.value = planned
 	bar.add_theme_stylebox_override("background", _flat(HudStyle.LINE_SOFT))
 	bar.add_theme_stylebox_override("fill", _flat(HudStyle.HEALTHY))

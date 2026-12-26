@@ -98,8 +98,11 @@ func _draw() -> void:
 	var have_text := have if second == "" else "%s / %s" % [have, second]
 	draw_string(font, Vector2(x, baseline), have_text, HORIZONTAL_ALIGNMENT_LEFT, HudStoresVocab.HAVE_WIDTH, small, HudStyle.INK_DIM)
 	x += HudStoresVocab.HAVE_WIDTH + gap
+	# **A QUEUED MOVE OUTRANKS BOTH** last turn's `+1` chip and the making count for this slot (`HudStoresVocab.queued_text`); the slot
+	# widens to hold it, so `1 coming` reads at every dock width, and the other two stay on the tooltip.
+	var queued := HudStoresVocab.queued_text(_row) if _held_value < 0 else ""
 	var making_in_moved := false
-	if _moved_text == "" and HudStoresVocab.making_of(_row) > 0 and _held_value < 0:
+	if queued == "" and _moved_text == "" and HudStoresVocab.making_of(_row) > 0 and _held_value < 0:
 		var joined_width := font.get_string_size(HudStoresVocab.status_with_making(_row), HORIZONTAL_ALIGNMENT_LEFT, -1.0, small).x
 		var status_room := size.x - (x + HudStoresVocab.MOVED_WIDTH + gap) - HudStoresVocab.CHEVRON_WIDTH - gap
 		var bare_width := font.get_string_size(HudStoresVocab.status_text(_row), HORIZONTAL_ALIGNMENT_LEFT, -1.0, small).x
@@ -107,7 +110,12 @@ func _draw() -> void:
 		var room_after := status_room - maxf(making_width_need - HudStoresVocab.MOVED_WIDTH, 0.0)
 		# The bare status must stay whole: where it cannot, the count reads on the tooltip alone.
 		making_in_moved = joined_width > status_room and bare_width <= room_after
-	if making_in_moved:
+	if queued != "":
+		var queued_width := font.get_string_size(queued, HORIZONTAL_ALIGNMENT_LEFT, -1.0, small).x
+		draw_string(font, Vector2(x, baseline), queued, HORIZONTAL_ALIGNMENT_LEFT, queued_width, small,
+			HudStyle.HEALTHY if HudStoresVocab.coming_of(_row) > 0 and not HudStoresVocab.is_covered(_row) else HudStyle.INK_DIM)
+		x += maxf(queued_width - HudStoresVocab.MOVED_WIDTH, 0.0)
+	elif making_in_moved:
 		var making := HudStoresVocab.making_text(_row)
 		var making_width := font.get_string_size(making, HORIZONTAL_ALIGNMENT_LEFT, -1.0, small).x
 		draw_string(font, Vector2(x, baseline), making, HORIZONTAL_ALIGNMENT_LEFT, making_width, small, HudStyle.INK_DIM)
