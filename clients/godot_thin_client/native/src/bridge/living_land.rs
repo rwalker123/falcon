@@ -6,7 +6,9 @@
 
 use godot::prelude::*;
 
-use crate::living_land::compose::{CampSize, Keep, MarkKind, PlantRung, StoneRung, WoodRung};
+use crate::living_land::compose::{
+    CampSize, Keep, MarkKind, PlantRung, Sacred, StoneRung, WoodRung,
+};
 use crate::living_land::draw::INSTANCE_FLOATS;
 use crate::living_land::facts::{
     CampFact, Facts, Foreign, HerdFact, Job, Ladder, Patch, Sight, Work, Working,
@@ -14,6 +16,7 @@ use crate::living_land::facts::{
 use crate::living_land::world::{Frame, World};
 
 const NO_OWNER: i32 = -1;
+const MONUMENT_RUNG: &str = "belief:monument";
 /// Instance buffers grow in these steps, so a frame seldom resizes one.
 const LEAST_INSTANCES: usize = 256;
 
@@ -229,6 +232,21 @@ impl LivingLandEngine {
             .collect();
     }
 
+    /// The snapshot's `tile_improvements` rows. Only a finished monument is drawn.
+    #[func]
+    fn set_improvements(&mut self, improvements: VarArray) {
+        self.facts.monuments = rows(&improvements)
+            .filter(|i| text(i, "current_rung") == MONUMENT_RUNG)
+            .map(|i| (int(&i, "tile_x"), int(&i, "tile_y")))
+            .collect();
+    }
+
+    /// The hexes the player's bands hold sacred.
+    #[func]
+    fn set_sacred(&mut self, tiles: Array<Vector2i>) {
+        self.facts.sacred = tiles.iter_shared().map(|t| (t.x, t.y)).collect();
+    }
+
     /// Rows of the client's herds, each with its species key stamped on as `species_key`.
     #[func]
     fn set_herds(&mut self, herds: VarArray) {
@@ -310,6 +328,8 @@ impl LivingLandEngine {
                     }
                     MarkKind::Wood => "wood",
                     MarkKind::Stone => "stone",
+                    MarkKind::Sacred(Sacred::Offerings) => "sacred",
+                    MarkKind::Sacred(Sacred::Monument) => "monument",
                     MarkKind::Herd(i) => {
                         d.set("herd", hex.herds.get(i).map_or("", |h| h.id.as_str()));
                         "herd"

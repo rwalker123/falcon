@@ -1371,6 +1371,8 @@ const SECTION_ROUTES := "routes"
 ## input**: a working is drawn by no terrain pass, so it rides `SHADER_INPUT_SECTIONS` nowhere and a
 ## frame that moves only this section rebuilds no splatmap.
 const SECTION_DEPOSITS := "deposits"
+## Improvements on tile-kind branches; the map draws only a raised monument (`LivingLandLayer`).
+const SECTION_TILE_IMPROVEMENTS := "tile_improvements"
 const SECTION_OVERLAY_TERRAIN := "overlays.terrain"
 const SECTION_OVERLAY_VISIBILITY := "overlays.visibility"
 const SECTION_OVERLAY_ELEVATION := "overlays.elevation"
@@ -1715,6 +1717,8 @@ func display_snapshot(snapshot: Dictionary) -> Dictionary:
 	if SnapshotSections.changed(snapshot, SECTION_DEPOSITS):
 		_ingest_deposit_workings(snapshot.get("deposits", []))
 		_living_land.take_deposits(_rows_of(snapshot, "deposits"))
+	if SnapshotSections.changed(snapshot, SECTION_TILE_IMPROVEMENTS):
+		_living_land.take_improvements(_rows_of(snapshot, SECTION_TILE_IMPROVEMENTS))
 	profile.end(PROFILE_LAYERS_DEPOSITS, t_layers_deposits)
 	profile.end(PROFILE_LAYERS, t_layers)
 	var t_sites: int = profile.begin(PROFILE_SITES)
@@ -6098,6 +6102,9 @@ func band_label_tiles() -> Array:
 	return _band_markers.placed_label_tiles()
 
 # ---- the living land's seams: what it needs of the map, and what the marker renderers ask of it ----
+
+func sacred_places() -> Dictionary:
+	return _band_overlays.compute_belief_places()
 
 func terrain_ids() -> PackedInt32Array:
 	return _terrain.cached_terrain_ids()

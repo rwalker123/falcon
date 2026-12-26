@@ -23,6 +23,7 @@ const FOREIGN_WIDTH := 2.0
 const FOREIGN_ALPHA := 0.75
 const TREE_NAME := "Wood"
 const STONE_NAME := "Stone"
+const MONUMENT_NAME := "Monument"
 
 var _view: MapView = null
 ## `key -> {tile, box, crew}` for every label in the last frame, for a probe: a draw call cannot be read back.
@@ -143,4 +144,8 @@ func _name_of(mark: Dictionary) -> String:
 			return String(patch.get("committed_display_name", ""))
 		LivingLandLayer.KIND_WOOD:
 			return TREE_NAME
+		LivingLandLayer.KIND_SACRED:
+			return OverlayChannels.SACRED_GROUND_LABEL
+		LivingLandLayer.KIND_MONUMENT:
+			return MONUMENT_NAME
 	return STONE_NAME

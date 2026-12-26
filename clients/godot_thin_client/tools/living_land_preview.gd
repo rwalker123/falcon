@@ -26,6 +26,7 @@ const PLAINS := 11
 const WOODLAND := 12
 const TAIGA := 13
 const HILLS := 24
+const BADLANDS := 28
 const SEA := 1
 const RIVAL := 3
 const BAND := 71
@@ -130,6 +131,8 @@ func _print_frame_time(state: String) -> void:
 ## One entry per hex: `[column, row, what is there]`. Every kind of thing the land can show is here once
 ## alone, and the crowded hexes are the ones where a thing is most likely to hide another.
 const BOARD := [
+	[0, 1, {"monument": true}],
+	[12, 1, {"sacred": true}],
 	[1, 1, {"wood": 600.0, "crew": 4}],
 	[2, 1, {"wood": 600.0, "rung": "forestry:felling", "crew": 6}],
 	[3, 1, {"wood": 600.0, "rung": "forestry:felling", "left": 0.2}],
@@ -139,11 +142,11 @@ const BOARD := [
 	[8, 1, {"stone": 2500.0, "crew": 6}],
 	[9, 1, {"stone": 2500.0, "rung": "extraction:quarry", "crew": 6}],
 	[10, 1, {"stone": 2500.0, "rung": "extraction:quarry", "left": 0.2}],
-	[1, 3, {"grow": "berry_scrub", "site": true}],
+	[1, 3, {"grow": "berry_scrub", "site": true, "sacred": true}],
 	[2, 3, {"grow": "berry_scrub", "crew": 4, "fill": 0.45, "building": 0.42}],
 	[3, 3, {"grow": "wild_tubers", "plant": "plant:tended", "crew": 4}],
 	[4, 3, {"grow": "hay_grass", "plant": "plant:tended", "crew": 2}],
-	[5, 3, {"grow": "wild_emmer", "plant": "plant:farm", "crew": 4}],
+	[5, 3, {"grow": "wild_emmer", "plant": "plant:farm", "crew": 4, "monument": true}],
 	[6, 3, {"grow": "wild_emmer", "plant": "plant:farm", "fill": 0.5}],
 	[7, 3, {"grow": "wild_pulses", "plant": "plant:farm", "crew": 4}],
 	[8, 3, {"grow": "hay_grass", "plant": "plant:farm", "crew": 2}],
@@ -153,19 +156,23 @@ const BOARD := [
 	[12, 3, {"grow": "flax", "site": true, "crew": 2, "herd": "Wild Boar", "hunters": 6, "wood": 180.0}],
 	[0, 5, {"grow": "wild_emmer", "site": true, "crew": 4, "wood": 180.0}],
 	[1, 5, {"camp": "nomadic", "wood": 180.0, "crew": 2, "grow": "hazel", "site": true}],
-	[3, 5, {"camp": "camp", "stone": 900.0}],
-	[5, 5, {"camp": "village", "wood": 600.0, "rung": "forestry:felling"}],
-	[7, 5, {"camp": "town", "herd": "Wild Goats", "herd_rung": "animal:pastoral", "hunters": 2}],
+	[3, 5, {"camp": "camp", "stone": 900.0, "sacred": true}],
+	[5, 5, {"camp": "village", "wood": 600.0, "rung": "forestry:felling", "monument": true}],
+	[7, 5, {"camp": "town", "herd": "Wild Goats", "herd_rung": "animal:pastoral", "hunters": 2, "sacred": true}],
 	[9, 5, {"camp": "city", "herds": ["Aurochs", "Junglefowl"]}],
 	[11, 5, {"grow": "wild_emmer", "plant": "plant:farm", "crew": 4, "wood": 600.0,
 		"rung": "forestry:felling", "stone": 2500.0, "stone_rung": "extraction:quarry", "herd": "Red Deer"}],
 	[0, 7, {"herd": "Wild Boar", "hunters": 6, "wood": 180.0}],
-	[2, 7, {"herd": "Steppe Runners", "herd_rung": "animal:pastoral", "hunters": 2}],
+	[2, 7, {"herd": "Steppe Runners", "herd_rung": "animal:pastoral", "hunters": 2, "sacred": true}],
 	[5, 7, {"herd": "Wild Goats", "herd_rung": "animal:pen", "pen": 1, "hunters": 2}],
 	[8, 7, {"herd": "Aurochs", "herd_rung": "animal:pen", "pen": 0, "owner": RIVAL}],
 	[10, 7, {"herds": ["Red Deer", "Marsh Grazers", "Snow Hares", "Wolf Pack"]}],
 	[12, 7, {"herds": ["Woolly Mammoths", "Junglefowl"], "grow": "berry_scrub", "site": true}],
 ]
+
+## Country that is stone from edge to edge, with one crew at work in the middle of it.
+const ROCKY := Rect2i(1, 10, 12, 7)
+const ROCKY_CREW := Vector2i(6, 13)
 
 func _board() -> void:
 	_map.display_snapshot(RUNG_FX.stamp_snapshot(_board_snapshot()))
@@ -174,6 +181,7 @@ func _board() -> void:
 	_check_markers()
 	_look_at(Vector2(6.0, 4.0), 27.0)
 	await _shoot("living_board_far")
+	await _shoot_rocky()
 	_look_at(Vector2(9.5, 6.0), 150.0)
 	await _shoot("living_board_close_right")
 	_look_at(Vector2(2.5, 6.0), 150.0)
@@ -210,6 +218,17 @@ func _board() -> void:
 	await _check_fog()
 	await _check_icons_return()
 
+func _shoot_rocky() -> void:
+	var snap := _board_snapshot()
+	(snap["populations"][2]["labor_assignments"] as Array).append({"kind": "extract", "material": "stone",
+		"workers": 4, "target_x": ROCKY_CREW.x, "target_y": ROCKY_CREW.y})
+	_map.display_snapshot(RUNG_FX.stamp_snapshot(snap))
+	_look_at(Vector2(6.0, 13.0), 60.0)
+	for i in COST_FRAMES:
+		await get_tree().process_frame   # the crew and its rock come up over a second or so
+	await _shoot("living_board_rocky")
+	_map.display_snapshot(RUNG_FX.stamp_snapshot(_board_snapshot()))
+
 func _toggle(key: String, on: bool) -> void:
 	ClientSettings.map_toggles[key] = on   # never the setter: it writes the player's own file
 	_map.queue_redraw()
@@ -227,6 +246,9 @@ func _check_markers() -> void:
 			if here.has(material) and here.has("crew"):
 				_check("%s at %s is drawn, not iconed" % [material, tile],
 					_on_land(_map.secondary_working_key(tile.x, tile.y, material)))
+		if here.has("sacred") or here.has("monument"):
+			_check("the sacred place at %s is drawn, not iconed" % tile,
+				_on_land(_map.secondary_belief_key(tile.x, tile.y)))
 		if here.has("camp"):
 			_check("the %s at %s is drawn" % [here["camp"], tile],
 				_map.living_land_draws_camp(tile, _band_at(tile)))
@@ -332,6 +354,8 @@ func _check_icons_return() -> void:
 	var key := _map.secondary_food_key(1, 3)
 	_toggle(MapToggles.LIVING_LAND, false)
 	await _shoot("living_board_off")
+	var sacred := _map.secondary_belief_key(12, 1)
+	_check("turned off, the sacred site's icon is back", _map.secondary_slot_of(sacred) == 0)
 	_check("turned off, the icons are back", _map.secondary_slot_of(key) >= 0 and not _map._living_land.active())
 	_toggle(MapToggles.LIVING_LAND, true)
 	_map.set_overlay_channel(CHANNEL)
@@ -345,7 +369,7 @@ func _board_snapshot() -> Dictionary:
 	var terrain := PackedInt32Array()
 	for row in ROWS:
 		for col in COLS:
-			terrain.append(TAIGA if col == 4 and row < 3 else HILLS if row < 2 else PLAINS)
+			terrain.append(BADLANDS if ROCKY.has_point(Vector2i(col, row)) else TAIGA if col == 4 and row < 3 else HILLS if row < 2 else PLAINS)
 	var heat := PackedFloat32Array()
 	heat.resize(terrain.size())
 	var patches := []
@@ -354,6 +378,12 @@ func _board_snapshot() -> Dictionary:
 	var sites := []
 	var bands := []
 	var work := []
+	var sacred := []
+	var improvements := []
+	for row in range(ROCKY.position.y, ROCKY.end.y):
+		for col in range(ROCKY.position.x, ROCKY.end.x):
+			deposits.append({"tile_x": col, "tile_y": row, "material": "stone", "capacity": 2200.0, "stock": 2200.0,
+				"rung": "extraction:gathering"})
 	for entry in BOARD:
 		var at := {"x": entry[0], "y": entry[1]}
 		var here: Dictionary = entry[2]
@@ -376,6 +406,11 @@ func _board_snapshot() -> Dictionary:
 			if crew > 0:
 				work.append({"kind": "forage", "workers": crew, "target_x": at["x"], "target_y": at["y"],
 					"improvement": "cultivate" if here.has("building") else ""})
+		if here.has("sacred"):
+			sacred.append(at)
+		if here.has("monument"):
+			improvements.append({"tile_x": at["x"], "tile_y": at["y"], "branch": "belief",
+				"current_rung": "belief:monument"})
 		if here.has("site"):
 			sites.append(at.merged({"module": "berry_patch", "kind": "forage", "terrain_id": PLAINS}))
 		for material in ["wood", "stone"]:
@@ -407,9 +442,11 @@ func _board_snapshot() -> Dictionary:
 				"settlement_stage_id": here["camp"], "settlement_stage_icon": "🛖",
 				"turns_of_food": 12.0, "labor_assignments": []})
 	bands[2]["labor_assignments"] = work
+	for i in sacred.size():
+		bands[i].merge({"has_belief_anchor": true, "belief_anchor_x": sacred[i]["x"], "belief_anchor_y": sacred[i]["y"]})
 	return {"grid": {"width": COLS, "height": ROWS, "wrap_horizontal": false},
 		"overlays": {"terrain": terrain, "channels": {CHANNEL: {"raw": heat, "normalized": heat, "label": "Test"}}}, "populations": bands, "herds": herds, "forage_patches": patches,
-		"deposits": deposits, "food_modules": sites, "routes": _road()}
+		"deposits": deposits, "tile_improvements": improvements, "food_modules": sites, "routes": _road()}
 
 ## A road straight through the farms, which must not swallow it.
 func _road() -> Array:

@@ -1912,11 +1912,14 @@ func _draw_band_ancestors(band: Dictionary, band_col: int, eff_col: int, radius:
 	# selected band's included, so one tile is marked once.
 
 ## SACRED SITE ON THE MAP, selection-free. Every distinct sacred-ground tile held by any of the player's
-## bands wears the urn marker (a tile several bands share is marked once), and the region the Beliefs
+## bands wears the urn marker (a tile several bands share is marked once) unless the living land draws the
+## place itself, and the region the Beliefs
 ## popover's `show ▸` asked for is outlined: the HOLDER band's published `belief_reach_x/y`, never a reach
 ## computed here. The shown region lasts until the band selection changes or another `show ▸` replaces it.
 func draw_belief_places(radius: float, origin: Vector2) -> void:
 	for tile in compute_belief_places():
+		if _view.living_anchor(_view.secondary_belief_key(tile.x, tile.y)) != LivingLandLayer.NO_ANCHOR:
+			continue
 		# **THE URN SITS IN SLOT 0 AT EVERY ZOOM.** `SecondaryMarkerRenderer.compute_slots` gives sacred
 		# ground the first slot of its hex, but it returns early at far zoom and then assigns nothing; the
 		# urn has always drawn at every zoom, so it is drawn at the slot-0 offset directly rather than

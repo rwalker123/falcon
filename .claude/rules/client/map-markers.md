@@ -576,6 +576,9 @@ band standing on its own sacred site hid it.
 - **Size and look** are the secondary icon size (`MapView.secondary_icon_size`): a dark disc that diameter,
   a `HudStyle.BELIEF` ring, the `BeliefSprites` urn (the `⚱` glyph as fallback). It draws under the band
   tokens, where it no longer collides with them. The reach outlines and `show_belief_place` are unchanged.
+- **The urn is the fallback.** Where the living land draws the place (`living-land.md`), `belief_key` has an
+  anchor, so it takes no slot and no urn is drawn. The urn is back below `ICON_MIN_DETAIL_RADIUS`, on ground
+  the player has never seen, and wherever the land is not drawn.
 
 ## UNIT SYMBOLS — NATO-style, drawn procedurally (`UnitSymbolRenderer`, #850)
 

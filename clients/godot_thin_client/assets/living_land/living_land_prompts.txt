@@ -381,3 +381,17 @@ the grey seal shuffles in place on its belly, front flippers pulling back in tur
 Each animal stays exactly in its own position, same size, same side view, no jumping. Plain flat solid green
 background, locked static camera, no zoom, no pan, no shadows, no ground, no text. Same painted outlined art
 style throughout.
+
+
+== art/sacred.png ==
+
+(One 1024 x 1024 picture, placed in the first cell of an otherwise empty sheet.)
+
+Game asset, one single object centred with generous empty margin, no text, no ground plate, no cast shadow.
+Style: hand-painted strategy game map miniature (like Civilization VI improvements), painterly with a crisp
+readable silhouette, chunky proportions so it reads when tiny, rich natural colour, thin dark outline, soft
+light from the top-left, high three-quarter bird's-eye camera at about 45 degrees. Subject: a small stone-age
+sacred place where a people honour their dead, wide and low to the ground: a low rounded cairn of a few
+stacked flat grey stones, and laid around its foot a reddish-brown clay burial urn with a lid, a wooden bowl
+of ochre, a bundle of golden dried grass tied with cord, an animal skull with curved horns resting on the
+stones, and small white and orange flowers. No standing stone, no pillar, no people, no buildings, no fire.

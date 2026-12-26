@@ -28,6 +28,7 @@ SHEETS = {
     "herd1": "mammoth mammoth2 - - reindeer reindeer2 - - elk elk2 - - runner runner2 - -",
     "herd2": "marsh marsh2 - - goat goat2 - - sheep sheep2 - - gazelle gazelle2 - -",
     "herd3": "ibex ibex2 - - rabbit rabbit2 - - hare hare2 - - seal seal2 - -",
+    "sacred": "offerings - - - - - - - - - - - - - - -",
 }
 PEOPLE = set("stalk throw gather herder gather2 hoe".split())
 BEASTS = {n for s in ("fauna", "herd1", "herd2", "herd3") for n in SHEETS[s].split()} | {"hen", "cock"}

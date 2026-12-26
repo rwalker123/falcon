@@ -27,6 +27,8 @@ const FOREIGN_STRIDE := 3
 const KIND_PLANTS := "plants"
 const KIND_HERD := "herd"
 const KIND_WOOD := "wood"
+const KIND_SACRED := "sacred"
+const KIND_MONUMENT := "monument"
 
 var _view: MapView = null
 var _engine: LivingLandEngine = null
@@ -98,11 +100,16 @@ func take_deposits(rows: Array) -> void:
 	_engine.set_deposits(rows)
 	_stale = true
 
+func take_improvements(rows: Array) -> void:
+	_engine.set_improvements(rows)
+	_stale = true
+
 ## Leave this world: the next picture opens as it stands, and nothing walks in from the last one.
 func reset_world_state() -> void:
 	_engine.forget()
 	take_patches([])
 	take_deposits([])
+	take_improvements([])
 
 ## Something the picture is made from has changed.
 func refresh() -> void:
@@ -203,6 +210,9 @@ func _rebuild() -> void:
 	var sites: Array[Vector2i] = []
 	sites.assign(_view.food_site_lookup.keys())
 	_engine.set_sites(sites)
+	var sacred: Array[Vector2i] = []
+	sacred.assign(_view.sacred_places().keys())
+	_engine.set_sacred(sacred)
 	_engine.set_herds(_herd_rows())
 	_camps = _camps_alone()
 	_engine.set_people(_camp_rows(), _work_rows())
@@ -289,6 +299,8 @@ func _index_anchors() -> void:
 		match String(mark["kind"]):
 			KIND_PLANTS:
 				key = _view.secondary_food_key(tile.x, tile.y)
+			KIND_SACRED, KIND_MONUMENT:
+				key = _view.secondary_belief_key(tile.x, tile.y)
 			KIND_HERD:
 				key = _view.secondary_herd_key(String(mark["herd"]))
 			var material:

@@ -41,6 +41,14 @@ land does not draw.
   token is how one is picked out. Below `BAND_NAME_PILL_MIN_RADIUS` every band keeps its token, because a few
   huts cannot be found at that size.
 - **Water** takes no ground patch.
+- **A sacred place** of the player's is a cairn with offerings, and **a raised monument** (anyone's, from
+  `tile_improvements` at rung `belief:monument`) is the carved standing stone. A monument stands for the
+  sacred place it is raised at, so a hex draws one of the two, under the one `belief_key`. Both stay in the
+  mist. A village or town has a standing stone only where one was raised.
+- **Rocky country is left bare.** A deposit of `ROCKY` capacity or more comes from ground that is rock from
+  edge to edge (badlands, plateau, mountain), where a rock on every hex only repeats the terrain. With nobody
+  on it, one hex in `OUTCROP_EVERY` shows a low outcrop. A crew brings out the whole face, and a quarry is
+  always drawn. Hills and softer ground keep their boulders, because stone there is news.
 
 Everyone at work stands in the open. `open_ground` runs last in `compose`: what grows over a person is taken
 away, and the one plant that stands for the rest moves to the nearest clear spot. Rock and buildings stay, so

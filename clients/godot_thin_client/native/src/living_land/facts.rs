@@ -4,13 +4,13 @@
 //! - Wild plants show where the client marks a gathering ground, or where someone gathers. Every other
 //!   hex has plants on it too, and drawing them all would say nothing.
 //! - Animals and wild plants need the hex in sight. Wood, stone and the player's own fields and pens
-//!   stay on remembered ground, in the mist.
+//!   stay on remembered ground, in the mist. So do sacred places and monuments.
 
 use std::collections::{HashMap, HashSet};
 
 use super::compose::{
     fence_sides, is_tree, CampSize, Deposit, HerdInput, HexInput, Keep, PenTile, PlantRung, Plants,
-    StoneRung, WoodRung,
+    Sacred, StoneRung, WoodRung,
 };
 use super::hex_distance;
 use super::traffic::Hex;
@@ -106,6 +106,10 @@ pub struct Facts {
     pub herds: Vec<HerdFact>,
     pub camps: Vec<CampFact>,
     pub work: Vec<Work>,
+    /// The places the player's bands hold sacred.
+    pub sacred: Vec<Hex>,
+    /// Hexes with a monument raised on them, anyone's.
+    pub monuments: Vec<Hex>,
 }
 
 /// Land another people works: its hex, and whose it is.
@@ -277,6 +281,19 @@ impl Facts {
         for c in &self.camps {
             if self.sight_at(c.at) == Sight::Seen {
                 board.at(c.at).camp = Some(c.size);
+            }
+        }
+
+        // Stones do not walk off, so both stay in the mist. A monument stands for the place it is raised at.
+        let kinds = [
+            (&self.sacred, Sacred::Offerings),
+            (&self.monuments, Sacred::Monument),
+        ];
+        for (places, kind) in kinds {
+            for at in places {
+                if self.sight_at(*at) != Sight::Unknown {
+                    board.at(*at).sacred = Some(kind);
+                }
             }
         }
 
@@ -461,6 +478,24 @@ mod tests {
         assert!(shown.iter().all(|h| !h.seen));
         f.sight.clear();
         assert_eq!(f.picture().hexes.len(), 6, "no fog hides nothing");
+    }
+
+    #[test]
+    fn a_monument_stands_for_the_sacred_place_it_is_raised_at() {
+        let mut f = facts(Sight::Remembered);
+        f.sacred = vec![(1, 0), (2, 0)];
+        f.monuments = vec![(2, 0), (3, 0)];
+        let shown = f.picture().hexes;
+        assert_eq!(
+            shown.iter().map(|h| h.sacred).collect::<Vec<_>>(),
+            [
+                Some(Sacred::Offerings),
+                Some(Sacred::Monument),
+                Some(Sacred::Monument)
+            ]
+        );
+        f.sight.fill(Sight::Unknown);
+        assert!(f.picture().hexes.is_empty());
     }
 
     #[test]

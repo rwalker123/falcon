@@ -68,6 +68,15 @@ pub enum CampSize {
     City,
 }
 
+/// What a people has left at the place it holds sacred.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sacred {
+    /// A cairn with gifts at its foot.
+    Offerings,
+    /// A raised monument: the carved standing stone, which has its own gifts.
+    Monument,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Plants {
     /// Species ids, the one being gathered or grown first.
@@ -132,6 +141,7 @@ pub struct HexInput {
     pub herds: Vec<HerdInput>,
     pub pen: Option<PenTile>,
     pub camp: Option<CampSize>,
+    pub sacred: Option<Sacred>,
 }
 
 // ---- what comes out ----
@@ -232,6 +242,7 @@ pub enum MarkKind {
     Stone,
     /// Index into the hex's herds.
     Herd(usize),
+    Sacred(Sacred),
 }
 
 /// Where a name, or a warning, about one thing on the hex goes.
@@ -404,6 +415,12 @@ const LEAST_WOOD: f32 = 90.0;
 const LEAST_STONE: f32 = 100.0;
 /// Capacity at which the drawn rock steps up from pebbles to boulders to a knoll to a big knoll.
 const STONE_TIERS: [f32; 3] = [500.0, 1200.0, 2000.0];
+/// From here up the ground itself is rock, so every hex of it has as much. Drawing that on each one would
+/// only say it again: untouched, one hex in `OUTCROP_EVERY` shows a low outcrop and the rest are bare.
+const ROCKY: f32 = STONE_TIERS[1];
+const OUTCROP_EVERY: usize = 5;
+const OUTCROP_SIZE: f32 = 0.34;
+const OUTCROPS: &[&str] = &["outcrop", "slabs", "pebbles"];
 const STONE_SIZE: [f32; 4] = [0.36, 0.5, 0.72, 0.98];
 const STONE_Y: [f32; 4] = [-0.2, -0.18, -0.08, 0.0];
 const STONE_MARK: [f32; 4] = [0.36, 0.5, 0.56, 0.74];
@@ -531,7 +548,6 @@ const VILLAGE: &[Placed] = &[
     ("hut", -0.52, 0.34, 0.5),
     ("hut", 0.56, 0.3, 0.5),
     ("granary", -0.12, -0.4, 0.44),
-    ("monument", 0.2, 0.46, 0.4),
 ];
 const TOWN: &[Placed] = &[
     ("townhouse", 0.02, -0.26, 0.62),
@@ -540,7 +556,6 @@ const TOWN: &[Placed] = &[
     ("townhouse", -0.52, 0.24, 0.58),
     ("house", 0.56, 0.28, 0.5),
     ("house", -0.1, 0.5, 0.48),
-    ("monument", 0.16, 0.2, 0.4),
     ("granary", 0.24, 0.58, 0.36),
 ];
 /// What a city adds to a town.
@@ -552,6 +567,14 @@ const CITY_MORE: &[Placed] = &[
 ];
 const TOWN_SMOKE: [(f32, f32, f32); 3] =
     [(0.1, -0.84, 0.35), (-0.38, -0.68, 0.3), (-0.42, -0.3, 0.35)];
+
+/// Where the sacred place stands and how big it is: in the middle of a camp (its name covers the front),
+/// out in front on worked land, and in the middle of a hex it has to itself.
+const SACRED_IN_CAMP: (f32, f32, f32) = (0.18, 0.2, 0.34);
+const SACRED_FRONT: (f32, f32, f32) = (0.44, 0.5, 0.4);
+const SACRED_ALONE: (f32, f32, f32) = (0.0, 0.3, 0.56);
+/// The standing stone is tall and thin, so it is drawn this much bigger than the cairn.
+const STANDING: f32 = 1.35;
 
 /// Full-hex patches overlap their neighbours' by this, so two fields meet without a seam.
 const FULL_PATCH: f32 = 1.045;
@@ -696,6 +719,7 @@ struct Company {
     grows: bool,
     built_wood: bool,
     built_stone: bool,
+    sacred: bool,
 }
 
 impl Company {
@@ -709,11 +733,12 @@ impl Company {
             grows: rung.is_some(),
             built_wood: h.wood.is_some_and(|w| w.rung != WoodRung::Deadfall),
             built_stone: h.stone.is_some_and(|s| s.rung != StoneRung::Gathering),
+            sacred: h.sacred.is_some(),
         }
     }
 
     fn alone(&self) -> bool {
-        !self.camp && !self.pen && self.herds == 0 && !self.grows
+        !self.camp && !self.pen && self.herds == 0 && !self.grows && !self.sacred
     }
 }
 
@@ -749,6 +774,10 @@ pub fn compose(h: &HexInput, atlas: &Atlas) -> Scene {
     if let Some(d) = &h.wood {
         b.section("wood");
         wood(&mut b, d, h.cold, &with, &mut kept_clear);
+    }
+    if let Some(kind) = h.sacred {
+        b.section("sacred");
+        sacred(&mut b, kind, &with, &mut kept_clear);
     }
     b.section("herds");
     herds(&mut b, h, &with, &mut kept_clear);
@@ -920,6 +949,27 @@ fn camp(b: &mut Builder, size: CampSize, animals: usize) {
     }
 }
 
+fn sacred(b: &mut Builder, kind: Sacred, with: &Company, clear: &mut Vec<(f32, f32, f32)>) {
+    let (x, y, size) = if with.camp {
+        SACRED_IN_CAMP
+    } else if with.herds > 0 || with.grows || with.pen {
+        SACRED_FRONT
+    } else {
+        SACRED_ALONE
+    };
+    let (name, size) = match kind {
+        Sacred::Offerings => ("offerings", size),
+        Sacred::Monument => ("monument", size * STANDING),
+    };
+    b.worn(x, y, size * 1.6, 0.8);
+    let p = b.built(name, x, y, size);
+    p.rank = Rank::Hero;
+    // It may shift a step so nobody stands behind it.
+    p.fixed = false;
+    clear.push((x, y, size * 0.7));
+    b.mark(MarkKind::Sacred(kind), x, y - size, false);
+}
+
 fn stone(
     b: &mut Builder,
     d: &Deposit<StoneRung>,
@@ -960,6 +1010,15 @@ fn stone(
         return;
     }
     if d.capacity < LEAST_STONE {
+        return;
+    }
+    if d.workers == 0 && d.capacity >= ROCKY {
+        if b.rng.index(OUTCROP_EVERY) == 0 {
+            let (x, y) = (0.4 + b.rng.jitter(0.16), -0.2 + b.rng.jitter(0.16));
+            let kind = OUTCROPS[b.rng.index(OUTCROPS.len())];
+            b.prop(kind, x, y, OUTCROP_SIZE).fixed = true;
+            b.mark(MarkKind::Stone, x, y - OUTCROP_SIZE, true);
+        }
         return;
     }
     let tier = STONE_TIERS.iter().filter(|t| d.capacity >= **t).count();
@@ -1716,6 +1775,70 @@ mod tests {
         assert_eq!(s.herds.len(), 1);
         let quarry = atlas.still("quarry");
         assert!(s.props.iter().any(|p| p.still == quarry));
+    }
+
+    /// Rocky country is mostly bare ground, and one crew on it brings out the whole face.
+    #[test]
+    fn rock_is_drawn_on_rocky_ground_only_where_someone_works_it() {
+        let atlas = Atlas::bundled();
+        let props = |col, capacity, workers| {
+            let h = HexInput {
+                col,
+                stone: Some(Deposit {
+                    capacity,
+                    stock: capacity,
+                    rung: StoneRung::Gathering,
+                    workers,
+                }),
+                ..hex()
+            };
+            compose(&h, &atlas).props.len()
+        };
+        const HEXES: i32 = 500;
+        let shown = |capacity, workers| {
+            (0..HEXES)
+                .filter(|c| props(*c, capacity, workers) > 0)
+                .count()
+        };
+        let bare = shown(2200.0, 0);
+        assert!((60..=140).contains(&bare), "{bare} of {HEXES} have rock");
+        assert_eq!(shown(2200.0, 2), HEXES as usize);
+        assert_eq!(shown(900.0, 0), HEXES as usize, "boulders stay on hills");
+    }
+
+    /// A village has a standing stone only where one was raised.
+    #[test]
+    fn a_sacred_place_is_drawn_once_wherever_it_is() {
+        let atlas = Atlas::bundled();
+        let camps = [
+            None,
+            Some(CampSize::Nomadic),
+            Some(CampSize::Village),
+            Some(CampSize::City),
+        ];
+        for camp in camps {
+            for sacred in [None, Some(Sacred::Offerings), Some(Sacred::Monument)] {
+                for rung in [None, Some(PlantRung::Wild), Some(PlantRung::Farm)] {
+                    let h = HexInput {
+                        camp,
+                        sacred,
+                        plants: rung.and_then(|r| plants(r, 1.0)),
+                        ..hex()
+                    };
+                    let s = compose(&h, &atlas);
+                    let drawn = |name| {
+                        let still = atlas.still(name);
+                        s.props.iter().filter(|p| p.still == still).count()
+                    };
+                    let is = |kind| usize::from(sacred == Some(kind));
+                    assert_eq!(drawn("offerings"), is(Sacred::Offerings));
+                    assert_eq!(drawn("monument"), is(Sacred::Monument));
+                    let named = |m: &&Mark| matches!(m.kind, MarkKind::Sacred(_));
+                    let marks = s.marks.iter().filter(named).count();
+                    assert_eq!(marks, usize::from(sacred.is_some()));
+                }
+            }
+        }
     }
 
     #[test]
