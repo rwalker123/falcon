@@ -95,15 +95,25 @@ How each forms, how big it is, how it moves and what it gives are open, in those
 |---|---|---|
 | **Cultural** | specialist | one people's Influence winning over another's Heritage (below) |
 | **Diplomatic** | specialist | treaties and goodwill (#233), with Influence as what diplomacy spends; the end point is open (below) |
-| **Military** | specialist | conquest: holding the other peoples' capitals |
+| **Dominion** | specialist | power over other peoples: most of the world's other people, and half its claimed land, answer to you |
 | **Economic** | specialist | a dominant share of trade (the manual's existing entry) |
 | **Scientific** | specialist | late Great Discoveries and an Ascension project (the manual's Ascension) |
 | **Peopling the world** | specialist | holding a set share of the world's harsh land as heartland or held land |
 | **Legacy** | balanced | being the most well-rounded: the weakest of culture, diplomacy, military, trade and knowledge |
 
-- **The manual's Hegemony was two victories.** Its "hold all opposing capitals" clause is the Military
-  victory. Its share of population and production is no victory of its own. Hegemony retires as a
-  name.
+- **Hegemony retires.** Neither its "hold all opposing capitals" clause nor its share of population and
+  production is a victory of its own.
+- **Dominion is power over other peoples** (#1170), beaten or giving in because they know they would
+  lose. It replaces "hold all opposing capitals": a roaming people has no clear capital, and that rule
+  ends every war in a hunt for the last seat. It is won by holding both of these for a number of
+  turns; the numbers are opening guesses:
+  - **People:** two-thirds of the world's people who did not start as yours answer to you, as
+    conquered bands or as subject peoples. Your own growth counts on neither side.
+  - **Land:** half of all the claimed land in the world belongs to you or your subject peoples.
+- **A subject people answers to another and still runs itself** (#1178). It keeps its bands, leaders,
+  land and claims. Conquering a city ends its claim, which must be made again; a subject people's
+  claims count at once, at the risk of it breaking away.
+- **Dominion and Diplomatic are a pair:** both unite the world, one through power, the other by choice.
 - **Legacy is the well-rounded win** (#1169). A people can win it without being the best at anything.
   It reads the specialist victories' own measures, so a player has no second set of numbers to
   learn. The weakest area is the score, so a huge army never hides having no culture. It is won by
@@ -159,7 +169,7 @@ use.
 - `victory.rs` knows `Hegemony`, `Ascension`, `Economic`, `Diplomatic`, `Stewardship` and `Survival`;
   `victory_config.json` enables Hegemony only. Hegemony's progress is
   `0.45 × population + 0.25 × morale + 0.2 × grid relief + 0.1 × surplus`, an absolute measure.
-  Diplomatic's is a placeholder (morale plus a turn ramp). There is no Cultural, Military,
+  Diplomatic's is a placeholder (morale plus a turn ramp). There is no Cultural, Dominion,
   Legacy or Peopling the world kind.
 - `SedentarizationScore` and `MobilityScore` are per people (faction); the settlement stage is per
   band.
@@ -179,11 +189,16 @@ use.
   confederation. How that sits with confederating into a nation (#879) and with absorbing minor
   peoples (#808) is part of the question.
 - **Legacy's areas** (#1169): how Cultural and Diplomatic, measured people against people, become a
-  share of the world; whether Peopling the world counts as an area; and whether the most well-rounded
-  people takes a game that reaches a final turn with no winner.
+  share of the world; what the military area reads now that Dominion counts people and land; whether
+  Peopling the world counts as an area; and whether the most well-rounded people takes a game that
+  reaches a final turn with no winner.
+- **Dominion's terms** (#1170): the turns; how people who did not start as yours are told apart once
+  bands merge and split; and whether bands that came over by choice count.
+- **Subject peoples** (#1178): what they owe, why they give in, and when they break away.
 - **Peopling the world's terms** (#1173): the turns; whether the 25% follows the number of rivals;
   and how a Horde claims land.
-- **The roaming tribe, the Horde and the roaming nation** (#1177, #1175, #1176): all of their design beyond §The Horde.
+- **The roaming tribe, the Horde and the roaming nation** (#1177, #1175, #1176): all of their design
+  beyond §The Horde.
 - **Which victories a default game enables.**
 
 ## Slices
@@ -200,7 +215,8 @@ The scores and ladders are filed under #831, the victories under #226.
 4. **The Influence ladder** (#835) — the rungs, their names, rungs 1 and 2 bonuses. Then the
    roaming tribe (#1177), the Horde (#1175) and the roaming nation (#1176).
 5. **Victory list rework** — retire Hegemony; the shared win detection and the relative measures
-   (#228), then a slice per victory: Military (#1170), Economic (#1171), Scientific (#1172),
+   (#228), then a slice per victory: Dominion (#1170,
+   on subject peoples, #1178), Economic (#1171), Scientific (#1172),
    Peopling the world (#1173) and, once the others have measures, Legacy (#1169).
 6. **The Cultural contest** — Influence over a people read off ties, against that people's Heritage
    (#234, rescoped).
