@@ -514,7 +514,7 @@ const SHELL_THRESHOLD_HEIGHT := 900
 ## **`Know` IS GONE FROM IT, and that absence is half of what this const asserts.** The knowledge
 ## screen took the craft tracks off this panel (`docs/plan_knowledge_screen.md` §4), so a strip that
 ## still offered a fourth tab would be offering one with nothing behind it.
-const FACTION_TAB_LABELS: Array[String] = ["Faction", "Work", "Parties", "Army"]
+const FACTION_TAB_LABELS: Array[String] = ["Faction", "Work", "Parties", "Army", "Leaders"]
 ## The top bar's sedentarization seed, named because the faction page's SETTLING row renders the SAME
 ## figure — the page reads `FactionReadouts`' retained entry, which is the ONE place the wire array is
 ## filtered to the player faction, and the assertion has to know which number it is asserting.
@@ -9990,8 +9990,8 @@ func _assert_faction_zone_layout() -> void:
 	for child in _panel._wide_shell.get_children():
 		if String(child.name).begins_with("Zone_"):
 			hosts.append(String(child.name))
-	_assert_band_panel("faction layout: the wide shell hosts FOUR zone columns in order (got %s)" % str(hosts),
-		hosts == ["Zone_band", "Zone_work", "Zone_parties", "Zone_army"])
+	_assert_band_panel("faction layout: the wide shell hosts FIVE zone columns in order (got %s)" % str(hosts),
+		hosts == ["Zone_band", "Zone_work", "Zone_parties", "Zone_army", "Zone_leaders"])
 	var box: Vector2 = _panel.zone_size(BandCityPanel.ZONE_PARTIES)
 	_assert_band_panel("faction layout: the parties column is its declared %.0fpx flank (got %.0f)" % [
 			BandCityPanel.ZONE_PARTY_WIDTH, box.x],

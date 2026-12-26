@@ -256,7 +256,7 @@ fn assign(
     leader: LeaderId,
     target: LeaderPost,
     fill: Option<LeaderId>,
-) -> Result<String, String> {
+) -> Result<(), String> {
     assign_leader(&mut app.world, FACTION, leader, target, fill).map_err(|refusal| refusal.0)
 }
 
@@ -360,7 +360,13 @@ fn a_pool_leader_takes_a_post_and_the_displaced_one_goes_back_to_the_pool() {
     let mut app = spawn_world();
     let (one, first) = led_band(&mut app, 1, 40);
     let pooled = raise_a_pool_leader(&mut app, one);
+    let before = labels(&app, CommandEventKind::LeaderPosted).len();
     assign(&mut app, pooled, LeaderPost::Band(id(1)), None).expect("accepted");
+    assert_eq!(
+        labels(&app, CommandEventKind::LeaderPosted).len(),
+        before + 1,
+        "one post taken is one line"
+    );
     assert_eq!(holder(&app, one), Some(pooled));
     assert_eq!(post_of(&app, first), None);
     assert_eq!(
@@ -383,7 +389,13 @@ fn promoting_a_band_leader_to_the_tribe_refills_the_band_by_fill_or_the_best_in_
     let tribe = the_tribe(&app).id;
     let weak = raise_a_pool_leader(&mut app, one);
     let strong = raise_a_pool_leader(&mut app, one);
+    let before = labels(&app, CommandEventKind::LeaderPosted).len();
     assign(&mut app, second, LeaderPost::Tribe(tribe), Some(weak)).expect("accepted");
+    assert_eq!(
+        labels(&app, CommandEventKind::LeaderPosted).len(),
+        before + 2,
+        "the tribe's new leader and the band's, once each"
+    );
     assert!(!the_tribe(&app).leader.acting);
     assert_eq!(the_tribe(&app).leader.id, second);
     assert_eq!(

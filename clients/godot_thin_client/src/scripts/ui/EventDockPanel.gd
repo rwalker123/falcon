@@ -682,6 +682,10 @@ static func battle_detail_phrase(kind: String, detail: String) -> String:
 static func detail_phrase(detail: String, kind: String = "") -> String:
 	if detail == "":
 		return ""
+	# A leader line's label says it all; a refused assignment (no `leader=`) keeps its sentence.
+	if (kind == HudLeaderVocab.EVENT_ROSE or kind == HudLeaderVocab.EVENT_POSTED) \
+			and detail.contains(HudLeaderVocab.EVENT_LEADER_TOKEN):
+		return ""
 	if HudEventVocab.BATTLE_KINDS.has(kind):
 		return battle_detail_phrase(kind, detail)
 	if HudEventVocab.CAMP_KINDS.has(kind):
@@ -1575,6 +1579,10 @@ func _row_label(event: Dictionary) -> String:
 	var label := String(event["label"])
 	var raw_label := label
 	var detail := String(event["detail"])
+	# "<name>, a Civic Leader, has risen in <place>" reads here as "... has risen in <place> and joined the pool".
+	if String(event.get("kind", "")) == HudLeaderVocab.EVENT_ROSE:
+		label = label.replace(HudLeaderVocab.EVENT_ROSE_ARTICLE, HudLeaderVocab.EVENT_ROSE_ARTICLE_SHORT) \
+			+ HudLeaderVocab.EVENT_ROSE_TAIL
 	for token_key in HudEventVocab.BAND_ID_TOKEN_LABELS:
 		label = _swap_band_label(label, detail, String(token_key),
 			String(HudEventVocab.BAND_ID_TOKEN_LABELS[token_key]))

@@ -317,9 +317,12 @@ const ATTENTION_PANEL_SUBJECT := "panel_subject"
 ## the row can name neither a hex to jump to nor one source to open (a turn may finish several). It
 ## says WHERE those hands are in words instead, and wears no affordance at all — a promise the row
 ## cannot keep is worse than no promise.
+## A row's own action word, where `Open ▸` would not say what the press does.
+const ATTENTION_ACTION_TEXT := "action_text"
 const ATTENTION_KINDS_WITH_A_PANEL: Array[String] = [ATTENTION_KIND_DECISION,
     ATTENTION_KIND_KNOWLEDGE_LEARNED, ATTENTION_KIND_OPENING_LOADOUT,
-    ATTENTION_KIND_LOADOUT_KIT_SHORT, HudDealingsVocab.ATTENTION_KIND_DEALING]
+    ATTENTION_KIND_LOADOUT_KIT_SHORT, HudDealingsVocab.ATTENTION_KIND_DEALING,
+    HudLeaderVocab.ORB_NEEDED_KIND, HudLeaderVocab.ORB_RISEN_KIND]
 
 ## **SATISFIED / COMPLETE** — a standing requirement the player has finished meeting, drawn in
 ## `HudStyle.READY`. It ranks BELOW `info` (see `TurnOrb.SEVERITY_RANK`), so a row wearing it never

@@ -450,6 +450,11 @@ const FACTION_ZONE_LAYOUT: Array[Dictionary] = [
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_ARMY,
         BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_ARMY,
         BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_ARMY_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true},
+    # Beyond the tab threshold, so a fifth zone does not move the width at which this page tabs.
+    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_LEADERS,
+        BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_LEADERS,
+        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_PARTY_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true,
+        BandCityPanel.ZONE_SPEC_BEYOND_THRESHOLD: true},
 ]
 ## --- THE SHIPMENT MANIFEST'S OWN HANDLES (arc #527, see `_fill_trade_compose_sheet`) -------------
 ## The food row's key in `_trade_cargo_rows`. It is a MANIFEST-ROW handle, not a store key: the food
@@ -937,9 +942,8 @@ func build_band_zone(band: Dictionary, with_vitals: bool = true) -> VBoxContaine
         col.add_child(OccupiedBanner.build_banner(occupation, _band_labor.current_turn()))
     # The leader block is first among the band's own blocks (#859).
     if with_vitals:
-        var leader := _build_leader_block(band)
-        if leader != null:
-            col.add_child(leader)
+        for block in _leader_blocks(band):
+            col.add_child(block)
         var tribe := _build_tribe_block(band)
         if tribe != null:
             col.add_child(tribe)
@@ -1095,6 +1099,26 @@ func _connections_source(band_id: int) -> Array:
         PeoplesDiplomacy.signature(_band_labor, _faction_policy()),
         DealingsRoster.treaty_rows(band_id, _band_labor)]
 
+
+## **THE LEADER, THEN THE NEXT ONE** (#956): a band with a leader draws `LeaderController`'s block and NEXT LEADER
+## bar; a band with none (or a foreign one) keeps `_build_leader_block`'s own.
+func _leader_blocks(band: Dictionary) -> Array[Control]:
+    var out: Array[Control] = []
+    if _leaders != null:
+        var lines: Array = []
+        var tooltip := ""
+        var reach := HudFormat.band_leader_reach(band)
+        if not reach.is_empty():
+            lines.append({"text": reach["line"], "color": HudStyle.WARN if bool(reach["over"]) else HudStyle.INK_DIM})
+            tooltip = String(reach["tooltip"])
+        out = _leaders.band_blocks(band, lines, tooltip)
+    if out.is_empty():
+        var block := _build_leader_block(band)
+        if block != null:
+            out.append(block)
+    else:
+        FlowColumns.keep_with_next(out[0])
+    return out
 
 ## **THE LEADER BLOCK** (#859): a `LeaderPortrait` square beside the chief line. A chief reads `Chief
 ## Orrin`, a council `Elders' council — Orrin speaks` (its portrait wearing the group badge); before a
@@ -8810,6 +8834,7 @@ func _stores_callbacks() -> Dictionary:
     }
 
 var _supply: SupplyController = null
+var _leaders: LeaderController = null
 
 func set_supply(controller: SupplyController) -> void:
     _supply = controller
@@ -8976,6 +9001,7 @@ func render_faction() -> void:
             FactionRollup.build_parties_zone(_band_labor, _herd_label_for_id,
                 attention, _faction_open_row, _toggle_faction_row, jump_to_band_entity),
         BandCityPanel.ZONE_ARMY: _faction_army_zone_column(),
+        BandCityPanel.ZONE_LEADERS: _leaders.tab_column() if _leaders != null else HudWidgets.make_zone_column(),
     })
     _push_faction_zone_badges()
     _reveal_faction_target()
@@ -9369,6 +9395,9 @@ func _group_work_page(members: Array, group_id: int, is_city: bool) -> TribePage
         HudTribeVocab.ACTION_KEY: HudTribeVocab.COMMAND_CITY_FOCUS, "focus": token}, [band])
     page.build_rows = _build_tribe_band_rows
     page.split_blocks = _panel.is_wide_shell()
+    if _leaders != null:
+        page.leader_blocks = func() -> Array[Control]:
+            return _leaders.government_blocks(TribeRoster.tribe_id_of(members[0]))
     page.branch_label = _tribe_branch_label
     page.rung_line = _tribe_rung_line
     return page
@@ -9701,6 +9730,21 @@ func rerender() -> void:
     if _band_labor.panel_band().is_empty():
         return
     render_band(_band_labor.panel_band())
+
+## The leader screens' controller: it answers the leader blocks and builds the Leaders tab.
+func set_leaders(leaders: LeaderController) -> void:
+    _leaders = leaders
+
+## The faction page on its Leaders tab, scrolled to the lit row (the orb's `See`).
+func show_leaders_tab() -> void:
+    render_faction()
+    if _panel == null or not _panel_is_faction:
+        return
+    _panel.set_active_tab(BandCityPanel.ZONE_LEADERS)
+    _panel.set_shown(true)
+    var row := _leaders.highlighted_row()
+    if row != null:
+        _panel.reveal_control(row)
 
 ## Keep the panel a live, persistent command center each snapshot: hide it when there are no
 ## player bands, else re-resolve the shown band against the fresh snapshot (so steppers/idle stay

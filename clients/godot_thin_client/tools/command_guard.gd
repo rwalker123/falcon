@@ -275,6 +275,7 @@ func _ready() -> void:
 	await _drive_bench_queue()
 	await _drive_bench_kit_orders()
 	await _drive_diplomacy()
+	await _drive_assign_leader()
 
 	_assert_every_command_emitted()
 	_assert_every_role_is_emittable()
@@ -290,6 +291,55 @@ func _ready() -> void:
 #
 # **THE BAND VERBS ARE DRIVEN FORM-FIRST** (issue #529): the verb opens its sheet in the band's own
 # drawer (`_hud.allocation_panel`), its Send arms the map pick, and the click on the target commits.
+
+## **`assign_leader`** (#956) in its three shapes - a band post, a tribe post, and a tribe post that leaves a
+## band post to be filled - each sent by pressing the real sheet's confirm button, so the payload is the one the
+## controller composes. Runs last: it replaces the roster.
+func _drive_assign_leader() -> void:
+	var tribe := {"tribe_id": LEADER_TRIBE_ID, "tribe_name": "Reedwater tribe",
+		"tribe_member_bands": [BAND_ID], "tribe_leader_id": LEADER_STAND_IN, "tribe_leader_acting": true,
+		"tribe_leader_acting_turns_left": 3, "leader_id": LEADER_STAND_IN, "leader_name": "Orrin",
+		"leader_kind": 1, "leaders_earned": 1}
+	var band := _band_fixture()
+	band.merge(tribe, true)
+	var leaders: Array = []
+	for row in [[LEADER_STAND_IN, "Orrin", 31.0, HudLeaderVocab.POST_BAND, BAND_ID],
+			[LEADER_FREE, "Hale", 44.0, HudLeaderVocab.POST_POOL, 0]]:
+		leaders.append({"id": row[0], "name": row[1], "specialty": "civic", "specialty_word": "Civic Leader",
+			"experience": row[2], "home_kind": HudLeaderVocab.HOME_BAND, "home_id": BAND_ID, "home_name": "Band 1",
+			"post_kind": row[3], "post_id": row[4]})
+	_hud.update_leaders(leaders)
+	_hud.update_band_alerts([band])
+	await _settle()
+	var controller: LeaderController = _hud._leaders
+	var tribe_key := LeaderRules.tribe_key(LEADER_TRIBE_ID)
+	var band_key := LeaderRules.band_key(BAND_ID)
+	var want := [
+		["assign_leader %d %d band=%d" % [FACTION, LEADER_FREE, BAND_ID], band_key, LEADER_FREE],
+		["assign_leader %d %d tribe=%d" % [FACTION, LEADER_FREE, LEADER_TRIBE_ID], tribe_key, LEADER_FREE],
+		["assign_leader %d %d tribe=%d fill=%d" % [FACTION, LEADER_STAND_IN, LEADER_TRIBE_ID, LEADER_FREE],
+			tribe_key, LEADER_STAND_IN],
+	]
+	for entry in want:
+		var before := _emitted.size()
+		controller.open_picker(String(entry[1]))
+		await _settle()
+		for row in controller.sheet().find_children("*", "Button", true, false):
+			if row.get_meta(HudLeaderVocab.ROW_META, HudLeaderVocab.NO_LEADER) == int(entry[2]):
+				(row as Button).pressed.emit()
+		await _settle()
+		for button in controller.sheet().find_children("*", "Button", true, false):
+			if button.has_meta(HudLeaderVocab.APPLY_META) and not button.is_queued_for_deletion():
+				(button as Button).pressed.emit()
+				break
+		await _settle()
+		var line := String(_emitted.back()["line"]) if _emitted.size() > before else ""
+		if line != String(entry[0]):
+			_fail("assign_leader: sent `%s`, wanted `%s`" % [line, entry[0]])
+		controller.close_sheet()
+	if not MAIN_SCRIPT.format_leader_command({HudLeaderVocab.CMD_FACTION: FACTION,
+			HudLeaderVocab.CMD_LEADER: LEADER_FREE}).is_empty():
+		_fail("assign_leader: a line was built with no post")
 
 ## **THE BENCH QUEUE'S FOUR VERBS** (`docs/plan_crafting_and_materials.md` §7 → "The queue") —
 ## `bench_enqueue`, `bench_order_count`, `bench_remove`, `bench_raise`, each naming the band by its
@@ -1082,6 +1132,8 @@ func _connect_recorders() -> void:
 		_record("unqueue", p, MAIN_SCRIPT.format_unqueue(p)))
 	_hud.cancel_order_requested.connect(func(band: Dictionary, scope: String) -> void:
 		_record("cancel_order", band, MAIN_SCRIPT.format_cancel_order(band, scope)))
+	_hud.leader_command_requested.connect(func(p: Dictionary) -> void:
+		_record("assign_leader", p, MAIN_SCRIPT.format_leader_command(p)))
 	_hud.abandon_requested.connect(func(p: Dictionary) -> void:
 		_record("abandon", p, MAIN_SCRIPT.format_abandon(p)))
 	_hud.set_starting_loadout_requested.connect(func(p: Dictionary) -> void:
@@ -1370,6 +1422,11 @@ func _record(kind: String, payload: Dictionary, formatted: Dictionary,
 	entry.merge(expectation, true)
 	_emitted.append(entry)
 
+## `_drive_assign_leader`'s tribe and leaders.
+const LEADER_TRIBE_ID := 7
+const LEADER_STAND_IN := 41
+const LEADER_FREE := 42
+
 ## The commands this guard must see. Missing one is a failure: a driver that quietly stopped
 ## reaching its emit site would otherwise turn this guard green by producing nothing to check.
 ## **EVERY BAND-WIDE ROLE `Main.format_assign_labor` CAN EMIT.** Its own `match` arm is a literal
@@ -1586,6 +1643,8 @@ const EXPECTED_KINDS := {
 	"unit_station": 2,
 	# The war party at a band, then at a sighted army (`unit=`).
 	"war_party": 2,
+	# A band post, a tribe post, and a tribe post with the band post left behind filled. See `_drive_assign_leader`.
+	"assign_leader": 3,
 }
 
 func _assert_every_command_emitted() -> void:

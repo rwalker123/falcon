@@ -3002,6 +3002,7 @@ const WORK_SECTION_COLLAPSED_META := &"work_section_collapsed"
 ## `BAND_LEADER_TEXT_NAME` names its text label; `BAND_VITALS_LABEL_META` stays the handle on the vitals
 ## label beside it.
 const BAND_VITALS_LABEL_META := &"band_vitals_label"
+const ZONE_TAB_LEADERS := "Leaders"
 const BAND_LEADER_BLOCK_META := &"band_leader_block"
 const BAND_LEADER_BLOCK_NAME := "BandLeaderBlock"
 const BAND_LEADER_TEXT_NAME := "BandLeaderText"

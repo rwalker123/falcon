@@ -167,6 +167,8 @@ const KIND_ICON := {
 	KIND_FOOD_FALLING: "▼",
 	KIND_LOW_YIELD: "🛠",
 	KIND_SPOILING: "🏺",
+	HudLeaderVocab.ORB_NEEDED_KIND: "★",
+	HudLeaderVocab.ORB_RISEN_KIND: "★",
 	KIND_LAND_SHORTFALL: "▼",
 	KIND_TRIBE_PROPOSAL: "★",
 	KIND_CITY_JOIN_OFFER: "★",
@@ -1593,7 +1595,7 @@ func _reason_row(entry: Variant) -> Button:
 		jump.add_theme_color_override("font_color", HudStyle.SIGNAL)
 	elif HudAttentionVocab.ATTENTION_KINDS_WITH_A_PANEL.has(String(entry.get("kind", ""))) \
 			or HudAttentionVocab.is_waiting_kind(String(entry.get("kind", ""))):
-		jump.text = "Open ▸"
+		jump.text = String(entry.get(HudAttentionVocab.ATTENTION_ACTION_TEXT, "Open ▸"))
 		jump.add_theme_color_override("font_color", HudStyle.INK_FAINT)
 	# **A ROW THAT CAN NEITHER JUMP NOR OPEN WEARS NO AFFORDANCE.** `crew_handoff` is a NOTICE — the
 	# sim's completion event carries no coordinates, and a turn may finish several builds, so there is
@@ -1602,6 +1604,9 @@ func _reason_row(entry: Variant) -> Button:
 	row.add_child(jump)
 
 	button.add_child(row)
+	# A row with its own action word also carries its words whole on hover: a long place name clips.
+	if entry.has(HudAttentionVocab.ATTENTION_ACTION_TEXT):
+		button.tooltip_text = "%s\n%s" % [label.text, String(entry.get("detail", ""))]
 	button.pressed.connect(_on_reason_pressed.bind(x, y, locates, String(entry.get("kind", "")),
 		int(entry.get(HudAttentionVocab.ATTENTION_PANEL_SUBJECT, PANEL_SUBJECT_NONE))))
 	return button

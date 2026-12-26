@@ -191,6 +191,7 @@ const ZONE_PEOPLES := &"peoples"
 ## The faction page's ARMY zone (issue #968): the order of battle, a flank of its own in the wide shell and a tab in
 ## the narrow one. Only the faction page declares it -- a band has no army, only a militia.
 const ZONE_ARMY := &"army"
+const ZONE_LEADERS := &"leaders"
 ## The band page's STORES zone (Logistics L1, #1075): every good the band holds against what it needs, the leader's goals
 ## as draggable handles. A flank of its own in the wide shell (one 8-row column per `ZONE_STORES_WIDTH`, flowing sideways)
 ## and a badged tab in the narrow one.
@@ -203,7 +204,7 @@ const ZONE_STORES_WIDTH := 410.0
 ## faction page's `parties` tab must have that selection survive a check against a layout no subject
 ## has authored yet. A key the live layout lacks is handled by `_effective_tab`, which falls back to
 ## the first zone that has content.
-const ZONE_KEYS: Array[StringName] = [ZONE_BAND, ZONE_WORK, ZONE_PARTIES, ZONE_STORES, ZONE_TRADE, ZONE_PEOPLES, ZONE_ARMY]
+const ZONE_KEYS: Array[StringName] = [ZONE_BAND, ZONE_WORK, ZONE_PARTIES, ZONE_STORES, ZONE_TRADE, ZONE_PEOPLES, ZONE_ARMY, ZONE_LEADERS]
 ## A zone descriptor's fields (`set_zone_layout`). Named consts rather than bare strings, the
 ## `HudWidgets.MENU_ENTRY_*` idiom: a mistyped key in a Dictionary literal is silent.
 const ZONE_SPEC_KEY := "key"

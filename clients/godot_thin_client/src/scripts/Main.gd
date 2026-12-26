@@ -442,6 +442,8 @@ func _ready() -> void:
             hud.connect("band_order_requested", Callable(self, "_on_hud_band_order"))
         if hud.has_signal("supply_command_requested") and not hud.is_connected("supply_command_requested", Callable(self, "_on_hud_supply_command")):
             hud.connect("supply_command_requested", Callable(self, "_on_hud_supply_command"))
+        if hud.has_signal("leader_command_requested") and not hud.is_connected("leader_command_requested", Callable(self, "_on_hud_leader_command")):
+            hud.connect("leader_command_requested", Callable(self, "_on_hud_leader_command"))
         if hud.has_signal("upkeep_mode_requested") and not hud.is_connected("upkeep_mode_requested", Callable(self, "_on_hud_upkeep_mode")):
             hud.connect("upkeep_mode_requested", Callable(self, "_on_hud_upkeep_mode"))
         if hud.has_signal("tribe_scout_requested") and not hud.is_connected("tribe_scout_requested", Callable(self, "_on_hud_tribe_scout")):
@@ -1337,6 +1339,9 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
         _hud_invoke("update_stance_axes", [snapshot["stance_axes"]])
     if snapshot.has("voice_medium") and SnapshotSections.changed(snapshot, "voice_medium"):
         _hud_invoke("update_voice_medium", [snapshot["voice_medium"]])
+    # The leaders' rows go first: the band alerts and the command events below read them.
+    if snapshot.has("leaders") and SnapshotSections.changed(snapshot, "leaders"):
+        _hud_invoke("update_leaders", [snapshot["leaders"]])
     if snapshot.has("populations") and SnapshotSections.changed(snapshot, "populations"):
         _hud_invoke("update_band_alerts", [snapshot["populations"]])
     # `command_events` is PER-FRAME HISTORY, never reconstructible: a delta carries only the rows
@@ -2829,6 +2834,19 @@ static func format_band_order(payload: Dictionary) -> Dictionary:
             return {"line": "%s %s%s" % [head, action, address], "message": message}
     return {}
 
+## `assign_leader <faction> <leader> band=<id>|tribe=<id> [fill=<leader>]` (#956).
+static func format_leader_command(payload: Dictionary) -> Dictionary:
+    var target_key := HudLeaderVocab.CMD_BAND if payload.has(HudLeaderVocab.CMD_BAND) else HudLeaderVocab.CMD_TRIBE
+    var leader := int(payload.get(HudLeaderVocab.CMD_LEADER, HudLeaderVocab.NO_LEADER))
+    if leader == HudLeaderVocab.NO_LEADER or not payload.has(target_key):
+        return {}
+    var line := "%s %d %d %s=%d" % [HudLeaderVocab.CMD_VERB,
+        int(payload.get(HudLeaderVocab.CMD_FACTION, HudConst.PLAYER_FACTION_ID)), leader, target_key,
+        int(payload[target_key])]
+    if payload.has(HudLeaderVocab.CMD_FILL):
+        line += " %s=%d" % [HudLeaderVocab.CMD_FILL, int(payload[HudLeaderVocab.CMD_FILL])]
+    return {"line": line, "message": HudLeaderVocab.CMD_MESSAGE}
+
 ## **THE LOGISTICS VERBS** (L1, #1075), one payload shape: `{verb, faction, ...}` --
 ## `supply_move <f> <from> <to> <good> <amount>`, `supply_fill <f> <to> [<good>]`, `supply_not_now <f> <asker> <good>`,
 ## `supply_answer_for_me <f> on|off`, `band_goal <f> <band> <good> <value>`. Declines on an unknown verb, a missing id or a
@@ -3381,6 +3399,9 @@ func _on_hud_tribe_scout(payload: Dictionary) -> void:
 func _on_hud_tribe_command(payload: Dictionary) -> void:
     _send_formatted_command(format_tribe_command(payload))
 
+func _on_hud_leader_command(payload: Dictionary) -> void:
+    _send_formatted_command(format_leader_command(payload))
+
 ## Send a logistics verb. No optimistic write: the next snapshot carries the rows, the books and the asks.
 func _on_hud_supply_command(payload: Dictionary) -> void:
     _send_formatted_command(format_supply_command(payload))
@@ -3600,6 +3621,7 @@ const ESC_OPENING_CARD := "opening_card"
 const ESC_COMPOSE_SHEET := "compose_sheet"
 ## The Supply sheet (#1075) is a modal like the compose sheet: it answers ESC ahead of a pick or the stage.
 const ESC_SUPPLY_SHEET := "supply_sheet"
+const ESC_LEADER_SHEET := "leader_sheet"
 const ESC_TARGETING := "targeting"
 const ESC_VERB_FORM := "verb_form"
 const ESC_WORK_INSPECTOR := "work_inspector"
@@ -3616,7 +3638,7 @@ const ESC_PAUSE := "pause"
 static func escape_claimant(pause_open: bool, compose_open: bool, targeting: bool,
         work_inspector_open: bool, knowledge_detail_open: bool, verb_form_open: bool = false,
         opening_card_open: bool = false, stage_open: bool = false, order_of_battle_open: bool = false,
-        supply_sheet_open: bool = false) -> String:
+        supply_sheet_open: bool = false, leader_sheet_open: bool = false) -> String:
     if pause_open:
         return ESC_RESUME
     if opening_card_open:
@@ -3625,6 +3647,8 @@ static func escape_claimant(pause_open: bool, compose_open: bool, targeting: boo
         return ESC_COMPOSE_SHEET
     if supply_sheet_open:
         return ESC_SUPPLY_SHEET
+    if leader_sheet_open:
+        return ESC_LEADER_SHEET
     if targeting:
         return ESC_TARGETING
     if verb_form_open:
@@ -3656,7 +3680,8 @@ func _unhandled_input(event: InputEvent) -> void:
             hud != null and hud.has_method("is_opening_card_open") and bool(hud.call("is_opening_card_open")),
             hud != null and hud.has_method("is_stage_open") and bool(hud.call("is_stage_open")),
             hud != null and hud.has_method("order_of_battle_has_escape_step") and bool(hud.call("order_of_battle_has_escape_step")),
-            hud != null and hud.has_method("is_supply_sheet_open") and bool(hud.call("is_supply_sheet_open")))
+            hud != null and hud.has_method("is_supply_sheet_open") and bool(hud.call("is_supply_sheet_open")),
+            hud != null and hud.has_method("is_leader_sheet_open") and bool(hud.call("is_leader_sheet_open")))
         match claimant:
             ESC_RESUME:
                 # A nested menu surface (the Manuals reader) closes first; the menu itself only
@@ -3673,6 +3698,9 @@ func _unhandled_input(event: InputEvent) -> void:
                 get_viewport().set_input_as_handled()
             ESC_SUPPLY_SHEET:
                 hud.call("close_supply_sheet")
+                get_viewport().set_input_as_handled()
+            ESC_LEADER_SHEET:
+                hud.call("close_leader_sheet")
                 get_viewport().set_input_as_handled()
             ESC_TARGETING:
                 return

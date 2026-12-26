@@ -127,8 +127,8 @@ leader and nothing earned.
 - **Refused**, with a sentence on the feed and nothing changed: a leader, band or tribe of another
   people; a band that has never earned a leader; a leader already in that post; an illegal `fill`.
 
-The echo and the refusal are `leader_posted` entries; a success re-reads the city mayors and the
-tribe proposals.
+`assign_leader` logs each post taken once, and a refusal is a `leader_posted` entry too. A success
+re-reads the city mayors and the tribe proposals.
 
 ## Config
 

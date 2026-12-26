@@ -667,14 +667,14 @@ fn band_of(
 /// **`assign_leader`**: put `leader` in `target`. The post's holder goes to the pool; a band post
 /// the leader leaves is taken by `fill` (who must be in the pool once the leader has moved, so the
 /// person just displaced is legal) and else by [`fill_band_post`]; a tribe whose leader leaves goes
-/// back to an acting one. A refusal changes nothing. Returns the sentence that echoes the order.
+/// back to an acting one. Every post taken goes on the feed once, here. A refusal changes nothing.
 pub fn assign_leader(
     world: &mut World,
     faction: FactionId,
     leader: LeaderId,
     target: LeaderPost,
     fill: Option<LeaderId>,
-) -> Result<String, LeaderRefusal> {
+) -> Result<(), LeaderRefusal> {
     reconcile_world(world);
     let tick = world.resource::<SimulationTick>().0;
     let Some(person) = world
@@ -761,8 +761,11 @@ pub fn assign_leader(
             };
             let mut registry = world.resource_mut::<LeaderRegistry>();
             flush_experience(&mut registry, &mut leadership);
-            seat_in_band(&mut registry, &mut leadership, band, leader, kind, tick);
+            let taken = seat_in_band(&mut registry, &mut leadership, band, leader, kind, tick);
             world.entity_mut(entity).insert(leadership);
+            world
+                .resource_mut::<CommandEventLog>()
+                .push(band_posted_entry(tick, faction, band, &taken));
         }
         LeaderPost::Tribe(id) => {
             world.resource_scope(|world, mut tribes: Mut<TribeRegistry>| {
@@ -805,11 +808,7 @@ pub fn assign_leader(
     }
     uphold_tribes(world, faction);
     crate::city::sync_mayors(world);
-    let echo = match target {
-        LeaderPost::Band(band) => format!("{} now leads {}", person.name, band_label(band)),
-        LeaderPost::Tribe(_) => format!("{} now leads {place}", person.name),
-    };
-    Ok(echo)
+    Ok(())
 }
 
 /// Keep every tribe of `faction` led after a command moved people about.

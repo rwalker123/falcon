@@ -8298,8 +8298,8 @@ fn handle_tribe_order(
 }
 
 /// **`assign_leader`** (#956): put a leader in a band's or a tribe's post
-/// (`core_sim::leaders::assign_leader`). Echoes on the feed; a refusal goes out as a command failure
-/// carrying its sentence, and changes nothing.
+/// (`core_sim::leaders::assign_leader`, which writes the feed's lines). A refusal goes out as a command
+/// failure carrying its sentence, and changes nothing.
 fn handle_assign_leader(
     app: &mut bevy::prelude::App,
     faction: FactionId,
@@ -8308,13 +8308,10 @@ fn handle_assign_leader(
     fill: Option<u64>,
 ) {
     use core_sim::{leaders::assign_leader, LeaderId, LeaderPost, TribeId};
-    let (post, band) = match target {
-        sim_runtime::LeaderPostTarget::Band(band) => {
-            (LeaderPost::Band(BandId(band)), Some(BandId(band)))
-        }
-        sim_runtime::LeaderPostTarget::Tribe(tribe) => (LeaderPost::Tribe(TribeId(tribe)), None),
+    let post = match target {
+        sim_runtime::LeaderPostTarget::Band(band) => LeaderPost::Band(BandId(band)),
+        sim_runtime::LeaderPostTarget::Tribe(tribe) => LeaderPost::Tribe(TribeId(tribe)),
     };
-    let tick = app.world.resource::<SimulationTick>().0;
     match assign_leader(
         &mut app.world,
         faction,
@@ -8322,18 +8319,9 @@ fn handle_assign_leader(
         post,
         fill.map(LeaderId),
     ) {
-        Ok(label) => {
+        Ok(()) => {
             // A tribe's offer names its leader.
             core_sim::tribe_proposals::refresh_tribe_proposals(&mut app.world);
-            push_band_event(
-                app,
-                tick,
-                CommandEventKind::LeaderPosted,
-                faction,
-                band,
-                label,
-                Some(format!("status=applied leader={leader_id}")),
-            );
         }
         Err(refusal) => {
             emit_command_failure(app, CommandEventKind::LeaderPosted, faction, refusal.0)
