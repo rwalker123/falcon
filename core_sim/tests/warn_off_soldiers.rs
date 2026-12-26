@@ -40,6 +40,8 @@ const CREW: u32 = 3;
 const HOME_DISTANCE: u32 = 4;
 /// Turns a march is given to reach and hold a source.
 const MARCH_TURNS: u32 = 12;
+/// Turns a herd is kept at the hunters' own camp.
+const SHELTER_TURNS: u32 = 8;
 
 struct Rig {
     app: App,
@@ -130,7 +132,9 @@ fn rig() -> Rig {
             .resource::<core_sim::ForageRegistry>()
             .patches
             .keys()
-            .find(|tile| sites.is_site(**tile))
+            .filter(|tile| sites.is_site(**tile))
+            // The lowest position: the registry is a hash map, so `find` would pick another each run.
+            .min_by_key(|tile| (tile.y, tile.x))
             .expect("the world has a gathering site bearing a patch")
     };
     let width = app.world.resource::<core_sim::TileRegistry>().width;
@@ -1117,6 +1121,99 @@ fn a_roaming_herd_is_caught_scattered_and_followed() {
         "caught and scattered once, never again"
     );
     assert_eq!(rows_on(&rig.app, rival), 0, "the hunters are scattered");
+}
+
+/// Keep the herd on the rival's camp for `turns` turns, asserting after each that the soldiers have
+/// not given up; returns how many of them the herd really ended on the camp.
+fn shelter_the_herd(rig: &mut Rig, id: &str, unit: UnitId, turns: u32) -> u32 {
+    let camp = camp_of(&rig.app, rig.rival);
+    let mut sheltered = 0;
+    for _ in 0..turns {
+        herd_at(&mut rig.app, id, camp);
+        run_turn(&mut rig.app);
+        sheltered += u32::from(herd_pos(&rig.app, id) == camp);
+        assert!(
+            !matches!(phase(&rig.app, unit), None | Some(MarchPhase::Returning)),
+            "a herd at a camp of theirs is waited for, never given up"
+        );
+    }
+    sheltered
+}
+
+fn camp_of(app: &App, band: Entity) -> UVec2 {
+    let tile = app
+        .world
+        .get::<PopulationCohort>(band)
+        .unwrap()
+        .current_tile;
+    app.world.get::<core_sim::Tile>(tile).unwrap().position
+}
+
+fn position_of(app: &mut App, unit: UnitId) -> UVec2 {
+    let party = core_sim::army::march::find_party(&mut app.world, unit).expect("the unit is away");
+    camp_of(app, party)
+}
+
+/// **A HERD THAT WANDERS ONTO THE HUNTERS' OWN CAMP IS WAITED FOR**, on the march and while held:
+/// the soldiers stop beside the camp, and scatter the hunters once the herd is off it.
+#[test]
+fn a_herd_at_their_camp_is_waited_for_and_caught_when_it_leaves() {
+    let mut rig = rig();
+    let (id, unit, source) = herd_send(&mut rig);
+    let rival = rig.rival;
+    assert!(shelter_the_herd(&mut rig, &id, unit, SHELTER_TURNS) >= SHELTER_TURNS / 2);
+    assert!(!holding(&rig.app, unit), "nothing is held at their camp");
+    let camp = camp_of(&rig.app, rival);
+    let at = position_of(&mut rig.app, unit);
+    assert_eq!(
+        at.x.abs_diff(camp.x).max(at.y.abs_diff(camp.y)),
+        1,
+        "it waits beside the camp, not on it"
+    );
+    assert_eq!(
+        event_count(
+            &rig.app,
+            CommandEventKind::SourceScattered,
+            PLAYER,
+            "status=scattered"
+        ),
+        0
+    );
+    // Off the camp: caught, scattered and held.
+    let off = rig.source;
+    for _ in 0..MARCH_TURNS {
+        if holding(&rig.app, unit) {
+            break;
+        }
+        herd_at(&mut rig.app, &id, off);
+        set_rows(&mut rig.app, rival, vec![hunt_row(&id)]);
+        run_turn(&mut rig.app);
+    }
+    let Some(MarchPhase::HoldingSource { since_turn }) = phase(&rig.app, unit) else {
+        panic!("it holds the herd: {:?}", phase(&rig.app, unit));
+    };
+    // Back onto the camp while held: still held, and the same hold.
+    assert!(shelter_the_herd(&mut rig, &id, unit, SHELTER_TURNS) >= SHELTER_TURNS / 2);
+    assert_eq!(
+        phase(&rig.app, unit),
+        Some(MarchPhase::HoldingSource { since_turn })
+    );
+    assert_eq!(
+        held_against(&rig.app.world, RIVAL, &source),
+        Some(PLAYER),
+        "a herd at their camp is still held against them"
+    );
+    // The wait lasts as long as the food does.
+    let party = core_sim::army::march::find_party(&mut rig.app.world, unit).unwrap();
+    rig.app
+        .world
+        .get_mut::<PopulationCohort>(party)
+        .unwrap()
+        .stores
+        .take_food_mix(Scalar::from_f32(f32::from(u16::MAX)));
+    herd_at(&mut rig.app, &id, camp);
+    run_turn(&mut rig.app);
+    assert_eq!(phase(&rig.app, unit), Some(MarchPhase::Returning));
 }
 
 /// A herd that dies sends the holder home.

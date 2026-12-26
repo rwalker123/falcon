@@ -493,6 +493,24 @@ fn target_position(world: &mut World, party: &Party) -> Option<UVec2> {
     }
 }
 
+/// How far from a herd sheltering at a camp of its hunters' people a unit sent at it waits: beside
+/// the camp, never on it.
+const SHELTERED_HERD_HALT: u32 = 1;
+
+/// **The tile of a herd sheltering at a camp of the people the unit scatters**: a herd that wandered
+/// onto one of their camps cannot be scattered there, but it is no reason to give up. The unit
+/// closes to [`SHELTERED_HERD_HALT`] and waits for the herd to move off.
+fn sheltered_herd_tile(world: &mut World, party: &Party) -> Option<UVec2> {
+    let MarchTarget::Source { faction, source } = &party.target else {
+        return None;
+    };
+    if *faction == party.faction || !matches!(source, crate::warn_off::SourceRef::Herd { .. }) {
+        return None;
+    }
+    let tile = crate::warn_soldiers::source_tile(world, source)?;
+    crate::warn_soldiers::camp_of_people_at(world, *faction, tile).then_some(tile)
+}
+
 /// The tile of the camp `party` defends: the camp besieged by the army it chases, when that camp
 /// is of the party's own people.
 fn defended_camp_tile(world: &mut World, party: &Party) -> Option<UVec2> {
@@ -817,9 +835,18 @@ fn step_party(
         holding_since = Some(since_turn);
     }
 
+    // A herd sheltering at their camp is waited for beside it, while the food lasts.
+    let sheltered = sheltered_herd_tile(world, party);
+    if sheltered.is_some()
+        && !food_covers_the_walk_home(world, party, tuning, grid, upkeep_per_worker)
+    {
+        send_home(world, party.unit);
+        return None;
+    }
+
     // Where is the target now, and is it still an enemy?
     let resumed;
-    let (party, target_pos) = match target_position(world, party) {
+    let (party, target_pos) = match target_position(world, party).or(sheltered) {
         Some(pos) => (party, pos),
         None => match resume_march(world, party) {
             Some((target, pos)) => {
@@ -852,6 +879,9 @@ fn step_party(
         .and_then(|unit| unit.march.as_ref())
         .is_some_and(|march| march.phase.is_holding());
     let (mut halt, mut at_the_gates) = halt_at(war, &party.target);
+    if sheltered.is_some() {
+        halt = SHELTERED_HERD_HALT;
+    }
     let tick = world.resource::<crate::resources::SimulationTick>().0;
     // **Gathering**: the unit walks to its muster hex and waits there, never arriving at its target.
     // **Heading for a report**: a mustered group sent at an army out of sight walks to where the
@@ -1087,8 +1117,9 @@ fn hold_source(
     let MarchTarget::Source { faction, source } = &party.target else {
         return false;
     };
-    let Some(target_pos) = target_position(world, party) else {
-        // The source is gone (a dead herd), or a herd walked onto a camp: home.
+    let sheltered = sheltered_herd_tile(world, party);
+    let Some(target_pos) = target_position(world, party).or(sheltered) else {
+        // The source is gone (a dead herd): home.
         crate::warn_soldiers::tell_hold_ended(
             world,
             party.unit,
@@ -1100,24 +1131,7 @@ fn hold_source(
         send_home(world, party.unit);
         return false;
     };
-    let Some(cohort) = world.get::<PopulationCohort>(party.entity) else {
-        return false;
-    };
-    let (workers, food, at_tile) = (
-        cohort.work_pool() as f32,
-        cohort.stores.get(crate::FOOD).to_f32(),
-        cohort.current_tile,
-    );
-    let Some(at) = world.get::<Tile>(at_tile).map(|t| t.position) else {
-        return false;
-    };
-    let home = world
-        .get::<PopulationCohort>(party.home)
-        .and_then(|c| world.get::<Tile>(c.current_tile))
-        .map_or(at, |t| t.position);
-    let stride = hexes_this_turn(&[Mover::People], at, home, tuning, grid).max(1);
-    let turns_home = hex_distance_wrapped(at, home, grid.width, grid.wrap).div_ceil(stride);
-    if food < workers * upkeep_per_worker * (turns_home + 1) as f32 {
+    if !food_covers_the_walk_home(world, party, tuning, grid, upkeep_per_worker) {
         crate::warn_soldiers::tell_hold_ended(
             world,
             party.unit,
@@ -1129,8 +1143,48 @@ fn hold_source(
         send_home(world, party.unit);
         return false;
     }
-    // The herd moved: the hold follows it (the phase stays until the step shows whether it caught up).
-    target_pos != at
+    // The herd moved: the hold follows it (the phase stays until the step shows whether it caught
+    // up). A herd sheltering at their camp is followed only as far as beside it.
+    let halt = if sheltered.is_some() {
+        SHELTERED_HERD_HALT
+    } else {
+        0
+    };
+    party_position(world, party)
+        .is_some_and(|at| hex_distance_wrapped(at, target_pos, grid.width, grid.wrap) > halt)
+}
+
+/// Where the party stands.
+fn party_position(world: &World, party: &Party) -> Option<UVec2> {
+    let tile = world.get::<PopulationCohort>(party.entity)?.current_tile;
+    world.get::<Tile>(tile).map(|t| t.position)
+}
+
+/// Whether what the party carries feeds it home from where it stands and one turn more.
+fn food_covers_the_walk_home(
+    world: &World,
+    party: &Party,
+    tuning: crate::movement::MovementTuning,
+    grid: MovementGrid,
+    upkeep_per_worker: f32,
+) -> bool {
+    let Some(cohort) = world.get::<PopulationCohort>(party.entity) else {
+        return false;
+    };
+    let (workers, food) = (
+        cohort.work_pool() as f32,
+        cohort.stores.get(crate::FOOD).to_f32(),
+    );
+    let Some(at) = party_position(world, party) else {
+        return false;
+    };
+    let home = world
+        .get::<PopulationCohort>(party.home)
+        .and_then(|c| world.get::<Tile>(c.current_tile))
+        .map_or(at, |t| t.position);
+    let stride = hexes_this_turn(&[Mover::People], at, home, tuning, grid).max(1);
+    let turns_home = hex_distance_wrapped(at, home, grid.width, grid.wrap).div_ceil(stride);
+    food >= workers * upkeep_per_worker * (turns_home + 1) as f32
 }
 
 /// **A unit halts at the camp's gates**: phase `AtGates`, the party waits (`AwaitingOrders`). The

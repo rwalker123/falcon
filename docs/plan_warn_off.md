@@ -64,6 +64,8 @@ source. A promise ends when the source is gone, when either people is, or when t
 - **The answer is soldiers.** A holding unit can be attacked, and meets another people's units, as
   any army in the field does. A beaten one goes home.
 - A source on a camp's own hex is not a scatter target: march on the camp.
+  A herd that wanders onto one while soldiers are after it is waited for, beside the camp, while
+  their food lasts.
 
 **A holding unit's orders:**
 

@@ -775,6 +775,53 @@ fn a_refused_order_keeps_the_promise_and_an_accepted_one_breaks_it() {
         .promised_by(RIVAL, &source));
 }
 
+/// A hunt kept by need stands with no hands and musters by itself, so ordering one works the herd.
+#[test]
+fn a_hunt_by_need_on_a_promised_herd_breaks_the_promise() {
+    let mut rig = rig();
+    let id = rig
+        .app
+        .world
+        .resource::<core_sim::HerdRegistry>()
+        .herds
+        .iter()
+        .filter(|herd| herd.size_class == core_sim::SizeClass::Migratory)
+        .map(|herd| herd.id.clone())
+        .min()
+        .expect("the world seeds a migratory herd");
+    let source = SourceRef::Herd { id: id.clone() };
+    rig.app
+        .world
+        .resource_mut::<LeavePromises>()
+        .record(RIVAL, PLAYER, source.clone(), 0);
+    let ordered = core_sim::labor_commands::apply_assign_labor(
+        &mut rig.app.world,
+        RIVAL,
+        Some(rig.rival_id.0),
+        core_sim::labor_commands::AssignLaborOrder {
+            workers: 0,
+            move_with_herd: true,
+            ..hunt_order(&id, None)
+        },
+    );
+    assert!(ordered.is_ok(), "{ordered:?}");
+    assert!(
+        rig.app
+            .world
+            .get::<LaborAllocation>(rig.rival)
+            .unwrap()
+            .assignments
+            .iter()
+            .any(|row| row.target.is_need_row()),
+        "the order must leave a hunt-by-need row for the case to mean anything"
+    );
+    assert!(!rig
+        .app
+        .world
+        .resource::<LeavePromises>()
+        .promised_by(RIVAL, &source));
+}
+
 #[test]
 fn leaving_clears_the_rows_and_the_chiefs_rosters_that_named_the_source() {
     let mut rig = rig();

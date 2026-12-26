@@ -69,7 +69,7 @@ they are made, else with an envoy that waits in the receiver's camp. Silence ref
 
 `break_promise_if_any(world, faction, source)` is what a player's own order calls. A promise breaks only
 after the order succeeds: a refused order keeps it. The orders: `assign_labor` that opens or staffs a
-row on the source, a build or deposit verb on it (`command_seam::break_promise_of_build`),
+row on the source (a hunt by need too: its row stands with no hands and musters by itself), a build or deposit verb on it (`command_seam::break_promise_of_build`),
 `approve_proposal` (a chief offer on it), `tribe_work` (also via `tribe_proposal approve`), and
 `send_denial_raid` at a promised herd. The break costs the breaker's word.
 
@@ -142,6 +142,10 @@ share one gate, `warn_soldiers::scatter_reason`, and it is re-checked on arrival
   holds again; a beaten unit goes home. `hostility::field_attacker` scores a side marching on or holding the
   other's source as the attacker. `make_peace` sends home every unit of either people marching on or
   holding a source of the other (`send_home_between`).
+- **A herd at their camp is waited for.** A herd that wanders onto a camp of the hunters' people cannot be
+  scattered there (`target_position` is `None`), but it is no reason to give up: `sheltered_herd_tile` keeps the
+  unit coming, it stops `SHELTERED_HERD_HALT` (1) hex short, and it scatters once the herd is off the camp. A
+  holder keeps its hold and its `since_turn` through it. Either goes home when `food_covers_the_walk_home` fails.
 - **While held** (`held_against(world, faction, source) -> Option<holder>`) the people cannot put anyone
   back: every player order that calls `break_promise_if_any` is refused first (`held_refusal`: "soldiers of
   Faction N hold <place>; you cannot work it until they leave."), breaking no promise. Automatic paths stay

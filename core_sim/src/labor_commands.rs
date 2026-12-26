@@ -1301,9 +1301,10 @@ pub fn apply_assign_labor(
     }
     // **A PLAYER ORDER THAT WORKS A SOURCE BREAKS A PROMISE TO LEAVE IT** (`docs/plan_warn_off.md`
     // §2), judged once the order has stood: it staffed hands, or it is a staffed row (which works
-    // with no hands), and the row was not dropped. An order that staffs nobody and leaves no row
-    // breaks nothing, and a refused order never reaches here.
-    if dropped_row.is_none() && (applied > 0 || target.is_staffed()) {
+    // with no hands), or it keeps a hunt by need (which musters by itself), and the row was not
+    // dropped. An order that staffs nobody and leaves no row breaks nothing, and a refused order
+    // never reaches here.
+    if dropped_row.is_none() && (applied > 0 || target.is_staffed() || target.is_need_row()) {
         if let Some(source) = crate::warn_off::SourceRef::of_target(&target) {
             crate::warn_dealings::break_promise_if_any(world, faction, &source);
         }
