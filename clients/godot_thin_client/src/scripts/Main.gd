@@ -2509,13 +2509,13 @@ static func format_bench_remove(payload: Dictionary) -> Dictionary:
         "message": "Took an order off the bench.",
     }
 
-## **`bench_raise <faction_id> <band_id> order <i>`** — move one order up a place. The server refuses
-## the head (`0`), so this builds no line for it and the queue's index-0 row draws no ↑. Raising an order
+## **`bench_raise <faction_id> <band_id> order <i>`** — move one order up a place. The server accepts
+## index `0` (across priorities), so only an unset index builds no line. Raising an order
 ## over the worked order when it has drawn PAUSES it with its pile and progress intact.
 static func format_bench_raise(payload: Dictionary) -> Dictionary:
     var band_id := int(payload.get("band_id", HudConst.NO_BAND_ID))
     var order := int(payload.get("order", -1))
-    if band_id == HudConst.NO_BAND_ID or order < 1:
+    if band_id == HudConst.NO_BAND_ID or order < 0:
         return {}
     var faction := int(payload.get("faction", HudConst.PLAYER_FACTION_ID))
     return {

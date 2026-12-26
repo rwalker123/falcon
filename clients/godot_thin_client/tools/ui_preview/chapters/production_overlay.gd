@@ -55,6 +55,13 @@ const BAND_STAGES := ["camp", "village", "town"]
 ## Where the count-stepper rows are staged on the harness, clear of the HUD's corners.
 const STEPPER_HOST_X := 400.0
 const STEPPER_HOST_Y := 300.0
+## A press that wobbles this far (canvas px) with the button held is still a click; the tolerance is `CLICK_MOVE_TOLERANCE`.
+const CLICK_WOBBLE := 2.0
+## A standalone pressable row's size and where a press lands inside it, well away from its top-left corner.
+const PRESS_ROW_SIZE := Vector2(300.0, 120.0)
+const PRESS_ROW_INSIDE := Vector2(200.0, 80.0)
+## Above every HUD layer, so a real press on the standalone row reaches it and not the HUD behind.
+const PRESS_LAYER := 200
 const MANY_BANDS := 70
 const LEGACY_NARROW_RAIL := 240.0
 const LEGACY_NARROW_DETAIL := 288.0
@@ -98,6 +105,7 @@ func run(harness) -> void:
 	await _one_menu_states()
 	await _goods_frame_states()
 	await _count_stepper_states()
+	await _review_fix_states()
 	_leave_clean()
 
 func _on_close_requested() -> void:
@@ -3476,3 +3484,115 @@ func _lines_from(control: Control, shift: bool = false) -> Array:
 
 func _verb_lines(control: Control, _label: String) -> Array:
 	return await _lines_from(control)
+
+## A press at `at` (canvas), a motion by `travel` with the left button HELD, and the release where the pointer ended.
+func _wobble_click(at: Vector2, travel: Vector2) -> void:
+	var viewport: Viewport = h.get_viewport()
+	var start := _to_window(at)
+	var end := _to_window(at + travel)
+	InputProbe.hover(viewport, start)
+	await h.get_tree().process_frame
+	InputProbe.press_left(viewport, start)
+	await h.get_tree().process_frame
+	var motion := InputEventMouseMotion.new()
+	motion.position = end
+	motion.relative = end - start
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	viewport.push_input(motion)
+	await h.get_tree().process_frame
+	InputProbe.release_left(viewport, end)
+	await h._settle()
+
+## **THE FOUR REVIEW FINDINGS ON #1161**: a click that wobbles still opens a row, the ↑ on stored index 0 sends,
+## a chief's order offers no Skip, and the player's own open or close beats a prediction made for an earlier change.
+func _review_fix_states() -> void:
+	var controller := _controller()
+	_set_channel(OverlayChannels.PRODUCTION_KEY)
+	h._canvas_size = Vector2i(1920, 1080)
+	var faction := HudConst.PLAYER_FACTION_ID
+
+	# 1. a wobbling click, on a standalone row (no drag) and on a real order row
+	var layer := CanvasLayer.new()
+	layer.layer = PRESS_LAYER
+	h.add_child(layer)
+	var presses := {"count": 0}
+	var content := Control.new()
+	content.custom_minimum_size = PRESS_ROW_SIZE
+	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var press_row := ProductionWidgets.hover_row(content, func() -> void: presses["count"] = int(presses["count"]) + 1)
+	press_row.position = Vector2(STEPPER_HOST_X, STEPPER_HOST_Y)
+	layer.add_child(press_row)
+	await h._settle()
+	var inside := press_row.get_global_rect().position + PRESS_ROW_INSIDE
+	await _wobble_click(inside, Vector2(CLICK_WOBBLE, CLICK_WOBBLE))
+	h._assert_hud("click: a press with a 1-2 px wobble, well away from the row's corner, still counts (%d)" % int(presses["count"]),
+		int(presses["count"]) == 1)
+	await _wobble_click(inside, Vector2(HudProductionVocab.CLICK_MOVE_TOLERANCE * 3.0, 0.0))
+	h._assert_hud("click: a press that travels past the tolerance does not (%d)" % int(presses["count"]), int(presses["count"]) == 1)
+	layer.queue_free()
+	await h.get_tree().process_frame
+	var band := _pband()
+	var orders: Array = (band["bench"] as Dictionary)["orders"]
+	var keys := ProductionPlaceView._order_keys(orders)
+	var view := await _show_band(band)
+	view.reset_state()
+	controller.render()
+	await h._settle()
+	var row := _by_meta(view, HudProductionVocab.ROW_KEY_META, keys[5]) as Control
+	await _wobble_click(_press_point(row), Vector2(CLICK_WOBBLE, CLICK_WOBBLE))
+	h._assert_hud("click: a wobbling press opens a real order row (%s)" % [view._open_key], view._open_key == keys[5])
+	await _press(_by_meta(view, HudProductionVocab.ROW_KEY_META, keys[5]))
+
+	# 2. the up arrow on a Normal order stored at index 0 sends `order 0`
+	var normal_head := _pband()
+	((normal_head["bench"] as Dictionary)["orders"] as Array)[0]["priority"] = "normal"
+	view = await _show_band(normal_head)
+	var raise_head := _by_meta(view, HudCraftingVocab.ORDER_RAISE_META, 0)
+	h._assert_hud("raise: a Normal order stored at index 0 has a live up arrow", raise_head != null)
+	var lines: Array = await _lines_from(raise_head)
+	h._assert_hud("raise: its up arrow sends index 0 (%s)" % [lines],
+		lines == ["bench_raise %d %d order 0" % [faction, int(normal_head["band_id"])]])
+
+	# 3. Skip: ordinary Auto head yes, a chief's no
+	for by_chief in [false, true]:
+		var auto_band := _fx._queued_band()
+		var bench: Dictionary = auto_band["bench"]
+		bench["auto"] = true
+		var auto_orders: Array = bench["orders"]
+		(auto_orders[0] as Dictionary)["auto"] = true
+		(auto_orders[0] as Dictionary)["by_chief"] = by_chief
+		(auto_orders[0] as Dictionary)["blocked_reason"] = "Short 0.6 fibre"
+		(auto_orders[0] as Dictionary)["blocked_severity"] = HudCraftingVocab.SEVERITY_DANGER
+		view = await _show_band(auto_band)
+		var head_key: String = ProductionPlaceView._order_keys(auto_orders)[0]
+		if view._open_key != head_key:
+			await _press(_row_at(view, auto_band, 0))
+		var offered := _by_meta(view, HudCraftingVocab.AUTO_SKIP_META, true) != null
+		h._assert_hud("skip: %s head %s" % ["a chief's" if by_chief else "an ordinary Auto",
+			"offers none" if by_chief else "offers Skip"], offered != by_chief)
+
+	# 4. the player's own open beats a prediction made for an earlier up arrow
+	var passed := _pband()
+	var passed_orders: Array = (passed["bench"] as Dictionary)["orders"]
+	(passed_orders[3] as Dictionary)["priority"] = "normal"
+	(passed_orders[6] as Dictionary)["priority"] = "high"
+	var passed_keys := ProductionPlaceView._order_keys(passed_orders)
+	view = await _show_band(passed)
+	view.reset_state()
+	controller.render()
+	await h._settle()
+	lines = await _lines_from(_by_meta(view, HudCraftingVocab.ORDER_RAISE_META, 6))
+	h._assert_hud("pending open: the up arrow with nothing open sent its line (%s)" % [lines], lines.size() == 1)
+	await _press(_by_meta(view, HudProductionVocab.ROW_KEY_META, passed_keys[5]))
+	h._assert_hud("pending open: the player's open dropped the prediction (%s)" % [view._pending_open], view._pending_open.is_empty())
+	var swapped: Array = passed_orders.duplicate()
+	var moved: Variant = swapped[0]
+	swapped[0] = swapped[6]
+	swapped[6] = moved
+	(passed["bench"] as Dictionary)["orders"] = swapped
+	_feed([passed], FixturesProduction.three_basket_book(_fx))
+	controller.render()
+	await h._settle()
+	h._assert_hud("pending open: the reordered snapshot leaves the row the player opened open (%s)" % [_open_row_key(view)],
+		_open_row_key(view) == passed_keys[5])
+	await _press(_by_meta(view, HudProductionVocab.ROW_KEY_META, passed_keys[5]))

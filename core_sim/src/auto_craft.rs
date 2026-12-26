@@ -56,6 +56,8 @@ pub enum AutoSkipRefusal {
     BenchIsWorking,
     /// The head order is the player's, not auto-craft's.
     HeadNotAuto,
+    /// The head order is the chief's: he would queue it again, so it cannot be skipped.
+    HeadIsChiefs,
 }
 
 /// The configs one band's fill reads, resolved once.
@@ -709,7 +711,7 @@ fn auto_craft_fill_in(world: &mut World, band: Entity, during: Restaff) -> bool 
 }
 
 /// **SWITCH AUTO-CRAFT ON OR OFF.** Off clears [`BandBench::auto_skipped`] and leaves every order
-/// alone (an auto order is then just an order the player can edit); on fills an empty queue at once.
+/// alone (an auto order stays the band's to size: its count cannot be edited, only removed); on fills an empty queue at once.
 pub fn set_auto_craft(world: &mut World, band: Entity, enabled: bool) {
     let Some(mut bench) = world.get_mut::<BandBench>(band) else {
         return;
@@ -757,6 +759,9 @@ pub fn auto_craft_skip(world: &mut World, band: Entity) -> Result<String, AutoSk
     if !head.auto {
         return Err(AutoSkipRefusal::HeadNotAuto);
     }
+    if head.by_chief {
+        return Err(AutoSkipRefusal::HeadIsChiefs);
+    }
     let item = configs
         .recipes
         .recipe(&head.recipe_id)
@@ -766,10 +771,12 @@ pub fn auto_craft_skip(world: &mut World, band: Entity) -> Result<String, AutoSk
     let mut bench = world
         .get_mut::<BandBench>(band)
         .ok_or(AutoSkipRefusal::NoBench)?;
-    bench.auto_skipped.insert(item.clone());
+    // Remove first: the item is parked only once the order is really gone, so a refused remove
+    // cannot leave `auto_skipped` changed.
     let mut removed = bench
         .remove_order(0)
         .map_err(|_| AutoSkipRefusal::NothingQueued)?;
+    bench.auto_skipped.insert(item.clone());
     if let Some(mut cohort) = world.get_mut::<PopulationCohort>(band) {
         removed.return_set_aside(&mut cohort.stores);
     }

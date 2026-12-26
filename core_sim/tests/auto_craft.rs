@@ -11,7 +11,7 @@ use bevy::prelude::{App, Entity, UVec2, With};
 
 use core_sim::auto_craft::{
     advance_auto_craft, advance_auto_craft_after_bench, auto_craft_fill, auto_craft_skip,
-    set_auto_craft,
+    set_auto_craft, AutoSkipRefusal,
 };
 use core_sim::{
     advance_crafting, build_test_app, scalar_from_f32, BandBench, BandEquipment, BandLeader,
@@ -535,6 +535,26 @@ fn skipping_an_auto_head_with_nothing_set_aside_leaves_the_store_unchanged() {
     let before = hide_total(&app, band);
     auto_craft_skip(&mut app.world, band).expect("the unworkable auto head skips");
     assert_eq!(hide_total(&app, band), before);
+}
+
+/// **A CHIEF'S ORDER AT THE HEAD REFUSES A SKIP BEFORE ANYTHING CHANGES**: the order stays, and the
+/// item is not parked in `auto_skipped`.
+#[test]
+fn skipping_a_chiefs_head_is_refused_and_changes_nothing() {
+    let (mut app, band) = world();
+    skippable_head_holding(&mut app, band, SET_ASIDE);
+    app.world.get_mut::<BandBench>(band).expect("bench").orders[0].by_chief = true;
+    let before = bench(&app, band).clone();
+    let hide = hide_total(&app, band);
+    assert_eq!(
+        auto_craft_skip(&mut app.world, band),
+        Err(AutoSkipRefusal::HeadIsChiefs)
+    );
+    let after = bench(&app, band).clone();
+    assert_eq!(after.orders.len(), 1);
+    assert!(after.auto_skipped.is_empty());
+    assert_eq!(after, before);
+    assert_eq!(hide_total(&app, band), hide);
 }
 
 /// **A BUILD'S GEAR IS QUEUED EVEN WHILE ANOTHER AUTO ORDER WAITS FOR CRAFTERS**: an auto baskets order

@@ -7947,6 +7947,9 @@ fn handle_bench_auto_skip(app: &mut bevy::prelude::App, faction: FactionId, band
                 AutoSkipRefusal::HeadNotAuto => {
                     "is waiting on an order you queued - remove it to move on"
                 }
+                AutoSkipRefusal::HeadIsChiefs => {
+                    "is waiting on the chief's order, sized to the gear his jobs lack - it cannot be skipped"
+                }
             };
             emit_command_failure(
                 app,

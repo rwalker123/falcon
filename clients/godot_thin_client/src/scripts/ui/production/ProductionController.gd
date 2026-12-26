@@ -345,9 +345,10 @@ func _on_order_remove(order: int) -> void:
 	if not payload.is_empty():
 		bench_remove_requested.emit(payload)
 
-## Index 0 cannot be raised — the server refuses it — so nothing goes out for it.
+## Any stored index raises: the server accepts index 0 too (a Normal order there moves above High), so only an
+## unset index sends nothing. The queue's one ↑-less row is the first of High, which the view does not draw.
 func _on_order_raise(order: int) -> void:
-	if order < 1:
+	if order < 0:
 		return
 	var payload := _addressed({"order": order})
 	if not payload.is_empty():

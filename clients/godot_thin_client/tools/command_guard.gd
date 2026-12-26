@@ -304,8 +304,8 @@ func _open_bench_place(band: Dictionary) -> ProductionPlaceView:
 ## `HudLayer` relay, so the payload under test is the one `Main` receives; the buttons that emit those
 ## signals are pressed in `ui_preview`'s `production_overlay` chapter, which renders them.
 ##
-## ⛔ **AND THE TWO LINES THE SERVER WOULD REFUSE ARE NOT BUILT**: an order of zero, and a raise of the
-## head (`order 0`), which `bench_raise` refuses by name.
+## ⛔ **AND THE TWO LINES THE SERVER WOULD REFUSE ARE NOT BUILT**: an order of zero, and a raise
+## of an unset order, which `bench_raise` builds no line for (index `0` IS a valid raise).
 func _drive_bench_queue() -> void:
 	var band: Dictionary = _hud._band_labor.panel_band()
 	var crafting: ProductionPlaceView = await _open_bench_place(band)
@@ -323,9 +323,11 @@ func _drive_bench_queue() -> void:
 	if not MAIN_SCRIPT.format_bench_enqueue({"faction": faction, "band_id": BAND_ID,
 			"recipe_id": BENCH_RECIPE_ID, "count": 0}).is_empty():
 		_fail("bench_enqueue: a line was built for an order of ZERO, which is not an order")
-	if not MAIN_SCRIPT.format_bench_raise({"faction": faction, "band_id": BAND_ID,
+	if not MAIN_SCRIPT.format_bench_raise({"faction": faction, "band_id": BAND_ID, "order": -1}).is_empty():
+		_fail("bench_raise: a line was built for an unset order")
+	if MAIN_SCRIPT.format_bench_raise({"faction": faction, "band_id": BAND_ID,
 			"order": HudCraftingVocab.ORDER_HEAD_INDEX}).is_empty():
-		_fail("bench_raise: a line was built for the HEAD, which the server refuses")
+		_fail("bench_raise: no line was built for index 0, which the server accepts")
 	for retired in ["format_set_bench", "format_clear_bench"]:
 		if _main_has_static(retired):
 			_fail("the retired `%s` builder still exists on Main" % retired)
@@ -394,7 +396,7 @@ const BENCH_RECIPE_ID := "spears"
 ## A suggestion's whole count — anything above Make's one, so the two enqueue lines differ.
 const BENCH_SUGGESTED_COUNT := 3
 ## The order the edits name. NOT the head (0), which is what an uninitialised int and a dropped field
-## both look like — and `bench_raise` refuses the head outright.
+## both look like.
 const BENCH_ORDER_INDEX := 1
 
 ## ⛔ **`set_starting_loadout` NAMES A BAND NOW, WHICH IS WHY IT IS HERE AT ALL.** It used to address a

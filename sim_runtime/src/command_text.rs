@@ -353,7 +353,7 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
     CommandVerbHelp {
         verb: "bench_raise",
         aliases: &[],
-        summary: "Move one order up one place on a band's bench queue. Raising order 1 makes it the head; the order it displaces keeps its progress and any materials it already drew, and resumes when it is the head again.",
+        summary: "Move one order up one place in rank order: above the order ahead of it in its priority group or, if first in its group, to the end of the next priority up (High, Normal, Low). Refused when it is already first in High, and on a kit part (raise the whole kit). The order it passes keeps its progress and any materials it already drew, and resumes when it is the head again.",
         usage: "bench_raise <faction_id> <band_id> order <index>",
     },
     CommandVerbHelp {
@@ -371,7 +371,7 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
     CommandVerbHelp {
         verb: "bench_raise_kit",
         aliases: &[],
-        summary: "Move a whole kit order up the bench queue, over the single order (or whole kit order) directly ahead of it. Refused when the kit order is already at the head. Every part keeps its progress and any materials it drew.",
+        summary: "Move a whole kit order up the bench queue, one place in rank order, as 'bench_raise' does: over the unit ahead of it in its priority group or, if first in its group, into the next priority up. Refused when it is already first in High. Every part keeps its progress and any materials it drew.",
         usage: "bench_raise_kit <faction_id> <band_id> kit_order <id>",
     },
     CommandVerbHelp {
@@ -521,7 +521,7 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
     CommandVerbHelp {
         verb: "bench_auto_skip",
         aliases: &[],
-        summary: "SKIP THE AUTO ORDER THE BENCH IS WAITING ON: its item is set aside (it returns when the queue is next empty and the item can be drawn) and the next suggestion is queued. Refused unless the bench has no workable order and the head order is an auto order.",
+        summary: "SKIP THE AUTO ORDER THE BENCH IS WAITING ON: its item is set aside (it returns when the queue is next empty and the item can be drawn) and the next suggestion is queued. Refused unless the bench has no workable order and the head order is an auto order; refused on the chief's order, which he would queue again.",
         usage: "bench_auto_skip <faction_id> <band_id>",
     },
     CommandVerbHelp {

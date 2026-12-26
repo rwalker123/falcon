@@ -103,19 +103,21 @@ static func hover_row(content: Control, on_press: Callable) -> Control:
 	row.add_child(content)
 	# A click is a press AND a release on the row with no drag between: the press arms it, a drag (the row's own
 	# `get_drag_data` disarms it) or a move past the engine's drag threshold spoils it.
-	var press_at := Vector2.ZERO
+	# Held in a Dictionary: a lambda captures a local by value, so a bare Vector2 reassigned inside it would stay
+	# (0,0) for the motion branch.
+	var press := {"at": Vector2.ZERO}
 	row.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 			row.accept_event()
 			if (event as InputEventMouseButton).pressed:
-				press_at = (event as InputEventMouseButton).position
+				press["at"] = (event as InputEventMouseButton).position
 				row.set_meta(PRESS_ARMED_META, true)
 			elif bool(row.get_meta(PRESS_ARMED_META, false)):
 				row.set_meta(PRESS_ARMED_META, false)
 				if Rect2(Vector2.ZERO, row.size).has_point((event as InputEventMouseButton).position):
 					on_press.call_deferred()
 		elif event is InputEventMouseMotion and bool(row.get_meta(PRESS_ARMED_META, false)):
-			var travelled := ((event as InputEventMouseMotion).position - press_at).length()
+			var travelled := ((event as InputEventMouseMotion).position - (press["at"] as Vector2)).length()
 			if travelled > HudProductionVocab.CLICK_MOVE_TOLERANCE:
 				row.set_meta(PRESS_ARMED_META, false))
 	return row

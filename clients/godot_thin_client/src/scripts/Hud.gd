@@ -197,7 +197,7 @@ signal bench_order_count_requested(payload: Dictionary)
 ## tooltip says so). Payload keys: { faction, band_id, order }. Main formats
 ## `bench_remove <faction> <band> order <i>`. RELAYED from `ProductionController`.
 signal bench_remove_requested(payload: Dictionary)
-## Emitted when an order's ↑ is pressed — never on index 0. Payload keys: { faction, band_id, order }.
+## Emitted when an order's ↑ is pressed — never on an unset index. Payload keys: { faction, band_id, order }.
 ## Main formats `bench_raise <faction> <band> order <i>`. RELAYED from `ProductionController`.
 signal bench_raise_requested(payload: Dictionary)
 ## Emitted when a rung of an order's rank picker is pressed (#873): the player's own answer to which

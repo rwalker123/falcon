@@ -190,8 +190,7 @@ panels drop the caption, never wrap.
 
 An item, a kit order, a part of a kit, a Make next suggestion are all drawn by `ProductionOrderRow.line`: one
 closed row, `ORDER_ROW_HEIGHT` tall, in fixed columns that align down the whole list and never shift:
-caret | state dot | icon | name (+ Chief / Auto chip, the for-tribe mark, a High or Low chip when the priority is
-not Normal) | bar | `made of total` | status | up | remove. A column a row has nothing for keeps its slot (the
+caret | state dot | icon | name (+ Chief / Auto chip, the for-tribe mark) | bar | `made of total` | status | up | remove. A column a row has nothing for keeps its slot (the
 head order's ↑, a part's ↑ and ✕), and every cell carries `ROW_CELL_META` so a harness reads its x. Narrow
 panels drop the bar first, then the icon (`level_for`, set by the controller from the detail width); never the
 name, count, status or buttons. A closed row has no box and no WORKING / WAITING / QUEUED word: the dot's hover
@@ -267,7 +266,8 @@ The controller emits payload dictionaries; `Hud` relays them onto the `bench_*_r
 formats each with `Main.format_bench_*`: enqueue, order_count, remove, raise, priority, auto, auto_skip,
 enqueue_kit, remove_kit, raise_kit, kit_count, move. Each names the band by its durable `band_id` and an order by its index.
 **No `workers` token is ever sent.** `command_guard` asserts the lines and that no line is built for a count of
-zero or a raise of the head. The harness asserts every verb as the line `Main` produces, driven by real pointer input.
+zero. A raise names any order from index 0: the first stored order can stand below the top of High, and the server
+refuses only the first unit of High. The harness asserts every verb as the line `Main` produces, driven by real pointer input.
 
 ## Make, and what to make next
 
@@ -316,8 +316,9 @@ zero or a raise of the head. The harness asserts every verb as the line `Main` p
 - **A raw material that will stop a craft is named** on the order (`short_to_finish`, a forecast riding the
   sub line's tooltip) and on the suggestion (`shortfalls`, a muted line): `Short 6.0 wood`,
   `Short 12.0 wood for all 6`, one decimal, never summed client-side.
-- **Auto-craft**: the bench's Auto switch, the `AUTO` tag, an amber underlined Skip link when the sim has
-  skipped the suggestion, and the dimmed suggestion.
+- **Auto-craft**: the bench's Auto switch, the `AUTO` tag, an amber underlined Skip link while Auto is on and the
+  first stored order is a danger-blocked Auto order that is not the chief's (`_skip_applies`), and the dimmed
+  suggestion.
 - **A whole kit is one bench order** (#780): `ProductionKits` is the picker's arithmetic (passes =
   `ceil(N / output_per_pass)`, need against `materials_free`, exact, one decimal) and `ProductionKitSection`
   the kit step's picker. A kit order is ONE row like an item's (`<Kit>`, a whole-kit stepper, the whole kit's ↑ and ✕), opening to its parts.

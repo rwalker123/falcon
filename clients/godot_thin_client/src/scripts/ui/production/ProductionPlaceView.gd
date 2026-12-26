@@ -42,7 +42,7 @@ var _open_entity: int = ProductionScope.NO_ENTITY
 var _list: ProductionBenchGroups
 var _dragging := false
 var _held: Array = []
-## `{to, signature}`: the open key a change in flight will have once the queue answers (see `_expect_open_key`).
+## `{from, to, signature}`: the open key a change in flight will have once the queue answers (see `_expect_open_key`).
 var _pending_open: Dictionary = {}
 ## The orders of the last render, and the newest ones when a render is held: a drop is checked against them.
 var _orders_shown: Array = []
@@ -73,7 +73,10 @@ func render(band: Dictionary, spare: int, back_label: String, book: ProductionBo
 		return
 	_orders_shown = ProductionStates.orders_of(band)
 	if not _pending_open.is_empty() and _queue_signature(_orders_shown) != String(_pending_open["signature"]):
-		_open_key = String(_pending_open["to"])
+		# Only while the row it was made for is still the open one: a prediction can never reopen or move a row the
+		# player has since changed by hand.
+		if _open_key == String(_pending_open["from"]):
+			_open_key = String(_pending_open["to"])
 		_pending_open = {}
 	_clear()
 	var entity := int(band.get("entity", ProductionScope.NO_ENTITY))
@@ -299,7 +302,7 @@ static func _same_unit(a: Dictionary, b: Dictionary) -> bool:
 ## before the sim's answer applies it early rather than never), so the screen between the press and the sim's answer still shows the
 ## row that is open, not another that the old order would give the new key.
 func _expect_open_key(orders: Array, change: Callable) -> void:
-	_pending_open = {"to": _predicted_open_key(orders, change), "signature": _queue_signature(orders)}
+	_pending_open = {"from": _open_key, "to": _predicted_open_key(orders, change), "signature": _queue_signature(orders)}
 
 ## A fingerprint of the whole queue: a swap of two same-recipe, same-priority orders still changes it.
 func _queue_signature(orders: Array) -> String:
@@ -401,8 +404,10 @@ func _follow_priority(unit: Dictionary, level: String) -> void:
 
 # ---- one row design --------------------------------------------------------------------------------
 
-## Press on a row: open it, or close it when it is the open one.
+## Press on a row: open it, or close it when it is the open one. The player's own open or close wins over a
+## prediction made for an earlier ↑ / priority / drop, so that prediction is dropped here.
 func _toggle_top(key: String) -> void:
+	_pending_open = {}
 	_open_key = "" if _open_key == key else key
 	view_changed.emit()
 
@@ -804,12 +809,13 @@ func _suggestion_row(suggestion: Dictionary, band: Dictionary, offers: Array, sk
 	row.set_meta(HudCraftingVocab.SUGGESTION_META, item_id)
 	return row
 
-## **SKIP LIVES ON A WAITING AUTO HEAD** only when what stops it is a shortage (`danger`): the server's skip
+## **SKIP LIVES ON A WAITING AUTO HEAD** (never the chief's: the server refuses that skip) only when what stops it is a shortage (`danger`): the server's skip
 ## check ignores the crew prompt, so a link on `No spare hands` would be refused.
 func _skip_applies(index: int, order: Dictionary, bench: Dictionary) -> bool:
 	return bool(bench.get(HudCraftingVocab.BENCH_AUTO_KEY, false)) \
 		and index == HudCraftingVocab.ORDER_HEAD_INDEX \
 		and bool(order.get(HudCraftingVocab.ORDER_AUTO_KEY, false)) \
+		and not bool(order.get(HudCraftingVocab.ORDER_BY_CHIEF_KEY, false)) \
 		and String(order.get(HudCraftingVocab.ORDER_BLOCKED_REASON_KEY, "")) != "" \
 		and String(order.get(HudCraftingVocab.ORDER_BLOCKED_SEVERITY_KEY, "")) == HudCraftingVocab.SEVERITY_DANGER
 
