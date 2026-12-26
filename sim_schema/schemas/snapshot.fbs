@@ -7214,6 +7214,16 @@ table DealingState {
   // What the waiting party carries it as, on an OFFER-kind dealing: "gift" (the receiver's accept lands it
   // and takes no return) or "offer" (the receiver names a return). "" on every other kind. Appended.
   terms:string;
+  // WARN-OFF DEALINGS (docs/plan_warn_off.md): kinds "demand", "stay_offer" and "peace". `source` names the
+  // place a demand or stay offer is about (kind 0 = none, as on a peace dealing). `stayTurns`, `payerFaction`,
+  // `demanderFaction` and `payGoods` are the stay offer's terms (0 / empty on every other kind), and
+  // `answersDemand` says whether the offer answers a demand. Appended.
+  source:WarnSourceState;
+  stayTurns:uint;
+  payerFaction:uint;
+  demanderFaction:uint;
+  payGoods:DealingGoodsState;
+  answersDemand:bool;
 }
 
 table DealingsSection {
@@ -7703,6 +7713,76 @@ table OccupationState {
   decideByTurn:ulong = 0;
 }
 
+// --- Warn-off (docs/plan_warn_off.md, issue #844) -------------------------------------------------
+// A SOURCE a people can be warned off: a tile (kind 1: x, y) or a herd (kind 2: herdId). Kind 0 = none.
+table WarnSourceState {
+  kind:ubyte;
+  x:uint;
+  y:uint;
+  herdId:string;
+}
+
+// ONE HOSTILITY the viewer's people is party to. `warLeader` is the attacker's war leader's name, empty when
+// the attack had none.
+table HostilityState {
+  otherFaction:uint;
+  sinceTurn:ulong;
+  lastAttackTurn:ulong;
+  startedBy:uint;
+  warLeader:string;
+}
+
+// A DEMAND one of the pair refused or ignored.
+table RefusedDemandState {
+  demander:uint;
+  refuser:uint;
+  source:WarnSourceState;
+  turn:ulong;
+}
+
+// A PROMISE to leave a source, made by `promiser` to `to`.
+table LeavePromiseState {
+  promiser:uint;
+  to:uint;
+  source:WarnSourceState;
+  turn:ulong;
+}
+
+// ONE PAY-TO-STAY CONTRACT the viewer's people is party to. `state` is "awaiting_payment" or "running";
+// `endsTurn` is the turn a running one lapses on (0 while awaiting payment).
+table StayContractState {
+  id:ulong;
+  payer:uint;
+  demander:uint;
+  source:WarnSourceState;
+  goods:DealingGoodsState;
+  turns:uint;
+  state:string;
+  endsTurn:ulong;
+}
+
+// ANOTHER PEOPLE WORKING A SOURCE THE VIEWER HAS IN SIGHT NOW. Never hands, rungs, progress or yields.
+// `band` is the working band's id only when that band's own row is already published to the viewer, else 0.
+table ForeignWorkingState {
+  source:WarnSourceState;
+  x:uint;
+  y:uint;
+  faction:uint;
+  band:ulong;
+}
+
+// The warn-off section: viewer-scoped. A delta restates every list when any moves (the lists are present,
+// possibly empty, exactly when the section changed).
+table WarnOffSection {
+  hostilities:[HostilityState];
+  refusedDemands:[RefusedDemandState];
+  leavePromises:[LeavePromiseState];
+  stayContracts:[StayContractState];
+  foreignWorkings:[ForeignWorkingState];
+  // `diplomacy.stay.default_turns`, echoed so a client never restates it.
+  stayDefaultTurns:uint;
+}
+
 // --- Treaties (docs/plan_early_diplomacy.md §3, issue #233) --------------------------------------
 // ONE STANDING EXCHANGE of an agreed trade: a shipment carrying `sent` between the two peoples is
 // paid `returned` on arrival. `sent` is from the SHIPPING people's point of view. No ratings.
@@ -7925,6 +8005,9 @@ table WorldSnapshot {
   battles:BattlesSection;
   // The viewer's own army's order of battle, appended after battles: viewer-scoped.
   army:ArmySection;
+  // Warn-off state, appended after army: viewer-scoped (pairs the viewer's people is party to, and the
+  // sources it has in sight that another people works).
+  warnOff:WarnOffSection;
 }
 
 table WorldDelta {
@@ -7956,6 +8039,8 @@ table WorldDelta {
   battles:BattlesSection;
   // Mirrors `WorldSnapshot.army`; the whole list is re-sent when it changes.
   army:ArmySection;
+  // Mirrors `WorldSnapshot.warnOff`; every list is re-sent when any moves.
+  warnOff:WarnOffSection;
 }
 
 union SnapshotPayload {

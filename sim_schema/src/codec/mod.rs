@@ -53,6 +53,7 @@ mod subsistence;
 mod trade_history;
 mod treaties;
 mod vision;
+mod warn_off;
 
 use crate::codec::army::{
     decode_army_section, decode_army_section_delta, serialize_army_section,
@@ -121,6 +122,10 @@ use crate::codec::treaties::{
 use crate::codec::vision::{
     decode_vision_section, decode_vision_section_delta, serialize_vision_section,
     serialize_vision_section_delta,
+};
+use crate::codec::warn_off::{
+    decode_warn_off_section, decode_warn_off_section_delta, serialize_warn_off_section,
+    serialize_warn_off_section_delta,
 };
 use crate::state::economy::KnownTechFragment;
 use crate::state::map::{FloatRasterState, ScalarRasterState};
@@ -366,6 +371,7 @@ fn decode_snapshot_table(table: fb::WorldSnapshot<'_>) -> Result<WorldSnapshot, 
     decode_treaties_section(required(table.treaties(), "TreatySection")?, &mut snapshot);
     decode_battles_section(required(table.battles(), "BattlesSection")?, &mut snapshot);
     decode_army_section(required(table.army(), "ArmySection")?, &mut snapshot);
+    decode_warn_off_section(required(table.warnOff(), "WarnOffSection")?, &mut snapshot);
     decode_trade_history_section(
         required(table.tradeHistory(), "TradeHistorySection")?,
         &mut snapshot,
@@ -411,6 +417,7 @@ fn decode_delta_table(table: fb::WorldDelta<'_>) -> Result<WorldDelta, DecodeErr
     decode_treaties_section_delta(required(table.treaties(), "TreatySection")?, &mut delta);
     decode_battles_section_delta(required(table.battles(), "BattlesSection")?, &mut delta);
     decode_army_section_delta(required(table.army(), "ArmySection")?, &mut delta);
+    decode_warn_off_section_delta(required(table.warnOff(), "WarnOffSection")?, &mut delta);
     decode_trade_history_section_delta(
         required(table.tradeHistory(), "TradeHistorySection")?,
         &mut delta,
@@ -550,6 +557,8 @@ fn witness_snapshot_is_fully_decoded(snapshot: &WorldSnapshot) {
         goodwill: _,
         own_goodwill: _,
         goodwill_cuts: _,
+        // `decode_warn_off_section`
+        warn_off: _,
         tile_improvements: _,
     } = snapshot;
 }
@@ -673,6 +682,8 @@ fn witness_delta_is_fully_decoded(delta: &WorldDelta) {
         goodwill: _,
         own_goodwill: _,
         goodwill_cuts: _,
+        // `decode_warn_off_section_delta`
+        warn_off: _,
         tile_improvements: _,
     } = delta;
 }
@@ -743,6 +754,7 @@ fn build_snapshot_flatbuffer<'a>(
     let trade_history = serialize_trade_history_section(builder, snapshot);
     let battles = serialize_battles_section(builder, snapshot);
     let army = serialize_army_section(builder, snapshot);
+    let warn_off = serialize_warn_off_section(builder, snapshot);
 
     let snapshot_table = fb::WorldSnapshot::create(
         builder,
@@ -766,6 +778,7 @@ fn build_snapshot_flatbuffer<'a>(
             tradeHistory: Some(trade_history),
             battles: Some(battles),
             army: Some(army),
+            warnOff: Some(warn_off),
         },
     );
 
@@ -831,6 +844,7 @@ fn build_delta_flatbuffer<'a>(
     let trade_history = serialize_trade_history_section_delta(builder, delta);
     let battles = serialize_battles_section_delta(builder, delta);
     let army = serialize_army_section_delta(builder, delta);
+    let warn_off = serialize_warn_off_section_delta(builder, delta);
 
     let delta_table = fb::WorldDelta::create(
         builder,
@@ -854,6 +868,7 @@ fn build_delta_flatbuffer<'a>(
             tradeHistory: Some(trade_history),
             battles: Some(battles),
             army: Some(army),
+            warnOff: Some(warn_off),
         },
     );
 
@@ -1377,6 +1392,7 @@ mod round_trip_tests {
             goodwill: Some(world.goodwill.clone()),
             own_goodwill: Some(world.own_goodwill.clone()),
             goodwill_cuts: Some(world.goodwill_cuts.clone()),
+            warn_off: Some(world.warn_off.clone()),
             tile_improvements: Some(world.tile_improvements.clone()),
             contact_lessons: Some(world.contact_lessons.clone()),
         }
@@ -1459,6 +1475,7 @@ mod round_trip_tests {
             goodwill: Some(Vec::new()),
             own_goodwill: Some(Vec::new()),
             goodwill_cuts: Some(Default::default()),
+            warn_off: Some(Default::default()),
             tile_improvements: Some(Vec::new()),
             contact_lessons: Some(Vec::new()),
             ..Default::default()

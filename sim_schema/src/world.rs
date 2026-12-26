@@ -48,6 +48,7 @@ use crate::state::subsistence::{
 };
 use crate::state::trade_history::TradeRecordState;
 use crate::state::treaties::{StandingLinkState, TreatyState};
+use crate::state::warn_off::WarnOffState;
 use ahash::RandomState;
 use serde::{Deserialize, Serialize};
 use std::hash::{BuildHasher, Hasher};
@@ -398,6 +399,10 @@ pub struct WorldSnapshot {
     /// The word cuts the client draws `goodwill` with — published, never restated client-side.
     #[serde(default)]
     pub goodwill_cuts: GoodwillCutsState,
+    /// The warn-off state the viewer's people is party to, and the foreign workings in its sight.
+    /// Rides `WarnOffSection`.
+    #[serde(default)]
+    pub warn_off: WarnOffState,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -615,6 +620,9 @@ pub struct WorldDelta {
     /// `None` = unchanged this frame.
     #[serde(default)]
     pub goodwill_cuts: Option<GoodwillCutsState>,
+    /// `None` = unchanged this frame; `Some` restates every warn-off list.
+    #[serde(default)]
+    pub warn_off: Option<WarnOffState>,
 }
 
 pub fn hash_snapshot(snapshot: &WorldSnapshot) -> u64 {

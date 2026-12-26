@@ -1217,6 +1217,13 @@ pub fn tribe_work(
     };
     let tribe_name = tribe.name.clone();
     rerun_and_restaff(world, id);
+    // **A player's tribe work on the tile is the people working it again**: a promise to leave the
+    // tile is broken (`docs/plan_warn_off.md` §2), once the work stands.
+    crate::warn_dealings::break_promise_if_any(
+        world,
+        faction,
+        &crate::warn_off::SourceRef::tile(tile),
+    );
     Ok(format!(
         "The {tribe_name} {name} the {branch} at ({}, {}).",
         tile.x, tile.y
@@ -1287,6 +1294,42 @@ fn declared_rung_on_site(
             _ => None,
         }
     })
+}
+
+/// **Take every tile-improvement work of `faction`'s tribes off the list at `tile`** (a people that
+/// left the tile at another's demand): the levy rows and their declared builds go with the works
+/// through the tribe pass, and the members are restaffed. A road work is no source and stays.
+pub fn drop_works_on_tile(world: &mut World, faction: FactionId, tile: UVec2) {
+    let ladder = world.resource::<crate::LadderConfigHandle>().get();
+    let ids: Vec<TribeId> = world
+        .resource::<TribeRegistry>()
+        .iter()
+        .filter(|tribe| tribe.faction == faction)
+        .map(|tribe| tribe.id)
+        .collect();
+    for id in ids {
+        let mut registry = world.resource_mut::<TribeRegistry>();
+        let Some(tribe) = registry.get_mut(id) else {
+            continue;
+        };
+        let mut dropped = false;
+        let mut index = 0;
+        while index < tribe.works.len() {
+            let work = &tribe.works[index];
+            if work.tile == tile && !is_road_branch(&ladder, work.branch) {
+                tribe.works.remove(index);
+                if index < tribe.carriers.len() {
+                    tribe.carriers.remove(index);
+                }
+                dropped = true;
+            } else {
+                index += 1;
+            }
+        }
+        if dropped {
+            rerun_and_restaff(world, id);
+        }
+    }
 }
 
 /// **`tribe_work <faction> <band> stop <branch> <x> <y>`** - remove a work and drop its levy rows.

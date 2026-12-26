@@ -1222,13 +1222,6 @@ pub fn apply_assign_labor(
             .place(*held_by, *branch, &ladder);
     }
 
-    // **A PLAYER ORDER THAT WORKS A SOURCE BREAKS A PROMISE TO LEAVE IT** (`docs/plan_warn_off.md`
-    // §2): staffing a row on it, or ordering the row at all (a staffed row works with no hands).
-    if workers > 0 || target.is_staffed() {
-        if let Some(source) = crate::warn_off::SourceRef::of_target(&target) {
-            crate::warn_dealings::break_promise_if_any(world, faction, &source);
-        }
-    }
     let kind_label = target.kind();
     // **AN OFF-SITE CREW IS A SOWING CREW**: the root rung's rule refuses the ground and the placing
     // rung admits it, so the crew exists to raise the farm - the sow is declared with it.
@@ -1295,6 +1288,15 @@ pub fn apply_assign_labor(
     // rather than losing what was on the road with the row.
     if let Some(row) = dropped_row.as_ref() {
         crate::bring_the_dropped_party_home(world, band.entity, row);
+    }
+    // **A PLAYER ORDER THAT WORKS A SOURCE BREAKS A PROMISE TO LEAVE IT** (`docs/plan_warn_off.md`
+    // §2), judged once the order has stood: it staffed hands, or it is a staffed row (which works
+    // with no hands), and the row was not dropped. An order that staffs nobody and leaves no row
+    // breaks nothing, and a refused order never reaches here.
+    if dropped_row.is_none() && (applied > 0 || target.is_staffed()) {
+        if let Some(source) = crate::warn_off::SourceRef::of_target(&target) {
+            crate::warn_dealings::break_promise_if_any(world, faction, &source);
+        }
     }
     if let (Some(rung), true) = (off_site_sow, applied > 0 || target.is_staffed()) {
         let ladder = world.resource::<LadderConfigHandle>().get();

@@ -19,6 +19,7 @@ pub mod routes;
 pub mod subsistence;
 pub mod trade_history;
 pub mod treaties;
+pub mod warn_off;
 
 pub use army::*;
 pub use battles::*;
@@ -36,6 +37,7 @@ pub use routes::*;
 pub use subsistence::*;
 pub use trade_history::*;
 pub use treaties::*;
+pub use warn_off::*;
 
 /// Hundredths, the precision the client stream is diffed at.
 ///

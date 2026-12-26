@@ -163,6 +163,15 @@ impl WarnTerms {
         }
     }
 
+    /// The noun with its indefinite article, for a line that introduces the dealing.
+    fn noun_with_article(&self) -> String {
+        let article = match self {
+            WarnTerms::Demand { .. } => "a",
+            WarnTerms::StayOffer(_) | WarnTerms::Peace => "an",
+        };
+        format!("{article} {}", self.noun())
+    }
+
     fn kind(&self) -> DealingKind {
         match self {
             WarnTerms::Demand { .. } => DealingKind::Demand,
@@ -237,8 +246,11 @@ pub fn push_warn_posted_events(
             tick,
             CommandEventKind::Dealing,
             ends.receiver_faction,
-            format!("{} makes an {noun}", band_label(ends.sender_band))
-                .replace("an demand", "a demand"),
+            format!(
+                "{} makes {}",
+                band_label(ends.sender_band),
+                proposal.terms.noun_with_article()
+            ),
             Some(format!(
                 "status=offered dealing={} kind={kind} carrier={} from={} sender={} band={}",
                 id.0,
@@ -517,7 +529,7 @@ pub fn check_demand(
         .is_some_and(|contracts| contracts.covers(demander, receiver, source))
     {
         return Err(format!(
-            "{verb}: your people has agreed to leave them alone there."
+            "{verb}: your people have agreed to leave them alone there."
         ));
     }
     Ok(())
@@ -556,7 +568,7 @@ pub fn gate_stay_offer(
     check_not_hostile(world, faction, gate.destination_faction, verb)?;
     let goods = check_stay_terms(world, turns, pay, verb)?;
     if !works_source(world, faction, source) {
-        return Err(format!("{verb}: your people does not work there."));
+        return Err(format!("{verb}: your people don't work there."));
     }
     held_by_band(world, home, &goods, verb)?;
     let terms = StayTerms {
@@ -1664,9 +1676,22 @@ pub fn apply_leave(
             (entity, targets)
         })
         .collect();
+    let mut affected: Vec<Entity> = Vec::new();
     for (band, targets) in rows {
+        if targets.is_empty() {
+            continue;
+        }
         for target in targets {
             crate::fauna::drop_holding_and_cancel_ring(world, band, &target);
+            // The chief's roster and the hand-over mark name the row by its source key; a dropped
+            // row leaves neither behind.
+            if let (Some(key), Some(mut allocation)) = (
+                crate::keep_on_hand::source_key(&target),
+                world.get_mut::<LaborAllocation>(band),
+            ) {
+                allocation.order_rows.remove(&key);
+                allocation.handed_rows.remove(&key);
+            }
         }
         // A build declared with no row left is dropped too.
         if let Some(mut allocation) = world.get_mut::<LaborAllocation>(band) {
@@ -1680,6 +1705,7 @@ pub fn apply_leave(
                 allocation.stop_build(&build);
             }
         }
+        affected.push(band);
     }
     // A detached party raiding the herd turns for home, as a recall sends it.
     if let SourceRef::Herd { id } = source {
@@ -1696,6 +1722,16 @@ pub fn apply_leave(
     world
         .resource_mut::<LeavePromises>()
         .record(leaver, demander, source.clone(), tick);
+    // **The tribe's own works on the tile go too**: the levy pass re-adds a row for every work every
+    // pass, so a work left on the list would put the people back on the source.
+    if let SourceRef::Tile { x, y } = source {
+        crate::tribe_levy::drop_works_on_tile(world, leaver, UVec2::new(*x, *y));
+    }
+    // **The freed hands are restaffed by the ordinary command restaff**, after the promise stands so
+    // the managing passes skip the source.
+    for band in affected {
+        crate::yield_seed::restaff_and_reseed(world, band);
+    }
     let complied = diplomacy_config(world).goodwill.complied_demand;
     if let Some(mut goodwill) = world.get_resource_mut::<Goodwill>() {
         goodwill.credit(leaver, demander, GoodwillSource::Demanded, -complied);

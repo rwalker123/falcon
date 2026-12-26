@@ -72,6 +72,12 @@ pub struct SnapshotContext<'w> {
     /// The pending dealings — published filtered to the viewer's people (addressed to them or sent
     /// by them). `Option` for the reason the policies above are.
     pub pending_dealings: Option<Res<'w, crate::dealings::PendingDealings>>,
+    /// The warn-off books (`docs/plan_warn_off.md`) - published as the pairs the viewer's people is
+    /// party to. `Option` for the reason the policies above are.
+    pub hostilities: Option<Res<'w, crate::hostility::Hostilities>>,
+    pub refused_demands: Option<Res<'w, crate::warn_off::RefusedDemands>>,
+    pub leave_promises: Option<Res<'w, crate::warn_off::LeavePromises>>,
+    pub stay_contracts: Option<Res<'w, crate::warn_off::StayContracts>>,
     /// Every people's past trades — published as the viewer's own people's records only.
     pub trade_history: Option<Res<'w, crate::trade_history::TradeHistory>>,
     /// Every battle in the world - published as the battles at the viewer's own camps.
@@ -376,6 +382,7 @@ pub(crate) struct SeatPublishState {
     goodwill: Whole<Vec<GoodwillState>>,
     own_goodwill: Whole<Vec<GoodwillState>>,
     goodwill_cuts: Whole<GoodwillCutsState>,
+    warn_off: Whole<WarnOffState>,
     tile_improvements: Whole<Vec<TileImprovementState>>,
     demographics: Whole<Vec<SchemaPopulationDemographicsState>>,
     forage_patches: Whole<Vec<ForagePatchState>>,
@@ -764,6 +771,7 @@ struct CampaignParts {
     goodwill: Option<Vec<GoodwillState>>,
     own_goodwill: Option<Vec<GoodwillState>>,
     goodwill_cuts: Option<GoodwillCutsState>,
+    warn_off: Option<WarnOffState>,
     tile_improvements: Option<Vec<TileImprovementState>>,
     demographics: Option<Vec<SchemaPopulationDemographicsState>>,
     intensification_knowledge: Option<Vec<IntensificationKnowledgeState>>,
@@ -806,6 +814,7 @@ struct CampaignBaselines<'a> {
     goodwill: &'a mut Whole<Vec<GoodwillState>>,
     own_goodwill: &'a mut Whole<Vec<GoodwillState>>,
     goodwill_cuts: &'a mut Whole<GoodwillCutsState>,
+    warn_off: &'a mut Whole<WarnOffState>,
     tile_improvements: &'a mut Whole<Vec<TileImprovementState>>,
     demographics: &'a mut Whole<Vec<SchemaPopulationDemographicsState>>,
     intensification_knowledge: &'a mut Whole<Vec<IntensificationKnowledgeState>>,
@@ -867,6 +876,7 @@ fn diff_campaign(
         goodwill: diff_whole(baseline.goodwill, &snapshot.goodwill, write),
         own_goodwill: diff_whole(baseline.own_goodwill, &snapshot.own_goodwill, write),
         goodwill_cuts: diff_whole(baseline.goodwill_cuts, &snapshot.goodwill_cuts, write),
+        warn_off: diff_whole(baseline.warn_off, &snapshot.warn_off, write),
         tile_improvements: diff_whole(
             baseline.tile_improvements,
             &snapshot.tile_improvements,
@@ -1110,6 +1120,7 @@ impl SeatPublishState {
             goodwill: Whole::default(),
             own_goodwill: Whole::default(),
             goodwill_cuts: Whole::default(),
+            warn_off: Whole::default(),
             tile_improvements: Whole::default(),
             demographics: Whole::default(),
             forage_patches: Whole::default(),
@@ -1295,6 +1306,7 @@ impl SeatPublishState {
             goodwill,
             own_goodwill,
             goodwill_cuts,
+            warn_off,
             tile_improvements,
             demographics,
             intensification_knowledge,
@@ -1433,6 +1445,7 @@ impl SeatPublishState {
                             goodwill,
                             own_goodwill,
                             goodwill_cuts,
+                            warn_off,
                             tile_improvements,
                             demographics,
                             intensification_knowledge,
@@ -1560,6 +1573,7 @@ impl SeatPublishState {
             goodwill: campaign_parts.goodwill,
             own_goodwill: campaign_parts.own_goodwill,
             goodwill_cuts: campaign_parts.goodwill_cuts,
+            warn_off: campaign_parts.warn_off,
             tile_improvements: campaign_parts.tile_improvements,
             demographics: campaign_parts.demographics,
             intensification_knowledge: campaign_parts.intensification_knowledge,
@@ -1790,6 +1804,7 @@ impl SeatPublishState {
         self.own_goodwill.reset(entry.snapshot.own_goodwill.clone());
         self.goodwill_cuts
             .reset(entry.snapshot.goodwill_cuts.clone());
+        self.warn_off.reset(entry.snapshot.warn_off.clone());
         self.tile_improvements
             .reset(entry.snapshot.tile_improvements.clone());
         self.demographics.reset(entry.snapshot.demographics.clone());
@@ -2040,6 +2055,7 @@ impl SeatPublishState {
             goodwill: None,
             own_goodwill: None,
             goodwill_cuts: None,
+            warn_off: None,
             tile_improvements: None,
             demographics: None,
             forage_patches: None,
@@ -2207,6 +2223,7 @@ impl SeatPublishState {
             goodwill: None,
             own_goodwill: None,
             goodwill_cuts: None,
+            warn_off: None,
             tile_improvements: None,
             demographics: None,
             forage_patches: None,
@@ -2358,6 +2375,7 @@ impl SeatPublishState {
             goodwill: None,
             own_goodwill: None,
             goodwill_cuts: None,
+            warn_off: None,
             tile_improvements: None,
             demographics: None,
             forage_patches: None,
@@ -2923,6 +2941,10 @@ pub fn capture_snapshot(
         hospitality,
         treaties,
         pending_dealings,
+        hostilities,
+        refused_demands,
+        leave_promises,
+        stay_contracts,
         trade_history,
         battles,
         order_of_battle,
@@ -5139,6 +5161,51 @@ pub fn capture_snapshot(
                 )
             })
             .unwrap_or_default();
+        // **THE WARN-OFF BOOKS AND WHAT THE VIEWER SEES WORKED** (`docs/plan_warn_off.md`): the pairs
+        // the viewer's people is party to, plus every source in its sight another people works. A
+        // working band's id rides only where that band's own row is already in the frame.
+        let warn_off_state = {
+            let diplomacy = diplomacy_config
+                .as_deref()
+                .map(|handle| handle.get())
+                .unwrap_or_else(crate::diplomacy_config::DiplomacyConfig::builtin);
+            let mut state = crate::snapshot::warn_off::book_states(
+                viewer,
+                hostilities.as_deref(),
+                refused_demands.as_deref(),
+                leave_promises.as_deref(),
+                stay_contracts.as_deref(),
+                diplomacy.stay.default_turns,
+            );
+            let published_bands: std::collections::BTreeSet<u64> = population_states
+                .iter()
+                .filter(|row| row.faction != viewer.0)
+                .map(|row| row.band_id)
+                .collect();
+            state.foreign_workings = crate::snapshot::warn_off::foreign_working_states(
+                viewer,
+                populations.iter().filter_map(
+                    |(_, cohort, allocation, _, expedition, band_id, ..)| {
+                        let allocation = allocation?;
+                        // A detached party works no source of its own.
+                        expedition
+                            .is_none()
+                            .then_some(crate::snapshot::warn_off::WorkingBand {
+                                faction: cohort.faction,
+                                band: band_id.copied(),
+                                allocation,
+                            })
+                    },
+                ),
+                &forage_registry,
+                &herd_registry,
+                &tile_improvements,
+                leave_promises.as_deref(),
+                &published_bands,
+                |tile| visibility_ledger.is_in_sight(config.fog_enabled, viewer, Some(tile)),
+            );
+            state
+        };
         let goodwill_cuts_state = crate::snapshot::goodwill::goodwill_cuts(
             &diplomacy_config
                 .as_deref()
@@ -5410,6 +5477,7 @@ pub fn capture_snapshot(
             goodwill: goodwill_states,
             own_goodwill: own_goodwill_states,
             goodwill_cuts: goodwill_cuts_state,
+            warn_off: warn_off_state,
             tile_improvements: tile_improvement_states.clone(),
             demographics: demographics_state.clone(),
             forage_patches: forage_patches_state.clone(),

@@ -58,6 +58,23 @@ impl SourceRef {
         }
     }
 
+    /// The source a take-source key names (`f:x,y`, `d:<material>:x,y` or `h:<herd id>`, as
+    /// `keep_on_hand::source_key` writes them): the tile of a patch or working, or the herd. `None`
+    /// for any other key.
+    pub fn of_key(key: &str) -> Option<Self> {
+        if let Some(id) = key.strip_prefix("h:") {
+            return Some(Self::Herd { id: id.to_string() });
+        }
+        if key.starts_with("f:") || key.starts_with("d:") {
+            let (x, y) = key.rsplit_once(':')?.1.split_once(',')?;
+            return Some(Self::Tile {
+                x: x.parse().ok()?,
+                y: y.parse().ok()?,
+            });
+        }
+        None
+    }
+
     /// The source as a phrase for a feed line.
     pub fn describe(&self) -> String {
         match self {

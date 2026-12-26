@@ -711,3 +711,90 @@ fn a_stay_contract_covers_only_the_demander_payer_direction() {
     assert!(contracts.covers(PLAYER, RIVAL, &tile_source()));
     assert!(!contracts.covers(RIVAL, PLAYER, &tile_source()));
 }
+
+// ------------------------------------------------------------------------------------------------
+// A promise breaks only when a player order succeeds, and a leave clears everything that named it.
+// ------------------------------------------------------------------------------------------------
+
+const A_FLOOR_OUT_OF_RANGE: f32 = 2.0;
+
+/// A herd the world seeded; the order under test hunts it.
+fn a_herd(rig: &Rig) -> String {
+    rig.app
+        .world
+        .resource::<core_sim::HerdRegistry>()
+        .herds
+        .iter()
+        .map(|herd| herd.id.clone())
+        .min()
+        .expect("the world seeds herds")
+}
+
+fn hunt_order(id: &str, floor: Option<f32>) -> core_sim::labor_commands::AssignLaborOrder {
+    core_sim::labor_commands::AssignLaborOrder {
+        role: "hunt".to_string(),
+        workers: CREW,
+        fauna_id: Some(id.to_string()),
+        floor,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_refused_order_keeps_the_promise_and_an_accepted_one_breaks_it() {
+    let mut rig = rig();
+    let id = a_herd(&rig);
+    let source = SourceRef::Herd { id: id.clone() };
+    rig.app
+        .world
+        .resource_mut::<LeavePromises>()
+        .record(RIVAL, PLAYER, source.clone(), 0);
+    let refused = core_sim::labor_commands::apply_assign_labor(
+        &mut rig.app.world,
+        RIVAL,
+        Some(rig.rival_id.0),
+        hunt_order(&id, Some(A_FLOOR_OUT_OF_RANGE)),
+    );
+    assert!(refused.is_err());
+    assert!(rig
+        .app
+        .world
+        .resource::<LeavePromises>()
+        .promised_by(RIVAL, &source));
+    let accepted = core_sim::labor_commands::apply_assign_labor(
+        &mut rig.app.world,
+        RIVAL,
+        Some(rig.rival_id.0),
+        hunt_order(&id, None),
+    );
+    assert!(accepted.is_ok(), "{accepted:?}");
+    assert!(!rig
+        .app
+        .world
+        .resource::<LeavePromises>()
+        .promised_by(RIVAL, &source));
+}
+
+#[test]
+fn leaving_clears_the_rows_and_the_chiefs_rosters_that_named_the_source() {
+    let mut rig = rig();
+    rival_works_the_source(&mut rig);
+    let key = core_sim::keep_on_hand::source_key(&forage(SOURCE_TILE)).unwrap();
+    {
+        let mut allocation = rig.app.world.get_mut::<LaborAllocation>(rig.rival).unwrap();
+        allocation
+            .order_rows
+            .insert(key.clone(), "food".to_string());
+        allocation.handed_rows.insert(key.clone());
+    }
+    core_sim::warn_dealings::apply_leave(&mut rig.app.world, RIVAL, PLAYER, &tile_source(), 0);
+    let allocation = rig.app.world.get::<LaborAllocation>(rig.rival).unwrap();
+    assert!(allocation.assignments.is_empty());
+    assert!(!allocation.order_rows.contains_key(&key));
+    assert!(!allocation.handed_rows.contains(&key));
+    assert!(rig
+        .app
+        .world
+        .resource::<LeavePromises>()
+        .promised_by(RIVAL, &tile_source()));
+}

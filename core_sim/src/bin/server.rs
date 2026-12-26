@@ -5199,6 +5199,15 @@ fn handle_send_denial_raid(
         );
         return;
     };
+    // **A raid that took the field draws on the herd**: a promise to leave that herd is broken
+    // (`docs/plan_warn_off.md` §2), once the launch has happened.
+    core_sim::break_promise_if_any(
+        &mut app.world,
+        faction,
+        &core_sim::warn_off::SourceRef::Herd {
+            id: fauna_id.clone(),
+        },
+    );
 
     let tick = app.world.resource::<SimulationTick>().0;
     push_band_event(

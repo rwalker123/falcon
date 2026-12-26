@@ -384,6 +384,7 @@ pub mod knowledge {
                 goodwill: Vec::new(),
                 own_goodwill: Vec::new(),
                 goodwill_cuts: Default::default(),
+                warn_off: Default::default(),
                 tile_improvements: Vec::new(),
                 contact_lessons: Vec::new(),
                 deposits: Vec::new(),
