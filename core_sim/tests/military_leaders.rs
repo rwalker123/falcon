@@ -321,7 +321,7 @@ fn each_way_a_battle_ends_banks_its_points_and_the_price_raises_a_leader() {
         .expect("a leader rose in the unit");
     assert_eq!(raised.specialty, LeaderSpecialty::Military);
     assert_eq!(raised.experience_in(LeaderSpecialty::Military), first);
-    assert_eq!(raised.post, None, "he joins the pool");
+    assert_eq!(raised.post, None, "they join the pool");
     assert_eq!(events(&rig, CommandEventKind::LeaderRose).len(), 1);
 }
 
@@ -816,6 +816,29 @@ fn the_query_answers_what_the_battle_applies() {
     let far = ask(&mut rig, at.x, at.y + here.range * 2);
     assert_eq!(far.units_out, vec![squad.0]);
     assert!(lead_of(&rig, squad) > 0.0);
+
+    // A Squad's answer is what it would fight at with that leader: what it then does fight at.
+    let own = mint(&mut rig.app, PLAYER, SEASONED);
+    let asked = |rig: &mut Rig, leader: LeaderId| {
+        let query = QueryPayload::CommandRange(CommandRangeQuery {
+            faction_id: PLAYER.0,
+            unit_id: squad.0,
+            leader_id: leader.0,
+            x: at.x,
+            y: at.y,
+        });
+        match answer_forecast_query(&mut rig.app.world, &query) {
+            QueryReply::CommandRange(reply) => reply.help_percent,
+            other => panic!("{other:?}"),
+        }
+    };
+    let moved = asked(&mut rig, leader);
+    let added = asked(&mut rig, own);
+    assign(&mut rig, own, squad).unwrap();
+    assert!((added - lead_of(&rig, squad) * 100.0).abs() < 1e-3);
+    // The headquarters' own leader brought down to the Squad no longer helps from above.
+    assign(&mut rig, leader, squad).unwrap();
+    assert!((moved - lead_of(&rig, squad) * 100.0).abs() < 1e-3);
 }
 
 fn frame_for(app: &mut App, viewer: FactionId) -> WorldSnapshot {

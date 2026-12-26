@@ -595,7 +595,6 @@ fn a_stationed_unit_raises_its_bands_camp_in_the_world() {
                 title: String::new(),
                 city: false,
                 name: None,
-                leader: String::new(),
                 warriors: 1,
                 sent: 0,
                 orders: None,

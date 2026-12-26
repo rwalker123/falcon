@@ -572,6 +572,31 @@ impl<'a> CommandView<'a> {
         }
     }
 
+    /// **What `unit` would get from its leaders with `leader` in its own post** (`None` = nobody):
+    /// everyone above it but `leader`, who can hold one post, plus `leader`'s own help.
+    pub fn help_under(&self, unit: UnitId, leader: Option<&Leader>) -> f32 {
+        let above: f32 = self
+            .helpers_of(unit)
+            .iter()
+            .filter(|helper| {
+                helper.unit != unit && leader.is_none_or(|leader| leader.id != helper.leader)
+            })
+            .map(|helper| helper.help)
+            .sum();
+        above
+            + leader.map_or(0.0, |leader| {
+                let (military, other) = experience_split(leader);
+                help_of(
+                    self.config,
+                    military,
+                    other,
+                    self.at_home(leader, unit),
+                    0,
+                    OWN_REACH,
+                )
+            })
+    }
+
     /// Every soldier-holding unit's lead, taken from where everyone stands now.
     pub fn leads(&self) -> Leads {
         Leads(

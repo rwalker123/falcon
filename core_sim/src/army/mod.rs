@@ -114,7 +114,6 @@ pub struct Unit {
     pub city: bool,
     /// The player's name for it; `None` = the derived one ([`OrderOfBattle::unit_name`]).
     pub name: Option<String>,
-    pub leader: String,
     /// What the player set: a Squad's **want** (its soldiers asked of the levy), a war party's
     /// head count asked for. `0` on every unit that holds no soldiers.
     pub warriors: u32,
@@ -147,7 +146,6 @@ pub struct Unit {
     pub military_leaders: u32,
     /// Soldiers of an away Squad left on its band's levy row when it set out (its wounded), until
     /// the levy next restates the row: they are not headquarters people.
-    #[serde(default)]
     pub left_behind: u32,
 }
 

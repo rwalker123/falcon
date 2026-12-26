@@ -1065,7 +1065,8 @@ pub enum QueryPayload {
 }
 
 /// **What a unit's headquarters would reach** from the hex (`x`, `y`) under `leader_id` (`0` = its
-/// own, which may be nobody).
+/// own, which may be nobody). For a soldier unit the hex is not read and the answer is
+/// [`CommandRangeReply::help_percent`] alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CommandRangeQuery {
     pub faction_id: u32,
@@ -1076,7 +1077,7 @@ pub struct CommandRangeQuery {
 }
 
 /// The answer to [`CommandRangeQuery`].
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct CommandRangeReply {
     pub range: u32,
     /// Hexes help arrives whole at, and hexes where it is fading.
@@ -1088,6 +1089,8 @@ pub struct CommandRangeReply {
     pub units_out: Vec<u64>,
     /// The distance of the nearest enemy in sight.
     pub enemy_distance: Option<u32>,
+    /// A soldier unit's: the percent leaders would add to it in battle.
+    pub help_percent: f32,
 }
 
 /// **THE DRY RUN OF THE REAL STAFFING** — *"if this band added (or re-stated) this row at this
@@ -4657,6 +4660,7 @@ impl QueryReplyEnvelope {
                     units_out: reply.units_out.clone(),
                     has_enemy: reply.enemy_distance.is_some(),
                     enemy_distance: reply.enemy_distance.unwrap_or_default(),
+                    help_percent: reply.help_percent,
                 })
             }
             QueryReply::WorldStatus(reply) => {
@@ -4865,6 +4869,7 @@ impl QueryReplyEnvelope {
                     units_fading: reply.units_fading,
                     units_out: reply.units_out,
                     enemy_distance: reply.has_enemy.then_some(reply.enemy_distance),
+                    help_percent: reply.help_percent,
                 }))
             }
             pb::query_reply_envelope::Reply::WorldStatus(reply) => {

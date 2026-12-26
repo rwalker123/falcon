@@ -328,7 +328,6 @@ mod tests {
             title: String::new(),
             city: false,
             name: None,
-            leader: String::new(),
             warriors: 0,
             sent: 0,
             orders: None,

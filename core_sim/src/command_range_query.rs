@@ -1,5 +1,6 @@
-//! **`command_range`**: what a unit's headquarters would reach from a hex, answered off the one
-//! [`crate::leader_help::CommandView`] the battle and the wire read. Read-only.
+//! **`command_range`**: what a unit's headquarters would reach from a hex, and for a soldier unit what
+//! it would fight at under a leader, answered off the one [`crate::leader_help::CommandView`] the
+//! battle and the wire read. Read-only.
 
 use bevy::math::UVec2;
 use bevy::prelude::World;
@@ -10,6 +11,7 @@ use crate::army::UnitId;
 use crate::leader_help::{config_of_world, reach_factor, view_of_world, HelpReach};
 use crate::leaders::LeaderId;
 use crate::orders::FactionId;
+use crate::snapshot::command::PERCENT;
 
 fn failure(token: &str) -> QueryReply {
     QueryReply::Error(token.to_string())
@@ -26,9 +28,6 @@ pub(crate) fn answer_command_range(world: &mut World, ask: &CommandRangeQuery) -
     let Some(found) = view.oob.get(unit).filter(|u| u.faction == faction) else {
         return failure(query_error::UNKNOWN_UNIT);
     };
-    if found.headquarters.is_none() {
-        return failure(query_error::NO_HEADQUARTERS);
-    }
     let leader = if ask.leader_id == 0 {
         view.leader_of(unit)
     } else {
@@ -41,6 +40,15 @@ pub(crate) fn answer_command_range(world: &mut World, ask: &CommandRangeQuery) -
             None => return failure(query_error::UNKNOWN_LEADER),
         }
     };
+    if found.headquarters.is_none() {
+        if !found.holds_soldiers() {
+            return failure(query_error::NO_HEADQUARTERS);
+        }
+        return QueryReply::CommandRange(Box::new(CommandRangeReply {
+            help_percent: view.help_under(unit, leader) * PERCENT,
+            ..CommandRangeReply::default()
+        }));
+    }
     let from = UVec2::new(ask.x, ask.y);
     let range = view.range_of(unit, leader);
     let distances = view.distances_from(faction, from, range);

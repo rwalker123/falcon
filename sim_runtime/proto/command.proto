@@ -2240,4 +2240,6 @@ message CommandRangeReply {
   // The nearest enemy in sight, when there is one.
   bool has_enemy = 7;
   uint32 enemy_distance = 8;
+  // For a soldier unit, which has no range: the percent leaders would add to it in battle.
+  float help_percent = 9;
 }

@@ -363,7 +363,7 @@ pub(crate) fn unit_states(
                 level: u32::from(unit.level),
                 level_word: oob.level_word(unit.id, config).to_string(),
                 name: oob.unit_name(unit.id, &names),
-                leader: unit.leader.clone(),
+                leader: String::new(),
                 home_band: unit.band.map_or(0, |band| band.0),
                 has_home_band: unit.band.is_some(),
                 warriors: oob.soldiers_of(unit.id, &actuals),

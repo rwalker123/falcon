@@ -12,7 +12,7 @@ use crate::leadership::leader_threshold;
 use crate::leadership_config::LeadershipConfig;
 
 /// A share as the percent the wire carries.
-const PERCENT: f32 = 100.0;
+pub(crate) const PERCENT: f32 = 100.0;
 
 /// **The nearest sighted enemy's distance from `at`**, in hexes.
 pub(crate) fn nearest_enemy(at: UVec2, enemies: &[UVec2], width: u32, wrap: bool) -> Option<u32> {

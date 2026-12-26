@@ -30,7 +30,6 @@ use crate::equipment_config::{EquipmentConfig, EquipmentConfigHandle, KitJob};
 use crate::expedition_config::ExpeditionConfigHandle;
 use crate::grid_utils::hex_distance_wrapped;
 use crate::labor_commands::refused;
-use crate::leadership::BandLeadership;
 use crate::movement::{hexes_this_turn, MovementGrid, MovementTuning, Mover};
 use crate::orders::FactionId;
 use crate::resources::{BandIdAllocator, SimulationConfig};
@@ -351,11 +350,6 @@ pub fn apply_war_party(
             gate.aim,
         )
     };
-    let leader = world
-        .get::<BandLeadership>(band_entity)
-        .and_then(|leadership| leadership.leader.as_ref())
-        .map(|leader| leader.name.clone())
-        .unwrap_or_default();
     let party = {
         let mut oob = world.resource_mut::<OrderOfBattle>();
         let Some(root) = oob.root_of(faction) else {
@@ -367,7 +361,6 @@ pub fn apply_war_party(
         let id = oob.create(faction, Some(root), UnitKind::WarParty, 0, Some(band_id));
         if let Some(unit) = oob.units.get_mut(&id) {
             unit.warriors = count;
-            unit.leader = leader;
         }
         oob.get(id)
             .cloned()

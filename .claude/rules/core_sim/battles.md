@@ -324,7 +324,8 @@ faction's army is **one tree of units under the people's box**, held in the `Ord
   `<tribe> tribe Guard` / `<city> City Guard` (`army.guard_word`, `army.city_word`), `<ordinal> <word>` for a unit
   (`1st Squad`, `2nd Platoon`), `<band> war party` (`army.war_party_word`), `<word> of <Faction>` for the root. A
   player's name overrides the derived one. `Unit.city` is the government word (`city` when the tribe is a city's).
-- **Leaders.** No unit has a leader (`Unit.leader` is empty) except a war party, which carries its home band's chief.
+- **Leaders.** A unit's leader is the person holding its post (`leadership.md` -> "Military leaders"),
+  published by `snapshot/command.rs`. The root and a war party have no post, so no leader.
 - **Effective orders** (`OrderOfBattle::effective_orders`): the unit's own set, else the nearest ancestor's, else the
   `battle` levers (`UnitOrders::opening`). It returns the set and the unit it came from (`ordersFrom` on the wire).
 - **Requested** (`army/requested.rs`): the default is `round(soldiers x defence_share)` of the best weapon for defence
@@ -954,6 +955,8 @@ goal `Camp` / `Hex` / `With`, the people wanted). It opens in its home camp.
   `HQ_KEY_BASE`, count = its people), and a legal `unit_attack` target.
 - **Read**: the viewer's own `UnitState` rows (`snapshot/command.rs`) and the seat-gated
   `command_range` query, both off `leader_help::CommandView`, which the battle reads too.
+  For a soldier unit the query answers `help_percent`: what it would fight at with the asked leader in
+  its own post (`CommandView::help_under`).
 
 ## Species fields
 
