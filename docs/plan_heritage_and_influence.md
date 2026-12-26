@@ -81,10 +81,13 @@ nowhere and every people would have had to settle in the end. Decided:
 - **The roaming equal of a city is the Horde** (working name, #1175): many roaming bands under one
   leader, moving across a region with their herds. It is as hard to reach as a city and counts the
   same for Peopling the world. One people can hold cities and Hordes at once.
+- **It grows out of a roaming tribe** (#1177), as a city grows out of a tribe. Roaming bands can already
+  form one, at a gathering place on their round (`docs/plan_labor_at_scale.md` §How a chief emerges),
+  but everything a tribe then does is about a place.
 - **Above it sits a roaming nation** (#1176). Today's design needs at least one city to form a nation
   (#879), which a people that only roams can never meet.
 
-How a Horde forms, how big it is, how it moves and what it gives are open, in those two issues.
+How each forms, how big it is, how it moves and what it gives are open, in those three issues.
 
 ### The victories: specialists and one balanced win
 
@@ -170,7 +173,7 @@ use.
 - **Peopling the world's terms** (#1173): the percentage and the turns; whether every Harsh and
   Hostile kind counts, rare ones included; what puts a city in a land; and whether a city can be fed
   there or lives on food carried in.
-- **The Horde and the roaming nation** (#1175, #1176): all of their design beyond §The Horde.
+- **The roaming tribe, the Horde and the roaming nation** (#1177, #1175, #1176): all of their design beyond §The Horde.
 - **Which victories a default game enables.**
 
 ## Slices
@@ -184,8 +187,8 @@ The scores and ladders are filed under #831, the victories under #226.
    ladders read it.
 3. **The Heritage ladder** (#834) — the settlement stages gain a Heritage criterion; rungs 1 and 2
    bonuses.
-4. **The Influence ladder** (#835) — the rungs, their names, rungs 1 and 2 bonuses. Above them, the
-   Horde (#1175), then the roaming nation (#1176).
+4. **The Influence ladder** (#835) — the rungs, their names, rungs 1 and 2 bonuses. Then the
+   roaming tribe (#1177), the Horde (#1175) and the roaming nation (#1176).
 5. **Victory list rework** — retire Hegemony; the shared win detection and the relative measures
    (#228), then a slice per victory: Military (#1170), Economic (#1171), Scientific (#1172),
    Peopling the world (#1173) and, once the others have measures, Legacy (#1169).
