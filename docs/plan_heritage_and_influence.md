@@ -114,7 +114,9 @@ How each forms, how big it is, how it moves and what it gives are open, in those
   A band is not enough: each needs a city there, or a Horde (below). A land stops counting when they
   leave it. It is won by holding that percentage, and more of those lands than any other people, for
   a number of turns. Every hex already has a living rating (Hospitable, Fair, Harsh, Hostile) from
-  its terrain and temperature, which says which land is harsh.
+  its terrain and temperature. The kinds that count are those whose terrain alone always rates Harsh
+  or worse and that exist on the map, leaving out the one-off oddities (`BiomeNiche::Anomaly`:
+  sinkholes, craters, cave mouths). Land harsh only where it is very cold or hot does not count.
 - **Stewardship and Survival stay as the manual has them** until the crisis arc is designed; they are
   about the world's crises, not about a people.
 
@@ -170,9 +172,9 @@ use.
 - **Legacy's areas** (#1169): how Cultural and Diplomatic, measured people against people, become a
   share of the world; whether Peopling the world counts as an area; and whether the most well-rounded
   people takes a game that reaches a final turn with no winner.
-- **Peopling the world's terms** (#1173): the percentage and the turns; whether every Harsh and
-  Hostile kind counts, rare ones included; what puts a city in a land; and whether a city can be fed
-  there or lives on food carried in.
+- **Peopling the world's terms** (#1173): the percentage (opening at half) and the turns, both
+  playtest levers; what puts a city in a land; and whether a city can be fed there or lives on food
+  carried in.
 - **The roaming tribe, the Horde and the roaming nation** (#1177, #1175, #1176): all of their design beyond §The Horde.
 - **Which victories a default game enables.**
 
