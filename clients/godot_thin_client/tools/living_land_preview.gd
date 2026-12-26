@@ -147,6 +147,8 @@ const BOARD := [
 	[9, 3, {"grow": "wild_orchard", "plant": "plant:farm", "crew": 2}],
 	[10, 3, {"grow": "flax", "plant": "plant:farm", "owner": RIVAL}],
 	[11, 3, {"grow": "kelp", "site": true, "sea": true}],
+	[12, 3, {"grow": "flax", "site": true, "crew": 2, "herd": "Wild Boar", "hunters": 6, "wood": 180.0}],
+	[0, 5, {"grow": "wild_emmer", "site": true, "crew": 4, "wood": 180.0}],
 	[1, 5, {"camp": "nomadic", "wood": 180.0, "crew": 2, "grow": "hazel", "site": true}],
 	[3, 5, {"camp": "camp", "stone": 900.0}],
 	[5, 5, {"camp": "village", "wood": 600.0, "rung": "forestry:felling"}],

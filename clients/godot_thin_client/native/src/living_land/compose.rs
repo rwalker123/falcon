@@ -172,6 +172,10 @@ pub struct Prop {
     pub seed: f32,
     /// Draw order offset from `y`.
     pub lift: f32,
+    /// Rock and buildings: never moved out of anyone's way.
+    pub fixed: bool,
+    /// Stands for the thing a mark names, so it is never taken away.
+    pub lead: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -184,6 +188,17 @@ pub enum Act {
     Dig(Loop),
     Fire,
     Smoke(f32),
+}
+
+impl Act {
+    /// How much clear ground a person needs behind them, or nothing when this is not a person.
+    fn needs_behind(self) -> Option<f32> {
+        match self {
+            Act::Hunt(_) => Some(HUNTER_BACK),
+            Act::Work(_) | Act::Chop(_) | Act::Dig(_) => Some(0.0),
+            Act::Fire | Act::Smoke(_) => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -586,6 +601,8 @@ impl Builder<'_> {
             sways: false,
             shade: 1.0,
             rank: Rank::Minor,
+            fixed: false,
+            lead: false,
             seed,
             lift: 0.0,
         });
@@ -596,6 +613,7 @@ impl Builder<'_> {
     fn built(&mut self, name: &str, x: f32, y: f32, size: f32) -> &mut Prop {
         let p = self.prop(name, x, y, size);
         p.flip = false;
+        p.fixed = true;
         p
     }
 
@@ -639,8 +657,10 @@ impl Builder<'_> {
     /// from far out, where background props are hidden: the biggest one stands for the rest.
     fn mark(&mut self, kind: MarkKind, x: f32, y: f32, minor: bool) {
         let drawn = &mut self.out.props[self.begun..];
-        if !minor && drawn.iter().all(|p| p.rank == Rank::Minor) {
-            if let Some(p) = drawn.iter_mut().max_by(|a, b| a.size.total_cmp(&b.size)) {
+        let hidden = !minor && drawn.iter().all(|p| p.rank == Rank::Minor);
+        if let Some(p) = drawn.iter_mut().max_by(|a, b| a.size.total_cmp(&b.size)) {
+            p.lead = true;
+            if hidden {
                 p.rank = Rank::Hero;
             }
         }
@@ -739,7 +759,70 @@ pub fn compose(h: &HexInput, atlas: &Atlas) -> Scene {
     if h.water {
         b.out.decals.clear();
     }
+    open_ground(&mut b.out);
     b.out
+}
+
+/// Where hunters stand, from the middle of their herd: the pose, and how far to its side and forward.
+const HUNTERS: [(&str, f32, f32); 2] = [("stalk", 0.68, 0.28), ("throw", 0.56, -0.06)];
+
+/// Half the width a person takes up, tools and shifting about included.
+const PERSON_REACH: f32 = 0.15;
+/// What comes no higher than this on someone is at their feet, not over them.
+const KNEE: f32 = 0.1;
+/// Anything whose foot is this close behind a hunter is a backdrop they get lost against. Everyone else
+/// works at the plant behind them.
+const HUNTER_BACK: f32 = 0.2;
+
+/// How a plant looks for room: a step at a time, this many steps to either side and this many lines
+/// forward and back, and no further out than these.
+const ASIDE: f32 = 0.05;
+const ASIDE_TRIES: usize = 28;
+const LINE_TRIES: usize = 9;
+const ASIDE_EDGE: f32 = 0.7;
+const HEX_EDGE: f32 = 0.95;
+
+/// 0, 1, -1, 2, -2 and so on, for `count` numbers each way.
+fn both_ways(count: usize) -> impl Iterator<Item = f32> {
+    (0..count).flat_map(|n| [1.0, -1.0].map(|way| way * n as f32))
+}
+
+/// Whether `p` hides a person standing at `(x, y)`: it is in front of them, or within `back` behind.
+fn hides(p: &Prop, (x, y): (f32, f32), back: f32) -> bool {
+    let beside = (p.x - x).abs() >= PERSON_REACH + p.size * p.squeeze.0 * 0.5;
+    let behind = p.y <= y - back;
+    let low = p.y - p.size * p.squeeze.1 > y - KNEE;
+    !(beside || behind || low)
+}
+
+/// Everyone stands in the open, whatever ground they work on: what grows over them goes, and the one
+/// plant that stands for the rest steps aside. Rock and buildings stay.
+fn open_ground(scene: &mut Scene) {
+    let people: Vec<((f32, f32), f32)> = scene
+        .actors
+        .iter()
+        .filter_map(|a| Some(((a.x, a.y), a.act.needs_behind()?)))
+        .collect();
+    for (at, back) in &people {
+        scene
+            .props
+            .retain(|p| p.fixed || p.lead || p.rank == Rank::Hero || !hides(p, *at, *back));
+    }
+    let clear = |p: &Prop| people.iter().all(|(at, back)| !hides(p, *at, *back));
+    for p in scene.props.iter_mut().filter(|p| !p.fixed) {
+        // The nearest clear place, trying left and right along its own line before the lines in front and behind.
+        let from = (p.x, p.y);
+        let places = both_ways(LINE_TRIES)
+            .flat_map(|line| both_ways(ASIDE_TRIES).map(move |side| (side, line)));
+        let found = places
+            .map(|(dx, dy)| (from.0 + dx * ASIDE, from.1 + dy * ASIDE))
+            .find(|(x, y)| {
+                (p.x, p.y) = (*x, *y);
+                let inside = x.abs() <= ASIDE_EDGE && hex_distance(*x, *y) <= HEX_EDGE;
+                ((*x, *y) == from || inside) && clear(p)
+            });
+        (p.x, p.y) = found.unwrap_or(from);
+    }
 }
 
 fn lead_of(p: &Plants) -> (&'static str, Option<&'static str>) {
@@ -882,7 +965,8 @@ fn stone(
     let tier = STONE_TIERS.iter().filter(|t| d.capacity >= **t).count();
     if with.camp || with.tilled || with.pen || with.built_wood {
         // Someone else has the hex: the stone shows at its corner of the edge.
-        b.prop("outcrop", 0.62, -0.42, 0.24 + 0.04 * tier as f32);
+        b.prop("outcrop", 0.62, -0.42, 0.24 + 0.04 * tier as f32)
+            .fixed = true;
         if d.workers > 0 {
             b.worn(0.5, -0.3, 0.4, 0.8);
             b.dig(0.4, -0.24, false);
@@ -908,13 +992,13 @@ fn stone(
         1.0
     };
     let size = STONE_SIZE[tier] * wide * vary * (0.72 + 0.28 * left) * shrink;
-    b.prop(kind, x, y, size).rank = if tier > 1 || d.workers > 0 {
-        Rank::Hero
-    } else {
-        Rank::Minor
-    };
+    let rock = b.prop(kind, x, y, size);
+    rock.fixed = true;
+    if tier > 1 || d.workers > 0 {
+        rock.rank = Rank::Hero;
+    }
     if tier == STONE_TIERS.len() && left > 0.35 {
-        b.prop("ridge", x - 0.42, y + 0.1, 0.5);
+        b.prop("ridge", x - 0.42, y + 0.1, 0.5).fixed = true;
     }
     if d.workers > 0 {
         b.prop("rubble", x - 0.42, y + 0.14, 0.26);
@@ -1114,7 +1198,7 @@ fn herds(b: &mut Builder, h: &HexInput, with: &Company, clear: &mut Vec<(f32, f3
         } else if with.grows {
             -1.0
         } else {
-            coin
+            0.0
         };
         let hunted = herd.keep == Keep::Wild && herd.workers > 0;
         let (cx, cy) = match (known.len(), place) {
@@ -1127,6 +1211,19 @@ fn herds(b: &mut Builder, h: &HexInput, with: &Company, clear: &mut Vec<(f32, f3
             (_, 0) => (-0.42, -0.24),
             (_, 1) => (0.42, -0.24),
             _ => (0.0, 0.26),
+        };
+        // Rock does not make way for hunters, so they come at the herd from its clear side.
+        let blocked = |side: f32| {
+            HUNTERS.iter().any(|(_, dx, dy)| {
+                let (x, y) = (cx + side * dx, cy + dy);
+                let mut rock = b.out.props.iter().filter(|p| p.fixed);
+                rock.any(|p| hides(p, (x, y), HUNTER_BACK))
+            })
+        };
+        let side = match side {
+            s if s != 0.0 => s,
+            _ if blocked(coin) => -coin,
+            _ => coin,
         };
         let mut most = beast.most;
         let mut size = beast.size;
@@ -1164,8 +1261,7 @@ fn herds(b: &mut Builder, h: &HexInput, with: &Company, clear: &mut Vec<(f32, f3
         }
         if hunted {
             b.worn(cx + side * 0.6, cy + 0.2, 0.55, 0.9);
-            let spots = [("stalk", 0.68, 0.28), ("throw", 0.56, -0.06)];
-            for (name, dx, dy) in spots.into_iter().take(crew(herd.workers)) {
+            for (name, dx, dy) in HUNTERS.into_iter().take(crew(herd.workers)) {
                 let still = b.atlas.still(name);
                 b.act(Act::Hunt(still), cx + side * dx, cy + dy, side > 0.0);
             }
@@ -1733,6 +1829,67 @@ mod tests {
             assert_eq!(houses(1), houses(0) - 1);
             assert_eq!(houses(2), houses(0) - 2);
         }
+    }
+
+    #[test]
+    fn everyone_stands_in_the_open_whatever_they_work_on() {
+        let atlas = Atlas::bundled();
+        let rungs = [PlantRung::Wild, PlantRung::Tended, PlantRung::Farm];
+        let grown = std::iter::once(None).chain(rungs.into_iter().map(Some));
+        let mut hidden = std::collections::BTreeMap::new();
+        for rung in grown {
+            for (capacity, hunters, working) in (0..60).flat_map(|n| {
+                [0.0, 100.0, 400.0, 900.0]
+                    .into_iter()
+                    .flat_map(move |c| [(c, 0, n), (c, 5, n)])
+            }) {
+                let deposit_workers = u32::from(working % 2 == 0) * 6;
+                let mut h = HexInput {
+                    col: working,
+                    row: working % 7,
+                    plants: rung.and_then(|r| plants(r, 0.9)),
+                    wood: Some(Deposit {
+                        capacity,
+                        stock: capacity,
+                        rung: WoodRung::Deadfall,
+                        workers: deposit_workers,
+                    }),
+                    stone: Some(Deposit {
+                        capacity,
+                        stock: capacity,
+                        rung: StoneRung::Gathering,
+                        workers: deposit_workers,
+                    }),
+                    ..hex()
+                };
+                if let Some(p) = &mut h.plants {
+                    p.workers = 6;
+                }
+                if hunters > 0 {
+                    h.herds = vec![HerdInput {
+                        id: "boar".into(),
+                        species: "boar".into(),
+                        head: 100.0,
+                        keep: Keep::Wild,
+                        workers: hunters,
+                    }];
+                }
+                let scene = compose(&h, &atlas);
+                for a in &scene.actors {
+                    let Some(back) = a.act.needs_behind() else {
+                        continue;
+                    };
+                    for p in scene.props.iter().filter(|p| hides(p, (a.x, a.y), back)) {
+                        let who = format!(
+                            "{:?} {capacity} hunters {hunters} {} fixed {} at {:.1},{:.1}: {:.1},{:.1}",
+                            rung, &format!("{:?}", a.act)[..4], p.fixed, a.x, a.y, p.x, p.y
+                        );
+                        *hidden.entry(who).or_insert(0) += 1;
+                    }
+                }
+            }
+        }
+        assert!(hidden.is_empty(), "{hidden:#?}");
     }
 
     #[test]

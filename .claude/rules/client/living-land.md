@@ -42,6 +42,10 @@ land does not draw.
   huts cannot be found at that size.
 - **Water** takes no ground patch.
 
+Everyone at work stands in the open. `open_ground` runs last in `compose`: what grows over a person is taken
+away, and the one plant that stands for the rest moves to the nearest clear spot. Rock and buildings stay, so
+hunters come at the herd from the side without rock.
+
 A crew is drawn as a strength (light, steady, full), never as a head count. The count is on the Names layer.
 
 ## One question decides icon or land
