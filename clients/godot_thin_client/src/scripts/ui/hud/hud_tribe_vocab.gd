@@ -2,7 +2,7 @@ class_name HudTribeVocab
 
 ## **THE TRIBE ON SCREEN — wire keys, words and sizes** (`docs/plan_labor_at_scale.md` → "The tribe on
 ## screen", issue #863). One home for the phrases the tribe page, the `Band:` picker's fold, the
-## Materials & Crafting entry and the orb's proposal row all say, so a phrase is typed once.
+## the Production overlay entry and the orb's proposal row all say, so a phrase is typed once.
 
 # ---- wire keys: the cohort dict of an own member band -----------------------------------------------
 const KEY_TRIBE_ID := "tribe_id"
@@ -157,15 +157,8 @@ const PICKER_ASIDE := "Joins the tribe's shared works."
 const PICKER_FOLD_META := "tribe_picker_fold"
 const PICKER_META := "tribe_band_picker"
 
-# ---- Materials & Crafting --------------------------------------------------------------------------
-## #864's read-only view of what each member's bench makes for the tribe:
-## `static func build(members: Array[Dictionary]) -> Control` (the parameter is TYPED).
-const CRAFTING_VIEW_PATH := "res://src/scripts/ui/CraftingTribeView.gd"
-const CRAFTING_NO_BENCH := "The tribe has no bench. Each band's bench marks what it makes for the tribe."
-const CRAFTING_TRIBE_VIEW_META := "crafting_tribe_view"
-const CRAFTING_PLACEHOLDER_META := "crafting_tribe_placeholder"
-## Set on the band handed to `CraftingPanelController.open_for` when the `\u2692` was pressed on the tribe's page.
-const CRAFTING_OPEN_TRIBE_KEY := "open_tribe_entry"
+## Set on the band handed to `ProductionController.launch` when the `\u2692` was pressed on the tribe's page.
+const OPEN_TRIBE_KEY := "open_tribe_entry"
 
 # ---- the orb row -----------------------------------------------------------------------------------
 const ORB_KIND := "tribe_proposal"
@@ -266,7 +259,6 @@ const CITY_FOR_TOOLTIP := "These hands were levied by the city, not set by this 
 const CITY_FOR_FORMAT := "%d for the city"
 const CITY_CREW_FOR := "for the city"
 const CITY_CREW_TIP_FORMAT := "%s: %d at home, %d for the city, %d idle"
-const CITY_CRAFTING_NO_BENCH := "The city has no bench. Each ward's bench marks what it makes for the city."
 
 # The page's words.
 const CITY_SUBTITLE_FORMAT := "City · %d wards"

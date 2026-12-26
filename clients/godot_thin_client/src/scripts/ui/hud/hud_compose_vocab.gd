@@ -1621,7 +1621,7 @@ const KIT_HINT_SHORTFALL_MARKUP := "[color=#%s]%s[/color]"
 ## > outright: *`remaining == 0` means owns none, never "owns one that is dry" — a batch with no units
 ## > left is removed*.
 ## >
-## > **THE ITEM'S CONDITION IS NOT LOST WITH THIS LINE.** The Materials & Crafting panel's kit ledger
+## > **THE ITEM'S CONDITION IS NOT LOST WITH THIS LINE.** The Production overlay's kit ledger
 ## > owns it in full, in its own quanta (`48 raids left` / `Worn out`), and `equipment.json`'s
 ## > `life_readout` seams push `kit_life` to the event dock (warn → Notable, danger → Alert). The
 ## > band's own `Gear` row was retired in `docs/plan_standing_upkeep.md` §4.9 item 12 for exactly that
@@ -1974,7 +1974,7 @@ const STAFFING_PREVIEW_ALL_IDLE := ", all idle"
 const STAFFING_PREVIEW_BUILD_KIND_PREFIX := "build:"
 const STAFFING_PREVIEW_BUILD_FORMAT := "the %s build"
 
-## So do a bench order's crafters, named as the Crafting panel names the order: `1 from the Baskets
+## So do a bench order's crafters, named as the Production overlay names the order: `1 from the Baskets
 ## order`. The kind is `sim_runtime`'s `STAFFING_LOSS_KIND_BENCH`; the sim resolves the name.
 const STAFFING_PREVIEW_BENCH_KIND := "bench"
 const STAFFING_PREVIEW_BENCH_FORMAT := "the %s order"

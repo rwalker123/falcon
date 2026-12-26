@@ -66,6 +66,19 @@ const SACRED_GROUND_LABEL := "Sacred site"
 const SACRED_GROUND_DESCRIPTION := \
 	"Colors tiles by how sacred the ground has become, from the dead, gatherings and monuments."
 
+## **THE PRODUCTION CHANNEL** (#993) — the first row that brings panels and paints no raster.
+const PRODUCTION_KEY := "production"
+
+## **TWO DATA FIELDS ON A ROW, never a check on a channel's name** (`panels`, `paints`):
+##
+## - `"panels": true` — the channel brings a group of panels with it. The channel being active IS those
+##   panels being open; there is no second flag. The picker marks such a row `▣`.
+## - `"paints": false` — the channel paints NO raster, so the bare terrain stays under its marks. Absent
+##   means it paints (every other row). `MapView.terrain_art_showing()` and `set_overlay_channel` read it
+##   through `paints()`, so neither names a channel.
+const PANELS_FIELD := "panels"
+const PAINTS_FIELD := "paints"
+
 const CHANNELS: Array[Dictionary] = [
 	{
 		"key": NO_OVERLAY_KEY,
@@ -150,6 +163,22 @@ const CHANNELS: Array[Dictionary] = [
 		"available": &"has_sacred_ground_data",
 		"placement": PLACEMENT_LAST,
 	},
+	{
+		# **PRODUCTION** (#993) — the player's benches, outlined on the map by what they are doing, with
+		# the goods rail and detail panel beside it. No wire raster and no ramp: the legend's three rows
+		# are `ProductionMarksRenderer.legend()`, the colours of `ProductionStates`.
+		"key": PRODUCTION_KEY,
+		"label": "Production",
+		"description": HudProductionVocab.LEGEND_DESCRIPTION,
+		"legend_kind": KIND_RAMP,
+		# No `icon`: ⚒ rendered at the legend button's size reads as a stray `×`, so the channel wears the
+		# neutral face (it has no single tint to state).
+		# Offered only while the player has a band to have a bench: a world without one has nothing to outline.
+		"available": &"has_production_data",
+		PANELS_FIELD: true,
+		PAINTS_FIELD: false,
+		"placement": PLACEMENT_LAST,
+	},
 ]
 
 ## The merged, ordered channel list: every key the picker offers, each a COMPLETE descriptor, so no
@@ -198,6 +227,29 @@ static func descriptor_for(view: Object, key: String, available_rows: Dictionary
 			continue
 		descriptor[field] = value
 	return descriptor
+
+## Does this channel paint a raster (so the bare terrain art gives way)? True for every key that is not a
+## registry row saying `"paints": false` — including the empty key and every wire channel.
+static func paints(key: String) -> bool:
+	for row in CHANNELS:
+		if String(row.get("key", "")) == key:
+			return bool(row.get(PAINTS_FIELD, true))
+	return true
+
+## Does this channel bring panels with it? A registry row's `"panels": true`; false for everything else.
+static func brings_panels(key: String) -> bool:
+	for row in CHANNELS:
+		if String(row.get("key", "")) == key:
+			return bool(row.get(PANELS_FIELD, false))
+	return false
+
+## Is `key` a registry row that paints no raster — the keys `MapView.set_overlay_channel` accepts with
+## no wire raster behind them besides `""` and `terrain_tags`?
+static func is_markless_row(key: String) -> bool:
+	for row in CHANNELS:
+		if String(row.get("key", "")) == key:
+			return not bool(row.get(PAINTS_FIELD, true))
+	return false
 
 ## The fact lines a `KIND_FACTS` row's provider answers, and an empty list for every other row.
 static func facts_for(view: Object, descriptor: Dictionary) -> PackedStringArray:

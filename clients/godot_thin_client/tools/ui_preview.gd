@@ -50,7 +50,6 @@ const CHAPTERS := [
 	"res://tools/ui_preview/chapters/button_faces.gd",
 	"res://tools/ui_preview/chapters/interface_scale.gd",
 	"res://tools/ui_preview/chapters/forecast_seam.gd",
-	"res://tools/ui_preview/chapters/crafting_bench.gd",
 	"res://tools/ui_preview/chapters/trade.gd",
 	"res://tools/ui_preview/chapters/selective_gather.gd",
 	"res://tools/ui_preview/chapters/knowledge_panel.gd",
@@ -89,6 +88,7 @@ const CHAPTERS := [
 	"res://tools/ui_preview/chapters/enemy_army_card.gd",
 	"res://tools/ui_preview/chapters/hex_card.gd",
 	"res://tools/ui_preview/chapters/victory_choice.gd",
+	"res://tools/ui_preview/chapters/production_overlay.gd",
 	"res://tools/ui_preview/chapters/logistics.gd",
 	"res://tools/ui_preview/chapters/warn_off.gd",
 ]
@@ -213,6 +213,9 @@ const OUT_DIR := "res://ui_preview_out"
 # The canvas EVERY frame renders at. Pinned rather than set once, because the WM applies — and
 # RE-applies — a window mode/size change asynchronously; see `_ensure_canvas`.
 const PREVIEW_CANVAS_SIZE := Vector2i(1500, 900)
+## The canvas the window is held at right now. A chapter that needs another size (`production_overlay` renders
+## the panels at the three real window sizes) sets it, settles, and puts it back to `PREVIEW_CANVAS_SIZE`.
+var _canvas_size: Vector2i = PREVIEW_CANVAS_SIZE
 
 # How many frames `_ensure_canvas` / `_capture` keep re-asserting the pinned canvas while waiting for
 # the WM to honour it. Bounded so a WM that refuses to shrink the window fails loudly, never hangs.
@@ -662,7 +665,7 @@ func _flush_tweens() -> void:
 ## race fix. The race is a window mode/size problem.
 func _pin_canvas(win: Window) -> void:
 	win.mode = Window.MODE_WINDOWED
-	win.size = PREVIEW_CANVAS_SIZE
+	win.size = _canvas_size
 
 ## Hold the window at the pinned canvas and WAIT for the WM to honour it, before anything is captured.
 ## macOS applies — and RE-applies — a window mode/size change asynchronously, many
@@ -673,7 +676,7 @@ func _pin_canvas(win: Window) -> void:
 ## were being judged at a width the HUD never ships at.
 func _ensure_canvas() -> void:
 	for _i in range(CANVAS_PIN_MAX_FRAMES):
-		if get_window().size == PREVIEW_CANVAS_SIZE and get_window().mode == Window.MODE_WINDOWED:
+		if get_window().size == _canvas_size and get_window().mode == Window.MODE_WINDOWED:
 			return
 		_pin_canvas(get_window())
 		await get_tree().process_frame
@@ -696,7 +699,7 @@ func _ensure_canvas() -> void:
 func _stabilize_canvas() -> void:
 	get_window().mode = Window.MODE_MAXIMIZED
 	for _i in range(CANVAS_STABLE_MAX_FRAMES):
-		if get_window().size != PREVIEW_CANVAS_SIZE:
+		if get_window().size != _canvas_size:
 			break
 		await get_tree().process_frame
 	# Restore and HOLD: the maximize is re-applied asynchronously, so "the right size once" is not the
@@ -704,7 +707,7 @@ func _stabilize_canvas() -> void:
 	# `_ensure_canvas` returns without awaiting, so each state gets the same number of layout passes.
 	var stable := 0
 	for _i in range(CANVAS_STABLE_MAX_FRAMES):
-		if get_window().size == PREVIEW_CANVAS_SIZE and get_window().mode == Window.MODE_WINDOWED:
+		if get_window().size == _canvas_size and get_window().mode == Window.MODE_WINDOWED:
 			stable += 1
 			if stable >= CANVAS_STABLE_FRAMES:
 				return
@@ -712,7 +715,7 @@ func _stabilize_canvas() -> void:
 			stable = 0
 			_pin_canvas(get_window())
 		await get_tree().process_frame
-	_report_canvas_drift("the window never held the pinned %s canvas — frames will drift" % PREVIEW_CANVAS_SIZE)
+	_report_canvas_drift("the window never held the pinned %s canvas — frames will drift" % _canvas_size)
 
 ## The viewport image, GUARANTEED to be the pinned canvas (or an integer HiDPI multiple of it). The
 ## WM's deferred maximize can resize the render target between a settle and a capture, so re-pin and
@@ -730,14 +733,14 @@ func _capture(name: String) -> Image:
 			return null
 		var w := image.get_width()
 		var h := image.get_height()
-		if w % PREVIEW_CANVAS_SIZE.x == 0 and h % PREVIEW_CANVAS_SIZE.y == 0 \
-				and w / PREVIEW_CANVAS_SIZE.x == h / PREVIEW_CANVAS_SIZE.y:
+		if w % _canvas_size.x == 0 and h % _canvas_size.y == 0 \
+				and w / _canvas_size.x == h / _canvas_size.y:
 			return image
 		_pin_canvas(get_window())
 		await get_tree().process_frame
 		RenderingServer.force_draw()
 		await get_tree().process_frame
-	_fail("viewport never came back to the pinned %s canvas for %s" % [PREVIEW_CANVAS_SIZE, name])
+	_fail("viewport never came back to the pinned %s canvas for %s" % [_canvas_size, name])
 	return null
 
 func _save(name: String) -> void:

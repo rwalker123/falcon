@@ -56,6 +56,8 @@ pub enum AutoSkipRefusal {
     BenchIsWorking,
     /// The head order is the player's, not auto-craft's.
     HeadNotAuto,
+    /// The head order is the chief's: he would queue it again, so it cannot be skipped.
+    HeadIsChiefs,
 }
 
 /// The configs one band's fill reads, resolved once.
@@ -273,9 +275,10 @@ fn fill_idle_bench(
 }
 
 /// **THE CHIEF'S GEAR ORDER FOR A JOB'S CREW** - the bench order for `item` (made by `recipe_id`) the deal's whole lack of
-/// it needs, queued through the same `enqueue_auto` the fill uses: no order on the item's row queues one for `lack`; an
+/// it needs, queued as an auto order tagged `by_chief` (the only caller is the chief): no order on the item's row queues one for `lack`; an
 /// auto order that is no kit part is sized to owe exactly `lack` (grown or cut, never under its items in flight); a player's order or a kit part is left alone
-/// (the row is theirs, as in [`auto_pick`]). Returns whether the bench changed.
+/// (the row is theirs, as in [`auto_pick`]). A row holding both a player's order and an auto one is sized by the auto
+/// one, wherever each stands in the queue. Returns whether the bench changed.
 pub fn ensure_gear_order(
     bench: &mut BandBench,
     recipes: &RecipesConfig,
@@ -283,21 +286,29 @@ pub fn ensure_gear_order(
     recipe_id: &str,
     lack: u32,
 ) -> bool {
-    let on_row = bench.orders.iter().position(|order| {
+    let makes_item = |order: &crate::components::BenchOrder| {
         recipes
             .recipe(&order.recipe_id)
             .and_then(|recipe| recipe.row_key())
             == Some(item)
-    });
+    };
+    let is_sized_here = |order: &crate::components::BenchOrder| {
+        order.auto && order.kit_order == crate::components::NOT_A_KIT_PART
+    };
+    let on_row = bench
+        .orders
+        .iter()
+        .position(|order| makes_item(order) && is_sized_here(order))
+        .or_else(|| bench.orders.iter().position(makes_item));
     match on_row {
         None if lack == 0 => false,
         None => {
-            bench.enqueue_auto(recipe_id, lack);
+            bench.enqueue_by_chief(recipe_id, lack);
             true
         }
         Some(index) => {
             let order = &mut bench.orders[index];
-            if !order.auto || order.kit_order != crate::components::NOT_A_KIT_PART {
+            if !is_sized_here(order) {
                 return false;
             }
             // **Sized to the kit the jobs lack NOW, in both directions**: the order owes exactly `lack` more items
@@ -700,7 +711,7 @@ fn auto_craft_fill_in(world: &mut World, band: Entity, during: Restaff) -> bool 
 }
 
 /// **SWITCH AUTO-CRAFT ON OR OFF.** Off clears [`BandBench::auto_skipped`] and leaves every order
-/// alone (an auto order is then just an order the player can edit); on fills an empty queue at once.
+/// alone (an auto order stays the band's to size: its count cannot be edited, only removed); on fills an empty queue at once.
 pub fn set_auto_craft(world: &mut World, band: Entity, enabled: bool) {
     let Some(mut bench) = world.get_mut::<BandBench>(band) else {
         return;
@@ -748,6 +759,9 @@ pub fn auto_craft_skip(world: &mut World, band: Entity) -> Result<String, AutoSk
     if !head.auto {
         return Err(AutoSkipRefusal::HeadNotAuto);
     }
+    if head.by_chief {
+        return Err(AutoSkipRefusal::HeadIsChiefs);
+    }
     let item = configs
         .recipes
         .recipe(&head.recipe_id)
@@ -757,10 +771,12 @@ pub fn auto_craft_skip(world: &mut World, band: Entity) -> Result<String, AutoSk
     let mut bench = world
         .get_mut::<BandBench>(band)
         .ok_or(AutoSkipRefusal::NoBench)?;
-    bench.auto_skipped.insert(item.clone());
+    // Remove first: the item is parked only once the order is really gone, so a refused remove
+    // cannot leave `auto_skipped` changed.
     let mut removed = bench
         .remove_order(0)
         .map_err(|_| AutoSkipRefusal::NothingQueued)?;
+    bench.auto_skipped.insert(item.clone());
     if let Some(mut cohort) = world.get_mut::<PopulationCohort>(band) {
         removed.return_set_aside(&mut cohort.stores);
     }

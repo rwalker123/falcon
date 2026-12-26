@@ -3,7 +3,8 @@ use std::num::{ParseFloatError, ParseIntError};
 use thiserror::Error;
 
 use crate::commands::{
-    BandOrderAction, BandOrderRow, CityOrderAction, TribeOrderAction, UnitOrderAction,
+    BandOrderAction, BandOrderRow, BenchMoveTarget, CityOrderAction, TribeOrderAction,
+    UnitOrderAction,
 };
 
 /// Describes a runtime command verb, its aliases, and usage hint.
@@ -370,19 +371,19 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
     CommandVerbHelp {
         verb: "bench_order_count",
         aliases: &[],
-        summary: "Set the count of one order on a band's bench queue. 'order' is its place in the queue, 0 being the head. Refused for a count of 0, or a count at or below what the order has already made - that would finish it; use 'bench_remove' to stop an order.",
+        summary: "Set the count of one order on a band's bench queue. 'order' is its place in the queue, 0 being the head. Refused for a count of 0, or a count at or below what the order has already made - that would finish it; use 'bench_remove' to stop an order. Refused on an order the band's chief or its Auto switch queued - they size it; queue one of your own to make more.",
         usage: "bench_order_count <faction_id> <band_id> order <index> count <n>",
     },
     CommandVerbHelp {
         verb: "bench_remove",
         aliases: &[],
-        summary: "Take one order off a band's bench queue ('order' 0 is the head). Removing the head is what clearing the bench always was: materials already drawn for its pass in flight are spent - they were cut for the thing you stopped making - and the crew stays at the bench for the next order.",
+        summary: "Take one order off a band's bench queue ('order' 0 is the head). Removing the head is what clearing the bench always was: materials already drawn for its pass in flight are spent - they were cut for the thing you stopped making - and the crew stays at the bench for the next order. Refused on an order the band's chief queued.",
         usage: "bench_remove <faction_id> <band_id> order <index>",
     },
     CommandVerbHelp {
         verb: "bench_raise",
         aliases: &[],
-        summary: "Move one order up one place on a band's bench queue. Raising order 1 makes it the head; the order it displaces keeps its progress and any materials it already drew, and resumes when it is the head again.",
+        summary: "Move one order up one place in rank order: above the order ahead of it in its priority group or, if first in its group, to the end of the next priority up (High, Normal, Low). Refused when it is already first in High, and on a kit part (raise the whole kit). The order it passes keeps its progress and any materials it already drew, and resumes when it is the head again.",
         usage: "bench_raise <faction_id> <band_id> order <index>",
     },
     CommandVerbHelp {
@@ -400,8 +401,20 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
     CommandVerbHelp {
         verb: "bench_raise_kit",
         aliases: &[],
-        summary: "Move a whole kit order up the bench queue, over the single order (or whole kit order) directly ahead of it. Refused when the kit order is already at the head. Every part keeps its progress and any materials it drew.",
+        summary: "Move a whole kit order up the bench queue, one place in rank order, as 'bench_raise' does: over the unit ahead of it in its priority group or, if first in its group, into the next priority up. Refused when it is already first in High. Every part keeps its progress and any materials it drew.",
         usage: "bench_raise_kit <faction_id> <band_id> kit_order <id>",
+    },
+    CommandVerbHelp {
+        verb: "bench_kit_count",
+        aliases: &[],
+        summary: "Change a whole kit order's count: 'count' kits, and every part follows it. A part on the queue that has made at least 'count' is finished and leaves the queue (the materials it set aside go back to the store, its made stays on the kit); a part that finished earlier with fewer goes back on the queue inside the kit. Refused for an unknown kit order, a count below 1, or a count at or below the whole kits already made (the lowest made across the parts) - that would finish the order; use 'bench_remove_kit' to stop it. A single part's count cannot be set ('bench_order_count' refuses it).",
+        usage: "bench_kit_count <faction_id> <band_id> kit_order <id> count <n>",
+    },
+    CommandVerbHelp {
+        verb: "bench_move",
+        aliases: &[],
+        summary: "Move one unit of a band's bench - a single order ('order <index>') or a whole kit order ('kit_order <id>') - to a priority group and a place in it. The unit takes that priority and becomes the 'place'-th unit (0 is first) of the group in rank order (High, Normal, Low, each in queue order), counted with the moved unit taken out first; a place past the end is the end. A kit order stays whole. Items in flight, set-aside piles and made are untouched. Refused for an unknown order or kit order, an 'order' that is a kit part (move the kit), or an unknown level. Moving a unit to where it already is changes nothing.",
+        usage: "bench_move <faction_id> <band_id> order <index>|kit_order <id> priority high|normal|low place <k>",
     },
     CommandVerbHelp {
         verb: "set_starting_loadout",
@@ -544,7 +557,7 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
     CommandVerbHelp {
         verb: "bench_auto_skip",
         aliases: &[],
-        summary: "SKIP THE AUTO ORDER THE BENCH IS WAITING ON: its item is set aside (it returns when the queue is next empty and the item can be drawn) and the next suggestion is queued. Refused unless the bench has no workable order and the head order is an auto order.",
+        summary: "SKIP THE AUTO ORDER THE BENCH IS WAITING ON: its item is set aside (it returns when the queue is next empty and the item can be drawn) and the next suggestion is queued. Refused unless the bench has no workable order and the head order is an auto order; refused on the chief's order, which he would queue again.",
         usage: "bench_auto_skip <faction_id> <band_id>",
     },
     CommandVerbHelp {
@@ -2091,6 +2104,66 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 kit_id,
                 kits: parse_u32(&kits, "bench_enqueue_kit kits")?,
                 recipes,
+            })
+        }
+        "bench_move" => {
+            let faction_str = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("faction_id"))?;
+            let band_str = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("band_id"))?;
+            let mut tail: Vec<&str> = parts.collect();
+            let order = take_named_token(&mut tail, "order", "bench_move order")?;
+            let kit_order = take_named_token(&mut tail, "kit_order", "bench_move kit order")?;
+            let target = match (order, kit_order) {
+                (Some(order), None) => {
+                    BenchMoveTarget::Order(parse_u32(&order, "bench_move order")?)
+                }
+                (None, Some(kit_order)) => {
+                    BenchMoveTarget::KitOrder(parse_u32(&kit_order, "bench_move kit order")?)
+                }
+                (Some(_), Some(_)) => {
+                    return Err(CommandParseError::UnexpectedToken("kit_order".to_string()))
+                }
+                (None, None) => return Err(CommandParseError::MissingArgument("order")),
+            };
+            let level = take_named_token(&mut tail, "priority", "bench_move priority")?
+                .ok_or(CommandParseError::MissingArgument("priority"))?
+                .to_ascii_lowercase();
+            let place = take_named_token(&mut tail, "place", "bench_move place")?
+                .ok_or(CommandParseError::MissingArgument("place"))?;
+            if let Some(extra) = tail.first() {
+                return Err(CommandParseError::UnexpectedToken(extra.to_string()));
+            }
+            Ok(CommandPayload::BenchMove {
+                faction_id: parse_u32(faction_str, "bench_move faction")?,
+                band_id: parse_u64(band_str, "bench_move band_id")?,
+                target,
+                level,
+                place: parse_u32(&place, "bench_move place")?,
+            })
+        }
+        "bench_kit_count" => {
+            let faction_str = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("faction_id"))?;
+            let band_str = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("band_id"))?;
+            let mut tail: Vec<&str> = parts.collect();
+            let kit_order = take_named_token(&mut tail, "kit_order", "bench_kit_count kit order")?
+                .ok_or(CommandParseError::MissingArgument("kit_order"))?;
+            let count = take_named_token(&mut tail, "count", "bench_kit_count count")?
+                .ok_or(CommandParseError::MissingArgument("count"))?;
+            if let Some(extra) = tail.first() {
+                return Err(CommandParseError::UnexpectedToken(extra.to_string()));
+            }
+            Ok(CommandPayload::BenchKitCount {
+                faction_id: parse_u32(faction_str, "bench_kit_count faction")?,
+                band_id: parse_u64(band_str, "bench_kit_count band_id")?,
+                kit_order: parse_u32(&kit_order, "bench_kit_count kit order")?,
+                count: parse_u32(&count, "bench_kit_count count")?,
             })
         }
         verb @ ("bench_remove_kit" | "bench_raise_kit") => {
@@ -7025,6 +7098,35 @@ mod tests {
                     faction_id: 1,
                     band_id: 7,
                     kit_order: 3,
+                },
+            ),
+            (
+                "bench_move 1 7 order 2 priority high place 0",
+                CommandPayload::BenchMove {
+                    faction_id: 1,
+                    band_id: 7,
+                    target: BenchMoveTarget::Order(2),
+                    level: "high".to_string(),
+                    place: 0,
+                },
+            ),
+            (
+                "bench_move 1 7 kit_order 3 priority low place 4",
+                CommandPayload::BenchMove {
+                    faction_id: 1,
+                    band_id: 7,
+                    target: BenchMoveTarget::KitOrder(3),
+                    level: "low".to_string(),
+                    place: 4,
+                },
+            ),
+            (
+                "bench_kit_count 1 7 kit_order 3 count 9",
+                CommandPayload::BenchKitCount {
+                    faction_id: 1,
+                    band_id: 7,
+                    kit_order: 3,
+                    count: 9,
                 },
             ),
             (

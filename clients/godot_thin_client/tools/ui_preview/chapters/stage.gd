@@ -52,18 +52,18 @@ func _band() -> Dictionary:
 		"current_x": 71, "current_y": 18, "working_age": 16, "idle_workers": 6, "turns_of_food": 22.0,
 		"morale": 0.8, "labor_assignments": [], "band_id": CRAFTING_BAND_ENTITY}
 
-## Two work screens: Crafting, then Knowledge opened over it. The strip names both, the second is lit, Back is Close.
+## Two work screens: the Order of battle, then Knowledge opened over it. The strip names both, the second is lit, Back is Close.
 func _two_surfaces(stage: StageController) -> void:
 	h._hud.update_band_alerts([_band()])
-	h._hud.open_crafting_panel(_band())
+	h._hud.order_of_battle().open_view()
 	h._hud.open_knowledge_panel()
 	await h._settle()
 	h._assert_hud("stage: both screens are held, the later one showing (%s)" % [stage.history_ids()],
-		stage.history_ids() == [HudStageVocab.ID_CRAFTING, HudStageVocab.ID_KNOWLEDGE]
+		stage.history_ids() == [HudStageVocab.ID_ARMY, HudStageVocab.ID_KNOWLEDGE]
 		and stage.showing_id() == HudStageVocab.ID_KNOWLEDGE)
 	h._assert_hud("stage: the strip is up", stage.strip() != null and stage.strip().visible)
 	h._assert_hud("stage: only the showing screen is drawn",
-		h._hud.knowledge_panel().panel().is_visible_in_tree() and not h._hud.crafting_panel().panel().is_visible_in_tree())
+		h._hud.knowledge_panel().panel().is_visible_in_tree() and not h._hud.order_of_battle().view_node().is_visible_in_tree())
 	var narrow_chapter := preload("res://tools/ui_preview/chapters/stage_narrow.gd")
 	narrow_chapter.assert_strip_and_clear(h, "two surfaces", h._hud.knowledge_panel().panel())
 	await h._save("stage_two_surfaces")
@@ -90,12 +90,12 @@ func _back(stage: StageController) -> void:
 	stage.back()
 	await h._settle()
 	h._assert_hud("stage: Back shows the tab to the left (%s -> %s)" % [before, stage.showing_id()],
-		stage.showing_id() == HudStageVocab.ID_CRAFTING and stage.history_ids() == before)
+		stage.showing_id() == HudStageVocab.ID_ARMY and stage.history_ids() == before)
 	h._assert_hud("stage: on the leftmost tab Back is Close", stage.back_label() == HudStageVocab.CLOSE_LABEL)
 	await h._save("stage_back")
 	stage.back()
 	await h._settle()
-	h._assert_hud("stage: Close puts the Crafting screen away", not stage.is_open(HudStageVocab.ID_CRAFTING))
+	h._assert_hud("stage: Close puts the Order of battle screen away", not stage.is_open(HudStageVocab.ID_ARMY))
 	h._assert_hud("stage: closing the left tab leaves the other showing", stage.showing_id() == HudStageVocab.ID_KNOWLEDGE)
 	stage.back()
 	await h._settle()
@@ -152,7 +152,7 @@ func _escape(stage: StageController) -> void:
 	h._assert_hud("esc: with nothing on the stage the pause menu is next",
 		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, false) == MAIN_SCRIPT.ESC_PAUSE)
 	h._hud.update_band_alerts([_band()])
-	h._hud.open_crafting_panel(_band())
+	h._hud.order_of_battle().open_view()
 	await h._settle()
 	h._assert_hud("esc: the HUD answers Main's probes", h._hud.has_method("is_stage_open")
 		and h._hud.has_method("stage_back") and h._hud.is_stage_open())
@@ -166,15 +166,15 @@ func _escape(stage: StageController) -> void:
 	await h._settle()
 	h._assert_hud("esc: the step closed the screen", not h._hud.is_stage_open())
 
-## The HUD's draw order, back to front: stage, docked chrome, popover layer. With Crafting on the stage, the orb's
+## The HUD's draw order, back to front: stage, docked chrome, popover layer. With the Order of battle on the stage, the orb's
 ## popover is in the top layer and takes a click at a point the card also covers; a docked panel overlapping the
 ## stage region wins picking over the card.
 func _orb_popover_over_card(stage: StageController) -> void:
 	stage.reset()
 	h._hud.update_band_alerts([_band()])
-	h._hud.open_crafting_panel(_band())
+	h._hud.order_of_battle().open_view()
 	await h._settle()
-	var card: Control = h._hud.crafting_panel().panel()
+	var card: Control = h._hud.order_of_battle().view_node()
 	var layer: Control = h._hud.popover_layer()
 	h._assert_hud("stage/order: the stage draws behind the docked chrome (stage %d, LayoutRoot %d)"
 			% [stage.root().get_index(), h._hud.layout_root.get_index()],
@@ -256,14 +256,14 @@ func _hidden_during_pick(stage: StageController) -> void:
 	stage.reset()
 	h._hud.update_pending_forks([])
 	h._hud.update_band_alerts([_band()])
-	h._hud.open_crafting_panel(_band())
+	h._hud.order_of_battle().open_view()
 	h._hud.open_knowledge_panel()
 	var bar := await _event_bar()
 	var held := stage.history_ids()
 	var showing := stage.showing_id()
 	var knowledge: Control = h._hud.knowledge_panel().panel()
 	h._assert_hud("stage/pick: precondition: both screens held, Knowledge showing (%s)" % [held],
-		held == [HudStageVocab.ID_CRAFTING, HudStageVocab.ID_KNOWLEDGE] and showing == HudStageVocab.ID_KNOWLEDGE
+		held == [HudStageVocab.ID_ARMY, HudStageVocab.ID_KNOWLEDGE] and showing == HudStageVocab.ID_KNOWLEDGE
 		and knowledge.is_visible_in_tree() and stage.strip().is_visible_in_tree())
 	h._hud._targeting.begin_pick_quarry(_band())
 	await h._settle()
@@ -292,24 +292,24 @@ func _hidden_during_pick(stage: StageController) -> void:
 		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, true) == MAIN_SCRIPT.ESC_STAGE_BACK)
 	h._hud.stage_back()
 	await h._settle()
-	h._assert_hud("stage/pick: …and Back lands on Crafting", stage.showing_id() == HudStageVocab.ID_CRAFTING)
+	h._assert_hud("stage/pick: …and Back lands on the Order of battle", stage.showing_id() == HudStageVocab.ID_ARMY)
 	h._hud.update_pending_forks([])
 
 	# The Trade verb has no armed pick: an open sheet runs the passive pre-select, and the stage steps aside for that too.
 	stage.reset()
-	h._hud.open_crafting_panel(_band())
+	h._hud.order_of_battle().open_view()
 	await h._settle()
 	h._hud._targeting.set_preselect(_band(), HudComposeVocab.VERB_TRADE, Callable())
 	await h._settle()
 	h._assert_hud("stage/pick: a passive Trade pre-select hides the stage",
 		h._hud._targeting.is_preselect_on() and stage.is_suspended()
-		and not h._hud.crafting_panel().panel().is_visible_in_tree())
+		and not h._hud.order_of_battle().view_node().is_visible_in_tree())
 	await h._save("stage_hidden_during_trade_pick")
 	h._hud._targeting.clear_preselect()
 	await h._settle()
 	h._assert_hud("stage/pick: closing the sheet restores it, same tab",
-		not stage.is_suspended() and stage.showing_id() == HudStageVocab.ID_CRAFTING
-		and h._hud.crafting_panel().panel().is_visible_in_tree())
+		not stage.is_suspended() and stage.showing_id() == HudStageVocab.ID_ARMY
+		and h._hud.order_of_battle().view_node().is_visible_in_tree())
 	await _every_arming_entry_point(stage, bar)
 	_release_event_bar(bar)
 	stage.reset()
@@ -334,9 +334,9 @@ func _every_arming_entry_point(stage: StageController, bar: EventDockPanel) -> v
 	]
 	for entry in entries:
 		stage.reset()
-		h._hud.open_crafting_panel(band)
+		h._hud.order_of_battle().open_view()
 		await h._settle()
-		var card: Control = h._hud.crafting_panel().panel()
+		var card: Control = h._hud.order_of_battle().view_node()
 		(entry["arm"] as Callable).call()
 		await h._settle()
 		var what := String(entry["name"])
@@ -351,7 +351,7 @@ func _every_arming_entry_point(stage: StageController, bar: EventDockPanel) -> v
 		h._hud._targeting.cancel_active_targeting()
 		await h._settle()
 		h._assert_hud("stage/arm %s: cancel restores it on the same screen" % what,
-			not stage.is_suspended() and stage.showing_id() == HudStageVocab.ID_CRAFTING and card.is_visible_in_tree())
+			not stage.is_suspended() and stage.showing_id() == HudStageVocab.ID_ARMY and card.is_visible_in_tree())
 
 ## Removing an entry that is not the showing one leaves the showing one showing; removing the showing one falls back to
 ## the tab on its left (else the new first).

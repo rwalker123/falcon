@@ -196,7 +196,7 @@ const ORB_HUNGRY_FORMAT := "%s goes hungry next turn"
 const ORB_RUNS_OUT_FORMAT := "%s runs out of %s in %d turns"
 const ORB_KIT_SHORT_FORMAT := "%s is short of %s"
 const ORB_SUB_FORMAT := "Short %d %s"
-## The sim's own reason for the worst short good, said when neither button shows (crafting panel's words).
+## The sim's own reason for the worst short good, said when neither button shows (the Production overlay's words).
 const ORB_SUB_REASON_FORMAT := " · %s"
 const ORB_CRAFT_BUTTON := "Craft ›"
 const ORB_SUB_MORE_FORMAT := " · +%d more"

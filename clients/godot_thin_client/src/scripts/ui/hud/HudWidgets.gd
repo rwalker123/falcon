@@ -1034,6 +1034,10 @@ static func build_option_picker(entries: Array, selected_index: int, face: Strin
         var entry: Dictionary = entry_variant
         var index := picks.size()
         button.add_item(String(entry.get("label", "")), index)
+        var entry_icon: Variant = entry.get(MENU_ENTRY_ICON, null)
+        if entry_icon is Texture2D:
+            button.set_item_icon(index, entry_icon)
+            button.get_popup().set_item_icon_max_width(index, int(HudWorkVocab.WORK_ROW_ICON_WIDTH))
         button.set_item_disabled(index, bool(entry.get("disabled", false)))
         var entry_tooltip := String(entry.get("tooltip", ""))
         if entry_tooltip != "":

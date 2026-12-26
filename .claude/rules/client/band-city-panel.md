@@ -123,13 +123,13 @@ command center**: shown whenever ≥1 player band exists, always displaying a
   this order, is the subject, the cycler over it, and the two WINDOW controls, which act on the panel
   rather than on the band; the horizontal mount sits between the cycler and those controls, so nothing
   else moves.
-  **The `⚒` Materials & Crafting launcher CARRIES NO SUBJECT, and that is why it is panel chrome at
+  **The `⚒` Production launcher CARRIES NO SUBJECT, and that is why it is panel chrome at
   all.** The registry is subject-independent, so ONE button serves a band page and the faction page and the
-  band zone's 300px budget is untouched; `crafting_requested` says only that it was pressed, and
+  band zone's 300px budget is untouched; `production_requested` says only that it was pressed, and
   `BandPanelController` answers WHICH band with `_band_labor.panel_band()` — the panel band on a band
   page, the last band loaded on the faction page, `render_faction` deliberately never touching it.
-  Its glyph and tooltip are read back from `HudCraftingVocab`, so the button and the panel it opens
-  cannot drift apart. See `crafting-panel.md`.
+  Its glyph and tooltip are read back from `HudProductionVocab`, so the button and the overlay it opens
+  cannot drift apart. See `production-overlay.md`.
   **The coordinates are IDENTITY, so they sit beside the stage word on the header's second line**
   (`Camp  (71, 18)`, same quiet ink and size, coordinates second — a band is "Camp" first and "at
   (71, 18)" second) rather than as a `Position:` row in the band zone's vitals, where they cost a
@@ -843,7 +843,7 @@ stretch, and widening it into that gap would put it over a live HUD column.
   carries. **The RENDER half of it is retired with the `Gear` row** (`docs/plan_standing_upkeep.md`
   §4.9 item 12): no vitals row states an item condition any more, so there is nothing on this path
   left to draw `Spears 87`, and the payload claim is the one that mattered — the leak this was written
-  for is the marker copy dropping wire fields, and the crafting panel's kit ledger reads exactly those
+  for is the marker copy dropping wire fields, and the Production overlay's kit rows read exactly those
   fields off exactly that payload. Its band still comes from **`_kit_band_fixture`, a SEPARATE
   fixture, and that separation was itself a finding**: while the `Gear` row existed it cost 26px
   against a band zone already reading 299 of its 300px box in a height-capped T/B dock, so putting the
@@ -4749,7 +4749,7 @@ Each larder is one commodity and so one row — `Food` off the band's provisions
 pile of one material AT ONE RATING — the shape the sim's own store keeps (`BTreeMap` of
 `(material, rating band)`). **A mammoth hide and a hare pelt are both `hide`**, and a row that merged
 them would offer a quantity of something the band does not hold. The row's face is
-`hide · tough: excellent · supple: poor`, spelled with the Crafting panel's own keys so one pile
+`hide · tough: excellent · supple: poor`, spelled with the Production overlay's own keys so one pile
 reads the same wherever it is quoted.
 
 - **The face ELLIPSES and the tooltip carries the whole rating.** A rating vector is verbose by

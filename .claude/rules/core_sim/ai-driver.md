@@ -1302,8 +1302,8 @@ and `craft:skip:<band>`. Per own resident band each turn, off the band's publish
   (`specialists::food::short_of_food`: `turns_of_food < food.runway_floor_turns`). A toggle matching
   the bench's current state is never sent.
 - **A stuck order is skipped.** The engine's `auto_craft_skip` refuses while ANY order is workable
-  (`BenchIsWorking`) and when the head is not auto, so the seat asks only when the head order is
-  `auto` and **every** order reads `danger` on `BenchOrderState::blocked_severity` (short of an input,
+  (`BenchIsWorking`) and when the head is not auto or is the chief's, so the seat asks only when the
+  head order is `auto`, not `by_chief`, and **every** order reads `danger` on `BenchOrderState::blocked_severity` (short of an input,
   not workable; a crewless workable order reads `neutral` and a crewed one nothing, and both hold the
   skip). The frame is the last turn's resolution, so a turn's change in stores can still refuse a skip
   the frame allowed. After

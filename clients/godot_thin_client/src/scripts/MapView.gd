@@ -1297,6 +1297,7 @@ var _annotations: AnnotationRenderer = null
 # The player's exchange network — pooling lines, giver/taker rings, shipment arrows — the
 # `trade_network` map layer (owned by ExchangeNetworkRenderer — see ui/ExchangeNetworkRenderer.gd).
 var _exchange_network: ExchangeNetworkRenderer = null
+var _production_marks: ProductionMarksRenderer = null
 # Terrain textures + the Approach-B blend shader (owned by TerrainRenderer — see ui/TerrainRenderer.gd).
 # The CPU base pass (_draw_terrain_direct) and the _cache_* SubViewport stay on MapView.
 var _terrain: TerrainRenderer = null
@@ -1434,6 +1435,7 @@ func _ready() -> void:
 	_band_overlays = BandOverlayRenderer.new(self)
 	_annotations = AnnotationRenderer.new(self)
 	_exchange_network = ExchangeNetworkRenderer.new(self)
+	_production_marks = ProductionMarksRenderer.new(self)
 	_work_bar = WorkBar.new()
 	_work_bar.setup(self)
 	_work_bar.kind_hovered.connect(_on_work_kind_hovered)
@@ -2335,6 +2337,9 @@ func _draw() -> void:
 	# The exchange network sits under the band markers, so its lines run INTO a token rather than
 	# across it (and is drawn only while its map-layer toggle is on — see the renderer).
 	_exchange_network.draw_network(radius, origin)
+	# The Production channel's outlines — drawn only while a channel that paints no raster is active.
+	if OverlayChannels.is_markless_row(active_overlay_key):
+		_production_marks.draw_marks(radius, origin)
 	_band_markers.draw_primary_bands(radius, origin)
 	_band_markers.draw_remembered_bands(radius, origin)
 
@@ -2402,7 +2407,7 @@ func _draw_terrain_direct(radius: float, origin: Vector2, viewport_size: Vector2
 
 	# Determine if using textured rendering
 	var mgr = get_node_or_null("/root/TerrainTextureManager")
-	var use_textures: bool = mgr != null and mgr.use_terrain_textures and mgr.terrain_textures != null and active_overlay_key == ""
+	var use_textures: bool = mgr != null and mgr.use_terrain_textures and mgr.terrain_textures != null and terrain_art_showing()
 
 	# Calculate visible range
 	var hex_col_width := SQRT3 * radius
@@ -2477,7 +2482,8 @@ func set_overlay_channel(key: String) -> void:
 		queue_redraw()
 		_emit_overlay_legend()
 		return
-	if not overlay_channels.has(key):
+	# A registry row that paints no raster (`"paints": false`) has none to be in `overlay_channels`.
+	if not overlay_channels.has(key) and not OverlayChannels.is_markless_row(key):
 		return
 	if active_overlay_key == key:
 		return
@@ -2485,6 +2491,11 @@ func set_overlay_channel(key: String) -> void:
 	_invalidate_map_cache()  # Overlay changes require fresh cache render
 	queue_redraw()
 	_emit_overlay_legend()
+
+## Is the bare terrain art (textures, the blend shader) what the map is showing? True with no channel
+## and with one that paints no raster (`OverlayChannels.paints`) — the marks sit on the terrain.
+func terrain_art_showing() -> bool:
+	return active_overlay_key == NO_OVERLAY_KEY or not OverlayChannels.paints(active_overlay_key)
 
 ## Seat the RENDER CACHE for fog of war. `_fow_enabled` is not an authority — the sim owns
 ## `fog_enabled` and `Main._sync_fog_of_war` pushes it here off every snapshot (the early-out makes
@@ -2495,7 +2506,7 @@ func set_fow_enabled(enabled: bool) -> void:
 		return
 	_fow_enabled = enabled
 	# When enabling FoW, ensure we're in terrain view (no overlay)
-	if _fow_enabled and active_overlay_key != "":
+	if _fow_enabled and active_overlay_key != "" and OverlayChannels.paints(active_overlay_key):
 		active_overlay_key = ""
 	_terrain.rebuild_shader_maps()  # refresh the blend-shader vis-map for the new FoW state
 	_invalidate_map_cache()  # FoW changes require fresh cache render
@@ -2503,6 +2514,16 @@ func set_fow_enabled(enabled: bool) -> void:
 	_emit_overlay_legend()
 	_minimap.update()  # Rebuild minimap with/without FoW (also sets _explored_bounds_world)
 	_clamp_pan_offset()  # Clamp pan to explored bounds when FoW enabled
+
+## The Production controller's two focus sets: the bands making the picked good, and the open bench's.
+func set_production_focus(making_entities: Array, open_entity: int) -> void:
+	_production_marks.set_focus(making_entities, open_entity)
+	if OverlayChannels.is_markless_row(active_overlay_key):
+		queue_redraw()
+
+## The camps the Production channel outlines — `ProductionMarksRenderer.camps()`, for a harness.
+func production_camps() -> Array[Dictionary]:
+	return _production_marks.camps()
 
 func is_fow_enabled() -> bool:
 	return _fow_enabled
@@ -4464,7 +4485,7 @@ func _desaturate_color(c: Color, factor: float) -> Color:
 	)
 
 func _tile_color(x: int, y: int) -> Color:
-	if active_overlay_key == NO_OVERLAY_KEY:
+	if terrain_art_showing():
 		var terrain_id := _terrain_id_at(x, y)
 		var base_color: Color = GRID_COLOR
 		if terrain_id >= 0:
@@ -4772,6 +4793,14 @@ func has_terrain_tag_data() -> bool:
 func has_temperature_data() -> bool:
 	return not tile_temperature.is_empty()
 
+## Does the player have a band with a bench? The Production row's `available` predicate. Gated on the
+## unit list the last snapshot built, never a raster (the channel has none).
+func has_production_data() -> bool:
+	for unit in units:
+		if HudConst.is_player_unit(unit) and unit.get(HudCraftingVocab.BAND_BENCH_KEY, null) is Dictionary:
+			return true
+	return false
+
 ## Does this world hold any sacred site? The channel is synthesized from `tile_belief_weight`, so it
 ## is offered only once some tile carries one (gated on the tiles, never the lazily built raster).
 func has_sacred_ground_data() -> bool:
@@ -4795,7 +4824,7 @@ func has_overlay_color(key: String) -> bool:
 ## `GRID_COLOR.lerp(overlay_color, value)`? False for exactly `SPECIAL_PAINT_OVERLAY_KEYS`, each of
 ## which paints through a ramp or a blend of its own.
 func paints_with_overlay_color(key: String) -> bool:
-	return not SPECIAL_PAINT_OVERLAY_KEYS.has(key)
+	return not SPECIAL_PAINT_OVERLAY_KEYS.has(key) and OverlayChannels.paints(key)
 
 func overlay_stats_for_key(key: String) -> Dictionary:
 	if key == "terrain_tags":
@@ -4813,6 +4842,8 @@ func overlay_stats_for_key(key: String) -> Dictionary:
 func _legend_for_current_view() -> Dictionary:
 	if active_overlay_key == "":
 		return _build_terrain_legend()
+	if OverlayChannels.is_markless_row(active_overlay_key):
+		return ProductionMarksRenderer.legend()
 	if active_overlay_key == "terrain_tags":
 		return _build_tag_legend()
 	if not overlay_channels.has(active_overlay_key):

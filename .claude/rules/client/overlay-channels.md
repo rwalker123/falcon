@@ -640,6 +640,14 @@ picture cannot separate, and the nearest answer moving with the selection off th
 
 ---
 
+## The Production channel brings panels — and is the one switch for them
+
+`OverlayChannels.PRODUCTION_KEY` is a registry row whose `brings_panels` is true. The Production overlay's three
+panels (top strip, goods rail, detail panel) are on exactly while the active channel brings panels:
+`Hud.note_overlay_channel` → `ProductionController.note_channel`. Closing and opening are requests the HUD
+relays to `Main` (`production_close_requested`, `production_open_requested`), which sets the channel; no
+surface turns the panels on by any other path. The panels' own rationale is `production-overlay.md`.
+
 ## The TEMPERATURE channel — colour carries degrees, the LETHAL band does not (issue #614)
 
 There were overlays for elevation, moisture, culture, pasture, forage, terrain tags, hunt danger,

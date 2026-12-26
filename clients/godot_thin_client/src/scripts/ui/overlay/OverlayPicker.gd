@@ -658,6 +658,9 @@ func _channel_row(descriptor: Dictionary) -> Button:
 	var label := String(descriptor.get("label", key))
 	if bool(descriptor.get("placeholder", false)):
 		label = "%s (%s)" % [label, OverlayLegend.STUB_MARKER]
+	var brings_panels := bool(descriptor.get(OverlayChannels.PANELS_FIELD, false))
+	if brings_panels:
+		label = "%s  %s" % [label, HudProductionVocab.PANELS_MARK]
 	var row := Button.new()
 	row.text = label
 	row.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -667,6 +670,9 @@ func _channel_row(descriptor: Dictionary) -> Button:
 	var description := String(descriptor.get("description", "")).strip_edges()
 	if description != "":
 		row.tooltip_text = description
+	if brings_panels:
+		row.tooltip_text = HudProductionVocab.PANELS_TOOLTIP if description == "" \
+			else "%s\n%s" % [description, HudProductionVocab.PANELS_TOOLTIP]
 	HudStyle.apply_pill_toggle(row, key == _selected_key)
 	row.add_theme_color_override("font_color",
 		HudStyle.INK if key == _selected_key else HudStyle.INK_DIM)

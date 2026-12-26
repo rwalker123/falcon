@@ -624,6 +624,7 @@ fn bench_orders(
                     .map(|rows| shortfall_states(rows))
                     .unwrap_or_default(),
                 auto: order.auto,
+                by_chief: order.by_chief,
                 kit_order: order.kit_order,
                 priority: published_bench_priority(order.priority),
                 crew_at_tool: order.crew.at_tool,
@@ -787,7 +788,8 @@ fn published_kit_orders(bench: &BandBench) -> Vec<BenchKitOrderState> {
             id: kit.id,
             kit_id: kit.kit_id.clone(),
             kits: kit.kits,
-            done: kit.done,
+            done: kit.done(),
+            kits_made: bench.kits_made(kit.id).unwrap_or_default(),
         })
         .collect()
 }

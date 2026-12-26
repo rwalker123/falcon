@@ -716,7 +716,7 @@ neither is contributed to them** — the perpendicular one here, the bar's own a
   holds that to account.
 - **It must say how deep it is drawn** — `occupancy_changed(edge, extent)` and `occupied_extent()`.
   A container draws a docked panel underneath the bar for free; a FREE-FLOATING card places itself by
-  arithmetic against a rect and is drawn *through* it, which is how the Materials & Crafting header
+  arithmetic against a rect and is drawn *through* it, which is how the Production overlay
   came to be rendered underneath a top-docked bar. `Main` relays the signal to `Hud.set_overlay_inset`,
   which shrinks **only** the free-floating room (`panel-framework.md` → "An overlay is a second kind
   of neighbour"). **This is not a reservation growing back and must not be turned into one**: nothing

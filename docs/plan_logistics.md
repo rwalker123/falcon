@@ -902,7 +902,9 @@ agreements and border crossings stop, and transit rights and tolls lapse with th
   level they command, reserves, where to build stores and depots, which routes to improve, and push orders ("this band's surplus
   goes to the granary").
 - **A map view of the network** (agreed in #955): holders, lanes by load against capacity, goods
-  moving, cut lanes and holders short of supply.
+  moving, cut lanes and holders short of supply. It is an overlay in the minimap picker that brings
+  its own panels, the way Production does (#993, `.claude/rules/client/production-overlay.md`), and
+  shares the map and the selection with it (#1076).
 - **A band's Stores tab** is its civilian table of equipment: every good it holds, food and
   fodder, materials and kit, as one row each: a bar of stock against its goal (or its hands, for
   kit), the forecast marked on it, and a status ("hungry · short 22", "short 3", "spare 68",

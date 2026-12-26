@@ -64,9 +64,11 @@ static func wheel(viewport: Viewport, window_point: Vector2, button_index: int) 
 ## release exists, and a probe that must look at the popup — or click INTO it — needs the two halves
 ## driven apart with frames in between. Pair it with `release_left` at the point the gesture ends;
 ## leaving a press unreleased latches `gui.mouse_focus` and routes every later press to this control.
-static func press_left(viewport: Viewport, window_point: Vector2) -> void:
+## `shift` holds Shift through it.
+static func press_left(viewport: Viewport, window_point: Vector2, shift: bool = false) -> void:
 	var press := InputEventMouseButton.new()
 	press.button_index = MOUSE_BUTTON_LEFT
+	press.shift_pressed = shift
 	press.pressed = true
 	press.position = window_point
 	viewport.push_input(press)
@@ -74,9 +76,10 @@ static func press_left(viewport: Viewport, window_point: Vector2) -> void:
 ## The release half of the pair above, delivered where the gesture ENDS — which is not always where it
 ## began: a popup entry is picked by a press-and-release over the entry, and a `BaseButton` that saw
 ## the pointer leave answers a release elsewhere by cancelling instead of firing.
-static func release_left(viewport: Viewport, window_point: Vector2) -> void:
+static func release_left(viewport: Viewport, window_point: Vector2, shift: bool = false) -> void:
 	var release := InputEventMouseButton.new()
 	release.button_index = MOUSE_BUTTON_LEFT
+	release.shift_pressed = shift
 	release.pressed = false
 	release.position = window_point
 	viewport.push_input(release)

@@ -305,7 +305,7 @@ the `_unhandled_input` chain:
 | wheel button | survives | survives | survives |
 
 So a `STOP` card is a wall to a click and a window to a scroll, and `MapView._unhandled_input` acted
-on all three of the survivors — which is why a two-finger scroll over the Materials & Crafting ledger
+on all three of the survivors — which is why a two-finger scroll over the Production overlay
 panned the map underneath it. **On macOS a trackpad or Magic Mouse scroll arrives as a PAN GESTURE,
 not a wheel button**, which is why the reported symptom was a pan rather than a zoom.
 

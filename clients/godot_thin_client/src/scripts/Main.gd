@@ -492,6 +492,10 @@ func _ready() -> void:
             hud.connect("bench_remove_kit_requested", Callable(self, "_on_hud_bench_remove_kit"))
         if hud.has_signal("bench_raise_kit_requested") and not hud.is_connected("bench_raise_kit_requested", Callable(self, "_on_hud_bench_raise_kit")):
             hud.connect("bench_raise_kit_requested", Callable(self, "_on_hud_bench_raise_kit"))
+        if hud.has_signal("bench_kit_count_requested") and not hud.is_connected("bench_kit_count_requested", Callable(self, "_on_hud_bench_kit_count")):
+            hud.connect("bench_kit_count_requested", Callable(self, "_on_hud_bench_kit_count"))
+        if hud.has_signal("bench_move_requested") and not hud.is_connected("bench_move_requested", Callable(self, "_on_hud_bench_move")):
+            hud.connect("bench_move_requested", Callable(self, "_on_hud_bench_move"))
         if hud.has_signal("set_starting_loadout_requested") and not hud.is_connected("set_starting_loadout_requested", Callable(self, "_on_hud_set_starting_loadout")):
             hud.connect("set_starting_loadout_requested", Callable(self, "_on_hud_set_starting_loadout"))
         if hud.has_signal("answer_fork_requested") and not hud.is_connected("answer_fork_requested", Callable(self, "_on_hud_answer_fork")):
@@ -565,6 +569,20 @@ func _ready() -> void:
         if hud != null and hud.has_signal("map_zoom_fit") and map_view.has_method("fit_to_view"):
             if not hud.is_connected("map_zoom_fit", Callable(map_view, "fit_to_view")):
                 hud.connect("map_zoom_fit", Callable(map_view, "fit_to_view"))
+        # The Production overlay: the panels are open exactly while the map's active channel brings them.
+        # Closing is the HUD asking and the map clearing, so the picker, the strip's X and Esc are one path.
+        if hud != null and hud.has_method("note_overlay_channel") and map_view.has_signal("overlay_legend_changed"):
+            if not map_view.is_connected("overlay_legend_changed", Callable(self, "_on_overlay_legend_for_production")):
+                map_view.connect("overlay_legend_changed", Callable(self, "_on_overlay_legend_for_production"))
+        if hud != null and hud.has_signal("production_close_requested") and map_view.has_method("set_overlay_channel"):
+            if not hud.is_connected("production_close_requested", Callable(self, "_on_production_close_requested")):
+                hud.connect("production_close_requested", Callable(self, "_on_production_close_requested"))
+        if hud != null and hud.has_signal("production_open_requested") and map_view.has_method("set_overlay_channel"):
+            if not hud.is_connected("production_open_requested", Callable(self, "_on_production_open_requested")):
+                hud.connect("production_open_requested", Callable(self, "_on_production_open_requested"))
+        if hud != null and hud.has_signal("production_focus_changed") and map_view.has_method("set_production_focus"):
+            if not hud.is_connected("production_focus_changed", Callable(map_view, "set_production_focus")):
+                hud.connect("production_focus_changed", Callable(map_view, "set_production_focus"))
         if hud != null and map_view.has_signal("zoom_changed") and hud.has_method("set_zoom_readout"):
             if not map_view.is_connected("zoom_changed", Callable(hud, "set_zoom_readout")):
                 map_view.connect("zoom_changed", Callable(hud, "set_zoom_readout"))
@@ -2497,13 +2515,13 @@ static func format_bench_remove(payload: Dictionary) -> Dictionary:
         "message": "Took an order off the bench.",
     }
 
-## **`bench_raise <faction_id> <band_id> order <i>`** — move one order up a place. The server refuses
-## the head (`0`), so this builds no line for it and the queue's index-0 row draws no ↑. Raising an order
+## **`bench_raise <faction_id> <band_id> order <i>`** — move one order up a place. The server accepts
+## index `0` (across priorities), so only an unset index builds no line. Raising an order
 ## over the worked order when it has drawn PAUSES it with its pile and progress intact.
 static func format_bench_raise(payload: Dictionary) -> Dictionary:
     var band_id := int(payload.get("band_id", HudConst.NO_BAND_ID))
     var order := int(payload.get("order", -1))
-    if band_id == HudConst.NO_BAND_ID or order < 1:
+    if band_id == HudConst.NO_BAND_ID or order < 0:
         return {}
     var faction := int(payload.get("faction", HudConst.PLAYER_FACTION_ID))
     return {
@@ -2602,7 +2620,7 @@ static func format_chief_proposal(payload: Dictionary) -> Dictionary:
     return {}
 
 ## **`bench_priority <faction_id> <band_id> order <i> high|normal|low` — THE PLAYER'S RANK ON ONE ORDER**
-## (#873), emitted by the crafting panel's per-order priority picker. `<i>` is the order's index in
+## (#873), emitted by the Production overlay's per-order priority picker. `<i>` is the order's index in
 ## `bench.orders`, the same index `bench_order_count` / `bench_remove` / `bench_raise` address; the sim
 ## staffs the highest-ranked order first.
 ##
@@ -2702,6 +2720,45 @@ static func format_bench_raise_kit(payload: Dictionary) -> Dictionary:
     return {
         "line": "bench_raise_kit %d %d kit_order %d" % [faction, band_id, kit_order],
         "message": "Moved a whole kit up the bench.",
+    }
+
+## **`bench_kit_count <faction_id> <band_id> kit_order <id> count <n>`** — change how many whole kits a kit
+## order asks for. The kit row's `−` is dead at `kits_made + 1`, so no line is built for a count below one.
+static func format_bench_kit_count(payload: Dictionary) -> Dictionary:
+    var band_id := int(payload.get("band_id", HudConst.NO_BAND_ID))
+    var kit_order := int(payload.get("kit_order", 0))
+    var count := int(payload.get("count", 0))
+    if band_id == HudConst.NO_BAND_ID or kit_order < 1 or count < 1:
+        return {}
+    var faction := int(payload.get("faction", HudConst.PLAYER_FACTION_ID))
+    return {
+        "line": "bench_kit_count %d %d kit_order %d count %d" % [faction, band_id, kit_order, count],
+        "message": "The kit order is now for %d." % count,
+    }
+
+## **`bench_move <faction_id> <band_id> (order <i> | kit_order <id>) priority <high|normal|low> place <k>`** — drop
+## one unit (a single order or a whole kit) into a priority group. `place` is the 0-based position among that
+## group's units counted WITHOUT the moved one. `order` is the STORED index, never a displayed position.
+static func format_bench_move(payload: Dictionary) -> Dictionary:
+    var band_id := int(payload.get("band_id", HudConst.NO_BAND_ID))
+    var place := int(payload.get("place", -1))
+    var level := String(payload.get("level", "")).strip_edges().to_lower()
+    if band_id == HudConst.NO_BAND_ID or place < 0 or not HudWorkVocab.WORK_PRIORITY_FACES.has(level):
+        return {}
+    var kit_order := int(payload.get("kit_order", 0))
+    var order := int(payload.get("order", -1))
+    var faction := int(payload.get("faction", HudConst.PLAYER_FACTION_ID))
+    var face := String(HudWorkVocab.WORK_PRIORITY_FACES[level])
+    if kit_order >= 1:
+        return {
+            "line": "bench_move %d %d kit_order %d priority %s place %d" % [faction, band_id, kit_order, level, place],
+            "message": "Moved a whole kit to %s priority." % face.to_lower(),
+        }
+    if order < 0:
+        return {}
+    return {
+        "line": "bench_move %d %d order %d priority %s place %d" % [faction, band_id, order, level, place],
+        "message": "Moved that order to %s priority." % face.to_lower(),
     }
 
 ## **RETIRED — `abandon_improvement` and its builder** (`docs/plan_standing_upkeep.md` §2.4). It
@@ -3514,7 +3571,7 @@ func _on_hud_muster_map_changed(model: Dictionary) -> void:
 func _on_hud_diplomacy_command(payload: Dictionary) -> void:
     _send_formatted_command(format_diplomacy_command(payload))
 
-## Add an order to the band's bench queue (Materials & Crafting). The player staffs the bench, so
+## Add an order to the band's bench queue (the Production overlay). The player staffs the bench, so
 ## this sends the recipe and its count; the sim staffs the order.
 func _on_hud_bench_enqueue(payload: Dictionary) -> void:
     _send_formatted_command(format_bench_enqueue(payload))
@@ -3558,6 +3615,14 @@ func _on_hud_bench_remove_kit(payload: Dictionary) -> void:
 
 func _on_hud_bench_raise_kit(payload: Dictionary) -> void:
     _send_formatted_command(format_bench_raise_kit(payload))
+
+## Drop one bench unit into a priority group.
+func _on_hud_bench_move(payload: Dictionary) -> void:
+    _send_formatted_command(format_bench_move(payload))
+
+## Change how many whole kits one kit order asks for.
+func _on_hud_bench_kit_count(payload: Dictionary) -> void:
+    _send_formatted_command(format_bench_kit_count(payload))
 
 ## Compose one band's outfitting order — emitted on every stepper press, the card deferring nothing.
 ##
@@ -3706,12 +3771,15 @@ const ESC_KNOWLEDGE_DETAIL := "knowledge_detail"
 ## a knowledge reading are all INSIDE or ABOVE a stage card) and ahead of the pause menu. `ESC_ORDER_OF_BATTLE` is only the
 ## order of battle's INNER steps (a rename, a chooser, the muster list, a send mode); the view itself leaves by Back.
 const ESC_STAGE_BACK := "stage_back"
+## The Production overlay's panels: one step of Esc turns the overlay (and so the panels) off. After the stage, which
+## hides the group while it shows, and before the pause menu.
+const ESC_PRODUCTION := "production"
 const ESC_PAUSE := "pause"
 
 static func escape_claimant(pause_open: bool, compose_open: bool, targeting: bool,
         work_inspector_open: bool, knowledge_detail_open: bool, verb_form_open: bool = false,
         opening_card_open: bool = false, stage_open: bool = false, order_of_battle_open: bool = false,
-        supply_sheet_open: bool = false) -> String:
+        supply_sheet_open: bool = false, production_open: bool = false) -> String:
     if pause_open:
         return ESC_RESUME
     if opening_card_open:
@@ -3732,6 +3800,8 @@ static func escape_claimant(pause_open: bool, compose_open: bool, targeting: boo
         return ESC_KNOWLEDGE_DETAIL
     if stage_open:
         return ESC_STAGE_BACK
+    if production_open:
+        return ESC_PRODUCTION
     return ESC_PAUSE
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -3751,7 +3821,8 @@ func _unhandled_input(event: InputEvent) -> void:
             hud != null and hud.has_method("is_opening_card_open") and bool(hud.call("is_opening_card_open")),
             hud != null and hud.has_method("is_stage_open") and bool(hud.call("is_stage_open")),
             hud != null and hud.has_method("order_of_battle_has_escape_step") and bool(hud.call("order_of_battle_has_escape_step")),
-            hud != null and hud.has_method("is_supply_sheet_open") and bool(hud.call("is_supply_sheet_open")))
+            hud != null and hud.has_method("is_supply_sheet_open") and bool(hud.call("is_supply_sheet_open")),
+            hud != null and hud.has_method("is_production_open") and bool(hud.call("is_production_open")))
         match claimant:
             ESC_RESUME:
                 # A nested menu surface (the Manuals reader) closes first; the menu itself only
@@ -3786,9 +3857,24 @@ func _unhandled_input(event: InputEvent) -> void:
             ESC_STAGE_BACK:
                 hud.call("stage_back")
                 get_viewport().set_input_as_handled()
+            ESC_PRODUCTION:
+                hud.call("close_production")
+                get_viewport().set_input_as_handled()
             _:
                 _show_pause_menu()
                 get_viewport().set_input_as_handled()
+
+func _on_overlay_legend_for_production(_legend: Dictionary) -> void:
+    if hud != null and map_view != null:
+        hud.call("note_overlay_channel", String(map_view.get("active_overlay_key")))
+
+func _on_production_open_requested() -> void:
+    if map_view != null:
+        map_view.call("set_overlay_channel", OverlayChannels.PRODUCTION_KEY)
+
+func _on_production_close_requested() -> void:
+    if map_view != null:
+        map_view.call("set_overlay_channel", "")
 
 func _toggle_inspector_visibility() -> void:
     if inspector == null:
@@ -3972,7 +4058,7 @@ static func band_dock_overlays_hud(edge: int, size: float, hud_layer: Node, pane
 ##   whole content of the exemption. But a FREE-FLOATING card is not laid out by a container — it
 ##   places itself by arithmetic against `FloatingRoom` — so it is the one surface that is not drawn
 ##   underneath, and with neither registry naming the strip it is drawn straight THROUGH the panel.
-##   Reported in play: the Materials & Crafting ledger sliced mid-row by a BOTTOM-docked Band/City
+##   Reported in play: the Production overlay sliced mid-row by a BOTTOM-docked Band/City
 ##   panel. This is the event bar's case reached from the opposite direction, so it takes the event
 ##   bar's registry.
 ##

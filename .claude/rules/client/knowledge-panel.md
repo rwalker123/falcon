@@ -70,7 +70,7 @@ the thing, where a latch would go quiet forever after one use.
   Cultivation.
 - **A craft knowledge is in use when the faction holds, or is making, something made of it** — any
   recipe of that craft (`RecipeDefState.craft`) whose output the bands carry, or which is on a bench.
-  **It is NOT "does a recipe of this craft exist in the ledger"**: the crafting panel publishes ONE
+  **It is NOT "does a recipe of this craft exist in the ledger"**: the Production overlay publishes ONE
   ROW PER RECIPE, ALWAYS, so mere presence is true of every craft on every turn and would answer
   *in use* for all of them forever. The bench arm is what stops a faction building its first loom
   reading unspent for the whole time it is being built.
@@ -83,7 +83,7 @@ the thing, where a latch would go quiet forever after one use.
 - **Only a KNOWN node can be unspent.** A track at 40% has nothing standing on it either, and counting
   that would put every unlearned thing in the launcher's nudge.
 
-**Ownership is `count` / `amount`, never `remaining`** — the crafting panel's own rule: a batch that
+**Ownership is `count` / `amount`, never `remaining`** — the Production overlay's own rule: a batch that
 runs out of units is REMOVED, so a worn-out item and one never made both read `remaining 0`.
 
 ### `unspent_testable` IS TWO QUESTIONS, AND THE CONFIG ANSWERS THE FIRST

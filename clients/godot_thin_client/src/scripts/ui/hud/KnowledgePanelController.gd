@@ -5,7 +5,7 @@ extends RefCounted
 ## node, resolves the sources the *"nothing is using it"* verdict is asked of, holds the view state
 ## (which node is selected, which filter is live) and answers the launcher's PIP count.
 ##
-## Built on the `CraftingPanelController` idiom: `HudLayer` holds one as `_knowledge`, hands it the
+## Built on the `ProductionController` idiom: `HudLayer` holds one as `_knowledge`, hands it the
 ## shared `HudBandLaborState` and `FactionReadouts` BY REFERENCE plus a HOST `Node` (a `RefCounted`
 ## cannot `add_child`), and connects `BandCityPanel.knowledge_requested` to `toggle()`.
 ##
@@ -65,7 +65,7 @@ var _band_labor: HudBandLaborState = null
 var _topbar: FactionReadouts = null
 ## The HUD CanvasLayer, so this `RefCounted` has a node to parent the panel into.
 var _host: Node = null
-## The room the card is bounded by — the HUD's `FloatingRoom`. See `CraftingPanelController`.
+## The room the card is bounded by — the HUD's `FloatingRoom`. See `ProductionController`.
 var _stage: StageController = null
 
 var _panel: KnowledgePanel = null
@@ -80,7 +80,7 @@ var _tab: StringName = HudKnowledgeVocab.TAB_NOW
 ## its list across every area; clearing it or picking any tab returns to the tab.
 var _pill: StringName = HudKnowledgeVocab.PILL_NONE
 
-# --- The craft catalogues, forwarded from the same `Main` call the crafting panel is fed by ---
+# --- The craft catalogues, forwarded from the same `Main` call the Production overlay is fed by ---
 var _recipes: Array = []
 var _craft_knowledge: Array = []
 
@@ -114,10 +114,10 @@ func setup(host: Node, band_labor: HudBandLaborState, topbar: FactionReadouts,
 	_stage = stage
 
 ## The world's recipe book and each faction's craft knowledge, forwarded from
-## `HudLayer.update_crafting_catalogues` — the SAME call `CraftingPanelController.set_catalogues`
+## `HudLayer.update_crafting_catalogues` — the SAME call `ProductionController.set_catalogues`
 ## takes. Two readers of one wire field rather than a copy: this panel needs `recipes` for the
 ## "made of it" join and `craft_knowledge` for the CRAFT row, and re-deriving either would be a
-## second answer to a question the crafting panel already asks.
+## second answer to a question the Production overlay already asks.
 ##
 ## A non-Array is ignored (the last value stands), matching every other catalogue setter — a delta
 ## carries a section only when it changed, so absence means unchanged and never "the world has none".
@@ -641,7 +641,7 @@ func _worked_herds(bands: Array) -> Array:
 			herds.append(herd)
 	return herds
 
-## `{item_id: count}` over every player band. **`count`, never `remaining`** — the crafting panel's
+## `{item_id: count}` over every player band. **`count`, never `remaining`** — the Production overlay's
 ## own ownership rule: a batch that runs out of units is REMOVED, so a worn-out item and one never
 ## made both read `remaining 0`.
 func _owned_items(bands: Array) -> Dictionary:

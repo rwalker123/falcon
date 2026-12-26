@@ -1155,7 +1155,7 @@ func _ready() -> void:
 	# frame, the zero frame and the SHORT-tier drop, plus `_assert_forage_trade_counted` /
 	# `_assert_trade_row_reads_zero` / `_assert_trade_row_absent_in_short_tier`. A band's non-food
 	# holdings are MATERIALS now: one pile per material per rating, which is a list rather than a
-	# vitals row, and the Crafting panel is where it reads.
+	# vitals row, and the Production overlay is where it reads.
 
 	# (iv) THE WORST CASE — every optional vitals row a band can carry AT ONCE, in the height-capped
 	# TOP dock. Nothing in this harness had ever rendered one: each optional row had its own frame and
@@ -1189,7 +1189,7 @@ func _ready() -> void:
 	# (b3) THE GEAR BREAKDOWN — **PNG-LESS NOW** (`docs/plan_standing_upkeep.md` §4.9 item 12). The
 	# `band_panel_kit_expanded` frame is retired with the `Gear` row that opened it; the composition it
 	# rendered is untouched and is what every claim in that assertion was about, so the claim is made
-	# against the producer the crafting panel's kit ledger and the compose sheet's role hint read.
+	# against the producer the Production overlay's kit ledger and the compose sheet's role hint read.
 	_push_bands([_band_fixture()])
 	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(&"band")
@@ -5226,7 +5226,7 @@ func _assert_action_registry() -> void:
 	# here the day the second landed.
 	var shipped: int = _panel._actions.size()
 	_assert_band_panel("both shipped launchers are registered (%d action(s) registered)" % shipped,
-		_panel.has_action(BandCityPanel.ACTION_CRAFTING)
+		_panel.has_action(BandCityPanel.ACTION_PRODUCTION)
 			and _panel.has_action(BandCityPanel.ACTION_KNOWLEDGE))
 	_assert_action_mount_pairing("a LEFT dock", BandCityPanel.ACTION_MOUNT_BAR)
 
@@ -5287,7 +5287,7 @@ func _assert_action_registry() -> void:
 	# **EVERY SHIPPED ACTION, not just the ⚒.** Retiring one of two leaves the bar carrying the other,
 	# and the three "costs nothing" claims below then measure a bar that is still there — which is
 	# exactly how they failed the day the second launcher landed.
-	_panel.unregister_action(BandCityPanel.ACTION_CRAFTING)
+	_panel.unregister_action(BandCityPanel.ACTION_PRODUCTION)
 	_panel.unregister_action(BandCityPanel.ACTION_KNOWLEDGE)
 	# …and the five BAND VERBS the controller registers ahead of them (issue #529), for the same reason.
 	for verb in HudComposeVocab.BAND_VERBS:
@@ -5299,9 +5299,9 @@ func _assert_action_registry() -> void:
 	# was vacuous the moment its face became art, and why the ⚒'s text face does not earn a second
 	# mechanism here. The faces are still printed, as the diagnostic they are.
 	_assert_band_panel("retiring every action clears the subject row (crafting mounted %s, knowledge mounted %s, faces %s)"
-		% [_subject_row_carries_action(BandCityPanel.ACTION_CRAFTING),
+		% [_subject_row_carries_action(BandCityPanel.ACTION_PRODUCTION),
 			_subject_row_carries_action(BandCityPanel.ACTION_KNOWLEDGE), _header_button_glyphs()],
-		not _subject_row_carries_action(BandCityPanel.ACTION_CRAFTING)
+		not _subject_row_carries_action(BandCityPanel.ACTION_PRODUCTION)
 			and not _subject_row_carries_action(BandCityPanel.ACTION_KNOWLEDGE))
 	_assert_band_panel("…and the TOP dock's strip does not move by a pixel (%.0f -> %.0fpx) — the registry costs a horizontal dock NOTHING"
 		% [horizontal_strip_with_actions, horizontal_strip_bare],
@@ -5331,8 +5331,8 @@ func _assert_action_registry() -> void:
 	# dock mounts on. **THE SPRITE IS PART OF THE SHIPPED DESCRIPTOR AND IS RESTORED WITH IT**: the
 	# panel registers the ▲ with the cairn art (issue #581), so dropping the argument here would hand
 	# every frame after this block a text face the product does not draw.
-	_panel.register_action(BandCityPanel.ACTION_CRAFTING, BandCityPanel.CRAFTING_GLYPH,
-		BandCityPanel.CRAFTING_TOOLTIP, Callable(), SymbolSprites.for_symbol(SymbolSprites.KEY_CRAFT))
+	_panel.register_action(BandCityPanel.ACTION_PRODUCTION, BandCityPanel.PRODUCTION_GLYPH,
+		BandCityPanel.PRODUCTION_TOOLTIP, Callable(), SymbolSprites.for_symbol(SymbolSprites.KEY_CRAFT))
 	_panel.register_action(BandCityPanel.ACTION_KNOWLEDGE, BandCityPanel.KNOWLEDGE_GLYPH,
 		BandCityPanel.KNOWLEDGE_TOOLTIP, Callable(),
 		HudSprites.for_mark(HudKnowledgeVocab.LAUNCH_MARK))
@@ -5418,7 +5418,7 @@ func _assert_action_bar_wraps(one_row_height: float, one_row_zone: float, card_m
 func _assert_collapse_re_home() -> void:
 	# The PROBE action, ungated, for the re-home walk: its only consumer is `action_invoked`, so its
 	# press can be driven without opening a surface this harness never stages (the ⚒'s relay toggles
-	# the crafting panel).
+	# the Production overlay).
 	_panel.register_action(PROBE_ACTION_ID, PROBE_ACTION_GLYPH, PROBE_ACTION_TOOLTIP)
 	for edge in [SIDE_LEFT, SIDE_TOP]:
 		var expanded_mount: int = BandCityPanel.ACTION_MOUNT_BAR if edge == SIDE_LEFT \
@@ -5496,9 +5496,9 @@ func _assert_rail_press_reaches_the_registry(where: String) -> void:
 ## buttons would look like.
 func _assert_action_mount_pairing(where: String, expect_mount: int) -> void:
 	var on: Dictionary = {
-		BandCityPanel.ACTION_MOUNT_BAR: _bar_button_glyphs().has(BandCityPanel.CRAFTING_GLYPH),
-		BandCityPanel.ACTION_MOUNT_SUBJECT_ROW: _header_button_glyphs().has(BandCityPanel.CRAFTING_GLYPH),
-		BandCityPanel.ACTION_MOUNT_RAIL: _rail_button_glyphs().has(BandCityPanel.CRAFTING_GLYPH),
+		BandCityPanel.ACTION_MOUNT_BAR: _bar_button_glyphs().has(BandCityPanel.PRODUCTION_GLYPH),
+		BandCityPanel.ACTION_MOUNT_SUBJECT_ROW: _header_button_glyphs().has(BandCityPanel.PRODUCTION_GLYPH),
+		BandCityPanel.ACTION_MOUNT_RAIL: _rail_button_glyphs().has(BandCityPanel.PRODUCTION_GLYPH),
 	}
 	var ok := true
 	for mount in on:
@@ -5548,7 +5548,7 @@ func _assert_collapsed_rail(where: String, expect_stacked: bool) -> void:
 		absf(laid_out - _panel.current_reservation_size()) <= RAIL_GEOMETRY_TOLERANCE)
 	var glyph: Rect2 = _rail_glyph_rect()
 	var restore: Rect2 = _panel._rail_expand_button.get_global_rect()
-	var action_variant: Variant = _panel._action_buttons.get(BandCityPanel.ACTION_CRAFTING)
+	var action_variant: Variant = _panel._action_buttons.get(BandCityPanel.ACTION_PRODUCTION)
 	if not (action_variant is Button):
 		# PRECONDITION: every claim below reads the ⚒'s rect, and a missing button would make each of
 		# them true of an empty rail.
@@ -6215,7 +6215,7 @@ func _assert_banner_states(label: String, subject: String, line: String) -> void
 const EXPECTED_ACTION_IDS: Array[StringName] = [
 	HudComposeVocab.VERB_MOVE, HudComposeVocab.VERB_SCOUT, HudComposeVocab.VERB_DENY,
 	HudComposeVocab.VERB_TRADE, HudComposeVocab.VERB_SPLIT,
-	BandCityPanel.ACTION_CRAFTING, BandCityPanel.ACTION_KNOWLEDGE,
+	BandCityPanel.ACTION_PRODUCTION, BandCityPanel.ACTION_KNOWLEDGE,
 ]
 
 func _assert_band_verbs_registered() -> void:
@@ -6549,7 +6549,7 @@ func _assert_map_path_states_kit() -> void:
 	# ⛔ **THE RENDER HALF IS RETIRED WITH THE `Gear` ROW** (`docs/plan_standing_upkeep.md` §4.9 item
 	# 12) — it asserted that the vitals block drew `Spears 87` on the map-click path, and no vitals row
 	# states an item condition any more. **The PAYLOAD half above is the claim that mattered**: the
-	# leak this was written for is the marker copy dropping wire fields, and the crafting panel's kit
+	# leak this was written for is the marker copy dropping wire fields, and the Production overlay's kit
 	# ledger reads exactly those fields off exactly that payload.
 
 ## **THE GEAR POPOVER STATES EVERY ITEM THE BAND CARRIES, EACH BESIDE THE TIER IT SETS** — the three
@@ -6570,7 +6570,7 @@ func _assert_map_path_states_kit() -> void:
 ## ⛔ **IT IS READ OFF THE PRODUCER NOW, NOT OFF A RENDERED POPOVER** (`docs/plan_standing_upkeep.md`
 ## §4.9 item 12). The `Gear` row that opened this popover is retired from both the band and the
 ## faction page, so there is no click left to cover; what survives is the COMPOSITION, which the
-## crafting panel's kit ledger and the compose sheet's role hint both still read, and which is what
+## the Production overlay's kit ledger and the compose sheet's role hint both still read, and which is what
 ## every claim below was ever about.
 ## ⛔ **THE WORDS OF A CLAUSE THAT MUST NO LONGER APPEAR** (issue #543), spelled HERE rather than
 ## imported: `DetailFormat.KIT_ROLE_PEN_CARRY_SUFFIX` is deleted, and a claim that a deleted constant

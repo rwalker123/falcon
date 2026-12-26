@@ -201,7 +201,7 @@ meaningless. The user has no sense why it is saying that."*
   mount site calls `shortfall_line` rather than inspecting the text, so a copy change cannot silently
   take the colour with it.
 
-**THE ITEM'S CONDITION IS NOT LOST WITH THE LINE.** The Materials & Crafting panel's kit ledger owns
+**THE ITEM'S CONDITION IS NOT LOST WITH THE LINE.** The Production overlay panel's kit ledger owns
 it in full, in the item's own quanta (`48 raids left` / `Worn out`), and `equipment.json`'s
 `life_readout` seams push `kit_life` to the event dock (warn → Notable, danger → Alert). The band's
 own `Gear` row was retired in `docs/plan_standing_upkeep.md` §4.9 item 12 for exactly that reason.

@@ -5,7 +5,7 @@ extends RefCounted
 ## panel node, holds every band's published window and the three catalogues the picker joins onto,
 ## HOLDS THE ALLOCATIONS, and turns the panel's six signals into the one command a window takes.
 ##
-## Built on the `CraftingPanelController` / `KnowledgePanelController` idiom: `HudLayer` holds one as
+## Built on the `ProductionController` / `KnowledgePanelController` idiom: `HudLayer` holds one as
 ## `_loadout`, hands it a HOST `Node` (a `RefCounted` cannot `add_child`) and the room the card is
 ## bounded by, keeps thin delegators for the entry points reached BY NAME, and RELAYS this
 ## controller's command signal onto its own so `Main` can format the line.
