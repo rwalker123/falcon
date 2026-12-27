@@ -65,7 +65,8 @@ func setup(view: MapView) -> void:
 	_figures = _instances(SPRITE_SHADER, {"atlas": ATLAS,
 		"atlas_size": Vector2(l["width"], l["height"]),
 		"still_grid": Vector2(l["cell"], l["cols"]),
-		"walk_grid": Vector3(l["walk_cell"], l["walk_cols"], l["walk_top"])})
+		"walk_grid": Vector3(l["walk_cell"], l["walk_cols"], l["walk_top"]),
+		"wonder_grid": Vector3(l["wonder_cell"], l["wonder_cols"], l["wonder_top"])})
 
 func _instances(shader: Shader, uniforms: Dictionary) -> MultiMeshInstance2D:
 	var square := ArrayMesh.new()

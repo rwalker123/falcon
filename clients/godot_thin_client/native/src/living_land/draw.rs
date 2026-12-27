@@ -189,12 +189,24 @@ impl Canvas {
 
     /// A soft round puff: smoke, dust, the glow of a fire.
     pub fn puff(&mut self, x: f32, y: f32, size: f32, rgb: [f32; 3], alpha: f32, order: f32) {
+        self.soft((x, y), (size, size), rgb, alpha, order);
+    }
+
+    /// The same, wide or tall: a streak of falling water, a glint, a wisp.
+    pub fn soft(
+        &mut self,
+        (x, y): (f32, f32),
+        (w, h): (f32, f32),
+        rgb: [f32; 3],
+        alpha: f32,
+        order: f32,
+    ) {
         self.sprites.push(Instance {
             order,
             x,
             y,
-            w: size,
-            h: size,
+            w,
+            h,
             pivot: (CENTRE, CENTRE),
             spin: 0.0,
             color: self.color(rgb, alpha),

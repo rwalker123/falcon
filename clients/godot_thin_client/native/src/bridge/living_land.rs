@@ -144,6 +144,9 @@ impl LivingLandEngine {
             ("walk_top", l.walk_top),
             ("walk_cell", l.walk_cell),
             ("walk_cols", l.walk_cols),
+            ("wonder_top", l.wonder_top),
+            ("wonder_cell", l.wonder_cell),
+            ("wonder_cols", l.wonder_cols),
             ("patch_cols", l.patch_cols),
             ("patch_rows", l.patch_rows),
         ] {

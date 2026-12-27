@@ -22,7 +22,7 @@ What a hex holds is drawn on the hex itself: the plants that grow there, herds g
 - **Wood and stone** show as trees and rock. Felling leaves stumps and logs, and a quarry cuts into the rock. Badlands, plateaus and mountains are stone all over, so their hexes stay mostly bare until you put people to work there.
 - **Camps** grow from tents to huts, a village, a town and a city.
 - **A sacred site** has a cairn with offerings. A **monument** you raise is a carved standing stone.
-- **Natural wonders** you have found stand on the land too: a Great Peak is a snow-capped mountain, and a Verdant Basin is a green pool with a waterfall.
+- **Natural wonders** you have found stand on the land too: a Great Peak towers over the land around it, its summit gold above the clouds, and a Verdant Basin is a terraced spring under one giant tree. Snow or flowers spread onto the ground beside them.
 - **People** work where you sent them and walk home with what they gathered. More figures mean more hands.
 - **Another people's** fields and pens have a thin edge in their colour.
 

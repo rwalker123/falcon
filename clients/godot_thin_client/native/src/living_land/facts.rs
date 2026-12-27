@@ -12,9 +12,9 @@ use super::compose::{
     fence_sides, is_tree, CampSize, Deposit, HerdInput, HexInput, Keep, PenTile, PlantRung, Plants,
     Sacred, StoneRung, Wonder, WoodRung,
 };
-use super::hex_distance;
 use super::traffic::Hex;
 use super::world::Supply;
+use super::{hex_distance, neighbour};
 
 /// Terrain ids (`sim_schema::TerrainType`) under water.
 const WATER: [i32; 6] = [0, 1, 2, 3, 4, 37];
@@ -301,7 +301,15 @@ impl Facts {
 
         for (at, wonder) in &self.wonders {
             if self.sight_at(*at) != Sight::Unknown {
-                board.at(*at).wonder = Some(*wonder);
+                let dry = |side| {
+                    let next = neighbour(at.0, at.1, side);
+                    let terrain = self.terrain_at(next);
+                    self.sight_at(next) != Sight::Unknown
+                        && !terrain.is_some_and(|t| WATER.contains(&t))
+                };
+                let hex = board.at(*at);
+                hex.wonder = Some(*wonder);
+                hex.dry_sides = std::array::from_fn(dry);
             }
         }
 
@@ -396,6 +404,7 @@ fn lead_first(species: &[String], wanted: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::compose::Side;
     use super::*;
 
     const LAND: i32 = 10;
@@ -497,6 +506,10 @@ mod tests {
             shown.iter().map(|h| h.wonder).collect::<Vec<_>>(),
             [Some(Wonder::GreatPeak), Some(Wonder::VerdantBasin)]
         );
+        assert!(shown[0].dry_sides[Side::East as usize]);
+        let next_door = f.index((2, 0)).expect("on the map");
+        f.terrain[next_door] = WATER[0];
+        assert!(!f.picture().hexes[0].dry_sides[Side::East as usize]);
         f.sight.fill(Sight::Unknown);
         assert!(f.picture().hexes.is_empty());
     }

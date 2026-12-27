@@ -9,9 +9,11 @@ use serde::Deserialize;
 
 const ATLAS_JSON: &str = include_str!("../../../assets/living_land/atlas.json");
 
-/// Walk cells are numbered after this in an instance's cell index, which is how the shader tells the
-/// two grids of the texture apart.
+/// Walk cells are numbered after this in an instance's cell index, and the wonders' large cells after the
+/// next, which is how the shader tells the three grids of the texture apart.
 pub const WALK_BASE: u16 = 1024;
+#[cfg(test)]
+const WONDER_BASE: u16 = 2048;
 
 /// One still sprite. `w` and `h` are the painted share of its square cell; the longer is close to 1.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
@@ -50,6 +52,9 @@ struct Raw {
     walk_top: u32,
     walk_cell: u32,
     walk_cols: u32,
+    wonder_top: u32,
+    wonder_cell: u32,
+    wonder_cols: u32,
     patch_cols: u32,
     patch_rows: u32,
     sprites: HashMap<String, Still>,
@@ -68,6 +73,9 @@ pub struct Layout {
     pub walk_top: u32,
     pub walk_cell: u32,
     pub walk_cols: u32,
+    pub wonder_top: u32,
+    pub wonder_cell: u32,
+    pub wonder_cols: u32,
     pub patch_cols: u32,
     pub patch_rows: u32,
 }
@@ -146,6 +154,9 @@ impl Atlas {
             walk_top: r.walk_top,
             walk_cell: r.walk_cell,
             walk_cols: r.walk_cols,
+            wonder_top: r.wonder_top,
+            wonder_cell: r.wonder_cell,
+            wonder_cols: r.wonder_cols,
             patch_cols: r.patch_cols,
             patch_rows: r.patch_rows,
         }
@@ -214,12 +225,18 @@ mod tests {
         let still_rows = l.walk_top / l.cell;
         assert_eq!(l.cols * l.cell, l.width);
         assert_eq!(l.walk_cols * l.walk_cell, l.width);
+        assert_eq!(l.wonder_cols * l.wonder_cell, l.width);
+        let wonder_rows = (l.height - l.wonder_top) / l.wonder_cell;
         for (name, s) in &a.raw.sprites {
-            assert!((s.index as u32) < l.cols * still_rows, "{name}");
+            match s.index.checked_sub(WONDER_BASE) {
+                Some(i) => assert!((i as u32) < l.wonder_cols * wonder_rows, "{name}"),
+                None => assert!((s.index as u32) < l.cols * still_rows, "{name}"),
+            }
             assert!(s.w <= 1.0 && s.h <= 1.0, "{name}");
         }
-        let walk_rows = (l.height - l.walk_top) / l.walk_cell;
+        let walk_rows = (l.wonder_top - l.walk_top) / l.walk_cell;
         for (name, w) in &a.raw.walks {
+            assert!(WALK_BASE + w.index + w.frames <= WONDER_BASE, "{name}");
             assert!(
                 (w.index + w.frames) as u32 <= l.walk_cols * walk_rows,
                 "{name}"

@@ -11,6 +11,7 @@ use super::herd::{Herd, Zoom};
 use super::lanes::lane;
 use super::motion::{pop, smooth};
 use super::traffic::{Dispatcher, Hex, Route};
+use super::wonders;
 use super::{hex_center, hex_distance, HEX_WIDTH, ROW_STEP};
 
 /// Goods come from no further than this many hexes away.
@@ -41,8 +42,9 @@ const DETAIL_FADE: f32 = 0.16;
 const GROWTH: [(f32, f32, f32); 2] = [(0.45, 34.0, 72.0), (0.6, 13.0, 32.0)];
 /// Hex radii past the screen's edge that are still drawn, because a thing reaches out of its hex.
 const PAST_TOP: f32 = 1.0;
-const PAST_BOTTOM: f32 = 2.0;
-const PAST_SIDES: f32 = 1.5;
+/// A wonder is the tallest thing there is, and its clouds the widest.
+const PAST_BOTTOM: f32 = 4.2;
+const PAST_SIDES: f32 = 2.2;
 /// The clock a still map is drawn at.
 const STILL_CLOCK: f32 = 4.0;
 
@@ -503,6 +505,7 @@ impl Placed {
             let up = pop((f.time - born) / PROP_IN);
             let grown = match p.rank {
                 Rank::Hero => figures,
+                Rank::Wonder => wonders::growth(figures),
                 Rank::Minor => 1.0 + (figures - 1.0) * MINOR_GROWTH,
                 Rank::Fence => 1.0,
             };
@@ -604,6 +607,17 @@ fn draw_actor(
             smoke(canvas, x, y - 0.12, 0.34, t, a.seed, up * 0.8);
         }
         Act::Smoke(size) => smoke(canvas, x, y, size, t, a.seed, up),
+        Act::Wonder(kind, size) => {
+            let site = wonders::Site {
+                x,
+                y,
+                size: size * wonders::growth(figures),
+                order: cy + wonders::DEPTH,
+                alpha: up,
+                seed: a.seed,
+            };
+            wonders::draw(canvas, atlas, kind, site, t);
+        }
     }
 }
 
