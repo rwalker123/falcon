@@ -58,7 +58,8 @@ moves goods.
   served: two camps swapping numbers serve alike).
 - `band_goods` (`logistics_pass.rs`) is the one function the pass AND the snapshot's `storeRows` read:
   food use is the forward demand (`snapshot::population::band_food_rates`), fodder use is
-  `max(need, drain)`, material use is `material_draw`, kit use is wear / starting durability. A kit's
+  `max(need, drain)`, material use is `material_draw` plus the bench's intake, kit use is wear /
+  starting durability ("Made and used, by source" below). A kit's
   hands come from `kit_hands`: **what the band's work would use against an unlimited shelf** — the
   per-item units of `staffing::work_kit_plan(..).item_units` (the leader plan, or the leaderless plan for a
   band with no leader, picked by `staffing::band_work_kit_need`, the one function the outfitting window's
@@ -103,14 +104,44 @@ moves goods.
   (`pen_fed_fraction` is not written for it), so with no pen gap the fodder row's `asked_use` is 0: never short, never
   asked for, no fill target, and it does not hold back `giveable`; its shown use/net/runout are unchanged and its status
   reads `HelpsGrowth` (food group, shown use > 0, asked use 0), ahead of Spare and Unused: a herd is eating the stock, so it never reads spare, though `giveable` still holds nothing back and a neighbour's pen can be supplied from it. With any pen gap the whole need counts as before.
-- **Shown vs asked.** `use_per_turn` / `net` are what the row SHOWS (the builds' last draw included); `asked_use` /
-  `asked_net` are what shortfall, giveable, urgency, the ask's runout and the default goal read, without the
-  builds' draw (`last_build_material_draw` holds only `allocation.builds` entries, levied ones included), since
-  `committed` carries that need whole once.
+- **Shown vs asked.** `use_per_turn` / `net` are what the row SHOWS (the builds' last draw and the bench
+  included); `asked_use` / `asked_net` are what shortfall, giveable, urgency and the default goal read,
+  without the builds' draw (`last_build_material_draw` holds only `allocation.builds` entries, levied ones
+  included) and without the bench, since `committed` carries both needs whole once. A rate would ask
+  past the end of a queue. The ask's runout reads a third figure, `GoodInputs.ask_runout_net`: work less
+  the standing draw, the builds' draw included, the bench left out.
 - **Purposes.** `Purpose { WorkGear, ArmyGear, Build, ComingUp }` and `purpose_tiers` order both the craft
   suggestions (`craft_suggestions::rank_of`: a suggestion ranks at the smallest tier among its lines, keyed by
   the people going without over the lines at that tier) and the asks (`priority_order`: hungry floor, tier,
   people going without). `SupplySource::purpose` names a line's purpose.
+
+## Made and used, by source (#1156)
+
+`GoodInputs.made` / `used` (`Vec<GoodFlow { source, amount }>`) split the shown figures; only sources
+above `NO_FLOW` are listed, in the order below. On every row `sum(used) = use_per_turn` and
+`sum(made) - sum(used) = net` (`core_sim/tests/goods_flow_wire.rs`).
+
+| Good | `made` | `used` |
+|---|---|---|
+| Food | `work` (steady income) | `people` (forward demand) |
+| Fodder | `work` (last hay inflow) | `herds` |
+| Material | `work` (`last_yields`), `bench` (`bench_made_rate`) | `bench` (`bench_input_rate`), `upkeep` (`last_material_need`), `roads` (`last_road_material_bill`), `builds` (`last_build_material_draw`) |
+| Kit | `bench` (`BenchOutput.per_turn`) | `work`, `fighting` |
+
+- A kit's `fighting` is `BandEquipment::battle_wear_rate` over the durability and `work` the rest of its
+  wear (`crafting.md`, the wear window). Hunting spends the same strike quantum and is `work`.
+- A material only the bench makes or takes has a row. It asks for, gives and moves nothing
+  (`asked_use` and `committed` are 0 for it); a leader band's default goal for it is 1, as for any
+  material row with no use.
+- The material bench rates leave out the hands each order lends to a hunt (`BandFacts.bench_lent`, the
+  snapshot's muster plan; empty in the pass and the command path, which act on no shown figure). The
+  kit's bench output counts the stamped crew, the figure `coming` is struck from.
+
+## Stock warning levers
+
+`stock_warning` (`danger_turns`, `warn_turns`, `ring_turns`, in turns of run-out) is published once per
+world as `SubsistenceSection.stockWarning` for the client to mark rows with. Shown only: no sim rule
+reads it. Required in the file, finite, above 0 and strictly ascending.
 
 ## Make requests (#1079 part F)
 
@@ -184,7 +215,8 @@ and old saves; nothing writes it.
 Goals live in `LaborAllocation.goals` (units) or a `BandOrder.target` (turns, food/fodder); leader bands
 only. Verbs: `supply_move`, `supply_fill`, `supply_not_now`, `band_goal`
 (`logistics_commands.rs`). `SimState.logistics`
-carries the snoozes, queued moves and the open asks (`SAVE_FORMAT_VERSION` 125).
+carries the snoozes, queued moves and the open asks. The battle wear window behind `fighting` is saved
+on the equipment ledger (`SAVE_FORMAT_VERSION` 126).
 
 ## Wire
 
@@ -194,6 +226,10 @@ Appended by #1079: `StoreRowState.committed`, `making`, `makerBand`, `coming`, `
 `forBands` (`BenchOrderFor { bandId, units }`), and `CraftSuggestionSource.askedBand` with kind word `asked`.
 `StoreRowState.shortBeforeBench` is appended after `leaving` (the units short if the band's own bench made
 nothing; derived, not saved).
+`StoreRowState.made` / `used` (`[GoodFlowState { source, amount }]`) are appended after
+`shortBeforeBench` (native keys `made` / `used`, each `[{source, amount}]`), and
+`SubsistenceSection.stockWarning` (`StockWarningState { dangerTurns, warnTurns, ringTurns }`, a
+once-per-world baseline like `characteristicBands`; native key `stock_warning`) at the section's end.
 `poolingSteadyNet` is retired (`deprecated` in the schema); the food runway has no pooling term.
 
 ## AI
@@ -210,7 +246,7 @@ intent `supply:level:<to_band>`.
 
 | File | Keys |
 |---|---|
-| `src/data/logistics_config.json` | `look_ahead_turns`, `starving_turns`, `safety_turns` (food, fodder, material), `default_goal_turns_material`, `kit_wear_per_turn`, `bench_lead_turns`, `not_now_turns`, `purpose_tiers` (`work_gear` 0, `army_gear` 0, `build` 1, `coming_up` 2: smaller is served first). Workbench kind `logistics`, env `LOGISTICS_CONFIG_PATH`. |
+| `src/data/logistics_config.json` | `look_ahead_turns`, `starving_turns`, `safety_turns` (food, fodder, material), `default_goal_turns_material`, `kit_wear_per_turn`, `bench_lead_turns`, `not_now_turns`, `stock_warning` (`danger_turns` 2, `warn_turns` 6, `ring_turns` 12), `purpose_tiers` (`work_gear` 0, `army_gear` 0, `build` 1, `coming_up` 2: smaller is served first). Workbench kind `logistics`, env `LOGISTICS_CONFIG_PATH`. |
 
 `supply_network_config.json`'s `throughput_per_turn`, `friction` and `min_transfer_fraction` fed the
 retired pooling and are removed; the file now holds the link reaches and the books. The rung field

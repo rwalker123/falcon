@@ -411,8 +411,8 @@ pub fn order_rate(
     rate_per_turn(hands.at_tool, hands.by_hand, crafting, tool, hand)
 }
 
-/// **An order that will bank this turn, with the pace it runs at** - what [`bench_material_rate`] (the
-/// goods made) and [`bench_input_rate`] (the goods taken in) both read, so the two halves of one bench
+/// **An order that will bank this turn, with the pace it runs at** - what [`bench_material_rate`] and
+/// [`bench_made_rate`] (the goods made) and [`bench_input_rate`] (the goods taken in) all read, so the two halves of one bench
 /// cannot describe different orders.
 struct RunningOrder<'a> {
     order: &'a BenchOrder,
@@ -512,6 +512,42 @@ pub fn bench_input_rate(
             let by_hand = required(input.amount, hand.material_efficiency).to_f32();
             *rates.entry(input.material.clone()).or_insert(0.0) +=
                 passes * (at_tool * tool_share + by_hand * (1.0 - tool_share));
+        }
+    }
+    rates
+}
+
+/// **WHAT THE BENCH PUTS INTO THE STORE, PER TURN, PER MATERIAL**, in the store's own units: each
+/// material output's amount times the order's passes a turn, the passes capped at the units the order
+/// still owes. The made twin of [`bench_input_rate`], over the same [`running_orders`].
+///
+/// [`bench_material_rate`] is the other reading of the same outputs: it weighs a counted material by
+/// the upkeep panels it covers, which is not the unit the store holds.
+pub fn bench_made_rate(
+    bench: Option<&BandBench>,
+    lent: &[u32],
+    store: &LocalStore,
+    recipes: &crate::recipes_config::RecipesConfig,
+    materials: &MaterialsConfig,
+    equipment: &crate::equipment_config::EquipmentConfig,
+    wear: &BandEquipment,
+) -> std::collections::BTreeMap<String, f32> {
+    let mut rates = std::collections::BTreeMap::new();
+    for running in running_orders(bench, lent, store, recipes, materials, equipment, wear) {
+        let RunningOrder {
+            order,
+            recipe,
+            passes,
+            ..
+        } = running;
+        let passes = passes.min(order.remaining() as f32);
+        if passes <= 0.0 {
+            continue;
+        }
+        for output in &recipe.outputs {
+            if let Some(material) = output.material_id() {
+                *rates.entry(material.to_string()).or_insert(0.0) += output.amount * passes;
+            }
         }
     }
     rates

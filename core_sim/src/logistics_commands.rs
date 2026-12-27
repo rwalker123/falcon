@@ -91,6 +91,7 @@ pub fn world_band_goods(world: &World, entity: Entity) -> BTreeMap<String, GoodF
         army_hands: &kit.army,
         needed: &kit.needed,
         for_others: &for_others,
+        bench_lent: &[],
     };
     band_goods(
         &facts,

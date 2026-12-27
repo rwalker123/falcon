@@ -2674,6 +2674,18 @@ pub struct CharacteristicBandState {
     pub from: f32,
 }
 
+/// **When a stock reads as running out** (`snapshot.fbs` `StockWarningState`), in turns until it is
+/// empty. Shown only: no sim rule reads it.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Default)]
+pub struct StockWarningState {
+    /// This many turns or fewer is danger.
+    pub danger_turns: f32,
+    /// This many turns or fewer is a warning.
+    pub warn_turns: f32,
+    /// The span a countdown ring is drawn over.
+    pub ring_turns: f32,
+}
+
 /// **One material the world contains** — a row of `SubsistenceSnapshot::materials`, the per-world
 /// catalogue. A `Whole` baseline like the kit roster: re-sent only on a world rebuild.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]

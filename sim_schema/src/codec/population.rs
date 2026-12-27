@@ -15,11 +15,11 @@ use crate::state::population::{
     BandOrderState, BenchKitOrderState, BenchOrderForState, BenchOrderState, BenchState,
     BreedingMemberState, BreedingPeopleState, CharacteristicReadingState, ChiefProposalState,
     CohortStoreState, CraftOfferState, CraftSuggestionSourceState, CraftSuggestionState,
-    CulturePressureState, DrawnInputState, EquipmentBatchState, GenerationState, HarvestTaskState,
-    HeldStoreState, KeepRaiseState, KeepingMealState, KeepingSpoilState, KitItemConditionState,
-    KitNeedItemState, KitNeedRecipeState, KitNeedState, KitToeLineState, LaborAssignmentState,
-    MaterialAmountState, MaterialBatchState, MaterialShortfallState, OpenAskState,
-    PoolCrewLineState, PoolToeLineState, PoolingLinkState, PopulationCohortState,
+    CulturePressureState, DrawnInputState, EquipmentBatchState, GenerationState, GoodFlowState,
+    HarvestTaskState, HeldStoreState, KeepRaiseState, KeepingMealState, KeepingSpoilState,
+    KitItemConditionState, KitNeedItemState, KitNeedRecipeState, KitNeedState, KitToeLineState,
+    LaborAssignmentState, MaterialAmountState, MaterialBatchState, MaterialShortfallState,
+    OpenAskState, PoolCrewLineState, PoolToeLineState, PoolingLinkState, PopulationCohortState,
     PopulationDemographicsState, ScoutTaskState, SettlementProgressState, SettlementStageViewState,
     SourcePriorityState, StorageSaveState, StoreRowState, TransferCrossingState,
     TribeClosenessState, TribePairState, TribeProposalState, TribeWorkState, WorkKitWantState,
@@ -2132,6 +2132,8 @@ fn decode_population(
             coming: row.coming(),
             leaving: row.leaving(),
             short_before_bench: row.shortBeforeBench(),
+            made: decode_good_flows(row.made()),
+            used: decode_good_flows(row.used()),
         }),
         leadership_from_tribe: cohort.leadershipFromTribe(),
         open_asks: map_rows(cohort.openAsks(), |row| OpenAskState {
@@ -2970,6 +2972,36 @@ fn create_culture_pressures<'a>(
     builder.create_vector(&offsets)
 }
 
+/// `StoreRowState.made` / `used`.
+fn create_good_flows<'a>(
+    builder: &mut FbBuilder<'a>,
+    flows: &[GoodFlowState],
+) -> WIPOffset<flatbuffers::Vector<'a, ForwardsUOffset<fb::GoodFlowState<'a>>>> {
+    let offsets: Vec<_> = flows
+        .iter()
+        .map(|flow| {
+            let source = builder.shared_string(&flow.source);
+            fb::GoodFlowState::create(
+                builder,
+                &fb::GoodFlowStateArgs {
+                    source: Some(source),
+                    amount: flow.amount,
+                },
+            )
+        })
+        .collect();
+    builder.create_vector(&offsets)
+}
+
+fn decode_good_flows(
+    flows: Option<flatbuffers::Vector<'_, ForwardsUOffset<fb::GoodFlowState<'_>>>>,
+) -> Vec<GoodFlowState> {
+    map_rows(flows, |flow| GoodFlowState {
+        source: text(flow.source()),
+        amount: flow.amount(),
+    })
+}
+
 /// `PopulationCohortState.storeRows`.
 fn create_store_rows<'a>(
     builder: &mut FbBuilder<'a>,
@@ -2980,6 +3012,8 @@ fn create_store_rows<'a>(
         .map(|row| {
             let good = builder.shared_string(&row.good);
             let group = builder.shared_string(&row.group);
+            let made = create_good_flows(builder, &row.made);
+            let used = create_good_flows(builder, &row.used);
             fb::StoreRowState::create(
                 builder,
                 &fb::StoreRowStateArgs {
@@ -3007,6 +3041,8 @@ fn create_store_rows<'a>(
                     coming: row.coming,
                     leaving: row.leaving,
                     shortBeforeBench: row.short_before_bench,
+                    made: Some(made),
+                    used: Some(used),
                 },
             )
         })

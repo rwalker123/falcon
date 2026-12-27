@@ -1865,7 +1865,10 @@ table StoreRowState {
   // "food" (food and fodder), "material" or "kit".
   group:string;
   stock:float = 0;
+  // Units used a turn, every source of `used` summed: food eaten, hay fed, a material's standing draw
+  // and what the band's bench takes in, a kit's wear in units.
   usePerTurn:float = 0;
+  // Units made less used a turn, the bench included: the sum of `made` less `usePerTurn`.
   net:float = 0;
   forecast:float = 0;
   // Turns until the stock hits 0 while falling; -1 = not falling.
@@ -1889,8 +1892,10 @@ table StoreRowState {
   giveRoutine:uint = 0;
   // People who go without while the good is short (the priority input).
   peopleWithout:float = 0;
-  // MATERIAL units the band's lined-up bench orders and declared builds will still draw, beyond the
-  // per-turn use (what the pass asks for as a one-off need). 0 for every other good.
+  // MATERIAL units the band's lined-up bench orders and declared builds will still draw, as a whole
+  // one-off need (what the pass asks for, beside the standing draw). The bench's per-turn intake in
+  // `usePerTurn` is the same need at the pace the crew works it, so the two are never added together.
+  // 0 for every other good.
   committed:float = 0;
   // Units a neighbour's bench is making for this band (the requests the latest pass routed), and the
   // maker's durable band id (`BandId`, never entity bits). 0 / 0 when nobody is making it.
@@ -1905,6 +1910,17 @@ table StoreRowState {
   // Units short if the band's own bench made nothing: for a kit the shortfall before its coming units,
   // for every other good equal to `short`. Never below `short`.
   shortBeforeBench:uint = 0;
+  // What makes and what uses the good each turn, by source; only the sources that move something.
+  // `made` sources: "work", "bench". `used` sources: "people" (food), "herds" (fodder), "bench",
+  // "upkeep", "roads", "builds" (material), "work", "fighting" (kit).
+  made:[GoodFlowState];
+  used:[GoodFlowState];
+}
+
+// ONE SOURCE'S PART of a good's per-turn made or used figure (`StoreRowState.made` / `used`).
+table GoodFlowState {
+  source:string;
+  amount:float = 0;
 }
 
 // ONE OPEN ASK of a leader band - a row of `PopulationCohortState.openAsks`.
@@ -5917,6 +5933,14 @@ table EquipmentBatchState {
 // One rung of the shared rating vocabulary, ascending. The first opens at 0.0 and the seams strictly
 // ascend, so every reading in 0..1 selects exactly one. Published ONCE for the whole world rather
 // than per material: it is one vocabulary, and every reading already carries its own band NAME.
+// The turns of run-out at which a client marks a stock: `dangerTurns` or fewer is danger,
+// `warnTurns` or fewer a warning, and `ringTurns` is the span a countdown ring is drawn over.
+table StockWarningState {
+  dangerTurns:float = 0;
+  warnTurns:float = 0;
+  ringTurns:float = 0;
+}
+
 table CharacteristicBandState {
   name:string;
   from:float;
@@ -6263,6 +6287,10 @@ table SubsistenceSection {
   ladderRungs:[LadderRungState];
   // The branches those rungs sit on, in the same order - see `LadderBranchState`.
   ladderBranches:[LadderBranchState];
+  // --- WHEN A STOCK READS AS RUNNING OUT, once per world (appended last) --------------------------
+  // The `logistics_config.json` `stock_warning` levers. Shown only: no sim rule reads them. Diffed
+  // like `characteristicBands` and re-sent only when it changes.
+  stockWarning:StockWarningState;
 }
 
 // ONE discovery the VIEWER'S people is learning BY CONTACT this turn — the knowledge rider on a

@@ -1245,6 +1245,20 @@ it is started, so the raw figure reads nothing for turns and then all of it. Bot
 
 Pinned against the store's real loss by `core_sim/tests/bench_input_rate.rs`.
 
+`bench_made_rate` is the made twin in the same units: each material output's amount times the order's
+passes a turn, capped at `remaining()`. `bench_material_rate` weighs a counted material by the upkeep
+panels it covers instead, so it is not a store figure. The stores rows read `bench_made_rate` and
+`bench_input_rate` (`logistics.md` -> "Made and used, by source").
+
+## Battle wear is told from work wear
+
+`BandEquipment` keeps `battle_wear_window` beside `wear_window`, slot for slot, opened and trimmed
+together. The three battle sites (`battle/field.rs`, `battle/system.rs`, `battle/unit_battle.rs`)
+charge through `wear_item_in_battle`, which runs `wear_item`'s body and also records the charge there;
+`wear_window` and `wear_rate` stay the total. `battle_wear_rate(item)` averages the battle part over
+the same turns. A hunt spends the same `Strike` quantum, so the quantum cannot tell them apart. Saved
+with the ledger.
+
 ## The three per-world catalogues, plus the learned one
 
 `SubsistenceSection` gains `materials` (id, craft, axes **in declared order**, hand-workability and

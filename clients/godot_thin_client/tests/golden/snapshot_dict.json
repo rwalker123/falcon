@@ -19537,6 +19537,24 @@
           "group": "populations[0].store_rows[0].group",
           "hands": 13.27,
           "leaving": 41,
+          "made": [
+            {
+              "amount": 110.389999,
+              "source": "populations[0].store_rows[0].made[0].source"
+            },
+            {
+              "amount": 96.0,
+              "source": "populations[0].store_rows[0].made[1].source"
+            },
+            {
+              "amount": 92.690002,
+              "source": "populations[0].store_rows[0].made[2].source"
+            },
+            {
+              "amount": 80.269997,
+              "source": "populations[0].store_rows[0].made[3].source"
+            }
+          ],
           "maker_band": 167,
           "making": 38,
           "net": 14.69,
@@ -19547,7 +19565,25 @@
           "status": 147,
           "stock": 8.38,
           "urgency": 148,
-          "use": 68.239998
+          "use": 68.239998,
+          "used": [
+            {
+              "amount": 77.290001,
+              "source": "populations[0].store_rows[0].used[0].source"
+            },
+            {
+              "amount": 47.16,
+              "source": "populations[0].store_rows[0].used[1].source"
+            },
+            {
+              "amount": 49.009998,
+              "source": "populations[0].store_rows[0].used[2].source"
+            },
+            {
+              "amount": 111.110001,
+              "source": "populations[0].store_rows[0].used[3].source"
+            }
+          ]
         },
         {
           "coming": 133,
@@ -19563,6 +19599,24 @@
           "group": "populations[0].store_rows[1].group",
           "hands": 86.760002,
           "leaving": 190,
+          "made": [
+            {
+              "amount": 107.580002,
+              "source": "populations[0].store_rows[1].made[0].source"
+            },
+            {
+              "amount": 25.209999,
+              "source": "populations[0].store_rows[1].made[1].source"
+            },
+            {
+              "amount": 59.029999,
+              "source": "populations[0].store_rows[1].made[2].source"
+            },
+            {
+              "amount": 82.410004,
+              "source": "populations[0].store_rows[1].made[3].source"
+            }
+          ],
           "maker_band": 94,
           "making": 167,
           "net": 102.900002,
@@ -19573,7 +19627,25 @@
           "status": 170,
           "stock": 95.440002,
           "urgency": 147,
-          "use": 48.959999
+          "use": 48.959999,
+          "used": [
+            {
+              "amount": 17.219999,
+              "source": "populations[0].store_rows[1].used[0].source"
+            },
+            {
+              "amount": 79.410004,
+              "source": "populations[0].store_rows[1].used[1].source"
+            },
+            {
+              "amount": 35.860001,
+              "source": "populations[0].store_rows[1].used[2].source"
+            },
+            {
+              "amount": 72.699997,
+              "source": "populations[0].store_rows[1].used[3].source"
+            }
+          ]
         },
         {
           "coming": 70,
@@ -19589,6 +19661,24 @@
           "group": "populations[0].store_rows[2].group",
           "hands": 33.110001,
           "leaving": 3,
+          "made": [
+            {
+              "amount": 9.32,
+              "source": "populations[0].store_rows[2].made[0].source"
+            },
+            {
+              "amount": 44.290001,
+              "source": "populations[0].store_rows[2].made[1].source"
+            },
+            {
+              "amount": 88.970001,
+              "source": "populations[0].store_rows[2].made[2].source"
+            },
+            {
+              "amount": 26.379999,
+              "source": "populations[0].store_rows[2].made[3].source"
+            }
+          ],
           "maker_band": 77,
           "making": 188,
           "net": 20.16,
@@ -19599,7 +19689,25 @@
           "status": 141,
           "stock": 36.84,
           "urgency": 114,
-          "use": 78.150002
+          "use": 78.150002,
+          "used": [
+            {
+              "amount": 73.860001,
+              "source": "populations[0].store_rows[2].used[0].source"
+            },
+            {
+              "amount": 68.760002,
+              "source": "populations[0].store_rows[2].used[1].source"
+            },
+            {
+              "amount": 47.799999,
+              "source": "populations[0].store_rows[2].used[2].source"
+            },
+            {
+              "amount": 95.870003,
+              "source": "populations[0].store_rows[2].used[3].source"
+            }
+          ]
         },
         {
           "coming": 175,
@@ -19615,6 +19723,24 @@
           "group": "populations[0].store_rows[3].group",
           "hands": 82.419998,
           "leaving": 24,
+          "made": [
+            {
+              "amount": 97.43,
+              "source": "populations[0].store_rows[3].made[0].source"
+            },
+            {
+              "amount": 25.5,
+              "source": "populations[0].store_rows[3].made[1].source"
+            },
+            {
+              "amount": 23.68,
+              "source": "populations[0].store_rows[3].made[2].source"
+            },
+            {
+              "amount": 80.290001,
+              "source": "populations[0].store_rows[3].made[3].source"
+            }
+          ],
           "maker_band": 116,
           "making": 133,
           "net": 102.589996,
@@ -19625,7 +19751,25 @@
           "status": 100,
           "stock": 43.630001,
           "urgency": 25,
-          "use": 90.620003
+          "use": 90.620003,
+          "used": [
+            {
+              "amount": 55.240002,
+              "source": "populations[0].store_rows[3].used[0].source"
+            },
+            {
+              "amount": 62.810001,
+              "source": "populations[0].store_rows[3].used[1].source"
+            },
+            {
+              "amount": 101.290001,
+              "source": "populations[0].store_rows[3].used[2].source"
+            },
+            {
+              "amount": 6.54,
+              "source": "populations[0].store_rows[3].used[3].source"
+            }
+          ]
         }
       ],
       "stores": {
@@ -24448,6 +24592,24 @@
           "group": "populations[1].store_rows[0].group",
           "hands": 53.599998,
           "leaving": 82,
+          "made": [
+            {
+              "amount": 51.68,
+              "source": "populations[1].store_rows[0].made[0].source"
+            },
+            {
+              "amount": 81.309998,
+              "source": "populations[1].store_rows[0].made[1].source"
+            },
+            {
+              "amount": 58.189999,
+              "source": "populations[1].store_rows[0].made[2].source"
+            },
+            {
+              "amount": 93.839996,
+              "source": "populations[1].store_rows[0].made[3].source"
+            }
+          ],
           "maker_band": 154,
           "making": 27,
           "net": 38.68,
@@ -24458,7 +24620,25 @@
           "status": 14,
           "stock": 48.450001,
           "urgency": 47,
-          "use": 91.75
+          "use": 91.75,
+          "used": [
+            {
+              "amount": 38.450001,
+              "source": "populations[1].store_rows[0].used[0].source"
+            },
+            {
+              "amount": 46.0,
+              "source": "populations[1].store_rows[0].used[1].source"
+            },
+            {
+              "amount": 25.059999,
+              "source": "populations[1].store_rows[0].used[2].source"
+            },
+            {
+              "amount": 40.82,
+              "source": "populations[1].store_rows[0].used[3].source"
+            }
+          ]
         },
         {
           "coming": 48,
@@ -24474,6 +24654,24 @@
           "group": "populations[1].store_rows[1].group",
           "hands": 23.23,
           "leaving": 109,
+          "made": [
+            {
+              "amount": 25.93,
+              "source": "populations[1].store_rows[1].made[0].source"
+            },
+            {
+              "amount": 109.400002,
+              "source": "populations[1].store_rows[1].made[1].source"
+            },
+            {
+              "amount": 5.04,
+              "source": "populations[1].store_rows[1].made[2].source"
+            },
+            {
+              "amount": 71.230003,
+              "source": "populations[1].store_rows[1].made[3].source"
+            }
+          ],
           "maker_band": 171,
           "making": 58,
           "net": 101.610001,
@@ -24484,7 +24682,25 @@
           "status": 95,
           "stock": 39.5,
           "urgency": 168,
-          "use": 91.940002
+          "use": 91.940002,
+          "used": [
+            {
+              "amount": 32.790001,
+              "source": "populations[1].store_rows[1].used[0].source"
+            },
+            {
+              "amount": 50.5,
+              "source": "populations[1].store_rows[1].used[1].source"
+            },
+            {
+              "amount": 103.18,
+              "source": "populations[1].store_rows[1].used[2].source"
+            },
+            {
+              "amount": 79.699997,
+              "source": "populations[1].store_rows[1].used[3].source"
+            }
+          ]
         },
         {
           "coming": 155,
@@ -24500,6 +24716,24 @@
           "group": "populations[1].store_rows[2].group",
           "hands": 45.84,
           "leaving": 12,
+          "made": [
+            {
+              "amount": 25.92,
+              "source": "populations[1].store_rows[2].made[0].source"
+            },
+            {
+              "amount": 16.059999,
+              "source": "populations[1].store_rows[2].made[1].source"
+            },
+            {
+              "amount": 33.650002,
+              "source": "populations[1].store_rows[2].made[2].source"
+            },
+            {
+              "amount": 30.58,
+              "source": "populations[1].store_rows[2].made[3].source"
+            }
+          ],
           "maker_band": 192,
           "making": 97,
           "net": 61.459999,
@@ -24510,7 +24744,25 @@
           "status": 192,
           "stock": 75.139999,
           "urgency": 133,
-          "use": 47.349998
+          "use": 47.349998,
+          "used": [
+            {
+              "amount": 43.509998,
+              "source": "populations[1].store_rows[2].used[0].source"
+            },
+            {
+              "amount": 90.110001,
+              "source": "populations[1].store_rows[2].used[1].source"
+            },
+            {
+              "amount": 59.380001,
+              "source": "populations[1].store_rows[2].used[2].source"
+            },
+            {
+              "amount": 48.630001,
+              "source": "populations[1].store_rows[2].used[3].source"
+            }
+          ]
         },
         {
           "coming": 58,
@@ -24526,6 +24778,24 @@
           "group": "populations[1].store_rows[3].group",
           "hands": 90.629997,
           "leaving": 95,
+          "made": [
+            {
+              "amount": 34.200001,
+              "source": "populations[1].store_rows[3].made[0].source"
+            },
+            {
+              "amount": 71.080002,
+              "source": "populations[1].store_rows[3].made[1].source"
+            },
+            {
+              "amount": 75.739998,
+              "source": "populations[1].store_rows[3].made[2].source"
+            },
+            {
+              "amount": 78.809998,
+              "source": "populations[1].store_rows[3].made[3].source"
+            }
+          ],
           "maker_band": 153,
           "making": 16,
           "net": 2.19,
@@ -24536,7 +24806,25 @@
           "status": 137,
           "stock": 18.18,
           "urgency": 70,
-          "use": 50.32
+          "use": 50.32,
+          "used": [
+            {
+              "amount": 110.910004,
+              "source": "populations[1].store_rows[3].used[0].source"
+            },
+            {
+              "amount": 76.32,
+              "source": "populations[1].store_rows[3].used[1].source"
+            },
+            {
+              "amount": 54.639999,
+              "source": "populations[1].store_rows[3].used[2].source"
+            },
+            {
+              "amount": 9.87,
+              "source": "populations[1].store_rows[3].used[3].source"
+            }
+          ]
         }
       ],
       "stores": {
@@ -29489,6 +29777,24 @@
           "group": "populations[2].store_rows[0].group",
           "hands": 71.279999,
           "leaving": 107,
+          "made": [
+            {
+              "amount": 30.57,
+              "source": "populations[2].store_rows[0].made[0].source"
+            },
+            {
+              "amount": 49.860001,
+              "source": "populations[2].store_rows[0].made[1].source"
+            },
+            {
+              "amount": 51.540001,
+              "source": "populations[2].store_rows[0].made[2].source"
+            },
+            {
+              "amount": 92.610001,
+              "source": "populations[2].store_rows[0].made[3].source"
+            }
+          ],
           "maker_band": 173,
           "making": 12,
           "net": 10.51,
@@ -29499,7 +29805,25 @@
           "status": 61,
           "stock": 5.87,
           "urgency": 130,
-          "use": 71.18
+          "use": 71.18,
+          "used": [
+            {
+              "amount": 76.889999,
+              "source": "populations[2].store_rows[0].used[0].source"
+            },
+            {
+              "amount": 38.75,
+              "source": "populations[2].store_rows[0].used[1].source"
+            },
+            {
+              "amount": 17.530001,
+              "source": "populations[2].store_rows[0].used[2].source"
+            },
+            {
+              "amount": 81.019997,
+              "source": "populations[2].store_rows[0].used[3].source"
+            }
+          ]
         },
         {
           "coming": 39,
@@ -29515,6 +29839,24 @@
           "group": "populations[2].store_rows[1].group",
           "hands": 26.309999,
           "leaving": 200,
+          "made": [
+            {
+              "amount": 76.860001,
+              "source": "populations[2].store_rows[1].made[0].source"
+            },
+            {
+              "amount": 61.59,
+              "source": "populations[2].store_rows[1].made[1].source"
+            },
+            {
+              "amount": 1.63,
+              "source": "populations[2].store_rows[1].made[2].source"
+            },
+            {
+              "amount": 110.879997,
+              "source": "populations[2].store_rows[1].made[3].source"
+            }
+          ],
           "maker_band": 132,
           "making": 157,
           "net": 84.279999,
@@ -29525,7 +29867,25 @@
           "status": 116,
           "stock": 64.32,
           "urgency": 161,
-          "use": 85.669998
+          "use": 85.669998,
+          "used": [
+            {
+              "amount": 21.870001,
+              "source": "populations[2].store_rows[1].used[0].source"
+            },
+            {
+              "amount": 12.88,
+              "source": "populations[2].store_rows[1].used[1].source"
+            },
+            {
+              "amount": 40.360001,
+              "source": "populations[2].store_rows[1].used[2].source"
+            },
+            {
+              "amount": 102.550003,
+              "source": "populations[2].store_rows[1].used[3].source"
+            }
+          ]
         },
         {
           "coming": 172,
@@ -29541,6 +29901,24 @@
           "group": "populations[2].store_rows[2].group",
           "hands": 80.519997,
           "leaving": 137,
+          "made": [
+            {
+              "amount": 6.64,
+              "source": "populations[2].store_rows[2].made[0].source"
+            },
+            {
+              "amount": 27.690001,
+              "source": "populations[2].store_rows[2].made[1].source"
+            },
+            {
+              "amount": 32.700001,
+              "source": "populations[2].store_rows[2].made[2].source"
+            },
+            {
+              "amount": 27.6,
+              "source": "populations[2].store_rows[2].made[3].source"
+            }
+          ],
           "maker_band": 15,
           "making": 86,
           "net": 29.74,
@@ -29551,7 +29929,25 @@
           "status": 67,
           "stock": 81.629997,
           "urgency": 44,
-          "use": 10.45
+          "use": 10.45,
+          "used": [
+            {
+              "amount": 46.740002,
+              "source": "populations[2].store_rows[2].used[0].source"
+            },
+            {
+              "amount": 58.93,
+              "source": "populations[2].store_rows[2].used[1].source"
+            },
+            {
+              "amount": 62.0,
+              "source": "populations[2].store_rows[2].used[2].source"
+            },
+            {
+              "amount": 100.440002,
+              "source": "populations[2].store_rows[2].used[3].source"
+            }
+          ]
         },
         {
           "coming": 189,
@@ -29567,6 +29963,24 @@
           "group": "populations[2].store_rows[3].group",
           "hands": 34.189999,
           "leaving": 102,
+          "made": [
+            {
+              "amount": 20.09,
+              "source": "populations[2].store_rows[3].made[0].source"
+            },
+            {
+              "amount": 66.480003,
+              "source": "populations[2].store_rows[3].made[1].source"
+            },
+            {
+              "amount": 51.68,
+              "source": "populations[2].store_rows[3].made[2].source"
+            },
+            {
+              "amount": 101.660004,
+              "source": "populations[2].store_rows[3].made[3].source"
+            }
+          ],
           "maker_band": 110,
           "making": 103,
           "net": 72.07,
@@ -29577,7 +29991,25 @@
           "status": 90,
           "stock": 103.150002,
           "urgency": 195,
-          "use": 56.75
+          "use": 56.75,
+          "used": [
+            {
+              "amount": 53.849998,
+              "source": "populations[2].store_rows[3].used[0].source"
+            },
+            {
+              "amount": 108.519997,
+              "source": "populations[2].store_rows[3].used[1].source"
+            },
+            {
+              "amount": 91.18,
+              "source": "populations[2].store_rows[3].used[2].source"
+            },
+            {
+              "amount": 107.089996,
+              "source": "populations[2].store_rows[3].used[3].source"
+            }
+          ]
         }
       ],
       "stores": {
@@ -34400,6 +34832,24 @@
           "group": "populations[3].store_rows[0].group",
           "hands": 68.099998,
           "leaving": 12,
+          "made": [
+            {
+              "amount": 102.879997,
+              "source": "populations[3].store_rows[0].made[0].source"
+            },
+            {
+              "amount": 82.440002,
+              "source": "populations[3].store_rows[0].made[1].source"
+            },
+            {
+              "amount": 45.810001,
+              "source": "populations[3].store_rows[0].made[2].source"
+            },
+            {
+              "amount": 10.6,
+              "source": "populations[3].store_rows[0].made[3].source"
+            }
+          ],
           "maker_band": 16,
           "making": 145,
           "net": 30.5,
@@ -34410,7 +34860,25 @@
           "status": 56,
           "stock": 67.220001,
           "urgency": 53,
-          "use": 102.949997
+          "use": 102.949997,
+          "used": [
+            {
+              "amount": 36.509998,
+              "source": "populations[3].store_rows[0].used[0].source"
+            },
+            {
+              "amount": 88.370003,
+              "source": "populations[3].store_rows[0].used[1].source"
+            },
+            {
+              "amount": 23.440001,
+              "source": "populations[3].store_rows[0].used[2].source"
+            },
+            {
+              "amount": 80.07,
+              "source": "populations[3].store_rows[0].used[3].source"
+            }
+          ]
         },
         {
           "coming": 194,
@@ -34426,6 +34894,24 @@
           "group": "populations[3].store_rows[1].group",
           "hands": 79.589996,
           "leaving": 167,
+          "made": [
+            {
+              "amount": 79.639999,
+              "source": "populations[3].store_rows[1].made[0].source"
+            },
+            {
+              "amount": 100.080002,
+              "source": "populations[3].store_rows[1].made[1].source"
+            },
+            {
+              "amount": 34.82,
+              "source": "populations[3].store_rows[1].made[2].source"
+            },
+            {
+              "amount": 70.029999,
+              "source": "populations[3].store_rows[1].made[3].source"
+            }
+          ],
           "maker_band": 169,
           "making": 152,
           "net": 87.889999,
@@ -34436,7 +34922,25 @@
           "status": 153,
           "stock": 65.639999,
           "urgency": 110,
-          "use": 10.88
+          "use": 10.88,
+          "used": [
+            {
+              "amount": 106.870003,
+              "source": "populations[3].store_rows[1].used[0].source"
+            },
+            {
+              "amount": 13.66,
+              "source": "populations[3].store_rows[1].used[1].source"
+            },
+            {
+              "amount": 42.360001,
+              "source": "populations[3].store_rows[1].used[2].source"
+            },
+            {
+              "amount": 56.41,
+              "source": "populations[3].store_rows[1].used[3].source"
+            }
+          ]
         },
         {
           "coming": 73,
@@ -34452,6 +34956,24 @@
           "group": "populations[3].store_rows[2].group",
           "hands": 81.919998,
           "leaving": 74,
+          "made": [
+            {
+              "amount": 9.68,
+              "source": "populations[3].store_rows[2].made[0].source"
+            },
+            {
+              "amount": 104.470001,
+              "source": "populations[3].store_rows[2].made[1].source"
+            },
+            {
+              "amount": 11.87,
+              "source": "populations[3].store_rows[2].made[2].source"
+            },
+            {
+              "amount": 35.34,
+              "source": "populations[3].store_rows[2].made[3].source"
+            }
+          ],
           "maker_band": 10,
           "making": 35,
           "net": 65.379997,
@@ -34462,7 +34984,25 @@
           "status": 190,
           "stock": 103.790001,
           "urgency": 63,
-          "use": 43.990002
+          "use": 43.990002,
+          "used": [
+            {
+              "amount": 6.63,
+              "source": "populations[3].store_rows[2].used[0].source"
+            },
+            {
+              "amount": 53.02,
+              "source": "populations[3].store_rows[2].used[1].source"
+            },
+            {
+              "amount": 38.220001,
+              "source": "populations[3].store_rows[2].used[2].source"
+            },
+            {
+              "amount": 2.72,
+              "source": "populations[3].store_rows[2].used[3].source"
+            }
+          ]
         },
         {
           "coming": 88,
@@ -34478,6 +35018,24 @@
           "group": "populations[3].store_rows[3].group",
           "hands": 51.549999,
           "leaving": 13,
+          "made": [
+            {
+              "amount": 53.389999,
+              "source": "populations[3].store_rows[3].made[0].source"
+            },
+            {
+              "amount": 99.980003,
+              "source": "populations[3].store_rows[3].made[1].source"
+            },
+            {
+              "amount": 102.720001,
+              "source": "populations[3].store_rows[3].made[2].source"
+            },
+            {
+              "amount": 27.969999,
+              "source": "populations[3].store_rows[3].made[3].source"
+            }
+          ],
           "maker_band": 99,
           "making": 154,
           "net": 15.81,
@@ -34488,7 +35046,25 @@
           "status": 111,
           "stock": 1.86,
           "urgency": 168,
-          "use": 23.559999
+          "use": 23.559999,
+          "used": [
+            {
+              "amount": 93.309998,
+              "source": "populations[3].store_rows[3].used[0].source"
+            },
+            {
+              "amount": 64.279999,
+              "source": "populations[3].store_rows[3].used[1].source"
+            },
+            {
+              "amount": 72.419998,
+              "source": "populations[3].store_rows[3].used[2].source"
+            },
+            {
+              "amount": 26.110001,
+              "source": "populations[3].store_rows[3].used[3].source"
+            }
+          ]
         }
       ],
       "stores": {
@@ -35866,6 +36442,11 @@
       "turns": 82
     }
   ],
+  "stock_warning": {
+    "danger_turns": 79.529999,
+    "ring_turns": 58.57,
+    "warn_turns": 34.849998
+  },
   "tile_improvements": [
     {
       "branch": "tile_improvements[0].branch",

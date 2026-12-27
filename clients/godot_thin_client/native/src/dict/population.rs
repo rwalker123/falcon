@@ -672,6 +672,9 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
             // The shortage with the band's own bench left out (`short` is net of what that bench
             // finishes in the horizon); never below `short`.
             let _ = entry.insert("short_before_bench", i64::from(row.shortBeforeBench()));
+            // What makes and what uses the good each turn, by source (`[{source, amount}]`).
+            let _ = entry.insert("made", &good_flows_to_array(row.made()));
+            let _ = entry.insert("used", &good_flows_to_array(row.used()));
             store_rows.push(&entry.to_variant());
         }
     }
@@ -2848,6 +2851,20 @@ pub(crate) fn generations_to_array(
         let dict = generation_to_dict(state);
         let variant = dict.to_variant();
         array.push(&variant);
+    }
+    array
+}
+
+/// One stores row's `made` / `used` flows.
+fn good_flows_to_array(
+    flows: Option<Vector<'_, ForwardsUOffset<fb::GoodFlowState<'_>>>>,
+) -> VarArray {
+    let mut array = VarArray::new();
+    for flow in flows.into_iter().flatten() {
+        let mut entry = VarDictionary::new();
+        let _ = entry.insert("source", flow.source().unwrap_or(""));
+        let _ = entry.insert("amount", f64::from(flow.amount()));
+        array.push(&entry.to_variant());
     }
     array
 }
