@@ -229,6 +229,7 @@ func run(harness) -> void:
 
 	_controller().reset_world_state()
 	h._hud.update_band_alerts([])
+	h._hud.set_band_city_panel(null)
 	_panel.queue_free()
 	await h._settle()
 

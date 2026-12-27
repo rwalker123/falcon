@@ -7,17 +7,38 @@ name: Rust
 #
 # A change that touches only markdown skips this workflow entirely: no Rust code reads a `.md`
 # file. The one markdown check — the hub banner/blurb sync — lives in docs.yml for that reason.
+#
+# ⛔ A MERGE TO `main` DOES NOT RUN THIS. The PR already ran it, and a second full run per merge was
+# 40% of all Actions minutes. `main` runs it in three cases:
+#   - a release: `scripts/release_build.sh` and release.yml start it on the branch they published
+#     (`workflow_dispatch`; also `gh workflow run rust.yml`);
+#   - a merge that changes one of the files under `push: paths` below. Those are what the Rust cache
+#     key is made of, and PRs can restore only a cache saved on `main` (see pr-build). Without this
+#     run, every PR after a toolchain change (or a change to the CARGO*/RUST* variables here) would
+#     compile everything from scratch, and every PR after a dependency change would recompile the
+#     crates that changed. Any other merge has nothing to save: rust-cache skips the save when the
+#     key matches;
+#   - the 1st and 15th of each month (`schedule`), so `main` is never untested for long when
+#     releases are rare, and so a cache GitHub evicted (it drops one unused for 7 days) comes back.
 on:
+  schedule:
+  - cron: "17 9 1,15 * *"
+  workflow_dispatch:
   push:
     branches: [ "main" ]
-    paths-ignore: [ "**.md" ]
+    paths:
+    - "Cargo.lock"
+    - "**/Cargo.toml"
+    - "rust-toolchain.toml"
+    - ".cargo/**"
+    - ".github/workflows/rust.yml"
   pull_request:
     branches: [ "main" ]
     types: [ opened, synchronize, reopened, ready_for_review ]
     paths-ignore: [ "**.md" ]
 
-# A newer push to a PR supersedes its in-flight run. Runs on `main` each get their own group
-# (keyed by run id), so a merge's run is never cancelled by the next merge.
+# A newer push to a PR supersedes its in-flight run. Every other run gets its own group
+# (keyed by run id), so a release's or a merge's run is never cancelled by the next one.
 #
 # The PR group carries the DRAFT STATE as well as the number. review-pr pushes its fixes and
 # marks the PR ready seconds apart; the push's run was triggered while the PR was a draft and
@@ -30,21 +51,18 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  # ⛔ CI LINKS ~150 TEST BINARIES, AND `[profile.dev]` ASKS FOR FULL DEBUGINFO.
-  # `debuginfo=2` is the dominant term in both the on-disk size of those binaries and
-  # the memory `ld` needs to produce them, and the runner has neither to spare — the
-  # symptom is `error: linking with 'cc' failed` partway through the Build step, with
-  # every compile having succeeded. `line-tables-only` keeps backtraces pointing at
-  # real file:line, which is all CI reads them for; a developer's local build is
-  # untouched, because this is an override of the profile, not an edit to it.
-  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  # ⛔ DO NOT TURN DEBUG INFO ON HERE. CI inherits `debug = false` from `[profile.dev]` in
+  # Cargo.toml. It links ~150 test binaries, and debug info adds heavily to both their
+  # size on disk and the memory `ld` needs to produce them. The runner has neither to spare: with
+  # full debug info the symptom is `error: linking with 'cc' failed` partway through the Build
+  # step, with every compile having succeeded. A panic message carries its file:line without it.
 
 jobs:
   # ⛔ A PR THAT CHANGES NO RUST-VISIBLE FILE SKIPS THE RUST JOBS. About one PR in five touches only
   # Godot scripts, scenes and docs, and no Rust test can catch a change there — yet each ran the
   # full ~30-minute build and test. `scripts/rust_ci_needed.sh` decides from the PR's changed files;
   # it keeps a client file that Rust code names (several tests check GDScript against the sim) on
-  # the Rust side, and it fails toward running. `main` is never gated: every merge runs everything.
+  # the Rust side, and it fails toward running. Only PRs are gated: a run on `main` runs everything.
   changes:
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
@@ -99,8 +117,9 @@ jobs:
     # ⛔ THE SHARED KEY IS WHAT LETS A PR START WARM. A PR run may restore caches saved on
     # `main`, but only under the same key — and rust-cache's default key is the job id. No run on
     # `main` is a `pr-build`, so with the default every PR found "No cache found" and compiled all
-    # ~500 dependencies from scratch. `stable` is push-build's key: main saves it after every
-    # merge, and the PR reads it. A PR does not save (`save-if`): its cache would be readable only
+    # ~500 dependencies from scratch. `stable` is push-build's key: main saves it whenever
+    # the key changes or the cache is gone (`on:` above), and the PR reads it.
+    # A PR does not save (`save-if`): its cache would be readable only
     # by itself and would count against the repo's cache quota, evicting main's.
     - name: Cache Rust dependencies
       uses: Swatinem/rust-cache@v2
@@ -153,10 +172,10 @@ jobs:
   # (`.claude/rules/core_sim/ai-driver.md` → "The bench"). It runs the shipped seats only.
   ai-bench:
     needs: changes
-    # On `main` the `changes` job is skipped, and `always()` lets this job run anyway; on a PR it
+    # Outside a PR the `changes` job is skipped, and `always()` lets this job run anyway; on a PR it
     # runs only when `changes` says the PR needs Rust CI.
     if: >-
-      always() && (github.event_name == 'push' ||
+      always() && (github.event_name != 'pull_request' ||
         (needs.changes.result == 'success' && needs.changes.outputs.rust == 'true'))
     runs-on: ubuntu-latest
     steps:
@@ -194,8 +213,10 @@ jobs:
           --out "$RUNNER_TEMP/bench" \
           --check sim_ai/bench/baselines.json
 
+  # The full build outside a PR: a release, the schedule, or a merge that changes the cache key
+  # (see `on:`).
   push-build:
-    if: github.event_name == 'push'
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
 
     steps:
@@ -227,6 +248,10 @@ jobs:
     - name: Install the pinned Rust toolchain
       # The version and components come from rust-toolchain.toml.
       run: rustup toolchain install
+    # ⛔ A FAILED RUN SAVES NO CACHE, AND THE NEXT MERGE DOES NOT RETRY IT. After fixing `main`, run
+    # `gh workflow run rust.yml`, or PRs keep starting without the new cache. Do not set
+    # `cache-on-failure` instead: a run that fails early would save a partial cache under the final
+    # key, and rust-cache never replaces a cache whose key matches.
     - name: Cache Rust dependencies
       uses: Swatinem/rust-cache@v2
       with:

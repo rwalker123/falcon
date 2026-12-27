@@ -44,6 +44,7 @@ wrapped `##` section instead. Follow the shape the file already uses.
 | `interface-scale.md` | The Options interface-scale slider: the UI scales, the map counter-scales to hold still | `ui_scaler.gd`, `ClientSettings.gd`, `MenuShell.gd`, `MapView.gd` |
 | `keyboard-arbiter.md` | Who owns the keyboard: the registry of every gameplay key, the three-owner arbiter, exact matching, and the focus release it depends on | `KeyboardArbiter.gd`, `TextEntryFocus.gd`, `MapView.gd`, `Main.gd`, `MenuShell.gd` |
 | `map-markers.md` | The layered hex-icon stack UX | `BandMarkerRenderer.gd`, `SecondaryMarkerRenderer.gd` |
+| `living-land.md` | What a hex holds drawn into the hex instead of as icons: plants, animals, wood, stone, fields, pens and camps, and the one question that decides icon or land | `LivingLandLayer.gd`, `LivingLandMarks.gd`, `native/src/living_land/**`, `assets/living_land/**` |
 | `roads.md` | The roads in the ground: the rung ladder painted INTO the terrain composite, the tile card's road readout, the `roadwork` pool | `hud_route_vocab.gd`, `terrain_blend.gdshader`, `TerrainRenderer.gd`, `dict/routes.rs` |
 | `extraction-workings.md` | The workings on the ground: the tile card's per-material rows, the two compose sheets, the deposit ladder, the Work tab's GROUNDWORK site rows | `hud_deposit_vocab.gd`, `dict/deposits.rs`, `ui_preview/chapters/workings.gd` |
 | `band-orders.md` | The chief's standing orders: the Work tab's orders group, the stone / wood / Food / Fodder sheets, the hunt and gather sheets' chief strips, and the `band_order` command | `BandOrdersController.gd`, `BandOrdersView.gd`, `BandOrdersSheets.gd`, `hud_orders_vocab.gd` |
@@ -66,7 +67,8 @@ wrapped `##` section instead. Follow the shape the file already uses.
 | `harness-map-probes.md` | `map_preview` marker states, `blend_probe` edge blending | `map_preview.gd`, `blend_probe.gd` |
 | `harness-menu-workbench.md` | `MenuShell`, the workbench, the shell budget gate | `menu_preview.gd`, `workbench_*.gd` |
 | `harness-headless-guards.md` | The `--headless` decode/field/alias guards | `decode_guard.gd` + the five other `tools/*_guard.gd`/`.tscn` pairs it lists (NOT `command_guard.gd` — that is `harness-band-panel.md`) |
-| `harness-live-seat.md` | `live_seat_probe` — the ONE harness that needs a running server: the seated link, one faction-bearing command, one turn | `live_seat_probe.gd`, `live_seat_probe.tscn` |
+| `harness-live-seat.md` | `live_seat_probe` — the ONE test harness that needs a running server: the seated link, one faction-bearing command, one turn | `live_seat_probe.gd`, `live_seat_probe.tscn` |
+| `harness-site-shots.md` | `site_shots` — retakes the website's two game screenshots from a live server | `site_shots.gd`, `site_shots.tscn`, `scripts/site/refresh_shots.sh` |
 | `turn-profiling.md` | Where an applied snapshot's time goes (the client costs ~10× the sim), the `TurnProfile` contract and its flag | `TurnProfile.gd`, `Main.gd`, `SnapshotLoader.gd`, `MapView.gd`, `bridge/decoder.rs` |
 | `native-extension.md` | The GDExtension module map | `native/src/**` |
 | `scripting-capability.md` | The scripting capability model | `src/scripts/scripting/**` |

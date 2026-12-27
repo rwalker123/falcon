@@ -206,7 +206,7 @@ new world builds and the `herd_engage_rate` seam the hunt reads. `mobility` (pro
 staged for the mobility score's `smoothing`, both `weights` and `references.hexes_per_turn` (#800);
 `tests/mobility_override_takes_effect.rs` pins it the same way. `leadership` (proto
 `CONFIG_OVERRIDE_KIND_LEADERSHIP = 11`, env `LEADERSHIP_CONFIG_PATH`, `LeadershipConfig::from_json_str`)
-is staged for the practice threshold and the four per-source quanta (#859). `turn_pipeline` (proto
+is staged for the practice threshold and the five per-source quanta (#859). `turn_pipeline` (proto
 `CONFIG_OVERRIDE_KIND_TURN_PIPELINE = 12`, env `TURN_PIPELINE_CONFIG_PATH`, `TurnPipelineConfig::from_json_str`)
 is staged for `population.attrition_morale_tolerance` and `population.fresh_water_morale_bonus`;
 `tests/turn_pipeline_override_takes_effect.rs` pins it. A `new_game` rebuild re-reads it through

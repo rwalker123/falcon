@@ -28,7 +28,7 @@ Low morale breeds discontent. Discontented people work less, build up grievances
 
 ## Leaders
 
-A band that keeps doing hard things together earns a leader, either a **chief** or an **elders' council**, after 10 points of practice. Practice comes from finished improvements (Cultivate, Sow, Tame, Corral), from splitting bands, from following herds, and from reaching new settlement stages. The Band tab shows progress toward a leader (for example *7 / 10*).
+A band that keeps doing hard things together earns a leader, either a **chief** or an **elders' council**, after 10 points of practice. Practice comes from finished improvements (Cultivate, Sow, Tame, Corral), from splitting bands, from following herds, from reaching new settlement stages, and, once, from joining a tribe (5 points for a band with no leader yet). The Band tab shows progress toward a leader (for example *7 / 10*).
 
 A leader can run only so many people well; the panel shows the reach (for example *Runs 150 of 170 people well*).
 

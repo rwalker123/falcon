@@ -87,7 +87,7 @@ const BANK_TIP_TRIBE := "Earned by the works this tribe orders"
 const BANK_TIP_CITY := "Earned by the works this city orders"
 const BANK_TIP_MILITARY := "Earned when this band’s militia or war parties fight"
 ## One word per source, in `HudFormat.CHIEF_SOURCE_KEYS` order.
-const BANK_SOURCE_WORDS := ["builds", "splits", "herding", "settling"]
+const BANK_SOURCE_WORDS := ["builds", "splits", "herding", "settling", "tribe"]
 const BANK_KEY_FORMAT := "%s %d"
 const BANK_KEY_SEPARATOR := " · "
 

@@ -214,7 +214,7 @@ const SIM_STATE_RESOURCES: [&str; 74] = [
     // deposits. A load publishes its first frame with no turn in between, so it rides `SimState`
     // (`readings` and `on_books`; the within-turn `touched` scratch restores empty).
     "FactionBooks",
-    // **The logistics state (#1075)**: answer-for-me, the snoozed asks and the queued moves steer later
+    // **The logistics state (#1075)**: the snoozed asks and the queued moves steer later
     // turns; the open asks are re-derived every pass but published, so the first frame after a load
     // needs them. All Entity-free (bands are named by `BandId`).
     "LogisticsState",

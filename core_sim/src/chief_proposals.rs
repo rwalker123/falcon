@@ -1,6 +1,6 @@
 //! **A CHIEF PROPOSES A BUILD; THE PLAYER APPROVES IT.** The chief never declares one himself.
 //!
-//! Whenever a band has a leader and idle hands (`BandWorkforce::idle() > 0`), [`refresh_proposals`]
+//! Whenever a band has a leader and free hands (`BandWorkforce::idle()`, or crafters making only spares), [`refresh_proposals`]
 //! offers **one** build: the best of every build the band could declare right now, judged by the
 //! existing gates ([`crate::build_gates`], the very functions `build <verb>` runs), ranked food-first
 //! (a build that adds or saves food, most food first - storage's figure is the band's `storageSaves`
@@ -879,8 +879,14 @@ fn rank(candidates: &mut [Candidate]) {
     });
 }
 
-/// "3 idle hands" / "3 hands idle 4 turns" / "3 hands wasted for 9 turns".
-fn hands_phrase(escalation: u32, idle: u32, idle_turns: u32) -> String {
+/// "3 idle hands" / "3 hands idle 4 turns" / "3 hands wasted for 9 turns", or "3 spare hands" where
+/// nobody is idle and the free hands are the ones making spares ([`BandBench::spare_crew_total`]):
+/// those are free to take the build, but they are not wasted.
+fn hands_phrase(escalation: u32, idle: u32, idle_turns: u32, spare_crafters: u32) -> String {
+    if idle == 0 {
+        let hands = if spare_crafters == 1 { "hand" } else { "hands" };
+        return format!("{spare_crafters} spare {hands}");
+    }
     let hands = if idle == 1 { "hand" } else { "hands" };
     let turns = if idle_turns == 1 { "turn" } else { "turns" };
     match escalation {
@@ -974,6 +980,7 @@ fn resolve(
     trigger: &str,
     idle: u32,
     idle_turns: u32,
+    spare_crafters: u32,
     escalation: u32,
     low_yield: u32,
     retires: &[String],
@@ -1007,7 +1014,7 @@ fn resolve(
     } else if trigger == TRIGGER_SPOILING {
         SPOILING_LEAD.to_string()
     } else {
-        hands_phrase(escalation, idle, idle_turns)
+        hands_phrase(escalation, idle, idle_turns, spare_crafters)
     };
     let mut text = format!(
         "{} \u{b7} {} {verb}: {}",
@@ -1122,24 +1129,24 @@ pub fn refresh_proposals(world: &mut World, advance: bool) {
         book.bands
             .retain(|id, _| bands.iter().any(|band| band.id == *id));
         for view in &bands {
-            let (idle, led, keeper, falling, low_yield) = {
+            let (idle, spare_crafters, led, keeper, falling, low_yield) = {
                 let (Some(cohort), Some(allocation)) = (
                     world.get::<PopulationCohort>(view.entity),
                     world.get::<LaborAllocation>(view.entity),
                 ) else {
                     continue;
                 };
-                let workforce = BandWorkforce::resolve(
-                    Some(cohort),
-                    Some(allocation),
-                    world.get::<BandBench>(view.entity),
-                );
+                let bench = world.get::<BandBench>(view.entity);
+                let workforce = BandWorkforce::resolve(Some(cohort), Some(allocation), bench);
+                // Crafters making only spares are free for a build the moment one is offered.
+                let spare_crafters = bench.map_or(0, BandBench::spare_crew_total);
                 let name = world
                     .get::<BandName>(view.entity)
                     .map_or_else(|| format!("Band {}", view.id.0), |name| name.0.clone());
                 let keeper = Keeper::of(world.get::<BandLeadership>(view.entity), &name);
                 (
                     workforce.idle(),
+                    spare_crafters,
                     keeper.is_some(),
                     keeper,
                     crate::food_orders::food_order_is_falling(
@@ -1192,7 +1199,7 @@ pub fn refresh_proposals(world: &mut World, advance: bool) {
                     }
                 }
             }
-            // **Two triggers**: idle hands, or the food order reading Falling (the one judgement
+            // **Two triggers**: idle hands (crafters making only spares count as free), or the food order reading Falling (the one judgement
             // leadership and the wire's order line use). When both hold the idle wording wins; a
             // Falling-only proposal offers only builds that add food.
             // **A third trigger**: hands working for almost nothing on the chief's food rows, with no
@@ -1200,7 +1207,7 @@ pub fn refresh_proposals(world: &mut World, advance: bool) {
             // **A fourth trigger**: food rotting that a storage build would save, with no other trigger
             // holding. It offers storage builds only (a band or tile build whose figure is a
             // `storageSaves` row), so a busy, fed band still hears that its meat is rotting.
-            let idle_trigger = idle > 0;
+            let idle_trigger = idle + spare_crafters > 0;
             let low_yield_trigger = !idle_trigger && !falling && low_yield > 0;
             let spoiling_trigger = led
                 && !idle_trigger
@@ -1269,6 +1276,7 @@ pub fn refresh_proposals(world: &mut World, advance: bool) {
                     trigger,
                     idle,
                     state.idle_turns,
+                    spare_crafters,
                     escalation,
                     low_yield,
                     &state.retires,

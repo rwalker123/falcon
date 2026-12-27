@@ -107,12 +107,10 @@ const PAYLOAD_CARRY := "carry"
 ## The line saying this band's last order was REFUSED, already composed — or `""`, which draws nothing.
 ## The controller owns when it shows and when it clears; the panel only puts it under the band's head.
 const PAYLOAD_REFUSAL := "refusal"
-## `{enabled, tooltip, note}` for the "Outfit for my work" button: whether it can act, why not when it
-## cannot, and the amber note naming the cap that stopped a want (`""` for none).
+## `{enabled, tooltip}` for the "Outfit for my work" button: whether it can act, and why not when it cannot.
 const PAYLOAD_OUTFIT := "outfit"
 const OUTFIT_ENABLED := "enabled"
 const OUTFIT_TOOLTIP := "tooltip"
-const OUTFIT_NOTE := "note"
 const BUDGET_SPENT := "spent"
 const BUDGET_TOTAL := "total"
 const CARRY_KIT_LOAD := "kit_load"
@@ -552,7 +550,6 @@ func _build_kits_column(payload: Dictionary) -> Control:
 		col.add_child(_caption(HudLoadoutVocab.EMPTY_NOTICE, HudStyle.INK_FAINT,
 			HudLoadoutVocab.ROW_NOTE_FONT_SIZE, true))
 		return col
-	_build_outfit_note(String(outfit.get(OUTFIT_NOTE, "")), col)
 	var is_take := bool(payload.get(PAYLOAD_IS_TAKE, false)) and not _parent_name().is_empty()
 	if is_take:
 		col.add_child(_take_legend(String(payload.get(PAYLOAD_SUBJECT_NAME, ""))))
@@ -583,22 +580,6 @@ func _outfit_button(outfit: Dictionary) -> Control:
 	HudStyle.apply_button(button, "ghost")
 	button.pressed.connect(func() -> void: outfit_requested.emit())
 	return button
-
-## ⛔ **THE AMBER NOTE — which cap stopped a want** — a triangle and one sentence at the top of the
-## kits column, drawn only when the controller handed one over.
-func _build_outfit_note(note: String, col: VBoxContainer) -> void:
-	if note.is_empty():
-		return
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", HudLoadoutVocab.NOTE_SEPARATION)
-	var icon := SymbolSprites.warn_rect(HudLoadoutVocab.NOTE_ICON_PX, HudStyle.WARN)
-	if icon != null:
-		row.add_child(icon)
-	var line := _caption(note, HudStyle.WARN, HudLoadoutVocab.NOTE_FONT_SIZE, true)
-	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	line.set_meta(HudLoadoutVocab.OUTFIT_SHORT_META, true)
-	row.add_child(line)
-	col.add_child(row)
 
 ## The key above a take's kit rows: light is what the splinter takes, dark what the home band keeps.
 func _take_legend(subject_name: String) -> Control:

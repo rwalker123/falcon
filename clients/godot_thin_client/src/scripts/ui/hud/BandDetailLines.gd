@@ -390,6 +390,10 @@ func unit_summary_lines(unit_data: Dictionary, terrain_label: String,
             _disclosures.register(HudDisclosureVocab.DETAIL_ROW_FODDER,
                 HudDisclosureVocab.BREAKDOWN_KIND_FODDER, unit_data,
                 _disclosures.fodder_breakdown_lines(unit_data), fodder_issues)
+            if HudStoresVocab.fodder_only_helps_growth(unit_data):
+                context.row_tooltips[HudDisclosureVocab.DETAIL_ROW_FODDER] = HudStoresVocab.helps_growth_sentence(unit_data)
+                _disclosures.set_popover_tooltip(HudDisclosureVocab.BREAKDOWN_KIND_FODDER, unit_data,
+                    HudStoresVocab.helps_growth_sentence(unit_data))
         else:
             # **NO DISCLOSURE IS REGISTERED HERE**, deliberately: there is no flow to put behind a
             # caret, so the row renders as a plain dim key with no clickable run at all. It does
@@ -736,6 +740,10 @@ func _shipment_cargo_clause(unit_data: Dictionary) -> String:
 func _band_fodder_line(unit_data: Dictionary, ctx: DetailFormat.Context) -> String:
     var turns := float(unit_data.get("turns_of_fodder", BandFoodStatus.UNLIMITED_TURNS))
     ctx.fodder_turns = turns
+    if HudStoresVocab.fodder_only_helps_growth(unit_data):
+        # The true stock stays; the runway gives way to the Stores word, in quiet ink (`DetailFormat._value_hex`).
+        return BAND_FODDER_ROW_FORMAT % [
+            SourceForecast.format_fodder(DetailFormat.band_fodder_store(unit_data)), HudStoresVocab.STATUS_HELPS_GROWTH_TEXT]
     # An unlimited runway over a bill of nothing is a store no herd draws on: no tamed or penned herd
     # the band keeps eats fodder. (An unlimited runway under a bill is a store that out-grows its herds.)
     var eaten := float(unit_data.get("fodder_need", 0.0)) >= SourceForecast.FODDER_FLOW_MIN

@@ -462,6 +462,8 @@ fn the_per_source_fields_sum_to_the_practice_on_the_encoded_row() {
         from_splits: 1.5,
         from_herd: 2.0,
         from_stages: 0.5,
+        from_tribe: 4.0,
+        tribe_paid: true,
         stages_paid: NO_STAGE_CREDIT,
         ..BandLeadership::default()
     });
@@ -489,9 +491,11 @@ fn the_per_source_fields_sum_to_the_practice_on_the_encoded_row() {
         row.leadershipFromBuilds()
             + row.leadershipFromSplits()
             + row.leadershipFromHerd()
-            + row.leadershipFromStages(),
+            + row.leadershipFromStages()
+            + row.leadershipFromTribe(),
         row.leadershipPractice()
     );
-    assert_eq!(row.leadershipPractice(), 7.0);
+    assert_eq!(row.leadershipFromTribe(), 4.0);
+    assert_eq!(row.leadershipPractice(), 11.0);
     assert_eq!(row.leadershipThreshold(), threshold(&app) as f32);
 }

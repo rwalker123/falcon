@@ -255,6 +255,9 @@ pub struct StaffRowInput<'a> {
     /// kit is the bench tool (one unit arms one crafter) and a bare hand works only where the
     /// material has a `hand_working` rate.
     pub is_bench: bool,
+    /// **A BENCH ORDER ONLY SPARE HANDS MAY WORK** ([`crate::components::BenchOrder::is_spare_hands_only`]): dealt after every
+    /// other site, from the hands left over, never ahead of one.
+    pub spare_hands_only: bool,
     /// A build whose rung asks for no tool: every builder counts as kitted.
     pub kitless: bool,
     /// The tile the row's or build's hands stand on, when it is tile-bound.
@@ -692,6 +695,7 @@ fn scout_arming_input(plan: &ScoutPlan) -> StaffRowInput<'static> {
         distance: NOBODY,
         is_build: false,
         is_bench: false,
+        spare_hands_only: false,
         kitless: false,
         tile: None,
         food_keep_up: false,
@@ -1085,8 +1089,8 @@ enum Inputs {
 impl Inputs {
     fn deals(self, row: &StaffRowInput<'_>) -> bool {
         match self {
-            Inputs::Every => true,
-            Inputs::AllButBuilds => !is_a_build(row),
+            Inputs::Every => !row.spare_hands_only,
+            Inputs::AllButBuilds => !is_a_build(row) && !row.spare_hands_only,
             Inputs::BuildsOnly => is_a_build(row),
         }
     }
@@ -1589,6 +1593,13 @@ fn staff_passes_counted(
                 *needed[i].get_or_insert_with(|| useful_heads(row, kitted).saturating_sub(kept[i]));
             ledger.deal_head(i, kitted + ledger.out[i].bare < useful, HeadKind::Bare)
         });
+    }
+    // ## Last: the bench orders only spare hands may work, from what every pass left. Their crew stays
+    // out of every pass above, so a Low neighbour's or spare order never opens ahead of a Normal row.
+    if inputs != Inputs::BuildsOnly {
+        for i in (0..rows.len()).filter(|&i| rows[i].is_bench && rows[i].spare_hands_only) {
+            while deal_bench_head(rows, &mut ledger, shelf, i) {}
+        }
     }
     // The published reach and useful crews state the crew actually dealt: bare hands past the
     // basket supply are less effective than the kit the targets were struck at, so the row can
@@ -2226,6 +2237,7 @@ pub fn staff_rows<'a>(
             crew: crate::components::BenchCrew::default(),
             cap: 0,
             priority: world.bench.orders[order].priority,
+            spare_hands_only: world.bench.orders[order].spare_hands_only,
         })
         .collect();
     for (offset, &order) in inputs.bench_orders.iter().enumerate() {
@@ -2306,6 +2318,15 @@ fn trim_one_hand(
     levied: &crate::tribe_levy::LeviedBuilds,
     staffed: &mut StaffedBand,
 ) -> bool {
+    // A crew at a spare-only order goes first: it was dealt from the hands nothing else wanted.
+    if let Some(spare) = staffed
+        .bench
+        .iter()
+        .position(|order| order.spare_hands_only && order.crew.total() > NOBODY)
+    {
+        take_one_bench_hand(&mut staffed.bench[spare].crew);
+        return true;
+    }
     let standing = |target: &LaborTarget| -> u32 {
         allocation
             .assignments
@@ -2689,6 +2710,7 @@ fn build_staff_inputs<'a>(
             distance: NOBODY,
             is_build: false,
             is_bench: false,
+            spare_hands_only: false,
             kitless: false,
             tile: crate::systems::party_source_position(&target, sources.herds),
             food_keep_up: allocation.keeps_food_up(&target),
@@ -2815,6 +2837,7 @@ fn bench_inputs<'a>(world: &StaffingWorld<'a>, rows: &mut Vec<StaffRowInput<'a>>
             distance: NOBODY,
             is_build: false,
             is_bench: true,
+            spare_hands_only: plan.spare_hands_only,
             whole_hands: false,
             sustained: None,
             food_per_take: NO_FOOD,
@@ -2943,6 +2966,7 @@ fn build_inputs<'a>(
             distance,
             is_build: true,
             is_bench: false,
+            spare_hands_only: false,
             kitless: toe.tools().is_empty(),
             tile,
             food_keep_up: false,
@@ -3430,6 +3454,7 @@ pub(crate) fn probe_source(
         distance: NOBODY,
         is_build: false,
         is_bench: false,
+        spare_hands_only: false,
         kitless: false,
         tile: None,
         food_keep_up: false,
@@ -3951,6 +3976,7 @@ mod tests {
             distance: 0,
             is_build: false,
             is_bench: false,
+            spare_hands_only: false,
             kitless: false,
             tile: None,
             food_keep_up: false,
@@ -4329,6 +4355,7 @@ mod tests {
             distance: 0,
             is_build: true,
             is_bench: false,
+            spare_hands_only: false,
             kitless: true,
             tile,
             food_keep_up: false,
@@ -4359,6 +4386,47 @@ mod tests {
             .map(|item| (Arc::<str>::from(item), 1))
             .collect();
         row
+    }
+
+    /// **A SPARE-ONLY ORDER IS DEALT AFTER EVERYTHING ELSE**: a Low neighbour's order would otherwise
+    /// open ahead of a Normal row's reach. It takes only the hands the rows leave, and with no such
+    /// order the result is the ordinary deal's.
+    #[test]
+    fn a_spare_only_order_takes_only_the_hands_the_rows_leave() {
+        let order = |spare: bool| {
+            let mut row = a_bench_order(SourcePriority::Low, 3, None);
+            row.spare_hands_only = spare;
+            row
+        };
+        let rows = |spare| {
+            vec![
+                linear_row(
+                    SourcePriority::Normal,
+                    None,
+                    0,
+                    8.0,
+                    24.0,
+                    4.0,
+                    1.0,
+                    spears(),
+                ),
+                order(spare),
+            ]
+        };
+        let ordinary = staff_band(&rows(false), 5, &mut shelf(5));
+        assert_eq!(
+            (ordinary[0].total(), ordinary[1].total()),
+            (4, 1),
+            "liveness: a Low order opens in pass 2, a hand off the row"
+        );
+        let spare = staff_band(&rows(true), 5, &mut shelf(5));
+        assert_eq!(
+            (spare[0].total(), spare[1].total()),
+            (5, 0),
+            "the row takes the hands first; a spare-only order opens nothing"
+        );
+        let idle = staff_band(&rows(true), 30, &mut shelf(5));
+        assert_eq!(idle[1].total(), 3, "it is crewed from what is left over");
     }
 
     /// **ONLY A HIGH ORDER'S FIRST CRAFTER JOINS PASS ONE**: it goes ahead of the hold crews, so a

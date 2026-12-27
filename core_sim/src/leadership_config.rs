@@ -40,6 +40,9 @@ pub struct LeadershipConfig {
     pub practice_per_herd_hex: f64,
     /// Practice added the first time a band reaches each settlement stage above the first.
     pub practice_per_stage_reached: f64,
+    /// Practice added once ever when a band with no leader becomes a member of a tribe. `0` switches
+    /// it off.
+    pub practice_per_tribe_joined: f64,
     /// Weight of the shared-origin input in a pair's points rate (`crate::tribe`).
     pub tribe_weight_origin: f64,
     /// Weight of the culture-likeness input.
@@ -145,7 +148,7 @@ impl LeadershipConfig {
                 return Err(format!("{name} must be finite and > 0, got {value}"));
             }
         }
-        // A weight may be zero (an input switched off) but never negative or non-finite.
+        // A weight, or the tribe credit, may be zero (an input switched off) but never negative or non-finite.
         for (name, value) in [
             ("tribe_weight_origin", self.tribe_weight_origin),
             ("tribe_weight_likeness", self.tribe_weight_likeness),
@@ -154,6 +157,7 @@ impl LeadershipConfig {
             ("tribe_weight_acting", self.tribe_weight_acting),
             ("tribe_weight_monument", self.tribe_weight_monument),
             ("tribe_weight_settlement", self.tribe_weight_settlement),
+            ("practice_per_tribe_joined", self.practice_per_tribe_joined),
         ] {
             if !(value.is_finite() && value >= 0.0) {
                 return Err(format!("{name} must be finite and >= 0, got {value}"));
@@ -321,6 +325,7 @@ mod tests {
             config.practice_per_split,
             config.practice_per_herd_hex,
             config.practice_per_stage_reached,
+            config.practice_per_tribe_joined,
             config.tribe_weight_origin,
             config.tribe_weight_likeness,
             config.tribe_weight_tie,

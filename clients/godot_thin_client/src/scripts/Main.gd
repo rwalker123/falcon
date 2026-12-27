@@ -2927,7 +2927,7 @@ static func format_leader_command(payload: Dictionary) -> Dictionary:
 
 ## **THE LOGISTICS VERBS** (L1, #1075), one payload shape: `{verb, faction, ...}` --
 ## `supply_move <f> <from> <to> <good> <amount>`, `supply_fill <f> <to> [<good>]`, `supply_not_now <f> <asker> <good>`,
-## `supply_answer_for_me <f> on|off`, `band_goal <f> <band> <good> <value>`. Declines on an unknown verb, a missing id or a
+## `band_goal <f> <band> <good> <value>`. Declines on an unknown verb, a missing id or a
 ## non-positive move rather than guessing.
 static func format_supply_command(payload: Dictionary) -> Dictionary:
     var faction := int(payload.get("faction", HudConst.PLAYER_FACTION_ID))
@@ -2937,22 +2937,20 @@ static func format_supply_command(payload: Dictionary) -> Dictionary:
             var amount := int(payload.get("amount", 0))
             if good == "" or amount <= 0 or not payload.has("from") or not payload.has("to"):
                 return {}
-            return {"line": "supply_move %d %d %d %s %d" % [faction, int(payload["from"]), int(payload["to"]), good, amount]}
+            return {"line": "supply_move %d %d %d %s %d" % [faction, int(payload["from"]), int(payload["to"]), good, amount], "message": HudStoresVocab.supply_message(payload)}
         "supply_fill":
             if not payload.has("to"):
                 return {}
             var tail := (" " + good) if good != "" else ""
-            return {"line": "supply_fill %d %d%s" % [faction, int(payload["to"]), tail]}
+            return {"line": "supply_fill %d %d%s" % [faction, int(payload["to"]), tail], "message": HudStoresVocab.supply_message(payload)}
         "supply_not_now":
             if good == "" or not payload.has("asker"):
                 return {}
-            return {"line": "supply_not_now %d %d %s" % [faction, int(payload["asker"]), good]}
-        "supply_answer_for_me":
-            return {"line": "supply_answer_for_me %d %s" % [faction, "on" if bool(payload.get("on", false)) else "off"]}
+            return {"line": "supply_not_now %d %d %s" % [faction, int(payload["asker"]), good], "message": HudStoresVocab.supply_message(payload)}
         "band_goal":
             if good == "" or not payload.has("band") or not payload.has("value"):
                 return {}
-            return {"line": "band_goal %d %d %s %d" % [faction, int(payload["band"]), good, maxi(int(payload["value"]), 0)]}
+            return {"line": "band_goal %d %d %s %d" % [faction, int(payload["band"]), good, maxi(int(payload["value"]), 0)], "message": HudStoresVocab.supply_message(payload)}
     return {}
 
 ## **`warrior_settings <faction> <band> [defence=<0..1>] [militia=<n>] [pursue=on|off] [front=strike_hard|wear_down]`** --

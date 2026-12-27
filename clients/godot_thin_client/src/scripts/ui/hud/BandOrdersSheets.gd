@@ -13,6 +13,7 @@ const META_NEXT_BOX := &"band_order_next_box"
 const META_RELEASE := &"band_order_release"
 const META_CLAIM := &"band_order_claim"
 const META_OFFER := &"band_order_offer"
+const META_STATE_LINE := &"band_order_sheet_state"
 const META_ROW_STRIP := &"band_order_row_strip"
 const META_ORDER_LINK := &"band_order_link"
 const META_PEN_BAR := &"band_order_pen_bar"
@@ -92,6 +93,23 @@ static func offer_strip(band: Dictionary, sentence: String, button: Button, stac
     row.add_child(button)
     strip.add_child(row)
     return strip
+
+## **WHAT THE ORDER IS DOING, AND WHAT HOLDS IT UP**: the Work tab's state line (`HudOrdersVocab.state_of`, judged against the
+## Stores goal as the tab does), its tone's ink, and its `tip` on hover. Words are the vocab's only. Nothing for an order the player
+## crews (the chief is not working it) or a state with no words. Added right under the chief's box on every order sheet.
+static func add_state_line(target: VBoxContainer, ctx: Dictionary, order: Dictionary) -> void:
+    if not HudOrdersVocab.is_chief_owned(order):
+        return
+    var band: Dictionary = ctx["band"]
+    var state := HudOrdersVocab.state_of(HudOrdersVocab.with_goal(band, order), ctx.get("item_names", {}) as Dictionary)
+    var words := String(state.get("text", ""))
+    if words == "":
+        return
+    var label := BandOrdersView.text(words, HudOrdersVocab.STATE_FONT_SIZE, HudOrdersVocab.tone_color(state["tone"]), true)
+    label.tooltip_text = String(state.get("tip", ""))
+    label.mouse_filter = Control.MOUSE_FILTER_STOP
+    label.set_meta(META_STATE_LINE, words)
+    target.add_child(label)
 
 ## `<Leader> could keep stone on hand for you. [Hand it to Orrin]` -- on a material sheet the player runs.
 static func material_offer(ctx: Dictionary, material: String) -> Control:
@@ -270,6 +288,7 @@ static func build_material_chief(target: VBoxContainer, ctx: Dictionary, order: 
     var orders: BandOrdersController = ctx["orders"]
     target.add_child(chief_box(band, HudOrdersVocab.CHIEF_KEEPS_MATERIAL_FORMAT % [
         HudOrdersVocab.who_verb(band, "keeps"), material]))
+    add_state_line(target, ctx, order)
     var priority := String(order.get("priority", HudOrdersVocab.PRIORITY_NORMAL))
     var current_target := int(order.get("target", 0))
     priority_block(target, order, func(level: String) -> void:
@@ -385,6 +404,7 @@ static func build_order_sheet(target: VBoxContainer, ctx: Dictionary, order: Dic
     var who := HudOrdersVocab.who(band)
     target.add_child(chief_box(band, (HudOrdersVocab.CHIEF_KEEPS_FOOD_FORMAT if is_food \
         else HudOrdersVocab.CHIEF_KEEPS_FODDER_FORMAT) % HudOrdersVocab.who_verb(band, "keeps")))
+    add_state_line(target, ctx, order)
     var draw := float(order.get("draw", 0.0))
     if is_food:
         target.add_child(HudWidgets.alloc_hint_label(HudOrdersVocab.FOOD_EATS_FORMAT % [

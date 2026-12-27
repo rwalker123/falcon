@@ -10,7 +10,25 @@
 | C | Fit the whole map |
 | Click the minimap | Jump there |
 
-The zoom rail beside the minimap has **＋** and **－** buttons, the current zoom (for example *1.0×*) and **▣** to fit the map. Pan and zoom speed are set in **Options**.
+The zoom rail beside the minimap has **＋** and **－** buttons, the current zoom (for example *1.0×*) and **▣** to fit the map. Pan and zoom speed, and what a swipe does, are set in **Options**.
+
+## What the land shows
+
+What a hex holds is drawn on the hex itself: the plants that grow there, herds grazing, woods, rock, and your camps.
+
+- **Food plants** look like what they are. A patch thins out as it is used up, and cut stubs mark what was taken.
+- **Tended ground** shows garden beds. **A farm** covers its hex in rows of its crop.
+- **A tamed herd** has worn ground and a herder. **A penned herd** stands on grass with a fence round all the land the pen covers.
+- **Wood and stone** show as trees and rock. Felling leaves stumps and logs, and a quarry cuts into the rock. Badlands, plateaus and mountains are stone all over, so their hexes stay mostly bare until you put people to work there.
+- **Camps** grow from tents to huts, a village, a town and a city.
+- **A sacred site** has a cairn with offerings. A **monument** you raise is a carved standing stone.
+- **Natural wonders** you have found stand on the land too: a Great Peak towers over the land around it, its summit gold above the clouds, and a Verdant Basin is a terraced spring under one giant tree. Snow or flowers spread onto the ground beside them.
+- **People** work where you sent them and walk home with what they gathered. More figures mean more hands.
+- **Another people's** fields and pens have a thin edge in their colour.
+
+A small tag shows how many people work each place. Press **N** to add the names of things, again to hide both, and again to bring the counts back. Your own fields and pens, the wood and stone you have found, sacred sites, monuments and wonders stay on ground you only remember. Herds and other people's land show only where you can see now.
+
+Icons still stand for anything a crowded hex has no room to draw.
 
 ## Selecting
 
@@ -22,7 +40,7 @@ Click a tile to select what is on it. If more than one thing is there, click the
 
 **Trade shows with it.** If the selected band exchanges goods with the camps beside it, thin gold lines join it to each of them, and small dots in the colour of each good drift along them: toward the band for goods it is taking in, away for goods it is sending out. Any good can move, not only food, so a stone or bone shows as its own colour. Point at the Trade chip to fade everything else. A trade party sent out by the band is drawn as a dashed gold trail to where it is and on to its destination, with its cargo travelling along it, and its hands take a Trade slice of the ring on the band.
 
-A bar along the bottom of the map lists the band's kinds of work (and a Trade chip when it trades, naming the goods coming in and going out), each with its hands, how fully staffed it is and its income per turn. Point at one to light up just that kind on the map, click it to keep it lit, and hold the eye button to hide the overlay while you look at the ground.
+A bar along the bottom of the map lists the band's kinds of work (and a Trade chip when it trades, naming the goods coming in and going out), each with its hands, how fully staffed it is and its income per turn. The food chip shows what the stores gain or lose each turn after the band has eaten (*−0.72 food*, amber when it is falling); point at it for what the hands bring in and what the band eats. Point at one to light up just that kind on the map, click it to keep it lit, and hold the eye button to hide the overlay while you look at the ground.
 
 ## The tile panel
 
@@ -60,7 +78,13 @@ Choose an overlay from the **◐** menu on the minimap. The button beside it ope
 | Moisture & Rain Shadows | Wet and dry ground, and the dry lee of mountains |
 | Production | Where things are made: each bench outlined on the map, with panels listing your goods and benches (see **Materials and crafting**) |
 
-Under **Map layers**, **Trade network** draws which of your camps are in reach of each other and can send goods (see Logistics).
+The **☰** button beside it opens **Map layers**:
+
+- **Living land** draws what each hex holds on the land. Off, everything shows as icons.
+- **Movement** lets the plants sway, the animals graze and people walk.
+- **Worker counts (N)** shows how many people work each place.
+- **Names (N)** names what is drawn.
+- **Trade network** draws which of your camps are in reach of each other and can send goods (see Logistics).
 
 ## Wondrous sites
 
@@ -68,7 +92,7 @@ Some places are remarkable: landmarks, and sites that invite your people to sett
 
 ## View toggles
 
-**H** toggles the hex grid, **T** toggles terrain textures, and **O** toggles ocean motion.
+**H** toggles the hex grid, **N** steps through worker counts, counts with names, and neither, **T** toggles terrain textures, and **O** toggles ocean motion.
 
 ## Coming later
 

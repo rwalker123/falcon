@@ -243,17 +243,7 @@ const OUTFIT_TOOLTIP_NO_WANTS := "Your band's work wants no kit."
 const OUTFIT_TOOLTIP_MATCHED := "Your kits already match what your work wants."
 ## Every kit the work wants is held at or above its want: the button would only take kits away.
 const OUTFIT_TOOLTIP_COVERED := "Every job has its kit."
-## ⛔ **THE NOTE SAYS WHICH CAP STOPPED THE WANT** — one amber row with a triangle at the top of the
-## kits column, drawn only while some wanted kit is under its want and cannot add. The home band's
-## supply wins when both caps bind (on different kits); a grant window only ever has the carry.
-const NOTE_PARENT_OUT_FORMAT := "%s has no more to give."
-const NOTE_CARRY_FULL := "The carry is full. High-priority work is outfitted first."
-## …and when some carry is left but less than one more of the kit takes.
-const NOTE_CARRY_SHORT := "Not enough carry for one more. High-priority work is outfitted first."
-## The start window's pair: its room is an allowance, not a carry (#1074).
-const NOTE_START_FULL := "Nothing more fits. High-priority work is outfitted first."
-const NOTE_START_SHORT := "Not enough room for one more. High-priority work is outfitted first."
-## …and a shut `+` names the cap that shut it.
+## A shut `+` names the cap that shut it.
 const ADD_TIP_PARENT_OUT_FORMAT := "%s has no more %s."
 const ADD_TIP_CARRY_FULL := "No carry left."
 const ADD_TIP_CARRY_SHORT := "Not enough carry for one more."
@@ -278,7 +268,6 @@ const RESOURCES_TOTAL_ONE := "1 unit"
 const RESOURCES_TOTAL_MANY := "%d units"
 const WORK_WANT_META := &"loadout_work_want"
 const OUTFIT_BUTTON_META := &"loadout_outfit_button"
-const OUTFIT_SHORT_META := &"loadout_outfit_short"
 const PARENT_CHIP_META := &"loadout_parent_chip"
 const CARRY_FREE_META := &"loadout_carry_free"
 const CARRY_REST_META := &"loadout_carry_rest"
@@ -529,9 +518,7 @@ const MATERIAL_BAR_INDENT := 18
 const TAKE_LEGEND_BAR_SIZE := Vector2(14.0, 5.0)
 const TAKE_LEGEND_FONT_SIZE := 10
 const TAKE_LEGEND_SEPARATION := 12
-## The amber note row.
-const NOTE_ICON_PX := 13
-const NOTE_FONT_SIZE := 11
+## The gap between a row's mark and its words.
 const NOTE_SEPARATION := 7
 ## The parent chip in a take's subtitle.
 const CHIP_FONT_SIZE := 12

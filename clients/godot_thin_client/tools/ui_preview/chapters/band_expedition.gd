@@ -2669,13 +2669,17 @@ func _hay_ledger_states() -> void:
 	leader_panel.set_active_tab(BandCityPanel.ZONE_BAND)
 	h._hud.set_band_city_panel(leader_panel)
 	# Per case: frame name, band fields, the header line's tail, the bar's label ("" = bar hidden), and
-	# the points of each drawn cell (builds / splits / herd / stages, then the remainder).
+	# the points of each drawn cell (builds / splits / herd / stages / tribe, then the remainder).
 	_assert_leader_face_selection(h)
 	var leader_cases := [
 		["leader_partial", {"leader_name": "", "leader_kind": 0, "leadership_practice": 7.0,
 			"leadership_threshold": 10.0, "leadership_from_builds": 3.0,
 			"leadership_from_splits": 3.0, "leadership_from_herd": 1.0,
 			"leadership_from_stages": 0.0}, "", "7 / 10", [3.0, 3.0, 1.0, 3.0]],
+		["leader_tribe", {"leader_name": "", "leader_kind": 0, "leadership_practice": 8.0,
+			"leadership_threshold": 10.0, "leadership_from_builds": 0.0,
+			"leadership_from_splits": 3.0, "leadership_from_herd": 0.0,
+			"leadership_from_stages": 0.0, "leadership_from_tribe": 5.0}, "", "8 / 10", [3.0, 5.0, 2.0]],
 		["leader_empty", {"leader_name": "", "leader_kind": 0, "leadership_practice": 0.0,
 			"leadership_threshold": 10.0, "leadership_from_builds": 0.0,
 			"leadership_from_splits": 0.0, "leadership_from_herd": 0.0,

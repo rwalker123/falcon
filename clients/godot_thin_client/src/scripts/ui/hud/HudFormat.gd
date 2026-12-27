@@ -88,6 +88,8 @@ static func expedition_mission_mark(mission: String) -> String:
 ## tell instead of a blank row. The `#` is deliberate: this is an id, so it stays put when another
 ## band dies, unlike the positional "Band 2" this replaced.
 const BAND_ID_FALLBACK_NAME_FORMAT := "Band #%d"
+## What a durable band id that resolves to no band the client holds reads as (a maker, an asker).
+const ANOTHER_BAND_NAME := "another band"
 ## The band's hex coordinates in the Band/City panel HEADER, beside its stage word — the header's
 ## other word is `band_name` below, so the pair lives together. Coordinates are the
 ## band's IDENTITY ("which one am I looking at"), not a vital, which is why they read as a bare
@@ -126,8 +128,9 @@ const CHIEF_TOOLTIP_SOURCE_FORMAT := "%s: %d"
 const CHIEF_TOOLTIP_SOURCE_SEPARATOR := " · "
 ## `{key, label, color}` per source: the wire key it reads, the words the tooltip uses.
 const CHIEF_SOURCE_KEYS := ["leadership_from_builds", "leadership_from_splits",
-    "leadership_from_herd", "leadership_from_stages"]
-const CHIEF_SOURCE_LABELS := ["Cultivate, Farm, Tame or Corral", "Splits", "Following a herd", "Settlement stages"]
+    "leadership_from_herd", "leadership_from_stages", "leadership_from_tribe"]
+const CHIEF_SOURCE_LABELS := ["Cultivate, Farm, Tame or Corral", "Splits", "Following a herd", "Settlement stages",
+    "Joined a tribe"]
 
 ## THE FACTION PAGE's header identity (issue #450), beside the band header vocabulary above because
 ## the two fill the SAME three header slots and must be read together. The panel's header takes a
@@ -232,6 +235,15 @@ static func food_module_label(module_key: String) -> String:
 ##
 ## An empty `name` falls back to `BAND_ID_FALLBACK_NAME_FORMAT` — see its own comment for why that
 ## is unreachable from a real snapshot.
+## THE ONE ID-TO-NAME RESOLVER (#1079): the display name of the band whose durable `band_id` is `band_id` among
+## `bands`, else `ANOTHER_BAND_NAME`. Stores (maker) and Production (asker) both read it.
+static func band_name_for_id(bands: Array, band_id: int) -> String:
+    for band in bands:
+        if band is Dictionary and int((band as Dictionary).get("band_id", HudConst.NO_BAND_ID)) == band_id \
+                and band_id != HudConst.NO_BAND_ID:
+            return band_name(band as Dictionary)
+    return ANOTHER_BAND_NAME
+
 static func band_name(entry: Dictionary) -> String:
     var name := String(entry.get("name", "")).strip_edges()
     if name == "":
@@ -322,7 +334,7 @@ static func band_leader_reach(entry: Dictionary) -> Dictionary:
 ## The segment hues, in `CHIEF_SOURCE_KEYS` order. Read at call time because `HudStyle`'s palette is
 ## installed at runtime.
 static func chief_source_colors() -> Array:
-    return [HudStyle.HEALTHY, HudStyle.READY, HudStyle.WARN, HudStyle.SIGNAL]
+    return [HudStyle.HEALTHY, HudStyle.READY, HudStyle.WARN, HudStyle.SIGNAL, HudStyle.BELIEF]
 
 ## **PROGRESS TOWARD A CHIEF**, or `{}` when there is nothing to draw: the band already has a leader,
 ## or carries no threshold (a foreign cohort). Otherwise `{label, tooltip, segments, remainder,
@@ -351,7 +363,7 @@ static func band_chief_progress(entry: Dictionary) -> Dictionary:
         "total": threshold,
     }
 
-## The compact four-source bar as BBCode: one coloured `▰` per point, each source in its own hue, then
+## The compact five-source bar as BBCode: one coloured `▰` per point, each source in its own hue, then
 ## the remainder as `▱`. One cell per point of the threshold, so it is as wide as the threshold (10).
 static func chief_bar_bbcode(progress: Dictionary) -> String:
     var cells := int(round(float(progress.get("total", 0.0))))

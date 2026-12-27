@@ -1055,6 +1055,7 @@ pub(super) fn apply_leadership_practice(world: &mut World, setup: &ScenarioSetup
                 leadership.from_splits = 0.0;
                 leadership.from_herd = 0.0;
                 leadership.from_stages = 0.0;
+                leadership.from_tribe = 0.0;
                 leadership.stages_paid = leadership.stages_paid.max(paid.unwrap_or_default());
             }
         }

@@ -1010,7 +1010,7 @@ Bands are small logistics nodes: `balance_supply_networks` (`supply.rs`, `TurnSt
 before Population consumes) joins **linked bands of one people** into **supply networks** (union-find
 connected components), publishes each band's links and the network membership, and opens the books
 (below). **It moves nothing.** Goods cross a link only by **delivery** — a player's queued move, a
-chief's ask another band fills, answer-for-me — in `logistics_pass::advance_logistics`, which runs
+chief's ask another band fills (an AI people's leaderless bands answer by themselves) — in `logistics_pass::advance_logistics`, which runs
 after it in the same stage (`logistics.md`). A band beyond reach, one nobody has met, or one belonging
 to another people has no link and gets no delivery. L1 (#1075) retired the per-capita pooling that
 used to equalize every commodity across a network each turn. Config: `supply_network_config.json`.

@@ -214,7 +214,6 @@ pub struct SnapshotContext<'w> {
     /// The logistics levers and the open asks of the last pass (L1). `Option`: a hand-built world has none.
     pub logistics_config: Option<Res<'w, crate::logistics_config::LogisticsConfigHandle>>,
     pub logistics_state: Option<Res<'w, crate::logistics::LogisticsState>>,
-    pub factions: Option<Res<'w, crate::orders::FactionRegistry>>,
     /// Every band's standing toward its people's heart (`systems::independence`), published on its
     /// cohort row. `Option` so a hand-rolled capture world that never installed it publishes no
     /// reading.
@@ -2999,7 +2998,6 @@ pub fn capture_snapshot(
         supply_network,
         logistics_config,
         logistics_state,
-        factions,
         hearts,
         culture_pressure,
         culture_config,
@@ -4007,6 +4005,36 @@ pub fn capture_snapshot(
                             hearts.as_deref().and_then(|ledger| ledger.reading(*band))
                         }),
                         logistics: &logistics_cfg,
+                        spares: if leadership.is_some_and(|l| l.leader.is_some()) {
+                            band_id
+                                .zip(logistics_state.as_deref())
+                                .and_then(|(band, state)| state.benches.get(band))
+                                .map(|brief| brief.spares.clone())
+                                .unwrap_or_default()
+                        } else {
+                            Default::default()
+                        },
+                        requests: band_id
+                            .zip(logistics_state.as_deref())
+                            .and_then(|(band, state)| state.benches.get(band))
+                            .cloned()
+                            .unwrap_or_default(),
+                        making_for: band_id
+                            .zip(logistics_state.as_deref())
+                            .map(|(band, state)| {
+                                crate::logistics_pass::making_for(&state.benches, *band)
+                            })
+                            .unwrap_or_default(),
+                        queued_goods: if cohort.faction == viewer {
+                            band_id
+                                .zip(logistics_state.as_deref())
+                                .map(|(band, state)| {
+                                    crate::logistics_pass::queued_figures(&state.queued, *band)
+                                })
+                                .unwrap_or_default()
+                        } else {
+                            Default::default()
+                        },
                         open_asks: if expedition.is_none()
                             && leadership.is_some_and(|l| l.leader.is_some())
                             && cohort.faction == viewer
@@ -4088,6 +4116,8 @@ pub fn capture_snapshot(
                         build_sources: &crate::snapshot::population::BuildSourceInputs {
                             forage: &forage_registry,
                             herds: &herd_registry,
+                            roads: &roads,
+                            tile_improvements: &tile_improvements,
                             deposits: &deposits,
                             extraction: &extraction_config,
                             labor: &labor_config,
@@ -5383,14 +5413,6 @@ pub fn capture_snapshot(
                 .as_deref()
                 .map(|policies| policies.default_open(viewer))
                 .unwrap_or(true),
-            answer_for_me: logistics_state
-                .as_deref()
-                .and_then(|state| state.answer_for_me.get(&viewer).copied())
-                .unwrap_or_else(|| {
-                    factions
-                        .as_deref()
-                        .is_some_and(|registry| registry.is_ai(viewer))
-                }),
             accept_own_gifts: hospitality
                 .as_deref()
                 .map(|policies| policies.accepts_own_gifts(viewer))

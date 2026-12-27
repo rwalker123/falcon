@@ -1615,6 +1615,8 @@ static func _value_hex(key: String, value: String, ctx: Context) -> String:
         # uses — one severity rule for both larders, which is what lets the row's own amber `need`
         # clause be retired rather than replaced. Recognized by the SHARED runway spelling, exactly as
         # the food case above is, so a re-worded runway cannot leave this reading a stale tint.
+        if value.contains(HudStoresVocab.STATUS_HELPS_GROWTH_TEXT):
+            return HudStyle.INK_DIM_HEX
         if not is_nan(ctx.fodder_turns) and (value.contains(FOOD_RUNWAY_UNIT) or value.contains(FOOD_UNLIMITED_GLYPH)):
             return BandFoodStatus.hex_for_turns(ctx.fodder_turns)
     elif key == HudDisclosureVocab.DETAIL_ROW_UPKEEP:
@@ -3947,6 +3949,9 @@ static func food_is_concerning(band: Dictionary) -> bool:
 ## the `Fodder:` row's own amber `need` clause is retired, so "worrying" is one rule for both larders
 ## and the two cannot disagree about what it looks like.
 static func fodder_is_concerning(band: Dictionary) -> bool:
+    # Only a tamed, unpenned herd eats it: nothing starves, so the runway is not a worry (Stores says `helps growth`).
+    if HudStoresVocab.fodder_only_helps_growth(band):
+        return false
     var turns := float(band.get("turns_of_fodder", BandFoodStatus.UNLIMITED_TURNS))
     return band_net_fodder(band) < 0.0 \
         or (BandFoodStatus.is_limited(turns) and turns < BandFoodStatus.warn_turns())

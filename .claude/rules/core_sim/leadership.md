@@ -58,8 +58,9 @@ the **leader id**, so names are unique across people.
 
 Every resident band carries a `BandLeadership` (`leadership.rs`), spawned default at worldgen and at
 a fission splinter: points banked **per source** (`from_builds`, `from_splits`, `from_herd`,
-`from_stages`; `practice()` is their sum), `stages_paid`, `leaders_earned`, `first_leader_turn`, two
-hand-over fields (`unposted_experience`, `pending_tribe_practice`) and `leader: Option<BandLeader>`.
+`from_stages`, `from_tribe`; `practice()` is their sum), `stages_paid`, `tribe_paid`,
+`leaders_earned`, `first_leader_turn`, two hand-over fields (`unposted_experience`,
+`pending_tribe_practice`) and `leader: Option<BandLeader>`.
 A `BandLeader` is `{ id, name, kind: Chief | ElderCouncil, since_turn }`: the band's view of who
 holds its post. `kind` belongs to the **post**: fixed when the band's first leader emerges and kept
 for every later holder. A led band keeps earning.
@@ -71,6 +72,7 @@ for every later holder. A led band keeps earning.
 | A finished **Cultivate, Farm, Tame, Corral, storage pit, granary or monument** build — the rungs flagged `directed_work` (`cultivate`, `sow`, `tame`, `corral`, `food_stores:storage_pit`, `food_stores:granary`, `belief:monument`; not a road, felling, coppicing, quarrying, a pen's ring or a herd's output commitment) | the per-band completion seam in `advance_labor_allocation`, `BuildJob::Climb` only | `practice_per_directed_build` |
 | A **commanded band split** — to BOTH the parent and the new band | `split_band_from_parent` (`systems/fission.rs`), the wrapper the player's `split_band` verb runs. The breeding break-off and the independence break-away call `split_band_from_parent_with` directly and credit nothing: nobody ordered them | `practice_per_split`, each band, once |
 | **Hexes walked following a herd**, in any roam state, the catch-up walk included | `advance_leadership` reads `mobility::HerdFollowSteps::hexes_of` — the very measure the mobility score's distance input drains, filled by `advance_band_movement`. No recomputation and no ordering hack: `advance_leadership` is ordered after labor and `mobility_tick` has an explicit `.after(advance_leadership)`, so the steps are there when read and still there when drained. A plain move order records no steps | `practice_per_herd_hex` per hex |
+| **Becoming a member of a tribe** — at founding or by joining later; once ever, only while the band has no leader. Someone has to speak for the band in the tribe. Leaving and rejoining, or joining another tribe, pays nothing more (`tribe_paid`); a band that holds a leader is paid nothing and is not owed it later | `advance_tribes` (`tribe.rs`), where membership is diffed: the bands of each newly founded tribe and each `joined` list are credited through `BandLeadership::credit_tribe_joined`; `found_scenario_tribe` credits through the same method. A splinter starts unpaid. An AI people's bands are credited the same way | `practice_per_tribe_joined` (0 switches it off) |
 | A **settlement stage reached** — the first time a band stands in each stage above the first | `advance_leadership`, off the band's OWN stage (read over the band alone from its people, store rung, stored food and anchor belief: `campaign.md` -> "Settlements: derived clusters") and the stage's index in `settlement_stage_config.json`; it resolves the stage inline THIS turn through the same `settlement::read_bands` / `band_stage` that `advance_settlements` uses (not `SettlementStages`, which is written later in the turn), so a band that starts at 150 people is credited its two stages on the first turn; a band in a tribe has the tribe's leader so the tribe's stage feeds no credit. `stages_paid` is the highest index already paid: a shrink and regrow does not repay, reaching two stages at once pays both, and the first stage is never paid | `practice_per_stage_reached` per stage |
 
 A kill credits nothing. Which builds count is the rung flag `RungDef::directed_work` (config), so no
@@ -189,7 +191,7 @@ a headquarters' reach above it (`battles.md` -> "Headquarters").
 
 | File | Purpose |
 |---|---|
-| `src/data/leadership_config.json` (env `LEADERSHIP_CONFIG_PATH`; `leadership_config.rs`) | `practice_threshold` (10.0), `practice_growth_per_leader` (1.0, finite `>= 0`), `acting_leader_turns` (5, `>= 1`), `tribe_name_max_chars` (24, `>= 1`), `practice_per_directed_build` (3.0), `practice_per_split` (3.0), `practice_per_herd_hex` (1.0), `practice_per_stage_reached` (5.0); and the tribe levers `tribe_weight_origin` (3.0), `tribe_weight_likeness` (3.0), `tribe_weight_tie` (2.0), `tribe_weight_belief` (1.0), `tribe_weight_acting` (3.0), `tribe_weight_settlement` (2.0), `tribe_weight_monument` (2.0), `tribe_weight_settlement` (2.0), `tribe_points_fade_turns` (100.0), `tribe_score_threshold` (100.0); and the reach levers `reach_chief_people` (150.0), `reach_paramount_bands` (4.0), `over_reach_efficiency` (0.5); and the levy levers `levy_share_low` (0.25), `levy_share_normal` (0.5), `levy_share_high` (1.0), `tribe_acting_full_share` (0.2); and the city levers `city_decay_grace_turns` (20), `city_join_offer_turns` (5), `city_join_auto_turns` (5), `specialization_food_extra_turns` (10), `teaching_share_per_teacher` (0.002), `rites_belief_per_worker` (0.003), `rites_half_saturation` (50.0) ("A city grows out of a tribe"). Strict: every key required, unknown keys rejected; the practice levers, the fade turns, the threshold and the two reaches finite and `> 0`, the seven weights finite and `>= 0`, `over_reach_efficiency` finite and in `(0, 1]`, the three levy shares `0 < low <= normal <= high <= 1`, `tribe_acting_full_share` in `(0, 1]`. All are Workbench levers (`ConfigOverrideKind::Leadership`, proto 11) |
+| `src/data/leadership_config.json` (env `LEADERSHIP_CONFIG_PATH`; `leadership_config.rs`) | `practice_threshold` (10.0), `practice_growth_per_leader` (1.0, finite `>= 0`), `acting_leader_turns` (5, `>= 1`), `tribe_name_max_chars` (24, `>= 1`), `practice_per_directed_build` (3.0), `practice_per_split` (3.0), `practice_per_herd_hex` (1.0), `practice_per_stage_reached` (5.0), `practice_per_tribe_joined` (5.0); and the tribe levers `tribe_weight_origin` (3.0), `tribe_weight_likeness` (3.0), `tribe_weight_tie` (2.0), `tribe_weight_belief` (1.0), `tribe_weight_acting` (3.0), `tribe_weight_settlement` (2.0), `tribe_weight_monument` (2.0), `tribe_weight_settlement` (2.0), `tribe_points_fade_turns` (100.0), `tribe_score_threshold` (100.0); and the reach levers `reach_chief_people` (150.0), `reach_paramount_bands` (4.0), `over_reach_efficiency` (0.5); and the levy levers `levy_share_low` (0.25), `levy_share_normal` (0.5), `levy_share_high` (1.0), `tribe_acting_full_share` (0.2); and the city levers `city_decay_grace_turns` (20), `city_join_offer_turns` (5), `city_join_auto_turns` (5), `specialization_food_extra_turns` (10), `teaching_share_per_teacher` (0.002), `rites_belief_per_worker` (0.003), `rites_half_saturation` (50.0) ("A city grows out of a tribe"). Strict: every key required, unknown keys rejected; the practice levers (bar `practice_per_tribe_joined`), the fade turns, the threshold and the two reaches finite and `> 0`, the seven weights and `practice_per_tribe_joined` finite and `>= 0`, `over_reach_efficiency` finite and in `(0, 1]`, the three levy shares `0 < low <= normal <= high <= 1`, `tribe_acting_full_share` in `(0, 1]`. All are Workbench levers (`ConfigOverrideKind::Leadership`, proto 11) |
 | `src/data/command_config.json` (env `COMMAND_CONFIG_PATH`; `command_config.rs`) | military leaders and headquarters: `military_points_won` 3, `military_points_lost` 5, `military_points_broke` 2, `leader_exposure` 0.4, `shaken_penalty` 0.1, `help_per_experience` 0.003, `other_kind_share` 0.5, `home_bonus` 1.25, `level_share` 0.7, `headquarters_people` (by level 1..7: 2, 3, 4, 6, 8, 12, 16), `headquarters_leader_death` 1.0, `range_first` 3, `range_growth` 1.5, `experience_per_range_hex` 20, `range_fade_multiple` 2.0, `road_hex_cost` 0.5, `exposed_tiles` 3, and `media` (id, word, range multiplier, required knowledge or null; the best known is used; one row, `runners` x1). Workbench levers under Army leaders (`ConfigOverrideKind::Command`, proto 20) |
 | `src/data/leader_names.json` (env `LEADER_NAMES_PATH`; `leader_names.rs`) | The leader-name pool — content, not tuning. A duplicate or empty pool is refused at load |
 | `intensification_ladder.json` → `rungs[].directed_work` | `true` on `cultivate`, `sow`, `tame`, `corral`, `food_stores:storage_pit`, `food_stores:granary` and `belief:monument` |
@@ -197,12 +199,12 @@ a headquarters' reach above it (`battles.md` -> "Headquarters").
 ## Save, wire and the Telling
 
 - **Save**: `SimState::leaders` (`LeaderRegistry`) and `BandRecord::leadership`; no `Entity` in
-  either (`SAVE_FORMAT_VERSION` 125).
+  either (`SAVE_FORMAT_VERSION` 127).
 - **Wire, the band row**: appended to `PopulationCohortState` — `leaderName`, `leaderKind` (0 none, 1
   chief, 2 elders' council), `leadershipPractice` (the sum), `leadershipThreshold` (the price of the
-  band's NEXT leader) and the four per-source parts `leadershipFromBuilds`, `leadershipFromSplits`,
-  `leadershipFromHerd`, `leadershipFromStages` (they sum to `leadershipPractice`, which is what a
-  split bar draws). Reach rides after the tribe fields (below). The posts: `leaderId`,
+  band's NEXT leader) and the five per-source parts `leadershipFromBuilds`, `leadershipFromSplits`,
+  `leadershipFromHerd`, `leadershipFromStages`, `leadershipFromTribe` (they sum to
+  `leadershipPractice`, which is what a split bar draws). Reach rides after the tribe fields (below). The posts: `leaderId`,
   `leadersEarned`, `tribeLeaderId`, `tribeLeaderActing`, `tribeLeaderActingTurnsLeft`,
   `tribeLeadershipPractice`, `tribeLeadershipThreshold`. Own bands only; a foreign row carries the
   defaults. The military bank is `militaryPractice` and `militaryThreshold` (the next Military
@@ -817,7 +819,7 @@ under the Leadership kind.
 ### State, save and wire
 
 `CityRegistry` (`SimState::cities`, `SAVE_FORMAT_VERSION` 89; names are minted through
-`SimState::tribe_names`, version 126): per city `{ id, faction, name, seat,
+`SimState::tribe_names`, version 128): per city `{ id, faction, name, seat,
 tribe, wards, ward_tiles, ward_people, mayor, since_turn, failing_turns, stage, short_of, focus }`, every
 band's join clock, the teaching marks; `SettlementStages::city_candidates` rides with it. Events:
 `CityFell`, `WardJoined` ("Greyfen becomes a ward of Reedwater"), `WardLeft` ("Greyfen is cut off from
@@ -868,7 +870,7 @@ band with `leader: true` and one pool leader pays for its third). A home band wi
 them the same way. A `kind: "military"` entry is counted in `military_leaders_earned` instead.
 
 **`leadership_practice`** (`apply_leadership_practice`, on the finished world) replaces the bank: the
-figure is held as `from_builds`, the other three sources are zeroed, and `stages_paid` is raised to
+figure is held as `from_builds`, the other four sources are zeroed, and `stages_paid` is raised to
 the stage the band stands in, so neither the build turn's banking nor the first turn's stage credit
 moves it. A stage reached after load pays as usual. At or over the price, the game's own pass raises
 a leader on the first turn.

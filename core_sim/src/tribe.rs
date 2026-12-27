@@ -954,6 +954,8 @@ pub fn advance_tribes(
     let band_exists = |band: BandId| facts.contains_key(&band);
 
     // 3. Existing tribes: update the matched, dissolve the rest.
+    // Bands that became members of a tribe this turn, by founding or by joining.
+    let mut joiners: BTreeSet<BandId> = BTreeSet::new();
     let previous: Vec<TribeId> = registry.tribes.keys().copied().collect();
     for id in previous {
         let Some(&index) = matches.get(&id) else {
@@ -988,6 +990,7 @@ pub fn advance_tribes(
         }
         let tribe = tribe.clone();
         for band in joined {
+            joiners.insert(band);
             event_log.push(tribe_entry(
                 turn,
                 CommandEventKind::TribeBandJoined,
@@ -1019,7 +1022,7 @@ pub fn advance_tribes(
         if claimed.contains(&index) {
             continue;
         }
-        found_tribe(
+        if found_tribe(
             &mut registry,
             &mut people.registry,
             &mut event_log,
@@ -1032,7 +1035,18 @@ pub fn advance_tribes(
                 city_name_of(&cities, &group.members)
                     .map_or_else(|| naming_tribes.mint(), str::to_string)
             },
-        );
+        )
+        .is_some()
+        {
+            joiners.extend(group.members.iter().copied());
+        }
+    }
+    // **Someone has to speak for the band in the tribe**: each leaderless band that became a member
+    // banks a once-ever share of the practice toward a leader of its own.
+    for (_, band, _, _, leadership, _) in bands.iter_mut() {
+        if let Some(mut leadership) = leadership.filter(|_| joiners.contains(band)) {
+            leadership.credit_tribe_joined(&config);
+        }
     }
 
     // 5. Keep every tribe led, promote an acting leader whose wait is over, and raise the leaders
@@ -1355,6 +1369,16 @@ pub fn found_scenario_tribe(
     world.insert_resource(registry);
     world.insert_resource(people);
     world.insert_resource(event_log);
+    if found.is_some() {
+        let config = world.resource::<LeadershipConfigHandle>().get();
+        let mut query =
+            world.query_filtered::<(&BandId, &mut BandLeadership), With<ResidentBand>>();
+        for (band, mut leadership) in query.iter_mut(world) {
+            if members.contains(band) {
+                leadership.credit_tribe_joined(&config);
+            }
+        }
+    }
     found.ok_or_else(|| "the tribe could not be founded".to_string())
 }
 

@@ -111,6 +111,12 @@ pub struct BandLeadership {
     pub from_herd: f64,
     /// From settlement stages reached, each paid once.
     pub from_stages: f64,
+    /// From the band's becoming a member of a tribe, paid once ever
+    /// (`LeadershipConfig::practice_per_tribe_joined`): someone has to speak for the band in the tribe.
+    pub from_tribe: f64,
+    /// Whether the tribe credit has been paid: leaving and rejoining, or joining another tribe, is
+    /// not paid again.
+    pub tribe_paid: bool,
     /// The highest settlement stage index already paid for (0 = the first stage, never paid). A band
     /// that shrinks and regrows is not paid again.
     pub stages_paid: u32,
@@ -134,7 +140,7 @@ pub struct BandLeadership {
 impl BandLeadership {
     /// Total banked, the figure compared with the next leader's threshold.
     pub fn practice(&self) -> f64 {
-        self.from_builds + self.from_splits + self.from_herd + self.from_stages
+        self.from_builds + self.from_splits + self.from_herd + self.from_stages + self.from_tribe
     }
 
     /// The practice the band's next leader costs.
@@ -168,6 +174,14 @@ impl BandLeadership {
         let points = f64::from(hexes) * config.practice_per_herd_hex;
         self.from_herd += points;
         self.experience(points);
+    }
+
+    /// The band became a member of a tribe: paid once ever, and only while it has no leader.
+    pub fn credit_tribe_joined(&mut self, config: &LeadershipConfig) {
+        if self.leader.is_none() && !self.tribe_paid {
+            self.from_tribe += config.practice_per_tribe_joined;
+            self.tribe_paid = true;
+        }
     }
 
     /// The band now stands in settlement stage `stage_index`; each stage above the highest already
@@ -209,6 +223,7 @@ impl BandLeadership {
         self.from_splits *= kept;
         self.from_herd *= kept;
         self.from_stages *= kept;
+        self.from_tribe *= kept;
         self.leaders_earned += 1;
         Some(paid)
     }
@@ -629,6 +644,50 @@ mod tests {
     }
 
     #[test]
+    fn joining_a_tribe_pays_once_ever_and_adds_to_the_practice() {
+        let config = config();
+        let mut band = BandLeadership::default();
+        band.credit_tribe_joined(&config);
+        assert_eq!(band.from_tribe, config.practice_per_tribe_joined);
+        assert_eq!(band.practice(), config.practice_per_tribe_joined);
+        // Leaving and rejoining, or joining another tribe, is the same call again: it pays nothing.
+        band.credit_tribe_joined(&config);
+        assert_eq!(band.from_tribe, config.practice_per_tribe_joined);
+        // 6 from work + the tribe credit reaches the threshold.
+        band.from_builds = 6.0;
+        assert!(band.practice() >= config.practice_threshold);
+        assert!(band.ready(&config));
+    }
+
+    #[test]
+    fn a_band_with_a_leader_is_paid_nothing_for_joining() {
+        let config = config();
+        let mut band = BandLeadership {
+            leader: Some(BandLeader {
+                id: LeaderId(1),
+                name: "Orrin".into(),
+                kind: LeaderKind::Chief,
+                since_turn: 1,
+            }),
+            ..Default::default()
+        };
+        band.credit_tribe_joined(&config);
+        assert_eq!(band.from_tribe, 0.0);
+        assert!(!band.tribe_paid);
+    }
+
+    #[test]
+    fn a_zero_lever_pays_nothing_for_joining() {
+        let config = LeadershipConfig {
+            practice_per_tribe_joined: 0.0,
+            ..config()
+        };
+        let mut band = BandLeadership::default();
+        band.credit_tribe_joined(&config);
+        assert_eq!(band.practice(), 0.0);
+    }
+
+    #[test]
     fn orders_are_whole_within_and_at_the_reach_and_for_no_load() {
         let config = config();
         for load in [0.0, 3.0, 4.0] {
@@ -697,8 +756,10 @@ mod tests {
         assert_eq!(leadership.earn(&config), None);
         leadership = banked(config.practice_threshold);
         leadership.from_splits = config.practice_per_split;
+        leadership.credit_tribe_joined(&config);
+        let over = config.practice_per_split + config.practice_per_tribe_joined;
         assert_eq!(leadership.earn(&config), Some(config.practice_threshold));
-        assert!((leadership.practice() - config.practice_per_split).abs() < 1e-9);
+        assert!((leadership.practice() - over).abs() < 1e-9);
         assert_eq!(leadership.leaders_earned, 1);
         assert_eq!(
             leadership.threshold(&config),
@@ -714,6 +775,7 @@ mod tests {
         leadership.credit_split(&config);
         leadership.credit_herd_hexes(&config, 4);
         leadership.credit_stages(&config, 1);
+        leadership.credit_tribe_joined(&config);
         assert_eq!(leadership.from_splits, config.practice_per_split);
         assert_eq!(leadership.from_herd, 4.0 * config.practice_per_herd_hex);
         assert_eq!(leadership.from_stages, config.practice_per_stage_reached);
@@ -723,6 +785,7 @@ mod tests {
                 + leadership.from_splits
                 + leadership.from_herd
                 + leadership.from_stages
+                + leadership.from_tribe
         );
     }
 

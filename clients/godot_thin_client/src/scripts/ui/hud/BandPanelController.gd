@@ -1128,7 +1128,7 @@ func _leader_blocks(band: Dictionary) -> Array[Control]:
 
 ## **THE LEADER BLOCK** (#859): a `LeaderPortrait` square beside the chief line. A chief reads `Chief
 ## Orrin`, a council `Elders' council — Orrin speaks` (its portrait wearing the group badge); before a
-## leader the portrait is an empty dimmed slot beside the four-source progress bar and its `7 / 10`,
+## leader the portrait is an empty dimmed slot beside the five-source progress bar and its `7 / 10`,
 ## hovering to the per-source sentence. `null` for a band with neither a leader nor a threshold (a
 ## foreign cohort), so such a band gets no block at all.
 func _build_leader_block(band: Dictionary) -> Control:
@@ -3853,6 +3853,10 @@ func set_army_units_provider(provider: Callable) -> void:
 
 func set_item_display_names(names: Dictionary) -> void:
     _item_display_names = names
+
+## The roster's item names, as the Work tab's order lines word them (the order sheets read the same).
+func item_display_names() -> Dictionary:
+    return _item_display_names
 
 ## A SITE's short keeping tools, named — off its own `upkeep_toe` lines and the roster's names, `""`
 ## while the roster has not arrived (the generic sentence stands).
@@ -8833,14 +8837,22 @@ func _stores_callbacks() -> Dictionary:
     if _supply == null:
         return {}
     return {
-        "open": func(band: Dictionary, good: String) -> void: _supply.open_sheet(band, SupplyController.MODE_SUPPLY, good),
+        "open": func(band: Dictionary, good: String) -> void: _supply.open_row(band, good, _open_order_sheet),
+        "leads": func(band: Dictionary, good: String) -> bool: return _supply.row_leads(band, good),
         "send": func(band: Dictionary) -> void: _supply.open_sheet(band, SupplyController.MODE_SEND, ""),
         "goal": func(band: Dictionary, good: String, value: int) -> void: _supply.send_goal(band, good, value),
         "moved": func(band: Dictionary) -> Array: return _supply.moved_this_turn(band),
+        "band_name": func(band_id: int) -> String: return _supply.band_name_of(band_id),
+        "count_names": func() -> Dictionary: return _supply.count_names(),
     }
 
 var _supply: SupplyController = null
 var _leaders: LeaderController = null
+
+## A Stores row's order outcome: the same sheet the Work tab's order opens.
+func _open_order_sheet(band: Dictionary, kind: String) -> void:
+    if _orders != null:
+        _orders.open_sheet(band, kind)
 
 func set_supply(controller: SupplyController) -> void:
     _supply = controller

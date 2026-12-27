@@ -192,6 +192,8 @@ func _render_chip(index: int, kind: Dictionary) -> void:
 	(parts["hands"] as Label).text = hands_text if hands_text != "" \
 		else HudWorkTrailsVocab.CHIP_HANDS_FORMAT % int(kind[WorkOverlayModel.KIND_HANDS])
 	(parts["rate"] as Label).text = String(kind[WorkOverlayModel.KIND_RATE_TEXT])
+	(parts["rate"] as Label).add_theme_color_override("font_color",
+		HudStyle.WARN if bool(kind.get(WorkOverlayModel.KIND_RATE_WARN, false)) else HudStyle.INK_DIM)
 	var color: Color = kind[WorkOverlayModel.KIND_COLOR]
 	var track: Color = color
 	track.a = STAFFED_TRACK_ALPHA

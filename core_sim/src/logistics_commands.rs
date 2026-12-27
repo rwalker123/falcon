@@ -1,5 +1,5 @@
-//! **THE PLAYER'S LOGISTICS VERBS** (#1075): `supply_move`, `supply_fill`, `supply_not_now`,
-//! `supply_answer_for_me` and `band_goal`. Each is a function on the `World` returning `Err(reason)`
+//! **THE PLAYER'S LOGISTICS VERBS** (#1075): `supply_move`, `supply_fill`, `supply_not_now`
+//! and `band_goal`. Each is a function on the `World` returning `Err(reason)`
 //! — the server's handler writes the reason to the event feed, a test reads it. The moves are only
 //! *queued* here; [`crate::logistics_pass::advance_logistics`] carries them in the turn.
 
@@ -11,7 +11,10 @@ use crate::{
     components::{BandId, LaborAllocation, PopulationCohort, ResidentBand, FODDER, FOOD},
     logistics::{giveable, GoodFigures, LogisticsState, QueuedKind, QueuedMove, Snooze, Urgency},
     logistics_config::LogisticsConfigHandle,
-    logistics_pass::{band_goods, order_kind, world_hands, BandFacts, FigureConfigs},
+    logistics_pass::{
+        band_goods, order_kind, pack_fit, queued_figures, queued_pack_load, unit_load, world_hands,
+        BandFacts, FigureConfigs,
+    },
     orders::FactionId,
     resources::SimulationTick,
     supply::SupplyNetworkMembership,
@@ -65,15 +68,29 @@ pub fn world_band_goods(world: &World, entity: Entity) -> BTreeMap<String, GoodF
     let Some(cohort) = world.get::<PopulationCohort>(entity) else {
         return BTreeMap::new();
     };
-    let hands = world_hands(world, entity, &equipment);
+    let kit = world_hands(world, entity, &equipment);
     let wear = crate::auto_craft::band_wear(world, entity, &equipment);
+    let build_piles = crate::logistics_pass::world_build_piles(world, entity, cohort.faction);
+    let for_others = world
+        .get::<crate::components::BandId>(entity)
+        .and_then(|id| {
+            world
+                .get_resource::<crate::logistics::LogisticsState>()
+                .and_then(|state| state.benches.get(id))
+        })
+        .map(|brief| brief.made_for_others_by_item())
+        .unwrap_or_default();
     let facts = BandFacts {
+        build_piles: &build_piles,
         cohort,
         allocation: world.get::<LaborAllocation>(entity),
         wear: &wear,
         has_leader: crate::staffing::band_has_a_leader(world, entity),
-        hands: &hands,
+        hands: &kit.hands,
         bench: world.get::<crate::components::BandBench>(entity),
+        army_hands: &kit.army,
+        needed: &kit.needed,
+        for_others: &for_others,
     };
     band_goods(
         &facts,
@@ -109,6 +126,48 @@ fn linked_distance(world: &World, a: Entity, b: &BandId) -> Option<u32> {
         .map(|link| link.distance_tiles)
 }
 
+/// **WHAT A GIVER CAN STILL SEND** of `good` this turn, past the moves already queued out of it: its stock
+/// less what is queued out (as the stock `giveable` reads, when `leader_cap` is set), and the pack room
+/// left, counted through the pass's own carry arithmetic ([`pack_fit`]).
+struct GiverRoom {
+    stock: f32,
+    pack_units: u32,
+}
+
+fn giver_room(
+    world: &World,
+    giver: &Found,
+    id: BandId,
+    goods: &BTreeMap<String, GoodFigures>,
+    good: &str,
+) -> GiverRoom {
+    let queued = &world.resource::<LogisticsState>().queued;
+    let held = goods.get(good);
+    let out = queued_figures(queued, id)
+        .get(good)
+        .map_or(0, |(_, out)| *out);
+    let stock = held.map_or(0.0, |f| f.inputs.stock) - out as f32;
+    let (Some(held), Some(cohort)) = (held, world.get::<PopulationCohort>(giver.entity)) else {
+        return GiverRoom {
+            stock,
+            pack_units: 0,
+        };
+    };
+    let carry = crate::dealings::pack_of(world, giver.faction);
+    let materials = world
+        .get_resource::<crate::materials_config::MaterialsConfigHandle>()
+        .map_or_else(crate::materials_config::MaterialsConfig::builtin, |h| {
+            h.get()
+        });
+    let room = crate::carry::band_carry_capacity(cohort, &carry).to_f32()
+        - queued_pack_load(queued, id, goods, &carry, &materials);
+    let weight = unit_load(held.inputs.group, good, &carry, &materials);
+    GiverRoom {
+        stock,
+        pack_units: pack_fit(room, weight, u32::MAX),
+    }
+}
+
 /// **`supply_move <faction> <from> <to> <good> <amount>`** — queue a move for this turn's pass. From a
 /// leaderless band: up to its stock. From a band with a leader: up to what it would give the asker
 /// ([`giveable`], at the urgency of the receiver's need) — the player *asks* a chief. Returns the
@@ -141,12 +200,16 @@ pub fn apply_supply_move(
     let urgency = world_band_goods(world, taker.entity)
         .get(good)
         .map_or(Urgency::Routine, |f| f.urgency);
+    let room = giver_room(world, &giver, from, &giver_goods, good);
     let cap = if held.inputs.has_leader {
-        giveable(&held.inputs, held.inputs.stock, urgency, &cfg)
+        giveable(&held.inputs, room.stock, urgency, &cfg)
     } else {
-        held.inputs.stock.max(0.0).floor() as u32
+        room.stock.max(0.0).floor() as u32
     };
-    let units = amount.min(cap);
+    if cap.min(amount) > 0 && room.pack_units == 0 {
+        return Err(format!("Band {} can carry no more this turn.", from.0));
+    }
+    let units = amount.min(cap).min(room.pack_units);
     if units == 0 {
         return Err(format!("Band {} has no {good} it can give.", from.0));
     }
@@ -193,6 +256,20 @@ pub fn apply_supply_fill(
             return Err(format!("Band {} is not short of {good}.", to.0));
         }
     }
+    // What the queue already brings counts against the need: `short` is gross.
+    let coming = queued_figures(&world.resource::<LogisticsState>().queued, to);
+    let before = short.len();
+    for figures in &mut short {
+        let on_its_way = coming.get(&figures.inputs.good).map_or(0, |(c, _)| *c);
+        figures.short = figures.short.saturating_sub(on_its_way);
+    }
+    short.retain(|f| f.short > 0);
+    if short.is_empty() && before > 0 {
+        return Err(format!(
+            "What band {} is short of is already on its way.",
+            to.0
+        ));
+    }
     short.sort_by(|a, b| {
         a.urgency
             .cmp(&b.urgency)
@@ -220,7 +297,6 @@ pub fn apply_supply_fill(
         .map(|(_, id, entity)| (*id, world_band_goods(world, *entity)))
         .collect();
     let mut queued = 0;
-    let mut taken: BTreeMap<(BandId, String), u32> = BTreeMap::new();
     for figures in short {
         let mut left = figures.short;
         for (id, goods) in &giver_goods {
@@ -230,18 +306,18 @@ pub fn apply_supply_fill(
             let Some(held) = goods.get(&figures.inputs.good) else {
                 continue;
             };
-            let already = taken
-                .get(&(*id, figures.inputs.good.clone()))
-                .copied()
-                .unwrap_or(0);
-            let stock = held.inputs.stock - already as f32;
-            let units = giveable(&held.inputs, stock, figures.urgency, &cfg).min(left);
+            let Some(giver) = find_band(world, *id) else {
+                continue;
+            };
+            let room = giver_room(world, &giver, *id, goods, &figures.inputs.good);
+            let units = giveable(&held.inputs, room.stock, figures.urgency, &cfg)
+                .min(left)
+                .min(room.pack_units);
             if units == 0 {
                 continue;
             }
             left -= units;
             queued += units;
-            *taken.entry((*id, figures.inputs.good.clone())).or_default() += units;
             world
                 .resource_mut::<LogisticsState>()
                 .queued
@@ -293,14 +369,6 @@ pub fn apply_supply_not_now(
         .retain(|s| !(s.faction == faction && s.band == asker && s.good == good));
     state.snoozes.push(snooze);
     Ok(())
-}
-
-/// **`supply_answer_for_me <faction> on|off`**.
-pub fn apply_answer_for_me(world: &mut World, faction: FactionId, on: bool) {
-    world
-        .resource_mut::<LogisticsState>()
-        .answer_for_me
-        .insert(faction, on);
 }
 
 /// **`band_goal <faction> <band> <good> <value>`** — a leader band's goal: turns for food and

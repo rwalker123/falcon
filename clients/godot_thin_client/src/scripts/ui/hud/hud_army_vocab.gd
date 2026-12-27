@@ -677,6 +677,9 @@ const ZOOM_BAR_PADDING := 4
 const ZOOM_BAR_SEPARATION := 4
 ## A trackpad pan gesture moves the chart by its delta times this.
 const CHART_PAN_GESTURE_SCALE := 8.0
+## When a swipe zooms the chart, the share of one CHART_ZOOM_STEP each unit of its delta is worth. Set so a swipe crosses
+## about the same share of the zoom range here as `MapView.SWIPE_ZOOM_STEP` gives on the map.
+const CHART_SWIPE_ZOOM_SHARE := 0.25
 const BOX_PADDING_H := 8
 const BOX_PADDING_V := 7
 ## The symbol's control, the frame's half width, and the frame's centre down the control (room above it for the level

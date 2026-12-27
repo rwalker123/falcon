@@ -72,6 +72,11 @@ const CRAFTERS_MANY := "%d crafters"
 ## The marks those two counts wear in place of the noun (`ProductionWidgets.count_mark`); the words are the hover.
 const BENCH_MARK := "bench"
 const CRAFTER_MARK := "crafter"
+## The marks `ProductionWidgets.icon_for` hands the larder (`provisions`) and fodder: the HUD's food mark, and the crop-role art.
+const FOOD_MARK := "food"
+const FODDER_CROP_ROLE := "fodder"
+## A material named for the plant it comes from wears that species' art (`materials.json` `grape` <- `flora_config.json` `grapevine`).
+const GOOD_FLORA_SPECIES := {"grape": "grapevine"}
 const COUNT_MARK_SIZE := 26.0
 const COUNT_MARK_SMALL_SIZE := 20.0
 const COUNT_MARK_GAP := 4
@@ -384,6 +389,8 @@ const CELL_CARET := "caret"
 const CELL_GUIDE := "guide"
 const CELL_ICON := "icon"
 const CELL_STATUS := "status"
+## The second line under a row's name: its marks, and a Make next consequence too long for the status column.
+const CELL_MARKS := "marks"
 const CELL_UP := "up"
 const CELL_REMOVE := "remove"
 const CELL_COUNT := "count"
@@ -411,8 +418,9 @@ const DETAIL_CREW_NONE := "None yet"
 const DETAIL_CREW_SEPARATOR := " · "
 ## Kit parts' rows: what a part offers when opened.
 const DETAIL_INDENT_COLUMNS := 2
-## The bench heading, one line: the bench mark, the crafter mark and its count, then this.
-const BENCH_SPARE_FORMAT := "%d spare"
+## The bench heading, one line: the people crafting here, then the people with nothing to do.
+const BENCH_PEOPLE_FORMAT := "%d crafting, %d free"
+const BENCH_NOBODY := "No one free to craft"
 const BENCH_RUNNING_FORMAT := "%d of %d %s running"
 const PLACE_HEAD_META := "production_place_head"
 
@@ -443,6 +451,14 @@ const CELL_GRIP := "grip"
 ## The three slim headings a bench's list is grouped under, and the metadata that names each.
 const GROUP_HEAD_META := "production_group_head"
 const GROUP_HEAD_PAD_TOP := 6
+## What an empty group shows under its heading, so a player can see that rows move between groups.
+const DROP_PILL_LABEL := "Drag here"
+const DROP_PILL_META := "production_drop_pill"
+const DROP_PILL_PAD_H := 12.0
+const DROP_PILL_PAD_V := 2.0
+const DROP_PILL_CORNER := 10
+const DROP_PILL_EDGE := 1
+const DROP_PILL_LIT_FILL_ALPHA := 0.18
 ## The one bright line showing where a drop will land.
 const DROP_LINE_META := "production_drop_line"
 const DROP_LINE_HEIGHT := 3.0

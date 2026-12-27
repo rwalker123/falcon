@@ -60,7 +60,7 @@ signal panel_requested(kind: String, subject: int)
 ## the entry's own proposal block through without reading what a proposal means.
 signal proposal_action_requested(payload: Dictionary)
 
-## A button on a SUPPLY block (Logistics L1, #1075) was pressed, or the `Answer chiefs' asks for me` box was flipped: the
+## A button on a SUPPLY block (Logistics L1, #1075) was pressed: the
 ## block's own payload, passed through unread (`SupplyController.on_orb_action` knows what it means).
 signal supply_action_requested(payload: Dictionary)
 
@@ -75,7 +75,9 @@ signal answer_link_requested(kind: String, subject: int)
 ## whose panel has one window per band. `0` is "no band" throughout this client.
 const PANEL_SUBJECT_NONE := 0
 ## One good's dot in a supply block.
-const SUPPLY_DOT_SIZE := 8.0
+## The art of a supply row's extra goods, drawn square.
+const SUPPLY_ICON_SIZE := 16.0
+const SUPPLY_GOOD_GAP := 3
 const SUPPLY_CARD_BORDER := 1
 const SUPPLY_CARD_RADIUS := 4
 
@@ -1158,18 +1160,6 @@ func _position_popover() -> void:
 	var ph := _popover.size.y
 	_popover.global_position = Vector2(orb_rect.end.x - pw, orb_rect.position.y - ph - POPOVER_GAP)
 
-## The `Answer chiefs' asks for me` box: shown while the faction has a leader band; `checked` is the faction's policy.
-var _supply_option_visible := false
-var _supply_option_checked := false
-
-func set_supply_option(is_visible: bool, checked: bool) -> void:
-	if _supply_option_visible == is_visible and _supply_option_checked == checked:
-		return
-	_supply_option_visible = is_visible
-	_supply_option_checked = checked
-	if _popover_open:
-		_rebuild_popover()
-
 ## The border round a supply row, its dots and its buttons: they are one card.
 func _supply_card_stylebox() -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -1179,7 +1169,11 @@ func _supply_card_stylebox() -> StyleBoxFlat:
 	sb.set_corner_radius_all(SUPPLY_CARD_RADIUS)
 	return sb
 
-## A supply row's block: its good dots, then its buttons. The orb only draws what `entry["supply"]` lists.
+## One extra good on a supply row, handed as `{texture, tip}`: its art (a faint dot where it has none), its name on the hover.
+func _supply_good_mark(entry: Dictionary) -> Control:
+	return HudWidgets.good_mark(entry.get("texture") as Texture2D, SUPPLY_ICON_SIZE, String(entry.get("tip", "")))
+
+## A supply row's block: its extra goods' art, then its buttons. The orb only draws what `entry["supply"]` lists.
 func _supply_block(supply: Dictionary) -> Control:
 	var panel := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
@@ -1193,16 +1187,13 @@ func _supply_block(supply: Dictionary) -> Control:
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", ROW_SEPARATION)
 	panel.add_child(line)
-	var dots := HBoxContainer.new()
-	dots.add_theme_constant_override("separation", 3)
-	dots.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dots.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	for dot_color in supply.get("dots", []) as Array:
-		var dot := ColorRect.new()
-		dot.color = dot_color as Color
-		dot.custom_minimum_size = Vector2(SUPPLY_DOT_SIZE, SUPPLY_DOT_SIZE)
-		dots.add_child(dot)
-	line.add_child(dots)
+	var goods := HBoxContainer.new()
+	goods.add_theme_constant_override("separation", SUPPLY_GOOD_GAP)
+	goods.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	goods.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for entry in supply.get("goods", []) as Array:
+		goods.add_child(_supply_good_mark(entry as Dictionary))
+	line.add_child(goods)
 	for action in supply.get("actions", []) as Array:
 		var button := Button.new()
 		button.text = String((action as Dictionary).get("label", ""))
@@ -1218,25 +1209,6 @@ func _supply_block(supply: Dictionary) -> Control:
 func _on_supply_pressed(payload: Dictionary) -> void:
 	supply_action_requested.emit(payload)
 	_close_popover()
-
-## The standing-answer box under the rows.
-func _supply_option_block() -> Control:
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", ROW_H_PADDING)
-	margin.add_theme_constant_override("margin_right", ROW_H_PADDING)
-	margin.add_theme_constant_override("margin_top", PROPOSAL_BLOCK_PADDING)
-	var box := CheckBox.new()
-	box.text = HudStoresVocab.ORB_ANSWER_LABEL
-	box.tooltip_text = HudStoresVocab.ORB_ANSWER_TIP
-	box.button_pressed = _supply_option_checked
-	box.focus_mode = Control.FOCUS_NONE
-	HudStyle.apply_checkbox(box)
-	box.set_meta("supply_answer_box", true)
-	box.toggled.connect(func(on: bool) -> void:
-		_supply_option_checked = on
-		supply_action_requested.emit({"action": "answer_for_me", "on": on}))
-	margin.add_child(box)
-	return margin
 
 func _build_popover() -> PanelContainer:
 	var panel := PanelContainer.new()
@@ -1258,8 +1230,6 @@ func _build_popover() -> PanelContainer:
 		# No section heading: the check and `Change ▸` say what these rows are.
 		for row in _answered:
 			body.add_child(_answered_block(row))
-	if _supply_option_visible:
-		body.add_child(_supply_option_block())
 	body.add_child(_popover_footer())
 	return panel
 

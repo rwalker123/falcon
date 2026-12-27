@@ -194,7 +194,7 @@ static func _label(text: String, size: int, ink: Color) -> Label:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
 
-## A band's four sources in the chief bar's order and colours.
+## A band's five sources in the chief bar's order and colours.
 static func band_sources(band: Dictionary) -> Array:
 	var colors := HudFormat.chief_source_colors()
 	var out: Array = []

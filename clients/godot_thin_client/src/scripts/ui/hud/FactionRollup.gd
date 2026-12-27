@@ -313,12 +313,14 @@ static func _fodder_line(bands: Array, disclosures: DisclosureController) -> Str
         store += DetailFormat.band_fodder_store(band)
         net += DetailFormat.band_net_fodder(band)
         var turns := float(band.get("turns_of_fodder", BandFoodStatus.UNLIMITED_TURNS))
-        if BandFoodStatus.is_critical(turns):
+        # A band whose only fodder eater is a tamed, unpenned herd starves nothing: not counted, its runway reads quiet.
+        var helps := HudStoresVocab.fodder_only_helps_growth(band)
+        if BandFoodStatus.is_critical(turns) and not helps:
             starving += 1
         rows.append(_band_row(band, "%s · %s" % [
             SourceForecast.format_fodder(DetailFormat.band_fodder_store(band)),
             SourceForecast.format_signed_fodder(DetailFormat.band_net_fodder(band))],
-            DetailFormat.food_turns_text(turns)))
+            HudStoresVocab.STATUS_HELPS_GROWTH_TEXT if helps else DetailFormat.food_turns_text(turns)))
     disclosures.register_faction(HudDisclosureVocab.DETAIL_ROW_FODDER,
         HudDisclosureVocab.BREAKDOWN_KIND_FODDER, rows, starving > 0,
         _alert_mark(starving, HudVitalsVocab.TONE_DANGER))

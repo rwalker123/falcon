@@ -277,6 +277,7 @@ func _ready() -> void:
 	await _drive_bench_kit_orders()
 	await _drive_diplomacy()
 	await _drive_assign_leader()
+	_drive_supply_verbs()
 
 	_assert_every_command_emitted()
 	_assert_every_role_is_emittable()
@@ -1474,6 +1475,7 @@ func _record(kind: String, payload: Dictionary, formatted: Dictionary,
 	if formatted.is_empty():
 		_fail("%s: Main declined to build a line — a required field was missing from %s" % [kind, payload])
 		return
+	_assert_both_keys(kind, formatted)
 	var expected_kit := ""
 	if KIT_BEARING_KINDS.has(kind):
 		expected_kit = String(payload.get("kit_id", "")).strip_edges()
@@ -1494,6 +1496,32 @@ const LEADER_UNIT_ID := 7
 const LEADER_TRIBE_ID := 7
 const LEADER_STAND_IN := 41
 const LEADER_FREE := 42
+
+## **EVERY `Main.format_*` RESULT CARRIES BOTH KEYS.** `Main._send_formatted_command` indexes `formatted["line"]` AND
+## `formatted["message"]`, so a builder that returned only a line was a script error at the send and NOTHING left the client
+## (the logistics verbs shipped that way, #1075). A non-empty result with either key missing or empty fails here.
+func _assert_both_keys(kind: String, formatted: Dictionary) -> void:
+	for key in ["line", "message"]:
+		if String(formatted.get(key, "")).strip_edges() == "":
+			_fail("%s: Main's builder returned no `%s`, so `_send_formatted_command` could not send it: %s" % [kind, key, formatted])
+
+## **THE FIVE LOGISTICS VERBS** (#1075, #1079), driven through `SupplyController`'s own `send_*` and recorded off the HUD's relayed
+## signal, so the line the server parser reads is the one `Main.format_supply_command` builds. The sender, the asker, the band whose
+## goal moves and the receiver of a fill are all `BAND_ID` (never the entity); a move's receiver is `SUPPLY_OTHER_BAND_ID`, which
+## the Rust half compares against `expected_to_band`.
+func _drive_supply_verbs() -> void:
+	_hud.supply_command_requested.connect(func(p: Dictionary) -> void:
+		var extra := {"expected_to_band": SUPPLY_OTHER_BAND_ID} if String(p.get("verb", "")) == "supply_move" else {}
+		_record(String(p.get("verb", "")), p, MAIN_SCRIPT.format_supply_command(p), {}, extra))
+	var supply: SupplyController = _hud._supply
+	supply.send_move(BAND_ID, SUPPLY_OTHER_BAND_ID, "bone", 1)
+	supply.send_fill(BAND_ID, "bone")
+	supply.send_fill(BAND_ID)
+	supply.send_not_now(BAND_ID, "spear")
+	supply.send_goal({"band_id": BAND_ID, "faction": HudConst.PLAYER_FACTION_ID}, "spear", 12)
+
+## The receiver of the drive's `supply_move`: a durable band id that is not the fixture's own.
+const SUPPLY_OTHER_BAND_ID := 71230
 
 ## The commands this guard must see. Missing one is a failure: a driver that quietly stopped
 ## reaching its emit site would otherwise turn this guard green by producing nothing to check.
@@ -1712,6 +1740,11 @@ const EXPECTED_KINDS := {
 	"unit_attack": 1,
 	# The order of battle's Station…: band 0, then another band.
 	"unit_station": 2,
+	# The four logistics verbs (#1075), each through the controller's own `send_*`: a fill with and without a good.
+	"supply_move": 1,
+	"supply_fill": 2,
+	"supply_not_now": 1,
+	"band_goal": 1,
 	# The war party at a band, then at a sighted army (`unit=`).
 	"war_party": 2,
 	# A band post, a tribe post, and a tribe post with the band post left behind filled. See `_drive_assign_leader`.
