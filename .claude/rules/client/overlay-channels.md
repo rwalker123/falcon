@@ -1292,6 +1292,6 @@ build and ready faces read, so the three cannot name different rungs for one sou
 While the Where they work screen shows, `MapView` holds a places view (`set_places_view`, fed by
 `WarnPlacesController.view_now()`): `PlacesLayer` shades every hex but the place hexes and our bands' hexes,
 draws each place in its state's look, glows the `answer` hexes without redrawing the map, outlines our worked
-hexes thinly in OUR people's colour and the picked hex thickly in white, and `BandOverlayRenderer.outlines_off`
+hexes thinly in OUR people's colour (shaded with the hex) and the picked hex thickly in white, and `BandOverlayRenderer.outlines_off`
 silences the other peoples' outlines. The shade is one shader quad over a per-hex lit mask, so it works at far
 zoom and across wrap images. The arc is in `warn-off.md` -> "The map in places view".

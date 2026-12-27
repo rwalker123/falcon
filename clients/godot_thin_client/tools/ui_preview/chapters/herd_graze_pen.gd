@@ -729,8 +729,7 @@ func run(harness) -> void:
 		_herd_under_kept_hover(_fully_herded_herd_fixture()) == "")
 
 	# SHORT: the herd wants 6 keepers' worth and the pool paid 4 → the ⚠ on its own Husbandry row, the
-	# `At risk:` row pricing the shortfall, and the shed line naming the band's Husbandry role and the
-	# head count — NOT the retired "tameness slipping" copy, and NOT the retired per-source `KEEPERS`
+	# hover saying what is lost and the head count — NOT the retired "tameness slipping" copy, and NOT the retired per-source `KEEPERS`
 	# stepper, which no longer exists to be staffed.
 	h._show_herd(_under_herded_herd_fixture())
 	await h._settle()
@@ -741,21 +740,22 @@ func run(harness) -> void:
 	# stated a standing demand every turn on a herd where nothing was wrong, said the same number the
 	# `Keeping:` row beside it said, and neither could be read; what a player needs from a head count
 	# is only ever *am I short*, which is the shed sentence and the rung row's own mark.
-	h._assert_hud("an under-kept herd flags the deficit and names the Husbandry role that stops it",
-		_lines_any_contain(under_lines, "animals are drifting off")
-		and _lines_any_contain(under_lines, "Husbandry")
+	h._assert_hud("an under-kept herd prints no sentence about it: the mark and its hover carry the news",
+		not _lines_any_contain(under_lines, "drifting off")
+		and not _lines_any_contain(under_lines, "Under-herded")
 		and not _lines_any_contain(under_lines, HudSelectionVocab.RUNG_UNDER_KEPT_PLANT_WORD))
 	# **THE ROW IS THE MARK ALONE** — no `drifting`, no `slipping` — and the remedy on the row's hover
 	# is the Husbandry note rather than the Agriculture one. The two
 	# webs' pair is asserted together, since one picker answering both is a wrong answer that looks
 	# like a right one.
-	h._assert_hud("…and the built rung reads a bare ⚠, with the HUSBANDRY remedy on its hover",
+	h._assert_hud("…and the built rung reads a bare ⚠, with what is lost and the hands wanted on its hover",
 		_line_with_key(under_lines, DetailFormat.HUSBANDRY_ROW).ends_with(
 			HudSelectionVocab.RUNG_HAZARD_GLYPH)
 		and not _line_with_key(under_lines, DetailFormat.HUSBANDRY_ROW).contains(
 			HudSelectionVocab.RUNG_UNDER_KEPT_ANIMAL_WORD)
 		and _herd_under_kept_hover(_under_herded_herd_fixture())
-			== HudWorkVocab.under_kept_note_for_source(SourceForecast.SOURCE_KIND_HERD))
+			== DetailFormat.HERDERS_SHED_HOVER_FORMAT % SourceForecast.keepers_wanted(
+				_under_herded_herd_fixture(), HudComposeVocab.BARE_FORECAST_PREFIX))
 	h._assert_hud("…and the standing keeper/keeping bill is gone from the drawer entirely",
 		not _lines_any_contain(under_lines, "drawn from the band")
 		and not _lines_any_contain(under_lines, "the pool covers"))
@@ -800,8 +800,7 @@ func run(harness) -> void:
 		unpaid_tame, h._hud._band_labor.world_herds())
 	h._assert_hud("…while the same build going UNPAID is marked on its rung row and hangs the remedy",
 		_lines_any_contain(unpaid_lines, HudSelectionVocab.RUNG_HAZARD_GLYPH)
-		and _herd_under_kept_hover(unpaid_tame)
-			== HudWorkVocab.under_kept_note_for_source(SourceForecast.SOURCE_KIND_HERD)
+		and _herd_under_kept_hover(unpaid_tame).begins_with("Animals")
 		and not _lines_any_contain(unpaid_lines, RETIRED_AT_RISK_ROW_NEEDLE)
 		and not _lines_any_contain(unpaid_lines, "the pool covers"))
 

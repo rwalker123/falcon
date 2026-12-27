@@ -59,6 +59,8 @@ const SEND_BREAKS_OK := "Send soldiers"
 # ---- the "Where they work" panel and its map view ---------------------------------------------------------
 const PANEL_EYEBROW := "WHERE THEY WORK"
 const PANEL_NAME := "WarnPlacesPanel"
+const CLOSE_GLYPH := "✕"
+const CLOSE_TIP := "Close"
 const NAME_TIP := "See where they work"
 const PLACES_ONE := "1 place"
 const PLACES_FORMAT := "%d places"
@@ -298,6 +300,8 @@ const COUNT_FONT_SIZE := 15
 const COUNT_GRID_COLUMNS := 2
 const COUNT_GRID_SEPARATION := 6
 const COUNT_BUTTON_HEIGHT := 34.0
+## The Peoples tab's places row, a bordered button.
+const PLACES_ROW_HEIGHT := 30.0
 const COUNT_PADDING := 6
 const COUNT_LIT_BORDER := 2
 const STAND_BORDER := 1

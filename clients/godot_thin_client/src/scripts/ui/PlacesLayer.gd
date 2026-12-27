@@ -96,6 +96,12 @@ func shade_material() -> ShaderMaterial:
 	return _shade.material as ShaderMaterial
 
 
+## The outline of a hex we work: our people's colour, shaded as much as the hex under it is, so a dimmed hex has a dimmed edge.
+func worked_color(hex: Vector2i) -> Color:
+	var ours := WarnOffPlaces.people_color(int(_view.get("us", HudConst.PLAYER_FACTION_ID)))
+	return ours if is_lit(hex) else ours.darkened(SHADE_ALPHA)
+
+
 func glows() -> bool:
 	return _glows
 
@@ -193,7 +199,6 @@ class PlacesMarks:
 		var view := layer.view()
 		var us := int(view.get("us", HudConst.PLAYER_FACTION_ID))
 		var them := int(view.get("people", HudConst.NO_FACTION_ID))
-		var worked_color := WarnOffPlaces.people_color(us)
 		var pulse := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.001 * PlacesLayer.GLOW_RATE)
 		for hex in layer._state_at:
 			var state := String(layer._state_at[hex])
@@ -215,7 +220,7 @@ class PlacesMarks:
 		for hex in view.get("worked", []):
 			for centre in layer.centres_of(hex):
 				WarnHexMark.edge_polyline(self, WarnHexMark.hex_corners(centre, radius * PlacesLayer.WORKED_INSET),
-					worked_color, PlacesLayer.WORKED_WIDTH, WarnOffPlaces.EDGE_FILL)
+					layer.worked_color(hex), PlacesLayer.WORKED_WIDTH, WarnOffPlaces.EDGE_FILL)
 		var picked: Vector2i = view.get("picked", WarnOffPlaces.NO_HEX)
 		if picked != WarnOffPlaces.NO_HEX:
 			for centre in layer.centres_of(picked):

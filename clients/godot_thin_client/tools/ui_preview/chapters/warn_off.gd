@@ -14,6 +14,7 @@ const EXPECTED_CHECKPOINTS := 150
 const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
 const FixtureHerd := preload("res://tools/ui_preview/fixtures_herd.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
+const RUNG_FX := preload("res://tools/ui_preview/fixtures_rung.gd")
 const Q := preload("res://tools/ui_preview/node_query.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
@@ -386,11 +387,11 @@ func _place_kinds(band: Dictionary) -> void:
 	h._hud._band_labor.set_world_herds([herd])
 	var herd_source := {"kind": 2, "x": 0, "y": 0, "herd_id": HERD_ID}
 	workings.append(_working(herd_source, int(herd["x"]), int(herd["y"]), THEIRS, THEIR_BAND))
-	h._hud.update_forage_patches([
-		{"x": KIND_FARM_AT.x, "y": KIND_FARM_AT.y, "is_field": true},
-		{"x": KIND_TENDED_AT.x, "y": KIND_TENDED_AT.y, "is_cultivated": true},
-		{"x": KIND_PATCH_AT.x, "y": KIND_PATCH_AT.y}])
-	h._hud.update_deposits([{"tile_x": KIND_DEPOSIT_AT.x, "tile_y": KIND_DEPOSIT_AT.y, "material": "stone"}])
+	h._hud.update_forage_patches([_built_patch(KIND_FARM_AT, true, true), _built_patch(KIND_TENDED_AT, true, false),
+		_built_patch(KIND_PATCH_AT, false, false), _built_patch(KIND_LAND_AT, false, false)])
+	# Loose stone lies under the farm, the tended patch and the wild ground too, as it does in play.
+	h._hud.update_deposits([_loose_stone(KIND_DEPOSIT_AT), _loose_stone(KIND_FARM_AT), _loose_stone(KIND_TENDED_AT),
+		_loose_stone(KIND_LAND_AT)])
 	h._hud.update_warn_off(_section({"foreign_workings": workings}))
 	var cases := [
 		["farm", sources["farm"], "Farm", "sow", false],
@@ -476,6 +477,8 @@ func _name_marks(band: Dictionary) -> void:
 	h._assert_hud("name: the tile card's title line carries %s" % THEIR_NAME, mark != null and mark.text.strip_edges() == THEIR_NAME)
 	h._assert_hud("name: it wears that people's colour", mark != null
 		and mark.get_theme_color("font_color") == WarnOffPlaces.people_color(THEIRS))
+	h._assert_hud("name: it lights up under the mouse, with a hand cursor", mark != null
+		and mark.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND and mark.get_theme_stylebox("hover") is StyleBoxFlat)
 	h._assert_hud("name: its hover says what it opens", mark != null and mark.tooltip_text == HudWarnVocab.NAME_TIP)
 	h._assert_hud("name: it is on the title row, not in the drawer", mark != null and mark.get_parent().name == "CardHeaderRow")
 	h._assert_hud("name: the drawer has no warn-off lines any more", h._hud.find_child("WarnOffLines", true, false) == null)
@@ -725,6 +728,17 @@ func _form_isolation(band: Dictionary) -> void:
 
 # ---- the map's view follows the stage ----------------------------------------------------------------------------------------
 
+## A patch as the wire states it: its ladder in `rung_quotes`, joined to the catalog.
+func _built_patch(at: Vector2i, tended: bool, field: bool) -> Dictionary:
+	var patch := {"x": at.x, "y": at.y, "is_cultivated": tended, "is_field": field}
+	RUNG_FX.stamp_patch(patch)
+	return patch
+
+
+func _loose_stone(at: Vector2i) -> Dictionary:
+	return {"tile_x": at.x, "tile_y": at.y, "material": "stone"}
+
+
 func _last_active() -> bool:
 	return not _views.is_empty() and bool((_views.back() as Dictionary).get("active", false))
 
@@ -785,13 +799,26 @@ func _peoples_states(panel: BandCityPanel, band: Dictionary) -> void:
 	var row := panel.find_child(HudWarnVocab.PLACES_ROW_NAME_PREFIX + str(THEIRS), true, false) as Button
 	h._assert_hud("peoples: a people with places gets one clickable row", row != null)
 	h._assert_hud("peoples: the row says how many places", row != null and _has_text(row, HudWarnVocab.PLACES_ONE))
-	h._assert_hud("peoples: the row opens the screen on that people", row != null)
+	h._assert_hud("peoples: the row looks and feels clickable: a border at rest, a different face on hover, a hand cursor",
+		row != null and row.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND and not row.flat
+		and row.get_theme_stylebox("normal") is StyleBoxFlat
+		and (row.get_theme_stylebox("normal") as StyleBoxFlat).border_width_left > 0
+		and (row.get_theme_stylebox("hover") as StyleBoxFlat).bg_color != (row.get_theme_stylebox("normal") as StyleBoxFlat).bg_color)
 	await h._save("warn_peoples_row")
 	if row != null:
 		row.pressed.emit()
 		await h._settle()
 		h._assert_hud("peoples: pressing it opens the screen", h._hud.warn_places().is_showing() and h._hud.warn_places().people() == THEIRS)
-		h._hud.warn_places().close()
+		var close := _node("WarnClose") as Button
+		var card: Rect2 = _panel().get_global_rect()
+		h._assert_hud("close: the panel has its own X in its top right corner", close != null
+			and card.encloses(close.get_global_rect())
+			and close.get_global_rect().get_center().x > card.get_center().x
+			and close.get_global_rect().get_center().y < card.get_center().y)
+		close.pressed.emit()
+		await h._settle()
+		h._assert_hud("close: the X closes the screen and turns the map view off",
+			not h._hud.warn_places().is_open() and not _last_active())
 	h._hud.update_warn_off(_section({"foreign_workings": []}))
 	await h._settle()
 	h._assert_hud("peoples: a people with no places has no row", panel.find_child(HudWarnVocab.PLACES_ROW_NAME_PREFIX + str(THEIRS), true, false) == null)
@@ -1281,7 +1308,7 @@ func _real_scale_states() -> void:
 	var farms: Array = []
 	for index in FARMS_AMONG_MANY:
 		var farm_working: Dictionary = (many["section"]["foreign_workings"] as Array)[index * 2]
-		farms.append({"x": int(farm_working["x"]), "y": int(farm_working["y"]), "is_field": true})
+		farms.append(_built_patch(Vector2i(int(farm_working["x"]), int(farm_working["y"])), true, true))
 	h._hud.update_forage_patches(farms)
 	h._hud.update_warn_off(many["section"])
 	h._hud.update_dealings(many["dealings"])

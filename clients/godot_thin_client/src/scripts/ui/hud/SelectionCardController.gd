@@ -146,21 +146,22 @@ func _people_mark(people: int, hex: Vector2i) -> Button:
 	var button := Button.new()
 	button.name = HudWarnVocab.NAME_CHIP_PREFIX + str(people)
 	button.text = FactionMark.faction_name(people)
-	button.flat = true
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button.tooltip_text = HudWarnVocab.NAME_TIP
+	HudStyle.apply_link_button(button, color)
 	button.add_theme_font_size_override("font_size", HudWarnVocab.NAME_CHIP_FONT_SIZE)
 	for item in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		button.add_theme_color_override(item, color)
-	var room := StyleBoxEmpty.new()
-	room.content_margin_left = WarnHexMark.MARK_SIZE.x + HudWarnVocab.HEADER_GAP
+	# The shared link's own boxes, with room for the hex before the name.
 	for item in ["normal", "hover", "pressed", "focus"]:
+		var room := button.get_theme_stylebox(item).duplicate() as StyleBox
+		room.content_margin_left = HudStyle.LINK_PADDING_X + WarnHexMark.MARK_SIZE.x + HudWarnVocab.HEADER_GAP
 		button.add_theme_stylebox_override(item, room)
 	var outline := WarnHexMark.outline_of(people)
 	outline.size = WarnHexMark.MARK_SIZE
 	button.add_child(outline)
 	button.resized.connect(func() -> void:
-		outline.position = Vector2(0.0, (button.size.y - outline.size.y) * 0.5))
+		outline.position = Vector2(HudStyle.LINK_PADDING_X, (button.size.y - outline.size.y) * 0.5))
 	button.pressed.connect(func() -> void: people_mark_pressed.emit(people, hex))
 	return button
 

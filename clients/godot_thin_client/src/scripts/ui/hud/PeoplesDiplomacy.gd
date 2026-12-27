@@ -261,7 +261,7 @@ static func _hostile_line(hostility: Dictionary) -> Label:
 	HudWidgets.set_label_tooltip(line, tip)
 	return line
 
-## **THE PLACES ROW** (#844): one clickable row for a people with places -- their colour's hex outline, `38 places`, the
+## **THE PLACES ROW** (#844): one bordered button for a people with places -- their colour's hex outline, `38 places`, the
 ## swatch and count of each state that is open, and `→`. It opens the "Where they work" screen on that people. `null` when
 ## they have none.
 static func _places_row(faction: int, band_labor: HudBandLaborState, actions: Dictionary) -> Button:
@@ -272,13 +272,11 @@ static func _places_row(faction: int, band_labor: HudBandLaborState, actions: Di
 	var us := int(ctx["us"])
 	var button := Button.new()
 	button.name = HudWarnVocab.PLACES_ROW_NAME_PREFIX + str(faction)
-	button.flat = true
-	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.tooltip_text = HudWarnVocab.PLACES_ROW_TIP
-	var empty := StyleBoxEmpty.new()
-	for item in ["normal", "hover", "pressed", "focus", "disabled"]:
-		button.add_theme_stylebox_override(item, empty)
+	button.focus_mode = Control.FOCUS_NONE
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	HudStyle.apply_button(button, "ghost")
 	var line := HBoxContainer.new()
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_theme_constant_override("separation", HudWarnVocab.HEADER_GAP)
@@ -305,7 +303,11 @@ static func _places_row(faction: int, band_labor: HudBandLaborState, actions: Di
 	line.add_child(_cell(HudWarnVocab.PLACES_ROW_ARROW, HudStyle.SIGNAL))
 	button.add_child(line)
 	line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	button.custom_minimum_size.y = WarnHexMark.MARK_SIZE.y
+	line.offset_left = HudWarnVocab.COUNT_PADDING
+	line.offset_right = -HudWarnVocab.COUNT_PADDING
+	for cell in line.get_children():
+		(cell as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	button.custom_minimum_size.y = HudWarnVocab.PLACES_ROW_HEIGHT
 	var callback: Callable = actions.get(HudDealingsVocab.PEOPLE_ACTION_PLACES, Callable())
 	button.pressed.connect(func() -> void:
 		if callback.is_valid():

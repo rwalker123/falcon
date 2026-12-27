@@ -141,6 +141,7 @@ func _ensure_panel() -> void:
 	_panel.action_pressed.connect(press_action)
 	_panel.switch_pressed.connect(press_switch)
 	_panel.back_pressed.connect(press_back)
+	_panel.close_pressed.connect(close)
 
 
 # ---- keeping live -----------------------------------------------------------------------------------------------------

@@ -3306,11 +3306,16 @@ func _places_view_states() -> void:
 			+ Vector2(0.0, -_map.last_hex_radius * PlacesLayer.WORKED_INSET)
 		var scale := float(shaded.get_width()) / get_viewport_rect().size.x
 		var hit := false
+		var bright := false
 		for dy in range(-PLACES_OUTLINE_SCAN, PLACES_OUTLINE_SCAN + 1):
 			for dx in range(-PLACES_OUTLINE_SCAN, PLACES_OUTLINE_SCAN + 1):
 				var sample := shaded.get_pixelv(Vector2i(int(corner.x * scale) + dx, int(corner.y * scale) + dy))
-				hit = hit or (_places_near(sample, ours) and not _places_near(sample, default_ours))
-		_places_ok(hit, "places: the worked hex's outline is the player's own colour")
+				hit = hit or _places_near(sample, ours.darkened(PLACES_SHADE_ALPHA))
+				bright = bright or _places_near(sample, ours)
+		_places_ok(hit and not bright and not layer.is_lit(PLACES_WORKED_AT),
+			"places: a shaded worked hex's outline is the player's own colour, shaded with it")
+		var lit_hex: Vector2i = PLACES_STATES_AT["none"]
+		_places_ok(layer.worked_color(lit_hex) == ours, "places: a lit hex keeps the player's colour at full strength")
 		_places_ok(PlacesLayer.PICKED_COLOR == Color.WHITE, "places: the picked hex's outline is white")
 	await _save("map_places_states")
 	# The wrap seam: with the seam in the middle of the screen, the hexes on both sides of it are place hexes and both are lit.

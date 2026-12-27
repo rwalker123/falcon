@@ -3446,8 +3446,8 @@ before the shed does.
   costs no layout at all. `build_status_part` is a bare `Label` with no autowrap, so the note's
   LENGTH is a width budget in the 354px narrow-shell zone — keep a reworded note short, or the strip
   overruns its clipping host and `band_panel_preview`'s recursive bounds assertion says so.
-- **The herd DRAWER's own line took the same correction** (`DetailFormat.HERDERS_SHED_FORMAT`, now
-  *"…This herd wants N of the band's Husbandry hands."*). It is the same instruction one surface
+- **The herd DRAWER's own line took the same correction** (now the ⚠ row's hover,
+  `DetailFormat.HERDERS_SHED_HOVER_FORMAT`). It is the same instruction one surface
   over, and it has been stale twice for the same reason. See `herd-readouts.md` → the Herd staffing
   bullet.
 - **THE NOTE WINS THE `note` SLOT rather than yielding to whatever was in it.** It shares that slot

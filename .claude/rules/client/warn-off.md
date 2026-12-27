@@ -35,10 +35,11 @@ nothing on the map and reads `Out of sight` for its nearest band. No coordinate 
 `WarnPlacesPanel` is a stage work screen (`HudStageVocab.ID_WARN_PLACES`, tab `Where they work`), an
 `AutoSizingPanel` that hugs the left of the stage region: `PANEL_WIDTH` wide, narrower when the stage is,
 its height the content's up to a cap with a scrolling body, and only the card takes clicks. It holds a
-header (eyebrow, the people's name in their colour, a `n / m` stepper), a grid of count buttons per open state
+header (eyebrow and the panel's own ✕, the people's name in their colour, a `n / m` stepper), a grid of count buttons per open state
 (`none`, "Nothing said", is the last: the key for the commonest hex and the way to step through those places), the picked place with chips when several places
 share a hex, and below it a header of the place itself: a 32 px icon (the species art of a herd, else the mark of
-the farm, tended patch, patch, deposit or land) left of two lines, the place's name over the name of their band
+the farm, tended patch, patch, deposit or land; the built step is `SourceForecast.standing_improvement`, and an unbuilt
+deposit under wild plants reads as land because the section never says which they work) left of two lines, the place's name over the name of their band
 that works it. A band the client holds no name for shows no second line, never an id. A box states what stands
 (`none` has no box), then the actions: full-width buttons, one under another, at the panel's text size (14).
 Hostile and nothing said shows the hostile line and **Send soldiers…** only, because the sim refuses a demand
@@ -102,8 +103,9 @@ it is held behind another tab and while the stage is suspended for a map pick (`
 lit hexes (places and our bands' hexes), wraps the column modulo the grid width and shades every unlit hex:
 one quad, no seams, correct at far zoom and across wrap images. Over it, `PlacesMarks` draws each place in
 its state's look, a glow ring on `answer` hexes that runs on the layer's own process and only while one
-exists (the map is not redrawn for it), a thin outline in OUR people's colour on the hexes our bands work
-(`MapView.faction_color` of the `us` id, never a constant), and a thick white outline on the picked hex. Other
+exists (the map is not redrawn for it), a thin outline in OUR people's colour (`MapView.faction_color` of the
+`us` id, never a constant) on the hexes our bands work, shaded with a hex the view shades
+(`PlacesLayer.worked_color`), and a thick white outline on the picked hex. Other
 peoples' outlines are switched off while the view is on (`BandOverlayRenderer.outlines_off`).
 
 ## The sheets and the answers

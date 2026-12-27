@@ -421,16 +421,15 @@ static func place_label(source: Dictionary, ctx: Dictionary) -> Dictionary:
 	var patch: Dictionary = labor.forage_patch_lookup().get(tile, {}) if labor != null else {}
 	var deposit := _deposit_at(labor, tile)
 	if not patch.is_empty():
-		var verb := ""
-		if bool(patch.get("is_field", false)):
-			verb = SourceForecast.IMPROVEMENT_SOW
-		elif bool(patch.get("is_cultivated", false)):
-			verb = SourceForecast.IMPROVEMENT_CULTIVATE
+		var verb := SourceForecast.standing_improvement(patch, HudComposeVocab.BARE_FORECAST_PREFIX)
 		if verb != "":
 			return {"name": DetailFormat.improvement_done_noun(verb, patch), "mark": verb, "species": ""}
 		if deposit.is_empty():
 			return {"name": HudWarnVocab.PLACE_PATCH, "mark": HudWarnVocab.MARK_PATCH, "species": ""}
-	if not deposit.is_empty():
+	# Loose stone or wood lies on most hexes and the section never says which of the two they work, so an unbuilt deposit
+	# under wild plants is not named: that hex is just land.
+	if not deposit.is_empty() and (patch.is_empty()
+			or HudDepositVocab.ladder_position_of(deposit) > HudDepositVocab.LADDER_UNSTARTED):
 		var material := HudDepositVocab.material_of(deposit)
 		return {"name": String(material).capitalize(), "mark": String(material), "species": ""}
 	return {"name": HudWarnVocab.PLACE_LAND, "mark": HudWarnVocab.MARK_LAND, "species": ""}

@@ -15,6 +15,7 @@ signal chip_pressed(index: int)
 signal action_pressed(action: String)
 signal switch_pressed(sheet: String)
 signal back_pressed
+signal close_pressed
 
 const P_PEOPLE := "people"
 const P_NAME := "name"
@@ -186,7 +187,19 @@ func _chrome_height() -> float:
 func _build_top(payload: Dictionary) -> void:
 	var us := int(payload.get(P_US, HudConst.PLAYER_FACTION_ID))
 	var people := int(payload.get(P_PEOPLE, HudConst.NO_FACTION_ID))
-	_top.add_child(_text(HudWarnVocab.PANEL_EYEBROW, HudWarnVocab.EYEBROW_FONT_SIZE, HudStyle.INK_DIM))
+	var head := HBoxContainer.new()
+	_top.add_child(head)
+	var eyebrow := _text(HudWarnVocab.PANEL_EYEBROW, HudWarnVocab.EYEBROW_FONT_SIZE, HudStyle.INK_DIM)
+	eyebrow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	eyebrow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(eyebrow)
+	var close := Button.new()
+	close.name = "WarnClose"
+	close.text = HudWarnVocab.CLOSE_GLYPH
+	close.tooltip_text = HudWarnVocab.CLOSE_TIP
+	HudStyle.apply_link_button(close)
+	close.pressed.connect(func() -> void: close_pressed.emit())
+	head.add_child(close)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", HudWarnVocab.HEADER_GAP)
 	_top.add_child(row)
