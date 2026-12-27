@@ -8,11 +8,15 @@ const Piece := preload("res://src/scripts/MusicPiece.gd")
 const TITLE_PATH := "res://assets/music/title_theme.mp3"
 const TITLE_GAP_SECONDS := 15.0
 const WANDERING_PATH := "res://assets/music/wandering.mp3"
-const WANDERING_GAP_SECONDS := 180.0
+const SETTLED_PATH := "res://assets/music/settled.mp3"
+const RUN_GAP_SECONDS := 180.0
 ## Into a run before the first note: the title theme is still fading and the opening card is speaking.
-const WANDERING_FIRST_DELAY_SECONDS := 8.0
+const RUN_FIRST_DELAY_SECONDS := 8.0
+## The quiet between the end of one of a run's pieces and the start of the other.
+const HANDOVER_PAUSE_SECONDS := 20.0
 ## A settlement at one of these stages is still wandering (ids from `settlement_stage_config.json`).
 const WANDERING_STAGES := ["nomadic", "camp"]
+enum Life { UNKNOWN, WANDERING, SETTLED }
 
 ## A piece plays only under its own scene. Every harness runs under a scene of its own, so none of them
 ## can start one.
@@ -28,6 +32,7 @@ const DUCK_UP_SECONDS := 2.0
 
 var _title: Piece = null
 var _wandering: Piece = null
+var _settled: Piece = null
 var _duck := DUCK_FULL
 var _ducked := false
 var _duck_tween: Tween = null
@@ -38,8 +43,10 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_title = Piece.new(TITLE_PATH, TITLE_GAP_SECONDS)
 	add_child(_title)
-	_wandering = Piece.new(WANDERING_PATH, WANDERING_GAP_SECONDS)
+	_wandering = Piece.new(WANDERING_PATH, RUN_GAP_SECONDS)
 	add_child(_wandering)
+	_settled = Piece.new(SETTLED_PATH, RUN_GAP_SECONDS)
+	add_child(_settled)
 	ClientSettings.changed.connect(_apply_volume)
 	_apply_volume()
 
@@ -53,25 +60,35 @@ func leave_title() -> void:
 	_title.fade_out()
 
 
-## The run's own rows of `populations` decide: people still wandering hear the wandering piece, and once
-## they settle the playing under way ends in its own time and does not come back.
+## The player's own rows of `populations` decide which piece belongs to the run now. Called again with the
+## same answer, it changes nothing.
 func update_run(populations: Array) -> void:
 	if not _is_scene(RUN_SCENE_PATH):
 		return
-	if still_wandering(populations):
-		_wandering.start(WANDERING_FIRST_DELAY_SECONDS)
-	else:
-		_wandering.finish()
+	match life_of(populations):
+		Life.WANDERING:
+			_hand_over(_settled, _wandering)
+		Life.SETTLED:
+			_hand_over(_wandering, _settled)
+
+
+## The old piece reaches its own end, a pause follows, and the new one begins.
+func _hand_over(from: Piece, to: Piece) -> void:
+	from.finish()
+	var left := from.seconds_left()
+	to.start(left + HANDOVER_PAUSE_SECONDS if left > 0.0 else RUN_FIRST_DELAY_SECONDS)
 
 
 func leave_run() -> void:
 	_wandering.fade_out()
+	_settled.fade_out()
 	set_narrator_speaking(false)
 
 
-## True while the player has people and every settlement of theirs is at a wandering stage.
-static func still_wandering(populations: Array) -> bool:
-	var found := false
+## One settlement past the wandering stages makes a settled people. UNKNOWN: no row of the player's
+## carries a stage, which says nothing about how they live.
+static func life_of(populations: Array) -> Life:
+	var life := Life.UNKNOWN
 	for row in populations:
 		if not (row is Dictionary and HudConst.is_player_unit(row)):
 			continue
@@ -79,9 +96,9 @@ static func still_wandering(populations: Array) -> bool:
 		if stage == "":
 			continue
 		if not WANDERING_STAGES.has(stage):
-			return false
-		found = true
-	return found
+			return Life.SETTLED
+		life = Life.WANDERING
+	return life
 
 
 ## Asked every frame by the HUD; a no-op unless the answer changed.
@@ -103,7 +120,7 @@ func _set_duck(level: float) -> void:
 
 
 func _apply_volume() -> void:
-	for piece: Piece in [_title, _wandering]:
+	for piece: Piece in [_title, _wandering, _settled]:
 		piece.set_volume(ClientSettings.music_volume * _duck)
 
 

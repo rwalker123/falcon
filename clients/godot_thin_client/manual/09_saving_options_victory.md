@@ -16,7 +16,7 @@
 | Fog of war | On or off. Off only when you are alone; with other peoples present the switch is locked on |
 | Map pan speed, Zoom speed | Camera feel |
 | Swipe | Pan (default) or Zoom on the map and the order of battle, with a trackpad or Magic Mouse. Hold Option while swiping to do the other |
-| Music volume | The music on the title screen, and during a run until your people reach a Village. It drops while the narrator speaks. 0% turns it off |
+| Music volume | The music on the title screen and during a run. It changes when your people reach a Village, and drops while the narrator speaks. 0% turns it off |
 | Narration, Narration volume | The Telling's spoken narrator |
 
 **Restore defaults** resets everything.

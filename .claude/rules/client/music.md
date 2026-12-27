@@ -13,8 +13,7 @@ paths:
 |---|---|---|
 | Title theme | On the landing screen | 15 seconds |
 | Early wandering | During a run, while every settlement of the player's is nomadic or a camp | 3 minutes |
-
-A run whose people have reached a village has no music.
+| Settled life | During a run, from the first village on | 3 minutes |
 
 ## Key scripts
 
@@ -23,7 +22,7 @@ A run whose people have reached a village has no music.
 | `MusicPlayer.gd` (autoload) | Which piece belongs to which moment, the volume, the dip under the narrator |
 | `MusicPiece.gd` | One piece: play, gap, play again, fade out, finish. No `class_name`; `MusicPlayer` preloads it |
 | `scripts/music/ensemble.py` | The instruments, how each is played, the echo and the mp3; shared by every piece |
-| `scripts/music/title_theme.py`, `wandering.py` | One piece each: its notes and its arrangement |
+| `scripts/music/title_theme.py`, `wandering.py`, `settled.py` | One piece each: its notes and its arrangement |
 
 ## The player is an autoload so a piece can outlive its scene
 
@@ -40,12 +39,13 @@ and `current_scene` is what keeps the harnesses silent (each runs under a scene 
 The mp3s are loaded by path on first play, never preloaded: a fresh checkout's first import parses the
 autoloads before any mp3 has been imported, and a preload there fails the whole script.
 
-## When the wandering piece stops
+## From wandering to settled
 
 `Main` hands `populations` to `MusicPlayer.update_run` whenever the section changes. The stage is the one
 the map shows (`HudFormat.settlement_stage_view`: the tribe's for a tribe, the band's for a lone band),
-and rivals' rows are ignored. One village is enough to end it. The playing under way reaches its own end;
-it is not faded. A loaded game with a village in it never starts it.
+and rivals' rows are ignored. One village is enough to be settled. The wandering piece then reaches
+its own end, `HANDOVER_PAUSE_SECONDS` of quiet follow, and settled life begins; nothing is faded. Losing
+the last village hands back the same way. A loaded game starts on the piece its people have earned.
 
 ## Volume
 
@@ -56,8 +56,8 @@ While the narrator reads, the music drops to `DUCK_SPEAKING` of that. `NarratorC
 covers a whole page, the pauses between its lines included, so the music does not pump up and down
 between sentences.
 
-The title theme is mastered to -18 LUFS and wandering to -20: a piece that plays behind turns sits under
-the title.
+The title theme is mastered to -18 LUFS wandering to -20 and settled life to -21: a piece that
+plays behind turns sits under the title, and a steadier one a little lower.
 
 ## Where the pieces come from
 
@@ -73,5 +73,6 @@ allows sale inside a game.
 
 **One tune runs through every piece**: `CALL` in `title_theme.py` (D F G A, up to a held D, back to A)
 and `ANSWER` (home to D). The title ends on the held high D. Wandering stops one note short of it.
+Settled life puts F major under the same five notes and comes to rest on F.
 
 **The rubbed glass is only used under a flute note.** Alone it is piercing.

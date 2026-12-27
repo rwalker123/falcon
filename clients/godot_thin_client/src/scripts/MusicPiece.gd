@@ -17,6 +17,7 @@ var _player: AudioStreamPlayer = null
 var _gap: Timer = null
 var _fade_tween: Tween = null
 var _repeats := false
+var _fading_out := false
 var _fade := FADE_SILENT
 ## The volume setting and the narrator's dip, as one linear factor.
 var _volume := FADE_FULL
@@ -40,6 +41,7 @@ func _ready() -> void:
 ## Begin after `delay` seconds, or carry on if the piece is already under way.
 func start(delay: float = 0.0) -> void:
 	_repeats = true
+	_fading_out = false
 	if _player.playing:
 		_fade_to(FADE_FULL, FADE_IN_SECONDS)
 	elif not _gap.is_stopped():
@@ -55,6 +57,7 @@ func fade_out() -> void:
 	_repeats = false
 	_gap.stop()
 	if _player.playing:
+		_fading_out = true
 		_fade_to(FADE_SILENT, FADE_OUT_SECONDS)
 		_fade_tween.tween_callback(_player.stop)
 
@@ -65,6 +68,13 @@ func finish() -> void:
 	_gap.stop()
 
 
+## How long the playing now under way still has to run; 0 when nothing is playing, or it is only fading out.
+func seconds_left() -> float:
+	if _fading_out or not _player.playing:
+		return 0.0
+	return _player.stream.get_length() - _player.get_playback_position()
+
+
 func set_volume(linear: float) -> void:
 	_volume = linear
 	_apply_volume()
@@ -73,6 +83,7 @@ func set_volume(linear: float) -> void:
 func _play() -> void:
 	if _player.stream == null:
 		_player.stream = load(_path)
+	_fading_out = false
 	_kill_fade()
 	_set_fade(FADE_FULL)
 	_player.play()
