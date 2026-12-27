@@ -168,11 +168,24 @@ const BOARD := [
 	[8, 7, {"herd": "Aurochs", "herd_rung": "animal:pen", "pen": 0, "owner": RIVAL}],
 	[10, 7, {"herds": ["Red Deer", "Marsh Grazers", "Snow Hares", "Wolf Pack"]}],
 	[12, 7, {"herds": ["Woolly Mammoths", "Junglefowl"], "grow": "berry_scrub", "site": true}],
+	[0, 9, {"wonder": "verdant_basin", "wood": 900.0, "crew": 3}],
+	[1, 9, {"wonder": "great_peak"}],
+	[2, 9, {"grow": "wild_emmer", "plant": "plant:farm", "crew": 2}],
+	[3, 9, {"wonder": "verdant_basin"}],
+	[4, 9, {"wonder": "great_peak", "herd": "Red Deer", "hunters": 5}],
+	[6, 9, {"wonder": "verdant_basin", "camp": "village"}],
+	[7, 9, {"wonder": "great_peak", "camp": "town"}],
+	[9, 9, {"wonder": "verdant_basin", "grow": "wild_emmer", "plant": "plant:farm", "crew": 3}],
+	[10, 9, {"wonder": "verdant_basin", "grow": "berry_scrub", "site": true, "crew": 4, "herd": "Wild Boar"}],
+	[12, 9, {"wonder": "great_peak", "stone": 2200.0, "crew": 4}],
 ]
 
 ## Country that is stone from edge to edge, with one crew at work in the middle of it.
 const ROCKY := Rect2i(1, 10, 12, 7)
 const ROCKY_CREW := Vector2i(6, 13)
+
+## An empty hex between two wonders, for a road to cross.
+const BESIDE_WONDERS := Vector2i(5, 9)
 
 ## A worked farm on the board, and enough herds beside it to leave more icons than the hex shows: the
 ## land draws three of them.
@@ -187,6 +200,14 @@ func _board() -> void:
 	_check_markers()
 	_look_at(Vector2(6.0, 4.0), 27.0)
 	await _shoot("living_board_far")
+	_look_at(Vector2(3.0, 9.0), 120.0)
+	await _shoot("living_board_wonders_west")
+	_look_at(Vector2(9.0, 9.0), 120.0)
+	await _shoot("living_board_wonders_east")
+	_look_at(Vector2(2.0, 8.6), 240.0)
+	await _shoot("living_board_wonders_close")
+	_look_at(Vector2(6.0, 9.0), 27.0)
+	await _shoot("living_board_wonders_far")
 	await _shoot_rocky()
 	_look_at(Vector2(9.5, 6.0), 150.0)
 	await _shoot("living_board_close_right")
@@ -246,6 +267,8 @@ func _toggle(key: String, on: bool) -> void:
 ## An icon is gone exactly where its subject stands on the land.
 func _check_markers() -> void:
 	_check("the living land is on screen", _map._living_land.active())
+	_check("the road beside the wonders is drawn over their ground",
+		_map._living_land._engine.covered()[BESIDE_WONDERS.y * COLS + BESIDE_WONDERS.x] != 0)
 	for entry in BOARD:
 		var tile := Vector2i(entry[0], entry[1])
 		var here: Dictionary = entry[2]
@@ -259,6 +282,10 @@ func _check_markers() -> void:
 		if here.has("sacred") or here.has("monument"):
 			_check("the sacred place at %s is drawn, not iconed" % tile,
 				_on_land(_map.secondary_belief_key(tile.x, tile.y)))
+		if here.has("wonder"):
+			var key := _map.secondary_wonder_key(tile.x, tile.y, here["wonder"])
+			_check("the %s at %s is drawn, not iconed" % [here["wonder"], tile],
+				_on_land(key) and _map.secondary_slot_of(key) < 0)
 		if here.has("camp"):
 			_check("the %s at %s is drawn" % [here["camp"], tile],
 				_map.living_land_draws_camp(tile, _band_at(tile)))
@@ -381,6 +408,9 @@ func _check_icons_return() -> void:
 	await _shoot("living_board_off")
 	var sacred := _map.secondary_belief_key(12, 1)
 	_check("turned off, the sacred site's icon is back", _map.secondary_slot_of(sacred) == 0)
+	for tile: Vector2i in [Vector2i(1, 9), Vector2i(4, 9)]:
+		_check("turned off, the peak at %s has its icon back" % tile,
+			_map.secondary_slot_of(_map.secondary_wonder_key(tile.x, tile.y, "great_peak")) == 0)
 	_check("turned off, the icons are back", _map.secondary_slot_of(key) >= 0 and not _map._living_land.active())
 	_toggle(MapToggles.LIVING_LAND, true)
 	_map.set_overlay_channel(CHANNEL)
@@ -405,6 +435,7 @@ func _board_snapshot() -> Dictionary:
 	var work := []
 	var sacred := []
 	var improvements := []
+	var wonders := []
 	for row in range(ROCKY.position.y, ROCKY.end.y):
 		for col in range(ROCKY.position.x, ROCKY.end.x):
 			deposits.append({"tile_x": col, "tile_y": row, "material": "stone", "capacity": 2200.0, "stock": 2200.0,
@@ -433,6 +464,9 @@ func _board_snapshot() -> Dictionary:
 					"improvement": "cultivate" if here.has("building") else ""})
 		if here.has("sacred"):
 			sacred.append(at)
+		if here.has("wonder"):
+			wonders.append(at.merged({"site_id": here["wonder"], "glyph": "",
+				"display_name": String(here["wonder"]).capitalize()}))
 		if here.has("monument"):
 			improvements.append({"tile_x": at["x"], "tile_y": at["y"], "branch": "belief",
 				"current_rung": "belief:monument"})
@@ -471,11 +505,14 @@ func _board_snapshot() -> Dictionary:
 		bands[i].merge({"has_belief_anchor": true, "belief_anchor_x": sacred[i]["x"], "belief_anchor_y": sacred[i]["y"]})
 	return {"grid": {"width": COLS, "height": ROWS, "wrap_horizontal": false},
 		"overlays": {"terrain": terrain, "channels": {CHANNEL: {"raw": heat, "normalized": heat, "label": "Test"}}}, "populations": bands, "herds": herds, "forage_patches": patches,
-		"deposits": deposits, "tile_improvements": improvements, "food_modules": sites, "routes": _road()}
+		"deposits": deposits, "tile_improvements": improvements,
+		"discovered_sites": [{"faction": HudConst.PLAYER_FACTION_ID, "sites": wonders}], "food_modules": sites, "routes": _road()}
 
-## A road straight through the farms, which must not swallow it.
+## A road straight through the farms, and one passing between two wonders: neither may be swallowed.
 func _road() -> Array:
 	var road := []
 	for col in range(1, 12):
 		road.append({"tile_x": col, "tile_y": 3, "rung": "route:dirt_road", "build_fraction": 1.0})
+	for row in range(BESIDE_WONDERS.y - 1, BESIDE_WONDERS.y + 2):
+		road.append({"tile_x": BESIDE_WONDERS.x, "tile_y": row, "rung": "route:dirt_road", "build_fraction": 1.0})
 	return road

@@ -29,6 +29,7 @@ const KIND_HERD := "herd"
 const KIND_WOOD := "wood"
 const KIND_SACRED := "sacred"
 const KIND_MONUMENT := "monument"
+const KIND_WONDER := "wonder"
 
 var _view: MapView = null
 var _engine: LivingLandEngine = null
@@ -64,7 +65,8 @@ func setup(view: MapView) -> void:
 	_figures = _instances(SPRITE_SHADER, {"atlas": ATLAS,
 		"atlas_size": Vector2(l["width"], l["height"]),
 		"still_grid": Vector2(l["cell"], l["cols"]),
-		"walk_grid": Vector3(l["walk_cell"], l["walk_cols"], l["walk_top"])})
+		"walk_grid": Vector3(l["walk_cell"], l["walk_cols"], l["walk_top"]),
+		"wonder_grid": Vector3(l["wonder_cell"], l["wonder_cols"], l["wonder_top"])})
 
 func _instances(shader: Shader, uniforms: Dictionary) -> MultiMeshInstance2D:
 	var square := ArrayMesh.new()
@@ -133,7 +135,7 @@ func draws_camp(tile: Vector2i, entity: int) -> bool:
 	return visible and _view.last_hex_radius >= MapView.BAND_NAME_PILL_MIN_RADIUS \
 		and int(_camps.get(tile, -1)) == entity
 
-## `{kind, tile, key, at, minor, seen, herd | species}` for everything drawn that has a name.
+## `{kind, tile, key, at, minor, seen, herd | species | site_id}` for everything drawn that has a name.
 func marks() -> Array:
 	return _marks if visible else []
 
@@ -213,6 +215,7 @@ func _rebuild() -> void:
 	var sacred: Array[Vector2i] = []
 	sacred.assign(_view.sacred_places().keys())
 	_engine.set_sacred(sacred)
+	_engine.set_wonders(_view.discovered_sites)
 	_engine.set_herds(_herd_rows())
 	_camps = _camps_alone()
 	_engine.set_people(_camp_rows(), _work_rows())
@@ -301,6 +304,8 @@ func _index_anchors() -> void:
 				key = _view.secondary_food_key(tile.x, tile.y)
 			KIND_SACRED, KIND_MONUMENT:
 				key = _view.secondary_belief_key(tile.x, tile.y)
+			KIND_WONDER:
+				key = _view.secondary_wonder_key(tile.x, tile.y, String(mark["site_id"]))
 			KIND_HERD:
 				key = _view.secondary_herd_key(String(mark["herd"]))
 			var material:

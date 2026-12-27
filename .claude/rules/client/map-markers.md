@@ -458,14 +458,19 @@ new (its travel line covers it).
 A herd row carries `next_ground_x/y` (FlatBuffers `nextGroundX/Y`, `-1` = none) only when the viewer
 knows Herd Lore and the herd is migratory. `SecondaryMarkerRenderer.draw_herd` draws a small hollow
 `SIGNAL` diamond with a centre dot at that tile (`_draw_ground_mark`, `HERD_GROUND_*` in `MapView`),
-distinct from the orange next-step arrow and the dashed follow ring. While the herd is followed,
-hovered or selected (the arrow's own rule) a dotted tether runs from the herd to it
-(`_draw_ground_tether`).
+distinct from the orange next-step arrow and the dashed follow ring. While the herd is followed, or
+either end is hovered or selected, a dotted tether runs from the herd to it (`_draw_ground_tether`).
+
+**A drawn mark always has its row on the hex card.** `draw_herd` records each mark it draws
+(`herds_bound_for`), and `MapView.hover_info` puts those herds in the hover payload, so the card shows
+the herd's name over `goes here next`. That holds on ground never seen, which otherwise has no card:
+there the card is headed `Unexplored` and says nothing about the land.
 
 **The ground tile is deliberately NOT fog-checked.** The server publishes it unfogged, so the marker
 never gates on `_is_tile_visible` of the ground — only the herd's own tile (already required by
 `draw_herd`). Colours are `static var`s filled in `apply_palette` (a `const` cannot read `HudStyle`).
-Frames: `map_herd_lore_ground`, `map_herd_lore_ground_unfollowed` (`map_preview`).
+Frames: `map_herd_lore_ground`, `map_herd_lore_ground_unfollowed`, `map_herd_lore_ground_hovered`
+(`map_preview`).
 
 ## REMEMBERED BANDS — a tied people you cannot currently see keeps a ghost on the map
 
@@ -555,6 +560,12 @@ list's leader line ended at the bare hex centre.
   one face.
 - **Worked only.** An unworked patch (even a built Farm) and a foreign band's patch stay unmarked.
   Nothing is held across frames, so the world reset needs no entry. Harness: `map_offsite_farm_worked`.
+
+## Wonders
+
+`SecondaryMarkerRenderer.wonder_key(x, y, site_id)` carries the tile because one map holds several of the
+same wonder; keyed by `site_id` alone they would share one slot and one anchor. Where the living land draws
+the wonder the icon gets no slot (`living-land.md`).
 
 ## Sacred site holds slot 0
 

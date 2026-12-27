@@ -1,26 +1,23 @@
 """Cut the in-between turning poses, sized, coloured and stood to match the sprites on either side of the turn.
 
-    python3 scripts/living_land/turn_poses.py <source dir>        (after cut_walks.py)
+`build_atlas.py` imports it for `WALKS`, `out` (the poses) and `widths`.
 
 Poses: Q angled towards you, N facing you, F / B a carrier walking towards / away, R angled away.
-Writes `walk/turn.pkl`.
 """
-import pickle
-import sys
-
 import numpy as np
 from PIL import Image
 
-SRC = sys.argv[1].rstrip("/") + "/"
-CELL = 192
-WALKS = pickle.load(open(SRC + "walk/cut.pkl", "rb"))
+import source
+
+CELL = source.CELL
+WALKS = source.load_walks()
 # The carrier row of `turn2` reaches into its neighbours' cells, so its columns are cut where the paint is not.
 UNEVEN = {("turn2", 0): (0, .345, .61, 1)}
 sheets, out, widths = {}, {}, {}
 
 
 def cut(name, c, r, cols, rows):
-    im = sheets.setdefault(name, Image.open(SRC + f"art/{name}.png").convert("RGBA"))
+    im = sheets.setdefault(name, source.sheet(name))
     w, h = im.width / cols, im.height / rows
     edges = UNEVEN.get((name, r))
     left, right = (edges[c] * im.width, edges[c + 1] * im.width) if edges else (c * w, c * w + w)
@@ -96,4 +93,4 @@ for n, row in (("porter", 0), ("porterw", 1)):
     s, f, b = box(n), box(n + "F"), box(n + "B")
     widths[n] = {"": s["w"], "F": f["w"], "B": b["w"], "Q": between(n, "Q", cut("turn2", 0, row, 3, 3), s, f),
                  "R": between(n, "R", cut("turn2", 1, row, 3, 3), s, b)}
-pickle.dump((out, {n: {k: round(v, 3) for k, v in w.items()} for n, w in widths.items()}), open(SRC + "walk/turn.pkl", "wb"))
+widths = {n: {k: round(float(v), 3) for k, v in w.items()} for n, w in widths.items()}

@@ -45,16 +45,20 @@ const ROW_KIND_PATCH := "patch"
 const ROW_KIND_WORKING := "working"
 const ROW_KIND_WORK := "work"
 const ROW_KIND_TRADE := "trade"
+const ROW_KIND_GROUND := "ground"
 
 # ---- the hover payload keys `MapView` adds ---------------------------------------------------------
 const INFO_WORK_ROWS := "work_rows"
 const INFO_TRADE_ROWS := "trade_rows"
+const INFO_GROUND_HERDS := "ground_herds"
 const INFO_HEX_RECT := "hex_screen_rect"
 const INFO_AVOID_RECT := "card_avoid_rect"
 
 # ---- words ----------------------------------------------------------------------------------------
 const COORDS_FORMAT := "%d, %d"
 const TAG_LAST_SEEN := "last seen"
+## Under the name of a herd whose next seasonal ground this is.
+const GROUND_SUB := "goes here next"
 const TAG_WATER := "water"
 const TAG_RIVER := "river"
 const TAG_TEMPERATURE_FORMAT := "%d°"

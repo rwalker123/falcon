@@ -11,7 +11,8 @@ use super::herd::{Herd, Zoom};
 use super::lanes::lane;
 use super::motion::{pop, smooth};
 use super::traffic::{Dispatcher, Hex, Route};
-use super::{hex_center, hex_distance, HEX_WIDTH, ROW_STEP};
+use super::wonders;
+use super::{hex_center, hex_distance, neighbour, HEX_WIDTH, ROW_STEP};
 
 /// Goods come from no further than this many hexes away.
 const LANE_REACH: i32 = 7;
@@ -29,6 +30,8 @@ const ACTOR_IN: (f32, f32) = (0.35, 0.8);
 /// A thing that has not moved further than this is the same thing, and does not come up again.
 const SAME_PLACE: f32 = 0.02;
 const ALWAYS: f32 = f32::MIN;
+/// Seconds a wonder takes to move over when company comes or goes.
+const GLIDE: f32 = 1.2;
 
 /// Hex radius in pixels above which each kind of detail shows, and the seconds it fades over.
 const PEOPLE_FROM: f32 = 30.0;
@@ -41,8 +44,9 @@ const DETAIL_FADE: f32 = 0.16;
 const GROWTH: [(f32, f32, f32); 2] = [(0.45, 34.0, 72.0), (0.6, 13.0, 32.0)];
 /// Hex radii past the screen's edge that are still drawn, because a thing reaches out of its hex.
 const PAST_TOP: f32 = 1.0;
-const PAST_BOTTOM: f32 = 2.0;
-const PAST_SIDES: f32 = 1.5;
+/// A wonder is the tallest thing there is, and its clouds the widest.
+const PAST_BOTTOM: f32 = 4.2;
+const PAST_SIDES: f32 = 2.2;
 /// The clock a still map is drawn at.
 const STILL_CLOCK: f32 = 4.0;
 
@@ -69,11 +73,22 @@ pub struct Frame {
     pub still: bool,
 }
 
+/// Where a wonder stands: across, down and how big.
+type Stand = (f32, f32, f32);
+
+/// A wonder on its way to where the scene now puts it.
+#[derive(Clone, Copy)]
+struct Glide {
+    from: Stand,
+    since: f32,
+}
+
 struct Placed {
     input: HexInput,
     scene: Scene,
     prop_born: Vec<f32>,
     ground_born: f32,
+    glide: Option<Glide>,
 }
 
 struct Roaming {
@@ -104,6 +119,8 @@ pub struct World {
     at_rest: bool,
     canvas: Canvas,
     ground: Vec<f32>,
+    /// The patches that lie on top of a wonder's ground, gathered while the frame is built.
+    over: Vec<f32>,
     figures: Vec<f32>,
 }
 
@@ -130,6 +147,7 @@ impl Default for World {
             opened: false,
             at_rest: false,
             ground: Vec::new(),
+            over: Vec::new(),
             figures: Vec::new(),
         }
     }
@@ -192,11 +210,13 @@ impl World {
                         Some(o) if o.same_ground(&scene) => o.ground_born,
                         _ => fresh,
                     };
+                    let glide = old.as_ref().and_then(|o| o.glide_to(&scene, t));
                     Placed {
                         input,
                         scene,
                         prop_born,
                         ground_born,
+                        glide,
                     }
                 }
             };
@@ -213,6 +233,7 @@ impl World {
         for p in self.hexes.values_mut() {
             p.ground_born = ALWAYS;
             p.prop_born.fill(ALWAYS);
+            p.glide = None;
         }
         for r in self.herds.values_mut() {
             r.herd.finish_arriving(t);
@@ -257,18 +278,19 @@ impl World {
         (dx, dy)
     }
 
-    fn dry(&self, col: i32, row: i32) -> bool {
+    /// Where a hex sits in a row-by-row list of the map, or nothing when it is off the map.
+    fn index(&self, col: i32, row: i32) -> Option<usize> {
         let col = match (self.wraps, self.size.0) {
             (true, w) if w > 0 => col.rem_euclid(w),
             _ => col,
         };
         let inside = (0..self.size.0).contains(&col) && (0..self.size.1).contains(&row);
-        inside
-            && !self
-                .water
-                .get((row * self.size.0 + col) as usize)
-                .copied()
-                .unwrap_or(false)
+        inside.then(|| (row * self.size.0 + col) as usize)
+    }
+
+    fn dry(&self, col: i32, row: i32) -> bool {
+        self.index(col, row)
+            .is_some_and(|i| !self.water.get(i).copied().unwrap_or(false))
     }
 
     fn settle_roads(&mut self, supplies: &[Supply], t: f32) {
@@ -329,9 +351,18 @@ impl World {
     pub fn covered(&self) -> Vec<u8> {
         let (w, h) = self.size;
         let mut out = vec![0; (w.max(0) * h.max(0)) as usize];
-        for ((col, row), p) in &self.hexes {
-            if !p.scene.decals.is_empty() && (0..w).contains(col) && (0..h).contains(row) {
-                out[(row * w + col) as usize] = u8::MAX;
+        for (&(col, row), p) in &self.hexes {
+            if p.scene.decals.is_empty() {
+                continue;
+            }
+            // A wonder's ground reaches out onto the dry land beside it.
+            let beside = (0..p.input.dry_sides.len())
+                .filter(|side| p.input.wonder.is_some() && p.input.dry_sides[*side])
+                .map(|side| neighbour(col, row, side));
+            for (c, r) in std::iter::once((col, row)).chain(beside) {
+                if let Some(i) = self.index(c, r) {
+                    out[i] = u8::MAX;
+                }
             }
         }
         out
@@ -379,12 +410,20 @@ impl World {
                 };
                 let centre = hex_center(col, row);
                 self.canvas.tint = if p.input.seen { [1.0; 3] } else { self.mist };
-                p.draw_ground(&mut self.ground, self.canvas.tint, centre, f.time);
+                p.draw_ground(
+                    &mut self.ground,
+                    &mut self.over,
+                    self.canvas.tint,
+                    centre,
+                    f.time,
+                );
                 p.draw_props(&mut self.canvas, centre, &f, figures, self.fades.minor);
                 if !p.input.seen {
                     continue;
                 }
                 let up = smooth(ACTOR_IN.0, ACTOR_IN.1, f.time - p.ground_born);
+                // A wonder's movement comes and stays with its painting, whatever the ground does.
+                let wonder_up = smooth(ACTOR_IN.0, ACTOR_IN.1, f.time - p.wonder_born());
                 for spec in &p.scene.herds {
                     if let Some(r) = self.herds.get_mut(&spec.id) {
                         r.herd.draw(&mut self.canvas, centre, f.time, zoom, up);
@@ -392,10 +431,15 @@ impl World {
                 }
                 for a in &p.scene.actors {
                     let people = self.fades.people * up;
+                    let a = p.actor(a, f.time);
+                    let up = match a.act {
+                        Act::Wonder(..) => wonder_up,
+                        _ => up,
+                    };
                     draw_actor(
                         &mut self.canvas,
                         &self.atlas,
-                        a,
+                        &a,
                         centre,
                         t,
                         figures,
@@ -405,6 +449,7 @@ impl World {
                 }
             }
         }
+        self.ground.append(&mut self.over);
         self.canvas.tint = [1.0; 3];
         if !f.still {
             self.draw_roads(&f, figures);
@@ -455,15 +500,71 @@ impl World {
 }
 
 impl Placed {
-    /// When the prop standing here, if it is the same one, first came up.
+    /// The wonder's painting and where it is in `prop_born`.
+    fn wonder(&self) -> Option<(usize, &Prop)> {
+        let mut props = self.scene.props.iter().enumerate();
+        props.find(|(_, p)| p.rank == Rank::Wonder)
+    }
+
+    fn wonder_born(&self) -> f32 {
+        self.wonder()
+            .map_or(self.ground_born, |(i, _)| self.prop_born[i])
+    }
+
+    /// Where the wonder is drawn now.
+    fn wonder_stands(&self, t: f32) -> Option<Stand> {
+        let (_, p) = self.wonder()?;
+        let Some(g) = self.glide else {
+            return Some((p.x, p.y, p.size));
+        };
+        let k = smooth(0.0, GLIDE, t - g.since);
+        // Weighted, so that it ends exactly in place.
+        let part = |from: f32, to: f32| from * (1.0 - k) + to * k;
+        Some((
+            part(g.from.0, p.x),
+            part(g.from.1, p.y),
+            part(g.from.2, p.size),
+        ))
+    }
+
+    /// How the wonder gets from here to its place in the next scene. One already on its way there
+    /// carries on.
+    fn glide_to(&self, next: &Scene, t: f32) -> Option<Glide> {
+        let (_, was) = self.wonder()?;
+        let to = next.props.iter().find(|p| p.rank == Rank::Wonder)?;
+        if was.still != to.still {
+            return None;
+        }
+        if (was.x, was.y, was.size) == (to.x, to.y, to.size) {
+            return self.glide;
+        }
+        let from = self.wonder_stands(t)?;
+        Some(Glide { from, since: t })
+    }
+
+    /// An actor of this hex as it is drawn now: a wonder's movement goes where its painting is.
+    fn actor(&self, a: &Actor, t: f32) -> Actor {
+        match (a.act, self.wonder_stands(t)) {
+            (Act::Wonder(kind, _), Some((x, y, size))) => Actor {
+                act: Act::Wonder(kind, size),
+                x,
+                y,
+                ..*a
+            },
+            _ => *a,
+        }
+    }
+
+    /// When the prop standing here, if it is the same one, first came up. A wonder is the same one
+    /// wherever on its hex it stands.
     fn born(&self, prop: &Prop) -> Option<f32> {
         self.scene
             .props
             .iter()
             .position(|p| {
                 p.still == prop.still
-                    && (p.x - prop.x).abs() < SAME_PLACE
-                    && (p.y - prop.y).abs() < SAME_PLACE
+                    && (prop.rank == Rank::Wonder
+                        || ((p.x - prop.x).abs() < SAME_PLACE && (p.y - prop.y).abs() < SAME_PLACE))
             })
             .map(|i| self.prop_born[i])
     }
@@ -473,9 +574,22 @@ impl Placed {
         kinds(&self.scene) == kinds(scene)
     }
 
-    fn draw_ground(&self, out: &mut Vec<f32>, tint: [f32; 3], (cx, cy): (f32, f32), t: f32) {
-        let up = smooth(0.0, GROUND_IN, t - self.ground_born);
+    /// A wonder's patches go to `under`, the rest to `over`.
+    fn draw_ground(
+        &self,
+        under: &mut Vec<f32>,
+        over: &mut Vec<f32>,
+        tint: [f32; 3],
+        (cx, cy): (f32, f32),
+        t: f32,
+    ) {
         for d in &self.scene.decals {
+            let (born, out) = if d.under {
+                (self.wonder_born(), &mut *under)
+            } else {
+                (self.ground_born, &mut *over)
+            };
+            let up = smooth(0.0, GROUND_IN, t - born);
             let color = [
                 tint[0] * d.shade,
                 tint[1] * d.shade,
@@ -495,6 +609,7 @@ impl Placed {
         minor: f32,
     ) {
         const MINOR_GROWTH: f32 = 0.4;
+        let stands = self.wonder_stands(f.time);
         for (p, born) in self.scene.props.iter().zip(&self.prop_born) {
             let alpha = if p.rank == Rank::Minor { minor } else { 1.0 };
             if f.time <= *born || alpha <= 0.0 {
@@ -503,10 +618,15 @@ impl Placed {
             let up = pop((f.time - born) / PROP_IN);
             let grown = match p.rank {
                 Rank::Hero => figures,
+                Rank::Wonder => wonders::growth(figures),
                 Rank::Minor => 1.0 + (figures - 1.0) * MINOR_GROWTH,
                 Rank::Fence => 1.0,
             };
-            let (x, y) = (cx + p.x, cy + p.y);
+            let (across, down, size) = match (p.rank, stands) {
+                (Rank::Wonder, Some(now)) => now,
+                _ => (p.x, p.y, p.size),
+            };
+            let (x, y) = (cx + across, cy + down);
             let look = Look {
                 flip: p.flip,
                 alpha,
@@ -514,9 +634,9 @@ impl Placed {
                 sway: (p.sways && !f.still).then_some(p.seed),
                 shade: p.shade,
                 shadow: p.rank != Rank::Fence, // a round shadow under a slanting run would lie across the grass
-                order: Some(y + p.lift),
+                order: Some(cy + p.y + p.lift),
             };
-            canvas.still(p.still, x, y, p.size * grown * up, look);
+            canvas.still(p.still, x, y, size * grown * up, look);
         }
     }
 }
@@ -604,6 +724,17 @@ fn draw_actor(
             smoke(canvas, x, y - 0.12, 0.34, t, a.seed, up * 0.8);
         }
         Act::Smoke(size) => smoke(canvas, x, y, size, t, a.seed, up),
+        Act::Wonder(kind, size) => {
+            let site = wonders::Site {
+                x,
+                y,
+                size: size * wonders::growth(figures),
+                order: cy + wonders::DEPTH,
+                alpha: up,
+                seed: a.seed,
+            };
+            wonders::draw(canvas, atlas, kind, site, t);
+        }
     }
 }
 
@@ -624,7 +755,9 @@ fn smoke(canvas: &mut Canvas, x: f32, y: f32, size: f32, t: f32, seed: f32, alph
 
 #[cfg(test)]
 mod tests {
-    use super::super::compose::{Deposit, HerdInput, Keep, PlantRung, Plants, WoodRung};
+    use super::super::compose::{
+        Deposit, HerdInput, Keep, PlantRung, Plants, Side, Wonder, WoodRung, SIDES,
+    };
     use super::*;
 
     const W: i32 = 40;
@@ -678,6 +811,130 @@ mod tests {
             }],
             ..Default::default()
         }
+    }
+
+    fn wonder(col: i32, row: i32) -> HexInput {
+        HexInput {
+            col,
+            row,
+            seen: true,
+            wonder: Some(Wonder::GreatPeak),
+            dry_sides: [true; SIDES],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_wonders_ground_lies_under_the_fields_on_both_sides_of_it() {
+        let farm = |col| {
+            let mut h = berries(col, 5, 1.0);
+            h.plants.as_mut().expect("plants").rung = PlantRung::Farm;
+            h
+        };
+        let mut w = world();
+        w.set_scene(vec![farm(4), wonder(5, 5), farm(6)], &[], 0.0);
+        let patches: Vec<f32> = w
+            .frame(view(1.0))
+            .0
+            .chunks(INSTANCE_FLOATS)
+            .map(|i| i[12])
+            .collect();
+        let snow = f32::from(w.atlas.patch("snow"));
+        let laid = 1 + SIDES;
+        assert!(patches.len() > laid);
+        assert!(patches[..laid].iter().all(|p| *p == snow), "{patches:?}");
+        assert!(patches[laid..].iter().all(|p| *p != snow), "{patches:?}");
+    }
+
+    #[test]
+    fn roads_are_drawn_again_beside_a_wonder() {
+        let mut w = world();
+        let mut shore = wonder(0, 5);
+        shore.dry_sides[Side::East as usize] = false;
+        w.set_scene(vec![shore], &[], 0.0);
+        let covered = w.covered();
+        let at = |col: i32, row: i32| covered[(row * W + col) as usize] != 0;
+        assert!(at(0, 5));
+        assert!(at(W - 1, 5), "across the seam");
+        assert!(!at(1, 5), "not onto water or the unknown");
+        assert_eq!(covered.iter().filter(|c| **c != 0).count(), SIDES);
+        // Off the top of the map there is nothing to mark.
+        w.set_scene(vec![wonder(5, 0)], &[], 1.0);
+        assert_eq!(w.covered().iter().filter(|c| **c != 0).count(), 5);
+    }
+
+    /// Middle, foot and width of the wonder's painting in the frame just drawn.
+    fn painted(w: &mut World, f: Frame) -> (f32, f32, f32) {
+        const STAND: f32 = 0.95;
+        let cell = f32::from(w.atlas.still(Wonder::GreatPeak.id()).index);
+        let figures = w.frame(f).1;
+        let i = figures
+            .chunks(INSTANCE_FLOATS)
+            .find(|i| i[12] == cell)
+            .expect("painted");
+        (i[3] + i[0] * 0.5, i[7] + i[5] * STAND, i[0])
+    }
+
+    #[test]
+    fn a_wonder_glides_over_when_company_comes() {
+        // Close enough that nothing is drawn larger than it is.
+        let close = |time| Frame {
+            hex_px: 100.0,
+            ..view(time)
+        };
+        let near = |a: f32, b: f32| (a - b).abs() < 1e-3;
+        let company = || {
+            let mut h = wonder(5, 5);
+            h.herds = deer(5, 5).herds;
+            h.herds[0].workers = 4;
+            h
+        };
+        let mut w = world();
+        w.set_scene(vec![wonder(5, 5)], &[], 0.0);
+        let start = painted(&mut w, close(1.0));
+        w.set_scene(vec![company()], &[], 5.0);
+        let first = painted(&mut w, close(5.0));
+        assert!(near(first.0, start.0) && near(first.1, start.1) && near(first.2, start.2));
+        let halfway = painted(&mut w, close(5.0 + GLIDE * 0.5));
+        let end = painted(&mut w, close(5.0 + GLIDE));
+        assert!(end.1 < halfway.1 && halfway.1 < start.1);
+        assert!(end.2 < halfway.2 && halfway.2 < start.2);
+
+        let p = &w.hexes[&(5, 5)];
+        let (_, prop) = p.wonder().expect("a wonder");
+        assert_eq!(
+            p.wonder_stands(5.0 + GLIDE),
+            Some((prop.x, prop.y, prop.size))
+        );
+        for step in 0..=10 {
+            let t = 5.0 + GLIDE * step as f32 / 10.0;
+            let now = p.wonder_stands(t).expect("standing");
+            assert!(now.2 >= prop.size - 1e-3, "{now:?}");
+            let moving = p.scene.actors.iter().map(|a| p.actor(a, t));
+            let site = moving.filter_map(|a| match a.act {
+                Act::Wonder(_, size) => Some((a.x, a.y, size)),
+                _ => None,
+            });
+            assert_eq!(site.collect::<Vec<_>>(), [now]);
+        }
+
+        // Company leaving part of the way through: on from where it is.
+        w.set_scene(vec![wonder(5, 5)], &[], 10.0);
+        w.set_scene(vec![company()], &[], 20.0);
+        let turning = w.hexes[&(5, 5)].wonder_stands(20.0 + GLIDE * 0.5);
+        w.set_scene(vec![wonder(5, 5)], &[], 20.0 + GLIDE * 0.5);
+        let after = w.hexes[&(5, 5)].wonder_stands(20.0 + GLIDE * 0.5);
+        assert_eq!(turning, after);
+
+        // A still map goes straight there.
+        w.set_scene(vec![company()], &[], 30.0);
+        let still = Frame {
+            still: true,
+            delta: 0.0,
+            ..close(30.0)
+        };
+        let there = painted(&mut w, still);
+        assert!(near(there.1, end.1) && near(there.2, end.2));
     }
 
     #[test]

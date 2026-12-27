@@ -11,6 +11,7 @@
 use super::atlas::{Atlas, Loop, Still};
 use super::motion::{hex_seed, name_seed, Rng};
 use super::neighbour;
+use super::wonders::{DEPTH, PEAK_SLIM};
 
 /// The six edges, in the order [`neighbour`] walks them.
 pub const SIDES: usize = 6;
@@ -75,6 +76,32 @@ pub enum Sacred {
     Offerings,
     /// A raised monument: the carved standing stone, which has its own gifts.
     Monument,
+}
+
+/// A natural landmark a people has found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wonder {
+    GreatPeak,
+    VerdantBasin,
+}
+
+impl Wonder {
+    /// The painted ones, by their id in the sim's `sites_config.json`. Any other keeps its icon.
+    pub const PAINTED: [(&'static str, Wonder); 2] = [
+        ("great_peak", Wonder::GreatPeak),
+        ("verdant_basin", Wonder::VerdantBasin),
+    ];
+
+    pub fn of(site_id: &str) -> Option<Self> {
+        let painted = Self::PAINTED.into_iter().find(|(id, _)| *id == site_id);
+        painted.map(|(_, wonder)| wonder)
+    }
+
+    /// Its id, which is also its sprite's name.
+    pub fn id(self) -> &'static str {
+        let painted = Self::PAINTED.into_iter().find(|(_, w)| *w == self);
+        painted.expect("every wonder is painted").0
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -142,6 +169,9 @@ pub struct HexInput {
     pub pen: Option<PenTile>,
     pub camp: Option<CampSize>,
     pub sacred: Option<Sacred>,
+    pub wonder: Option<Wonder>,
+    /// By [`neighbour`]'s sides: known dry land, which a wonder's snow or flowers may spread onto.
+    pub dry_sides: [bool; SIDES],
 }
 
 // ---- what comes out ----
@@ -156,12 +186,16 @@ pub struct Decal {
     pub spin: f32,
     pub shade: f32,
     pub alpha: f32,
+    /// A wonder's ground: it lies under every other patch on the map, its neighbours' too.
+    pub under: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rank {
     /// Carries the hex's meaning: grows as you zoom out so it still reads.
     Hero,
+    /// Larger than its hex already, so it grows less than the rest.
+    Wonder,
     /// Fades out when the hex gets small.
     Minor,
     /// Part of a fence: never scales, or its lengths would come apart.
@@ -198,6 +232,8 @@ pub enum Act {
     Dig(Loop),
     Fire,
     Smoke(f32),
+    /// What moves about a wonder of this size, whose foot is here.
+    Wonder(Wonder, f32),
 }
 
 impl Act {
@@ -206,7 +242,7 @@ impl Act {
         match self {
             Act::Hunt(_) => Some(HUNTER_BACK),
             Act::Work(_) | Act::Chop(_) | Act::Dig(_) => Some(0.0),
-            Act::Fire | Act::Smoke(_) => None,
+            Act::Fire | Act::Smoke(_) | Act::Wonder(..) => None,
         }
     }
 }
@@ -243,6 +279,7 @@ pub enum MarkKind {
     /// Index into the hex's herds.
     Herd(usize),
     Sacred(Sacred),
+    Wonder(Wonder),
 }
 
 /// Where a name, or a warning, about one thing on the hex goes.
@@ -421,6 +458,11 @@ const ROCKY: f32 = STONE_TIERS[1];
 const OUTCROP_EVERY: usize = 5;
 const OUTCROP_SIZE: f32 = 0.34;
 const OUTCROPS: &[&str] = &["outcrop", "slabs", "pebbles"];
+/// The stone's corner of a hex someone else has.
+const STONE_CORNER: (f32, f32) = (0.62, -0.42);
+/// How far in front of a wonder's foot the stone lies, and how far across when nothing else shares it.
+const PAST_FOOT: f32 = 0.06;
+const STONE_BY_WONDER_ALONE: f32 = 0.5;
 const STONE_SIZE: [f32; 4] = [0.36, 0.5, 0.72, 0.98];
 const STONE_Y: [f32; 4] = [-0.2, -0.18, -0.08, 0.0];
 const STONE_MARK: [f32; 4] = [0.36, 0.5, 0.56, 0.74];
@@ -576,6 +618,33 @@ const SACRED_ALONE: (f32, f32, f32) = (0.0, 0.3, 0.56);
 /// The standing stone is tall and thin, so it is drawn this much bigger than the cairn.
 const STANDING: f32 = 1.35;
 
+/// Where a wonder's foot is and how big it is, in hex radii. Alone it fills its hex and rises over the land
+/// behind; in company it is the backdrop, behind everyone at work and everything built.
+const PEAK_ALONE: (f32, f32, f32) = (0.0, 0.5, 3.0);
+const PEAK_BEHIND: (f32, f32, f32) = (0.0, -0.4, 2.4);
+const BASIN_ALONE: (f32, f32, f32) = (0.0, 0.66, 2.3);
+const BASIN_BEHIND: (f32, f32, f32) = (0.0, -0.38, 1.9);
+/// Half the width of a wonder's body, as a share of its size.
+const WONDER_HALF: f32 = 0.38;
+/// How far behind a wonder a pen's fence passes.
+const FENCE_BACK: f32 = 0.01;
+/// Where a wonder's name goes, up from its foot, as a share of its size.
+const WONDER_NAME: f32 = 0.5;
+/// The ground a wonder changes: its own hex, then a lighter patch out towards each neighbour.
+const WONDER_GROUND: f32 = 1.12;
+const WONDER_SPREAD: (f32, f32, f32) = (1.0, 0.72, 0.8);
+/// What lies about its foot, and where: across the front of a hex it has to itself, or at the back corners.
+const PEAK_LITTER: [&str; 5] = ["snowpine", "snowrock", "drift", "ice", "snowpine"];
+const BASIN_LITTER: [&str; 5] = ["bigfern", "blossom", "moss", "daisies", "blossom"];
+const LITTER_ALONE: [(f32, f32, f32); 5] = [
+    (-0.62, 0.65, 0.34),
+    (-0.36, 0.78, 0.28),
+    (0.06, 0.88, 0.26),
+    (0.4, 0.77, 0.28),
+    (0.64, 0.64, 0.32),
+];
+const LITTER_BEHIND: [(f32, f32, f32); 2] = [(-0.8, -0.24, 0.3), (0.82, -0.2, 0.28)];
+
 /// Full-hex patches overlap their neighbours' by this, so two fields meet without a seam.
 const FULL_PATCH: f32 = 1.045;
 /// The furrows on the field art run at this angle; planted rows follow them.
@@ -603,6 +672,10 @@ struct Builder<'a> {
     seed: u32,
     /// Where this section's props begin.
     begun: usize,
+    /// A wonder's middle, foot and half width: nothing grows or is built on it.
+    wonder: Option<(f32, f32, f32)>,
+    /// Nothing else on the hex keeps it company, so it stands in the middle.
+    wonder_alone: bool,
 }
 
 impl Builder<'_> {
@@ -699,8 +772,21 @@ impl Builder<'_> {
             spin: 0.0,
             shade: 1.0,
             alpha,
+            under: false,
         });
         self.out.decals.last_mut().expect("just pushed")
+    }
+
+    fn on_the_wonder(&self, x: f32, y: f32) -> bool {
+        self.wonder.is_some_and(|w| covers(w, x, y))
+    }
+
+    /// `y`, or the wonder's foot when something there would stand on it.
+    fn before_the_wonder(&self, x: f32, y: f32) -> f32 {
+        match self.wonder {
+            Some((_, foot, _)) if self.on_the_wonder(x, y) => foot,
+            _ => y,
+        }
     }
 
     /// Trodden earth: people wear the ground, and this says "worked" when nobody is drawn.
@@ -708,6 +794,11 @@ impl Builder<'_> {
         let spin = self.rng.index(SIDES) as f32 * TURN_THIRD;
         self.decal("yard", x, y, size, alpha).spin = spin;
     }
+}
+
+/// Whether a wonder, as [`Builder::wonder`] keeps it, stands on this spot.
+fn covers((middle, foot, half): (f32, f32, f32), x: f32, y: f32) -> bool {
+    (x - middle).abs() < half && y < foot
 }
 
 /// What shares the hex, which decides whether each thing gets the hex or a quarter of it.
@@ -720,6 +811,7 @@ struct Company {
     built_wood: bool,
     built_stone: bool,
     sacred: bool,
+    wonder: bool,
 }
 
 impl Company {
@@ -734,11 +826,12 @@ impl Company {
             built_wood: h.wood.is_some_and(|w| w.rung != WoodRung::Deadfall),
             built_stone: h.stone.is_some_and(|s| s.rung != StoneRung::Gathering),
             sacred: h.sacred.is_some(),
+            wonder: h.wonder.is_some(),
         }
     }
 
     fn alone(&self) -> bool {
-        !self.camp && !self.pen && self.herds == 0 && !self.grows && !self.sacred
+        !self.camp && !self.pen && self.herds == 0 && !self.grows && !self.sacred && !self.wonder
     }
 }
 
@@ -750,6 +843,8 @@ pub fn compose(h: &HexInput, atlas: &Atlas) -> Scene {
         rng: Rng::new(seed),
         seed,
         begun: 0,
+        wonder: None,
+        wonder_alone: false,
     };
     let with = Company::of(h);
     let spin = three_coloring(h.col, h.row) as f32 * TURN_THIRD;
@@ -761,6 +856,10 @@ pub fn compose(h: &HexInput, atlas: &Atlas) -> Scene {
     if let Some(p) = &h.pen {
         b.section("pen");
         pasture(&mut b, p, spin);
+    }
+    if let Some(kind) = h.wonder {
+        b.section("wonder");
+        wonder(&mut b, kind, h);
     }
     if let Some(size) = h.camp {
         b.section("camp");
@@ -788,7 +887,7 @@ pub fn compose(h: &HexInput, atlas: &Atlas) -> Scene {
     if h.water {
         b.out.decals.clear();
     }
-    open_ground(&mut b.out);
+    open_ground(&mut b.out, b.wonder);
     b.out
 }
 
@@ -819,14 +918,14 @@ fn both_ways(count: usize) -> impl Iterator<Item = f32> {
 /// Whether `p` hides a person standing at `(x, y)`: it is in front of them, or within `back` behind.
 fn hides(p: &Prop, (x, y): (f32, f32), back: f32) -> bool {
     let beside = (p.x - x).abs() >= PERSON_REACH + p.size * p.squeeze.0 * 0.5;
-    let behind = p.y <= y - back;
+    let behind = p.y + p.lift <= y - back;
     let low = p.y - p.size * p.squeeze.1 > y - KNEE;
     !(beside || behind || low)
 }
 
 /// Everyone stands in the open, whatever ground they work on: what grows over them goes, and the one
 /// plant that stands for the rest steps aside. Rock and buildings stay.
-fn open_ground(scene: &mut Scene) {
+fn open_ground(scene: &mut Scene, wonder: Option<(f32, f32, f32)>) {
     let people: Vec<((f32, f32), f32)> = scene
         .actors
         .iter()
@@ -847,7 +946,9 @@ fn open_ground(scene: &mut Scene) {
             .map(|(dx, dy)| (from.0 + dx * ASIDE, from.1 + dy * ASIDE))
             .find(|(x, y)| {
                 (p.x, p.y) = (*x, *y);
-                let inside = x.abs() <= ASIDE_EDGE && hex_distance(*x, *y) <= HEX_EDGE;
+                let inside = x.abs() <= ASIDE_EDGE
+                    && hex_distance(*x, *y) <= HEX_EDGE
+                    && !wonder.is_some_and(|w| covers(w, *x, *y));
                 ((*x, *y) == from || inside) && clear(p)
             });
         (p.x, p.y) = found.unwrap_or(from);
@@ -934,6 +1035,9 @@ fn camp(b: &mut Builder, size: CampSize, animals: usize) {
         if YARD[..animals].iter().any(in_the_yard) {
             continue;
         }
+        if b.on_the_wonder(*x, *y) {
+            continue;
+        }
         let p = b.built(name, *x, *y, *z);
         p.flip = *name == "tent" && *x < 0.0;
         if i == 0 {
@@ -968,6 +1072,63 @@ fn sacred(b: &mut Builder, kind: Sacred, with: &Company, clear: &mut Vec<(f32, f
     p.fixed = false;
     clear.push((x, y, size * 0.7));
     b.mark(MarkKind::Sacred(kind), x, y - size, false);
+}
+
+fn wonder(b: &mut Builder, kind: Wonder, h: &HexInput) {
+    let cutting = h
+        .wood
+        .is_some_and(|w| w.workers > 0 || w.rung != WoodRung::Deadfall);
+    let digging = h
+        .stone
+        .is_some_and(|s| s.workers > 0 || s.rung != StoneRung::Gathering);
+    let company = h.camp.is_some()
+        || h.pen.is_some()
+        || h.plants.is_some()
+        || h.sacred.is_some()
+        || !h.herds.is_empty()
+        || cutting
+        || digging;
+    let (x, y, size) = match (kind, company) {
+        (Wonder::GreatPeak, false) => PEAK_ALONE,
+        (Wonder::GreatPeak, true) => PEAK_BEHIND,
+        (Wonder::VerdantBasin, false) => BASIN_ALONE,
+        (Wonder::VerdantBasin, true) => BASIN_BEHIND,
+    };
+    let (patch, litter, slim) = match kind {
+        Wonder::GreatPeak => ("snow", PEAK_LITTER, PEAK_SLIM),
+        Wonder::VerdantBasin => ("bloom", BASIN_LITTER, 1.0),
+    };
+    let (out, reach, alpha) = WONDER_SPREAD;
+    for side in (0..SIDES).filter(|side| h.dry_sides[*side]) {
+        let turn = side as f32 * TURN_THIRD;
+        let (sin, cos) = turn.sin_cos();
+        let d = b.decal(patch, cos * out, sin * out, reach, alpha);
+        (d.spin, d.under) = (turn, true);
+    }
+    b.decal(patch, 0.0, 0.0, WONDER_GROUND, 1.0).under = true;
+    let half = size * WONDER_HALF * slim;
+    let place = (x, y, half);
+    b.wonder = Some(place);
+    // A pen's back fence runs behind it.
+    let fence = b.out.props.iter_mut().filter(|p| p.rank == Rank::Fence);
+    for hurdle in fence.filter(|p| covers(place, p.x, p.y)) {
+        hurdle.lift = DEPTH - FENCE_BACK - hurdle.y;
+    }
+    b.wonder_alone = !company;
+    let p = b.built(kind.id(), x, y, size);
+    p.rank = Rank::Wonder;
+    p.squeeze = (slim, 1.0);
+    p.lift = DEPTH - y;
+    b.act(Act::Wonder(kind, size), x, y, false);
+    b.mark(MarkKind::Wonder(kind), x, y - size * WONDER_NAME, false);
+    let spots: &[_] = if company {
+        &LITTER_BEHIND
+    } else {
+        &LITTER_ALONE
+    };
+    for (name, (x, y, size)) in litter.into_iter().zip(spots) {
+        b.prop(name, *x, *y, *size);
+    }
 }
 
 fn stone(
@@ -1013,7 +1174,7 @@ fn stone(
         return;
     }
     if d.workers == 0 && d.capacity >= ROCKY {
-        if b.rng.index(OUTCROP_EVERY) == 0 {
+        if !with.wonder && b.rng.index(OUTCROP_EVERY) == 0 {
             let (x, y) = (0.4 + b.rng.jitter(0.16), -0.2 + b.rng.jitter(0.16));
             let kind = OUTCROPS[b.rng.index(OUTCROPS.len())];
             let rock = b.prop(kind, x, y, OUTCROP_SIZE);
@@ -1024,16 +1185,21 @@ fn stone(
         return;
     }
     let tier = STONE_TIERS.iter().filter(|t| d.capacity >= **t).count();
-    if with.camp || with.tilled || with.pen || with.built_wood {
+    if with.camp || with.tilled || with.pen || with.built_wood || with.wonder {
         // Someone else has the hex: the stone shows at its corner of the edge.
-        b.prop("outcrop", 0.62, -0.42, 0.24 + 0.04 * tier as f32)
-            .fixed = true;
+        let (x, y) = match b.wonder {
+            // Just in front of the wonder's foot.
+            Some((_, foot, _)) if b.wonder_alone => (STONE_BY_WONDER_ALONE, foot + PAST_FOOT),
+            Some((_, foot, _)) => (STONE_CORNER.0, foot + PAST_FOOT),
+            None => STONE_CORNER,
+        };
+        b.prop("outcrop", x, y, 0.24 + 0.04 * tier as f32).fixed = true;
         if d.workers > 0 {
             b.worn(0.5, -0.3, 0.4, 0.8);
             b.dig(0.4, -0.24, false);
         }
-        clear.push((0.6, -0.42, 0.24));
-        b.mark(MarkKind::Stone, 0.6, -0.7, d.workers == 0);
+        clear.push((x - 0.02, y, 0.24));
+        b.mark(MarkKind::Stone, x - 0.02, y - 0.28, d.workers == 0);
         return;
     }
     let (x, y) = (
@@ -1109,6 +1275,9 @@ fn wood(
             let standing = (COPPICE_CORNER.len() as f32 * left).ceil() as usize;
             for (i, (x, y)) in COPPICE_CORNER.into_iter().enumerate() {
                 let up = i < standing;
+                if b.on_the_wonder(x, y + back) {
+                    continue;
+                }
                 let kind = if up { "coppice" } else { "stumps" };
                 b.prop(kind, x, y + back, if up { 0.32 } else { 0.2 }).sways = up;
             }
@@ -1146,10 +1315,16 @@ fn wood(
             b.decal("chips", -0.44, -0.22 + back, 0.6, 1.0);
             let up = left > 0.3;
             let kind = if up { trees[0] } else { "stumps" };
-            b.prop(kind, -0.64, -0.28 + back, if up { 0.42 } else { 0.26 })
-                .sways = up;
-            b.prop("stumps", -0.34, -0.38 + back, 0.24);
-            b.prop("stumps", -0.36, -0.14 + back, 0.22);
+            let cut = [
+                (kind, -0.64, -0.28, if up { 0.42 } else { 0.26 }, up),
+                ("stumps", -0.34, -0.38, 0.24, false),
+                ("stumps", -0.36, -0.14, 0.22, false),
+            ];
+            for (kind, x, y, size, sways) in cut {
+                if !b.on_the_wonder(x, y + back) {
+                    b.prop(kind, x, y + back, size).sways = sways;
+                }
+            }
             b.built("logs", -0.58, 0.02 + back, 0.28).rank = Rank::Hero;
             if d.workers > 0 {
                 b.chop(-0.3, 0.06 + back, true);
@@ -1161,10 +1336,11 @@ fn wood(
         WoodRung::Deadfall if with.camp || with.tilled || with.pen => {
             let kind = trees[b.rng.index(trees.len())];
             let up = left > 0.2;
+            let y = b.before_the_wonder(-0.64, -0.4);
             b.prop(
                 if up { kind } else { "stumps" },
                 -0.64,
-                -0.4,
+                y,
                 if up { 0.36 } else { 0.22 },
             )
             .sways = up;
@@ -1193,6 +1369,9 @@ fn wild_wood(
     }
     // One share of the trees comes down for each share of the wood taken.
     let stand = |b: &mut Builder, x: f32, y: f32, gone: bool, size: f32| {
+        if b.on_the_wonder(x, y) {
+            return;
+        }
         let kind = trees[b.rng.index(trees.len())];
         let vary = 0.88 + b.rng.unit() * 0.26;
         if gone {
@@ -1227,6 +1406,10 @@ fn wild_wood(
     if d.workers > 0 {
         b.prop("deadfall", x0 - 0.12, y0 + 0.16, 0.34);
         b.chop(x0 + 0.06, y0 + 0.34, true);
+    }
+    // A wonder can leave no room for any of it, and then there is nothing to name.
+    if b.out.props.len() == b.begun {
+        return;
     }
     let top = if deep { -0.86 } else { y0 - 0.62 };
     b.mark(
@@ -1446,10 +1629,12 @@ pub fn fence_sides(col: i32, row: i32, inside: impl Fn(i32, i32) -> bool) -> u8 
 
 fn plants(b: &mut Builder, p: &Plants, with: &Company, spin: f32, clear: &[(f32, f32, f32)]) {
     let (lead, second) = lead_of(p);
+    let wonder = b.wonder;
     let free = |x: f32, y: f32| {
-        clear
-            .iter()
-            .all(|(cx, cy, r)| (x - cx).hypot((y - cy) * 1.2) >= *r)
+        !wonder.is_some_and(|w| covers(w, x, y))
+            && clear
+                .iter()
+                .all(|(cx, cy, r)| (x - cx).hypot((y - cy) * 1.2) >= *r)
     };
     match p.rung {
         PlantRung::Farm => {
@@ -1848,6 +2033,157 @@ mod tests {
         }
     }
 
+    /// Whatever else is on the hex, and nothing stands on it.
+    #[test]
+    fn a_wonder_is_drawn_once_wherever_it_is() {
+        let atlas = Atlas::bundled();
+        let camps = [
+            None,
+            Some(CampSize::Camp),
+            Some(CampSize::Village),
+            Some(CampSize::City),
+        ];
+        let rungs = [
+            None,
+            Some(PlantRung::Wild),
+            Some(PlantRung::Tended),
+            Some(PlantRung::Farm),
+        ];
+        let woods = [WoodRung::Deadfall, WoodRung::Felling, WoodRung::Coppice];
+        let stones = [None, Some(0), Some(7)];
+        let keeps = [None, Some(Keep::Wild), Some(Keep::Tamed)];
+        let cases = camps.into_iter().flat_map(|camp| {
+            rungs.into_iter().flat_map(move |rung| {
+                woods.into_iter().flat_map(move |wood| {
+                    stones.into_iter().flat_map(move |stone| {
+                        keeps.into_iter().flat_map(move |keep| {
+                            [0, 7].map(|workers| (camp, rung, wood, stone, keep, workers))
+                        })
+                    })
+                })
+            })
+        });
+        for (id, wonder) in Wonder::PAINTED {
+            for case in cases.clone() {
+                let (camp, rung, wood, stone, keep, workers) = case;
+                let h = HexInput {
+                    wonder: Some(wonder),
+                    camp,
+                    plants: rung.and_then(|r| plants(r, 1.0)),
+                    wood: Some(Deposit {
+                        capacity: 900.0,
+                        stock: 900.0,
+                        rung: wood,
+                        workers,
+                    }),
+                    stone: stone.map(|workers| Deposit {
+                        capacity: 900.0,
+                        stock: 900.0,
+                        rung: StoneRung::Gathering,
+                        workers,
+                    }),
+                    herds: keep.map(|k| herd("a", "deer", k)).into_iter().collect(),
+                    ..hex()
+                };
+                let s = compose(&h, &atlas);
+                let still = atlas.still(id);
+                let drawn: Vec<_> = s.props.iter().filter(|p| p.still == still).collect();
+                assert_eq!(drawn.len(), 1);
+                assert_eq!(drawn[0].rank, Rank::Wonder);
+                let named = |m: &&Mark| m.kind == MarkKind::Wonder(wonder);
+                assert_eq!(s.marks.iter().filter(named).count(), 1);
+                let body = (
+                    drawn[0].x,
+                    drawn[0].y,
+                    drawn[0].size * drawn[0].squeeze.0 * WONDER_HALF,
+                );
+                // Its own snow and flowers lie about its foot.
+                let own: Vec<_> = std::iter::once(id)
+                    .chain(PEAK_LITTER)
+                    .chain(BASIN_LITTER)
+                    .map(|n| atlas.still(n))
+                    .collect();
+                let over: Vec<_> = s
+                    .props
+                    .iter()
+                    .filter(|p| !own.contains(&p.still) && covers(body, p.x, p.y))
+                    .map(|p| (p.x, p.y, p.size))
+                    .collect();
+                assert!(over.is_empty(), "{id} {case:?}: {over:?}");
+            }
+        }
+    }
+
+    /// A wonder alone on its hex stands where the trees would, and no name is left pointing at them.
+    #[test]
+    fn wood_hidden_by_a_wonder_is_not_named() {
+        let atlas = Atlas::bundled();
+        let h = HexInput {
+            wonder: Some(Wonder::VerdantBasin),
+            wood: Some(Deposit {
+                capacity: 150.0,
+                stock: 150.0,
+                rung: WoodRung::Deadfall,
+                workers: 0,
+            }),
+            ..hex()
+        };
+        let s = compose(&h, &atlas);
+        let trees: Vec<_> = BROADLEAF.iter().map(|n| atlas.still(n)).collect();
+        assert!(!s.props.iter().any(|p| trees.contains(&p.still)));
+        assert!(!s.marks.iter().any(|m| m.kind == MarkKind::Wood));
+    }
+
+    /// Its snow or flowers stop at the shore.
+    #[test]
+    fn a_wonder_changes_the_dry_land_about_it() {
+        let atlas = Atlas::bundled();
+        let patches = |dry_sides| {
+            let h = HexInput {
+                wonder: Some(Wonder::GreatPeak),
+                dry_sides,
+                ..hex()
+            };
+            compose(&h, &atlas).decals.len()
+        };
+        assert_eq!(patches([false; SIDES]), 1);
+        assert_eq!(patches([true; SIDES]), 1 + SIDES);
+    }
+
+    #[test]
+    fn a_pens_fence_passes_behind_a_wonder() {
+        let atlas = Atlas::bundled();
+        for (id, wonder) in Wonder::PAINTED {
+            let h = HexInput {
+                wonder: Some(wonder),
+                pen: Some(PenTile {
+                    fence: (1 << SIDES) - 1,
+                    grazing: None,
+                }),
+                ..hex()
+            };
+            let s = compose(&h, &atlas);
+            let painting = s.props.iter().find(|p| p.rank == Rank::Wonder).unwrap();
+            let place = (
+                painting.x,
+                painting.y,
+                painting.size * WONDER_HALF * PEAK_SLIM,
+            );
+            let mut crossing = s.props.iter().filter(|p| p.rank == Rank::Fence);
+            assert!(crossing.clone().any(|p| covers(place, p.x, p.y)), "{id}");
+            assert!(crossing.all(|p| !covers(place, p.x, p.y) || p.y + p.lift < DEPTH));
+        }
+    }
+
+    /// A wonder without art is an icon; one the sim adds should be a choice, not an accident.
+    #[test]
+    fn every_wonder_in_the_game_is_painted() {
+        let config = game_data("sites_config.json");
+        for id in config["catalog"].as_object().expect("a catalog").keys() {
+            assert!(Wonder::of(id).is_some(), "{id}");
+        }
+    }
+
     #[test]
     fn a_running_down_wood_never_moves_the_plants() {
         let atlas = Atlas::bundled();
@@ -1973,6 +2309,7 @@ mod tests {
                     .into_iter()
                     .flat_map(move |c| [(c, 0, n), (c, 5, n)])
             }) {
+                let wonders = [None, Some(Wonder::GreatPeak), Some(Wonder::VerdantBasin)];
                 let deposit_workers = u32::from(working % 2 == 0) * 6;
                 let mut h = HexInput {
                     col: working,
@@ -2004,14 +2341,15 @@ mod tests {
                         workers: hunters,
                     }];
                 }
-                let scene = compose(&h, &atlas);
-                for a in &scene.actors {
-                    let Some(back) = a.act.needs_behind() else {
-                        continue;
-                    };
+                for (a, back, scene) in wonders.into_iter().flat_map(|wonder| {
+                    h.wonder = wonder;
+                    let scene = std::rc::Rc::new(compose(&h, &atlas));
+                    let people = scene.actors.clone().into_iter();
+                    people.filter_map(move |a| Some((a, a.act.needs_behind()?, scene.clone())))
+                }) {
                     for p in scene.props.iter().filter(|p| hides(p, (a.x, a.y), back)) {
                         let who = format!(
-                            "{:?} {capacity} hunters {hunters} {} fixed {} at {:.1},{:.1}: {:.1},{:.1}",
+                            "{:?} {capacity} on {deposit_workers} hunters {hunters} {} fixed {} at {:.1},{:.1}: {:.1},{:.1}",
                             rung, &format!("{:?}", a.act)[..4], p.fixed, a.x, a.y, p.x, p.y
                         );
                         *hidden.entry(who).or_insert(0) += 1;

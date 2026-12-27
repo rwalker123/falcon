@@ -1,20 +1,21 @@
 """Pack the living land's painted sheets, walk loops and ground patches into the two textures the game loads.
 
-    python3 scripts/living_land/build_atlas.py <source dir>       (after cut_walks.py and turn_poses.py)
+    python3 scripts/living_land/build_atlas.py
 
+Everything it reads is in `source/` beside it.
 Writes `clients/godot_thin_client/assets/living_land/{atlas.webp,ground.webp,atlas.json}`. The native extension
 compiles `atlas.json` in, so rebuild it (`cargo xtask godot-build`) and re-import after running this.
 """
 import json
 import math
 import os
-import pickle
-import sys
 
 import numpy as np
 from PIL import Image, ImageEnhance, ImageFilter
 
-SRC = sys.argv[1].rstrip("/") + "/"
+import source
+import turn_poses
+
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../clients/godot_thin_client/assets/living_land/")
 # sheet -> the name of each of its 4 x 4 cells; "-" is painted but not used by the game
 SHEETS = {
@@ -28,8 +29,12 @@ SHEETS = {
     "herd1": "mammoth mammoth2 - - reindeer reindeer2 - - elk elk2 - - runner runner2 - -",
     "herd2": "marsh marsh2 - - goat goat2 - - sheep sheep2 - - gazelle gazelle2 - -",
     "herd3": "ibex ibex2 - - rabbit rabbit2 - - hare hare2 - - seal seal2 - -",
-    "sacred": "offerings - - - - - - - - - - - - - - -",
+    "places": "offerings - - - - - - - - - - - - - - -",
+    "wonder_life": "cloud cloud2 cloud3 cloud4 egret egret2 egret3 egret4 blossom daisies bigfern moss drift ice snowrock snowpine",
 }
+WONDERS = "great_peak verdant_basin".split()              # one whole painting each, drawn larger than a hex
+WONDER_CELL, WONDER_COLS, WONDER_BASE = 768, 4, 2048      # their own grid under the walks, numbered from WONDER_BASE
+SOFT = "cloud"                                            # no dark halo: it has no edge to pick out
 PEOPLE = set("stalk throw gather herder gather2 hoe".split())
 BEASTS = {n for s in ("fauna", "herd1", "herd2", "herd3") for n in SHEETS[s].split()} | {"hen", "cock"}
 DARK = ("boar", "aurochs", "wolf", "mammoth")            # dark coats are lifted a little so they read on dark grass
@@ -75,12 +80,16 @@ def scenery_halo(mask):
     return mask.filter(ImageFilter.GaussianBlur(3)).point(lambda v: min(110, int(v * .62)))
 
 
+def no_halo(mask):
+    return mask.point(lambda v: 0)
+
+
 def walk_halo(mask):
     return mask.filter(ImageFilter.MaxFilter(7)).filter(ImageFilter.GaussianBlur(2)).point(lambda v: int(v * .8))
 
 
 def fence_end():
-    sheet = Image.open(SRC + "art/people.png").convert("RGBA")
+    sheet = source.sheet("people")
     q, i = sheet.width // 4, SHEETS["people"].split().index("fence2")
     post = sheet.crop((i % 4 * q, i // 4 * q, i % 4 * q + q, i // 4 * q + q)).crop(END_POST)
     row = Image.new("RGBA", (post.width, post.height + END_STEP * (END_POSTS - 1)))
@@ -92,7 +101,7 @@ def fence_end():
 def stills():
     cells, meta = [], {}
     for sheet, names in SHEETS.items():
-        im = Image.open(SRC + f"art/{sheet}.png").convert("RGBA")
+        im = source.sheet(sheet)
         q = im.width // 4
         for i, n in enumerate(names.split()):
             if n == "-":
@@ -108,7 +117,8 @@ def stills():
                 r, *rest = c.split()
                 c = Image.merge("RGBA", [r.point(lambda v: int(v * .93)), *rest])
             c = lift(c, 1.14 if n.startswith(DARK) else 1.2 if n in PEOPLE else 1.0)
-            cell = on_ink(c, PAINT, 8, figure_halo if n in PEOPLE or n in BEASTS else scenery_halo)
+            halo = figure_halo if n in PEOPLE or n in BEASTS else no_halo if n.startswith(SOFT) else scenery_halo
+            cell = on_ink(c, PAINT, 8, halo)
             meta[n] = {"i": len(cells), "w": round((c.width + 16) / PAINT, 4), "h": round((c.height + 16) / PAINT, 4)}
             cells.append(shrink(cell, DRAWN))
     y, x = np.mgrid[0:DRAWN, 0:DRAWN]                      # the soft disc: shadows, smoke, glow
@@ -120,10 +130,22 @@ def stills():
     return cells, meta
 
 
+def wonders():
+    cells, meta = [], {}
+    for n in WONDERS:
+        a = np.array(source.sheet(n))
+        a[a[..., 3] < 10] = 0
+        ys, xs = np.where(a[..., 3] > 40)
+        c = Image.fromarray(a[ys.min():ys.max() + 1, xs.min():xs.max() + 1])
+        s = (WONDER_CELL - 16) / max(c.size)
+        c = c.resize((round(c.width * s), round(c.height * s)), Image.LANCZOS)
+        meta[n] = {"i": WONDER_BASE + len(cells), "w": round((c.width + 16) / WONDER_CELL, 4), "h": round((c.height + 16) / WONDER_CELL, 4)}
+        cells.append(on_ink(c, WONDER_CELL, 8, scenery_halo))
+    return cells, meta
+
+
 def walks():
-    loops = pickle.load(open(SRC + "walk/cut.pkl", "rb"))
-    poses, widths = pickle.load(open(SRC + "walk/turn.pkl", "rb"))
-    loops.update(poses)
+    loops, widths = {**turn_poses.WALKS, **turn_poses.out}, turn_poses.widths
     cells, meta = [], {}
     for n, w in loops.items():
         meta[n] = {"i": len(cells), "n": len(w["frames"]), **{k: w[k] for k in ("stride", "k", "ax", "ay")}}
@@ -134,14 +156,18 @@ def walks():
 
 PATCH = 512
 PATCHES = "- gold plough garden pasture yard stonefloor chips -".split()     # the ground sheet's 3 x 3 cells
+SNOW, SNOW_SHADE = (240, 245, 252), (176, 196, 226)
+PETALS = [(236, 110, 178), (250, 236, 240), (250, 206, 96), (196, 130, 232)]
+PETAL_COUNT = 420
+BORDER = 40
 BRIGHT = {"plough": 1.35, "garden": 1.3, "pasture": .86, "meadow": .72, "gold": 1.0, "yard": 1.05, "stonefloor": .9, "chips": 1.1}
 EDGE = {"yard": (.86, .35, .35), "chips": (.86, .4, .4), "stonefloor": (.86, .28, .35), "garden": (.92, .2, .26),
-        "pasture": (.95, .2, .24), "meadow": (.86, .55, .5)}              # size, softness, raggedness; else a field's crisp edge
+        "pasture": (.95, .2, .24), "meadow": (.86, .55, .5), "snow": (.88, .2, .4), "bloom": (.88, .3, .4)}              # size, softness, raggedness; else a field's crisp edge
 FIELD_EDGE = (.97, .13, .17)
 
 
 def patches():
-    sheet, rng = Image.open(SRC + "art/ground.png"), np.random.default_rng(4)
+    sheet, rng = source.sheet("ground", "RGB"), np.random.default_rng(4)
     q, out, meta = sheet.width // 3, [], {}
 
     def noise(step):
@@ -162,6 +188,26 @@ def patches():
         a[..., 3] = mask * 255
         meta[n] = len(out)
         out.append(Image.fromarray(a.astype(np.uint8)))
+    ramp = np.minimum(np.arange(PATCH), np.arange(PATCH)[::-1])
+    border = np.minimum(ramp[None, :], ramp[:, None])
+
+    def lay(n, rgb):
+        size, soft, rough = EDGE[n]
+        mask = np.clip((size - (hexd + rough * (noise(64) + .6 * noise(24)))) / soft, 0, 1)
+        mask *= np.clip(border / BORDER, 0, 1)            # these spill, so nothing may be cut off straight by its cell
+        meta[n] = len(out)
+        out.append(Image.fromarray(np.dstack([rgb, mask * 255]).clip(0, 255).astype(np.uint8)))
+
+    drifts = np.clip(.5 + noise(90) + .7 * noise(34) + .35 * noise(10), 0, 1)[..., None]
+    lay("snow", np.array(SNOW) * drifts + np.array(SNOW_SHADE) * (1 - drifts))
+    lawn = np.array(out[meta["pasture"]].convert("RGB")).astype(float)
+    lawn = lawn.mean(-1, keepdims=True) / lawn.mean() * np.array((74, 128, 52)) * (.85 + .5 * noise(40)[..., None])
+    for px, py, kind, r in zip(*rng.integers(6, PATCH - 6, (2, PETAL_COUNT)), rng.integers(0, len(PETALS), PETAL_COUNT), rng.integers(2, 5, PETAL_COUNT)):
+        yy, xx = np.mgrid[-r:r + 1, -r:r + 1]
+        dot = (xx * xx + yy * yy <= r * r)[..., None]
+        spot = lawn[py - r:py + r + 1, px - r:px + r + 1]
+        spot[:] = np.where(dot, np.array(PETALS[kind]) * (1 - .1 * (yy[..., None] / r)), spot)
+    lay("bloom", lawn)
     return out, meta
 
 
@@ -177,14 +223,19 @@ def main():
     walk, loops, widths = walks()
     walk_cols = COLS * DRAWN // WALK_DRAWN
     top, under = grid(still, COLS, DRAWN), grid(walk, walk_cols, WALK_DRAWN)
-    atlas = Image.new("RGBA", (top.width, (top.height + under.height + 3) // 4 * 4))      # block compression wants fours
+    great, wonder_meta = wonders()
+    sprites.update(wonder_meta)
+    last = grid(great, WONDER_COLS, WONDER_CELL)
+    atlas = Image.new("RGBA", (top.width, (top.height + under.height + last.height + 3) // 4 * 4))      # block compression wants fours
     atlas.paste(top, (0, 0))
     atlas.paste(under, (0, top.height))
+    atlas.paste(last, (0, top.height + under.height))
     atlas.save(OUT + "atlas.webp", quality=90, method=6)
     ground, patch_index = patches()
     grid(ground, 4, PATCH).save(OUT + "ground.webp", quality=88, method=6)
     meta = {"width": atlas.width, "height": atlas.height, "cell": DRAWN, "cols": COLS, "walk_top": top.height, "walk_cell": WALK_DRAWN,
-            "walk_cols": walk_cols, "patch_cols": 4, "patch_rows": math.ceil(len(ground) / 4), "sprites": sprites, "walks": loops,
+            "walk_cols": walk_cols, "wonder_top": top.height + under.height, "wonder_cell": WONDER_CELL, "wonder_cols": WONDER_COLS,
+            "patch_cols": 4, "patch_rows": math.ceil(len(ground) / 4), "sprites": sprites, "walks": loops,
             "turn_widths": widths, "patches": patch_index}
     json.dump(meta, open(OUT + "atlas.json", "w"), indent=1)
     print(atlas.size, len(still), "sprites", len(walk), "walk frames", {f: os.path.getsize(OUT + f) // 1024 for f in os.listdir(OUT)})

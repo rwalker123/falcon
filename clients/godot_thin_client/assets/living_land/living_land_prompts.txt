@@ -1,9 +1,9 @@
 # Living land: the prompts behind the art
 #
-# `atlas.webp` and `ground.webp` are packed from these sheets and clips by the three scripts in
-# `scripts/living_land/`, run in order: cut_walks.py, turn_poses.py, build_atlas.py. Each takes the source
-# folder, laid out by the names below. The sheets and clips are not in the repo (about 200 MB); the
-# originals are in the Leonardo account that made them.
+# `scripts/living_land/build_atlas.py` packs `atlas.webp` and `ground.webp` from the painted sheets and walk
+# loops in `scripts/living_land/source/`. `art/<name>.png` below is `source/sheets/<name>.webp` there. The raw
+# walk clips are not in the repo, only the loops cut from them; the clips are in the Leonardo account that
+# made them, and cut_walks.py adds a new one.
 #
 # To add a plant or an animal: generate a sheet with a neighbour's prompt and an existing sheet as its
 # reference image, add its cells to SHEETS in build_atlas.py (an animal also needs a walk clip), then add the
@@ -383,9 +383,9 @@ background, locked static camera, no zoom, no pan, no shadows, no ground, no tex
 style throughout.
 
 
-== art/sacred.png ==
+== art/places.png ==
 
-(One 1024 x 1024 picture, placed in the first cell of an otherwise empty sheet.)
+(One 1024 x 1024 picture, placed in the first cell of an otherwise empty 2048 x 2048 sheet.)
 
 Game asset, one single object centred with generous empty margin, no text, no ground plate, no cast shadow.
 Style: hand-painted strategy game map miniature (like Civilization VI improvements), painterly with a crisp
@@ -395,3 +395,57 @@ sacred place where a people honour their dead, wide and low to the ground: a low
 stacked flat grey stones, and laid around its foot a reddish-brown clay burial urn with a lid, a wooden bowl
 of ochre, a bundle of golden dried grass tied with cord, an animal skull with curved horns resting on the
 stones, and small white and orange flowers. No standing stone, no pillar, no people, no buildings, no fire.
+
+
+== art/great_peak.png ==
+
+(1024 x 1024.)
+
+Game asset, one single object centred with empty margin all round, no text, no ground plate, no cast shadow.
+Style: hand-painted fantasy strategy game world wonder (like the natural wonders of Civilization VI, but more
+mythical), painterly with a crisp readable silhouette, rich saturated colour, thin dark outline, light from
+the top-left, high three-quarter bird's-eye camera at about 45 degrees. Subject: a legendary sacred mountain,
+awe-inspiring and impossibly tall: one slender soaring spire of dark blue-violet rock, much taller than it is
+wide (height about one and a half times its width), sweeping up in dramatic curved ridges like a blade to a
+sharp summit. The very tip is wreathed in radiant golden sunlight, blazing amber and gold on the snow as if
+the sun touches it first. Below the gold, brilliant white snow and pale glacier-blue ice pour down between
+the ridges, with two thin frozen waterfalls. Lower crags like broken towers stand at its foot, much smaller,
+to show its scale, and the foot is a ragged irregular edge of dark rock and snow. Cool deep violet shadow on
+the right side, warm rose and gold light on the left. Majestic, holy, a mountain of the gods. No clouds, no
+trees, no people, no buildings, no moon, no sky, no flat base.
+
+
+== art/verdant_basin.png ==
+
+(1024 x 1024.)
+
+Game asset, one single object centred with empty margin all round, no text, no ground plate, no cast shadow.
+Style: hand-painted fantasy strategy game world wonder (like the natural wonders of Civilization VI, but more
+mythical), painterly with a crisp readable silhouette, rich saturated colour, thin dark outline, light from
+the top-left, high three-quarter bird's-eye camera at about 45 degrees. Subject: a legendary hidden paradise
+spring: one colossal ancient tree with a broad glowing emerald and gold crown and huge twisting roots grips
+the top of a mossy rock terrace at the back. From between its roots pours a bright white waterfall that drops
+in three wide terraces of clear luminous turquoise pools, each spilling over a rounded mossy lip into the
+next, down to a large glowing turquoise pool at the front that takes up most of the width. The water shines
+from within, brightest at the front. Lush ferns, giant leaves, hanging vines and masses of pink, magenta and
+white blossom crowd the banks, with mossy boulders. The outer edge is ragged leaves, flowers and stones.
+About as wide as it is tall, the tree filling the upper half and the water clearly visible in the lower half.
+Enchanted, sacred, overflowing with life. No people, no animals, no buildings, no palm trees, no stone ring,
+no fountain, no sky.
+
+
+== art/wonder_life.png ==
+
+Game sprite sheet on a transparent background: a strict grid of 4 columns and 4 rows, sixteen equal square
+cells, one separate object centred in each cell with clear empty space around it, nothing crossing into a
+neighbouring cell, no grid lines, no text, no labels, no cast shadows. Style: hand-painted fantasy strategy
+game, painterly, crisp readable silhouettes, rich colour, light from the top-left, high three-quarter
+bird's-eye camera. Row 1: four different soft drifting mountain cloud banks, wide and low, wispy feathered
+ends, white with pale rose-gold light on the upper left and soft blue-violet below, no outline. Row 2: the
+same single white long-winged bird (like a white crane or egret in flight, seen from above at an angle,
+flying to the right) in four wing positions of one wingbeat: wings raised high; wings level and spread wide;
+wings pushed down; wings gliding, slightly raised. Same size and same body position in all four cells. Row 3:
+a low clump of magenta and pink wildflowers with green leaves; a low clump of white and gold wildflowers with
+ferns; a big lush fern with broad leaves; a patch of low moss with tiny blue flowers. Row 4: a low drift of
+fresh snow with an icy blue edge and a few dark stones; a cluster of upright pale blue ice crystals in snow;
+a dark jagged rock capped with snow; a small wind-bent snow-covered pine.

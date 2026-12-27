@@ -16,6 +16,7 @@ pub mod herd;
 pub mod lanes;
 pub mod motion;
 pub mod traffic;
+pub mod wonders;
 pub mod world;
 
 /// Width of a hex: the distance between the centres of two side by side.

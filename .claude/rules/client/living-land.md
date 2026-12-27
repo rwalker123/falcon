@@ -25,10 +25,11 @@ land does not draw.
 | `native/src/living_land/compose.rs` | One hex's facts to a still scene: ground patches, props, who works there. Holds the species tables |
 | `native/src/living_land/world.rs` | The whole map: diffs scenes between turns, fades, zoom, sorting, the frame's instances |
 | `native/src/living_land/{herd,motion,traffic,lanes}.rs` | Animals that walk, turn and graze; people hauling along their lanes |
+| `native/src/living_land/wonders.rs` | What moves about a natural wonder, and how far back it is drawn |
 | `native/src/living_land/{atlas,draw}.rs` | The packed art's index, and one sprite to one instance |
 | `assets/living_land/*.gdshader` | One shader per buffer: `ground` lays patches flat, `sprite` picks the cell and sways it |
 | `tools/living_land_preview.gd` | The board of every state, with checks; `LIVING_SNAP` renders an exported map and prints its cost |
-| `scripts/living_land/*.py` | Sheets and clips to `atlas.webp`, `ground.webp`, `atlas.json` |
+| `scripts/living_land/build_atlas.py` | The sheets and walk loops in `scripts/living_land/source/` to `atlas.webp`, `ground.webp`, `atlas.json`. `cut_walks.py` adds a new clip's loops to `source/` |
 
 ## What is shown where
 
@@ -45,6 +46,9 @@ land does not draw.
   `tile_improvements` at rung `belief:monument`) is the carved standing stone. A monument stands for the
   sacred place it is raised at, so a hex draws one of the two, under the one `belief_key`. Both stay in the
   mist. A village or town has a standing stone only where one was raised.
+- **A wonder** the player has found (`discovered_sites`) is a gold-tipped peak or a terraced spring under a
+  giant tree, and stays in the mist. `Wonder::PAINTED` lists the ones with art by `site_id`; any other keeps
+  its icon. How it is drawn is below.
 - **Rocky country is left bare.** A deposit of `ROCKY` capacity or more comes from ground that is rock from
   edge to edge (badlands, plateau, mountain), where a rock on every hex only repeats the terrain. With nobody
   on it, one hex in `OUTCROP_EVERY` shows a low outcrop, a `Hero` so it holds at the zoom the map is played
@@ -56,6 +60,29 @@ away, and the one plant that stands for the rest moves to the nearest clear spot
 hunters come at the herd from the side without rock.
 
 A crew is drawn as a strength (light, steady, full), never as a head count. The number is a label.
+
+## A wonder is larger than its hex
+
+- **Behind everything near it.** Its draw order is `wonders::DEPTH`, the back of its own hex, so people, herds
+  and houses on that hex and the hexes either side stand in front. It covers part of what stands in the two
+  hexes behind.
+- **Size.** Alone it stands in the middle of its hex (`*_ALONE`); in company its foot is at the back
+  (`*_BEHIND`) and nothing grows or is built on it (`covers`). `Rank::Wonder` takes a small share of the
+  growth heroes get as you zoom out, because it is already the tallest thing on the map. `PAST_BOTTOM` in
+  `world.rs` must cover its height, or it pops in at the bottom of the screen.
+- **When company comes or goes** it glides to its other place over `GLIDE` seconds and stays the same prop.
+  The painting and its movement read one position, `wonder_stands`.
+- **A pen's back fence** passes behind it.
+- **Ground.** Snow or flowers cover its hex and reach out over each neighbour in `HexInput.dry_sides`, never
+  onto water or land the player has not seen. They lie under every other patch (`Decal.under`), so a
+  neighbour's field stays whole, and `covered` marks those neighbours so roads are drawn again on top.
+- **Movement** is in `native/src/living_land/wonders.rs`, one `Act::Wonder` per wonder: clouds, blown snow and
+  the sun on the summit; falling water, mist, glints, fireflies and birds. Every place in it is a share of the
+  painting, so new art needs those numbers read off again. It shows only in sight, and holds still with the
+  rest of the map.
+- **Art.** Each is one whole picture in `source/sheets/`, packed at `WONDER_CELL` in the atlas's third grid
+  (cells numbered from `WONDER_BASE`), because an ordinary cell is too small for it. `snow` and `bloom` are
+  made by `build_atlas.py`, with no source picture.
 
 ## Labels: the count always finds a place
 

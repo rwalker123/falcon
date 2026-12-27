@@ -148,8 +148,11 @@ static func _wonder_renders(wsite: Dictionary) -> bool:
 	return String(wsite.get("glyph", "")) != ""
 
 func _wonder_key(wsite: Dictionary) -> String:
-	var fallback := "%d,%d" % [int(wsite.get("x", -1)), int(wsite.get("y", -1))]
-	return "wonder:%s" % String(wsite.get("site_id", fallback))
+	return wonder_key(int(wsite.get("x", -1)), int(wsite.get("y", -1)), String(wsite.get("site_id", "")))
+
+## The tile is part of the key: a map holds several Great Peaks, and each has its own place.
+func wonder_key(x: int, y: int, site_id: String) -> String:
+	return "wonder:%s@%d,%d" % [site_id, x, y]
 
 func food_key(x: int, y: int) -> String:
 	return "food:%d,%d" % [x, y]
@@ -363,6 +366,17 @@ var _followed_herds: Dictionary = {}
 func set_followed_herds(followed: Dictionary) -> void:
 	_followed_herds = followed if followed is Dictionary else {}
 
+## The next-ground marks the last frame drew: `{Vector2i: [herd rows]}`. The hex card reads it, so a
+## mark on the map always has its row and a mark that was not drawn never does.
+var _ground_marks: Dictionary = {}
+
+func clear_ground_marks() -> void:
+	_ground_marks.clear()
+
+## The herds whose next-ground mark stands on `tile`.
+func herds_bound_for(tile: Vector2i) -> Array:
+	return _ground_marks.get(tile, [])
+
 ## A thin dashed ring round a followed herd's marker: arcs of `HERD_FOLLOW_RING_DASH_SHARE` of each
 ## period, `HERD_FOLLOW_RING_DASHES` periods round. Drawn UNDER the glyph, like the distress ring.
 func _draw_follow_ring(icon_center: Vector2, radius: float) -> void:
@@ -430,16 +444,21 @@ func draw_herd(herd: Dictionary, radius: float, origin: Vector2) -> void:
 				_view._draw_arrowhead(tile_center, next_center, _view.HERD_MIGRATION_ARROW_COLOR)
 
 	# Herd Lore: the herd's next seasonal ground. Marker always (herd row is already fog-filtered);
-	# the ground tile is deliberately NOT visibility-checked. Dotted tether on the same
-	# followed/hovered/selected rule as the arrow.
+	# the ground tile is deliberately NOT visibility-checked. Dotted tether while the herd is followed,
+	# or while either end is hovered or selected.
 	var ground_x := int(herd.get("next_ground_x", -1))
 	var ground_y := int(herd.get("next_ground_y", -1))
 	if ground_x >= 0 and ground_y >= 0:
+		var ground := Vector2i(ground_x, ground_y)
 		var ground_center: Vector2 = _view._hex_center_wrapped(ground_x, ground_y, radius, origin)
 		var ground_too_far: bool = abs(tile_center.x - ground_center.x) > _view.last_map_size.x * 0.4
-		if (followed or tile == _view._hovered_tile or tile == _view.selected_tile) and not ground_too_far:
+		if (followed or _view._hovered_tile in [tile, ground] or _view.selected_tile in [tile, ground]) \
+				and not ground_too_far:
 			_draw_ground_tether(tile_center, ground_center, radius)
 		_draw_ground_mark(ground_center, radius)
+		if not _ground_marks.has(ground):
+			_ground_marks[ground] = []
+		_ground_marks[ground].append(herd)
 
 func _draw_ground_mark(center: Vector2, radius: float) -> void:
 	var r: float = radius * _view.HERD_GROUND_MARK_RADIUS_FACTOR

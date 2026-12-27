@@ -4,17 +4,17 @@
 //! - Wild plants show where the client marks a gathering ground, or where someone gathers. Every other
 //!   hex has plants on it too, and drawing them all would say nothing.
 //! - Animals and wild plants need the hex in sight. Wood, stone and the player's own fields and pens
-//!   stay on remembered ground, in the mist. So do sacred places and monuments.
+//!   stay on remembered ground, in the mist. So do sacred places, monuments and wonders.
 
 use std::collections::{HashMap, HashSet};
 
 use super::compose::{
     fence_sides, is_tree, CampSize, Deposit, HerdInput, HexInput, Keep, PenTile, PlantRung, Plants,
-    Sacred, StoneRung, WoodRung,
+    Sacred, StoneRung, Wonder, WoodRung,
 };
-use super::hex_distance;
 use super::traffic::Hex;
 use super::world::Supply;
+use super::{hex_distance, neighbour};
 
 /// Terrain ids (`sim_schema::TerrainType`) under water.
 const WATER: [i32; 6] = [0, 1, 2, 3, 4, 37];
@@ -110,6 +110,8 @@ pub struct Facts {
     pub sacred: Vec<Hex>,
     /// Hexes with a monument raised on them, anyone's.
     pub monuments: Vec<Hex>,
+    /// The natural wonders the player's people have found.
+    pub wonders: Vec<(Hex, Wonder)>,
 }
 
 /// Land another people works: its hex, and whose it is.
@@ -297,6 +299,20 @@ impl Facts {
             }
         }
 
+        for (at, wonder) in &self.wonders {
+            if self.sight_at(*at) != Sight::Unknown {
+                let dry = |side| {
+                    let next = neighbour(at.0, at.1, side);
+                    let terrain = self.terrain_at(next);
+                    self.sight_at(next) != Sight::Unknown
+                        && !terrain.is_some_and(|t| WATER.contains(&t))
+                };
+                let hex = board.at(*at);
+                hex.wonder = Some(*wonder);
+                hex.dry_sides = std::array::from_fn(dry);
+            }
+        }
+
         let mut hexes: Vec<HexInput> = board.hexes.into_values().collect();
         hexes.sort_unstable_by_key(|h| (h.row, h.col));
         let mut foreign: Vec<Foreign> = foreign.into_iter().collect();
@@ -388,6 +404,7 @@ fn lead_first(species: &[String], wanted: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::compose::Side;
     use super::*;
 
     const LAND: i32 = 10;
@@ -478,6 +495,23 @@ mod tests {
         assert!(shown.iter().all(|h| !h.seen));
         f.sight.clear();
         assert_eq!(f.picture().hexes.len(), 6, "no fog hides nothing");
+    }
+
+    #[test]
+    fn a_wonder_once_found_stays_on_the_map() {
+        let mut f = facts(Sight::Remembered);
+        f.wonders = vec![((1, 0), Wonder::GreatPeak), ((3, 0), Wonder::VerdantBasin)];
+        let shown = f.picture().hexes;
+        assert_eq!(
+            shown.iter().map(|h| h.wonder).collect::<Vec<_>>(),
+            [Some(Wonder::GreatPeak), Some(Wonder::VerdantBasin)]
+        );
+        assert!(shown[0].dry_sides[Side::East as usize]);
+        let next_door = f.index((2, 0)).expect("on the map");
+        f.terrain[next_door] = WATER[0];
+        assert!(!f.picture().hexes[0].dry_sides[Side::East as usize]);
+        f.sight.fill(Sight::Unknown);
+        assert!(f.picture().hexes.is_empty());
     }
 
     #[test]
