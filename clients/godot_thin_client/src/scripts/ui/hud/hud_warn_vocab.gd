@@ -1,10 +1,11 @@
 class_name HudWarnVocab
 extends RefCounted
 
-## **THE WARN-OFF VOCABULARY** (issue #844, `docs/plan_warn_off.md` section 7): the tile card's lines, the
-## three sheets (tell them to leave, pay to stay, offer peace), the Peoples tab's answers, promises and
-## hostility, the break-promise prompt, and the order of battle's holding words. A LEAF: it reads nothing.
-## Every number it prints (turns left, the default stay turns) is the sim's, read off the wire by the caller.
+## **THE WARN-OFF VOCABULARY** (issue #844, `docs/plan_warn_off.md` section 7): the "Where they work" panel's
+## words and geometry, the tile card's name marks, the three sheets (tell them to leave, pay to stay, offer
+## peace), the Peoples tab's places row, the break-promise prompt, and the order of battle's holding words.
+## A LEAF: it reads nothing. Every number it prints (turns left, the default stay turns) is the sim's, read
+## off the wire by the caller.
 
 # ---- the wire's tokens --------------------------------------------------------------------------------
 const KIND_DEMAND := "demand"
@@ -43,33 +44,87 @@ const SOURCE_THE_FORMAT := "the %s"
 
 # ---- the tile card ------------------------------------------------------------------------------------
 const ORB_HELD_FORMAT := "%s's soldiers hold this"
-const LINE_HOLD_OURS := "Our soldiers hold this"
-const LINE_HOLD_THEIRS_FORMAT := "%s's soldiers hold this. You cannot work it."
-const LINE_THEY_PAY_FORMAT := "%s pay to stay · %s"
-const LINE_WE_PAY_FORMAT := "You pay %s to stay · %s"
-const LINE_PROMISED_FORMAT := "You promised %s to leave this"
-const LINE_DEMAND_WAITING_FORMAT := "%s told to leave · waiting for an answer"
-const LINE_OFFER_WAITING_FORMAT := "You offered to pay %s to stay · waiting for an answer"
-const LINE_WORK_HERE_FORMAT := "%s work here"
 const TURNS_LEFT_ONE := "1 turn left"
 const TURNS_LEFT_FORMAT := "%d turns left"
 const PAYMENT_ON_ITS_WAY := "payment on its way"
-const LINK_ORDER_OF_BATTLE := "Order of battle →"
-const LINK_SEND_SOLDIERS := "Send soldiers…"
-const LINK_TELL_LEAVE := "Tell them to leave…"
-const LINK_PAY_TO_STAY := "Pay to stay…"
 const TIP_ORDER_OF_BATTLE := "Open this unit in the order of battle: Raze, Take and Recall are there."
 const TIP_SEND_SOLDIERS := "Choose who marches. They scatter the crew and hold the place."
-const TIP_TELL_LEAVE := "Ask them to leave. They may leave, offer to pay to stay, or refuse."
-const TIP_PAY_TO_STAY := "Offer them goods to leave you alone here for a number of turns."
-const LINE_NAME_PREFIX := "WarnLine_"
 const CARD_NAME := "WarnOffLines"
 const CARD_SEPARATION := 4
-const CARD_LINE_FONT_SIZE := 12
 ## The break-our-word confirm for Send soldiers under a pay-to-stay contract.
 const SEND_BREAKS_CONTRACT_FORMAT := "You pay %s to stay here. Sending soldiers breaks your word with them."
 const SEND_BREAKS_CONTRACT_THEY_PAY_FORMAT := "%s pay you to stay here. Sending soldiers breaks your word with them."
 const SEND_BREAKS_OK := "Send soldiers"
+
+# ---- the "Where they work" panel and its map view ---------------------------------------------------------
+const PANEL_EYEBROW := "WHERE THEY WORK"
+const PANEL_NAME := "WarnPlacesPanel"
+const NAME_TIP := "See where they work"
+const PLACES_ONE := "1 place"
+const PLACES_FORMAT := "%d places"
+const PLACES_ROW_TIP := "See where they work\nOne mark per state; open the list of places."
+const PICK_NOTHING := "Click a lit hex."
+const PICK_NO_PLACE := "They work nowhere you can see."
+const STEP_PREV := "◀"
+const STEP_NEXT := "▶"
+const STEP_FORMAT := "%d / %d"
+const STEP_TIP := "Another people"
+const NEAREST_LABEL := "Nearest"
+const NEAREST_OUT_OF_SIGHT := "Out of sight"
+const NEAREST_HERE_FORMAT := "At %s"
+const NEAREST_ONE_FORMAT := "1 hex %s of %s"
+const NEAREST_FORMAT := "%d hexes %s of %s"
+const OURS_LABEL := "Ours here"
+const OURS_ONE := "1 worker"
+const OURS_FORMAT := "%d workers"
+const PLACE_LAND := "Land"
+const MARK_LAND := "worked_land"
+const PLACE_HERD := "Herd"
+const PLACE_PATCH := "Wild plants"
+const MARK_HERD := "hunt"
+const MARK_PATCH := "forage"
+## The colour key: one word and one tip per state.
+const STATE_WORDS := {
+	"answer": "Answer them", "held_ours": "Held", "held_theirs": "Taken", "paying": "Paying", "left": "Left",
+	"waiting": "Waiting", "refused": "Refused", "none": "Nothing said",
+}
+const STATE_TIPS := {
+	"answer": "Their demand or offer waits on your answer.",
+	"held_ours": "Your soldiers hold it.",
+	"held_theirs": "Their soldiers hold it against you.",
+	"paying": "A payment to stay is running.",
+	"left": "Someone promised to leave it.",
+	"waiting": "You asked. Waiting for their answer.",
+	"refused": "They work it and refused to leave.",
+	"none": "They work it. Nothing has been said.",
+}
+## "What stands": the line and its dim second line.
+const STANDS_ANSWER_DEMAND := "They want you to leave"
+const STANDS_ANSWER_OFFER := "They offer to pay to stay"
+const STANDS_OFFER_SECOND_FORMAT := "%s for %d turns"
+const STANDS_HELD_OURS := "Our soldiers hold this"
+const STANDS_HELD_THEIRS := "Their soldiers hold this"
+const STANDS_CANNOT_WORK := "You cannot work it."
+const STANDS_THEY_PAY := "They pay you to stay"
+const STANDS_WE_PAY := "You pay them to stay"
+const STANDS_LEFT_OURS := "You promised to leave"
+const STANDS_LEFT_THEIRS := "They promised to leave"
+const STANDS_WAITING_DEMAND := "You told them to leave"
+const STANDS_WAITING_OFFER := "You offered to pay them to stay"
+const STANDS_WAITING_SECOND := "Waiting for their answer"
+const STANDS_REFUSED := "They refused to leave"
+## What you can do.
+const SWITCH_LEAVE := "Tell to leave"
+const SWITCH_PAY := "Pay to stay"
+const ACTION_ORDER_OF_BATTLE := "Order of battle →"
+const ACTION_SEND_SOLDIERS := "Send soldiers…"
+const ACTION_ANSWER_LINK := "Answer →"
+const ACTION_ACCEPT_OFFER := "Accept"
+## The tile card's name chip.
+const NAME_CHIP_PREFIX := "WarnName_"
+## Peoples row.
+const PLACES_ROW_NAME_PREFIX := "WarnPlacesRow_"
+const WAITING_LINE_NAME_PREFIX := "WarnWaiting_"
 
 # ---- the three sheets ---------------------------------------------------------------------------------
 const SHEET_NAME := "Warn off"
@@ -79,21 +134,28 @@ const TITLE_PEACE_FORMAT := "Offer %s peace"
 const BUTTON_DEMAND := "Tell them to leave"
 const BUTTON_STAY := "Offer to pay"
 const BUTTON_COUNTER := "Pay to stay"
+const BUTTON_ASK := "Ask for this"
 const BUTTON_PEACE := "Offer peace"
-const SECTION_FROM := "Send from"
-const SECTION_TURNS := "Stay for"
+const SECTION_FROM := "From"
 const SECTION_PAY := "You pay"
+const FORM_FROM := "From"
+const FORM_TO := "To"
+const FORM_ENVOY := "Envoy"
+const FORM_THEY_PAY := "They pay"
+const FORM_FONT_SIZE := 14
+const BACK_LABEL := "‹ Back"
+const BACK_TIP := "Back to their offer"
 const SECTION_GIVE := "Goods with the envoy"
 const TURNS_LABEL := "Turns"
 const TURNS_STEP := 1
 const TURNS_MIN := 1
-const SHEET_SOURCE_FORMAT := "About %s"
 const VIA_ROAD_FORMAT := "Over the road to %s"
-const VIA_ENVOY_FORMAT := "An envoy walks to %s"
+const VIA_ENVOY_FORMAT := "An envoy walks to %s."
 const NO_BAND_OF_THEIRS := "No band of theirs is known to send to."
 const NEEDS_GOODS := "Name something to pay."
-const DEMAND_HINT := "They may leave, offer to pay to stay, or refuse. Silence is a refusal."
+const DEMAND_HINT := "They may leave, offer to pay to stay, or refuse.\nSilence is a refusal."
 const STAY_HINT := "The turns count from the turn the goods arrive."
+const STAY_SEND_TIP := "They may accept, counter or refuse."
 const PEACE_HINT := "They may accept or refuse."
 const MESSAGE_DEMAND_FORMAT := "Told %s to leave %s."
 const MESSAGE_STAY_FORMAT := "Offered to pay %s to stay on %s."
@@ -105,25 +167,18 @@ const ANSWER_DEMAND_FORMAT := "They want you to leave the %s"
 const ANSWER_STAY_FORMAT := "They will pay %s to stay on the %s for %d turns"
 const ANSWER_PEACE := "They offer peace"
 const ANSWER_PEACE_GOODS_FORMAT := "They offer peace, with %s"
-const OUT_DEMAND_FORMAT := "You told them to leave the %s"
-const OUT_STAY_FORMAT := "You offered %s to stay on the %s for %d turns"
 const OUT_PEACE := "You offered peace"
 const ACTION_LEAVE := "Leave"
 const ACTION_PAY_TO_STAY := "Pay to stay…"
 const ACTION_REFUSE := "Refuse"
 const ACTION_ACCEPT := "Accept"
-const ACTION_COUNTER := "Counter"
-const TIP_LEAVE := "Your crew walks home. You may not come back unless you break your word."
-const TIP_PAY := "Offer goods to stay instead."
-const TIP_REFUSE_DEMAND := "They may send soldiers."
+const ACTION_COUNTER := "Counter…"
 const TIP_REFUSE := "Say no."
-const TIP_ACCEPT_STAY := "Take the goods and leave them be here."
 const TIP_ACCEPT_PEACE := "End the hostility."
-const TIP_COUNTER_STAY := "Name different goods or turns."
 const LEAVE_CONFIRM_FORMAT := "Leave the %s? Your crew walks home, and you may not come back unless you break your word."
 const LEAVE_CONFIRM_OK := "Leave"
 const ORB_DEMAND_FORMAT := "%s want you to leave"
-const ORB_STAY_FORMAT := "%s offer to pay"
+const ORB_STAY_FORMAT := "%s offer to pay to stay"
 const ORB_PEACE_FORMAT := "%s offer peace"
 
 # ---- the Peoples tab: hostility, promises and contracts -----------------------------------------------
@@ -135,10 +190,6 @@ const HOSTILE_TIP := "No trade, treaties or demands while you are hostile. A gif
 const OFFER_PEACE_LABEL := "Offer peace…"
 const OFFER_PEACE_TIP := "Ask them to end the hostility."
 const HOSTILE_REFUSAL := "Not while you are hostile."
-const PROMISE_THEIRS_FORMAT := "They promised to leave the %s"
-const PROMISE_OURS_FORMAT := "You promised to leave the %s"
-const CONTRACT_THEY_PAY_FORMAT := "They pay %s to stay on the %s · %s"
-const CONTRACT_WE_PAY_FORMAT := "You pay %s to stay on the %s · %s"
 
 # ---- the break-promise prompt ------------------------------------------------------------------------
 const BREAK_PROMISE_FORMAT := "You promised %s to leave this. Working it breaks your word."
@@ -188,7 +239,6 @@ const STATUS_SCATTERED := "scattered"
 const SOURCE_TOKEN_TILE_PREFIX := "tile:"
 const SOURCE_TOKEN_HERD_PREFIX := "herd:"
 
-
 ## The source a feed line's `source=` token names (`tile:x,y` or `herd:<id>`), in the wire's shape; `{}` for anything else.
 static func source_from_token(token: String) -> Dictionary:
 	if token.begins_with(SOURCE_TOKEN_TILE_PREFIX):
@@ -198,7 +248,6 @@ static func source_from_token(token: String) -> Dictionary:
 	elif token.begins_with(SOURCE_TOKEN_HERD_PREFIX) and token.length() > SOURCE_TOKEN_HERD_PREFIX.length():
 		return {"kind": SOURCE_HERD, "x": 0, "y": 0, "herd_id": token.substr(SOURCE_TOKEN_HERD_PREFIX.length())}
 	return {}
-
 
 ## Whether a warn-off feed line is BAD NEWS for the viewer (`us`): a crew of ours scattered, or hostility someone else
 ## opened. A scatter we did to them, or an empty one, is not.
@@ -232,3 +281,32 @@ static func source_noun(source: Dictionary, herd_label: String = "") -> String:
 
 static func turns_left_words(turns: int) -> String:
 	return TURNS_LEFT_ONE if turns == 1 else TURNS_LEFT_FORMAT % turns
+
+# ---- the panel's geometry and type ---------------------------------------------------------------------------------
+const PANEL_WIDTH := 350.0
+const PANEL_MARGIN := 8.0
+const PANEL_PADDING := 10
+const PANEL_SEPARATION := 8
+const PANEL_MIN_HEIGHT := 120.0
+const EYEBROW_FONT_SIZE := 10
+const NAME_FONT_SIZE := 17
+const PLACE_NAME_FONT_SIZE := 16
+const ACTION_SEPARATION := 6
+const BODY_FONT_SIZE := 14
+const DIM_FONT_SIZE := 12
+const COUNT_FONT_SIZE := 15
+const COUNT_GRID_COLUMNS := 2
+const COUNT_GRID_SEPARATION := 6
+const COUNT_BUTTON_HEIGHT := 34.0
+const COUNT_PADDING := 6
+const COUNT_LIT_BORDER := 2
+const STAND_BORDER := 1
+const STAND_PADDING := 8
+const ICON_BOX := 32.0
+const NAME_CHIP_FONT_SIZE := 11
+const HEADER_GAP := 4
+
+## The labor model's change reasons that move what the "Where they work" screen shows.
+const PLACES_REFRESH_REASONS: Array[StringName] = [&"warn_off", &"dealings", &"world_herds", &"snapshot", &"connections", &"grid", &"forage_patches", &"deposits"]
+const TIP_ANSWER_LINK := "Open where they work, and answer there."
+const PLACES_ROW_ARROW := "→"

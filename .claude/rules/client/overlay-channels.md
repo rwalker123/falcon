@@ -1281,3 +1281,11 @@ and the tile card print one number. See `labor-ui.md` → "ONE CREW FIGURE FOR A
 `map-markers.md` -> "The step a source holds is on its marker". It reads the same `rung_quotes` the badge's
 build and ready faces read, so the three cannot name different rungs for one source.
 
+## The places view
+
+While the Where they work screen shows, `MapView` holds a places view (`set_places_view`, fed by
+`WarnPlacesController.view_now()`): `PlacesLayer` shades every hex but the place hexes and our bands' hexes,
+draws each place in its state's look, glows the `answer` hexes without redrawing the map, outlines our worked
+hexes thinly in OUR people's colour and the picked hex thickly in white, and `BandOverlayRenderer.outlines_off`
+silences the other peoples' outlines. The shade is one shader quad over a per-hex lit mask, so it works at far
+zoom and across wrap images. The arc is in `warn-off.md` -> "The map in places view".

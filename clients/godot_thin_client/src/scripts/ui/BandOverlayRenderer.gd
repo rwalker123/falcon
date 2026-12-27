@@ -821,6 +821,9 @@ func draw_worked_source_marks(radius: float, origin: Vector2) -> void:
 	_note_foreign_workings(radius, origin)
 	_draw_people_outlines(radius)
 
+## The places view is showing: it draws its own outlines, and other peoples' are not drawn in it.
+var outlines_off := false
+
 ## Replace the other peoples' workings (`WarnOffState.rows("foreign_workings")`). Whole-replace; the caller
 ## skips a delta that carried no `warn_off` section, so the last answer stands.
 func set_foreign_workings(rows: Array) -> void:
@@ -853,6 +856,8 @@ func _note_foreign_workings(radius: float, origin: Vector2) -> void:
 ## One thin outline per people per hex in that people's colour, nested by `PEOPLE_OUTLINE_INSET_STEP` in
 ## ascending faction id.
 func _draw_people_outlines(radius: float) -> void:
+	if outlines_off:
+		return
 	for tile in _people_on_tiles:
 		var entry: Dictionary = _people_on_tiles[tile]
 		var ids: Array = (entry["factions"] as Dictionary).keys()

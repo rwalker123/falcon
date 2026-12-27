@@ -3159,6 +3159,163 @@ func _snapshot_ready_probe() -> Dictionary:
 		"herds": [],
 	}
 
+# ---- the "Where they work" places view (#844) -------------------------------------------------------------------------------------
+## A flat wrapping world: small enough that the map repeats across the canvas (two wrap images), and a big one for far zoom.
+const PLACES_NEAR_W := 24
+const PLACES_NEAR_H := 16
+const PLACES_FAR_W := 220
+const PLACES_FAR_H := 140
+## The player is NOT faction 0 here, so an outline that came from a hard-coded colour would be the wrong one.
+const PLACES_US := 4
+const PLACES_THEM := 1
+## The shade's share of darkness the pixel probe must find over an unlit hex (the shader's alpha).
+const PLACES_SHADE_ALPHA := 0.68
+const PLACES_SHADE_TOLERANCE := 0.06
+## How near, per channel, a sampled outline pixel must be to the colour it is asserted to be.
+const PLACES_COLOUR_TOLERANCE := 0.12
+## One place hex per state, spread over the near map.
+const PLACES_STATES_AT := {
+	"answer": Vector2i(4, 3), "waiting": Vector2i(9, 3), "refused": Vector2i(14, 3), "paying": Vector2i(19, 3),
+	"held_ours": Vector2i(4, 9), "held_theirs": Vector2i(9, 9), "left": Vector2i(14, 9), "none": Vector2i(19, 9),
+}
+const PLACES_FAR_RADIUS_CEILING := 10.0
+const PLACES_WORKED_AT := Vector2i(12, 6)
+const PLACES_UNLIT_AT := Vector2i(7, 6)
+const PLACES_SEAM_RIGHT := Vector2i(PLACES_NEAR_W - 1, 6)
+const PLACES_SEAM_LEFT := Vector2i(0, 6)
+## A lit hex must read at least this many times brighter than the shaded ground beside it.
+const PLACES_LIT_BRIGHTER := 1.6
+## The scan around the outline vertex, in pixels, for an anti-aliased line a pixel or two wide.
+const PLACES_OUTLINE_SCAN := 3
+
+
+func _places_flat_snapshot(width: int, height: int) -> Dictionary:
+	var ids: Array = []
+	ids.resize(width * height)
+	var tiles: Array = []
+	for row in height:
+		for col in width:
+			ids[row * width + col] = TERRAIN_ID
+			tiles.append({"entity": row * width + col, "x": col, "y": row, "terrain": TERRAIN_ID})
+	return {"grid": {"width": width, "height": height, "wrap_horizontal": true},
+		"overlays": {"terrain": ids, "channels": {}, "channel_order": PackedStringArray([])},
+		"tiles": tiles, "populations": [], "herds": []}
+
+
+func _places_view(picked: Vector2i) -> Dictionary:
+	var places: Array = []
+	for state in PLACES_STATES_AT:
+		var at: Vector2i = PLACES_STATES_AT[state]
+		places.append({"x": at.x, "y": at.y, "state": state})
+	return {"active": true, "us": PLACES_US, "people": PLACES_THEM, "places": places, "picked": picked,
+		"lit": [Vector2i(2, 12)], "worked": [PLACES_WORKED_AT]}
+
+
+## The pixel of a hex's centre in the captured image. The map draws in the stretched viewport's units, and the capture
+## is in window pixels, so the scale is the capture's width over the viewport's.
+func _places_pixel(image: Image, hex: Vector2i) -> Vector2i:
+	var centre: Vector2 = _map._hex_center_wrapped(hex.x, hex.y, _map.last_hex_radius, _map.last_origin)
+	var scale := float(image.get_width()) / get_viewport_rect().size.x
+	return Vector2i(int(centre.x * scale), int(centre.y * scale))
+
+
+func _places_ok(condition: bool, label: String) -> void:
+	_assert_map(label, condition)
+
+
+func _places_near(a: Color, b: Color) -> bool:
+	return absf(a.r - b.r) <= PLACES_COLOUR_TOLERANCE and absf(a.g - b.g) <= PLACES_COLOUR_TOLERANCE \
+		and absf(a.b - b.b) <= PLACES_COLOUR_TOLERANCE
+
+
+func _places_view_states() -> void:
+	_map.set_process_unhandled_input(false)
+	_display_snapshot(_places_flat_snapshot(PLACES_NEAR_W, PLACES_NEAR_H))
+	_map._fit_map_to_view()
+	_map.set_places_view({"active": false})
+	await _settle()
+	await _save("map_places_off")
+	var bare: Image = await _capture()
+	var layer: PlacesLayer = _map.places_layer()
+	_places_ok(not _map.places_view_active() and not layer.visible, "places: the view is off until the screen shows")
+	_map.set_places_view(_places_view(Vector2i(-1, -1)))
+	await _settle()
+	_places_ok(_map.places_view_active() and layer.visible, "places: the view is on while the screen shows")
+	for state in PLACES_STATES_AT:
+		var at: Vector2i = PLACES_STATES_AT[state]
+		_places_ok(layer.state_at(at) == state and layer.is_lit(at), "places: %s hex wears its state and is unshaded" % state)
+	_places_ok(layer.glows() and layer.is_processing(), "places: the answer hex glows on the layer's own process, not the map's")
+	var shade := layer.shade_material()
+	_places_ok(is_equal_approx(float(shade.get_shader_parameter("radius")), _map.last_hex_radius)
+		and Vector2(shade.get_shader_parameter("origin")) == _map.last_origin,
+		"places: the shade follows the map's own layout")
+	var bar: WorkBar = _map._work_bar
+	var shade_layer := layer.get_canvas_layer_node()
+	var shade_index: int = shade_layer.layer if shade_layer != null else 0
+	_places_ok(bar != null and bar.canvas_layer != null and bar.get_parent() == bar.canvas_layer
+		and bar.canvas_layer.layer == WorkBar.LAYER_INDEX and bar.canvas_layer.layer > shade_index,
+		"places: the work bar rides a canvas layer above the shade (%d over %d), so the shade never dims it" % [WorkBar.LAYER_INDEX, shade_index])
+	var shaded: Image = await _capture()
+	if bare != null and shaded != null:
+		var unlit := _places_pixel(shaded, PLACES_UNLIT_AT)
+		var before := bare.get_pixelv(unlit)
+		var after := shaded.get_pixelv(unlit)
+		var darker := 1.0 - (after.get_luminance() / maxf(before.get_luminance(), 0.0001))
+		_places_ok(absf(darker - PLACES_SHADE_ALPHA) <= PLACES_SHADE_TOLERANCE,
+			"places: an unlit hex is shaded by %.2f (got %.2f)" % [PLACES_SHADE_ALPHA, darker])
+		# Our own worked hex keeps a thin outline in OUR people's colour (the lookup's, for a player that is not faction 0).
+		var ours := WarnOffPlaces.people_color(PLACES_US)
+		var default_ours := WarnOffPlaces.people_color(HudConst.PLAYER_FACTION_ID)
+		_places_ok(not _places_near(ours, default_ours), "places: precondition, the player's colour is not the default faction's")
+		var corner: Vector2 = _map._hex_center(PLACES_WORKED_AT.x, PLACES_WORKED_AT.y, _map.last_hex_radius, _map.last_origin) \
+			+ Vector2(0.0, -_map.last_hex_radius * PlacesLayer.WORKED_INSET)
+		var scale := float(shaded.get_width()) / get_viewport_rect().size.x
+		var hit := false
+		for dy in range(-PLACES_OUTLINE_SCAN, PLACES_OUTLINE_SCAN + 1):
+			for dx in range(-PLACES_OUTLINE_SCAN, PLACES_OUTLINE_SCAN + 1):
+				var sample := shaded.get_pixelv(Vector2i(int(corner.x * scale) + dx, int(corner.y * scale) + dy))
+				hit = hit or (_places_near(sample, ours) and not _places_near(sample, default_ours))
+		_places_ok(hit, "places: the worked hex's outline is the player's own colour")
+		_places_ok(PlacesLayer.PICKED_COLOR == Color.WHITE, "places: the picked hex's outline is white")
+	await _save("map_places_states")
+	# The wrap seam: with the seam in the middle of the screen, the hexes on both sides of it are place hexes and both are lit.
+	var seam_places: Array = [{"x": PLACES_SEAM_RIGHT.x, "y": PLACES_SEAM_RIGHT.y, "state": "answer"},
+		{"x": PLACES_SEAM_LEFT.x, "y": PLACES_SEAM_LEFT.y, "state": "none"}]
+	_map.set_places_view({"active": true, "us": PLACES_US, "people": PLACES_THEM, "places": seam_places,
+		"picked": Vector2i(-1, -1), "lit": [], "worked": []})
+	_map.focus_on_tile(PLACES_SEAM_LEFT.x, PLACES_SEAM_LEFT.y)
+	await _settle()
+	var seam: Image = await _capture()
+	if seam != null:
+		var ground := seam.get_pixelv(_places_pixel(seam, Vector2i(PLACES_SEAM_LEFT.x + 3, 6))).get_luminance()
+		for hex in [PLACES_SEAM_LEFT, PLACES_SEAM_RIGHT]:
+			var lit := seam.get_pixelv(_places_pixel(seam, hex)).get_luminance()
+			_places_ok(lit > ground * PLACES_LIT_BRIGHTER, "places: seam hex %s is lit across the wrap (%.2f over ground %.2f)" % [hex, lit, ground])
+	await _save("map_places_wrap")
+	_map._fit_map_to_view()
+	# The picked hex.
+	_map.set_places_view(_places_view(PLACES_STATES_AT["refused"]))
+	await _settle()
+	await _save("map_places_picked")
+	# Other peoples' outlines are not drawn in this view, and they come back with it off.
+	_places_ok(_map._band_overlays.outlines_off, "places: other peoples' outlines are off while the view is on")
+	_map.set_places_view({"active": false})
+	_places_ok(not _map._band_overlays.outlines_off, "places: and back when it is off")
+	# Far zoom: hexes a few pixels wide, at a world far bigger than the canvas.
+	_display_snapshot(_places_flat_snapshot(PLACES_FAR_W, PLACES_FAR_H))
+	_map._fit_map_to_view()
+	var far_places: Array = []
+	for i in 60:
+		far_places.append({"x": (11 + i * 7) % PLACES_FAR_W, "y": 6 + (i * 13) % (PLACES_FAR_H - 12), "state": "none" if i % 5 else "answer"})
+	_map.set_places_view({"active": true, "us": PLACES_US, "people": PLACES_THEM, "places": far_places,
+		"picked": Vector2i(-1, -1), "lit": [], "worked": []})
+	await _settle()
+	_places_ok(_map.places_view_active() and _map.last_hex_radius < PLACES_FAR_RADIUS_CEILING,
+		"places: far zoom, the hexes are %.1f px and the view still draws" % _map.last_hex_radius)
+	await _save("map_places_far")
+	_map.set_places_view({"active": false})
+	await _settle()
+
 ## The ONE failure sink, so `_failures` cannot drift from what was printed. Every caller passes the
 ## text AFTER the `FAIL` token, which is what the output scanning keys on.
 func _fail(message: String) -> void:
@@ -8716,6 +8873,7 @@ func _unit_symbol_states() -> void:
 	await _station_walk_state()
 	await _home_guard_badge_states()
 	await _unit_symbol_legend_state()
+	await _places_view_states()
 
 ## **ONE HEX, EVERY OCCUPANT -- A CITY BAND, AN OWN UNIT, A HERD AND A WOOD WORKING.** The unit symbol's fan is an
 ## occupant of the hex's secondary slot system (it claims a slot ahead of herds, food and workings), so on a crowded

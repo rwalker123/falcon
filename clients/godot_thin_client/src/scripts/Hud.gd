@@ -250,6 +250,12 @@ signal targeting_changed(info: Dictionary)
 ## Emitted when the player clicks a band alert; Main forwards it to
 ## MapView.focus_on_tile so the map pans to the band that raised the alert.
 signal alert_focus_requested(x: int, y: int)
+## The "Where they work" screen's map view changed (`WarnPlacesController.places_view_changed`): `Main` hands it to MapView.
+signal places_view_changed(view: Dictionary)
+## A place was picked on that screen: `Main` selects the hex on the map and brings it into view when it is off screen.
+signal place_tile_requested(x: int, y: int, clear: Rect2)
+## The places screen opened on a people with nothing picked: where they work, nearest first (the map shows one, picking none).
+signal places_reveal_requested(hexes: Array, clear: Rect2)
 ## Emitted by the Beliefs popover's `show ▸`; Main forwards it to MapView.show_belief_place, which pans to the
 ## tile and shades the holder band's published reach until the band selection changes.
 signal belief_place_show_requested(x: int, y: int, holder_entity: int)
@@ -506,6 +512,7 @@ var _bandorders: BandOrdersController = null
 # `_bandpanel` — it dispatches into it and `_drawercompose`.
 var _drawer: SubjectDrawerController = null
 var _warn_off: WarnOffController = null
+var _warn_places: WarnPlacesController = null
 # The BAND/EXPEDITION ATTENTION PRODUCERS + orb jump-routing (HUD decomposition). Owns the OTHER half
 # of the turn-orb attention model from `TurnOrbController`: it PRODUCES the band/expedition rows
 # (`build_band_attention`, fed to `_turnorb.set_band_attention` from `update_band_alerts`) and ROUTES
@@ -1079,6 +1086,25 @@ func _ready() -> void:
     _order_of_battle.battle_order_requested.connect(
         func(id: int, key: String, fields: Dictionary) -> void: _battles.order_group(id, key, fields))
     _warn_off = WarnOffController.new(_band_labor, _bandpanel, _order_of_battle)
+    # "Where they work": the form is a SECOND band-panel controller with its own compose state, so its draft shares nothing
+    # with an open Trade, Treaty or Peace sheet. Its commands leave on the same relay as the dock's.
+    var warn_form := BandPanelController.new(
+        _band_labor, ComposeState.new(SourceForecast.DEFAULT_HARVEST_FLOOR), _selectioncard, _disclosures, _banddetail, self,
+        _emit_assign_labor, _herd_label_for_id, _targeting, _topbar)
+    warn_form.diplomacy_command_requested.connect(
+        func(payload: Dictionary) -> void: diplomacy_command_requested.emit(payload))
+    _selectioncard.set_peoples_on_hex(peoples_on_hex)
+    _selectioncard.people_mark_pressed.connect(func(people: int, hex: Vector2i) -> void:
+        _warn_places.open_for(people)
+        _warn_places.pick_hex(hex))
+    _warn_places = WarnPlacesController.new()
+    _warn_places.setup(self, _band_labor, _stage, warn_form, _warn_off, _order_of_battle)
+    _warn_places.places_view_changed.connect(func(view: Dictionary) -> void: places_view_changed.emit(view))
+    _warn_places.place_tile_requested.connect(func(x: int, y: int, clear: Rect2) -> void: place_tile_requested.emit(x, y, clear))
+    _warn_places.places_reveal_requested.connect(func(hexes: Array, clear: Rect2) -> void: places_reveal_requested.emit(hexes, clear))
+    _band_labor.changed.connect(_on_labor_changed_for_places)
+    _bandpanel.warn_places_requested.connect(func(people: int, source: Dictionary) -> void:
+        _warn_places.open_for(people, source))
     _order_of_battle.set_source_provider(_warn_off.source_target_at)
     _order_of_battle.set_targets_provider(func() -> Array: return _band_labor.known_foreign_bands())
     # A Squad's stepper names the band it levies from, which the cohort rows know.
@@ -1146,7 +1172,7 @@ func _ready() -> void:
         func(x: int, y: int) -> void: alert_focus_requested.emit(x, y))
     # A "a people awaits your answer" orb row brings the receiving band's Trade (or Peoples) tab forward.
     _turnorb.dealings_focus_requested.connect(
-        func(band_id: int) -> void: _bandpanel.focus_dealings(band_id))
+        _open_dealings_for_band)
     # The faction page's Work and Parties tabs read the same alerts the orb does. Handed over HERE
     # rather than in `_bandpanel`'s construction because `_attention` takes `_bandpanel` itself, so the
     # two cannot both be constructed with the other in hand.
@@ -1200,8 +1226,6 @@ func _ready() -> void:
     _drawer.army_attack_requested.connect(
         func(enemy: int) -> void: _order_of_battle.open_attack(enemy, HudArmyVocab.NO_UNIT, HudConst.NO_BAND_ID))
     _drawer.set_camp_story(_camp_story)
-    _drawer.warn_action_requested.connect(_warn_off.on_action)
-    _drawer.set_send_block(_warn_off.send_block)
     _load_ui_balance_config()
     _connect_zoom_rail()
     # AFTER `_connect_zoom_rail()`: that call applies the nav backing's stylebox, hence its padding,
@@ -1622,7 +1646,43 @@ func update_warn_off(section_variant: Variant) -> void:
     _band_labor.set_warn_off(section_variant)
     _turnorb.set_dealing_attention(_attention.build_dealing_attention())
     _bandpanel.refresh_dealings()
-    _drawer.refresh_warn_off()
+    _selectioncard.refresh_people_marks()
+
+## The labor model changed: a refresh the "Where they work" screen redraws on, and no other reason.
+func _on_labor_changed_for_places(reason: StringName) -> void:
+    if HudWarnVocab.PLACES_REFRESH_REASONS.has(reason):
+        _warn_places.on_labor_changed(reason)
+
+## An orb row for a people's answer: a band with exactly one demand or stay offer waiting opens that place on
+## the "Where they work" screen; any other row opens the band's Dealings tab.
+func _open_dealings_for_band(band_id: int) -> void:
+    var waiting: Array = []
+    for dealing in _band_labor.dealings():
+        if dealing is Dictionary and int(dealing.get("receiver_band", -1)) == band_id \
+                and int(dealing.get("receiver_faction", -1)) == HudConst.PLAYER_FACTION_ID:
+            waiting.append(dealing)
+    var places: Array = waiting.filter(func(d: Dictionary) -> bool:
+        return d.get("kind", "") == HudWarnVocab.KIND_DEMAND or d.get("kind", "") == HudWarnVocab.KIND_STAY_OFFER)
+    if places.size() == 1 and waiting.size() == 1:
+        _warn_places.open_dealing(places[0])
+        return
+    _bandpanel.focus_dealings(band_id)
+
+## The "Where they work" screen on a people (and a place of theirs when `source` is given), reached from the tile card's name
+## mark, the Peoples tab's row and the waiting line's `Answer →`.
+func open_warn_places(people: int, source: Dictionary = {}) -> void:
+    _warn_places.open_for(people, source)
+
+func warn_places() -> WarnPlacesController:
+    return _warn_places
+
+## The map was left-clicked on `hex`: a place of theirs picks it, any other hex clears the pick.
+func pick_place_hex(col: int, row: int) -> void:
+    _warn_places.pick_hex(Vector2i(col, row))
+
+## The people (not us) with a place on `hex`, for the tile card's name marks.
+func peoples_on_hex(hex: Vector2i) -> Array:
+    return WarnOffPlaces.peoples_on_hex(hex, WarnOffPlaces.context(_band_labor, HudConst.PLAYER_FACTION_ID))
 
 ## The people we promised to leave `source`, or -1: the break-promise gate's question, reached BY NAME from `Main`.
 func promised_to(source: Dictionary) -> int:
@@ -2623,6 +2683,7 @@ func reset_world_state() -> void:
     _opening.reset_world_state()
     # Whatever the controllers left held or waiting on the stage belongs to the world that is gone.
     _stage.reset()
+    _warn_places.reset()
 
 ## **A BATTLE IS A STOP OF THE HEX'S CLICK CYCLE** (`.claude/rules/client/hud-modules.md` -> "One battle panel"): the map's
 ## select-then-cycle reached the battle `id` on the selected hex (or its "Battle this turn" row was pressed). The land card

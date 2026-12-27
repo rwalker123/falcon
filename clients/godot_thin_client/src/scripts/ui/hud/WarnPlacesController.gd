@@ -1,0 +1,549 @@
+class_name WarnPlacesController
+extends RefCounted
+
+## **THE "WHERE THEY WORK" SCREEN'S CONTROLLER** (issue #844): owns the panel node, the player's pick (which people, which
+## place, which state is lit) and the form's draft, builds the panel's payload from `WarnOffPlaces`, and tells the map
+## what to paint. The map is a SIDE EFFECT of the stage: the places view is on only while this screen is SHOWING (not
+## held behind another tab, not suspended for a map pick), so the view follows the stage, never the other way round.
+##
+## The form (the demand, pay-to-stay and counter sheets) is `BandPanelController`'s own `_fill_warn_sheet`, run by a
+## SECOND instance built as the form host (`become_warn_form_host`), which keeps its draft apart from the dock's.
+## Commands leave that instance's `diplomacy_command_requested`; `Hud` relays it like the dock's.
+
+## The map's places view changed: `{active, us, people, places, picked, lit, worked}`, `active` false when it is off.
+signal places_view_changed(view: Dictionary)
+## A place was picked from the panel: select this hex on the map and bring it into view.
+signal place_tile_requested(x: int, y: int, clear: Rect2)
+## The screen opened on a people with nothing picked: the hexes of their places, nearest first. The map keeps its view when any
+## is on screen and otherwise moves to the first, so "Click a lit hex." is always true. Nothing is selected.
+signal places_reveal_requested(hexes: Array, clear: Rect2)
+
+const ACT_LEAVE := "leave"
+const ACT_PAY := "pay"
+const ACT_REFUSE := "refuse"
+const ACT_ACCEPT := "accept"
+const ACT_COUNTER := "counter"
+const ACT_SOLDIERS := "soldiers"
+const ACT_OOB := "oob"
+
+var _host: Node = null
+var _band_labor: HudBandLaborState = null
+var _stage: StageController = null
+var _form: BandPanelController = null
+var _warn: WarnOffController = null
+var _oob: OrderOfBattleController = null
+var _panel: WarnPlacesPanel = null
+
+var _people := HudConst.NO_FACTION_ID
+var _pick: Dictionary = {}
+var _lit_state := ""
+## The form on show: `HudWarnVocab.SHEET_*`, or "" for none.
+var _sheet := ""
+var _sheet_dealing := 0
+var _last_view: Dictionary = {"active": false}
+
+
+func setup(host: Node, band_labor: HudBandLaborState, stage: StageController, form: BandPanelController,
+		warn: WarnOffController, oob: OrderOfBattleController) -> void:
+	_host = host
+	_band_labor = band_labor
+	_stage = stage
+	_form = form
+	_warn = warn
+	_oob = oob
+	_form.become_warn_form_host()
+	_form.warn_form_changed.connect(render)
+	_form.warn_form_sent.connect(_on_form_sent)
+	_stage.changed.connect(_follow_stage)
+	_stage.suspended_changed.connect(_follow_stage)
+
+
+# ---- opening ----------------------------------------------------------------------------------------------------------
+
+## Open on `people`, nothing picked, or on the place `source` when it is given.
+func open_for(people: int, source: Dictionary = {}) -> void:
+	_people = people
+	_pick = source
+	_lit_state = ""
+	_sheet = ""
+	_sheet_dealing = 0
+	_present()
+	_settle_pick()
+	_after_pick(false)
+	render()
+	_reveal_if_unpicked()
+
+
+## Open on the place an incoming dealing is about.
+func open_dealing(dealing: Dictionary) -> void:
+	open_for(int(dealing.get("sender_faction", HudConst.NO_FACTION_ID)), Dictionary(dealing.get("source", {})))
+
+
+func close() -> void:
+	if _stage != null and _stage.is_open(HudStageVocab.ID_WARN_PLACES):
+		_stage.close(HudStageVocab.ID_WARN_PLACES)
+		return
+	_pick = {}
+	_sheet = ""
+	_form.clear_warn_form()
+	if _panel != null and is_instance_valid(_panel):
+		_panel.dismiss()
+	_publish()
+
+
+func is_open() -> bool:
+	return _stage != null and _stage.is_open(HudStageVocab.ID_WARN_PLACES)
+
+
+func is_showing() -> bool:
+	return _stage != null and _stage.is_showing(HudStageVocab.ID_WARN_PLACES)
+
+
+## The form host, for the harness's reads of its draft.
+func form() -> BandPanelController:
+	return _form
+
+
+func panel() -> WarnPlacesPanel:
+	return _panel
+
+
+func people() -> int:
+	return _people
+
+
+func picked_source() -> Dictionary:
+	return _pick
+
+
+## A world boundary: the screen goes and so does its draft.
+func reset() -> void:
+	_people = HudConst.NO_FACTION_ID
+	_pick = {}
+	_lit_state = ""
+	_sheet = ""
+	_form.clear_warn_form()
+
+
+func _present() -> void:
+	_ensure_panel()
+	_stage.show_work(HudStageVocab.ID_WARN_PLACES, _panel, HudStageVocab.TITLE_WARN_PLACES, close)
+
+
+func _ensure_panel() -> void:
+	if _panel != null and is_instance_valid(_panel):
+		return
+	_panel = WarnPlacesPanel.new()
+	_host.add_child(_panel)
+	_panel.step_requested.connect(step)
+	_panel.state_pressed.connect(press_state)
+	_panel.chip_pressed.connect(press_chip)
+	_panel.action_pressed.connect(press_action)
+	_panel.switch_pressed.connect(press_switch)
+	_panel.back_pressed.connect(press_back)
+
+
+# ---- keeping live -----------------------------------------------------------------------------------------------------
+
+## The labor model changed (`warn_off`, dealings, herds, bands): redraw in place, keeping the people, the pick and the draft.
+func on_labor_changed(_reason: StringName) -> void:
+	if not is_open():
+		return
+	_settle_pick()
+	render()
+	_publish()
+
+
+## The pick survives a refresh only while its place is still one of this people's.
+func _settle_pick() -> void:
+	if _pick.is_empty():
+		return
+	if WarnOffPlaces.index_of_source(_places(), _pick) < 0:
+		_pick = {}
+		_sheet = ""
+		_form.clear_warn_form()
+
+
+func _ctx() -> Dictionary:
+	return WarnOffPlaces.context(_band_labor, HudConst.PLAYER_FACTION_ID)
+
+
+func _places() -> Array:
+	return WarnOffPlaces.places_for(_people, _ctx())
+
+
+func _picked_place(places: Array) -> Dictionary:
+	var at := WarnOffPlaces.index_of_source(places, _pick) if not _pick.is_empty() else -1
+	return places[at] if at >= 0 else {}
+
+
+# ---- the pick -----------------------------------------------------------------------------------------------------------
+
+func step(delta: int) -> void:
+	var peoples := WarnOffPlaces.peoples_with_places(_ctx())
+	if peoples.size() < 2:
+		return
+	var at := peoples.find(_people)
+	_people = peoples[posmod(at + delta, peoples.size())]
+	_pick = {}
+	_lit_state = ""
+	_sheet = ""
+	_form.clear_warn_form()
+	render()
+	_publish()
+	_reveal_if_unpicked()
+
+
+## The part of the stage the player can see the map in: right of the card, in HUD canvas units. The map is asked to bring a
+## hex wholly into it, so a pick is never left under the card.
+func clear_area() -> Rect2:
+	return WarnPlacesPanel.clear_rect(_stage.region().get_global_rect())
+
+
+## With nothing picked, ask the map to show where this people works.
+func _reveal_if_unpicked() -> void:
+	if not _pick.is_empty():
+		return
+	# The stage lays itself out a frame after the screen opens, so the clear area is read then, not now.
+	await _host.get_tree().process_frame
+	if not is_open() or not _pick.is_empty():
+		return
+	var hexes: Array = []
+	for place in _places():
+		if int(place["x"]) >= 0:
+			hexes.append(Vector2i(int(place["x"]), int(place["y"])))
+	if not hexes.is_empty():
+		places_reveal_requested.emit(hexes, clear_area())
+
+
+## A count was pressed: the next place in that state, nearest first, wrapping.
+func press_state(state: String) -> void:
+	var places := _places()
+	var after := WarnOffPlaces.index_of_source(places, _pick) if not _pick.is_empty() else -1
+	if not _pick.is_empty() and String(_picked_place(places).get("state", "")) != state:
+		after = -1
+	var next := WarnOffPlaces.next_in_state(places, state, after)
+	if next < 0:
+		return
+	_lit_state = state
+	_choose(places[next])
+
+
+## A name chip: another place on the same hex.
+func press_chip(index: int) -> void:
+	var places := _places()
+	if index >= 0 and index < places.size():
+		_choose(places[index])
+
+
+func _choose(place: Dictionary) -> void:
+	_pick = place["source"]
+	_lit_state = String(place["state"])
+	_sheet = ""
+	_sheet_dealing = 0
+	_form.clear_warn_form()
+	_after_pick(true)
+	render()
+	_publish()
+
+
+func _after_pick(move_map: bool) -> void:
+	var place := _picked_place(_places())
+	if move_map and not place.is_empty() and int(place["x"]) >= 0:
+		place_tile_requested.emit(int(place["x"]), int(place["y"]), clear_area())
+
+
+## The map was clicked on `hex`. A hex holding a place of theirs picks it; any other hex clears the pick.
+func pick_hex(hex: Vector2i) -> void:
+	if not is_open():
+		return
+	var places := _places()
+	var here := WarnOffPlaces.places_at(places, hex)
+	if here.is_empty():
+		if _pick.is_empty():
+			return
+		_pick = {}
+		_lit_state = ""
+		_sheet = ""
+		_form.clear_warn_form()
+	else:
+		var keep := WarnOffPlaces.index_of_source(here, _pick) if not _pick.is_empty() else -1
+		if keep >= 0:
+			return
+		_pick = (here[0] as Dictionary)["source"]
+		_lit_state = String((here[0] as Dictionary)["state"])
+		_sheet = ""
+		_sheet_dealing = 0
+		_form.clear_warn_form()
+	render()
+	_publish()
+
+
+func _on_form_sent() -> void:
+	_sheet = ""
+	_sheet_dealing = 0
+	render()
+
+
+# ---- what the buttons do ----------------------------------------------------------------------------------------------------
+
+func press_switch(sheet: String) -> void:
+	var place := _picked_place(_places())
+	if place.is_empty():
+		return
+	_sheet = sheet
+	_sheet_dealing = 0
+	_form.set_warn_form(sheet, _people, place["source"], 0)
+	render()
+
+
+## `‹ Back` from an answer's form to its buttons.
+func press_back() -> void:
+	_sheet = ""
+	_sheet_dealing = 0
+	_form.clear_warn_form()
+	render()
+
+
+func press_action(action: String) -> void:
+	var places := _places()
+	var place := _picked_place(places)
+	if place.is_empty():
+		return
+	var dealing: Dictionary = place.get("dealing", {})
+	match action:
+		ACT_LEAVE:
+			_form.answer_dealing(dealing, HudDealingsVocab.ANSWER_ACCEPT)
+		ACT_ACCEPT:
+			_form.answer_dealing(dealing, HudDealingsVocab.ANSWER_ACCEPT)
+		ACT_REFUSE:
+			_form.answer_dealing(dealing, HudDealingsVocab.ANSWER_REFUSE)
+		ACT_PAY, ACT_COUNTER:
+			_sheet = HudWarnVocab.SHEET_STAY
+			_sheet_dealing = int(dealing.get("id", 0))
+			_form.set_warn_form(_sheet, _people, place["source"], _sheet_dealing)
+			render()
+		ACT_SOLDIERS:
+			_warn.send_soldiers(place["source"], _people)
+		ACT_OOB:
+			_oob.open_view(int(place.get("unit", HudArmyVocab.NO_UNIT)))
+
+
+# ---- drawing --------------------------------------------------------------------------------------------------------------
+
+func render() -> void:
+	if not is_open() or _panel == null or not is_instance_valid(_panel):
+		return
+	var ctx := _ctx()
+	var us := int(ctx["us"])
+	var places := WarnOffPlaces.places_for(_people, ctx)
+	var peoples := WarnOffPlaces.peoples_with_places(ctx)
+	var payload := {
+		WarnPlacesPanel.P_PEOPLE: _people,
+		WarnPlacesPanel.P_NAME: FactionMark.faction_name(_people),
+		WarnPlacesPanel.P_US: us,
+		WarnPlacesPanel.P_INDEX: maxi(peoples.find(_people), 0),
+		WarnPlacesPanel.P_TOTAL: peoples.size(),
+		WarnPlacesPanel.P_COUNTS: WarnOffPlaces.counts(places),
+		WarnPlacesPanel.P_PICKED_STATE: _lit_state if not _pick.is_empty() else "",
+	}
+	var place := _picked_place(places)
+	if place.is_empty():
+		payload[WarnPlacesPanel.P_EMPTY] = HudWarnVocab.PICK_NOTHING if not places.is_empty() else HudWarnVocab.PICK_NO_PLACE
+	else:
+		_fill_place(payload, place, places, ctx)
+	_panel.render(payload)
+
+
+func _fill_place(payload: Dictionary, place: Dictionary, places: Array, ctx: Dictionary) -> void:
+	var here := Vector2i(int(place["x"]), int(place["y"]))
+	var chips: Array = []
+	if here != WarnOffPlaces.NO_HEX:
+		for index in places.size():
+			var other: Dictionary = places[index]
+			if Vector2i(int(other["x"]), int(other["y"])) == here:
+				chips.append({"index": index, "label": String(other["name"]),
+					"on": WarnOffState.same_source(other["source"], place["source"])})
+	payload[WarnPlacesPanel.P_CHIPS] = chips
+	var shown := place.duplicate()
+	shown["band_name"] = _their_band_name(place)
+	payload[WarnPlacesPanel.P_PLACE] = shown
+	payload[WarnPlacesPanel.P_NEAREST] = nearest_words(place)
+	var workers := int(place.get("our_workers", 0))
+	if workers > 0:
+		payload[WarnPlacesPanel.P_OURS] = HudWarnVocab.OURS_ONE if workers == 1 else HudWarnVocab.OURS_FORMAT % workers
+	var state := String(place["state"])
+	if state != WarnOffPlaces.STATE_NONE:
+		payload[WarnPlacesPanel.P_STANDS] = _stands(place)
+	var actions: Array = []
+	var hostile: bool = (ctx["warn"] as WarnOffState).is_hostile(_people)
+	var dealing: Dictionary = place.get("dealing", {})
+	var may_send := _warn.send_block(place["source"], _people) == ""
+	match state:
+		WarnOffPlaces.STATE_ANSWER:
+			if String(dealing.get("kind", "")) == HudWarnVocab.KIND_DEMAND:
+				actions.append(_act(ACT_LEAVE, HudWarnVocab.ACTION_LEAVE, "primary"))
+				actions.append(_act(ACT_PAY, HudWarnVocab.ACTION_PAY_TO_STAY, "ghost"))
+			else:
+				actions.append(_act(ACT_ACCEPT, HudWarnVocab.ACTION_ACCEPT_OFFER, "primary"))
+				actions.append(_act(ACT_COUNTER, HudWarnVocab.ACTION_COUNTER, "ghost"))
+			actions.append(_act(ACT_REFUSE, HudWarnVocab.ACTION_REFUSE, "ghost"))
+			if _sheet != "":
+				actions = []
+				payload[WarnPlacesPanel.P_BACK] = true
+				_mount_form(payload)
+		WarnOffPlaces.STATE_NONE, WarnOffPlaces.STATE_REFUSED:
+			if state == WarnOffPlaces.STATE_NONE and not hostile:
+				if _sheet == "":
+					_sheet = HudWarnVocab.SHEET_DEMAND
+					_form.set_warn_form(_sheet, _people, place["source"], 0)
+				if int(place.get("our_band", -1)) >= 0:
+					payload[WarnPlacesPanel.P_SWITCH] = [
+						{"id": HudWarnVocab.SHEET_DEMAND, "text": HudWarnVocab.SWITCH_LEAVE, "on": _sheet == HudWarnVocab.SHEET_DEMAND},
+						{"id": HudWarnVocab.SHEET_STAY, "text": HudWarnVocab.SWITCH_PAY, "on": _sheet == HudWarnVocab.SHEET_STAY}]
+				_mount_form(payload)
+			if state == WarnOffPlaces.STATE_REFUSED or hostile:
+				actions.append(_soldiers_action(place))
+		WarnOffPlaces.STATE_PAYING:
+			if int((place.get("contract", {}) as Dictionary).get("payer", -1)) != int(ctx["us"]):
+				actions.append(_soldiers_action(place))
+		WarnOffPlaces.STATE_HELD_OURS:
+			actions.append(_act(ACT_OOB, HudWarnVocab.ACTION_ORDER_OF_BATTLE, "ghost",
+				HudWarnVocab.TIP_ORDER_OF_BATTLE))
+		WarnOffPlaces.STATE_HELD_THEIRS:
+			if may_send:
+				actions.append(_soldiers_action(place))
+	if hostile and (state == WarnOffPlaces.STATE_NONE or state == WarnOffPlaces.STATE_REFUSED):
+		payload[WarnPlacesPanel.P_NOTE] = _hostile_text()
+	payload[WarnPlacesPanel.P_ACTIONS] = actions
+
+
+func _mount_form(payload: Dictionary) -> void:
+	var form := _form.build_warn_form()
+	if form != null:
+		payload[WarnPlacesPanel.P_FORM] = form
+
+
+func _act(id: String, text: String, variant: String, tip: String = "") -> Dictionary:
+	return {"id": id, "text": text, "variant": variant, "tip": tip}
+
+
+func _soldiers_action(place: Dictionary) -> Dictionary:
+	var blocked := _warn.send_block(place["source"], _people)
+	var action := _act(ACT_SOLDIERS, HudWarnVocab.ACTION_SEND_SOLDIERS, "ghost",
+		blocked if blocked != "" else HudWarnVocab.TIP_SEND_SOLDIERS)
+	action["disabled"] = blocked != ""
+	return action
+
+
+func _hostile_text() -> String:
+	var hostility := _band_labor.warn_off().hostility_with(_people)
+	return PeoplesDiplomacy.hostile_text(hostility)
+
+
+## The name of the band of theirs that works the place, as the sim named it: the roster's own name, else the name a tie
+## remembers. A band the client has no name for gives `""`, never an id or a hex.
+func _their_band_name(place: Dictionary) -> String:
+	var band := int(place.get("band", 0))
+	if band <= 0:
+		return ""
+	var name := String(_band_labor.band_entry_for_id(band).get("name", ""))
+	if name != "":
+		return name
+	return String(_band_labor.freshest_tie_to(band).get("subject_name", ""))
+
+
+## "Nearest 3 hexes west of Duskmere": the line under the place, or "Out of sight" when its hex is unknown.
+func nearest_words(place: Dictionary) -> String:
+	var near: Dictionary = place.get("near", {})
+	if int(place["x"]) < 0 or near.is_empty():
+		return HudWarnVocab.NEAREST_OUT_OF_SIGHT
+	var distance := int(near["distance"])
+	if distance == 0:
+		return HudWarnVocab.NEAREST_HERE_FORMAT % String(near["name"])
+	if distance == 1:
+		return HudWarnVocab.NEAREST_ONE_FORMAT % [String(near["bearing"]), String(near["name"])]
+	return HudWarnVocab.NEAREST_FORMAT % [distance, String(near["bearing"]), String(near["name"])]
+
+
+## The bordered "what stands" line: `{text, second, mark}`.
+func _stands(place: Dictionary) -> Dictionary:
+	var turns := int(place.get("turns", WarnOffPlaces.NO_TURNS))
+	var turn_words := HudWarnVocab.turns_left_words(turns) if turns != WarnOffPlaces.NO_TURNS else ""
+	var dealing: Dictionary = place.get("dealing", {})
+	var us := HudConst.PLAYER_FACTION_ID
+	var text := ""
+	var second := turn_words
+	match String(place["state"]):
+		WarnOffPlaces.STATE_ANSWER:
+			var demand := String(dealing.get("kind", "")) == HudWarnVocab.KIND_DEMAND
+			text = HudWarnVocab.STANDS_ANSWER_DEMAND if demand else HudWarnVocab.STANDS_ANSWER_OFFER
+			if not demand:
+				var goods := HudDealingsVocab.goods_text(Dictionary(dealing.get("pay_goods", {})))
+				var stay := int(dealing.get("stay_turns", 0))
+				second = HudWarnVocab.STANDS_OFFER_SECOND_FORMAT % [goods, stay] if stay > 0 else goods
+				if turn_words != "":
+					second += " · " + turn_words
+		WarnOffPlaces.STATE_HELD_OURS:
+			text = HudWarnVocab.STANDS_HELD_OURS
+		WarnOffPlaces.STATE_HELD_THEIRS:
+			text = HudWarnVocab.STANDS_HELD_THEIRS
+			second = HudWarnVocab.STANDS_CANNOT_WORK
+		WarnOffPlaces.STATE_PAYING:
+			var contract: Dictionary = place.get("contract", {})
+			var we_pay := int(contract.get("payer", -1)) == us
+			text = HudWarnVocab.STANDS_WE_PAY if we_pay else HudWarnVocab.STANDS_THEY_PAY
+			second = turn_words if turn_words != "" else HudWarnVocab.PAYMENT_ON_ITS_WAY
+		WarnOffPlaces.STATE_LEFT:
+			var promise := _band_labor.warn_off().promise_on(place["source"], us, _people)
+			text = HudWarnVocab.STANDS_LEFT_OURS if not promise.is_empty() else HudWarnVocab.STANDS_LEFT_THEIRS
+			second = ""
+		WarnOffPlaces.STATE_WAITING:
+			text = HudWarnVocab.STANDS_WAITING_DEMAND if String(dealing.get("kind", "")) == HudWarnVocab.KIND_DEMAND \
+				else HudWarnVocab.STANDS_WAITING_OFFER
+			second = turn_words if turn_words != "" else HudWarnVocab.STANDS_WAITING_SECOND
+		_:
+			text = HudWarnVocab.STANDS_REFUSED
+			second = ""
+	return {"text": text, "second": second}
+
+
+# ---- the map's view --------------------------------------------------------------------------------------------------------
+
+func _follow_stage() -> void:
+	if _stage == null:
+		return
+	if not is_open() and _panel != null and is_instance_valid(_panel) and _panel.is_open():
+		_panel.dismiss()
+	_publish()
+
+
+## Tell the map what to paint: on only while the screen is SHOWING and the stage is not stepped aside.
+func _publish() -> void:
+	var view := {"active": false}
+	if is_showing() and not _stage.is_suspended():
+		view = view_now()
+	if view == _last_view:
+		return
+	_last_view = view
+	places_view_changed.emit(view)
+
+
+## The view the map paints for this people now: places, the pick, the lit extras (bands of ours and theirs) and our worked hexes.
+func view_now() -> Dictionary:
+	var ctx := _ctx()
+	var places := WarnOffPlaces.places_for(_people, ctx)
+	var shown: Array = []
+	for place in places:
+		if int(place["x"]) >= 0:
+			shown.append({"x": int(place["x"]), "y": int(place["y"]), "state": String(place["state"])})
+	var picked := _picked_place(places)
+	var lit: Array = []
+	for band in _band_labor.current_player_bands():
+		lit.append(SourceForecast.band_tile(band))
+	for band in _band_labor.known_bands_of_people(_people):
+		lit.append(SourceForecast.band_tile(band))
+	return {"active": true, "us": int(ctx["us"]), "people": _people, "places": shown,
+		"picked": Vector2i(int(picked["x"]), int(picked["y"])) if not picked.is_empty() and int(picked["x"]) >= 0
+			else WarnOffPlaces.NO_HEX,
+		"lit": lit, "worked": WarnOffPlaces.worked_hexes(ctx)}

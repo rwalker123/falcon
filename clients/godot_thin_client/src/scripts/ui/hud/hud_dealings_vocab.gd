@@ -56,6 +56,8 @@ const COMMAND_SET_HOSPITALITY := "set_hospitality"
 const ANSWER_ACCEPT := "accept"
 const ANSWER_REFUSE := "refuse"
 const ANSWER_COUNTER := "counter"
+## The waiting line's `Answer →`: opens the "Where they work" screen on the dealing's place.
+const ANSWER_PLACES := "places"
 
 # ---- THE WAITING SECTION -------------------------------------------------------------------------------
 ## The Trade tab's first section and the Peoples tab's block of treaty proposals share one head: both are
@@ -520,6 +522,8 @@ const PEOPLE_ACTION_OFFER_PEACE := "offer_peace"
 const PEOPLE_ACTION_PROPOSE := "propose"
 const PEOPLE_ACTION_END := "end_treaty"
 const PEOPLE_ACTION_HOSPITALITY := "hospitality"
+## The Peoples row of a people with places: opens the "Where they work" screen on them.
+const PEOPLE_ACTION_PLACES := "places"
 ## The gap between one people's block and the next.
 const PEOPLE_ROW_GAP := 6
 

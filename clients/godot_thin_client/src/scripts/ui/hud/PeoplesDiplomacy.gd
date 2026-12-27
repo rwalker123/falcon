@@ -42,7 +42,8 @@ static func people(band_labor: HudBandLaborState, policy: Dictionary) -> Array[i
 
 ## What the block is built from, so a refresh that changes none of it touches nothing.
 static func signature(band_labor: HudBandLaborState, policy: Dictionary) -> Array:
-	return [band_labor.goodwill(), band_labor.treaties(), band_labor.warn_off().section(), policy.get("hospitality", true),
+	return [band_labor.goodwill(), band_labor.treaties(), band_labor.warn_off().section(), band_labor.dealings(), band_labor.world_herds(),
+		band_labor.current_player_bands(), policy.get("hospitality", true),
 		policy.get("hospitality_overrides", []), band_labor.foreign_factions(), band_labor.remembered_factions(),
 		band_labor.current_turn()]
 
@@ -90,7 +91,7 @@ static func _build_row(faction: int, band_labor: HudBandLaborState, policy: Dict
 	var head := HBoxContainer.new()
 	head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_theme_constant_override("separation", HudWorkVocab.ZONE_HEAD_SEPARATION)
-	var name_label := _line_label(people_name, HudStyle.INK, HudWorkVocab.WORK_ROW_FONT_SIZE)
+	var name_label := _line_label(people_name, WarnOffPlaces.people_color(faction), HudWorkVocab.WORK_ROW_FONT_SIZE)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(name_label)
 	var theirs := _regard_cell(band_labor.goodwill_row("known", faction), cuts, true)
@@ -111,8 +112,9 @@ static func _build_row(faction: int, band_labor: HudBandLaborState, policy: Dict
 	var hostility := warn.hostility_with(faction)
 	if not hostility.is_empty():
 		row.add_child(_hostile_line(hostility))
-	for line in _promise_lines(warn, faction, band_labor):
-		row.add_child(line)
+	var places := _places_row(faction, band_labor, actions)
+	if places != null:
+		row.add_child(places)
 
 	var terms_text := HudDealingsVocab.TREATY_NONE
 	var terms_tip := HudDealingsVocab.TREATY_NONE
@@ -244,11 +246,14 @@ static func _build_strip(faction: int, has_treaty: bool, hospitality: Dictionary
 	return strip
 
 ## `Hostile since turn N · they attacked first`, in danger ink, with the war leader on the hover when named.
-static func _hostile_line(hostility: Dictionary) -> Label:
+static func hostile_text(hostility: Dictionary) -> String:
 	var who := HudWarnVocab.HOSTILE_WHO_US if int(hostility.get("started_by", -1)) == HudConst.PLAYER_FACTION_ID \
 		else HudWarnVocab.HOSTILE_WHO_THEM
-	var line := _line_label(HudWarnVocab.HOSTILE_FORMAT % [int(hostility.get("since_turn", 0)), who],
-		HudStyle.DANGER, HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
+	return HudWarnVocab.HOSTILE_FORMAT % [int(hostility.get("since_turn", 0)), who]
+
+
+static func _hostile_line(hostility: Dictionary) -> Label:
+	var line := _line_label(hostile_text(hostility), HudStyle.DANGER, HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
 	var tip := HudWarnVocab.HOSTILE_TIP
 	var leader := String(hostility.get("war_leader", ""))
 	if leader != "":
@@ -256,26 +261,56 @@ static func _hostile_line(hostility: Dictionary) -> Label:
 	HudWidgets.set_label_tooltip(line, tip)
 	return line
 
-## One line per promise and contract between us and `faction`, in the words of the brief.
-static func _promise_lines(warn: WarnOffState, faction: int, band_labor: HudBandLaborState) -> Array:
-	var out: Array = []
-	var us := HudConst.PLAYER_FACTION_ID
-	var held := warn.dealings_with(us, faction)
-	for row in held["promises"]:
-		var noun := HudWarnVocab.source_noun(Dictionary(row.get("source", {})))
-		var text := (HudWarnVocab.PROMISE_OURS_FORMAT if int(row.get("promiser", -1)) == us \
-			else HudWarnVocab.PROMISE_THEIRS_FORMAT) % noun
-		out.append(_line_label(text, HudStyle.INK_DIM, HudWorkVocab.ALLOC_SECTION_FONT_SIZE))
-	for row in held["contracts"]:
-		var noun2 := HudWarnVocab.source_noun(Dictionary(row.get("source", {})))
-		var left := HudWarnVocab.PAYMENT_ON_ITS_WAY
-		if String(row.get("state", "")) == HudWarnVocab.CONTRACT_RUNNING:
-			left = HudWarnVocab.turns_left_words(maxi(0, int(row.get("ends_turn", 0)) - band_labor.current_turn()))
-		var goods := HudDealingsVocab.goods_text(Dictionary(row.get("goods", {})))
-		var format := HudWarnVocab.CONTRACT_WE_PAY_FORMAT if int(row.get("payer", -1)) == us \
-			else HudWarnVocab.CONTRACT_THEY_PAY_FORMAT
-		out.append(_line_label(format % [goods, noun2, left], HudStyle.INK_DIM, HudWorkVocab.ALLOC_SECTION_FONT_SIZE))
-	return out
+## **THE PLACES ROW** (#844): one clickable row for a people with places -- their colour's hex outline, `38 places`, the
+## swatch and count of each state that is open, and `→`. It opens the "Where they work" screen on that people. `null` when
+## they have none.
+static func _places_row(faction: int, band_labor: HudBandLaborState, actions: Dictionary) -> Button:
+	var ctx := WarnOffPlaces.context(band_labor, HudConst.PLAYER_FACTION_ID)
+	var places := WarnOffPlaces.places_for(faction, ctx)
+	if places.is_empty():
+		return null
+	var us := int(ctx["us"])
+	var button := Button.new()
+	button.name = HudWarnVocab.PLACES_ROW_NAME_PREFIX + str(faction)
+	button.flat = true
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.tooltip_text = HudWarnVocab.PLACES_ROW_TIP
+	var empty := StyleBoxEmpty.new()
+	for item in ["normal", "hover", "pressed", "focus", "disabled"]:
+		button.add_theme_stylebox_override(item, empty)
+	var line := HBoxContainer.new()
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_theme_constant_override("separation", HudWarnVocab.HEADER_GAP)
+	line.add_child(WarnHexMark.outline_of(faction))
+	var total := _line_label(HudWarnVocab.PLACES_ONE if places.size() == 1 else HudWarnVocab.PLACES_FORMAT % places.size(),
+		HudStyle.INK, HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
+	total.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	total.clip_text = false
+	total.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	line.add_child(total)
+	var counts := WarnOffPlaces.counts(places)
+	for state in WarnOffPlaces.ROW_STATES:
+		var n := int(counts.get(state, 0))
+		if n > 0:
+			line.add_child(WarnHexMark.for_state(state, us, faction))
+			var count := _line_label(str(n), HudStyle.INK_DIM, HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
+			count.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			count.clip_text = false
+			count.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+			line.add_child(count)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(spacer)
+	line.add_child(_cell(HudWarnVocab.PLACES_ROW_ARROW, HudStyle.SIGNAL))
+	button.add_child(line)
+	line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	button.custom_minimum_size.y = WarnHexMark.MARK_SIZE.y
+	var callback: Callable = actions.get(HudDealingsVocab.PEOPLE_ACTION_PLACES, Callable())
+	button.pressed.connect(func() -> void:
+		if callback.is_valid():
+			callback.call(faction))
+	return button
 
 static func _hospitality_tooltip(source: String) -> String:
 	match source:

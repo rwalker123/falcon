@@ -58,9 +58,18 @@ static func trade_rows(band_id: int, band_labor: HudBandLaborState) -> Array:
 	return band_labor.dealings_for_band(band_id).filter(
 		func(dealing: Dictionary) -> bool: return not is_treaty(dealing))
 
+## What waits on this band on the Peoples tab: the treaty proposals, offers of peace, and the demands and stay offers
+## addressed to it. **A demand or stay offer this band SENT is not listed**: it prints a place and grows without limit,
+## and the "Where they work" panel's Waiting count holds it.
 static func treaty_rows(band_id: int, band_labor: HudBandLaborState) -> Array:
 	return band_labor.dealings_for_band(band_id).filter(
-		func(dealing: Dictionary) -> bool: return is_treaty(dealing))
+		func(dealing: Dictionary) -> bool:
+			return is_treaty(dealing) and not (direction_of(dealing, band_id) == DIRECTION_OUTGOING
+				and is_source_dealing(dealing)))
+
+## A demand or a stay offer: the two dealings that are about a place.
+static func is_source_dealing(dealing: Dictionary) -> bool:
+	return [HudWarnVocab.KIND_DEMAND, HudWarnVocab.KIND_STAY_OFFER].has(String(dealing.get("kind", "")))
 
 ## **THE ROSTER'S ORDER**: what waits on this band first (ids ascending: the sim's monotonic ids make
 ## it a pure function of the rows), then what this band waits on.
@@ -371,12 +380,11 @@ static func what_text(dealing: Dictionary, direction: int, band_id: int,
 			else HudDealingsVocab.TREATY_OUT_FORMAT) % terms
 	if kind == HudWarnVocab.KIND_DEMAND:
 		var noun := HudWarnVocab.source_noun(Dictionary(dealing.get("source", {})))
-		return (HudWarnVocab.ANSWER_DEMAND_FORMAT if incoming else HudWarnVocab.OUT_DEMAND_FORMAT) % noun
+		return HudWarnVocab.ANSWER_DEMAND_FORMAT % noun
 	if kind == HudWarnVocab.KIND_STAY_OFFER:
 		var stay_noun := HudWarnVocab.source_noun(Dictionary(dealing.get("source", {})))
 		var pay := HudDealingsVocab.goods_text(Dictionary(dealing.get("pay_goods", {})))
-		return (HudWarnVocab.ANSWER_STAY_FORMAT if incoming else HudWarnVocab.OUT_STAY_FORMAT) % [
-			pay, stay_noun, int(dealing.get("stay_turns", 0))]
+		return HudWarnVocab.ANSWER_STAY_FORMAT % [pay, stay_noun, int(dealing.get("stay_turns", 0))]
 	if kind == HudWarnVocab.KIND_PEACE:
 		var given := HudDealingsVocab.goods_text(Dictionary(dealing.get("goods_sent", {})))
 		var has_goods := not Dictionary(dealing.get("goods_sent", {})).is_empty() and given != ""
@@ -415,9 +423,11 @@ static func what_text(dealing: Dictionary, direction: int, band_id: int,
 ## Every line is one line, clipped with an ellipsis, so a row cannot wrap to a third; the hover carries
 ## the whole sentence.
 static func _build_row(dealing: Dictionary, band_labor: HudBandLaborState, band_id: int,
-		actions: Dictionary) -> VBoxContainer:
+		actions: Dictionary) -> Control:
 	var direction := direction_of(dealing, band_id)
 	var incoming := direction == DIRECTION_INCOMING
+	if incoming and is_source_dealing(dealing):
+		return _build_places_line(dealing, actions)
 	var reply := is_reply(dealing)
 	var turns := int(dealing.get("turns_left", 0))
 	var who := who_text(dealing, direction, band_labor)
@@ -486,6 +496,37 @@ static func _build_row(dealing: Dictionary, band_labor: HudBandLaborState, band_
 	row.add_child(_build_actions(dealing, actions, party))
 	return row
 
+## A demand or a stay offer waiting on us is ONE line: who, what, the turns left (only when the wire carries them) and
+## `Answer →`, which opens the "Where they work" screen on that place. Its answers live there.
+static func _build_places_line(dealing: Dictionary, actions: Dictionary) -> HBoxContainer:
+	var line := HBoxContainer.new()
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_theme_constant_override("separation", HudWorkVocab.ZONE_HEAD_SEPARATION)
+	line.set_meta(HudDealingsVocab.ROW_META, int(dealing.get("id", 0)))
+	var name := FactionMark.faction_name(int(dealing.get("sender_faction", HudConst.NO_FACTION_ID)))
+	var format := HudWarnVocab.ORB_DEMAND_FORMAT if String(dealing.get("kind", "")) == HudWarnVocab.KIND_DEMAND \
+		else HudWarnVocab.ORB_STAY_FORMAT
+	line.add_child(_cell(HudDealingsVocab.INCOMING_GLYPH, HudStyle.SIGNAL))
+	var words := _line_label(format % name, HudStyle.INK, HudWorkVocab.WORK_ROW_FONT_SIZE)
+	words.name = HudWarnVocab.WAITING_LINE_NAME_PREFIX + "Words"
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(words)
+	if dealing.has("turns_left"):
+		var window := _cell(HudDealingsVocab.turns_left_text(int(dealing["turns_left"])), HudStyle.WARN)
+		HudWidgets.set_label_tooltip(window, HudDealingsVocab.TURNS_LEFT_TOOLTIP)
+		line.add_child(window)
+	var callback: Callable = actions.get(HudDealingsVocab.ANSWER_PLACES, Callable())
+	var link := HudWidgets.build_inline_link(HudWarnVocab.ACTION_ANSWER_LINK, HudStyle.SIGNAL,
+		func() -> void:
+			if callback.is_valid():
+				callback.call(dealing))
+	link.name = HudWarnVocab.WAITING_LINE_NAME_PREFIX + "Answer"
+	link.tooltip_text = HudWarnVocab.TIP_ANSWER_LINK
+	link.set_meta(HudDealingsVocab.ACTION_META, HudDealingsVocab.ANSWER_PLACES)
+	link.disabled = not callback.is_valid()
+	line.add_child(link)
+	return line
+
 ## The incoming row's strip: `Accept · Refuse · Counter`. An offer cannot be countered (the receiver
 ## names the return in its accept); a REPLY cannot either, and names nothing -- it is `Take it · Walk
 ## home`, which send the same accept and refuse. Every other kind has all three. Each is greyed with its
@@ -500,28 +541,10 @@ static func _build_actions(dealing: Dictionary, actions: Dictionary,
 	var gift := is_gift(dealing)
 	var entries: Array[Dictionary] = []
 	var kind := String(dealing.get("kind", ""))
-	if kind == HudWarnVocab.KIND_DEMAND:
-		entries = [
-			{"id": HudDealingsVocab.ANSWER_ACCEPT, "text": HudWarnVocab.ACTION_LEAVE,
-				"tip": HudWarnVocab.TIP_LEAVE, "ink": HudStyle.HEALTHY},
-			{"id": HudDealingsVocab.ANSWER_COUNTER, "text": HudWarnVocab.ACTION_PAY_TO_STAY,
-				"tip": HudWarnVocab.TIP_PAY, "ink": HudStyle.SIGNAL},
-			{"id": HudDealingsVocab.ANSWER_REFUSE, "text": HudWarnVocab.ACTION_REFUSE,
-				"tip": HudWarnVocab.TIP_REFUSE_DEMAND, "ink": HudStyle.DANGER},
-		]
-	elif kind == HudWarnVocab.KIND_PEACE:
+	if kind == HudWarnVocab.KIND_PEACE:
 		entries = [
 			{"id": HudDealingsVocab.ANSWER_ACCEPT, "text": HudWarnVocab.ACTION_ACCEPT,
 				"tip": HudWarnVocab.TIP_ACCEPT_PEACE, "ink": HudStyle.HEALTHY},
-			{"id": HudDealingsVocab.ANSWER_REFUSE, "text": HudWarnVocab.ACTION_REFUSE,
-				"tip": HudWarnVocab.TIP_REFUSE, "ink": HudStyle.DANGER},
-		]
-	elif kind == HudWarnVocab.KIND_STAY_OFFER:
-		entries = [
-			{"id": HudDealingsVocab.ANSWER_ACCEPT, "text": HudWarnVocab.ACTION_ACCEPT,
-				"tip": HudWarnVocab.TIP_ACCEPT_STAY, "ink": HudStyle.HEALTHY},
-			{"id": HudDealingsVocab.ANSWER_COUNTER, "text": HudWarnVocab.ACTION_COUNTER,
-				"tip": HudWarnVocab.TIP_COUNTER_STAY, "ink": HudStyle.SIGNAL},
 			{"id": HudDealingsVocab.ANSWER_REFUSE, "text": HudWarnVocab.ACTION_REFUSE,
 				"tip": HudWarnVocab.TIP_REFUSE, "ink": HudStyle.DANGER},
 		]

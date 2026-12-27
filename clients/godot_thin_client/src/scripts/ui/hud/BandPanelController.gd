@@ -85,6 +85,12 @@ signal war_party_requested(payload: Dictionary)
 # `hospitality_requested`'s reason: this controller is its only emitter, and the three verbs share no
 # payload key with any labor verb.
 signal diplomacy_command_requested(payload: Dictionary)
+# The warn-off work panel's form (this controller built as the panel's form host, `become_warn_form_host`): its draft changed
+# and it must be drawn again, or it was sent and the draft is cleared.
+signal warn_form_changed
+## The Peoples row or the waiting line asked for the "Where they work" screen: the people, and a place `{}` or the dealing's.
+signal warn_places_requested(people: int, source: Dictionary)
+signal warn_form_sent
 # A declared build was STOPPED — the work row's in-flight chip, relayed to HudLayer.unqueue_requested and formatted by `Main.format_unqueue`.
 # `{ faction, x, y, herd_id, material, road }` — the site halves `Main.site_address` spells, so a
 # working or a road is never withdrawn as the bare tile (which names the patch on that hex).
@@ -320,6 +326,9 @@ var _treaty_target: int = HudConst.NO_BAND_ID
 ## **THE WARN-OFF SHEET'S DRAFT** (#844): which sheet (`HudWarnVocab.SHEET_*`), the source and people it is about,
 ## the sending band picked, the stay turns, and -- for an answer's counter -- the dealing being countered.
 var _warn_sheet: String = ""
+## True on the instance that serves the "Where they work" panel's form: it has its own draft (goods, party count, band)
+## so nothing it holds is shared with an open Trade, Treaty or Peace sheet, and a redraw is the panel's, not the dock's.
+var _warn_form_host: bool = false
 var _warn_source: Dictionary = {}
 var _warn_people: int = HudConst.NO_FACTION_ID
 var _warn_band: int = HudConst.NO_BAND_ID
@@ -327,6 +336,8 @@ var _warn_target: int = HudConst.NO_BAND_ID
 var _warn_turns: int = 0
 var _warn_dealing_id: int = 0
 var _warn_source_words: String = ""
+## A counter to a stay offer asks THEM to pay: the goods it names, `key -> amount` (a leg, as the treaty counter's other side is).
+var _warn_their_leg: Dictionary = {}
 ## **THE PANEL'S SUBJECT IS THE FACTION PAGE, not a band** (issue #450). The pinned first entry of the
 ## cycler, and the one bit of state that decides which of `render_band` / `render_faction` every
 ## re-entry into this panel resolves to — `refresh_snapshot`, `rerender` and `_on_zones_resized`
@@ -1088,6 +1099,7 @@ func _dealing_actions() -> Dictionary:
         HudDealingsVocab.ANSWER_ACCEPT: Callable(self, "_on_dealing_accept_pressed"),
         HudDealingsVocab.ANSWER_REFUSE: Callable(self, "_on_dealing_refuse_pressed"),
         HudDealingsVocab.ANSWER_COUNTER: Callable(self, "_on_dealing_counter_pressed"),
+        HudDealingsVocab.ANSWER_PLACES: Callable(self, "_on_dealing_places_pressed"),
         HudDealingsVocab.ACTION_ACCEPT_GIFTS: Callable(self, "_emit_accept_own_gifts"),
     }
 
@@ -7038,6 +7050,21 @@ func _on_dealing_accept_pressed(dealing: Dictionary) -> void:
         return
     _emit_dealing_answer(dealing, {"answer": HudDealingsVocab.ANSWER_ACCEPT})
 
+func _on_dealing_places_pressed(dealing: Dictionary) -> void:
+    warn_places_requested.emit(int(dealing.get("sender_faction", HudConst.NO_FACTION_ID)),
+        Dictionary(dealing.get("source", {})))
+
+func _on_people_places_pressed(faction: int) -> void:
+    warn_places_requested.emit(faction, {})
+
+## The panel's answers to a dealing waiting on us, by the same handlers the waiting list used.
+func answer_dealing(dealing: Dictionary, answer: String) -> void:
+    match answer:
+        HudDealingsVocab.ANSWER_ACCEPT:
+            _on_dealing_accept_pressed(dealing)
+        HudDealingsVocab.ANSWER_REFUSE:
+            _on_dealing_refuse_pressed(dealing)
+
 func _on_people_offer_peace_pressed(faction: int) -> void:
     open_warn_sheet(HudWarnVocab.SHEET_PEACE, faction, {})
 
@@ -7045,12 +7072,6 @@ func _on_dealing_refuse_pressed(dealing: Dictionary) -> void:
     _emit_dealing_answer(dealing, {"answer": HudDealingsVocab.ANSWER_REFUSE})
 
 func _on_dealing_counter_pressed(dealing: Dictionary) -> void:
-    if [HudWarnVocab.KIND_DEMAND, HudWarnVocab.KIND_STAY_OFFER].has(String(dealing.get("kind", ""))):
-        # Pay to stay (a demand) and Counter (a stay offer) share ONE sheet: turns and goods.
-        open_warn_sheet(HudWarnVocab.SHEET_STAY, int(dealing.get("sender_faction", HudConst.NO_FACTION_ID)),
-            Dictionary(dealing.get("source", {})), int(dealing.get("receiver_band", HudConst.NO_BAND_ID)),
-            int(dealing.get("id", 0)))
-        return
     _open_dealing_sheet(dealing, HudDealingsVocab.ANSWER_COUNTER)
 
 ## Emit one `answer_dealing`. The sheet, if it was open, closes with the press: the dealing leaves the
@@ -7220,6 +7241,7 @@ func _peoples_diplomacy() -> Dictionary:
             HudDealingsVocab.PEOPLE_ACTION_OFFER_PEACE: Callable(self, "_on_people_offer_peace_pressed"),
             HudDealingsVocab.PEOPLE_ACTION_END: Callable(self, "_on_people_end_treaty_pressed"),
             HudDealingsVocab.PEOPLE_ACTION_HOSPITALITY: Callable(self, "_on_people_hospitality_pressed"),
+            HudDealingsVocab.PEOPLE_ACTION_PLACES: Callable(self, "_on_people_places_pressed"),
         },
         # The `Trade` link on each row (rides this bundle rather than a fifth parameter on every builder).
         HudConnectionsVocab.TRADE_PRESS_KEY: Callable(self, "_on_trade_link_pressed"),
@@ -7436,6 +7458,19 @@ func open_warn_sheet(sheet: String, people: int, source: Dictionary, band_id: in
         return
     _reset_verb_state()
     _targeting.disarm_verb_picks()
+    var band := _begin_warn(sheet, people, source, band_id, dealing_id, herd_label)
+    if band.is_empty():
+        return
+    band_verb_opened.emit(HudWarnVocab.COMPOSE_MISSION_WARN)
+    _compose.open_verb(HudWarnVocab.COMPOSE_MISSION_WARN,
+        int(band.get("entity", ComposeState.NO_BAND_ENTITY)), _warn_band, SourceForecast.band_tile(band))
+    _select_band_on_map(band)
+    rerender()
+
+## Set the warn draft: the sheet, the people, the source, the sending band (the default when none is named: one with
+## a standing road to a band of theirs, else the band nearest the source) and the stay turns. Answers the band, `{}` when none.
+func _begin_warn(sheet: String, people: int, source: Dictionary, band_id: int, dealing_id: int, herd_label: String) -> Dictionary:
+    var bands := _band_labor.current_player_bands()
     _warn_sheet = sheet
     _warn_people = people
     _warn_source = source
@@ -7444,16 +7479,56 @@ func open_warn_sheet(sheet: String, people: int, source: Dictionary, band_id: in
     _warn_band = band_id if band_id != HudConst.NO_BAND_ID else _default_warn_band(bands, people, source)
     var dealing := _band_labor.dealing_by_id(dealing_id)
     _warn_turns = int(dealing.get("stay_turns", 0)) if not dealing.is_empty() else 0
+    _warn_their_leg = HudDealingsVocab.leg_from_goods(Dictionary(dealing.get("pay_goods", {}))) \
+        if String(dealing.get("kind", "")) == HudWarnVocab.KIND_STAY_OFFER else {}
     if _warn_turns <= 0:
         _warn_turns = _band_labor.warn_off().stay_default_turns()
-    var band := _band_labor.player_band_by_band_id(_warn_band)
-    if band.is_empty():
+    return _band_labor.player_band_by_band_id(_warn_band)
+
+## Make this controller the form host of the "Where they work" panel (see `_warn_form_host`).
+func become_warn_form_host() -> void:
+    _warn_form_host = true
+
+## The panel's form: which sheet (`HudWarnVocab.SHEET_*`), for whom, about what. The draft survives a call that names the same
+## sheet, people, source and dealing, so a refresh keeps the goods and the party count; any other call starts a fresh draft.
+## Nothing on the map or in the dock is touched.
+func set_warn_form(sheet: String, people: int, source: Dictionary, dealing_id: int = 0) -> void:
+    if sheet == _warn_sheet and people == _warn_people and dealing_id == _warn_dealing_id \
+            and WarnOffState.same_source(source, _warn_source) \
+            and not _band_labor.player_band_by_band_id(_warn_band).is_empty():
         return
-    band_verb_opened.emit(HudWarnVocab.COMPOSE_MISSION_WARN)
-    _compose.open_verb(HudWarnVocab.COMPOSE_MISSION_WARN,
-        int(band.get("entity", ComposeState.NO_BAND_ENTITY)), _warn_band, SourceForecast.band_tile(band))
-    _select_band_on_map(band)
-    rerender()
+    _reset_verb_state()
+    var answered := _band_labor.dealing_by_id(dealing_id)
+    var band_id := int(answered.get("receiver_band", HudConst.NO_BAND_ID)) if not answered.is_empty() else HudConst.NO_BAND_ID
+    _begin_warn(sheet, people, source, band_id, dealing_id, "")
+
+## The form's body, `null` when it has no band to send from. Built against the live bands every time.
+func build_warn_form() -> VBoxContainer:
+    var band := _band_labor.player_band_by_band_id(_warn_band)
+    if band.is_empty() or _warn_sheet == "":
+        return null
+    var form := HudWidgets.make_zone_block()
+    _fill_warn_panel_form(form, band, _band_labor.orderable_hands(band))
+    return form
+
+func clear_warn_form() -> void:
+    _reset_verb_state()
+
+## The send's own end: a form host starts a fresh draft and tells the panel; the dock closes its sheet.
+func _end_warn_send() -> void:
+    if _warn_form_host:
+        _reset_verb_state()
+        warn_form_sent.emit()
+        return
+    close_verb_form()
+
+## The sending band picked on the sheet.
+func _pick_warn_band(band_id: int) -> void:
+    if _warn_form_host:
+        _warn_band = band_id
+        rerender()
+        return
+    open_warn_sheet(_warn_sheet, _warn_people, _warn_source, band_id, 0, "")
 
 ## The sheet's default sending band: one with a published standing road to a band of `people`, else the nearest to the source.
 func _default_warn_band(bands: Array, people: int, source: Dictionary) -> int:
@@ -7486,103 +7561,51 @@ func _warn_title() -> String:
             return HudWarnVocab.TITLE_PEACE_FORMAT % people
     return HudWarnVocab.TITLE_STAY_FORMAT % people
 
-## The sheet body: sending band (when there is a choice), the route (road, else envoy with its stepper), the turns
-## stepper and goods picker (stay / counter), optional goods (peace), and the send greyed with its reason.
+## **THE PEACE SHEET'S BODY** (the dock's): sending band (when there is a choice), the route (road, else envoy with its
+## stepper), optional goods and the send greyed with its reason. The demand, pay-to-stay and counter forms are the
+## "Where they work" panel's own (`_fill_warn_panel_form`).
 func _fill_warn_sheet(sheet: VBoxContainer, band: Dictionary, idle: int) -> void:
     var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
     var people := FactionMark.faction_name(_warn_people)
-    var is_answer := _warn_dealing_id != 0
-    if _warn_source_words != "":
-        sheet.add_child(HudWidgets.alloc_hint_label(HudWarnVocab.SHEET_SOURCE_FORMAT % _warn_source_words))
-    if not is_answer:
-        var bands := _band_labor.current_player_bands()
-        if bands.size() > 1:
-            var options: Array = []
-            for candidate in bands:
-                options.append({"id": str(int((candidate as Dictionary).get("band_id", 0))),
-                    "text": HudFormat.band_name(candidate), "tip": HudFormat.band_name(candidate)})
-            sheet.add_child(HudWidgets.alloc_section_label(HudWarnVocab.SECTION_FROM))
-            sheet.add_child(_build_choice_row(options, str(band_id), func(choice: String) -> void:
-                open_warn_sheet(_warn_sheet, _warn_people, _warn_source, int(choice), 0, "")))
-    # ---- the route
-    var by_road := false
-    var target := HudConst.NO_BAND_ID
-    var target_label := ""
+    var bands := _band_labor.current_player_bands()
+    if bands.size() > 1:
+        var options: Array = []
+        for candidate in bands:
+            options.append({"id": str(int((candidate as Dictionary).get("band_id", 0))),
+                "text": HudFormat.band_name(candidate), "tip": HudFormat.band_name(candidate)})
+        sheet.add_child(HudWidgets.alloc_section_label(HudWarnVocab.SECTION_FROM))
+        sheet.add_child(_build_choice_row(options, str(band_id), func(choice: String) -> void:
+            _pick_warn_band(int(choice))))
+    var route := _warn_route(band_id)
+    if bool(route["by_road"]):
+        sheet.add_child(HudWidgets.alloc_hint_label(HudWarnVocab.VIA_ROAD_FORMAT % String(route["label"])))
+    elif int(route["target"]) != HudConst.NO_BAND_ID:
+        sheet.add_child(HudWidgets.alloc_hint_label(HudWarnVocab.VIA_ENVOY_FORMAT % String(route["label"])))
+    if Array(route["candidates"]).size() > 1:
+        sheet.add_child(_build_choice_row(_warn_target_options(route), str(int(route["target"])), func(choice: String) -> void:
+            _warn_target = int(choice)
+            rerender()))
     var workers := 0
-    if not is_answer:
-        _treaty_people = _warn_people
-        var links := _treaty_links(band_id)
-        _treaty_people = HudConst.NO_FACTION_ID
-        by_road = not links.is_empty()
-        var candidates: Array = []
-        if by_road:
-            for link_variant in links:
-                var other := int((link_variant as Dictionary).get("other_band", HudConst.NO_BAND_ID))
-                candidates.append({"band_id": other, "label": _warn_band_label(other)})
-        else:
-            var working := _working_band_of_people()
-            candidates = _band_labor.known_bands_of_people(_warn_people)
-            if working != HudConst.NO_BAND_ID:
-                # The working's own band, when the wire names it, is the destination.
-                candidates = [{"band_id": working, "label": _warn_band_label(working)}]
-        var known: Array = []
-        for candidate in candidates:
-            known.append(int((candidate as Dictionary)["band_id"]))
-        _warn_target = _warn_target if known.has(_warn_target) else (int(known[0]) if not known.is_empty() else HudConst.NO_BAND_ID)
-        target = _warn_target
-        for candidate in candidates:
-            if int((candidate as Dictionary)["band_id"]) == target:
-                target_label = String((candidate as Dictionary)["label"])
-        if by_road:
-            sheet.add_child(HudWidgets.alloc_hint_label(HudWarnVocab.VIA_ROAD_FORMAT % target_label))
-        elif target != HudConst.NO_BAND_ID:
-            sheet.add_child(HudWidgets.alloc_hint_label(HudWarnVocab.VIA_ENVOY_FORMAT % target_label))
-        if candidates.size() > 1:
-            var choices: Array = []
-            for candidate in candidates:
-                choices.append({"id": str(int((candidate as Dictionary)["band_id"])),
-                    "text": String((candidate as Dictionary)["label"]), "tip": String((candidate as Dictionary)["label"])})
-            sheet.add_child(_build_choice_row(choices, str(target), func(choice: String) -> void:
-                _warn_target = int(choice)
-                rerender()))
-        if not by_road:
-            var party_max: int = maxi(idle, HudConst.WORKER_STEP)
-            _send_expedition_count = clampi(_send_expedition_count, HudConst.WORKER_STEP, party_max)
-            workers = _send_expedition_count
-            sheet.add_child(HudWidgets.build_party_stepper_row(_send_expedition_count, party_max,
-                func(n: int) -> void:
-                    _send_expedition_count = clampi(n, HudConst.WORKER_STEP, party_max)
-                    rerender(),
-                HudDealingsVocab.TREATY_ENVOY_PEOPLE_LABEL, HudDealingsVocab.TREATY_ENVOY_PEOPLE_AT_MAX_REASON))
-    # ---- the turns and the goods
-    var rows: Array = []
-    var stays := _warn_sheet == HudWarnVocab.SHEET_STAY
-    if stays:
-        sheet.add_child(HudWidgets.alloc_section_label(HudWarnVocab.SECTION_TURNS))
-        sheet.add_child(HudWidgets.build_party_stepper_row(_warn_turns, _warn_turns + HudWarnVocab.TURNS_STEP,
+    if not bool(route["by_road"]):
+        var party_max: int = maxi(idle, HudConst.WORKER_STEP)
+        _send_expedition_count = clampi(_send_expedition_count, HudConst.WORKER_STEP, party_max)
+        workers = _send_expedition_count
+        sheet.add_child(HudWidgets.build_party_stepper_row(_send_expedition_count, party_max,
             func(n: int) -> void:
-                _warn_turns = maxi(HudWarnVocab.TURNS_MIN, n)
+                _send_expedition_count = clampi(n, HudConst.WORKER_STEP, party_max)
                 rerender(),
-            HudWarnVocab.TURNS_LABEL, ""))
-        sheet.add_child(HudWidgets.alloc_hint_label(HudWarnVocab.STAY_HINT))
-        rows = _mount_cargo_picker(sheet, band, HudWarnVocab.SECTION_PAY)
-    elif _warn_sheet == HudWarnVocab.SHEET_PEACE:
-        rows = _mount_cargo_picker(sheet, band, HudWarnVocab.SECTION_GIVE)
-        sheet.add_child(HudWidgets.alloc_hint_label(HudWarnVocab.PEACE_HINT))
-    else:
-        sheet.add_child(HudWidgets.alloc_hint_label(HudWarnVocab.DEMAND_HINT))
+            HudDealingsVocab.TREATY_ENVOY_PEOPLE_LABEL, HudDealingsVocab.TREATY_ENVOY_PEOPLE_AT_MAX_REASON))
+    var rows := _mount_cargo_picker(sheet, band, HudWarnVocab.SECTION_GIVE)
+    sheet.add_child(HudWidgets.alloc_hint_label(HudWarnVocab.PEACE_HINT))
     var lines := _trade_manifest_lines(rows)
-    # ---- the send, greyed with its reason
+    var target := int(route["target"])
     var reason := ""
-    if not is_answer and target == HudConst.NO_BAND_ID:
+    if target == HudConst.NO_BAND_ID:
         reason = HudWarnVocab.NO_BAND_OF_THEIRS
-    elif stays and lines.is_empty():
-        reason = HudWarnVocab.NEEDS_GOODS
-    elif not is_answer and not by_road and idle <= 0:
+    elif not bool(route["by_road"]) and idle <= 0:
         reason = HudDealingsVocab.TREATY_ENVOY_NO_WORKERS
     var send := Button.new()
-    send.text = {HudWarnVocab.SHEET_DEMAND: HudWarnVocab.BUTTON_DEMAND, HudWarnVocab.SHEET_PEACE: HudWarnVocab.BUTTON_PEACE}.get(
-        _warn_sheet, HudWarnVocab.BUTTON_COUNTER if is_answer else HudWarnVocab.BUTTON_STAY)
+    send.text = HudWarnVocab.BUTTON_PEACE
     send.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     send.set_meta(HudDealingsVocab.TREATY_SEND_META, true)
     if reason != "":
@@ -7594,8 +7617,189 @@ func _fill_warn_sheet(sheet: VBoxContainer, band: Dictionary, idle: int) -> void
         HudStyle.apply_button(send, HudComposeVocab.VERB_SEND_STYLE)
         send.pressed.connect(func() -> void:
             _send_warn(band, target, workers, lines, people)
-            close_verb_form())
+            _end_warn_send())
     sheet.add_child(send)
+
+## How the warn form's message travels: `{by_road, target, label, candidates}`. A published standing road, else an envoy
+## to the band of theirs that works the source (when the wire names it), else a known band of theirs. Settles `_warn_target`.
+func _warn_route(band_id: int) -> Dictionary:
+    _treaty_people = _warn_people
+    var links := _treaty_links(band_id)
+    _treaty_people = HudConst.NO_FACTION_ID
+    var by_road := not links.is_empty()
+    var candidates: Array = []
+    if by_road:
+        for link_variant in links:
+            var other := int((link_variant as Dictionary).get("other_band", HudConst.NO_BAND_ID))
+            candidates.append({"band_id": other, "label": _warn_band_label(other)})
+    else:
+        var working := _working_band_of_people()
+        candidates = _band_labor.known_bands_of_people(_warn_people)
+        if working != HudConst.NO_BAND_ID:
+            candidates = [{"band_id": working, "label": _warn_band_label(working)}]
+    var known: Array = []
+    for candidate in candidates:
+        known.append(int((candidate as Dictionary)["band_id"]))
+    _warn_target = _warn_target if known.has(_warn_target) else (int(known[0]) if not known.is_empty() else HudConst.NO_BAND_ID)
+    var label := ""
+    for candidate in candidates:
+        if int((candidate as Dictionary)["band_id"]) == _warn_target:
+            label = String((candidate as Dictionary)["label"])
+    return {"by_road": by_road, "target": _warn_target, "label": label, "candidates": candidates}
+
+func _warn_target_options(route: Dictionary) -> Array:
+    var options: Array = []
+    for candidate in Array(route["candidates"]):
+        options.append({"id": str(int((candidate as Dictionary)["band_id"])),
+            "text": String((candidate as Dictionary)["label"]), "tip": String((candidate as Dictionary)["label"])})
+    return options
+
+## **THE PANEL'S FORM** (demand, pay to stay, counter), at the panel's own text size: a `From` picker where there is a
+## choice, the route (a road is one line; an envoy is a stepper row), the turns, the goods and the send. Prose rides
+## hovers; only a reason the send is greyed stays on screen. Countering a DEMAND is paid by us from our stores (the pack meter
+## and the cargo picker); countering a STAY OFFER keeps THEIR payer (`counter_stay` in the sim), so the goods are theirs to
+## name (the leg editor, no ceiling) and the send reads "Ask for this".
+func _fill_warn_panel_form(form: VBoxContainer, band: Dictionary, idle: int) -> void:
+    var theme := Theme.new()
+    theme.default_font_size = HudWarnVocab.FORM_FONT_SIZE
+    form.theme = theme
+    var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
+    var people := FactionMark.faction_name(_warn_people)
+    var answered := _band_labor.dealing_by_id(_warn_dealing_id) if _warn_dealing_id != 0 else {}
+    var is_answer := not answered.is_empty()
+    var they_pay := is_answer and String(answered.get("kind", "")) == HudWarnVocab.KIND_STAY_OFFER
+    var stays := _warn_sheet == HudWarnVocab.SHEET_STAY
+    var bands := _band_labor.current_player_bands()
+    if not is_answer and bands.size() > 1:
+        var from := OptionButton.new()
+        from.name = "WarnFromPicker"
+        HudStyle.apply_option_button(from)
+        from.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        var at := 0
+        for index in bands.size():
+            var each: Dictionary = bands[index]
+            from.add_item(HudFormat.band_name(each))
+            from.set_item_metadata(index, int(each.get("band_id", HudConst.NO_BAND_ID)))
+            if int(each.get("band_id", HudConst.NO_BAND_ID)) == band_id:
+                at = index
+        from.select(at)
+        from.item_selected.connect(func(index: int) -> void:
+            _pick_warn_band(int(from.get_item_metadata(index))))
+        form.add_child(_form_row(HudWarnVocab.FORM_FROM, "", from))
+    var workers := 0
+    var target := HudConst.NO_BAND_ID
+    var by_road := false
+    if not is_answer:
+        var route := _warn_route(band_id)
+        by_road = bool(route["by_road"])
+        target = int(route["target"])
+        if Array(route["candidates"]).size() > 1:
+            var to := OptionButton.new()
+            to.name = "WarnToPicker"
+            HudStyle.apply_option_button(to)
+            to.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+            var chosen := 0
+            for index in Array(route["candidates"]).size():
+                var candidate: Dictionary = Array(route["candidates"])[index]
+                to.add_item(String(candidate["label"]))
+                to.set_item_metadata(index, int(candidate["band_id"]))
+                if int(candidate["band_id"]) == target:
+                    chosen = index
+            to.select(chosen)
+            to.item_selected.connect(func(index: int) -> void:
+                _warn_target = int(to.get_item_metadata(index))
+                rerender())
+            form.add_child(_form_row(HudWarnVocab.FORM_TO, "", to))
+        if by_road:
+            var road := Label.new()
+            road.name = "WarnRoadLine"
+            road.text = HudWarnVocab.VIA_ROAD_FORMAT % String(route["label"])
+            road.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+            road.add_theme_color_override("font_color", HudStyle.INK_DIM)
+            form.add_child(road)
+        else:
+            var party_max: int = maxi(idle, HudConst.WORKER_STEP)
+            _send_expedition_count = clampi(_send_expedition_count, HudConst.WORKER_STEP, party_max)
+            workers = _send_expedition_count
+            var envoy_tip := HudWarnVocab.VIA_ENVOY_FORMAT % String(route["label"]) if target != HudConst.NO_BAND_ID else ""
+            var envoy := HudWidgets.build_party_stepper_row(_send_expedition_count, party_max,
+                func(n: int) -> void:
+                    _send_expedition_count = clampi(n, HudConst.WORKER_STEP, party_max)
+                    rerender(),
+                HudWarnVocab.FORM_ENVOY, HudDealingsVocab.TREATY_ENVOY_PEOPLE_AT_MAX_REASON, envoy_tip)
+            envoy.name = "WarnEnvoyRow"
+            form.add_child(envoy)
+    var rows: Array = []
+    var lines: Array = []
+    if stays:
+        var turns := HudWidgets.build_party_stepper_row(_warn_turns, _warn_turns + HudWarnVocab.TURNS_STEP,
+            func(n: int) -> void:
+                _warn_turns = maxi(HudWarnVocab.TURNS_MIN, n)
+                rerender(),
+            HudWarnVocab.TURNS_LABEL, "", HudWarnVocab.STAY_HINT)
+        turns.name = "WarnTurnsRow"
+        form.add_child(turns)
+        if they_pay:
+            var heading := Label.new()
+            heading.name = "WarnTheyPay"
+            heading.text = HudWarnVocab.FORM_THEY_PAY
+            form.add_child(heading)
+            _mount_leg_editor(form, _warn_their_leg, band, HudDealingsVocab.SHEET_LEG_EMPTY)
+            lines = HudDealingsVocab.leg_rows(_warn_their_leg)
+        else:
+            rows = _mount_cargo_picker(form, band, HudWarnVocab.SECTION_PAY)
+            lines = _trade_manifest_lines(rows)
+    var reason := ""
+    if not is_answer and target == HudConst.NO_BAND_ID:
+        reason = HudWarnVocab.NO_BAND_OF_THEIRS
+    elif stays and lines.is_empty():
+        reason = HudWarnVocab.NEEDS_GOODS
+    elif not is_answer and not by_road and idle <= 0:
+        reason = HudDealingsVocab.TREATY_ENVOY_NO_WORKERS
+    var send := Button.new()
+    send.name = "WarnSend"
+    if they_pay:
+        send.text = HudWarnVocab.BUTTON_ASK
+    elif _warn_sheet == HudWarnVocab.SHEET_DEMAND:
+        send.text = HudWarnVocab.BUTTON_DEMAND
+    else:
+        send.text = HudWarnVocab.BUTTON_COUNTER if is_answer else HudWarnVocab.BUTTON_STAY
+    send.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    send.set_meta(HudDealingsVocab.TREATY_SEND_META, true)
+    if reason != "":
+        send.disabled = true
+        send.tooltip_text = reason
+        HudStyle.apply_button(send, "ghost")
+        form.add_child(_warn_hint(reason))
+    else:
+        send.tooltip_text = HudWarnVocab.DEMAND_HINT if _warn_sheet == HudWarnVocab.SHEET_DEMAND \
+            else HudWarnVocab.STAY_SEND_TIP
+        HudStyle.apply_button(send, HudComposeVocab.VERB_SEND_STYLE)
+        send.pressed.connect(func() -> void:
+            _send_warn(band, target, workers, lines, people)
+            _end_warn_send())
+    form.add_child(send)
+    _one_form_size(form)
+
+## The cargo picker and the stepper rows carry their own small sizes; the panel's form is one size throughout.
+func _one_form_size(root: Node) -> void:
+    for node in root.find_children("*", "Control", true, false):
+        if node is Label or node is Button or node is LineEdit:
+            if (node as Control).has_theme_font_size_override("font_size"):
+                (node as Control).add_theme_font_size_override("font_size", HudWarnVocab.FORM_FONT_SIZE)
+
+## A form row: the key on the left (its hover the row's prose), the control on the right.
+func _form_row(key_text: String, tip: String, control: Control) -> HBoxContainer:
+    var row := HBoxContainer.new()
+    row.add_theme_constant_override("separation", HudWorkVocab.WORKER_STEPPER_SEPARATION)
+    var key := Label.new()
+    key.text = key_text
+    key.add_theme_color_override("font_color", HudStyle.INK)
+    if tip != "":
+        HudWidgets.set_label_tooltip(key, tip)
+    row.add_child(key)
+    row.add_child(control)
+    return row
 
 ## A band of theirs by the client's name for it, else the words the peace sheet uses.
 func _warn_band_label(band_id: int) -> String:
@@ -8359,7 +8563,7 @@ func _flush_pending_cargo_field() -> void:
     var field := _pending_cargo_field()
     if field == null:
         return
-    var band := _band_labor.panel_band()
+    var band := _band_labor.player_band_by_band_id(_warn_band) if _warn_form_host else _band_labor.panel_band()
     if band.is_empty():
         return
     var rows := _trade_cargo_rows(band)
@@ -9029,6 +9233,7 @@ func _reset_verb_state() -> void:
     _warn_target = HudConst.NO_BAND_ID
     _warn_turns = 0
     _warn_dealing_id = 0
+    _warn_their_leg = {}
     _targeting.clear_preselect()
     # …and the manifest with it: goods loaded for a shipment the player cancelled are not goods they
     # asked to send. `_clear_trade_manifest` carries the pairing rule.
@@ -9956,6 +10161,9 @@ func launched_party_denial_view(exp: Dictionary) -> Dictionary:
 
 
 func rerender() -> void:
+    if _warn_form_host:
+        warn_form_changed.emit()
+        return
     # **A PENDING VERB'S SHEET LIVES IN THE SELECTION DRAWER**, so an edit on it (a stepper, a kit, a
     # cargo row) and a forecast answer about it redraw the drawer as well as the panel — and so does
     # the verb CLOSING, whose sheet is still mounted until that redraw takes it down.

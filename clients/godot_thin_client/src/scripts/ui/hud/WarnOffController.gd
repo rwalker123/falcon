@@ -1,8 +1,8 @@
 class_name WarnOffController
 extends RefCounted
 
-## **THE WARN-OFF ROUTER** (issue #844): turns a tile-card link into the sheet or the order-of-battle chooser it
-## opens, answers the order of battle's map pick with a source another people works, and holds the
+## **THE WARN-OFF ROUTER** (issue #844): turns the "Where they work" screen's Send soldiers… into the order-of-battle
+## chooser or the war-party form it opens, answers the order of battle's map pick with a source another people works, and holds the
 ## break-promise question. It owns no nodes and no state: the sheets are `BandPanelController`'s, the unit
 ## orders `OrderOfBattleController`'s, the section `WarnOffState`'s.
 
@@ -15,22 +15,6 @@ func _init(band_labor: HudBandLaborState, bandpanel: BandPanelController, order_
 	_band_labor = band_labor
 	_bandpanel = bandpanel
 	_order_of_battle = order_of_battle
-
-
-func on_action(action: String, payload: Dictionary) -> void:
-	var source: Dictionary = payload.get("source", {})
-	var people := int(payload.get("faction", HudConst.NO_FACTION_ID))
-	match action:
-		WarnOffCard.ACTION_OOB:
-			_order_of_battle.open_view(int(payload.get("unit", HudArmyVocab.NO_UNIT)))
-		WarnOffCard.ACTION_DEMAND:
-			_bandpanel.open_warn_sheet(HudWarnVocab.SHEET_DEMAND, people, source)
-		WarnOffCard.ACTION_STAY:
-			var our := WarnOffState.our_working_band(_band_labor.current_player_bands(), source)
-			_bandpanel.open_warn_sheet(HudWarnVocab.SHEET_STAY, people, source,
-				int(our.get("band_id", HudConst.NO_BAND_ID)))
-		WarnOffCard.ACTION_SEND:
-			send_soldiers(source, people)
 
 
 ## The band of `people` a march at `source` is addressed to: the working's own band when the wire names it,

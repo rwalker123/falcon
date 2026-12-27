@@ -138,15 +138,24 @@ Levers in `ai_profiles.json` (`dealings`). Strength is read as `War` reads it (`
 
 ## 7. On screen
 
-- **The tile card names another people working there**, only where the map has it in sight, with
-  **Tell them to leave…**. After a refusal the same place offers **Send soldiers…**.
+- **The tile card names each other people with a place on the hex** as their name in their colour with
+  a small hex mark; clicking it opens the **Where they work** stage screen on that place. The screen lists
+  the people's places by state (answer, waiting, refused, paying, held, left) with the actions
+  that state allows, as full-width buttons: **Tell them to leave…**, **Pay to stay…**, **Send soldiers…** after
+  a refusal, and **Leave**, **Pay to stay…**, **Refuse** for an answer. The form opens in the panel in place of
+  the answer buttons, with a **‹ Back**. A counter to their stay offer is *They pay*: it opens on what they
+  offered and the player names the goods. Nothing on it is a coordinate. Opening it with none of their places
+  in view moves the map to the nearest.
+- **While it shows, the map is shaded** except the place hexes and our bands' hexes; answer hexes glow,
+  our worked hexes keep a thin outline in our people's colour, and a click on a lit hex picks that place.
 - **A people can offer to pay to stay with no demand made.** Where a band of ours works the same
-  source, the card also offers **Pay to stay…** beside **Tell them to leave…**; a waiting offer
-  reads *You offered to pay <People> to stay* and carries no link.
-- **The answer waits in the Peoples tab** and on the turn orb: **Leave**, **Pay to stay…**,
-  **Refuse**.
+  source, the place also offers **Pay to stay…** beside **Tell them to leave…**; a waiting offer
+  reads *You offered to pay <People> to stay*.
+- **The answer waits as one line** on the Peoples tab and the turn orb (*<People> want you to leave*,
+  *<People> offer to pay to stay*, **Answer →**), which opens the screen on that place. Our own outgoing
+  demands are not listed there; the screen counts them as *Waiting*.
 - **A holding unit** shows **Raze**, **Take** and **Recall** in the order of battle only; the tile
   card links there. Take opens on the nearest band.
-- **The Peoples tab** shows *Hostile*, who began it and **Offer peace…**; promises to leave; and
-  contracts with their turns left.
+- **The Peoples tab** shows *Hostile*, who began it and **Offer peace…**, and one row per people with
+  places that opens the screen; promises and contracts are read there.
 - **An order that would break a promise asks first.**

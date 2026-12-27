@@ -115,7 +115,54 @@ func _render_tile_card(tile_info: Dictionary) -> void:
 	if not tile_info.is_empty():
 		title_text = "(%d, %d)" % [int(tile_info.get("x", -1)), int(tile_info.get("y", -1))]
 	_tile_panel.set_card_title(title_text)
+	_render_people_marks(tile_info)
 	_build_tile_chips(tile_info)
+
+## **WHO ELSE WORKS HERE** (#844): the name of each other people with a place on this hex, on the title line, in that people's
+## colour beside a small hex outline. Pressing one opens the "Where they work" screen on that place.
+signal people_mark_pressed(people: int, hex: Vector2i)
+
+## `(hex: Vector2i) -> Array` of the peoples (not us) with a place there; set by the HUD.
+var _peoples_on_hex: Callable = Callable()
+
+func set_peoples_on_hex(provider: Callable) -> void:
+	_peoples_on_hex = provider
+
+## The warn-off section changed: redraw the marks for the hex on show.
+func refresh_people_marks() -> void:
+	if _tile_panel != null and _tile_panel.visible:
+		_render_people_marks(_selection.tile_info())
+
+func _render_people_marks(tile_info: Dictionary) -> void:
+	var marks: Array = []
+	if not tile_info.is_empty() and _peoples_on_hex.is_valid():
+		var hex := Vector2i(int(tile_info.get("x", -1)), int(tile_info.get("y", -1)))
+		for people in _peoples_on_hex.call(hex):
+			marks.append(_people_mark(int(people), hex))
+	_tile_panel.set_header_trailing(marks)
+
+func _people_mark(people: int, hex: Vector2i) -> Button:
+	var color := WarnOffPlaces.people_color(people)
+	var button := Button.new()
+	button.name = HudWarnVocab.NAME_CHIP_PREFIX + str(people)
+	button.text = FactionMark.faction_name(people)
+	button.flat = true
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	button.tooltip_text = HudWarnVocab.NAME_TIP
+	button.add_theme_font_size_override("font_size", HudWarnVocab.NAME_CHIP_FONT_SIZE)
+	for item in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		button.add_theme_color_override(item, color)
+	var room := StyleBoxEmpty.new()
+	room.content_margin_left = WarnHexMark.MARK_SIZE.x + HudWarnVocab.HEADER_GAP
+	for item in ["normal", "hover", "pressed", "focus"]:
+		button.add_theme_stylebox_override(item, room)
+	var outline := WarnHexMark.outline_of(people)
+	outline.size = WarnHexMark.MARK_SIZE
+	button.add_child(outline)
+	button.resized.connect(func() -> void:
+		outline.position = Vector2(0.0, (button.size.y - outline.size.y) * 0.5))
+	button.pressed.connect(func() -> void: people_mark_pressed.emit(people, hex))
+	return button
 
 ## The sight state in plain words — the FULL form, which is the chip's tooltip. "" (FoW off) yields
 ## no chip at all.
