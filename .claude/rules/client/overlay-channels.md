@@ -1,6 +1,6 @@
 ---
 paths:
-  - "clients/godot_thin_client/src/scripts/ui/{BandOverlayRenderer,AnnotationRenderer,WorkBar,WorkTrailsLayer,WorkOverlayModel,WorkTradeModel}.gd"
+  - "clients/godot_thin_client/src/scripts/ui/{BandOverlayRenderer,HexRegionBorder,AnnotationRenderer,WorkBar,WorkTrailsLayer,WorkOverlayModel,WorkTradeModel}.gd"
   - "clients/godot_thin_client/src/scripts/ui/overlay/**"
 ---
 
@@ -1236,15 +1236,19 @@ so the bare tile-outline fallback is only the LOD / overflow case.
   limited by the sim to what the player has in sight; `MapView.set_foreign_workings`, pushed by `Main`
   beside the `warn_off` section, a delta without it keeps the last rows, cleared in
   `BandOverlayRenderer.reset_world_state`) and never inferred from a patch's owner or a foreign band's
-  rows. Outline only: no ring, plate or badge. `_draw_people_outlines` draws one outline per people per
-  hex however many sources it works there, in ascending faction id, each stepped in by
-  `PEOPLE_OUTLINE_INSET_STEP` of the radius so none hides another (three stay outside the selected
-  band's work outline at `OUTLINE_INSET`). The selected band's own sources are skipped for OUR outline
-  (the work outline stands there) but another people's outline on the same hex still draws. Alpha and
+  rows. Outline only: no ring, plate or badge. `_draw_people_outlines` draws **one outer border round
+  each group of touching hexes a people works** (`ui/HexRegionBorder.gd`): a hex draws only its edges toward
+  hexes that people does not work, and a lone hex keeps its whole outline. Every line runs
+  `PEOPLE_OUTLINE_INSET` of the radius inside its own hex, so where two peoples touch each keeps its own
+  line. On a hex several peoples work the lines nest in ascending faction id, each stepped in by
+  `PEOPLE_OUTLINE_INSET_STEP` (three stay outside the selected band's work outline at `OUTLINE_INSET`).
+  The selected band's hexes are in the border too, with the work outline inside it, so picking a band never
+  breaks the border. Alpha and
   width (`WORKED_TILE_OUTLINE_ALPHA` / `_WIDTH`, 0.8 / 2.4) are raised so a people's colour reads at a
   glance over terrain. It earns its place as the only tile-level mark and as the LOD/overflow fallback:
   `compute_slots` returns early below `ICON_MIN_DETAIL_RADIUS` and answers `-1` for an overflowed source,
-  and in both cases there is no marker to ring. Frame: `map_people_outlines`, asserted against
+  and in both cases there is no marker to ring. Frames: `map_people_borders_join` (shared edges, closed
+  ends, two peoples side by side) and `map_people_outlines`, asserted against
   `MapView.faction_color` by sampling the frame.
 - **THE BAND→SOURCE LINK IS ONE ROUTINE FOR EVERY WEB** (`_draw_worked_link`): it takes the source's
   RING colour and applies the shared `WORKED_LINK_ALPHA` / `WORKED_LINK_WIDTH`, so a link can differ
@@ -1291,7 +1295,7 @@ build and ready faces read, so the three cannot name different rungs for one sou
 
 While the Where they work screen shows, `MapView` holds a places view (`set_places_view`, fed by
 `WarnPlacesController.view_now()`): `PlacesLayer` shades every hex but the place hexes and our bands' hexes,
-draws each place in its state's look, glows the `answer` hexes without redrawing the map, outlines our worked
-hexes thinly in OUR people's colour (shaded with the hex) and the picked hex thickly in white, and `BandOverlayRenderer.outlines_off`
+draws each place in its state's look, glows the `answer` hexes without redrawing the map, draws a thin border round
+our touching worked hexes in OUR people's colour (shaded with the hex) and the picked hex thickly in white, and `BandOverlayRenderer.outlines_off`
 silences the other peoples' outlines. The shade is one shader quad over a per-hex lit mask, so it works at far
 zoom and across wrap images. The arc is in `warn-off.md` -> "The map in places view".

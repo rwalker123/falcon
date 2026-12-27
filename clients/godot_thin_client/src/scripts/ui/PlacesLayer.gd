@@ -102,6 +102,14 @@ func worked_color(hex: Vector2i) -> Color:
 	return ours if is_lit(hex) else ours.darkened(SHADE_ALPHA)
 
 
+## The lines of our border that `hex` draws: its edges toward hexes we do not work. Lit or shaded, our touching hexes join.
+func worked_runs(hex: Vector2i, centre: Vector2) -> Array[PackedVector2Array]:
+	var worked: Array = _view.get("worked", [])
+	var wrap_width: int = _map.grid_width if _map._wrap_horizontal else 0
+	return HexRegionBorder.runs(centre, _map.last_hex_radius, 1.0 - WORKED_INSET, func(edge: int) -> float:
+		return 1.0 - WORKED_INSET if worked.has(HexRegionBorder.neighbour(hex, edge, wrap_width)) else HexRegionBorder.NOT_IN_GROUP)
+
+
 func glows() -> bool:
 	return _glows
 
@@ -219,8 +227,8 @@ class PlacesMarks:
 						ring, PlacesLayer.GLOW_WIDTH)
 		for hex in view.get("worked", []):
 			for centre in layer.centres_of(hex):
-				WarnHexMark.edge_polyline(self, WarnHexMark.hex_corners(centre, radius * PlacesLayer.WORKED_INSET),
-					layer.worked_color(hex), PlacesLayer.WORKED_WIDTH, WarnOffPlaces.EDGE_FILL)
+				for run in layer.worked_runs(hex, centre):
+					draw_polyline(run, layer.worked_color(hex), PlacesLayer.WORKED_WIDTH, true)
 		var picked: Vector2i = view.get("picked", WarnOffPlaces.NO_HEX)
 		if picked != WarnOffPlaces.NO_HEX:
 			for centre in layer.centres_of(picked):

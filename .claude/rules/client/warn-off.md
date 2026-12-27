@@ -103,8 +103,8 @@ it is held behind another tab and while the stage is suspended for a map pick (`
 lit hexes (places and our bands' hexes), wraps the column modulo the grid width and shades every unlit hex:
 one quad, no seams, correct at far zoom and across wrap images. Over it, `PlacesMarks` draws each place in
 its state's look, a glow ring on `answer` hexes that runs on the layer's own process and only while one
-exists (the map is not redrawn for it), a thin outline in OUR people's colour (`MapView.faction_color` of the
-`us` id, never a constant) on the hexes our bands work, shaded with a hex the view shades
+exists (the map is not redrawn for it), a thin border in OUR people's colour (`MapView.faction_color` of the
+`us` id, never a constant) round each group of touching hexes our bands work (`HexRegionBorder`), shaded with a hex the view shades
 (`PlacesLayer.worked_color`), and a thick white outline on the picked hex. Other
 peoples' outlines are switched off while the view is on (`BandOverlayRenderer.outlines_off`).
 
@@ -144,7 +144,7 @@ the herd id is not on the wire.
 ## The map outline
 
 `warn_off.foreign_workings` also feeds the map: `Main` hands the rows to `MapView.set_foreign_workings` beside
-`update_warn_off`, and every hex another people works wears a tile outline in that people's colour (outline only:
+`update_warn_off`, and the hexes another people works wear a border in that people's colour (border only:
 no ring, plate or badge). The other peoples' fields and pens the living land draws go into the same set. The rules are in `overlay-channels.md` -> "Worked-source marks".
 
 ## Feed
@@ -185,6 +185,7 @@ lit hex, the wrap seam, far zoom and the worked outline's colour for a player wh
 | `ui/hud/WarnPlacesPanel.gd` | The Where they work card: header, counts, picked place, stands box, actions |
 | `ui/hud/WarnPlacesController.gd` | Owns the panel and the places view: open, step, pick, actions, `view_now()` |
 | `ui/PlacesLayer.gd` · `assets/overlay/places_shade.gdshader` | The map's shade, place marks, glow, worked and picked outlines |
+| `ui/HexRegionBorder.gd` | The one outer border of a group of touching hexes, shared by the map's people borders and `PlacesLayer` |
 | `ui/hud/PromiseGate.gd` | The break-your-word question and its classifiers |
 | `ui/hud/WarnSourceNames.gd` | Herd id to species label for source sentences |
 | `ui/hud/WarnOffController.gd` | The soldiers send and its block, the map pick on a source |

@@ -147,7 +147,7 @@ Levers in `ai_profiles.json` (`dealings`). Strength is read as `War` reads it (`
   offered and the player names the goods. Nothing on it is a coordinate. Opening it with none of their places
   in view moves the map to the nearest.
 - **While it shows, the map is shaded** except the place hexes and our bands' hexes; answer hexes glow,
-  our worked hexes keep a thin outline in our people's colour, and a click on a lit hex picks that place.
+  our worked hexes keep a thin border in our people's colour, dimmed with the hex, and a click on a lit hex picks that place.
 - **A people can offer to pay to stay with no demand made.** Where a band of ours works the same
   source, the place also offers **Pay to stay…** beside **Tell them to leave…**; a waiting offer
   reads *You offered to pay <People> to stay*.

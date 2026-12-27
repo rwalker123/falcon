@@ -122,9 +122,11 @@ const WORKED_RING_OTHER_ALPHA := 0.5
 # Raised from 0.35 / 1.4: a people's colour over terrain at zoom 2.0 has to be noticed at a glance.
 const WORKED_TILE_OUTLINE_ALPHA := 0.8
 const WORKED_TILE_OUTLINE_WIDTH := 2.4
-# A hex worked by several peoples wears one outline each, in ascending faction id, the first at the hex
-# edge and each next one stepped in by this fraction of the radius so none hides another. Three nest
-# outside the selected band's work outline (`OUTLINE_INSET`).
+# Touching hexes of one people share one outer border (`HexRegionBorder`). Every line runs this fraction of the
+# radius inside its own hex, so two peoples that touch each keep theirs. A hex worked by several peoples wears one
+# each, in ascending faction id, each next one stepped in further so none hides another. Three nest outside the
+# selected band's work outline (`OUTLINE_INSET`).
+const PEOPLE_OUTLINE_INSET := 0.03
 const PEOPLE_OUTLINE_INSET_STEP := 0.06
 # Where an unknown colour would fall — never reached for a real id, the lookup's own fallback argument.
 const PEOPLE_OUTLINE_FALLBACK_COLOR := Color(0.7, 0.7, 0.7)
@@ -858,20 +860,37 @@ func _note_foreign_land(radius: float, origin: Vector2) -> void:
 		_note_people_on_tile(Vector2i(land[i], land[i + 1]), _view._hex_center_wrapped(land[i], land[i + 1], radius, origin),
 			land[i + 2])
 
-## One thin outline per people per hex in that people's colour, nested by `PEOPLE_OUTLINE_INSET_STEP` in
-## ascending faction id.
+## How far inside `tile` the border of `faction` runs, `HexRegionBorder.NOT_IN_GROUP` when it does not work there.
+func people_outline_inset(tile: Vector2i, faction: int) -> float:
+	var factions: Dictionary = (_people_on_tiles.get(tile, {}) as Dictionary).get("factions", {})
+	if not factions.has(faction):
+		return HexRegionBorder.NOT_IN_GROUP
+	var ids: Array = factions.keys()
+	ids.sort()
+	return PEOPLE_OUTLINE_INSET + PEOPLE_OUTLINE_INSET_STEP * ids.find(faction)
+
+
+## The lines of `faction`'s border that `tile` draws: its edges toward hexes that people does not work.
+func people_outline_runs(tile: Vector2i, faction: int, radius: float) -> Array[PackedVector2Array]:
+	var center: Vector2 = _people_on_tiles[tile]["center"]
+	var wrap_width: int = _view.grid_width if _view._wrap_horizontal else 0
+	return HexRegionBorder.runs(center, radius, people_outline_inset(tile, faction), func(edge: int) -> float:
+		var beside := HexRegionBorder.neighbour(tile, edge, wrap_width)
+		if not _people_on_tiles.has(beside) or not HexRegionBorder.touches(center, _people_on_tiles[beside]["center"], radius):
+			return HexRegionBorder.NOT_IN_GROUP
+		return people_outline_inset(beside, faction))
+
+
+## One border per people round each group of touching hexes it works, in that people's colour.
 func _draw_people_outlines(radius: float) -> void:
 	if outlines_off:
 		return
 	for tile in _people_on_tiles:
-		var entry: Dictionary = _people_on_tiles[tile]
-		var ids: Array = (entry["factions"] as Dictionary).keys()
-		ids.sort()
-		for i in ids.size():
-			var outline: Color = _view.faction_color(ids[i], PEOPLE_OUTLINE_FALLBACK_COLOR)
+		for faction in (_people_on_tiles[tile]["factions"] as Dictionary):
+			var outline: Color = _view.faction_color(faction, PEOPLE_OUTLINE_FALLBACK_COLOR)
 			outline.a = WORKED_TILE_OUTLINE_ALPHA
-			_view._outline_hex_at(entry["center"], radius * (1.0 - PEOPLE_OUTLINE_INSET_STEP * i),
-				outline, WORKED_TILE_OUTLINE_WIDTH)
+			for run in people_outline_runs(tile, faction, radius):
+				_view.draw_polyline(run, outline, WORKED_TILE_OUTLINE_WIDTH, true)
 
 ## Fold a worked source the marker cap HID into its tile's roll-up, so the `+N` chip can report it.
 ## A source with a visible slot, or one the living land draws (no slot, but an anchor), is in sight
@@ -1192,12 +1211,13 @@ func _draw_source_badge(entry: Dictionary) -> void:
 ## the wrap for itself would eventually disagree with the marker it rings.
 func _draw_worked_mark(hex_center: Vector2, tile: Vector2i, key: String, color: Color, selected: bool,
 		radius: float) -> void:
-	# One hex never wears both: the selected band's own sources are drawn by the work outline.
+	# The tile-level outline is the PEOPLE's, not the source's: it is noted here and drawn by
+	# `_draw_people_outlines` once every people on the hex is known, so they can join and nest. The selected band's
+	# hexes are noted too, so picking a band never breaks the border.
+	_note_people_on_tile(tile, hex_center, HudConst.PLAYER_FACTION_ID)
+	# One marker never wears both: the selected band's own sources are drawn by the work outline.
 	if _selected_source_keys.has(key):
 		return
-	# The tile-level outline is the PEOPLE's, not the source's: it is noted here and drawn by
-	# `_draw_people_outlines` once every people on the hex is known, so they can nest.
-	_note_people_on_tile(tile, hex_center, HudConst.PLAYER_FACTION_ID)
 	var slot := _view.secondary_slot_of(key)
 	if slot < 0:
 		return

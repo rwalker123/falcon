@@ -1056,6 +1056,7 @@ func _ready() -> void:
 		people_image, people_both_tile, 0, HudConst.PLAYER_FACTION_ID)
 	_assert_people_outline_pixel("map_people_outlines -- ...and the nested one inside it is theirs",
 		people_image, people_both_tile, 1, PEOPLE_FOREIGN_A)
+	await _assert_people_borders_join()
 	# A delta that omits the warn_off section never reaches the map, so the last rows stand; a world reset clears them.
 	_map._band_overlays.reset_world_state()
 	_assert_map("map_people_outlines -- the world reset clears the foreign workings",
@@ -3206,6 +3207,10 @@ const PLACES_THEM := 1
 ## The shade's share of darkness the pixel probe must find over an unlit hex (the shader's alpha).
 const PLACES_SHADE_ALPHA := 0.68
 const PLACES_SHADE_TOLERANCE := 0.06
+## Three mutually touching hexes: 18 edges less the three shared pairs.
+const PEOPLE_BLOCK_EDGES := 12
+## How near, in pixels, two line ends must be to be one border.
+const PEOPLE_JOIN_TOLERANCE := 0.5
 ## How near, per channel, a sampled outline pixel must be to the colour it is asserted to be.
 const PLACES_COLOUR_TOLERANCE := 0.12
 ## One place hex per state, spread over the near map.
@@ -3638,6 +3643,46 @@ func _people_ids_on(people_on: Dictionary, tile: Vector2i) -> Array:
 
 ## Sample the frame on the `nest`-th outline of `tile` and require it to be near `faction`'s colour from
 ## the one lookup, `MapView.faction_color`.
+## **TOUCHING HEXES OF ONE PEOPLE SHARE ONE OUTER BORDER.** A block of three, a lone hex, and a second people against the block:
+## the shared edges draw nothing, every line's end meets another's, and where the two peoples touch each keeps its own line.
+func _assert_people_borders_join() -> void:
+	var block: Array[Vector2i] = [Vector2i(6, 1), Vector2i(7, 1), Vector2i(7, 2)]
+	var lone := Vector2i(1, 1)
+	var beside := Vector2i(8, 1)
+	var rows: Array = []
+	for hex in block + [lone]:
+		rows.append({"x": hex.x, "y": hex.y, "faction": PEOPLE_FOREIGN_A, "band": 0, "source": {}})
+	rows.append({"x": beside.x, "y": beside.y, "faction": PEOPLE_FOREIGN_B, "band": 0, "source": {}})
+	_map.set_foreign_workings(rows)
+	await _settle()
+	await _save("map_people_borders_join")
+	var overlays: BandOverlayRenderer = _map._band_overlays
+	var radius: float = _map.last_hex_radius
+	var edges := 0
+	var ends: Array[Vector2] = []
+	for hex in block:
+		for run in overlays.people_outline_runs(hex, PEOPLE_FOREIGN_A, radius):
+			edges += run.size() - 1
+			ends.append(run[0])
+			ends.append(run[run.size() - 1])
+	var hanging := 0
+	for i in ends.size():
+		var met := false
+		for j in ends.size():
+			met = met or (i != j and ends[i].distance_to(ends[j]) <= PEOPLE_JOIN_TOLERANCE)
+		hanging += 0 if met else 1
+	_assert_map("map_people_borders_join -- three touching hexes draw %d edges (their outer %d of 18)" % [edges, PEOPLE_BLOCK_EDGES],
+		edges == PEOPLE_BLOCK_EDGES)
+	_assert_map("map_people_borders_join -- the border closes: %d of %d line ends hang" % [hanging, ends.size()],
+		not ends.is_empty() and hanging == 0)
+	var alone := overlays.people_outline_runs(lone, PEOPLE_FOREIGN_A, radius)
+	_assert_map("map_people_borders_join -- a lone hex keeps its whole outline",
+		alone.size() == 1 and alone[0].size() == 7 and alone[0][0] == alone[0][6])
+	var theirs := overlays.people_outline_runs(beside, PEOPLE_FOREIGN_B, radius)
+	_assert_map("map_people_borders_join -- another people's hex against the block joins nothing and keeps its own line",
+		theirs.size() == 1 and theirs[0].size() == 7)
+
+
 func _assert_people_outline_pixel(label: String, image: Image, tile: Vector2i, nest: int, faction: int) -> void:
 	if image == null:
 		_assert_map(label, false)
@@ -3649,7 +3694,7 @@ func _assert_people_outline_pixel(label: String, image: Image, tile: Vector2i, n
 		return
 	var center: Vector2 = noted["center"]
 	var points: PackedVector2Array = _map._hex_points(center,
-		radius * (1.0 - BandOverlayRenderer.PEOPLE_OUTLINE_INSET_STEP * nest))
+		radius * (1.0 - BandOverlayRenderer.PEOPLE_OUTLINE_INSET - BandOverlayRenderer.PEOPLE_OUTLINE_INSET_STEP * nest))
 	# Marker plates dock on some edges, so the claim is that the BEST of the six edge midpoints carries
 	# the people's colour.
 	var want: Color = MAP_VIEW.faction_color(faction, Color.MAGENTA)
