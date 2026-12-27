@@ -93,7 +93,7 @@ How each forms, how big it is, how it moves and what it gives are open, in those
 
 | Victory | Kind | What it measures |
 |---|---|---|
-| **Cultural** | specialist | one people's Influence winning over another's Heritage (below) |
+| **Cultural** | specialist | most of the world's other people live your way: your Influence outweighs their Heritage (below) |
 | **Diplomatic** | shared | a league of peoples, joined by choice, that holds most of the world; every member wins, ranked by what it did for the league (below) |
 | **Dominion** | specialist | power over other peoples: most of the world's other people, and half its claimed land, answer to you |
 | **Economic** | specialist | GDP: the biggest economy, and the richest for each person in it (below) |
@@ -222,15 +222,25 @@ stretch is the game's own survival play.
      its whole reward, so there are no points to keep.
    - **The first whose band stands on its own wins:** it feeds itself and has grown to a set size.
      Partners cooperate to get there and compete once landed, where a league wins as one.
+   - **The partnership ends at the landing.** It binds nobody afterwards: from there it is a race, and
+     partners need not stay allied.
    - **Earth keeps going**, so a people left behind can still win there first.
 
 Surviving a crisis, the earlier last step, is dropped: the new world is the test.
 
 ### The Cultural victory is a contest, not a race
 
-A people's Influence pushes against another people's Heritage. It wins culturally when its Influence
-over every other people outweighs that people's own Heritage: its ways have won them over.
+A people's Influence pushes against another people's Heritage, and wins that people over when it
+outweighs it (#234).
 
+- **It is won by most, not all:** for a number of turns, the peoples won over hold two-thirds (an
+  opening value) of the world's people who are not yours, the finish line Dominion and the league
+  share. "Every other people", the earlier rule, let one stubborn, far-off people block it for ever.
+- **Being won over shows.** That people starts to live your way: telling your stories, using your
+  crafts, keeping your holy days. It stays its own people with its own leaders, so it is not a
+  subject people.
+- **A rival fights back** by building up its Heritage, cutting its ties with you, or pushing its own
+  ways back at your people.
 - **Heritage is both a bonus ladder and a defence.** A deeply rooted people is hard to win over.
   Influence wins games; Heritage keeps you from losing them.
 - **Influence over a people travels on ties.** Contact is band to band and culture is already a rider
@@ -285,6 +295,8 @@ use.
   needs, and whether one people can build it slowly alone, since in a two-people game the only
   partner could refuse; how long the last act runs (some 30 to 50 turns is proposed); and how a second
   world runs beside the first, since the sim holds one map today.
+- **The Cultural victory's terms** (#234): the turns; what taking up your ways does for each side; and
+  whether a people can be won back, or two win each other over at once.
 - **Dominion's terms** (#1170): the turns; how people who did not start as yours are told apart once
   bands merge and split; and whether bands that came over by choice count.
 - **Subject peoples** (#1178): what they owe, why they give in, and when they break away.
