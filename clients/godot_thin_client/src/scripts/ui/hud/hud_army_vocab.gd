@@ -194,7 +194,7 @@ const MESSAGE_MOVE := "Unit moved."
 const MESSAGE_MARCH := "March ordered."
 const MESSAGE_RECALL := "Recall ordered."
 const MESSAGE_ATTACK := "Attack ordered."
-const MESSAGE_STATION := "Station ordered."
+const MESSAGE_STATION := "Garrison ordered."
 const MESSAGE_VICTORY_FORMAT := "%s ordered."
 
 # ---- Words ---------------------------------------------------------------------------------------------
@@ -248,8 +248,10 @@ const TAB_EQUIPMENT := "equipment"
 const TABS := [TAB_UNIT, TAB_ORDERS, TAB_EQUIPMENT]
 const TAB_LABELS := {TAB_UNIT: "Unit", TAB_ORDERS: "Orders", TAB_EQUIPMENT: "Equipment"}
 
-const ORDERS_OWN_LINE := "Own orders"
-const ORDERS_FOLLOWS_FORMAT := "Follows %s's orders"
+## Whose orders the unit goes by: the leader's name, else the unit's; the hover names the unit they are set on.
+const ORDERS_OF_FORMAT := "%s's orders"
+const ORDERS_SET_ON_FORMAT := "Set on %s"
+const ORDERS_FACE_SIZE := 28.0
 const ORDERS_STANCE_KEY := "Stance"
 const ORDERS_STANCE_FORMAT := "%d%% defence"
 const ORDERS_STANCE_TOOLTIP := "How the unit splits between holding and attacking.\nDefence guards; attack hits back and breaks the enemy sooner."
@@ -268,6 +270,7 @@ const EQUIP_RESET_TEXT := "↺"
 const EQUIP_RESET_TOOLTIP := "Back to the default request."
 const EQUIP_MAX_REQUEST := 9999
 const EQUIP_SPIN_WIDTH := 84.0
+const EQUIP_ICON_SIZE := 24.0
 const EQUIP_COLUMN_SEPARATION := 14
 const EQUIP_ROW_SEPARATION := 6
 
@@ -342,7 +345,9 @@ const FIGURE_LEARNED_LEVEL_KEY := "learned_level"
 ## Marks (ids in `HudSprites`) the order-of-battle chrome wears, and their size on switches and tabs.
 const MARK_MARCH := "march"
 const MARK_RECALL := "recall"
-const MARK_STATION := "station"
+const MARK_GARRISON := "garrison"
+const MARK_MAP := "map"
+const MARK_ORDER_OF_BATTLE := "order_of_battle"
 const MARK_STRIKE_HARD := "strike_hard"
 const MARK_DEFEND := "defend"
 const MARK_PURSUE := "pursue"
@@ -398,17 +403,26 @@ const WHERE_WALKING_FORMAT := "→ %s"
 const WHERE_BANDS_FORMAT := "%d bands"
 ## The small mark after a box's name when the unit is not where its parent is (`ArmyStation.mark_of`): its tooltip, node name,
 ## the amber walking glyph, and its side (the name's line height).
-const MARK_STATIONED_AT_FORMAT := "Stationed at %s"
-const MARK_STATIONED_BANDS_FORMAT := "Stationed at %d bands"
+const MARK_STATIONED_AT_FORMAT := "Garrisoned at %s"
+const MARK_STATIONED_BANDS_FORMAT := "Garrisoned at %d bands"
 const BOX_PLACE_MARK_NAME := "PlaceMark"
 const BOX_WALK_GLYPH := "→"
 const BOX_PLACE_MARK_SIZE := 14.0
+## The range mark beside a box's portrait (`ArmyBox.RangeMark`): its side, bars, gap, outline, and the bars lit per
+## `ArmyLeadership.RANGE_*`.
+const BOX_RANGE_MARK_NAME := "RangeMark"
+const BOX_RANGE_MARK_SIZE := 14.0
+const BOX_RANGE_MARK_BARS := 3
+const BOX_RANGE_MARK_GAP := 2.0
+const BOX_RANGE_MARK_OUTLINE := 1.0
+const BOX_RANGE_MARK_LIT := {"all": 3, "some": 2, "none": 0}
 const STATION_AT_NAME := "StationAt"
 const STATION_BUTTON_NAME := "StationButton"
-const STATION_BUTTON_TOOLTIP := "Choose the band this unit defends.\nIt walks there and defends no band on the way."
+## The player's word for where a guard's unit stands is GARRISON; the wire and the code say `station`.
+const STATION_BUTTON_TOOLTIP := "Garrison: stand in one of your camps"
 ## The amber line while a unit walks, and its wording when an army threatens the camp it walks to: it answers that call.
 const STATION_ANSWER_ONE_FORMAT := "Answering %s's call · %s"
-const STATION_WALK_MANY_FORMAT := "%s under it walking to a new station"
+const STATION_WALK_MANY_FORMAT := "%s under it walking to a new garrison"
 const STATION_ANSWER_MANY_FORMAT := "%s under it answering %s's call"
 const TURN_BACK_NAME := "TurnBack"
 const TURN_BACK_TEXT := "Turn back"
@@ -432,11 +446,11 @@ const STATION_WALK_ONE := "1 turn's walk"
 const STATION_WALK_NONE := "no walk"
 ## The set-out band of a walking unit: picking it turns the unit round at once.
 const STATION_WALK_BACK := "turns back"
-const STATION_HERE := "stationed here"
+const STATION_HERE := "garrisoned here"
 const STATION_BARE_FORMAT := "%s keeps only its %d militia."
 const STATION_GO_NAME := "StationGo"
 const STATION_GO_NONE := "Pick a band"
-const STATION_GO_FORMAT := "Station %s at %s"
+const STATION_GO_FORMAT := "Garrison %s at %s"
 const STATION_RADIO_ON := "◉"
 const STATION_RADIO_OFF := "○"
 const STATION_RADIO_WIDTH := 14.0
@@ -523,8 +537,8 @@ const HELP_STANDS_FORMAT := "Stands at %s"
 const HELP_CAMP_FALLBACK := "the camp"
 ## The guard box on the tribe page.
 const GUARD_IN_UNITS_FORMAT := " in %d units"
-const GUARD_WALKING_ONE := "1 unit walking to a new station"
-const GUARD_WALKING_MANY_FORMAT := "%d units walking to a new station"
+const GUARD_WALKING_ONE := "1 unit walking to a new garrison"
+const GUARD_WALKING_MANY_FORMAT := "%d units walking to a new garrison"
 
 # ---- The in-battle readout (`UnitBattleReadout`) ---------------------------------------------------------
 
@@ -550,7 +564,7 @@ const FIGURE_SOLDIERS := "soldiers"
 const FIGURE_MARCHING := "marching"
 const FIGURE_LEARNED := "learned"
 const FIGURE_WALKING := "walking"
-const FIGURE_WALKING_CAPTION := "walking to a new station"
+const FIGURE_WALKING_CAPTION := "walking to a new garrison"
 const FIGURE_NODE_FORMAT := "Figure_%s"
 const FIGURE_VALUE_NODE_FORMAT := "FigureValue_%s"
 const FIGURE_CAPTION_NODE_FORMAT := "FigureCaption_%s"

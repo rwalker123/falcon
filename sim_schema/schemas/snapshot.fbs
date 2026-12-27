@@ -7637,6 +7637,8 @@ table UnitState {
   hqEnemyNear:bool;
 }
 
+// One leader over a unit and how much of their help gets to its hex. A soldier unit lists its own leader
+// too, with the percent each adds. A headquarters lists the leaders above it, `percent` 0 (it never fights).
 table UnitHelperState {
   unit:ulong = 0;
   leaderId:ulong = 0;

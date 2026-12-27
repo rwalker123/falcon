@@ -2,7 +2,7 @@ class_name LeaderSheet
 extends Control
 
 ## **THE LEADER SHEET** (#956, `.claude/rules/client/leaders.md`): one modal card over a scrim in five modes -
-## one leader's details (`LeaderDetails` builds them), the picker ("Who leads X?"), the assign panel ("Where should X lead?"), an army's "Fill empty posts" and a
+## one leader's details (`LeaderDetails` builds them), the picker ("Who leads X?"), the assign panel ("Where should X lead?"), an army's "Auto-fill leaders" and a
 ## headquarters' "Where should X stand?" - with one fill strip and footer. Built once per open (so the search field keeps focus); the list, strip and footer are rebuilt
 ## on every choice and every snapshot, the list's scroll kept. The rules are `LeaderRules`', the words
 ## `HudLeaderVocab`'s. It sends nothing: it emits `apply_requested` and closes; the next snapshot is truth.
@@ -1044,7 +1044,7 @@ func _apply() -> void:
 	close()
 	apply_requested.emit(payload)
 
-# ---- fill empty posts ----------------------------------------------------------------------------------------------
+# ---- auto-fill leaders ---------------------------------------------------------------------------------------------
 
 ## `[[post unit, leader]]`: free Military Leaders by experience into the empty posts in camp, biggest unit first.
 func _fill_moves() -> Array:

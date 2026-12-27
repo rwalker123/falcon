@@ -48,6 +48,17 @@ static func _button(node_name: String, text: String, variant: String, press: Cal
 	button.pressed.connect(func() -> void: press.call())
 	return button
 
+## A button that is its icon alone; the hover names it.
+static func _icon_button(node_name: String, mark: String, tip: String, press: Callable) -> Button:
+	var button := _button(node_name, "", "ghost", press)
+	button.icon = HudSprites.for_mark(mark)
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.expand_icon = true
+	button.add_theme_constant_override("icon_max_width", V.LOCATION_ICON_SIZE)
+	button.custom_minimum_size = V.LOCATION_BUTTON_SIZE
+	button.tooltip_text = tip
+	return button
+
 ## A framed block and the column inside it.
 static func _frame(node_name: String, border: Color) -> PanelContainer:
 	var panel := PanelContainer.new()
@@ -154,12 +165,13 @@ static func leadership_card(ctx: Dictionary, act: Callable) -> Control:
 	if ArmyLeadership.has_hq(unit):
 		if ArmyLeadership.leader_id(unit) != V.NO_LEADER:
 			_section(column, _range(ctx))
-		var fill := fill_button(ctx, act)
-		if fill != null:
-			column.add_child(fill)
 		var below := reports(ctx, act)
 		if below != null:
 			_section(column, below)
+		# Under the units it covers: beside `Choose…` it reads as a second way to pick this unit's own leader.
+		var fill := fill_button(ctx, act)
+		if fill != null:
+			column.add_child(fill)
 	elif ArmyTree.holds_soldiers(unit):
 		_section(column, _helpers(ctx, leadership, act))
 	# A soldier unit counts toward its next Military Leader, on the bar a band's NEXT LEADER uses.
@@ -282,15 +294,14 @@ static func location_card(ctx: Dictionary, act: Callable) -> Control:
 	buttons.add_theme_constant_override("v_separation", HudArmyVocab.ROW_SEPARATION)
 	column.add_child(buttons)
 	if hq and not (marching and ArmyLeadership.leader_id(unit) == V.NO_LEADER):
-		buttons.add_child(_button(V.MOVE_NAME, V.MOVE_BUTTON_TEXT, "ghost", func() -> void: act.call(ACT_MOVE, id)))
+		buttons.add_child(_icon_button(V.MOVE_NAME, V.MOVE_MARK, V.MOVE_BUTTON_TOOLTIP, func() -> void: act.call(ACT_MOVE, id)))
 	var can_station := not marching and not ArmyLeadership.in_battle(unit) if hq else ArmyStation.offers_station(units, unit)
 	if can_station:
-		var station := _button(HudArmyVocab.STATION_BUTTON_NAME, V.STATION_BUTTON_TEXT, "ghost",
-			func() -> void: act.call(ACT_STATION, id))
-		station.tooltip_text = HudArmyVocab.STATION_BUTTON_TOOLTIP
-		buttons.add_child(station)
-	buttons.add_child(_button(V.SWAP_NAME, V.SHOW_ORDER_OF_BATTLE if bool(ctx.get("on_map", false)) else V.SHOW_ON_MAP,
-		"ghost", func() -> void: act.call(ACT_SWAP, id)))
+		buttons.add_child(_icon_button(HudArmyVocab.STATION_BUTTON_NAME, HudArmyVocab.MARK_GARRISON,
+			HudArmyVocab.STATION_BUTTON_TOOLTIP, func() -> void: act.call(ACT_STATION, id)))
+	var on_map := bool(ctx.get("on_map", false))
+	buttons.add_child(_icon_button(V.SWAP_NAME, HudArmyVocab.MARK_ORDER_OF_BATTLE if on_map else HudArmyVocab.MARK_MAP,
+		V.SHOW_ORDER_OF_BATTLE if on_map else V.SHOW_ON_MAP, func() -> void: act.call(ACT_SWAP, id)))
 	return panel
 
 ## A block's title line, in the NEXT LEADER head's style: the small-cap label, its figure large at the right.
@@ -380,12 +391,8 @@ static func _helpers(ctx: Dictionary, leadership: LeaderController, act: Callabl
 		var sub := V.HELPER_LEADS_FORMAT % _level_word(unit)
 		var tip := V.HELPER_OWN_TIP_FORMAT % leader_name
 		if not own:
-			var here := ArmyLeadership.hex_of(unit)
-			var there := ArmyLeadership.hex_of(other)
-			var away := V.SAME_HEX
-			if here != there and distance.is_valid():
-				away = V.HELPER_AWAY_FORMAT % V.hexes(int(distance.call(there, here)))
-			title = V.HELPER_TITLE_FORMAT % [leader_name, away]
+			title = V.HELPER_TITLE_FORMAT % [leader_name,
+				V.away(ArmyLeadership.hex_of(other), ArmyLeadership.hex_of(unit), distance)]
 			if out:
 				title += V.HELPER_OUT
 			sub = V.LEADS_UNIT_FORMAT % String(other.get(HudArmyVocab.UNIT_NAME_KEY, ""))
@@ -449,7 +456,7 @@ static func fill_button(ctx: Dictionary, act: Callable) -> Control:
 	if not ArmyLeadership.has_hq(unit) or leadership.free_military_count() == 0 \
 			or ArmyLeadership.empty_posts(units, id).is_empty():
 		return null
-	return _button(V.FILL_EMPTY_NAME, V.FILL_EMPTY_BUTTON, "primary", func() -> void: act.call(ACT_FILL, id))
+	return _button(V.AUTO_FILL_NAME, V.AUTO_FILL_BUTTON, "primary", func() -> void: act.call(ACT_FILL, id))
 
 ## UNITS BELOW: the direct units of a headquarters, each with its leader.
 static func reports(ctx: Dictionary, act: Callable) -> Control:

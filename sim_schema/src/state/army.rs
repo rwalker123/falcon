@@ -160,6 +160,7 @@ pub struct UnitState {
     /// What leaders add to its attack and defence now, in percent (soldier units).
     #[serde(default)]
     pub help_percent: f32,
+    /// A soldier unit's leaders, its own first; a headquarters' leaders above it, `percent` 0.
     #[serde(default)]
     pub helpers: Vec<UnitHelperState>,
     /// Its leader died in the battle it is in.

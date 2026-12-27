@@ -80,7 +80,8 @@ func build(model: Dictionary, head: Control = null) -> void:
 		return
 	var body := UnitDetailView.new()
 	body.build({"units": _units, "unit": _unit, "tab": tab, "item_names": model.get("item_names", {}),
-		"battle": model.get("battle", {}), "turn": _turn(), "placed": led})
+		"battle": model.get("battle", {}), "turn": _turn(), "placed": led,
+		"leadership": model.get("leadership")})
 	body.battle_order_requested.connect(func(id: int, key: String, fields: Dictionary) -> void:
 		battle_order_requested.emit(id, key, fields))
 	body.command_requested.connect(func(payload: Dictionary) -> void: command_requested.emit(payload))

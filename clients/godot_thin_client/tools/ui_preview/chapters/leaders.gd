@@ -1006,7 +1006,8 @@ func _city_world() -> Array:
 	for unit in units:
 		if int(unit["id"]) == companies[1]:
 			unit["lost_leader"] = true
-	Lead.wire_helpers(units, {battalion: {squads[squads.size() - 1]: "fading", squads[squads.size() - 2]: "out"}})
+	Lead.wire_helpers(units, {battalion: {squads[squads.size() - 1]: "fading", squads[squads.size() - 2]: "out",
+		squads[0]: "fading", companies[1]: "out"}})
 	return [units, leaders]
 
 func _army_screens() -> void:
@@ -1045,10 +1046,10 @@ func _guard_frames() -> void:
 	await h._save("leaders_army_squad")
 	await _squad_help(world[0], squads[1])
 	_assert_groups("a Squad")
-	h._assert_hud("groups: help is inside Leadership, Station… and Show on the map inside Location",
+	h._assert_hud("groups: help is inside Leadership, Garrison and Show on the map inside Location",
 		_inside(V.BLOCK_NAME, V.HELPERS_NAME) and _inside(V.HQ_BLOCK_NAME, HudArmyVocab.STATION_BUTTON_NAME)
 		and _inside(V.HQ_BLOCK_NAME, V.SWAP_NAME))
-	_assert_place("Stationed at Pinewold")
+	_assert_place("Garrisoned at Pinewold")
 	await _empty_squad(world, squads[1])
 	await _unit_leader_details(squads[1])
 	_oob().select_unit(platoon)
@@ -1144,6 +1145,12 @@ func _column_at_player_height(units: Array) -> void:
 	print("leaders: %d units below, Leadership %d px, Soldiers ends %d, column ends %d, window %s" % [most_units,
 		int(leadership.size.y), int(soldiers.get_global_rect().end.y), int(scroll.get_global_rect().end.y),
 		str(h.get_window().size)])
+	var strip: Rect2 = h._hud.stage().strip().get_global_rect()
+	var card: Rect2 = _oob().view_node().card().get_global_rect()
+	h._assert_hud("3840x1050: the stage strip is as wide as the card and sits over it (strip %s, card %s)" % [strip, card],
+		h._hud.stage().stage_rect().size.x > HudStageVocab.STRIP_MAX_WIDTH
+		and is_equal_approx(strip.size.x, HudStageVocab.STRIP_MAX_WIDTH) and absf(card.size.x - strip.size.x) <= 1.0
+		and absf(strip.position.x - card.position.x) <= 1.0)
 	await h._save("leaders_army_headquarters_1050")
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
 	await h._ensure_canvas()
@@ -1195,6 +1202,60 @@ func Main_line(payload: Dictionary) -> String:
 		return String(MAIN_SCRIPT.format_unit_order(payload).get("line", ""))
 	return String(MAIN_SCRIPT.format_leader_command(payload).get("line", ""))
 
+func _orders_line(unit: Dictionary, own: bool, from: int) -> String:
+	unit["own_orders"] = own
+	unit["orders_from"] = from
+	_oob().select_unit(int(unit["id"]))
+	_oob().select_tab(HudArmyVocab.TAB_ORDERS)
+	await _settle_twice()
+	var line := _find_named("OrdersSource") as Label
+	return line.text if line != null else ""
+
+## Whose orders a unit goes by, on the Orders tab.
+func _orders_givers(units: Array, battalion: int) -> void:
+	var by_id := ArmyTree.index(units)
+	var root := int(units[0]["id"])
+	var names := func(id: int) -> String: return String((by_id[id] as Dictionary)["leader"])
+	var top: Dictionary = by_id[battalion]
+	h._assert_hud("orders: the people's orders are given by the guard's leader",
+		await _orders_line(top, false, root) == HudArmyVocab.ORDERS_OF_FORMAT % names.call(battalion)
+		and _find_named("OrdersFace") != null)
+	var company: Dictionary = by_id[Lead.ids_at(units, 2)[0]]
+	h._assert_hud("orders: a unit that follows names the leader above, not its own",
+		await _orders_line(company, false, battalion) == HudArmyVocab.ORDERS_OF_FORMAT % names.call(battalion))
+	await h._save("leaders_army_orders")
+	h._assert_hud("orders: a unit with its own names its own leader",
+		await _orders_line(company, true, int(company["id"])) == HudArmyVocab.ORDERS_OF_FORMAT % names.call(int(company["id"])))
+	var bare: Dictionary = by_id[Lead.ids_at(units, 2)[1]]
+	h._assert_hud("orders: with no leader the unit is named beside its symbol",
+		await _orders_line(bare, true, int(bare["id"])) == HudArmyVocab.ORDERS_OF_FORMAT % _unit_name(int(bare["id"]))
+		and _find_named("OrdersFace") == null)
+	_oob().select_tab(HudArmyVocab.TAB_UNIT)
+	_oob().select_unit(battalion)
+	await _settle_twice()
+
+func _chart_range(id: int) -> String:
+	var box := _oob().view_node().find_child(HudArmyVocab.CHART_BOX_NODE_FORMAT % id, true, false)
+	var mark := box.find_child(HudArmyVocab.BOX_RANGE_MARK_NAME, true, false) as ArmyBox.RangeMark if box != null else null
+	return mark.state if mark != null else ""
+
+## The chart's range marks: none on the top headquarters, one on every unit under a leader, headquarters included.
+func _range_marks(units: Array, battalion: int) -> void:
+	var companies := Lead.ids_at(units, 2)
+	h._assert_hud("range mark: the top headquarters has none", _chart_range(battalion) == "")
+	h._assert_hud("range mark: a headquarters in range of the one above it is full",
+		_chart_range(companies[0]) == ArmyLeadership.RANGE_ALL)
+	h._assert_hud("range mark: a headquarters out of range of the one above it is empty",
+		_chart_range(companies[1]) == ArmyLeadership.RANGE_NONE)
+	var squad: Dictionary = ArmyTree.index(units)[Lead.ids_at(units, 0)[0]]
+	h._assert_hud("range mark: a Squad only some leaders reach whole is part filled",
+		ArmyLeadership.range_state(squad) == ArmyLeadership.RANGE_SOME)
+	var box := _oob().view_node().find_child(HudArmyVocab.CHART_BOX_NODE_FORMAT % companies[1], true, false) as Control
+	var chart := box.get_parent().get_parent() as Control
+	h._assert_hud("range mark: hovering the box names the leader and how far their full help goes",
+		chart._get_tooltip(chart.get_global_transform().affine_inverse() * box.get_global_rect().get_center())
+			.contains("full help within"))
+
 func _city_frames() -> void:
 	var world := _city_world()
 	await _publish_army(world[0], world[1])
@@ -1206,6 +1267,11 @@ func _city_frames() -> void:
 	h._assert_hud("army: a led headquarters shows its range and the split of its Squads",
 		_find_named(V.RANGE_NAME) != null and _texts(_oob().view_node().detail()).contains("too far"))
 	await h._save("leaders_army_city")
+	_range_marks(units, battalion)
+	await _orders_givers(units, battalion)
+	var auto_fill := _find_named(V.AUTO_FILL_NAME) as Control
+	h._assert_hud("army: Auto-fill leaders stands under the units it covers", auto_fill != null
+		and auto_fill.get_global_rect().position.y >= (_find_named(V.UNITS_BELOW_NAME) as Control).get_global_rect().end.y)
 	var range_block := _find_named(V.RANGE_NAME) as Control
 	h._assert_hud("range: titled, with its figure", _texts(range_block).begins_with("COMMAND RANGE | 9 hexes"))
 	h._assert_hud("range: the title and the split bar hover to what it means",

@@ -349,8 +349,8 @@ func _walking_boxes(armed_roster: Array) -> void:
 	h._assert_hud("walking: the Guard box reads `10 soldiers in 2 units` and `at 2 bands` (%s)" % guard_text,
 		guard_text.contains("10 soldiers in 2 units") and guard_text.contains("at 2 bands"))
 	var walking := _panel().find_child(HudTribeVocab.GUARD_WALKING_NODE, true, false) as Label
-	h._assert_hud("walking: an amber line says one unit walks to a new station (%s)" % [walking.text if walking != null else "none"],
-		walking != null and walking.text == "1 unit walking to a new station")
+	h._assert_hud("walking: an amber line says one unit walks to a new garrison (%s)" % [walking.text if walking != null else "none"],
+		walking != null and walking.text == "1 unit walking to a new garrison")
 	var texts: Array[String] = []
 	for label in _collect_meta(_panel(), HudTribeVocab.DEFENCE_SOLDIERS_META):
 		texts.append(String((label as Node).get_meta(HudTribeVocab.DEFENCE_SOLDIERS_META)))

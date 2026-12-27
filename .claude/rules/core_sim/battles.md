@@ -956,6 +956,9 @@ goal `Camp` / `Hex` / `With`, the people wanted). It opens in its home camp.
 - **Read**: the viewer's own `UnitState` rows (`snapshot/command.rs`) and the seat-gated
   `command_range` query, both off `leader_help::CommandView`, which the battle reads too.
   The query also answers `turns_away`, the walk to the asked hex, and an enemy within `exposed_tiles`.
+  A headquarters' own `helpers` rows are the leaders above it with the reach at its hex, `percent` 0:
+  help goes to soldier units, so a headquarters states only where it stands
+  (`CommandView::leaders_over`).
   `UnitState` carries `hqEnemyNear` with its distance for any enemy that near, and `hqExposed` only
   when nothing guards the headquarters.
   For a soldier unit the query answers `help_percent`: what it would fight at with the asked leader in

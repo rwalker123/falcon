@@ -512,7 +512,7 @@ pub fn apply_unit_station(
         return Err(refused(
             kind(),
             format!(
-                "{VERB}: only a guard's units are stationed, not the people's box or a war party."
+                "{VERB}: only a guard's units garrison a camp, not the people's box or a war party."
             ),
         ));
     }

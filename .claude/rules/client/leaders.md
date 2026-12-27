@@ -32,7 +32,7 @@ revision bumped whenever the rows move). Hex distance is the one geometry done h
   words are one button (`LeaderBlock.door`, `Open <name>`) that opens the leader's details; `Replace…`
   and `Send to the pool` live there.
 - **The fill strip** of a unit post defaults to **Nobody yet** (no `fill=`); a band post always fills.
-- **The sheet** has five modes: details, pick, assign, fill empty posts (one `assign_leader` per pair), and
+- **The sheet** has five modes: details, pick, assign, auto-fill (one `assign_leader` per pair), and
   where a headquarters stands (station rows ask `command_range` only while on screen).
 - **The map card** (`ArmyMapController`) is the unit's header and Unit groups, with no tabs. It draws
   the selected headquarters' range and arms **Move…**, a verb pick with its own banner title; the
@@ -66,14 +66,20 @@ follows the legal parents. The scroll returns to the top when the tab, the menu 
 - **A battle's `Order of battle →` link opens on Orders** (`OrderOfBattleController.open_orders`),
   where Hold, Regroup and Retreat are.
 
+Orders opens with whose orders the unit goes by (`ArmyLeadership.orders_giver`): the face and name of
+the leader of the unit they are set on, or that unit's symbol and name with no leader. Orders on the
+people's box are given by the guard's leader.
+
 Unit has one framed group per question, each under a small-cap title, in this order:
 
 - **LEADERSHIP**: the leader row and its note, a soldier unit's help in battle or a headquarters'
-  command range, `Fill empty posts…`, the units below, and a soldier unit's next Military Leader.
+  command range, the units below with `Auto-fill leaders…` under them (it covers them all; beside
+  `Choose…` it reads as a second way to pick this unit's own leader), and a soldier unit's next
+  Military Leader.
 - **SOLDIERS**: the count and stepper (no `soldiers` word, the title says it), the empty unit's fill
   bar, readiness, the levy note and the count at headquarters.
-- **LOCATION**: the place in words, the headquarters' danger, a walk with `Turn back`, then Move…,
-  Station… and the map / order of battle swap in one wrapping row. **Each fact is said once in the
+- **LOCATION**: the place in words, the headquarters' danger, a walk with `Turn back`, then Move,
+  Garrison and the map / order of battle swap as icon buttons in one row, each named by its hover. **Each fact is said once in the
   column**: a unit that is itself out reads where it is bound and the food it carries
   (`UnitDetailView.supply_row`), which the Orders tab then leaves out (`placed`); its status shows
   only for how many Squads are out; and `N people at this headquarters` shows only when it differs
@@ -88,6 +94,11 @@ their soldiers and status stand untitled.
   title line. A helper row is the unit's symbol, two lines and its percent, with no bar: your own
   reads name over `Leads this <level>`; another unit's reads `name · N hexes away` (with
   `, out of range`, in the warning colour) over `Leads <unit>`. The row selects that unit.
+- **The range mark** (`ArmyBox.RangeMark`, left of the portrait on a chart box): three signal bars on
+  every unit with a leader above it, headquarters included. All lit = every leader above gives all
+  their help where it stands, some lit = only some do, amber outlines = none does
+  (`ArmyLeadership.range_state`, the same test as the out-of-range problem). A headquarters' `helpers`
+  rows are the leaders above it at percent 0. The box's tooltip has a line per leader above.
 - **Command range** (a led headquarters): title line, medium, split bar and key.
 - **Tooltips** sit on the block and on each row button. A tooltip is looked up from the hovered
   control upward and stops at a `MOUSE_FILTER_STOP` one, so anything drawn inside a block (a `Panel`

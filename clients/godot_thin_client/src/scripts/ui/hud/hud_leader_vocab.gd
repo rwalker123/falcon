@@ -280,7 +280,7 @@ const SEND_TO_POOL := "Send to the pool"
 const CAP_LEADERSHIP := "LEADERSHIP"
 const CAP_SOLDIERS := "SOLDIERS"
 const CAP_LOCATION := "LOCATION"
-const STATIONED_FORMAT := "Stationed at %s"
+const STATIONED_FORMAT := "Garrisoned at %s"
 const HQ_AT_FORMAT := "Headquarters at %s"
 const HQ_WITH_FORMAT := "Headquarters with %s"
 const HQ_IN_FIELD := "Headquarters in the field"
@@ -299,7 +299,10 @@ const EXPOSED_HERE_FORMAT := "The enemy stands here, and no %s guards it"
 const HEX_WORD := "hex"
 const HEXES_WORD := "hexes"
 const MOVE_BUTTON_TEXT := "Move…"
-const STATION_BUTTON_TEXT := "Station…"
+const MOVE_BUTTON_TOOLTIP := "Move: stand on any dry hex"
+const MOVE_MARK := "move"
+const LOCATION_ICON_SIZE := 24
+const LOCATION_BUTTON_SIZE := Vector2(40.0, 36.0)
 const CAP_COMMAND_RANGE := "COMMAND RANGE"
 const RANGE_TIP := "Units within this range get all of their leader’s help"
 const SPLIT_PREFIX_FORMAT := "%s: %s"
@@ -316,13 +319,15 @@ const HELPER_AWAY_FORMAT := "%s away"
 const HELPER_OWN_TIP_FORMAT := "Grows as %s gains experience"
 const HELPER_OTHER_TIP_FORMAT := "Grows as %s gains experience.\nFull within %s of their headquarters, less further out."
 const SAME_HEX := "same hex"
+## A chart box's tooltip line per leader above it: name, how far, their command range.
+const RANGE_LINE_FORMAT := "%s · %s · full help within %s"
 const HELPER_OUT := ", out of range"
 const HEADQUARTERS_NAME_FORMAT := "%s headquarters"
 const HEADQUARTERS_WORD := "headquarters"
 const AT_HEADQUARTERS_FORMAT := "%d at headquarters"
 const SHOW_ON_MAP := "Show on the map"
 const SHOW_ORDER_OF_BATTLE := "Order of battle"
-const FILL_EMPTY_BUTTON := "Fill empty posts…"
+const AUTO_FILL_BUTTON := "Auto-fill leaders…"
 const BANK_TIP_UNIT := "Earned by this unit’s battles, won or lost"
 const BANK_HEAD_UNIT := "NEXT MILITARY LEADER"
 
@@ -372,7 +377,7 @@ const FOOT_BATTLE_FORMAT := "+%d%% in battle."
 const FOOT_RANGE_FORMAT := "Command range %s: %s in range."
 const FOOT_ALL_FORMAT := "all %s"
 const FOOT_SOME_FORMAT := "%d of %s"
-const FILL_DIALOG_TITLE_FORMAT := "Fill empty posts in %s"
+const FILL_DIALOG_TITLE_FORMAT := "Auto-fill leaders in %s"
 const FILL_DIALOG_SUB := "Your most experienced free Military Leaders, headquarters first"
 const FILL_DIALOG_CAP := "LEADERS TO PLACE"
 const FILL_LEFT_ONE := "1 post stays empty."
@@ -397,7 +402,7 @@ const STATION_IN_RANGE_FORMAT := "%d of %s in range"
 const STATION_HQ_RANGE_FORMAT := "In range of %d of %d headquarters"
 const STATION_STAY_FORMAT := "Its %s stay where they are."
 const STATION_PICK := "Pick a camp."
-const STATION_GO_FORMAT := "Station at %s"
+const STATION_GO_FORMAT := "Garrison at %s"
 const STATION_WITH_GO_FORMAT := "Stand with %s"
 const STATION_GO_NONE := "Pick a camp"
 
@@ -440,7 +445,7 @@ const CHOOSE_UNIT_NAME := "UnitLeaderChoose"
 const MOVE_NAME := "HqMove"
 const STATION_NAME := "HqStation"
 const SWAP_NAME := "ArmySwap"
-const FILL_EMPTY_NAME := "FillEmptyPosts"
+const AUTO_FILL_NAME := "AutoFillLeaders"
 const BLOCK_NAME := "UnitLeaderBlock"
 const HQ_BLOCK_NAME := "HqBlock"
 const RANGE_NAME := "CommandRange"
@@ -467,6 +472,12 @@ static func counted(count: int, word: String) -> String:
 
 static func hexes(count: int) -> String:
 	return "%d %s" % [count, HEX_WORD if count == 1 else HEXES_WORD]
+
+## How far `to` is from `from` in words, by the map's own distance (`Callable(from, to) -> int`).
+static func away(from: Vector2i, to: Vector2i, distance: Callable) -> String:
+	if from == to or not distance.is_valid():
+		return SAME_HEX
+	return HELPER_AWAY_FORMAT % hexes(int(distance.call(from, to)))
 
 static func takes_over(leader_name: String, count: int) -> String:
 	return TAKES_OVER_ONE % leader_name if count == 1 else TAKES_OVER_FORMAT % [leader_name, count]

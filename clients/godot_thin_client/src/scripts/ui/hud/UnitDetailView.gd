@@ -28,8 +28,9 @@ var _item_names: Dictionary = {}
 var _battle: Dictionary = {}
 ## The Unit tab has a Location card, which says where the unit is and what food it carries.
 var _placed := false
+var _leadership: LeaderController = null
 
-## `model`: `units`, `unit` (the selected one), `tab`, `item_names`, `placed`.
+## `model`: `units`, `unit` (the selected one), `tab`, `item_names`, `placed`, `leadership`.
 func build(model: Dictionary) -> void:
 	_units = model.get("units", [])
 	_by_id = ArmyTree.index(_units)
@@ -37,6 +38,7 @@ func build(model: Dictionary) -> void:
 	_item_names = model.get("item_names", {})
 	_battle = model.get("battle", {})
 	_placed = bool(model.get("placed", false))
+	_leadership = model.get("leadership")
 	name = "UnitDetail"
 	add_theme_constant_override("separation", HudArmyVocab.SECTION_SEPARATION)
 	if String(model.get("tab", HudArmyVocab.TAB_ORDERS)) == HudArmyVocab.TAB_EQUIPMENT:
@@ -106,17 +108,7 @@ func _build_orders() -> void:
 		add_child(_build_battle_block())
 	var parent_id := int(_unit.get(HudArmyVocab.UNIT_PARENT_KEY, HudArmyVocab.NO_UNIT))
 	var own := bool(_unit.get(HudArmyVocab.UNIT_OWN_ORDERS_KEY, false))
-	var source_line := HudArmyVocab.ORDERS_OWN_LINE
-	if not own:
-		var from: Dictionary = _by_id.get(int(_unit.get(HudArmyVocab.UNIT_ORDERS_FROM_KEY, 0)), {})
-		source_line = HudArmyVocab.ORDERS_FOLLOWS_FORMAT % String(from.get(HudArmyVocab.UNIT_NAME_KEY, ""))
-	# Following a leader is the normal case, not a warning: both read in plain dim ink.
-	var source_row := _row()
-	source_row.name = "OrdersSourceRow"
-	var source := _label(source_line, HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
-	source.name = "OrdersSource"
-	source.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	source_row.add_child(source)
+	var source_row := _build_orders_source()
 	if parent_id != HudArmyVocab.NO_UNIT and own and _by_id.has(parent_id):
 		var parent_name := String((_by_id[parent_id] as Dictionary).get(HudArmyVocab.UNIT_NAME_KEY, ""))
 		var follow := _button(HudArmyVocab.ORDERS_FOLLOW_FORMAT % parent_name, "ghost",
@@ -159,6 +151,33 @@ func _build_orders() -> void:
 				_orders({HudArmyVocab.PAYLOAD_PURSUE: on})
 				_keep_group_in_step({BattleController.FIELD_PURSUE: on})})
 	add_child(_switch_block("PursueRow", HudArmyVocab.ORDERS_PURSUE_KEY, pursue_specs))
+
+## Whose orders these are: the leader's face and name, or with no leader the symbol and name of the unit they are set on.
+func _build_orders_source() -> HBoxContainer:
+	var given := ArmyLeadership.orders_giver(_units, _unit)
+	var from: Dictionary = given["unit"]
+	var from_name := String(from.get(HudArmyVocab.UNIT_NAME_KEY, ""))
+	var leader: Dictionary = _leadership.leader_row(int(given["leader_id"])) if _leadership != null else {}
+	var row := _row()
+	row.name = "OrdersSourceRow"
+	row.tooltip_text = HudArmyVocab.ORDERS_SET_ON_FORMAT % from_name
+	if leader.is_empty():
+		var symbol := ArmySymbol.make(from)
+		symbol.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(symbol)
+	else:
+		var portrait := ArmyLeaderCards.face(_leadership, leader, HudArmyVocab.ORDERS_FACE_SIZE)
+		portrait.name = "OrdersFace"
+		row.add_child(portrait)
+	var giver := from_name if leader.is_empty() else String(leader[HudLeaderVocab.KEY_NAME])
+	var line := _label(HudArmyVocab.ORDERS_OF_FORMAT % giver, HudStyle.INK, HudBattleVocab.CARD_ROW_FONT_SIZE)
+	line.name = "OrdersSource"
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.clip_text = true
+	line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	row.add_child(line)
+	return row
 
 ## The unit's live battle group, `{}` when it is in no fight (or is not shown one).
 func _live_group() -> Dictionary:
@@ -328,8 +347,16 @@ func _add_equipment_row(grid: GridContainer, row: Dictionary, editable: bool) ->
 	var has := int(row.get(HudArmyVocab.ITEM_HAS_KEY, 0))
 	var short := maxi(requested - has, 0)
 	var name_label := _label(_item_label(item), HudStyle.INK, HudBattleVocab.CARD_ROW_FONT_SIZE)
-	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_child(name_label)
+	name_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var name_cell := _row()
+	name_cell.name = "Item_" + item
+	name_cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# The same good -> art lookup the Production screen reads; a good with no art keeps its name alone.
+	var art := ProductionWidgets.icon_for(item)
+	if art != null:
+		name_cell.add_child(HudWidgets.build_marker_icon(art, "", HudArmyVocab.EQUIP_ICON_SIZE, HudBattleVocab.CARD_ROW_FONT_SIZE))
+	name_cell.add_child(name_label)
+	grid.add_child(name_cell)
 	if editable:
 		var cell := HBoxContainer.new()
 		cell.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)

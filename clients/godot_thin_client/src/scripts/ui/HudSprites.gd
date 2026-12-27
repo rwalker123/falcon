@@ -89,6 +89,9 @@ const SPRITE_PATHS := {
 	"let_go": SPRITE_DIR + "let_go.png",
 	"equipment": SPRITE_DIR + "equipment.png",
 	"granary": SPRITE_DIR + "granary.png",
+	"garrison": SPRITE_DIR + "garrison.png",
+	"map": SPRITE_DIR + "map.png",
+	"order_of_battle": SPRITE_DIR + "order_of_battle.png",
 	# Not in `hud/`: the Orders tab wears the shared flag symbol, so this entry carries its full path.
 	"orders_tab": "res://assets/icons/symbols/flag.png",
 	# The city page's tab: the city settlement stage's art.

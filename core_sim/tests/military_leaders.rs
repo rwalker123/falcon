@@ -46,6 +46,8 @@ const SOLDIERS: u32 = 10;
 /// The people of a level-1 headquarters.
 const HQ_PEOPLE: u32 = 2;
 const HOME_WORKERS: f32 = 80.0;
+/// The guard size with a headquarters both at its top and under it.
+const TWO_HEADQUARTERS_LEVEL: u8 = 2;
 const FOOD_PER_WORKER: f32 = 40.0;
 /// Hexes east of the home camp the kin camp is moved to.
 const KIN_DISTANCE: u32 = 3;
@@ -624,6 +626,62 @@ fn help_from_headquarters_is_whole_in_range_fading_past_it_and_gone_at_twice() {
     let half = helped(&mut rig, range + range / 2);
     assert!(half > 0.0 && half < whole, "{half} {whole}");
     assert_eq!(helped(&mut rig, range * 2), 0.0);
+}
+
+#[test]
+fn a_headquarters_states_the_reach_of_every_leader_above_it_and_the_top_one_states_none() {
+    let mut rig = squad_rig();
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .learned
+        .insert(PLAYER, TWO_HEADQUARTERS_LEVEL);
+    sync_order_of_battle_world(&mut rig.app.world);
+    set_soldiers(&mut rig.app.world, rig.home_entity, HOME_WORKERS as u32);
+    let guard = rig.guard;
+    let middle = oob(&rig)
+        .units
+        .values()
+        .find(|unit| unit.parent == Some(guard))
+        .map(|unit| unit.id)
+        .expect("the headquarters under the guard");
+    let leader = mint(&mut rig.app, PLAYER, SEASONED);
+    assign(&mut rig, leader, guard).unwrap();
+    let config = CommandConfig::builtin();
+    let range = view_of_world(&rig.app.world, &config)
+        .unwrap()
+        .range_of(guard, registry(&rig).get(leader));
+    let at = rig.at;
+    let stated = |rig: &mut Rig, hexes: u32| -> Vec<(u64, u64, f32, String)> {
+        rig.app
+            .world
+            .resource_mut::<OrderOfBattle>()
+            .units
+            .get_mut(&guard)
+            .unwrap()
+            .headquarters
+            .as_mut()
+            .unwrap()
+            .tile = UVec2::new(at.x, at.y + hexes);
+        let frame = frame_for(&mut rig.app, PLAYER);
+        let rows = |id: UnitId| {
+            &frame
+                .army
+                .iter()
+                .find(|unit| unit.id == id.0)
+                .expect("the unit's row")
+                .helpers
+        };
+        assert!(rows(guard).is_empty(), "nobody is above the guard");
+        rows(middle)
+            .iter()
+            .map(|row| (row.unit, row.leader_id, row.percent, row.reach.clone()))
+            .collect()
+    };
+    let row = |reach: &str| vec![(guard.0, leader.0, 0.0, reach.to_string())];
+    assert_eq!(stated(&mut rig, 0), row("in"));
+    assert_eq!(stated(&mut rig, range + range / 2), row("fading"));
+    assert_eq!(stated(&mut rig, range * 2), row("out"));
 }
 
 #[test]

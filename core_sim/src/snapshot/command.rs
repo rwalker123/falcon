@@ -63,6 +63,16 @@ pub(crate) fn fill_command(
         let Some(headquarters) = unit.headquarters else {
             continue;
         };
+        state.helpers = view
+            .leaders_over(unit.id)
+            .into_iter()
+            .map(|(over, leader, reach)| UnitHelperState {
+                unit: over.0,
+                leader_id: leader.0,
+                percent: 0.0,
+                reach: reach.as_str().to_string(),
+            })
+            .collect();
         let at = headquarters.tile;
         state.has_headquarters = true;
         state.hq_people = view.standing.headquarters_people(oob, unit.id);

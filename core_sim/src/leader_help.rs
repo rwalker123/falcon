@@ -555,6 +555,24 @@ impl<'a> CommandView<'a> {
         out
     }
 
+    /// **Every leader above a headquarters and how much of their help gets to its hex**, nearest
+    /// first. Nobody fights at a headquarters, so this is where it stands and adds to no battle.
+    pub fn leaders_over(&self, headquarters: UnitId) -> Vec<(UnitId, LeaderId, HelpReach)> {
+        let mut out = Vec::new();
+        let mut above = self.oob.get(headquarters).and_then(|unit| unit.parent);
+        while let Some(node) = above
+            .and_then(|id| self.oob.get(id))
+            .filter(|n| n.kind != UnitKind::Root)
+        {
+            if let Some(leader) = self.leader_of(node.id) {
+                let reach = self.headquarters_reach(node.id, leader, headquarters);
+                out.push((node.id, leader.id, HelpReach::of(reach)));
+            }
+            above = node.parent;
+        }
+        out
+    }
+
     /// **What `unit` fights at above its own skill**: the help of every leader over it; a shaken
     /// unit has `shaken_penalty` off in place of its own leader's.
     pub fn lead_of(&self, unit: UnitId) -> f32 {

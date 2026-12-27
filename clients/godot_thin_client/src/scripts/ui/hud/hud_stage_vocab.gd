@@ -31,6 +31,9 @@ const KIND_QUESTION := "question"
 
 # ---- the strip -----------------------------------------------------------------------------------------
 const STRIP_HEIGHT := 34.0
+## The strip is centred over the surfaces and never wider than the widest of them, so `Back` stays near the panel on an
+## ultrawide window. One width for every surface: the tabs do not jump when another is brought forward.
+const STRIP_MAX_WIDTH := HudArmyVocab.VIEW_MAX_WIDTH
 ## The gap between the strip and the room the surfaces are centred in.
 const STRIP_GAP := 8.0
 const STRIP_PAD_X := 10

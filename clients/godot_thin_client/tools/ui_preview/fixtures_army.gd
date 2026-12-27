@@ -21,7 +21,7 @@ const SQUAD_FIRST := 10
 const SQUADS := 6
 ## A fixture soldier is worth this much Strength (a spear-armed soldier against a bare-handed person).
 const STRENGTH_PER_SOLDIER := 3
-const SPEARS := "spear"
+const SPEARS := "spears"
 const CLUBS := "club"
 const KIND_SQUAD := "squad"
 const KIND_UNIT := "unit"

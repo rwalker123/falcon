@@ -96,15 +96,16 @@ static func post(units: Array, leaders: Array, unit_id: int, experience: float, 
 		row["leader"] = name
 	return id
 
-## Give every Squad its helper rows from the led units above it (nearest first) and its percent; a Squad in `far`
-## is outside the given unit's full help.
+## Give every Squad its helper rows from the led units above it (nearest first) and its percent, and every
+## headquarters the leaders above it at percent 0; a unit in `far` is outside the given unit's full help.
 static func wire_helpers(units: Array, far: Dictionary = {}) -> void:
 	for unit in units:
-		if unit["kind"] == "root" or int(unit["level"]) != 0:
+		if unit["kind"] == "root":
 			continue
+		var fights := int(unit["level"]) == 0
 		var helpers: Array = []
 		var total := 0.0
-		var cursor: Dictionary = unit
+		var cursor: Dictionary = unit if fights else _find(units, int(unit["parent"]))
 		while not cursor.is_empty() and cursor["kind"] != "root":
 			if int(cursor["leader_id"]) != 0:
 				var reach := "in"
@@ -113,6 +114,7 @@ static func wire_helpers(units: Array, far: Dictionary = {}) -> void:
 				if states.has(int(unit["id"])):
 					reach = String(states[int(unit["id"])])
 					percent = percent * 0.5 if reach == "fading" else 0.0
+				percent = percent if fights else 0.0
 				helpers.append({"unit": int(cursor["id"]), "leader_id": int(cursor["leader_id"]), "percent": percent,
 					"reach": reach})
 				total += percent

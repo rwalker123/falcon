@@ -5,17 +5,17 @@ extends RefCounted
 ## Line 1 is the unit's symbol with its level mark, its name (ellipsis) and a small leader disc (the portrait, or a
 ## dashed ring with no leader); line 2 is the soldier fill bar (`SoldierFillBar`), a READY dot when anything in it is marching and an amber ⚠ when
 ## anything in it has a problem. No place name is drawn: a unit NOT where its parent is gets one small mark right after its name
-## (the station anchor, or an amber → while it walks; `ArmyStation.mark_of`), its tooltip saying where. A unit IN A BATTLE keeps today's troop bar and morale / tired readout as extra lines.
+## (the garrison palisade, or an amber → while it walks; `ArmyStation.mark_of`), its tooltip saying where. A unit IN A BATTLE keeps today's troop bar and morale / tired readout as extra lines.
 ## The box takes no input: the chart hit-tests clicks itself so a drag that starts on a box still pans.
 
 ## `unit` an `army` row; `selected` draws the 2px SIGNAL border; `marching` / `problem` say what is under it; `where` is
 ## `ArmyStation.mark_of`'s answer (`{kind, tip}`). `help_badge` is the arrival chip of a send mode (`ArmySendPick.badge_of`).
 ## `send` is `{}` outside a send mode, else `{tick, dim, color}`: `tick` is `ArmySendPick.ALL` / `SOME` / `NONE` or "" (a box
 ## that cannot be ticked draws no square), `dim` fades the contents of a box that cannot go, and `color` is the mode's ink
-## for the square and the outline of a ticked box.
+## for the square and the outline of a ticked box. `range_state` is `ArmyLeadership.range_state`'s answer, "" = no mark.
 static func build(unit: Dictionary, size: Vector2, selected: bool, marching: bool, problem: bool,
 		current_turn: int, place_mark: Dictionary = {}, help_badge: Dictionary = {}, send: Dictionary = {},
-		led: Dictionary = {}) -> PanelContainer:
+		led: Dictionary = {}, range_state: String = "") -> PanelContainer:
 	var id := ArmyTree.id_of(unit)
 	var mustering := MusterBook.status_text(unit)
 	var box := PanelContainer.new()
@@ -101,6 +101,14 @@ static func build(unit: Dictionary, size: Vector2, selected: bool, marching: boo
 	var place := _place_mark(place_mark)
 	if place != null:
 		head.add_child(place)
+	if range_state != "":
+		var bars := RangeMark.new()
+		bars.name = HudArmyVocab.BOX_RANGE_MARK_NAME
+		bars.state = range_state
+		bars.custom_minimum_size = Vector2(HudArmyVocab.BOX_RANGE_MARK_SIZE, HudArmyVocab.BOX_RANGE_MARK_SIZE)
+		bars.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		head.add_child(bars)
 	var disc: Control
 	if led.is_empty():
 		disc = InitialsDisc.make(String(unit.get(HudArmyVocab.UNIT_LEADER_KEY, "")), HudArmyVocab.BOX_DISC_SIZE, true)
@@ -200,7 +208,7 @@ static func _help_badge(badge: Dictionary) -> Control:
 	return chip
 
 ## The tooltip on a box: `name · size · led by <leader>` or `… · no leader`.
-## The small mark after the name: the station anchor (dim) or the amber walking arrow, `null` when the unit is where its parent is.
+## The small mark after the name: the garrison palisade or the amber walking arrow, `null` when the unit is where its parent is.
 static func _place_mark(model: Dictionary) -> Control:
 	var kind := String(model.get("kind", ArmyStation.KIND_NONE))
 	if kind == ArmyStation.KIND_NONE:
@@ -215,12 +223,11 @@ static func _place_mark(model: Dictionary) -> Control:
 		arrow.add_theme_color_override("font_color", HudStyle.WARN)
 		mark = arrow
 	else:
-		var anchor := TextureRect.new()
-		anchor.texture = HudSprites.for_mark(HudArmyVocab.MARK_STATION)
-		anchor.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		anchor.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		anchor.modulate = HudStyle.INK_DIM
-		mark = anchor
+		var palisade := TextureRect.new()
+		palisade.texture = HudSprites.for_mark(HudArmyVocab.MARK_GARRISON)
+		palisade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		palisade.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		mark = palisade
 	mark.name = HudArmyVocab.BOX_PLACE_MARK_NAME
 	mark.custom_minimum_size = size
 	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -276,6 +283,26 @@ class SendTick extends Control:
 			Vector2(square.position.x + side * 0.42, square.end.y - inset),
 			Vector2(square.end.x - inset, square.position.y + inset)])
 		draw_polyline(check, HudStyle.GROUND, HudArmyVocab.SEND_TICK_STROKE)
+
+## The range mark: three signal bars, all lit when every leader above gives all their help here, some lit when some do,
+## none lit and amber when none does.
+class RangeMark extends Control:
+	var state: String = ArmyLeadership.RANGE_ALL
+
+	func _draw() -> void:
+		var bars := HudArmyVocab.BOX_RANGE_MARK_BARS
+		var lit := int(HudArmyVocab.BOX_RANGE_MARK_LIT[state])
+		var tint := HudStyle.WARN if lit == 0 else HudStyle.HEALTHY
+		var gap := HudArmyVocab.BOX_RANGE_MARK_GAP
+		var width := (size.x - gap * float(bars - 1)) / float(bars)
+		for index in range(bars):
+			var tall := size.y * float(index + 1) / float(bars)
+			var bar := Rect2(Vector2(float(index) * (width + gap), size.y - tall), Vector2(width, tall))
+			if index < lit:
+				draw_rect(bar, tint)
+			else:
+				var line := HudArmyVocab.BOX_RANGE_MARK_OUTLINE
+				draw_rect(bar.grow(-line * 0.5), tint if lit == 0 else HudStyle.INK_DIM, false, line)
 
 ## The READY dot: a unit with anything marching.
 class Dot extends Control:

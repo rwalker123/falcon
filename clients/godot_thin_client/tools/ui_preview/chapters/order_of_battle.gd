@@ -415,7 +415,7 @@ func _at_home_names_the_band(oob) -> void:
 	oob.open_view(ArmyFx.HOME)
 	await h._settle()
 	var place := oob.view_node().find_child(HudArmyVocab.STATION_AT_NAME, true, false) as Label
-	h._assert_hud("at home: the detail column's place reads 'Stationed at <its band>' (%s)" % (place.text if place != null else "none"),
+	h._assert_hud("at home: the detail column's place reads 'Garrisoned at <its band>' (%s)" % (place.text if place != null else "none"),
 		place != null and place.text == HudLeaderVocab.STATIONED_FORMAT % HOME_BAND_NAME)
 	await h._save("oob_view_at_band")
 	oob.close()
@@ -510,6 +510,9 @@ func _unit_header(oob) -> void:
 	await h._save("oob_unit_orders")
 	oob.select_tab(HudArmyVocab.TAB_EQUIPMENT)
 	await h._settle()
+	var item := view.find_child("Item_" + ArmyFx.SPEARS, true, false)
+	h._assert_hud("oob equipment: an item wears its icon before its name",
+		item != null and item.get_child_count() == 2 and item.get_child(0) is TextureRect)
 	await h._save("oob_unit_equipment")
 	oob.select_tab(HudArmyVocab.TAB_UNIT)
 	oob.open_view(4)

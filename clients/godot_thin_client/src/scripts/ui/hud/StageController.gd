@@ -116,11 +116,12 @@ func refit_room() -> void:
 	if _root == null:
 		return
 	var rect := stage_rect()
-	_strip.position = rect.position
+	var strip_width := minf(rect.size.x, HudStageVocab.STRIP_MAX_WIDTH)
+	_strip.position = rect.position + Vector2(floorf((rect.size.x - strip_width) * 0.5), 0.0)
 	# The minimum FIRST: a Control's size is clamped to its current minimum, so a stage that narrowed would
 	# keep the strip at the old, wider minimum if the size were assigned before it.
-	_strip.custom_minimum_size = Vector2(rect.size.x, HudStageVocab.STRIP_HEIGHT)
-	_strip.size = Vector2(rect.size.x, HudStageVocab.STRIP_HEIGHT)
+	_strip.custom_minimum_size = Vector2(strip_width, HudStageVocab.STRIP_HEIGHT)
+	_strip.size = Vector2(strip_width, HudStageVocab.STRIP_HEIGHT)
 	var top := HudStageVocab.STRIP_HEIGHT + HudStageVocab.STRIP_GAP
 	_region.position = rect.position + Vector2(0.0, top)
 	_region.size = Vector2(rect.size.x, maxf(rect.size.y - top, 0.0))

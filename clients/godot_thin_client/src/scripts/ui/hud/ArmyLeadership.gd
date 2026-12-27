@@ -9,6 +9,10 @@ const V := preload("res://src/scripts/ui/hud/hud_leader_vocab.gd")
 const REACH_IN := "in"
 const REACH_FADING := "fading"
 const REACH_OUT := "out"
+## A box's range mark (`range_state`): every leader above gives all their help here, some do, none does.
+const RANGE_ALL := "all"
+const RANGE_SOME := "some"
+const RANGE_NONE := "none"
 const GOAL_CAMP := "camp"
 const PROBLEM_UNIT := "unit"
 const PROBLEM_TYPE := "type"
@@ -61,6 +65,28 @@ static func is_fixed(units: Array, unit: Dictionary) -> bool:
 static func soldiers_under(units: Array, id: int) -> Array:
 	return ArmyTree.squads_under(units, id)
 
+## The `helpers` rows of the leaders above `unit`, its own left out, nearest first.
+static func rows_above(unit: Dictionary) -> Array:
+	return (unit.get("helpers", []) as Array).filter(func(row):
+		return int(row.get("unit", HudArmyVocab.NO_UNIT)) != ArmyTree.id_of(unit))
+
+## How many of the leaders above `unit` give all their help where it stands (`RANGE_*`), `""` with nobody above it.
+static func range_state(unit: Dictionary) -> String:
+	var above := rows_above(unit)
+	if above.is_empty():
+		return ""
+	var whole := above.filter(func(row): return String(row.get("reach", "")) == REACH_IN).size()
+	if whole == above.size():
+		return RANGE_ALL
+	return RANGE_SOME if whole > 0 else RANGE_NONE
+
+## The reach the headquarters of `hq_id` has to `unit`, a soldier unit or another headquarters; `""` = not above it.
+static func reach_to(unit: Dictionary, hq_id: int) -> String:
+	for row in rows_above(unit):
+		if int(row.get("unit", HudArmyVocab.NO_UNIT)) == hq_id:
+			return String(row.get("reach", REACH_OUT))
+	return ""
+
 ## `{soldier unit id: reach}` of the help the headquarters of `hq_id` gives, off the units' own `helpers` rows.
 static func reach_under(units: Array, hq_id: int) -> Dictionary:
 	var out := {}
@@ -81,14 +107,21 @@ static func split(reach: Dictionary) -> Dictionary:
 static func is_out_of_range(unit: Dictionary) -> bool:
 	if not ArmyTree.holds_soldiers(unit) or is_marching(unit):
 		return false
-	var above := false
-	for helper in unit.get("helpers", []):
-		if int(helper.get("unit", HudArmyVocab.NO_UNIT)) == ArmyTree.id_of(unit):
-			continue
-		above = true
-		if String(helper.get("reach", "")) == REACH_IN:
-			return false
-	return above
+	return range_state(unit) == RANGE_NONE
+
+## Whose orders `unit` goes by: `{unit, leader_id}`, the unit they are set on and who leads it. Orders set on the
+## people's box have no leader there, so the leader of the guard they reach first passes them on.
+static func orders_giver(units: Array, unit: Dictionary) -> Dictionary:
+	var by_id := ArmyTree.index(units)
+	var source := unit
+	if not bool(unit.get(HudArmyVocab.UNIT_OWN_ORDERS_KEY, false)):
+		source = by_id.get(int(unit.get(HudArmyVocab.UNIT_ORDERS_FROM_KEY, HudArmyVocab.NO_UNIT)), unit)
+	var giver := leader_id(source)
+	if ArmyTree.is_root(source):
+		for above in ArmyTree.chain_above(by_id, ArmyTree.id_of(unit)) + [unit]:
+			if ArmyTree.kind_of(above) == HudArmyVocab.KIND_GUARD:
+				giver = leader_id(above)
+	return {"unit": source, "leader_id": giver}
 
 static func is_top_headquarters(unit: Dictionary) -> bool:
 	return ArmyTree.kind_of(unit) == HudArmyVocab.KIND_GUARD and has_hq(unit)
