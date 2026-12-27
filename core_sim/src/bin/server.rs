@@ -5843,7 +5843,9 @@ fn launch_trade_party(
     let band_durable_id = outfit.band.id;
     // An envoy's launch line says what it is going to propose, not a cargo it does not carry.
     let envoy_errand = match &terms {
-        core_sim::ShipmentTerms::Envoy { errand, .. } => Some(errand.describe()),
+        core_sim::ShipmentTerms::Envoy { errand, .. } => {
+            Some(errand.describe(&core_sim::HerdNames::of(&app.world)))
+        }
         _ => None,
     };
     let mission = ExpeditionMission::Trade {

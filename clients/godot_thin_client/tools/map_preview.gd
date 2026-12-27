@@ -3248,7 +3248,7 @@ func _places_view(picked: Vector2i) -> Dictionary:
 		var at: Vector2i = PLACES_STATES_AT[state]
 		places.append({"x": at.x, "y": at.y, "state": state})
 	return {"active": true, "us": PLACES_US, "people": PLACES_THEM, "places": places, "picked": picked,
-		"lit": [Vector2i(2, 12)], "worked": [PLACES_WORKED_AT]}
+		"worked": [PLACES_WORKED_AT]}
 
 
 ## The pixel of a hex's centre in the captured image. The map draws in the stretched viewport's units, and the capture
@@ -3268,6 +3268,9 @@ func _places_near(a: Color, b: Color) -> bool:
 		and absf(a.b - b.b) <= PLACES_COLOUR_TOLERANCE
 
 
+const PLACES_BAND_AT := Vector2i(2, 12)
+
+
 func _places_view_states() -> void:
 	_map.set_process_unhandled_input(false)
 	_display_snapshot(_places_flat_snapshot(PLACES_NEAR_W, PLACES_NEAR_H))
@@ -3284,6 +3287,8 @@ func _places_view_states() -> void:
 	for state in PLACES_STATES_AT:
 		var at: Vector2i = PLACES_STATES_AT[state]
 		_places_ok(layer.state_at(at) == state and layer.is_lit(at), "places: %s hex wears its state and is unshaded" % state)
+	_places_ok(not layer.is_lit(PLACES_BAND_AT) and not layer.is_lit(PLACES_UNLIT_AT),
+		"places: a hex with no place on it is shaded, a band's own hex included")
 	_places_ok(layer.glows() and layer.is_processing(), "places: the answer hex glows on the layer's own process, not the map's")
 	var shade := layer.shade_material()
 	_places_ok(is_equal_approx(float(shade.get_shader_parameter("radius")), _map.last_hex_radius)
@@ -3327,7 +3332,7 @@ func _places_view_states() -> void:
 	var seam_places: Array = [{"x": PLACES_SEAM_RIGHT.x, "y": PLACES_SEAM_RIGHT.y, "state": "answer"},
 		{"x": PLACES_SEAM_LEFT.x, "y": PLACES_SEAM_LEFT.y, "state": "none"}]
 	_map.set_places_view({"active": true, "us": PLACES_US, "people": PLACES_THEM, "places": seam_places,
-		"picked": Vector2i(-1, -1), "lit": [], "worked": []})
+		"picked": Vector2i(-1, -1), "worked": []})
 	_map.focus_on_tile(PLACES_SEAM_LEFT.x, PLACES_SEAM_LEFT.y)
 	await _settle()
 	var seam: Image = await _capture()
@@ -3353,7 +3358,7 @@ func _places_view_states() -> void:
 	for i in 60:
 		far_places.append({"x": (11 + i * 7) % PLACES_FAR_W, "y": 6 + (i * 13) % (PLACES_FAR_H - 12), "state": "none" if i % 5 else "answer"})
 	_map.set_places_view({"active": true, "us": PLACES_US, "people": PLACES_THEM, "places": far_places,
-		"picked": Vector2i(-1, -1), "lit": [], "worked": []})
+		"picked": Vector2i(-1, -1), "worked": []})
 	await _settle()
 	_places_ok(_map.places_view_active() and _map.last_hex_radius < PLACES_FAR_RADIUS_CEILING,
 		"places: far zoom, the hexes are %.1f px and the view still draws" % _map.last_hex_radius)

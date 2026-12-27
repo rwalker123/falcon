@@ -279,7 +279,7 @@ pub(crate) fn warn_source_to_dict(source: Option<fb::WarnSourceState<'_>>) -> Va
 /// The warn-off section (docs/plan_warn_off.md, #844): `{hostilities: [{other_faction, since_turn,
 /// last_attack_turn, started_by, war_leader}], refused_demands: [{demander, refuser, source, turn}],
 /// leave_promises: [{promiser, to, source, turn}], stay_contracts: [{id, payer, demander, source, goods,
-/// turns, state, ends_turn}], foreign_workings: [{source, x, y, faction, band, ours_too}], held_sources: [{holder,
+/// turns, state, ends_turn}], foreign_workings: [{source, x, y, faction, band, ours_too}], on_the_way: [{from, to, kind, source, party}], held_sources: [{holder,
 /// against, source, unit, since_turn}], stay_default_turns}`. `band` is `0` when the working band's own row
 /// is not published to the viewer. Never hands, rungs, progress or yields.
 pub(crate) fn warn_off_to_dict(section: fb::WarnOffSection<'_>) -> VarDictionary {
@@ -359,12 +359,26 @@ pub(crate) fn warn_off_to_dict(section: fb::WarnOffSection<'_>) -> VarDictionary
             held.push(&d.to_variant());
         }
     }
+    let mut on_the_way = VarArray::new();
+    if let Some(list) = section.onTheWay() {
+        for row in list {
+            let mut d = VarDictionary::new();
+            let _ = d.insert("from", i64::from(row.from()));
+            let _ = d.insert("to", i64::from(row.to()));
+            // "demand" | "stay_offer".
+            let _ = d.insert("kind", row.kind().unwrap_or_default());
+            let _ = d.insert("source", &warn_source_to_dict(row.source()));
+            let _ = d.insert("party", row.party() as i64);
+            on_the_way.push(&d.to_variant());
+        }
+    }
     let _ = dict.insert("hostilities", &hostilities);
     let _ = dict.insert("refused_demands", &refused);
     let _ = dict.insert("leave_promises", &promises);
     let _ = dict.insert("stay_contracts", &contracts);
     let _ = dict.insert("foreign_workings", &workings);
     let _ = dict.insert("held_sources", &held);
+    let _ = dict.insert("on_the_way", &on_the_way);
     let _ = dict.insert("stay_default_turns", i64::from(section.stayDefaultTurns()));
     dict
 }
@@ -379,4 +393,5 @@ pub(crate) fn warn_off_changed(section: fb::WarnOffSection<'_>) -> bool {
         || section.stayContracts().is_some()
         || section.foreignWorkings().is_some()
         || section.heldSources().is_some()
+        || section.onTheWay().is_some()
 }

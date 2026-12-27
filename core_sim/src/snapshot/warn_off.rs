@@ -143,6 +143,7 @@ pub(crate) fn book_states(
             .collect(),
         foreign_workings: Vec::new(),
         held_sources: Vec::new(),
+        on_the_way: Vec::new(),
         stay_default_turns,
     }
 }
@@ -278,6 +279,26 @@ pub(crate) fn foreign_working_states<'a>(
                 faction: faction.0,
                 band,
             }
+        })
+        .collect()
+}
+
+/// **The viewer's own envoys still walking with a demand or a stay offer** (the receiving people
+/// learns nothing before arrival, so another people's rows never ride). `parties` is every
+/// detached party as `(its people, band id, party)`.
+pub(crate) fn on_the_way_states<'a>(
+    viewer: FactionId,
+    parties: impl Iterator<Item = (FactionId, BandId, &'a crate::components::Expedition)>,
+) -> Vec<sim_schema::WarnOnTheWayState> {
+    crate::warn_dealings::envoys_on_the_way(parties)
+        .into_iter()
+        .filter(|row| row.from == viewer)
+        .map(|row| sim_schema::WarnOnTheWayState {
+            from: row.from.0,
+            to: row.to.0,
+            kind: row.kind.as_str().to_string(),
+            source: source_state(&row.source),
+            party: row.party.0,
         })
         .collect()
 }

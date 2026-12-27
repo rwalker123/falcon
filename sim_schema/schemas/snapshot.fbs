@@ -7838,6 +7838,20 @@ table WarnOffSection {
   stayDefaultTurns:uint;
   // Appended (#844): sources soldiers hold, seen by the holding people and the people held against only.
   heldSources:[HeldSourceState];
+  // Appended: the SENDING people's own envoys still walking with a demand or a stay offer (the receiver learns
+  // nothing before arrival). Peace and treaties are not in it.
+  onTheWay:[WarnOnTheWayState];
+}
+
+// ONE ENVOY STILL WALKING WITH A MESSAGE ABOUT A SOURCE: `from` the sending people (the viewer), `to` the people
+// it is bound for, `kind` the `DealingState.kind` word (`demand` / `stay_offer`), `source` what it is about and
+// `party` the envoy party's band id.
+table WarnOnTheWayState {
+  from:uint;
+  to:uint;
+  kind:string;
+  source:WarnSourceState;
+  party:ulong;
 }
 
 // ONE SOURCE SOLDIERS HOLD: `holder` is the people whose unit stands on it, `against` the people that cannot

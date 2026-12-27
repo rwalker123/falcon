@@ -75,12 +75,53 @@ impl SourceRef {
         None
     }
 
-    /// The source as a phrase for a feed line.
-    pub fn describe(&self) -> String {
+    /// **The source as a phrase for a feed line** (the one place player-facing text names a source): a
+    /// tile as `tile (x, y)`, a herd by its species name, never its internal id (`the Wild Boar herd`),
+    /// and a herd that no longer exists as `a herd`.
+    pub fn describe(&self, names: &HerdNames) -> String {
         match self {
             Self::Tile { x, y } => format!("tile ({x}, {y})"),
-            Self::Herd { id } => format!("herd {id}"),
+            Self::Herd { id } => names.phrase(id),
         }
+    }
+}
+
+/// How a feed line names a herd that is no longer in the registry.
+const UNKNOWN_HERD_PHRASE: &str = "a herd";
+
+/// **Herd id -> species name, for feed text.** Built once from the registry before a line is
+/// written, so a writer holding the event log mutably still has the names (the log and the registry
+/// are never borrowed together).
+#[derive(Debug, Default, Clone)]
+pub struct HerdNames(std::collections::BTreeMap<String, String>);
+
+impl HerdNames {
+    /// The names of every herd the registry holds; none when the world has no registry.
+    pub fn from_registry(herds: Option<&HerdRegistry>) -> Self {
+        Self(
+            herds
+                .map(|registry| {
+                    registry
+                        .herds
+                        .iter()
+                        .map(|herd| (herd.id.clone(), herd.species.clone()))
+                        .collect()
+                })
+                .unwrap_or_default(),
+        )
+    }
+
+    /// The names of every herd in `world`.
+    pub fn of(world: &World) -> Self {
+        Self::from_registry(world.get_resource::<HerdRegistry>())
+    }
+
+    /// `the <species> herd`, or `a herd` when the herd is gone.
+    pub fn phrase(&self, id: &str) -> String {
+        self.0.get(id).map_or_else(
+            || UNKNOWN_HERD_PHRASE.to_string(),
+            |species| format!("the {species} herd"),
+        )
     }
 }
 

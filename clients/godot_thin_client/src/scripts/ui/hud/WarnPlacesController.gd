@@ -10,7 +10,7 @@ extends RefCounted
 ## SECOND instance built as the form host (`become_warn_form_host`), which keeps its draft apart from the dock's.
 ## Commands leave that instance's `diplomacy_command_requested`; `Hud` relays it like the dock's.
 
-## The map's places view changed: `{active, us, people, places, picked, lit, worked}`, `active` false when it is off.
+## The map's places view changed: `{active, us, people, places, picked, worked}`, `active` false when it is off.
 signal places_view_changed(view: Dictionary)
 ## A place was picked from the panel: select this hex on the map and bring it into view.
 signal place_tile_requested(x: int, y: int, clear: Rect2)
@@ -20,6 +20,7 @@ const ACT_PAY := "pay"
 ## The two buttons of a shared site nobody has spoken about: tell them to leave (sent at once), and the pay step.
 const ACT_TELL := "tell"
 const ACT_STAY := "stay"
+const ACT_ON_THE_WAY := "on_the_way"
 const ACT_REFUSE := "refuse"
 const ACT_ACCEPT := "accept"
 const ACT_COUNTER := "counter"
@@ -387,7 +388,8 @@ func _fill_place(payload: Dictionary, place: Dictionary, places: Array, ctx: Dic
 	payload[WarnPlacesPanel.P_NEAREST] = nearest_words(place)
 	payload[WarnPlacesPanel.P_WORKERS] = _who_works(place)
 	var state := String(place["state"])
-	if state != WarnOffPlaces.STATE_NONE:
+	var on_the_way: bool = not (place.get("on_the_way", {}) as Dictionary).is_empty()
+	if state != WarnOffPlaces.STATE_NONE and not on_the_way:
 		payload[WarnPlacesPanel.P_STANDS] = _stands(place)
 	var actions: Array = []
 	var hostile: bool = (ctx["warn"] as WarnOffState).is_hostile(_people)
@@ -420,6 +422,12 @@ func _fill_place(payload: Dictionary, place: Dictionary, places: Array, ctx: Dic
 						actions.append(_act(ACT_STAY, HudWarnVocab.ACTION_PAY_TO_STAY, "ghost"))
 			if state == WarnOffPlaces.STATE_REFUSED or hostile:
 				actions.append(_soldiers_action(place))
+		WarnOffPlaces.STATE_WAITING:
+			if on_the_way:
+				_sheet = ""
+				var action := _act(ACT_ON_THE_WAY, HudWarnVocab.ACTION_ON_THE_WAY, "ghost", HudWarnVocab.TIP_ON_THE_WAY)
+				action["disabled"] = true
+				actions.append(action)
 		WarnOffPlaces.STATE_PAYING:
 			if int((place.get("contract", {}) as Dictionary).get("payer", -1)) != int(ctx["us"]):
 				actions.append(_soldiers_action(place))
@@ -571,7 +579,8 @@ func _publish() -> void:
 	places_view_changed.emit(view)
 
 
-## The view the map paints for this people now: places, the pick, the lit extras (bands of ours and theirs) and our worked hexes.
+## The view the map paints for this people now: places, the pick and our worked hexes. A lit hex is a place on this
+## screen and nothing else, so a band's own hex is lit only when it stands on a place.
 func view_now() -> Dictionary:
 	var ctx := _ctx()
 	var places := _places()
@@ -580,12 +589,7 @@ func view_now() -> Dictionary:
 		if int(place["x"]) >= 0:
 			shown.append({"x": int(place["x"]), "y": int(place["y"]), "state": String(place["state"])})
 	var picked := _picked_place(places)
-	var lit: Array = []
-	for band in _band_labor.current_player_bands():
-		lit.append(SourceForecast.band_tile(band))
-	for band in _band_labor.known_bands_of_people(_people):
-		lit.append(SourceForecast.band_tile(band))
 	return {"active": true, "us": int(ctx["us"]), "people": _people, "places": shown,
 		"picked": Vector2i(int(picked["x"]), int(picked["y"])) if not picked.is_empty() and int(picked["x"]) >= 0
 			else WarnOffPlaces.NO_HEX,
-		"lit": lit, "worked": WarnOffPlaces.worked_hexes(ctx)}
+		"worked": WarnOffPlaces.worked_hexes(ctx)}

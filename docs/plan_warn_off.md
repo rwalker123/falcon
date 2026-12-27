@@ -155,12 +155,12 @@ Levers in `ai_profiles.json` (`dealings`). Strength is read as `War` reads it (`
   is a shared site or the people are hostile with us; elsewhere it is a plain label. A **shared site** is a place both
   peoples work (`ours_too`), or one where anything stands between them (a state other than `none`);
   `WarnOffPlaces.is_shared` decides it for the Peoples row, the screen's counts and stepping, the tile
-  card's link and the map's lit set. While the two peoples are hostile their other places stay lit and
+  card's link and the map's lit set (the shared sites alone; a band's own hex is lit only when a place is on it). While the two peoples are hostile their other places stay lit and
   clickable (soldiers may go to any) but are never counted.
 - **The screen lists the shared sites** of one people (a colour key of states, shown only with two or more
   sites, steps through them). A site reads: its icon and name; `<n> hex <bearing> of <band>`; `<Their band> and <our band> both
   work here.` (`<Their band> works here. It is yours.` where ours by ownership with no crew); what stands.
-  No worker counts. For a site nobody has spoken about, with a tribe or city: **Tell them to leave** (sent at once;
+  No worker counts. For a site nobody has spoken about, with a tribe or city: **Tell them to leave** (sent at once, and while its envoy walks the one button reads **Envoy on the way**, greyed, for a demand and an offer alike;
   its hover names our tribe or city and says silence is a refusal) and **Pay to stay…**, which opens the second
   step in place with a **‹ Back**: what we pay, the turns, **Offer to pay**, and a **Paid by** picker when more than one band
   could pay. The sender is never shown: a member with a standing road (no envoy), else the nearest band that knows
@@ -168,7 +168,7 @@ Levers in `ai_profiles.json` (`dealings`). Strength is read as `War` reads it (`
   soldiers…** alone. Other states keep their actions (**Leave**, **Pay to stay…**, **Refuse** for an answer). Nothing on it
   is a coordinate. It opens on the nearest site that waits on our answer, else the
   nearest shared site, and the map moves to it when it is out of view.
-- **While it shows, the map is shaded** except the shared sites (and, while hostile, their other places) and our bands' hexes;
+- **While it shows, the map is shaded** except the shared sites (and, while hostile, their other places) and nothing else (a band's hex is shaded with the rest);
   answer hexes glow, our worked hexes keep a thin border in our people's colour, dimmed with the hex, and a click
   on a lit hex picks that place; a click on a shaded place of theirs picks nothing.
 - **A people can offer to pay to stay with no demand made.** Where a band of ours works the same

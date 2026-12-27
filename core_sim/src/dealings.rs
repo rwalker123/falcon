@@ -2512,6 +2512,7 @@ pub fn propose_trade(
 /// party: at `expires_turn` it simply lapses, told to both. Answers are commands and resolve in the
 /// turn they are submitted, so by the time this runs a dealing that was answered is already out of
 /// the book.
+#[allow(clippy::too_many_arguments)] // a Bevy system / the feed writers take what they read
 pub fn advance_dealings(
     tick: Res<SimulationTick>,
     mut pending: ResMut<PendingDealings>,
@@ -2520,11 +2521,13 @@ pub fn advance_dealings(
     mut history: Option<ResMut<TradeHistory>>,
     config: Option<Res<crate::diplomacy_config::DiplomacyConfigHandle>>,
     mut refused: Option<ResMut<crate::warn_off::RefusedDemands>>,
+    herds: Option<Res<crate::fauna::HerdRegistry>>,
 ) {
     if pending.is_empty() {
         return;
     }
     let now = tick.0;
+    let names = crate::warn_off::HerdNames::from_registry(herds.as_deref());
     let history_cap = trade_history_cap(config.as_deref());
     let due: Vec<(DealingId, DealingKind, DealingEnds, Option<BandId>, bool)> = pending
         .iter()
@@ -2627,6 +2630,7 @@ pub fn advance_dealings(
                 &warn.terms,
                 status,
                 tell_sender,
+                &names,
             );
             continue;
         }
@@ -2875,10 +2879,11 @@ pub fn report_envoy_home(
     ends: &DealingEnds,
     errand: &crate::warn_dealings::EnvoyErrand,
     outcome: &EnvoyOutcome,
+    names: &crate::warn_off::HerdNames,
 ) {
     let crate::warn_dealings::EnvoyErrand::Treaty(proposed) = errand else {
         crate::warn_dealings::report_warn_envoy_home(
-            log, pending, tick, wait, ends, errand, outcome,
+            log, pending, tick, wait, ends, errand, outcome, names,
         );
         return;
     };
@@ -3365,6 +3370,7 @@ pub(crate) fn withdraw_matching(
             }
         }
         let ends = DealingEnds::of(&dealing);
+        let names = crate::warn_off::HerdNames::of(world);
         if let Some(mut log) = world.get_resource_mut::<CommandEventLog>() {
             if dealing.kind.is_treaty() {
                 let terms = dealing
@@ -3390,6 +3396,7 @@ pub(crate) fn withdraw_matching(
                     &warn.terms,
                     crate::warn_dealings::WarnStatus::Withdrawn,
                     false,
+                    &names,
                 );
             } else {
                 push_resolution_events(

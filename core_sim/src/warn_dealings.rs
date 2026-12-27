@@ -44,7 +44,8 @@ use crate::resources::{
 use crate::treaties::{EnvoyOutcome, TreatyTerms};
 use crate::visibility::VisibilityLedger;
 use crate::warn_off::{
-    works_source, LeavePromises, RefusedDemands, SourceRef, StayContract, StayContracts, StayState,
+    works_source, HerdNames, LeavePromises, RefusedDemands, SourceRef, StayContract, StayContracts,
+    StayState,
 };
 use crate::word::PeoplesWord;
 use crate::LocalStore;
@@ -121,11 +122,11 @@ impl EnvoyErrand {
     }
 
     /// The errand as a phrase for a feed line.
-    pub fn describe(&self) -> String {
+    pub fn describe(&self, names: &HerdNames) -> String {
         match self {
             EnvoyErrand::Treaty(terms) => terms.describe(),
-            EnvoyErrand::Demand { source } => format!("leave {}", source.describe()),
-            EnvoyErrand::StayOffer(terms) => stay_phrase(terms),
+            EnvoyErrand::Demand { source } => format!("leave {}", source.describe(names)),
+            EnvoyErrand::StayOffer(terms) => stay_phrase(terms, names),
             EnvoyErrand::Peace => "peace".to_string(),
         }
     }
@@ -143,12 +144,12 @@ impl EnvoyErrand {
     }
 }
 
-fn stay_phrase(terms: &StayTerms) -> String {
+fn stay_phrase(terms: &StayTerms, names: &HerdNames) -> String {
     format!(
         "{} for {} turns on {}",
         goods_phrase(&terms.goods),
         terms.turns,
-        terms.source.describe()
+        terms.source.describe(names)
     )
 }
 
@@ -163,21 +164,21 @@ fn goods_phrase(goods: &GoodsLines) -> String {
 
 impl WarnTerms {
     /// The noun a feed line uses for this dealing.
-    fn noun(&self) -> String {
+    fn noun(&self, names: &HerdNames) -> String {
         match self {
-            WarnTerms::Demand { source } => format!("demand to leave {}", source.describe()),
-            WarnTerms::StayOffer(terms) => format!("offer to pay {}", stay_phrase(terms)),
+            WarnTerms::Demand { source } => format!("demand to leave {}", source.describe(names)),
+            WarnTerms::StayOffer(terms) => format!("offer to pay {}", stay_phrase(terms, names)),
             WarnTerms::Peace => "offer of peace".to_string(),
         }
     }
 
     /// The noun with its indefinite article, for a line that introduces the dealing.
-    fn noun_with_article(&self) -> String {
+    fn noun_with_article(&self, names: &HerdNames) -> String {
         let article = match self {
             WarnTerms::Demand { .. } => "a",
             WarnTerms::StayOffer(_) | WarnTerms::Peace => "an",
         };
-        format!("{article} {}", self.noun())
+        format!("{article} {}", self.noun(names))
     }
 
     fn kind(&self) -> DealingKind {
@@ -226,8 +227,9 @@ pub fn push_warn_posted_events(
     id: DealingId,
     ends: &DealingEnds,
     proposal: &WarnProposal,
+    names: &HerdNames,
 ) {
-    let noun = proposal.terms.noun();
+    let noun = proposal.terms.noun(names);
     let kind = proposal.terms.kind().as_str();
     if proposal.carrier == TreatyCarrier::Road {
         log.push(
@@ -257,7 +259,7 @@ pub fn push_warn_posted_events(
             format!(
                 "{} makes {}",
                 band_label(ends.sender_band),
-                proposal.terms.noun_with_article()
+                proposal.terms.noun_with_article(names)
             ),
             Some(format!(
                 "status=offered dealing={} kind={kind} carrier={} from={} sender={} band={}",
@@ -284,8 +286,9 @@ pub fn push_warn_events(
     terms: &WarnTerms,
     status: WarnStatus,
     tell_sender: bool,
+    names: &HerdNames,
 ) {
-    let noun = terms.noun();
+    let noun = terms.noun(names);
     let (sender_line, receiver_line) = match status {
         WarnStatus::Accepted => (
             format!("{} accepted your {noun}", band_label(ends.receiver_band)),
@@ -390,8 +393,9 @@ pub fn push_stay_events(
     ends: &DealingEnds,
     contract: &StayContract,
     event: StayEvent,
+    names: &HerdNames,
 ) {
-    let source = contract.source.describe();
+    let source = contract.source.describe(names);
     let (payer_line, demander_line, status) = match event {
         StayEvent::Paid { ends_turn } => (
             format!(
@@ -551,6 +555,87 @@ pub fn check_demand(
     Ok(())
 }
 
+/// **One envoy still walking with a demand or a stay offer** the receiving people has not heard
+/// yet. The one reading behind both the send gates' refusal and the wire's `onTheWay` list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnvoyOnTheWay {
+    /// The sending people.
+    pub from: FactionId,
+    /// The people it is bound for.
+    pub to: FactionId,
+    pub kind: DealingKind,
+    pub source: SourceRef,
+    /// The envoy party's band id.
+    pub party: BandId,
+}
+
+impl EnvoyOnTheWay {
+    /// This party as a message on its way: an envoy of `from` still walking out (not delivered,
+    /// waiting in the camp, walking home or recalled) with a demand or a stay offer.
+    pub fn of(from: FactionId, party: BandId, expedition: &Expedition) -> Option<Self> {
+        if expedition.phase != ExpeditionPhase::Outbound {
+            return None;
+        }
+        let ExpeditionMission::Trade {
+            terms:
+                crate::components::ShipmentTerms::Envoy {
+                    errand,
+                    outcome: None,
+                },
+            destination_faction,
+            ..
+        } = &expedition.mission
+        else {
+            return None;
+        };
+        let (kind, source) = match errand {
+            EnvoyErrand::Demand { source } => (DealingKind::Demand, source.clone()),
+            EnvoyErrand::StayOffer(terms) => (DealingKind::StayOffer, terms.source.clone()),
+            EnvoyErrand::Treaty(_) | EnvoyErrand::Peace => return None,
+        };
+        Some(Self {
+            from,
+            to: *destination_faction,
+            kind,
+            source,
+            party,
+        })
+    }
+}
+
+/// **Every envoy still walking with a demand or a stay offer**, from the parties given
+/// (`(sending people, party band id, party)`), in party order.
+pub fn envoys_on_the_way<'a>(
+    parties: impl Iterator<Item = (FactionId, BandId, &'a Expedition)>,
+) -> Vec<EnvoyOnTheWay> {
+    let mut found: Vec<EnvoyOnTheWay> = parties
+        .filter_map(|(from, party, expedition)| EnvoyOnTheWay::of(from, party, expedition))
+        .collect();
+    found.sort_by_key(|row| row.party);
+    found
+}
+
+/// The refusal a second message about one source to one people reads while the first still walks.
+pub const MESSAGE_ALREADY_ON_ITS_WAY: &str = "your message about that is already on its way";
+
+/// **Is a message of `from` about `source` to `to` still walking?** A demand and a stay offer
+/// block each other.
+pub fn message_on_its_way(
+    world: &mut World,
+    from: FactionId,
+    to: FactionId,
+    source: &SourceRef,
+) -> bool {
+    let mut query = world.query::<(&BandId, &Expedition, &PopulationCohort)>();
+    envoys_on_the_way(
+        query
+            .iter(world)
+            .map(|(band, expedition, cohort)| (cohort.faction, *band, expedition)),
+    )
+    .iter()
+    .any(|row| row.from == from && row.to == to && row.source == *source)
+}
+
 /// The shipment gate of a demand: the destination, then every gate of [`check_demand`].
 pub fn gate_demand(
     world: &mut World,
@@ -562,6 +647,9 @@ pub fn gate_demand(
 ) -> Result<ShipmentGate, String> {
     let gate = check_destination(world, faction, home, destination_band, verb)?;
     check_demand(world, faction, gate.destination_faction, source, verb)?;
+    if message_on_its_way(world, faction, gate.destination_faction, source) {
+        return Err(format!("{verb}: {MESSAGE_ALREADY_ON_ITS_WAY}."));
+    }
     Ok(gate)
 }
 
@@ -588,6 +676,9 @@ pub fn gate_stay_offer(
     let goods = check_stay_terms(world, turns, pay, verb)?;
     if !works_source(world, faction, source) {
         return Err(format!("{verb}: {NOT_WORKED_BY_YOU}."));
+    }
+    if message_on_its_way(world, faction, gate.destination_faction, source) {
+        return Err(format!("{verb}: {MESSAGE_ALREADY_ON_ITS_WAY}."));
     }
     held_by_band(world, home, &goods, verb)?;
     let terms = StayTerms {
@@ -712,12 +803,14 @@ pub fn post_warn_dealing(
         expires_turn: tick + u64::from(wait),
     };
     let id = world.resource_mut::<PendingDealings>().post(dealing);
+    let names = HerdNames::of(world);
     push_warn_posted_events(
         &mut world.resource_mut::<CommandEventLog>(),
         tick,
         id,
         ends,
         &proposal,
+        &names,
     );
     id
 }
@@ -983,6 +1076,7 @@ fn send_party_home(world: &mut World, party: Option<Entity>, outcome: Option<Env
 /// **An envoy of a warn-off errand is home, and its people learn the answer.** Writes the sender's
 /// feed line and, when the receiving people countered with a stay offer, posts it into the book,
 /// carried by the envoy so answering it needs no road.
+#[allow(clippy::too_many_arguments)] // a Bevy system / the feed writers take what they read
 pub fn report_warn_envoy_home(
     log: &mut CommandEventLog,
     pending: Option<&mut PendingDealings>,
@@ -991,11 +1085,12 @@ pub fn report_warn_envoy_home(
     ends: &DealingEnds,
     errand: &EnvoyErrand,
     outcome: &EnvoyOutcome,
+    names: &HerdNames,
 ) {
     let Some(terms) = errand.warn_terms() else {
         return;
     };
-    let noun = terms.noun();
+    let noun = terms.noun(names);
     let receiver = band_label(ends.receiver_band);
     let (status, line) = match outcome {
         EnvoyOutcome::Accepted => (
@@ -1057,7 +1152,7 @@ pub fn report_warn_envoy_home(
             posted_turn: tick,
             expires_turn: tick + u64::from(wait),
         });
-        push_warn_posted_events(log, tick, id, &counter_ends, &proposal);
+        push_warn_posted_events(log, tick, id, &counter_ends, &proposal, names);
     }
 }
 
@@ -1078,6 +1173,7 @@ fn carrier_holds(
     let id = dealing.id;
     let withdraw = |world: &mut World, tell_sender: bool| {
         world.resource_mut::<PendingDealings>().remove(id);
+        let names = HerdNames::of(world);
         push_warn_events(
             &mut world.resource_mut::<CommandEventLog>(),
             tick,
@@ -1086,6 +1182,7 @@ fn carrier_holds(
             &proposal.terms,
             WarnStatus::Withdrawn,
             tell_sender,
+            &names,
         );
     };
     match (proposal.carrier, dealing.party) {
@@ -1142,6 +1239,7 @@ pub fn answer_warn(
     {
         world.resource_mut::<PendingDealings>().remove(id);
         send_party_home(world, party, Some(EnvoyOutcome::Expired));
+        let names = HerdNames::of(world);
         push_warn_events(
             &mut world.resource_mut::<CommandEventLog>(),
             tick,
@@ -1150,6 +1248,7 @@ pub fn answer_warn(
             &proposal.terms,
             WarnStatus::Withdrawn,
             tell_sender,
+            &names,
         );
         return Err(format!(
             "{ANSWER_VERB}: your peoples are no longer hostile - the offer of peace was withdrawn."
@@ -1161,6 +1260,7 @@ pub fn answer_warn(
             send_party_home(world, party, Some(EnvoyOutcome::Refused));
             world.resource_mut::<PendingDealings>().remove(id);
             note_refusal(world, &dealing, &proposal.terms, tick);
+            let names = HerdNames::of(world);
             push_warn_events(
                 &mut world.resource_mut::<CommandEventLog>(),
                 tick,
@@ -1169,6 +1269,7 @@ pub fn answer_warn(
                 &proposal.terms,
                 WarnStatus::Refused,
                 tell_sender,
+                &names,
             );
             Ok(AnswerReport::bare(id, kind, false))
         }
@@ -1197,6 +1298,7 @@ pub fn answer_warn(
                         tick,
                     );
                     send_party_home(world, party, Some(EnvoyOutcome::Accepted));
+                    let names = HerdNames::of(world);
                     push_warn_events(
                         &mut world.resource_mut::<CommandEventLog>(),
                         tick,
@@ -1205,6 +1307,7 @@ pub fn answer_warn(
                         &proposal.terms,
                         WarnStatus::Accepted,
                         tell_sender,
+                        &names,
                     );
                     Ok(AnswerReport::bare(id, kind, true))
                 }
@@ -1219,6 +1322,7 @@ pub fn answer_warn(
                     make_peace(world, ends.sender_faction, ends.receiver_faction);
                     withdraw_peace_between(world, ends.sender_faction, ends.receiver_faction);
                     send_party_home(world, party, Some(EnvoyOutcome::Accepted));
+                    let names = HerdNames::of(world);
                     push_warn_events(
                         &mut world.resource_mut::<CommandEventLog>(),
                         tick,
@@ -1227,6 +1331,7 @@ pub fn answer_warn(
                         &proposal.terms,
                         WarnStatus::Accepted,
                         tell_sender,
+                        &names,
                     );
                     Ok(AnswerReport::bare(id, kind, true))
                 }
@@ -1345,6 +1450,7 @@ fn counter_stay(
         proposal.carrier
     };
     world.resource_mut::<PendingDealings>().remove(id);
+    let names = HerdNames::of(world);
     push_warn_events(
         &mut world.resource_mut::<CommandEventLog>(),
         tick,
@@ -1353,6 +1459,7 @@ fn counter_stay(
         &proposal.terms,
         WarnStatus::Countered,
         party.is_none(),
+        &names,
     );
     if let Some(entity) = party {
         send_party_home(
@@ -1461,6 +1568,7 @@ fn accept_stay(
     };
     match workers {
         Ok(workers) => {
+            let names = HerdNames::of(world);
             push_warn_events(
                 &mut world.resource_mut::<CommandEventLog>(),
                 tick,
@@ -1469,6 +1577,7 @@ fn accept_stay(
                 &proposal.terms,
                 WarnStatus::Accepted,
                 tell_sender,
+                &names,
             );
             let contract = world.resource::<StayContracts>().next_id();
             Ok(AnswerReport {
@@ -1488,6 +1597,7 @@ fn accept_stay(
             })
         }
         Err(reason) => {
+            let names = HerdNames::of(world);
             push_warn_events(
                 &mut world.resource_mut::<CommandEventLog>(),
                 tick,
@@ -1496,6 +1606,7 @@ fn accept_stay(
                 &proposal.terms,
                 WarnStatus::Failed,
                 tell_sender,
+                &names,
             );
             record_unpaid_shipment(world, terms.demander, terms.payer, tick);
             Ok(AnswerReport {
@@ -1777,6 +1888,7 @@ pub fn apply_leave(
     if let Some(mut goodwill) = world.get_resource_mut::<Goodwill>() {
         goodwill.credit(leaver, demander, GoodwillSource::Demanded, -complied);
     }
+    let names = HerdNames::of(world);
     let mut log = world.resource_mut::<CommandEventLog>();
     push_promise_line(
         &mut log,
@@ -1785,7 +1897,7 @@ pub fn apply_leave(
         demander,
         format!(
             "You left {} at the demand of Faction {}",
-            source.describe(),
+            source.describe(&names),
             demander.0
         ),
         "left",
@@ -1798,7 +1910,7 @@ pub fn apply_leave(
         format!(
             "Faction {} left {} at your demand",
             leaver.0,
-            source.describe()
+            source.describe(&names)
         ),
         "left",
     );
@@ -1883,6 +1995,7 @@ pub fn break_promise_if_any(world: &mut World, faction: FactionId, source: &Sour
             .resource_mut::<RefusedDemands>()
             .record(*to, faction, source.clone(), tick);
         break_word(world, faction, *to, tick);
+        let names = HerdNames::of(world);
         let mut log = world.resource_mut::<CommandEventLog>();
         push_promise_line(
             &mut log,
@@ -1891,7 +2004,7 @@ pub fn break_promise_if_any(world: &mut World, faction: FactionId, source: &Sour
             *to,
             format!(
                 "You broke your promise to leave {} for Faction {}",
-                source.describe(),
+                source.describe(&names),
                 to.0
             ),
             "promise_broken",
@@ -1904,7 +2017,7 @@ pub fn break_promise_if_any(world: &mut World, faction: FactionId, source: &Sour
             format!(
                 "Faction {} broke its promise to leave {}",
                 faction.0,
-                source.describe()
+                source.describe(&names)
             ),
             "promise_broken",
         );

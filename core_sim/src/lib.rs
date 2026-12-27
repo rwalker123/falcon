@@ -430,7 +430,8 @@ pub use warn_dealings::{
     EnvoyErrand, StayLaunch, StayTerms, WarnProposal, WarnTerms, NOBODY_THERE,
 };
 pub use warn_off::{
-    works_source, LeavePromises, RefusedDemands, SourceRef, StayContract, StayContracts, StayState,
+    works_source, HerdNames, LeavePromises, RefusedDemands, SourceRef, StayContract, StayContracts,
+    StayState,
 };
 pub use word::{witness, PeoplesWord, WordEntry, WordSource};
 pub use writing::{

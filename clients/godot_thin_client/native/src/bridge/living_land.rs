@@ -13,7 +13,8 @@ use crate::living_land::draw::INSTANCE_FLOATS;
 use crate::living_land::facts::{
     CampFact, Facts, Foreign, HerdFact, Job, Ladder, Patch, Sight, Work, Working,
 };
-use crate::living_land::world::{Frame, World};
+use crate::living_land::party::{PartyRow, IN_FRONT_OF_CAMP};
+use crate::living_land::world::{Frame, World, PARTY_FROM};
 
 const NO_OWNER: i32 = -1;
 const MONUMENT_RUNG: &str = "belief:monument";
@@ -130,6 +131,18 @@ impl LivingLandEngine {
     /// Floats per instance in both buffers.
     #[constant]
     const INSTANCE_FLOATS: i64 = INSTANCE_FLOATS as i64;
+
+    /// The hex radius in pixels from which a travelling party is people instead of an icon.
+    #[func]
+    fn party_from(&self) -> f32 {
+        PARTY_FROM
+    }
+
+    /// Hex radii in front of its camp's centre that a party waits, which is where its pulse rings.
+    #[func]
+    fn party_front_of_camp(&self) -> f32 {
+        IN_FRONT_OF_CAMP
+    }
 
     /// Cell sizes and grids of the two textures, for the shaders.
     #[func]
@@ -306,6 +319,31 @@ impl LivingLandEngine {
                 })
             })
             .collect();
+    }
+
+    /// The travelling parties, `{id, x, y, workers, color, camp}` and `tx`/`ty` while one is heading
+    /// somewhere. Answers the ids drawn as people; the rest keep their icon.
+    #[func]
+    fn set_parties(&mut self, parties: VarArray, time: f32) -> PackedInt64Array {
+        let rows: Vec<PartyRow> = rows(&parties)
+            .map(|p| {
+                let color = p
+                    .get("color")
+                    .and_then(|c| c.try_to::<Color>().ok())
+                    .unwrap_or(Color::WHITE);
+                let (tx, ty) = (int(&p, "tx"), int(&p, "ty"));
+                PartyRow {
+                    id: number(&p, "id").unwrap_or(0.0) as i64,
+                    at: (int(&p, "x"), int(&p, "y")),
+                    toward: (tx != NO_OWNER && ty != NO_OWNER).then_some((tx, ty)),
+                    workers: int(&p, "workers").max(0) as u32,
+                    color: [color.r, color.g, color.b],
+                    camp: p.get("camp").and_then(|v| v.try_to::<bool>().ok()) == Some(true),
+                }
+            })
+            .collect();
+        let drawn = self.world.set_parties(&rows, time);
+        PackedInt64Array::from(drawn.as_slice())
     }
 
     /// Forget what was standing, so the next picture opens as it is instead of coming up.

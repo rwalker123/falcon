@@ -21,7 +21,7 @@ use crate::forage::ForageRegistry;
 use crate::hostility::{open_hostility, Hostilities, HostilityCause};
 use crate::orders::FactionId;
 use crate::resources::{CommandEventEntry, CommandEventKind, CommandEventLog, SimulationTick};
-use crate::warn_off::{RefusedDemands, SourceRef, StayContracts};
+use crate::warn_off::{HerdNames, RefusedDemands, SourceRef, StayContracts};
 
 /// Why soldiers may be sent at a people's source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -165,11 +165,12 @@ pub fn held_against(world: &World, faction: FactionId, source: &SourceRef) -> Op
 /// **The refusal a player's order reads when soldiers hold the source it would work**, naming the
 /// soldiers' people and the place. `None` when nobody holds it.
 pub fn held_refusal(world: &World, faction: FactionId, source: &SourceRef) -> Option<String> {
+    let names = HerdNames::of(world);
     held_against(world, faction, source).map(|holder| {
         format!(
             "soldiers of Faction {} hold {}; you cannot work it until they leave.",
             holder.0,
-            source.describe()
+            source.describe(&names)
         )
     })
 }
@@ -307,6 +308,7 @@ pub fn scatter(
 ) -> bool {
     let tick = world.resource::<SimulationTick>().0;
     let present = crew_present(world, people, source);
+    let names = HerdNames::of(world);
     let name = unit_label(world, unit);
     let token = source_token(source);
     let detail = |status: &str| {
@@ -327,7 +329,7 @@ pub fn scatter(
             sender,
             format!(
                 "{name} holds {}: nobody of theirs was there",
-                source.describe()
+                source.describe(&names)
             ),
             detail("empty"),
         );
@@ -365,7 +367,7 @@ pub fn scatter(
         format!(
             "{name} scattered the crew of Faction {} on {}",
             people.0,
-            source.describe()
+            source.describe(&names)
         ),
         format!("{} bands={bands}", detail("scattered")),
     );
@@ -376,7 +378,7 @@ pub fn scatter(
         format!(
             "Soldiers of Faction {} scattered your crew on {}",
             sender.0,
-            source.describe()
+            source.describe(&names)
         ),
         format!("{} bands={bands}", detail("scattered")),
     );
@@ -393,14 +395,15 @@ pub fn tell_hold_ended(
     reason: &str,
 ) {
     let name = unit_label(world, unit);
+    let names = HerdNames::of(world);
     let token = source_token(source);
     let detail = format!(
         "status=left reason={reason} unit={} source={token} faction={} against={}",
         unit.0, sender.0, people.0
     );
     let label = match reason {
-        REASON_FOOD => format!("{name} left {} for want of food", source.describe()),
-        _ => format!("{name} left {}", source.describe()),
+        REASON_FOOD => format!("{name} left {} for want of food", source.describe(&names)),
+        _ => format!("{name} left {}", source.describe(&names)),
     };
     push_source_line(
         world,
@@ -416,7 +419,7 @@ pub fn tell_hold_ended(
         format!(
             "Soldiers of Faction {} left {}",
             sender.0,
-            source.describe()
+            source.describe(&names)
         ),
         detail,
     );

@@ -24,6 +24,7 @@ land does not draw.
 | `native/src/living_land/facts.rs` | Snapshot facts to one `HexInput` per hex: what may be shown where |
 | `native/src/living_land/compose.rs` | One hex's facts to a still scene: ground patches, props, who works there. Holds the species tables |
 | `native/src/living_land/world.rs` | The whole map: diffs scenes between turns, fades, zoom, sorting, the frame's instances |
+| `native/src/living_land/party.rs` · `figure.rs` | Travelling parties as people (`Parties`, one hex at a time, the fade at both ends), and the walker code they share with `traffic.rs` |
 | `native/src/living_land/{herd,motion,traffic,lanes}.rs` | Animals that walk, turn and graze; people hauling along their lanes |
 | `native/src/living_land/wonders.rs` | What moves about a natural wonder, and how far back it is drawn |
 | `native/src/living_land/{atlas,draw}.rs` | The packed art's index, and one sprite to one instance |
@@ -51,6 +52,14 @@ land does not draw.
 - **A wonder** the player has found (`discovered_sites`) is a gold-tipped peak or a terraced spring under a
   giant tree, and stays in the mist. `Wonder::PAINTED` lists the ones with art by `site_id`; any other keeps
   its icon. How it is drawn is below.
+- **A travelling party** (a trade party, an envoy, a denial party; not a scout, an army or a stationed party) is
+  one to three people walking its hex along the way to the next, coloured by a ground mark in its people's
+  colour: one person up to a party of one, two to five, three from six (a strength, never a head count).
+  `Parties` in `party.rs`. They are drawn from `PARTY_FROM` (the radius the name pill appears at, so the disc and the
+  people never both show), only on dry ground the player can see, and three to a hex at most (a fourth keeps
+  its disc). A party standing still stands in front of a camp, or walks over it. On a hex drawn as a deck it still
+  walks and is not a card (`BandMarkerRenderer.camp_on_tile` skips it): a deck shows one camp at most. The same figure code as the road
+  haulers (`figure.rs`).
 - **Rocky country is left bare.** A deposit of `ROCKY` capacity or more comes from ground that is rock from
   edge to edge (badlands, plateau, mountain), where a rock on every hex only repeats the terrain. With nobody
   on it, one hex in `OUTCROP_EVERY` shows a low outcrop, a `Hero` so it holds at the zoom the map is played
@@ -110,6 +119,10 @@ A build's progress is a bar along the badge's foot, since there is no ring round
 A mark takes its icon off the map, so what it names must be visible at every zoom an icon was. `Builder::mark`
 makes the biggest prop of its section a `Hero` when the section has none; `Minor` props fade out far away.
 Below `ICON_MIN_DETAIL_RADIUS`, `MapView.living_anchor` answers `NO_ANCHOR`, so nothing hangs on the land there.
+
+`LivingLandLayer.draws_party(tile, entity)` is the same question for a travelling party: `BandMarkerRenderer`
+draws no disc for it (only the awaiting-orders pulse), at or above `BAND_NAME_PILL_MIN_RADIUS` and with the layer on.
+Below it, or with the layer off, the disc is back.
 
 A camp stays on the ground when an army stands on its hex, and the deck still lists it as a card: the cards
 say who is there.

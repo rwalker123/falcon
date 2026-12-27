@@ -469,6 +469,7 @@ fn settle_stay_payment(
     dealings: &mut ExpeditionDealings,
     event_log: &mut CommandEventLog,
     arrival: StayArrival,
+    names: &crate::warn_off::HerdNames,
 ) {
     expedition.phase = ExpeditionPhase::Returning;
     let Some(contract) = dealings
@@ -517,6 +518,7 @@ fn settle_stay_payment(
             &ends,
             &contract,
             crate::warn_dealings::StayEvent::PaymentFailed,
+            names,
         );
         dealings.unpaid_shipment(contract.demander, contract.payer, arrival.current_turn);
         return;
@@ -546,6 +548,7 @@ fn settle_stay_payment(
         &ends,
         &contract,
         crate::warn_dealings::StayEvent::Paid { ends_turn },
+        names,
     );
 }
 
@@ -2835,6 +2838,7 @@ pub fn advance_expeditions(
                                         contract: *contract,
                                         current_turn,
                                     },
+                                    &crate::warn_off::HerdNames::from_registry(Some(&herds)),
                                 );
                             } else if bundles_consumed_cargo {
                                 // Everything the party carried was a bundle's: the payment rides
@@ -3165,6 +3169,7 @@ pub fn advance_expeditions(
                             },
                             errand,
                             outcome,
+                            &crate::warn_off::HerdNames::from_registry(Some(&herds)),
                         );
                     }
                     event_log.push(expedition_returned_event(

@@ -312,6 +312,7 @@ static func _describe(entry: Dictionary, people: int, ctx: Dictionary) -> Dictio
 			works = true
 			ours_too = ours_too or bool(row.get("ours_too", false))
 	var dealing := _dealing_of(source, us, people, ctx, true)
+	var on_the_way := {}
 	var state := STATE_NONE
 	var turns := NO_TURNS
 	var unit := 0
@@ -335,7 +336,8 @@ static func _describe(entry: Dictionary, people: int, ctx: Dictionary) -> Dictio
 		state = STATE_LEFT
 	else:
 		dealing = _dealing_of(source, us, people, ctx, false)
-		if not dealing.is_empty():
+		on_the_way = warn.on_the_way(source, us, people)
+		if not dealing.is_empty() or not on_the_way.is_empty():
 			state = STATE_WAITING
 			turns = int(dealing["turns_left"]) if dealing.has("turns_left") else NO_TURNS
 		elif works and warn.refused_demand(source, us, people):
@@ -347,7 +349,7 @@ static func _describe(entry: Dictionary, people: int, ctx: Dictionary) -> Dictio
 	var crew := our_crew(ctx.get("bands", []), source)
 	var label := place_label(source, ctx)
 	return {"source": source, "x": at.x, "y": at.y, "state": state, "band": int(entry["band"]), "turns": turns,
-		"dealing": dealing, "unit": unit, "contract": contract, "our_band": int(crew["band"]),
+		"dealing": dealing, "on_the_way": on_the_way, "unit": unit, "contract": contract, "our_band": int(crew["band"]),
 		"our_workers": int(crew["workers"]), "ours_too": ours_too, "they_work": works, "name": String(label["name"]), "mark": String(label["mark"]), "species": String(label["species"]),
 		"near": nearest_band(at, ctx), "people": people}
 

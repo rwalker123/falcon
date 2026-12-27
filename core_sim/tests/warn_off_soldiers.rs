@@ -1930,3 +1930,46 @@ fn a_take_hands_over_the_one_row_the_chief_keeps() {
     run_turn(&mut rig.app);
     assert!(hands_on_patch(&rig.app, home, source) > 0);
 }
+
+/// **A soldiers' feed line names the herd by its species**, never by its internal id.
+#[test]
+fn soldiers_lines_name_a_herd_by_its_species_never_its_id() {
+    let mut rig = rig();
+    let (id, unit, _) = herd_send(&mut rig);
+    let species = rig
+        .app
+        .world
+        .resource::<core_sim::HerdRegistry>()
+        .herds
+        .iter()
+        .find(|herd| herd.id == id)
+        .map(|herd| herd.species.clone())
+        .expect("the herd lives");
+    let rival = rig.rival;
+    for _ in 0..(MARCH_TURNS * 2) {
+        let hunt = vec![hunt_row(&id)];
+        set_rows(&mut rig.app, rival, hunt);
+        run_turn(&mut rig.app);
+        if holding(&rig.app, unit) {
+            break;
+        }
+    }
+    assert!(holding(&rig.app, unit), "the soldiers reached the herd");
+    let lines: Vec<String> = rig
+        .app
+        .world
+        .resource::<CommandEventLog>()
+        .iter()
+        .filter(|e| e.kind == CommandEventKind::SourceScattered)
+        .map(|e| e.label.clone())
+        .collect();
+    assert!(!lines.is_empty(), "the scatter was reported");
+    assert!(
+        lines.iter().all(|line| line.contains(&species)),
+        "the species is named: {lines:?}"
+    );
+    assert!(
+        lines.iter().all(|line| !line.contains(&id)),
+        "the id is not: {lines:?}"
+    );
+}

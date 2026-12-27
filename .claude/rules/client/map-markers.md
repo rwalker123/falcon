@@ -328,6 +328,9 @@ flag-disc ring.
 
 ## An expedition's disc wears its MISSION's mark, and there are four of them
 
+The disc is the icon view. Where the living land draws a trade, envoy or denial party as people
+(`living-land.md`), no disc is drawn for it.
+
 `BandMarkerRenderer._draw_expedition_body`: ⚑ scout · 🏹 hunt · 💀 denial · **📦 trade** (arc #527).
 One mission, one glyph, on all three surfaces it appears on — the map marker, the parties-strip row
 (`HudFormat.PANEL_EXPEDITION_*_GLYPH`) and the band verb that launches it

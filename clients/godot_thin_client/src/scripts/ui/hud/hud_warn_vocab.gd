@@ -125,6 +125,9 @@ const ACTION_TELL := "Tell them to leave"
 ## The hover on Tell them to leave: who sends, then what silence means. The first line is the road's when a kept road carries it.
 const TIP_TELL_ENVOY_FORMAT := "%s sends someone to tell them.\nSilence is a refusal."
 const TIP_TELL_ROAD_FORMAT := "%s sends word by road.\nSilence is a refusal."
+## What replaces Tell them to leave while the envoy walks, for a demand and an offer alike; word reaches them when it arrives.
+const ACTION_ON_THE_WAY := "Envoy on the way"
+const TIP_ON_THE_WAY := "Your people's word reaches them when the envoy does."
 const ACTION_ORDER_OF_BATTLE := "Order of battle →"
 const ACTION_SEND_SOLDIERS := "Send soldiers…"
 const ACTION_ANSWER_LINK := "Answer →"

@@ -1128,6 +1128,7 @@ fn seed_snapshot() -> WorldSnapshot {
         }),
         foreign_workings: rows(),
         held_sources: rows(),
+        on_the_way: rows(),
         ..Default::default()
     };
     for dealing in &mut s.dealings {

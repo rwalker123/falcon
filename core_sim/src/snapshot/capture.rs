@@ -5303,6 +5303,14 @@ pub fn capture_snapshot(
                 .as_deref()
                 .map(|oob| crate::snapshot::warn_off::held_source_states(oob, viewer))
                 .unwrap_or_default();
+            state.on_the_way = crate::snapshot::warn_off::on_the_way_states(
+                viewer,
+                populations
+                    .iter()
+                    .filter_map(|(_, cohort, _, _, expedition, band_id, ..)| {
+                        Some((cohort.faction, *band_id?, expedition?))
+                    }),
+            );
             state.foreign_workings = crate::snapshot::warn_off::foreign_working_states(
                 viewer,
                 populations.iter().filter_map(

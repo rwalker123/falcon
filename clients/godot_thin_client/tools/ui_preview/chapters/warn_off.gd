@@ -9,7 +9,7 @@ extends RefCounted
 ## HUD and hands the reference band back. Fixtures are shaped as the native decoder writes them.
 
 ## The checkpoints this chapter owes the walk: assertions plus frames saved, as a FLOOR.
-const EXPECTED_CHECKPOINTS := 150
+const EXPECTED_CHECKPOINTS := 512
 
 const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
 const FixtureHerd := preload("res://tools/ui_preview/fixtures_herd.gd")
@@ -645,6 +645,20 @@ func _panel_states(band: Dictionary) -> void:
 	h._assert_hud("answer: a wire with no deadline shows no turns", _node("WarnStandsSecond") == null)
 	await _state("warn_places_waiting_demand", _section(), [_outgoing(DEMAND_ID, "demand")], HudWarnVocab.STANDS_WAITING_DEMAND, [])
 	await _state("warn_places_waiting_offer", _section(), [_outgoing(STAY_OFFER_ID, "stay_offer")], HudWarnVocab.STANDS_WAITING_OFFER, [])
+	for kind in ["demand", "stay_offer"]:
+		var way := {"on_the_way": [{"from": 0, "to": THEIRS, "kind": kind, "source": _source(), "party": 7}]}
+		await _state("warn_places_on_the_way_" + kind, _section(way), [], "", ["on_the_way"])
+		var button := _action("on_the_way")
+		h._assert_hud("on the way (%s): one greyed button reads '%s'" % [kind, HudWarnVocab.ACTION_ON_THE_WAY],
+			button != null and button.disabled and button.text == HudWarnVocab.ACTION_ON_THE_WAY)
+		h._assert_hud("on the way (%s): the hover says word reaches them when the envoy does" % kind,
+			button != null and button.tooltip_text == HudWarnVocab.TIP_ON_THE_WAY)
+		h._assert_hud("on the way (%s): nothing else can be sent and no line says what stands" % kind,
+			_action("tell") == null and _action("stay") == null and _node("WarnStands") == null)
+	var way_gone := _section()
+	await _state("warn_places_on_the_way_gone", way_gone, [], "", ["tell"])
+	h._assert_hud("on the way: it returns to the ordinary buttons when the row goes with nothing delivered",
+		not _action("tell").disabled)
 	var refused := {"refused_demands": [{"demander": 0, "refuser": THEIRS, "source": _source(), "turn": TURN - 1}]}
 	await _state("warn_places_refused", _section(refused), [], HudWarnVocab.STANDS_REFUSED, ["soldiers"])
 	var hostile := {"hostilities": [{"other_faction": THEIRS, "since_turn": SINCE_TURN, "last_attack_turn": TURN - 2,
@@ -782,6 +796,8 @@ func _shared_site_states(panel: BandCityPanel, band: Dictionary) -> void:
 		and HudWarnVocab.PANEL_EYEBROW == "SHARED SITES")
 	var lit: Array = (h._hud.warn_places().view_now()["places"] as Array)
 	h._assert_hud("shared view: only the %d shared sites are lit (got %d)" % [SHARED_SITES, lit.size()], lit.size() == SHARED_SITES)
+	h._assert_hud("shared view: the view carries no band hexes, lit or otherwise",
+		not (h._hud.warn_places().view_now() as Dictionary).has("lit"))
 	h._hud.warn_places().press_state("none")
 	await h._settle()
 	var first: Vector2i = Vector2i(int(lit[0]["x"]), int(lit[0]["y"]))

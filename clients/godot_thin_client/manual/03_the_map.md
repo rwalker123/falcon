@@ -23,7 +23,7 @@ What a hex holds is drawn on the hex itself: the plants that grow there, herds g
 - **Camps** grow from tents to huts, a village, a town and a city.
 - **A sacred site** has a cairn with offerings. A **monument** you raise is a carved standing stone.
 - **Natural wonders** you have found stand on the land too: a Great Peak towers over the land around it, its summit gold above the clouds, and a Verdant Basin is a terraced spring under one giant tree. Snow or flowers spread onto the ground beside them.
-- **People** work where you sent them and walk home with what they gathered. More figures mean more hands.
+- **People** work where you sent them and walk home with what they gathered. More figures mean more hands. A trade party or an envoy on its way is one to three figures walking across the hexes, in the colour of its people; zoom far out, or turn the living land off, and it is a small round mark again.
 - **Another people's** fields and pens, and every hex they are working, have a thin edge in their colour. Hexes you work have one in yours.
 
 A small tag shows how many people work each place. Press **N** to add the names of things, again to hide both, and again to bring the counts back. Your own fields and pens, the wood and stone you have found, sacred sites, monuments and wonders stay on ground you only remember. Herds and other people's land show only where you can see now.

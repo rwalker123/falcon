@@ -251,6 +251,7 @@ fn march_on_source(
     muster: Option<UVec2>,
     verb: &str,
 ) -> Result<UnitApplied, CommandRefusal> {
+    let names = crate::warn_off::HerdNames::of(world);
     if found.is_away() {
         let Some(entity) = band_entity(world, found.band.unwrap_or(BandId(target_band))) else {
             return Err(refused(
@@ -263,7 +264,7 @@ fn march_on_source(
             faction: people,
             source: source.clone(),
         };
-        return retarget(world, found, target, &source.describe(), muster, verb);
+        return retarget(world, found, target, &source.describe(&names), muster, verb);
     }
     let (band_entity, heads) = check_launchable(world, found, verb)?;
     let (people, tile) =
@@ -278,7 +279,7 @@ fn march_on_source(
             faction: people,
             source: source.clone(),
         },
-        &source.describe(),
+        &source.describe(&names),
         tile,
         food_turns,
         muster,
@@ -464,9 +465,10 @@ pub fn apply_war_party_on(
         let sighted = resolve_army_target(world, faction, target_unit, VERB)?;
         (sighted.target, sighted.name, sighted.tile)
     } else if let Some(source) = source {
+        let names = crate::warn_off::HerdNames::of(world);
         let (people, tile) =
             check_source_target(world, faction, band_entity, target_band, &source, VERB)?;
-        let name = source.describe();
+        let name = source.describe(&names);
         (
             MarchTarget::Source {
                 faction: people,
@@ -1043,6 +1045,7 @@ pub fn apply_unit_source(
         )
     };
     let name = crate::warn_soldiers::unit_label(world, found.id);
+    let names = crate::warn_off::HerdNames::of(world);
     match order {
         ORDER_RAZE => {
             let count = crate::warn_soldiers::raze_source(world, against, &source);
@@ -1057,18 +1060,18 @@ pub fn apply_unit_source(
                 crate::resources::CommandEventKind::SourceRazed,
                 faction,
                 against,
-                format!("{name} razed what stood on {}", source.describe()),
+                format!("{name} razed what stood on {}", source.describe(&names)),
                 format!(
                     "Soldiers of Faction {} razed what stood on {}",
                     faction.0,
-                    source.describe()
+                    source.describe(&names)
                 ),
                 detail("razed", format!(" count={count}")),
             );
             Ok(applied(
                 world,
                 found.id,
-                &format!("razes what stands on {}", source.describe()),
+                &format!("razes what stands on {}", source.describe(&names)),
             ))
         }
         ORDER_TAKE => {
@@ -1116,11 +1119,11 @@ pub fn apply_unit_source(
                 crate::resources::CommandEventKind::SourceTaken,
                 faction,
                 against,
-                format!("{name} took {}", source.describe()),
+                format!("{name} took {}", source.describe(&names)),
                 format!(
                     "Soldiers of Faction {} took {}",
                     faction.0,
-                    source.describe()
+                    source.describe(&names)
                 ),
                 detail(
                     "taken",
@@ -1135,7 +1138,7 @@ pub fn apply_unit_source(
             Ok(applied(
                 world,
                 found.id,
-                &format!("takes {}{unworked}", source.describe()),
+                &format!("takes {}{unworked}", source.describe(&names)),
             ))
         }
         other => Err(refused(

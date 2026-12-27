@@ -60,6 +60,16 @@ func workings_on(source: Dictionary) -> Array:
 	return out
 
 
+## The envoy `from` has sent to `to` about `source` that has not arrived yet: `{from, to, kind, source, party}`
+## with `kind` `demand` or `stay_offer`, or `{}`. The sim lists only the sender's own, and drops the row on delivery.
+func on_the_way(source: Dictionary, from: int, to: int) -> Dictionary:
+	for row in rows("on_the_way"):
+		if row is Dictionary and int(row.get("from", -1)) == from \
+				and int(row.get("to", -1)) == to and same_source(row.get("source", {}), source):
+			return row
+	return {}
+
+
 ## The row of `held_sources` where `holder` holds `source` against `against`, or `{}`.
 func hold_on(source: Dictionary, holder: int, against: int) -> Dictionary:
 	for row in rows("held_sources"):

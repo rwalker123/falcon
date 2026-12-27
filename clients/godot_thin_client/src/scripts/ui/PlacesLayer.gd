@@ -129,8 +129,6 @@ func set_view(view: Dictionary) -> void:
 				_state_at[hex] = state
 			_lit[hex] = true
 			_glows = _glows or state == WarnOffPlaces.STATE_ANSWER
-		for hex in view.get("lit", []):
-			_lit[hex] = true
 		_mask_size = Vector2i.ZERO
 	set_process(_glows)
 	sync()

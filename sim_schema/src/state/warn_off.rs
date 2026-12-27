@@ -101,6 +101,18 @@ pub struct HeldSourceState {
     pub since_turn: u64,
 }
 
+/// **One envoy still walking with a message about a source**: the sending people's own rows only.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct WarnOnTheWayState {
+    pub from: u32,
+    pub to: u32,
+    /// `demand` or `stay_offer`, as `DealingState.kind` reads.
+    pub kind: String,
+    pub source: WarnSourceState,
+    /// The envoy party's band id.
+    pub party: u64,
+}
+
 /// **The warn-off section**, restated whole when any list moves.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct WarnOffState {
@@ -113,4 +125,6 @@ pub struct WarnOffState {
     pub stay_default_turns: u32,
     /// Sources soldiers hold, for the holder and the people held against only.
     pub held_sources: Vec<HeldSourceState>,
+    /// The viewer's own envoys still walking with a demand or a stay offer.
+    pub on_the_way: Vec<WarnOnTheWayState>,
 }

@@ -38649,6 +38649,56 @@
         "turn": 8
       }
     ],
+    "on_the_way": [
+      {
+        "from": 11,
+        "kind": "warn_off.on_the_way[0].kind",
+        "party": 99,
+        "source": {
+          "herd_id": "warn_off.on_the_way[0].source.herd_id",
+          "kind": 158,
+          "x": 46,
+          "y": 35
+        },
+        "to": 84
+      },
+      {
+        "from": 46,
+        "kind": "warn_off.on_the_way[1].kind",
+        "party": 136,
+        "source": {
+          "herd_id": "warn_off.on_the_way[1].source.herd_id",
+          "kind": 149,
+          "x": 191,
+          "y": 2
+        },
+        "to": 165
+      },
+      {
+        "from": 133,
+        "kind": "warn_off.on_the_way[2].kind",
+        "party": 25,
+        "source": {
+          "herd_id": "warn_off.on_the_way[2].source.herd_id",
+          "kind": 108,
+          "x": 72,
+          "y": 61
+        },
+        "to": 126
+      },
+      {
+        "from": 16,
+        "kind": "warn_off.on_the_way[3].kind",
+        "party": 174,
+        "source": {
+          "herd_id": "warn_off.on_the_way[3].source.herd_id",
+          "kind": 91,
+          "x": 1,
+          "y": 12
+        },
+        "to": 175
+      }
+    ],
     "refused_demands": [
       {
         "demander": 3,

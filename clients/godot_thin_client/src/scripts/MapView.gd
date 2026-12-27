@@ -6133,6 +6133,12 @@ func living_anchor(key: String) -> Vector2:
 func living_land_draws_camp(tile: Vector2i, entity: int) -> bool:
 	return _living_land.draws_camp(tile, entity)
 
+func living_land_party_offset(tile: Vector2i) -> Vector2:
+	return _living_land.party_stand_offset(tile)
+
+func living_land_draws_party(tile: Vector2i, entity: int) -> bool:
+	return _living_land.draws_party(tile, entity)
+
 func crew_on_land(key: String) -> Dictionary:
 	return _band_overlays.crew_on_land(key)
 

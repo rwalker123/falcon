@@ -5,7 +5,7 @@ use crate::codec::dealings::{create_goods, decode_goods};
 use crate::codec::{map_rows, text, FbBuilder};
 use crate::state::warn_off::{
     ForeignWorkingState, HeldSourceState, HostilityState, LeavePromiseState, RefusedDemandState,
-    StayContractState, WarnOffState, WarnSourceState,
+    StayContractState, WarnOffState, WarnOnTheWayState, WarnSourceState,
 };
 use crate::world::{WorldDelta, WorldSnapshot};
 use flatbuffers::WIPOffset;
@@ -154,6 +154,25 @@ fn create_state<'a>(
         })
         .collect();
     let held = builder.create_vector(&held);
+    let on_the_way: Vec<_> = state
+        .on_the_way
+        .iter()
+        .map(|row| {
+            let source = create_source(builder, &row.source);
+            let kind = builder.create_string(&row.kind);
+            fb::WarnOnTheWayState::create(
+                builder,
+                &fb::WarnOnTheWayStateArgs {
+                    from: row.from,
+                    to: row.to,
+                    kind: Some(kind),
+                    source: Some(source),
+                    party: row.party,
+                },
+            )
+        })
+        .collect();
+    let on_the_way = builder.create_vector(&on_the_way);
     fb::WarnOffSectionArgs {
         hostilities: Some(hostilities),
         refusedDemands: Some(refused),
@@ -162,6 +181,7 @@ fn create_state<'a>(
         foreignWorkings: Some(workings),
         stayDefaultTurns: state.stay_default_turns,
         heldSources: Some(held),
+        onTheWay: Some(on_the_way),
     }
 }
 
@@ -237,6 +257,13 @@ fn decode_state(section: fb::WarnOffSection<'_>) -> WarnOffState {
             source: decode_source(row.source()),
             unit: row.unit(),
             since_turn: row.sinceTurn(),
+        }),
+        on_the_way: map_rows(section.onTheWay(), |row| WarnOnTheWayState {
+            from: row.from(),
+            to: row.to(),
+            kind: text(row.kind()),
+            source: decode_source(row.source()),
+            party: row.party(),
         }),
     }
 }

@@ -46,12 +46,23 @@ asked for itself because a lone chiefed band founds one with `tribe: None`) is t
 | `unit_march` / `war_party` on a source | a reason (below) | `NO_REASON`, or `NOT_WORKED_BY_YOU` for a tribeless sender that does not work the place |
 | `propose_treaty`, treaty `send_envoy` | a tribe on BOTH sides (`dealings::check_tribes_for_treaty`) | "only a tribe can make a treaty" / "their people have no tribe to make a treaty with" |
 
+**A second message waits for the first.** `gate_demand` and `gate_stay_offer` (the SEND gates only;
+arrival runs `check_demand` and never this) refuse "your message about that is already on its way" while
+an envoy of the sender, not yet delivered (phase `Outbound`), carries a demand or a stay offer about the
+same source to the same people; a demand and a stay offer block each other. An envoy waiting in their
+camp, walking home or recalled does not count. `warn_dealings::envoys_on_the_way` is the one reading,
+behind the refusal and the wire's `onTheWay`.
+
 An envoy already walking still delivers. Answering a demand, a stay offer, a treaty or peace is open to
 every people. Treaties in force survive a people losing its last tribe. Peace, gifts, offers and
 trade are unchanged. `scatter_reason` has a fourth reason, `SameGround`, asked last: the sender has no
 tribe and works the source (refused, hostile and contract keep precedence; a tribe with none of the
 three is still refused). Arrival asks again, so a sender that formed a tribe on the way goes home. The
 scatter opens hostility as any other does.
+
+**Feed lines name a herd by its species** ("the Wild Aurochs herd"; "a herd" once it is gone), never its
+id: `warn_off::HerdNames` is the one helper (`SourceRef::describe`, `EnvoyErrand::describe`, the stay
+phrase and every demand, stay and soldiers line take it). A tile reads "tile (x, y)".
 
 ## Hostility
 
@@ -117,6 +128,7 @@ decoder tells them apart).
 | `stayContracts` | the payer and the demander |
 | `foreignWorkings` | any viewer, for each source it has in sight now (the tile, or the tile a herd stands on; fog off counts as in sight) that ANOTHER people works: source, tile, people, and the band id only when that band's own row is already published to the viewer, else `0`; `oursToo` is whether the VIEWER's people works or owns that source (`works_source`: its staffed row, an owned patch or herd, a tile improvement not promised away). Never hands, rungs, progress or yields |
 | `heldSources` | the holder and the people held against: `{ holder, against, source, unit, sinceTurn }` per unit holding a source |
+| `onTheWay` | the SENDING people only: `{ from, to, kind (demand / stay_offer), source, party }` per envoy still walking with a demand or a stay offer, `party` the envoy party's band id, in party order; the receiver learns nothing before arrival; peace and treaties are not in it |
 | `stayDefaultTurns` | everyone: `diplomacy.stay.default_turns`, echoed so a client never restates it |
 
 `DealingState` gained `source` (kind 0 none, 1 tile, 2 herd), `stayTurns`, `payerFaction`,

@@ -310,6 +310,14 @@ impl WarnOff {
         })
     }
 
+    /// Whether a message of ours (a demand or a stay offer) about `source` to `people` is still
+    /// walking: the sim refuses a second one, so none is proposed.
+    fn on_the_way(&self, view: &SeatView, people: u32, source: &WarnSourceState) -> bool {
+        view.snapshot.warn_off.on_the_way.iter().any(|row| {
+            row.from == self.faction && row.to == people && same_source(&row.source, source)
+        })
+    }
+
     /// Whether a stay contract between us and `people` covers `source`.
     fn under_contract(&self, view: &SeatView, people: u32, source: &WarnSourceState) -> bool {
         view.snapshot
@@ -353,6 +361,7 @@ impl WarnOff {
                     && !self.refused(view, people, source)
                     && !self.promised_to_us(view, people, source)
                     && !self.under_contract(view, people, source)
+                    && !self.on_the_way(view, people, source)
             })
             .filter_map(|want| {
                 let target = self.weaker_target(view, &want)?;
@@ -675,7 +684,7 @@ mod tests {
     use crate::view::VISIBILITY_ACTIVE;
     use sim_runtime::{
         DealingState, GoodwillState, HeldSourceState, HostilityState, LeavePromiseState,
-        RefusedDemandState, StayContractState, WorldSnapshot,
+        RefusedDemandState, StayContractState, WarnOnTheWayState, WarnSourceState, WorldSnapshot,
     };
 
     const FACTION: u32 = 2;
@@ -998,6 +1007,30 @@ mod tests {
             ..Default::default()
         }];
         assert!(silent(out), "one demand at a time");
+        // An envoy of ours still walking with a message about the source: no second one; another
+        // people's, or another source's, row does not stand in the way.
+        let walking = |from: u32, to: u32, source: WarnSourceState| {
+            let mut view = frame(0.5);
+            view.snapshot.warn_off.on_the_way = vec![WarnOnTheWayState {
+                from,
+                to,
+                kind: "demand".to_owned(),
+                source,
+                party: 9,
+            }];
+            view
+        };
+        assert!(silent(walking(
+            FACTION,
+            RIVAL,
+            tile_source(SOURCE_TILE.0, SOURCE_TILE.1)
+        )));
+        assert!(!silent(walking(FACTION, RIVAL, tile_source(9, 9))));
+        assert!(!silent(walking(
+            RIVAL,
+            FACTION,
+            tile_source(SOURCE_TILE.0, SOURCE_TILE.1)
+        )));
         let war = run_under(
             &mut specialist(true),
             &frame(0.5),
