@@ -128,8 +128,9 @@ const CHIEF_TOOLTIP_SOURCE_FORMAT := "%s: %d"
 const CHIEF_TOOLTIP_SOURCE_SEPARATOR := " · "
 ## `{key, label, color}` per source: the wire key it reads, the words the tooltip uses.
 const CHIEF_SOURCE_KEYS := ["leadership_from_builds", "leadership_from_splits",
-    "leadership_from_herd", "leadership_from_stages"]
-const CHIEF_SOURCE_LABELS := ["Cultivate, Farm, Tame or Corral", "Splits", "Following a herd", "Settlement stages"]
+    "leadership_from_herd", "leadership_from_stages", "leadership_from_tribe"]
+const CHIEF_SOURCE_LABELS := ["Cultivate, Farm, Tame or Corral", "Splits", "Following a herd", "Settlement stages",
+    "Joined a tribe"]
 
 ## THE FACTION PAGE's header identity (issue #450), beside the band header vocabulary above because
 ## the two fill the SAME three header slots and must be read together. The panel's header takes a
@@ -335,7 +336,7 @@ static func band_leader_reach(entry: Dictionary) -> Dictionary:
 ## The segment hues, in `CHIEF_SOURCE_KEYS` order. Read at call time because `HudStyle`'s palette is
 ## installed at runtime.
 static func chief_source_colors() -> Array:
-    return [HudStyle.HEALTHY, HudStyle.READY, HudStyle.WARN, HudStyle.SIGNAL]
+    return [HudStyle.HEALTHY, HudStyle.READY, HudStyle.WARN, HudStyle.SIGNAL, HudStyle.BELIEF]
 
 ## **PROGRESS TOWARD A CHIEF**, or `{}` when there is nothing to draw: the band already has a leader,
 ## or carries no threshold (a foreign cohort). Otherwise `{label, tooltip, segments, remainder,
@@ -364,7 +365,7 @@ static func band_chief_progress(entry: Dictionary) -> Dictionary:
         "total": threshold,
     }
 
-## The compact four-source bar as BBCode: one coloured `▰` per point, each source in its own hue, then
+## The compact five-source bar as BBCode: one coloured `▰` per point, each source in its own hue, then
 ## the remainder as `▱`. One cell per point of the threshold, so it is as wide as the threshold (10).
 static func chief_bar_bbcode(progress: Dictionary) -> String:
     var cells := int(round(float(progress.get("total", 0.0))))

@@ -712,6 +712,10 @@ about what a supply is.
 - The wire's `short` is already net of what the bench finishes in the horizon, so subtracting the order
   from it counts those units twice; `StoreRowState.shortBeforeBench` (`short_before_bench`, never below
   `short`) is the figure the subtraction starts from.
+- **The headline good is the one the buttons act on** (`SupplyController._headline`): hungry food first, else the
+  first short good (`short_less`: urgency, runout, more people without, more units short) that can be made or given,
+  else the first. Craft and Supply act on it when they can; when only another short good can be made (or given) the
+  button names it (`Craft baskets ›`). The extra goods and `+N more` leave the headline out.
 - **A chief's ask is netted the same way** (`SupplyController._uncovered_asks`, over `live_asks`): where
   the good has units on order the ask's `want` becomes `min(want, uncovered_short(row))`; an ask with
   nothing ordered keeps its `want`, so a covered ask has no row, a

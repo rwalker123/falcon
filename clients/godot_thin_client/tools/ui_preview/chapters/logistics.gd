@@ -233,6 +233,8 @@ func run(harness) -> void:
 	_ask_cases()
 	_before_bench_cases()
 	await _ordered_frames()
+	await _headline_cases()
+	await _fodder_vitals_cases()
 
 ## A chiefless band short of spears, optionally with a giver in reach and a craft offer that is (or is not) available.
 func _spear_band(craftable: bool, giver: bool, short := 2) -> Array:
@@ -1367,6 +1369,235 @@ func _before_bench_cases() -> void:
 	var ask_keep := _ask_row_of(roster_c)
 	h._assert_hud("before bench: an ask with nothing ordered keeps its want of 3 whatever the row says (got `%s`)" % ask_keep.get("label", ""),
 		String(ask_keep.get("label", "")) == "Isolde asks for 3 spears")
+
+# ---- THE HEADLINE GOOD, `helps growth` AND `out of` (#1079 playtest 019) ----------------------------------------------
+const BASKET_RECIPE := "basket_weave"
+
+## Smokehollow (chiefless): fodder at `fodder_status` (stock 0, 19 a turn, short 139 when short), baskets short 1, spears short 2.
+## Each kit good is makeable / giveable per the flags; Brightwater holds 4 of each to give.
+func _headline_roster(fodder_status: int, spears_craft: bool, spears_give: bool, baskets_craft: bool, baskets_give: bool) -> Array:
+	var fodder := _good("fodder", "food", 0.0, 19.0, -19.0, 0.0, 0.0, 0.0, 0, 0.0, 139 if fodder_status == 1 else 0, fodder_status, 1)
+	var smokehollow := _band(TARNSIDE, "Smokehollow", "", [
+		fodder,
+		_good("baskets", "kit", 4.0, 0.0, 0.0, 4.0, -1.0, 5.0, 5, 3.0, 1, 1, 1),
+		_good("spears", "kit", 5.0, 0.0, 0.0, 5.0, -1.0, 7.0, 7, 3.0, 2, 1, 1),
+	], [_link(BRIGHTWATER, 3)], {"craft_offers": [
+		{"recipe_id": BASKET_RECIPE, "output_item_id": "baskets", "output_material_id": "", "available": baskets_craft,
+			"suggested": true, "reason": ""},
+		{"recipe_id": "spear_bone", "output_item_id": "spears", "output_material_id": "", "available": spears_craft,
+			"suggested": true, "reason": ""}]})
+	var brightwater := _band(BRIGHTWATER, "Brightwater", "", [
+		_good("baskets", "kit", 6.0 if baskets_give else 0.0, 0.0, 0.0, 6.0, -1.0, 0.0, 0, 0.0, 0, 6, 2, [0, 0, 4]),
+		_good("spears", "kit", 6.0 if spears_give else 0.0, 0.0, 0.0, 6.0, -1.0, 0.0, 0, 0.0, 0, 6, 2, [0, 0, 4]),
+	], [_link(TARNSIDE, 3)])
+	return [smokehollow, brightwater]
+
+func _short_row_of(roster: Array) -> Dictionary:
+	h._hud._supply.refresh(roster, TURN)
+	for row in h._hud._supply.attention_rows():
+		if String((row as Dictionary).get("kind", "")) == HudStoresVocab.KIND_SHORT:
+			return row
+	return {}
+
+func _action_goods(row: Dictionary) -> Array:
+	return ((row.get("supply", {}) as Dictionary).get("actions", []) as Array).map(
+		func(a): return "%s:%s" % [String((a as Dictionary)["label"]), String((a as Dictionary)["payload"].get("good", ""))])
+
+func _headline_cases() -> void:
+	h._hud._supply.set_item_names({"spears": "Spears", "baskets": "Baskets", "fodder": "Fodder"})
+	h._hud._supply.set_item_count_names({
+		"spears": {HudStoresVocab.COUNT_NAME_ONE: "spear", HudStoresVocab.COUNT_NAME_MANY: "spears"},
+		"baskets": {HudStoresVocab.COUNT_NAME_ONE: "basket", HudStoresVocab.COUNT_NAME_MANY: "baskets"}})
+	# The playtest's row: without the fodder (status 7) baskets short 1 and spears short 2, both makeable and giveable.
+	var spears := _short_row_of(_headline_roster(HudStoresVocab.STATUS_HELPS_GROWTH, true, true, true, true))
+	h._assert_hud("headline: baskets short 1, spears short 2: the row reads `Smokehollow is short of spears` (got `%s`)" % spears.get("label", ""),
+		String(spears.get("label", "")) == "Smokehollow is short of spears"
+		and _action_goods(spears) == ["Craft ›:spears", "Supply ›:spears"] and String(spears.get("detail", "")) == "Short 2 spears · +1 more")
+	# Short fodder that can neither be made nor given does not take the buttons: the good that has an action headlines.
+	var fodder_acts := _short_row_of(_headline_roster(HudStoresVocab.STATUS_SHORT, true, true, true, true))
+	h._assert_hud("headline: short fodder with no action does not lead the buttons (got `%s` %s)"
+			% [fodder_acts.get("label", ""), _action_goods(fodder_acts)],
+		String(fodder_acts.get("label", "")) == "Smokehollow is short of spears"
+		and _action_goods(fodder_acts) == ["Craft ›:spears", "Supply ›:spears"])
+	# The button names the other good when the headline cannot be made / given.
+	var named_supply := _short_row_of(_headline_roster(HudStoresVocab.STATUS_HELPS_GROWTH, true, false, true, true))
+	h._assert_hud("headline: spears makeable but nobody can give them, baskets giveable: `Supply baskets ›` (got %s)" % str(_action_goods(named_supply)),
+		_action_goods(named_supply) == ["Craft ›:spears", "Supply baskets ›:baskets"])
+	var named_craft := _short_row_of(_headline_roster(HudStoresVocab.STATUS_HELPS_GROWTH, false, true, true, false))
+	h._assert_hud("headline: spears giveable but not makeable, baskets makeable: `Craft baskets ›` (got %s)" % str(_action_goods(named_craft)),
+		_action_goods(named_craft) == ["Craft baskets ›:baskets", "Supply ›:spears"])
+	var none_acts := _short_row_of(_headline_roster(HudStoresVocab.STATUS_HELPS_GROWTH, false, false, false, false))
+	h._assert_hud("headline: nothing can be done: the most urgent leads, no buttons (got `%s`)" % none_acts.get("label", ""),
+		String(none_acts.get("label", "")) == "Smokehollow is short of spears" and _action_goods(none_acts).is_empty())
+	# Ties after urgency and runout: more people without, then more units short.
+	var baskets_hurt := _headline_roster(HudStoresVocab.STATUS_HELPS_GROWTH, true, true, true, true)
+	((baskets_hurt[0]["store_rows"] as Array)[1] as Dictionary)["people_without"] = 5.0
+	h._assert_hud("headline: more people without the good leads a tie (got `%s`)" % _short_row_of(baskets_hurt).get("label", ""),
+		String(_short_row_of(baskets_hurt).get("label", "")) == "Smokehollow is short of baskets")
+	# Hungry food leads whatever has an action.
+	var hungry := _headline_roster(HudStoresVocab.STATUS_HELPS_GROWTH, true, true, true, true)
+	(hungry[0]["store_rows"] as Array).append(_good("provisions", "food", 0.0, 12.0, -12.0, 0.0, 0.0, 0.0, 0, 0.0, 30, 0, 0))
+	h._assert_hud("headline: hungry food leads (got `%s`)" % _short_row_of(hungry).get("label", ""),
+		String(_short_row_of(hungry).get("label", "")) == "Smokehollow goes hungry next turn")
+	# `out of`, never `in 0 turns`; `in 1 turn`, never `1 turns`.
+	var out := _short_row_of(_headline_roster(HudStoresVocab.STATUS_SHORT, false, false, false, false))
+	h._assert_hud("out: fodder at 0 reads `Smokehollow is out of fodder` (got `%s`)" % out.get("label", ""),
+		String(out.get("label", "")) == "Smokehollow is out of fodder" and not String(out.get("label", "")).contains("0 turns"))
+	var one := _headline_roster(HudStoresVocab.STATUS_SHORT, false, false, false, false)
+	var one_fodder: Dictionary = (one[0]["store_rows"] as Array)[0]
+	one_fodder["stock"] = 19.0
+	one_fodder["runout"] = 1.0
+	h._assert_hud("out: a runout of 1 reads `in 1 turn` (got `%s`)" % _short_row_of(one).get("label", ""),
+		String(_short_row_of(one).get("label", "")) == "Smokehollow runs out of fodder in 1 turn")
+	one_fodder["runout"] = 0.2
+	h._assert_hud("out: a runout that rounds up to 1 is `in 1 turn`, and 0.0 is out (got `%s`)" % _short_row_of(one).get("label", ""),
+		String(_short_row_of(one).get("label", "")) == "Smokehollow runs out of fodder in 1 turn")
+	one_fodder["runout"] = 0.0
+	h._assert_hud("out: stock left but a runout of 0 is out too (got `%s`)" % _short_row_of(one).get("label", ""),
+		String(_short_row_of(one).get("label", "")) == "Smokehollow is out of fodder")
+	# A material reads the same way, unless its lined-up orders still need it; kit keeps `is short of`.
+	var hide := _good("hide", "materials", 0.0, 1.0, -1.0, 0.0, 0.0, 0.0, 0, 0.0, 7, 1, 1)
+	hide["runout"] = 0.0
+	one[0]["store_rows"] = [hide]
+	h._assert_hud("out: a material at 0 reads `is out of hide` (got `%s`)" % _short_row_of(one).get("label", ""),
+		String(_short_row_of(one).get("label", "")) == "Smokehollow is out of hide")
+	hide["committed"] = 6.0
+	h._assert_hud("out: a material its orders still need keeps `is short of hide` (got `%s`)" % _short_row_of(one).get("label", ""),
+		String(_short_row_of(one).get("label", "")) == "Smokehollow is short of hide")
+	h._assert_hud("out: Stores row tip says none left, a status of 3 turns keeps its plural",
+		HudStoresVocab.tip_text(_good_row_out()).contains("none left")
+		and HudStoresVocab.turns_phrase(1) == "1 turn" and HudStoresVocab.turns_phrase(3) == "3 turns")
+	# The chief's ask row.
+	var ask_band := _band(COPPERMERE, "Coppermere", "Mara", [
+		_good("provisions", "food", 0.0, 8.0, -8.0, 0.0, 0.0, 80.0, 10, 0.0, 9, 1, 1)], [])
+	ask_band["open_asks"] = [{"good": "provisions", "want": 9, "urgency": 1, "runout": 0.0, "snoozed_until": -1}]
+	var ask := _ask_row_of([ask_band])
+	h._assert_hud("out: a chief's ask for food with none left reads `Coppermere · out of food` (got `%s`)" % ask.get("detail", ""),
+		String(ask.get("detail", "")) == "Coppermere · out of food")
+	ask_band["open_asks"][0]["runout"] = 1.0
+	(ask_band["store_rows"] as Array)[0]["stock"] = 8.0
+	(ask_band["store_rows"] as Array)[0]["runout"] = 1.0
+	h._assert_hud("out: a runout of 1 on an ask reads `in 1 turn` (got `%s`)" % _ask_row_of([ask_band]).get("detail", ""),
+		String(_ask_row_of([ask_band]).get("detail", "")) == "Coppermere · food runs out in 1 turn")
+	# The sheet's head.
+	var sheet: SupplySheet = h._hud._supply.sheet()
+	var out_roster := _headline_roster(HudStoresVocab.STATUS_SHORT, false, false, false, false)
+	sheet.open(TARNSIDE, SupplyController.MODE_SUPPLY, "fodder", out_roster)
+	await h._settle()
+	h._assert_hud("out: the sheet head says none left (got `%s`)" % _texts(sheet),
+		_texts(sheet).contains("Smokehollow is short of 139 fodder · none left") and not _texts(sheet).contains("0 turns"))
+	h._hud._supply.close_sheet()
+	# `helps growth`: quiet, in its group, in no count, no orb row, a press goes where a kept-up row's does.
+	var quiet := _headline_roster(HudStoresVocab.STATUS_HELPS_GROWTH, false, false, false, false)
+	var quiet_fodder: Dictionary = (quiet[0]["store_rows"] as Array)[0]
+	quiet_fodder["use"] = 19.2
+	h._assert_hud("helps growth: status word `helps growth`, quiet ink, not short",
+		HudStoresVocab.status_text(quiet_fodder) == "helps growth" and HudStoresVocab.status_color(quiet_fodder) == HudStyle.INK_DIM
+		and not HudStoresVocab.is_short(quiet_fodder) and not HudStoresVocab.is_below_goal(quiet_fodder))
+	h._assert_hud("helps growth: the tip says tamed herds won't starve and `20 a turn` rounded up (got `%s`)" % HudStoresVocab.tip_text(quiet_fodder),
+		HudStoresVocab.tip_text(quiet_fodder).contains("Your tamed herds won't starve without it. 20 a turn would let them grow bigger."))
+	var lone := _band(TARNSIDE, "Smokehollow", "", [quiet_fodder.duplicate()], [])
+	h._assert_hud("helps growth alone: no orb row, no short count", _short_row_of([lone]).is_empty() and HudStoresVocab.short_count(lone) == 0)
+	h._assert_hud("helps growth: a press goes nowhere with no giver, as a kept-up row's does",
+		h._hud._supply.row_outcome(lone, "fodder", [lone]) == SupplyController.OUTCOME_NOTHING)
+	var given := _headline_roster(HudStoresVocab.STATUS_HELPS_GROWTH, false, false, false, false)
+	((given[1]["store_rows"] as Array)).append(_good("fodder", "food", 9.0, 0.0, 0.0, 9.0, -1.0, 0.0, 0, 0.0, 0, 6, 2, [0, 0, 5]))
+	h._assert_hud("helps growth: with a giver in reach a press opens the sheet, as a kept-up row's does",
+		h._hud._supply.row_outcome(given[0], "fodder", given) == SupplyController.OUTCOME_SUPPLY)
+	await _headline_frames(quiet)
+
+# ---- THE FODDER VITALS ROW AGREES WITH STORES (`helps growth`) ------------------------------------------------------
+
+## A band holding 12 fodder with a 2-turn runway (`turns_of_fodder`) and a bill of 6 a turn, its fodder store row at `status`.
+func _fodder_vitals_band(status: int) -> Dictionary:
+	var band := _band(TARNSIDE, "Smokehollow", "", [
+		_good("fodder", "food", 12.0, 6.0, -6.0, 0.0, 2.0, 0.0, 0, 0.0, 0, status, 1)], [])
+	band["fodder_store"] = 12.0
+	band["fodder_need"] = 6.0
+	band["fodder_income"] = 0.0
+	band["turns_of_fodder"] = 2.0
+	return band
+
+func _vitals_text(band: Dictionary) -> String:
+	var panel: BandCityPanel = _panel()
+	panel.set_dock(SIDE_LEFT)
+	h._hud._bandpanel.render_band(band)
+	panel.set_active_tab(BandCityPanel.ZONE_BAND)
+	for _frame in range(3):
+		await h._settle()
+	var nodes := _find_all_meta(panel, HudWorkVocab.BAND_VITALS_LABEL_META)
+	return (nodes[0] as RichTextLabel).get_parsed_text() if not nodes.is_empty() else ""
+
+func _fodder_vitals_cases() -> void:
+	var tamed := _fodder_vitals_band(HudStoresVocab.STATUS_HELPS_GROWTH)
+	var gap := _fodder_vitals_band(HudStoresVocab.STATUS_SHORT)
+	var foreign := _fodder_vitals_band(HudStoresVocab.STATUS_SHORT)
+	foreign["store_rows"] = []
+	h._assert_hud("fodder vitals: tamed-only is not concerning and raises no issue",
+		not DetailFormat.fodder_is_concerning(tamed) and VitalsIssues.fodder_issues(tamed).is_empty())
+	h._assert_hud("fodder vitals: a pen gap is concerning with its issue card, as today",
+		DetailFormat.fodder_is_concerning(gap) and VitalsIssues.fodder_issues(gap).size() == 1)
+	h._assert_hud("fodder vitals: a band with no store rows behaves as today (concerning at a 2-turn runway)",
+		DetailFormat.fodder_is_concerning(foreign) and VitalsIssues.fodder_issues(foreign).size() == 1)
+	var quiet := await _vitals_text(tamed)
+	await h._save("band_fodder_helps_growth")
+	h._assert_hud("fodder vitals: the tamed-only row keeps its stock and reads `helps growth` in place of the runway (got `%s`)" % quiet,
+		quiet.contains("Fodder") and quiet.contains("12.0") and quiet.contains("helps growth") and not quiet.contains("(2 turns)"))
+	var red := await _vitals_text(gap)
+	await h._save("band_fodder_pen_gap")
+	h._assert_hud("fodder vitals: a pen gap still reads its runway, `2 turns` (got `%s`)" % red,
+		red.contains("Fodder") and red.contains("12.0") and red.contains("(2 turns)") and not red.contains("helps growth"))
+	var roll_quiet := DisclosureController.new()
+	FactionRollup._fodder_line([tamed], roll_quiet)
+	var roll_gap := DisclosureController.new()
+	FactionRollup._fodder_line([gap], roll_gap)
+	h._assert_hud("fodder vitals: the faction page counts no band running out for tamed-only, 1 for a pen gap",
+		not bool(roll_quiet._disclosure_state[HudDisclosureVocab.DETAIL_ROW_FODDER]["concerning"])
+		and bool(roll_gap._disclosure_state[HudDisclosureVocab.DETAIL_ROW_FODDER]["concerning"]))
+	h._assert_hud("fodder vitals: the sentence for the hover is the Stores one, 6 a turn (got `%s`)" % HudStoresVocab.helps_growth_sentence(tamed),
+		HudStoresVocab.helps_growth_sentence(tamed) == "Your tamed herds won't starve without it. 6 a turn would let them grow bigger.")
+
+func _good_row_out() -> Dictionary:
+	return _good("fodder", "food", 0.0, 19.0, -19.0, 0.0, 0.0, 0.0, 0, 0.0, 139, 1, 1)
+
+func _headline_frames(quiet: Array) -> void:
+	h._hud._supply.refresh(_headline_roster(HudStoresVocab.STATUS_HELPS_GROWTH, true, true, true, true), TURN)
+	h._hud.turn_orb.set_attention(h._hud._supply.attention_rows())
+	h._hud.turn_orb.open_popover()
+	await h._settle()
+	await h._save("orb_headline_spears")
+	h._hud.turn_orb.toggle_popover()
+	var long_names := _headline_roster(HudStoresVocab.STATUS_HELPS_GROWTH, false, true, true, false)
+	h._hud._supply.set_item_names({"spears": "Digging sticks", "baskets": "Winnowing baskets"})
+	h._hud._supply.set_item_count_names({
+		"spears": {HudStoresVocab.COUNT_NAME_ONE: "digging stick", HudStoresVocab.COUNT_NAME_MANY: "digging sticks"},
+		"baskets": {HudStoresVocab.COUNT_NAME_ONE: "winnowing basket", HudStoresVocab.COUNT_NAME_MANY: "winnowing baskets"}})
+	h._hud._supply.refresh(long_names, TURN)
+	h._hud.turn_orb.set_attention(h._hud._supply.attention_rows())
+	h._hud.turn_orb.open_popover()
+	await h._settle()
+	await h._save("orb_headline_named_button")
+	var popover: Control = h._hud.turn_orb._popover
+	var clipped := false
+	for button in _find_all_meta(popover, "supply_action"):
+		var b := button as Button
+		if b.get_minimum_size().x > b.size.x + 0.5 or not popover.get_global_rect().encloses(b.get_global_rect()):
+			clipped = true
+	h._assert_hud("headline: the widest named buttons fit the popover without clipping", not clipped
+		and _texts(popover).contains("Craft winnowing baskets ›"))
+	h._hud.turn_orb.toggle_popover()
+	h._hud._supply.set_item_names({"spears": "Spears", "baskets": "Baskets", "fodder": "Fodder"})
+	var panel: BandCityPanel = _panel()
+	panel.set_dock(SIDE_LEFT)
+	h._hud._supply.refresh(quiet, TURN)
+	h._hud._bandpanel.render_band(quiet[0])
+	panel.set_active_tab(BandCityPanel.ZONE_STORES)
+	for _frame in range(3):
+		await h._settle()
+	await h._save("stores_helps_growth")
+	var zone := _tab_rows()
+	h._assert_hud("helps growth frame: the head leaves the quiet row out of every count (%s)" % _texts(zone),
+		not _texts(zone).contains("1 kept up") and not _texts(zone).contains("1 short"))
 
 ## The frames: Stores at the narrow side-dock width with the order waiting, and the orb with the blocked order's reason.
 func _ordered_frames() -> void:

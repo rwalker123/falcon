@@ -7187,6 +7187,7 @@ pub fn advance_labor_allocation(
         allocation.last_build_material_draw.clear();
         allocation.last_material_income.clear();
         allocation.last_fodder_drain = NO_FODDER_LEDGER;
+        allocation.last_pen_fodder_need = NO_FODDER_LEDGER;
         // **THE POOLS' TOOLS RIDE THE SAME CYCLE AND THE SAME EARLY-EXIT RULE** — cleared ahead of
         // the shed's `continue`s and rewritten below from the plan this turn actually settled, so a
         // band that loses its last worker stops publishing a TOE for sites it no longer holds.
@@ -7505,6 +7506,8 @@ pub fn advance_labor_allocation(
         // (`turnsOfFodder`), which is why it is a second accumulator and not the need: the need is
         // the alarm and this is the drain, and only one of them empties the store.
         let mut band_fodder_drain = 0.0_f32;
+        // **The part of `band_fodder_need` the PENNED herds owe** (see `LaborAllocation::last_pen_fodder_need`).
+        let mut band_pen_fodder_need = 0.0_f32;
         // The fauna ids of the pens this band tends this turn — the keepers whose `K_pen` gets the
         // fodder term. Collected in the loop; the rate is stamped on them post-loop (the take arm
         // already borrows the herd mutably, so a second pass keeps the borrows simple).
@@ -9385,6 +9388,8 @@ pub fn advance_labor_allocation(
                             &mut band_fodder_need,
                             &mut band_fodder_drain,
                         );
+                        band_pen_fodder_need +=
+                            share.map_or(NOTHING_DEMANDED, |share| share.hay_need);
                         // **THE FED FRACTION, IN ONE UNIT** — `(footprint_intake + hay) ÷ demand`, all
                         // fodder. A pen is confined, so what grass and hay leave uncovered starves it
                         // (read a stage and a turn later by `advance_husbandry`'s
@@ -11875,6 +11880,12 @@ pub fn advance_labor_allocation(
             }
         }
         allocation.last_fodder_drain = band_fodder_drain;
+        allocation.last_pen_fodder_need =
+            if band_pen_fodder_need < crate::components::MATERIAL_DUST_UNITS {
+                NO_FODDER_LEDGER
+            } else {
+                band_pen_fodder_need
+            };
         // **THE TWO NOTIFICATIONS THE MATERIAL HALF OWES THE PLAYER** — a kit item crossing a
         // `life_readout` seam, and a good the standing bills eat faster than it arrives
         // (`docs/plan_standing_upkeep.md` §4.9 item 12). Both are pushed here, after the turn's wear

@@ -107,6 +107,8 @@ pub enum StoreStatus {
     Falling,
     /// Holding its own.
     KeptUp,
+    /// Fodder that only tamed herds draw: it helps them grow and nothing goes without it.
+    HelpsGrowth,
 }
 
 impl StoreStatus {
@@ -120,6 +122,7 @@ impl StoreStatus {
             StoreStatus::Unused => 4,
             StoreStatus::Falling => 5,
             StoreStatus::KeptUp => 6,
+            StoreStatus::HelpsGrowth => 7,
         }
     }
 }
@@ -192,6 +195,14 @@ pub struct GoodInputs {
 impl GoodInputs {
     fn is_kit(&self) -> bool {
         self.group == GoodGroup::Kit
+    }
+
+    /// Fodder drawn only by herds nothing starves (a tamed herd's gap): used, yet asked for as nothing.
+    fn only_helps_growth(&self) -> bool {
+        self.group == GoodGroup::Food
+            && !self.is_larder
+            && self.use_per_turn > NO_FLOW
+            && self.asked_use <= NO_FLOW
     }
 }
 
@@ -419,6 +430,8 @@ pub fn forecast_good(inputs: GoodInputs, cfg: &LogisticsConfig) -> GoodFigures {
         StoreStatus::Short
     } else if below_goal {
         StoreStatus::BelowGoal
+    } else if inputs.only_helps_growth() {
+        StoreStatus::HelpsGrowth
     } else if give_routine > 0 {
         StoreStatus::Spare
     } else if unused {

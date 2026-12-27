@@ -62,7 +62,7 @@ static func _moved_by_good(band: Dictionary, callbacks: Dictionary) -> Dictionar
 ## The head: STORES, the summary, and (on a chiefless band with something to spare) the Send… button, all on the head's one line.
 static func _head(band: Dictionary, parts: Dictionary, leader: bool, callbacks: Dictionary) -> Control:
 	var short := (parts["short"] as Array).size()
-	var summary := HudStoresVocab.summary_text(int(parts["drawn"]), short, HudStoresVocab.below_goal_count(parts),
+	var summary := HudStoresVocab.summary_text(int(parts["drawn"]) - HudStoresVocab.helps_growth_count(parts), short, HudStoresVocab.below_goal_count(parts),
 		HudStoresVocab.filling_count(parts))
 	var head := HudWidgets.zone_head(HudStoresVocab.HEAD_TITLE, summary, null, HudStoresVocab.summary_color(parts))
 	if not leader and callbacks.has("send") and _has_spare(band):

@@ -1328,6 +1328,7 @@ fn create_populations<'a>(
                     materialStorePanelsUpkeep: Some(material_store_panels_upkeep),
                     storeRows: Some(store_rows),
                     openAsks: Some(open_asks),
+                    leadershipFromTribe: cohort.leadership_from_tribe,
                 },
             )
         })
@@ -2132,6 +2133,7 @@ fn decode_population(
             leaving: row.leaving(),
             short_before_bench: row.shortBeforeBench(),
         }),
+        leadership_from_tribe: cohort.leadershipFromTribe(),
         open_asks: map_rows(cohort.openAsks(), |row| OpenAskState {
             good: text(row.good()),
             want: row.want(),

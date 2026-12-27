@@ -540,6 +540,11 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
             a.last_fodder_inflow,
         )
     });
+    // **HAY ONLY A TAMED HERD DRAWS IS NOT A SHORTAGE.** A tamed herd is never starved by its hay gap,
+    // so unless a PEN has a gap the draw is left out of what the ask, the shortfall and `giveable` are
+    // struck on. With a pen gapped the whole need counts: pens and tamed herds eat from one store.
+    let pens_go_without = allocation.is_some_and(|a| a.last_pen_fodder_need > 0.0);
+    let fodder_asked_use = if pens_go_without { fodder_use } else { 0.0 };
     if fodder_stock > 0.0 || fodder_use > 0.0 || order_target(FODDER).is_some() {
         push(
             FODDER,
@@ -557,7 +562,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
             0.0,
             0.0,
             0.0,
-            (fodder_use, fodder_made - fodder_use),
+            (fodder_asked_use, fodder_made - fodder_asked_use),
         );
     }
     // Materials: whatever is held, drawn, ordered or given a goal.

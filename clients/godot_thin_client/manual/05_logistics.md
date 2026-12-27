@@ -8,7 +8,7 @@ Every band has a **Stores** tab. It lists each good the band holds or uses, one 
 
 - the **bar** shows what the band has; a small **arrow** after the figures points up or down when the stock is about to rise or fall by a unit or more
 - the **mark** on the bar is the band's goal, or for kit in a band without a chief, how many its workers need; point at it to read it
-- the **status** says how it stands: *hungry · short 22*, *short 3*, *short 2 · 2 ordered*, *spare 68*, *lasts 8 turns*, *below goal*, *filling*, *unused* or *kept up*
+- the **status** says how it stands: *hungry · short 22*, *short 3*, *short 2 · 2 ordered*, *spare 68*, *lasts 8 turns*, *helps growth*, *below goal*, *filling*, *unused* or *kept up*
 
 Materials that lined-up crafting and building still need count too, so a band can be short of hide before it starts using it. When another band's bench is making kit for this one, the row says so (*short 3 · 2 being made*). When the band's own bench already has an order for it, the row says *ordered* instead; point at the row to see what the order is waiting for. For kit, a band without a chief counts as short only when someone is working without it, or standing idle for want of it.
 
@@ -26,6 +26,10 @@ When a band is short, the turn orb says so (*Ashfell goes hungry next turn*), wi
 
 - **Craft ›** when the band can make what it is short of from what it holds. It opens the **Production** overlay on that band.
 - **Supply ›** when a camp of yours in reach has some to give.
+
+The alert names the most urgent good that one of those buttons can act on (hungry food always comes first), and both buttons act on it. If it can only be made, or only given, the other button names the good it acts on instead (*Craft baskets ›*). A good with nothing left reads *Smokehollow is out of fodder*, not *in 0 turns*.
+
+Fodder is short only when a penned herd goes without. A tamed herd that is not penned just grows less without it: its row reads *helps growth*, stays quiet, and is not counted as short.
 
 Once the band's own bench has the gear on order, the orb goes quiet about it, and it speaks up again if the order runs out of materials. When neither shows, the line under the alert says what stops the band making it (*Short 2 spears · Needs Bone-working*).
 

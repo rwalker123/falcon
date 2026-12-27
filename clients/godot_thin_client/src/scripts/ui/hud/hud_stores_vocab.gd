@@ -18,6 +18,8 @@ const STATUS_SPARE := 3
 const STATUS_UNUSED := 4
 const STATUS_FALLING := 5
 const STATUS_KEPT_UP := 6
+## Fodder only a tamed, unpenned herd wants: it grows bigger with it and never starves without it. Quiet, never short.
+const STATUS_HELPS_GROWTH := 7
 
 ## `StoreRowState.urgency`: the asker's rung, which picks which `give_*` a giver answers at.
 const URGENCY_HUNGRY := 0
@@ -129,7 +131,11 @@ const STATUS_BELOW_GOAL_TEXT := "below goal"
 const STATUS_FILLING_TEXT := "filling"
 const STATUS_SPARE_FORMAT := "spare %d"
 const STATUS_UNUSED_FORMAT := "%d unused"
-const STATUS_FALLING_FORMAT := "lasts %d turns"
+const STATUS_FALLING_FORMAT := "lasts %s"
+const STATUS_HELPS_GROWTH_TEXT := "helps growth"
+## `1 turn`, `3 turns`: every runout sentence says the turn count through `turns_phrase`.
+const TURNS_ONE_FORMAT := "%d turn"
+const TURNS_MANY_FORMAT := "%d turns"
 const STATUS_KEPT_UP_TEXT := "kept up"
 ## The status gains what a neighbour is making (`short 3 · 2 being made`); the bare form is the fallback when
 ## the status cell is too narrow to hold both.
@@ -204,7 +210,10 @@ const TIP_NET_FORMAT := " · %s%.1f a turn"
 const TIP_GOAL_FORMAT := " · goal %d"
 const TIP_HANDS_FORMAT := " · %d hands carry it"
 const TIP_SHORT_FORMAT := " · short %d"
-const TIP_RUNOUT_FORMAT := " · runs out in %d turns"
+const TIP_RUNOUT_FORMAT := " · runs out in %s"
+const TIP_OUT_TEXT := " · none left"
+## A tamed herd's fodder: `use` a turn, rounded up.
+const TIP_HELPS_GROWTH_FORMAT := "Your tamed herds won't starve without it. %d a turn would let them grow bigger."
 const TIP_SPARE_FORMAT := " · %d to spare"
 const TIP_PEOPLE_FORMAT := " · %d people go without"
 ## Each sentence below opens its own tooltip line, after the figures above.
@@ -233,7 +242,8 @@ const LEFT_SPARE_HEAD := "CAN SPARE"
 const TAKE_HEAD_FORMAT := "TAKE %s FROM"
 const SEND_HEAD_FORMAT := "SEND %s TO"
 const HEAD_HUNGRY_FORMAT := "%s is short of %d %s · hungry next turn"
-const HEAD_SHORT_FORMAT := "%s is short of %d %s · runs out in %d turns"
+const HEAD_SHORT_FORMAT := "%s is short of %d %s · runs out in %s"
+const HEAD_SHORT_OUT_FORMAT := "%s is short of %d %s · none left"
 const HEAD_SHORT_NO_RUNOUT_FORMAT := "%s is short of %d %s"
 const HEAD_COVERED_FORMAT := "%s is not short of %s"
 ## A good below its goal but not short: `Lowfen is 77 food below its goal`.
@@ -279,17 +289,22 @@ const GIVER_ROW_HEIGHT := 56.0
 # ---- The orb ---------------------------------------------------------------------------------------------
 
 const ORB_HUNGRY_FORMAT := "%s goes hungry next turn"
-const ORB_RUNS_OUT_FORMAT := "%s runs out of %s in %d turns"
+const ORB_RUNS_OUT_FORMAT := "%s runs out of %s in %s"
+const ORB_OUT_FORMAT := "%s is out of %s"
 const ORB_KIT_SHORT_FORMAT := "%s is short of %s"
 const ORB_SUB_FORMAT := "Short %d %s"
 ## The sim's own reason for the worst short good, said when neither button shows (the Production overlay's words).
 const ORB_SUB_REASON_FORMAT := " · %s"
 const ORB_CRAFT_BUTTON := "Craft ›"
+## The button when it acts on a good other than the headline: `Craft baskets ›`.
+const ORB_CRAFT_NAMED_FORMAT := "Craft %s ›"
+const ORB_SUPPLY_NAMED_FORMAT := "Supply %s ›"
 const ORB_SUB_MORE_FORMAT := " · +%d more"
 const ORB_ASK_ONE_FORMAT := "%s asks for %d %s"
 const ORB_ASK_MANY_FORMAT := "%s asks for %d goods"
 const ORB_ASK_SUB_HUNGRY_FORMAT := "%s · %s goes hungry next turn"
-const ORB_ASK_SUB_RUNOUT_FORMAT := "%s · %s runs out in %d turns"
+const ORB_ASK_SUB_RUNOUT_FORMAT := "%s · %s runs out in %s"
+const ORB_ASK_SUB_OUT_FORMAT := "%s · out of %s"
 const ORB_ASK_SUB_NO_RUNOUT_FORMAT := "%s · short of %s"
 const ORB_SUPPLY_BUTTON := "Supply ›"
 const ORB_NOT_NOW_BUTTON := "Not now"
@@ -355,6 +370,43 @@ static func is_short(row: Dictionary) -> bool:
 static func is_hungry(row: Dictionary) -> bool:
     return int(row.get("status", STATUS_KEPT_UP)) == STATUS_HUNGRY and not is_covered(row)
 
+## `1 turn` / `3 turns`.
+static func turns_phrase(turns: int) -> String:
+    return TURNS_ONE_FORMAT % turns if turns == 1 else TURNS_MANY_FORMAT % turns
+
+## Food, fodder or a material with nothing left: stock below one unit, or a runout that rounds to 0 turns. Said as `out of`, never `in 0 turns`.
+## Kit, a material its lined-up orders and builds still need, and one with no steady use read `is short of` instead.
+static func is_out(row: Dictionary) -> bool:
+    if row.is_empty() or is_kit(row) or is_committed(row):
+        return false
+    var runout := float(row.get("runout", NO_RUNOUT))
+    if runout < 0.0 and not is_turns_good(String(row.get("good", ""))):
+        return false
+    return int(floorf(float(row.get("stock", 0.0)))) <= 0 or (runout >= 0.0 and int(ceilf(runout)) <= 0)
+
+## Fodder only a tamed, unpenned herd wants: quiet, in its group, in no count.
+static func is_helps_growth(row: Dictionary) -> bool:
+    return int(row.get("status", STATUS_KEPT_UP)) == STATUS_HELPS_GROWTH
+
+## **ONE PREDICATE FOR EVERY READER OF `turns_of_fodder`**: the band's fodder row says `helps growth`, so the only fodder eater is a
+## tamed herd with no pen and nothing starves. A band with no store rows (another people's, an old fixture) is never this.
+static func fodder_only_helps_growth(band: Dictionary) -> bool:
+    var row := row_of(band, GOOD_FODDER)
+    return not row.is_empty() and is_helps_growth(row)
+
+## The Stores sentence for that row, said where the Fodder vitals row hovers: `20 a turn would let them grow bigger`.
+static func helps_growth_sentence(band: Dictionary) -> String:
+    return TIP_HELPS_GROWTH_FORMAT % int(ceilf(float(row_of(band, GOOD_FODDER).get("use", 0.0))))
+
+## How many of a partition's drawn rows are `helps growth` (the head's counts leave them out).
+static func helps_growth_count(parts: Dictionary) -> int:
+    var count := 0
+    for group in (parts["groups"] as Dictionary).values():
+        for row in group as Array:
+            if is_helps_growth(row as Dictionary):
+                count += 1
+    return count
+
 ## What a giver holds that no queued move has already claimed.
 static func free_stock(row: Dictionary) -> int:
     return maxi(int(floorf(float(row.get("stock", 0.0)))) - leaving_of(row), 0)
@@ -384,7 +436,14 @@ static func short_less(a: Dictionary, b: Dictionary) -> bool:
     var rb := float(b.get("runout", NO_RUNOUT))
     ra = ra if ra >= 0.0 else INF
     rb = rb if rb >= 0.0 else INF
-    return ra < rb
+    if ra != rb:
+        return ra < rb
+    # Still level: the good more people go without, then the one more units short.
+    var pa := float(a.get("people_without", 0.0))
+    var pb := float(b.get("people_without", 0.0))
+    if pa != pb:
+        return pa > pb
+    return still_short(a) > still_short(b)
 
 ## The band's short goods, most urgent first.
 static func short_rows(band: Dictionary) -> Array:
@@ -458,7 +517,7 @@ static func below_goal_count(parts: Dictionary) -> int:
 ## drawn row is kept up; `3 filling` when nothing else is left to say.
 static func summary_text(drawn: int, short: int, below: int = 0, filling: int = 0) -> String:
     if short <= 0 and below <= 0 and filling <= 0:
-        return SUMMARY_ALL_FORMAT % drawn
+        return SUMMARY_ALL_FORMAT % drawn if drawn > 0 else ""
     var parts: Array[String] = []
     if short > 0:
         parts.append(SUMMARY_SHORT_FORMAT % short)
@@ -555,7 +614,9 @@ static func status_text(row: Dictionary) -> String:
         STATUS_UNUSED:
             return STATUS_UNUSED_FORMAT % int(floorf(float(row.get("stock", 0.0))))
         STATUS_FALLING:
-            return STATUS_FALLING_FORMAT % int(floorf(float(row.get("runout", 0.0))))
+            return STATUS_FALLING_FORMAT % turns_phrase(int(floorf(float(row.get("runout", 0.0)))))
+        STATUS_HELPS_GROWTH:
+            return STATUS_HELPS_GROWTH_TEXT
     return STATUS_KEPT_UP_TEXT
 
 ## `keep 15 turns · 75 food` / `keep 35 hide` / `keep 9 · 7 carried`: the status while a handle is held.
@@ -637,9 +698,11 @@ static func tip_text(row: Dictionary, names: Dictionary = {}, maker_name: String
         tip += TIP_SHORT_FORMAT % shown_short(row)
     var runout := float(row.get("runout", NO_RUNOUT))
     if runout >= 0.0 and int(row.get("status", STATUS_KEPT_UP)) <= STATUS_BELOW_GOAL:
-        tip += TIP_RUNOUT_FORMAT % int(ceilf(runout))
+        tip += TIP_OUT_TEXT if is_out(row) else TIP_RUNOUT_FORMAT % turns_phrase(int(ceilf(runout)))
     if int(row.get("status", STATUS_KEPT_UP)) == STATUS_SPARE:
         tip += TIP_SPARE_FORMAT % give_at(row, URGENCY_ROUTINE)
+    if is_helps_growth(row):
+        tip += TIP_LINE_JOIN + TIP_HELPS_GROWTH_FORMAT % int(ceilf(float(row.get("use", 0.0))))
     if float(row.get("people_without", 0.0)) >= 1.0:
         tip += TIP_PEOPLE_FORMAT % int(roundf(float(row.get("people_without", 0.0))))
     if making_of(row) > 0:

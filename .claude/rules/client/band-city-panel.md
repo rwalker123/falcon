@@ -155,7 +155,7 @@ command center**: shown whenever ≥1 player band exists, always displaying a
   (`BandLeaderText`, autowrap, so nothing clips at the dock's reservation). The Work tab carries none of
   it. The wire gives
   `leader_name`, `leader_kind` (0 none / 1 chief / 2 elder council), `leadership_threshold` (10),
-  `leadership_practice` and its four parts `leadership_from_builds` / `_splits` / `_herd` / `_stages`
+  `leadership_practice` and its five parts `leadership_from_builds` / `_splits` / `_herd` / `_stages` / `_tribe`
   (3 per finished Cultivate, Farm, Tame or Corral, 3 per player-ordered split credited to both
   bands, 1 per hex walked following a herd, 5 the first time a settlement stage is reached; the sum
   freezes once a leader exists). With a leader the text is `Chief Orrin` or
@@ -6328,6 +6328,12 @@ are in `tribe-panel.md` -> "A city on screen".
   (`HudStoresVocab.is_filling`: status below goal, not covered, `trend > 0`) is neither below goal
   nor kept up: it reads `filling` in `INK_DIM`, the summary leaves it out, and when only filling rows
   remain the summary says `N filling`.
+- **`helps growth` (status 7, `STATUS_HELPS_GROWTH`)** is fodder only a tamed, unpenned herd wants: quiet ink, in its
+  own group, left out of the badge, the head's counts (`BandStoresView` passes `drawn - helps_growth_count`) and the orb;
+  the tooltip adds the `use` a turn rounded up. A press goes where a kept-up row's does.
+- **Nothing left reads `out`, a turn count reads `1 turn`.** `HudStoresVocab.is_out` (stock under 1, or a runout
+  rounding to 0, on food and fodder) gives `is out of fodder` on the orb, `Coppermere · out of food` on an ask,
+  `none left` on the sheet head and a row tooltip; `turns_phrase` makes every `runs out in N` / `lasts N` say `1 turn`.
 - **An ordered shortage says so.** `HudStoresVocab.with_orders` stamps each row (`ordered`, `ordered_wait`,
   `order_blocked`) from `HudCraftingVocab.bench_owed`, the one reading of the band's own bench that the
   orb shares. A short or below-goal row with units on order reads `short 5 · 3 ordered` through

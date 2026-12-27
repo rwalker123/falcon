@@ -38,7 +38,7 @@ moves goods.
   with the same whole-unit tolerance as `short`, floored at `short`; for any other good equal to `short`
   (a material's bench output is netted through `committed`). Always `>= short`.
 - Urgency: Hungry (food runout <= `starving_turns`, or stock under a turn's use), Slipping, Routine.
-- Status, first match wins: Hungry, Short, BelowGoal, Spare, Unused, Falling, KeptUp.
+- Status, first match wins: Hungry, Short, BelowGoal, HelpsGrowth, Spare, Unused, Falling, KeptUp (wire codes 0 to 7: HelpsGrowth is 7, appended).
 - `giveable`: a leader keeps its goal (a kit `max(goal, hands)`) plus `max(0, -net x look)`; to a Hungry
   asker a leader keeps only `use x safety`. A leaderless giver keeps `(kit ? hands : use x safety) + burn`.
 - The pass re-caps every queued move at carry time (`QueuedMove.kind`, `QueuedKind::{Fill, Move}`) by `giveable` (at the receiver's urgency) of the stock the Book then holds: a fill for every giver, a move only from a leader giver, so two queued gives from one giver cannot take more than it can spare. A move from a leaderless giver stays capped by stock alone.
@@ -90,6 +90,11 @@ moves goods.
   over `systems::remaining_build_materials`, which reads the world's real road and tile-improvement
   registries so a half-laid road owes only the rest. A non-kit shortage is `asked_use x safety + committed`;
   `giveable` holds `committed` back; a material with `committed > 0` has a row and is never `unused`.
+- **Fodder is short only when a pen goes without it.** The labor pass stamps `LaborAllocation.last_pen_fodder_need`
+  (the penned part of `last_fodder_need`, which also counts tamed herds). A tamed herd is never starved by its gap
+  (`pen_fed_fraction` is not written for it), so with no pen gap the fodder row's `asked_use` is 0: never short, never
+  asked for, no fill target, and it does not hold back `giveable`; its shown use/net/runout are unchanged and its status
+  reads `HelpsGrowth` (food group, shown use > 0, asked use 0), ahead of Spare and Unused: a herd is eating the stock, so it never reads spare, though `giveable` still holds nothing back and a neighbour's pen can be supplied from it. With any pen gap the whole need counts as before.
 - **Shown vs asked.** `use_per_turn` / `net` are what the row SHOWS (the builds' last draw included); `asked_use` /
   `asked_net` are what shortfall, giveable, urgency, the ask's runout and the default goal read, without the
   builds' draw (`last_build_material_draw` holds only `allocation.builds` entries, levied ones included), since
@@ -165,7 +170,7 @@ and old saves; nothing writes it.
 Goals live in `LaborAllocation.goals` (units) or a `BandOrder.target` (turns, food/fodder); leader bands
 only. Verbs: `supply_move`, `supply_fill`, `supply_not_now`, `band_goal`
 (`logistics_commands.rs`). `SimState.logistics`
-carries the snoozes, queued moves and the open asks (`SAVE_FORMAT_VERSION` 124).
+carries the snoozes, queued moves and the open asks (`SAVE_FORMAT_VERSION` 125).
 
 ## Wire
 

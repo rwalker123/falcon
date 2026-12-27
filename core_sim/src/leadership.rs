@@ -106,6 +106,12 @@ pub struct BandLeadership {
     pub from_herd: f64,
     /// From settlement stages reached, each paid once.
     pub from_stages: f64,
+    /// From the band's becoming a member of a tribe, paid once ever
+    /// (`LeadershipConfig::practice_per_tribe_joined`): someone has to speak for the band in the tribe.
+    pub from_tribe: f64,
+    /// Whether the tribe credit has been paid: leaving and rejoining, or joining another tribe, is
+    /// not paid again.
+    pub tribe_paid: bool,
     /// The highest settlement stage index already paid for (0 = the first stage, never paid). A band
     /// that shrinks and regrows is not paid again.
     pub stages_paid: u32,
@@ -115,7 +121,7 @@ pub struct BandLeadership {
 impl BandLeadership {
     /// Total banked, the figure compared with `practice_threshold`.
     pub fn practice(&self) -> f64 {
-        self.from_builds + self.from_splits + self.from_herd + self.from_stages
+        self.from_builds + self.from_splits + self.from_herd + self.from_stages + self.from_tribe
     }
 
     fn open(&self) -> bool {
@@ -140,6 +146,14 @@ impl BandLeadership {
     pub fn credit_herd_hexes(&mut self, config: &LeadershipConfig, hexes: u32) {
         if self.open() {
             self.from_herd += f64::from(hexes) * config.practice_per_herd_hex;
+        }
+    }
+
+    /// The band became a member of a tribe: paid once ever, and only while it has no leader.
+    pub fn credit_tribe_joined(&mut self, config: &LeadershipConfig) {
+        if self.open() && !self.tribe_paid {
+            self.from_tribe += config.practice_per_tribe_joined;
+            self.tribe_paid = true;
         }
     }
 
@@ -561,6 +575,49 @@ mod tests {
 
     fn config() -> LeadershipConfig {
         LeadershipConfig::default()
+    }
+
+    #[test]
+    fn joining_a_tribe_pays_once_ever_and_adds_to_the_practice() {
+        let config = config();
+        let mut band = BandLeadership::default();
+        band.credit_tribe_joined(&config);
+        assert_eq!(band.from_tribe, config.practice_per_tribe_joined);
+        assert_eq!(band.practice(), config.practice_per_tribe_joined);
+        // Leaving and rejoining, or joining another tribe, is the same call again: it pays nothing.
+        band.credit_tribe_joined(&config);
+        assert_eq!(band.from_tribe, config.practice_per_tribe_joined);
+        // 6 from work + the tribe credit reaches the threshold.
+        band.from_builds = 6.0;
+        assert!(band.practice() >= config.practice_threshold);
+        assert!(band.ready(&config));
+    }
+
+    #[test]
+    fn a_band_with_a_leader_is_paid_nothing_for_joining() {
+        let config = config();
+        let mut band = BandLeadership {
+            leader: Some(BandLeader {
+                name: "Orrin".into(),
+                kind: LeaderKind::Chief,
+                since_turn: 1,
+            }),
+            ..Default::default()
+        };
+        band.credit_tribe_joined(&config);
+        assert_eq!(band.from_tribe, 0.0);
+        assert!(!band.tribe_paid);
+    }
+
+    #[test]
+    fn a_zero_lever_pays_nothing_for_joining() {
+        let config = LeadershipConfig {
+            practice_per_tribe_joined: 0.0,
+            ..config()
+        };
+        let mut band = BandLeadership::default();
+        band.credit_tribe_joined(&config);
+        assert_eq!(band.practice(), 0.0);
     }
 
     #[test]

@@ -244,7 +244,7 @@ func _goods(rows: Array) -> Array:
 			HudStoresVocab.ORB_GOOD_TIP: HudStoresVocab.good_title(good, _names)})
 
 func _short_row(band: Dictionary, short: Array) -> Dictionary:
-	var worst: Dictionary = short[0]
+	var worst := _headline(band, short)
 	var name := HudFormat.band_name(band)
 	var good := String(worst.get("good", ""))
 	var label := HudStoresVocab.many_label(good, _names, _count_names)
@@ -252,29 +252,26 @@ func _short_row(band: Dictionary, short: Array) -> Dictionary:
 	var title := ""
 	if good == HudStoresVocab.GOOD_FOOD and HudStoresVocab.is_hungry(worst):
 		title = HudStoresVocab.ORB_HUNGRY_FORMAT % name
+	elif HudStoresVocab.is_out(worst):
+		title = HudStoresVocab.ORB_OUT_FORMAT % [name, label]
 	elif HudStoresVocab.is_kit(worst) or float(worst.get("runout", HudStoresVocab.NO_RUNOUT)) < 0.0 \
 			or HudStoresVocab.is_committed(worst):
 		# A material its lined-up orders and builds still need reads `is short of`: `runout` counts the per-turn use alone.
 		title = HudStoresVocab.ORB_KIT_SHORT_FORMAT % [name, label]
 	else:
-		title = HudStoresVocab.ORB_RUNS_OUT_FORMAT % [name, label, runout]
+		title = HudStoresVocab.ORB_RUNS_OUT_FORMAT % [name, label, HudStoresVocab.turns_phrase(runout)]
 	var band_id := int(band.get("band_id", -1))
-	var craft_good := ""
-	var supply_good := ""
-	for row_variant in short:
-		var short_good := String((row_variant as Dictionary).get("good", ""))
-		if craft_good == "" and HudCraftingVocab.can_make(band, short_good):
-			craft_good = short_good
-		if supply_good == "" and SupplyPlan.has_giver(band, short_good, _bands):
-			supply_good = short_good
+	# The buttons act on the headline good when they can; else on the first other short good they can (and then name it).
+	var craft_good := _first_short_good(short, good, func(g: String) -> bool: return HudCraftingVocab.can_make(band, g))
+	var supply_good := _first_short_good(short, good, func(g: String) -> bool: return SupplyPlan.has_giver(band, g, _bands))
 	var both := craft_good != "" and supply_good != ""
 	var actions: Array = []
 	if craft_good != "":
-		actions.append(_action(HudStoresVocab.ORB_CRAFT_BUTTON, "ghost" if both else "primary", "", ACTION_CRAFT,
-			{"band_id": band_id, "good": craft_good}))
+		actions.append(_action(_button_text(HudStoresVocab.ORB_CRAFT_BUTTON, HudStoresVocab.ORB_CRAFT_NAMED_FORMAT, craft_good, good),
+			"ghost" if both else "primary", "", ACTION_CRAFT, {"band_id": band_id, "good": craft_good}))
 	if supply_good != "":
-		actions.append(_action(HudStoresVocab.ORB_SUPPLY_BUTTON, "primary", "", ACTION_SHEET,
-			{"band_id": band_id, "good": supply_good}))
+		actions.append(_action(_button_text(HudStoresVocab.ORB_SUPPLY_BUTTON, HudStoresVocab.ORB_SUPPLY_NAMED_FORMAT, supply_good, good),
+			"primary", "", ACTION_SHEET, {"band_id": band_id, "good": supply_good}))
 	var short_count := HudStoresVocab.uncovered_short(worst)
 	var detail := HudStoresVocab.ORB_SUB_FORMAT % [short_count, HudStoresVocab.count_label(good, short_count, _names, _count_names)]
 	var blocked := String(worst.get(HudStoresVocab.KEY_ORDER_BLOCKED, ""))
@@ -285,10 +282,38 @@ func _short_row(band: Dictionary, short: Array) -> Dictionary:
 		var reason := HudCraftingVocab.make_reason(band, good)
 		if reason != "":
 			detail += HudStoresVocab.ORB_SUB_REASON_FORMAT % reason
-	if short.size() > 1:
-		detail += HudStoresVocab.ORB_SUB_MORE_FORMAT % (short.size() - 1)
+	var others := short.filter(func(r: Variant) -> bool: return String((r as Dictionary).get("good", "")) != good)
+	if not others.is_empty():
+		detail += HudStoresVocab.ORB_SUB_MORE_FORMAT % others.size()
 	return _row(HudStoresVocab.KIND_SHORT, _severity(worst), title, detail, {
-		"goods": _goods(short.slice(1)), "actions": actions})
+		"goods": _goods(others), "actions": actions})
+
+## **THE HEADLINE GOOD**, the one the buttons act on: hungry food always; else the most urgent short good that has an action (it
+## can be made, or a neighbour can give it); else the most urgent as `short_less` orders them.
+func _headline(band: Dictionary, short: Array) -> Dictionary:
+	for row_variant in short:
+		if HudStoresVocab.is_hungry(row_variant as Dictionary):
+			return row_variant
+	for row_variant in short:
+		var good := String((row_variant as Dictionary).get("good", ""))
+		if HudCraftingVocab.can_make(band, good) or SupplyPlan.has_giver(band, good, _bands):
+			return row_variant
+	return short[0]
+
+## The headline good when `can_act` holds for it, else the first other short good it holds for, else "".
+func _first_short_good(short: Array, headline: String, can_act: Callable) -> String:
+	if can_act.call(headline):
+		return headline
+	for row_variant in short:
+		var good := String((row_variant as Dictionary).get("good", ""))
+		if good != headline and can_act.call(good):
+			return good
+	return ""
+
+func _button_text(plain: String, named_format: String, acts_on: String, headline: String) -> String:
+	if acts_on == headline:
+		return plain
+	return named_format % HudStoresVocab.many_label(acts_on, _names, _count_names)
 
 ## The asks the chief's OWN bench is not already making enough for (`HudCraftingVocab.bench_owed`, the chiefless row's reading):
 ## (food and fodder rows are never stamped, so they pass untouched) covered -> gone, partly -> the smaller `want` (so the title and the Give button offer the rest). Food and fodder are unchanged.
@@ -320,8 +345,10 @@ func _ask_row(band: Dictionary) -> Dictionary:
 	var detail := ""
 	if int(first.get("urgency", HudStoresVocab.URGENCY_ROUTINE)) == HudStoresVocab.URGENCY_HUNGRY:
 		detail = HudStoresVocab.ORB_ASK_SUB_HUNGRY_FORMAT % [band_name, label]
+	elif HudStoresVocab.is_out(HudStoresVocab.row_of(band, good)):
+		detail = HudStoresVocab.ORB_ASK_SUB_OUT_FORMAT % [band_name, label]
 	elif runout >= 0.0 and not HudStoresVocab.is_committed(HudStoresVocab.row_of(band, good)):
-		detail = HudStoresVocab.ORB_ASK_SUB_RUNOUT_FORMAT % [band_name, label, int(ceilf(runout))]
+		detail = HudStoresVocab.ORB_ASK_SUB_RUNOUT_FORMAT % [band_name, label, HudStoresVocab.turns_phrase(int(ceilf(runout)))]
 	else:
 		detail = HudStoresVocab.ORB_ASK_SUB_NO_RUNOUT_FORMAT % [band_name, label]
 	var id := int(band.get("band_id", -1))

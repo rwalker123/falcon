@@ -3930,6 +3930,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         leadership_from_splits: leadership.map_or(0.0, |l| l.from_splits as f32),
         leadership_from_herd: leadership.map_or(0.0, |l| l.from_herd as f32),
         leadership_from_stages: leadership.map_or(0.0, |l| l.from_stages as f32),
+        leadership_from_tribe: leadership.map_or(0.0, |l| l.from_tribe as f32),
         // The treaty terms an envoy party will post on arrival; empty on every other row.
         envoy_terms: match expedition.and_then(|exp| exp.mission.shipment_terms()) {
             Some(crate::components::ShipmentTerms::Envoy { proposed, .. }) => {

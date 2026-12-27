@@ -2166,6 +2166,9 @@ pub struct PopulationCohortState {
     /// A leader band's asks the pass could not fill this turn. Own bands only.
     #[serde(default)]
     pub open_asks: Vec<OpenAskState>,
+    /// ...from becoming a member of a tribe, paid once ever. Appended last.
+    #[serde(default)]
+    pub leadership_from_tribe: f32,
 }
 
 /// **ONE GOOD AT ONE BAND, FORECAST** (`snapshot.fbs` `StoreRowState`) - a row of

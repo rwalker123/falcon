@@ -1851,6 +1851,9 @@ table PopulationCohortState {
   storeRows:[StoreRowState];
   // A LEADER band's asks the pass could not fill this turn (own bands only; empty for a leaderless one).
   openAsks:[OpenAskState];
+  // Practice toward a chief from becoming a member of a tribe, paid once ever to a band with no leader
+  // (own bands only). The parts (`leadershipFromBuilds` .. `leadershipFromStages`, this) sum to `leadershipPractice`.
+  leadershipFromTribe:float = 0;
 }
 
 // ONE GOOD AT ONE BAND, FORECAST (logistics L1) - a row of `PopulationCohortState.storeRows`.
@@ -1876,7 +1879,8 @@ table StoreRowState {
   // A kit's hands: units its workers need.
   hands:float = 0;
   short:uint = 0;
-  // 0 hungry, 1 short, 2 below goal, 3 spare, 4 unused, 5 falling, 6 kept up.
+  // 0 hungry, 1 short, 2 below goal, 3 spare, 4 unused, 5 falling, 6 kept up,
+  // 7 helps growth (fodder only tamed herds draw).
   status:ubyte = 6;
   // 0 going hungry, 1 slipping, 2 routine.
   urgency:ubyte = 2;

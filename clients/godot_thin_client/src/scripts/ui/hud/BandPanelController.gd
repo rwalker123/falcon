@@ -1098,7 +1098,7 @@ func _connections_source(band_id: int) -> Array:
 
 ## **THE LEADER BLOCK** (#859): a `LeaderPortrait` square beside the chief line. A chief reads `Chief
 ## Orrin`, a council `Elders' council — Orrin speaks` (its portrait wearing the group badge); before a
-## leader the portrait is an empty dimmed slot beside the four-source progress bar and its `7 / 10`,
+## leader the portrait is an empty dimmed slot beside the five-source progress bar and its `7 / 10`,
 ## hovering to the per-source sentence. `null` for a band with neither a leader nor a threshold (a
 ## foreign cohort), so such a band gets no block at all.
 func _build_leader_block(band: Dictionary) -> Control:

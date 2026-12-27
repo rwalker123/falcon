@@ -2351,6 +2351,10 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
         "leadership_from_stages",
         f64::from(cohort.leadershipFromStages()),
     );
+    let _ = dict.insert(
+        "leadership_from_tribe",
+        f64::from(cohort.leadershipFromTribe()),
+    );
     // PROGRESS TOWARD A TRIBE (#861), own bands only: `tribe_threshold` the banked points that make
     // a pair close; `tribe_weights` the most each input can add per turn; `tribe_pairs` one row per
     // band living with this one, each with its banked `points` and per-turn `contribution`.

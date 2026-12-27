@@ -7167,6 +7167,13 @@ pub struct LaborAllocation {
     ///
     /// Reset then re-summed every turn, and **excluded from equality** below.
     pub last_fodder_drain: f32,
+    /// **THE PART OF [`Self::last_fodder_need`] OWED BY PENNED HERDS** — the hay gap of the pens alone
+    /// (`Herd::is_corralled`), per turn. A tamed herd that roams is never starved by its gap
+    /// (`pen_fed_fraction` is not written for it), so only this part can leave a herd going without:
+    /// the logistics fodder row reads it to tell a shortage from hay that merely helps a herd grow.
+    ///
+    /// Reset then re-summed every turn, and **excluded from equality** below.
+    pub last_pen_fodder_need: f32,
     /// **THE STANDING MATERIAL BILL THIS BAND'S HOLDINGS RAN UP THIS TURN**, per material id — the
     /// material twin of [`Self::last_fodder_need`] (`docs/plan_standing_upkeep.md` §2.7), summed
     /// across **both** webs' rows by `advance_labor_allocation`.

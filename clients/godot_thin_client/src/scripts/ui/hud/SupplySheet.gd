@@ -253,8 +253,12 @@ func _right_column(subject: Dictionary) -> Control:
 	elif HudStoresVocab.is_short(row):
 		var runout := float(row.get("runout", HudStoresVocab.NO_RUNOUT))
 		var short_label := HudStoresVocab.count_label(_good, short, _names, _count_names)
-		head = (HudStoresVocab.HEAD_SHORT_FORMAT % [name, short, short_label, int(ceilf(runout))]) \
-			if runout >= 0.0 else HudStoresVocab.HEAD_SHORT_NO_RUNOUT_FORMAT % [name, short, short_label]
+		if HudStoresVocab.is_out(row):
+			head = HudStoresVocab.HEAD_SHORT_OUT_FORMAT % [name, short, short_label]
+		elif runout >= 0.0:
+			head = HudStoresVocab.HEAD_SHORT_FORMAT % [name, short, short_label, HudStoresVocab.turns_phrase(int(ceilf(runout)))]
+		else:
+			head = HudStoresVocab.HEAD_SHORT_NO_RUNOUT_FORMAT % [name, short, short_label]
 	elif wanted > 0:
 		head = HudStoresVocab.HEAD_BELOW_FORMAT % [name, wanted, HudStoresVocab.count_label(_good, wanted, _names, _count_names)]
 	else:
