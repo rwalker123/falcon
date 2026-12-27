@@ -446,7 +446,7 @@ const HERD_MIGRATION_ARROW_COLOR := Color(0.98, 0.58, 0.18, 0.8)
 const HERD_MIGRATION_ARROW_WIDTH := 1.6
 
 # Count / overflow badge (shared dark pill: primary `×N`, secondary `+N`).
-const MARKER_BADGE_BG := Color(0.05, 0.06, 0.08, 0.9)
+const MARKER_BADGE_BG := Color(0.05, 0.06, 0.08, 0.65)
 const MARKER_BADGE_FG := Color(0.95, 0.97, 1.0, 1.0)
 const MARKER_BADGE_FONT_SIZE := 11
 const MARKER_BADGE_HEIGHT_FACTOR := 1.15     # pill height as a factor of glyph height

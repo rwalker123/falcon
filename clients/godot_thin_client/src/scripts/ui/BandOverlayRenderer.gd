@@ -143,7 +143,7 @@ const BADGE_FONT_SIZE_FACTOR := 0.26     # of hex radius
 const BADGE_FONT_SIZE_MIN := 9
 const BADGE_FONT_SIZE_MAX := 14
 const BADGE_PAD_FACTOR := 0.34           # of the font size, per side
-const BADGE_BG := Color(0.04, 0.05, 0.07, 0.88)
+const BADGE_BG := Color(0.04, 0.05, 0.07, 0.65)
 # READY wears `HudStyle.SIGNAL` cyan, NOT amber: amber is trouble in this HUD (overdraw,
 # understaffing, a starving pen), and colouring an opportunity amber trains the player to read good
 # news as a warning. These five badge tints are READ OFF `HudStyle` at their draw sites rather than
