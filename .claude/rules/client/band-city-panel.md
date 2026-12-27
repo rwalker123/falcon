@@ -119,10 +119,12 @@ command center**: shown whenever ≥1 player band exists, always displaying a
   than the other four (`level_strip_width`, `level_wash`). The emblem is 32px; the collapsed rail's is
   `RAIL_EMBLEM_SIZE`, the largest that leaves the rail `COLLAPSED_SIZE` on a top or bottom dock. `_header_height()`
   measures `_header_frame`.
-- **Renaming** a tribe or city: `set_header` takes the bare name and the page key, which draws a pencil right after the
-  title. `_title_row` is a plain `Control` laid out by hand, so neither name, pencil nor field can widen the card. The
-  field sends on Enter (`rename_submitted`), and Esc is taken in its `gui_input`, so it never reaches
-  `Main.escape_claimant`. A re-render of the same page keeps what is typed; any other subject closes the field.
+- **Renaming** a tribe or city: `set_header` takes the bare name and the page key, which draws a pencil right
+  after the title: the solid `symbols/edit.png`, since the font's `✎` is thin outlines that blur at this size.
+  `_title_row` is a plain `Control` laid out by hand, so neither name, pencil nor field can widen the card.
+  The field sends on Enter (`rename_submitted`), and Esc is taken in its `gui_input`, so it never reaches
+  `Main.escape_claimant`. A re-render of the same page keeps what is typed; any other subject closes the
+  field.
 - **Header chrome.** Settlement **stage emblem + name + stage label + the band's hex coordinates**
   (`set_header` — glyph/label from `HudFormat.settlement_stage_view(band)`: the TRIBE's stage with its
   member count, `Village · 3 bands`, when the band is in a tribe — `tribe_settlement_stage_*` +

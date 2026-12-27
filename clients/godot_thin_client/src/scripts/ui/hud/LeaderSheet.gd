@@ -293,6 +293,8 @@ func _render_head() -> void:
 		words.add_child(_clipped(sub_text, V.BODY_FONT_SIZE, HudStyle.INK_DIM))
 	elif _mode == MODE_PICK:
 		var place: Dictionary = _by_key[_place_key]
+		if _names_holder(place):
+			row.add_child(_face(_by_id[int(place["leader"])], V.ASSIGN_PORTRAIT_FACE))
 		words.add_child(_clipped(V.PICK_TITLE_FORMAT % place["name"], V.TITLE_FONT_SIZE, HudStyle.INK))
 		var now := _now_line(place)
 		if now != "":
@@ -317,6 +319,12 @@ func _render_head() -> void:
 	close_button.set_meta(V.CLOSE_META, true)
 	row.add_child(close_button)
 	_head.add_child(row)
+
+## True when the picker's second line says "X leads now": only then does the head wear a portrait. A stand-in holds
+## an empty post, and a unit in the field gets the field line instead.
+func _names_holder(place: Dictionary) -> bool:
+	return _by_id.has(int(place["leader"])) and not bool(place["acting"]) \
+		and not (place["kind"] == V.TYPE_UNIT and _is_field(place))
 
 func _now_line(place: Dictionary) -> String:
 	if place["kind"] == V.TYPE_UNIT:

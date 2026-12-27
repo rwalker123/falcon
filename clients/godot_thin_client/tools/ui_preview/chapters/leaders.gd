@@ -14,7 +14,7 @@ const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const Lead := preload("res://tools/ui_preview/fixtures_leadership.gd")
 const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
 
-const EXPECTED_CHECKPOINTS := 158
+const EXPECTED_CHECKPOINTS := 161
 
 const TURN := 7
 const TICK := TURN - 1
@@ -135,6 +135,10 @@ func _all_meta(root: Node, meta: String, out: Array = []) -> Array:
 	for child in root.get_children():
 		_all_meta(child, meta, out)
 	return out
+
+## The names behind the portraits in the sheet's head.
+func _head_faces(sheet: LeaderSheet) -> Array:
+	return sheet._head.find_children("*", "LeaderPortrait", true, false).map(func(face): return face._leader_name)
 
 func _by_meta(root: Node, meta: String, value: Variant) -> Node:
 	for node in _all_meta(root, meta):
@@ -336,7 +340,8 @@ func _picker() -> void:
 	var sheet := _sheet()
 	var text := _texts(sheet)
 	h._assert_hud("Replace… opens the picker", sheet.is_open() and text.contains("Who leads Reedwater tribe?"))
-	h._assert_hud("...saying who stands in", text.contains("Orrin takes over in 3 turns"))
+	h._assert_hud("...saying who stands in, with no portrait", text.contains("Orrin takes over in 3 turns")
+		and _head_faces(sheet).is_empty())
 	h._assert_hud("...grouped", text.contains("LEADING ITS BANDS") and text.contains("IN THE POOL")
 		and text.contains("LEADING ELSEWHERE"))
 	h._assert_hud("...offering everyone", _all_meta(sheet, V.ROW_META).size() == 10)
@@ -367,6 +372,8 @@ func _picker() -> void:
 	await _settle_twice()
 	text = _texts(sheet)
 	h._assert_hud("a band's picker says where the holder goes", text.contains("Sela leads now and would go to the pool"))
+	h._assert_hud("...beside the holder's portrait", _head_faces(sheet) == ["Sela"])
+	await h._save("leaders_picker_holder")
 	_press(_by_meta(sheet, V.ROW_META, 6))
 	await h._settle()
 	_press(_by_meta(sheet, V.FILL_META, 3))
@@ -423,6 +430,9 @@ func _headers() -> void:
 	h._assert_hud("a tribe's title and second line (%s | %s)" % [_panel._name_label.text, _panel._position_label.text],
 		_panel._name_label.text == "Reedwater tribe" and _panel._position_label.text.begins_with("2 bands")
 		and _panel._stage_label.text == "" and _panel._rename_button.visible)
+	h._assert_hud("the pencil is the solid art, in the title's colour",
+		_panel._rename_button.icon == SymbolSprites.for_symbol(SymbolSprites.KEY_EDIT) and _panel._rename_button.icon != null
+		and _panel._rename_button.get_theme_color("icon_normal_color") == _panel._name_label.get_theme_color("font_color"))
 	accents[_panel._level] = true
 	panel.render_city(CITY_ID)
 	await _settle_twice()

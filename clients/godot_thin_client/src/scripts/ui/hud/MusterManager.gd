@@ -2,7 +2,7 @@ class_name MusterManager
 extends PanelContainer
 
 ## **THE MUSTER POINTS LIST AND THE SEND BAR'S MUSTER PICKER** (`docs/plan_battles.md`, "Muster points"). The list is a compact
-## popover under the order of battle's `Muster points` button: a row per point (star = the default, name, ✎, ✕) and a last row,
+## popover under the order of battle's `Muster points` button: a row per point (star = the default, name, ⋯ menu) and a last row,
 ## `+ New on the map`, which becomes a name field once a hex is picked. It renders the model `MusterController.model()` hands it
 ## and holds no game state: every control is an intent signal. `picker()` is the dropdown the send bar and the March on...
 ## chooser carry, a static builder here so the two cannot drift.

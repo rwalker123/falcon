@@ -93,8 +93,9 @@ non-empty pool: the command cannot ask for a new leader while anyone is free.
 - **The sheet** (`LeaderSheet`) is one Control in the compose layer, like the Supply sheet: a scrim
   that stops the pointer, a card capped to the window, Esc through `Main.escape_claimant`. Its chrome
   is built once per open so the search field keeps focus. The picker opens scrolled to the
-  leader it has chosen, a frame after its rows are laid out. The assign panel's tree builds a branch's
-  rows only while it is open.
+  leader it has chosen, a frame after its rows are laid out. Its head wears the holder's portrait when
+  its second line names one ("X leads now"), never a stand-in's. The assign panel's tree builds a
+  branch's rows only while it is open.
 - **The Leaders tab** (`LeaderTab`, `ZONE_LEADERS`) sits past the faction layout's tab threshold, so
   it does not move the width at which that page tabs. A rebuild hands the search field's focus and
   caret to the new field.

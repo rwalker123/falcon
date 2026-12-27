@@ -1360,8 +1360,10 @@ func _build_header_full() -> HBoxContainer:
 	_title_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title_row.resized.connect(_layout_title_row)
 	_title_row.add_child(_name_label)
-	_rename_button = make_icon_button(HudTribeVocab.RENAME_GLYPH, HudTribeVocab.RENAME_TIP)
+	_rename_button = make_icon_button(HudTribeVocab.RENAME_GLYPH, HudTribeVocab.RENAME_TIP,
+		SymbolSprites.for_symbol(SymbolSprites.KEY_EDIT))
 	_rename_button.custom_minimum_size = Vector2(RENAME_BUTTON_SIZE, RENAME_BUTTON_SIZE)
+	_rename_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for state in ["normal", "hover", "pressed"]:
 		var face := _rename_button.get_theme_stylebox(state).duplicate() as StyleBox
 		face.content_margin_top = RENAME_FIELD_PADDING_V

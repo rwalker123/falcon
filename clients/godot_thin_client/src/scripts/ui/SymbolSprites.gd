@@ -29,6 +29,8 @@ const KEY_STAR := "star"
 const KEY_URN := "urn"
 ## The vitals rows' INFO mark (`VitalsIssues`): a circled `i`, tinted `HudStyle.INFO`. It replaces no text glyph, so it has no `GLYPHS` entry.
 const KEY_INFO := "info"
+## The solid pencil on a rename button. No `GLYPHS` entry: `✎` is never a mark inside a line of text.
+const KEY_EDIT := "edit"
 const SPRITE_PATHS := {
 	KEY_WARN: SPRITE_DIR + "warn.png",
 	KEY_FLAG: SPRITE_DIR + "flag.png",
@@ -37,6 +39,7 @@ const SPRITE_PATHS := {
 	KEY_STAR: SPRITE_DIR + "star.png",
 	KEY_URN: SPRITE_DIR + "urn.png",
 	KEY_INFO: SPRITE_DIR + "info.png",
+	KEY_EDIT: SPRITE_DIR + "edit.png",
 }
 
 ## The text glyph each symbol replaces — the render-time swap's needle. `warn`, `flag` and `craft` read
