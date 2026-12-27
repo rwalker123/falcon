@@ -126,16 +126,17 @@ above `NO_FLOW` are listed, in the order below. On every row `sum(used) = use_pe
 | Food | `work` (steady income) | `people` (forward demand) |
 | Fodder | `work` (last hay inflow) | `herds` |
 | Material | `work` (`last_yields`), `bench` (`bench_made_rate`) | `bench` (`bench_input_rate`), `upkeep` (`last_material_need`), `roads` (`last_road_material_bill`), `builds` (`last_build_material_draw`) |
-| Kit | `bench` (`BenchOutput.per_turn`) | `work`, `fighting` |
+| Kit | `bench` (`BenchOutput.shown_per_turn`) | `work`, `fighting` |
 
 - A kit's `fighting` is `BandEquipment::battle_wear_rate` over the durability and `work` the rest of its
   wear (`crafting.md`, the wear window). Hunting spends the same strike quantum and is `work`.
 - A material only the bench makes or takes has a row. It asks for, gives and moves nothing
   (`asked_use` and `committed` are 0 for it); a leader band's default goal for it is 1, as for any
   material row with no use.
-- The material bench rates leave out the hands each order lends to a hunt (`BandFacts.bench_lent`, the
-  snapshot's muster plan; empty in the pass and the command path, which act on no shown figure). The
-  kit's bench output counts the stamped crew, the figure `coming` is struck from.
+- The shown bench flows leave out the hands each order lends to a hunt (`BandFacts.bench_lent`, the
+  snapshot's muster plan; empty in the pass and the command path, which act on no shown figure): the
+  material rates, and a kit's `made`, `net` and shown runout (`BenchOutput.shown_per_turn`, at the
+  order's `ratePerTurn`). A kit's `coming` and asked figures count the stamped crew.
 
 ## Stock warning levers
 

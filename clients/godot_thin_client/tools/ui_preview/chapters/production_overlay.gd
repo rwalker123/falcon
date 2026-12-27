@@ -71,6 +71,11 @@ const STAGED_FACTION := "Oskeni"
 
 var h
 var _fx: CraftingFixtures = null
+## Three bands' nets that balance (their f32 sum is about -7e-9) and three that fall by a little.
+const BALANCED_NETS: Array = [0.1, 0.2, -0.3]
+const SMALL_FALL_NETS: Array = [0.1, 0.2, -0.31]
+const BALANCED_WOOD_STOCK := 3.0
+
 var _channel: String = ""
 var _focus_making: Array = []
 var _focus_open: int = -1
@@ -3762,6 +3767,7 @@ func _flow_states() -> void:
 		is_equal_approx(ProductionModel.turns_left(WOOD_KEY, both), (17.0 + 9.0) / (4.0 + 0.5)))
 	h._assert_hud("two bands: a good whose total does not fall is not falling",
 		ProductionModel.turns_left(STONE_KEY, both) == HudStoresVocab.NO_RUNOUT)
+	await _balanced_band_claims()
 
 	# Nothing at danger: no count.
 	var calm := _flow_neighbour()
@@ -3770,6 +3776,42 @@ func _flow_states() -> void:
 	await h._settle()
 	h._assert_hud("with nothing at danger the bar has no stepper", _stepper() == null)
 	ProductionGoodView.reset_memory()
+
+## Three bands whose nets balance are not falling, although their f32 sum lands a hair below zero; three with
+## a small real fall are. The empty-stocked good is the one a residue would put in the running-out list.
+func _balanced_band_claims() -> void:
+	var controller := _controller()
+	for case in [["balanced", BALANCED_NETS, false], ["a small real fall", SMALL_FALL_NETS, true]]:
+		var nets := PackedFloat32Array(case[1])
+		var falling: bool = case[2]
+		var trio: Array = []
+		for i in range(nets.size()):
+			var band := _band(i)
+			band["material_batches"] = [_fx._batch("wood", BALANCED_WOOD_STOCK, [])]
+			band["equipment_batches"] = []
+			var rows: Array = []
+			for pile in [["wood", BALANCED_WOOD_STOCK], ["fibre", 0.0]]:
+				var row := ProductionFx.store_row(String(pile[0]), HudStoresVocab.GROUP_MATERIAL, float(pile[1]),
+					[["work", 1.0]], [["upkeep", 1.0]])
+				row["net"] = nets[i]
+				rows.append(row)
+			band[HudStoresVocab.KEY_ROWS] = rows
+			trio.append(band)
+		_feed(trio)
+		controller._picked = ""
+		controller._set_scope(ProductionScope.whole())
+		await h._settle()
+		await _press(_goods_tab(HudCraftingVocab.GROUP_STOCK))
+		var turns := ProductionModel.turns_left(WOOD_KEY, trio)
+		h._assert_hud("three bands, %s: turns left read only while falling (%s)" % [case[0], turns],
+			(turns > 0.0) if falling else turns == HudStoresVocab.NO_RUNOUT)
+		h._assert_hud("three bands, %s: the tile wears a ring only while falling" % case[0],
+			_goods_tile_of(WOOD_KEY) != null and (_ring_of(WOOD_KEY) != null) == falling)
+		var danger := ProductionModel.running_out(ProductionModel.rail_groups(trio, controller._book),
+			controller._book.stock_warning)
+		var listed := danger.any(func(good: Dictionary) -> bool:
+			return String(good[HudProductionVocab.GOOD_KEY]) == FIBRE_KEY)
+		h._assert_hud("three bands, %s: the empty good is running out only while falling" % case[0], listed == falling)
 
 func _wood_claims(tag: String) -> void:
 	h._assert_hud("%s wood: Used has a segment for benches, upkeep, roads and builds; Made has work" % tag,

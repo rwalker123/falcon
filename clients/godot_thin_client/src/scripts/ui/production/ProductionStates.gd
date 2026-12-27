@@ -4,7 +4,7 @@ extends RefCounted
 ## **WHAT A BENCH ORDER IS DOING, read off the severity, the rate and the shortage forecast the sim publishes.**
 ## All-`static`, stateless.
 ##
-## `core_sim/src/snapshot/crafting.rs::order_block_reason` resolves every queued order to one of:
+## `core_sim/src/snapshot/crafting.rs::order_block_reasons` resolves every queued order to one of:
 ##
 ## | `blockedSeverity` | `blockedReason` (sim wording, never matched) | state here |
 ## |---|---|---|

@@ -60,6 +60,9 @@ const TONE_QUIET := &"quiet"
 ## Slack so a figure like 2.9999999 reads as 3, and the stock below which there is none.
 const TURNS_EPSILON := 0.001
 const STOCK_EPSILON := 0.001
+## A net flow this close to zero is not falling, so bands that balance do not read as a runout from float
+## dust. Matches the sim's `NO_FLOW` (`core_sim/src/logistics.rs`), which its own runout uses.
+const NO_FLOW := 0.000001
 ## Above this the figure is not worth telling apart.
 const LASTS_CAP_TURNS := 50
 const LASTS_MANY_FORMAT := "Lasts %d turns"

@@ -5933,9 +5933,6 @@ table EquipmentBatchState {
 // All three are Whole<> baselines like the kit roster: per-world constants, re-sent only on a world
 // rebuild, so they cost one frame each and diff out for the rest of the game.
 
-// One rung of the shared rating vocabulary, ascending. The first opens at 0.0 and the seams strictly
-// ascend, so every reading in 0..1 selects exactly one. Published ONCE for the whole world rather
-// than per material: it is one vocabulary, and every reading already carries its own band NAME.
 // The turns of run-out at which a client marks a stock: `dangerTurns` or fewer is danger,
 // `warnTurns` or fewer a warning, and `ringTurns` is the span a countdown ring is drawn over.
 table StockWarningState {
@@ -5944,6 +5941,9 @@ table StockWarningState {
   ringTurns:float = 0;
 }
 
+// One rung of the shared rating vocabulary, ascending. The first opens at 0.0 and the seams strictly
+// ascend, so every reading in 0..1 selects exactly one. Published ONCE for the whole world rather
+// than per material: it is one vocabulary, and every reading already carries its own band NAME.
 table CharacteristicBandState {
   name:string;
   from:float;

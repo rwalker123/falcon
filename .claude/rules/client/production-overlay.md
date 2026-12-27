@@ -203,7 +203,8 @@ totals, ✕) spans the full width; under it are TWO COLUMNS: **Goods on hand** o
   the bench's share, so nothing is summed from bench orders or `material_upkeep_income`: the income row holds
   the bench too, and adding the two counts a bench-made material twice.
 - **Turns left** (`ProductionModel.turns_left`): one band in scope reads its row's published `runout`; several
-  read `total stock / -(total net)` over their rows, and are not falling when the total net is 0 or more. Words
+  read `total stock / -(total net)` over their rows, and are not falling when the total net is
+  no further below 0 than `NO_FLOW` (the sim's own tolerance, so float residue is no runout). Words
   (`turns_text`): `Lasts N turns` (rounded down), `Lasts 50+ turns` above `LASTS_CAP_TURNS`, `Runs out this
   turn` under one turn with stock left, `Out` with none.
 - **Tone** (`tone_of`) compares the WHOLE turns the player is shown with the sim's `stock_warning` cuts

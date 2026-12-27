@@ -372,7 +372,7 @@ static func turns_left(good_key: String, members: Array) -> float:
 	var net := 0.0
 	for row in rows:
 		net += float(row["net"])
-	if net >= 0.0:
+	if net >= -HudProductionVocab.NO_FLOW:
 		return HudStoresVocab.NO_RUNOUT
 	return row_stock(good_key, members) / -net
 

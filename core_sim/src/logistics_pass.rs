@@ -78,8 +78,10 @@ pub struct FigureConfigs<'a> {
 /// **WHAT THE BENCH MAKES, per equipment item**, from its crewed orders.
 #[derive(Debug, Default)]
 pub struct BenchOutput {
-    /// Per turn, over every order (the row's per-turn figure).
+    /// Per turn, over every order, on the stamped crews (what the asks are struck on).
     pub per_turn: BTreeMap<String, f32>,
+    /// `per_turn` less the hands lent to a hunt (the row's shown figure).
+    pub shown_per_turn: BTreeMap<String, f32>,
     /// Per turn over the orders that are not a neighbour's.
     pub own_per_turn: BTreeMap<String, f32>,
     /// Units the crewed orders that are not a neighbour's still owe.
@@ -93,9 +95,11 @@ pub struct BenchOutput {
 /// [`crate::systems::bench_plan`] prices a crew at), times the units the order still owes. An order
 /// with no crew, or one the bench cannot work, makes nothing; one that finishes inside the turn is
 /// capped at its remaining units. A single turn only: what the order makes over the look-ahead is
-/// capped by [`BenchOutput::own_owed`] where the figures are struck.
+/// capped by [`BenchOutput::own_owed`] where the figures are struck. `lent` (index-aligned with the
+/// queue) comes off [`BenchOutput::shown_per_turn`] only, at [`crate::systems::order_rate`].
 pub fn bench_output_per_turn(
     bench: Option<&BandBench>,
+    lent: &[u32],
     store: &crate::components::LocalStore,
     wear: &BandEquipment,
     cfgs: &FigureConfigs<'_>,
@@ -112,7 +116,7 @@ pub fn bench_output_per_turn(
         cfgs.equipment,
         wear,
     );
-    for (order, row) in bench.orders.iter().zip(&plan.orders) {
+    for (index, (order, row)) in bench.orders.iter().zip(&plan.orders).enumerate() {
         let Some(credit) = row.kit.credit.as_ref().filter(|_| row.workable) else {
             continue;
         };
@@ -125,6 +129,24 @@ pub fn bench_output_per_turn(
         let item = credit.item.to_string();
         let per_turn = credit.units * share;
         *made.per_turn.entry(item.clone()).or_default() += per_turn;
+        let lent = lent.get(index).copied().unwrap_or(0);
+        let shown_banked = cfgs
+            .recipes
+            .recipe(&order.recipe_id)
+            .and_then(|recipe| recipe.bench_material())
+            .map_or(0.0, |material| {
+                crate::systems::order_rate(
+                    order.crew,
+                    lent,
+                    material,
+                    &cfgs.recipes.crafting,
+                    cfgs.materials,
+                    cfgs.equipment,
+                    wear,
+                )
+            });
+        *made.shown_per_turn.entry(item.clone()).or_default() +=
+            credit.units * (shown_banked / credit.work_remaining).min(1.0);
         if order.purpose == crate::components::ChiefOrderPurpose::Neighbour {
             *made.neighbour_owed.entry(item).or_default() += credit.units;
         } else {
@@ -652,7 +674,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
     // Kit: every item held, wanted, or given a goal.
     let mut items: BTreeSet<String> = wear.batches().map(|(id, _)| id.to_string()).collect();
     items.extend(hands.keys().cloned());
-    let output = bench_output_per_turn(*bench, &cohort.stores, wear, cfgs);
+    let output = bench_output_per_turn(*bench, bench_lent, &cohort.stores, wear, cfgs);
     let made = &output.per_turn;
     items.extend(made.keys().cloned());
     if let Some(allocation) = allocation {
@@ -672,6 +694,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
         let wear_rate = wear.wear_rate(&item);
         let wear_units = wear_rate / durability;
         let made_units = made.get(&item).copied().unwrap_or(0.0);
+        let shown_made = output.shown_per_turn.get(&item).copied().unwrap_or(0.0);
         let breaking =
             wear.breaking_within(&item, wear_rate, cfg.look_ahead_turns, cfgs.equipment) as f32;
         // The units parked on the bench (finished, stocked at the top of next turn) are in neither the
@@ -713,8 +736,8 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
             group: GoodGroup::Kit,
             stock: wear.live_units(&item, cfgs.equipment) as f32,
             use_per_turn: wear_units,
-            net: made_units - wear_units,
-            made: flows(&[(FlowSource::Bench, made_units)]),
+            net: shown_made - wear_units,
+            made: flows(&[(FlowSource::Bench, shown_made)]),
             used: flows(&[
                 (FlowSource::Work, (wear_units - fighting).max(0.0)),
                 (FlowSource::Fighting, fighting),
