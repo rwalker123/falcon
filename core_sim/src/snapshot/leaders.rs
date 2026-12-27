@@ -11,7 +11,9 @@ use crate::{
     army::UnitId,
     city::CityRegistry,
     components::BandId,
+    leader_work::work_help_of,
     leaders::{LeaderHome, LeaderPost, LeaderRegistry, LeaderSpecialty},
+    leadership_config::LeadershipConfig,
     orders::FactionId,
     tribe::{TribeId, TribeRegistry},
 };
@@ -20,6 +22,7 @@ use super::population::BandNameLookup;
 
 /// Every leader of `viewer`'s people, in id order. `band_post_turns` says when each band's holder
 /// took its post.
+#[allow(clippy::too_many_arguments)] // the registry, every name lookup a row reads and the help levers
 pub(crate) fn leader_states(
     registry: &LeaderRegistry,
     viewer: FactionId,
@@ -28,6 +31,7 @@ pub(crate) fn leader_states(
     tribes: Option<&TribeRegistry>,
     cities: Option<&CityRegistry>,
     unit_name: &dyn Fn(UnitId) -> String,
+    leadership_config: &LeadershipConfig,
 ) -> Vec<LeaderState> {
     let band_name = |band: BandId| {
         band_names
@@ -76,8 +80,18 @@ pub(crate) fn leader_states(
                 specialty: leader.specialty.token().to_string(),
                 specialty_word: leader.specialty.title().to_string(),
                 experience: leader.total_experience() as f32,
-                civic_experience: leader.experience_in(LeaderSpecialty::Civic) as f32,
-                military_experience: leader.experience_in(LeaderSpecialty::Military) as f32,
+                experience_by_kind: LeaderSpecialty::ALL
+                    .into_iter()
+                    .filter(|specialty| leader.experience_in(*specialty) > 0.0)
+                    .map(|specialty| sim_schema::LeaderExperienceState {
+                        specialty: specialty.token().to_string(),
+                        specialty_word: specialty.title().to_string(),
+                        points: leader.experience_in(specialty) as f32,
+                        help: work_help_of(leadership_config, leader, specialty, false) as f32,
+                        help_at_home: work_help_of(leadership_config, leader, specialty, true)
+                            as f32,
+                    })
+                    .collect(),
                 home_kind,
                 home_id,
                 home_name,

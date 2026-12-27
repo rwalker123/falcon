@@ -758,3 +758,83 @@ fn a_finished_item_waits_on_the_bench_and_survives_a_job_change() {
         );
     }
 }
+
+/// **A finished item earns toward an Engineer by the work it took, and a half-made one earns
+/// nothing.**
+#[test]
+fn only_a_finished_item_banks_engineer_points() {
+    let mut bench = Bench::shipped();
+    bench
+        .app
+        .world
+        .entity_mut(bench.band)
+        .insert(core_sim::BandLeadership::default());
+    bench
+        .stock(HIDE, 100.0, &[(TOUGHNESS, 0.6), (SUPPLENESS, 0.6)])
+        .stock(FIBRE, 100.0, &[(STRENGTH, 0.6), (FINENESS, 0.6)])
+        .start(SLED, ONE_HAND_AT_THE_BENCH);
+    let points = |bench: &Bench| {
+        bench
+            .app
+            .world
+            .get::<core_sim::BandLeadership>(bench.band)
+            .unwrap()
+            .practice_of(core_sim::LeaderSpecialty::Engineer)
+    };
+
+    bench.turns(1);
+    assert!(!bench.head().items.is_empty(), "a sled is on the bench");
+    assert_eq!(points(&bench), 0.0);
+
+    let recipes = bench.app.world.resource::<RecipesConfigHandle>().get();
+    let work = f64::from(recipes.recipe(SLED).expect("the sled recipe").work);
+    let per_work = core_sim::LeadershipConfig::builtin().practice_per_craft_work;
+    for _ in 0..200 {
+        bench.turns(1);
+        if points(&bench) > 0.0 {
+            break;
+        }
+    }
+    assert!((points(&bench) - work * per_work).abs() < 1e-9);
+}
+
+/// **Under an Engineer the bench is quicker, and its forecast says the turns it takes.**
+#[test]
+fn an_engineers_help_quickens_the_bench_as_the_forecast_says() {
+    let turns_to_a_sled = |help: f32| {
+        let mut bench = Bench::shipped();
+        bench
+            .stock(HIDE, 100.0, &[(TOUGHNESS, 0.6), (SUPPLENESS, 0.6)])
+            .stock(FIBRE, 100.0, &[(STRENGTH, 0.6), (FINENESS, 0.6)])
+            .start(SLED, ONE_HAND_AT_THE_BENCH);
+        bench
+            .app
+            .world
+            .get_mut::<BandBench>(bench.band)
+            .unwrap()
+            .leader_help = help;
+        let materials = bench.app.world.resource::<MaterialsConfigHandle>().get();
+        let recipes = bench.app.world.resource::<RecipesConfigHandle>().get();
+        let equipment = bench.app.world.resource::<EquipmentConfigHandle>().get();
+        let recipe = recipes.recipe(SLED).expect("the sled recipe");
+        let rate = core_sim::order_rate(
+            bench.head().crew,
+            0,
+            recipe.bench_material().expect("a bench material"),
+            &recipes.crafting,
+            &materials,
+            &equipment,
+            bench.app.world.get::<BandEquipment>(bench.band).unwrap(),
+            bench.bench().work_rate(),
+        );
+        let forecast = (recipe.work / rate).ceil() as u32;
+        let mut taken = 0;
+        while bench.head().made == 0 {
+            bench.turns(1);
+            taken += 1;
+        }
+        assert_eq!(taken, forecast, "help {help}");
+        taken
+    };
+    assert!(turns_to_a_sled(0.5) < turns_to_a_sled(0.0));
+}

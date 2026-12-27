@@ -1,7 +1,7 @@
 class_name LeaderBlock
 extends RefCounted
 
-## **THE LEADER BLOCK AND THE NEXT LEADER BARS** (#956, `.claude/rules/client/leaders.md`): the one build of
+## **THE LEADER BLOCK AND THE NEXT LEADER ROW** (#956, `.claude/rules/client/leaders.md`): the one build of
 ## both, shared by the Band tab and the tribe / city page. Stateless: the caller hands in a `view`
 ## (`LeaderController.block_view`) and the Callable the button presses.
 
@@ -103,80 +103,174 @@ static func _pass_to_button(root: Control) -> void:
 static func build_bank(head: String, practice: float, need: float, sources: Array, tooltip: String) -> Control:
 	if need <= 0.0:
 		return null
-	var column := _bank_column(practice, need, tooltip)
-	column.add_child(_figure_line(head, V.CAP_FONT_SIZE, HudStyle.INK_DIM, practice, need))
-	_add_bar(column, need, sources)
-	return column
-
-## One leader kind's row for `build_kinds`; `key` is a `V.SPECIALTY_*` token.
-static func kind(key: String, practice: float, need: float, sources: Array, tooltip: String) -> Dictionary:
-	return {"key": key, "practice": practice, "need": need, "sources": sources, "tooltip": tooltip}
-
-## **NEXT LEADER BY KIND**: the head (none when `head` is empty), then per kind its word, `N of M` and bar,
-## each hovering to what earns it. A kind with no price draws no row; `null` when none has one.
-static func build_kinds(kinds: Array, head: String = V.BANK_HEAD) -> Control:
-	var priced := kinds.filter(func(row: Dictionary) -> bool: return float(row["need"]) > 0.0)
-	if priced.is_empty():
-		return null
-	var column := _bank_column(float(priced[0]["practice"]), float(priced[0]["need"]), "")
-	column.add_theme_constant_override("separation", V.BANK_KIND_GAP)
-	if head != "":
-		column.add_child(_label(head, V.CAP_FONT_SIZE, HudStyle.INK_DIM))
-	for row in priced:
-		var practice := float(row["practice"])
-		var need := float(row["need"])
-		var block := _bank_column(practice, need, String(row["tooltip"]))
-		block.set_meta(V.BANK_KIND_META, String(row["key"]))
-		block.add_child(_figure_line(String(V.SPECIALTY_CHIPS[row["key"]]), V.SMALL_FONT_SIZE, HudStyle.INK,
-			practice, need))
-		_add_bar(block, need, row["sources"])
-		column.add_child(block)
-	return column
-
-## A bank column, stating its figures on `V.BANK_META`.
-static func _bank_column(practice: float, need: float, tooltip: String) -> VBoxContainer:
 	var column := VBoxContainer.new()
 	column.set_meta(V.BANK_META, Vector2(practice, need))
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.mouse_filter = Control.MOUSE_FILTER_PASS
 	column.tooltip_text = tooltip
 	column.add_theme_constant_override("separation", V.TIGHT_GAP)
-	return column
-
-static func _figure_line(word: String, size: int, ink: Color, practice: float, need: float) -> Control:
 	var line := HBoxContainer.new()
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var cap := _label(word, size, ink)
+	var cap := _label(head, V.CAP_FONT_SIZE, HudStyle.INK_DIM)
 	cap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(cap)
-	line.add_child(_label(V.BANK_FIGURE_FORMAT % [int(floor(minf(practice, need))), int(round(need))],
-		V.SMALL_FONT_SIZE, HudStyle.INK))
-	return line
+	line.add_child(_label(figure(practice, need), V.SMALL_FONT_SIZE, HudStyle.INK))
+	column.add_child(line)
+	column.add_child(_bar(need, sources))
+	return column
 
-## A bar `need` long, one stretch per source, and the sources' key under it. The price doubles past the
-## first leader, so the bar is proportional where the first leader's is one glyph per point.
-static func _add_bar(column: VBoxContainer, need: float, sources: Array) -> void:
+## `N of M`.
+static func figure(practice: float, need: float) -> String:
+	return V.BANK_FIGURE_FORMAT % [int(floor(minf(practice, need))), int(round(need))]
+
+## The NEXT LEADER kinds of a band, in the wire's order; `with_civic` is false for a band with no leader,
+## whose own progress block is its Civic bar.
+static func band_kinds(band: Dictionary, with_civic: bool) -> Array:
+	var banks: Array = band.get(V.KEY_LEADER_BANKS, []).filter(func(row: Dictionary) -> bool:
+		return with_civic or String(row[V.KEY_SPECIALTY]) != V.SPECIALTY_CIVIC)
+	return kinds(banks, band_sources(band), V.BANK_TIP_BAND, TribeRoster.is_ward(band))
+
+## One entry per bank row for `build_kinds`. `civic_sources` splits the Civic fill (empty: one colour);
+## `in_city` picks the Religious words of a city or its ward.
+static func kinds(banks: Array, civic_sources: Array, civic_tip: String, in_city: bool) -> Array:
+	var out: Array = []
+	for row in banks:
+		var key := String(row[V.KEY_SPECIALTY])
+		var practice := float(row[V.KEY_PRACTICE])
+		var need := float(row[V.KEY_THRESHOLD])
+		var civic := key == V.SPECIALTY_CIVIC
+		var sources: Array = civic_sources if civic and not civic_sources.is_empty() \
+			else [{"points": practice, "color": _kind_color(key), "word": ""}]
+		var lines := PackedStringArray([String(V.SPECIALTY_CHIPS.get(key, row[V.KEY_SPECIALTY_WORD])),
+			figure(practice, need), civic_tip if civic else _kind_tip(key, in_city)])
+		var keyed := source_line(sources)
+		if keyed != "":
+			lines.append(keyed)
+		out.append({"key": key, "practice": practice, "need": need, "sources": sources,
+			"tooltip": "\n".join(lines)})
+	return out
+
+static func _kind_tip(key: String, in_city: bool) -> String:
+	match key:
+		V.SPECIALTY_MILITARY:
+			return V.BANK_TIP_MILITARY
+		V.SPECIALTY_RELIGIOUS:
+			return V.BANK_TIP_RELIGIOUS_CITY if in_city else V.BANK_TIP_RELIGIOUS
+		V.SPECIALTY_ENGINEER:
+			return V.BANK_TIP_ENGINEER
+		V.SPECIALTY_EDUCATION:
+			return V.BANK_TIP_EDUCATION
+	return ""
+
+## A kind's one fill colour. A function: the palette is installed at runtime.
+static func _kind_color(key: String) -> Color:
+	match key:
+		V.SPECIALTY_MILITARY:
+			return V.SPLIT_IN_COLOR
+		V.SPECIALTY_RELIGIOUS:
+			return HudStyle.BELIEF
+		V.SPECIALTY_ENGINEER:
+			return HudStyle.SIGNAL
+		V.SPECIALTY_EDUCATION:
+			return HudStyle.READY
+	return HudFormat.chief_source_colors()[0]
+
+## `builds 3 · splits 3`, the named sources with points.
+static func source_line(sources: Array) -> String:
+	var words := PackedStringArray()
+	for source in sources:
+		var points := float(source.get("points", 0.0))
+		if points > 0.0 and String(source.get("word", "")) != "":
+			words.append(V.BANK_KEY_FORMAT % [source["word"], int(round(points))])
+	return V.BANK_KEY_SEPARATOR.join(words)
+
+## **NEXT LEADER BY KIND**: the head (none when `head` is empty), then ONE row of cells, a kind's icon over its
+## fill bar. A cell hovers to its word, `N of M` and what earns it; the row carries no words. `null` with no kinds.
+static func build_kinds(entries: Array, head: String = V.BANK_HEAD) -> Control:
+	if entries.is_empty():
+		return null
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.mouse_filter = Control.MOUSE_FILTER_PASS
+	column.add_theme_constant_override("separation", V.GAP)
+	if head != "":
+		column.add_child(_label(head, V.CAP_FONT_SIZE, HudStyle.INK_DIM))
+	var row := HFlowContainer.new()
+	row.name = V.BANK_ROW_NAME
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.add_theme_constant_override("h_separation", V.BANK_CELL_GAP)
+	row.add_theme_constant_override("v_separation", V.BANK_CELL_GAP)
+	for entry in entries:
+		row.add_child(_cell(entry))
+	column.add_child(row)
+	return column
+
+static func _cell(entry: Dictionary) -> Control:
+	var cell := VBoxContainer.new()
+	cell.set_meta(V.BANK_META, Vector2(float(entry["practice"]), float(entry["need"])))
+	cell.set_meta(V.BANK_KIND_META, String(entry["key"]))
+	cell.custom_minimum_size.x = V.BANK_CELL_WIDTH
+	cell.mouse_filter = Control.MOUSE_FILTER_PASS
+	cell.tooltip_text = String(entry["tooltip"])
+	cell.add_theme_constant_override("separation", V.TIGHT_GAP)
+	var icon := TextureRect.new()
+	icon.texture = HudSprites.for_mark(String(V.BANK_ICONS.get(entry["key"], "")))
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.custom_minimum_size = Vector2(V.BANK_ICON_SIZE, V.BANK_ICON_SIZE)
+	icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cell.add_child(icon)
+	cell.add_child(_bar(float(entry["need"]), entry["sources"]))
+	return cell
+
+## A bar `need` long, one stretch per source. The price doubles past the first leader, so the bar is
+## proportional where the first leader's is one glyph per point.
+static func _bar(need: float, sources: Array) -> Control:
 	var bar := HBoxContainer.new()
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.custom_minimum_size.y = V.BANK_BAR_HEIGHT
 	bar.add_theme_constant_override("separation", V.BANK_PART_GAP)
 	var used := 0.0
-	var words := PackedStringArray()
 	for source in sources:
 		var points := minf(float(source.get("points", 0.0)), need - used)
 		if points <= 0.0:
 			continue
 		used += points
 		bar.add_child(_part(source["color"], points))
-		if String(source.get("word", "")) != "":
-			words.append(V.BANK_KEY_FORMAT % [source["word"], int(round(points))])
 	if need > used:
 		bar.add_child(_part(HudStyle.LINE_SOFT, need - used))
-	column.add_child(bar)
-	if not words.is_empty():
-		var key := _label(V.BANK_KEY_SEPARATOR.join(words), V.CAP_FONT_SIZE, HudStyle.INK_DIM)
-		key.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		column.add_child(key)
+	return bar
+
+# ---- what the leaders over a band give it ------------------------------------------------------------------
+
+## A share as a whole percent.
+static func percent(share: float) -> int:
+	return roundi(share * V.HELP_SHARE_PERCENT)
+
+## `Crafting +31%` for a kind and a share.
+static func help_words(row: Dictionary, share: float) -> String:
+	var key := String(row[V.KEY_SPECIALTY])
+	return V.HELP_FORMAT % [V.HELP_WORDS.get(key, row[V.KEY_SPECIALTY_WORD]), percent(share)]
+
+## `Crafting +31% · Teaching +6%` for a band's `leader_help`; `""` when nothing rounds above 0.
+static func help_line(rows: Array) -> String:
+	var parts := PackedStringArray()
+	for row in rows:
+		if percent(float(row[V.KEY_HELP])) > 0:
+			parts.append(help_words(row, float(row[V.KEY_HELP])))
+	return V.JOIN.join(parts)
+
+## Whose it is, a line per kind both leaders give to: `Crafting +31%: Neva 25%, Orrin 6%`.
+static func help_tip(rows: Array, band_leader: String, tribe_leader: String) -> String:
+	var lines := PackedStringArray()
+	for row in rows:
+		var own := percent(float(row[V.KEY_FROM_BAND_LEADER]))
+		var above := percent(float(row[V.KEY_FROM_TRIBE_LEADER]))
+		if own > 0 and above > 0:
+			lines.append(V.HELP_WHOSE_FORMAT % [help_words(row, float(row[V.KEY_HELP])),
+				V.HELP_PART_FORMAT % [band_leader, own], V.HELP_PART_FORMAT % [tribe_leader, above]])
+	return "\n".join(lines)
 
 static func _part(color: Color, stretch: float) -> ColorRect:
 	var part := ColorRect.new()
@@ -203,16 +297,6 @@ static func band_sources(band: Dictionary) -> Array:
 			"word": V.BANK_SOURCE_WORDS[i]})
 	return out
 
-## A tribe's or city's one source.
-static func tribe_sources(practice: float) -> Array:
-	return [{"points": practice, "color": HudFormat.chief_source_colors()[0], "word": ""}]
-
-## The military bank's one source (a soldier unit's, or a band's militia and war parties).
+## The military bank's one source (a soldier unit's).
 static func military_sources(practice: float) -> Array:
 	return [{"points": practice, "color": V.SPLIT_IN_COLOR, "word": ""}]
-
-## A band's Military kind row; priced 0 (draws nothing) until it has earned toward one.
-static func military_kind(band: Dictionary) -> Dictionary:
-	var practice := float(band.get(V.KEY_BAND_MILITARY_PRACTICE, 0.0))
-	return kind(V.SPECIALTY_MILITARY, practice, float(band.get(V.KEY_BAND_MILITARY_THRESHOLD, 0.0)),
-		military_sources(practice), V.BANK_TIP_MILITARY)

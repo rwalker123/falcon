@@ -3746,6 +3746,7 @@ pub fn capture_snapshot(
                                     settlement_stages.as_deref(),
                                     tribe_proposals.as_deref(),
                                     &leadership_cfg,
+                                    cities.as_deref(),
                                     tick.0,
                                 )
                             })
@@ -3792,6 +3793,16 @@ pub fn capture_snapshot(
                             leadership.is_some_and(|l| l.leader.is_some()),
                             cohort.size,
                             tribe_membership.as_ref().map(|t| t.member_count),
+                            leadership
+                                .and_then(|l| {
+                                    l.work_help.get(&crate::leaders::LeaderSpecialty::Civic)
+                                })
+                                .map_or(0.0, |help| help.from_band_leader),
+                            leadership
+                                .and_then(|l| {
+                                    l.work_help.get(&crate::leaders::LeaderSpecialty::Civic)
+                                })
+                                .map_or(0.0, |help| help.from_tribe_leader),
                         )
                     } else {
                         crate::snapshot::population::ReachReadout::default()
@@ -3905,9 +3916,17 @@ pub fn capture_snapshot(
                         leadership_threshold: leadership.map_or(leadership_threshold, |l| {
                             l.threshold(&leadership_cfg) as f32
                         }),
-                        military_threshold: leadership
-                            .filter(|l| l.has_military_record())
-                            .map_or(0.0, |l| l.military_threshold(&leadership_cfg) as f32),
+                        leader_banks: leadership.zip(band_id).map_or_else(Vec::new, |(l, band)| {
+                            let lone_city_ward = cities
+                                .as_deref()
+                                .and_then(|cities| cities.city_of(*band))
+                                .is_some_and(|city| city.tribe.is_none());
+                            crate::leadership::bank_readings(
+                                &leadership_cfg,
+                                crate::leadership::BankPlace::Band { lone_city_ward },
+                                |specialty| (l.practice_of(specialty), l.earned_of(specialty)),
+                            )
+                        }),
                         // Own bands with a leader only (a foreign row returned redacted above); a
                         // chiefless band and a party row, which carries its home band's id,
                         // publish the defaults.
@@ -5229,6 +5248,7 @@ pub fn capture_snapshot(
                             .map(|state| state.name.clone())
                             .unwrap_or_default()
                     },
+                    &leadership_cfg,
                 )
             })
             .unwrap_or_default();

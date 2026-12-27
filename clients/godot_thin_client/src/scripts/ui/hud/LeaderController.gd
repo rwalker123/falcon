@@ -224,17 +224,22 @@ func band_blocks(band: Dictionary, lines: Array, tooltip: String) -> Array[Contr
 	var view := _view(place)
 	if view.is_empty() or int(place["leader"]) == V.NO_LEADER:
 		return out
+	var help: Array = band.get(V.KEY_LEADER_HELP, [])
+	var help_line := LeaderBlock.help_line(help)
+	if help_line != "":
+		lines = lines + [{"text": help_line, "color": HudStyle.INK_DIM}]
+		var whose := LeaderBlock.help_tip(help, String(view["name"]),
+			String(leader_row(int(band.get(V.KEY_TRIBE_LEADER_ID, V.NO_LEADER))).get(V.KEY_NAME, "")))
+		if whose != "":
+			tooltip = whose if tooltip == "" else tooltip + "\n" + whose
 	out.append(LeaderBlock.build(view, func() -> void: open_picker(key),
 		func() -> void: open_details(int(place["leader"])), lines, tooltip))
-	var bank := LeaderBlock.build_kinds([
-		LeaderBlock.kind(V.SPECIALTY_CIVIC, float(place["practice"]), float(place["need"]),
-			LeaderBlock.band_sources(band), V.BANK_TIP_BAND),
-		LeaderBlock.military_kind(band)])
+	var bank := LeaderBlock.build_kinds(LeaderBlock.band_kinds(band, true))
 	if bank != null:
 		out.append(bank)
 	return out
 
-## The tribe page's (and city page's) block and bar.
+## The tribe page's (and city page's) block and NEXT LEADER row.
 func government_blocks(tribe_id: int) -> Array[Control]:
 	var out: Array[Control] = []
 	var key := LeaderRules.tribe_key(tribe_id)
@@ -246,9 +251,9 @@ func government_blocks(tribe_id: int) -> Array[Control]:
 		return out
 	out.append(LeaderBlock.build(view, func() -> void: open_picker(key),
 		func() -> void: open_details(int(place["leader"]))))
-	var practice := float(place["practice"])
-	var bank := LeaderBlock.build_kinds([LeaderBlock.kind(V.SPECIALTY_CIVIC, practice, float(place["need"]),
-		LeaderBlock.tribe_sources(practice), V.BANK_TIP_CITY if place["kind"] == V.TYPE_CITY else V.BANK_TIP_TRIBE)])
+	var in_city: bool = place["kind"] == V.TYPE_CITY
+	var bank := LeaderBlock.build_kinds(LeaderBlock.kinds((place["band"] as Dictionary).get(V.KEY_TRIBE_LEADER_BANKS, []),
+		[], V.BANK_TIP_CITY if in_city else V.BANK_TIP_TRIBE, in_city))
 	if bank != null:
 		out.append(bank)
 	return out

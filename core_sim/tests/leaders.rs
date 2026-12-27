@@ -13,8 +13,10 @@ use bevy::prelude::{Entity, With};
 
 use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
 
+use core_sim::leader_work::refresh_leader_work_world;
 use core_sim::leaders::{assign_leader, LeaderNaming, NewLeader};
 use core_sim::save::{decode_save, encode_save};
+use core_sim::scenario::{parse_scenario, ScenarioContext};
 use core_sim::sim_state::{capture_sim_state, restore_sim_state};
 use core_sim::tribe_levy::tribe_work;
 use core_sim::{
@@ -22,8 +24,8 @@ use core_sim::{
     publish_baseline_snapshot, reconcile_band_culture_layers, run_turn, BandId, BandLeadership,
     BandName, BeliefRegistry, BeliefSource, BranchId, CommandEventKind, CommandEventLog,
     ConnectionKey, ConnectionLedger, CultureManager, CultureOwner, DiscoveryProgressLedger,
-    FactionId, FoundingLines, LaborAllocation, LadderConfigHandle, LeaderHome, LeaderId,
-    LeaderKind, LeaderNameCatalogHandle, LeaderPost, LeaderRegistry, LeaderSpecialty,
+    FactionId, FoundingLines, LaborAllocation, LaborTarget, LadderConfigHandle, LeaderHome,
+    LeaderId, LeaderKind, LeaderNameCatalogHandle, LeaderPost, LeaderRegistry, LeaderSpecialty,
     LeadershipConfig, LeadershipConfigHandle, MaterialsConfig, PopulationCohort, ResidentBand,
     Sighting, SimulationConfig, SimulationTick, SnapshotHistory, Tile, TileImprovementRegistry,
     Tribe, TribeId, TribeRegistry, CULTURE_TRAIT_AXES, OPENING_MATERIAL_READING,
@@ -51,6 +53,12 @@ const ONE_WORKER_TURN: f32 = 1.0;
 const STONE_IN_STORE: f32 = 60.0;
 /// Turns given to a monument that is one worker-turn short of finished.
 const TURNS_TO_FINISH: usize = 10;
+const MONUMENT_CREW: u32 = 4;
+/// Turns a monument is kept for.
+const KEPT_TURNS: usize = 4;
+/// Work a half-built monument is short of: its whole second half.
+const HALF_BUILT_SHORT: f32 = 20.0;
+const SEASONED: f64 = 40.0;
 
 fn spawn_world() -> App {
     let mut app = core_sim::build_test_app();
@@ -594,7 +602,7 @@ fn a_finished_tribe_work_earns_for_the_tribe_and_not_the_carrying_band() {
     for (entity, held) in [(one, &before.0), (two, &before.1)] {
         let now = leadership(&app, entity);
         assert_eq!(now.from_builds, held.from_builds, "no band is credited");
-        assert_eq!(now.pending_tribe_practice, 0.0);
+        assert!(now.pending_tribe_practice.is_empty());
     }
 }
 
@@ -731,4 +739,387 @@ fn the_same_orders_make_the_same_people() {
         (registry(&app).clone(), the_tribe(&app))
     };
     assert_eq!(play(), play());
+}
+
+/// Put a standing monument (short of it by `short` work) at [`PLACE`] and a crew of the band's on it.
+fn keep_a_monument(app: &mut App, band: Entity, short: f32) {
+    let ladder = app.world.resource::<LadderConfigHandle>().get();
+    let branch = BranchId::new(MONUMENT_BRANCH);
+    let (base, width) = core_sim::tile_rung_span(MONUMENT.parse().unwrap(), &ladder);
+    {
+        let mut improvements = app.world.resource_mut::<TileImprovementRegistry>();
+        improvements.place(PLACE, branch, FACTION, &ladder);
+        improvements
+            .get_mut(PLACE, branch)
+            .unwrap()
+            .set_position(base + width - short, &ladder);
+    }
+    app.world
+        .get_mut::<LaborAllocation>(band)
+        .unwrap()
+        .set_assignment(
+            LaborTarget::Tile {
+                tile: PLACE,
+                branch,
+            },
+            MONUMENT_CREW,
+            MONUMENT_CREW,
+            None,
+        );
+}
+
+/// A led band of its own on [`PLACE`].
+fn a_keeper(app: &mut App) -> Entity {
+    let (one, _) = led_band(app, 1, 60);
+    stand_at(app, one, PLACE);
+    one
+}
+
+#[test]
+fn a_kept_standing_monument_banks_religious_points_on_the_keeping_band() {
+    let mut app = spawn_world();
+    let one = a_keeper(&mut app);
+    keep_a_monument(&mut app, one, 0.0);
+    let before = holder(&app, one).unwrap();
+    for _ in 0..KEPT_TURNS {
+        run_turn(&mut app);
+    }
+    let points = leadership(&app, one).practice_of(LeaderSpecialty::Religious);
+    assert!(points > 0.0, "keeping earns");
+    assert_eq!(
+        registry(&app)
+            .get(before)
+            .unwrap()
+            .experience_in(LeaderSpecialty::Religious),
+        points,
+        "the post's holder gains the same"
+    );
+}
+
+#[test]
+fn a_tribes_monument_banks_to_the_tribe_and_a_half_built_one_earns_nothing() {
+    let Pair { mut app, one, .. } = formed_tribe();
+    stand_at(&mut app, one, PLACE);
+    keep_a_monument(&mut app, one, 0.0);
+    app.world.resource_mut::<BeliefRegistry>().add(
+        PLACE,
+        BeliefSource::Deaths,
+        BELIEF_ON_THE_PLACE,
+    );
+    tribe_work(
+        &mut app.world,
+        FACTION,
+        id(1),
+        MONUMENT_BRANCH,
+        PLACE,
+        None,
+        None,
+    )
+    .expect("the standing monument is taken into the tribe's works");
+    for _ in 0..KEPT_TURNS {
+        run_turn(&mut app);
+    }
+    assert!(the_tribe(&app).practice_of(LeaderSpecialty::Religious) > 0.0);
+    assert_eq!(
+        leadership(&app, one).practice_of(LeaderSpecialty::Religious),
+        0.0
+    );
+
+    let mut app = spawn_world();
+    let half = a_keeper(&mut app);
+    keep_a_monument(&mut app, half, HALF_BUILT_SHORT);
+    for _ in 0..KEPT_TURNS {
+        run_turn(&mut app);
+    }
+    assert_eq!(
+        leadership(&app, half).practice_of(LeaderSpecialty::Religious),
+        0.0
+    );
+}
+
+/// Give `band`'s bank of `specialty` its next price and run the leadership turn.
+fn fill_bank(app: &mut App, band: Entity, specialty: LeaderSpecialty) -> f64 {
+    let config = config(app);
+    let mut held = leadership(app, band);
+    let price = leader_threshold(&config, held.earned_of(specialty));
+    held.stages_paid = NO_STAGE_CREDIT;
+    held.banks.entry(specialty).or_default().practice = price;
+    app.world.entity_mut(band).insert(held);
+    app.world.run_system_once(advance_leadership);
+    price
+}
+
+#[test]
+fn a_leaderless_band_seats_its_first_engineer_and_each_kind_is_priced_apart() {
+    let mut app = spawn_world();
+    let one = band(&mut app, 1, 30);
+    let base = fill_bank(&mut app, one, LeaderSpecialty::Engineer);
+    let first = holder(&app, one).expect("the first leader takes the post");
+    let person = registry(&app).get(first).unwrap();
+    assert_eq!(person.specialty, LeaderSpecialty::Engineer);
+    assert_eq!(person.home, LeaderHome::Band(id(1)));
+    assert_eq!(person.experience_in(LeaderSpecialty::Engineer), base);
+    let held = leadership(&app, one);
+    assert_eq!((held.leaders_earned, held.ever_earned()), (0, 1));
+
+    let next = fill_bank(&mut app, one, LeaderSpecialty::Engineer);
+    assert!(next > base, "the second of a kind costs more");
+    let religious = fill_bank(&mut app, one, LeaderSpecialty::Religious);
+    assert_eq!(religious, base, "another kind starts at the first price");
+    let pool: Vec<LeaderSpecialty> = registry(&app)
+        .pool_of(FACTION)
+        .map(|leader| leader.specialty)
+        .collect();
+    assert_eq!(
+        pool,
+        vec![LeaderSpecialty::Engineer, LeaderSpecialty::Religious]
+    );
+    assert!(labels(&app, CommandEventKind::LeaderRose)
+        .iter()
+        .any(|label| label.contains("a Religious Leader")));
+    agree(&mut app);
+}
+
+#[test]
+fn the_new_kinds_are_on_the_wire_and_survive_a_save() {
+    let Pair { mut app, one, .. } = formed_tribe();
+    fill_bank(&mut app, one, LeaderSpecialty::Engineer);
+    let mut held = leadership(&app, one);
+    held.bank_points(LeaderSpecialty::Religious, 3.0);
+    app.world.entity_mut(one).insert(held.clone());
+
+    let bytes = frame(&mut app);
+    let snapshot = sim_schema::decode_snapshot_flatbuffer(&bytes).expect("a valid frame");
+    let row = snapshot
+        .populations
+        .iter()
+        .find(|row| row.band_id == id(1).0)
+        .expect("band 1");
+    let kinds = |banks: &[sim_schema::LeaderBankState]| -> Vec<String> {
+        banks.iter().map(|bank| bank.specialty.clone()).collect()
+    };
+    assert_eq!(
+        kinds(&row.leader_banks),
+        ["civic", "military", "religious", "engineer"]
+    );
+    assert_eq!(kinds(&row.tribe_leader_banks), ["civic", "religious"]);
+    assert_eq!(row.leader_banks[2].practice, 3.0);
+    assert_eq!(row.leader_banks[0].threshold, row.leadership_threshold);
+    assert_eq!(row.leaders_earned, held.ever_earned());
+    let engineer = snapshot
+        .leaders
+        .iter()
+        .find(|leader| leader.specialty == "engineer")
+        .expect("the engineer's row");
+    assert_eq!(engineer.experience_by_kind.len(), 1);
+    assert_eq!(engineer.experience_by_kind[0].specialty_word, "Engineer");
+
+    let saved = encode_save(&app.world).expect("the world saves");
+    let (_, payload) = decode_save(&saved).expect("the save decodes");
+    let checkpoint = capture_sim_state(&app.world);
+    assert_eq!(payload.sim.leaders, *registry(&app));
+    app.world.entity_mut(one).insert(BandLeadership::default());
+    restore_sim_state(&mut app.world, &checkpoint);
+    let restored = app
+        .world
+        .query::<(&BandId, &BandLeadership)>()
+        .iter(&app.world)
+        .find(|(band, _)| **band == id(1))
+        .map(|(_, leadership)| leadership.clone())
+        .expect("band 1");
+    assert_eq!(restored.banks, held.banks);
+}
+
+#[test]
+fn a_scenario_sets_banks_of_every_kind_and_refuses_what_is_not_one() {
+    let app = core_sim::build_test_app();
+    let context = ScenarioContext::from_world(&app.world);
+    let file = include_str!("../scenarios/leaders_playtest.json");
+    parse_scenario(file, &context).unwrap_or_else(|refusals| panic!("refused: {refusals:?}"));
+
+    let mut broken: serde_json::Value = serde_json::from_str(file).unwrap();
+    broken["factions"][0]["bands"][0]["leader_banks"] =
+        serde_json::json!({ "civic": 1.0, "engineer": -1.0 });
+    broken["factions"][0]["tribes"][0]["leader_banks"] = serde_json::json!({ "poet": 1.0 });
+    let Err(refusals) = parse_scenario(&broken.to_string(), &context) else {
+        panic!("the file is refused");
+    };
+    let paths: Vec<&str> = refusals
+        .iter()
+        .map(|refusal| refusal.path.as_str())
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            "factions[0].bands[0].leader_banks.civic",
+            "factions[0].bands[0].leader_banks.engineer",
+            "factions[0].tribes[0].leader_banks.poet",
+        ]
+    );
+}
+
+#[test]
+fn a_tribes_bank_raises_its_kind_to_the_pool_at_home_in_the_tribe() {
+    let Pair { mut app, one, .. } = formed_tribe();
+    let tribe = the_tribe(&app).id;
+    let price = leader_threshold(&config(&app), 0);
+    let mut held = leadership(&app, one);
+    held.park_for_tribe(LeaderSpecialty::Religious, price);
+    app.world.entity_mut(one).insert(held);
+    turn(&mut app);
+
+    let raised: Vec<_> = registry(&app)
+        .pool_of(FACTION)
+        .filter(|leader| leader.specialty == LeaderSpecialty::Religious)
+        .collect();
+    assert_eq!(raised.len(), 1);
+    assert_eq!(raised[0].home, LeaderHome::Tribe(tribe));
+    assert_eq!(the_tribe(&app).earned_of(LeaderSpecialty::Religious), 1);
+    assert_eq!(the_tribe(&app).practice_of(LeaderSpecialty::Religious), 0.0);
+}
+
+/// Give a leader `points` of experience in a kind.
+fn season(app: &mut App, leader: LeaderId, specialty: LeaderSpecialty, points: f64) {
+    app.world
+        .resource_mut::<LeaderRegistry>()
+        .add_experience(leader, specialty, points);
+}
+
+fn work_help(app: &App, band: Entity, specialty: LeaderSpecialty) -> f64 {
+    leadership(app, band).work_help(specialty)
+}
+
+/// **A leader helps the work of their own kind where they lead**: more at home, a settled tribe
+/// leader's share reaching each member band, an acting one's nothing, and one kind of experience
+/// helping no other.
+#[test]
+fn a_leaders_help_is_by_kind_more_at_home_and_shared_down_from_a_settled_tribe_leader() {
+    let Pair {
+        mut app,
+        one,
+        two,
+        second,
+        ..
+    } = formed_tribe();
+    let config = config(&app);
+    let per = config.work_help_per_experience;
+    season(&mut app, second, LeaderSpecialty::Engineer, SEASONED);
+    refresh_leader_work_world(&mut app.world);
+    let own = SEASONED * per * config.work_home_bonus;
+    assert!((work_help(&app, two, LeaderSpecialty::Engineer) - own).abs() < 1e-12);
+    assert_eq!(work_help(&app, two, LeaderSpecialty::Religious), 0.0);
+    assert!(the_tribe(&app).leader.acting);
+    assert_eq!(work_help(&app, one, LeaderSpecialty::Engineer), 0.0);
+
+    // Settled over the tribe (promoted, their old band refilled), they reach both bands.
+    let tribe = the_tribe(&app).id;
+    assign(&mut app, second, LeaderPost::Tribe(tribe), None).expect("accepted");
+    let shared = own * config.work_level_share;
+    for band in [one, two] {
+        let help = leadership(&app, band).work_help[&LeaderSpecialty::Engineer];
+        assert!((help.from_tribe_leader - shared).abs() < 1e-12, "{help:?}");
+    }
+
+    // Away from home the bonus is gone.
+    let (stranger, _) = led_band(&mut app, 7, 20);
+    let pooled = raise_a_pool_leader(&mut app, one);
+    season(&mut app, pooled, LeaderSpecialty::Religious, SEASONED);
+    assign(&mut app, pooled, LeaderPost::Band(id(7)), None).expect("accepted");
+    assert!((work_help(&app, stranger, LeaderSpecialty::Religious) - SEASONED * per).abs() < 1e-12);
+}
+
+/// **Civic experience widens the leader's own reach**, and the wire carries the help figures.
+#[test]
+fn civic_experience_widens_the_reach_and_the_wire_carries_the_help() {
+    let mut app = spawn_world();
+    let (one, leader) = led_band(&mut app, 1, 40);
+    let config = config(&app);
+    let read = |app: &mut App| {
+        let bytes = frame(app);
+        sim_schema::decode_snapshot_flatbuffer(&bytes).expect("a valid frame")
+    };
+    let base = read(&mut app);
+    let row = |snapshot: &sim_schema::WorldSnapshot| {
+        snapshot
+            .populations
+            .iter()
+            .find(|row| row.band_id == id(1).0)
+            .expect("band 1")
+            .clone()
+    };
+    assert_eq!(
+        f64::from(row(&base).leader_reach),
+        config.reach_chief_people
+    );
+    assert!(row(&base).leader_help.is_empty());
+
+    season(&mut app, leader, LeaderSpecialty::Civic, SEASONED);
+    season(&mut app, leader, LeaderSpecialty::Engineer, SEASONED);
+    refresh_leader_work_world(&mut app.world);
+    let after = read(&mut app);
+    let help = work_help(&app, one, LeaderSpecialty::Civic);
+    assert!(help > 0.0);
+    assert_eq!(
+        row(&after).leader_reach,
+        (config.reach_chief_people * (1.0 + help)) as f32
+    );
+    let carried = row(&after).leader_help;
+    assert_eq!(carried.len(), 1, "{carried:?}");
+    assert_eq!(carried[0].specialty, "engineer");
+    assert_eq!(carried[0].help, carried[0].from_band_leader);
+    let posted = after
+        .leaders
+        .iter()
+        .find(|state| state.id == leader.0)
+        .expect("the leader row");
+    let kind = posted
+        .experience_by_kind
+        .iter()
+        .find(|kind| kind.specialty == "engineer")
+        .expect("engineer experience");
+    assert_eq!(
+        kind.help,
+        (SEASONED * config.work_help_per_experience) as f32
+    );
+    assert_eq!(
+        kind.help_at_home,
+        (SEASONED * config.work_help_per_experience * config.work_home_bonus) as f32
+    );
+}
+
+/// **A monument's belief is multiplied by its keeper's leader**, against an unled twin.
+#[test]
+fn a_kept_monument_gives_more_belief_under_an_experienced_religious_leader() {
+    let belief_after = |experience: f64| {
+        let mut app = spawn_world();
+        let one = a_keeper(&mut app);
+        keep_a_monument(&mut app, one, 0.0);
+        let leader = holder(&app, one).unwrap();
+        season(&mut app, leader, LeaderSpecialty::Religious, experience);
+        refresh_leader_work_world(&mut app.world);
+        for _ in 0..KEPT_TURNS {
+            run_turn(&mut app);
+        }
+        app.world.resource::<BeliefRegistry>().get(PLACE)
+    };
+    assert!(belief_after(SEASONED) > belief_after(0.0));
+}
+
+#[test]
+fn a_monument_nobody_keeps_earns_nothing() {
+    let mut app = spawn_world();
+    let one = a_keeper(&mut app);
+    keep_a_monument(&mut app, one, 0.0);
+    app.world
+        .get_mut::<LaborAllocation>(one)
+        .unwrap()
+        .assignments
+        .clear();
+    for _ in 0..KEPT_TURNS {
+        run_turn(&mut app);
+    }
+    assert_eq!(
+        leadership(&app, one).practice_of(LeaderSpecialty::Religious),
+        0.0
+    );
 }

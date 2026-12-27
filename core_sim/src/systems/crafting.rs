@@ -28,6 +28,9 @@ use crate::{
     crafting::{craft_discovery_id, HAND_WORKING_MATERIAL_EFFICIENCY},
     equipment_config::{EquipmentConfigHandle, EquipmentStat},
     intensification::{knows, LadderConfigHandle, LadderKnowledge},
+    leaders::LeaderSpecialty,
+    leadership::BandLeadership,
+    leadership_config::LeadershipConfigHandle,
     materials_config::{MaterialsConfig, MaterialsConfigHandle},
     orders::FactionId,
     recipes_config::{RecipeDef, RecipesConfigHandle},
@@ -396,6 +399,7 @@ pub fn hands_after_loan(crew: BenchCrew, lent: u32) -> BenchCrew {
 /// **WHAT ONE ORDER ACCRUES IN A TURN**, over every item it works - `Σ hands × progress per worker
 /// turn × craft speed`. The one authority the wire's `ratePerTurn` and the bench's material income
 /// read, and the sum the turn's accrual is made of ([`rate_per_turn`]).
+#[allow(clippy::too_many_arguments)] // the crew, the material, three configs and the band's two factors
 pub fn order_rate(
     crew: BenchCrew,
     lent: u32,
@@ -404,11 +408,13 @@ pub fn order_rate(
     materials: &MaterialsConfig,
     equipment: &crate::equipment_config::EquipmentConfig,
     wear: &BandEquipment,
+    // The bench's [`BandBench::work_rate`].
+    work_rate: f32,
 ) -> f32 {
     let hands = hands_after_loan(crew, lent);
     let tool = bench_tiers(material, materials, equipment, wear).speed;
     let hand = bench_tiers_with(material, materials, equipment, wear, false).speed;
-    rate_per_turn(hands.at_tool, hands.by_hand, crafting, tool, hand)
+    rate_per_turn(hands.at_tool, hands.by_hand, crafting, tool, hand) * work_rate
 }
 
 /// **WHAT THE BENCH WILL BANK, PER TURN, PER MATERIAL** - the forward half of a band's
@@ -458,6 +464,7 @@ pub fn bench_material_rate(
             materials,
             equipment,
             wear,
+            bench.work_rate(),
         );
         if recipe.work <= 0.0 || rate <= 0.0 {
             continue;
@@ -769,8 +776,9 @@ pub fn bench_plan(
                     - order.progress_total().to_f32())
                 .max(0.0),
                 rate_per_tool_crafter: bench_tiers(material, materials, equipment, wear).speed
-                    * progress,
-                rate_per_hand_crafter: bare.speed * progress,
+                    * progress
+                    * bench.work_rate(),
+                rate_per_hand_crafter: bare.speed * progress * bench.work_rate(),
             });
         plan.orders[index] = BenchOrderPlan {
             workable: can_be_worked && items > 0,
@@ -805,7 +813,9 @@ pub fn advance_crafting(
         &mut BandBench,
         &mut BandEquipment,
         &crate::components::BandId,
+        Option<&mut BandLeadership>,
     )>,
+    leadership_handle: Option<Res<LeadershipConfigHandle>>,
     materials_handle: Res<MaterialsConfigHandle>,
     recipes_handle: Res<RecipesConfigHandle>,
     equipment_handle: Res<EquipmentConfigHandle>,
@@ -820,7 +830,12 @@ pub fn advance_crafting(
     let practice_per_item = ladder.knowledge.craft_lesson_per_item;
     let knowledge_threshold = ladder.knowledge.completion_threshold;
 
-    for (mut cohort, mut bench, mut wear, band_id) in bands.iter_mut() {
+    let leadership_config = leadership_handle.map_or_else(
+        crate::leadership_config::LeadershipConfig::builtin,
+        |handle| handle.get(),
+    );
+
+    for (mut cohort, mut bench, mut wear, band_id, mut leadership) in bands.iter_mut() {
         // Read-only probe first, so an idle bench does not trip change detection every turn.
         if bench.orders.is_empty() {
             continue;
@@ -833,6 +848,7 @@ pub fn advance_crafting(
             .map(|order| std::mem::take(&mut order.lent_to_hunt))
             .collect();
         let faction = cohort.faction;
+        let work_rate = bench.work_rate();
         for index in bench.ranked() {
             let recipe_id = bench.orders[index].recipe_id.clone();
             let Some(recipe) = recipes.recipe(&recipe_id) else {
@@ -891,13 +907,15 @@ pub fn advance_crafting(
             let work = scalar_from_f32(recipe.work);
             let mut finished: Vec<usize> = Vec::new();
             for (item_index, (at_tool, by_hand)) in seats.iter().enumerate() {
-                let gain = scalar_from_f32(rate_per_turn(
-                    *at_tool,
-                    *by_hand,
-                    &recipes.crafting,
-                    tool_tiers.speed,
-                    hand_tiers.speed,
-                ));
+                let gain = scalar_from_f32(
+                    rate_per_turn(
+                        *at_tool,
+                        *by_hand,
+                        &recipes.crafting,
+                        tool_tiers.speed,
+                        hand_tiers.speed,
+                    ) * work_rate,
+                );
                 let item = &mut order.items[item_index];
                 item.progress += gain;
                 if item.progress >= work {
@@ -954,6 +972,13 @@ pub fn advance_crafting(
                     &mut record,
                 );
                 bench.last_output_grade = grade;
+                // **A finished item earns toward an Engineer**, by the work it took.
+                if let Some(leadership) = leadership.as_deref_mut() {
+                    leadership.bank_points(
+                        LeaderSpecialty::Engineer,
+                        f64::from(recipe.work) * leadership_config.practice_per_craft_work,
+                    );
+                }
             }
             for &item_index in finished.iter().rev() {
                 bench.finish_item(index, item_index);

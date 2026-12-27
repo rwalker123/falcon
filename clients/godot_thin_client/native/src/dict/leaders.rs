@@ -4,10 +4,11 @@ use flatbuffers::{ForwardsUOffset, Vector};
 use godot::prelude::*;
 use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
 
-/// `[{id, name, specialty, specialty_word, experience, civic_experience,
-/// military_experience, home_kind, home_id,
+/// `[{id, name, specialty, specialty_word, experience, experience_by_kind, home_kind, home_id,
 /// home_name, post_kind, post_id, post_name, earned_turn, since_turn}]`, in id order. `home_kind` is
 /// 1 band, 2 tribe, 3 city, 4 unit; `post_kind` 0 the pool, 1 a band, 2 a tribe, 3 a unit.
+/// `experience_by_kind` is `[{specialty, specialty_word, points, help, help_at_home}]`, the kinds
+/// with points above 0.
 pub(crate) fn leaders_to_array(list: Vector<'_, ForwardsUOffset<fb::LeaderState<'_>>>) -> VarArray {
     let mut array = VarArray::new();
     for row in list {
@@ -17,8 +18,19 @@ pub(crate) fn leaders_to_array(list: Vector<'_, ForwardsUOffset<fb::LeaderState<
         let _ = dict.insert("specialty", row.specialty().unwrap_or_default());
         let _ = dict.insert("specialty_word", row.specialtyWord().unwrap_or_default());
         let _ = dict.insert("experience", f64::from(row.experience()));
-        let _ = dict.insert("civic_experience", f64::from(row.civicExperience()));
-        let _ = dict.insert("military_experience", f64::from(row.militaryExperience()));
+        let mut by_kind = VarArray::new();
+        if let Some(kinds) = row.experienceByKind() {
+            for kind in kinds {
+                let mut entry = VarDictionary::new();
+                let _ = entry.insert("specialty", kind.specialty().unwrap_or_default());
+                let _ = entry.insert("specialty_word", kind.specialtyWord().unwrap_or_default());
+                let _ = entry.insert("points", f64::from(kind.points()));
+                let _ = entry.insert("help", f64::from(kind.help()));
+                let _ = entry.insert("help_at_home", f64::from(kind.helpAtHome()));
+                by_kind.push(&entry.to_variant());
+            }
+        }
+        let _ = dict.insert("experience_by_kind", &by_kind);
         let _ = dict.insert("home_kind", i64::from(row.homeKind()));
         let _ = dict.insert("home_id", row.homeId() as i64);
         let _ = dict.insert("home_name", row.homeName().unwrap_or_default());

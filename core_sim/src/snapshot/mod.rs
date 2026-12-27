@@ -1570,7 +1570,7 @@ mod tests {
             band_name: None,
             leadership: None,
             leadership_threshold: 0.0,
-            military_threshold: 0.0,
+            leader_banks: Vec::new(),
             tribe: None,
             tribe_membership: None,
             city: None,

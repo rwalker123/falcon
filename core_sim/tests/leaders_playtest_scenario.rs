@@ -2,10 +2,12 @@
 //! first turn. It is `city_forming_playtest.json`'s economy with its people already led. Its
 //! acceptance:
 //!
-//! * at load every chief holds the file's experience, five leaders wait in the pool and the tribe's
+//! * at load every chief holds the file's experience, nine leaders, of every kind, wait in the pool and the tribe's
 //!   leader is acting;
-//! * after one turn a sixth leader has joined the pool;
+//! * after one turn one more has joined the pool;
 //! * after six turns the acting leader is settled and their old band holds a leader from the pool;
+//! * within a few turns the monument raises a Religious Leader and a bench an Engineer;
+//! * a ward put on Learning once the city forms raises an Education Leader;
 //! * the economy, read off the PUBLISHED snapshot, is sound at load and on turns 1, 3 and 8.
 
 mod common;
@@ -13,9 +15,11 @@ mod common;
 use bevy::prelude::*;
 use common::war_playtest::{economy_faults, load_world, pen_faults, published};
 use core_sim::{
-    run_turn, BandId, LeaderId, LeaderPost, LeaderRegistry, LeadershipConfigHandle, TribeRegistry,
+    run_turn, BandId, CityRegistry, LaborAllocation, LaborTarget, LeaderId, LeaderPost,
+    LeaderRegistry, LeaderSpecialty, LeadershipConfigHandle, TribeRegistry,
 };
 use serde_json::Value;
+use sim_runtime::BandOrderAction;
 
 const FILE: &str = include_str!("../scenarios/leaders_playtest.json");
 /// The player's faction.
@@ -23,13 +27,20 @@ const FACTION: u32 = 0;
 /// The bands of the file.
 const BAND_COUNT: usize = 5;
 /// The leaders the file puts in the pool.
-const POOL_AT_LOAD: usize = 5;
+const POOL_AT_LOAD: usize = 9;
+/// The west band's place among the file's bands.
+const WEST: usize = 2;
 /// The corrals the file holds.
 const PEN_COUNT: usize = 11;
 /// The turns whose frame is judged for a working economy (and the load itself, turn 0).
 const CHECKED_TURNS: [u32; 3] = [1, 3, 8];
 /// The turn after which the acting leader has been settled by the clock.
 const SETTLED_BY: u32 = 6;
+/// The turn by which the monument's Religious Leader and the bench's Engineer have risen.
+const KINDS_RISEN_BY: u32 = 7;
+/// Turns given to the city to form, and then to a Learning ward to raise its Education Leader.
+const CITY_BY: u32 = 30;
+const TAUGHT_BY: u32 = 12;
 /// How far short of its next leader the file leaves the east band.
 const EAST_SHORT_BY: f32 = 3.0;
 
@@ -129,7 +140,11 @@ fn the_leaders_playtest_opens_with_leaders_to_look_at_and_keeps_its_economy() {
     for turn in 1..=CHECKED_TURNS[CHECKED_TURNS.len() - 1] {
         run_turn(&mut app);
         if turn == 1 {
-            assert_eq!(pool_len(&app), POOL_AT_LOAD + 1, "a sixth leader has risen");
+            assert_eq!(
+                pool_len(&app),
+                POOL_AT_LOAD + 1,
+                "the leader the outlier had paid for has risen"
+            );
         }
         if turn == SETTLED_BY {
             let (leader, is_acting) = tribe_leader(&app);
@@ -145,4 +160,65 @@ fn the_leaders_playtest_opens_with_leaders_to_look_at_and_keeps_its_economy() {
             check_economy(&mut app, turn);
         }
     }
+}
+
+/// The leaders of one kind the faction has, posted or waiting.
+fn of_kind(app: &App, specialty: LeaderSpecialty) -> usize {
+    app.world
+        .resource::<LeaderRegistry>()
+        .iter()
+        .filter(|leader| leader.specialty == specialty)
+        .count()
+}
+
+#[test]
+fn the_leaders_playtest_raises_each_new_kind_within_a_few_turns() {
+    let mut app = load_world(FILE);
+    let religious = of_kind(&app, LeaderSpecialty::Religious);
+    let engineers = of_kind(&app, LeaderSpecialty::Engineer);
+    let educators = of_kind(&app, LeaderSpecialty::Education);
+    for _ in 0..KINDS_RISEN_BY {
+        run_turn(&mut app);
+    }
+    assert!(of_kind(&app, LeaderSpecialty::Religious) > religious);
+    assert!(of_kind(&app, LeaderSpecialty::Engineer) > engineers);
+
+    for _ in KINDS_RISEN_BY..CITY_BY {
+        if !app.world.resource::<CityRegistry>().is_empty() {
+            break;
+        }
+        run_turn(&mut app);
+    }
+    // The player's act on the ward: Learning, and its wood and stone hands taken off.
+    let ward = {
+        let mut bands = app.world.query::<&BandId>();
+        let mut ids: Vec<BandId> = bands.iter(&app.world).copied().collect();
+        ids.sort();
+        ids[WEST]
+    };
+    let faction = core_sim::FactionId(FACTION);
+    core_sim::city::city_focus(&mut app.world, faction, ward, "learning").expect("a ward");
+    for kind in ["wood", "stone"] {
+        core_sim::labor_commands::apply_band_order(
+            &mut app.world,
+            faction,
+            ward.0,
+            kind,
+            BandOrderAction::Release,
+            None,
+        )
+        .expect("the order is released");
+    }
+    let mut allocations = app.world.query::<(&BandId, &mut LaborAllocation)>();
+    for (id, mut allocation) in allocations.iter_mut(&mut app.world) {
+        if *id == ward {
+            allocation
+                .assignments
+                .retain(|row| !matches!(row.target, LaborTarget::Extract { .. }));
+        }
+    }
+    for _ in 0..TAUGHT_BY {
+        run_turn(&mut app);
+    }
+    assert!(of_kind(&app, LeaderSpecialty::Education) > educators);
 }

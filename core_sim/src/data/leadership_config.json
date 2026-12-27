@@ -30,5 +30,12 @@
   "specialization_food_extra_turns": 10,
   "teaching_share_per_teacher": 0.002,
   "rites_belief_per_worker": 0.003,
-  "rites_half_saturation": 50.0
+  "rites_half_saturation": 50.0,
+  "practice_per_monument_keeping": 0.4,
+  "practice_per_rites_belief": 2.0,
+  "practice_per_craft_work": 0.05,
+  "practice_per_lesson_taught": 40.0,
+  "work_help_per_experience": 0.005,
+  "work_home_bonus": 1.25,
+  "work_level_share": 0.7
 }

@@ -34,7 +34,19 @@ A leader can run only so many people well; the panel shows the reach (for exampl
 
 ## The pool
 
-A led band keeps earning. **Next leader** under the leader on the Band tab shows the progress: a **Civic** bar, and a **Military** bar once the band’s militia or war parties have fought. Each leader costs more than the last. A new leader joins your **pool**: your people's leaders who are waiting for a post. Tribes and cities earn leaders the same way, from the works they order. Military Leaders, who come from fighting (see **War**), share this one pool.
+A led band keeps earning. A new leader joins your **pool**: your people's leaders who are waiting for a post. There are five kinds, each earned by its own work:
+
+| Kind | Earned by | Makes better where they lead |
+|---|---|---|
+| **Civic Leader** | Work that needs organising | Reach: they run more people, or more bands, well |
+| **Military Leader** | Fighting (see **War**) | Battles |
+| **Religious Leader** | Keeping a monument, or a city's **Belief** focus where one stands | Belief from monuments and the Belief focus |
+| **Engineer** | Finishing crafted goods; bigger goods count for more | Crafting |
+| **Education Leader** | A city's **Learning** focus | Teaching |
+
+**Next leader**, under the leader on the Band, Tribe and City tabs, shows an icon and a bar for each kind that place can earn. Hover one for the count and what earns it. Each leader costs more than the last of the same kind. Tribes and cities earn leaders from the works they order.
+
+Any leader can take any post. The more experience they have in a kind of work, the better it goes where they lead, and better still **at home**. A tribe's leader helps all its bands, a little less than each band's own leader does. The Band tab shows the help under the leader, for example *Crafting +31%*.
 
 ## Choosing and moving leaders
 
@@ -68,7 +80,7 @@ A group of bands that is out of touch and aggrieved can break away to become a p
 *To do: these are designed but not yet in the game.*
 
 - **City trades, great works and rations.** Full-time crafters, builders and traders; huge builds fed from the granary such as walls and monuments; and Full, Short or Starvation rations in hard times. *Not built:* cities have wards, a mayor and a focus. (#858, #866, #867, #868)
-- **Leaders as people.** Leaders with traits and statistics, who age, die of old age and are succeeded, and religious, engineer and education leaders. *Not built.* (#956, #905, #886)
+- **Leaders as people.** Leaders with traits and statistics, who age, die of old age and are succeeded. *Not built.* (#956, #905, #886)
 - **Revolution.** A people kept too long in deep grievance rises up. *Not built:* grievance today leads only to people leaving or breaking away. (#222, #221)
 - **Crowding and disease.** Dense settlements risk sickness, fire and accidents. *Not built.* (#918, #281, #526)
 - **Seeing your culture.** Why a band's character is what it is, shown on screen. *Not built:* culture is simulated but not shown. (#889)

@@ -173,7 +173,7 @@ command center**: shown whenever ≥1 player band exists, always displaying a
   (3 per finished Cultivate, Farm, Tame or Corral, 3 per player-ordered split credited to both
   bands, 1 per hex walked following a herd, 5 the first time a settlement stage is reached; the bank
   keeps filling after a leader exists, toward the next). **A band of the player's own with a leader
-  draws `LeaderBlock` and the NEXT LEADER bar instead of this text** (`leaders.md`); what follows is
+  draws `LeaderBlock` and the NEXT LEADER row instead of this text** (`leaders.md`); what follows is
   the block for a band with none, or a foreign one. With a leader that block's text is `Chief Orrin` or
   `Elders' council — Orrin speaks` in primary ink (`HudFormat.band_leader_phrase`) and the portrait is
   filled; a council's portrait also wears a small group badge (a disc with three dots) in its

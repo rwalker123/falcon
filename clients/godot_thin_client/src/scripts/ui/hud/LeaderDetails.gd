@@ -7,8 +7,11 @@ extends RefCounted
 ## a wire field.
 
 const V := preload("res://src/scripts/ui/hud/hud_leader_vocab.gd")
+## Kind, points, what it gives.
+const KIND_COLUMNS := 3
 
-## The portrait, the name, and the experience: one line, or one per kind for a leader who has both.
+## The portrait, the name, the leader's title, and a line per kind of experience: kind, points, and what it
+## gives where they lead, in aligned columns.
 static func head(leader: Dictionary, world: Dictionary) -> Control:
 	var row := HBoxContainer.new()
 	row.name = V.DETAILS_HEAD_NAME
@@ -19,18 +22,57 @@ static func head(leader: Dictionary, world: Dictionary) -> Control:
 	var words := LeaderSheet._stack(0.0)
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.add_child(LeaderSheet._clipped(String(leader[V.KEY_NAME]), V.TITLE_FONT_SIZE, HudStyle.INK))
-	for line in experience_lines(leader):
-		words.add_child(LeaderSheet._label(line, V.BODY_FONT_SIZE, HudStyle.INK_DIM))
+	words.add_child(LeaderSheet._label(String(leader[V.KEY_SPECIALTY_WORD]), V.BODY_FONT_SIZE, HudStyle.INK_DIM))
+	var grid := GridContainer.new()
+	grid.name = V.DETAILS_KINDS_NAME
+	grid.columns = KIND_COLUMNS
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grid.add_theme_constant_override("h_separation", V.DETAILS_COLUMN_GAP)
+	for line in experience_rows(leader, world):
+		grid.add_child(LeaderSheet._label(String(line["kind"]), V.BODY_FONT_SIZE, HudStyle.INK_DIM))
+		var points := LeaderSheet._label(str(line["points"]), V.BODY_FONT_SIZE, HudStyle.INK)
+		points.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		grid.add_child(points)
+		grid.add_child(LeaderSheet._label(String(line["gives"]), V.BODY_FONT_SIZE, HudStyle.INK))
+	words.add_child(grid)
 	row.add_child(words)
 	return row
 
-static func experience_lines(leader: Dictionary) -> PackedStringArray:
-	var word := String(leader[V.KEY_SPECIALTY_WORD])
-	var civic := int(roundf(float(leader.get(V.KEY_CIVIC_EXPERIENCE, 0.0))))
-	var military := int(roundf(float(leader.get(V.KEY_MILITARY_EXPERIENCE, 0.0))))
-	if civic > 0 and military > 0:
-		return PackedStringArray([word, V.DETAILS_CIVIC_FORMAT % civic, V.DETAILS_MILITARY_FORMAT % military])
-	return PackedStringArray([V.UNIT_LEADER_SUB_FORMAT % [word, LeaderRules.experience(leader)]])
+## `[{kind, points, gives}]`: the leader's own kind first, then the wire's order.
+static func experience_rows(leader: Dictionary, world: Dictionary) -> Array:
+	var own := String(leader[V.KEY_SPECIALTY])
+	var first: Array = []
+	var rest: Array = []
+	for row in leader.get(V.KEY_EXPERIENCE_BY_KIND, []):
+		var key := String(row[V.KEY_SPECIALTY])
+		(first if key == own else rest).append({
+			"kind": String(V.SPECIALTY_CHIPS.get(key, row[V.KEY_SPECIALTY_WORD])),
+			"points": int(roundf(float(row[V.KEY_POINTS]))), "gives": gives(leader, row, world)})
+	return first + rest
+
+## What one kind of a leader's experience gives where they lead, off the wire: `""` when nothing. A pool leader
+## reads what they would give at home; a unit post shows no work figure.
+static func gives(leader: Dictionary, row: Dictionary, world: Dictionary) -> String:
+	var key := String(row[V.KEY_SPECIALTY])
+	if not V.HELP_WORDS.has(key):
+		return ""
+	var place := post(leader, world)
+	if place.is_empty():
+		var at_home_share := float(row[V.KEY_HELP_AT_HOME])
+		return "" if LeaderBlock.percent(at_home_share) <= 0 \
+			else V.HELP_AT_HOME_FORMAT % LeaderBlock.help_words(row, at_home_share)
+	if place["kind"] == V.TYPE_UNIT:
+		return ""
+	var share := 0.0
+	if key == V.SPECIALTY_CIVIC:
+		var home := LeaderRules.at_home(leader, place, world["places"], world["by_key"])
+		share = float(row[V.KEY_HELP_AT_HOME if home else V.KEY_HELP])
+	else:
+		var source := V.KEY_FROM_BAND_LEADER if place["kind"] == V.TYPE_BAND else V.KEY_FROM_TRIBE_LEADER
+		for given in (place["band"] as Dictionary).get(V.KEY_LEADER_HELP, []):
+			if String(given[V.KEY_SPECIALTY]) == key:
+				share = float(given[source])
+	return "" if LeaderBlock.percent(share) <= 0 else LeaderBlock.help_words(row, share)
 
 ## The place a leader's post is, `{}` in the pool.
 static func post(leader: Dictionary, world: Dictionary) -> Dictionary:

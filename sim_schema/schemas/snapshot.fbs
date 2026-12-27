@@ -1867,13 +1867,44 @@ table PopulationCohortState {
   tribeLeaderActingTurnsLeft:uint = 0;
   tribeLeadershipPractice:float = 0;
   tribeLeadershipThreshold:float = 0;
-  // THE BAND'S MILITARY BANK (#956), appended last; own bands only, a foreign band carries the
-  // defaults. Points its militia and war parties have banked toward its next Military Leader, and
-  // that leader's price. Both are published whether or not the band has a leader. `militaryThreshold`
-  // is 0 while the band has banked no military point and earned no Military Leader (draw no row);
-  // once either is above 0 it is always the real price.
-  militaryPractice:float = 0;
-  militaryThreshold:float = 0;
+  // THE BANKS BY KIND OF LEADER (#956), appended last; own bands only, a foreign band carries the
+  // defaults (empty). `leaderBanks` is the band's, `tribeLeaderBanks` its tribe's (published to every
+  // own member band, as `tribeLeadershipPractice` is). Each list has Civic (the same figures as
+  // `leadershipPractice` / `leadershipThreshold`, the tribe's likewise) and every other kind the place
+  // can earn or holds points or a leader of, in kind order, zero practice included.
+  leaderBanks:[LeaderBankState];
+  tribeLeaderBanks:[LeaderBankState];
+  // What the leaders over the band give its Religious, Engineer and Education work (own bands only,
+  // kinds above 0, in kind order). Civic help shows through `leaderReach` / `tribeLeaderReach`.
+  leaderHelp:[LeaderHelpState];
+}
+
+// ONE KIND'S LEADER BANK at a band or a tribe: the points banked toward the next leader of the kind
+// and that leader's price.
+table LeaderBankState {
+  specialty:string;
+  specialtyWord:string;
+  practice:float = 0;
+  threshold:float = 0;
+}
+
+// ONE KIND OF HELP the leaders over a band give its work, as a share added.
+table LeaderHelpState {
+  specialty:string;
+  specialtyWord:string;
+  help:float = 0;
+  fromBandLeader:float = 0;
+  fromTribeLeader:float = 0;
+}
+
+// ONE KIND OF A LEADER'S EXPERIENCE (kinds with points above 0 only).
+table LeaderExperienceState {
+  specialty:string;
+  specialtyWord:string;
+  points:float = 0;
+  // The work help this leader gives of the kind, away from home and at home (0 for military).
+  help:float = 0;
+  helpAtHome:float = 0;
 }
 
 // ONE GOOD AT ONE BAND, FORECAST (logistics L1) - a row of `PopulationCohortState.storeRows`.
@@ -1945,9 +1976,8 @@ table LeaderState {
   name:string;
   specialty:string;
   specialtyWord:string;
-  // Total experience across specialties, and the civic part of it.
+  // Total experience across specialties.
   experience:float = 0;
-  civicExperience:float = 0;
   // Where the leader was earned: 1 band, 2 tribe, 3 city, 4 unit.
   homeKind:ubyte = 0;
   homeId:ulong = 0;
@@ -1958,8 +1988,8 @@ table LeaderState {
   postName:string;
   earnedTurn:ulong = 0;
   sinceTurn:ulong = 0;
-  // Appended: the military part of the experience.
-  militaryExperience:float = 0;
+  // The experience by kind, in kind order.
+  experienceByKind:[LeaderExperienceState];
 }
 
 // Viewer-scoped: every leader of the viewer's people, in id order. The whole list.

@@ -123,6 +123,18 @@ static func index_leaders(leaders: Array) -> Dictionary:
 static func experience(leader: Dictionary) -> int:
 	return int(roundf(float(leader.get(V.KEY_EXPERIENCE, 0.0))))
 
+## The leader's experience in one kind (`V.SPECIALTY_*`), 0 when they have none.
+static func experience_in(leader: Dictionary, specialty: String) -> float:
+	for row in leader.get(V.KEY_EXPERIENCE_BY_KIND, []):
+		if String(row[V.KEY_SPECIALTY]) == specialty:
+			return float(row[V.KEY_POINTS])
+	return 0.0
+
+## What a leader earned as `kind` is weighed by at a post: a Military Leader by all their experience, anyone else
+## by experience in that kind, which is what the post would gain.
+static func counted_experience(of: Dictionary, kind: String) -> int:
+	return experience(of) if kind == V.SPECIALTY_MILITARY else int(roundf(experience_in(of, kind)))
+
 static func max_experience(leaders: Array) -> int:
 	var best := 1
 	for leader in leaders:
@@ -179,6 +191,11 @@ static func at_home(leader: Dictionary, place: Dictionary, places: Array, by_key
 		return true
 	if place["kind"] == V.TYPE_UNIT:
 		return _at_home_in_unit(home, place, by_key)
+	# Outside the army, a leader earned in a unit is at home with the tribe its guard serves.
+	if int(leader.get(V.KEY_HOME_KIND, V.HOME_BAND)) == V.HOME_UNIT and by_key.has(home):
+		home = tribe_key(int((by_key[home] as Dictionary).get("tribe", HudTribeVocab.NO_TRIBE)))
+		if home == String(place["key"]):
+			return true
 	if by_key.has(home) and String((by_key[home] as Dictionary)["parent"]) == String(place["key"]):
 		return true
 	return String(place["parent"]) != "" and String(place["parent"]) == home
@@ -242,16 +259,13 @@ static func by_military(a: Dictionary, b: Dictionary) -> bool:
 		return ma
 	return by_experience(a, b)
 
-## A band's fill, in the order the sim fills one: the most experience earned outside fighting, then in all.
+## A band's fill, in the order the sim fills one: the most Civic experience, then in all.
 static func by_organising(a: Dictionary, b: Dictionary) -> bool:
-	var org_a := _organising(a)
-	var org_b := _organising(b)
+	var org_a := experience_in(a, V.SPECIALTY_CIVIC)
+	var org_b := experience_in(b, V.SPECIALTY_CIVIC)
 	if is_equal_approx(org_a, org_b):
 		return by_experience(a, b)
 	return org_a > org_b
-
-static func _organising(leader: Dictionary) -> float:
-	return float(leader.get(V.KEY_EXPERIENCE, 0.0)) - float(leader.get(V.KEY_MILITARY_EXPERIENCE, 0.0))
 
 ## A unit's picker: MARCHING WITH THEM in the field, else IN THE POOL / LEADING ITS UNITS / LEADING ELSEWHERE.
 static func unit_pick_groups(place: Dictionary, shown: Array, places: Array, field: bool) -> Array:
@@ -359,11 +373,12 @@ static func needs_leader(places: Array) -> Array:
 	return places.filter(func(p): return bool(p["acting"]))
 
 ## **WHERE THEY WOULD HELP MOST**: settled posts whose holder is less experienced, at home first, then the
-## least experienced holder; `HELP_MOST_COUNT` of them.
+## least experienced holder (`counted_experience`); `HELP_MOST_COUNT` of them.
 static func help_most(leader: Dictionary, places: Array, leaders_by_id: Dictionary, all_places: Array) -> Array:
 	var by_key := index_places(all_places)
-	var mine := experience(leader)
-	var military := String(leader[V.KEY_SPECIALTY]) == V.SPECIALTY_MILITARY
+	var kind := String(leader[V.KEY_SPECIALTY])
+	var military := kind == V.SPECIALTY_MILITARY
+	var mine := counted_experience(leader, kind)
 	# A Military Leader is offered units first (empty posts, biggest first), anyone else the bands and governments.
 	var out := places.filter(func(p):
 		if p["kind"] == V.TYPE_UNIT:
@@ -374,7 +389,7 @@ static func help_most(leader: Dictionary, places: Array, leaders_by_id: Dictiona
 		elif military:
 			return false
 		return pickable(p) and not bool(p["acting"]) and leaders_by_id.has(int(p["leader"])) \
-			and mine > experience(leaders_by_id[int(p["leader"])]))
+			and mine > counted_experience(leaders_by_id[int(p["leader"])], kind))
 	out.sort_custom(func(a, b) -> bool:
 		var empty_a := int(a["leader"]) == V.NO_LEADER
 		if empty_a != (int(b["leader"]) == V.NO_LEADER):
@@ -386,8 +401,8 @@ static func help_most(leader: Dictionary, places: Array, leaders_by_id: Dictiona
 		var home_a := at_home(leader, a, all_places, by_key)
 		if home_a != at_home(leader, b, all_places, by_key):
 			return home_a
-		var exp_a := experience(leaders_by_id[int(a["leader"])])
-		var exp_b := experience(leaders_by_id[int(b["leader"])])
+		var exp_a := counted_experience(leaders_by_id[int(a["leader"])], kind)
+		var exp_b := counted_experience(leaders_by_id[int(b["leader"])], kind)
 		if exp_a != exp_b:
 			return exp_a < exp_b
 		return String(a["key"]) < String(b["key"]))

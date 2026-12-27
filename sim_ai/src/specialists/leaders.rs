@@ -1,7 +1,8 @@
 //! **`Leaders`** — the seat picks a leader for a tribe that only has an acting one. The choice is
 //! the best organiser of the pool and that tribe's band leaders ([`best_organiser`]); a band it leaves
-//! is filled from the pool the same way. Settled tribes and band posts are left as they are:
-//! experience has no effect in those posts, so moving people would be churn.
+//! is filled from the pool the same way. Settled tribes and band posts are left as they are: a
+//! leader's Civic experience widens their reach there, and the best organiser is already who this
+//! picks, but the seat does not reshuffle people for it.
 //!
 //! **Unit posts** are filled after that: each of the seat's own units with no leader that stands at
 //! home takes a pool leader, highest unit first, the most military experience first. A band's or a
@@ -42,13 +43,25 @@ fn at_home(unit: &UnitState) -> bool {
         && (!unit.has_headquarters || unit.hq_turns_left == 0)
 }
 
-/// The best at organising work: the most experience earned outside fighting, then in all. The tribe
+/// The wire tokens of the two kinds this specialist ranks by.
+const CIVIC_KIND: &str = "civic";
+const MILITARY_KIND: &str = "military";
+
+/// The experience `leader` has of one kind.
+fn experience_in(leader: &LeaderState, kind: &str) -> f32 {
+    leader
+        .experience_by_kind
+        .iter()
+        .find(|row| row.specialty == kind)
+        .map_or(0.0, |row| row.points)
+}
+
+/// The best at organising work: the most Civic experience, then in all. The tribe
 /// and band posts are ranked by it, so a Military Leader is left for the army.
 fn best_organiser<'a>(leaders: impl Iterator<Item = &'a LeaderState>) -> Option<&'a LeaderState> {
-    let organising = |leader: &LeaderState| leader.experience - leader.military_experience;
     leaders.max_by(|a, b| {
-        organising(a)
-            .total_cmp(&organising(b))
+        experience_in(a, CIVIC_KIND)
+            .total_cmp(&experience_in(b, CIVIC_KIND))
             .then_with(|| a.experience.total_cmp(&b.experience))
             .then_with(|| b.id.cmp(&a.id))
     })
@@ -141,8 +154,8 @@ impl Leaders {
                     leader.post_kind == LEADER_POST_POOL && !taken.contains(&leader.id)
                 })
                 .max_by(|a, b| {
-                    a.military_experience
-                        .total_cmp(&b.military_experience)
+                    experience_in(a, MILITARY_KIND)
+                        .total_cmp(&experience_in(b, MILITARY_KIND))
                         .then_with(|| a.experience.total_cmp(&b.experience))
                         .then_with(|| b.id.cmp(&a.id))
                 })
@@ -192,17 +205,27 @@ impl Specialist for Leaders {
 mod tests {
     use super::*;
     use crate::specialists::food::tests::{a_view, BAND, FACTION};
-    use sim_runtime::{parse_command_line, render_command_line};
+    use sim_runtime::{parse_command_line, render_command_line, LeaderExperienceState};
 
     const TRIBE: u64 = 7;
     const MEMBER: u64 = BAND;
     const OTHER_MEMBER: u64 = BAND + 1;
     const OUTSIDE: u64 = BAND + 2;
 
+    fn kind_row(kind: &str, points: f32) -> LeaderExperienceState {
+        LeaderExperienceState {
+            specialty: kind.to_owned(),
+            points,
+            ..Default::default()
+        }
+    }
+
+    /// A leader whose experience is all Civic unless a test says otherwise.
     fn leader(id: u64, experience: f32, band: Option<u64>) -> LeaderState {
         LeaderState {
             id,
             experience,
+            experience_by_kind: vec![kind_row(CIVIC_KIND, experience)],
             post_kind: band.map_or(LEADER_POST_POOL, |_| LEADER_POST_BAND),
             post_id: band.unwrap_or_default(),
             ..Default::default()
@@ -284,7 +307,7 @@ mod tests {
     #[test]
     fn a_general_is_left_for_the_army() {
         let general = LeaderState {
-            military_experience: 50.0,
+            experience_by_kind: vec![kind_row(MILITARY_KIND, 50.0)],
             ..leader(3, 50.0, None)
         };
         let view = view(vec![
@@ -335,7 +358,7 @@ mod tests {
             ..Default::default()
         };
         let soldier = |id: u64, military: f32| LeaderState {
-            military_experience: military,
+            experience_by_kind: vec![kind_row(MILITARY_KIND, military)],
             ..leader(id, military, None)
         };
         let mut view = view(vec![

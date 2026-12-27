@@ -23,13 +23,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     belief::BeliefRegistry,
+    belief_config::BeliefConfigHandle,
     components::{
         BandId, BandName, LaborAllocation, LaborTarget, PopulationCohort, ResidentBand, Tile,
     },
     connections::ConnectionLedger,
     demographics_config::DemographicsConfigHandle,
     intensification::{LadderConfig, LadderConfigHandle},
-    leaders::LeaderId,
+    leaders::{LeaderId, LeaderSpecialty},
     leadership::{BandLeader, BandLeadership, LeaderKind},
     leadership_config::LeadershipConfigHandle,
     orders::FactionId,
@@ -1050,6 +1051,15 @@ pub fn rites_belief(per_worker: f64, half_saturation: f64, spare_hands: u32) -> 
     (per_worker * half_saturation * n / (n + half_saturation)) as f32
 }
 
+/// What [`advance_ward_focus`] reads and writes of each resident band.
+type WardFocusBands = (
+    &'static BandId,
+    &'static PopulationCohort,
+    &'static mut LaborAllocation,
+    Option<&'static crate::components::BandBench>,
+    Option<&'static mut BandLeadership>,
+);
+
 /// **THE WARD FOCUSES** (`city_focus`, #865): each feeds one existing seam, every rate a Workbench
 /// lever. Runs right after [`advance_cities`], at the end of the stage, off the hands the labor pass
 /// left spare (`BandWorkforce::idle`).
@@ -1064,6 +1074,11 @@ pub fn rites_belief(per_worker: f64, half_saturation: f64, spare_hands: u32) -> 
 ///   doing. The mark the rise is read against is struck AFTER the boost, so a boost is never taught again.
 /// * **Belief**: [`rites_belief`] at the ward's gathering place, through the one belief seam the kept
 ///   monument pays through (`BeliefRegistry::credit_improvement`).
+///
+/// **The hands on two of these earn leader points** (`leadership`), banked to the city's tribe, or to
+/// the ward itself where the city stands on no tribe: the belief rites add while the gathering place
+/// holds a standing monument (Religious), and the lesson progress the teachers added (Education,
+/// shared over the wards by their teacher heads).
 #[allow(clippy::too_many_arguments)] // Bevy system parameters require explicit resource access
 pub fn advance_ward_focus(
     config: Res<LeadershipConfigHandle>,
@@ -1071,22 +1086,26 @@ pub fn advance_ward_focus(
     mut belief: ResMut<BeliefRegistry>,
     mut discovery: ResMut<DiscoveryProgressLedger>,
     mut practice: ResMut<crate::knowledge_practice::KnowledgePracticeThisTurn>,
-    mut bands: Query<
-        (
-            &BandId,
-            &PopulationCohort,
-            &mut LaborAllocation,
-            Option<&crate::components::BandBench>,
-        ),
-        With<ResidentBand>,
-    >,
+    monuments: MonumentReading,
+    tribes: Option<Res<TribeRegistry>>,
+    mut bands: Query<WardFocusBands, With<ResidentBand>>,
 ) {
     let config = config.get();
+    // What each ward's hands earned toward a leader this turn.
+    let mut earned: BTreeMap<BandId, Vec<(LeaderSpecialty, f64)>> = BTreeMap::new();
     let mut rites: Vec<(BandId, UVec2, f32)> = Vec::new();
-    let mut teachers: BTreeMap<FactionId, u32> = BTreeMap::new();
+    // Each people's teachers, a ward's leaders' help counting each hand for more.
+    let mut teachers: BTreeMap<FactionId, f64> = BTreeMap::new();
     // The wards with hands on teaching, per people: the bands the teaching boost is practice OF.
     let mut teaching_wards: BTreeMap<FactionId, Vec<BandId>> = BTreeMap::new();
-    for (band, cohort, mut allocation, bench) in bands.iter_mut() {
+    // Each teaching ward's teacher heads, per people: how the Education points are shared.
+    let mut teaching_heads: BTreeMap<FactionId, BTreeMap<BandId, f64>> = BTreeMap::new();
+    for (band, cohort, mut allocation, bench, leadership) in bands.iter_mut() {
+        let help = |kind| {
+            leadership
+                .as_ref()
+                .map_or(0.0, |leadership| leadership.work_help(kind))
+        };
         let focus = registry
             .city_of(*band)
             .map_or(WardFocus::None, |city| city.focus_of(*band));
@@ -1108,19 +1127,30 @@ pub fn advance_ward_focus(
                         config.rites_belief_per_worker,
                         config.rites_half_saturation,
                         idle,
-                    );
+                    ) * (1.0 + help(LeaderSpecialty::Religious) as f32);
                     if amount > 0.0 {
                         rites.push((*band, anchor, amount));
+                        if monuments.stands_at(anchor) {
+                            earned.entry(*band).or_default().push((
+                                LeaderSpecialty::Religious,
+                                f64::from(amount) * config.practice_per_rites_belief,
+                            ));
+                        }
                     }
                 }
             }
             WardFocus::Learning => {
-                *teachers.entry(cohort.faction).or_default() += idle;
+                let taught_by = f64::from(idle) * (1.0 + help(LeaderSpecialty::Education));
+                *teachers.entry(cohort.faction).or_default() += taught_by;
                 if idle > 0 {
                     teaching_wards
                         .entry(cohort.faction)
                         .or_default()
                         .push(*band);
+                    teaching_heads
+                        .entry(cohort.faction)
+                        .or_default()
+                        .insert(*band, taught_by);
                 }
             }
             WardFocus::None | WardFocus::Food | WardFocus::Crafts => {}
@@ -1137,7 +1167,7 @@ pub fn advance_ward_focus(
         .teach_marks
         .retain(|faction, _| factions.contains(faction));
     for faction in factions {
-        let heads = teachers.get(&faction).copied().unwrap_or(0);
+        let heads = teachers.get(&faction).copied().unwrap_or(0.0);
         let mut lessons: Vec<u32> = discovery
             .progress
             .get(&faction)
@@ -1148,6 +1178,8 @@ pub fn advance_ward_focus(
         // never been practised, so its mark is nothing.
         let first_reading = !registry.teach_marks.contains_key(&faction);
         let marks = registry.teach_marks.entry(faction).or_default();
+        // The lesson progress the teachers added, in whole lessons.
+        let mut taught = 0.0;
         for lesson in lessons {
             let now = discovery.get_progress(faction, lesson);
             let mark = if first_reading {
@@ -1165,6 +1197,7 @@ pub fn advance_ward_focus(
                 let boost = rise * config.teaching_share_per_teacher as f32 * heads as f32;
                 if rise > 0.0 && boost > 0.0 {
                     discovery.add_progress(faction, lesson, crate::scalar::scalar_from_f32(boost));
+                    taught += f64::from((discovery.get_progress(faction, lesson) - now).to_f32());
                     // The wards' teaching is the people's practice: each teaching ward is a
                     // practitioner of what its teachers sped up.
                     practice.record_practice(faction, None, lesson, boost);
@@ -1174,6 +1207,77 @@ pub fn advance_ward_focus(
                 }
             }
             marks.insert(lesson, discovery.get_progress(faction, lesson));
+        }
+        let points = taught * config.practice_per_lesson_taught;
+        for (ward, share) in teaching_heads.get(&faction).into_iter().flatten() {
+            earned
+                .entry(*ward)
+                .or_default()
+                .push((LeaderSpecialty::Education, points * share / heads));
+        }
+    }
+    bank_ward_points(&registry, tribes.as_deref(), earned, &mut bands);
+}
+
+/// Where a standing monument is read from: the improvements and the rungs that count as one.
+#[derive(SystemParam)]
+pub struct MonumentReading<'w> {
+    improvements: Option<Res<'w, TileImprovementRegistry>>,
+    belief: Res<'w, BeliefConfigHandle>,
+}
+
+impl MonumentReading<'_> {
+    fn stands_at(&self, tile: UVec2) -> bool {
+        self.improvements
+            .as_deref()
+            .is_some_and(|improvements| improvements.holds_monument(tile, &self.belief.get()))
+    }
+}
+
+/// **The focus is the city's order, so what it earns is the city's tribe's**, parked on a ward that
+/// is a member of that tribe (`tribe::advance_tribes` banks it next turn). A city on no tribe banks
+/// it on the ward itself.
+fn bank_ward_points(
+    registry: &CityRegistry,
+    tribes: Option<&TribeRegistry>,
+    earned: BTreeMap<BandId, Vec<(LeaderSpecialty, f64)>>,
+    bands: &mut Query<WardFocusBands, With<ResidentBand>>,
+) {
+    let mut parked: BTreeMap<BandId, Vec<(LeaderSpecialty, f64)>> = BTreeMap::new();
+    let mut banked: BTreeMap<BandId, Vec<(LeaderSpecialty, f64)>> = BTreeMap::new();
+    for (ward, grants) in earned {
+        let city = registry.city_of(ward);
+        let tribe = city
+            .and_then(|city| city.tribe)
+            .and_then(|id| tribes?.get(id));
+        match tribe {
+            Some(tribe) => {
+                let carrier = if tribe.members.contains(&ward) {
+                    Some(ward)
+                } else {
+                    city.and_then(|city| {
+                        city.wards
+                            .iter()
+                            .copied()
+                            .find(|other| tribe.members.contains(other))
+                    })
+                };
+                if let Some(carrier) = carrier {
+                    parked.entry(carrier).or_default().extend(grants);
+                }
+            }
+            None => banked.entry(ward).or_default().extend(grants),
+        }
+    }
+    for (band, _, _, _, leadership) in bands.iter_mut() {
+        let Some(mut leadership) = leadership else {
+            continue;
+        };
+        for (specialty, points) in parked.remove(band).into_iter().flatten() {
+            leadership.park_for_tribe(specialty, points);
+        }
+        for (specialty, points) in banked.remove(band).into_iter().flatten() {
+            leadership.bank_points(specialty, points);
         }
     }
 }

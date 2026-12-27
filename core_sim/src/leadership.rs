@@ -12,6 +12,8 @@
 //! `HierarchicalEgalitarian` axis: below zero a [`LeaderKind::Chief`], at or above it (ties go
 //! egalitarian) an [`LeaderKind::ElderCouncil`]. The axis drifting afterwards does not flip it.
 
+use std::collections::BTreeMap;
+
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -23,9 +25,14 @@ use crate::{
     food_orders::{OrderReadings, OrderVerdict},
     intensification::LadderConfigHandle,
     intensification::RungDef,
-    leaders::{self, LeaderHome, LeaderId, LeaderParams, LeaderSpecialty, NewLeader},
+    leader_work::WorkHelp,
+    leaders::{
+        self, LeaderHome, LeaderId, LeaderNaming, LeaderParams, LeaderRegistry, LeaderSpecialty,
+        NewLeader,
+    },
     leadership_config::{LeadershipConfig, LeadershipConfigHandle},
     mobility::HerdFollowSteps,
+    orders::FactionId,
     resources::{CommandEventEntry, CommandEventKind, CommandEventLog, SimulationTick},
     scalar::{scalar_from_f32, Scalar},
     settlement,
@@ -99,6 +106,93 @@ pub fn leader_threshold(config: &LeadershipConfig, earned: u32) -> f64 {
     config.practice_threshold * (1.0 + config.practice_growth_per_leader * f64::from(earned))
 }
 
+/// **One kind's points and price count** at a band or a tribe. Every kind but Civic keeps one; Civic
+/// is banked per source instead.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct KindBank {
+    /// Points banked and not yet spent.
+    pub practice: f64,
+    /// Leaders of this kind the bank has paid for.
+    pub earned: u32,
+}
+
+impl KindBank {
+    /// The price of the bank's next leader.
+    pub fn threshold(&self, config: &LeadershipConfig) -> f64 {
+        leader_threshold(config, self.earned)
+    }
+
+    pub fn ready(&self, config: &LeadershipConfig) -> bool {
+        self.practice >= self.threshold(config)
+    }
+
+    /// Pay for the next leader when ready, returning the points paid.
+    pub fn pay(&mut self, config: &LeadershipConfig) -> Option<f64> {
+        if !self.ready(config) {
+            return None;
+        }
+        let paid = self.threshold(config);
+        self.practice -= paid;
+        self.earned += 1;
+        Some(paid)
+    }
+}
+
+/// Where banked points sit, which decides the kinds the place can earn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BankPlace {
+    /// A band; `lone_city_ward` is a ward of a city that stands on no tribe.
+    Band { lone_city_ward: bool },
+    /// A tribe; `has_city` is a city standing on it.
+    Tribe { has_city: bool },
+}
+
+impl BankPlace {
+    /// Whether anything done here can bank points of `specialty`.
+    pub fn can_earn(self, specialty: LeaderSpecialty) -> bool {
+        match specialty {
+            LeaderSpecialty::Civic | LeaderSpecialty::Religious => true,
+            LeaderSpecialty::Military | LeaderSpecialty::Engineer => {
+                matches!(self, BankPlace::Band { .. })
+            }
+            LeaderSpecialty::Education => matches!(
+                self,
+                BankPlace::Band {
+                    lone_city_ward: true
+                } | BankPlace::Tribe { has_city: true }
+            ),
+        }
+    }
+}
+
+/// One kind as a place publishes it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BankReading {
+    pub specialty: LeaderSpecialty,
+    pub practice: f64,
+    pub threshold: f64,
+}
+
+/// **The kinds a place publishes**, `ALL` order: those it can earn, at zero too, and any it holds
+/// points or a leader count of. `record` is the place's `(practice, earned)` of a kind.
+pub fn bank_readings(
+    config: &LeadershipConfig,
+    place: BankPlace,
+    record: impl Fn(LeaderSpecialty) -> (f64, u32),
+) -> Vec<BankReading> {
+    LeaderSpecialty::ALL
+        .into_iter()
+        .filter_map(|specialty| {
+            let (practice, earned) = record(specialty);
+            (place.can_earn(specialty) || practice > 0.0 || earned > 0).then(|| BankReading {
+                specialty,
+                practice,
+                threshold: leader_threshold(config, earned),
+            })
+        })
+        .collect()
+}
+
 /// **A band's need for a leader, banked per source, and the holder of its post.** Spawned (default)
 /// on every resident band. State, not derived: the practice is banked across turns.
 #[derive(Component, Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -120,21 +214,22 @@ pub struct BandLeadership {
     /// The highest settlement stage index already paid for (0 = the first stage, never paid). A band
     /// that shrinks and regrows is not paid again.
     pub stages_paid: u32,
-    /// How many leaders this band has earned. `0`: it cannot be given one.
+    /// How many Civic leaders this band has earned (see [`Self::ever_earned`]).
     pub leaders_earned: u32,
     /// The turn the band's first leader emerged.
     pub first_leader_turn: Option<u64>,
-    /// Points earned since the post's holder was last given their experience.
-    pub unposted_experience: f64,
-    /// Points earned for the band's TRIBE by finished tribe works, not yet in the tribe's bank.
-    pub pending_tribe_practice: f64,
+    /// Points earned since the post's holder was last given their experience, by kind.
+    pub unposted_experience: BTreeMap<LeaderSpecialty, f64>,
+    /// Points earned for the band's TRIBE and not yet in the tribe's bank, by kind.
+    pub pending_tribe_practice: BTreeMap<LeaderSpecialty, f64>,
     /// Written only by `crate::leaders`.
     pub leader: Option<BandLeader>,
-    /// **Military points** banked by the band's militia and war parties, which have no lasting unit
-    /// (`battle::aftermath`). A bank of its own, priced by its own count.
-    pub military_practice: f64,
-    /// Military leaders the band has raised.
-    pub military_leaders_earned: u32,
+    /// The bank of every kind but Civic, each priced by its own count. The militia and war parties,
+    /// which have no lasting unit, bank Military here (`battle::aftermath`).
+    pub banks: BTreeMap<LeaderSpecialty, KindBank>,
+    /// What the leaders over the band give its work (`crate::leader_work`), by kind; a kind that
+    /// gives nothing is left out.
+    pub work_help: BTreeMap<LeaderSpecialty, WorkHelp>,
 }
 
 impl BandLeadership {
@@ -149,9 +244,66 @@ impl BandLeadership {
     }
 
     /// Points earned by the band are also experience for whoever holds its post.
-    fn experience(&mut self, points: f64) {
+    fn experience(&mut self, specialty: LeaderSpecialty, points: f64) {
         if self.leader.is_some() {
-            self.unposted_experience += points;
+            *self.unposted_experience.entry(specialty).or_insert(0.0) += points;
+        }
+    }
+
+    /// **How much better `specialty` work goes here**, as a share added (`crate::leader_work`).
+    pub fn work_help(&self, specialty: LeaderSpecialty) -> f64 {
+        self.work_help
+            .get(&specialty)
+            .map_or(0.0, |help| help.total())
+    }
+
+    /// The bank of a kind other than Civic.
+    pub fn kind_bank(&self, specialty: LeaderSpecialty) -> KindBank {
+        self.banks.get(&specialty).copied().unwrap_or_default()
+    }
+
+    /// The points banked toward the next leader of `specialty`.
+    pub fn practice_of(&self, specialty: LeaderSpecialty) -> f64 {
+        match specialty {
+            LeaderSpecialty::Civic => self.practice(),
+            _ => self.kind_bank(specialty).practice,
+        }
+    }
+
+    /// The leaders of `specialty` the band has earned.
+    pub fn earned_of(&self, specialty: LeaderSpecialty) -> u32 {
+        match specialty {
+            LeaderSpecialty::Civic => self.leaders_earned,
+            _ => self.kind_bank(specialty).earned,
+        }
+    }
+
+    /// Leaders of every kind the band has earned. `0`: it cannot be given one.
+    pub fn ever_earned(&self) -> u32 {
+        LeaderSpecialty::ALL
+            .into_iter()
+            .map(|specialty| self.earned_of(specialty))
+            .sum()
+    }
+
+    /// **Bank points of a kind other than Civic on the band** (Civic is banked by its sources,
+    /// below). The holder of the band's post gains them as experience, except Military points, whose
+    /// experience goes to the leaders who fought.
+    pub fn bank_points(&mut self, specialty: LeaderSpecialty, points: f64) {
+        debug_assert!(specialty != LeaderSpecialty::Civic);
+        if points <= 0.0 {
+            return;
+        }
+        self.banks.entry(specialty).or_default().practice += points;
+        if specialty != LeaderSpecialty::Military {
+            self.experience(specialty, points);
+        }
+    }
+
+    /// Park points for the band's tribe, which banks them (`tribe::advance_tribes`).
+    pub fn park_for_tribe(&mut self, specialty: LeaderSpecialty, points: f64) {
+        if points > 0.0 {
+            *self.pending_tribe_practice.entry(specialty).or_insert(0.0) += points;
         }
     }
 
@@ -159,21 +311,21 @@ impl BandLeadership {
     pub fn credit_directed_build(&mut self, config: &LeadershipConfig, rung: &RungDef) {
         if rung.directed_work {
             self.from_builds += config.practice_per_directed_build;
-            self.experience(config.practice_per_directed_build);
+            self.experience(LeaderSpecialty::Civic, config.practice_per_directed_build);
         }
     }
 
     /// A commanded split: called once for the parent and once for the new band.
     pub fn credit_split(&mut self, config: &LeadershipConfig) {
         self.from_splits += config.practice_per_split;
-        self.experience(config.practice_per_split);
+        self.experience(LeaderSpecialty::Civic, config.practice_per_split);
     }
 
     /// `hexes` stepped this turn while following a herd.
     pub fn credit_herd_hexes(&mut self, config: &LeadershipConfig, hexes: u32) {
         let points = f64::from(hexes) * config.practice_per_herd_hex;
         self.from_herd += points;
-        self.experience(points);
+        self.experience(LeaderSpecialty::Civic, points);
     }
 
     /// The band became a member of a tribe: paid once ever, and only while it has no leader.
@@ -191,19 +343,9 @@ impl BandLeadership {
             let points =
                 f64::from(stage_index - self.stages_paid) * config.practice_per_stage_reached;
             self.from_stages += points;
-            self.experience(points);
+            self.experience(LeaderSpecialty::Civic, points);
             self.stages_paid = stage_index;
         }
-    }
-
-    /// The price of the band's next Military Leader.
-    pub fn military_threshold(&self, config: &LeadershipConfig) -> f64 {
-        leader_threshold(config, self.military_leaders_earned)
-    }
-
-    /// Whether any military point has been banked or Military Leader earned.
-    pub fn has_military_record(&self) -> bool {
-        self.military_practice > 0.0 || self.military_leaders_earned > 0
     }
 
     /// Whether the band has banked enough practice for its next leader.
@@ -226,6 +368,105 @@ impl BandLeadership {
         self.from_tribe *= kept;
         self.leaders_earned += 1;
         Some(paid)
+    }
+
+    /// Whether the bank of `specialty` covers its next leader.
+    pub fn ready_for(&self, config: &LeadershipConfig, specialty: LeaderSpecialty) -> bool {
+        match specialty {
+            LeaderSpecialty::Civic => self.ready(config),
+            _ => self.kind_bank(specialty).ready(config),
+        }
+    }
+
+    /// Pay for the next leader of `specialty` when its bank covers it.
+    pub fn pay_for(
+        &mut self,
+        config: &LeadershipConfig,
+        specialty: LeaderSpecialty,
+    ) -> Option<f64> {
+        match specialty {
+            LeaderSpecialty::Civic => self.earn(config),
+            _ => self.banks.get_mut(&specialty)?.pay(config),
+        }
+    }
+}
+
+/// A leader a band's bank just paid for.
+pub enum RaisedLeader {
+    /// Joined the pool, at home in the band.
+    Pooled(LeaderId),
+    /// The band's first, seated in its post.
+    First(BandLeader),
+}
+
+/// **Raise at most one leader from a band's bank of `specialty`.** A band with no leader seats its
+/// first, whose post takes its kind from `axis`; a band with no culture layer yet (`None`) keeps its
+/// points and waits, since the kind is fixed forever and is not read off a default. Otherwise the new
+/// leader joins the pool.
+#[allow(clippy::too_many_arguments)] // the registry, the band and what is being raised
+pub fn raise_from_bank(
+    registry: &mut LeaderRegistry,
+    naming: LeaderNaming<'_>,
+    config: &LeadershipConfig,
+    leadership: &mut BandLeadership,
+    band: BandId,
+    faction: FactionId,
+    specialty: LeaderSpecialty,
+    axis: impl FnOnce() -> Option<f32>,
+    turn: u64,
+) -> Option<RaisedLeader> {
+    if !leadership.ready_for(config, specialty) {
+        return None;
+    }
+    if leadership.leader.is_some() {
+        let paid = leadership.pay_for(config, specialty)?;
+        return Some(RaisedLeader::Pooled(registry.mint(
+            naming,
+            NewLeader {
+                faction,
+                specialty,
+                home: LeaderHome::Band(band),
+                experience: paid,
+                turn,
+            },
+        )));
+    }
+    let axis_value = axis()?;
+    let paid = leadership.pay_for(config, specialty)?;
+    Some(RaisedLeader::First(leaders::raise_first_band_leader(
+        registry, naming, leadership, band, faction, specialty, axis_value, paid, turn,
+    )))
+}
+
+/// The culture reading that fixes a band's first leader's kind, `None` with no layer yet.
+pub fn leader_axis(culture: &CultureManager, band: BandId) -> Option<f32> {
+    culture
+        .band_layer_by_owner(CultureOwner::from_band(band))
+        .map(|layer| {
+            layer.traits.values()[CultureTraitAxis::HierarchicalEgalitarian.index()].to_f32()
+        })
+}
+
+/// The feed line a raised leader earns.
+pub fn raised_entry(
+    turn: u64,
+    registry: &LeaderRegistry,
+    raised: &RaisedLeader,
+    faction: FactionId,
+    band: BandId,
+    city: Option<crate::city::CityId>,
+) -> Option<CommandEventEntry> {
+    match raised {
+        RaisedLeader::Pooled(id) => registry.get(*id).map(|leader| {
+            leaders::risen_entry(
+                turn,
+                leader,
+                &band_label(band),
+                band,
+                format!("band={}", band.0),
+            )
+        }),
+        RaisedLeader::First(leader) => Some(emergence_entry_in(turn, faction, band, leader, city)),
     }
 }
 
@@ -299,18 +540,23 @@ impl LeaderReach {
 
 /// A band leader's reach (chief or elders' council alike): `reach_chief_people` against the band's
 /// total people.
-pub fn band_leader_reach(config: &LeadershipConfig, people: f64) -> LeaderReach {
+/// `civic_help` is the leader's own Civic help (`crate::leader_work`), which widens the reach.
+pub fn band_leader_reach(config: &LeadershipConfig, people: f64, civic_help: f64) -> LeaderReach {
     LeaderReach {
-        reach: config.reach_chief_people,
+        reach: config.reach_chief_people * (1.0 + civic_help),
         load: people,
     }
 }
 
 /// A tribe leader's reach (paramount chief or council of chiefs alike): `reach_paramount_bands`
 /// against the number of member bands.
-pub fn tribe_leader_reach(config: &LeadershipConfig, member_bands: usize) -> LeaderReach {
+pub fn tribe_leader_reach(
+    config: &LeadershipConfig,
+    member_bands: usize,
+    civic_help: f64,
+) -> LeaderReach {
     LeaderReach {
-        reach: config.reach_paramount_bands,
+        reach: config.reach_paramount_bands * (1.0 + civic_help),
         load: member_bands as f64,
     }
 }
@@ -498,63 +744,32 @@ pub fn advance_leadership(
             leadership.credit_stages(&config, index);
         }
         leaders::flush_experience(registry, leadership);
-        if !leadership.ready(&config) {
-            continue;
-        }
-        if leadership.leader.is_some() {
-            // A later leader joins the pool.
-            let Some(paid) = leadership.earn(&config) else {
+        // Each bank raises at most one leader a turn, Civic first.
+        for specialty in LeaderSpecialty::ALL {
+            // Military points are banked and raised where the fighting ends (`battle::aftermath`).
+            if specialty == LeaderSpecialty::Military {
+                continue;
+            }
+            let Some(raised) = raise_from_bank(
+                registry,
+                naming,
+                &config,
+                leadership,
+                **band,
+                cohort.faction,
+                specialty,
+                || leader_axis(&culture, **band),
+                tick.0,
+            ) else {
                 continue;
             };
-            let id = registry.mint(
-                naming,
-                NewLeader {
-                    faction: cohort.faction,
-                    specialty: LeaderSpecialty::Civic,
-                    home: LeaderHome::Band(**band),
-                    experience: paid,
-                    turn: tick.0,
-                },
-            );
-            if let Some(leader) = registry.get(id) {
-                event_log.push(leaders::risen_entry(
-                    tick.0,
-                    leader,
-                    &band_label(**band),
-                    **band,
-                    format!("band={}", band.0),
-                ));
+            let city = cities.city_of(**band).map(|city| city.id);
+            if let Some(entry) =
+                raised_entry(tick.0, registry, &raised, cohort.faction, **band, city)
+            {
+                event_log.push(entry);
             }
-            continue;
         }
-        // The first one's post takes its kind from the band's culture, so a band with no layer yet
-        // waits rather than reading a default.
-        let Some(layer) = culture.band_layer_by_owner(CultureOwner::from_band(**band)) else {
-            continue;
-        };
-        let axis_value =
-            layer.traits.values()[CultureTraitAxis::HierarchicalEgalitarian.index()].to_f32();
-        let Some(paid) = leadership.earn(&config) else {
-            continue;
-        };
-        let leader = leaders::raise_first_band_leader(
-            registry,
-            naming,
-            leadership,
-            **band,
-            cohort.faction,
-            LeaderSpecialty::Civic,
-            axis_value,
-            paid,
-            tick.0,
-        );
-        event_log.push(emergence_entry_in(
-            tick.0,
-            cohort.faction,
-            **band,
-            &leader,
-            cities.city_of(**band).map(|city| city.id),
-        ));
     }
     drop(ordered);
     apply_delivery_drift(
@@ -712,7 +927,7 @@ mod tests {
     #[test]
     fn a_chiefless_member_multiplies_by_the_efficiency() {
         let config = config();
-        let tribe = tribe_leader_reach(&config, 2);
+        let tribe = tribe_leader_reach(&config, 2, 0.0);
         assert_eq!(
             tribe_orders_carried_out_for_member(&config, &tribe, true),
             1.0
@@ -726,10 +941,10 @@ mod tests {
     #[test]
     fn the_constructors_read_the_levers_for_their_level() {
         let config = config();
-        let band = band_leader_reach(&config, 200.0);
+        let band = band_leader_reach(&config, 200.0, 0.0);
         assert_eq!(band.reach, config.reach_chief_people);
         assert_eq!(band.load, 200.0);
-        let tribe = tribe_leader_reach(&config, 6);
+        let tribe = tribe_leader_reach(&config, 6, 0.0);
         assert_eq!(tribe.reach, config.reach_paramount_bands);
         assert_eq!(tribe.load, 6.0);
     }

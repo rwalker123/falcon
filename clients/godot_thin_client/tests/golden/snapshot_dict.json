@@ -20745,14 +20745,49 @@
   ],
   "leaders": [
     {
-      "civic_experience": 0.92,
       "earned_turn": 169,
       "experience": 83.68,
+      "experience_by_kind": [
+        {
+          "help": 87.449997,
+          "help_at_home": 49.75,
+          "points": 6.43,
+          "specialty": "leaders[0].experience_by_kind[0].specialty",
+          "specialty_word": "leaders[0].experience_by_kind[0].specialty_word"
+        },
+        {
+          "help": 85.639999,
+          "help_at_home": 109.709999,
+          "points": 25.02,
+          "specialty": "leaders[0].experience_by_kind[1].specialty",
+          "specialty_word": "leaders[0].experience_by_kind[1].specialty_word"
+        },
+        {
+          "help": 84.089996,
+          "help_at_home": 112.419998,
+          "points": 68.43,
+          "specialty": "leaders[0].experience_by_kind[2].specialty",
+          "specialty_word": "leaders[0].experience_by_kind[2].specialty_word"
+        },
+        {
+          "help": 62.330002,
+          "help_at_home": 107.949997,
+          "points": 44.509998,
+          "specialty": "leaders[0].experience_by_kind[3].specialty",
+          "specialty_word": "leaders[0].experience_by_kind[3].specialty_word"
+        },
+        {
+          "help": 106.010002,
+          "help_at_home": 92.220001,
+          "points": 98.400002,
+          "specialty": "leaders[0].experience_by_kind[4].specialty",
+          "specialty_word": "leaders[0].experience_by_kind[4].specialty_word"
+        }
+      ],
       "home_id": 55,
       "home_kind": 154,
       "home_name": "leaders[0].home_name",
       "id": 1,
-      "military_experience": 85.959999,
       "name": "leaders[0].name",
       "post_id": 190,
       "post_kind": 99,
@@ -20762,14 +20797,49 @@
       "specialty_word": "leaders[0].specialty_word"
     },
     {
-      "civic_experience": 108.199997,
       "earned_turn": 114,
       "experience": 51.400002,
+      "experience_by_kind": [
+        {
+          "help": 110.660004,
+          "help_at_home": 82.269997,
+          "points": 29.92,
+          "specialty": "leaders[1].experience_by_kind[0].specialty",
+          "specialty_word": "leaders[1].experience_by_kind[0].specialty_word"
+        },
+        {
+          "help": 3.67,
+          "help_at_home": 54.189999,
+          "points": 10.29,
+          "specialty": "leaders[1].experience_by_kind[1].specialty",
+          "specialty_word": "leaders[1].experience_by_kind[1].specialty_word"
+        },
+        {
+          "help": 83.43,
+          "help_at_home": 109.129997,
+          "points": 19.870001,
+          "specialty": "leaders[1].experience_by_kind[2].specialty",
+          "specialty_word": "leaders[1].experience_by_kind[2].specialty_word"
+        },
+        {
+          "help": 64.489998,
+          "help_at_home": 51.419998,
+          "points": 3.97,
+          "specialty": "leaders[1].experience_by_kind[3].specialty",
+          "specialty_word": "leaders[1].experience_by_kind[3].specialty_word"
+        },
+        {
+          "help": 93.559998,
+          "help_at_home": 92.980003,
+          "points": 75.760002,
+          "specialty": "leaders[1].experience_by_kind[4].specialty",
+          "specialty_word": "leaders[1].experience_by_kind[4].specialty_word"
+        }
+      ],
       "home_id": 32,
       "home_kind": 173,
       "home_name": "leaders[1].home_name",
       "id": 108,
-      "military_experience": 75.339996,
       "name": "leaders[1].name",
       "post_id": 185,
       "post_kind": 188,
@@ -20779,14 +20849,49 @@
       "specialty_word": "leaders[1].specialty_word"
     },
     {
-      "civic_experience": 48.549999,
       "earned_turn": 199,
       "experience": 58.889999,
+      "experience_by_kind": [
+        {
+          "help": 8.74,
+          "help_at_home": 66.129997,
+          "points": 110.800003,
+          "specialty": "leaders[2].experience_by_kind[0].specialty",
+          "specialty_word": "leaders[2].experience_by_kind[0].specialty_word"
+        },
+        {
+          "help": 64.540001,
+          "help_at_home": 93.660004,
+          "points": 24.34,
+          "specialty": "leaders[2].experience_by_kind[1].specialty",
+          "specialty_word": "leaders[2].experience_by_kind[1].specialty_word"
+        },
+        {
+          "help": 57.02,
+          "help_at_home": 6.76,
+          "points": 87.480003,
+          "specialty": "leaders[2].experience_by_kind[2].specialty",
+          "specialty_word": "leaders[2].experience_by_kind[2].specialty_word"
+        },
+        {
+          "help": 107.510002,
+          "help_at_home": 101.68,
+          "points": 44.490002,
+          "specialty": "leaders[2].experience_by_kind[3].specialty",
+          "specialty_word": "leaders[2].experience_by_kind[3].specialty_word"
+        },
+        {
+          "help": 33.310001,
+          "help_at_home": 91.809998,
+          "points": 107.389999,
+          "specialty": "leaders[2].experience_by_kind[4].specialty",
+          "specialty_word": "leaders[2].experience_by_kind[4].specialty_word"
+        }
+      ],
       "home_id": 129,
       "home_kind": 164,
       "home_name": "leaders[2].home_name",
       "id": 135,
-      "military_experience": 50.759998,
       "name": "leaders[2].name",
       "post_id": 124,
       "post_kind": 49,
@@ -20796,14 +20901,49 @@
       "specialty_word": "leaders[2].specialty_word"
     },
     {
-      "civic_experience": 59.139999,
       "earned_turn": 16,
       "experience": 80.980003,
+      "experience_by_kind": [
+        {
+          "help": 102.349998,
+          "help_at_home": 14.25,
+          "points": 66.589996,
+          "specialty": "leaders[3].experience_by_kind[0].specialty",
+          "specialty_word": "leaders[3].experience_by_kind[0].specialty_word"
+        },
+        {
+          "help": 35.029999,
+          "help_at_home": 103.760002,
+          "points": 87.610001,
+          "specialty": "leaders[3].experience_by_kind[1].specialty",
+          "specialty_word": "leaders[3].experience_by_kind[1].specialty_word"
+        },
+        {
+          "help": 53.700001,
+          "help_at_home": 94.650002,
+          "points": 10.68,
+          "specialty": "leaders[3].experience_by_kind[2].specialty",
+          "specialty_word": "leaders[3].experience_by_kind[2].specialty_word"
+        },
+        {
+          "help": 77.849998,
+          "help_at_home": 76.269997,
+          "points": 110.57,
+          "specialty": "leaders[3].experience_by_kind[3].specialty",
+          "specialty_word": "leaders[3].experience_by_kind[3].specialty_word"
+        },
+        {
+          "help": 95.769997,
+          "help_at_home": 107.580002,
+          "points": 104.199997,
+          "specialty": "leaders[3].experience_by_kind[4].specialty",
+          "specialty_word": "leaders[3].experience_by_kind[4].specialty_word"
+        }
+      ],
       "home_id": 178,
       "home_kind": 39,
       "home_name": "leaders[3].home_name",
       "id": 42,
-      "military_experience": 81.269997,
       "name": "leaders[3].name",
       "post_id": 87,
       "post_kind": 138,
@@ -20813,14 +20953,49 @@
       "specialty_word": "leaders[3].specialty_word"
     },
     {
-      "civic_experience": 1.06,
       "earned_turn": 45,
       "experience": 50.790001,
+      "experience_by_kind": [
+        {
+          "help": 59.57,
+          "help_at_home": 45.740002,
+          "points": 83.860001,
+          "specialty": "leaders[4].experience_by_kind[0].specialty",
+          "specialty_word": "leaders[4].experience_by_kind[0].specialty_word"
+        },
+        {
+          "help": 33.139999,
+          "help_at_home": 3.12,
+          "points": 3.92,
+          "specialty": "leaders[4].experience_by_kind[1].specialty",
+          "specialty_word": "leaders[4].experience_by_kind[1].specialty_word"
+        },
+        {
+          "help": 39.080002,
+          "help_at_home": 57.02,
+          "points": 49.68,
+          "specialty": "leaders[4].experience_by_kind[2].specialty",
+          "specialty_word": "leaders[4].experience_by_kind[2].specialty_word"
+        },
+        {
+          "help": 70.43,
+          "help_at_home": 84.720001,
+          "points": 82.879997,
+          "specialty": "leaders[4].experience_by_kind[3].specialty",
+          "specialty_word": "leaders[4].experience_by_kind[3].specialty_word"
+        },
+        {
+          "help": 82.769997,
+          "help_at_home": 49.810001,
+          "points": 50.950001,
+          "specialty": "leaders[4].experience_by_kind[4].specialty",
+          "specialty_word": "leaders[4].experience_by_kind[4].specialty_word"
+        }
+      ],
       "home_id": 67,
       "home_kind": 30,
       "home_name": "leaders[4].home_name",
       "id": 125,
-      "military_experience": 106.900002,
       "name": "leaders[4].name",
       "post_id": 154,
       "post_kind": 63,
@@ -32418,6 +32593,75 @@
       "last_battle_wounded": 56,
       "last_emigrated": 197,
       "last_immigrated": 170,
+      "leader_banks": [
+        {
+          "practice": 102.800003,
+          "specialty": "populations[0].leader_banks[0].specialty",
+          "specialty_word": "populations[0].leader_banks[0].specialty_word",
+          "threshold": 68.239998
+        },
+        {
+          "practice": 59.830002,
+          "specialty": "populations[0].leader_banks[1].specialty",
+          "specialty_word": "populations[0].leader_banks[1].specialty_word",
+          "threshold": 67.440002
+        },
+        {
+          "practice": 72.139999,
+          "specialty": "populations[0].leader_banks[2].specialty",
+          "specialty_word": "populations[0].leader_banks[2].specialty_word",
+          "threshold": 94.589996
+        },
+        {
+          "practice": 14.58,
+          "specialty": "populations[0].leader_banks[3].specialty",
+          "specialty_word": "populations[0].leader_banks[3].specialty_word",
+          "threshold": 51.400002
+        },
+        {
+          "practice": 48.18,
+          "specialty": "populations[0].leader_banks[4].specialty",
+          "specialty_word": "populations[0].leader_banks[4].specialty_word",
+          "threshold": 63.16
+        }
+      ],
+      "leader_help": [
+        {
+          "from_band_leader": 79.410004,
+          "from_tribe_leader": 86.400002,
+          "help": 89.230003,
+          "specialty": "populations[0].leader_help[0].specialty",
+          "specialty_word": "populations[0].leader_help[0].specialty_word"
+        },
+        {
+          "from_band_leader": 7.72,
+          "from_tribe_leader": 91.989998,
+          "help": 93.32,
+          "specialty": "populations[0].leader_help[1].specialty",
+          "specialty_word": "populations[0].leader_help[1].specialty_word"
+        },
+        {
+          "from_band_leader": 107.220001,
+          "from_tribe_leader": 41.610001,
+          "help": 48.040001,
+          "specialty": "populations[0].leader_help[2].specialty",
+          "specialty_word": "populations[0].leader_help[2].specialty_word"
+        },
+        {
+          "from_band_leader": 38.639999,
+          "from_tribe_leader": 85.120003,
+          "help": 50.57,
+          "specialty": "populations[0].leader_help[3].specialty",
+          "specialty_word": "populations[0].leader_help[3].specialty_word"
+        },
+        {
+          "from_band_leader": 7.72,
+          "from_tribe_leader": 32.560001,
+          "help": 35.880001,
+          "specialty": "populations[0].leader_help[4].specialty",
+          "specialty_word": "populations[0].leader_help[4].specialty_word"
+        }
+      ],
       "leader_id": 167,
       "leader_kind": 74,
       "leader_load": 9.03,
@@ -32749,8 +32993,6 @@
           "material_id": "populations[0].materials_free[4].material_id"
         }
       ],
-      "military_practice": 59.130001,
-      "military_threshold": 92.860001,
       "militia": 177,
       "militia_can_answer": 105,
       "militia_short": 55.889999,
@@ -33277,6 +33519,38 @@
       "tribe_id": 156,
       "tribe_leader_acting": true,
       "tribe_leader_acting_turns_left": 126,
+      "tribe_leader_banks": [
+        {
+          "practice": 83.370003,
+          "specialty": "populations[0].tribe_leader_banks[0].specialty",
+          "specialty_word": "populations[0].tribe_leader_banks[0].specialty_word",
+          "threshold": 8.26
+        },
+        {
+          "practice": 85.099998,
+          "specialty": "populations[0].tribe_leader_banks[1].specialty",
+          "specialty_word": "populations[0].tribe_leader_banks[1].specialty_word",
+          "threshold": 78.25
+        },
+        {
+          "practice": 81.919998,
+          "specialty": "populations[0].tribe_leader_banks[2].specialty",
+          "specialty_word": "populations[0].tribe_leader_banks[2].specialty_word",
+          "threshold": 97.809998
+        },
+        {
+          "practice": 107.010002,
+          "specialty": "populations[0].tribe_leader_banks[3].specialty",
+          "specialty_word": "populations[0].tribe_leader_banks[3].specialty_word",
+          "threshold": 24.15
+        },
+        {
+          "practice": 107.050003,
+          "specialty": "populations[0].tribe_leader_banks[4].specialty",
+          "specialty_word": "populations[0].tribe_leader_banks[4].specialty_word",
+          "threshold": 89.349998
+        }
+      ],
       "tribe_leader_id": 66,
       "tribe_leader_kind": 127,
       "tribe_leader_load": 94.779999,
@@ -40065,6 +40339,75 @@
       "last_battle_wounded": 63,
       "last_emigrated": 24,
       "last_immigrated": 49,
+      "leader_banks": [
+        {
+          "practice": 57.07,
+          "specialty": "populations[1].leader_banks[0].specialty",
+          "specialty_word": "populations[1].leader_banks[0].specialty_word",
+          "threshold": 98.839996
+        },
+        {
+          "practice": 85.720001,
+          "specialty": "populations[1].leader_banks[1].specialty",
+          "specialty_word": "populations[1].leader_banks[1].specialty_word",
+          "threshold": 24.040001
+        },
+        {
+          "practice": 111.559998,
+          "specialty": "populations[1].leader_banks[2].specialty",
+          "specialty_word": "populations[1].leader_banks[2].specialty_word",
+          "threshold": 98.739998
+        },
+        {
+          "practice": 39.560001,
+          "specialty": "populations[1].leader_banks[3].specialty",
+          "specialty_word": "populations[1].leader_banks[3].specialty_word",
+          "threshold": 93.330002
+        },
+        {
+          "practice": 77.25,
+          "specialty": "populations[1].leader_banks[4].specialty",
+          "specialty_word": "populations[1].leader_banks[4].specialty_word",
+          "threshold": 28.18
+        }
+      ],
+      "leader_help": [
+        {
+          "from_band_leader": 2.06,
+          "from_tribe_leader": 108.260002,
+          "help": 60.919998,
+          "specialty": "populations[1].leader_help[0].specialty",
+          "specialty_word": "populations[1].leader_help[0].specialty_word"
+        },
+        {
+          "from_band_leader": 17.370001,
+          "from_tribe_leader": 37.689999,
+          "help": 1.67,
+          "specialty": "populations[1].leader_help[1].specialty",
+          "specialty_word": "populations[1].leader_help[1].specialty_word"
+        },
+        {
+          "from_band_leader": 29.139999,
+          "from_tribe_leader": 49.580002,
+          "help": 19.41,
+          "specialty": "populations[1].leader_help[2].specialty",
+          "specialty_word": "populations[1].leader_help[2].specialty_word"
+        },
+        {
+          "from_band_leader": 110.93,
+          "from_tribe_leader": 86.309998,
+          "help": 18.83,
+          "specialty": "populations[1].leader_help[3].specialty",
+          "specialty_word": "populations[1].leader_help[3].specialty_word"
+        },
+        {
+          "from_band_leader": 91.910004,
+          "from_tribe_leader": 67.07,
+          "help": 40.82,
+          "specialty": "populations[1].leader_help[4].specialty",
+          "specialty_word": "populations[1].leader_help[4].specialty_word"
+        }
+      ],
       "leader_id": 124,
       "leader_kind": 81,
       "leader_load": 33.41,
@@ -40269,8 +40612,6 @@
           "material_id": "populations[1].materials_free[4].material_id"
         }
       ],
-      "military_practice": 105.260002,
-      "military_threshold": 75.449997,
       "militia": 70,
       "militia_can_answer": 172,
       "militia_short": 32.049999,
@@ -40797,6 +41138,38 @@
       "tribe_id": 113,
       "tribe_leader_acting": true,
       "tribe_leader_acting_turns_left": 99,
+      "tribe_leader_banks": [
+        {
+          "practice": 4.75,
+          "specialty": "populations[1].tribe_leader_banks[0].specialty",
+          "specialty_word": "populations[1].tribe_leader_banks[0].specialty_word",
+          "threshold": 34.599998
+        },
+        {
+          "practice": 48.66,
+          "specialty": "populations[1].tribe_leader_banks[1].specialty",
+          "specialty_word": "populations[1].tribe_leader_banks[1].specialty_word",
+          "threshold": 100.889999
+        },
+        {
+          "practice": 49.48,
+          "specialty": "populations[1].tribe_leader_banks[2].specialty",
+          "specialty_word": "populations[1].tribe_leader_banks[2].specialty_word",
+          "threshold": 45.639999
+        },
+        {
+          "practice": 25.709999,
+          "specialty": "populations[1].tribe_leader_banks[3].specialty",
+          "specialty_word": "populations[1].tribe_leader_banks[3].specialty_word",
+          "threshold": 79.739998
+        },
+        {
+          "practice": 24.379999,
+          "specialty": "populations[1].tribe_leader_banks[4].specialty",
+          "specialty_word": "populations[1].tribe_leader_banks[4].specialty_word",
+          "threshold": 85.970001
+        }
+      ],
       "tribe_leader_id": 133,
       "tribe_leader_kind": 120,
       "tribe_leader_load": 92.57,
@@ -47610,6 +47983,75 @@
       "last_battle_wounded": 18,
       "last_emigrated": 111,
       "last_immigrated": 128,
+      "leader_banks": [
+        {
+          "practice": 1.21,
+          "specialty": "populations[2].leader_banks[0].specialty",
+          "specialty_word": "populations[2].leader_banks[0].specialty_word",
+          "threshold": 80.900002
+        },
+        {
+          "practice": 78.019997,
+          "specialty": "populations[2].leader_banks[1].specialty",
+          "specialty_word": "populations[2].leader_banks[1].specialty_word",
+          "threshold": 95.830002
+        },
+        {
+          "practice": 25.66,
+          "specialty": "populations[2].leader_banks[2].specialty",
+          "specialty_word": "populations[2].leader_banks[2].specialty_word",
+          "threshold": 77.199997
+        },
+        {
+          "practice": 11.87,
+          "specialty": "populations[2].leader_banks[3].specialty",
+          "specialty_word": "populations[2].leader_banks[3].specialty_word",
+          "threshold": 63.919998
+        },
+        {
+          "practice": 89.18,
+          "specialty": "populations[2].leader_banks[4].specialty",
+          "specialty_word": "populations[2].leader_banks[4].specialty_word",
+          "threshold": 26.73
+        }
+      ],
+      "leader_help": [
+        {
+          "from_band_leader": 96.360001,
+          "from_tribe_leader": 82.940002,
+          "help": 55.599998,
+          "specialty": "populations[2].leader_help[0].specialty",
+          "specialty_word": "populations[2].leader_help[0].specialty_word"
+        },
+        {
+          "from_band_leader": 32.509998,
+          "from_tribe_leader": 107.190002,
+          "help": 46.669998,
+          "specialty": "populations[2].leader_help[1].specialty",
+          "specialty_word": "populations[2].leader_help[1].specialty_word"
+        },
+        {
+          "from_band_leader": 49.459999,
+          "from_tribe_leader": 20.219999,
+          "help": 46.939999,
+          "specialty": "populations[2].leader_help[2].specialty",
+          "specialty_word": "populations[2].leader_help[2].specialty_word"
+        },
+        {
+          "from_band_leader": 3.77,
+          "from_tribe_leader": 24.030001,
+          "help": 28.26,
+          "specialty": "populations[2].leader_help[3].specialty",
+          "specialty_word": "populations[2].leader_help[3].specialty_word"
+        },
+        {
+          "from_band_leader": 96.18,
+          "from_tribe_leader": 23.99,
+          "help": 94.720001,
+          "specialty": "populations[2].leader_help[4].specialty",
+          "specialty_word": "populations[2].leader_help[4].specialty_word"
+        }
+      ],
       "leader_id": 77,
       "leader_kind": 200,
       "leader_load": 54.830002,
@@ -47941,8 +48383,6 @@
           "material_id": "populations[2].materials_free[4].material_id"
         }
       ],
-      "military_practice": 37.970001,
-      "military_threshold": 96.080002,
       "militia": 31,
       "militia_can_answer": 3,
       "militia_short": 57.619999,
@@ -48469,6 +48909,38 @@
       "tribe_id": 146,
       "tribe_leader_acting": true,
       "tribe_leader_acting_turns_left": 96,
+      "tribe_leader_banks": [
+        {
+          "practice": 33.790001,
+          "specialty": "populations[2].tribe_leader_banks[0].specialty",
+          "specialty_word": "populations[2].tribe_leader_banks[0].specialty_word",
+          "threshold": 111.120003
+        },
+        {
+          "practice": 62.439999,
+          "specialty": "populations[2].tribe_leader_banks[1].specialty",
+          "specialty_word": "populations[2].tribe_leader_banks[1].specialty_word",
+          "threshold": 9.3
+        },
+        {
+          "practice": 2.8,
+          "specialty": "populations[2].tribe_leader_banks[2].specialty",
+          "specialty_word": "populations[2].tribe_leader_banks[2].specialty_word",
+          "threshold": 111.019997
+        },
+        {
+          "practice": 16.280001,
+          "specialty": "populations[2].tribe_leader_banks[3].specialty",
+          "specialty_word": "populations[2].tribe_leader_banks[3].specialty_word",
+          "threshold": 78.589996
+        },
+        {
+          "practice": 53.970001,
+          "specialty": "populations[2].tribe_leader_banks[4].specialty",
+          "specialty_word": "populations[2].tribe_leader_banks[4].specialty_word",
+          "threshold": 13.44
+        }
+      ],
       "tribe_leader_id": 132,
       "tribe_leader_kind": 169,
       "tribe_leader_load": 5.77,
@@ -55257,6 +55729,75 @@
       "last_battle_wounded": 129,
       "last_emigrated": 82,
       "last_immigrated": 135,
+      "leader_banks": [
+        {
+          "practice": 64.809998,
+          "specialty": "populations[3].leader_banks[0].specialty",
+          "specialty_word": "populations[3].leader_banks[0].specialty_word",
+          "threshold": 109.379997
+        },
+        {
+          "practice": 38.720001,
+          "specialty": "populations[3].leader_banks[1].specialty",
+          "specialty_word": "populations[3].leader_banks[1].specialty_word",
+          "threshold": 48.650002
+        },
+        {
+          "practice": 2.7,
+          "specialty": "populations[3].leader_banks[2].specialty",
+          "specialty_word": "populations[3].leader_banks[2].specialty_word",
+          "threshold": 91.910004
+        },
+        {
+          "practice": 34.209999,
+          "specialty": "populations[3].leader_banks[3].specialty",
+          "specialty_word": "populations[3].leader_banks[3].specialty_word",
+          "threshold": 104.690002
+        },
+        {
+          "practice": 6.95,
+          "specialty": "populations[3].leader_banks[4].specialty",
+          "specialty_word": "populations[3].leader_banks[4].specialty_word",
+          "threshold": 28.15
+        }
+      ],
+      "leader_help": [
+        {
+          "from_band_leader": 71.089996,
+          "from_tribe_leader": 0.07,
+          "help": 83.339996,
+          "specialty": "populations[3].leader_help[0].specialty",
+          "specialty_word": "populations[3].leader_help[0].specialty_word"
+        },
+        {
+          "from_band_leader": 87.779999,
+          "from_tribe_leader": 81.220001,
+          "help": 94.900002,
+          "specialty": "populations[3].leader_help[1].specialty",
+          "specialty_word": "populations[3].leader_help[1].specialty_word"
+        },
+        {
+          "from_band_leader": 13.87,
+          "from_tribe_leader": 30.610001,
+          "help": 89.690002,
+          "specialty": "populations[3].leader_help[2].specialty",
+          "specialty_word": "populations[3].leader_help[2].specialty_word"
+        },
+        {
+          "from_band_leader": 68.360001,
+          "from_tribe_leader": 28.700001,
+          "help": 63.380001,
+          "specialty": "populations[3].leader_help[3].specialty",
+          "specialty_word": "populations[3].leader_help[3].specialty_word"
+        },
+        {
+          "from_band_leader": 2.3,
+          "from_tribe_leader": 28.15,
+          "help": 12.82,
+          "specialty": "populations[3].leader_help[4].specialty",
+          "specialty_word": "populations[3].leader_help[4].specialty_word"
+        }
+      ],
       "leader_id": 154,
       "leader_kind": 199,
       "leader_load": 80.839996,
@@ -55461,8 +56002,6 @@
           "material_id": "populations[3].materials_free[4].material_id"
         }
       ],
-      "military_practice": 56.639999,
-      "military_threshold": 60.700001,
       "militia": 164,
       "militia_can_answer": 94,
       "militia_short": 48.41,
@@ -55989,6 +56528,38 @@
       "tribe_id": 159,
       "tribe_leader_acting": true,
       "tribe_leader_acting_turns_left": 181,
+      "tribe_leader_banks": [
+        {
+          "practice": 1.96,
+          "specialty": "populations[3].tribe_leader_banks[0].specialty",
+          "specialty_word": "populations[3].tribe_leader_banks[0].specialty_word",
+          "threshold": 54.759998
+        },
+        {
+          "practice": 60.630001,
+          "specialty": "populations[3].tribe_leader_banks[1].specialty",
+          "specialty_word": "populations[3].tribe_leader_banks[1].specialty_word",
+          "threshold": 32.98
+        },
+        {
+          "practice": 0.18,
+          "specialty": "populations[3].tribe_leader_banks[2].specialty",
+          "specialty_word": "populations[3].tribe_leader_banks[2].specialty_word",
+          "threshold": 73.849998
+        },
+        {
+          "practice": 109.82,
+          "specialty": "populations[3].tribe_leader_banks[3].specialty",
+          "specialty_word": "populations[3].tribe_leader_banks[3].specialty_word",
+          "threshold": 49.580002
+        },
+        {
+          "practice": 49.16,
+          "specialty": "populations[3].tribe_leader_banks[4].specialty",
+          "specialty_word": "populations[3].tribe_leader_banks[4].specialty_word",
+          "threshold": 11.82
+        }
+      ],
       "tribe_leader_id": 87,
       "tribe_leader_kind": 106,
       "tribe_leader_load": 64.709999,
@@ -62802,6 +63373,75 @@
       "last_battle_wounded": 108,
       "last_emigrated": 113,
       "last_immigrated": 150,
+      "leader_banks": [
+        {
+          "practice": 25.25,
+          "specialty": "populations[4].leader_banks[0].specialty",
+          "specialty_word": "populations[4].leader_banks[0].specialty_word",
+          "threshold": 97.25
+        },
+        {
+          "practice": 84.260002,
+          "specialty": "populations[4].leader_banks[1].specialty",
+          "specialty_word": "populations[4].leader_banks[1].specialty_word",
+          "threshold": 8.79
+        },
+        {
+          "practice": 109.339996,
+          "specialty": "populations[4].leader_banks[2].specialty",
+          "specialty_word": "populations[4].leader_banks[2].specialty_word",
+          "threshold": 71.129997
+        },
+        {
+          "practice": 62.169998,
+          "specialty": "populations[4].leader_banks[3].specialty",
+          "specialty_word": "populations[4].leader_banks[3].specialty_word",
+          "threshold": 26.84
+        },
+        {
+          "practice": 51.830002,
+          "specialty": "populations[4].leader_banks[4].specialty",
+          "specialty_word": "populations[4].leader_banks[4].specialty_word",
+          "threshold": 19.33
+        }
+      ],
+      "leader_help": [
+        {
+          "from_band_leader": 74.040001,
+          "from_tribe_leader": 91.559998,
+          "help": 48.740002,
+          "specialty": "populations[4].leader_help[0].specialty",
+          "specialty_word": "populations[4].leader_help[0].specialty_word"
+        },
+        {
+          "from_band_leader": 37.43,
+          "from_tribe_leader": 29.610001,
+          "help": 104.540001,
+          "specialty": "populations[4].leader_help[1].specialty",
+          "specialty_word": "populations[4].leader_help[1].specialty_word"
+        },
+        {
+          "from_band_leader": 16.799999,
+          "from_tribe_leader": 2.26,
+          "help": 97.019997,
+          "specialty": "populations[4].leader_help[2].specialty",
+          "specialty_word": "populations[4].leader_help[2].specialty_word"
+        },
+        {
+          "from_band_leader": 95.790001,
+          "from_tribe_leader": 20.17,
+          "help": 35.009998,
+          "specialty": "populations[4].leader_help[3].specialty",
+          "specialty_word": "populations[4].leader_help[3].specialty_word"
+        },
+        {
+          "from_band_leader": 79.709999,
+          "from_tribe_leader": 108.300003,
+          "help": 73.309998,
+          "specialty": "populations[4].leader_help[4].specialty",
+          "specialty_word": "populations[4].leader_help[4].specialty_word"
+        }
+      ],
       "leader_id": 83,
       "leader_kind": 142,
       "leader_load": 105.879997,
@@ -63133,8 +63773,6 @@
           "material_id": "populations[4].materials_free[4].material_id"
         }
       ],
-      "military_practice": 71.260002,
-      "military_threshold": 85.489998,
       "militia": 45,
       "militia_can_answer": 61,
       "militia_short": 79.690002,
@@ -63661,6 +64299,38 @@
       "tribe_id": 192,
       "tribe_leader_acting": false,
       "tribe_leader_acting_turns_left": 50,
+      "tribe_leader_banks": [
+        {
+          "practice": 53.080002,
+          "specialty": "populations[4].tribe_leader_banks[0].specialty",
+          "specialty_word": "populations[4].tribe_leader_banks[0].specialty_word",
+          "threshold": 91.519997
+        },
+        {
+          "practice": 15.1,
+          "specialty": "populations[4].tribe_leader_banks[1].specialty",
+          "specialty_word": "populations[4].tribe_leader_banks[1].specialty_word",
+          "threshold": 24.629999
+        },
+        {
+          "practice": 68.25,
+          "specialty": "populations[4].tribe_leader_banks[2].specialty",
+          "specialty_word": "populations[4].tribe_leader_banks[2].specialty_word",
+          "threshold": 97.400002
+        },
+        {
+          "practice": 96.099998,
+          "specialty": "populations[4].tribe_leader_banks[3].specialty",
+          "specialty_word": "populations[4].tribe_leader_banks[3].specialty_word",
+          "threshold": 8.0
+        },
+        {
+          "practice": 9.88,
+          "specialty": "populations[4].tribe_leader_banks[4].specialty",
+          "specialty_word": "populations[4].tribe_leader_banks[4].specialty_word",
+          "threshold": 111.809998
+        }
+      ],
       "tribe_leader_id": 174,
       "tribe_leader_kind": 51,
       "tribe_leader_load": 16.0,

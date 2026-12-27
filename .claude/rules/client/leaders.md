@@ -9,7 +9,7 @@ paths:
 
 The sim's half is `.claude/rules/core_sim/leadership.md`. The client reads the `leaders` section (the
 player's own people, the whole list re-sent when it changes) and the cohort's `leader_id`,
-`leaders_earned`, `military_practice` / `military_threshold` and `tribe_leader_*` /
+`leaders_earned`, `leader_banks` / `tribe_leader_banks`, `leader_help`, `tribe_leader_*` and
 `tribe_leadership_*` keys, and sends one command,
 `assign_leader <faction> <leader> band=<id>|tribe=<id> [fill=<leader>]`
 (`Main.format_leader_command`). There is no optimistic write: the sheet closes and the next snapshot
@@ -38,19 +38,41 @@ revision bumped whenever the rows move). Hex distance is the one geometry done h
   the selected headquarters' range and arms **Move…**, a verb pick with its own banner title; the
   hover asks once the pointer rests on a hex and shows the walk (`turns_away`), the units in range
   and any enemy near.
+- **Show on the map** (`OrderOfBattleController.locate_requested`) sends the map to the unit's hex, a
+  headquarters' own, and lights the player's army row there in place of the band a fresh hex opens
+  on. The card keeps the unit asked for, though the row is named after the unit above everyone on the
+  hex. Choosing a unit below on the map card does the same.
 - **Enemy near a headquarters** (`hq_enemy_near`, `hq_enemy_distance`): a dim line while its own
   soldiers or camp guard it, amber when `hq_exposed`.
-- **A band's fill** (`LeaderRules.by_organising`) is in the sim's order: the most experience earned
-  outside fighting first, so Military Leaders come last.
+- **A band's fill** (`LeaderRules.by_organising`) is in the sim's order: the most Civic experience,
+  then the most in all.
 
 ## Leader details
 
 The sheet's details mode (`LeaderDetails`) is what every held post opens: the unit panel and map
 card, the Band / tribe / city block and a Leaders tab row's portrait and name. It shows the
-portrait and experience (a line per kind for a leader with both), what they lead, where they were
-earned, and a unit leader's own figure off the wire. Its buttons are what the post allows: a pool
+portrait, the leader's title, their experience, what they lead, where they were earned, and a unit
+leader's own figure off the wire. Its buttons are what the post allows: a pool
 leader `Assign…`, a post `Replace…`, a unit post also `Send to the pool`; a unit that cannot be
 changed now shows the reason where the missing buttons would be.
+
+**Experience** is a three-column grid, a line per kind with points (`experience_by_kind`), the
+leader's own kind first: kind, points, what it gives where they lead (`LeaderDetails.gives`):
+
+- **Band post**: Religious / Engineer / Education read that band's `leader_help.from_band_leader`.
+- **Tribe or city post**: the same kinds read `from_tribe_leader` on the post's first member band.
+- **Civic** (the word is `Reach`): the leader row's `help`, or `help_at_home` at home.
+- **Pool**: `help_at_home`, said `at home`.
+- **Unit post**: nothing; the unit's battle figure has its own line. Military gives no work figure.
+- An acting tribe leader holds their band post, so reads it.
+
+## What a leader gives a band
+
+The Band tab's block adds one line under the reach line from `leader_help`, in wire order
+(`Belief +10% · Crafting +31%`; religious is `Belief`, engineer `Crafting`, education `Teaching`).
+Whole percents, and a kind that rounds to 0 is left out. Its hover adds, for a kind both the band's
+and the tribe's leader give to, whose it is (`Crafting +31%: Sela 25%, Hale 6%`). A band with no
+leader draws no such line.
 
 ## The Unit tab's groups
 
@@ -106,11 +128,28 @@ their soldiers and status stand untitled.
 
 ## Next leader, by kind
 
-`LeaderBlock.build_kinds` draws one row per leader kind from a list: the Band tab has Civic (keyed by
-source) then Military, the tribe and city pages Civic alone. A kind priced 0 draws no row, which is
-how a band that has earned nothing toward a Military Leader shows none. A band with no leader draws
-its Military row under its own progress block, without the head. A soldier unit counts one kind, so
-`build_bank` puts `NEXT MILITARY LEADER` and the figure on one line.
+The Band, tribe and city pages draw `NEXT LEADER` over ONE row (`LeaderBlock.build_kinds`): a cell
+per bank row on the wire, in wire order, each the kind's `HudSprites` mark over a fill bar. Cells are
+one size, evenly spaced from the left, and wrap if the panel is too narrow. The row has no words or
+figures.
+
+- **The hover** (the whole cell) is the kind, `N of M`, and what earns it. Religious on a city or one
+  of its wards also names the Belief focus.
+- **Civic's fill on a band** is split by source colour, and its hover lists the sources
+  (`builds 3 · splits 3`). Every other fill is one colour per kind.
+- **A band with no leader** keeps its own progress block, which is its Civic bar, and draws the row
+  under it for the other kinds, with no head and no Civic cell.
+- **A foreign band** carries no banks, so it draws no row.
+- **A soldier unit** counts one kind, so `build_bank` puts `NEXT MILITARY LEADER` and the figure on
+  one line over its bar.
+
+## Kinds
+
+Civic, Military, Religious, Engineer, Education (`HudLeaderVocab.SPECIALTY_CHIPS`). The sim's
+`leader_rose` label carries `a` or `an` before the title; the event dock strips either. **Where they
+would help most** (`LeaderRules.help_most`) and the difference on a band's, tribe's or city's row of
+the assign panel weigh a Military Leader by all their experience and anyone else by experience in
+their own kind (`LeaderRules.counted_experience`); the row reads `+40 Engineer`.
 
 ## A stand-in is an empty post
 
@@ -140,8 +179,10 @@ leader rows.
 both. A lone band that is a city's ward with no tribe has no government post.
 
 **At home** is the sim's home against the post: the place itself, below it (a band of this tribe or
-city) or above it (the tribe or city this band is in). The sim defines no such test; it is the
-client's own.
+city) or above it (the tribe or city this band is in). Outside the army, a leader earned in a unit
+is at home with the tribe its guard serves and that tribe's bands. The sim's own test
+(`leader_work::at_home`) decides the work bonus; the client's orders the picker, writes `at home`
+and picks which Civic figure the details read.
 
 ## Titles
 
@@ -160,7 +201,7 @@ non-empty pool: the command cannot ask for a new leader while anyone is free.
 
 - **Block and bar** (`LeaderBlock`): the Band tab, the tribe page, the city page. A band with no
   leader, and a foreign band, keep `BandPanelController._build_leader_block`'s own block
-  (`band-city-panel.md`). The NEXT LEADER bars are proportional, since the price grows past what
+  (`band-city-panel.md`). The NEXT LEADER fills are proportional, since the price grows past what
   one glyph per point can fit.
 - **The sheet** (`LeaderSheet`) is one Control in the compose layer, like the Supply sheet: a scrim
   that stops the pointer, a card capped to the window, Esc through `Main.escape_claimant`. Its chrome
@@ -191,7 +232,7 @@ non-empty pool: the command cannot ask for a new leader while anyone is free.
 | `ui/hud/LeaderRules.gd` | Pure rules: places, at home, ordering, groups, fill choices |
 | `ui/hud/LeaderDetails.gd` | The details mode's head, lines and allowed actions (pure builders) |
 | `ui/hud/LeaderSheet.gd` | The sheet: details, the picker and the assign panel |
-| `ui/hud/LeaderBlock.gd` | The leader block, the door to a leader and the NEXT LEADER bars |
+| `ui/hud/LeaderBlock.gd` | The leader block, its help line, the door to a leader and the NEXT LEADER row |
 | `ui/hud/LeaderTab.gd` | The faction page's Leaders tab |
 | `ui/hud/hud_leader_vocab.gd` | Wire keys, on-screen words, sizes, node metas |
 

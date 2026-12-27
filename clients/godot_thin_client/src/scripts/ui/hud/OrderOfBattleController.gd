@@ -34,6 +34,8 @@ signal muster_map_changed(model: Dictionary)
 
 ## The selected headquarters' command range for the map (`ArmyMapController.range_changed`).
 signal command_range_changed(model: Dictionary)
+## The map should go to `hex` and light the player's army standing there.
+signal locate_requested(hex: Vector2i)
 
 ## **LEADERS AND HEADQUARTERS** (#956): the `LeaderController` (rows, the sheet, the `command_range` question), the
 ## map card and move pick (`ArmyMapController`), and `Callable(from, to) -> int` hex distance.
@@ -152,9 +154,19 @@ func distance(from: Vector2i, to: Vector2i) -> int:
 func map_view_controller() -> ArmyMapController:
 	return _map
 
-## Swap the order of battle for the unit's card on the map.
+## Swap the order of battle for the unit's card on the map, with its hex and its army selected there.
 func show_on_map(unit_id: int) -> void:
 	close()
+	_locate(unit_id)
+
+## The card opens first, so a selection on the map retargets it (`show_unit`) instead of opening the full view, and is
+## put back on `unit_id` after, since the map's army row is named after the unit above everyone on the hex.
+func _locate(unit_id: int) -> void:
+	var unit: Dictionary = ArmyTree.index(_units).get(unit_id, {})
+	if unit.is_empty():
+		return
+	_map.show(unit_id)
+	locate_requested.emit(ArmyLeadership.hex_of(unit))
 	_selected = unit_id
 	_map.show(unit_id)
 
@@ -188,8 +200,7 @@ func _on_leadership(action: String, id: int) -> void:
 				show_on_map(id)
 		ArmyLeaderCards.ACT_SELECT:
 			if _map.is_open():
-				_selected = id
-				_map.show(id)
+				_locate(id)
 			else:
 				_reveal(id)
 				_centre_request = id

@@ -41,7 +41,7 @@ pub fn levy_plan(
     member_has_own_leader: bool,
 ) -> Option<LevyPlan> {
     let tribe = registry.tribe_of(band)?;
-    let reach = tribe_leader_reach(config, tribe.members.len());
+    let reach = tribe_leader_reach(config, tribe.members.len(), tribe.civic_help);
     Some(LevyPlan {
         share: tribe.levy.share(config),
         factor: tribe_orders_carried_out_for_member(config, &reach, member_has_own_leader),

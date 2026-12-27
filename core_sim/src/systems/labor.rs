@@ -7,6 +7,7 @@ use crate::belief_config::{BeliefConfig, BeliefConfigHandle};
 use crate::components::{BandId, BandWorkforce, BuildCrew, ExcessRejoining};
 use crate::intensification::{CostScale, RungStanding, SourceKind};
 use crate::ladder_ids::BranchId;
+use crate::leaders::LeaderSpecialty;
 use crate::work_party::{WorkParty, WALKS_BACK_TO_ITS_ROW, WALKS_PLAIN};
 
 /// **"Is this crew actually working the source?"** — THE eligibility term that replaced the
@@ -11509,6 +11510,36 @@ pub fn advance_labor_allocation(
                         }
                         keeping.keep_hands
                     };
+                    // **Keeping a standing monument earns toward a Religious Leader**, by the work
+                    // paid: for the tribe when the monument is one of its works, else for the band.
+                    if let Some(leadership) = band_leadership.as_deref_mut() {
+                        if tile_improvements.holds_monument(*tile, &belief_cfg) {
+                            if keeping.kept > 0.0 {
+                                let help = leadership.work_help(LeaderSpecialty::Religious) as f32;
+                                if let Some(improvement) = tile_improvements.get_mut(*tile, *branch)
+                                {
+                                    improvement.keeper_help = improvement.keeper_help.max(help);
+                                }
+                            }
+                            let points = f64::from(keeping.kept)
+                                * leadership_cfg.practice_per_monument_keeping;
+                            let tribes_work = configs
+                                .tribes
+                                .as_deref()
+                                .and_then(|tribes| tribes.tribe_of(band_id?))
+                                .is_some_and(|tribe| {
+                                    tribe
+                                        .works
+                                        .iter()
+                                        .any(|work| work.same_site(*tile, *branch))
+                                });
+                            if tribes_work {
+                                leadership.park_for_tribe(LeaderSpecialty::Religious, points);
+                            } else {
+                                leadership.bank_points(LeaderSpecialty::Religious, points);
+                            }
+                        }
+                    }
                     charge_keeping_wear(
                         band_equipment.as_deref_mut(),
                         &equipment_cfg,
@@ -12221,8 +12252,10 @@ pub fn advance_labor_allocation(
                         Some(tribe) if def.directed_work => {
                             if !credited_tribe_works.contains(&(tribe, source.clone())) {
                                 credited_tribe_works.push((tribe, source.clone()));
-                                leadership.pending_tribe_practice +=
-                                    leadership_cfg.practice_per_directed_build;
+                                leadership.park_for_tribe(
+                                    LeaderSpecialty::Civic,
+                                    leadership_cfg.practice_per_directed_build,
+                                );
                             }
                         }
                         Some(_) => {}

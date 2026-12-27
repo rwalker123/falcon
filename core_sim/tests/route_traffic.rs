@@ -1445,6 +1445,8 @@ fn seat_a_tribe(app: &mut App, a: Entity, b: Entity) {
         seat: first,
         practice: 0.0,
         leaders_earned: 0,
+        banks: Default::default(),
+        civic_help: 0.0,
         leader: TribeLeader {
             id: core_sim::LeaderId(1),
             name: "Orrin".to_string(),

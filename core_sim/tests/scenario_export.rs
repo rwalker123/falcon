@@ -714,3 +714,73 @@ fn leaders_their_experience_the_pool_and_banked_practice_round_trip() {
         export.notes
     );
 }
+
+#[test]
+fn a_holder_and_a_pool_leader_keep_their_kind_and_every_experience_across_export() {
+    use core_sim::{BandId, BandLeadership, LeaderRegistry, LeaderSpecialty};
+    let mut file: Value = serde_json::from_str(&leaders_of_the_second_band()).expect("JSON");
+    let band = &mut file["factions"][0]["bands"][1];
+    band["leader_kind"] = serde_json::json!("engineer");
+    band["other_experience"] = serde_json::json!({ "civic": 5.0, "education": 2.0 });
+    file["factions"][0]["leader_pool"][2]["other_experience"] =
+        serde_json::json!({ "religious": 7.0, "civic": 1.5 });
+    let text = file.to_string();
+
+    let a = round_trips(&text, 0);
+    let band = &a["factions"][0]["bands"][1];
+    assert_eq!(band["leader_kind"], "engineer");
+    assert_eq!(band["leader_experience"], 31.0);
+    assert_eq!(
+        band["other_experience"],
+        serde_json::json!({ "civic": 5.0, "education": 2.0 })
+    );
+    let pooled = &a["factions"][0]["leader_pool"][2];
+    assert_eq!(pooled["experience"], 12.0);
+    assert_eq!(
+        pooled["other_experience"],
+        serde_json::json!({ "religious": 7.0, "civic": 1.5 })
+    );
+
+    let mut live = loaded(&text, 0);
+    let (export, _, exported) = export_of(&mut live);
+    let mut reloaded = loaded(&exported, 0);
+    // Every person's specialty and experience in each kind, and every band's earned counts.
+    let people = |app: &mut App| {
+        let mut bands: Vec<(BandId, Vec<u32>)> = app
+            .world
+            .query::<(&BandId, &BandLeadership)>()
+            .iter(&app.world)
+            .map(|(id, leadership)| {
+                let earned = LeaderSpecialty::ALL
+                    .into_iter()
+                    .map(|kind| leadership.earned_of(kind))
+                    .collect();
+                (*id, earned)
+            })
+            .collect();
+        bands.sort_by_key(|(id, _)| *id);
+        let mut persons: Vec<(bool, &str, Vec<f64>)> = app
+            .world
+            .resource::<LeaderRegistry>()
+            .iter()
+            .map(|person| {
+                let experience = LeaderSpecialty::ALL
+                    .into_iter()
+                    .map(|kind| person.experience_in(kind))
+                    .collect();
+                (person.post.is_some(), person.specialty.token(), experience)
+            })
+            .collect();
+        persons.sort_by(|a, b| a.partial_cmp(b).expect("finite"));
+        (bands, persons)
+    };
+    assert_eq!(people(&mut live), people(&mut reloaded));
+    assert!(
+        export
+            .notes
+            .iter()
+            .all(|note| !note.contains("reloads having earned")),
+        "every earned count reloads: {:?}",
+        export.notes
+    );
+}

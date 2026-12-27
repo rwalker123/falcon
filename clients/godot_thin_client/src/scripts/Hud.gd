@@ -1047,6 +1047,7 @@ func _ready() -> void:
     _order_of_battle.knowledge_requested.connect(func() -> void: _knowledge.open())
     _order_of_battle.muster_map_changed.connect(func(model: Dictionary) -> void: muster_map_changed.emit(model))
     _order_of_battle.command_range_changed.connect(func(model: Dictionary) -> void: command_range_changed.emit(model))
+    _order_of_battle.locate_requested.connect(_show_own_army_at)
     _order_of_battle.set_leader_controller(_leaders)
     _order_of_battle.set_distance_provider(func(from: Vector2i, to: Vector2i) -> int:
         return SourceForecast.hex_distance_wrapped(from.x, from.y, to.x, to.y, _band_labor.grid_width(),
@@ -2742,6 +2743,14 @@ func show_sighted_army(army: Dictionary) -> void:
     _bandpanel.note_selection_occupant({})
     _selectioncard.show_sighted_army(army)
     _on_selection_subject_changed()
+
+## The order of battle's "Show on the map": the map goes to the unit's hex, and the hex's army is lit in place of the
+## band a fresh hex opens on.
+func _show_own_army_at(hex: Vector2i) -> void:
+    alert_focus_requested.emit(hex.x, hex.y)
+    if _selectioncard.light_own_army():
+        _bandpanel.note_selection_occupant({})
+        _on_selection_subject_changed()
 
 ## The map's select-then-cycle reached the LAND stop of an occupied hex — the third map→HUD
 ## selection entry point beside `show_unit_selection` / `show_herd_selection`. It takes no payload:

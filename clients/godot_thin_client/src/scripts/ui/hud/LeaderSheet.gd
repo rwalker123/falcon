@@ -550,6 +550,16 @@ func _difference(leader: Dictionary, current: Dictionary) -> Label:
 		text = V.DIFF_LESS_FORMAT % -diff
 	return _label(text, V.SMALL_FONT_SIZE, HudStyle.HEALTHY if diff > 0 else HudStyle.INK_DIM)
 
+## The same in the leader's own kind, which is what a band, tribe or city would gain: `+40 Engineer`.
+func _kind_difference(leader: Dictionary, current: Dictionary) -> Label:
+	var kind := String(leader[V.KEY_SPECIALTY])
+	var diff := LeaderRules.counted_experience(leader, kind) - LeaderRules.counted_experience(current, kind)
+	var text := V.DIFF_SAME
+	if diff != 0:
+		text = (V.DIFF_KIND_MORE_FORMAT if diff > 0 else V.DIFF_KIND_LESS_FORMAT) % [absi(diff),
+			V.SPECIALTY_CHIPS.get(kind, leader[V.KEY_SPECIALTY_WORD])]
+	return _label(text, V.SMALL_FONT_SIZE, HudStyle.HEALTHY if diff > 0 else HudStyle.INK_DIM)
+
 func _experience(leader: Dictionary) -> Control:
 	var column := _stack(V.PICK_EXP_WIDTH)
 	var head := HBoxContainer.new()
@@ -732,8 +742,10 @@ func _unit_row(leader: Dictionary, place: Dictionary, with_path: bool, indent: f
 	line.add_child(holder)
 	if stuck != "":
 		line.add_child(_label(stuck, V.SMALL_FONT_SIZE, HudStyle.INK_DIM))
-	else:
+	elif place["kind"] == V.TYPE_UNIT or String(leader[V.KEY_SPECIALTY]) == V.SPECIALTY_MILITARY:
 		line.add_child(_difference(leader, current))
+	else:
+		line.add_child(_kind_difference(leader, current))
 	return row
 
 func _kind_experience(leader: Dictionary) -> String:

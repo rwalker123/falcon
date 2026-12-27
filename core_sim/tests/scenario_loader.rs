@@ -2377,6 +2377,11 @@ fn the_leader_keys_load_onto_their_band_and_the_pool() {
         ("home", 12.0),
         ("south", 6.0),
         ("west", 3.0),
+        // One of each other kind.
+        ("home", 16.0),
+        ("west", 14.0),
+        ("south", 60.0),
+        ("outlier", 11.0),
     ]
     .into_iter()
     .map(|(band, experience)| (LeaderHome::Band(applied.bands[band]), experience))
@@ -2440,4 +2445,57 @@ fn a_pool_leader_needs_a_home_band_of_its_faction_and_real_experience() {
     let mut file = leaders_file();
     file["factions"][0]["leader_pool"][0]["name"] = Value::from("Orrin");
     assert!(pass_one(&file.to_string()).is_err(), "an unknown key");
+}
+
+#[test]
+fn a_leaders_kind_and_other_experience_need_a_leader_and_name_other_kinds() {
+    let band = "factions[0].bands[1]";
+    let pool = "factions[0].leader_pool[0]";
+
+    let mut file = leaders_file();
+    let entry = file["factions"][0]["bands"][1]
+        .as_object_mut()
+        .expect("a band");
+    entry.remove("leader");
+    entry.remove("leader_experience");
+    entry.insert("leader_kind".into(), json!("engineer"));
+    entry.insert("other_experience".into(), json!({ "civic": 1.0 }));
+    assert_eq!(
+        refused_paths(&file),
+        vec![
+            format!("{band}.leader_kind"),
+            format!("{band}.other_experience"),
+        ]
+    );
+
+    // Their own kind (civic when the kind is left out), an unknown kind, a negative figure.
+    let mut file = leaders_file();
+    file["factions"][0]["bands"][1]["other_experience"] =
+        json!({ "civic": 1.0, "military": -1.0, "piracy": 2.0 });
+    file["factions"][0]["leader_pool"][0]["kind"] = json!("religious");
+    file["factions"][0]["leader_pool"][0]["other_experience"] =
+        json!({ "education": -2.0, "piracy": 1.0, "religious": 3.0 });
+    assert_eq!(
+        refused_paths(&file),
+        vec![
+            format!("{band}.other_experience.civic"),
+            format!("{band}.other_experience.military"),
+            format!("{band}.other_experience.piracy"),
+            format!("{pool}.other_experience.education"),
+            format!("{pool}.other_experience.piracy"),
+            format!("{pool}.other_experience.religious"),
+        ]
+    );
+
+    // JSON has no non-finite number, so one is refused by the parse.
+    let text = leaders_file().to_string().replacen(
+        "\"leader\":true",
+        "\"leader\":true,\"other_experience\":{\"military\":1e999}",
+        1,
+    );
+    assert!(pass_one(&text).is_err(), "not finite");
+
+    let mut file = leaders_file();
+    file["factions"][0]["bands"][1]["leader_kind"] = json!("piracy");
+    assert!(pass_one(&file.to_string()).is_err(), "not a kind");
 }

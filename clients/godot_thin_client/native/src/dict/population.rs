@@ -2334,10 +2334,31 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
         "leadership_threshold",
         f64::from(cohort.leadershipThreshold()),
     );
-    // The band's military bank (#956): points toward its next Military Leader and that price, with or
-    // without a leader; a price of 0 means nothing earned yet. Own bands only.
-    let _ = dict.insert("military_practice", f64::from(cohort.militaryPractice()));
-    let _ = dict.insert("military_threshold", f64::from(cohort.militaryThreshold()));
+    // The banks by kind of leader (#956): the band's and its tribe's, each `[{specialty,
+    // specialty_word, practice, threshold}]`, Civic included. Own bands only.
+    let mut leader_banks = VarArray::new();
+    for row in cohort.leaderBanks().into_iter().flatten() {
+        leader_banks.push(&leader_bank_to_dict(row).to_variant());
+    }
+    let _ = dict.insert("leader_banks", &leader_banks);
+    let mut tribe_leader_banks = VarArray::new();
+    for row in cohort.tribeLeaderBanks().into_iter().flatten() {
+        tribe_leader_banks.push(&leader_bank_to_dict(row).to_variant());
+    }
+    let _ = dict.insert("tribe_leader_banks", &tribe_leader_banks);
+    // What the leaders over the band give its Religious, Engineer and Education work, kinds above 0:
+    // `[{specialty, specialty_word, help, from_band_leader, from_tribe_leader}]`.
+    let mut leader_help = VarArray::new();
+    for row in cohort.leaderHelp().into_iter().flatten() {
+        let mut entry = VarDictionary::new();
+        let _ = entry.insert("specialty", row.specialty().unwrap_or_default());
+        let _ = entry.insert("specialty_word", row.specialtyWord().unwrap_or_default());
+        let _ = entry.insert("help", f64::from(row.help()));
+        let _ = entry.insert("from_band_leader", f64::from(row.fromBandLeader()));
+        let _ = entry.insert("from_tribe_leader", f64::from(row.fromTribeLeader()));
+        leader_help.push(&entry.to_variant());
+    }
+    let _ = dict.insert("leader_help", &leader_help);
     // `leadership_practice` split by source, for the split bar; they sum to it.
     let _ = dict.insert(
         "leadership_from_builds",
@@ -2872,6 +2893,16 @@ pub(crate) fn generations_to_array(
         array.push(&variant);
     }
     array
+}
+
+/// One kind's leader bank.
+fn leader_bank_to_dict(row: fb::LeaderBankState<'_>) -> VarDictionary {
+    let mut entry = VarDictionary::new();
+    let _ = entry.insert("specialty", row.specialty().unwrap_or_default());
+    let _ = entry.insert("specialty_word", row.specialtyWord().unwrap_or_default());
+    let _ = entry.insert("practice", f64::from(row.practice()));
+    let _ = entry.insert("threshold", f64::from(row.threshold()));
+    entry
 }
 
 #[cfg(test)]

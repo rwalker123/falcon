@@ -33058,6 +33058,8 @@ mod tests {
                 seat: band,
                 practice: 0.0,
                 leaders_earned: 0,
+                banks: Default::default(),
+                civic_help: 0.0,
                 leader: core_sim::TribeLeader {
                     id: core_sim::LeaderId(1),
                     name: "Orrin".to_string(),

@@ -2190,11 +2190,35 @@ pub struct PopulationCohortState {
     /// The price of the tribe's next leader. Appended last.
     #[serde(default)]
     pub tribe_leadership_threshold: f32,
-    /// Military points banked toward the band's next Military Leader. Appended last.
-    pub military_practice: f32,
-    /// That leader's price; `0` while the band has banked no military point and earned no Military
-    /// Leader, the real price once either is above `0`. Appended last.
-    pub military_threshold: f32,
+    /// The band's bank of each kind of leader, Civic included. Appended last.
+    pub leader_banks: Vec<LeaderBankState>,
+    /// Its tribe's, the same way. Appended last.
+    pub tribe_leader_banks: Vec<LeaderBankState>,
+    /// What the leaders over the band give its work, kinds above `0`. Appended last.
+    pub leader_help: Vec<LeaderHelpState>,
+}
+
+/// **One kind's leader bank** at a band or a tribe (`snapshot.fbs` `LeaderBankState`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct LeaderBankState {
+    pub specialty: String,
+    /// How the specialty is said ("Civic Leader").
+    pub specialty_word: String,
+    /// Points banked toward the next leader of the kind.
+    pub practice: f32,
+    /// That leader's price.
+    pub threshold: f32,
+}
+
+/// **One kind of help the leaders over a band give its work** (`snapshot.fbs` `LeaderHelpState`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct LeaderHelpState {
+    pub specialty: String,
+    pub specialty_word: String,
+    /// The band's figure, a share added.
+    pub help: f32,
+    pub from_band_leader: f32,
+    pub from_tribe_leader: f32,
 }
 
 /// **ONE GOOD AT ONE BAND, FORECAST** (`snapshot.fbs` `StoreRowState`) - a row of

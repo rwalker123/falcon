@@ -11,8 +11,12 @@ const KEY_NAME := "name"
 const KEY_SPECIALTY := "specialty"
 const KEY_SPECIALTY_WORD := "specialty_word"
 const KEY_EXPERIENCE := "experience"
-const KEY_MILITARY_EXPERIENCE := "military_experience"
-const KEY_CIVIC_EXPERIENCE := "civic_experience"
+## `[{specialty, specialty_word, points, help, help_at_home}]`, the kinds with points above 0; `help` and
+## `help_at_home` are shares (0.31 = 31%).
+const KEY_EXPERIENCE_BY_KIND := "experience_by_kind"
+const KEY_POINTS := "points"
+const KEY_HELP := "help"
+const KEY_HELP_AT_HOME := "help_at_home"
 const KEY_HOME_KIND := "home_kind"
 const KEY_HOME_ID := "home_id"
 const KEY_HOME_NAME := "home_name"
@@ -28,6 +32,9 @@ const HOME_UNIT := 4
 const POST_UNIT := 3
 const SPECIALTY_MILITARY := "military"
 const SPECIALTY_CIVIC := "civic"
+const SPECIALTY_RELIGIOUS := "religious"
+const SPECIALTY_ENGINEER := "engineer"
+const SPECIALTY_EDUCATION := "education"
 
 # ---- wire keys of the cohort rows ----------------------------------------------------------------------------
 const KEY_LEADER_ID := "leader_id"
@@ -40,8 +47,15 @@ const KEY_TRIBE_THRESHOLD := "tribe_leadership_threshold"
 const KEY_TRIBE_LEADER_KIND := "tribe_leader_kind"
 const KEY_BAND_PRACTICE := "leadership_practice"
 const KEY_BAND_THRESHOLD := "leadership_threshold"
-const KEY_BAND_MILITARY_PRACTICE := "military_practice"
-const KEY_BAND_MILITARY_THRESHOLD := "military_threshold"
+## The kinds a band (or its tribe) can earn, in display order: `[{specialty, specialty_word, practice, threshold}]`.
+const KEY_LEADER_BANKS := "leader_banks"
+const KEY_TRIBE_LEADER_BANKS := "tribe_leader_banks"
+const KEY_PRACTICE := "practice"
+const KEY_THRESHOLD := "threshold"
+## What the leaders over a band give it: `[{specialty, specialty_word, help, from_band_leader, from_tribe_leader}]`.
+const KEY_LEADER_HELP := "leader_help"
+const KEY_FROM_BAND_LEADER := "from_band_leader"
+const KEY_FROM_TRIBE_LEADER := "from_tribe_leader"
 
 const NO_LEADER := 0
 
@@ -66,7 +80,18 @@ const TITLE_CHIEFS_COUNCIL := "council of chiefs speaker"
 const TITLE_MAYOR := "Mayor"
 const TITLE_CITY_ASSEMBLY := "city assembly speaker"
 ## The chip word per specialty token (`LeaderSpecialty::token`).
-const SPECIALTY_CHIPS := {"civic": "Civic", "military": "Military"}
+const SPECIALTY_CHIPS := {SPECIALTY_CIVIC: "Civic", SPECIALTY_MILITARY: "Military",
+	SPECIALTY_RELIGIOUS: "Religious", SPECIALTY_ENGINEER: "Engineer", SPECIALTY_EDUCATION: "Education"}
+
+# ---- what a leader gives --------------------------------------------------------------------------------------
+## What each kind helps, as the screens name it. Military help is the army's own figure.
+const HELP_WORDS := {SPECIALTY_CIVIC: "Reach", SPECIALTY_RELIGIOUS: "Belief", SPECIALTY_ENGINEER: "Crafting",
+	SPECIALTY_EDUCATION: "Teaching"}
+const HELP_SHARE_PERCENT := 100.0
+const HELP_FORMAT := "%s +%d%%"
+const HELP_AT_HOME_FORMAT := "%s at home"
+const HELP_PART_FORMAT := "%s %d%%"
+const HELP_WHOSE_FORMAT := "%s: %s, %s"
 
 # ---- the leader block -----------------------------------------------------------------------------------------
 const BLOCK_SUB_FORMAT := "%s · %s"
@@ -86,6 +111,13 @@ const BANK_TIP_BAND := "Earned by work that needs organising"
 const BANK_TIP_TRIBE := "Earned by the works this tribe orders"
 const BANK_TIP_CITY := "Earned by the works this city orders"
 const BANK_TIP_MILITARY := "Earned when this band’s militia or war parties fight"
+const BANK_TIP_RELIGIOUS := "Earned by keeping a monument"
+const BANK_TIP_RELIGIOUS_CITY := "Earned by keeping a monument, and by a Belief focus where one stands"
+const BANK_TIP_ENGINEER := "Earned by finishing crafted goods"
+const BANK_TIP_EDUCATION := "Earned by a Learning focus"
+## Each kind's `HudSprites` mark in the NEXT LEADER row.
+const BANK_ICONS := {SPECIALTY_CIVIC: "chief", SPECIALTY_MILITARY: "warrior", SPECIALTY_RELIGIOUS: "monument",
+	SPECIALTY_ENGINEER: "crafter", SPECIALTY_EDUCATION: "writing"}
 ## One word per source, in `HudFormat.CHIEF_SOURCE_KEYS` order.
 const BANK_SOURCE_WORDS := ["builds", "splits", "herding", "settling", "tribe"]
 const BANK_KEY_FORMAT := "%s %d"
@@ -155,6 +187,8 @@ const WHO_EXP_FORMAT := "%s · %d"
 const DIFF_MORE_FORMAT := "+%d experience"
 const DIFF_LESS_FORMAT := "−%d experience"
 const DIFF_SAME := "same experience"
+const DIFF_KIND_MORE_FORMAT := "+%d %s"
+const DIFF_KIND_LESS_FORMAT := "−%d %s"
 const RESULT_PICK := "Pick a place."
 const RESULT_POOL_FORMAT := "%s goes to the pool."
 const RESULT_STAYS_FORMAT := "%s stays with %s."
@@ -179,7 +213,8 @@ const ORB_SEE := "See"
 const EVENT_ROSE := "leader_rose"
 const EVENT_POSTED := "leader_posted"
 const EVENT_LEADER_TOKEN := "leader="
-const EVENT_ROSE_ARTICLE := ", a "
+## The articles the sim's line puts before the kind, longest first.
+const EVENT_ROSE_ARTICLES := [", an ", ", a "]
 const EVENT_ROSE_ARTICLE_SHORT := ", "
 const EVENT_ROSE_TAIL := " and joined the pool"
 
@@ -208,7 +243,11 @@ const PICK_EXP_WIDTH := 120.0
 const BAR_HEIGHT := 6.0
 const BANK_BAR_HEIGHT := 8.0
 const BANK_PART_GAP := 1
-const BANK_KIND_GAP := 10
+## A NEXT LEADER cell: the icon over its bar, every cell the same size.
+const BANK_ICON_SIZE := 28.0
+const BANK_CELL_WIDTH := 36.0
+const BANK_CELL_GAP := 10
+const DETAILS_COLUMN_GAP := 16
 const ASSIGN_ROW_HEIGHT := 52.0
 const ASSIGN_NAME_WIDTH := 200.0
 const ASSIGN_PORTRAIT := 34.0
@@ -232,8 +271,6 @@ const CHIP_PADDING_V := 3
 
 # ---- one leader's details ---------------------------------------------------------------------------------------
 const OPEN_TIP_FORMAT := "Open %s"
-const DETAILS_CIVIC_FORMAT := "Civic experience %d"
-const DETAILS_MILITARY_FORMAT := "Military experience %d"
 const DETAILS_HELP_FORMAT := "Help in battle %s"
 const DETAILS_RANGE_FORMAT := "Command range %s"
 const ASSIGN_ELLIPSIS_BUTTON := "Assign…"
@@ -242,6 +279,7 @@ const DETAILS_PORTRAIT := 80.0
 const DETAILS_HEAD_NAME := "LeaderDetailsHead"
 const DETAILS_BODY_NAME := "LeaderDetailsBody"
 const DETAILS_NOTE_NAME := "LeaderDetailsNote"
+const DETAILS_KINDS_NAME := "LeaderDetailsKinds"
 const DOOR_META := "leader_door"
 const DETAILS_REPLACE_META := "leader_details_replace"
 const DETAILS_POOL_META := "leader_details_pool"
@@ -252,6 +290,7 @@ const SHEET_NAME := "LeaderSheet"
 const BLOCK_BUTTON_META := "leader_block_button"
 const BANK_META := "leader_bank"
 const BANK_KIND_META := "leader_bank_kind"
+const BANK_ROW_NAME := "LeaderBankRow"
 const CLOSE_META := "leader_sheet_close"
 const APPLY_META := "leader_sheet_apply"
 const NOT_NOW_META := "leader_sheet_not_now"

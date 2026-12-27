@@ -357,7 +357,7 @@ fn the_militia_banks_to_its_band_apart_from_civic_practice() {
         .get::<BandLeadership>(rig.home_entity)
         .unwrap();
     assert_eq!(
-        after.military_practice,
+        after.practice_of(LeaderSpecialty::Military),
         CommandConfig::builtin().military_points_won
     );
     assert_eq!(after.from_builds, before.from_builds);
@@ -1023,7 +1023,12 @@ fn the_wire_carries_the_viewers_own_leaders_and_headquarters_only() {
         .expect("the leader row");
     assert_eq!(posted.post_id, guard.0);
     assert!(!posted.post_name.is_empty());
-    assert_eq!(f64::from(posted.military_experience), SEASONED);
+    let military = posted
+        .experience_by_kind
+        .iter()
+        .find(|row| row.specialty == LeaderSpecialty::Military.token())
+        .expect("the military experience row");
+    assert_eq!(f64::from(military.points), SEASONED);
     let other = frame_for(&mut rig.app, RIVAL);
     assert!(other.army.iter().all(|unit| unit.id != guard.0));
     assert!(other.leaders.iter().all(|state| state.id != leader.0));
@@ -1036,7 +1041,12 @@ fn military_figures(rig: &mut Rig, viewer: FactionId) -> Option<(f32, f32)> {
         .populations
         .iter()
         .find(|row| row.band_id == home)
-        .map(|row| (row.military_practice, row.military_threshold))
+        .and_then(|row| {
+            row.leader_banks
+                .iter()
+                .find(|bank| bank.specialty == LeaderSpecialty::Military.token())
+                .map(|bank| (bank.practice, bank.threshold))
+        })
 }
 
 fn militia_fight(rig: &mut Rig) {
@@ -1054,7 +1064,10 @@ fn the_wire_carries_the_military_bank_and_the_next_price_to_its_own_people_only(
     let first_price = leader_threshold(&config, 0);
     assert!(won < first_price, "one militia fight earns no leader yet");
 
-    assert_eq!(military_figures(&mut rig, PLAYER), Some((0.0, 0.0)));
+    assert_eq!(
+        military_figures(&mut rig, PLAYER),
+        Some((0.0, first_price as f32))
+    );
 
     militia_fight(&mut rig);
     assert_eq!(
@@ -1067,7 +1080,10 @@ fn the_wire_carries_the_military_bank_and_the_next_price_to_its_own_people_only(
         .world
         .get_mut::<BandLeadership>(rig.home_entity)
         .unwrap()
-        .military_practice = first_price - won;
+        .banks
+        .entry(LeaderSpecialty::Military)
+        .or_default()
+        .practice = first_price - won;
     militia_fight(&mut rig);
     assert_eq!(
         military_figures(&mut rig, PLAYER),
@@ -1076,7 +1092,11 @@ fn the_wire_carries_the_military_bank_and_the_next_price_to_its_own_people_only(
 
     // Fog off, so another people is sent a row for the band: the redacted one.
     rig.app.world.resource_mut::<SimulationConfig>().fog_enabled = false;
-    assert_eq!(military_figures(&mut rig, RIVAL), Some((0.0, 0.0)));
+    assert_eq!(
+        military_figures(&mut rig, RIVAL),
+        None,
+        "a foreign row has no banks"
+    );
 }
 
 #[test]

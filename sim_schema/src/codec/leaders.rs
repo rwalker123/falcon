@@ -3,7 +3,7 @@
 use flatbuffers::WIPOffset;
 
 use crate::codec::{map_rows, map_rows_if_present, text, FbBuilder};
-use crate::state::leaders::LeaderState;
+use crate::state::leaders::{LeaderExperienceState, LeaderState};
 use crate::world::{WorldDelta, WorldSnapshot};
 use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
 
@@ -19,6 +19,25 @@ fn create_leaders<'a>(
             let specialty_word = builder.shared_string(&leader.specialty_word);
             let home_name = builder.shared_string(&leader.home_name);
             let post_name = builder.shared_string(&leader.post_name);
+            let experience_rows: Vec<_> = leader
+                .experience_by_kind
+                .iter()
+                .map(|row| {
+                    let specialty = builder.shared_string(&row.specialty);
+                    let specialty_word = builder.shared_string(&row.specialty_word);
+                    fb::LeaderExperienceState::create(
+                        builder,
+                        &fb::LeaderExperienceStateArgs {
+                            specialty: Some(specialty),
+                            specialtyWord: Some(specialty_word),
+                            points: row.points,
+                            help: row.help,
+                            helpAtHome: row.help_at_home,
+                        },
+                    )
+                })
+                .collect();
+            let experience_by_kind = builder.create_vector(&experience_rows);
             fb::LeaderState::create(
                 builder,
                 &fb::LeaderStateArgs {
@@ -27,8 +46,7 @@ fn create_leaders<'a>(
                     specialty: Some(specialty),
                     specialtyWord: Some(specialty_word),
                     experience: leader.experience,
-                    civicExperience: leader.civic_experience,
-                    militaryExperience: leader.military_experience,
+                    experienceByKind: Some(experience_by_kind),
                     homeKind: leader.home_kind,
                     homeId: leader.home_id,
                     homeName: Some(home_name),
@@ -51,8 +69,20 @@ fn decode_leader(row: fb::LeaderState<'_>) -> LeaderState {
         specialty: text(row.specialty()),
         specialty_word: text(row.specialtyWord()),
         experience: row.experience(),
-        civic_experience: row.civicExperience(),
-        military_experience: row.militaryExperience(),
+        experience_by_kind: row
+            .experienceByKind()
+            .map(|rows| {
+                rows.iter()
+                    .map(|kind| LeaderExperienceState {
+                        specialty: text(kind.specialty()),
+                        specialty_word: text(kind.specialtyWord()),
+                        points: kind.points(),
+                        help: kind.help(),
+                        help_at_home: kind.helpAtHome(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
         home_kind: row.homeKind(),
         home_id: row.homeId(),
         home_name: text(row.homeName()),

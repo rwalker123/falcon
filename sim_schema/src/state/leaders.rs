@@ -16,6 +16,17 @@ pub const LEADER_POST_BAND: u8 = 1;
 pub const LEADER_POST_TRIBE: u8 = 2;
 pub const LEADER_POST_UNIT: u8 = 3;
 
+/// **One kind of a leader's experience.**
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct LeaderExperienceState {
+    pub specialty: String,
+    pub specialty_word: String,
+    pub points: f32,
+    /// This leader's own work help for the kind, away from and at home; `0` for military.
+    pub help: f32,
+    pub help_at_home: f32,
+}
+
 /// **One leader of the viewer's own people.**
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct LeaderState {
@@ -26,8 +37,8 @@ pub struct LeaderState {
     pub specialty_word: String,
     /// Total experience across specialties.
     pub experience: f32,
-    pub civic_experience: f32,
-    pub military_experience: f32,
+    /// The kinds with points above `0`, in kind order.
+    pub experience_by_kind: Vec<LeaderExperienceState>,
     /// `LEADER_HOME_*`.
     pub home_kind: u8,
     pub home_id: u64,

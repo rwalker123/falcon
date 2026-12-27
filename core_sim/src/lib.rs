@@ -90,6 +90,7 @@ pub mod ladder_ids;
 pub mod land_warning;
 pub mod leader_help;
 mod leader_names;
+pub mod leader_work;
 pub mod leaders;
 mod leadership;
 mod leadership_config;
@@ -647,14 +648,15 @@ pub use systems::{
     bench_material_rate, bench_plan, bench_tiers, bill_and_stock_roads, break_off_breeding_excess,
     bring_the_dropped_party_home, culture_strength, deliver_bench_output, denial_forecast,
     expedition_returned_event, fold_party_into_band, follow_hunted_herds, grow_faction_roster,
-    hunt_per_worker_provisions, hunt_report_event, hunt_take, joining_pressure, output_multiplier,
-    party_owes_a_report, prospective_keep_hands, publish_turn_transfers, settle_bands_roadwork,
-    settle_scarce_tools, shed_breeding_excess, simulate_population, simulate_power,
-    source_has_a_meter_at_risk, split_band_from_parent, split_band_from_parent_with,
-    split_refusals, BenchPlan, BenchTiers, BreakOffAsk, BreedingBreakOffs, CulturePressureLedger,
-    CulturePressureReading, DenialForecast, DenialOutcome, HeartLedger, HeartReading, HuntOutcome,
-    JoiningPhase, LineDivision, PartyGear, PartySightings, PoolToolPlan, PowerSimParams, RaidRoll,
-    SplitBand, SplitRefusal, SplitRefusals, ToolClaimStage, TradeDiffusionEvent, POST_RECALLED,
+    hunt_per_worker_provisions, hunt_report_event, hunt_take, joining_pressure, order_rate,
+    output_multiplier, party_owes_a_report, prospective_keep_hands, publish_turn_transfers,
+    settle_bands_roadwork, settle_scarce_tools, shed_breeding_excess, simulate_population,
+    simulate_power, source_has_a_meter_at_risk, split_band_from_parent,
+    split_band_from_parent_with, split_refusals, BenchPlan, BenchTiers, BreakOffAsk,
+    BreedingBreakOffs, CulturePressureLedger, CulturePressureReading, DenialForecast,
+    DenialOutcome, HeartLedger, HeartReading, HuntOutcome, JoiningPhase, LineDivision, PartyGear,
+    PartySightings, PoolToolPlan, PowerSimParams, RaidRoll, SplitBand, SplitRefusal, SplitRefusals,
+    ToolClaimStage, TradeDiffusionEvent, POST_RECALLED,
 };
 pub use systems::{
     apply_biome_palette_clamp, apply_tag_budget_solver, bias_food_sites_toward_fresh_water,
@@ -1916,6 +1918,14 @@ pub fn build_headless_app() -> App {
             )
                 .in_set(TurnStage::Population)
                 .run_if(population_stage_enabled()),
+        )
+        // **What each leader gives their band and tribe**, struck once the turn has moved every post
+        // and point of experience, so the frame forecasts with the figure the next turn works with.
+        .add_systems(
+            Update,
+            leader_work::refresh_leader_work
+                .after(TurnStage::Victory)
+                .before(TurnStage::Snapshot),
         )
         .add_systems(
             Update,

@@ -591,6 +591,7 @@ fn bench_orders(
                         inputs.materials,
                         inputs.equipment,
                         wear,
+                        bench.work_rate(),
                     )
                 });
             let mut drawn_inputs: Vec<DrawnInputState> = Vec::new();

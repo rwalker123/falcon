@@ -743,6 +743,8 @@ fn found_a_tribe(app: &mut App) {
         seat: core_sim::BandId(CAMP_BAND),
         practice: 0.0,
         leaders_earned: 0,
+        banks: Default::default(),
+        civic_help: 0.0,
         leader: TribeLeader {
             id: core_sim::LeaderId(1),
             name: "Orrin".to_string(),

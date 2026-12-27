@@ -1240,6 +1240,7 @@ pub fn finish_scenario(
     }
     // **Banked leadership practice last**: the stage it marks paid is read off the finished world.
     bands::apply_leadership_practice(world, &setup);
+    crate::leader_work::refresh_leader_work_world(world);
     // **Resolve the settlements once more on the finished world**: the tribes, the held rungs and the
     // builds were applied after the build turn's own pass, so the stages and the progress toward the
     // next one the load frame publishes would otherwise read the world before the file's setup.

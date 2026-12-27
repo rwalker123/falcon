@@ -45,14 +45,32 @@ pub enum LeaderSpecialty {
     Civic,
     /// Fighting.
     Military,
+    /// Keeping and working a standing monument.
+    Religious,
+    /// Crafting.
+    Engineer,
+    /// Teaching.
+    Education,
 }
 
 impl LeaderSpecialty {
+    /// Every kind, in the order the wire lists them. Nothing else enumerates the kinds by hand.
+    pub const ALL: [LeaderSpecialty; 5] = [
+        LeaderSpecialty::Civic,
+        LeaderSpecialty::Military,
+        LeaderSpecialty::Religious,
+        LeaderSpecialty::Engineer,
+        LeaderSpecialty::Education,
+    ];
+
     /// The wire token.
     pub fn token(self) -> &'static str {
         match self {
             LeaderSpecialty::Civic => "civic",
             LeaderSpecialty::Military => "military",
+            LeaderSpecialty::Religious => "religious",
+            LeaderSpecialty::Engineer => "engineer",
+            LeaderSpecialty::Education => "education",
         }
     }
 
@@ -61,7 +79,19 @@ impl LeaderSpecialty {
         match self {
             LeaderSpecialty::Civic => "Civic Leader",
             LeaderSpecialty::Military => "Military Leader",
+            LeaderSpecialty::Religious => "Religious Leader",
+            LeaderSpecialty::Engineer => "Engineer",
+            LeaderSpecialty::Education => "Education Leader",
         }
+    }
+
+    /// [`Self::title`] with its article, as a sentence names a leader of this kind.
+    pub fn title_with_article(self) -> String {
+        let article = match self {
+            LeaderSpecialty::Civic | LeaderSpecialty::Military | LeaderSpecialty::Religious => "a",
+            LeaderSpecialty::Engineer | LeaderSpecialty::Education => "an",
+        };
+        format!("{article} {}", self.title())
     }
 }
 
@@ -351,9 +381,11 @@ pub fn fill_band_post(
 
 /// Hand the points the band earned since the last hand-over to whoever holds its post.
 pub fn flush_experience(registry: &mut LeaderRegistry, leadership: &mut BandLeadership) {
-    let points = std::mem::take(&mut leadership.unposted_experience);
+    let earned = std::mem::take(&mut leadership.unposted_experience);
     if let Some(leader) = &leadership.leader {
-        registry.add_experience(leader.id, LeaderSpecialty::Civic, points);
+        for (specialty, points) in earned {
+            registry.add_experience(leader.id, specialty, points);
+        }
     }
 }
 
@@ -668,9 +700,9 @@ pub fn risen_entry(
         CommandEventKind::LeaderRose,
         leader.faction,
         format!(
-            "{}, a {}, has risen in {place}",
+            "{}, {}, has risen in {place}",
             leader.name,
-            leader.specialty.title()
+            leader.specialty.title_with_article()
         ),
         Some(format!(
             "leader={} name={} {origin}",
@@ -855,7 +887,7 @@ pub fn assign_leader(
             let Some(holder) = leadership
                 .leader
                 .as_ref()
-                .filter(|_| leadership.leaders_earned + leadership.military_leaders_earned > 0)
+                .filter(|_| leadership.ever_earned() > 0)
             else {
                 return refuse(format!("{name} has not earned a leader yet."));
             };
@@ -1003,6 +1035,7 @@ pub fn assign_leader(
     }
     uphold_tribes(world, faction);
     crate::city::sync_mayors(world);
+    crate::leader_work::refresh_leader_work_world(world);
     Ok(())
 }
 

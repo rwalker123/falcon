@@ -1,6 +1,6 @@
 {
   "name": "leaders_playtest",
-  "note": "The leader screens with something on them from turn 1. The file is city_forming_playtest's economy (every hand at work, every job kitted, food income over need) with its people already led: every band has a chief with experience (Rushford 31, Foxhollow 22, Millstone 18, Brookfell 12, Duskmere 9) and five more leaders wait in the pool (44 from Millstone, 27 from Brookfell, 12 from Rushford, 6 from Foxhollow, 3 from Duskmere). The tribe opens with an acting leader, so the turn orb asks for a choice at once: pick one, or wait 5 turns and watch the acting leader take the post and their band's place be filled from the pool. Brookfell's next leader is already paid for and rises on turn 1; Millstone is 3 practice short of its next, so the next farm, pen, store or monument it finishes raises one. Open a band, the tribe and, once the city forms, the city to see who leads each.",
+  "note": "The leader screens with something on them from turn 1. The file is city_forming_playtest's economy (every hand at work, every job kitted, food income over need) with its people already led: every band has a chief with experience (Rushford 31, Foxhollow 22, Millstone 18, Brookfell 12, Duskmere 9) and five more leaders wait in the pool (44 from Millstone, 27 from Brookfell, 12 from Rushford, 6 from Foxhollow, 3 from Duskmere). The tribe opens with an acting leader, so the turn orb asks for a choice at once: pick one, or wait 5 turns and watch the acting leader take the post and their band's place be filled from the pool. Brookfell's next leader is already paid for and rises on turn 1; Millstone is 3 practice short of its next, so the next farm, pen, store or monument it finishes raises one. Open a band, the tribe and, once the city forms, the city to see who leads each. The pool also holds one Military Leader, one Religious Leader, one Engineer and one Education Leader, and banks stand close to the other kinds: Rushford keeps a monument on its own tile and raises a Religious Leader in about 5 turns, Foxhollow's bench raises an Engineer in about 5 turns. Once the city forms (about turn 19), put a ward on Learning and release its wood and stone orders, then take the workers off those rows: its spare hands teach woodcraft and the tribe raises an Education Leader within a few turns. The Engineer waiting in the pool (60 experience) makes a band's bench about 30% quicker: give that leader Foxhollow's post and its bench orders take fewer turns.",
   "opening": false,
   "world": {
     "preset": "earthlike",
@@ -80,7 +80,6 @@
         "bone_working",
         "roadbuilding",
         "paving",
-        "woodcraft",
         "conservationism",
         "quarrying",
         "knapping",
@@ -93,6 +92,15 @@
         "granaries"
       ],
       "rungs": [
+        {
+          "held": {
+            "rung": "belief:monument",
+            "at": [
+              13,
+              11
+            ]
+          }
+        },
         {
           "held": {
             "rung": "food_stores:storage_pit",
@@ -411,6 +419,9 @@
               "stone": 15,
               "hurdles": 20
             }
+          },
+          "leader_banks": {
+            "religious": 9.2
           }
         },
         {
@@ -463,6 +474,9 @@
               "stone": 15,
               "hurdles": 20
             }
+          },
+          "leader_banks": {
+            "engineer": 9.4
           }
         },
         {
@@ -627,10 +641,25 @@
             "east",
             "west",
             "south"
-          ]
+          ],
+          "leader_banks": {
+            "education": 9.97
+          }
         }
       ],
       "labor": [
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "tile",
+            "workers": 2,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 13,
+            "target_y": 11,
+            "species": "belief"
+          }
+        },
         {
           "assign_labor": {
             "band": "home",
@@ -712,6 +741,15 @@
             "take_species": [],
             "move_with_herd": false,
             "fauna_id": "home_boar"
+          }
+        },
+        {
+          "work_priority": {
+            "band": "home",
+            "level": "high",
+            "target_x": 13,
+            "target_y": 11,
+            "branch": "belief"
           }
         },
         {
@@ -1382,7 +1420,22 @@
       ],
       "roads": [],
       "pens": [],
-      "bench": [],
+      "bench": [
+        {
+          "bench_enqueue": {
+            "band": "home",
+            "recipe_id": "spears",
+            "count": 40
+          }
+        },
+        {
+          "bench_enqueue": {
+            "band": "east",
+            "recipe_id": "spears",
+            "count": 40
+          }
+        }
+      ],
       "leader_pool": [
         {
           "home": "east",
@@ -1403,6 +1456,26 @@
         {
           "home": "west",
           "experience": 3
+        },
+        {
+          "home": "home",
+          "experience": 16,
+          "kind": "military"
+        },
+        {
+          "home": "west",
+          "experience": 14,
+          "kind": "religious"
+        },
+        {
+          "home": "south",
+          "experience": 60,
+          "kind": "engineer"
+        },
+        {
+          "home": "outlier",
+          "experience": 11,
+          "kind": "education"
         }
       ]
     }

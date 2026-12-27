@@ -14,7 +14,7 @@ use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use super::bands::{FactionSection, ScenarioSetup};
+use super::bands::{banked_kind, check_leader_banks, unique_keys, FactionSection, ScenarioSetup};
 use super::{ScenarioContext, ScenarioRefusal};
 use crate::belief::BeliefRegistry;
 use crate::components::{BandId, SourcePriority};
@@ -23,7 +23,7 @@ use crate::tribe::{found_scenario_tribe, MIN_TRIBE_BANDS};
 use crate::tribe_names::{check_new_name, TribeNameAllocator};
 
 /// One tribe the file founds.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TribeEntry {
     /// The scenario ids of the member bands, all of this faction.
@@ -40,6 +40,15 @@ pub struct TribeEntry {
     /// (members, settlement thresholds); a tribe that does not is refused. Absent leaves the city to
     /// form on a later turn, or never. `false` is refused: leave the key out.
     pub city: Option<bool>,
+    /// Optional: points banked toward the tribe's next leader of each kind but Civic, by the kind's
+    /// name: each at least 0. A kind left out starts empty.
+    #[serde(
+        default,
+        deserialize_with = "unique_keys",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    #[schemars(with = "BTreeMap<String, f64>")]
+    pub leader_banks: BTreeMap<String, f64>,
 }
 
 /// One tribe work, in the shape of the `tribe_work` command: a member band names it, as a player's
@@ -104,6 +113,11 @@ pub(super) fn check(
             }
         }
         for (k, entry) in section.tribes.iter().flatten().enumerate() {
+            check_leader_banks(
+                &entry.leader_banks,
+                &format!("factions[{i}].tribes[{k}].leader_banks"),
+                refusals,
+            );
             let at = format!("factions[{i}].tribes[{k}]");
             if entry.city == Some(false) {
                 refusals.push(ScenarioRefusal::new(
@@ -217,6 +231,7 @@ pub(super) fn apply(world: &mut World, setup: &ScenarioSetup, refusals: &mut Vec
                 continue;
             }
             founded = true;
+            set_leader_banks(world, &members, entry);
             replay_works(world, setup, faction_setup.faction, entry, &at, refusals);
         }
     }
@@ -226,6 +241,25 @@ pub(super) fn apply(world: &mut World, setup: &ScenarioSetup, refusals: &mut Vec
         world.run_system_once(crate::advance_settlements);
     }
     stand_cities(world, setup, refusals);
+}
+
+/// **The tribe `leader_banks` setter**: exactly the file's points in each kind it names.
+fn set_leader_banks(world: &mut World, members: &BTreeSet<BandId>, entry: &TribeEntry) {
+    let mut registry = world.resource_mut::<crate::tribe::TribeRegistry>();
+    let Some(id) = members
+        .iter()
+        .find_map(|band| registry.tribe_of(*band).map(|tribe| tribe.id))
+    else {
+        return;
+    };
+    let Some(tribe) = registry.get_mut(id) else {
+        return;
+    };
+    for (name, points) in &entry.leader_banks {
+        if let Some(specialty) = banked_kind(name) {
+            tribe.banks.entry(specialty).or_default().practice = *points;
+        }
+    }
 }
 
 /// **Stand the cities the file names** (`city: true`): the game's own formation pass

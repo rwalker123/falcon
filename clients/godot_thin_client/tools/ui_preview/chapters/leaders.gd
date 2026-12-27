@@ -14,7 +14,7 @@ const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const Lead := preload("res://tools/ui_preview/fixtures_leadership.gd")
 const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
 
-const EXPECTED_CHECKPOINTS := 204
+const EXPECTED_CHECKPOINTS := 250
 
 const TURN := 7
 const TICK := TURN - 1
@@ -30,6 +30,7 @@ const PINE := 8103
 const SALT := 8104
 const ASHE := 8105
 const BARE := 8106
+const UNIT_HOME := 4401
 const WIDE_SIZE := Vector2i(3840, 1050)
 ## The player's window, for what the detail column shows without scrolling.
 const PLAYER_HEIGHT_SIZE := Vector2i(3840, 1050)
@@ -38,17 +39,35 @@ const STRESS_TRIBE_BANDS := 10
 const STRESS_LONE_BANDS := 22
 const STRESS_LEADERS := 174
 const STRESS_PLACES := 110
+## The wire's title per specialty (`LeaderSpecialty::title`).
+const TITLES := {"civic": "Civic Leader", "military": "Military Leader", "religious": "Religious Leader",
+	"engineer": "Engineer", "education": "Education Leader"}
+## The fixture's help per point of experience, and more at home.
+const HELP_PER_POINT := 0.005
+const HOME_BONUS := 1.25
 
 var h
 var _sent: Array = []
 var _panel: BandCityPanel = null
 
 func _leader(id: int, name: String, exp_points: float, home_kind: int, home_id: int, home_name: String,
-		post_kind: int = V.POST_POOL, post_id: int = 0) -> Dictionary:
-	return {"id": id, "name": name, "specialty": "civic", "specialty_word": "Civic Leader",
-		"experience": exp_points, "civic_experience": exp_points, "home_kind": home_kind, "home_id": home_id,
-		"home_name": home_name, "post_kind": post_kind, "post_id": post_id, "post_name": "",
+		post_kind: int = V.POST_POOL, post_id: int = 0, specialty: String = "civic") -> Dictionary:
+	return {"id": id, "name": name, "specialty": specialty, "specialty_word": TITLES[specialty],
+		"experience": exp_points, "experience_by_kind": [_kind_points(specialty, exp_points)],
+		"home_kind": home_kind, "home_id": home_id, "home_name": home_name, "post_kind": post_kind, "post_id": post_id, "post_name": "",
 		"earned_turn": 1, "since_turn": 1}
+
+func _kind_points(specialty: String, points: float) -> Dictionary:
+	var help := 0.0 if specialty == "military" else points * HELP_PER_POINT
+	return {"specialty": specialty, "specialty_word": TITLES[specialty], "points": points, "help": help,
+		"help_at_home": help * HOME_BONUS}
+
+func _bank(specialty: String, practice: float, need: float) -> Dictionary:
+	return {"specialty": specialty, "specialty_word": TITLES[specialty], "practice": practice, "threshold": need}
+
+func _help(specialty: String, from_band: float, from_tribe: float) -> Dictionary:
+	return {"specialty": specialty, "specialty_word": TITLES[specialty], "help": from_band + from_tribe,
+		"from_band_leader": from_band, "from_tribe_leader": from_tribe}
 
 func _band(id: int, band_name: String, leader_id: int, leader_name: String, extra: Dictionary = {}) -> Dictionary:
 	var band := BandFx.band_fixture()
@@ -60,7 +79,10 @@ func _band(id: int, band_name: String, leader_id: int, leader_name: String, extr
 		"leader_reach": 60.0 if leader_id > 0 else 0.0, "leader_load": 45.0,
 		"tribe_id": 0, "tribe_name": "", "tribe_member_names": [], "tribe_member_bands": [],
 		"tribe_leader_id": 0, "tribe_leader_acting": false, "tribe_leader_acting_turns_left": 0,
-		"tribe_leadership_practice": 0.0, "tribe_leadership_threshold": 0.0, "city_id": 0}, true)
+		"tribe_leadership_practice": 0.0, "tribe_leadership_threshold": 0.0, "city_id": 0,
+		"leader_banks": [_bank("civic", 6.0, 20.0 if leader_id > 0 else 10.0), _bank("military", 5.0, 10.0),
+			_bank("religious", 2.0, 10.0), _bank("engineer", 8.0, 10.0)],
+		"tribe_leader_banks": [], "leader_help": []}, true)
 	band.merge(extra, true)
 	return band
 
@@ -69,7 +91,8 @@ func _tribe(leader_id: int, acting: bool) -> Dictionary:
 		"tribe_member_bands": [NETHER, STILL], "tribe_levy_ceiling": 3, "tribe_works": [], "tribe_proposal": {},
 		"tribe_leader_id": leader_id, "tribe_leader_name": "Orrin", "tribe_leader_kind": 1,
 		"tribe_leader_acting": acting, "tribe_leader_acting_turns_left": 3 if acting else 0,
-		"tribe_leadership_practice": 7.0, "tribe_leadership_threshold": 20.0}
+		"tribe_leadership_practice": 7.0, "tribe_leadership_threshold": 20.0,
+		"tribe_leader_banks": [_bank("civic", 7.0, 20.0), _bank("religious", 4.0, 10.0)]}
 
 func _city() -> Dictionary:
 	return {"tribe_id": CITY_TRIBE_ID, "tribe_name": "Highmoor tribe", "tribe_member_names": ["Pinewold", "Saltmarch"],
@@ -80,15 +103,22 @@ func _city() -> Dictionary:
 		"city_stage_icon": "🏘", "city_failing_turns": 0, "city_grace_turns": 20, "city_short_of": 0,
 		"ward_focus": 0, "tribe_leader_id": 7, "tribe_leader_name": "Tamsin", "tribe_leader_kind": 1,
 		"tribe_leader_acting": false, "tribe_leader_acting_turns_left": 0, "tribe_leadership_practice": 12.0,
-		"tribe_leadership_threshold": 20.0}
+		"tribe_leadership_threshold": 20.0,
+		"tribe_leader_banks": [_bank("civic", 12.0, 20.0), _bank("religious", 3.0, 10.0), _bank("education", 6.0, 10.0)]}
 
 func _roster(acting: bool = true) -> Array:
 	var tribe := _tribe(1, acting)
 	if not acting:
 		tribe = _tribe(2, false)
+	var still := tribe.duplicate()
+	# Religious from the tribe leader alone, Crafting from both, Teaching too small to show. An acting tribe
+	# leader gives nothing.
+	var above := 0.0 if acting else 1.0
+	still["leader_help"] = [_help("religious", 0.0, 0.1 * above), _help("engineer", 0.25, 0.06 * above),
+		_help("education", 0.002, 0.0)]
 	return [
 		_band(NETHER, "Netherford", 1, "Orrin", tribe),
-		_band(STILL, "Stillmere", 3, "Sela", tribe),
+		_band(STILL, "Stillmere", 3, "Sela", still),
 		_band(PINE, "Pinewold", 7, "Tamsin", _city()),
 		_band(SALT, "Saltmarch", 5, "Bram", _city()),
 		_band(ASHE, "Ashfell", 6, "Mara"),
@@ -101,13 +131,13 @@ func _leaders(acting: bool = true) -> Array:
 		_leader(2, "Hale", 44.0, V.HOME_BAND, STILL, "Stillmere",
 			V.POST_POOL if acting else V.POST_TRIBE, 0 if acting else TRIBE_ID),
 		_leader(3, "Sela", 18.0, V.HOME_BAND, STILL, "Stillmere", V.POST_BAND, STILL),
-		_leader(4, "Ivo", 12.0, V.HOME_BAND, NETHER, "Netherford"),
+		_leader(4, "Ivo", 12.0, V.HOME_BAND, NETHER, "Netherford", V.POST_POOL, 0, "engineer"),
 		_leader(5, "Bram", 9.0, V.HOME_BAND, SALT, "Saltmarch", V.POST_BAND, SALT),
-		_leader(6, "Mara", 22.0, V.HOME_BAND, ASHE, "Ashfell", V.POST_BAND, ASHE),
+		_leader(6, "Mara", 22.0, V.HOME_BAND, ASHE, "Ashfell", V.POST_BAND, ASHE, "military"),
 		_leader(7, "Tamsin", 52.0, V.HOME_CITY, CITY_ID, "Highmoor", V.POST_BAND, PINE),
 		_leader(8, "Corin", 3.0, V.HOME_BAND, BARE, LONG_NAME),
-		_leader(9, "Wen", 27.0, V.HOME_BAND, ASHE, "Ashfell"),
-		_leader(10, "Rusk", 6.0, V.HOME_TRIBE, TRIBE_ID, "Reedwater tribe"),
+		_leader(9, "Wen", 27.0, V.HOME_BAND, ASHE, "Ashfell", V.POST_POOL, 0, "education"),
+		_leader(10, "Rusk", 6.0, V.HOME_TRIBE, TRIBE_ID, "Reedwater tribe", V.POST_POOL, 0, "religious"),
 	]
 	if acting:
 		# The stand-in: the tribe's post is Orrin's while he keeps his band.
@@ -215,7 +245,9 @@ func run(harness) -> void:
 
 	await _rules()
 	await _band_block()
-	await _band_military()
+	await _band_kinds()
+	await _kind_rules()
+	await _kind_details()
 	await _tribe_and_city()
 	await _picker()
 	await _headers()
@@ -249,6 +281,15 @@ func _rules() -> void:
 		LeaderRules.at_home(by_id[7], by_key[LeaderRules.tribe_key(CITY_TRIBE_ID)], places, by_key))
 	h._assert_hud("at home: another band is not home",
 		not LeaderRules.at_home(by_id[9], by_key[LeaderRules.band_key(STILL)], places, by_key))
+	# A leader earned in a unit is at home with the tribe its guard serves, and with that tribe's bands.
+	var squad := {"key": LeaderRules.unit_key(UNIT_HOME), "parent": "", "tribe": TRIBE_ID}
+	var with_unit := by_key.duplicate()
+	with_unit[squad["key"]] = squad
+	var veteran := _leader(31, "Vet", 5.0, V.HOME_UNIT, UNIT_HOME, "1st Squad")
+	h._assert_hud("at home: a unit's leader in its guard's tribe and that tribe's bands, nowhere else",
+		LeaderRules.at_home(veteran, tribe, places, with_unit)
+		and LeaderRules.at_home(veteran, by_key[LeaderRules.band_key(STILL)], places, with_unit)
+		and not LeaderRules.at_home(veteran, by_key[LeaderRules.tribe_key(CITY_TRIBE_ID)], places, with_unit))
 	h._assert_hud("the picker opens on the stand-in", LeaderRules.default_pick(tribe, leaders, places) == 1)
 	var choices := LeaderRules.fill_choices(tribe, by_id[3], leaders, places)
 	h._assert_hud("leaving a band post offers the pool to fill it",
@@ -260,7 +301,8 @@ func _rules() -> void:
 		(LeaderRules.fill_choices(tribe, by_id[3], only, places)["list"] as Array).is_empty())
 	var help := LeaderRules.help_most(by_id[7], LeaderRules.assignable(by_id[7], places), by_id, places)
 	h._assert_hud("help most: settled posts only, weaker holders only", not help.is_empty() and help.all(
-		func(p): return not bool(p["acting"]) and LeaderRules.experience(by_id[p["leader"]]) < 52))
+		func(p): return (not bool(p["acting"])
+			and LeaderRules.experience_in(by_id[p["leader"]], V.SPECIALTY_CIVIC) < 52.0)))
 	h._assert_hud("a band that has earned no leader cannot be picked",
 		not LeaderRules.pickable(by_key[LeaderRules.band_key(BARE)]))
 	var band_line := MAIN_SCRIPT.format_leader_command(
@@ -279,21 +321,40 @@ func _band_block() -> void:
 	h._assert_hud("the block names the leader (%s)" % text, text.contains("Sela") and text.contains("Chief · Civic Leader"))
 	h._assert_hud("...with its reach line and no Replace on the row", not text.contains("Replace…") and text.contains("45")
 		and _by_meta(_panel, V.DOOR_META, 3) != null)
-	var banks := _all_meta(_panel, V.BANK_META)
-	h._assert_hud("...and the NEXT LEADER bar reads 6 of 20",
-		not banks.is_empty() and _texts(banks[0]).contains("NEXT LEADER") and _texts(banks[0]).contains("6 of 20"))
-	h._assert_hud("...keyed by source", not banks.is_empty() and _texts(banks[0]).contains("builds 4 · splits 2"))
+	h._assert_hud("...and the NEXT LEADER row is headed", _texts(_panel).contains("NEXT LEADER"))
 	await h._save("leaders_band_block")
 	await _band_leader_details()
-	h._hud._bandpanel.render_band(_band_row(roster, BARE))
-	await _settle_twice()
-	h._assert_hud("a band with no leader keeps its progress bar and no button",
-		_all_meta(_panel, V.BLOCK_BUTTON_META).is_empty() and _all_meta(_panel, V.BANK_META).is_empty())
-	await h._save("leaders_band_none")
 
-## The bank row of one leader kind on screen, `null` when it draws none.
-func _kind_row(key: String) -> Control:
+## The kind cells on screen, in order.
+func _cells() -> Array:
+	return _all_meta(_panel, V.BANK_KIND_META)
+
+func _cell_keys() -> Array:
+	return _cells().map(func(c): return String(c.get_meta(V.BANK_KIND_META)))
+
+func _kind_cell(key: String) -> Control:
 	return _by_meta(_panel, V.BANK_KIND_META, key) as Control
+
+## The cells sit on one line, all the same size, evenly spaced from the left, and the row says nothing.
+func _assert_row(what: String, keys: Array) -> void:
+	h._assert_hud("%s: cells %s (%s)" % [what, keys, _cell_keys()], _cell_keys() == keys)
+	var cells := _cells()
+	if cells.is_empty():
+		h._assert_hud("%s: one row" % what, false)
+		return
+	var first: Rect2 = (cells[0] as Control).get_global_rect()
+	var one_row := cells.all(func(c): return is_equal_approx((c as Control).get_global_rect().position.y,
+		first.position.y) and (c as Control).size.is_equal_approx(first.size))
+	var step := first.size.x + V.BANK_CELL_GAP
+	var spaced := range(cells.size()).all(func(i): return absf((cells[i] as Control).get_global_rect().position.x
+		- first.position.x - step * i) < 1.0)
+	h._assert_hud("%s: one row, same size, evenly spaced" % what, one_row and spaced)
+	h._assert_hud("%s: no words in the row" % what, cells.all(func(c): return _texts(c) == ""))
+
+func _assert_tip(what: String, key: String, lines: Array) -> void:
+	var cell := _kind_cell(key)
+	var tip: String = "" if cell == null else await _hover_tip(cell)
+	h._assert_hud("%s: %s hovers (%s)" % [what, key, tip.replace("\n", " / ")], tip == "\n".join(PackedStringArray(lines)))
 
 ## What the pointer resting on `target` would be told: the engine's own hovered control, then up the tree as a
 ## tooltip is looked up.
@@ -317,40 +378,117 @@ func _hover_tip(target: Control) -> String:
 		control = control.get_parent() as Control
 	return ""
 
-## The Band tab's bank by kind: no Military row until the band has earned toward one, then Civic over Military.
-func _band_military() -> void:
-	var roster := _roster()
-	_publish(_leaders(), roster)
-	h._hud._bandpanel.render_band(_band_row(roster, STILL))
+## The NEXT LEADER row and what a leader gives, on the Band tab, the tribe page and the city page.
+func _band_kinds() -> void:
+	_publish(_leaders(false), _roster(false))
+	h._hud._bandpanel.render_band(_band_row(_roster(false), STILL))
 	await _settle_twice()
-	h._assert_hud("military: no row at a price of 0", _kind_row(V.SPECIALTY_CIVIC) != null
-		and _kind_row(V.SPECIALTY_MILITARY) == null)
-	for band in roster:
-		band["military_practice"] = 5.0
-		band["military_threshold"] = 10.0
-	_publish(_leaders(), roster)
-	h._hud._bandpanel.render_band(_band_row(roster, STILL))
+	_assert_row("band", ["civic", "military", "religious", "engineer"])
+	await h._save("leaders_band_kinds")
+	await _assert_tip("band", "civic", ["Civic", "6 of 20", V.BANK_TIP_BAND, "builds 4 · splits 2"])
+	await _assert_tip("band", "military", ["Military", "5 of 10", V.BANK_TIP_MILITARY])
+	await _assert_tip("band", "religious", ["Religious", "2 of 10", V.BANK_TIP_RELIGIOUS])
+	await _assert_tip("band", "engineer", ["Engineer", "8 of 10", V.BANK_TIP_ENGINEER])
+	var text := _block_texts()
+	h._assert_hud("help: one line under the reach, the small share left out (%s)" % text,
+		text.contains("Belief +10% · Crafting +31%") and not text.contains("Teaching")
+		and text.find("45") < text.find("Belief +10%"))
+	var door := _door(_panel, 3)
+	h._assert_hud("help: hover says whose, for the kind both give (%s)" % (door.tooltip_text if door != null else ""),
+		door != null and door.tooltip_text.contains("Crafting +31%: Sela 25%, Hale 6%")
+		and not door.tooltip_text.contains("Belief +10%:"))
+	h._hud._bandpanel.render_band(_band_row(_roster(false), PINE))
 	await _settle_twice()
-	var civic := _kind_row(V.SPECIALTY_CIVIC)
-	var military := _kind_row(V.SPECIALTY_MILITARY)
-	h._assert_hud("military: the row reads 5 of 10 under Civic",
-		civic != null and military != null and _texts(military) == "Military | 5 of 10"
-		and _texts(civic).contains("Civic | 6 of 20")
-		and military.get_global_rect().position.y >= civic.get_global_rect().end.y)
-	await h._save("leaders_band_military")
-	h._assert_hud("military: each row hovers to what earns it",
-		military != null and await _hover_tip(military) == V.BANK_TIP_MILITARY
-		and await _hover_tip(civic) == V.BANK_TIP_BAND)
-	h._hud._bandpanel.render_band(_band_row(roster, BARE))
+	await _assert_tip("ward", "religious", ["Religious", "2 of 10", V.BANK_TIP_RELIGIOUS_CITY])
+	h._hud._bandpanel.render_band(_band_row(_roster(false), BARE))
 	await _settle_twice()
-	h._assert_hud("military: a band with no leader draws the row under its progress bar",
-		_kind_row(V.SPECIALTY_MILITARY) != null and _kind_row(V.SPECIALTY_CIVIC) == null
-		and _all_meta(_panel, V.BLOCK_BUTTON_META).is_empty())
-	await h._save("leaders_band_none_military")
+	_assert_row("no leader", ["military", "religious", "engineer"])
+	h._assert_hud("no leader: the progress block, no button and no head",
+		_all_meta(_panel, V.BLOCK_BUTTON_META).is_empty() and not _texts(_panel).contains(V.BANK_HEAD))
+	await h._save("leaders_band_none")
+	var helped: Dictionary = _band_row(_roster(false), BARE).duplicate(true)
+	helped["leader_help"] = [{"specialty": "engineer", "specialty_word": "Engineer", "help": 0.12,
+		"from_band_leader": 0.0, "from_tribe_leader": 0.12}]
+	h._hud._bandpanel.render_band(helped)
+	await _settle_twice()
+	h._assert_hud("no leader: its tribe's leader still helps, and the block says so (%s)" % _block_texts(),
+		_block_texts().contains("Crafting +12%"))
+	h._assert_hud("a foreign band, which carries no banks, draws no row",
+		LeaderBlock.build_kinds(LeaderBlock.band_kinds({}, false), "") == null)
 	h._hud._bandpanel.render_tribe(TRIBE_ID)
 	await _settle_twice()
-	h._assert_hud("military: a tribe page counts Civic only", _kind_row(V.SPECIALTY_CIVIC) != null
-		and _kind_row(V.SPECIALTY_MILITARY) == null)
+	_assert_row("tribe", ["civic", "religious"])
+	await _assert_tip("tribe", "civic", ["Civic", "7 of 20", V.BANK_TIP_TRIBE])
+	await _assert_tip("tribe", "religious", ["Religious", "4 of 10", V.BANK_TIP_RELIGIOUS])
+	h._hud._bandpanel.render_city(CITY_ID)
+	await _settle_twice()
+	_assert_row("city", ["civic", "religious", "education"])
+	await _assert_tip("city", "civic", ["Civic", "12 of 20", V.BANK_TIP_CITY])
+	await _assert_tip("city", "religious", ["Religious", "3 of 10", V.BANK_TIP_RELIGIOUS_CITY])
+	await _assert_tip("city", "education", ["Education", "6 of 10", V.BANK_TIP_EDUCATION])
+
+## Who the picker offers first, and where a leader would help most, by kind.
+func _kind_rules() -> void:
+	var civic := _leader(21, "Civil", 10.0, V.HOME_BAND, NETHER, "Netherford")
+	var maker := _leader(22, "Maker", 50.0, V.HOME_BAND, NETHER, "Netherford", V.POST_POOL, 0, "engineer")
+	maker["experience_by_kind"].append(_kind_points("civic", 2.0))
+	maker["experience"] = 52.0
+	h._assert_hud("a band fills by Civic experience, then in all", LeaderRules.by_organising(civic, maker)
+		and not LeaderRules.by_organising(maker, civic))
+	var places := LeaderRules.build_places(_roster(false))
+	var by_key := LeaderRules.index_places(places)
+	var leaders := _leaders(false)
+	# Sela's post already has more of an Engineer's kind; Tamsin's has more in all and none of it.
+	leaders[2]["experience_by_kind"].append(_kind_points("engineer", 40.0))
+	var by_id := LeaderRules.index_leaders(leaders)
+	var mover := _leader(23, "Forge", 30.0, V.HOME_BAND, BARE, LONG_NAME, V.POST_POOL, 0, "engineer")
+	var offered := LeaderRules.help_most(mover, [by_key[LeaderRules.band_key(PINE)],
+		by_key[LeaderRules.band_key(STILL)]], by_id, places).map(func(p): return String(p["key"]))
+	h._assert_hud("help most: an Engineer is measured in Engineering (%s)" % [offered],
+		offered == [LeaderRules.band_key(PINE)])
+
+## The details panel's experience: a line per kind, the leader's own first, and what each gives where they lead.
+func _detail_cells() -> Array:
+	var grids := _sheet().find_children(V.DETAILS_KINDS_NAME, "GridContainer", true, false)
+	if grids.is_empty():
+		return []
+	return grids[0].get_children().map(func(label): return (label as Label).text)
+
+## Each column starts at one x.
+func _columns_aligned() -> bool:
+	var grids := _sheet().find_children(V.DETAILS_KINDS_NAME, "GridContainer", true, false)
+	if grids.is_empty():
+		return false
+	var labels: Array = grids[0].get_children()
+	return range(labels.size()).all(func(i): return is_equal_approx((labels[i] as Control).global_position.x,
+		(labels[i % LeaderDetails.KIND_COLUMNS] as Control).global_position.x))
+
+func _kind_details() -> void:
+	var leaders := _leaders(false)
+	leaders[2]["experience_by_kind"] = [_kind_points("engineer", 40.0), _kind_points("military", 5.0),
+		_kind_points("civic", 18.0)]
+	leaders[1]["experience_by_kind"].append(_kind_points("religious", 20.0))
+	var roster := _roster(false)
+	_band_row(roster, NETHER)["leader_help"] = [_help("religious", 0.0, 0.07)]
+	_publish(leaders, roster)
+	_controller().open_details(3)
+	await _settle_twice()
+	h._assert_hud("details: a band leader's columns, own kind first (%s)" % [_detail_cells()], _detail_cells()
+		== ["Civic", "18", "Reach +11%", "Engineer", "40", "Crafting +25%", "Military", "5", ""]
+		and _columns_aligned() and _sheet_inside_window())
+	await h._save("leaders_details_band_kinds")
+	_controller().open_details(2)
+	await _settle_twice()
+	h._assert_hud("details: a tribe leader reads what the tribe's bands get (%s)" % [_detail_cells()],
+		_detail_cells() == ["Civic", "44", "Reach +28%", "Religious", "20", "Belief +7%"])
+	await h._save("leaders_details_tribe")
+	_controller().open_details(4)
+	await _settle_twice()
+	h._assert_hud("details: a pool leader reads what they give at home (%s)" % [_detail_cells()],
+		_detail_cells() == ["Engineer", "12", "Crafting +8% at home"]
+		and _texts(_sheet()).contains("Engineer"))
+	await h._save("leaders_details_pool_engineer")
+	_sheet().close()
 
 func _door(root: Node, leader_id: int) -> Button:
 	return _by_meta(root, V.DOOR_META, leader_id) as Button
@@ -369,7 +507,8 @@ func _band_leader_details() -> void:
 	await _settle_twice()
 	var text := _texts(_sheet())
 	h._assert_hud("details: a band leader (%s)" % text, _sheet().is_open() and _sheet().mode() == LeaderSheet.MODE_DETAILS
-		and text.contains("Sela") and text.contains("Civic Leader · experience 18") and text.contains("Leads Stillmere band")
+		and text.contains("Sela") and text.contains("Civic Leader") and _detail_cells() == ["Civic", "18", "Reach +11%"]
+		and text.contains("Leads Stillmere band")
 		and text.contains("From Stillmere band · at home"))
 	h._assert_hud("details: ...with Replace… alone, and the card inside the window",
 		_sheet_button(V.DETAILS_REPLACE_META) != null and _sheet_button(V.DETAILS_POOL_META) == null
@@ -446,8 +585,7 @@ func _tribe_and_city() -> void:
 	await _settle_twice()
 	text = _block_texts()
 	h._assert_hud("the city reads its Mayor (%s)" % text, text.contains("Tamsin") and text.contains("Mayor · Civic Leader"))
-	var banks := _all_meta(_panel, V.BANK_META)
-	h._assert_hud("...with the city's bar", not banks.is_empty() and _texts(banks[0]).contains("12 of 20"))
+	h._assert_hud("...with the city's row", _cells().size() == 3)
 	await h._save("leaders_city")
 	var standing := _roster(true)
 	for band in standing:
@@ -642,6 +780,18 @@ func _cap_name() -> void:
 		and _panel._name_label.tooltip_text == CAP_NAME + " tribe")
 	await h._save("leaders_header_cap_name")
 
+## All plus the five kinds, each drawn whole inside `root`'s chip row.
+func _assert_chips(root: Node, what: String) -> void:
+	var chips := _all_meta(root, V.CHIP_META)
+	var whole := chips.all(func(chip):
+		var button := chip as Button
+		var row := (button.get_parent() as Control).get_global_rect().grow(1.0)
+		return row.encloses(button.get_global_rect()) and button.size.x >= button.get_combined_minimum_size().x - 1.0)
+	var inside: Rect2 = (root as Control).get_global_rect() if root is Control else Rect2()
+	if root is Control and inside.size.x > 0.0:
+		whole = whole and chips.all(func(chip): return (chip as Control).get_global_rect().end.x <= inside.end.x + 1.0)
+	h._assert_hud("%s: five kinds and All, none clipped (%d)" % [what, chips.size()], chips.size() == 6 and whole)
+
 func _leaders_tab() -> void:
 	_publish(_leaders(true), _roster(true))
 	var bandpanel = h._hud._bandpanel
@@ -654,6 +804,7 @@ func _leaders_tab() -> void:
 	h._assert_hud("...Assign from the pool, Move from a post",
 		(_by_meta(_panel, V.TAB_BUTTON_META, 4) as Button).text == "Assign"
 		and (_by_meta(_panel, V.TAB_BUTTON_META, 3) as Button).text == "Move")
+	_assert_chips(_panel, "the Leaders tab")
 	await h._save("leaders_tab_left")
 	await _pool_leader_details()
 	var field: LineEdit = _all_meta(_panel, V.SEARCH_META)[0]
@@ -752,9 +903,10 @@ func _assign() -> void:
 		false, false, false, false, false, false, h._hud.is_leader_sheet_open()) == MAIN_SCRIPT.ESC_LEADER_SHEET)
 	h._hud.close_leader_sheet()
 
-func _risen_event(id: int, name: String, place: String, band_id: int, seq: int) -> Dictionary:
+func _risen_event(id: int, name: String, place: String, band_id: int, seq: int,
+		kind: String = "a Civic Leader") -> Dictionary:
 	return {"kind": V.EVENT_ROSE, "tick": TICK, "seq": seq, "faction": 0,
-		"label": "%s, a Civic Leader, has risen in %s" % [name, place],
+		"label": "%s, %s, has risen in %s" % [name, kind, place],
 		"detail": "leader=%d name=%s band=%d" % [id, name, band_id], "band": band_id}
 
 func _orb_button(label: String) -> Button:
@@ -798,19 +950,22 @@ func _events() -> void:
 	var dock: EventDockPanel = EVENT_DOCK_SCENE.instantiate()
 	h.add_child(dock)
 	await h.get_tree().process_frame
-	dock.set_recent_count(3)
+	dock.set_recent_count(5)
 	dock.set_band_labels({str(STILL): "Stillmere"})
 	dock.ingest_events([
 		_risen_event(9, "Wen", "Ashfell", ASHE, 911),
+		_risen_event(4, "Ivo", "Ashfell", ASHE, 914, "an Engineer"),
+		_risen_event(10, "Rusk", "Ashfell", ASHE, 915, "a Religious Leader"),
 		{"kind": V.EVENT_POSTED, "tick": TICK, "seq": 912, "faction": 0, "label": "Ivo now leads Band 8102",
 			"detail": "leader=4 name=Ivo band=%d" % STILL, "band": STILL},
-		{"kind": V.EVENT_POSTED, "tick": TICK, "seq": 913, "faction": 0,
-			"label": "Hale now leads the Reedwater tribe", "detail": "leader=2 name=Hale tribe=7 acting=0"},
 	])
 	await _settle_twice()
 	var text := _texts(dock)
 	h._assert_hud("a risen line joins them to the pool (%s)" % text,
 		text.contains("Wen, Civic Leader, has risen in Ashfell and joined the pool"))
+	h._assert_hud("...whichever article the sim wrote",
+		text.contains("Ivo, Engineer, has risen in Ashfell and joined the pool")
+		and text.contains("Rusk, Religious Leader, has risen in Ashfell and joined the pool"))
 	h._assert_hud("a posted line names the band", text.contains("Ivo now leads Stillmere"))
 	h._assert_hud("...and prints no ids", not text.contains("leader="))
 	await h._save("leaders_events")
@@ -1395,11 +1550,23 @@ func _map_frames() -> void:
 	var models: Array = []
 	var record := func(model: Dictionary) -> void: models.append(model)
 	h._hud.command_range_changed.connect(record)
+	# The map's half of the jump: the asked hex becomes the selected tile.
+	var asked: Array = []
+	var go := func(x: int, y: int) -> void:
+		asked.append(Vector2i(x, y))
+		h._hud.show_tile_selection({"x": x, "y": y, "terrain_label": "Prairie Steppe"})
+	h._hud.alert_focus_requested.connect(go)
 	_oob().open_view(battalion)
 	await _settle_twice()
 	_press(_find_named(V.SWAP_NAME))
 	await _settle_twice()
 	await _answer_ranges()
+	h._hud.alert_focus_requested.disconnect(go)
+	var selection: HudSelectionState = h._hud._selection
+	h._assert_hud("map: Show on the map goes to the headquarters' hex and lights the army there (%s)" % [asked],
+		asked == [ArmyLeadership.hex_of(ArmyTree.index(world[0])[battalion])] and selection.has_army()
+		and String(selection.army()["side"]) == HudArmyVocab.SIDE_OWN
+		and _oob().map_view_controller().unit_id() == battalion)
 	var card := _oob().map_view_controller().card()
 	h._assert_hud("map: Show on the map swaps to the card and draws the range", not _oob().is_open()
 		and card != null and card.is_visible_in_tree() and not models.is_empty()

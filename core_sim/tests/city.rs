@@ -13,8 +13,8 @@ use core_sim::sim_state::{capture_sim_state, restore_sim_state};
 use core_sim::tribe_names::{rename_tribe, TribeNameAllocator};
 use core_sim::{
     build_test_app, run_turn, BandId, BandName, BranchId, CommandEventKind, CommandEventLog,
-    EquipmentConfigHandle, FactionId, LaborAllocation, LeadershipConfigHandle, PopulationCohort,
-    SettlementStages, TileImprovementRegistry, TribeId, TribeRegistry,
+    EquipmentConfigHandle, FactionId, LaborAllocation, LeaderSpecialty, LeadershipConfigHandle,
+    PopulationCohort, SettlementStages, TileImprovementRegistry, TribeId, TribeRegistry,
 };
 use serde_json::{json, Value};
 
@@ -1311,4 +1311,220 @@ fn a_scenario_names_its_tribe_and_the_city_keeps_that_name() {
         (tribe.as_str(), city.as_str()),
         ("Zebulon tribe", "Zebulon")
     );
+}
+
+/// Every Religious and Education point parked on a ward for the city's tribe, or banked by the tribe.
+fn tribe_points(app: &mut App, specialty: LeaderSpecialty) -> f64 {
+    let mut bands = app.world.query::<&core_sim::BandLeadership>();
+    let parked: f64 = bands
+        .iter(&app.world)
+        .filter_map(|band| band.pending_tribe_practice.get(&specialty))
+        .sum();
+    let tribe = app
+        .world
+        .resource::<TribeRegistry>()
+        .iter()
+        .next()
+        .map_or(0.0, |tribe| tribe.practice_of(specialty));
+    parked + tribe
+}
+
+/// **The hands a city puts on Learning and Belief earn for its tribe**: teaching by the lesson
+/// progress the teachers added and by nothing where nothing was practised, rites only where the
+/// ward's gathering place holds a standing monument.
+#[test]
+fn a_learning_ward_and_a_monuments_rites_earn_leader_points_for_the_tribe() {
+    let mut app = load(CITY);
+    turns_until_a_city(&mut app, FORMING_CAP);
+    let faction = app
+        .world
+        .resource::<CityRegistry>()
+        .iter()
+        .next()
+        .unwrap()
+        .faction;
+    let config = app.world.resource::<LeadershipConfigHandle>().get();
+    let named: Vec<BandId> = ["east", "west", "south", "southeast", "southwest", "farwest"]
+        .into_iter()
+        .map(|name| id_of(&mut app, name))
+        .collect();
+    let spare: Vec<BandId> = named
+        .into_iter()
+        .filter(|band| {
+            let entity = entity_of(&mut app, *band);
+            core_sim::BandWorkforce::resolve(
+                app.world.get::<PopulationCohort>(entity),
+                app.world.get::<LaborAllocation>(entity),
+                app.world.get::<core_sim::BandBench>(entity),
+            )
+            .idle()
+                > 0
+        })
+        .collect();
+    let (believer, learner) = (spare[0], spare[1]);
+    city_focus(&mut app.world, faction, believer, "belief").unwrap();
+    city_focus(&mut app.world, faction, learner, "learning").unwrap();
+    let focus = |app: &mut App| {
+        app.world
+            .run_system_once(core_sim::city::advance_ward_focus)
+    };
+    focus(&mut app);
+
+    let religious = tribe_points(&mut app, LeaderSpecialty::Religious);
+    let education = tribe_points(&mut app, LeaderSpecialty::Education);
+    focus(&mut app);
+    assert_eq!(
+        tribe_points(&mut app, LeaderSpecialty::Religious),
+        religious,
+        "rites with no monument earn nothing"
+    );
+    assert_eq!(
+        tribe_points(&mut app, LeaderSpecialty::Education),
+        education,
+        "nothing practised, nothing taught"
+    );
+
+    let base = app
+        .world
+        .resource::<core_sim::DiscoveryProgressLedger>()
+        .get_progress(faction, UNPRACTISED_LESSON)
+        .to_f32();
+    app.world
+        .resource_mut::<core_sim::DiscoveryProgressLedger>()
+        .add_progress(faction, UNPRACTISED_LESSON, core_sim::scalar_from_f32(0.1));
+    focus(&mut app);
+    let taught = app
+        .world
+        .resource::<core_sim::DiscoveryProgressLedger>()
+        .get_progress(faction, UNPRACTISED_LESSON)
+        .to_f32()
+        - base
+        - 0.1;
+    let earned = tribe_points(&mut app, LeaderSpecialty::Education) - education;
+    assert!(taught > 0.0);
+    assert!(
+        (earned - f64::from(taught) * config.practice_per_lesson_taught).abs() < 1e-3,
+        "{earned} points for {taught} of a lesson"
+    );
+
+    // A monument at the believer's gathering place: its rites now earn.
+    let entity = entity_of(&mut app, believer);
+    let (anchor, idle) = {
+        let cohort = app.world.get::<PopulationCohort>(entity).unwrap();
+        let idle = core_sim::BandWorkforce::resolve(
+            Some(cohort),
+            app.world.get::<LaborAllocation>(entity),
+            app.world.get::<core_sim::BandBench>(entity),
+        )
+        .idle();
+        (cohort.belief_anchor.unwrap(), idle)
+    };
+    let ladder = app.world.resource::<core_sim::LadderConfigHandle>().get();
+    let branch = BranchId::new("belief");
+    let (base, width) = core_sim::tile_rung_span("belief:monument".parse().unwrap(), &ladder);
+    {
+        let mut improvements = app.world.resource_mut::<TileImprovementRegistry>();
+        improvements.place(anchor, branch, faction, &ladder);
+        improvements
+            .get_mut(anchor, branch)
+            .unwrap()
+            .set_position(base + width, &ladder);
+    }
+    focus(&mut app);
+    let expected = f64::from(core_sim::city::rites_belief(
+        config.rites_belief_per_worker,
+        config.rites_half_saturation,
+        idle,
+    )) * config.practice_per_rites_belief;
+    let earned = tribe_points(&mut app, LeaderSpecialty::Religious) - religious;
+    assert!(expected > 0.0);
+    assert!(
+        (earned - expected).abs() < 1e-6,
+        "{earned} against {expected}"
+    );
+}
+
+/// **A ward's leader helps its rites and its teaching**: against the same ward unled, the rites add
+/// `1 + help` as much and each teacher counts for `1 + help`.
+#[test]
+fn a_wards_leader_help_multiplies_its_rites_and_its_teachers() {
+    const HELP: f64 = 0.5;
+    let outcome = |help: f64| {
+        let mut app = load(CITY);
+        turns_until_a_city(&mut app, FORMING_CAP);
+        let faction = app
+            .world
+            .resource::<CityRegistry>()
+            .iter()
+            .next()
+            .unwrap()
+            .faction;
+        let named: Vec<BandId> = ["east", "west", "south", "southeast", "southwest", "farwest"]
+            .into_iter()
+            .map(|name| id_of(&mut app, name))
+            .collect();
+        let spare: Vec<BandId> = named
+            .into_iter()
+            .filter(|band| {
+                let entity = entity_of(&mut app, *band);
+                core_sim::BandWorkforce::resolve(
+                    app.world.get::<PopulationCohort>(entity),
+                    app.world.get::<LaborAllocation>(entity),
+                    app.world.get::<core_sim::BandBench>(entity),
+                )
+                .idle()
+                    > 0
+            })
+            .collect();
+        let (believer, learner) = (spare[0], spare[1]);
+        city_focus(&mut app.world, faction, believer, "belief").unwrap();
+        city_focus(&mut app.world, faction, learner, "learning").unwrap();
+        for (band, specialty) in [
+            (believer, LeaderSpecialty::Religious),
+            (learner, LeaderSpecialty::Education),
+        ] {
+            let entity = entity_of(&mut app, band);
+            let mut leadership = app
+                .world
+                .get_mut::<core_sim::BandLeadership>(entity)
+                .unwrap();
+            leadership.work_help.clear();
+            leadership.work_help.insert(
+                specialty,
+                core_sim::leader_work::WorkHelp {
+                    from_band_leader: help,
+                    from_tribe_leader: 0.0,
+                },
+            );
+        }
+        let focus = |app: &mut App| {
+            app.world
+                .run_system_once(core_sim::city::advance_ward_focus)
+        };
+        focus(&mut app);
+        app.world
+            .resource_mut::<core_sim::DiscoveryProgressLedger>()
+            .add_progress(faction, UNPRACTISED_LESSON, core_sim::scalar_from_f32(0.1));
+        let believer_entity = entity_of(&mut app, believer);
+        let anchor = app
+            .world
+            .get::<PopulationCohort>(believer_entity)
+            .unwrap()
+            .belief_anchor
+            .unwrap();
+        let before = app.world.resource::<core_sim::BeliefRegistry>().get(anchor);
+        focus(&mut app);
+        let rose = app.world.resource::<core_sim::BeliefRegistry>().get(anchor) - before;
+        let taught = app
+            .world
+            .resource::<core_sim::DiscoveryProgressLedger>()
+            .get_progress(faction, UNPRACTISED_LESSON)
+            .to_f32()
+            - 0.1;
+        (rose, taught)
+    };
+    let (plain_rites, plain_taught) = outcome(0.0);
+    let (led_rites, led_taught) = outcome(HELP);
+    assert!((led_rites - plain_rites * (1.0 + HELP as f32)).abs() < 1e-3);
+    assert!((led_taught - plain_taught * (1.0 + HELP as f32)).abs() < 1e-5);
 }

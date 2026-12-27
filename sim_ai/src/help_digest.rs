@@ -76,6 +76,9 @@ pub struct HelpDigestArgs {
     pub out: PathBuf,
 }
 
+/// The wire token of the Civic bank, whose line the report writes separately.
+const CIVIC_KIND: &str = "civic";
+
 #[derive(Debug, Serialize)]
 struct IndexRow {
     tick: u64,
@@ -547,13 +550,17 @@ fn band_lines(
         }
     }
 
-    // Military leader: the band's militia and war parties bank toward one, leader or not.
-    if band.military_threshold > 0.0 {
-        lines.push(format!(
-            "  Military leader: military practice {} of {}.",
-            round1(band.military_practice),
-            round1(band.military_threshold)
-        ));
+    // The other kinds of leader the band is banking toward, leader or not. Civic is above.
+    for bank in &band.leader_banks {
+        if bank.specialty != CIVIC_KIND && bank.practice > 0.0 {
+            lines.push(format!(
+                "  {}: {} practice {} of {}.",
+                bank.specialty_word,
+                bank.specialty,
+                round1(bank.practice),
+                round1(bank.threshold)
+            ));
+        }
     }
 
     // Morale.
@@ -925,6 +932,7 @@ pub fn run(args: HelpDigestArgs) -> Result<(), DigestError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sim_runtime::LeaderBankState;
 
     #[test]
     fn auto_takes_every_fifth_tick_from_two_and_the_last() {
@@ -1032,21 +1040,41 @@ mod tests {
     }
 
     #[test]
-    fn the_military_leader_line_is_printed_only_once_something_is_banked() {
-        let none = band_report(Default::default(), Default::default());
-        assert!(!none.contains("Military leader"), "{none}");
+    fn a_leader_kind_line_is_printed_only_once_something_is_banked() {
+        let bank = |specialty: &str, word: &str, practice: f32| LeaderBankState {
+            specialty: specialty.to_owned(),
+            specialty_word: word.to_owned(),
+            practice,
+            threshold: 4.0,
+        };
+        let none = band_report(
+            PopulationCohortState {
+                leader_banks: vec![bank("military", "Military Leader", 0.0)],
+                ..Default::default()
+            },
+            Default::default(),
+        );
+        assert!(!none.contains("Military Leader"), "{none}");
         let banking = band_report(
             PopulationCohortState {
-                military_practice: 1.0,
-                military_threshold: 4.0,
+                leader_banks: vec![
+                    bank("civic", "Civic Leader", 2.0),
+                    bank("military", "Military Leader", 1.0),
+                    bank("engineer", "Engineer", 3.0),
+                ],
                 ..Default::default()
             },
             Default::default(),
         );
         assert!(
-            banking.contains("  Military leader: military practice 1.0 of 4.0."),
+            banking.contains("  Military Leader: military practice 1.0 of 4.0."),
             "{banking}"
         );
+        assert!(
+            banking.contains("  Engineer: engineer practice 3.0 of 4.0."),
+            "{banking}"
+        );
+        assert!(!banking.contains("Civic Leader:"), "{banking}");
     }
 
     #[test]

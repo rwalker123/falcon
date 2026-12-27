@@ -45,6 +45,7 @@ const SPRITE_PATHS := {
 	"crafter": SPRITE_DIR + "crafter.png",
 	"storage_pit": SPRITE_DIR + "storage_pit.png",
 	"monument": SPRITE_DIR + "monument.png",
+	"writing": SPRITE_DIR + "writing.png",
 	"forage": SPRITE_DIR + "forage.png",
 	"hunt": SPRITE_DIR + "hunt.png",
 	"trap": SPRITE_DIR + "trap.png",

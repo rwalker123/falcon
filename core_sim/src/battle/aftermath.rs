@@ -17,19 +17,20 @@ use crate::army::headquarters::{overrun_headquarters, FallenGuard};
 use crate::army::{OrderOfBattle, UnitId, UnitKind};
 use crate::command_config::CommandConfig;
 use crate::components::{BandId, PopulationCohort, ResidentBand};
-use crate::culture::{CultureManager, CultureOwner, CultureTraitAxis};
+use crate::culture::CultureManager;
 use crate::leader_help::{config_of_world, view_of_world, Standing};
 use crate::leader_names::LeaderNameCatalogHandle;
 use crate::leaders::{
     self, LeaderHome, LeaderNaming, LeaderPost, LeaderRegistry, LeaderSpecialty, NewLeader,
 };
-use crate::leadership::{emergence_entry_in, leader_threshold, BandLeadership};
+use crate::leadership::{
+    leader_axis, leader_threshold, raise_from_bank, raised_entry, BandLeadership,
+};
 use crate::leadership_config::LeadershipConfigHandle;
 use crate::orders::FactionId;
 use crate::resources::{
     CommandEventEntry, CommandEventKind, CommandEventLog, SimulationConfig, SimulationTick,
 };
-use crate::systems::band_label;
 
 /// **The turn's aftermath**, in the order the module names.
 pub fn advance_command_aftermath(world: &mut World) {
@@ -409,67 +410,50 @@ fn bank_to_band(world: &mut World, band: BandId, faction: FactionId, points: f64
     let Some(mut leadership) = world.get::<BandLeadership>(entity).cloned() else {
         return;
     };
-    leadership.military_practice += points;
-    let price = leadership.military_threshold(&config);
-    if leadership.military_practice < price {
-        world.entity_mut(entity).insert(leadership);
-        return;
-    }
-    if leadership.leader.is_some() {
-        leadership.military_practice -= price;
-        leadership.military_leaders_earned += 1;
-        world.entity_mut(entity).insert(leadership);
-        raise_to_pool(
-            world,
-            faction,
-            LeaderHome::Band(band),
-            price,
-            tick,
-            &band_label(band),
-            band,
-            format!("band={}", band.0),
-        );
-        return;
-    }
-    // The first one's post takes its kind from the band's culture, so a band with no layer yet
-    // keeps its points and waits.
-    let axis = world
-        .get_resource::<CultureManager>()
-        .and_then(|culture| culture.band_layer_by_owner(CultureOwner::from_band(band)))
-        .map(|layer| {
-            layer.traits.values()[CultureTraitAxis::HierarchicalEgalitarian.index()].to_f32()
-        });
+    leadership.bank_points(LeaderSpecialty::Military, points);
+    let culture = world.get_resource::<CultureManager>();
+    let axis = culture.and_then(|culture| leader_axis(culture, band));
     let names = world
         .get_resource::<LeaderNameCatalogHandle>()
         .map(|h| h.get());
-    let (Some(axis), Some(names)) = (axis, names) else {
+    let Some(names) = names else {
         world.entity_mut(entity).insert(leadership);
         return;
     };
-    leadership.military_practice -= price;
-    leadership.military_leaders_earned += 1;
     let map_seed = world.resource::<SimulationConfig>().map_seed;
-    let leader = leaders::raise_first_band_leader(
+    let raised = raise_from_bank(
         &mut world.resource_mut::<LeaderRegistry>(),
         LeaderNaming {
             catalog: &names,
             map_seed,
         },
+        &config,
         &mut leadership,
         band,
         faction,
         LeaderSpecialty::Military,
-        axis,
-        price,
+        || axis,
         tick,
     );
     world.entity_mut(entity).insert(leadership);
+    let Some(raised) = raised else {
+        return;
+    };
     let city = world
         .get_resource::<crate::city::CityRegistry>()
         .and_then(|cities| cities.city_of(band).map(|city| city.id));
-    world
-        .resource_mut::<CommandEventLog>()
-        .push(emergence_entry_in(tick, faction, band, &leader, city));
+    let entry = raised_entry(
+        tick,
+        world.resource::<LeaderRegistry>(),
+        &raised,
+        faction,
+        band,
+        city,
+    );
+    if let Some(entry) = entry {
+        world.resource_mut::<CommandEventLog>().push(entry);
+    }
+    leaders::reconcile_units_world(world);
 }
 
 /// **The guard that fell this turn**: a camp a people took, and every place a soldier unit broke.

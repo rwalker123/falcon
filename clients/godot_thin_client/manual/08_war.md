@@ -150,7 +150,7 @@ An army that walks up to a recon party has used its turn: it can attack only on 
 
 *To do: these are designed but not yet in the game.*
 
-- **Leaders who age.** Leaders grow old, die and are succeeded without fuss, and have statistics of their own. Religious, engineer and education leaders join the war leaders. *Not built.* (#956)
+- **Leaders who age.** Leaders grow old, die and are succeeded without fuss, and have statistics of their own. *Not built.* (#956)
 - **Supplies on the march.** Units supplied over your roads by one supply network. *Not built:* a unit lives on the food it carried. (#955)
 - **Recruitment and replacements.** How soldiers are raised (volunteers, levy, conscription, paid soldiers); units short of fighters are refilled with trained recruits. *Not built:* a tribe levies up to its setting, and each turn a Squad short of its soldiers is refilled from its band's workers. (#957)
 - **National army.** A nation's army above the guards, with **Call up** and **Release**. *Not built.* (#858)

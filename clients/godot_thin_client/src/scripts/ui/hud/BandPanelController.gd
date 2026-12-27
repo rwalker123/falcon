@@ -1112,7 +1112,8 @@ func _connections_source(band_id: int) -> Array:
 
 
 ## **THE LEADER, THEN THE NEXT ONE** (#956): a band with a leader draws `LeaderController`'s block and NEXT LEADER
-## bars; a band with none (or a foreign one) keeps `_build_leader_block`'s own, plus its Military row once priced.
+## row; a band with none (or a foreign one) keeps `_build_leader_block`'s own, plus the other kinds' row (none
+## for a foreign band, which carries no banks).
 func _leader_blocks(band: Dictionary) -> Array[Control]:
     var out: Array[Control] = []
     if _leaders != null:
@@ -1127,8 +1128,8 @@ func _leader_blocks(band: Dictionary) -> Array[Control]:
         var block := _build_leader_block(band)
         if block != null:
             out.append(block)
-        # A band with no leader still banks toward a Military Leader, and a foreign band banks nothing here.
-        var military := LeaderBlock.build_kinds([LeaderBlock.military_kind(band)], "")
+        # A band with no leader still banks toward the other kinds, and a foreign band carries no banks.
+        var military := LeaderBlock.build_kinds(LeaderBlock.band_kinds(band, false), "")
         if military != null:
             if block != null:
                 FlowColumns.keep_with_next(block)
@@ -1177,6 +1178,10 @@ func _build_leader_block(band: Dictionary) -> Control:
     else:
         text.text = "[color=#%s]%s[/color] %s %s" % [HudStyle.INK_DIM.to_html(false),
             HudFormat.CHIEF_ROW_LABEL, HudFormat.chief_bar_bbcode(progress), String(progress.get("label", ""))]
+        # Its tribe's leader helps a band that has no leader of its own.
+        var help_line := LeaderBlock.help_line(band.get(HudLeaderVocab.KEY_LEADER_HELP, []))
+        if help_line != "":
+            text.text += "\n[color=#%s]%s[/color]" % [HudStyle.INK_DIM.to_html(false), help_line]
         block.tooltip_text = String(progress.get("tooltip", ""))
         text.tooltip_text = block.tooltip_text
     block.add_child(text)

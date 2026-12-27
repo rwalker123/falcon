@@ -92,6 +92,23 @@ pub struct LeadershipConfig {
     pub rites_belief_per_worker: f64,
     /// The spare-hand count at which the rites curve is half spent (`n / (n + this)`).
     pub rites_half_saturation: f64,
+    /// Religious points a band banks per unit of work it pays toward keeping a standing monument.
+    /// `0` switches it off.
+    pub practice_per_monument_keeping: f64,
+    /// Religious points per unit of belief a ward's rites add where a monument stands. `0` switches
+    /// it off.
+    pub practice_per_rites_belief: f64,
+    /// Engineer points per unit of work in an item a bench finishes. `0` switches it off.
+    pub practice_per_craft_work: f64,
+    /// Education points per whole lesson of progress a city's teachers add. `0` switches it off.
+    pub practice_per_lesson_taught: f64,
+    /// The share a leader's experience in a kind adds to that kind of work where they lead, per
+    /// point (`crate::leader_work`). `0` switches it off.
+    pub work_help_per_experience: f64,
+    /// What that help is multiplied by for a leader at home.
+    pub work_home_bonus: f64,
+    /// The share of a tribe leader's help that reaches a member band.
+    pub work_level_share: f64,
 }
 
 /// The **only** `Default`: it parses the builtin JSON, so `default()` and the shipped tuning are
@@ -158,6 +175,19 @@ impl LeadershipConfig {
             ("tribe_weight_monument", self.tribe_weight_monument),
             ("tribe_weight_settlement", self.tribe_weight_settlement),
             ("practice_per_tribe_joined", self.practice_per_tribe_joined),
+            (
+                "practice_per_monument_keeping",
+                self.practice_per_monument_keeping,
+            ),
+            ("practice_per_rites_belief", self.practice_per_rites_belief),
+            ("practice_per_craft_work", self.practice_per_craft_work),
+            (
+                "practice_per_lesson_taught",
+                self.practice_per_lesson_taught,
+            ),
+            ("work_help_per_experience", self.work_help_per_experience),
+            ("work_home_bonus", self.work_home_bonus),
+            ("work_level_share", self.work_level_share),
         ] {
             if !(value.is_finite() && value >= 0.0) {
                 return Err(format!("{name} must be finite and >= 0, got {value}"));

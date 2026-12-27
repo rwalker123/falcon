@@ -32,7 +32,7 @@ use crate::{
         self, LeaderHome, LeaderId, LeaderParams, LeaderPost, LeaderRegistry, LeaderSpecialty,
         NewLeader,
     },
-    leadership::{leader_threshold, BandLeader, BandLeadership, LeaderKind},
+    leadership::{leader_threshold, BandLeader, BandLeadership, KindBank, LeaderKind},
     leadership_config::{LeadershipConfig, LeadershipConfigHandle},
     orders::FactionId,
     resources::{CommandEventEntry, CommandEventKind, CommandEventLog, SimulationTick},
@@ -200,8 +200,12 @@ pub struct Tribe {
     pub leader: TribeLeader,
     /// The tribe's own leadership bank, filled by finished tribe works.
     pub practice: f64,
-    /// Leaders the tribe's bank has paid for.
+    /// Civic leaders the tribe's bank has paid for.
     pub leaders_earned: u32,
+    /// The bank of every other kind the tribe earns, filled by what its bands park for it.
+    pub banks: BTreeMap<LeaderSpecialty, KindBank>,
+    /// The settled leader's own Civic help, which widens the tribe's reach (`crate::leader_work`).
+    pub civic_help: f64,
     pub since_turn: u64,
     /// The works the tribe owns, in the order they were added.
     pub works: Vec<TribeWork>,
@@ -224,6 +228,46 @@ pub struct LevyCarrier {
     pub max: Option<u32>,
     /// The heads on this carrier's row as the last staffing left them.
     pub workers: u32,
+}
+
+impl Tribe {
+    /// The points banked toward the tribe's next leader of `specialty`.
+    pub fn practice_of(&self, specialty: LeaderSpecialty) -> f64 {
+        match specialty {
+            LeaderSpecialty::Civic => self.practice,
+            _ => self.banks.get(&specialty).map_or(0.0, |bank| bank.practice),
+        }
+    }
+
+    /// The leaders of `specialty` the tribe has earned.
+    pub fn earned_of(&self, specialty: LeaderSpecialty) -> u32 {
+        match specialty {
+            LeaderSpecialty::Civic => self.leaders_earned,
+            _ => self.banks.get(&specialty).map_or(0, |bank| bank.earned),
+        }
+    }
+
+    fn bank_points(&mut self, specialty: LeaderSpecialty, points: f64) {
+        match specialty {
+            LeaderSpecialty::Civic => self.practice += points,
+            _ => self.banks.entry(specialty).or_default().practice += points,
+        }
+    }
+
+    /// Pay for the next leader of `specialty` when its bank covers it.
+    fn pay_for(&mut self, config: &LeadershipConfig, specialty: LeaderSpecialty) -> Option<f64> {
+        match specialty {
+            LeaderSpecialty::Civic => {
+                let price = leader_threshold(config, self.leaders_earned);
+                (self.practice >= price).then(|| {
+                    self.practice -= price;
+                    self.leaders_earned += 1;
+                    price
+                })
+            }
+            _ => self.banks.get_mut(&specialty)?.pay(config),
+        }
+    }
 }
 
 /// An unordered pair of bands, lower id first: the key a points bank is kept under.
@@ -724,11 +768,7 @@ pub fn kept_monument(
     let Some(anchor) = anchor else {
         return NO_MONUMENT;
     };
-    let kept = belief.improvement_belief.iter().any(|source| {
-        improvements
-            .get(anchor, source.rung.branch)
-            .is_some_and(|improvement| improvement.held_rung() == source.rung)
-    });
+    let kept = improvements.holds_monument(anchor, belief);
     if kept {
         MONUMENT_KEPT
     } else {
@@ -1108,10 +1148,11 @@ pub fn advance_tribes(
                 }
             }
         }
-        if tribe.practice >= leader_threshold(&config, tribe.leaders_earned) {
-            let paid = leader_threshold(&config, tribe.leaders_earned);
-            tribe.practice -= paid;
-            tribe.leaders_earned += 1;
+        // Each bank raises at most one leader a turn, into the pool.
+        for specialty in LeaderSpecialty::ALL {
+            let Some(paid) = tribe.pay_for(&config, specialty) else {
+                continue;
+            };
             let home = cities
                 .city_of_tribe(id)
                 .map_or(LeaderHome::Tribe(id), |city| LeaderHome::City(city.id));
@@ -1119,7 +1160,7 @@ pub fn advance_tribes(
                 naming,
                 NewLeader {
                     faction: tribe.faction,
-                    specialty: LeaderSpecialty::Civic,
+                    specialty,
                     home,
                     experience: paid,
                     turn,
@@ -1138,19 +1179,19 @@ pub fn advance_tribes(
     }
 }
 
-/// **Finished tribe works earn for the tribe**: move what the members' labor banked for their tribe
-/// into its own bank, and give a settled leader the same as experience.
+/// **What the members' works and wards earn for the tribe**: move what they parked for their tribe
+/// into its own banks, and give a settled leader the same as experience in each kind.
 fn bank_tribe_works(
     registry: &mut TribeRegistry,
     people: &mut LeaderRegistry,
     bands: &mut Query<TribeBandParts, With<ResidentBand>>,
 ) {
-    let mut pending: BTreeMap<BandId, f64> = BTreeMap::new();
+    let mut pending: BTreeMap<BandId, BTreeMap<LeaderSpecialty, f64>> = BTreeMap::new();
     for (_, band, _, _, leadership, _) in bands.iter_mut() {
         let Some(mut leadership) = leadership else {
             continue;
         };
-        if leadership.pending_tribe_practice > 0.0 {
+        if !leadership.pending_tribe_practice.is_empty() {
             pending.insert(
                 *band,
                 std::mem::take(&mut leadership.pending_tribe_practice),
@@ -1158,15 +1199,18 @@ fn bank_tribe_works(
         }
     }
     for tribe in registry.tribes.values_mut() {
-        let earned: f64 = tribe
-            .members
-            .iter()
-            .filter_map(|band| pending.get(band))
-            .sum();
-        if earned > 0.0 {
-            tribe.practice += earned;
+        for specialty in LeaderSpecialty::ALL {
+            let earned: f64 = tribe
+                .members
+                .iter()
+                .filter_map(|band| pending.get(band)?.get(&specialty))
+                .sum();
+            if earned <= 0.0 {
+                continue;
+            }
+            tribe.bank_points(specialty, earned);
             if !tribe.leader.acting {
-                people.add_experience(tribe.leader.id, LeaderSpecialty::Civic, earned);
+                people.add_experience(tribe.leader.id, specialty, earned);
             }
         }
     }
@@ -1221,6 +1265,8 @@ fn found_tribe(
         },
         practice: 0.0,
         leaders_earned: 0,
+        banks: BTreeMap::new(),
+        civic_help: 0.0,
         since_turn: turn,
         works: Vec::new(),
         levy: LevyCeiling::default(),
@@ -1408,6 +1454,8 @@ mod tests {
                 seat: band(ids[0]),
                 practice: 0.0,
                 leaders_earned: 0,
+                banks: BTreeMap::new(),
+                civic_help: 0.0,
                 leader: TribeLeader {
                     id: LeaderId(1),
                     name: "Orrin".into(),

@@ -308,7 +308,8 @@ func _drive_assign_leader() -> void:
 	for row in [[LEADER_STAND_IN, "Orrin", 31.0, HudLeaderVocab.POST_BAND, BAND_ID],
 			[LEADER_FREE, "Hale", 44.0, HudLeaderVocab.POST_POOL, 0]]:
 		leaders.append({"id": row[0], "name": row[1], "specialty": "civic", "specialty_word": "Civic Leader",
-			"experience": row[2], "home_kind": HudLeaderVocab.HOME_BAND, "home_id": BAND_ID, "home_name": "Band 1",
+			"experience": row[2], "experience_by_kind": [{"specialty": "civic", "specialty_word": "Civic Leader",
+				"points": row[2], "help": 0.0, "help_at_home": 0.0}], "home_kind": HudLeaderVocab.HOME_BAND, "home_id": BAND_ID, "home_name": "Band 1",
 			"post_kind": row[3], "post_id": row[4]})
 	_hud.update_leaders(leaders)
 	_hud.update_band_alerts([band])
