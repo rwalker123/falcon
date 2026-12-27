@@ -17,12 +17,23 @@ resolver = "2"
 # Debug builds are still used for `cargo test` and for `run_stack.sh --debug`, and an entirely
 # unoptimised Bevy makes both painful — a debug turn measured ~15x a release one. Optimising
 # DEPENDENCIES only is the standard Bevy remedy: our own crates stay at a low opt-level so
-# incremental rebuilds and backtraces stay usable, while Bevy/serde/flatbuffers — which we never
+# incremental rebuilds stay usable, while Bevy/serde/flatbuffers — which we never
 # step through and which dominate the runtime — are built fast. Overflow traps and
 # `debug_assertions`, the two things a debug build is actually FOR here, are unaffected by
 # opt-level and survive this.
+#
+# ⛔ `debug = false` IS WHAT KEEPS `target/` FROM GROWING ON EVERY REBUILD. On macOS, debug info stays
+# in the compiler's loose object files, so rustc keeps them — and nothing deletes the previous
+# compile's set when a crate is rebuilt. Seven worktrees had 140 GB of those leftovers between them.
+# `line-tables-only` makes them smaller but still leaves them behind; of the debug levels, only
+# `false` stops it. It also takes a fresh build of `core_sim`'s tests from 16.9 GB to 10.9 GB.
+# The cost: backtraces name functions without file:line (a panic message still has its own), and a
+# debugger cannot step through source. When you need either, ask for it `packed`, which moves the
+# debug info into one bundle per binary so the object files are not kept:
+#   CARGO_PROFILE_DEV_DEBUG=full CARGO_PROFILE_DEV_SPLIT_DEBUGINFO=packed cargo …
 [profile.dev]
 opt-level = 1
+debug = false
 
 [profile.dev.package."*"]
 opt-level = 3
