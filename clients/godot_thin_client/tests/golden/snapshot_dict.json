@@ -32628,6 +32628,8 @@
           "material_id": "populations[0].materials_free[4].material_id"
         }
       ],
+      "military_practice": 59.130001,
+      "military_threshold": 92.860001,
       "militia": 177,
       "militia_can_answer": 105,
       "militia_short": 55.889999,
@@ -39990,6 +39992,8 @@
           "material_id": "populations[1].materials_free[4].material_id"
         }
       ],
+      "military_practice": 105.260002,
+      "military_threshold": 75.449997,
       "militia": 70,
       "militia_can_answer": 172,
       "militia_short": 32.049999,
@@ -47504,6 +47508,8 @@
           "material_id": "populations[2].materials_free[4].material_id"
         }
       ],
+      "military_practice": 37.970001,
+      "military_threshold": 96.080002,
       "militia": 31,
       "militia_can_answer": 3,
       "militia_short": 57.619999,
@@ -54866,6 +54872,8 @@
           "material_id": "populations[3].materials_free[4].material_id"
         }
       ],
+      "military_practice": 56.639999,
+      "military_threshold": 60.700001,
       "militia": 164,
       "militia_can_answer": 94,
       "militia_short": 48.41,
@@ -62380,6 +62388,8 @@
           "material_id": "populations[4].materials_free[4].material_id"
         }
       ],
+      "military_practice": 71.260002,
+      "military_threshold": 85.489998,
       "militia": 45,
       "militia_can_answer": 61,
       "militia_short": 79.690002,

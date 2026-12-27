@@ -203,7 +203,7 @@ durable id out and the client swaps its own name in at a digit boundary. See `ev
   refills a guard the turn it bleeds, so the soldiers row adds `N replaced from the bands` (`HudCampStoryVocab.replaced`,
   only for a unit back at its full want). While a battle goes on (`battle_goes_on`) the line gives its dead
   so far with no turn (`2 fallen`): `last_battle_turn` still names the battle before it. The troop line says when in words
-  (`HudCampStoryVocab.when_phrase`: this turn / last turn / on turn N) from `HudBandLaborState.current_turn()`. A Squad's count in the detail column reads `<standing> of <want>` beside `soldiers` only while it is SHORT (want above standing), else the count alone (the chart box draws the fill bar instead); −/+ move the want, held optimistically by the controller (`_pending_wants`) until a snapshot carries it. Between a − press and the frame where the extras go back to work the want is below the standing, so a `N of M` there read `5 of 4`; the − / + sit at the row's right end behind an expanding spacer, so no width change in the count or strength moves them under the pointer. The troop bar is the last battle alone: its length is `strength_last_battle` (what the unit fielded), split into survived (`strength − fallen`, less the wounded), fallen and wounded, so neither a want change nor a refill redraws it.
+  (`HudCampStoryVocab.when_phrase`: this turn / last turn / on turn N) from `HudBandLaborState.current_turn()`. A Squad's count in the detail column reads `<standing> of <want>` only while it is SHORT (want above standing), else the count alone (the chart box draws the fill bar instead); −/+ move the want, held optimistically by the controller (`_pending_wants`) until a snapshot carries it. Between a − press and the frame where the extras go back to work the want is below the standing, so a `N of M` there read `5 of 4`; the − / + sit at the row's right end behind an expanding spacer, so no width change in the count or strength moves them under the pointer. The troop bar is the last battle alone: its length is `strength_last_battle` (what the unit fielded), split into survived (`strength − fallen`, less the wounded), fallen and wounded, so neither a want change nor a refill redraws it.
 - `SoldierFillBar` (all-`static`, `ui/hud/`) is the chart box's soldier count (#1052): a thin continuous bar measured
   against `max(soldiers_want, warriors)`, so it never overflows and a Ten and a Hundred read alike. Left to right it is
   the fit soldiers (`warriors - wounded`, the troop bar's `VOICE_INK`), the wounded (`WARN` amber) and an outline for the
@@ -211,7 +211,7 @@ durable id out and the client swaps its own name in at a digit boundary. See `ev
   warriors < want (`6 of 6 soldiers.` when full). Containers get it from their aggregated `warriors` / `soldiers_want`. A
   unit wanting nothing and holding nothing draws none. **An empty unit** (`is_empty_unit`: a bar to draw, nobody fit)
   wears the `WARN` border (`BOX_BORDER_EMPTY`, yielding to a pick or send tick) and a dimmed symbol
-  (`EMPTY_SYMBOL_ALPHA`), and its detail column puts the same bar under the name and drops the readiness gauge. The
+  (`EMPTY_SYMBOL_ALPHA`), and the detail column's Soldiers group puts the same bar where the readiness gauge was. The
   last-battle troop bar is unchanged and sits under the fill bar on a unit that fought.
   `ArmyTree.can_attack` needs a FIT soldier (`SoldierFillBar.fit_of > 0`), matching the server's `attack_walks`; in attack
   mode a box holding soldiers that are all wounded dims with `ArmySendPick.refusal_of` = `All wounded`
@@ -444,9 +444,9 @@ Harness: `chapters/war_party_pick.gd`.
 
 ## Leaders in the order of battle (#956)
 
-The detail column's header is the unit's symbol and `<size> · <units above>`; the leader and
-headquarters blocks (`ArmyLeaderCards`) sit between it and the soldiers row, and UNITS BELOW follows
-the tab body. A box carries a second line (`ArmyLeadership.box_look`) and, under a selected
+The detail column is the unit's header (symbol, name, `<size> · <units above>`, `⋯`, the battle
+line), then the Leadership, Soldiers and Location groups (`ArmyLeaderCards`; the order and what
+each holds are in `leaders.md`), then the Orders / Equipment tabs. A box carries a second line (`ArmyLeadership.box_look`) and, under a selected
 headquarters, an in-range tint or an amber edge. The problem stepper walks `ArmyReport.problems`:
 short and unsupplied Squads, then leader problems, which do not switch to Equipment.
 
@@ -484,10 +484,10 @@ short and unsupplied Squads, then leader problems, which do not switch to Equipm
 - **The learned-size figure wears that size's NATO symbol** (`ArmySymbol.make_for_level`, the same draw path as a chart
   box) at its left: decoration, `MOUSE_FILTER_IGNORE`; the wrapper's tooltip names it, the figure's own cap-sentence
   tooltip still wins over the figure.
-- **The unit's status sits at the right end of the readiness line**, not on the soldiers row: a status like
-  `Marching on Ashby · 3 turns` beside a big strength figure overflowed the 380px column. It rides `ReadinessBlock`'s optional `trailing` slot, on the
-  gauge-and-word row itself, so the reason / warning chips wrap UNDER that row and the status never floats against the
-  chip block. The node keeps `STATUS_NAME`.
+- **The unit's status is in the Location group**, not on the soldiers row or the readiness line: a
+  status like `Marching · out of supply` beside a big strength figure overflows the 380px column.
+  It wraps, and is shown only where the place line does not already say it
+  (`ArmyLeaderCards._place_lines`). The node keeps `STATUS_NAME`; the place is `STATION_AT_NAME`.
 - **A tab or switch half is a flat Button holding a centred HBox (mark + `Text` label)** (`HudStyle.fill_icon_label`),
   not `Button.icon`: an icon pins to the button's edge while its text centres, so the pair drifts apart in a wide half.
   The button's own `text` is empty; read the label off its `Text` child.

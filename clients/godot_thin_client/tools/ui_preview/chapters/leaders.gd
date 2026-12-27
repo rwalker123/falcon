@@ -14,7 +14,7 @@ const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const Lead := preload("res://tools/ui_preview/fixtures_leadership.gd")
 const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
 
-const EXPECTED_CHECKPOINTS := 161
+const EXPECTED_CHECKPOINTS := 204
 
 const TURN := 7
 const TICK := TURN - 1
@@ -31,6 +31,8 @@ const SALT := 8104
 const ASHE := 8105
 const BARE := 8106
 const WIDE_SIZE := Vector2i(3840, 1050)
+## The player's window, for what the detail column shows without scrolling.
+const PLAYER_HEIGHT_SIZE := Vector2i(3840, 1050)
 const STRESS_TRIBES := 8
 const STRESS_TRIBE_BANDS := 10
 const STRESS_LONE_BANDS := 22
@@ -213,6 +215,7 @@ func run(harness) -> void:
 
 	await _rules()
 	await _band_block()
+	await _band_military()
 	await _tribe_and_city()
 	await _picker()
 	await _headers()
@@ -273,17 +276,148 @@ func _band_block() -> void:
 	await _settle_twice()
 	var text := _block_texts()
 	h._assert_hud("the block names the leader (%s)" % text, text.contains("Sela") and text.contains("Chief · Civic Leader"))
-	h._assert_hud("...with its Replace button and reach line", text.contains("Replace…") and text.contains("45"))
+	h._assert_hud("...with its reach line and no Replace on the row", not text.contains("Replace…") and text.contains("45")
+		and _by_meta(_panel, V.DOOR_META, 3) != null)
 	var banks := _all_meta(_panel, V.BANK_META)
 	h._assert_hud("...and the NEXT LEADER bar reads 6 of 20",
 		not banks.is_empty() and _texts(banks[0]).contains("NEXT LEADER") and _texts(banks[0]).contains("6 of 20"))
 	h._assert_hud("...keyed by source", not banks.is_empty() and _texts(banks[0]).contains("builds 4 · splits 2"))
 	await h._save("leaders_band_block")
+	await _band_leader_details()
 	h._hud._bandpanel.render_band(_band_row(roster, BARE))
 	await _settle_twice()
 	h._assert_hud("a band with no leader keeps its progress bar and no button",
 		_all_meta(_panel, V.BLOCK_BUTTON_META).is_empty() and _all_meta(_panel, V.BANK_META).is_empty())
 	await h._save("leaders_band_none")
+
+## The bank row of one leader kind on screen, `null` when it draws none.
+func _kind_row(key: String) -> Control:
+	return _by_meta(_panel, V.BANK_KIND_META, key) as Control
+
+## What the pointer resting on `target` would be told: the engine's own hovered control, then up the tree as a
+## tooltip is looked up.
+func _hover_tip(target: Control) -> String:
+	var above := target.get_parent()
+	while above != null and not above is ScrollContainer:
+		above = above.get_parent()
+	if above != null:
+		(above as ScrollContainer).ensure_control_visible(target)
+		await h._settle()
+	var motion := InputEventMouseMotion.new()
+	motion.position = target.get_global_rect().get_center()
+	motion.global_position = motion.position
+	h.get_viewport().push_input(motion, true)
+	var control: Control = h.get_viewport().gui_get_hovered_control()
+	while control != null:
+		if control.get_tooltip() != "":
+			return control.get_tooltip()
+		if control.mouse_filter == Control.MOUSE_FILTER_STOP:
+			return ""
+		control = control.get_parent() as Control
+	return ""
+
+## The Band tab's bank by kind: no Military row until the band has earned toward one, then Civic over Military.
+func _band_military() -> void:
+	var roster := _roster()
+	_publish(_leaders(), roster)
+	h._hud._bandpanel.render_band(_band_row(roster, STILL))
+	await _settle_twice()
+	h._assert_hud("military: no row at a price of 0", _kind_row(V.SPECIALTY_CIVIC) != null
+		and _kind_row(V.SPECIALTY_MILITARY) == null)
+	for band in roster:
+		band["military_practice"] = 5.0
+		band["military_threshold"] = 10.0
+	_publish(_leaders(), roster)
+	h._hud._bandpanel.render_band(_band_row(roster, STILL))
+	await _settle_twice()
+	var civic := _kind_row(V.SPECIALTY_CIVIC)
+	var military := _kind_row(V.SPECIALTY_MILITARY)
+	h._assert_hud("military: the row reads 5 of 10 under Civic",
+		civic != null and military != null and _texts(military) == "Military | 5 of 10"
+		and _texts(civic).contains("Civic | 6 of 20")
+		and military.get_global_rect().position.y >= civic.get_global_rect().end.y)
+	await h._save("leaders_band_military")
+	h._assert_hud("military: each row hovers to what earns it",
+		military != null and await _hover_tip(military) == V.BANK_TIP_MILITARY
+		and await _hover_tip(civic) == V.BANK_TIP_BAND)
+	h._hud._bandpanel.render_band(_band_row(roster, BARE))
+	await _settle_twice()
+	h._assert_hud("military: a band with no leader draws the row under its progress bar",
+		_kind_row(V.SPECIALTY_MILITARY) != null and _kind_row(V.SPECIALTY_CIVIC) == null
+		and _all_meta(_panel, V.BLOCK_BUTTON_META).is_empty())
+	await h._save("leaders_band_none_military")
+	h._hud._bandpanel.render_tribe(TRIBE_ID)
+	await _settle_twice()
+	h._assert_hud("military: a tribe page counts Civic only", _kind_row(V.SPECIALTY_CIVIC) != null
+		and _kind_row(V.SPECIALTY_MILITARY) == null)
+
+func _door(root: Node, leader_id: int) -> Button:
+	return _by_meta(root, V.DOOR_META, leader_id) as Button
+
+func _sheet_button(meta: String) -> Button:
+	var found := _all_meta(_sheet(), meta)
+	return found[0] if not found.is_empty() else null
+
+## The Band tab's leader opens their details; Replace… there reaches the picker.
+func _band_leader_details() -> void:
+	var door := _door(_panel, 3)
+	h._assert_hud("details: the band's leader is one button that says who it opens",
+		door != null and door.tooltip_text.begins_with("Open Sela")
+		and door.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND)
+	_press(door)
+	await _settle_twice()
+	var text := _texts(_sheet())
+	h._assert_hud("details: a band leader (%s)" % text, _sheet().is_open() and _sheet().mode() == LeaderSheet.MODE_DETAILS
+		and text.contains("Sela") and text.contains("Civic Leader · experience 18") and text.contains("Leads Stillmere band")
+		and text.contains("From Stillmere band · at home"))
+	h._assert_hud("details: ...with Replace… alone, and the card inside the window",
+		_sheet_button(V.DETAILS_REPLACE_META) != null and _sheet_button(V.DETAILS_POOL_META) == null
+		and _sheet_button(V.DETAILS_ASSIGN_META) == null and _sheet_inside_window())
+	await h._save("leaders_details_band")
+	_press(_sheet_button(V.DETAILS_REPLACE_META))
+	await _settle_twice()
+	h._assert_hud("details: Replace… reaches the picker", _sheet().mode() == LeaderSheet.MODE_PICK
+		and _texts(_sheet()).contains("Who leads Stillmere band?"))
+	_sheet().close()
+
+## A pool leader opens from the Leaders tab and is assigned from there.
+func _pool_leader_details() -> void:
+	_press(_door(_panel, 4))
+	await _settle_twice()
+	h._assert_hud("details: a pool leader is offered Assign…", _texts(_sheet()).contains("In the pool")
+		and _sheet_button(V.DETAILS_ASSIGN_META) != null and _sheet_button(V.DETAILS_REPLACE_META) == null)
+	await h._save("leaders_details_pool")
+	_press(_sheet_button(V.DETAILS_ASSIGN_META))
+	await _settle_twice()
+	h._assert_hud("details: ...which opens where they should lead",
+		_texts(_sheet()).contains("Where should Ivo lead?"))
+	_sheet().close()
+
+## A Squad's leader: their own figure, Send to the pool with the command it always sent, and Esc.
+func _unit_leader_details(squad: int) -> void:
+	var detail := _oob().view_node().detail()
+	h._assert_hud("details: the unit row carries no Replace or pool button, only the door",
+		not _texts(detail).contains("Replace…") and not _texts(detail).contains(V.SEND_TO_POOL)
+		and _door(detail, 1) != null)
+	_press(_door(detail, 1))
+	await _settle_twice()
+	var text := _texts(_sheet())
+	h._assert_hud("details: a unit leader (%s)" % text, text.contains("Leads Squad") or text.contains("Leads 2nd Squad"))
+	h._assert_hud("details: ...with their own figure and both buttons", text.contains("Help in battle +12%")
+		and _sheet_button(V.DETAILS_REPLACE_META) != null and _sheet_button(V.DETAILS_POOL_META) != null)
+	await h._save("leaders_details_unit")
+	var before := _orders.size()
+	_press(_sheet_button(V.DETAILS_POOL_META))
+	await h._settle()
+	h._assert_hud("details: Send to the pool sends the pool command and closes", _orders.size() == before + 1
+		and Main_line(_orders[-1]) == "assign_leader 0 1 pool" and not _sheet().is_open())
+	_press(_door(_oob().view_node().detail(), 1))
+	await _settle_twice()
+	var claimed := MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, false, false, false,
+		h._hud.is_leader_sheet_open())
+	h._hud.close_leader_sheet()
+	h._assert_hud("details: Esc is claimed by the sheet and leaves the order of battle open",
+		claimed == MAIN_SCRIPT.ESC_LEADER_SHEET and not _sheet().is_open() and _oob().is_open() and squad > 0)
 
 func _tribe_and_city() -> void:
 	_publish(_leaders(true), _roster(true))
@@ -303,8 +437,9 @@ func _tribe_and_city() -> void:
 	h._hud._bandpanel.render_tribe(TRIBE_ID)
 	await _settle_twice()
 	text = _block_texts()
-	h._assert_hud("settled: title and Replace (%s)" % text,
-		text.contains("Hale") and text.contains("Paramount chief · Civic Leader") and text.contains("Replace…"))
+	h._assert_hud("settled: title, and the leader opens (%s)" % text,
+		text.contains("Hale") and text.contains("Paramount chief · Civic Leader")
+		and not text.contains("Replace…") and _by_meta(_panel, V.DOOR_META, 2) != null)
 	await h._save("leaders_tribe_settled")
 	h._hud._bandpanel.render_city(CITY_ID)
 	await _settle_twice()
@@ -519,6 +654,7 @@ func _leaders_tab() -> void:
 		(_by_meta(_panel, V.TAB_BUTTON_META, 4) as Button).text == "Assign"
 		and (_by_meta(_panel, V.TAB_BUTTON_META, 3) as Button).text == "Move")
 	await h._save("leaders_tab_left")
+	await _pool_leader_details()
 	var field: LineEdit = _all_meta(_panel, V.SEARCH_META)[0]
 	field.grab_focus()
 	field.text = "still"
@@ -906,11 +1042,23 @@ func _guard_frames() -> void:
 	h._assert_hud("army: a led Squad shows its leader, percent and helper", _texts(_oob().view_node().detail())
 		.contains("Harn Oakfist") and _find_named(V.HELPERS_NAME) != null and _find_named("LeaderCard") == null)
 	await h._save("leaders_army_squad")
+	await _squad_help(world[0], squads[1])
+	_assert_groups("a Squad")
+	h._assert_hud("groups: help is inside Leadership, Station… and Show on the map inside Location",
+		_inside(V.BLOCK_NAME, V.HELPERS_NAME) and _inside(V.HQ_BLOCK_NAME, HudArmyVocab.STATION_BUTTON_NAME)
+		and _inside(V.HQ_BLOCK_NAME, V.SWAP_NAME))
+	_assert_place("Stationed at Pinewold")
+	await _empty_squad(world, squads[1])
+	await _unit_leader_details(squads[1])
 	_oob().select_unit(platoon)
 	await _settle_twice()
 	h._assert_hud("army: a headquarters with no leader says so and names no range",
 		_texts(_oob().view_node().detail()).contains(V.HQ_NO_LEADER_SUB) and _find_named(V.RANGE_NAME) == null)
 	await h._save("leaders_army_headquarters_empty")
+	_assert_groups("a headquarters")
+	h._assert_hud("groups: its count at headquarters is with the soldiers, its units below with its leadership",
+		_inside(V.SOLDIERS_CARD_NAME, "SoldierSub") and _inside(V.BLOCK_NAME, V.UNITS_BELOW_NAME))
+	_assert_place("Headquarters at Pinewold")
 	_controller().open_picker(LeaderRules.unit_key(platoon))
 	await _settle_twice()
 	h._assert_hud("picker: a unit opens with nobody chosen", _sheet().is_open() and _sheet_apply().disabled)
@@ -931,6 +1079,116 @@ func _guard_frames() -> void:
 	await h._save("leaders_army_assign")
 	_sheet().close()
 
+## The named groups of the column, top to bottom.
+func _assert_groups(what: String) -> void:
+	var tops: Array = []
+	for node_name in [V.BLOCK_NAME, V.SOLDIERS_CARD_NAME, V.HQ_BLOCK_NAME]:
+		var group := _find_named(node_name) as Control
+		tops.append(group.global_position.y if group != null else -INF)
+	var tabs := _find_named("UnitTabs") as Control
+	h._assert_hud("groups: %s reads Leadership, Soldiers, Location, then the tabs (%s)" % [what, str(tops)],
+		tops[0] > -INF and tops[1] > tops[0] and tops[2] > tops[1] and tabs != null and tabs.global_position.y > tops[2])
+
+func _inside(group: String, node_name: String) -> bool:
+	var found := _find_named(node_name)
+	return found != null and _find_named(group).is_ancestor_of(found)
+
+## The place is one line, and no status line says it again.
+func _assert_place(words: String) -> void:
+	var line := _find_named(HudArmyVocab.STATION_AT_NAME) as Label
+	h._assert_hud("groups: the place is named once (%s)" % (line.text if line != null else "none"),
+		line != null and line.text == words and _find_named(HudArmyVocab.STATUS_NAME) == null)
+
+func _empty_squad(world: Array, squad: int) -> void:
+	var units: Array = (world[0] as Array).duplicate(true)
+	var unit: Dictionary = ArmyTree.index(units)[squad]
+	unit["warriors"] = 0
+	unit["soldiers_want"] = 6
+	await _publish_army(units, world[1])
+	h._assert_hud("groups: an empty Squad's fill bar is with its soldiers",
+		_inside(V.SOLDIERS_CARD_NAME, HudArmyVocab.FILL_BAR_NAME))
+	await h._save("leaders_army_squad_empty")
+	await _publish_army(world[0], world[1])
+
+## The marching Platoon: its status is its place.
+func _marching(units: Array) -> void:
+	_oob().select_unit(int(Lead.ids_at(units, 1)[1]))
+	await _settle_twice()
+	var bound := _find_named(HudArmyVocab.STATION_AT_NAME) as Label
+	h._assert_hud("groups: a marching unit's Location says where it is bound and who is out (%s)"
+		% (bound.text if bound != null else "none"), bound != null and bound.text == "Marching on Cinderford"
+		and _inside(V.HQ_BLOCK_NAME, HudArmyVocab.STATUS_NAME)
+		and _inside(V.HQ_BLOCK_NAME, UnitDetailView.SUPPLY_ROW_NAME) and _find_named("StatusLine") == null)
+	await h._save("leaders_army_marching")
+
+## At the player's window height: the Leadership card of the headquarters with the most units below, and whether
+## Soldiers is still on screen under it.
+func _column_at_player_height(units: Array) -> void:
+	var most := 0
+	var most_units := -1
+	for unit in units:
+		var below := ArmyTree.children_of(units, int(unit["id"])).size()
+		if ArmyLeadership.has_hq(unit) and int(unit["leader_id"]) != 0 and below > most_units:
+			most = int(unit["id"])
+			most_units = below
+	h._canvas_size = PLAYER_HEIGHT_SIZE
+	await h._ensure_canvas()
+	_oob().select_unit(most)
+	await _settle_twice()
+	var leadership := _find_named(V.BLOCK_NAME) as Control
+	var soldiers := _find_named(V.SOLDIERS_CARD_NAME) as Control
+	var scroll := _oob().view_node().find_child("DetailScroll", true, false) as ScrollContainer
+	scroll.scroll_vertical = 0
+	await _settle_twice()
+	print("leaders: %d units below, Leadership %d px, Soldiers ends %d, column ends %d, window %s" % [most_units,
+		int(leadership.size.y), int(soldiers.get_global_rect().end.y), int(scroll.get_global_rect().end.y),
+		str(h.get_window().size)])
+	await h._save("leaders_army_headquarters_1050")
+	h._canvas_size = h.PREVIEW_CANVAS_SIZE
+	await h._ensure_canvas()
+	await _settle_twice()
+
+## The help block of a Squad under its own leader.
+func _squad_help(units: Array, squad: int) -> void:
+	var help := _find_named(V.HELPERS_NAME) as Control
+	var percent := V.PERCENT_FORMAT % roundi(float(ArmyTree.index(units)[squad]["help_percent"]))
+	h._assert_hud("help: titled, with its figure (%s)" % _texts(help),
+		_texts(help).begins_with("HELP IN BATTLE | %s" % percent))
+	var row := help.find_child("Helper_%d" % squad, false, false) as Control
+	var name := String(_army_leaders[0]["name"])
+	h._assert_hud("help: the own leader's row is name over what they lead",
+		row != null and _texts(row) == "%s | Leads this Squad | %s" % [name, percent])
+	h._assert_hud("details: the door leaves the leader's name at its own size",
+		(_find_named("LeaderName") as Label).get_theme_font_size("font_size") == HudBattleVocab.CARD_ROW_FONT_SIZE)
+	h._assert_hud("help: no bar in a helper row", row.find_children("*", "ColorRect", true, false).is_empty())
+	h._assert_hud("help: the row and the title hover",
+		await _hover_tip(row) == "Grows as %s gains experience" % name
+		and await _hover_tip(help.get_child(0)) == V.HELP_TIP_FORMAT % "Squad")
+	h._assert_hud("help: the unit counts toward a Military Leader",
+		_texts(_oob().view_node().detail()).contains("NEXT MILITARY LEADER"))
+
+## A Squad helped from a headquarters stationed away, too far for the full help.
+func _other_help(units: Array) -> void:
+	var squads := Lead.ids_at(units, 0)
+	var far: int = squads[squads.size() - 1]
+	var battalion: int = Lead.ids_at(units, 3)[0]
+	_oob().select_unit(far)
+	await _settle_twice()
+	var help := _find_named(V.HELPERS_NAME) as Control
+	var row := help.find_child("Helper_%d" % battalion, false, false) as Control
+	var title := row.find_child("HelperTitle", true, false) as Label
+	var sub := row.find_child("HelperSub", true, false) as Label
+	h._assert_hud("help: another unit's row says who, how far and what they lead (%s / %s)" % [title.text, sub.text],
+		title.text.contains(" hexes away") and title.text.ends_with(V.HELPER_OUT)
+		and title.get_theme_color("font_color") == HudStyle.WARN
+		and sub.text == "Leads %s" % _unit_name(battalion))
+	await h._save("leaders_army_squad_helpers")
+	var tip := await _hover_tip(row)
+	h._assert_hud("help: its hover states the headquarters' range (%s)" % tip,
+		tip.contains("Full within 9 hexes of their headquarters, less further out."))
+	_oob().select_unit(battalion)
+	await _settle_twice()
+
 func Main_line(payload: Dictionary) -> String:
 	if payload.has(HudArmyVocab.VERB_KEY):
 		return String(MAIN_SCRIPT.format_unit_order(payload).get("line", ""))
@@ -947,6 +1205,16 @@ func _city_frames() -> void:
 	h._assert_hud("army: a led headquarters shows its range and the split of its Squads",
 		_find_named(V.RANGE_NAME) != null and _texts(_oob().view_node().detail()).contains("too far"))
 	await h._save("leaders_army_city")
+	var range_block := _find_named(V.RANGE_NAME) as Control
+	h._assert_hud("range: titled, with its figure", _texts(range_block).begins_with("COMMAND RANGE | 9 hexes"))
+	h._assert_hud("range: the title and the split bar hover to what it means",
+		await _hover_tip(range_block.get_child(0)) == V.RANGE_TIP
+		and await _hover_tip(range_block.find_child("RangeSplit", false, false)) == V.RANGE_TIP)
+	await _other_help(units)
+	h._assert_hud("groups: the range and the units below are inside Leadership",
+		_inside(V.BLOCK_NAME, V.RANGE_NAME) and _inside(V.BLOCK_NAME, V.UNITS_BELOW_NAME))
+	await _marching(units)
+	await _column_at_player_height(units)
 	_oob().step_problem(1)
 	await _settle_twice()
 	await h._save("leaders_army_problem")

@@ -1101,7 +1101,7 @@ func _connections_source(band_id: int) -> Array:
 
 
 ## **THE LEADER, THEN THE NEXT ONE** (#956): a band with a leader draws `LeaderController`'s block and NEXT LEADER
-## bar; a band with none (or a foreign one) keeps `_build_leader_block`'s own.
+## bars; a band with none (or a foreign one) keeps `_build_leader_block`'s own, plus its Military row once priced.
 func _leader_blocks(band: Dictionary) -> Array[Control]:
     var out: Array[Control] = []
     if _leaders != null:
@@ -1116,6 +1116,12 @@ func _leader_blocks(band: Dictionary) -> Array[Control]:
         var block := _build_leader_block(band)
         if block != null:
             out.append(block)
+        # A band with no leader still banks toward a Military Leader, and a foreign band banks nothing here.
+        var military := LeaderBlock.build_kinds([LeaderBlock.military_kind(band)], "")
+        if military != null:
+            if block != null:
+                FlowColumns.keep_with_next(block)
+            out.append(military)
     else:
         FlowColumns.keep_with_next(out[0])
     return out

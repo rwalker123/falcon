@@ -1521,6 +1521,8 @@ pub(crate) struct PopulationStateInputs<'a> {
     pub(crate) leadership: Option<&'a crate::leadership::BandLeadership>,
     /// The price of this band's next leader (`leadership::leader_threshold`).
     pub(crate) leadership_threshold: f32,
+    /// The price of this band's next Military Leader; `0` with no military record.
+    pub(crate) military_threshold: f32,
     /// The band's progress toward a tribe (`crate::tribe`); `None` for a foreign or detached row and
     /// for a hand-built fixture, which publish the defaults.
     pub(crate) tribe: Option<TribeProgress>,
@@ -2167,6 +2169,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         band_name,
         leadership,
         leadership_threshold,
+        military_threshold,
         tribe,
         tribe_membership,
         city,
@@ -3948,6 +3951,8 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             .map_or(0, |t| t.acting_turns_left),
         tribe_leadership_practice: tribe_membership.as_ref().map_or(0.0, |t| t.practice),
         tribe_leadership_threshold: tribe_membership.as_ref().map_or(0.0, |t| t.threshold),
+        military_practice: leadership.map_or(0.0, |l| l.military_practice as f32),
+        military_threshold,
         tribe_member_bands: tribe_membership
             .as_ref()
             .map(|t| t.member_bands.clone())
@@ -4702,6 +4707,7 @@ mod tests {
             band_name: None,
             leadership: None,
             leadership_threshold: 0.0,
+            military_threshold: 0.0,
             tribe: None,
             tribe_membership: None,
             city: None,

@@ -148,8 +148,8 @@ func _view(oob) -> void:
 ## The detail column: the row for a container, then for a walking Squad.
 func _detail(oob) -> void:
 	var view: OrderOfBattleView = oob.view_node()
-	h._assert_hud("stations: a container's Stationed at row reads `2 bands` with a Station… button",
-		_label_in(view, HudArmyVocab.STATION_AT_NAME) == "2 bands" and view.find_child(HudArmyVocab.STATION_BUTTON_NAME, true, false) != null)
+	h._assert_hud("stations: a container's Stationed at line reads `Stationed at 2 bands` with a Station… button",
+		_label_in(view, HudArmyVocab.STATION_AT_NAME) == "Stationed at 2 bands" and view.find_child(HudArmyVocab.STATION_BUTTON_NAME, true, false) != null)
 	oob.select_unit(PLATOON_TWO)
 	await h._settle()
 	view = oob.view_node()
@@ -159,7 +159,7 @@ func _detail(oob) -> void:
 	await h._settle()
 	view = oob.view_node()
 	h._assert_hud("stations: a walking Squad stays where it stands until it arrives (got '%s')" % _label_in(view, HudArmyVocab.STATION_AT_NAME),
-		_label_in(view, HudArmyVocab.STATION_AT_NAME) == "Rushford")
+		_label_in(view, HudArmyVocab.STATION_AT_NAME) == "Stationed at Rushford")
 	var line := _label_in(view, HudArmyVocab.STATION_WALK_LINE_NAME)
 	h._assert_hud("stations: and its amber line names the band and the turns (got '%s')" % line,
 		line == "Walking to Duskmere · 1 turn")

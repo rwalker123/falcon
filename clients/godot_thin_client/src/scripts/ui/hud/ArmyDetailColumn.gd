@@ -77,32 +77,31 @@ func build(model: Dictionary) -> void:
 			station_requested.emit()
 		else:
 			leadership_action.emit(action, id)
+	# One group per question: who leads, the soldiers, where it is. A unit with no leader's post (the root, a war
+	# party) has no groups to tell apart, so its soldiers and status stand untitled.
 	if led:
-		add_child(ArmyLeaderCards.leader_block(ctx, act))
-		add_child(ArmyLeaderCards.place_block(ctx, act))
-	add_child(_build_soldiers_block())
-	if led:
-		add_child(ArmyLeaderCards.foot_row(ctx, act))
-		var fill := ArmyLeaderCards.fill_button(ctx, act)
-		if fill != null:
-			add_child(fill)
-	# The map's card stops at the leadership: orders and equipment live in the order of battle.
+		add_child(ArmyLeaderCards.leadership_card(ctx, act))
+		var soldiers := ArmyLeaderCards.card(HudLeaderVocab.SOLDIERS_CARD_NAME, HudLeaderVocab.CAP_SOLDIERS)
+		ArmyLeaderCards.body(soldiers).add_child(_build_soldiers_block(true))
+		add_child(soldiers)
+		add_child(ArmyLeaderCards.location_card(ctx, act))
+	else:
+		add_child(_build_soldiers_block(false))
+		if ArmyReport.status_text(_units, _unit, model.get("bands", {})) != "":
+			add_child(ArmyLeaderCards.status_label(_units, _unit, model.get("bands", {})))
+	# The map's card stops at the groups: orders and equipment live in the order of battle.
 	if bool(model.get("on_map", false)):
 		return
 	var tab := String(model.get("tab", HudArmyVocab.TAB_ORDERS))
 	add_child(_build_tabs(tab))
 	var body := UnitDetailView.new()
 	body.build({"units": _units, "unit": _unit, "tab": tab, "item_names": model.get("item_names", {}),
-		"battle": model.get("battle", {}), "turn": _turn()})
+		"battle": model.get("battle", {}), "turn": _turn(), "placed": led})
 	body.battle_order_requested.connect(func(id: int, key: String, fields: Dictionary) -> void:
 		battle_order_requested.emit(id, key, fields))
 	body.command_requested.connect(func(payload: Dictionary) -> void: command_requested.emit(payload))
 	body.battle_requested.connect(func(unit_id: int) -> void: battle_requested.emit(unit_id))
 	add_child(body)
-	if led:
-		var below := ArmyLeaderCards.reports(ctx, act)
-		if below != null:
-			add_child(below)
 
 func _turn() -> int:
 	return int(_model.get("turn", 0))
@@ -162,11 +161,6 @@ func _build_header() -> Control:
 	sub.clip_text = true
 	sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	column.add_child(sub)
-	# An empty unit shows its fill bar under the name (the readiness gauge below is dropped while nobody stands).
-	if SoldierFillBar.is_empty_unit(_unit):
-		var fill := SoldierFillBar.build(_unit)
-		if fill != null:
-			column.add_child(fill)
 	if HudArmyVocab.shows_troops(_unit, _turn()):
 		var words := HudCampStoryVocab.troop_status(_unit, _turn())
 		if words != "":
@@ -240,11 +234,17 @@ func _menu_item(node_name: String, text: String, variant: String) -> Button:
 
 # ---- the soldiers row and the tabs ---------------------------------------------------------------------------------
 
-## The soldiers row, and under it the levy note while a Squad at home stands short of its want.
-func _build_soldiers_block() -> Control:
+## Everything about the soldiers: the row, then the fill bar of an empty unit, the replaced line or readiness, the
+## levy note while a Squad at home stands short of its want, and the count at headquarters.
+func _build_soldiers_block(titled: bool) -> Control:
 	var block := VBoxContainer.new()
 	block.add_theme_constant_override("separation", 0)
-	block.add_child(_build_soldiers_row())
+	block.add_child(_build_soldiers_row(titled))
+	# The fill bar stands where the readiness gauge does, which is dropped while nobody stands.
+	if SoldierFillBar.is_empty_unit(_unit):
+		var fill := SoldierFillBar.build(_unit)
+		if fill != null:
+			block.add_child(fill)
 	var replaced := HudCampStoryVocab.replaced(_unit, _turn()) if ArmyTree.holds_soldiers(_unit) else 0
 	if replaced > 0:
 		var refilled := _label(HudArmyVocab.SOLDIERS_REPLACED_FORMAT % replaced, HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
@@ -259,6 +259,9 @@ func _build_soldiers_block() -> Control:
 		note.name = HudArmyVocab.SOLDIERS_LEVY_NOTE_NAME
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		block.add_child(note)
+	var at_hq := ArmyLeaderCards.at_headquarters_line(_units, _unit)
+	if at_hq != null:
+		block.add_child(at_hq)
 	return block
 
 ## The unit's Readiness: the gauge and word, "N wounded" / "Tired" as reasons, and the two warnings that sit beside them without
@@ -271,7 +274,6 @@ func _build_readiness() -> Control:
 		warnings.append({"text": HudArmyVocab.READINESS_CHIP_NEAR_BREAKING,
 			"tip": HudArmyVocab.near_breaking_tip()})
 	var block := ReadinessBlock.build({
-		"trailing": _build_status(),
 		"known": true,
 		"readiness": float(_unit.get(HudArmyVocab.UNIT_READINESS_KEY, 1.0)),
 		"tier": HudArmyVocab.unit_readiness_tier(_unit),
@@ -284,20 +286,9 @@ func _build_readiness() -> Control:
 	block.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return block
 
-## The unit's status (`At Ashby`, `Marching on Ashby · 3 turns`), handed to the readiness block's gauge line so it sits at
-## the right end of THAT line while the chips wrap under it. Off the soldiers row: a long one beside a big strength
-## figure overflowed the 380px column.
-func _build_status() -> Label:
-	var status := _label(ArmyReport.status_text(_units, _unit, _model.get("bands", {})), HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
-	status.name = HudArmyVocab.STATUS_NAME
-	status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	if HudArmyVocab.is_away(_unit):
-		status.add_theme_color_override("font_color", HudStyle.WARN if ArmyReport.is_out_of_supply(_unit) else HudStyle.READY)
-		HudWidgets.set_label_tooltip(status, HudArmyVocab.status_line(_unit))
-	return status
-
-## `10 of 28 soldiers  − +` on a Squad (the count alone above it). The status moved to the readiness line: a long one beside a big strength figure overflowed the column.
-func _build_soldiers_row() -> Control:
+## `10 of 28  − +` on a Squad (the count alone above it); the word `soldiers` follows the count only where no card
+## title says it.
+func _build_soldiers_row(titled: bool) -> Control:
 	var row := HBoxContainer.new()
 	row.name = HudArmyVocab.SOLDIERS_ROW_NAME
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -314,9 +305,10 @@ func _build_soldiers_row() -> Control:
 	count.name = HudArmyVocab.SOLDIERS_COUNT_NAME
 	count.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(count)
-	var caption := _label(HudArmyVocab.SOLDIERS_CAPTION, HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
-	caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(caption)
+	if not titled:
+		var caption := _label(HudArmyVocab.SOLDIERS_CAPTION, HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
+		caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(caption)
 	var strength := _label(HudArmyVocab.STRENGTH_BESIDE_FORMAT % HudArmyVocab.grouped(
 		int(_unit.get(HudArmyVocab.UNIT_STRENGTH_ON_ROLL_KEY, 0))), HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
 	strength.name = HudArmyVocab.STRENGTH_NAME

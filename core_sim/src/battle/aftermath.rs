@@ -410,7 +410,7 @@ fn bank_to_band(world: &mut World, band: BandId, faction: FactionId, points: f64
         return;
     };
     leadership.military_practice += points;
-    let price = leader_threshold(&config, leadership.military_leaders_earned);
+    let price = leadership.military_threshold(&config);
     if leadership.military_practice < price {
         world.entity_mut(entity).insert(leadership);
         return;

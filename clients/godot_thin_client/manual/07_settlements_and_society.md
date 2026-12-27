@@ -34,11 +34,11 @@ A leader can run only so many people well; the panel shows the reach (for exampl
 
 ## The pool
 
-A led band keeps earning. **Next leader** under the leader on the Band tab shows the progress, and each one costs more than the last. A new leader joins your **pool**: your people's leaders who are waiting for a post. Tribes and cities earn leaders the same way, from the works they order. Military Leaders, who come from fighting (see **War**), share this one pool.
+A led band keeps earning. **Next leader** under the leader on the Band tab shows the progress: a **Civic** bar, and a **Military** bar once the band’s militia or war parties have fought. Each leader costs more than the last. A new leader joins your **pool**: your people's leaders who are waiting for a post. Tribes and cities earn leaders the same way, from the works they order. Military Leaders, who come from fighting (see **War**), share this one pool.
 
 ## Choosing and moving leaders
 
-- **Replace…** beside a leader, or **Choose…** on an empty post, on the Band, Tribe or City tab, opens **Who leads …?** Pick anyone: a leader from the pool, or one already leading somewhere else.
+- Click a leader, on the Band, Tribe or City tab or the Leaders list, to open them: their experience, what they lead and where they came from. **Replace…** there, or **Choose…** on an empty post, opens **Who leads …?** Pick anyone: a leader from the pool, or one already leading somewhere else.
 - The **Leaders** tab on the Faction page lists everyone. **Assign** or **Move** opens **Where should … lead?**, with the places that need a leader and where they would help most.
 - When your pick leaves a band, you choose who takes it over. With the pool empty, **someone new** steps up, very inexperienced.
 - A band can be given a leader once it has earned its first.

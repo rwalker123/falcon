@@ -1,8 +1,8 @@
 class_name LeaderSheet
 extends Control
 
-## **THE LEADER SHEET** (#956, `.claude/rules/client/leaders.md`): one modal card over a scrim in four modes -
-## the picker ("Who leads X?"), the assign panel ("Where should X lead?"), an army's "Fill empty posts" and a
+## **THE LEADER SHEET** (#956, `.claude/rules/client/leaders.md`): one modal card over a scrim in five modes -
+## one leader's details (`LeaderDetails` builds them), the picker ("Who leads X?"), the assign panel ("Where should X lead?"), an army's "Fill empty posts" and a
 ## headquarters' "Where should X stand?" - with one fill strip and footer. Built once per open (so the search field keeps focus); the list, strip and footer are rebuilt
 ## on every choice and every snapshot, the list's scroll kept. The rules are `LeaderRules`', the words
 ## `HudLeaderVocab`'s. It sends nothing: it emits `apply_requested` and closes; the next snapshot is truth.
@@ -17,6 +17,7 @@ const MODE_PICK := "pick"
 const MODE_ASSIGN := "assign"
 const MODE_FILL := "fill"
 const MODE_STATION := "station"
+const MODE_DETAILS := "details"
 const FILTER_LEVEL_PREFIX := "level:"
 const CHOICE_BAND := "band"
 const CHOICE_WITH := "with"
@@ -94,7 +95,7 @@ func set_world(faction: int, leaders: Array, places: Array, units: Array = []) -
 	match _mode:
 		MODE_PICK:
 			gone = not _by_key.has(_place_key)
-		MODE_ASSIGN:
+		MODE_ASSIGN, MODE_DETAILS:
 			gone = not _by_id.has(_leader_id)
 		_:
 			gone = not _by_key.has(LeaderRules.unit_key(_subject))
@@ -121,6 +122,14 @@ func open_assign(leader_id: int) -> void:
 	_target = ""
 	_query = ""
 	_open_groups = {}
+	_open()
+
+## One leader: who they are, what they lead, and what can be done about it.
+func open_details(leader_id: int) -> void:
+	if not _by_id.has(leader_id):
+		return
+	_mode = MODE_DETAILS
+	_leader_id = leader_id
 	_open()
 
 func set_range_query(range_view: Callable) -> void:
@@ -246,6 +255,9 @@ func _build_chrome() -> void:
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# The details card is as tall as what it says.
+	if _mode == MODE_DETAILS:
+		_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	column.add_child(_scroll)
 	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -254,6 +266,9 @@ func _build_chrome() -> void:
 	_scroll.get_v_scroll_bar().value_changed.connect(func(_v: float) -> void: _ask_visible())
 	_fill_box = VBoxContainer.new()
 	column.add_child(_fill_box)
+	# The details card has neither chips nor a fill strip, and an empty row still takes its separation.
+	_chips.visible = _mode != MODE_DETAILS
+	_fill_box.visible = _mode != MODE_DETAILS
 	_footer = HBoxContainer.new()
 	_footer.add_theme_constant_override("separation", V.GAP)
 	column.add_child(_footer)
@@ -262,6 +277,9 @@ func _build_chrome() -> void:
 ## The fixed size, capped to the window.
 func _fit_card() -> void:
 	if not is_instance_valid(_card):
+		return
+	if _mode == MODE_DETAILS:
+		_card.custom_minimum_size = Vector2(minf(V.DETAILS_SHEET_WIDTH, size.x - V.SHEET_MARGIN * 2.0), 0.0)
 		return
 	var height := V.PICK_SHEET_HEIGHT if _mode == MODE_PICK and not _is_unit_pick() else V.ASSIGN_SHEET_HEIGHT
 	_card.custom_minimum_size = Vector2(minf(V.SHEET_WIDTH, size.x - V.SHEET_MARGIN * 2.0),
@@ -279,7 +297,9 @@ func _render_head() -> void:
 	var words := VBoxContainer.new()
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.add_theme_constant_override("separation", V.TIGHT_GAP)
-	if _mode == MODE_FILL or _mode == MODE_STATION:
+	if _mode == MODE_DETAILS:
+		words.add_child(LeaderDetails.head(_by_id[_leader_id], _details_world()))
+	elif _mode == MODE_FILL or _mode == MODE_STATION:
 		var unit := _subject_unit()
 		var title := V.FILL_DIALOG_TITLE_FORMAT % unit.get(HudArmyVocab.UNIT_NAME_KEY, "")
 		var sub_text := V.FILL_DIALOG_SUB
@@ -342,7 +362,7 @@ func _now_line(place: Dictionary) -> String:
 func _render_chips() -> void:
 	_empty(_chips)
 	var entries: Array = []
-	if _mode == MODE_FILL:
+	if _mode == MODE_FILL or _mode == MODE_DETAILS:
 		return
 	if _mode == MODE_STATION:
 		var unit := _subject_unit()
@@ -381,6 +401,8 @@ func _render_list(keep_scroll: bool) -> void:
 	_empty(_list)
 	_asks = []
 	match _mode:
+		MODE_DETAILS:
+			_list.add_child(LeaderDetails.body(_by_id[_leader_id], _details_world()))
 		MODE_PICK:
 			_pick_list()
 		MODE_ASSIGN:
@@ -411,6 +433,37 @@ func _show_chosen_row() -> void:
 func _restore_scroll(offset: int) -> void:
 	if is_instance_valid(_scroll):
 		_scroll.scroll_vertical = offset
+
+# ---- one leader's details -----------------------------------------------------------------------------------------
+
+func _details_world() -> Dictionary:
+	return {"faction": _faction, "places": _places, "by_key": _by_key, "units": _units}
+
+func _details_footer() -> void:
+	var leader: Dictionary = _by_id[_leader_id]
+	var actions := LeaderDetails.actions(leader, _details_world())
+	var note := _label(String(actions["note"]), V.BODY_FONT_SIZE, HudStyle.WARN)
+	note.name = V.DETAILS_NOTE_NAME
+	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_footer.add_child(note)
+	var id := _leader_id
+	if bool(actions["pool"]):
+		var pool := _button(V.SEND_TO_POOL, "ghost", func() -> void:
+			apply_requested.emit(LeaderRules.pool_command(_faction, id))
+			close())
+		pool.set_meta(V.DETAILS_POOL_META, id)
+		_footer.add_child(pool)
+	if bool(actions["replace"]):
+		var key := LeaderRules.held_key(leader)
+		# Deferred: the picker rebuilds the card this button lives in.
+		var replace := _button(V.REPLACE_BUTTON, "primary", func() -> void: open_pick.call_deferred(key))
+		replace.set_meta(V.DETAILS_REPLACE_META, id)
+		_footer.add_child(replace)
+	if bool(actions["assign"]):
+		var assign := _button(V.ASSIGN_ELLIPSIS_BUTTON, "primary", func() -> void: open_assign.call_deferred(id))
+		assign.set_meta(V.DETAILS_ASSIGN_META, id)
+		_footer.add_child(assign)
 
 # ---- the picker's list ------------------------------------------------------------------------------------------
 
@@ -805,7 +858,7 @@ func _choices() -> Dictionary:
 
 func _render_fill() -> void:
 	_empty(_fill_box)
-	if _mode == MODE_FILL or _mode == MODE_STATION:
+	if _mode != MODE_PICK and _mode != MODE_ASSIGN:
 		return
 	var choices := _choices()
 	if choices.is_empty():
@@ -874,6 +927,9 @@ func _fill_chip(id: int, face: Control, title: String, sub: String, width: float
 
 func _render_footer() -> void:
 	_empty(_footer)
+	if _mode == MODE_DETAILS:
+		_details_footer()
+		return
 	var pair := _chosen() if _mode == MODE_PICK or _mode == MODE_ASSIGN else []
 	var result := _label(_footer_text(pair), V.BODY_FONT_SIZE, HudStyle.INK_DIM)
 	result.set_meta(V.RESULT_META, true)

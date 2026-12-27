@@ -1570,6 +1570,7 @@ mod tests {
             band_name: None,
             leadership: None,
             leadership_threshold: 0.0,
+            military_threshold: 0.0,
             tribe: None,
             tribe_membership: None,
             city: None,

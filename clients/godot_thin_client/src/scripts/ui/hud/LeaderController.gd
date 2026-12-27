@@ -117,6 +117,9 @@ func close_sheet() -> void:
 func open_picker(place_key: String) -> void:
 	sheet().open_pick(place_key)
 
+func open_details(leader_id: int) -> void:
+	sheet().open_details(leader_id)
+
 func open_assign(leader_id: int) -> void:
 	sheet().open_assign(leader_id)
 
@@ -125,10 +128,6 @@ func open_fill(unit_id: int) -> void:
 
 func open_station(unit_id: int, station: Dictionary) -> void:
 	sheet().open_station(unit_id, station)
-
-## Take a unit's leader out of the post.
-func send_to_pool(leader_id: int) -> void:
-	command_requested.emit(LeaderRules.pool_command(HudConst.PLAYER_FACTION_ID, leader_id))
 
 # ---- what the army's screens read ----------------------------------------------------------------------------------
 
@@ -185,13 +184,13 @@ func _view(place: Dictionary) -> Dictionary:
 	var is_band: bool = place["kind"] == V.TYPE_BAND
 	var council := int(band.get("leader_kind", 0)) == HudFormat.LEADER_KIND_ELDER_COUNCIL if is_band \
 		else int(band.get(V.KEY_TRIBE_LEADER_KIND, 0)) == HudFormat.TRIBE_LEADER_COUNCIL
-	return {"faction": int(band.get("faction", HudConst.PLAYER_FACTION_ID)),
+	return {"faction": int(band.get("faction", HudConst.PLAYER_FACTION_ID)), "leader_id": id,
 		"name": String(leader.get(V.KEY_NAME, "")), "title": place["title"], "kind": place["kind"],
 		"kind_word": String(leader.get(V.KEY_SPECIALTY_WORD, "")), "council": council,
 		"era": LeaderPortrait.ERA_CITY if int(place["city_id"]) != HudTribeVocab.NO_CITY else LeaderPortrait.ERA_EARLY,
 		"acting": bool(place["acting"]), "turns": int(place["turns"])}
 
-## The Band tab's block for a band that HAS a leader (with `lines`, the reach), plus its NEXT LEADER bar;
+## The Band tab's block for a band that HAS a leader (with `lines`, the reach), plus its NEXT LEADER bars;
 ## `[]` for a band with none, which keeps the chief-progress block the caller draws.
 func band_blocks(band: Dictionary, lines: Array, tooltip: String) -> Array[Control]:
 	var out: Array[Control] = []
@@ -202,9 +201,12 @@ func band_blocks(band: Dictionary, lines: Array, tooltip: String) -> Array[Contr
 	var view := _view(place)
 	if view.is_empty() or int(place["leader"]) == V.NO_LEADER:
 		return out
-	out.append(LeaderBlock.build(view, func() -> void: open_picker(key), lines, tooltip))
-	var bank := LeaderBlock.build_bank(float(place["practice"]), float(place["need"]),
-		LeaderBlock.band_sources(band), V.BANK_TIP_BAND)
+	out.append(LeaderBlock.build(view, func() -> void: open_picker(key),
+		func() -> void: open_details(int(place["leader"])), lines, tooltip))
+	var bank := LeaderBlock.build_kinds([
+		LeaderBlock.kind(V.SPECIALTY_CIVIC, float(place["practice"]), float(place["need"]),
+			LeaderBlock.band_sources(band), V.BANK_TIP_BAND),
+		LeaderBlock.military_kind(band)])
 	if bank != null:
 		out.append(bank)
 	return out
@@ -219,10 +221,11 @@ func government_blocks(tribe_id: int) -> Array[Control]:
 	var view := _view(place)
 	if view.is_empty():
 		return out
-	out.append(LeaderBlock.build(view, func() -> void: open_picker(key)))
+	out.append(LeaderBlock.build(view, func() -> void: open_picker(key),
+		func() -> void: open_details(int(place["leader"]))))
 	var practice := float(place["practice"])
-	var bank := LeaderBlock.build_bank(practice, float(place["need"]), LeaderBlock.tribe_sources(practice),
-		V.BANK_TIP_CITY if place["kind"] == V.TYPE_CITY else V.BANK_TIP_TRIBE)
+	var bank := LeaderBlock.build_kinds([LeaderBlock.kind(V.SPECIALTY_CIVIC, practice, float(place["need"]),
+		LeaderBlock.tribe_sources(practice), V.BANK_TIP_CITY if place["kind"] == V.TYPE_CITY else V.BANK_TIP_TRIBE)])
 	if bank != null:
 		out.append(bank)
 	return out
@@ -235,7 +238,7 @@ func tab_column() -> VBoxContainer:
 	var caret := _tab_field.caret_column if typing else 0
 	var built := LeaderTab.build({"faction": HudConst.PLAYER_FACTION_ID, "leaders": _leaders,
 		"places": _places, "filter": _tab_filter, "query": _tab_query, "highlight": _tab_highlight},
-		_on_tab_filter, _on_tab_query, open_assign)
+		_on_tab_filter, _on_tab_query, open_assign, open_details)
 	_tab_field = built["field"]
 	_tab_highlighted = built["highlighted"]
 	if typing:

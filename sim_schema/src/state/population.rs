@@ -2187,6 +2187,11 @@ pub struct PopulationCohortState {
     /// The price of the tribe's next leader. Appended last.
     #[serde(default)]
     pub tribe_leadership_threshold: f32,
+    /// Military points banked toward the band's next Military Leader. Appended last.
+    pub military_practice: f32,
+    /// That leader's price; `0` while the band has banked no military point and earned no Military
+    /// Leader, the real price once either is above `0`. Appended last.
+    pub military_threshold: f32,
 }
 
 /// **ONE GOOD AT ONE BAND, FORECAST** (`snapshot.fbs` `StoreRowState`) - a row of

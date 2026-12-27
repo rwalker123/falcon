@@ -175,8 +175,8 @@ func _on_leadership(action: String, id: int) -> void:
 	match action:
 		ArmyLeaderCards.ACT_CHOOSE:
 			_leadership.open_picker(LeaderRules.unit_key(id))
-		ArmyLeaderCards.ACT_POOL:
-			_leadership.send_to_pool(id)
+		ArmyLeaderCards.ACT_DETAILS:
+			_leadership.open_details(id)
 		ArmyLeaderCards.ACT_MOVE:
 			show_move(id)
 		ArmyLeaderCards.ACT_FILL:

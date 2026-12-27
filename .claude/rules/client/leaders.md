@@ -9,7 +9,8 @@ paths:
 
 The sim's half is `.claude/rules/core_sim/leadership.md`. The client reads the `leaders` section (the
 player's own people, the whole list re-sent when it changes) and the cohort's `leader_id`,
-`leaders_earned` and `tribe_leader_*` / `tribe_leadership_*` keys, and sends one command,
+`leaders_earned`, `military_practice` / `military_threshold` and `tribe_leader_*` /
+`tribe_leadership_*` keys, and sends one command,
 `assign_leader <faction> <leader> band=<id>|tribe=<id> [fill=<leader>]`
 (`Main.format_leader_command`). There is no optimistic write: the sheet closes and the next snapshot
 says where everyone is.
@@ -27,9 +28,11 @@ revision bumped whenever the rows move). Hex distance is the one geometry done h
   ARMY, not in the government tree.
 - **Field rule** (`ArmyLeadership.is_fixed`): a walking or fighting unit, or a marching one that has a
   leader or nobody marching on its hex, cannot be chosen for.
-- **The button** reads `Replace…` wherever somebody holds the post and `Choose…` on an empty one.
+- **Buttons on a row**: only `Choose…`, on an empty post or a stand-in. A held post's portrait and
+  words are one button (`LeaderBlock.door`, `Open <name>`) that opens the leader's details; `Replace…`
+  and `Send to the pool` live there.
 - **The fill strip** of a unit post defaults to **Nobody yet** (no `fill=`); a band post always fills.
-- **The sheet** has four modes: pick, assign, fill empty posts (one `assign_leader` per pair), and
+- **The sheet** has five modes: details, pick, assign, fill empty posts (one `assign_leader` per pair), and
   where a headquarters stands (station rows ask `command_range` only while on screen).
 - **The map card** (`ArmyMapController`) is the detail column without Orders and Equipment. It draws
   the selected headquarters' range and arms **Move…**, a verb pick with its own banner title; the
@@ -39,6 +42,52 @@ revision bumped whenever the rows move). Hex distance is the one geometry done h
   soldiers or camp guard it, amber when `hq_exposed`.
 - **A band's fill** (`LeaderRules.by_organising`) is in the sim's order: the most experience earned
   outside fighting first, so Military Leaders come last.
+
+## Leader details
+
+The sheet's details mode (`LeaderDetails`) is what every held post opens: the unit panel and map
+card, the Band / tribe / city block and a Leaders tab row's portrait and name. It shows the
+portrait and experience (a line per kind for a leader with both), what they lead, where they were
+earned, and a unit leader's own figure off the wire. Its buttons are what the post allows: a pool
+leader `Assign…`, a post `Replace…`, a unit post also `Send to the pool`; a unit that cannot be
+changed now shows the reason where the missing buttons would be.
+
+## The detail column's groups
+
+One framed group per question, each under a small-cap title, in this order:
+
+- **LEADERSHIP**: the leader row and its note, a soldier unit's help in battle or a headquarters'
+  command range, `Fill empty posts…`, the units below, and a soldier unit's next Military Leader.
+- **SOLDIERS**: the count and stepper (no `soldiers` word, the title says it), the empty unit's fill
+  bar, readiness, the levy note and the count at headquarters.
+- **LOCATION**: the place in words, the headquarters' danger, a walk with `Turn back`, then Move…,
+  Station… and the map / order of battle swap in one wrapping row. **Each fact is said once in the
+  column**: a unit that is itself out reads where it is bound and the food it carries
+  (`UnitDetailView.supply_row`), which the Orders tab then leaves out (`placed`); its status shows
+  only for how many Squads are out; and `N people at this headquarters` shows only when it differs
+  from the Soldiers group's count, which includes the headquarters below.
+
+The map's card is the same three; the order of battle adds Orders / Equipment under them. The root
+and a war party have no leader's post, so their soldiers and status stand untitled.
+
+## The detail column's leader reads
+
+- **Help in battle** (a soldier unit): the label and percent share a
+  title line. A helper row is the unit's symbol, two lines and its percent, with no bar: your own
+  reads name over `Leads this <level>`; another unit's reads `name · N hexes away` (with
+  `, out of range`, in the warning colour) over `Leads <unit>`. The row selects that unit.
+- **Command range** (a led headquarters): title line, medium, split bar and key.
+- **Tooltips** sit on the block and on each row button. A tooltip is looked up from the hovered
+  control upward and stops at a `MOUSE_FILTER_STOP` one, so anything drawn inside a block (a `Panel`
+  defaults to STOP) is set to IGNORE.
+
+## Next leader, by kind
+
+`LeaderBlock.build_kinds` draws one row per leader kind from a list: the Band tab has Civic (keyed by
+source) then Military, the tribe and city pages Civic alone. A kind priced 0 draws no row, which is
+how a band that has earned nothing toward a Military Leader shows none. A band with no leader draws
+its Military row under its own progress block, without the head. A soldier unit counts one kind, so
+`build_bank` puts `NEXT MILITARY LEADER` and the figure on one line.
 
 ## A stand-in is an empty post
 
@@ -88,7 +137,7 @@ non-empty pool: the command cannot ask for a new leader while anyone is free.
 
 - **Block and bar** (`LeaderBlock`): the Band tab, the tribe page, the city page. A band with no
   leader, and a foreign band, keep `BandPanelController._build_leader_block`'s own block
-  (`band-city-panel.md`). The NEXT LEADER bar is a proportional bar, since the price grows past what
+  (`band-city-panel.md`). The NEXT LEADER bars are proportional, since the price grows past what
   one glyph per point can fit.
 - **The sheet** (`LeaderSheet`) is one Control in the compose layer, like the Supply sheet: a scrim
   that stops the pointer, a card capped to the window, Esc through `Main.escape_claimant`. Its chrome
@@ -110,12 +159,13 @@ non-empty pool: the command cannot ask for a new leader while anyone is free.
 | Script | Purpose |
 |---|---|
 | `ui/hud/ArmyLeadership.gd` | Pure reads of the army rows: posts, the field rule, the problems, empty posts |
-| `ui/hud/ArmyLeaderCards.gd` | The leader, headquarters, command range and helper blocks of the detail column |
+| `ui/hud/ArmyLeaderCards.gd` | The Leadership and Location groups of the detail column |
 | `ui/hud/ArmyMapController.gd` | The army unit card on the map, the headquarters move pick, the range model |
 | `ui/hud/LeaderController.gd` | Owns the leader rows, the sheet, the orb rows and the command |
 | `ui/hud/LeaderRules.gd` | Pure rules: places, at home, ordering, groups, fill choices |
-| `ui/hud/LeaderSheet.gd` | The picker and the assign panel |
-| `ui/hud/LeaderBlock.gd` | The leader block and the NEXT LEADER bar |
+| `ui/hud/LeaderDetails.gd` | The details mode's head, lines and allowed actions (pure builders) |
+| `ui/hud/LeaderSheet.gd` | The sheet: details, the picker and the assign panel |
+| `ui/hud/LeaderBlock.gd` | The leader block, the door to a leader and the NEXT LEADER bars |
 | `ui/hud/LeaderTab.gd` | The faction page's Leaders tab |
 | `ui/hud/hud_leader_vocab.gd` | Wire keys, on-screen words, sizes, node metas |
 

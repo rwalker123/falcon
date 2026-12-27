@@ -205,7 +205,9 @@ a headquarters' reach above it (`battles.md` -> "Headquarters").
   split bar draws). Reach rides after the tribe fields (below). The posts: `leaderId`,
   `leadersEarned`, `tribeLeaderId`, `tribeLeaderActing`, `tribeLeaderActingTurnsLeft`,
   `tribeLeadershipPractice`, `tribeLeadershipThreshold`. Own bands only; a foreign row carries the
-  defaults.
+  defaults. The military bank is `militaryPractice` and `militaryThreshold` (the next Military
+  Leader's price, as `bank_to_band` charges it), with or without a band leader;
+  `militaryThreshold` is 0 while no military point is banked and no Military Leader earned.
 - **Wire, the people**: `LeaderSection` on snapshot and delta (`snapshot/leaders.rs`), viewer-scoped,
   id order, re-sent whole when it changes: `LeaderState { id, name, specialty, specialtyWord,
   experience, civicExperience, homeKind (1 band, 2 tribe, 3 city), homeId, homeName, postKind (0

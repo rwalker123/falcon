@@ -182,6 +182,16 @@ impl BandLeadership {
         }
     }
 
+    /// The price of the band's next Military Leader.
+    pub fn military_threshold(&self, config: &LeadershipConfig) -> f64 {
+        leader_threshold(config, self.military_leaders_earned)
+    }
+
+    /// Whether any military point has been banked or Military Leader earned.
+    pub fn has_military_record(&self) -> bool {
+        self.military_practice > 0.0 || self.military_leaders_earned > 0
+    }
+
     /// Whether the band has banked enough practice for its next leader.
     pub fn ready(&self, config: &LeadershipConfig) -> bool {
         self.practice() >= self.threshold(config)

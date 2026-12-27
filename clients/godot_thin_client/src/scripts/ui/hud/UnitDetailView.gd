@@ -11,6 +11,8 @@ extends VBoxContainer
 ## editable. Every bigger unit is a container and shows the totals below it. March and Recall are NOT here: they sit in
 ## the full view's top bar.
 
+const SUPPLY_ROW_NAME := "SupplyRow"
+
 signal command_requested(payload: Dictionary)
 ## A press in the "In this battle" block: the battle id, the unit's `unit_<id>` group key and `{order}`, `{pursue}` or
 ## `{front}`. `OrderOfBattleController` relays it; the battle controller builds the same payload the battle panel did.
@@ -25,8 +27,10 @@ var _item_names: Dictionary = {}
 ## `{id, group}` of this unit's live battle group, or `{}`.
 var _battle: Dictionary = {}
 var _turn := 0
+## The detail column has a Location card above, which says where the unit is and what food it carries.
+var _placed := false
 
-## `model`: `units`, `unit` (the selected one), `turn`, `tab`, `item_names`.
+## `model`: `units`, `unit` (the selected one), `turn`, `tab`, `item_names`, `placed`.
 func build(model: Dictionary) -> void:
 	_units = model.get("units", [])
 	_by_id = ArmyTree.index(_units)
@@ -34,6 +38,7 @@ func build(model: Dictionary) -> void:
 	_item_names = model.get("item_names", {})
 	_battle = model.get("battle", {})
 	_turn = int(model.get("turn", 0))
+	_placed = bool(model.get("placed", false))
 	name = "UnitDetail"
 	add_theme_constant_override("separation", HudArmyVocab.SECTION_SEPARATION)
 	if String(model.get("tab", HudArmyVocab.TAB_ORDERS)) == HudArmyVocab.TAB_EQUIPMENT:
@@ -50,7 +55,7 @@ func _away() -> bool:
 func _holds_soldiers() -> bool:
 	return ArmyTree.holds_soldiers(_unit)
 
-func _label(text: String, ink: Color, font_size: int) -> Label:
+static func _label(text: String, ink: Color, font_size: int) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.add_theme_font_size_override("font_size", font_size)
@@ -355,32 +360,43 @@ func _add_equipment_row(grid: GridContainer, row: Dictionary, editable: bool) ->
 	grid.add_child(_label(str(short), HudStyle.WARN if short > 0 else HudStyle.INK_DIM,
 		HudBattleVocab.CARD_ROW_FONT_SIZE))
 
-## An away unit's status: where it is, the food it carries, whether it is in supply. Recall is on the people's box.
-func _build_away_block() -> void:
-	var box := VBoxContainer.new()
-	box.name = "AwayBlock"
-	box.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
-	var status := _label(HudArmyVocab.status_line(_unit), HudStyle.INK, HudBattleVocab.CARD_ROW_FONT_SIZE)
-	status.name = "StatusLine"
-	box.add_child(status)
-	var supplied := bool(_unit.get(HudArmyVocab.UNIT_IN_SUPPLY_KEY, false))
-	var supply_row := _row()
-	var food := _label(HudArmyVocab.food_text(int(_unit.get(HudArmyVocab.UNIT_FOOD_TURNS_KEY, 0))),
+## The food an away unit carries, and whether it is in supply.
+static func supply_row(unit: Dictionary) -> Control:
+	var supplied := bool(unit.get(HudArmyVocab.UNIT_IN_SUPPLY_KEY, false))
+	var row := HBoxContainer.new()
+	row.name = SUPPLY_ROW_NAME
+	row.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
+	var food := _label(HudArmyVocab.food_text(int(unit.get(HudArmyVocab.UNIT_FOOD_TURNS_KEY, 0))),
 		HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
 	food.name = "FoodTurns"
-	supply_row.add_child(food)
+	row.add_child(food)
 	var supply := _label(HudArmyVocab.SUPPLY_IN_TEXT if supplied else HudArmyVocab.SUPPLY_OUT_TEXT,
 		HudStyle.INK_DIM if supplied else HudStyle.WARN, HudArmyVocab.SMALL_FONT_SIZE)
 	supply.name = "SupplyMark"
 	supply.tooltip_text = HudArmyVocab.SUPPLY_TOOLTIP
 	supply.mouse_filter = Control.MOUSE_FILTER_PASS
-	supply_row.add_child(supply)
-	box.add_child(supply_row)
+	row.add_child(supply)
+	return row
+
+## An away unit's battle and, for one with no Location card (a war party), where it is and the food it carries.
+## Recall is on the people's box.
+func _build_away_block() -> void:
+	var box := VBoxContainer.new()
+	box.name = "AwayBlock"
+	box.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
+	if not _placed:
+		var status := _label(HudArmyVocab.status_line(_unit), HudStyle.INK, HudBattleVocab.CARD_ROW_FONT_SIZE)
+		status.name = "StatusLine"
+		box.add_child(status)
+		box.add_child(supply_row(_unit))
 	var readout := UnitBattleReadout.build(_unit, _turn)
 	if readout != null:
 		box.add_child(readout)
 	if HudArmyVocab.awaits_victory(_unit):
 		_build_victory_block(box)
+	if box.get_child_count() == 0:
+		box.free()
+		return
 	add_child(box)
 
 ## A unit holding the field after a win waits on the player, and the choice (Raid / Raze / Conquer / Withdraw) is made on the

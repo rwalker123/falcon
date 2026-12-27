@@ -3907,6 +3907,9 @@ pub fn capture_snapshot(
                         leadership_threshold: leadership.map_or(leadership_threshold, |l| {
                             l.threshold(&leadership_cfg) as f32
                         }),
+                        military_threshold: leadership
+                            .filter(|l| l.has_military_record())
+                            .map_or(0.0, |l| l.military_threshold(&leadership_cfg) as f32),
                         // Own bands with a leader only (a foreign row returned redacted above); a
                         // chiefless band and a party row, which carries its home band's id,
                         // publish the defaults.

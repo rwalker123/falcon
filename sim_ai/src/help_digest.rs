@@ -547,6 +547,15 @@ fn band_lines(
         }
     }
 
+    // Military leader: the band's militia and war parties bank toward one, leader or not.
+    if band.military_threshold > 0.0 {
+        lines.push(format!(
+            "  Military leader: military practice {} of {}.",
+            round1(band.military_practice),
+            round1(band.military_threshold)
+        ));
+    }
+
     // Morale.
     lines.push(format!(
         "  Morale: {}{}.",
@@ -1020,6 +1029,24 @@ mod tests {
             Default::default(),
         );
         assert!(!foraging.contains("Food work: none"), "{foraging}");
+    }
+
+    #[test]
+    fn the_military_leader_line_is_printed_only_once_something_is_banked() {
+        let none = band_report(Default::default(), Default::default());
+        assert!(!none.contains("Military leader"), "{none}");
+        let banking = band_report(
+            PopulationCohortState {
+                military_practice: 1.0,
+                military_threshold: 4.0,
+                ..Default::default()
+            },
+            Default::default(),
+        );
+        assert!(
+            banking.contains("  Military leader: military practice 1.0 of 4.0."),
+            "{banking}"
+        );
     }
 
     #[test]

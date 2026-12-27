@@ -2307,6 +2307,10 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
         "leadership_threshold",
         f64::from(cohort.leadershipThreshold()),
     );
+    // The band's military bank (#956): points toward its next Military Leader and that price, with or
+    // without a leader; a price of 0 means nothing earned yet. Own bands only.
+    let _ = dict.insert("military_practice", f64::from(cohort.militaryPractice()));
+    let _ = dict.insert("military_threshold", f64::from(cohort.militaryThreshold()));
     // `leadership_practice` split by source, for the split bar; they sum to it.
     let _ = dict.insert(
         "leadership_from_builds",

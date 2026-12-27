@@ -971,6 +971,56 @@ fn the_wire_carries_the_viewers_own_leaders_and_headquarters_only() {
     assert!(other.leaders.iter().all(|state| state.id != leader.0));
 }
 
+/// The home band's military figures as `viewer` receives them on the encoded frame.
+fn military_figures(rig: &mut Rig, viewer: FactionId) -> Option<(f32, f32)> {
+    let home = rig.home.0;
+    frame_for(&mut rig.app, viewer)
+        .populations
+        .iter()
+        .find(|row| row.band_id == home)
+        .map(|row| (row.military_practice, row.military_threshold))
+}
+
+fn militia_fight(rig: &mut Rig) {
+    let mut fought = battle(rig, rig.squad, Some(BattleOutcome::CampHeld), false, 0.0);
+    fought.groups = vec![group(GroupKind::Militia, None, false)];
+    fought.defenders.clear();
+    fight(rig, fought);
+}
+
+#[test]
+fn the_wire_carries_the_military_bank_and_the_next_price_to_its_own_people_only() {
+    let mut rig = squad_rig();
+    let config = rig.app.world.resource::<LeadershipConfigHandle>().get();
+    let won = CommandConfig::builtin().military_points_won;
+    let first_price = leader_threshold(&config, 0);
+    assert!(won < first_price, "one militia fight earns no leader yet");
+
+    assert_eq!(military_figures(&mut rig, PLAYER), Some((0.0, 0.0)));
+
+    militia_fight(&mut rig);
+    assert_eq!(
+        military_figures(&mut rig, PLAYER),
+        Some((won as f32, first_price as f32))
+    );
+
+    // One fight short of the price, so the next one spends the bank to exactly nothing.
+    rig.app
+        .world
+        .get_mut::<BandLeadership>(rig.home_entity)
+        .unwrap()
+        .military_practice = first_price - won;
+    militia_fight(&mut rig);
+    assert_eq!(
+        military_figures(&mut rig, PLAYER),
+        Some((0.0, leader_threshold(&config, 1) as f32))
+    );
+
+    // Fog off, so another people is sent a row for the band: the redacted one.
+    rig.app.world.resource_mut::<SimulationConfig>().fog_enabled = false;
+    assert_eq!(military_figures(&mut rig, RIVAL), Some((0.0, 0.0)));
+}
+
 #[test]
 fn a_rollback_and_a_save_keep_posts_banks_and_headquarters() {
     let mut rig = rig();

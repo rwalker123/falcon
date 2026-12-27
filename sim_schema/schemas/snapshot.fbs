@@ -1864,6 +1864,13 @@ table PopulationCohortState {
   tribeLeaderActingTurnsLeft:uint = 0;
   tribeLeadershipPractice:float = 0;
   tribeLeadershipThreshold:float = 0;
+  // THE BAND'S MILITARY BANK (#956), appended last; own bands only, a foreign band carries the
+  // defaults. Points its militia and war parties have banked toward its next Military Leader, and
+  // that leader's price. Both are published whether or not the band has a leader. `militaryThreshold`
+  // is 0 while the band has banked no military point and earned no Military Leader (draw no row);
+  // once either is above 0 it is always the real price.
+  militaryPractice:float = 0;
+  militaryThreshold:float = 0;
 }
 
 // ONE GOOD AT ONE BAND, FORECAST (logistics L1) - a row of `PopulationCohortState.storeRows`.

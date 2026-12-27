@@ -8,8 +8,9 @@ extends RefCounted
 const V := preload("res://src/scripts/ui/hud/hud_leader_vocab.gd")
 
 ## `view`: `{faction, leaders, places, filter, query, highlight}`. `on_filter(kind)`, `on_query(text)`,
-## `on_assign(leader_id)`. Returns `{column, field, highlighted}`.
-static func build(view: Dictionary, on_filter: Callable, on_query: Callable, on_assign: Callable) -> Dictionary:
+## `on_assign(leader_id)`, `on_open(leader_id)` (the row's portrait and name). Returns `{column, field, highlighted}`.
+static func build(view: Dictionary, on_filter: Callable, on_query: Callable, on_assign: Callable,
+		on_open: Callable) -> Dictionary:
 	var leaders: Array = view["leaders"]
 	var by_key := LeaderRules.index_places(view["places"])
 	var filter := String(view["filter"])
@@ -41,14 +42,15 @@ static func build(view: Dictionary, on_filter: Callable, on_query: Callable, on_
 		FlowColumns.keep_with_next(cap)
 		column.add_child(cap)
 		for leader in group["rows"]:
-			var row := _row(int(view["faction"]), leader, view["places"], by_key, int(view["highlight"]), on_assign)
+			var row := _row(int(view["faction"]), leader, view["places"], by_key, int(view["highlight"]), on_assign,
+				on_open)
 			if int(leader[V.KEY_ID]) == int(view["highlight"]):
 				highlighted = row
 			column.add_child(row)
 	return {"column": column, "field": field, "highlighted": highlighted}
 
 static func _row(faction: int, leader: Dictionary, places: Array, by_key: Dictionary, highlight: int,
-		on_assign: Callable) -> Control:
+		on_assign: Callable, on_open: Callable) -> Control:
 	var id := int(leader[V.KEY_ID])
 	var panel := PanelContainer.new()
 	panel.set_meta(V.TAB_ROW_META, id)
@@ -60,7 +62,9 @@ static func _row(faction: int, leader: Dictionary, places: Array, by_key: Dictio
 	panel.add_child(line)
 	var portrait := LeaderPortrait.make(faction, false, false, String(leader[V.KEY_NAME]),
 		LeaderRules.era_for(leader, by_key))
-	line.add_child(LeaderSheet._boxed(portrait, V.TAB_PORTRAIT))
+	var face := HBoxContainer.new()
+	face.add_theme_constant_override("separation", V.ROW_GAP)
+	face.add_child(LeaderSheet._boxed(portrait, V.TAB_PORTRAIT))
 	var words := LeaderSheet._stack(0.0)
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.add_child(LeaderSheet._clipped(String(leader[V.KEY_NAME]), V.BODY_FONT_SIZE, HudStyle.INK))
@@ -69,7 +73,10 @@ static func _row(faction: int, leader: Dictionary, places: Array, by_key: Dictio
 		else V.TAB_FROM_FORMAT % LeaderRules.home_label(leader, places, by_key)
 	words.add_child(LeaderSheet._clipped(V.TAB_ROW_SUB_FORMAT % [leader[V.KEY_SPECIALTY_WORD], where],
 		V.SMALL_FONT_SIZE, HudStyle.INK_DIM))
-	line.add_child(words)
+	face.add_child(words)
+	var door := LeaderBlock.door(face, String(leader[V.KEY_NAME]), id, func() -> void: on_open.call(id))
+	door.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(door)
 	var experience := LeaderSheet._label(str(LeaderRules.experience(leader)), V.BODY_FONT_SIZE, HudStyle.INK)
 	experience.tooltip_text = V.EXPERIENCE_WORD
 	line.add_child(experience)

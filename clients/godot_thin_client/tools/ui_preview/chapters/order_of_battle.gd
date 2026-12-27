@@ -127,8 +127,8 @@ func _soldiers_want(oob) -> void:
 	oob.open_view(ArmyFx.HOME)
 	await h._settle()
 	var view: OrderOfBattleView = oob.view_node()
-	h._assert_hud("oob soldiers: standing 10 of want 28 reads '10 of 28' beside 'soldiers' (got '%s')" % _text_of(view, "SoldiersCount"),
-		_text_of(view, "SoldiersCount") == "10 of 28" and _text_of_caption(view) == "soldiers")
+	h._assert_hud("oob soldiers: standing 10 of want 28 reads '10 of 28' under the SOLDIERS title (got '%s')" % _text_of(view, "SoldiersCount"),
+		_text_of(view, "SoldiersCount") == "10 of 28" and _soldiers_titled(view))
 	h._assert_hud("oob soldiers: the levy line is shown under it",
 		_text_of(view, "LevyNote") == "More come from the bands each turn, as the levy allows.")
 	h._assert_hud("oob soldiers: the box's fill bar says '10 of 28 soldiers.' in its tooltip",
@@ -151,8 +151,8 @@ func _soldiers_want(oob) -> void:
 	oob.open_view(ArmyFx.HOME)
 	await h._settle()
 	view = oob.view_node()
-	h._assert_hud("oob soldiers: standing 8 of want 8 reads '8' beside 'soldiers' with no levy line",
-		_text_of(view, "SoldiersCount") == "8" and _text_of_caption(view) == "soldiers"
+	h._assert_hud("oob soldiers: standing 8 of want 8 reads '8' under the SOLDIERS title with no levy line",
+		_text_of(view, "SoldiersCount") == "8" and _soldiers_titled(view)
 		and view.find_child("LevyNote", true, false) == null)
 
 	# A fought unit: the bar and its tooltip are the battle's, whatever the want becomes.
@@ -205,10 +205,14 @@ func _soldiers_want(oob) -> void:
 	h._hud.update_army([])
 	await h._settle()
 
-func _text_of_caption(view: Node) -> String:
+## The count sits in the SOLDIERS group, whose title says the word so the row does not.
+func _soldiers_titled(view: Node) -> bool:
+	var group := view.find_child(HudLeaderVocab.SOLDIERS_CARD_NAME, true, false)
 	var count := view.find_child("SoldiersCount", true, false)
-	var row := count.get_parent()
-	return (row.get_child(1) as Label).text
+	if group == null or count == null or not group.is_ancestor_of(count):
+		return false
+	var next := count.get_parent().get_child(1)
+	return not next is Label or (next as Label).text != HudArmyVocab.SOLDIERS_CAPTION
 
 func _city(oob) -> void:
 	h._hud.update_army(ArmyFx.city_hundreds())
@@ -376,9 +380,9 @@ func _at_home_names_the_band(oob) -> void:
 	oob.refresh_bands()
 	oob.open_view(ArmyFx.HOME)
 	await h._settle()
-	var status := oob.view_node().find_child(HudArmyVocab.STATUS_NAME, true, false) as Label
-	h._assert_hud("at home: the detail column's status reads 'At <its band>' (%s)" % (status.text if status != null else "none"),
-		status != null and status.text == at_band)
+	var place := oob.view_node().find_child(HudArmyVocab.STATION_AT_NAME, true, false) as Label
+	h._assert_hud("at home: the detail column's place reads 'Stationed at <its band>' (%s)" % (place.text if place != null else "none"),
+		place != null and place.text == HudLeaderVocab.STATIONED_FORMAT % HOME_BAND_NAME)
 	await h._save("oob_view_at_band")
 	oob.close()
 	oob.set_bands_provider(provider)
@@ -499,12 +503,13 @@ func _assert_icon_layout(view: OrderOfBattleView) -> void:
 	h._assert_hud("oob top bar: March and Recall are icon-only, Close shows the ✕ glyph with no icon",
 		march.text == "" and march.icon != null and recall.text == "" and recall.icon != null
 		and close.text == "✕" and close.tooltip_text == HudArmyVocab.VIEW_CLOSE_TOOLTIP)
-	var status := view.find_child(HudArmyVocab.STATUS_NAME, true, false) as Label
+	var status := view.find_child(HudArmyVocab.STATION_AT_NAME, true, false) as Label
 	var soldiers_row := view.find_child(HudArmyVocab.SOLDIERS_ROW_NAME, true, false)
-	h._assert_hud("oob header: the status is no longer a child of the soldiers row",
+	h._assert_hud("oob header: the place is not a child of the soldiers row",
 		status != null and soldiers_row != null and not soldiers_row.is_ancestor_of(status))
-	h._assert_hud("oob header: the long status ('%s') sits inside the detail column" % (status.text if status != null else ""),
-		status != null and columns.encloses(status.get_global_rect()))
+	h._assert_hud("oob header: the place ('%s') sits inside the detail column" % (status.text if status != null else ""),
+		status != null and status.get_global_rect().position.x >= columns.position.x
+		and status.get_global_rect().end.x <= columns.end.x)
 	var symbol := view.find_child(HudArmyVocab.FIGURE_SYMBOL_NAME, true, false) as Control
 	h._assert_hud("oob top bar: the learned figure's unit symbol is decoration (ignores the mouse)",
 		symbol != null and symbol.mouse_filter == Control.MOUSE_FILTER_IGNORE)

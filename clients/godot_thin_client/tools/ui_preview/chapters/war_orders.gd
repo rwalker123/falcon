@@ -66,7 +66,7 @@ func _order_of_battle() -> void:
 	await h._settle()
 	var panel: OrderOfBattleView = oob.view_node()
 	h._assert_hud("war: a unit holding the field reads 'Took <target> - your orders'",
-		_text_of(panel, "StatusLine") == "Took Cinderford — your orders")
+		_text_of(panel, HudArmyVocab.STATION_AT_NAME) == "Took Cinderford — your orders")
 	# The choice is made on the battle result panel: the unit card says it waits and links there (no buttons).
 	h._assert_hud("war: the unit card shows 'Waiting on your choice' and an 'Open battle' link, not the four buttons",
 		_text_of(panel, "VictoryWaiting") == "Waiting on your choice"
@@ -89,7 +89,7 @@ func _order_of_battle() -> void:
 	oob.select_unit(FIGHTING_UNIT)
 	await h._settle()
 	h._assert_hud("war: an engaged unit reads 'Fighting at <target>'",
-		_text_of(panel, "StatusLine") == "Fighting at Cinderford")
+		_text_of(panel, HudArmyVocab.STATION_AT_NAME) == "Fighting at Cinderford")
 	h._assert_hud("war: an engaged unit has no victory buttons yet and no Recall",
 		panel.find_child("Victory_raid", true, false) == null and panel.find_child("RecallButton", true, false) == null)
 	var readout := panel.find_child("BattleReadout", true, false)
