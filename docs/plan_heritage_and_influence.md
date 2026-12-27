@@ -172,6 +172,8 @@ Merging into one confederation, the earlier idea, gave a rival no reason to say 
 - **Leagues compete.** An outsider can join, break the league up by attacking or winning over its
   members, or form a league of its own, as NATO and the Warsaw Pact faced each other. Proposed:
   a people is in one league at a time.
+- **An attack on one member puts its whole league at war**, with the attacker and the attacker's
+  league. That is what makes joining a decision: a member takes on every other member's enemies.
 
 ### The Cultural victory is a contest, not a race
 
@@ -219,7 +221,7 @@ use.
 - **The victory measures** — the share or points rule for each victory, the Cultural contest's
   per-tie arithmetic, and the thresholds. Workbench levers once built.
 - **The league's terms** (#836, #1089): the turns; what each deed is worth and how fast points fade;
-  what counts as helping; what a war between two leagues is; whether minor peoples (#808) can join;
+  what counts as helping; how a war between two leagues ends; whether minor peoples (#808) can join;
   and how much a rival people values a shared win against winning alone.
 - **Legacy's areas** (#1169): how Cultural, measured people against people, and Diplomatic, won by a
   league, become one people's share of the world; what the military area reads now that Dominion counts people and land; whether
