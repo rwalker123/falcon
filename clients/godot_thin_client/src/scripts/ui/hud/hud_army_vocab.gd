@@ -241,10 +241,12 @@ const ALL_HOME_TEXT := "All at home"
 const MARCHING_ONE_FORMAT := "1 %s marching"
 const MARCHING_MANY_FORMAT := "%d %s marching"
 
+## The detail column's tabs, left to right; it opens on Unit.
+const TAB_UNIT := "unit"
 const TAB_ORDERS := "orders"
 const TAB_EQUIPMENT := "equipment"
-const TABS := [TAB_ORDERS, TAB_EQUIPMENT]
-const TAB_LABELS := {TAB_ORDERS: "Orders", TAB_EQUIPMENT: "Equipment"}
+const TABS := [TAB_UNIT, TAB_ORDERS, TAB_EQUIPMENT]
+const TAB_LABELS := {TAB_UNIT: "Unit", TAB_ORDERS: "Orders", TAB_EQUIPMENT: "Equipment"}
 
 const ORDERS_OWN_LINE := "Own orders"
 const ORDERS_FOLLOWS_FORMAT := "Follows %s's orders"
@@ -345,9 +347,10 @@ const MARK_STRIKE_HARD := "strike_hard"
 const MARK_DEFEND := "defend"
 const MARK_PURSUE := "pursue"
 const MARK_LET_GO := "let_go"
+const MARK_UNIT_TAB := "warrior"
 const MARK_ORDERS_TAB := "orders_tab"
 const MARK_EQUIPMENT_TAB := "equipment"
-const TAB_MARKS := {TAB_ORDERS: MARK_ORDERS_TAB, TAB_EQUIPMENT: MARK_EQUIPMENT_TAB}
+const TAB_MARKS := {TAB_UNIT: MARK_UNIT_TAB, TAB_ORDERS: MARK_ORDERS_TAB, TAB_EQUIPMENT: MARK_EQUIPMENT_TAB}
 const MARK_SIZE := 18
 ## The stance bar's end marks.
 const STANCE_MARK_SIZE := 20
@@ -357,8 +360,6 @@ const FOLLOW_BUTTON_PADDING_V := 1
 const SWITCH_BORDER := 1
 const SWITCH_CORNER_RADIUS := 7
 ## The underlined tabs: the selected tab's accent underline, and the rule under the whole row.
-const TAB_UNDERLINE := 2
-const TAB_RULE_THICKNESS := 1
 const TAB_ICON_GAP := 6
 ## The stance bar's end marks sit this far from the slider.
 const STANCE_BAR_SEPARATION := 6
@@ -542,7 +543,7 @@ const READOUT_SEPARATION := 6
 const PORTRAIT_COUNT := 8
 const PORTRAIT_PATH_FORMAT := "res://assets/portraits/war_leader_%02d.png"
 
-# ---- THE ARMY TAB (the faction page's Army zone): a report, no controls but the way into the full view ------------------
+# ---- THE MILITARY TAB of the faction page (the `ZONE_ARMY` zone): a report, no controls but the way into the full view ------------------
 
 const FIGURES_NAME := "ArmyFigures"
 const FIGURE_SOLDIERS := "soldiers"
@@ -562,7 +563,7 @@ const FIGURE_VALUE_FONT_SIZE := 18
 const FIGURE_SEPARATION := 18
 ## What the learned figure's tooltip says, and the cap sentence's two halves (read off the guards the wire carries).
 const LEARNED_TOOLTIP := "The biggest unit size your people have learned."
-## Appended to it when the figure is a link (the Army tab).
+## Appended to it when the figure is a link (the Military tab).
 const LEARNED_LINK_TOOLTIP := " Click to see every size under War in What your people know."
 const CAP_FIRST_FORMAT := "A %s's guard grows to a %s"
 const CAP_NEXT_FORMAT := "a %s's to a %s"
@@ -626,6 +627,8 @@ const PROBLEM_COUNT_FORMAT := "⚠ %s short"
 const PROBLEM_STEPPER_BORDER := 1
 const PROBLEM_STEPPER_PADDING := 4
 const DETAIL_COLUMN_NAME := "DetailColumn"
+## The part of the detail column above its scroll: the unit's header and the tabs.
+const DETAIL_HEAD_NAME := "DetailHead"
 const DETAIL_COLUMN_WIDTH := 380.0
 const DETAIL_COLUMN_PADDING_H := 16
 const DETAIL_COLUMN_PADDING_V := 14
@@ -771,7 +774,7 @@ const SOLDIERS_MORE_TEXT := "+"
 const SOLDIERS_LEVY_FORMAT := "Levy a worker from %s (%d working)"
 const SOLDIERS_LEVY_NO_BAND := "Levy a worker from your bands"
 const STATUS_NAME := "UnitStatus"
-const EQUIP_TAB_WARN_TEXT := " ⚠"
+const EQUIP_TAB_BADGE_TEXT := "!"
 
 ## Whether a unit is garrisoned (the opposite of `is_away`). The map draws no symbol for a garrisoned unit. Today the
 ## only garrison is the unit's band camp (status `home`); a city or barracks garrison is the same rule.
@@ -921,7 +924,6 @@ static func food_text(turns: int) -> String:
 const DETAIL_WIDTH := 300.0
 const COLUMN_SEPARATION := 14
 ## Gap between the Orders / Equipment / Leader tab buttons.
-const TAB_SEPARATION := 4
 const BOX_CORNER_RADIUS := 4
 const NAME_FONT_SIZE := 13
 const SMALL_FONT_SIZE := 11

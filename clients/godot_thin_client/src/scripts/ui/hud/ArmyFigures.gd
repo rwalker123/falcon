@@ -1,13 +1,13 @@
 class_name ArmyFigures
 extends RefCounted
 
-## **THE THREE FIGURES** the Army tab and the full view's top bar both open with (`docs/plan_battles.md`, "The panel"):
+## **THE THREE FIGURES** the Military tab and the full view's top bar both open with (`docs/plan_battles.md`, "The panel"):
 ## the total soldiers; how many Squads are marching (READY blue once any is); and what the people has learned of unit
 ## size, as its word, with `3 battles to Thousand` under it (nothing "to next" at the top of the ladder) and the
 ## cap sentence on hover. All-`static`: both surfaces call one builder so they cannot disagree about a count.
 
 ## `with_walking` adds the full view's fourth figure, the units walking to a new station (#983), amber while any does.
-## `on_learned`, when valid, makes the learned figure a link (the Army tab opens the knowledge screen).
+## `on_learned`, when valid, makes the learned figure a link (the Military tab opens the knowledge screen).
 const NO_LEADERSHIP := -1
 
 ## `free_military` other than `NO_LEADERSHIP` adds the headquarters and leader figures (the full view, #956).

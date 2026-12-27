@@ -1043,7 +1043,7 @@ func _ready() -> void:
     _order_of_battle.setup(self, _stage)
     # **THE FACTION PAGE'S ARMY ZONE REPORTS; THE FULL VIEW COMMANDS** (mediated here: the two controllers never hold
     # each other): the page asks for a fresh summary on every render, and its rows and button open the full view.
-    # The Army tab's learned figure opens the knowledge screen, where every size reads under War.
+    # The Military tab's learned figure opens the knowledge screen, where every size reads under War.
     _order_of_battle.knowledge_requested.connect(func() -> void: _knowledge.open())
     _order_of_battle.muster_map_changed.connect(func(model: Dictionary) -> void: muster_map_changed.emit(model))
     _order_of_battle.command_range_changed.connect(func(model: Dictionary) -> void: command_range_changed.emit(model))
@@ -1115,7 +1115,7 @@ func _ready() -> void:
             _camp_story.change_answer(surface_id, subject))
     var open_militia_band := func(band_id: int) -> void: _bandpanel.focus_band_id(band_id)
     _battles.militia_setting_requested.connect(open_militia_band)
-    _battles.order_of_battle_requested.connect(func(unit_id: int) -> void: _order_of_battle.open_view(unit_id))
+    _battles.order_of_battle_requested.connect(func(unit_id: int) -> void: _order_of_battle.open_orders(unit_id))
     _order_of_battle.set_battle_group_provider(func(unit_id: int) -> Dictionary: return _battles.battle_group_of_unit(unit_id))
     _order_of_battle.battle_order_requested.connect(
         func(id: int, key: String, fields: Dictionary) -> void: _battles.order_group(id, key, fields))
@@ -1376,6 +1376,7 @@ func update_overlay(turn: int, metrics: Dictionary) -> void:
     # in the same snapshot cycle).
     _band_labor.set_turn(turn)
     _turnorb.set_turn(turn)
+    _leaders.set_turn(turn)
     _camp_story.set_turn(turn)
     _battles.set_turn(turn)
     _aftermath.set_turn(turn)

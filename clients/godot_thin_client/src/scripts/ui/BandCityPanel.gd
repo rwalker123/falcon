@@ -155,8 +155,8 @@ const ZONE_BAND_WIDTH := 380.0
 ## only with that measurement re-run.
 const ZONE_PARTY_WIDTH := 354.0
 ## **THE ARMY ZONE IS 354 WIDE, THE PARTIES FLANK'S NUMBER FOR THE SAME REASON**: any wider and the work board
-## drops to one column at 1920 in a bottom dock (see `ZONE_PARTY_WIDTH`). The order of battle is authored as ONE
-## stacked column (chart, then detail) so it needs no more.
+## drops to one column at 1920 in a bottom dock (see `ZONE_PARTY_WIDTH`). The faction page's report and the Guard and
+## Defence boxes are each one stacked column, so it needs no more.
 const ZONE_ARMY_WIDTH := 354.0
 ## The NARROWEST the WORK zone may be for the wide shell to be worth choosing: one readable board
 ## column. MIRRORS Hud's `WORK_COLUMN_MIN_WIDTH` (380): a column crammed into less than that clips its
@@ -200,8 +200,9 @@ const ZONE_TRADE := &"trade"
 ## The band page's Peoples zone (issue #549) — the ties the band holds. NARROW-ONLY like Trade: a tab in
 ## the narrow shell, a section under Parties (after Trade's) in the wide one.
 const ZONE_PEOPLES := &"peoples"
-## The faction page's ARMY zone (issue #968): the order of battle, a flank of its own in the wide shell and a tab in
-## the narrow one. Only the faction page declares it -- a band has no army, only a militia.
+## The Military zone (`HudWorkVocab.ZONE_TAB_ARMY`), a flank of its own in the wide shell and a tab in the narrow one: the
+## order of battle's report on the faction page (issue #968), the Guard and Defence boxes on the city and tribe pages. A
+## band's page does not declare it.
 const ZONE_ARMY := &"army"
 const ZONE_LEADERS := &"leaders"
 ## The band page's STORES zone (Logistics L1, #1075): every good the band holds against what it needs, the leader's goals
@@ -222,6 +223,8 @@ const ZONE_KEYS: Array[StringName] = [ZONE_BAND, ZONE_WORK, ZONE_PARTIES, ZONE_S
 const ZONE_SPEC_KEY := "key"
 const ZONE_SPEC_LABEL := "label"
 const ZONE_SPEC_WIDTH := "width"
+## The `HudSprites` mark id the zone's narrow-shell tab draws above its word.
+const ZONE_SPEC_MARK := "mark"
 ## **A ZONE THAT EXISTS ONLY IN THE NARROW SHELL** — a tab there, and NOTHING in the wide shell: no
 ## host, no separator, no term in `wide_shell_min_width()`, `_fixed_zone_span()` or
 ## `_wide_separator_span()`. Absent means `false`, so every zone that has never asked is unchanged.
@@ -260,22 +263,6 @@ const DEFAULT_ZONE_LAYOUT: Array[Dictionary] = [
 ]
 ## The tab a fresh session opens on: work is the zone the player acts in.
 const DEFAULT_TAB := ZONE_WORK
-## 11, not 12: at 12 the five-badge worst case still overran (359px against the 354px interior).
-const TAB_FONT_SIZE := 11
-const TAB_BADGE_FONT_SIZE := 10
-## Six tabs on a band page (Dealings joined Band, Work, Parties, Trade and Peoples) overran the strip: 76px
-## at the old padding of 10, and still ~20px with four badges showing at 4. The separation (between tabs
-## and between a label and its badge), the tab padding and the badge padding are all tightened so the bar
-## fits the strip with EVERY badge showing: measured 347 of the 354px interior with all five badges at two
-## digits (303 with the badges a band normally wears), where the old padding read 454.
-const TAB_SEPARATION := 2
-const TAB_PADDING_H := 2
-const TAB_PADDING_V := 5
-## Thickness of the active tab's underline (the prototype's SIGNAL rule under the selected tab).
-const TAB_UNDERLINE_THICKNESS := 2
-const TAB_BADGE_CORNER_RADIUS := 7
-const TAB_BADGE_PADDING_H := 3
-const TAB_BADGE_PADDING_V := 1
 const CYCLE_PREV := -1
 const CYCLE_NEXT := 1
 
@@ -1268,9 +1255,8 @@ func _build() -> void:
 	_narrow_shell.add_theme_constant_override("separation", BODY_SEPARATION)
 	_narrow_shell.visible = false
 	_body_host.add_child(_narrow_shell)
-	_tab_bar = HBoxContainer.new()
+	_tab_bar = PanelTabs.row()
 	_tab_bar.name = "ZoneTabs"
-	_tab_bar.add_theme_constant_override("separation", TAB_SEPARATION)
 	_narrow_shell.add_child(_tab_bar)
 	_narrow_zone_host = _make_zone_host("NarrowZoneHost", 0.0)
 	_narrow_shell.add_child(_narrow_zone_host)
@@ -2749,88 +2735,12 @@ func _rebuild_tab_bar() -> void:
 		_tab_bar.add_child(tab)
 		_tab_buttons[zone] = tab
 
-## One tab. A `PanelContainer` (not a `Button`) wrapping a mouse-transparent row, exactly as the
-## header's subject cluster does — a Button is not a Container, so a label+badge row parented to one
-## is never laid out and the tabs pile up at the origin.
+## One tab, built by `PanelTabs`: the zone's mark over the word its subject declared, the count badge over the mark.
 func _make_tab_button(zone: StringName) -> Control:
-	var active := zone == _effective_tab()
-	var tab := PanelContainer.new()
-	tab.name = "Tab_%s" % String(zone)
-	tab.mouse_filter = Control.MOUSE_FILTER_STOP
-	tab.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	tab.tooltip_text = _tab_label_text(zone)
-	tab.add_theme_stylebox_override("panel", _tab_stylebox(active))
-	tab.gui_input.connect(func(event: InputEvent): _on_tab_gui_input(event, zone))
-
-	# A mouse-transparent row inside the tab so the label + badge read (and click) as one tab.
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", TAB_SEPARATION)
-	tab.add_child(row)
-
-	var label := Label.new()
-	label.text = _tab_label_text(zone)
-	label.add_theme_font_size_override("font_size", TAB_FONT_SIZE)
-	label.add_theme_color_override("font_color", HudStyle.SIGNAL if active else HudStyle.INK_FAINT)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(label)
-
-	var badge := _make_tab_badge(zone)
-	if badge != null:
-		row.add_child(badge)
-	return tab
-
-## Left-click anywhere on a tab selects it.
-func _on_tab_gui_input(event: InputEvent, zone: StringName) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		set_active_tab(zone)
-
-## The tab's small rounded count pill — WARN-filled when the caller marked it hot, else a quiet
-## LINE_SOFT chip. Returns null when this tab carries no badge.
-func _make_tab_badge(zone: StringName) -> Control:
-	var badge_variant: Variant = _tab_badges.get(zone)
-	if not (badge_variant is Dictionary):
-		return null
-	var badge_data: Dictionary = badge_variant
-	var text := String(badge_data.get("text", ""))
-	if text.is_empty():
-		return null
-	var hot := bool(badge_data.get("hot", false))
-	var pill := PanelContainer.new()
-	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	pill.add_theme_stylebox_override("panel", _tab_badge_stylebox(hot))
-	var label := Label.new()
-	label.text = text
-	label.add_theme_font_size_override("font_size", TAB_BADGE_FONT_SIZE)
-	label.add_theme_color_override("font_color", HudStyle.GROUND if hot else HudStyle.INK_DIM)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pill.add_child(label)
-	return pill
-
-## Tab background: transparent either way (the tab is text, not a box); the ACTIVE one wears a SIGNAL
-## underline. Identical content margins in both states so selection never shifts the row.
-func _tab_stylebox(active: bool) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.0, 0.0, 0.0, 0.0)
-	sb.content_margin_left = TAB_PADDING_H
-	sb.content_margin_right = TAB_PADDING_H
-	sb.content_margin_top = TAB_PADDING_V
-	sb.content_margin_bottom = TAB_PADDING_V
-	if active:
-		sb.border_width_bottom = TAB_UNDERLINE_THICKNESS
-		sb.border_color = HudStyle.SIGNAL
-	return sb
-
-func _tab_badge_stylebox(hot: bool) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = HudStyle.WARN if hot else HudStyle.LINE_SOFT
-	sb.set_corner_radius_all(TAB_BADGE_CORNER_RADIUS)
-	sb.content_margin_left = TAB_BADGE_PADDING_H
-	sb.content_margin_right = TAB_BADGE_PADDING_H
-	sb.content_margin_top = TAB_BADGE_PADDING_V
-	sb.content_margin_bottom = TAB_BADGE_PADDING_V
-	return sb
+	var mark := String(_spec_for(zone).get(ZONE_SPEC_MARK, ""))
+	var badge: Variant = _tab_badges.get(zone)
+	return PanelTabs.tab("Tab_%s" % String(zone), _tab_label_text(zone), HudSprites.for_mark(mark),
+		zone == _effective_tab(), set_active_tab.bind(zone), badge if badge is Dictionary else {})
 
 ## Select a narrow-shell tab. Persisted, so a reopened session lands where the player left it. The
 ## wide shell shows every zone, so this only changes what the narrow shell will show.

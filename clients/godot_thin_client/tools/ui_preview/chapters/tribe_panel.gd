@@ -127,6 +127,41 @@ func _grid_columns(root: Node, which: int) -> int:
 	var grids := _collect_meta(root, HudTribeVocab.BOX_GRID_META)
 	return int((grids[which] as Node).get_meta(HudTribeVocab.BOX_GRID_META)) if grids.size() > which else -1
 
+## **THE MILITARY TAB** of a city or tribe page: three tabs in order; the Guard and Defence boxes in the Military zone and
+## none in the City / Tribe zone, on the wide shell and on the narrow one.
+func _military_tab(panel: BandCityPanel, bandpanel, frame: String, first_tab: String) -> void:
+	var labels: Array = []
+	for zone in panel._zone_order():
+		labels.append(panel._tab_label_text(zone))
+	var expected := [first_tab, HudWorkVocab.ZONE_TAB_WORK, HudWorkVocab.ZONE_TAB_ARMY]
+	h._assert_hud("%s page: the tabs read %s (%s)" % [frame, str(expected), str(labels)], labels == expected)
+	for edge in [SIDE_BOTTOM, SIDE_LEFT]:
+		panel.set_dock(edge)
+		panel.set_active_tab(BandCityPanel.ZONE_ARMY)
+		bandpanel.rerender()
+		await h._settle()
+		await h._settle()
+		var shell := "wide" if panel.is_wide_shell() else "narrow"
+		var military := panel.block_host(BandCityPanel.ZONE_ARMY, null)
+		var guard := military.find_child(HudTribeVocab.GUARD_BOX_NODE, true, false) if military != null else null
+		h._assert_hud("%s page, %s: the Military zone holds the Guard box and one Defence box per member" % [frame, shell],
+			guard != null and _collect_meta(military, HudTribeVocab.DEFENCE_BOX_META).size() == 3)
+		await h._save("%s_military_%s" % [frame, shell])
+		panel.set_active_tab(BandCityPanel.ZONE_BAND)
+		await h._settle()
+		var own := panel.block_host(BandCityPanel.ZONE_BAND, null)
+		h._assert_hud("%s page, %s: the %s zone holds no Guard and no Defence box" % [frame, shell, first_tab],
+			own != null and own.find_child(HudTribeVocab.GUARD_BOX_NODE, true, false) == null
+				and _collect_meta(own, HudTribeVocab.DEFENCE_BOX_META).is_empty())
+		await h._save("%s_zone_%s" % [frame, shell])
+	panel.set_dock(SIDE_BOTTOM)
+	bandpanel.rerender()
+	await h._settle()
+
+## The Military tab's badge as the panel holds it, `""` for none.
+func _military_badge(panel: BandCityPanel) -> String:
+	return String((panel._tab_badges.get(BandCityPanel.ZONE_ARMY, {}) as Dictionary).get("text", ""))
+
 func _boxes() -> void:
 	var bandpanel = h._hud._bandpanel
 	var panel := _panel()
@@ -161,8 +196,8 @@ func _boxes() -> void:
 	var rows := _collect_meta((_collect_meta(_panel(), HudTribeVocab.TRIBE_PAGE_META)[0] as Node), HudTribeVocab.BOX_ROW_META)
 	var widths_ok := true
 	for row in rows:
-		widths_ok = widths_ok and (row as Control).size.x <= panel.zone_size(BandCityPanel.ZONE_BAND).x + 0.5
-	h._assert_hud("no box row is wider than its zone (%s vs %.0f)" % [str(rows.map(func(r): return (r as Control).size.x)), panel.zone_size(BandCityPanel.ZONE_BAND).x], widths_ok)
+		widths_ok = widths_ok and (row as Control).size.x <= panel.zone_size(BandCityPanel.ZONE_ARMY).x + 0.5
+	h._assert_hud("no box row is wider than its zone (%s vs %.0f)" % [str(rows.map(func(r): return (r as Control).size.x)), panel.zone_size(BandCityPanel.ZONE_ARMY).x], widths_ok)
 	await h._save("tribe_boxes_bottom")
 
 	var armed_roster := _roster()
@@ -203,6 +238,13 @@ func _boxes() -> void:
 	h._assert_hud("the Guard box reads `6 soldiers` and `at Greyfen` (%s)" % guard_text,
 		guard_text.contains("6 soldiers") and guard_text.contains("at Greyfen") and guard_text.contains("Order of battle"))
 	await h._save("tribe_boxes_stationed")
+	h._assert_hud("the Military badge counts the one camp short of weapons, hot (%s)" % _military_badge(panel),
+		_military_badge(panel) == "1" and bool(panel._tab_badges[BandCityPanel.ZONE_ARMY]["hot"]))
+	bandpanel.render_faction()
+	await h._settle()
+	h._assert_hud("the faction page inherits no Military badge (%s)" % _military_badge(panel), _military_badge(panel) == "")
+	bandpanel.render_tribe(TRIBE_ID)
+	await h._settle()
 
 	# The Squad is away, so no soldiers stand at Greyfen (the cohort's `stationed_soldiers` is 0).
 	var away_roster := armed_roster.duplicate(true)
@@ -227,11 +269,11 @@ func _boxes() -> void:
 	# A side dock: three to a row, and an opened band alone in its row.
 	h._hud.update_army(_stationed_units(false))
 	panel.set_dock(SIDE_RIGHT)
-	panel.set_active_tab(BandCityPanel.ZONE_BAND)
+	panel.set_active_tab(BandCityPanel.ZONE_ARMY)
 	bandpanel.render_tribe(TRIBE_ID)
 	await h._settle()
 	await h._settle()
-	h._assert_hud("a side dock's Tribe zone flows %d boxes to a row (%d)" % [SIDE_COLUMNS, _grid_columns(_panel(), 0)],
+	h._assert_hud("a side dock's Military zone flows %d boxes to a row (%d)" % [SIDE_COLUMNS, _grid_columns(_panel(), 0)],
 		_grid_columns(_panel(), 0) == SIDE_COLUMNS)
 	await h._save("tribe_boxes_side")
 	panel.set_active_tab(BandCityPanel.ZONE_WORK)
@@ -269,6 +311,7 @@ func _boxes() -> void:
 	h._hud.update_band_alerts(_roster())
 	bandpanel.render_tribe(TRIBE_ID)
 	await h._settle()
+	h._assert_hud("no camp short of weapons, no Military badge (%s)" % _military_badge(panel), _military_badge(panel) == "")
 
 const PINEWOLD_STATIONED := 4
 const WALKER_UNIT := 40
@@ -515,6 +558,7 @@ func run(harness) -> void:
 		_collect_meta(_panel(), HudTribeVocab.BAND_LINE_META).size() == 3
 			and _collect_meta(_panel(), HudTribeVocab.SUB_LINE_META).size() == 3)
 	await h._save("tribe_page")
+	await _military_tab(panel, bandpanel, "tribe", HudTribeVocab.ZONE_TAB_TRIBE)
 	await _boxes()
 	await _guard_empty()
 

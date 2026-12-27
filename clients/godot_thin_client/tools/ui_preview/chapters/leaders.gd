@@ -1086,9 +1086,9 @@ func _assert_groups(what: String) -> void:
 	for node_name in [V.BLOCK_NAME, V.SOLDIERS_CARD_NAME, V.HQ_BLOCK_NAME]:
 		var group := _find_named(node_name) as Control
 		tops.append(group.global_position.y if group != null else -INF)
-	var tabs := _find_named("UnitTabs") as Control
-	h._assert_hud("groups: %s reads Leadership, Soldiers, Location, then the tabs (%s)" % [what, str(tops)],
-		tops[0] > -INF and tops[1] > tops[0] and tops[2] > tops[1] and tabs != null and tabs.global_position.y > tops[2])
+	var tabs := _oob().view_node().find_child("UnitTabs", true, false) as Control
+	h._assert_hud("groups: %s reads the tabs, then Leadership, Soldiers, Location (%s)" % [what, str(tops)],
+		tabs != null and tops[0] > tabs.global_position.y and tops[1] > tops[0] and tops[2] > tops[1])
 
 func _inside(group: String, node_name: String) -> bool:
 	var found := _find_named(node_name)
@@ -1225,6 +1225,7 @@ func _city_frames() -> void:
 	var guarded: Dictionary = ArmyTree.index(units)[battalion]
 	guarded["hq_enemy_near"] = true
 	guarded["hq_enemy_distance"] = 2
+	_oob().select_tab(HudArmyVocab.TAB_UNIT)
 	_oob().select_unit(battalion)
 	await _settle_twice()
 	h._assert_hud("army: an enemy near a guarded headquarters is stated, not alarmed",
@@ -1261,10 +1262,33 @@ func _city_frames() -> void:
 		_orb_button(V.ORB_LOST_FORMAT % _unit_name(companies[1])) != null)
 	await h._save("leaders_army_orb")
 	h._hud.turn_orb.toggle_popover()
+	await _lost_row_turns(units, world[1], companies[1])
 	_controller().open_picker(LeaderRules.unit_key(companies[1]))
 	await _settle_twice()
 	await h._save("leaders_army_picker_company")
 	_sheet().close()
+
+## A lost leader is said on the turn it happens, then only while a Military Leader is free to take the post.
+func _lost_row_turns(units: Array, leaders: Array, company: int) -> void:
+	var label := V.ORB_LOST_FORMAT % _unit_name(company)
+	var none_free := leaders.filter(func(leader: Dictionary) -> bool: return ArmyLeadership.free_military([leader]).is_empty())
+	h._assert_hud("orb: the fixture has free Military Leaders to take away", none_free.size() < leaders.size())
+	var unit: Dictionary = ArmyTree.index(units)[company]
+	unit["lost_leader"] = false
+	await _publish_army(units, none_free)
+	h._hud.update_overlay(TURN + 1, {})
+	unit["lost_leader"] = true
+	await _publish_army(units, none_free)
+	h._assert_hud("orb: the lost leader is said on the turn it happens, with nobody free", _needs_row(label))
+	h._hud.update_overlay(TURN + 2, {})
+	h._assert_hud("orb: and not again the turn after", not _needs_row(label))
+	await _publish_army(units, leaders)
+	h._assert_hud("orb: it is back once a Military Leader is free", _needs_row(label))
+	h._hud.update_overlay(TURN + 3, {})
+	h._assert_hud("orb: and stays while one is", _needs_row(label))
+
+func _needs_row(label: String) -> bool:
+	return _controller().needed_rows().any(func(row: Dictionary) -> bool: return String(row["label"]) == label)
 
 ## An Army: every level, 128 Squads; and the same at 3840x1050.
 func _level_frames() -> void:

@@ -1,8 +1,8 @@
 class_name ArmyDetailColumn
 extends VBoxContainer
 
-## **THE FULL VIEW'S DETAIL COLUMN** (`docs/plan_battles.md`, "The panel"): the selected unit's header, soldiers
-## row and Orders / Equipment tabs (`UnitDetailView` is the tab body), or -- while March on… / Recall… is open -- the
+## **THE FULL VIEW'S DETAIL COLUMN** (`docs/plan_battles.md`, "The panel"): the selected unit's header, its Unit /
+## Orders / Equipment tabs and the open tab's body (Unit is the groups built here, the others `UnitDetailView`), or -- while March on… / Recall… is open -- the
 ## "Who marches?" / "Who comes home?" chooser IN PLACE of the unit until Go or Cancel. It sits BESIDE the chart, at a
 ## fixed width, so nothing done here moves the tree. Built fresh for every model; it holds no state: each control
 ## emits an intent and `OrderOfBattleController` answers with a new model.
@@ -36,8 +36,10 @@ var _unit: Dictionary = {}
 var _model: Dictionary = {}
 
 ## `model`: `units`, `unit`, `turn`, `tab`, `item_names`, `bands`, `chooser`, `menu_open`, `renaming`, `draft`,
-## `leadership` (the `LeaderController`), `distance`, `on_map` (the column is the map's card).
-func build(model: Dictionary) -> void:
+## `leadership` (the `LeaderController`), `distance`, `on_map` (the column is the map's card: the header and the Unit
+## groups, no tabs). `head` takes the header and the tabs, so a host can keep them above its scroll; without one they
+## stand at the top of this column.
+func build(model: Dictionary, head: Control = null) -> void:
 	_model = model
 	_units = model.get("units", [])
 	_unit = model.get("unit", {})
@@ -63,13 +65,36 @@ func build(model: Dictionary) -> void:
 		return
 	if _unit.is_empty():
 		return
-	add_child(_build_header())
+	var top := head if head != null else self
+	var on_map := bool(model.get("on_map", false))
+	var tab := String(model.get("tab", HudArmyVocab.TAB_UNIT))
+	top.add_child(_build_header())
+	if not on_map:
+		top.add_child(_build_tabs(tab))
+	# The menu's length follows the legal parents, so it opens in the scrolled part.
 	if bool(model.get("menu_open", false)):
 		add_child(_build_menu())
+	var led: bool = model.get("leadership") != null and not ArmyTree.is_root(_unit) and not ArmyTree.is_war_party(_unit)
+	if on_map or tab == HudArmyVocab.TAB_UNIT:
+		_build_unit_groups(led)
+		return
+	var body := UnitDetailView.new()
+	body.build({"units": _units, "unit": _unit, "tab": tab, "item_names": model.get("item_names", {}),
+		"battle": model.get("battle", {}), "turn": _turn(), "placed": led})
+	body.battle_order_requested.connect(func(id: int, key: String, fields: Dictionary) -> void:
+		battle_order_requested.emit(id, key, fields))
+	body.command_requested.connect(func(payload: Dictionary) -> void: command_requested.emit(payload))
+	body.battle_requested.connect(func(unit_id: int) -> void: battle_requested.emit(unit_id))
+	add_child(body)
+
+## The Unit tab, and the whole of the map's card. One group per question: who leads, the soldiers, where it is. A unit
+## with no leader's post (`led` false: the root, a war party) has no groups to tell apart, so its soldiers and status
+## stand untitled.
+func _build_unit_groups(led: bool) -> void:
+	var model := _model
 	var ctx := {"units": _units, "unit": _unit, "bands": model.get("bands", {}), "leadership": model.get("leadership"),
 		"distance": model.get("distance", Callable()), "threatened": model.get("threatened", {}),
 		"on_map": model.get("on_map", false)}
-	var led: bool = ctx["leadership"] != null and not ArmyTree.is_root(_unit) and not ArmyTree.is_war_party(_unit)
 	var act := func(action: String, id: int) -> void:
 		if action == ArmyLeaderCards.ACT_TURN_BACK:
 			_turn_back()
@@ -77,8 +102,6 @@ func build(model: Dictionary) -> void:
 			station_requested.emit()
 		else:
 			leadership_action.emit(action, id)
-	# One group per question: who leads, the soldiers, where it is. A unit with no leader's post (the root, a war
-	# party) has no groups to tell apart, so its soldiers and status stand untitled.
 	if led:
 		add_child(ArmyLeaderCards.leadership_card(ctx, act))
 		var soldiers := ArmyLeaderCards.card(HudLeaderVocab.SOLDIERS_CARD_NAME, HudLeaderVocab.CAP_SOLDIERS)
@@ -89,19 +112,6 @@ func build(model: Dictionary) -> void:
 		add_child(_build_soldiers_block(false))
 		if ArmyReport.status_text(_units, _unit, model.get("bands", {})) != "":
 			add_child(ArmyLeaderCards.status_label(_units, _unit, model.get("bands", {})))
-	# The map's card stops at the groups: orders and equipment live in the order of battle.
-	if bool(model.get("on_map", false)):
-		return
-	var tab := String(model.get("tab", HudArmyVocab.TAB_ORDERS))
-	add_child(_build_tabs(tab))
-	var body := UnitDetailView.new()
-	body.build({"units": _units, "unit": _unit, "tab": tab, "item_names": model.get("item_names", {}),
-		"battle": model.get("battle", {}), "turn": _turn(), "placed": led})
-	body.battle_order_requested.connect(func(id: int, key: String, fields: Dictionary) -> void:
-		battle_order_requested.emit(id, key, fields))
-	body.command_requested.connect(func(payload: Dictionary) -> void: command_requested.emit(payload))
-	body.battle_requested.connect(func(unit_id: int) -> void: battle_requested.emit(unit_id))
-	add_child(body)
 
 func _turn() -> int:
 	return int(_model.get("turn", 0))
@@ -356,50 +366,19 @@ func _turn_back() -> void:
 		command_requested.emit({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_STATION,
 			HudArmyVocab.PAYLOAD_UNIT: ArmyTree.id_of(leaf), HudArmyVocab.PAYLOAD_BAND: ArmyStation.destination_from(leaf)})
 
-## UNDERLINED tabs: each a flat button with its mark and label, filling an equal share. The selected one has INK text and
-## icon and an accent underline; the others INK_DIM and a transparent underline of the same height, so nothing shifts. A
-## hairline runs under the whole row.
+## The `PanelTabs` row: the unit's Unit / Orders / Equipment. A unit short of gear wears a hot `!` on Equipment.
 func _build_tabs(current: String) -> Control:
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 0)
-	var row := HBoxContainer.new()
+	var row := PanelTabs.row()
 	row.name = "UnitTabs"
-	row.add_theme_constant_override("separation", HudArmyVocab.TAB_SEPARATION)
-	column.add_child(row)
 	var short := false
 	for squad in ArmyTree.squads_under(_units, _id()):
 		short = short or ArmyReport.is_short(squad)
 	for tab in HudArmyVocab.TABS:
 		var which: String = tab
-		var text := String(HudArmyVocab.TAB_LABELS[which])
+		var badge: Dictionary = {}
 		if which == HudArmyVocab.TAB_EQUIPMENT and short:
-			text += HudArmyVocab.EQUIP_TAB_WARN_TEXT
-		var button := _button("Tab_" + which, text, "ghost")
-		_underline_tab(button, which == current)
-		HudStyle.fill_icon_label(button, HudSprites.for_mark(String(HudArmyVocab.TAB_MARKS[which])), text,
-			HudStyle.INK if which == current else HudStyle.INK_DIM, HudArmyVocab.MARK_SIZE, HudArmyVocab.TAB_ICON_GAP)
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.pressed.connect(func() -> void: tab_requested.emit(which))
-		row.add_child(button)
-	var rule := Panel.new()
-	rule.custom_minimum_size = Vector2(0.0, HudArmyVocab.TAB_RULE_THICKNESS)
-	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rule.add_theme_stylebox_override("panel", HudStyle.hairline_stylebox())
-	column.add_child(rule)
-	return column
-
-func _underline_tab(button: Button, selected: bool) -> void:
-	var ink := HudStyle.INK if selected else HudStyle.INK_DIM
-	var line := HudStyle.SIGNAL if selected else Color(HudStyle.SIGNAL, 0.0)
-	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
-		var box := StyleBoxFlat.new()
-		box.bg_color = Color(0.0, 0.0, 0.0, 0.0)
-		box.border_width_bottom = HudArmyVocab.TAB_UNDERLINE
-		box.border_color = line
-		box.content_margin_left = HudArmyVocab.ROW_SEPARATION
-		box.content_margin_right = HudArmyVocab.ROW_SEPARATION
-		box.content_margin_top = HudArmyVocab.ROW_SEPARATION
-		box.content_margin_bottom = HudArmyVocab.ROW_SEPARATION
-		button.add_theme_stylebox_override(state, box)
-	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		button.add_theme_color_override(key, ink)
+			badge = {"text": HudArmyVocab.EQUIP_TAB_BADGE_TEXT, "hot": true}
+		row.add_child(PanelTabs.tab("Tab_" + which, String(HudArmyVocab.TAB_LABELS[which]),
+			HudSprites.for_mark(String(HudArmyVocab.TAB_MARKS[which])), which == current,
+			tab_requested.emit.bind(which), badge))
+	return row

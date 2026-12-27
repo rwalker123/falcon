@@ -548,25 +548,66 @@ func _envoy_row_states(panel: BandCityPanel) -> void:
 	h._assert_hud("envoy: …under the envoy's own mark, not the scout's",
 		row_button != null and HudFormat.expedition_mission_mark("envoy") == "envoy"
 			and HudFormat.expedition_mission_glyph("envoy") == HudFormat.PANEL_EXPEDITION_ENVOY_GLYPH)
-	# ---- the five tabs fit the strip, with EVERY badge showing at its widest -----------------------------
+	# ---- the six tabs fit the strip, with EVERY badge showing at its widest -----------------------------
 	# The Dealings tab once made six; at the old padding the bar overran the side dock's strip and the card
 	# widened past its reserved edge (the dock's border then ran through the tab bar and the rows).
 	var interior := BandCityPanel.PANEL_WIDTH - BandCityPanel.PANEL_CHROME_H
-	h._assert_hud("tabs: the five-tab bar fits the strip's interior as the badges stand (%.0f of %.0f)" % [
+	h._assert_hud("tabs: the six-tab bar fits the strip's interior as the badges stand (%.0f of %.0f)" % [
 		panel._tab_bar.get_combined_minimum_size().x, interior],
 		panel._tab_bar.get_combined_minimum_size().x <= interior)
-	for zone in [BandCityPanel.ZONE_WORK, BandCityPanel.ZONE_PARTIES, BandCityPanel.ZONE_TRADE,
-			BandCityPanel.ZONE_PEOPLES]:
+	for zone in [BandCityPanel.ZONE_WORK, BandCityPanel.ZONE_PARTIES, BandCityPanel.ZONE_STORES,
+			BandCityPanel.ZONE_TRADE, BandCityPanel.ZONE_PEOPLES]:
 		panel.set_tab_badge(zone, TAB_WIDEST_BADGE, false)
 	await h._settle()
-	h._assert_hud("tabs: ...and with all four badges at two digits (%.0f of %.0f)" % [
+	h._assert_hud("tabs: ...and with all five badges at two digits (%.0f of %.0f)" % [
 		panel._tab_bar.get_combined_minimum_size().x, interior],
 		panel._tab_bar.get_combined_minimum_size().x <= interior)
+	await _tab_geometry(panel)
 	h._hud.update_band_alerts([_fx._home_band()])
 	h._hud.show_unit_selection(_fx._home_band())
 	await h._settle()
 
 
+
+## **THE TAB SHAPE** (`PanelTabs`): equal widths filling the row, the icon above the word, the badge clear of the word,
+## no word clipped, and nothing moving when another tab opens.
+func _tab_geometry(panel: BandCityPanel) -> void:
+	panel.set_active_tab(BandCityPanel.ZONE_BAND)
+	await h._settle()
+	await h._save("tabs_band_six_badged")
+	var tabs: Array = panel._tab_bar.get_children()
+	var interior := BandCityPanel.PANEL_WIDTH - BandCityPanel.PANEL_CHROME_H
+	var rects: Array = []
+	var faults: Array[String] = []
+	for node in tabs:
+		var tab := node as Control
+		var rect := tab.get_global_rect()
+		rects.append(rect)
+		var word := tab.find_child(PanelTabs.WORD_NAME, true, false) as Label
+		var mark := tab.find_child(PanelTabs.ICON_NAME, true, false) as Control
+		var badge := tab.find_child(PanelTabs.BADGE_NAME, true, false) as Control
+		var word_width := word.get_theme_font("font").get_string_size(word.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			PanelTabs.WORD_FONT_SIZE).x
+		if word.size.x < word_width or not rect.grow(0.5).encloses(word.get_global_rect()):
+			faults.append("%s: word clipped" % word.text)
+		if mark == null or mark.get_global_rect().end.y > word.get_global_rect().position.y + 0.5 \
+				or absf(mark.get_global_rect().get_center().x - rect.get_center().x) > 1.0:
+			faults.append("%s: icon not centred above the word" % word.text)
+		if badge != null and (badge.get_global_rect().intersects(word.get_global_rect())
+				or not rect.grow(0.5).encloses(badge.get_global_rect())):
+			faults.append("%s: badge on the word or outside the tab" % word.text)
+	h._assert_hud("tabs: six, each with its icon above its word and its badge clear of it (%d, %s)" % [tabs.size(), str(faults)],
+		tabs.size() == 6 and faults.is_empty())
+	var widths: Array = rects.map(func(r): return (r as Rect2).size.x)
+	h._assert_hud("tabs: equal widths filling the row (%s of %.0f)" % [str(widths), interior],
+		widths.max() - widths.min() <= 1.0
+			and absf((rects[-1] as Rect2).end.x - (rects[0] as Rect2).position.x - panel._tab_bar.size.x) <= 1.0)
+	panel.set_active_tab(BandCityPanel.ZONE_PEOPLES)
+	await h._settle()
+	var after: Array = []
+	for node in panel._tab_bar.get_children():
+		after.append((node as Control).get_global_rect())
+	h._assert_hud("tabs: the open tab is the size of a closed one, so selecting moves nothing", after == rects)
 
 func _command_states() -> void:
 	var terms := {"road_rights": true, "hospitality": false, "bundles": []}

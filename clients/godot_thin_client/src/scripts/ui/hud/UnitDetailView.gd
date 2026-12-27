@@ -26,18 +26,16 @@ var _unit: Dictionary = {}
 var _item_names: Dictionary = {}
 ## `{id, group}` of this unit's live battle group, or `{}`.
 var _battle: Dictionary = {}
-var _turn := 0
-## The detail column has a Location card above, which says where the unit is and what food it carries.
+## The Unit tab has a Location card, which says where the unit is and what food it carries.
 var _placed := false
 
-## `model`: `units`, `unit` (the selected one), `turn`, `tab`, `item_names`, `placed`.
+## `model`: `units`, `unit` (the selected one), `tab`, `item_names`, `placed`.
 func build(model: Dictionary) -> void:
 	_units = model.get("units", [])
 	_by_id = ArmyTree.index(_units)
 	_unit = model.get("unit", {})
 	_item_names = model.get("item_names", {})
 	_battle = model.get("battle", {})
-	_turn = int(model.get("turn", 0))
 	_placed = bool(model.get("placed", false))
 	name = "UnitDetail"
 	add_theme_constant_override("separation", HudArmyVocab.SECTION_SEPARATION)
@@ -378,7 +376,7 @@ static func supply_row(unit: Dictionary) -> Control:
 	row.add_child(supply)
 	return row
 
-## An away unit's battle and, for one with no Location card (a war party), where it is and the food it carries.
+## An away unit's waiting victory and, for one with no Location card (a war party), where it is and the food it carries.
 ## Recall is on the people's box.
 func _build_away_block() -> void:
 	var box := VBoxContainer.new()
@@ -389,9 +387,6 @@ func _build_away_block() -> void:
 		status.name = "StatusLine"
 		box.add_child(status)
 		box.add_child(supply_row(_unit))
-	var readout := UnitBattleReadout.build(_unit, _turn)
-	if readout != null:
-		box.add_child(readout)
 	if HudArmyVocab.awaits_victory(_unit):
 		_build_victory_block(box)
 	if box.get_child_count() == 0:

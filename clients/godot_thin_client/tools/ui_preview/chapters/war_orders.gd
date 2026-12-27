@@ -62,11 +62,12 @@ func _order_of_battle() -> void:
 	var oob = h._hud.order_of_battle()
 	h._hud.update_army(_war_units())
 	oob.open_view(WINNING_UNIT)
-	oob.select_tab(HudArmyVocab.TAB_ORDERS)
 	await h._settle()
 	var panel: OrderOfBattleView = oob.view_node()
 	h._assert_hud("war: a unit holding the field reads 'Took <target> - your orders'",
 		_text_of(panel, HudArmyVocab.STATION_AT_NAME) == "Took Cinderford — your orders")
+	oob.select_tab(HudArmyVocab.TAB_ORDERS)
+	await h._settle()
 	# The choice is made on the battle result panel: the unit card says it waits and links there (no buttons).
 	h._assert_hud("war: the unit card shows 'Waiting on your choice' and an 'Open battle' link, not the four buttons",
 		_text_of(panel, "VictoryWaiting") == "Waiting on your choice"
@@ -87,6 +88,9 @@ func _order_of_battle() -> void:
 	h._assert_hud("war: the link asks for the unit's battle (got %s)" % str(opened), opened == [WINNING_UNIT])
 
 	oob.select_unit(FIGHTING_UNIT)
+	await h._settle()
+	h._assert_hud("war: another unit opens on the tab that was open", oob.current_tab() == HudArmyVocab.TAB_ORDERS)
+	oob.select_tab(HudArmyVocab.TAB_UNIT)
 	await h._settle()
 	h._assert_hud("war: an engaged unit reads 'Fighting at <target>'",
 		_text_of(panel, HudArmyVocab.STATION_AT_NAME) == "Fighting at Cinderford")
@@ -176,9 +180,8 @@ func _battle_panel_attacking() -> void:
 	link.pressed.emit()
 	await h._settle()
 	var view: OrderOfBattleView = oob.view_node()
-	h._assert_hud("war: the link opens the order of battle", oob.is_open() and view != null)
-	oob.select_tab(HudArmyVocab.TAB_ORDERS)
-	await h._settle()
+	h._assert_hud("war: the link opens the order of battle on that unit's Orders",
+		oob.is_open() and view != null and oob.current_tab() == HudArmyVocab.TAB_ORDERS)
 	var block: Node = view.find_child(HudBattleVocab.BATTLE_ORDERS_NAME, true, false)
 	h._assert_hud("war: my engaged unit's detail shows the In this battle block", block != null)
 	h._assert_hud("war: the block holds ONLY Hold / Regroup / Retreat (no second front or pursue set)",
@@ -229,7 +232,7 @@ func _battle_panel_attacking() -> void:
 	var broken := BattleFx.unit_attacks()
 	broken[HudBattleVocab.BATTLE_GROUPS_KEY][0][HudBattleVocab.GROUP_BROKEN_KEY] = true
 	h._hud.update_battles([broken])
-	oob.open_view(FIGHTING_UNIT)
+	oob.open_orders(FIGHTING_UNIT)
 	await h._settle()
 	var spent_block: Node = oob.view_node().find_child(HudBattleVocab.BATTLE_ORDERS_NAME, true, false)
 	h._assert_hud("war: a broken group's In this battle controls are disabled",
@@ -522,7 +525,6 @@ func _no_leader() -> void:
 	var oob = h._hud.order_of_battle()
 	h._hud.update_army(ArmyFx.leaderless(ArmyFx.two_level(), [ArmyFx.HOME]))
 	oob.open_view(ArmyFx.HOME)
-	oob.select_tab(HudArmyVocab.TAB_ORDERS)
 	await h._settle()
 	var panel: OrderOfBattleView = oob.view_node()
 	var chart: ArmyChart = panel.chart()

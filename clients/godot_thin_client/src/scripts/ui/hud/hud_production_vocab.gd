@@ -499,12 +499,7 @@ const GOODS_RULE_WIDTH := 1.0
 ## Clear space on EACH side of the hairline, so neither column touches it.
 const GOODS_RULE_GAP := 12
 const GOODS_RULE_ALPHA := 0.5
-## The tabs' text, at this menu's body size: Goods on hand's tabs and the What to make page's (`ProductionWidgets.tab`).
-const TAB_FONT_SIZE := 13
-const TAB_PADDING_H := 4
-const TAB_PADDING_V := 5
-const TAB_UNDERLINE := 2
-const TAB_SEPARATION := 8
+## The meta a Goods on hand / What to make tab carries its group on (`ProductionWidgets.tab`).
 const TAB_META := "production_tab"
 ## A tile's hover: the name, then what is held, then the rate.
 const GOODS_TIP_HELD_FORMAT := "%s on hand"

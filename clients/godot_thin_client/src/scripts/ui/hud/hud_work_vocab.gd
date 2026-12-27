@@ -259,6 +259,15 @@ const ZONE_HEADER_PARTIES := "Parties"
 ## section heads above: a head titles a block INSIDE a zone and a tab names the zone, and the two
 ## coinciding on `Work` is a coincidence rather than a shared fact.
 const ZONE_TAB_BAND := "Band"
+## The `HudSprites` mark each tab draws above its word.
+const ZONE_MARK_BAND := "gathering"
+const ZONE_MARK_WORK := "workers"
+const ZONE_MARK_PARTIES := "scout"
+const ZONE_MARK_TRADE := "trade"
+const ZONE_MARK_PEOPLES := "envoy"
+const ZONE_MARK_FACTION := "cairn"
+const ZONE_MARK_ARMY := "warrior"
+const ZONE_MARK_LEADERS := "chief"
 
 const ZONE_TAB_WORK := "Work"
 
@@ -278,7 +287,7 @@ const ZONE_TAB_PEOPLES := "Peoples"
 ## who is OUT.
 const ZONE_TAB_FACTION := "Faction"
 ## The faction page's order-of-battle tab (issue #968).
-const ZONE_TAB_ARMY := "Army"
+const ZONE_TAB_ARMY := "Military"
 
 
 ## The FACTION page's other two band-zone blocks. **Settling is the sedentarization score under the

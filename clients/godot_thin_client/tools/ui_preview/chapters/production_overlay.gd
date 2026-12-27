@@ -1733,7 +1733,7 @@ func _type_into_search(text: String) -> void:
 	await h._settle()
 
 func _tab_lit(tab: Node) -> bool:
-	return ((tab as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat).border_width_bottom > 0
+	return bool(tab.get_meta(PanelTabs.OPEN_META))
 
 func _lit_make_tabs() -> Array:
 	var lit: Array = []

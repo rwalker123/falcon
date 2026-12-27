@@ -334,7 +334,7 @@ other knowledge. **No copy names the battle count**: `battles_per_size` is an op
 expects the bigger sizes to ask for more than battles (a Thousand needing the people's first leader,
 for one), so the reading says only *by fighting battles*. A size is learned by fighting, so it
 is never unspent-testable, stands under no verb and is never taught by contact; an absent or empty
-`army_learning` builds no domain. The Army tab's learned figure is a link that opens this screen.
+`army_learning` builds no domain. The Military tab's learned figure is a link that opens this screen.
 
 ### THE CARD IS A FIXED SIZE, AND ONLY ITS TWO SCROLLERS GROW
 

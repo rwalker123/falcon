@@ -975,7 +975,7 @@ Every verb the panel offers is a registration, and **where it renders is a LAYOU
 takes, never part of the registration**:
 
 - **A VERTICAL dock (L/R) mounts them on the ACTION BAR** — its own row between the subject row and
-  the tab strip. The card's content column reads **title → actions → tabs → content**.
+  the tab bar. The card's content column reads **title → actions → tabs → content**.
 - **A HORIZONTAL dock (T/B) mounts them on the SUBJECT ROW**, between the `◀ n/N ▶` cycler and the
   WINDOW controls, and the bar takes zero height there.
 - **A COLLAPSED panel mounts them on the RAIL, in EITHER orientation.** Both of the mounts above go
@@ -1223,7 +1223,7 @@ scrolling surface.
 
 ## THE FACTION PAGE IS A SUBJECT, AND A SUBJECT DECLARES ITS OWN ZONES (issue #450)
 
-> #### ⛔ THE PAGE DECLARES **FOUR** ZONES AGAIN — the fourth is the ARMY zone (the order of battle), not knowledge. Band, work, parties, army: threshold **1569**, tab strip `Faction · Work · Parties · Army`, `ZONE_ARMY` / `ZONE_ARMY_WIDTH` (354), no scroll of its own (the page scrolls as one). The zone is the read-only army report since #981 (figures, one row per army, problem lines, the button that opens the full-screen order of battle); it holds no chart and no controls, so nothing in it needs more than the column's width. The passage below describes the knowledge zone's retirement and still stands for that zone
+> #### ⛔ THE PAGE DECLARES **FOUR** ZONES AGAIN — the fourth is the ARMY zone (the order of battle), not knowledge. Band, work, parties, army: threshold **1569**, tab strip `Faction · Work · Parties · Military · Leaders` (the fifth, Leaders, is `leaders.md`'s), `ZONE_ARMY` / `ZONE_ARMY_WIDTH` (354), no scroll of its own (the page scrolls as one). The zone is the read-only army report since #981 (figures, one row per army, problem lines, the button that opens the full-screen order of battle); it holds no chart and no controls, so nothing in it needs more than the column's width. The passage below describes the knowledge zone's retirement and still stands for that zone
 >
 > #### ⛔ (history) THE PAGE DECLARED **THREE** ZONES AFTER KNOWLEDGE WENT — every "four" below is history of that column
 >
@@ -6267,10 +6267,10 @@ its own epsilon (0.005) and a two-decimal format.
 - **An envoy's row** in the Parties zone is `Brackwater · Road rights · Hospitality` (its destination and
   the terms it carries, from the cohort's `envoy_terms`), one line clipped by the row, with the whole
   proposal on its hover, under the `✉` mark (mission `envoy`: no bundled art, the glyph branch).
-- **The tab bar holds five tabs.** The Dealings tab once made six and the bar overran the strip (the card widened
-  past its reserved edge, so the dock's border ran through the tab bar and the rows). Font 11, separation 2,
-  tab padding 2 and badge padding 3 hold it at 303px of the 354px interior as a band normally wears its
-  badges and 347px with all five at two digits; `treaties.gd` asserts both.
+- **The band page's tab bar holds six tabs** (Band, Work, Parties, Stores, Trade, Peoples), each a `PanelTabs`
+  cell (`hud-modules.md` -> "Page tabs") sharing the side dock's strip equally, with its zone's mark
+  (`ZONE_SPEC_MARK`) above the word and the count badge laid over the mark, taking no width. `treaties.gd`
+  asserts the fit with every badge at two digits and the tabs' geometry.
 
 ### Frames
 
@@ -6323,7 +6323,7 @@ The card's content is therefore shorter than the Warrior's. Asserted in `_assert
 ## A city's page and a ward's header (#865)
 
 The panel's subject can be a city: `BandPanelController._city_page_id` is the tribe page's twin (`render_city`, the
-`TribePage` in city mode, `CITY_ZONE_LAYOUT` naming the first tab `City`). A ward's own panel titles itself
+`TribePage` in city mode, `CITY_ZONE_LAYOUT` naming the first tab `City`, then `Work` and `Military`). A ward's own panel titles itself
 `<name> ward` (`TribeRoster.band_label` in `render_band`'s `set_header`), its breadcrumb reads `‹ Reedwater › Greyfen
 ward` and returns to the city page, and the leader block words the head by `HudFormat.band_leader_phrase`
 (`Alderman` / `Ward council`, the seat's `Mayor` / `City assembly`). A band with a join clock states

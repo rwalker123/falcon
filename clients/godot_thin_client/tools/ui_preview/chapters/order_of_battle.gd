@@ -41,7 +41,7 @@ func run(harness) -> void:
 	h._hud.update_army_learning({})
 	await h._settle()
 
-## The Army tab for the current fixture: built as the faction page builds it, hosted on a card of the zone's width.
+## The Military tab for the current fixture: built as the faction page builds it, hosted on a card of the zone's width.
 func _tab(frame: String) -> OrderOfBattlePanel:
 	var oob = h._hud.order_of_battle()
 	var host := PanelContainer.new()
@@ -291,6 +291,7 @@ func _city(oob) -> void:
 
 	# A Squad's stepper, then the chooser in the detail column.
 	oob.select_unit(ArmyFx.CITY_SQUAD_FIRST)
+	oob.select_tab(HudArmyVocab.TAB_UNIT)
 	await h._settle()
 	sent.clear()
 	(view.find_child("SoldiersMore", true, false) as Button).pressed.emit()
@@ -502,6 +503,15 @@ func _unit_header(oob) -> void:
 		_chip_texts(block, "Warning") == ["Hungry", "Near breaking"])
 	_assert_icon_layout(view)
 	await h._save("oob_unit_header_warnings")
+	oob.select_tab(HudArmyVocab.TAB_ORDERS)
+	await h._settle()
+	_assert_switches(view)
+	_assert_tabs(view)
+	await h._save("oob_unit_orders")
+	oob.select_tab(HudArmyVocab.TAB_EQUIPMENT)
+	await h._settle()
+	await h._save("oob_unit_equipment")
+	oob.select_tab(HudArmyVocab.TAB_UNIT)
 	oob.open_view(4)
 	await h._settle()
 	view = oob.view_node()
@@ -512,8 +522,27 @@ func _unit_header(oob) -> void:
 	h._hud.update_army([])
 	await h._settle()
 
-## The icon top bar, the switches that never wrap and the status that left the soldiers row (issue #1040).
-func _assert_icon_layout(view: OrderOfBattleView) -> void:
+## The name and the three tabs stand above the scroll; the open tab's body alone is inside it.
+func _assert_tabs(view: OrderOfBattleView) -> void:
+	var scroll := view.find_child("DetailScroll", true, false) as ScrollContainer
+	var row := view.find_child("UnitTabs", true, false) as Control
+	var title := view.find_child(HudArmyVocab.DETAIL_NAME_NAME, true, false) as Control
+	var words: Array = []
+	for tab in row.get_children():
+		words.append((tab.find_child("Text", true, false) as Label).text)
+	h._assert_hud("oob tabs: Unit, Orders, Equipment (got %s)" % [words],
+		words.size() == 3 and words[0] == "Unit" and words[1] == "Orders" and String(words[2]).begins_with("Equipment"))
+	h._assert_hud("oob tabs: the unit's name and the tabs stand above the scroll, so neither scrolls away",
+		title != null and not scroll.is_ancestor_of(title) and not scroll.is_ancestor_of(row)
+		and title.get_global_rect().end.y <= row.global_position.y
+		and row.get_global_rect().end.y <= scroll.global_position.y + 1.0)
+	h._assert_hud("oob tabs: Orders shows the orders and none of the Unit groups",
+		view.find_child("StanceRow", true, false) != null
+		and view.find_child(HudArmyVocab.SOLDIERS_ROW_NAME, true, false) == null
+		and view.find_child(HudArmyVocab.STATION_AT_NAME, true, false) == null)
+
+## The Orders tab's switches never wrap (issue #1040).
+func _assert_switches(view: OrderOfBattleView) -> void:
 	var column := view.find_child("DetailScroll", true, false) as Control
 	var columns := column.get_global_rect()
 	var pair_ok := func(first_name: String, second_name: String) -> bool:
@@ -530,6 +559,11 @@ func _assert_icon_layout(view: OrderOfBattleView) -> void:
 		pair_ok.call("Front_strike_hard", "Front_wear_down"))
 	h._assert_hud("oob switch: Pursue and Let them go share one row, both inside the detail column",
 		pair_ok.call("Pursue_on", "Pursue_off"))
+
+## The icon top bar and the status that left the soldiers row (issue #1040).
+func _assert_icon_layout(view: OrderOfBattleView) -> void:
+	var columns := (view.find_child("DetailScroll", true, false) as Control).get_global_rect()
+	h._assert_hud("oob tabs: Unit shows no orders", view.find_child("StanceRow", true, false) == null)
 	var march := view.find_child("March", true, false) as Button
 	var recall := view.find_child("Recall", true, false) as Button
 	var close := view.find_child("Close", true, false) as Button

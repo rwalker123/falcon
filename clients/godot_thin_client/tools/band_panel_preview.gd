@@ -514,7 +514,7 @@ const SHELL_THRESHOLD_HEIGHT := 900
 ## **`Know` IS GONE FROM IT, and that absence is half of what this const asserts.** The knowledge
 ## screen took the craft tracks off this panel (`docs/plan_knowledge_screen.md` §4), so a strip that
 ## still offered a fourth tab would be offering one with nothing behind it.
-const FACTION_TAB_LABELS: Array[String] = ["Faction", "Work", "Parties", "Army", "Leaders"]
+const FACTION_TAB_LABELS: Array[String] = ["Faction", "Work", "Parties", "Military", "Leaders"]
 ## The top bar's sedentarization seed, named because the faction page's SETTLING row renders the SAME
 ## figure — the page reads `FactionReadouts`' retained entry, which is the ONE place the wire array is
 ## filtered to the player faction, and the assertion has to know which number it is asserting.

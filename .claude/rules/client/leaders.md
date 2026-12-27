@@ -34,7 +34,7 @@ revision bumped whenever the rows move). Hex distance is the one geometry done h
 - **The fill strip** of a unit post defaults to **Nobody yet** (no `fill=`); a band post always fills.
 - **The sheet** has five modes: details, pick, assign, fill empty posts (one `assign_leader` per pair), and
   where a headquarters stands (station rows ask `command_range` only while on screen).
-- **The map card** (`ArmyMapController`) is the detail column without Orders and Equipment. It draws
+- **The map card** (`ArmyMapController`) is the unit's header and Unit groups, with no tabs. It draws
   the selected headquarters' range and arms **Move…**, a verb pick with its own banner title; the
   hover asks once the pointer rests on a hex and shows the walk (`turns_away`), the units in range
   and any enemy near.
@@ -52,9 +52,21 @@ earned, and a unit leader's own figure off the wire. Its buttons are what the po
 leader `Assign…`, a post `Replace…`, a unit post also `Send to the pool`; a unit that cannot be
 changed now shows the reason where the missing buttons would be.
 
-## The detail column's groups
+## The Unit tab's groups
 
-One framed group per question, each under a small-cap title, in this order:
+The detail column is the unit's name, then three tabs: **Unit**, **Orders**, **Equipment**
+(`HudArmyVocab.TABS`). The name and the tabs stand above the scroll (`OrderOfBattleView`'s
+`DetailHead`), so neither leaves the screen; the `⋯` menu opens inside the scroll, because its length
+follows the legal parents. The scroll returns to the top when the tab, the menu or a chooser changes.
+
+- **The view opens on Unit**, and picking another unit keeps the open tab, so orders can be compared
+  across units.
+- **The problem stepper picks the tab that shows the problem**: Equipment for a short or unsupplied
+  Squad, Unit for a leader problem.
+- **A battle's `Order of battle →` link opens on Orders** (`OrderOfBattleController.open_orders`),
+  where Hold, Regroup and Retreat are.
+
+Unit has one framed group per question, each under a small-cap title, in this order:
 
 - **LEADERSHIP**: the leader row and its note, a soldier unit's help in battle or a headquarters'
   command range, `Fill empty posts…`, the units below, and a soldier unit's next Military Leader.
@@ -67,8 +79,8 @@ One framed group per question, each under a small-cap title, in this order:
   only for how many Squads are out; and `N people at this headquarters` shows only when it differs
   from the Soldiers group's count, which includes the headquarters below.
 
-The map's card is the same three; the order of battle adds Orders / Equipment under them. The root
-and a war party have no leader's post, so their soldiers and status stand untitled.
+The map's card is the same three, without the tabs. The root and a war party have no leader's post, so
+their soldiers and status stand untitled.
 
 ## The detail column's leader reads
 
@@ -149,7 +161,10 @@ non-empty pool: the command cannot ask for a new leader while anyone is free.
   it does not move the width at which that page tabs. A rebuild hands the search field's focus and
   caret to the new field.
 - **Turn orb**: `leader_needed` rows come from the snapshot (`LeaderController.needed_rows`), so they
-  survive a load and never block Advance. `leader_risen` rows come from the `leader_rose` event
+  survive a load and never block Advance. **A unit that lost its leader has a row on the turn it is
+  lost, then only while a Military Leader is free and the post can be filled** (`_lost_on` holds the
+  turn first seen, so a load says it once again); in between, its box, its column and the problem
+  stepper still say it. `leader_risen` rows come from the `leader_rose` event
   under `AttentionController`'s one-turn window, and only while that leader is still in the pool.
 - **Event dock**: `leader_rose` and `leader_posted` are Notable. A detail carrying `leader=` is not
   printed; a refused assignment carries no token and keeps its sentence.

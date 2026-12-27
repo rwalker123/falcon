@@ -56,9 +56,12 @@ signal muster_add_saved(point_name: String)
 signal muster_add_cancelled
 
 var _chart: ArmyChart = null
+var _detail_head: VBoxContainer = null
 var _detail_scroll: ScrollContainer = null
 var _detail_host: VBoxContainer = null
 var _detail: ArmyDetailColumn = null
+## What the scroll last showed (tab, menu, chooser): it goes back to the top when this changes, and stays put otherwise.
+var _detail_shown: Array = []
 var _top_bar: HBoxContainer = null
 var _top_holder: Control = null
 var _top_scroll_box: ScrollContainer = null
@@ -119,12 +122,26 @@ func _ready() -> void:
 	divider.custom_minimum_size = Vector2(HudBattleVocab.CARD_RULE_THICKNESS, 0.0)
 	divider.add_theme_stylebox_override("panel", HudStyle.hairline_stylebox())
 	body.add_child(divider)
+	# The unit's header and the tabs stand above the scroll, so neither leaves the screen.
+	var side := VBoxContainer.new()
+	side.custom_minimum_size = Vector2(HudArmyVocab.DETAIL_COLUMN_WIDTH, 0.0)
+	side.add_theme_constant_override("separation", 0)
+	body.add_child(side)
+	var head_pad := MarginContainer.new()
+	head_pad.add_theme_constant_override("margin_left", HudArmyVocab.DETAIL_COLUMN_PADDING_H)
+	head_pad.add_theme_constant_override("margin_right", HudArmyVocab.DETAIL_COLUMN_PADDING_H)
+	head_pad.add_theme_constant_override("margin_top", HudArmyVocab.DETAIL_COLUMN_PADDING_V)
+	side.add_child(head_pad)
+	_detail_head = VBoxContainer.new()
+	_detail_head.name = HudArmyVocab.DETAIL_HEAD_NAME
+	_detail_head.add_theme_constant_override("separation", HudArmyVocab.SECTION_SEPARATION)
+	head_pad.add_child(_detail_head)
 	_detail_scroll = ScrollContainer.new()
 	_detail_scroll.name = "DetailScroll"
-	_detail_scroll.custom_minimum_size = Vector2(HudArmyVocab.DETAIL_COLUMN_WIDTH, 0.0)
+	_detail_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_detail_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	body.add_child(_detail_scroll)
+	side.add_child(_detail_scroll)
 	var pad := MarginContainer.new()
 	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pad.add_theme_constant_override("margin_left", HudArmyVocab.DETAIL_COLUMN_PADDING_H)
@@ -171,6 +188,10 @@ func chart() -> ArmyChart:
 
 func detail() -> ArmyDetailColumn:
 	return _detail
+
+## The unit's header and the tabs, above the scroll.
+func detail_head() -> Control:
+	return _detail_head
 
 func top_bar() -> Control:
 	return _top_bar
@@ -475,7 +496,12 @@ func _send_go(bar: Dictionary, attack: bool, tone: Color) -> Button:
 # ---- the detail column ----------------------------------------------------------------------------------------------
 
 func _render_detail(model: Dictionary) -> void:
-	var scroll_at := _detail_scroll.scroll_vertical
+	var shown := [model.get("tab"), model.get("menu_open", false), (model.get("chooser", {}) as Dictionary).get("mode", "")]
+	var scroll_at := _detail_scroll.scroll_vertical if shown == _detail_shown else 0
+	_detail_shown = shown
+	for old in _detail_head.get_children():
+		_detail_head.remove_child(old)
+		old.queue_free()
 	if _detail != null:
 		_detail_host.remove_child(_detail)
 		_detail.queue_free()
@@ -503,7 +529,7 @@ func _render_detail(model: Dictionary) -> void:
 	var detail_model := model.duplicate()
 	detail_model["unit"] = ArmyTree.index(units).get(int(model.get("selected", HudArmyVocab.NO_UNIT)), {})
 	_detail_host.add_child(_detail)
-	_detail.build(detail_model)
+	_detail.build(detail_model, _detail_head)
 	_detail_scroll.set_deferred("scroll_vertical", scroll_at)
 
 # ---- the muster points list -----------------------------------------------------------------------------------------

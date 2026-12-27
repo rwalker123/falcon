@@ -160,7 +160,16 @@ func run(harness) -> void:
 			and (pickers[1] as OptionButton).item_count == 5)
 	h._assert_hud("the city page's People legend counts wards, and no `tribe` word is on it",
 		wards_text.contains("3 wards") and not wards_text.contains("3 bands") and not wards_text.contains("tribe"))
-	var city_guard := _panel().find_child(HudTribeVocab.GUARD_BOX_NODE, true, false)
+	var labels: Array = []
+	for zone in panel._zone_order():
+		labels.append(panel._tab_label_text(zone))
+	h._assert_hud("the city page's tabs read City, Work, Military (%s)" % str(labels),
+		labels == [HudTribeVocab.CITY_ZONE_TAB, HudWorkVocab.ZONE_TAB_WORK, HudWorkVocab.ZONE_TAB_ARMY])
+	var own_zone := panel.block_host(BandCityPanel.ZONE_BAND, null)
+	h._assert_hud("…and its City zone holds no Guard and no Defence box",
+		own_zone != null and own_zone.find_child(HudTribeVocab.GUARD_BOX_NODE, true, false) == null
+			and _collect_meta(own_zone, HudTribeVocab.DEFENCE_BOX_META).is_empty())
+	var city_guard := panel.block_host(BandCityPanel.ZONE_ARMY, null).find_child(HudTribeVocab.GUARD_BOX_NODE, true, false)
 	var city_defence := _collect_meta(_panel(), HudTribeVocab.DEFENCE_BOX_META)
 	h._assert_hud("the city page has a Guard box in city words and one Defence box per ward, each named `<name> ward`",
 		city_guard != null and city_guard.tooltip_text == HudBattleVocab.GUARD_BOX_TIP_CITY
@@ -170,6 +179,20 @@ func run(harness) -> void:
 				HudTribeVocab.DEFENCE_NAME_META)).ends_with(" ward")
 			and _collect_meta(_panel(), HudTribeVocab.LEVY_PICKER_META).size() == 1)
 	await h._save("city_page")
+	for edge in [SIDE_LEFT, SIDE_BOTTOM]:
+		panel.set_dock(edge)
+		for zone in panel._zone_order():
+			panel.set_active_tab(zone)
+			bandpanel.rerender()
+			await h._settle()
+			await h._settle()
+			if edge == SIDE_LEFT:
+				await h._save("city_tab_%s_narrow" % String(zone))
+		if edge == SIDE_LEFT:
+			panel.set_active_tab(BandCityPanel.ZONE_BAND)
+	bandpanel.rerender()
+	await h._settle()
+	pickers = _collect_meta(_panel(), HudTribeVocab.WARD_FOCUS_PICKER_META)
 
 	# ---- the focus selector sends city_focus ----------------------------------------------------------
 	var lines: Array = []

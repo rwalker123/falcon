@@ -2,9 +2,9 @@ class_name TribePage
 extends RefCounted
 
 ## **THE TRIBE'S PAGE — the Band panel's subject one scale up from a band** (`.claude/rules/client/tribe-panel.md`).
-## It builds two zones into the same `BandCityPanel`: `band` (the totalled People bar, the Food vital, the
-## tribe's one scouting range, the levy ceiling) and `work` (one collapsed line per member band, then the
-## tribe's shared works). A fresh instance is built per render; every act it offers is a Callable the
+## It builds three zones into the same `BandCityPanel`: `band` (the totalled People bar, the Food vital, the
+## tribe's one scouting range), `work` (one collapsed line per member band, then the tribe's shared works) and
+## `army`, the Military tab (the Guard box with the levy ceiling, then the Defence boxes). A fresh instance is built per render; every act it offers is a Callable the
 ## controller handed in, so this file reads state and emits nothing.
 
 ## Collaborators.
@@ -48,12 +48,12 @@ var guard_target: int = 0
 var on_guard: Callable = Callable()
 ## The army section's units (`Hud.army_units`), for the guard's whereabouts and each camp's stationed soldiers.
 var army_units: Array = []
-## The width of the Tribe zone and of the Work zone, as the panel reports them (0 until it has settled, which reads as
+## The width of the Tribe, Work and Military zones, as the panel reports them (0 until it has settled, which reads as
 ## the side dock's zone). The box grids take their column count from it.
 ## **THE BOTTOM DOCK FLOWS BLOCKS COLUMN-MAJOR, SO A BOX MAY BE SPLIT**; the side dock never splits anything. True on the
 ## wide shell: an opened band's rows and the chief's orders card are then loose blocks drawn as pieces of their box.
 var split_blocks: bool = false
-var band_zone_width: float = 0.0
+var military_zone_width: float = 0.0
 var work_zone_width: float = 0.0
 ## `Callable(band, token: String)` — set a ward's focus.
 var on_focus: Callable = Callable()
@@ -237,11 +237,30 @@ func build_band_zone() -> VBoxContainer:
 	if people != null:
 		col.add_child(people)
 	col.add_child(_build_scout_block())
+	return col
+
+# ---- the military zone ---------------------------------------------------------------------------------
+
+## **THE MILITARY ZONE, AS BLOCKS** (the Military tab): the Guard box, then the Defence boxes.
+func build_military_zone() -> VBoxContainer:
+	var col := HudWidgets.make_zone_column()
 	for block in _build_guard_blocks():
 		col.add_child(block)
 	for block in _build_defence_blocks():
 		col.add_child(block)
 	return col
+
+## How many member camps' Defence boxes carry the `short of weapons` alert: the Military tab's badge.
+func camps_short_of_weapons() -> int:
+	var short := 0
+	for band in members:
+		if _unarmed_of(band) > 0:
+			short += 1
+	return short
+
+## The band's militia who go without a weapon.
+static func _unarmed_of(band: Dictionary) -> int:
+	return mini(MilitiaCard.short_of(band), MilitiaCard.militia_of(band))
 
 ## `Failing: short of a granary · 14 turns left`, amber, while the city's decay clock runs; `null` otherwise.
 func _build_failing_line() -> Label:
@@ -675,7 +694,7 @@ func _build_defence_blocks() -> Array[Control]:
 	var key := _build_defence_key()
 	FlowColumns.keep_with_next(key)
 	var out: Array[Control] = [head, key]
-	var zone_w := _zone_width_of(band_zone_width)
+	var zone_w := _zone_width_of(military_zone_width)
 	var columns := box_columns(zone_w)
 	var box_w := box_width(zone_w, columns)
 	var scale_total := 0
@@ -728,7 +747,7 @@ func _build_defence_box(band: Dictionary, box_w: float, scale_total: int) -> Pan
 	var band_id := int(band.get("band_id", -1))
 	var soldiers := _stationed_in(band)
 	var militia := MilitiaCard.militia_of(band)
-	var unarmed := mini(MilitiaCard.short_of(band), militia)
+	var unarmed := _unarmed_of(band)
 	var made := _make_box(HudTribeVocab.DEFENCE_BOX_META, band_id)
 	var box: PanelContainer = made[0]
 	var column: VBoxContainer = made[1]

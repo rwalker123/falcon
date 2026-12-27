@@ -22,7 +22,7 @@ signal unit_order_requested(payload: Dictionary)
 ## The unit card's "Open battle" link (relayed by `HudLayer` to `BattleController.reopen`).
 signal battle_requested(unit_id: int)
 
-## The Army tab's learned figure was pressed: the HUD opens the knowledge screen.
+## The Military tab's learned figure was pressed: the HUD opens the knowledge screen.
 signal knowledge_requested
 
 ## A press in the unit detail's "In this battle" block: `(battle id, unit_<id> group key, {order|pursue|front})`. `HudLayer`
@@ -53,7 +53,7 @@ var _item_names: Dictionary = {}
 ## The view's state. It lives only while the view is open and is fresh at each open.
 var _view_open: bool = false
 var _selected: int = HudArmyVocab.NO_UNIT
-var _tab: String = HudArmyVocab.TAB_ORDERS
+var _tab: String = HudArmyVocab.TAB_UNIT
 ## `{unit id: true}` for each folded unit.
 var _folds: Dictionary = {}
 ## Where the problem stepper stands: `-1` before the first step, else an index into `ArmyReport.problem_squads`.
@@ -497,7 +497,7 @@ func open_view(unit_id: int = HudArmyVocab.NO_UNIT, problems_of: int = HudArmyVo
 	if not was_open:
 		_folds = ArmyReport.default_folds(_units, ArmyReport.leaf_capacity(_chart_width()))
 		_problem_index = -1
-		_tab = HudArmyVocab.TAB_ORDERS
+		_tab = HudArmyVocab.TAB_UNIT
 		_view.chart().request_fit()
 		# A selection the default folds hide would show a detail column for a box nobody can see.
 		if _is_folded_away(_selected):
@@ -520,6 +520,11 @@ func open_view(unit_id: int = HudArmyVocab.NO_UNIT, problems_of: int = HudArmyVo
 	elif not by_id.has(_selected):
 		_selected = _first_army()
 	_render()
+
+## The view opened on a unit's Orders: a battle's link, whose Hold / Regroup / Retreat are there.
+func open_orders(unit_id: int) -> void:
+	open_view(unit_id)
+	select_tab(HudArmyVocab.TAB_ORDERS)
 
 ## **HELP MODE**: the view opened for one camp under threat. The chart is the usual one with a tick on every box that can
 ## go; the send bar names the camp, tallies the ticked units and says when they would stand there. `request` is
@@ -600,7 +605,7 @@ func close() -> void:
 func is_open() -> bool:
 	return _view_open and _view != null and is_instance_valid(_view) and not _view.is_queued_for_deletion()
 
-## The Army tab's summary panel (the faction page's army zone), when the page has built one.
+## The Military tab's summary panel (the faction page's army zone), when the page has built one.
 func panel() -> OrderOfBattlePanel:
 	return _panel
 
@@ -639,7 +644,7 @@ func reset_world_state() -> void:
 	_station_walks = []
 	_attack_walks = []
 	_selected = HudArmyVocab.NO_UNIT
-	_tab = HudArmyVocab.TAB_ORDERS
+	_tab = HudArmyVocab.TAB_UNIT
 	_folds = {}
 	_problem_index = -1
 	_learning = {}
@@ -764,9 +769,9 @@ func _go_to_problem(problems: Array, index: int) -> void:
 	var id := ArmyTree.id_of(problems[index][ArmyLeadership.PROBLEM_UNIT])
 	_reveal(id)
 	_selected = id
-	# A short or unsupplied Squad opens on its Equipment; a leader problem reads at the top of the column.
+	# A short or unsupplied Squad opens on its Equipment; a leader problem on its Unit tab.
 	_tab = HudArmyVocab.TAB_EQUIPMENT if String(problems[index][ArmyLeadership.PROBLEM_TYPE]) == "" \
-		else HudArmyVocab.TAB_ORDERS
+		else HudArmyVocab.TAB_UNIT
 	_chooser = {}
 	_reset_detail_state()
 	_centre_request = id

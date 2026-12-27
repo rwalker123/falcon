@@ -34,6 +34,9 @@ var _units: Array = []
 var _query: ForecastQuery = null
 ## Stamped into every `command_range` key: a snapshot that moved the army asks again.
 var _revision := 0
+var _turn := 0
+## The turn each unit was first seen without the leader it lost: `{unit id: turn}`, while it has none.
+var _lost_on: Dictionary = {}
 
 var _tab_filter := V.TYPE_ALL
 var _tab_query := ""
@@ -63,6 +66,13 @@ func set_units(units: Array) -> void:
 	_units = units
 	_refresh_world()
 
+## The snapshot's turn, which reaches the HUD before its `army` and `leaders` sections.
+func set_turn(turn: int) -> void:
+	if turn == _turn:
+		return
+	_turn = turn
+	_push_orb_rows()
+
 func set_query(query: ForecastQuery) -> void:
 	_query = query
 
@@ -71,6 +81,7 @@ func reset_world_state() -> void:
 	_leaders = []
 	_bands = []
 	_units = []
+	_lost_on = {}
 	_tab_filter = V.TYPE_ALL
 	_tab_query = ""
 	_tab_highlight = V.NO_LEADER
@@ -84,9 +95,21 @@ func _refresh_world() -> void:
 	_by_id = LeaderRules.index_leaders(_leaders)
 	if _sheet != null:
 		_sheet.set_world(HudConst.PLAYER_FACTION_ID, _leaders, _places, _units)
+	_note_lost_leaders()
+	_push_orb_rows()
+	world_changed.emit()
+
+func _push_orb_rows() -> void:
 	if _orb != null:
 		_orb.set_leader_attention(needed_rows())
-	world_changed.emit()
+
+func _note_lost_leaders() -> void:
+	var still: Dictionary = {}
+	for unit in _units:
+		if bool((unit as Dictionary).get("lost_leader", false)):
+			var id := ArmyTree.id_of(unit)
+			still[id] = _lost_on.get(id, _turn)
+	_lost_on = still
 
 func leaders() -> Array:
 	return _leaders
@@ -273,10 +296,12 @@ func highlighted_row() -> Control:
 
 # ---- the turn orb ------------------------------------------------------------------------------------------------
 
-## One row per tribe or city whose leader only stands in, then the army's: a unit that lost its leader, a guard's
-## top headquarters with none while a Military Leader is free, and an exposed headquarters. None blocks.
+## One row per tribe or city whose leader only stands in, then the army's: a unit that lost its leader, on the turn it
+## did and again while a Military Leader is free to take the post; a guard's top headquarters with none while one is
+## free; and an exposed headquarters. None blocks.
 func needed_rows() -> Array:
 	var rows: Array = []
+	var free_count := free_military_count()
 	for place in _places:
 		if not bool(place["acting"]) or not _by_id.has(int(place["leader"])):
 			continue
@@ -285,12 +310,14 @@ func needed_rows() -> Array:
 			V.ORB_NEEDED_FORMAT % place["name"],
 			V.takes_over(String(leader[V.KEY_NAME]), int(place["turns"])), int(place["id"]), V.CHOOSE_BUTTON))
 	var word := ArmyLeadership.soldier_word(_units)
-	for problem in ArmyLeadership.problems(_units, free_military_count()):
+	for problem in ArmyLeadership.problems(_units, free_count):
 		var unit: Dictionary = problem[ArmyLeadership.PROBLEM_UNIT]
 		var id := ArmyTree.id_of(unit)
 		var unit_name := String(unit.get(HudArmyVocab.UNIT_NAME_KEY, ""))
 		match String(problem[ArmyLeadership.PROBLEM_TYPE]):
 			V.PROBLEM_LOST:
+				if int(_lost_on.get(id, _turn)) != _turn and not (free_count > 0 and can_take(id)):
+					continue
 				var path := ArmyLeadership.path_names(_units, id)
 				rows.append(_orb_row(V.ORB_LOST_KIND, HudAttentionVocab.ATTENTION_SEVERITY_WARN,
 					V.ORB_LOST_FORMAT % unit_name,

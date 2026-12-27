@@ -38,7 +38,9 @@ Scouting range is read-only there, `+N tiles · set by the tribe`; the stepper l
 
 ## The tribe page (`TribePage`)
 
-Two zones, `Tribe` and `Work`. The Tribe zone: the totalled People bar; the Food vital (stock and net summed; turns are
+Three zones, `Tribe`, `Work` and `Military` (`CITY_ZONE_LAYOUT` names the first `City`); `MILITARY_ZONE` is
+`ZONE_SPEC_BEYOND_THRESHOLD`, so it is a column of its own on a wide dock and does not move the width at which the
+page tabs. The Tribe zone: the totalled People bar; the Food vital (stock and net summed; turns are
 summed stock over the summed `food_need`, since a tribe has no sim runway); the tribe's one scouting range (stepper
 clamped to `scouting_range_max`) with one line under it, either `N scouts out, all +T tiles watched` (every member's side
 watched; N is the sum of the Scout rows' `workers`, which already counts heads lent to another member's side, so lent
@@ -48,13 +50,9 @@ still short (`Not enough scouts: Greyfen's side sees only +1 of +2 tiles`, or `.
 0; `scouting_reach` already includes what was lent to that member). Members with `scouting_stretch` 0 have no side and
 are ignored. `scouting_stretch` is a fraction (the member's share of the edge), read as a float: an `int()` of it read
 every share below 1 as 0 and the line counted no scouts. A member's own Scout card states the tribe's range in tiles,
-not a head count, so lent heads do not change it. The levy ceiling is a
-four-way option picker. Under it, `TribePage._build_guard_line` names the tribe's guard **whenever the guard
-unit exists** (`ArmyTree.guard_unit`), never on its soldier count: the sim gives every tribe a guard each turn
-and removes it only with the tribe, so a guard at 0 soldiers (new, or wiped out) is the normal case the line
-must serve. It reads `<guard name> · N soldiers`, or `N of M soldiers` while the guard wants more than stand
-(`ArmyTree.guard_want`), plus `Order of battle →`, which opens the full view on `ArmyTree.guard_open_target` (the
-guard's one Squad, so its soldier stepper is in front of the player). No guard unit (a sub-turn gap) draws no line. No morale, growth or other per-band vital. The Work zone: a Bands section, then Shared works.
+not a head count, so lent heads do not change it. No morale, growth or other per-band vital on the page.
+
+The Work zone: a Bands section, then Shared works.
 
 - A band line: a `DisclosureTriangle` fold, the underlined name (drills in), `N jobs · N for the tribe · N idle` (zero
   parts dropped; standing roles are not jobs; "for the tribe" is a ROW count), and the crew number over a three-way bar
@@ -99,6 +97,17 @@ guard's one Squad, so its soldier stepper is in front of the player). No guard u
   and an amber `GuardWalking` line (`<k> unit(s) walking to a new station`). Each Defence box counts the soldiers STANDING
   in the camp (the cohort's `stationed_soldiers`, whatever their home band), and when none stand there but a unit walks to
   it, amber `<unit> on the way · N turns` replaces `no soldiers`. Stationing itself is done only in the order of battle.
+
+**The Military zone** (`TribePage.build_military_zone`) holds the Guard box, then the Defence boxes. Its box grid
+takes its width from `military_zone_width`. The Guard box carries the levy ceiling, a four-way option picker, and
+names the tribe's guard **whenever the guard unit exists** (`ArmyTree.guard_unit`), never on its soldier count: the
+sim gives every tribe a guard each turn and removes it only with the tribe, so a guard at 0 soldiers (new, or wiped
+out) is the normal case the box must serve. It reads `N soldiers`, or `N of M soldiers` while the guard wants more
+than stand (`ArmyTree.guard_want`), plus `Order of battle →`, which opens the full view on
+`ArmyTree.guard_open_target` (the guard's one Squad, so its soldier stepper is in front of the player). No guard unit
+(a sub-turn gap) leaves the Levy picker alone in the box. A Defence box's `⚠ N short of weapons` alert is behind the
+tab, so the Military tab wears a hot badge counting the camps that show it (`camps_short_of_weapons`); every other
+page clears it.
 
 ## The `Band:` picker (tile card)
 
@@ -211,7 +220,7 @@ and `ward_focus` (0 none, 1 food, 2 crafts, 3 learning, 4 belief). A band that i
 |--------|---------|
 | `ui/hud/hud_tribe_vocab.gd` | `HudTribeVocab` — the wire keys, levy levels, command actions, every on-screen word and size the tribe surfaces use |
 | `ui/hud/TribeRoster.gd` | All-`static`: who is in a tribe or a city's wards, the switcher's subjects, member order, the gathering place, the three-way crew split |
-| `ui/hud/TribePage.gd` | Builds the tribe page's two zones from a `RefCounted` of collaborators and Callables; emits nothing itself; owns the fold button |
+| `ui/hud/TribePage.gd` | Builds the tribe page's three zones from a `RefCounted` of collaborators and Callables; emits nothing itself; owns the fold button |
 | `ui/hud/TribePicker.gd` | All-`static`: the tribe-in-place-of-members entry list and the `Band:` row with its fold |
 | `tools/ui_preview/fixture_rushford_tribe.json` | Three real player bands from a playtest export (Rushford's 17 jobs and four orders, Millstone, Duskmere) with the herds and patches they work, read by the chapter's Rushford walk |
 | `tools/ui_preview/chapters/tribe_panel.gd` | The chapter: switcher count, tribe page, drill-in, both pickers' command lines, Crafting, the orb row |

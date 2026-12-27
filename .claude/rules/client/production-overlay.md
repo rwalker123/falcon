@@ -101,8 +101,8 @@ totals, ✕) spans the full width; under it are TWO COLUMNS: **Goods on hand** o
   `ProductionBook`), so rail, good view and place view cannot sum a thing two ways. Material lots for several
   bands merge by reading signature (sorted `axis:band` clauses); one band lists each batch.
 - **Rail** (`ProductionRail`): a row of tabs under the goods heading, one per group the scope has in the ledger's
-  order (Gear, Bench tools, Materials), then only that group's tiles, four across. The tabs look like the Band
-  panel's (plain text, the accent and an underline when active) and sit outside the scrolling tiles
+  order (Gear, Bench tools, Materials), then only that group's tiles, four across. The tabs are the shared page
+  tabs, word only (`PanelTabs`, `hud-modules.md` -> "Page tabs"), and sit outside the scrolling tiles
   (`ProductionMenu.mount_goods_tabs`). The active tab is remembered for the session by group id
   (`ProductionRail.active_group`); a group the scope lacks shows the first one without forgetting the choice. A
   CHANGE of the picked good to one in another group moves the tab to it; a snapshot re-render never moves it.
