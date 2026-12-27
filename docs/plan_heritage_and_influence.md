@@ -14,8 +14,9 @@ The game has two 0–100 scores per people, and neither has a job:
 - **The Mobility score** (#800). Its only planned reader was the Cultural Diffusion (Nomadic) victory
   (#234), which is not built.
 
-Beside them sits a third ladder that ignores both: a band's settlement stage (Nomadic band → Seasonal
-camp → Village, `settlement_stage_config.json`) is decided by head count alone. The faction page
+Beside them sits a third ladder that ignores both: the settlement stage (Nomadic band → Seasonal camp →
+Village → Town → City, `settlement_stage_config.json`). Head count alone decides it up to Village; Town
+also needs a food store, and City a bigger store, stored food and belief. The faction page
 therefore said "Nomadic" twice with two meanings, and showed two meters a player could not act on.
 
 What was decided in the #800 review: the two scores get era-neutral names, each climbs a ladder of
@@ -65,9 +66,11 @@ to rebuild.
 | 2 | **Herd people** | Influence ≥ 70 | ties with peoples it meets form faster | `gain_per_contact` at `record_contact`, for this observer band |
 | 3 | later | later | long moves shed less; walking away from the dead costs no morale | `carry::move_ferry_reach_tiles`; the culture term's `away_drag` |
 
-- **The Heritage ladder is the settlement stage ladder** — the same three rungs, the same names, the
-  same `settlement_stage_config.json`, with a Heritage criterion beside `min_size`. It is not a
-  second ladder. The score's own stage words (`Nomadic` / `Seasonal base` / `Ready to settle`) retire.
+- **The Heritage ladder is the settlement stage ladder** — the same rungs, the same names, the same
+  `settlement_stage_config.json`, with a Heritage criterion beside `min_size`. It is not a second
+  ladder. The table covers its first three rungs; Town and City sit above them with criteria of their
+  own, and what Heritage adds there is not designed. The score's own stage words (`Nomadic` /
+  `Seasonal base` / `Ready to settle`) retire.
 - **Every threshold and bonus is a config lever** with an opening value, settled by playtest. The 40
   and 70 above reuse the score's existing thresholds.
 - Rung names on the Influence ladder are provisional.
@@ -260,8 +263,8 @@ use.
   `0.45 × population + 0.25 × morale + 0.2 × grid relief + 0.1 × surplus`, an absolute measure.
   Diplomatic's is a placeholder (morale plus a turn ramp). There is no Cultural, Dominion,
   Legacy or Peopling the world kind.
-- `SedentarizationScore` and `MobilityScore` are per people (faction); the settlement stage is per
-  band.
+- `SedentarizationScore` and `MobilityScore` are per people (faction). The settlement stage is per
+  settlement: a tribe, or a lone band in none.
 
 ## Open
 

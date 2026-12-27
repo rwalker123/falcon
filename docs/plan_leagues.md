@@ -37,14 +37,16 @@ decision because a member takes on every other member's enemies.
 - **The leader is the most trusted.** Each people backs one other member, the one whose word it trusts
   most. Every people counts once, whatever its size, and a tie keeps the current leader. Gifts move
   goodwill and never the word, so the lead cannot be bought.
+- **The people that proposed the league leads it until a third member joins.** With two members each can
+  only back the other, so trust has nothing to decide.
 - **The leader speaks for the league:** it proposes new members, calls for help and offers peace.
 - **Members vote, one each, and a majority decides** whether to let a people in, throw one out, or make
   peace.
 
 ## War
 
-- **An attack on one member puts its whole league at war**, with the attacker and the attacker's
-  league.
+- **An attack on one member puts its whole league at war** with the attacker, at once. If the attacker
+  is in a league, that league joins the war too, unless it disowns the attacker in time (below).
 - **Every member gets a call for help.** It is answered with warriors, or with food or weapons.
 - **What counts is setting out, not arriving.** A member has a few turns to send its help on its way, so
   a far-off one is not punished for distance.
@@ -53,11 +55,14 @@ decision because a member takes on every other member's enemies.
 
 ### When a member starts it
 
-A member that attacks someone in another league brings that whole league down on its own. The rest get a
-few turns to choose, by vote:
+A member that attacks someone in another league is at war with that whole league at once. The rest of its
+own league get a few turns to vote:
 
-- **Stand by it**, and all of them are in the war.
 - **Disown it:** it is voted out, and the rest stay at peace.
+- **Stand by it**, and all of them are in the war.
+
+**Doing nothing means standing by it.** If the turns run out with no majority to disown, the league is in
+the war. Staying out takes a decision.
 
 **A member that attacks a people in no league binds nobody.** The others may join in or stay out.
 

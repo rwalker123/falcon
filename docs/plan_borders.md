@@ -112,6 +112,9 @@ be told to get out, and on frontier asked to leave, like anything else.
 - **Land you work but have not claimed** is yours until someone takes it. #844's demand still
   applies there; the claim only says ahead of time that you will defend it.
 - **Holding a claim costs nothing.** Other peoples wanting it is cost enough.
+- **A claim ends with its city** (#1088). When the city is conquered, absorbed or abandoned, its claim
+  ends. A conqueror takes the land unclaimed and must set its own stones; recognitions given to the
+  old claim do not carry over.
 
 ### Recognition
 
@@ -324,8 +327,9 @@ hold (`docs/plan_ai_opponents.md` → "A personality is a purpose, not a route t
 
 - **The strong.** Claim widely and back every claim by force. The record does the work.
 - **The trusted.** Keep its word, recognise others' claims, gather recognitions. Alliances grow from
-  peoples that recognise each other's claims and judge disputes alike. Later, **Arbitration**: a
-  trusted people settles another pair's boundary, as Mesilim of Kish did for Lagash and Umma, and
+  peoples that recognise each other's claims and judge disputes alike; they are designed on their own as
+  leagues (#1089, [`plan_leagues.md`](plan_leagues.md)), and borders supplies inputs only.
+  Later, **Arbitration**: a trusted people settles another pair's boundary, as Mesilim of Kish did for Lagash and Umma, and
   gains Influence (#1072).
 - **The payer.** Answer demands with pay to stay; buy access instead of fighting for land.
 
@@ -383,8 +387,6 @@ says so. The slice that needs it is blocked by it where the answer changes what 
 |---|---|---|
 | What being judged an aggressor costs | the same as attacking another people (#954), in the judging people's eyes; defence costs nothing | #1086 |
 | A rival pulls up your stone | allowed; an offence you may answer, and left unanswered it fades the claim | #1087 |
-| A claim when its city is lost | the claim ends with the city; a conqueror takes the land unclaimed | #1088 |
-| Alliances | designed on their own as the league ([`plan_leagues.md`](plan_leagues.md)), beside #1073's war state; borders supplies inputs only | #1089 |
 | How control weighs its inputs | a weighted sum clamped to 0..1, every weight a Workbench lever | #1063 |
 | How far a line of stones reaches | bounded by control, no reach number of its own | #1064 |
 | How long a permission lasts | until the force leaves the claim, or a lever's turns | #1066 |
