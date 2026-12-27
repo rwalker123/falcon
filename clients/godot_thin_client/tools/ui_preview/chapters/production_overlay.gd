@@ -1584,11 +1584,11 @@ func _band_picker_states() -> void:
 	await h._settle()
 	h._assert_hud("band picker: a scope change resets the ticks", _ticked(_controller().good_view()).size() == 1)
 	ProductionGoodView.reset_memory()
-	# No band has an offer for a good nobody can make: no tabs, no Make.
+	# No band has an offer for a good nobody can make: the Stock tab alone, no Make.
 	controller._on_good_picked("material:fibre")
 	await h._settle()
-	h._assert_hud("band picker: a good no band has an offer for shows no Make and no tabs",
-		_start_button() == null and _tab_ids().is_empty())
+	h._assert_hud("band picker: a good no band has an offer for shows no Make, and Stock alone",
+		_start_button() == null and _tab_ids() == ["stock"])
 	# Every band refuses: the sim's reason stands in place of the picker.
 	var refusing := _bands(3)
 	for band in refusing:
@@ -4286,6 +4286,21 @@ func _dot_states() -> void:
 			[[0, 1, 2], ProductionStates.SHORT_HANDS], [[0, 1, 2, 3], ProductionStates.SHORT_INPUT], [[], ProductionStates.IDLE]]:
 		var some: Array = (case[0] as Array).map(func(index: int) -> Dictionary: return orders[index])
 		h._assert_hud("orders %s read as %s" % [case[0], case[1]], ProductionStates.worst_of(some) == case[1])
+	# An order nobody is working shows the worst of what holds it back; one being worked stays working.
+	for case in [[0, ProductionStates.WORKING], [1, ProductionStates.SHORT_INPUT], [2, ProductionStates.SHORT_INPUT]]:
+		var short_order: Dictionary = (orders[int(case[0])] as Dictionary).duplicate(true)
+		short_order[HudCraftingVocab.ORDER_SHORT_TO_FINISH_KEY] = [{"material_id": "hide", "short": 2.4}]
+		var tip := ProductionOrderRow.dot_tip(short_order)
+		h._assert_hud("order %d short of hide for its run reads %s, worst first (%s)" % [case[0], case[1], tip],
+			ProductionStates.state_of_order(short_order) == case[1] and tip.count("Short 2.4 hide") == 1
+				and tip.begins_with("Short 2.4 hide") == (case[1] == ProductionStates.SHORT_INPUT)
+				and tip.split("\n").size() == 2)
+		h._assert_hud("order %d: the forecast is not a block" % int(case[0]),
+			ProductionStates.block_of_order(short_order) == ProductionStates.block_of_order(orders[int(case[0])]))
+	var hands_short := _place_band([(orders[2] as Dictionary).merged(
+		{HudCraftingVocab.ORDER_SHORT_TO_FINISH_KEY: [{"material_id": "hide", "short": 2.4}]}, true)])
+	h._assert_hud("the map counts it short of material, not of hands",
+		ProductionStates.counts_of_band(hands_short)[ProductionStates.SHORT_INPUT] == 1)
 	var only_queued := _place_band([orders[1]])
 	var counts := ProductionStates.counts_of_band(only_queued)
 	h._assert_hud("a band with only queued orders counts none working (%s)" % [counts],
@@ -4431,8 +4446,9 @@ func _page_states() -> void:
 
 		# a raw material
 		await _open_good([one], alone, "material:fibre", book)
-		h._assert_hud("%s page: a raw material has no tabs and shows its stock" % tag,
-			_tab_ids().is_empty() and _footer_make() == null and _held_line() != null and view.shown_tab() == "stock")
+		h._assert_hud("%s page: a raw material has the Stock tab alone, the size it is beside Make" % tag,
+			_tab_ids() == ["stock"]
+				and absf((_by_meta(view.header, HudProductionVocab.TAB_META, "stock") as Control).size.x - HudProductionVocab.GOOD_CONTENT_WIDTH * 0.5) <= 1.0 and _footer_make() == null and _held_line() != null and view.shown_tab() == "stock")
 		await h._save("production_page_raw_%s" % tag)
 
 		# refused

@@ -49,12 +49,10 @@ static func good_row(band: Dictionary, here: Array, rate: float, book: Productio
 	line.add_child(rate_label)
 	column.add_child(line)
 	for order in here:
-		var reason := String((order as Dictionary).get(HudCraftingVocab.ORDER_BLOCKED_REASON_KEY, ""))
-		if reason != "":
-			var ink: Color = HudCraftingVocab.REASON_COLORS.get(
-				String((order as Dictionary).get(HudCraftingVocab.ORDER_BLOCKED_SEVERITY_KEY, "")),
-				HudCraftingVocab.REASON_COLOR_QUIET)
-			var words := ProductionWidgets.label(reason, HudProductionVocab.SMALL_FONT_SIZE, ink)
+		var reasons := ProductionOrderRow.reasons_of(order)
+		if not reasons.is_empty() and String(reasons[0]["severity"]) != "":
+			var words := ProductionWidgets.label(String(reasons[0]["text"]), HudProductionVocab.SMALL_FONT_SIZE,
+				HudCraftingVocab.REASON_COLORS.get(String(reasons[0]["severity"]), HudCraftingVocab.REASON_COLOR_QUIET))
 			words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			words.custom_minimum_size = Vector2.ZERO
 			words.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -84,10 +84,8 @@ func render(good: Dictionary, members: Array, book: ProductionBook, back_label: 
 			func() -> void: back_requested.emit(), back_mark))
 	header.add_child(_held_line(good, members, book))
 	var tabs := _tabs_of(good, members, book)
-	var tab := TAB_STOCK
-	if not tabs.is_empty():
-		tab = _forced_tab if _forced_tab in tabs else (chosen_tab if chosen_tab in tabs else String(tabs[0]))
-		header.add_child(_tab_row(tabs, tab))
+	var tab: String = _forced_tab if _forced_tab in tabs else (chosen_tab if chosen_tab in tabs else String(tabs[0]))
+	header.add_child(_tab_row(tabs, tab))
 	# An empty last child: the header's own separation, so the open tab's page stands clear of what is above it.
 	header.add_child(Control.new())
 	_shown_tab = tab
@@ -157,12 +155,12 @@ func _held_line(good: Dictionary, members: Array, book: ProductionBook) -> Contr
 		line.add_child(lasts)
 	return line
 
-## The tabs this good has, `[]` for one no recipe makes.
+## The tabs this good has: Stock alone for one no recipe makes.
 func _tabs_of(good: Dictionary, members: Array, book: ProductionBook) -> Array:
 	for band in members:
 		if not ProductionMakePicker.offers_for(band, String(good[HudProductionVocab.GOOD_ID]), book).is_empty():
 			return [TAB_MAKE, TAB_STOCK, TAB_WHO] if members.size() > 1 else [TAB_MAKE, TAB_STOCK]
-	return []
+	return [TAB_STOCK]
 
 func _tab_row(tabs: Array, shown: String) -> Control:
 	var row := ProductionWidgets.tab_row()
@@ -171,7 +169,19 @@ func _tab_row(tabs: Array, shown: String) -> Control:
 	for id in tabs:
 		row.add_child(ProductionWidgets.tab(String(id), String(HudProductionVocab.GOOD_TAB_NAMES[id]),
 			String(HudProductionVocab.GOOD_TAB_MARKS[id]), id == shown, _choose_tab.bind(String(id))))
+	if tabs.size() == 1:
+		row.add_child(_empty_tab_place())
 	return row
+
+## A second tab's room beside a tab standing alone, so it is the size it is on other goods; the row's rule runs on.
+func _empty_tab_place() -> Control:
+	var place := Control.new()
+	place.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	place.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place.draw.connect(func() -> void:
+		place.draw_rect(Rect2(0.0, place.size.y - PanelTabs.RULE_THICKNESS, place.size.x, PanelTabs.RULE_THICKNESS),
+			HudStyle.LINE))
+	return place
 
 func _choose_tab(id: String) -> void:
 	if id == _shown_tab:

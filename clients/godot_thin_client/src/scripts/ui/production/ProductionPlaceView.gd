@@ -747,18 +747,12 @@ func _item_detail(index: int, order: Dictionary, bench: Dictionary, book: Produc
 	if lent > 0:
 		column.add_child(ProductionWidgets.label(HudCraftingVocab.ORDER_LENT_FORMAT % lent,
 			HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM))
-	var blocked := String(order.get(HudCraftingVocab.ORDER_BLOCKED_REASON_KEY, ""))
-	if blocked != "":
-		var ink: Color = HudCraftingVocab.REASON_COLORS.get(
-			String(order.get(HudCraftingVocab.ORDER_BLOCKED_SEVERITY_KEY, "")), HudCraftingVocab.REASON_COLOR_QUIET)
-		var reason := ProductionWidgets.note(blocked, ink)
-		reason.set_meta(HudCraftingVocab.ORDER_REASON_META, index)
-		column.add_child(reason)
-	var forecast := ProductionSuggestionText.shortfall_text(order.get(HudCraftingVocab.ORDER_SHORT_TO_FINISH_KEY, []))
-	if forecast != "":
-		var forecast_label := ProductionWidgets.note(forecast, HudStyle.INK_FAINT)
-		forecast_label.set_meta(HudCraftingVocab.ORDER_SHORT_TO_FINISH_META, index)
-		column.add_child(forecast_label)
+	for reason in ProductionOrderRow.reasons_of(order):
+		var note := ProductionWidgets.note(String(reason["text"]),
+			HudCraftingVocab.REASON_COLORS.get(String(reason["severity"]), HudCraftingVocab.REASON_COLOR_QUIET))
+		note.set_meta(HudCraftingVocab.ORDER_SHORT_TO_FINISH_META if bool(reason["forecast"]) \
+			else HudCraftingVocab.ORDER_REASON_META, index)
+		column.add_child(note)
 	if _skip_applies(index, order, bench):
 		# The amber underlined link, as the bench has always drawn it.
 		var skip := HudWidgets.build_inline_link(HudCraftingVocab.AUTO_SKIP_LINK, HudStyle.WARN,
@@ -821,8 +815,11 @@ func _kit_block(kit_order: int, orders: Array, keys: Array, bench: Dictionary, b
 		work_done += float(count) * ProductionBenchRows.progress_fraction(order)
 		if ProductionStates.state_of_order(order) == ProductionStates.WORKING:
 			any_worked = true
-		var reason := String(order.get(HudCraftingVocab.ORDER_BLOCKED_REASON_KEY, ""))
-		var severity := String(order.get(HudCraftingVocab.ORDER_BLOCKED_SEVERITY_KEY, ""))
+		var reasons := ProductionOrderRow.reasons_of(order)
+		# A shortage on a part being worked is a note, not a stop.
+		var stopped := not reasons.is_empty() and String(reasons[0]["severity"]) != ""
+		var reason := String(reasons[0]["text"]) if stopped else ""
+		var severity := String(reasons[0]["severity"]) if stopped else ""
 		if reason != "" and (blocked_part == ""
 				or (severity == HudCraftingVocab.SEVERITY_DANGER and blocked_severity != severity)):
 			blocked_part = HudProductionVocab.ROW_PART_REASON_FORMAT % [ProductionBenchRows.order_name(order, book), reason]

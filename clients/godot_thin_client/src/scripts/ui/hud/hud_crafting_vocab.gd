@@ -258,7 +258,7 @@ static func offers_for(band: Dictionary, good: String) -> Array:
 ## while it waits for hands (`blocked_severity` neutral: `wait` is its reason); an order that cannot (severity `danger`: short of
 ## a material or a tool) covers nothing: its units are counted under `blocked_*` with its own `blocked_reason`. Orders whose
 ## `purpose` is not the band's own need (a neighbour's request, spare kit) are left out, as are the units owed to other bands. The state is
-## `ProductionStates.state_of_order`, read off the severity, never the sentence. A part-stocked order (`short_to_finish`) is a
+## `ProductionStates.block_of_order`, read off the severity, never the sentence. A part-stocked order (`short_to_finish`) is a
 ## forecast, not a block, so it covers all its units until the stock actually runs out.
 static func bench_owed(band: Dictionary, good: String) -> Dictionary:
 	var out := {"units": 0, "wait": "", "blocked_units": 0, "blocked_reason": ""}
@@ -281,7 +281,7 @@ static func bench_owed(band: Dictionary, good: String) -> Dictionary:
 			owed -= int((asked as Dictionary).get(ORDER_FOR_BAND_UNITS_KEY, 0))
 		if owed <= 0:
 			continue
-		match ProductionStates.state_of_order(order):
+		match ProductionStates.block_of_order(order):
 			ProductionStates.SHORT_INPUT:
 				out["blocked_units"] = int(out["blocked_units"]) + owed
 				if String(out["blocked_reason"]) == "":

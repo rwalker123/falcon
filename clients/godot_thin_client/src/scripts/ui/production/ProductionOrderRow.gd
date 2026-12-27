@@ -440,12 +440,29 @@ static func _gap(width: float) -> Control:
 
 # ---- what an order's state dot says -----------------------------------------------------------------------------
 
-## The state in words: the sim's refusal verbatim, else working with the turns left, else queued.
-static func state_words(order: Dictionary) -> String:
+## What holds the order back, `[{text, severity, forecast}]`, worst first: the sim's refusal verbatim and what its stock is
+## short of. The shortage is a danger, and leads a lesser refusal, when nobody is working the order
+## (`ProductionStates.state_of_order`); while it is worked it is a quiet note. Left out where the refusal already says it.
+static func reasons_of(order: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
 	var blocked := String(order.get(HudCraftingVocab.ORDER_BLOCKED_REASON_KEY, ""))
+	var severity := String(order.get(HudCraftingVocab.ORDER_BLOCKED_SEVERITY_KEY, ""))
 	if blocked != "":
-		return blocked
-	if ProductionStates.state_of_order(order) == ProductionStates.WORKING:
+		out.append({"text": blocked, "severity": severity, "forecast": false})
+	var short := ProductionSuggestionText.shortfall_text(order.get(HudCraftingVocab.ORDER_SHORT_TO_FINISH_KEY, []))
+	if short == "" or blocked.contains(short):
+		return out
+	var stops := ProductionStates.state_of_order(order) == ProductionStates.SHORT_INPUT
+	var row := {"text": short, "severity": HudCraftingVocab.SEVERITY_DANGER if stops else "", "forecast": true}
+	if stops and severity != HudCraftingVocab.SEVERITY_DANGER:
+		out.push_front(row)
+	else:
+		out.append(row)
+	return out
+
+## The state in words where nothing refuses the order: working with the turns left, else queued.
+static func state_words(order: Dictionary) -> String:
+	if ProductionStates.block_of_order(order) == ProductionStates.WORKING:
 		return working_words(turns_left(order))
 	return HudProductionVocab.STATE_TIP_QUEUED
 
@@ -456,9 +473,18 @@ static func working_words(turns: int) -> String:
 	return HudProductionVocab.STATE_TIP_WORKING_ONE if turns == HudCraftingVocab.BENCH_ESTIMATE_MIN_TURNS \
 		else HudProductionVocab.STATE_TIP_WORKING_FORMAT % turns
 
-## The dot's hover: the state in words, and the shortfall forecast where the order has one.
+## The dot's hover: what holds the order back, worst first; the state in words leads where the sim refuses nothing, unless a
+## shortage is the worse news.
 static func dot_tip(order: Dictionary) -> String:
-	return _with_forecast(state_words(order), order)
+	var lines := PackedStringArray()
+	for reason in reasons_of(order):
+		lines.append(String(reason["text"]))
+	if String(order.get(HudCraftingVocab.ORDER_BLOCKED_REASON_KEY, "")) == "":
+		if ProductionStates.state_of_order(order) == ProductionStates.SHORT_INPUT:
+			lines.append(state_words(order))
+		else:
+			lines.insert(0, state_words(order))
+	return HudCraftingVocab.ORDER_TOOLTIP_LINE_JOIN.join(lines)
 
 ## Turns left at the published rate; 0 when the order has no rate.
 static func turns_left(order: Dictionary) -> int:
@@ -467,7 +493,3 @@ static func turns_left(order: Dictionary) -> int:
 		return 0
 	var remaining := ProductionBenchRows.work_total(order) - float(order.get(HudCraftingVocab.ORDER_PROGRESS_KEY, 0.0))
 	return maxi(int(ceilf(remaining / rate)), HudCraftingVocab.BENCH_ESTIMATE_MIN_TURNS)
-
-static func _with_forecast(text: String, order: Dictionary) -> String:
-	var forecast := ProductionSuggestionText.shortfall_text(order.get(HudCraftingVocab.ORDER_SHORT_TO_FINISH_KEY, []))
-	return text if forecast == "" else HudCraftingVocab.ORDER_TOOLTIP_LINE_JOIN.join(PackedStringArray([text, forecast]))

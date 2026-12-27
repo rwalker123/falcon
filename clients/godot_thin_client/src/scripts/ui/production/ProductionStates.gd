@@ -1,7 +1,7 @@
 class_name ProductionStates
 extends RefCounted
 
-## **WHAT A BENCH ORDER IS DOING, read off the severity and the rate the sim publishes and nothing else.**
+## **WHAT A BENCH ORDER IS DOING, read off the severity, the rate and the shortage forecast the sim publishes.**
 ## All-`static`, stateless.
 ##
 ## `core_sim/src/snapshot/crafting.rs::order_block_reason` resolves every queued order to one of:
@@ -18,6 +18,11 @@ extends RefCounted
 ## everything that stops an order that is not a hands problem: a missing material, a missing bench
 ## tool, an unlearned craft and a recipe the book lacks. The last two cannot be queued from the
 ## client, so in play `danger` is a material or a tool.
+##
+## **AN ORDER NOBODY IS WORKING SHOWS THE WORST OF WHAT HOLDS IT BACK.** The sim calls an order short only when it cannot
+## draw even one more pass; one with stock for its next item but not for the rest arrives as a hands problem (or none) with
+## `short_to_finish` rows beside it. Not being worked and short of a material is `SHORT_INPUT` (`state_of_order`).
+## `block_of_order` is the severity and the rate alone, for a caller that asks whether the order can go on.
 
 const WORKING := &"working"
 const QUEUED := &"queued"
@@ -29,8 +34,20 @@ const IDLE := &"idle"
 ## The four order states in the order an outline is struck and a legend lists them.
 const ORDER_STATES: Array[StringName] = [WORKING, QUEUED, SHORT_INPUT, SHORT_HANDS]
 
-## Which state one published order is in.
+## Which state one published order shows as.
 static func state_of_order(order: Dictionary) -> StringName:
+	var block := block_of_order(order)
+	if block != WORKING and is_short_to_finish(order):
+		return SHORT_INPUT
+	return block
+
+## Whether the stock left for the order runs out before it is finished.
+static func is_short_to_finish(order: Dictionary) -> bool:
+	var rows: Variant = order.get(HudCraftingVocab.ORDER_SHORT_TO_FINISH_KEY, [])
+	return rows is Array and not (rows as Array).is_empty()
+
+## What stops the order now, the forecast left out.
+static func block_of_order(order: Dictionary) -> StringName:
 	match String(order.get(HudCraftingVocab.ORDER_BLOCKED_SEVERITY_KEY, "")):
 		HudCraftingVocab.SEVERITY_DANGER:
 			return SHORT_INPUT

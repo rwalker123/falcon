@@ -43,10 +43,13 @@ the wire. `reason` + `severity` are the contract, not `available`: *"Not needed 
 line; *"Short 4.9 bone"* is a problem and is tinted by its published severity (`HudCraftingVocab.REASON_COLORS`).
 No surface composes a refusal sentence of its own, and nothing is dimmed for being a shrug.
 
-`ProductionStates` reads what an order is doing off the published `blocked_severity` and `rate_per_turn` and
-nothing else: danger is short of an input, neutral short of hands, else a rate above 0 is working and no rate is
-**queued** (no reason published, nobody putting work in; its crafters lent to a hunt is one way). A crewless
-workable order is the sim's neutral *"No spare hands this turn"*, never a danger. Where one state stands for
+`ProductionStates` reads what an order is doing off the published `blocked_severity`, `rate_per_turn` and
+`short_to_finish`: danger is short of an input, neutral short of hands, else a rate above 0 is working and no rate is
+**queued**. **An order nobody is working shows the worst of what holds it back**: with `short_to_finish` rows it is
+short of an input even where the sim's severity is neutral or empty (stock for the next item, not for the run), and
+`ProductionOrderRow.reasons_of` puts the shortage first, in the danger ink. An order being worked stays working with
+the shortage as a quiet note. `block_of_order` is the severity and rate alone, what `bench_owed` asks. Queued is
+no reason published and nobody putting work in; its crafters lent to a hunt is one way. A crewless workable order is the sim's neutral *"No spare hands this turn"*, never a danger. Where one state stands for
 several orders (`worst_of`): input shortage, then hands, then working, then queued, then idle, so a band with one
 working and one queued order reads as working. The map outline and its legend carry all four order states, and the
 benches list's "M working" counts no queued order.
@@ -137,7 +140,7 @@ totals, ✕) spans the full width; under it are TWO COLUMNS: **Goods on hand** o
   below its bench scroll, so neither moves. The **held line** is on every tab: one total whatever the grades or lots
   (the "Not made" chip for none) and `Lasts N turns` / `Out` in its tone.
 - **Tabs** (the rail's `ProductionWidgets.tab`): **Make**, **Stock**, and with several bands in scope **Who's making
-  it**. A good no recipe makes has no tabs and shows its stock. `ProductionGoodView.chosen_tab` (static, the
+  it**. A good no recipe makes has **Stock** alone, the size it is beside Make. `ProductionGoodView.chosen_tab` (static, the
   session's) is what the player last pressed; `""` or a tab this good lacks shows the first, keeping the choice. A
   tab change or another good puts the scroll back to the top. The running-out stepper opens pages by the same rule.
 - **Make, one band:** the count and the recipe rows (`ProductionMakePicker.body`), or the sim's reason in their
