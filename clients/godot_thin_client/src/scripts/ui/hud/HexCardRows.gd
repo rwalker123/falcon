@@ -15,6 +15,8 @@ static func build(info: Dictionary, band_labor: HudBandLaborState) -> Dictionary
 		V.MODEL_TAGS: [],
 		V.MODEL_ROWS: [],
 	}
+	if String(info.get("visibility_state", "")) == HudConst.VISIBILITY_UNEXPLORED:
+		model[V.MODEL_HEADER] = HudConst.TILE_SIGHT_UNEXPLORED
 	var x := int(info.get("x", -1))
 	var y := int(info.get("y", -1))
 	if x >= 0 and y >= 0:
@@ -33,7 +35,17 @@ static func build(info: Dictionary, band_labor: HudBandLaborState) -> Dictionary
 	_working_rows(info, work_rows, claimed, rows)
 	_work_rows(info, work_rows, claimed, rows)
 	_trade_rows(info, rows)
+	_ground_rows(info, rows)
 	return model
+
+## The herds whose next-ground mark is drawn on this hex (`SecondaryMarkerRenderer.herds_bound_for`).
+static func _ground_rows(info: Dictionary, rows: Array) -> void:
+	for herd in info.get(V.INFO_GROUND_HERDS, []):
+		var face := SecondaryMarkerRenderer.face_for_herd(herd)
+		var row := _row(V.ROW_KIND_GROUND, face.get("sprite"), String(face.get("glyph", "")),
+			SourceForecast.herd_display_name(herd))
+		_set_sub(row, V.GROUND_SUB)
+		rows.append(row)
 
 ## The selected band's Trade rows (`WorkTradeModel.card_rows`): its goods split on its own hex, and a trade
 ## party's cargo and destination on the party's.

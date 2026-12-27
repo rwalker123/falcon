@@ -20,6 +20,9 @@
 #   --no-publish     build both packages and stop: the zips stay in the build checkout's dist/
 #                    and the `latest` release is left as it is.
 #
+# After publishing, it starts the full Rust checks (.github/workflows/rust.yml) on the branch:
+# merges to main do not run them, so a release is when they run. The release does not wait for them.
+#
 # Needs: gh (logged in), and the one-time setup in docs/desktop_builds.md → "Building locally"
 # (rustup target x86_64-pc-windows-msvc, cargo-xwin, Homebrew llvm, flatc, Godot 4.7 + export
 # templates). Each missing piece is named before anything is built.
@@ -206,3 +209,11 @@ echo
 echo "PASSED — build b$build_number of '$ref' ($short_sha) in ${minutes} min."
 echo "Release: $(gh release view "$release_tag" --json url -q .url)"
 gh release view "$release_tag" --json assets -q '.assets[] | "  \(.name)"'
+
+# --- the full Rust checks, on GitHub's runners ------------------------------------------------
+# The release is already up, so failing to start them is a warning, not a failed release.
+if gh workflow run rust.yml --ref "$ref" >/dev/null; then
+    echo "Started the full Rust checks on '$ref': gh run list --workflow rust.yml"
+else
+    echo "warning: could not start the Rust checks; run: gh workflow run rust.yml --ref $ref" >&2
+fi

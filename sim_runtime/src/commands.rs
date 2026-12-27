@@ -521,12 +521,6 @@ pub enum CommandPayload {
         band_id: u64,
         good: String,
     },
-    /// **Answer chiefs' open asks from the faction's leaderless bands** (`supply_answer_for_me
-    /// <faction> on|off`).
-    SupplyAnswerForMe {
-        faction_id: u32,
-        on: bool,
-    },
     /// **A leader band's goal for one good** (`band_goal <faction> <band> <good> <value>`).
     BandGoal {
         faction_id: u32,
@@ -2642,12 +2636,6 @@ impl CommandEnvelope {
                 band_id: *band_id,
                 good: good.clone(),
             }),
-            CommandPayload::SupplyAnswerForMe { faction_id, on } => {
-                pb::command_envelope::Command::SupplyAnswerForMe(pb::SupplyAnswerForMeCommand {
-                    faction_id: *faction_id,
-                    on: *on,
-                })
-            }
             CommandPayload::BandGoal {
                 faction_id,
                 band_id,
@@ -3806,12 +3794,6 @@ impl CommandEnvelope {
                 band_id: cmd.band_id,
                 good: cmd.good,
             },
-            pb::command_envelope::Command::SupplyAnswerForMe(cmd) => {
-                CommandPayload::SupplyAnswerForMe {
-                    faction_id: cmd.faction_id,
-                    on: cmd.on,
-                }
-            }
             pb::command_envelope::Command::BandGoal(cmd) => CommandPayload::BandGoal {
                 faction_id: cmd.faction_id,
                 band_id: cmd.band_id,

@@ -232,8 +232,8 @@ are how leaders deal with each other. They are not a chore for the player:
   The answers: **Give** (all or part); **Not now**, so it does not ask the player again for
   `logistics.not_now_turns` (the proposals' pattern, `defer_proposal`), broken early if its
   urgency worsens (slipping to going hungry); and **ignoring it**, a no for this turn only. A no
-  sends the leader to its next possible giver first. An optional **answer for me** lets the giving
-  rule answer leaders' asks for the player.
+  sends the leader to its next possible giver first. A human people's leaderless bands give nothing away unless the player says
+  so; an AI people's leaderless bands answer leaders' asks by themselves.
 - **A chiefless band inside a tribe is the tribe chief's**, and he runs it less well: span and
   reach (§3.9) model it.
 
@@ -679,6 +679,8 @@ than being supplied), and the network fills what labour does not.
 
 ### 6.2 Production
 
+*As built: declared builds rank by the builders going without (the build queue is gone), at the `build` purpose tier.*
+
 **A bench order or a build's material pile is a request at the holder doing the work.** Crafting
 and building still draw from the holder's own stock, and the network keeps that stock up. A
 workshop that is short of iron asks; one with surplus tools offers. Scarcity between a holder's
@@ -930,7 +932,7 @@ agreements and border crossings stop, and transit rights and tolls lapse with th
    offer, and a push names its destination (#1091).
 4a. **You command what you run; you ask the leaders you don't.** A leaderless holder is the
    player's: no asks, the player takes and gives. A led holder is asked; a leader asks the player
-   through the turn orb, with Give, Not now and answer-for-me (#1092).
+   through the turn orb, with Give and Not now (#1092).
 5. **The chain of command decides who gives; the land decides how it travels.**
 6. **Requests go up the chain until filled**, summed at each level.
 7. **Priority**: survival floor, then the asker's priority (set by command and inherited; the

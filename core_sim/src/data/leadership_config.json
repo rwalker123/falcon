@@ -4,6 +4,7 @@
   "practice_per_split": 3.0,
   "practice_per_herd_hex": 1.0,
   "practice_per_stage_reached": 5.0,
+  "practice_per_tribe_joined": 5.0,
   "tribe_weight_origin": 3.0,
   "tribe_weight_likeness": 3.0,
   "tribe_weight_tie": 2.0,

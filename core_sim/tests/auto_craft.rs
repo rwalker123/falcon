@@ -633,7 +633,16 @@ fn chief_orders_baskets(app: &mut App, band: Entity, lack: u32) -> bool {
         .and_then(|recipe| recipe.row_key().map(str::to_string))
         .expect("baskets make a row");
     let mut bench = app.world.get_mut::<BandBench>(band).expect("bench");
-    core_sim::auto_craft::ensure_gear_order(&mut bench, &recipes, &row, BASKETS_RECIPE_ID, lack)
+    core_sim::auto_craft::ensure_gear_order(
+        &mut bench,
+        &recipes,
+        &row,
+        BASKETS_RECIPE_ID,
+        core_sim::staffing::GearSizing {
+            need: lack,
+            ..Default::default()
+        },
+    )
 }
 
 /// **THE CHIEF'S GEAR ORDER IS AUTO AND BY THE CHIEF, WITH THE BAND'S SWITCH OFF.**

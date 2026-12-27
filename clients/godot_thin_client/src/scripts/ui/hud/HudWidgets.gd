@@ -318,6 +318,28 @@ static func build_marker_icon(texture: Texture2D, glyph: String, box_px: float, 
     label.mouse_filter = Control.MOUSE_FILTER_IGNORE
     return label
 
+## **A GOOD'S MARK** in a `box_px` square box: its art, or -- where the good has none -- a small faint dot, so the names beside a column
+## of them still line up. `tip` is the hover (the good's name). The one widget Stores' sheet list and the orb's extra goods share.
+static func good_mark(texture: Texture2D, box_px: float, tip: String = "") -> Control:
+    var mark: Control
+    if texture != null:
+        var art := TextureRect.new()
+        art.texture = texture
+        art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+        art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+        art.custom_minimum_size = Vector2(box_px, box_px)
+        mark = art
+    else:
+        mark = Control.new()
+        mark.custom_minimum_size = Vector2(box_px, box_px)
+        mark.draw.connect(func() -> void:
+            mark.draw_circle(Vector2(box_px, box_px) * 0.5, box_px * HudStoresVocab.NO_ART_DOT_FRACTION,
+                Color(HudStyle.INK_DIM, HudStoresVocab.NO_ART_DOT_ALPHA)))
+    mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    mark.tooltip_text = tip
+    mark.mouse_filter = Control.MOUSE_FILTER_STOP if tip != "" else Control.MOUSE_FILTER_IGNORE
+    return mark
+
 ## A party's MISSION mark: `hud/<mission>.png` through `HudSprites`, with the mission's text glyph
 ## (`HudFormat.expedition_mission_glyph`) only as the fallback when the texture is null. A row that
 ## must keep one `Button` hosts it as `Button.icon` through `set_button_mission_mark` instead.

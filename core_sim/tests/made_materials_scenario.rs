@@ -485,8 +485,9 @@ fn the_leather_tier_outlasts_the_plain_one() {
 /// The most idle hands the opening may show on its first turns (the load frame's rounding crumb).
 const MOST_IDLE_HANDS: u32 = 3;
 
-/// **The file opens as a working economy and Make next offers the worn sleds and the pen's hurdles.**
-/// Reads the encoded, decoded frame a client would be sent, on the first turns.
+/// **The file opens as a working economy; Make next offers the pen's hurdles, and the worn sleds are
+/// either offered or already on the bench in enough units** (the chief orders the gear his jobs lack,
+/// and Make next offers nothing that is being made). Reads the encoded, decoded frame a client would be sent, on the first turns.
 #[test]
 fn the_file_opens_busy_and_make_next_offers_the_worn_gear() {
     let mut app = load(SCENARIO);
@@ -516,12 +517,21 @@ fn the_file_opens_busy_and_make_next_offers_the_worn_gear() {
             band.food_income >= band.food_need,
             "turn {turn}: income covers need"
         );
-        for item in ["sled", "hurdles"] {
-            assert!(
-                suggested.contains(&item),
-                "turn {turn}: {item} offered: {suggested:?}"
-            );
-        }
+        assert!(
+            suggested.contains(&"hurdles"),
+            "turn {turn}: hurdles offered: {suggested:?}"
+        );
+        let still_to_make: u32 = band
+            .bench
+            .orders
+            .iter()
+            .filter(|order| order.recipe_id == "sled")
+            .map(|order| order.count.saturating_sub(order.made))
+            .sum();
+        assert!(
+            suggested.contains(&"sled") || still_to_make >= FILE_SLED_COUNT,
+            "turn {turn}: sled offered {suggested:?} or ordered in full ({still_to_make} still to make)"
+        );
     }
 }
 

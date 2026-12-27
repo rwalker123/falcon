@@ -176,6 +176,17 @@ const SUGGESTION_BENCH_TURNS_SAVED_KEY := "bench_turns_saved"
 const SUGGESTION_BENCH_BUILD_TURNS_KEY := "bench_build_turns"
 ## A DECLARED BUILD whose builders are short of the item (`buildToe` on the source row).
 const SOURCE_KIND_BUILD := "build"
+## A NEIGHBOUR'S REQUEST that this band's bench make the item for him (#1079): `asked_band` is the asker's durable
+## band id; `job`, `material` and the target keys are empty, so no reader may take it for a crew or a tile.
+const SOURCE_KIND_ASKED := "asked"
+const SOURCE_ASKED_BAND_KEY := "asked_band"
+## Every source asked: `Ashfell needs 3`, `Ashfell and 1 more need 5` (units = the sources' missing units, rounded up).
+const SUGGESTION_ASKED_ONE_FORMAT := "%s needs %d"
+const SUGGESTION_ASKED_MANY_FORMAT := "%s and %d more need %d"
+## An asked source's hover line: `Ashfell: 3 needed, 6 people going without` (`1 person` at one).
+const SUGGESTION_ASKED_SOURCE_FORMAT := "%s: %s needed, %s going without"
+const SUGGESTION_ASKED_PEOPLE_FORMAT := "%s people"
+const SUGGESTION_ASKED_PERSON := "1 person"
 ## `N builders, for <the build's site>` - a suggestion whose only shortage is a declared build.
 const SUGGESTION_BUILD_FORMAT := "%s builders, for %s"
 ## Its singular, for exactly one builder going without (`1 builder, for Tame Wild Boar`).
@@ -239,6 +250,48 @@ static func offers_for(band: Dictionary, good: String) -> Array:
 		if String(offer.get(OFFER_OUTPUT_ITEM_ID_KEY, "")) == good \
 				or String(offer.get(OFFER_OUTPUT_MATERIAL_ID_KEY, "")) == good:
 			out.append(offer)
+	return out
+
+## **WHAT THE BAND'S OWN BENCH STILL OWES OF `good`** -- the ONE reading the turn orb and the Stores status share:
+## `{units, wait, blocked_units, blocked_reason}`. Every order whose recipe (an offer's `recipe_id`) makes the good counts its
+## `count - made` units, less the units owed to other bands (`for_bands`, `for_tribe`). An order that can go on COVERS them, even
+## while it waits for hands (`blocked_severity` neutral: `wait` is its reason); an order that cannot (severity `danger`: short of
+## a material or a tool) covers nothing: its units are counted under `blocked_*` with its own `blocked_reason`. Orders whose
+## `purpose` is not the band's own need (a neighbour's request, spare kit) are left out, as are the units owed to other bands. The state is
+## `ProductionStates.state_of_order`, read off the severity, never the sentence. A part-stocked order (`short_to_finish`) is a
+## forecast, not a block, so it covers all its units until the stock actually runs out.
+static func bench_owed(band: Dictionary, good: String) -> Dictionary:
+	var out := {"units": 0, "wait": "", "blocked_units": 0, "blocked_reason": ""}
+	var recipes := {}
+	for offer in offers_for(band, good):
+		recipes[String((offer as Dictionary).get(OFFER_RECIPE_ID_KEY, ""))] = true
+	if recipes.is_empty():
+		return out
+	for order_variant in ProductionStates.orders_of(band):
+		var order: Dictionary = order_variant
+		if not recipes.has(String(order.get(ORDER_RECIPE_ID_KEY, ""))):
+			continue
+		# Only what is made for THIS band's own need counts (`purpose` 0: the player's orders and the chief's own-need ones). A
+		# neighbour's request (1) and spare kit up to a goal (2) are not this band's shortage.
+		if int(order.get(ORDER_PURPOSE_KEY, ORDER_PURPOSE_OWN)) != ORDER_PURPOSE_OWN:
+			continue
+		var owed := int(order.get(ORDER_COUNT_KEY, 0)) - int(order.get(ORDER_MADE_KEY, 0)) \
+			- int(order.get(ORDER_FOR_TRIBE_KEY, 0))
+		for asked in order.get(ORDER_FOR_BANDS_KEY, []) as Array:
+			owed -= int((asked as Dictionary).get(ORDER_FOR_BAND_UNITS_KEY, 0))
+		if owed <= 0:
+			continue
+		match ProductionStates.state_of_order(order):
+			ProductionStates.SHORT_INPUT:
+				out["blocked_units"] = int(out["blocked_units"]) + owed
+				if String(out["blocked_reason"]) == "":
+					out["blocked_reason"] = String(order.get(ORDER_BLOCKED_REASON_KEY, ""))
+			ProductionStates.SHORT_HANDS:
+				out["units"] = int(out["units"]) + owed
+				if String(out["wait"]) == "":
+					out["wait"] = String(order.get(ORDER_BLOCKED_REASON_KEY, ""))
+			_:
+				out["units"] = int(out["units"]) + owed
 	return out
 
 ## Can the band make `good` itself now? The sim's `available`: one item can be drawn from stock now.
@@ -509,8 +562,27 @@ const SUGGESTION_TITLE_FORMAT := "%s ×%d"
 ## levy rows are owed; the panel only words it. `0` says nothing.
 const SUGGESTION_FOR_TRIBE_COUNT_KEY := "for_tribe_count"
 const ORDER_FOR_TRIBE_KEY := "for_tribe"
+## Why the chief queued a bench order (#1079): 0 the band's own need, 1 another band asked for it, 2 spares up to
+## his goal. A neighbour or spare order still at Low is worked by spare hands only.
+const ORDER_PURPOSE_KEY := "purpose"
+const ORDER_PURPOSE_OWN := 0
+const ORDER_PURPOSE_NEIGHBOUR := 1
+const ORDER_PURPOSE_SPARE := 2
+## The asking bands the order's owed units are made for: `[{band_id, units}]`, own demand and the tribe's first.
+const ORDER_FOR_BANDS_KEY := "for_bands"
+const ORDER_FOR_BAND_ID_KEY := "band_id"
+const ORDER_FOR_BAND_UNITS_KEY := "units"
+const FOR_BAND_MARK_FORMAT := "for %s"
+const FOR_BAND_MARK_MORE_FORMAT := "for %s +%d"
+## One line per band on the mark's hover: `2 for Ashfell`.
+const FOR_BAND_TIP_LINE_FORMAT := "%d for %s"
+const SPARE_MARK := "spare"
+const SPARE_MARK_TIP := "Extra kit up to the chief's goal. Only crafters with nothing else to do make it."
+const LOW_ONLY_SPARE_HANDS_TIP := "Only crafters with nothing else to do make it."
 const FOR_TRIBE_ALL_MARK := " — for the tribe"
 const FOR_TRIBE_PART_MARK_FORMAT := " — %d for the tribe"
+## The dash that leads a mark on the name's line; on its own second line the mark starts without it.
+const MARK_LEADER := " — "
 const FOR_TRIBE_MARK_FONT_SIZE := 12
 const FOR_TRIBE_MARK_SEPARATION := 0
 

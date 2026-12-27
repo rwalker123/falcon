@@ -781,7 +781,7 @@ func render() -> void:
 		},
 		StartingLoadoutPanel.PAYLOAD_FOOD: _food_payload(band),
 		StartingLoadoutPanel.PAYLOAD_REFUSAL: _refusal_text(band),
-		StartingLoadoutPanel.PAYLOAD_OUTFIT: _outfit_payload(band, kit_rows),
+		StartingLoadoutPanel.PAYLOAD_OUTFIT: _outfit_payload(band),
 	})
 
 ## The band's food, for the bar's legend line — `{}` on a window carrying none, which draws no line.
@@ -1604,8 +1604,8 @@ func _outfit_plan(band: Dictionary) -> Dictionary:
 	band[BAND_KIT_PICKS] = held
 	return {"picks": placed, "short": short}
 
-## The button's state for the panel: `{enabled, tooltip, short}`.
-func _outfit_payload(band: Dictionary, kit_rows: Array) -> Dictionary:
+## The button's state for the panel: `{enabled, tooltip}`.
+func _outfit_payload(band: Dictionary) -> Dictionary:
 	var plan := _outfit_plan(band)
 	var enabled := true
 	var tooltip := HudLoadoutVocab.OUTFIT_TOOLTIP
@@ -1621,7 +1621,6 @@ func _outfit_payload(band: Dictionary, kit_rows: Array) -> Dictionary:
 	return {
 		StartingLoadoutPanel.OUTFIT_ENABLED: enabled,
 		StartingLoadoutPanel.OUTFIT_TOOLTIP: tooltip,
-		StartingLoadoutPanel.OUTFIT_NOTE: _outfit_note(band, kit_rows),
 	}
 
 ## ⛔ **EVERY JOB HAS ITS KIT** — each kit the work wants is held at or above its want. The button
@@ -1637,26 +1636,6 @@ func _wants_covered(band: Dictionary) -> bool:
 		if int(held.get(kit_id, 0)) < int(want.get(HudLoadoutVocab.WANT_COUNT_KEY, 0)):
 			return false
 	return true
-
-## ⛔ **WHICH CAP STOPPED A WANT, as one sentence — or `""` when none did.** Only a kit the work wants
-## whose count is under its want and whose `+` is shut counts. The home band's supply wins when both
-## caps bind on different kits; a grant window only ever has the carry.
-func _outfit_note(band: Dictionary, kit_rows: Array) -> String:
-	var carry_binds := false
-	var carry_short := false
-	for row_variant in kit_rows:
-		var row: Dictionary = row_variant
-		if int(row.get("want", 0)) <= int(row.get("count", 0)) or bool(row.get("can_add", false)):
-			continue
-		if bool(row.get("supply_bound", false)):
-			return HudLoadoutVocab.NOTE_PARENT_OUT_FORMAT % String(band.get(BAND_PARENT_NAME, ""))
-		carry_binds = true
-		carry_short = bool(row.get("carry_short", false))
-	if not carry_binds:
-		return ""
-	if _parent_of(band) == HudLoadoutVocab.GRANT_PARENT_BAND_ID:
-		return HudLoadoutVocab.NOTE_START_SHORT if carry_short else HudLoadoutVocab.NOTE_START_FULL
-	return HudLoadoutVocab.NOTE_CARRY_SHORT if carry_short else HudLoadoutVocab.NOTE_CARRY_FULL
 
 func _on_material_units_changed(material_id: String, units: int) -> void:
 	var band := _subject_state()

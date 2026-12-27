@@ -272,7 +272,8 @@ the `surplus`/`resource_density` terms).
      patch itself is tamed by paying the `Cultivate` investment (§3).
    - **1c (shipped).** **Corral** — pen a domesticated herd (place-local, worker-tended), behind an
      earned **Herding** knowledge gate and the same investment cost.
-   - **Client rendering (shipped).** Both ladders on screen: cultivation/corral progress, the
+   - **Client rendering (shipped).** The map draws each rung on the land: garden beds, sown fields, a
+     herder's worn ground, a fenced pen (`.claude/rules/client/living-land.md`). Both ladders on screen: cultivation/corral progress, the
      Cultivation/Herding knowledge meters, tended-patch + corralled indicators, per-source yields on
      the panel and the map, and locked rungs that name their remedy ("♻ Sustain-hunt this Thriving
      herd to finish taming it") rather than just their prerequisite.
