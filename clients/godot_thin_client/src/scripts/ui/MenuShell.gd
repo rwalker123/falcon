@@ -419,9 +419,15 @@ var _fog_toggle: CheckButton = null
 var _theme_picker: OptionButton = null
 ## The Frame rate row's picker, held so "Restore defaults" can move it.
 var _max_fps_picker: OptionButton = null
+## The "Swipe" row's picker, kept so "Restore defaults" can reset it.
+var _swipe_picker: OptionButton = null
 const MAX_FPS_LABEL_FORMAT := "%d fps"
 const MAX_FPS_UNLIMITED_LABEL := "Unlimited"
 const MAX_FPS_CAPTION_FORMAT := "Lower runs cooler; drops to %d fps when the game is in the background."
+const SWIPE_LABELS := ["Pan", "Zoom"]
+const SWIPE_MODIFIER_MACOS := "Option"
+const SWIPE_MODIFIER := "Alt"
+const SWIPE_CAPTION_FORMAT := "Trackpad or Magic Mouse, on the map and the order of battle. Hold %s while swiping to do the other."
 var _theme_caption: Label = null
 var _theme_apply: Button = null
 ## The Manuals pane's body, held so Escape can close its reader (`consume_escape`) and re-nulled with
@@ -1229,6 +1235,7 @@ func _build_options_pane() -> void:
 		ClientSettings.ZOOM_SPEED_MAX,
 		ClientSettings.SPEED_STEP,
 		ClientSettings.set_zoom_speed_multiplier))
+	_pane_body.add_child(_make_swipe_row())
 	# The spoken narrator (docs/plan_telling_narrator.md). Both rows write `ClientSettings` and stop:
 	# `NarratorController` reads the live values, so a toggle or drag takes effect on the next line.
 	_pane_body.add_child(_make_toggle_row(
@@ -1362,8 +1369,31 @@ func _make_theme_row() -> Control:
 	return col
 
 
-## One "Frame rate" row: an OptionButton over `ClientSettings.MAX_FPS_CHOICES` plus a caption.
+## One "Frame rate" row over `ClientSettings.MAX_FPS_CHOICES`.
 func _make_max_fps_row() -> Control:
+	_max_fps_picker = OptionButton.new()
+	for index in ClientSettings.MAX_FPS_CHOICES.size():
+		var fps: int = ClientSettings.MAX_FPS_CHOICES[index]
+		_max_fps_picker.add_item(MAX_FPS_UNLIMITED_LABEL if fps == 0 else MAX_FPS_LABEL_FORMAT % fps, index)
+		_max_fps_picker.set_item_metadata(index, fps)
+	_max_fps_picker.select(ClientSettings.MAX_FPS_CHOICES.find(ClientSettings.max_fps))
+	_max_fps_picker.item_selected.connect(_on_max_fps_selected)
+	return _make_picker_row("Frame rate", _max_fps_picker, MAX_FPS_CAPTION_FORMAT % ClientSettings.UNFOCUSED_MAX_FPS)
+
+
+## One "Swipe" row: what a trackpad or Magic Mouse swipe does on the map and the order of battle. The item index IS the setting (0 pans, 1 zooms).
+func _make_swipe_row() -> Control:
+	_swipe_picker = OptionButton.new()
+	for label in SWIPE_LABELS:
+		_swipe_picker.add_item(label)
+	_swipe_picker.select(int(ClientSettings.swipe_zooms))
+	_swipe_picker.item_selected.connect(func(index: int) -> void: ClientSettings.set_swipe_zooms(bool(index)))
+	var modifier := SWIPE_MODIFIER_MACOS if OS.get_name() == "macOS" else SWIPE_MODIFIER
+	return _make_picker_row("Swipe", _swipe_picker, SWIPE_CAPTION_FORMAT % modifier)
+
+
+## One "title / picker" row with a caption under it, around an OptionButton the caller has filled.
+func _make_picker_row(title: String, picker: OptionButton, caption_text: String) -> Control:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", SPEED_ROW_SEPARATION)
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1374,26 +1404,19 @@ func _make_max_fps_row() -> Control:
 	col.add_child(row)
 
 	var title_label := Label.new()
-	title_label.text = "Frame rate"
+	title_label.text = title
 	title_label.add_theme_font_size_override("font_size", SPEED_ROW_TITLE_SIZE)
 	title_label.add_theme_color_override("font_color", HudStyle.INK)
 	title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(title_label)
 
-	_max_fps_picker = OptionButton.new()
-	_max_fps_picker.focus_mode = Control.FOCUS_NONE
-	_max_fps_picker.fit_to_longest_item = false
-	HudStyle.apply_option_button(_max_fps_picker)
-	for index in ClientSettings.MAX_FPS_CHOICES.size():
-		var fps: int = ClientSettings.MAX_FPS_CHOICES[index]
-		_max_fps_picker.add_item(MAX_FPS_UNLIMITED_LABEL if fps == 0 else MAX_FPS_LABEL_FORMAT % fps, index)
-		_max_fps_picker.set_item_metadata(index, fps)
-	_max_fps_picker.select(ClientSettings.MAX_FPS_CHOICES.find(ClientSettings.max_fps))
-	_max_fps_picker.item_selected.connect(_on_max_fps_selected)
-	row.add_child(_max_fps_picker)
+	picker.focus_mode = Control.FOCUS_NONE
+	picker.fit_to_longest_item = false
+	HudStyle.apply_option_button(picker)
+	row.add_child(picker)
 
 	var caption := Label.new()
-	caption.text = MAX_FPS_CAPTION_FORMAT % ClientSettings.UNFOCUSED_MAX_FPS
+	caption.text = caption_text
 	caption.add_theme_font_size_override("font_size", HINT_SIZE)
 	caption.add_theme_color_override("font_color", HudStyle.INK_FAINT)
 	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1497,6 +1520,8 @@ func _on_restore_defaults_pressed() -> void:
 	ClientSettings.restore_defaults()
 	if _max_fps_picker != null:
 		_max_fps_picker.select(ClientSettings.MAX_FPS_CHOICES.find(ClientSettings.MAX_FPS_DEFAULT))
+	if _swipe_picker != null:
+		_swipe_picker.select(int(ClientSettings.SWIPE_ZOOMS_DEFAULT))
 	if _theme_picker != null:
 		_theme_picker.select(_theme_item_index(HudPalette.DEFAULT_THEME))
 		_refresh_theme_row(HudPalette.DEFAULT_THEME)

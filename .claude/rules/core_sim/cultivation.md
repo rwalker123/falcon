@@ -672,10 +672,8 @@ the exact twin, one `ladder_position` beside a stamped `standing`; the checkpoin
     is the client slice, and both meters are already distinctly on the wire.
   - **Herd corral** — `HerdTelemetryState.corralled` (see the corral section above).
 - **Follow-ups:** **Rung 1c — corral** (the fauna-side pen behind a `herding` gate) **shipped** — see
-  "Corral (Intensification Rung 1c)" under Fauna & Wild Game. The **client _rendering_ for both ladders**
-  (tile-card cultivation N% / tended-patch + Cultivation/Herding knowledge meters + herd corral
-  indicator) is the **final Phase-1 slice** and remains a client-dev follow-up; the sim/schema data is
-  now all on the wire (fields above).
+  "Corral (Intensification Rung 1c)" under Fauna & Wild Game. The client draws both ladders in its panels
+  and on the map itself (`.claude/rules/client/living-land.md`), from the fields above.
 
 ## Gathering is SITE-BOUND — the plant branch's rung-1 site rule (issue #464)
 

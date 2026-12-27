@@ -1,6 +1,13 @@
 shader_type canvas_item;
 render_mode blend_mix;
 
+// `ROADS_ONLY` builds the second copy of this shader that `LivingLandLayer` lays over the fields and
+// yards it draws: the road pass and the fog, clear everywhere else, and only on the hexes that
+// `covered_map` marks. One source, so a road looks the same on a farm as beside it.
+#ifdef ROADS_ONLY
+uniform sampler2D covered_map : filter_nearest, repeat_disable;
+#endif
+
 // Approach B — per-pixel biome blend for the 2D hex map (see clients/.../CLAUDE.md → Edge Blending).
 // One whole-map quad runs this fragment shader. Each fragment inverts the pointy-top odd-r hex layout
 // (MUST match MapView._hex_center / _axial_center exactly) to find its hex, samples that hex's biome
@@ -1306,6 +1313,14 @@ void fragment() {
 	} else {
 		vec2 grid_dim = vec2(float(grid_w), float(grid_h));
 		vec2 id_uv = (vec2(float(col_id), float(row)) + 0.5) / grid_dim;
+#ifdef ROADS_ONLY
+		if (texture(covered_map, id_uv).r < 0.5) {
+			discard;
+		}
+		vec2 own_c = hex_center(col, row);
+		vec3 result = vec3(0.0);
+		float road_alpha = 0.0;
+#else
 		vec4 idpx = texture(id_map, id_uv);
 		int own_layer = int(idpx.r * 255.0 + 0.5);
 		int own_class = int(idpx.g * 255.0 + 0.5);
@@ -2194,6 +2209,8 @@ void fragment() {
 			}
 		}
 
+#endif
+
 		// --- road pass: the ROADS IN THE GROUND run through hex CENTRES (arc #532) ---
 		// ⛔ **THIS IS MODELLED ON THE NAVIGABLE-TRUNK ARM ABOVE, *NOT* ON THE MINOR/MAJOR EDGE PASS.** The
 		// edge pass builds its arm as the SHARED HEX SIDE (mid ± perp·radius·RIVER_HALF_SIDE), which draws a
@@ -2309,11 +2326,17 @@ void fragment() {
 					// …and the alarm is a TINT toward the client's existing danger ink, pushed live from
 					// HudStyle.DANGER rather than being a colour of this pass's own.
 					surf = mix(surf, road_at_risk_color, best_tint);
+#ifdef ROADS_ONLY
+					result = surf;
+					road_alpha = alpha;
+#else
 					result = mix(result, surf, alpha);
+#endif
 				}
 			}
 		}
 
+#ifndef ROADS_ONLY
 		// --- peak overlay: faceted mountain relief over highland/volcanic biomes, overhanging + casting a
 		// shadow onto the neighbour (the mountain-drama analog of the canopy pass). Same signed-distance-to-
 		// shared-edge machinery vs the peak↔non-peak boundary gives s (+inside relief) and peak_code (own,
@@ -2511,6 +2534,7 @@ void fragment() {
 			}
 		}
 
+#endif
 		if (fow_enabled) {
 			// --- FoW: SMOOTH the per-hex visibility across hex boundaries, then map it CONTINUOUSLY ---
 			// The vis-map is NEAREST-sampled per hex, so reading it raw made every active↔discovered
@@ -2560,6 +2584,11 @@ void fragment() {
 			result = mix(result, result * mist_color, mist_amt);  // discovered: remembered/cloudy (multiply)
 			result = mix(result, fog_color.rgb, fog_amt);         // unexplored: fog fill
 		}
+
+#ifdef ROADS_ONLY
+		COLOR = vec4(result, road_alpha);
+#else
 		COLOR = vec4(result, 1.0);
+#endif
 	}
 }

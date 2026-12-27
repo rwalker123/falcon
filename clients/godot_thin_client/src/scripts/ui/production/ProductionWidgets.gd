@@ -26,6 +26,30 @@ static func note(text: String, color: Color = HudStyle.INK_DIM) -> Label:
 	node.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return node
 
+## The outlined pill an empty priority group shows. `light_drop_pill` marks it as where a drop will land.
+static func drop_pill() -> PanelContainer:
+	var pill := PanelContainer.new()
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	pill.set_meta(HudProductionVocab.DROP_PILL_META, true)
+	var words := label(HudProductionVocab.DROP_PILL_LABEL, HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM)
+	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.add_child(words)
+	light_drop_pill(pill, false)
+	return pill
+
+static func light_drop_pill(pill: PanelContainer, lit: bool) -> void:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(HudStyle.SIGNAL, HudProductionVocab.DROP_PILL_LIT_FILL_ALPHA if lit else 0.0)
+	box.border_color = HudStyle.SIGNAL if lit else HudStyle.INK_FAINT
+	box.set_border_width_all(HudProductionVocab.DROP_PILL_EDGE)
+	box.set_corner_radius_all(HudProductionVocab.DROP_PILL_CORNER)
+	box.content_margin_left = HudProductionVocab.DROP_PILL_PAD_H
+	box.content_margin_right = HudProductionVocab.DROP_PILL_PAD_H
+	box.content_margin_top = HudProductionVocab.DROP_PILL_PAD_V
+	box.content_margin_bottom = HudProductionVocab.DROP_PILL_PAD_V
+	pill.add_theme_stylebox_override("panel", box)
+
 ## A rounded chip: `text` on a faint wash of `tint`.
 static func chip(text: String, tint: Color) -> Control:
 	var panel := PanelContainer.new()

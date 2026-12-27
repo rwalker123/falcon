@@ -129,6 +129,8 @@ func overflow_at(tile: Vector2i) -> int:
 	return int(_secondary_overflow.get(tile, 0))
 
 func _append_secondary(per_tile: Dictionary, tile: Vector2i, key: String) -> void:
+	if _view.living_anchor(key) != LivingLandLayer.NO_ANCHOR:
+		return   # it stands on the land itself, so an icon would say it twice
 	var list: Array = per_tile.get(tile, [])
 	list.append(key)
 	per_tile[tile] = list
@@ -381,10 +383,12 @@ func draw_herd(herd: Dictionary, radius: float, origin: Vector2) -> void:
 	if not _view._is_tile_visible(x, y):
 		return
 	var slot: int = _secondary_slot_lookup.get(herd_key(herd_id), -1)
-	if slot < 0:
+	var anchor := _view.living_anchor(herd_key(herd_id))
+	var living := anchor != LivingLandLayer.NO_ANCHOR
+	if slot < 0 and not living:
 		return   # far-zoom LOD or overflowed into the +N chip
 	var tile_center: Vector2 = _view._hex_center_wrapped(x, y, radius, origin)
-	var icon_center := slot_center(tile_center, slot, radius)
+	var icon_center := tile_center + anchor * radius if living else slot_center(tile_center, slot, radius)
 	# Bundled PNG art where we have it (identical on every OS), OS emoji for the species that
 	# don't have art yet — through `face_for_herd`, the ONE resolver the source list's row icon
 	# reads too, so the row and the marker cannot show two different animals.
@@ -403,7 +407,9 @@ func draw_herd(herd: Dictionary, radius: float, origin: Vector2) -> void:
 	if starving:
 		_view.draw_arc(icon_center, radius * _view.HERD_DISTRESS_RING_FACTOR, 0, TAU, _view.HERD_DISTRESS_RING_SEGMENTS,
 			_view.HERD_DISTRESS_COLOR, _view.HERD_DISTRESS_RING_WIDTH)
-	if herd_sprite != null:
+	if living and not (starving or followed):
+		pass   # the animals are on the land; only a warning or a follow puts their icon over them
+	elif herd_sprite != null:
 		_view._draw_marker_sprite(icon_center, herd_sprite, icon_size)
 	else:
 		_view._draw_marker_glyph(icon_center, herd_icon, icon_size, _view.SECONDARY_ICON_COLOR)

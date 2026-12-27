@@ -12,6 +12,11 @@ paths:
 
 # Map markers (MapView hex-icon stack UX)
 
+**An icon stands only for what the living land does not draw.** With that layer on, which is the default, a
+source with a living anchor takes no slot, and a band alone on its hex draws no token
+(`living-land.md` → "One question decides icon or land"). Everything below describes the icons themselves:
+what is left over with the layer on, and the whole map with it off.
+
 Co-located hex markers no longer overlap at the hex center. Markers split into two
 classes by their source array (not a predicate): **PRIMARY** = player bands, drawn by
 `MapView._draw_primary_bands` over the `units`/`populations` array; **SECONDARY** = herds /
@@ -571,6 +576,9 @@ band standing on its own sacred site hid it.
 - **Size and look** are the secondary icon size (`MapView.secondary_icon_size`): a dark disc that diameter,
   a `HudStyle.BELIEF` ring, the `BeliefSprites` urn (the `⚱` glyph as fallback). It draws under the band
   tokens, where it no longer collides with them. The reach outlines and `show_belief_place` are unchanged.
+- **The urn is the fallback.** Where the living land draws the place (`living-land.md`), `belief_key` has an
+  anchor, so it takes no slot and no urn is drawn. The urn is back below `ICON_MIN_DETAIL_RADIUS`, on ground
+  the player has never seen, and wherever the land is not drawn.
 
 ## UNIT SYMBOLS — NATO-style, drawn procedurally (`UnitSymbolRenderer`, #850)
 

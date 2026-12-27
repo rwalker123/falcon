@@ -12,6 +12,10 @@ paths:
 
 # The `map_preview` and `blend_probe` harnesses
 
+**`map_preview` runs with the living land switched off**, because its subject is the icons that layer takes
+down. A state that resets `ClientSettings.map_toggles` keeps that one key. The drawn map is checked by
+`living_land_preview` (`living-land.md`).
+
 The two map-side render probes: marker//overlay states and the edge-blend renderer.
 
 ## `tools/map_preview.gd` / `.tscn`

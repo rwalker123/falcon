@@ -214,6 +214,7 @@ func _ready() -> void:
 	# settled state had no frame at all. Same MEMBER assignment, for the same reason: `set_theme`
 	# would write the developer's config.
 	ClientSettings.theme = HudPalette.DEFAULT_THEME
+	ClientSettings.swipe_zooms = ClientSettings.SWIPE_ZOOMS_DEFAULT
 	DirAccess.make_dir_absolute(OUT_DIR)
 
 	_root = Control.new()
@@ -259,6 +260,8 @@ func _ready() -> void:
 	# must offer nothing to press. This is the settled half of the pair asserted below.
 	if _shell._theme_apply != null and _shell._theme_apply.visible:
 		_fail("theme row: the Apply now button is showing with no pending pick")
+	if _shell._swipe_picker.selected != int(ClientSettings.SWIPE_ZOOMS_DEFAULT):
+		_fail("swipe row: the picker does not open on the saved setting")
 	await _save("menu_options")
 
 	# The Fog of war switch while the server refuses fog off (another seat shares the world): it must

@@ -23,6 +23,7 @@ concurrency:
 
 permissions:
   contents: write   # create/update the GitHub Release + upload assets
+  actions: write    # start the Rust workflow on the released branch
 
 env:
   GODOT_VERSION: "4.7.2-stable"
@@ -152,3 +153,9 @@ jobs:
             --target "$SHA" \
             --title "Latest playtest build (b${BUILD})" \
             --notes "$NOTES"
+
+      # Merges do not run the Rust workflow, so a release is when the branch gets its full run.
+      - name: Start the full Rust checks on the released branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run rust.yml --ref "$GITHUB_REF_NAME"
