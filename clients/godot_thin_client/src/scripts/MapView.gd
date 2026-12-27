@@ -3019,39 +3019,25 @@ func _draw_marker_sprite(center: Vector2, tex: Texture2D, size: int, modulate: C
 	var box := Rect2(center - Vector2(size, size) * 0.5, Vector2(size, size))
 	draw_texture_rect(tex, Rect2(box.position + MARKER_GLYPH_SHADOW_OFFSET, box.size), false, MARKER_GLYPH_SHADOW_COLOR)
 	draw_texture_rect(tex, box, false, modulate)
-## The shared rounded-pill PLATE: a dark rounded-rect (draw_rect body + two end-cap circles) centered
-## on `center`, sized to an already-measured `text_size` plus `pad_x` of symmetric horizontal padding.
-## Single source of truth for the pill look — used by the `×N`/`+N` count badges (`_draw_count_pill`,
-## no extra padding: the end caps are its padding) and by the BAND NAME PILL
-## (`BandMarkerRenderer._draw_band_name_pill`), which is the one caller that asks for a border. The
-## per-source `⚒N` badge draws its own plate as two `draw_rect`s rather than through here, a squared
-## plate being what distinguishes it from the rounded family. (The on-tile YIELD LABEL was the third
-## caller until issue #650 moved the rates into the work overlay; there is no pill on the map now.)
-##
-## The optional BORDER is drawn as a second, larger plate UNDERNEATH the body rather than as a stroke:
-## a stroked rounded pill would have to seam a rect outline into two arcs, and the two-plate form has
-## no joins to get wrong. It costs nothing for the borderless callers — `PILL_NO_BORDER` is fully
-## transparent and `border_width` defaults to 0, so the `×N`/`+N` callers render exactly the pixels
-## they always did.
-const PILL_NO_BORDER := Color(0.0, 0.0, 0.0, 0.0)   # the default: draw no border plate at all
+## The shared rounded-pill PLATE, centered on `center`, sized to an already-measured `text_size` plus
+## `pad_x` of symmetric horizontal padding. Single source of truth for the pill look: the `×N`/`+N`
+## count badges (`_draw_count_pill`), the living land's labels, the per-source `⚒N` badge
+## (`BandOverlayRenderer._draw_source_badge`) and the BAND NAME PILL
+## (`BandMarkerRenderer._draw_band_name_pill`), the one caller that asks for a border. Fill and border
+## are one shape (`PlatedMark.fill_pill`). Returns the inked rect.
+const PILL_NO_BORDER := Color(0.0, 0.0, 0.0, 0.0)   # the default: no border at all
 func _draw_pill_plate(center: Vector2, text_size: Vector2, pad_x: float, bg: Color,
-		border: Color = PILL_NO_BORDER, border_width: float = 0.0) -> void:
-	var half_w: float = text_size.x * 0.5 + pad_x
-	var half_h: float = text_size.y * 0.5 * MARKER_BADGE_HEIGHT_FACTOR
-	if border_width > 0.0 and border.a > 0.0:
-		_fill_pill(center, half_w + border_width, half_h + border_width, border)
-	_fill_pill(center, half_w, half_h, bg)
-
-## One rounded-pill fill: the body rect plus its two round end caps, all in `color`.
-func _fill_pill(center: Vector2, half_w: float, half_h: float, color: Color) -> void:
-	PlatedMark.fill_pill(self, center, half_w, half_h, color)
+		border: Color = PILL_NO_BORDER, border_width: float = 0.0) -> Rect2:
+	var half := pill_half_extent(text_size, pad_x, border_width)
+	var rect := Rect2(center - half, half * 2.0)
+	PlatedMark.fill_pill(self, rect, bg, border, border_width)
+	return rect
 
 ## THE HALF-EXTENTS OF A PILL PLATE — the widest and tallest points of what `_draw_pill_plate`
 ## actually inks, for text already measured at the caller's font size.
 ##
-## **THE END CAPS ARE THE TERM EVERY "HOW WIDE IS THIS LABEL" CALCULATION FORGETS.** `_fill_pill`
-## draws the body rect out to `±half_w` and then a circle of radius `half_h` CENTRED on each of those
-## edges, so the plate reaches a further `half_h` left and right than the body it was measured from —
+## **THE END CAPS ARE THE TERM EVERY "HOW WIDE IS THIS LABEL" CALCULATION FORGETS.** The round ends
+## sit OUTSIDE the padded text, so the plate reaches a further `half_h` left and right than the body —
 ## about 9–10 px per side at font 11. Anything sizing a box around a pill (`count_pill_reach`, the
 ## band name pill's overlap footprint) must ask HERE rather than re-deriving it, because the version
 ## that omits the caps looks plausible and under-measures by a fifth of the plate.

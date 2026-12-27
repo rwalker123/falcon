@@ -1124,8 +1124,9 @@ so the bare tile-outline fallback is only the LOD / overflow case.
   badge said `⚒4` beside a card row silent about a crew was half of what Ray reported — and, when the source can climb, a `⌃` chevron + the verb glyph. One plate rather
   than two because three sources × two elements is six things in forty pixels. **Below the icon,
   never upper-right** — `HERD_DISTRESS_BADGE_OFFSET_FACTOR` owns that corner, and a herd can be both
-  penned-and-starving and ready-to-something. Ready rides the plate's BORDER as well as its glyph
-  (`HudStyle.SIGNAL`), so an offer reads without resolving a small glyph. **Cyan, not amber**: amber is
+  penned-and-starving and ready-to-something. The plate is the
+  shared borderless pill (`MapView._draw_pill_plate`), the same as every other map label; ready rides
+  its chevron and glyph alone (`HudStyle.SIGNAL`). **Cyan, not amber**: amber is
   trouble here, and an opportunity in the trouble channel teaches the player to misread good news.
 - **A rung UNDER WAY WITH NOBODY ON IT drops the percentage.** `BADGE_UNSTAFFED_FORMAT` renders
   `<verb glyph>⚠` in `HudStyle.WARN` — the one rung face that earns amber, an unstaffed commitment
