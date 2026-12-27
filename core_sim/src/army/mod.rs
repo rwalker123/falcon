@@ -37,7 +37,7 @@ use crate::components::BandId;
 use crate::orders::FactionId;
 use crate::tribe::TribeId;
 
-pub use station::{attack_walk_turns, station_walk_turns, StationPlan};
+pub use station::StationPlan;
 pub use system::{sync_order_of_battle, sync_order_of_battle_world, ArmyNames};
 
 /// A unit's identity. Never `0`, so a zero on the wire reads as "no unit".
@@ -139,14 +139,17 @@ pub struct Unit {
 }
 
 /// **A unit on its way to a new station**: the band whose camp it set out from, the band it is
-/// walking to, the turn it set out and the turn it arrives. Where it has got to on the map is
-/// [`StationPlan::walk_position`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// walking to and where it has got to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StationWalk {
     pub from: BandId,
     pub to: BandId,
-    pub since_turn: u64,
-    pub arrives_turn: u64,
+    /// The hex it stands on.
+    pub at: UVec2,
+    /// The travel time and remembered closed hexes of the walk.
+    pub progress: crate::travel::TravelProgress,
+    /// The turn it last walked, so a turn moves it once.
+    pub moved_turn: Option<u64>,
 }
 
 /// What a unit's group lost in the last battle it fought in.
@@ -283,6 +286,9 @@ pub struct UnitMarch {
     /// **Heading for where the target was last reported** (`sighting::last_reported_tile`): set when a
     /// mustered group sets off for an army that is out of sight, cleared the turn it is in sight again.
     pub by_report: bool,
+    /// The travel time and remembered closed hexes of the walk out. A party on its way home
+    /// carries them on its `BandTravel` instead.
+    pub progress: crate::travel::TravelProgress,
 }
 
 /// The wire word of a unit that is gathering at its muster hex (walking there or waiting).

@@ -28,6 +28,7 @@ use sim_schema::{UnitState, WorldSnapshot};
 
 mod common;
 use common::army_rig::{found_tribe, raise_squad};
+use common::{flatten_land, set_foot_pace};
 
 const PLAYER: FactionId = FactionId(0);
 /// The people the target band belongs to.
@@ -141,6 +142,8 @@ fn food(app: &App, entity: Entity) -> f32 {
 fn rig() -> Rig {
     let mut app = build_test_app();
     run_turn(&mut app);
+    flatten_land(&mut app.world);
+    set_foot_pace(&mut app.world, STRIDE);
     let (home, home_id) = band_of(&mut app, PLAYER);
     {
         let mut cohort = app.world.get_mut::<PopulationCohort>(home).unwrap();
@@ -876,9 +879,8 @@ fn the_supply_seam_reads_turns_of_food() {
 /// Turns of food the unit is sent with: the camp is moved after the launch, so the default (a walk
 /// of no distance) would starve it on the way.
 const FIELD_FOOD: u32 = 40;
-/// Hexes a march covers in a turn: `labor_config.json` -> `band_move_tiles_per_turn`, the one pace
-/// people on foot walk (`movement::MovementTuning::from_labor`); `the_march_walks_the_band_pace`
-/// holds this constant to the lever.
+/// Hexes a march covers in a turn on the flat ground the rig lays, which the rig sets on
+/// `movement_config.json` -> `pace.on_foot`.
 const STRIDE: u32 = 1;
 
 /// The people at the rival camp: a two-band tribe whose guard Squad is `n` bare-handed soldiers.
@@ -2250,19 +2252,10 @@ fn a_war_party_goes_out_from_the_militia_and_is_removed_when_it_folds_home() {
 
 // --- The pace a march walks (#969) -----------------------------------------------------------------
 
-/// Set people on foot's pace through the one lever, as a designer would.
-fn set_band_pace(app: &mut App, tiles_per_turn: u32) {
-    let mut labor = (*app.world.resource::<core_sim::LaborConfigHandle>().get()).clone();
-    labor.band_move_tiles_per_turn = tiles_per_turn;
-    app.world
-        .resource_mut::<core_sim::LaborConfigHandle>()
-        .replace(std::sync::Arc::new(labor));
-}
-
 /// Hexes a freshly launched unit stands from its camp after its assembling turn and its first step.
 fn hexes_out_after_first_step(pace: u32) -> u32 {
     let mut rig = rig();
-    set_band_pace(&mut rig.app, pace);
+    set_foot_pace(&mut rig.app.world, pace);
     march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
     let home = tile_of(&rig.app, rig.home);
     let far = far_from(&rig.app, home);
@@ -2276,14 +2269,6 @@ fn hexes_out_after_first_step(pace: u32) -> u32 {
 
 #[test]
 fn the_march_walks_the_band_pace() {
-    let shipped = {
-        let app = build_test_app();
-        app.world
-            .resource::<core_sim::LaborConfigHandle>()
-            .get()
-            .band_move_tiles_per_turn
-    };
-    assert_eq!(STRIDE, shipped, "the helper constant is the lever");
     // Liveness: the lever moves the march.
     assert_eq!(hexes_out_after_first_step(1), 1);
     assert_eq!(hexes_out_after_first_step(2), 2);
@@ -2713,4 +2698,123 @@ fn a_guard_defending_its_camp_reads_the_battle_and_its_result() {
         run_turn(&mut rig.app);
     }
     panic!("the battle never settled");
+}
+
+// --- Gear sets the pace, and no way through ------------------------------------------------------
+
+/// The pace a test-built gun carries, in hexes a turn, below the pace of the people carrying it.
+const GUN_PACE: f32 = 1.0;
+/// The pace people walk at in the gun test.
+const UNLADEN_PACE: u32 = 2;
+
+/// Hexes the party stands from its camp after its assembling turn and its first step, with a gun
+/// for every soldier or none.
+fn first_step_with_guns(guns: bool) -> u32 {
+    let mut rig = rig();
+    set_foot_pace(&mut rig.app.world, UNLADEN_PACE);
+    let mut equipment = (*rig
+        .app
+        .world
+        .resource::<core_sim::EquipmentConfigHandle>()
+        .get())
+    .clone();
+    let (id, gun) = equipment
+        .items
+        .iter_mut()
+        .next()
+        .expect("the roster has items");
+    let (id, tier) = (id.clone(), gun.tiers[0].id.clone());
+    gun.pace = Some(GUN_PACE);
+    rig.app
+        .world
+        .resource_mut::<core_sim::EquipmentConfigHandle>()
+        .replace(std::sync::Arc::new(equipment));
+    march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
+    let home = tile_of(&rig.app, rig.home);
+    let far = far_from(&rig.app, home);
+    move_band(&mut rig.app, rig.rival, far);
+    let party = party_of(&mut rig).unwrap();
+    if guns {
+        let soldiers = rig
+            .app
+            .world
+            .get::<PopulationCohort>(party)
+            .unwrap()
+            .work_pool();
+        rig.app
+            .world
+            .get_mut::<BandEquipment>(party)
+            .expect("the party's gear")
+            .stock(&id, soldiers, &tier, None);
+    }
+    run_turn(&mut rig.app);
+    run_turn(&mut rig.app);
+    hexes(&rig.app, home, tile_of(&rig.app, party))
+}
+
+#[test]
+fn an_army_goes_at_the_pace_of_its_slowest_gear() {
+    assert_eq!(first_step_with_guns(false), UNLADEN_PACE);
+    assert_eq!(first_step_with_guns(true), GUN_PACE as u32);
+}
+
+/// The six sides of a hex.
+const SIDES: usize = 6;
+
+#[test]
+fn an_army_that_finds_no_way_through_turns_home() {
+    let mut rig = rig();
+    march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
+    let home = tile_of(&rig.app, rig.home);
+    let far = far_from(&rig.app, home);
+    move_band(&mut rig.app, rig.rival, far);
+    // Sealed after the order, so the march finds it out on the way.
+    let mut movement = (*rig
+        .app
+        .world
+        .resource::<core_sim::MovementConfigHandle>()
+        .get())
+    .clone();
+    movement.modes.foot.closed_terrain = vec![sim_runtime::TerrainType::AlpineMountain];
+    rig.app
+        .world
+        .resource_mut::<core_sim::MovementConfigHandle>()
+        .replace(std::sync::Arc::new(movement));
+    let registry = rig.app.world.resource::<TileRegistry>();
+    let ring: Vec<Entity> = (0..SIDES)
+        .filter_map(|side| {
+            core_sim::grid_utils::hex_neighbor(
+                far.x,
+                far.y,
+                side,
+                registry.width,
+                registry.height,
+                true,
+            )
+        })
+        .filter_map(|(x, y)| registry.index(x, y))
+        .collect();
+    for entity in ring {
+        rig.app
+            .world
+            .get_mut::<core_sim::Tile>(entity)
+            .expect("a tile")
+            .terrain = sim_runtime::TerrainType::AlpineMountain;
+    }
+    let said = |rig: &Rig| {
+        rig.app
+            .world
+            .resource::<core_sim::CommandEventLog>()
+            .iter()
+            .any(|entry| {
+                entry.label == "There is no way through to there. The army is heading home."
+            })
+    };
+    for _ in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        if said(&rig) {
+            break;
+        }
+    }
+    assert!(said(&rig));
 }

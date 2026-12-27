@@ -8,10 +8,9 @@
 
 use bevy::prelude::*;
 use core_sim::army::orders::{apply_unit_new, apply_unit_station};
-use core_sim::army::{
-    station_walk_turns, sync_order_of_battle_world, OrderOfBattle, UnitId, UnitKind,
-};
+use core_sim::army::{sync_order_of_battle_world, OrderOfBattle, UnitId, UnitKind};
 use core_sim::sim_state::{capture_sim_state, restore_sim_state};
+use core_sim::travel::{Goal, TravelGrounds, Traveller};
 use core_sim::{
     build_test_app, recapture_snapshot_in_place, run_turn, BandId, FactionId, LaborAllocation,
     LaborTarget, PopulationCohort, Scalar, SnapshotHistory, Tile,
@@ -133,19 +132,21 @@ fn rig() -> Rig {
     }
 }
 
-/// The turns the sim says a walk between two camps takes (the one `station_walk_turns` function).
+/// The turns the sim says a walk between two camps takes: the path between them at a station
+/// walk's pace.
 fn walk_between(rig: &mut Rig) -> u32 {
     let from = tile_of(&mut rig.app, rig.home);
     let to = tile_of(&mut rig.app, rig.kin);
-    let config = rig.app.world.resource::<core_sim::SimulationConfig>();
-    let (width, wrap) = (config.grid_size.x, config.map_topology.wrap_horizontal);
-    let pace = rig
-        .app
-        .world
-        .resource::<core_sim::LaborConfigHandle>()
-        .get()
-        .band_move_tiles_per_turn;
-    station_walk_turns(from, to, width, wrap, pace)
+    let traveller = Traveller::StationedUnit;
+    let pace = traveller.pace(
+        &rig.app
+            .world
+            .resource::<core_sim::MovementConfigHandle>()
+            .get(),
+    );
+    TravelGrounds::in_world(&rig.app.world)
+        .turns(PLAYER, traveller.class(), from, Goal::Hex(to), pace, 0)
+        .expect("there is a way between the camps")
 }
 
 fn unit_of(rig: &Rig) -> &core_sim::army::Unit {
@@ -272,6 +273,18 @@ fn the_levy_stays_on_the_home_band() {
 }
 
 #[test]
+fn a_walk_steps_once_a_turn_however_often_the_order_of_battle_is_synced() {
+    let mut rig = rig();
+    apply_unit_station(&mut rig.app.world, PLAYER, rig.guard.0, rig.kin.0).unwrap();
+    run_turns(&mut rig, 1);
+    let after_the_turn = unit_of(&rig).station_walk.clone().expect("still walking");
+    for _ in 0..SLACK_TURNS {
+        sync_order_of_battle_world(&mut rig.app.world);
+    }
+    assert_eq!(unit_of(&rig).station_walk, Some(after_the_turn));
+}
+
+#[test]
 fn re_picking_the_old_station_cancels_the_walk() {
     let mut rig = rig();
     apply_unit_station(&mut rig.app.world, PLAYER, rig.guard.0, rig.kin.0).unwrap();
@@ -318,7 +331,7 @@ fn a_container_stations_every_squad_under_it() {
     for squad in squads {
         let unit = &oob.units[&squad];
         assert_eq!(
-            unit.station_walk.map(|walk| walk.to),
+            unit.station_walk.as_ref().map(|walk| walk.to),
             Some(rig.kin),
             "every Squad walks to the station band"
         );

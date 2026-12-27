@@ -12,6 +12,7 @@ use std::{
 use bevy::prelude::UVec2;
 
 use super::{ground::Ground, TravelPath};
+use crate::grid_utils::hex_distance_wrapped;
 use crate::grid_utils::HEX_DIRECTION_COUNT;
 
 /// Where a path should end.
@@ -236,7 +237,12 @@ pub(super) fn search(
         }
         let cheapest = ground.cheapest_step();
         let estimate = |index: usize| {
-            let mut steps = ground.steps_between(ground.tile(index), target);
+            let mut steps = hex_distance_wrapped(
+                ground.tile(index),
+                target,
+                ground.shape().width,
+                ground.shape().wrap,
+            );
             if beside {
                 steps = steps.saturating_sub(1);
             }
@@ -266,7 +272,16 @@ pub(super) fn search(
                 continue;
             }
             if ground.known_at(at) && !ground.closed_at(at) && !ground.water_at(at) {
-                let key = (ground.steps_between(ground.tile(at), target), at_score, at);
+                let key = (
+                    hex_distance_wrapped(
+                        ground.tile(at),
+                        target,
+                        ground.shape().width,
+                        ground.shape().wrap,
+                    ),
+                    at_score,
+                    at,
+                );
                 if nearest.is_none_or(|held| key < held) {
                     nearest = Some(key);
                 }

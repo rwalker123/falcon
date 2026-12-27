@@ -584,9 +584,12 @@ fn news_of_an_opinion_arrives_only_with_the_returning_party() {
         .resource::<KnownGoodwill>()
         .get(SENDER_PEOPLE, RECEIVER_PEOPLE)
         .expect("the sender now holds the receiver's opinion of it");
+    // The party may see the receiver again on its way out of the camp, so the news is the opinion
+    // at its last sighting: no more than was credited, and no older than what stands now.
+    let standing = goodwill(&scene.app, RECEIVER_PEOPLE, SENDER_PEOPLE);
     assert!(
-        news.components.gifts >= credited.gifts - EPSILON,
-        "the news carries the gift: {:?} vs {credited:?}",
+        news.components.gifts > standing.gifts && news.components.gifts <= credited.gifts + EPSILON,
+        "the news carries the gift: {:?} vs credited {credited:?}, standing {standing:?}",
         news.components
     );
     assert!(

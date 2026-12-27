@@ -99,9 +99,14 @@ fn spawn_world() -> App {
     // `default_kits.roadwork` is the bare `none` kit, so they work bare — intended, not a gap.
     app.world
         .insert_resource(EquipmentConfigHandle::for_a_stocked_fixture());
-    // The movement pass reads `band_move_tiles_per_turn` off it — a marching party is the second
-    // source of route traffic.
+    // The movement pass walks a marching band over the ground its people knows: a marching party is
+    // the second source of route traffic.
     app.world.insert_resource(LaborConfigHandle::default());
+    app.world
+        .insert_resource(core_sim::MovementConfigHandle::default());
+    app.world
+        .insert_resource(core_sim::travel::TravelGrounds::default());
+    app.world.init_resource::<core_sim::movement::TurnWalks>();
     app.world
         .insert_resource(core_sim::MaterialsConfigHandle::default());
     // …and a resident band's departure on a long move sheds to its carry there, which reads the

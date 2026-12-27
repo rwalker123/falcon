@@ -38,7 +38,7 @@ use crate::combat::{
     FightPayload, Force, ForceId, Posture, NEUTRAL_LANDING,
 };
 use crate::combat_config::BattleConfig;
-use crate::movement::{outpaces, MovementGrid, MovementTuning, Mover};
+use crate::movement::{outpaces, MovementTuning, Mover};
 
 /// The two forces of one `resolve_fight` call, by id.
 const SIDE_A: u64 = 0;
@@ -76,7 +76,6 @@ pub struct RoundContext<'a> {
     pub combat: &'a CombatTuning,
     pub battle: &'a BattleConfig,
     pub movement: MovementTuning,
-    pub grid: MovementGrid,
     /// The camp's hex — where the brawl is fought.
     pub camp: UVec2,
     /// The pack species' `speed`.
@@ -763,10 +762,7 @@ fn pursue(
                     && outpaces(
                         &[ctx.mover(g.kind)],
                         &[ctx.mover(quarry_kind)],
-                        ctx.camp,
-                        ctx.camp,
                         ctx.movement,
-                        ctx.grid,
                     )
             })
             .collect();
@@ -927,11 +923,7 @@ mod tests {
     const WOLF_SPEED: f32 = 6.0;
     const SLOW_SPEED: f32 = 1.0;
     const FOOT: MovementTuning = MovementTuning {
-        people_on_foot: 3.0,
-    };
-    const GRID: MovementGrid = MovementGrid {
-        width: 40,
-        wrap: false,
+        people_on_foot: 3000,
     };
 
     fn config() -> BattleConfig {
@@ -1009,7 +1001,6 @@ mod tests {
             combat,
             battle,
             movement: FOOT,
-            grid: GRID,
             camp: UVec2::new(5, 5),
             pack_speed,
             people_tire_rate: 1.0,

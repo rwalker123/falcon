@@ -28,13 +28,14 @@ use crate::components::{
 use crate::dealings::{check_destination, pack_of};
 use crate::equipment_config::{EquipmentConfig, EquipmentConfigHandle, KitJob};
 use crate::expedition_config::ExpeditionConfigHandle;
-use crate::grid_utils::hex_distance_wrapped;
 use crate::labor_commands::refused;
 use crate::leadership::BandLeadership;
-use crate::movement::{hexes_this_turn, MovementGrid, MovementTuning, Mover};
+use crate::movement::{group_pace, known_sealed, NO_WAY_THROUGH};
+use crate::movement_config::MovementConfigHandle;
 use crate::orders::FactionId;
 use crate::resources::{BandIdAllocator, SimulationConfig};
 use crate::scalar::Scalar;
+use crate::travel::{Goal, TravelGrounds, Traveller};
 
 /// The id of the item-less kit a marching party carries as its `Expedition::kit`: its weapons are
 /// the unit's own requested items, not a kit's.
@@ -197,6 +198,8 @@ pub fn apply_unit_march(
     }
     let (band_entity, heads) = check_launchable(world, &found, VERB)?;
     let (gate, target_name) = check_target(world, faction, band_entity, target_band, VERB)?;
+    let from = launch_from(world, &found, band_entity);
+    check_way(world, faction, from, muster_tile, gate.aim)?;
     Ok(launch_party(
         world,
         faction,
@@ -209,6 +212,38 @@ pub fn apply_unit_march(
         food_turns,
         muster_tile,
     ))
+}
+
+/// Refuse an order whose legs (`from` through the muster hex to the target) this people knows to
+/// have no way through.
+fn check_way(
+    world: &World,
+    faction: FactionId,
+    from: Option<UVec2>,
+    muster: Option<UVec2>,
+    target: UVec2,
+) -> Result<(), CommandRefusal> {
+    let Some(from) = from else {
+        return Ok(());
+    };
+    let mut at = from;
+    for leg in muster.into_iter().chain([target]) {
+        if known_sealed(world, faction, Traveller::FightingParty, at, leg) {
+            return Err(refused(kind(), NO_WAY_THROUGH.to_string()));
+        }
+        at = leg;
+    }
+    Ok(())
+}
+
+/// Where a unit at home or at its station would set out from.
+fn launch_from(world: &mut World, unit: &super::Unit, band_entity: Entity) -> Option<UVec2> {
+    let tile = set_out_tile(world, unit).or_else(|| {
+        world
+            .get::<PopulationCohort>(band_entity)
+            .map(|cohort| cohort.current_tile)
+    })?;
+    world.get::<Tile>(tile).map(|tile| tile.position)
 }
 
 /// The refusals every march on a band shares: the target must be a band this people has met and not
@@ -351,6 +386,10 @@ pub fn apply_war_party(
             gate.aim,
         )
     };
+    let from = world
+        .get::<PopulationCohort>(band_entity)
+        .and_then(|cohort| tile_position(world, cohort));
+    check_way(world, faction, from, None, aim)?;
     let leader = world
         .get::<BandLeadership>(band_entity)
         .and_then(|leadership| leadership.leader.as_ref())
@@ -467,9 +506,15 @@ pub fn apply_unit_attack(
         ));
     }
     if found.is_away() {
+        let from = find_party(world, found.id)
+            .and_then(|party| world.get::<PopulationCohort>(party))
+            .and_then(|cohort| tile_position(world, cohort));
+        check_way(world, faction, from, muster_tile, sighted.tile)?;
         return retarget(world, &found, target, &sighted.name, muster_tile, VERB);
     }
     let (band_entity, heads) = check_launchable(world, &found, VERB)?;
+    let from = launch_from(world, &found, band_entity);
+    check_way(world, faction, from, muster_tile, sighted.tile)?;
     Ok(launch_party(
         world,
         faction,
@@ -512,6 +557,7 @@ fn retarget(
             format!("{verb}: every soldier in that unit is wounded."),
         ));
     }
+    let mut held_leftover = None;
     if let Some(party) = party_entity {
         if let Some(mut expedition) = world.get_mut::<Expedition>(party) {
             if let ExpeditionMission::Attack {
@@ -528,6 +574,9 @@ fn retarget(
                 expedition.phase = ExpeditionPhase::Outbound;
             }
         }
+        held_leftover = world
+            .get::<crate::components::BandTravel>(party)
+            .map(|travel| travel.progress.leftover);
         world
             .entity_mut(party)
             .remove::<crate::components::BandTravel>();
@@ -554,6 +603,9 @@ fn retarget(
         // one when the order names a hex.
         march.muster = muster;
         march.by_report = false;
+        // A fresh order keeps the travel time in hand and forgets what the old one met.
+        march.progress.leftover = held_leftover.unwrap_or(march.progress.leftover);
+        march.progress.met_closed.clear();
         if !assembling {
             march.phase = MarchPhase::Marching;
         }
@@ -566,12 +618,12 @@ fn retarget(
 }
 
 /// **Where a unit sets out from**, the one answer the launch and its food sizing share. A walking
-/// unit stands where `StationPlan::walk_position` puts it now (the hex its row publishes); a
+/// unit stands where its walk has got to (the hex its row publishes); a
 /// stationed unit stands at its station band's camp, not its home's. `None` for a unit at home
 /// (the home band's own tile). The party still belongs to its home band: it walks home to fold back.
 fn set_out_tile(world: &mut World, unit: &super::Unit) -> Option<Entity> {
-    if let Some(walk) = unit.station_walk {
-        let at = super::StationPlan::of_world(world).walk_position(&walk)?;
+    if let Some(walk) = &unit.station_walk {
+        let at = walk.at;
         return world
             .resource::<crate::resources::TileRegistry>()
             .index(at.x, at.y);
@@ -663,41 +715,7 @@ pub(crate) fn launch_party(
         }
         (tile_position(world, &cohort), cohort)
     };
-    let sim = world.resource::<SimulationConfig>();
-    let grid = MovementGrid {
-        width: sim.grid_size.x,
-        wrap: sim.map_topology.wrap_horizontal,
-    };
     let from = band_pos.unwrap_or(aim_tile);
-    let labor = world
-        .resource::<crate::labor_config::LaborConfigHandle>()
-        .get();
-    let pace = hexes_this_turn(
-        &[Mover::People],
-        from,
-        aim_tile,
-        MovementTuning::from_labor(&labor),
-        grid,
-    );
-    // A mustering unit walks camp -> muster hex -> target.
-    let leg_turns = |from: UVec2, to: UVec2| -> f32 {
-        let leg = hex_distance_wrapped(from, to, grid.width, grid.wrap);
-        if leg == 0 || pace == 0 {
-            0.0
-        } else {
-            (leg as f32 / pace as f32).ceil()
-        }
-    };
-    let walk_turns = match muster {
-        Some(hex) => leg_turns(from, hex) + leg_turns(hex, aim_tile),
-        None => leg_turns(from, aim_tile),
-    };
-    // The default is the walk there and back, the turn spent assembling in camp (the party eats in
-    // every phase), and the configured margin on top, so the margin is what is left on arrival home.
-    let wanted_turns = food_turns.map_or_else(
-        || 2.0 * walk_turns + crate::war::ASSEMBLING_TURNS as f32 + battle.war.food_margin_turns,
-        |turns| turns as f32,
-    );
     let warriors = heads;
     let from_levy = found.kind != UnitKind::WarParty;
     let orders = world
@@ -740,6 +758,40 @@ pub(crate) fn launch_party(
             weapon_units += gear.issue_item_to(item, *count, &mut party_gear);
         }
     }
+
+    // A mustering unit walks camp -> muster hex -> target, at the pace its own weapons allow.
+    let pace = group_pace(
+        Traveller::FightingParty,
+        &world.resource::<MovementConfigHandle>().get(),
+        &equipment,
+        Some(&party_gear),
+        warriors,
+    );
+    let walk_turns = {
+        let mut travel = TravelGrounds::in_world(world);
+        let mut leg_turns = |from: UVec2, to: UVec2| {
+            travel
+                .turns(
+                    faction,
+                    Traveller::FightingParty.class(),
+                    from,
+                    Goal::Hex(to),
+                    pace,
+                    0,
+                )
+                .unwrap_or(0) as f32
+        };
+        match muster {
+            Some(hex) => leg_turns(from, hex) + leg_turns(hex, aim_tile),
+            None => leg_turns(from, aim_tile),
+        }
+    };
+    // The default is the walk there and back, the turn spent assembling in camp (the party eats in
+    // every phase), and the configured margin on top, so the margin is what is left on arrival home.
+    let wanted_turns = food_turns.map_or_else(
+        || 2.0 * walk_turns + crate::war::ASSEMBLING_TURNS as f32 + battle.war.food_margin_turns,
+        |turns| turns as f32,
+    );
 
     // Food, in the band's proportions, in the room the weapons leave in the one carry.
     let capacity = carry_capacity(warriors, &pack);
@@ -832,6 +884,7 @@ pub(crate) fn launch_party(
             resume: None,
             muster,
             by_report: false,
+            progress: Default::default(),
         });
     }
     let need = party_need_per_turn(warriors as f32, expedition_cfg.provision_upkeep_per_worker);
@@ -891,6 +944,18 @@ pub fn send_home(world: &mut World, unit: UnitId) {
     if let Some(party) = find_party(world, unit) {
         if let Some(mut expedition) = world.get_mut::<Expedition>(party) {
             expedition.phase = ExpeditionPhase::Returning;
+        }
+        // A party already on its way home keeps the travel time it holds.
+        if let Some(travel) = world.get::<crate::components::BandTravel>(party) {
+            let progress = travel.progress.clone();
+            if let Some(march) = world
+                .resource_mut::<OrderOfBattle>()
+                .units
+                .get_mut(&unit)
+                .and_then(|u| u.march.as_mut())
+            {
+                march.progress = progress;
+            }
         }
         world
             .entity_mut(party)

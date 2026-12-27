@@ -2033,7 +2033,7 @@ stands on the herd's tile any `BandTravel` is removed; the herd gone from the re
 ### ⛔ Re-aiming keeps `departed`
 
 A band that already carries a `BandTravel` has its `target` updated **in place**. A fresh
-`BandTravel::to()` is `departed: false`, and `advance_band_movement` re-runs the long-move carry shed
+`BandTravel::to()` is `departed: false` (a re-aim of the same errand goes through `BandTravel::heading`, which keeps it), and `advance_band_movement` re-runs the long-move carry shed
 (`.claude/rules/core_sim/band-carry.md`) on the first step of a not-yet-departed order that starts
 beyond `carry::move_ferry_reach_tiles` — so replacing the order every turn would shed the packs again
 on every step of a far catch-up. Only a band with no order gets a fresh one, and a far start sheds

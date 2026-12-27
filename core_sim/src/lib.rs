@@ -1186,7 +1186,7 @@ pub fn build_headless_app() -> App {
         .insert_resource(movement_handle)
         .insert_resource(movement_metadata)
         .init_resource::<travel::TravelGrounds>()
-        .insert_resource(war::PartyMoves::default())
+        .insert_resource(movement::TurnWalks::default())
         .insert_resource(war::MarchedThisTurn::default())
         .insert_resource(beat_config_handle)
         .insert_resource(beat_config_metadata)
@@ -1223,7 +1223,6 @@ pub fn build_headless_app() -> App {
         .insert_resource(logistics::LogisticsState::default())
         .insert_resource(writing::FactionBooks::default())
         .insert_resource(visibility::VisibilityLedger::default())
-        .insert_resource(visibility::VisibilitySweepTracker::default())
         .insert_resource(connections::ConnectionLedger::default())
         .insert_resource(connections::GatheringLedger::default())
         .insert_resource(tribe::TribeRegistry::default())
@@ -1933,10 +1932,6 @@ pub fn build_headless_app() -> App {
                     army::pack_sighting::advance_pack_sightings,
                 )
                     .chain(),
-                // Touches only `VisibilitySweepTracker`, so it overlaps the ledger clear rather
-                // than sitting between the two.
-                visibility_systems::prune_sweep_tracker
-                    .before(visibility_systems::calculate_visibility),
                 // **The knowledge rider** reads the tie this turn's contact just refreshed, so it
                 // follows the system that folds contact into the ledger. Its other two channels'
                 // inputs — a shipment landing, a road's keeping paid — are final by this stage

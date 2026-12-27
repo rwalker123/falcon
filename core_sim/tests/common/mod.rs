@@ -166,3 +166,22 @@ pub fn mentions_key(value: &Value, key: &str) -> bool {
 
 /// The shared body of the two war playtests (#968) - see its own docs.
 pub mod war_playtest;
+
+/// Flat ground, for tests whose subject is who meets or arrives when: every hex is open dry plain
+/// with no river, so a hex costs one hex of travel and nothing has to be walked round.
+pub fn flatten_land(world: &mut bevy::prelude::World) {
+    let mut tiles = world.query::<&mut core_sim::Tile>();
+    for mut tile in tiles.iter_mut(world) {
+        tile.terrain = sim_runtime::TerrainType::AlluvialPlain;
+        tile.terrain_tags = sim_runtime::TerrainTags::FERTILE;
+        tile.river_edges = 0;
+    }
+}
+
+/// Set the pace of everyone who travels on foot, in whole hexes a turn.
+pub fn set_foot_pace(world: &mut bevy::prelude::World, hexes_per_turn: u32) {
+    let mut handle = world.resource_mut::<core_sim::MovementConfigHandle>();
+    let mut config = (*handle.get()).clone();
+    config.pace.on_foot = hexes_per_turn * core_sim::travel::TRAVEL_UNITS_PER_HEX;
+    handle.replace(std::sync::Arc::new(config));
+}

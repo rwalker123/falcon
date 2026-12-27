@@ -12695,6 +12695,8 @@ pub fn advance_labor_allocation(
             stand_down_party(&mut allocation, party, &target, false);
         }
     }
+    // Every band has paid its roads: what travel reads until the next pass.
+    roads.record_travel_keeping();
 }
 
 /// **DROP EVERY DECLARED BUILD WHOSE DECLARED JOB IS ALREADY STANDING, AND ANNOUNCE EACH ONE.**
@@ -13470,7 +13472,7 @@ pub const SET_HERD_OUTPUT_ACTION: &str = "set_herd_output";
 /// space-delimited `key=value` (`.claude/rules/core_sim/event-feed.md`), a numeric id needs no
 /// position, and every line this is applied to ends in a numeric or single-word token. A line whose
 /// last token is a display name or a comma-joined list must interpolate `band=` earlier instead.
-fn band_detail_token(detail: String, band: Option<BandId>) -> String {
+pub(super) fn band_detail_token(detail: String, band: Option<BandId>) -> String {
     match band {
         Some(id) => format!("{detail} band={}", id.0),
         // A band with no durable id has nothing to name the jump after — the same rule the

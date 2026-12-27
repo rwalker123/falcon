@@ -721,7 +721,7 @@
           "min": 0.5,
           "max": 6,
           "step": 0.5,
-          "default": 1.0,
+          "default": 1.5,
           "unit": "hexes",
           "hint": "Hexes a band must step in one turn, following a herd (grazing or migrating), to earn the full distance points. Matches a band's walking speed, so walking every turn saturates it."
         }

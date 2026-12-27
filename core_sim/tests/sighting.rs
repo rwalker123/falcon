@@ -3357,11 +3357,9 @@ fn rig_mid_walk() -> (Rig, BandId, UVec2) {
         .resource::<OrderOfBattle>()
         .units
         .get(&rig.mine)
-        .and_then(|u| u.station_walk)
+        .and_then(|u| u.station_walk.clone())
         .expect("the guard is still walking");
-    let at = core_sim::army::StationPlan::of_world(&mut rig.app.world)
-        .walk_position(&walk)
-        .expect("a walk position");
+    let at = walk.at;
     assert_ne!(at, camp, "the walk has left the camp");
     assert_ne!(at, far, "the walk has not arrived");
     (rig, kin, at)

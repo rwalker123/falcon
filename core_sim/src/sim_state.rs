@@ -90,7 +90,7 @@ use crate::{
     tile_improvement::TileImprovementRegistry,
     tribe::TribeRegistry,
     victory::VictoryState,
-    visibility::{VisibilityLedger, VisibilitySweepTracker},
+    visibility::VisibilityLedger,
 };
 
 /// One tile, keyed by its position.
@@ -383,10 +383,6 @@ pub struct SimState {
     pub culture: CultureManagerCheckpoint,
     pub influencers: InfluentialRosterCheckpoint,
     pub knowledge: KnowledgeLedgerCheckpoint,
-
-    /// Previous-turn positions for the visibility corridor sweep, re-keyed from `Entity` to
-    /// [`BandId`] so they survive the respawn.
-    pub sweep_positions: Vec<(BandId, UVec2)>,
 }
 
 /// Read a checkpoint out of the world.
@@ -414,7 +410,7 @@ pub fn capture_sim_state(world: &World) -> SimState {
         .filter_map(|entity| Some((entity.id(), entity.get::<Tile>()?.position)))
         .collect();
 
-    // Band entity -> id, so an expedition's `home_band` and the sweep tracker can name bands.
+    // Band entity -> id, so an expedition's `home_band` can name its band.
     let band_ids_by_entity: HashMap<Entity, BandId> = world
         .iter_entities()
         .filter_map(|entity| Some((entity.id(), *entity.get::<BandId>()?)))
@@ -476,7 +472,7 @@ pub fn capture_sim_state(world: &World) -> SimState {
                 bench: entity.get::<BandBench>().cloned().unwrap_or_default(),
                 resident: entity.contains::<ResidentBand>(),
                 starting_unit: entity.get::<StartingUnit>().cloned(),
-                travel: entity.get::<BandTravel>().copied(),
+                travel: entity.get::<BandTravel>().cloned(),
                 expedition,
                 flow_accumulator: entity
                     .get::<DemographicFlowAccumulator>()
@@ -489,13 +485,6 @@ pub fn capture_sim_state(world: &World) -> SimState {
         })
         .collect();
     bands.sort_by_key(|record| record.id);
-
-    let sweep = world.resource::<VisibilitySweepTracker>();
-    let mut sweep_positions: Vec<(BandId, UVec2)> = band_ids_by_entity
-        .iter()
-        .filter_map(|(entity, id)| sweep.previous(*entity).map(|position| (*id, position)))
-        .collect();
-    sweep_positions.sort_by_key(|(id, _)| *id);
 
     SimState {
         tick: *world.resource::<SimulationTick>(),
@@ -628,7 +617,6 @@ pub fn capture_sim_state(world: &World) -> SimState {
         culture: world.resource::<CultureManager>().checkpoint(),
         influencers: world.resource::<InfluentialRoster>().checkpoint(),
         knowledge: world.resource::<KnowledgeLedger>().checkpoint(),
-        sweep_positions,
     }
 }
 
@@ -640,7 +628,7 @@ pub fn capture_sim_state(world: &World) -> SimState {
 ///
 /// 1. tiles — everything else names a tile by position,
 /// 2. bands — they resolve tile positions to the entities pass 1 created,
-/// 3. expeditions and the visibility sweep — both name a **band** by [`BandId`], so they need the
+/// 3. expeditions — they name a **band** by [`BandId`], so they need the
 ///    map pass 2 built,
 /// 4. resources, then the derived structures a system would otherwise rebuild a turn late.
 ///
@@ -705,7 +693,7 @@ pub fn restore_sim_state(world: &mut World, state: &SimState) {
         if let Some(marker) = &record.starting_unit {
             entity.insert(marker.clone());
         }
-        if let Some(travel) = record.travel {
+        if let Some(travel) = record.travel.clone() {
             entity.insert(travel);
         }
         if record.founding_walk {
@@ -743,15 +731,6 @@ pub fn restore_sim_state(world: &mut World, state: &SimState) {
         restored.home_band = home_band;
         world.entity_mut(entity).insert(restored);
     }
-
-    // --- pass 3c: the visibility corridor sweep -----------------------------------------------
-    let mut sweep = VisibilitySweepTracker::default();
-    for (band, position) in &state.sweep_positions {
-        if let Some(&entity) = band_entities.get(band) {
-            sweep.record(entity, *position);
-        }
-    }
-    world.insert_resource(sweep);
 
     // --- pass 4a: the tile registry -----------------------------------------------------------
     let grid_size = world

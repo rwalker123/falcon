@@ -407,7 +407,7 @@ field today; a future tamed wolf→dog would keep its rung's `drift_to_owner`).
     `pursuit_radius` at 30%, a starving adjacent one at 100%.
   - **Walking in.** In the `Pursue` dispatch a pack with a `raid_target` whose band exists steps toward that camp
     through `fauna::march_on_camp`: `fauna::map_steps_this_turn` steps (the one seam for a pack's map pace, one
-    today; not the in-battle `movement::hexes_this_turn`) toward the camp tile at the species' own pace, `dwell_turns`
+    today; not the pace people travel by, `travel.md`) toward the camp tile at the species' own pace, `dwell_turns`
     cadence included (a turn with dwell left is spent standing, a move restarts the dwell: the same pace as roaming
     and pursuit; `wait_out_dwell` / `restart_dwell`), stopping on the camp, whose tile is always a legal step (a camp on
     barren ground does not turn the pack away). It is **exempt from the watched ring**: no push-out, no

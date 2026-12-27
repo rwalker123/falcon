@@ -3,6 +3,8 @@ paths:
   - "core_sim/src/travel/**"
   - "core_sim/src/movement_config.rs"
   - "core_sim/src/data/movement_config.json"
+  - "core_sim/src/movement.rs"
+  - "core_sim/tests/movers.rs"
   - "core_sim/tests/travel_grounds.rs"
   - "core_sim/tests/travel_cost.rs"
   - "core_sim/tests/movement_override_takes_effect.rs"
@@ -14,9 +16,9 @@ Design: `docs/plan_terrain_movement.md`. Engine: `core_sim/src/travel/`. All tim
 thousandths of an open-ground hex (`TRAVEL_UNITS_PER_HEX`); config floats are converted once, at
 load, and no float reaches a search.
 
-No mover reads it yet: bands, parties, armies and station walks still step by
-`systems::step_toward`, and turn estimates still divide a hex distance by
-`labor_config.json` `band_move_tiles_per_turn`.
+Everything that walks goes by it: bands, scouts, every detached party, raids, army marches and
+station walks. Work parties, station reports, remaining-time estimates and the AI still divide a
+hex distance by `labor_config.json` `band_move_tiles_per_turn`.
 
 ## Ground
 
@@ -40,9 +42,6 @@ One `Ground` per (people, `TravelClass`), flat arrays by tile index.
 
 - `find_path` ranks by time, then hexes, and each step back along the result takes the lowest
   direction among equally good predecessors, so a suffix of a path is the path from there.
-- `Ground::steps_between` measures both ways round a wrapping edge. `grid_utils::hex_distance_wrapped`
-  alone picks the shorter column delta, which at half the width can be one hex longer than the
-  other way, and an overstating estimate would lose the quickest path.
 - A failed search returns the known open land hex nearest the goal and the way to it.
   `walk_one_turn` walks there and reads `Walking` until it stands on it.
 - `walk_one_turn` looks at the six neighbours at the start and after every hex. A closed hex its
@@ -59,8 +58,33 @@ checks each ground once per run; a `&World` holder uses `TravelGrounds::in_world
 `Tile`, `RoadRegistry` and `VisibilityLedger` read-only, so a system that writes one of them
 cannot also take it.
 
-`Road::keeping_is_met` reads the turn's stamped bill, so where a mover's system runs relative to
-the keeping's billing and settlement decides what it sees of a kept road.
+Travel reads `Road::travel_kept`, not `Road::keeping_is_met`: the roads pass clears the turn's
+bill before the movers run and stamps the next one after, so the live pair answers differently
+between turns and during movement. `RoadRegistry::record_travel_keeping` writes the flag once the
+labour pass has paid the bill, and it is saved, so an order's estimate and the walk read one road.
+
+## The movers (`movement.rs`)
+
+- `traveller_for` maps a party's mission to its `Traveller` (no mission is a band; attack is a
+  fighting party; a deny raid a work party; envoy and station missions envoys).
+- `group_pace` is the slowest member's: an equipment item's optional `pace` (hexes a turn, no
+  shipped item has one) holds for its holders. A detached party reads the gear it carries;
+  resident bands and station walks go at the traveller's own pace.
+- `TravelProgress` rides `BandTravel`, `UnitMarch` and `StationWalk`. A re-aim of the same errand
+  (`BandTravel::heading`) keeps it whole; a fresh order (`BandTravel::ordered`) keeps the leftover
+  and forgets the closed hexes met. Arrival and cancel drop it.
+- `TurnWalks` is what each mover walked this turn (start, hexes with the time each was entered,
+  pace). The movement pass clears it; contact between armies, a party's sight, the visibility
+  sweep and road traffic read it. It is never saved.
+- A station walk steps once a turn (`StationWalk::moved_turn`), though the order of battle is
+  synced on commands too.
+- With no way through: a scout counts as arrived at the nearest open hex; a band stops there (one
+  following a herd keeps trying, silently); any other party and an army turn home with a feed
+  line; a party already homeward keeps its order and tries each turn.
+- An order to a hex `known_sealed` for its people is refused at the command (move, scout, raid,
+  shipment, envoy, station party, army march and attack, unit station). Water nobody has seen is
+  not sealed.
+- `outpaces` compares the two sides' slowest paces unrounded.
 
 ## Config files
 
@@ -86,5 +110,6 @@ the keeping's billing and settlement decides what it sees of a kept road.
 | `travel/search.rs` | `find_path`, `flood`, `hexes_within` |
 | `travel/walk.rs` | `TravelProgress`, `turns_for`, `walk_one_turn` |
 | `travel/cache.rs` | `TravelGrounds`, `Travel`, `WorldTravel` |
+| `movement.rs` | `group_pace`, `traveller_for`, `known_sealed`, `outpaces`, `TurnWalks` |
 
 `tests/travel_cost.rs` is the ignored measurement harness (run with `--release --ignored --nocapture`).

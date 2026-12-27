@@ -56,13 +56,13 @@ use core_sim::{
     EquipmentConfigHandle, EspionageAgentHandle, EspionageCatalog, EspionageMissionId,
     EspionageMissionKind, EspionageMissionState, EspionageMissionTemplate, EspionageRoster,
     FactionHospitality, FactionId, FactionOrders, FactionRegistry, FactionSecurityPolicies,
-    FaunaConfigHandle, FrameSink, HerdRegistry, LaborConfigHandle, MapPresetsHandle,
-    PendingCrisisSpawns, PopulationCohort, QueueMissionError, QueueMissionParams, Scalar,
-    SecurityPolicy, SimulationConfig, SimulationConfigMetadata, SimulationTick, SnapshotAudiences,
-    SnapshotHistory, SnapshotOverlaysConfig, SnapshotOverlaysConfigHandle,
-    SnapshotOverlaysConfigMetadata, StartProfilesHandle, StartingUnit, SubmitError, SubmitOutcome,
-    Tile, TileRegistry, TurnPipelineConfig, TurnPipelineConfigHandle, TurnPipelineConfigMetadata,
-    TurnQueue, WorldEpoch, FODDER, FOOD, POST_RECALLED,
+    FaunaConfigHandle, FrameSink, HerdRegistry, MapPresetsHandle, PendingCrisisSpawns,
+    PopulationCohort, QueueMissionError, QueueMissionParams, Scalar, SecurityPolicy,
+    SimulationConfig, SimulationConfigMetadata, SimulationTick, SnapshotAudiences, SnapshotHistory,
+    SnapshotOverlaysConfig, SnapshotOverlaysConfigHandle, SnapshotOverlaysConfigMetadata,
+    StartProfilesHandle, StartingUnit, SubmitError, SubmitOutcome, Tile, TileRegistry,
+    TurnPipelineConfig, TurnPipelineConfigHandle, TurnPipelineConfigMetadata, TurnQueue,
+    WorldEpoch, FODDER, FOOD, POST_RECALLED,
 };
 // Used by the test modules (through `use super::*`) since the labor verbs moved to the library.
 use core_sim::labor_commands::{
@@ -4062,9 +4062,19 @@ fn handle_move_band(
     // (`systems::advance_band_movement`), measured from where the band then stands. Accepting the
     // order changes nothing else: a turn-one outfitting window stays open until the turn advance
     // shuts it, and an order cancelled or replaced before then sheds nothing.
-    app.world
-        .entity_mut(band.entity)
-        .insert(BandTravel::to(target));
+    let traveller = core_sim::movement::traveller_for(app.world.get::<Expedition>(band.entity));
+    if refuse_if_sealed(
+        app,
+        faction,
+        CommandEventKind::CancelOrder,
+        band.entity,
+        traveller,
+        target,
+    ) {
+        return;
+    }
+    let travel = BandTravel::ordered(app.world.get::<BandTravel>(band.entity), target);
+    app.world.entity_mut(band.entity).insert(travel);
     // **A move order ends migration mode** — otherwise next turn's follow would pull the band back
     // to the herd it was just told to leave.
     if let Some(mut allocation) = app.world.get_mut::<LaborAllocation>(band.entity) {
@@ -4262,6 +4272,16 @@ fn handle_send_scout(
         .map(|unit| (unit.kind.clone(), unit.tags.clone()))
         .unwrap_or_else(|| ("expedition".to_string(), Vec::new()));
 
+    if refuse_if_sealed(
+        app,
+        faction,
+        CommandEventKind::ExpeditionSent,
+        band.entity,
+        core_sim::travel::Traveller::Scout,
+        target,
+    ) {
+        return;
+    }
     let distance = hex_distance_wrapped(band_pos, target, grid_width, wrap_horizontal);
     // **The band is the bound, and the only one** (`docs/plan_denial_raid.md` §3.1). The config's
     // party lever is a *sampling* bound on the pre-launch estimate tables, never a rule about what
@@ -4649,6 +4669,16 @@ fn outfit_raiding_party(
         return None;
     };
 
+    if refuse_if_sealed(
+        app,
+        faction,
+        CommandEventKind::ExpeditionSent,
+        band.entity,
+        core_sim::travel::Traveller::WorkParty,
+        herd_pos,
+    ) {
+        return None;
+    }
     Some(OutfittedParty {
         band,
         herd_pos,
@@ -4825,33 +4855,27 @@ fn describe_denial_ledger(forecast: &core_sim::DenialForecast) -> String {
     ledger.join("; ")
 }
 
+/// Turns a raid spends on the road, there and back over the ground the sender knows.
 fn round_trip_travel_turns(
     app: &bevy::prelude::App,
+    faction: FactionId,
     band: bevy::prelude::Entity,
     herd_pos: UVec2,
 ) -> u32 {
-    let grid_width = app.world.resource::<TileRegistry>().width;
-    let wrap_horizontal = app
-        .world
-        .resource::<SimulationConfig>()
-        .map_topology
-        .wrap_horizontal;
-    let move_rate = app
-        .world
-        .resource::<LaborConfigHandle>()
-        .get()
-        .band_move_tiles_per_turn
-        .max(1);
-    app.world
-        .get::<PopulationCohort>(band)
-        .map(|c| c.current_tile)
-        .and_then(|t| app.world.get::<Tile>(t))
-        .map(|tile| {
-            let one_way =
-                hex_distance_wrapped(tile.position, herd_pos, grid_width, wrap_horizontal);
-            (2 * one_way).div_ceil(move_rate)
+    let traveller = core_sim::travel::Traveller::WorkParty;
+    let pace = traveller.pace(&app.world.resource::<core_sim::MovementConfigHandle>().get());
+    tile_of_band(app, band)
+        .and_then(|from| {
+            core_sim::travel::TravelGrounds::in_world(&app.world).turns(
+                faction,
+                traveller.class(),
+                from,
+                core_sim::travel::Goal::Hex(herd_pos),
+                pace,
+                0,
+            )
         })
-        .unwrap_or(0)
+        .map_or(0, |one_way| 2 * one_way)
 }
 
 /// Draw `party_workers` off the home band and spawn the detached party on `mission`, heading for the
@@ -5088,7 +5112,7 @@ fn handle_send_denial_raid(
             )
         })
     };
-    let travel_turns = round_trip_travel_turns(app, outfit.band.entity, outfit.herd_pos);
+    let travel_turns = round_trip_travel_turns(app, faction, outfit.band.entity, outfit.herd_pos);
     let (verdict, verdict_detail) = match &forecast {
         Some(f) => {
             let waste = describe_denial_ledger(f);
@@ -5333,6 +5357,16 @@ fn resolve_post(
         );
         return None;
     };
+    if refuse_if_sealed(
+        app,
+        faction,
+        CommandEventKind::ExpeditionSent,
+        home_entity,
+        core_sim::travel::Traveller::Envoy,
+        host_pos,
+    ) {
+        return None;
+    }
     let admitted = app.world.resource::<FactionHospitality>().admits(
         app.world.resource::<core_sim::Treaties>(),
         host_faction,
@@ -5527,6 +5561,16 @@ fn resolve_shipment(
             return None;
         }
     };
+    if refuse_if_sealed(
+        app,
+        faction,
+        CommandEventKind::ExpeditionSent,
+        home_entity,
+        core_sim::travel::Traveller::Trader,
+        gate.aim,
+    ) {
+        return None;
+    }
     // --- the cargo lines, summed per key --------------------------------------------------
     let goods = match cargo {
         ShipmentCargo::Items(items) => {
@@ -10012,6 +10056,32 @@ fn map_security_policy(kind: SecurityPolicyKind) -> Option<SecurityPolicy> {
         SecurityPolicyKind::Crisis => SecurityPolicy::Crisis,
     })
 }
+/// **Refuse an order to somewhere this people knows is sealed off** from where `from` stands.
+/// Returns whether it was refused.
+fn refuse_if_sealed(
+    app: &mut bevy::prelude::App,
+    faction: FactionId,
+    kind: CommandEventKind,
+    from: Entity,
+    traveller: core_sim::travel::Traveller,
+    to: UVec2,
+) -> bool {
+    let Some(from) = tile_of_band(app, from) else {
+        return false;
+    };
+    let sealed = core_sim::movement::known_sealed(&app.world, faction, traveller, from, to);
+    if sealed {
+        emit_command_failure(app, kind, faction, core_sim::movement::NO_WAY_THROUGH);
+    }
+    sealed
+}
+
+/// The hex a band or party stands on.
+fn tile_of_band(app: &bevy::prelude::App, band: Entity) -> Option<UVec2> {
+    let tile = app.world.get::<PopulationCohort>(band)?.current_tile;
+    app.world.get::<Tile>(tile).map(|tile| tile.position)
+}
+
 fn ensure_land_tile(
     app: &mut bevy::prelude::App,
     faction: FactionId,
@@ -10045,7 +10115,15 @@ fn ensure_land_tile(
         );
         return None;
     };
-    if tile.terrain_tags.contains(TerrainTags::WATER) {
+    // Water the people has seen is refused; water it has not seen is not given away, and the
+    // party that sets out stops beside it.
+    let water = tile.terrain_tags.contains(TerrainTags::WATER);
+    let seen = !app.world.resource::<SimulationConfig>().fog_enabled
+        || app
+            .world
+            .resource::<core_sim::VisibilityLedger>()
+            .is_discovered(faction, coords.x, coords.y);
+    if water && seen {
         log_tile_rejection(
             app,
             faction,
@@ -12382,6 +12460,7 @@ mod tests {
     }
 
     use super::*;
+    use core_sim::LaborConfigHandle;
     use core_sim::{forage_source_yield_preview, hunt_source_yield_preview, FoodModuleTag};
     use core_sim::{rung_site_refusal, tile_is_fresh_watered, FoodSiteRegistry};
 
@@ -27007,6 +27086,12 @@ mod tests {
 
     fn launch_rig() -> LaunchRig {
         let mut app = build_world_app();
+        // Open land everywhere: a launch is refused to a hex its people knows cannot be reached.
+        let mut tiles = app.world.query::<&mut Tile>();
+        for mut tile in tiles.iter_mut(&mut app.world) {
+            tile.terrain = sim_runtime::TerrainType::AlluvialPlain;
+            tile.terrain_tags = sim_runtime::TerrainTags::FERTILE;
+        }
         let (sender, faction) = {
             let mut query = app
                 .world
@@ -34740,6 +34825,80 @@ mod long_move_tests {
             before,
             "the band never left, so it keeps it all"
         );
+    }
+
+    /// **AN ORDER TO GROUND THE PEOPLE KNOWS IS SEALED OFF IS REFUSED**, in the same words for a
+    /// move and a scout; with that ground unseen the move is accepted.
+    #[test]
+    fn a_move_or_scout_to_ground_known_to_be_sealed_is_refused() {
+        let (mut app, band, band_id) = world();
+        let faction = app.world.get::<PopulationCohort>(band).unwrap().faction;
+        let from = position(&app, band);
+        let reach = ferry_reach(&app);
+        let target = land_tile_within(&mut app, from, reach + 1..=reach + LONG_MOVE_EXTRA_TILES);
+        let mut movement = (*app.world.resource::<core_sim::MovementConfigHandle>().get()).clone();
+        movement.modes.foot.closed_terrain = vec![sim_runtime::TerrainType::AlpineMountain];
+        app.world
+            .resource_mut::<core_sim::MovementConfigHandle>()
+            .replace(std::sync::Arc::new(movement));
+        let registry = app.world.resource::<TileRegistry>();
+        let ring: Vec<Entity> = (0..core_sim::grid_utils::HEX_DIRECTION_COUNT)
+            .filter_map(|side| {
+                core_sim::grid_utils::hex_neighbor(
+                    target.x,
+                    target.y,
+                    side,
+                    registry.width,
+                    registry.height,
+                    true,
+                )
+            })
+            .filter_map(|(x, y)| registry.index(x, y))
+            .collect();
+        for entity in ring {
+            app.world.get_mut::<Tile>(entity).unwrap().terrain =
+                sim_runtime::TerrainType::AlpineMountain;
+        }
+        let refused = |app: &bevy::prelude::App| {
+            app.world
+                .resource::<core_sim::CommandEventLog>()
+                .iter()
+                .filter(|entry| {
+                    entry.label.contains(core_sim::movement::NO_WAY_THROUGH)
+                        || entry
+                            .detail
+                            .as_deref()
+                            .is_some_and(|d| d.contains(core_sim::movement::NO_WAY_THROUGH))
+                })
+                .count()
+        };
+
+        // Nobody has seen it: the move is taken.
+        app.world.resource_mut::<SimulationConfig>().fog_enabled = true;
+        let unseen = !app
+            .world
+            .resource::<core_sim::VisibilityLedger>()
+            .is_discovered(faction, target.x, target.y);
+        if unseen {
+            handle_move_band(&mut app, faction, Some(band_id), target.x, target.y);
+            assert!(app.world.get::<BandTravel>(band).is_some());
+            handle_cancel_order(&mut app, faction, Some(band_id), CancelScope::All);
+        }
+
+        app.world.resource_mut::<SimulationConfig>().fog_enabled = false;
+        handle_move_band(&mut app, faction, Some(band_id), target.x, target.y);
+        assert!(app.world.get::<BandTravel>(band).is_none());
+        assert_eq!(refused(&app), 1);
+        handle_send_expedition(
+            &mut app,
+            faction,
+            Some(band_id),
+            1,
+            target.x,
+            target.y,
+            None,
+        );
+        assert_eq!(refused(&app), 2);
     }
 
     /// **A SHORT MOVE LEAVES THE WINDOW OPEN** — within the ferry reach the band keeps everything

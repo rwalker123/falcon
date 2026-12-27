@@ -220,7 +220,8 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 123 | A kit order's count is the whole kit's: `KitOrder` lost `done` for `parts` (`KitPart { recipe_id, finished_made }`, one per item of the kit, what a finished and off-queue part made), so a raised kit count can put a finished part back with its `made`; `done` on the wire (`BenchKitOrder.done`) is their sum, and `BenchKitOrder.kitsMade` is the lowest made across the parts. The bench rides `BandRecord::bench`, so a version-122 blob does not decode |
 /// | 124 | What the logistics pass tells each bench (#1079): `LogisticsState` gained `benches` (`BenchBrief` per band: the spares neighbours would give, the kit goals, the hands and what a band keeps, the requests to make kit for others, each with the maker's `accepted`) and `BenchOrder` gained `purpose` (`ChiefOrderPurpose`: Need, Neighbour, Spare); a version-123 blob lacks them |
 /// | 125 | A tribe member's chief credit and the fodder an animal pen goes without (#1079): `BandLeadership` gained `from_tribe` and `tribe_paid` (the once-ever practice a chiefless band banks on becoming a tribe member) and `LaborAllocation` gained `last_pen_fodder_need` (the penned part of the fodder need); a version-124 blob lacks them |
-pub const SAVE_FORMAT_VERSION: u32 = 125;
+/// | 126 | Walking goes by travel time (#1059, #282): `BandTravel` gained `progress` (`TravelProgress`), `UnitMarch` gained `progress`, `StationWalk` became `{ from, to, at, progress, moved_turn }`, `Road` gained `travel_kept`, and `SimState` lost the visibility sweep's previous positions — a version-125 blob does not decode |
+pub const SAVE_FORMAT_VERSION: u32 = 126;
 
 /// gzip level for the payload document.
 ///

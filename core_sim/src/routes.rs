@@ -221,6 +221,11 @@ pub struct Road {
     /// below it: a part-built meter rotting to empty was never had, so it is not "lost"
     /// (`intensification::settle_achieved_losses`). `None` = nothing above the branch's root.
     pub peak_rung: Option<crate::intensification::RungId>,
+    /// **Whether the road speeds travel**: [`Self::keeping_is_met`] as it read once the last
+    /// labour pass had paid it. The bill itself is cleared by [`advance_roads`] before movement
+    /// runs and restamped after it, so a reader of the live pair would answer differently at order
+    /// time and on the walk; this one reads the same at both. A road no pass has judged is kept.
+    pub travel_kept: bool,
     /// **Work units earned from traffic this turn**, banked into [`Self::position`] by the accrual
     /// pass and then cleared. A within-turn accumulator across the several journeys that may cross
     /// one tile, not persisted state in its own right.
@@ -325,6 +330,7 @@ impl Road {
             upkeep_supplied: NO_UPKEEP_DEMAND,
             neglect_turns: NEGLECT_NONE,
             peak_rung: None,
+            travel_kept: true,
             traffic_work: NO_TRAFFIC,
             idle_turns: NEGLECT_NONE,
             herd_idle_turns: NO_HERD_HAS_CROSSED,
@@ -489,6 +495,13 @@ impl RoadRegistry {
         self.roads.get_mut(&(tile.y, tile.x))
     }
 
+    /// Settle every road's [`Road::travel_kept`] from what this turn's labour pass paid it.
+    pub fn record_travel_keeping(&mut self) {
+        for road in self.iter_mut() {
+            road.travel_kept = road.keeping_is_met();
+        }
+    }
+
     /// **The road on this tile, laying a path where there was none** — what traffic does the
     /// first time anything walks a tile.
     pub fn road_or_trail(&mut self, tile: UVec2, ladder: &LadderConfig) -> &mut Road {
@@ -572,10 +585,13 @@ pub struct RouteTrafficLog {
 /// kinds of traffic bank at three rates — a link a delivery crossed (once per turn), a march per worker, a
 /// migrating herd per herd — and the alternative to a weight here is three logs, three drains and
 /// three chances for one of them to be forgotten.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct RouteJourney {
     pub from: UVec2,
     pub to: UVec2,
+    /// The hexes really walked, both ends included. Empty for a link or a herd step, whose tiles
+    /// are [`trace_path`]'s between the two ends.
+    pub walked: Vec<UVec2>,
     /// **What EACH TILE of this journey banks**, in the work units `RungBuild::work_cost` is quoted
     /// in — already resolved against the ladder at the moment the journey was recorded.
     pub work_per_tile: f32,
@@ -617,31 +633,42 @@ impl RouteTrafficLog {
         );
     }
 
-    /// **Record a party MARCHING between two tiles** — `work_per_worker_tile × workers` on each tile
-    /// it crossed, because a march **is** people and the boots are the whole of what wears the
-    /// ground.
+    /// **Record a party's MARCH over the hexes it walked**, both ends included —
+    /// `work_per_worker_tile × workers` on each, because a march **is** people and the boots are the
+    /// whole of what wears the ground.
     ///
-    /// Every travelling thing in the game reaches this through one hook
-    /// (`systems::advance_band_movement`): a band moving camp, a scout, a hunt party and a **trade
+    /// Every travelling band and party reaches this through one hook
+    /// (`systems::advance_band_movement`): a band moving camp, a scout, a raid and a **trade
     /// shipment** are all a `PopulationCohort` carrying a `BandTravel`, so *a shipment walking a
     /// connection* and *ordinary band movement* are one mechanism rather than two paths.
-    pub fn marched(&mut self, from: UVec2, to: UVec2, workers: u32, ladder: &LadderConfig) {
-        self.record(
-            from,
-            to,
+    pub fn marched(&mut self, walked: &[UVec2], workers: u32, ladder: &LadderConfig) {
+        self.record_walk(
+            walked,
             ladder.route_traffic.work_per_worker_tile * workers as f32,
-            TrafficSource::March,
         );
     }
 
-    /// **Record a FOUNDING WALK crossing between two tiles** (`docs/plan_far_kin.md` §2) - a
+    /// **Record a FOUNDING WALK over the hexes it walked** (`docs/plan_far_kin.md` §2) - a
     /// commanded split's new band on its first move order. Each tile it crosses banks
     /// [`traffic_ceiling`], the top of the free floor, so the walk lays a full trail at once instead
     /// of `work_per_worker_tile` a worker. It is ordinary march traffic from there on
     /// ([`TrafficSource::March`]): capped at the ceiling like every journey, and it resets the idle
     /// count, so disuse and the road lessons treat it as they treat any march.
-    pub fn founding_march(&mut self, from: UVec2, to: UVec2, ladder: &LadderConfig) {
-        self.record(from, to, traffic_ceiling(ladder), TrafficSource::March);
+    pub fn founding_march(&mut self, walked: &[UVec2], ladder: &LadderConfig) {
+        self.record_walk(walked, traffic_ceiling(ladder));
+    }
+
+    /// A march that entered no hex walked nothing.
+    fn record_walk(&mut self, walked: &[UVec2], work_per_tile: f32) {
+        if let [from, .., to] = *walked {
+            self.journeys.push(RouteJourney {
+                from,
+                to,
+                walked: walked.to_vec(),
+                work_per_tile,
+                source: TrafficSource::March,
+            });
+        }
     }
 
     /// **Record a migratory HERD stepping along a `Migrate` leg** — `work_per_herd_tile` on each tile
@@ -677,6 +704,7 @@ impl RouteTrafficLog {
             self.journeys.push(RouteJourney {
                 from,
                 to,
+                walked: Vec::new(),
                 work_per_tile,
                 source,
             });
@@ -969,7 +997,7 @@ fn reads_road_in_full(road: &Road, walker: &Walker<'_>) -> bool {
 /// speed (one over the multiplier) is the same share [`road_reach_for`] reads, never slower than a
 /// trail and never faster than the road.
 pub fn road_travel_multiplier(road: &Road, access: &RoadAccess<'_>) -> f32 {
-    if !road.keeping_is_met() {
+    if !road.travel_kept {
         return TRAVEL_UNCHANGED;
     }
     let full = road.payoff().travel_multiplier;
@@ -1721,11 +1749,12 @@ pub fn advance_roads(
     let journeys: Vec<(Vec<UVec2>, f32, TrafficSource)> = std::mem::take(&mut traffic.journeys)
         .into_iter()
         .map(|journey| {
-            (
-                trace_path(journey.from, journey.to, width, height, wrap, &registry),
-                journey.work_per_tile,
-                journey.source,
-            )
+            let path = if journey.walked.is_empty() {
+                trace_path(journey.from, journey.to, width, height, wrap, &registry)
+            } else {
+                journey.walked
+            };
+            (path, journey.work_per_tile, journey.source)
         })
         .collect();
     // **The tiles a herd crossed this turn** — the only thing the source is read for. A local set
@@ -2012,6 +2041,9 @@ mod tests {
 
         road.upkeep_demanded = Some(1.0);
         road.upkeep_supplied = NO_UPKEEP_DEMAND;
+        // Travel reads what the last keeping pass recorded, not the bill standing this instant.
+        assert_eq!(multiplier(road, keeper, 0.9), 0.6);
+        road.travel_kept = road.keeping_is_met();
         assert_eq!(multiplier(road, keeper, 0.9), TRAVEL_UNCHANGED);
     }
 

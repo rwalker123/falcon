@@ -19,8 +19,10 @@ use crate::command_seam::CommandRefusal;
 use crate::components::{BandId, LaborAllocation, LaborTarget, PopulationCohort, ResidentBand};
 use crate::equipment_config::{EquipmentConfigHandle, KitJob};
 use crate::labor_commands::refused;
+use crate::movement::{known_sealed, NO_WAY_THROUGH};
 use crate::orders::FactionId;
 use crate::resources::CommandEventKind;
+use crate::travel::Traveller;
 
 /// The longest a player-given unit name may be, in characters.
 pub const MAX_UNIT_NAME_CHARS: usize = 40;
@@ -178,7 +180,7 @@ pub fn apply_unit_new(
             .units
             .values()
             .find(|unit| unit.parent == Some(found.id) && unit.id != id && unit.holds_soldiers())
-            .map(|unit| (unit.station_or_home(), unit.station_walk));
+            .map(|unit| (unit.station_or_home(), unit.station_walk.clone()));
         if let Some((stands, walk)) = sibling {
             if let Some(unit) = oob.units.get_mut(&id) {
                 unit.station = stands.filter(|band| Some(*band) != unit.band);
@@ -497,9 +499,8 @@ pub fn front_word_of(order: crate::battle::FrontOrder) -> &'static str {
 /// root, a war party, a unit in no guard, a container with no soldiers' unit under it, an away unit
 /// (or a container with one under it), and a band that is not a member of the guard's tribe.
 ///
-/// Per soldier-holding unit: already standing at `band` is unchanged; walking back to the band it
-/// stood at cancels the walk; otherwise a walk of [`super::station_walk_turns`] from where it stood
-/// before any walk in progress begins (`0` turns lands at once).
+/// Per soldier-holding unit: already standing at `band`, or already walking to it, is unchanged; a
+/// unit standing on that camp's hex lands at once; otherwise it walks there from where it is.
 pub fn apply_unit_station(
     world: &mut World,
     faction: FactionId,
@@ -566,6 +567,22 @@ pub fn apply_unit_station(
         ));
     }
     let plan = super::StationPlan::of_world(world);
+    let Some(&target_tile) = plan.tiles.get(&target) else {
+        return Err(refused(kind(), format!("{VERB}: that camp is gone.")));
+    };
+    // Refused before anything changes when any of them is known to have no way there.
+    for id in &soldiers {
+        let oob = world.resource::<OrderOfBattle>();
+        let Some(squad) = oob.get(*id) else {
+            continue;
+        };
+        let Some(at) = plan.stands_on(squad) else {
+            continue;
+        };
+        if known_sealed(world, faction, Traveller::StationedUnit, at, target_tile) {
+            return Err(refused(kind(), NO_WAY_THROUGH.to_string()));
+        }
+    }
     let mut oob = world.resource_mut::<OrderOfBattle>();
     for id in soldiers {
         let Some(squad) = oob.units.get_mut(&id) else {
@@ -576,24 +593,27 @@ pub fn apply_unit_station(
         if squad.station_walk.is_none() && from == target {
             continue;
         }
-        if squad.station_walk.is_some() && from == target {
-            squad.station_walk = None;
+        if squad
+            .station_walk
+            .as_ref()
+            .is_some_and(|walk| walk.to == target)
+        {
             continue;
         }
-        if squad.station_walk.is_some_and(|walk| walk.to == target) {
+        let Some(at) = plan.stands_on(squad) else {
             continue;
-        }
-        let turns = plan.turns(from, target);
-        if turns == 0 {
+        };
+        if at == target_tile {
             squad.station = (target != home).then_some(target);
             squad.station_walk = None;
         } else {
-            squad.station_walk = Some(super::StationWalk {
-                from,
-                to: target,
-                since_turn: plan.tick,
-                arrives_turn: plan.tick + u64::from(turns),
-            });
+            // A new order keeps the travel time in hand and forgets what the old walk met.
+            let mut progress = crate::travel::TravelProgress::default();
+            let walking = squad.station_walk.take();
+            progress.leftover = walking.as_ref().map_or(0, |walk| walk.progress.leftover);
+            let mut walk = super::StationWalk::new(from, target, at, progress);
+            walk.moved_turn = walking.and_then(|walk| walk.moved_turn);
+            squad.station_walk = Some(walk);
         }
     }
     Ok(applied(world, found.id, "stationed"))

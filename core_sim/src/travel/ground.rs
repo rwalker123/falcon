@@ -6,7 +6,7 @@ use bevy::prelude::UVec2;
 use sim_runtime::{RiverClass, TerrainTags, TerrainType};
 
 use super::{TravelClass, TRAVEL_UNITS_PER_HEX};
-use crate::grid_utils::{hex_distance_wrapped, hex_neighbor, HEX_DIRECTION_COUNT};
+use crate::grid_utils::{hex_neighbor, HEX_DIRECTION_COUNT};
 use crate::movement_config::MovementConfig;
 use crate::terrain::terrain_definition;
 
@@ -206,19 +206,6 @@ impl Ground {
     /// The least any step can be believed to cost.
     pub(super) fn cheapest_step(&self) -> u32 {
         self.cheapest
-    }
-
-    /// The fewest steps between two hexes on an open map. Across a wrapping edge both ways round
-    /// are measured, so it never overstates.
-    pub(super) fn steps_between(&self, a: UVec2, b: UVec2) -> u32 {
-        let MapShape { width, wrap, .. } = self.base.shape;
-        let flat = |a: UVec2, b: UVec2| hex_distance_wrapped(a, b, width, false);
-        let direct = flat(a, b);
-        if !wrap {
-            return direct;
-        }
-        let shift = UVec2::new(width, 0);
-        direct.min(flat(a + shift, b)).min(flat(a, b + shift))
     }
 
     /// The side of the entered hex a step in direction `dir` comes in through.

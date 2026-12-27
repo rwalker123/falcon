@@ -941,6 +941,11 @@ pub struct ItemDefinition {
     /// by these numbers ([`EquipmentConfig::weapons_for`]).
     #[serde(default)]
     pub wield: BTreeMap<KitJob, WieldProfile>,
+    /// **The pace of whoever carries this item**, in hexes a turn on open ground. Absent on gear
+    /// that does not change how fast its holder goes. A party goes at its slowest member's pace
+    /// (`crate::movement::group_pace`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pace: Option<f32>,
 }
 
 /// The `workers_per_unit` default — see [`ItemDefinition::workers_per_unit`]. A free function
@@ -4005,6 +4010,15 @@ impl EquipmentConfig {
             });
         }
         for (id, item) in &self.items {
+            if let Some(pace) = item.pace {
+                if !(pace.is_finite() && pace > 0.0) {
+                    return Err(EquipmentConfigError::Invalid {
+                        field: format!("items.{id}.pace"),
+                        constraint: "be a finite number of hexes a turn above 0".to_string(),
+                        value: pace.to_string(),
+                    });
+                }
+            }
             // **An item's name is required, so a blank one is a missing one.** Every readout that
             // names the item reads this field and nothing else, so an empty string would put a
             // nameless row on the panel and an empty noun into *"No bone awl"*.

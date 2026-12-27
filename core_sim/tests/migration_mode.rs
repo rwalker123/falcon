@@ -6,10 +6,12 @@
 //! the order the Population chain runs them — herds move first, then the follow, then the band's
 //! movement, then the labor pass — and read the flag back off the ENCODED snapshot.
 
+mod common;
 use bevy::app::App;
 use bevy::ecs::system::RunSystemOnce;
 use bevy::math::UVec2;
 use bevy::prelude::Entity;
+use common::{flatten_land, set_foot_pace};
 use core_sim::shipped;
 
 use core_sim::{
@@ -57,6 +59,9 @@ const LEFT_BEHIND: &str = "status=left_behind";
 fn world(roam: RoamState, herd_at: UVec2, band_at: UVec2, follow: bool) -> (App, Entity) {
     let mut app = build_test_app();
     app.update();
+    // The band walks at the herd's own pace, a hex a turn, over open ground.
+    flatten_land(&mut app.world);
+    set_foot_pace(&mut app.world, 1);
     app.world
         .resource_mut::<FaunaConfigHandle>()
         .hold_wariness_at_zero();

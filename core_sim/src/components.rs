@@ -1,3 +1,4 @@
+use crate::travel::TravelProgress;
 use serde::{Deserialize, Serialize};
 use std::cmp::min;
 use std::collections::{BTreeMap, BTreeSet};
@@ -9771,11 +9772,11 @@ impl LaborAllocation {
 #[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FoundingWalk;
 
-/// A pending `move_band` order: the band advances toward `target` at
-/// `band_move_tiles_per_turn`/turn, updating `current_tile`/`home` until it arrives, then the
-/// component is removed. On the client wire as `PopulationCohortState.is_traveling` +
-/// `travel_target_x`/`travel_target_y`, so the client can draw the destination it is walking to.
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// A move under way: the party walks toward `target`, spending a turn's travel time hex by hex
+/// (`crate::travel`) until it arrives, then the component is removed. On the client wire as
+/// `PopulationCohortState.is_traveling` + `travel_target_x`/`travel_target_y`, so the client can
+/// draw the destination it is walking to.
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BandTravel {
     pub target: UVec2,
     /// **Whether this order has taken its first step.** `false` from the moment the order is given
@@ -9785,15 +9786,38 @@ pub struct BandTravel {
     /// stands. Persisted with the order (`BandRecord::travel`), so a save taken between the order
     /// and the turn keeps the shed pending rather than skipping it.
     pub departed: bool,
+    /// The travel time carried between turns and the closed hexes met on the way.
+    pub progress: TravelProgress,
 }
 
 impl BandTravel {
-    /// **A fresh order toward `target`**, not yet departed.
+    /// A move from a standing start toward `target`, not yet departed.
     pub fn to(target: UVec2) -> Self {
         Self {
             target,
             departed: false,
+            progress: TravelProgress::default(),
         }
+    }
+
+    /// **The same errand aimed again** (a chase, a follow, a home that moved): everything but the
+    /// target is kept, so re-aiming neither gains nor costs time.
+    pub fn heading(current: Option<&Self>, target: UVec2) -> Self {
+        current.map_or_else(
+            || Self::to(target),
+            |travel| Self {
+                target,
+                ..travel.clone()
+            },
+        )
+    }
+
+    /// **A fresh order** given to a party that may be on the way: the travel time in hand is
+    /// kept, the closed hexes remembered for the old order are not, and the order is undeparted.
+    pub fn ordered(current: Option<&Self>, target: UVec2) -> Self {
+        let mut travel = Self::to(target);
+        travel.progress.leftover = current.map_or(0, |held| held.progress.leftover);
+        travel
     }
 }
 

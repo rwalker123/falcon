@@ -12,7 +12,6 @@ use sim_runtime::{
 
 use crate::army::march::UnitSupply;
 use crate::army::requested::{requested_rows, RequestedRow};
-use crate::army::StationPlan;
 use crate::army::{
     ArmyNames, MarchPhase, OrderOfBattle, UnitId, UnitKind, GOVERNMENT_CITY, GOVERNMENT_TRIBE,
 };
@@ -31,6 +30,7 @@ use crate::equipment_config::EquipmentConfig;
 use crate::faction_names::FactionNames;
 use crate::orders::FactionId;
 use crate::snapshot::battles::{UnitInBattle, STEADY_MORALE};
+use crate::travel::Traveller;
 
 /// The wire word of a unit at home.
 pub(crate) const HOME_STATUS: &str = "home";
@@ -91,18 +91,25 @@ pub(crate) struct ArmyInputs<'a> {
     pub tuning: &'a CombatTuning,
     /// The `war` levers: the Readiness words and the near-breaking line.
     pub war: &'a WarConfig,
-    /// The turn and the map a station walk is timed on (`army::station_walk_turns`).
-    pub station_plan: &'a StationPlan,
+    /// Turns each walking unit has left to its new station.
+    pub walk_turns_left: &'a BTreeMap<UnitId, u32>,
 }
 
+/// **The turns a walk takes over the ground the viewer knows**: the unit walking (for an away
+/// party's own pace and travel time in hand), what it walks as, and the two hexes. `None` when
+/// there is no way through, and such a walk has no row.
+pub(crate) type WalkTurns<'a> =
+    dyn FnMut(Option<UnitId>, Traveller, UVec2, UVec2) -> Option<u32> + 'a;
+
 /// **Every walk a guard's Squads can take**: each ordered pair of distinct member bands of every
-/// guard the viewer owns, timed by the one `station_walk_turns` function. `members` is a tribe's
+/// guard the viewer owns, timed by the path between the camps. `members` is a tribe's
 /// member bands by tribe id.
 pub(crate) fn station_walk_states(
     oob: &OrderOfBattle,
     viewer: FactionId,
     members: &BTreeMap<crate::tribe::TribeId, std::collections::BTreeSet<BandId>>,
-    plan: &StationPlan,
+    camps: &BTreeMap<BandId, UVec2>,
+    walk_turns: &mut WalkTurns<'_>,
 ) -> Vec<StationWalkState> {
     let mut seen = std::collections::BTreeSet::new();
     let mut rows = Vec::new();
@@ -117,15 +124,20 @@ pub(crate) fn station_walk_states(
         let Some(bands) = members.get(&tribe) else {
             continue;
         };
-        for from in bands.iter().filter(|band| plan.tiles.contains_key(band)) {
+        for from in bands.iter().filter(|band| camps.contains_key(band)) {
             for to in bands
                 .iter()
-                .filter(|band| *band != from && plan.tiles.contains_key(band))
+                .filter(|band| *band != from && camps.contains_key(band))
             {
+                let Some(turns) =
+                    walk_turns(None, Traveller::StationedUnit, camps[from], camps[to])
+                else {
+                    continue;
+                };
                 rows.push(StationWalkState {
                     from_band: from.0,
                     to_band: to.0,
-                    turns: plan.turns(*from, *to),
+                    turns,
                 });
             }
         }
@@ -147,26 +159,28 @@ fn is_sender(unit: &UnitState) -> bool {
 /// published rows, so a unit's tile is the one the map draws (its party's tile away, its walk's
 /// position walking, its station camp at home). A row per level-0 unit that holds soldiers and is in no
 /// battle (exactly the units `unit_attack` can be sent for) by every sighted army `in_sight` (the set
-/// `unit_attack` accepts), timed by `attack_walk_turns`. An estimate: the army moves.
+/// `unit_attack` accepts), timed by the path to where the army is now. An estimate: the army moves.
 pub(crate) fn attack_walk_states(
     units: &[UnitState],
     sighted: &[SightedArmyState],
-    plan: &StationPlan,
+    walk_turns: &mut WalkTurns<'_>,
 ) -> Vec<AttackWalkState> {
     let mut rows = Vec::new();
     for unit in units.iter().filter(|unit| is_sender(unit)) {
         let from = UVec2::new(unit.x, unit.y);
         for army in sighted.iter().filter(|army| army.in_sight) {
+            let Some(turns) = walk_turns(
+                Some(UnitId(unit.id)),
+                Traveller::FightingParty,
+                from,
+                UVec2::new(army.x, army.y),
+            ) else {
+                continue;
+            };
             rows.push(AttackWalkState {
                 unit: unit.id,
                 enemy_unit: army.unit,
-                turns: crate::army::attack_walk_turns(
-                    from,
-                    UVec2::new(army.x, army.y),
-                    plan.grid_width,
-                    plan.wrap,
-                    plan.tiles_per_turn,
-                ),
+                turns,
             });
         }
     }
@@ -306,7 +320,7 @@ pub(crate) fn unit_states(
         person,
         tuning,
         war,
-        station_plan,
+        walk_turns_left,
     } = *inputs;
     let names = ArmyNames::new(
         config,
@@ -346,9 +360,7 @@ pub(crate) fn unit_states(
                 .holds_soldiers()
                 .then(|| unit.station_or_home())
                 .flatten();
-            let walking_at = unit
-                .station_walk
-                .and_then(|walk| station_plan.walk_position(&walk));
+            let walking_at = unit.station_walk.as_ref().map(|walk| walk.at);
             let at = away_at
                 .get(&unit.id)
                 .or(walking_at.as_ref())
@@ -441,12 +453,8 @@ pub(crate) fn unit_states(
                 readiness_word: readiness_word(reading.readiness, war).to_string(),
                 near_breaking: fight.is_some_and(|f| f.morale < war.near_breaking_morale),
                 station_band: station.map_or(0, |band| band.0),
-                walking_to: unit.station_walk.map_or(0, |walk| walk.to.0),
-                walk_turns_left: unit.station_walk.map_or(0, |walk| {
-                    u32::try_from(walk.arrives_turn.saturating_sub(station_plan.tick))
-                        .unwrap_or(u32::MAX)
-                        .max(1)
-                }),
+                walking_to: unit.station_walk.as_ref().map_or(0, |walk| walk.to.0),
+                walk_turns_left: walk_turns_left.get(&unit.id).copied().unwrap_or(0),
                 has_station: station.is_some(),
                 has_muster: unit
                     .march
@@ -507,26 +515,28 @@ pub(crate) fn muster_point_states(oob: &OrderOfBattle, viewer: FactionId) -> Vec
 
 /// **Every walk from one of the viewer's units to one of its muster points**: a row per level-0 unit
 /// that holds soldiers and is in no battle (the units `attack_walk_states` times) by every point,
-/// from the unit's published tile, timed by the same `station_walk_turns`.
+/// from the unit's published tile, timed by the path there.
 pub(crate) fn muster_walk_states(
     units: &[UnitState],
     points: &[MusterPointState],
-    plan: &StationPlan,
+    walk_turns: &mut WalkTurns<'_>,
 ) -> Vec<MusterWalkState> {
     let mut rows = Vec::new();
     for unit in units.iter().filter(|unit| is_sender(unit)) {
         let from = UVec2::new(unit.x, unit.y);
         for point in points {
+            let Some(turns) = walk_turns(
+                Some(UnitId(unit.id)),
+                Traveller::FightingParty,
+                from,
+                UVec2::new(point.x, point.y),
+            ) else {
+                continue;
+            };
             rows.push(MusterWalkState {
                 unit: unit.id,
                 point: point.id,
-                turns: crate::army::station_walk_turns(
-                    from,
-                    UVec2::new(point.x, point.y),
-                    plan.grid_width,
-                    plan.wrap,
-                    plan.tiles_per_turn,
-                ),
+                turns,
             });
         }
     }
@@ -623,6 +633,13 @@ mod tests {
         }
     }
 
+    /// One hex a turn over an open map.
+    fn open_ground_turns(_: Option<UnitId>, _: Traveller, from: UVec2, to: UVec2) -> Option<u32> {
+        Some(crate::grid_utils::hex_distance_wrapped(
+            from, to, GRID_WIDTH, false,
+        ))
+    }
+
     fn sighted(unit: u64, at: (u32, u32), in_sight: bool) -> SightedArmyState {
         SightedArmyState {
             unit,
@@ -635,17 +652,13 @@ mod tests {
 
     #[test]
     fn attack_walks_cover_each_squad_and_each_army_in_sight_only() {
-        let plan = StationPlan {
-            grid_width: GRID_WIDTH,
-            tiles_per_turn: 1,
-            ..StationPlan::default()
-        };
+        let mut walk_turns = open_ground_turns;
         let units = [own_unit(OUR_SQUAD, 0), own_unit(OUR_CONTAINER, 1)];
         let armies = [
             sighted(NEAR_ARMY_ID, NEAR_ARMY, true),
             sighted(FAR_ARMY_ID, FAR_ARMY, false),
         ];
-        let rows = attack_walk_states(&units, &armies, &plan);
+        let rows = attack_walk_states(&units, &armies, &mut walk_turns);
         assert_eq!(
             rows,
             vec![AttackWalkState {
@@ -659,11 +672,7 @@ mod tests {
 
     #[test]
     fn a_unit_in_a_battle_or_with_no_fit_soldier_has_no_attack_walk() {
-        let plan = StationPlan {
-            grid_width: GRID_WIDTH,
-            tiles_per_turn: 1,
-            ..StationPlan::default()
-        };
+        let mut walk_turns = open_ground_turns;
         let mut fighting = own_unit(OUR_SQUAD, 0);
         fighting.battle = 1;
         let mut empty = own_unit(OUR_CONTAINER, 0);
@@ -671,7 +680,7 @@ mod tests {
         let armies = [sighted(NEAR_ARMY_ID, NEAR_ARMY, true)];
         let mut hurt = own_unit(OUR_SQUAD, 0);
         hurt.wounded = hurt.warriors;
-        assert!(attack_walk_states(&[fighting, empty, hurt], &armies, &plan).is_empty());
+        assert!(attack_walk_states(&[fighting, empty, hurt], &armies, &mut walk_turns).is_empty());
     }
 }
 

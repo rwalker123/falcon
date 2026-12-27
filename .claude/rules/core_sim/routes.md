@@ -219,7 +219,7 @@ the one that survives: **one lever per kind of thing that moves**, never one per
 | what moves | lever | recorded by |
 |---|---|---|
 | a **supply link a delivery crossed** — goods carried between two linked camps | `work_per_link_tile_per_turn`, **per link per turn** | `RouteTrafficLog::walked`, from `logistics_pass::advance_logistics` (each link a delivery crossed this turn, once) |
-| a **march** — anything travelling | `work_per_worker_tile`, **per worker** | `RouteTrafficLog::marched`, from `systems::advance_band_movement` |
+| a **march** — anything travelling | `work_per_worker_tile`, **per worker** | `RouteTrafficLog::marched` over the hexes walked, both ends included, from `systems::advance_band_movement` |
 | a **migrating herd** — a `RoamState::Migrate` step | `work_per_herd_tile`, **per herd** | `RouteTrafficLog::herd_passed`, from `fauna::advance_herds` |
 | a **founding walk** — a commanded split's new band, on its first move order | `traffic_ceiling` per tile (a full trail), **not a lever** | `RouteTrafficLog::founding_march`, from `systems::advance_band_movement` (a `March`-source journey) |
 
@@ -401,6 +401,9 @@ the set of links and lower a loss, never the reverse*.
 >
 > It was an artifact of choosing among independent path objects. Reading a path of **tiles**, *best*
 > would call a thirty-tile dirt road with one paved tile a paved road.
+
+Travel time is the one payoff read between turns as well as during them, so it reads
+`Road::travel_kept`, the keeping as the last labour pass left it (`travel.md`).
 
 > ### ⛔ THE PAYOFF FILTER IS `keeping_is_met`, AND IT IS NOT `grants_sight`
 >

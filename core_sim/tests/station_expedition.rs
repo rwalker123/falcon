@@ -13,9 +13,11 @@
 //!
 //! **Wire claims are asserted on the encoded envelope**, through the accessor chain a client uses.
 
+mod common;
 use bevy::app::App;
 use bevy::math::UVec2;
 use bevy::prelude::{Entity, With};
+use common::flatten_land;
 
 use core_sim::connections::{Connection, ConnectionKey, ConnectionLedger, FULL_TIE, NO_TIE};
 use core_sim::{
@@ -66,6 +68,7 @@ fn spawn_world() -> App {
     config.map_seed = MAP_SEED;
     app.world.insert_resource(config);
     app.update();
+    flatten_land(&mut app.world);
     app
 }
 

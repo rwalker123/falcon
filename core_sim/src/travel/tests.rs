@@ -2,7 +2,7 @@ use bevy::prelude::UVec2;
 use sim_runtime::{RiverClass, TerrainTags, TerrainType};
 
 use super::*;
-use crate::grid_utils::{hex_neighbor, HEX_DIRECTION_COUNT};
+use crate::grid_utils::{hex_distance_wrapped, hex_neighbor, HEX_DIRECTION_COUNT};
 use crate::movement_config::MovementConfig;
 
 const PACE: u32 = 1500;
@@ -246,10 +246,25 @@ fn the_search_agrees_with_brute_force_on_random_wrapped_maps() {
                             && !ground.closed_at(index)
                             && !ground.water_at(index)
                     })
-                    .map(|index| ground.steps_between(ground.tile(index), to))
+                    .map(|index| {
+                        hex_distance_wrapped(
+                            ground.tile(index),
+                            to,
+                            ground.shape().width,
+                            ground.shape().wrap,
+                        )
+                    })
                     .min();
                 if let Some(nearest) = nearest {
-                    assert_eq!(ground.steps_between(nearest_open, to), nearest);
+                    assert_eq!(
+                        hex_distance_wrapped(
+                            nearest_open,
+                            to,
+                            ground.shape().width,
+                            ground.shape().wrap
+                        ),
+                        nearest
+                    );
                 }
             }
         }
@@ -500,7 +515,14 @@ fn the_estimate_never_overstates_across_the_seam() {
         let best = brute(&ground, ground.tile(from), &[]);
         for (to, held) in best.iter().enumerate() {
             let hops = held.expect("open map").1;
-            assert!(ground.steps_between(ground.tile(from), ground.tile(to)) <= hops);
+            assert!(
+                hex_distance_wrapped(
+                    ground.tile(from),
+                    ground.tile(to),
+                    ground.shape().width,
+                    ground.shape().wrap
+                ) <= hops
+            );
         }
     }
     // Every step is a hex neighbour, so the maps above are the grid's own.

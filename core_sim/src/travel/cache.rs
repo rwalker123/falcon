@@ -116,7 +116,7 @@ impl Sources<'_> {
                 let multiplier = (road_travel_multiplier(road, &access)
                     * TRAVEL_UNITS_PER_HEX as f32)
                     .round() as u32;
-                let bridges = road.is_built() && road.keeping_is_met();
+                let bridges = road.is_built() && road.travel_kept;
                 (bridges || multiplier != TRAVEL_UNITS_PER_HEX).then_some(RoadFact {
                     index: tile.y * shape.width + tile.x,
                     multiplier,

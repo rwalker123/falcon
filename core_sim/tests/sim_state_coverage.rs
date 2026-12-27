@@ -42,7 +42,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Mutated across turns, and a later turn reads it. A checkpoint that omits any of these produces
 /// a world that diverges from the one it claims to restore.
-const SIM_STATE_RESOURCES: [&str; 72] = [
+const SIM_STATE_RESOURCES: [&str; 71] = [
     "ActiveCrisisLedger",
     // Belief on every place. Only ever grows and outlives the bands whose dead put it there, so
     // nothing rebuilds it — the roads' reason exactly.
@@ -216,8 +216,6 @@ const SIM_STATE_RESOURCES: [&str; 72] = [
     // turns; the open asks are re-derived every pass but published, so the first frame after a load
     // needs them. All Entity-free (bands are named by `BandId`).
     "LogisticsState",
-    // Previous-turn positions, so `calculate_visibility` can sweep the corridor a band crossed.
-    "VisibilitySweepTracker",
 ];
 
 /// Rebuilt from scratch every turn by the named system, **and read by nothing in between**.
@@ -244,9 +242,10 @@ const DERIVED_RESOURCES: [(&str, &str); 12] = [
     // DRAINED by `mobility_tick` later in the same Population chain, so it is empty at the end of
     // every turn.
     ("HerdFollowSteps", "mobility::mobility_tick"),
-    // Cleared and refilled by `advance_band_movement` every turn (each travelling party's start and
-    // target) and read only by `advance_war` in the same Population chain, so a restore never needs it.
-    ("PartyMoves", "systems::advance_band_movement"),
+    // Cleared and refilled by `advance_band_movement` every turn (the hexes each mover walked) and
+    // read only later in the same turn (contact, expedition sight, the visibility sweep), so a
+    // restore never needs it.
+    ("TurnWalks", "systems::advance_band_movement"),
     ("MarchedThisTurn", "war::advance_war"),
     // Filled by `advance_expeditions` from its own sight sweep and DRAINED by
     // `advance_party_defection` later in the same Population chain, so it is empty at the end of

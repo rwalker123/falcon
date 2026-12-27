@@ -31,12 +31,12 @@ use crate::equipment_config::EquipmentConfigHandle;
 use crate::faction_names::FactionNames;
 use crate::grid_utils::hex_distance_wrapped;
 use crate::hashing::splitmix64;
-use crate::movement::{hexes_this_turn, MovementGrid, Mover};
 use crate::orders::{FactionId, FactionRegistry};
 use crate::resources::{
     CommandEventEntry, CommandEventKind, CommandEventLog, SimulationConfig, SimulationTick,
 };
 use crate::snapshot::army::HOME_STATUS;
+use crate::travel::{Goal, Travel, Traveller};
 use crate::visibility::VisibilityLedger;
 
 /// The level word and status a recon party is shown under.
@@ -52,8 +52,6 @@ pub fn recon_name(band_name: &str) -> String {
     }
 }
 
-/// The least stride a march is read at when it is turned into turns to reach (never divide by 0).
-const MIN_STRIDE: u32 = 1;
 /// Height of one hex row against the width of one hex (`sqrt(3) / 2`), for the compass reading.
 const HEX_ROW_HEIGHT: f32 = 0.866_025_4;
 /// A column offset an odd row sits at under the odd-r layout.
@@ -313,9 +311,12 @@ type PartyRow = (
 
 /// What the Strength and Readiness reads need beyond the sweep's own inputs.
 #[derive(bevy::ecs::system::SystemParam)]
-pub struct StrengthReads<'w> {
+pub struct StrengthReads<'w, 's> {
     battles: Option<Res<'w, crate::battle::Battles>>,
     creatures: Option<Res<'w, CreaturesConfigHandle>>,
+    movement: Res<'w, crate::movement_config::MovementConfigHandle>,
+    /// The path an approaching army would take, over the ground the viewer knows.
+    travel: Travel<'w, 's>,
 }
 
 /// An away unit as the sweep reads it.
@@ -367,7 +368,6 @@ pub fn advance_sightings(
     tick: Res<SimulationTick>,
     config: Res<SimulationConfig>,
     combat: Res<CombatConfigHandle>,
-    labor: Res<crate::labor_config::LaborConfigHandle>,
     army_config: Res<ArmyConfigHandle>,
     visibility: Res<VisibilityLedger>,
     registry: Res<FactionRegistry>,
@@ -379,11 +379,10 @@ pub fn advance_sightings(
     parties: Query<PartyRow>,
     bands: Query<(&BandId, &BandName, &PopulationCohort), With<ResidentBand>>,
     tiles: Query<&Tile>,
-    reads: StrengthReads,
+    mut reads: StrengthReads,
 ) {
     let (width, wrap) = (config.grid_size.x, config.map_topology.wrap_horizontal);
-    let tuning = crate::movement::MovementTuning::from_labor(&labor.get());
-    let grid = MovementGrid { width, wrap };
+    let marching_pace = Traveller::FightingParty.pace(&reads.movement.get());
     let combat_cfg = combat.get();
     let war = &combat_cfg.war;
     let fade = u64::from(war.last_seen_fade_turns);
@@ -629,14 +628,22 @@ pub fn advance_sightings(
                         })
                 })
                 .flatten();
-            if let Some((id, name, _, pos)) = closing {
-                let away = hex_distance_wrapped(army.tile, *pos, width, wrap);
-                let stride = hexes_this_turn(&[Mover::People], army.tile, *pos, tuning, grid)
-                    .max(MIN_STRIDE);
-                army.toward_band = Some(*id);
-                army.toward_band_name = name.clone();
-                army.hexes_away = away;
-                army.turns_to_reach = away.div_ceil(stride);
+            let walk = closing.and_then(|(id, name, _, pos)| {
+                let turns = reads.travel.turns(
+                    people,
+                    Traveller::FightingParty.class(),
+                    army.tile,
+                    Goal::Hex(*pos),
+                    marching_pace,
+                    0,
+                )?;
+                Some((*id, name.clone(), *pos, turns))
+            });
+            if let Some((id, name, pos, turns)) = walk {
+                army.toward_band = Some(id);
+                army.toward_band_name = name;
+                army.hexes_away = hex_distance_wrapped(army.tile, pos, width, wrap);
+                army.turns_to_reach = turns;
             }
             let status_changed = previous.is_some_and(|p| p.in_sight && p.status != army.status);
             if !was_in_sight || status_changed {

@@ -12,6 +12,7 @@
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 
+mod common;
 mod faction_support;
 
 use core_sim::save::{decode_save, encode_save};
@@ -1051,10 +1052,8 @@ fn the_published_hop_count_is_the_one_the_term_was_priced_from() {
     let start = UVec2::new(layout.anchor.x + reach + JUST_OUT_OF_REACH, layout.anchor.y);
     let inside = UVec2::new(layout.anchor.x + reach, layout.anchor.y);
     place(&mut app, b, start, Some(layout.anchor));
-    app.world.entity_mut(b).insert(BandTravel {
-        target: inside,
-        departed: false,
-    });
+    common::flatten_land(&mut app.world);
+    app.world.entity_mut(b).insert(BandTravel::to(inside));
 
     run_turn(&mut app);
 
