@@ -1705,3 +1705,173 @@ fn the_wire_take_band_is_the_band_that_already_works_the_source() {
         "no second row opens"
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// Take: what counts as "already works it" (the verb and the wire's `takeBand` share one predicate)
+// ---------------------------------------------------------------------------------------------
+
+fn dig(tile: UVec2, workers: u32) -> LaborAssignment {
+    row(
+        LaborTarget::Extract {
+            tile,
+            material: "stone".to_string(),
+            floor: DEFAULT_ESCAPEMENT_FLOOR,
+        },
+        workers,
+    )
+}
+
+/// Makes `entity` a chief-run band: a chief, a `food` order, and each `(key, kind)` listed.
+fn chief_run(app: &mut App, entity: Entity, listed: &[(String, &str)]) {
+    app.world
+        .entity_mut(entity)
+        .insert(core_sim::BandLeadership {
+            leader: Some(core_sim::BandLeader {
+                name: "Ash".to_string(),
+                kind: core_sim::LeaderKind::Chief,
+                since_turn: 0,
+            }),
+            ..Default::default()
+        });
+    let mut allocation = app.world.get_mut::<LaborAllocation>(entity).unwrap();
+    for (key, kind) in listed {
+        allocation
+            .orders
+            .entry((*kind).to_string())
+            .or_insert(core_sim::BandOrder {
+                target: 4,
+                priority: SourcePriority::Normal,
+                owner: core_sim::OrderOwner::Chief,
+            });
+        allocation
+            .order_rows
+            .insert(key.clone(), (*kind).to_string());
+    }
+}
+
+fn hands_on_patch(app: &App, entity: Entity, source: UVec2) -> u32 {
+    app.world
+        .get::<LaborAllocation>(entity)
+        .unwrap()
+        .assignments
+        .iter()
+        .filter(|a| matches!(a.target, LaborTarget::Forage { tile, .. } if tile == source))
+        .map(|a| a.workers)
+        .sum()
+}
+
+fn take_band_on_wire(rig: &mut Rig, unit: UnitId) -> u64 {
+    frame_for(&mut rig.app, PLAYER, |snapshot| {
+        snapshot
+            .army()
+            .expect("army")
+            .units()
+            .expect("units")
+            .iter()
+            .find(|u| u.id() == unit.0)
+            .expect("the unit row")
+            .takeBand()
+    })
+}
+
+/// **A CHIEF-RUN BAND WITH AN EMPTY DIG ROW ON THE TILE** still takes the farm and works it: the
+/// empty row of another kind is no work, and the chief's listing is released for that one row.
+#[test]
+fn a_chief_run_band_with_an_empty_dig_row_takes_the_farm_and_works_it() {
+    let (mut rig, unit) = holding_rig();
+    own_patch(&mut rig);
+    let (source, home) = (rig.source, band(&mut rig.app, rig.home_id));
+    set_rows(&mut rig.app, home, vec![dig(source, 0)]);
+    let dig_key = core_sim::keep_on_hand::dig_key("stone", source.x, source.y);
+    chief_run(&mut rig.app, home, &[(dig_key, "stone")]);
+    assert_eq!(take_band_on_wire(&mut rig, unit), rig.home_id.0);
+    apply_unit_source(&mut rig.app.world, PLAYER, unit.0, "take", None).expect("taken");
+    run_turn(&mut rig.app);
+    assert!(
+        hands_on_patch(&rig.app, home, source) > 0,
+        "the taken farm has hands on the next turn"
+    );
+}
+
+/// **A STAFFED ROW OF ANOTHER KIND** on the tile does not stand in for the farm.
+#[test]
+fn a_staffed_dig_row_of_another_kind_does_not_block_a_take() {
+    let (mut rig, unit) = holding_rig();
+    own_patch(&mut rig);
+    let (source, home) = (rig.source, band(&mut rig.app, rig.home_id));
+    set_rows(&mut rig.app, home, vec![dig(source, CREW)]);
+    apply_unit_source(&mut rig.app.world, PLAYER, unit.0, "take", None).expect("taken");
+    assert!(
+        hands_on_patch(&rig.app, home, source) > 0 || {
+            run_turn(&mut rig.app);
+            hands_on_patch(&rig.app, home, source) > 0
+        }
+    );
+}
+
+/// **A BAND ALREADY GATHERING THERE** keeps its row and no second one opens; the wire names it.
+#[test]
+fn a_band_already_gathering_keeps_its_row_and_the_wire_names_it() {
+    let (mut rig, unit) = holding_rig();
+    own_patch(&mut rig);
+    let (source, home) = (rig.source, band(&mut rig.app, rig.home_id));
+    set_rows(&mut rig.app, home, vec![row(forage(source), CREW)]);
+    assert_eq!(take_band_on_wire(&mut rig, unit), rig.home_id.0);
+    apply_unit_source(&mut rig.app.world, PLAYER, unit.0, "take", None).expect("taken");
+    let rows = &rig
+        .app
+        .world
+        .get::<LaborAllocation>(home)
+        .unwrap()
+        .assignments;
+    assert_eq!(rows.len(), 1, "no second row opens");
+    assert_eq!(rows[0].workers, CREW);
+}
+
+/// **THE WIRE AGREES WITH THE VERB** when the only row on the tile is an empty one or another
+/// kind: the band is not "working" it, so the nearest camp is named, and a far band that really
+/// gathers there is named when it exists.
+#[test]
+fn the_wire_take_band_ignores_an_empty_row_and_a_row_of_another_kind() {
+    let (mut rig, unit) = holding_rig();
+    own_patch(&mut rig);
+    let home = band(&mut rig.app, rig.home_id);
+    let far = split_to(&mut rig.app, home, PLAYER);
+    let (source, far_id) = (rig.source, id_of(&rig.app, far));
+    place(
+        &mut rig.app,
+        far,
+        UVec2::new((source.x + 10) % 64, source.y),
+    );
+    // The far band holds an empty forage row and a dig: neither counts, so the nearest (home) wins.
+    set_rows(
+        &mut rig.app,
+        far,
+        vec![row(forage(source), 0), dig(source, CREW)],
+    );
+    assert_eq!(take_band_on_wire(&mut rig, unit), rig.home_id.0);
+    // Staffed, the same forage row makes the far band the one.
+    set_rows(&mut rig.app, far, vec![row(forage(source), CREW)]);
+    assert_eq!(take_band_on_wire(&mut rig, unit), far_id.0);
+}
+
+/// **A ROW THE CHIEF KEEPS** on the taken farm (listed under his food order, no hands on it) is
+/// handed over, that one row, and the farm is worked by hand while the order stays his.
+#[test]
+fn a_take_hands_over_the_one_row_the_chief_keeps() {
+    let (mut rig, unit) = holding_rig();
+    own_patch(&mut rig);
+    let (source, home) = (rig.source, band(&mut rig.app, rig.home_id));
+    set_rows(&mut rig.app, home, vec![row(forage(source), 0)]);
+    let key = format!("f:{},{}", source.x, source.y);
+    chief_run(&mut rig.app, home, &[(key.clone(), "food")]);
+    apply_unit_source(&mut rig.app.world, PLAYER, unit.0, "take", None).expect("taken");
+    let allocation = rig.app.world.get::<LaborAllocation>(home).unwrap();
+    assert!(
+        !allocation.order_rows.contains_key(&key),
+        "the row is handed over"
+    );
+    assert!(allocation.chief_owns("food"), "the order stays the chief's");
+    run_turn(&mut rig.app);
+    assert!(hands_on_patch(&rig.app, home, source) > 0);
+}

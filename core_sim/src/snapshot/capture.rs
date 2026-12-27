@@ -4912,13 +4912,7 @@ pub fn capture_snapshot(
                                         wounded: crate::wounds::whole_people(
                                             cohort.wounds.wounded_warriors(),
                                         ),
-                                        rows: allocation
-                                            .assignments
-                                            .iter()
-                                            .filter_map(|row| {
-                                                crate::warn_off::SourceRef::of_target(&row.target)
-                                            })
-                                            .collect(),
+                                        rows: crate::warn_soldiers::held_rows(allocation),
                                         warriors: allocation
                                             .workers_on(&crate::components::LaborTarget::Warrior),
                                         stock: band_equipment
@@ -5076,9 +5070,24 @@ pub fn capture_snapshot(
                             &held.source,
                         )
                         .is_empty();
+                        // The work a take would open there: the one the verb's first order names.
+                        let wanted = crate::warn_soldiers::wanted_work(
+                            &crate::warn_soldiers::row_orders_in(
+                                Some(&*forage_registry),
+                                Some(&*deposits),
+                                Some(&*tile_improvements),
+                                &[held.holder, held.against],
+                                &held.source,
+                                held.crew.as_ref(),
+                            ),
+                        );
                         (
                             held.unit,
-                            crate::snapshot::army::HeldReading { can_raze, tile },
+                            crate::snapshot::army::HeldReading {
+                                can_raze,
+                                tile,
+                                wanted,
+                            },
                         )
                     })
                     .collect();

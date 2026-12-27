@@ -107,6 +107,8 @@ pub struct HeldSource {
     pub source: SourceRef,
     pub unit: UnitId,
     pub since_turn: u64,
+    /// What the scattered crew was doing, when the unit remembers it (it picks the row a take opens).
+    pub crew: Option<crate::army::ScatteredCrew>,
 }
 
 /// **Every source a unit stands on** ([`crate::army::MarchPhase::HoldingSource`]), in unit order.
@@ -125,6 +127,7 @@ pub fn held_sources(oob: &OrderOfBattle) -> Vec<HeldSource> {
                 source: source.clone(),
                 unit: unit.id,
                 since_turn,
+                crew: march.crew.clone(),
             })
         })
         .collect()
@@ -626,6 +629,28 @@ fn row_orders_for(
     source: &SourceRef,
     crew: Option<&crate::army::ScatteredCrew>,
 ) -> Vec<crate::labor_commands::AssignLaborOrder> {
+    row_orders_in(
+        world.get_resource::<ForageRegistry>(),
+        world.get_resource::<crate::extraction::DepositRegistry>(),
+        world.get_resource::<crate::TileImprovementRegistry>(),
+        &[to],
+        source,
+        crew,
+    )
+}
+
+/// [`row_orders_for`] over the registries themselves, so the snapshot capture (which holds them as
+/// resources, not a `World`) asks the same question the verb does. `owned_by` is the peoples whose
+/// patch counts as the taker's: the taker after the take, and also the people it is taken from
+/// before it (the take makes it the taker's).
+pub fn row_orders_in(
+    patches: Option<&ForageRegistry>,
+    deposits: Option<&crate::extraction::DepositRegistry>,
+    improvements: Option<&crate::TileImprovementRegistry>,
+    owned_by: &[FactionId],
+    source: &SourceRef,
+    crew: Option<&crate::army::ScatteredCrew>,
+) -> Vec<crate::labor_commands::AssignLaborOrder> {
     let blank = |role: &str| crate::labor_commands::AssignLaborOrder {
         role: role.to_string(),
         workers: 0,
@@ -658,20 +683,16 @@ fn row_orders_for(
     if let Some(crew) = crew {
         orders.push(at(&crew.role, crew.species.clone()));
     }
-    if let Some(improvement) = world
-        .get_resource::<crate::TileImprovementRegistry>()
-        .and_then(|registry| registry.iter().find(|found| found.tile == tile))
+    if let Some(improvement) =
+        improvements.and_then(|registry| registry.iter().find(|found| found.tile == tile))
     {
         orders.push(at("tile", Some(improvement.branch.to_string())));
     }
-    let patch = world
-        .get_resource::<ForageRegistry>()
-        .and_then(|registry| registry.patches.get(&tile));
-    if patch.is_some_and(|patch| patch.owner == Some(to)) {
+    let patch = patches.and_then(|registry| registry.patches.get(&tile));
+    if patch.is_some_and(|patch| patch.owner.is_some_and(|owner| owned_by.contains(&owner))) {
         orders.push(at("forage", None));
     }
-    let workings: Vec<(String, bool)> = world
-        .get_resource::<crate::extraction::DepositRegistry>()
+    let workings: Vec<(String, bool)> = deposits
         .map(|deposits| {
             deposits
                 .sources
@@ -696,6 +717,90 @@ fn row_orders_for(
         orders.push(at("extract", Some(material.clone())));
     }
     orders
+}
+
+/// **What kind of work a row is**, as far as a take cares: the same source can carry a forage row, a
+/// dig of one material, a tile improvement's crew of one branch, or a hunt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WorkKind {
+    Forage,
+    Hunt,
+    Extract(String),
+    Tile(String),
+}
+
+impl WorkKind {
+    /// The kind a labor row is, `None` for a band-wide role.
+    fn of_target(target: &crate::components::LaborTarget) -> Option<Self> {
+        use crate::components::LaborTarget;
+        match target {
+            LaborTarget::Forage { .. } => Some(Self::Forage),
+            LaborTarget::Hunt { .. } => Some(Self::Hunt),
+            LaborTarget::Extract { material, .. } => Some(Self::Extract(material.clone())),
+            LaborTarget::Tile { branch, .. } => Some(Self::Tile(branch.to_string())),
+            _ => None,
+        }
+    }
+
+    /// The kind an order opens: its role, with the material (a dig) or branch (a tile row) it names.
+    fn of_order(order: &crate::labor_commands::AssignLaborOrder) -> Option<Self> {
+        match order.role.as_str() {
+            "forage" => Some(Self::Forage),
+            "hunt" => Some(Self::Hunt),
+            "extract" => order.species.clone().map(Self::Extract),
+            "tile" => order.species.clone().map(Self::Tile),
+            _ => None,
+        }
+    }
+}
+
+/// One row a band holds on a source, as a take reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeldRow {
+    pub source: SourceRef,
+    pub kind: WorkKind,
+    /// Whether the row has hands on it now.
+    pub staffed: bool,
+}
+
+/// **Every source row of a band**, for [`works_what_a_take_opens`].
+pub fn held_rows(allocation: &LaborAllocation) -> Vec<HeldRow> {
+    allocation
+        .assignments
+        .iter()
+        .filter_map(|row| {
+            Some(HeldRow {
+                source: SourceRef::of_target(&row.target)?,
+                kind: WorkKind::of_target(&row.target)?,
+                staffed: row.workers > 0,
+            })
+        })
+        .collect()
+}
+
+/// **The work a take would open on `source`**: the first order [`row_orders_in`] names.
+pub fn wanted_work(orders: &[crate::labor_commands::AssignLaborOrder]) -> Option<WorkKind> {
+    orders.first().and_then(WorkKind::of_order)
+}
+
+/// **Does this band already work what a take would open?** The one answer the verb and the wire's
+/// `takeBand` both ask. Only a staffed row doing the same work counts: the same kind (and the same
+/// material for a dig, the same branch for a tile row). An empty row, or a row of another kind on
+/// the tile, does not. A hunt row on the herd counts staffed or not: a hunt by need stands with no
+/// hands and musters by itself.
+pub fn works_what_a_take_opens(
+    rows: &[HeldRow],
+    source: &SourceRef,
+    wanted: Option<&WorkKind>,
+) -> bool {
+    rows.iter().any(|row| {
+        row.source == *source
+            && match (&row.kind, wanted) {
+                (WorkKind::Hunt, _) => true,
+                (kind, Some(wanted)) => kind == wanted && row.staffed,
+                (_, None) => false,
+            }
+    })
 }
 
 /// **The band a take opens its row for**: one that already works the source keeps it (the lowest
@@ -756,7 +861,9 @@ pub fn take_source(
         let config = world.resource::<crate::resources::SimulationConfig>();
         (config.grid_size.x, config.map_topology.wrap_horizontal)
     };
-    let candidates = take_candidates(world, to, source);
+    let orders = row_orders_for(world, to, source, crew);
+    let wanted = wanted_work(&orders);
+    let candidates = take_candidates(world, to, source, wanted.as_ref());
     let working = candidates
         .iter()
         .filter(|(_, _, works)| *works)
@@ -771,7 +878,6 @@ pub fn take_source(
         taken.refusal = Some("no band of yours could take it".to_string());
         return taken;
     };
-    let orders = row_orders_for(world, to, source, crew);
     if orders.is_empty() {
         taken.refusal = Some("there is nothing there a crew could work".to_string());
         return taken;
@@ -784,7 +890,19 @@ pub fn take_source(
             ..order.clone()
         });
         for attempt in std::iter::once(order).chain(retry) {
-            match crate::labor_commands::apply_assign_labor(world, to, Some(chosen.0), attempt) {
+            let mut result = crate::labor_commands::apply_assign_labor(
+                world,
+                to,
+                Some(chosen.0),
+                attempt.clone(),
+            );
+            // A row the band's chief keeps is his: hand that ONE row over, as the player's "Crew it
+            // yourself" does, and ask again. The kind stays the chief's.
+            if result.is_err() && release_chiefs_row(world, to, chosen, &attempt) {
+                result =
+                    crate::labor_commands::apply_assign_labor(world, to, Some(chosen.0), attempt);
+            }
+            match result {
                 Ok(()) => {
                     taken.band = Some(chosen);
                     taken.opened = true;
@@ -798,11 +916,60 @@ pub fn take_source(
     taken
 }
 
-/// Every resident band of `people` as a [`pick_take_band`] candidate for `source`.
+/// **Hand the chief's listed row for this order's source to the player** (`band_order <kind> release
+/// <x> <y> | <herd>`). True when the band's chief listed it and it was released.
+fn release_chiefs_row(
+    world: &mut World,
+    people: FactionId,
+    band: BandId,
+    order: &crate::labor_commands::AssignLaborOrder,
+) -> bool {
+    use sim_runtime::{BandOrderAction, BandOrderRow};
+    let (key, row) = match (
+        order.role.as_str(),
+        order.target_x,
+        order.target_y,
+        &order.fauna_id,
+    ) {
+        ("forage", Some(x), Some(y), _) => (format!("f:{x},{y}"), BandOrderRow::Tile { x, y }),
+        ("hunt", _, _, Some(id)) => (format!("h:{id}"), BandOrderRow::Herd { id: id.clone() }),
+        ("extract", Some(x), Some(y), _) => match &order.species {
+            Some(material) => (
+                crate::keep_on_hand::dig_key(material, x, y),
+                BandOrderRow::Tile { x, y },
+            ),
+            None => return false,
+        },
+        _ => return false,
+    };
+    let kind = {
+        let mut bands = world.query::<(&BandId, &LaborAllocation)>();
+        bands
+            .iter(world)
+            .find(|(id, _)| **id == band)
+            .and_then(|(_, allocation)| allocation.order_rows.get(&key).cloned())
+    };
+    let Some(kind) = kind else {
+        return false;
+    };
+    crate::labor_commands::apply_band_order(
+        world,
+        people,
+        band.0,
+        &kind,
+        BandOrderAction::Release,
+        Some(row),
+    )
+    .is_ok()
+}
+
+/// Every resident band of `people` as a [`pick_take_band`] candidate for `source`: whether it works
+/// what the take would open ([`works_what_a_take_opens`]).
 fn take_candidates(
     world: &mut World,
     people: FactionId,
     source: &SourceRef,
+    wanted: Option<&WorkKind>,
 ) -> Vec<(BandId, UVec2, bool)> {
     let mut bands = world
         .query_filtered::<(&BandId, &PopulationCohort, &LaborAllocation), With<ResidentBand>>();
@@ -813,10 +980,7 @@ fn take_candidates(
             (
                 *id,
                 cohort.current_tile,
-                allocation
-                    .assignments
-                    .iter()
-                    .any(|row| SourceRef::of_target(&row.target).as_ref() == Some(source)),
+                works_what_a_take_opens(&held_rows(allocation), source, wanted),
             )
         })
         .collect();

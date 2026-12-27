@@ -2,7 +2,7 @@
 //! of units in id order, read straight off the [`OrderOfBattle`]. Another people's army is theirs to
 //! know, so only the viewer's own faction's units ride the frame.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use bevy::math::UVec2;
 use sim_runtime::{
@@ -49,7 +49,7 @@ pub(crate) struct OwnBand {
     /// Warriors of the band out of the fight while they heal (`WoundLedger::wounded_warriors`).
     pub wounded: u32,
     /// The sources the band holds a row on, for the default band a `take` opens its row for.
-    pub rows: BTreeSet<crate::warn_off::SourceRef>,
+    pub rows: Vec<crate::warn_soldiers::HeldRow>,
 }
 
 /// The wire word of a unit's kind.
@@ -102,10 +102,12 @@ pub(crate) struct ArmyInputs<'a> {
 }
 
 /// What the capture reads off the registries about a source a unit holds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct HeldReading {
     pub can_raze: bool,
     pub tile: Option<UVec2>,
+    /// The work a take would open there (`warn_soldiers::wanted_work`).
+    pub wanted: Option<crate::warn_soldiers::WorkKind>,
 }
 
 /// **Every walk a guard's Squads can take**: each ordered pair of distinct member bands of every
@@ -503,10 +505,19 @@ pub(crate) fn unit_states(
                     .and_then(|march| march.target.source())
                     .zip(holds.get(&unit.id).and_then(|reading| reading.tile))
                     .and_then(|((_, source), tile)| {
+                        let reading = holds.get(&unit.id);
                         crate::warn_soldiers::pick_take_band(
-                            bands
-                                .iter()
-                                .map(|(id, band)| (*id, band.at, band.rows.contains(source))),
+                            bands.iter().map(|(id, band)| {
+                                (
+                                    *id,
+                                    band.at,
+                                    crate::warn_soldiers::works_what_a_take_opens(
+                                        &band.rows,
+                                        source,
+                                        reading.and_then(|r| r.wanted.as_ref()),
+                                    ),
+                                )
+                            }),
                             tile,
                             station_plan.grid_width,
                             station_plan.wrap,

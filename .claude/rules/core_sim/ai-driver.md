@@ -444,6 +444,15 @@ sim's crew curve - struck at the walk's rot, a walk of four turns or more losing
 lands nothing at any crew. The reason reads `every pack lost on the walk to hunt herd_9 (6 hexes
 out)`. It needs no gain guard, like the other troubled rows.
 
+**A source this people has a live claim on is never the merely lowest row** (`food::has_live_claim`, in
+`sources.rs` beside `barred_by_warn_off`). A live claim is a pending `demand` dealing of ours on the source
+in `snapshot.dealings`, a `refused_demands` record with us as demander, or a `held_sources` record with us as
+holder. `row_to_empty` skips such a row in its last tier (`WHY_LOWEST_ROW`) and the next lowest row is
+considered, or none when it was the only one; the troubled kinds (overused, no useful crew, packs lost, dead
+row) are still emptied, claim or no claim. The same predicate keeps two other places off a claimed row: `Food::draw`
+leaves a claimed row at least one hand (a draw thins it, never empties it) and *make room for the build*
+never pauses a claimed patch. Without it the garrison seat gave up the patch it had just demanded.
+
 **A herd is priced off the sim's own crew-take curve, for the kit it would be hunted with, at the
 rate that lands home** (`SeatMemory::outfit_take`). At the outfitting window the ordinary curve
 (`SeatMemory::crew_take`, the kit held) is the one a held kit prices; `HuntCrewTakeQuery::assume_kit_held`
@@ -895,6 +904,9 @@ fired and what the ledger said. The rules, in `propose` order:
   flight at its **finished** bill, a herd's `rungQuotes[animal:pastoral].upkeepDemand` / `rungQuotes[animal:pen].upkeepDemand` while declared)
   must fit in the free hands plus the hands already keeping (`upkeepHands`), or the climb is not
   proposed. It is a gate, not a price: nothing about the ranking of the climbs that pass moves.
+- **upgrade the ground skips a patch another people owns** (`ForagePatchState::owner` set and not this
+  people). Such a patch may be gathered from but the sim refuses the climb ("Another people hold the
+  patch"), and the refused order would be the band's one upgrade of the turn.
 - **upgrade the ground** (`food:upgrade:<band>`) — `goals.ground_rung > wild`, the rung's gate
   knowledge known, and a worked forage patch below it with nothing declared (`build_destination_rung`
   is *"empty when no band has declared it"*; a patch of the band's own with a destination named holds

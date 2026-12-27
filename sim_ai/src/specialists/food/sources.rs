@@ -295,6 +295,31 @@ pub(crate) fn barred_by_warn_off(view: &SeatView, faction: u32, key: &SourceKey)
             .any(|held| held.against == faction && key.names(&held.source))
 }
 
+/// **Whether this people holds a live claim on `key`**: a source it has demanded of another people
+/// and is waiting on or has had refused, or one its soldiers hold. The `WarnOff` specialist opens
+/// each of these and the sim ends the claimant's own row on it only when the claim is spent, so the
+/// food rules never pick such a row as the merely lowest one to empty: dropping it would hand the
+/// source back the turn after it was won. A live claim is any of: a pending `demand` dealing sent by
+/// `faction` on the source (`snapshot.dealings`), a `refused_demands` record with `faction` as
+/// demander, or a `held_sources` record with `faction` as holder.
+pub(crate) fn has_live_claim(view: &SeatView, faction: u32, key: &SourceKey) -> bool {
+    let snapshot = &view.snapshot;
+    snapshot.dealings.iter().any(|dealing| {
+        dealing.kind == crate::specialists::dealings::KIND_DEMAND
+            && dealing.sender_faction == faction
+            && key.names(&dealing.source)
+    }) || snapshot
+        .warn_off
+        .refused_demands
+        .iter()
+        .any(|refusal| refusal.demander == faction && key.names(&refusal.source))
+        || snapshot
+            .warn_off
+            .held_sources
+            .iter()
+            .any(|held| held.holder == faction && key.names(&held.source))
+}
+
 /// **Whether `key` is closed to `band`** — the one question every place that picks a source asks:
 /// another band of its own people works it ([`worked_by_another_own_band`]), or the seat promised to
 /// leave it or soldiers hold it against the seat ([`barred_by_warn_off`]).

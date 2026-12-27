@@ -166,3 +166,6 @@ pub fn mentions_key(value: &Value, key: &str) -> bool {
 
 /// The shared body of the two war playtests (#968) - see its own docs.
 pub mod war_playtest;
+
+/// The three-people warn-off playtest's real-sockets harness (#844) - see its own docs.
+pub mod warn_off_play;

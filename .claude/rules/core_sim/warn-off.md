@@ -161,8 +161,15 @@ share one gate, `warn_soldiers::scatter_reason`, and it is re-checked on arrival
   another people than the scattered one works it (`deposits_worked_by_others`; the capture's `canRaze` reads
   the same). Take (`take_source`) makes everything built the sender's people's at
   the rung and progress it stands, then the named band (default `pick_take_band`: a band of theirs already
-  working the source, lowest id, else the one whose camp is nearest, ties to the lowest `BandId`) opens an
-  ordinary player row and is restaffed. The row is what the scattered crew was doing (`UnitMarch.crew`, the
+  working it, lowest id, else the one whose camp is nearest, ties to the lowest `BandId`) opens an
+  ordinary player row and is restaffed. **"Already works it" is one predicate**
+  (`warn_soldiers::works_what_a_take_opens`, asked by the verb and by the wire's `takeBand` alike): the
+  band holds a STAFFED row (workers above zero) doing the work the take would open, the first order of
+  `row_orders_in`: the same kind and, for a dig, the same material, for a tile row, the same branch. An empty
+  row, or a row of another kind on the tile, does not count and the take opens the player row; a hunt row on
+  the taken herd counts staffed or not (a hunt by need stands with no hands and musters by itself). When the
+  band's chief keeps the row the take opens (it is listed under his order, `order_rows`), the take hands over
+  that ONE row as `band_order <kind> release <x> <y> | <herd>` does and asks again; the order stays his. The row is what the scattered crew was doing (`UnitMarch.crew`, the
   ended row with the most hands, kept across a field fight's resume, cleared on retarget, saved); with
   nothing remembered, what is built (improvement, owned patch, raised deposit), then a wild patch, then a
   deposit. A never-renewing dig is retried at `NEVER_RENEWING_DIG_CREW`. When the take transfers but opens
@@ -170,7 +177,7 @@ share one gate, `warn_soldiers::scatter_reason`, and it is re-checked on arrival
   Feed: `source_razed`, `source_taken`.
 - **Wire.** `UnitState` appends `targetSource` (`WarnSourceState`), `targetSourceFaction` +
   `hasTargetSourceFaction`, `canRaze` (something of the scattered people's is built there), `canTake`
-  (the unit holds) and `takeBand` (the band `take` defaults to, `pick_take_band`; 0 = none). Sighted armies publish status `holding` and
+  (the unit holds) and `takeBand` (the band `take` defaults to, `pick_take_band` over the one predicate above; 0 = none). Sighted armies publish status `holding` and
   never the target. `WarnOffSection.heldSources` is above.
 
 ## Config levers
