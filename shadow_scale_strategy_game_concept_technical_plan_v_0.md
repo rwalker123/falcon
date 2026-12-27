@@ -188,7 +188,7 @@ One victory is **balanced** and one is **shared**; the rest reward a specialist.
 - Cultural (specialist): your Influence wins over the other peoples. Influence carried over your ties to a people pushes against that people's own Heritage; a deeply rooted people is hard to win over.
 - Diplomatic (shared): a league of peoples, joined by choice. Members trade freely, never fight each other and come to each other's defence; the member the others trust most leads. A league of at least three wins when, leaving out its biggest member, it holds two-thirds of everyone else in the world, at peace within itself, for N turns. Every member wins, ranked by what it did for the league. Outsiders can join, break it up, or form a rival league. Influence is what inviting a people spends.
 - Dominion (specialist): power over other peoples, beaten or giving in because they know they would lose. Two-thirds of the world's people who did not start as yours answer to you, as conquered bands or as subject peoples (a people that answers to another and still runs itself), and half of the world's claimed land is yours or your subjects', for N turns.
-- Economic (specialist): sustain a dominant share of global trade throughput and reserve currency influence while meeting stability and emissions/impact limits. (Enabled midgame+.)
+- Economic (specialist): the biggest economy and the richest people, measured by GDP, the value of everything a people makes in a turn. Win by holding a GDP larger than the next two peoples' combined, and a GDP per person at least twice the average for the rest of the world, for N turns. GDP needs prices, so it appears, and this victory opens, when money does.
 - Scientific/Ascension (specialist): resolve a defined set of late-tier Great Discoveries and complete an Ascension Project (advanced power megaproject). Survive resulting crisis pressure for N turns. (Enabled mid/late.)
 - Peopling the world (specialist): master the harshest land in the world (glacier, tundra, high mountains, desert). Hold a set share of all the world's harsh land as heartland or held land, with a city or a Horde behind it, and more than any other people, for N turns; some of it must be harsh land other than the map's most common kind. The city may live on food carried in; keeping that supply open is the challenge.
 - Stewardship: meet ecological recovery targets across biomes (pollution drawdown, biodiversity/chemistry harmony) while achieving minimum development thresholds.
@@ -196,7 +196,7 @@ One victory is **balanced** and one is **shared**; the rest reward a specialist.
 
 A victory measures a people against the others — a share of the world, or one people against another — never a capped score, which every people could fill.
 
-Which victories a default scenario enables is open. Economic and Ascension unlock when mid/late capability milestones are reached or if the chosen scenario pre-enables them.
+Which victories a default scenario enables is open. Economic unlocks with money, and Ascension when mid/late capability milestones are reached, or if the chosen scenario pre-enables them.
 
 Loss states include extinction, collapse below recoverable thresholds (population, food/energy), or federations failing critical cohesion votes during crises.
 

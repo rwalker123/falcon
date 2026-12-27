@@ -96,7 +96,7 @@ How each forms, how big it is, how it moves and what it gives are open, in those
 | **Cultural** | specialist | one people's Influence winning over another's Heritage (below) |
 | **Diplomatic** | shared | a league of peoples, joined by choice, that holds most of the world; every member wins, ranked by what it did for the league (below) |
 | **Dominion** | specialist | power over other peoples: most of the world's other people, and half its claimed land, answer to you |
-| **Economic** | specialist | a dominant share of trade (the manual's existing entry) |
+| **Economic** | specialist | GDP: the biggest economy, and the richest for each person in it (below) |
 | **Scientific** | specialist | late Great Discoveries and an Ascension project (the manual's Ascension) |
 | **Peopling the world** | specialist | holding a set share of the world's harsh land as heartland or held land |
 | **Legacy** | balanced | being the most well-rounded: the weakest of culture, diplomacy, military, trade and knowledge |
@@ -175,6 +175,29 @@ Merging into one confederation, the earlier idea, gave a rival no reason to say 
 - **An attack on one member puts its whole league at war**, with the attacker and the attacker's
   league. That is what makes joining a decision: a member takes on every other member's enemies.
 
+### The Economic victory is measured in GDP
+
+A people's **GDP** is the value of everything it makes in a turn (#1198). A share of trade, the earlier
+measure, would miss a people whose economy is mostly its own making and use, as the United States'
+is.
+
+- **It is won by holding both of these for a number of turns** (#1171); the numbers are opening
+  guesses:
+  - **Biggest economy:** its GDP is more than the next two peoples' combined.
+  - **Richest people:** its GDP per person is at least twice the average for the rest of the world.
+    So size alone does not win, and conquest is a poor shortcut: taking in a poorer people lowers the
+    average until they are built up.
+- **GDP is counted by production, as value added.** Each step counts only what it adds, so hide made
+  into leather and then boots is not counted three times, and the player can see which work it comes
+  from.
+- **Goods are valued at market prices**, set by supply and demand. The work a thing takes by hand
+  cannot be the measure, because some things cannot be made by hand. A pile nobody wants drives its
+  own price down, so stockpiling adds little.
+- **Peoples are compared at one shared set of world prices**, so minting more coins raises nobody's
+  GDP.
+- **It waits for money** (#857), which gives goods their prices. A people sees its GDP from the day it
+  starts using money, and the victory opens then. Money and banking are a design of their own.
+
 ### The Cultural victory is a contest, not a race
 
 A people's Influence pushes against another people's Heritage. It wins culturally when its Influence
@@ -227,6 +250,9 @@ use.
   league, become one people's share of the world; what the military area reads now that Dominion counts people and land; whether
   Peopling the world counts as an area; and whether the most well-rounded people takes a game that
   reaches a final turn with no winner.
+- **The Economic victory's terms** (#1171, #1198, #857): the turns; how the shared world prices are worked
+  out; what work that is never sold adds, such as roads and soldiers; whether other peoples trading in
+  your coin counts towards the win; and everything about money and banking.
 - **Dominion's terms** (#1170): the turns; how people who did not start as yours are told apart once
   bands merge and split; and whether bands that came over by choice count.
 - **Subject peoples** (#1178): what they owe, why they give in, and when they break away.
@@ -251,7 +277,7 @@ The scores and ladders are filed under #831, the victories under #226.
    roaming tribe (#1177), the Horde (#1175) and the roaming nation (#1176).
 5. **Victory list rework** — retire Hegemony; the shared win detection and the relative measures
    (#228), then a slice per victory: Dominion (#1170,
-   on subject peoples, #1178), Economic (#1171), Scientific (#1172),
+   on subject peoples, #1178), Economic (#1171, on GDP, #1198, and money, #857), Scientific (#1172),
    Peopling the world (#1173) and, once the others have measures, Legacy (#1169).
 6. **The Cultural contest** — Influence over a people read off ties, against that people's Heritage
    (#234, rescoped).

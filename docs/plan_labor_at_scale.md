@@ -627,7 +627,7 @@ list every band. It is the same panel, rows and work strip, rolled up:
   Labour is taxed too: that is the national works handed to members. Issue #853 builds it.
 - **What will raise what tax collects** are each their own design, filed: trade with other peoples
   (#854), arming the defenders a battle calls up (#855), officials who stretch the leader's reach
-  (#856), and whether money ever replaces tax in kind (#857).
+  (#856), and money, which enters the game later and may replace tax in kind (#857).
 - **Aid between members:** Auto by default — the nation sends from its stores to members whose own
   food falls short. The one setting is a **help-first order** for when there is not enough for all.
 - **The leader's reach is on the page** (*Queen Asha runs 4 of 5 members well*). Past it, orders are
