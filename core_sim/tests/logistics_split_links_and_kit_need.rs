@@ -12,8 +12,9 @@ use bevy::prelude::*;
 
 use core_sim::{
     balance_supply_networks, build_test_app, recapture_snapshot_in_place, run_turn,
-    split_band_from_parent, BandEquipment, BandId, FactionId, LaborAllocation, LaborTarget,
-    PopulationCohort, ResidentBand, Scalar, SettleConfig, SnapshotHistory, ViewerFaction,
+    split_band_from_parent, BandBench, BandEquipment, BandId, FactionId, LaborAllocation,
+    LaborTarget, PopulationCohort, ResidentBand, Scalar, SettleConfig, SnapshotHistory,
+    ViewerFaction,
 };
 use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
 
@@ -329,4 +330,77 @@ fn a_leaderless_bands_kit_short_is_what_its_work_would_use_not_what_is_seated() 
         "the want ({want}) is more than the crews seated now ({seated})"
     );
     assert_ne!(parent_id, child_id);
+}
+
+/// **A UNIT THE BENCH FINISHED THIS TURN IS NEITHER STOCK NOR COMING YET.** `advance_crafting` parks
+/// it on `BandBench::finished` and `deliver_bench_output` stocks it at the top of the next turn, and the
+/// capture falls in between: its order is retired (nothing is `coming`) and the shelf does not hold it.
+/// The frame read "short 3" for a band whose three spears were made, and a fill answered it.
+#[test]
+fn a_unit_finished_this_turn_and_parked_still_covers_the_short() {
+    let mut app = build_test_app();
+    let (_, child_id) = stillwater(&mut app);
+    let child = entity_of(&mut app, child_id);
+    let want = core_sim::staffing::band_work_kit_need(&app.world, child)
+        .expect("the splinter has a plan")
+        .item_units
+        .get(SPEARS)
+        .copied()
+        .unwrap_or(0);
+    assert!(want > 0, "**LIVENESS**: the plan wants spears");
+    let row = |app: &mut App| {
+        published(app, child_id, |row| {
+            row.storeRows().and_then(|rows| {
+                rows.iter()
+                    .find(|store| store.good() == Some(SPEARS))
+                    .map(|store| (store.stock(), store.short(), store.shortBeforeBench()))
+            })
+        })
+        .expect("the sheet has a spears row")
+    };
+    // The frame before anything is made: the whole want is short.
+    assert_eq!(row(&mut app), (0.0, want, want));
+
+    // The finishing turn: the order is retired, the units are parked, the shelf is still empty.
+    let tier = {
+        let equipment = app
+            .world
+            .resource::<core_sim::EquipmentConfigHandle>()
+            .get();
+        equipment
+            .item(SPEARS)
+            .expect("spears are on the roster")
+            .default_tier()
+            .id
+            .clone()
+    };
+    if app.world.get::<BandBench>(child).is_none() {
+        app.world.entity_mut(child).insert(BandBench::default());
+    }
+    app.world
+        .get_mut::<BandBench>(child)
+        .expect("the splinter has a bench")
+        .finished
+        .push(core_sim::FinishedBatch {
+            item: SPEARS.to_string(),
+            count: want,
+            tier,
+            grade: None,
+        });
+    let (stock, short, before_bench) = row(&mut app);
+    assert_eq!(stock, 0.0, "the stock shown is the real stock");
+    assert_eq!(short, 0, "the parked units cover the short");
+    assert_eq!(before_bench, 0, "and the short before the bench");
+
+    // **LIVENESS**: a fill on that frame is refused, not sized to the whole want.
+    let filled = core_sim::logistics_commands::apply_supply_fill(
+        &mut app.world,
+        PLAYER,
+        child_id,
+        Some(SPEARS),
+    );
+    assert!(
+        matches!(filled, Err(_) | Ok(0)),
+        "a fill on the finishing frame is refused or sized 0: {filled:?}"
+    );
 }

@@ -451,6 +451,17 @@ fn a_neighbours_spares_cut_the_order_to_what_is_in_flight() {
             .expect("allocation");
         allocation.goals.insert(SPEARS.to_string(), GIVERS_GOAL);
     }
+    // The asker is short again (its need is the committed lack alone, and by now its own bench and the
+    // first delivery have covered it): the spares it is sent are what the liveness below reads.
+    {
+        let config = EquipmentConfig::builtin();
+        let mut wear = app
+            .world
+            .get_mut::<BandEquipment>(all[&ASKER])
+            .expect("a ledger");
+        let held = wear.live_units(SPEARS, &config);
+        wear.take_units(SPEARS, held);
+    }
     let in_flight = {
         let mut bench = app.world.get_mut::<BandBench>(all[&ASKER]).expect("bench");
         let order = bench

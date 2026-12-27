@@ -478,6 +478,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
                     workers_per_unit: f32,
                     breaking: f32,
                     coming: f32,
+                    parked: f32,
                     committed: f32,
                     build_hands: f32,
                     army: f32,
@@ -495,6 +496,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
                 needed_now,
                 breaking,
                 coming,
+                parked,
                 safety_turns: safety,
                 has_leader: *has_leader,
                 goal_units: goal.map(|g| g.0),
@@ -530,6 +532,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
         0.0,
         0.0,
         0.0,
+        0.0,
         (demand, income - demand),
     );
     // Fodder.
@@ -557,6 +560,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
             0.0,
             cfg.safety_turns.fodder,
             1.0,
+            0.0,
             0.0,
             0.0,
             0.0,
@@ -641,6 +645,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
             1.0,
             0.0,
             0.0,
+            0.0,
             committed_of(&material),
             0.0,
             0.0,
@@ -672,12 +677,19 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
         let made_units = made.get(&item).copied().unwrap_or(0.0);
         let breaking =
             wear.breaking_within(&item, wear_rate, cfg.look_ahead_turns, cfgs.equipment) as f32;
+        // The units parked on the bench (finished, stocked at the top of next turn) are in neither the
+        // stock nor `coming`. The ones agreed for other bands are theirs and come first off the parked
+        // units, so the asked units `coming_units` nets are only those the parked ones leave.
+        let parked = crate::craft_suggestions::parked_units(*bench, &item);
+        let asked_of_it = for_others.get(&item).copied().unwrap_or(0.0);
+        let neighbour_owed = output.neighbour_owed.get(&item).copied().unwrap_or(0.0);
+        let parked_for_others = parked.min((asked_of_it - neighbour_owed).max(0.0));
         let coming = coming_units(
             output.own_per_turn.get(&item).copied().unwrap_or(0.0),
             cfg.look_ahead_turns,
             output.own_owed.get(&item).copied().unwrap_or(0.0),
-            output.neighbour_owed.get(&item).copied().unwrap_or(0.0),
-            for_others.get(&item).copied().unwrap_or(0.0),
+            neighbour_owed,
+            asked_of_it - parked_for_others,
         );
         let planned = hands.get(&item).copied().unwrap_or(0.0);
         // A leader band's shortfall reads the whole plan; a leaderless band's only what it is really
@@ -711,6 +723,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
             def.workers_per_unit as f32,
             breaking,
             coming,
+            parked - parked_for_others,
             0.0,
             build_hands,
             army_hands.get(&item).copied().unwrap_or(0.0),
@@ -2009,6 +2022,7 @@ mod tests {
             needed_now: 0.0,
             breaking: 0.0,
             coming: 0.0,
+            parked: 0.0,
             safety_turns: 2.0,
             has_leader: leader,
             goal_units: leader.then_some(50.0),
@@ -2231,6 +2245,7 @@ mod tests {
             needed_now: hands,
             breaking: 0.0,
             coming: 0.0,
+            parked: 0.0,
             safety_turns: 0.0,
             has_leader: leader,
             goal_units: leader.then_some(0.0),
@@ -2394,6 +2409,7 @@ mod tests {
             needed_now: hands,
             breaking: 0.0,
             coming: 0.0,
+            parked: 0.0,
             safety_turns: 0.0,
             has_leader: leader,
             goal_units: leader.then_some(goal),

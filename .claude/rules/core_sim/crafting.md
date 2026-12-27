@@ -1345,8 +1345,8 @@ those zeros as the zeros they are.
   build_material_suggestions`, merged by `merge_build_material_suggestions` into the one ranking).
   The declared builds are walked in declaration order against the store: each build's **remaining** pile
   (`systems::remaining_build_materials`: pile x the share of its climb still owed, off the same legs
-  the settlement draws - a pen 64% built owes 36% of its hurdles; a road or tile improvement is quoted
-  its whole pile) is added to a running need, and the part the stock does not cover is that entry's
+  the settlement draws - a pen 64% built owes 36% of its hurdles, and a half-laid road or half-built
+  tile improvement owes the rest of its pile; a source gone from its registry is quoted its whole pile) is added to a running need, and the part the stock does not cover is that entry's
   shortfall. Every line is a `build` source carrying the build's source, so the job can be named. The suggestion is emitted only when a recipe makes
   the material; `count` is whole passes of that recipe covering the shortfall, less what the bench's
   queue owes; a holding under `MATERIAL_DUST_UNITS` is nothing. Its words are the sim's:

@@ -3420,12 +3420,12 @@ pub fn opening_priority(purpose: crate::components::ChiefOrderPurpose) -> Source
 /// **THE ONE FUNCTION THAT SIZES THE CHIEF'S GEAR ORDERS** - the labor pass and [`queue_chief_gear`]
 /// both call it. For every item a known recipe makes:
 ///
-/// - `need = max(committed lack, hands - live)`: people going without are need, whoever they are; then
+/// - `need = committed lack`: people going without are need, whoever they are; then
 ///   capped at `goal - live` when the band has an EXPLICIT stored goal, then less the spares
 ///   neighbours would give;
 /// - `neighbour = units neighbours asked of this bench, less max(0, live - keep)` (the same `keep` the
 ///   delivery gives down to, so a made item is neither undelivered nor re-made);
-/// - `spare = max(0, kit goal - live)`, only when this item's need and neighbour are 0, no item on this
+/// - `spare = max(0, max(kit goal, brief hands) - live)`, only when this item's need and neighbour are 0, no item on this
 ///   bench has a neighbour's order, one item can be drawn from stock now, and the band has idle hands
 ///   or the Spare order already stands.
 pub fn chief_gear_sizings(
@@ -3442,8 +3442,7 @@ pub fn chief_gear_sizings(
         .map(|item| {
             let live = facts.live.get(item).copied().unwrap_or(NOBODY);
             let lack = lacks.get(item.as_str()).copied().unwrap_or(NOBODY);
-            let hands = brief.hands.get(item).copied().unwrap_or(NOBODY);
-            let mut need = lack.max(hands.saturating_sub(live));
+            let mut need = lack;
             if let Some(goal) = facts.goals.get(item) {
                 need = need.min(goal.saturating_sub(live));
             }
@@ -3474,12 +3473,9 @@ pub fn chief_gear_sizings(
             }
         });
         if facts.drawable.contains(item) && (facts.idle_hands || standing) {
-            sizing.spare = brief
-                .kit_goals
-                .get(item)
-                .copied()
-                .unwrap_or(NOBODY)
-                .saturating_sub(live);
+            let goal = brief.kit_goals.get(item).copied().unwrap_or(NOBODY);
+            let hands = brief.hands.get(item).copied().unwrap_or(NOBODY);
+            sizing.spare = goal.max(hands).saturating_sub(live);
         }
     }
     sizings
@@ -5373,36 +5369,43 @@ mod tests {
             }
         }
 
-        /// People going without are need, whoever they are: the hands the brief names beyond the live
-        /// units, even when no listed job lacks them.
+        /// Need is the committed lack alone: the hands the brief names beyond the live units are
+        /// spare kit, not need. Spares a neighbour holds are netted off the need.
         #[test]
-        fn people_going_without_are_need_and_spares_are_netted() {
+        fn need_is_the_committed_lack_and_spares_are_netted() {
             let mut f = facts(2);
             f.brief.hands.insert(ITEM.to_string(), 6);
-            assert_eq!(sized(0, &f, &BandBench::default()).need, 4);
+            let people_without = sized(0, &f, &BandBench::default());
+            assert_eq!(
+                (people_without.need, people_without.spare),
+                (0, 4),
+                "hands beyond the live units are a spare, never a need"
+            );
+            assert_eq!(sized(4, &f, &BandBench::default()).need, 4);
             f.brief.spares.insert(ITEM.to_string(), 3);
             assert_eq!(
-                sized(0, &f, &BandBench::default()).need,
+                sized(4, &f, &BandBench::default()).need,
                 1,
                 "less the spares"
             );
             f.brief.spares.insert(ITEM.to_string(), 4);
             assert_eq!(
-                sized(0, &f, &BandBench::default()).units(),
+                sized(4, &f, &BandBench::default()).need,
                 0,
-                "a neighbour covering the need leaves the bench nothing to queue"
+                "a neighbour covering the need leaves the bench no need to queue"
             );
         }
 
-        /// An explicit goal below the hands stops the bench there; a default goal does not cap.
+        /// An explicit goal below the lack stops the bench there; a default goal does not cap.
         #[test]
         fn an_explicit_goal_caps_the_need() {
             let mut f = facts(2);
             f.brief.hands.insert(ITEM.to_string(), 8);
+            assert_eq!(sized(6, &f, &BandBench::default()).need, 6, "no cap");
             f.goals.insert(ITEM.to_string(), 5);
-            assert_eq!(sized(0, &f, &BandBench::default()).need, 3);
+            assert_eq!(sized(6, &f, &BandBench::default()).need, 3);
             f.goals.insert(ITEM.to_string(), 2);
-            assert_eq!(sized(0, &f, &BandBench::default()).units(), 0);
+            assert_eq!(sized(6, &f, &BandBench::default()).need, 0);
         }
 
         /// A neighbour's request is made to the units above what this band keeps.
@@ -5478,7 +5481,7 @@ mod tests {
             let mut f = facts(6);
             f.brief.kit_goals.insert(ITEM.to_string(), 8);
             let mut bench = BandBench::default();
-            let lacks = BTreeMap::new();
+            let mut lacks: BTreeMap<Arc<str>, u32> = BTreeMap::new();
             assert!(queue_chief_gear_orders(
                 &mut bench,
                 &recipes,
@@ -5494,7 +5497,7 @@ mod tests {
             );
             assert!(order.is_spare_hands_only());
             // A need arrives.
-            f.brief.hands.insert(ITEM.to_string(), 9);
+            lacks.insert(Arc::from(ITEM), 3);
             assert!(queue_chief_gear_orders(
                 &mut bench,
                 &recipes,
@@ -5511,10 +5514,10 @@ mod tests {
             assert!(!order.is_spare_hands_only());
             // The player raised a Spare order: it stays where they put it when the purpose flips.
             let mut bench = BandBench::default();
-            f.brief.hands.clear();
+            lacks.clear();
             queue_chief_gear_orders(&mut bench, &recipes, &gear(), &lacks, &f, true);
             bench.orders[0].priority = SourcePriority::High;
-            f.brief.hands.insert(ITEM.to_string(), 9);
+            lacks.insert(Arc::from(ITEM), 3);
             queue_chief_gear_orders(&mut bench, &recipes, &gear(), &lacks, &f, true);
             assert_eq!(bench.orders[0].priority, SourcePriority::High);
         }

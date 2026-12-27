@@ -6430,10 +6430,6 @@ table FactionPolicyState {
   acceptOwnGifts:bool = true;
   // The viewer's per-people overrides of `hospitality`, in the other people's id order. Appended.
   hospitalityOverrides:[HospitalityOverrideState];
-  // RETIRED (#1079): whether a people's leaderless bands answer a chief's ask is now a fact of who drives
-  // the people (an AI people yes, a human people no), not a setting. The slot is kept (`deprecated`) so
-  // every later field keeps its id; nothing writes or reads it.
-  answerForMe:bool = false (deprecated);
 }
 
 // A faction's NAME - what its people call themselves. WORLD-VISIBLE: every faction's row rides every

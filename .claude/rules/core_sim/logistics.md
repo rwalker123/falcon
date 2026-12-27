@@ -34,7 +34,13 @@ moves goods.
   tribe-row order stay the band's own. `net` (row display, runout) keeps the per-turn rate over every
   order. The shortfall, the stores row's forecast and `want_stock` read `coming`; `giveable` and the
   chief's sizing read stock and `breaking` only.
-- **`short_before_bench`** (`shortfall_before_bench`): for a kit `ceil(needed_now - (stock - breaking))`
+- **Finished kit waiting on the bench is not short** (`GoodInputs.parked`, from `craft_suggestions::parked_units`):
+  a finished unit sits on `BandBench::finished` until `deliver_bench_output` stocks it at the top of the next turn,
+  so the published frame holds it in neither the stock nor `coming`. The shortfall, `short_before_bench` and the
+  forecast count it as stock, less the units agreed for other bands (which come off the parked units first); the
+  stock shown stays the real stock. A material has no such gap: its output goes straight into the store. Pinned by
+  `core_sim/tests/logistics_split_links_and_kit_need.rs::a_unit_finished_this_turn_and_parked_still_covers_the_short`.
+- **`short_before_bench`** (`shortfall_before_bench`): for a kit `ceil(needed_now - (stock - breaking + parked))`
   with the same whole-unit tolerance as `short`, floored at `short`; for any other good equal to `short`
   (a material's bench output is netted through `committed`). Always `>= short`.
 - Urgency: Hungry (food runout <= `starving_turns`, or stock under a turn's use), Slipping, Routine.
@@ -47,7 +53,9 @@ moves goods.
   of everything already queued out, `queued_pack_load`) through `pack_fit`, the arithmetic `Plan::plan` also uses. A move that
   fits no more answers `Band N can carry no more this turn.`; a fill nets `coming` off `short` first and refuses when the need
   is already on its way.
-- Asks are ordered Hungry first, then people going without, then urgency, runout, camp position, band id (a band number never decides who is served: two camps swapping numbers serve alike).
+- Asks are ordered Hungry first, then by purpose tier (`purpose_tiers`, "Committed inputs and purposes" below),
+  then people going without, then urgency, runout, camp position, band id (a band number never decides who is
+  served: two camps swapping numbers serve alike).
 - `band_goods` (`logistics_pass.rs`) is the one function the pass AND the snapshot's `storeRows` read:
   food use is the forward demand (`snapshot::population::band_food_rates`), fodder use is
   `max(need, drain)`, material use is `material_draw`, kit use is wear / starting durability. A kit's
@@ -131,6 +139,12 @@ moves goods.
   own order for the item is worked by the normal rules and published `forBands`.
 - Delivery: `fill_ask` lets the maker give an item it was making for the asker down to `keep` for those units,
   ignoring its own spare goal (`Plan.making`).
+- **A chief's gear need is the committed lack alone** (`chief_gear_sizings`): the lack his jobs have, less the spares
+  neighbours would give, capped at an explicit goal. Hands the unlimited-shelf plan would like to equip beyond that
+  lack are `spare` (`max(kit goal, brief hands) - live`), made only when nothing is needed or asked for. Counted as
+  need, they put orders on the bench for crews the deal never seats (sleds for wood sites with nobody on them), and
+  those orders move hands between rows until the band is over-committed and the settle trim takes the levy's guards.
+  Pinned over 20 turns by `core_sim/tests/war.rs::a_camp_battle_at_home_leaves_the_guards_row_at_its_want`.
 - Maker side: a chief's bench sizes a Neighbour order from the request (`chief_gear_sizings`); a leaderless bench
   gets a `SupplySource::Asked` line (ranked by the request's purpose and people, after its own at the same rank), so
   Make next shows it and, for an AI people's bench, auto-craft queues it at Low (spare-hands-only). A line's `filled` is what the band holds
@@ -174,8 +188,8 @@ carries the snoozes, queued moves and the open asks (`SAVE_FORMAT_VERSION` 125).
 
 ## Wire
 
-`PopulationCohortState.storeRows` / `openAsks` (own bands only). `FactionPolicyState.answerForMe` and the
-`supply_answer_for_me` verb (command field 113, reserved) are retired.
+`PopulationCohortState.storeRows` / `openAsks` (own bands only). The `supply_answer_for_me`
+verb is retired (command field 113 is reserved).
 Appended by #1079: `StoreRowState.committed`, `making`, `makerBand`, `coming`, `leaving` (that order), `BenchOrder.purpose` and
 `forBands` (`BenchOrderFor { bandId, units }`), and `CraftSuggestionSource.askedBand` with kind word `asked`.
 `StoreRowState.shortBeforeBench` is appended after `leaving` (the units short if the band's own bench made

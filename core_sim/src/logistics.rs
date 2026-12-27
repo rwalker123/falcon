@@ -159,6 +159,12 @@ pub struct GoodInputs {
     /// and what an agreed request takes off another order). [`Self::net`] stays the per-turn rate for
     /// the row and the runout; the forecast and the shortfall read this. `0` for any other good.
     pub coming: f32,
+    /// **UNITS THE BENCH HAS FINISHED AND PARKED, NOT YET STOCKED** (a kit): `advance_crafting` parks a
+    /// finished unit on [`crate::components::BandBench::finished`] and `deliver_bench_output` stocks it
+    /// at the top of the next turn, so the turn's frame holds it in neither [`Self::stock`] nor
+    /// [`Self::coming`]. Counted as stock in the shortfall and the short before the bench, never shown as
+    /// stock, and without the units agreed for other bands. `0` for any other good.
+    pub parked: f32,
     /// The safety buffer for this good, in turns of use.
     pub safety_turns: f32,
     /// Whether the band has a chief or an elders' council. Only a leader band has a goal and asks.
@@ -263,7 +269,7 @@ pub fn runout_turns(stock: f32, net: f32) -> Option<f32> {
 /// owes it, not the per-turn output run on for the whole look-ahead.
 fn look_stock(inputs: &GoodInputs, net: f32, cfg: &LogisticsConfig) -> f32 {
     if inputs.is_kit() {
-        inputs.stock - inputs.breaking + inputs.coming
+        inputs.stock - inputs.breaking + inputs.parked + inputs.coming
     } else {
         raw_forecast(inputs.stock, net, cfg.look_ahead_turns)
     }
@@ -298,12 +304,13 @@ pub fn shortfall(inputs: &GoodInputs, cfg: &LogisticsConfig) -> u32 {
 }
 
 /// **WHAT A BAND WOULD BE SHORT OF IF ITS OWN BENCH MADE NOTHING**, in whole units. A kit reads the
-/// stock less what breaks against the hands it will go without; any other good is `short`.
+/// stock (the parked units included) less what breaks against the hands it will go without; any other good is `short`.
 pub fn shortfall_before_bench(inputs: &GoodInputs, short: u32) -> u32 {
     if !inputs.is_kit() {
         return short;
     }
-    let before = inputs.needed_now - (inputs.stock - inputs.breaking) - WHOLE_UNIT_TOLERANCE;
+    let before =
+        inputs.needed_now - (inputs.stock - inputs.breaking + inputs.parked) - WHOLE_UNIT_TOLERANCE;
     if before <= 0.0 {
         return short;
     }
@@ -534,8 +541,9 @@ pub struct Ask {
 }
 
 /// **WHO IS SERVED FIRST** (`docs/plan_logistics.md` §3.5): the survival floor (hungry first), then
-/// the people going without (most first), then urgency, then run-out (fewest turns first), then band
-/// id and good for a stable tie. The ask list is sorted by this and walked in order.
+/// the purpose tier (`LogisticsConfig::purpose_tiers`, smaller first), then the people going without
+/// (most first), then urgency, then run-out (fewest turns first), then the asker's camp position, then
+/// band id and good for a stable tie. The ask list is sorted by this and walked in order.
 pub fn priority_order(a: &Ask, b: &Ask, tiers: &PurposeTiers) -> std::cmp::Ordering {
     let hungry = |ask: &Ask| ask.urgency != Urgency::Hungry;
     let runout = |ask: &Ask| ask.runout.unwrap_or(f32::INFINITY);
@@ -704,6 +712,7 @@ mod tests {
             needed_now: 0.0,
             breaking: 0.0,
             coming: 0.0,
+            parked: 0.0,
             safety_turns: 2.0,
             has_leader: leader,
             goal_units: leader.then_some(0.0),
@@ -787,6 +796,7 @@ mod tests {
             needed_now: hands,
             breaking: (wear * cfg().look_ahead_turns as f32).floor(),
             coming: 0.0,
+            parked: 0.0,
             safety_turns: 0.0,
             has_leader: false,
             goal_units: None,
@@ -799,6 +809,29 @@ mod tests {
             army_hands: 0.0,
             asked_use: wear,
             asked_net: -wear,
+        }
+    }
+
+    /// Units the bench finished and parked count against the short, with and without the bench's own
+    /// coming units, and for a band with a leader as for one without.
+    #[test]
+    fn parked_units_cover_the_short_and_the_short_before_the_bench() {
+        for leader in [false, true] {
+            let mut spears = kit(0.0, 3.0, 0.0);
+            spears.has_leader = leader;
+            let figures = forecast_good(spears.clone(), &cfg());
+            assert_eq!((figures.short, figures.short_before_bench), (3, 3));
+            spears.parked = 3.0;
+            let figures = forecast_good(spears, &cfg());
+            assert_eq!(
+                (
+                    figures.short,
+                    figures.short_before_bench,
+                    figures.inputs.stock
+                ),
+                (0, 0, 0.0),
+                "leader {leader}: parked covers both, the stock stays the real stock"
+            );
         }
     }
 
@@ -961,6 +994,7 @@ mod tests {
             needed_now: 0.0,
             breaking: 0.0,
             coming: 0.0,
+            parked: 0.0,
             safety_turns: 1.0,
             has_leader: leader,
             goal_units: leader.then_some(0.0),
