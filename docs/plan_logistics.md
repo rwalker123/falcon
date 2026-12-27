@@ -338,7 +338,8 @@ wear-in and lanes. #601 already refuses to fix roads on their own so that the co
 to "can you cross this hex, and how long does it take"; logistics building its own pathing for
 lanes would be a third answer. The order, on the existing issues:
 
-1. **#660** (terrain-cost pathfinding, already a recommendation issue) is the design step.
+1. **#660** is the design step: `docs/plan_terrain_movement.md`, which answers the contract below line
+   by line.
 2. **#282** (movement through impassable terrain) owns the traversability rule; **#1059** builds
    the step cost and the one path search; then **#601** (road wear-in), **#756** (herds and game
    trails) and **#217** (scout pull-back) move onto them.
@@ -352,10 +353,11 @@ lanes would be a third answer. The order, on the existing issues:
 - **One step cost per tile, mode and route rung**, in travel time, from the tile's
   `MovementProfile` and the rung under it. This is where a road first makes travel faster.
 - **One path search**, used by band moves, parties, road wear-in and lanes alike.
-- **Lanes cache their path** and replan only when a route rung changes or a tile is cut, so the
-  logistics pass stays flat in cost as the network grows.
-- **A people paths over the terrain it believes**, and replans when it reveals more (#660's open
-  question).
+- **Lanes cache their path** and replan only when something could change it
+  (`docs/plan_terrain_movement.md` §5 lists what), so the logistics pass stays flat in cost as the
+  network grows.
+- **A people paths over the terrain it believes**, and replans when it reveals more
+  (`docs/plan_terrain_movement.md` §6).
 
 **What waits on it.** L0 and L1 move goods only inside reach, the same turn, and need no path, so
 they start alongside the movement work. **L2 (lanes) depends on it**: a lane's travel time and its
@@ -585,7 +587,7 @@ One stage, `TurnStage::Logistics`, where pooling runs today:
 6. **Book.** Every movement is a transfer-ledger row with its cause, as today.
 
 **Cost.** Steps 1–3 are linear in holders; step 4 in allocations; step 5 in lane buckets. Lane
-paths are cached and replanned only when a route rung or a cut changes. Nothing in the pass grows
+paths are cached and replanned only when something could change them (§3.6). Nothing in the pass grows
 with population.
 
 ## 4. How it grows: the same pass from turn 1 to the late game
