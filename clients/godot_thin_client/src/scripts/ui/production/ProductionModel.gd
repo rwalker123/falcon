@@ -100,7 +100,7 @@ static func row_key_of(offer: Dictionary, book: ProductionBook) -> String:
 ## **THE RAIL'S GROUPS, in the ledger's own order** (`HudCraftingVocab.GROUP_ORDER`, headed with
 ## `GROUP_HEADS`): `[{group, head, goods}]`, each good carrying the scope's `held`, its `per_turn` made,
 ## its `turns` left and the `stock` those run on. A group with no tile is absent. The goods rail reorders
-## these with `soonest_first`.
+## these with `by_name`.
 static func rail_groups(members: Array, book: ProductionBook) -> Array[Dictionary]:
 	var flow_table := flows(members)
 	var by_group: Dictionary = {}
@@ -142,33 +142,20 @@ static func _by_urgency(rows: Array, members: Array) -> Array:
 		sorted.append(entry["row"])
 	return sorted
 
-## **THE GOODS RAIL'S ORDER**: `rail_groups` with each group's falling goods first, soonest first, the rest
-## as they came. The groups passed in are left as they are.
-static func soonest_first(groups: Array) -> Array[Dictionary]:
+## **THE GOODS RAIL'S ORDER**: `rail_groups` with each group A to Z by name, so a good keeps its place from turn to turn
+## whatever its stock or wear does. The groups passed in are left as they are.
+static func by_name(groups: Array) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for group_variant in groups:
 		var group: Dictionary = (group_variant as Dictionary).duplicate()
-		group[HudProductionVocab.GOODS] = _by_turns(group[HudProductionVocab.GOODS])
+		var rows: Array = (group[HudProductionVocab.GOODS] as Array).duplicate()
+		rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			var order := String(a[HudProductionVocab.GOOD_NAME]).naturalnocasecmp_to(String(b[HudProductionVocab.GOOD_NAME]))
+			return order < 0 if order != 0 \
+				else String(a[HudProductionVocab.GOOD_KEY]) < String(b[HudProductionVocab.GOOD_KEY]))
+		group[HudProductionVocab.GOODS] = rows
 		out.append(group)
 	return out
-
-static func _by_turns(rows: Array) -> Array:
-	var falling: Array = []
-	var steady: Array = []
-	for index in range(rows.size()):
-		var turns := float((rows[index] as Dictionary)[HudProductionVocab.GOOD_TURNS])
-		if turns < 0.0:
-			steady.append(rows[index])
-		else:
-			falling.append({"row": rows[index], "turns": turns, "index": index})
-	falling.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return int(a["index"]) < int(b["index"]) if is_equal_approx(float(a["turns"]), float(b["turns"])) \
-			else float(a["turns"]) < float(b["turns"]))
-	var sorted: Array = []
-	for entry in falling:
-		sorted.append(entry["row"])
-	sorted.append_array(steady)
-	return sorted
 
 static func urgency_key(good: Dictionary, members: Array) -> float:
 	var unknown := float(HudCraftingVocab.LIFE_SEVERITY_RANK_UNKNOWN) * HudConst.PROGRESS_PERCENT_SCALE

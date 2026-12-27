@@ -3658,14 +3658,13 @@ func _flow_states() -> void:
 		h._assert_hud("%s turns reads `%s` in the %s tone (%s)" % [case[0],
 			ProductionModel.turns_text(float(case[0]), 1.0), case[1], tone], tone == case[1])
 
-	# The rail: ring while falling, badge inside ring_turns, tone at the published cuts, soonest first.
+	# The rail: ring while falling, badge inside ring_turns, tone at the published cuts, A to Z.
 	await _press(_goods_tab(HudCraftingVocab.GROUP_STOCK))
 	var order: Array = []
 	for tile in _flow_tiles():
 		order.append(String(tile.get_meta(HudProductionVocab.GOODS_TILE_META)))
-	h._assert_hud("materials run soonest-out first, the rest after (%s)" % [order],
-		order.slice(0, 4) == [FIBRE_KEY, STONE_KEY, WOOD_KEY, CORDAGE_KEY] and order.slice(4).has(HIDE_KEY)
-			and order.slice(4).has(BONE_KEY))
+	h._assert_hud("materials stand A to Z, whatever is running out (%s)" % [order],
+		order == [BONE_KEY, CORDAGE_KEY, FIBRE_KEY, HIDE_KEY, STONE_KEY, WOOD_KEY])
 	h._assert_hud("a falling good wears a ring and a growing one none", _ring_of(WOOD_KEY) != null
 		and _ring_of(HIDE_KEY) == null and _ring_of(BONE_KEY) == null)
 	h._assert_hud("inside ring_turns the badge counts the turns, rounded down (%s / %s)" % [_badge_of(WOOD_KEY), _badge_of(FIBRE_KEY)],
@@ -3897,8 +3896,23 @@ func _make_list_claims(band: Dictionary) -> void:
 		not listed.has(STONE_KEY) and _sorted(listed) == _sorted(before))
 	h._assert_hud("What to make keeps its order: the turns left do not sort it", listed == before)
 	var plain := ProductionModel.rail_groups([empty_stone], book)
-	h._assert_hud("...while the goods rail's order does move",
-		ProductionModel.soonest_first(plain) != plain)
+	# The same goods with their turns left and incoming order turned round keep their places.
+	var turned: Array = plain.duplicate(true)
+	for group in turned:
+		var rows: Array = group["goods"]
+		rows.reverse()
+		for index in range(rows.size()):
+			(rows[index] as Dictionary)[HudProductionVocab.GOOD_TURNS] = float(index)
+	h._assert_hud("the goods rail keeps each good's place when what is falling changes",
+		_key_order(ProductionModel.by_name(turned)) == _key_order(ProductionModel.by_name(plain))
+			and _key_order(turned) != _key_order(plain))
+
+func _key_order(groups: Array) -> Array:
+	var out: Array = []
+	for group in groups:
+		for good in group["goods"]:
+			out.append(String(good["key"]))
+	return out
 
 func _make_keys(band: Dictionary, book: ProductionBook) -> Array:
 	var out: Array = []

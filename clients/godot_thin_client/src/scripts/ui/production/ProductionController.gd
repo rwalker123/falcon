@@ -478,7 +478,7 @@ func render() -> void:
 	var running_out := ProductionModel.running_out(groups, _book.stock_warning)
 	_strip.render(bands, _scope, _fold_open, ProductionModel.benches_in(members), ProductionModel.crafters_of(members),
 		running_out.size(), _position_in(running_out))
-	_rail.render(ProductionModel.soonest_first(groups), _picked, _book.stock_warning)
+	_rail.render(ProductionModel.by_name(groups), _picked, _book.stock_warning)
 
 	var shown_band := _shown_band(bands)
 	_good_view.set_shown(false)

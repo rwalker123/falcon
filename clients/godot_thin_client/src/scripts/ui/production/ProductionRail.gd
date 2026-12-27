@@ -52,7 +52,7 @@ func shown_group() -> String:
 		return ""
 	return String((_groups[0] as Dictionary)[HudProductionVocab.GROUP])
 
-## `groups` is `ProductionModel.soonest_first`; `picked` the open good's key (`""` for none). The section heading above
+## `groups` is `ProductionModel.by_name`; `picked` the open good's key (`""` for none). The section heading above
 ## names it ("Goods on hand"), so the rail prints no title of its own.
 func render(groups: Array, picked: String, warning: Dictionary) -> void:
 	_warning = warning

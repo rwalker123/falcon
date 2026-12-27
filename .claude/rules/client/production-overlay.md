@@ -215,9 +215,10 @@ totals, ✕) spans the full width; under it are TWO COLUMNS: **Goods on hand** o
   a corner badge of them (a quiet one light on dark, edged in its tone; an urgent one filled). The unfilled
   ring is dark on the picked tile and light elsewhere. Art sits in the same box with or without a ring, and
   the `+n` line keeps its space when empty, so the art stands at one height on every tile.
-- **Only the goods rail sorts by turns left** (`ProductionModel.soonest_first`, over `rail_groups`): in each
-  group the falling goods come first, soonest first, the rest worn first. What to make keeps `rail_groups`'
-  own order.
+- **The goods rail stands A to Z by name in each group** (`ProductionModel.by_name`, over `rail_groups`), so a tile
+  keeps its place from turn to turn. Turns left and wear never move it: a material a bench takes every other turn
+  falls and recovers, and a sort on it shuffles the rail. The ring, the badge and the running-out stepper (soonest
+  first) carry the urgency. What to make keeps `rail_groups`' own order.
 - **Each turn** is `Made` and `Used` as split bars on one scale (the longer total fills the width), a total at
   each row's end and a hover per segment. Under each bar, from the bar's left edge, that side's sources in the
   bar's order (`from` for Made and `by` for Used, then swatch, name, amount), wrapping; there is no shared colour key. A zero side writes `0` and
