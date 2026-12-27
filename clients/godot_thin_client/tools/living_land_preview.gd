@@ -170,6 +170,7 @@ const BOARD := [
 	[12, 7, {"herds": ["Woolly Mammoths", "Junglefowl"], "grow": "berry_scrub", "site": true}],
 	[0, 9, {"wonder": "verdant_basin", "wood": 900.0, "crew": 3}],
 	[1, 9, {"wonder": "great_peak"}],
+	[2, 9, {"grow": "wild_emmer", "plant": "plant:farm", "crew": 2}],
 	[3, 9, {"wonder": "verdant_basin"}],
 	[4, 9, {"wonder": "great_peak", "herd": "Red Deer", "hunters": 5}],
 	[6, 9, {"wonder": "verdant_basin", "camp": "village"}],
@@ -182,6 +183,9 @@ const BOARD := [
 ## Country that is stone from edge to edge, with one crew at work in the middle of it.
 const ROCKY := Rect2i(1, 10, 12, 7)
 const ROCKY_CREW := Vector2i(6, 13)
+
+## An empty hex between two wonders, for a road to cross.
+const BESIDE_WONDERS := Vector2i(5, 9)
 
 ## A worked farm on the board, and enough herds beside it to leave more icons than the hex shows: the
 ## land draws three of them.
@@ -263,6 +267,8 @@ func _toggle(key: String, on: bool) -> void:
 ## An icon is gone exactly where its subject stands on the land.
 func _check_markers() -> void:
 	_check("the living land is on screen", _map._living_land.active())
+	_check("the road beside the wonders is drawn over their ground",
+		_map._living_land._engine.covered()[BESIDE_WONDERS.y * COLS + BESIDE_WONDERS.x] != 0)
 	for entry in BOARD:
 		var tile := Vector2i(entry[0], entry[1])
 		var here: Dictionary = entry[2]
@@ -502,9 +508,11 @@ func _board_snapshot() -> Dictionary:
 		"deposits": deposits, "tile_improvements": improvements,
 		"discovered_sites": [{"faction": HudConst.PLAYER_FACTION_ID, "sites": wonders}], "food_modules": sites, "routes": _road()}
 
-## A road straight through the farms, which must not swallow it.
+## A road straight through the farms, and one passing between two wonders: neither may be swallowed.
 func _road() -> Array:
 	var road := []
 	for col in range(1, 12):
 		road.append({"tile_x": col, "tile_y": 3, "rung": "route:dirt_road", "build_fraction": 1.0})
+	for row in range(BESIDE_WONDERS.y - 1, BESIDE_WONDERS.y + 2):
+		road.append({"tile_x": BESIDE_WONDERS.x, "tile_y": row, "rung": "route:dirt_road", "build_fraction": 1.0})
 	return road

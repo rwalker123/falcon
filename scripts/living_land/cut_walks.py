@@ -152,16 +152,18 @@ def main():
             out[n] = {"stride": round(float(stance * period / full), 3), "k": round(CELL / z / (full * 256 / 240), 4),
                       "ax": round(((240 - xa) * z + 6) / CELL, 4), "ay": round(((400 - ya) * z + 6) / CELL, 4), "frames": frames}
             print(f"{n:9} start {s} period {period} loop {err / 3:.2f} stance {stance:.1f}px stride {out[n]['stride']} gain {gain.round(2)}")
-    for n in out:                                              # front and back views share the side view's stride
-        if n[-1] in "FB":
-            out[n]["stride"] = {**kept, **out}[n[:-1]]["stride"]
-        elif n in PICK:
+    for n in out:
+        if n in PICK:
             out[n]["stride"] = 0
         elif n in STRIDE:
             out[n]["stride"] = STRIDE[n]
     if "hare" in out:
         out["rabbit"] = {**out["hare"], "frames": recoat(out["hare"]["frames"], still_colour(*RABBIT))}
-    source.save_walks({**kept, **out})
+    walks = {**kept, **out}
+    for n in walks:                                            # front and back views share the side view's stride
+        if n[-1] in "FB":
+            walks[n]["stride"] = walks[n[:-1]]["stride"]
+    source.save_walks(walks)
 
 
 if __name__ == "__main__":

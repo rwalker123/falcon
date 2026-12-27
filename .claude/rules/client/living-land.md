@@ -70,8 +70,12 @@ A crew is drawn as a strength (light, steady, full), never as a head count. The 
   (`*_BEHIND`) and nothing grows or is built on it (`covers`). `Rank::Wonder` takes a small share of the
   growth heroes get as you zoom out, because it is already the tallest thing on the map. `PAST_BOTTOM` in
   `world.rs` must cover its height, or it pops in at the bottom of the screen.
+- **When company comes or goes** it glides to its other place over `GLIDE` seconds and stays the same prop.
+  The painting and its movement read one position, `wonder_stands`.
+- **A pen's back fence** passes behind it.
 - **Ground.** Snow or flowers cover its hex and reach out over each neighbour in `HexInput.dry_sides`, never
-  onto water or land the player has not seen. They lie under the hex's own field or pasture.
+  onto water or land the player has not seen. They lie under every other patch (`Decal.under`), so a
+  neighbour's field stays whole, and `covered` marks those neighbours so roads are drawn again on top.
 - **Movement** is in `native/src/living_land/wonders.rs`, one `Act::Wonder` per wonder: clouds, blown snow and
   the sun on the summit; falling water, mist, glints, fireflies and birds. Every place in it is a share of the
   painting, so new art needs those numbers read off again. It shows only in sight, and holds still with the
