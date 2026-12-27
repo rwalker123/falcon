@@ -740,8 +740,8 @@ const HERD_FOLLOW_RING_DASH_SEGMENTS := 4
 # --- HERD LORE seasonal-ground marker (docs/plan_roaming_bands.md §The roaming skills) ---------------
 # Once the viewer knows Herd Lore, a migratory herd's row carries its NEXT SEASONAL GROUND. That tile
 # wears a small hollow diamond (a "pasture to come" mark, deliberately not the next-step arrow nor the
-# followed herd's dashed ring) and, while the herd is followed / hovered / selected, a faint dotted
-# line runs from the herd to it. The ground is not fog-checked: the server publishes it unfogged.
+# followed herd's dashed ring) and, while the herd is followed or either end is hovered / selected, a
+# faint dotted line runs from the herd to it. The ground is not fog-checked: the server publishes it unfogged.
 ## DERIVED from `HudStyle.SIGNAL` in `apply_palette` (see `HERD_DISTRESS_COLOR` for why not a const).
 static var HERD_GROUND_MARK_COLOR: Color = Color()
 const HERD_GROUND_MARK_ALPHA := 0.85
@@ -2366,6 +2366,7 @@ func _draw() -> void:
 
 	# (Slots were computed above, before the worked-source marks that dock to them.)
 	_secondary_markers.set_followed_herds(followed_herd_ids())
+	_secondary_markers.clear_ground_marks()
 	for herd in herds:
 		_secondary_markers.draw_herd(herd, radius, origin)
 	for site in food_sites:
@@ -2691,17 +2692,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			var offset := _point_to_offset(local_pos)
 			if offset != _hovered_tile:
 				_hovered_tile = offset
-				if offset.x < 0 or offset.y < 0:
-					emit_signal("tile_hovered", {})
-				elif _fow_enabled and _visibility_state_at(offset.x, offset.y) == "unexplored":
-					# Never-seen tiles: no hover tooltip (they are inspectable via click).
-					emit_signal("tile_hovered", {})
-				else:
-					# Active tiles get full info; Discovered tiles are redacted to
-					# remembered terrain by _apply_visibility_to_info.
-					var info := _apply_visibility_to_info(_tile_info_at(offset.x, offset.y), offset.x, offset.y)
-					_add_hex_card_payload(info, offset)
-					emit_signal("tile_hovered", info)
+				emit_signal("tile_hovered", hover_info(offset))
 				queue_redraw()
 	elif event is InputEventPanGesture:
 		var gesture: InputEventPanGesture = event
@@ -6560,7 +6551,8 @@ func work_highlight_kind() -> String:
 ## gets none — the fog-filtered info already leaves only the land), the hex's rect in viewport
 ## coordinates for placement, and the work bar's rect so the card clears it.
 func _add_hex_card_payload(info: Dictionary, tile: Vector2i) -> void:
-	if String(info.get("visibility_state", "")) != "discovered":
+	info[HudHexCardVocab.INFO_GROUND_HERDS] = _secondary_markers.herds_bound_for(tile)
+	if String(info.get("visibility_state", "")) not in [HudConst.VISIBILITY_DISCOVERED, HudConst.VISIBILITY_UNEXPLORED]:
 		info[HudHexCardVocab.INFO_WORK_ROWS] = _band_overlays.work_rows_on_tile(tile, last_hex_radius, last_origin)
 		info[HudHexCardVocab.INFO_TRADE_ROWS] = _band_overlays.trade_rows_on_tile(tile)
 	var to_viewport := get_global_transform_with_canvas()
@@ -6622,10 +6614,9 @@ func report_camera(state: Dictionary) -> Dictionary:
 ## of the hex card, built by the same `HexCardRows` the hover card uses, over the same fog-filtered payload.
 ## A tile the player has never seen says so rather than describing it.
 func report_describe_hex(hex: Vector2i, band_labor: HudBandLaborState) -> Dictionary:
-	if _fow_enabled and _visibility_state_at(hex.x, hex.y) == "unexplored":
+	var info := hover_info(hex)
+	if info.is_empty():
 		return {"terrain": "unexplored"}
-	var info := _apply_visibility_to_info(_tile_info_at(hex.x, hex.y), hex.x, hex.y)
-	_add_hex_card_payload(info, hex)
 	var model := HexCardRows.build(info, band_labor)
 	var tags: Array = []
 	for tag in model[HudHexCardVocab.MODEL_TAGS]:
@@ -6641,6 +6632,19 @@ func report_describe_hex(hex: Vector2i, band_labor: HudBandLaborState) -> Dictio
 		lines.append(" | ".join(PackedStringArray(parts)))
 	return {"terrain": String(model[HudHexCardVocab.MODEL_HEADER]), "tags": tags, "contents": lines,
 		"visibility": String(info.get("visibility_state", ""))}
+
+## What the hex card is told about `tile`: full on ground in view, the remembered terrain on ground seen
+## before. Never-seen ground says nothing (empty, no card) unless a herd's next-ground mark is drawn on
+## it, and then only whose it is.
+func hover_info(tile: Vector2i) -> Dictionary:
+	if tile.x < 0 or tile.y < 0:
+		return {}
+	var info := _apply_visibility_to_info(_tile_info_at(tile.x, tile.y), tile.x, tile.y)
+	_add_hex_card_payload(info, tile)
+	if String(info.get("visibility_state", "")) == HudConst.VISIBILITY_UNEXPLORED \
+			and (info[HudHexCardVocab.INFO_GROUND_HERDS] as Array).is_empty():
+		return {}
+	return info
 
 ## The data tile under the pointer, `(-1, -1)` over none — the trails layer's "pointer is on that hex".
 func hovered_tile() -> Vector2i:

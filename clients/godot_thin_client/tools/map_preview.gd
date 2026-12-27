@@ -1413,6 +1413,34 @@ func _ready() -> void:
 	_map._fit_map_to_view()
 	await _settle()
 	await _save("map_herd_lore_ground_unfollowed")
+	# THE HOVER CARD NAMES THE HERD whose mark is on the hex, on ground never seen too, where a hex without
+	# a mark has no card at all. Pointing at the mark draws the line as pointing at the herd does.
+	var ground := Vector2i(BAND_X + FOLLOW_GROUND_DX, BAND_Y + FOLLOW_GROUND_DY)
+	var fogged := _snapshot_follow(false, true)
+	var sight := PackedFloat32Array()
+	sight.resize(GRID_W * GRID_H)
+	sight[BAND_Y * GRID_W + BAND_X] = 1.0
+	fogged["overlays"]["channels"] = {"visibility": {"raw": sight, "normalized": sight, "label": "Visibility"}}
+	_map.set_fow_enabled(true)
+	_display_snapshot(fogged)
+	_map._hovered_tile = ground
+	_map.queue_redraw()
+	await _settle()
+	await _save("map_herd_lore_ground_hovered")
+	var ground_card: Dictionary = _map.hover_info(ground)
+	var ground_model: Dictionary = HexCardRows.build(ground_card, null)
+	var ground_rows: Array = ground_model[HudHexCardVocab.MODEL_ROWS]
+	_assert_map("map_herd_lore_ground_hovered: an unexplored hex under the mark says whose next ground it is",
+		ground_model[HudHexCardVocab.MODEL_HEADER] == HudConst.TILE_SIGHT_UNEXPLORED and ground_rows.size() == 1
+		and String(ground_rows[0][HudHexCardVocab.ROW_NAME]).contains("Mammoth")
+		and ground_rows[0][HudHexCardVocab.ROW_SUB] == HudHexCardVocab.GROUND_SUB)
+	_assert_map("...and nothing about the land itself", not ground_card.has("terrain_label")
+		and not ground_card.has(HudHexCardVocab.INFO_WORK_ROWS))
+	_assert_map("...and an unexplored hex with no mark still has no card", _map.hover_info(ground + Vector2i.RIGHT).is_empty())
+	_display_snapshot(_snapshot_follow(false, false))
+	await _settle()
+	_assert_map("...and a mark that is no longer drawn leaves no row behind", _map._secondary_markers.herds_bound_for(ground).is_empty())
+	_map._hovered_tile = Vector2i(-1, -1)
 
 	# State O — WRAP-AWARE seam-crossing destination: a horizontally-wrapping map with the band near
 	# the left edge and its target near the RIGHT edge. The short path crosses the seam, so the line
