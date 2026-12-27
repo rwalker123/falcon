@@ -633,6 +633,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
     if command_client != null:
         command_client.release_seat()
+    MusicPlayer.leave_run()
 
 ## The ESC pause overlay ($PauseLayer): hidden until ESC opens it. Resume hides it, Abandon
 ## returns to the landing screen, Exit quits. New Game is deliberately absent in pause mode —
@@ -1357,6 +1358,7 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
         _hud_invoke("update_voice_medium", [snapshot["voice_medium"]])
     if snapshot.has("populations") and SnapshotSections.changed(snapshot, "populations"):
         _hud_invoke("update_band_alerts", [snapshot["populations"]])
+        MusicPlayer.update_run(snapshot["populations"])
     # `command_events` is PER-FRAME HISTORY, never reconstructible: a delta carries only the rows
     # appended since the baseline, a full snapshot carries the whole retained ring.
     #

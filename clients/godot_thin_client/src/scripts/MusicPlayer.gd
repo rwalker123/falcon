@@ -1,95 +1,114 @@
 extends Node
 
-## The music (autoload `MusicPlayer`; no `class_name`, which would clash with that name). An autoload so
-## a piece outlives the scene that asked for it: the title theme fades out over the start of a run
-## instead of being cut off by the scene swap. See `.claude/rules/client/music.md`.
+## The music (autoload `MusicPlayer`; no `class_name`, which would clash with that name): which piece
+## belongs to which moment. An autoload so a piece can fade across a scene swap instead of being cut off
+## by it. See `.claude/rules/client/music.md`.
 
-## A path and not a `preload`: an autoload is parsed during a fresh checkout's first import, before the
-## mp3 has been imported, and a preload there fails the whole script. It is loaded on first play.
-const TITLE_THEME_PATH := "res://assets/music/title_theme.mp3"
-## The one scene the title theme belongs to. Every harness runs under a scene of its own, so none of
-## them can start it.
+const Piece := preload("res://src/scripts/MusicPiece.gd")
+const TITLE_PATH := "res://assets/music/title_theme.mp3"
+const TITLE_GAP_SECONDS := 15.0
+const WANDERING_PATH := "res://assets/music/wandering.mp3"
+const WANDERING_GAP_SECONDS := 180.0
+## Into a run before the first note: the title theme is still fading and the opening card is speaking.
+const WANDERING_FIRST_DELAY_SECONDS := 8.0
+## A settlement at one of these stages is still wandering (ids from `settlement_stage_config.json`).
+const WANDERING_STAGES := ["nomadic", "camp"]
+
+## A piece plays only under its own scene. Every harness runs under a scene of its own, so none of them
+## can start one.
 const TITLE_SCENE_PATH := "res://src/ui/LandingScreen.tscn"
-const PLAYER_NODE_NAME := "TitleTheme"
+const RUN_SCENE_PATH := "res://src/Main.tscn"
 const HEADLESS_DISPLAY := "headless"
-## The quiet between one playing of the title theme and the next.
-const TITLE_REPEAT_GAP_SECONDS := 15.0
-const FADE_OUT_SECONDS := 3.0
-## Coming back to the menu mid-fade (the Options pane's theme "Apply now") lifts it back up.
-const FADE_IN_SECONDS := 1.0
-const FADE_FULL := 1.0
-const FADE_SILENT := 0.0
 
-var _player: AudioStreamPlayer = null
-var _gap: Timer = null
-var _fade_tween: Tween = null
-## Multiplies the player's volume setting; 0 while nothing is meant to be heard.
-var _fade := FADE_SILENT
+## What is left of the music while the narrator reads, and how fast it dips and returns.
+const DUCK_FULL := 1.0
+const DUCK_SPEAKING := 0.3
+const DUCK_DOWN_SECONDS := 0.5
+const DUCK_UP_SECONDS := 2.0
+
+var _title: Piece = null
+var _wandering: Piece = null
+var _duck := DUCK_FULL
+var _ducked := false
+var _duck_tween: Tween = null
 
 
 func _ready() -> void:
-	# The pause menu's volume slider must keep working on a paused tree.
+	# The pause menu must not stop the music, and its volume slider must still be heard.
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_player = AudioStreamPlayer.new()
-	_player.name = PLAYER_NODE_NAME
-	add_child(_player)
-	_gap = Timer.new()
-	_gap.one_shot = true
-	_gap.wait_time = TITLE_REPEAT_GAP_SECONDS
-	add_child(_gap)
-	_player.finished.connect(_gap.start)
-	_gap.timeout.connect(_player.play)
+	_title = Piece.new(TITLE_PATH, TITLE_GAP_SECONDS)
+	add_child(_title)
+	_wandering = Piece.new(WANDERING_PATH, WANDERING_GAP_SECONDS)
+	add_child(_wandering)
 	ClientSettings.changed.connect(_apply_volume)
+	_apply_volume()
 
 
-## Start the title theme, or lift it back up if it is still fading from a moment ago.
 func play_title() -> void:
-	if not _on_title_screen():
-		return
-	if _player.playing or not _gap.is_stopped():
-		_fade_to(FADE_FULL, FADE_IN_SECONDS)
-		return
-	if _player.stream == null:
-		_player.stream = load(TITLE_THEME_PATH)
-	_kill_fade()
-	_set_fade(FADE_FULL)
-	_player.play()
+	if _is_scene(TITLE_SCENE_PATH):
+		_title.start()
 
 
-## Fade the title theme out and stop it. Safe to call when nothing is playing.
 func leave_title() -> void:
-	_fade_to(FADE_SILENT, FADE_OUT_SECONDS)
-	_fade_tween.tween_callback(_stop)
+	_title.fade_out()
 
 
-func _stop() -> void:
-	_gap.stop()
-	_player.stop()
+## The run's own rows of `populations` decide: people still wandering hear the wandering piece, and once
+## they settle the playing under way ends in its own time and does not come back.
+func update_run(populations: Array) -> void:
+	if not _is_scene(RUN_SCENE_PATH):
+		return
+	if still_wandering(populations):
+		_wandering.start(WANDERING_FIRST_DELAY_SECONDS)
+	else:
+		_wandering.finish()
 
 
-func _on_title_screen() -> bool:
-	if DisplayServer.get_name() == HEADLESS_DISPLAY:
-		return false
-	var scene := get_tree().current_scene
-	return scene != null and scene.scene_file_path == TITLE_SCENE_PATH
+func leave_run() -> void:
+	_wandering.fade_out()
+	set_narrator_speaking(false)
 
 
-func _fade_to(level: float, seconds: float) -> void:
-	_kill_fade()
-	_fade_tween = create_tween()
-	_fade_tween.tween_method(_set_fade, _fade, level, seconds)
+## True while the player has people and every settlement of theirs is at a wandering stage.
+static func still_wandering(populations: Array) -> bool:
+	var found := false
+	for row in populations:
+		if not (row is Dictionary and HudConst.is_player_unit(row)):
+			continue
+		var stage := String(HudFormat.settlement_stage_view(row)["id"])
+		if stage == "":
+			continue
+		if not WANDERING_STAGES.has(stage):
+			return false
+		found = true
+	return found
 
 
-func _kill_fade() -> void:
-	if _fade_tween != null:
-		_fade_tween.kill()
-		_fade_tween = null
+## Asked every frame by the HUD; a no-op unless the answer changed.
+func set_narrator_speaking(speaking: bool) -> void:
+	if speaking == _ducked:
+		return
+	_ducked = speaking
+	if _duck_tween != null:
+		_duck_tween.kill()
+	_duck_tween = create_tween()
+	_duck_tween.tween_method(_set_duck, _duck,
+		DUCK_SPEAKING if speaking else DUCK_FULL,
+		DUCK_DOWN_SECONDS if speaking else DUCK_UP_SECONDS)
 
 
-func _set_fade(level: float) -> void:
-	_fade = level
+func _set_duck(level: float) -> void:
+	_duck = level
 	_apply_volume()
 
 
 func _apply_volume() -> void:
-	_player.volume_db = linear_to_db(ClientSettings.music_volume * _fade)
+	for piece: Piece in [_title, _wandering]:
+		piece.set_volume(ClientSettings.music_volume * _duck)
+
+
+func _is_scene(path: String) -> bool:
+	if DisplayServer.get_name() == HEADLESS_DISPLAY:
+		return false
+	var scene := get_tree().current_scene
+	return scene != null and scene.scene_file_path == path

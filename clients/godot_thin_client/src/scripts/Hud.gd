@@ -3426,6 +3426,7 @@ func _setup_tooltip() -> void:
 func _process(delta: float) -> void:
     _suppress_tooltip_over_ui()
     _narrator.process(delta)
+    MusicPlayer.set_narrator_speaking(_narrator.is_reading())
 
 ## Hide the hex card whenever the pointer is over an interactive HUD control (panel, button, minimap,
 ## inspector). The map cannot detect this itself: those controls are MOUSE_FILTER_STOP and consume the
