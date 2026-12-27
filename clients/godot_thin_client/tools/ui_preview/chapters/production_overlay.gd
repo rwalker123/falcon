@@ -2030,8 +2030,8 @@ func _order_row_states() -> void:
 			wrapped = wrapped or (node as Label).get_line_count() != 1
 		h._assert_hud("%s rows: the bench heading is one line inside the panel (%s)" % [tag, words],
 			not wrapped and head.get_global_rect().end.x <= detail.end.x + EDGE_EPSILON
-				and words == [HudProductionVocab.SECTION_BENCH_HEAD, HudProductionVocab.BENCH_PEOPLE_FORMAT % [
-					int((band["bench"] as Dictionary)[HudCraftingVocab.BENCH_WORKERS_KEY]), controller._band_labor.people_idle(band)]])
+				and words == [HudProductionVocab.SECTION_BENCH_HEAD, 
+					"%d crafting" % int((band["bench"] as Dictionary)[HudCraftingVocab.BENCH_WORKERS_KEY])])
 		_count_mark_claims("%s bar" % tag, _controller().strip(), [HudProductionVocab.BENCH_MARK, HudProductionVocab.CRAFTER_MARK])
 		var spill := false
 		for node in view.find_children("*", "Control", true, false):
@@ -2551,12 +2551,12 @@ func _priority_group_states() -> void:
 	await h._save("production_empty_group_pill")
 	var nobody := empty_band.duplicate(true)
 	(nobody["bench"] as Dictionary)[HudCraftingVocab.BENCH_WORKERS_KEY] = 0
-	view.render(nobody, 0, "", controller._book)
+	view.render(nobody, "", controller._book)
 	await h._settle()
 	var head_words := _by_meta_any(view, HudProductionVocab.PLACE_HEAD_META).get_child(1) as Label
-	h._assert_hud("bench heading: nobody at work and nobody free is said in words, in amber (%s)" % head_words.text,
-		head_words.text == HudProductionVocab.BENCH_NOBODY and head_words.get_theme_color("font_color") == HudStyle.WARN)
-	await h._save("production_nobody_free")
+	h._assert_hud("bench heading: nobody at work is said in words (%s)" % head_words.text,
+		head_words.text == "No one crafting" and head_words.get_theme_color("font_color") == HudStyle.INK_DIM)
+	await h._save("production_nobody_crafting")
 	view = await _show_band(empty_band)
 	traps_row = _by_meta(view, HudProductionVocab.ROW_KEY_META, keys[3]) as Control
 	pill = _by_meta(view, HudProductionVocab.DROP_PILL_META, true) as PanelContainer

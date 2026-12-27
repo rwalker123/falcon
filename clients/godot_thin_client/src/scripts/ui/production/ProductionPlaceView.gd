@@ -153,11 +153,10 @@ func reset_state() -> void:
 	_open_key = ""
 	_open_entity = ProductionScope.NO_ENTITY
 
-## A band's place. `back_label` names the good it was opened from (`""` for none); `spare` is the idle
-## count the labor UI already shows.
-func render(band: Dictionary, spare: int, back_label: String, book: ProductionBook, back_mark: Dictionary = {}) -> void:
+## A band's place. `back_label` names the good it was opened from (`""` for none).
+func render(band: Dictionary, back_label: String, book: ProductionBook, back_mark: Dictionary = {}) -> void:
 	if _dragging:
-		_held = [band, spare, back_label, book, back_mark]
+		_held = [band, back_label, book, back_mark]
 		return
 	_orders_shown = ProductionStates.orders_of(band)
 	if not _pending_open.is_empty() and _queue_signature(_orders_shown) != String(_pending_open["signature"]):
@@ -175,7 +174,7 @@ func render(band: Dictionary, spare: int, back_label: String, book: ProductionBo
 	if back_label != "":
 		add_child(ProductionWidgets.back_button(back_label,
 			func() -> void: back_requested.emit(), back_mark))
-	add_child(_bench(band, spare, book))
+	add_child(_bench(band, book))
 	var suggested := _suggestions(band, book)
 	if suggested != null:
 		add_child(ProductionWidgets.section_rule())
@@ -188,12 +187,12 @@ func _clear() -> void:
 
 # ---- the bench -------------------------------------------------------------------------------------
 
-func _bench(band: Dictionary, spare: int, book: ProductionBook) -> Control:
+func _bench(band: Dictionary, book: ProductionBook) -> Control:
 	var bench: Dictionary = band.get(HudCraftingVocab.BAND_BENCH_KEY, {})
 	var orders: Array = ProductionStates.orders_of(band)
 	var section := VBoxContainer.new()
 	section.add_theme_constant_override("separation", HudProductionVocab.ORDER_LIST_SEPARATION)
-	section.add_child(_bench_head(band, bench, orders, spare))
+	section.add_child(_bench_head(band, bench, orders))
 	var auto_on := bool(bench.get(HudCraftingVocab.BENCH_AUTO_KEY, false))
 	var wait_reason := String(bench.get(HudCraftingVocab.BENCH_AUTO_WAIT_REASON_KEY, ""))
 	if orders.is_empty():
@@ -297,9 +296,9 @@ static func _order_keys(orders: Array) -> Array:
 static func _kit_key(kit_order: int) -> String:
 	return "kit:%d" % kit_order
 
-## **THE BENCH HEADING, ONE LINE**: `Bench`, then `16 crafting, 72 free` (`No one free to craft` in amber when both are nothing), the
+## **THE BENCH HEADING, ONE LINE**: `Bench`, then `16 crafting` (`No one crafting` for none), the
 ## Auto switch and the one Make button on its right. How many orders run and the set-aside total ride the hover.
-func _bench_head(band: Dictionary, bench: Dictionary, orders: Array, spare: int) -> Control:
+func _bench_head(band: Dictionary, bench: Dictionary, orders: Array) -> Control:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
 	var running := 0
@@ -311,10 +310,9 @@ func _bench_head(band: Dictionary, bench: Dictionary, orders: Array, spare: int)
 	line.add_theme_constant_override("separation", HudProductionVocab.SECTION_SEPARATION)
 	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(ProductionWidgets.section_heading(HudProductionVocab.SECTION_BENCH_HEAD))
-	var nobody := crafters == 0 and spare == 0
 	var people := ProductionWidgets.label(
-		HudProductionVocab.BENCH_NOBODY if nobody else HudProductionVocab.BENCH_PEOPLE_FORMAT % [crafters, spare],
-		HudProductionVocab.BODY_FONT_SIZE, HudStyle.WARN if nobody else HudStyle.INK_DIM)
+		HudProductionVocab.BENCH_NOBODY if crafters == 0 else HudProductionVocab.BENCH_PEOPLE_FORMAT % crafters,
+		HudProductionVocab.BODY_FONT_SIZE, HudStyle.INK_DIM)
 	people.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	line.add_child(people)
 	line.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -356,7 +354,7 @@ func _on_drag_finished() -> void:
 		return
 	var held := _held
 	_held = []
-	render.call_deferred(held[0], held[1], held[2], held[3], held[4])
+	render.bindv(held).call_deferred()
 
 func _on_list_move(unit: Dictionary, level: String, place: int) -> void:
 	var orders := _latest_orders()

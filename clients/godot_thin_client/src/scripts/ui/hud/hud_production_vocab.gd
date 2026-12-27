@@ -565,8 +565,8 @@ const DETAIL_CREW_SEPARATOR := " · "
 ## Kit parts' rows: what a part offers when opened.
 const DETAIL_INDENT_COLUMNS := 2
 ## The bench heading, one line: the people crafting here, then the people with nothing to do.
-const BENCH_PEOPLE_FORMAT := "%d crafting, %d free"
-const BENCH_NOBODY := "No one free to craft"
+const BENCH_PEOPLE_FORMAT := "%d crafting"
+const BENCH_NOBODY := "No one crafting"
 const BENCH_RUNNING_FORMAT := "%d of %d %s running"
 const PLACE_HEAD_META := "production_place_head"
 

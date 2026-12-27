@@ -237,9 +237,9 @@ totals, ✕) spans the full width; under it are TWO COLUMNS: **Goods on hand** o
 
 The sim staffs every order each turn from the idle hands, highest priority first, so the overlay never
 proposes a crew: there is no crew verb and no Crafters stepper. The heading is ONE line,
-the section heading `Bench`, then in dim ink `C crafting, S free` (C = `bench.workers`, S the labor UI's
-`people_idle`), or *No one free to craft* in amber when both are nothing, with the Auto switch and the one Make
-button on its right;
+the section heading `Bench`, then in dim ink `C crafting` (`bench.workers`), or *No one crafting* for none, with the Auto
+switch and the one Make button on its right. How many people are free is not shown: nothing here acts on it, and an
+order waiting for hands says so on its dot.
 `R of M orders running` and the set-aside total ride its hover. A band has one bench, so the line carries no
 mark. Narrow panels drop the caption, never wrap.
 
@@ -387,8 +387,7 @@ refuses only the first unit of High. The harness asserts every verb as the line 
   what it makes / lasts / grades), under a count stepper and over `Cancel` / `Make`. The recipe cannot change once the
   build starts. The good page draws the body alone and puts its own Make in the footer (above).
 - **Suggestions** are the sim's `craft_suggestions`, ranked by who is going without; the words are
-  `ProductionSuggestionText` (consequence line, per-source hover, coming-up forecast). `IDLE MEANS IDLE`: the
-  header's `S free` is the figure the labor UI tells the player.
+  `ProductionSuggestionText` (consequence line, per-source hover, coming-up forecast).
 - **A raw material that will stop a craft is named** on the order (`short_to_finish`, a forecast riding the
   sub line's tooltip) and on the suggestion (`shortfalls`, a muted line): `Short 6.0 wood`,
   `Short 12.0 wood for all 6`, one decimal, never summed client-side.

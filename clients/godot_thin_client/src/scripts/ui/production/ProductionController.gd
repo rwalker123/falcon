@@ -500,7 +500,7 @@ func render() -> void:
 		_place_view.visible = true
 		_place_view.bands = bands
 		_light_expected(shown_band)
-		_place_view.render(shown_band, _band_labor.people_idle(shown_band), _back_for(bands, groups, shown_band), _book, _back_mark)
+		_place_view.render(shown_band, _back_for(bands, groups, shown_band), _book, _back_mark)
 		heading_text = TribeRoster.band_label(shown_band)
 		heading_mark = ProductionScope.mark_of_band(shown_band)
 	elif _open_entity == NO_ENTITY and _picked != "":
