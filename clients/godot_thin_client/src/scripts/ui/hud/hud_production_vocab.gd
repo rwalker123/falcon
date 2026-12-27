@@ -70,27 +70,32 @@ const LASTS_OUT := "Out"
 const LASTS_META := "production_lasts"
 
 # ---- made and used, by source ------------------------------------------------------------------------
-const MADE_LABEL := "Made each turn"
-const USED_LABEL := "Used each turn"
-## The wire's source words, in the order the colour key lists them, and what the player reads.
+const MADE_LABEL := "Made"
+const USED_LABEL := "Used"
+## The wire's source words, in the order a bar and its source line list them, and what the player reads.
 const FLOW_SOURCES: Array[String] = ["work", "bench", "upkeep", "roads", "builds", "fighting"]
 const FLOW_SOURCE_NAMES := {"work": "Work", "bench": "Benches", "upkeep": "Upkeep", "roads": "Roads",
 	"builds": "Builds", "fighting": "Fighting"}
 const FLOW_TIP_FORMAT := "%s: %s"
-const FLOW_LABEL_WIDTH := 100.0
+const FLOW_LABEL_WIDTH := 48.0
 const FLOW_TOTAL_WIDTH := 48.0
 const FLOW_BAR_HEIGHT := 16.0
 const FLOW_BAR_MIN_WIDTH := 60.0
 ## The gap between two segments, and the least a segment is drawn at.
 const FLOW_SEGMENT_GAP := 2.0
 const FLOW_SEGMENT_MIN_WIDTH := 1.0
-const FLOW_KEY_SWATCH := 9.0
-const FLOW_KEY_GAP := 12
-## On a bar segment (its source), on a bar (`made` / `used`), on a row's total and on a key entry.
+## The line under a bar: its first word, a source's swatch and `name amount`, and the space between sources.
+const FLOW_SOURCE_LEADS := {MADE: "from", USED: "by"}
+const FLOW_SOURCE_FORMAT := "%s %s"
+const FLOW_SWATCH := 9.0
+const FLOW_SOURCE_GAP := 12
+## On a bar segment (its source), on a bar and on a row's total (`made` / `used`), on a source line (its side)
+## and on each entry of one (its source).
 const FLOW_SEGMENT_META := "production_flow_segment"
 const FLOW_BAR_META := "production_flow_bar"
 const FLOW_TOTAL_META := "production_flow_total"
-const FLOW_KEY_META := "production_flow_key"
+const FLOW_SOURCE_LINE_META := "production_flow_source_line"
+const FLOW_SOURCE_META := "production_flow_source"
 
 # ---- the goods tile's ring and badge ----------------------------------------------------------------
 ## The box every goods tile's art stands in; the ring is drawn round its edge, so the art is smaller than it.
@@ -195,13 +200,26 @@ const HELD_ZERO := "0"
 const OWNED_FORMAT := "have %s"
 const SECTION_HELD := "Held"
 const SECTION_BENCHES := "Who's making it"
+## The Stock tab's section headings.
+const SECTION_EACH_TURN := "Each turn"
+const SECTION_QUALITY := "Quality"
+const SECTION_USED_FOR := "Used for"
+const USED_FOR_META := "production_used_for"
+## The Quality table: its column heads, the cell for a reading a lot does not have, and the space between columns.
+const QUALITY_AMOUNT := "Amount"
+const QUALITY_COUNT := "Count"
+const QUALITY_GRADE := "Grade"
+const QUALITY_NONE := "–"
+const QUALITY_COLUMN_GAP := 28
+const QUALITY_TABLE_META := "production_quality_table"
+const QUALITY_HEAD_META := "production_quality_head"
+const QUALITY_CELL_META := "production_quality_cell"
 ## The good page's tabs, its one-line lines and its footer.
 const GOOD_TAB_NAMES := {"make": "Make", "stock": "Stock", "who": SECTION_BENCHES}
 ## Their icons.
 const GOOD_TAB_MARKS := {"make": "crafter", "stock": "storage_pit", "who": "workers"}
 const NOBODY_MAKING := "No band is making this."
 const COST_HELD_FORMAT := "%s: %s held, %s needed"
-const LOT_AMOUNT_WIDTH := 60.0
 const FOOTER_MAKE_HEIGHT := 40.0
 const FOOTER_MAKE_META := "production_footer_make"
 const HELD_LINE_META := "production_held_line"

@@ -6,8 +6,8 @@ extends VBoxContainer
 ## above its bench scroll and the footer below it, so neither ever scrolls.
 ##
 ## The held line is on every tab: one total, and how long it lasts in its tone. **Make** is the count and the recipe
-## rows (one band in scope) or the band picker (several), with Make in the footer. **Stock** is made against used with
-## the rate, the lots or grade counts, the craft track and the role line. **Who's making it** (several bands only)
+## rows (one band in scope) or the band picker (several), with Make in the footer. **Stock** is made and used each
+## turn, what is held by quality, and what a bench tool is for. **Who's making it** (several bands only)
 ## lists the benches with an order for the good. A good no recipe makes has no tabs: the stock stands alone.
 
 signal place_opened(entity: int)
@@ -88,6 +88,8 @@ func render(good: Dictionary, members: Array, book: ProductionBook, back_label: 
 	if not tabs.is_empty():
 		tab = _forced_tab if _forced_tab in tabs else (chosen_tab if chosen_tab in tabs else String(tabs[0]))
 		header.add_child(_tab_row(tabs, tab))
+	# An empty last child: the header's own separation, so the open tab's page stands clear of what is above it.
+	header.add_child(Control.new())
 	_shown_tab = tab
 	match tab:
 		TAB_MAKE:
@@ -181,77 +183,128 @@ func _choose_tab(id: String) -> void:
 
 # ---- stock -----------------------------------------------------------------------------------------
 
+## The Stock tab's titled sections: **Each turn** always, **Quality** where there is something to rate, **Used
+## for** on a bench tool. A hairline stands between two sections.
 func _stock(good: Dictionary, members: Array, book: ProductionBook) -> void:
-	var flow := _flow_section(good, members, book)
-	if flow != null:
-		add_child(flow)
-	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
-	if String(good[HudProductionVocab.GOOD_KIND]) == HudProductionVocab.KIND_ITEM:
-		for line in ProductionModel.grade_lines(good, members, book):
-			rows.add_child(_grade_line(line, book))
-	else:
-		for lot in ProductionModel.lots_of(String(good[HudProductionVocab.GOOD_ID]), members):
-			rows.add_child(_lot_row(lot, book))
-		var material := book.material(String(good[HudProductionVocab.GOOD_ID]))
-		var track := _craft_track(String(material.get(HudCraftingVocab.MATERIAL_CRAFT_KEY, "")), book)
-		if track != null:
-			rows.add_child(track)
-	if rows.get_child_count() > 0:
-		add_child(rows)
-	else:
-		rows.free()
-	var role := _role_line(good, book)
-	if role != null:
-		add_child(role)
+	add_child(_each_turn(good, members))
+	var quality := _quality(good, members, book)
+	if quality != null:
+		add_child(ProductionWidgets.section_rule())
+		add_child(quality)
+	var used_for := _used_for(good, book)
+	if used_for != null:
+		add_child(ProductionWidgets.section_rule())
+		add_child(used_for)
 
-## What the good is for, and a bench tool's benefit on its hover.
-func _role_line(good: Dictionary, book: ProductionBook) -> Control:
+func _section(heading: Label) -> VBoxContainer:
+	var section := VBoxContainer.new()
+	section.add_theme_constant_override("separation", HudProductionVocab.SUGGESTION_SEPARATION)
+	section.add_child(heading)
+	return section
+
+## The one thing about the good nothing else on the page says: what a bench tool buys, the sentence on its hover.
+func _used_for(good: Dictionary, book: ProductionBook) -> Control:
 	var offer: Dictionary = good[HudProductionVocab.GOOD_OFFER]
-	if offer.is_empty():
+	var words := ProductionRoles.used_for(offer, book)
+	if words == "":
 		return null
-	var role := ProductionRoles.role_line(offer, book)
-	if role == "":
-		return null
-	var role_label := ProductionWidgets.label(role, HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK_FAINT)
-	role_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	role_label.custom_minimum_size = Vector2.ZERO
+	var section := _section(ProductionWidgets.section_heading(HudProductionVocab.SECTION_USED_FOR))
+	var line := ProductionWidgets.note(words)
+	line.set_meta(HudProductionVocab.USED_FOR_META, true)
 	var benefit := ProductionRoles.tool_benefit(offer, book)
 	if not benefit.is_empty():
-		role_label.tooltip_text = String(benefit[HudProductionVocab.TOOLTIP])
-		role_label.mouse_filter = Control.MOUSE_FILTER_STOP
-	return role_label
+		line.tooltip_text = String(benefit[HudProductionVocab.TOOLTIP])
+		line.mouse_filter = Control.MOUSE_FILTER_STOP
+	section.add_child(line)
+	return section
 
-func _grade_line(line: Dictionary, book: ProductionBook) -> Control:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
-	row.add_child(ProductionWidgets.label(HudCraftingVocab.OWNED_COUNT_FORMAT % int(line[HudProductionVocab.COUNT]),
-		HudProductionVocab.NAME_FONT_SIZE, HudStyle.INK))
-	var grade := String(line[HudProductionVocab.GRADE])
-	if ProductionModel.grade_rung(grade, book) >= 0:
-		row.add_child(ProductionWidgets.chip(grade, ProductionModel.grade_color(grade, book)))
-	return row
+# ---- quality ---------------------------------------------------------------------------------------
 
-func _lot_row(lot: Dictionary, book: ProductionBook) -> Control:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
-	var amount := ProductionWidgets.label(
-		HudCraftingVocab.BATCH_AMOUNT_FORMAT % float(lot.get(HudCraftingVocab.BATCH_AMOUNT_KEY, 0.0)),
-		HudProductionVocab.NAME_FONT_SIZE, HudStyle.INK)
-	amount.custom_minimum_size = Vector2(HudProductionVocab.LOT_AMOUNT_WIDTH, 0.0)
-	row.add_child(amount)
-	var chips := HFlowContainer.new()
-	chips.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for reading_variant in lot.get(HudCraftingVocab.BATCH_READINGS_KEY, []):
-		if not (reading_variant is Dictionary):
-			continue
-		var reading: Dictionary = reading_variant
-		var band_name := String(reading.get(HudCraftingVocab.READING_BAND_NAME_KEY, ""))
-		chips.add_child(ProductionWidgets.chip(HudCraftingVocab.CHARACTERISTIC_CHIP_FORMAT % [
-			String(reading.get(HudCraftingVocab.READING_AXIS_KEY, "")), band_name],
-			_reading_tint(band_name, book)))
-	row.add_child(chips)
-	return row
+## What is held, by quality: an item's count at each grade, a material's amount in each lot with a column per
+## axis. Null when nothing is rated, the held line already saying how much there is.
+func _quality(good: Dictionary, members: Array, book: ProductionBook) -> Control:
+	var table: Control
+	if String(good[HudProductionVocab.GOOD_KIND]) == HudProductionVocab.KIND_ITEM:
+		table = _grade_table(good, members, book)
+	else:
+		table = _lot_table(String(good[HudProductionVocab.GOOD_ID]), members, book)
+	if table == null:
+		return null
+	var heading := ProductionWidgets.section_heading(HudProductionVocab.SECTION_QUALITY)
+	heading.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	heading.tooltip_text = ProductionRoles.spent_first(good[HudProductionVocab.GOOD_OFFER], book)
+	var section := _section(heading)
+	section.add_child(table)
+	return section
+
+func _grade_table(good: Dictionary, members: Array, book: ProductionBook) -> Control:
+	var lines := ProductionModel.grade_lines(good, members, book)
+	var graded := lines.any(func(line: Dictionary) -> bool:
+		return ProductionModel.grade_rung(String(line[HudProductionVocab.GRADE]), book) >= 0)
+	if not graded:
+		return null
+	var table := _table([HudProductionVocab.QUALITY_COUNT, HudProductionVocab.QUALITY_GRADE])
+	for line in lines:
+		table.add_child(_cell(HudCraftingVocab.OWNED_COUNT_FORMAT % int(line[HudProductionVocab.COUNT]), HudStyle.INK))
+		var grade := String(line[HudProductionVocab.GRADE])
+		if ProductionModel.grade_rung(grade, book) >= 0:
+			table.add_child(_cell(grade, ProductionModel.grade_color(grade, book)))
+		else:
+			table.add_child(_cell(HudProductionVocab.QUALITY_NONE, HudStyle.INK_FAINT))
+	return table
+
+func _lot_table(material_id: String, members: Array, book: ProductionBook) -> Control:
+	var lots := ProductionModel.lots_of(material_id, members)
+	# Each lot's readings by axis; the axes in the order the lots first publish them.
+	var axes: Array[String] = []
+	var rated: Array[Dictionary] = []
+	for lot in lots:
+		var by_axis := {}
+		for reading_variant in lot.get(HudCraftingVocab.BATCH_READINGS_KEY, []):
+			if not (reading_variant is Dictionary):
+				continue
+			var reading: Dictionary = reading_variant
+			var axis := String(reading.get(HudCraftingVocab.READING_AXIS_KEY, ""))
+			by_axis[axis] = String(reading.get(HudCraftingVocab.READING_BAND_NAME_KEY, ""))
+			if not axis in axes:
+				axes.append(axis)
+		rated.append(by_axis)
+	if axes.is_empty():
+		return null
+	var heads: Array = [HudProductionVocab.QUALITY_AMOUNT]
+	for axis in axes:
+		heads.append(axis.left(1).to_upper() + axis.substr(1))
+	var table := _table(heads)
+	for index in range(lots.size()):
+		table.add_child(_cell(
+			HudCraftingVocab.BATCH_AMOUNT_FORMAT % float(lots[index].get(HudCraftingVocab.BATCH_AMOUNT_KEY, 0.0)),
+			HudStyle.INK))
+		for axis in axes:
+			var band_name := String(rated[index].get(axis, ""))
+			if band_name == "":
+				table.add_child(_cell(HudProductionVocab.QUALITY_NONE, HudStyle.INK_FAINT))
+			else:
+				table.add_child(_cell(band_name, _reading_tint(band_name, book)))
+	return table
+
+## A grid with its quiet head row; cells follow in reading order.
+func _table(heads: Array) -> GridContainer:
+	var table := GridContainer.new()
+	table.columns = heads.size()
+	table.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	table.add_theme_constant_override("h_separation", HudProductionVocab.QUALITY_COLUMN_GAP)
+	table.add_theme_constant_override("v_separation", HudProductionVocab.ROW_SEPARATION)
+	table.set_meta(HudProductionVocab.QUALITY_TABLE_META, true)
+	for words in heads:
+		var head := ProductionWidgets.label(String(words), HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK_FAINT)
+		head.set_meta(HudProductionVocab.QUALITY_HEAD_META, words)
+		table.add_child(head)
+	return table
+
+func _cell(text: String, ink: Color) -> Label:
+	var cell := ProductionWidgets.label(text, HudProductionVocab.BODY_FONT_SIZE, ink)
+	cell.set_meta(HudProductionVocab.QUALITY_CELL_META, true)
+	return cell
 
 ## The top rung of the published legend reads as a strength, the bottom as a weakness, the middle quiet.
 func _reading_tint(band_name: String, book: ProductionBook) -> Color:
@@ -265,48 +318,29 @@ func _reading_tint(band_name: String, book: ProductionBook) -> Color:
 		return HudCraftingVocab.CHIP_LOW_COLOR
 	return HudCraftingVocab.CHIP_NEUTRAL_COLOR
 
-## The craft's meter and how far along it is — `▰▰▱▱▱ Tanning · 41%`, or `· known`.
-func _craft_track(craft_id: String, book: ProductionBook) -> Control:
-	var track := book.craft_track(craft_id) if craft_id != "" else {}
-	if track.is_empty():
-		return null
-	var threshold := float(track.get(HudCraftingVocab.CRAFT_KNOWLEDGE_THRESHOLD_KEY, 0.0))
-	var progress := float(track.get(HudCraftingVocab.CRAFT_KNOWLEDGE_PROGRESS_KEY, 0.0))
-	var known := bool(track.get(HudCraftingVocab.CRAFT_KNOWLEDGE_KNOWN_KEY, false))
-	var fraction := clampf(progress / threshold, 0.0, 1.0) if threshold > 0.0 else 0.0
-	if known:
-		fraction = 1.0
-	return ProductionWidgets.label(HudCraftingVocab.CRAFT_TRACK_FORMAT % [
-		HudFormat.meter_bar(fraction * HudConst.PROGRESS_PERCENT_SCALE, HudCraftingVocab.CRAFT_TRACK_METER_CELLS),
-		String(track.get(HudCraftingVocab.CRAFT_KNOWLEDGE_DISPLAY_NAME_KEY, "")),
-		HudCraftingVocab.CRAFT_TRACK_KNOWN if known
-			else HudCraftingVocab.CRAFT_TRACK_PROGRESS_FORMAT % HudFormat.progress_percent(fraction),
-	], HudProductionVocab.SMALL_FONT_SIZE, HudStyle.SIGNAL if known else HudStyle.INK_FAINT)
+# ---- each turn -------------------------------------------------------------------------------------
 
-# ---- made against used -----------------------------------------------------------------------------
-
-## What makes and uses the good as two bars on one scale, the rate made and a key to the colours. Absent when
-## nothing makes or uses it.
-func _flow_section(good: Dictionary, members: Array, book: ProductionBook) -> Control:
+## Made and used as two bars on one scale, each over its own sources. Both rows stand at 0 too.
+func _each_turn(good: Dictionary, members: Array) -> Control:
 	var flow: Dictionary = ProductionModel.flows(members).get(String(good[HudProductionVocab.GOOD_KEY]), {})
-	if flow.is_empty():
-		return null
-	var section := VBoxContainer.new()
-	section.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
-	var made: Dictionary = flow[HudProductionVocab.MADE]
-	var used: Dictionary = flow[HudProductionVocab.USED]
-	var made_total := float(flow[HudProductionVocab.TOTAL])
-	var used_total := float(flow[HudProductionVocab.USED_TOTAL])
+	var made_total := float(flow.get(HudProductionVocab.TOTAL, 0.0))
+	var used_total := float(flow.get(HudProductionVocab.USED_TOTAL, 0.0))
 	var scale_total := maxf(made_total, used_total)
-	section.add_child(_flow_row(HudProductionVocab.MADE_LABEL, HudProductionVocab.MADE, made, made_total, scale_total))
-	section.add_child(_flow_row(HudProductionVocab.USED_LABEL, HudProductionVocab.USED, used, used_total, scale_total))
-	var key := HFlowContainer.new()
-	key.add_theme_constant_override("h_separation", HudProductionVocab.FLOW_KEY_GAP)
-	for source in HudProductionVocab.FLOW_SOURCES:
-		if made.has(source) or used.has(source):
-			key.add_child(_flow_key(source))
-	section.add_child(key)
+	var section := _section(ProductionWidgets.section_heading(HudProductionVocab.SECTION_EACH_TURN))
+	section.add_child(_flow_side(HudProductionVocab.MADE_LABEL, HudProductionVocab.MADE,
+		flow.get(HudProductionVocab.MADE, {}), made_total, scale_total))
+	section.add_child(_flow_side(HudProductionVocab.USED_LABEL, HudProductionVocab.USED,
+		flow.get(HudProductionVocab.USED, {}), used_total, scale_total))
 	return section
+
+## One side: its bar row, and under it where the amount comes from or goes.
+func _flow_side(words: String, side: String, by_source: Dictionary, total: float, scale_total: float) -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
+	box.add_child(_flow_row(words, side, by_source, total, scale_total))
+	if total > 0.0:
+		box.add_child(_source_line(side, by_source))
+	return box
 
 func _flow_row(words: String, side: String, by_source: Dictionary, total: float, scale_total: float) -> Control:
 	var row := HBoxContainer.new()
@@ -331,16 +365,36 @@ func _flow_row(words: String, side: String, by_source: Dictionary, total: float,
 	row.add_child(figure)
 	return row
 
-func _flow_key(source: String) -> Control:
+## `from`, then each source's swatch, name and amount in the bar's order, starting under the bar's left edge.
+func _source_line(side: String, by_source: Dictionary) -> Control:
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
+	var indent := Control.new()
+	indent.custom_minimum_size.x = HudProductionVocab.FLOW_LABEL_WIDTH
+	line.add_child(indent)
+	var sources := HFlowContainer.new()
+	sources.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sources.add_theme_constant_override("h_separation", HudProductionVocab.FLOW_SOURCE_GAP)
+	sources.set_meta(HudProductionVocab.FLOW_SOURCE_LINE_META, side)
+	sources.add_child(ProductionWidgets.label(String(HudProductionVocab.FLOW_SOURCE_LEADS[side]),
+		HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK_FAINT))
+	for source in HudProductionVocab.FLOW_SOURCES:
+		if by_source.has(source):
+			sources.add_child(_flow_source(source, float(by_source[source])))
+	line.add_child(sources)
+	return line
+
+func _flow_source(source: String, amount: float) -> Control:
 	var entry := HBoxContainer.new()
 	entry.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
-	entry.set_meta(HudProductionVocab.FLOW_KEY_META, source)
+	entry.set_meta(HudProductionVocab.FLOW_SOURCE_META, source)
 	var swatch := ColorRect.new()
 	swatch.color = HudProductionVocab.flow_color(source)
-	swatch.custom_minimum_size = Vector2(HudProductionVocab.FLOW_KEY_SWATCH, HudProductionVocab.FLOW_KEY_SWATCH)
+	swatch.custom_minimum_size = Vector2(HudProductionVocab.FLOW_SWATCH, HudProductionVocab.FLOW_SWATCH)
 	swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	entry.add_child(swatch)
-	entry.add_child(ProductionWidgets.label(String(HudProductionVocab.FLOW_SOURCE_NAMES[source]),
+	entry.add_child(ProductionWidgets.label(HudProductionVocab.FLOW_SOURCE_FORMAT % [
+		HudProductionVocab.FLOW_SOURCE_NAMES[source], ProductionWidgets.amount_text(amount)],
 		HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM))
 	return entry
 

@@ -149,8 +149,13 @@ totals, ✕) spans the full width; under it are TWO COLUMNS: **Goods on hand** o
   the sim's reason in place of the state and as the hover). A row's hover names the recipe that band will use (where
   there are several) and its costs against what the band holds. The first idle band starts ticked, else the first
   that can. The footer Make is disabled with nothing ticked.
-- **Stock:** Made against Used (below), the grade counts or lots, a material's
-  craft track, and the role line (`ProductionRoles`, with a bench tool's benefit on its hover).
+- **Stock:** up to three titled sections, headed like the bench page's (`ProductionWidgets.section_heading`, a
+  `section_rule` between two). **Each turn** (below) always. **Quality**: a `GridContainer` with `Amount` and one
+  column per axis (the union over the lots, in published order, `–` where a lot lacks one), or `Count` and `Grade`
+  for an item; band words in ink, not chips; absent when no lot has a reading or no grade is known, since the held
+  line already gives the amount. Its heading's hover is `ProductionRoles.spent_first`: which lot of the recipe's
+  INPUT the bench takes first, so it names that input, not the good on the page. **Used for**: bench tools only
+  (`ProductionRoles.used_for`, the benefit sentence on its hover). No craft name or craft track otherwise.
 - **Who's making it:** dot | band | "Making N" | bar | rate for each band with an order for the good, a blocked
   order's reason under its row; `NOBODY_MAKING` when none.
 - **View state** on `ProductionGoodView` (count, recipe, ticks) survives snapshots; a rebuild drops only ticks of
@@ -210,11 +215,11 @@ totals, ✕) spans the full width; under it are TWO COLUMNS: **Goods on hand** o
 - **Only the goods rail sorts by turns left** (`ProductionModel.soonest_first`, over `rail_groups`): in each
   group the falling goods come first, soonest first, the rest worn first. What to make keeps `rail_groups`'
   own order.
-- **The Stock tab's bars** are `Made each turn` and `Used each
-  turn` as split bars on one scale (the longer total fills the width), a total at each row's end, a key for the
-  sources present and a hover per segment. A zero total draws no bar. No section when nothing makes or uses the
-  good. A source keeps one colour in both bars and none is the danger or warn tint
-  (`HudProductionVocab.flow_color`).
+- **Each turn** is `Made` and `Used` as split bars on one scale (the longer total fills the width), a total at
+  each row's end and a hover per segment. Under each bar, from the bar's left edge, that side's sources in the
+  bar's order (`from` for Made and `by` for Used, then swatch, name, amount), wrapping; there is no shared colour key. A zero side writes `0` and
+  has no bar and no source line; both rows stand even when both are 0, so the tab is never empty. A source keeps
+  one colour in both bars and none is the danger or warn tint (`HudProductionVocab.flow_color`).
 - **The bar's running-out stepper** (`ProblemStepper`, the box the order of battle's problem stepper draws), left
   of the benches count, over `ProductionModel.running_out` (the scope's goods at danger, soonest first):
   `‹ ⚠ 5 running out ›` before a step, `‹ ⚠ 1 of 5 running out ›` on one, in danger ink, absent at 0. ‹ and › step
@@ -431,7 +436,7 @@ All under `clients/godot_thin_client/src/scripts/ui/production/` unless a path s
 | `ProductionModel.gd` | Every number shown, derived once; all-static |
 | `ProductionScope.gd` | The scope Dictionary, its dropdown entries, the walk, and the one scope-mark helper |
 | `ProductionStates.gd` | What an order is doing, read from the sim's two fields |
-| `ProductionRoles.gd` | The role line and tool benefit, joined out of published fields |
+| `ProductionRoles.gd` | What a bench tool is for and buys, and which input lot is spent first, joined out of published fields |
 | `ProductionLayout.gd` | Where the menu sits in the room, the goods column's width and the bench content width (rect arithmetic) |
 | `ProductionMenu.gd` | The one menu: bar slot, the goods and bench columns with their headings and scrolling bodies, the remembered fold |
 | `ProductionStrip.gd` | The bar: title, scope dropdown and walkers, the running-out stepper, counts, ✕ |

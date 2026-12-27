@@ -434,12 +434,6 @@ const CLOSE_TOOLTIP := "Close"
 const CYCLE_PREV_GLYPH := "◀"
 const CYCLE_NEXT_GLYPH := "▶"
 
-## The craft track on a material group's header: the meter, then the craft's own name, then how far
-## along it is. `known` is a WORD rather than 100%, because a learned craft is not a fuller meter.
-const CRAFT_TRACK_FORMAT := "%s %s · %s"
-const CRAFT_TRACK_KNOWN := "known"
-const CRAFT_TRACK_PROGRESS_FORMAT := "%d%%"
-const CRAFT_TRACK_METER_CELLS := 5
 ## How a batch's amount reads. Two decimals would be noise on a pile measured in tens.
 const BATCH_AMOUNT_FORMAT := "%.1f"
 ## One characteristic chip: the AXIS, then how that axis rates. **THE BAND RATES THE AXIS, NOT THE
@@ -792,7 +786,6 @@ const SECTION_SEPARATION := 22
 
 const TITLE_FONT_SIZE := 14
 const ZONE_HEAD_FONT_SIZE := 11
-const CRAFT_TRACK_FONT_SIZE := 11
 const CHIP_FONT_SIZE := 11
 const ORDER_COUNT_WIDTH := 52.0
 const QUEUE_BUTTON_SIZE := 30.0
@@ -844,15 +837,15 @@ const PICKER_BORDER_WIDTH := 1
 ## renders `Hide, no tanning frame` with no dangling arrow. Every set of hurdles the bench ever makes
 ## carries the recipe's own `stoutness 0.6 / span 0.6`, whatever hide went into it.
 ##
-## **THE AXIS STAYS ON THE LINE BECAUSE IT STILL DOES SOMETHING REAL.** `reads` is OVERLOADED
+## **THE AXIS STILL GETS A SENTENCE BECAUSE IT STILL DOES SOMETHING REAL.** `reads` is OVERLOADED
 ## sim-side: `systems/crafting.rs::spend_axis` falls through the same field to pick WHICH batches of
 ## the input are consumed, worst-first on that axis. On a material-only recipe only that half
 ## survives — the bench eats your least supple hide and leaves the supple one alone — and it is a fact
-## the player can learn nowhere else on this panel, so dropping the clause would cost him it. The line
+## the player can learn nowhere else on this panel, so dropping it would cost him it. The sentence
 ## states the half that is true.
 ##
-## **THIS FORMAT RENDERS ONLY ON A MATERIAL-ONLY RECIPE, AND NEEDS NO GATE OF ITS OWN.** Its one
-## caller is `ProductionRoles.role_line`'s `group == GROUP_STOCK` branch, and `stock` is the wire's own
+## **`SPENT_FIRST_FORMAT` RENDERS ONLY ON A MATERIAL-ONLY RECIPE, AND NEEDS NO GATE OF ITS OWN.** Its one
+## caller is `ProductionRoles.spent_first`, past its `GROUP_STOCK` test, and `stock` is the wire's own
 ## word for *"this recipe makes a material"* — the sim derives it as `output_equipment_id().is_none()`
 ## (`snapshot/crafting.rs::group_of`), the same predicate as `outputs_only_materials()` and the same
 ## one that makes `outputItemId` empty. A second test against `outputGrade == ""` would be BROADER
@@ -878,10 +871,8 @@ const ROLE_TOOL_TOOLTIP_SAVING_FORMAT := " uses %d%% less %s,"
 const ROLE_TOOL_TOOLTIP_HAND_FORMAT := " (bare hands top out at %s)"
 ## The speed multiple is rounded to this step before printing; whole multiples drop the decimal.
 const ROLE_TOOL_SPEED_STEP := 0.1
-const ROLE_STOCK_FORMAT := "%s · worst %s spent first"
-## The same line on a recipe whose craft the sim has not published — the axis clause alone,
-## capitalized, rather than a leading separator with nothing before it.
-const ROLE_STOCK_NO_CRAFT_FORMAT := "Worst %s spent first"
+## The Quality heading's hover: the input material, then the axis its lots are taken worst-first on.
+const SPENT_FIRST_FORMAT := "Making this uses the %s with the worst %s first."
 
 ## The cost cell's per-material clause: the amount, then the material.
 const COST_CLAUSE_FORMAT := "%s %s"

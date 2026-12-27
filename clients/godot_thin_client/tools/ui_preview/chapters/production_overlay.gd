@@ -11,7 +11,7 @@ extends RefCounted
 ## HUD which channel is active (`note_overlay_channel`) and it answers the HUD's request to close by
 ## clearing that channel — the same one path the picker, the strip's ✕ and Esc all take live.
 
-const EXPECTED_CHECKPOINTS := 961
+const EXPECTED_CHECKPOINTS := 1069
 
 const ProductionFx := preload("res://tools/ui_preview/fixtures_production.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -113,6 +113,7 @@ func run(harness) -> void:
 	await _spare_row_states()
 	await _dot_states()
 	await _page_states()
+	await _stock_tab_states()
 	_leave_clean()
 
 func _on_close_requested() -> void:
@@ -894,7 +895,10 @@ func _kit_and_make_states() -> void:
 		merged_lots.size() == 2)
 	h._assert_hud("lots — …summed (%s) and the whole shown once as the total (638.4)" % [merged_lots[0].get("amount")],
 		is_equal_approx(float(merged_lots[0]["amount"]), 8.4 * 28.0) and _find_text(good_view.header, "638.4"))
-	h._assert_hud("lots — the craft track rides the held lots", _find_text(good_view, "Weaving"))
+	h._assert_hud("lots — the merged lots are the Quality table's two rows, their sum first (%s)" % [_table_rows()],
+		_table_rows().size() == 3 and _table_rows()[1][0] == "235.2")
+	h._assert_hud("lots — no craft line stands under the lots", not _find_text(good_view, "Weaving")
+		and not _find_text(good_view, "known"))
 	await _save_at_sizes("production_material_lots_merged")
 	_feed([_fx._crafting_band()])
 	h._hud.production()._set_scope(ProductionScope.of_band(int(_fx._crafting_band()["entity"])))
@@ -3727,14 +3731,19 @@ func _flow_states() -> void:
 	controller._picked = ""
 	controller._on_good_picked(BONE_KEY)
 	await h._settle()
-	h._assert_hud("a good nothing makes or uses has no bars and no turns line",
-		_flow_bar(HudProductionVocab.MADE) == null and _flow_bar(HudProductionVocab.USED) == null
+	h._assert_hud("a good nothing makes or uses keeps both rows at 0, with no bar, source line or turns line",
+		_flow_total(HudProductionVocab.MADE) == HudProductionVocab.HELD_ZERO
+			and _flow_total(HudProductionVocab.USED) == HudProductionVocab.HELD_ZERO
+			and _flow_bar(HudProductionVocab.MADE) == null and _flow_bar(HudProductionVocab.USED) == null
+			and _source_line(HudProductionVocab.MADE) == null and _source_line(HudProductionVocab.USED) == null
 			and _meta_nodes(controller.good_view().header, HudProductionVocab.LASTS_META).is_empty())
 	controller._picked = ""
 	controller._on_good_picked(STONE_KEY)
 	await h._settle()
 	h._assert_hud("a zero total writes 0 and draws no bar", _flow_bar(HudProductionVocab.MADE) == null
 		and _flow_total(HudProductionVocab.MADE) == HudProductionVocab.HELD_ZERO and _flow_bar(HudProductionVocab.USED) != null)
+	h._assert_hud("the 0 side has no source line and the other keeps its own", _source_line(HudProductionVocab.MADE) == null
+		and _source_texts(HudProductionVocab.USED) == ["Builds 2"])
 
 	# Two bands: stock over net fall, not either band's own runout; a net rise is not falling.
 	var neighbour := _flow_neighbour()
@@ -3771,9 +3780,12 @@ func _wood_claims(tag: String) -> void:
 			% [tag, made, used, _flow_bar(HudProductionVocab.USED).size.x],
 		absf(used - _flow_bar(HudProductionVocab.USED).size.x) < FLOW_SCALE_SLACK
 			and absf(made - used / 5.0) < FLOW_SCALE_SLACK)
-	h._assert_hud("%s wood: totals at each row's end and a key entry per source" % tag,
-		_flow_total(HudProductionVocab.MADE) == "1" and _flow_total(HudProductionVocab.USED) == "5"
-			and _meta_nodes(_controller().good_view(), HudProductionVocab.FLOW_KEY_META).size() == 5)
+	h._assert_hud("%s wood: totals at each row's end" % tag,
+		_flow_total(HudProductionVocab.MADE) == "1" and _flow_total(HudProductionVocab.USED) == "5")
+	h._assert_hud("%s wood: each bar has its own sources under it (%s / %s)" % [tag,
+			_source_texts(HudProductionVocab.MADE), _source_texts(HudProductionVocab.USED)],
+		_source_texts(HudProductionVocab.MADE) == ["Work 1"]
+			and _source_texts(HudProductionVocab.USED) == ["Benches 1", "Upkeep 1.5", "Roads 0.5", "Builds 2"])
 	var lasts := _meta_nodes(_controller().good_view().header, HudProductionVocab.LASTS_META)
 	h._assert_hud("%s wood: `Lasts 4 turns` in the warn tint" % tag, lasts.size() == 1
 		and (lasts[0] as Label).text == "Lasts 4 turns"
@@ -4536,6 +4548,219 @@ func _page_states() -> void:
 		ProductionGoodView.chosen_tab = "stock"
 		await _open_good([graded], alone, PICKED_GOOD, book)
 		await h._save("production_page_stock_item_%s" % tag)
+	ProductionGoodView.reset_memory()
+	h._canvas_size = h.PREVIEW_CANVAS_SIZE
+	_leave_clean()
+
+# ---- the Stock tab's sections -------------------------------------------------------------------------------
+
+const STOCK_LEATHER := "leather"
+const STOCK_LOOM := "loom"
+const STOCK_LEATHER_MADE := 5.8
+## The loom's craft numbers and the hand figures they are read against: speed 4x, 15% less fibre.
+const LOOM_SPEED := 2.0
+const LOOM_EFFICIENCY := 0.85
+const LOOM_CEILING := 0.9
+const FIBRE_HAND_RATE := 0.5
+const FIBRE_HAND_CEILING := 0.5
+
+func _source_line(side: String) -> Control:
+	for line in _meta_nodes(_controller().good_view(), HudProductionVocab.FLOW_SOURCE_LINE_META):
+		if String(line.get_meta(HudProductionVocab.FLOW_SOURCE_LINE_META)) == side:
+			return line
+	return null
+
+## One side's entries as they read, `[]` with no line.
+func _source_texts(side: String) -> Array:
+	var line := _source_line(side)
+	if line == null:
+		return []
+	return _meta_nodes(line, HudProductionVocab.FLOW_SOURCE_META).map(func(entry: Node) -> String:
+		return (entry.get_child(1) as Label).text)
+
+func _stock_headings() -> Array:
+	return _meta_nodes(_controller().good_view(), HudProductionVocab.BAND_SECTION_META).map(
+		func(node: Node) -> String: return (node as Label).text)
+
+func _quality_heading() -> Control:
+	return _by_meta(_controller().good_view(), HudProductionVocab.BAND_SECTION_META,
+		HudProductionVocab.SECTION_QUALITY) as Control
+
+## The Quality table as rows of words, the head row first; `[]` with no table.
+func _table_rows() -> Array:
+	var tables := _meta_nodes(_controller().good_view(), HudProductionVocab.QUALITY_TABLE_META)
+	if tables.size() != 1:
+		return []
+	var table := tables[0] as GridContainer
+	var rows: Array = []
+	for i in range(table.get_child_count()):
+		if i % table.columns == 0:
+			rows.append([])
+		(rows.back() as Array).append((table.get_child(i) as Label).text)
+	return rows
+
+## Every cell starts where its column's head does.
+func _columns_align() -> bool:
+	var table := _meta_nodes(_controller().good_view(), HudProductionVocab.QUALITY_TABLE_META)[0] as GridContainer
+	for i in range(table.get_child_count()):
+		if absf((table.get_child(i) as Control).global_position.x
+				- (table.get_child(i % table.columns) as Control).global_position.x) > EDGE_EPSILON:
+			return false
+	return true
+
+## Nothing on the tab reaches past the content column or the scrolling body.
+func _stock_width_claim(tag: String) -> void:
+	var view := _controller().good_view()
+	var limit := minf(view.get_global_rect().position.x + HudProductionVocab.GOOD_CONTENT_WIDTH,
+		_detail_rect().end.x) + EDGE_EPSILON
+	var widest := 0.0
+	for node in view.find_children("*", "Control", true, false):
+		widest = maxf(widest, (node as Control).get_global_rect().end.x)
+	h._assert_hud("%s: nothing on the tab is wider than the content (%.0f of %.0f)" % [tag, widest, limit], widest <= limit)
+
+## The totals, each side's amounts adding up to its own, and each source line starting under its bar.
+func _stock_flow_claims(tag: String) -> void:
+	for side in [HudProductionVocab.MADE, HudProductionVocab.USED]:
+		var total := float(_flow_total(side))
+		var sum := 0.0
+		for words in _source_texts(side):
+			sum += float(String(words).get_slice(" ", 1))
+		h._assert_hud("%s: %s sources add up to the total (%.2f of %.2f)" % [tag, side, sum, total], is_equal_approx(sum, total))
+		var line := _source_line(side)
+		h._assert_hud("%s: %s has a source line only when it is not 0" % [tag, side], (line != null) == (total > 0.0))
+		if line == null:
+			continue
+		var bar := _flow_bar(side).get_global_rect()
+		var first := (line.get_child(0) as Control).get_global_rect()
+		h._assert_hud("%s: %s's line starts under its bar's left edge (%.0f, %.0f)" % [tag, side, first.position.x, bar.position.x],
+			absf(first.position.x - bar.position.x) < EDGE_EPSILON and first.position.y >= bar.end.y - EDGE_EPSILON
+				and (line.get_child(0) as Label).text == ("from" if side == HudProductionVocab.MADE else "by"))
+	h._assert_hud("%s: no shared key, craft line or `known`" % tag,
+		not _find_text(_controller().good_view(), "known") and not _find_text(_controller().good_view(), "spent first"))
+
+## The fixtures' catalogues with a made material (leather) and the hand figures the loom is measured against.
+func _stock_materials() -> Array:
+	var materials: Array = _fx._materials()
+	for material in materials:
+		if String((material as Dictionary)["id"]) == "fibre":
+			(material as Dictionary).merge({HudCraftingVocab.MATERIAL_HAND_RATE_KEY: FIBRE_HAND_RATE, HudCraftingVocab.MATERIAL_HAND_CEILING_KEY: FIBRE_HAND_CEILING}, true)
+	materials.append({"id": STOCK_LEATHER, "craft": "tanning", "axes": ["toughness", "suppleness"],
+		"hand_workable": true, "tool_item_id": ""})
+	return materials
+
+func _stock_book() -> Array:
+	var book: Array = _fx._recipes()
+	book.append({"id": STOCK_LEATHER, "display_name": "Leather", "craft": "tanning",
+		"group": HudCraftingVocab.GROUP_STOCK, "work": 3.0, "requires_knowledge": [],
+		"inputs": [{"material_id": "hide", "amount": 4.0, "reads_axis": "toughness"}],
+		"outputs": [{"equipment_id": "", "material_id": STOCK_LEATHER, "amount": 1.0}]})
+	return book
+
+## One band with `batches` and `rows`, open on `key`'s Stock tab.
+func _open_stock(band: Dictionary, key: String, batches: Array, rows: Array) -> void:
+	band["material_batches"] = batches
+	band[HudStoresVocab.KEY_ROWS] = rows
+	ProductionGoodView.chosen_tab = ProductionGoodView.TAB_STOCK
+	await _open_good([band], ProductionScope.of_band(FIRST_ENTITY), key, _stock_book())
+	h._hud.update_crafting_catalogues(_stock_materials(), _fx._characteristic_bands(), _stock_book(), _fx._craft_knowledge())
+	_controller().render()
+	await h._settle()
+	await h._settle()
+
+func _stock_tab_states() -> void:
+	_set_channel(OverlayChannels.PRODUCTION_KEY)
+	ProductionMenu.reset_memory()
+	h._hud.update_equipment_config(JSON.stringify({"items": {STOCK_LOOM: {"effects": [
+		{"stat": HudCraftingVocab.STAT_CRAFT_SPEED, "equipped": LOOM_SPEED},
+		{"stat": HudCraftingVocab.STAT_CRAFT_MATERIAL_EFFICIENCY, "equipped": LOOM_EFFICIENCY},
+		{"stat": HudCraftingVocab.STAT_CRAFT_QUALITY_CEILING, "equipped": LOOM_CEILING}]}}}))
+	var material := HudStoresVocab.GROUP_MATERIAL
+	for canvas in FLOW_CANVASES:
+		var tag := "%dx%d" % [canvas.x, canvas.y]
+		h._canvas_size = canvas
+		ProductionGoodView.reset_memory()
+		var view := _controller().good_view()
+
+		# a made material with one lot
+		var band := _page_band()
+		(band["craft_offers"] as Array).append(_fx._offer(STOCK_LEATHER, "Leather", HudCraftingVocab.GROUP_STOCK, "",
+			true, "", HudCraftingVocab.SEVERITY_NEUTRAL))
+		await _open_stock(band, "material:leather",
+			[_fx._batch(STOCK_LEATHER, 1.0, [["toughness", 0.1, "poor"], ["suppleness", 0.1, "poor"]])],
+			[ProductionFx.store_row(STOCK_LEATHER, material, 1.0, [["bench", STOCK_LEATHER_MADE]], [])])
+		h._assert_hud("%s leather: Each turn then Quality, a rule between (%s)" % [tag, _stock_headings()],
+			_stock_headings() == [HudProductionVocab.SECTION_EACH_TURN, HudProductionVocab.SECTION_QUALITY]
+				and _meta_nodes(view, HudProductionVocab.SECTION_RULE_META).size() == 1)
+		h._assert_hud("%s leather: Made from the benches, Used 0 with no line (%s)" % [tag, _source_texts(HudProductionVocab.MADE)],
+			_source_texts(HudProductionVocab.MADE) == ["Benches 5.8"] and _source_line(HudProductionVocab.USED) == null
+				and _flow_total(HudProductionVocab.USED) == HudProductionVocab.HELD_ZERO)
+		_stock_flow_claims("%s leather" % tag)
+		h._assert_hud("%s leather: one lot, its axes as columns (%s)" % [tag, _table_rows()],
+			_table_rows() == [["Amount", "Toughness", "Suppleness"], ["1.0", "poor", "poor"]] and _columns_align())
+		h._assert_hud("%s leather: the heading's hover says which hide goes first (%s)" % [tag, _quality_heading().tooltip_text],
+			_quality_heading().tooltip_text == HudCraftingVocab.SPENT_FIRST_FORMAT % ["hide", "toughness"]
+				and _quality_heading().mouse_filter != Control.MOUSE_FILTER_IGNORE)
+		h._assert_hud("%s leather: no craft name on the tab" % tag, not _find_text(view, "Tanning"))
+		_stock_width_claim("%s leather" % tag)
+		await h._save("production_stock_leather_%s" % tag)
+
+		# a raw material: several lots with different axes, several uses
+		await _open_stock(_page_band(), "material:fibre",
+			[_fx._batch("fibre", 8.4, [["fine", 0.4, "fair"], ["strong", 0.7, "good"]]),
+				_fx._batch("fibre", 3.0, [["strong", 0.1, "poor"]]),
+				_fx._batch("fibre", 2.0, [["strong", 0.9, "excellent"], ["springy", 0.4, "fair"]])],
+			[ProductionFx.store_row("fibre", material, 13.4, [["work", 6.0]],
+				[["bench", 3.0], ["upkeep", 1.2], ["roads", 0.4], ["builds", 2.0]])])
+		h._assert_hud("%s fibre: each source under its own bar (%s / %s)" % [tag,
+				_source_texts(HudProductionVocab.MADE), _source_texts(HudProductionVocab.USED)],
+			_source_texts(HudProductionVocab.MADE) == ["Work 6"]
+				and _source_texts(HudProductionVocab.USED) == ["Benches 3", "Upkeep 1.2", "Roads 0.4", "Builds 2"])
+		_stock_flow_claims("%s fibre" % tag)
+		h._assert_hud("%s fibre: the columns are every axis in published order, a missing one a dash (%s)" % [tag, _table_rows()],
+			_table_rows() == [["Amount", "Fine", "Strong", "Springy"], ["8.4", "fair", "good", "–"],
+				["3.0", "–", "poor", "–"], ["2.0", "–", "excellent", "fair"]] and _columns_align())
+		h._assert_hud("%s fibre: nothing is made from it here, so the heading has no hover" % tag,
+			_quality_heading().tooltip_text == "")
+		_stock_width_claim("%s fibre" % tag)
+		await h._save("production_stock_fibre_%s" % tag)
+
+		# a graded item
+		var graded := _page_band()
+		(graded["equipment_batches"] as Array).append({"item_id": "baskets", "count": 3, "grade": "fair"})
+		await _open_stock(graded, PICKED_GOOD, graded["material_batches"],
+			[ProductionFx.store_row(PICKED_GOOD, HudStoresVocab.GROUP_KIT, 7.0, [], [["work", 0.2]])])
+		h._assert_hud("%s item: Count and Grade (%s)" % [tag, _table_rows()],
+			_table_rows() == [["Count", "Grade"], ["×4", "good"], ["×3", "fair"]] and _columns_align())
+		h._assert_hud("%s item: no Used for on a kit item (%s)" % [tag, _stock_headings()],
+			_stock_headings() == [HudProductionVocab.SECTION_EACH_TURN, HudProductionVocab.SECTION_QUALITY])
+		_stock_flow_claims("%s item" % tag)
+		_stock_width_claim("%s item" % tag)
+		await h._save("production_stock_item_%s" % tag)
+
+		# a bench tool
+		await _open_stock(_page_band(), STOCK_LOOM, _page_band()["material_batches"], [])
+		var lines := _meta_nodes(view, HudProductionVocab.USED_FOR_META)
+		h._assert_hud("%s loom: Each turn then Used for (%s)" % [tag, _stock_headings()],
+			_stock_headings() == [HudProductionVocab.SECTION_EACH_TURN, HudProductionVocab.SECTION_USED_FOR])
+		h._assert_hud("%s loom: what it buys, the sentence on its hover (%s)" % [tag,
+				(lines[0] as Label).text if lines.size() == 1 else ""],
+			lines.size() == 1 and (lines[0] as Label).text.begins_with("Weaving crafts 4× faster")
+				and (lines[0] as Label).tooltip_text.begins_with("With a loom"))
+		_stock_flow_claims("%s loom" % tag)
+		_stock_width_claim("%s loom" % tag)
+		await h._save("production_stock_tool_%s" % tag)
+
+		# nothing made, used or rated
+		await _open_stock(_page_band(), "material:bone", [_fx._batch("bone", 3.1, [])], [])
+		h._assert_hud("%s quiet: only Each turn, both rows at 0 (%s)" % [tag, _stock_headings()],
+			_stock_headings() == [HudProductionVocab.SECTION_EACH_TURN]
+				and _flow_total(HudProductionVocab.MADE) == HudProductionVocab.HELD_ZERO
+				and _flow_total(HudProductionVocab.USED) == HudProductionVocab.HELD_ZERO
+				and _meta_nodes(view, HudProductionVocab.QUALITY_TABLE_META).is_empty())
+		_stock_flow_claims("%s quiet" % tag)
+		_stock_width_claim("%s quiet" % tag)
+		await h._save("production_stock_quiet_%s" % tag)
+	h._hud.update_equipment_config("{}")
 	ProductionGoodView.reset_memory()
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
 	_leave_clean()
