@@ -1,6 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use std::{cell::RefCell, sync::Arc};
+
 use super::*;
+use crate::movement::{NO_WAY_REASON, NO_WAY_THROUGH};
+use crate::travel::{Ground, PathSource, Sources, Traveller};
 
 use crate::belief::BeliefRegistry;
 use crate::belief_config::{BeliefConfig, BeliefConfigHandle};
@@ -337,10 +341,11 @@ pub struct LaborConfigs<'w> {
     /// the `Extract` arm of the assignment loop; what runs elsewhere is the per-turn *renewal* and
     /// the decay, in `extraction::advance_deposits` a stage earlier.
     pub extraction: Res<'w, crate::extraction_config::ExtractionConfigHandle>,
-    /// **The logistics reach** — read for how far a road widens it, which is how much of a work
-    /// party's walk a road takes away (`crate::work_party::resolve_walk`). Read here rather than
-    /// re-stated so what a road does for a caravan and what it does for a supply link are one reading.
+    /// **The local reach** — the fence on the chief's own sites.
     pub supply_network: Res<'w, crate::supply_network_config::SupplyNetworkConfigHandle>,
+    /// What a work party's walk is read off: the grounds and the pace it goes at.
+    pub travel_grounds: Res<'w, crate::travel::TravelGrounds>,
+    pub movement: Res<'w, crate::movement_config::MovementConfigHandle>,
     /// **The tribes** (#862): a member band's staffing deals its tribe's levy from a budget
     /// (`staffing::LevyPlan`). `Option`: a hand-built test world installs none.
     pub tribes: Option<Res<'w, crate::tribe::TribeRegistry>>,
@@ -4856,38 +4861,20 @@ fn land_food_home(
     spoiled.to_f32()
 }
 
-/// **POST A PARTY AT `source_pos` AND OPEN ITS TURN, OR ANSWER `None` BECAUSE THE BAND'S OWN HANDS
-/// REACH IT.**
+/// **POST A PARTY AT `source_pos` AND OPEN ITS TURN.**
 ///
-/// The walk comes off [`crate::work_party::resolve_walk`], the resolver the seed and the query read
-/// too. A standing party keeps its caravan — its walk out, its load and its road — and has only its
+/// The walk `(tiles, turns)` comes off [`crate::work_party::resolve_walk`], the resolver the seed
+/// and the query read too. A standing party keeps its caravan — its walk out, its load and its road — and has only its
 /// geometry and crew restamped; a new one starts its walk out now.
-#[allow(clippy::too_many_arguments)] // the geometry, the road reach, and the two config blocks
 fn post_a_party(
     standing: Option<&WorkParty>,
     target: &LaborTarget,
     source_pos: UVec2,
-    band_pos: UVec2,
+    (walk_tiles, walk_turns): (u32, u32),
     workers: u32,
     returning: u32,
-    geometry: (u32, u32, bool),
-    labor: &crate::labor_config::LaborConfig,
-    supply: &crate::supply_network_config::SupplyNetworkConfig,
-    roads: &crate::routes::RoadRegistry,
-    access: &crate::routes::RoadAccess<'_>,
-    widest_route_reach: u32,
     keep_hands: f32,
 ) -> Option<PartyPosting> {
-    let (walk_tiles, walk_turns) = crate::work_party::resolve_walk(
-        band_pos,
-        source_pos,
-        labor,
-        supply,
-        roads,
-        access,
-        widest_route_reach,
-        geometry,
-    )?;
     let mut party = standing
         .cloned()
         .unwrap_or_else(|| WorkParty::posted(source_pos, walk_tiles, walk_turns));
@@ -6008,7 +5995,7 @@ fn apply_muster(
     herds: &HerdRegistry,
     band_pos: Option<UVec2>,
     labor: &crate::labor_config::LaborConfig,
-    grid: (u32, u32, bool),
+    ground: &Ground,
     gear: &MusterGear<'_>,
     mut bench: Option<&mut BandBench>,
 ) -> AppliedMuster {
@@ -6040,7 +6027,7 @@ fn apply_muster(
             herds,
             band_pos,
             labor,
-            (grid.0, grid.2),
+            ground,
         );
         if !in_camp_range {
             allocation.assignments[need_idx].muster_crew = 0;
@@ -6053,7 +6040,7 @@ fn apply_muster(
         let hunt_kit = allocation.assignments[need_idx].kit_choice(gear.equipment);
         let target = allocation.assignments[need_idx].target.clone();
         let is_local = |donor: &LaborTarget| {
-            crate::hunt_by_need::source_is_local(donor, herds, band_pos, labor, (grid.0, grid.2))
+            crate::hunt_by_need::source_is_local(donor, herds, band_pos, labor, ground)
         };
         let plan = crate::hunt_by_need::MusterPricing {
             allocation: &*allocation,
@@ -6129,6 +6116,14 @@ type LaborBandParts = (
     // system parameter because this pass is at Bevy's 16-parameter limit.
     Option<&'static mut crate::leadership::BandLeadership>,
 );
+
+/// The feed channel a row's own news goes on.
+fn row_event_kind(target: &LaborTarget) -> CommandEventKind {
+    match target {
+        LaborTarget::Hunt { .. } => CommandEventKind::Hunt,
+        _ => CommandEventKind::CancelOrder,
+    }
+}
 
 #[allow(clippy::too_many_arguments)] // Bevy system parameters require explicit resource access
 pub fn advance_labor_allocation(
@@ -6264,14 +6259,8 @@ pub fn advance_labor_allocation(
     // there is nothing left to quote at a reference.
     let map_seed = sim_config.map_seed;
     let husbandry = &fauna.husbandry;
-    // **THE WORK PARTY'S STANDING TERMS**, resolved once: neither varies within a turn. The road
-    // reach comes from the supply network, so a road shortens a party's walk through the same seam
-    // two camps pool through (`crate::work_party::resolve_walk`).
+    // The supply network's levers: the fence on the chief's own sites.
     let supply_cfg = configs.supply_network.get();
-    let widest_route_reach = crate::routes::max_route_reach_tiles(&ladder);
-    // **Whose feet are on the road**: each band's party walks as its own people, over the treaties
-    // in force.
-    let foreign_roads = configs.rights.foreign(&ladder);
     // The forward-projection horizon for each source's steady `realized` yield: `realized` is the
     // average food/turn the source will deliver over the next N turns, simulated forward so the
     // headline "Food /turn" is smooth where `actual` pulses. **The seed and the resolved row start
@@ -6305,6 +6294,23 @@ pub fn advance_labor_allocation(
     // the ladder's, not each web's, so the two paths can never be tuned apart. Hoisted out of the
     // per-cohort loop alongside the knowledge levers.
     let pen_rung = ladder.enclosed_herd_rung();
+    // **THE GROUND EVERY BAND'S PARTIES WALK**, taken once before anything below is written.
+    let movement_cfg = configs.movement.get();
+    let walk_class = Traveller::WorkParty.class();
+    let tile_of = |entity| tiles.get(entity).ok();
+    let walks = RefCell::new(configs.travel_grounds.hold(
+        cohorts.iter().map(|band| (band.1.faction, walk_class)),
+        &Sources {
+            registry: &tile_registry,
+            tile: &tile_of,
+            simulation: Some(&sim_config),
+            movement: &configs.movement,
+            roads: Some(&roads),
+            treaties: configs.rights.treaties(),
+            foreign: configs.rights.foreign(&ladder),
+            visibility: visibility.as_deref(),
+        },
+    ));
     // In-range checks use true hex distance (not Chebyshev on offset coords, whose square
     // corners are actually 3 hex-steps away), wrap-aware to match the rest of the sim.
     let grid_width = tile_registry.width;
@@ -6442,6 +6448,7 @@ pub fn advance_labor_allocation(
             .cloned()
             .unwrap_or_else(|| BandEquipment::start_stocked_for(&equipment_cfg, available as f32));
         let faction = cohort.faction;
+        let ground = walks.borrow_mut().ground(faction, walk_class);
         // **The carry as this band's people have it** — travois lifts the porter, so a far party's
         // pack is struck from the same lift a split, a move and a shipment are
         // ([`crate::carry::CarryConfig::for_faction`]).
@@ -6759,6 +6766,7 @@ pub fn advance_labor_allocation(
                     position,
                     grid_width,
                     wrap_horizontal,
+                    ground: Arc::clone(&ground),
                 });
                 let candidates = |material: &str| {
                     crate::keep_on_hand::discovered_deposit_tiles(
@@ -6773,21 +6781,15 @@ pub fn advance_labor_allocation(
                 let has_leader = band_leadership
                     .as_deref()
                     .is_some_and(|leadership| leadership.leader.is_some());
-                let dig_access = crate::routes::RoadAccess {
-                    walker: configs.rights.walker(faction),
-                    foreign: foreign_roads,
-                };
                 let walk_to = |tile: UVec2| {
-                    band_pos.and_then(|from| {
+                    band_pos.map_or(crate::work_party::Walk::Apron, |from| {
                         crate::work_party::resolve_walk(
+                            &mut *walks.borrow_mut(),
+                            faction,
                             from,
                             tile,
                             &labor,
-                            &supply_cfg,
-                            &roads,
-                            &dig_access,
-                            widest_route_reach,
-                            (grid_width, grid_height, wrap_horizontal),
+                            &movement_cfg,
                         )
                     })
                 };
@@ -6939,6 +6941,7 @@ pub fn advance_labor_allocation(
                             position,
                             grid_width,
                             wrap_horizontal,
+                            ground: Arc::clone(&ground),
                         }),
                         build_can_progress: &can_progress,
                         levy: band_id.and_then(|id| {
@@ -7048,6 +7051,7 @@ pub fn advance_labor_allocation(
                         position,
                         grid_width,
                         wrap_horizontal,
+                        ground: Arc::clone(&ground),
                     }),
                     build_can_progress: &can_progress,
                     build_work_remaining: &work_remaining,
@@ -7159,7 +7163,7 @@ pub fn advance_labor_allocation(
             &registry,
             band_pos,
             &labor,
-            (grid_width, grid_height, wrap_horizontal),
+            &ground,
             &MusterGear {
                 equipment: &equipment_cfg,
                 wear: &band_kit,
@@ -7708,25 +7712,56 @@ pub fn advance_labor_allocation(
             // **A NEED ROW NEVER POSTS A PARTY**: a one-turn crew cannot run a caravan with porters on
             // the road, so a need row is hunted only as a camp kill, inside `band_work_range`
             // (`docs/plan_roaming_bands.md` §Hunting by need).
-            let posting = party_source_position(&assignment.target, &registry)
+            let walk = party_source_position(&assignment.target, &registry)
                 .filter(|_| !assignment.is_need_row())
-                .and_then(|source| {
+                .map(|source| {
+                    let walk = crate::work_party::resolve_walk(
+                        &mut *walks.borrow_mut(),
+                        faction,
+                        band_pos,
+                        source,
+                        &labor,
+                        &movement_cfg,
+                    );
+                    (source, walk)
+                });
+            // **NO WAY THERE ENDS THE ROW**, as a source that is gone does: its hands return to the
+            // pool and any party on it walks home.
+            if matches!(walk, Some((_, crate::work_party::Walk::NoWay))) {
+                // A herd the band follows keeps its row: the band walks on after it
+                // (`advance_band_movement` says once that there is no way) and takes nothing.
+                if matches!(
+                    assignment.target,
+                    LaborTarget::Hunt {
+                        move_with_herd: true,
+                        ..
+                    }
+                ) {
+                    continue;
+                }
+                lapsed.push(idx);
+                event_log.push(CommandEventEntry::new(
+                    tick.0,
+                    row_event_kind(&assignment.target),
+                    faction,
+                    format!("{NO_WAY_THROUGH} That work has been given up."),
+                    Some(band_detail_token(
+                        format!("status=lapsed reason={NO_WAY_REASON}"),
+                        band_id,
+                    )),
+                ));
+                continue;
+            }
+            let posting = walk
+                .and_then(|(source, walk)| walk.party().map(|walk| (source, walk)))
+                .and_then(|(source, walk)| {
                     post_a_party(
                         assignment.party.as_ref(),
                         &assignment.target,
                         source,
-                        band_pos,
+                        walk,
                         present_hands,
                         rejoined_here,
-                        (grid_width, grid_height, wrap_horizontal),
-                        &labor,
-                        &supply_cfg,
-                        &roads,
-                        &crate::routes::RoadAccess {
-                            walker: configs.rights.walker(faction),
-                            foreign: foreign_roads,
-                        },
-                        widest_route_reach,
                         site_keeping
                             .get(idx)
                             .filter(|_| band_is_led)
@@ -10232,12 +10267,12 @@ pub fn advance_labor_allocation(
                     // and the kill is made inside `band_work_range` — a far posting walks its take
                     // home and is not a drive. Once per source per turn, never scaled by the crew.
                     let camp_kill = !postings.contains_key(&idx)
-                        && crate::grid_utils::hex_distance_wrapped(
+                        && crate::work_party::in_apron(
+                            &ground,
                             band_pos,
                             herd.position(),
-                            grid_width,
-                            wrap_horizontal,
-                        ) <= crate::work_party::party_begins_past(&labor);
+                            crate::work_party::party_begins_past(&labor),
+                        );
                     if *move_with_herd && crew_at_the_source && working_the_herd && camp_kill {
                         crate::roaming_skills::credit(
                             &mut discovery,
@@ -12506,12 +12541,12 @@ pub fn advance_labor_allocation(
                     let Some(herd) = registry.find(fauna_id) else {
                         return (idx, NO_CREW_ON_THIS_ACTIVITY, NO_CREW_ON_THIS_ACTIVITY);
                     };
-                    let in_camp_range = crate::grid_utils::hex_distance_wrapped(
-                        herd.current_pos,
+                    let in_camp_range = crate::work_party::in_apron(
+                        &ground,
                         band_pos,
-                        grid_width,
-                        wrap_horizontal,
-                    ) <= crate::work_party::party_begins_past(&labor);
+                        herd.current_pos,
+                        crate::work_party::party_begins_past(&labor),
+                    );
                     if !in_camp_range {
                         return (idx, NO_CREW_ON_THIS_ACTIVITY, NO_CREW_ON_THIS_ACTIVITY);
                     }
@@ -12538,7 +12573,7 @@ pub fn advance_labor_allocation(
                             &registry,
                             Some(band_pos),
                             &labor,
-                            (grid_width, wrap_horizontal),
+                            &ground,
                         )
                     };
                     // **The gear the muster brings** - the curve prices the crew over the free units
@@ -15685,6 +15720,8 @@ mod labor_yield_tests {
         world.insert_resource(FaunaConfigHandle::default());
         world.insert_resource(LaborConfigHandle::default());
         world.insert_resource(crate::supply_network_config::SupplyNetworkConfigHandle::default());
+        world.insert_resource(crate::travel::TravelGrounds::default());
+        world.insert_resource(crate::movement_config::MovementConfigHandle::default());
         world.insert_resource(crate::flora_config::FloraConfigHandle::default());
         world.insert_resource(LadderConfigHandle::default());
         world.insert_resource(WellbeingConfigHandle::default());

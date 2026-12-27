@@ -1328,7 +1328,7 @@ party that follows it (`work-party.md`). Scout extends the band's live sight ran
 in `calculate_visibility` by posting forward-observer vantages (posted out to the scouting range
 in all 6 hex directions, LOS revealed from each — re-marked Active every turn while scouts are
 staffed, posted at `scout_vantage_posting_distance` from the staffed reach); Warrior is inert until the predator slice. `move_band <faction> <band> <x> <y>` sets a `BandTravel` component that
-`advance_band_movement` steps at `band_move_tiles_per_turn`/turn. `assign_labor` sets one target's
+`advance_band_movement` walks by travel time (`travel.md`). `assign_labor` sets one target's
 worker count (0 unassigns; clamps to free headroom); **`cancel_order <faction_id> [band_id]
 [all|work|roles]`** clears the assignments its **scope** names — `all` (the default when the token is
 omitted, and the historical behaviour) clears every assignment **and** stops movement (fully idle),

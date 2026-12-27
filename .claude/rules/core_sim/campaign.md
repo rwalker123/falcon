@@ -1744,10 +1744,9 @@ Extension seams are present and empty — future factors/consequences slot in wi
   They seek the **highest-morale eligible band within reach**, their own people's first. **Reach
   is `hex_distance − road_bonus <= base_reach`** (4 hex steps), tested by `supply::WalkReach` — the
   one road-aware walk test, shared with the culture morale term (`belief.md`): the road bonus is
-  `supply::free_pooling_reach_tiles − supply_network_config.reach_tiles`, the one seam the work
-  party's walk (`work-party.md` → "The walk") and the supply link test already read, so a road between two
-  camps brings them into each other's reach exactly as it shortens a caravan's walk. Roads are the
-  sim's only distance-shortener; there is no movement-tech factor. The path is traced only for a pair
+  `supply::free_pooling_reach_tiles − supply_network_config.reach_tiles`, the seam the supply
+  link test reads, so a road between two camps brings them into each other's reach. Reach is counted
+  in hexes; there is no movement-tech factor. The path is traced only for a pair
   past plain reach and within `base_reach + (max_route_reach_tiles − reach_tiles)`, so a game with no
   roads traces nothing. Eligible = `morale ≥ attractive_morale` (0.5) AND
   `morale > source + min_morale_gap` (0.05). Found → **relocate** (source shrinks, destination

@@ -1144,11 +1144,13 @@ pub fn build_site_tile(source: &BuildSource, herds: &crate::fauna::HerdRegistry)
 }
 
 /// Where the band's camp is, and the grid the hex distance wraps over.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct CampSite {
     pub position: UVec2,
     pub grid_width: u32,
     pub wrap_horizontal: bool,
+    /// What the band's people know of the ground its parties walk.
+    pub ground: std::sync::Arc<crate::travel::Ground>,
 }
 
 impl CampSite {
@@ -1189,7 +1191,7 @@ fn is_camp_kill(world: &StaffingWorld<'_>, target: &LaborTarget) -> bool {
             world.sources.herds,
             Some(camp.position),
             world.sources.labor,
-            (camp.grid_width, camp.wrap_horizontal),
+            &camp.ground,
         )
     })
 }
@@ -3180,10 +3182,13 @@ pub(crate) fn camp_of(
         .get_resource::<crate::resources::SimulationConfig>()?
         .map_topology
         .wrap_horizontal;
+    let ground = crate::travel::TravelGrounds::in_world(world)
+        .ground(cohort.faction, crate::travel::Traveller::WorkParty.class());
     Some(CampSite {
         position,
         grid_width,
         wrap_horizontal,
+        ground,
     })
 }
 
@@ -3944,7 +3949,6 @@ pub(crate) fn with_dig_site_inputs<R>(
         .get::<BandEquipment>(band)
         .cloned()
         .unwrap_or_else(|| BandEquipment::start_stocked_for(&equipment, available as f32));
-    let registry = world.get_resource::<crate::resources::TileRegistry>()?;
     let carry = crate::carry::faction_carry(world, faction);
     Some(crate::take_claims::with_world_sources(
         world,
@@ -3954,29 +3958,22 @@ pub(crate) fn with_dig_site_inputs<R>(
                 .resource::<crate::supply_network_config::SupplyNetworkConfigHandle>()
                 .get();
             let fence_tiles = chief_fence_tiles(world, band, &supply);
-            let access = crate::routes::road_access_in_world(world, faction, sources.ladder);
-            let widest_route_reach = crate::routes::max_route_reach_tiles(sources.ladder);
-            let geometry = (
-                registry.width,
-                registry.height,
-                world
-                    .resource::<crate::resources::SimulationConfig>()
-                    .map_topology
-                    .wrap_horizontal,
-            );
+            let movement = world
+                .resource::<crate::movement_config::MovementConfigHandle>()
+                .get();
+            let travel = std::cell::RefCell::new(crate::travel::TravelGrounds::in_world(world));
             let walk_to = |tile: UVec2| {
-                camp.as_ref().and_then(|camp| {
-                    crate::work_party::resolve_walk(
-                        camp.position,
-                        tile,
-                        sources.labor,
-                        &supply,
-                        world.resource::<crate::routes::RoadRegistry>(),
-                        &access,
-                        widest_route_reach,
-                        geometry,
-                    )
-                })
+                camp.as_ref()
+                    .map_or(crate::work_party::Walk::Apron, |camp| {
+                        crate::work_party::resolve_walk(
+                            &mut *travel.borrow_mut(),
+                            faction,
+                            camp.position,
+                            tile,
+                            sources.labor,
+                            &movement,
+                        )
+                    })
             };
             let inputs = crate::keep_on_hand::DigSiteInputs {
                 sources,

@@ -89,17 +89,6 @@
           "hint": "How far from camp a crew may work a source."
         },
         {
-          "pointer": "/band_move_tiles_per_turn",
-          "label": "Band move rate",
-          "type": "int",
-          "min": 1,
-          "max": 6,
-          "step": 1,
-          "default": 1,
-          "unit": "hexes/turn",
-          "hint": "Tiles a band covers per turn when relocating."
-        },
-        {
           "pointer": "/food_first_window_turns",
           "label": "Food-first look-ahead (turns)",
           "type": "int",

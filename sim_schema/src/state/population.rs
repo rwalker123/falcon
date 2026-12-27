@@ -1107,11 +1107,9 @@ pub struct PopulationCohortState {
     //
     // pinned by `core_sim/tests/fauna_husbandry.rs` and `integration_tests/tests/pen_food_ledger.rs`.
     // `penFeedUpkeep` is off the wire.
-    /// A band's move speed (`labor_config.band_move_tiles_per_turn`). Global config echoed per-cohort
-    /// (same idiom as the lever above). The client adds a raid's round-trip travel to the queried
-    /// pre-launch forecast as
-    /// `ceil(2 × hex_distance(selected_band, herd) / band_move_tiles_per_turn)` — the forecast
-    /// projects the raiding itself, never the walk. Appended.
+    /// This band's own pace, in open-ground hexes a turn (`movement_config.json` → `pace`). An
+    /// estimate from distance over this is approximate: closed ground and roads change a walk's
+    /// time.
     #[serde(default)]
     pub band_move_tiles_per_turn: f32,
     /// The band's FODDER larder — the hay it has stored (Flora Roster F3). A second commodity key on

@@ -106,6 +106,10 @@ fn arena() -> (App, UVec2, Entity) {
         .insert_resource(core_sim::BeliefConfigHandle::default());
     app.world
         .insert_resource(core_sim::SupplyNetworkConfigHandle::default());
+    app.world
+        .insert_resource(core_sim::travel::TravelGrounds::default());
+    app.world
+        .insert_resource(core_sim::MovementConfigHandle::default());
     app.world.insert_resource(CommandEventLog::default());
     app.world.run_system_once(spawn_initial_herds);
     app.world.run_system_once(spawn_initial_forage);

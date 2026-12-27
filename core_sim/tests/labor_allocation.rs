@@ -109,6 +109,10 @@ fn spawn_world() -> App {
     app.world
         .insert_resource(core_sim::SupplyNetworkConfigHandle::default());
     app.world
+        .insert_resource(core_sim::travel::TravelGrounds::default());
+    app.world
+        .insert_resource(core_sim::MovementConfigHandle::default());
+    app.world
         .insert_resource(core_sim::FloraConfigHandle::default());
     app.world.insert_resource(LadderConfigHandle::default());
     // **The road ledger `advance_labor_allocation` counts spare road keepers against.** Empty
@@ -464,6 +468,10 @@ fn sustain_hunt_below_regrowth_lets_herd_grow() {
         ));
     app.world
         .insert_resource(core_sim::SupplyNetworkConfigHandle::default());
+    app.world
+        .insert_resource(core_sim::travel::TravelGrounds::default());
+    app.world
+        .insert_resource(core_sim::MovementConfigHandle::default());
 
     // A stationary herd at half its cap → clear positive regrowth.
     let (id, start) = {
@@ -1449,6 +1457,10 @@ fn set_hunt_haul_rate(app: &mut App, rate: f32) {
         ));
     app.world
         .insert_resource(core_sim::SupplyNetworkConfigHandle::default());
+    app.world
+        .insert_resource(core_sim::travel::TravelGrounds::default());
+    app.world
+        .insert_resource(core_sim::MovementConfigHandle::default());
 }
 
 /// The plant twin of [`set_hunt_haul_rate`] — the gather baseline and the baskets' tier together.
@@ -1459,6 +1471,10 @@ fn set_forage_gather_rate(app: &mut App, rate: f32) {
         })));
     app.world
         .insert_resource(core_sim::SupplyNetworkConfigHandle::default());
+    app.world
+        .insert_resource(core_sim::travel::TravelGrounds::default());
+    app.world
+        .insert_resource(core_sim::MovementConfigHandle::default());
     app.world
         .insert_resource(core_sim::EquipmentConfigHandle::new(
             equipment_with_forage_carry(rate),

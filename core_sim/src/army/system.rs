@@ -441,6 +441,7 @@ pub fn sync_order_of_battle(
     movement: Res<crate::movement_config::MovementConfigHandle>,
     mut travel: crate::travel::Travel,
     tiles: Query<&crate::components::Tile>,
+    mut event_log: ResMut<crate::resources::CommandEventLog>,
 ) {
     let army = army.map(|handle| handle.get()).unwrap_or_default();
     let inputs = SyncInputs::new(&sim, profile.as_deref(), &army);
@@ -470,7 +471,22 @@ pub fn sync_order_of_battle(
         &plan,
     );
     // The turn's step of every station walk, after the sync has started and re-aimed them.
-    oob.step_station_walks(tick.0, &plan, &movement.get(), &mut travel);
+    for (faction, unit) in oob.step_station_walks(tick.0, &plan, &movement.get(), &mut travel) {
+        event_log.push(crate::resources::CommandEventEntry::new(
+            tick.0,
+            crate::resources::CommandEventKind::CancelOrder,
+            faction,
+            format!(
+                "{} The unit is heading home.",
+                crate::movement::NO_WAY_THROUGH
+            ),
+            Some(format!(
+                "status=returning reason={} unit={}",
+                crate::movement::NO_WAY_REASON,
+                unit.0
+            )),
+        ));
+    }
 }
 
 /// **The same sync, from a bare `World`** - what every command body calls before it reads the tree,

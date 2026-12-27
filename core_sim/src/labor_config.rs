@@ -547,13 +547,6 @@ pub struct LaborConfig {
     /// the sources they exploit, so those spots provide fog reveal like the band center and
     /// scout vantages do.
     pub worked_source_sight_range: u32,
-    /// Tiles a `move_band` order advances the band toward its target each turn.
-    ///
-    /// **It is also the work party's walking speed** (`crate::work_party::walk_turns`): the party
-    /// walks out, and each porter walks a pack home, at exactly the rate a band walks, because it is
-    /// the same people on the same ground. A second travel rate for a party would be two answers to
-    /// one question.
-    pub band_move_tiles_per_turn: u32,
     /// **HOW MANY TURNS A KEEP-ON-HAND DEFICIT IS SPREAD OVER** (`docs/plan_labor_at_scale.md` → "Two
     /// interfaces: what grows back, and what is mined"). A band holding a keep-on-hand target for a
     /// mined material digs at its per-turn draw plus `deficit / keep_on_hand_refill_turns`, so the
@@ -740,16 +733,6 @@ impl LaborConfig {
         }
         // A party walks at the band's own pace, so a zero would make a far posting's walk never
         // end (`work_party::walk_turns` would divide by zero).
-        if self.band_move_tiles_per_turn == 0 {
-            return Err(LaborConfigError::Invalid {
-                field: "band_move_tiles_per_turn",
-                constraint:
-                    "be at least 1 (a band — and a work party — advances at least one tile \
-                             a turn)"
-                        .to_string(),
-                value: self.band_move_tiles_per_turn.to_string(),
-            });
-        }
         validate_plant_ladder_payoffs(&self.forage)
     }
 }
@@ -1135,7 +1118,6 @@ mod tests {
         let config = LaborConfig::builtin();
         assert!(config.band_work_range >= 1);
         assert!(config.worked_source_sight_range >= 1);
-        assert!(config.band_move_tiles_per_turn >= 1);
         // Depletable-forage levers (Intensification §0-ii).
         assert!(config.forage.per_worker_biomass_capacity > 0.0);
         assert!(config.forage.provisions_per_biomass > 0.0);

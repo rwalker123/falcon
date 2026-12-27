@@ -1,10 +1,15 @@
 use super::*;
+use std::sync::Arc;
+
 use crate::components::{BandName, RaidOrders, ShipmentTerms, StationReport};
 use crate::connections::Sighting;
 use crate::fauna::AnimalTake;
 use crate::movement::{NO_WAY_REASON, NO_WAY_THROUGH};
 use crate::spoilage;
-use crate::travel::{walk_one_turn, Goal, Travel, WalkOutcome};
+use crate::travel::{
+    turns_for, walk_one_turn, Goal, PathOutcome, PathSource, Sources, Travel, Traveller,
+    WalkOutcome,
+};
 
 /// **The reason token for a SHIPMENT whose destination vanished under it** — the band it was bound
 /// for despawned while the party walked, so there is nobody left to hand the cargo to. The party
@@ -39,21 +44,33 @@ const HOME_GONE_MID_POST: &str = "home_gone";
 /// A detached party's meals count no food as "kept": `eat_least_time_left` measures the kept share for
 /// the storage lesson, and a party's pack teaches none (only the band's own larder does).
 const PARTY_MEAL_TEACHES_NO_STORAGE: u32 = u32::MAX;
+/// A runner sets out from a standing start: no travel time in hand.
+const NO_RUNNER_LEFTOVER: u32 = 0;
 /// The player's own recall of a stationed party — see `handle_recall_expedition`.
 pub const POST_RECALLED: &str = "recalled";
 
-/// **How many turns a stationed party's report takes to reach its home band.**
+/// **How many turns a stationed party's report takes to reach its home band**, `None` while there
+/// is no way for a runner to get there.
 ///
-/// Zero inside the effective comm range (the scouts' rule: a report lands the turn it leaves);
-/// otherwise a runner's walk over the hex `distance`, at the one walking pace a band and a work
-/// party already share ([`crate::work_party::walk_turns`], `labor_config.json` →
-/// `band_move_tiles_per_turn`). The walk is the WHOLE distance, not the distance past an apron: a
-/// runner is leaving the party, not working a source beside the camp.
-pub fn station_report_delay(distance: u32, comm_range: u32, tiles_per_turn: u32) -> u64 {
+/// Zero inside the effective comm range (the scouts' rule: a report lands the turn it leaves).
+/// Past it, a runner's quickest way home less its first `comm_range` hexes, at the runner's `pace`
+/// in travel-time thousandths a turn. `walk` is only asked for outside the range.
+pub fn station_report_delay(
+    distance: u32,
+    comm_range: u32,
+    pace: u32,
+    walk: impl FnOnce() -> Arc<PathOutcome>,
+) -> Option<u64> {
     if distance <= comm_range {
-        return 0;
+        return Some(0);
     }
-    u64::from(crate::work_party::walk_turns(distance, tiles_per_turn))
+    match &*walk() {
+        PathOutcome::Found(path) => {
+            let (_, time) = crate::work_party::beyond(path, comm_range);
+            Some(u64::from(turns_for(time, NO_RUNNER_LEFTOVER, pace)))
+        }
+        PathOutcome::NoWayThrough { .. } => None,
+    }
 }
 
 /// **What a Station / Trade party does this turn on its way out**, from [`steer_toward_target`].
@@ -205,6 +222,10 @@ pub struct ExpeditionConfigs<'w> {
     /// **The pending-dealing book and its wait** — a shipment its receiver's standing answer does not
     /// cover is posted here instead of landing. In the bundle for the 16-parameter reason.
     pub dealings: ExpeditionDealings<'w>,
+    /// What a runner's walk home is read off.
+    pub travel_grounds: Res<'w, crate::travel::TravelGrounds>,
+    pub movement: Res<'w, crate::movement_config::MovementConfigHandle>,
+    pub roads: Res<'w, crate::routes::RoadRegistry>,
 }
 
 /// What [`advance_expeditions`] needs to post a pending dealing. Both optional, for the hand-rolled
@@ -1031,7 +1052,23 @@ pub fn advance_band_movement(
                         }
                         false
                     }
-                    None if following => false,
+                    // A band following a herd keeps trying, and is told the first time.
+                    None if following => {
+                        if !travel.told_no_way {
+                            travel.told_no_way = true;
+                            params.event_log.push(CommandEventEntry::new(
+                                tick,
+                                CommandEventKind::Hunt,
+                                cohort.faction,
+                                format!("{NO_WAY_THROUGH} The band is still trying."),
+                                Some(band_detail_token(
+                                    format!("status=waiting reason={NO_WAY_REASON}"),
+                                    band_id.copied(),
+                                )),
+                            ));
+                        }
+                        false
+                    }
                     None => {
                         params.event_log.push(CommandEventEntry::new(
                             tick,
@@ -1567,6 +1604,32 @@ pub fn advance_expeditions(
     let grid_width = tile_registry.width;
     let current_turn = tick.0;
     let comm_range = cfg.effective_comm_range();
+    // **The ground the stationed parties' runners cross**, taken before the pass writes what it
+    // reads (the parties' own sightings).
+    let movement_cfg = configs.movement.get();
+    let tile_of = |entity| tiles.get(entity).ok();
+    let mut runners = configs.travel_grounds.hold(
+        expeditions
+            .iter()
+            .filter(|party| matches!(party.3.mission, ExpeditionMission::Station { .. }))
+            .map(|party| (party.1.faction, Traveller::Runner.class())),
+        &Sources {
+            registry: &tile_registry,
+            tile: &tile_of,
+            simulation: Some(&sim_config),
+            movement: &configs.movement,
+            roads: Some(&configs.roads),
+            treaties: configs
+                .treaties
+                .as_deref()
+                .unwrap_or(&crate::treaties::NO_TREATIES),
+            foreign: crate::routes::foreign_roads(
+                configs.dealings.config.as_deref(),
+                &configs.ladder.get(),
+            ),
+            visibility: Some(&ledger),
+        },
+    );
 
     // Shared LOS inputs (built once per turn for the few expeditions).
     let terrain_tags = crate::visibility_systems::build_terrain_tags_grid(
@@ -2055,42 +2118,56 @@ pub fn advance_expeditions(
                     if !expedition.pending_reveal.is_empty()
                         || !expedition.pending_contacts.is_empty()
                     {
+                        let faction = cohort.faction;
                         let distance = crate::grid_utils::hex_distance_wrapped(
                             exp_pos,
                             home,
                             grid_width,
                             wrap_horizontal,
                         );
-                        let delay = station_report_delay(
+                        // With no way home the news stays with the party until there is one.
+                        if let Some(delay) = station_report_delay(
                             distance,
                             comm_range,
-                            labor.band_move_tiles_per_turn,
-                        );
-                        let mut carried = std::mem::take(&mut expedition.pending_contacts);
-                        // **Who the host knows rides the same runner**, one hop: the host's live
-                        // outgoing ties, taken from the host's own memory of them. Never the home
-                        // band or the host itself, and a direct sighting is fresher and wins.
-                        if let (Some(connections), ExpeditionMission::Station { host_band, .. }) =
-                            (configs.dealings.connections.as_deref(), &mission)
-                        {
-                            // Only the host's FRESH ties: a stale one would pin home's tie to X at
-                            // full while the host's own bleeds out.
-                            let fresh_since = current_turn.saturating_sub(LEDGER_CONTACT_LAG_TURNS);
-                            for (known, sighting) in
-                                connections.live_sightings_of(*host_band, fresh_since)
+                            Traveller::Runner.pace(&movement_cfg),
+                            || {
+                                runners.path(
+                                    faction,
+                                    Traveller::Runner.class(),
+                                    exp_pos,
+                                    Goal::Hex(home),
+                                )
+                            },
+                        ) {
+                            let mut carried = std::mem::take(&mut expedition.pending_contacts);
+                            // **Who the host knows rides the same runner**, one hop: the host's live
+                            // outgoing ties, taken from the host's own memory of them. Never the home
+                            // band or the host itself, and a direct sighting is fresher and wins.
+                            if let (
+                                Some(connections),
+                                ExpeditionMission::Station { host_band, .. },
+                            ) = (configs.dealings.connections.as_deref(), &mission)
                             {
-                                if Some(known) != home_band_id && known != *host_band {
-                                    carried.entry(known).or_insert(sighting);
+                                // Only the host's FRESH ties: a stale one would pin home's tie to X at
+                                // full while the host's own bleeds out.
+                                let fresh_since =
+                                    current_turn.saturating_sub(LEDGER_CONTACT_LAG_TURNS);
+                                for (known, sighting) in
+                                    connections.live_sightings_of(*host_band, fresh_since)
+                                {
+                                    if Some(known) != home_band_id && known != *host_band {
+                                        carried.entry(known).or_insert(sighting);
+                                    }
                                 }
                             }
+                            let report = StationReport {
+                                land_turn: current_turn + delay,
+                                tiles: std::mem::take(&mut expedition.pending_reveal),
+                                sightings: carried,
+                                goodwill: std::mem::take(&mut expedition.goodwill_news),
+                            };
+                            expedition.station_reports.push(report);
                         }
-                        let report = StationReport {
-                            land_turn: current_turn + delay,
-                            tiles: std::mem::take(&mut expedition.pending_reveal),
-                            sightings: carried,
-                            goodwill: std::mem::take(&mut expedition.goodwill_news),
-                        };
-                        expedition.station_reports.push(report);
                     }
                 }
                 // Nobody to report to: what the party saw is simply lost, as its carried food is.
@@ -4888,23 +4965,40 @@ mod denial_outcome_tests {
 #[cfg(test)]
 mod station_report_tests {
     use super::station_report_delay;
+    use crate::movement_config::TRAVEL_UNITS_PER_HEX;
+    use crate::travel::{PathOutcome, TravelPath};
+    use bevy::math::UVec2;
+    use std::sync::Arc;
 
-    /// Inside the comm range a report lands the turn it leaves; past it, it takes the band's walk —
-    /// the whole distance, at the shared pace.
+    const COMM: u32 = 2;
+    const HEX_A_TURN: u32 = TRAVEL_UNITS_PER_HEX;
+
+    /// A straight open walk of `hexes`.
+    fn open_walk(hexes: u32) -> Arc<PathOutcome> {
+        Arc::new(PathOutcome::Found(TravelPath {
+            tiles: (1..=hexes).map(|x| UVec2::new(x, 0)).collect(),
+            reached_at: (1..=hexes).map(|x| x * TRAVEL_UNITS_PER_HEX).collect(),
+            total: hexes * TRAVEL_UNITS_PER_HEX,
+        }))
+    }
+
+    fn delay(distance: u32, comm: u32, pace: u32) -> Option<u64> {
+        station_report_delay(distance, comm, pace, || open_walk(distance))
+    }
+
     #[test]
     fn a_report_is_instant_inside_the_comm_range_and_a_walk_beyond_it() {
-        const COMM: u32 = 2;
-        assert_eq!(station_report_delay(0, COMM, 1), 0);
+        assert_eq!(delay(0, COMM, HEX_A_TURN), Some(0));
         assert_eq!(
-            station_report_delay(COMM, COMM, 1),
-            0,
+            delay(COMM, COMM, HEX_A_TURN),
+            Some(0),
             "the range is inclusive"
         );
-        assert_eq!(station_report_delay(COMM + 1, COMM, 1), u64::from(COMM + 1));
+        assert_eq!(delay(COMM + 1, COMM, HEX_A_TURN), Some(1));
         assert_eq!(
-            station_report_delay(10, COMM, 3),
-            4,
-            "ceil(10 / 3): the walk rounds up to whole turns"
+            delay(10, COMM, HEX_A_TURN * 3),
+            Some(3),
+            "ceil(8 / 3): the hexes past the range, in whole turns"
         );
     }
 
@@ -4912,7 +5006,18 @@ mod station_report_tests {
     /// anywhere.
     #[test]
     fn a_wide_enough_range_makes_every_report_instant() {
-        assert_eq!(station_report_delay(40, 40, 1), 0);
-        assert_eq!(station_report_delay(40, 39, 1), 40);
+        assert_eq!(delay(40, 40, HEX_A_TURN), Some(0));
+        assert_eq!(delay(40, 39, HEX_A_TURN), Some(1));
+    }
+
+    #[test]
+    fn a_report_with_no_way_home_is_not_sent() {
+        let sealed = || {
+            Arc::new(PathOutcome::NoWayThrough {
+                nearest_open: UVec2::ZERO,
+                path: TravelPath::default(),
+            })
+        };
+        assert_eq!(station_report_delay(10, COMM, HEX_A_TURN, sealed), None);
     }
 }

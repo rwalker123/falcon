@@ -187,6 +187,11 @@ impl Ground {
         self.base.closed[self.index(tile)]
     }
 
+    /// Whether the people believes this hex cannot be entered: closed, and seen to be.
+    pub fn believes_closed(&self, tile: UVec2) -> bool {
+        self.believed_closed(self.index(tile))
+    }
+
     pub fn is_water(&self, tile: UVec2) -> bool {
         self.base.water[self.index(tile)]
     }

@@ -149,6 +149,10 @@ fn spawn_world() -> App {
         .insert_resource(core_sim::ExpeditionConfigHandle::default());
     app.world
         .insert_resource(core_sim::SupplyNetworkConfigHandle::default());
+    app.world
+        .insert_resource(core_sim::travel::TravelGrounds::default());
+    app.world
+        .insert_resource(core_sim::MovementConfigHandle::default());
     app.world.insert_resource(FloraConfigHandle::default());
     app.world.insert_resource(LadderConfigHandle::default());
     // **The road ledger `advance_labor_allocation` counts spare road keepers against.** Empty

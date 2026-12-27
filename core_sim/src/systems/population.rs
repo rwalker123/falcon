@@ -3816,6 +3816,8 @@ mod wellbeing_tests {
         world.insert_resource(crate::fauna::HerdRegistry::default());
         world.insert_resource(crate::intensification::LadderConfigHandle::default());
         world.insert_resource(crate::supply_network_config::SupplyNetworkConfigHandle::default());
+        world.insert_resource(crate::travel::TravelGrounds::default());
+        world.insert_resource(crate::movement_config::MovementConfigHandle::default());
         let tiles: Vec<Entity> = positions
             .iter()
             .map(|&(x, y)| {

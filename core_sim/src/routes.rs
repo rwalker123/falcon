@@ -572,7 +572,7 @@ impl RoadRegistry {
 /// recorded a stage later than a delivery's link; a **herd** step is recorded earlier in the same
 /// Logistics stage (`advance_herds` runs before the link and logistics passes) and lands the same turn.
 /// Each is banked exactly once, since this log has one drain.
-#[derive(Resource, Default, Debug, Clone)]
+#[derive(Resource, Default, Debug, Clone, Serialize, Deserialize)]
 pub struct RouteTrafficLog {
     /// The journeys that carried traffic this turn. Unordered within a pair — a road has no
     /// direction — and duplicates are meaningful: two journeys over one tile are twice the traffic.
@@ -585,7 +585,7 @@ pub struct RouteTrafficLog {
 /// kinds of traffic bank at three rates — a link a delivery crossed (once per turn), a march per worker, a
 /// migrating herd per herd — and the alternative to a weight here is three logs, three drains and
 /// three chances for one of them to be forgotten.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RouteJourney {
     pub from: UVec2,
     pub to: UVec2,
@@ -604,7 +604,7 @@ pub struct RouteJourney {
 /// **WHICH OF THE THREE THINGS THAT MOVE MADE A JOURNEY** — one per recorder on
 /// [`RouteTrafficLog`], so the one log and its one drain can still tell a herd's corridor from
 /// people's feet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TrafficSource {
     /// A supply link a delivery crossed this turn — [`RouteTrafficLog::walked`].
     Link,
@@ -658,13 +658,15 @@ impl RouteTrafficLog {
         self.record_walk(walked, traffic_ceiling(ladder));
     }
 
-    /// A march that entered no hex walked nothing.
+    /// **Each hex step is one journey** - the hex left and the hex entered - so what a walk wears
+    /// depends on the hexes it crosses and never on how many a turn's pace covered. A march that
+    /// entered no hex walked nothing.
     fn record_walk(&mut self, walked: &[UVec2], work_per_tile: f32) {
-        if let [from, .., to] = *walked {
+        for step in walked.windows(2) {
             self.journeys.push(RouteJourney {
-                from,
-                to,
-                walked: walked.to_vec(),
+                from: step[0],
+                to: step[1],
+                walked: step.to_vec(),
                 work_per_tile,
                 source: TrafficSource::March,
             });

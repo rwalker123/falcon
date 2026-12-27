@@ -9788,6 +9788,8 @@ pub struct BandTravel {
     pub departed: bool,
     /// The travel time carried between turns and the closed hexes met on the way.
     pub progress: TravelProgress,
+    /// Whether the band has been told there is no way to the herd it follows. Said once an order.
+    pub told_no_way: bool,
 }
 
 impl BandTravel {
@@ -9797,6 +9799,7 @@ impl BandTravel {
             target,
             departed: false,
             progress: TravelProgress::default(),
+            told_no_way: false,
         }
     }
 

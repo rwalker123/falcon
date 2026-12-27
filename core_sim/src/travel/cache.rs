@@ -68,15 +68,53 @@ struct Entry {
 }
 
 /// Everything a ground is built from.
-struct Sources<'a> {
-    registry: &'a TileRegistry,
-    tile: &'a dyn Fn(Entity) -> Option<&'a Tile>,
-    simulation: Option<&'a SimulationConfig>,
-    movement: &'a MovementConfigHandle,
-    roads: Option<&'a RoadRegistry>,
-    treaties: &'a Treaties,
-    foreign: ForeignRoads,
-    visibility: Option<&'a VisibilityLedger>,
+pub(crate) struct Sources<'a> {
+    pub(crate) registry: &'a TileRegistry,
+    pub(crate) tile: &'a dyn Fn(Entity) -> Option<&'a Tile>,
+    pub(crate) simulation: Option<&'a SimulationConfig>,
+    pub(crate) movement: &'a MovementConfigHandle,
+    pub(crate) roads: Option<&'a RoadRegistry>,
+    pub(crate) treaties: &'a Treaties,
+    pub(crate) foreign: ForeignRoads,
+    pub(crate) visibility: Option<&'a VisibilityLedger>,
+}
+
+/// A way to the grounds and the paths over them, whoever holds the world.
+pub trait PathSource {
+    fn ground(&mut self, faction: FactionId, class: TravelClass) -> Arc<Ground>;
+
+    fn path(
+        &mut self,
+        faction: FactionId,
+        class: TravelClass,
+        from: UVec2,
+        goal: Goal,
+    ) -> Arc<PathOutcome>;
+}
+
+/// Grounds built up front, for a system that goes on to write what they were built from: every
+/// answer it asks for is about the world as it stood when they were taken.
+pub(crate) struct HeldTravel<'w> {
+    cache: &'w TravelGrounds,
+    grounds: BTreeMap<GroundKey, Arc<Ground>>,
+}
+
+impl PathSource for HeldTravel<'_> {
+    fn ground(&mut self, faction: FactionId, class: TravelClass) -> Arc<Ground> {
+        let held = self.grounds.get(&(faction, class));
+        Arc::clone(held.expect("every ground asked for was held"))
+    }
+
+    fn path(
+        &mut self,
+        faction: FactionId,
+        class: TravelClass,
+        from: UVec2,
+        goal: Goal,
+    ) -> Arc<PathOutcome> {
+        let ground = PathSource::ground(self, faction, class);
+        self.cache.path((faction, class), &ground, from, goal)
+    }
 }
 
 impl Sources<'_> {
@@ -150,6 +188,24 @@ impl TravelGrounds {
         WorldTravel {
             world,
             held: BTreeMap::new(),
+        }
+    }
+
+    /// Build the grounds `keys` names now and hand them out unchanged afterwards.
+    pub(crate) fn hold(
+        &self,
+        keys: impl IntoIterator<Item = (FactionId, TravelClass)>,
+        sources: &Sources<'_>,
+    ) -> HeldTravel<'_> {
+        let mut grounds = BTreeMap::new();
+        for key in keys {
+            grounds
+                .entry(key)
+                .or_insert_with(|| self.refresh(key, sources));
+        }
+        HeldTravel {
+            cache: self,
+            grounds,
         }
     }
 
@@ -398,5 +454,37 @@ impl WorldTravel<'_> {
         leftover: u32,
     ) -> Option<u32> {
         turns_of(&self.path(faction, class, from, goal), pace, leftover)
+    }
+}
+
+impl PathSource for Travel<'_, '_> {
+    fn ground(&mut self, faction: FactionId, class: TravelClass) -> Arc<Ground> {
+        Travel::ground(self, faction, class)
+    }
+
+    fn path(
+        &mut self,
+        faction: FactionId,
+        class: TravelClass,
+        from: UVec2,
+        goal: Goal,
+    ) -> Arc<PathOutcome> {
+        Travel::path(self, faction, class, from, goal)
+    }
+}
+
+impl PathSource for WorldTravel<'_> {
+    fn ground(&mut self, faction: FactionId, class: TravelClass) -> Arc<Ground> {
+        WorldTravel::ground(self, faction, class)
+    }
+
+    fn path(
+        &mut self,
+        faction: FactionId,
+        class: TravelClass,
+        from: UVec2,
+        goal: Goal,
+    ) -> Arc<PathOutcome> {
+        WorldTravel::path(self, faction, class, from, goal)
     }
 }

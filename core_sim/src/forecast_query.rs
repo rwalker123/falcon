@@ -646,28 +646,28 @@ fn answer_hunt_crew_take(world: &mut World, ask: &HuntCrewTakeQuery) -> QueryRep
     } else {
         None
     };
-    // Only a `follow` ask reads the donors' geometry; an ordinary ask needs none of it, and a
-    // hand-built world without a map has none to give.
     let labor = world.resource::<LaborConfigHandle>().get();
-    let grid = (
-        world
-            .get_resource::<crate::resources::TileRegistry>()
-            .map_or(0, |tiles| tiles.width),
-        world
-            .get_resource::<crate::SimulationConfig>()
-            .is_some_and(|config| config.map_topology.wrap_horizontal),
-    );
+    // The ground the donors' reach and the camp kill are read over; `None` with no band to stand on
+    // it, as in a hand-built world without a map.
+    let ground = band_tile.map(|_| {
+        crate::travel::TravelGrounds::in_world(world).ground(
+            FactionId(ask.faction_id),
+            crate::travel::Traveller::WorkParty.class(),
+        )
+    });
     let Some(herds) = world.get_resource::<HerdRegistry>() else {
         return query_failure(query_error::UNKNOWN_HERD);
     };
     let is_local = |target: &crate::components::LaborTarget| {
-        crate::hunt_by_need::source_is_local(
-            target,
-            herds,
-            scene.as_ref().and_then(|scene| scene.band_pos),
-            &labor,
-            grid,
-        )
+        ground.as_ref().is_some_and(|ground| {
+            crate::hunt_by_need::source_is_local(
+                target,
+                herds,
+                scene.as_ref().and_then(|scene| scene.band_pos),
+                &labor,
+                ground,
+            )
+        })
     };
     let herd_row = crate::components::LaborTarget::Hunt {
         fauna_id: ask.herd_id.clone(),
@@ -741,7 +741,9 @@ fn answer_hunt_crew_take(world: &mut World, ask: &HuntCrewTakeQuery) -> QueryRep
         // keepers' own throughput off this baseline. A stalked one never reads it.
         carry: &carry,
         max_workers,
-        camp_kill: crate::hunt_by_need::camp_kill_hunt(&herd_row, herds, band_tile, &labor, grid),
+        camp_kill: ground.as_ref().is_some_and(|ground| {
+            crate::hunt_by_need::camp_kill_hunt(&herd_row, herds, band_tile, &labor, ground)
+        }),
         drives_known: crate::roaming_skills::world_faction_knows(
             world,
             FactionId(ask.faction_id),
@@ -1005,7 +1007,6 @@ fn answer_deposit_crew_take(world: &mut World, ask: &DepositCrewTakeQuery) -> Qu
     else {
         return query_failure(query_error::UNKNOWN_DEPOSIT);
     };
-    let grid_width = registry.width;
     let extraction = world
         .resource::<crate::extraction_config::ExtractionConfigHandle>()
         .get();
@@ -1034,10 +1035,6 @@ fn answer_deposit_crew_take(world: &mut World, ask: &DepositCrewTakeQuery) -> Qu
         });
     crate::extraction::renew_deposit(&mut working, &ground, &extraction, &ladder);
     let held_rung = working.rung();
-    let wrap = world
-        .resource::<crate::SimulationConfig>()
-        .map_topology
-        .wrap_horizontal;
     let labor = world.resource::<LaborConfigHandle>().get();
     // **What the crew can carry off, per unit of haul** — the hunt's carry over the material's
     // weight, a cap on every row's cut ([`crate::extraction::CrewLift`]).
@@ -1051,8 +1048,13 @@ fn answer_deposit_crew_take(world: &mut World, ask: &DepositCrewTakeQuery) -> Qu
         return query_failure(query_error::UNKNOWN_DEPOSIT);
     };
     let work_range = labor.band_work_range;
-    let in_range =
-        crate::grid_utils::hex_distance_wrapped(band_pos, tile, grid_width, wrap) <= work_range;
+    let in_range = crate::work_party::in_apron(
+        &crate::travel::TravelGrounds::in_world(world)
+            .ground(faction, crate::travel::Traveller::WorkParty.class()),
+        band_pos,
+        tile,
+        work_range,
+    );
     let target = crate::components::LaborTarget::Extract {
         tile,
         material: ask.material.clone(),
@@ -1323,9 +1325,6 @@ fn work_party_forecast(
             crate::demographics_config::DemographicsConfig::builtin,
             |handle| handle.get(),
         );
-    let supply = world
-        .resource::<crate::supply_network_config::SupplyNetworkConfigHandle>()
-        .get();
     let ladder = world
         .resource::<crate::intensification::LadderConfigHandle>()
         .get();
@@ -1338,9 +1337,6 @@ fn work_party_forecast(
     .to_f32();
     let sim_config = world.resource::<crate::SimulationConfig>();
     let map_seed = sim_config.map_seed;
-    let wrap = sim_config.map_topology.wrap_horizontal;
-    let tile_registry = world.resource::<crate::resources::TileRegistry>();
-    let geometry = (tile_registry.width, tile_registry.height, wrap);
     let horizon = labor.yield_average_horizon_turns;
 
     // **The source and the job its kit must serve.** A herd id the registry does not carry, a tile
@@ -1555,15 +1551,16 @@ fn work_party_forecast(
         pricing.deposit_gear_per_worker(&equipment, &wear, rung.branch, &rung.wire_key())
     };
     let walk = crate::work_party::resolve_walk(
+        &mut crate::travel::TravelGrounds::in_world(world),
+        faction,
         band_pos,
         source_pos,
         &labor,
-        &supply,
-        world.resource::<crate::routes::RoadRegistry>(),
-        &crate::routes::road_access_in_world(world, faction, &ladder),
-        crate::routes::max_route_reach_tiles(&ladder),
-        geometry,
-    );
+        &world
+            .resource::<crate::movement_config::MovementConfigHandle>()
+            .get(),
+    )
+    .party();
     // The gather's season and basket, off the tile — the same two readings the labor arm takes.
     let forage_ground = |tile: bevy::math::UVec2| {
         let entity = world

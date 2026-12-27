@@ -77,6 +77,10 @@ fn spawn_world() -> App {
     app.world
         .insert_resource(SupplyNetworkConfigHandle::default());
     app.world
+        .insert_resource(core_sim::travel::TravelGrounds::default());
+    app.world
+        .insert_resource(core_sim::MovementConfigHandle::default());
+    app.world
         .insert_resource(SupplyNetworkMembership::default());
     // The link gate. Empty until a fixture seeds a tie — which is the shipped turn-1 state.
     app.world.insert_resource(ConnectionLedger::default());

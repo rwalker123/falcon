@@ -821,7 +821,9 @@ fired and what the ledger said. The rules, in `propose` order:
   The child appears on the parent's tile next turn (`split_band_from_parent`,
   `core_sim/src/systems/fission.rs`); `SeatMemory` matches it and **settle** walks it there with
   `move_band` under `food:settle:<child>` every turn until arrival (the commitment bonus), the
-  travel priced at `BAND_MOVE_TILES_PER_TURN` (restated from `labor_config.json`, 1 tile a turn).
+  travel priced by `view::turns_to_walk` off the band's published pace (`bandMoveTilesPerTurn`).
+  Estimates by hex distance over that pace are approximate until #1194: closed ground and roads
+  change a walk's time.
   The refusal memory is the belt behind the floors: a split can be refused for a reason the floors
   do not state, the refusal shows in the failed-command log, the pending entry expires — and the
   memory learns from the frame that a band of *that* size cannot split, so the rule is silent
@@ -1027,7 +1029,7 @@ the published per-worker rate alone.** Three facts of the frame forced this:
    curve's likely (the rate that lands home) at the crew, **after the turns until the first pack lands**
    (`first_load`: the walk out and the pack filling, so a far row is not judged before anything could
    have been credited and its hands moved, which restarted the walk; **floored by the row's own
-   `walk_tiles`**, out and back at `BAND_MOVE_TILES_PER_TURN`, because a herd steps before the
+   `walk_tiles`**, out and back at the band's published pace (`view::turns_to_walk`), because a herd steps before the
    labor pass runs: one shuttling on the apron's edge is priced inside it and resolves a tile out,
    the crew spends its first turn walking and a one-turn window read it dead — seed 37 t7, `took
    0.00 of 2.34 expected over 1 turns`) — on a hunt row, and the profile's `food.dead_row_turns` on
@@ -1138,7 +1140,7 @@ disprove.
   when all four hold**: (1) the band is short of food (`specialists::food::short_of_food`, the `FoodShort` alarm's own
   predicate) and has no `pooling_links`; (2) `food_income < food_need` (a positive net is recovering); (3)
   `cluster_take_sustained(here, working_age).total < food_need` (the ground it stands on cannot feed it at the
-  sustained take - the observation's `ground.sustained_take_here`); (4) the walk, `ceil(hex distance / BAND_MOVE_TILES_PER_TURN)`,
+  sustained take - the observation's `ground.sustained_take_here`); (4) the walk, `ceil(hex distance / the band's published pace)` (`view::turns_to_walk`),
   is at most `turns_of_food` (a walking band earns nothing). The helper is the nearest other own resident band that is
   not short of food (ties to the lower band id); the target is the discovered, walkable, foreign-free tile nearest the
   hungry band within `LINK_REACH_TILES` (3) of the helper's tile (`geometry` distance, wrapped; ties to the lower

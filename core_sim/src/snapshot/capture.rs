@@ -3480,7 +3480,6 @@ pub fn capture_snapshot(
                 &fauna_config,
             ),
             hunt_forecast_horizon_turns: expedition_cfg.hunt.forecast_horizon_turns,
-            band_move_tiles_per_turn: labor_config.band_move_tiles_per_turn,
             settle_min_founding_workers: expedition_cfg.settle.min_founding_workers,
             settle_parent_min_workers: expedition_cfg.settle.parent_min_workers,
             move_ferry_reach_tiles: crate::carry::move_ferry_reach_tiles(&supply_network_cfg),
@@ -3607,6 +3606,18 @@ pub fn capture_snapshot(
                     .collect()
             }
         };
+        // What each people knows of the ground its work parties walk, and each band's own pace.
+        let movement_levers = movement.get();
+        let walk_grounds: std::collections::BTreeMap<FactionId, _> = populations
+            .iter()
+            .map(|(_, cohort, ..)| cohort.faction)
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .map(|faction| {
+                let class = crate::travel::Traveller::WorkParty.class();
+                (faction, travel.ground(faction, class))
+            })
+            .collect();
         let mut population_states: Vec<PopulationCohortState> = populations
             .iter()
             .filter_map(
@@ -3942,6 +3953,14 @@ pub fn capture_snapshot(
                             config.map_topology.wrap_horizontal,
                         ),
                         expedition_levers: &expedition_levers,
+                        move_pace: crate::movement::group_pace(
+                            crate::movement::traveller_for(expedition),
+                            &movement_levers,
+                            &equipment_config,
+                            expedition.and(equipment),
+                            cohort.work_pool(),
+                        ) as f32
+                            / crate::travel::TRAVEL_UNITS_PER_HEX as f32,
                         settlement_stage_config: &settlement_stage_config,
                         travel_target,
                         equipment,
@@ -4099,6 +4118,7 @@ pub fn capture_snapshot(
                             map_seed: config.map_seed,
                             flora: &flora_config,
                             grid: (tile_registry.width, config.map_topology.wrap_horizontal),
+                            walk_ground: walk_grounds.get(&cohort.faction).map(|ground| &**ground),
                         },
                     }))
                 },

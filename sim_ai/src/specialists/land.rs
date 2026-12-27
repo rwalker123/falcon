@@ -40,7 +40,7 @@ use crate::geometry::Tile;
 use crate::ground::{BandGround, GroundReadings, StartKind};
 use crate::orchestrator::{Alarm, AlarmKind, Plan};
 use crate::profile::LandFloors;
-use crate::view::{band_tile, SeatMemory, SeatView, BAND_MOVE_TILES_PER_TURN};
+use crate::view::{band_tile, turns_to_walk, SeatMemory, SeatView};
 
 /// The standing scout role (`assign_labor <faction> <band> scout <tiles>`: a range past the local range).
 pub const ROLE_SCOUT: &str = "scout";
@@ -122,7 +122,7 @@ impl Land {
     /// **A new walk starts only when all hold**: the band is short of food with no link; its
     /// food income is under its need (a positive net is recovering); the ground it stands on
     /// cannot feed it at the sustained take (`cluster_take_sustained(here, working_age)` under
-    /// `food_need`); and the walk, at [`BAND_MOVE_TILES_PER_TURN`], is no longer than its
+    /// `food_need`); and the walk, at its own pace ([`turns_to_walk`]), is no longer than its
     /// `turns_of_food` (a walking band earns nothing). **Once started** a target the memory holds
     /// *under a rejoin* ([`SeatMemory::is_rejoining`]) is kept, with none of the last three
     /// re-checked, while the band is still unlinked and short, the target still standable and
@@ -174,9 +174,7 @@ impl Land {
                     .into_iter()
                     .filter(|tile| *tile != here && self.standable(view, *tile))
                     .min_by_key(|tile| (grid.distance(here, *tile), tile.y, tile.x))?;
-                let walk = grid
-                    .distance(here, target)
-                    .div_ceil(BAND_MOVE_TILES_PER_TURN);
+                let walk = turns_to_walk(band, grid.distance(here, target));
                 if walk as f32 > band.turns_of_food {
                     return None;
                 }
@@ -1485,6 +1483,8 @@ mod tests {
             .unwrap()
             .food
             .runway_floor_turns;
+        // One hex a turn, so a walk in turns reads as its distance.
+        view.snapshot.populations[0].band_move_tiles_per_turn = 1.0;
         view.snapshot.populations[0].turns_of_food = floor - 1.0;
         if with_link {
             view.snapshot.populations[0].pooling_links = vec![sim_runtime::PoolingLinkState {

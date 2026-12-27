@@ -213,10 +213,12 @@ pub struct SimState {
     /// branch. **State, not derived** — for a stronger reason than the ties above it: a road is *in
     /// the ground* and outlives the bands that wore it in, so there is nothing to rebuild one
     /// **from**. A checkpoint that dropped it would restore a world whose roads had never been
-    /// walked, with every band's links silently back at the unrouted reach. Its
-    /// `RouteTrafficLog` twin is genuinely derived — written and drained inside one stage — and is
-    /// deliberately not here, which is `ContactsThisTurn`'s arrangement exactly.
+    /// walked, with every band's links silently back at the unrouted reach.
     pub roads: RoadRegistry,
+    /// The journeys walked and not yet worn into the roads (`routes::RouteTrafficLog`). **State,
+    /// not derived**: a march is recorded after that turn's roads pass has drained the log, so it
+    /// is still waiting between turns.
+    pub route_traffic: crate::routes::RouteTrafficLog,
     /// Every improvement standing on a tile-kind branch, with its keeper and its position. **State,
     /// not derived**, for the road's reason: it is in the ground, and nothing can rebuild it.
     pub tile_improvements: TileImprovementRegistry,
@@ -502,6 +504,7 @@ pub fn capture_sim_state(world: &World) -> SimState {
         settlement_stages: world.resource::<SettlementStages>().clone(),
         cities: world.resource::<crate::city::CityRegistry>().clone(),
         roads: world.resource::<RoadRegistry>().clone(),
+        route_traffic: world.resource::<crate::routes::RouteTrafficLog>().clone(),
         tile_improvements: world.resource::<TileImprovementRegistry>().clone(),
         corruption: world.resource::<CorruptionLedgers>().clone(),
         corruption_telemetry: world.resource::<CorruptionTelemetry>().clone(),
@@ -768,6 +771,7 @@ pub fn restore_sim_state(world: &mut World, state: &SimState) {
     world.insert_resource(state.tribes.clone());
     world.insert_resource(state.settlement_stages.clone());
     world.insert_resource(state.roads.clone());
+    world.insert_resource(state.route_traffic.clone());
     world
         .resource_mut::<crate::routes::RoadRegistry>()
         .clear_build_scratch();

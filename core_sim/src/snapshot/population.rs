@@ -458,11 +458,8 @@ fn need_row_assessment(
         return None;
     };
     let herd = sources.herds.find(fauna_id)?;
-    let (width, wrap) = sources.grid;
-    let in_camp_range = band_position.is_some_and(|band| {
-        crate::grid_utils::hex_distance_wrapped(herd.current_pos, band, width, wrap)
-            <= sources.labor.band_work_range
-    });
+    let in_camp_range =
+        band_position.is_some_and(|band| sources.within_work_range(band, herd.current_pos));
     if !in_camp_range {
         return None;
     }
@@ -1073,10 +1070,6 @@ pub(crate) struct ExpeditionLevers<'a> {
     /// **Not a trip length** — see
     /// [`sim_schema::state::PopulationCohortState::expedition_forecast_horizon_turns`].
     pub(crate) hunt_forecast_horizon_turns: u32,
-    /// `labor_config.band_move_tiles_per_turn` — a band's move speed, echoed per-cohort so the client
-    /// can add a raid's round-trip travel (`ceil(2 × hex_distance / this)`) to the answered denial
-    /// raid's `turns_to_collapse`. Same global-config-surfaced-per-band idiom as the others.
-    pub(crate) band_move_tiles_per_turn: u32,
     /// `expedition_config.settle.min_founding_workers` — the working-age floor the **new** band must
     /// clear, echoed per-cohort so the compose sheet can name the number (and word its own refusal)
     /// instead of keeping a second copy of the config. Same idiom as the four above.
@@ -1530,6 +1523,9 @@ pub(crate) struct PopulationStateInputs<'a> {
     /// for an own resident band only; the default (nothing in sight) everywhere else.
     pub(crate) pack_watch: PackWatch,
     pub(crate) expedition_levers: &'a ExpeditionLevers<'a>,
+    /// The band's own pace in open-ground hexes a turn (`movement::group_pace`), which the client
+    /// reads for a walk it has no published turn count for.
+    pub(crate) move_pace: f32,
     pub(crate) settlement_stage_config: &'a crate::settlement_stage_config::SettlementStageConfig,
     pub(crate) travel_target: Option<UVec2>,
     /// The band's kit ledger (the minimal TOE). `None` = the ledger was never built (a hand-rolled
@@ -1650,6 +1646,23 @@ pub(crate) struct BuildSourceInputs<'a> {
     /// The grid's width and whether it wraps horizontally — what a need row's *is the herd within
     /// `band_work_range`* test measures hex distance over (hunting by need).
     pub(crate) grid: (u32, bool),
+    /// **What the band's people know of the ground its parties walk**, for the work-range test;
+    /// `None` on a fixture with no map, which reads the hex distance.
+    pub(crate) walk_ground: Option<&'a crate::travel::Ground>,
+}
+
+impl BuildSourceInputs<'_> {
+    /// Whether the band's own hands reach `source` ([`crate::work_party::in_apron`]).
+    fn within_work_range(&self, band: bevy::math::UVec2, source: bevy::math::UVec2) -> bool {
+        let range = self.labor.band_work_range;
+        match self.walk_ground {
+            Some(ground) => crate::work_party::in_apron(ground, band, source, range),
+            None => {
+                let (width, wrap) = self.grid;
+                crate::grid_utils::hex_distance_wrapped(band, source, width, wrap) <= range
+            }
+        }
+    }
 }
 
 /// **THE JOB TOKEN A ROW PUBLISHES** — the rung this band's declared build for `source` is actually
@@ -1823,6 +1836,7 @@ pub(crate) fn empty_build_sources() -> &'static BuildSourceInputs<'static> {
         map_seed: crate::HARNESS_MAP_SEED,
         flora: FLORA.get_or_init(crate::flora_config::FloraConfig::builtin),
         grid: (EMPTY_GRID_WIDTH, false),
+        walk_ground: None,
     })
 }
 
@@ -2173,6 +2187,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         work_range,
         pack_watch,
         expedition_levers,
+        move_pace,
         settlement_stage_config,
         travel_target,
         equipment,
@@ -2663,13 +2678,12 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
     // (`LaborAllocation::muster_donors`), so a donor row's `lentToHunt` and the band's
     // `idleMustered` are what the turn takes. A band has at most one need row.
     let donor_is_local = |target: &LaborTarget| {
-        crate::hunt_by_need::source_is_local(
-            target,
-            build_sources.herds,
-            current_position,
-            build_sources.labor,
-            build_sources.grid,
-        )
+        current_position
+            .zip(crate::systems::party_source_position(
+                target,
+                build_sources.herds,
+            ))
+            .is_some_and(|(band, source)| build_sources.within_work_range(band, source))
     };
     let donor_bench = bench.and_then(crate::components::MusterBench::of);
     let muster_plan = allocation.and_then(|a| {
@@ -3583,7 +3597,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         // The other two thirds of the mass expression, so the cargo picker runs the sim's own rule
         // rather than watching a meter that cannot move.
         expedition_trade_fodder_carry_weight: expedition_levers.carry_fodder_weight,
-        band_move_tiles_per_turn: expedition_levers.band_move_tiles_per_turn as f32,
+        band_move_tiles_per_turn: move_pace,
         // The band's hay reserve (Flora Roster F3) — the FODDER key of the same `LocalStore` its
         // provisions ride, surfaced as a scalar so the client can show it beside the food reserve. It
         // also rides the full `stores` list above, but a named scalar spares the client a key lookup.
@@ -4644,7 +4658,6 @@ mod tests {
             carry_fodder_weight: cfg.carry.fodder_carry_weight,
             hunt_per_worker_provisions: 0.0,
             hunt_forecast_horizon_turns: cfg.hunt.forecast_horizon_turns,
-            band_move_tiles_per_turn: 1,
             settle_min_founding_workers: cfg.settle.min_founding_workers,
             settle_parent_min_workers: cfg.settle.parent_min_workers,
             move_ferry_reach_tiles: crate::carry::move_ferry_reach_tiles(
@@ -4776,6 +4789,7 @@ mod tests {
             work_range: 0,
             pack_watch: PackWatch::default(),
             expedition_levers: &levers(),
+            move_pace: 1.0,
             settlement_stage_config:
                 &crate::settlement_stage_config::SettlementStageConfig::builtin(),
             travel_target: None,

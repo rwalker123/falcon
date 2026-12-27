@@ -154,6 +154,10 @@ fn hunting_world() -> App {
     app.world
         .insert_resource(core_sim::SupplyNetworkConfigHandle::default());
     app.world
+        .insert_resource(core_sim::travel::TravelGrounds::default());
+    app.world
+        .insert_resource(core_sim::MovementConfigHandle::default());
+    app.world
         .insert_resource(core_sim::FloraConfigHandle::default());
     app.world.insert_resource(LadderConfigHandle::default());
     // **The road ledger `advance_labor_allocation` counts spare road keepers against.** Empty
@@ -401,6 +405,10 @@ fn delivering_a_material_between_bands_preserves_its_characteristics() {
     let mut app = base_world();
     app.world
         .insert_resource(SupplyNetworkConfigHandle::default());
+    app.world
+        .insert_resource(core_sim::travel::TravelGrounds::default());
+    app.world
+        .insert_resource(core_sim::MovementConfigHandle::default());
     app.world
         .insert_resource(SupplyNetworkMembership::default());
     // The link gate: bands link only where the ledger holds a live tie between them.

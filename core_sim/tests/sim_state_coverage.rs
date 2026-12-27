@@ -42,7 +42,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Mutated across turns, and a later turn reads it. A checkpoint that omits any of these produces
 /// a world that diverges from the one it claims to restore.
-const SIM_STATE_RESOURCES: [&str; 71] = [
+const SIM_STATE_RESOURCES: [&str; 72] = [
     "ActiveCrisisLedger",
     // Belief on every place. Only ever grows and outlives the bands whose dead put it there, so
     // nothing rebuilds it — the roads' reason exactly.
@@ -166,6 +166,7 @@ const SIM_STATE_RESOURCES: [&str; 71] = [
     // rebuilds one — a restore that dropped this would hand back a world whose roads had never been
     // walked, with every band's links silently back at the unrouted reach.
     "RoadRegistry",
+    "RouteTrafficLog",
     // **The tile-kind improvements.** Like a road, an improvement is in the ground and its keeper and
     // position are facts nothing can recompute, so a restore that dropped this would hand back a
     // world whose improvements had never been built.
@@ -223,7 +224,7 @@ const SIM_STATE_RESOURCES: [&str; 71] = [
 /// The second half is the load-bearing one, and it is why `HerdTelemetry`, `PowerGridState` and
 /// `SimulationMetrics` are not here despite each having a system that rebuilds it: `capture_snapshot`
 /// publishes all three within the same turn. See the comment on them in `SIM_STATE_RESOURCES`.
-const DERIVED_RESOURCES: [(&str, &str); 12] = [
+const DERIVED_RESOURCES: [(&str, &str); 11] = [
     // Filled by `reconcile_culture_layers` (Influence) and DRAINED by `advance_culture_splits`
     // (Population) the same turn, so it is empty at the end of every turn.
     ("CultureSplitQueue", "systems::advance_culture_splits"),
@@ -251,9 +252,6 @@ const DERIVED_RESOURCES: [(&str, &str); 12] = [
     // `advance_party_defection` later in the same Population chain, so it is empty at the end of
     // every turn — `ContactsThisTurn`'s shape.
     ("PartySightings", "advance_party_defection"),
-    // Written by `balance_supply_networks` and DRAINED by `advance_routes` in the SAME stage, so it
-    // is empty at the end of every turn — `ContactsThisTurn`'s shape exactly, one arc over.
-    ("RouteTrafficLog", "routes::advance_routes"),
     // A cache over the tiles, roads, visibility and movement config, compared against them and
     // rebuilt on demand by whoever reads it.
     ("TravelGrounds", "travel::TravelGrounds::refresh"),

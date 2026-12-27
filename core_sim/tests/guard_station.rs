@@ -740,3 +740,59 @@ fn only_the_squad_that_fought_earns_the_home_bands_skill() {
         "the home band earns its fighting Squad's half: gain {home_gain}, group {group_gain}"
     );
 }
+
+/// **A station walk with no way there turns for home, and its people are told once.**
+#[test]
+fn a_walk_with_no_way_turns_back_and_says_so_once() {
+    let mut rig = rig();
+    apply_unit_station(&mut rig.app.world, PLAYER, rig.guard.0, rig.kin.0).expect("it sets out");
+    let camp = tile_of(&mut rig.app, rig.kin);
+
+    // Close high mountain to walkers, ring the station with it, and lift the fog.
+    let mut movement = (*rig
+        .app
+        .world
+        .resource::<core_sim::MovementConfigHandle>()
+        .get())
+    .clone();
+    movement.modes.foot.closed_terrain = vec![sim_runtime::TerrainType::AlpineMountain];
+    rig.app
+        .world
+        .resource_mut::<core_sim::MovementConfigHandle>()
+        .replace(std::sync::Arc::new(movement));
+    rig.app
+        .world
+        .resource_mut::<core_sim::SimulationConfig>()
+        .fog_enabled = false;
+    let ring: Vec<Entity> = {
+        let registry = rig.app.world.resource::<core_sim::TileRegistry>();
+        (0..core_sim::grid_utils::HEX_DIRECTION_COUNT)
+            .filter_map(|side| {
+                core_sim::grid_utils::hex_neighbor(
+                    camp.x,
+                    camp.y,
+                    side,
+                    registry.width,
+                    registry.height,
+                    true,
+                )
+            })
+            .filter_map(|(x, y)| registry.index(x, y))
+            .collect()
+    };
+    for entity in ring {
+        rig.app.world.get_mut::<Tile>(entity).unwrap().terrain =
+            sim_runtime::TerrainType::AlpineMountain;
+    }
+
+    run_turns(&mut rig, KIN_DISTANCE + 4);
+    assert_eq!(unit_of(&rig).station, None, "it is back at home");
+    let said = rig
+        .app
+        .world
+        .resource::<core_sim::CommandEventLog>()
+        .iter()
+        .filter(|entry| entry.label.contains(core_sim::movement::NO_WAY_THROUGH))
+        .count();
+    assert_eq!(said, 1);
+}

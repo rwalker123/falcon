@@ -4,16 +4,20 @@
 //!
 //! Closures are switched on here; the shipped lists are empty.
 
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use bevy::prelude::*;
 use core_sim::grid_utils::{hex_distance_wrapped, hex_neighbor};
+use core_sim::movement::NO_WAY_THROUGH;
+use core_sim::sim_state::{capture_sim_state, restore_sim_state};
 use core_sim::travel::{Goal, TravelGrounds, Traveller};
+use core_sim::work_party::in_apron;
 use core_sim::{
     build_test_app, run_turn, split_band_from_parent, BandId, BandIdAllocator, BandTravel,
-    CommandEventLog, Expedition, ExpeditionMission, ExpeditionPhase, FactionId, LaborAllocation,
-    LocalStore, MovementConfigHandle, PopulationCohort, ResidentBand, Scalar, SettleConfig,
-    SimulationConfig, StartingUnit, Tile, TileRegistry, VisibilityLedger,
+    CommandEventLog, Expedition, ExpeditionMission, ExpeditionPhase, FactionId, HerdRegistry,
+    LaborAllocation, LaborTarget, LocalStore, MovementConfigHandle, PopulationCohort, ResidentBand,
+    RoadRegistry, RouteTrafficLog, Scalar, SettleConfig, SimulationConfig, StartingUnit, Tile,
+    TileRegistry, VisibilityLedger,
 };
 use sim_runtime::TerrainType;
 
@@ -34,6 +38,13 @@ const FAST_PACE: u32 = 8;
 const LONG_WALK: u32 = 24;
 /// People sent off in a detached party.
 const PARTY: u32 = 2;
+/// Hexes east of a sealed herd that is reached before the band finds its own leader, who takes the
+/// rows over.
+const SEALED_NEAR: u32 = 6;
+/// Turns watched after a band is first stuck.
+const STUCK_TURNS: u32 = 3;
+/// Food enough that a hunting band does not starve while a walk is watched.
+const LARDER: u32 = 2000;
 
 struct Rig {
     app: App,
@@ -357,4 +368,192 @@ fn a_party_with_no_way_through_turns_home_and_a_returning_one_keeps_trying() {
         rig.app.world.get::<BandTravel>(stuck).is_some(),
         "its order home stands"
     );
+}
+
+/// Work each hex took from marches over a walk east of `hexes` at `pace` hexes a turn.
+fn march_wear(hexes: u32, pace: u32) -> BTreeMap<(u32, u32), f32> {
+    let mut rig = rig();
+    set_foot_pace(&mut rig.app.world, pace);
+    let target = rig.east(hexes);
+    rig.order(target);
+    let mut wear = BTreeMap::new();
+    for _ in 0..PATIENCE {
+        run_turn(&mut rig.app);
+        // A march is recorded after the turn's roads pass, so it is all that waits in the log.
+        for journey in &rig.app.world.resource::<RouteTrafficLog>().journeys {
+            for tile in &journey.walked {
+                *wear.entry((tile.x, tile.y)).or_insert(0.0) += journey.work_per_tile;
+            }
+        }
+        if !rig.walking() {
+            assert_eq!(rig.position(), target);
+            return wear;
+        }
+    }
+    panic!("the walk never ended");
+}
+
+#[test]
+fn a_walk_wears_every_hex_the_same_at_any_pace() {
+    let slow = march_wear(FAR / 2, 1);
+    assert_eq!(slow.len() as u32, FAR / 2 + 1);
+    assert_eq!(march_wear(FAR / 2, 2), slow);
+}
+
+#[test]
+fn a_march_waiting_between_turns_survives_the_checkpoint() {
+    let mut rig = rig();
+    let target = rig.east(FAR);
+    rig.order(target);
+    run_turn(&mut rig.app);
+    assert!(
+        !rig.app
+            .world
+            .resource::<RouteTrafficLog>()
+            .journeys
+            .is_empty(),
+        "fixture: the march is waiting"
+    );
+    let saved = capture_sim_state(&rig.app.world);
+    let roads = |rig: &Rig| -> BTreeMap<(u32, u32), f32> {
+        rig.app
+            .world
+            .resource::<RoadRegistry>()
+            .iter()
+            .map(|(tile, road)| ((tile.x, tile.y), road.position()))
+            .collect()
+    };
+    run_turn(&mut rig.app);
+    let unbroken = roads(&rig);
+    assert!(unbroken.values().any(|position| *position > 0.0));
+    restore_sim_state(&mut rig.app.world, &saved);
+    run_turn(&mut rig.app);
+    assert_eq!(roads(&rig), unbroken);
+}
+
+impl Rig {
+    fn herd_id(&self) -> String {
+        self.app
+            .world
+            .resource::<HerdRegistry>()
+            .herds
+            .first()
+            .expect("the map has herds")
+            .id
+            .clone()
+    }
+
+    /// Keep the herd `id` standing on `at`.
+    fn hold_herd(&mut self, id: &str, at: UVec2) {
+        let mut registry = self.app.world.resource_mut::<HerdRegistry>();
+        let herd = registry
+            .herds
+            .iter_mut()
+            .find(|herd| herd.id == id)
+            .expect("the herd");
+        herd.current_pos = at;
+        herd.route = vec![at];
+    }
+
+    fn hunt(&mut self, id: &str, move_with_herd: bool) {
+        let workers = {
+            let mut cohort = self
+                .app
+                .world
+                .get_mut::<PopulationCohort>(self.band)
+                .expect("the band");
+            cohort.stores.add_food("dry", Scalar::from_u32(LARDER));
+            cohort.working.to_u32()
+        };
+        self.app
+            .world
+            .get_mut::<LaborAllocation>(self.band)
+            .expect("the allocation")
+            .set_assignment(
+                LaborTarget::Hunt {
+                    fauna_id: id.to_string(),
+                    floor: 0.5,
+                    move_with_herd,
+                },
+                PARTY,
+                workers,
+                None,
+            );
+    }
+
+    fn times_said(&self, words: &str) -> usize {
+        self.app
+            .world
+            .resource::<CommandEventLog>()
+            .iter()
+            .filter(|entry| entry.label.contains(words))
+            .count()
+    }
+}
+
+#[test]
+fn a_band_following_a_herd_it_cannot_reach_says_so_once() {
+    let mut rig = rig();
+    let (id, target) = (rig.herd_id(), rig.east(SEALED_NEAR));
+    rig.seal(target);
+    rig.hunt(&id, true);
+    for _ in 0..PATIENCE {
+        rig.hold_herd(&id, target);
+        run_turn(&mut rig.app);
+        if rig.times_said(NO_WAY_THROUGH) > 0 {
+            break;
+        }
+    }
+    for _ in 0..STUCK_TURNS {
+        rig.hold_herd(&id, target);
+        run_turn(&mut rig.app);
+    }
+    assert!(rig.walking(), "it keeps trying");
+    assert_eq!(rig.times_said(NO_WAY_THROUGH), 1);
+}
+
+#[test]
+fn a_source_with_no_way_there_is_given_up() {
+    let mut rig = rig();
+    let (id, target) = (rig.herd_id(), rig.east(FAR));
+    rig.seal(target);
+    rig.hold_herd(&id, target);
+    rig.hunt(&id, false);
+    // What the people has not seen counts as open ground.
+    rig.app.world.resource_mut::<SimulationConfig>().fog_enabled = false;
+    run_turn(&mut rig.app);
+    let rows = &rig
+        .app
+        .world
+        .get::<LaborAllocation>(rig.band)
+        .expect("the allocation")
+        .assignments;
+    assert!(!rows
+        .iter()
+        .any(|row| matches!(&row.target, LaborTarget::Hunt { fauna_id, .. } if *fauna_id == id)));
+    assert_eq!(rig.times_said(NO_WAY_THROUGH), 1);
+}
+
+#[test]
+fn the_apron_is_the_hex_disc_while_no_ground_is_closed() {
+    let mut app = build_test_app();
+    run_turn(&mut app);
+    let ground =
+        TravelGrounds::in_world(&app.world).ground(FactionId(0), Traveller::WorkParty.class());
+    let shape = ground.shape();
+    let (width, height) = (shape.width, shape.height);
+    for camp in [UVec2::new(0, 0), UVec2::new(width / 2, height / 2)] {
+        for y in 0..height {
+            for x in 0..width {
+                let source = UVec2::new(x, y);
+                for range in 0..=3 {
+                    assert_eq!(
+                        in_apron(&ground, camp, source, range),
+                        hex_distance_wrapped(camp, source, width, shape.wrap) <= range,
+                        "{camp:?} -> {source:?} at {range}"
+                    );
+                }
+            }
+        }
+    }
 }

@@ -34,7 +34,7 @@ use crate::geometry::Tile;
 use crate::ground::{BandGround, Shape, Site};
 use crate::orchestrator::{FoodGoals, GroundRung, Plan};
 use crate::specialists::{intent_key, Cost, Memo, Proposal, SearchEnd, SPECIALIST_FOOD};
-use crate::view::{band_tile, SeatMemory, SeatView, BAND_MOVE_TILES_PER_TURN};
+use crate::view::{band_tile, turns_to_walk, SeatMemory, SeatView};
 
 /// The rules, as the decision log names them.
 pub(super) const REASON_NEGATIVE_INCOME: &str = "negative income";
@@ -1386,7 +1386,7 @@ impl Food {
         }
         let site = self.split_site(view, memory, band, cap).ok()?;
         let crew = site.crew;
-        let travel = site.distance.div_ceil(BAND_MOVE_TILES_PER_TURN);
+        let travel = turns_to_walk(band, site.distance);
         let change = self.split_parent_change(view, memory, band, crew);
         let after_split = project_all(&book, &[*carried, change], horizon);
         let target = site.tile;
@@ -1664,9 +1664,7 @@ impl Food {
             return None;
         }
         let grid = view.grid();
-        let travel = grid
-            .distance(here, birth.target)
-            .div_ceil(BAND_MOVE_TILES_PER_TURN);
+        let travel = turns_to_walk(band, grid.distance(here, birth.target));
         let take = workable_patch_at(view, birth.target).map_or(0.0, |patch| {
             crew_take(
                 band.working_age,

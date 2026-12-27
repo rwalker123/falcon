@@ -4014,7 +4014,7 @@ fn handle_assign_labor(
     }
 }
 
-/// Order a band to travel toward a target tile at `band_move_tiles_per_turn`/turn (Early-Game
+/// Order a band to travel toward a target tile at its own pace (Early-Game
 /// Labor). In-range sources update as the band moves; a source the move carries out of
 /// `band_work_range` posts a work party on the next turn rather than lapsing
 /// (`.claude/rules/core_sim/work-party.md`). Text form: `move_band <faction> <band> <x> <y>`.
@@ -5357,16 +5357,6 @@ fn resolve_post(
         );
         return None;
     };
-    if refuse_if_sealed(
-        app,
-        faction,
-        CommandEventKind::ExpeditionSent,
-        home_entity,
-        core_sim::travel::Traveller::Envoy,
-        host_pos,
-    ) {
-        return None;
-    }
     let admitted = app.world.resource::<FactionHospitality>().admits(
         app.world.resource::<core_sim::Treaties>(),
         host_faction,
@@ -5398,6 +5388,17 @@ fn resolve_post(
         emit_command_failure(app, CommandEventKind::ExpeditionSent, faction, reason);
         return None;
     };
+    // Where the party would be sent: what the people knows of the host, never more.
+    if refuse_if_sealed(
+        app,
+        faction,
+        CommandEventKind::ExpeditionSent,
+        home_entity,
+        core_sim::travel::Traveller::Envoy,
+        aim,
+    ) {
+        return None;
+    }
     let home_pos = app
         .world
         .get::<PopulationCohort>(home_entity)
@@ -27189,6 +27190,104 @@ mod tests {
             Some(core_sim::connections::NO_TIE),
             "the fixture really parks the edge"
         );
+    }
+
+    /// Close high mountain to walkers and ring `centre` with it, with the fog off so everyone
+    /// knows the ring is there.
+    fn seal_off(app: &mut bevy::prelude::App, centre: UVec2) {
+        let mut movement = (*app.world.resource::<core_sim::MovementConfigHandle>().get()).clone();
+        movement.modes.foot.closed_terrain = vec![sim_runtime::TerrainType::AlpineMountain];
+        app.world
+            .resource_mut::<core_sim::MovementConfigHandle>()
+            .replace(std::sync::Arc::new(movement));
+        app.world.resource_mut::<SimulationConfig>().fog_enabled = false;
+        let registry = app.world.resource::<TileRegistry>();
+        let ring: Vec<Entity> = (0..core_sim::grid_utils::HEX_DIRECTION_COUNT)
+            .filter_map(|side| {
+                core_sim::grid_utils::hex_neighbor(
+                    centre.x,
+                    centre.y,
+                    side,
+                    registry.width,
+                    registry.height,
+                    true,
+                )
+            })
+            .filter_map(|(x, y)| registry.index(x, y))
+            .collect();
+        for entity in ring {
+            app.world.get_mut::<Tile>(entity).unwrap().terrain =
+                sim_runtime::TerrainType::AlpineMountain;
+        }
+    }
+
+    /// Feed entries saying there is no way through.
+    fn no_way_refusals(app: &bevy::prelude::App) -> usize {
+        app.world
+            .resource::<core_sim::CommandEventLog>()
+            .iter()
+            .filter(|entry| {
+                entry.label.contains(core_sim::movement::NO_WAY_THROUGH)
+                    || entry
+                        .detail
+                        .as_deref()
+                        .is_some_and(|detail| detail.contains(core_sim::movement::NO_WAY_THROUGH))
+            })
+            .count()
+    }
+
+    /// **A shipment, a station party and an envoy are refused to a camp known to be sealed off**,
+    /// and nobody leaves.
+    #[test]
+    fn a_party_to_a_camp_known_to_be_sealed_is_refused() {
+        fn envoy(rig: &mut LaunchRig) {
+            handle_send_envoy(
+                &mut rig.app,
+                rig.faction,
+                Some(rig.sender_id.0),
+                TRADE_PARTY,
+                rig.host.0,
+                road_rights_request(),
+            );
+        }
+        for verb in [send_trade as fn(&mut LaunchRig), station, envoy] {
+            let mut rig = launch_rig();
+            let (first, host) = (rig.siblings[0], rig.host);
+            park_a_sighting(&mut rig.app, first, host, SEEN_BY_FIRST, OLDER_SIGHTING);
+            seal_off(&mut rig.app, SEEN_BY_FIRST);
+            verb(&mut rig);
+            assert!(launched_party(&mut rig.app).is_none(), "nobody leaves");
+            assert_eq!(no_way_refusals(&rig.app), 1);
+        }
+    }
+
+    /// **A raid on a herd known to be sealed off is refused**, and nobody leaves.
+    #[test]
+    fn a_raid_on_a_herd_known_to_be_sealed_is_refused() {
+        let mut app = build_test_app();
+        app.update();
+        let faction = FactionId(0);
+        let herd_at = UVec2::new(10, 10);
+        let herd_id = seed_herd(&mut app, herd_at, None);
+        let band = spawn_addressable_band(&mut app, faction, &herd_id);
+        let camp = app
+            .world
+            .resource::<TileRegistry>()
+            .index(2, herd_at.y)
+            .expect("on the map");
+        app.world
+            .get_mut::<PopulationCohort>(band)
+            .unwrap()
+            .current_tile = camp;
+        let mut tiles = app.world.query::<&mut Tile>();
+        for mut tile in tiles.iter_mut(&mut app.world) {
+            tile.terrain = sim_runtime::TerrainType::AlluvialPlain;
+            tile.terrain_tags = sim_runtime::TerrainTags::FERTILE;
+        }
+        seal_off(&mut app, herd_at);
+        launch_fixture_raid(&mut app, faction, 1, herd_id);
+        assert_eq!(app.world.query::<&Expedition>().iter(&app.world).count(), 0);
+        assert_eq!(no_way_refusals(&app), 1);
     }
 
     fn launched_aim(app: &mut bevy::prelude::App) -> Option<UVec2> {

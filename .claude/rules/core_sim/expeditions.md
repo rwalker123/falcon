@@ -1325,15 +1325,18 @@ bundled into one `StationReport { land_turn, tiles, sightings }` on `Expedition:
 
 ```text
 d          = hex distance, the party's tile to the home band's LIVE tile, at dispatch
-delay      = 0                                   if d <= effective_comm_range()
-           = work_party::walk_turns(d, labor.band_move_tiles_per_turn)   otherwise
+delay      = 0                                        if d <= effective_comm_range()
+           = turns_for(path time past the first
+             effective_comm_range() hexes, runner pace)  otherwise
+           = no report yet                            with no way home
 land_turn  = dispatch turn + delay
 ```
 
-`station_report_delay` is that function. The walk is the **whole** distance, not the distance past
-the work apron: a runner is leaving the party, not working a source beside the camp. Each turn every
-report with `land_turn <= now` lands as the scout flush lands its buffer — tiles through
-`FactionVisibilityMap::discover` (`Discovered`, never `Active`), sightings through
+`station_report_delay` is that function. The runner walks by travel time (`travel.md`,
+`Traveller::Runner`), so closed ground and roads change the delay. With no way home the party keeps
+its buffers (`pending_reveal`, `pending_contacts`) and bundles them on the first turn there is one.
+Each turn every report with `land_turn <= now` lands as the scout flush lands its buffer — tiles
+through `FactionVisibilityMap::discover` (`Discovered`, never `Active`), sightings through
 `ContactsThisTurn::record` with the **observed** turn and so the landed turn on clocks 2 and 3. The
 home ledger's `last_seen_turn` therefore trails `last_contact_turn` by exactly the walk. Raising
 `comm_range_tech_factor` widens the instant zone until a report is instant anywhere; that is the hook,
@@ -1461,7 +1464,7 @@ control that sees the target.
 `core_sim/tests/station_expedition.rs` drives real turns: a far post's tie decaying until the first
 report lands, rising by exactly one contact per landed report to full and holding there for 100 post
 turns beside a control edge that bleeds out (the parked tie raised again included), with the host
-gaining no edge; the tie rising from the first report inside the comm range; the report lag equal to `walk_turns`;
+gaining no edge; the tie rising from the first report inside the comm range; the report lag equal to the runner's walk past the comm range;
 lag 0 under a widened comm range; `Discovered` not `Active`; the fold-back landing in-transit news;
 each ending, and a starving home band keeping its party; the meal against a twin world and the larder identity in fixed point; the checkpoint
 round trip with reports in transit; the mission, host and phase off the encoded frame. The launch

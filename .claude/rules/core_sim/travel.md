@@ -17,8 +17,14 @@ thousandths of an open-ground hex (`TRAVEL_UNITS_PER_HEX`); config floats are co
 load, and no float reaches a search.
 
 Everything that walks goes by it: bands, scouts, every detached party, raids, army marches and
-station walks. Work parties, station reports, remaining-time estimates and the AI still divide a
-hex distance by `labor_config.json` `band_move_tiles_per_turn`.
+station walks, work parties (`work-party.md` → "The walk") and station reports
+(`expeditions.md`). The wire's per-cohort `bandMoveTilesPerTurn` is that band's own pace in hexes a
+turn; a client or AI estimate of distance over it is approximate (#1194).
+
+A band following a herd it cannot reach keeps its order and is told once
+(`BandTravel::told_no_way`); a unit walking to a station it cannot reach turns for home and its
+people are told. A system that writes what the grounds read takes them first with
+`TravelGrounds::hold` and reads paths through `PathSource`.
 
 ## Ground
 

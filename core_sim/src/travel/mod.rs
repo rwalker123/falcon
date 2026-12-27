@@ -13,7 +13,8 @@ use bevy::prelude::UVec2;
 use crate::movement_config::MovementConfig;
 
 pub use crate::movement_config::TRAVEL_UNITS_PER_HEX;
-pub use cache::{Travel, TravelGrounds, WorldTravel};
+pub(crate) use cache::Sources;
+pub use cache::{PathSource, Travel, TravelGrounds, WorldTravel};
 pub use ground::{Ground, MapShape, RoadFact, TileFacts};
 pub use search::{find_path, flood, hexes_within, FieldHex, Goal, PathOutcome, TravelField};
 pub use walk::{turns_for, walk_one_turn, TravelProgress, TurnWalk, WalkOutcome, WalkedHex};

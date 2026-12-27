@@ -23,6 +23,8 @@
 
 mod pen_materials_support;
 
+mod common;
+
 use bevy::app::App;
 use bevy::ecs::system::RunSystemOnce;
 use bevy::math::UVec2;
@@ -168,6 +170,10 @@ fn base_world() -> App {
         .insert_resource(core_sim::ExpeditionConfigHandle::default());
     app.world
         .insert_resource(core_sim::SupplyNetworkConfigHandle::default());
+    app.world
+        .insert_resource(core_sim::travel::TravelGrounds::default());
+    app.world
+        .insert_resource(core_sim::MovementConfigHandle::default());
     app.world
         .insert_resource(core_sim::FloraConfigHandle::default());
     app.world.insert_resource(LadderConfigHandle::default());
@@ -1372,6 +1378,9 @@ fn a_far_pens_milk_and_fleece_are_in_its_caravan_forecast() {
                 .is_some(),
             "fixture: the camp {distance} hexes along the row is on the map"
         );
+        // Flat ground at a hex a turn: the walk past the apron is one turn a hex.
+        common::flatten_land(&mut app.world);
+        common::set_foot_pace(&mut app.world, 1);
         level_footprint_pasture(&mut app, tile, PEN_RADIUS);
         let id = seat_herd(&mut app, tile, FLEECE_SPECIES, Rung::Penned, 1.0);
         let keeper = spawn_keeper(&mut app, &id, camp);

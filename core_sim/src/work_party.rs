@@ -92,11 +92,19 @@ use crate::fauna::{HuntProjection, HuntingParty};
 use crate::fauna_config::FaunaConfig;
 use crate::flora_config::FloraConfig;
 use crate::forage::ForageProjection;
+use crate::grid_utils::{hex_neighbor, HEX_DIRECTION_COUNT};
 use crate::labor_config::{ForageLaborConfig, LaborConfig};
+use crate::movement_config::MovementConfig;
+use crate::orders::FactionId;
+use crate::travel::{
+    hexes_within, turns_for, Goal, Ground, PathOutcome, PathSource, TravelPath, Traveller,
+};
 
-/// **A walk of no length** — a source the band's own hands reach, or one a road covers the whole
-/// way to. A pack delivers the turn it fills and nobody is ever absent.
+/// **A walk of no length** — a source the band's own hands reach, or one right past them. A pack delivers the turn it fills and nobody is ever absent.
 pub const NO_WALK: u32 = 0;
+
+/// A walk is priced from a standing start: no travel time in hand.
+const NO_LEFTOVER: u32 = 0;
 
 /// Nobody from this party is on the road.
 pub const NOBODY_ON_THE_ROAD: u32 = 0;
@@ -220,7 +228,7 @@ fn goods_of(lots: &[Lot]) -> CarriedGoods {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct LandedPack {
     /// The one-way walk the porter set out on, in turns. [`NO_WALK`] for a pack landed without
-    /// being walked (a local load, or a road the whole way).
+    /// being walked (a local load).
     pub walk_turns: u32,
     /// The cargo it carried.
     pub cargo: f32,
@@ -385,10 +393,10 @@ pub struct WorkParty {
     pub position: UVec2,
     /// Every hand this posting holds — the row's `workers`, at the source and on the road alike.
     pub workers: u32,
-    /// **THE ONE-WAY WALK, IN TILES** ([`walk_tiles`]) — measured from the band's apron and
+    /// **THE ONE-WAY WALK, IN TILES** ([`resolve_walk`]) — measured from the band's apron and
     /// shortened by any road between the band and the source.
     pub walk_tiles: u32,
-    /// The same walk in turns ([`walk_turns`]) — what the next porter to leave will walk.
+    /// The same walk in turns — what the next porter to leave will walk.
     pub walk_turns: u32,
     /// **Turns of the walk out still to go.** The whole party walks out once, when it is posted:
     /// `walk_turns` turns with no take. It is never re-raised — a herd that drifts further out
@@ -1347,67 +1355,108 @@ pub fn party_begins_past(labor: &LaborConfig) -> u32 {
     labor.band_work_range
 }
 
-/// **THE ONE-WAY WALK, IN TILES** — `max(0, hex_distance − band_work_range − road_bonus)`.
-///
-/// Measured from the **apron**, never from the band's hex and never from the supply network's
-/// `reach_tiles`: an 8-hex source walks `8 − 2 = 6` each way and `12` for the round trip. The road
-/// bonus is how far a road between the endpoints widens the free link reach, so a road that
-/// covers the whole run takes the walk to zero.
-pub fn walk_tiles(distance: u32, band_work_range: u32, road_bonus: u32) -> u32 {
-    distance
-        .saturating_sub(band_work_range)
-        .saturating_sub(road_bonus)
-}
-
-/// **THE WALK IN TURNS** — `ceil(walk_tiles / tiles_per_turn)`. A band and its party walk at the
-/// same pace, `band_move_tiles_per_turn`, which `labor_config` validates positive; a zero rate is
-/// read as *no walk* rather than divided by.
-pub fn walk_turns(walk_tiles: u32, tiles_per_turn: u32) -> u32 {
-    if walk_tiles == NO_WALK || tiles_per_turn == 0 {
-        return NO_WALK;
+/// **WHETHER THE BAND'S OWN HANDS REACH A SOURCE**: it is within `range` hexes a person can walk
+/// over open ground, however rough. A source its people knows is closed is worked from beside it,
+/// so it counts as one hex further than the nearest open neighbour. With nothing closed this is
+/// the hex distance.
+pub fn in_apron(ground: &Ground, band: UVec2, source: UVec2, range: u32) -> bool {
+    let shape = ground.shape();
+    if crate::grid_utils::hex_distance_wrapped(band, source, shape.width, shape.wrap) > range {
+        return false;
     }
-    walk_tiles.div_ceil(tiles_per_turn)
+    if !ground.believes_closed(source) {
+        return hexes_within(ground, band, range).contains(&source);
+    }
+    let Some(beside) = range.checked_sub(1) else {
+        return false;
+    };
+    let reached = hexes_within(ground, band, beside);
+    (0..HEX_DIRECTION_COUNT)
+        .filter_map(|dir| {
+            hex_neighbor(
+                source.x,
+                source.y,
+                dir,
+                shape.width,
+                shape.height,
+                shape.wrap,
+            )
+        })
+        .any(|(x, y)| reached.contains(&UVec2::new(x, y)))
 }
 
-/// **THE WALK FROM THIS BAND TO THIS SOURCE, OR `None` INSIDE THE APRON.** The one resolver the
-/// turn, the assign-time seed and the compose-sheet query all read, so the three cannot quote a
-/// posting three different distances.
+/// How a source stands to the band that works it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Walk {
+    /// The band's own hands reach it; no party is posted.
+    Apron,
+    /// A party walks it: the path hexes beyond the apron, and the turns each way.
+    Party { tiles: u32, turns: u32 },
+    /// There is no way there.
+    NoWay,
+}
+
+impl Walk {
+    /// `(tiles, turns)` for a source a party walks to.
+    pub fn party(self) -> Option<(u32, u32)> {
+        match self {
+            Self::Party { tiles, turns } => Some((tiles, turns)),
+            Self::Apron | Self::NoWay => None,
+        }
+    }
+}
+
+/// **THE WALK FROM THIS BAND TO THIS SOURCE.** The one resolver the turn, the assign-time seed, the
+/// compose-sheet query and the chief's site ranking all read, so they cannot quote one posting
+/// different distances.
 ///
-/// The road bonus reads [`crate::supply::free_pooling_reach_tiles`] — the seam two camps link
-/// through (the name kept from the retired pooling) — less the unwidened `reach_tiles`, so what a road does for a caravan and what it does
-/// for a supply link are one reading of one road. **`access` says whose feet are on it**: the band's own
-/// people read a foreign kept road at a share of its rung unless a road-rights treaty joins them
-/// ([`crate::routes::road_reach_for`]).
-#[allow(clippy::too_many_arguments)] // the geometry and the three config blocks it reads
+/// Inside the apron ([`in_apron`]) there is none. Past it, the walk is the quickest path the people
+/// knows, less its first `band_work_range` hexes; a road shortens it by shortening the path's time,
+/// and nothing else. A source that cannot be stood on (known water or closed ground) is walked to
+/// the nearest open hex beside it.
 pub fn resolve_walk(
+    paths: &mut dyn PathSource,
+    faction: FactionId,
     band_pos: UVec2,
     source_pos: UVec2,
     labor: &LaborConfig,
-    supply: &crate::supply_network_config::SupplyNetworkConfig,
-    roads: &crate::routes::RoadRegistry,
-    access: &crate::routes::RoadAccess<'_>,
-    widest_route_reach: u32,
-    geometry: (u32, u32, bool),
-) -> Option<(u32, u32)> {
-    let (width, height, wrap) = geometry;
-    let distance = crate::grid_utils::hex_distance_wrapped(band_pos, source_pos, width, wrap);
-    if distance <= party_begins_past(labor) {
-        return None;
+    movement: &MovementConfig,
+) -> Walk {
+    let traveller = Traveller::WorkParty;
+    let ground = paths.ground(faction, traveller.class());
+    let range = party_begins_past(labor);
+    if in_apron(&ground, band_pos, source_pos, range) {
+        return Walk::Apron;
     }
-    let road_bonus = crate::supply::free_pooling_reach_tiles(
-        roads,
-        access,
-        band_pos,
-        source_pos,
-        supply.reach_tiles,
-        widest_route_reach,
-        width,
-        height,
-        wrap,
+    let beside = ground.believes_closed(source_pos)
+        || (ground.is_known(source_pos) && ground.is_water(source_pos));
+    let goal = if beside {
+        Goal::Beside(source_pos)
+    } else {
+        Goal::Hex(source_pos)
+    };
+    match &*paths.path(faction, traveller.class(), band_pos, goal) {
+        PathOutcome::Found(path) => {
+            let (tiles, time) = beyond(path, range);
+            Walk::Party {
+                tiles,
+                turns: turns_for(time, NO_LEFTOVER, traveller.pace(movement)),
+            }
+        }
+        PathOutcome::NoWayThrough { .. } => Walk::NoWay,
+    }
+}
+
+/// The hexes of a path past its first `range`, and the time they take.
+pub(crate) fn beyond(path: &TravelPath, range: u32) -> (u32, u32) {
+    let skipped = (range as usize).min(path.tiles.len());
+    let spent = skipped
+        .checked_sub(1)
+        .map_or(0, |last| path.reached_at[last]);
+    (
+        (path.tiles.len() - skipped) as u32,
+        path.total.saturating_sub(spent),
     )
-    .saturating_sub(supply.reach_tiles);
-    let tiles = walk_tiles(distance, labor.band_work_range, road_bonus);
-    Some((tiles, walk_turns(tiles, labor.band_move_tiles_per_turn)))
 }
 
 /// ⛔ **WHAT A CARAVAN FORECAST IS PRICED AT — THE ROW'S STAFFED CREW, OFF THE BAND'S SHARE OF ITS
@@ -2140,7 +2189,6 @@ pub fn forecast_forage_caravan(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ladder_ids::shipped;
 
     /// **A far hunt's pack is never smaller than the retired haul levers**: a held sled lifts at
     /// least the retired 40.0 and a bare worker at least the retired 12.0, both off the one carrier
@@ -2189,27 +2237,6 @@ mod tests {
                 bulk: biomass,
             })
         }
-    }
-
-    /// **Ray's formula** — an 8-hex source walks `8 − 2 = 6` each way with no road, `12` there and
-    /// back. Measured from the apron, never from the supply network's reach.
-    #[test]
-    fn an_eight_hex_source_walks_six_each_way() {
-        assert_eq!(walk_tiles(8, 2, 0), 6);
-        assert_eq!(walk_turns(walk_tiles(8, 2, 0), 1), 6);
-    }
-
-    /// A road shortens the walk, and one that covers the run takes it to zero.
-    #[test]
-    fn a_road_shortens_the_walk_and_one_that_covers_it_ends_it() {
-        let bare = walk_tiles(8, 2, 0);
-        let part = walk_tiles(8, 2, 3);
-        let whole = walk_tiles(8, 2, 6);
-        assert!(
-            part < bare,
-            "a road must shorten the walk: {part} vs {bare}"
-        );
-        assert_eq!(whole, NO_WALK, "a road covering the run takes it to zero");
     }
 
     /// ⛔ **THE STEADY STATE IS `L / (L + 2·w·r)`** — the share of the party at the source falls out
@@ -2502,7 +2529,7 @@ mod tests {
         assert_eq!(walks[0].cargo, NOTHING_CARRIED);
     }
 
-    /// A walk of no length — a road covering the run — lands every pack the turn it fills and never
+    /// A walk of no length lands every pack the turn it fills and never
     /// takes anybody away.
     #[test]
     fn a_walk_of_no_length_delivers_the_turn_the_pack_fills() {
@@ -2569,165 +2596,6 @@ mod tests {
     fn a_pack_seats_whole_animals_and_rounds_down() {
         assert_eq!(crate::fauna::one_pack_biomass(40.0, 15.0), 30.0);
         assert_eq!(crate::fauna::one_pack_biomass(40.0, 40.0), 40.0);
-    }
-
-    /// ⛔ **A ROAD SHORTENS THE WALK, AND ONE THAT COVERS THE RUN ENDS IT** — through the supply
-    /// network's own `free_pooling_reach_tiles`, over a real road registry, so what a road does for
-    /// a caravan and what it does for a supply link are one reading of one road.
-    #[test]
-    fn a_road_shortens_the_walk_and_one_covering_the_run_takes_it_to_zero() {
-        use crate::intensification::LadderConfig;
-        use crate::routes::{
-            road_rung_span, trace_path, traffic_ceiling, RoadAccess, RoadRegistry,
-        };
-        let ladder = LadderConfig::builtin();
-        let labor = LaborConfig::builtin();
-        let supply = crate::supply_network_config::SupplyNetworkConfig::builtin();
-        let widest = crate::routes::max_route_reach_tiles(&ladder);
-        let (width, height) = (40, 40);
-        let geometry = (width, height, false);
-        let (band, source) = (UVec2::new(5, 10), UVec2::new(13, 10));
-        let walk = |roads: &RoadRegistry| {
-            resolve_walk(
-                band,
-                source,
-                &labor,
-                &supply,
-                roads,
-                &RoadAccess::NEUTRAL,
-                widest,
-                geometry,
-            )
-            .expect("an 8-hex source is past the apron")
-            .0
-        };
-        let run = trace_path(band, source, width, height, false, &RoadRegistry::default());
-        let paved_to = |position: f32| {
-            let mut roads = RoadRegistry::default();
-            for tile in &run {
-                roads
-                    .road_or_trail(*tile, &ladder)
-                    .set_position(position, &ladder);
-            }
-            roads
-        };
-        let bare = walk(&RoadRegistry::default());
-        assert_eq!(bare, 6, "no road: Ray's formula");
-        let trail = walk(&paved_to(traffic_ceiling(&ladder)));
-        assert!(
-            trail < bare,
-            "a worn trail must shorten the walk: {trail} vs {bare}"
-        );
-        let (base, span) = road_rung_span(
-            shipped::route_dirt_road(),
-            &ladder,
-            crate::routes::remoteness_multiplier(0, &ladder),
-        );
-        let road = walk(&paved_to(base + span));
-        assert_eq!(
-            road, NO_WALK,
-            "a road covering the run takes the walk to zero"
-        );
-    }
-
-    /// ⛔ **A FOREIGN KEPT ROAD SHORTENS A PARTY'S WALK BY ITS SHARE, AND A ROAD-RIGHTS TREATY MAKES
-    /// IT WHOLE** — read through `resolve_walk`, the real seam a work party's posting, the assign-time
-    /// seed and the compose query all walk through. A road covering the run takes the keeper's own
-    /// people's walk to zero; the same road under a foreigner's feet is worth only `max(trail,
-    /// floor(share × reach))` of the free link reach.
-    #[test]
-    fn a_foreign_road_shortens_the_walk_by_its_share_and_road_rights_make_it_whole() {
-        use crate::intensification::LadderConfig;
-        use crate::ladder_ids::shipped;
-        use crate::orders::FactionId;
-        use crate::routes::{
-            road_rung_span, trace_path, ForeignRoads, RoadAccess, RoadKeeper, RoadRegistry, Walker,
-            NEAR_ENOUGH_TO_KEEP,
-        };
-        use crate::treaties::{Treaties, TreatyTerms};
-        const KEEPER_PEOPLE: FactionId = FactionId(0);
-        const WALKING_PEOPLE: FactionId = FactionId(1);
-        /// Half of a dirt road's reach is under the trail's, so the floor decides.
-        const HALF_SHARE: f32 = 0.5;
-        let ladder = LadderConfig::builtin();
-        let labor = LaborConfig::builtin();
-        let supply = crate::supply_network_config::SupplyNetworkConfig::builtin();
-        let widest = crate::routes::max_route_reach_tiles(&ladder);
-        let (width, height) = (40, 40);
-        let geometry = (width, height, false);
-        let (band, source) = (UVec2::new(5, 10), UVec2::new(13, 10));
-        let run = trace_path(band, source, width, height, false, &RoadRegistry::default());
-        let (base, span) = road_rung_span(
-            shipped::route_dirt_road(),
-            &ladder,
-            crate::routes::remoteness_multiplier(0, &ladder),
-        );
-        let mut roads = RoadRegistry::default();
-        for tile in &run {
-            let road = roads.road_or_trail(*tile, &ladder);
-            road.set_position(base + span, &ladder);
-            road.take_keeper(
-                RoadKeeper {
-                    faction: KEEPER_PEOPLE,
-                    band: crate::components::BandId(1),
-                },
-                NEAR_ENOUGH_TO_KEEP,
-                &ladder,
-            );
-        }
-        let none = Treaties::default();
-        let rule = ForeignRoads::new(HALF_SHARE, &ladder);
-        let walk = |people: FactionId, treaties: &Treaties| {
-            resolve_walk(
-                band,
-                source,
-                &labor,
-                &supply,
-                &roads,
-                &RoadAccess {
-                    walker: Walker::new(people, treaties),
-                    foreign: rule,
-                },
-                widest,
-                geometry,
-            )
-            .expect("an 8-hex source is past the apron")
-            .0
-        };
-        let bare = resolve_walk(
-            band,
-            source,
-            &labor,
-            &supply,
-            &RoadRegistry::default(),
-            &RoadAccess::NEUTRAL,
-            widest,
-            geometry,
-        )
-        .expect("past the apron")
-        .0;
-        let own = walk(KEEPER_PEOPLE, &none);
-        let foreign = walk(WALKING_PEOPLE, &none);
-        assert_eq!(own, NO_WALK, "the keeper's own road covers the run");
-        assert!(
-            foreign > own && foreign < bare,
-            "a foreigner's walk is shortened, but by less: own {own}, foreign {foreign}, bare {bare}"
-        );
-        let mut rights = Treaties::default();
-        rights.set(
-            KEEPER_PEOPLE,
-            WALKING_PEOPLE,
-            TreatyTerms {
-                road_rights: true,
-                ..Default::default()
-            },
-            1,
-        );
-        assert_eq!(
-            walk(WALKING_PEOPLE, &rights),
-            own,
-            "road rights make the road whole for the partner"
-        );
     }
 
     /// A walker delivers on the turn its walk ends and rejoins after the round trip.

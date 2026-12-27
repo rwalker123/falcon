@@ -784,33 +784,17 @@ pub fn caravan_seed_party(
     workers: u32,
 ) -> Option<crate::WorkParty> {
     let labor = world.resource::<LaborConfigHandle>().get();
-    let supply = world.resource::<crate::SupplyNetworkConfigHandle>().get();
-    let ladder = world.resource::<LadderConfigHandle>().get();
-    let registry = world.resource::<TileRegistry>();
-    let geometry = (
-        registry.width,
-        registry.height,
-        world
-            .resource::<SimulationConfig>()
-            .map_topology
-            .wrap_horizontal,
-    );
     let (walk_tiles, walk_turns) = crate::work_party::resolve_walk(
+        &mut crate::travel::TravelGrounds::in_world(world),
+        world
+            .get::<crate::PopulationCohort>(band)
+            .map_or(FactionId(0), |cohort| cohort.faction),
         band_pos,
         source_pos,
         &labor,
-        &supply,
-        world.resource::<crate::RoadRegistry>(),
-        &crate::routes::road_access_in_world(
-            world,
-            world
-                .get::<crate::PopulationCohort>(band)
-                .map_or(FactionId(0), |cohort| cohort.faction),
-            &ladder,
-        ),
-        crate::routes::max_route_reach_tiles(&ladder),
-        geometry,
-    )?;
+        &world.resource::<crate::MovementConfigHandle>().get(),
+    )
+    .party()?;
     let mut party = allocation
         .assignments
         .iter()

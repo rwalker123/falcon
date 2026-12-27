@@ -1915,7 +1915,7 @@ fn is_camp_kill(world: &StaffingWorld<'_>, target: &LaborTarget) -> bool {
             world.sources.herds,
             Some(camp.position),
             world.sources.labor,
-            (camp.grid_width, camp.wrap_horizontal),
+            &camp.ground,
         )
     })
 }
@@ -3583,10 +3583,13 @@ pub(crate) fn camp_of(
         .get_resource::<crate::resources::SimulationConfig>()?
         .map_topology
         .wrap_horizontal;
+    let ground = crate::travel::TravelGrounds::in_world(world)
+        .ground(cohort.faction, crate::travel::Traveller::WorkParty.class());
     Some(CampSite {
         position,
         grid_width,
         wrap_horizontal,
+        ground,
     })
 }
 
