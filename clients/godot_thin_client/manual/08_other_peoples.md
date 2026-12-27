@@ -40,6 +40,7 @@ Seeing another people's band puts you in touch. A tie fades after about 50 quiet
 *To do: these are designed but not yet in the game.*
 
 - **Peoples who make the first move.** Other peoples send gifts, offer trades, and propose or end treaties themselves. *Not built:* they only answer your dealings. (#829)
+- **Leagues.** Several peoples promise to trade freely and defend each other. Attack one and you are at war with them all, and if a member starts a war, the rest can stand by it or disown it. *Not built:* treaties join only two peoples. (#1089)
 - **Peaceful absorption.** A band drawn to a stronger, similar people is pulled, then asked, then made to join it. *Partly built:* the pull is measured and shown, but no band changes hands. (#821)
 - **Warning others off.** Demand that another people leave your herd or patch, or pay you to stay. *Not built.* (#844)
 - **More rival characters.** A wider cast of rivals, each playing in its own style. *Partly built:* personalities exist. (#958, #822)

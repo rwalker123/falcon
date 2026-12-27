@@ -166,20 +166,12 @@ Merging into one confederation, the earlier idea, gave a rival no reason to say 
 - **Joining later must not mean always catching up.** Proposed: points fade, as goodwill and a
   people's word do, so recent deeds count most; and a deed is weighed against what that people could
   do, so a small people's help counts as much as a big one's.
-- **Joining** takes a treaty with the inviter, goodwill and a trusted word. The invitation spends
-  Influence, more for a big or distant people.
-- **Members get** open roads and trade with every member, their claims respected, and help when
-  attacked. **They owe** no wars between members, and help for any member that is attacked.
-- **The leader is the most trusted.** Each people backs one other member, the one whose word it trusts
-  most. Every people counts once, whatever its size, and a tie keeps the current leader. Gifts move
-  goodwill and never the word, so the lead cannot be bought.
-- **Leaving is allowed and costs trust.** It breaks a promise to every member at once, takes a few
-  turns, and everyone is warned when a league starts its winning turns.
+- **Everyone is warned** when a league starts its winning turns.
 - **Leagues compete.** An outsider can join, break the league up by attacking or winning over its
-  members, or form a league of its own, as NATO and the Warsaw Pact faced each other. Proposed:
-  a people is in one league at a time.
-- **An attack on one member puts its whole league at war**, with the attacker and the attacker's
-  league. That is what makes joining a decision: a member takes on every other member's enemies.
+  members, or form a league of its own, as NATO and the Warsaw Pact faced each other.
+
+How a league is joined, led and left, and what its members owe each other in war, is in
+[`plan_leagues.md`](plan_leagues.md).
 
 ### The Economic victory is measured in GDP
 
@@ -282,7 +274,7 @@ use.
 - **The victory measures** — the share or points rule for each victory, the Cultural contest's
   per-tie arithmetic, and the thresholds. Workbench levers once built.
 - **The league's terms** (#836, #1089): the turns; what each deed is worth and how fast points fade;
-  what counts as helping; how a war between two leagues ends; whether minor peoples (#808) can join;
+  what is still open about leagues themselves ([`plan_leagues.md`](plan_leagues.md));
   and how much a rival people values a shared win against winning alone.
 - **Legacy's terms** (#1169): the share and the turns; how trust, which can be below zero, becomes a
   share of the world; how Heritage and Influence combine, since a people that only settles or only
@@ -327,7 +319,7 @@ The scores and ladders are filed under #831, the victories under #226.
 6. **The Cultural contest** — Influence over a people read off ties, against that people's Heritage
    (#234, rescoped).
 7. **The Diplomatic victory** (#836) — on the league (#1089), which stands on treaties, goodwill and a
-   people's word, and spends Influence.
+   people's word.
 8. **The faction page leads with victories** (#230) — progress per enabled victory, feeders as details.
 
 ## See Also
