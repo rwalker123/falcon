@@ -1,8 +1,8 @@
 """The players shared by every piece: recordings of real instruments, how each is played, and the mix.
 
 The recordings are two public-domain (CC0 1.0) libraries by Versilian Studios, pinned to a commit: a
-tenor recorder (standing in for a bone flute), an ocarina, a folk harp, a cello section, a bass drum, a
-frame drum, a shaker and a rubbed wine glass. They are downloaded into target/music_samples as needed.
+tenor recorder (standing in for a bone flute), a bass recorder, an ocarina, a folk harp, a cello section, a
+didgeridoo, bass drums, toms, a frame drum, a shaker and a rubbed wine glass. They are downloaded into target/music_samples as needed.
 
 The same piece and recordings always make the same file: the small variations of a human player come
 from a seeded generator, so the ORDER in which a piece calls these methods is part of the piece.
@@ -31,15 +31,25 @@ PITCHED = {
     # The E3 takes are left out of both recorder banks: they overblow, so an overtone is louder than the note.
     "flute": (VCSL, RECORDER + "/SusVib/TenRecorder_SusVib_{}_rr1_Main.wav", "C3 D3 F#3 G3 A3 B3 C4 D4"),
     "flute_long": (VCSL, RECORDER + "/Sustain/TenRecorder_Sus_{}_rr1_Main.wav", "C3 D3 F#3 G#3 A#3 C4 D4"),
+    "low": (VCSL, FLUTES + "/Baroque Bass Recorder/SusVib/BassRecorder_SusVib_{}_rr1_Main.wav",
+            "F2 G2 A2 B2 C3 D3 E3 F3 G3 A3"),
+    "low_long": (VCSL, FLUTES + "/Baroque Bass Recorder/Sustain/BassRecorder_Sus_{}_rr1_Main.wav",
+                 "G#2 A#2 C3 D3 E3 F#3 G#3 A#3"),
     "far": (VCSL, FLUTES + "/Ocarina, Typical/Sustains/SusVib/StdOcarina_SusVib_{}.wav", "A3 C4 C#4 D#4 E4 F#4"),
     "harp": (VCSL, "Chordophones/Composite Chordophones/Folk Harp/EWHarp_Normal_{}_v2_RR1.wav",
              "C2 D2 E2 F#2 G#2 A#2 C3 D3 E3 F#3 G#3 A#3 C4 D4 E4"),
     "cello": (VSCO, "Strings/Cello Section/susvib/susvib_{}_v1_1.wav", "C1 E1 G1 D2 F2 A2 C3 E3 G3"),
+    "stab": (VSCO, "Strings/Cello Section/spic/spic_{}_v2_RR1.wav", "C1 E1 G1 B1 D2 F2 A2 C3 E3 G3"),
 }
 GLASS = (VCSL, "Idiophones/Friction Idiophones/Wine Glasses/Sustains/Slow/glass4_D5_Slow_2_Main.wav")
+DRONE_PIPE = (VCSL, "Aerophones/Lip Aerophones/Didgeridoo/Didgeridoo1_Sus2_Main.wav")
 BASS_DRUM = [(VCSL, f"{DRUMS}/Bass Drum 2/bassdrum_hit_{hit}.wav") for hit in ("mp1", "mp2", "pp1", "pp2")]
 FRAME_DRUM_OPEN = [(VCSL, f"{DRUMS}/Frame Drum/HDrumL_Hit_v2_rr{i}_Sum.wav") for i in (1, 2)]
 FRAME_DRUM_MUTED = [(VCSL, f"{DRUMS}/Frame Drum/HDrumL_HitMuted_v2_rr{i}_Sum.wav") for i in (1, 2)]
+DEEP_DRUM = [(VCSL, f"{DRUMS}/Bass Drum 1/BDrumNew_hit_v5_rr{i}_Sum.wav") for i in (1, 2)]
+LOW_TOM = [(VCSL, f"{DRUMS}/Legacy Toms/tenor_lower/tenor_{hit}.wav") for hit in ("f_rr1", "f_rr2")]
+LOW_TOM_SOFT = [(VCSL, f"{DRUMS}/Legacy Toms/tenor_lower/tenor_{hit}.wav") for hit in ("mf_rr1", "mf_rr2")]
+HIGH_TOM = [(VCSL, f"{DRUMS}/Legacy Toms/tenor_higher/tenorH_{hit}.wav") for hit in ("mf_rr1", "mf_rr2")]
 SHAKER = [(VCSL, f"Idiophones/Struck Idiophones/Shaker, Large/LShaker_{shake}_Mid.wav")
           for shake in ("Shake1D_rr2", "Shake1U_rr1")]  # down, up
 FILE_OCTAVE_SHIFT = 12  # both libraries name their notes an octave below concert pitch
@@ -52,11 +62,13 @@ FADE_SECONDS = 4
 
 SEMITONES = {name: i for i, name in enumerate("C C# D D# E F F# G G# A A# B".split())}
 NOTE_GLASS = 86  # D6
+NOTE_DRONE_PIPE = 37  # C#2
 FLUTE_LONG_SECONDS = 4.6  # past this, a note needs the longer recordings
 BASS_DRUM_RETUNE = -2.3  # semitones, down to D
 HEARTBEAT = [(0, .62), (.42, .34)]  # lub, dub: beats after the first, level
 # What each part keeps, in Hz, before the mix. A part not listed is left as recorded.
-STEM_BAND = {"flute": (150, 5200), "far": (250, 3000), "cello": (45, 4200), "drum": (35, 1500),
+STEM_BAND = {"flute": (150, 5200), "low": (90, 3500), "far": (250, 3000), "pipe": (50, 380),
+             "stab": (60, 3800), "cello": (45, 4200), "drum": (35, 1500),
              "shaker": (500, 6000)}
 
 
@@ -123,9 +135,11 @@ class Ensemble:
         self.rng = np.random.default_rng(seed)
         self.stems = {name: np.zeros((self.length, 2)) for name in room_send}
         self.banks = {"glass": {NOTE_GLASS: by_sustain(recording(*GLASS))}} if "glass" in room_send else {}
+        if "pipe" in room_send:
+            self.banks["pipe"] = {NOTE_DRONE_PIPE: by_sustain(recording(*DRONE_PIPE))}
         for name, (library, path, notes) in PITCHED.items():
             if name.removesuffix("_long") in room_send:
-                level = by_peak if name == "harp" else by_sustain
+                level = by_peak if name in ("harp", "stab") else by_sustain
                 self.banks[name] = {midi(n) + FILE_OCTAVE_SHIFT: level(recording(library, path.format(n)))
                                     for n in notes.split()}
 
@@ -147,20 +161,21 @@ class Ensemble:
         stop = min(self.length, start + len(y))
         self.stems[stem][start:stop] += level * y[:stop - start] * np.array([1 - max(pan, 0), 1 + min(pan, 0)])
 
-    def play_flute(self, tune, at, level=1.):
+    def play_flute(self, tune, at, level=1., voice="flute", pan=0.):
         """Play (note, beats, loudness) rows; None is a breath. Returns the beat the tune ends on. Notes in
-        one breath are slurred: each skips its recording's tongued attack and crossfades in."""
+        one breath are slurred: each skips its recording's tongued attack and crossfades in. The `low` voice is the
+        bass recorder, an octave down."""
         fresh = True
         for i, (name, beats, loudness) in enumerate(tune):
             if name:
                 last = i + 1 == len(tune) or tune[i + 1][0] is None
                 seconds = beats * self.beat + (.35 if last else .07)
-                y = self.note("flute_long" if seconds > FLUTE_LONG_SECONDS else "flute", midi(name), seconds,
+                y = self.note(voice + "_long" if seconds > FLUTE_LONG_SECONDS else voice, midi(name), seconds,
                               0 if fresh else .16, .03 if fresh else .07, .7 if last else .08, .5 if fresh else .18)
                 if beats >= 2:  # long notes swell and recede
                     t = np.arange(len(y)) / len(y)
                     y *= (1 - .22 * (1 - np.sin(np.pi * np.clip(t * 1.1, 0, 1))))[:, None]
-                self.put("flute", y, at * self.beat + self.rng.uniform(-.012, .012) * (not fresh), level * loudness)
+                self.put(voice, y, at * self.beat + self.rng.uniform(-.012, .012) * (not fresh), level * loudness, pan)
             fresh = name is None
             at += beats
         return at
@@ -197,12 +212,22 @@ class Ensemble:
             self.put("harp", self.note("harp", midi(name), 4.5, 0, .001, 1.2), (at + i * step) * self.beat + late,
                      level * self.rng.uniform(.88, 1.05) * (1 - .06 * i), (-1) ** i * spread * .6)
 
-    def beat_heart(self, at, pair):
+    def stab(self, name, at, level, pan=0.):
+        """One short, hard stroke of the cellos."""
+        y = self.note("stab", midi(name), .9, 0, .001, .3)
+        self.put("stab", y, at * self.beat + max(0, self.rng.normal(.008, .008)),
+                 level * self.rng.uniform(.88, 1.08), pan)
+
+    def blow_pipe(self, name, at, seconds, level, attack=1.5, release=2.5):
+        """A held drone on the didgeridoo; one breath lasts about 11 seconds."""
+        self.put("pipe", self.note("pipe", midi(name), seconds, .1, attack, release), at * self.beat, level)
+
+    def beat_heart(self, at, pair, loudness=1.):
         for (after, level), hit in zip(HEARTBEAT, pair):
             n = int(2.6 * RATE)
             y = at_positions(hit, np.arange(n) * 2 ** (BASS_DRUM_RETUNE / 12) * SAMPLE_RATE_IN / RATE)
             y[-RATE // 2:] *= np.linspace(1, 0, RATE // 2)[:, None]
-            self.put("drum", y, (at + after) * self.beat, level)
+            self.put("drum", y, (at + after) * self.beat, level * loudness)
 
     def strike(self, stem, hit, at, level, pan=0.):
         n = int(min(2., len(hit) / SAMPLE_RATE_IN) * RATE)

@@ -12,6 +12,8 @@ paths:
 | Piece | When it plays | Quiet between plays |
 |---|---|---|
 | Title theme | On the landing screen | 15 seconds |
+| Battle | During a run, every turn the player's people fight | 6 seconds |
+| Hardship | During a run, while any of the player's bands is starving | 3 minutes |
 | Early wandering | During a run, while every settlement of the player's is nomadic or a camp | 3 minutes |
 | Settled life | During a run, from the first village on | 3 minutes |
 
@@ -22,7 +24,7 @@ paths:
 | `MusicPlayer.gd` (autoload) | Which piece belongs to which moment, the volume, the dip under the narrator |
 | `MusicPiece.gd` | One piece: play, gap, play again, fade out, finish. No `class_name`; `MusicPlayer` preloads it |
 | `scripts/music/ensemble.py` | The instruments, how each is played, the echo and the mp3; shared by every piece |
-| `scripts/music/title_theme.py`, `wandering.py`, `settled.py` | One piece each: its notes and its arrangement |
+| `scripts/music/title_theme.py`, `wandering.py`, `settled.py`, `hardship.py`, `battle.py` | One piece each: its notes and its arrangement |
 
 ## The player is an autoload so a piece can outlive its scene
 
@@ -39,13 +41,25 @@ and `current_scene` is what keeps the harnesses silent (each runs under a scene 
 The mp3s are loaded by path on first play, never preloaded: a fresh checkout's first import parses the
 autoloads before any mp3 has been imported, and a preload there fails the whole script.
 
-## From wandering to settled
+## Which piece a run plays
 
-`Main` hands `populations` to `MusicPlayer.update_run` whenever the section changes. The stage is the one
-the map shows (`HudFormat.settlement_stage_view`: the tribe's for a tribe, the band's for a lone band),
-and rivals' rows are ignored. One village is enough to be settled. The wandering piece then reaches
-its own end, `HANDOVER_PAUSE_SECONDS` of quiet follow, and settled life begins; nothing is faded. Losing
-the last village hands back the same way. A loaded game starts on the piece its people have earned.
+`Main` calls `Hud.refresh_music` once every section of a frame has landed, and that hands
+`MusicPlayer.update_run` three facts. In order of rank:
+
+1. **Fighting** (`BattleController.viewer_fights_this_turn`): battle, at once, over whatever is fading out.
+   It counts a battle still on AND one whose last round was fought this turn, because most battles open
+   and settle within one turn and are never seen "still on". It fades on the next turn without a round.
+   Another people's battle in sight does not count.
+2. **Starving** (`DetailFormat.band_has_starving_alert`, the test behind the red alert): hardship.
+3. **The settlement stage** the map shows (`HudFormat.settlement_stage_view`): one village makes settled
+   life; otherwise wandering.
+
+Between the last three nothing is faded: the piece playing reaches its own end, `HANDOVER_PAUSE_SECONDS`
+of quiet follow, and the next begins. A shortage that ends within that time is never heard. The same quiet
+follows a battle. A loaded game starts on the piece its people have earned.
+
+The call sits after the whole fan-out because whose battle it is needs `battles`, `army` and `populations`
+together, and `army` lands after `battles`.
 
 ## Volume
 
@@ -56,8 +70,8 @@ While the narrator reads, the music drops to `DUCK_SPEAKING` of that. `NarratorC
 covers a whole page, the pauses between its lines included, so the music does not pump up and down
 between sentences.
 
-The title theme is mastered to -18 LUFS wandering to -20 and settled life to -21: a piece that
-plays behind turns sits under the title, and a steadier one a little lower.
+Mastered loudness, in LUFS: title -18, battle -19, wandering -20, settled life -21, hardship -23. A piece
+that plays behind turns sits under the title, a steadier one a little lower, and a sparse one lowest.
 
 ## Where the pieces come from
 
@@ -74,5 +88,7 @@ allows sale inside a game.
 **One tune runs through every piece**: `CALL` in `title_theme.py` (D F G A, up to a held D, back to A)
 and `ANSWER` (home to D). The title ends on the held high D. Wandering stops one note short of it.
 Settled life puts F major under the same five notes and comes to rest on F.
+Hardship never reaches the high D, and the second voice that answers in the other pieces is silent. Battle
+plays the tune at half speed in the lowest voices.
 
 **The rubbed glass is only used under a flute note.** Alone it is piercing.

@@ -1358,7 +1358,6 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
         _hud_invoke("update_voice_medium", [snapshot["voice_medium"]])
     if snapshot.has("populations") and SnapshotSections.changed(snapshot, "populations"):
         _hud_invoke("update_band_alerts", [snapshot["populations"]])
-        MusicPlayer.update_run(snapshot["populations"])
     # `command_events` is PER-FRAME HISTORY, never reconstructible: a delta carries only the rows
     # appended since the baseline, a full snapshot carries the whole retained ring.
     #
@@ -1380,6 +1379,7 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
         if victory_variant is Dictionary:
             _hud_invoke("update_victory_state", [victory_variant])
             _emit_victory_analytics(victory_variant)
+    _hud_invoke("refresh_music")
     _hud_profiling = false
     profile.end(PROFILE_HUD, t_hud)
     _record_hud_calls(profile)

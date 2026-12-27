@@ -68,6 +68,11 @@ func finish() -> void:
 	_gap.stop()
 
 
+## Started, and not told to stop since.
+func is_wanted() -> bool:
+	return _repeats
+
+
 ## How long the playing now under way still has to run; 0 when nothing is playing, or it is only fading out.
 func seconds_left() -> float:
 	if _fading_out or not _player.playing:

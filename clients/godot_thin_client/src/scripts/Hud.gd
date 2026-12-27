@@ -1739,6 +1739,12 @@ func update_occupations(list: Variant) -> void:
     _battles.update_occupations(list)
     _attention.set_occupations(list)
 
+## The run's music follows its people. `Main` calls this once a frame's every section has landed: whose battle
+## it is needs `battles`, `army` and `populations` together.
+func refresh_music() -> void:
+    var bands := _band_labor.player_bands()
+    MusicPlayer.update_run(bands, bands.any(DetailFormat.band_has_starving_alert), _battles.viewer_fights_this_turn())
+
 ## The camp-under-attack story, for the harnesses' assertions.
 func camp_story() -> CampStoryController:
     return _camp_story
