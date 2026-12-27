@@ -97,7 +97,7 @@ How each forms, how big it is, how it moves and what it gives are open, in those
 | **Diplomatic** | shared | a league of peoples, joined by choice, that holds most of the world; every member wins, ranked by what it did for the league (below) |
 | **Dominion** | specialist | power over other peoples: most of the world's other people, and half its claimed land, answer to you |
 | **Economic** | specialist | GDP: the biggest economy, and the richest for each person in it (below) |
-| **Scientific** | specialist | late Great Discoveries and an Ascension project (the manual's Ascension) |
+| **Ascension** | specialist | building a ship with other peoples, then being the first to live on a new world (below) |
 | **Peopling the world** | specialist | holding a set share of the world's harsh land as heartland or held land |
 | **Legacy** | balanced | being the most well-rounded: the weakest of culture, diplomacy, military, trade and knowledge |
 
@@ -198,6 +198,28 @@ is.
 - **It waits for money** (#857), which gives goods their prices. A people sees its GDP from the day it
   starts using money, and the victory opens then. Money and banking are a design of their own.
 
+### The Ascension victory starts the game over
+
+The knowledge victory (#1172) ends where the game began: a small band on land it does not know. "Earth
+is the cradle of humanity, but one cannot live in the cradle forever" (Tsiolkovsky). The usual science
+victory is a race run alone that ends in clicking through turns; this one needs partners, and its last
+stretch is the game's own survival play.
+
+1. **Build the ship together** (#1199). It needs more materials, power and discoveries than any one
+   people is likely to have.
+   - **It is a deal, not a league.** Partners owe each other no defence, and enemies can be partners,
+     as the US and Russia were in building a space station.
+   - **A partner can stall, pull out, or hold its part back** for a better deal.
+2. **Land, and start over** (#1200). Each partner lands a band of its own on a world nobody has seen,
+   where the plants, animals and dangers are new.
+   - **What a partner put in decides what it lands with:** people, tools, seeds and animals. That is
+     its whole reward, so there are no points to keep.
+   - **The first whose band stands on its own wins:** it feeds itself and has grown to a set size.
+     Partners cooperate to get there and compete once landed, where a league wins as one.
+   - **Earth keeps going**, so a people left behind can still win there first.
+
+Surviving a crisis, the earlier last step, is dropped: the new world is the test.
+
 ### The Cultural victory is a contest, not a race
 
 A people's Influence pushes against another people's Heritage. It wins culturally when its Influence
@@ -247,12 +269,17 @@ use.
   what counts as helping; how a war between two leagues ends; whether minor peoples (#808) can join;
   and how much a rival people values a shared win against winning alone.
 - **Legacy's areas** (#1169): how Cultural, measured people against people, and Diplomatic, won by a
-  league, become one people's share of the world; what the military area reads now that Dominion counts people and land; whether
-  Peopling the world counts as an area; and whether the most well-rounded people takes a game that
-  reaches a final turn with no winner.
+  league, become one people's share of the world; what the knowledge area reads now that Ascension
+  is won on a new world; what the military area reads now that Dominion counts people and land;
+  whether Peopling the world counts as an area; and whether the most well-rounded people takes a
+  game that reaches a final turn with no winner.
 - **The Economic victory's terms** (#1171, #1198, #857): the turns; how the shared world prices are worked
   out; what work that is never sold adds, such as roads and soldiers; whether other peoples trading in
   your coin counts towards the win; and everything about money and banking.
+- **The Ascension victory's terms** (#1172, #1199, #1200): what standing on its own means; what the ship
+  needs, and whether one people can build it slowly alone, since in a two-people game the only
+  partner could refuse; how long the last act runs (some 30 to 50 turns is proposed); and how a second
+  world runs beside the first, since the sim holds one map today.
 - **Dominion's terms** (#1170): the turns; how people who did not start as yours are told apart once
   bands merge and split; and whether bands that came over by choice count.
 - **Subject peoples** (#1178): what they owe, why they give in, and when they break away.
@@ -277,7 +304,8 @@ The scores and ladders are filed under #831, the victories under #226.
    roaming tribe (#1177), the Horde (#1175) and the roaming nation (#1176).
 5. **Victory list rework** — retire Hegemony; the shared win detection and the relative measures
    (#228), then a slice per victory: Dominion (#1170,
-   on subject peoples, #1178), Economic (#1171, on GDP, #1198, and money, #857), Scientific (#1172),
+   on subject peoples, #1178), Economic (#1171, on GDP, #1198, and money, #857), Ascension (#1172, on the
+   shared ship, #1199, and the new world, #1200),
    Peopling the world (#1173) and, once the others have measures, Legacy (#1169).
 6. **The Cultural contest** — Influence over a people read off ties, against that people's Heritage
    (#234, rescoped).
