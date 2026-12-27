@@ -51,14 +51,11 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  # CI KEEPS LINE NUMBERS IN ITS BACKTRACES; LOCAL BUILDS DO NOT. `[profile.dev]` sets
-  # `debug = false` (Cargo.toml says why), and this overrides it, because a CI failure is often
-  # read from its log alone and cannot be re-run with more detail as cheaply as a local one.
-  # ⛔ DO NOT RAISE IT TO FULL. CI links ~150 test binaries, and full debuginfo is the dominant
-  # term in both their size on disk and the memory `ld` needs to produce them. The runner has
-  # neither to spare: the symptom is `error: linking with 'cc' failed` partway through the
-  # Build step, with every compile having succeeded.
-  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  # ⛔ DO NOT TURN DEBUG INFO ON HERE. CI inherits `debug = false` from `[profile.dev]` in
+  # Cargo.toml. It links ~150 test binaries, and debug info adds heavily to both their
+  # size on disk and the memory `ld` needs to produce them. The runner has neither to spare: with
+  # full debug info the symptom is `error: linking with 'cc' failed` partway through the Build
+  # step, with every compile having succeeded. A panic message carries its file:line without it.
 
 jobs:
   # ⛔ A PR THAT CHANGES NO RUST-VISIBLE FILE SKIPS THE RUST JOBS. About one PR in five touches only
