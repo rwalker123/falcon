@@ -49,7 +49,7 @@ it is not faded. A loaded game with a village in it never starts it.
 
 ## Volume
 
-`ClientSettings.music_volume` (`[music]`, linear 0..1, default 0.7) is the only setting: 0 is off, so
+`ClientSettings.music_volume` (`[music]`, linear 0..1, default 0.35) is the only setting: 0 is off, so
 there is no separate switch. A drag is heard at once.
 
 While the narrator reads, the music drops to `DUCK_SPEAKING` of that. `NarratorController.is_reading`

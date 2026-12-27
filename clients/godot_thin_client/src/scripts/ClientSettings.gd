@@ -101,7 +101,7 @@ const NARRATION_VOLUME_STEP := 0.05
 ## Music volume, LINEAR 0..1 like the narrator's; 0 is off, so there is no separate switch.
 const MUSIC_VOLUME_MIN := 0.0
 const MUSIC_VOLUME_MAX := 1.0
-const MUSIC_VOLUME_DEFAULT := 0.7
+const MUSIC_VOLUME_DEFAULT := 0.35
 const MUSIC_VOLUME_STEP := 0.05
 
 ## Interface scale bounds. The floor is where the smallest HUD type is still legible; the ceiling is
