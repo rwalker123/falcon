@@ -66,11 +66,15 @@ and what opens it. Foot is the only row that ships in this arc.
 | 2. A place (#1197) | **Everyone on foot**, whole bands and fighting units included | a pass: a trail on that hex | a bridge, on a navigable river |
 | 3. A road (#1197) | **Wheels** | a dirt road on that hex | the same bridge |
 
-- **Who counts as a small party is what it was sent to do, not its head-count.** A band on the move and a
-  party sent to fight need the pass, however few they are. Otherwise a people could move every band over the
-  mountains at stage 1, and a pass would matter only in war.
+- **Who counts as a small party is what it was sent to do, not its head-count.** A band on the move, a party
+  sent to fight and a unit posted to a station need the pass, however few they are. Otherwise a people could
+  move every band over the mountains at stage 1, and a pass would matter only in war.
+- **A runner carrying a report is a small party.** With no way home, the report waits until there is one.
 - **A pass is worth holding**, because it opens the range to whoever reaches it. A range several hexes thick
   needs every hex on the way cut.
+- **A pass stays open until its trail is gone**, about 44 turns after its last use (4 turns of grace, then 40
+  work at 1.0 a turn). An idle trail drops to a path on the fifth turn, so the rule asks whether any wear is
+  left on a hex that has been a trail, not which rung it holds now. The hex remembers that it was opened.
 - **A work crew can be ordered to cut a pass.** Trails form today only from people walking. At today's rates
   (0.05 work a worker a hex, against a trail's 40) a party of ten would need about 80 crossings.
 - **Herds use a pass as a band does.** They have no lessons.
@@ -94,6 +98,11 @@ Time is a whole number of thousandths, never a float, so a replay and a load fin
 
 - **The multipliers open at each rung's existing `friction_multiplier`** (`intensification_ladder.json`),
   under their own key, `travel_multiplier`, so speed and loss can be tuned apart.
+- **A built road speeds nobody up while its upkeep is unpaid** (`Road::keeping_is_met`), as with every other
+  thing a road gives. Its multiplier is 1.0 until it is kept again.
+- **Another people's built road gives you a share of its speed**, the share `foreign_road_share` gives for reach
+  today, never less than a trail gives, or all of it with road rights (`routes::road_reach_for`). Paths and
+  trails belong to nobody and speed everyone up in full.
 - **Crossing a river costs 0.25 for a minor one and 1.0 for a major one.** A dirt road or better on both
   sides removes it: the road brings its ford or bridge.
 
@@ -102,8 +111,8 @@ Time is a whole number of thousandths, never a float, so a replay and a load fin
 - **Each turn a mover gains its pace in travel time and spends it hex by hex.** What is left over
   carries to the next turn, so nothing is lost to rounding, and a hex that costs more than one turn
   takes several.
-- **Turns to arrive is `ceil(total time / pace)`, exactly.** That one division replaces every
-  "distance ÷ speed" in the game (§7).
+- **Turns to arrive is `ceil((time left on the path − leftover) / pace)`, exactly.** That one division
+  replaces every "distance ÷ speed" in the game (§7).
 - **A group goes at its slowest member's pace**, as `movement::hexes_this_turn` does today.
 - **The leftover is dropped on arrival or when a move is cancelled.** A new order given on the way keeps
   it, so re-aiming at a moving target never loses ground.
@@ -140,7 +149,8 @@ There is a second reason. A migrating herd moves a hex at a time whatever the gr
 set to walk with it. At 1.5 a band manages at least a hex a turn on 82% of land; at 1.0, on 20%.
 
 The pace replaces `labor_config.json`'s `band_move_tiles_per_turn`. It is a Workbench lever, and so are
-the overrides, the road multipliers and the river costs.
+the overrides, the road multipliers and the river costs. `mobility_config.json`'s `references.hexes_per_turn`
+is pinned equal to the old pace by a test; it follows the new pace on foot.
 
 ## 4. One search
 
@@ -150,6 +160,7 @@ with an optional target, in `core_sim/src/movement.rs`:
 ```rust
 find_path(ground: &Ground, from, to) -> Option<TravelPath>   // one destination
 flood(ground: &Ground, from, limit) -> TravelField           // every hex within `limit` time
+hexes_within(ground: &Ground, from, hexes) -> Vec<UVec2>     // reach: fewest hexes, time ignored
 
 struct TravelPath { tiles: Vec<UVec2>, reached_at: Vec<u32>, total: u32 }
 ```
@@ -171,7 +182,7 @@ struct TravelPath { tiles: Vec<UVec2>, reached_at: Vec<u32>, total: u32 }
 |---|---|
 | Bands, scouts, trade parties, envoys, raids | `advance_band_movement` walks the path; the straight step is deleted |
 | Armies | `advance_war` the same. **`stop_at_contact`** replays the hexes each unit walked at the time it reached them, not one hex per step, because two armies on different ground no longer move in step |
-| Units walking to a station | `StationPlan::walk_position` reads the path at the elapsed time |
+| Units walking to a station | They become ordinary movers with a hex and leftover time, and arrive when they get there. `StationPlan::walk_position` and the stored `arrives_turn` go: a walk replayed from its start would jump when a new road changed the path |
 | Work parties | The walk is the path's time beyond the band's work range. **The road bonus comes off `walk_tiles`**, or a road would shorten the same walk twice |
 | Road wear-in (#601) | `trace_path` becomes this search. A march wears the hexes it really walked, so no road forms across water |
 | Herds (#756) | The same rule and search, limited to hexes with pasture. A herd walks round a range instead of stopping at it, its anchors are picked from land it can walk between, and the game trails follow the same path. **A herd still moves one hex a step**: its speed is tuned with its grazing, and that is not this arc's |
@@ -184,8 +195,10 @@ now passes several in one turn.
 ### Reach counts hexes you can walk
 
 #601 asks whether two camps can share goods across a lake. **Only if a small party can travel between them.**
-Reach keeps its numbers, but counts the hexes a small party of that people would travel, not hexes in a straight
-line. On open ground nothing changes. A range between two camps stops them sharing until their people learn to
+Reach keeps its numbers, but counts the fewest hexes a small party of that people could cross to get there, not
+hexes in a straight line. **It ignores time**: the quickest path may go round a marsh and pass through more hexes,
+and two camps three hexes apart would stop sharing. So on open ground nothing changes, and the count is the same
+from either end. A range between two camps stops them sharing until their people learn to
 cross it (stage 1), then sharing starts again. That holds for supply links and for the band's own work range.
 Sight, contact and belief still use the straight distance. It leaves #1094's own question (how far goods land
 the same turn) open.
@@ -194,17 +207,20 @@ the same turn) open.
 
 **Movers keep nothing. They search again every turn.** A path already under way stays the quickest one
 until something changes, so searching again gives the same answer, and new roads and newly seen ground are
-picked up for free. The save holds the target and the leftover time only.
+picked up for free. The save holds the target, the leftover time and the closed hexes the party remembers (§6).
 
 **A logistics lane keeps its path**, because goods are strung out along it. It searches again only when:
 
 | What changed | Test |
 |---|---|
-| A road on the path fell a rung, or a hex on it was cut | the hex is on the path |
-| A road rose a rung, or new ground was seen, anywhere | the change could give a quicker way: straight-line time to that hex and on to the end, at the cheapest step, is under the lane's current time |
-| The people learned to cross a terrain, or a pass or bridge opened | every lane of that people |
+| Either end moved: a band's camp is an end, and bands move | the end's hex is not the path's |
+| A road on the path fell a rung or stopped being kept, or a hex on it was cut | the hex is on the path |
+| A road rose a rung or is kept again, or new ground was seen, anywhere | the change could give a quicker way: straight-line time to that hex and on to the end, at the cheapest step, is under the lane's current time |
+| The people learned to cross a terrain or gained or lost road rights | every lane of that people |
+| A pass or bridge opened | as for a road that rose a rung |
+| A pass or bridge closed | the hex is on the path |
 
-The second test is one comparison per lane and never misses a better route. The lane's path is saved,
+The third test is one comparison per lane and never misses a better route. The lane's path is saved,
 because goods are part-way along it.
 
 ## 6. People path over the land they know
@@ -214,9 +230,12 @@ because goods are part-way along it.
 - **Nobody is told what they have not seen.** Today a move order onto unseen water is refused as water,
   which gives the map away. An order onto unseen ground is now accepted, and its turns read as *about N*.
 - **Seeing more changes the path by itself**, because the next turn searches again.
-- **A mover always sees the six hexes around it**, so it never steps onto a closed one. A party away from
-  home reports nothing until it returns, so it remembers the closed hexes it has met until its order ends.
-  Without that it could walk back and forth in front of a wall it keeps forgetting.
+- **A mover looks at the six hexes around it after every hex, not once a turn**, because it can cover several in
+  a turn. If one on its path turns out to be closed, it searches again from where it stands and spends the rest
+  of the turn on the new path. So it never steps onto a closed hex.
+- **A party remembers the closed hexes it has met until its order ends.** Away from home it reports nothing until
+  it returns, so without that it could walk back and forth in front of a wall it keeps forgetting. The list
+  is the party's own, laid over its people's `Ground` for its search, and it is saved.
 - **If there is no way through**, the mover goes to the known open hex nearest the target and stops. A
   scout has arrived (#217: it pulls back at the water's edge). A band stops and says so in the feed. A
   trade party, envoy or army turns home. An order to a place known to be sealed off is refused, with the
