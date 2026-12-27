@@ -1223,11 +1223,23 @@ so the bare tile-outline fallback is only the LOD / overflow case.
   misses it — which is how the first cut shipped, with parties crossing the map and nothing saying
   what they walked to. Marked at **every** phase, `outbound` included: "this herd is already claimed"
   is what the player needs before committing a second crew.
-- **The tile outline takes the SOURCE's colour**, never a fixed green. A hunted herd's hex outlined in
-  the gather colour is a different claim and a wrong one. It is the only tile-level mark left, and it
-  earns its place as the LOD/overflow fallback: `compute_slots` returns early below
-  `ICON_MIN_DETAIL_RADIUS` and answers `-1` for an overflowed source, and in both cases there is no
-  marker to ring.
+- **The tile outline takes the PEOPLE's colour** (`MapView.faction_color`, the one lookup), for every
+  people that works the hex; the ring on the source's own marker keeps the JOB colour, which is what
+  says forage / hunt / dig. Ours come from the bands' own rows (`_draw_worked_mark` notes the hex); every
+  other people's come from `warn_off.foreign_workings` alone (`{source, x, y, faction, band}`, already
+  limited by the sim to what the player has in sight; `MapView.set_foreign_workings`, pushed by `Main`
+  beside the `warn_off` section, a delta without it keeps the last rows, cleared in
+  `BandOverlayRenderer.reset_world_state`) and never inferred from a patch's owner or a foreign band's
+  rows. Outline only: no ring, plate or badge. `_draw_people_outlines` draws one outline per people per
+  hex however many sources it works there, in ascending faction id, each stepped in by
+  `PEOPLE_OUTLINE_INSET_STEP` of the radius so none hides another (three stay outside the selected
+  band's work outline at `OUTLINE_INSET`). The selected band's own sources are skipped for OUR outline
+  (the work outline stands there) but another people's outline on the same hex still draws. Alpha and
+  width (`WORKED_TILE_OUTLINE_ALPHA` / `_WIDTH`, 0.8 / 2.4) are raised so a people's colour reads at a
+  glance over terrain. It earns its place as the only tile-level mark and as the LOD/overflow fallback:
+  `compute_slots` returns early below `ICON_MIN_DETAIL_RADIUS` and answers `-1` for an overflowed source,
+  and in both cases there is no marker to ring. Frame: `map_people_outlines`, asserted against
+  `MapView.faction_color` by sampling the frame.
 - **THE BAND→SOURCE LINK IS ONE ROUTINE FOR EVERY WEB** (`_draw_worked_link`): it takes the source's
   RING colour and applies the shared `WORKED_LINK_ALPHA` / `WORKED_LINK_WIDTH`, so a link can differ
   only in the hue the ring already stated — never in weight or opacity. **It docks to the source's own
@@ -1250,7 +1262,7 @@ digested mark model keeps ONE derivation for the map, the work board and the com
 `faction_knowledge` is cleared in `reset_world_state` — pushed in from another surface, keyed by
 tracks a new world reuses (`.claude/rules/core_sim/world-handoff.md`).
 
-Frames: `map_band_work` (both webs ringed, badges, the green/red outline split),
+Frames: `map_band_work` (both webs ringed, badges, the people-colour outline),
 `map_worked_ready` (the ⌃ contrast — a tended patch offers Sow, a tamed pen-ceiling deer offers
 Corral, a wild-ceiling wolf offers nothing), `map_raid_party_quarry`, `map_overflow_worked`,
 `map_band_label_overlap` (the slot-anchored labels), and the workings' own four in `map-markers.md`

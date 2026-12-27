@@ -548,7 +548,7 @@ list's leader line ended at the bare hex centre.
 - **The face is the generic forage face** (`face_for_food_site({})`), because that is what
   `compute_source_rows` already gives such a tile's row icon: the marker and its source-list row stay
   one face.
-- **Worked only.** An unworked patch (even a built Farm) and a foreign band's patch stay unmarked.
+- **Worked only.** An unworked patch (even a built Farm) and a foreign band's patch stay unmarked (no marker; a hex another people works still wears that people's tile outline, see `overlay-channels.md`).
   Nothing is held across frames, so the world reset needs no entry. Harness: `map_offsite_farm_worked`.
 
 ## Sacred site holds slot 0

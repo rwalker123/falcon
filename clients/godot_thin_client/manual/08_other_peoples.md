@@ -28,7 +28,7 @@ Seeing another people's band puts you in touch. A tie fades after about 50 quiet
 
 ## Warning others off
 
-When another people works a patch, herd or deposit you count as yours, you can tell them to leave, or offer to pay them to stay. The tile card names them under the source (*Brackfolk work here*) when your people can see the place.
+When another people works a patch, herd or deposit you count as yours, you can tell them to leave, or offer to pay them to stay. The tile card names them under the source (*Brackfolk work here*) when your people can see the place, and every hex a people works that you can see is outlined on the map in that people's colour (yours too, and a hex two peoples work wears both).
 
 - **Tell them to leave…** sends an envoy (or goes by a kept road) with your demand. They can **Leave**, **Pay to stay…** or **Refuse**; silence is a refusal.
 - **Leave.** Their crew walks home and they promise not to work the source again. They lose nothing; you lose a little of their goodwill.

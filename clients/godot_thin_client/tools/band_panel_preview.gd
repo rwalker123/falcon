@@ -18235,7 +18235,7 @@ func _assert_no_repair_offer(where: String) -> void:
 
 ## GUARD: **the eroded rung's CARD row states its badge, not the sim's `-1`.** The claim is that the
 ## sentinel never reaches this row at all — `rung_row_value` forks on `built` before it reads the
-## countdown — so the surface a player looks at states *Tended, 90%, slipping* rather than a hazard
+## countdown — so the surface a player looks at states *Tended, 90%, ⚠* rather than a hazard
 ## about a crew nobody put on it. Driven on the producer, a rung row being one short string among
 ## several in a `[table]` cell.
 ##

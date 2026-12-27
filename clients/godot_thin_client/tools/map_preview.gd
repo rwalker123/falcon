@@ -1006,6 +1006,55 @@ func _ready() -> void:
 		and String(offsite_a_entry.get(BandOverlayRenderer.HELD_MARK_LABEL_KEY, "")) == "Farm")
 	_assert_map("map_offsite_farm_worked -- an UNWORKED off-site Farm stays unmarked (the control)",
 		_map.secondary_slot_of(offsite_idle_key) == -1)
+
+	# State A-people -- **A WORKED HEX IS OUTLINED IN THE PEOPLE'S COLOUR, FOR EVERY PEOPLE**. Our worked
+	# Farm and Cultivate hexes (band unselected) wear OUR people's outline whatever the job colour; a hex
+	# another people works, a herd another people works, and a hex worked by BOTH (the Farm hex, plus a
+	# second row from the same people that must not add a third outline) each wear one outline per people,
+	# nested in ascending faction id. Rows are `warn_off.foreign_workings` shaped.
+	var people_deer: Dictionary = _map._herd_by_id("game_deer_07")
+	var people_deer_tile := Vector2i(int(people_deer.get("x", -1)), int(people_deer.get("y", -1)))
+	var people_only_tile := Vector2i(OFFSITE_UNWORKED_X, OFFSITE_UNWORKED_Y)
+	var people_both_tile := Vector2i(FORAGE_A_X, FORAGE_A_Y)
+	_map.set_foreign_workings([
+		{"source": {"kind": 0, "x": people_only_tile.x, "y": people_only_tile.y, "herd_id": ""},
+			"x": people_only_tile.x, "y": people_only_tile.y, "faction": PEOPLE_FOREIGN_A, "band": 0},
+		{"source": {"kind": 1, "x": 0, "y": 0, "herd_id": "game_deer_07"},
+			"x": people_deer_tile.x, "y": people_deer_tile.y, "faction": PEOPLE_FOREIGN_B, "band": 0},
+		{"source": {"kind": 0, "x": people_both_tile.x, "y": people_both_tile.y, "herd_id": ""},
+			"x": people_both_tile.x, "y": people_both_tile.y, "faction": PEOPLE_FOREIGN_A, "band": 0},
+		{"source": {"kind": 1, "x": 0, "y": 0, "herd_id": "game_wolf_03"},
+			"x": people_both_tile.x, "y": people_both_tile.y, "faction": PEOPLE_FOREIGN_A, "band": 0},
+	])
+	await _settle()
+	await _save("map_people_outlines")
+	var people_image: Image = await _capture()
+	var people_on: Dictionary = _map._band_overlays._people_on_tiles
+	_assert_map("map_people_outlines -- our worked Farm hex is outlined for OUR people (faction %d)"
+			% HudConst.PLAYER_FACTION_ID,
+		_people_ids_on(people_on, Vector2i(WORK_CULTIVATE_X, WORK_CULTIVATE_Y))
+			== [HudConst.PLAYER_FACTION_ID])
+	_assert_map("map_people_outlines -- a hex another people works gets that people's outline alone",
+		_people_ids_on(people_on, people_only_tile) == [PEOPLE_FOREIGN_A])
+	_assert_map("map_people_outlines -- a herd another people works outlines the herd's tile (beside ours: we hunt it too)",
+		_people_ids_on(people_on, people_deer_tile) == [HudConst.PLAYER_FACTION_ID, PEOPLE_FOREIGN_B])
+	_assert_map("map_people_outlines -- a hex worked by both shows both, once each, in ascending id",
+		_people_ids_on(people_on, people_both_tile) == [HudConst.PLAYER_FACTION_ID, PEOPLE_FOREIGN_A])
+	_assert_people_outline_pixel("map_people_outlines -- the foreign hex's edge is drawn in its people's colour",
+		people_image, people_only_tile, 0, PEOPLE_FOREIGN_A)
+	_assert_people_outline_pixel("map_people_outlines -- the herd tile's edge is drawn in its people's colour",
+		people_image, people_deer_tile, 1, PEOPLE_FOREIGN_B)
+	_assert_people_outline_pixel("map_people_outlines -- our own worked hex's edge is OUR people's colour, not the job's",
+		people_image, Vector2i(WORK_CULTIVATE_X, WORK_CULTIVATE_Y), 0, HudConst.PLAYER_FACTION_ID)
+	_assert_people_outline_pixel("map_people_outlines -- the shared hex's outer outline is ours",
+		people_image, people_both_tile, 0, HudConst.PLAYER_FACTION_ID)
+	_assert_people_outline_pixel("map_people_outlines -- ...and the nested one inside it is theirs",
+		people_image, people_both_tile, 1, PEOPLE_FOREIGN_A)
+	# A delta that omits the warn_off section never reaches the map, so the last rows stand; a world reset clears them.
+	_map._band_overlays.reset_world_state()
+	_assert_map("map_people_outlines -- the world reset clears the foreign workings",
+		_map._band_overlays._foreign_workings.is_empty())
+	_display_snapshot(offsite_snap)
 	_map.set_faction_knowledge({})  # leave the following states on the honest "knows nothing" default
 
 	# State A-far — the SAME worked band on a large grid so fitted hexes go tiny (radius <
@@ -3348,6 +3397,52 @@ func _tokens_all_in(text: String, haystack: String) -> bool:
 		if not have.has(token):
 			return false
 	return true
+
+## Two foreign peoples for the people-outline state; ids chosen so ascending order differs from insertion order.
+const PEOPLE_FOREIGN_A := 1
+const PEOPLE_FOREIGN_B := 2
+## How near (RGB distance) the sampled pixel must be to the people's colour. The outline is drawn at
+## `WORKED_TILE_OUTLINE_ALPHA` over terrain, so the residual is the terrain's share of the blend.
+const PEOPLE_PROBE_TOLERANCE := 0.3
+
+## The faction ids drawn on one hex, ascending (what the renderer noted this frame).
+func _people_ids_on(people_on: Dictionary, tile: Vector2i) -> Array:
+	if not people_on.has(tile):
+		return []
+	var ids: Array = ((people_on[tile] as Dictionary)["factions"] as Dictionary).keys()
+	ids.sort()
+	return ids
+
+## Sample the frame on the `nest`-th outline of `tile` and require it to be near `faction`'s colour from
+## the one lookup, `MapView.faction_color`.
+func _assert_people_outline_pixel(label: String, image: Image, tile: Vector2i, nest: int, faction: int) -> void:
+	if image == null:
+		_assert_map(label, false)
+		return
+	var radius: float = _map.last_hex_radius
+	var noted: Dictionary = _map._band_overlays._people_on_tiles.get(tile, {})
+	if noted.is_empty():
+		_assert_map(label + " (hex not noted)", false)
+		return
+	var center: Vector2 = noted["center"]
+	var points: PackedVector2Array = _map._hex_points(center,
+		radius * (1.0 - BandOverlayRenderer.PEOPLE_OUTLINE_INSET_STEP * nest))
+	# Marker plates dock on some edges, so the claim is that the BEST of the six edge midpoints carries
+	# the people's colour.
+	var want: Color = MAP_VIEW.faction_color(faction, Color.MAGENTA)
+	var dist := INF
+	for edge in range(points.size()):
+		var probe: Vector2 = (points[edge] + points[(edge + 1) % points.size()]) * 0.5
+		# The map draws in its own local space (the interface scale is counter-applied to it), so the probe
+		# goes through the map's transform to reach a pixel of the captured viewport.
+		probe = _map.get_global_transform_with_canvas() * probe
+		probe = get_viewport().get_final_transform() * probe
+		var px := Vector2i(int(round(probe.x)), int(round(probe.y)))
+		if px.x < 0 or px.y < 0 or px.x >= image.get_width() or px.y >= image.get_height():
+			continue
+		var sampled: Color = image.get_pixelv(px)
+		dist = minf(dist, Vector3(sampled.r - want.r, sampled.g - want.g, sampled.b - want.b).length())
+	_assert_map("%s (distance %.2f)" % [label, dist], dist <= PEOPLE_PROBE_TOLERANCE)
 
 func _assert_map(label: String, condition: bool) -> void:
 	if condition:

@@ -116,10 +116,18 @@ const WORKED_RING_OTHER_ALPHA := 0.5
 # `compute_slots` returns early below ICON_MIN_DETAIL_RADIUS, so at far zoom there are no markers to
 # ring and no slots to dock to. This is what survives there, and the fallback whenever a worked source
 # is overflowed past the visible cap.
-# The outline takes the SOURCE's own colour at this alpha, never a fixed green: a hunted herd's tile
-# outlined in forage green says "we gather here", which is a different claim and a wrong one.
-const WORKED_TILE_OUTLINE_ALPHA := 0.35
-const WORKED_TILE_OUTLINE_WIDTH := 1.4
+# It takes the PEOPLE's colour (`MapView.faction_color`, the one lookup), for every people that works the
+# hex: ours from the bands' own rows, another people's from the warn-off section's `foreign_workings`.
+# The ring on the source's own marker keeps the job colour (forage / hunt / dig) — that is what says which.
+# Raised from 0.35 / 1.4: a people's colour over terrain at zoom 2.0 has to be noticed at a glance.
+const WORKED_TILE_OUTLINE_ALPHA := 0.8
+const WORKED_TILE_OUTLINE_WIDTH := 2.4
+# A hex worked by several peoples wears one outline each, in ascending faction id, the first at the hex
+# edge and each next one stepped in by this fraction of the radius so none hides another. Three nest
+# outside the selected band's work outline (`OUTLINE_INSET`).
+const PEOPLE_OUTLINE_INSET_STEP := 0.06
+# Where an unknown colour would fall — never reached for a real id, the lookup's own fallback argument.
+const PEOPLE_OUTLINE_FALLBACK_COLOR := Color(0.7, 0.7, 0.7)
 # THE SOURCE BADGE — one plate per worked source, docked UNDER its marker, carrying the two facts the
 # ring cannot: how many people work it, and whether it can climb a rung. One plate rather than two,
 # because with three sources on a hex two elements each is six things competing for the same forty
@@ -473,6 +481,12 @@ var _work_kinds: Array[Dictionary] = []
 ## The source keys the SELECTED band works this frame. For these the work outline replaces the worked
 ## ring, the `⚒N` plate and the build arc, so one hex never wears both.
 var _selected_source_keys: Dictionary = {}
+# The peoples working each hex this frame: `tile → {center, factions: {id: true}}`. Rebuilt every
+# `draw_worked_source_marks`, so nothing is held across frames.
+var _people_on_tiles: Dictionary = {}
+# `WarnOffState.rows("foreign_workings")` as MapView was handed it: `[{source, x, y, faction, band}]`, already
+# limited by the sim to what the player has in sight. A delta that omits the section keeps the last.
+var _foreign_workings: Array = []
 
 func _init(view: MapView) -> void:
 	_view = view
@@ -498,6 +512,8 @@ func reset_world_state() -> void:
 	_work_kinds.clear()
 	_trade = {}
 	_selected_source_keys.clear()
+	_people_on_tiles.clear()
+	_foreign_workings = []
 
 ## **WHICH WORKINGS ARE BEING CUT, AND BY HOW MANY** — `working_key → {tile, material, crew,
 ## selected}`, summed across EVERY player band (issue #650). `MapView._draw` calls this FIRST and hands the answer to
@@ -659,6 +675,7 @@ func draw_worked_source_marks(radius: float, origin: Vector2) -> void:
 	var crew: Dictionary = _source_crew
 	crew.clear()
 	_selected_source_keys.clear()
+	_people_on_tiles.clear()
 	# The SELECTED band is walked first, so its sources are known before any other band's mark on the
 	# same source is drawn: for those sources the work outline replaces the ring, plate and arc.
 	var ordered: Array = []
@@ -708,7 +725,7 @@ func draw_worked_source_marks(radius: float, origin: Vector2) -> void:
 							SourceForecast.IMPROVEMENT_NONE, int(crew[qkey]), radius, origin,
 							HUNT_WORKED_COLOR, selected)
 						_note_selected_source(qkey, selected)
-						_draw_worked_mark(qcenter, qkey, HUNT_WORKED_COLOR, selected, radius)
+						_draw_worked_mark(qcenter, Vector2i(qx, qrow), qkey, HUNT_WORKED_COLOR, selected, radius)
 						_note_if_hidden(qkey, Vector2i(qx, qrow), LABOR_KIND_HUNT, qherd,
 							SourceForecast.IMPROVEMENT_NONE, false)
 			# A party carries no `labor_assignments` of its own; its one source is the quarry above.
@@ -734,7 +751,7 @@ func draw_worked_source_marks(radius: float, origin: Vector2) -> void:
 					String(entry.get("improvement", "")), int(crew[fkey]), radius, origin,
 					FORAGE_WORKED_COLOR, selected)
 				_note_selected_source(fkey, selected)
-				_draw_worked_mark(fcenter, fkey, FORAGE_WORKED_COLOR, selected, radius)
+				_draw_worked_mark(fcenter, Vector2i(tx, trow), fkey, FORAGE_WORKED_COLOR, selected, radius)
 				_note_if_hidden(fkey, Vector2i(tx, trow), LABOR_KIND_FORAGE,
 					_view.forage_patch_lookup.get(Vector2i(tx, trow), {}),
 					String(entry.get("improvement", "")), bool(entry.get("overdraws", false)))
@@ -758,7 +775,7 @@ func draw_worked_source_marks(radius: float, origin: Vector2) -> void:
 					String(entry.get("improvement", "")), int(crew[hkey]), radius, origin,
 					HUNT_WORKED_COLOR, selected)
 				_note_selected_source(hkey, selected)
-				_draw_worked_mark(hcenter, hkey, HUNT_WORKED_COLOR, selected, radius)
+				_draw_worked_mark(hcenter, Vector2i(hx, hrow), hkey, HUNT_WORKED_COLOR, selected, radius)
 				_note_if_hidden(hkey, Vector2i(hx, hrow), LABOR_KIND_HUNT, herd,
 					String(entry.get("improvement", "")), bool(entry.get("overdraws", false)))
 	# **THE WORKED WORKINGS** (issue #650), off the set `compute_worked_workings` resolved before the
@@ -797,10 +814,54 @@ func draw_worked_source_marks(radius: float, origin: Vector2) -> void:
 			held_working_mark(_working_row(wtile, String(working.get("material", ""))),
 				_view.ladder_rung_catalog))
 		_note_selected_source(key, bool(working.get("selected", false)))
-		_draw_worked_mark(wcenter, key, EXTRACT_WORKED_COLOR,
+		_draw_worked_mark(wcenter, wtile, key, EXTRACT_WORKED_COLOR,
 			bool(working.get("selected", false)), radius)
 		_note_if_hidden(key, wtile, HudConst.LABOR_KIND_EXTRACT, {},
 			SourceForecast.IMPROVEMENT_NONE, bool(working.get("overdraws", false)))
+	_note_foreign_workings(radius, origin)
+	_draw_people_outlines(radius)
+
+## Replace the other peoples' workings (`WarnOffState.rows("foreign_workings")`). Whole-replace; the caller
+## skips a delta that carried no `warn_off` section, so the last answer stands.
+func set_foreign_workings(rows: Array) -> void:
+	_foreign_workings = rows
+
+## Note that `faction` works `tile`, drawn at `center` (the wrap image the first mark on the hex used).
+func _note_people_on_tile(tile: Vector2i, center: Vector2, faction: int) -> void:
+	var entry: Dictionary = _people_on_tiles.get(tile, {"center": center, "factions": {}})
+	(entry["factions"] as Dictionary)[faction] = true
+	_people_on_tiles[tile] = entry
+
+## Every source another people works that the sim told us about, as one note per people per hex. Read
+## from the section only — never inferred from a patch's owner or a foreign band's rows. A herd's x/y is
+## its tile.
+func _note_foreign_workings(radius: float, origin: Vector2) -> void:
+	for row_variant in _foreign_workings:
+		if not (row_variant is Dictionary):
+			continue
+		var row: Dictionary = row_variant
+		var tx := int(row.get("x", -1))
+		var ty := int(row.get("y", -1))
+		if tx < 0 or ty < 0 or ty >= _view.grid_height:
+			continue
+		var tile := Vector2i(tx, ty)
+		var center: Vector2 = _view._hex_center_wrapped(tx, ty, radius, origin)
+		if _people_on_tiles.has(tile):
+			center = (_people_on_tiles[tile] as Dictionary)["center"]
+		_note_people_on_tile(tile, center, int(row.get("faction", -1)))
+
+## One thin outline per people per hex in that people's colour, nested by `PEOPLE_OUTLINE_INSET_STEP` in
+## ascending faction id.
+func _draw_people_outlines(radius: float) -> void:
+	for tile in _people_on_tiles:
+		var entry: Dictionary = _people_on_tiles[tile]
+		var ids: Array = (entry["factions"] as Dictionary).keys()
+		ids.sort()
+		for i in ids.size():
+			var outline: Color = _view.faction_color(ids[i], PEOPLE_OUTLINE_FALLBACK_COLOR)
+			outline.a = WORKED_TILE_OUTLINE_ALPHA
+			_view._outline_hex_at(entry["center"], radius * (1.0 - PEOPLE_OUTLINE_INSET_STEP * i),
+				outline, WORKED_TILE_OUTLINE_WIDTH)
 
 ## Fold a worked source the marker cap HID into its tile's roll-up, so the `+N` chip can report it.
 ## A source with a visible slot returns immediately — its own badge already says everything.
@@ -1071,7 +1132,8 @@ func _draw_source_badge(entry: Dictionary) -> void:
 		baseline.x += art_side
 	_view.draw_string(font, baseline, crew_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, HudStyle.INK_DIM)
 
-## One source's worked mark: the ring on its marker's slot, plus the tile-level outline underneath.
+## One source's worked mark: the ring on its marker's slot, plus a note for the tile-level outline, which
+## is drawn in the PEOPLE's colour by `_draw_people_outlines` (the ring keeps the job colour).
 ## `slot_of(key) == -1` means the marker did not draw at all (overflowed or far zoom), so only the
 ## outline renders — the mark degrades to the aggregate rather than landing somewhere arbitrary.
 ## `hex_center` is the source's ANCHOR HEX in screen space, passed in rather than derived from a
@@ -1079,14 +1141,14 @@ func _draw_source_badge(entry: Dictionary) -> void:
 ## the BAND's wrap image (`eff_col + delta`, so a source across the seam draws beside the band that
 ## works it) while a working anchors to its own marker's (`_hex_center_wrapped`). A mark that resolved
 ## the wrap for itself would eventually disagree with the marker it rings.
-func _draw_worked_mark(hex_center: Vector2, key: String, color: Color, selected: bool,
+func _draw_worked_mark(hex_center: Vector2, tile: Vector2i, key: String, color: Color, selected: bool,
 		radius: float) -> void:
 	# One hex never wears both: the selected band's own sources are drawn by the work outline.
 	if _selected_source_keys.has(key):
 		return
-	var outline := color
-	outline.a = WORKED_TILE_OUTLINE_ALPHA
-	_view._outline_hex_at(hex_center, radius, outline, WORKED_TILE_OUTLINE_WIDTH)
+	# The tile-level outline is the PEOPLE's, not the source's: it is noted here and drawn by
+	# `_draw_people_outlines` once every people on the hex is known, so they can nest.
+	_note_people_on_tile(tile, hex_center, HudConst.PLAYER_FACTION_ID)
 	var slot := _view.secondary_slot_of(key)
 	if slot < 0:
 		return

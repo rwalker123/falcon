@@ -3209,6 +3209,12 @@ func set_connections(rows: Variant) -> void:
 	_connection_ties = rows
 	queue_redraw()
 
+## The other peoples' workings in sight (`WarnOffState.rows("foreign_workings")`, relayed by `Main`): each gets
+## a tile outline in its people's colour. A delta without the `warn_off` section never calls this, so the last stands.
+func set_foreign_workings(rows: Array) -> void:
+	_band_overlays.set_foreign_workings(rows)
+	queue_redraw()
+
 ## The army section's units, whole: what `UnitSymbolRenderer` draws and `units_on_tile` lists.
 func set_army_units(list: Array) -> void:
 	army_units = list

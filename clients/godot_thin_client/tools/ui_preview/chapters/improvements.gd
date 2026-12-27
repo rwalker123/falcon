@@ -1505,10 +1505,10 @@ func run(harness) -> void:
 	var goods_only_row: String = h._hud.tile_detail.text
 	print("ui_preview: goods short, hands paid  %s"
 		% Readout.detail_excerpt(goods_only_row, CULTIVATION_ROW_KEY))
-	h._assert_hud("…so the tended row carries the hazard mark and the plant web's state word",
+	h._assert_hud("…so the tended row carries the hazard mark alone, with no state word",
 		Readout.detail_excerpt(goods_only_row, CULTIVATION_ROW_KEY).contains(
 				HudSelectionVocab.RUNG_HAZARD_GLYPH)
-			and Readout.detail_excerpt(goods_only_row, CULTIVATION_ROW_KEY).contains(
+			and not Readout.detail_excerpt(goods_only_row, CULTIVATION_ROW_KEY).contains(
 				HudSelectionVocab.RUNG_UNDER_KEPT_PLANT_WORD))
 	# **THE NEGATIVE, on the same tile with the goods covered** — without it every claim above is
 	# satisfied by a card that marks every built rung.
@@ -2058,11 +2058,13 @@ func _a_rung_that_slipped_is_building_again() -> void:
 	# `Keeping:` bill is retired — it read as noise on every source that owed anything — so what
 	# survives is the row that only exists when the rate is going UNPAID, which is this patch.
 	# **AND SINCE THE `At risk:` ROW WENT, WHAT IS AT STAKE IS THE ROW'S OWN STATE WORD.** A built rung
-	# whose keeping is short reads `🌾 Tended 100% ⚠ slipping` — the mark plus what is happening to it,
-	# because a bare `⚠` over three deleted lines would be a warning with nothing in it.
+	# whose keeping is short reads `🌾 Tended 100% ⚠` — the mark alone; the row's hover (asserted below)
+	# is what says what is happening to it.
 	var slipped_card: String = h._hud.tile_detail.text
-	h._assert_hud("…and the land card states the rung's own state beside its meter, not a bill",
-		slipped_card.contains(HudSelectionVocab.RUNG_UNDER_KEPT_PLANT_WORD)
+	h._assert_hud("…and the land card marks the rung beside its meter with the hazard glyph, not a bill",
+		Readout.detail_excerpt(slipped_card, CULTIVATION_ROW_KEY).contains(HudSelectionVocab.RUNG_HAZARD_GLYPH)
+		and not Readout.detail_excerpt(slipped_card, CULTIVATION_ROW_KEY).contains(
+			HudSelectionVocab.RUNG_UNDER_KEPT_PLANT_WORD)
 			and not slipped_card.contains(UPKEEP_POOL_NEEDLE)
 			and not slipped_card.contains(RETIRED_AT_RISK_ROW_NEEDLE))
 	# **…AND IT NAMES THE ROLE THAT PAYS, which is the sentence the map's `⚠` cannot carry** (§4.6b).
@@ -2085,7 +2087,7 @@ func _a_rung_that_slipped_is_building_again() -> void:
 				SourceForecast.IMPROVEMENT_CULTIVATE, SourceForecast.SOURCE_KIND_FORAGE,
 				DetailFormat.cultivation_built_label(), true, BUILT_METER_FULL,
 				SourceForecast.BUILD_CREW_NONE, SourceForecast.IMPROVEMENT_NONE).contains(
-					HudSelectionVocab.RUNG_UNDER_KEPT_PLANT_WORD))
+					HudSelectionVocab.RUNG_HAZARD_GLYPH))
 
 ## **AN ARROW BETWEEN TWO IDENTICAL NUMBERS** — `0.26 → 0.26 FOOD`, reported from play beside a
 ## second account correctly reading `0.90 → 0.87`. The `after` reading is attached where it DIFFERS from the

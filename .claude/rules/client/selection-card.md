@@ -1017,8 +1017,8 @@ including `HERDERS_SHED_FORMAT`, the one line in the client that says animals ar
 > panel. Again, way too wordy… get rid of the short 2 work… completely and make the tooltip be the
 > 'This ground is slipping…' text."*
 >
-> **What renders now is one row and one hover.** The rung row appends a state word —
-> `🌾 Tended 90% ⚠ slipping` (`🐄 Domesticated 100% ⚠ drifting` on the animal web) — and the block's
+> **What renders now is one row and one hover.** The rung row appends the hazard mark alone —
+> `🌾 Tended 90% ⚠` (`🐄 Domesticated 100% ⚠` on the animal web; the state word was dropped, the hover says it) — and the block's
 > `tooltip_text` carries the remedy alone: *"This ground is slipping — add hands to this row's
 > crew."* (it named the Agriculture role until `docs/plan_site_crews.md` retired the keeping pools).
 > **No shortfall figure and no countdown appear on this card at all.**

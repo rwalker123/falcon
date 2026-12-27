@@ -1285,6 +1285,9 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
         _hud_invoke("update_dealings", [snapshot["dealings"]])
     if snapshot.has("warn_off") and SnapshotSections.changed(snapshot, "warn_off"):
         _hud_invoke("update_warn_off", [snapshot["warn_off"]])
+        # …and the map, which outlines every hex another people works in that people's colour.
+        if map_view != null and map_view.has_method("set_foreign_workings") and snapshot["warn_off"] is Dictionary:
+            map_view.set_foreign_workings(Array(snapshot["warn_off"].get("foreign_workings", [])))
     if snapshot.has("trade_history") and SnapshotSections.changed(snapshot, "trade_history"):
         _hud_invoke("update_trade_history", [snapshot["trade_history"]])
     if snapshot.has("goodwill") and SnapshotSections.changed(snapshot, "goodwill"):

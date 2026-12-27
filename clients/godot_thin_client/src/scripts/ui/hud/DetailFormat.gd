@@ -2089,13 +2089,11 @@ static func rung_row_value(src: Dictionary, prefix: String, improvement: String,
     if built:
         var face := HudSelectionVocab.RUNG_BUILT_FORMAT % [built_label, percent]
         if rung_is_at_risk(src, prefix, kind, improvement):
-            # **A BARE `⚠` WAS A MARK WITH NO WORD, and the three lines that used to explain it are
-            # gone** (the `At risk:` retirement above). So the state joins the meter: `slipping` on the
-            # plant web, `drifting` on the animal one — the two webs' own consequence, in the same
-            # words the work board's note has always used, and a STATE rather than a sentence because
-            # the sentence is the row's hover.
-            return HudSelectionVocab.RUNG_UNDER_KEPT_FORMAT % [face,
-                HudSelectionVocab.RUNG_HAZARD_GLYPH, rung_under_kept_word(kind)]
+            # **THE MARK ALONE** (`🌾 Tended 92% ⚠`): the three lines that used to explain it are gone
+            # (the `At risk:` retirement above) and the state word that briefly replaced them is gone
+            # too — the sentence is the row's HOVER (`note_under_kept_hover`), and the warning ink keys
+            # off the glyph (`rung_value_hex`), so nothing here needs a word.
+            return HudSelectionVocab.RUNG_UNDER_KEPT_FORMAT % [face, HudSelectionVocab.RUNG_HAZARD_GLYPH]
         return face
     if declared_rung == improvement and progress <= BUILD_METER_EMPTY:
         return BUILD_UNSTARTED_VALUE
@@ -2158,7 +2156,7 @@ const GENERIC_RUNG_GLYPH := FoodIcons.GENERIC_POLICY
 ## tile card's rung row state the same verdict about the same rung, and two producers of one verdict is
 ## the failure this client has shipped twice (`tile_meter_stalled`'s note, where the sheet said *held*
 ## and the card said `⚠ Stalled`). Routing through that one fork is what makes it impossible for the
-## strip and the card to word a rung differently — the hazard mark, `slipping`/`drifting`, `Lapsed`,
+## strip and the card to word a rung differently — the hazard mark, `Lapsed`,
 ## `Held`, `Reverting` and the floored percent all arrive already decided.
 ##
 ## **`built` IS TRUE BY CONSTRUCTION HERE**, because standing on a rung is what being built means; the
@@ -2239,8 +2237,8 @@ static func note_under_kept_hover(ctx: Context, row_key: String, src: Dictionary
     # where that is: it pulled the `At risk:` block off this card for being *"way too wordy"* and kept
     # the countdown on the work board **and nowhere else**, because *"the board is where staffing is
     # decided this turn … on the tile card it is a number you cannot act on."* Item 12 shipped the
-    # sentence to both entry points and regressed against that. The card keeps the ⚠ and the short
-    # state word `rung_row_value` already draws; what a player presses against a scarce good is the
+    # sentence to both entry points and regressed against that. The card keeps the ⚠
+    # `rung_row_value` already draws; what a player presses against a scarce good is the
     # row's `SourcePriority` rank, which lives in the work row's own strip.
     ctx.row_tooltips[row_key] = HudWorkVocab.under_kept_tooltip_for_source(kind)
 
@@ -2421,8 +2419,9 @@ static func herd_ceiling_hint(herd_data: Dictionary, prefix: String) -> String:
 
 const HUSBANDRY_CEILING_FALLBACK_FORMAT := "This animal goes no further than a %s."
 
-## **WHAT AN UNDER-KEPT RUNG IS DOING, IN ONE WORD, PER WEB** — the state that rides the built row's
-## `⚠`. The pair is the work board's two notes reduced to their verb (`WORK_ROW_UNDER_KEPT_NOTE` says
+## **WHAT AN UNDER-KEPT SOURCE IS DOING, IN ONE WORD, PER WEB** — read by the map's attention row
+## (`BandOverlayRenderer._food_attention_text`); the built rung row no longer wears it. The pair is
+## the work board's two notes reduced to their verb (`WORK_ROW_UNDER_KEPT_NOTE` says
 ## *this ground is slipping*, `WORK_ROW_UNDER_HERDED_NOTE` *animals drifting off*), so the card's word
 ## and the board's sentence cannot describe two different failures.
 static func rung_under_kept_word(kind: String) -> String:
@@ -2815,7 +2814,7 @@ static func build_toe_is_short(src: Dictionary, prefix: String) -> bool:
 ## slipping, staff the role*.
 ##
 ## **IT IS ONE ROW NOW, AND THE REMEDY IS THE ROW'S HOVER.** `rung_row_value` says
-## `🌾 Tended 100% ⚠ slipping` (`🐄 Domesticated 100% ⚠ drifting` on the animal web) and the row's
+## `🌾 Tended 100% ⚠` (`🐄 Domesticated 100% ⚠` on the animal web) and the row's
 ## `[hint=…]` carries `HudWorkVocab.under_kept_tooltip_for_source` — the same sentence, one hover
 ## away, with nothing else in it.
 ##
@@ -2881,7 +2880,7 @@ static func build_gear_lines(source: Dictionary, prefix: String) -> Array[String
 ## > refusal.
 ## >
 ## > **WHAT THE PLAYER STILL GETS INSTEAD OF THE REMEDY** is the rung row above: an under-kept source
-## > says `⚠ slipping` beside its meter and carries the role that pays on the row's own hover. Do NOT
+## > says `⚠` beside its meter and carries the role that pays on the row's own hover. Do NOT
 ## > re-add a remedy here as one the block is missing.
 ##
 ## **IT USED TO RENDER ONLY WHERE THE KEEPING WAS SHORT, AND THAT GATE WAS THE BUG.** The build
@@ -4655,7 +4654,7 @@ static func herd_summary_lines(herd_data: Dictionary, world_herds: Array,
     # the card's own header states the hex two rows above them (`TILE (34, 24)`), so a herd stating
     # it again was the same coordinate pair twice on one card. `Next waypoint` below is a different
     # fact — where it is HEADING, which nothing else on the card says — and stays.
-    # **WHAT THIS HERD IS ABOUT TO LOSE IS ON THE RUNG ROW ITSELF NOW** — `⚠ drifting` beside the
+    # **WHAT THIS HERD IS ABOUT TO LOSE IS ON THE RUNG ROW ITSELF NOW** — `⚠` beside the
     # meter, with the role that pays it on that row's hover. The `At risk:` row that used to stand
     # here, its shortfall and its countdown are retired; `HERDERS_SHED_FORMAT` above is what still
     # states the consequence in a sentence, and it states it once.

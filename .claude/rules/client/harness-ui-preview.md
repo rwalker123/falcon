@@ -2669,7 +2669,7 @@ this arc's cross-ref put those keys in.
 
 **The other three of the arc's seven were already covered** and are worth not re-covering:
 `improvements.gd`'s existing block authors `patch_upkeep_material_demand` /
-`patch_upkeep_material_supplied` and asserts the tended row wears `⚠ slipping`, and
+`patch_upkeep_material_supplied` and asserts the tended row wears `⚠` (the state word is gone, the hover says it), and
 `tile_meter_blocked_materials` authors `patch_build_material_cost` and asserts the refusal NAMES the
 good in DANGER ink. Those renderers were correct all along — only the cross-ref feeding them was
 missing, which is why the fix moved no frame: a clean run is **1614 `PASS`, exit 0**, five more than

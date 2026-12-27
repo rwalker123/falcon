@@ -63,6 +63,12 @@ a road, a scout, a band-wide role and a deferral never ask. The HUD's optimistic
 is open; `Cancel` rolls it back as a refused send does. A tile-less chief proposal for a herd cannot be gated:
 the herd id is not on the wire.
 
+## The map outline
+
+`warn_off.foreign_workings` also feeds the map: `Main` hands the rows to `MapView.set_foreign_workings` beside
+`update_warn_off`, and every hex another people works wears a tile outline in that people's colour (outline only:
+no ring, plate or badge). The rules are in `overlay-channels.md` -> "Worked-source marks".
+
 ## Feed
 
 `source_scattered` and `hostility` are Notable receipts and an Alert only when bad news for the viewer
