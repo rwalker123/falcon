@@ -211,6 +211,18 @@ static func held_of(good: Dictionary, members: Array) -> float:
 				total += int((batch_variant as Dictionary).get(HudCraftingVocab.EQUIPMENT_COUNT_KEY, 0))
 	return float(total)
 
+## What one band holds of every material, `{material: amount}`.
+static func materials_held(band: Dictionary) -> Dictionary:
+	var out := {}
+	for batch_variant in band.get(HudCraftingVocab.BAND_MATERIAL_BATCHES_KEY, []):
+		if batch_variant is Dictionary:
+			var id := String((batch_variant as Dictionary).get(HudCraftingVocab.BATCH_MATERIAL_ID_KEY, ""))
+			out[id] = float(out.get(id, 0.0)) + float((batch_variant as Dictionary).get(HudCraftingVocab.BATCH_AMOUNT_KEY, 0.0))
+	# A band holding nothing still has costs to set against zero.
+	if out.is_empty():
+		out[""] = 0.0
+	return out
+
 static func material_held(members: Array, material_id: String) -> float:
 	var total := 0.0
 	for band in members:
@@ -460,26 +472,6 @@ static func making_entities(good_key: String, bands: Array, book: ProductionBook
 			if order is Dictionary and order_makes(order, good_key, book):
 				out.append(int((band as Dictionary).get("entity", ProductionScope.NO_ENTITY)))
 				break
-	return out
-
-# ---- made from -----------------------------------------------------------------------------------
-
-## **WHAT THE GOOD IS MADE FROM** — the suggested recipe's inputs, `[{key, name, held, needed}]`, each
-## `held` across the scope against `needed` for one pass. `[]` for a raw material.
-static func inputs_of(good: Dictionary, members: Array, book: ProductionBook) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var offer: Dictionary = good[HudProductionVocab.GOOD_OFFER]
-	var recipe := book.recipe(String(offer.get(HudCraftingVocab.OFFER_RECIPE_ID_KEY, "")))
-	for input_variant in recipe.get(HudCraftingVocab.RECIPE_INPUTS_KEY, []):
-		if not (input_variant is Dictionary):
-			continue
-		var material_id := String((input_variant as Dictionary).get(HudCraftingVocab.RECIPE_INPUT_MATERIAL_ID_KEY, ""))
-		out.append({
-			HudProductionVocab.KEY: HudCraftingVocab.LEDGER_MATERIAL_ROW_KEY_FORMAT % material_id,
-			HudProductionVocab.NAME: material_id.capitalize(),
-			HudProductionVocab.HELD: material_held(members, material_id),
-			HudProductionVocab.NEEDED: float((input_variant as Dictionary).get(HudCraftingVocab.RECIPE_INPUT_AMOUNT_KEY, 0.0)),
-		})
 	return out
 
 # ---- crew ----------------------------------------------------------------------------------------

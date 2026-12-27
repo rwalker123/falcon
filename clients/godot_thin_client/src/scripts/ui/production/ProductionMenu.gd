@@ -28,6 +28,7 @@ static func reset_memory() -> void:
 	goods_open = true
 	ProductionRail.reset_memory()
 	ProductionMakeListView.reset_memory()
+	ProductionGoodView.reset_memory()
 
 var _card: PanelContainer = null
 var _column: VBoxContainer = null
@@ -40,14 +41,15 @@ var _bench_head: Control = null
 var _tabs_slot: MarginContainer = null
 var _goods_scroll: ScrollContainer = null
 var _bench_scroll: ScrollContainer = null
+## What stands above and below the bench scroll and never scrolls; hidden while it holds nothing visible.
+var _header_slot: MarginContainer = null
+var _footer_slot: MarginContainer = null
 var _goods_body: VBoxContainer = null
 var _bench_body: VBoxContainer = null
 var _rect: Rect2 = Rect2()
 var _fit_pending: bool = false
 ## Whether the goods column is drawn open: `goods_open`, as of the last `sync_goods`.
 var _shown: bool = true
-## What the bench body may use before it scrolls: handed to views that size to it.
-var _bench_room: float = 0.0
 var _bench_heading_icon: Callable = Callable()
 var _bench_heading_text: String = ""
 
@@ -103,9 +105,13 @@ func _ready() -> void:
 	_split.add_child(_bench_col)
 	_bench_head = _head_shell(HudProductionVocab.SECTION_BENCH)
 	_bench_col.add_child(_bench_head)
+	_header_slot = _fixed_slot("ProductionBenchHeaderSlot")
+	_bench_col.add_child(_header_slot)
 	_bench_scroll = _scroll("ProductionBenchScroll")
 	_bench_body = _body_in(_bench_scroll, "ProductionBenchBody")
 	_bench_col.add_child(_bench_scroll)
+	_footer_slot = _fixed_slot("ProductionBenchFooterSlot")
+	_bench_col.add_child(_footer_slot)
 	_fill_goods_head()
 	_apply_goods_shown()
 
@@ -138,6 +144,25 @@ func _body_in(scroll: ScrollContainer, body_name: String) -> VBoxContainer:
 	body.add_theme_constant_override("separation", HudProductionVocab.SECTION_SEPARATION)
 	gutter.add_child(body)
 	return body
+
+## A part of the bench column that stands still, kept off the scroll bar's gutter so it lines up with the body.
+func _fixed_slot(slot_name: String) -> MarginContainer:
+	var slot := MarginContainer.new()
+	slot.name = slot_name
+	slot.add_theme_constant_override("margin_right", HudProductionVocab.SCROLL_GUTTER)
+	slot.visible = false
+	return slot
+
+func mount_bench_header(content: Control) -> void:
+	_header_slot.add_child(content)
+
+func mount_bench_footer(content: Control) -> void:
+	_footer_slot.add_child(content)
+
+## A slot shows with what it holds; returns the height it takes of the column, its gap included.
+func _slot_height(slot: MarginContainer) -> float:
+	slot.visible = slot.get_children().any(func(child: Control) -> bool: return child.visible)
+	return slot.get_combined_minimum_size().y + float(HudProductionVocab.MENU_SEPARATION) if slot.visible else 0.0
 
 func _head_shell(section: String) -> Control:
 	var shell := MarginContainer.new()
@@ -192,12 +217,6 @@ func bar_slot() -> Control:
 ## Whether the goods column is drawn open.
 func goods_shown() -> bool:
 	return _shown
-
-## What the bench body may use before it scrolls, for a view that sizes to it.
-func content_ceiling() -> float:
-	if _bench_room > 0.0:
-		return _bench_room
-	return maxf(max_height - HudStyle.card_stylebox().get_minimum_size().y, 0.0)
 
 ## The bench column's heading: a factory for the page's mark (invalid for none, so a refresh can draw it again) and
 ## its name. Rebuilt in place.
@@ -288,6 +307,14 @@ func _apply_goods_shown() -> void:
 	_tabs_slot.visible = _shown
 	_goods_scroll.visible = _shown
 
+## Scroll the bench to what `target_of` names once layout has settled, as `reveal_goods` does the goods.
+func reveal_bench(target_of: Callable) -> void:
+	for _frame in range(HudProductionVocab.REVEAL_FRAMES):
+		await get_tree().process_frame
+	var target: Control = target_of.call()
+	if target != null and target.is_inside_tree():
+		_bench_scroll.ensure_control_visible(target)
+
 ## Scroll the goods column to `target` once the fit and the layout it asks for have happened.
 func reveal_goods(target: Control) -> void:
 	for _frame in range(HudProductionVocab.REVEAL_FRAMES):
@@ -342,10 +369,9 @@ func _fit() -> void:
 		# Head, tabs and scroll: two gaps.
 		goods_fixed += _tabs_slot.get_combined_minimum_size().y + separation * 2.0
 		goods_natural = _goods_body.get_combined_minimum_size().y
-	var bench_fixed := head_h + separation
+	var bench_fixed := head_h + separation + _slot_height(_header_slot) + _slot_height(_footer_slot)
 	var bench_natural := _bench_body.get_combined_minimum_size().y
 	var column_h := minf(maxf(goods_fixed + goods_natural, bench_fixed + bench_natural), body_room)
-	_bench_room = maxf(body_room - bench_fixed, 0.0)
 	_split.custom_minimum_size.y = column_h
 	_size_body(_goods_scroll, _shown, column_h - goods_fixed, goods_natural)
 	_size_body(_bench_scroll, true, column_h - bench_fixed, bench_natural)

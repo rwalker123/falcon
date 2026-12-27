@@ -31,6 +31,9 @@ signal move_requested(order: int, kit_order: int, level: String, place: int)
 signal make_list_requested
 ## A picker or a row opened or closed: the controller re-renders against the band it already holds.
 signal view_changed
+## A row was just lit: the panel scrolls it into view. It asks `lit_row` once layout has settled, because a render in
+## between rebuilds the rows.
+signal reveal_requested
 
 ## VIEW state carried across the per-snapshot rebuild. An open row follows its ORDER (`_order_keys`), never its
 ## index: `_open_key` is the one open row (an item, or a kit with its parts).
@@ -55,6 +58,10 @@ var level: int = HudProductionVocab.ROW_LEVEL_FULL
 var herd_label_for_id: Callable = Callable()
 ## The content width the rows lay out in (the controller sets it with `level`): the room a row's name and marks have.
 var content_width: float = 0.0
+## The row a Make just added (`light`), until `_lit_until`; scrolled to once.
+var _lit_key: String = ""
+var _lit_until: int = 0
+var _lit_reveal: bool = false
 ## The player's bands, set by the controller before a render: an asking band's id is named off them
 ## (`HudFormat.band_name_for_id`, the one resolver).
 var bands: Array = []
@@ -64,8 +71,84 @@ func _init() -> void:
 	add_theme_constant_override("separation", HudProductionVocab.SECTION_SEPARATION)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
+## Light `key`'s row for a moment, from the next render, and scroll it into view.
+func light(key: String) -> void:
+	_lit_key = key
+	_lit_until = Time.get_ticks_msec() + HudProductionVocab.MADE_ROW_LIT_MSEC
+	_lit_reveal = true
+
+## The wash on a lit row, holding and then fading; a rebuild picks it up where it was.
+func _wash(row: Control, key: String) -> void:
+	var left := _lit_until - Time.get_ticks_msec()
+	if key != _lit_key or left <= 0:
+		return
+	var wash := ColorRect.new()
+	wash.color = Color(HudStyle.SIGNAL, HudProductionVocab.MADE_ROW_LIT_ALPHA)
+	wash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wash.set_meta(HudProductionVocab.MADE_ROW_META, key)
+	row.add_child(wash)
+	var seconds := float(left) / 1000.0
+	var fade := minf(seconds, HudProductionVocab.MADE_ROW_FADE_SECONDS)
+	wash.ready.connect(func() -> void:
+		wash.create_tween().tween_property(wash, "color:a", 0.0, fade).set_delay(seconds - fade))
+	if _lit_reveal:
+		_lit_reveal = false
+		reveal_requested.emit()
+
+## The row wearing the wash now, `null` for none.
+func lit_row() -> Control:
+	for node in find_children("*", "ColorRect", true, false):
+		if node.has_meta(HudProductionVocab.MADE_ROW_META) and not node.is_queued_for_deletion() \
+				and not (node.get_parent() as Node).is_queued_for_deletion():
+			return node.get_parent() as Control
+	return null
+
+## The counts and levels of a bench's loose orders of `recipe_id`, as `"level:count"`.
+static func loose_orders(bench: Dictionary, recipe_id: String) -> Array:
+	var out: Array = []
+	for order in bench.get(HudCraftingVocab.BENCH_ORDERS_KEY, []):
+		if _is_loose(order, recipe_id):
+			out.append(_size_of(order))
+	return out
+
+static func _is_loose(order: Dictionary, recipe_id: String) -> bool:
+	return String(order.get(HudCraftingVocab.ORDER_RECIPE_ID_KEY, "")) == recipe_id \
+		and int(order.get(HudCraftingVocab.ORDER_KIT_ORDER_KEY, HudCraftingVocab.NO_KIT_ORDER)) == HudCraftingVocab.NO_KIT_ORDER
+
+static func _size_of(order: Dictionary) -> String:
+	return "%s:%d" % [String(order.get(HudCraftingVocab.ORDER_PRIORITY_KEY, "")),
+		int(order.get(HudCraftingVocab.ORDER_COUNT_KEY, 0))]
+
+static func kit_ids(bench: Dictionary) -> Array:
+	var out: Array = []
+	for order in bench.get(HudCraftingVocab.BENCH_ORDERS_KEY, []):
+		out.append(int(order.get(HudCraftingVocab.ORDER_KIT_ORDER_KEY, HudCraftingVocab.NO_KIT_ORDER)))
+	return out
+
+## The row key of what the bench holds now that it did not before: a kit order with a new id (`recipe_id` ""),
+## or a loose order of the recipe that is new or has grown. `""` when nothing was added.
+static func added_key(bench: Dictionary, recipe_id: String, before: Array, kits_before: Array) -> String:
+	var orders: Array = bench.get(HudCraftingVocab.BENCH_ORDERS_KEY, [])
+	if recipe_id == "":
+		for kit_order in kit_ids(bench):
+			if kit_order != HudCraftingVocab.NO_KIT_ORDER and not (kit_order in kits_before):
+				return _kit_key(kit_order)
+		return ""
+	var unmatched := before.duplicate()
+	var keys := _order_keys(orders)
+	for index in range(orders.size()):
+		if not (orders[index] is Dictionary) or not _is_loose(orders[index], recipe_id):
+			continue
+		var size_text := _size_of(orders[index])
+		if size_text in unmatched:
+			unmatched.erase(size_text)
+		else:
+			return String(keys[index])
+	return ""
+
 ## Forget which row is open (a scope or page change).
 func reset_state() -> void:
+	_lit_key = ""
 	_pending_open = {}
 	_open_key = ""
 	_open_entity = ProductionScope.NO_ENTITY
@@ -583,6 +666,7 @@ func _item_block(index: int, order: Dictionary, key: String, bench: Dictionary, 
 	unit["name"] = spec["name"]
 	unit["icon"] = spec["icon"]
 	var row := ProductionOrderRow.line(spec, level, func() -> void: _toggle_top(key), content_width)
+	_wash(row, key)
 	column.add_child(row)
 	if open:
 		column.add_child(_indented(_item_detail(index, order, bench, book)))
@@ -782,6 +866,7 @@ func _kit_block(kit_order: int, orders: Array, keys: Array, bench: Dictionary, b
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", HudProductionVocab.ORDER_LIST_SEPARATION)
 	var row := ProductionOrderRow.line(spec, level, func() -> void: _toggle_top(key), content_width)
+	_wash(row, key)
 	column.add_child(row)
 	if open:
 		column.add_child(_indented(_state_line(words)))

@@ -194,27 +194,31 @@ const HELD_ZERO := "0"
 ## A recipe line's owned-at-this-tier figure in the Make picker.
 const OWNED_FORMAT := "have %s"
 const SECTION_HELD := "Held"
-const SECTION_FROM := "Made from"
 const SECTION_BENCHES := "Who's making it"
-const SECTION_MAKE := "Make"
-## **THE BAND PICKER** (a good's Make in a scope of several bands): its metas, copy and size.
-const BAND_MAKE_META := "production_band_make"
+## The good page's tabs, its one-line lines and its footer.
+const GOOD_TAB_NAMES := {"make": "Make", "stock": "Stock", "who": SECTION_BENCHES}
+const NOBODY_MAKING := "No band is making this."
+const COST_HELD_FORMAT := "%s: %s held, %s needed"
+const LOT_AMOUNT_WIDTH := 60.0
+const FOOTER_MAKE_HEIGHT := 40.0
+const FOOTER_MAKE_META := "production_footer_make"
+const HELD_LINE_META := "production_held_line"
+## The row a Make added: how long the client waits for the sim to publish it, how long it stays lit, the end of
+## that spent fading.
+const MADE_ROW_WAIT_MSEC := 15000
+const MADE_ROW_LIT_MSEC := 3000
+const MADE_ROW_FADE_SECONDS := 1.0
+const MADE_ROW_LIT_ALPHA := 0.30
+const MADE_ROW_META := "production_made_row"
 const BAND_PICKER_META := "production_band_picker"
 const BAND_ROW_META := "production_band_row"
 const BAND_ALL_IDLE_META := "production_band_all_idle"
 const BAND_START_META := "production_band_start"
-const BAND_CANCEL_META := "production_band_cancel"
 const BAND_HEADING_FORMAT := "Bands to make %s"
 const BAND_ALL_IDLE_LABEL := "All idle"
 const BAND_TOTAL_EACH_FORMAT := "%d each · %d in all"
 const BAND_TOTAL_ALL_FORMAT := "%d in all"
 const BAND_RECIPE_TIP_FORMAT := "Makes it with %s"
-## Rows the picker shows before its list scrolls, the least height of one row, and the widest a name column grows.
-const BAND_VISIBLE_ROWS := 8
-## The fewest rows the picker's list shows, however short the room (the panel scrolls to its footer instead).
-const BAND_MIN_VISIBLE_ROWS := 3
-const BAND_LIST_META := "production_band_list"
-const BAND_FOOTER_META := "production_band_footer"
 const BAND_ROW_HEIGHT := 30.0
 const BAND_NAME_MAX_WIDTH := 200.0
 ## The picker's order: idle bands, bands already making the good, bands busy with something else, bands that cannot.
@@ -257,7 +261,6 @@ const FOLD_SHOW_ENTRY := "Show bands under their tribes"
 const FOLD_HIDE_ENTRY := "Fold bands into their tribes"
 const FOR_TRIBE_TAG := "For the tribe"
 const FOR_TRIBE_TAG_CITY := "For the city"
-const EACH_FORMAT := "%s each"
 const MAKING_NOW_FORMAT := "%s"
 const MAKING_NOTHING := ""
 ## The back button: the strip walkers' own arrow, then where it leads.
@@ -275,7 +278,6 @@ const MIN_FONT_SIZE := 11
 ## Metas a good-page row's cells wear, so a harness can read their columns.
 const GOOD_ROW_META := "production_good_row"
 const GOOD_CELL_META := "production_good_cell"
-const HELD_RATE_META := "production_held_rate"
 const CELL_DOT := "dot"
 const CELL_NAME := "name"
 const CELL_DOING := "doing"
@@ -437,7 +439,6 @@ const STATE_DOT_TARGET := 16.0
 const STATE_DOT_META := "production_state_dot"
 ## A queued order's ring is heavier than an idle bench's, so it reads on a dark row.
 const QUEUED_DOT_BORDER := 2
-const INPUT_TILE_WIDTH := 120.0
 const PLACE_ROW_PADDING_V := 5
 ## No order's rank picker open.
 const NO_ORDER := -1
