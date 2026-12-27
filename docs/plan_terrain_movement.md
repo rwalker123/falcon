@@ -1,14 +1,14 @@
 # Plan: Terrain movement — one answer to "can you cross this hex, and how long does it take"
 
 Issue: [#660](https://github.com/rwalker123/falcon/issues/660), the design step of the terrain
-movement arc [#1060](https://github.com/rwalker123/falcon/issues/1060). Status: **recommendation,
-not built** (2026-12-27). It answers the contract in `docs/plan_logistics.md` §3.6 → "Movement is a
+movement arc [#1060](https://github.com/rwalker123/falcon/issues/1060). Status: **agreed with
+Ray, not built** (2026-12-27). It answers the contract in `docs/plan_logistics.md` §3.6 → "Movement is a
 prerequisite, not part of the network", which logistics lanes (#1076) wait on.
 
-> **The recommendation in one paragraph.** A turn is an amount of travel time, and every hex costs
-> some of it: little on a plain, more in a marsh, much less on a road. Some hexes are closed to
-> people on foot. One search finds the quickest way over the ground a people knows, and everything
-> that moves uses it. Movers search again every turn; only logistics lanes keep a path.
+> **The design in one paragraph.** A turn is an amount of travel time, and every hex costs some of it:
+> little on a plain, more in a marsh, much less on a road. Water and mountains are closed on foot, and open
+> in stages: small parties first, then everyone. One search finds the quickest way over the ground a people
+> knows, and everything that moves uses it. Movers search again every turn; only logistics lanes keep a path.
 
 ---
 
@@ -38,9 +38,9 @@ and what opens it. Foot is the only row that ships in this arc.
 
 | Mode | Closed to it | Opened by | Cost column |
 |---|---|---|---|
-| **foot** | every `WATER` hex (sea, lake, navigable river); `AlpineMountain`; `ActiveVolcanoSlope` | §9, decision 1 | `foot` |
+| **foot** | every `WATER` hex (sea, lake, navigable river); `AlpineMountain`; `ActiveVolcanoSlope` | the stages below | `foot` |
 | pack | as foot | as foot | `pack` |
-| wheeled | as foot, and any hex below a dirt road | a dirt road | `mechanized` |
+| wheeled | as foot | a dirt road or a bridge; no lesson opens it | `mechanized` |
 | river | anything but a navigable river or lake | boats | `naval` |
 | sea | anything but water | boats, ships | `naval` |
 | rail | any hex with no railway | a railway | its own speed |
@@ -48,14 +48,34 @@ and what opens it. Foot is the only row that ships in this arc.
 
 - **`RiverDelta` is land**, so a river's delta is a natural way round its mouth. Glacier is open and
   slow (1.9).
-- **An opening is knowledge or a structure.** Knowledge opens a terrain for a people. A structure
-  (later, a bridge) opens one hex for whoever may use it. The rule asks both; no caller does.
+- **An opening is knowledge or a place.** Knowledge opens a terrain for one people's small parties. A
+  place (a pass, a bridge) opens one hex for everyone, rivals included. The rule asks both; no caller does.
+- **Wheels can leave the road.** Pulled guns cross open plains slowly; only mountains and water stop them.
 - **A closed hex can still be worked, from beside it.** Alpine mountains and volcanoes hold stone, and
   lakes and rivers hold fish. A crew working one walks to the nearest open hex next to it. Without this,
   closing mountains would shut every mountain quarry.
 - **Something already standing on a closed hex can leave it.** Cost and closure are asked of the hex
   being entered, never the one being left. That covers scenarios and older worlds.
 - **Borders are never read here** (`docs/plan_borders.md`: a claim is not a wall).
+
+### Closed ground opens in stages
+
+| Stage | Who crosses | Mountains | Water |
+|---|---|---|---|
+| 1. A lesson (#1193) | **Small parties**: scouts, work parties, traders and porters, envoys | learned by working beside them | rafts, learned by working beside a navigable river or the coast: rivers, lakes and shallow shelf |
+| 2. A place (#1197) | **Everyone on foot**, whole bands and fighting units included | a pass: a trail on that hex | a bridge, on a navigable river |
+| 3. A road (#1197) | **Wheels** | a dirt road on that hex | the same bridge |
+
+- **Who counts as a small party is what it was sent to do, not its head-count.** A band on the move and a
+  party sent to fight need the pass, however few they are. Otherwise a people could move every band over the
+  mountains at stage 1, and a pass would matter only in war.
+- **A pass is worth holding**, because it opens the range to whoever reaches it. A range several hexes thick
+  needs every hex on the way cut.
+- **A work crew can be ordered to cut a pass.** Trails form today only from people walking. At today's rates
+  (0.05 work a worker a hex, against a trail's 40) a party of ten would need about 80 crossings.
+- **Herds use a pass as a band does.** They have no lessons.
+- **A raft is for crossing, not for travel.** It pays the `foot` cost of water (3.5 to 4.6 a hex), so walking
+  round a small lake is usually quicker. Lakes and seas open to whole bands with bigger boats (#1084).
 
 ## 3. How long a hex takes
 
@@ -88,7 +108,23 @@ Time is a whole number of thousandths, never a float, so a replay and a load fin
 - **The leftover is dropped on arrival or when a move is cancelled.** A new order given on the way keeps
   it, so re-aiming at a moving target never loses ground.
 
-### The pace on foot opens at 1.5, not 1
+### Pace: 1.5 on foot, with overrides
+
+| Mover | Opening pace | Where it is set |
+|---|---|---|
+| scouts | 2.0 | the job |
+| everyone else on foot | 1.5 | the default |
+| anyone pulling a heavy gun | 1.0 | the gear |
+
+- **Pace and mode are two settings.** Pace is how fast a mover goes on open ground. Mode is what ground it can
+  use and what that ground costs. A pulled gun is slow in both: pace 1.0, on wheels.
+- **An override sits on the gear, not on the unit's name**, so any unit pulling a gun is slow. Scouts are the
+  exception, because their speed comes from the job.
+- **Guns slow the army they march with**, by the slowest-member rule above. Sent as their own unit, they don't.
+- **Pursuit compares paces unrounded.** `movement::outpaces` rounds down to whole hexes today, which would
+  make 1.5 and 1.0 equal.
+
+#### Why 1.5
 
 At 1.0 the change would slow the whole game down. Measured on 24,400 random trips of 3 to 30 hexes, on
 12 generated Standard worlds with no roads:
@@ -104,7 +140,7 @@ There is a second reason. A migrating herd moves a hex at a time whatever the gr
 set to walk with it. At 1.5 a band manages at least a hex a turn on 82% of land; at 1.0, on 20%.
 
 The pace replaces `labor_config.json`'s `band_move_tiles_per_turn`. It is a Workbench lever, and so are
-the road multipliers and river costs.
+the overrides, the road multipliers and the river costs.
 
 ## 4. One search
 
@@ -119,7 +155,8 @@ struct TravelPath { tiles: Vec<UVec2>, reached_at: Vec<u32>, total: u32 }
 ```
 
 - **`Ground` is the mover's view of the map**: mode, what its people has opened, the roads, and the land
-  it knows (§6). It is built once per people per turn as one flat array.
+  it knows (§6). It is built per people per turn as a flat array, one for small parties and
+  one for everyone else on foot.
 - **The estimate is `hex_distance_wrapped` × the cheapest step on the map** (the cheapest open terrain
   times the best road that exists). It never overstates, so the path found is always the quickest, and it
   handles the wrapping edge because `hex_distance_wrapped` already does (#599).
@@ -146,11 +183,12 @@ now passes several in one turn.
 
 ### Reach counts hexes you can walk
 
-#601 asks whether two camps can share goods across a lake. **Recommendation: no. Reach keeps its
-numbers, but counts hexes walked, not hexes in a straight line.** On open ground nothing changes. Across a
-lake or a range, two camps three hexes apart are no longer three hexes apart. That holds for supply links
-and for the band's own work range. Sight, contact and belief still use the straight distance. It leaves
-#1094's own question (how far goods land the same turn) open.
+#601 asks whether two camps can share goods across a lake. **Only if a small party can travel between them.**
+Reach keeps its numbers, but counts the hexes a small party of that people would travel, not hexes in a straight
+line. On open ground nothing changes. A range between two camps stops them sharing until their people learn to
+cross it (stage 1), then sharing starts again. That holds for supply links and for the band's own work range.
+Sight, contact and belief still use the straight distance. It leaves #1094's own question (how far goods land
+the same turn) open.
 
 ## 5. What is kept, and when it goes stale
 
@@ -164,7 +202,7 @@ picked up for free. The save holds the target and the leftover time only.
 |---|---|
 | A road on the path fell a rung, or a hex on it was cut | the hex is on the path |
 | A road rose a rung, or new ground was seen, anywhere | the change could give a quicker way: straight-line time to that hex and on to the end, at the cheapest step, is under the lane's current time |
-| The people learned to cross a terrain | every lane of that people |
+| The people learned to cross a terrain, or a pass or bridge opened | every lane of that people |
 
 The second test is one comparison per lane and never misses a better route. The lane's path is saved,
 because goods are part-way along it.
@@ -222,11 +260,13 @@ movers, no precomputed routes.
 
 ## 9. Decisions
 
-### 1. What opens water and mountains, and when (#1193)
+Settled with Ray on 2026-12-27.
+
+### 1. Water and mountains open in stages, in this arc (#1193, #1197)
 
 **Closing them with nothing to open them cuts most worlds apart for the whole game.** Boats are the last
-logistics slice (#1084), and no issue opens mountains. Measured on 12 generated Standard worlds with 4 major
-rivals each (minor peoples not counted):
+logistics slice (#1084). Measured on 12 generated Standard worlds with 4 major rivals each (minor peoples not
+counted):
 
 | | Today | Water closed | Water and mountains closed |
 |---|---|---|---|
@@ -237,26 +277,23 @@ Mountain ranges are mostly unbroken walls: closing them alone cuts off about 3 i
 share a landmass, and leaves the player's people a quarter of the world's land in the typical
 world. (The measurement closed alpine mountains only; the three or so volcano hexes a world has are not in it.)
 
-**Recommendation: keep both closed, as agreed, and build what opens them in this arc**, so the two arrive in
-the same playtest. A people learns to cross mountains by working beside them, and learns rafts by working
-beside a navigable river or the coast. Rafts cross rivers, lakes and shallow shelf; open ocean waits for
-ships. The alternative is to accept walled-off worlds until #1084.
+**Decided: both stay closed, and the stages in §2 are built in this arc**, so the first way across reaches players
+together with the closure. The table shows a world before any lesson is learned.
 
-### 2. The pace on foot
+### 2. The pace on foot is 1.5, with overrides
 
-**Recommendation: 1.5** (§3), so an ordinary trip takes as long as it does now and roads are pure gain. It is
-a lever, to be settled in playtest.
+**Decided** (§3). An ordinary trip takes about as long as it does now and roads are pure gain. The numbers are
+levers, to be settled in playtest.
 
-### 3. Whether sharing reaches across water and mountains (#601)
+### 3. Sharing needs a way to travel (#601)
 
-**Recommendation: no.** Reach keeps its numbers and counts walked hexes (§4). The cost is that two camps
-facing each other across a lake stop sharing food until one of them moves or a raft can cross.
+**Decided** (§4). Two camps share across a lake or a range only if a small party can travel between them.
 
 ## 10. For logistics: the contract, answered
 
 | `plan_logistics.md` §3.6 asks for | Answer |
 |---|---|
-| One traversability rule per mode | §2: one row per mode, opened by knowledge or a structure |
+| One traversability rule per mode | §2: one row per mode, opened by a lesson or a place. **Porters are a small party**, so a lane crosses at stage 1 |
 | One step cost per tile, mode and route rung | §3 |
 | One path search for every mover | §4 |
 | A path a lane can keep, and what makes it stale | §5 |
@@ -274,13 +311,14 @@ plain ground, and the road multiplies it.
 |---|---|---|
 | 1 | #282 | The rule (§2) as config rows, and working a closed hex from beside it |
 | 2 | #1059 | Step cost, budget and search (§3–§6); every mover and every turn estimate moves onto them; walked reach |
-| 3 | #1193 | What opens water and mountains (§9) |
-| 4 | #1194 | The path and its turns on the map, and the AI's use of the query (§7) |
-| 5 | #601, #756, #217 | Road wear-in, herds, scouts. Can run side by side |
+| 3 | #1193 | Stage 1: the lessons that let small parties across |
+| 4 | #1197 | Stages 2 and 3: passes and bridges |
+| 5 | #1194 | The path and its turns on the map, and the AI's use of the query (§7) |
+| 6 | #601, #756, #217 | Road wear-in, herds, scouts. Can run side by side |
 | any | #599 | Hex distances |
 
-Steps 1 and 2 should reach players together: the rule alone, over a straight-line step, would leave bands
-stuck at the first shore.
+Steps 1, 2 and 3 should reach players together. The rule alone, over a straight-line step, would leave bands
+stuck at the first shore, and without step 3 nothing would open again.
 
 ## 12. Coverage: every part of this design has an issue
 
@@ -293,9 +331,10 @@ stuck at the first shore.
 | §6 known ground, pulling back | #1059; #217 (scouts) |
 | §7 player and AI | #1194 |
 | §8 measured in the engine | #1059 |
-| §9 decision 1, openings | #1193 |
-| §9 decision 2, pace | #1059 |
-| §9 decision 3, sharing across closed ground | #601 |
+| §2 stage 1, lessons and rafts | #1193 |
+| §2 stages 2 and 3, passes and bridges | #1197 |
+| §3 pace overrides | #1059 (scouts, and the gear setting); #1084 (pulled guns, when they exist) |
+| §4 sharing across closed ground | #601 |
 
 ## See also
 
