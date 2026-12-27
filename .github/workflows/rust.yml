@@ -51,13 +51,13 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  # ⛔ CI LINKS ~150 TEST BINARIES, AND `[profile.dev]` ASKS FOR FULL DEBUGINFO.
-  # `debuginfo=2` is the dominant term in both the on-disk size of those binaries and
-  # the memory `ld` needs to produce them, and the runner has neither to spare — the
-  # symptom is `error: linking with 'cc' failed` partway through the Build step, with
-  # every compile having succeeded. `line-tables-only` keeps backtraces pointing at
-  # real file:line, which is all CI reads them for; a developer's local build is
-  # untouched, because this is an override of the profile, not an edit to it.
+  # CI KEEPS LINE NUMBERS IN ITS BACKTRACES; LOCAL BUILDS DO NOT. `[profile.dev]` sets
+  # `debug = false` (Cargo.toml says why), and this overrides it, because a CI failure is often
+  # read from its log alone and cannot be re-run with more detail as cheaply as a local one.
+  # ⛔ DO NOT RAISE IT TO FULL. CI links ~150 test binaries, and full debuginfo is the dominant
+  # term in both their size on disk and the memory `ld` needs to produce them. The runner has
+  # neither to spare: the symptom is `error: linking with 'cc' failed` partway through the
+  # Build step, with every compile having succeeded.
   CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
