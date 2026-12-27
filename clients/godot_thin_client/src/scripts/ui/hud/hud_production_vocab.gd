@@ -312,7 +312,8 @@ const CHIEF_TAG_TEXT := "Chief"
 const CHIEF_TAG_TOOLTIP := "Your chief queued this to equip a crew"
 ## The Chief chip's hover on an order for spare kit, and the line its opened row carries.
 const CHIEF_SPARE_TAG_TOOLTIP := "Your chief queued this: extra kit up to his goal. Only crafters with nothing else to do make it."
-const DETAIL_SPARE := "Extra kit, up to the chief's goal."
+const DETAIL_SPARE_CAPTION := "Extra kit"
+const DETAIL_SPARE := "Up to the chief's goal."
 const DETAIL_SPARE_META := "production_detail_spare"
 ## The count of an order the chief or Auto queued is plain text, and its hover says who sets it.
 const CHIEF_COUNT_TOOLTIP := "The chief sets this count"
@@ -430,7 +431,9 @@ const TILE_BORDER_WIDTH := 1
 const TILE_PICKED_BORDER_WIDTH := 2
 const TILE_PADDING_H := 4
 const TILE_PADDING_V := 6
-const GROUP_HEAD_FONT_SIZE := 11
+const GROUP_HEAD_FONT_SIZE := BODY_FONT_SIZE
+## How far a group's rows, pill and insertion line are set in under its heading.
+const GROUP_INDENT := 18.0
 const PANEL_PADDING := 12
 const SECTION_SEPARATION := 14
 const ROW_SEPARATION := 6
@@ -546,6 +549,14 @@ const DETAIL_PRIORITY := "Priority"
 const DETAIL_CRAFTERS := "Crafters"
 const DETAIL_GRADE := "Grade"
 const DETAIL_RECIPE := "Recipe"
+const DETAIL_SET_ASIDE := "Set aside"
+const DETAIL_LENT := "Lent"
+const DETAIL_LENT_FORMAT := "%d to the hunt"
+## The space between an open order's state lines, the rule and its settings.
+const DETAIL_BLOCK_SEPARATION := 8
+## On a state line (its dot's state) and on a setting's value (its caption).
+const DETAIL_STATUS_META := "production_detail_status"
+const DETAIL_VALUE_META := "production_detail_value"
 const DETAIL_LABEL_WIDTH := 80.0
 const DETAIL_CREW_AT_TOOL_FORMAT := "%d at the %s"
 const DETAIL_CREW_BY_HAND_FORMAT := "%d by hand"
@@ -562,6 +573,8 @@ const PLACE_HEAD_META := "production_place_head"
 ## The block an open row and what it reveals sit in: a lighter wash, a coloured left edge, space above and below.
 const OPEN_BLOCK_FILL_ALPHA := 0.09
 const OPEN_BLOCK_EDGE_WIDTH := 3
+## How far left of the row its edge is drawn, into the group indent: the edge and a gap, clear of the grip.
+const OPEN_BLOCK_REACH := 8.0
 const OPEN_BLOCK_PAD_V := 4
 const OPEN_BLOCK_META := "production_open_block"
 ## What Shift and a click on any count's − or + moves it by, and the words that say so on hover.

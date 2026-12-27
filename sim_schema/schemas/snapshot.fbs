@@ -5689,6 +5689,9 @@ table BenchOrder {
   // THE ASKING BANDS this order's units still owed are made for: own demand first, then the tribe's,
   // then askers in request order. Empty for an order nobody asked for.
   forBands:[BenchOrderFor];
+  // `blockedReason` ONE REASON AN ENTRY, in the order it joins them, for a surface with a line for each. Empty when nothing
+  // blocks. Appended after forBands.
+  blockedReasons:[string];
 }
 
 // ONE ASKING BAND'S UNITS ON A BENCH ORDER - a row of `BenchOrder.forBands`. `bandId` is the durable id.

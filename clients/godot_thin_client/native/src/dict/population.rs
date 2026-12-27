@@ -1798,6 +1798,12 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
             // (`danger` | `neutral`); both `""` for an order with a crew.
             let _ = row.insert("blocked_reason", order.blockedReason().unwrap_or(""));
             let _ = row.insert("blocked_severity", order.blockedSeverity().unwrap_or(""));
+            // The same refusal one reason an entry, in order; empty when nothing blocks.
+            let blocked_reasons = order
+                .blockedReasons()
+                .map(crate::dict::strings_to_variant_array)
+                .unwrap_or_default();
+            let _ = row.insert("blocked_reasons", &blocked_reasons);
             // WHAT THE STOCK ON HAND CANNOT COVER OF THE WHOLE RUN — a forecast, not a block.
             let _ = row.insert(
                 "short_to_finish",

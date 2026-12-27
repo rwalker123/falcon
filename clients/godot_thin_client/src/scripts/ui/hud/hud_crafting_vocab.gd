@@ -112,6 +112,8 @@ const ORDER_HEAD_INDEX := 0
 ## rendered verbatim, with its severity in the offer vocabulary (`danger` / `neutral`); `""` on an order
 ## with a crew. A neutral one is the ordinary state one click after Make.
 const ORDER_BLOCKED_REASON_KEY := "blocked_reason"
+## The same refusal, one reason an entry.
+const ORDER_BLOCKED_REASONS_KEY := "blocked_reasons"
 const ORDER_BLOCKED_SEVERITY_KEY := "blocked_severity"
 ## **A FORECAST, NOT A BLOCK** — the stock on hand will not cover every pass this order still has to
 ## draw (queue-order claims). Same row shape as `shortfalls`; empty when covered. `blocked_reason` stays
@@ -460,8 +462,6 @@ const BENCH_TEACH_FORMAT := "Teaching %s — every one finished teaches it."
 const BENCH_ORDER_NOUN_ONE := "order"
 const BENCH_ORDER_NOUN_MANY := "orders"
 ## `3.2 set aside` and `2 lent to the hunt`, the sub line's trailing clauses.
-const ORDER_SET_ASIDE_FORMAT := "%s set aside"
-const ORDER_LENT_FORMAT := "%d lent to the hunt"
 ## One material and its amount in a tooltip clause (`fibre 3.2`), and the separator between two.
 const ASIDE_CLAUSE_FORMAT := "%s %s"
 const ASIDE_SEPARATOR := " · "

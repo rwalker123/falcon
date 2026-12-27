@@ -1562,6 +1562,8 @@ time and is never saved.
 - **Coming up** has no per-line split (a wear forecast is one number per item off the summed `required`),
   so `forTribeCount` counts only the shortfall share of `count`; an item that is only coming up reads `0`.
   A build-material suggestion and a bench-tool suggestion read `0`.
+- **`BenchOrder.blockedReasons`** is `blockedReason` one reason an entry, in the order that string joins them
+  (`order_block_reasons`), for a surface with a line for each; empty when nothing blocks.
 - **`BenchOrder.forTribe`** (`craft_suggestions::bench_orders_for_tribe`, stamped by the capture off the
   same lines and winning pass): per item the queue is a line of units - parked finished ones first, then each
   order's `count - made` in queue order. The first `B` places are the band's, the next `covered` the

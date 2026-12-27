@@ -15271,6 +15271,10 @@
             "auto": true,
             "bench_tool": "populations[0].bench.orders[0].bench_tool",
             "blocked_reason": "populations[0].bench.orders[0].blocked_reason",
+            "blocked_reasons": [
+              "No loom",
+              "Short 3.0 fibre"
+            ],
             "blocked_severity": "populations[0].bench.orders[0].blocked_severity",
             "by_chief": false,
             "count": 198,
@@ -15360,6 +15364,10 @@
             "auto": false,
             "bench_tool": "populations[0].bench.orders[1].bench_tool",
             "blocked_reason": "populations[0].bench.orders[1].blocked_reason",
+            "blocked_reasons": [
+              "No loom",
+              "Short 3.0 fibre"
+            ],
             "blocked_severity": "populations[0].bench.orders[1].blocked_severity",
             "by_chief": true,
             "count": 157,
@@ -15449,6 +15457,10 @@
             "auto": false,
             "bench_tool": "populations[0].bench.orders[2].bench_tool",
             "blocked_reason": "populations[0].bench.orders[2].blocked_reason",
+            "blocked_reasons": [
+              "No loom",
+              "Short 3.0 fibre"
+            ],
             "blocked_severity": "populations[0].bench.orders[2].blocked_severity",
             "by_chief": true,
             "count": 172,
@@ -15538,6 +15550,10 @@
             "auto": false,
             "bench_tool": "populations[0].bench.orders[3].bench_tool",
             "blocked_reason": "populations[0].bench.orders[3].blocked_reason",
+            "blocked_reasons": [
+              "No loom",
+              "Short 3.0 fibre"
+            ],
             "blocked_severity": "populations[0].bench.orders[3].blocked_severity",
             "by_chief": true,
             "count": 195,
@@ -20435,6 +20451,10 @@
             "auto": true,
             "bench_tool": "populations[1].bench.orders[0].bench_tool",
             "blocked_reason": "populations[1].bench.orders[0].blocked_reason",
+            "blocked_reasons": [
+              "No loom",
+              "Short 3.0 fibre"
+            ],
             "blocked_severity": "populations[1].bench.orders[0].blocked_severity",
             "by_chief": false,
             "count": 189,
@@ -20524,6 +20544,10 @@
             "auto": false,
             "bench_tool": "populations[1].bench.orders[1].bench_tool",
             "blocked_reason": "populations[1].bench.orders[1].blocked_reason",
+            "blocked_reasons": [
+              "No loom",
+              "Short 3.0 fibre"
+            ],
             "blocked_severity": "populations[1].bench.orders[1].blocked_severity",
             "by_chief": true,
             "count": 46,
@@ -20613,6 +20637,10 @@
             "auto": false,
             "bench_tool": "populations[1].bench.orders[2].bench_tool",
             "blocked_reason": "populations[1].bench.orders[2].blocked_reason",
+            "blocked_reasons": [
+              "No loom",
+              "Short 3.0 fibre"
+            ],
             "blocked_severity": "populations[1].bench.orders[2].blocked_severity",
             "by_chief": true,
             "count": 75,
@@ -20702,6 +20730,10 @@
             "auto": false,
             "bench_tool": "populations[1].bench.orders[3].bench_tool",
             "blocked_reason": "populations[1].bench.orders[3].blocked_reason",
+            "blocked_reasons": [
+              "No loom",
+              "Short 3.0 fibre"
+            ],
             "blocked_severity": "populations[1].bench.orders[3].blocked_severity",
             "by_chief": true,
             "count": 44,
@@ -25511,6 +25543,10 @@
             "auto": true,
             "bench_tool": "populations[2].bench.orders[0].bench_tool",
             "blocked_reason": "populations[2].bench.orders[0].blocked_reason",
+            "blocked_reasons": [
+              "No loom",
+              "Short 3.0 fibre"
+            ],
             "blocked_severity": "populations[2].bench.orders[0].blocked_severity",
             "by_chief": false,
             "count": 40,
@@ -25600,6 +25636,10 @@
             "auto": false,
             "bench_tool": "populations[2].bench.orders[1].bench_tool",
             "blocked_reason": "populations[2].bench.orders[1].blocked_reason",
+            "blocked_reasons": [
+              "No loom",
+              "Short 3.0 fibre"
+            ],
             "blocked_severity": "populations[2].bench.orders[1].blocked_severity",
             "by_chief": true,
             "count": 183,
@@ -25689,6 +25729,10 @@
             "auto": false,
             "bench_tool": "populations[2].bench.orders[2].bench_tool",
             "blocked_reason": "populations[2].bench.orders[2].blocked_reason",
+            "blocked_reasons": [
+              "No loom",
+              "Short 3.0 fibre"
+            ],
             "blocked_severity": "populations[2].bench.orders[2].blocked_severity",
             "by_chief": true,
             "count": 170,
@@ -25778,6 +25822,10 @@
             "auto": false,
             "bench_tool": "populations[2].bench.orders[3].bench_tool",
             "blocked_reason": "populations[2].bench.orders[3].blocked_reason",
+            "blocked_reasons": [
+              "No loom",
+              "Short 3.0 fibre"
+            ],
             "blocked_severity": "populations[2].bench.orders[3].blocked_severity",
             "by_chief": true,
             "count": 113,
@@ -30675,6 +30723,10 @@
             "auto": true,
             "bench_tool": "populations[3].bench.orders[0].bench_tool",
             "blocked_reason": "populations[3].bench.orders[0].blocked_reason",
+            "blocked_reasons": [
+              "No loom",
+              "Short 3.0 fibre"
+            ],
             "blocked_severity": "populations[3].bench.orders[0].blocked_severity",
             "by_chief": false,
             "count": 7,
@@ -30764,6 +30816,10 @@
             "auto": false,
             "bench_tool": "populations[3].bench.orders[1].bench_tool",
             "blocked_reason": "populations[3].bench.orders[1].blocked_reason",
+            "blocked_reasons": [
+              "No loom",
+              "Short 3.0 fibre"
+            ],
             "blocked_severity": "populations[3].bench.orders[1].blocked_severity",
             "by_chief": true,
             "count": 32,
@@ -30853,6 +30909,10 @@
             "auto": false,
             "bench_tool": "populations[3].bench.orders[2].bench_tool",
             "blocked_reason": "populations[3].bench.orders[2].blocked_reason",
+            "blocked_reasons": [
+              "No loom",
+              "Short 3.0 fibre"
+            ],
             "blocked_severity": "populations[3].bench.orders[2].blocked_severity",
             "by_chief": true,
             "count": 113,
@@ -30942,6 +31002,10 @@
             "auto": false,
             "bench_tool": "populations[3].bench.orders[3].bench_tool",
             "blocked_reason": "populations[3].bench.orders[3].blocked_reason",
+            "blocked_reasons": [
+              "No loom",
+              "Short 3.0 fibre"
+            ],
             "blocked_severity": "populations[3].bench.orders[3].blocked_severity",
             "by_chief": true,
             "count": 122,

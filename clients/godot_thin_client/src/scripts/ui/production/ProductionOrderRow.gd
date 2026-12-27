@@ -13,12 +13,18 @@ extends RefCounted
 ## `spec` keys (all optional): `key` (the row's identity, for a harness), `caret` (`CARET_*`), `dot` (a
 ## `ProductionStates` state), `icon` (Texture2D), `name`, `name_ink`, `indent`, `chips` (Array of Control),
 ## `name_tip`, `bar` (0..1, absent = no bar), `bar_ink`, `bar_tip`, `count`, `dot_tip`,
+## `inset` (how far the whole row is set in under its group heading, given up by the name column),
 ## `grip` (true = the far-left drag grip is drawn), `up` / `remove` (a ready Button, absent = an empty slot), `action` (one Control standing in for both button
 ## slots), `dim` (alpha).
 
 const CARET_NONE := 0
 const CARET_CLOSED := 1
 const CARET_OPEN := 2
+
+## What a status line is: the sim's refusal, the shortage forecast, or the state in words.
+const LINE_REASON := &"reason"
+const LINE_FORECAST := &"forecast"
+const LINE_STATE := &"state"
 
 ## The widest set of columns whose fixed parts and least status fit `width`; the narrowest when none does.
 static func level_for(width: float) -> int:
@@ -235,8 +241,9 @@ static func block(content: Control, open: bool) -> Control:
 	box.bg_color = Color(HudStyle.SIGNAL, HudProductionVocab.OPEN_BLOCK_FILL_ALPHA) if open else Color(0.0, 0.0, 0.0, 0.0)
 	box.border_color = HudStyle.SIGNAL if open else Color(0.0, 0.0, 0.0, 0.0)
 	box.border_width_left = HudProductionVocab.OPEN_BLOCK_EDGE_WIDTH
-	# The edge is drawn over the row's own left gutter, so it takes no layout room and every column keeps its x.
+	# The edge is drawn in the group's indent, clear of the grip, so it takes no layout room and every column keeps its x.
 	box.content_margin_left = 0.0
+	box.expand_margin_left = HudProductionVocab.OPEN_BLOCK_REACH
 	box.content_margin_top = float(HudProductionVocab.OPEN_BLOCK_PAD_V) if open else 0.0
 	box.content_margin_bottom = float(HudProductionVocab.OPEN_BLOCK_PAD_V) if open else 0.0
 	panel.add_theme_stylebox_override("panel", box)
@@ -290,8 +297,8 @@ static func _icon(texture: Variant) -> Control:
 ## The name and its chips, clipped to the column that takes what the fixed ones leave.
 static func _name(spec: Dictionary, level: int, part: bool, plan: Dictionary) -> Control:
 	var cell := Control.new()
-	# A part's indent is taken out of the name column, so every column after it stays where it is.
-	var width := name_width(level) - (HudProductionVocab.ROW_PART_INDENT if part else 0.0)
+	# The row's inset and a part's indent are taken out of the name column, so every column after it stays where it is.
+	var width := name_width(level) - float(spec.get("inset", 0.0)) - (HudProductionVocab.ROW_PART_INDENT if part else 0.0)
 	cell.custom_minimum_size = Vector2(width, 0.0)
 	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cell.size_flags_vertical = Control.SIZE_FILL
@@ -384,7 +391,8 @@ static func _words_width(text: String, font_size: int) -> float:
 ## when the name and every chip fit the name column they stay on its line; when they do not, ALL the chips go on a
 ## second line under the name. `{stack_marks, name_trimmed}`.
 static func _plan(spec: Dictionary, level: int, part: bool, row_width: float) -> Dictionary:
-	var width := name_room(level, row_width) - (HudProductionVocab.ROW_PART_INDENT if part else 0.0)
+	var width := name_room(level, row_width) - float(spec.get("inset", 0.0)) \
+		- (HudProductionVocab.ROW_PART_INDENT if part else 0.0)
 	var name_text := String(spec.get("name", ""))
 	var name_w := _words_width(name_text, HudProductionVocab.BODY_FONT_SIZE)
 	var chips: Array = spec.get("chips", [])
@@ -440,25 +448,30 @@ static func _gap(width: float) -> Control:
 
 # ---- what an order's state dot says -----------------------------------------------------------------------------
 
-## What holds the order back, `[{text, severity, forecast}]`, worst first: the sim's refusal verbatim and what its stock is
-## short of. The shortage is a danger, and leads a lesser refusal, when nobody is working the order
-## (`ProductionStates.state_of_order`); while it is worked it is a quiet note. Left out where the refusal already says it.
+## What holds the order back, ONE REASON AN ENTRY, `[{text, severity, forecast}]`, worst first: the sim's reasons verbatim
+## (`blocked_reasons`) and each material its stock is short of. A shortage is a danger, and leads a lesser refusal, when
+## nobody is working the order (`ProductionStates.state_of_order`); while it is worked it is a quiet note. A shortage the
+## sim's reasons already name is left out.
 static func reasons_of(order: Dictionary) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var blocked := String(order.get(HudCraftingVocab.ORDER_BLOCKED_REASON_KEY, ""))
+	var refused: Array[Dictionary] = []
 	var severity := String(order.get(HudCraftingVocab.ORDER_BLOCKED_SEVERITY_KEY, ""))
-	if blocked != "":
-		out.append({"text": blocked, "severity": severity, "forecast": false})
-	var short := ProductionSuggestionText.shortfall_text(order.get(HudCraftingVocab.ORDER_SHORT_TO_FINISH_KEY, []))
-	if short == "" or blocked.contains(short):
-		return out
+	var blocked: Array = order.get(HudCraftingVocab.ORDER_BLOCKED_REASONS_KEY, [])
+	for reason in blocked:
+		refused.append({"text": String(reason), "severity": severity, "forecast": false})
 	var stops := ProductionStates.state_of_order(order) == ProductionStates.SHORT_INPUT
-	var row := {"text": short, "severity": HudCraftingVocab.SEVERITY_DANGER if stops else "", "forecast": true}
-	if stops and severity != HudCraftingVocab.SEVERITY_DANGER:
-		out.push_front(row)
-	else:
-		out.append(row)
-	return out
+	var short: Array[Dictionary] = []
+	for material in order.get(HudCraftingVocab.ORDER_SHORT_TO_FINISH_KEY, []):
+		var text := ProductionSuggestionText.shortfall_text([material])
+		if not blocked.has(text):
+			short.append({"text": text, "severity": HudCraftingVocab.SEVERITY_DANGER if stops else "", "forecast": true})
+	return short + refused if stops and severity != HudCraftingVocab.SEVERITY_DANGER else refused + short
+
+## The reasons that stop the order now, all as bad as the worst; none for a shortage on an order being worked.
+static func stops_of(order: Dictionary) -> Array[Dictionary]:
+	var reasons := reasons_of(order)
+	if reasons.is_empty() or String(reasons[0]["severity"]) == "":
+		return []
+	return reasons.filter(func(reason: Dictionary) -> bool: return reason["severity"] == reasons[0]["severity"])
 
 ## The state in words where nothing refuses the order: working with the turns left, else queued.
 static func state_words(order: Dictionary) -> String:
@@ -473,18 +486,36 @@ static func working_words(turns: int) -> String:
 	return HudProductionVocab.STATE_TIP_WORKING_ONE if turns == HudCraftingVocab.BENCH_ESTIMATE_MIN_TURNS \
 		else HudProductionVocab.STATE_TIP_WORKING_FORMAT % turns
 
-## The dot's hover: what holds the order back, worst first; the state in words leads where the sim refuses nothing, unless a
-## shortage is the worse news.
-static func dot_tip(order: Dictionary) -> String:
-	var lines := PackedStringArray()
+## **WHAT AN ORDER'S STATE SAYS, ONE ENTRY A LINE** — `[{text, state, kind}]`: what holds it back, worst first; the
+## state in words leads where the sim refuses nothing, unless a shortage is the worse news. `state` is the dot the
+## line wears (a shortage on a worked order is amber: its closed row stays green). The dot's hover and the opened
+## row are both drawn from this list.
+static func status_lines(order: Dictionary) -> Array[Dictionary]:
+	var lines: Array[Dictionary] = []
 	for reason in reasons_of(order):
-		lines.append(String(reason["text"]))
-	if String(order.get(HudCraftingVocab.ORDER_BLOCKED_REASON_KEY, "")) == "":
+		var state := ProductionStates.SHORT_INPUT if String(reason["severity"]) == HudCraftingVocab.SEVERITY_DANGER \
+			else ProductionStates.SHORT_HANDS
+		lines.append(status_line(String(reason["text"]), state, LINE_FORECAST if bool(reason["forecast"]) else LINE_REASON))
+	if (order.get(HudCraftingVocab.ORDER_BLOCKED_REASONS_KEY, []) as Array).is_empty():
+		var words := status_line(state_words(order), ProductionStates.block_of_order(order), LINE_STATE)
 		if ProductionStates.state_of_order(order) == ProductionStates.SHORT_INPUT:
-			lines.append(state_words(order))
+			lines.append(words)
 		else:
-			lines.insert(0, state_words(order))
-	return HudCraftingVocab.ORDER_TOOLTIP_LINE_JOIN.join(lines)
+			lines.insert(0, words)
+	return lines
+
+static func status_line(text: String, state: StringName, kind: StringName) -> Dictionary:
+	return {"text": text, "state": state, "kind": kind}
+
+## The lines as one hover.
+static func joined(lines: Array) -> String:
+	var texts := PackedStringArray()
+	for line in lines:
+		texts.append(String((line as Dictionary)["text"]))
+	return HudCraftingVocab.ORDER_TOOLTIP_LINE_JOIN.join(texts)
+
+static func dot_tip(order: Dictionary) -> String:
+	return joined(status_lines(order))
 
 ## Turns left at the published rate; 0 when the order has no rate.
 static func turns_left(order: Dictionary) -> int:

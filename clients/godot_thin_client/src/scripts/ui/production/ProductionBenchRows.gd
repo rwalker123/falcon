@@ -49,14 +49,15 @@ static func good_row(band: Dictionary, here: Array, rate: float, book: Productio
 	line.add_child(rate_label)
 	column.add_child(line)
 	for order in here:
-		var reasons := ProductionOrderRow.reasons_of(order)
-		if not reasons.is_empty() and String(reasons[0]["severity"]) != "":
-			var words := ProductionWidgets.label(String(reasons[0]["text"]), HudProductionVocab.SMALL_FONT_SIZE,
-				HudCraftingVocab.REASON_COLORS.get(String(reasons[0]["severity"]), HudCraftingVocab.REASON_COLOR_QUIET))
+		var stops := ProductionOrderRow.stops_of(order)
+		for stop in stops:
+			var words := ProductionWidgets.label(String(stop["text"]), HudProductionVocab.SMALL_FONT_SIZE,
+				HudCraftingVocab.REASON_COLORS.get(String(stop["severity"]), HudCraftingVocab.REASON_COLOR_QUIET))
 			words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			words.custom_minimum_size = Vector2.ZERO
 			words.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			column.add_child(words)
+		if not stops.is_empty():
 			break
 	var row := ProductionWidgets.hover_row(column, on_open)
 	row.set_meta(HudProductionVocab.GOOD_ROW_META, int(band.get("entity", ProductionScope.NO_ENTITY)))

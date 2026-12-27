@@ -1388,6 +1388,12 @@ fn create_bench_orders<'a>(
                 })
                 .collect();
             let for_bands = builder.create_vector(&for_bands);
+            let blocked_reasons: Vec<_> = order
+                .blocked_reasons
+                .iter()
+                .map(|reason| builder.shared_string(reason))
+                .collect();
+            let blocked_reasons = builder.create_vector(&blocked_reasons);
             fb::BenchOrder::create(
                 builder,
                 &fb::BenchOrderArgs {
@@ -1403,6 +1409,7 @@ fn create_bench_orders<'a>(
                     byChief: order.by_chief,
                     purpose: order.purpose,
                     forBands: Some(for_bands),
+                    blockedReasons: Some(blocked_reasons),
                     kitOrder: order.kit_order,
                     // Mapped rather than cast: the wire puts the DEFAULT at `0` while the shedding
                     // order runs Low -> Normal -> High.
@@ -1912,6 +1919,7 @@ fn decode_bench(bench: fb::BenchState<'_>) -> Result<BenchState, DecodeError> {
                                         .collect()
                                 })
                                 .unwrap_or_default(),
+                            blocked_reasons: decode_strings(order.blockedReasons()),
                             kit_order: order.kitOrder(),
                             priority: to_state_source_priority(order.priority())?,
                             crew_at_tool: order.crewAtTool(),

@@ -2934,6 +2934,9 @@ pub struct BenchOrderState {
     pub purpose: u8,
     /// The asking bands this order's owed units are made for, in the order they are served.
     pub for_bands: Vec<BenchOrderForState>,
+    /// [`Self::blocked_reason`] one reason an entry, in the order it joins them; empty when nothing
+    /// blocks.
+    pub blocked_reasons: Vec<String>,
     /// **The kit order this order is a part of** ([`BenchKitOrderState::id`]); `0` for a plain
     /// order. A kit order's parts are contiguous in [`BenchState::orders`].
     #[serde(default)]

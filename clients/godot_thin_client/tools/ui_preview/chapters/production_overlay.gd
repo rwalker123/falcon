@@ -11,7 +11,7 @@ extends RefCounted
 ## HUD which channel is active (`note_overlay_channel`) and it answers the HUD's request to close by
 ## clearing that channel — the same one path the picker, the strip's ✕ and Esc all take live.
 
-const EXPECTED_CHECKPOINTS := 1069
+const EXPECTED_CHECKPOINTS := 1156
 
 const ProductionFx := preload("res://tools/ui_preview/fixtures_production.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -114,6 +114,8 @@ func run(harness) -> void:
 	await _dot_states()
 	await _page_states()
 	await _stock_tab_states()
+	await _order_detail_states()
+	await _group_indent_states()
 	_leave_clean()
 
 func _on_close_requested() -> void:
@@ -755,6 +757,7 @@ func _bench_control_states() -> void:
 	var orders: Array = bench["orders"]
 	(orders[0] as Dictionary)["auto"] = true
 	(orders[0] as Dictionary)["blocked_reason"] = "Short 0.6 fibre"
+	(orders[0] as Dictionary)["blocked_reasons"] = ["Short 0.6 fibre"]
 	(orders[0] as Dictionary)["blocked_severity"] = HudCraftingVocab.SEVERITY_DANGER
 	_feed([auto_band])
 	await h._settle()
@@ -2386,9 +2389,12 @@ func _priority_group_states() -> void:
 	for head in heads:
 		head_levels.append(String(head.get_meta(HudProductionVocab.GROUP_HEAD_META)))
 		var words := (head as Control).find_children("*", "Label", true, false)
-		head_text_ok = head_text_ok and words.size() == 1 and (words[0] as Label).get_theme_font_size("font_size") >= HudProductionVocab.MIN_FONT_SIZE \
+		head_text_ok = head_text_ok and words.size() == 1 \
+			and (words[0] as Label).get_theme_font_size("font_size") == HudProductionVocab.BODY_FONT_SIZE \
+			and (words[0] as Label).get_theme_font_size("font_size") < HudProductionVocab.BAND_SECTION_FONT_SIZE \
+			and (words[0] as Label).get_theme_color("font_color") == HudStyle.INK_DIM \
 			and (words[0] as Label).text == String(HudWorkVocab.WORK_PRIORITY_FACES[head_levels.back()])
-	h._assert_hud("groups: three slim headings High, Normal, Low, at least %d (%s)" % [HudProductionVocab.MIN_FONT_SIZE, head_levels],
+	h._assert_hud("groups: three headings High, Normal, Low, body size in dim ink, under the section headings (%s)" % [head_levels],
 		head_levels == ["high", "normal", "low"] and head_text_ok)
 	h._assert_hud("groups: a row carries no High or Low chip (the heading says it)",
 		_by_meta_any(view, HudCraftingVocab.ORDER_PRIORITY_LINK_META) == null)
@@ -3515,6 +3521,7 @@ func _review_fix_states() -> void:
 		(auto_orders[0] as Dictionary)["auto"] = true
 		(auto_orders[0] as Dictionary)["by_chief"] = by_chief
 		(auto_orders[0] as Dictionary)["blocked_reason"] = "Short 0.6 fibre"
+		(auto_orders[0] as Dictionary)["blocked_reasons"] = ["Short 0.6 fibre"]
 		(auto_orders[0] as Dictionary)["blocked_severity"] = HudCraftingVocab.SEVERITY_DANGER
 		view = await _show_band(auto_band)
 		var head_key: String = ProductionPlaceView._order_keys(auto_orders)[0]
@@ -4202,7 +4209,8 @@ func _spare_row_states() -> void:
 		await h._settle()
 		var lines := _meta_nodes(view, HudProductionVocab.DETAIL_SPARE_META)
 		h._assert_hud("%s: the opened spare row says what it is" % tag,
-			lines.size() == 1 and (lines[0] as Label).text == HudProductionVocab.DETAIL_SPARE)
+			lines.size() == 1 and _find_text(lines[0], HudProductionVocab.DETAIL_SPARE_CAPTION)
+				and _find_text(lines[0], HudProductionVocab.DETAIL_SPARE))
 		await h._save("production_spare_open_%s" % tag)
 		view.reset_state()
 	_leave_clean()
@@ -4778,5 +4786,216 @@ func _stock_tab_states() -> void:
 		await h._save("production_stock_quiet_%s" % tag)
 	h._hud.update_equipment_config("{}")
 	ProductionGoodView.reset_memory()
+	h._canvas_size = h.PREVIEW_CANVAS_SIZE
+	_leave_clean()
+
+# ---- an opened order: how it stands, then its settings ------------------------------------------------------------
+
+const DETAIL_SHORT := [{"material_id": "hide", "short": 2.4}]
+const DETAIL_SHORT_WORDS := "Short 2.4 hide"
+const DETAIL_NO_TOOL := "No loom"
+const DETAIL_LENT := 2
+
+## The open row's state lines as `[[words, dot state]]`, checking each dot is drawn in its state's colour.
+func _open_status(view: Node) -> Array:
+	var out: Array = []
+	for line in _meta_nodes(view, HudProductionVocab.DETAIL_STATUS_META):
+		var target := (line as Node).get_child(0) as Control
+		var state: StringName = target.get_meta(HudProductionVocab.STATE_DOT_META)
+		var box := (target.get_child(0) as Panel).get_theme_stylebox("panel") as StyleBoxFlat
+		var drawn: Color = box.border_color if state == ProductionStates.QUEUED else box.bg_color
+		var words := (line as Node).get_child(1) as Label
+		if drawn != ProductionStates.color_of(state) or words.get_theme_color("font_color") != HudStyle.INK \
+				or words.get_global_rect().position.x < target.get_global_rect().end.x - EDGE_EPSILON:
+			state = &"miscoloured"
+		out.append([words.text, state])
+	return out
+
+## Each setting's value starts on one left edge.
+func _values_align(view: Node) -> bool:
+	var values := _meta_nodes(view, HudProductionVocab.DETAIL_VALUE_META)
+	return values.size() >= 2 and values.all(func(value: Node) -> bool:
+		return absf((value as Control).global_position.x - (values[0] as Control).global_position.x) <= EDGE_EPSILON)
+
+func _setting_captions(view: Node) -> Array:
+	return _meta_nodes(view, HudProductionVocab.DETAIL_VALUE_META).map(
+		func(value: Node) -> String: return String(value.get_meta(HudProductionVocab.DETAIL_VALUE_META)))
+
+## The priority buttons are as wide as their words, the first at the value edge.
+func _priority_fits(view: Node) -> bool:
+	var cells: Array = []
+	for level in HudWorkVocab.WORK_PRIORITY_LEVELS:
+		cells.append(_rung(view, level).get_parent() as Control)
+	var picker := _meta_nodes(view, HudProductionVocab.DETAIL_VALUE_META)[0] as Control
+	return cells.all(func(cell: Control) -> bool: return is_equal_approx(cell.size.x, cell.get_combined_minimum_size().x)) \
+		and absf((cells[0] as Control).global_position.x - picker.global_position.x) <= EDGE_EPSILON \
+		and (cells.back() as Control).get_global_rect().end.x < picker.global_position.x + HudProductionVocab.GOOD_CONTENT_WIDTH * 0.5
+
+func _detail_case(tag: String, name: String, order: Dictionary, expected: Array, dot: StringName,
+		frame: String = "", auto: bool = false) -> ProductionPlaceView:
+	var band := _place_band([order])
+	(band["bench"] as Dictionary)[HudCraftingVocab.BENCH_AUTO_KEY] = auto
+	var view := await _show_band(band)
+	view.reset_state()
+	_controller().render()
+	await h._settle()
+	var key: String = ProductionPlaceView._order_keys([order])[0]
+	var row := _by_meta(view, HudProductionVocab.ROW_KEY_META, key) as Control
+	var tip := _dot_tip(row)
+	await _press(row)
+	await h._settle()
+	row = _by_meta(view, HudProductionVocab.ROW_KEY_META, key) as Control
+	var status := _open_status(view)
+	h._assert_hud("%s detail, %s: one line a reason, each with its dot, worst first (%s)" % [tag, name, status], status == expected)
+	var words := PackedStringArray()
+	for entry in status:
+		words.append(String(entry[0]))
+	h._assert_hud("%s detail, %s: the lines are the dot's hover, and the closed dot reads %s" % [tag, name, dot],
+		HudCraftingVocab.ORDER_TOOLTIP_LINE_JOIN.join(words) == tip and tip == ProductionOrderRow.dot_tip(order)
+			and _dot_state(row) == dot)
+	var rule := _meta_nodes(view, HudProductionVocab.SECTION_RULE_META)
+	var values := _meta_nodes(view, HudProductionVocab.DETAIL_VALUE_META)
+	h._assert_hud("%s detail, %s: a rule between the state and the settings, whose values share one left edge (%s)" % [tag, name, _setting_captions(view)],
+		not rule.is_empty() and _values_align(view)
+			and (rule[0] as Control).global_position.y < (values[0] as Control).global_position.y)
+	h._assert_hud("%s detail, %s: the priority buttons do not stretch" % [tag, name], _priority_fits(view))
+	if frame != "":
+		await h._save("production_detail_%s_%s" % [frame, tag])
+	return view
+
+func _order_detail_states() -> void:
+	_set_channel(OverlayChannels.PRODUCTION_KEY)
+	var danger := HudCraftingVocab.SEVERITY_DANGER
+	var neutral := HudCraftingVocab.SEVERITY_NEUTRAL
+	var recipe := CraftingFixtures.SPEARS_FLINT_RECIPE
+	var working := {"rate_per_turn": ROW_FIXTURE_RATE, "crew_by_hand": 1, "crew_cap": 1}
+	for canvas in FLOW_CANVASES:
+		var tag := "%dx%d" % [canvas.x, canvas.y]
+		h._canvas_size = canvas
+		var short_hands: Dictionary = _fx._order(recipe, 6, 0, 0.0, false, DOT_HANDS, neutral,
+			{"short_to_finish": DETAIL_SHORT})
+		var view := await _detail_case(tag, "short and no hands", short_hands,
+			[[DETAIL_SHORT_WORDS, ProductionStates.SHORT_INPUT], [DOT_HANDS, ProductionStates.SHORT_HANDS]],
+			ProductionStates.SHORT_INPUT, "short")
+		h._assert_hud("%s detail: nobody and no seat draws no crew marks" % tag,
+			_meta_nodes(view, HudWorkVocab.CREW_SPLIT_META).is_empty())
+		await _detail_case(tag, "hands only", _fx._order(recipe, 6, 0, 0.0, false, DOT_HANDS, neutral),
+			[[DOT_HANDS, ProductionStates.SHORT_HANDS]], ProductionStates.SHORT_HANDS)
+		view = await _detail_case(tag, "tool missing", _fx._order(recipe, 6, 0, 0.0, false, DETAIL_NO_TOOL, danger,
+			{"auto": true}), [[DETAIL_NO_TOOL, ProductionStates.SHORT_INPUT]], ProductionStates.SHORT_INPUT, "", true)
+		var skip := _by_meta(view, HudCraftingVocab.AUTO_SKIP_META, true) as Control
+		var last_line := _meta_nodes(view, HudProductionVocab.DETAIL_STATUS_META).back() as Control
+		var rule := _meta_nodes(view, HudProductionVocab.SECTION_RULE_META)[0] as Control
+		h._assert_hud("%s detail: Skip stands on its own line at the end of the state block" % tag,
+			skip != null and skip.global_position.y >= last_line.get_global_rect().end.y - EDGE_EPSILON
+				and skip.get_global_rect().end.y <= rule.global_position.y + EDGE_EPSILON)
+		var several: Dictionary = _fx._order(recipe, 6, 0, 0.0, false, "%s · %s" % [DETAIL_NO_TOOL, DETAIL_SHORT_WORDS], danger, {
+			"blocked_reasons": [DETAIL_NO_TOOL, DETAIL_SHORT_WORDS],
+			"short_to_finish": DETAIL_SHORT + [{"material_id": "fibre", "short": 1.0}]})
+		view = await _detail_case(tag, "a tool and two materials", several, [[DETAIL_NO_TOOL, ProductionStates.SHORT_INPUT],
+			[DETAIL_SHORT_WORDS, ProductionStates.SHORT_INPUT], ["Short 1.0 fibre", ProductionStates.SHORT_INPUT]],
+			ProductionStates.SHORT_INPUT, "several")
+		var block := _open_block(view)
+		h._assert_hud("%s detail: the open row's edge stands clear of its grip" % tag,
+			(block.get_theme_stylebox("panel") as StyleBoxFlat).expand_margin_left > HudProductionVocab.OPEN_BLOCK_EDGE_WIDTH
+				and HudProductionVocab.OPEN_BLOCK_REACH < HudProductionVocab.GROUP_INDENT)
+		var turns := ProductionOrderRow.working_words(ProductionOrderRow.turns_left(_fx._order(recipe, 4, 1, 0.0, true, "", "", working)))
+		var full: Dictionary = _fx._order(recipe, 4, 1, 0.0, true, "", "", working.merged({"crew_cap": 3, "output_grade": "good",
+			"drawn_inputs": [{"material_id": "wood", "amount": CraftingFixtures.SPEARS_DRAWN_WOOD}], "lent_to_hunt": DETAIL_LENT,
+			"auto": true, "by_chief": true, "purpose": HudCraftingVocab.ORDER_PURPOSE_SPARE,
+			"priority": HudWorkVocab.WORK_PRIORITY_LOW}, true))
+		view = await _detail_case(tag, "working, every row", full, [[turns, ProductionStates.WORKING]],
+			ProductionStates.WORKING, "full")
+		h._assert_hud("%s detail: every optional row, captioned (%s)" % [tag, _setting_captions(view)],
+			_setting_captions(view) == [HudProductionVocab.DETAIL_PRIORITY, HudProductionVocab.DETAIL_CRAFTERS,
+				HudProductionVocab.DETAIL_RECIPE, HudProductionVocab.DETAIL_GRADE, HudProductionVocab.DETAIL_SET_ASIDE,
+				HudProductionVocab.DETAIL_LENT, HudProductionVocab.DETAIL_SPARE_CAPTION])
+		var marks := _meta_nodes(view, HudWorkVocab.CREW_SPLIT_META)
+		var crew_words := (marks[0] as Control).get_parent().get_child(0) as Label if marks.size() == 1 else null
+		h._assert_hud("%s detail: the crafters read in words, then the marks" % tag, crew_words != null
+			and crew_words.text == HudProductionVocab.DETAIL_CREW_BY_HAND_FORMAT % 1
+			and (marks[0] as Control).get_index() == 1)
+		var coming: Dictionary = _fx._order(recipe, 6, 0, 0.0, false, "", "", working.merged({"short_to_finish": DETAIL_SHORT}))
+		await _detail_case(tag, "working with a coming shortage", coming,
+			[[ProductionOrderRow.working_words(ProductionOrderRow.turns_left(coming)), ProductionStates.WORKING],
+				[DETAIL_SHORT_WORDS, ProductionStates.SHORT_HANDS]], ProductionStates.WORKING)
+		await _detail_case(tag, "queued", _fx._order(recipe, 6, 0, 0.0, false),
+			[[HudProductionVocab.STATE_TIP_QUEUED, ProductionStates.QUEUED]], ProductionStates.QUEUED, "queued")
+	h._canvas_size = h.PREVIEW_CANVAS_SIZE
+	_leave_clean()
+
+# ---- the groups' indent -------------------------------------------------------------------------------------------
+
+func _group_indent_states() -> void:
+	_set_channel(OverlayChannels.PRODUCTION_KEY)
+	for canvas in FLOW_CANVASES:
+		var tag := "%dx%d" % [canvas.x, canvas.y]
+		h._canvas_size = canvas
+		var band := _pband(true)
+		var view := await _show_band(band)
+		view.reset_state()
+		_controller().render()
+		await h._settle()
+		var keys := ProductionPlaceView._order_keys((band["bench"] as Dictionary)["orders"])
+		var kit_key := ProductionPlaceView._kit_key(CraftingFixtures.KIT_ORDER_ID)
+		h._assert_hud("%s indent: rows at level %d in %.0f px" % [tag, view.level, view.content_width],
+			view.level == HudProductionVocab.ROW_LEVEL_FULL)
+		await h._save("production_groups_%s" % tag)
+		await _press(_by_meta(view, HudProductionVocab.ROW_KEY_META, kit_key))
+		await h._settle()
+		var heads := _level_heads(view)
+		var list_left: float = (heads[0] as Control).global_position.x
+		var list_right: float = (heads[0] as Control).get_global_rect().end.x
+		var inset := list_left + HudProductionVocab.GROUP_INDENT
+		var rows: Array = []
+		for key in _row_keys_in_order(view):
+			rows.append(_by_meta(view, HudProductionVocab.ROW_KEY_META, key) as Control)
+		var part := _by_meta(view, HudCraftingVocab.KIT_ORDER_PART_META, CraftingFixtures.KIT_PART_SPEARS_INDEX) as Control
+		rows.append(part)
+		var pill := _by_meta(view, HudProductionVocab.DROP_PILL_META, true) as Control
+		h._assert_hud("%s indent: rows, a kit's parts, the opened block and the pill step in under their heading" % tag,
+			rows.all(func(row: Control) -> bool: return absf(row.global_position.x - inset) <= EDGE_EPSILON)
+				and absf(_open_block(view).global_position.x - inset) <= EDGE_EPSILON
+				and absf(pill.global_position.x - inset) <= EDGE_EPSILON)
+		var aligned := rows.all(func(row: Control) -> bool:
+			for cell in [HudProductionVocab.CELL_BAR, HudProductionVocab.CELL_COUNT, HudProductionVocab.CELL_UP,
+					HudProductionVocab.CELL_REMOVE]:
+				if absf(_row_cell(row, cell).global_position.x - _row_cell(rows[0], cell).global_position.x) > EDGE_EPSILON:
+					return false
+			return absf(row.get_global_rect().end.x - list_right) <= EDGE_EPSILON)
+		h._assert_hud("%s indent: the right-hand columns keep their places at the list's edge" % tag, aligned)
+		var trimmed: Array = []
+		for row in rows:
+			var name_label := _row_cell(row, HudProductionVocab.CELL_NAME).find_children("*", "Label", true, false)[0] as Label
+			if ProductionOrderRow._words_width(name_label.text, HudProductionVocab.BODY_FONT_SIZE) > name_label.size.x + EDGE_EPSILON:
+				trimmed.append(name_label.text)
+		h._assert_hud("%s indent: no name is trimmed and every row keeps its icon (%s)" % [tag, trimmed],
+			trimmed.is_empty() and rows.all(func(row: Control) -> bool: return _row_cell(row, HudProductionVocab.CELL_ICON) != null))
+		await h._save("production_groups_open_kit_%s" % tag)
+		await _press(_by_meta(view, HudProductionVocab.ROW_KEY_META, kit_key))
+
+		# a drop on a heading lands in its group, the line set in with the rows
+		var mover := _by_meta(view, HudProductionVocab.ROW_KEY_META, keys[0]) as Control
+		var normal_head := (_level_heads(view)[1] as Control).get_global_rect()
+		var on_head := Vector2(normal_head.position.x + normal_head.size.x * 0.5, normal_head.get_center().y)
+		var recording := _begin_lines()
+		await _drag_begin(_press_point(mover), on_head)
+		await _drag_over(on_head)
+		var line := _drop_line(view)
+		h._assert_hud("%s indent: the insertion line is set in with the rows" % tag, line.visible
+			and absf(line.global_position.x - inset) <= EDGE_EPSILON
+			and absf(line.get_global_rect().end.x - list_right) <= EDGE_EPSILON)
+		_drag_drop(on_head)
+		await _drag_end(on_head)
+		var lines: Array = _end_lines(recording)
+		var head_of_line := "bench_move %d %d" % [HudConst.PLAYER_FACTION_ID, int(band["band_id"])]
+		h._assert_hud("%s indent: a drop on the Normal heading lands in Normal (%s)" % [tag, lines],
+			lines == ["%s order 0 priority normal place 0" % head_of_line])
+		view = await _show_band(band)
+		mover = _by_meta(view, HudProductionVocab.ROW_KEY_META, keys[0]) as Control
+		var low_head := (_level_heads(view)[2] as Control).get_global_rect()
+		lines = await _drag_lines(_press_point(mover), Vector2(low_head.position.x + low_head.size.x * 0.5, low_head.get_center().y))
+		h._assert_hud("%s indent: a drop on the empty Low heading lands in Low (%s)" % [tag, lines],
+			lines == ["%s order 0 priority low place 0" % head_of_line])
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
 	_leave_clean()

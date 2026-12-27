@@ -253,9 +253,10 @@ name, count or buttons. A closed row has no status column, box or state word: th
 
 - **The state dot** (`ProductionWidgets.state_dot`) is green, amber or red filled, or a hollow quiet-ink ring for
   queued (heavier than an idle bench's faint ring). It is drawn at `STATE_DOT_SIZE` inside a `STATE_DOT_TARGET`
-  pointer target. Its hover (`ProductionOrderRow.dot_tip`) is `Working. About 3 turns left.`, `Queued. Nobody is
-  working on it yet.` or the sim's reason verbatim, then the shortfall forecast where there is one; the opened row
-  says the same in words.
+  pointer target. What an order's state says is ONE ordered list (`ProductionOrderRow.status_lines`), read by the
+  dot's hover (`dot_tip`) and the opened row, so the two cannot differ: what holds it back, worst first (the sim's
+  reason verbatim, the shortfall forecast), and where the sim refuses nothing the state words (`Working. About 3
+  turns left.`, `Queued. Nobody is working on it yet.`), first unless the shortage is the worse news.
 - **A kit row**: dot = working when any part is worked, else its worst part; bar = `(done + Σ count × part
   fraction) / total`; count = made of total. Hover: for a working kit the longest part estimate (only when every
   unfinished part has a rate) and any stopped part; else the first part at the worst severity, named
@@ -270,10 +271,12 @@ name, count or buttons. A closed row has no status column, box or state word: th
   counts WHOLE kits, `kits_made` of `kits` (the name carries no `×N`), and its `−` is dead when `kits - 1 <=
   kits_made`; its buttons send `bench_kit_count <faction> <band> kit_order <id> count <n>`. The bar stays the
   fine-grained work fraction. At the narrow levels the stepper stays.
-- **The list is grouped by priority**: three slim headings, High, Normal, Low, always drawn while the bench has
+- **The list is grouped by priority**: three headings, High, Normal, Low (body size in dim ink, a step under `Bench`), always drawn while the bench has
   any order, each group in queue order. An empty group shows an outlined **Drag here** pill, always and not only
   during a drag, so a player can see that rows move between groups. That is a stable sort of the
-  stored queue by priority, which is how the sim works it. Rows carry no High / Low chip, the heading says it; the
+  stored queue by priority, which is how the sim works it. Everything under a heading (rows, kit parts, the open
+  block, the pill, the insertion line) is set in by `GROUP_INDENT`: the name column gives up the width (`inset` on the
+  row spec, subtracted from its least width, so `level_for` is unaffected) and every later column keeps its place. Rows carry no High / Low chip, the heading says it; the
   Chief chip stays. Every command still names an order by its STORED index, never its displayed position.
 - **The arrow stays**: `bench_raise` / `bench_raise_kit` move a unit up one within its group and, from the top of
   a group, into the bottom of the next group up (rank-aware on the server). It is absent only on the first unit of
@@ -284,7 +287,8 @@ name, count or buttons. A closed row has no status column, box or state word: th
   (`ProductionGrip`, two columns of three dots, brighter while the pointer is on the row, the drag cursor) shows it
   can. A plain click still opens the row: `ProductionWidgets.hover_row` opens on release, and a drag or a move past
   `CLICK_MOVE_TOLERANCE` spoils the click. While dragging the source block dims, a compact icon-and-name preview
-  follows the cursor, and one bright line shows where the unit will land. The target is the nearest BOUNDARY between
+  follows the cursor, and one bright line shows where the unit will land. A pointer at a heading's height targets
+  the top of that group; elsewhere the target is the nearest BOUNDARY between
   unit blocks, or an empty group's pill (which lights up in place of the line), to the pointer, so the line never
   lands inside an open kit or an open row's details; where nothing would change (just above or below itself) no line is drawn and a
   drop sends nothing, as it does outside the list. Near the top or bottom edge of the scroll area the list scrolls.
@@ -300,13 +304,21 @@ name, count or buttons. A closed row has no status column, box or state word: th
   order, so moving one past another of its recipe swaps their keys; the drop re-keys the open row from a prediction
   of the new stored order (grouped by priority, the moved unit at its place in its group). Merely regrouping the
   display changes no key.
-- **Pressing a row** (not its buttons) opens it in place, one at a time, and pressing again closes it. An open
-  item shows Priority (Low / Normal / High direct, no link press), Crafters (the crew marks with words), the
-  grade, the recipe label, what is set aside and lent to a hunt, the state in words (or the full reason) and Skip where it applies, and for a spare order the line *Extra kit, up to the chief's goal.* An
-  open kit shows its parts as whole rows shifted right by `ROW_PART_INDENT` (caret, dot, icon and name; the
-  indent comes out of the name column so every later column keeps its x) with a thin guide line down their left.
-  A part shows `0 of 3` as plain text with no stepper, no caret and nothing to open (the server refuses a count
-  on a part); its state is on its dot's and its name's hover.
+- **Pressing a row** (not its buttons) opens it in place, one at a time, and pressing again closes it. An open item
+  shows two blocks with a `section_rule` between. **How it stands:** one line per `status_lines` entry, a
+  `ProductionWidgets.state_dot` in its own column and the words in normal ink beside it (danger red, neutral amber,
+  working green, queued the hollow ring; a shortage on a worked order is amber here while its closed dot stays
+  green), then Skip on its own line where it applies. The lines come from the
+  order's `blocked_reasons` (a reason an entry; `blocked_reason` is the same joined with ` · ` for one-line surfaces) and
+  one line per `short_to_finish` material they do not already name (`ProductionOrderRow.reasons_of`). The block's edge
+  is drawn in the group's indent (`OPEN_BLOCK_REACH`), clear of the grip. **Settings:** two columns, a fixed caption column and every
+  value on one left edge: Priority (buttons as wide as their words), Crafters (words, then the crew marks, which are
+  absent with nobody and no seat), and only when present Recipe, Grade, Set aside, Lent and Extra kit (a spare
+  order). An open kit shows its status lines (the working time, the stopped part), then its parts as whole rows
+  shifted right by `ROW_PART_INDENT` (caret, dot, icon and name; the indent comes out of the name column so every
+  later column keeps its x) with a thin guide line down their left. A part shows `0 of 3` as plain text with no
+  stepper, no caret and nothing to open (the server refuses a count on a part); its state is on its dot's and its
+  name's hover.
 - **The open row and what it reveals sit in ONE block** (`ProductionOrderRow.block`): a lighter wash, a coloured
   left edge drawn over the row's gutter (it takes no layout room), and a little space above and below. The caret
   is drawn at `ROW_CARET_FONT_SIZE` and turns down; the open row's name is emboldened.
