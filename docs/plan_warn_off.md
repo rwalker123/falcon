@@ -22,6 +22,11 @@ use it are `docs/plan_borders.md`'s ("Enforcement", "Pay to stay").
 - **You must see them there.** The demander's map has the tile in sight now, and the other people
   has staffed hands or an improvement on it. The refusal never says more than *you see nobody of
   theirs working there*.
+- **Only a people with a tribe may talk about a place.** A demand and an unasked pay-to-stay offer need
+  the sender's people to hold a tribe (a city counts as one), and to work the
+  source too: "your people don't work there". A people with no tribe cannot say a word about a place;
+  it can still **answer** a demand in full (leave, pay to stay, refuse, counter a stay offer), and it
+  can fight for a place it works (section 3).
 - **One open demand per source** between two peoples. No demand is made of one's own people.
 - **It travels as a treaty proposal does**: over a standing link the turn it is made, else with an
   envoy.
@@ -56,7 +61,10 @@ source. A promise ends when the source is gone, when either people is, or when t
 - **Soldiers are sent at the source**: a unit, or a band's war party.
 - **It needs a reason that stands**: a refused demand on that source, a broken promise to leave it,
   or the two peoples already being hostile. A crew under a contract may also be scattered; that is
-  the breach above.
+  the breach above. **A people with no tribe has a fourth reason, asked last: it works the source
+  too.** It cannot ask, so it fights for the place it shares. A tribe with no refusal, hostility or
+  contract is still refused. A tribeless people that does not work the place reads "your people
+  don't work there". The scatter makes the two peoples hostile as any other does.
 - **On arrival every crew of that people there runs home.** Nobody is hurt and no battle opens. The
   turn's take is lost, the rows end and the declared build is dropped. What is built stays standing.
 - **Soldiers hold the source** until they are recalled or run out of food. While they stand there
@@ -120,6 +128,10 @@ Levers in `ai_profiles.json` (`dealings`). Strength is read as `War` reads it (`
 - **Answering a pay-to-stay offer.** Accept when the goods' worth to it, times its trade factor, is
   at least `stay_price_share` of the source's sustained food over the turns (a source with no food
   reading prices at nothing). A counter to its own offer is accepted when its surplus covers it.
+- **No tribe, no demand.** A rival with none of its bands in a tribe skips the demand and scatters a
+  wanted source it works at once, under every other condition the scatter has (will raid, a weaker
+  target, not a friend, no contract, the rest between); its reason says it has no tribe. A rival with
+  a tribe asks first.
 - **Making a demand.** Only a people that `will_raid`, so it never threatens what it would not do, with
   no war goal and no demand of its own out. On a source another people works and a band of its own
   works, giving at least `demand_want_share` (**0.25**) of that band's food, where the people is a

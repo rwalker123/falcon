@@ -435,6 +435,45 @@ fn a_foreign_working_in_sight_is_published_with_its_band_only_when_that_band_is_
     assert!(workings(&mut rig.app, RIVAL).is_empty());
 }
 
+/// `oursToo` per working row: whether the VIEWER's people works or owns that source too.
+fn ours_too(app: &mut App, viewer: FactionId) -> Vec<(u32, bool)> {
+    with_section(app, viewer, |section| {
+        section
+            .foreignWorkings()
+            .map(|rows| {
+                rows.iter()
+                    .map(|row| (row.faction(), row.oursToo()))
+                    .collect()
+            })
+            .unwrap_or_default()
+    })
+}
+
+#[test]
+fn a_foreign_working_says_whether_the_viewers_people_works_it_too() {
+    let mut rig = rig();
+    rig.app.world.resource_mut::<SimulationConfig>().fog_enabled = false;
+    rival_works(&mut rig, SOURCE_TILE);
+    assert_eq!(
+        ours_too(&mut rig.app, PLAYER),
+        vec![(RIVAL.0, false)],
+        "the viewer does not work it"
+    );
+    let mut allocation = rig.app.world.get_mut::<LaborAllocation>(rig.home).unwrap();
+    allocation.assignments = vec![row(forage(SOURCE_TILE), CREW)];
+    assert_eq!(
+        ours_too(&mut rig.app, PLAYER),
+        vec![(RIVAL.0, true)],
+        "the viewer's own crew is on it too"
+    );
+    assert!(
+        ours_too(&mut rig.app, RIVAL)
+            .iter()
+            .all(|(faction, _)| *faction != RIVAL.0),
+        "a people's own work is never a foreign row for it"
+    );
+}
+
 #[test]
 fn a_working_out_of_sight_is_absent_and_a_hidden_bands_id_is_zero() {
     let mut rig = rig();

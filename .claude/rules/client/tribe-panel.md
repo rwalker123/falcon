@@ -100,6 +100,17 @@ guard's one Squad, so its soldier stepper is in front of the player). No guard u
   in the camp (the cohort's `stationed_soldiers`, whatever their home band), and when none stand there but a unit walks to
   it, amber `<unit> on the way · N turns` replaces `no soldiers`. Stationing itself is done only in the order of battle.
 
+## The Peoples tab (#844)
+
+The tribe and city pages declare a third zone, `ZONE_PEOPLES` (not narrow-only: a tab after Work on a side
+dock, a third column of `ZONE_PARTY_WIDTH` on a wide dock). `BandPanelController.build_group_peoples_zone`
+fills it: what waits on our answer for every band of the people (`DealingsRoster.build_group_treaty_block`,
+the same rows as a band's), then `PeoplesDiplomacy` in `MODE_FULL`. It is about the whole people, so every
+tribe's and city's page shows the same. The badge is the number waiting (hot), else nothing. A frame that
+moves its source (`_group_peoples_source_of`) re-renders the page from `refresh_connections`. The block is
+whole on a side dock and flow blocks on a wide one (`_mount_group_block`). Rationale for who may demand and
+where: `warn-off.md` -> "Who may warn off, and where".
+
 ## The `Band:` picker (tile card)
 
 `DrawerComposeController._build_band_picker(…, tribe)` takes a tribe context only from the two cards that start a shared

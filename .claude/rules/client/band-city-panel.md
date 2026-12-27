@@ -48,6 +48,13 @@ paths:
 | `ui/hud/RungLinkIcon.gd` | A supply link's rung as a glyph (path dotted, trail dashed, dirt road solid pigment, paved road double; open ground a faint dot) |
 | `ui/hud/hud_trade_vocab.gd` | `HudTradeVocab` — the crossing codes (direction / link / cause), the tab's thresholds, words and sizes |
 | `ui/PenStatus.gd` | Single source of truth for **"is this pen's herd starving?"** — `FULLY_FED` / `FED_EPSILON` + `fed_fraction(herd)` / `is_starving(fed)`, reading `HerdTelemetryState.penFedFraction` (`< 1` ⇒ the pen's own pasture plus the fodder carried in did not cover its demand, so the herd is SHRINKING every turn — it is never a bill the keeper failed to pay, human food not being animal feed). Plus `herd_is_starving(herd)` for a caller holding only the herd dict. The ONE test all three surfaces ask — the herd drawer's **`Fed:`** row (`DetailFormat.pen_feed_value`, which carries the mark, the fed share, the pasture/fodder split and the shortfall; the CORRAL row states the rung alone, see `herd-readouts.md`), the map's distress badge (`MapView._draw_herd`) and the turn orb's `starving_pen` producer — so they can never disagree about which pen is dying |
+## The band page's Peoples tab is read-only once there is a tribe
+
+`ConnectionsRoster` takes the diplomacy mode from the `diplomacy` bundle (`_peoples_diplomacy`):
+`MODE_READ_ONLY` with a tribe (no waiting answers, no strip, no places row), `MODE_NO_TRIBE` without (the
+band's own answers and the strip without `Propose a treaty`). The tab's hot badge counts waiting answers only
+while there is no tribe. The tribe and city pages own the rest (`tribe-panel.md` -> "The Peoples tab").
+
 ## One page, one scroll
 
 **The rule: all of a page's content is placed in order along the dock's long axis, and the whole page scrolls

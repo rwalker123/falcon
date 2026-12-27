@@ -169,7 +169,8 @@ pub(crate) fn goodwill_to_dict(section: fb::GoodwillSection<'_>) -> VarDictionar
 }
 
 /// `{treaties: [{other_faction, terms, formed_turn}], standing_links: [{viewer_band, other_band,
-/// other_faction}]}`. A standing link is the sim's published fact; the client never derives one.
+/// other_faction}], treaty_peoples: [faction]}`. A standing link is the sim's published fact; the client never derives
+/// one, and `treaty_peoples` (the peoples a treaty can be proposed to as far as tribes go) is the sim's list too.
 pub(crate) fn treaties_to_dict(section: fb::TreatySection<'_>) -> VarDictionary {
     let mut dict = VarDictionary::new();
     let mut treaties = VarArray::new();
@@ -192,8 +193,15 @@ pub(crate) fn treaties_to_dict(section: fb::TreatySection<'_>) -> VarDictionary 
             links.push(&row.to_variant());
         }
     }
+    let mut peoples = VarArray::new();
+    if let Some(list) = section.treatyPeoples() {
+        for faction in list {
+            peoples.push(&i64::from(faction).to_variant());
+        }
+    }
     let _ = dict.insert("treaties", &treaties);
     let _ = dict.insert("standing_links", &links);
+    let _ = dict.insert("treaty_peoples", &peoples);
     dict
 }
 
@@ -232,7 +240,10 @@ pub(crate) fn treaties_delta_dict(
     held: Option<VarDictionary>,
     section: fb::TreatySection<'_>,
 ) -> Option<VarDictionary> {
-    if section.treaties().is_none() && section.standingLinks().is_none() {
+    if section.treaties().is_none()
+        && section.standingLinks().is_none()
+        && section.treatyPeoples().is_none()
+    {
         return None;
     }
     let full = treaties_to_dict(section);
@@ -240,6 +251,7 @@ pub(crate) fn treaties_delta_dict(
     for (present, key) in [
         (section.treaties().is_some(), "treaties"),
         (section.standingLinks().is_some(), "standing_links"),
+        (section.treatyPeoples().is_some(), "treaty_peoples"),
     ] {
         if present || !dict.contains_key(key) {
             if let Some(value) = full.get(key) {
@@ -267,7 +279,7 @@ pub(crate) fn warn_source_to_dict(source: Option<fb::WarnSourceState<'_>>) -> Va
 /// The warn-off section (docs/plan_warn_off.md, #844): `{hostilities: [{other_faction, since_turn,
 /// last_attack_turn, started_by, war_leader}], refused_demands: [{demander, refuser, source, turn}],
 /// leave_promises: [{promiser, to, source, turn}], stay_contracts: [{id, payer, demander, source, goods,
-/// turns, state, ends_turn}], foreign_workings: [{source, x, y, faction, band}], held_sources: [{holder,
+/// turns, state, ends_turn}], foreign_workings: [{source, x, y, faction, band, ours_too}], held_sources: [{holder,
 /// against, source, unit, since_turn}], stay_default_turns}`. `band` is `0` when the working band's own row
 /// is not published to the viewer. Never hands, rungs, progress or yields.
 pub(crate) fn warn_off_to_dict(section: fb::WarnOffSection<'_>) -> VarDictionary {
@@ -331,6 +343,7 @@ pub(crate) fn warn_off_to_dict(section: fb::WarnOffSection<'_>) -> VarDictionary
             let _ = d.insert("y", i64::from(row.y()));
             let _ = d.insert("faction", i64::from(row.faction()));
             let _ = d.insert("band", row.band() as i64);
+            let _ = d.insert("ours_too", row.oursToo());
             workings.push(&d.to_variant());
         }
     }

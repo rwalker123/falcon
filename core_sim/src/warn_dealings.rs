@@ -49,6 +49,14 @@ use crate::warn_off::{
 use crate::word::PeoplesWord;
 use crate::LocalStore;
 
+/// What a people with no tribe reads when it tries to tell another people to leave.
+pub const NO_TRIBE_TO_DEMAND: &str = "only a tribe can tell another people to leave";
+
+/// What a people with no tribe reads when it offers to pay to stay unasked.
+pub const NO_TRIBE_TO_OFFER_STAY: &str = "only a tribe can offer to pay to stay";
+
+pub use crate::warn_soldiers::NOT_WORKED_BY_YOU;
+
 /// The one refusal for a demand whose source the demander cannot see the other people working. It
 /// never says whether the source is out of sight, unworked, or worked by someone else.
 pub const NOBODY_THERE: &str = "you see nobody of theirs working there";
@@ -516,6 +524,14 @@ pub fn check_demand(
         ));
     }
     check_not_hostile(world, demander, receiver, verb)?;
+    // Only a tribe can talk about it, and only about a place its own people works too. Both come
+    // before the sight check so nothing leaks about a place the demander cannot see.
+    if !crate::tribe::has_tribe(world, demander) {
+        return Err(format!("{verb}: {NO_TRIBE_TO_DEMAND}."));
+    }
+    if !works_source(world, demander, source) {
+        return Err(format!("{verb}: {NOT_WORKED_BY_YOU}."));
+    }
     if !(sees_source_now(world, demander, source) && works_source(world, receiver, source)) {
         return Err(format!("{verb}: {NOBODY_THERE}."));
     }
@@ -566,9 +582,12 @@ pub fn gate_stay_offer(
     let gate = check_destination(world, faction, home, destination_band, verb)?;
     check_not_own_people(faction, gate.destination_faction, verb)?;
     check_not_hostile(world, faction, gate.destination_faction, verb)?;
+    if !crate::tribe::has_tribe(world, faction) {
+        return Err(format!("{verb}: {NO_TRIBE_TO_OFFER_STAY}."));
+    }
     let goods = check_stay_terms(world, turns, pay, verb)?;
     if !works_source(world, faction, source) {
-        return Err(format!("{verb}: your people don't work there."));
+        return Err(format!("{verb}: {NOT_WORKED_BY_YOU}."));
     }
     held_by_band(world, home, &goods, verb)?;
     let terms = StayTerms {

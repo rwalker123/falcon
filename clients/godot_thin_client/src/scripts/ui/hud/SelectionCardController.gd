@@ -1384,3 +1384,9 @@ func select_roster_occupant(kind: String, id: Variant) -> void:
 	else:
 		_selection.select_herd(find_roster_herd(String(id)).duplicate(true))
 	emit_signal("subject_changed")
+
+## Make a player band the lit subject when the selected hex's roster does not list it (a sheet's sending band on another hex than
+## the one the map is showing): the drawer mounts a pending verb's sheet for the band it is selecting, and nothing else moves.
+func select_unlisted_band(band: Dictionary) -> void:
+	_selection.select_unit(band.duplicate(true))
+	emit_signal("subject_changed")

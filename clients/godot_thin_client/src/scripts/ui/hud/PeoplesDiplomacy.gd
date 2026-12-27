@@ -30,6 +30,14 @@ extends RefCounted
 ## `hospitality`; an hospitality TERM of a treaty in force wins over both (the server's own rule), and
 ## the hover says which of the three is speaking.
 
+## **WHO THE BLOCK IS DRAWN FOR.** `MODE_FULL` is the tribe or city page's: every line and the whole strip. `MODE_READ_ONLY` is a band
+## page of a people with a tribe: the name, goodwill, words, the hostile line and a treaty line only where one is in force. A band
+## page of a people with NO tribe is `MODE_NO_TRIBE`: the same, and the strip without `Propose a treaty`, since it has no other page
+## to press it on: `Offer peace…` under a hostile people, `End treaty` where one still stands from when it had a tribe, and `Welcome`.
+const MODE_FULL := "full"
+const MODE_READ_ONLY := "read_only"
+const MODE_NO_TRIBE := "no_tribe"
+
 ## The block's people, ascending: the model's known peoples plus the policy's overrides and the visible
 ## foreign bands.
 static func people(band_labor: HudBandLaborState, policy: Dictionary) -> Array[int]:
@@ -42,7 +50,7 @@ static func people(band_labor: HudBandLaborState, policy: Dictionary) -> Array[i
 
 ## What the block is built from, so a refresh that changes none of it touches nothing.
 static func signature(band_labor: HudBandLaborState, policy: Dictionary) -> Array:
-	return [band_labor.goodwill(), band_labor.treaties(), band_labor.warn_off().section(), band_labor.dealings(), band_labor.world_herds(),
+	return [band_labor.goodwill(), band_labor.treaties(), band_labor.connections(), band_labor.warn_off().section(), band_labor.dealings(), band_labor.world_herds(),
 		band_labor.current_player_bands(), policy.get("hospitality", true),
 		policy.get("hospitality_overrides", []), band_labor.foreign_factions(), band_labor.remembered_factions(),
 		band_labor.current_turn()]
@@ -67,7 +75,7 @@ static func hospitality_state(faction: int, band_labor: HudBandLaborState, polic
 ## The block, or `null` when there is nobody to list. `actions` maps `HudDealingsVocab.PEOPLE_ACTION_*` to
 ## a Callable: `propose(faction)`, `end_treaty(faction)`, `hospitality(faction, open)`.
 static func build_block(band_labor: HudBandLaborState, policy: Dictionary,
-		actions: Dictionary) -> VBoxContainer:
+		actions: Dictionary, mode: String = MODE_FULL) -> VBoxContainer:
 	var ids := people(band_labor, policy)
 	if ids.is_empty():
 		return null
@@ -76,11 +84,11 @@ static func build_block(band_labor: HudBandLaborState, policy: Dictionary,
 	block.add_child(HudWidgets.alloc_section_label(HudDealingsVocab.PEOPLES_SECTION))
 	var cuts := band_labor.goodwill_cuts()
 	for faction in ids:
-		block.add_child(_build_row(faction, band_labor, policy, cuts, actions))
+		block.add_child(_build_row(faction, band_labor, policy, cuts, actions, mode))
 	return block
 
 static func _build_row(faction: int, band_labor: HudBandLaborState, policy: Dictionary, cuts: Dictionary,
-		actions: Dictionary) -> VBoxContainer:
+		actions: Dictionary, mode: String) -> VBoxContainer:
 	var people_name := FactionMark.faction_name(faction)
 	var treaty := band_labor.treaty_with(faction)
 	var row := VBoxContainer.new()
@@ -112,24 +120,31 @@ static func _build_row(faction: int, band_labor: HudBandLaborState, policy: Dict
 	var hostility := warn.hostility_with(faction)
 	if not hostility.is_empty():
 		row.add_child(_hostile_line(hostility))
-	var places := _places_row(faction, band_labor, actions)
-	if places != null:
-		row.add_child(places)
+	if mode == MODE_FULL:
+		var places := _places_row(faction, band_labor, actions)
+		if places != null:
+			row.add_child(places)
 
-	var terms_text := HudDealingsVocab.TREATY_NONE
-	var terms_tip := HudDealingsVocab.TREATY_NONE
-	var terms_ink := HudStyle.INK_FAINT
-	if not treaty.is_empty():
-		terms_text = HudDealingsVocab.terms_text(Dictionary(treaty.get("terms", {})))
-		terms_tip = "\n".join(PackedStringArray([terms_text,
-			HudDealingsVocab.TREATY_SINCE_FORMAT % int(treaty.get("formed_turn", 0))]))
-		terms_ink = HudStyle.INK_DIM
-	var second := _line_label(terms_text, terms_ink, HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
-	HudWidgets.set_label_tooltip(second, terms_tip)
-	row.add_child(second)
-	row.add_child(_build_strip(faction, not treaty.is_empty(),
-		hospitality_state(faction, band_labor, policy), actions, not hostility.is_empty()))
+	if mode == MODE_FULL or not treaty.is_empty():
+		row.add_child(_treaty_line(treaty))
+	if mode != MODE_READ_ONLY:
+		row.add_child(_build_strip(faction, band_labor, not treaty.is_empty(),
+			hospitality_state(faction, band_labor, policy), actions, not hostility.is_empty(), mode))
 	return row
+
+## The treaty in force in words, its first turn on the hover, or `No treaty`.
+static func _treaty_line(treaty: Dictionary) -> Label:
+	var text := HudDealingsVocab.TREATY_NONE
+	var tip := HudDealingsVocab.TREATY_NONE
+	var ink := HudStyle.INK_FAINT
+	if not treaty.is_empty():
+		text = HudDealingsVocab.terms_text(Dictionary(treaty.get("terms", {})))
+		tip = "\n".join(PackedStringArray([text,
+			HudDealingsVocab.TREATY_SINCE_FORMAT % int(treaty.get("formed_turn", 0))]))
+		ink = HudStyle.INK_DIM
+	var line := _line_label(text, ink, HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
+	HudWidgets.set_label_tooltip(line, tip)
+	return line
 
 ## One regard cell (`They: friendly`), or `null` where the sim published no row or no cuts. The hover
 ## gives the whole sentence and the reasons; the word itself is the only thing on the row.
@@ -211,8 +226,8 @@ static func _word_ink(word: String) -> Color:
 
 ## `Propose a treaty · End treaty · Welcome`. End treaty exists only where a treaty is in force;
 ## each link is greyed (never hidden) where its Callable is missing.
-static func _build_strip(faction: int, has_treaty: bool, hospitality: Dictionary,
-		actions: Dictionary, hostile: bool = false) -> HBoxContainer:
+static func _build_strip(faction: int, band_labor: HudBandLaborState, has_treaty: bool, hospitality: Dictionary,
+		actions: Dictionary, hostile: bool, mode: String) -> HBoxContainer:
 	var strip := HBoxContainer.new()
 	strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	strip.add_theme_constant_override("separation", HudWorkVocab.ZONE_HEAD_SEPARATION)
@@ -227,6 +242,12 @@ static func _build_strip(faction: int, has_treaty: bool, hospitality: Dictionary
 	if has_treaty:
 		entries.append({"id": HudDealingsVocab.PEOPLE_ACTION_END, "text": HudDealingsVocab.TREATY_END_LABEL,
 			"tip": HudDealingsVocab.TREATY_END_TOOLTIP, "ink": HudStyle.DANGER, "args": [faction]})
+	if not hostile and not band_labor.can_treat_with(faction):
+		# Greyed, never hidden, and the hover says the true reason: the sim's list leaves a people out for either.
+		entries[0]["reason"] = HudDealingsVocab.TREATY_NO_TOUCH_REASON if not band_labor.in_touch_with(faction) \
+			else HudDealingsVocab.TREATY_NO_TRIBE_REASON
+	if mode == MODE_NO_TRIBE and not hostile:
+		entries.remove_at(0)
 	var open := bool(hospitality["open"])
 	var source := String(hospitality["source"])
 	entries.append({"id": HudDealingsVocab.PEOPLE_ACTION_HOSPITALITY,
@@ -239,9 +260,10 @@ static func _build_strip(faction: int, has_treaty: bool, hospitality: Dictionary
 			func() -> void:
 				if callback.is_valid():
 					callback.callv(args))
-		link.tooltip_text = String(entry["tip"])
+		var reason := String(entry.get("reason", ""))
+		link.tooltip_text = reason if reason != "" else String(entry["tip"])
 		link.set_meta(HudDealingsVocab.PEOPLE_ACTION_META, String(entry["id"]))
-		link.disabled = not callback.is_valid()
+		link.disabled = not callback.is_valid() or reason != ""
 		strip.add_child(link)
 	return strip
 

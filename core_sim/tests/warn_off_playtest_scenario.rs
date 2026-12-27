@@ -33,6 +33,11 @@ const PLAYER: u32 = 0;
 const WEAK: u32 = 1;
 const RAIDER: u32 = 2;
 const PLAYER_BANDS: usize = 3;
+/// Snowreach's camps: the raiders' own and the small one beside it that makes it a tribe.
+const RAIDER_BANDS: usize = 3;
+/// Turns the two tribes are watched to still stand after the load (a scenario tribe that is not
+/// kept by the game's own closeness rule dissolves on the first turn).
+const TRIBES_HOLD_TURNS: u32 = 3;
 /// The corrals the file holds: an aurochs and a boar pen for each of the player's three bands.
 const PEN_COUNT: usize = 6;
 /// The turns whose published frame is checked for the economy and the guard.
@@ -333,6 +338,54 @@ fn the_player_opens_a_working_economy_with_its_guard_standing() {
             }
         }
     }
+}
+
+/// **Each step of the note starts from a place the new rules allow** (#844): the player's tribe asks
+/// about farms Duskmere works too; Snowreach has a tribe and works the patch it asks about;
+/// Rookhollow is a lone band that can only answer. Read off the loaded world, not the wire.
+#[test]
+fn each_steps_precondition_holds_on_load() {
+    use core_sim::{works_source, FactionId, SourceRef};
+    let mut app = load_world(FILE);
+    let has_tribe =
+        |app: &bevy::app::App, faction: u32| core_sim::has_tribe(&app.world, FactionId(faction));
+    assert!(has_tribe(&app, PLAYER), "the player's people has its tribe");
+    assert!(has_tribe(&app, RAIDER), "Snowreach has a tribe");
+    assert!(
+        !has_tribe(&app, WEAK),
+        "Rookhollow is a lone band: it can only answer"
+    );
+    let source = |at: (u32, u32)| SourceRef::tile(bevy::math::UVec2::new(at.0, at.1));
+    for farm in [MAJOR_FARM, MINOR_FARM] {
+        assert!(
+            works_source(&mut app.world, FactionId(PLAYER), &source(farm)),
+            "Duskmere works {farm:?} too"
+        );
+        assert!(
+            works_source(&mut app.world, FactionId(WEAK), &source(farm)),
+            "Rookhollow works {farm:?}"
+        );
+    }
+    assert!(
+        works_source(&mut app.world, FactionId(RAIDER), &source(SHARED_PATCH)),
+        "Snowreach works the patch it asks about"
+    );
+    assert!(
+        works_source(&mut app.world, FactionId(PLAYER), &source(SHARED_PATCH)),
+        "Millstone works the patch Snowreach asks about"
+    );
+    for _ in 0..TRIBES_HOLD_TURNS {
+        run_turn(&mut app);
+    }
+    assert!(has_tribe(&app, PLAYER), "the player's tribe holds");
+    assert!(has_tribe(&app, RAIDER), "Snowreach's tribe holds");
+    let frame = published(&mut app);
+    let faults = economy_faults(&frame, RAIDER, RAIDER_BANDS);
+    assert!(
+        faults.is_empty(),
+        "Snowreach's camps:\n{}",
+        faults.join("\n")
+    );
 }
 
 #[test]

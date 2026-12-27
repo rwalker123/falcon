@@ -248,6 +248,13 @@ accept, refuse or counter with different terms. Accepted, the treaty is in force
 both peoples, since the proposer agreed by sending. The envoy walks the answer home, and the proposer
 learns of it on return. A road-carried answer lands at once.
 
+**Only a tribe makes a treaty.** Both peoples must hold a tribe (a city counts as one) for a
+proposal by road or by envoy: "only a tribe can make a treaty" for the proposer's own people, "their
+people have no tribe to make a treaty with" for the other. Answering, countering and ending a treaty
+are unchanged, and a treaty already in force stays in force when a people loses its last tribe. The
+frame lists, in `TreatySection.treatyPeoples`, every people with a tribe that has a resident band one
+of the viewer's bands holds a live tie with.
+
 **Amending a treaty is a new proposal.** Accepted, it replaces the old terms. Dropping a term by
 amendment both sides accepted is not a breach.
 

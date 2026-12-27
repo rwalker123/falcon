@@ -184,6 +184,50 @@ static func build_treaty_block(band_id: int, band_labor: HudBandLaborState,
 	_fill_rows(rows, rows_data, band_labor, band_id, actions)
 	return block
 
+## **WHAT WAITS ON A WHOLE PEOPLE** (the tribe and city pages' Peoples tab): every band's treaty rows, once each, answers owed
+## first. Each entry is `{dealing, band_id}`, the band being the one whose seat the row reads from.
+static func group_treaty_rows(band_ids: Array, band_labor: HudBandLaborState) -> Array:
+	var incoming: Array = []
+	var outgoing: Array = []
+	var seen: Dictionary = {}
+	for band_id in band_ids:
+		for dealing_variant in ordered(treaty_rows(int(band_id), band_labor), int(band_id)):
+			var dealing: Dictionary = dealing_variant
+			var id := int(dealing.get("id", 0))
+			if seen.has(id):
+				continue
+			seen[id] = true
+			var entry := {"dealing": dealing, "band_id": int(band_id)}
+			if direction_of(dealing, int(band_id)) == DIRECTION_INCOMING:
+				incoming.append(entry)
+			else:
+				outgoing.append(entry)
+	incoming.append_array(outgoing)
+	return incoming
+
+## How many of those wait on OUR answer: the Peoples tab's badge (hot).
+static func group_awaiting_count(band_ids: Array, band_labor: HudBandLaborState) -> int:
+	var count := 0
+	for entry in group_treaty_rows(band_ids, band_labor):
+		if direction_of(entry["dealing"], int(entry["band_id"])) == DIRECTION_INCOMING:
+			count += 1
+	return count
+
+## The block for those rows, `null` where none waits.
+static func build_group_treaty_block(band_ids: Array, band_labor: HudBandLaborState,
+		actions: Dictionary = {}) -> VBoxContainer:
+	var entries := group_treaty_rows(band_ids, band_labor)
+	if entries.is_empty():
+		return null
+	var block := HudWidgets.make_zone_block()
+	block.name = HudDealingsVocab.TREATY_BLOCK_NAME
+	block.add_child(_build_head(entries.size()))
+	var rows := _make_rows_box()
+	block.add_child(rows)
+	for entry in entries:
+		rows.add_child(_build_row(entry["dealing"], band_labor, int(entry["band_id"]), actions))
+	return block
+
 # ---- ON THE ROAD -------------------------------------------------------------------------------------
 
 ## This band's trade parties that no dealing row stands for (`HudBandLaborState.band_road_parties`).

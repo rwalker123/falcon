@@ -42,6 +42,28 @@ use crate::{
 /// How many bands make "several": the definition of a tribe, not a tuning lever.
 pub const MIN_TRIBE_BANDS: usize = 2;
 
+/// **Does this people have a tribe, or a city?** The one predicate everything asks before a people may
+/// talk about a place or make a treaty (#844). A city counts on its own, because a lone chiefed band
+/// can found one with no tribe behind it (`City::tribe` is `None`).
+pub fn has_tribe(world: &World, faction: FactionId) -> bool {
+    has_tribe_or_city(
+        world.get_resource::<TribeRegistry>(),
+        world.get_resource::<CityRegistry>(),
+        faction,
+    )
+}
+
+/// [`has_tribe`] over the two registries, for a system that holds them as resources. An absent
+/// registry holds nothing.
+pub(crate) fn has_tribe_or_city(
+    tribes: Option<&TribeRegistry>,
+    cities: Option<&CityRegistry>,
+    faction: FactionId,
+) -> bool {
+    tribes.is_some_and(|registry| registry.has_tribe(faction))
+        || cities.is_some_and(|registry| registry.iter().any(|city| city.faction == faction))
+}
+
 /// The full width of a culture trait axis (`-span..=span`): the denominator that turns the one
 /// culture-distance metric ([`max_axis_gap`]) into a likeness in `[0, 1]`.
 const CULTURE_AXIS_RANGE: f32 = 2.0 * CULTURE_TRAIT_SPAN;
@@ -297,6 +319,12 @@ impl TribeRegistry {
 
     pub fn is_empty(&self) -> bool {
         self.tribes.is_empty()
+    }
+
+    /// Whether the registry holds a tribe of that people's. Cities are not asked here: a gate asks
+    /// [`has_tribe`], which counts them.
+    pub fn has_tribe(&self, faction: FactionId) -> bool {
+        self.tribes.values().any(|tribe| tribe.faction == faction)
     }
 
     /// The tribe `band` belongs to, if any.

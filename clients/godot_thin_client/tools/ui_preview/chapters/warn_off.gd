@@ -22,6 +22,8 @@ const TURN := 60
 ## Where the order of battle's detail column is parked for its frame: clear of both docks, on the HUD layer so it draws.
 const COLUMN_POSITION := Vector2(700, 150)
 const COLUMN_SIZE := Vector2(380, 0)
+const OUR_TRIBE := 7
+const OUR_TRIBE_NAME := "Ashfell"
 const THEIRS := 1
 const THEIR_NAME := "Brackfolk"
 const THEIR_BAND := 4410
@@ -37,12 +39,14 @@ const HERD_SPECIES := "Red deer"
 const CONTRACT_ENDS := 64
 const STAY_TURNS := 5
 const DEMAND_ID := 701
+const PROPOSAL_ID := 704
 const STAY_OFFER_ID := 702
 const PEACE_ID := 703
 const SINCE_TURN := 41
 
 var h
 var _commands: Array = []
+var _has_tribe := true
 var _views: Array = []
 
 const THEIRS_TWO := 2
@@ -123,7 +127,7 @@ func run(harness) -> void:
 	FactionNames.update([{"faction": 0, "name": "Ashfolk"}, {"faction": THEIRS, "name": THEIR_NAME},
 		{"faction": THEIRS_TWO, "name": THEIR_TWO_NAME}])
 	h._hud.update_overlay(TURN, {})
-	var band := BandFx.band_fixture()
+	var band := _fx_band()
 	band["carry_per_worker"] = CARRY_PER_WORKER
 	band[HudBattleVocab.MILITIA_KEY] = MILITIA
 	band[HudBattleVocab.WAR_PARTY_MAX_KEY] = WAR_PARTY_MAX
@@ -141,6 +145,7 @@ func run(harness) -> void:
 	await _peoples_states(panel, band)
 	await _holding_states()
 	await _send_states(band)
+	await _voice_states(panel, band)
 	await _pay_cap_states(band)
 	await _narrow_stage(band)
 	await _real_scale_states()
@@ -169,8 +174,17 @@ func _source() -> Dictionary:
 	return {"kind": 1, "x": SOURCE_X, "y": SOURCE_Y, "herd_id": ""}
 
 
-func _working(source: Dictionary, x: int, y: int, faction: int, their_band: int) -> Dictionary:
-	return {"source": source, "x": x, "y": y, "faction": faction, "band": their_band}
+## Our band: in a tribe unless a check turns `_has_tribe` off, because who may demand and offer to pay turns on it.
+func _fx_band() -> Dictionary:
+	var band := BandFx.band_fixture()
+	if _has_tribe:
+		band[HudTribeVocab.KEY_TRIBE_ID] = OUR_TRIBE
+		band[HudTribeVocab.KEY_TRIBE_NAME] = OUR_TRIBE_NAME
+	return band
+
+
+func _working(source: Dictionary, x: int, y: int, faction: int, their_band: int, ours_too: bool = true) -> Dictionary:
+	return {"source": source, "x": x, "y": y, "faction": faction, "band": their_band, "ours_too": ours_too}
 
 
 func _section(extra: Dictionary = {}) -> Dictionary:
@@ -183,7 +197,7 @@ func _section(extra: Dictionary = {}) -> Dictionary:
 
 func _incoming(id: int, kind: String, extra: Dictionary) -> Dictionary:
 	var dealing := {"id": id, "kind": kind, "sender_faction": THEIRS, "sender_band": THEIR_BAND,
-		"receiver_faction": 0, "receiver_band": int(BandFx.band_fixture()["band_id"]), "source": _source(),
+		"receiver_faction": 0, "receiver_band": int(_fx_band()["band_id"]), "source": _source(),
 		"stay_turns": 0, "payer_faction": 0, "demander_faction": 0, "pay_goods": {}, "answers_demand": false,
 		"turns_left": 3, "goods_sent": {}, "goods_asked": {}, "treaty": {}, "terms": "", "carrier": "",
 		"party_band": 0, "party_workers": 0, "shipper_band": 0}
@@ -192,7 +206,7 @@ func _incoming(id: int, kind: String, extra: Dictionary) -> Dictionary:
 
 
 func _outgoing(id: int, kind: String) -> Dictionary:
-	var band := BandFx.band_fixture()
+	var band := _fx_band()
 	return {"id": id, "kind": kind, "sender_faction": 0, "sender_band": int(band["band_id"]),
 		"receiver_faction": THEIRS, "receiver_band": THEIR_BAND, "source": _source(), "stay_turns": 0,
 		"payer_faction": 0, "demander_faction": 0, "pay_goods": {}, "answers_demand": false, "turns_left": 2,
@@ -431,7 +445,7 @@ func _place_kinds(band: Dictionary) -> void:
 
 ## A band of theirs the roster carries a name for.
 func _named_foreign_band() -> Dictionary:
-	var their := BandFx.band_fixture()
+	var their := _fx_band()
 	their.merge({"name": FOREIGN_NAME, "faction": THEIRS, "band_id": THEIR_BAND, "entity": 9300}, true)
 	return their
 
@@ -636,6 +650,7 @@ func _two_on_one_hex_and_out_of_sight(band: Dictionary) -> void:
 func _entry_points(panel: BandCityPanel, band: Dictionary) -> void:
 	h._hud.update_band_alerts([band])
 	h._hud.show_unit_selection(band)
+	h._hud._bandpanel.render_tribe(OUR_TRIBE)
 	panel.set_active_tab(BandCityPanel.ZONE_PEOPLES)
 	var demand := _incoming(DEMAND_ID, "demand", {"payer_faction": 0, "demander_faction": THEIRS})
 	var offer := _incoming(STAY_OFFER_ID, "stay_offer", {"stay_turns": STAY_TURNS, "payer_faction": THEIRS,
@@ -788,6 +803,7 @@ func _peoples_states(panel: BandCityPanel, band: Dictionary) -> void:
 		"stay_contracts": [{"id": 5, "payer": 0, "demander": THEIRS, "source": _source(), "goods": {"food": 6.0, "materials": []},
 			"turns": STAY_TURNS, "state": "running", "ends_turn": CONTRACT_ENDS}]}))
 	h._hud.show_unit_selection(band)
+	h._hud._bandpanel.render_tribe(OUR_TRIBE)
 	await h._settle()
 	h._assert_hud("peoples: the hostile line reads since-turn and who attacked first",
 		_has_text(panel, HudWarnVocab.HOSTILE_FORMAT % [SINCE_TURN, HudWarnVocab.HOSTILE_WHO_THEM]))
@@ -827,7 +843,12 @@ func _peoples_states(panel: BandCityPanel, band: Dictionary) -> void:
 
 # ---- Send soldiers… ----------------------------------------------------------------------------------------------------------
 
-func _send_states(band: Dictionary) -> void:
+func _send_states(tribal_band: Dictionary) -> void:
+	# A people with no tribe sends soldiers from the war party form; a tribe's squads march from the order of battle.
+	_has_tribe = false
+	var band := tribal_band.duplicate(true)
+	band.erase(HudTribeVocab.KEY_TRIBE_ID)
+	band.erase(HudTribeVocab.KEY_TRIBE_NAME)
 	h._hud.update_army([])
 	h._hud.update_band_alerts([band])
 	h._hud.update_dealings([])
@@ -886,6 +907,228 @@ func _send_states(band: Dictionary) -> void:
 	h._hud._bandpanel.war_party_requested.disconnect(relay)
 	h._hud.warn_places().close()
 	h._hud.update_warn_off(_section())
+	_has_tribe = true
+	h._hud.update_band_alerts([tribal_band])
+
+
+# ---- who may warn off, and where ----------------------------------------------------------------------------------------------
+
+## A tribe's people may demand and offer to pay, at a place its own people work too; a people with no tribe may only send soldiers
+## at a place it works too. A demand or offer made TO us is always answered in full. Both sides of every rule, on the panel, on a
+## band's Peoples tab and on the tribe's page.
+func _voice_states(panel: BandCityPanel, tribal_band: Dictionary) -> void:
+	var plain := tribal_band.duplicate(true)
+	plain.erase(HudTribeVocab.KEY_TRIBE_ID)
+	plain.erase(HudTribeVocab.KEY_TRIBE_NAME)
+	var theirs_only := _section({"foreign_workings": [_working(_source(), SOURCE_X, SOURCE_Y, THEIRS, THEIR_BAND, false)]})
+	var hostile := {"hostilities": [{"other_faction": THEIRS, "since_turn": SINCE_TURN, "last_attack_turn": TURN - 2,
+		"started_by": THEIRS, "war_leader": "Orrin"}]}
+	var refused := {"refused_demands": [{"demander": 0, "refuser": THEIRS, "source": _source(), "turn": TURN - 1}]}
+	h._hud.update_dealings([])
+	h._hud.update_army([])
+
+	# ---- the panel: a tribe, at a place we work too ----
+	_has_tribe = true
+	var worked := tribal_band.duplicate(true)
+	worked["labor_assignments"] = [{"kind": "forage", "target_x": SOURCE_X, "target_y": SOURCE_Y, "workers": 3}]
+	h._hud.update_band_alerts([worked])
+	h._hud.update_warn_off(_section())
+	await _open(THEIRS, _source())
+	h._assert_hud("voice tribe: the form stands open, Tell to leave and Pay to stay on its switch",
+		_node("WarnSwitch") != null and _send_button() != null and _action_ids().is_empty())
+	h._assert_hud("voice tribe: the place says it is one we work too", bool(h._hud.warn_places()._picked_place(h._hud.warn_places()._places()).get("ours_too", false)))
+
+	# ---- the panel: no tribe, at a place we work too -> Send soldiers… only ----
+	_has_tribe = false
+	h._hud.update_band_alerts([plain])
+	h._hud.update_warn_off(_section())
+	await _open(THEIRS, _source())
+	var soldiers := _action("soldiers")
+	h._assert_hud("voice no tribe: Send soldiers… only, no form and no switch",
+		_action_ids() == ["soldiers"] and _send_button() == null and _node("WarnSwitch") == null)
+	h._assert_hud("voice no tribe: its hover says it makes the two peoples enemies (got '%s')" % (soldiers.tooltip_text if soldiers != null else ""),
+		soldiers != null and soldiers.tooltip_text == HudWarnVocab.TIP_SEND_SOLDIERS_FIRST and soldiers.tooltip_text.contains("enemies"))
+	await h._save("warn_places_no_tribe")
+	var wire: Array = []
+	var relay := func(payload: Dictionary) -> void: wire.append(payload)
+	h._hud._bandpanel.war_party_requested.connect(relay)
+	if soldiers != null:
+		soldiers.pressed.emit()
+		await h._settle()
+		h._assert_hud("voice no tribe: Send soldiers… opens the war party form with no question first",
+			h._hud.find_child(MilitiaCard.WAR_PARTY_POPOVER_NAME, true, false) != null and _open_dialog(h._hud) == null)
+		var popover: Node = h._hud.find_child(MilitiaCard.WAR_PARTY_POPOVER_NAME, true, false)
+		if popover != null:
+			popover.get_parent().remove_child(popover)
+			popover.queue_free()
+		await h._settle()
+	h._hud._bandpanel.war_party_requested.disconnect(relay)
+
+	# ---- the panel: a place only they work, nothing else standing -> no buttons, one dim line (both sides of the tribe) ----
+	for has_tribe in [true, false]:
+		_has_tribe = has_tribe
+		h._hud.update_band_alerts([tribal_band if has_tribe else plain])
+		h._hud.update_warn_off(theirs_only)
+		await _open(THEIRS, _source())
+		var side := "tribe" if has_tribe else "no tribe"
+		h._assert_hud("voice not ours (%s): no buttons, no form" % side,
+			_action_ids().is_empty() and _send_button() == null and _node("WarnSwitch") == null)
+		h._assert_hud("voice not ours (%s): one dim line, '%s'" % [side, HudWarnVocab.NOT_WORKED_HERE],
+			_label("WarnDim") == HudWarnVocab.NOT_WORKED_HERE)
+		h._assert_hud("voice not ours (%s): no coordinates" % side, _has_no_coordinates())
+		if has_tribe:
+			await h._save("warn_places_not_ours")
+	# The wire says whose place it is: a crew of ours on the hex does not make it ours when `ours_too` is false.
+	var crewed := tribal_band.duplicate(true)
+	crewed["labor_assignments"] = [{"kind": "forage", "target_x": SOURCE_X, "target_y": SOURCE_Y, "workers": 3}]
+	_has_tribe = true
+	h._hud.update_band_alerts([crewed])
+	await _open(THEIRS, _source())
+	h._assert_hud("voice not ours: a band's own assignment never overrides the wire's `ours_too`", _label("WarnDim") == HudWarnVocab.NOT_WORKED_HERE)
+
+	# ---- everything that already stands keeps its actions, tribe or none ----
+	for has_tribe in [true, false]:
+		_has_tribe = has_tribe
+		var us := tribal_band if has_tribe else plain
+		var side := "tribe" if has_tribe else "no tribe"
+		h._hud.update_band_alerts([us])
+		h._hud.update_warn_off(_section(refused))
+		h._hud.update_dealings([])
+		theirs_only["refused_demands"] = refused["refused_demands"]
+		h._hud.update_warn_off(theirs_only)
+		await _open(THEIRS, _source())
+		h._assert_hud("voice standing (%s): a refusal keeps Send soldiers… at a place only they work" % side, _action_ids() == ["soldiers"])
+		theirs_only["refused_demands"] = []
+		h._hud.update_warn_off(_section(hostile))
+		await _open(THEIRS, _source())
+		h._assert_hud("voice standing (%s): hostility keeps Send soldiers…" % side, _action_ids() == ["soldiers"])
+		var demand := _incoming(DEMAND_ID, "demand", {"payer_faction": 0, "demander_faction": THEIRS})
+		var offer := _incoming(STAY_OFFER_ID, "stay_offer", {"stay_turns": STAY_TURNS, "payer_faction": THEIRS,
+			"demander_faction": 0, "pay_goods": {"food": 6.0, "fodder": 0.0, "materials": []}})
+		h._hud.update_warn_off(theirs_only)
+		h._hud.update_dealings([demand])
+		await _open(THEIRS, _source())
+		h._assert_hud("voice answer (%s): a demand made to us is answered in full, at a place only they work (got %s)" % [side, str(_action_ids())],
+			_action_ids() == ["leave", "pay", "refuse"])
+		h._hud.update_dealings([offer])
+		await _open(THEIRS, _source())
+		h._assert_hud("voice answer (%s): so is an offer to pay (got %s)" % [side, str(_action_ids())],
+			_action_ids() == ["accept", "counter", "refuse"])
+		h._hud.update_dealings([])
+
+	# ---- a band's Peoples tab: read-only with a tribe, answers and Offer peace… without one ----
+	var demand_in := _incoming(DEMAND_ID, "demand", {"payer_faction": 0, "demander_faction": THEIRS})
+	var proposal := _incoming(PROPOSAL_ID, HudDealingsVocab.KIND_TREATY_PROPOSAL, {"treaty": {"road_rights": true,
+		"hospitality": false, "bundles": []}, "source": {"kind": 0, "x": 0, "y": 0, "herd_id": ""}})
+	h._hud.update_goodwill({"known": [], "own": [{"other_faction": THEIRS, "total": 0.0, "components": []}],
+		"cuts": {"wary_below": -0.2, "friendly_above": 0.2}})
+	h._hud.update_treaties({"treaties": [], "standing_links": [], "treaty_peoples": [THEIRS]})
+	h._hud.update_warn_off(_section(hostile))
+	h._hud.update_dealings([demand_in, proposal])
+	_has_tribe = true
+	h._hud.update_band_alerts([tribal_band])
+	h._hud.show_unit_selection(tribal_band)
+	panel.set_active_tab(BandCityPanel.ZONE_PEOPLES)
+	await h._settle()
+	h._assert_hud("band tab, tribe: the people's name and the hostile line are there",
+		_has_text(panel, THEIR_NAME) and _has_text(panel, HudWarnVocab.HOSTILE_FORMAT % [SINCE_TURN, HudWarnVocab.HOSTILE_WHO_THEM]))
+	h._assert_hud("band tab, tribe: no strip, no places row, no `No treaty` line",
+		Q.find_button_by_text(panel, HudWarnVocab.OFFER_PEACE_LABEL) == null
+		and Q.find_button_by_text(panel, HudDealingsVocab.TREATY_PROPOSE_LABEL) == null
+		and Q.find_button_by_text(panel, HudDealingsVocab.HOSPITALITY_OPEN_LABEL) == null
+		and panel.find_child(HudWarnVocab.PLACES_ROW_NAME_PREFIX + str(THEIRS), true, false) == null
+		and not _has_text(panel, HudDealingsVocab.TREATY_NONE))
+	h._assert_hud("band tab, tribe: what waits is not here, it is the tribe's", not _has_text(panel, "%s want you to leave" % THEIR_NAME)
+		and panel.find_child(HudDealingsVocab.TREATY_BLOCK_NAME, true, false) == null)
+	await h._save("band_peoples_tribe")
+	h._hud._bandpanel.render_tribe(OUR_TRIBE)
+	await h._settle()
+	h._assert_hud("tribe page: what waits on our answer is here, then the diplomacy",
+		_has_text(panel, "%s want you to leave" % THEIR_NAME) and Q.find_button_by_text(panel, HudWarnVocab.OFFER_PEACE_LABEL) != null)
+	h._assert_hud("tribe page: the Peoples badge counts what waits, hot",
+		String(panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("text", "")) == "2"
+		and bool(panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("hot", false)))
+	await h._save("warn_tribe_peoples_left")
+	_has_tribe = false
+	h._hud.update_band_alerts([plain])
+	h._hud.show_unit_selection(plain)
+	await h._settle()
+	h._assert_hud("band tab, no tribe: what waits on this band's answer is here",
+		_has_text(panel, "%s want you to leave" % THEIR_NAME) and panel.find_child(HudDealingsVocab.TREATY_BLOCK_NAME, true, false) != null)
+	h._assert_hud("band tab, no tribe: Offer peace… and Welcome stand under the hostile people, and no treaty proposal or places row",
+		Q.find_button_by_text(panel, HudWarnVocab.OFFER_PEACE_LABEL) != null
+		and Q.find_button_by_text(panel, HudDealingsVocab.TREATY_PROPOSE_LABEL) == null
+		and Q.find_button_by_text(panel, HudDealingsVocab.HOSPITALITY_OPEN_LABEL) != null
+		and panel.find_child(HudWarnVocab.PLACES_ROW_NAME_PREFIX + str(THEIRS), true, false) == null)
+	await h._save("band_peoples_no_tribe")
+	h._hud.update_warn_off(_section())
+	await h._settle()
+	h._assert_hud("band tab, no tribe: a people that is not hostile offers Welcome alone",
+		Q.find_button_by_text(panel, HudWarnVocab.OFFER_PEACE_LABEL) == null
+		and Q.find_button_by_text(panel, HudDealingsVocab.TREATY_PROPOSE_LABEL) == null
+		and Q.find_button_by_text(panel, HudDealingsVocab.TREATY_END_LABEL) == null
+		and Q.find_button_by_text(panel, HudDealingsVocab.HOSPITALITY_OPEN_LABEL) != null)
+	# A treaty made while there was a tribe outlives it, so it can still be ended from here.
+	h._hud.update_treaties({"treaties": [{"other_faction": THEIRS, "formed_turn": SINCE_TURN, "terms": {
+		"road_rights": true, "hospitality": false, "bundles": []}}], "standing_links": [], "treaty_peoples": []})
+	await h._settle()
+	var end_treaty := Q.find_button_by_text(panel, HudDealingsVocab.TREATY_END_LABEL) as Button
+	h._assert_hud("band tab, no tribe: a treaty that outlived the tribe can be ended",
+		end_treaty != null and not end_treaty.disabled
+		and Q.find_button_by_text(panel, HudDealingsVocab.TREATY_PROPOSE_LABEL) == null)
+	await h._save("band_peoples_no_tribe_treaty")
+	h._hud.update_treaties({"treaties": [], "standing_links": [], "treaty_peoples": [THEIRS]})
+
+	# ---- where an answer is taken: the tribe's page, else the band's own tab ----
+	h._hud.update_warn_off(_section())
+	h._hud.update_dealings([proposal])
+	_has_tribe = true
+	h._hud.update_band_alerts([tribal_band])
+	h._hud.show_unit_selection(plain)
+	await h._settle()
+	h._hud._turnorb.dealings_focus_requested.emit(int(tribal_band["band_id"]))
+	await h._settle()
+	h._assert_hud("routing: a treaty answer for a band of a tribe opens the tribe's page, on its Peoples tab",
+		h._hud._bandpanel.is_faction_page() and h._hud._bandpanel._tribe_page_id == OUR_TRIBE
+		and panel._active_tab == BandCityPanel.ZONE_PEOPLES)
+	var lone := _our_bands(2)
+	lone[0][HudTribeVocab.KEY_TRIBE_ID] = OUR_TRIBE
+	lone[0][HudTribeVocab.KEY_TRIBE_NAME] = OUR_TRIBE_NAME
+	lone[1].erase(HudTribeVocab.KEY_TRIBE_ID)
+	var lone_proposal := _incoming(PROPOSAL_ID, HudDealingsVocab.KIND_TREATY_PROPOSAL, {"treaty": {"road_rights": true,
+		"hospitality": false, "bundles": []}, "receiver_band": int(lone[1]["band_id"]),
+		"source": {"kind": 0, "x": 0, "y": 0, "herd_id": ""}})
+	h._hud.update_band_alerts(lone)
+	h._hud.update_dealings([lone_proposal])
+	h._hud.show_unit_selection(lone[1])
+	await h._settle()
+	h._hud._turnorb.dealings_focus_requested.emit(int(lone[1]["band_id"]))
+	await h._settle()
+	h._assert_hud("routing: a lone band of a people that has a tribe is taken to the nearest tribe's page",
+		h._hud._bandpanel._tribe_page_id == OUR_TRIBE)
+	_has_tribe = false
+	h._hud.update_band_alerts([plain])
+	var own_proposal := lone_proposal.duplicate(true)
+	own_proposal["receiver_band"] = int(plain["band_id"])
+	h._hud.update_dealings([own_proposal])
+	h._hud.show_unit_selection(plain)
+	await h._settle()
+	h._hud._turnorb.dealings_focus_requested.emit(int(plain["band_id"]))
+	await h._settle()
+	h._assert_hud("routing: with no tribe the answer is on the band's own Peoples tab",
+		not h._hud._bandpanel.is_faction_page() and panel._active_tab == BandCityPanel.ZONE_PEOPLES
+		and panel.find_child(HudDealingsVocab.TREATY_BLOCK_NAME, true, false) != null)
+
+	# ---- put the world back for the chapters after ----
+	_has_tribe = true
+	h._hud.update_goodwill({})
+	h._hud.update_treaties({"treaties": [], "standing_links": [], "treaty_peoples": []})
+	h._hud.update_dealings([])
+	h._hud.update_warn_off(_section())
+	h._hud.warn_places().close()
+	h._hud.update_band_alerts([tribal_band])
+	h._hud.show_unit_selection(tribal_band)
+	await h._settle()
 
 
 ## **PAY TO STAY IS CAPPED BY THE WHOLE WORK POOL, NOT THE ENVOY**: the sim sends the payment with as many workers as the
@@ -1271,7 +1514,7 @@ func _any_in_view(map: MapView, hexes: Array) -> bool:
 
 
 func _worked_band() -> Dictionary:
-	var band := BandFx.band_fixture()
+	var band := _fx_band()
 	band["pos"] = [BIG_GRID_WIDTH / 2, BIG_GRID_HEIGHT / 2]
 	band["labor_assignments"] = [{"kind": "forage", "target_x": BIG_GRID_WIDTH / 2 + 1, "target_y": BIG_GRID_HEIGHT / 2, "workers": 3}]
 	return band
@@ -1406,7 +1649,7 @@ func _real_scale_states() -> void:
 	h._hud.update_dealings([])
 	h._hud.update_warn_off(_section())
 	h._hud._band_labor.set_grid(0, 0, false)
-	h._hud.update_band_alerts([BandFx.band_fixture()])
+	h._hud.update_band_alerts([_fx_band()])
 
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
@@ -1434,7 +1677,7 @@ func _army_with_holder() -> Array:
 func _our_bands(count: int) -> Array:
 	var out: Array = []
 	for index in count:
-		var band := BandFx.band_fixture()
+		var band := _fx_band()
 		band.merge({"name": "Ashfell" if index == 0 else OTHER_BAND_NAME, "id": "b%d" % index,
 			"band_id": ArmyFx.BAND_ID + index, "entity": 9100 + index}, true)
 		out.append(band)
@@ -1515,7 +1758,7 @@ func _holding_states() -> void:
 	h._hud.unit_order_requested.disconnect(relay)
 	oob.close()
 	h._hud.update_army([])
-	h._hud.update_band_alerts([BandFx.band_fixture()])
+	h._hud.update_band_alerts([_fx_band()])
 	await h._settle()
 
 
@@ -1666,7 +1909,7 @@ func _gate_states() -> void:
 	hud.update_warn_off(_section({"leave_promises": [
 		{"promiser": 0, "to": THEIRS, "source": promised_tile, "turn": TURN - 3},
 		{"promiser": 0, "to": THEIRS, "source": promised_herd, "turn": TURN - 3}]}))
-	var band := BandFx.band_fixture()
+	var band := _fx_band()
 	band["chief_proposals"] = [{"build_key": "tended@66,12", "has_tile": true, "tile_x": GATE_PROMISED_TILE_X,
 		"tile_y": GATE_PROMISED_TILE_Y, "trigger": "idle"}]
 	hud.update_band_alerts([band])
@@ -1717,7 +1960,7 @@ func _gate_states() -> void:
 	for pair in wiring:
 		pair[0].disconnect(pair[1])
 	hud.update_warn_off(_section())
-	hud.update_band_alerts([BandFx.band_fixture()])
+	hud.update_band_alerts([_fx_band()])
 	main.free()
 	sink.queue_free()
 

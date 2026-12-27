@@ -351,6 +351,11 @@ pub struct WorldSnapshot {
     /// kept road joins end to end, what `propose_treaty` needs. Rides `TreatySection`.
     #[serde(default)]
     pub standing_links: Vec<StandingLinkState>,
+    /// **The other peoples the viewer could make a treaty with now as far as tribes go**: every people
+    /// with a tribe that has a resident band one of the viewer's bands holds a live tie with, ascending.
+    /// Rides `TreatySection`.
+    #[serde(default)]
+    pub treaty_peoples: Vec<u32>,
     /// **The viewer's people's trade history**, oldest first (`docs/plan_early_diplomacy.md` §1).
     /// Another people's trades are theirs to know. Rides `TradeHistorySection`.
     #[serde(default)]
@@ -585,6 +590,9 @@ pub struct WorldDelta {
     /// `None` = unchanged this frame, on `connections`' own rules.
     #[serde(default)]
     pub standing_links: Option<Vec<StandingLinkState>>,
+    /// `None` = unchanged this frame; restated whole with the treaty section when it moves.
+    #[serde(default)]
+    pub treaty_peoples: Option<Vec<u32>>,
     /// `None` = unchanged this frame, on `connections`' own rules.
     #[serde(default)]
     pub trade_history: Option<Vec<TradeRecordState>>,

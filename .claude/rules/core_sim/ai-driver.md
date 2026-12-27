@@ -1440,6 +1440,9 @@ A source is **wanted** when another people works it and one of our bands (staffe
 on the hex, hunt on the herd) gets at least `dealings.demand_want_share` of its steady food from it (the same
 `eaten_realized` share `Dealings` reads, never one turn's `actual_yield`; a deposit gives none).
 
+0. **A tribe is needed to ask** (#844): with no band in a tribe (`tribe_id != 0`) the seat skips the
+   demand and scatters a wanted source it works at once (step 2 allows it with no refusal or
+   hostility, unless a friend or under a contract); the reason says it has no tribe.
 1. **Demand.** No war goals in the plan, no demand of ours still in `snapshot.dealings`, and
    `demand_rest_turns` since the last one. Skipped: a friend, a people hostile to us, a refusal of ours
    standing on the source, a promise of theirs to us, a stay contract either way, and a people not

@@ -34,7 +34,7 @@ A leader can run only so many people well; the panel shows the reach (for exampl
 
 ## Tribes and cities
 
-- **Tribe**: bands that are in touch and share a gathering place form a tribe when one of them has a chief. A tribe can call on its bands and its leader proposes shared works, which you **Approve** or decline with **Not now**.
+- **Tribe**: bands that are in touch and share a gathering place form a tribe when one of them has a chief. A tribe speaks for your people: only a people with a tribe or city can tell others to leave a place, offer to pay to stay, or make treaties. It can also call on its bands, and its leader proposes shared works, which you **Approve** or decline with **Not now**.
 - **City**: a tribe grows into a city. Its bands become **wards** under a **mayor**, and you set the city's focus to **Food**, **Crafts**, **Learning** or **Belief**.
 
 ## Breaking away

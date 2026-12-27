@@ -1075,6 +1075,30 @@ pub(crate) fn party_entity(world: &mut World, party: BandId) -> Option<Entity> {
         .map(|(entity, _)| entity)
 }
 
+/// What a people with no tribe reads when it tries to make a treaty.
+pub const NO_TRIBE_FOR_TREATY: &str = "only a tribe can make a treaty";
+
+/// What a people reads when it tries to make a treaty with a people that has no tribe.
+pub const OTHER_NO_TRIBE_FOR_TREATY: &str = "their people have no tribe to make a treaty with";
+
+/// **Both peoples must have a tribe to make a treaty** (`tribe::has_tribe`), the one check
+/// `propose_treaty` and the treaty envoy share. Answering, countering and ending a treaty never
+/// ask, and a treaty in force stays in force if a people loses its last tribe.
+pub fn check_tribes_for_treaty(
+    world: &World,
+    faction: FactionId,
+    other: FactionId,
+    verb: &str,
+) -> Result<(), String> {
+    if !crate::tribe::has_tribe(world, faction) {
+        return Err(format!("{verb}: {NO_TRIBE_FOR_TREATY}."));
+    }
+    if !crate::tribe::has_tribe(world, other) {
+        return Err(format!("{verb}: {OTHER_NO_TRIBE_FOR_TREATY}."));
+    }
+    Ok(())
+}
+
 /// **Refuse a dealing that hostility between the two peoples forbids** (an offer, a trade or treaty
 /// proposal, an envoy). A gift and a peace never ask. Names the verb, as every gate here does.
 pub fn check_not_hostile(
@@ -3219,6 +3243,12 @@ pub fn propose_treaty(
     let gate = check_destination(world, faction, home, destination.0, PROPOSE_TREATY_VERB)?;
     check_not_own_people(faction, gate.destination_faction, PROPOSE_TREATY_VERB)?;
     check_not_hostile(
+        world,
+        faction,
+        gate.destination_faction,
+        PROPOSE_TREATY_VERB,
+    )?;
+    check_tribes_for_treaty(
         world,
         faction,
         gate.destination_faction,

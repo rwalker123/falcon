@@ -368,6 +368,7 @@ pub(crate) struct SeatPublishState {
     dealings: Whole<Vec<DealingState>>,
     treaties: Whole<Vec<TreatyState>>,
     standing_links: Whole<Vec<StandingLinkState>>,
+    treaty_peoples: Whole<Vec<u32>>,
     trade_history: Whole<Vec<TradeRecordState>>,
     battles: Whole<Vec<BattleState>>,
     army: Whole<Vec<UnitState>>,
@@ -757,6 +758,7 @@ struct CampaignParts {
     dealings: Option<Vec<DealingState>>,
     treaties: Option<Vec<TreatyState>>,
     standing_links: Option<Vec<StandingLinkState>>,
+    treaty_peoples: Option<Vec<u32>>,
     trade_history: Option<Vec<TradeRecordState>>,
     battles: Option<Vec<BattleState>>,
     army: Option<Vec<UnitState>>,
@@ -800,6 +802,7 @@ struct CampaignBaselines<'a> {
     dealings: &'a mut Whole<Vec<DealingState>>,
     treaties: &'a mut Whole<Vec<TreatyState>>,
     standing_links: &'a mut Whole<Vec<StandingLinkState>>,
+    treaty_peoples: &'a mut Whole<Vec<u32>>,
     trade_history: &'a mut Whole<Vec<TradeRecordState>>,
     battles: &'a mut Whole<Vec<BattleState>>,
     army: &'a mut Whole<Vec<UnitState>>,
@@ -862,6 +865,7 @@ fn diff_campaign(
         dealings: diff_whole(baseline.dealings, &snapshot.dealings, write),
         treaties: diff_whole(baseline.treaties, &snapshot.treaties, write),
         standing_links: diff_whole(baseline.standing_links, &snapshot.standing_links, write),
+        treaty_peoples: diff_whole(baseline.treaty_peoples, &snapshot.treaty_peoples, write),
         trade_history: diff_whole(baseline.trade_history, &snapshot.trade_history, write),
         battles: diff_whole(baseline.battles, &snapshot.battles, write),
         army: diff_whole(baseline.army, &snapshot.army, write),
@@ -1106,6 +1110,7 @@ impl SeatPublishState {
             dealings: Whole::default(),
             treaties: Whole::default(),
             standing_links: Whole::default(),
+            treaty_peoples: Whole::default(),
             trade_history: Whole::default(),
             battles: Whole::default(),
             army: Whole::default(),
@@ -1292,6 +1297,7 @@ impl SeatPublishState {
             dealings,
             treaties,
             standing_links,
+            treaty_peoples,
             trade_history,
             battles,
             army,
@@ -1431,6 +1437,7 @@ impl SeatPublishState {
                             dealings,
                             treaties,
                             standing_links,
+                            treaty_peoples,
                             trade_history,
                             battles,
                             army,
@@ -1559,6 +1566,7 @@ impl SeatPublishState {
             dealings: campaign_parts.dealings,
             treaties: campaign_parts.treaties,
             standing_links: campaign_parts.standing_links,
+            treaty_peoples: campaign_parts.treaty_peoples,
             trade_history: campaign_parts.trade_history,
             battles: campaign_parts.battles,
             army: campaign_parts.army,
@@ -1784,6 +1792,8 @@ impl SeatPublishState {
         self.treaties.reset(entry.snapshot.treaties.clone());
         self.standing_links
             .reset(entry.snapshot.standing_links.clone());
+        self.treaty_peoples
+            .reset(entry.snapshot.treaty_peoples.clone());
         self.trade_history
             .reset(entry.snapshot.trade_history.clone());
         self.battles.reset(entry.snapshot.battles.clone());
@@ -2041,6 +2051,7 @@ impl SeatPublishState {
             dealings: None,
             treaties: None,
             standing_links: None,
+            treaty_peoples: None,
             trade_history: None,
             battles: None,
             army: None,
@@ -2209,6 +2220,7 @@ impl SeatPublishState {
             dealings: None,
             treaties: None,
             standing_links: None,
+            treaty_peoples: None,
             trade_history: None,
             battles: None,
             army: None,
@@ -2361,6 +2373,7 @@ impl SeatPublishState {
             dealings: None,
             treaties: None,
             standing_links: None,
+            treaty_peoples: None,
             trade_history: None,
             battles: None,
             army: None,
@@ -5203,7 +5216,7 @@ pub fn capture_snapshot(
         // with other peoples' bands it knows (`docs/plan_early_diplomacy.md` §3). Another pair's
         // treaties are theirs to know.
         let treaty_states = crate::snapshot::treaties::treaty_states(treaties_in_force, viewer);
-        let standing_link_states = {
+        let (standing_link_states, treaty_peoples_states) = {
             let floor = diplomacy_config.as_deref().map_or_else(
                 || {
                     crate::diplomacy_config::DiplomacyConfig::builtin()
@@ -5222,7 +5235,7 @@ pub fn capture_snapshot(
                     Some((*band_id?, cohort.faction, standing))
                 })
                 .collect();
-            crate::snapshot::treaties::standing_link_states(
+            let links = crate::snapshot::treaties::standing_link_states(
                 &bands,
                 viewer,
                 &roads,
@@ -5233,7 +5246,18 @@ pub fn capture_snapshot(
                     config.map_topology.wrap_horizontal,
                 ),
                 floor,
-            )
+            );
+            // The peoples a treaty could be proposed to as far as tribes go (the client greys the
+            // proposal for the rest).
+            let peoples = crate::snapshot::treaties::treaty_peoples(
+                &bands,
+                viewer,
+                &connections,
+                |faction| {
+                    crate::tribe::has_tribe_or_city(tribes.as_deref(), cities.as_deref(), faction)
+                },
+            );
+            (links, peoples)
         };
         // **WHAT OTHER PEOPLES ARE KNOWN TO THINK OF THE VIEWER'S** — the viewer's own rows of the
         // carried-news ledger, never the live opinion (`docs/plan_early_diplomacy.md` §2).
@@ -5553,6 +5577,7 @@ pub fn capture_snapshot(
             dealings: dealing_states,
             treaties: treaty_states,
             standing_links: standing_link_states,
+            treaty_peoples: treaty_peoples_states,
             trade_history: trade_history_states,
             battles: battle_states,
             army: army_states,

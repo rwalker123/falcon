@@ -4,6 +4,8 @@
 
 #![allow(dead_code)]
 
+mod common;
+
 use bevy::app::App;
 use bevy::math::UVec2;
 use bevy::prelude::{Entity, With};
@@ -315,9 +317,62 @@ fn no_reason_is_refused() {
     let mut rig = rig();
     let (rival, rival_b, third) = (rig.rival, rig.rival_b, rig.third);
     work(&mut rig, &[rival, rival_b, third]);
+    // A tribe with no refusal, hostility or contract has no reason (a tribeless people that works
+    // the place has one: `a_people_with_no_tribe_scatters_a_place_it_works_too`).
+    common::tribe_stub::give_tribe(&mut rig.app.world, PLAYER, rig.home_id);
     let refusal = send(&mut rig).expect_err("no reason, no soldiers");
     assert!(refusal.contains("ask them to leave first"), "{refusal}");
     assert!(refusal.contains(NO_REASON) || refusal.contains("no reason"));
+}
+
+#[test]
+fn a_people_with_no_tribe_scatters_a_place_it_works_too_and_opens_hostility() {
+    let mut rig = rig();
+    let (rival, rival_b, third) = (rig.rival, rig.rival_b, rig.third);
+    work(&mut rig, &[rival, rival_b, third]);
+    let home = band(&mut rig.app, rig.home_id);
+    work(&mut rig, &[home]);
+    assert!(!core_sim::has_tribe(&rig.app.world, PLAYER), "no tribe");
+    // No refusal, no hostility, no contract: the one reason is the shared ground.
+    let unit = send(&mut rig).expect("a tribeless people fights for a place it works too");
+    // The turn loop restaffs rows: keep the sender's crew on the place, as the player would.
+    for _ in 0..MARCH_TURNS {
+        if holding(&rig.app, unit) {
+            break;
+        }
+        work(&mut rig, &[rival, rival_b, third, home]);
+        run_turn(&mut rig.app);
+    }
+    assert!(holding(&rig.app, unit), "phase {:?}", phase(&rig.app, unit));
+    assert!(rig
+        .app
+        .world
+        .resource::<Hostilities>()
+        .is_hostile(PLAYER, RIVAL));
+}
+
+#[test]
+fn a_people_with_no_tribe_that_does_not_work_the_place_is_told_so() {
+    let mut rig = rig();
+    let (rival, rival_b, third) = (rig.rival, rig.rival_b, rig.third);
+    work(&mut rig, &[rival, rival_b, third]);
+    let refusal = send(&mut rig).expect_err("tribeless and not working it");
+    assert!(
+        refusal.contains(core_sim::warn_soldiers::NOT_WORKED_BY_YOU),
+        "{refusal}"
+    );
+}
+
+#[test]
+fn a_tribe_with_no_refusal_hostility_or_contract_is_still_refused_even_working_the_place() {
+    let mut rig = rig();
+    let (rival, rival_b, third) = (rig.rival, rig.rival_b, rig.third);
+    work(&mut rig, &[rival, rival_b, third]);
+    let home = band(&mut rig.app, rig.home_id);
+    work(&mut rig, &[home]);
+    common::tribe_stub::give_tribe(&mut rig.app.world, PLAYER, rig.home_id);
+    let refusal = send(&mut rig).expect_err("a tribe must ask first");
+    assert!(refusal.contains("ask them to leave first"), "{refusal}");
 }
 
 #[test]

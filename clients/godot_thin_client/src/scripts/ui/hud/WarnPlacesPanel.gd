@@ -33,6 +33,8 @@ const P_STANDS := "stands"
 const P_SWITCH := "switch"
 const P_ACTIONS := "actions"
 const P_NOTE := "note"
+## A dim line where nothing can be done here: `WarnDim`.
+const P_DIM := "dim"
 const P_FORM := "form"
 ## True when the form replaces an answer's buttons: the panel then offers `‹ Back`.
 const P_BACK := "back"
@@ -308,6 +310,9 @@ func _build_body(payload: Dictionary) -> void:
 	var note := String(payload.get(P_NOTE, ""))
 	if note != "":
 		_body.add_child(_wrapped(note, HudStyle.DANGER, "WarnNote"))
+	var dim := String(payload.get(P_DIM, ""))
+	if dim != "":
+		_body.add_child(_wrapped(dim, HudStyle.INK_DIM, "WarnDim"))
 	var switch: Array = payload.get(P_SWITCH, [])
 	if not switch.is_empty():
 		_body.add_child(_switch(switch))

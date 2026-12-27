@@ -33,6 +33,26 @@ A `SourceRef` is a tile or a herd id. **`works_source(world, faction, source)` i
 a staffed row (workers above zero) of a resident band of the people, or ownership (`ForagePatch::owner`,
 `Herd::owner`, a tile improvement's faction, the last ignored while the people has promised the tile).
 
+## Who may warn off, and where
+
+`tribe::has_tribe(world, faction)` (the registries hold a tribe OR a city of that people; the city is
+asked for itself because a lone chiefed band founds one with `tribe: None`) is the one predicate, and
+"a tribe" below means either. A people with no tribe cannot talk about a place; it can still answer.
+
+| Verb | Needs | Refusal |
+|---|---|---|
+| `demand_leave` (road or envoy, when SENT) | a tribe, then `works_source(demander, source)`, both before the sight check | "only a tribe can tell another people to leave" / `NOT_WORKED_BY_YOU` ("your people don't work there") |
+| `stay_offer` unasked | a tribe, and works the source | "only a tribe can offer to pay to stay" / `NOT_WORKED_BY_YOU` |
+| `unit_march` / `war_party` on a source | a reason (below) | `NO_REASON`, or `NOT_WORKED_BY_YOU` for a tribeless sender that does not work the place |
+| `propose_treaty`, treaty `send_envoy` | a tribe on BOTH sides (`dealings::check_tribes_for_treaty`) | "only a tribe can make a treaty" / "their people have no tribe to make a treaty with" |
+
+An envoy already walking still delivers. Answering a demand, a stay offer, a treaty or peace is open to
+every people. Treaties in force survive a people losing its last tribe. Peace, gifts, offers and
+trade are unchanged. `scatter_reason` has a fourth reason, `SameGround`, asked last: the sender has no
+tribe and works the source (refused, hostile and contract keep precedence; a tribe with none of the
+three is still refused). Arrival asks again, so a sender that formed a tribe on the way goes home. The
+scatter opens hostility as any other does.
+
 ## Hostility
 
 `hostility.rs`: `Hostilities` is keyed by the unordered pair; a `Hostility` holds `since_turn`,
@@ -95,7 +115,7 @@ decoder tells them apart).
 | `refusedDemands` | the demander and the refuser |
 | `leavePromises` | the promiser and the people promised to |
 | `stayContracts` | the payer and the demander |
-| `foreignWorkings` | any viewer, for each source it has in sight now (the tile, or the tile a herd stands on; fog off counts as in sight) that ANOTHER people works: source, tile, people, and the band id only when that band's own row is already published to the viewer, else `0`. Never hands, rungs, progress or yields |
+| `foreignWorkings` | any viewer, for each source it has in sight now (the tile, or the tile a herd stands on; fog off counts as in sight) that ANOTHER people works: source, tile, people, and the band id only when that band's own row is already published to the viewer, else `0`; `oursToo` is whether the VIEWER's people works or owns that source (`works_source`: its staffed row, an owned patch or herd, a tile improvement not promised away). Never hands, rungs, progress or yields |
 | `heldSources` | the holder and the people held against: `{ holder, against, source, unit, sinceTurn }` per unit holding a source |
 | `stayDefaultTurns` | everyone: `diplomacy.stay.default_turns`, echoed so a client never restates it |
 
@@ -192,7 +212,10 @@ share one gate, `warn_soldiers::scatter_reason`, and it is re-checked on arrival
 
 ## Tests
 
-`tests/warn_off_state.rs` (the books, `works_source`, hostility, cooling), `tests/warn_off_dealings.rs`
+A treaty or a demand is tested on both sides of each gate (`tests/treaties.rs`, `warn_off_dealings.rs`,
+`warn_off_soldiers.rs`, `warn_off_wire.rs`; a paper tribe is `tests/common/tribe_stub.rs`).
+`tests/warn_off_playtest_scenario.rs` also checks, on load, that every step's precondition holds
+(`each_steps_precondition_holds_on_load`). `tests/warn_off_state.rs` (the books, `works_source`, hostility, cooling), `tests/warn_off_dealings.rs`
 (the answers, contracts, promise breaking, `apply_leave`), `tests/warn_off_wire.rs` (every table on the
 ENCODED frame: scoping, a working out of sight absent, a hidden band's id `0`, the delta dropping an
 ended row, the `stay.default_turns` echo). `tests/warn_off_soldiers.rs` (the reason gate, scatter and

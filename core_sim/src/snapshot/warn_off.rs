@@ -204,8 +204,16 @@ pub(crate) fn foreign_working_states<'a>(
             *slot = band;
         }
     };
+    // What the viewer's own people works or owns, so a row can say it works the place too
+    // (`works_source`'s two halves read off the same registries, never asked per tile).
+    let mut ours: BTreeSet<SourceRef> = BTreeSet::new();
     for working in bands {
         if working.faction == viewer {
+            for row in &working.allocation.assignments {
+                if row.workers > 0 {
+                    ours.extend(SourceRef::of_target(&row.target));
+                }
+            }
             continue;
         }
         let published = working
@@ -222,11 +230,19 @@ pub(crate) fn foreign_working_states<'a>(
         }
     }
     for (tile, patch) in &forage.patches {
+        if patch.owner == Some(viewer) {
+            ours.insert(SourceRef::tile(*tile));
+        }
         if let Some(owner) = patch.owner {
             note(SourceRef::tile(*tile), owner, 0);
         }
     }
     for herd in &herds.herds {
+        if herd.owner == Some(viewer) {
+            ours.insert(SourceRef::Herd {
+                id: herd.id.clone(),
+            });
+        }
         if let Some(owner) = herd.owner {
             note(
                 SourceRef::Herd {
@@ -239,6 +255,11 @@ pub(crate) fn foreign_working_states<'a>(
     }
     for improvement in improvements.iter() {
         let source = SourceRef::tile(improvement.tile);
+        if improvement.faction == viewer
+            && !promises.is_some_and(|book| book.promised_by(viewer, &source))
+        {
+            ours.insert(source.clone());
+        }
         // A promised-away improvement stays its own on paper and no longer counts as working.
         if promises.is_some_and(|book| book.promised_by(improvement.faction, &source)) {
             continue;
@@ -250,6 +271,7 @@ pub(crate) fn foreign_working_states<'a>(
         .map(|((source, faction), band)| {
             let tile = tile_of(&source).unwrap_or_default();
             ForeignWorkingState {
+                ours_too: ours.contains(&source),
                 source: source_state(&source),
                 x: tile.x,
                 y: tile.y,

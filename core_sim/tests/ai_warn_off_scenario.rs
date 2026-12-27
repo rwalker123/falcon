@@ -49,6 +49,8 @@ const WEAK_MILITIA: u32 = 0;
 /// The hands of the human's envoy.
 const ENVOY_WORKERS: u32 = 1;
 const AI_TURNS: u64 = 200;
+/// The people of each small kin camp that makes a people's tribe.
+const KIN_SIZE: u32 = 8;
 /// Ticks each stage is given before the test gives up and says where the chain stopped.
 const MAX_TICKS_PER_STAGE: u64 = 25;
 const SEAT_CLAIM_TIMEOUT: Duration = Duration::from_secs(60);
@@ -70,6 +72,7 @@ fn scenario(profile: &str, human_militia: u32, rival_militia: u32) -> Value {
             (RIVAL_BAND, rival_militia)
         };
         faction["bands"][0]["militia"] = json!(militia);
+        give_a_tribe(faction);
         let labor = faction["labor"].as_array_mut().expect("labor");
         labor.retain(|row| row["assign_labor"]["role"] != "hunt");
         labor.push(json!({"assign_labor": {
@@ -78,6 +81,31 @@ fn scenario(profile: &str, human_militia: u32, rival_militia: u32) -> Value {
         }}));
     }
     file
+}
+
+/// **Give a people a tribe of its own** (#844: only a people with a tribe may tell another to
+/// leave): two small kin camps beside the first band, one with a chief, founded as one tribe. The
+/// first band stays a lone band, so its militia is still what it fields.
+fn give_a_tribe(faction: &mut Value) {
+    let first = faction["bands"][0].clone();
+    let at = first["at"].clone();
+    let (x, y) = (at[0].as_u64().expect("x"), at[1].as_u64().expect("y"));
+    let first_id = first["id"].as_str().expect("a band id").to_owned();
+    let ids = [format!("{first_id}_kin_1"), format!("{first_id}_kin_2")];
+    let mut kin = Vec::new();
+    for (index, dy) in [(1, 1_i64), (2, -1)] {
+        let mut band = first.clone();
+        band["id"] = json!(ids[index - 1]);
+        band["at"] = json!([x, (y as i64 + dy) as u64]);
+        band["size"] = json!(KIN_SIZE);
+        band["militia"] = json!(0);
+        if index == 1 {
+            band["leader"] = json!(true);
+        }
+        kin.push(band);
+    }
+    faction["bands"].as_array_mut().expect("bands").extend(kin);
+    faction["tribes"] = json!([{"bands": ids}]);
 }
 
 /// The shipped profiles with `profile`'s `demand_want_share` at `0`: whatever the rival's Food

@@ -91,6 +91,7 @@ func source_target_at(tile: Vector2i) -> Dictionary:
 		for row in warn.workings_on(source):
 			var people := int(row.get("faction", -1))
 			if warn.refused_demand(source, HudConst.PLAYER_FACTION_ID, people) or warn.is_hostile(people) \
+					or (not _band_labor.has_tribe() and bool(row.get("ours_too", false))) \
 					or not warn.contract_on(source, HudConst.PLAYER_FACTION_ID, people).is_empty():
 				var target := target_band_for(source, people)
 				if target != HudConst.NO_BAND_ID:

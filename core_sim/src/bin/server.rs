@@ -11814,6 +11814,12 @@ fn handle_send_envoy(
                 faction,
                 gate.destination_faction,
                 VERB,
+            )?;
+            core_sim::dealings::check_tribes_for_treaty(
+                &app.world,
+                faction,
+                gate.destination_faction,
+                VERB,
             )
         })
     });
@@ -26306,6 +26312,29 @@ mod tests {
         }
     }
 
+    /// Only a tribe makes a treaty (#844): a tribe on paper for `people`, held by `band`.
+    fn give_a_tribe(app: &mut bevy::prelude::App, people: FactionId, band: core_sim::BandId) {
+        const PAPER_TRIBE_ID: u64 = 900;
+        let mut registry = app.world.resource_mut::<core_sim::TribeRegistry>();
+        registry.insert(core_sim::Tribe {
+            id: core_sim::TribeId(PAPER_TRIBE_ID + u64::from(people.0)),
+            faction: people,
+            name: "paper tribe".to_string(),
+            members: std::iter::once(band).collect(),
+            leader: core_sim::TribeLeader {
+                name: "Paper".to_string(),
+                kind: core_sim::TribeLeaderKind::ParamountChief,
+                since_turn: 0,
+                band,
+            },
+            since_turn: 0,
+            works: Vec::new(),
+            levy: core_sim::LevyCeiling::default(),
+            scouting_range: 0,
+            carriers: Vec::new(),
+        });
+    }
+
     fn road_rights_request() -> sim_runtime::TreatyTermsRequest {
         sim_runtime::TreatyTermsRequest {
             road_rights: true,
@@ -26352,6 +26381,32 @@ mod tests {
             (band_food(&app, sender) - before).abs() < TRADE_EPSILON,
             "a refused envoy drew nothing"
         );
+
+        // No tribe on either side: refused with its own words, and nothing leaves.
+        handle_send_envoy(
+            &mut app,
+            faction,
+            Some(sender_id),
+            TRADE_PARTY,
+            destination.0,
+            road_rights_request(),
+        );
+        assert!(launched_party(&mut app).is_none(), "only a tribe sends one");
+        let sender_band = *app.world.get::<core_sim::BandId>(sender).expect("an id");
+        give_a_tribe(&mut app, faction, sender_band);
+        handle_send_envoy(
+            &mut app,
+            faction,
+            Some(sender_id),
+            TRADE_PARTY,
+            destination.0,
+            road_rights_request(),
+        );
+        assert!(
+            launched_party(&mut app).is_none(),
+            "their people has no tribe to make a treaty with"
+        );
+        give_a_tribe(&mut app, OTHER_PEOPLE, destination);
 
         handle_send_envoy(
             &mut app,
@@ -26510,6 +26565,9 @@ mod tests {
         let sender_id = app.world.get::<core_sim::BandId>(sender).expect("an id").0;
         make_other_people(&mut app, destination, OTHER_PEOPLE);
         lay_the_road_under(&mut app, sender);
+        let sender_band = *app.world.get::<core_sim::BandId>(sender).expect("an id");
+        give_a_tribe(&mut app, faction, sender_band);
+        give_a_tribe(&mut app, OTHER_PEOPLE, destination);
 
         handle_propose_treaty(
             &mut app,

@@ -394,7 +394,12 @@ func _fill_place(payload: Dictionary, place: Dictionary, places: Array, ctx: Dic
 				payload[WarnPlacesPanel.P_BACK] = true
 				_mount_form(payload)
 		WarnOffPlaces.STATE_NONE, WarnOffPlaces.STATE_REFUSED:
-			if state == WarnOffPlaces.STATE_NONE and not hostile:
+			var ours_too := bool(place.get("ours_too", false))
+			if state == WarnOffPlaces.STATE_NONE and not hostile and not ours_too:
+				payload[WarnPlacesPanel.P_DIM] = HudWarnVocab.NOT_WORKED_HERE
+			elif state == WarnOffPlaces.STATE_NONE and not hostile and not _band_labor.has_tribe():
+				actions.append(_soldiers_action(place, HudWarnVocab.TIP_SEND_SOLDIERS_FIRST))
+			elif state == WarnOffPlaces.STATE_NONE and not hostile:
 				if _sheet == "":
 					_sheet = HudWarnVocab.SHEET_DEMAND
 					_form.set_warn_form(_sheet, _people, place["source"], 0)
@@ -429,10 +434,9 @@ func _act(id: String, text: String, variant: String, tip: String = "") -> Dictio
 	return {"id": id, "text": text, "variant": variant, "tip": tip}
 
 
-func _soldiers_action(place: Dictionary) -> Dictionary:
+func _soldiers_action(place: Dictionary, tip: String = HudWarnVocab.TIP_SEND_SOLDIERS) -> Dictionary:
 	var blocked := _warn.send_block(place["source"], _people)
-	var action := _act(ACT_SOLDIERS, HudWarnVocab.ACTION_SEND_SOLDIERS, "ghost",
-		blocked if blocked != "" else HudWarnVocab.TIP_SEND_SOLDIERS)
+	var action := _act(ACT_SOLDIERS, HudWarnVocab.ACTION_SEND_SOLDIERS, "ghost", blocked if blocked != "" else tip)
 	action["disabled"] = blocked != ""
 	return action
 

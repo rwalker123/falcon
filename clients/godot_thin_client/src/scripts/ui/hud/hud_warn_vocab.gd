@@ -48,6 +48,10 @@ const TURNS_LEFT_ONE := "1 turn left"
 const TURNS_LEFT_FORMAT := "%d turns left"
 const PAYMENT_ON_ITS_WAY := "payment on its way"
 const TIP_ORDER_OF_BATTLE := "Open this unit in the order of battle: Raze, Take and Recall are there."
+## The dim line where nothing can be done: they work there, our people does not.
+const NOT_WORKED_HERE := "Your people don't work here."
+## The hover on Send soldiers… for a people with no tribe, whose only way at a place it works too is a fight.
+const TIP_SEND_SOLDIERS_FIRST := "Choose who marches. It makes your two peoples enemies."
 const TIP_SEND_SOLDIERS := "Choose who marches. They scatter the crew and hold the place."
 const CARD_NAME := "WarnOffLines"
 const CARD_SEPARATION := 4

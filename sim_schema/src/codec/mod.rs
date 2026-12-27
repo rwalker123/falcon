@@ -540,6 +540,7 @@ fn witness_snapshot_is_fully_decoded(snapshot: &WorldSnapshot) {
         // `decode_treaties_section`
         treaties: _,
         standing_links: _,
+        treaty_peoples: _,
         // `decode_trade_history_section`
         trade_history: _,
         // `decode_battles_section`
@@ -665,6 +666,7 @@ fn witness_delta_is_fully_decoded(delta: &WorldDelta) {
         // `decode_treaties_section_delta`
         treaties: _,
         standing_links: _,
+        treaty_peoples: _,
         // `decode_trade_history_section_delta`
         trade_history: _,
         // `decode_battles_section_delta`
@@ -1379,6 +1381,7 @@ mod round_trip_tests {
             dealings: Some(world.dealings.clone()),
             treaties: Some(world.treaties.clone()),
             standing_links: Some(world.standing_links.clone()),
+            treaty_peoples: Some(world.treaty_peoples.clone()),
             trade_history: Some(world.trade_history.clone()),
             battles: Some(world.battles.clone()),
             army: Some(world.army.clone()),
@@ -1462,6 +1465,7 @@ mod round_trip_tests {
             dealings: Some(Vec::new()),
             treaties: Some(Vec::new()),
             standing_links: Some(Vec::new()),
+            treaty_peoples: Some(Vec::new()),
             trade_history: Some(Vec::new()),
             battles: Some(Vec::new()),
             army: Some(Vec::new()),

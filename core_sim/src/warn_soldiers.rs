@@ -33,12 +33,15 @@ pub enum ScatterReason {
     Hostile,
     /// The people is there under a pay-to-stay contract with the sender, in either state.
     Contract,
+    /// The sender has no tribe and works the same place: a people that cannot talk about it may
+    /// fight for it. Asked last, so a refusal, a hostility or a contract keeps precedence.
+    SameGround,
 }
 
 /// **Does a reason stand for the sender to scatter `people`'s crew on `source`?** The one gate both
 /// verbs ask when the order is given and the arrival asks again.
 pub fn scatter_reason(
-    world: &World,
+    world: &mut World,
     sender: FactionId,
     people: FactionId,
     source: &SourceRef,
@@ -61,8 +64,16 @@ pub fn scatter_reason(
     {
         return Some(ScatterReason::Contract);
     }
+    if !crate::tribe::has_tribe(world, sender)
+        && crate::warn_off::works_source(world, sender, source)
+    {
+        return Some(ScatterReason::SameGround);
+    }
     None
 }
+
+/// What a people with no tribe reads when it sends soldiers at a place it does not work itself.
+pub const NOT_WORKED_BY_YOU: &str = "your people don't work there";
 
 /// The refusal a march on a source with no reason reads.
 pub const NO_REASON: &str = "you have no reason to send soldiers there; ask them to leave first";
@@ -1024,6 +1035,12 @@ pub fn gate_source_order(
         }
     }
     let Some(reason) = scatter_reason(world, sender, people, source) else {
+        // A people with no tribe can only fight for a place it works too.
+        if !crate::tribe::has_tribe(world, sender)
+            && !crate::warn_off::works_source(world, sender, source)
+        {
+            return Err(format!("{verb}: {NOT_WORKED_BY_YOU}."));
+        }
         return Err(format!("{verb}: {NO_REASON}."));
     };
     let unseen_ok =

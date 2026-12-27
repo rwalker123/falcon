@@ -20,6 +20,8 @@ const BAND_PANEL_RESERVER := &"band_panel"
 var h
 
 const CITY_ID := 3
+const THEIRS := 1
+const THEIR_NAME := "Brackfolk"
 const CITY_NAME := "Reedwater"
 const TRIBE_ID := 7
 const PINEWOLD := {"name": "Pinewold", "band_id": 11, "entity": 1101, "x": 10, "y": 36}
@@ -241,6 +243,35 @@ func run(harness) -> void:
 		_labels_text(_panel()).contains("Can join Reedwater — joins in 4 turns unless it moves")
 			and not _panel()._breadcrumb_row.visible)
 	await h._save("city_join_band_tab")
+
+	# ---- THE PEOPLES TAB: the city's page answers for every ward and holds the whole diplomacy ---------------
+	h._hud.update_band_alerts(roster)
+	FactionNames.update([{"faction": FACTION, "name": CITY_NAME}, {"faction": THEIRS, "name": THEIR_NAME}])
+	h._hud.update_goodwill({"known": [{"other_faction": THEIRS, "total": 0.6, "reported_turn": 58, "components": []}],
+		"own": [{"other_faction": THEIRS, "total": 0.1, "components": []}], "cuts": {"wary_below": -0.2, "friendly_above": 0.2}})
+	h._hud.update_treaties({"treaties": [], "standing_links": [], "treaty_peoples": [THEIRS]})
+	h._hud.update_dealings([{"id": 910, "kind": HudDealingsVocab.KIND_TREATY_PROPOSAL, "sender_faction": THEIRS, "sender_band": 4410,
+		"receiver_faction": FACTION, "receiver_band": int(GREYFEN["band_id"]), "source": {"kind": 0, "x": 0, "y": 0, "herd_id": ""},
+		"stay_turns": 0, "payer_faction": 0, "demander_faction": 0, "pay_goods": {}, "answers_demand": false, "turns_left": 3,
+		"goods_sent": {}, "goods_asked": {}, "treaty": {"road_rights": true, "hospitality": false, "bundles": []}, "terms": "",
+		"carrier": "", "party_band": 0, "party_workers": 0, "shipper_band": 0}])
+	bandpanel.render_city(CITY_ID)
+	_panel().set_active_tab(BandCityPanel.ZONE_PEOPLES)
+	await h._settle()
+	await h._settle()
+	h._assert_hud("city peoples: the city's page holds the answer waiting on a ward and the diplomacy",
+		_labels_text(_panel()).contains("Proposes") and NodeQuery.find_button_by_text(_panel(), HudDealingsVocab.TREATY_PROPOSE_LABEL) != null
+		and not NodeQuery.find_button_by_text(_panel(), HudDealingsVocab.TREATY_PROPOSE_LABEL).disabled)
+	h._assert_hud("city peoples: the badge counts what waits, hot",
+		String(_panel()._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("text", "")) == "1"
+		and bool(_panel()._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("hot", false)))
+	await h._save("city_peoples")
+	h._hud.update_dealings([])
+	h._hud.update_treaties({})
+	h._hud.update_goodwill({})
+	FactionNames.reset()
+	bandpanel.render_city(CITY_ID)
+	await h._settle()
 
 	# ---- THE `Band:` PICKER ---------------------------------------------------------------------------
 	var closed := TribePicker.entries(roster, false)

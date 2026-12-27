@@ -38,6 +38,9 @@ pub mod reference_basket;
 /// A tribe and its guard Squad, for tests that send a unit from home - see its own docs.
 pub mod army_rig;
 
+/// A tribe on paper, for a gate that asks `has_tribe`.
+pub mod tribe_stub;
+
 /// The player-process helpers the tests that drive a built `sim_ai` share — see its own docs.
 pub mod ai_process;
 

@@ -528,6 +528,34 @@ func set_treaties(treaties_variant: Variant) -> void:
 func treaties() -> Dictionary:
 	return _treaties
 
+## The other peoples a treaty can be proposed to as far as tribes go: the sim's own list (`treaty_peoples`), never derived. A people
+## is left out for one of two reasons (none of our bands holds a live tie with any of its bands, or it has no tribe), so the reason
+## is read apart (`in_touch_with`).
+func treaty_peoples() -> Array:
+	return Array(_treaties.get("treaty_peoples", []))
+
+func can_treat_with(faction: int) -> bool:
+	return treaty_peoples().has(faction)
+
+## **DO WE HAVE A TRIBE** -- any player band in a tribe or a city (a lone band can found a city with no tribe behind it). The one
+## question the warn-off voice and the treaty strip ask: demands, unasked offers to pay and treaties belong to a people with one.
+func has_tribe() -> bool:
+	for band_variant in current_player_bands():
+		var band: Dictionary = band_variant
+		if TribeRoster.tribe_id_of(band) != HudTribeVocab.NO_TRIBE or TribeRoster.city_id_of(band) != HudTribeVocab.NO_CITY:
+			return true
+	return false
+
+## Does any of OUR bands hold a live tie with any band of `faction`? (A parked tie, strength 0, is not in touch.)
+func in_touch_with(faction: int) -> bool:
+	for row_variant in _connections:
+		if not (row_variant is Dictionary):
+			continue
+		var tie: Dictionary = row_variant
+		if int(tie.get("subject_faction", HudConst.NO_FACTION_ID)) == faction and tie_is_live(tie):
+			return true
+	return false
+
 ## **THE DEALINGS THIS BAND TAKES PART IN** -- as sender, receiver or the party's shipper -- in the
 ## sim's id order (ids are monotonic, so the order is a pure function of the rows and two frames of
 ## one section cannot reshuffle). Keyed on the durable `band_id`.

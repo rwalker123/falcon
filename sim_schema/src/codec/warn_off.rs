@@ -130,6 +130,7 @@ fn create_state<'a>(
                     y: row.y,
                     faction: row.faction,
                     band: row.band,
+                    oursToo: row.ours_too,
                 },
             )
         })
@@ -227,6 +228,7 @@ fn decode_state(section: fb::WarnOffSection<'_>) -> WarnOffState {
             y: row.y(),
             faction: row.faction(),
             band: row.band(),
+            ours_too: row.oursToo(),
         }),
         stay_default_turns: section.stayDefaultTurns(),
         held_sources: map_rows(section.heldSources(), |row| HeldSourceState {

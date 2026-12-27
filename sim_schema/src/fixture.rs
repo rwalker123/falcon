@@ -1114,6 +1114,7 @@ fn seed_snapshot() -> WorldSnapshot {
         ..Default::default()
     });
     s.standing_links = rows();
+    s.treaty_peoples = vec![3, 7];
     // --- warn-off --------------------------------------------------------
     // Every list seeded; a stay contract's pay carries material batches with readings, so the nested
     // levels need elements too.

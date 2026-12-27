@@ -1806,7 +1806,8 @@ func _push_diplomacy_world() -> void:
 		"treaties": [{"other_faction": FOREIGN_FACTION, "formed_turn": 5, "terms": {
 			"road_rights": true, "hospitality": true, "bundles": []}}],
 		"standing_links": [{"viewer_band": BAND_ID, "other_band": DESTINATION_ID,
-			"other_faction": FOREIGN_FACTION}]})
+			"other_faction": FOREIGN_FACTION}],
+		"treaty_peoples": [FOREIGN_FACTION, ENVOY_FACTION]})
 	_hud.update_goodwill({"known": [], "own": [], "cuts": {
 		"wary_below": GOODWILL_CUT_WARY, "friendly_above": GOODWILL_CUT_FRIENDLY}})
 	_hud.update_dealings(_dealing_fixtures())
@@ -1861,6 +1862,8 @@ func _show_tab(tab: StringName) -> void:
 	band["tile_info"] = {"x": tile.x, "y": tile.y, "visibility_state": "active"}
 	_panel.set_active_tab(tab)
 	_hud.show_unit_selection(band)
+	if _on_tribe_page:
+		_hud._bandpanel.render_tribe(GUARD_TRIBE)
 
 ## Every node under `root` carrying `meta`, in tree order.
 func _all_with_meta(root: Node, meta: StringName) -> Array:
@@ -2077,10 +2080,22 @@ func _drive_scout_pack() -> void:
 	_hud.notify_targeting_click({"x": TARGET_X, "y": TARGET_Y})
 	await _settle()
 
+## The tribe the guard's band joins for the Peoples strip.
+const GUARD_TRIBE := 7
+## While true `_show_tab` lands on the tribe's page, not the band's.
+var _on_tribe_page := false
+
 ## The Peoples tab's verbs: a treaty proposed over the road, one carried by an envoy, ended, and the
 ## per-people hospitality flipped both ways (the closing one confirming, for it breaches a treaty).
 func _drive_treaties_and_hospitality() -> void:
 	_hud._band_labor.reconcile_pending(_hud._band_labor.current_turn() + 1)
+	# The strip (propose, end, hospitality) is the tribe's page's: the band is a member of a tribe, and its page is up.
+	var tribal := _band_fixture()
+	tribal[HudTribeVocab.KEY_TRIBE_ID] = GUARD_TRIBE
+	tribal[HudTribeVocab.KEY_TRIBE_NAME] = "Ashfell"
+	_hud.update_band_alerts([tribal, _party_fixture()])
+	_on_tribe_page = true
+	_hud._bandpanel.render_tribe(GUARD_TRIBE)
 	# ---- over the road to the first people ---------------------------------------------------------
 	_show_tab(BandCityPanel.ZONE_PEOPLES)
 	await _settle()

@@ -656,6 +656,14 @@ governments that know it).
 
 ### The wire
 
+**Only a tribe makes a treaty** (#844): `propose_treaty` and the treaty `send_envoy` refuse unless both
+peoples hold a tribe (`dealings::check_tribes_for_treaty`, "only a tribe can make a treaty" /
+"their people have no tribe to make a treaty with"). Answering, countering and ending are unchanged,
+and a treaty in force survives a people losing its last tribe. `TreatySection.treatyPeoples:[uint]`
+(appended; sorted ascending) lists every people with a tribe that has a resident band one of the
+viewer's bands holds a live tie with, whatever the viewer's own tribe and hostility; the delta
+restates it with the section.
+
 `TreatySection` is appended last on **both** envelopes, **viewer-scoped**: `treaties` — the treaties
 the viewer's people is party to (`TreatyState`: the other people, `terms` (`roadRights`, `hospitality`,
 `bundles` as two goods lists each) and `formedTurn`) — and `standingLinks` — every pair of a viewer

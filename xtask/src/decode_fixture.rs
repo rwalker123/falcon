@@ -564,6 +564,7 @@ fn build_planned_delta(
         goodwill_cuts: None,
         warn_off: None,
         standing_links: None,
+        treaty_peoples: None,
         trade_history,
         command_events,
         command_events_retention_turns: Some(plan.retention_turns),

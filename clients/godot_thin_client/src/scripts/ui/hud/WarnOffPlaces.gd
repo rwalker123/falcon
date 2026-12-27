@@ -269,8 +269,11 @@ static func _describe(entry: Dictionary, people: int, ctx: Dictionary) -> Dictio
 	if at == NO_HEX:
 		at = _where(source, ctx)
 	var works := false
+	var ours_too := false
 	for row in warn.workings_on(source):
-		works = works or int(row.get("faction", -1)) == people
+		if int(row.get("faction", -1)) == people:
+			works = true
+			ours_too = ours_too or bool(row.get("ours_too", false))
 	var dealing := _dealing_of(source, us, people, ctx, true)
 	var state := STATE_NONE
 	var turns := NO_TURNS
@@ -308,7 +311,7 @@ static func _describe(entry: Dictionary, people: int, ctx: Dictionary) -> Dictio
 	var label := place_label(source, ctx)
 	return {"source": source, "x": at.x, "y": at.y, "state": state, "band": int(entry["band"]), "turns": turns,
 		"dealing": dealing, "unit": unit, "contract": contract, "our_band": int(crew["band"]),
-		"our_workers": int(crew["workers"]), "name": String(label["name"]), "mark": String(label["mark"]), "species": String(label["species"]),
+		"our_workers": int(crew["workers"]), "ours_too": ours_too, "name": String(label["name"]), "mark": String(label["mark"]), "species": String(label["species"]),
 		"near": nearest_band(at, ctx), "people": people}
 
 

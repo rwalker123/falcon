@@ -6,12 +6,14 @@ You are rarely alone. **Rivals** are peoples like yours, starting with a band of
 
 Seeing another people's band puts you in touch. A tie fades after about 50 quiet turns. The **Peoples** tab lists the *Peoples we know*. **Station people** with them to keep the tie strong.
 
+Once you have a tribe or city, its page has a **Peoples** tab of its own, and that is where you deal with other peoples: treaties, answers, peace, and **Where they work**. A band's tab still shows who you know and how you get on.
+
 ## Trade and dealings
 
 - **Trade** parties carry food, fodder and materials to bands you know.
 - A shipment to another people is a **dealing**. The receiver answers **Accept**, **Refuse** or **Counter**; a dealing left unanswered counts as refused.
 - **Propose a trade** needs a kept road all the way to the other people. You must ask for something; what you give for it is up to you.
-- **Treaties**: **Road rights**, **Hospitality** and **Agreed trade**.
+- **Treaties**: **Road rights**, **Hospitality** and **Agreed trade**. Both peoples need a tribe or city, and one of your bands must be in touch with them. You choose which band sends it. A treaty already made stands even if a people loses its last tribe.
 - Each pair of peoples keeps a measure of goodwill.
 - Goodwill falls when a people demands that you leave a source of theirs, and falls further when they attack you or your camp.
 - Goodwill also shapes trade. A people on bad terms wants more for the same goods, and a friendly one asks less. A generous enough deal is still taken.
@@ -28,15 +30,21 @@ Seeing another people's band puts you in touch. A tie fades after about 50 quiet
 
 ## Warning others off
 
-When another people works a patch, herd or deposit you count as yours, you can tell them to leave, or offer to pay them to stay. The hexes a people works that you can see have a border on the map in that people's colour (yours too, and a hex two peoples work wears both). Every other people with a place on a hex you are looking at shows on the tile card's title line, as their name in their colour beside a small hex mark. Click it, or a people's row on the Peoples tab, to open **Where they work**. It lists that people's places by what stands on each, and while it is open the map is shaded except those hexes and your own camps: places that need your answer glow, and a click on a lit hex picks it. Your own worked hexes keep a thin border in your people's colour, dimmed where the hex is.
+When another people works a patch, herd or deposit that your people work too, what you can do depends on whether you have a tribe.
+
+- **With a tribe or city**, you can tell them to leave, or offer to pay to stay there yourselves.
+- **With neither**, you have no one to speak for you. You can only send soldiers, and that makes the two peoples enemies.
+- **Either way**, you can answer anything another people asks of you. Peace, gifts and trade are open to everyone.
+
+The hexes a people works that you can see have a border on the map in that people's colour (yours too, and a hex two peoples work wears both). Every other people with a place on a hex you are looking at shows on the tile card's title line, as their name in their colour beside a small hex mark. Click it, or a people's row on the Peoples tab, to open **Where they work**. It lists that people's places by what stands on each, and while it is open the map is shaded except those hexes and your own camps: places that need your answer glow, and a click on a lit hex picks it. Your own worked hexes keep a thin border in your people's colour, dimmed where the hex is.
 
 - **Where they work** opens on one place at a time, with the actions that place allows. **Tell them to leave…** sends an envoy (or goes by a kept road) with your demand. They can **Leave**, **Pay to stay…** or **Refuse**; silence is a refusal.
 - **Leave.** Their crew walks home and they promise not to work the source again. They lose nothing; you lose a little of their goodwill.
 - **Pay to stay…** offers goods for a number of turns. You can accept, counter or refuse it; a counter to their offer names the goods they should pay. The turns count from when the payment arrives; a payment that never arrives means no deal and costs word. Where a band of yours works the same source, you can offer it with no demand made.
-- **Your answer** to a demand or an offer to pay waits as one line (*<People> want you to leave*, *… offer to pay to stay*, with **Answer →**) on the Peoples tab and the turn orb, and counts toward the Peoples badge; an offer of peace stays a row of its own.
+- **Your answer** to a demand or an offer to pay waits as one line (*<People> want you to leave*, *… offer to pay to stay*, with **Answer →**) on the tribe's or city's Peoples tab (a band's own, with no tribe) and the turn orb, and counts toward the Peoples badge; an offer of peace stays a row of its own.
 - **After a refusal**, the place offers **Send soldiers…**. See **War**; sending them at someone you pay to stay breaks your word, so the game asks first.
 - **A promise holds both ways.** A people that promised to leave keeps off the source, and your own chief and crews keep off a source you promised to leave. If you work it anyway the game asks first (*You promised <People> to leave this. Working it breaks your word.*); going on breaks your word.
-- **Hostile.** After any attack the two peoples are hostile: treaties end and dealings they would refuse stop. A gift and an offer of peace stay open. An attack on a camp costs the people attacked some goodwill toward the attacker. The Peoples tab shows *Hostile since turn N*, who attacked first, and **Offer peace…** in place of **Propose a treaty**.
+- **Hostile.** After any attack the two peoples are hostile: treaties end and dealings they would refuse stop. A gift and an offer of peace stay open. An attack on a camp costs the people attacked some goodwill toward the attacker. The Peoples tab shows *Hostile since turn N*, who attacked first, and **Offer peace…**.
 - **Hostility ends** when they accept peace. It also ends by time, but only once the leader who started it is gone, and then only after a quiet spell since the last attack. With no leader to lose, a quiet spell alone ends it.
 
 ## Danger

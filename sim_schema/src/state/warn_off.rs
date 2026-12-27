@@ -86,6 +86,9 @@ pub struct ForeignWorkingState {
     pub faction: u32,
     /// The working band, only when that band's own row is already published to the viewer; else `0`.
     pub band: u64,
+    /// Whether the viewer's own people works or owns this source (`works_source`), so the client never
+    /// re-derives it.
+    pub ours_too: bool,
 }
 
 /// **One source soldiers hold**, seen by the holding people and the people held against only.

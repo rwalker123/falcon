@@ -3,6 +3,8 @@
 
 #![allow(dead_code, unused_imports)]
 
+mod common;
+
 use bevy::app::App;
 use bevy::math::UVec2;
 use bevy::prelude::{Entity, With};
@@ -35,6 +37,8 @@ const GAP: u32 = 4;
 const STRIDE: u32 = 3;
 const FIELD_FOOD: u32 = 40;
 const BATTLE_TURNS: u32 = 12;
+/// Turns a stay offer in these tests runs for.
+const STAY_OFFER_TURNS: u32 = 5;
 const SOURCE_TILE: UVec2 = UVec2::new(3, 3);
 const CREW: u32 = 3;
 
@@ -313,6 +317,17 @@ fn answer(
     answer_dealing(&mut rig.app.world, who, id, &a).expect("the answer is accepted")
 }
 
+/// Make the player's people able to demand here: a tribe (on paper) and its own crew on the source.
+fn player_may_demand(rig: &mut Rig) {
+    common::tribe_stub::give_tribe(&mut rig.app.world, PLAYER, rig.home_id);
+    let mut allocation = rig
+        .app
+        .world
+        .get_mut::<LaborAllocation>(rig.home)
+        .expect("the home band");
+    allocation.assignments = vec![row(forage(SOURCE_TILE), CREW)];
+}
+
 fn demand_rig() -> Rig {
     let mut rig = rig();
     no_fog(&mut rig);
@@ -394,6 +409,7 @@ fn a_demand_refusal_never_says_why() {
     // Unworked source with the demander in sight, and a worked one out of sight, read the same.
     let mut a = rig();
     no_fog(&mut a);
+    player_may_demand(&mut a);
     let home = a.home;
     let unworked = gate_demand(
         &mut a.app.world,
@@ -406,6 +422,7 @@ fn a_demand_refusal_never_says_why() {
     .expect_err("nobody works it");
     let mut b = rig();
     rival_works_the_source(&mut b);
+    player_may_demand(&mut b);
     b.app
         .world
         .resource_mut::<core_sim::SimulationConfig>()
@@ -425,8 +442,62 @@ fn a_demand_refusal_never_says_why() {
 }
 
 #[test]
+fn only_a_tribe_that_works_the_place_too_may_demand_or_offer_to_pay_to_stay() {
+    // Neither a tribe nor a crew on it.
+    let mut rig = demand_rig();
+    let home = rig.home;
+    let call = |rig: &mut Rig| {
+        gate_demand(
+            &mut rig.app.world,
+            PLAYER,
+            home,
+            rig.rival_id.0,
+            &tile_source(),
+            "demand_leave",
+        )
+    };
+    let tribeless = call(&mut rig).expect_err("no tribe");
+    assert!(
+        tribeless.contains("only a tribe can tell another people to leave"),
+        "{tribeless}"
+    );
+    // A stay offer unasked needs a tribe as well.
+    let pay = food_pay(1.0);
+    let offer = |rig: &mut Rig| {
+        core_sim::gate_stay_offer(
+            &mut rig.app.world,
+            PLAYER,
+            home,
+            rig.rival_id.0,
+            &tile_source(),
+            STAY_OFFER_TURNS,
+            &pay,
+            "stay_offer",
+        )
+        .map(|_| ())
+    };
+    let unasked = offer(&mut rig).expect_err("no tribe");
+    assert!(
+        unasked.contains("only a tribe can offer to pay to stay"),
+        "{unasked}"
+    );
+    // A tribe, but its people does not work the place.
+    common::tribe_stub::give_tribe(&mut rig.app.world, PLAYER, rig.home_id);
+    let not_ours = call(&mut rig).expect_err("not worked by us");
+    assert!(
+        not_ours.contains(core_sim::warn_soldiers::NOT_WORKED_BY_YOU),
+        "{not_ours}"
+    );
+    // A tribe and a crew on it: the demand goes through.
+    player_may_demand(&mut rig);
+    call(&mut rig).expect("a tribe that works it too");
+    offer(&mut rig).expect("a tribe that works it");
+}
+
+#[test]
 fn a_demand_is_refused_while_hostile_or_already_open() {
     let mut rig = demand_rig();
+    player_may_demand(&mut rig);
     let home = rig.home;
     gate_demand(
         &mut rig.app.world,

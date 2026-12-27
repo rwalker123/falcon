@@ -38388,6 +38388,10 @@
           "road_rights": true
         }
       }
+    ],
+    "treaty_peoples": [
+      90,
+      69
     ]
   },
   "turn": 41,
@@ -38469,6 +38473,7 @@
       {
         "band": 114,
         "faction": 103,
+        "ours_too": true,
         "source": {
           "herd_id": "warn_off.foreign_workings[0].source.herd_id",
           "kind": 42,
@@ -38481,6 +38486,7 @@
       {
         "band": 187,
         "faction": 184,
+        "ours_too": false,
         "source": {
           "herd_id": "warn_off.foreign_workings[1].source.herd_id",
           "kind": 97,
@@ -38493,6 +38499,7 @@
       {
         "band": 64,
         "faction": 169,
+        "ours_too": false,
         "source": {
           "herd_id": "warn_off.foreign_workings[2].source.herd_id",
           "kind": 160,
@@ -38505,6 +38512,7 @@
       {
         "band": 33,
         "faction": 138,
+        "ours_too": false,
         "source": {
           "herd_id": "warn_off.foreign_workings[3].source.herd_id",
           "kind": 199,

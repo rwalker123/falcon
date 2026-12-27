@@ -8,7 +8,8 @@
 //! the arbiter's `will_raid` gate forbids them for a people that will not raid (and they are not
 //! proposed at all for one); `warn_off:peace:<faction>` is never gated by it.
 //!
-//! 1. **Demand.** Only with no war goals in the plan and no demand of ours still out. For each
+//! 1. **Demand.** Only when one of our bands has a tribe (only a tribe can tell another people to
+//!    leave), with no war goals in the plan and no demand of ours still out. For each
 //!    source another people works that one of our bands also works and that gives at least
 //!    `dealings.demand_want_share` of that band's steady food (`realized_yield`, not one turn's take): not a friend, not hostile, weaker (the
 //!    army a fight with its band wants fits one of our bands), no refusal of ours standing on it, no
@@ -16,7 +17,8 @@
 //!    `dealings.demand_rest_turns` after the last demand.
 //! 2. **Scatter.** The same sources while a refused demand of ours stands on one, or we are hostile
 //!    to the people: only with no war goals and no sendable unit away, and the target still weaker.
-//!    A home Squad holding the force wanted marches on the source; failing one, a lone band's war
+//!    A people with no tribe scatters a wanted source directly under every other condition (it has no
+//!    demand to be refused). A home Squad holding the force wanted marches on the source; failing one, a lone band's war
 //!    party of that size is raised at it. A scatter waits `demand_rest_turns` after the last one.
 //! 3. **Take, hold, recall.** The first turn a unit of ours holds a source it is told to `take` for
 //!    the band of ours working it, once per hold. It then **keeps holding**: recalled the same turn,
@@ -270,6 +272,14 @@ impl WarnOff {
             .filter(|target| self.targeting.is_weaker_target(view, target.band_id))
     }
 
+    /// **Whether the seat's people has a tribe or a city**: one of its bands has a `tribe_id` or a
+    /// `city_id` (a lone band can found a city with no tribe). Only such a people can
+    /// tell another people to leave; a people without one can only fight for a place it works.
+    fn has_tribe(&self, view: &SeatView) -> bool {
+        view.own_bands(self.faction)
+            .any(|band| band.tribe_id != 0 || band.city_id != 0)
+    }
+
     fn is_hostile(view: &SeatView, people: u32) -> bool {
         view.snapshot
             .warn_off
@@ -316,7 +326,8 @@ impl WarnOff {
     /// **Tell a people to leave a source** (step 1).
     fn demand(&mut self, view: &SeatView, plan: &Plan) -> Option<Proposal> {
         let tick = view.tick();
-        if plan.war_goals().is_some()
+        if !self.has_tribe(view)
+            || plan.war_goals().is_some()
             || view
                 .snapshot
                 .dealings
@@ -388,13 +399,18 @@ impl WarnOff {
         {
             return None;
         }
+        let tribeless = !self.has_tribe(view);
         let (want, target) = self
             .wants(view)
             .into_iter()
             .filter(|want| {
                 let people = want.working.faction;
                 let source = &want.working.source;
-                (self.refused(view, people, source) || Self::is_hostile(view, people))
+                // A people with no tribe cannot tell anyone to leave: it scatters a wanted source
+                // directly (not a friend's), the one reason it has.
+                (self.refused(view, people, source)
+                    || Self::is_hostile(view, people)
+                    || (tribeless && !is_friend(view, people, self.levers.treaty_goodwill)))
                     && !self.under_contract(view, people, source)
             })
             .filter_map(|want| {
@@ -457,9 +473,14 @@ impl WarnOff {
             Self::raid_intent(WHAT_SCATTER, source_subject(source)),
             self.unit_order(action),
             format!(
-                "scatter faction {} from {}: {what}; the army wanted against band {} is {wanted}",
+                "scatter faction {} from {}{}: {what}; the army wanted against band {} is {wanted}",
                 want.working.faction,
                 source_subject(source),
+                if tribeless {
+                    " (we have no tribe to tell them to leave, so we fight for the place we work)"
+                } else {
+                    ""
+                },
                 target.band_id,
             ),
         ))
@@ -712,6 +733,12 @@ mod tests {
 
     /// Our one band works the source tile for `share` of its steady food; the rival's band is in
     /// reach, in sight and weaker, and works the same tile; a home Squad of 8 stands in our camp.
+    /// The tribe the opening frame's own band belongs to.
+    const OWN_TRIBE: u64 = 1;
+    const OWN_CITY: u64 = 1;
+    /// The seat's second band, the one that stands in the tribe.
+    const TRIBE_MATE_BAND: u64 = 90;
+
     fn frame(share: f32) -> SeatView {
         let mut snapshot = WorldSnapshot::default();
         snapshot.header.tick = TICK;
@@ -741,6 +768,14 @@ mod tests {
                 size: WEAKER_PEOPLE,
                 ..Default::default()
             },
+            // A tribe-mate with no hands to spare: it makes the seat's people a people with a
+            // tribe (it may tell another to leave) without making the working band a levied one.
+            PopulationCohortState {
+                band_id: TRIBE_MATE_BAND,
+                faction: FACTION,
+                tribe_id: OWN_TRIBE,
+                ..Default::default()
+            },
         ];
         snapshot.army = vec![UnitState {
             id: SQUAD,
@@ -766,6 +801,7 @@ mod tests {
             y,
             faction: RIVAL,
             band: RIVAL_BAND,
+            ours_too: true,
         }
     }
 
@@ -833,6 +869,44 @@ mod tests {
 
     /// **A demand** on a source another people works and one of our bands wants: the order, its
     /// intent and who it is sent from and to.
+    /// **The two paths of a people with no tribe** (#844): a rival without a tribe cannot talk about a
+    /// place, so it skips the demand and scatters a wanted source it works at once, under every
+    /// other condition the scatter has; a rival with a tribe keeps asking first.
+    #[test]
+    fn a_rival_with_no_tribe_scatters_where_a_tribe_demands_first() {
+        let mut tribeless = frame(0.5);
+        tribeless.snapshot.populations[2].tribe_id = 0;
+        let proposals = run(&mut specialist(true), &tribeless);
+        let [scatter] = &proposals[..] else {
+            panic!("one scatter, no demand: {proposals:?}")
+        };
+        assert_eq!(scatter.intent, "warn_off:raid:scatter:3,0");
+        assert!(
+            scatter.reason.contains("no tribe"),
+            "the reason says why: {}",
+            scatter.reason
+        );
+        // The same conditions still hold it back: a peaceful people, a friend, a contract.
+        assert!(run(&mut specialist(false), &tribeless).is_empty());
+        let mut friend = frame(0.5);
+        friend.snapshot.populations[2].tribe_id = 0;
+        goodwill(&mut friend, 0.5);
+        assert!(run(&mut specialist(true), &friend).is_empty());
+        // A city counts, even one a lone band founded with no tribe.
+        let mut city = frame(0.5);
+        city.snapshot.populations[2].tribe_id = 0;
+        city.snapshot.populations[2].city_id = OWN_CITY;
+        assert_eq!(
+            intents(&run(&mut specialist(true), &city)),
+            vec!["warn_off:raid:demand:3,0"]
+        );
+        // With a tribe the same frame asks first.
+        assert_eq!(
+            intents(&run(&mut specialist(true), &frame(0.5))),
+            vec!["warn_off:raid:demand:3,0"]
+        );
+    }
+
     #[test]
     fn a_wanted_source_of_a_weaker_people_is_demanded_back() {
         let proposals = run(&mut specialist(true), &frame(0.5));
@@ -1101,6 +1175,7 @@ mod tests {
         let mut small = frame(0.5);
         hostile(&mut small, TICK - 1);
         small.snapshot.army[0].warriors = 5;
+        small.snapshot.populations[2].tribe_id = 0;
         let proposals = run(&mut specialist(true), &small);
         assert!(matches!(
             order(&proposals[0]),
@@ -1317,6 +1392,7 @@ mod tests {
                 y: SOURCE_TILE.1,
                 faction: RIVAL,
                 band: RIVAL_BAND,
+                ours_too: true,
             }];
             view
         };

@@ -154,6 +154,36 @@ no ring, plate or badge). The other peoples' fields and pens the living land dra
 token wears a `Go there` link (`EventDockPanel.source_place_requested`, relayed by `Main` to
 `HudLayer.show_source_place`); hostility lines carry no place and no link.
 
+## Who may warn off, and where
+
+- **`HudBandLaborState.has_tribe()` is the one question**: any player band with a `tribe_id` or a `city_id` (a
+  lone band can found a city with no tribe). Demands, unasked pay-to-stay and treaties are a tribe's; a people
+  with none can only send soldiers at a place it works too. The sim states `ours_too` on each
+  `foreign_workings` row and `treaty_peoples` on the treaty section; the client decodes both and never derives
+  either (a band's own crew on the hex does not make a place `ours_too`).
+- **The panel's three cases** (`WarnPlacesController._fill_place`): tribe and `ours_too` -> the form with its
+  Leave / Pay switch; no tribe and `ours_too` -> `Send soldiers...` alone, its hover saying it makes the two
+  peoples enemies (no confirm: the only confirm is the contract breach); not `ours_too`, state `none`, not
+  hostile -> no buttons and the dim line *Your people don't work here.* (`WarnPlacesPanel.P_DIM`). Everything
+  that already stands (waiting, refused, paying, held, left, an answer owed) keeps its actions: a demand or
+  offer made TO us is answered in full with or without a tribe.
+- **The Peoples tab moved.** `PeoplesDiplomacy` draws the block in three modes: `MODE_FULL` (the tribe and
+  city pages: every line, the places row, the whole strip), `MODE_READ_ONLY` (a band of a people with a tribe:
+  name, words, hostile line, a treaty line only when one is in force) and `MODE_NO_TRIBE` (read-only plus the
+  band's own waiting answers and the strip without `Propose a treaty`: `Offer peace...` under a hostile
+  people, `End treaty` where one outlived the tribe, and `Welcome`; that people has no other page to press
+  them on). `Propose a treaty` is greyed, never hidden, for a people not in `treaty_peoples`; the hover is the
+  true reason (`HudBandLaborState.in_touch_with`: no live tie -> *None of your bands is in touch with them
+  now.*, else *They have no tribe yet. Only tribes make treaties.*).
+- **Answers route to where they are taken** (`BandPanelController.focus_dealings`): a treaty or warn-off
+  answer for a people with a tribe opens the tribe's or city's page on its Peoples tab (a lone band: the
+  nearest tribe's); with no tribe, the band's own tab.
+- **Sheets opened from a tribe page** seat their sending band on the map selection without leaving the page
+  (`_seat_sheet_band`, `SelectionCardController.select_unlisted_band` when the hex's roster lacks it), carry
+  the `From` picker (`_build_from_row`, one control for the panel's forms and both sheets), default to the
+  member with a standing link, else the one nearest a band of theirs it knows (`_sender_for_people`), and
+  survive the page's re-render (`_peoples_sheet_is_for`).
+
 ## Hostility and the Peoples tab
 
 A hostile people's row carries the danger line `Hostile since turn N · <who> attacked first`, offers

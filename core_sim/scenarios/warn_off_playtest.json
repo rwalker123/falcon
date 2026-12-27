@@ -1,7 +1,7 @@
 {
   "name": "warn_off_playtest",
   "opening": false,
-  "note": "WARN OFF A SOURCE. You lead Rushford (13, 11), Millstone (16, 11) and Duskmere (10, 11), a tribe with a standing guard of ten soldiers at Rushford. Two other peoples share the island. Rookhollow (7, 11) is a smaller, peaceful people. Snowreach (20, 11) is a stronger people of raiders. Both are played by the computer.\n\n1. TELL THEM TO LEAVE. From Duskmere, tell Rookhollow to leave its big farm at (8, 10). A couple of turns later it answers with an offer to pay you food to stay for 20 turns. Tell it to leave its small farm at (7, 9) instead and it simply leaves, and promises to stay off it.\n2. TAKE THE DEAL, OR TURN IT DOWN. Accept the offer and a contract starts: Rookhollow keeps working the farm and you are paid. Turn it down and your demand stays refused, which is what lets you send soldiers.\n3. SEND THE GUARD. With the demand refused, march Rushford's guard at the farm at (8, 10). After a few turns it arrives, Rookhollow's crew runs, and the guard holds the farm.\n4. RAZE OR TAKE. While the guard holds, you can raze the farm, which turns it back to wild ground, or take it, which makes it yours. Duskmere puts a crew on the farm it took.\n5. MAKE PEACE. Sending soldiers made Rookhollow your enemy. From Duskmere, propose peace to Rookhollow. When it is accepted the war is over for you and the guard is sent home.\n6. SNOWREACH'S DEMAND. In the first turns Snowreach tells you to leave the patch at (18, 12), which Millstone works beside it. Refuse and its soldiers come and hold the patch after a few turns. Or agree to leave and it keeps its soldiers home. Or offer it stone, wood and hide to let you stay, and once it takes the offer a contract starts and Millstone keeps the patch.",
+  "note": "WARN OFF A SOURCE. You lead Rushford (13, 11), Millstone (16, 11) and Duskmere (10, 11), a tribe with a standing guard of ten soldiers at Rushford. Two other peoples share the island. Rookhollow (7, 11) is a smaller, peaceful people of one camp. Snowreach (20, 11) is a stronger people of raiders with two small camps beside it that form a tribe, so it may speak too. Both are played by the computer. Only a tribe can tell another people to leave, offer to pay to stay, or make a treaty, and only about a place its own people works too. A people with one camp can only answer.\n\n1. TELL THEM TO LEAVE. Duskmere already has hands on both of Rookhollow's farms, so your tribe may ask. From Duskmere, tell Rookhollow to leave its big farm at (8, 10). A couple of turns later it answers with an offer to pay you food to stay for 20 turns. Tell it to leave its small farm at (7, 9) instead and it simply leaves, and promises to stay off it. Rookhollow cannot tell you anything of its own: it has no tribe.\n2. TAKE THE DEAL, OR TURN IT DOWN. Accept the offer and a contract starts: Rookhollow keeps working the farm and you are paid. Turn it down and your demand stays refused, which is what lets you send soldiers.\n3. SEND THE GUARD. With the demand refused, march Rushford's guard at the farm at (8, 10). After a few turns it arrives, Rookhollow's crew runs, and the guard holds the farm.\n4. RAZE OR TAKE. While the guard holds, you can raze the farm, which turns it back to wild ground, or take it, which makes it yours. Duskmere puts a crew on the farm it took.\n5. MAKE PEACE. Sending soldiers made Rookhollow your enemy. From Duskmere, propose peace to Rookhollow. When it is accepted the war is over for you and the guard is sent home.\n6. SNOWREACH'S DEMAND. In the first turns Snowreach tells you to leave the patch at (18, 12), which Millstone works beside it. Refuse and its soldiers come and hold the patch after a few turns. Or agree to leave and it keeps its soldiers home. Or offer it stone, wood and hide to let you stay, and once it takes the offer a contract starts and Millstone keeps the patch.",
   "world": {
     "preset": "earthlike",
     "width": 80,
@@ -654,6 +654,28 @@
           "assign_labor": {
             "band": "west",
             "role": "forage",
+            "workers": 2,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 8,
+            "target_y": 10
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "west",
+            "role": "forage",
+            "workers": 2,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 7,
+            "target_y": 9
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "west",
+            "role": "forage",
             "workers": 12,
             "take_species": [],
             "move_with_herd": false,
@@ -665,7 +687,7 @@
           "assign_labor": {
             "band": "west",
             "role": "forage",
-            "workers": 12,
+            "workers": 10,
             "take_species": [],
             "move_with_herd": false,
             "target_x": 9,
@@ -974,6 +996,15 @@
               10
             ]
           }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              22,
+              12
+            ]
+          }
         }
       ],
       "bands": [
@@ -984,7 +1015,7 @@
             20,
             11
           ],
-          "size": 44,
+          "size": 30,
           "ages": {
             "children": 0.1,
             "working": 0.8,
@@ -1018,6 +1049,91 @@
               "hurdles": 20
             }
           }
+        },
+        {
+          "id": "raider_two",
+          "militia": 4,
+          "at": [
+            22,
+            11
+          ],
+          "size": 8,
+          "ages": {
+            "children": 0.1,
+            "working": 0.8,
+            "elders": 0.1
+          },
+          "founding_lines": 8,
+          "larder": [
+            {
+              "class": "dry",
+              "amount": 500.0
+            }
+          ],
+          "auto_craft": true,
+          "stock": {
+            "kits": {
+              "gathering": 80,
+              "big_game": 20,
+              "trapping": 6,
+              "tillage": 30
+            },
+            "items": {
+              "clubs": 10,
+              "spears": 4
+            },
+            "materials": {
+              "bone": 6,
+              "fibre": 80,
+              "hide": 40,
+              "wood": 30,
+              "stone": 15,
+              "hurdles": 20
+            }
+          },
+          "leader": true
+        },
+        {
+          "id": "raider_three",
+          "militia": 2,
+          "at": [
+            21,
+            12
+          ],
+          "size": 11,
+          "ages": {
+            "children": 0.1,
+            "working": 0.8,
+            "elders": 0.1
+          },
+          "founding_lines": 8,
+          "larder": [
+            {
+              "class": "dry",
+              "amount": 500.0
+            }
+          ],
+          "auto_craft": true,
+          "stock": {
+            "kits": {
+              "gathering": 80,
+              "big_game": 20,
+              "trapping": 6,
+              "tillage": 30
+            },
+            "items": {
+              "clubs": 10,
+              "spears": 4
+            },
+            "materials": {
+              "bone": 6,
+              "fibre": 80,
+              "hide": 40,
+              "wood": 30,
+              "stone": 15,
+              "hurdles": 20
+            }
+          }
         }
       ],
       "labor": [
@@ -1034,9 +1150,9 @@
         },
         {
           "assign_labor": {
-            "band": "raider",
+            "band": "raider_three",
             "role": "forage",
-            "workers": 13,
+            "workers": 8,
             "target_x": 20,
             "target_y": 12,
             "take_species": [],
@@ -1053,11 +1169,30 @@
             "take_species": [],
             "move_with_herd": false
           }
+        },
+        {
+          "assign_labor": {
+            "band": "raider_two",
+            "role": "forage",
+            "workers": 17,
+            "target_x": 22,
+            "target_y": 12,
+            "take_species": [],
+            "move_with_herd": false
+          }
         }
       ],
       "roads": [],
       "pens": [],
-      "bench": []
+      "bench": [],
+      "tribes": [
+        {
+          "bands": [
+            "raider_two",
+            "raider_three"
+          ]
+        }
+      ]
     }
   ],
   "tiles": [

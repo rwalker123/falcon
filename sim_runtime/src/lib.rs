@@ -371,6 +371,7 @@ pub mod knowledge {
                 dealings: Vec::new(),
                 treaties: Vec::new(),
                 standing_links: Vec::new(),
+                treaty_peoples: Vec::new(),
                 trade_history: Vec::new(),
                 battles: Vec::new(),
                 army: Vec::new(),

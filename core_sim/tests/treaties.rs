@@ -12,6 +12,8 @@
 //! east. A standing link is a dirt road on every tile the shipped trace crosses. Wire claims are
 //! asserted on the ENCODED frame.
 
+mod common;
+
 use bevy::app::App;
 use bevy::math::UVec2;
 use bevy::prelude::{Entity, With};
@@ -252,6 +254,7 @@ fn bundle_request() -> TreatyTermsRequest {
 }
 
 fn propose(scene: &mut Scene, terms: &TreatyTermsRequest) -> Result<DealingId, String> {
+    give_both_a_tribe(scene);
     propose_treaty(
         &mut scene.app.world,
         SENDER_PEOPLE,
@@ -259,6 +262,12 @@ fn propose(scene: &mut Scene, terms: &TreatyTermsRequest) -> Result<DealingId, S
         scene.receiver_id,
         terms,
     )
+}
+
+/// Only a tribe makes a treaty (#844): put one on paper for each people, just before a proposal.
+fn give_both_a_tribe(scene: &mut Scene) {
+    common::tribe_stub::give_tribe(&mut scene.app.world, SENDER_PEOPLE, scene.sender_id);
+    common::tribe_stub::give_tribe(&mut scene.app.world, RECEIVER_PEOPLE, scene.receiver_id);
 }
 
 fn answer(scene: &mut Scene, id: DealingId, answer: DealingAnswer) -> Result<(), String> {
@@ -411,6 +420,197 @@ fn treaties_seen_by(app: &mut App, viewer: FactionId) -> PublishedTreaties {
 // =============================================================================================
 // Proposing, answering, amending
 // =============================================================================================
+
+/// The peoples the viewer's encoded frame lists as ones it could make a treaty with, as far as
+/// tribes go (`TreatySection.treatyPeoples`).
+fn treaty_peoples_seen_by(app: &mut App, viewer: FactionId) -> Vec<u32> {
+    use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
+
+    app.world.insert_resource(ViewerFaction(viewer));
+    recapture_snapshot_in_place(&mut app.world);
+    let snapshot = app
+        .world
+        .resource::<SnapshotHistory>()
+        .latest_entry()
+        .expect("a snapshot was captured")
+        .snapshot;
+    let bytes = sim_schema::encode_snapshot_flatbuffer(snapshot.as_ref());
+    let envelope = fb::root_as_envelope(bytes.as_ref()).expect("a valid envelope");
+    let world = envelope.payload_as_snapshot().expect("a snapshot");
+    world
+        .treaties()
+        .expect("the treaty section is published")
+        .treatyPeoples()
+        .map(|peoples| peoples.iter().collect())
+        .unwrap_or_default()
+}
+
+#[test]
+fn a_treaty_needs_a_tribe_on_both_sides_and_each_side_hears_its_own_words() {
+    let mut scene = scene(LINK_SPAN);
+    lay_road_between(&mut scene);
+    let terms = request(true, true);
+    let propose_now = |scene: &mut Scene| {
+        propose_treaty(
+            &mut scene.app.world,
+            SENDER_PEOPLE,
+            scene.sender_id,
+            scene.receiver_id,
+            &terms,
+        )
+    };
+    let neither = propose_now(&mut scene).expect_err("no tribe at all");
+    assert!(
+        neither.contains("only a tribe can make a treaty"),
+        "{neither}"
+    );
+    common::tribe_stub::give_tribe(&mut scene.app.world, SENDER_PEOPLE, scene.sender_id);
+    let theirs = propose_now(&mut scene).expect_err("their people has no tribe");
+    assert!(
+        theirs.contains("their people have no tribe to make a treaty with"),
+        "{theirs}"
+    );
+    assert!(
+        scene.app.world.resource::<PendingDealings>().is_empty(),
+        "a refused proposal records nothing"
+    );
+    common::tribe_stub::give_tribe(&mut scene.app.world, RECEIVER_PEOPLE, scene.receiver_id);
+    propose_now(&mut scene).expect("a tribe on both sides");
+}
+
+#[test]
+fn a_treaty_in_force_stays_when_a_people_loses_its_last_tribe() {
+    let mut scene = scene(LINK_SPAN);
+    lay_road_between(&mut scene);
+    let id = propose(&mut scene, &request(true, true)).expect("proposes");
+    answer(
+        &mut scene,
+        id,
+        DealingAnswer::Accept {
+            returned: Vec::new(),
+        },
+    )
+    .expect("accepts");
+    // A turn of `advance_tribes` finds no real tribe behind the paper one and dissolves it.
+    run_turn(&mut scene.app);
+    assert!(!core_sim::has_tribe(&scene.app.world, SENDER_PEOPLE));
+    assert!(treaties(&scene.app).road_rights(SENDER_PEOPLE, RECEIVER_PEOPLE));
+}
+
+#[test]
+fn the_frame_lists_the_peoples_with_a_tribe_a_tied_band_stands_among() {
+    let mut scene = scene(LINK_SPAN);
+    lay_road_between(&mut scene);
+    assert!(
+        treaty_peoples_seen_by(&mut scene.app, SENDER_PEOPLE).is_empty(),
+        "no tribe on their side: not listed"
+    );
+    common::tribe_stub::give_tribe(&mut scene.app.world, RECEIVER_PEOPLE, scene.receiver_id);
+    let tied = treaty_peoples_seen_by(&mut scene.app, SENDER_PEOPLE);
+    assert_eq!(tied, vec![RECEIVER_PEOPLE.0], "their tribe, our tie");
+    assert_eq!(
+        treaty_peoples_seen_by(&mut scene.app, SENDER_PEOPLE),
+        tied,
+        "it does not depend on the viewer having a tribe of its own"
+    );
+    core_sim::open_hostility(
+        &mut scene.app.world,
+        SENDER_PEOPLE,
+        RECEIVER_PEOPLE,
+        None,
+        core_sim::HostilityCause::Field,
+    );
+    assert_eq!(
+        treaty_peoples_seen_by(&mut scene.app, SENDER_PEOPLE),
+        tied,
+        "nor on hostility"
+    );
+    assert!(
+        treaty_peoples_seen_by(&mut scene.app, THIRD_PEOPLE).is_empty(),
+        "a third people holds no tie to either"
+    );
+}
+
+/// **A city counts on its own**: a lone chiefed band can found one with no tribe behind it, and its
+/// people may make treaties and be offered them.
+#[test]
+fn a_city_with_no_tribe_behind_it_counts_as_one() {
+    let mut scene = scene(LINK_SPAN);
+    lay_road_between(&mut scene);
+    common::tribe_stub::give_lone_city(&mut scene.app.world, SENDER_PEOPLE, scene.sender_id);
+    assert!(core_sim::has_tribe(&scene.app.world, SENDER_PEOPLE));
+    assert!(!core_sim::has_tribe(&scene.app.world, RECEIVER_PEOPLE));
+    common::tribe_stub::give_lone_city(&mut scene.app.world, RECEIVER_PEOPLE, scene.receiver_id);
+    assert_eq!(
+        treaty_peoples_seen_by(&mut scene.app, SENDER_PEOPLE),
+        vec![RECEIVER_PEOPLE.0],
+        "the frame lists a people whose only standing is a city"
+    );
+    propose_treaty(
+        &mut scene.app.world,
+        SENDER_PEOPLE,
+        scene.sender_id,
+        scene.receiver_id,
+        &request(true, true),
+    )
+    .expect("a city on both sides");
+}
+
+/// **The update frame restates `treatyPeoples` when it moves**, and says nothing of it when it does not.
+#[test]
+fn an_update_frame_restates_the_treaty_peoples_only_when_they_move() {
+    use core_sim::{FrameSink, SnapshotAudiences};
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Default)]
+    struct Recorder {
+        frames: Mutex<Vec<Arc<Vec<u8>>>>,
+    }
+    impl FrameSink for Recorder {
+        fn publish_frame(&self, seat: FactionId, frame: &Arc<Vec<u8>>) {
+            if seat == SENDER_PEOPLE {
+                self.frames.lock().unwrap().push(Arc::clone(frame));
+            }
+        }
+    }
+
+    let mut scene = scene(LINK_SPAN);
+    lay_road_between(&mut scene);
+    let world = &mut scene.app.world;
+    world
+        .resource_mut::<SnapshotAudiences>()
+        .set(vec![SENDER_PEOPLE]);
+    world
+        .resource_mut::<SnapshotHistory>()
+        .drop_audience(SENDER_PEOPLE);
+    let recorder = Arc::new(Recorder::default());
+    world
+        .resource::<SnapshotHistory>()
+        .attach_sink(Arc::clone(&recorder) as Arc<dyn FrameSink>);
+    let publish = |world: &mut bevy::prelude::World| {
+        recapture_snapshot_in_place(world);
+        // Reading the audiences waits for the frames in flight.
+        let _ = world.resource::<SnapshotHistory>().audiences();
+    };
+    publish(world);
+    publish(world);
+    common::tribe_stub::give_tribe(world, RECEIVER_PEOPLE, scene.receiver_id);
+    publish(world);
+
+    let restated: Vec<Option<Vec<u32>>> = recorder
+        .frames
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|bytes| {
+            match sim_schema::decode_frame_flatbuffer(bytes).expect("the frame decodes") {
+                sim_schema::FramePayload::Delta(delta) => Some(delta.treaty_peoples),
+                sim_schema::FramePayload::Snapshot(_) => None,
+            }
+        })
+        .collect();
+    assert_eq!(restated, vec![None, Some(vec![RECEIVER_PEOPLE.0])]);
+}
 
 /// **A treaty proposed over a kept road is posted the turn it is made, and accepting it puts its
 /// terms in force for both peoples from that turn.** Both peoples are told at once (word travels

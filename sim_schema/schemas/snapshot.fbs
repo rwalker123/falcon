@@ -7822,6 +7822,8 @@ table ForeignWorkingState {
   y:uint;
   faction:uint;
   band:ulong;
+  // Whether the viewer's own people works or owns this source (`works_source`).
+  oursToo:bool;
 }
 
 // The warn-off section: viewer-scoped. A delta restates every list when any moves (the lists are present,
@@ -7882,6 +7884,9 @@ table StandingLinkState {
 table TreatySection {
   treaties:[TreatyState];
   standingLinks:[StandingLinkState];
+  // The other peoples the viewer could make a treaty with now as far as tribes go: every people with a
+  // tribe that has a resident band one of the viewer's bands holds a live tie with. Ascending.
+  treatyPeoples:[uint];
 }
 
 // ONE GOOD THAT CROSSED A BAND'S STORE, BY CAUSE - a row of `PopulationCohortState.transferCrossings`.

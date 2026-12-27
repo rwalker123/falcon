@@ -148,6 +148,7 @@ impl WorldSnapshot {
             dealings,
             treaties,
             standing_links,
+            treaty_peoples,
             trade_history,
             battles,
             army,
@@ -306,6 +307,7 @@ impl WorldSnapshot {
         replace_if_some(&mut self.dealings, dealings);
         replace_if_some(&mut self.treaties, treaties);
         replace_if_some(&mut self.standing_links, standing_links);
+        replace_if_some(&mut self.treaty_peoples, treaty_peoples);
         replace_if_some(&mut self.trade_history, trade_history);
         replace_if_some(&mut self.battles, battles);
         replace_if_some(&mut self.army, army);
@@ -641,6 +643,7 @@ mod tests {
         delta.dealings = Some(Vec::new());
         delta.treaties = Some(Vec::new());
         delta.standing_links = Some(Vec::new());
+        delta.treaty_peoples = Some(Vec::new());
         delta.trade_history = Some(Vec::new());
         delta.battles = Some(Vec::new());
         delta.army = Some(Vec::new());
