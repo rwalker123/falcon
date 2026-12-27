@@ -331,6 +331,7 @@ version. `Expedition` gains the scout pack, its order and the envoy's proposal; 
 
 ## See Also
 
+- `docs/plan_leagues.md` — leagues of several peoples, built on treaties and a people's word
 - `docs/plan_contact_and_logistics.md` — the substrate, and "Settled by #546" for the exchange design
 - `.claude/rules/core_sim/connections.md` — the connection primitive and the keystone
 - `.claude/rules/core_sim/routes.md` — what a rung buys, and the seams the road penalty enters through

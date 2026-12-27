@@ -33,6 +33,6 @@ One victory is active in this build: **Hegemony**, controlling a dominant share 
 
 *To do: these are designed but not yet in the game.*
 
-- **More ways to win.** Heritage and Influence, and Legacy, Cultural, Diplomatic, Military, Economic and Ascension victories. *Not built:* only Hegemony is active. (#831–#836, #234, #226)
+- **More ways to win.** Heritage and Influence, and these victories: Cultural (most other peoples take up your ways), Diplomatic (a league of peoples that wins together, ranked by what each did for it), Dominion (most other peoples answer to you, conquered or as subjects), Economic (the biggest and richest economy), Ascension (build a ship with other peoples, then be the first to live on a new world), Peopling the world (mastering the harshest lands) and Legacy (being the most well-rounded people). *Not built:* only Hegemony is active. (#831–#836, #234, #226, #1089, #1169–#1173, #1178, #1198, #1199, #1200)
 - **Defeat.** A people with no bands left dies out. *Not built:* there is no way to lose yet. (#819)
 - **A victory screen.** A proper win sequence beyond the standings. *Partly built:* the **V** standings exist. (#230)
