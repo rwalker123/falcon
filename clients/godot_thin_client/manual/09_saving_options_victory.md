@@ -16,6 +16,7 @@
 | Fog of war | On or off. Off only when you are alone; with other peoples present the switch is locked on |
 | Map pan speed, Zoom speed | Camera feel |
 | Swipe | Pan (default) or Zoom on the map and the order of battle, with a trackpad or Magic Mouse. Hold Option while swiping to do the other |
+| Music volume | The title screen's music. 0% turns it off |
 | Narration, Narration volume | The Telling's spoken narrator |
 
 **Restore defaults** resets everything.

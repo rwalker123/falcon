@@ -58,6 +58,7 @@ wrapped `##` section instead. Follow the shape the file already uses.
 | `inspector-panels.md` | Every `ui/inspector/` panel | `Inspector.gd`, `ui/inspector/**` |
 | `workbench.md` | The designer surface replacing the Inspector: shell, page registry, config tuning | `ui/workbench/**`, `tools/workbench_*` |
 | `telling-panel.md` | The Telling book UX and the narrative fork | `TellingPanel.gd`, `NarrativeForkPanel.gd` |
+| `music.md` | The music: the title theme, its fade across the scene swap, the volume setting, and the script and public-domain recordings it is made from | `MusicPlayer.gd`, `LandingScreen.gd`, `assets/music/**`, `scripts/music/**` |
 | `narrator.md` | The spoken narrator — Kokoro voice per medium, what is spoken when, the runtime espeak-ng rule, harness inertness | `NarratorController.gd`, `hud_narrator_vocab.gd`, `native/src/narrator/**`, `fetch_narrator_model.sh` |
 | `sprites-widgets.md` | Sprites, icons, `HudStyle`, small widgets | `*Sprites.gd`, `HudStyle.gd`, `IconSprites.gd` |
 | `test-harnesses.md` | The shared harness contract: the exit-status verdict, the quiet window, the hang guard | `tools/**` |
