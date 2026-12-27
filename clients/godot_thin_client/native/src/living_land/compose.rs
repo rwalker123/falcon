@@ -77,6 +77,32 @@ pub enum Sacred {
     Monument,
 }
 
+/// A natural landmark a people has found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wonder {
+    GreatPeak,
+    VerdantBasin,
+}
+
+impl Wonder {
+    /// The painted ones, by their id in the sim's `sites_config.json`. Any other keeps its icon.
+    pub const PAINTED: [(&'static str, Wonder); 2] = [
+        ("great_peak", Wonder::GreatPeak),
+        ("verdant_basin", Wonder::VerdantBasin),
+    ];
+
+    pub fn of(site_id: &str) -> Option<Self> {
+        let painted = Self::PAINTED.into_iter().find(|(id, _)| *id == site_id);
+        painted.map(|(_, wonder)| wonder)
+    }
+
+    /// Its id, which is also its sprite's name.
+    pub fn id(self) -> &'static str {
+        let painted = Self::PAINTED.into_iter().find(|(_, w)| *w == self);
+        painted.expect("every wonder is painted").0
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Plants {
     /// Species ids, the one being gathered or grown first.
@@ -142,6 +168,7 @@ pub struct HexInput {
     pub pen: Option<PenTile>,
     pub camp: Option<CampSize>,
     pub sacred: Option<Sacred>,
+    pub wonder: Option<Wonder>,
 }
 
 // ---- what comes out ----
@@ -243,6 +270,7 @@ pub enum MarkKind {
     /// Index into the hex's herds.
     Herd(usize),
     Sacred(Sacred),
+    Wonder(Wonder),
 }
 
 /// Where a name, or a warning, about one thing on the hex goes.
@@ -576,6 +604,25 @@ const SACRED_ALONE: (f32, f32, f32) = (0.0, 0.3, 0.56);
 /// The standing stone is tall and thin, so it is drawn this much bigger than the cairn.
 const STANDING: f32 = 1.35;
 
+/// Where a wonder's foot is and how big it is. A hex it has to itself is all its own.
+const PEAK_ALONE: (f32, f32, f32) = (0.0, 0.5, 1.5);
+const BASIN_ALONE: (f32, f32, f32) = (0.0, 0.46, 1.3);
+/// In company a peak is the backdrop, behind everyone at work, and a basin lies at the back on one side:
+/// the right, or the left where someone is at the stone on the right.
+const PEAK_BEHIND: (f32, f32, f32) = (0.0, -0.42, 1.0);
+const BASIN_ASIDE: (f32, f32, f32) = (0.46, -0.16, 0.74);
+/// Further back than on the right, clear of the axe and spears on that side.
+const BASIN_LEFT: (f32, f32, f32) = (-0.44, -0.38, 0.66);
+/// Among houses the basin comes forward, or the house behind it would stand in it.
+const BASIN_IN_CAMP: (f32, f32, f32) = (0.56, -0.06, 0.6);
+/// A house nearer than this to a basin makes way for it.
+const BASIN_REACH: f32 = 0.38;
+/// The share of a basin's width that is water and banks, and how far its middle lies behind its foot.
+const BASIN_BED: f32 = 0.5;
+const BASIN_MIDDLE: f32 = 0.3;
+/// Where a wonder's name goes, up from its foot, as a share of its size.
+const WONDER_NAME: f32 = 0.7;
+
 /// Full-hex patches overlap their neighbours' by this, so two fields meet without a seam.
 const FULL_PATCH: f32 = 1.045;
 /// The furrows on the field art run at this angle; planted rows follow them.
@@ -603,6 +650,8 @@ struct Builder<'a> {
     seed: u32,
     /// Where this section's props begin.
     begun: usize,
+    /// The bed of a basin: its middle and its reach. Nothing grows or is built there.
+    basin: Option<(f32, f32, f32)>,
 }
 
 impl Builder<'_> {
@@ -720,6 +769,7 @@ struct Company {
     built_wood: bool,
     built_stone: bool,
     sacred: bool,
+    wonder: bool,
 }
 
 impl Company {
@@ -734,11 +784,12 @@ impl Company {
             built_wood: h.wood.is_some_and(|w| w.rung != WoodRung::Deadfall),
             built_stone: h.stone.is_some_and(|s| s.rung != StoneRung::Gathering),
             sacred: h.sacred.is_some(),
+            wonder: h.wonder.is_some(),
         }
     }
 
     fn alone(&self) -> bool {
-        !self.camp && !self.pen && self.herds == 0 && !self.grows && !self.sacred
+        !self.camp && !self.pen && self.herds == 0 && !self.grows && !self.sacred && !self.wonder
     }
 }
 
@@ -750,6 +801,7 @@ pub fn compose(h: &HexInput, atlas: &Atlas) -> Scene {
         rng: Rng::new(seed),
         seed,
         begun: 0,
+        basin: None,
     };
     let with = Company::of(h);
     let spin = three_coloring(h.col, h.row) as f32 * TURN_THIRD;
@@ -761,6 +813,10 @@ pub fn compose(h: &HexInput, atlas: &Atlas) -> Scene {
     if let Some(p) = &h.pen {
         b.section("pen");
         pasture(&mut b, p, spin);
+    }
+    if let Some(kind) = h.wonder {
+        b.section("wonder");
+        wonder(&mut b, kind, h, &mut kept_clear);
     }
     if let Some(size) = h.camp {
         b.section("camp");
@@ -934,6 +990,9 @@ fn camp(b: &mut Builder, size: CampSize, animals: usize) {
         if YARD[..animals].iter().any(in_the_yard) {
             continue;
         }
+        if b.basin.is_some() && (x - BASIN_IN_CAMP.0).hypot(y - BASIN_IN_CAMP.1) < BASIN_REACH {
+            continue;
+        }
         let p = b.built(name, *x, *y, *z);
         p.flip = *name == "tent" && *x < 0.0;
         if i == 0 {
@@ -968,6 +1027,37 @@ fn sacred(b: &mut Builder, kind: Sacred, with: &Company, clear: &mut Vec<(f32, f
     p.fixed = false;
     clear.push((x, y, size * 0.7));
     b.mark(MarkKind::Sacred(kind), x, y - size, false);
+}
+
+fn wonder(b: &mut Builder, kind: Wonder, h: &HexInput, clear: &mut Vec<(f32, f32, f32)>) {
+    let cutting = h
+        .wood
+        .is_some_and(|w| w.workers > 0 || w.rung != WoodRung::Deadfall);
+    let digging = h
+        .stone
+        .is_some_and(|s| s.workers > 0 || s.rung != StoneRung::Gathering);
+    let company = h.camp.is_some()
+        || h.pen.is_some()
+        || h.plants.is_some()
+        || h.sacred.is_some()
+        || !h.herds.is_empty()
+        || cutting
+        || digging;
+    let (x, y, size) = match kind {
+        Wonder::GreatPeak if company => PEAK_BEHIND,
+        Wonder::GreatPeak => PEAK_ALONE,
+        Wonder::VerdantBasin if h.camp.is_some() => BASIN_IN_CAMP,
+        Wonder::VerdantBasin if digging => BASIN_LEFT,
+        Wonder::VerdantBasin if company => BASIN_ASIDE,
+        Wonder::VerdantBasin => BASIN_ALONE,
+    };
+    if kind == Wonder::VerdantBasin {
+        let bed = (x, y - size * BASIN_MIDDLE, size * BASIN_BED);
+        b.basin = Some(bed);
+        clear.push(bed);
+    }
+    b.built(kind.id(), x, y, size).rank = Rank::Hero;
+    b.mark(MarkKind::Wonder(kind), x, y - size * WONDER_NAME, false);
 }
 
 fn stone(
@@ -1013,7 +1103,7 @@ fn stone(
         return;
     }
     if d.workers == 0 && d.capacity >= ROCKY {
-        if b.rng.index(OUTCROP_EVERY) == 0 {
+        if !with.wonder && b.rng.index(OUTCROP_EVERY) == 0 {
             let (x, y) = (0.4 + b.rng.jitter(0.16), -0.2 + b.rng.jitter(0.16));
             let kind = OUTCROPS[b.rng.index(OUTCROPS.len())];
             let rock = b.prop(kind, x, y, OUTCROP_SIZE);
@@ -1024,7 +1114,7 @@ fn stone(
         return;
     }
     let tier = STONE_TIERS.iter().filter(|t| d.capacity >= **t).count();
-    if with.camp || with.tilled || with.pen || with.built_wood {
+    if with.camp || with.tilled || with.pen || with.built_wood || with.wonder {
         // Someone else has the hex: the stone shows at its corner of the edge.
         b.prop("outcrop", 0.62, -0.42, 0.24 + 0.04 * tier as f32)
             .fixed = true;
@@ -1193,6 +1283,11 @@ fn wild_wood(
     }
     // One share of the trees comes down for each share of the wood taken.
     let stand = |b: &mut Builder, x: f32, y: f32, gone: bool, size: f32| {
+        if b.basin
+            .is_some_and(|(cx, cy, reach)| (x - cx).hypot(y - cy) < reach)
+        {
+            return;
+        }
         let kind = trees[b.rng.index(trees.len())];
         let vary = 0.88 + b.rng.unit() * 0.26;
         if gone {
@@ -1848,6 +1943,71 @@ mod tests {
         }
     }
 
+    /// Whatever else is on the hex, and it never covers the water.
+    #[test]
+    fn a_wonder_is_drawn_once_wherever_it_is() {
+        let atlas = Atlas::bundled();
+        let camps = [
+            None,
+            Some(CampSize::Camp),
+            Some(CampSize::Village),
+            Some(CampSize::City),
+        ];
+        let rungs = [
+            None,
+            Some(PlantRung::Wild),
+            Some(PlantRung::Tended),
+            Some(PlantRung::Farm),
+        ];
+        for (id, wonder) in Wonder::PAINTED {
+            for camp in camps {
+                for rung in rungs {
+                    for workers in [0, 7] {
+                        let h = HexInput {
+                            wonder: Some(wonder),
+                            camp,
+                            plants: rung.and_then(|r| plants(r, 1.0)),
+                            wood: Some(Deposit {
+                                capacity: 900.0,
+                                stock: 900.0,
+                                rung: WoodRung::Deadfall,
+                                workers,
+                            }),
+                            ..hex()
+                        };
+                        let s = compose(&h, &atlas);
+                        let still = atlas.still(id);
+                        let drawn: Vec<_> = s.props.iter().filter(|p| p.still == still).collect();
+                        assert_eq!(drawn.len(), 1);
+                        assert_eq!(drawn[0].rank, Rank::Hero);
+                        let named = |m: &&Mark| m.kind == MarkKind::Wonder(wonder);
+                        assert_eq!(s.marks.iter().filter(named).count(), 1);
+                        if wonder == Wonder::VerdantBasin {
+                            let (x, y) = (drawn[0].x, drawn[0].y - drawn[0].size * BASIN_MIDDLE);
+                            let near = drawn[0].size * BASIN_BED * 0.5;
+                            let on_it =
+                                |p: &&Prop| p.still != still && (p.x - x).hypot(p.y - y) < near;
+                            assert_eq!(
+                                s.props.iter().filter(on_it).count(),
+                                0,
+                                "{camp:?} {rung:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// A wonder without art is an icon; one the sim adds should be a choice, not an accident.
+    #[test]
+    fn every_wonder_in_the_game_is_painted() {
+        let config = game_data("sites_config.json");
+        for id in config["catalog"].as_object().expect("a catalog").keys() {
+            assert!(Wonder::of(id).is_some(), "{id}");
+        }
+    }
+
     #[test]
     fn a_running_down_wood_never_moves_the_plants() {
         let atlas = Atlas::bundled();
@@ -1973,6 +2133,7 @@ mod tests {
                     .into_iter()
                     .flat_map(move |c| [(c, 0, n), (c, 5, n)])
             }) {
+                let wonders = [None, Some(Wonder::GreatPeak), Some(Wonder::VerdantBasin)];
                 let deposit_workers = u32::from(working % 2 == 0) * 6;
                 let mut h = HexInput {
                     col: working,
@@ -2004,14 +2165,15 @@ mod tests {
                         workers: hunters,
                     }];
                 }
-                let scene = compose(&h, &atlas);
-                for a in &scene.actors {
-                    let Some(back) = a.act.needs_behind() else {
-                        continue;
-                    };
+                for (a, back, scene) in wonders.into_iter().flat_map(|wonder| {
+                    h.wonder = wonder;
+                    let scene = std::rc::Rc::new(compose(&h, &atlas));
+                    let people = scene.actors.clone().into_iter();
+                    people.filter_map(move |a| Some((a, a.act.needs_behind()?, scene.clone())))
+                }) {
                     for p in scene.props.iter().filter(|p| hides(p, (a.x, a.y), back)) {
                         let who = format!(
-                            "{:?} {capacity} hunters {hunters} {} fixed {} at {:.1},{:.1}: {:.1},{:.1}",
+                            "{:?} {capacity} on {deposit_workers} hunters {hunters} {} fixed {} at {:.1},{:.1}: {:.1},{:.1}",
                             rung, &format!("{:?}", a.act)[..4], p.fixed, a.x, a.y, p.x, p.y
                         );
                         *hidden.entry(who).or_insert(0) += 1;

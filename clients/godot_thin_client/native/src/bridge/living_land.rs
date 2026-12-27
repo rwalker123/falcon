@@ -7,7 +7,7 @@
 use godot::prelude::*;
 
 use crate::living_land::compose::{
-    CampSize, Keep, MarkKind, PlantRung, Sacred, StoneRung, WoodRung,
+    CampSize, Keep, MarkKind, PlantRung, Sacred, StoneRung, Wonder, WoodRung,
 };
 use crate::living_land::draw::INSTANCE_FLOATS;
 use crate::living_land::facts::{
@@ -247,6 +247,17 @@ impl LivingLandEngine {
         self.facts.sacred = tiles.iter_shared().map(|t| (t.x, t.y)).collect();
     }
 
+    /// The snapshot's `discovered_sites` rows for the player. One with no painting is left to its icon.
+    #[func]
+    fn set_wonders(&mut self, sites: VarArray) {
+        self.facts.wonders = rows(&sites)
+            .filter_map(|s| {
+                let wonder = Wonder::of(&text(&s, "site_id"))?;
+                Some(((int(&s, "x"), int(&s, "y")), wonder))
+            })
+            .collect();
+    }
+
     /// Rows of the client's herds, each with its species key stamped on as `species_key`.
     #[func]
     fn set_herds(&mut self, herds: VarArray) {
@@ -309,7 +320,7 @@ impl LivingLandEngine {
     }
 
     /// Every named thing drawn: `{kind, tile, at, minor, seen}` with `at` from the hex centre in hex
-    /// radii, plus `herd` (its id) or `species` (what leads the ground).
+    /// radii, plus `herd` (its id), `species` (what leads the ground) or a wonder's `site_id`.
     #[func]
     fn marks(&self) -> VarArray {
         let mut out = VarArray::new();
@@ -330,6 +341,10 @@ impl LivingLandEngine {
                     MarkKind::Stone => "stone",
                     MarkKind::Sacred(Sacred::Offerings) => "sacred",
                     MarkKind::Sacred(Sacred::Monument) => "monument",
+                    MarkKind::Wonder(wonder) => {
+                        d.set("site_id", wonder.id());
+                        "wonder"
+                    }
                     MarkKind::Herd(i) => {
                         d.set("herd", hex.herds.get(i).map_or("", |h| h.id.as_str()));
                         "herd"

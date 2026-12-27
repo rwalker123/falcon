@@ -14,6 +14,8 @@ to look at the pictures before they are committed. It is not run in CI.
 
 - **`Main` lives in a `SubViewport`, not the window.** The picture is then the same size on every
   machine (no Retina or screen-size effects), and the human's mouse cannot reach it.
+- **It draws its own frames** (`force_draw` in `_settle`). macOS stops drawing a window that others cover, so
+  `await RenderingServer.frame_post_draw` never returns there and the run hangs until the watchdog ends it.
 - **It runs on default settings, kept in the run's own output folder** (`_use_default_settings`). Read from
   the real files, the pictures would follow the fog, theme and panel layout of whoever ran it last.
 - **The knowledge shot is taken in a 2400 px wide window** (`KNOWLEDGE_SIZE`). At 1920 px, with the band panel

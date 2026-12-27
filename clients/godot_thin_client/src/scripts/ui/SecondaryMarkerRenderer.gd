@@ -148,8 +148,11 @@ static func _wonder_renders(wsite: Dictionary) -> bool:
 	return String(wsite.get("glyph", "")) != ""
 
 func _wonder_key(wsite: Dictionary) -> String:
-	var fallback := "%d,%d" % [int(wsite.get("x", -1)), int(wsite.get("y", -1))]
-	return "wonder:%s" % String(wsite.get("site_id", fallback))
+	return wonder_key(int(wsite.get("x", -1)), int(wsite.get("y", -1)), String(wsite.get("site_id", "")))
+
+## The tile is part of the key: a map holds several Great Peaks, and each has its own place.
+func wonder_key(x: int, y: int, site_id: String) -> String:
+	return "wonder:%s@%d,%d" % [site_id, x, y]
 
 func food_key(x: int, y: int) -> String:
 	return "food:%d,%d" % [x, y]

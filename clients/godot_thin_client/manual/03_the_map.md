@@ -22,12 +22,13 @@ What a hex holds is drawn on the hex itself: the plants that grow there, herds g
 - **Wood and stone** show as trees and rock. Felling leaves stumps and logs, and a quarry cuts into the rock. Badlands, plateaus and mountains are stone all over, so their hexes stay mostly bare until you put people to work there.
 - **Camps** grow from tents to huts, a village, a town and a city.
 - **A sacred site** has a cairn with offerings. A **monument** you raise is a carved standing stone.
+- **Natural wonders** you have found stand on the land too: a Great Peak is a snow-capped mountain, and a Verdant Basin is a green pool with a waterfall.
 - **People** work where you sent them and walk home with what they gathered. More figures mean more hands.
 - **Another people's** fields and pens have a thin edge in their colour.
 
-A small tag shows how many people work each place. Press **N** to add the names of things, again to hide both, and again to bring the counts back. Your own fields and pens, the wood and stone you have found, and sacred sites and monuments, stay on ground you only remember. Herds and other people's land show only where you can see now.
+A small tag shows how many people work each place. Press **N** to add the names of things, again to hide both, and again to bring the counts back. Your own fields and pens, the wood and stone you have found, sacred sites, monuments and wonders stay on ground you only remember. Herds and other people's land show only where you can see now.
 
-Icons still stand for wonders and anything a crowded hex has no room to draw.
+Icons still stand for anything a crowded hex has no room to draw.
 
 ## Selecting
 

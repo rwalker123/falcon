@@ -45,6 +45,10 @@ land does not draw.
   `tile_improvements` at rung `belief:monument`) is the carved standing stone. A monument stands for the
   sacred place it is raised at, so a hex draws one of the two, under the one `belief_key`. Both stay in the
   mist. A village or town has a standing stone only where one was raised.
+- **A wonder** the player has found (`discovered_sites`) is a snow peak or a spring-fed pool, and stays in the
+  mist. It has the hex to itself when nothing else is there. In company the peak is the backdrop behind
+  everyone, and the basin lies at the back on one side: nothing grows on its water, and a house in its place
+  makes way. `Wonder::PAINTED` lists the ones with art by `site_id`; any other keeps its icon.
 - **Rocky country is left bare.** A deposit of `ROCKY` capacity or more comes from ground that is rock from
   edge to edge (badlands, plateau, mountain), where a rock on every hex only repeats the terrain. With nobody
   on it, one hex in `OUTCROP_EVERY` shows a low outcrop, a `Hero` so it holds at the zoom the map is played

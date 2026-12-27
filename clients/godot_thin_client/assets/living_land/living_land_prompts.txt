@@ -383,9 +383,12 @@ background, locked static camera, no zoom, no pan, no shadows, no ground, no tex
 style throughout.
 
 
-== art/sacred.png ==
+== art/places.png ==
 
-(One 1024 x 1024 picture, placed in the first cell of an otherwise empty sheet.)
+(Three separate 1024 x 1024 pictures, placed in the first three cells of an otherwise empty 2048 x 2048 sheet.
+All three open with the words up to "Subject:".)
+
+1. Offerings.
 
 Game asset, one single object centred with generous empty margin, no text, no ground plate, no cast shadow.
 Style: hand-painted strategy game map miniature (like Civilization VI improvements), painterly with a crisp
@@ -395,3 +398,16 @@ sacred place where a people honour their dead, wide and low to the ground: a low
 stacked flat grey stones, and laid around its foot a reddish-brown clay burial urn with a lid, a wooden bowl
 of ochre, a bundle of golden dried grass tied with cord, an animal skull with curved horns resting on the
 stones, and small white and orange flowers. No standing stone, no pillar, no people, no buildings, no fire.
+
+2. The great peak. One great solitary mountain, a famous landmark seen from far away: a single towering steep
+peak with a sharp slightly leaning summit, brilliant white snow on the upper third running down in streaks
+between dark blue-grey rock ridges, warm light on the left faces and cool shadow on the right, two much lower
+shoulder ridges at its sides, and a ragged foot of broken grey rock and scree with an irregular natural edge.
+About as wide as it is tall. No trees, no grass, no clouds, no people, no buildings, no flat base.
+
+3. The verdant basin. A lush spring-fed basin in wild country, wide and low to the ground: a clear bright
+turquoise pool of irregular natural shape, a small white waterfall spilling into it at the back from a low
+mossy rock ledge, mossy boulders around the rim, and rich deep-green growth crowding the banks: broad ferns,
+tall reeds, a few small leafy bushes and pink and white flowers, lily pads on the water. The outer edge is
+ragged leaves and stones. The open water is large and clearly visible in the middle. No tall trees, no palms,
+no animals, no people, no buildings, no stone ring, no fountain.

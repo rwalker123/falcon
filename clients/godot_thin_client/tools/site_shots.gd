@@ -90,7 +90,8 @@ func _settle() -> void:
 	_watchdog.call("note_progress")
 	for _i in range(SETTLE_FRAMES):
 		await get_tree().process_frame
-	await RenderingServer.frame_post_draw
+		# macOS stops drawing a window that others cover, and waiting for a drawn frame would hang.
+		RenderingServer.force_draw(false)
 
 
 func _run() -> void:

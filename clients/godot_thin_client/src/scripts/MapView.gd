@@ -6167,6 +6167,9 @@ func secondary_slot_center(tile_center: Vector2, slot: int, radius: float) -> Ve
 func secondary_belief_key(x: int, y: int) -> String:
 	return _secondary_markers.belief_key(x, y)
 
+func secondary_wonder_key(x: int, y: int, site_id: String) -> String:
+	return _secondary_markers.wonder_key(x, y, site_id)
+
 func source_badge_rects() -> Array[Rect2]:
 	return _band_overlays.source_badge_rects()
 

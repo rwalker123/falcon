@@ -556,6 +556,12 @@ list's leader line ended at the bare hex centre.
 - **Worked only.** An unworked patch (even a built Farm) and a foreign band's patch stay unmarked.
   Nothing is held across frames, so the world reset needs no entry. Harness: `map_offsite_farm_worked`.
 
+## Wonders
+
+`SecondaryMarkerRenderer.wonder_key(x, y, site_id)` carries the tile because one map holds several of the
+same wonder; keyed by `site_id` alone they would share one slot and one anchor. Where the living land draws
+the wonder the icon gets no slot (`living-land.md`).
+
 ## Sacred site holds slot 0
 
 The player's sacred-ground urn is the FIRST secondary category (`sacred → wonder → food → herd →

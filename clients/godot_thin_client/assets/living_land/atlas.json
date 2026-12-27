@@ -1,9 +1,9 @@
 {
  "width": 3072,
- "height": 4032,
+ "height": 4224,
  "cell": 192,
  "cols": 16,
- "walk_top": 1344,
+ "walk_top": 1536,
  "walk_cell": 128,
  "walk_cols": 24,
  "patch_cols": 4,
@@ -564,8 +564,18 @@
    "w": 1.0,
    "h": 0.6797
   },
-  "disc": {
+  "great_peak": {
    "i": 111,
+   "w": 1.0,
+   "h": 0.7461
+  },
+  "verdant_basin": {
+   "i": 112,
+   "w": 1.0,
+   "h": 0.668
+  },
+  "disc": {
+   "i": 113,
    "w": 1,
    "h": 1
   }
