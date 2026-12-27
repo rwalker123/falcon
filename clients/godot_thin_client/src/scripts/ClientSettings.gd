@@ -52,6 +52,7 @@ const SECTION := "map"
 const UI_SECTION := "ui"
 const PAN_KEY := "pan_speed_multiplier"
 const ZOOM_KEY := "zoom_speed_multiplier"
+const SWIPE_ZOOMS_KEY := "swipe_zooms"
 const FOG_OF_WAR_KEY := "fog_of_war_enabled"
 const UI_SCALE_KEY := "ui_scale"
 const THEME_KEY := "theme"
@@ -78,6 +79,11 @@ const PAN_SPEED_DEFAULT := 1.0
 const ZOOM_SPEED_MIN := 0.25
 const ZOOM_SPEED_MAX := 3.0
 const ZOOM_SPEED_DEFAULT := 1.0
+
+## What a swipe does on the map and the order of battle's chart: false pans, true zooms at the cursor. Ships panning, the trackpad convention. A setting
+## and not a guess, because macOS reports a Magic Mouse swipe and a two-finger trackpad swipe as the same event, and a
+## Magic Mouse has neither a wheel nor a pinch to zoom with.
+const SWIPE_ZOOMS_DEFAULT := false
 
 ## Fog of war ships ON: a new player should meet a map they have to explore.
 const FOG_OF_WAR_DEFAULT := true
@@ -116,6 +122,7 @@ static var config_path_override := ""
 
 var pan_speed_multiplier: float = PAN_SPEED_DEFAULT
 var zoom_speed_multiplier: float = ZOOM_SPEED_DEFAULT
+var swipe_zooms: bool = SWIPE_ZOOMS_DEFAULT
 var fog_of_war_enabled: bool = FOG_OF_WAR_DEFAULT
 ## SESSION FACT, not a setting: whether the server will honour `set_fog off` right now (false while
 ## another seat shares the world). Written only by `set_fog_off_allowed` from the snapshot; never read
@@ -190,6 +197,7 @@ func _load() -> void:
 	zoom_speed_multiplier = clampf(
 		float(cfg.get_value(SECTION, ZOOM_KEY, ZOOM_SPEED_DEFAULT)),
 		ZOOM_SPEED_MIN, ZOOM_SPEED_MAX)
+	swipe_zooms = bool(cfg.get_value(SECTION, SWIPE_ZOOMS_KEY, SWIPE_ZOOMS_DEFAULT))
 	fog_of_war_enabled = bool(cfg.get_value(SECTION, FOG_OF_WAR_KEY, FOG_OF_WAR_DEFAULT))
 	ui_scale = clampf(
 		float(cfg.get_value(UI_SECTION, UI_SCALE_KEY, UI_SCALE_DEFAULT)),
@@ -216,6 +224,15 @@ func set_pan_speed_multiplier(v: float) -> void:
 
 func set_zoom_speed_multiplier(v: float) -> void:
 	zoom_speed_multiplier = clampf(v, ZOOM_SPEED_MIN, ZOOM_SPEED_MAX)
+	_save()
+	changed.emit()
+
+## Whether THIS swipe zooms. Option (Alt) does whichever of the two the setting did not choose.
+func swipe_zooms_now(gesture: InputEventPanGesture) -> bool:
+	return swipe_zooms != gesture.alt_pressed
+
+func set_swipe_zooms(v: bool) -> void:
+	swipe_zooms = v
 	_save()
 	changed.emit()
 
@@ -299,6 +316,7 @@ func _valid_replay_speed(v: int) -> int:
 func restore_defaults() -> void:
 	pan_speed_multiplier = PAN_SPEED_DEFAULT
 	zoom_speed_multiplier = ZOOM_SPEED_DEFAULT
+	swipe_zooms = SWIPE_ZOOMS_DEFAULT
 	fog_of_war_enabled = FOG_OF_WAR_DEFAULT
 	ui_scale = UI_SCALE_DEFAULT
 	theme = HudPalette.DEFAULT_THEME
@@ -316,6 +334,7 @@ func _save() -> void:
 	cfg.load(_config_path())   # preserve any other sections; ignore load errors
 	cfg.set_value(SECTION, PAN_KEY, pan_speed_multiplier)
 	cfg.set_value(SECTION, ZOOM_KEY, zoom_speed_multiplier)
+	cfg.set_value(SECTION, SWIPE_ZOOMS_KEY, swipe_zooms)
 	cfg.set_value(SECTION, FOG_OF_WAR_KEY, fog_of_war_enabled)
 	cfg.set_value(UI_SECTION, UI_SCALE_KEY, ui_scale)
 	cfg.set_value(UI_SECTION, THEME_KEY, theme)

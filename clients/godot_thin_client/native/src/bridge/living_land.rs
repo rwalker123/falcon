@@ -1,0 +1,395 @@
+//! `LivingLandEngine` — the Godot face of [`crate::living_land`]. It turns the client's dictionaries
+//! into facts and the engine's instances into packed arrays, and decides nothing.
+//!
+//! `forage_patches` and `deposits` are read straight from the decoded snapshot rows: there are
+//! thousands of them, and rebuilding each in GDScript first cost more than composing the whole map.
+
+use godot::prelude::*;
+
+use crate::living_land::compose::{
+    CampSize, Keep, MarkKind, PlantRung, Sacred, StoneRung, WoodRung,
+};
+use crate::living_land::draw::INSTANCE_FLOATS;
+use crate::living_land::facts::{
+    CampFact, Facts, Foreign, HerdFact, Job, Ladder, Patch, Sight, Work, Working,
+};
+use crate::living_land::world::{Frame, World};
+
+const NO_OWNER: i32 = -1;
+const MONUMENT_RUNG: &str = "belief:monument";
+/// Instance buffers grow in these steps, so a frame seldom resizes one.
+const LEAST_INSTANCES: usize = 256;
+
+/// A snapshot decoded from a JSON export spells its integers as floats, so either is a number.
+fn number(d: &VarDictionary, key: &str) -> Option<f64> {
+    let v = d.get(key)?;
+    match v.get_type() {
+        VariantType::INT => Some(v.to::<i64>() as f64),
+        VariantType::FLOAT => Some(v.to::<f64>()),
+        _ => None,
+    }
+}
+
+fn int(d: &VarDictionary, key: &str) -> i32 {
+    number(d, key).map_or(NO_OWNER, |v| v as i32)
+}
+
+fn float(d: &VarDictionary, key: &str) -> f32 {
+    number(d, key).unwrap_or(0.0) as f32
+}
+
+fn text(d: &VarDictionary, key: &str) -> String {
+    d.get(key)
+        .and_then(|v| v.try_to::<GString>().ok())
+        .map_or_else(String::new, |s| s.to_string())
+}
+
+fn owner(d: &VarDictionary) -> Option<i32> {
+    let owned = d.get("has_owner").and_then(|v| v.try_to::<bool>().ok());
+    (owned == Some(true)).then(|| int(d, "owner"))
+}
+
+fn rows(array: &VarArray) -> impl Iterator<Item = VarDictionary> + '_ {
+    array
+        .iter_shared()
+        .filter_map(|v| v.try_to::<VarDictionary>().ok())
+}
+
+fn plant_rung(key: &str) -> PlantRung {
+    match key {
+        "plant:tended" => PlantRung::Tended,
+        "plant:farm" => PlantRung::Farm,
+        _ => PlantRung::Wild,
+    }
+}
+
+fn keep(key: &str) -> Keep {
+    match key {
+        "animal:pastoral" => Keep::Tamed,
+        "animal:pen" => Keep::Penned,
+        _ => Keep::Wild,
+    }
+}
+
+fn camp_size(stage: &str) -> CampSize {
+    match stage {
+        "camp" => CampSize::Camp,
+        "village" => CampSize::Village,
+        "town" => CampSize::Town,
+        "city" => CampSize::City,
+        _ => CampSize::Nomadic,
+    }
+}
+
+fn ladder(material: &str, rung: &str) -> Option<Ladder> {
+    match (material, rung) {
+        ("wood", "forestry:felling") => Some(Ladder::Wood(WoodRung::Felling)),
+        ("wood", "forestry:coppice") => Some(Ladder::Wood(WoodRung::Coppice)),
+        ("wood", _) => Some(Ladder::Wood(WoodRung::Deadfall)),
+        ("stone", "extraction:quarry") => Some(Ladder::Stone(StoneRung::Quarry)),
+        ("stone", _) => Some(Ladder::Stone(StoneRung::Gathering)),
+        _ => None,
+    }
+}
+
+fn job(row: &VarDictionary) -> Option<Job> {
+    let kind = text(row, "kind");
+    match (kind.as_str(), text(row, "material").as_str()) {
+        ("forage", _) => Some(Job::Gather(text(row, "species"))),
+        ("hunt", _) => Some(Job::Hunt(text(row, "fauna_id"))),
+        ("extract", "wood") => Some(Job::Wood),
+        ("extract", "stone") => Some(Job::Stone),
+        _ => None,
+    }
+}
+
+/// The instances, padded with empty ones up to the next buffer size.
+fn padded(floats: &[f32]) -> PackedFloat32Array {
+    let count = (floats.len() / INSTANCE_FLOATS)
+        .max(LEAST_INSTANCES)
+        .next_power_of_two();
+    let mut out = PackedFloat32Array::new();
+    out.resize(count * INSTANCE_FLOATS);
+    out.as_mut_slice()[..floats.len()].copy_from_slice(floats);
+    out
+}
+
+#[derive(GodotClass)]
+#[class(init, base=RefCounted)]
+pub struct LivingLandEngine {
+    facts: Facts,
+    world: World,
+    foreign: Vec<Foreign>,
+    ground: PackedFloat32Array,
+    figures: PackedFloat32Array,
+    counts: Vector2i,
+}
+
+#[godot_api]
+impl LivingLandEngine {
+    /// Floats per instance in both buffers.
+    #[constant]
+    const INSTANCE_FLOATS: i64 = INSTANCE_FLOATS as i64;
+
+    /// Cell sizes and grids of the two textures, for the shaders.
+    #[func]
+    fn layout(&self) -> VarDictionary {
+        let l = self.world.atlas().layout();
+        let mut out = VarDictionary::new();
+        for (key, value) in [
+            ("width", l.width),
+            ("height", l.height),
+            ("cell", l.cell),
+            ("cols", l.cols),
+            ("walk_top", l.walk_top),
+            ("walk_cell", l.walk_cell),
+            ("walk_cols", l.walk_cols),
+            ("patch_cols", l.patch_cols),
+            ("patch_rows", l.patch_rows),
+        ] {
+            out.set(key, value as i64);
+        }
+        out
+    }
+
+    #[func]
+    fn set_grid(&mut self, width: i32, height: i32, wraps: bool, terrain: PackedInt32Array) {
+        self.facts.size = (width, height);
+        self.facts.wraps = wraps;
+        self.facts.terrain = terrain.to_vec();
+        let water = self.facts.water();
+        self.world.set_map(width, height, wraps, water);
+    }
+
+    /// One value per hex, against the two thresholds that make it remembered and seen. An empty raster
+    /// hides nothing.
+    #[func]
+    fn set_sight(&mut self, raster: PackedFloat32Array, remembered: f32, seen: f32) {
+        let sight = |v: &f32| match *v {
+            v if v > seen => Sight::Seen,
+            v if v > remembered => Sight::Remembered,
+            _ => Sight::Unknown,
+        };
+        self.facts.sight = raster.as_slice().iter().map(sight).collect();
+    }
+
+    #[func]
+    fn set_mist(&mut self, tint: Color) {
+        self.world.set_mist([tint.r, tint.g, tint.b]);
+    }
+
+    #[func]
+    fn set_player(&mut self, faction: i32) {
+        self.facts.player = faction;
+    }
+
+    /// The snapshot's `forage_patches` rows.
+    #[func]
+    fn set_patches(&mut self, patches: VarArray) {
+        self.facts.patches = rows(&patches)
+            .map(|p| {
+                let room = float(&p, "carrying_capacity");
+                let grown = text(&p, "committed_species");
+                let species = p
+                    .get("composition")
+                    .and_then(|v| v.try_to::<VarArray>().ok())
+                    .map(|c| rows(&c).map(|s| text(&s, "species")).collect())
+                    .unwrap_or_default();
+                Patch {
+                    at: (int(&p, "x"), int(&p, "y")),
+                    species,
+                    grown: (!grown.is_empty()).then_some(grown),
+                    fill: if room > 0.0 {
+                        (float(&p, "biomass") / room).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    },
+                    rung: plant_rung(&text(&p, "current_rung")),
+                    owner: owner(&p),
+                }
+            })
+            .collect();
+    }
+
+    /// The hexes the client marks as gathering grounds.
+    #[func]
+    fn set_sites(&mut self, tiles: Array<Vector2i>) {
+        self.facts.sites = tiles.iter_shared().map(|t| (t.x, t.y)).collect();
+    }
+
+    /// The snapshot's `deposits` rows. A material with no art here is left to the icons.
+    #[func]
+    fn set_deposits(&mut self, deposits: VarArray) {
+        self.facts.workings = rows(&deposits)
+            .filter_map(|d| {
+                Some(Working {
+                    at: (int(&d, "tile_x"), int(&d, "tile_y")),
+                    capacity: float(&d, "capacity"),
+                    stock: float(&d, "stock"),
+                    ladder: ladder(&text(&d, "material"), &text(&d, "rung"))?,
+                })
+            })
+            .collect();
+    }
+
+    /// The snapshot's `tile_improvements` rows. Only a finished monument is drawn.
+    #[func]
+    fn set_improvements(&mut self, improvements: VarArray) {
+        self.facts.monuments = rows(&improvements)
+            .filter(|i| text(i, "current_rung") == MONUMENT_RUNG)
+            .map(|i| (int(&i, "tile_x"), int(&i, "tile_y")))
+            .collect();
+    }
+
+    /// The hexes the player's bands hold sacred.
+    #[func]
+    fn set_sacred(&mut self, tiles: Array<Vector2i>) {
+        self.facts.sacred = tiles.iter_shared().map(|t| (t.x, t.y)).collect();
+    }
+
+    /// Rows of the client's herds, each with its species key stamped on as `species_key`.
+    #[func]
+    fn set_herds(&mut self, herds: VarArray) {
+        self.facts.herds = rows(&herds)
+            .map(|h| {
+                let body = float(&h, "body_mass");
+                let keep = keep(&text(&h, "current_rung"));
+                let at = (int(&h, "x"), int(&h, "y"));
+                HerdFact {
+                    id: text(&h, "id"),
+                    species: text(&h, "species_key"),
+                    at,
+                    head: if body > 0.0 {
+                        float(&h, "biomass") / body
+                    } else {
+                        0.0
+                    },
+                    keep,
+                    owner: owner(&h),
+                    pen: (keep == Keep::Penned).then(|| (at, int(&h, "pen_radius").max(0))),
+                }
+            })
+            .collect();
+    }
+
+    /// `camps`: `{x, y, stage}`. `work`: labor rows with their camp's `camp_x` / `camp_y`, and a hunt's
+    /// `target_x` / `target_y` moved to where the herd is now.
+    #[func]
+    fn set_people(&mut self, camps: VarArray, work: VarArray) {
+        self.facts.camps = rows(&camps)
+            .map(|c| CampFact {
+                at: (int(&c, "x"), int(&c, "y")),
+                size: camp_size(&text(&c, "stage")),
+            })
+            .collect();
+        self.facts.work = rows(&work)
+            .filter_map(|w| {
+                Some(Work {
+                    at: (int(&w, "target_x"), int(&w, "target_y")),
+                    job: job(&w)?,
+                    workers: int(&w, "workers").max(0) as u32,
+                    camp: (int(&w, "camp_x"), int(&w, "camp_y")),
+                })
+            })
+            .collect();
+    }
+
+    /// Forget what was standing, so the next picture opens as it is instead of coming up.
+    #[func]
+    fn forget(&mut self) {
+        self.world.forget();
+    }
+
+    /// Take a new picture of the map from the facts set above.
+    #[func]
+    fn rebuild(&mut self, time: f32) {
+        let picture = self.facts.picture();
+        self.foreign = picture.foreign;
+        self.world.set_scene(picture.hexes, &picture.supplies, time);
+    }
+
+    /// Every named thing drawn: `{kind, tile, at, minor, seen}` with `at` from the hex centre in hex
+    /// radii, plus `herd` (its id) or `species` (what leads the ground).
+    #[func]
+    fn marks(&self) -> VarArray {
+        let mut out = VarArray::new();
+        for (hex, marks) in self.world.all_marks() {
+            for m in marks {
+                let mut d = VarDictionary::new();
+                d.set("tile", Vector2i::new(hex.col, hex.row));
+                d.set("at", Vector2::new(m.x, m.y));
+                d.set("minor", m.minor);
+                d.set("seen", hex.seen);
+                let kind = match m.kind {
+                    MarkKind::Plants => {
+                        let lead = hex.plants.as_ref().and_then(|p| p.species.first());
+                        d.set("species", lead.map_or("", |s| s.as_str()));
+                        "plants"
+                    }
+                    MarkKind::Wood => "wood",
+                    MarkKind::Stone => "stone",
+                    MarkKind::Sacred(Sacred::Offerings) => "sacred",
+                    MarkKind::Sacred(Sacred::Monument) => "monument",
+                    MarkKind::Herd(i) => {
+                        d.set("herd", hex.herds.get(i).map_or("", |h| h.id.as_str()));
+                        "herd"
+                    }
+                };
+                d.set("kind", kind);
+                out.push(&d.to_variant());
+            }
+        }
+        out
+    }
+
+    /// Land other peoples work: column, row, faction, three at a time.
+    #[func]
+    fn foreign_land(&self) -> PackedInt32Array {
+        let flat = self.foreign.iter().flat_map(|((c, r), f)| [*c, *r, *f]);
+        PackedInt32Array::from_iter(flat)
+    }
+
+    /// One byte per hex, set where the ground is covered and a road must be drawn over it.
+    #[func]
+    fn covered(&self) -> PackedByteArray {
+        PackedByteArray::from(self.world.covered().as_slice())
+    }
+
+    /// Work out one frame. `view` is what is on screen, in hex radii from the first hex's centre.
+    #[func]
+    fn frame(&mut self, view: Rect2, hex_px: f32, time: f32, delta: f32, still: bool) {
+        let end = view.position + view.size;
+        let (ground, figures) = self.world.frame(Frame {
+            left: view.position.x,
+            right: end.x,
+            top: view.position.y,
+            bottom: end.y,
+            hex_px,
+            time,
+            delta,
+            still,
+        });
+        self.counts = Vector2i::new(
+            (ground.len() / INSTANCE_FLOATS) as i32,
+            (figures.len() / INSTANCE_FLOATS) as i32,
+        );
+        self.ground = padded(ground);
+        self.figures = padded(figures);
+    }
+
+    #[func]
+    fn ground_buffer(&self) -> PackedFloat32Array {
+        self.ground.clone()
+    }
+
+    #[func]
+    fn figure_buffer(&self) -> PackedFloat32Array {
+        self.figures.clone()
+    }
+
+    /// How many of each buffer's instances are real: ground patches, then figures.
+    #[func]
+    fn counts(&self) -> Vector2i {
+        self.counts
+    }
+}

@@ -411,8 +411,9 @@ const DETAIL_CREW_NONE := "None yet"
 const DETAIL_CREW_SEPARATOR := " · "
 ## Kit parts' rows: what a part offers when opened.
 const DETAIL_INDENT_COLUMNS := 2
-## The bench heading, one line: the bench mark, the crafter mark and its count, then this.
-const BENCH_SPARE_FORMAT := "%d spare"
+## The bench heading, one line: the people crafting here, then the people with nothing to do.
+const BENCH_PEOPLE_FORMAT := "%d crafting, %d free"
+const BENCH_NOBODY := "No one free to craft"
 const BENCH_RUNNING_FORMAT := "%d of %d %s running"
 const PLACE_HEAD_META := "production_place_head"
 
@@ -443,6 +444,14 @@ const CELL_GRIP := "grip"
 ## The three slim headings a bench's list is grouped under, and the metadata that names each.
 const GROUP_HEAD_META := "production_group_head"
 const GROUP_HEAD_PAD_TOP := 6
+## What an empty group shows under its heading, so a player can see that rows move between groups.
+const DROP_PILL_LABEL := "Drag here"
+const DROP_PILL_META := "production_drop_pill"
+const DROP_PILL_PAD_H := 12.0
+const DROP_PILL_PAD_V := 2.0
+const DROP_PILL_CORNER := 10
+const DROP_PILL_EDGE := 1
+const DROP_PILL_LIT_FILL_ALPHA := 0.18
 ## The one bright line showing where a drop will land.
 const DROP_LINE_META := "production_drop_line"
 const DROP_LINE_HEIGHT := 3.0

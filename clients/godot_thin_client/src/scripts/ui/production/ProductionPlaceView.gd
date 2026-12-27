@@ -141,6 +141,8 @@ func _bench(band: Dictionary, spare: int, book: ProductionBook) -> Control:
 					level == HudWorkVocab.WORK_PRIORITY_HIGH and shown == 0, unit)
 			_list.add_unit(level, row_and_block[1], row_and_block[0], unit)
 			shown += 1
+		if shown == 0:
+			_list.add_pill(level)
 	_list.finish()
 	section.add_child(_list)
 	return section
@@ -167,8 +169,8 @@ func _units_of(orders: Array) -> Array:
 			units.append({"kind": UNIT_KIT, "id": kit_order, "key": _kit_key(kit_order), "level": level})
 	return units
 
-## One slim heading: the level's face, in the panel's small-heading size. Always shown, so an empty group is a
-## place to drop into.
+## One slim heading: the level's face, in the panel's small-heading size. Always shown: an empty group has its
+## "Drag here" pill under it.
 func _group_head(level: String) -> Control:
 	var head := ProductionWidgets.label(String(HudWorkVocab.WORK_PRIORITY_FACES[level]), HudProductionVocab.CAP_FONT_SIZE,
 		HudStyle.INK_FAINT)
@@ -204,8 +206,8 @@ static func _order_keys(orders: Array) -> Array:
 static func _kit_key(kit_order: int) -> String:
 	return "kit:%d" % kit_order
 
-## **THE BENCH HEADING, ONE LINE**: the bench mark, `[crafter] 16`, `72 spare`, the Auto switch and the one Make button
-## on its right. How many orders run and the set-aside total ride the hover.
+## **THE BENCH HEADING, ONE LINE**: `16 crafting, 72 free` (`No one free to craft` in amber when both are nothing), the
+## Auto switch and the one Make button on its right. How many orders run and the set-aside total ride the hover.
 func _bench_head(band: Dictionary, bench: Dictionary, orders: Array, spare: int) -> Control:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
@@ -217,10 +219,10 @@ func _bench_head(band: Dictionary, bench: Dictionary, orders: Array, spare: int)
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", HudProductionVocab.SECTION_SEPARATION)
 	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	line.add_child(ProductionWidgets.crafters_mark(crafters, HudProductionVocab.COUNT_MARK_SIZE,
-		HudProductionVocab.NAME_FONT_SIZE, HudStyle.INK))
-	line.add_child(ProductionWidgets.label(HudProductionVocab.BENCH_SPARE_FORMAT % spare,
-		HudProductionVocab.NAME_FONT_SIZE, HudStyle.INK))
+	var nobody := crafters == 0 and spare == 0
+	line.add_child(ProductionWidgets.label(
+		HudProductionVocab.BENCH_NOBODY if nobody else HudProductionVocab.BENCH_PEOPLE_FORMAT % [crafters, spare],
+		HudProductionVocab.NAME_FONT_SIZE, HudStyle.WARN if nobody else HudStyle.INK))
 	line.mouse_filter = Control.MOUSE_FILTER_STOP
 	var tip: Array[String] = []
 	if not orders.is_empty():

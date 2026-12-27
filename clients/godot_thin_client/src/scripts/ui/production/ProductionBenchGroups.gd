@@ -8,8 +8,8 @@ extends VBoxContainer
 ## **THE ENGINE'S OWN DRAG** (`Control.set_drag_forwarding`): a unit's row is the drag source, and EVERY
 ## mouse-stopping control inside the list forwards `can_drop` and `drop` here, so a drop anywhere over the list
 ## resolves to the nearest slot between units. The drop target is computed from the pointer, not from the control
-## it is over: the nearest boundary between unit blocks (or under an empty group's heading) wins, so the one
-## bright line never lands inside an open kit or an open row's details.
+## it is over: the nearest boundary between unit blocks, or an empty group's "Drag here" pill, wins. A boundary shows
+## the one bright line, which so never lands inside an open kit or an open row's details; a pill lights up instead.
 ##
 ## `place` is the 0-based position among the target group's units counted WITHOUT the dragged one.
 
@@ -20,7 +20,8 @@ signal drag_finished
 
 const KeyboardArbiter := preload("res://src/scripts/KeyboardArbiter.gd")
 
-## `{level: {"head": Control, "units": Array[{"block": Control, "unit": Dictionary}]}}`
+## `{level: {"head": Control, "units": Array[{"block": Control, "unit": Dictionary}], "pill": PanelContainer}}`, the
+## pill only in a group with no units.
 var _groups: Dictionary = {}
 var _line: ColorRect
 var _dragging := false
@@ -53,6 +54,12 @@ func add_group(level: String, head: Control) -> void:
 func add_unit(level: String, block: Control, row: Control, unit: Dictionary) -> void:
 	(_groups[level]["units"] as Array).append({"block": block, "row": row, "unit": unit})
 	add_child(block)
+
+## A group with nothing in it says it can be dragged into.
+func add_pill(level: String) -> void:
+	var pill := ProductionWidgets.drop_pill()
+	_groups[level]["pill"] = pill
+	add_child(pill)
 
 ## Once every group and unit is in: hand drop handling to each control that would otherwise swallow it, and
 ## the drag itself to each unit's row.
@@ -123,7 +130,7 @@ func _notification(what: int) -> void:
 		_dragging = false
 		set_process(false)
 		set_process_input(false)
-		_line.visible = false
+		_show_target({})
 		if is_instance_valid(_data.get("block", null)):
 			(_data["block"] as Control).modulate.a = 1.0
 		_data = {}
@@ -155,7 +162,7 @@ func _process(delta: float) -> void:
 		return
 	var hovered := get_viewport().gui_get_hovered_control()
 	if hovered == null or not (hovered == self or is_ancestor_of(hovered)):
-		_line.visible = false
+		_show_target({})
 		return
 	if _scroller != null:
 		var area := _scroller.get_global_rect()
@@ -165,14 +172,14 @@ func _process(delta: float) -> void:
 				_scroller.scroll_vertical -= step
 			elif _last_point.y > area.end.y - HudProductionVocab.DRAG_SCROLL_EDGE:
 				_scroller.scroll_vertical += step
-	_show_line(_target_at(_last_point))
+	_show_target(_target_at(_last_point))
 
 func _can_drop(at: Vector2, data: Variant, control: Control) -> bool:
 	if not (data is Dictionary and (data as Dictionary).has(HudProductionVocab.DRAG_UNIT_MARK) and _owns(data)):
 		return false
 	_last_point = control.get_global_rect().position + at
 	var target := _target_at(_last_point, data)
-	_show_line(target)
+	_show_target(target)
 	return not target.is_empty() and not bool(target["same"])
 
 ## One drag sends at most ONE drop: whatever hands the list a second drop (the list itself or one of its rows, both
@@ -182,23 +189,27 @@ func _drop(at: Vector2, data: Variant, control: Control) -> void:
 		return
 	_dropped = true
 	var target := _target_at(control.get_global_rect().position + at, data)
-	_line.visible = false
+	_show_target({})
 	if target.is_empty() or bool(target["same"]):
 		return
 	move_requested.emit((data as Dictionary)["unit"], String(target["level"]), int(target["place"]))
 
-func _show_line(target: Dictionary) -> void:
-	if target.is_empty() or bool(target["same"]):
-		_line.visible = false
+## Mark where a drop would land: the target group's pill, else the line. `{}` marks nothing.
+func _show_target(target: Dictionary) -> void:
+	var lands := not target.is_empty() and not bool(target["same"])
+	for level in _groups:
+		var pill: PanelContainer = _groups[level].get("pill")
+		if pill != null:
+			ProductionWidgets.light_drop_pill(pill, lands and target["level"] == level)
+	_line.visible = lands and not _groups[target["level"]].has("pill")
+	if not _line.visible:
 		return
 	var area := get_global_rect()
 	_line.global_position = Vector2(area.position.x, float(target["y"]) - HudProductionVocab.DROP_LINE_HEIGHT * 0.5)
 	_line.size = Vector2(area.size.x, HudProductionVocab.DROP_LINE_HEIGHT)
-	_line.visible = true
 
 ## The slot the pointer means: `{level, place, y, same}` (`y` = where the line is drawn, global), or `{}` when the
-## pointer is outside the list. Candidates are the boundaries between unit blocks, plus the foot of every group's
-## heading, so an empty group is a place to drop into.
+## pointer is outside the list. Candidates are the boundaries between unit blocks, plus every empty group's pill.
 func _target_at(point: Vector2, data: Dictionary = {}) -> Dictionary:
 	var drag: Dictionary = data if not data.is_empty() else _data
 	if drag.is_empty() or not get_global_rect().has_point(point):
@@ -218,7 +229,7 @@ func _target_at(point: Vector2, data: Dictionary = {}) -> Dictionary:
 		for slot in range(units.size() + 1):
 			var y: float
 			if units.is_empty():
-				y = (group["head"] as Control).get_global_rect().end.y
+				y = (group["pill"] as Control).get_global_rect().get_center().y
 			elif slot < units.size():
 				y = (units[slot]["block"] as Control).get_global_rect().position.y
 			else:

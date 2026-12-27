@@ -27,8 +27,40 @@ const DEFAULT := "default"
 ## The exchange network — the lines between the player's bands in reach, the giver/taker ring on each,
 ## and this turn's trade-route shipments (`ExchangeNetworkRenderer`).
 const TRADE_NETWORK := "trade_network"
+## Plants, animals, wood, stone and camps drawn on the land instead of as icons (`LivingLandLayer`).
+const LIVING_LAND := "living_land"
+## Whether anything in it moves.
+const LIVING_MOTION := "living_motion"
+## How many people are at work on each thing it draws.
+const LIVING_COUNTS := "living_counts"
+## A name on everything it draws. **N** steps through this row and the one above (`next_labels`).
+const LIVING_NAMES := "living_names"
 
 const ROWS: Array[Dictionary] = [
+	{
+		KEY: LIVING_LAND,
+		LABEL: "Living land",
+		TOOLTIP: "Draw plants, animals, wood, stone and camps on the land. Off shows them as icons",
+		DEFAULT: true,
+	},
+	{
+		KEY: LIVING_MOTION,
+		LABEL: "Movement",
+		TOOLTIP: "Let the plants sway, the animals graze and people walk home with goods",
+		DEFAULT: true,
+	},
+	{
+		KEY: LIVING_COUNTS,
+		LABEL: "Worker counts (N)",
+		TOOLTIP: "How many people are working each place on the land",
+		DEFAULT: true,
+	},
+	{
+		KEY: LIVING_NAMES,
+		LABEL: "Names (N)",
+		TOOLTIP: "Name the plants, animals, wood and stone on the land",
+		DEFAULT: false,
+	},
 	{
 		KEY: TRADE_NETWORK,
 		LABEL: "Trade network",
@@ -37,6 +69,10 @@ const ROWS: Array[Dictionary] = [
 		DEFAULT: true,
 	},
 ]
+
+## What **N** turns on next: counts, then counts and names, then neither.
+static func next_labels(counts: bool, names: bool) -> Dictionary:
+	return {LIVING_COUNTS: not names, LIVING_NAMES: counts and not names}
 
 ## The row for `key`, or an empty Dictionary for a key the registry does not hold.
 static func row_for(key: String) -> Dictionary:

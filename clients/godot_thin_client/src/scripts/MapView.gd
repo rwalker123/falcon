@@ -650,6 +650,9 @@ const ZOOM_BUTTON_STEP := 0.5
 # rather than degenerating into a near-zero step.
 const ZOOM_RUNG_EPSILON := 0.001
 const KEYBOARD_ZOOM_SPEED := 0.8
+# Zoom per unit of a swipe's delta, when a swipe zooms. Godot scales macOS scroll points by 0.03, so one unit is about
+# 33 points of finger travel.
+const SWIPE_ZOOM_STEP := 0.1
 const KEYBOARD_PAN_SPEED := 600.0
 # The smallest interface scale this node will take the reciprocal of. `ClientSettings` clamps the
 # setting to a far higher UI_SCALE_MIN, so this is the guard for a hand-edited config file only —
@@ -1271,6 +1274,8 @@ var _minimap: MinimapController = null
 ## `Node2D` with its own `_draw`/`_process`) — see `WorkBar` and `WorkTrailsLayer`. Created in `_ready`.
 var _work_bar: WorkBar = null
 var _work_trails: WorkTrailsLayer = null
+var _living_land: LivingLandLayer = null
+var _living_marks: LivingLandMarks = null
 ## The work overlay's highlight: the kind a bar chip is HOVERED over and the kind a click PINNED, and the
 ## eye's held state, which hides the whole overlay (arcs, trails, dots, marks, ring).
 var _work_hover_kind: String = HudWorkTrailsVocab.KIND_NONE
@@ -1366,6 +1371,8 @@ const SECTION_ROUTES := "routes"
 ## input**: a working is drawn by no terrain pass, so it rides `SHADER_INPUT_SECTIONS` nowhere and a
 ## frame that moves only this section rebuilds no splatmap.
 const SECTION_DEPOSITS := "deposits"
+## Improvements on tile-kind branches; the map draws only a raised monument (`LivingLandLayer`).
+const SECTION_TILE_IMPROVEMENTS := "tile_improvements"
 const SECTION_OVERLAY_TERRAIN := "overlays.terrain"
 const SECTION_OVERLAY_VISIBILITY := "overlays.visibility"
 const SECTION_OVERLAY_ELEVATION := "overlays.elevation"
@@ -1442,6 +1449,10 @@ func _ready() -> void:
 	_work_bar.kind_unhovered.connect(_on_work_kind_unhovered)
 	_work_bar.kind_pressed.connect(_on_work_kind_pressed)
 	_work_bar.eye_held.connect(_on_work_eye_held)
+	_living_land = LivingLandLayer.new()
+	_living_land.setup(self)
+	add_child(_living_land)
+	_living_marks = LivingLandMarks.new(self)
 	_work_trails = WorkTrailsLayer.new()
 	_work_trails.setup(self)
 	add_child(_work_trails)
@@ -1705,6 +1716,9 @@ func display_snapshot(snapshot: Dictionary) -> Dictionary:
 	var t_layers_deposits: int = profile.begin(PROFILE_LAYERS_DEPOSITS)
 	if SnapshotSections.changed(snapshot, SECTION_DEPOSITS):
 		_ingest_deposit_workings(snapshot.get("deposits", []))
+		_living_land.take_deposits(_rows_of(snapshot, "deposits"))
+	if SnapshotSections.changed(snapshot, SECTION_TILE_IMPROVEMENTS):
+		_living_land.take_improvements(_rows_of(snapshot, SECTION_TILE_IMPROVEMENTS))
 	profile.end(PROFILE_LAYERS_DEPOSITS, t_layers_deposits)
 	profile.end(PROFILE_LAYERS, t_layers)
 	var t_sites: int = profile.begin(PROFILE_SITES)
@@ -1729,6 +1743,7 @@ func display_snapshot(snapshot: Dictionary) -> Dictionary:
 	if SnapshotSections.changed(snapshot, SECTION_FORAGE_PATCHES):
 		var t_sites_forage: int = profile.begin(PROFILE_SITES_FORAGE)
 		_ingest_forage_patches(snapshot)
+		_living_land.take_patches(_rows_of(snapshot, "forage_patches"))
 		profile.end(PROFILE_SITES_FORAGE, t_sites_forage)
 	# `populations` is named on essentially every turn (a cohort's size or morale always moves), so
 	# this gate is not expected to skip. It is here for the same reason the others are: the two
@@ -1818,6 +1833,7 @@ func display_snapshot(snapshot: Dictionary) -> Dictionary:
 	_install_province_overlay()
 	_rebuild_unit_markers(snapshot)
 	_rebuild_herd_markers(snapshot)
+	_living_land.refresh()
 	profile.end(PROFILE_MARKERS, t_markers)
 
 	var t_tail: int = profile.begin(PROFILE_TAIL)
@@ -2067,6 +2083,10 @@ func _ingest_forage_patches(snapshot: Dictionary) -> void:
 			forage_patch_lookup[Vector2i(px, py)] = patch
 
 
+static func _rows_of(snapshot: Dictionary, section: String) -> Array:
+	var rows: Variant = snapshot.get(section, [])
+	return rows if rows is Array else []
+
 ## Refill `harvest_sites` / `scout_sites` from each cohort's harvest + scout targets.
 ##
 ## The harvest entry is copied for the same reason the food row is — it gets `module_label` stamped
@@ -2201,10 +2221,7 @@ func _draw() -> void:
 	if grid_width == 0 or grid_height == 0:
 		return
 
-	_update_layout_metrics()
-	_clamp_pan_offset()
-	# Recalculate last_origin after clamp (pan_offset may have wrapped)
-	last_origin = last_base_origin + pan_offset
+	settle_layout()
 
 	var radius: float = last_hex_radius
 	var origin: Vector2 = last_origin
@@ -2261,6 +2278,10 @@ func _draw() -> void:
 		else:
 			# Fallback: Direct rendering (used when cache is re-rendering or disabled)
 			_draw_terrain_direct(radius, origin, viewport_size)
+
+	# The living land decides which markers are still needed, so it settles before any slot is given out.
+	_living_land.sync(radius, origin, viewport_size, _terrain.shader_active())
+	_living_marks.draw_foreign_land(_living_land.foreign_land(), radius, origin)
 
 	# === OVERLAYS (always drawn fresh) ===
 	# THE TEMPERATURE CHANNEL'S LETHAL PASS comes first, because it belongs to the tile FILL — over
@@ -2358,6 +2379,7 @@ func _draw() -> void:
 	# neither renderer holds the other).
 	_secondary_markers.set_hidden_source_state(_band_overlays.hidden_source_state())
 	_secondary_markers.draw_secondary_overflow(radius, origin)
+	_living_marks.draw_labels(_living_land.marks(), _band_markers.placed_labels(), radius, origin)
 
 	_secondary_markers.draw_harvest_markers(radius, origin)
 	_secondary_markers.draw_scout_markers(radius, origin)
@@ -2509,6 +2531,7 @@ func set_fow_enabled(enabled: bool) -> void:
 	if _fow_enabled and active_overlay_key != "" and OverlayChannels.paints(active_overlay_key):
 		active_overlay_key = ""
 	_terrain.rebuild_shader_maps()  # refresh the blend-shader vis-map for the new FoW state
+	_living_land.refresh()
 	_invalidate_map_cache()  # FoW changes require fresh cache render
 	queue_redraw()
 	_emit_overlay_legend()
@@ -2607,6 +2630,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			_terrain.toggle_water_motion()   # look-dev aid: water chop + shore pulse on/off (session-only)
 			_mark_input_handled()
 			return
+		if KeyboardArbiter.is_bare_key(event, KEY_N):
+			var labels := MapToggles.next_labels(ClientSettings.is_map_toggle_on(MapToggles.LIVING_COUNTS),
+				ClientSettings.is_map_toggle_on(MapToggles.LIVING_NAMES))
+			for key in labels:
+				ClientSettings.set_map_toggle(key, labels[key])
+			_mark_input_handled()
+			return
 	if event is InputEventMouseButton:
 		var mouse_event: InputEventMouseButton = event
 		if mouse_event.button_index == MOUSE_BUTTON_WHEEL_UP and mouse_event.pressed:
@@ -2675,9 +2705,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				queue_redraw()
 	elif event is InputEventPanGesture:
 		var gesture: InputEventPanGesture = event
-		if gesture.alt_pressed:
-			return
-		_apply_pan(-gesture.delta * ClientSettings.pan_speed_multiplier)
+		if ClientSettings.swipe_zooms_now(gesture):
+			# Swiping the way that scrolls a page up zooms in, as wheel-up does.
+			_apply_zoom(-gesture.delta.y * SWIPE_ZOOM_STEP * ClientSettings.zoom_speed_multiplier, get_local_mouse_position())
+		else:
+			_apply_pan(-gesture.delta * ClientSettings.pan_speed_multiplier)
 		_mark_input_handled()
 	elif event is InputEventMagnifyGesture:
 		var magnify: InputEventMagnifyGesture = event
@@ -2735,6 +2767,7 @@ func reset_world_state() -> void:
 	# that is gone.
 	road_network = []
 	road_tile_lookup = {}
+	_living_land.reset_world_state()
 	# …and the workings of that world with them. The section is diffed as a whole vector, so a new
 	# world's first frame restates it — but a world with NO workings at all restates nothing, and a
 	# lookup left standing would answer a hover off a map that is gone.
@@ -3174,6 +3207,10 @@ func _apply_visibility_to_info(info: Dictionary, x: int, y: int) -> Dictionary:
 			info.erase(key)
 	return info
 
+## What remembered ground is multiplied by.
+func mist_tint() -> Color:
+	return Color.WHITE.lerp(_fow_mist_color, _fow_mist_blend)
+
 ## Vertex-color tint for a TEXTURED tile given its already-computed FoW state.
 ## Pure function of `state` (no per-tile visibility lookup) so the hot draw loops
 ## can classify each tile once via _visibility_state_at() and derive both the
@@ -3182,7 +3219,7 @@ func _apply_visibility_to_info(info: Dictionary, x: int, y: int) -> Dictionary:
 ## keeping their texture); Active tiles (and FoW off, state == "") draw full.
 func _fow_texture_tint_for_state(state: String) -> Color:
 	if state == "discovered":
-		return Color.WHITE.lerp(_fow_mist_color, _fow_mist_blend)
+		return mist_tint()
 	return Color.WHITE
 
 func _value_at(data: PackedFloat32Array, x: int, y: int) -> float:
@@ -5803,6 +5840,13 @@ func _update_layout_metrics() -> void:
 	last_base_origin = (viewport_size - last_map_size) * 0.5 - scaled_bounds.position
 	last_origin = last_base_origin + pan_offset
 
+## Settle where the map is about to be drawn: the hex size, and the origin after the pan is clamped or
+## wrapped. `_draw` and the living land's frame both read `last_hex_radius` / `last_origin` after it.
+func settle_layout() -> void:
+	_update_layout_metrics()
+	_clamp_pan_offset()
+	last_origin = last_base_origin + pan_offset
+
 func _clamp_pan_offset() -> void:
 	if last_map_size.x <= 0.0 or last_map_size.y <= 0.0:
 		return
@@ -6056,6 +6100,31 @@ func ready_for_improvement_facts() -> PackedStringArray:
 ## priority with.
 func band_label_tiles() -> Array:
 	return _band_markers.placed_label_tiles()
+
+# ---- the living land's seams: what it needs of the map, and what the marker renderers ask of it ----
+
+func sacred_places() -> Dictionary:
+	return _band_overlays.compute_belief_places()
+
+func terrain_ids() -> PackedInt32Array:
+	return _terrain.cached_terrain_ids()
+
+func roads_only_material() -> ShaderMaterial:
+	return _terrain.roads_only_material()
+
+func push_terrain_uniforms(material: ShaderMaterial) -> void:
+	_terrain.push_uniforms_to(material)
+
+func living_anchor(key: String) -> Vector2:
+	if last_hex_radius < ICON_MIN_DETAIL_RADIUS:
+		return LivingLandLayer.NO_ANCHOR   # too far out for anything hung on it
+	return _living_land.anchor_of(key)
+
+func living_land_draws_camp(tile: Vector2i, entity: int) -> bool:
+	return _living_land.draws_camp(tile, entity)
+
+func crew_on_land(key: String) -> Dictionary:
+	return _band_overlays.crew_on_land(key)
 
 func secondary_slot_of(key: String) -> int:
 	return _secondary_markers.slot_of(key)
