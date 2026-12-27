@@ -17,8 +17,10 @@ func _init() -> void:
 	add_theme_stylebox_override("panel", HudStyle.empty_stylebox())
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
-## `bands` is the player's roster; `scope` the current scope; `benches` / `crafters` the scope's counts.
-func render(bands: Array, scope: Dictionary, fold_open: bool, benches: int, crafters: int) -> void:
+## `bands` is the player's roster; `scope` the current scope; `benches` / `crafters` the scope's counts;
+## `running_out` the scope's goods at danger, soonest first (`ProductionModel.running_out`).
+func render(bands: Array, scope: Dictionary, fold_open: bool, benches: int, crafters: int,
+		running_out: Array[Dictionary]) -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
@@ -43,6 +45,8 @@ func render(bands: Array, scope: Dictionary, fold_open: bool, benches: int, craf
 		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(spacer)
 
+	if not running_out.is_empty():
+		row.add_child(_warning(running_out))
 	row.add_child(ProductionWidgets.benches_mark(benches))
 	row.add_child(ProductionWidgets.crafters_mark(crafters, HudProductionVocab.COUNT_MARK_SIZE,
 		HudProductionVocab.STRIP_FONT_SIZE, HudStyle.INK_DIM))
@@ -56,6 +60,23 @@ func render(bands: Array, scope: Dictionary, fold_open: bool, benches: int, craf
 	HudStyle.apply_button(close, "ghost")
 	close.pressed.connect(func() -> void: close_requested.emit())
 	row.add_child(close)
+
+## `⚠ N`, the goods about to run out named on its hover with their turns left.
+func _warning(goods: Array[Dictionary]) -> Label:
+	var mark := ProductionWidgets.label(HudProductionVocab.WARNING_FORMAT % goods.size(),
+		HudProductionVocab.STRIP_FONT_SIZE, HudStyle.DANGER)
+	var lines: Array[String] = [HudProductionVocab.WARNING_TITLE]
+	for index in range(mini(goods.size(), HudProductionVocab.WARNING_TIP_MAX)):
+		var good: Dictionary = goods[index]
+		lines.append(HudProductionVocab.WARNING_LINE_FORMAT % [String(good[HudProductionVocab.GOOD_NAME]),
+			ProductionModel.turns_text(float(good[HudProductionVocab.GOOD_TURNS]),
+				float(good[HudProductionVocab.GOOD_STOCK]))])
+	if goods.size() > HudProductionVocab.WARNING_TIP_MAX:
+		lines.append(HudProductionVocab.WARNING_MORE_FORMAT % (goods.size() - HudProductionVocab.WARNING_TIP_MAX))
+	mark.tooltip_text = "\n".join(lines)
+	mark.mouse_filter = Control.MOUSE_FILTER_PASS
+	mark.set_meta(HudProductionVocab.WARNING_META, goods.size())
+	return mark
 
 func _walker(glyph: String, tip: String, delta: int) -> Button:
 	# The band panel switcher's own button and glyph, drawn a step larger to match the strip's text.

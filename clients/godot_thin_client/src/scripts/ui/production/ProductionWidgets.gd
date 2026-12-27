@@ -163,12 +163,14 @@ const PRESS_ARMED_META := &"production_row_press_armed"
 ## **A GOOD'S TILE** — its art, its name, what the scope holds, and `+n` a turn when something makes it. The picked
 ## tile wears a signal border and a faint wash. A press anywhere on it calls `on_press`. An empty `name_text` leaves
 ## the name out (the goods rail names a tile by its hover); with no `icon` the name stands where the art would, at
-## `name_font_size`, held to the art's height so tiles with and without art are alike.
+## `name_font_size`, held to the art's height so tiles with and without art are alike. The goods rail passes its
+## own `art_box` (the art and its ring) in place of the art, its own `padding_v`, and `keep_rate_line`.
 static func tile(name_text: String, held_text: String, rate_text: String, picked: bool,
 		tooltip: String, on_press: Callable, held_color: Color = HudStyle.INK,
 		icon: Texture2D = null, sub_text: String = "", sub_color: Color = HudStyle.INK_FAINT,
 		icon_size: float = HudProductionVocab.TILE_ICON_SIZE,
-		name_font_size: int = HudProductionVocab.TILE_NAME_FONT_SIZE) -> Control:
+		name_font_size: int = HudProductionVocab.TILE_NAME_FONT_SIZE, art_box: Control = null,
+		padding_v: int = HudProductionVocab.TILE_PADDING_V, keep_rate_line: bool = false) -> Control:
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(0.0, HudProductionVocab.TILE_MIN_HEIGHT)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -184,14 +186,16 @@ static func tile(name_text: String, held_text: String, rate_text: String, picked
 	box.set_corner_radius_all(HudProductionVocab.TILE_CORNER_RADIUS)
 	box.content_margin_left = HudProductionVocab.TILE_PADDING_H
 	box.content_margin_right = HudProductionVocab.TILE_PADDING_H
-	box.content_margin_top = HudProductionVocab.TILE_PADDING_V
-	box.content_margin_bottom = HudProductionVocab.TILE_PADDING_V
+	box.content_margin_top = padding_v
+	box.content_margin_bottom = padding_v
 	panel.add_theme_stylebox_override("panel", box)
 	var column := VBoxContainer.new()
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	column.add_theme_constant_override("separation", 1)
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(column)
+	if art_box != null:
+		column.add_child(art_box)
 	if icon != null:
 		var art := TextureRect.new()
 		art.texture = icon
@@ -221,7 +225,8 @@ static func tile(name_text: String, held_text: String, rate_text: String, picked
 		sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		sub_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		column.add_child(sub_label)
-	if rate_text != "":
+	# With `keep_rate_line` an empty rate still takes its line, so the art stands at one height on every tile.
+	if rate_text != "" or keep_rate_line:
 		var rate_label := label(rate_text, HudProductionVocab.TILE_RATE_FONT_SIZE, HudStyle.HEALTHY)
 		rate_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		rate_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -234,6 +239,34 @@ static func tile(name_text: String, held_text: String, rate_text: String, picked
 			panel.accept_event()
 			on_press.call_deferred())
 	return panel
+
+## A small count pinned to the top right corner of a tile, over its content.
+static func corner_badge(text: String, tone: StringName) -> Control:
+	var layer := Control.new()
+	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var badge := PanelContainer.new()
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.custom_minimum_size = Vector2(HudProductionVocab.BADGE_SIZE, HudProductionVocab.BADGE_SIZE)
+	badge.set_meta(HudProductionVocab.BADGE_META, text)
+	var box := StyleBoxFlat.new()
+	# A quiet count is light on dark with the tone round it; an urgent one is the tone filled, dark on it.
+	var quiet := tone == HudProductionVocab.TONE_QUIET
+	box.bg_color = HudStyle.GROUND if quiet else HudProductionVocab.tone_color(tone)
+	if quiet:
+		box.border_color = HudProductionVocab.tone_color(tone)
+		box.set_border_width_all(HudProductionVocab.BADGE_EDGE_WIDTH)
+	box.set_corner_radius_all(int(HudProductionVocab.BADGE_SIZE))
+	box.content_margin_left = HudProductionVocab.BADGE_PAD_H
+	box.content_margin_right = HudProductionVocab.BADGE_PAD_H
+	badge.add_theme_stylebox_override("panel", box)
+	var figure := label(text, HudProductionVocab.BADGE_FONT_SIZE, HudStyle.INK if quiet else HudStyle.GROUND)
+	figure.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	figure.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	badge.add_child(figure)
+	layer.add_child(badge)
+	badge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	return layer
 
 ## **ONE TAB**, drawn as the Band panel's are: plain text, the accent and an underline while it is the open one, a
 ## pointing hand. Goods on hand and the What to make page both build their tab rows from it. A press calls `on_press`

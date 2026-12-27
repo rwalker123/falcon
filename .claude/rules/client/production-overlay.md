@@ -99,7 +99,9 @@ totals, ✕) spans the full width; under it are TWO COLUMNS: **Goods on hand** o
   never resets the scope.
 - **`ProductionModel`** is the one place a number is derived (all-static over the scope's bands and the
   `ProductionBook`), so rail, good view and place view cannot sum a thing two ways. Material lots for several
-  bands merge by reading signature (sorted `axis:band` clauses); one band lists each batch.
+  bands merge by reading signature (sorted `axis:band` clauses); one band lists each batch. A material has a
+  tile while the scope holds some, a recipe offers it, or a store row says something makes or uses it, so one
+  that has run out stays on the list.
 - **Rail** (`ProductionRail`): a row of tabs under the goods heading, one per group the scope has in the ledger's
   order (Gear, Bench tools, Materials), then only that group's tiles, four across. The tabs look like the Band
   panel's (plain text, the accent and an underline when active) and sit outside the scrolling tiles
@@ -107,12 +109,12 @@ totals, ✕) spans the full width; under it are TWO COLUMNS: **Goods on hand** o
   (`ProductionRail.active_group`); a group the scope lacks shows the first one without forgetting the choice. A
   CHANGE of the picked good to one in another group moves the tab to it; a snapshot re-render never moves it.
 - **A goods tile** is art (`GOODS_TILE_ICON_SIZE`), the count under it and the green `+n` line; no name. Its hover
-  is the name, then "N on hand", then "+n a turn" when something makes it. A good with no art prints its name small
+  is the name, then "N on hand", then "+n a turn" when something makes it, then the turns left while it is falling. A good with no art prints its name small
   where the art would be, so it is never blank. Every tile in a tab is `GOODS_TILE_WIDTH` x `GOODS_TILE_HEIGHT`.
   `ProductionWidgets.tile` is shared with the What to make page and the good page, which keep their names (an empty
   `name_text` leaves the name out). Materials with no art in the shipped data: grape, tea, tobacco.
 - **The bench section shows one of four views.** The **good view** (what the scope holds, what it makes each turn and
-  where, what it is made from, which places could make it; the role line and a bench tool's benefit come from
+  where, how long it lasts, Made against Used, what it is made from, which places could make it; the role line and a bench tool's benefit come from
   `ProductionRoles`, joined out of published fields — a join that finds nothing renders no line). The **place
   view** (one band's bench in ONE column: the queue with kit orders, then Make next; no Kits section). The
   **benches list** for a scope of several benches with no good picked: "N bands · M working" (bands with an order
@@ -131,7 +133,7 @@ totals, ✕) spans the full width; under it are TWO COLUMNS: **Goods on hand** o
   the section is absent when nobody is making it. There is no "Made per turn" section: the good's total rate
   stands beside Held ("+X a turn", `HELD_RATE_META`, nothing at zero).
 - **Make on the good view** (`ProductionGoodView`). One band in scope: the recipe picker stands under Held, always
-  open (`_make_single`). Several bands: ONE Make button directly under Held, for the whole scope. It is absent when
+  open (`_make_single`). Several bands: ONE Make button under Held and its Made and Used section, for the whole scope. It is absent when
   no band has an offer for the good; when offers exist but none can be queued the sim's reason takes its place.
   Pressing it opens the band picker (`ProductionBandPicker`) in that spot.
 - **The band picker**: one tick row per band with an offer, checkbox + name + state in quiet ink ("Idle", "Busy
@@ -176,6 +178,36 @@ totals, ✕) spans the full width; under it are TWO COLUMNS: **Goods on hand** o
 - **`ProductionMenu`** is `AutoSizingPanel` (free-floating, `panel-framework.md`) but sizes its two scrolling
   columns itself, since the base class fits one scroll; each body sits in a gutter margin
   (`SCROLL_GUTTER`) so the scroll bar never covers content.
+
+## Made, used and how long it lasts (#1156)
+
+- **Every per-turn figure is read from the bands' `store_rows`** (`made` / `used` by source, `stock`, `net`,
+  `runout`; `.claude/rules/core_sim/logistics.md` → "Made and used, by source"). The row's `made` already holds
+  the bench's share, so nothing is summed from bench orders or `material_upkeep_income`: the income row holds
+  the bench too, and adding the two counts a bench-made material twice.
+- **Turns left** (`ProductionModel.turns_left`): one band in scope reads its row's published `runout`; several
+  read `total stock / -(total net)` over their rows, and are not falling when the total net is 0 or more. Words
+  (`turns_text`): `Lasts N turns` (rounded down), `Lasts 50+ turns` above `LASTS_CAP_TURNS`, `Runs out this
+  turn` under one turn with stock left, `Out` with none.
+- **Tone** (`tone_of`) compares the WHOLE turns the player is shown with the sim's `stock_warning` cuts
+  (danger at or under `danger_turns`, warn at or under `warn_turns`, else quiet), so one figure has one tone:
+  2.9 turns reads `Lasts 2 turns` in danger. The levers ride `Hud.update_stock_warning` into
+  `ProductionBook.stock_warning`; a delta carries them only on a change.
+- **A goods tile** of a falling good wears a ring round its art (`ProductionRing`, filled `turns / ring_turns`,
+  in the tone's colour; the fill reads the unrounded turns) and, with the whole turns at or under `ring_turns`,
+  a corner badge of them (a quiet one light on dark, edged in its tone; an urgent one filled). The unfilled
+  ring is dark on the picked tile and light elsewhere. Art sits in the same box with or without a ring, and
+  the `+n` line keeps its space when empty, so the art stands at one height on every tile.
+- **Only the goods rail sorts by turns left** (`ProductionModel.soonest_first`, over `rail_groups`): in each
+  group the falling goods come first, soonest first, the rest worn first. What to make keeps `rail_groups`'
+  own order.
+- **The good view's section** (under Held, above Make) is the turns line, then `Made each turn` and `Used each
+  turn` as split bars on one scale (the longer total fills the width), a total at each row's end, a key for the
+  sources present and a hover per segment. A zero total draws no bar. No section when nothing makes or uses the
+  good. A source keeps one colour in both bars and none is the danger or warn tint
+  (`HudProductionVocab.flow_color`).
+- **The bar's `⚠ N`**, left of the benches count, counts the scope's goods at danger; its hover names up to
+  `WARNING_TIP_MAX` of them, soonest first, then `+N more`. Absent at 0.
 
 ## The bench is several orders at once, each with its own crew (#873)
 
@@ -351,7 +383,7 @@ refuses only the first unit of High. The harness asserts every verb as the line 
 
 ## Not on screen yet
 
-Used per turn and how long a stock lasts (#1156), Nearby / Pick several (#1157) and Asked for / footing /
+Nearby / Pick several (#1157) and Asked for / footing /
 Keep (#1158) are designed and unbuilt; they are `Coming later` lines in the player manual. The rung ladder
 and workshop hexes (#1116) and a Logistics row (#1076) have no hint on screen.
 
@@ -361,7 +393,10 @@ and workshop hexes (#1116) and a Logistics row (#1076) have no hint on screen.
 `fixtures_crafting.gd` its fixtures (sim-shaped: crewed working orders, neutral and danger refusals, real
 basket recipes with costs). It renders the busy bench, the kit picker, a three-recipe Make picker and the
 28-bench good view at 1280x720 and 1920x1080, drives every control as real pointer input, and stands a real
-`BandCityPanel` docked left and bottom to press the ⚒. `harness-ui-preview.md` has the tally rules.
+`BandCityPanel` docked left and bottom to press the ⚒. Its last states (`_flow_states`) cover made and used,
+turns left, the rings, badges and tones and the bar's warning count, at 1280x720 and 3840x1050
+(`production_flow_*`); `FixturesProduction.store_rows` derives a band's rows from its bench orders.
+`harness-ui-preview.md` has the tally rules.
 
 ## Key scripts
 
@@ -377,8 +412,10 @@ All under `clients/godot_thin_client/src/scripts/ui/production/` unless a path s
 | `ProductionRoles.gd` | The role line and tool benefit, joined out of published fields |
 | `ProductionLayout.gd` | Where the menu sits in the room, the goods column's width and the bench content width (rect arithmetic) |
 | `ProductionMenu.gd` | The one menu: bar slot, the goods and bench columns with their headings and scrolling bodies, the remembered fold |
-| `ProductionStrip.gd` | The bar: title, scope dropdown and walkers, counts, ✕ |
+| `ProductionStrip.gd` | The bar: title, scope dropdown and walkers, the running-out count, counts, ✕ |
 | `ProductionRail.gd` | The goods tabs and the active group's icon tiles (the goods column) |
+| `ProductionRing.gd` | A goods tile's art box and the turns-left ring drawn round it |
+| `ProductionFlowBar.gd` | One split bar of a good's made or used, a segment per source |
 | `ProductionGoodView.gd` | The bench section's good view |
 | `ProductionPlaceView.gd` | The bench section's place view: heading, orders and kit orders, Make next; emits the verb signals |
 | `ProductionOrderRow.gd` | The one closed row (fixed columns, width levels, status words); all-static |

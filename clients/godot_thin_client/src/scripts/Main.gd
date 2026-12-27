@@ -1315,6 +1315,9 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
         _hud_invoke("update_crafting_catalogues", [snapshot.get("materials", null),
             snapshot.get("characteristic_bands", null), snapshot.get("recipes", null),
             snapshot["craft_knowledge"]])
+    # The turns of run-out at which a good is marked. Published once per world, so a delta carries it only on a change.
+    if snapshot.has("stock_warning") and SnapshotSections.changed(snapshot, "stock_warning"):
+        _hud_invoke("update_stock_warning", [snapshot["stock_warning"]])
     # THE WHOLE EFFECTIVE EQUIPMENT CONFIG, and the HUD's one consumer of it is the opening-loadout
     # picker's KIT COLUMN — the roster rides this blob and has no typed wire field of its own. The
     # Workbench parses the same string for its Equipment and Kits pages; two readers of one field

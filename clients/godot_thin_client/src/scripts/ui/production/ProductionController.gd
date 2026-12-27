@@ -237,6 +237,11 @@ func set_catalogues(materials: Variant, band_legend: Variant, recipes: Variant, 
 	if _active:
 		render()
 
+func set_stock_warning(warning: Variant) -> void:
+	_book.set_stock_warning(warning)
+	if _active:
+		render()
+
 func set_equipment_config(json: Variant) -> void:
 	_book.set_equipment_config(json)
 	if _active:
@@ -435,12 +440,12 @@ func render() -> void:
 	var members := _members(bands)
 	_layout()
 	_sync_widths()
-	_strip.render(bands, _scope, _fold_open, ProductionModel.benches_in(members), ProductionModel.crafters_of(members))
-
 	var groups := ProductionModel.rail_groups(members, _book)
+	_strip.render(bands, _scope, _fold_open, ProductionModel.benches_in(members), ProductionModel.crafters_of(members),
+		ProductionModel.running_out(groups, _book.stock_warning))
 	if _picked != "" and ProductionModel.good_in(groups, _picked).is_empty():
 		_picked = ""
-	_rail.render(groups, _picked)
+	_rail.render(ProductionModel.soonest_first(groups), _picked, _book.stock_warning)
 
 	var shown_band := _shown_band(bands)
 	_good_view.visible = false

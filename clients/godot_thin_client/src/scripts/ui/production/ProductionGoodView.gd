@@ -72,6 +72,7 @@ func render(good: Dictionary, members: Array, book: ProductionBook, back_label: 
 	if role_line != null:
 		add_child(role_line)
 	var held := _held_section(good, members, book)
+	var lasting := _flow_section(good, members, book)
 	var make: Control = null
 	if members.size() == 1:
 		make = _make_single(good, members[0], book)
@@ -80,7 +81,7 @@ func render(good: Dictionary, members: Array, book: ProductionBook, back_label: 
 	var from := _from_section(good, members, book)
 	var benches := _benches_section(good, members, book)
 	# ONE column, in the order the sections read down the panel.
-	for section in _present([held, make, from, benches]):
+	for section in _present([held, lasting, make, from, benches]):
 		add_child(section)
 	if _bands_open:
 		_fit_picker.call_deferred()
@@ -142,7 +143,7 @@ func _held_section(good: Dictionary, members: Array, book: ProductionBook) -> Co
 		rows.insert(0, none)
 	var section := _section(HudProductionVocab.SECTION_HELD)
 	# The good's total per turn stands beside what is held, in the healthy ink; nothing at zero.
-	var total := float((ProductionModel.flows(members, book).get(String(good[HudProductionVocab.GOOD_KEY]), {}) as Dictionary)
+	var total := float((ProductionModel.flows(members).get(String(good[HudProductionVocab.GOOD_KEY]), {}) as Dictionary)
 		.get(HudProductionVocab.TOTAL, 0.0))
 	for index in range(rows.size()):
 		if index == 0 and total > 0.0:
@@ -220,7 +221,74 @@ func _craft_track(craft_id: String, book: ProductionBook) -> Control:
 			else HudCraftingVocab.CRAFT_TRACK_PROGRESS_FORMAT % HudFormat.progress_percent(fraction),
 	], HudProductionVocab.SMALL_FONT_SIZE, HudStyle.SIGNAL if known else HudStyle.INK_FAINT)
 
-# ---- made per turn ---------------------------------------------------------------------------------
+# ---- how long it lasts, and made against used -------------------------------------------------------
+
+## The turns left while the stock falls, then what makes and uses the good as two bars on one scale with a
+## key to their colours. Absent when nothing makes or uses it.
+func _flow_section(good: Dictionary, members: Array, book: ProductionBook) -> Control:
+	var flow: Dictionary = ProductionModel.flows(members).get(String(good[HudProductionVocab.GOOD_KEY]), {})
+	if flow.is_empty():
+		return null
+	var section := VBoxContainer.new()
+	section.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
+	var turns := float(good[HudProductionVocab.GOOD_TURNS])
+	if turns >= 0.0:
+		var lasts := ProductionWidgets.label(
+			ProductionModel.turns_text(turns, float(good[HudProductionVocab.GOOD_STOCK])),
+			HudProductionVocab.TITLE_FONT_SIZE,
+			HudProductionVocab.tone_color(ProductionModel.tone_of(turns, book.stock_warning)))
+		lasts.set_meta(HudProductionVocab.LASTS_META, true)
+		section.add_child(lasts)
+	var made: Dictionary = flow[HudProductionVocab.MADE]
+	var used: Dictionary = flow[HudProductionVocab.USED]
+	var made_total := float(flow[HudProductionVocab.TOTAL])
+	var used_total := float(flow[HudProductionVocab.USED_TOTAL])
+	var scale_total := maxf(made_total, used_total)
+	section.add_child(_flow_row(HudProductionVocab.MADE_LABEL, HudProductionVocab.MADE, made, made_total, scale_total))
+	section.add_child(_flow_row(HudProductionVocab.USED_LABEL, HudProductionVocab.USED, used, used_total, scale_total))
+	var key := HFlowContainer.new()
+	key.add_theme_constant_override("h_separation", HudProductionVocab.FLOW_KEY_GAP)
+	for source in HudProductionVocab.FLOW_SOURCES:
+		if made.has(source) or used.has(source):
+			key.add_child(_flow_key(source))
+	section.add_child(key)
+	return section
+
+func _flow_row(words: String, side: String, by_source: Dictionary, total: float, scale_total: float) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
+	var caption := ProductionWidgets.label(words, HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK_FAINT)
+	caption.custom_minimum_size.x = HudProductionVocab.FLOW_LABEL_WIDTH
+	row.add_child(caption)
+	if total > 0.0:
+		var bar := ProductionFlowBar.new(by_source, scale_total)
+		bar.set_meta(HudProductionVocab.FLOW_BAR_META, side)
+		row.add_child(bar)
+	else:
+		var empty := Control.new()
+		empty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(empty)
+	var figure := ProductionWidgets.label(
+		ProductionWidgets.amount_text(total) if total > 0.0 else HudProductionVocab.HELD_ZERO,
+		HudProductionVocab.BODY_FONT_SIZE, HudStyle.INK)
+	figure.custom_minimum_size.x = HudProductionVocab.FLOW_TOTAL_WIDTH
+	figure.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	figure.set_meta(HudProductionVocab.FLOW_TOTAL_META, side)
+	row.add_child(figure)
+	return row
+
+func _flow_key(source: String) -> Control:
+	var entry := HBoxContainer.new()
+	entry.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
+	entry.set_meta(HudProductionVocab.FLOW_KEY_META, source)
+	var swatch := ColorRect.new()
+	swatch.color = HudProductionVocab.flow_color(source)
+	swatch.custom_minimum_size = Vector2(HudProductionVocab.FLOW_KEY_SWATCH, HudProductionVocab.FLOW_KEY_SWATCH)
+	swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	entry.add_child(swatch)
+	entry.add_child(ProductionWidgets.label(String(HudProductionVocab.FLOW_SOURCE_NAMES[source]),
+		HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM))
+	return entry
 
 # ---- made from -------------------------------------------------------------------------------------
 

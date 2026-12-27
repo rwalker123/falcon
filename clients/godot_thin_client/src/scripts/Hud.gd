@@ -1709,6 +1709,10 @@ func update_crafting_catalogues(materials: Variant, characteristic_bands: Varian
     # what the faction knows. Idempotent within a turn.
     _refresh_knowledge_readouts()
 
+## The sim's `stock_warning` levers (turns of run-out), read by the Production overlay.
+func update_stock_warning(warning: Variant) -> void:
+    _production.set_stock_warning(warning)
+
 ## The overlay channel the map now shows (`Main` relays `MapView.overlay_legend_changed`): the Production
 ## panels are open exactly while it is a channel that brings them.
 func note_overlay_channel(key: String) -> void:

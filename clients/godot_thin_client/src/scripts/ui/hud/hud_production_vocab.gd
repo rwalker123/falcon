@@ -41,10 +41,107 @@ const KIND_MATERIAL := "material"
 ## A material's key prefix — the ledger's own (`HudCraftingVocab.LEDGER_MATERIAL_ROW_KEY_FORMAT`).
 const MATERIAL_KEY_PREFIX := "material:"
 
-## The band's published income rows (`PopulationCohortState.materialUpkeepIncome`).
-const BAND_INCOME_KEY := "material_upkeep_income"
-const INCOME_MATERIAL_KEY := "material_id"
-const INCOME_AMOUNT_KEY := "amount"
+## The good's turns left and the stock they run on (`ProductionModel.turns_left` / `row_stock`).
+const GOOD_TURNS := "turns"
+const GOOD_STOCK := "stock"
+## A good's flow entry (`ProductionModel.flows`), beside `TOTAL` (all made) and `PLACES`.
+const MADE := "made"
+const USED := "used"
+const USED_TOTAL := "used_total"
+
+# ---- how long a good lasts --------------------------------------------------------------------------
+## The `stock_warning` levers the sim publishes, in turns of run-out.
+const WARNING_DANGER_KEY := "danger_turns"
+const WARNING_WARN_KEY := "warn_turns"
+const WARNING_RING_KEY := "ring_turns"
+const TONE_DANGER := &"danger"
+const TONE_WARN := &"warn"
+const TONE_QUIET := &"quiet"
+## Slack so a figure like 2.9999999 reads as 3, and the stock below which there is none.
+const TURNS_EPSILON := 0.001
+const STOCK_EPSILON := 0.001
+## Above this the figure is not worth telling apart.
+const LASTS_CAP_TURNS := 50
+const LASTS_MANY_FORMAT := "Lasts %d turns"
+const LASTS_ONE := "Lasts 1 turn"
+const LASTS_CAPPED_FORMAT := "Lasts %d+ turns"
+const LASTS_THIS_TURN := "Runs out this turn"
+const LASTS_OUT := "Out"
+const LASTS_META := "production_lasts"
+
+# ---- made and used, by source ------------------------------------------------------------------------
+const MADE_LABEL := "Made each turn"
+const USED_LABEL := "Used each turn"
+## The wire's source words, in the order the colour key lists them, and what the player reads.
+const FLOW_SOURCES: Array[String] = ["work", "bench", "upkeep", "roads", "builds", "fighting"]
+const FLOW_SOURCE_NAMES := {"work": "Work", "bench": "Benches", "upkeep": "Upkeep", "roads": "Roads",
+	"builds": "Builds", "fighting": "Fighting"}
+const FLOW_TIP_FORMAT := "%s: %s"
+const FLOW_LABEL_WIDTH := 100.0
+const FLOW_TOTAL_WIDTH := 48.0
+const FLOW_BAR_HEIGHT := 16.0
+const FLOW_BAR_MIN_WIDTH := 60.0
+## The gap between two segments, and the least a segment is drawn at.
+const FLOW_SEGMENT_GAP := 2.0
+const FLOW_SEGMENT_MIN_WIDTH := 1.0
+const FLOW_KEY_SWATCH := 9.0
+const FLOW_KEY_GAP := 12
+## On a bar segment (its source), on a bar (`made` / `used`), on a row's total and on a key entry.
+const FLOW_SEGMENT_META := "production_flow_segment"
+const FLOW_BAR_META := "production_flow_bar"
+const FLOW_TOTAL_META := "production_flow_total"
+const FLOW_KEY_META := "production_flow_key"
+
+# ---- the goods tile's ring and badge ----------------------------------------------------------------
+## The box every goods tile's art stands in; the ring is drawn round its edge, so the art is smaller than it.
+const GOODS_RING_BOX := 44.0
+const GOODS_RING_WIDTH := 3.0
+const GOODS_RING_SEGMENTS := 48
+## The least of the circle the ring draws, so a good that is out still shows its tint.
+const GOODS_RING_MIN_FRACTION := 0.03
+const GOODS_RING_TRACK_ALPHA := 0.35
+const BADGE_SIZE := 16.0
+const BADGE_FONT_SIZE := 11
+const BADGE_PAD_H := 3
+const BADGE_EDGE_WIDTH := 1
+## On a goods tile: its good's key.
+const GOODS_TILE_META := "production_goods_tile"
+const RING_META := "production_goods_ring"
+const BADGE_META := "production_goods_badge"
+
+# ---- the bar's running-out count --------------------------------------------------------------------
+const WARNING_FORMAT := "⚠ %d"
+const WARNING_TITLE := "Running out"
+const WARNING_LINE_FORMAT := "%s: %s"
+## How many goods the hover names before it says how many more there are.
+const WARNING_TIP_MAX := 5
+const WARNING_MORE_FORMAT := "+%d more"
+const WARNING_META := "production_running_out"
+
+## A source's colour, the same in both bars. None is the danger or warn tint.
+static func flow_color(source: String) -> Color:
+	match source:
+		"work":
+			return HudStyle.HEALTHY
+		"bench":
+			return HudStyle.SIGNAL
+		"upkeep":
+			return HudStyle.SIGNAL_DEEP
+		"roads":
+			return HudStyle.VOICE_INK
+		"builds":
+			return HudStyle.READY
+		_:
+			return HudStyle.BELIEF
+
+static func tone_color(tone: StringName) -> Color:
+	match tone:
+		TONE_DANGER:
+			return HudStyle.DANGER
+		TONE_WARN:
+			return HudStyle.WARN
+		_:
+			return HudStyle.INK_DIM
 
 ## What the detail panel is showing.
 const DETAIL_NONE := "none"
@@ -486,10 +583,12 @@ const GOODS_HEAD_TEXT := "Goods on hand"
 ## A goods tile is art, a count and a rate: no name, so it is narrow and every tile in a tab is the same size.
 const GOODS_TILE_WIDTH := 64.0
 ## Tall enough for the art, the count and the `+n` line with the tile's padding.
-const GOODS_TILE_HEIGHT := 88.0
+const GOODS_TILE_HEIGHT := 94.0
 const GOODS_TILE_COLUMNS := 4
 ## The art is the tile's only label, so it is larger than a Make-page tile's.
-const GOODS_TILE_ICON_SIZE := 36.0
+const GOODS_TILE_ICON_SIZE := 30.0
+## Top and bottom padding: room for the picked tile's border and clear space between it and the ring.
+const GOODS_TILE_PADDING_V := 5
 ## A good with no art prints its name in this size, two lines at most, where the art would be.
 const GOODS_TILE_NAME_FONT_SIZE := 11
 ## The slim strip a folded goods column leaves: just its caret.

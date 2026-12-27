@@ -27,6 +27,7 @@ func _row(good: String, group: String, stock: float, short: int, status: int, ex
 	var row := {"good": good, "group": group, "stock": stock, "use": 1.0, "net": -0.5, "forecast": 0.0, "runout": 4.0,
 		"goal": 20.0, "goal_turns": false, "goal_value": 20, "hands": 0.0, "short": short, "status": status,
 		"urgency": 1, "give_hungry": 0, "give_slipping": 0, "give_routine": 0, "people_without": 0.0,
+		"made": [], "used": [{"source": "work", "amount": 0.5}],
 		"committed": 0.0, "making": 0, "maker_band": 0}
 	row.merge(extra, true)
 	return row
