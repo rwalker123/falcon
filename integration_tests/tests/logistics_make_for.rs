@@ -207,7 +207,7 @@ fn the_maker_is_the_same_while_a_better_bench_is_free() {
 
 /// **A leaderless maker, through real turns.** The other benches are made leaderless too, so the only candidates are
 /// leaderless ones.
-fn leaderless_town(answer_for_me: bool, auto: bool) -> App {
+fn leaderless_town(ai_people: bool, auto: bool) -> App {
     let mut app = a_town_with_nothing_to_spare();
     let all = bands(&mut app);
     let asker = {
@@ -225,11 +225,19 @@ fn leaderless_town(answer_for_me: bool, auto: bool) -> App {
             bench.orders.clear();
         }
     }
-    app.world
-        .resource_mut::<LogisticsState>()
-        .answer_for_me
-        .insert(FACTION, answer_for_me);
+    if ai_people {
+        make_the_people_ai(&mut app);
+    }
     app
+}
+
+/// Make faction 0 an AI-driven people (the registry's fields are private; serde reads them), so its leaderless bands answer by
+/// themselves.
+fn make_the_people_ai(app: &mut App) {
+    let registry: core_sim::FactionRegistry =
+        serde_json::from_str(r#"{"factions":[0],"control":{"0":"ai"}}"#).expect("an AI registry");
+    assert!(registry.is_ai(FACTION));
+    app.world.insert_resource(registry);
 }
 
 /// The units of spears the asker's open ask names (what the player is asked to answer).
@@ -247,7 +255,7 @@ fn open_ask_units(app: &App, asker: BandId) -> u32 {
         .unwrap_or(0)
 }
 
-/// **A leaderless maker, answer-for-me on and Auto on**: the order opens as a Neighbour order at Low, the unit is made by
+/// **A leaderless maker of an AI people, Auto on**: the order opens as a Neighbour order at Low, the unit is made by
 /// a hand with nothing else to do and delivered, and the order is gone when the request has ended.
 #[test]
 fn a_leaderless_bench_makes_it_at_low_and_the_order_goes_when_it_is_done() {
@@ -289,20 +297,6 @@ fn a_leaderless_bench_makes_it_at_low_and_the_order_goes_when_it_is_done() {
             .all(|(purpose, _)| *purpose != ChiefOrderPurpose::Neighbour),
         "the order went with the request"
     );
-}
-
-/// **Answer-for-me off: nothing is routed to a leaderless bench.**
-#[test]
-fn nothing_is_routed_to_a_leaderless_bench_without_answer_for_me() {
-    let mut app = leaderless_town(false, true);
-    for _ in 0..TURNS {
-        run_turn(&mut app);
-        assert!(
-            requests(&app).is_empty(),
-            "no request: {:?}",
-            requests(&app)
-        );
-    }
 }
 
 /// **Auto off: the request is on the leaderless bench's Make next only**, no order is queued, and the player's open ask is
@@ -405,6 +399,7 @@ fn neighbour_order_after_sync(asked: u32, shelf: u32) -> Option<u32> {
             units: asked,
             people_without: 1.0,
             purpose: core_sim::logistics::Purpose::WorkGear,
+            accepted: true,
         });
     }
     core_sim::auto_craft::advance_auto_craft(&mut app.world);
@@ -576,4 +571,193 @@ fn an_asked_suggestion_source_is_on_the_published_frame() {
         .find(|source| source.kind == "asked")
         .expect("an asked line on the spears suggestion");
     assert_eq!(source.asked_band, request.for_band.0);
+}
+
+/// One logistics pass, with nothing else of the turn in between (no crafting, no chief ordering his own kit).
+fn pass(app: &mut App) {
+    core_sim::logistics_pass::advance_logistics(&mut app.world);
+}
+
+fn spears_held(app: &App, band: Entity) -> u32 {
+    app.world
+        .get::<BandEquipment>(band)
+        .expect("a ledger")
+        .live_units(SPEARS, &EquipmentConfig::builtin())
+}
+
+/// A human people's town whose benches are all leaderless but the asker's, after a first turn that routed the request to a
+/// leaderless maker. The maker's shelf holds `spare` spears above what it keeps. Returns the app, the maker, its entity and
+/// the request.
+fn a_human_town_with_a_request(spare: u32) -> (App, BandId, Entity, MakeRequest) {
+    let mut app = leaderless_town(false, true);
+    // The chief's own bench stays idle, so the ask is the neighbour's to answer.
+    let (_, chief) = bands(&mut app)
+        .into_iter()
+        .find(|(_, e)| app.world.get::<BandLeadership>(*e).is_some())
+        .expect("a chief");
+    {
+        let mut bench = app.world.get_mut::<BandBench>(chief).expect("a bench");
+        bench.auto = false;
+        bench.orders.clear();
+    }
+    run_turn(&mut app);
+    let standing = requests(&app);
+    assert_eq!(
+        standing.len(),
+        1,
+        "liveness: a request is routed: {standing:?}"
+    );
+    let (maker, request) = standing[0].clone();
+    // The turn's restaff gave the chief his own order for the gear he lacks; it is not what these tests are about.
+    app.world
+        .get_mut::<BandBench>(chief)
+        .expect("a bench")
+        .orders
+        .clear();
+    let keep = briefs(&app)[&maker].keep.get(SPEARS).copied().unwrap_or(0);
+    let entity = bands(&mut app)[&maker];
+    let held = spears_held(&app, entity);
+    let mut wear = app
+        .world
+        .get_mut::<BandEquipment>(entity)
+        .expect("a ledger");
+    if held > keep {
+        wear.take_units(SPEARS, held - keep);
+    }
+    if spare > 0 {
+        wear.stock(SPEARS, spare, "plain", None);
+    }
+    (app, maker, entity, request)
+}
+
+/// **A human people's leaderless bench is asked, and gives nothing by itself** (Auto on): the request is on its brief, not
+/// agreed; Auto queues no order; its spares stay put and the chief's ask stays open.
+#[test]
+fn a_human_leaderless_bench_is_asked_but_gives_nothing_by_itself() {
+    let (mut app, maker, entity, request) = a_human_town_with_a_request(3);
+    assert!(!request.accepted, "a request nobody ordered is not agreed");
+    let held = spears_held(&app, entity);
+    for _ in 0..TURNS {
+        pass(&mut app);
+        core_sim::auto_craft::advance_auto_craft(&mut app.world);
+        assert!(
+            full_orders_of(&mut app, maker).is_empty(),
+            "Auto queues nothing for an asked line on a human people's leaderless bench"
+        );
+        assert_eq!(spears_held(&app, entity), held, "nothing moved");
+        assert!(
+            open_ask_units(&app, request.for_band) > 0,
+            "the ask stays open"
+        );
+        assert!(requests(&app).iter().all(|(_, r)| !r.accepted));
+    }
+}
+
+/// **The same town under an AI people answers by itself**: the order is queued and the unit delivered.
+#[test]
+fn an_ai_peoples_leaderless_bench_agrees_and_starts_by_itself() {
+    let mut app = leaderless_town(true, true);
+    run_turn(&mut app);
+    let standing = requests(&app);
+    assert!(
+        !standing.is_empty() && standing.iter().all(|(_, r)| r.accepted),
+        "{standing:?}"
+    );
+}
+
+/// **The player orders it: the bench agrees, the ask closes, the unit goes to the chief and the other spares stay.**
+#[test]
+fn the_players_order_makes_a_human_leaderless_bench_agree_and_give_only_that() {
+    let (mut app, maker, entity, request) = a_human_town_with_a_request(9);
+    pass(&mut app);
+    let units = requests(&app)[0].1.units;
+    assert!(units < 9, "liveness: the spares outnumber the ask");
+    let open_before = open_ask_units(&app, request.for_band);
+    assert!(open_before > 0);
+    app.world
+        .get_mut::<BandBench>(entity)
+        .expect("a bench")
+        .enqueue(SPEARS, units);
+    let held = spears_held(&app, entity);
+    pass(&mut app);
+    let agreed = requests(&app);
+    assert!(
+        agreed.iter().all(|(m, r)| *m == maker && r.accepted),
+        "the player's order makes the bench agree: {agreed:?}"
+    );
+    assert_eq!(
+        held - spears_held(&app, entity),
+        units,
+        "only the asked units left; the band's other spares stay"
+    );
+    assert!(open_ask_units(&app, request.for_band) < open_before);
+}
+
+/// **Cancelling the order reopens the ask.**
+#[test]
+fn cancelling_the_order_reopens_the_ask() {
+    let (mut app, _, _, request) = a_human_town_with_a_request(0);
+    pass(&mut app);
+    // The pass may have chosen another leaderless bench: the one asked now is the one to order from.
+    let maker = requests(&app)[0].0;
+    let entity = bands(&mut app)[&maker];
+    let units = requests(&app)[0].1.units;
+    let keep = briefs(&app)[&maker].keep.get(SPEARS).copied().unwrap_or(0);
+    let held = spears_held(&app, entity);
+    if held > keep {
+        app.world
+            .get_mut::<BandEquipment>(entity)
+            .expect("a ledger")
+            .take_units(SPEARS, held - keep);
+    }
+    let open_before = open_ask_units(&app, request.for_band);
+    app.world
+        .get_mut::<BandBench>(entity)
+        .expect("a bench")
+        .enqueue(SPEARS, units);
+    pass(&mut app);
+    assert!(!requests(&app).is_empty());
+    assert!(requests(&app).iter().all(|(_, r)| r.accepted));
+    assert!(open_ask_units(&app, request.for_band) < open_before);
+    // Nothing was made, so nothing waits on the shelf above what the band keeps now.
+    let keep = briefs(&app)[&maker].keep.get(SPEARS).copied().unwrap_or(0);
+    let held = spears_held(&app, entity);
+    if held > keep {
+        app.world
+            .get_mut::<BandEquipment>(entity)
+            .expect("a ledger")
+            .take_units(SPEARS, held - keep);
+    }
+    app.world
+        .get_mut::<BandBench>(entity)
+        .expect("a bench")
+        .orders
+        .clear();
+    pass(&mut app);
+    assert!(
+        requests(&app).iter().all(|(_, r)| !r.accepted),
+        "no order, no agreement"
+    );
+    assert_eq!(open_ask_units(&app, request.for_band), open_before);
+}
+
+/// **An AI people's leaderless band with spears to spare gives them to the short chief by itself**, where the human people's
+/// (above) gives nothing: the same town, only who drives the people differs.
+#[test]
+fn an_ai_peoples_leaderless_band_gives_its_spare_to_the_short_chief() {
+    let mut app = leaderless_town(true, false);
+    run_turn(&mut app);
+    let (maker, request) = requests(&app)[0].clone();
+    let entity = bands(&mut app)[&maker];
+    let before = spears_held(&app, entity);
+    app.world
+        .get_mut::<BandEquipment>(entity)
+        .expect("a ledger")
+        .stock(SPEARS, 9, "plain", None);
+    pass(&mut app);
+    assert!(
+        spears_held(&app, entity) < before + 9,
+        "it gave to {:?}",
+        request.for_band
+    );
 }

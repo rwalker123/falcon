@@ -370,7 +370,7 @@ pub struct SimState {
     /// fixed-store deposits, so a load's first frame needs the reading. Only `readings` and
     /// `on_books` ride; the within-turn `touched` scratch restores empty.
     pub books: crate::writing::FactionBooks,
-    /// **The logistics state (#1075)**: each people's "answer for me", the snoozed asks, the queued
+    /// **The logistics state (#1075)**: the snoozed asks, the queued
     /// moves not yet carried, and the open asks the last pass left (published, so a load's first
     /// frame needs them).
     pub logistics: crate::logistics::LogisticsState,

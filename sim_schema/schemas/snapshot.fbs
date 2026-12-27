@@ -1898,6 +1898,9 @@ table StoreRowState {
   // they do not net the queue, the client does.
   coming:uint = 0;
   leaving:uint = 0;
+  // Units short if the band's own bench made nothing: for a kit the shortfall before its coming units,
+  // for every other good equal to `short`. Never below `short`.
+  shortBeforeBench:uint = 0;
 }
 
 // ONE OPEN ASK of a leader band - a row of `PopulationCohortState.openAsks`.
@@ -6423,9 +6426,10 @@ table FactionPolicyState {
   acceptOwnGifts:bool = true;
   // The viewer's per-people overrides of `hospitality`, in the other people's id order. Appended.
   hospitalityOverrides:[HospitalityOverrideState];
-  // LOGISTICS (L1, #1075): whether `supply_answer_for_me` is on - the pass answers chiefs' open asks
-  // from this people's leaderless bands. On by default for an AI faction, off for a human one. Appended.
-  answerForMe:bool = false;
+  // RETIRED (#1079): whether a people's leaderless bands answer a chief's ask is now a fact of who drives
+  // the people (an AI people yes, a human people no), not a setting. The slot is kept (`deprecated`) so
+  // every later field keeps its id; nothing writes or reads it.
+  answerForMe:bool = false (deprecated);
 }
 
 // A faction's NAME - what its people call themselves. WORLD-VISIBLE: every faction's row rides every

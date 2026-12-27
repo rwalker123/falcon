@@ -13,7 +13,7 @@ const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const StubInspector := preload("res://tools/ui_preview/stub_inspector.gd")
 const BAND_PANEL_RESERVER := &"band_panel"
 
-const EXPECTED_CHECKPOINTS := 146
+const EXPECTED_CHECKPOINTS := 160
 
 const ASHFELL := 9101
 const THORNHOLLOW := 9102
@@ -209,7 +209,7 @@ func run(harness) -> void:
 
 	# ---- THE ORB ------------------------------------------------------------------------------------------------
 	panel.set_dock(SIDE_LEFT)
-	h._hud._supply.refresh(roster, {"answer_for_me": false}, TURN)
+	h._hud._supply.refresh(roster, TURN)
 	h._hud.turn_orb.set_attention(h._hud._supply.attention_rows())
 	h._hud.turn_orb.open_popover()
 	await h._settle()
@@ -218,7 +218,8 @@ func run(harness) -> void:
 	h._assert_hud("the orb names Ashfell's hunger", NodeQuery.has_label_containing(popover, "Ashfell goes hungry next turn"))
 	h._assert_hud("…and the chief's ask", NodeQuery.has_label_containing(popover, "Mara asks for 9 food"))
 	h._assert_hud("…with Give from the closest band that can give", _texts(popover).contains("Give from Thornhollow") or _texts(popover).contains("Give from Mooreside"))
-	h._assert_hud("…and the standing answer box", _texts(popover).contains("Answer chiefs' asks for me"))
+	h._assert_hud("…and no standing-answer box (the orb closes up under its rows)",
+		not _texts(popover).contains("Answer chiefs") and _find_all_meta(popover, "supply_answer_box").is_empty())
 	h._hud.turn_orb.toggle_popover()
 	await h._settle()
 
@@ -228,6 +229,10 @@ func run(harness) -> void:
 	await _queued_cases()
 	await _clean_up_cases()
 	await _below_goal_cases()
+	_ordered_cases()
+	_ask_cases()
+	_before_bench_cases()
+	await _ordered_frames()
 
 ## A chiefless band short of spears, optionally with a giver in reach and a craft offer that is (or is not) available.
 func _spear_band(craftable: bool, giver: bool, short := 2) -> Array:
@@ -266,7 +271,7 @@ func _sheet_plural_cases() -> void:
 	h._hud._supply.close_sheet()
 
 func _short_actions(roster: Array) -> Array:
-	h._hud._supply.refresh(roster, {"answer_for_me": false}, TURN)
+	h._hud._supply.refresh(roster, TURN)
 	for row in h._hud._supply.attention_rows():
 		if String((row as Dictionary).get("kind", "")) == HudStoresVocab.KIND_SHORT:
 			return row["supply"]["actions"] as Array
@@ -277,7 +282,7 @@ func _labels(actions: Array) -> Array:
 
 ## The orb's short row (title, detail) for a roster, read after a refresh.
 func _short_row_text(roster: Array) -> Dictionary:
-	h._hud._supply.refresh(roster, {"answer_for_me": false}, TURN)
+	h._hud._supply.refresh(roster, TURN)
 	for row in h._hud._supply.attention_rows():
 		if String((row as Dictionary).get("kind", "")) == HudStoresVocab.KIND_SHORT:
 			return {"title": String(row["label"]), "detail": String(row["detail"])}
@@ -326,7 +331,7 @@ func _short_row_cases() -> void:
 	h._assert_hud("a material keeps its plain word (got '%s' / '%s')" % [hide_row.get("title", ""), hide_row.get("detail", "")],
 		String(hide_row.get("title", "")) == "Tarnside is short of hide" and String(hide_row.get("detail", "")).begins_with("Short 3 hide"))
 	# The reason rides only when no button shows: the giver-only band's offer carries one too.
-	h._hud._supply.refresh(_spear_band(false, true), {"answer_for_me": false}, TURN)
+	h._hud._supply.refresh(_spear_band(false, true), TURN)
 	var giver_detail := ""
 	for row in h._hud._supply.attention_rows():
 		if String((row as Dictionary).get("kind", "")) == HudStoresVocab.KIND_SHORT:
@@ -335,7 +340,7 @@ func _short_row_cases() -> void:
 		giver_detail != "" and not giver_detail.contains(BONE_REASON))
 	# Pressing Craft emits the band the controller looked up, not a re-derivation.
 	await _sheet_plural_cases()
-	h._hud._supply.refresh(both_roster, {"answer_for_me": false}, TURN)
+	h._hud._supply.refresh(both_roster, TURN)
 	var got: Array = []
 	h._hud._supply.craft_requested.connect(func(band: Dictionary) -> void: got.append(band))
 	h._hud._supply.on_orb_action(both[0]["payload"])
@@ -352,7 +357,7 @@ func _short_row_cases() -> void:
 func _send_path_cases(roster: Array) -> void:
 	var supply: SupplyController = h._hud._supply
 	supply.set_item_count_names({"spears": {HudStoresVocab.COUNT_NAME_ONE: "spear", HudStoresVocab.COUNT_NAME_MANY: "spears"}})
-	supply.refresh(roster, {"answer_for_me": false}, TURN)
+	supply.refresh(roster, TURN)
 	var main = MAIN_SCRIPT.new()
 	var inspector := StubInspector.new()
 	main.inspector = inspector
@@ -363,8 +368,6 @@ func _send_path_cases(roster: Array) -> void:
 	supply.send_fill(ASHFELL, "bone")
 	supply.send_fill(ASHFELL)
 	supply.send_not_now(ASHFELL, "spears")
-	supply.send_answer_for_me(true)
-	supply.send_answer_for_me(false)
 	supply.send_goal(ashfell, "spears", 12)
 	supply.send_goal(ashfell, "provisions", 15)
 	# A payload that carries no names still sends, with the fallback words.
@@ -376,8 +379,6 @@ func _send_path_cases(roster: Array) -> void:
 		["supply_fill 0 %d bone" % ASHFELL, "Filling Ashfell's bone"],
 		["supply_fill 0 %d" % ASHFELL, "Filling Ashfell's needs"],
 		["supply_not_now 0 %d spears" % ASHFELL, "Told Ashfell not now: spears"],
-		["supply_answer_for_me 0 on", "Chiefs' asks will be answered for you"],
-		["supply_answer_for_me 0 off", "You will answer chiefs' asks"],
 		["band_goal 0 %d spears 12" % ASHFELL, "Ashfell's goal for spears is now 12"],
 		["band_goal 0 %d provisions 15" % ASHFELL, "Ashfell's goal for food is now 15 turns"],
 		["supply_move 0 %d %d bone 1" % [THORNHOLLOW, ASHFELL], "Moving goods from a band to a band"],
@@ -480,7 +481,7 @@ func _queued_cases() -> void:
 	await h._settle()
 	await h._save("stores_queued_giver_left")
 	# ---- the orb -------------------------------------------------------------------------------------------------
-	h._hud._supply.refresh(roster, {"answer_for_me": false}, TURN)
+	h._hud._supply.refresh(roster, TURN)
 	var rows: Array = h._hud._supply.attention_rows()
 	var ashfell_row := {}
 	var asks := 0
@@ -606,7 +607,7 @@ func _clean_up_cases() -> void:
 	main.inspector = inspector
 	var relay := Callable(main, "_on_hud_supply_command")
 	h._hud._supply.command_requested.connect(relay)
-	h._hud._supply.refresh(roster, {"answer_for_me": false}, TURN)
+	h._hud._supply.refresh(roster, TURN)
 	var row_rect := food_row._bar_rect()
 	# The drop point from the fixture's own figures, not from the code under test: Thornhollow's food uses 4.0 a turn, so 20 turns is
 	# 80 units; the bar is as wide as the fixture's largest figure, its 133 forecast (30 turns of use, 120, is smaller).
@@ -752,7 +753,7 @@ func _clean_up_cases() -> void:
 	h._assert_hud("art: a good with none draws a faint dot, not a colour key",
 		ProductionWidgets.icon_for("no_such_good") == null)
 	# The orb's extra goods are `{texture, tip}`.
-	h._hud._supply.refresh(roster, {"answer_for_me": false}, TURN)
+	h._hud._supply.refresh(roster, TURN)
 	var extra: Array = []
 	for row in h._hud._supply.attention_rows():
 		if String((row as Dictionary).get("kind", "")) == HudStoresVocab.KIND_SHORT:
@@ -803,7 +804,7 @@ func _clean_up_cases() -> void:
 	], [_link(THORNHOLLOW, 3)], {"transfer_crossings": [BandFx.transfer_crossing("provisions", 0, 12, 22.0, [], THORNHOLLOW, "Thornhollow")]})
 	(chip_band["store_rows"][3] as Dictionary)["making"] = 2
 	(chip_band["store_rows"][3] as Dictionary)["maker_band"] = THORNHOLLOW
-	h._hud._supply.refresh([chip_band], {"answer_for_me": false}, TURN)
+	h._hud._supply.refresh([chip_band], TURN)
 	h._hud.update_band_alerts([chip_band])
 	for dock in [[SIDE_LEFT, "side"], [SIDE_BOTTOM, "bottom"]]:
 		panel.set_dock(int(dock[0]))
@@ -944,7 +945,7 @@ func _below_goal_cases() -> void:
 	var lowfen := _lowfen()
 	var mooreside: Dictionary = _roster()[3]
 	var bands := [lowfen, mooreside]
-	h._hud._supply.refresh(bands, {"answer_for_me": false}, TURN)
+	h._hud._supply.refresh(bands, TURN)
 	h._hud.update_band_alerts(bands)
 	panel.set_dock(SIDE_LEFT)
 	bandpanel.render_band(lowfen)
@@ -1177,3 +1178,217 @@ func _find_head_ink(sheet: Node) -> Color:
 	for node in _find_all_meta(sheet, "supply_head"):
 		return (node as Label).get_theme_color("font_color")
 	return Color.TRANSPARENT
+
+# ---- A SHORTAGE THAT IS ALREADY ORDERED DOES NOT NAG (#1079) ---------------------------------------------------------
+const TRAP_RECIPE := "trap_snare"
+
+## One bench order for traps (`count`, `made`; `severity` "" working, "neutral" waiting for hands, "danger" cannot go on).
+func _trap_order(count: int, made: int, severity: String, reason: String) -> Dictionary:
+	return {"recipe_id": TRAP_RECIPE, "count": count, "made": made, "blocked_severity": severity, "blocked_reason": reason,
+		"for_tribe": 0, "for_bands": []}
+
+## A chiefless band short of 2 traps (and, optionally, 3 hide), with `orders` on its bench and a neighbour making `making`.
+func _trap_band(orders: Array, making: int = 0, hide_short: bool = false) -> Dictionary:
+	var trap_row := _good("traps", "kit", 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0, 2.0, 2, 1, 1)
+	trap_row["making"] = making
+	var rows := [trap_row]
+	if hide_short:
+		rows.append(_good("hide", "material", 1.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0, 0.0, 3, 1, 1))
+	return _band(TARNSIDE, "Tarnside", "", rows, [], {
+		"bench": {"workers": 0, "orders": orders},
+		"craft_offers": [{"recipe_id": TRAP_RECIPE, "output_item_id": "traps", "output_material_id": "",
+			"available": false, "suggested": true, "reason": ""}]})
+
+func _orb_row(band: Dictionary) -> Dictionary:
+	return _short_row_text([band])
+
+func _row_status(band: Dictionary, good: String) -> String:
+	return HudStoresVocab.status_with_making(HudStoresVocab.row_of(HudStoresVocab.with_orders(band), good))
+
+func _row_tip(band: Dictionary, good: String) -> String:
+	return HudStoresVocab.tip_text(HudStoresVocab.row_of(HudStoresVocab.with_orders(band), good))
+
+func _ordered_cases() -> void:
+	h._hud._supply.set_item_names({"traps": "Traps"})
+	h._hud._supply.set_item_count_names({"traps": {HudStoresVocab.COUNT_NAME_ONE: "trap", HudStoresVocab.COUNT_NAME_MANY: "traps"}})
+	var waiting := _trap_band([_trap_order(2, 0, "neutral", "No spare hands this turn")])
+	h._assert_hud("ordered: an order that waits for hands silences the orb (got %s)" % str(_orb_row(waiting)), _orb_row(waiting).is_empty())
+	h._assert_hud("ordered: Stores says `short 2 · 2 ordered` and the tip says what it waits for (got `%s`)" % _row_status(waiting, "traps"),
+		_row_status(waiting, "traps") == "short 2 · 2 ordered"
+		and _row_tip(waiting, "traps").contains("2 ordered at the bench · waiting: No spare hands this turn"))
+	h._assert_hud("ordered: the Stores badge count still counts the shortage",
+		HudStoresVocab.short_count(waiting) == 1)
+	var working := _trap_band([_trap_order(2, 0, "", "")])
+	h._assert_hud("ordered: an order with a crew silences the orb too", _orb_row(working).is_empty())
+	# A part-stocked order is a forecast (`short_to_finish`), not a block: severity stays empty, so it covers its units.
+	var forecast := _trap_order(2, 0, "", "")
+	forecast["short_to_finish"] = [{"material_id": "fibre", "amount": 1.0}]
+	h._assert_hud("ordered: a part-stocked order (short_to_finish, no block) still covers its units",
+		_orb_row(_trap_band([forecast])).is_empty())
+	var half := _trap_band([_trap_order(2, 1, "neutral", "No spare hands this turn")])
+	var half_row := _orb_row(half)
+	h._assert_hud("ordered: 1 of 2 made leaves `Short 1 trap` (got `%s`)" % half_row.get("detail", ""),
+		String(half_row.get("detail", "")) == "Short 1 trap" and String(half_row.get("title", "")) == "Tarnside is short of traps")
+	var blocked := _trap_band([_trap_order(2, 0, "danger", "Short 3.0 fibre")])
+	var blocked_row := _orb_row(blocked)
+	h._assert_hud("ordered: an order short of materials keeps the alert and says why (got `%s`)" % blocked_row.get("detail", ""),
+		String(blocked_row.get("detail", "")) == "Short 2 traps · Short 3.0 fibre"
+		and _row_status(blocked, "traps") == "short 2")
+	var mixed := _trap_band([_trap_order(2, 0, "neutral", "No spare hands this turn")], 0, true)
+	var mixed_row := _orb_row(mixed)
+	h._assert_hud("ordered: two goods short, one ordered: the row names the other (got `%s` / `%s`)"
+			% [mixed_row.get("title", ""), mixed_row.get("detail", "")],
+		String(mixed_row.get("title", "")) == "Tarnside is short of hide" and String(mixed_row.get("detail", "")) == "Short 3 hide")
+	var neighbour := _trap_band([], 2)
+	h._assert_hud("ordered: a neighbour making all of it silences the orb (got %s)" % str(_orb_row(neighbour)), _orb_row(neighbour).is_empty())
+	var both := _trap_band([_trap_order(2, 0, "neutral", "No spare hands this turn")], 1)
+	var both_tip := _row_tip(both, "traps")
+	h._assert_hud("ordered: `being made` wins the column and the tooltip carries both (got `%s`)" % _row_status(both, "traps"),
+		_row_status(both, "traps") == "short 2 · 1 being made" and both_tip.contains("is making 1")
+		and both_tip.contains("2 ordered at the bench"))
+	var others_orders := _trap_order(3, 0, "neutral", "")
+	others_orders["for_bands"] = [{"band_id": 9999, "units": 3}]
+	h._assert_hud("ordered: units a bench owes to other bands cover nothing here (got %s)" % str(_orb_row(_trap_band([others_orders]))),
+		not _orb_row(_trap_band([others_orders])).is_empty())
+
+# ---- A CHIEF'S ASK THE CHIEF'S OWN BENCH IS ALREADY MAKING (#1079) --------------------------------------------------
+const ISOLDE_BAND := 9220
+const WHITECRAG_BAND := 9221
+const SPEAR_RECIPE := "spear_bone"
+
+func _spear_order(count: int, made: int, severity: String, reason: String, purpose: int = 0, for_bands: Array = []) -> Dictionary:
+	return {"recipe_id": SPEAR_RECIPE, "count": count, "made": made, "blocked_severity": severity, "blocked_reason": reason,
+		"for_tribe": 0, "for_bands": for_bands, "purpose": purpose, "by_chief": true}
+
+## Isolde, a chief: holds 1 spear, wants 3 more (an open ask), with `orders` on her bench; Whitecrag (chiefless) can give 4.
+func _isolde_roster(orders: Array) -> Array:
+	var isolde := _band(ISOLDE_BAND, "Ashwick", "Isolde", [
+		_good("spears", "kit", 1.0, 0.0, 0.0, 1.0, -1.0, 4.0, 4, 4.0, 3, 1, 1),
+	], [_link(WHITECRAG_BAND, 3)], {
+		"bench": {"workers": 3, "orders": orders},
+		"craft_offers": [{"recipe_id": SPEAR_RECIPE, "output_item_id": "spears", "output_material_id": "",
+			"available": true, "suggested": true, "reason": ""}]})
+	isolde["open_asks"] = [{"good": "spears", "want": 3, "urgency": 1, "runout": -1.0, "snoozed_until": -1}]
+	var whitecrag := _band(WHITECRAG_BAND, "Whitecrag", "", [
+		_good("spears", "kit", 6.0, 0.0, 0.0, 6.0, -1.0, 0.0, 0, 0.0, 0, 6, 2, [0, 4, 4]),
+	], [_link(ISOLDE_BAND, 3)])
+	return [isolde, whitecrag]
+
+func _ask_row_of(roster: Array) -> Dictionary:
+	h._hud._supply.refresh(roster, TURN)
+	for row in h._hud._supply.attention_rows():
+		if String((row as Dictionary).get("kind", "")) == HudStoresVocab.KIND_ASK:
+			return row
+	return {}
+
+func _give_amount(row: Dictionary) -> int:
+	for action in (row.get("supply", {}) as Dictionary).get("actions", []) as Array:
+		if String((action as Dictionary)["payload"].get("action", "")) == SupplyController.ACTION_GIVE:
+			return int((action as Dictionary)["payload"]["amount"])
+	return -1
+
+func _ask_cases() -> void:
+	h._hud._supply.set_item_names({"spears": "Spears"})
+	h._hud._supply.set_item_count_names({"spears": {HudStoresVocab.COUNT_NAME_ONE: "spear", HudStoresVocab.COUNT_NAME_MANY: "spears"}})
+	var open_ask := _ask_row_of(_isolde_roster([]))
+	h._assert_hud("ask: with nothing on her bench the chief's ask stands, offering 3 (got `%s` / give %d)"
+			% [open_ask.get("label", ""), _give_amount(open_ask)],
+		String(open_ask.get("label", "")) == "Isolde asks for 3 spears" and _give_amount(open_ask) == 3)
+	var covered := _ask_row_of(_isolde_roster([_spear_order(3, 0, "", "")]))
+	h._assert_hud("ask: her bench making all 3 spears silences the ask (got %s)" % str(covered), covered.is_empty())
+	var waiting := _ask_row_of(_isolde_roster([_spear_order(3, 0, "neutral", "No spare hands this turn")]))
+	h._assert_hud("ask: an order waiting for hands still covers it", waiting.is_empty())
+	var partly := _ask_row_of(_isolde_roster([_spear_order(3, 1, "", "")]))
+	h._assert_hud("ask: 1 of 3 made leaves 2 owed, so a smaller ask on the title and on Give (got `%s` / give %d)"
+			% [partly.get("label", ""), _give_amount(partly)],
+		String(partly.get("label", "")) == "Isolde asks for 1 spear" and _give_amount(partly) == 1)
+	var stuck := _ask_row_of(_isolde_roster([_spear_order(3, 0, "danger", "Short 2.0 hide")]))
+	h._assert_hud("ask: an order short of materials covers nothing, the ask stays (got `%s`)" % stuck.get("label", ""),
+		String(stuck.get("label", "")) == "Isolde asks for 3 spears" and _give_amount(stuck) == 3)
+	var for_neighbour := _ask_row_of(_isolde_roster([_spear_order(3, 0, "", "", HudCraftingVocab.ORDER_PURPOSE_NEIGHBOUR)]))
+	var for_spare := _ask_row_of(_isolde_roster([_spear_order(3, 0, "", "", HudCraftingVocab.ORDER_PURPOSE_SPARE)]))
+	var for_band := _ask_row_of(_isolde_roster([_spear_order(3, 0, "", "", 0, [{"band_id": WHITECRAG_BAND, "units": 3}])]))
+	h._assert_hud("ask: a neighbour's request, spare kit and units owed to another band do not hide her ask",
+		String(for_neighbour.get("label", "")) == "Isolde asks for 3 spears"
+		and String(for_spare.get("label", "")) == "Isolde asks for 3 spears"
+		and String(for_band.get("label", "")) == "Isolde asks for 3 spears")
+	var chiefless := _trap_band([_trap_order(2, 0, "neutral", "No spare hands this turn")])
+	(chiefless["bench"]["orders"][0] as Dictionary)["purpose"] = HudCraftingVocab.ORDER_PURPOSE_SPARE
+	h._assert_hud("ask: the same purpose rule holds for a chiefless band's short row (spare kit does not hide it)",
+		not _orb_row(chiefless).is_empty())
+	var food_ask := _isolde_roster([_spear_order(3, 0, "", "")])
+	food_ask[0]["open_asks"] = [{"good": "provisions", "want": 4, "urgency": 1, "runout": 3.0, "snoozed_until": -1}]
+	(food_ask[0]["store_rows"] as Array).append(_good("provisions", "food", 2.0, 4.0, -2.0, 0.0, 1.0, 40.0, 10, 0.0, 4, 1, 1))
+	h._assert_hud("ask: a food ask is unchanged by a spear order", not _ask_row_of(food_ask).is_empty())
+
+# ---- THE SHORTAGE BEFORE THE BENCH: the wire's `short` already nets what the bench will finish (#1079) ------------------
+
+## The first store row's `short` and `short_before_bench`, as the server publishes them once a bench order exists.
+func _with_short(band: Dictionary, short: int, before: int) -> Dictionary:
+	var row: Dictionary = (band["store_rows"] as Array)[0]
+	row["short"] = short
+	row["short_before_bench"] = before
+	return band
+
+func _before_bench_cases() -> void:
+	# Need 5, 3 ordered and all 3 finish in the window: the wire says short 2. Subtracting the 3 again would say 0 (silent).
+	var five := _with_short(_trap_band([_trap_order(3, 0, "", "")]), 2, 5)
+	h._assert_hud("before bench: need 5, 3 ordered, wire short 2: the orb says Short 2 traps (got %s)" % str(_orb_row(five)),
+		String(_orb_row(five).get("detail", "")) == "Short 2 traps")
+	h._assert_hud("before bench: Stores reads `short 5 · 3 ordered`, never `short 2 · 3 ordered` (got `%s`)" % _row_status(five, "traps"),
+		_row_status(five, "traps") == "short 5 · 3 ordered" and _row_tip(five, "traps").contains("short 5"))
+	var three := _with_short(_trap_band([_trap_order(3, 0, "", "")]), 1, 3)
+	h._assert_hud("before bench: need 3, 3 ordered, wire short 1: the orb is silent (got %s)" % str(_orb_row(three)), _orb_row(three).is_empty())
+	var calm := _with_short(_trap_band([_trap_order(3, 0, "", "")]), 0, 3)
+	h._assert_hud("before bench: a row the sim says is not short is never short on the orb", _orb_row(calm).is_empty())
+	var bare := _with_short(_trap_band([]), 2, 2)
+	h._assert_hud("before bench: a row with no order is unchanged (`short 2`, orb Short 2 traps)",
+		_row_status(bare, "traps") == "short 2" and String(_orb_row(bare).get("detail", "")) == "Short 2 traps")
+	# A chief's ask.
+	var roster := _isolde_roster([_spear_order(3, 0, "", "")])
+	var spears: Dictionary = (roster[0]["store_rows"] as Array)[0]
+	roster[0]["open_asks"] = [{"good": "spears", "want": 5, "urgency": 1, "runout": -1.0, "snoozed_until": -1}]
+	spears["short"] = 2
+	spears["short_before_bench"] = 5
+	var ask_two := _ask_row_of(roster)
+	h._assert_hud("before bench: ask for 5, 3 ordered, wire short 2: Isolde asks for 2 spears, Give 2 (got `%s` / %d)"
+			% [ask_two.get("label", ""), _give_amount(ask_two)],
+		String(ask_two.get("label", "")) == "Isolde asks for 2 spears" and _give_amount(ask_two) == 2)
+	var roster_b := _isolde_roster([_spear_order(3, 0, "", "")])
+	var spears_b: Dictionary = (roster_b[0]["store_rows"] as Array)[0]
+	roster_b[0]["open_asks"][0]["want"] = 3
+	spears_b["short"] = 1
+	spears_b["short_before_bench"] = 3
+	h._assert_hud("before bench: ask for 3, 3 ordered, wire short 1: no ask row", _ask_row_of(roster_b).is_empty())
+	var roster_c := _isolde_roster([])
+	var spears_c: Dictionary = (roster_c[0]["store_rows"] as Array)[0]
+	spears_c["short"] = 1
+	spears_c["short_before_bench"] = 1
+	var ask_keep := _ask_row_of(roster_c)
+	h._assert_hud("before bench: an ask with nothing ordered keeps its want of 3 whatever the row says (got `%s`)" % ask_keep.get("label", ""),
+		String(ask_keep.get("label", "")) == "Isolde asks for 3 spears")
+
+## The frames: Stores at the narrow side-dock width with the order waiting, and the orb with the blocked order's reason.
+func _ordered_frames() -> void:
+	var panel: BandCityPanel = _panel()
+	var waiting := _trap_band([_trap_order(2, 0, "neutral", "No spare hands this turn")], 0, true)
+	h._hud._supply.refresh([waiting], TURN)
+	h._hud.update_band_alerts([waiting])
+	panel.set_dock(SIDE_LEFT)
+	h._hud._bandpanel.render_band(waiting)
+	panel.set_active_tab(BandCityPanel.ZONE_STORES)
+	for _frame in range(3):
+		await h._settle()
+	await h._save("stores_ordered")
+	var zone := _tab_rows()
+	var view := _row_for(zone, "traps")
+	h._assert_hud("ordered frame: the real Stores row reads `short 2 · 2 ordered` and fits its column (%s)" % HudStoresVocab.status_with_making(view._row),
+		HudStoresVocab.status_with_making(view._row) == "short 2 · 2 ordered" and view.fits())
+	var blocked := _trap_band([_trap_order(2, 0, "danger", "Short 3.0 fibre")], 0, true)
+	h._hud._supply.refresh([blocked], TURN)
+	h._hud.turn_orb.set_attention(h._hud._supply.attention_rows())
+	h._hud.turn_orb.open_popover()
+	await h._settle()
+	await h._save("orb_order_blocked")
+	h._hud.turn_orb.toggle_popover()
+	await h._settle()

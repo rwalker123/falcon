@@ -8,9 +8,9 @@ Every band has a **Stores** tab. It lists each good the band holds or uses, one 
 
 - the **bar** shows what the band has; a small **arrow** after the figures points up or down when the stock is about to rise or fall by a unit or more
 - the **mark** on the bar is the band's goal, or for kit in a band without a chief, how many its workers need; point at it to read it
-- the **status** says how it stands: *hungry · short 22*, *short 3*, *spare 68*, *lasts 8 turns*, *below goal*, *filling*, *unused* or *kept up*
+- the **status** says how it stands: *hungry · short 22*, *short 3*, *short 2 · 2 ordered*, *spare 68*, *lasts 8 turns*, *below goal*, *filling*, *unused* or *kept up*
 
-Materials that lined-up crafting and building still need count too, so a band can be short of hide before it starts using it. When another band's bench is making kit for this one, the row says so (*short 3 · 2 being made*).
+Materials that lined-up crafting and building still need count too, so a band can be short of hide before it starts using it. When another band's bench is making kit for this one, the row says so (*short 3 · 2 being made*). When the band's own bench already has an order for it, the row says *ordered* instead; point at the row to see what the order is waiting for. For kit, a band without a chief counts as short only when someone is working without it, or standing idle for want of it.
 
 *Below goal* is amber: the band holds less than its goal and the stock is not on the way up. A good that is under its goal but already rising reads a quiet *filling* instead, and the head's count leaves it out.
 
@@ -27,7 +27,7 @@ When a band is short, the turn orb says so (*Ashfell goes hungry next turn*), wi
 - **Craft ›** when the band can make what it is short of from what it holds. It opens the **Production** overlay on that band.
 - **Supply ›** when a camp of yours in reach has some to give.
 
-When neither shows, the line under the alert says what stops the band making it (*Short 2 spears · Needs Bone-working*).
+Once the band's own bench has the gear on order, the orb goes quiet about it, and it speaks up again if the order runs out of materials. When neither shows, the line under the alert says what stops the band making it (*Short 2 spears · Needs Bone-working*).
 
 Press **Supply ›**, or click a row on Stores, to open the **Supply** sheet:
 
@@ -45,9 +45,9 @@ A band with a chief keeps its own stores. Its chief sets a **goal** for each goo
 
 - **Setting a goal.** On the band's Stores tab, drag the goal mark on a row (point at it and it says what the goal is), or select it and use ← → (Shift moves 5). Food and fodder goals are in turns of eating; materials and kit in units. The Work tab names the goal its orders are filling to; you set the goal on Stores.
 - **Kit goals.** Kit rows also show a fixed mark at what the workers need; point at it to read the number. The goal starts a little above that, so there are spares for what wears out, and you can set it lower if you accept some workers going without.
-- **Asking.** A chief asks for help only when he can't keep up: when his band will run short in the next 5 turns, not just when he is below his goal. Other chiefs of your people in reach answer him first.
-- **Making kit.** When a chief is short of kit, he takes spares from your other bands first, then his own bench makes the rest, up to his goal. Spares beyond what his people need are made last, only by crafters with nothing else to do.
-- **When his bench can't keep up.** If his people would still be short in 5 turns, the closest bench with room and materials makes the kit and sends it to him. That can be another chief's bench, or one of your own bands' if you have ticked **Answer chiefs' asks for me** (below). Crafters there do this only when they have nothing else to do, unless you raise the order's priority. If that band's **Auto** switch is off, the request waits under **Make next** for you.
+- **Asking.** A chief asks for help only when he can't keep up: when his band will run short in the next 5 turns, not just when he is below his goal. Other chiefs of your people in reach answer him first, without asking you. The orb asks you only for what he can't make on his own bench or get from another chief.
+- **Making kit.** When a chief is short of kit, he takes spares from your other bands first, then his own bench makes the rest, up to his goal. What his bench is already making counts: the orb does not ask you for it. Spares beyond what his people need are made last, only by crafters with nothing else to do.
+- **When his bench can't keep up.** If his people would still be short in 5 turns, the closest bench with room and materials makes the kit and sends it to him. That can be another chief's bench, or a bench of one of your own bands. Your bands with no chief never give anything away unless you say so: when a chief wants kit one of their benches could make, it waits under **Make next**, marked for that chief's band, for you to pick, even with **Auto** on. Once you make it, it is sent to him by itself. Crafters there do this only when they have nothing else to do, unless you raise the order's priority.
 - **What a chief gives.** He gives depending on how badly the other band needs it. To a band going hungry, he gives everything above a small safety margin. Otherwise, he gives only what is above his goal. He never gives away kit his workers are carrying.
 
 When no chief can cover an ask, it comes to you in the turn orb (*Mara asks for 9 food*):
@@ -58,7 +58,7 @@ When no chief can cover an ask, it comes to you in the turn orb (*Mara asks for 
 | **Supply…** | Opens the Supply sheet, so you choose who gives |
 | **Not now** | He won't ask again for 20 turns, unless things get worse for him |
 
-Leaving it unanswered is a no for this turn; the ask stays in the orb. Tick **Answer chiefs' asks for me** and your own bands answer chiefs' asks for you, keeping a safety margin.
+Leaving it unanswered is a no for this turn; the ask stays in the orb.
 
 ## Coming later
 

@@ -1,6 +1,6 @@
 //! **The logistics state a player set survives a checkpoint and a save** (Logistics L1, #1075).
 //!
-//! `LogisticsState` (answer-for-me, snoozes, queued moves, the open asks) and a band's `goals` steer
+//! `LogisticsState` (snoozes, queued moves, the open asks) and a band's `goals` steer
 //! later turns, so both ride `SimState`. **A dead field cannot diverge**: each comparison is paired
 //! with a liveness assertion that the state really is non-default, because a default state
 //! round-trips to a default state with the resource dropped entirely.
@@ -31,7 +31,6 @@ fn a_world_with_logistics_set() -> App {
     run_turn(&mut app);
     {
         let mut state = app.world.resource_mut::<LogisticsState>();
-        state.answer_for_me.insert(FACTION, true);
         state.snoozes.push(Snooze {
             faction: FACTION,
             band: BandId(1),
@@ -52,6 +51,7 @@ fn a_world_with_logistics_set() -> App {
             units: 2,
             people_without: 8.0,
             purpose: core_sim::logistics::Purpose::WorkGear,
+            accepted: true,
         });
         state.benches.insert(BandId(1), brief);
         state.queued.push(QueuedMove {

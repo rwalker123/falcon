@@ -1429,8 +1429,9 @@ by `auto_craft::a_tool_that_pays_for_itself_is_auto_crafted_and_a_little_work_ge
 `SupplySource::Asked { band, purpose }` is a request that this bench make an item for another band
 (`BenchBrief.make_for`, via `craft_suggestions::asked_lines`: filled = what the band holds beyond the
 `keep` it holds for its own people). It is one more consumer in `suggestions_over`, and `sort_by_rank` orders by tier, then the band's own before a
-suggestion only neighbours asked for, then people (unchanged when nothing is asked). A leaderless bench's auto order for such a line opens at Low as a
-Neighbour order (spare-hands-only; it never makes `bench_has_room` false). `bench_orders_for_askers` shares an
+suggestion only neighbours asked for, then people (unchanged when nothing is asked). An AI people's leaderless bench's auto order for such a line opens at Low as a
+Neighbour order (spare-hands-only; it never makes `bench_has_room` false); a human people's leaderless bench shows the line
+and Auto never queues it - the player's own order makes the request accepted (`logistics.md` -> Make requests). `bench_orders_for_askers` shares an
 order's units out own demand, then tribe, then askers (published as `BenchOrder.forBands`); on a Neighbour order every
 unit is an asker's.
 

@@ -5369,6 +5369,7 @@ mod tests {
                 units,
                 people_without: 4.0,
                 purpose: crate::logistics_config::Purpose::WorkGear,
+                accepted: true,
             }
         }
 

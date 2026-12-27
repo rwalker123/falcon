@@ -1,8 +1,7 @@
 class_name HudStoresVocab
 
 ## **THE STORES TAB AND THE SUPPLY SHEET'S WORDS, SIZES AND READERS** (Logistics L1, #1075). A leaf: it reads
-## nothing but the dicts it is handed (`store_rows`, `open_asks`, `pooling_links` on a band; `answer_for_me` on the
-## faction's policy). The player-facing copy follows `docs/plan_logistics.md`: one word per thing, the same label on
+## nothing but the dicts it is handed (`store_rows`, `open_asks`, `pooling_links` on a band). The player-facing copy follows `docs/plan_logistics.md`: one word per thing, the same label on
 ## every screen -- the row's status word, the orb's sentence and the sheet's head all say "short", "hungry", "kept up".
 
 # ---- The wire ---------------------------------------------------------------------------------------
@@ -10,7 +9,6 @@ class_name HudStoresVocab
 const KEY_ROWS := "store_rows"
 const KEY_ASKS := "open_asks"
 const KEY_LINKS := "pooling_links"
-const KEY_ANSWER_FOR_ME := "answer_for_me"
 
 ## `StoreRowState.status`, in the schema's order.
 const STATUS_HUNGRY := 0
@@ -137,6 +135,14 @@ const STATUS_KEPT_UP_TEXT := "kept up"
 ## the status cell is too narrow to hold both.
 const STATUS_MAKING_JOIN_FORMAT := "%s · %s"
 const MAKING_FORMAT := "%d being made"
+## Units the band's OWN bench holds an order for: `short 2 · 2 ordered`. `being made` (a neighbour's bench) wins the column.
+const ORDERED_FORMAT := "%d ordered"
+const TIP_ORDERED_FORMAT := "%d ordered at the bench"
+const TIP_ORDERED_WAIT_FORMAT := " · waiting: %s"
+## The row keys `with_orders` adds: units on order, what a waiting order waits for, and a blocked order's own reason.
+const KEY_ORDERED := "ordered"
+const KEY_ORDERED_WAIT := "ordered_wait"
+const KEY_ORDER_BLOCKED := "order_blocked"
 const KEEP_TURNS_FORMAT := "keep %d turns · %d %s"
 const KEEP_UNITS_FORMAT := "keep %d %s"
 const KEEP_KIT_FORMAT := "keep %d · %d carried"
@@ -165,8 +171,6 @@ const MOVE_MESSAGE_FORMAT := "Moving %s from %s to %s"
 const FILL_GOOD_MESSAGE_FORMAT := "Filling %s's %s"
 const FILL_ALL_MESSAGE_FORMAT := "Filling %s's needs"
 const NOT_NOW_MESSAGE_FORMAT := "Told %s not now: %s"
-const ANSWER_ON_MESSAGE := "Chiefs' asks will be answered for you"
-const ANSWER_OFF_MESSAGE := "You will answer chiefs' asks"
 const GOAL_TURNS_MESSAGE_FORMAT := "%s's goal for %s is now %d turns"
 const GOAL_UNITS_MESSAGE_FORMAT := "%s's goal for %s is now %d"
 
@@ -185,8 +189,6 @@ static func supply_message(payload: Dictionary) -> String:
             return FILL_GOOD_MESSAGE_FORMAT % [to_name, good_name]
         "supply_not_now":
             return NOT_NOW_MESSAGE_FORMAT % [String(payload.get(KEY_TO_NAME, BAND_NAME_FALLBACK)), good_name]
-        "supply_answer_for_me":
-            return ANSWER_ON_MESSAGE if bool(payload.get("on", false)) else ANSWER_OFF_MESSAGE
         "band_goal":
             var good := String(payload.get("good", "")).strip_edges()
             var value := maxi(int(payload.get("value", 0)), 0)
@@ -294,8 +296,6 @@ const ORB_NOT_NOW_BUTTON := "Not now"
 const ORB_NOT_NOW_TIP := "Ask again in a few turns"
 const ORB_CHOOSE_BUTTON := "Supply…"
 const ORB_GIVE_FORMAT := "Give from %s"
-const ORB_ANSWER_LABEL := "Answer chiefs' asks for me"
-const ORB_ANSWER_TIP := "Your chiefs' asks are filled from your other bands without asking you"
 ## The key a supply row carries its block under (`{goods, actions}`), read by the orb without knowing what a supply is.
 const ORB_SUPPLY_KEY := "supply"
 ## The orb's extra goods: `{texture, tip}` each (`texture` null when the good has no art).
@@ -329,6 +329,18 @@ static func leaving_of(row: Dictionary) -> int:
 ## orb, the Stores groups, the tab badge, the summary, the sheet), so none of them can disagree about a covered good.
 static func still_short(row: Dictionary) -> int:
     return maxi(int(row.get("short", 0)) - coming_of(row), 0)
+
+## The shortage with the band's own bench left out (`short_before_bench`; the wire's `short` is already net of what that bench
+## finishes within the horizon). Never below `short`, so a row from a server that does not send it reads as `short`.
+static func short_before_bench(row: Dictionary) -> int:
+    return maxi(int(row.get("short_before_bench", 0)), int(row.get("short", 0)))
+
+## The figure a row with units on order shows: the shortage before the bench less the queued moves, so `short 5 · 3 ordered`
+## and never `short 2 · 3 ordered`. A row with no order, or whose order is blocked, shows `still_short`.
+static func shown_short(row: Dictionary) -> int:
+    if ordered_of(row) <= 0 or row.has(KEY_ORDER_BLOCKED):
+        return still_short(row)
+    return maxi(short_before_bench(row) - coming_of(row), 0)
 
 ## Short or hungry on the wire, but the queued moves bring all of it. A row the band neither holds nor wants (`coming` only)
 ## carries the schema's default status 0 (`STATUS_HUNGRY`) and no `short`, which reads here as covered, never as hungry.
@@ -530,7 +542,7 @@ static func status_text(row: Dictionary) -> String:
         return COMING_FORMAT % coming_of(row)
     if is_filling(row):
         return STATUS_FILLING_TEXT
-    var short := still_short(row)
+    var short := shown_short(row)
     match int(row.get("status", STATUS_KEPT_UP)):
         STATUS_HUNGRY:
             return STATUS_HUNGRY_FORMAT % short
@@ -565,10 +577,47 @@ static func making_text(row: Dictionary) -> String:
     var making := making_of(row)
     return MAKING_FORMAT % making if making > 0 else ""
 
+## Units the band's own bench is making of this row's good, off `with_orders`' stamp (0 where unstamped).
+static func ordered_of(row: Dictionary) -> int:
+    return int(row.get(KEY_ORDERED, 0))
+
+## `2 ordered`, or `""` when the bench holds no order for it.
+static func ordered_text(row: Dictionary) -> String:
+    var ordered := ordered_of(row)
+    return ORDERED_FORMAT % ordered if ordered > 0 else ""
+
+## **STAMP EACH ROW WITH WHAT THE BAND'S OWN BENCH OWES OF IT** (`HudCraftingVocab.bench_owed`, the one reading): the band
+## copied with `ordered` / `ordered_wait` / `order_blocked` on every row that has an order. Food and fodder are never ordered.
+static func with_orders(band: Dictionary) -> Dictionary:
+    var rows: Array = []
+    for row_variant in rows_of(band):
+        var row: Dictionary = (row_variant as Dictionary).duplicate()
+        if String(row.get("group", "")) != GROUP_FOOD:
+            var owed := HudCraftingVocab.bench_owed(band, String(row.get("good", "")))
+            if int(owed["units"]) > 0:
+                row[KEY_ORDERED] = int(owed["units"])
+                row[KEY_ORDERED_WAIT] = String(owed["wait"])
+            if int(owed["blocked_units"]) > 0:
+                row[KEY_ORDER_BLOCKED] = String(owed["blocked_reason"])
+        rows.append(row)
+    var out := band.duplicate()
+    out[KEY_ROWS] = rows
+    return out
+
+## What is STILL short once the queued moves, the bench's orders and a neighbour's bench are counted: `0` = covered by an order.
+## Starts from the shortage BEFORE the bench (the wire's `short` already nets what the bench finishes, so taking the order off
+## it again would count those units twice); a row the sim says is not short is never short here.
+static func uncovered_short(row: Dictionary) -> int:
+    if int(row.get("short", 0)) <= 0:
+        return 0
+    return maxi(short_before_bench(row) - coming_of(row) - ordered_of(row) - making_of(row), 0)
+
 ## The status word with the making count joined on (`short 3 · 2 being made`).
 static func status_with_making(row: Dictionary) -> String:
     var status := status_text(row)
     var making := making_text(row)
+    if making == "" and ordered_of(row) > 0 and (is_short(row) or is_below_goal(row)):
+        making = ordered_text(row)
     return status if making == "" else STATUS_MAKING_JOIN_FORMAT % [status, making]
 
 ## The row's full sentence, the tooltip. `maker_name` is the maker band's name (`HudFormat.ANOTHER_BAND_NAME` when unresolved).
@@ -584,8 +633,8 @@ static func tip_text(row: Dictionary, names: Dictionary = {}, maker_name: String
         tip += TIP_GOAL_FORMAT % int(roundf(float(row.get("goal", 0.0))))
     if float(row.get("hands", 0.0)) > 0.0:
         tip += TIP_HANDS_FORMAT % int(roundf(float(row.get("hands", 0.0))))
-    if still_short(row) > 0:
-        tip += TIP_SHORT_FORMAT % still_short(row)
+    if shown_short(row) > 0:
+        tip += TIP_SHORT_FORMAT % shown_short(row)
     var runout := float(row.get("runout", NO_RUNOUT))
     if runout >= 0.0 and int(row.get("status", STATUS_KEPT_UP)) <= STATUS_BELOW_GOAL:
         tip += TIP_RUNOUT_FORMAT % int(ceilf(runout))
@@ -595,6 +644,10 @@ static func tip_text(row: Dictionary, names: Dictionary = {}, maker_name: String
         tip += TIP_PEOPLE_FORMAT % int(roundf(float(row.get("people_without", 0.0))))
     if making_of(row) > 0:
         tip += TIP_LINE_JOIN + TIP_MAKING_FORMAT % [maker_name, making_of(row)]
+    if ordered_of(row) > 0:
+        tip += TIP_LINE_JOIN + TIP_ORDERED_FORMAT % ordered_of(row)
+        if String(row.get(KEY_ORDERED_WAIT, "")) != "":
+            tip += TIP_ORDERED_WAIT_FORMAT % String(row[KEY_ORDERED_WAIT])
     var committed := int(ceilf(float(row.get("committed", 0.0))))
     if committed > 0:
         tip += TIP_LINE_JOIN + TIP_COMMITTED_FORMAT % committed

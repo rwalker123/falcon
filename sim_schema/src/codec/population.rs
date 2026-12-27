@@ -2130,6 +2130,7 @@ fn decode_population(
             maker_band: row.makerBand(),
             coming: row.coming(),
             leaving: row.leaving(),
+            short_before_bench: row.shortBeforeBench(),
         }),
         open_asks: map_rows(cohort.openAsks(), |row| OpenAskState {
             good: text(row.good()),
@@ -3003,6 +3004,7 @@ fn create_store_rows<'a>(
                     makerBand: row.maker_band,
                     coming: row.coming,
                     leaving: row.leaving,
+                    shortBeforeBench: row.short_before_bench,
                 },
             )
         })

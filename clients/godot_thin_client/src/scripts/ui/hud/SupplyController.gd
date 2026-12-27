@@ -4,8 +4,8 @@ extends RefCounted
 ## **LOGISTICS ON SCREEN: THE SUPPLY SHEET, THE STORES ROWS' ACTIONS AND THE ORB'S SUPPLY ROWS** (Logistics L1, #1075). One
 ## controller owns the cluster: it ingests the player's bands each snapshot (`refresh`), builds the turn orb's SUPPLY half of the
 ## attention registry (a chiefless band that is short of something; a chief's open ask that nobody filled), opens and refreshes the
-## `SupplySheet`, and is the ONLY emitter of the five logistics verbs -- `supply_move`, `supply_fill`, `supply_not_now`,
-## `supply_answer_for_me`, `band_goal` -- as `command_requested` payloads that `HudLayer` relays and `Main.format_supply_command`
+## `SupplySheet`, and is the ONLY emitter of the four logistics verbs -- `supply_move`, `supply_fill`, `supply_not_now`,
+## `band_goal` -- as `command_requested` payloads that `HudLayer` relays and `Main.format_supply_command`
 ## renders. There is no optimistic write: the next snapshot carries the rows, the books and the asks.
 
 const MODE_SUPPLY := SupplyPlan.MODE_SUPPLY
@@ -19,7 +19,6 @@ signal craft_requested(band: Dictionary)
 const VERB_MOVE := "supply_move"
 const VERB_FILL := "supply_fill"
 const VERB_NOT_NOW := "supply_not_now"
-const VERB_ANSWER := "supply_answer_for_me"
 const VERB_GOAL := "band_goal"
 
 ## An orb action's `action` word.
@@ -27,13 +26,11 @@ const ACTION_SHEET := "sheet"
 const ACTION_CRAFT := "craft"
 const ACTION_NOT_NOW := "not_now"
 const ACTION_GIVE := "give"
-const ACTION_ANSWER := "answer_for_me"
 
 var _popover_host: Callable
 var _orb: TurnOrbController = null
 var _sheet: SupplySheet = null
 var _bands: Array = []
-var _policy: Dictionary = {}
 var _turn := 0
 var _names: Dictionary = {}
 ## `{item_id: {"one", "many"}}`: the counted nouns ("Short 1 spear", "Short 2 spears").
@@ -60,21 +57,14 @@ func set_item_count_names(count_names: Dictionary) -> void:
 	if _sheet != null:
 		_sheet.set_count_names(count_names)
 
-## One snapshot: the player's own bands (no parties), the faction's policy and the turn.
-func refresh(player_bands: Array, policy: Dictionary, turn: int) -> void:
+## One snapshot: the player's own bands (no parties) and the turn.
+func refresh(player_bands: Array, turn: int) -> void:
 	_bands = player_bands
-	_policy = policy
 	_turn = turn
 	if _sheet != null and _sheet.is_open():
 		_sheet.refresh(_bands)
 	if _orb != null:
-		_orb.set_supply_attention(attention_rows(), _has_leader_band(), bool(_policy.get(HudStoresVocab.KEY_ANSWER_FOR_ME, false)))
-
-func _has_leader_band() -> bool:
-	for band in _bands:
-		if HudOrdersVocab.has_leader(band as Dictionary):
-			return true
-	return false
+		_orb.set_supply_attention(attention_rows())
 
 func _faction_of(band: Dictionary) -> int:
 	return int(band.get("faction", HudConst.PLAYER_FACTION_ID))
@@ -175,9 +165,6 @@ func send_not_now(asker_id: int, good: String) -> void:
 		"good": good, HudStoresVocab.KEY_TO_NAME: band_name_of(asker_id),
 		HudStoresVocab.KEY_GOOD_NAME: _plural_name(good)})
 
-func send_answer_for_me(on: bool) -> void:
-	command_requested.emit({"verb": VERB_ANSWER, "faction": HudConst.PLAYER_FACTION_ID, "on": on})
-
 ## `band_goal <faction> <band> <good> <value>`: turns for food and fodder, units otherwise.
 func send_goal(band: Dictionary, good: String, value: int) -> void:
 	command_requested.emit({"verb": VERB_GOAL, "faction": _faction_of(band),
@@ -236,7 +223,10 @@ func attention_rows() -> Array:
 			if not ask_row.is_empty():
 				rows.append(ask_row)
 			continue
-		var short := HudStoresVocab.short_rows(band)
+		# A short good the band's own bench (or a neighbour's) is already making enough of is not worth the orb's breath;
+		# a good whose order cannot go on (short of materials or a tool) stays, with the order's own reason.
+		var short := HudStoresVocab.short_rows(HudStoresVocab.with_orders(band)).filter(
+			func(r: Variant) -> bool: return HudStoresVocab.uncovered_short(r as Dictionary) > 0)
 		if not short.is_empty():
 			rows.append(_short_row(band, short))
 	return rows
@@ -285,9 +275,13 @@ func _short_row(band: Dictionary, short: Array) -> Dictionary:
 	if supply_good != "":
 		actions.append(_action(HudStoresVocab.ORB_SUPPLY_BUTTON, "primary", "", ACTION_SHEET,
 			{"band_id": band_id, "good": supply_good}))
-	var short_count := HudStoresVocab.still_short(worst)
+	var short_count := HudStoresVocab.uncovered_short(worst)
 	var detail := HudStoresVocab.ORB_SUB_FORMAT % [short_count, HudStoresVocab.count_label(good, short_count, _names, _count_names)]
-	if actions.is_empty():
+	var blocked := String(worst.get(HudStoresVocab.KEY_ORDER_BLOCKED, ""))
+	if blocked != "":
+		# The bench's order cannot go on: its own reason is the better text.
+		detail += HudStoresVocab.ORB_SUB_REASON_FORMAT % blocked
+	elif actions.is_empty():
 		var reason := HudCraftingVocab.make_reason(band, good)
 		if reason != "":
 			detail += HudStoresVocab.ORB_SUB_REASON_FORMAT % reason
@@ -296,8 +290,22 @@ func _short_row(band: Dictionary, short: Array) -> Dictionary:
 	return _row(HudStoresVocab.KIND_SHORT, _severity(worst), title, detail, {
 		"goods": _goods(short.slice(1)), "actions": actions})
 
+## The asks the chief's OWN bench is not already making enough for (`HudCraftingVocab.bench_owed`, the chiefless row's reading):
+## (food and fodder rows are never stamped, so they pass untouched) covered -> gone, partly -> the smaller `want` (so the title and the Give button offer the rest). Food and fodder are unchanged.
+func _uncovered_asks(band: Dictionary, asks: Array) -> Array:
+	var stamped := HudStoresVocab.with_orders(band)
+	var out: Array = []
+	for ask_variant in asks:
+		var ask: Dictionary = (ask_variant as Dictionary).duplicate()
+		var row := HudStoresVocab.row_of(stamped, String(ask.get("good", "")))
+		if HudStoresVocab.ordered_of(row) > 0:
+			ask["want"] = mini(int(ask.get("want", 0)), HudStoresVocab.uncovered_short(row))
+		if int(ask["want"]) > 0:
+			out.append(ask)
+	return out
+
 func _ask_row(band: Dictionary) -> Dictionary:
-	var asks := HudStoresVocab.live_asks(band, _turn)
+	var asks := _uncovered_asks(band, HudStoresVocab.live_asks(band, _turn))
 	if asks.is_empty():
 		return {}
 	var first: Dictionary = asks[0]
@@ -377,5 +385,3 @@ func on_orb_action(payload: Dictionary) -> void:
 				send_not_now(int(payload.get("band_id", -1)), String(good))
 		ACTION_GIVE:
 			send_move(int(payload["giver_id"]), int(payload["band_id"]), String(payload["good"]), int(payload["amount"]))
-		ACTION_ANSWER:
-			send_answer_for_me(bool(payload.get("on", false)))

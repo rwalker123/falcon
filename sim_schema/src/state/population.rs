@@ -2201,6 +2201,8 @@ pub struct StoreRowState {
     /// Units the viewer's own queued moves will bring this band / take from it when the turn resolves; both gross-`short` figures stay un-netted.
     pub coming: u32,
     pub leaving: u32,
+    /// Units short if the band's own bench made nothing (a kit: the shortfall before its coming units; any other good: equal to `short`). Never below `short`.
+    pub short_before_bench: u32,
 }
 
 /// **ONE OPEN ASK** (`snapshot.fbs` `OpenAskState`) - a row of [`PopulationCohortState::open_asks`].

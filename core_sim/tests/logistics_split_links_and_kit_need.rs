@@ -308,7 +308,7 @@ fn a_leaderless_bands_kit_short_is_what_its_work_would_use_not_what_is_seated() 
         row.storeRows().and_then(|rows| {
             rows.iter()
                 .find(|store| store.good() == Some(SPEARS))
-                .map(|store| (store.short(), store.hands()))
+                .map(|store| (store.short(), store.hands(), store.shortBeforeBench()))
         })
     })
     .expect("the sheet has a spears row");
@@ -319,6 +319,10 @@ fn a_leaderless_bands_kit_short_is_what_its_work_would_use_not_what_is_seated() 
     assert_eq!(
         short.0, want,
         "with no spears held and none coming, the short is the whole want"
+    );
+    assert_eq!(
+        short.2, short.0,
+        "the bench makes nothing here, so the short before it is the short"
     );
     assert!(
         want > seated,

@@ -209,7 +209,6 @@ pub struct SnapshotContext<'w> {
     /// The logistics levers and the open asks of the last pass (L1). `Option`: a hand-built world has none.
     pub logistics_config: Option<Res<'w, crate::logistics_config::LogisticsConfigHandle>>,
     pub logistics_state: Option<Res<'w, crate::logistics::LogisticsState>>,
-    pub factions: Option<Res<'w, crate::orders::FactionRegistry>>,
     /// Every band's standing toward its people's heart (`systems::independence`), published on its
     /// cohort row. `Option` so a hand-rolled capture world that never installed it publishes no
     /// reading.
@@ -2980,7 +2979,6 @@ pub fn capture_snapshot(
         supply_network,
         logistics_config,
         logistics_state,
-        factions,
         hearts,
         culture_pressure,
         culture_config,
@@ -5280,14 +5278,6 @@ pub fn capture_snapshot(
                 .as_deref()
                 .map(|policies| policies.default_open(viewer))
                 .unwrap_or(true),
-            answer_for_me: logistics_state
-                .as_deref()
-                .and_then(|state| state.answer_for_me.get(&viewer).copied())
-                .unwrap_or_else(|| {
-                    factions
-                        .as_deref()
-                        .is_some_and(|registry| registry.is_ai(viewer))
-                }),
             accept_own_gifts: hospitality
                 .as_deref()
                 .map(|policies| policies.accepts_own_gifts(viewer))

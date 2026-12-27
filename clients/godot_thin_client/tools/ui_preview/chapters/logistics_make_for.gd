@@ -386,7 +386,7 @@ func _orb_states() -> void:
 	asker["open_asks"] = [{"good": "wood", "want": 6, "urgency": 1, "runout": 40.0, "snoozed_until": -1}]
 	var asker_control := _stores_band(BENCH_BAND, "Mooreside", [_row("wood", "material", 30.0, 6, 1, {"runout": 40.0})])
 	asker_control["open_asks"] = [{"good": "wood", "want": 6, "urgency": 1, "runout": 40.0, "snoozed_until": -1}]
-	supply.refresh([committed, control, asker, asker_control], {}, TURN_NOW)
+	supply.refresh([committed, control, asker, asker_control], TURN_NOW)
 	var by_name := {}
 	for row in supply.attention_rows():
 		by_name[String((row as Dictionary)["label"]) + " | " + String((row as Dictionary)["detail"])] = row
@@ -403,4 +403,4 @@ func _orb_states() -> void:
 		details.any(func(d: String) -> bool: return d == "Thornhollow · short of wood"))
 	h._assert_hud("orb: the ask control keeps `runs out in 40 turns` (%s)" % str(details),
 		details.any(func(d: String) -> bool: return d == "Mooreside · wood runs out in 40 turns"))
-	supply.refresh([], {}, TURN_NOW)
+	supply.refresh([], TURN_NOW)

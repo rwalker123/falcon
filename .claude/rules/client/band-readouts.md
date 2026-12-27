@@ -1472,7 +1472,7 @@ said nothing at all. **The row names the KIND OF LINK the goods crossed**, and t
 
 | label | what it is |
 |---|---|
-| `⇄ Local exchange` | a delivery between linked camps (cause `delivered`) or a split's dowry — goods handed between camps within reach of one another, by the player's Supply sheet, a chief's ask or answer-for-me |
+| `⇄ Local exchange` | a delivery between linked camps (cause `delivered`) or a split's dowry — goods handed between camps within reach of one another, by the player's Supply sheet or a chief's ask |
 | `⇄ Trade route` | a shipment: a party landing cargo, or the cargo one loads when it launches. **This one the player did** |
 
 That distinction is the whole readout, and it is what a player can act on — one of the two is a party

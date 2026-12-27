@@ -141,9 +141,21 @@ pub struct GoodInputs {
     pub net: f32,
     /// A kit's hands: the units the band's workers need of it. `0` for any other good.
     pub hands: f32,
+    /// **THE PART OF [`Self::hands`] THE BAND IS REALLY GOING WITHOUT** (a kit): [`Self::hands`] itself
+    /// for a band with a leader; for a leaderless band only the people at work now on a job that uses
+    /// the item, plus the idle people who would work a job if they had it
+    /// ([`crate::logistics_pass::kit_needed_now`]). The shortfall and its purpose read this; the
+    /// giveable, the goal and the published hands keep reading the plan. `0` for any other good.
+    pub needed_now: f32,
     /// A kit's whole units that BREAK within the look-ahead at the band's current wear rate
     /// ([`crate::components::BandEquipment::breaking_within`]). `0` for any other good.
     pub breaking: f32,
+    /// **THE UNITS THE BAND'S OWN BENCH WILL HAVE FINISHED FOR ITS OWN PEOPLE BY THE LOOK-AHEAD'S END**
+    /// (a kit): its crewed orders' per-turn output times the look-ahead, but never more than the
+    /// units those orders still owe, and without the units made for other bands (a Neighbour order's,
+    /// and what an agreed request takes off another order). [`Self::net`] stays the per-turn rate for
+    /// the row and the runout; the forecast and the shortfall read this. `0` for any other good.
+    pub coming: f32,
     /// The safety buffer for this good, in turns of use.
     pub safety_turns: f32,
     /// Whether the band has a chief or an elders' council. Only a leader band has a goal and asks.
@@ -193,6 +205,10 @@ pub struct GoodFigures {
     pub runout: Option<f32>,
     /// Units short by the look-ahead's end, `0` when not short.
     pub short: u32,
+    /// Units short if the band's own bench made nothing: for a kit the whole shortfall before the
+    /// bench's coming units, for any other good equal to `short` (a material's bench output is netted
+    /// through `committed`). Never below `short`.
+    pub short_before_bench: u32,
     /// The urgency of the shortage (`Routine` when not short).
     pub urgency: Urgency,
     pub status: StoreStatus,
@@ -232,13 +248,25 @@ pub fn runout_turns(stock: f32, net: f32) -> Option<f32> {
 
 /// **THE STOCK LEFT AT THE LOOK-AHEAD'S END.** A kit loses only the whole items that break (a worn
 /// item is still in hand until its durability runs out) and gains what its benches make; anything
-/// else is [`raw_forecast`]. `use_per_turn` is a kit's wear, so `net + use_per_turn` is its output.
+/// else is [`raw_forecast`]. A kit's gain is [`GoodInputs::coming`], the units its own bench still
+/// owes it, not the per-turn output run on for the whole look-ahead.
 fn look_stock(inputs: &GoodInputs, net: f32, cfg: &LogisticsConfig) -> f32 {
     if inputs.is_kit() {
-        let made = net + inputs.use_per_turn;
-        inputs.stock - inputs.breaking + made * cfg.look_ahead_turns as f32
+        inputs.stock - inputs.breaking + inputs.coming
     } else {
         raw_forecast(inputs.stock, net, cfg.look_ahead_turns)
+    }
+}
+
+/// **THE KIT UNITS A BAND IS REALLY GOING WITHOUT** ([`GoodInputs::needed_now`]): a band with a
+/// leader reads the whole plan (`planned`); a leaderless band only what its people at work and its
+/// idle people who would work are short of (`counted`, from [`crate::logistics_pass::kit_needed_now`]),
+/// never above the plan.
+pub fn needed_now_of(has_leader: bool, planned: f32, counted: f32) -> f32 {
+    if has_leader {
+        planned
+    } else {
+        counted.min(planned)
     }
 }
 
@@ -247,7 +275,7 @@ fn look_stock(inputs: &GoodInputs, net: f32, cfg: &LogisticsConfig) -> f32 {
 pub fn shortfall(inputs: &GoodInputs, cfg: &LogisticsConfig) -> u32 {
     let forecast = look_stock(inputs, inputs.asked_net, cfg);
     let wanted = if inputs.is_kit() {
-        inputs.hands
+        inputs.needed_now
     } else {
         inputs.asked_use * inputs.safety_turns + inputs.committed
     };
@@ -256,6 +284,19 @@ pub fn shortfall(inputs: &GoodInputs, cfg: &LogisticsConfig) -> u32 {
         return 0;
     }
     short.ceil() as u32
+}
+
+/// **WHAT A BAND WOULD BE SHORT OF IF ITS OWN BENCH MADE NOTHING**, in whole units. A kit reads the
+/// stock less what breaks against the hands it will go without; any other good is `short`.
+pub fn shortfall_before_bench(inputs: &GoodInputs, short: u32) -> u32 {
+    if !inputs.is_kit() {
+        return short;
+    }
+    let before = inputs.needed_now - (inputs.stock - inputs.breaking) - WHOLE_UNIT_TOLERANCE;
+    if before <= 0.0 {
+        return short;
+    }
+    (before.ceil() as u32).max(short)
 }
 
 /// **HOW PRESSING A SHORT GOOD IS** — *going hungry* only for the larder running out inside
@@ -275,7 +316,7 @@ pub fn urgency_of(inputs: &GoodInputs, short: u32, cfg: &LogisticsConfig) -> Urg
 }
 
 /// **WHAT A BAND CAN GIVE** — the one rule every path uses (`supply_move` from a leader band,
-/// `supply_fill`, a chief's ask, answer-for-me).
+/// `supply_fill`, a chief's ask).
 ///
 /// - A giver **with a leader** keeps its goal (and a kit's hands) plus what it will burn through
 ///   the look-ahead; to a **hungry** asker it keeps only the safety buffer of its own use (a chief
@@ -324,9 +365,9 @@ fn purpose_of(inputs: &GoodInputs, short: u32, cfg: &LogisticsConfig) -> Purpose
         return Purpose::WorkGear;
     }
     if inputs.is_kit() {
-        let wanted = inputs.hands > NO_FLOW;
-        let only_builds = wanted && inputs.build_hands + WHOLE_UNIT_TOLERANCE >= inputs.hands;
-        let only_warriors = wanted && inputs.army_hands + WHOLE_UNIT_TOLERANCE >= inputs.hands;
+        let wanted = inputs.needed_now > NO_FLOW;
+        let only_builds = wanted && inputs.build_hands + WHOLE_UNIT_TOLERANCE >= inputs.needed_now;
+        let only_warriors = wanted && inputs.army_hands + WHOLE_UNIT_TOLERANCE >= inputs.needed_now;
         return if only_builds {
             Purpose::Build
         } else if only_warriors {
@@ -352,6 +393,7 @@ pub fn forecast_good(inputs: GoodInputs, cfg: &LogisticsConfig) -> GoodFigures {
     let forecast = look_stock(&inputs, inputs.net, cfg).max(0.0);
     let runout = runout_turns(inputs.stock, inputs.net);
     let short = shortfall(&inputs, cfg);
+    let short_before_bench = shortfall_before_bench(&inputs, short);
     let urgency = urgency_of(&inputs, short, cfg);
     let give_hungry = giveable(&inputs, inputs.stock, Urgency::Hungry, cfg);
     let give_slipping = giveable(&inputs, inputs.stock, Urgency::Slipping, cfg);
@@ -391,6 +433,7 @@ pub fn forecast_good(inputs: GoodInputs, cfg: &LogisticsConfig) -> GoodFigures {
         forecast,
         runout,
         short,
+        short_before_bench,
         urgency,
         status,
         give_hungry,
@@ -540,6 +583,11 @@ pub struct MakeRequest {
     /// People of the asker going without the item: the request's rank.
     pub people_without: f32,
     pub purpose: Purpose,
+    /// **Whether the maker has agreed to make it.** True for a chief's bench and for every maker of an AI people. For a
+    /// human people's leaderless bench it is true only while that bench holds an order whose units are shared to this
+    /// asker (the player placed it), or it agreed last pass and the made unit waits parked or on the shelf above `keep`.
+    /// Only an accepted request comes off the open ask, shows as `making`, holds a hand and is delivered.
+    pub accepted: bool,
 }
 
 /// **WHAT THE LAST PASS TOLD ONE BAND'S BENCH** (`LogisticsState::benches`): saved, because commands
@@ -571,13 +619,22 @@ impl BenchBrief {
             && self.make_for.is_empty()
     }
 
-    /// Units a neighbour asked this bench to make of `item`, over every request.
+    /// Units a neighbour asked this bench to make of `item`, over every request it has agreed to.
     pub fn made_for_others(&self, item: &str) -> u32 {
         self.make_for
             .iter()
-            .filter(|request| request.item == item)
+            .filter(|request| request.accepted && request.item == item)
             .map(|request| request.units)
             .sum()
+    }
+
+    /// Units per item the bench has agreed to make for other bands ([`Self::made_for_others`] for every item).
+    pub fn made_for_others_by_item(&self) -> BTreeMap<String, f32> {
+        let mut by_item: BTreeMap<String, f32> = BTreeMap::new();
+        for request in self.make_for.iter().filter(|request| request.accepted) {
+            *by_item.entry(request.item.clone()).or_default() += request.units as f32;
+        }
+        by_item
     }
 }
 
@@ -598,9 +655,6 @@ pub struct OpenAsk {
 /// world's first frame has no pass before it.
 #[derive(bevy::prelude::Resource, Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct LogisticsState {
-    /// Per faction, whether "answer for me" is on. A faction absent here reads its default: on for an
-    /// AI faction, off for a human one ([`crate::logistics_pass::answer_for_me_on`]).
-    pub answer_for_me: BTreeMap<FactionId, bool>,
     pub snoozes: Vec<Snooze>,
     pub queued: Vec<QueuedMove>,
     /// The chiefs' asks the pass could not fill, per faction.
@@ -634,7 +688,9 @@ mod tests {
             use_per_turn,
             net,
             hands: 0.0,
+            needed_now: 0.0,
             breaking: 0.0,
+            coming: 0.0,
             safety_turns: 2.0,
             has_leader: leader,
             goal_units: leader.then_some(0.0),
@@ -715,7 +771,9 @@ mod tests {
             use_per_turn: wear,
             net: -wear,
             hands,
+            needed_now: hands,
             breaking: (wear * cfg().look_ahead_turns as f32).floor(),
+            coming: 0.0,
             safety_turns: 0.0,
             has_leader: false,
             goal_units: None,
@@ -887,7 +945,9 @@ mod tests {
             use_per_turn: 0.0,
             net: 0.0,
             hands: 0.0,
+            needed_now: 0.0,
             breaking: 0.0,
+            coming: 0.0,
             safety_turns: 1.0,
             has_leader: leader,
             goal_units: leader.then_some(0.0),

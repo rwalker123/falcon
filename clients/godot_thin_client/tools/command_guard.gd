@@ -1401,7 +1401,7 @@ func _record(kind: String, payload: Dictionary, formatted: Dictionary,
 
 ## **EVERY `Main.format_*` RESULT CARRIES BOTH KEYS.** `Main._send_formatted_command` indexes `formatted["line"]` AND
 ## `formatted["message"]`, so a builder that returned only a line was a script error at the send and NOTHING left the client
-## (the five logistics verbs shipped that way, #1075). A non-empty result with either key missing or empty fails here.
+## (the logistics verbs shipped that way, #1075). A non-empty result with either key missing or empty fails here.
 func _assert_both_keys(kind: String, formatted: Dictionary) -> void:
 	for key in ["line", "message"]:
 		if String(formatted.get(key, "")).strip_edges() == "":
@@ -1420,8 +1420,6 @@ func _drive_supply_verbs() -> void:
 	supply.send_fill(BAND_ID, "bone")
 	supply.send_fill(BAND_ID)
 	supply.send_not_now(BAND_ID, "spear")
-	supply.send_answer_for_me(true)
-	supply.send_answer_for_me(false)
 	supply.send_goal({"band_id": BAND_ID, "faction": HudConst.PLAYER_FACTION_ID}, "spear", 12)
 
 ## The receiver of the drive's `supply_move`: a durable band id that is not the fixture's own.
@@ -1644,12 +1642,10 @@ const EXPECTED_KINDS := {
 	"unit_attack": 1,
 	# The order of battle's Station…: band 0, then another band.
 	"unit_station": 2,
-	# The five logistics verbs (#1075), each through the controller's own `send_*`: a fill with and without a good, the
-	# standing answer on and off.
+	# The four logistics verbs (#1075), each through the controller's own `send_*`: a fill with and without a good.
 	"supply_move": 1,
 	"supply_fill": 2,
 	"supply_not_now": 1,
-	"supply_answer_for_me": 2,
 	"band_goal": 1,
 	# The war party at a band, then at a sighted army (`unit=`).
 	"war_party": 2,

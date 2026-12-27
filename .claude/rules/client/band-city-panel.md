@@ -6328,6 +6328,14 @@ are in `tribe-panel.md` -> "A city on screen".
   (`HudStoresVocab.is_filling`: status below goal, not covered, `trend > 0`) is neither below goal
   nor kept up: it reads `filling` in `INK_DIM`, the summary leaves it out, and when only filling rows
   remain the summary says `N filling`.
+- **An ordered shortage says so.** `HudStoresVocab.with_orders` stamps each row (`ordered`, `ordered_wait`,
+  `order_blocked`) from `HudCraftingVocab.bench_owed`, the one reading of the band's own bench that the
+  orb shares. A short or below-goal row with units on order reads `short 5 · 3 ordered` through
+  `status_with_making`, the figure being `short_before_bench` less `coming` (`shown_short`, the tooltip
+  too), since the wire's `short` already nets what the bench finishes; a neighbour's `being made` wins the column and the tooltip carries both
+  (`2 ordered at the bench · waiting: <the order's neutral reason>`). The badge and summary counts are
+  unchanged. It applies to chief and chiefless bands alike (a chief's own row says `coming` only when
+  moves cover it, so nothing clashes).
 - **A press on a row goes where `SupplyController.row_outcome` says**, first match: short ->
   Supply sheet (whether or not anyone can give); below goal (not filling) and the chief holds an
   order for the good -> that order's sheet (`BandOrdersController.open_sheet`; the larder's order

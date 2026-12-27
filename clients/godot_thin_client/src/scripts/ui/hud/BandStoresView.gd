@@ -7,7 +7,9 @@ class_name BandStoresView
 ##
 ## `callbacks`: `open(band, good)`, `leads(band, good) -> bool` (does a press on the row go anywhere; absent = yes), `send(band)`, `goal(band, good, value)`, `moved(band) -> [{good, text, tip}]`, `band_name(band_id) -> String` (a maker's name), `count_names() -> Dictionary` (the hover's counted nouns).
 
-static func build_zone(band: Dictionary, names: Dictionary, _turn: int, callbacks: Dictionary) -> VBoxContainer:
+static func build_zone(raw_band: Dictionary, names: Dictionary, _turn: int, callbacks: Dictionary) -> VBoxContainer:
+	# Each row is stamped with what the band's own bench has on order for it (`HudStoresVocab.with_orders`).
+	var band := HudStoresVocab.with_orders(raw_band)
 	var col := HudWidgets.make_zone_column()
 	col.add_theme_constant_override("separation", int(HudStoresVocab.ROW_SEPARATION))
 	var parts := HudStoresVocab.partition(band)

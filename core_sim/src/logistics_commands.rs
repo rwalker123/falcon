@@ -1,5 +1,5 @@
-//! **THE PLAYER'S LOGISTICS VERBS** (#1075): `supply_move`, `supply_fill`, `supply_not_now`,
-//! `supply_answer_for_me` and `band_goal`. Each is a function on the `World` returning `Err(reason)`
+//! **THE PLAYER'S LOGISTICS VERBS** (#1075): `supply_move`, `supply_fill`, `supply_not_now`
+//! and `band_goal`. Each is a function on the `World` returning `Err(reason)`
 //! — the server's handler writes the reason to the event feed, a test reads it. The moves are only
 //! *queued* here; [`crate::logistics_pass::advance_logistics`] carries them in the turn.
 
@@ -71,6 +71,15 @@ pub fn world_band_goods(world: &World, entity: Entity) -> BTreeMap<String, GoodF
     let kit = world_hands(world, entity, &equipment);
     let wear = crate::auto_craft::band_wear(world, entity, &equipment);
     let build_piles = crate::logistics_pass::world_build_piles(world, entity, cohort.faction);
+    let for_others = world
+        .get::<crate::components::BandId>(entity)
+        .and_then(|id| {
+            world
+                .get_resource::<crate::logistics::LogisticsState>()
+                .and_then(|state| state.benches.get(id))
+        })
+        .map(|brief| brief.made_for_others_by_item())
+        .unwrap_or_default();
     let facts = BandFacts {
         build_piles: &build_piles,
         cohort,
@@ -80,6 +89,8 @@ pub fn world_band_goods(world: &World, entity: Entity) -> BTreeMap<String, GoodF
         hands: &kit.hands,
         bench: world.get::<crate::components::BandBench>(entity),
         army_hands: &kit.army,
+        needed: &kit.needed,
+        for_others: &for_others,
     };
     band_goods(
         &facts,
@@ -358,14 +369,6 @@ pub fn apply_supply_not_now(
         .retain(|s| !(s.faction == faction && s.band == asker && s.good == good));
     state.snoozes.push(snooze);
     Ok(())
-}
-
-/// **`supply_answer_for_me <faction> on|off`**.
-pub fn apply_answer_for_me(world: &mut World, faction: FactionId, on: bool) {
-    world
-        .resource_mut::<LogisticsState>()
-        .answer_for_me
-        .insert(faction, on);
 }
 
 /// **`band_goal <faction> <band> <good> <value>`** — a leader band's goal: turns for food and

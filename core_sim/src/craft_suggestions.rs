@@ -2599,6 +2599,7 @@ mod tests {
             units: 4,
             people_without: 8.0,
             purpose: Purpose::WorkGear,
+            accepted: true,
         });
         // Holding 3 clubs with 2 kept for its own people, the band has 1 beyond them.
         let asked = asked_lines(&brief, |_| 3);
@@ -2641,6 +2642,7 @@ mod tests {
             units: 4,
             people_without: 8.0,
             purpose: Purpose::WorkGear,
+            accepted: true,
         });
         assert_eq!(asked_lines(&brief, |_| 3)[0].filled, 0, "3 held, 3 kept");
         assert_eq!(asked_lines(&brief, |_| 4)[0].filled, 1, "one beyond keep");
@@ -2694,6 +2696,7 @@ mod tests {
             units: 3,
             people_without: 1.0,
             purpose: Purpose::WorkGear,
+            accepted: true,
         };
         let served = bench_orders_for_askers(&bench, &recipes, &demands, &[request]);
         assert_eq!(served, vec![vec![(BandId(7), 3)]]);
@@ -2718,6 +2721,7 @@ mod tests {
             units,
             people_without: 1.0,
             purpose: Purpose::WorkGear,
+            accepted: true,
         };
         let served = bench_orders_for_askers(&bench, &recipes, &demands, &[ask(7, 2), ask(8, 5)]);
         assert_eq!(

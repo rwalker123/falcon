@@ -669,6 +669,9 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
             // turn resolves; `short`, `status` and `give_*` above stay gross, the client nets them.
             let _ = entry.insert("coming", i64::from(row.coming()));
             let _ = entry.insert("leaving", i64::from(row.leaving()));
+            // The shortage with the band's own bench left out (`short` is net of what that bench
+            // finishes in the horizon); never below `short`.
+            let _ = entry.insert("short_before_bench", i64::from(row.shortBeforeBench()));
             store_rows.push(&entry.to_variant());
         }
     }

@@ -257,13 +257,13 @@ func _draw() -> void:
 		draw_string(font, Vector2(moved_x, baseline), _moved_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, small,
 			HudStyle.HEALTHY if _moved_text.begins_with("+") else HudStyle.INK_DIM)
 	var status := HudStoresVocab.keep_text(_row, _held_value, _names) if held else HudStoresVocab.status_text(_row)
-	if not held and HudStoresVocab.making_of(_row) > 0:
-		# The joined `short 3 · 2 being made` where the status column holds it; else the bare status, with the count in the moved
-		# slot when that is free and wide enough, else on the tooltip alone.
+	if not held and HudStoresVocab.status_with_making(_row) != status:
+		# The joined `short 3 · 2 being made` / `short 2 · 2 ordered` where the status column holds it; else the bare status, with
+		# the making count in the moved slot when that is free and wide enough, else on the tooltip alone.
 		var joined := HudStoresVocab.status_with_making(_row)
 		if font.get_string_size(joined, HORIZONTAL_ALIGNMENT_LEFT, -1.0, small).x <= status_room:
 			status = joined
-		else:
+		elif HudStoresVocab.making_of(_row) > 0:
 			var making := HudStoresVocab.making_text(_row)
 			var making_w := font.get_string_size(making, HORIZONTAL_ALIGNMENT_LEFT, -1.0, small).x
 			if queued == "" and _moved_text == "" and making_w <= moved_w:

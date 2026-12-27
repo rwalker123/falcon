@@ -544,28 +544,14 @@ pub fn band_gear_lacks(world: &World, band: Entity) -> BTreeMap<String, u32> {
     for (item, lack) in crate::staffing::chief_committed_gear_lacks(world, band) {
         lacks.insert(item.to_string(), lack as f32);
     }
-    let bench = world.get::<BandBench>(band);
-    let (Some(configs), Some(cohort), Some(allocation), Some(bench)) = (
-        FillConfigs::resolve(world),
-        world.get::<PopulationCohort>(band),
-        world.get::<LaborAllocation>(band),
-        bench,
-    ) else {
+    let (Some(configs), Some(bench)) = (FillConfigs::resolve(world), world.get::<BandBench>(band))
+    else {
         return BTreeMap::new();
     };
-    let wear = band_wear(world, band, &configs.equipment);
-    let reading = band_take_gear(world, band, cohort, allocation, bench, &wear, &configs);
-    let lines = band_tool_shortfall_lines(
-        allocation,
-        &reading.levied,
-        reading.take_rows(),
-        &configs.equipment,
-    );
-    let passes: Vec<&[crate::craft_suggestions::ToolShortfallLine]> =
-        std::iter::once(lines.as_slice())
-            .chain(reading.hunt_turn.as_deref())
-            .collect();
-    for (item, demand) in crate::craft_suggestions::tribe_demands(&passes, &configs.equipment) {
+    let Some(demands) = band_tribe_demands(world, band) else {
+        return BTreeMap::new();
+    };
+    for (item, demand) in demands {
         let slot = lacks.entry(item).or_default();
         *slot = slot.max(demand.total);
     }
@@ -578,6 +564,35 @@ pub fn band_gear_lacks(world: &World, band: Entity) -> BTreeMap<String, u32> {
             (left > 0.0).then_some((item, left as u32))
         })
         .collect()
+}
+
+/// **THE BAND'S OWN AND TRIBE DEMAND PER ITEM**, struck over the same passes and winning pass the snapshot's Make next
+/// ranks by (`craft_suggestions::tribe_demands`) - what a bench's orders are split against. `None` for a band with no bench
+/// or allocation, or a world missing what the readout needs.
+pub fn band_tribe_demands(
+    world: &World,
+    band: Entity,
+) -> Option<BTreeMap<String, crate::craft_suggestions::TribeDemand>> {
+    let configs = FillConfigs::resolve(world)?;
+    let cohort = world.get::<PopulationCohort>(band)?;
+    let allocation = world.get::<LaborAllocation>(band)?;
+    let bench = world.get::<BandBench>(band)?;
+    let wear = band_wear(world, band, &configs.equipment);
+    let reading = band_take_gear(world, band, cohort, allocation, bench, &wear, &configs);
+    let lines = band_tool_shortfall_lines(
+        allocation,
+        &reading.levied,
+        reading.take_rows(),
+        &configs.equipment,
+    );
+    let passes: Vec<&[crate::craft_suggestions::ToolShortfallLine]> =
+        std::iter::once(lines.as_slice())
+            .chain(reading.hunt_turn.as_deref())
+            .collect();
+    Some(crate::craft_suggestions::tribe_demands(
+        &passes,
+        &configs.equipment,
+    ))
 }
 
 /// **A BAND'S SUGGESTIONS AND OFFERS, EXACTLY AS THE SNAPSHOT READS THEM** — `None` for a band the
@@ -636,11 +651,19 @@ fn band_suggestions_and_offers(
     } else {
         Default::default()
     };
-    // Whoever asked this band's bench to make kit for them: a chief's and a leaderless one's alike.
-    let asked = crate::craft_suggestions::asked_lines(
-        &crate::logistics_pass::band_brief(world, band),
-        |item| wear.live_units(item, &configs.equipment),
-    );
+    // Whoever asked this band's bench to make kit for them: a chief's and an AI people's leaderless band's alike. **A human
+    // people's leaderless band never starts a neighbour's kit by itself**: Make next shows the ask (the snapshot reads it
+    // whole) and the player orders it, so Auto works down only what the band's own people lack.
+    let asked = if crate::staffing::band_has_a_leader(world, band)
+        || crate::logistics_pass::leaderless_bands_answer(world, cohort.faction)
+    {
+        crate::craft_suggestions::asked_lines(
+            &crate::logistics_pass::band_brief(world, band),
+            |item| wear.live_units(item, &configs.equipment),
+        )
+    } else {
+        Vec::new()
+    };
     let mut suggestions = band_suggestions(
         allocation,
         &reading.levied,

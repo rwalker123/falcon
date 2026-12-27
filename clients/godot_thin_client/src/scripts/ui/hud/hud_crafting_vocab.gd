@@ -252,6 +252,48 @@ static func offers_for(band: Dictionary, good: String) -> Array:
 			out.append(offer)
 	return out
 
+## **WHAT THE BAND'S OWN BENCH STILL OWES OF `good`** -- the ONE reading the turn orb and the Stores status share:
+## `{units, wait, blocked_units, blocked_reason}`. Every order whose recipe (an offer's `recipe_id`) makes the good counts its
+## `count - made` units, less the units owed to other bands (`for_bands`, `for_tribe`). An order that can go on COVERS them, even
+## while it waits for hands (`blocked_severity` neutral: `wait` is its reason); an order that cannot (severity `danger`: short of
+## a material or a tool) covers nothing: its units are counted under `blocked_*` with its own `blocked_reason`. Orders whose
+## `purpose` is not the band's own need (a neighbour's request, spare kit) are left out, as are the units owed to other bands. The state is
+## `ProductionStates.state_of_order`, read off the severity, never the sentence. A part-stocked order (`short_to_finish`) is a
+## forecast, not a block, so it covers all its units until the stock actually runs out.
+static func bench_owed(band: Dictionary, good: String) -> Dictionary:
+	var out := {"units": 0, "wait": "", "blocked_units": 0, "blocked_reason": ""}
+	var recipes := {}
+	for offer in offers_for(band, good):
+		recipes[String((offer as Dictionary).get(OFFER_RECIPE_ID_KEY, ""))] = true
+	if recipes.is_empty():
+		return out
+	for order_variant in ProductionStates.orders_of(band):
+		var order: Dictionary = order_variant
+		if not recipes.has(String(order.get(ORDER_RECIPE_ID_KEY, ""))):
+			continue
+		# Only what is made for THIS band's own need counts (`purpose` 0: the player's orders and the chief's own-need ones). A
+		# neighbour's request (1) and spare kit up to a goal (2) are not this band's shortage.
+		if int(order.get(ORDER_PURPOSE_KEY, ORDER_PURPOSE_OWN)) != ORDER_PURPOSE_OWN:
+			continue
+		var owed := int(order.get(ORDER_COUNT_KEY, 0)) - int(order.get(ORDER_MADE_KEY, 0)) \
+			- int(order.get(ORDER_FOR_TRIBE_KEY, 0))
+		for asked in order.get(ORDER_FOR_BANDS_KEY, []) as Array:
+			owed -= int((asked as Dictionary).get(ORDER_FOR_BAND_UNITS_KEY, 0))
+		if owed <= 0:
+			continue
+		match ProductionStates.state_of_order(order):
+			ProductionStates.SHORT_INPUT:
+				out["blocked_units"] = int(out["blocked_units"]) + owed
+				if String(out["blocked_reason"]) == "":
+					out["blocked_reason"] = String(order.get(ORDER_BLOCKED_REASON_KEY, ""))
+			ProductionStates.SHORT_HANDS:
+				out["units"] = int(out["units"]) + owed
+				if String(out["wait"]) == "":
+					out["wait"] = String(order.get(ORDER_BLOCKED_REASON_KEY, ""))
+			_:
+				out["units"] = int(out["units"]) + owed
+	return out
+
 ## Can the band make `good` itself now? The sim's `available`: one item can be drawn from stock now.
 static func can_make(band: Dictionary, good: String) -> bool:
 	for offer_variant in offers_for(band, good):

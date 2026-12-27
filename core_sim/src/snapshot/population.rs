@@ -2971,7 +2971,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
     // sentinel, and deliberately not a second one to mean "cannot draw".
     //
     // ⛔ **NO TRANSFER TERM — DELIVERED HAY IS STOCK, NEVER A RATE.** Hay another band sends arrives
-    // through the logistics pass (`logistics_pass::advance_logistics`: a chief's asks, answer-for-me,
+    // through the logistics pass (`logistics_pass::advance_logistics`: a chief's asks,
     // the player's moves) as a one-off delivery into `fodderStore`, so the runway sees it once, in
     // the store, exactly as the food runway sees a delivery in the larder. Projecting one delivery
     // forward as a standing per-turn income is the mistake arc #527 refused on the food side; the
@@ -3381,6 +3381,14 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 craft_inputs.equipment,
                 &work_kit_units,
             );
+            let needed = crate::logistics_pass::kit_needed_now(
+                alloc,
+                &levied,
+                take_rows.iter().copied(),
+                craft_inputs.equipment,
+                &hands,
+                idle_hands,
+            );
             let build_piles = crate::craft_suggestions::declared_build_piles(
                 alloc,
                 build_sources.forage,
@@ -3398,6 +3406,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 recipes: craft_inputs.recipes,
                 materials: craft_inputs.materials,
             };
+            let for_others = requests.made_for_others_by_item();
             let mut rows = crate::logistics_pass::band_goods(
                 &crate::logistics_pass::BandFacts {
                     build_piles: &build_piles,
@@ -3408,6 +3417,8 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                     hands: &hands,
                     bench,
                     army_hands: &army,
+                    needed: &needed,
+                    for_others: &for_others,
                 },
                 &figure_cfgs,
             )

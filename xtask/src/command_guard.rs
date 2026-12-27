@@ -477,9 +477,7 @@ fn band_handle(payload: &CommandPayload) -> BandHandle {
         CommandPayload::AnswerDealing { .. }
         | CommandPayload::EndTreaty { .. }
         | CommandPayload::SetHospitality { .. }
-        | CommandPayload::SetAcceptOwnGifts { .. }
-        // **THE STANDING ANSWER IS A PEOPLE'S** (#1075): `supply_answer_for_me <faction> on|off` names no band.
-        | CommandPayload::SupplyAnswerForMe { .. } => return BandHandle::FactionAddressed,
+        | CommandPayload::SetAcceptOwnGifts { .. } => return BandHandle::FactionAddressed,
         // ⛔ **AND `abandon_working` NAMES A PLACE TOO**: a faction, a tile and a MATERIAL and no
         // band - a working's keeper is whoever already cuts it, so the verb drops that band's hold
         // on the one working the pair names. It is a separate verb from `abandon` - which names a
