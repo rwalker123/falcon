@@ -12,6 +12,20 @@ paths:
 # Band readouts — demographics, food, morale, wellbeing, tile facts
 
 
+
+## The Fodder row agrees with Stores about a tamed herd that nothing pens (#1079)
+
+- `HudStoresVocab.fodder_only_helps_growth(band)` is the one predicate: the band's fodder store row carries
+  status 7 (`helps growth`, only a tamed, unpenned herd wants it). A band with no store rows (another
+  people's, an old fixture) is never this, and a pen going without keeps status 1 and behaves as it always did.
+- When it holds, every reader of `turns_of_fodder` yields: `DetailFormat.fodder_is_concerning` is false
+  (so `VitalsIssues.fodder_issues` is empty and the caret takes no tint), the row reads `Fodder: 12  (helps
+  growth)` in quiet ink (`DetailFormat._value_hex`), its hover and popover carry the Stores sentence
+  (`HudStoresVocab.helps_growth_sentence`), and the faction page's `_fodder_line` leaves the band out of its
+  running-out count and words its runway the same way. The true stock and rates stay on the row.
+- The turn orb and the map read no fodder runway (the orb's supply rows come from store rows, which already
+  leave status 7 out of the short count).
+
 ## THE BAND ZONE'S VITALS ARE ONE ROW EACH
 
 The band zone has no density tier: Food, Fodder, Upkeep, Morale, Beliefs and Growth are each their own
@@ -1472,7 +1486,7 @@ said nothing at all. **The row names the KIND OF LINK the goods crossed**, and t
 
 | label | what it is |
 |---|---|
-| `⇄ Local exchange` | a delivery between linked camps (cause `delivered`) or a split's dowry — goods handed between camps within reach of one another, by the player's Supply sheet, a chief's ask or answer-for-me |
+| `⇄ Local exchange` | a delivery between linked camps (cause `delivered`) or a split's dowry — goods handed between camps within reach of one another, by the player's Supply sheet or a chief's ask |
 | `⇄ Trade route` | a shipment: a party landing cargo, or the cargo one loads when it launches. **This one the player did** |
 
 That distinction is the whole readout, and it is what a player can act on — one of the two is a party

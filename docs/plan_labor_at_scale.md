@@ -301,6 +301,7 @@ beside has organised nothing.
 | Splits — the player orders it | someone decides who goes and what they take; the leavers need someone to lead them away | **3**, to **both** bands |
 | Walks with a followed herd | moving the whole band and its gear after a herd — every hex counts, the walk to reach the herd included | **1** per hex |
 | Reaches a settlement stage (Seasonal camp at 50, Village at 100) | more people, more to manage | **5**, the first time each stage is reached |
+| Becomes a member of a tribe | someone has to speak for the band in the tribe | **5**, once ever, to a band with no leader yet |
 
 The threshold is **10**. Every number is a lever in `leadership_config.json`, tunable in the
 Workbench; these are opening values for playtest.
@@ -311,9 +312,10 @@ Workbench; these are opening values for playtest.
 - **Every finished intensification build counts, Farm and Corral included.** A pen's extension ring is
   fencing, not a new rung, and pays nothing; roads, felling, coppicing and quarrying are not directed
   work and pay nothing.
+- **Joining a tribe pays once.** A band that leaves and rejoins, or joins another tribe, is not paid again; a band that already has a chief is paid nothing.
 - **A stage pays once.** A band that shrinks below a stage and grows back is not paid again.
 - **What it takes in play** (opening values): a band that splits twice on its first turn holds 6 and
-  needs two builds; each splinter holds 3 and needs three builds or seven hexes of herd. A band that
+  needs two builds; a leaderless band in a new tribe holds 5 and needs two builds (or one build and a stage); each splinter holds 3 and needs three builds or seven hexes of herd. A band that
   never splits needs four builds, or three and a stage. A migratory band that never splits needs
   about two legs of its herd's round.
 - **A band that does none of it never gets a leader.** It is doing nothing a leader is for.

@@ -72,6 +72,11 @@ const CRAFTERS_MANY := "%d crafters"
 ## The marks those two counts wear in place of the noun (`ProductionWidgets.count_mark`); the words are the hover.
 const BENCH_MARK := "bench"
 const CRAFTER_MARK := "crafter"
+## The marks `ProductionWidgets.icon_for` hands the larder (`provisions`) and fodder: the HUD's food mark, and the crop-role art.
+const FOOD_MARK := "food"
+const FODDER_CROP_ROLE := "fodder"
+## A material named for the plant it comes from wears that species' art (`materials.json` `grape` <- `flora_config.json` `grapevine`).
+const GOOD_FLORA_SPECIES := {"grape": "grapevine"}
 const COUNT_MARK_SIZE := 26.0
 const COUNT_MARK_SMALL_SIZE := 20.0
 const COUNT_MARK_GAP := 4
@@ -384,6 +389,8 @@ const CELL_CARET := "caret"
 const CELL_GUIDE := "guide"
 const CELL_ICON := "icon"
 const CELL_STATUS := "status"
+## The second line under a row's name: its marks, and a Make next consequence too long for the status column.
+const CELL_MARKS := "marks"
 const CELL_UP := "up"
 const CELL_REMOVE := "remove"
 const CELL_COUNT := "count"

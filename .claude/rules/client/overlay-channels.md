@@ -885,6 +885,12 @@ not part of that set and still draws.
   `MapView.unreserved_screen_rect()` in `place()`, raised `BOTTOM_CLEARANCE` off the bottom edge so it
   clears the build stamp. Width is `width_for(chips)`, so it grows with the number of kinds and never with
   the number of sites. It derives nothing; chip hover / click / the eye are signals `MapView` handles.
+  **The food chip is the larder's NET after eating**: when the band holds a `provisions` store row,
+  `WorkOverlayModel._kind` shows that row's `net` (`−0.72 food`, `KIND_RATE_WARN` -> `HudStyle.WARN`
+  when negative) so it agrees with the Stores trend arrow, and the tooltip reads
+  `Brings in <net + use> food a turn · eats <use>` before any by-product rate. A band with no store
+  row (another faction's) keeps the summed per-source rate. The per-site rates on the trails are
+  unchanged.
 - **Seams and fog.** The trail walk is `eff_col + _wrapped_col_delta` from the camp's column (the
   connected-path idiom of `_unwrapped_path_points`); a row with `seen == false` draws no outline, trail,
   dot or mark.

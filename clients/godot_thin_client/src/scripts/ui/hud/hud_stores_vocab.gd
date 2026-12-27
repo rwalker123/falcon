@@ -1,8 +1,7 @@
 class_name HudStoresVocab
 
 ## **THE STORES TAB AND THE SUPPLY SHEET'S WORDS, SIZES AND READERS** (Logistics L1, #1075). A leaf: it reads
-## nothing but the dicts it is handed (`store_rows`, `open_asks`, `pooling_links` on a band; `answer_for_me` on the
-## faction's policy). The player-facing copy follows `docs/plan_logistics.md`: one word per thing, the same label on
+## nothing but the dicts it is handed (`store_rows`, `open_asks`, `pooling_links` on a band). The player-facing copy follows `docs/plan_logistics.md`: one word per thing, the same label on
 ## every screen -- the row's status word, the orb's sentence and the sheet's head all say "short", "hungry", "kept up".
 
 # ---- The wire ---------------------------------------------------------------------------------------
@@ -10,7 +9,6 @@ class_name HudStoresVocab
 const KEY_ROWS := "store_rows"
 const KEY_ASKS := "open_asks"
 const KEY_LINKS := "pooling_links"
-const KEY_ANSWER_FOR_ME := "answer_for_me"
 
 ## `StoreRowState.status`, in the schema's order.
 const STATUS_HUNGRY := 0
@@ -20,6 +18,8 @@ const STATUS_SPARE := 3
 const STATUS_UNUSED := 4
 const STATUS_FALLING := 5
 const STATUS_KEPT_UP := 6
+## Fodder only a tamed, unpenned herd wants: it grows bigger with it and never starves without it. Quiet, never short.
+const STATUS_HELPS_GROWTH := 7
 
 ## `StoreRowState.urgency`: the asker's rung, which picks which `give_*` a giver answers at.
 const URGENCY_HUNGRY := 0
@@ -39,22 +39,24 @@ const NO_RUNOUT := -1.0
 ## `OpenAskState.snoozed_until` when the ask is not snoozed.
 const NOT_SNOOZED := -1
 
-const GOOD_FOOD := "food"
+## **THE WIRE'S NAME FOR THE LARDER IS `provisions`** (group `food`); the player is only ever told "food". `good_label` makes that
+## one translation, so Stores, the Supply sheet, the orb and the event dock all say "food", and the verbs still send `provisions`.
+const GOOD_FOOD := HudConst.STORE_ITEM_PROVISIONS
+const GOOD_FOOD_LABEL := "food"
 const GOOD_FODDER := "fodder"
 
 # ---- The zone, the head and the legend --------------------------------------------------------------
 
 const ZONE_TAB := "Stores"
 const HEAD_TITLE := "STORES"
-const SUMMARY_SHORT_FORMAT := "%d short · %d kept up"
+## The head's summary: only the parts that are not zero, joined; `all N kept up` when nothing is short or below goal.
+const SUMMARY_SHORT_FORMAT := "%d short"
+const SUMMARY_BELOW_FORMAT := "%d below goal"
+const SUMMARY_KEPT_FORMAT := "%d kept up"
+## Only filling rows remain (nothing short, below goal or kept up): `3 filling`.
+const SUMMARY_FILLING_FORMAT := "%d filling"
+const SUMMARY_JOIN := " · "
 const SUMMARY_ALL_FORMAT := "all %d kept up"
-const LEGEND_GOAL_LEADER := "goal · drag to set"
-const LEGEND_GOAL_CHIEFLESS := "hands that carry it"
-const LEGEND_FORECAST := "▼ in %d turns"
-## The forecast horizon when no row can reveal it: `look_ahead_turns` in `logistics_config.json`.
-const DEFAULT_LOOK_TURNS := 5
-## A row must move at least this fast (units a turn) for its forecast to reveal the horizon.
-const LOOK_PROBE_MIN_NET := 0.05
 const SEND_PADDING_V := 2
 const SEND_BUTTON := "Send…"
 const SEND_TIP := "Send what this band can spare to another of your bands"
@@ -64,16 +66,27 @@ const EMPTY_LINE := "This band holds nothing yet."
 
 const ROW_HEIGHT := 30.0
 const ROW_SEPARATION := 3.0
-const ROW_PADDING := 6
+const ROW_PADDING := 4
 const ROW_CELL_GAP := 6
 const CHEVRON_WIDTH := 12.0
-const NAME_WIDTH := 64.0
-const DOT_SIZE := 8.0
+## The name column is one width for the whole tab: the widest drawn title, held between these two. The max fits every item and
+## material name in the game's config (a preview check reads them); a name is never cut.
+const NAME_WIDTH_MIN := 56.0
+const NAME_WIDTH_MAX := 122.0
+## The good's art, drawn square; a good with no art draws a faint dot of this fraction of that, so the names still line up.
+const ICON_SIZE := 16.0
+const NO_ART_DOT_FRACTION := 0.3
+const NO_ART_DOT_ALPHA := 0.35
 const BAR_WIDTH := 90.0
+## Where the row runs out of room the BAR gives, down to this; the name, the figures and the status word never do.
+const BAR_MIN_WIDTH := 16.0
 const BAR_HEIGHT := 8.0
 const BAR_CORNER := 2
-const HAVE_WIDTH := 50.0
-const MOVED_WIDTH := 44.0
+## The trend arrow after the figure: shown when the forecast stands at least this many units off the stock.
+const TREND_MIN_UNITS := 1.0
+const TREND_HALF_WIDTH := 3.5
+const TREND_HEIGHT := 6.0
+const TREND_GAP := 4.0
 const STATUS_WIDTH := 96.0
 const ROW_FONT_SIZE := 12
 const SMALL_FONT_SIZE := 11
@@ -81,14 +94,13 @@ const HEAD_FONT_SIZE := 11
 const HEAD_SUMMARY_FONT_SIZE := 11
 const CHEVRON := "›"
 
-## The forecast marker: a small triangle hung under the bar at `forecast`.
-const FORECAST_HALF_WIDTH := 3.5
-const FORECAST_DROP := 5.0
 ## The goal line / draggable handle: a bar-tall tick, widened into a grip on a leader band's row.
 const GOAL_LINE_WIDTH := 2.0
 const GOAL_HANDLE_WIDTH := 6.0
 const GOAL_HANDLE_OVERHANG := 3.0
 const HANDS_TICK_WIDTH := 2.0
+## A mark answers the pointer this far either side of its drawn width, so it is easy to hit.
+const MARK_HIT_SLOP := 4.0
 ## The bar's lit state while dragged or focused.
 const GRIP_LIT := Color("e9e3d6")
 
@@ -115,16 +127,80 @@ const KIT_GOAL_MIN := 0
 const STATUS_HUNGRY_FORMAT := "hungry · short %d"
 const STATUS_SHORT_FORMAT := "short %d"
 const STATUS_BELOW_GOAL_TEXT := "below goal"
+## A below-goal row whose forecast is rising: it is on its way up, so it reads calmly.
+const STATUS_FILLING_TEXT := "filling"
 const STATUS_SPARE_FORMAT := "spare %d"
 const STATUS_UNUSED_FORMAT := "%d unused"
-const STATUS_FALLING_FORMAT := "lasts %d turns"
+const STATUS_FALLING_FORMAT := "lasts %s"
+const STATUS_HELPS_GROWTH_TEXT := "helps growth"
+## `1 turn`, `3 turns`: every runout sentence says the turn count through `turns_phrase`.
+const TURNS_ONE_FORMAT := "%d turn"
+const TURNS_MANY_FORMAT := "%d turns"
 const STATUS_KEPT_UP_TEXT := "kept up"
+## The status gains what a neighbour is making (`short 3 · 2 being made`); the bare form is the fallback when
+## the status cell is too narrow to hold both.
+const STATUS_MAKING_JOIN_FORMAT := "%s · %s"
+const MAKING_FORMAT := "%d being made"
+## Units the band's OWN bench holds an order for: `short 2 · 2 ordered`. `being made` (a neighbour's bench) wins the column.
+const ORDERED_FORMAT := "%d ordered"
+const TIP_ORDERED_FORMAT := "%d ordered at the bench"
+const TIP_ORDERED_WAIT_FORMAT := " · waiting: %s"
+## The row keys `with_orders` adds: units on order, what a waiting order waits for, and a blocked order's own reason.
+const KEY_ORDERED := "ordered"
+const KEY_ORDERED_WAIT := "ordered_wait"
+const KEY_ORDER_BLOCKED := "order_blocked"
 const KEEP_TURNS_FORMAT := "keep %d turns · %d %s"
 const KEEP_UNITS_FORMAT := "keep %d %s"
 const KEEP_KIT_FORMAT := "keep %d · %d carried"
 const MOVED_IN_FORMAT := "+%d from %s"
 const MOVED_OUT_FORMAT := "−%d to %s"
 const MOVED_MORE_FORMAT := "+%d more"
+## **A QUEUED MOVE, said at once** (#1079): the viewer's own `supply_move` / `supply_fill` land when the turn ends, and until then
+## the wire carries them as `coming` (to the receiver) and `leaving` (from the giver). `short`, `status` and `give_*` stay gross on
+## the wire; every reader here nets them through `still_short` / `give_at` / `free_stock`.
+const COMING_FORMAT := "%d coming"
+const LEAVING_FORMAT := "%d leaving"
+const TIP_COMING_FORMAT := "%d coming from your other bands. It arrives when the turn ends."
+const TIP_LEAVING_FORMAT := "%d leaving for your other bands. It goes when the turn ends."
+
+# ---- The line the event dock echoes for a logistics order ---------------------------------------------------
+## `SupplyController` adds the NAMES it resolves to the payload under these keys; `supply_message` reads them, and a payload
+## without them still gets a sentence (the `*_FALLBACK` words) because the order sends either way.
+const KEY_FROM_NAME := "from_name"
+const KEY_TO_NAME := "to_name"
+const KEY_BAND_NAME := "band_name"
+## The good as the sentence wants it: counted for a move ("1 bone"), the plural noun elsewhere ("spears").
+const KEY_GOOD_NAME := "good_name"
+const BAND_NAME_FALLBACK := "a band"
+const GOOD_NAME_FALLBACK := "goods"
+const MOVE_MESSAGE_FORMAT := "Moving %s from %s to %s"
+const FILL_GOOD_MESSAGE_FORMAT := "Filling %s's %s"
+const FILL_ALL_MESSAGE_FORMAT := "Filling %s's needs"
+const NOT_NOW_MESSAGE_FORMAT := "Told %s not now: %s"
+const GOAL_TURNS_MESSAGE_FORMAT := "%s's goal for %s is now %d turns"
+const GOAL_UNITS_MESSAGE_FORMAT := "%s's goal for %s is now %d"
+
+## The short line the event dock echoes for one logistics payload (`Main.format_supply_command`), or `""` for an unknown verb.
+static func supply_message(payload: Dictionary) -> String:
+    var good_name := String(payload.get(KEY_GOOD_NAME, GOOD_NAME_FALLBACK))
+    var band_name := String(payload.get(KEY_BAND_NAME, BAND_NAME_FALLBACK))
+    match String(payload.get("verb", "")):
+        "supply_move":
+            return MOVE_MESSAGE_FORMAT % [good_name, String(payload.get(KEY_FROM_NAME, BAND_NAME_FALLBACK)),
+                String(payload.get(KEY_TO_NAME, BAND_NAME_FALLBACK))]
+        "supply_fill":
+            var to_name := String(payload.get(KEY_TO_NAME, BAND_NAME_FALLBACK))
+            if String(payload.get("good", "")).strip_edges() == "":
+                return FILL_ALL_MESSAGE_FORMAT % to_name
+            return FILL_GOOD_MESSAGE_FORMAT % [to_name, good_name]
+        "supply_not_now":
+            return NOT_NOW_MESSAGE_FORMAT % [String(payload.get(KEY_TO_NAME, BAND_NAME_FALLBACK)), good_name]
+        "band_goal":
+            var good := String(payload.get("good", "")).strip_edges()
+            var value := maxi(int(payload.get("value", 0)), 0)
+            var in_turns := good == GOOD_FOOD or good == GOOD_FODDER
+            return (GOAL_TURNS_MESSAGE_FORMAT if in_turns else GOAL_UNITS_MESSAGE_FORMAT) % [band_name, good_name, value]
+    return ""
 
 # ---- Tooltips ---------------------------------------------------------------------------------------------
 
@@ -134,10 +210,23 @@ const TIP_NET_FORMAT := " · %s%.1f a turn"
 const TIP_GOAL_FORMAT := " · goal %d"
 const TIP_HANDS_FORMAT := " · %d hands carry it"
 const TIP_SHORT_FORMAT := " · short %d"
-const TIP_RUNOUT_FORMAT := " · runs out in %d turns"
+const TIP_RUNOUT_FORMAT := " · runs out in %s"
+const TIP_OUT_TEXT := " · none left"
+## A tamed herd's fodder: `use` a turn, rounded up.
+const TIP_HELPS_GROWTH_FORMAT := "Your tamed herds won't starve without it. %d a turn would let them grow bigger."
 const TIP_SPARE_FORMAT := " · %d to spare"
 const TIP_PEOPLE_FORMAT := " · %d people go without"
-const HANDLE_TIP_FORMAT := "%s's goal for %s: drag, or use ← → (Shift ×5)"
+## Each sentence below opens its own tooltip line, after the figures above.
+const TIP_LINE_JOIN := "\n"
+## A neighbour's bench is making `making` units for this band (`StoreRowState.making`, `maker_band`).
+const TIP_MAKING_FORMAT := "%s is making %d for this band."
+## Materials the band's lined-up orders and builds will still draw (`committed`), rounded up.
+const TIP_COMMITTED_FORMAT := "%d more needed to finish what is lined up."
+## Over a leader row's goal handle: the goal in the row's own words (turns of use for food and fodder), and how to change it.
+const HANDLE_TURNS_TIP_FORMAT := "Goal: %d turns of %s. Drag to change."
+const HANDLE_UNITS_TIP_FORMAT := "Goal: %d %s. Drag to change."
+## Over a kit row's hands tick: `hands` is the units of the kit the band's workers need.
+const HANDS_TIP_FORMAT := "Your workers need %d %s."
 
 # ---- The sheet -------------------------------------------------------------------------------------------
 
@@ -147,13 +236,18 @@ const SHEET_LEFT_WIDTH := 190.0
 const SHEET_TITLE_SUPPLY_FORMAT := "Supply · %s"
 const SHEET_TITLE_SEND_FORMAT := "Send · %s"
 const LEFT_SHORT_HEAD := "SHORT OF"
+## The left list's head when no good is short (only the one the player opened is listed).
+const LEFT_GOOD_HEAD := "GOOD"
 const LEFT_SPARE_HEAD := "CAN SPARE"
 const TAKE_HEAD_FORMAT := "TAKE %s FROM"
 const SEND_HEAD_FORMAT := "SEND %s TO"
 const HEAD_HUNGRY_FORMAT := "%s is short of %d %s · hungry next turn"
-const HEAD_SHORT_FORMAT := "%s is short of %d %s · runs out in %d turns"
+const HEAD_SHORT_FORMAT := "%s is short of %d %s · runs out in %s"
+const HEAD_SHORT_OUT_FORMAT := "%s is short of %d %s · none left"
 const HEAD_SHORT_NO_RUNOUT_FORMAT := "%s is short of %d %s"
 const HEAD_COVERED_FORMAT := "%s is not short of %s"
+## A good below its goal but not short: `Lowfen is 77 food below its goal`.
+const HEAD_BELOW_FORMAT := "%s is %d %s below its goal"
 const HEAD_SEND_FORMAT := "%s can spare %d %s"
 const OUT_OF_REACH_ONE := "1 more band is out of reach"
 const OUT_OF_REACH_MANY := "%d more bands are out of reach"
@@ -172,6 +266,8 @@ const CHIEF_TIP := "Has a leader: gives only what is above its goal"
 const FILL_GOOD_FORMAT := "Fill %s"
 const FILL_ALL := "Fill every need"
 const FILL_NO_GIVER_FORMAT := "No band in reach has %s to give."
+## `Fill <good>` greyed because nothing is wanted: `Lowfen needs no food.`
+const FILL_NOT_NEEDED_FORMAT := "%s needs no %s."
 const FILL_NO_TAKER_FORMAT := "No band in reach needs %s."
 const FILL_ALL_NO_GIVER := "No band in reach has anything to give."
 const FILL_ALL_NO_TAKER := "No band in reach needs what you can spare."
@@ -193,27 +289,33 @@ const GIVER_ROW_HEIGHT := 56.0
 # ---- The orb ---------------------------------------------------------------------------------------------
 
 const ORB_HUNGRY_FORMAT := "%s goes hungry next turn"
-const ORB_RUNS_OUT_FORMAT := "%s runs out of %s in %d turns"
+const ORB_RUNS_OUT_FORMAT := "%s runs out of %s in %s"
+const ORB_OUT_FORMAT := "%s is out of %s"
 const ORB_KIT_SHORT_FORMAT := "%s is short of %s"
 const ORB_SUB_FORMAT := "Short %d %s"
 ## The sim's own reason for the worst short good, said when neither button shows (the Production overlay's words).
 const ORB_SUB_REASON_FORMAT := " · %s"
 const ORB_CRAFT_BUTTON := "Craft ›"
+## The button when it acts on a good other than the headline: `Craft baskets ›`.
+const ORB_CRAFT_NAMED_FORMAT := "Craft %s ›"
+const ORB_SUPPLY_NAMED_FORMAT := "Supply %s ›"
 const ORB_SUB_MORE_FORMAT := " · +%d more"
 const ORB_ASK_ONE_FORMAT := "%s asks for %d %s"
 const ORB_ASK_MANY_FORMAT := "%s asks for %d goods"
 const ORB_ASK_SUB_HUNGRY_FORMAT := "%s · %s goes hungry next turn"
-const ORB_ASK_SUB_RUNOUT_FORMAT := "%s · %s runs out in %d turns"
+const ORB_ASK_SUB_RUNOUT_FORMAT := "%s · %s runs out in %s"
+const ORB_ASK_SUB_OUT_FORMAT := "%s · out of %s"
 const ORB_ASK_SUB_NO_RUNOUT_FORMAT := "%s · short of %s"
 const ORB_SUPPLY_BUTTON := "Supply ›"
 const ORB_NOT_NOW_BUTTON := "Not now"
 const ORB_NOT_NOW_TIP := "Ask again in a few turns"
 const ORB_CHOOSE_BUTTON := "Supply…"
 const ORB_GIVE_FORMAT := "Give from %s"
-const ORB_ANSWER_LABEL := "Answer chiefs' asks for me"
-const ORB_ANSWER_TIP := "Your chiefs' asks are filled from your other bands without asking you"
-## The key a supply row carries its block under (`{dots, actions}`), read by the orb without knowing what a supply is.
+## The key a supply row carries its block under (`{goods, actions}`), read by the orb without knowing what a supply is.
 const ORB_SUPPLY_KEY := "supply"
+## The orb's extra goods: `{texture, tip}` each (`texture` null when the good has no art).
+const ORB_GOOD_TEXTURE := "texture"
+const ORB_GOOD_TIP := "tip"
 const KIND_SHORT := "supply_short"
 const KIND_ASK := "supply_ask"
 
@@ -230,22 +332,98 @@ static func row_of(band: Dictionary, good: String) -> Dictionary:
             return row as Dictionary
     return {}
 
+## Units the viewer's own queued moves will bring this band when the turn ends (0 once it has resolved).
+static func coming_of(row: Dictionary) -> int:
+    return int(row.get("coming", 0))
+
+## Units the viewer's own queued moves will take from this band when the turn ends.
+static func leaving_of(row: Dictionary) -> int:
+    return int(row.get("leaving", 0))
+
+## **WHAT IS STILL SHORT** once the queued moves land: `max(short - coming, 0)`. The ONE figure every reader of `short` takes (the
+## orb, the Stores groups, the tab badge, the summary, the sheet), so none of them can disagree about a covered good.
+static func still_short(row: Dictionary) -> int:
+    return maxi(int(row.get("short", 0)) - coming_of(row), 0)
+
+## The shortage with the band's own bench left out (`short_before_bench`; the wire's `short` is already net of what that bench
+## finishes within the horizon). Never below `short`, so a row from a server that does not send it reads as `short`.
+static func short_before_bench(row: Dictionary) -> int:
+    return maxi(int(row.get("short_before_bench", 0)), int(row.get("short", 0)))
+
+## The figure a row with units on order shows: the shortage before the bench less the queued moves, so `short 5 · 3 ordered`
+## and never `short 2 · 3 ordered`. A row with no order, or whose order is blocked, shows `still_short`.
+static func shown_short(row: Dictionary) -> int:
+    if ordered_of(row) <= 0 or row.has(KEY_ORDER_BLOCKED):
+        return still_short(row)
+    return maxi(short_before_bench(row) - coming_of(row), 0)
+
+## Short or hungry on the wire, but the queued moves bring all of it. A row the band neither holds nor wants (`coming` only)
+## carries the schema's default status 0 (`STATUS_HUNGRY`) and no `short`, which reads here as covered, never as hungry.
+static func is_covered(row: Dictionary) -> bool:
+    var status := int(row.get("status", STATUS_KEPT_UP))
+    return (status == STATUS_HUNGRY or status == STATUS_SHORT) and coming_of(row) > 0 and still_short(row) == 0
+
 static func is_short(row: Dictionary) -> bool:
     var status := int(row.get("status", STATUS_KEPT_UP))
-    return status == STATUS_HUNGRY or status == STATUS_SHORT
+    return (status == STATUS_HUNGRY or status == STATUS_SHORT) and not is_covered(row)
 
 static func is_hungry(row: Dictionary) -> bool:
-    return int(row.get("status", STATUS_KEPT_UP)) == STATUS_HUNGRY
+    return int(row.get("status", STATUS_KEPT_UP)) == STATUS_HUNGRY and not is_covered(row)
+
+## `1 turn` / `3 turns`.
+static func turns_phrase(turns: int) -> String:
+    return TURNS_ONE_FORMAT % turns if turns == 1 else TURNS_MANY_FORMAT % turns
+
+## Food, fodder or a material with nothing left: stock below one unit, or a runout that rounds to 0 turns. Said as `out of`, never `in 0 turns`.
+## Kit, a material its lined-up orders and builds still need, and one with no steady use read `is short of` instead.
+static func is_out(row: Dictionary) -> bool:
+    if row.is_empty() or is_kit(row) or is_committed(row):
+        return false
+    var runout := float(row.get("runout", NO_RUNOUT))
+    if runout < 0.0 and not is_turns_good(String(row.get("good", ""))):
+        return false
+    return int(floorf(float(row.get("stock", 0.0)))) <= 0 or (runout >= 0.0 and int(ceilf(runout)) <= 0)
+
+## Fodder only a tamed, unpenned herd wants: quiet, in its group, in no count.
+static func is_helps_growth(row: Dictionary) -> bool:
+    return int(row.get("status", STATUS_KEPT_UP)) == STATUS_HELPS_GROWTH
+
+## **ONE PREDICATE FOR EVERY READER OF `turns_of_fodder`**: the band's fodder row says `helps growth`, so the only fodder eater is a
+## tamed herd with no pen and nothing starves. A band with no store rows (another people's, an old fixture) is never this.
+static func fodder_only_helps_growth(band: Dictionary) -> bool:
+    var row := row_of(band, GOOD_FODDER)
+    return not row.is_empty() and is_helps_growth(row)
+
+## The Stores sentence for that row, said where the Fodder vitals row hovers: `20 a turn would let them grow bigger`.
+static func helps_growth_sentence(band: Dictionary) -> String:
+    return TIP_HELPS_GROWTH_FORMAT % int(ceilf(float(row_of(band, GOOD_FODDER).get("use", 0.0))))
+
+## How many of a partition's drawn rows are `helps growth` (the head's counts leave them out).
+static func helps_growth_count(parts: Dictionary) -> int:
+    var count := 0
+    for group in (parts["groups"] as Dictionary).values():
+        for row in group as Array:
+            if is_helps_growth(row as Dictionary):
+                count += 1
+    return count
+
+## What a giver holds that no queued move has already claimed.
+static func free_stock(row: Dictionary) -> int:
+    return maxi(int(floorf(float(row.get("stock", 0.0)))) - leaving_of(row), 0)
 
 static func is_kit(row: Dictionary) -> bool:
     return String(row.get("group", "")) == GROUP_KIT
+
+## Does the row's good have materials its lined-up orders and builds will still draw (`committed`)?
+static func is_committed(row: Dictionary) -> bool:
+    return float(row.get("committed", 0.0)) > 0.0
 
 static func is_turns_good(good: String) -> bool:
     return good == GOOD_FOOD or good == GOOD_FODDER
 
 ## A good with nothing to say: no stock, no use, no goal and no hands -- not drawn.
 static func is_drawn(row: Dictionary) -> bool:
-    return float(row.get("stock", 0.0)) > 0.0 or float(row.get("use", 0.0)) > 0.0 \
+    return coming_of(row) > 0 or leaving_of(row) > 0 or float(row.get("stock", 0.0)) > 0.0 or float(row.get("use", 0.0)) > 0.0 \
         or float(row.get("goal", 0.0)) > 0.0 or float(row.get("hands", 0.0)) > 0.0
 
 ## Urgency order: hungry, then slipping, by how soon the stock runs out (never-running-out last).
@@ -258,7 +436,14 @@ static func short_less(a: Dictionary, b: Dictionary) -> bool:
     var rb := float(b.get("runout", NO_RUNOUT))
     ra = ra if ra >= 0.0 else INF
     rb = rb if rb >= 0.0 else INF
-    return ra < rb
+    if ra != rb:
+        return ra < rb
+    # Still level: the good more people go without, then the one more units short.
+    var pa := float(a.get("people_without", 0.0))
+    var pb := float(b.get("people_without", 0.0))
+    if pa != pb:
+        return pa > pb
+    return still_short(a) > still_short(b)
 
 ## The band's short goods, most urgent first.
 static func short_rows(band: Dictionary) -> Array:
@@ -290,22 +475,82 @@ static func partition(band: Dictionary) -> Dictionary:
     short.sort_custom(short_less)
     return {"short": short, "groups": groups, "drawn": drawn}
 
-static func summary_text(drawn: int, short: int) -> String:
+## A drawn row the band is below its goal on: `below goal` on the wire, and not one the queued moves already cover.
+static func is_below_goal(row: Dictionary) -> bool:
+    return int(row.get("status", STATUS_KEPT_UP)) == STATUS_BELOW_GOAL and not is_covered(row) and not is_filling(row)
+
+## Below its goal and climbing: the forecast stands `TREND_MIN_UNITS` above the stock (`trend` > 0), so the row needs nothing
+## from the player -- it reads `filling`, not `below goal`.
+static func is_filling(row: Dictionary) -> bool:
+    return int(row.get("status", STATUS_KEPT_UP)) == STATUS_BELOW_GOAL and not is_covered(row) and trend(row) > 0
+
+## How many of a partition's DRAWN, not-short rows are filling.
+static func filling_count(parts: Dictionary) -> int:
+    var count := 0
+    for group in (parts["groups"] as Dictionary).values():
+        for row in group as Array:
+            if is_filling(row as Dictionary):
+                count += 1
+    return count
+
+## **HOW MUCH THE ROW STILL WANTS**, the one figure the Supply sheet's head, planned bar and fill read: what is still short when
+## it is short; else what lifts it to its goal, `ceil(goal - stock) - coming`; else `0`.
+static func wanted_of(row: Dictionary) -> int:
+    if is_short(row):
+        return still_short(row)
+    return maxi(int(ceilf(float(row.get("goal", 0.0)) - float(row.get("stock", 0.0)))) - coming_of(row), 0)
+
+## The order kind that holds a good: the larder's `provisions` is the `food` order, every other good is its own kind.
+static func order_kind_of_good(good: String) -> String:
+    return HudOrdersVocab.KIND_FOOD if good == GOOD_FOOD else good
+
+## How many of a partition's DRAWN, not-short rows are below goal.
+static func below_goal_count(parts: Dictionary) -> int:
+    var count := 0
+    for group in (parts["groups"] as Dictionary).values():
+        for row in group as Array:
+            if is_below_goal(row as Dictionary):
+                count += 1
+    return count
+
+## `2 short · 6 below goal · 9 kept up`, a zero part left out; a filling row is none of them. `all 17 kept up` only when every
+## drawn row is kept up; `3 filling` when nothing else is left to say.
+static func summary_text(drawn: int, short: int, below: int = 0, filling: int = 0) -> String:
+    if short <= 0 and below <= 0 and filling <= 0:
+        return SUMMARY_ALL_FORMAT % drawn if drawn > 0 else ""
+    var parts: Array[String] = []
     if short > 0:
-        return SUMMARY_SHORT_FORMAT % [short, drawn - short]
-    return SUMMARY_ALL_FORMAT % drawn
+        parts.append(SUMMARY_SHORT_FORMAT % short)
+    if below > 0:
+        parts.append(SUMMARY_BELOW_FORMAT % below)
+    var kept := drawn - short - below - filling
+    if kept > 0:
+        parts.append(SUMMARY_KEPT_FORMAT % kept)
+    if parts.is_empty() and filling > 0:
+        parts.append(SUMMARY_FILLING_FORMAT % filling)
+    return SUMMARY_JOIN.join(parts)
+
+## The summary's ink: the worst short row's colour, else amber while anything is below goal, else green.
+static func summary_color(parts: Dictionary) -> Color:
+    var short: Array = parts["short"]
+    if not short.is_empty():
+        return status_color(short[0])
+    return HudStyle.WARN if below_goal_count(parts) > 0 else HudStyle.HEALTHY
 
 ## What a giver can give an asker at `urgency`, off the giver's own row.
 static func give_at(row: Dictionary, urgency: int) -> int:
+    var gross := int(row.get("give_routine", 0))
     match urgency:
         URGENCY_HUNGRY:
-            return int(row.get("give_hungry", 0))
+            gross = int(row.get("give_hungry", 0))
         URGENCY_SLIPPING:
-            return int(row.get("give_slipping", 0))
-    return int(row.get("give_routine", 0))
+            gross = int(row.get("give_slipping", 0))
+    return maxi(gross - leaving_of(row), 0)
 
 ## How the goods are named: the roster's name for an item, else the id with spaces.
 static func good_label(good: String, names: Dictionary = {}) -> String:
+    if good == GOOD_FOOD:
+        return GOOD_FOOD_LABEL
     if names.has(good):
         return String(names[good]).to_lower()
     return good.replace("_", " ")
@@ -333,25 +578,12 @@ static func good_title(good: String, names: Dictionary = {}) -> String:
     var label := good_label(good, names)
     return label.substr(0, 1).to_upper() + label.substr(1)
 
-## A good's dot: food green, fodder amber, a material its work colour, kit the info blue.
-static func good_color(row_or_good: Variant) -> Color:
-    var good := ""
-    var group := ""
-    if row_or_good is Dictionary:
-        good = String((row_or_good as Dictionary).get("good", ""))
-        group = String((row_or_good as Dictionary).get("group", ""))
-    else:
-        good = String(row_or_good)
-    if good == GOOD_FOOD:
-        return HudStyle.HEALTHY
-    if good == GOOD_FODDER:
-        return HudStyle.WARN
-    if group == GROUP_KIT:
-        return HudStyle.INFO
-    return HudStyle.work_material_color(good)
-
 ## A status's ink: hungry red, short amber, kept up green, everything else dim.
 static func status_color(row: Dictionary) -> Color:
+    if is_covered(row):
+        return HudStyle.HEALTHY
+    if is_filling(row):
+        return HudStyle.INK_DIM
     match int(row.get("status", STATUS_KEPT_UP)):
         STATUS_HUNGRY:
             return HudStyle.DANGER
@@ -365,7 +597,11 @@ static func status_color(row: Dictionary) -> Color:
 
 ## The status word (`status_text`) -- `spare N` carries `give_routine`, `lasts N turns` the runout.
 static func status_text(row: Dictionary) -> String:
-    var short := int(row.get("short", 0))
+    if is_covered(row):
+        return COMING_FORMAT % coming_of(row)
+    if is_filling(row):
+        return STATUS_FILLING_TEXT
+    var short := shown_short(row)
     match int(row.get("status", STATUS_KEPT_UP)):
         STATUS_HUNGRY:
             return STATUS_HUNGRY_FORMAT % short
@@ -378,7 +614,9 @@ static func status_text(row: Dictionary) -> String:
         STATUS_UNUSED:
             return STATUS_UNUSED_FORMAT % int(floorf(float(row.get("stock", 0.0))))
         STATUS_FALLING:
-            return STATUS_FALLING_FORMAT % int(floorf(float(row.get("runout", 0.0))))
+            return STATUS_FALLING_FORMAT % turns_phrase(int(floorf(float(row.get("runout", 0.0)))))
+        STATUS_HELPS_GROWTH:
+            return STATUS_HELPS_GROWTH_TEXT
     return STATUS_KEPT_UP_TEXT
 
 ## `keep 15 turns · 75 food` / `keep 35 hide` / `keep 9 · 7 carried`: the status while a handle is held.
@@ -391,8 +629,60 @@ static func keep_text(row: Dictionary, value: int, names: Dictionary = {}) -> St
             good_label(good, names)]
     return KEEP_UNITS_FORMAT % [value, good_label(good, names)]
 
-## The row's full sentence, the tooltip.
-static func tip_text(row: Dictionary, names: Dictionary = {}) -> String:
+## Units a neighbour's bench is making for the band (0 = nobody).
+static func making_of(row: Dictionary) -> int:
+    return int(row.get("making", 0))
+
+## `2 being made`, or `""` when nobody is making any.
+static func making_text(row: Dictionary) -> String:
+    var making := making_of(row)
+    return MAKING_FORMAT % making if making > 0 else ""
+
+## Units the band's own bench is making of this row's good, off `with_orders`' stamp (0 where unstamped).
+static func ordered_of(row: Dictionary) -> int:
+    return int(row.get(KEY_ORDERED, 0))
+
+## `2 ordered`, or `""` when the bench holds no order for it.
+static func ordered_text(row: Dictionary) -> String:
+    var ordered := ordered_of(row)
+    return ORDERED_FORMAT % ordered if ordered > 0 else ""
+
+## **STAMP EACH ROW WITH WHAT THE BAND'S OWN BENCH OWES OF IT** (`HudCraftingVocab.bench_owed`, the one reading): the band
+## copied with `ordered` / `ordered_wait` / `order_blocked` on every row that has an order. Food and fodder are never ordered.
+static func with_orders(band: Dictionary) -> Dictionary:
+    var rows: Array = []
+    for row_variant in rows_of(band):
+        var row: Dictionary = (row_variant as Dictionary).duplicate()
+        if String(row.get("group", "")) != GROUP_FOOD:
+            var owed := HudCraftingVocab.bench_owed(band, String(row.get("good", "")))
+            if int(owed["units"]) > 0:
+                row[KEY_ORDERED] = int(owed["units"])
+                row[KEY_ORDERED_WAIT] = String(owed["wait"])
+            if int(owed["blocked_units"]) > 0:
+                row[KEY_ORDER_BLOCKED] = String(owed["blocked_reason"])
+        rows.append(row)
+    var out := band.duplicate()
+    out[KEY_ROWS] = rows
+    return out
+
+## What is STILL short once the queued moves, the bench's orders and a neighbour's bench are counted: `0` = covered by an order.
+## Starts from the shortage BEFORE the bench (the wire's `short` already nets what the bench finishes, so taking the order off
+## it again would count those units twice); a row the sim says is not short is never short here.
+static func uncovered_short(row: Dictionary) -> int:
+    if int(row.get("short", 0)) <= 0:
+        return 0
+    return maxi(short_before_bench(row) - coming_of(row) - ordered_of(row) - making_of(row), 0)
+
+## The status word with the making count joined on (`short 3 · 2 being made`).
+static func status_with_making(row: Dictionary) -> String:
+    var status := status_text(row)
+    var making := making_text(row)
+    if making == "" and ordered_of(row) > 0 and (is_short(row) or is_below_goal(row)):
+        making = ordered_text(row)
+    return status if making == "" else STATUS_MAKING_JOIN_FORMAT % [status, making]
+
+## The row's full sentence, the tooltip. `maker_name` is the maker band's name (`HudFormat.ANOTHER_BAND_NAME` when unresolved).
+static func tip_text(row: Dictionary, names: Dictionary = {}, maker_name: String = HudFormat.ANOTHER_BAND_NAME) -> String:
     var tip := TIP_HAVE_FORMAT % [good_title(String(row.get("good", "")), names),
         int(floorf(float(row.get("stock", 0.0))))]
     if float(row.get("use", 0.0)) > 0.0:
@@ -404,16 +694,61 @@ static func tip_text(row: Dictionary, names: Dictionary = {}) -> String:
         tip += TIP_GOAL_FORMAT % int(roundf(float(row.get("goal", 0.0))))
     if float(row.get("hands", 0.0)) > 0.0:
         tip += TIP_HANDS_FORMAT % int(roundf(float(row.get("hands", 0.0))))
-    if int(row.get("short", 0)) > 0:
-        tip += TIP_SHORT_FORMAT % int(row.get("short", 0))
+    if shown_short(row) > 0:
+        tip += TIP_SHORT_FORMAT % shown_short(row)
     var runout := float(row.get("runout", NO_RUNOUT))
     if runout >= 0.0 and int(row.get("status", STATUS_KEPT_UP)) <= STATUS_BELOW_GOAL:
-        tip += TIP_RUNOUT_FORMAT % int(ceilf(runout))
+        tip += TIP_OUT_TEXT if is_out(row) else TIP_RUNOUT_FORMAT % turns_phrase(int(ceilf(runout)))
     if int(row.get("status", STATUS_KEPT_UP)) == STATUS_SPARE:
-        tip += TIP_SPARE_FORMAT % int(row.get("give_routine", 0))
+        tip += TIP_SPARE_FORMAT % give_at(row, URGENCY_ROUTINE)
+    if is_helps_growth(row):
+        tip += TIP_LINE_JOIN + TIP_HELPS_GROWTH_FORMAT % int(ceilf(float(row.get("use", 0.0))))
     if float(row.get("people_without", 0.0)) >= 1.0:
         tip += TIP_PEOPLE_FORMAT % int(roundf(float(row.get("people_without", 0.0))))
+    if making_of(row) > 0:
+        tip += TIP_LINE_JOIN + TIP_MAKING_FORMAT % [maker_name, making_of(row)]
+    if ordered_of(row) > 0:
+        tip += TIP_LINE_JOIN + TIP_ORDERED_FORMAT % ordered_of(row)
+        if String(row.get(KEY_ORDERED_WAIT, "")) != "":
+            tip += TIP_ORDERED_WAIT_FORMAT % String(row[KEY_ORDERED_WAIT])
+    var committed := int(ceilf(float(row.get("committed", 0.0))))
+    if committed > 0:
+        tip += TIP_LINE_JOIN + TIP_COMMITTED_FORMAT % committed
+    if coming_of(row) > 0:
+        tip += TIP_LINE_JOIN + TIP_COMING_FORMAT % coming_of(row)
+    if leaving_of(row) > 0:
+        tip += TIP_LINE_JOIN + TIP_LEAVING_FORMAT % leaving_of(row)
     return tip
+
+## The moved slot's queued-move words: `1 coming` on a receiver (unless the status already says it), `1 leaving` on a giver, else `""`.
+## It outranks last turn's `+1` chip and the making count for that slot; both stay on the tooltip.
+static func queued_text(row: Dictionary) -> String:
+    if coming_of(row) > 0 and not is_covered(row):
+        return COMING_FORMAT % coming_of(row)
+    if leaving_of(row) > 0:
+        return LEAVING_FORMAT % leaving_of(row)
+    return ""
+
+## The trend arrow after the figure: `1` up (the forecast stands `TREND_MIN_UNITS` or more above the stock), `-1` down, `0` none.
+static func trend(row: Dictionary) -> int:
+    var change := float(row.get("forecast", 0.0)) - float(row.get("stock", 0.0))
+    if change >= TREND_MIN_UNITS:
+        return 1
+    if -change >= TREND_MIN_UNITS:
+        return -1
+    return 0
+
+## The hover over a leader row's goal handle.
+static func handle_tip(row: Dictionary, value: int, names: Dictionary = {}, count_names: Dictionary = {}) -> String:
+    var good := String(row.get("good", ""))
+    if is_turns_good(good):
+        return HANDLE_TURNS_TIP_FORMAT % [value, good_label(good, names)]
+    return HANDLE_UNITS_TIP_FORMAT % [value, count_label(good, value, names, count_names)]
+
+## The hover over a kit row's hands tick.
+static func hands_tip(row: Dictionary, names: Dictionary = {}, count_names: Dictionary = {}) -> String:
+    var hands := int(roundf(float(row.get("hands", 0.0))))
+    return HANDS_TIP_FORMAT % [hands, count_label(String(row.get("good", "")), hands, names, count_names)]
 
 ## The bar's full-width value on a row: fixed for a leader band's (so a drag does not rescale), flexible otherwise.
 static func bar_scale(row: Dictionary, leader: bool) -> float:
@@ -466,8 +801,15 @@ static func live_asks(band: Dictionary, turn: int) -> Array:
         return out
     for ask in asks as Array:
         var until := int((ask as Dictionary).get("snoozed_until", NOT_SNOOZED))
-        if until == NOT_SNOOZED or until <= turn:
-            out.append(ask)
+        if until != NOT_SNOOZED and until > turn:
+            continue
+        # What a queued move already brings is not asked for again: covered -> gone, partial -> the smaller count.
+        var left := maxi(int((ask as Dictionary).get("want", 0)) - coming_of(row_of(band, String((ask as Dictionary).get("good", "")))), 0)
+        if left <= 0:
+            continue
+        var netted: Dictionary = (ask as Dictionary).duplicate()
+        netted["want"] = left
+        out.append(netted)
     out.sort_custom(short_less)
     return out
 

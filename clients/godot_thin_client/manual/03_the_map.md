@@ -40,7 +40,7 @@ Click a tile to select what is on it. If more than one thing is there, click the
 
 **Trade shows with it.** If the selected band exchanges goods with the camps beside it, thin gold lines join it to each of them, and small dots in the colour of each good drift along them: toward the band for goods it is taking in, away for goods it is sending out. Any good can move, not only food, so a stone or bone shows as its own colour. Point at the Trade chip to fade everything else. A trade party sent out by the band is drawn as a dashed gold trail to where it is and on to its destination, with its cargo travelling along it, and its hands take a Trade slice of the ring on the band.
 
-A bar along the bottom of the map lists the band's kinds of work (and a Trade chip when it trades, naming the goods coming in and going out), each with its hands, how fully staffed it is and its income per turn. Point at one to light up just that kind on the map, click it to keep it lit, and hold the eye button to hide the overlay while you look at the ground.
+A bar along the bottom of the map lists the band's kinds of work (and a Trade chip when it trades, naming the goods coming in and going out), each with its hands, how fully staffed it is and its income per turn. The food chip shows what the stores gain or lose each turn after the band has eaten (*−0.72 food*, amber when it is falling); point at it for what the hands bring in and what the band eats. Point at one to light up just that kind on the map, click it to keep it lit, and hold the eye button to hide the overlay while you look at the ground.
 
 ## The tile panel
 

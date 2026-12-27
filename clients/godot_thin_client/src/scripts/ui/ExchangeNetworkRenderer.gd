@@ -18,7 +18,7 @@ extends RefCounted
 ##
 ## ⛔ **A LOCAL LINE HAS NO ARROWHEAD, AND MUST NOT GROW ONE.** The line is REACH — two camps that may
 ## deliver to each other — not a flow: goods move only by explicit deliveries (the Supply sheet, a chief's
-## asks, answer-for-me), none per link per turn is drawn here. Each camp's OWN net is exact, so direction
+## asks), none per link per turn is drawn here. Each camp's OWN net is exact, so direction
 ## lives on the node — the ring — and only a shipment, which names both ends, gets an arrow.
 ##
 ## **Player's own camps only for the network**, exactly as the retired chain was — the local network is

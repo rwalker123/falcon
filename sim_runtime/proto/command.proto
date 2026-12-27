@@ -482,12 +482,6 @@ message SupplyNotNowCommand {
   string good = 3;
 }
 
-// `supply_answer_for_me`: while on, the pass answers chiefs' open asks from the faction's leaderless bands.
-message SupplyAnswerForMeCommand {
-  uint32 faction_id = 1;
-  bool on = 2;
-}
-
 // `band_goal`: a leader band's goal for one good (turns for food and fodder, units otherwise).
 message BandGoalCommand {
   uint32 faction_id = 1;
@@ -2060,13 +2054,16 @@ message CommandEnvelope {
   //      clear used to be).
   //   37 `cultivate`, 38 `corral`, 40 `tame`, 41 `sow`, 64 `grade`, 65 `pave`, 72 `fell`, 73 `coppice`
   //   and 74 `quarry` - retired into `build_rung` (issue #175): the verbs are ladder config.
+  //   113 `supply_answer_for_me` - retired with the setting (#1079): whether a people's leaderless bands answer
+  //      a chief's ask is a fact of who drives the people (an AI people yes, a human people no), not a verb.
   //   59 `build_order` and 77 `build_priority` - retired with the build queue (docs/plan_labor_at_scale.md,
   //      "Builds join the site's crew"): builds run in parallel, so there is no order to set and a
   //      build ranks by its site's own `work_priority`.
-  reserved 2, 5, 6, 7, 8, 9, 10, 24, 30, 37, 38, 40, 41, 46, 52, 53, 59, 60, 63, 64, 65, 72, 73, 74, 77;
+  reserved 2, 5, 6, 7, 8, 9, 10, 24, 30, 37, 38, 40, 41, 46, 52, 53, 59, 60, 63, 64, 65, 72, 73, 74, 77, 113;
   reserved "cultivate", "corral", "tame", "sow", "grade", "pave", "fell", "coppice", "quarry";
   reserved "found_camp", "domesticate", "abandon_improvement", "build_kit", "upkeep_kit";
   reserved "set_bench", "clear_bench", "build_order", "build_priority";
+  reserved "supply_answer_for_me";
   reserved "heat", "axis_bias", "support_influencer", "suppress_influencer";
   reserved "support_channel", "spawn_influencer", "inject_corruption";
 
@@ -2212,7 +2209,7 @@ message CommandEnvelope {
     SupplyMoveCommand supply_move = 110;
     SupplyFillCommand supply_fill = 111;
     SupplyNotNowCommand supply_not_now = 112;
-    SupplyAnswerForMeCommand supply_answer_for_me = 113;
+    // 113 was `supply_answer_for_me`, RETIRED and RESERVED in the envelope's retired list above.
     BandGoalCommand band_goal = 114;
     // 110-114 are held by the logistics verbs, so the whole-kit count takes 115 (append-only).
     BenchKitCountCommand bench_kit_count = 115;

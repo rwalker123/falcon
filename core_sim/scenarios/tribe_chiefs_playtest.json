@@ -1,0 +1,445 @@
+{
+  "name": "tribe_chiefs_playtest",
+  "opening": false,
+  "note": "One people: a chief band `home` (Rushford, 60 people, (13, 11)) and two small leaderless bands, `east` (Millstone, (16, 11)) and `south` (Duskmere, (13, 14)), 25 people each, three tiles apart on the 12-belief gathering place, with NO tribe at load. `tribe_score_threshold` is lowered to 16 so the pairs fill and the three fold into one tribe on turn 5 (turns as the orb shows them; the world opens on turn 1). Each small band opens as a working economy (no idle hand, every row kitted, food income over its need): one held farm crewed by 5 hands and two Cultivates of 6 hands each (east on (18, 12) and (18, 14), south on (14, 14) and (12, 13)). Watch each small band's chief meter: 0 at load, 5 the turn the tribe forms (joining a tribe pays once ever: someone has to speak for the band in it), 8 when its first Cultivate finishes on turn 13 (a finished Cultivate pays 3), and 11 when the second finishes, which makes the band its chief: Millstone on turn 14 and Duskmere on turn 15. Leaving and rejoining the tribe does not pay the 5 again.",
+  "world": {
+    "preset": "earthlike",
+    "width": 80,
+    "height": 52,
+    "seed": 41733,
+    "profile": "late_forager_tribe",
+    "archetypes": {
+      "major": 0,
+      "minor": 0
+    }
+  },
+  "factions": [
+    {
+      "faction": 0,
+      "knowledge": [
+        "messengers",
+        "ritual",
+        "storage",
+        "knapping",
+        "woodcraft",
+        "bone_working",
+        "tanning",
+        "weaving",
+        "herd_lore",
+        "travois",
+        "cultivation",
+        "herding",
+        "seed_selection",
+        "worked_land",
+        "penning"
+      ],
+      "rungs": [
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              14,
+              10
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              12,
+              12
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              14,
+              12
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              17,
+              12
+            ]
+          }
+        },
+        {
+          "held": {
+            "rung": "plant:farm",
+            "at": [
+              13,
+              13
+            ]
+          }
+        },
+        {
+          "build_rung": {
+            "band": null,
+            "verb": "cultivate",
+            "target_x": 18,
+            "target_y": 12,
+            "herd_id": null,
+            "material": null,
+            "branch": null
+          }
+        },
+        {
+          "build_rung": {
+            "band": null,
+            "verb": "cultivate",
+            "target_x": 18,
+            "target_y": 14,
+            "herd_id": null,
+            "material": null,
+            "branch": null
+          }
+        },
+        {
+          "build_rung": {
+            "band": null,
+            "verb": "cultivate",
+            "target_x": 14,
+            "target_y": 14,
+            "herd_id": null,
+            "material": null,
+            "branch": null
+          }
+        },
+        {
+          "build_rung": {
+            "band": null,
+            "verb": "cultivate",
+            "target_x": 12,
+            "target_y": 13,
+            "herd_id": null,
+            "material": null,
+            "branch": null
+          }
+        }
+      ],
+      "bands": [
+        {
+          "id": "home",
+          "at": [
+            13,
+            11
+          ],
+          "size": 60,
+          "ages": {
+            "children": 0.2,
+            "working": 0.7,
+            "elders": 0.1
+          },
+          "founding_lines": 6,
+          "larder": [
+            {
+              "class": "dry",
+              "amount": 500.0
+            }
+          ],
+          "leader": true,
+          "stock": {
+            "kits": {
+              "gathering": 48,
+              "big_game": 6,
+              "sledding": 6,
+              "tillage": 30,
+              "hurdling": 4,
+              "woodcutting": 30,
+              "stonework": 30
+            },
+            "items": {
+              "loom": 1,
+              "tanning_frame": 1,
+              "bone_awl": 1,
+              "billet": 1,
+              "axe": 6,
+              "wedges": 6
+            },
+            "materials": {
+              "bone": 6,
+              "fibre": 80,
+              "hide": 40,
+              "wood": 30,
+              "stone": 15
+            }
+          }
+        },
+        {
+          "id": "east",
+          "at": [
+            16,
+            11
+          ],
+          "size": 25,
+          "ages": {
+            "children": 0.2,
+            "working": 0.7,
+            "elders": 0.1
+          },
+          "founding_lines": 4,
+          "larder": [
+            {
+              "class": "dry",
+              "amount": 300.0
+            }
+          ],
+          "stock": {
+            "kits": {
+              "gathering": 24,
+              "tillage": 20,
+              "big_game": 3,
+              "trapping": 3,
+              "sledding": 3,
+              "hurdling": 2
+            },
+            "items": {
+              "loom": 1,
+              "tanning_frame": 1,
+              "bone_awl": 1,
+              "billet": 1,
+              "axe": 2,
+              "wedges": 2
+            },
+            "materials": {
+              "bone": 2,
+              "fibre": 20,
+              "hide": 10,
+              "wood": 10,
+              "stone": 5
+            }
+          }
+        },
+        {
+          "id": "south",
+          "at": [
+            13,
+            14
+          ],
+          "size": 25,
+          "ages": {
+            "children": 0.2,
+            "working": 0.7,
+            "elders": 0.1
+          },
+          "founding_lines": 4,
+          "larder": [
+            {
+              "class": "dry",
+              "amount": 300.0
+            }
+          ],
+          "stock": {
+            "kits": {
+              "gathering": 24,
+              "tillage": 20,
+              "big_game": 3,
+              "trapping": 3,
+              "sledding": 3,
+              "hurdling": 2
+            },
+            "items": {
+              "loom": 1,
+              "tanning_frame": 1,
+              "bone_awl": 1,
+              "billet": 1,
+              "axe": 2,
+              "wedges": 2
+            },
+            "materials": {
+              "bone": 2,
+              "fibre": 20,
+              "hide": 10,
+              "wood": 10,
+              "stone": 5
+            }
+          }
+        }
+      ],
+      "labor": [
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "forage",
+            "workers": 14,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 14,
+            "target_y": 10
+          }
+        },
+        {
+          "band_order": {
+            "band": "home",
+            "kind": "food",
+            "action": "release"
+          }
+        },
+        {
+          "band_order": {
+            "band": "home",
+            "kind": "wood",
+            "action": "set",
+            "target": 5000,
+            "priority": "low"
+          }
+        },
+        {
+          "band_order": {
+            "band": "home",
+            "kind": "stone",
+            "action": "set",
+            "target": 5000,
+            "priority": "low"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "forage",
+            "workers": 14,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 12,
+            "target_y": 12
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "forage",
+            "workers": 14,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 14,
+            "target_y": 12
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "east",
+            "role": "forage",
+            "workers": 6,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 18,
+            "target_y": 12
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "east",
+            "role": "forage",
+            "workers": 6,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 18,
+            "target_y": 14
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "east",
+            "role": "forage",
+            "workers": 5,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 17,
+            "target_y": 12
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "south",
+            "role": "forage",
+            "workers": 6,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 14,
+            "target_y": 14
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "south",
+            "role": "forage",
+            "workers": 6,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 12,
+            "target_y": 13
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "south",
+            "role": "forage",
+            "workers": 5,
+            "take_species": [],
+            "move_with_herd": false,
+            "target_x": 13,
+            "target_y": 13
+          }
+        }
+      ],
+      "roads": [],
+      "pens": [],
+      "bench": []
+    }
+  ],
+  "tiles": [
+    {
+      "at": [
+        13,
+        11
+      ],
+      "belief": 12.0
+    }
+  ],
+  "herds": [
+    {
+      "id": "boar_a",
+      "species": "boar",
+      "at": [
+        11,
+        10
+      ],
+      "stock": 1.0,
+      "origin": "worldgen"
+    },
+    {
+      "id": "fowl_a",
+      "species": "fowl",
+      "at": [
+        16,
+        11
+      ],
+      "stock": 1.0,
+      "origin": "worldgen"
+    },
+    {
+      "id": "sheep_b",
+      "species": "wild_sheep",
+      "at": [
+        13,
+        15
+      ],
+      "stock": 1.0,
+      "origin": "worldgen"
+    }
+  ],
+  "rivals": [],
+  "config": {
+    "leadership": {
+      "tribe_score_threshold": 16.0
+    }
+  },
+  "deposits": []
+}

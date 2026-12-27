@@ -35,10 +35,12 @@ static func coming_up_tooltip(suggestion: Dictionary) -> String:
 ## **THE ONE CONSEQUENCE LINE**: a bench tool's saving first, a material's goods, a declared build's name,
 ## the work a turn, else who goes without. `offers` are the item's own (a material is told by its group).
 static func consequence(suggestion: Dictionary, offers: Array, book: ProductionBook,
-		herd_label_for_id: Callable) -> String:
+		herd_label_for_id: Callable, band_name_for_id: Callable = Callable()) -> String:
 	var bench := bench_source(suggestion)
 	if not bench.is_empty():
 		return _bench_reason(suggestion, bench, book)
+	if only_asked(suggestion):
+		return _asked_consequence(suggestion, band_name_for_id)
 	if is_material(offers):
 		return _material_consequence(suggestion, offers, herd_label_for_id)
 	var queued := first_build_source(suggestion)
@@ -54,6 +56,43 @@ static func consequence(suggestion: Dictionary, offers: Array, book: ProductionB
 	return HudCraftingVocab.SUGGESTION_WITHOUT_FORMAT % [
 		ProductionWidgets.amount_text(float(suggestion.get(HudCraftingVocab.SUGGESTION_WORKERS_WITHOUT_KEY, 0.0))),
 		_crew_noun(suggestion)]
+
+## **EVERY SOURCE IS A NEIGHBOUR'S REQUEST** (#1079): the shortage is another band's, not a crew or a tile of this one.
+static func only_asked(suggestion: Dictionary) -> bool:
+	var sources: Array = suggestion.get(HudCraftingVocab.SUGGESTION_SOURCES_KEY, [])
+	if sources.is_empty():
+		return false
+	for source in sources:
+		if not (source is Dictionary) or not is_asked(source):
+			return false
+	return true
+
+static func is_asked(source: Dictionary) -> bool:
+	return String(source.get(HudCraftingVocab.SOURCE_KIND_KEY, "")) == HudCraftingVocab.SOURCE_KIND_ASKED
+
+static func _asker_name(source: Dictionary, band_name_for_id: Callable) -> String:
+	if not band_name_for_id.is_valid():
+		return HudFormat.ANOTHER_BAND_NAME
+	return String(band_name_for_id.call(int(source.get(HudCraftingVocab.SOURCE_ASKED_BAND_KEY, 0))))
+
+## `Ashfell needs 3`; with several askers `Ashfell and 1 more need 5` (the first asker named, the units summed and rounded up).
+static func _asked_consequence(suggestion: Dictionary, band_name_for_id: Callable) -> String:
+	var sources: Array = suggestion.get(HudCraftingVocab.SUGGESTION_SOURCES_KEY, [])
+	var missing := 0.0
+	for source in sources:
+		missing += float((source as Dictionary).get(HudCraftingVocab.SOURCE_MISSING_UNITS_KEY, 0.0))
+	var first := _asker_name(sources[0] as Dictionary, band_name_for_id)
+	if sources.size() == 1:
+		return HudCraftingVocab.SUGGESTION_ASKED_ONE_FORMAT % [first, ceili(missing)]
+	return HudCraftingVocab.SUGGESTION_ASKED_MANY_FORMAT % [first, sources.size() - 1, ceili(missing)]
+
+## `Ashfell: 3 needed, 6 people going without` - the people read as `1 person` at one.
+static func _asked_line(source: Dictionary, band_name_for_id: Callable) -> String:
+	var without := float(source.get(HudCraftingVocab.SOURCE_WORKERS_WITHOUT_KEY, 0.0))
+	var people := HudCraftingVocab.SUGGESTION_ASKED_PERSON if is_equal_approx(without, 1.0) \
+		else HudCraftingVocab.SUGGESTION_ASKED_PEOPLE_FORMAT % ProductionWidgets.amount_text(without)
+	return HudCraftingVocab.SUGGESTION_ASKED_SOURCE_FORMAT % [_asker_name(source, band_name_for_id),
+		ProductionWidgets.amount_text(float(source.get(HudCraftingVocab.SOURCE_MISSING_UNITS_KEY, 0.0))), people]
 
 ## Is this item a material the bench makes (a `stock` recipe), not a piece of equipment?
 static func is_material(offers: Array) -> bool:
@@ -121,7 +160,8 @@ static func _build_label(source: Dictionary, herd_label_for_id: Callable) -> Str
 		int(source.get(HudCraftingVocab.SOURCE_TARGET_Y_KEY, -1)), "")
 
 ## The crew noun for `N … without`: the job's own word where EVERY source shares one job that has one, else
-## `workers` — a suggestion drawn from hunters and builders at once is about workers.
+## `workers` — a suggestion drawn from hunters and builders at once is about workers. A neighbour's request
+## (kind `asked`, no job) is no crew, so it makes a mixed suggestion read `workers` too.
 static func _crew_noun(suggestion: Dictionary) -> String:
 	var noun := ""
 	for source_variant in suggestion.get(HudCraftingVocab.SUGGESTION_SOURCES_KEY, []):
@@ -142,7 +182,8 @@ static func job_crew_noun(job: String) -> String:
 	return ""
 
 ## **THE SOURCES, ONE LINE EACH, ON THE ROW'S HOVER.**
-static func tooltip(suggestion: Dictionary, material: bool, book: ProductionBook) -> String:
+static func tooltip(suggestion: Dictionary, material: bool, book: ProductionBook,
+		band_name_for_id: Callable = Callable()) -> String:
 	var lines: Array[String] = []
 	for source_variant in suggestion.get(HudCraftingVocab.SUGGESTION_SOURCES_KEY, []):
 		if not (source_variant is Dictionary):
@@ -150,6 +191,8 @@ static func tooltip(suggestion: Dictionary, material: bool, book: ProductionBook
 		if String((source_variant as Dictionary).get(HudCraftingVocab.SOURCE_KIND_KEY, "")) \
 				== HudCraftingVocab.SOURCE_KIND_BENCH:
 			lines.append(_bench_reason(suggestion, source_variant, book))
+		elif is_asked(source_variant):
+			lines.append(_asked_line(source_variant, band_name_for_id))
 		else:
 			lines.append(_source_line(source_variant, material))
 	return HudCraftingVocab.SUGGESTION_TOOLTIP_SEPARATOR.join(lines)

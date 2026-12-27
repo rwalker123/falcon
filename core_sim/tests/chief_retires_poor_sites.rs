@@ -109,7 +109,9 @@ fn set_working(app: &mut App, entity: Entity, hands: f32) {
     cohort.working = core_sim::scalar_from_f32(hands);
 }
 
-/// The hands a band's committed rows and bench take at their steady crews: its pool when spent.
+/// The hands a band's committed rows and bench take at their steady crews: its pool when spent. **The crew at a
+/// spare-only bench order (a neighbour's gear, spare kit to the goal) is not committed**: it is dealt from the
+/// hands nothing else wants, so it is free for a build and `claimed_total` leaves it out.
 fn spent_pool(app: &mut App, entity: Entity) -> u32 {
     set_working(app, entity, HANDS_TO_READ_THE_POOL);
     core_sim::yield_seed::restaff_and_reseed(&mut app.world, entity);
@@ -120,7 +122,7 @@ fn spent_pool(app: &mut App, entity: Entity) -> u32 {
         .iter()
         .map(|row| row.staffing.total())
         .sum::<u32>()
-        + bench.map_or(0, core_sim::BandBench::crew_total)
+        + bench.map_or(0, core_sim::BandBench::claimed_total)
 }
 
 /// The wild town run until its bands' stores and yields settle, with `band` holding its spent pool plus

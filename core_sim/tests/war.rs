@@ -50,6 +50,9 @@ const CLUBS: u32 = 12;
 const CLUB: &str = "spears";
 /// A bound on the turns any walk below may take.
 const MAX_TURNS: u32 = 60;
+/// The turns the camp-battle guard test runs: past the first turns, where the chief's gear orders once
+/// over-committed the band and the settle trim cut the guard (turn 10 of this rig).
+const SIEGE_TURNS: u32 = 20;
 
 struct Rig {
     app: App,
@@ -1381,19 +1384,21 @@ fn a_camp_battle_at_home_leaves_the_guards_row_at_its_want() {
     .expect("the rival marches on the player's camp");
     let pool_before = working(&rig.app, rig.home);
     let mut fought = false;
-    for _ in 0..MAX_TURNS {
+    let mut cost_someone = false;
+    for _ in 0..SIEGE_TURNS {
         run_turn(&mut rig.app);
         fought |= !rig.app.world.resource::<Battles>().by_id.is_empty();
+        cost_someone |= fought && working(&rig.app, rig.home) < pool_before;
         assert_eq!(
             warrior_row(&rig.app, rig.home),
             DRAFTED,
             "the guard's row stays at its want after every turn of the siege"
         );
-        if fought && working(&rig.app, rig.home) < pool_before {
-            return;
-        }
     }
-    panic!("liveness: the battle never cost the camp anyone");
+    assert!(
+        cost_someone,
+        "liveness: the battle never cost the camp anyone"
+    );
 }
 
 #[test]

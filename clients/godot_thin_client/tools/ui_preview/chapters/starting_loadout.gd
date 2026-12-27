@@ -2463,8 +2463,26 @@ func _want_line(kit_id: String) -> Label:
 func _outfit_button() -> Button:
 	return Q.find_meta_node(_panel(), HudLoadoutVocab.OUTFIT_BUTTON_META) as Button
 
-func _outfit_short_line() -> Label:
-	return Q.find_meta_node(_panel(), HudLoadoutVocab.OUTFIT_SHORT_META) as Label
+## The words the retired amber note was built from (#1079): none of them may read on the kits column now.
+const RETIRED_NOTE_FRAGMENTS: Array[String] = ["High-priority work is outfitted first", "has no more to give",
+	"The carry is full", "Nothing more fits"]
+
+## Is any of the retired amber note's sentences on the card?
+func _outfit_note_shown() -> bool:
+	for fragment in RETIRED_NOTE_FRAGMENTS:
+		if Q.has_label_containing(_panel(), fragment):
+			return true
+	return false
+
+## The kit list's top edge (the first kit row's top), so a check can tell whether it moved.
+func _kits_top(kit_id: String) -> float:
+	var row := _row_node(HudLoadoutVocab.KIT_ROW_META, kit_id)
+	return row.global_position.y if row != null else -1.0
+
+## The first kit row's top edge below the take's key (the control above the list on a take), so two different bands compare.
+func _kits_top_below_key(kit_id: String) -> float:
+	var legend := Q.find_meta_node(_panel(), HudLoadoutVocab.TAKE_LEGEND_META) as Control
+	return _kits_top(kit_id) - (legend.global_position.y if legend != null else 0.0)
 
 func _show_wants(wants: Array) -> void:
 	h._hud.update_band_alerts([_wants_band(wants)])
@@ -2573,12 +2591,9 @@ func _take_bars() -> void:
 	h._assert_hud("loadout/bars — …and its tooltip names the home band's supply (`%s`)"
 			% (plus.tooltip_text if plus != null else ""),
 		plus != null and plus.tooltip_text == "%s has no more Baskets." % parent)
-	var note := _outfit_short_line()
-	h._assert_hud("loadout/bars — the note says the home band has no more to give (`%s`)"
-			% (note.text if note != null else ""),
-		note != null and note.text == "%s has no more to give." % parent)
-	h._assert_hud("loadout/bars — …and never the carry sentence beside a half-empty pack",
-		not Q.has_label_containing(_panel(), "The carry is full"))
+	h._assert_hud("loadout/bars — no amber line above the kits: the shut `+` says it alone",
+		not _outfit_note_shown())
+	var top_supply_bound := _kits_top_below_key(KIT_GATHERING)
 	h._assert_hud("loadout/bars — the `work wants 5` pill reads in warning ink",
 		_want_line(KIT_GATHERING) != null
 			and _want_line(KIT_GATHERING).text == "work wants %d" % BARS_WANT_GATHERING
@@ -2644,10 +2659,9 @@ func _take_bars() -> void:
 	h._assert_hud("loadout/bars — a spent pack shuts the `+` and says `%s` (`%s`)"
 			% [HudLoadoutVocab.ADD_TIP_CARRY_FULL, plus.tooltip_text if plus != null else ""],
 		plus != null and plus.disabled and plus.tooltip_text == "No carry left.")
-	note = _outfit_short_line()
-	h._assert_hud("loadout/bars — …and the note is the carry sentence, not the home band's",
-		note != null and note.text == "The carry is full. High-priority work is outfitted first."
-			and not Q.has_label_containing(_panel(), "has no more to give"))
+	h._assert_hud("loadout/bars — …and no amber line, and the kit list sits where it did (%.1f vs %.1f)"
+			% [_kits_top_below_key(KIT_GATHERING), top_supply_bound],
+		not _outfit_note_shown() and is_equal_approx(_kits_top_below_key(KIT_GATHERING), top_supply_bound))
 	await h._save("starting_loadout_take_carry_full")
 
 	# Room left but under one unit: the `+` and the note say so, not "full".
@@ -2657,10 +2671,8 @@ func _take_bars() -> void:
 			% [HudLoadoutVocab.ADD_TIP_CARRY_SHORT, plus.tooltip_text if plus != null else ""],
 		plus != null and plus.disabled
 			and plus.tooltip_text == "Not enough carry for one more.")
-	note = _outfit_short_line()
-	h._assert_hud("loadout/bars — …and the note is the short-carry sentence",
-		note != null
-			and note.text == "Not enough carry for one more. High-priority work is outfitted first.")
+	h._assert_hud("loadout/bars — …and still no amber line",
+		not _outfit_note_shown() and is_equal_approx(_kits_top_below_key(KIT_GATHERING), top_supply_bound))
 	await h._save("starting_loadout_take_carry_short")
 
 	# A grant draws none of it.
@@ -2793,7 +2805,7 @@ func _outfit_for_my_work() -> void:
 	h._assert_hud("loadout/wants — the button is up and enabled while picks differ from the wants",
 		button != null and not button.disabled and button.text == HudLoadoutVocab.OUTFIT_LABEL)
 	h._assert_hud("loadout/wants — no amber 'does not fit' line while everything fits",
-		_outfit_short_line() == null)
+		not _outfit_note_shown())
 	await _assert_no_dead_space("wants")
 	await h._save("starting_loadout_wants")
 
@@ -2837,21 +2849,21 @@ func _outfit_for_my_work() -> void:
 	]
 	await _show_wants(over)
 	h._assert_hud("loadout/wants — no note while every wanted kit can still add",
-		_outfit_short_line() == null)
+		not _outfit_note_shown())
+	var top_can_add := _kits_top(KIT_STALKING)
 	_outfit_button().pressed.emit()
 	await h._settle()
-	# ⛔ **THE NOTE IS ABOUT A SHUT `+`, NOT A PLAN** — it appears once a wanted kit is under its want
-	# and cannot add, and on a grant that can only be the allowance (worded as room, never as carry, #1074).
-	h._assert_hud("loadout/wants — a wanted kit stuck under its want raises the start note, in amber",
-		_outfit_short_line() != null
-			and _outfit_short_line().text == HudLoadoutVocab.NOTE_START_FULL
-			and _outfit_short_line().get_theme_color("font_color") == HudStyle.WARN)
-	# A literal, so the wording cannot move with the const it tests: a start window never says carry.
-	h._assert_hud("loadout/wants — …and it reads as room, never as carry (`%s`)"
-			% (_outfit_short_line().text if _outfit_short_line() != null else ""),
-		_outfit_short_line() != null
-			and _outfit_short_line().text == "Nothing more fits. High-priority work is outfitted first."
-			and not _outfit_short_line().text.contains("carry"))
+	# ⛔ **A SHUT `+` SAYS WHY ON ITSELF, AND NOTHING ELSE DOES** (#1079) — a wanted kit stuck under its want draws no
+	# amber line, and the kit list's top edge does not move when a kit goes from "can add one" to "cannot".
+	h._assert_hud("loadout/wants — a wanted kit stuck under its want raises no amber line",
+		not _outfit_note_shown())
+	h._assert_hud("loadout/wants — …and the kit list's top edge stays put (%.1f vs %.1f)"
+			% [_kits_top(KIT_STALKING), top_can_add],
+		is_equal_approx(_kits_top(KIT_STALKING), top_can_add))
+	var shut := _plus_button(HudLoadoutVocab.KIT_ROW_META, "trapping")
+	h._assert_hud("loadout/wants — …the shut `+` holds the reason, as room, never as carry (`%s`)"
+			% (shut.tooltip_text if shut != null else ""),
+		shut != null and shut.disabled and shut.tooltip_text == "Nothing more fits.")
 	order = _orders.back()
 	h._assert_hud("loadout/wants — the fill runs in priority order and the last kit gets what fits (%s)"
 			% str(_order_rows(order, "kits", "count")),
@@ -2870,7 +2882,7 @@ func _outfit_for_my_work() -> void:
 	h._assert_hud("loadout/wants — …and the button is disabled with its reason",
 		_outfit_button() != null and _outfit_button().disabled
 			and _outfit_button().tooltip_text == HudLoadoutVocab.OUTFIT_TOOLTIP_NO_WANTS)
-	h._assert_hud("loadout/wants — …and no amber line", _outfit_short_line() == null)
+	h._assert_hud("loadout/wants — …and no amber line", not _outfit_note_shown())
 	await h._save("starting_loadout_wants_empty")
 
 	# A TAKE: the same fill, held to the home band's supply as a manual press is.
@@ -2883,10 +2895,11 @@ func _outfit_for_my_work() -> void:
 	h._assert_hud("loadout/wants — on a take the card is the take", _controller().is_take())
 	_outfit_button().pressed.emit()
 	await h._settle()
-	h._assert_hud("loadout/wants — a take's fill stops on the home band's supply, and says so (`%s`)"
-			% (_outfit_short_line().text if _outfit_short_line() != null else ""),
-		_outfit_short_line() != null and _outfit_short_line().text
-			== HudLoadoutVocab.NOTE_PARENT_OUT_FORMAT % _band_name(HOME_BAND_ENTITY))
+	var stopped := _plus_button(HudLoadoutVocab.KIT_ROW_META, KIT_STALKING)
+	h._assert_hud("loadout/wants — a take's fill stops on the home band's supply, and the `+` says so (`%s`)"
+			% (stopped.tooltip_text if stopped != null else ""),
+		not _outfit_note_shown() and stopped != null and stopped.disabled
+			and stopped.tooltip_text.begins_with("%s has no more" % _band_name(HOME_BAND_ENTITY)))
 	var take_count := int(_order_rows(_orders.back(), "kits", "count").get(KIT_STALKING, 0))
 	h._assert_hud("loadout/wants — a take's fill is held to the supply (%d, spears %d, sleds %d)"
 			% [take_count, TAKE_SPEARS, TAKE_SLED],

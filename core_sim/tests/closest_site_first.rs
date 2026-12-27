@@ -50,6 +50,7 @@ fn site(distance: u32) -> StaffRowInput<'static> {
         distance,
         is_build: false,
         is_bench: false,
+        spare_hands_only: false,
         kitless: false,
         tile: None,
         whole_hands: false,
@@ -113,6 +114,32 @@ fn the_farthest_site_gets_nothing_when_the_hands_run_out() {
 fn a_bench_order_at_camp_is_crewed_in_full_before_any_work_site() {
     let rows = [site(1), bench_order(BENCH_CAP)];
     assert_eq!(deal(&rows, BENCH_CAP + 2), vec![2, BENCH_CAP]);
+}
+
+/// **A SPARE-ONLY BENCH ORDER IS DEALT LAST** (#1079): at camp and Low it would be dealt ahead of the band's other
+/// Low sites; as a neighbour's or spare order it takes only the hands every site left.
+#[test]
+fn a_spare_only_bench_order_is_dealt_after_every_site() {
+    let low = |row: StaffRowInput<'static>| StaffRowInput {
+        priority: SourcePriority::Low,
+        ..row
+    };
+    let order = |spare| StaffRowInput {
+        spare_hands_only: spare,
+        ..low(bench_order(BENCH_CAP))
+    };
+    let rows = |spare| [low(site(1)), order(spare)];
+    assert_eq!(
+        deal(&rows(false), STEADY_CREW),
+        vec![0, BENCH_CAP.min(STEADY_CREW)],
+        "liveness: an ordinary Low order takes the camp hands first"
+    );
+    assert_eq!(deal(&rows(true), STEADY_CREW), vec![STEADY_CREW, 0]);
+    assert_eq!(
+        deal(&rows(true), STEADY_CREW + 2),
+        vec![STEADY_CREW, 2],
+        "it works with the hands left over"
+    );
 }
 
 #[test]
@@ -266,6 +293,109 @@ fn a_far_food_sites_basket_crafters_are_dealt_in_its_slot_after_a_nearer_sites_c
         deal_with_shelf(&rows, 2 * STEADY_CREW + kit_crafters, STEADY_CREW, false),
         vec![STEADY_CREW, STEADY_CREW, kit_crafters]
     );
+}
+
+const SPEAR: &str = "spear";
+/// The crafters one missing spear takes.
+const CRAFTERS_PER_SPEAR: u32 = 2;
+/// The spears on the shelf, and the hunters of a far party that stand armed with them.
+const ARMED_PARTY: u32 = 9;
+/// The steady crew the raised goal asks of the far hunt.
+const RAISED_HOLD_CREW: u32 = 14;
+/// The nearer sites' hands, and the gear orders' crew cap, as in the playtest band.
+const NEAR_CREWS: u32 = 11;
+const GEAR_CAP: u32 = 11;
+/// The hands the band has left for the hunt and the gear once the nearer sites are crewed.
+const HANDS_PAST_THE_NEAR_SITES: u32 = 13;
+
+/// A far hunt that no bare hand can work, whose steady crew wants a spear a head.
+fn spear_hunt(distance: u32, hold_crew: u32) -> StaffRowInput<'static> {
+    StaffRowInput {
+        food_site: true,
+        bare_can_work: false,
+        kit_wants: vec![(Arc::from(SPEAR), 1)],
+        kit_items: vec![(Arc::from(SPEAR), 1)],
+        hold_take: hold_crew as f32,
+        useful_take: hold_crew as f32,
+        ..site(distance)
+    }
+}
+
+/// The bench order making spears, crewed `CRAFTERS_PER_SPEAR` a missing one, up to `GEAR_CAP`.
+fn spear_order() -> StaffRowInput<'static> {
+    StaffRowInput {
+        gear_makes: vec![Arc::from(SPEAR)],
+        crafters_per_item: CRAFTERS_PER_SPEAR,
+        ..bench_order(GEAR_CAP)
+    }
+}
+
+/// The band's rows: a near site crewed with `NEAR_CREWS`, the far hunt at the raised hold crew, the spear order.
+fn far_hunt_rows() -> [StaffRowInput<'static>; 3] {
+    let near = StaffRowInput {
+        food_site: true,
+        hold_take: NEAR_CREWS as f32,
+        useful_take: NEAR_CREWS as f32,
+        ..site(2)
+    };
+    [near, spear_hunt(3, RAISED_HOLD_CREW), spear_order()]
+}
+
+fn deal_spears(rows: &[StaffRowInput<'_>], pool: u32) -> Vec<u32> {
+    let mut shelf: BTreeMap<Arc<str>, u32> = BTreeMap::new();
+    shelf.insert(Arc::from(SPEAR), ARMED_PARTY);
+    staff_band_short_of_food(rows, pool, &mut shelf, true)
+        .iter()
+        .map(|crew| crew.total())
+        .collect()
+}
+
+/// **A SITE'S GEAR CRAFTERS COME OFF ITS BARE HEADS, NEVER OFF A HEAD THE SHELF ARMS**: a far hunt that
+/// stands armed with nine spears has its steady crew raised to fourteen. The five heads it lacks spears for
+/// cannot work bare, so they are the crafters' (ten, two a spear); but the nine armed hunters keep their
+/// places, and the bench gets what the pool has left past them. No hand is committed twice.
+#[test]
+fn a_far_hunts_gear_crafters_never_displace_the_hunters_the_shelf_arms() {
+    let rows = far_hunt_rows();
+    let pool = NEAR_CREWS + HANDS_PAST_THE_NEAR_SITES;
+    let crews = deal_spears(&rows, pool);
+    assert_eq!(
+        crews,
+        vec![
+            NEAR_CREWS,
+            ARMED_PARTY,
+            HANDS_PAST_THE_NEAR_SITES - ARMED_PARTY
+        ],
+        "the near crew, the nine armed hunters, and the crafters the rest allows"
+    );
+    assert!(crews.iter().sum::<u32>() <= pool, "no hand is dealt twice");
+}
+
+/// The same band with hands to spare deals as it always did: the crafters of the missing spears (two a spear,
+/// the order's cap), then every hunter the shelf arms.
+#[test]
+fn an_ample_pool_deals_the_gear_slot_whole_as_before() {
+    let rows = far_hunt_rows();
+    let missing = RAISED_HOLD_CREW - ARMED_PARTY;
+    let pool = NEAR_CREWS + ARMED_PARTY + GEAR_CAP + 5;
+    assert_eq!(
+        deal_spears(&rows, pool),
+        vec![NEAR_CREWS, ARMED_PARTY, GEAR_CAP],
+        "ample hands: the {missing} missing spears' crafters up to the cap, and the armed party whole"
+    );
+}
+
+/// A hunt with no spears at all arms nobody: nothing is held back and its hands craft them (the slot as before).
+#[test]
+fn a_hunt_the_shelf_arms_for_nobody_holds_nothing_back() {
+    let rows = far_hunt_rows();
+    let mut shelf: BTreeMap<Arc<str>, u32> = BTreeMap::new();
+    shelf.insert(Arc::from(SPEAR), 0);
+    let crews: Vec<u32> = staff_band_short_of_food(&rows, NEAR_CREWS + GEAR_CAP, &mut shelf, true)
+        .iter()
+        .map(|crew| crew.total())
+        .collect();
+    assert_eq!(crews, vec![NEAR_CREWS, 0, GEAR_CAP]);
 }
 
 #[test]
@@ -429,5 +559,220 @@ fn in_the_town_no_site_has_hands_while_a_closer_one_is_short() {
     assert!(
         garden_worked_by_turn,
         "Duskmere works the river garden one hex out by turn {GARDEN_BY_TURN}"
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The command path: a raised food goal never cuts the armed party that already hunts
+// ---------------------------------------------------------------------------------------------
+
+const GOAL_BEFORE: u32 = 20;
+const GOAL_RAISED: u32 = 26;
+/// The working-age hands the chief's band starts with: more than any crew, so the party grows to its steady size.
+const MANY_HANDS: f32 = 40.0;
+/// Turns the far party takes to stand and settle at its steady crew.
+const TURNS_TO_STAND: usize = 3;
+/// Hands left past the party when the band is cut to size: enough for a few crafters, not for the gear order's cap.
+const HANDS_PAST_THE_PARTY: u32 = 3;
+/// The herd the party hunts, the species the playtest band's hunters were sent after.
+const FAR_HERD_SPECIES: &str = "Steppe Runners";
+/// The band's per-turn need, and the turns of food its larder holds when the goal is raised.
+const NEED: f32 = 6.5;
+const TURNS_OF_FOOD: f32 = 14.0;
+
+/// A led band hunting one far herd of `FAR_HERD_SPECIES` past the apron: the chief's food order at
+/// [`GOAL_BEFORE`], the party standing, the band holding a spear and a sled for every hunter, and the working
+/// hands cut to the party and [`HANDS_PAST_THE_PARTY`] more. Returns the world, the band and the party's size.
+fn band_with_a_standing_far_party() -> (bevy::prelude::App, bevy::prelude::Entity, u32) {
+    use bevy::prelude::{Entity, With};
+    use core_sim::{
+        scalar_from_f32, BandEquipment, BandLeader, BandLeadership, BandOrder, ForageRegistry,
+        HerdRegistry, LaborAllocation, LaborConfigHandle, LeaderKind, OrderOwner, PopulationCohort,
+        ResidentBand, SimulationConfig, SupplyNetworkConfigHandle, Tile, TileRegistry,
+    };
+    let mut app = build_test_app();
+    app.update();
+    app.world.resource_mut::<SimulationConfig>().fog_enabled = false;
+    {
+        let mut handle = app.world.resource_mut::<LaborConfigHandle>();
+        let mut config = (*handle.0).clone();
+        config.band_orders.ordered_kinds = vec!["food".to_string()];
+        handle.0 = Arc::new(config);
+    }
+    {
+        // The chief only lists a source inside the band's local range.
+        let mut handle = app.world.resource_mut::<SupplyNetworkConfigHandle>();
+        let mut config = (*handle.0).clone();
+        config.reach_tiles = config.reach_tiles.max(WIDE_LOCAL_RANGE);
+        config.reach_tiles_with_messengers =
+            config.reach_tiles_with_messengers.max(WIDE_LOCAL_RANGE);
+        config.reach_tiles_in_tribe = config.reach_tiles_in_tribe.max(WIDE_LOCAL_RANGE);
+        handle.0 = Arc::new(config);
+    }
+    let band = {
+        let mut query = app.world.query_filtered::<Entity, With<ResidentBand>>();
+        query.iter(&app.world).next().expect("a resident band")
+    };
+    app.world.entity_mut(band).insert(BandLeadership {
+        leader: Some(BandLeader {
+            name: "Ash".to_string(),
+            kind: LeaderKind::Chief,
+            since_turn: 0,
+        }),
+        ..Default::default()
+    });
+    app.world.resource_mut::<ForageRegistry>().patches.clear();
+    // One far herd, one hex past the apron (a walk the flesh survives), full of animals.
+    let (camp, width, height, wrap) = {
+        let cohort = app.world.get::<PopulationCohort>(band).unwrap();
+        let camp = app.world.get::<Tile>(cohort.current_tile).unwrap().position;
+        let registry = app.world.resource::<TileRegistry>();
+        (
+            camp,
+            registry.width,
+            registry.height,
+            app.world
+                .resource::<SimulationConfig>()
+                .map_topology
+                .wrap_horizontal,
+        )
+    };
+    let apron = app
+        .world
+        .resource::<LaborConfigHandle>()
+        .get()
+        .band_work_range;
+    let far = (0..height)
+        .flat_map(|y| (0..width).map(move |x| bevy::math::UVec2::new(x, y)))
+        .find(|tile| hex_distance_wrapped(camp, *tile, width, wrap) == apron + 1)
+        .expect("a tile one hex past the apron");
+    {
+        let mut herds = app.world.resource_mut::<HerdRegistry>();
+        let mut herd = herds
+            .herds
+            .iter()
+            .find(|herd| herd.species == FAR_HERD_SPECIES)
+            .expect("the world carries the species")
+            .clone();
+        herd.current_pos = far;
+        herd.biomass = herd.carrying_capacity;
+        herds.herds = vec![herd];
+    }
+    app.world
+        .get_mut::<LaborAllocation>(band)
+        .unwrap()
+        .orders
+        .insert(
+            "food".to_string(),
+            BandOrder {
+                target: GOAL_BEFORE,
+                priority: SourcePriority::Normal,
+                owner: OrderOwner::Chief,
+            },
+        );
+    {
+        let mut cohort = app.world.get_mut::<PopulationCohort>(band).unwrap();
+        cohort.working = scalar_from_f32(MANY_HANDS);
+        cohort.last_food_need = NEED;
+        cohort
+            .stores
+            .reset_food("fresh_plant", scalar_from_f32(NEED * TURNS_OF_FOOD));
+    }
+    let mut stocked = BandEquipment::default();
+    stocked.stock("spears", MANY_HANDS as u32, "plain", None);
+    stocked.stock("sled", MANY_HANDS as u32, "plain", None);
+    *app.world.get_mut::<BandEquipment>(band).unwrap() = stocked;
+    core_sim::staffing::restaff_band(&mut app.world, band);
+    for _ in 0..TURNS_TO_STAND {
+        run_turn(&mut app);
+    }
+    let party = hunt_row(&app, band).2;
+    // The band holds exactly the gear for the party and has hands for it and a few more.
+    let mut stocked = BandEquipment::default();
+    stocked.stock("spears", party, "plain", None);
+    stocked.stock("sled", party, "plain", None);
+    *app.world.get_mut::<BandEquipment>(band).unwrap() = stocked;
+    app.world.get_mut::<PopulationCohort>(band).unwrap().working =
+        scalar_from_f32((party + HANDS_PAST_THE_PARTY) as f32);
+    (app, band, party)
+}
+
+/// How far out the chief may list a source in these worlds.
+const WIDE_LOCAL_RANGE: u32 = 12;
+
+/// The hunt row: `(workers, hold crew, party hands, food income last turn)`.
+fn hunt_row(app: &bevy::prelude::App, band: bevy::prelude::Entity) -> (u32, u32, u32, f32) {
+    let allocation = app.world.get::<core_sim::LaborAllocation>(band).unwrap();
+    let (index, row) = allocation
+        .assignments
+        .iter()
+        .enumerate()
+        .find(|(_, row)| matches!(row.target, core_sim::LaborTarget::Hunt { .. }))
+        .expect("the band hunts the far herd");
+    (
+        row.workers,
+        row.staffing.hold_crew,
+        row.party.as_ref().map_or(0, |party| party.workers),
+        allocation.last_yields.get(index).map_or(0.0, |y| y.actual),
+    )
+}
+
+fn walking_home(app: &bevy::prelude::App, band: bevy::prelude::Entity) -> u32 {
+    app.world
+        .get::<core_sim::LaborAllocation>(band)
+        .unwrap()
+        .walking_home()
+}
+
+/// **A RAISED FOOD GOAL NEVER CUTS THE ARMED PARTY THAT HUNTS**: the goal asks a bigger steady crew of the far
+/// hunt, which lacks spears for the extra heads, so the chief's gear order grows. Its crafters come off the
+/// heads the party's own spears do not arm - the armed hunters stay, nobody walks home, no hand is committed
+/// twice, and the next turn's food from the hunt is not less than it would have been without the command.
+#[test]
+fn raising_the_food_goal_leaves_the_armed_far_party_hunting_and_the_food_coming() {
+    let (mut control, band, party) = band_with_a_standing_far_party();
+    let (mut raised, _, _) = band_with_a_standing_far_party();
+    assert!(party > 0, "**LIVENESS**: a far party stands");
+    let before_walkers = walking_home(&raised, band);
+
+    core_sim::logistics_commands::apply_band_goal(
+        &mut raised.world,
+        FactionId(0),
+        BandId(1),
+        "provisions",
+        GOAL_RAISED,
+    )
+    .expect("the goal is accepted");
+
+    let (workers, hold, _, _) = hunt_row(&raised, band);
+    assert!(
+        hold > party,
+        "**LIVENESS**: the raised goal asks a bigger steady crew ({hold}) than the {party} the spears arm"
+    );
+    assert!(
+        workers >= party,
+        "the {party} armed hunters stay on the herd: {workers} do"
+    );
+    assert_eq!(
+        walking_home(&raised, band),
+        before_walkers,
+        "nobody is sent home by the command"
+    );
+    let allocation = raised.world.get::<core_sim::LaborAllocation>(band).unwrap();
+    let people = party + HANDS_PAST_THE_PARTY;
+    assert!(
+        allocation.assigned_total() + walking_home(&raised, band) <= people,
+        "no hand is committed twice: {} at work + {} walking for {people} people",
+        allocation.assigned_total(),
+        walking_home(&raised, band)
+    );
+
+    run_turn(&mut raised);
+    run_turn(&mut control);
+    let (_, _, _, income_raised) = hunt_row(&raised, band);
+    let (_, _, _, income_control) = hunt_row(&control, band);
+    assert!(
+        income_raised + f32::EPSILON >= income_control,
+        "the hunt brings in {income_raised} after the command, {income_control} without it"
     );
 }

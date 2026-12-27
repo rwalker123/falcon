@@ -4194,6 +4194,7 @@ func set_band_orders(orders: BandOrdersController) -> void:
 func _orders_ctx(band: Dictionary, rebuild: Callable) -> Dictionary:
     return {
         "band": band, "orders": _orders, "rebuild": rebuild,
+        "item_names": _bandpanel.item_display_names() if _bandpanel != null else {},
         "close": func() -> void: close_compose_sheet(),
         "show_on_map": func(x: int, y: int) -> void:
             _bandpanel.show_source_on_map(HudConst.LABOR_KIND_EXTRACT, x, y, ""),

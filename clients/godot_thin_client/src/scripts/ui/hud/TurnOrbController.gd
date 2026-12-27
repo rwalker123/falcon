@@ -25,7 +25,7 @@ signal narration_stopped
 signal advance_requested
 ## A chief-proposal button (Approve / Not now): `{action, band_id, faction, build_key}`.
 signal proposal_action_requested(payload: Dictionary)
-## A supply block's button or the `Answer chiefs' asks for me` box (Logistics L1): the payload `SupplyController` built.
+## A supply block's button (Logistics L1): the payload `SupplyController` built.
 signal supply_action_requested(payload: Dictionary)
 # An orb row's "Jump →" — HudLayer wires this to AttentionController.on_turn_orb_focus (the band-routing handler).
 signal focus_requested(x: int, y: int, kind: String, subject: int)
@@ -174,9 +174,8 @@ func set_battle_rows(rows: Array) -> void:
 
 ## The camps with an army at their gates and no answer yet: one BLOCKING row each, like the Telling fork's, so End Turn
 ## waits on them whether the card is on the stage, waiting or parked. Parking does not answer them.
-func set_supply_attention(rows: Array, option_visible: bool, option_checked: bool) -> void:
+func set_supply_attention(rows: Array) -> void:
 	_supply_attention = rows
-	_turn_orb.set_supply_option(option_visible, option_checked)
 	_push_attention()
 
 ## The SUPPLY half (`SupplyController.attention_rows`): short bands and chiefs' open asks.

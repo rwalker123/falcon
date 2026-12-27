@@ -155,7 +155,7 @@ command center**: shown whenever ≥1 player band exists, always displaying a
   (`BandLeaderText`, autowrap, so nothing clips at the dock's reservation). The Work tab carries none of
   it. The wire gives
   `leader_name`, `leader_kind` (0 none / 1 chief / 2 elder council), `leadership_threshold` (10),
-  `leadership_practice` and its four parts `leadership_from_builds` / `_splits` / `_herd` / `_stages`
+  `leadership_practice` and its five parts `leadership_from_builds` / `_splits` / `_herd` / `_stages` / `_tribe`
   (3 per finished Cultivate, Farm, Tame or Corral, 3 per player-ordered split credited to both
   bands, 1 per hex walked following a herd, 5 the first time a settlement stage is reached; the sum
   freezes once a leader exists). With a leader the text is `Chief Orrin` or
@@ -6313,4 +6313,73 @@ ward` and returns to the city page, and the leader block words the head by `HudF
 (`Alderman` / `Ward council`, the seat's `Mayor` / `City assembly`). A band with a join clock states
 `Can join <city> — joins in N turns unless it moves` in the tribe block of its Band tab. The rationale and the wire
 are in `tribe-panel.md` -> "A city on screen".
-| `ui/hud/hud_stores_vocab.gd` · `StoreRowView.gd` · `BandStoresView.gd` | The STORES zone (`ZONE_STORES`, a flow flank 410px wide, `ZONE_SPEC_BEYOND_THRESHOLD` so it does not raise the wide-shell threshold; a "Stores" tab with a short-count badge in the narrow shell). `HudStoresVocab` = wire keys, words, sizes and readers over `store_rows`; `StoreRowView` = one custom-drawn 30px row (stock fill, forecast ▼, goal line, hands tick, moved chip, status); a leader band's row has a draggable goal handle (arrows, Shift x5) sending `band_goal` on release; `BandStoresView.build_zone` composes head + groups (SHORT first). Harness: `ui_preview/chapters/logistics.gd`. |
+| `ui/hud/hud_stores_vocab.gd` · `StoreRowView.gd` · `BandStoresView.gd` | The STORES zone (`ZONE_STORES`, a flow flank 410px wide, `ZONE_SPEC_BEYOND_THRESHOLD` so it does not raise the wide-shell threshold; a "Stores" tab with a short-count badge in the narrow shell). `HudStoresVocab` = wire keys, words, sizes and readers over `store_rows`; `StoreRowView` = one custom-drawn 30px row (the good's art, name, stock fill, goal line, hands tick, `have / goal` with a trend arrow, moved chip, status); a leader band's row has a draggable goal handle (arrows, Shift x5) sending `band_goal` on release; `BandStoresView.build_zone` composes head + groups (SHORT first). A row with `making` units (a neighbour's bench making them, `maker_band`) reads `short 3 · 2 being made` where the status cell holds it, else `2 being made` in the moved slot (widened to fit) when the bare status still fits, else on the tooltip alone (`Ashfell is making 2 for this band.`, maker named by `HudFormat.band_name_for_id` via the `band_name` callback); `committed` adds `N more needed to finish what is lined up.` to the tooltip. **QUEUED MOVES** (#1079): a row carries the viewer's own `coming` / `leaving`. A fully covered short row leaves the SHORT group, reads `1 coming` as its status in the healthy ink and draws a faint bar (`HudStoresVocab.is_covered`); a partly covered one stays short with `short 2` as its status; a good the band neither holds nor wants but which is coming arrives as a row of only `good`, `group`, `runout` -1 and `coming` (status 0) and draws as a normal `3 coming` row (`is_drawn` counts `coming` / `leaving`). `HudStoresVocab.queued_text` fills the moved slot with `1 coming` (healthy) on a receiver that is still short or otherwise not covered, or `1 leaving` (dim) on a giver; it outranks last turn's `+1` chip and the making count for that slot, both of which stay on the tooltip with a `... arrives / goes when the turn ends.` sentence, and the slot widens to fit so it reads at every dock width. The summary, the group count, the tab badge and the head ink all read `still_short`, so a covered row is never drawn in an alarm colour; `give_at`, `free_stock` and the Supply sheet's caps, spare and need figures net `leaving` / `coming` in `HudStoresVocab` / `SupplyPlan`, so a reopened sheet does not offer the same goods again. Harness: `ui_preview/chapters/logistics.gd` (`_queued_cases`: `stores_queued_receiver_*` in all four docks, `stores_queued_giver_*`, `supply_orb_queued`, `supply_sheet_reopened`), `logistics_make_for.gd`. |
+
+### The Stores row, as drawn (#1079)
+
+- The wire's name for the larder is `provisions` (group `food`); the client says "food" everywhere the
+  player reads (`HudStoresVocab.good_label`), and the verbs send `provisions` unchanged.
+  `GOOD_FOOD` is that wire name, so `is_turns_good`, the orb's "goes hungry next turn" and the moved
+  chip all match the rows. Preview fixtures use the wire's name, never the player's.
+- There is no legend and no forecast mark. A head holds STORES, the summary and, on a chiefless band
+  with something to spare, `Send…`, all on one line. The summary leaves out a part that is zero
+  (`2 short · 6 below goal · 9 kept up`); `all 17 kept up` only when nothing is short, below goal
+  or filling. Below goal counts drawn rows only and never a covered row. A **filling** row
+  (`HudStoresVocab.is_filling`: status below goal, not covered, `trend > 0`) is neither below goal
+  nor kept up: it reads `filling` in `INK_DIM`, the summary leaves it out, and when only filling rows
+  remain the summary says `N filling`.
+- **`helps growth` (status 7, `STATUS_HELPS_GROWTH`)** is fodder only a tamed, unpenned herd wants: quiet ink, in its
+  own group, left out of the badge, the head's counts (`BandStoresView` passes `drawn - helps_growth_count`) and the orb;
+  the tooltip adds the `use` a turn rounded up. A press goes where a kept-up row's does.
+- **Nothing left reads `out`, a turn count reads `1 turn`.** `HudStoresVocab.is_out` (stock under 1, or a runout
+  rounding to 0, on food and fodder) gives `is out of fodder` on the orb, `Coppermere · out of food` on an ask,
+  `none left` on the sheet head and a row tooltip; `turns_phrase` makes every `runs out in N` / `lasts N` say `1 turn`.
+- **An ordered shortage says so.** `HudStoresVocab.with_orders` stamps each row (`ordered`, `ordered_wait`,
+  `order_blocked`) from `HudCraftingVocab.bench_owed`, the one reading of the band's own bench that the
+  orb shares. A short or below-goal row with units on order reads `short 5 · 3 ordered` through
+  `status_with_making`, the figure being `short_before_bench` less `coming` (`shown_short`, the tooltip
+  too), since the wire's `short` already nets what the bench finishes; a neighbour's `being made` wins the column and the tooltip carries both
+  (`2 ordered at the bench · waiting: <the order's neutral reason>`). The badge and summary counts are
+  unchanged. It applies to chief and chiefless bands alike (a chief's own row says `coming` only when
+  moves cover it, so nothing clashes).
+- **A press on a row goes where `SupplyController.row_outcome` says**, first match: short ->
+  Supply sheet (whether or not anyone can give); below goal (not filling) and the chief holds an
+  order for the good -> that order's sheet (`BandOrdersController.open_sheet`; the larder's order
+  kind is `food`, `HudStoresVocab.order_kind_of_good`; a released order still opens); below goal
+  and a kit the band can make -> the Production overlay (`craft_requested`); a band in reach can
+  give (`SupplyPlan.has_giver`) -> Supply sheet; else nothing. The panel's `leads` callback tells
+  `StoreRowView` which: a row that leads nowhere draws no `›` (the column keeps its width), takes
+  the arrow cursor and ignores click and Enter; the goal handle, keys and tooltip are unchanged.
+  Every order sheet (food, fodder, materials) wears the Work tab's state line right under the
+  chief's box (`BandOrdersSheets.add_state_line`: `HudOrdersVocab.state_of` judged against the
+  Stores goal, its tone's ink, its `tip` on hover), so the click names what holds the order up
+  (`Falling — 12 hands short of keeping up`). A released order has no line; a state with no words
+  adds none. `ctx.item_names` is the roster's names (`BandPanelController.item_display_names`).
+- **The Supply sheet on a good that is not short** (reached through the last rule): the opened
+  good stays picked in supply mode while other goods are short, and is listed after the short ones
+  reading `below goal` / `filling`. `HudStoresVocab.wanted_of` is the one "how much" (still short;
+  else `ceil(goal - stock) - coming`, floored at 0) for the head (`%s is %d %s below its goal`), the
+  planned bar, `SupplyPlan.fill_supply` and `is_covered`. At or above goal the head is the plain
+  `is not short of` line in `INK`. `Fill <good>` greyed with nothing wanted says `%s needs no %s.`;
+  `Fill every need` plans the short goods only (`SupplyPlan.left_goods`; the left list is
+  `listed_goods`). Send mode is unchanged.
+- A small triangle after the figure points up or down when the forecast stands `TREND_MIN_UNITS`
+  off the stock. A leader band's kit row reads `have / goal` like every leader row; a chiefless
+  band has no goals and its kit rows read `have / hands` (`hands` is the units its workers need).
+- Hover is by position (`_get_tooltip`): the goal handle says its goal in the row's words, a kit
+  row's hands tick says what the workers need, the rest of the bar the row's sentence. Both marks
+  answer `MARK_HIT_SLOP` either side. The cursor follows the pointer (`get_cursor_shape` is not
+  overridable from script).
+- Every column is one width for the whole tab, measured once over all drawn rows
+  (`StoreRowView.measure`) and handed to each row: the name (the widest title, held between
+  `NAME_WIDTH_MIN` and `NAME_WIDTH_MAX`, which fits every item and material name in the config), the
+  figure with its arrow, the moved slot (the widest chip or queued word, and zero, its gap with it,
+  when no row shows one) and the status (the widest, as it would read joined with what is being
+  made). The bar is what the columns leave of the row width, between `BAR_MIN_WIDTH` and
+  `BAR_WIDTH`, so every row has the same bar x and width and two bars compare. Where room runs out
+  the bar gives; the name, figures and status never do. While a handle is held nothing moves: the
+  `keep ...` words start at the status column, else the moved column's left edge, else flush to the
+  row's right edge (the `›` is not drawn then), and are never cut.
+- A good's mark is `ProductionWidgets.icon_for`, the one good-id lookup shared with the bench:
+  `provisions` is the HUD food mark, `fodder` the crop-role art, items and materials `hud/<id>`,
+  plant goods their `FloraSprites` art. A good with none draws a faint dot.

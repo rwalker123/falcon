@@ -427,12 +427,10 @@ wants, empty on a grant) is ingested beside `BAND_WORK_WANTS` as `BAND_PARENT_WO
   <item>.`, naming the kit's binding item (least supply left against the WHOLE order); the carry
   binding → `No carry left.` On a grant the same two shut states read `Nothing more fits.` /
   `Not enough room for one more.` (`ADD_TIP_START_*`): the room is an allowance, not a carry (#1074).
-- **The note is two sentences, in an amber row with a triangle at the head of the kits column,** shown
-  only when a wanted kit is under its want and cannot add: `<Parent> has no more to give.` (supply
-  binds; wins if both bind on different kits) or `The carry is full. High-priority work is outfitted
-  first.` A grant only ever gets the allowance sentence (`NOTE_START_FULL` `Nothing more fits. …` /
-  `NOTE_START_SHORT` `Not enough room for one more. …`); a take gets the carry pair. The controller computes it (`_outfit_note`) from
-  the kit rows' `supply_bound` / `can_add`; the panel only draws `OUTFIT_NOTE`.
+- **There is no note above the kit list** (#1079). A shut `+` is the one place a cap is named (the
+  bullet above), and it names every case the retired amber row covered: the home band out, the carry
+  spent, the carry short of one more, a grant's allowance spent or short. The kit list's top edge
+  therefore never moves when a kit goes from "can add one" to "cannot".
 - The columns are `KITS_COLUMN_WIDTH` / `MATERIALS_COLUMN_WIDTH` / builds; the column heads carry a
   count (`4 kits`, `6 units`) and the kits head carries the "Outfit for my work" button right-aligned.
   `KITS_NOTE` / `RESOURCES_NOTE` are empty. A kit row is its mark, name over a dim
@@ -512,8 +510,7 @@ short declarative, one fact each**, and none of them explains a model:
 | `PANEL_SUBTITLE_TAKE` | `What they take from` + a home-band chip | the gear comes out of the home band's ledger rather than being minted |
 | `CARRY_REST_FORMAT` | `12` then `/ 78 carry left` | the pack room left — the remainder alone; a `28 of 30 packed` clause beside it would be the same fact subtracted from itself |
 | `START_REST_FORMAT` | `12` then `/ 78 left` | the grant's remainder; a start window reads the start wording and a take the carry wording, because game start is an allowance, not a carry (#1074) |
-| `NOTE_CARRY_SHORT` / `ADD_TIP_CARRY_SHORT` | `Not enough carry for one more. High-priority work is outfitted first.` / `Not enough carry for one more.` | the carry wording when room is left but under one unit of the row (`_carry_short`); the `_FULL` pair is for no room at all. A grant's `NOTE_START_*` / `ADD_TIP_START_*` pair (`Nothing more fits.`, `Not enough room for one more.`) replaces them on a start window |
-| `NOTE_PARENT_OUT_FORMAT` / `NOTE_CARRY_FULL` | `<Parent> has no more to give.` / `The carry is full. High-priority work is outfitted first.` | which cap stopped a want (replaces the retired `OUTFIT_SHORT_NOTE`) |
+| `ADD_TIP_CARRY_SHORT` | `Not enough carry for one more.` | the carry wording when room is left but under one unit of the row (`_carry_short`); the `_FULL` form is for no room at all. A grant's `ADD_TIP_START_*` pair (`Nothing more fits.`, `Not enough room for one more.`) replaces them |
 | `ADD_TIP_PARENT_OUT_FORMAT` / `ADD_TIP_CARRY_FULL` | `<Parent> has no more <item>.` / `No carry left.` | the shut `+`'s hover |
 | `KEEPS_FORMAT` / `HOLDS_NONE_FORMAT` | `keeps 3` (kits and materials alike) / `<Parent> holds none` | the take bars' words |
 | `HOLD_HANDLE_WIDTH` / `_HEIGHT` / `_RADIUS` / `_OUTLINE` | 10 / 14 / 5 / 1 | the drag handle knob on a draggable bar |
@@ -826,7 +823,7 @@ went 0.20 → 0.25 and 0.17 → 0.25 against their own `SIGNAL`).
 - **The button** (`OUTFIT_LABEL`, ghost) heads the kits column. `StartingLoadoutController._outfit_plan` walks the wants in wire order and gives each `min(want, _kit_ceiling)`, pricing every kit against the ones already placed — the same ceiling a stepper press meets, so the ONE carry meter (and a take's per-item supply) is the only clamp and the kit that hits the cap gets a partial count, those after it 0. Every kit not wanted becomes 0; materials are untouched. The result goes out as ONE order through `_send_order`, like a press, with the pre-press allocation as the rollback handle.
 - **Disabled, not hidden**, with the reason on its tooltip, when there are no wants (`OUTFIT_TOOLTIP_NO_WANTS`) or the picks already equal the plan (`OUTFIT_TOOLTIP_MATCHED`), or every wanted kit is held at or above
   its want (`OUTFIT_TOOLTIP_COVERED`, `_wants_covered`) — there the button could only take kits away, and
-  lit it read as "not fully outfitted" in play. The amber note (`OUTFIT_NOTE`, see the take bars) now reports a shut `+` on a wanted kit, not the plan. The panel renders `PAYLOAD_OUTFIT` and emits `outfit_requested`; it computes nothing.
+  lit it read as "not fully outfitted" in play. The panel renders `PAYLOAD_OUTFIT` and emits `outfit_requested`; it computes nothing.
 - Works on grant and take windows alike. Wants for a kit not in the roster are skipped.
 
 ## Wire and command
