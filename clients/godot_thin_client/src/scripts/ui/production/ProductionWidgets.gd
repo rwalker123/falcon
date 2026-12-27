@@ -18,6 +18,23 @@ static func cap(text: String) -> Label:
 	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return node
 
+## The heading of one section of a band's page (`Bench`, `Make next`): under the page's own title, over a cap.
+static func section_heading(text: String) -> Label:
+	var node := label(text, HudProductionVocab.BAND_SECTION_FONT_SIZE, HudStyle.INK)
+	node.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	node.mouse_filter = Control.MOUSE_FILTER_PASS
+	node.set_meta(HudProductionVocab.BAND_SECTION_META, text)
+	return node
+
+## The hairline between two sections of a band's page.
+static func section_rule() -> Control:
+	var rule := Panel.new()
+	rule.add_theme_stylebox_override("panel", HudStyle.hairline_stylebox())
+	rule.custom_minimum_size.y = HudProductionVocab.SECTION_RULE_HEIGHT
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rule.set_meta(HudProductionVocab.SECTION_RULE_META, true)
+	return rule
+
 ## A wrapped paragraph of dim words that never forces its parent wider.
 static func note(text: String, color: Color = HudStyle.INK_DIM) -> Label:
 	var node := label(text, HudProductionVocab.SMALL_FONT_SIZE, color)
@@ -60,24 +77,31 @@ static func chip(text: String, tint: Color) -> Control:
 	panel.add_child(words)
 	return panel
 
-## **A STATE'S DOT**, in the state's own colour, its word on the hover. A bench that is not in any order
-## state (idle, or not making this good) is a HOLLOW ring instead. Vertically centred on its row.
-static func state_dot(state: StringName) -> Control:
+## **A STATE'S DOT**, in the state's own colour, `tip` (else its word) on the hover. A queued order is a HOLLOW ring,
+## and so is a bench in no order state (idle, or not making this good), fainter. The pointer target is
+## `STATE_DOT_TARGET`; the dot drawn in its middle is `STATE_DOT_SIZE`.
+static func state_dot(state: StringName, tip: String = "") -> Control:
+	var target := CenterContainer.new()
+	target.custom_minimum_size = Vector2.ONE * HudProductionVocab.STATE_DOT_TARGET
+	target.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	target.tooltip_text = tip if tip != "" else ProductionStates.label_of(state)
+	target.mouse_filter = Control.MOUSE_FILTER_STOP
+	target.set_meta(HudProductionVocab.STATE_DOT_META, state)
 	var dot := Panel.new()
-	dot.custom_minimum_size = Vector2(HudProductionVocab.STATE_DOT_SIZE, HudProductionVocab.STATE_DOT_SIZE)
-	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	dot.custom_minimum_size = Vector2.ONE * HudProductionVocab.STATE_DOT_SIZE
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var box := StyleBoxFlat.new()
-	if ProductionStates.ORDER_STATES.has(state):
+	if state != ProductionStates.QUEUED and ProductionStates.ORDER_STATES.has(state):
 		box.bg_color = ProductionStates.color_of(state)
 	else:
 		box.bg_color = Color(0.0, 0.0, 0.0, 0.0)
-		box.border_color = HudStyle.INK_FAINT
-		box.set_border_width_all(HudProductionVocab.HOLLOW_DOT_BORDER)
+		box.border_color = ProductionStates.color_of(state)
+		box.set_border_width_all(HudProductionVocab.QUEUED_DOT_BORDER if state == ProductionStates.QUEUED
+			else HudProductionVocab.HOLLOW_DOT_BORDER)
 	box.set_corner_radius_all(int(HudProductionVocab.STATE_DOT_SIZE))
 	dot.add_theme_stylebox_override("panel", box)
-	dot.tooltip_text = ProductionStates.label_of(state)
-	dot.mouse_filter = Control.MOUSE_FILTER_STOP
-	return dot
+	target.add_child(dot)
+	return target
 
 ## **A GOOD'S ART** — the game's own mark for it where one exists, else `null` and the tile stays text. Nothing is generated
 ## or invented here. THE ONE good-id -> art lookup, shared by the bench, Stores, the Supply sheet and the orb:

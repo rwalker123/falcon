@@ -458,8 +458,6 @@ const BENCH_RATE_FORMAT := "+%.1f/turn"
 ## **THE FINISH ESTIMATE, `ceil((work − progress) / rate_per_turn)`** — exact arithmetic over published
 ## numbers, which is the boundary the sim's forecast rule draws. A bench about to finish still owes a turn
 ## to do it in, so the estimate floors at one rather than claiming a job is already done.
-const ORDER_ESTIMATE_FORMAT := "done in ≈%d turns"
-const ORDER_ESTIMATE_ONE := "done in ≈1 turn"
 const BENCH_ESTIMATE_MIN_TURNS := 1
 const BENCH_SUB_SEPARATOR := " · "
 ## `Teaching Weaving — every one finished teaches it.` — crafting is the FOURTH TEACHER.
@@ -576,8 +574,6 @@ const FOR_BAND_MARK_FORMAT := "for %s"
 const FOR_BAND_MARK_MORE_FORMAT := "for %s +%d"
 ## One line per band on the mark's hover: `2 for Ashfell`.
 const FOR_BAND_TIP_LINE_FORMAT := "%d for %s"
-const SPARE_MARK := "spare"
-const SPARE_MARK_TIP := "Extra kit up to the chief's goal. Only crafters with nothing else to do make it."
 const LOW_ONLY_SPARE_HANDS_TIP := "Only crafters with nothing else to do make it."
 const FOR_TRIBE_ALL_MARK := " — for the tribe"
 const FOR_TRIBE_PART_MARK_FORMAT := " — %d for the tribe"

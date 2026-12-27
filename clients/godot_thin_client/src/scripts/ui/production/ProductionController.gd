@@ -119,6 +119,7 @@ func _build_panels() -> void:
 	_strip.walked.connect(_on_walked)
 	_strip.fold_toggled.connect(_on_fold_toggled)
 	_strip.close_requested.connect(func() -> void: close_requested.emit())
+	_strip.stepped.connect(_on_running_out_stepped)
 	_menu.mount_bar(_strip)
 
 	_rail = ProductionRail.new()
@@ -441,10 +442,11 @@ func render() -> void:
 	_layout()
 	_sync_widths()
 	var groups := ProductionModel.rail_groups(members, _book)
-	_strip.render(bands, _scope, _fold_open, ProductionModel.benches_in(members), ProductionModel.crafters_of(members),
-		ProductionModel.running_out(groups, _book.stock_warning))
 	if _picked != "" and ProductionModel.good_in(groups, _picked).is_empty():
 		_picked = ""
+	var running_out := ProductionModel.running_out(groups, _book.stock_warning)
+	_strip.render(bands, _scope, _fold_open, ProductionModel.benches_in(members), ProductionModel.crafters_of(members),
+		running_out.size(), _position_in(running_out))
 	_rail.render(ProductionModel.soonest_first(groups), _picked, _book.stock_warning)
 
 	var shown_band := _shown_band(bands)
@@ -614,6 +616,36 @@ func _on_good_picked(key: String) -> void:
 	_picked = "" if key == _picked and _open_entity == NO_ENTITY else key
 	_open_entity = NO_ENTITY
 	render()
+
+## **ONE STEP THROUGH THE GOODS RUNNING OUT**, soonest first, looping round: from no position forward goes to the
+## first and back to the last. It opens the good as a press on its tile does, unfolds the goods column, turns to the
+## good's tab and scrolls its tile into view.
+func _on_running_out_stepped(delta: int) -> void:
+	var members := _members(_bands())
+	var goods := ProductionModel.running_out(ProductionModel.rail_groups(members, _book), _book.stock_warning)
+	if goods.is_empty():
+		return
+	var at := _position_in(goods)
+	var next := (0 if delta > 0 else goods.size() - 1) if at == HudProductionVocab.NO_POSITION \
+		else posmod(at + delta, goods.size())
+	var key := String(goods[next][HudProductionVocab.GOOD_KEY])
+	if not ProductionMenu.goods_open:
+		_menu.toggle_goods()
+	# A second press on the open good's tile closes it, so a step onto it (a list of one) only shows it.
+	if key != _picked or not _good_page_open():
+		_on_good_picked(key)
+	_menu.reveal_goods(_rail.reveal(key))
+
+func _good_page_open() -> bool:
+	return _picked != "" and _open_entity == NO_ENTITY
+
+## Where the open good stands in `goods`: the stepper keeps no index of its own.
+func _position_in(goods: Array[Dictionary]) -> int:
+	if _good_page_open():
+		for index in range(goods.size()):
+			if String(goods[index][HudProductionVocab.GOOD_KEY]) == _picked:
+				return index
+	return HudProductionVocab.NO_POSITION
 
 ## **THE WHOLE MENU DESCRIBES ONE PLACE**: opening a bench makes it the scope, so the bar, the goods and the
 ## bench section switch together, and what was on screen is kept (one level) for the back link to restore.

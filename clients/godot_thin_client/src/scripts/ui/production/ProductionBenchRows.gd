@@ -20,7 +20,7 @@ static func good_row(band: Dictionary, here: Array, rate: float, book: Productio
 	line.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
 	line.alignment = BoxContainer.ALIGNMENT_BEGIN
 	var dot := ProductionWidgets.state_dot(ProductionStates.worst_of(here))
-	var dot_slot := _slot(HudProductionVocab.STATE_DOT_SIZE)
+	var dot_slot := _slot(HudProductionVocab.STATE_DOT_TARGET)
 	dot_slot.add_child(dot)
 	dot_slot.set_meta(HudProductionVocab.GOOD_CELL_META, HudProductionVocab.CELL_DOT)
 	line.add_child(dot_slot)

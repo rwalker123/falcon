@@ -10,6 +10,8 @@ signal scope_chosen(scope: Dictionary)
 signal walked(delta: int)
 signal fold_toggled
 signal close_requested
+## The running-out stepper was pressed: `-1` back, `+1` forward.
+signal stepped(delta: int)
 
 func _init() -> void:
 	name = "ProductionStrip"
@@ -18,9 +20,10 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 ## `bands` is the player's roster; `scope` the current scope; `benches` / `crafters` the scope's counts;
-## `running_out` the scope's goods at danger, soonest first (`ProductionModel.running_out`).
+## `running_out` how many of the scope's goods are at danger (`ProductionModel.running_out`) and `position` which of
+## them is open, `NO_POSITION` for none.
 func render(bands: Array, scope: Dictionary, fold_open: bool, benches: int, crafters: int,
-		running_out: Array[Dictionary]) -> void:
+		running_out: int, position: int) -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
@@ -36,17 +39,20 @@ func render(bands: Array, scope: Dictionary, fold_open: bool, benches: int, craf
 		row.add_child(_scope_picker(bands, scope, fold_open))
 		row.add_child(_walker(HudProductionVocab.SCOPE_NEXT_GLYPH, HudProductionVocab.SCOPE_NEXT_TOOLTIP, 1))
 	else:
-		row.add_child(ProductionScope.with_icon(
-			ProductionScope.icon_control(scope, bands, HudProductionVocab.SCOPE_ICON_ROW),
-			ProductionWidgets.label(ProductionScope.name_of(scope, bands), HudProductionVocab.STRIP_FONT_SIZE, HudStyle.INK_DIM)))
-	if bands.size() <= 1:
-		var spacer := Control.new()
-		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(spacer)
+		# The name takes what the bar has left and is what gives way when that is too little.
+		var scope_name := ProductionWidgets.label(ProductionScope.name_of(scope, bands),
+			HudProductionVocab.STRIP_FONT_SIZE, HudStyle.INK_DIM)
+		scope_name.clip_text = true
+		scope_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		scope_name.custom_minimum_size = Vector2.ZERO
+		scope_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var named := ProductionScope.with_icon(
+			ProductionScope.icon_control(scope, bands, HudProductionVocab.SCOPE_ICON_ROW), scope_name)
+		named.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(named)
 
-	if not running_out.is_empty():
-		row.add_child(_warning(running_out))
+	if running_out > 0:
+		row.add_child(_stepper(running_out, position))
 	row.add_child(ProductionWidgets.benches_mark(benches))
 	row.add_child(ProductionWidgets.crafters_mark(crafters, HudProductionVocab.COUNT_MARK_SIZE,
 		HudProductionVocab.STRIP_FONT_SIZE, HudStyle.INK_DIM))
@@ -61,22 +67,13 @@ func render(bands: Array, scope: Dictionary, fold_open: bool, benches: int, craf
 	close.pressed.connect(func() -> void: close_requested.emit())
 	row.add_child(close)
 
-## `⚠ N`, the goods about to run out named on its hover with their turns left.
-func _warning(goods: Array[Dictionary]) -> Label:
-	var mark := ProductionWidgets.label(HudProductionVocab.WARNING_FORMAT % goods.size(),
-		HudProductionVocab.STRIP_FONT_SIZE, HudStyle.DANGER)
-	var lines: Array[String] = [HudProductionVocab.WARNING_TITLE]
-	for index in range(mini(goods.size(), HudProductionVocab.WARNING_TIP_MAX)):
-		var good: Dictionary = goods[index]
-		lines.append(HudProductionVocab.WARNING_LINE_FORMAT % [String(good[HudProductionVocab.GOOD_NAME]),
-			ProductionModel.turns_text(float(good[HudProductionVocab.GOOD_TURNS]),
-				float(good[HudProductionVocab.GOOD_STOCK]))])
-	if goods.size() > HudProductionVocab.WARNING_TIP_MAX:
-		lines.append(HudProductionVocab.WARNING_MORE_FORMAT % (goods.size() - HudProductionVocab.WARNING_TIP_MAX))
-	mark.tooltip_text = "\n".join(lines)
-	mark.mouse_filter = Control.MOUSE_FILTER_PASS
-	mark.set_meta(HudProductionVocab.WARNING_META, goods.size())
-	return mark
+## `‹ ⚠ 5 running out ›`, or `‹ ⚠ 1 of 5 running out ›` on one of them, in the danger ink its goods wear.
+func _stepper(count: int, position: int) -> Control:
+	var words := HudProductionVocab.RUNNING_OUT_FORMAT % count if position == HudProductionVocab.NO_POSITION \
+		else HudProductionVocab.RUNNING_OUT_STEP_FORMAT % [position + 1, count]
+	return ProblemStepper.build(words, HudStyle.DANGER, HudProductionVocab.STRIP_FONT_SIZE,
+		HudProductionVocab.RUNNING_OUT_PREV_TOOLTIP, HudProductionVocab.RUNNING_OUT_NEXT_TOOLTIP,
+		func(delta: int) -> void: stepped.emit(delta))
 
 func _walker(glyph: String, tip: String, delta: int) -> Button:
 	# The band panel switcher's own button and glyph, drawn a step larger to match the strip's text.

@@ -109,14 +109,15 @@ const GOODS_TILE_META := "production_goods_tile"
 const RING_META := "production_goods_ring"
 const BADGE_META := "production_goods_badge"
 
-# ---- the bar's running-out count --------------------------------------------------------------------
-const WARNING_FORMAT := "⚠ %d"
-const WARNING_TITLE := "Running out"
-const WARNING_LINE_FORMAT := "%s: %s"
-## How many goods the hover names before it says how many more there are.
-const WARNING_TIP_MAX := 5
-const WARNING_MORE_FORMAT := "+%d more"
-const WARNING_META := "production_running_out"
+## ---- the bar's running-out stepper ----
+const RUNNING_OUT_FORMAT := "⚠ %d running out"
+const RUNNING_OUT_STEP_FORMAT := "⚠ %d of %d running out"
+const RUNNING_OUT_PREV_TOOLTIP := "Previous good running out"
+const RUNNING_OUT_NEXT_TOOLTIP := "Next good running out"
+## No good of the list is open.
+const NO_POSITION := -1
+## Frames until a re-rendered goods column has been fitted and laid out, so a tile can be scrolled to.
+const REVEAL_FRAMES := 2
 
 ## A source's colour, the same in both bars. None is the danger or warn tint.
 static func flow_color(source: String) -> Color:
@@ -287,6 +288,10 @@ const ROW_MORE_FORMAT := " +%d more"
 ## The chip on an order its chief queued, and its hover.
 const CHIEF_TAG_TEXT := "Chief"
 const CHIEF_TAG_TOOLTIP := "Your chief queued this to equip a crew"
+## The Chief chip's hover on an order for spare kit, and the line its opened row carries.
+const CHIEF_SPARE_TAG_TOOLTIP := "Your chief queued this: extra kit up to his goal. Only crafters with nothing else to do make it."
+const DETAIL_SPARE := "Extra kit, up to the chief's goal."
+const DETAIL_SPARE_META := "production_detail_spare"
 ## The count of an order the chief or Auto queued is plain text, and its hover says who sets it.
 const CHIEF_COUNT_TOOLTIP := "The chief sets this count"
 const AUTO_COUNT_TOOLTIP := "Auto sets this count"
@@ -305,6 +310,13 @@ const WITHOUT_NOUN := "crafters"
 
 ## The state words — the legend rows and a bench row's chip tooltip.
 const STATE_WORKING := "Working"
+const STATE_QUEUED := "Queued"
+## The state in full words, on a row's dot and in its opened detail.
+const STATE_TIP_WORKING := "Working."
+const STATE_TIP_WORKING_ONE := "Working. About 1 turn left."
+const STATE_TIP_WORKING_FORMAT := "Working. About %d turns left."
+const STATE_TIP_QUEUED := "Queued. Nobody is working on it yet."
+const ORDER_STATE_WORDS_META := "production_order_state_words"
 const STATE_SHORT_INPUT := "Short of material or tool"
 const STATE_SHORT_HANDS := "Short of hands"
 
@@ -407,11 +419,24 @@ const NAME_FONT_SIZE := 14
 const BODY_FONT_SIZE := 13
 const SMALL_FONT_SIZE := 12
 const CAP_FONT_SIZE := 11
+## ---- the sections of a band's page ----
+const SECTION_BENCH_HEAD := "Bench"
+const BAND_SECTION_FONT_SIZE := NAME_FONT_SIZE
+const BAND_SECTION_META := "production_band_section"
+const SECTION_RULE_HEIGHT := 1.0
+const SECTION_RULE_META := "production_section_rule"
+## Between two Make-next rows: clearly more than between a row's name and its reason (none).
+const SUGGESTION_SEPARATION := 12
 const STRIP_FONT_SIZE := 14
 const STRIP_SEPARATION := 8
 const STRIP_BUTTON_SIZE := 32.0
 const BAR_HEIGHT := 10.0
 const STATE_DOT_SIZE := 12.0
+## The dot's pointer target and column; the dot drawn in it is `STATE_DOT_SIZE`.
+const STATE_DOT_TARGET := 16.0
+const STATE_DOT_META := "production_state_dot"
+## A queued order's ring is heavier than an idle bench's, so it reads on a dark row.
+const QUEUED_DOT_BORDER := 2
 const INPUT_TILE_WIDTH := 120.0
 const PLACE_ROW_PADDING_V := 5
 ## No order's rank picker open.
@@ -458,16 +483,13 @@ const ROW_STEPPER_BUTTON := 24.0
 const ROW_STEPPER_SEPARATION := 2
 ## The ↑ and ✕ slots, each wide enough that one Make button (Make next) fills the pair.
 const ROW_BUTTON_SLOT := 40.0
-## At the narrowest level the ↑ and ✕ slots and the gaps between columns tighten (the status text gives way first).
+## At the narrowest level the ↑ and ✕ slots and the gaps between columns tighten.
 const ROW_BUTTON_SLOT_COMPACT := 36.0
 const ROW_SEPARATION_COMPACT := 3
-## The name column at each width level, and the least the status text keeps at that level.
+## The least the name column takes at each width level; it gets whatever the fixed columns leave.
 const ROW_NAME_FULL := 170.0
 const ROW_NAME_NO_BAR := 110.0
 const ROW_NAME_COMPACT := 50.0
-const ROW_STATUS_FULL := 110.0
-const ROW_STATUS_NO_BAR := 80.0
-const ROW_STATUS_COMPACT := 24.0
 ## A part of a kit indents its name by this much; every other column stays where it is.
 ## A part of a kit shifts as a WHOLE row by this much, taken out of its name column; a thin guide line runs down
 ## the left of the parts.
@@ -491,11 +513,6 @@ const CELL_MARKS := "marks"
 const CELL_UP := "up"
 const CELL_REMOVE := "remove"
 const CELL_COUNT := "count"
-## The status when an order has nothing to say: unblocked, no rate yet.
-const ROW_STATUS_QUEUED := "Queued"
-## A time left, in the status column ("done in ≈3 turns" rides the hover).
-const ROW_TURNS_FORMAT := "≈%d turns"
-const ROW_TURNS_ONE := "≈1 turn"
 ## `made of total`, on every row.
 const ROW_COUNT_FORMAT := "%d of %d"
 ## A kit's blocked part: `Spears: Short 1.2 bone`.

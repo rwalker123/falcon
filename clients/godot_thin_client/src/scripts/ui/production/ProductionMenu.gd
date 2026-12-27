@@ -288,6 +288,13 @@ func _apply_goods_shown() -> void:
 	_tabs_slot.visible = _shown
 	_goods_scroll.visible = _shown
 
+## Scroll the goods column to `target` once the fit and the layout it asks for have happened.
+func reveal_goods(target: Control) -> void:
+	for _frame in range(HudProductionVocab.REVEAL_FRAMES):
+		await get_tree().process_frame
+	if is_instance_valid(target) and target.is_inside_tree():
+		_goods_scroll.ensure_control_visible(target)
+
 # ---- placement and fit ----------------------------------------------------------------------------------
 
 ## The content changed height: fit again a frame from now.

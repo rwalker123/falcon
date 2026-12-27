@@ -65,6 +65,18 @@ func render(groups: Array, picked: String, warning: Dictionary) -> void:
 			active_group = home
 	_rebuild()
 
+## Turn to `key`'s tab and hand back its tile (`null` when the scope has no such good).
+func reveal(key: String) -> Control:
+	var home := _group_of(key)
+	if home != "" and home != shown_group():
+		active_group = home
+		_rebuild()
+	for grid in get_children():
+		for tile in grid.get_children():
+			if String(tile.get_meta(HudProductionVocab.GOODS_TILE_META, "")) == key:
+				return tile as Control
+	return null
+
 func _group_of(key: String) -> String:
 	for group in _groups:
 		for good in (group as Dictionary)[HudProductionVocab.GOODS]:

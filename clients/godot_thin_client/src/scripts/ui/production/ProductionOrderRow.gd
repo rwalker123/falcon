@@ -1,18 +1,18 @@
 class_name ProductionOrderRow
 extends RefCounted
 
-## **THE ONE ROW of a band's bench** — an order, a kit order, a part of a kit, a Make-next suggestion and a kit in
-## use are all drawn by `line`, one closed line in fixed columns that align down the whole list:
+## **THE ROWS of a band's bench** — an order, a kit order, a part of a kit and a kit in use are all drawn by `line`,
+## one closed line in fixed columns that align down the whole list (a Make-next suggestion is `suggestion_line`):
 ##
-##   caret | state dot | icon | name (+ chips) | bar | `made of total` | status | up | remove
+##   caret | state dot | icon | name (+ chips) | bar | `made of total` | up | remove
 ##
-## A column a row has nothing for keeps its slot, so no column ever shifts. All-`static`; the callers hand in a
+## A column a row has nothing for keeps its slot, so no column ever shifts; the name takes the spare width. All-`static`; the callers hand in a
 ## `spec` Dictionary and the width `level` (`level_for`): narrow panels drop the bar first, then the icon, never the
-## name, the count, the status or the buttons.
+## name, the count or the buttons.
 ##
 ## `spec` keys (all optional): `key` (the row's identity, for a harness), `caret` (`CARET_*`), `dot` (a
 ## `ProductionStates` state), `icon` (Texture2D), `name`, `name_ink`, `indent`, `chips` (Array of Control),
-## `name_tip`, `bar` (0..1, absent = no bar), `bar_ink`, `bar_tip`, `count`, `status`, `status_ink`, `status_tip`,
+## `name_tip`, `bar` (0..1, absent = no bar), `bar_ink`, `bar_tip`, `count`, `dot_tip`,
 ## `grip` (true = the far-left drag grip is drawn), `up` / `remove` (a ready Button, absent = an empty slot), `action` (one Control standing in for both button
 ## slots), `dim` (alpha).
 
@@ -35,13 +35,9 @@ static func name_width(level: int) -> float:
 			return HudProductionVocab.ROW_NAME_NO_BAR
 	return HudProductionVocab.ROW_NAME_COMPACT
 
-static func status_min(level: int) -> float:
-	match level:
-		HudProductionVocab.ROW_LEVEL_FULL:
-			return HudProductionVocab.ROW_STATUS_FULL
-		HudProductionVocab.ROW_LEVEL_NO_BAR:
-			return HudProductionVocab.ROW_STATUS_NO_BAR
-	return HudProductionVocab.ROW_STATUS_COMPACT
+## The name column in a row `row_width` wide: its level's least, and everything the fixed columns leave.
+static func name_room(level: int, row_width: float) -> float:
+	return name_width(level) + maxf(row_width - min_width(level), 0.0)
 
 static func has_bar(level: int) -> bool:
 	return level == HudProductionVocab.ROW_LEVEL_FULL
@@ -60,8 +56,8 @@ static func button_slot(level: int) -> float:
 
 ## The content width a level needs.
 static func min_width(level: int) -> float:
-	var widths: Array[float] = [HudProductionVocab.ROW_GRIP_WIDTH, HudProductionVocab.ROW_CARET_WIDTH, HudProductionVocab.STATE_DOT_SIZE,
-		name_width(level), count_width(), status_min(level),
+	var widths: Array[float] = [HudProductionVocab.ROW_GRIP_WIDTH, HudProductionVocab.ROW_CARET_WIDTH, HudProductionVocab.STATE_DOT_TARGET,
+		name_width(level), count_width(),
 		button_slot(level), button_slot(level)]
 	if has_icon(level):
 		widths.append(HudProductionVocab.ROW_ICON_SIZE)
@@ -129,7 +125,7 @@ static func line(spec: Dictionary, level: int, on_press: Callable, row_width: fl
 	if part:
 		row.add_child(_guide(separation(level)))
 	row.add_child(_caret(int(spec.get("caret", CARET_NONE))))
-	row.add_child(_dot(spec.get("dot", &"")))
+	row.add_child(_dot(spec.get("dot", &""), String(spec.get("dot_tip", ""))))
 	if has_icon(level):
 		row.add_child(_icon(spec.get("icon", null)))
 	var plan := _plan(spec, level, part, row_width)
@@ -137,7 +133,6 @@ static func line(spec: Dictionary, level: int, on_press: Callable, row_width: fl
 	if has_bar(level):
 		row.add_child(_bar(spec))
 	row.add_child(_count(spec))
-	row.add_child(_status(spec, bool(plan["stack_status"])))
 	if spec.has("action"):
 		var slot := _slot(HudProductionVocab.CELL_UP, action_width(level), spec["action"])
 		row.add_child(slot)
@@ -148,12 +143,12 @@ static func line(spec: Dictionary, level: int, on_press: Callable, row_width: fl
 	if dim < 1.0:
 		row.modulate.a = dim
 	var shown: Control = row
-	if bool(plan["stack_marks"]) or bool(plan["stack_status"]):
+	if bool(plan["stack_marks"]):
 		var stacked := VBoxContainer.new()
 		stacked.add_theme_constant_override("separation", 0)
 		stacked.mouse_filter = Control.MOUSE_FILTER_PASS
 		stacked.add_child(row)
-		stacked.add_child(_second_line(spec, level, part, plan))
+		stacked.add_child(_second_line(spec, level, part))
 		shown = stacked
 	if on_press.is_valid():
 		shown = ProductionWidgets.hover_row(shown, on_press)
@@ -163,6 +158,54 @@ static func line(spec: Dictionary, level: int, on_press: Callable, row_width: fl
 			shown.mouse_exited.connect(func() -> void: grip.set_lit(false))
 	shown.set_meta(HudProductionVocab.ROW_KEY_META, String(spec.get("key", "")))
 	return shown
+
+## **A MAKE-NEXT ROW**: the icon at the left edge, then the name (and chips) with the reason ALWAYS on its own line
+## under it, and `action` at the right edge. `spec` keys as `line`: `key`, `icon`, `name`, `chips`, `status`,
+## `status_ink`, `status_tip`, `action`, `dim`.
+static func suggestion_line(spec: Dictionary, level: int) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", separation(level))
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	var icon := _icon(spec.get("icon", null))
+	icon.custom_minimum_size.y = HudProductionVocab.ROW_ICON_SIZE
+	icon.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	row.add_child(icon)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 0)
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	column.mouse_filter = Control.MOUSE_FILTER_PASS
+	var name_cell := MarginContainer.new()
+	name_cell.mouse_filter = Control.MOUSE_FILTER_PASS
+	name_cell.set_meta(HudProductionVocab.ROW_CELL_META, HudProductionVocab.CELL_NAME)
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", separation(level))
+	flow.add_theme_constant_override("v_separation", 0)
+	flow.mouse_filter = Control.MOUSE_FILTER_PASS
+	var words := ProductionWidgets.label(String(spec.get("name", "")), HudProductionVocab.BODY_FONT_SIZE, HudStyle.INK)
+	words.custom_minimum_size.y = HudProductionVocab.ROW_ICON_SIZE
+	words.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	words.mouse_filter = Control.MOUSE_FILTER_PASS
+	flow.add_child(words)
+	for chip in spec.get("chips", []):
+		(chip as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		flow.add_child(chip)
+	name_cell.add_child(flow)
+	column.add_child(name_cell)
+	var reason := ProductionWidgets.note(String(spec.get("status", "")), spec.get("status_ink", HudStyle.INK_DIM))
+	reason.mouse_filter = Control.MOUSE_FILTER_PASS
+	reason.tooltip_text = String(spec.get("status_tip", spec.get("status", "")))
+	reason.set_meta(HudProductionVocab.ROW_CELL_META, HudProductionVocab.CELL_STATUS)
+	column.add_child(reason)
+	row.add_child(column)
+	var action: Control = spec["action"]
+	action.set_meta(HudProductionVocab.ROW_CELL_META, HudProductionVocab.CELL_UP)
+	row.add_child(action)
+	var dim := float(spec.get("dim", 1.0))
+	if dim < 1.0:
+		row.modulate.a = dim
+	row.set_meta(HudProductionVocab.ROW_KEY_META, String(spec.get("key", "")))
+	return row
 
 ## The leading cell of a part's row: the indent, with the guide line down its middle so neighbouring parts and
 ## their kit read as one joined run.
@@ -225,12 +268,12 @@ static func _caret(state: int) -> Control:
 		mark.tooltip_text = HudProductionVocab.ROW_CARET_TOOLTIP
 	return _slot(HudProductionVocab.CELL_CARET, HudProductionVocab.ROW_CARET_WIDTH, mark)
 
-static func _dot(state: Variant) -> Control:
+static func _dot(state: Variant, tip: String) -> Control:
 	var dot: Control = null
 	if state is StringName and state != &"":
-		dot = ProductionWidgets.state_dot(state)
+		dot = ProductionWidgets.state_dot(state, tip)
 		dot.mouse_filter = Control.MOUSE_FILTER_PASS
-	return _slot(HudProductionVocab.CELL_DOT, HudProductionVocab.STATE_DOT_SIZE, dot)
+	return _slot(HudProductionVocab.CELL_DOT, HudProductionVocab.STATE_DOT_TARGET, dot)
 
 static func _icon(texture: Variant) -> Control:
 	var art: Control = null
@@ -244,13 +287,13 @@ static func _icon(texture: Variant) -> Control:
 		art = rect
 	return _slot(HudProductionVocab.CELL_ICON, HudProductionVocab.ROW_ICON_SIZE, art)
 
-## The name and its chips, clipped to a fixed column.
+## The name and its chips, clipped to the column that takes what the fixed ones leave.
 static func _name(spec: Dictionary, level: int, part: bool, plan: Dictionary) -> Control:
 	var cell := Control.new()
 	# A part's indent is taken out of the name column, so every column after it stays where it is.
 	var width := name_width(level) - (HudProductionVocab.ROW_PART_INDENT if part else 0.0)
 	cell.custom_minimum_size = Vector2(width, 0.0)
-	cell.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cell.size_flags_vertical = Control.SIZE_FILL
 	cell.clip_contents = true
 	cell.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -322,21 +365,6 @@ static func _count(spec: Dictionary) -> Control:
 	var slot := _slot(HudProductionVocab.CELL_COUNT, count_width(), content)
 	return slot
 
-## The status text: takes what the fixed columns leave, trimmed with an ellipsis, in full on the hover.
-static func _status(spec: Dictionary, stacked: bool = false) -> Control:
-	var words := ProductionWidgets.label("" if stacked else String(spec.get("status", "")), HudProductionVocab.SMALL_FONT_SIZE,
-		spec.get("status_ink", HudStyle.INK_DIM))
-	words.clip_text = true
-	words.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	words.custom_minimum_size = Vector2.ZERO
-	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	words.size_flags_vertical = Control.SIZE_FILL
-	words.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	words.mouse_filter = Control.MOUSE_FILTER_PASS
-	words.tooltip_text = String(spec.get("status_tip", spec.get("status", "")))
-	words.set_meta(HudProductionVocab.ROW_CELL_META, HudProductionVocab.CELL_STATUS)
-	return words
-
 # ---- the second line ---------------------------------------------------------------------------------------------
 
 ## The width a control asks for once it is in the tree, the control kept (unlike `_measured_in_tree`).
@@ -352,13 +380,11 @@ static func _words_width(text: String, font_size: int) -> float:
 	var asked := _measured_in_tree(probe).x
 	return asked
 
-## **WHERE THE MARKS AND A LONG CONSEQUENCE GO**, decided by measured text. An item's name is never trimmed or pushed out
-## by its marks: when the name and every chip fit the name column they stay on its line; when they do not, ALL the chips
-## go on a second line under the name. A spec with `status_stack` (Make next) whose consequence is wider than the status
-## room (`row_width` minus the other columns; `0` = unknown) moves it there too.
-## `{stack_marks, stack_status, name_trimmed}`.
+## **WHERE THE MARKS GO**, decided by measured text. An item's name is never trimmed or pushed out by its marks:
+## when the name and every chip fit the name column they stay on its line; when they do not, ALL the chips go on a
+## second line under the name. `{stack_marks, name_trimmed}`.
 static func _plan(spec: Dictionary, level: int, part: bool, row_width: float) -> Dictionary:
-	var width := name_width(level) - (HudProductionVocab.ROW_PART_INDENT if part else 0.0)
+	var width := name_room(level, row_width) - (HudProductionVocab.ROW_PART_INDENT if part else 0.0)
 	var name_text := String(spec.get("name", ""))
 	var name_w := _words_width(name_text, HudProductionVocab.BODY_FONT_SIZE)
 	var chips: Array = spec.get("chips", [])
@@ -368,13 +394,7 @@ static func _plan(spec: Dictionary, level: int, part: bool, row_width: float) ->
 		for chip in chips:
 			used += _asked_width(chip as Control) + float(separation(level))
 		stack_marks = used > width
-	var stack_status := false
-	var status_text := String(spec.get("status", ""))
-	if bool(spec.get("status_stack", false)) and row_width > 0.0 and status_text != "":
-		var room := row_width - min_width(level) + status_min(level)
-		stack_status = _words_width(status_text, HudProductionVocab.SMALL_FONT_SIZE) > room
-	return {"stack_marks": stack_marks, "stack_status": stack_status,
-		"name_trimmed": stack_marks or name_w > width}
+	return {"stack_marks": stack_marks, "name_trimmed": stack_marks or name_w > width}
 
 ## The cells ahead of the name, as one width: the second line starts at the name's left edge.
 static func _lead_width(level: int, part: bool) -> float:
@@ -382,7 +402,7 @@ static func _lead_width(level: int, part: bool) -> float:
 	if part:
 		widths.append(HudProductionVocab.ROW_PART_INDENT - float(separation(level)))
 	widths.append(HudProductionVocab.ROW_CARET_WIDTH)
-	widths.append(HudProductionVocab.STATE_DOT_SIZE)
+	widths.append(HudProductionVocab.STATE_DOT_TARGET)
 	if has_icon(level):
 		widths.append(HudProductionVocab.ROW_ICON_SIZE)
 	var total := 0.0
@@ -390,9 +410,9 @@ static func _lead_width(level: int, part: bool) -> float:
 		total += width
 	return total + float(widths.size()) * float(separation(level))
 
-## Under the name, from its left edge to the row's buttons: the chips, then (Make next) the consequence. A flow, so a
-## line too long for the room wraps instead of running over the buttons.
-static func _second_line(spec: Dictionary, level: int, part: bool, plan: Dictionary) -> Control:
+## The chips, under the name, from its left edge to the row's buttons. A flow, so a line too long for the room wraps
+## instead of running over the buttons.
+static func _second_line(spec: Dictionary, level: int, part: bool) -> Control:
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 0)
 	line.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -403,18 +423,11 @@ static func _second_line(spec: Dictionary, level: int, part: bool, plan: Diction
 	flow.add_theme_constant_override("h_separation", separation(level))
 	flow.add_theme_constant_override("v_separation", 0)
 	flow.mouse_filter = Control.MOUSE_FILTER_PASS
-	if bool(plan["stack_marks"]):
-		for chip in spec.get("chips", []):
-			if chip is Label and (chip as Label).text.begins_with(HudCraftingVocab.MARK_LEADER):
-				(chip as Label).text = (chip as Label).text.substr(HudCraftingVocab.MARK_LEADER.length())
-			(chip as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			flow.add_child(chip)
-	if bool(plan["stack_status"]):
-		var words := ProductionWidgets.label(String(spec.get("status", "")), HudProductionVocab.SMALL_FONT_SIZE,
-			spec.get("status_ink", HudStyle.INK_DIM))
-		words.tooltip_text = String(spec.get("status_tip", spec.get("status", "")))
-		words.mouse_filter = Control.MOUSE_FILTER_PASS
-		flow.add_child(words)
+	for chip in spec.get("chips", []):
+		if chip is Label and (chip as Label).text.begins_with(HudCraftingVocab.MARK_LEADER):
+			(chip as Label).text = (chip as Label).text.substr(HudCraftingVocab.MARK_LEADER.length())
+		(chip as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		flow.add_child(chip)
 	line.add_child(flow)
 	line.add_child(_gap(action_width(level) + float(separation(level))))
 	return line
@@ -425,23 +438,27 @@ static func _gap(width: float) -> Control:
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return gap
 
-# ---- the words an order's status column carries ----------------------------------------------------------------
+# ---- what an order's state dot says -----------------------------------------------------------------------------
 
-## `{text, ink, tip}` — the sim's refusal verbatim in its severity's ink when blocked, else the time left (quiet),
-## else `Queued`. The hover is the full sentence.
-static func order_status(order: Dictionary) -> Dictionary:
+## The state in words: the sim's refusal verbatim, else working with the turns left, else queued.
+static func state_words(order: Dictionary) -> String:
 	var blocked := String(order.get(HudCraftingVocab.ORDER_BLOCKED_REASON_KEY, ""))
 	if blocked != "":
-		var ink: Color = HudCraftingVocab.REASON_COLORS.get(
-			String(order.get(HudCraftingVocab.ORDER_BLOCKED_SEVERITY_KEY, "")), HudCraftingVocab.REASON_COLOR_QUIET)
-		return {"text": blocked, "ink": ink, "tip": _with_forecast(blocked, order)}
-	var turns := turns_left(order)
-	if turns > 0:
-		var full := HudCraftingVocab.ORDER_ESTIMATE_ONE if turns == HudCraftingVocab.BENCH_ESTIMATE_MIN_TURNS \
-			else HudCraftingVocab.ORDER_ESTIMATE_FORMAT % turns
-		return {"text": turns_text(turns), "ink": HudStyle.INK_DIM, "tip": _with_forecast(full, order)}
-	return {"text": HudProductionVocab.ROW_STATUS_QUEUED, "ink": HudStyle.INK_DIM,
-		"tip": _with_forecast(HudProductionVocab.ROW_STATUS_QUEUED, order)}
+		return blocked
+	if ProductionStates.state_of_order(order) == ProductionStates.WORKING:
+		return working_words(turns_left(order))
+	return HudProductionVocab.STATE_TIP_QUEUED
+
+## `Working. About 3 turns left.`, or `Working.` with no estimate.
+static func working_words(turns: int) -> String:
+	if turns <= 0:
+		return HudProductionVocab.STATE_TIP_WORKING
+	return HudProductionVocab.STATE_TIP_WORKING_ONE if turns == HudCraftingVocab.BENCH_ESTIMATE_MIN_TURNS \
+		else HudProductionVocab.STATE_TIP_WORKING_FORMAT % turns
+
+## The dot's hover: the state in words, and the shortfall forecast where the order has one.
+static func dot_tip(order: Dictionary) -> String:
+	return _with_forecast(state_words(order), order)
 
 ## Turns left at the published rate; 0 when the order has no rate.
 static func turns_left(order: Dictionary) -> int:
@@ -450,10 +467,6 @@ static func turns_left(order: Dictionary) -> int:
 		return 0
 	var remaining := ProductionBenchRows.work_total(order) - float(order.get(HudCraftingVocab.ORDER_PROGRESS_KEY, 0.0))
 	return maxi(int(ceilf(remaining / rate)), HudCraftingVocab.BENCH_ESTIMATE_MIN_TURNS)
-
-static func turns_text(turns: int) -> String:
-	return HudProductionVocab.ROW_TURNS_ONE if turns == HudCraftingVocab.BENCH_ESTIMATE_MIN_TURNS \
-		else HudProductionVocab.ROW_TURNS_FORMAT % turns
 
 static func _with_forecast(text: String, order: Dictionary) -> String:
 	var forecast := ProductionSuggestionText.shortfall_text(order.get(HudCraftingVocab.ORDER_SHORT_TO_FINISH_KEY, []))
