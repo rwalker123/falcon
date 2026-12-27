@@ -292,40 +292,16 @@ static func corner_badge(text: String, tone: StringName) -> Control:
 	badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	return layer
 
-## **ONE TAB**, drawn as the Band panel's are: plain text, the accent and an underline while it is the open one, a
-## pointing hand. Goods on hand and the What to make page both build their tab rows from it. A press calls `on_press`
-## a frame later (a tab press re-renders the row, freeing the tab mid-dispatch).
-static func tab(id: String, words: String, active: bool, on_press: Callable) -> Control:
-	var tab := PanelContainer.new()
-	tab.name = "Tab_%s" % id
-	tab.set_meta(HudProductionVocab.TAB_META, id)
-	tab.mouse_filter = Control.MOUSE_FILTER_STOP
-	tab.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.0, 0.0, 0.0, 0.0)
-	box.content_margin_left = HudProductionVocab.TAB_PADDING_H
-	box.content_margin_right = HudProductionVocab.TAB_PADDING_H
-	box.content_margin_top = HudProductionVocab.TAB_PADDING_V
-	box.content_margin_bottom = HudProductionVocab.TAB_PADDING_V
-	if active:
-		box.border_width_bottom = HudProductionVocab.TAB_UNDERLINE
-		box.border_color = HudStyle.SIGNAL
-	tab.add_theme_stylebox_override("panel", box)
-	var text := label(words, HudProductionVocab.TAB_FONT_SIZE, HudStyle.SIGNAL if active else HudStyle.INK_FAINT)
-	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tab.add_child(text)
-	tab.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventMouseButton and (event as InputEventMouseButton).pressed \
-				and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
-			tab.accept_event()
-			on_press.call_deferred())
-	return tab
+## **ONE TAB**, the shared `PanelTabs` one, with the icon `mark` names. Goods on hand, the good page and the What to make
+## page all build their tab rows from it.
+static func tab(id: String, words: String, mark: String, active: bool, on_press: Callable) -> Control:
+	var cell := PanelTabs.tab("Tab_%s" % id, words, HudSprites.for_mark_optional(mark), active, on_press)
+	cell.set_meta(HudProductionVocab.TAB_META, id)
+	return cell
 
-## A tab row: the tabs' own separation.
+## A tab row.
 static func tab_row() -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", HudProductionVocab.TAB_SEPARATION)
-	return row
+	return PanelTabs.row()
 
 ## A flat text link that calls `on_press`.
 static func link(text: String, on_press: Callable, tooltip: String = "") -> Button:

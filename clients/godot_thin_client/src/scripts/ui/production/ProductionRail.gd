@@ -96,7 +96,9 @@ func _rebuild() -> void:
 	for group_variant in _groups:
 		var group: Dictionary = group_variant
 		var id := String(group[HudProductionVocab.GROUP])
-		_tabs.add_child(ProductionWidgets.tab(id, String(group[HudProductionVocab.HEAD]), id == shown, _choose.bind(id)))
+		var head := String(group[HudProductionVocab.HEAD])
+		_tabs.add_child(ProductionWidgets.tab(id, head, String(HudProductionVocab.GROUP_TAB_MARKS.get(head, "")), id == shown,
+			_choose.bind(id)))
 		tallest = maxi(tallest, (group[HudProductionVocab.GOODS] as Array).size())
 		if id != shown:
 			continue

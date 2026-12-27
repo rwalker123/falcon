@@ -107,8 +107,10 @@ totals, ✕) spans the full width; under it are TWO COLUMNS: **Goods on hand** o
   tile while the scope holds some, a recipe offers it, or a store row says something makes or uses it, so one
   that has run out stays on the list.
 - **Rail** (`ProductionRail`): a row of tabs under the goods heading, one per group the scope has in the ledger's
-  order (Gear, Bench tools, Materials), then only that group's tiles, four across. The tabs look like the Band
-  panel's (plain text, the accent and an underline when active) and sit outside the scrolling tiles
+  order (Gear, Bench tools, Materials), then only that group's tiles, four across. The tabs are the shared page
+  tab (`ui/hud/PanelTabs.gd`: icon over word, the open one bordered on three sides and joined to the page below,
+  read off `PanelTabs.OPEN_META`), as are the good page's and the What to make page's; their icons are
+  `HudProductionVocab.GROUP_TAB_MARKS` and `GOOD_TAB_MARKS`. They sit outside the scrolling tiles
   (`ProductionMenu.mount_goods_tabs`). The active tab is remembered for the session by group id
   (`ProductionRail.active_group`); a group the scope lacks shows the first one without forgetting the choice. A
   CHANGE of the picked good to one in another group moves the tab to it; a snapshot re-render never moves it.
@@ -433,6 +435,7 @@ All under `clients/godot_thin_client/src/scripts/ui/production/` unless a path s
 | `ProductionLayout.gd` | Where the menu sits in the room, the goods column's width and the bench content width (rect arithmetic) |
 | `ProductionMenu.gd` | The one menu: bar slot, the goods and bench columns with their headings and scrolling bodies, the remembered fold |
 | `ProductionStrip.gd` | The bar: title, scope dropdown and walkers, the running-out stepper, counts, ✕ |
+| `ui/hud/PanelTabs.gd` | All-`static` builder of the one page tab and its row, used here through `ProductionWidgets.tab` / `tab_row` |
 | `ProductionRail.gd` | The goods tabs and the active group's icon tiles (the goods column) |
 | `ProductionRing.gd` | A goods tile's art box and the turns-left ring drawn round it |
 | `ProductionFlowBar.gd` | One split bar of a good's made or used, a segment per source |

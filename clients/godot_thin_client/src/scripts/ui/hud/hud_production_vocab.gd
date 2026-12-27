@@ -197,6 +197,8 @@ const SECTION_HELD := "Held"
 const SECTION_BENCHES := "Who's making it"
 ## The good page's tabs, its one-line lines and its footer.
 const GOOD_TAB_NAMES := {"make": "Make", "stock": "Stock", "who": SECTION_BENCHES}
+## Their icons.
+const GOOD_TAB_MARKS := {"make": "crafter", "stock": "storage_pit", "who": "workers"}
 const NOBODY_MAKING := "No band is making this."
 const COST_HELD_FORMAT := "%s: %s held, %s needed"
 const LOT_AMOUNT_WIDTH := 60.0
@@ -616,13 +618,15 @@ const GOODS_RULE_WIDTH := 1.0
 ## Clear space on EACH side of the hairline, so neither column touches it.
 const GOODS_RULE_GAP := 12
 const GOODS_RULE_ALPHA := 0.5
-## The tabs' text, at this menu's body size: Goods on hand's tabs and the What to make page's (`ProductionWidgets.tab`).
-const TAB_FONT_SIZE := 13
-const TAB_PADDING_H := 4
-const TAB_PADDING_V := 5
-const TAB_UNDERLINE := 2
-const TAB_SEPARATION := 8
+## The meta a tab carries its id on (`ProductionWidgets.tab`).
 const TAB_META := "production_tab"
+## A goods or What to make tab's icon, by its words (a `HudSprites` mark id).
+const GROUP_TAB_MARKS := {
+	SECTION_KITS: "kit_fallback",
+	HudCraftingVocab.GROUP_HEADS[HudCraftingVocab.GROUP_KIT]: "equipment",
+	HudCraftingVocab.GROUP_HEADS[HudCraftingVocab.GROUP_TOOL]: "carpenters_bench",
+	HudCraftingVocab.GROUP_HEADS[HudCraftingVocab.GROUP_STOCK]: "timber",
+}
 ## A tile's hover: the name, then what is held, then the rate.
 const GOODS_TIP_HELD_FORMAT := "%s on hand"
 const GOODS_TIP_RATE_FORMAT := "%s a turn"
