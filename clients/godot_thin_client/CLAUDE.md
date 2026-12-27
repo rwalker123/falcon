@@ -163,6 +163,7 @@ wrapped `##` section instead. Follow the shape the file already uses.
 | `interface-scale.md` | The Options interface-scale slider: the UI scales, the map counter-scales to hold still | `ui_scaler.gd`, `ClientSettings.gd`, `MenuShell.gd`, `MapView.gd` |
 | `keyboard-arbiter.md` | Who owns the keyboard: the registry of every gameplay key, the three-owner arbiter, exact matching, and the focus release it depends on | `KeyboardArbiter.gd`, `TextEntryFocus.gd`, `MapView.gd`, `Main.gd`, `MenuShell.gd` |
 | `map-markers.md` | The layered hex-icon stack UX | `BandMarkerRenderer.gd`, `SecondaryMarkerRenderer.gd` |
+| `living-land.md` | What a hex holds drawn into the hex instead of as icons: plants, animals, wood, stone, fields, pens and camps, and the one question that decides icon or land | `LivingLandLayer.gd`, `LivingLandMarks.gd`, `native/src/living_land/**`, `assets/living_land/**` |
 | `roads.md` | The roads in the ground: the rung ladder painted INTO the terrain composite, the tile card's road readout, the `roadwork` pool | `hud_route_vocab.gd`, `terrain_blend.gdshader`, `TerrainRenderer.gd`, `dict/routes.rs` |
 | `extraction-workings.md` | The workings on the ground: the tile card's per-material rows, the two compose sheets, the deposit ladder, the Work tab's GROUNDWORK site rows | `hud_deposit_vocab.gd`, `dict/deposits.rs`, `ui_preview/chapters/workings.gd` |
 | `band-orders.md` | The chief's standing orders: the Work tab's orders group, the stone / wood / Food / Fodder sheets, the hunt and gather sheets' chief strips, and the `band_order` command | `BandOrdersController.gd`, `BandOrdersView.gd`, `BandOrdersSheets.gd`, `hud_orders_vocab.gd` |
@@ -185,7 +186,8 @@ wrapped `##` section instead. Follow the shape the file already uses.
 | `harness-map-probes.md` | `map_preview` marker states, `blend_probe` edge blending | `map_preview.gd`, `blend_probe.gd` |
 | `harness-menu-workbench.md` | `MenuShell`, the workbench, the shell budget gate | `menu_preview.gd`, `workbench_*.gd` |
 | `harness-headless-guards.md` | The `--headless` decode/field/alias guards | `decode_guard.gd` + the five other `tools/*_guard.gd`/`.tscn` pairs it lists (NOT `command_guard.gd` — that is `harness-band-panel.md`) |
-| `harness-live-seat.md` | `live_seat_probe` — the ONE harness that needs a running server: the seated link, one faction-bearing command, one turn | `live_seat_probe.gd`, `live_seat_probe.tscn` |
+| `harness-live-seat.md` | `live_seat_probe` — the ONE test harness that needs a running server: the seated link, one faction-bearing command, one turn | `live_seat_probe.gd`, `live_seat_probe.tscn` |
+| `harness-site-shots.md` | `site_shots` — retakes the website's two game screenshots from a live server | `site_shots.gd`, `site_shots.tscn`, `scripts/site/refresh_shots.sh` |
 | `turn-profiling.md` | Where an applied snapshot's time goes (the client costs ~10× the sim), the `TurnProfile` contract and its flag | `TurnProfile.gd`, `Main.gd`, `SnapshotLoader.gd`, `MapView.gd`, `bridge/decoder.rs` |
 | `native-extension.md` | The GDExtension module map | `native/src/**` |
 | `scripting-capability.md` | The scripting capability model | `src/scripts/scripting/**` |
@@ -268,6 +270,7 @@ shown build can never go stale.
 | `H` | Toggle hex grid lines |
 | `F` | Toggle fog of war (server-owned — see `.claude/rules/client/fog-of-war.md`) |
 | `T` | Toggle terrain textures |
+| `N` | Step the living land's labels: worker counts, counts and names, neither (see `.claude/rules/client/living-land.md`) |
 | `O` | Toggle ocean motion (chop + shore pulse) — a look-dev aid |
 | `I` | Hide/show inspector |
 | `` ` `` | Hide/show the Workbench, the designer surface (**hidden by default**) — see `.claude/rules/client/workbench.md` |
@@ -275,7 +278,6 @@ shown build can never go stale.
 | `R` | Show/hide the **event dock** (the notification bar; **shown by default**, persisted) |
 | `B` | Open/close the **order of battle** (a panel-stage work screen) (see `.claude/rules/client/hud-modules.md`) |
 | `F1` | Playtest report: freeze frame, mark up, send to the Claude session and chat with it — debug builds only (see `.claude/rules/client/playtest-report.md`) |
-| Double-click herd | Quick-assign the player band's idle workers to hunt it (Sustain) |
 | `Esc` | Cancel an armed Workbench tile pick, else hand the game-start opening card off to the outfitting card, else close the compose sheet, else close the Supply sheet, else cancel targeting, else close a band verb's sheet, else close the Band panel's work inspector, else put away what is open inside the order of battle (a rename, a chooser, the muster list, a send mode), else close the knowledge screen's open reading, else step Back on the panel stage (the tab to the left; on the leftmost, close a work screen or park a question), else turn off the Production overlay, else open/close the pause menu (`Main.escape_claimant`) |
 
 **EVERY KEY ABOVE IS INERT WHILE SOMETHING ELSE OWNS THE KEYBOARD** — while a `LineEdit`/`TextEdit`
@@ -283,6 +285,9 @@ holds focus, or while the pause menu is open. `Esc` is the exception, since it i
 out. One registry declares every gameplay key and one pure arbiter decides who may act
 (`src/scripts/KeyboardArbiter.gd`, gated by `cargo xtask hotkey-guard`); a new hotkey that is not a
 row in it fails that gate. See `.claude/rules/client/keyboard-arbiter.md`.
+
+**Swipe:** a trackpad or Magic Mouse swipe on the map or the order of battle pans, or zooms if Options → **Swipe** says
+so; Option (Alt) held does the other (`.claude/rules/client/map-renderers.md`).
 
 **Speed scaling:** WASD pan / Q·E zoom, the trackpad pan + pinch gestures, and mouse-wheel zoom are
 all scaled by the Options menu's **Map pan speed** / **Zoom speed** sliders (`ClientSettings`,

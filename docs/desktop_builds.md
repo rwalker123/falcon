@@ -91,6 +91,10 @@ was the single biggest Actions cost), and the build is the same two scripts eith
   number continues from the release it replaces (`(b<N>)` in the title) and is in the asset
   names (`ShadowScale-windows-b<N>.zip`, `ShadowScale-macos-b<N>.zip`). Building a branch
   replaces the main build for everyone who downloads it.
+- **Publishing starts the full Rust checks** (`.github/workflows/rust.yml`) on the branch it
+  built. Merges to `main` do not run them; otherwise `main` is tested as a whole only on the 1st
+  and 15th of each month, and after a dependency or toolchain change.
+  The release does not wait for the result: look for it on the Actions tab.
 
 **`.github/workflows/release.yml` is the fallback** for when no Mac is to hand: **Actions ▸
 Desktop Playtest Release ▸ Run workflow** builds the same two packages on one `macos-latest`

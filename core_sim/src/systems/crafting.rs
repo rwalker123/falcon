@@ -315,6 +315,39 @@ pub fn queue_material_shortfalls(
     forecast
 }
 
+/// **WHAT THE WHOLE QUEUE WILL DRAW, GROSS OF STOCK** - per material, the passes every order still has
+/// to DRAW x [`required`] at the band's current tiers: the same walk as [`queue_material_shortfalls`]
+/// (one `run_needs`, the same passes and tiers) with every claim granted whole, so nothing is netted
+/// against what the store holds. `skip` leaves an order out (an order the chief only holds in spare).
+pub fn queue_material_needs(
+    bench: Option<&BandBench>,
+    recipes: &crate::recipes_config::RecipesConfig,
+    materials: &MaterialsConfig,
+    equipment: &crate::equipment_config::EquipmentConfig,
+    wear: &BandEquipment,
+    skip: impl Fn(&crate::components::BenchOrder) -> bool,
+) -> std::collections::BTreeMap<String, f32> {
+    let mut needs: std::collections::BTreeMap<String, f32> = std::collections::BTreeMap::new();
+    let Some(bench) = bench else {
+        return needs;
+    };
+    for order in bench.orders.iter().filter(|order| !skip(order)) {
+        let Some((recipe, material)) = recipes
+            .recipe(&order.recipe_id)
+            .and_then(|recipe| Some((recipe, recipe.bench_material()?)))
+        else {
+            continue;
+        };
+        let tiers = bench_tiers(material, materials, equipment, wear);
+        let passes = order.remaining().saturating_sub(order.items.len() as u32);
+        run_needs(recipe, passes, &tiers, |id, need| {
+            *needs.entry(id.to_string()).or_default() += need.to_f32();
+            need
+        });
+    }
+    needs
+}
+
 /// **WHAT A SUGGESTED COUNT OF `item` WOULD NEED THAT THE QUEUE LEAVES UNCOVERED** — `count` units
 /// is `ceil(count / the recipe's per-pass output of the item)` passes of `recipe`, drawn against
 /// [`QueueForecast::left_of`]: a queued suggestion lands at the queue's end. Empty when the stock
@@ -594,6 +627,9 @@ pub struct BenchOrderPlan {
     pub workable: bool,
     /// The order's rank.
     pub priority: SourcePriority,
+    /// Whether only hands with nothing else to do may work the order
+    /// ([`crate::components::BenchOrder::is_spare_hands_only`]): both staffings deal it last.
+    pub spare_hands_only: bool,
     /// `crafters_per_item x (items in flight + items it could start now)`.
     pub crew_cap: u32,
     /// The recipe's `crafters_per_item`.
@@ -739,6 +775,7 @@ pub fn bench_plan(
         plan.orders[index] = BenchOrderPlan {
             workable: can_be_worked && items > 0,
             priority: order.priority,
+            spare_hands_only: order.is_spare_hands_only(),
             crew_cap: if can_be_worked { per_item * items } else { 0 },
             per_item,
             tool_item: materials
@@ -1138,7 +1175,10 @@ pub fn restaff_freed_hands(world: &mut World) {
         )>()
         .iter(world)
         .filter(|(_, cohort, allocation, bench)| {
+            // The crew at a spare-only order is free for any other work: it counts as idle here, so
+            // hands a finished build freed are not left at a Low neighbour's order.
             crate::components::BandWorkforce::resolve(Some(cohort), Some(allocation), *bench).idle()
+                + bench.map_or(0, BandBench::spare_crew_total)
                 > 0
         })
         .map(|(entity, ..)| entity)

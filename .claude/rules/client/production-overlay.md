@@ -89,9 +89,9 @@ totals, ✕) spans the full width; under it are TWO COLUMNS: **Goods on hand** o
   has none. Marks are untinted, `SCOPE_ICON_HEAD` in headings and `SCOPE_ICON_ROW` elsewhere: the section headings,
   the scope picker's face and entries, the back button, the bench cards and the band tick list.
 - **Benches and crafters are counted by their marks** (`ProductionWidgets.count_mark`: art, figure, the whole phrase
-  on the hover): both in the bar, the crafter mark alone on a band page's heading line and on the cards (a band has
-  one bench). The marks draw at `COUNT_MARK_SIZE` (26) and `COUNT_MARK_SMALL_SIZE` (20). `bench` is not `carpenters_bench`, a good of its own,
-  and `crafter` is not `workers`, the digger every other job wears.
+  on the hover): both in the bar, the crafter mark alone on the cards (a band has one bench; its page's heading
+  says it in words). The marks draw at `COUNT_MARK_SIZE` (26) and `COUNT_MARK_SMALL_SIZE` (20). `bench` is not
+  `carpenters_bench`, a good of its own, and `crafter` is not `workers`, the digger every other job wears.
 - **Scope** (`ProductionScope`, a small Dictionary): the whole people, a tribe (a city is its tribe's entry, as
   `TribePicker` lists it) or one band. The bar's dropdown lists exactly `TribePicker`'s entries with the
   whole people first; the arrows walk top-level entries, then a tribe's members once one is picked.
@@ -181,10 +181,10 @@ totals, ✕) spans the full width; under it are TWO COLUMNS: **Goods on hand** o
 
 The sim staffs every order each turn from the idle hands, highest priority first, so the overlay never
 proposes a crew: there is no crew verb and no Crafters stepper. The heading is ONE line,
-`[crafter] C  S spare` (C = `bench.workers`, S the labor UI's `people_idle`), with the Auto switch
-and the one Make button on its right; `R of M orders running` and the set-aside total ride its hover. A band has
-one bench, so the line carries no bench mark. Narrow
-panels drop the caption, never wrap.
+`C crafting, S free` (C = `bench.workers`, S the labor UI's `people_idle`), or *No one free to craft* in
+amber when both are nothing, with the Auto switch and the one Make button on its right;
+`R of M orders running` and the set-aside total ride its hover. A band has one bench, so the line carries no
+mark. Narrow panels drop the caption, never wrap.
 
 ## ONE ROW DESIGN for everything on the bench (`ProductionOrderRow`)
 
@@ -214,7 +214,8 @@ says the state in the map legend's words and colours.
   kits_made`; its buttons send `bench_kit_count <faction> <band> kit_order <id> count <n>`. The bar stays the
   fine-grained work fraction. At the narrow levels the stepper stays and the status text trims first.
 - **The list is grouped by priority**: three slim headings, High, Normal, Low, always drawn while the bench has
-  any order (an empty group is still a place to drop into), each group in queue order. That is a stable sort of the
+  any order, each group in queue order. An empty group shows an outlined **Drag here** pill, always and not only
+  during a drag, so a player can see that rows move between groups. That is a stable sort of the
   stored queue by priority, which is how the sim works it. Rows carry no High / Low chip, the heading says it; the
   Chief chip stays. Every command still names an order by its STORED index, never its displayed position.
 - **The arrow stays**: `bench_raise` / `bench_raise_kit` move a unit up one within its group and, from the top of
@@ -227,8 +228,8 @@ says the state in the map legend's words and colours.
   can. A plain click still opens the row: `ProductionWidgets.hover_row` opens on release, and a drag or a move past
   `CLICK_MOVE_TOLERANCE` spoils the click. While dragging the source block dims, a compact icon-and-name preview
   follows the cursor, and one bright line shows where the unit will land. The target is the nearest BOUNDARY between
-  unit blocks (or the foot of an empty group's heading) to the pointer, so the line never lands inside an open
-  kit or an open row's details; where nothing would change (just above or below itself) no line is drawn and a
+  unit blocks, or an empty group's pill (which lights up in place of the line), to the pointer, so the line never
+  lands inside an open kit or an open row's details; where nothing would change (just above or below itself) no line is drawn and a
   drop sends nothing, as it does outside the list. Near the top or bottom edge of the scroll area the list scrolls.
 - **A drop sends one verb**: `bench_move <faction> <band> (order <i> | kit_order <id>) priority <high|normal|low>
   place <k>`, `place` being the 0-based position among that group's units counted WITHOUT the dragged one.
@@ -312,7 +313,7 @@ refuses only the first unit of High. The harness asserts every verb as the line 
   that opens the band picker.
 - **Suggestions** are the sim's `craft_suggestions`, ranked by who is going without; the words are
   `ProductionSuggestionText` (consequence line, per-source hover, coming-up forecast). `IDLE MEANS IDLE`: the
-  header's `S spare` is the figure the labor UI tells the player.
+  header's `S free` is the figure the labor UI tells the player.
 - **A raw material that will stop a craft is named** on the order (`short_to_finish`, a forecast riding the
   sub line's tooltip) and on the suggestion (`shortfalls`, a muted line): `Short 6.0 wood`,
   `Short 12.0 wood for all 6`, one decimal, never summed client-side.
@@ -327,6 +328,25 @@ refuses only the first unit of High. The harness asserts every verb as the line 
 - **"For the tribe"** (#864): `HudCraftingVocab.for_tribe_mark(n, total)` words how much of a line is the
   tribe's; the tribe/bench list's lines are `<Item> ×N — making` and `— needed`
   (`ProductionBenchListView._tribe_lines`).
+- **Made for another band** (#1079): a bench order carries `purpose` (0 own need, 1 another band asked, 2 spare up
+  to the chief's goal) and `for_bands` (`[{band_id, units}]`). The row wears `for Ashfell` / `for Ashfell +1`
+  (hover: one `2 for Ashfell` line per band; a purpose-1 order at Low adds that only crafters with nothing else to
+  do make it) and `spare` (`ProductionPlaceView._asked_marks`), beside the tribe mark; a kit part wears neither.
+  Band ids are named by `HudFormat.band_name_for_id` over `ProductionPlaceView.bands`, which reads `another band`
+  for an id no band answers to. A suggestion source of kind `asked` (`asked_band`) is a neighbour's request, never a
+  crew or a tile: when every source is asked the consequence reads `Ashfell needs 3` / `Ashfell and 1 more need 5`
+  and the hover has one `Ashfell: 3 needed, 6 people going without` line each; any other mix keeps the crew wording
+  (`workers without`).
+- **An item's name is never trimmed or pushed out by its marks** (#1079), at every menu width. `ProductionOrderRow._plan`
+  measures the name and every chip (tribe, `for X`, `spare`, Chief / Auto): when they fit the name column they stay on
+  the name's line; when they do not, ALL the chips go on a second line (`_second_line`, cell `marks`) that starts at the
+  name's left edge and runs to the row's buttons, wrapping where it must. A row with no marks keeps `ORDER_ROW_HEIGHT`.
+  The dash that leads the tribe mark is dropped on the second line. A name wider than its column alone still
+  ellipsizes and carries its full text on its hover. A Make next row (`status_stack`) whose consequence is wider than
+  the status room (`content_width` minus the other columns, set by `ProductionController._sync_widths`, which also
+  re-renders when that width moves) puts the consequence on the same second line. The unit's block (`block()`) holds
+  the whole stacked row, so the drop line (`ProductionBenchGroups._target_at`, which reads block edges) follows the
+  taller rows; `ui_preview/chapters/logistics_make_for.gd` asserts name, mark and drop geometry at 1280x720 and 3840x1050.
 - **An order lends hands to a hunt**: its sub line ends `· n lent to the hunt` (`ORDER_LENT_FORMAT`), nothing at 0.
 
 ## Not on screen yet

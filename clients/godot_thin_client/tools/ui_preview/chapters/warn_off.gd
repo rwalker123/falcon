@@ -47,6 +47,10 @@ var _views: Array = []
 const THEIRS_TWO := 2
 const THEIR_TWO_NAME := "Marshfolk"
 const THEIR_TWO_BAND := 4420
+## `Main.BAND_PANEL_RESERVER`: the dock keeps its strip clear of the stage under this id, as in the game.
+const PANEL_RESERVER := &"band_panel"
+## The window this chapter's frames are drawn at; it never inherits the one before it.
+const CHAPTER_CANVAS := Vector2i(1920, 1080)
 const NARROW_RESERVER := &"warn_narrow_probe"
 const NARROW_LEFT_RESERVE := 640.0
 const EDGE_EPSILON := 0.5
@@ -95,12 +99,22 @@ const UNSTOCKED_AMOUNT := 3.0
 
 func run(harness) -> void:
 	h = harness
+	var prior_canvas: Vector2i = h._canvas_size
+	h._canvas_size = CHAPTER_CANVAS
+	await h._settle()
 	var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
+	panel.reservation_changed.connect(func(edge: int, size: float) -> void:
+		MAIN_SCRIPT.push_hud_strip(h._hud, PANEL_RESERVER, edge, size,
+			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, panel)))
 	h.add_child(panel)
 	await h.get_tree().process_frame
 	panel.set_dock(SIDE_RIGHT)
 	panel.set_dock(SIDE_LEFT)
 	panel.set_active_tab(BandCityPanel.ZONE_PEOPLES)
+	MAIN_SCRIPT.push_hud_strip(h._hud, PANEL_RESERVER, SIDE_LEFT, panel.current_reservation_size(), false)
+	await h._settle()
+	h._assert_hud("the stage starts clear of the docked band panel",
+		h._hud.stage().region().get_global_rect().position.x >= panel.current_reservation_size())
 	h._hud.set_band_city_panel(panel)
 	h._hud.diplomacy_command_requested.connect(func(payload: Dictionary) -> void: _commands.append(payload))
 	h._hud.places_view_changed.connect(func(view: Dictionary) -> void: _views.append(view))
@@ -137,10 +151,13 @@ func run(harness) -> void:
 	FactionNames.reset()
 	h._hud.set_band_city_panel(null)
 	panel.queue_free()
+	MAIN_SCRIPT.push_hud_strip(h._hud, PANEL_RESERVER, SIDE_LEFT, 0.0, false)
 	await h.get_tree().process_frame
 	h._hud.update_overlay(prior_turn, {})
 	h._hud.update_band_alerts([BandFx.band_fixture()])
 	h._hud.show_unit_selection(BandFx.band_fixture())
+	h._canvas_size = prior_canvas
+	await h._settle()
 
 
 func _tile() -> Dictionary:

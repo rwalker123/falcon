@@ -4,7 +4,7 @@
 //! one `supply_fill <faction> <band>` per turn, the most urgent band first. The server plans the moves
 //! (closest givers first, each up to what it can give at the asker's urgency).
 //!
-//! A chief's own asks need no code here: the engine's answer-for-me is on for AI factions.
+//! A chief's own asks need no code here: the engine has an AI people's leaderless bands answer them.
 //!
 //! **Levelling stands in for the retired pooling** (`supply.level_food_per_head`): each turn the seat
 //! moves food between its own directly linked bands until every linked network holds the same food per

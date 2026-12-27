@@ -460,6 +460,7 @@ func render() -> void:
 		heading_mark = {ProductionScope.MARK_TEXTURE: _make_view.heading_texture(), ProductionScope.MARK_GLYPH: ""}
 	elif not shown_band.is_empty():
 		_place_view.visible = true
+		_place_view.bands = bands
 		_place_view.render(shown_band, _band_labor.people_idle(shown_band), _back_for(bands, groups, shown_band), _book, _back_mark)
 		heading_text = TribeRoster.band_label(shown_band)
 		heading_mark = ProductionScope.mark_of_band(shown_band)
@@ -565,7 +566,9 @@ func _sync_widths() -> bool:
 		(view as Control).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		(view as Control).custom_minimum_size.x = column
 	_place_view.level = place_level
-	return changed
+	var width_changed := not is_equal_approx(content, _place_view.content_width)
+	_place_view.content_width = content
+	return changed or width_changed
 
 func _layout() -> void:
 	var rect := _stage.stage_rect() if _stage != null else Rect2()

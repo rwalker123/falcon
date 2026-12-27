@@ -742,6 +742,12 @@ type TribeBandParts = (
     Option<&'static LaborAllocation>,
 );
 
+/// `advance_tribes`' two views of the resident bands: read-only facts, and the leadership it credits.
+type TribeBandQueries<'w, 's> = (
+    Query<'w, 's, TribeBandParts, With<ResidentBand>>,
+    Query<'w, 's, (&'static BandId, &'static mut BandLeadership), With<ResidentBand>>,
+);
+
 /// **Score the pairs, then keep the tribes: match, form, change membership, dissolve.** Runs at the
 /// end of the Population stage, after the belief anchors and the leaders of the turn are settled.
 /// Locality reads the [`ConnectionLedger`], which `advance_connections` writes in the Visibility
@@ -763,7 +769,7 @@ pub fn advance_tribes(
     cities: Res<CityRegistry>,
     mut registry: ResMut<TribeRegistry>,
     mut event_log: ResMut<CommandEventLog>,
-    bands: Query<TribeBandParts, With<ResidentBand>>,
+    mut bands: ParamSet<TribeBandQueries>,
 ) {
     let turn = tick.0;
     let config = config.get();
@@ -772,7 +778,7 @@ pub fn advance_tribes(
     let stage_config = stage_config.get();
     let mut facts: BTreeMap<BandId, BandFacts> = BTreeMap::new();
     let mut rows = Vec::new();
-    for (_entity, band, cohort, name, leadership, allocation) in bands.iter() {
+    for (_entity, band, cohort, name, leadership, allocation) in bands.p0().iter() {
         let (levy_heads, scout_heads, pool, scouting_range) =
             allocation.map_or((0, 0, 0, 0), |allocation| {
                 let levy: u32 = allocation
@@ -934,6 +940,8 @@ pub fn advance_tribes(
     let band_exists = |band: BandId| facts.contains_key(&band);
 
     // 3. Existing tribes: update the matched, dissolve the rest.
+    // Bands that became members of a tribe this turn, by founding or by joining.
+    let mut joiners: BTreeSet<BandId> = BTreeSet::new();
     let previous: Vec<TribeId> = registry.tribes.keys().copied().collect();
     for id in previous {
         let Some(&index) = matches.get(&id) else {
@@ -974,6 +982,7 @@ pub fn advance_tribes(
         }
         let tribe = tribe.clone();
         for band in joined {
+            joiners.insert(band);
             event_log.push(tribe_entry(
                 turn,
                 CommandEventKind::TribeBandJoined,
@@ -1005,14 +1014,25 @@ pub fn advance_tribes(
         if claimed.contains(&index) {
             continue;
         }
-        found_tribe(
+        if found_tribe(
             &mut registry,
             &mut event_log,
             turn,
             group.faction,
             &group.members,
             &facts,
-        );
+        )
+        .is_some()
+        {
+            joiners.extend(group.members.iter().copied());
+        }
+    }
+    // **Someone has to speak for the band in the tribe**: each chiefless band that became a member
+    // banks a once-ever share of the practice toward a chief of its own.
+    for (band, mut leadership) in bands.p1().iter_mut() {
+        if joiners.contains(band) {
+            leadership.credit_tribe_joined(&config);
+        }
     }
 }
 
@@ -1167,6 +1187,16 @@ pub fn found_scenario_tribe(
     }
     world.insert_resource(registry);
     world.insert_resource(event_log);
+    if found.is_some() {
+        let config = world.resource::<LeadershipConfigHandle>().get();
+        let mut query =
+            world.query_filtered::<(&BandId, &mut BandLeadership), With<ResidentBand>>();
+        for (band, mut leadership) in query.iter_mut(world) {
+            if members.contains(band) {
+                leadership.credit_tribe_joined(&config);
+            }
+        }
+    }
     found.ok_or_else(|| "the tribe could not be founded".to_string())
 }
 

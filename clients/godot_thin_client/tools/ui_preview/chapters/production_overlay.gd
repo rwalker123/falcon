@@ -2096,8 +2096,8 @@ func _order_row_states() -> void:
 			wrapped = wrapped or (node as Label).get_line_count() != 1
 		h._assert_hud("%s rows: the bench heading is one line inside the panel (%s)" % [tag, words],
 			not wrapped and head.get_global_rect().end.x <= detail.end.x + EDGE_EPSILON
-				and words.size() == 2 and words[0].is_valid_int() and words[1].ends_with("spare"))
-		_count_mark_claims(tag, head, [HudProductionVocab.CRAFTER_MARK])
+				and words == [HudProductionVocab.BENCH_PEOPLE_FORMAT % [
+					int((band["bench"] as Dictionary)[HudCraftingVocab.BENCH_WORKERS_KEY]), controller._band_labor.people_idle(band)]])
 		_count_mark_claims("%s bar" % tag, _controller().strip(), [HudProductionVocab.BENCH_MARK, HudProductionVocab.CRAFTER_MARK])
 		var spill := false
 		for node in view.find_children("*", "Control", true, false):
@@ -2350,6 +2350,13 @@ func _level_heads(view: Node) -> Array:
 func _block_of(row: Control) -> Control:
 	return row.get_parent().get_parent() as Control
 
+func _pills(view: Node) -> int:
+	return view.find_children("*", "PanelContainer", true, false).filter(
+		func(n: Node) -> bool: return n.has_meta(HudProductionVocab.DROP_PILL_META)).size()
+
+func _pill_lit(pill: PanelContainer) -> bool:
+	return (pill.get_theme_stylebox("panel") as StyleBoxFlat).bg_color.a > 0.0
+
 func _drop_line(view: Node) -> Control:
 	for node in view.find_children("*", "ColorRect", true, false):
 		if node.has_meta(HudProductionVocab.DROP_LINE_META):
@@ -2600,13 +2607,28 @@ func _priority_group_states() -> void:
 		and String(heads[2].get_meta(HudProductionVocab.GROUP_HEAD_META)) == "low")
 	traps_row = _by_meta(view, HudProductionVocab.ROW_KEY_META, keys[3]) as Control
 	var low_head: Control = heads[2]
-	var foot := Vector2(low_head.get_global_rect().get_center().x, low_head.get_global_rect().end.y - DROP_EDGE_INSET)
+	var pill := _by_meta(view, HudProductionVocab.DROP_PILL_META, true) as PanelContainer
+	h._assert_hud("groups: the empty group, and only it, says it can be dragged into", pill != null
+		and _find_text(pill, HudProductionVocab.DROP_PILL_LABEL) and _pills(view) == 1 and not _pill_lit(pill)
+		and pill.get_global_rect().position.y >= low_head.get_global_rect().end.y)
+	await h._save("production_empty_group_pill")
+	var nobody := empty_band.duplicate(true)
+	(nobody["bench"] as Dictionary)[HudCraftingVocab.BENCH_WORKERS_KEY] = 0
+	view.render(nobody, 0, "", controller._book)
+	await h._settle()
+	var head_words := _by_meta_any(view, HudProductionVocab.PLACE_HEAD_META).get_child(0) as Label
+	h._assert_hud("bench heading: nobody at work and nobody free is said in words, in amber (%s)" % head_words.text,
+		head_words.text == HudProductionVocab.BENCH_NOBODY and head_words.get_theme_color("font_color") == HudStyle.WARN)
+	await h._save("production_nobody_free")
+	view = await _show_band(empty_band)
+	traps_row = _by_meta(view, HudProductionVocab.ROW_KEY_META, keys[3]) as Control
+	pill = _by_meta(view, HudProductionVocab.DROP_PILL_META, true) as PanelContainer
+	var foot := pill.get_global_rect().get_center()
 	recording = _begin_lines()
 	await _drag_begin(_press_point(traps_row), foot)
 	await _drag_over(foot)
 	line = _drop_line(view)
-	h._assert_hud("drag: the line shows directly under an empty group's heading", line.visible
-		and absf(line.get_global_rect().get_center().y - low_head.get_global_rect().end.y) <= DROP_EDGE_INSET + 1.0)
+	h._assert_hud("drag: over an empty group its pill lights and no line shows", not line.visible and _pill_lit(pill))
 	_drag_drop(foot)
 	await _drag_end(foot)
 	lines = _end_lines(recording)

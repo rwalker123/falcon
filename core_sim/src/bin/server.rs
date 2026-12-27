@@ -1781,11 +1781,6 @@ enum Command {
         band_id: u64,
         good: String,
     },
-    /// Answer chiefs' asks from leaderless bands. See `handle_supply_answer_for_me`.
-    SupplyAnswerForMe {
-        faction: FactionId,
-        on: bool,
-    },
     /// A leader band's goal for one good. See `handle_band_goal`.
     BandGoal {
         faction: FactionId,
@@ -9759,12 +9754,6 @@ fn command_from_payload(
             band_id,
             good,
         }),
-        ProtoCommandPayload::SupplyAnswerForMe { faction_id, on } => {
-            Some(Command::SupplyAnswerForMe {
-                faction: FactionId(faction_id),
-                on,
-            })
-        }
         ProtoCommandPayload::BandGoal {
             faction_id,
             band_id,
@@ -10648,7 +10637,6 @@ fn commanding_faction(command: &Command) -> Option<(FactionId, &'static str)> {
         Command::SupplyMove { faction, .. } => Some((*faction, "supply_move")),
         Command::SupplyFill { faction, .. } => Some((*faction, "supply_fill")),
         Command::SupplyNotNow { faction, .. } => Some((*faction, "supply_not_now")),
-        Command::SupplyAnswerForMe { faction, .. } => Some((*faction, "supply_answer_for_me")),
         Command::BandGoal { faction, .. } => Some((*faction, "band_goal")),
         Command::WorkPriority { faction, .. } => Some((*faction, "work_priority")),
         Command::BenchPriority { faction, .. } => Some((*faction, "bench_priority")),
@@ -11306,10 +11294,6 @@ fn apply_command(app: &mut bevy::prelude::App, command: Command) {
                 &good,
             );
             finish_logistics(app, faction, "supply_not_now", result);
-        }
-        Command::SupplyAnswerForMe { faction, on } => {
-            core_sim::logistics_commands::apply_answer_for_me(&mut app.world, faction, on);
-            finish_logistics(app, faction, "supply_answer_for_me", Ok(()));
         }
         Command::BandGoal {
             faction,

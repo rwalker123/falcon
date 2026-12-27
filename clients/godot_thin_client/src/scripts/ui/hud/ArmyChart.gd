@@ -346,8 +346,12 @@ func _gui_input(event: InputEvent) -> void:
 			_apply_view()
 		accept_event()
 	elif event is InputEventPanGesture:
-		_pan -= (event as InputEventPanGesture).delta * HudArmyVocab.CHART_PAN_GESTURE_SCALE
-		_apply_view()
+		var swipe := event as InputEventPanGesture
+		if ClientSettings.swipe_zooms_now(swipe):
+			zoom_at(pow(HudArmyVocab.CHART_ZOOM_STEP, -swipe.delta.y * HudArmyVocab.CHART_SWIPE_ZOOM_SHARE), swipe.position)
+		else:
+			_pan -= swipe.delta * HudArmyVocab.CHART_PAN_GESTURE_SCALE
+			_apply_view()
 		accept_event()
 	elif event is InputEventMagnifyGesture:
 		var magnify := event as InputEventMagnifyGesture

@@ -333,12 +333,6 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
         usage: "supply_not_now <faction_id> <asker_band> <good>",
     },
     CommandVerbHelp {
-        verb: "supply_answer_for_me",
-        aliases: &[],
-        summary: "ANSWER FOR ME (#1075): while on, chiefs' open asks are answered from your leaderless bands by the leaderless give rule. AI factions start with it on, the human faction off.",
-        usage: "supply_answer_for_me <faction_id> on|off",
-    },
-    CommandVerbHelp {
         verb: "band_goal",
         aliases: &[],
         summary: "SET A LEADER BAND'S GOAL for one good (#1075): turns of use for `provisions` and `fodder`, units for a material or an equipment item. A good with a band order sets the order's target. Refused for a band with no leader.",
@@ -1829,18 +1823,6 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 faction_id: parse_u32(faction, "supply_not_now faction")?,
                 band_id: parse_u64(band, "supply_not_now band")?,
                 good: good.to_owned(),
-            })
-        }
-        "supply_answer_for_me" => {
-            let faction = next_arg(&mut parts, "faction_id")?;
-            let on = match next_arg(&mut parts, "on|off")? {
-                "on" => true,
-                "off" => false,
-                other => return Err(CommandParseError::UnexpectedToken(other.to_string())),
-            };
-            Ok(CommandPayload::SupplyAnswerForMe {
-                faction_id: parse_u32(faction, "supply_answer_for_me faction")?,
-                on,
             })
         }
         "band_goal" => {
@@ -4231,10 +4213,6 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             band_id,
             good,
         } => format!("supply_not_now {faction_id} {band_id} {good}"),
-        CommandPayload::SupplyAnswerForMe { faction_id, on } => format!(
-            "supply_answer_for_me {faction_id} {}",
-            if *on { "on" } else { "off" }
-        ),
         CommandPayload::BandGoal {
             faction_id,
             band_id,
@@ -7954,20 +7932,6 @@ mod tests {
                 },
             ),
             (
-                "supply_answer_for_me 1 on",
-                CommandPayload::SupplyAnswerForMe {
-                    faction_id: 1,
-                    on: true,
-                },
-            ),
-            (
-                "supply_answer_for_me 1 off",
-                CommandPayload::SupplyAnswerForMe {
-                    faction_id: 1,
-                    on: false,
-                },
-            ),
-            (
                 "band_goal 0 904 food 10",
                 CommandPayload::BandGoal {
                     faction_id: 0,
@@ -7992,10 +7956,6 @@ mod tests {
                 "{line}"
             );
         }
-        assert!(matches!(
-            parse_command_line("supply_answer_for_me 1 maybe"),
-            Err(CommandParseError::UnexpectedToken(_))
-        ));
         assert!(matches!(
             parse_command_line("supply_move 0 904 905 provisions"),
             Err(CommandParseError::MissingArgument(_))

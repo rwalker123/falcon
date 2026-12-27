@@ -12,6 +12,11 @@ paths:
 
 # Map markers (MapView hex-icon stack UX)
 
+**An icon stands only for what the living land does not draw.** With that layer on, which is the default, a
+source with a living anchor takes no slot, and a band alone on its hex draws no token
+(`living-land.md` → "One question decides icon or land"). Everything below describes the icons themselves:
+what is left over with the layer on, and the whole map with it off.
+
 Co-located hex markers no longer overlap at the hex center. Markers split into two
 classes by their source array (not a predicate): **PRIMARY** = player bands, drawn by
 `MapView._draw_primary_bands` over the `units`/`populations` array; **SECONDARY** = herds /
@@ -453,14 +458,19 @@ new (its travel line covers it).
 A herd row carries `next_ground_x/y` (FlatBuffers `nextGroundX/Y`, `-1` = none) only when the viewer
 knows Herd Lore and the herd is migratory. `SecondaryMarkerRenderer.draw_herd` draws a small hollow
 `SIGNAL` diamond with a centre dot at that tile (`_draw_ground_mark`, `HERD_GROUND_*` in `MapView`),
-distinct from the orange next-step arrow and the dashed follow ring. While the herd is followed,
-hovered or selected (the arrow's own rule) a dotted tether runs from the herd to it
-(`_draw_ground_tether`).
+distinct from the orange next-step arrow and the dashed follow ring. While the herd is followed, or
+either end is hovered or selected, a dotted tether runs from the herd to it (`_draw_ground_tether`).
+
+**A drawn mark always has its row on the hex card.** `draw_herd` records each mark it draws
+(`herds_bound_for`), and `MapView.hover_info` puts those herds in the hover payload, so the card shows
+the herd's name over `goes here next`. That holds on ground never seen, which otherwise has no card:
+there the card is headed `Unexplored` and says nothing about the land.
 
 **The ground tile is deliberately NOT fog-checked.** The server publishes it unfogged, so the marker
 never gates on `_is_tile_visible` of the ground — only the herd's own tile (already required by
 `draw_herd`). Colours are `static var`s filled in `apply_palette` (a `const` cannot read `HudStyle`).
-Frames: `map_herd_lore_ground`, `map_herd_lore_ground_unfollowed` (`map_preview`).
+Frames: `map_herd_lore_ground`, `map_herd_lore_ground_unfollowed`, `map_herd_lore_ground_hovered`
+(`map_preview`).
 
 ## REMEMBERED BANDS — a tied people you cannot currently see keeps a ghost on the map
 
@@ -551,6 +561,12 @@ list's leader line ended at the bare hex centre.
 - **Worked only.** An unworked patch (even a built Farm) and a foreign band's patch stay unmarked (no marker; a hex another people works still wears that people's tile outline, see `overlay-channels.md`).
   Nothing is held across frames, so the world reset needs no entry. Harness: `map_offsite_farm_worked`.
 
+## Wonders
+
+`SecondaryMarkerRenderer.wonder_key(x, y, site_id)` carries the tile because one map holds several of the
+same wonder; keyed by `site_id` alone they would share one slot and one anchor. Where the living land draws
+the wonder the icon gets no slot (`living-land.md`).
+
 ## Sacred site holds slot 0
 
 The player's sacred-ground urn is the FIRST secondary category (`sacred → wonder → food → herd →
@@ -571,6 +587,9 @@ band standing on its own sacred site hid it.
 - **Size and look** are the secondary icon size (`MapView.secondary_icon_size`): a dark disc that diameter,
   a `HudStyle.BELIEF` ring, the `BeliefSprites` urn (the `⚱` glyph as fallback). It draws under the band
   tokens, where it no longer collides with them. The reach outlines and `show_belief_place` are unchanged.
+- **The urn is the fallback.** Where the living land draws the place (`living-land.md`), `belief_key` has an
+  anchor, so it takes no slot and no urn is drawn. The urn is back below `ICON_MIN_DETAIL_RADIUS`, on ground
+  the player has never seen, and wherever the land is not drawn.
 
 ## UNIT SYMBOLS — NATO-style, drawn procedurally (`UnitSymbolRenderer`, #850)
 

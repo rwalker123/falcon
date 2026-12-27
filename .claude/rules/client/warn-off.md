@@ -143,7 +143,7 @@ the herd id is not on the wire.
 
 `warn_off.foreign_workings` also feeds the map: `Main` hands the rows to `MapView.set_foreign_workings` beside
 `update_warn_off`, and every hex another people works wears a tile outline in that people's colour (outline only:
-no ring, plate or badge). The rules are in `overlay-channels.md` -> "Worked-source marks".
+no ring, plate or badge). The other peoples' fields and pens the living land draws go into the same set. The rules are in `overlay-channels.md` -> "Worked-source marks".
 
 ## Feed
 

@@ -146,6 +146,10 @@ The side dock is 440 wide (`BandCityPanel.PANEL_WIDTH`); the wrapping is what ho
 
 ## The sheets
 
+- **Every whole-order sheet opens with the order's state line** under the chief's box
+  (`BandOrdersSheets.add_state_line`): `HudOrdersVocab.state_of` on `with_goal(band, order)`, the same
+  words and tone ink as the Work tab's order line, the `tip` on hover (`limit_tip`). A released order and a
+  state with no words get none. The figures below (`Food falls 2.60 a turn`) stay as they are.
 - **Stone and wood are per stand.** The tile's cutters / diggers icon opens the TILE's Assign sheet
   (`DrawerComposeController._build_deposit_assign_controls`, a wrapper over `_build_deposit_assign_controls_core`,
   the hunt / gather pattern) and never the whole order. Under a chief-owned order: a stand the chief works

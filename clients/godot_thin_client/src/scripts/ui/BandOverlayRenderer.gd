@@ -819,6 +819,7 @@ func draw_worked_source_marks(radius: float, origin: Vector2) -> void:
 		_note_if_hidden(key, wtile, HudConst.LABOR_KIND_EXTRACT, {},
 			SourceForecast.IMPROVEMENT_NONE, bool(working.get("overdraws", false)))
 	_note_foreign_workings(radius, origin)
+	_note_foreign_land(radius, origin)
 	_draw_people_outlines(radius)
 
 ## The places view is showing: it draws its own outlines, and other peoples' are not drawn in it.
@@ -847,11 +848,15 @@ func _note_foreign_workings(radius: float, origin: Vector2) -> void:
 		var ty := int(row.get("y", -1))
 		if tx < 0 or ty < 0 or ty >= _view.grid_height:
 			continue
-		var tile := Vector2i(tx, ty)
-		var center: Vector2 = _view._hex_center_wrapped(tx, ty, radius, origin)
-		if _people_on_tiles.has(tile):
-			center = (_people_on_tiles[tile] as Dictionary)["center"]
-		_note_people_on_tile(tile, center, int(row.get("faction", -1)))
+		_note_people_on_tile(Vector2i(tx, ty), _view._hex_center_wrapped(tx, ty, radius, origin), int(row.get("faction", -1)))
+
+## The other peoples' fields and pens the living land draws in sight, worked this turn or not. Into the same set, so a hex wears
+## one edge per people whichever of the two named it.
+func _note_foreign_land(radius: float, origin: Vector2) -> void:
+	var land: PackedInt32Array = _view.living_foreign_land()
+	for i in range(0, land.size(), LivingLandLayer.FOREIGN_STRIDE):
+		_note_people_on_tile(Vector2i(land[i], land[i + 1]), _view._hex_center_wrapped(land[i], land[i + 1], radius, origin),
+			land[i + 2])
 
 ## One thin outline per people per hex in that people's colour, nested by `PEOPLE_OUTLINE_INSET_STEP` in
 ## ascending faction id.
@@ -869,7 +874,8 @@ func _draw_people_outlines(radius: float) -> void:
 				outline, WORKED_TILE_OUTLINE_WIDTH)
 
 ## Fold a worked source the marker cap HID into its tile's roll-up, so the `+N` chip can report it.
-## A source with a visible slot returns immediately — its own badge already says everything.
+## A source with a visible slot, or one the living land draws (no slot, but an anchor), is in sight
+## and returns immediately.
 ##
 ## NOT called at far zoom in any meaningful sense: `compute_slots` returns early there, so every key
 ## answers -1 but `_secondary_overflow` is empty too and no chip draws. The roll-up is therefore only
@@ -878,7 +884,7 @@ func _draw_people_outlines(radius: float) -> void:
 ## rung answers key on it, never on the harvest stance, which no longer names a build at all.
 func _note_if_hidden(key: String, tile: Vector2i, kind: String, source: Dictionary,
 		improvement: String, overdraws: bool) -> void:
-	if _view.secondary_slot_of(key) >= 0:
+	if _view.secondary_slot_of(key) >= 0 or _view.living_anchor(key) != LivingLandLayer.NO_ANCHOR:
 		return
 	var state: Dictionary = _hidden_source_state.get(tile, {"worked": false, "ready": false, "warn": false})
 	state["worked"] = true
@@ -962,7 +968,8 @@ func _queue_source_badge(hex_center: Vector2, key: String, kind: String, source:
 	_deferred_source_badges.append({
 		"key": key,
 		# `Vector2.ZERO` where the marker did not draw — read only behind the `slot >= 0` guard.
-		"center": _view.secondary_slot_center(hex_center, slot, radius) if slot >= 0 else Vector2.ZERO,
+		"center": _badge_center(hex_center, key, slot, radius),
+		BADGE_ON_LAND_KEY: slot < 0 and _view.living_anchor(key) != LivingLandLayer.NO_ANCHOR,
 		"slot": slot,
 		# THE ONE CREW FIGURE: the hands the bands put on this source plus the site's builders
 		# (`HudWorkVocab.site_crew`), the number the Work row, the sheet and the tile card print.
@@ -990,6 +997,36 @@ func _queue_source_badge(hex_center: Vector2, key: String, kind: String, source:
 			SourceForecast.build_is_declared(source, HudComposeVocab.BARE_FORECAST_PREFIX))
 			if not building.is_empty() else "",
 	})
+
+## The badge's source is drawn on the land rather than as an icon, so it speaks only when it has
+## something to say: a step ready, a build under way, a step held back. Its crew is already visible.
+const BADGE_ON_LAND_KEY := "on_land"
+
+## The hands on a source drawn on the land, and whether its badge is up and already says so.
+func crew_on_land(key: String) -> Dictionary:
+	var entry := _badge_entry_for(key)
+	return {"crew": int(entry.get("crew", 0)),
+		"badged": not entry.is_empty() and not _selected_source_keys.has(key)
+			and String(badge_rung(entry)[BADGE_RUNG_TEXT]) != ""}
+
+static func badge_font_size(radius: float) -> int:
+	return int(clampf(radius * BADGE_FONT_SIZE_FACTOR, BADGE_FONT_SIZE_MIN, BADGE_FONT_SIZE_MAX))
+
+## How far a build has come, along the foot of its badge. An icon carries this on the ring round it
+## (`_draw_build_arc`), and a source drawn on the land has no ring.
+const BADGE_PROGRESS_HEIGHT := 3.0
+
+func _draw_badge_progress(box: Rect2, entry: Dictionary, color: Color) -> void:
+	var bar := Rect2(box.position.x, box.end.y, box.size.x, BADGE_PROGRESS_HEIGHT)
+	_view.draw_rect(bar, BADGE_BG, true)
+	bar.size.x *= clampf(float(entry.get("building_progress", 0.0)), 0.0, 1.0)
+	_view.draw_rect(bar, HudStyle.DANGER if bool(entry.get("stalled", false)) else color, true)
+
+func _badge_center(hex_center: Vector2, key: String, slot: int, radius: float) -> Vector2:
+	if slot >= 0:
+		return _view.secondary_slot_center(hex_center, slot, radius)
+	var anchor := _view.living_anchor(key)
+	return Vector2.ZERO if anchor == LivingLandLayer.NO_ANCHOR else hex_center + anchor * radius
 
 ## THIS FRAME'S BADGE ENTRY FOR A SOURCE, `{}` when the mark pass queued none. The reader that lets
 ## the ring's ARC and the work overlay's build cell come off `_queue_source_badge`'s ONE resolution of
@@ -1057,7 +1094,8 @@ func _draw_source_badge(entry: Dictionary) -> void:
 	# The marker did not draw (overflowed past the visible cap, or LOD-suppressed) — the entry exists
 	# for the ROW's sake (see `_queue_source_badge`), and there is nothing on the hex to dock a plate
 	# under. The `+N` chip reports what the cap hid.
-	if int(entry.get("slot", -1)) < 0:
+	var on_land := bool(entry.get(BADGE_ON_LAND_KEY, false))
+	if int(entry.get("slot", -1)) < 0 and not on_land:
 		return
 	var radius := float(entry.get("radius", 0.0))
 	var crew := int(entry.get("crew", 0))
@@ -1068,7 +1106,7 @@ func _draw_source_badge(entry: Dictionary) -> void:
 	var font: Font = ThemeDB.fallback_font
 	if font == null:
 		return
-	var font_size := int(clampf(radius * BADGE_FONT_SIZE_FACTOR, BADGE_FONT_SIZE_MIN, BADGE_FONT_SIZE_MAX))
+	var font_size := badge_font_size(radius)
 	# The `⚒` is the symbols family's `craft` art, tinted the count's own ink, in the glyph's place:
 	# drawn before the number, the glyph dropped from the text (and kept as the fallback if it fails).
 	var crew_art: Texture2D = SymbolSprites.for_symbol(SymbolSprites.KEY_CRAFT)
@@ -1076,6 +1114,8 @@ func _draw_source_badge(entry: Dictionary) -> void:
 	var rung: Dictionary = badge_rung(entry)
 	var rung_text := String(rung[BADGE_RUNG_TEXT])
 	var rung_color: Color = rung[BADGE_RUNG_COLOR]
+	if on_land and rung_text == "":
+		return
 	var text := rung_text + crew_text
 	# A verb with bundled art draws the art in the glyph's place: art OR glyph, never both.
 	var rung_art: Texture2D = HudSprites.for_policy(String(rung[BADGE_RUNG_VERB])) if rung_text != "" else null
@@ -1100,8 +1140,10 @@ func _draw_source_badge(entry: Dictionary) -> void:
 	var center: Vector2 = entry["center"] + Vector2(0.0, radius * BADGE_OFFSET_FACTOR)
 	# A FLANK slot's tag goes BESIDE its icon, on the side away from the hex centre: under a flank icon it hangs into the band the
 	# camp's name pill occupies and touches it. Above the icon is taken by the upper slot's icon, so outward is the side with room.
-	var slot_offset: Vector2 = _view.SECONDARY_SLOT_OFFSETS[int(entry["slot"])]
-	if absf(slot_offset.y) <= BADGE_FLANK_MAX_Y:
+	var slot_offset: Vector2 = Vector2.UP if on_land else _view.SECONDARY_SLOT_OFFSETS[int(entry["slot"])]
+	if on_land:
+		center = entry["center"]
+	elif absf(slot_offset.y) <= BADGE_FLANK_MAX_Y:
 		var icon := float(_view.secondary_icon_size(radius))
 		center = entry["center"] + Vector2(signf(slot_offset.x) * (icon * 0.5 + BADGE_FLANK_GAP + run.x * 0.5 + pad), 0.0)
 	var box := Rect2(center - Vector2(run.x * 0.5 + pad, run.y * 0.5 + pad * 0.5),
@@ -1112,6 +1154,8 @@ func _draw_source_badge(entry: Dictionary) -> void:
 	# resolve a small glyph: SIGNAL cyan when a rung is on OFFER, SIGNAL_DEEP while one is UNDER WAY,
 	# the quiet line colour when the source is merely worked.
 	_view.draw_rect(box, rung_color if rung_text != "" else HudStyle.LINE, false, BADGE_BORDER_WIDTH)
+	if on_land and String(entry.get("building_glyph", "")) != "":
+		_draw_badge_progress(box, entry, rung_color)
 	var baseline := center + Vector2(-run.x * 0.5, run.y * 0.5 - font.get_descent(font_size))
 	if rung_art != null:
 		if prefix_text != "":
@@ -1941,11 +1985,14 @@ func _draw_band_ancestors(band: Dictionary, band_col: int, eff_col: int, radius:
 	# selected band's included, so one tile is marked once.
 
 ## SACRED SITE ON THE MAP, selection-free. Every distinct sacred-ground tile held by any of the player's
-## bands wears the urn marker (a tile several bands share is marked once), and the region the Beliefs
+## bands wears the urn marker (a tile several bands share is marked once) unless the living land draws the
+## place itself, and the region the Beliefs
 ## popover's `show ▸` asked for is outlined: the HOLDER band's published `belief_reach_x/y`, never a reach
 ## computed here. The shown region lasts until the band selection changes or another `show ▸` replaces it.
 func draw_belief_places(radius: float, origin: Vector2) -> void:
 	for tile in compute_belief_places():
+		if _view.living_anchor(_view.secondary_belief_key(tile.x, tile.y)) != LivingLandLayer.NO_ANCHOR:
+			continue
 		# **THE URN SITS IN SLOT 0 AT EVERY ZOOM.** `SecondaryMarkerRenderer.compute_slots` gives sacred
 		# ground the first slot of its hex, but it returns early at far zoom and then assigns nothing; the
 		# urn has always drawn at every zoom, so it is drawn at the slot-0 offset directly rather than
@@ -2321,7 +2368,12 @@ static func held_working_mark(deposit: Dictionary, catalog: Array) -> Dictionary
 
 ## One source's held-step disc, in the badge flush after the plate. Drawn only where the marker drew.
 func _draw_held_mark(entry: Dictionary) -> void:
-	if int(entry.get("slot", -1)) < 0:
+	var on_land := bool(entry.get(BADGE_ON_LAND_KEY, false))
+	if int(entry.get("slot", -1)) < 0 and not on_land:
+		return
+	# The land shows its own step: a farm looks like a farm. Only a size tier, which has no verb, is
+	# left to say.
+	if on_land and String(entry.get(HELD_MARK_VERB_KEY, "")) != "":
 		return
 	var glyph := String(entry.get(HELD_MARK_GLYPH_KEY, ""))
 	if glyph == "":

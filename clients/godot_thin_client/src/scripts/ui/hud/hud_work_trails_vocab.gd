@@ -35,6 +35,8 @@ const CHIP_BUILDS_ONE := "1 build"
 const CHIP_BUILDS_FORMAT := "%d builds"
 ## `+0.98 food` — one account's per-turn figure, signed.
 const CHIP_RATE_FORMAT := "+%s %s"
+## The food chip's figure is the larder's NET a turn, signed with a real minus when it falls: `−0.72 food`.
+const CHIP_RATE_NEGATIVE_FORMAT := "−%s %s"
 ## The band's total hands, on the bar's left.
 const BAR_HANDS_FORMAT := "%d hands"
 const BAR_HANDS_ONE := "1 hand"
@@ -45,6 +47,8 @@ const TOOLTIP_HANDS_OF_FORMAT := "%d of %d hands"
 const TOOLTIP_HANDS_FORMAT := "%d hands"
 const TOOLTIP_HANDS_ONE := "1 hand"
 const TOOLTIP_RATES_FORMAT := "%s a turn"
+## The food chip's two halves, stated plainly: what the hands bring in, and what the band eats.
+const TOOLTIP_BRINGS_EATS_FORMAT := "Brings in %s %s a turn · eats %s"
 const TOOLTIP_RATE_JOIN := ", "
 const TOOLTIP_WANTED_FORMAT := "%d more wanted"
 const TOOLTIP_BUILDS_FORMAT := "%d building"

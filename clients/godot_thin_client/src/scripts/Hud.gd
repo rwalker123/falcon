@@ -157,7 +157,7 @@ signal tribe_command_requested(payload: Dictionary)
 ## RELAYED from `BandOrdersController`, the only emitter.
 signal band_order_requested(payload: Dictionary)
 ## A logistics verb (Logistics L1, #1075): `{verb, faction, ...}` from `SupplyController`; Main formats `supply_move`,
-## `supply_fill`, `supply_not_now`, `supply_answer_for_me` and `band_goal` (`Main.format_supply_command`).
+## `supply_fill`, `supply_not_now` and `band_goal` (`Main.format_supply_command`).
 signal supply_command_requested(payload: Dictionary)
 ## Emitted when the player flips the faction page's HOSPITALITY toggle (issue #512,
 ## `docs/plan_band_fission.md` §Defection). Payload keys: { faction, open }. Main formats
@@ -3157,7 +3157,7 @@ func update_band_alerts(populations_variant: Variant) -> void:
     # registry (bands + the fork producer) as ONE replace — set_attention is wholesale, so a separate
     # call would wipe these rows.
     _turnorb.set_band_attention(attention)
-    _supply.refresh(player_bands, _topbar.faction_policy(), _band_labor.current_turn())
+    _supply.refresh(player_bands, _band_labor.current_turn())
     _camp_story.note_bands()
     # Pending was reconciled at step 1a; the panels now render the confirmed state.
     # Keep the dockable Band/City panel a persistent, live command center: shown whenever ≥1

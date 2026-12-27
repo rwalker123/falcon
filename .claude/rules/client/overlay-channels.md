@@ -40,7 +40,7 @@ picker, split by KIND so that adding a channel is a data edit and never a code o
 | `ui/overlay/OverlayChannels.gd` | all-`const` + `static`, **a registry** | The CLIENT-side channel descriptors, and the merge that folds them into the wire's `overlays.channels` roster. Three rows today: the empty key (`PLACEMENT_FIRST`), `terrain_tags` (`PLACEMENT_LAST`, gated on `MapView.has_terrain_tag_data`) and `ready_for_improvement` (`PLACEMENT_LAST`, gated on `MapView.has_ready_for_improvement_data`) — **and that placement is load-bearing precisely because the channel is built LAZILY**: the key is absent from `overlay_channel_order` for most of a frame's life, so the wire pass cannot place it and this row is what puts it in the list at all |
 | `ui/overlay/OverlayLegend.gd` | all-`static`, stateless | Renders one channel's title / description / readout into a container. Two `legend_kind`s — `KIND_RAMP` (the channel's own legend rows) and `KIND_FACTS` (the lines a descriptor's provider answers) — and **no channel is named in the file** |
 | `ui/overlay/OverlayPicker.gd` | the widget | The THREE buttons docked on `MinimapPanel`'s top border (`◐` channel menu, legend, `☰` map layers) and the popover each opens; pushes the selection through `MapView.set_overlay_channel` and the layer switches through `ClientSettings.set_map_toggle`, and knows no channel or toggle by name |
-| `ui/overlay/MapToggles.gd` | all-`const` + `static`, **a registry** | The MAP-LAYER TOGGLES — one row `{key, label, tooltip, default}` per independently switchable layer drawn over the map. One row today: `trade_network` (`ExchangeNetworkRenderer`, default on) |
+| `ui/overlay/MapToggles.gd` | all-`const` + `static`, **a registry** | The MAP-LAYER TOGGLES — one row `{key, label, tooltip, default}` per independently switchable layer drawn over the map. Rows today: `trade_network` (`ExchangeNetworkRenderer`, default on), and `living_land` / `living_motion` / `living_counts` (default on) and `living_names` (default off), all four the living land's; **N** steps the last two (`next_labels`) (`living-land.md`) |
 | `ui/overlay/ReadyForImprovement.gd` | all-`static`, stateless | ONE channel's DERIVATION — the `ready_for_improvement` raster, its per-web counts and the tiles it lit (`MODEL_READY`), asked of `RungGates` (below). The registry names it; nothing else does |
 
 **A WIRE CHANNEL NEEDS NO REGISTRY ROW.** The sim publishes a label, a description and a
@@ -885,6 +885,12 @@ not part of that set and still draws.
   `MapView.unreserved_screen_rect()` in `place()`, raised `BOTTOM_CLEARANCE` off the bottom edge so it
   clears the build stamp. Width is `width_for(chips)`, so it grows with the number of kinds and never with
   the number of sites. It derives nothing; chip hover / click / the eye are signals `MapView` handles.
+  **The food chip is the larder's NET after eating**: when the band holds a `provisions` store row,
+  `WorkOverlayModel._kind` shows that row's `net` (`−0.72 food`, `KIND_RATE_WARN` -> `HudStyle.WARN`
+  when negative) so it agrees with the Stores trend arrow, and the tooltip reads
+  `Brings in <net + use> food a turn · eats <use>` before any by-product rate. A band with no store
+  row (another faction's) keeps the summed per-source rate. The per-site rates on the trails are
+  unchanged.
 - **Seams and fog.** The trail walk is `eff_col + _wrapped_col_delta` from the camp's column (the
   connected-path idiom of `_unwrapped_path_points`); a row with `seen == false` draws no outline, trail,
   dot or mark.
