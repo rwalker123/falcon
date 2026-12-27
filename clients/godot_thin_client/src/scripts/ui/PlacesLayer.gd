@@ -1,7 +1,7 @@
 class_name PlacesLayer
 extends Node2D
 
-## **THE PLACES VIEW** (issue #844): while the "Where they work" screen is showing, the whole map is shaded except the hexes
+## **THE PLACES VIEW** (issue #844): while the "Shared sites" screen is showing, the whole map is shaded except the hexes
 ## that screen is about, so a player sees WHERE a people works without reading a coordinate.
 ##
 ## ⛔ **IT IS A CHILD OF `MapView` WITH ITS OWN CANVAS ITEMS, AND THAT IS THE POINT.** `MapView._draw` redraws every marker on

@@ -283,19 +283,19 @@ static func _hostile_line(hostility: Dictionary) -> Label:
 	HudWidgets.set_label_tooltip(line, tip)
 	return line
 
-## **THE PLACES ROW** (#844): one bordered button for a people with places -- their colour's hex outline, `38 places`, the
-## swatch and count of each state that is open, and `→`. It opens the "Where they work" screen on that people. `null` when
-## they have none.
+## **THE PLACES ROW** (#844): one bordered button for a people we share sites with -- their colour's hex outline, `2 shared
+## sites`, the swatch and count of each state that is open, and `→`. It opens the "Shared sites" screen on that people. `null`
+## when there is no shared site.
 static func _places_row(faction: int, band_labor: HudBandLaborState, actions: Dictionary) -> Button:
 	var ctx := WarnOffPlaces.context(band_labor, HudConst.PLAYER_FACTION_ID)
-	var places := WarnOffPlaces.places_for(faction, ctx)
+	var places := WarnOffPlaces.shared_sites(WarnOffPlaces.places_for(faction, ctx))
 	if places.is_empty():
 		return null
 	var us := int(ctx["us"])
 	var button := Button.new()
 	button.name = HudWarnVocab.PLACES_ROW_NAME_PREFIX + str(faction)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.tooltip_text = HudWarnVocab.PLACES_ROW_TIP
+	button.tooltip_text = HudWarnVocab.PLACES_ROW_TIP if band_labor.has_tribe() else HudWarnVocab.PLACES_ROW_TIP_SOLDIERS
 	button.focus_mode = Control.FOCUS_NONE
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	HudStyle.apply_button(button, "ghost")

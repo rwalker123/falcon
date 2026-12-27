@@ -7,7 +7,7 @@ extends RefCounted
 
 const ID_KNOWLEDGE := "knowledge"
 const ID_ARMY := "army"
-## The "Where they work" work screen: another people's places, and what you can do about each.
+## The "Shared sites" work screen: another people's places, and what you can do about each.
 const ID_WARN_PLACES := "warn_places"
 ## The name prefix of a surface's slot under the stage root (`StageController._attach`).
 const SLOT_PREFIX := "Slot_"
@@ -51,7 +51,7 @@ const WAITING_FORMAT := "%d waiting for you"
 const WAITING_TOOLTIP := "Questions are held until you have finished here. Open the list."
 
 const TITLE_KNOWLEDGE := "Knowledge"
-const TITLE_WARN_PLACES := "Where they work"
+const TITLE_WARN_PLACES := "Shared sites"
 const TITLE_ARMY := "Order of battle"
 const TITLE_LOADOUT := "Outfitting"
 const TITLE_BATTLE := "Battle"

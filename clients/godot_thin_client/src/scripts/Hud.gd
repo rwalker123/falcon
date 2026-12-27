@@ -250,12 +250,10 @@ signal targeting_changed(info: Dictionary)
 ## Emitted when the player clicks a band alert; Main forwards it to
 ## MapView.focus_on_tile so the map pans to the band that raised the alert.
 signal alert_focus_requested(x: int, y: int)
-## The "Where they work" screen's map view changed (`WarnPlacesController.places_view_changed`): `Main` hands it to MapView.
+## The "Shared sites" screen's map view changed (`WarnPlacesController.places_view_changed`): `Main` hands it to MapView.
 signal places_view_changed(view: Dictionary)
 ## A place was picked on that screen: `Main` selects the hex on the map and brings it into view when it is off screen.
 signal place_tile_requested(x: int, y: int, clear: Rect2)
-## The places screen opened on a people with nothing picked: where they work, nearest first (the map shows one, picking none).
-signal places_reveal_requested(hexes: Array, clear: Rect2)
 ## Emitted by the Beliefs popover's `show ▸`; Main forwards it to MapView.show_belief_place, which pans to the
 ## tile and shades the holder band's published reach until the band selection changes.
 signal belief_place_show_requested(x: int, y: int, holder_entity: int)
@@ -1086,7 +1084,7 @@ func _ready() -> void:
     _order_of_battle.battle_order_requested.connect(
         func(id: int, key: String, fields: Dictionary) -> void: _battles.order_group(id, key, fields))
     _warn_off = WarnOffController.new(_band_labor, _bandpanel, _order_of_battle)
-    # "Where they work": the form is a SECOND band-panel controller with its own compose state, so its draft shares nothing
+    # "Shared sites": the form is a SECOND band-panel controller with its own compose state, so its draft shares nothing
     # with an open Trade, Treaty or Peace sheet. Its commands leave on the same relay as the dock's.
     var warn_form := BandPanelController.new(
         _band_labor, ComposeState.new(SourceForecast.DEFAULT_HARVEST_FLOOR), _selectioncard, _disclosures, _banddetail, self,
@@ -1101,7 +1099,6 @@ func _ready() -> void:
     _warn_places.setup(self, _band_labor, _stage, warn_form, _warn_off, _order_of_battle)
     _warn_places.places_view_changed.connect(func(view: Dictionary) -> void: places_view_changed.emit(view))
     _warn_places.place_tile_requested.connect(func(x: int, y: int, clear: Rect2) -> void: place_tile_requested.emit(x, y, clear))
-    _warn_places.places_reveal_requested.connect(func(hexes: Array, clear: Rect2) -> void: places_reveal_requested.emit(hexes, clear))
     _band_labor.changed.connect(_on_labor_changed_for_places)
     _bandpanel.warn_places_requested.connect(func(people: int, source: Dictionary) -> void:
         _warn_places.open_for(people, source))
@@ -1648,13 +1645,13 @@ func update_warn_off(section_variant: Variant) -> void:
     _bandpanel.refresh_dealings()
     _selectioncard.refresh_people_marks()
 
-## The labor model changed: a refresh the "Where they work" screen redraws on, and no other reason.
+## The labor model changed: a refresh the "Shared sites" screen redraws on, and no other reason.
 func _on_labor_changed_for_places(reason: StringName) -> void:
     if HudWarnVocab.PLACES_REFRESH_REASONS.has(reason):
         _warn_places.on_labor_changed(reason)
 
 ## An orb row for a people's answer: a band with exactly one demand or stay offer waiting opens that place on
-## the "Where they work" screen; any other row opens the band's Dealings tab.
+## the "Shared sites" screen; any other row opens the band's Dealings tab.
 func _open_dealings_for_band(band_id: int) -> void:
     var waiting: Array = []
     for dealing in _band_labor.dealings():
@@ -1668,7 +1665,7 @@ func _open_dealings_for_band(band_id: int) -> void:
         return
     _bandpanel.focus_dealings(band_id)
 
-## The "Where they work" screen on a people (and a place of theirs when `source` is given), reached from the tile card's name
+## The "Shared sites" screen on a people (and a place of theirs when `source` is given), reached from the tile card's name
 ## mark, the Peoples tab's row and the waiting line's `Answer →`.
 func open_warn_places(people: int, source: Dictionary = {}) -> void:
     _warn_places.open_for(people, source)

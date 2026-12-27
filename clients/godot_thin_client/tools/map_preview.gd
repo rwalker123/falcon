@@ -3195,7 +3195,7 @@ func _snapshot_ready_probe() -> Dictionary:
 		"herds": [],
 	}
 
-# ---- the "Where they work" places view (#844) -------------------------------------------------------------------------------------
+# ---- the "Shared sites" places view (#844) -------------------------------------------------------------------------------------
 ## A flat wrapping world: small enough that the map repeats across the canvas (two wrap images), and a big one for far zoom.
 const PLACES_NEAR_W := 24
 const PLACES_NEAR_H := 16

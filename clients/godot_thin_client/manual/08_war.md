@@ -41,7 +41,7 @@ When they arrive, they fight the camp's army and militia.
 
 ## Sending soldiers at a source
 
-When another people works a source you told them to leave and they refused, or you are hostile to them, or you and they have a pay-to-stay deal, the tile card offers **Send soldiers…**. A people with no tribe needs no refusal: it can send them at any place it works too. It is greyed, with the reason on hover, when you know no band of theirs to send them to. With a Squad it opens the order of battle's March chooser aimed at that source; with none, it opens the War party form of your lone band. Under a pay-to-stay deal the game asks first, because sending soldiers breaks your word.
+When another people works a source you told them to leave and they refused, or you are hostile to them, or you and they have a pay-to-stay deal, the **Shared sites** screen offers **Send soldiers…** for that place (while you are hostile, for any place of theirs). A people with no tribe needs no refusal: it can send them at any shared site. It is greyed, with the reason on hover, when you know no band of theirs to send them to. With a Squad it opens the order of battle's March chooser aimed at that source; with none, it opens the War party form of your lone band. Under a pay-to-stay deal the game asks first, because sending soldiers breaks your word.
 
 - **They scatter the crew.** On arrival the soldiers send every crew of that people on the source home with their hands. Anything left lying at the source is lost.
 - **If nobody is there**, nobody is attacked and nobody is hostile. The soldiers still hold the place.

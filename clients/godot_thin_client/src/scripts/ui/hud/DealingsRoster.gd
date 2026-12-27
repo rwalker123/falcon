@@ -60,7 +60,7 @@ static func trade_rows(band_id: int, band_labor: HudBandLaborState) -> Array:
 
 ## What waits on this band on the Peoples tab: the treaty proposals, offers of peace, and the demands and stay offers
 ## addressed to it. **A demand or stay offer this band SENT is not listed**: it prints a place and grows without limit,
-## and the "Where they work" panel's Waiting count holds it.
+## and the "Shared sites" panel's Waiting count holds it.
 static func treaty_rows(band_id: int, band_labor: HudBandLaborState) -> Array:
 	return band_labor.dealings_for_band(band_id).filter(
 		func(dealing: Dictionary) -> bool:
@@ -541,7 +541,7 @@ static func _build_row(dealing: Dictionary, band_labor: HudBandLaborState, band_
 	return row
 
 ## A demand or a stay offer waiting on us is ONE line: who, what, the turns left (only when the wire carries them) and
-## `Answer →`, which opens the "Where they work" screen on that place. Its answers live there.
+## `Answer →`, which opens the "Shared sites" screen on that place. Its answers live there.
 static func _build_places_line(dealing: Dictionary, actions: Dictionary) -> HBoxContainer:
 	var line := HBoxContainer.new()
 	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL

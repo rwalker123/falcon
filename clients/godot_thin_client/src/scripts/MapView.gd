@@ -8,7 +8,7 @@ const TerrainDefinitions := preload("res://assets/terrain/TerrainDefinitions.gd"
 const KeyboardArbiter := preload("res://src/scripts/KeyboardArbiter.gd")
 
 signal hex_selected(col: int, row: int, terrain_id: int)
-## A left click landed on a hex while the places view is on: the "Where they work" screen picks the place there, or clears its pick.
+## A left click landed on a hex while the places view is on: the "Shared sites" screen picks the place there, or clears its pick.
 signal place_pick_requested(col: int, row: int)
 signal tile_selected(info: Dictionary)
 signal overlay_legend_changed(legend: Dictionary)
@@ -1276,7 +1276,7 @@ var _minimap: MinimapController = null
 ## `Node2D` with its own `_draw`/`_process`) — see `WorkBar` and `WorkTrailsLayer`. Created in `_ready`.
 var _work_bar: WorkBar = null
 var _work_trails: WorkTrailsLayer = null
-## The places view (`PlacesLayer`): the shade and marks the "Where they work" screen puts on the map.
+## The places view (`PlacesLayer`): the shade and marks the "Shared sites" screen puts on the map.
 var _places: PlacesLayer = null
 var _living_land: LivingLandLayer = null
 var _living_marks: LivingLandMarks = null
@@ -6808,26 +6808,13 @@ func _hex_box_inside(centre: Vector2, area: Rect2) -> bool:
 	return area.encloses(Rect2(centre - half, half * 2.0))
 
 ## Select a tile as a click would, and bring it into the area the player can see only when it is not wholly inside it (a pick
-## from the "Where they work" screen must not shove a hex that is already in view). A move centres the hex in that area.
+## from the "Shared sites" screen must not shove a hex that is already in view). A move centres the hex in that area.
 func select_and_reveal_tile(col: int, row: int, clear: Rect2 = Rect2()) -> void:
 	if Vector2i(col, row) != selected_tile:
 		handle_hex_click(col, row, MOUSE_BUTTON_LEFT)
 	var area := _clear_local(clear)
 	if not _hex_inside(col, row, area):
 		focus_on_tile(col, row, area.get_center())
-
-## Keep the view if any of `hexes` is wholly inside the area the player can see (in any wrap image), else centre the first in
-## that area. Selects nothing.
-func reveal_nearest_of(hexes: Array, clear: Rect2 = Rect2()) -> void:
-	if hexes.is_empty():
-		return
-	var area := _clear_local(clear)
-	for hex in hexes:
-		for centre in _places.centres_of(hex):
-			if _hex_box_inside(centre, area):
-				return
-	var first: Vector2i = hexes[0]
-	focus_on_tile(first.x, first.y, area.get_center())
 
 ## The places view: `WarnPlacesController.view_now`'s answer, or `{active: false}`. On only while that screen is showing.
 func set_places_view(view: Dictionary) -> void:

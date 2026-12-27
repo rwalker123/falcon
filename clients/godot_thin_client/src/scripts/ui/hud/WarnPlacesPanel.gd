@@ -1,8 +1,8 @@
 class_name WarnPlacesPanel
 extends AutoSizingPanel
 
-## **WHERE THEY WORK** (issue #844): the stage work screen for one other people's places, the hexes they work that you
-## also care about, and what you can do about each. It is a free-floating card, so it is an `AutoSizingPanel`
+## **SHARED SITES** (issue #844): the stage work screen for the places you and one other people both work (and any place
+## where something stands between you), and what you can do about each. It is a free-floating card, so it is an `AutoSizingPanel`
 ## (`.claude/rules/client/panel-framework.md`): it hugs the LEFT of the stage region, takes the height its content needs,
 ## and scrolls its body when the region is shorter. The map keeps every click beside it (root `IGNORE`, card `STOP`).
 ##
@@ -13,7 +13,6 @@ signal step_requested(delta: int)
 signal state_pressed(state: String)
 signal chip_pressed(index: int)
 signal action_pressed(action: String)
-signal switch_pressed(sheet: String)
 signal back_pressed
 signal close_pressed
 
@@ -28,20 +27,20 @@ const P_CHIPS := "chips"
 const P_PLACE := "place"
 const P_EMPTY := "empty"
 const P_NEAREST := "nearest"
-const P_OURS := "ours"
+## How many shared sites there are: the colour key shows only from two (it is how you step).
+const P_SHARED := "shared"
+## Who works the place: `X and Y both work here.` ("" when nothing is said).
+const P_WORKERS := "workers"
 const P_STANDS := "stands"
-const P_SWITCH := "switch"
 const P_ACTIONS := "actions"
 const P_NOTE := "note"
 ## A dim line where nothing can be done here: `WarnDim`.
-const P_DIM := "dim"
 const P_FORM := "form"
 ## True when the form replaces an answer's buttons: the panel then offers `‹ Back`.
 const P_BACK := "back"
 
 const NODE_COUNT_PREFIX := "Count_"
 const NODE_ACTION_PREFIX := "Action_"
-const NODE_SWITCH_PREFIX := "Switch_"
 const NODE_CHIP_PREFIX := "Chip_"
 const NODE_BACK := "WarnBack"
 
@@ -220,6 +219,7 @@ func _build_top(payload: Dictionary) -> void:
 		row.add_child(_step_button(HudWarnVocab.STEP_NEXT, 1, "WarnNext"))
 	var grid := GridContainer.new()
 	grid.name = "WarnCounts"
+	grid.visible = int(payload.get(P_SHARED, 0)) >= HudWarnVocab.KEY_MIN_SITES
 	grid.columns = HudWarnVocab.COUNT_GRID_COLUMNS
 	grid.add_theme_constant_override("h_separation", HudWarnVocab.COUNT_GRID_SEPARATION)
 	grid.add_theme_constant_override("v_separation", HudWarnVocab.COUNT_GRID_SEPARATION)
@@ -299,23 +299,16 @@ func _build_body(payload: Dictionary) -> void:
 	_body.add_child(_place_header(place))
 	var nearest := String(payload.get(P_NEAREST, ""))
 	if nearest != "":
-		_body.add_child(_wrapped(HudWarnVocab.NEAREST_LABEL + "  " + nearest, HudStyle.INK_DIM, "WarnNearest"))
-	var ours := String(payload.get(P_OURS, ""))
-	if ours != "":
-		var us_color := WarnOffPlaces.people_color(int(payload.get(P_US, HudConst.PLAYER_FACTION_ID)))
-		_body.add_child(_wrapped(HudWarnVocab.OURS_LABEL + "  " + ours, us_color, "WarnOurs"))
+		_body.add_child(_wrapped(nearest, HudStyle.INK_DIM, "WarnNearest"))
+	var workers := String(payload.get(P_WORKERS, ""))
+	if workers != "":
+		_body.add_child(_wrapped(workers, HudStyle.INK, "WarnWorkers"))
 	var stands: Dictionary = payload.get(P_STANDS, {})
 	if not stands.is_empty():
 		_body.add_child(_stands(stands))
 	var note := String(payload.get(P_NOTE, ""))
 	if note != "":
 		_body.add_child(_wrapped(note, HudStyle.DANGER, "WarnNote"))
-	var dim := String(payload.get(P_DIM, ""))
-	if dim != "":
-		_body.add_child(_wrapped(dim, HudStyle.INK_DIM, "WarnDim"))
-	var switch: Array = payload.get(P_SWITCH, [])
-	if not switch.is_empty():
-		_body.add_child(_switch(switch))
 	if bool(payload.get(P_BACK, false)):
 		_body.add_child(_back_button())
 	var form: Control = payload.get(P_FORM)
@@ -331,7 +324,7 @@ func _build_body(payload: Dictionary) -> void:
 			column.add_child(_action(action))
 
 
-## The picked place's header: its icon at `ICON_BOX` left of two lines, the name over their band's name.
+## The picked place's header: its icon at `ICON_BOX` left of its name.
 func _place_header(place: Dictionary) -> HBoxContainer:
 	var head := HBoxContainer.new()
 	head.name = "WarnPlaceHeader"
@@ -348,12 +341,6 @@ func _place_header(place: Dictionary) -> HBoxContainer:
 	name_label.name = "WarnPlaceName"
 	name_label.clip_text = true
 	lines.add_child(name_label)
-	var their_band := String(place.get("band_name", ""))
-	if their_band != "":
-		var band_label := _text(their_band, HudWarnVocab.DIM_FONT_SIZE, HudStyle.INK_DIM)
-		band_label.name = "WarnTheirBand"
-		band_label.clip_text = true
-		lines.add_child(band_label)
 	return head
 
 
@@ -402,22 +389,6 @@ func _stands(stands: Dictionary) -> PanelContainer:
 		dim.add_theme_font_size_override("font_size", HudWarnVocab.DIM_FONT_SIZE)
 		column.add_child(dim)
 	return box
-
-
-func _switch(entries: Array) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.name = "WarnSwitch"
-	row.add_theme_constant_override("separation", 0)
-	for entry in entries:
-		var button := Button.new()
-		var sheet := String(entry.get("id", ""))
-		button.name = NODE_SWITCH_PREFIX + sheet
-		button.text = String(entry.get("text", ""))
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		HudStyle.apply_button(button, "primary" if bool(entry.get("on", false)) else "ghost")
-		button.pressed.connect(func() -> void: switch_pressed.emit(sheet))
-		row.add_child(button)
-	return row
 
 
 func _action(action: Dictionary) -> Button:

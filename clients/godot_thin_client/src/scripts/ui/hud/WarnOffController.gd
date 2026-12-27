@@ -1,7 +1,7 @@
 class_name WarnOffController
 extends RefCounted
 
-## **THE WARN-OFF ROUTER** (issue #844): turns the "Where they work" screen's Send soldiers… into the order-of-battle
+## **THE WARN-OFF ROUTER** (issue #844): turns the "Shared sites" screen's Send soldiers… into the order-of-battle
 ## chooser or the war-party form it opens, answers the order of battle's map pick with a source another people works, and holds the
 ## break-promise question. It owns no nodes and no state: the sheets are `BandPanelController`'s, the unit
 ## orders `OrderOfBattleController`'s, the section `WarnOffState`'s.

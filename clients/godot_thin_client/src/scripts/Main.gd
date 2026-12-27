@@ -580,16 +580,13 @@ func _ready() -> void:
         if hud != null and hud.has_signal("production_open_requested") and map_view.has_method("set_overlay_channel"):
             if not hud.is_connected("production_open_requested", Callable(self, "_on_production_open_requested")):
                 hud.connect("production_open_requested", Callable(self, "_on_production_open_requested"))
-        # The "Where they work" screen's map view: the HUD emits, `Main` relays, `MapView` holds.
+        # The "Shared sites" screen's map view: the HUD emits, `Main` relays, `MapView` holds.
         if hud != null and hud.has_signal("places_view_changed") and map_view.has_method("set_places_view"):
             if not hud.is_connected("places_view_changed", Callable(map_view, "set_places_view")):
                 hud.connect("places_view_changed", Callable(map_view, "set_places_view"))
         if hud != null and hud.has_signal("place_tile_requested") and map_view.has_method("select_and_reveal_tile"):
             if not hud.is_connected("place_tile_requested", Callable(map_view, "select_and_reveal_tile")):
                 hud.connect("place_tile_requested", Callable(map_view, "select_and_reveal_tile"))
-        if hud != null and hud.has_signal("places_reveal_requested") and map_view.has_method("reveal_nearest_of"):
-            if not hud.is_connected("places_reveal_requested", Callable(map_view, "reveal_nearest_of")):
-                hud.connect("places_reveal_requested", Callable(map_view, "reveal_nearest_of"))
         if hud != null and map_view.has_signal("place_pick_requested") and hud.has_method("pick_place_hex"):
             if not map_view.is_connected("place_pick_requested", Callable(hud, "pick_place_hex")):
                 map_view.connect("place_pick_requested", Callable(hud, "pick_place_hex"))

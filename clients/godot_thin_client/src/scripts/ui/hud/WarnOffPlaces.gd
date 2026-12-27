@@ -23,7 +23,7 @@ const STATE_NONE := "none"
 ## The order the colour key lists the states in.
 const LEGEND_ORDER := [STATE_ANSWER, STATE_WAITING, STATE_REFUSED, STATE_PAYING, STATE_HELD_OURS, STATE_HELD_THEIRS,
 	STATE_LEFT, STATE_NONE]
-## The states the Peoples tab's row counts: what needs a look. `left` and `none` are in the row's total ("38 places") alone.
+## The states the Peoples tab's row counts: what needs a look. `left` and `none` are shared sites too, and are not marked.
 const ROW_STATES := [STATE_ANSWER, STATE_WAITING, STATE_REFUSED, STATE_PAYING, STATE_HELD_OURS, STATE_HELD_THEIRS]
 ## "No answer deadline on the wire", "no turns to say".
 const NO_TURNS := -1
@@ -126,8 +126,17 @@ static func context(band_labor: HudBandLaborState, us: int) -> Dictionary:
 
 # ---- the places ----------------------------------------------------------------------------------------------------
 
-## Every people (not us) with at least one place, ascending.
+## Every people (not us) with at least one SHARED SITE, ascending: the peoples the screen steps through and the row is drawn for.
 static func peoples_with_places(ctx: Dictionary) -> Array[int]:
+	var out: Array[int] = []
+	for people in peoples_with_any_place(ctx):
+		if not shared_sites(places_for(people, ctx)).is_empty():
+			out.append(people)
+	return out
+
+
+## Every people (not us) with any place at all, shared or not, ascending.
+static func peoples_with_any_place(ctx: Dictionary) -> Array[int]:
 	var warn: WarnOffState = ctx["warn"]
 	var us := int(ctx["us"])
 	var seen := {}
@@ -185,10 +194,31 @@ static func places_for(people: int, ctx: Dictionary) -> Array:
 	return out
 
 
-## How many places are in each state: `{state: n}`, only states that have any.
+## **A SHARED SITE** is the one kind of place the screen is about: a place the two peoples both work (`ours_too`), or any place
+## where something stands between them (a state other than `none`). The Peoples row, the screen's counts and stepping, the
+## tile card's link and the map's lit set all ask this.
+static func is_shared(place: Dictionary) -> bool:
+	return bool(place.get("ours_too", false)) or String(place["state"]) != STATE_NONE
+
+
+static func shared_sites(places: Array) -> Array:
+	var out: Array = []
+	for place in places:
+		if is_shared(place):
+			out.append(place)
+	return out
+
+
+## The places a player can reach (lit, pickable, listed): the shared sites, and every other place of a people we are hostile
+## with, where soldiers may go at any. Only `shared_sites` are ever counted.
+static func reachable(places: Array, hostile: bool) -> Array:
+	return places if hostile else shared_sites(places)
+
+
+## How many SHARED SITES are in each state: `{state: n}`, only states that have any.
 static func counts(places: Array) -> Dictionary:
 	var out := {}
-	for place in places:
+	for place in shared_sites(places):
 		var state := String(place["state"])
 		out[state] = int(out.get(state, 0)) + 1
 	return out
@@ -203,12 +233,19 @@ static func places_at(places: Array, hex: Vector2i) -> Array:
 	return out
 
 
-## Every other people that has a place on `hex` (a herd standing on it counts), ascending.
-static func peoples_on_hex(hex: Vector2i, ctx: Dictionary) -> Array[int]:
-	var out: Array[int] = []
-	for people in peoples_with_places(ctx):
-		if not places_at(places_for(people, ctx), hex).is_empty():
-			out.append(people)
+## Every other people that has a place on `hex` (a herd standing on it counts), ascending: `[{people, link}]`. `link` is true when
+## the place is a shared site, or we are hostile with them: the name is then a way into the screen, else a plain label.
+static func peoples_on_hex(hex: Vector2i, ctx: Dictionary) -> Array:
+	var out: Array = []
+	var warn: WarnOffState = ctx["warn"]
+	for people in peoples_with_any_place(ctx):
+		var here := places_at(places_for(people, ctx), hex)
+		if here.is_empty():
+			continue
+		var link := warn.is_hostile(people)
+		for place in here:
+			link = link or is_shared(place)
+		out.append({"people": people, "link": link})
 	return out
 
 
@@ -217,7 +254,7 @@ static func next_in_state(places: Array, state: String, after_index: int) -> int
 	var count := places.size()
 	for step in range(1, count + 1):
 		var index := posmod(after_index + step, count)
-		if String(places[index]["state"]) == state:
+		if String(places[index]["state"]) == state and is_shared(places[index]):
 			return index
 	return -1
 
@@ -311,7 +348,7 @@ static func _describe(entry: Dictionary, people: int, ctx: Dictionary) -> Dictio
 	var label := place_label(source, ctx)
 	return {"source": source, "x": at.x, "y": at.y, "state": state, "band": int(entry["band"]), "turns": turns,
 		"dealing": dealing, "unit": unit, "contract": contract, "our_band": int(crew["band"]),
-		"our_workers": int(crew["workers"]), "ours_too": ours_too, "name": String(label["name"]), "mark": String(label["mark"]), "species": String(label["species"]),
+		"our_workers": int(crew["workers"]), "ours_too": ours_too, "they_work": works, "name": String(label["name"]), "mark": String(label["mark"]), "species": String(label["species"]),
 		"near": nearest_band(at, ctx), "people": people}
 
 

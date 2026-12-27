@@ -119,10 +119,11 @@ func _render_tile_card(tile_info: Dictionary) -> void:
 	_build_tile_chips(tile_info)
 
 ## **WHO ELSE WORKS HERE** (#844): the name of each other people with a place on this hex, on the title line, in that people's
-## colour beside a small hex outline. Pressing one opens the "Where they work" screen on that place.
+## colour beside a small hex outline. Where the place is a shared site (or we are hostile with them) the name is a link that opens
+## the "Shared sites" screen on that place; otherwise it is a plain label.
 signal people_mark_pressed(people: int, hex: Vector2i)
 
-## `(hex: Vector2i) -> Array` of the peoples (not us) with a place there; set by the HUD.
+## `(hex: Vector2i) -> Array` of `{people, link}` for the peoples (not us) with a place there; set by the HUD.
 var _peoples_on_hex: Callable = Callable()
 
 func set_peoples_on_hex(provider: Callable) -> void:
@@ -137,11 +138,13 @@ func _render_people_marks(tile_info: Dictionary) -> void:
 	var marks: Array = []
 	if not tile_info.is_empty() and _peoples_on_hex.is_valid():
 		var hex := Vector2i(int(tile_info.get("x", -1)), int(tile_info.get("y", -1)))
-		for people in _peoples_on_hex.call(hex):
-			marks.append(_people_mark(int(people), hex))
+		for entry in _peoples_on_hex.call(hex):
+			marks.append(_people_mark(int(entry["people"]), hex, bool(entry["link"])))
 	_tile_panel.set_header_trailing(marks)
 
-func _people_mark(people: int, hex: Vector2i) -> Button:
+func _people_mark(people: int, hex: Vector2i, link: bool) -> Control:
+	if not link:
+		return _people_label(people)
 	var color := WarnOffPlaces.people_color(people)
 	var button := Button.new()
 	button.name = HudWarnVocab.NAME_CHIP_PREFIX + str(people)
@@ -164,6 +167,24 @@ func _people_mark(people: int, hex: Vector2i) -> Button:
 		outline.position = Vector2(HudStyle.LINK_PADDING_X, (button.size.y - outline.size.y) * 0.5))
 	button.pressed.connect(func() -> void: people_mark_pressed.emit(people, hex))
 	return button
+
+## The name of a people that works here but shares nothing with us: their hex outline and the name in their colour, with no
+## hand cursor, no hover and no tip.
+func _people_label(people: int) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = HudWarnVocab.NAME_CHIP_PREFIX + str(people)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_theme_constant_override("separation", HudWarnVocab.HEADER_GAP)
+	row.add_child(WarnHexMark.outline_of(people))
+	var label := Label.new()
+	label.name = "Name"
+	label.text = FactionMark.faction_name(people)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", HudWarnVocab.NAME_CHIP_FONT_SIZE)
+	label.add_theme_color_override("font_color", WarnOffPlaces.people_color(people))
+	row.add_child(label)
+	return row
 
 ## The sight state in plain words — the FULL form, which is the chip's tooltip. "" (FoW off) yields
 ## no chip at all.

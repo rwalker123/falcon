@@ -1,6 +1,6 @@
 extends RefCounted
 
-## WARN OFF A SOURCE, THE CLIENT'S HALF (issue #844) -- the "Where they work" screen in every state, the three
+## WARN OFF A SOURCE, THE CLIENT'S HALF (issue #844) -- the "Shared sites" screen in every state, the three
 ## entry points to it (the tile card's name, the Peoples tab's row, the waiting line and the orb's row), the map view it
 ## switches on, the order of battle's holding unit, and every command it can send, asserted by EQUALITY through the
 ## real `Main` builders.
@@ -139,6 +139,7 @@ func run(harness) -> void:
 	await _place_kinds(band)
 	await _stepper_states(band)
 	await _two_on_one_hex_and_out_of_sight(band)
+	await _shared_site_states(panel, band)
 	await _entry_points(panel, band)
 	await _form_isolation(band)
 	await _map_view_follows_stage(band)
@@ -292,7 +293,7 @@ func _hostile_none_checks() -> void:
 	h._hud.update_dealings([])
 	h._hud.update_warn_off(_section(hostile))
 	await _open(THEIRS, _source())
-	h._assert_hud("hostile none: no demand form", _send_button() == null and _node("WarnSwitch") == null and _node("WarnEnvoyRow") == null)
+	h._assert_hud("hostile none: no demand, no form", _send_button() == null and _action("tell") == null and _node("WarnEnvoyRow") == null)
 	h._assert_hud("hostile none: the hostile line and Send soldiers… are what stand",
 		_label("WarnNote") != "" and _action_ids() == ["soldiers"])
 
@@ -306,25 +307,39 @@ func _layout_checks(band: Dictionary) -> void:
 	h._hud.update_dealings([])
 	h._hud.update_warn_off(_section())
 	await _open(THEIRS, _source())
-	# From is one row: the label on the left, an OptionButton on the right; chips do not scale with the bands.
-	var from := _node("WarnFromPicker") as OptionButton
-	h._assert_hud("form: From is one OptionButton (not a row of chips)", from != null and from.item_count == bands.size())
-	if from != null:
-		var row := from.get_parent() as HBoxContainer
-		h._assert_hud("form: its label is on the left of it", row != null and row.get_child(0) is Label
-			and (row.get_child(0) as Label).text == HudWarnVocab.FORM_FROM and row.get_child(1) == from)
-	# The form's prose is on hovers: the send button, the Turns row and the Envoy row.
-	var send := _send_button()
-	h._assert_hud("form: the send's hover carries the demand prose", send != null and send.tooltip_text == HudWarnVocab.DEMAND_HINT)
-	h._assert_hud("form: the demand prose is not on screen", not _has_text(_panel(), "They may leave"))
-	var envoy := _node("WarnEnvoyRow")
-	h._assert_hud("form: an envoy is a stepper row whose key carries the hover",
-		envoy != null and (envoy.get_child(0) as Label).text == HudWarnVocab.FORM_ENVOY and (envoy.get_child(0) as Label).tooltip_text.begins_with("An envoy walks to"))
-	h._assert_hud("form: 'An envoy walks to' is not on screen", not _has_text(_panel(), "An envoy walks to"))
+	# A shared site nobody has spoken about, with a tribe: two buttons and no form.
+	h._assert_hud("shared: Tell them to leave and Pay to stay… are the two buttons (got %s)" % str(_action_ids()),
+		_action_ids() == ["tell", "stay"] and _send_button() == null and _node("WarnPaidByPicker") == null)
+	h._assert_hud("shared: Tell them to leave is primary and Pay to stay… is ghost",
+		_action("tell").text == HudWarnVocab.ACTION_TELL and _action("stay").text == HudWarnVocab.ACTION_PAY_TO_STAY
+		and _action("tell").get_theme_stylebox("normal") != _action("stay").get_theme_stylebox("normal"))
+	h._assert_hud("shared: the hover names our tribe and what silence means (got '%s')" % _action("tell").tooltip_text,
+		_action("tell").tooltip_text == HudWarnVocab.TIP_TELL_ENVOY_FORMAT % OUR_TRIBE_NAME
+		and _action("tell").tooltip_text.split("\n").size() == 2 and not _action("tell").disabled)
+	h._assert_hud("shared: no From, no Envoy and no To on the screen",
+		_node("WarnFromPicker") == null and _node("WarnEnvoyRow") == null and _node("WarnToPicker") == null
+		and not _has_text(_panel(), "An envoy walks to"))
+	await h._save("warn_places_shared_buttons")
+	h._hud.warn_places().press_action(WarnPlacesController.ACT_STAY)
+	await h._settle()
+	await h._settle()
+	# The pay step: what you pay, the turns, Offer to pay, and one picker, Paid by, because two bands could pay.
+	var paid_by := _node("WarnPaidByPicker") as OptionButton
+	h._assert_hud("pay step: Paid by is one OptionButton of our bands", paid_by != null and paid_by.item_count == bands.size())
+	if paid_by != null:
+		var row := paid_by.get_parent() as HBoxContainer
+		h._assert_hud("pay step: its label is on the left of it", row != null and row.get_child(0) is Label
+			and (row.get_child(0) as Label).text == HudWarnVocab.FORM_PAID_BY and row.get_child(1) == paid_by)
+		h._assert_hud("pay step: the band that works the site is the one chosen",
+			int(paid_by.get_item_metadata(paid_by.selected)) == int(bands[0]["band_id"]))
+	h._assert_hud("pay step: no From, no Envoy, no To, no 'An envoy walks to'",
+		_node("WarnFromPicker") == null and _node("WarnEnvoyRow") == null and _node("WarnToPicker") == null
+		and not _has_text(_panel(), "An envoy walks to"))
+	h._assert_hud("pay step: Back stands and the buttons are gone", _node(WarnPlacesPanel.NODE_BACK) != null and _node("WarnActions") == null)
+	h._assert_hud("pay step: the send reads Offer to pay", _send_button() != null and _send_button().text == HudWarnVocab.BUTTON_STAY)
+	h._assert_hud("pay step: no pack meter, since nobody carries these goods until the offer is taken",
+		not _has_text(_panel(), HudComposeVocab.TRADE_PACK_LABEL))
 	await h._save("warn_places_form_demand")
-	h._hud.warn_places().press_switch(HudWarnVocab.SHEET_STAY)
-	await h._settle()
-	await h._settle()
 	var turns := _node("WarnTurnsRow")
 	h._assert_hud("form: Turns is a row whose key carries the hover",
 		turns != null and (turns.get_child(0) as Label).text == HudWarnVocab.TURNS_LABEL and (turns.get_child(0) as Label).tooltip_text == HudWarnVocab.STAY_HINT)
@@ -343,6 +358,18 @@ func _layout_checks(band: Dictionary) -> void:
 	h._assert_hud("form: labels, steppers and send share one size, %d (got %s)" % [wanted, str(sizes)],
 		not sizes.is_empty() and sizes.values().all(func(v: int) -> bool: return v == wanted))
 	await h._save("warn_places_form_stay")
+	(_node(WarnPlacesPanel.NODE_BACK) as Button).pressed.emit()
+	await h._settle()
+	await h._settle()
+	h._assert_hud("pay step: Back returns to the two buttons", _action_ids() == ["tell", "stay"] and _send_button() == null)
+	var told_before := _commands.size()
+	h._hud.warn_places().press_action(WarnPlacesController.ACT_TELL)
+	await h._settle()
+	var told: Dictionary = _commands[_commands.size() - 1] if _commands.size() > told_before else {}
+	h._assert_hud("tell: it sends demand_leave at once, from a band of ours, with an envoy of one (got %s)" % str(told),
+		String(told.get("command", "")) == HudWarnVocab.COMMAND_DEMAND_LEAVE and int(told.get("envoy", -1)) == HudWarnVocab.ENVOY_PARTY
+		and int(told.get("dest_band", 0)) == THEIR_BAND and WarnOffState.same_source(told.get("source", {}), _source())
+		and int(told.get("band_id", -1)) == int(bands[0]["band_id"]))
 	# Actions are full-width buttons, one under another, at the panel's own size.
 	h._hud.warn_places().close()
 	h._hud.update_band_alerts([band])
@@ -430,17 +457,24 @@ func _place_kinds(band: Dictionary) -> void:
 		h._assert_hud("kind %s: the icon is left of two lines" % entry[0], header != null and header.get_child(0) == icon and header.get_child(1) is VBoxContainer)
 		if entry[0] in ["farm", "deposit", "herd"]:
 			await h._save("warn_places_kind_%s" % entry[0])
-	# A band of theirs the client has no name for shows no band line: never a number.
-	h._assert_hud("kind land: a band the client cannot name shows no band line", _node("WarnTheirBand") == null)
+	# A band of theirs the client has no name for is their people's name in the sentence: never a number.
+	h._assert_hud("kind land: a band the client cannot name is their people's name, never a number (got '%s')" % _label("WarnWorkers"),
+		_label("WarnWorkers") == "" or _label("WarnWorkers").begins_with(THEIR_NAME))
 	h._hud._band_labor.set_foreign_bands([_named_foreign_band()])
 	await _open(THEIRS, sources["land"])
-	h._assert_hud("kind land: a named band of theirs is shown under the place", _label("WarnTheirBand") == FOREIGN_NAME)
+	h._assert_hud("kind land: a named band of theirs is named in the sentence", _label("WarnWorkers") == "" or _label("WarnWorkers").begins_with(FOREIGN_NAME))
 	h._hud._band_labor.set_foreign_bands([])
 	h._hud._band_labor.set_world_herds([])
 	h._hud.update_forage_patches([])
 	h._hud.update_deposits([])
 	h._hud.warn_places().close()
 	h._hud.update_warn_off(_section())
+
+
+## The name the "both work here" sentence gives their side: their band's own name when the roster has it, else their people's.
+func _named_their_band() -> String:
+	var named := String(h._hud._band_labor.band_entry_for_id(THEIR_BAND).get("name", ""))
+	return named if named != "" else THEIR_NAME
 
 
 ## A band of theirs the roster carries a name for.
@@ -497,6 +531,34 @@ func _name_marks(band: Dictionary) -> void:
 	h._assert_hud("name: it is on the title row, not in the drawer", mark != null and mark.get_parent().name == "CardHeaderRow")
 	h._assert_hud("name: the drawer has no warn-off lines any more", h._hud.find_child("WarnOffLines", true, false) == null)
 	await h._save("warn_name_tile")
+	# A place they work that we do not: the name stays, as a plain label with no link.
+	h._hud.update_warn_off(_section({"foreign_workings": [_working(_source(), SOURCE_X, SOURCE_Y, THEIRS, THEIR_BAND, false)]}))
+	await h._settle()
+	var plain: Node = h._hud.find_child(HudWarnVocab.NAME_CHIP_PREFIX + str(THEIRS), true, false)
+	var plain_name := plain.find_child("Name", true, false) as Label if plain != null else null
+	h._assert_hud("name plain: a place only they work still carries their name, in their colour",
+		plain_name != null and plain_name.text == THEIR_NAME
+		and plain_name.get_theme_color("font_color") == WarnOffPlaces.people_color(THEIRS))
+	h._assert_hud("name plain: it is a label, not a link: no hand cursor, no hover, no tip",
+		plain != null and not (plain is Button) and plain.mouse_filter == Control.MOUSE_FILTER_IGNORE
+		and plain_name.mouse_default_cursor_shape == Control.CURSOR_ARROW and plain_name.tooltip_text == ""
+		and plain_name.mouse_filter == Control.MOUSE_FILTER_IGNORE)
+	h._assert_hud("name plain: it is on the title row", plain != null and plain.get_parent().name == "CardHeaderRow")
+	await h._save("warn_name_plain")
+	# Hostile with them: every place of theirs is a way in, so the name links again.
+	h._hud.update_warn_off(_section({"foreign_workings": [_working(_source(), SOURCE_X, SOURCE_Y, THEIRS, THEIR_BAND, false)],
+		"hostilities": [{"other_faction": THEIRS, "since_turn": SINCE_TURN, "last_attack_turn": TURN - 2, "started_by": THEIRS,
+			"war_leader": "Orrin"}]}))
+	await h._settle()
+	h._assert_hud("name hostile: a hostile people's name is a link on a place we do not work",
+		_mark(THEIRS) != null and _mark(THEIRS).tooltip_text == HudWarnVocab.NAME_TIP)
+	# Something stands there (they hold it against us): a shared site, so a link.
+	h._hud.update_warn_off(_section({"foreign_workings": [_working(_source(), SOURCE_X, SOURCE_Y, THEIRS, THEIR_BAND, false)],
+		"held_sources": [{"holder": THEIRS, "against": 0, "source": _source(), "unit": 77, "since_turn": TURN - 2}]}))
+	await h._settle()
+	h._assert_hud("name stands: a place where something stands is a link", _mark(THEIRS) != null)
+	h._hud.update_warn_off(_section())
+	await h._settle()
 	# Two peoples on one hex: two names, each its own colour.
 	h._hud.update_warn_off(_section({"foreign_workings": [_working(_source(), SOURCE_X, SOURCE_Y, THEIRS, THEIR_BAND),
 		_working(_source(), SOURCE_X, SOURCE_Y, THEIRS_TWO, THEIR_TWO_BAND)]}))
@@ -537,29 +599,37 @@ func _name_marks(band: Dictionary) -> void:
 func _panel_states(band: Dictionary) -> void:
 	h._hud.update_band_alerts([band])
 	h._hud.show_unit_selection(band)
-	# Nothing said: the demand form stands open, and no Send soldiers…
-	await _state("warn_places_none", _section(), [], "", [])
-	h._assert_hud("none: the form stands open with its send", _send_button() != null)
-	h._assert_hud("none: no switch where none of our crew works it", _node("WarnSwitch") == null)
+	# Shared, nothing said, nobody of ours on it by crew: Tell them to leave alone (the pay step needs a band of ours working it).
+	await _state("warn_places_none", _section(), [], "", ["tell"])
+	h._assert_hud("none: Tell them to leave is the one button, with no form", _send_button() == null and _node("WarnPaidByPicker") == null)
 	h._assert_hud("none: the people's name is in their colour",
 		(_node("WarnPeopleName") as Label).get_theme_color("font_color") == WarnOffPlaces.people_color(THEIRS))
-	h._assert_hud("none: the nearest band is a sentence, with no coordinates",
-		_label("WarnNearest").begins_with(HudWarnVocab.NEAREST_LABEL))
-	# A band of ours works it too: the switch appears and the stay form is one press away.
+	h._assert_hud("none: the nearest band is a sentence, with no coordinates and no 'Nearest' (got '%s')" % _label("WarnNearest"),
+		_label("WarnNearest") != "" and not _label("WarnNearest").begins_with("Nearest") and _label("WarnNearest").contains(" of "))
+	h._assert_hud("none: no worker counts and no 'Ours here' anywhere on the screen",
+		not _has_text(_panel(), "Ours here") and not _has_text(_panel(), "worker"))
+	h._assert_hud("none: nothing says 'Nothing said' and one site shows no colour key",
+		not _has_text(_panel(), "Nothing said") and not (_node("WarnCounts") as GridContainer).visible)
+	# A band of ours works it too: Pay to stay… joins, and the sentence names both bands.
 	var working := band.duplicate(true)
 	working["labor_assignments"] = [{"kind": "forage", "target_x": SOURCE_X, "target_y": SOURCE_Y, "workers": 5}]
 	h._hud.update_band_alerts([working])
-	await _state("warn_places_none_ours", _section(), [], "", [])
-	h._assert_hud("none ours: the switch offers both", _node(WarnPlacesPanel.NODE_SWITCH_PREFIX + HudWarnVocab.SHEET_DEMAND) != null
-		and _node(WarnPlacesPanel.NODE_SWITCH_PREFIX + HudWarnVocab.SHEET_STAY) != null)
-	h._assert_hud("none ours: our crew is named in our colour",
-		_label("WarnOurs") == "%s  %s" % [HudWarnVocab.OURS_LABEL, "5 workers"]
-		and (_node("WarnOurs") as Label).get_theme_color("font_color") == WarnOffPlaces.people_color(0))
-	(_node(WarnPlacesPanel.NODE_SWITCH_PREFIX + HudWarnVocab.SHEET_STAY) as Button).pressed.emit()
+	await _state("warn_places_none_ours", _section(), [], "", ["tell", "stay"])
+	h._assert_hud("none ours: the sentence names their band and ours (got '%s')" % _label("WarnWorkers"),
+		_label("WarnWorkers") == HudWarnVocab.BOTH_WORK_FORMAT % [_named_their_band(), HudFormat.band_name(working)])
+	h._assert_hud("none ours: the header is the icon and the name, no band name under it", _node("WarnTheirBand") == null)
+	h._hud.warn_places().press_action(WarnPlacesController.ACT_STAY)
 	await h._settle()
 	await h._settle()
-	h._assert_hud("none ours: the switch shows the stay form", _has_text(_panel(), HudWarnVocab.BUTTON_STAY) or _send_button() != null)
+	h._assert_hud("none ours: Pay to stay… opens the pay step in place", _send_button() != null and _node(WarnPlacesPanel.NODE_BACK) != null
+		and _send_button().text == HudWarnVocab.BUTTON_STAY)
+	h._assert_hud("none ours: one band only, so no Paid by", _node("WarnPaidByPicker") == null)
 	await h._save("warn_places_none_stay")
+	# Ours by ownership, nobody of ours on it: the line says whose it is.
+	h._hud.update_band_alerts([band])
+	await _state("warn_places_none_owned", _section(), [], "", ["tell"])
+	h._assert_hud("owned: '%s works here. It is yours.' (got '%s')" % [_named_their_band(), _label("WarnWorkers")],
+		_label("WarnWorkers") == HudWarnVocab.OWNED_WORK_FORMAT % _named_their_band())
 	h._hud.update_band_alerts([band])
 	# The three answers.
 	var demand := _incoming(DEMAND_ID, "demand", {"payer_faction": 0, "demander_faction": THEIRS})
@@ -603,11 +673,7 @@ func _panel_states(band: Dictionary) -> void:
 	h._hud.update_warn_off(_section())
 	await _open(THEIRS, {})
 	h._assert_hud("counts: one answer is one button, and the rest are absent", _count_states() == ["answer"])
-	h._assert_hud("empty: nothing picked reads the click-a-hex line", _label("WarnEmpty") == HudWarnVocab.PICK_NOTHING)
-	await h._save("warn_places_empty")
-	h._hud.warn_places().press_state("answer")
-	await h._settle()
-	h._assert_hud("counts: pressing a count picks its place and lights the button",
+	h._assert_hud("open: the screen opens on the site that waits on our answer",
 		not h._hud.warn_places().picked_source().is_empty() and _label("WarnStandsText") == HudWarnVocab.STANDS_ANSWER_DEMAND)
 	h._hud.update_dealings([])
 
@@ -642,6 +708,163 @@ func _two_on_one_hex_and_out_of_sight(band: Dictionary) -> void:
 	h._assert_hud("out of sight: the nearest reads Out of sight", _label("WarnNearest").ends_with(HudWarnVocab.NEAREST_OUT_OF_SIGHT))
 	await h._save("warn_places_out_of_sight")
 	h._hud.warn_places().close()
+	h._hud.update_warn_off(_section())
+
+
+# ---- shared sites: which places count ----------------------------------------------------------------------------------------
+
+const SHARED_SITES := 2
+const NOT_SHARED_SITES := 3
+
+## Five places of one people, two of them worked by us too: only those two count, everywhere.
+func _five_places(shared: int) -> Dictionary:
+	var rows: Array = []
+	for index in SHARED_SITES + NOT_SHARED_SITES:
+		var at := Vector2i(SOURCE_X + index, SOURCE_Y)
+		rows.append(_working({"kind": 1, "x": at.x, "y": at.y, "herd_id": ""}, at.x, at.y, THEIRS, THEIR_BAND, index < shared))
+	return _section({"foreign_workings": rows})
+
+
+func _shared_site_states(panel: BandCityPanel, band: Dictionary) -> void:
+	var row_name := HudWarnVocab.PLACES_ROW_NAME_PREFIX + str(THEIRS)
+	panel.set_active_tab(BandCityPanel.ZONE_PEOPLES)
+	h._hud.update_goodwill({"known": [], "own": [{"other_faction": THEIRS, "total": 0.0, "components": []}], "cuts": {"wary_below": -0.2, "friendly_above": 0.2}})
+	h._hud.update_band_alerts([band])
+	h._hud.update_dealings([])
+	h._hud.update_warn_off(_five_places(SHARED_SITES))
+	h._hud.show_unit_selection(band)
+	h._hud._bandpanel.render_tribe(OUR_TRIBE)
+	await h._settle()
+	var row := panel.find_child(row_name, true, false) as Button
+	h._assert_hud("shared row: 2 shared of 5 places reads '2 shared sites'",
+		row != null and _has_text(row, HudWarnVocab.PLACES_FORMAT % SHARED_SITES) and not _has_text(row, "5"))
+	h._assert_hud("shared row: its hover is two lines, '%s'" % HudWarnVocab.PLACES_ROW_TIP.replace("\n", " / "),
+		row != null and row.tooltip_text == HudWarnVocab.PLACES_ROW_TIP and row.tooltip_text.split("\n").size() == 2)
+	await h._save("warn_shared_row")
+	var plain := band.duplicate(true)
+	plain.erase(HudTribeVocab.KEY_TRIBE_ID)
+	plain.erase(HudTribeVocab.KEY_TRIBE_NAME)
+	h._hud.update_band_alerts([plain])
+	var no_tribe_row := PeoplesDiplomacy._places_row(THEIRS, h._hud._band_labor, {})
+	h._assert_hud("shared row: with no tribe the hover offers soldiers (got '%s')" % (no_tribe_row.tooltip_text if no_tribe_row != null else ""),
+		no_tribe_row != null and no_tribe_row.tooltip_text == HudWarnVocab.PLACES_ROW_TIP_SOLDIERS)
+	if no_tribe_row != null:
+		no_tribe_row.free()
+	h._hud.update_band_alerts([band])
+	h._hud.update_warn_off(_five_places(0))
+	h._hud.show_unit_selection(band)
+	h._hud._bandpanel.render_tribe(OUR_TRIBE)
+	await h._settle()
+	h._assert_hud("shared row: no shared site, no row, though five places are worked", panel.find_child(row_name, true, false) == null)
+	# Only a place where something stands joins them: a hold against us makes one shared site of the five.
+	var held := {"holder": THEIRS, "against": 0, "source": {"kind": 1, "x": SOURCE_X + 4, "y": SOURCE_Y, "herd_id": ""},
+		"unit": 77, "since_turn": TURN - 2}
+	var one_held := _five_places(0)
+	one_held["held_sources"] = [held]
+	h._hud.update_warn_off(one_held)
+	h._hud._bandpanel.render_tribe(OUR_TRIBE)
+	await h._settle()
+	row = panel.find_child(row_name, true, false) as Button
+	h._assert_hud("shared row: what stands joins the count (1 shared site)", row != null and _has_text(row, HudWarnVocab.PLACES_ONE))
+	# The screen: the key shows with two sites, steps count them, and the map lights only them.
+	h._hud.update_warn_off(_five_places(SHARED_SITES))
+	await _open(THEIRS, {})
+	h._assert_hud("shared screen: two sites show the colour key, one 'Shared' button with the count 2",
+		(_node("WarnCounts") as GridContainer).visible and _count_states() == ["none"]
+		and (_node(WarnPlacesPanel.NODE_COUNT_PREFIX + "none").find_child("Number", true, false) as Label).text == str(SHARED_SITES)
+		and (_node(WarnPlacesPanel.NODE_COUNT_PREFIX + "none").find_child("Word", true, false) as Label).text == "Shared")
+	h._assert_hud("shared screen: the key's hover is '%s'" % HudWarnVocab.STATE_TIPS["none"],
+		_node(WarnPlacesPanel.NODE_COUNT_PREFIX + "none").tooltip_text == HudWarnVocab.STATE_TIPS["none"])
+	h._assert_hud("shared screen: nothing says 'Nothing said' or 'Where they work'",
+		not _has_text(_panel(), "Nothing said") and not _has_text(_panel(), "Shared sites") and not _has_text(_panel(), "WHERE THEY WORK"))
+	h._assert_hud("shared screen: the eyebrow and the stage tab are 'Shared sites'",
+		_has_text(_panel(), HudWarnVocab.PANEL_EYEBROW) and HudStageVocab.TITLE_WARN_PLACES == "Shared sites"
+		and HudWarnVocab.PANEL_EYEBROW == "SHARED SITES")
+	var lit: Array = (h._hud.warn_places().view_now()["places"] as Array)
+	h._assert_hud("shared view: only the %d shared sites are lit (got %d)" % [SHARED_SITES, lit.size()], lit.size() == SHARED_SITES)
+	h._hud.warn_places().press_state("none")
+	await h._settle()
+	var first: Vector2i = Vector2i(int(lit[0]["x"]), int(lit[0]["y"]))
+	h._assert_hud("shared screen: the key steps through the shared sites only",
+		not h._hud.warn_places().picked_source().is_empty() and int(h._hud.warn_places().picked_source()["x"]) in [first.x, int(lit[1]["x"])])
+	await h._save("warn_shared_two_sites")
+	h._hud.warn_places().pick_hex(Vector2i(SOURCE_X + 3, SOURCE_Y))
+	await h._settle()
+	h._assert_hud("shared view: a click on a shaded place of theirs picks nothing",
+		h._hud.warn_places().picked_source().is_empty()
+		or int(h._hud.warn_places().picked_source()["x"]) != SOURCE_X + 3)
+	h._hud.warn_places().pick_hex(Vector2i(SOURCE_X + 1, SOURCE_Y))
+	await h._settle()
+	h._assert_hud("shared view: a click on a shared site picks it", int(h._hud.warn_places().picked_source().get("x", -1)) == SOURCE_X + 1)
+	# Hostile: the other three places are lit and pickable too, and still not counted.
+	var hostile := _five_places(SHARED_SITES)
+	hostile["hostilities"] = [{"other_faction": THEIRS, "since_turn": SINCE_TURN, "last_attack_turn": TURN - 2,
+		"started_by": THEIRS, "war_leader": "Orrin"}]
+	h._hud.update_warn_off(hostile)
+	await _open(THEIRS, {})
+	h._assert_hud("shared view, hostile: every place of theirs is lit (%d)" % (SHARED_SITES + NOT_SHARED_SITES),
+		(h._hud.warn_places().view_now()["places"] as Array).size() == SHARED_SITES + NOT_SHARED_SITES)
+	h._assert_hud("shared screen, hostile: only the shared sites are counted",
+		(_node(WarnPlacesPanel.NODE_COUNT_PREFIX + "none").find_child("Number", true, false) as Label).text == str(SHARED_SITES))
+	h._hud.warn_places().pick_hex(Vector2i(SOURCE_X + 3, SOURCE_Y))
+	await h._settle()
+	h._assert_hud("shared view, hostile: a place we do not work is pickable, and offers soldiers",
+		int(h._hud.warn_places().picked_source().get("x", -1)) == SOURCE_X + 3 and _action_ids() == ["soldiers"])
+	h._hud.warn_places().press_state("none")
+	await h._settle()
+	h._assert_hud("shared screen, hostile: stepping skips the places that are not shared",
+		int(h._hud.warn_places().picked_source().get("x", -1)) in [SOURCE_X, SOURCE_X + 1])
+	# One site only: no colour key, and the place reads in full.
+	h._hud.update_warn_off(_section())
+	await _open(THEIRS, _source())
+	h._assert_hud("shared screen: one site shows no colour key", not (_node("WarnCounts") as GridContainer).visible)
+	# A second people with only places we do not work is not on the screen's roster.
+	h._hud.update_warn_off(_section({"foreign_workings": [_working(_source(), SOURCE_X, SOURCE_Y, THEIRS, THEIR_BAND),
+		_working({"kind": 1, "x": SOURCE_X + 8, "y": SOURCE_Y, "herd_id": ""}, SOURCE_X + 8, SOURCE_Y, THEIRS_TWO, THEIR_TWO_BAND, false)]}))
+	await _open(THEIRS, _source())
+	h._assert_hud("shared screen: a people with no shared site is not stepped to", _node("WarnStepAt") == null and _node("WarnPrev") == null)
+	# Tell them to leave: by a kept road (no envoy), and when nobody can go.
+	var bid := int(band["band_id"])
+	h._hud.update_treaties({"treaties": [], "treaty_peoples": [THEIRS], "standing_links": [{"viewer_band": bid,
+		"other_band": THEIR_BAND, "other_faction": THEIRS}]})
+	h._hud.update_warn_off(_section())
+	await _open(THEIRS, _source())
+	var by_road := _action("tell")
+	h._assert_hud("tell by road: the first line says word goes by road (got '%s')" % (by_road.tooltip_text if by_road != null else ""),
+		by_road != null and by_road.tooltip_text == HudWarnVocab.TIP_TELL_ROAD_FORMAT % OUR_TRIBE_NAME
+		and by_road.tooltip_text.split("\n").size() == 2 and not by_road.disabled)
+	_commands.clear()
+	if by_road != null:
+		by_road.pressed.emit()
+		await h._settle()
+	h._assert_hud("tell by road: it sends with no envoy (got %s)" % str(_commands),
+		_commands.size() == 1 and String(_commands[0].get("command", "")) == HudWarnVocab.COMMAND_DEMAND_LEAVE
+		and int(_commands[0].get("envoy", -1)) == 0 and int(_commands[0].get("band_id", -1)) == bid)
+	h._hud.update_treaties({"treaties": [], "standing_links": [], "treaty_peoples": [THEIRS]})
+	var nobody := _section()
+	nobody["foreign_workings"] = [_working(_source(), SOURCE_X, SOURCE_Y, THEIRS, 0)]
+	h._hud.update_warn_off(nobody)
+	await _open(THEIRS, _source())
+	var grey := _action("tell")
+	h._assert_hud("tell: when nobody can go it is greyed with the true reason (got '%s')" % (grey.tooltip_text if grey != null else ""),
+		grey != null and grey.disabled and grey.tooltip_text == HudWarnVocab.NO_BAND_OF_THEIRS)
+	await h._save("warn_shared_tell_greyed")
+	# A demand made to us is answered with the same pay step, and no Paid by (the answer names no band).
+	var bands := _our_bands(2)
+	h._hud.update_band_alerts(bands)
+	h._hud.update_warn_off(_section())
+	h._hud.update_dealings([_incoming(DEMAND_ID, "demand", {"payer_faction": 0, "demander_faction": THEIRS,
+		"receiver_band": int(bands[0]["band_id"])})])
+	await _open(THEIRS, _source())
+	h._hud.warn_places().press_action(WarnPlacesController.ACT_PAY)
+	await h._settle()
+	await h._settle()
+	h._assert_hud("pay step answering a demand: the same form, '%s', with no Paid by and no From" % HudWarnVocab.BUTTON_COUNTER,
+		_send_button() != null and _send_button().text == HudWarnVocab.BUTTON_COUNTER and _node("WarnPaidByPicker") == null
+		and _node("WarnFromPicker") == null)
+	h._hud.warn_places().close()
+	h._hud.update_dealings([])
+	h._hud.update_band_alerts([band])
 	h._hud.update_warn_off(_section())
 
 
@@ -723,9 +946,11 @@ func _form_isolation(band: Dictionary) -> void:
 	var dock: BandPanelController = h._hud._bandpanel
 	h._assert_hud("form: the panel's form is its own controller", form != dock and form._warn_form_host and not dock._warn_form_host)
 	var selected_before: Dictionary = h._hud._selection.unit().duplicate()
+	h._hud.warn_places().press_action(WarnPlacesController.ACT_STAY)
+	await h._settle()
 	form._pick_warn_band(int(bands[1]["band_id"]))
 	await h._settle()
-	h._assert_hud("form: the sending band is the one chosen", form._warn_band == int(bands[1]["band_id"]))
+	h._assert_hud("form: the paying band is the one chosen", form._warn_band == int(bands[1]["band_id"]))
 	h._assert_hud("form: choosing it does not change the map selection", h._hud._selection.unit().get("entity", -1) == selected_before.get("entity", -2))
 	form._send_expedition_count = 4
 	dock.open_warn_sheet(HudWarnVocab.SHEET_PEACE, THEIRS, {})
@@ -934,8 +1159,8 @@ func _voice_states(panel: BandCityPanel, tribal_band: Dictionary) -> void:
 	h._hud.update_band_alerts([worked])
 	h._hud.update_warn_off(_section())
 	await _open(THEIRS, _source())
-	h._assert_hud("voice tribe: the form stands open, Tell to leave and Pay to stay on its switch",
-		_node("WarnSwitch") != null and _send_button() != null and _action_ids().is_empty())
+	h._assert_hud("voice tribe: Tell them to leave and Pay to stay… stand, with no form (got %s)" % str(_action_ids()),
+		_action_ids() == ["tell", "stay"] and _send_button() == null)
 	h._assert_hud("voice tribe: the place says it is one we work too", bool(h._hud.warn_places()._picked_place(h._hud.warn_places()._places()).get("ours_too", false)))
 
 	# ---- the panel: no tribe, at a place we work too -> Send soldiers… only ----
@@ -944,8 +1169,8 @@ func _voice_states(panel: BandCityPanel, tribal_band: Dictionary) -> void:
 	h._hud.update_warn_off(_section())
 	await _open(THEIRS, _source())
 	var soldiers := _action("soldiers")
-	h._assert_hud("voice no tribe: Send soldiers… only, no form and no switch",
-		_action_ids() == ["soldiers"] and _send_button() == null and _node("WarnSwitch") == null)
+	h._assert_hud("voice no tribe: Send soldiers… only, no form and no Tell them to leave",
+		_action_ids() == ["soldiers"] and _send_button() == null and _action("tell") == null)
 	h._assert_hud("voice no tribe: its hover says it makes the two peoples enemies (got '%s')" % (soldiers.tooltip_text if soldiers != null else ""),
 		soldiers != null and soldiers.tooltip_text == HudWarnVocab.TIP_SEND_SOLDIERS_FIRST and soldiers.tooltip_text.contains("enemies"))
 	await h._save("warn_places_no_tribe")
@@ -964,27 +1189,27 @@ func _voice_states(panel: BandCityPanel, tribal_band: Dictionary) -> void:
 		await h._settle()
 	h._hud._bandpanel.war_party_requested.disconnect(relay)
 
-	# ---- the panel: a place only they work, nothing else standing -> no buttons, one dim line (both sides of the tribe) ----
+	# ---- the panel: a place only they work, nothing else standing -> not a shared site: not pickable, nothing offered ----
 	for has_tribe in [true, false]:
 		_has_tribe = has_tribe
 		h._hud.update_band_alerts([tribal_band if has_tribe else plain])
 		h._hud.update_warn_off(theirs_only)
 		await _open(THEIRS, _source())
 		var side := "tribe" if has_tribe else "no tribe"
-		h._assert_hud("voice not ours (%s): no buttons, no form" % side,
-			_action_ids().is_empty() and _send_button() == null and _node("WarnSwitch") == null)
-		h._assert_hud("voice not ours (%s): one dim line, '%s'" % [side, HudWarnVocab.NOT_WORKED_HERE],
-			_label("WarnDim") == HudWarnVocab.NOT_WORKED_HERE)
+		h._assert_hud("voice not ours (%s): the place is not on the screen: nothing picked, no buttons, no form" % side,
+			h._hud.warn_places().picked_source().is_empty() and _action_ids().is_empty() and _send_button() == null
+			and _node("WarnPlaceName") == null)
+		h._assert_hud("voice not ours (%s): nothing on screen says the place is not ours" % side,
+			not _has_text(_panel(), "Your people don't work here."))
 		h._assert_hud("voice not ours (%s): no coordinates" % side, _has_no_coordinates())
-		if has_tribe:
-			await h._save("warn_places_not_ours")
 	# The wire says whose place it is: a crew of ours on the hex does not make it ours when `ours_too` is false.
 	var crewed := tribal_band.duplicate(true)
 	crewed["labor_assignments"] = [{"kind": "forage", "target_x": SOURCE_X, "target_y": SOURCE_Y, "workers": 3}]
 	_has_tribe = true
 	h._hud.update_band_alerts([crewed])
 	await _open(THEIRS, _source())
-	h._assert_hud("voice not ours: a band's own assignment never overrides the wire's `ours_too`", _label("WarnDim") == HudWarnVocab.NOT_WORKED_HERE)
+	h._assert_hud("voice not ours: a band's own assignment never overrides the wire's `ours_too`",
+		h._hud.warn_places().picked_source().is_empty())
 
 	# ---- everything that already stands keeps its actions, tribe or none ----
 	for has_tribe in [true, false]:
@@ -1143,7 +1368,7 @@ func _pay_cap_states(band: Dictionary) -> void:
 	await _open(THEIRS, _source())
 	var bp: BandPanelController = h._hud.warn_places().form()
 	_commands.clear()
-	h._hud.warn_places().press_switch(HudWarnVocab.SHEET_STAY)
+	h._hud.warn_places().press_action(WarnPlacesController.ACT_STAY)
 	await h._settle()
 	var pool_cap := float(MilitiaCard.working_age_of(band)) * CARRY_PER_WORKER
 	var live: Dictionary = h._hud._band_labor.player_band_by_band_id(int(band["band_id"]))
@@ -1270,18 +1495,19 @@ func _pay_cap_states(band: Dictionary) -> void:
 	h._assert_hud("answer: Refuse sends at once",
 		_commands.size() == 1 and String(MAIN_SCRIPT.format_diplomacy_command(_commands[0]).get("line", "")) == "answer_dealing 0 %d refuse" % DEMAND_ID)
 	_commands.clear()
-	# Tell them to leave, from the none state: the form's send is the demand.
+	# Tell them to leave, from the none state: the button is the demand.
 	h._hud.update_dealings([])
 	await _open(THEIRS, _source())
-	var demand_send := _send_button()
+	var demand_send := _action("tell")
 	if demand_send != null and not demand_send.disabled:
 		demand_send.pressed.emit()
 		await h._settle()
 		var demand_line := String(MAIN_SCRIPT.format_diplomacy_command(_commands[0]).get("line", "")) if not _commands.is_empty() else ""
-		h._assert_hud("demand: the form sends demand_leave to their band (%s)" % demand_line,
-			demand_line.begins_with("demand_leave 0 %d %d tile %d %d" % [int(band["band_id"]), THEIR_BAND, SOURCE_X, SOURCE_Y]))
+		h._assert_hud("demand: the button sends demand_leave to their band, one envoy (%s)" % demand_line,
+			demand_line.begins_with("demand_leave 0 %d %d tile %d %d" % [int(band["band_id"]), THEIR_BAND, SOURCE_X, SOURCE_Y])
+			and demand_line.contains("envoy=1"))
 	else:
-		h._fail("demand: the form's send is not lit")
+		h._fail("demand: Tell them to leave is not lit")
 	h._hud.warn_places().close()
 	h._hud.update_dealings([])
 
@@ -1413,7 +1639,7 @@ func _assert_seen(label: String, map: MapView, hex: Vector2i) -> void:
 	h._assert_hud("%s: the hex %s lies in the clear area %s" % [label, str(rect), str(_clear_rect())], _clear_rect().grow(CLEAR_EPSILON).encloses(rect))
 
 
-## Opening with nothing picked, a count press and a pick bring the hex into the area the player can see: wholly in it, clear of the
+## Opening, a count press and a pick bring the hex into the area the player can see: wholly in it, clear of the
 ## card; a hex already there does not move the map. `tag` names the window and scale the case runs at.
 func _reveal_case(map: MapView, many: Dictionary, tag: String, save: bool) -> void:
 	h._hud.warn_places().close()
@@ -1425,8 +1651,6 @@ func _reveal_case(map: MapView, many: Dictionary, tag: String, save: bool) -> vo
 	asks["source"] = (corner[0] as Dictionary)["source"]
 	h._hud.update_dealings([asks])
 	var answer_hex: Vector2i = REVEAL_CORNER[0]
-	var nearest: Dictionary = WarnOffPlaces.places_for(THEIRS, WarnOffPlaces.context(h._hud._band_labor, 0))[0]
-	var first_hex := Vector2i(int(nearest["x"]), int(nearest["y"]))
 	var hexes: Array = []
 	for at in REVEAL_CORNER:
 		hexes.append(at)
@@ -1448,18 +1672,19 @@ func _reveal_case(map: MapView, many: Dictionary, tag: String, save: bool) -> vo
 	await _open_quiet(THEIRS, {})
 	await _wait()
 	h._assert_hud("%s: nothing in view, so opening moves the map" % tag, map.last_origin != before)
-	_assert_seen("%s: open, nothing in view" % tag, map, first_hex)
-	h._assert_hud("%s: opening picks nothing" % tag, h._hud.warn_places().picked_source().is_empty())
+	_assert_seen("%s: open, nothing in view" % tag, map, answer_hex)
+	h._assert_hud("%s: opening picks the site that waits on our answer, not the nearest" % tag,
+		h._hud.warn_places().view_now()["picked"] == answer_hex and map.selected_tile == answer_hex)
 	if save:
 		await h._save("warn_places_reveal_moved")
 	# a hex on screen but behind the card is not in view
 	h._hud.warn_places().close()
-	map.focus_on_tile(first_hex.x, first_hex.y, map.canvas_to_local(_panel().card().get_global_rect().get_center()))
+	map.focus_on_tile(answer_hex.x, answer_hex.y, map.canvas_to_local(_panel().card().get_global_rect().get_center()))
 	await _wait()
-	h._assert_hud("%s: the setup puts the hex behind the card" % tag, _hex_canvas_rect(map, first_hex).intersects(_panel().card().get_global_rect()))
+	h._assert_hud("%s: the setup puts the hex behind the card" % tag, _hex_canvas_rect(map, answer_hex).intersects(_panel().card().get_global_rect()))
 	await _open_quiet(THEIRS, {})
 	await _wait()
-	_assert_seen("%s: open, hex behind the card" % tag, map, first_hex)
+	_assert_seen("%s: open, hex behind the card" % tag, map, answer_hex)
 	# a hex already in the clear area does not move the map
 	var settled: Vector2 = map.last_origin
 	h._hud.warn_places().close()
@@ -1524,7 +1749,6 @@ func _worked_band() -> Dictionary:
 func _wire_map(map: MapView) -> void:
 	h._hud.places_view_changed.connect(map.set_places_view)
 	h._hud.place_tile_requested.connect(map.select_and_reveal_tile)
-	h._hud.places_reveal_requested.connect(map.reveal_nearest_of)
 	map.place_pick_requested.connect(h._hud.pick_place_hex)
 	map.tile_selected.connect(h._hud.show_tile_selection)
 
@@ -1532,7 +1756,6 @@ func _wire_map(map: MapView) -> void:
 func _unwire_map(map: MapView) -> void:
 	h._hud.places_view_changed.disconnect(map.set_places_view)
 	h._hud.place_tile_requested.disconnect(map.select_and_reveal_tile)
-	h._hud.places_reveal_requested.disconnect(map.reveal_nearest_of)
 	map.place_pick_requested.disconnect(h._hud.pick_place_hex)
 	map.tile_selected.disconnect(h._hud.show_tile_selection)
 

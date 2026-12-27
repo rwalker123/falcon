@@ -6,7 +6,7 @@ You are rarely alone. **Rivals** are peoples like yours, starting with a band of
 
 Seeing another people's band puts you in touch. A tie fades after about 50 quiet turns. The **Peoples** tab lists the *Peoples we know*. **Station people** with them to keep the tie strong.
 
-Once you have a tribe or city, its page has a **Peoples** tab of its own, and that is where you deal with other peoples: treaties, answers, peace, and **Where they work**. A band's tab still shows who you know and how you get on.
+Once you have a tribe or city, its page has a **Peoples** tab of its own, and that is where you deal with other peoples: treaties, answers, peace, and **Shared sites**. A band's tab still shows who you know and how you get on.
 
 ## Trade and dealings
 
@@ -30,15 +30,18 @@ Once you have a tribe or city, its page has a **Peoples** tab of its own, and th
 
 ## Warning others off
 
-When another people works a patch, herd or deposit that your people work too, what you can do depends on whether you have a tribe.
+When another people works a patch, herd or deposit that your people work too, that place is a **shared site**. What you can do about it depends on whether you have a tribe.
 
 - **With a tribe or city**, you can tell them to leave, or offer to pay to stay there yourselves.
 - **With neither**, you have no one to speak for you. You can only send soldiers, and that makes the two peoples enemies.
 - **Either way**, you can answer anything another people asks of you. Peace, gifts and trade are open to everyone.
 
-The hexes a people works that you can see have a border on the map in that people's colour (yours too, and a hex two peoples work wears both). Every other people with a place on a hex you are looking at shows on the tile card's title line, as their name in their colour beside a small hex mark. Click it, or a people's row on the Peoples tab, to open **Where they work**. It lists that people's places by what stands on each, and while it is open the map is shaded except those hexes and your own camps: places that need your answer glow, and a click on a lit hex picks it. Your own worked hexes keep a thin border in your people's colour, dimmed where the hex is.
+The hexes a people works that you can see have a border on the map in that people's colour (yours too, and a hex two peoples work wears both). Every other people with a place on a hex you are looking at shows on the tile card's title line, as their name in their colour beside a small hex mark. Where the place is a shared site, or you are hostile with them, the name is a link; otherwise it is only a name.
 
-- **Where they work** opens on one place at a time, with the actions that place allows. **Tell them to leave…** sends an envoy (or goes by a kept road) with your demand. They can **Leave**, **Pay to stay…** or **Refuse**; silence is a refusal.
+**Shared sites** is the screen for the places you both work, and any place where something stands between you (a demand, an offer, soldiers, a promise). A people's row on the Peoples tab says how many (*2 shared sites*) and is there only when there is at least one. Open the row, or the name on the tile card, and it starts on a site that needs your answer, or else the nearest one. The map is shaded except those hexes and your own camps: places that need your answer glow, and a click on a lit hex picks one. While you are hostile, their other places are lit too, because soldiers can go to any of them. With two or more sites, a key of colours lets you step through them.
+
+- **A site** shows what it is, how far it lies from your nearest band, who works it (*<Their band> and <your band> both work here.*), and what stands there. **Tell them to leave** sends the demand at once: a person walks to them, or word goes by a kept road. **Pay to stay…** opens a second step in place, where you name what you pay and for how many turns, and choose **Paid by** when more than one of your bands could pay. They can **Leave**, **Pay to stay…** or **Refuse**; silence is a refusal.
+- **With no tribe or city**, a site offers **Send soldiers…** alone.
 - **Leave.** Their crew walks home and they promise not to work the source again. They lose nothing; you lose a little of their goodwill.
 - **Pay to stay…** offers goods for a number of turns. You can accept, counter or refuse it; a counter to their offer names the goods they should pay. The turns count from when the payment arrives; a payment that never arrives means no deal and costs word. Where a band of yours works the same source, you can offer it with no demand made.
 - **Your answer** to a demand or an offer to pay waits as one line (*<People> want you to leave*, *… offer to pay to stay*, with **Answer →**) on the tribe's or city's Peoples tab (a band's own, with no tribe) and the turn orb, and counts toward the Peoples badge; an offer of peace stays a row of its own.

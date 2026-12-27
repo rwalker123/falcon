@@ -1293,7 +1293,7 @@ build and ready faces read, so the three cannot name different rungs for one sou
 
 ## The places view
 
-While the Where they work screen shows, `MapView` holds a places view (`set_places_view`, fed by
+While the Shared sites screen shows, `MapView` holds a places view (`set_places_view`, fed by
 `WarnPlacesController.view_now()`): `PlacesLayer` shades every hex but the place hexes and our bands' hexes,
 draws each place in its state's look, glows the `answer` hexes without redrawing the map, draws a thin border round
 our touching worked hexes in OUR people's colour (shaded with the hex) and the picked hex thickly in white, and `BandOverlayRenderer.outlines_off`

@@ -1,7 +1,7 @@
 class_name HudWarnVocab
 extends RefCounted
 
-## **THE WARN-OFF VOCABULARY** (issue #844, `docs/plan_warn_off.md` section 7): the "Where they work" panel's
+## **THE WARN-OFF VOCABULARY** (issue #844, `docs/plan_warn_off.md` section 7): the "Shared sites" panel's
 ## words and geometry, the tile card's name marks, the three sheets (tell them to leave, pay to stay, offer
 ## peace), the Peoples tab's places row, the break-promise prompt, and the order of battle's holding words.
 ## A LEAF: it reads nothing. Every number it prints (turns left, the default stay turns) is the sim's, read
@@ -48,8 +48,6 @@ const TURNS_LEFT_ONE := "1 turn left"
 const TURNS_LEFT_FORMAT := "%d turns left"
 const PAYMENT_ON_ITS_WAY := "payment on its way"
 const TIP_ORDER_OF_BATTLE := "Open this unit in the order of battle: Raze, Take and Recall are there."
-## The dim line where nothing can be done: they work there, our people does not.
-const NOT_WORKED_HERE := "Your people don't work here."
 ## The hover on Send soldiers… for a people with no tribe, whose only way at a place it works too is a fight.
 const TIP_SEND_SOLDIERS_FIRST := "Choose who marches. It makes your two peoples enemies."
 const TIP_SEND_SOLDIERS := "Choose who marches. They scatter the crew and hold the place."
@@ -60,29 +58,32 @@ const SEND_BREAKS_CONTRACT_FORMAT := "You pay %s to stay here. Sending soldiers 
 const SEND_BREAKS_CONTRACT_THEY_PAY_FORMAT := "%s pay you to stay here. Sending soldiers breaks your word with them."
 const SEND_BREAKS_OK := "Send soldiers"
 
-# ---- the "Where they work" panel and its map view ---------------------------------------------------------
-const PANEL_EYEBROW := "WHERE THEY WORK"
+# ---- the "Shared sites" panel and its map view ---------------------------------------------------------
+const PANEL_EYEBROW := "SHARED SITES"
 const PANEL_NAME := "WarnPlacesPanel"
 const CLOSE_GLYPH := "✕"
 const CLOSE_TIP := "Close"
-const NAME_TIP := "See where they work"
-const PLACES_ONE := "1 place"
-const PLACES_FORMAT := "%d places"
-const PLACES_ROW_TIP := "See where they work\nOne mark per state; open the list of places."
+const NAME_TIP := "Open the shared sites"
+const PLACES_ONE := "1 shared site"
+const PLACES_FORMAT := "%d shared sites"
+## The Peoples row's hover: what the sites are, then what the screen offers (soldiers alone when there is no tribe or city to speak).
+const PLACES_ROW_TIP := "You both work these places.\nOpen to ask them to leave."
+const PLACES_ROW_TIP_SOLDIERS := "You both work these places.\nOpen to send soldiers."
+## The colour key shows from this many shared sites: it is how you step through them.
+const KEY_MIN_SITES := 2
 const PICK_NOTHING := "Click a lit hex."
 const PICK_NO_PLACE := "They work nowhere you can see."
 const STEP_PREV := "◀"
 const STEP_NEXT := "▶"
 const STEP_FORMAT := "%d / %d"
 const STEP_TIP := "Another people"
-const NEAREST_LABEL := "Nearest"
 const NEAREST_OUT_OF_SIGHT := "Out of sight"
 const NEAREST_HERE_FORMAT := "At %s"
 const NEAREST_ONE_FORMAT := "1 hex %s of %s"
 const NEAREST_FORMAT := "%d hexes %s of %s"
-const OURS_LABEL := "Ours here"
-const OURS_ONE := "1 worker"
-const OURS_FORMAT := "%d workers"
+## Who works a shared site: their band (or their people's name) and ours; or theirs alone where the place is ours by ownership.
+const BOTH_WORK_FORMAT := "%s and %s both work here."
+const OWNED_WORK_FORMAT := "%s works here. It is yours."
 const PLACE_LAND := "Land"
 const MARK_LAND := "worked_land"
 const PLACE_HERD := "Herd"
@@ -92,7 +93,7 @@ const MARK_PATCH := "forage"
 ## The colour key: one word and one tip per state.
 const STATE_WORDS := {
 	"answer": "Answer them", "held_ours": "Held", "held_theirs": "Taken", "paying": "Paying", "left": "Left",
-	"waiting": "Waiting", "refused": "Refused", "none": "Nothing said",
+	"waiting": "Waiting", "refused": "Refused", "none": "Shared",
 }
 const STATE_TIPS := {
 	"answer": "Their demand or offer waits on your answer.",
@@ -102,7 +103,7 @@ const STATE_TIPS := {
 	"left": "Someone promised to leave it.",
 	"waiting": "You asked. Waiting for their answer.",
 	"refused": "They work it and refused to leave.",
-	"none": "They work it. Nothing has been said.",
+	"none": "You both work it.",
 }
 ## "What stands": the line and its dim second line.
 const STANDS_ANSWER_DEMAND := "They want you to leave"
@@ -120,8 +121,10 @@ const STANDS_WAITING_OFFER := "You offered to pay them to stay"
 const STANDS_WAITING_SECOND := "Waiting for their answer"
 const STANDS_REFUSED := "They refused to leave"
 ## What you can do.
-const SWITCH_LEAVE := "Tell to leave"
-const SWITCH_PAY := "Pay to stay"
+const ACTION_TELL := "Tell them to leave"
+## The hover on Tell them to leave: who sends, then what silence means. The first line is the road's when a kept road carries it.
+const TIP_TELL_ENVOY_FORMAT := "%s sends someone to tell them.\nSilence is a refusal."
+const TIP_TELL_ROAD_FORMAT := "%s sends word by road.\nSilence is a refusal."
 const ACTION_ORDER_OF_BATTLE := "Order of battle →"
 const ACTION_SEND_SOLDIERS := "Send soldiers…"
 const ACTION_ANSWER_LINK := "Answer →"
@@ -134,10 +137,8 @@ const WAITING_LINE_NAME_PREFIX := "WarnWaiting_"
 
 # ---- the three sheets ---------------------------------------------------------------------------------
 const SHEET_NAME := "Warn off"
-const TITLE_DEMAND_FORMAT := "Tell %s to leave"
 const TITLE_STAY_FORMAT := "Pay %s to stay"
 const TITLE_PEACE_FORMAT := "Offer %s peace"
-const BUTTON_DEMAND := "Tell them to leave"
 const BUTTON_STAY := "Offer to pay"
 const BUTTON_COUNTER := "Pay to stay"
 const BUTTON_ASK := "Ask for this"
@@ -145,12 +146,11 @@ const BUTTON_PEACE := "Offer peace"
 const SECTION_FROM := "From"
 const SECTION_PAY := "You pay"
 const FORM_FROM := "From"
-const FORM_TO := "To"
-const FORM_ENVOY := "Envoy"
+const FORM_PAID_BY := "Paid by"
 const FORM_THEY_PAY := "They pay"
 const FORM_FONT_SIZE := 14
 const BACK_LABEL := "‹ Back"
-const BACK_TIP := "Back to their offer"
+const BACK_TIP := "Back"
 const SECTION_GIVE := "Goods with the envoy"
 const TURNS_LABEL := "Turns"
 const TURNS_STEP := 1
@@ -158,8 +158,10 @@ const TURNS_MIN := 1
 const VIA_ROAD_FORMAT := "Over the road to %s"
 const VIA_ENVOY_FORMAT := "An envoy walks to %s."
 const NO_BAND_OF_THEIRS := "No band of theirs is known to send to."
+## The envoy of a demand or a pay offer is one person: neither carries goods.
+const ENVOY_PARTY := 1
+const NO_BAND_TO_SEND := "You have no band to send."
 const NEEDS_GOODS := "Name something to pay."
-const DEMAND_HINT := "They may leave, offer to pay to stay, or refuse.\nSilence is a refusal."
 const STAY_HINT := "The turns count from the turn the goods arrive."
 const STAY_SEND_TIP := "They may accept, counter or refuse."
 const PEACE_HINT := "They may accept or refuse."
@@ -314,7 +316,7 @@ const ICON_BOX := 32.0
 const NAME_CHIP_FONT_SIZE := 11
 const HEADER_GAP := 4
 
-## The labor model's change reasons that move what the "Where they work" screen shows.
+## The labor model's change reasons that move what the "Shared sites" screen shows.
 const PLACES_REFRESH_REASONS: Array[StringName] = [&"warn_off", &"dealings", &"world_herds", &"snapshot", &"connections", &"grid", &"forage_patches", &"deposits"]
-const TIP_ANSWER_LINK := "Open where they work, and answer there."
+const TIP_ANSWER_LINK := "Open the shared sites, and answer there."
 const PLACES_ROW_ARROW := "→"
