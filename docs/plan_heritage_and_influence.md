@@ -94,7 +94,7 @@ How each forms, how big it is, how it moves and what it gives are open, in those
 | Victory | Kind | What it measures |
 |---|---|---|
 | **Cultural** | specialist | one people's Influence winning over another's Heritage (below) |
-| **Diplomatic** | specialist | treaties and goodwill (#233), with Influence as what diplomacy spends; the end point is open (below) |
+| **Diplomatic** | shared | a league of peoples, joined by choice, that holds most of the world; every member wins, ranked by what it did for the league (below) |
 | **Dominion** | specialist | power over other peoples: most of the world's other people, and half its claimed land, answer to you |
 | **Economic** | specialist | a dominant share of trade (the manual's existing entry) |
 | **Scientific** | specialist | late Great Discoveries and an Ascension project (the manual's Ascension) |
@@ -113,7 +113,8 @@ How each forms, how big it is, how it moves and what it gives are open, in those
 - **A subject people answers to another and still runs itself** (#1178). It keeps its bands, leaders,
   land and claims. Conquering a city ends its claim, which must be made again; a subject people's
   claims count at once, at the risk of it breaking away.
-- **Dominion and Diplomatic are a pair:** both unite the world, one through power, the other by choice.
+- **Dominion and Diplomatic are a pair:** both unite the world, one through power, the other by choice,
+  in a league (below).
 - **Legacy is the well-rounded win** (#1169). A people can win it without being the best at anything.
   It reads the specialist victories' own measures, so a player has no second set of numbers to
   learn. The weakest area is the score, so a huge army never hides having no culture. It is won by
@@ -138,6 +139,39 @@ How each forms, how big it is, how it moves and what it gives are open, in those
     mouths). Land harsh only where it is very cold or hot does not count.
 - **Stewardship and Survival stay as the manual has them** until the crisis arc is designed; they are
   about the world's crises, not about a people.
+
+### The Diplomatic victory is won by a league
+
+Peoples join a **league** by choice and stay their own people (#836; the league itself is #1089).
+Merging into one confederation, the earlier idea, gave a rival no reason to say yes.
+
+- **Every member wins, ranked.** It is the only shared victory. The member with the most **league
+  points** is the overall winner. A win for the leader alone would send every other member out of
+  the door at the end; a shared one gives them a reason to stay.
+- **It is won by holding all of these for a number of turns:**
+  - one league has at least three members, so that in a two-people game one alliance does not end it;
+  - leaving out its biggest member, the league holds two-thirds (an opening value) of everyone else in
+    the world, so a giant with two tiny friends does not win;
+  - no member is at war with another.
+- **Subject peoples do not count** (#1178): they did not choose to join.
+- **Points are for what a people does for its league**, not for its size, wealth or army: bringing in
+  members, being backed as leader, helping a member under attack, trading with members. Not helping
+  loses them.
+- **Joining later must not mean always catching up.** Proposed: points fade, as goodwill and a
+  people's word do, so recent deeds count most; and a deed is weighed against what that people could
+  do, so a small people's help counts as much as a big one's.
+- **Joining** takes a treaty with the inviter, goodwill and a trusted word. The invitation spends
+  Influence, more for a big or distant people.
+- **Members get** open roads and trade with every member, their claims respected, and help when
+  attacked. **They owe** no wars between members, and help for any member that is attacked.
+- **The leader is the most trusted.** Each people backs one other member, the one whose word it trusts
+  most. Every people counts once, whatever its size, and a tie keeps the current leader. Gifts move
+  goodwill and never the word, so the lead cannot be bought.
+- **Leaving is allowed and costs trust.** It breaks a promise to every member at once, takes a few
+  turns, and everyone is warned when a league starts its winning turns.
+- **Leagues compete.** An outsider can join, break the league up by attacking or winning over its
+  members, or form a league of its own, as NATO and the Warsaw Pact faced each other. Proposed:
+  a people is in one league at a time.
 
 ### The Cultural victory is a contest, not a race
 
@@ -184,12 +218,11 @@ use.
   so a band cannot earn rungs standing still and then wander off with them.
 - **The victory measures** — the share or points rule for each victory, the Cultural contest's
   per-tie arithmetic, and the thresholds. Workbench levers once built.
-- **What a Diplomatic win looks like** (#836). "Treaties and goodwill" names no end point. The leading
-  candidate is **Union**: other peoples join yours by choice until most of the world is one
-  confederation. How that sits with confederating into a nation (#879) and with absorbing minor
-  peoples (#808) is part of the question.
-- **Legacy's areas** (#1169): how Cultural and Diplomatic, measured people against people, become a
-  share of the world; what the military area reads now that Dominion counts people and land; whether
+- **The league's terms** (#836, #1089): the turns; what each deed is worth and how fast points fade;
+  what counts as helping; what a war between two leagues is; whether minor peoples (#808) can join;
+  and how much a rival people values a shared win against winning alone.
+- **Legacy's areas** (#1169): how Cultural, measured people against people, and Diplomatic, won by a
+  league, become one people's share of the world; what the military area reads now that Dominion counts people and land; whether
   Peopling the world counts as an area; and whether the most well-rounded people takes a game that
   reaches a final turn with no winner.
 - **Dominion's terms** (#1170): the turns; how people who did not start as yours are told apart once
@@ -220,7 +253,8 @@ The scores and ladders are filed under #831, the victories under #226.
    Peopling the world (#1173) and, once the others have measures, Legacy (#1169).
 6. **The Cultural contest** — Influence over a people read off ties, against that people's Heritage
    (#234, rescoped).
-7. **The Diplomatic victory** — on treaties and goodwill (#233), spending Influence (#836).
+7. **The Diplomatic victory** (#836) — on the league (#1089), which stands on treaties, goodwill and a
+   people's word, and spends Influence.
 8. **The faction page leads with victories** (#230) — progress per enabled victory, feeders as details.
 
 ## See Also

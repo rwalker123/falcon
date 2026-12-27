@@ -384,7 +384,7 @@ says so. The slice that needs it is blocked by it where the answer changes what 
 | What being judged an aggressor costs | the same as attacking another people (#954), in the judging people's eyes; defence costs nothing | #1086 |
 | A rival pulls up your stone | allowed; an offence you may answer, and left unanswered it fades the claim | #1087 |
 | A claim when its city is lost | the claim ends with the city; a conqueror takes the land unclaimed | #1088 |
-| Alliances | designed on their own beside #1073's war state; borders supplies inputs only | #1089 |
+| Alliances | designed on their own as the league ([`plan_heritage_and_influence.md`](plan_heritage_and_influence.md)), beside #1073's war state; borders supplies inputs only | #1089 |
 | How control weighs its inputs | a weighted sum clamped to 0..1, every weight a Workbench lever | #1063 |
 | How far a line of stones reaches | bounded by control, no reach number of its own | #1064 |
 | How long a permission lasts | until the force leaves the claim, or a lever's turns | #1066 |
