@@ -386,6 +386,7 @@ meaningful.
 |---|---|---|
 | friction | **the MEAN over the tiles between two camps** | `routes::path_friction_multiplier`, over `trace_path`; read by nothing in the turn since L1 (#1075) retired pooling, its one reader |
 | reach (`holds_link_to_tiles`) | **the WEAKEST tile** | `routes::path_reach_tiles`, read by `supply::balance_supply_networks`' link test |
+| travel time (`travel_multiplier`) | each tile's own, on entering it | `routes::road_travel_multiplier`, read by the travel grounds (`travel.md`) |
 | the lesson a connection teaches | **the WEAKEST tile** | `routes::path_lesson_rung`, read by `routes::credit_route_lessons` |
 | `Seen` along a kept road | a per-rung yes/no | `Road::grants_sight` → `visibility_systems::light_kept_routes` |
 

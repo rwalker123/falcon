@@ -225,7 +225,7 @@ const SIM_STATE_RESOURCES: [&str; 72] = [
 /// The second half is the load-bearing one, and it is why `HerdTelemetry`, `PowerGridState` and
 /// `SimulationMetrics` are not here despite each having a system that rebuilds it: `capture_snapshot`
 /// publishes all three within the same turn. See the comment on them in `SIM_STATE_RESOURCES`.
-const DERIVED_RESOURCES: [(&str, &str); 11] = [
+const DERIVED_RESOURCES: [(&str, &str); 12] = [
     // Filled by `reconcile_culture_layers` (Influence) and DRAINED by `advance_culture_splits`
     // (Population) the same turn, so it is empty at the end of every turn.
     ("CultureSplitQueue", "systems::advance_culture_splits"),
@@ -255,6 +255,9 @@ const DERIVED_RESOURCES: [(&str, &str); 11] = [
     // Written by `balance_supply_networks` and DRAINED by `advance_routes` in the SAME stage, so it
     // is empty at the end of every turn — `ContactsThisTurn`'s shape exactly, one arc over.
     ("RouteTrafficLog", "routes::advance_routes"),
+    // A cache over the tiles, roads, visibility and movement config, compared against them and
+    // rebuilt on demand by whoever reads it.
+    ("TravelGrounds", "travel::TravelGrounds::refresh"),
 ];
 
 /// Written once when the world is built and never again.
@@ -433,8 +436,10 @@ const CONFIG_RESOURCES: [&str; 52] = [
 
 /// The remaining config handles, split out only because Rust array consts need a fixed length and
 /// one 50-entry literal reads worse than two.
-const CONFIG_RESOURCES_CONT: [&str; 37] = [
+const CONFIG_RESOURCES_CONT: [&str; 39] = [
     "ArmyConfigHandle",
+    "MovementConfigHandle",
+    "MovementConfigMetadata",
     "ArmyConfigMetadata",
     "DiplomacyConfigHandle",
     "DiplomacyConfigMetadata",

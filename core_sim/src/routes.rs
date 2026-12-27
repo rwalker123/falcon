@@ -84,7 +84,7 @@ use crate::{
         build_fraction, interpolate, neglect_grace_remaining, rung_work_done, upkeep_shortfall,
         CostScale, LadderConfig, RungDef, RungId, RungRoutePayoff, RungStanding,
         FRICTION_UNCHANGED, NEGLECT_NONE, NO_CREW_ON_THIS_ACTIVITY, NO_RUNG_WORK_BANKED,
-        NO_UPKEEP_DECAY, NO_UPKEEP_DEMAND, PER_WORKER_OUTPUT, RUNG_UNSTARTED,
+        NO_UPKEEP_DECAY, NO_UPKEEP_DEMAND, PER_WORKER_OUTPUT, RUNG_UNSTARTED, TRAVEL_UNCHANGED,
     },
     orders::FactionId,
     resources::TileRegistry,
@@ -858,6 +858,8 @@ pub struct ForeignRoads {
     /// What a trail holds open: the floor under a foreign reading, because a path and a trail are
     /// public (traffic made them) at full value.
     pub trail_reach: u32,
+    /// What a trail does to travel time: the slowest a foreigner reads a built road as.
+    pub trail_travel_multiplier: f32,
 }
 
 impl ForeignRoads {
@@ -866,6 +868,7 @@ impl ForeignRoads {
     pub const NEUTRAL: ForeignRoads = ForeignRoads {
         share: 1.0,
         trail_reach: NO_REACH_HELD_OPEN,
+        trail_travel_multiplier: TRAVEL_UNCHANGED,
     };
 
     /// The rule for this ladder at this share: the floor is the free floor's top rung's reach.
@@ -873,6 +876,9 @@ impl ForeignRoads {
         Self {
             share,
             trail_reach: trail_reach_tiles(ladder),
+            trail_travel_multiplier: free_floor_top_rung(ladder)
+                .route_payoff
+                .map_or(TRAVEL_UNCHANGED, |payoff| payoff.travel_multiplier),
         }
     }
 }
@@ -936,22 +942,47 @@ impl RoadAccess<'static> {
 /// [`standing_link`], is untouched: a foreign kept road is still a kept road.
 pub fn road_reach_for(road: &Road, access: &RoadAccess<'_>) -> u32 {
     let full = road.payoff().holds_link_to_tiles;
-    if !road.is_built() {
-        return full;
-    }
-    let Some(keeper) = road.keeper else {
-        return full;
-    };
-    let walker = &access.walker;
-    if keeper.faction == walker.people
-        || walker
-            .treaties
-            .is_some_and(|treaties| treaties.road_rights(keeper.faction, walker.people))
-    {
+    if reads_road_in_full(road, &access.walker) {
         return full;
     }
     let shared = (full as f32 * access.foreign.share).floor() as u32;
     shared.max(access.foreign.trail_reach).min(full)
+}
+
+/// Whether the walker has everything this road gives: every road but a built one kept by another
+/// people with no road-rights treaty between the two.
+fn reads_road_in_full(road: &Road, walker: &Walker<'_>) -> bool {
+    if !road.is_built() {
+        return true;
+    }
+    let Some(keeper) = road.keeper else {
+        return true;
+    };
+    keeper.faction == walker.people
+        || walker
+            .treaties
+            .is_some_and(|treaties| treaties.road_rights(keeper.faction, walker.people))
+}
+
+/// **What the road on one tile does to the walking people's travel time**, as a multiple of the
+/// terrain's. A road whose keeping is not met does nothing. On another people's built road the
+/// speed (one over the multiplier) is the same share [`road_reach_for`] reads, never slower than a
+/// trail and never faster than the road.
+pub fn road_travel_multiplier(road: &Road, access: &RoadAccess<'_>) -> f32 {
+    if !road.keeping_is_met() {
+        return TRAVEL_UNCHANGED;
+    }
+    let full = road.payoff().travel_multiplier;
+    if reads_road_in_full(road, &access.walker) {
+        return full;
+    }
+    let trail = access.foreign.trail_travel_multiplier;
+    let shared = if access.foreign.share > 0.0 {
+        full / access.foreign.share
+    } else {
+        trail
+    };
+    shared.min(trail).max(full)
 }
 
 /// **The lowest road rung a standing link needs, resolved against the ladder once** — what
@@ -1934,6 +1965,56 @@ mod tests {
     /// slips the turn its position leaves the paved rung's top (`status=slipping`), says nothing more
     /// while it bleeds, and is announced lost once (`status=feral`, `… lost — back to a road`) the
     /// turn the position reaches the dirt road's top.
+    /// A road's speed as the walking people reads it: its own rung's, a foreigner's share of a
+    /// built one, never slower than a trail, and nothing while its keeping is unpaid.
+    #[test]
+    fn a_roads_travel_multiplier_follows_the_foreign_road_rule() {
+        let ladder = LadderConfig::builtin();
+        let tile = UVec2::new(1, 1);
+        let mut registry = RoadRegistry::default();
+        seat_a_kept_dirt_road(&mut registry, tile, &ladder);
+        let road = registry.road_mut(tile).expect("seated");
+        let keeper = FactionId(1);
+        road.keeper = Some(RoadKeeper {
+            faction: keeper,
+            band: BandId(1),
+        });
+        let stranger = FactionId(keeper.0 + 1);
+        let treaties = crate::treaties::Treaties::default();
+        let access = |people, share| RoadAccess {
+            walker: Walker::new(people, &treaties),
+            foreign: ForeignRoads::new(share, &ladder),
+        };
+        let multiplier =
+            |road: &Road, people, share| road_travel_multiplier(road, &access(people, share));
+        assert_eq!(multiplier(road, keeper, 0.9), 0.6);
+        assert_eq!(multiplier(road, stranger, 1.0), 0.6);
+        assert!((multiplier(road, stranger, 0.9) - 0.6 / 0.9).abs() < 1.0e-6);
+        // A small share is floored at what a trail gives.
+        assert_eq!(multiplier(road, stranger, 0.1), 0.85);
+        assert_eq!(multiplier(road, stranger, 0.0), 0.85);
+
+        let mut treaties = crate::treaties::Treaties::default();
+        treaties.set(
+            keeper,
+            stranger,
+            crate::treaties::TreatyTerms {
+                road_rights: true,
+                ..Default::default()
+            },
+            0,
+        );
+        let with_rights = RoadAccess {
+            walker: Walker::new(stranger, &treaties),
+            foreign: ForeignRoads::new(0.5, &ladder),
+        };
+        assert_eq!(road_travel_multiplier(road, &with_rights), 0.6);
+
+        road.upkeep_demanded = Some(1.0);
+        road.upkeep_supplied = NO_UPKEEP_DEMAND;
+        assert_eq!(multiplier(road, keeper, 0.9), TRAVEL_UNCHANGED);
+    }
+
     #[test]
     fn a_kept_road_slipping_is_one_info_line_and_losing_its_rung_one_alert() {
         use crate::resources::{CommandEventLog, SimulationTick};

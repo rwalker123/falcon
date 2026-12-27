@@ -99,6 +99,7 @@ pub mod metrics;
 mod mobility;
 mod mobility_config;
 pub mod movement;
+mod movement_config;
 pub mod network;
 mod orders;
 pub mod personalities;
@@ -147,6 +148,7 @@ pub mod telling;
 mod terrain;
 pub mod tile_improvement;
 pub mod trade_history;
+pub mod travel;
 pub mod treaties;
 mod tribe;
 pub mod tribe_levy;
@@ -499,6 +501,11 @@ pub use materials_config::{
 pub use mobility::{mobility_tick, HerdFollowSteps, MobilityEntry, MobilityScore};
 pub use mobility_config::{
     load_mobility_config_from_env, MobilityConfig, MobilityConfigHandle, MobilityConfigMetadata,
+};
+pub use movement_config::{
+    load_movement_config_from_env, CostColumn, MovementConfig, MovementConfigError,
+    MovementConfigHandle, MovementConfigMetadata, PaceConfig, RiverCrossingConfig, TravelMode,
+    TravelModes, BUILTIN_MOVEMENT_CONFIG,
 };
 pub use recipes_config::{
     load_recipes_config_from_env, CraftingTuning, RecipeDef, RecipeGrade, RecipeInput,
@@ -906,6 +913,8 @@ pub fn build_headless_app() -> App {
     let control_handle = control_config::ControlConfigHandle::new(control_config);
     let (mobility_config, mobility_metadata) = mobility_config::load_mobility_config_from_env();
     let mobility_handle = mobility_config::MobilityConfigHandle::new(mobility_config);
+    let (movement_config, movement_metadata) = movement_config::load_movement_config_from_env();
+    let movement_handle = movement_config::MovementConfigHandle::new(movement_config);
     let (settlement_stage_config, settlement_stage_metadata) =
         settlement_stage_config::load_settlement_stage_config_from_env();
     let settlement_stage_handle =
@@ -1174,6 +1183,9 @@ pub fn build_headless_app() -> App {
         .insert_resource(mobility_metadata)
         .insert_resource(mobility::MobilityScore::default())
         .insert_resource(mobility::HerdFollowSteps::default())
+        .insert_resource(movement_handle)
+        .insert_resource(movement_metadata)
+        .init_resource::<travel::TravelGrounds>()
         .insert_resource(war::PartyMoves::default())
         .insert_resource(war::MarchedThisTurn::default())
         .insert_resource(beat_config_handle)

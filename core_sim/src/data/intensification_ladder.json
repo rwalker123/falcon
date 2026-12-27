@@ -409,7 +409,8 @@
       "upkeep": null,
       "route_payoff": {
         "holds_link_to_tiles": 0,
-        "friction_multiplier": 1.0
+        "friction_multiplier": 1.0,
+        "travel_multiplier": 1.0
       },
       "_comment_route_payoff": "THE FLOOR BUYS NOTHING, STATED RATHER THAN IMPLIED. Both terms are their own neutral: a path holds no link open beyond the free reach, and its friction_multiplier is neutral (friction_multiplier is parsed but multiplies nothing since the pooling retired, L1 #1075). These are LIVE READINGS, not parked dials - 'this rung is worth nothing' is precisely what the branch's floor means, the same way min_forage_capacity 0 is a live dial on the plant rungs.",
       "behavior": {
@@ -438,7 +439,8 @@
       "upkeep": null,
       "route_payoff": {
         "holds_link_to_tiles": 6,
-        "friction_multiplier": 0.85
+        "friction_multiplier": 0.85,
+        "travel_multiplier": 0.85
       },
       "behavior": {
         "movement": "fixed"
@@ -476,7 +478,8 @@
       },
       "route_payoff": {
         "holds_link_to_tiles": 10,
-        "friction_multiplier": 0.6
+        "friction_multiplier": 0.6,
+        "travel_multiplier": 0.6
       },
       "behavior": {
         "movement": "fixed"
@@ -522,7 +525,8 @@
       },
       "route_payoff": {
         "holds_link_to_tiles": 16,
-        "friction_multiplier": 0.35
+        "friction_multiplier": 0.35,
+        "travel_multiplier": 0.35
       },
       "behavior": {
         "movement": "fixed"

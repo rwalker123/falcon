@@ -39,6 +39,7 @@ use crate::{
     logistics_config::{LogisticsConfig, BUILTIN_LOGISTICS_CONFIG},
     materials_config::{MaterialsConfig, BUILTIN_MATERIALS_CONFIG},
     mobility_config::{MobilityConfig, BUILTIN_MOBILITY_CONFIG},
+    movement_config::{MovementConfig, BUILTIN_MOVEMENT_CONFIG},
     recipes_config::{RecipesConfig, BUILTIN_RECIPES_CONFIG},
     resources::{SimulationConfig, BUILTIN_SIMULATION_CONFIG},
     settlement_stage_config::{SettlementStageConfig, BUILTIN_SETTLEMENT_STAGE_CONFIG},
@@ -147,6 +148,13 @@ pub fn spec_for(kind: ConfigOverrideKind) -> ConfigKindSpec {
             default_rel_path: "src/data/mobility_config.json",
             builtin_json: BUILTIN_MOBILITY_CONFIG,
             validate: |json| erase(MobilityConfig::from_json_str(json)),
+        },
+        ConfigOverrideKind::Movement => ConfigKindSpec {
+            kind,
+            env_var: "MOVEMENT_CONFIG_PATH",
+            default_rel_path: "src/data/movement_config.json",
+            builtin_json: BUILTIN_MOVEMENT_CONFIG,
+            validate: |json| erase(MovementConfig::from_json_str(json)),
         },
         ConfigOverrideKind::Leadership => ConfigKindSpec {
             kind,

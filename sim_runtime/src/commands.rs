@@ -2127,6 +2127,8 @@ pub enum ConfigOverrideKind {
     Diplomacy,
     /// The logistics pass (`logistics_config.json`) - look-ahead, safety buffers and goal defaults.
     Logistics,
+    /// Travel time (`movement_config.json`): paces, unseen ground, river crossings, travel modes.
+    Movement,
 }
 
 impl ConfigOverrideKind {
@@ -2152,6 +2154,7 @@ impl ConfigOverrideKind {
         ConfigOverrideKind::Control,
         ConfigOverrideKind::Diplomacy,
         ConfigOverrideKind::Logistics,
+        ConfigOverrideKind::Movement,
     ];
 
     /// The wire spelling, shared with the client's `tuning_manifest.json` `kind` field.
@@ -2176,6 +2179,7 @@ impl ConfigOverrideKind {
             ConfigOverrideKind::Control => "control",
             ConfigOverrideKind::Diplomacy => "diplomacy",
             ConfigOverrideKind::Logistics => "logistics",
+            ConfigOverrideKind::Movement => "movement",
         }
     }
 
@@ -4892,6 +4896,7 @@ fn config_override_kind_to_proto(kind: ConfigOverrideKind) -> pb::ConfigOverride
         ConfigOverrideKind::Control => pb::ConfigOverrideKind::Control,
         ConfigOverrideKind::Diplomacy => pb::ConfigOverrideKind::Diplomacy,
         ConfigOverrideKind::Logistics => pb::ConfigOverrideKind::Logistics,
+        ConfigOverrideKind::Movement => pb::ConfigOverrideKind::Movement,
     }
 }
 
@@ -4918,6 +4923,7 @@ fn config_override_kind_from_proto(value: i32) -> Result<ConfigOverrideKind, Com
         Ok(pb::ConfigOverrideKind::Control) => Ok(ConfigOverrideKind::Control),
         Ok(pb::ConfigOverrideKind::Diplomacy) => Ok(ConfigOverrideKind::Diplomacy),
         Ok(pb::ConfigOverrideKind::Logistics) => Ok(ConfigOverrideKind::Logistics),
+        Ok(pb::ConfigOverrideKind::Movement) => Ok(ConfigOverrideKind::Movement),
         Ok(pb::ConfigOverrideKind::Unspecified) | Err(_) => Err(CommandDecodeError::InvalidEnum {
             field: "ConfigOverrideKind",
             value,

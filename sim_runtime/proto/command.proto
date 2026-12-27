@@ -911,6 +911,9 @@ enum ConfigOverrideKind {
   CONFIG_OVERRIDE_KIND_DIPLOMACY = 18;
   // The logistics pass (docs/plan_logistics.md, L1): look-ahead, safety buffers, goal defaults. Append-only.
   CONFIG_OVERRIDE_KIND_LOGISTICS = 19;
+  // Travel time (docs/plan_terrain_movement.md): paces, unseen ground, river crossings and what
+  // each travel mode is closed to. Append-only.
+  CONFIG_OVERRIDE_KIND_MOVEMENT = 20;
 }
 
 // Stage a config-tuning override that takes effect at the NEXT new_game — `build_headless_app`
