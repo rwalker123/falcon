@@ -244,10 +244,10 @@ def arrange():
     ring_glass(verse_2 + 4.6, 5.5, .16)
     play_flute(ENDING, ending)  # climbs, and stays
     for name, level in DRONE_END:
-        bow(name, ending - .5, 10, level * .95, attack=1.5, release=4)
+        bow(name, ending - .5, 13, level * .95, attack=1.5, release=4)
     pluck("D3 A3 D4", ending + 5.2, .42, .55)
     pluck("A4 D5", ending + 8.7, .3, .8)
-    ring_glass(ending + 6, 10, .22)
+    pluck("D3 A3", ending + 12.6, .36, .6)  # lands low once the flute has gone
     return ending
 
 
