@@ -737,7 +737,7 @@ func run(harness) -> void:
 				== "%s is still standing after %d turns of raiding" % [
 					DENIAL_TARGET_QUARRY, DENIAL_HORIZON_TURNS]
 			and SourceForecast.denial_verdict_text(horizon_from_launch, DENIAL_TARGET_QUARRY)
-				== "%s is still standing after %d turns from launch" % [
+				== "%s is still standing after about %d turns from launch" % [
 					DENIAL_TARGET_QUARRY, DENIAL_HORIZON_TURNS + DENIAL_HORIZON_OUTBOUND_TURNS])
 	# …and with no lever on the wire it keeps the hedge rather than quoting a zero — the one reading
 	# worse than "when the forecast runs out".

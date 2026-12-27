@@ -364,7 +364,6 @@ const STACK_ADDITIONAL_MARGIN := 16.0
 # — travelled to that module with BOTH its readers: the one renderer (`food_turns_text`) and the one
 # Food/Provisions/Carried threshold tint that recognizes the row by looking for that same unit word.
 # The tint went dead once already because the two drifted; they are now typed in one file.)
-const UI_BALANCE_CONFIG_PATH := "res://src/config/ui_balance.json"
 # Dock-card visibility preferences. Reuses the file `NarrativeForkPanel` already writes the voice
 # register into — one prefs file, its own section; the path/section constants are borrowed.
 const HUD_PANELS_CONFIG_SECTION := "hud_panels"
@@ -373,8 +372,6 @@ const CONFIG_KEY_VICTORY_SUPPRESSED := "victory_suppressed"
 # Terrain Types are look-it-up readouts the player opens on demand (V / L) rather than standing
 # furniture competing with the telling for dock height.
 const PANEL_SUPPRESSED_BY_DEFAULT := true
-const DEFAULT_TRAVEL_SPEED := 3.0
-const DEFAULT_TRAVEL_PREVIEW_LIMIT := 12
 # The narrative panel is owned by _telling; Hud delegates to it.
 ## The client-side note sink the three controllers that post one are handed (the top bar's
 ## knowledge unlock, the turn orb's unanswered fork, targeting's two quarry refusals). It was a
@@ -455,8 +452,6 @@ var _banddetail: BandDetailLines = null
 # HudLayer relays each. HudLayer keeps thin reflective delegators (`is_targeting_active` /
 # `cancel_active_targeting` / `notify_targeting_click`). Constructed AFTER `_drawercompose` + BEFORE `_bandpanel`.
 var _targeting: TargetingController = null
-var travel_tiles_per_turn: float = DEFAULT_TRAVEL_SPEED
-var travel_preview_turn_cap: int = DEFAULT_TRAVEL_PREVIEW_LIMIT
 var left_dock: PanelDock
 var right_dock: PanelDock
 # Edges reserved by docked panels (Inspector, Band/City panel). Each reserver
@@ -1197,7 +1192,6 @@ func _ready() -> void:
     _drawer.army_attack_requested.connect(
         func(enemy: int) -> void: _order_of_battle.open_attack(enemy, HudArmyVocab.NO_UNIT, HudConst.NO_BAND_ID))
     _drawer.set_camp_story(_camp_story)
-    _load_ui_balance_config()
     _connect_zoom_rail()
     # AFTER `_connect_zoom_rail()`: that call applies the nav backing's stylebox, hence its padding,
     # hence its minimum size — and this controller's fit gate + declared rail widths are measurements
@@ -2905,53 +2899,6 @@ func clear_selection() -> void:
         _hide_selection_card()
     else:
         _render_selection_panel(_selection.tile_info(), {}, {})
-
-func _travel_eta_hint(tile_info: Dictionary) -> String:
-    var distance := int(tile_info.get("nearest_unit_distance", -1))
-    if distance < 0:
-        return ""
-    var turns := _estimate_travel_turns(distance)
-    if turns < 0:
-        return ""
-    var label := String(tile_info.get("nearest_unit_label", "")).strip_edges()
-    if label == "":
-        label = "Band"
-    return "Nearest band %s is %d tiles away (~%d turns)." % [label, distance, turns]
-
-func _travel_turns_for_tile(tile_info: Dictionary) -> int:
-    var distance := int(tile_info.get("nearest_unit_distance", -1))
-    return _estimate_travel_turns(distance)
-
-func _estimate_travel_turns(distance: int) -> int:
-    if distance < 0:
-        return -1
-    if travel_tiles_per_turn <= 0.0:
-        return distance
-    var turns := int(ceil(float(distance) / travel_tiles_per_turn))
-    if travel_preview_turn_cap > 0:
-        turns = min(turns, travel_preview_turn_cap)
-    return turns
-
-func _load_ui_balance_config() -> void:
-    if not FileAccess.file_exists(UI_BALANCE_CONFIG_PATH):
-        return
-    var file := FileAccess.open(UI_BALANCE_CONFIG_PATH, FileAccess.READ)
-    if file == null:
-        return
-    var text := file.get_as_text()
-    file.close()
-    var data: Variant = JSON.parse_string(text)
-    if not (data is Dictionary):
-        return
-    var travel_dict_variant: Variant = data.get("travel", {})
-    if travel_dict_variant is Dictionary:
-        var travel_dict: Dictionary = travel_dict_variant
-        var speed_value := float(travel_dict.get("tiles_per_turn", travel_tiles_per_turn))
-        if speed_value > 0.0:
-            travel_tiles_per_turn = speed_value
-        var cap_value := int(travel_dict.get("max_preview_turns", travel_preview_turn_cap))
-        if cap_value > 0:
-            travel_preview_turn_cap = cap_value
 
 ## The Telling's half of the command-event stream. It filters for the kinds it OWNS (the split's one
 ## definition is `TellingPanel.handles_kind`), and the event dock — which `Main` feeds the same array

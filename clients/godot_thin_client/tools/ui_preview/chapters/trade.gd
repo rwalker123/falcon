@@ -101,11 +101,11 @@ const PARKED_LAST_SEEN := Vector2i(44, 9)
 const PARKED_LAST_SEEN_TURN := 12
 
 ## The band's own tile. Far enough from the remembered neighbour that the walk is a real number of
-## turns rather than zero, which is what makes the `≈ … out` line appear at all.
+## turns rather than zero, which is what makes the `About … out` line appear at all.
 const SHIPPER_TILE := Vector2i(71, 18)
 
 ## Tiles per turn, echoed per-cohort as the sim does. Without it there is no travel line at all —
-## the client quotes no fabricated arrival — so it is what makes the `≈` claim below checkable.
+## the client quotes no fabricated arrival — so it is what makes the "about" claim below checkable.
 const BAND_MOVE_TILES_PER_TURN := 2.0
 
 ## What the shipper holds. The larder is one commodity and so one row; the materials are FOUR PILES —
@@ -1158,9 +1158,8 @@ func _meter_text() -> String:
 	var meter := Q.find_meta_node(_parties_zone(), BandPanelController.TRADE_MASS_METER_META)
 	return (meter as Label).text if meter is Label else ""
 
-## The `≈` every figure derived from a REMEMBERED position wears. Read off the vocabulary's own format
-## rather than typed, so a reworded sentence that dropped the mark fails here.
-const TRADE_APPROXIMATE_MARK := "≈"
+## The word every walk estimate to a REMEMBERED position wears, so a reworded sentence that dropped it fails here.
+const TRADE_APPROXIMATE_MARK := "About "
 
 ## The `Orders:` key a shipment must not state. Spelled here because the assertion is an ABSENCE and
 ## there is no producer to read it from on this path.

@@ -392,8 +392,8 @@ func _hunt_take_rate(herd: Dictionary, floor: float, workers: int,
 
 ## **IS THIS HUNT A POSTED ONE?** — the herd lies past the band's apron (`_is_past_apron`, the one
 ## threshold a caravan has), so a party is posted and the pack's kill-stop applies. Everything inside
-## the work range is a CAMP kill. Distance, not the reply's `walk_tiles` (a posted row on a road can
-## have a zero walk); an unknown distance reads as camp, like `_is_past_apron`'s own `-1`.
+## the work range is a CAMP kill. Asked of distance, not the reply's `walk_tiles`; an unknown distance
+## reads as camp, like `_is_past_apron`'s own `-1`.
 func _hunt_is_posted(band: Dictionary, herd: Dictionary) -> bool:
     return _is_past_apron(band, int(herd.get("x", -1)), int(herd.get("y", -1)))
 
@@ -3993,11 +3993,11 @@ static func _with_home_by_products(rows: Array, account: String, answer: Diction
 
 ## The section's ONE line, as text, off a READY reply — split out so the harness drives every branch
 ## of the copy without a sheet. How far the source is, and when the first load gets home once the
-## forecast lands one; a road covering the run reads the no-walk line instead.
+## forecast lands one. A reply with no walk states no line.
 static func work_party_section_lines(answer: Dictionary) -> Array[String]:
     var walk_tiles := int(answer.get("walk_tiles", 0))
     if walk_tiles <= 0:
-        return [HudComposeVocab.WORK_PARTY_NO_WALK]
+        return []
     var line := HudComposeVocab.WORK_PARTY_AWAY_FORMAT % _counted(walk_tiles,
         HudComposeVocab.WORK_PARTY_TILES_FORMAT, HudComposeVocab.WORK_PARTY_TILES_ONE)
     var first_load := int(answer.get("first_load_turn", 0))

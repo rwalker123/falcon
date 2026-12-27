@@ -83,13 +83,14 @@ static func build_chooser(units: Array, model: Dictionary, on_toggle: Callable, 
 	if marching:
 		column.add_child(_build_food_row(model, on_food))
 		if on_muster.is_valid():
-			_add_muster(column, model, picked, on_muster)
+			_add_muster(column, units, model, picked, on_muster)
 		var pick := Button.new()
 		pick.name = "ChooserPick"
 		var armed := bool(model.get("armed", false))
 		pick.text = HudArmyVocab.PICK_BUTTON_ARMED_TEXT if armed else HudArmyVocab.PICK_BUTTON_TEXT
-		pick.disabled = picked.is_empty()
-		pick.tooltip_text = HudArmyVocab.PICK_BUTTON_TOOLTIP
+		var no_way := ArmySendPick.muster_has_no_way(units, model.get("muster", {}), picked.keys())
+		pick.disabled = picked.is_empty() or no_way
+		pick.tooltip_text = HudArmyVocab.NO_WAY_TEXT if no_way else HudArmyVocab.PICK_BUTTON_TOOLTIP
 		pick.focus_mode = Control.FOCUS_NONE
 		HudStyle.apply_button(pick, "primary")
 		pick.pressed.connect(on_pick)
@@ -133,7 +134,8 @@ static func _build_food_row(model: Dictionary, on_food: Callable) -> Control:
 
 
 ## The muster picker under the food row, and (with a point chosen) when the ticked Squads will all stand there.
-static func _add_muster(column: VBoxContainer, model: Dictionary, picked: Dictionary, on_muster: Callable) -> void:
+static func _add_muster(column: VBoxContainer, units: Array, model: Dictionary, picked: Dictionary,
+		on_muster: Callable) -> void:
 	var muster: Dictionary = model.get("muster", {})
 	column.add_child(MusterManager.picker(muster, on_muster))
 	var point := MusterBook.point_of(muster.get("points", []), int(muster.get("choice", HudMusterVocab.NO_POINT)))
@@ -141,6 +143,8 @@ static func _add_muster(column: VBoxContainer, model: Dictionary, picked: Dictio
 		return
 	var line := MusterBook.arrival_text(String(point.get(HudMusterVocab.POINT_NAME_KEY, "")), MusterBook.all_there_turns(
 		muster.get("walks", []), picked.keys(), int(point.get(HudMusterVocab.POINT_ID_KEY, HudMusterVocab.NO_POINT))))
+	if ArmySendPick.muster_has_no_way(units, muster, picked.keys()):
+		line = HudArmyVocab.NO_WAY_TEXT
 	if line == "":
 		return
 	var label := _label(line, HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)

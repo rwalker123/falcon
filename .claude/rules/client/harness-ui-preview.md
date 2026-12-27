@@ -3266,11 +3266,11 @@ still read them. **From `chapters/band_expedition.gd`** — `expedition_launch_p
 which rendered the Parties footer's retired hunt launch.
 
 **`herd_hunt_far_party` is the screen Ray opens first**: a Wild Boar 8 hexes out from a band whose
-apron is 2 (`_far_boar_band`, at the shipped one tile a turn), composed at `FAR_PARTY_HUNTERS` (2)
+apron is 2 (`_far_boar_band`, at a fixture pace of one tile a turn), composed at `FAR_PARTY_HUNTERS` (2)
 against a caravan reply the fixture herd AUTHORS (`ForecastFx.WORK_PARTY_FORECAST_KEY`).
 
 ⛔ **EVERY AUTHORED FIGURE IS ONE THE GAME CAN PRODUCE**, because these frames are what Ray looks at:
-a 6-tile walk is 6 turns each way at `band_move_tiles_per_turn` 1; the first load lands no sooner than
+a 6-tile walk of 6 turns each way is one rough ground produces; the first load lands no sooner than
 the walk out, a pack's fill and the walk home (turn 19); the mean on the road cannot exceed the crew;
 and the rate home sits below what the crew takes at the source. The first cut read *"3 turns out"* and
 *"first load home in 5 turns"*, which no shipped config can produce. `food_forage_far_party`'s reply
@@ -3290,7 +3290,7 @@ is held to the same rule (19 tiles / 19 turns, one harvester, first load at 42).
 | (PNG-less, on `herd_hunt_band_far`) `_with_home_rate` is the identity on an empty view and on a no-party reply | inside the apron nothing changes |
 | the recorded ASK carries the stepper's crew and `source_kind: hunt` | the section is priced at the crew being composed — the fixture's reply ignores the crew, so the rendered lines cannot say this |
 | the section speaks no `trip` / `turns away` / `Send` | the standing-assignment register |
-| the producer's edges (PNG-less, `work_party_section_lines`) | a road covering the run is the no-walk line alone; a one-tile walk with a one-turn first load reads singular; no first load is the distance alone |
+| the producer's edges (PNG-less, `work_party_section_lines`) | a reply with no walk states no line; a one-tile walk with a one-turn first load reads singular; no first load is the distance alone |
 | the section mounts | the liveness companion to the two absences below |
 | the far spine EQUALS the local hunt's | the far sheet is the same sheet plus a section, never a second grammar |
 

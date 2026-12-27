@@ -4229,7 +4229,7 @@ retired, that is the ONE quarry rule.
 - **The verdict already reads correctly at zero travel** and nothing had to change for it:
   `_denial_turns_from_launch` leaves both ends unshifted at `travel <= 0`, and `denial_turns_clause`
   appends `DENIAL_TRAVEL_SPLIT_FORMAT` only where there IS travel to split off — so a quarry on the
-  band's own tile reads *"Rabbit Warren past recovery in ≈5–8 turns from launch"*, never
+  band's own tile reads *"Rabbit Warren past recovery in about 6 turns from launch"*, never
   *"(0 of them travel)"*. That is why the sentinel for "no band supplied" is `-1` and not `0`.
 - **The server gates none of this.** `handle_send_denial_raid` → `outfit_raiding_party` validates a
   resident band, a live herd and a legal party size, and nothing else. A `send_denial_raid` on a herd
@@ -4286,9 +4286,9 @@ disagree.
 
   | shape | reads |
   |---|---|
-  | all three bounded | `in ≈20 turns from launch — between 12 and 31 depending on the run` |
-  | `high` unbounded | `in ≈47 turns from launch — as few as 12 on a good run, and a bad one may not finish` |
-  | the EXPECTATION unbounded | `only on a good run — ≈12 turns from launch, and the raid is not expected to finish inside the forecast` |
+  | all three bounded | `in about 20 turns from launch — between 12 and 31 depending on the run` |
+  | `high` unbounded | `in about 47 turns from launch — as few as 12 on a good run, and a bad one may not finish` |
+  | the EXPECTATION unbounded | `only on a good run — about 12 turns from launch, and the raid is not expected to finish inside the forecast` |
   | `low == high` | the lead figure alone — a degenerate distribution, so `between 8 and 8` would be a spread for nothing |
   | nothing bounded | no clause; the outcome word stands alone |
 
@@ -4340,9 +4340,9 @@ is about and adding it would over-state the wait for the thing being promised.
   not a turn count — it says the projection never bounded that end — and turns of walking do not bound
   it either.
 - **BOTH SURFACES NAME THEIR SPAN; neither is bare.** The launch hover passes the band and reads
-  *"…in ≈7–10 turns from launch (2 of them travel)"* (the split rendered only where there IS travel to
+  *"…in about 9 turns from launch — between 7 and 10 depending on the run (2 of them travel)"* (the split rendered only where there IS travel to
   split off, the hunt breakdown's own rule); the in-flight drawer passes NO band, carries
-  `DENIAL_TRAVEL_UNKNOWN`, and reads *"…in ≈3–5 turns of raiding"*. The sentinel is `-1` rather than
+  `DENIAL_TRAVEL_UNKNOWN`, and reads *"…in about 4 turns of raiding — between 3 and 5 depending on the run"*. The sentinel is `-1` rather than
   `0` for the `HUNT_RATE_UNAVAILABLE` reason: a band standing on its quarry has a real zero-turn walk
   and must still read *from launch*.
 - **The in-flight surface quotes the raiding span because it cannot honestly quote the other one.** A
@@ -5541,10 +5541,12 @@ none of them a new panel.
   state). Built by `_fill_station_compose_sheet`: `With <host> · N tiles <bearing>` (the shipment's
   `To` row sentence and remembered-sighting hover), a `People` stepper capped at the free workers,
   `N of M free workers · fed from <band>'s food`, and one explanation line. The lag in it is
-  `SourceForecast.station_news_delay_turns`, the sim's `station_report_delay`: the whole wrapped hex
-  distance from where the tie last saw the host to this band's live tile, `0` within the band's
-  `comm_range_tiles` (the line then reads `Their news reaches you the same turn.`), else
-  `ceil(distance / band_move_tiles_per_turn)`. It reads `a walk` where the band publishes no move rate.
+  `SourceForecast.station_news_delay_turns`, an estimate of the sim's `station_report_delay` (the sim
+  walks a path by travel time; the client has no path query): from the wrapped hex distance between
+  where the tie last saw the host and this band's live tile, `0` within the band's `comm_range_tiles`
+  (the line then reads `Their news reaches you the same turn.`), else
+  `ceil((distance - comm_range_tiles) / band_move_tiles_per_turn)`, worded `about N turns late`. It
+  reads `a walk` where the band publishes no pace.
   No kit row: the server defaults it, so `format_station_expedition` sends none.
 - **The order** rides its own `station_expedition_requested` signal (`BandPanelController` →
   `HudLayer` → `Main._on_hud_station_expedition`), the `send_trade_expedition_requested` precedent, and

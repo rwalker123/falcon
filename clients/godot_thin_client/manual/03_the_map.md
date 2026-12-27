@@ -54,6 +54,19 @@ Below that is a list of what is here — the land, bands and wildlife — and a 
 
 In the land's details, a row you can put people to work on (Foraging, Wood, Stone, a road, Food stores) ends in a small worker figure and a **›**. A number between them is how many people work there now; with no number, nobody does, and the figure is dimmer. Hovering a row lights it, shows the pointing hand and turns the figure and **›** blue. Click the row to choose who works it. These work rows come first, together, with Grazing directly under them; a thin dashed rule then separates them from the land's facts (height, rivers, sacred site; the height and sacred site bars are drawn the same length, the bar first, then its number or words). A sacred site your people can work sits with the work rows. The Sacred site row's bar colours its filled blocks by where the belief came from (the dead, gatherings, a monument), and hovering the row names the sources.
 
+## Travel
+
+Everyone on foot takes the quickest way your people know, not the straightest. How far a turn takes them depends on the ground.
+
+- **On open ground** a band, an army or a party covers three hexes every two turns. **Scouts** cover two hexes a turn.
+- **Rough ground is slower**: woods, hills, marsh and dunes, and mountains and ice most of all.
+- **Roads are faster.** A trail helps a little, a dirt road more, and a paved road takes people almost three times as far. A built road only helps while it is kept up.
+- **Rivers take time to cross**, a great one much more than a small one. A dirt road or better on both banks takes that time away.
+- **Time left over** at the end of a turn is kept for the next one, so nothing is wasted by stopping short of a slow hex.
+- **Unexplored ground** is a guess. Your people expect it to be a little slow, and find a new way as they see more.
+
+A party on the move sees from every hex it crosses, not only from where it stops.
+
 ## Fog of war
 
 Every tile is **unexplored**, **discovered** (you remember what was there), or **visible** right now. Your bands, scouts, parties and the places you work let you see.
@@ -98,7 +111,8 @@ Some places are remarkable: landmarks, and sites that invite your people to sett
 
 *To do: these are designed but not yet in the game.*
 
-- **Terrain that shapes movement.** Mountains to go around, great rivers to ford or bridge, and water bands cannot walk across. *Not built:* today bands can cross any ground. (#282, #1059, #1193, #1194, #1197)
+- **Ground nobody can cross.** Mountains to go around, and great rivers, lakes and seas that need a bridge or a raft. *Not built:* today rough ground and water slow people down but do not stop them. (#282, #1193, #1197)
+- **The way drawn on the map.** Point at a hex to see the way there and how many turns it takes. *Not built.* (#1194)
 - **Borders and territory.** Ground your people claim, which others can recognise or contest. *Not built.* (#695, #285)
 - **More wondrous sites.** Riches, ruins, other tribes, and landmarks spanning many tiles, each with its own reward. *Partly built:* two kinds of site exist. (#207)
 - **Minerals.** Salt, clay, obsidian, copper, tin and gold, found where the rocks put them. *Not built.* (#325)

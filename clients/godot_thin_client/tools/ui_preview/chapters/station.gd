@@ -573,16 +573,16 @@ func _far_delay() -> int:
 		h._hud._band_labor.grid_width(), h._hud._band_labor.wrap_horizontal())
 
 ## Pins `SourceForecast.station_news_delay_turns` on a flat row, where hex distance is the column gap:
-## AT the reach the news is the same turn, one tile past it is a walk of ceil(distance / rate), no rate
+## AT the reach the news is the same turn, past it is about ceil((distance - reach) / rate), no rate
 ## reads 0, and a row without the reach field reads 0 reach.
 func _pin_news_delay_rule() -> void:
 	var grid := 100
 	var band := {"pos": [10, 10], "band_move_tiles_per_turn": MOVE_TILES_PER_TURN,
 		SourceForecast.COMM_RANGE_KEY: COMM_RANGE_TILES}
 	var at_reach := SourceForecast.station_news_delay_turns(band, 10 + COMM_RANGE_TILES, 10, grid, false)
-	var past_reach := SourceForecast.station_news_delay_turns(band, 10 + COMM_RANGE_TILES + 1, 10, grid, false)
+	var past_reach := SourceForecast.station_news_delay_turns(band, 10 + COMM_RANGE_TILES + 3, 10, grid, false)
 	h._assert_hud("station: news delay at distance = reach is 0 (got %d)" % at_reach, at_reach == 0)
-	h._assert_hud("station: news delay at reach+1 is ceil(3/2) = 2 turns (got %d)" % past_reach,
+	h._assert_hud("station: news delay at reach+3 is ceil(3/2) = 2 turns (got %d)" % past_reach,
 		past_reach == 2)
 	band.erase("band_move_tiles_per_turn")
 	h._assert_hud("station: no published move rate reads 0 turns",

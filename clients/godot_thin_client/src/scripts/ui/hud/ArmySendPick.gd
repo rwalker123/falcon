@@ -19,7 +19,9 @@ const NONE := "none"
 static func context_of(model: Dictionary) -> Dictionary:
 	var attack: Dictionary = model.get("attack", {})
 	if not attack.is_empty():
+		var target: Dictionary = model.get("attack_target", {})
 		return {"mode": HudArmyVocab.MODE_ATTACK, "enemy": int(attack.get("enemy", 0)),
+			"target_in_sight": not target.is_empty() and bool(target.get("in_sight", true)),
 			"attack_walks": model.get("attack_walks", []), "picks": model.get("send_picks", {}),
 			"muster": model.get("muster", {})}
 	var help: Dictionary = model.get("help", {})
@@ -39,12 +41,30 @@ static func pickable_leaves(units: Array, id: int, ctx: Dictionary) -> Array:
 	for leaf_variant in ArmyTree.squads_under(units, id):
 		var leaf: Dictionary = leaf_variant
 		if String(ctx["mode"]) == HudArmyVocab.MODE_ATTACK:
-			if ArmyTree.can_attack(units, leaf):
+			if ArmyTree.can_attack(units, leaf) and not _no_way_to_enemy(leaf, ctx):
 				out.append(ArmyTree.id_of(leaf))
 		elif ArmyStation.can_reach(units, leaf, int(ctx["band"]), ctx["bands"]) \
-				and ArmyStation.destination(leaf) != int(ctx["band"]):
+				and ArmyStation.destination(leaf) != int(ctx["band"]) \
+				and ArmyStation.has_way(leaf, int(ctx["band"]), ctx["station_walks"]):
 			out.append(ArmyTree.id_of(leaf))
 	return out
+
+## The server sends attack walks only for an army in sight, so a missing row says "no way" only then.
+static func _no_way_to_enemy(leaf: Dictionary, ctx: Dictionary) -> bool:
+	return bool(ctx.get("target_in_sight", false)) \
+		and attack_turns(ctx["attack_walks"], ArmyTree.id_of(leaf), int(ctx["enemy"])) < 0
+
+## Whether any soldier-holding leaf under `id` that could otherwise go has no way to the mode's place.
+static func _has_no_way_leaf(units: Array, id: int, ctx: Dictionary) -> bool:
+	for leaf_variant in ArmyTree.squads_under(units, id):
+		var leaf: Dictionary = leaf_variant
+		if String(ctx["mode"]) == HudArmyVocab.MODE_ATTACK:
+			if ArmyTree.can_attack(units, leaf) and _no_way_to_enemy(leaf, ctx):
+				return true
+		elif ArmyStation.can_reach(units, leaf, int(ctx["band"]), ctx["bands"]) \
+				and not ArmyStation.has_way(leaf, int(ctx["band"]), ctx["station_walks"]):
+			return true
+	return false
 
 ## `ALL` / `SOME` / `NONE` of `leaf_ids` are in `picks`; `NONE` for an empty list.
 static func state_of(picks: Dictionary, leaf_ids: Array) -> String:
@@ -156,6 +176,8 @@ static func badge_of(units: Array, id: int, ctx: Dictionary) -> Dictionary:
 static func refusal_of(units: Array, id: int, ctx: Dictionary) -> String:
 	if ctx.is_empty() or not pickable_leaves(units, id, ctx).is_empty():
 		return ""
+	if _has_no_way_leaf(units, id, ctx):
+		return HudArmyVocab.NO_WAY_TEXT
 	if String(ctx["mode"]) == HudArmyVocab.MODE_ATTACK:
 		if SoldierFillBar.is_all_wounded(ArmyTree.index(units).get(id, {})):
 			return HudArmyVocab.SEND_ALL_WOUNDED_TIP
@@ -176,7 +198,7 @@ static func is_dim(units: Array, id: int, ctx: Dictionary) -> bool:
 static func bar_of(units: Array, ctx: Dictionary) -> Dictionary:
 	var picks: Dictionary = ctx.get("picks", {})
 	var out := {"mode": String(ctx.get("mode", "")), "picked": picks.size(), "soldiers": tally(units, picks),
-		"arrival": "", "arrival_warn": false, "arrival_before": false, "arrival_tip": ""}
+		"arrival": "", "arrival_warn": false, "arrival_before": false, "arrival_tip": "", "no_way": false}
 	if picks.is_empty():
 		return out
 	var by_id := ArmyTree.index(units)
@@ -189,6 +211,11 @@ static func bar_of(units: Array, ctx: Dictionary) -> Dictionary:
 		if out["arrival"] != "":
 			out["arrival_tip"] = (HudArmyVocab.HELP_ARRIVES_BEFORE_FORMAT if out["arrival_before"] else HudArmyVocab.HELP_ARRIVES_AFTER_FORMAT) \
 				% [String(ctx.get("camp", "")), ArmyStation.turns_text(int(arrivals["max"]))]
+		return out
+	if muster_has_no_way(units, ctx.get("muster", {}), picks.keys()):
+		out["arrival"] = HudArmyVocab.NO_WAY_TEXT
+		out["arrival_warn"] = true
+		out["no_way"] = true
 		return out
 	var gathered := _muster_arrival(ctx)
 	if gathered != "":
@@ -214,6 +241,12 @@ static func bar_of(units: Array, ctx: Dictionary) -> Dictionary:
 	out["arrival_warn"] = true
 	out["arrival_tip"] = HudArmyVocab.SEND_ARRIVE_STAGGER_TOOLTIP_FORMAT % first_name
 	return out
+
+## Whether a muster point is chosen and one of `ids` has no way to it.
+static func muster_has_no_way(units: Array, muster: Dictionary, ids: Array) -> bool:
+	var point := chosen_muster(muster)
+	return not point.is_empty() and MusterBook.has_no_way(muster.get("walks", []), units, ids,
+		int(point.get(HudMusterVocab.POINT_ID_KEY, HudMusterVocab.NO_POINT)))
 
 ## **WITH A MUSTER POINT CHOSEN** the bar says when they will all stand there, `All at <point> in N turns` (N = the slowest ticked
 ## unit's walk), in place of the stagger warning: mustering removes the stagger. "" with None, or when no ticked unit has a walk

@@ -34,7 +34,7 @@ The **Army** tab of your people's page (a fourth column beside Work and Parties 
 In the order of battle press **March on…** (the spear-tipped arrow at the top right), tick who goes, press **Pick target** and click a band your people has met (or a sighted army) on the map. The soldiers take their weapons and food for the trip out of their bands. They follow the band if it moves, lose soldiers each turn they go hungry, and can be called back with **Recall…** (the horn beside it). A Squad that is not marching reads *At <its band's name>* (for example *At Rushford*) in the order of battle and in the March and Recall lists, so you can see where it is based.
 
 - **They assemble first.** Soldiers sent out spend their first turn gathering in their own camp (*Assembling in camp*) and set out the turn after. Anyone who can see that camp sees the army gathering a turn before it leaves.
-- **They walk at a band's pace**, one hex a turn, the same as a band on the move.
+- **They walk at a band's pace**, the same as a band on the move: slower over rough ground, faster along a kept road. See **Travel** in *The Map*.
 - **After a battle**, those sent home start walking back the next turn.
 
 When they arrive, they fight the camp's army and militia.

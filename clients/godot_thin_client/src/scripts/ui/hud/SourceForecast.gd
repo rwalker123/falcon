@@ -874,8 +874,7 @@ const ASSIGNMENT_KIT_TOE_KEY := "kit_toe"
 # `party_readout` below, which is what decides what a party's absence renders as.
 #
 # ⛔ **`ASSIGNMENT_PARTY_WORKERS_KEY == 0` IS THE SIM'S OWN "THERE IS NO PARTY"** — the ordinary local
-# row — and `ASSIGNMENT_WALK_TILES_KEY == 0` is NOT that test: a road covering the whole run takes a
-# real posting's walk to zero.
+# row; `ASSIGNMENT_WALK_TILES_KEY` is not that test.
 const ASSIGNMENT_PARTY_X_KEY := "party_x"
 const ASSIGNMENT_PARTY_Y_KEY := "party_y"
 const ASSIGNMENT_PARTY_WORKERS_KEY := "party_workers"
@@ -883,8 +882,8 @@ const ASSIGNMENT_PARTY_WORKERS_KEY := "party_workers"
 # turn to turn (`0, 1, 1, 0, 2…`) and that is honest: nobody is simulated as a unit, one hunter
 # leaves each time the take fills a pack.
 const ASSIGNMENT_HUNTERS_ON_THE_ROAD_KEY := "hunters_on_the_road"
-# The one-way walk, measured from the band's APRON and shortened by any road. A fact about where the
-# posting is; it does not count down.
+# The hexes of the one-way path past the band's APRON. A road makes the walk quicker, not shorter. A fact about
+# where the posting is; it does not count down.
 const ASSIGNMENT_WALK_TILES_KEY := "walk_tiles"
 # ⛔ **`> 0` ONLY WHILE THE WHOLE PARTY IS STILL WALKING OUT, AND `0` FOR THE REST OF THE POSTING.**
 # The walk out happens once and is never re-raised, so that zero drops the walking-out line outright.
@@ -1998,14 +1997,12 @@ static func compass_bearing(from_col: int, from_row: int, to_col: int, to_row: i
 const COMPASS_COLUMN_SPACING := 1.7320508
 const COMPASS_ROW_SPACING := 1.5
 
-## Round-trip TRAVEL turns for a raid party walking from `band` out to `herd` and back — the honest
-## remainder of the trip length the sim's answer does not carry: the forecast counts RAIDING turns
-## only, whichever band asked. Matches the sim launch feed EXACTLY: ceil(2 × wrap-aware hex_distance(band, herd)
-## / band_move_tiles_per_turn), from the SELECTED band's tile + the exported move rate.
-## Returns 0 — so the forecast degrades to raiding turns only, never a fabricated travel — when the move
-## rate isn't on the band dict or a position is unknown. `band_move_tiles_per_turn` (a LaborConfig scalar
-## echoed per-cohort) is now decoded in `native/src/lib.rs` and flowed onto the band marker, so this
-## lights up on the live wire; it degrades gracefully if a future snapshot omits it.
+## ESTIMATED round-trip TRAVEL turns for a raid party walking from `band` out to `herd` and back, which the
+## sim's forecast (RAIDING turns only) does not carry: ceil(2 × wrap-aware hex_distance / band_move_tiles_per_turn),
+## from the SELECTED band's tile. It is an estimate: the sim walks a searched path by travel time (rough ground,
+## roads, river crossings) and the client has no path query, so anything showing it says "about".
+## Returns 0 — so the forecast degrades to raiding turns only, never a fabricated travel — when the band
+## publishes no pace or a position is unknown.
 static func round_trip_travel_turns(band: Dictionary, herd: Dictionary,
         grid_width: int, wrap_horizontal: bool) -> int:
     var move_rate := float(band.get("band_move_tiles_per_turn", 0.0))
@@ -2025,11 +2022,9 @@ const TRAVEL_LEGS_PER_ROUND_TRIP := 2
 
 ## **THE OUTBOUND LEG ALONE — the walk OUT, taken from the round trip rather than measured again.**
 ##
-## There is exactly ONE definition of travel in this client (`round_trip_travel_turns`, which mirrors
-## the server's launch feed), and this is a reading of it, not a second one: for an integer `n`,
-## `ceil(ceil(x)/n) == ceil(x/n)`, so `ceil(round_trip / 2)` is EXACTLY `ceil(one_way / move_rate)` —
-## the turn the party arrives. A second `hex_distance ÷ move_rate` here would be a second definition
-## free to drift from the one the server uses.
+## There is exactly ONE estimate of travel in this client (`round_trip_travel_turns`), and this is a reading
+## of it, not a second one: for an integer `n`, `ceil(ceil(x)/n) == ceil(x/n)`, so `ceil(round_trip / 2)` is
+## EXACTLY `ceil(one_way / move_rate)`. A second `hex_distance ÷ move_rate` here would be free to drift.
 ##
 ## **WHY THE OUTBOUND LEG RATHER THAN THE ROUND TRIP:** a DENIAL raid's verdict is about the HERD
 ## crossing the point of no return — an event that happens on the range, the moment the party has
@@ -2054,17 +2049,19 @@ static func station_host_distance(band: Dictionary, host_x: int, host_y: int,
 static func station_host_in_reach(band: Dictionary, distance: int) -> bool:
     return distance >= 0 and distance <= int(band.get(COMM_RANGE_KEY, 0))
 
-## **HOW MANY TURNS LATE A STATIONED PARTY'S NEWS REACHES HOME** — the sim's `station_report_delay`,
-## mirrored exactly: a host within `comm_range_tiles` reports the SAME turn (0), otherwise
-## `ceil(distance / band_move_tiles_per_turn)` over the whole wrap-aware hex distance. `0` too when
-## the move rate is not published or a tile is unknown (the sheet tells those apart by the distance).
+## **ABOUT HOW MANY TURNS LATE A STATIONED PARTY'S NEWS REACHES HOME** — the client's estimate of the sim's
+## `station_report_delay`: a host within `comm_range_tiles` reports the SAME turn (0), otherwise
+## `ceil((distance - comm_range_tiles) / band_move_tiles_per_turn)` over the wrap-aware hex distance, where the sim
+## walks a path by travel time. `0` too when the pace is not published or a tile is unknown (the sheet tells
+## those apart by the distance).
 static func station_news_delay_turns(band: Dictionary, host_x: int, host_y: int,
         grid_width: int, wrap_horizontal: bool) -> int:
     var distance := station_host_distance(band, host_x, host_y, grid_width, wrap_horizontal)
     var move_rate := float(band.get("band_move_tiles_per_turn", 0.0))
     if distance < 0 or station_host_in_reach(band, distance) or move_rate <= 0.0:
         return 0
-    return int(ceil(float(distance) / move_rate))
+    var beyond := distance - int(band.get(COMM_RANGE_KEY, 0))
+    return int(ceil(float(beyond) / move_rate))
 
 ## **THE STOCK STANDING ABOVE `floor`, in biomass** — `max(0, B − floor·K)`, the client half of the
 ## one expression both take paths pay (`fauna::hunt_escapement_ceiling` /
@@ -3073,10 +3070,10 @@ const DENIAL_OUTCOME_NONE := ""
 # are two readings of one question. `band_panel_preview` asserts the two agree entry by entry.
 const DENIAL_SUCCESS_OUTCOMES := [DENIAL_OUTCOME_PAST_RECOVERY, DENIAL_OUTCOME_HERD_LOST]
 
-# **THE TURN COUNT IS AN ESTIMATE, AND EVERY FORM OF IT WEARS `≈`.** `turns_to_collapse` is an
+# **THE TURN COUNT IS AN ESTIMATE, AND THE LEAD FIGURE SAYS "about".** `turns_to_collapse` is an
 # integral over many stochastic retreat draws, so a lucky run really can finish sooner than the
 # reported low (measured: a seeded raid landed on turn 7 against a reported low of 8). The band is a
-# claim about the EXPECTATION, not a promise per run — hence `≈` on both ends and the caveat below.
+# claim about the EXPECTATION, not a promise per run — hence "about" once a line and the caveat below.
 # **THE LEAD FIGURE, AND IT IS THE EXPECTATION WHEREVER THE SIM BOUNDED ONE.** Every other number on
 # this sheet — the kill count, the food hauled, the waste left on the range — is priced at
 # `turns_to_collapse`, so a sentence leading with any other draw describes a different raid from the
@@ -3084,12 +3081,14 @@ const DENIAL_SUCCESS_OUTCOMES := [DENIAL_OUTCOME_PAST_RECOVERY, DENIAL_OUTCOME_H
 # take of 180 kills, which is the forty-seven-turn expectation's take. The old rule dropped the
 # expectation entirely whenever `high` was unbounded — the one number that matched the rest of the
 # sheet was the one never printed.
-const DENIAL_TURNS_ONE_FORMAT := "≈%d turns"
+const DENIAL_TURNS_ONE_FORMAT := "about %d turns"
 # **WHICH SPAN THE FIGURE IS IN, and neither surface may leave it to be inferred** (reported from play).
 # The collapse table counts turns spent WORKING the herd; the party still has to walk there, and the
 # hunt readout on the same sheet has always added its round trip. A pre-launch verdict states the total
 # FROM LAUNCH; an in-flight one quotes the table's own raiding turns, a launched party's remaining walk
 # not being knowable from the drawer's inputs.
+# The horizon's own length where no estimated walk is folded into it.
+const DENIAL_EXACT_TURNS_FORMAT := "%d turns"
 const DENIAL_SPAN_FROM_LAUNCH := " from launch"
 const DENIAL_SPAN_OF_RAIDING := " of raiding"
 # The clause the lead figure rides in, appended to the outcome sentence rather than baked into each
@@ -3172,13 +3171,13 @@ const DENIAL_VERDICTS := {
     #
     # **`line_bounded` SAYS HOW LONG THAT LENGTH IS, IN THIS SHEET'S OWN SPAN.** "When the forecast runs
     # out" names a clock the player cannot see, so where the horizon is on the wire the sentence quotes
-    # it — shifted onto the launch clock by the same outbound walk `denial_turns_clause` shifts its
+    # it (`%s` in `line_bounded` is the turn phrase, "about" where an estimated walk is in it) — shifted onto the launch clock by the same outbound walk `denial_turns_clause` shifts its
     # figures by, and closed by the same `from launch` / `of raiding` words, or the two spans on one
     # sheet would mean different things. `%s` quarry, `%d` turns, `%s` span. The bare `line` stands where
     # no cohort carried the lever: a hedge beats a number that is wrong in the reassuring direction.
     DENIAL_OUTCOME_HORIZON: {
         "line": "%s is still standing when the forecast runs out",
-        "line_bounded": "%s is still standing after %d turns%s",
+        "line_bounded": "%s is still standing after %s%s",
         "turns": false,
         "button": "Send Anyway (no collapse in sight)",
         "severity": VERDICT_SLOW,
@@ -6475,7 +6474,7 @@ static func _denial_lead_turns(forecast: Dictionary) -> int:
 
 ## That figure as a phrase, or `""` when the forecast has no number to give — which is also the gate
 ## every caller uses to decide whether a verdict quotes a number at all (`DENIAL_ESTIMATE_CAVEAT`
-## qualifies a figure, so it must not print where there is none). It wears `≈` because the band is a
+## qualifies a figure, so it must not print where there is none). It says "about" because the band is a
 ## claim about many draws, not a promise about this one.
 ##
 ## **IT IS THE LEAD ALONE, NOT THE WHOLE RANGE.** The spread rides `denial_turns_clause`, which is what
@@ -6490,10 +6489,10 @@ static func denial_turns_phrase(forecast: Dictionary) -> String:
 ## number to quote, so the outcome sentence stands alone. Five shapes, and the `0`-means-unbounded
 ## convention holds on every end:
 ##
-## 1. all three bounded — `" in ≈20 turns from launch — between 12 and 31 depending on the run"`
-## 2. `high` unbounded — `" in ≈47 turns from launch — as few as 12 on a good run, and a bad one may
+## 1. all three bounded — `" in about 20 turns from launch — between 12 and 31 depending on the run"`
+## 2. `high` unbounded — `" in about 47 turns from launch — as few as 12 on a good run, and a bad one may
 ##    not finish"`
-## 3. the EXPECTATION unbounded — `" only on a good run — ≈12 turns from launch, and the raid is not
+## 3. the EXPECTATION unbounded — `" only on a good run — about 12 turns from launch, and the raid is not
 ##    expected to finish inside the forecast"`
 ## 4. `low == high` — the distribution is degenerate, so the lead figure IS the whole answer and no
 ##    spread renders
@@ -6570,7 +6569,9 @@ static func _denial_bounded_line(entry: Dictionary, forecast: Dictionary, herd_n
     if format == "" or horizon <= FORECAST_HORIZON_UNKNOWN:
         return ""
     var travel := int(forecast.get(DENIAL_TRAVEL_KEY, DENIAL_TRAVEL_UNKNOWN))
-    return format % [herd_name, _denial_turns_from_launch(horizon, travel), denial_span(forecast)]
+    var count := _denial_turns_from_launch(horizon, travel)
+    var turns_phrase := DENIAL_TURNS_ONE_FORMAT % count if travel > 0 else DENIAL_EXACT_TURNS_FORMAT % count
+    return format % [herd_name, turns_phrase, denial_span(forecast)]
 
 ## …and the same sentence tinted: SIGNAL cyan for a raid that gets there, WARN amber for one that does
 ## not. It never reads DANGER — a denial raid that cannot break the herd is a bad bargain, not a

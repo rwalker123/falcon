@@ -305,7 +305,7 @@ change; no battle call site moves.
 
 | Question | Function the battle calls | What it returns today |
 |---|---|---|
-| How far does this group get in a turn, going this way? | `movement::hexes_this_turn(group, from, toward)` | the opening value, a config lever; later the movement model |
+| How far does this group get in a turn, going this way? | `travel::walk_one_turn` at `movement::group_pace` | travel time by terrain and road |
 | How far does it get in one round? | derived from the above and the rounds per turn, in one place | — |
 | How many turns, or rounds, until it is within reach of that enemy? | `movement::rounds_to_reach(group, target)` | the above, stepped along the path |
 | How far can this group strike from where it stands? | `reach::strike_reach(group)` | read off the unit's `RangeBand`; melee reads as adjacent |
@@ -1084,8 +1084,8 @@ These are feel, and are tried in the prototypes rather than settled on paper.
    kills or carries them off, or takes stores. How much each costs is open, and is tuned with the
    weapons against beasts (open question 3: a spear militia must kill wolves easily).
 5. **The movement model.** A march reads the movement every mover shares, so the battle adds no
-   speed of its own, but that model is thin today: a band walks `band_move_tiles_per_turn` (1 hex a
-   turn) carrying everything it owns, and nothing yet varies it by terrain, road, vehicle or load.
+   speed of its own. A band walks `pace.on_foot` (1.5 plain hexes a turn) carrying everything it owns;
+   terrain and roads vary it, and nothing yet varies it by vehicle or load.
    An army carrying little should outpace a band moving camp, so load belongs in the model, as it
    already does in the carry. Until the model grows those inputs, the prototypes take a light group
    on foot at 3 hexes a turn (a hex a round), the pace the Flank order already uses.

@@ -7549,7 +7549,7 @@ func _station_host_label() -> String:
 ## [ Station them ]
 ## ```
 ##
-## **THE LAG IS THE REMEMBERED POSITION'S WALK.** What the party sees reaches home a runner's walk
+## **THE LAG IS AN ESTIMATE OF THE REMEMBERED POSITION'S WALK.** What the party sees reaches home a runner's walk
 ## late; the client has no clock for that walk, so it prices the one distance it holds — from where the
 ## tie last saw the host to this band — through `SourceForecast.station_news_delay_turns`, the
 ## sim's `station_report_delay` (within messenger reach: the same turn). Where the band publishes no move rate that walk is `0` and
@@ -7588,7 +7588,8 @@ func _fill_station_compose_sheet(sheet: VBoxContainer, band: Dictionary, idle: i
     sheet.add_child(HudWidgets.alloc_hint_label(
         HudComposeVocab.STATION_NEWS_SAME_TURN
         if late_turns == 0 and SourceForecast.station_host_in_reach(band, host_distance)
-        else HudComposeVocab.STATION_NEWS_LATE_FORMAT % late_turns if late_turns > 0
+        else HudComposeVocab.STATION_NEWS_LATE_ONE if late_turns == 1
+        else HudComposeVocab.STATION_NEWS_LATE_FORMAT % late_turns if late_turns > 1
         else HudComposeVocab.STATION_NEWS_LATE_UNKNOWN))
     if idle <= 0:
         sheet.add_child(_blocked_station_send(HudComposeVocab.STATION_SEND_NO_FREE_REASON))
@@ -7678,7 +7679,8 @@ func _trade_destination_notes(band: Dictionary, known: Dictionary) -> Array[Stri
     var out_turns := SourceForecast.outbound_travel_turns(band, {"x": x, "y": y},
         _band_labor.grid_width(), _band_labor.wrap_horizontal())
     if out_turns > 0:
-        lines.append(HudComposeVocab.COMPOSE_DESTINATION_ETA_FORMAT % out_turns)
+        lines.append(HudComposeVocab.COMPOSE_DESTINATION_ETA_ONE if out_turns == 1
+            else HudComposeVocab.COMPOSE_DESTINATION_ETA_FORMAT % out_turns)
     return lines
 
 ## **THE MANIFEST'S ROWS, ONE PER THING THE BAND ACTUALLY HOLDS** — the food larder as one row and the

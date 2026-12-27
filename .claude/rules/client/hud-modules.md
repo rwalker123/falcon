@@ -295,6 +295,11 @@ stay reachable after a client restart or a save load.
   colours through `ArmyStation.help_arrivals` / `range_text`. Attack sends one `unit_attack` per ticked leaf and leaves the
   mode; help sends one `unit_station` per ticked leaf and CLOSES the view, as its ✕ and Esc do without sending: the view
   was opened only to pick who goes, and the card and the orb's answered row keep the link for sending more.
+- **No way through.** The server sends no walk row (`attack_walks`, `station_walks`, `muster_walks`) for a unit with
+  no way to the place. Such a choice is off and wears `HudArmyVocab.NO_WAY_TEXT`: the box cannot be ticked, the
+  Station... row is greyed, and a muster point a picked unit cannot reach stops the send. An attack row is read as
+  missing only while the target is in sight, and a muster row only for a unit `ArmyTree.can_attack` passes, since the
+  server times no others.
 - **A walk to a threatened camp reads as answering its call.** The detail column's amber line is `Answering <camp>'s
   call · N turns` when `ArmyStation.threatened_camps` (a sighted army closing on the camp or at its gates) holds the
   walk's destination, else `Walking to <camp> · N turns`. It is derived, never remembered, so it survives a reload.

@@ -7745,7 +7745,7 @@ WORK PARTY
 **THE SECTION IS ONE LINE** (`work_party_section_lines(answer)`, `HudComposeVocab.
 WORK_PARTY_AWAY_FORMAT` + `WORK_PARTY_FIRST_LOAD_CLAUSE_FORMAT`): the one-way distance in tiles and,
 once the forecast lands a load (`first_load_turn > 0`), when the first gets home; with no first load it
-is `6 tiles away` alone. A road covering the whole run reads `WORK_PARTY_NO_WALK` instead. The walk's
+is `6 tiles away` alone. A reply with no walk states no line. The walk's
 turns, the on-the-road count and the slow-fill line are not stated — the sheet shows the distance and
 the first load, and the PER TURN box shows what arrives. It is the same line on a hunt, a forage and a
 far working's sheet.
@@ -7788,8 +7788,7 @@ One path for both sheets; the deposit sheet (whose account IS its material) keep
 - **There is no rate line**: the rate home is the sheet's PER TURN headline (below), and a section
   restating it would say one number twice.
 - **The edges are English.** `1 tile` / `1 turn` fork on the number (`WORK_PARTY_COUNT_SINGULAR`), and
-  a road covering the whole run reads `A road covers the walk — each load lands home the turn it fills`
-  rather than a `0`-tile distance.
+  a `0`-tile walk states no line.
 - **`posts_a_party: false` renders NOTHING**, even on a source the client measured past the apron — the
   sim's answer outranks the client's geometry. A crew of 0 is `invalid_crew` server-side and is never
   asked; the unassign / no-op commit already says what happens.

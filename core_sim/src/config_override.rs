@@ -367,7 +367,10 @@ pub fn merge_and_validate(
             source,
         }
     })?;
-    merge_patch(&mut merged, patch);
+    merge_patch(&mut merged, patch).map_err(|reason| ConfigOverrideError::Invalid {
+        kind: label,
+        reason,
+    })?;
 
     // Pretty-printed because this file is meant to be opened and read while debugging a playtest —
     // it is the only record of what the sim actually booted on.
@@ -478,23 +481,44 @@ fn current_effective_json(spec: &ConfigKindSpec) -> Result<(String, String), Con
     }
 }
 
-/// Deep-merge `patch` into `base`: **objects merge key by key, everything else replaces.**
+/// Deep-merge `patch` into `base`: **objects merge key by key, an object laid over an array merges
+/// by index, everything else replaces.**
 ///
 /// This is RFC 7386 JSON Merge Patch minus its null-means-delete rule. A tuning patch only ever
 /// *sets* values, and honouring delete would let a stray `null` remove a required key — turning an
 /// edit of one number into a config that no longer parses.
-fn merge_patch(base: &mut Value, patch: &Value) {
+///
+/// The index form is how one element of a list is tuned (`{"carriers":{"0":{..}}}`, the shape a
+/// Workbench JSON-pointer row sends). Every key must be an index the array already has; anything
+/// else is an error. A patch that is itself an array still replaces the whole list.
+fn merge_patch(base: &mut Value, patch: &Value) -> Result<(), String> {
     match (base, patch) {
         (Value::Object(base_map), Value::Object(patch_map)) => {
             for (key, patch_value) in patch_map {
                 merge_patch(
                     base_map.entry(key.clone()).or_insert(Value::Null),
                     patch_value,
-                );
+                )?;
+            }
+        }
+        (Value::Array(base_items), Value::Object(patch_map)) => {
+            let len = base_items.len();
+            for (key, patch_value) in patch_map {
+                let slot = array_index(key)
+                    .and_then(|index| base_items.get_mut(index))
+                    .ok_or_else(|| format!("`{key}` is not an index of a list of {len} entries"))?;
+                merge_patch(slot, patch_value)?;
             }
         }
         (base_slot, patch_value) => *base_slot = patch_value.clone(),
     }
+    Ok(())
+}
+
+/// The array index `key` spells, in its one canonical form (no sign, no leading zero).
+fn array_index(key: &str) -> Option<usize> {
+    let index: usize = key.parse().ok()?;
+    (index.to_string() == key).then_some(index)
 }
 
 /// Names the JSON kind for an error message, so "must be an object" says what arrived instead.
@@ -535,7 +559,8 @@ mod tests {
         merge_patch(
             &mut base,
             &serde_json::json!({ "forage": { "rate": 9.5 }, "top": 4, "list": [7] }),
-        );
+        )
+        .expect("nothing here indexes a list");
         assert_eq!(
             base,
             serde_json::json!({
@@ -545,6 +570,76 @@ mod tests {
             }),
             "sibling keys survive, scalars and arrays replace wholesale"
         );
+    }
+
+    #[test]
+    fn an_object_over_a_list_merges_by_index_and_refuses_anything_else() {
+        let base = serde_json::json!({ "list": [{ "a": 1, "b": 2 }, { "a": 3 }] });
+        let mut merged = base.clone();
+        merge_patch(
+            &mut merged,
+            &serde_json::json!({ "list": { "1": { "a": 9 } } }),
+        )
+        .expect("an index the list has");
+        assert_eq!(
+            merged,
+            serde_json::json!({ "list": [{ "a": 1, "b": 2 }, { "a": 9 }] })
+        );
+        for key in ["2", "-1", "+1", "01", "a", ""] {
+            let patch = serde_json::json!({ "list": { key: { "a": 9 } } });
+            assert!(
+                merge_patch(&mut base.clone(), &patch).is_err(),
+                "`{key}` is refused"
+            );
+        }
+    }
+
+    /// The two Workbench rows that reach into a list, through the same body an install runs.
+    #[test]
+    fn a_list_entry_row_applies_and_a_bad_index_is_invalid() {
+        let _guard = lock_config_registry_for_test();
+        clear_override_paths();
+
+        let merged = |kind, patch: Value| -> Value {
+            let text = merge_and_validate(kind, &patch).expect("a valid patch");
+            serde_json::from_str(&text).expect("merged JSON")
+        };
+        let lift = merged(
+            ConfigOverrideKind::Expedition,
+            serde_json::json!({ "carry": { "carriers": { "0": { "lift_per_worker": 17.0 } } } }),
+        );
+        assert_eq!(lift["carry"]["carriers"][0]["lift_per_worker"], 17.0);
+        assert_eq!(lift["carry"]["carriers"][0]["id"], "porter");
+        let shipped: Value =
+            serde_json::from_str(BUILTIN_INTENSIFICATION_LADDER).expect("the builtin is JSON");
+        // The three road rungs, by the indices their manifest rows point at.
+        for rung in [7, 8, 9] {
+            let pointer = format!("/rungs/{rung}/route_payoff/travel_multiplier");
+            // A shade quicker than shipped, which the ladder's order still allows.
+            let quicker = shipped
+                .pointer(&pointer)
+                .and_then(Value::as_f64)
+                .expect("a road's multiplier")
+                - 0.05;
+            let ladder = merged(
+                ConfigOverrideKind::IntensificationLadder,
+                serde_json::json!({ "rungs": { rung.to_string(): {
+                    "route_payoff": { "travel_multiplier": quicker }
+                } } }),
+            );
+            assert_eq!(
+                ladder.pointer(&pointer).and_then(Value::as_f64),
+                Some(quicker)
+            );
+            assert_eq!(ladder["rungs"][rung]["id"], shipped["rungs"][rung]["id"]);
+        }
+
+        let err = merge_and_validate(
+            ConfigOverrideKind::Expedition,
+            &serde_json::json!({ "carry": { "carriers": { "99": { "lift_per_worker": 1.0 } } } }),
+        )
+        .expect_err("no such carrier");
+        assert!(matches!(err, ConfigOverrideError::Invalid { .. }), "{err}");
     }
 
     /// The sparse-patch contract: a parameter the designer never touched must come through as the

@@ -829,13 +829,13 @@ func run(harness) -> void:
 	h._assert_hud("…and no retired eating line survives anywhere on the sheet — found %s"
 			% str(_retired_eating_text(far_sheet)),
 		_retired_eating_text(far_sheet).is_empty())
-	# **THE BRANCHES OF THE COPY THE FRAME CANNOT REACH**, driven through the one producer: a road
-	# covering the run, a one-tile walk with a first load at one turn, and no first load at all.
+	# **THE BRANCHES OF THE COPY THE FRAME CANNOT REACH**, driven through the one producer: a reply
+	# with no walk, a one-tile walk with a first load at one turn, and no first load at all.
 	var road_lines := DrawerComposeController.work_party_section_lines({
 		"posts_a_party": true, "walk_tiles": 0, "walk_turns": 0,
 		"hunters_on_the_road": 0.2, "rate_home": FAR_PARTY_RATE_HOME, "first_load_turn": 1})
-	h._assert_hud("a road covering the run states the no-walk line alone — got %s" % str(road_lines),
-		road_lines == [HudComposeVocab.WORK_PARTY_NO_WALK])
+	h._assert_hud("a reply with no walk states no line — got %s" % str(road_lines),
+		road_lines.is_empty())
 	var one_lines := DrawerComposeController.work_party_section_lines({
 		"posts_a_party": true, "walk_tiles": 1, "walk_turns": 1,
 		"hunters_on_the_road": 2.4, "rate_home": FAR_PARTY_RATE_HOME, "first_load_turn": 1})

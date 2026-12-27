@@ -965,6 +965,7 @@ const STATION_PEOPLE_SUB_FORMAT := "%d of %d free workers · fed from %s's food"
 const STATION_PEOPLE_AT_MAX_REASON := "No more free workers. Take someone off a work row to station another."
 ## The sheet's one explanation: the tie stays full, and what they see reaches home a walk late.
 const STATION_NEWS_LATE_FORMAT := "Keeps the tie from fading. Their news reaches you about %d turns late."
+const STATION_NEWS_LATE_ONE := "Keeps the tie from fading. Their news reaches you about 1 turn late."
 const STATION_NEWS_SAME_TURN := "Keeps the tie from fading. Their news reaches you the same turn."
 const STATION_NEWS_LATE_UNKNOWN := "Keeps the tie from fading. Their news reaches you a walk late."
 const STATION_SEND_BUTTON := "Station them"
@@ -1139,7 +1140,8 @@ const COMPOSE_DESTINATION_REMEMBERED_LABEL_FORMAT := "Band near (%d, %d)"
 ## The approximate walk, off the remembered position. `≈` is load-bearing: the distance is measured
 ## to where they WERE, so the party may arrive to find nobody and walk on. Omitted entirely when the
 ## band publishes no move rate or either tile is unknown, rather than quoting a fabricated 0.
-const COMPOSE_DESTINATION_ETA_FORMAT := "≈%d turns out, if they are still there."
+const COMPOSE_DESTINATION_ETA_FORMAT := "About %d turns out, if they are still there."
+const COMPOSE_DESTINATION_ETA_ONE := "About 1 turn out, if they are still there."
 
 const COMPOSE_CARGO_SECTION := "Cargo"
 
@@ -1931,9 +1933,6 @@ const WORK_PARTY_SECTION_LABEL := "Work party"
 ## tile count, and a load that rots is the PER TURN box's amber bullet (`_with_home_rate`).
 const WORK_PARTY_AWAY_FORMAT := "%s away"
 const WORK_PARTY_FIRST_LOAD_CLAUSE_FORMAT := " · first load home in %s"
-
-## A posting whose whole run is covered by road walks nowhere: every pack lands the turn it fills.
-const WORK_PARTY_NO_WALK := "A road covers the walk — each load lands home the turn it fills"
 
 ## The counted phrases, singular at one.
 const WORK_PARTY_TILES_FORMAT := "%d tiles"
