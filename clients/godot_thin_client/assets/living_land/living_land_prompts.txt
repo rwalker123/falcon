@@ -1,9 +1,9 @@
 # Living land: the prompts behind the art
 #
-# `atlas.webp` and `ground.webp` are packed from these sheets and clips by the three scripts in
-# `scripts/living_land/`, run in order: cut_walks.py, turn_poses.py, build_atlas.py. Each takes the source
-# folder, laid out by the names below. The sheets and clips are not in the repo (about 200 MB); the
-# originals are in the Leonardo account that made them.
+# `scripts/living_land/build_atlas.py` packs `atlas.webp` and `ground.webp` from the painted sheets and walk
+# loops in `scripts/living_land/source/`. `art/<name>.png` below is `source/sheets/<name>.webp` there. The raw
+# walk clips are not in the repo, only the loops cut from them; the clips are in the Leonardo account that
+# made them, and cut_walks.py adds a new one.
 #
 # To add a plant or an animal: generate a sheet with a neighbour's prompt and an existing sheet as its
 # reference image, add its cells to SHEETS in build_atlas.py (an animal also needs a walk clip), then add the

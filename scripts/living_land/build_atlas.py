@@ -1,20 +1,21 @@
 """Pack the living land's painted sheets, walk loops and ground patches into the two textures the game loads.
 
-    python3 scripts/living_land/build_atlas.py <source dir>       (after cut_walks.py and turn_poses.py)
+    python3 scripts/living_land/build_atlas.py
 
+Everything it reads is in `source/` beside it.
 Writes `clients/godot_thin_client/assets/living_land/{atlas.webp,ground.webp,atlas.json}`. The native extension
 compiles `atlas.json` in, so rebuild it (`cargo xtask godot-build`) and re-import after running this.
 """
 import json
 import math
 import os
-import pickle
-import sys
 
 import numpy as np
 from PIL import Image, ImageEnhance, ImageFilter
 
-SRC = sys.argv[1].rstrip("/") + "/"
+import source
+import turn_poses
+
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../clients/godot_thin_client/assets/living_land/")
 # sheet -> the name of each of its 4 x 4 cells; "-" is painted but not used by the game
 SHEETS = {
@@ -80,7 +81,7 @@ def walk_halo(mask):
 
 
 def fence_end():
-    sheet = Image.open(SRC + "art/people.png").convert("RGBA")
+    sheet = source.sheet("people")
     q, i = sheet.width // 4, SHEETS["people"].split().index("fence2")
     post = sheet.crop((i % 4 * q, i // 4 * q, i % 4 * q + q, i // 4 * q + q)).crop(END_POST)
     row = Image.new("RGBA", (post.width, post.height + END_STEP * (END_POSTS - 1)))
@@ -92,7 +93,7 @@ def fence_end():
 def stills():
     cells, meta = [], {}
     for sheet, names in SHEETS.items():
-        im = Image.open(SRC + f"art/{sheet}.png").convert("RGBA")
+        im = source.sheet(sheet)
         q = im.width // 4
         for i, n in enumerate(names.split()):
             if n == "-":
@@ -121,9 +122,7 @@ def stills():
 
 
 def walks():
-    loops = pickle.load(open(SRC + "walk/cut.pkl", "rb"))
-    poses, widths = pickle.load(open(SRC + "walk/turn.pkl", "rb"))
-    loops.update(poses)
+    loops, widths = {**turn_poses.WALKS, **turn_poses.out}, turn_poses.widths
     cells, meta = [], {}
     for n, w in loops.items():
         meta[n] = {"i": len(cells), "n": len(w["frames"]), **{k: w[k] for k in ("stride", "k", "ax", "ay")}}
@@ -141,7 +140,7 @@ FIELD_EDGE = (.97, .13, .17)
 
 
 def patches():
-    sheet, rng = Image.open(SRC + "art/ground.png"), np.random.default_rng(4)
+    sheet, rng = source.sheet("ground", "RGB"), np.random.default_rng(4)
     q, out, meta = sheet.width // 3, [], {}
 
     def noise(step):

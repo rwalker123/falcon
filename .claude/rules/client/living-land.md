@@ -28,7 +28,7 @@ land does not draw.
 | `native/src/living_land/{atlas,draw}.rs` | The packed art's index, and one sprite to one instance |
 | `assets/living_land/*.gdshader` | One shader per buffer: `ground` lays patches flat, `sprite` picks the cell and sways it |
 | `tools/living_land_preview.gd` | The board of every state, with checks; `LIVING_SNAP` renders an exported map and prints its cost |
-| `scripts/living_land/*.py` | Sheets and clips to `atlas.webp`, `ground.webp`, `atlas.json` |
+| `scripts/living_land/build_atlas.py` | The sheets and walk loops in `scripts/living_land/source/` to `atlas.webp`, `ground.webp`, `atlas.json`. `cut_walks.py` adds a new clip's loops to `source/` |
 
 ## What is shown where
 

@@ -1,20 +1,21 @@
 """Cut one clean loop per walker out of the treadmill clips, key the green, measure the stride.
 
-    python3 scripts/living_land/cut_walks.py <source dir>
+    python3 scripts/living_land/cut_walks.py <folder of clips>
 
-<source dir> holds the raw Leonardo output, which is NOT in git (about 150 MB): `art/*.png` sheets and
-`walk/*.mp4` clips with the `walk/*.png` start frame each clip grew from. The prompts and generation ids
-that made every file are in `clients/godot_thin_client/assets/living_land/living_land_prompts.txt`.
-Writes `walk/cut.pkl`; run `turn_poses.py` and then `build_atlas.py` after it.
+Needed only for a new or replaced clip: the loops already cut are in `source/`. The folder holds each clip as
+`<name>.mp4` with the `<name>.png` start frame it grew from, named as in CLIPS. Walkers in the clips it finds are
+added to `source/walks.*` or replaced there, and the rest are kept. Run `build_atlas.py` after it.
 """
-import pickle
+import os
 import subprocess
 import sys
 
 import numpy as np
 from PIL import Image
 
-SRC = sys.argv[1].rstrip("/") + "/walk/"
+import source
+
+SRC = sys.argv[1].rstrip("/") + "/"
 # clip -> who stands in each quarter (top left, top right, bottom left, bottom right)
 CLIPS = {
     "beasts": ["boar", "aurochs", "deer", "horse"],
@@ -41,7 +42,7 @@ STRIDE = {"hare": .5, "seal": .3}
 # The rabbit borrows the hare's loop in its own coat, sampled off its painted stand (clip `herdC`, top right).
 RABBIT = ("herdC", 1)
 FRAMES = 16
-CELL = 192
+CELL = source.CELL
 
 
 def load(name):
@@ -104,8 +105,10 @@ def best_loop(small):
 
 
 def main():
-    out = {}
+    out, kept = {}, source.load_walks()
     for clip, names in CLIPS.items():
+        if not os.path.exists(f"{SRC}{clip}.mp4"):
+            continue
         video = load(clip)
         for k, n in enumerate(names):
             if not n:
@@ -151,13 +154,14 @@ def main():
             print(f"{n:9} start {s} period {period} loop {err / 3:.2f} stance {stance:.1f}px stride {out[n]['stride']} gain {gain.round(2)}")
     for n in out:                                              # front and back views share the side view's stride
         if n[-1] in "FB":
-            out[n]["stride"] = out[n[:-1]]["stride"]
-    for n in PICK:
-        out[n]["stride"] = 0
-    for n, stride in STRIDE.items():
-        out[n]["stride"] = stride
-    out["rabbit"] = {**out["hare"], "frames": recoat(out["hare"]["frames"], still_colour(*RABBIT))}
-    pickle.dump(out, open(SRC + "cut.pkl", "wb"))
+            out[n]["stride"] = {**kept, **out}[n[:-1]]["stride"]
+        elif n in PICK:
+            out[n]["stride"] = 0
+        elif n in STRIDE:
+            out[n]["stride"] = STRIDE[n]
+    if "hare" in out:
+        out["rabbit"] = {**out["hare"], "frames": recoat(out["hare"]["frames"], still_colour(*RABBIT))}
+    source.save_walks({**kept, **out})
 
 
 if __name__ == "__main__":
