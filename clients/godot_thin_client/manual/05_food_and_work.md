@@ -26,6 +26,8 @@ Once a place is worked, the game manages its crew. You set the **maximum** numbe
 
 Work far from camp becomes a **work party**. Workers walk the food home in packs, food can spoil on the way, and roads shorten the walk. A sled or a basket makes each pack much bigger, so fewer trips are needed.
 
+A big kill needs enough hunters to carry it, and what is left behind rots. The warning triangle on the work row says why food is rotting and what fixes it.
+
 ## Improving land and herds
 
 The work sheet has a tickbox to **improve** what you are working. Improvements cost work, and the build meter falls back if you neglect it.

@@ -893,9 +893,12 @@ const ASSIGNMENT_WALK_OUT_REMAINING_KEY := "walk_out_remaining"
 # never "lands this turn" — so it too drops its line.
 const ASSIGNMENT_NEXT_LOAD_HOME_IN_KEY := "next_load_home_in"
 const ASSIGNMENT_NET_RATE_HOME_KEY := "net_rate_home"
-# **WHAT THE WALK HOME LOSES TO ROT** (#706). `net_rate_home` is already NET of it; this is the
-# per-turn cargo lost on the walk, `0` when nothing rots — the zero drops the readout's line.
+# **WHAT ROTS OF THE TAKE** (#706). `net_rate_home` is already NET of it; this is the per-turn cargo
+# lost, at the source waiting for a carrier or on the walk, `0` when nothing rots.
 const ASSIGNMENT_SPOILED_RATE_HOME_KEY := "spoiled_rate_home"
+# Above 0 only when a food class keeps shorter than the walk, so the loss above is on the walk; it is
+# that shelf life in turns. 0 with a loss means it rotted at the source.
+const ASSIGNMENT_TRANSIT_KEEPS_TURNS_KEY := "transit_keeps_turns"
 # **WHAT ELSE THE PACKS CARRY HOME, PER TURN** (#706). A far forage row's fodder and materials ride
 # the packs, so its `fodder_yield` / `material_yield` read only what LANDED this turn (0 between
 # packs); these are their home-arriving RATES. 0 / empty on a local row, a hunt and an extract row.
@@ -911,6 +914,7 @@ const ASSIGNMENT_PARTY_KEYS: Array[String] = [
 	ASSIGNMENT_HUNTERS_ON_THE_ROAD_KEY, ASSIGNMENT_WALK_TILES_KEY,
 	ASSIGNMENT_WALK_OUT_REMAINING_KEY, ASSIGNMENT_NEXT_LOAD_HOME_IN_KEY,
 	ASSIGNMENT_NET_RATE_HOME_KEY, ASSIGNMENT_SPOILED_RATE_HOME_KEY,
+	ASSIGNMENT_TRANSIT_KEEPS_TURNS_KEY,
 	ASSIGNMENT_FODDER_RATE_HOME_KEY, ASSIGNMENT_MATERIALS_RATE_HOME_KEY,
 ]
 
@@ -5316,6 +5320,7 @@ static func party_readout(row: Dictionary) -> Dictionary:
         ASSIGNMENT_NEXT_LOAD_HOME_IN_KEY: int(row.get(ASSIGNMENT_NEXT_LOAD_HOME_IN_KEY, 0)),
         ASSIGNMENT_NET_RATE_HOME_KEY: float(row.get(ASSIGNMENT_NET_RATE_HOME_KEY, 0.0)),
         ASSIGNMENT_SPOILED_RATE_HOME_KEY: float(row.get(ASSIGNMENT_SPOILED_RATE_HOME_KEY, 0.0)),
+        ASSIGNMENT_TRANSIT_KEEPS_TURNS_KEY: float(row.get(ASSIGNMENT_TRANSIT_KEEPS_TURNS_KEY, 0.0)),
     }
 
 ## Is there a party on this readout? The one test, so no surface spells the gate itself.

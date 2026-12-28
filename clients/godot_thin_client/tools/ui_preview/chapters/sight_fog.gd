@@ -25,7 +25,7 @@ const Readout := preload("res://tools/ui_preview/readouts.gd")
 const FAR_PATCH_WALK_TILES := 19
 const FAR_PATCH_WALK_TURNS := 19
 const FAR_PATCH_ON_ROAD := 0.7
-## Part of the far patch's carried take rots on its 19-turn walk home (#706) — the partial register
+## Part of the far patch's take rots at the source, waiting to be carried (#706) — the partial register
 ## of the PER TURN box's rot bullet; `FAR_PATCH_RATE_HOME` is already net of it.
 const FAR_PATCH_SPOILED_RATE := 0.05
 ## What else the far patch's packs carry home per turn (#706) — its hay and its fibre, at the reply's
@@ -186,11 +186,11 @@ func run(harness) -> void:
 	h._assert_hud("…and it states the party's distance and first load in one line — want %s, got %s"
 			% [str(want_patch), str(got_patch)],
 		got_patch == want_patch)
-	# **WHAT ROTS ON THE WALK, UNDER THE NUMBER IT IS ALREADY NET OF** (#706) — the partial register.
+	# **WHAT ROTS, UNDER THE NUMBER IT IS ALREADY NET OF** (#706) — the partial register.
 	var patch_rot := Readout.work_party_rot(patch_sheet)
-	var want_patch_rot := HudWorkVocab.ROT_RATE_FORMAT % SourceForecast.format_magnitude(
-		FAR_PATCH_SPOILED_RATE)
-	h._assert_hud("…and an amber bullet saying what rots on the way home — want %s, got %s"
+	var want_patch_rot := "%s food a turn rots before it is carried home" \
+		% SourceForecast.format_magnitude(FAR_PATCH_SPOILED_RATE)
+	h._assert_hud("…and an amber bullet saying what rots before it is carried — want %s, got %s"
 			% [want_patch_rot, str(patch_rot)],
 		patch_rot[0] == want_patch_rot and patch_rot[1] == SourceForecast.VERDICT_SLOW)
 	# **ITS HAY AND FIBRE ARE THE HOME-ARRIVING RATES** (#706) — the packs carry them with the food.

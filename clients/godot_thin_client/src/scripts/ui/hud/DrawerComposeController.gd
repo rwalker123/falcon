@@ -3016,7 +3016,7 @@ func _build_herd_assign_controls_core(herd: Dictionary, target: VBoxContainer) -
             func(floor_value: float, crew: int, reaches: bool) -> Dictionary:
                 return _with_home_rate(_hunt_yield_model(band, herd, floor_value, crew,
                     composed_improvement, reaches, _hunt_live_crew_take), party_view,
-                    SourceForecast.YIELD_ACCOUNT_FOOD, true),
+                    SourceForecast.YIELD_ACCOUNT_FOOD, true, SourceForecast.LABOR_KIND_HUNT),
             SourceForecast.LABOR_KIND_HUNT,
             _improvement_deal_row(SourceForecast.LABOR_KIND_HUNT, herd,
                 HudComposeVocab.BARE_FORECAST_PREFIX, band, deal_rung, deal_payoff, deal_keeping))
@@ -3932,7 +3932,8 @@ func _mount_work_party_section(target: VBoxContainer, view: Dictionary) -> void:
 ## sheet passes `false` and keeps its rows as they were.
 func _with_home_rate(model: Dictionary, party_view: Dictionary,
         account: String = SourceForecast.YIELD_ACCOUNT_FOOD,
-        carries_by_products: bool = false) -> Dictionary:
+        carries_by_products: bool = false,
+        kind: String = SourceForecast.LABOR_KIND_FORAGE) -> Dictionary:
     if party_view.is_empty() or model.is_empty() \
             or String(party_view.get("state", "")) != ForecastQuery.STATE_READY:
         return model
@@ -3956,10 +3957,11 @@ func _with_home_rate(model: Dictionary, party_view: Dictionary,
         rows = _with_home_by_products(rows, account, answer)
     out[YIELD_MODEL_ROWS] = rows
     out[YIELD_MODEL_HOME_RATE] = true
-    # **AND WHAT THE WALK ROTS, RIGHT UNDER THE NUMBER IT IS ALREADY NET OF** (#706) — the amber
-    # bullet `_fill_yields_host` mounts. `""` when nothing rots.
+    # **AND WHAT ROTS, RIGHT UNDER THE NUMBER IT IS ALREADY NET OF** (#706) — the amber bullet
+    # `_fill_yields_host` mounts. `""` when nothing rots.
     out[YIELD_MODEL_ROT] = HudWorkVocab.rot_line(float(answer.get("spoiled_rate_home", 0.0)),
-        rate_home)
+        rate_home, kind,
+        float(answer.get(SourceForecast.ASSIGNMENT_TRANSIT_KEEPS_TURNS_KEY, 0.0)))
     return out
 
 ## The by-product rows of a far forage sheet, re-read off the reply's home rates (`_with_home_rate`).

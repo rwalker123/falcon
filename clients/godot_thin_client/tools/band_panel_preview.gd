@@ -20590,6 +20590,8 @@ func _render_work_row_click_states() -> void:
 ## The running posting's walk loses this much food a turn to rot — its meat keeps fewer turns than
 ## its 8-tile walk takes — and the row's rate is already net of it.
 const SPOIL_RATE_HOME := 0.35
+## The shelf life that walk outlasts — above 0 is what says the loss is on the walk, not at the kill.
+const SPOIL_KEEPS_TURNS := 4.0
 ## The pelt posting's three hands, stood down: they walk home carrying its load, part of which rots.
 const HOMEWARD_WORKERS := PARTY_PELT_WORKERS
 const HOMEWARD_FOOD := 2.4
@@ -20623,6 +20625,7 @@ func _work_party_spoil_band_fixture() -> Dictionary:
 			continue
 		if String(row.get("fauna_id", "")) == PARTY_FAR_HERD_ID:
 			row[SourceForecast.ASSIGNMENT_SPOILED_RATE_HOME_KEY] = SPOIL_RATE_HOME
+			row[SourceForecast.ASSIGNMENT_TRANSIT_KEEPS_TURNS_KEY] = SPOIL_KEEPS_TURNS
 			row[SourceForecast.ASSIGNMENT_MATERIAL_YIELD_KEY] = []
 			row[SourceForecast.ASSIGNMENT_MATERIALS_RATE_HOME_KEY] = [{
 				"material_id": FAR_HUNT_HIDE_ID, "amount": FAR_HUNT_HIDE_RATE_HOME}]
@@ -20769,7 +20772,129 @@ func _render_work_row_homeward_state() -> void:
 		not far.any(func(line: String) -> bool: return line.contains(
 			HudWorkVocab.ROW_HOMEWARD_LINE_FORMAT.get_slice("%s", 0).trim_prefix("%d"))))
 
-## **THE TWO #706 READOUTS ON THE BAND PANEL**: the work row's amber spoil line under its party block
+## The rot warning's aurochs: a 120-biomass body against the equipped hunt kit's 40 pack is three loads.
+const ROT_AUROCHS_BODY_MASS := 120.0
+const ROT_HUNTERS := 2
+const ROT_SPOILED := 0.3
+const ROT_WALK_TILES := 4
+## The most the sim deals the row: above its two hunters, so a higher Priority adds one.
+const ROT_HOLD_CREW := 4
+const ROT_RATE_HOME := 0.9
+## The sim's reason on the spears' craft offer, and the line the triangle makes of it.
+const ROT_CANT_MAKE_REASON := "Short 0.6 fibre"
+const ROT_CANT_MAKE_LINE := "Can't make spears yet: short 0.6 fibre"
+const ROT_AT_KILL_WARN := "⚠ 0.30 food a turn rots at the kill\n1 aurochs is 3 loads · 2 hunters carry 2\nFix: 3 hunters here · raise its Priority"
+const ROT_AT_MAX_WARN := "⚠ 0.30 food a turn rots at the kill\n1 aurochs is 3 loads · 2 hunters carry 2\nFix: 3 hunters here · raise its Max"
+const ROT_NO_REMEDY_WARN := "⚠ 0.30 food a turn rots at the kill\n1 aurochs is 3 loads · 2 hunters carry 2\nFix: 3 hunters here"
+const ROT_ALL_WARN := "⚠ All of it rots at the kill\n1 aurochs is 3 loads · 2 hunters carry 2\nFix: 3 hunters here · raise its Priority"
+const ROT_SHORT_KIT_WARN := "⚠ 0.30 food a turn rots at the kill\nFix: more hunters here · raise its Priority"
+const ROT_FORAGE_WARN := "⚠ 0.30 food a turn rots before it is carried home\nFix: more harvesters here · raise its Priority"
+
+func _any_line_mentions_rot(lines: Array) -> bool:
+	return lines.any(func(line: Variant) -> bool: return String(line).contains(" rots "))
+
+## The `⚠` lines of the board model for one herd's row, or for the forage row when `herd_id` is "".
+func _warn_lines_for_herd(herd_id: String) -> Array:
+	var model := _rot_model(herd_id)
+	return model.get("warn_lines", []) as Array
+
+func _rot_model(herd_id: String) -> Dictionary:
+	var kind := SourceForecast.LABOR_KIND_FORAGE if herd_id == "" else SourceForecast.LABOR_KIND_HUNT
+	for model_variant in _hud._bandpanel._work_source_models(_hud._band_labor._panel_band):
+		var model: Dictionary = model_variant
+		if String(model.get("kind", "")) == kind and String(model.get("herd_id", "")) == herd_id:
+			return model
+	return {}
+
+## A band with one far aurochs hunt and one far gather, both losing `spoiled` at the source; `row_extra`
+## is laid over the hunt row.
+func _rot_band_fixture(spoiled: float, row_extra: Dictionary = {}, offers: Array = []) -> Dictionary:
+	var band := BandFx.with_equipped_kit(_work_party_band_fixture())
+	var hunt := _work_party_row(PARTY_FAR_HERD_ID, ROT_HUNTERS, ROT_WALK_TILES, 0, 0, 0,
+		ROT_RATE_HOME)
+	hunt[SourceForecast.ASSIGNMENT_SPOILED_RATE_HOME_KEY] = spoiled
+	hunt[SourceForecast.ASSIGNMENT_TRANSIT_KEEPS_TURNS_KEY] = 0.0
+	hunt["hold_crew"] = ROT_HOLD_CREW
+	hunt.merge(row_extra, true)
+	var forage := hunt.duplicate()
+	forage.erase("fauna_id")
+	forage.merge({"kind": "forage", "target_x": FAR_FORAGE_X, "target_y": FAR_FORAGE_Y,
+		"kit_id": BandFx.KIT_DEFAULT_FORAGE}, true)
+	forage.erase(SourceForecast.ASSIGNMENT_KIT_TOE_KEY)
+	band["labor_assignments"] = [hunt, forage]
+	band[HudCraftingVocab.BAND_CRAFT_OFFERS_KEY] = offers
+	return band
+
+func _push_rot_band(band: Dictionary) -> void:
+	_push_bands([band])
+	_panel.set_active_tab(&"work")
+	await _settle()
+
+## The warning triangle's rot and can't-make lines, on an aurochs two hunters cannot carry.
+func _render_work_row_rot_states() -> void:
+	_hud.update_kit_roster(BandFx.kit_roster_fixture(),
+		BandFx.KIT_DEFAULT_HUNT, BandFx.KIT_DEFAULT_FORAGE,
+		BandFx.KIT_DEFAULT_SCOUT, BandFx.KIT_DEFAULT_EXPEDITION)
+	_hud.update_equipment_config(_kit_toe_equipment_config())
+	_set_world_herds([{"id": PARTY_FAR_HERD_ID, "species": "Aurochs", "x": 64, "y": 11,
+		"population": 90, "ecology_phase": "thriving",
+		SourceForecast.FORECAST_BODY_MASS_KEY: ROT_AUROCHS_BODY_MASS}])
+	await _push_rot_band(_rot_band_fixture(ROT_SPOILED))
+	await _save("band_panel_work_row_rot_at_kill")
+	var lines := _warn_lines_for_herd(PARTY_FAR_HERD_ID)
+	_assert_band_panel("rot warning — at the kill with its loads and fix — got %s" % str(lines),
+		lines.has(ROT_AT_KILL_WARN) and bool(_rot_model(PARTY_FAR_HERD_ID).get("attention", false)))
+	var forage_lines := _warn_lines_for_herd("")
+	_assert_band_panel("rot warning — a gather says before it is carried home — got %s"
+			% str(forage_lines), forage_lines.has(ROT_FORAGE_WARN))
+	var party := _work_party_lines(_work_row_for_herd(PARTY_FAR_HERD_ID))
+	_assert_band_panel("rot warning — no party line mentions rot (%s)" % str(party),
+		not party.is_empty() and not _any_line_mentions_rot(party))
+
+	await _push_rot_band(_rot_band_fixture(ROT_SPOILED, {"max_workers": ROT_HUNTERS}))
+	lines = _warn_lines_for_herd(PARTY_FAR_HERD_ID)
+	_assert_band_panel("rot warning — a row at its Max names the Max — got %s" % str(lines),
+		lines.has(ROT_AT_MAX_WARN))
+
+	for no_help: Dictionary in [{"priority": HudWorkVocab.WORK_PRIORITY_HIGH}, {"hold_crew": ROT_HUNTERS},
+			{HudOrdersVocab.ROW_CHIEF_OWNED_KEY: true}]:
+		await _push_rot_band(_rot_band_fixture(ROT_SPOILED, no_help))
+		lines = _warn_lines_for_herd(PARTY_FAR_HERD_ID)
+		_assert_band_panel("rot warning — no Priority advice where it adds nobody (%s) — got %s"
+				% [str(no_help), str(lines)], lines.has(ROT_NO_REMEDY_WARN))
+
+	await _push_rot_band(_rot_band_fixture(ROT_SPOILED, {"net_rate_home": 0.0}))
+	lines = _warn_lines_for_herd(PARTY_FAR_HERD_ID)
+	_assert_band_panel("rot warning — nothing arriving reads all of it — got %s" % str(lines),
+		lines.has(ROT_ALL_WARN))
+
+	await _push_rot_band(_rot_band_fixture(0.0))
+	lines = _warn_lines_for_herd(PARTY_FAR_HERD_ID)
+	_assert_band_panel("rot warning — nothing spoiled, no rot on the triangle — got %s" % str(lines),
+		not _rot_model(PARTY_FAR_HERD_ID).is_empty() and not _any_line_mentions_rot(lines))
+
+	var short_row := {SourceForecast.ASSIGNMENT_KIT_WORKERS_HOLDING_KEY: 1.0,
+		SourceForecast.ASSIGNMENT_KIT_TOE_KEY: [
+			_kit_toe_line(KIT_TOE_SPEARS, KIT_TOE_CLAIMED, KIT_TOE_SHORT_FILLED)]}
+	var offer := {HudCraftingVocab.OFFER_OUTPUT_ITEM_ID_KEY: KIT_TOE_SPEARS,
+		HudCraftingVocab.OFFER_AVAILABLE_KEY: false,
+		HudCraftingVocab.OFFER_SUGGESTED_KEY: true,
+		HudCraftingVocab.OFFER_REASON_KEY: ROT_CANT_MAKE_REASON}
+	await _push_rot_band(_rot_band_fixture(ROT_SPOILED, short_row, [offer]))
+	await _save("band_panel_work_row_rot_cant_make")
+	lines = _warn_lines_for_herd(PARTY_FAR_HERD_ID)
+	_assert_band_panel("rot warning — a kit-short row claims no load count — got %s" % str(lines),
+		lines.has(ROT_SHORT_KIT_WARN))
+	_assert_band_panel("can't make — the short item the band cannot make is named — got %s"
+			% str(lines), lines.has(ROT_CANT_MAKE_LINE))
+	offer[HudCraftingVocab.OFFER_AVAILABLE_KEY] = true
+	await _push_rot_band(_rot_band_fixture(ROT_SPOILED, short_row, [offer]))
+	lines = _warn_lines_for_herd(PARTY_FAR_HERD_ID)
+	_assert_band_panel("can't make — a makeable item adds no line — got %s" % str(lines),
+		lines.has(ROT_SHORT_KIT_WARN) and not lines.has(ROT_CANT_MAKE_LINE))
+	_hud.update_equipment_config(JSON.stringify({}))
+
+## **THE TWO #706 READOUTS ON THE BAND PANEL**: what a far row's walk rots on its `⚠`
 ## (`band_panel_work_party_spoils`), and the WORKFORCE zone's walking-home lines over a bar that counts
 ## those hands (`band_panel_homeward`).
 func _render_work_party_spoil_states() -> void:
@@ -20785,18 +20910,12 @@ func _render_work_party_spoil_states() -> void:
 	_assert_zone_content_fits()
 	var far_row := _work_row_for_herd(PARTY_FAR_HERD_ID)
 	var far := _work_party_lines(far_row)
-	var want_spoil := HudWorkVocab.WORK_ROW_PARTY_SPOILS_LEAD \
-		+ HudWorkVocab.ROT_RATE_FORMAT % SourceForecast.format_magnitude(SPOIL_RATE_HOME)
-	_assert_band_panel("band_panel_work_party_spoils: a far row whose walk rots states the loss last (%s)"
-			% str(far),
-		far.size() == 3 and far[2] == want_spoil)
-	var spoil_ink_ok := false
-	if far_row != null:
-		for control in _collect_meta_controls(far_row, HudWorkVocab.WORK_ROW_PARTY_META, []):
-			if String(control.get_meta(HudWorkVocab.WORK_ROW_PARTY_META)) == want_spoil:
-				spoil_ink_ok = (control as Label).get_theme_color(FONT_COLOR_THEME_KEY) \
-					.is_equal_approx(HudStyle.WARN)
-	_assert_band_panel("…in the Spoiled row's amber", spoil_ink_ok)
+	_assert_band_panel("band_panel_work_party_spoils: no party line mentions rot (%s)" % str(far),
+		far.size() == 2 and not _any_line_mentions_rot(far))
+	var far_warns := _warn_lines_for_herd(PARTY_FAR_HERD_ID)
+	var want_walk := "⚠ %s food a turn rots on the way home\nIt keeps 4 turns, too short for this walk\nFix: move the camp closer or build a road" % SourceForecast.format_magnitude(SPOIL_RATE_HOME)
+	_assert_band_panel("…the triangle says it rots on the way home — want [%s], got %s"
+			% [want_walk, str(far_warns)], far_warns.has(want_walk))
 	# **A FAR FORAGE ROW STATES ITS HOME-ARRIVING HAY AND FIBRE** (#706), not the nothing that landed
 	# between packs.
 	var forage_accounts := _work_row_accounts_text(_work_row_labelled(
@@ -20816,8 +20935,10 @@ func _render_work_party_spoil_states() -> void:
 			% [want_hunt, hunt_accounts],
 		hunt_accounts.contains(want_hunt))
 	var near := _work_party_lines(_work_row_for_herd(PARTY_NEAR_HERD_ID))
-	_assert_band_panel("…while a posting whose walk rots nothing grows no spoil line (%s)" % str(near),
-		near.size() == 2 and not HudWorkVocab.is_party_spoils_line(near[near.size() - 1]))
+	var near_warns := _warn_lines_for_herd(PARTY_NEAR_HERD_ID)
+	_assert_band_panel("…while a posting that rots nothing has no rot on its triangle (%s / %s)"
+			% [str(near), str(near_warns)],
+		near.size() == 2 and not _any_line_mentions_rot(near_warns))
 
 	await _pin_canvas(PREVIEW_SIZE)
 	_panel.set_dock(SIDE_LEFT)
@@ -20854,6 +20975,7 @@ func _render_work_party_spoil_states() -> void:
 	# frame moves.
 	await _render_work_row_homeward_state()
 	await _render_work_row_rejoining_state()
+	await _render_work_row_rot_states()
 
 	# Hand the world and the reference band back.
 	_set_forage_patches([])

@@ -1862,8 +1862,8 @@ the `ladder_rungs` roster's `display_name` (`BandDetailLines` takes the catalog 
   it, both `work_tab`), WARN otherwise, so the mark can never read as a warning beside a positive net.
   Frames `storage_spoil_surplus_{chief,chief_nostore,council,player}`, `storage_spoil_lumpy` and
   `storage_spoil_starving` (a `Went hungry` card above it) in the retired `crafting_bench` chapter.
-- **The hunt row's `rots on the way home` is walk rot alone** (`spoiled_rate_home`); nothing on the hunt row
-  reads `spoil_ahead`.
+- **The work row's rot warning reads `spoiled_rate_home`** (rot at the source and on the walk, told
+  apart by `transit_keeps_turns`); nothing on the hunt row reads `spoil_ahead`.
 
 ## THE VITALS ROWS CARRY MARKS, NOT SENTENCES (#1008)
 
