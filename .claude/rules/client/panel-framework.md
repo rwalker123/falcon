@@ -481,5 +481,7 @@ Every screen the player opens (Production, Knowledge, the order of battle, the o
   Control's size is clamped to its current minimum): tabs whose titles do not fit trim
   with the whole title as their tooltip, and while everything fits each tab is its title's own width.
 - **The strip is shown only while the stage holds something.** Empty, it is hidden (it is visible in `stage_two_surfaces`, `stage_question_waits`, `stage_back` and `stage_answer_outlined`, and absent in `stage_answered_row`).
+- **The strip is centred and never wider than `STRIP_MAX_WIDTH`** (the order of battle's `VIEW_MAX_WIDTH`), one width for
+  every surface, so its tabs do not move when another comes forward.
 - The strip reserves its height permanently, so every surface has that much less room than `floating_room` alone.
 - Frames: `stage_two_surfaces`, `stage_question_waits`, `stage_back`, `stage_answered_row`, `stage_answer_outlined` (`ui_preview/chapters/stage.gd`).

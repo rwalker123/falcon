@@ -89,6 +89,8 @@ const CHAPTERS := [
 	"res://tools/ui_preview/chapters/hex_card.gd",
 	"res://tools/ui_preview/chapters/victory_choice.gd",
 	"res://tools/ui_preview/chapters/production_overlay.gd",
+	"res://tools/ui_preview/chapters/leaders.gd",
+	# `logistics_make_for` draws on the band panel `logistics` leaves up: nothing goes between them.
 	"res://tools/ui_preview/chapters/logistics.gd",
 	"res://tools/ui_preview/chapters/logistics_make_for.gd",
 	"res://tools/ui_preview/chapters/stage_fit.gd",

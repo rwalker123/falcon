@@ -46,6 +46,7 @@ mod economy;
 mod goodwill;
 mod governance;
 mod knowledge;
+mod leaders;
 mod map;
 mod population;
 mod routes;
@@ -93,6 +94,10 @@ use crate::codec::governance::{
 use crate::codec::knowledge::{
     decode_knowledge_section, decode_knowledge_section_delta, serialize_knowledge_section,
     serialize_knowledge_section_delta,
+};
+use crate::codec::leaders::{
+    decode_leader_section, decode_leader_section_delta, serialize_leader_section,
+    serialize_leader_section_delta,
 };
 use crate::codec::map::{
     decode_map_section, decode_map_section_delta, serialize_map_section,
@@ -366,6 +371,7 @@ fn decode_snapshot_table(table: fb::WorldSnapshot<'_>) -> Result<WorldSnapshot, 
     decode_treaties_section(required(table.treaties(), "TreatySection")?, &mut snapshot);
     decode_battles_section(required(table.battles(), "BattlesSection")?, &mut snapshot);
     decode_army_section(required(table.army(), "ArmySection")?, &mut snapshot);
+    decode_leader_section(required(table.leaders(), "LeaderSection")?, &mut snapshot);
     decode_trade_history_section(
         required(table.tradeHistory(), "TradeHistorySection")?,
         &mut snapshot,
@@ -411,6 +417,7 @@ fn decode_delta_table(table: fb::WorldDelta<'_>) -> Result<WorldDelta, DecodeErr
     decode_treaties_section_delta(required(table.treaties(), "TreatySection")?, &mut delta);
     decode_battles_section_delta(required(table.battles(), "BattlesSection")?, &mut delta);
     decode_army_section_delta(required(table.army(), "ArmySection")?, &mut delta);
+    decode_leader_section_delta(required(table.leaders(), "LeaderSection")?, &mut delta);
     decode_trade_history_section_delta(
         required(table.tradeHistory(), "TradeHistorySection")?,
         &mut delta,
@@ -538,6 +545,9 @@ fn witness_snapshot_is_fully_decoded(snapshot: &WorldSnapshot) {
         trade_history: _,
         // `decode_battles_section`
         battles: _,
+        // `decode_leader_section`
+        leaders: _,
+        leader_statistics: _,
         // `decode_army_section`
         army: _,
         sighted_armies: _,
@@ -662,6 +672,9 @@ fn witness_delta_is_fully_decoded(delta: &WorldDelta) {
         trade_history: _,
         // `decode_battles_section_delta`
         battles: _,
+        // `decode_leader_section_delta`
+        leaders: _,
+        leader_statistics: _,
         // `decode_army_section_delta`
         army: _,
         sighted_armies: _,
@@ -745,6 +758,7 @@ fn build_snapshot_flatbuffer<'a>(
     let trade_history = serialize_trade_history_section(builder, snapshot);
     let battles = serialize_battles_section(builder, snapshot);
     let army = serialize_army_section(builder, snapshot);
+    let leaders = serialize_leader_section(builder, snapshot);
 
     let snapshot_table = fb::WorldSnapshot::create(
         builder,
@@ -768,6 +782,7 @@ fn build_snapshot_flatbuffer<'a>(
             tradeHistory: Some(trade_history),
             battles: Some(battles),
             army: Some(army),
+            leaders: Some(leaders),
         },
     );
 
@@ -833,6 +848,7 @@ fn build_delta_flatbuffer<'a>(
     let trade_history = serialize_trade_history_section_delta(builder, delta);
     let battles = serialize_battles_section_delta(builder, delta);
     let army = serialize_army_section_delta(builder, delta);
+    let leaders = serialize_leader_section_delta(builder, delta);
 
     let delta_table = fb::WorldDelta::create(
         builder,
@@ -856,6 +872,7 @@ fn build_delta_flatbuffer<'a>(
             tradeHistory: Some(trade_history),
             battles: Some(battles),
             army: Some(army),
+            leaders: Some(leaders),
         },
     );
 
@@ -1369,6 +1386,8 @@ mod round_trip_tests {
             standing_links: Some(world.standing_links.clone()),
             trade_history: Some(world.trade_history.clone()),
             battles: Some(world.battles.clone()),
+            leaders: Some(world.leaders.clone()),
+            leader_statistics: Some(world.leader_statistics.clone()),
             army: Some(world.army.clone()),
             sighted_armies: Some(world.sighted_armies.clone()),
             occupations: Some(world.occupations.clone()),
@@ -1452,6 +1471,8 @@ mod round_trip_tests {
             standing_links: Some(Vec::new()),
             trade_history: Some(Vec::new()),
             battles: Some(Vec::new()),
+            leaders: Some(Vec::new()),
+            leader_statistics: Some(Vec::new()),
             army: Some(Vec::new()),
             sighted_armies: Some(Vec::new()),
             occupations: Some(Vec::new()),

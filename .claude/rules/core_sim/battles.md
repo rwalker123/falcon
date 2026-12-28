@@ -7,6 +7,10 @@ paths:
   - "core_sim/src/snapshot/army.rs"
   - "core_sim/tests/battle*.rs"
   - "core_sim/tests/order_of_battle.rs"
+  - "core_sim/src/leader_help.rs"
+  - "core_sim/src/command_range_query.rs"
+  - "core_sim/src/snapshot/command.rs"
+  - "core_sim/tests/military_leaders.rs"
 ---
 
 # Battles — the brawl at one camp
@@ -320,7 +324,8 @@ faction's army is **one tree of units under the people's box**, held in the `Ord
   `<tribe> tribe Guard` / `<city> City Guard` (`army.guard_word`, `army.city_word`), `<ordinal> <word>` for a unit
   (`1st Squad`, `2nd Platoon`), `<band> war party` (`army.war_party_word`), `<word> of <Faction>` for the root. A
   player's name overrides the derived one. `Unit.city` is the government word (`city` when the tribe is a city's).
-- **Leaders.** No unit has a leader (`Unit.leader` is empty) except a war party, which carries its home band's chief.
+- **Leaders.** A unit's leader is the person holding its post (`leadership.md` -> "Military leaders"),
+  published by `snapshot/command.rs`. The root and a war party have no post, so no leader.
 - **Effective orders** (`OrderOfBattle::effective_orders`): the unit's own set, else the nearest ancestor's, else the
   `battle` levers (`UnitOrders::opening`). It returns the set and the unit it came from (`ordersFrom` on the wire).
 - **Requested** (`army/requested.rs`): the default is `round(soldiers x defence_share)` of the best weapon for defence
@@ -845,7 +850,7 @@ are **unable to work**; shares accrue fractionally (a whole person crosses only 
   wounded warriors), `warrior_row_cap()`. A wounded warrior keeps his place on the row and does not fight.
 - **Fold-back and fission**: a party's ledger is absorbed into the home band's (`WoundLedger::absorb`, clocks kept); a split
   hands the wounded over in proportion; a launched party starts with none, because a Squad's launch takes only its fit soldiers (`tests/sighting.rs` `a_launch_takes_the_fit_soldiers_and_the_wounded_stay_home_and_heal`).
-- **A launched Squad's wounded are not dealt to the Squads still home.** `OrderOfBattle::deal_wounded` (the one deal the snapshot and `squad_fit_soldiers` share) first sets aside the Warrior row's heads beyond the home Squads' summed wants (`row - want_at`): those are the wounded of Squads that are away, left home when only their fit soldiers went, and only the rest of the band's wounded warriors are dealt to the home Squads. Pinned by `tests/sighting.rs` `a_launched_squads_wounded_left_home_are_not_dealt_to_the_squad_still_there`.
+- **A launched Squad's wounded are not dealt to the Squads still home.** `OrderOfBattle::deal_wounded` (the one deal the snapshot and `squad_fit_soldiers` share) first sets aside the wounded of Squads that are away, left home when only their fit soldiers went (`left_at_home`, or the row's heads beyond the home Squads' summed wants once the levy has restated the row), and only the rest of the band's wounded warriors are dealt to the home Squads. Pinned by `tests/sighting.rs` `a_launched_squads_wounded_left_home_are_not_dealt_to_the_squad_still_there`.
 - **Wire** (appended): `PopulationCohortState.{wounded, unfitToFight, unableToWork}` and `UnitState.wounded`.
 - Pinned by `tests/wounds.rs`, `wounds.rs` unit tests, `hunt_yield_vector::a_hunt_wounds_hunters_who_are_then_out_of_work`.
 
@@ -869,7 +874,8 @@ gone, or already of the unit's people, sends the unit home.
   `follow_the_band_to_its_new_people` moves: patches and herds only this band works and its people own, never roads) are
   wrecked: a patch's ladder position goes to unstarted and its owner lapses, a herd's owner is cleared. The band stays.
 - **Conquer.** The camp's cohort takes the unit's people and `grievance = conquest_grievance`, through
-  `follow_the_band_to_its_new_people` (run from a `SystemState`) and `push_band_changed_hands_events`; the order of battle
+  `follow_the_band_to_its_new_people` (run from a `SystemState`) and `push_band_changed_hands_events`; the band's
+  leader changes people with it (`leaders::reconcile_world`) and the order of battle
   re-parents its units on the sync. Grievance decays only while `discontent_fraction <= 0` (`grievance_decay`), so
   conquest unrest fades once the band is content.
 - **Withdraw.** Home, nothing taken.
@@ -917,6 +923,74 @@ turn that wounded anyone. Field battles never write it. It rides `PopulationCoho
 card's militia clamped to the workers in camp (wounded, unfit, warriors and posted-party workers out) - recomputed every
 frame. Pinned by `tests/battle_camp.rs` and `tests/battle_wire.rs`.
 
+## Leaders in the fight
+
+`BattleGroup.lead` is `Lead { both, attacking, defending, hold }`, all 0 with no leader
+(`leadership.md` -> "Leader statistics"):
+
+| Share | Applied in |
+|---|---|
+| `both` | attack and defence x `(1 + both)`, beside skill (`front::effective`) |
+| `attacking` | added to the attack factor of a group that does not defend (`front::effective`) |
+| `defending` | added to the defence factor of a group that defends (`front::effective`) |
+| `hold` | the break share x `(1 + hold)`, before the floor and the cap at 1 (`round::break_share`); a group with its own `break_point` keeps it |
+
+It is set each turn where skill is copied in, from where everyone stands then
+(`leader_help::Leads`). A camp's pooled army takes the soldier-weighted mean of each share over its
+units; militia and packs take nothing. A shaken unit loses its own leader's part of all four and has
+`shaken_penalty` off `both`. The unit card's break point takes the same `hold`
+(`CommandView::hold_of`; a unit made of others reads the soldier-weighted mean of its Squads).
+
+## Headquarters (`army/headquarters.rs`)
+
+Every unit above Squad size has one: `Unit.headquarters` (home band = its first Squad's, the hex, a
+goal `Camp` / `Hex` / `With`, the people wanted). It opens in its home camp.
+
+- **Its people** (`command_config.json` -> `headquarters_people`) are asked of the home band's levy
+  row on top of its Squads' wants and are dealt before them, so a short levy costs the Squads
+  soldiers and never the headquarters its people. `OrderOfBattle::squad_actuals` takes the WHOLE
+  row and leaves them out itself (so `garrison::Homes::row` is whole too); any other reader of the
+  row as soldiers takes `OrderOfBattle::soldier_row`, never both. They never fight, are never called to the militia, and are not in
+  camp while the headquarters is elsewhere (`battle::system::HqHeads`).
+- **It walks by itself** at the end of `advance_war`, people on foot, by the band's step; `Camp` and
+  `With` follow. Water is not entered. `unit_headquarters <faction> <unit>
+  at=<x>,<y>|band=<id>|with=<unit>` sets the goal, refused during a battle on its hex.
+- **Command range** (`leader_help::command_range`): the level's range (3, 5, 7, 10, 15, 23, 34) plus
+  the whole hexes its leader's statistics give (`range_hexes`), times the medium.
+  Distance is **word distance**: a hex costs 1, a step between two kept built roads
+  `road_hex_cost`, another people's road discounted as `road_reach_for` decides. Help is whole
+  within the range, falls evenly to 0 at `range_fade_multiple` times it, and is 0 with no people.
+- **Units it handles**: its **load** is the units directly under it with a soldier standing (the
+  whole branch counted, home or away); its **limit** is `headquarters_units` plus the whole `units`
+  of its leader's statistics. Past the limit, everything that leader sends down (help, `attacking`,
+  `defending`, `hold`, to every unit below) is x `(limit + over_units_share x (load - limit)) /
+  load` (`leadership::over_load_factor`, which a leader's reach also uses). The range, the
+  experience gained and a Squad's own leader are untouched.
+- **Overrun** (`overrun_headquarters`, in the aftermath step): an enemy away unit with a fit soldier
+  within `war.contact_radius`, unless it stands in a camp of its people or on the hex of one of
+  their soldier units; then only when that camp is taken or a unit breaks there. The nearest
+  enemy unit is credited, then the lowest unit id. The leader dies
+  (`headquarters_leader_death`), its people die as combat casualties on the home band, it re-forms
+  at home for the levy to refill, and both peoples get `headquarters_overrun`.
+- **Sighted** outside a camp of its people like a recon party (`SightKind::Headquarters`, key
+  `HQ_KEY_BASE`, count = its people), and a legal `unit_attack` target.
+- **Sent at.** The chaser halts within `war.contact_radius` of its hex. An away soldier unit of its
+  people on that hex is the chaser's army (`battle/field.rs`), so they fight in the open; with no
+  guard it is overrun. Once it stands in a camp of its people the chase is over as for an army that
+  went home: the chaser resumes the march it turned aside from, else goes home.
+- **Read**: the viewer's own `UnitState` rows (`snapshot/command.rs`) and the seat-gated
+  `command_range` query, both off `leader_help::CommandView`, which the battle reads too.
+  The query also answers `turns_away`, the walk to the asked hex, and an enemy within `exposed_tiles`.
+  A headquarters' own `helpers` rows are the leaders above it with the reach at its hex, `percent` 0:
+  help goes to soldier units, so a headquarters states only where it stands
+  (`CommandView::leaders_over`).
+  `UnitState` carries `hqEnemyNear` with its distance for any enemy that near, and `hqExposed` only
+  when nothing guards the headquarters.
+  `UnitState.hqUnits` / `hqUnitsLimit` are the load and limit (0 with no headquarters), and the
+  query's `units_limit` is the limit under the asked leader (0 for a soldier unit).
+  For a soldier unit the query answers `help_percent`: what it would fight at with the asked leader in
+  its own post (`CommandView::help_under`).
+
 ## Species fields
 
 `SpeciesDef.speed` (hexes a turn; `0` = never gives chase) is required positive for a **carnivore** with
@@ -928,4 +1002,4 @@ frame. Pinned by `tests/battle_camp.rs` and `tests/battle_wire.rs`.
 | File | Purpose |
 |------|---------|
 | `src/data/combat_config.json` → `battle` | `rounds_per_turn` 3, `regroup_blow_share` 0.25, `stray_share` 0.1, `break_point_defence` 0.35, `break_point_attack` 0.2, `break_min_losses` 2, `pursuit_blow_share` 0.5, `militia_opening_share` 0.3, `opening_defence_share` 0.8, `tiredness_per_round` 0.15, `tiredness_floor` 0.4, `recovery_waiting` 0.1, `recovery_regroup` 0.05, `recovery_overnight` 0.8, `skill_max` 0.5, `skill_trained` 0.15, `train_rate_per_turn` 0.01, `battle_gain` 0.02, `skill_tier_trained` 0.10 / `skill_tier_seasoned` 0.25 / `skill_tier_veteran` 0.40, `surprise_ready_share` 0.5, `surprise_landing` 0.6. People on foot walk `labor_config.json` -> `band_move_tiles_per_turn` (1), the one pace bands and work parties walk (`movement::MovementTuning::from_labor`); the battle block has no speed of its own. All opening values to playtest; the block is required. |
-| `src/data/army_config.json` | `ladders` (`decimal`: Ten, Hundred, Thousand, Ten-thousand, Host, Great Host; `reed`: Hearth, Spear, Banner, Host, Great Host, Horde; `modern`: the US Army chain, Squad, Platoon, Company, Battalion, Brigade, Division, Corps, Army) - the level words a faction's units take, one ladder per start archetype (`start_profiles.json` -> `unit_ladder`: `major` `decimal`, `minor` `reed`); a level past the end reads the last word. `guard_word` ("Guard"), `city_word` ("City") and `war_party_word` ("war party") (the words a guard, a city guard and a war party are named with), `battles_per_size` 3 (battles a people fights to learn the next unit size), `guard_cap_tribe` 2 and `guard_cap_city` 3 (the biggest unit size, a ladder index, a tribe's and a city's guard grows to), `muster_points_max` 12 (muster points a people may keep) and `muster_name_max_chars` 32 (the longest muster point name; both validated >= 1). Strict loader (`ARMY_CONFIG_PATH`); a blank id or word, a repeated word in a ladder, an empty file or an archetype naming an unknown ladder is a boot panic. Content, not tuning |
+| `src/data/army_config.json` | `ladders` (`decimal`: Ten, Hundred, Thousand, Ten-thousand, Host, Great Host, Grand Host, Army; `reed`: Hearth, Spear, Banner, Host, Great Host, Horde, Great Horde, Army; `modern`: the US Army chain, Squad, Platoon, Company, Battalion, Brigade, Division, Corps, Army) - the level words a faction's units take, one ladder per start archetype (`start_profiles.json` -> `unit_ladder`: `major` `decimal`, `minor` `reed`); a level past the end reads the last word. `guard_word` ("Guard"), `city_word` ("City") and `war_party_word` ("war party") (the words a guard, a city guard and a war party are named with), `battles_per_size` 3 (battles a people fights to learn the next unit size), `guard_cap_tribe` 2 and `guard_cap_city` 3 (the biggest unit size, a ladder index, a tribe's and a city's guard grows to), `muster_points_max` 12 (muster points a people may keep) and `muster_name_max_chars` 32 (the longest muster point name; both validated >= 1). Strict loader (`ARMY_CONFIG_PATH`); a blank id or word, a repeated word in a ladder, an empty file or an archetype naming an unknown ladder is a boot panic. Content, not tuning |

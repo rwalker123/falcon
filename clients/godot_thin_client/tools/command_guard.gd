@@ -262,6 +262,7 @@ func _ready() -> void:
 	_drive_warrior_verbs()
 	_drive_chief_proposal()
 	_drive_tribe_scout()
+	_drive_tribe_rename()
 	await _drive_stop_labor()
 	await _drive_unqueue()
 	_assert_retired_kit_verbs()
@@ -275,6 +276,7 @@ func _ready() -> void:
 	await _drive_bench_queue()
 	await _drive_bench_kit_orders()
 	await _drive_diplomacy()
+	await _drive_assign_leader()
 	_drive_supply_verbs()
 
 	_assert_every_command_emitted()
@@ -291,6 +293,92 @@ func _ready() -> void:
 #
 # **THE BAND VERBS ARE DRIVEN FORM-FIRST** (issue #529): the verb opens its sheet in the band's own
 # drawer (`_hud.allocation_panel`), its Send arms the map pick, and the click on the target commits.
+
+## A leader picker opens only its first section: unfold the rest, so every leader has a row to press. A press
+## rebuilds the list, so each arrow is found afresh.
+func _open_picker_sections(sheet: LeaderSheet) -> void:
+	while true:
+		var closed := sheet.find_children("*", "Button", true, false).filter(func(fold: Node) -> bool:
+			return not fold.is_queued_for_deletion() and not bool(fold.get_meta(HudTribeVocab.FOLD_META, true)))
+		if closed.is_empty():
+			return
+		(closed[0] as Button).pressed.emit()
+		await _settle()
+
+## **`assign_leader`** (#956) in its three shapes - a band post, a tribe post, and a tribe post that leaves a
+## band post to be filled - each sent by pressing the real sheet's confirm button, so the payload is the one the
+## controller composes. Runs last: it replaces the roster.
+func _drive_assign_leader() -> void:
+	var tribe := {"tribe_id": LEADER_TRIBE_ID, "tribe_name": "Reedwater tribe",
+		"tribe_member_bands": [BAND_ID], "tribe_leader_id": LEADER_STAND_IN, "tribe_leader_acting": true,
+		"tribe_leader_acting_turns_left": 3, "leader_id": LEADER_STAND_IN, "leader_name": "Orrin",
+		"leader_kind": 1, "leaders_earned": 1}
+	var band := _band_fixture()
+	band.merge(tribe, true)
+	var leaders: Array = []
+	for row in [[LEADER_STAND_IN, "Orrin", 31.0, HudLeaderVocab.POST_BAND, BAND_ID],
+			[LEADER_FREE, "Hale", 44.0, HudLeaderVocab.POST_POOL, 0]]:
+		leaders.append({"id": row[0], "name": row[1], "specialty": "civic", "specialty_word": "Civic Leader",
+			"experience": row[2], "experience_by_kind": [{"specialty": "civic", "specialty_word": "Civic Leader",
+				"points": row[2], "help": 0.0, "help_at_home": 0.0}], "stage": "middle_aged", "statistics": [], "army": {}, "home_kind": HudLeaderVocab.HOME_BAND, "home_id": BAND_ID, "home_name": "Band 1",
+			"post_kind": row[3], "post_id": row[4]})
+	_hud.update_leaders(leaders)
+	_hud.update_band_alerts([band])
+	await _settle()
+	var controller: LeaderController = _hud._leaders
+	var tribe_key := LeaderRules.tribe_key(LEADER_TRIBE_ID)
+	var band_key := LeaderRules.band_key(BAND_ID)
+	var want := [
+		["assign_leader %d %d band=%d" % [FACTION, LEADER_FREE, BAND_ID], band_key, LEADER_FREE],
+		["assign_leader %d %d tribe=%d" % [FACTION, LEADER_FREE, LEADER_TRIBE_ID], tribe_key, LEADER_FREE],
+		["assign_leader %d %d tribe=%d fill=%d" % [FACTION, LEADER_STAND_IN, LEADER_TRIBE_ID, LEADER_FREE],
+			tribe_key, LEADER_STAND_IN],
+	]
+	for entry in want:
+		var before := _emitted.size()
+		controller.open_picker(String(entry[1]))
+		await _settle()
+		await _open_picker_sections(controller.sheet())
+		for row in controller.sheet().find_children("*", "Button", true, false):
+			if row.get_meta(HudLeaderVocab.ROW_META, HudLeaderVocab.NO_LEADER) == int(entry[2]):
+				(row as Button).pressed.emit()
+		await _settle()
+		for button in controller.sheet().find_children("*", "Button", true, false):
+			if button.has_meta(HudLeaderVocab.APPLY_META) and not button.is_queued_for_deletion():
+				(button as Button).pressed.emit()
+				break
+		await _settle()
+		var line := String(_emitted.back()["line"]) if _emitted.size() > before else ""
+		if line != String(entry[0]):
+			_fail("assign_leader: sent `%s`, wanted `%s`" % [line, entry[0]])
+		controller.close_sheet()
+	if not MAIN_SCRIPT.format_leader_command({HudLeaderVocab.CMD_FACTION: FACTION,
+			HudLeaderVocab.CMD_LEADER: LEADER_FREE}).is_empty():
+		_fail("assign_leader: a line was built with no post")
+	# The army forms (#956): a unit post, the pool, and the headquarters verb's three targets.
+	var unit_post := {HudLeaderVocab.CMD_FACTION: FACTION, HudLeaderVocab.CMD_LEADER: LEADER_FREE,
+		HudLeaderVocab.CMD_UNIT: LEADER_UNIT_ID}
+	var filled := unit_post.duplicate()
+	filled[HudLeaderVocab.CMD_FILL] = LEADER_STAND_IN
+	for entry in [["assign_leader %d %d unit=%d" % [FACTION, LEADER_FREE, LEADER_UNIT_ID], unit_post],
+			["assign_leader %d %d unit=%d fill=%d" % [FACTION, LEADER_FREE, LEADER_UNIT_ID, LEADER_STAND_IN], filled],
+			["assign_leader %d %d pool" % [FACTION, LEADER_FREE], LeaderRules.pool_command(FACTION, LEADER_FREE)]]:
+		var line := String(MAIN_SCRIPT.format_leader_command(entry[1]).get("line", ""))
+		if line != String(entry[0]):
+			_fail("assign_leader: sent `%s`, wanted `%s`" % [line, entry[0]])
+	var head := {HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_HEADQUARTERS, "faction": FACTION,
+		HudArmyVocab.PAYLOAD_UNIT: LEADER_UNIT_ID}
+	for entry in [["unit_headquarters %d %d at=4,9", {HudArmyVocab.PAYLOAD_X: 4, HudArmyVocab.PAYLOAD_Y: 9}],
+			["unit_headquarters %d %d band=0", {HudArmyVocab.PAYLOAD_BAND: 0}],
+			["unit_headquarters %d %d with=12", {HudArmyVocab.PAYLOAD_WITH: 12}]]:
+		var payload := head.duplicate()
+		payload.merge(entry[1], true)
+		var want_line := String(entry[0]) % [FACTION, LEADER_UNIT_ID]
+		var sent := String(MAIN_SCRIPT.format_unit_order(payload).get("line", ""))
+		if sent != want_line:
+			_fail("unit_headquarters: sent `%s`, wanted `%s`" % [sent, want_line])
+	if not MAIN_SCRIPT.format_unit_order(head).is_empty():
+		_fail("unit_headquarters: a line was built with nowhere to go")
 
 ## Stand the overlay up on `band`'s bench and hand back its place view, whose signals the verbs leave by.
 func _open_bench_place(band: Dictionary) -> ProductionPlaceView:
@@ -720,6 +808,21 @@ func _drive_tribe_scout() -> void:
 ## The range the tribe-scout drive sends, in tiles past the local range.
 const TRIBE_SCOUT_RANGE := 4
 
+## **`tribe_rename <faction> <band> <bare name>`** - the header pencil on a tribe or city page, addressed by the
+## first member band. Driven through the panel controller's own emitter.
+func _drive_tribe_rename() -> void:
+	var panel: BandPanelController = _hud._bandpanel
+	var send := func(p: Dictionary) -> void:
+		_record("tribe_rename", p, MAIN_SCRIPT.format_tribe_command(p))
+	panel.tribe_command_requested.connect(send)
+	panel._emit_tribe_command({HudTribeVocab.ACTION_KEY: HudTribeVocab.COMMAND_RENAME,
+		HudTribeVocab.RENAME_KEY: TRIBE_RENAME_TO}, [{"faction": HudConst.PLAYER_FACTION_ID, "band_id": BAND_ID,
+		"entity": 1}])
+	panel.tribe_command_requested.disconnect(send)
+
+## The name the rename drive sends: two words, so the line carries the rest of itself as the name.
+const TRIBE_RENAME_TO := "Old Velmar"
+
 func _drive_band_order() -> void:
 	var controller := BandOrdersController.new(_hud._band_labor)
 	var seen: Array = []
@@ -1106,6 +1209,8 @@ func _connect_recorders() -> void:
 		_record("unqueue", p, MAIN_SCRIPT.format_unqueue(p)))
 	_hud.cancel_order_requested.connect(func(band: Dictionary, scope: String) -> void:
 		_record("cancel_order", band, MAIN_SCRIPT.format_cancel_order(band, scope)))
+	_hud.leader_command_requested.connect(func(p: Dictionary) -> void:
+		_record("assign_leader", p, MAIN_SCRIPT.format_leader_command(p)))
 	_hud.abandon_requested.connect(func(p: Dictionary) -> void:
 		_record("abandon", p, MAIN_SCRIPT.format_abandon(p)))
 	_hud.set_starting_loadout_requested.connect(func(p: Dictionary) -> void:
@@ -1399,6 +1504,12 @@ func _record(kind: String, payload: Dictionary, formatted: Dictionary,
 	entry.merge(expectation, true)
 	_emitted.append(entry)
 
+## `_drive_assign_leader`'s tribe and leaders.
+const LEADER_UNIT_ID := 7
+const LEADER_TRIBE_ID := 7
+const LEADER_STAND_IN := 41
+const LEADER_FREE := 42
+
 ## **EVERY `Main.format_*` RESULT CARRIES BOTH KEYS.** `Main._send_formatted_command` indexes `formatted["line"]` AND
 ## `formatted["message"]`, so a builder that returned only a line was a script error at the send and NOTHING left the client
 ## (the logistics verbs shipped that way, #1075). A non-empty result with either key missing or empty fails here.
@@ -1649,6 +1760,10 @@ const EXPECTED_KINDS := {
 	"band_goal": 1,
 	# The war party at a band, then at a sighted army (`unit=`).
 	"war_party": 2,
+	# A band post, a tribe post, and a tribe post with the band post left behind filled. See `_drive_assign_leader`.
+	"assign_leader": 3,
+	# The header pencil on a tribe or city page.
+	"tribe_rename": 1,
 }
 
 func _assert_every_command_emitted() -> void:

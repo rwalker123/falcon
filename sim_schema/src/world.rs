@@ -32,6 +32,7 @@ use crate::state::knowledge::{
     GreatDiscoveryTelemetryState, KnowledgeLedgerEntryState, KnowledgeMetricsState,
     KnowledgeTimelineEventState,
 };
+use crate::state::leaders::{LeaderState, LeaderStatisticDef};
 use crate::state::map::{
     ClimateBandsState, ElevationOverlayState, FloatRasterState, ScalarRasterState,
     StartMarkerState, TemperatureSurvivabilityState, TerrainOverlayState, TerrainSample, TileState,
@@ -366,6 +367,12 @@ pub struct WorldSnapshot {
     /// `ArmySection`.
     #[serde(default)]
     pub army: Vec<UnitState>,
+    /// **The viewer's people's leaders**, id order. Rides `LeaderSection`.
+    #[serde(default)]
+    pub leaders: Vec<LeaderState>,
+    /// The configured leader statistics, by id. Rides `LeaderSection`.
+    #[serde(default)]
+    pub leader_statistics: Vec<LeaderStatisticDef>,
     /// **The armies of other peoples the viewer's people has sighted** (`docs/plan_battles.md`,
     /// "Armies that meet on the way"), in unit-id order. Viewer-scoped. Rides `ArmySection`.
     #[serde(default)]
@@ -594,6 +601,10 @@ pub struct WorldDelta {
     /// `None` = unchanged this frame, on `connections`' own rules.
     #[serde(default)]
     pub army: Option<Vec<UnitState>>,
+    #[serde(default)]
+    pub leaders: Option<Vec<LeaderState>>,
+    #[serde(default)]
+    pub leader_statistics: Option<Vec<LeaderStatisticDef>>,
     /// `None` = unchanged this frame, on `connections`' own rules.
     #[serde(default)]
     pub sighted_armies: Option<Vec<SightedArmyState>>,

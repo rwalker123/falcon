@@ -36,6 +36,8 @@ pub fn any_unit_away(view: &SeatView) -> bool {
 
 /// `SightedArmyState::kind` of a recon party: seen, but not an army.
 pub const KIND_SCOUTS: &str = "scouts";
+/// The sighted kind of an enemy headquarters: its count is its people, and it threatens no camp.
+pub const KIND_HEADQUARTERS: &str = "headquarters";
 
 /// Whether a sendable unit is away on a march against `band` (`UnitState.target_band`): a unit
 /// away chasing an army (`target_unit`) or against another band is not on this attack.

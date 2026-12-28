@@ -6,8 +6,9 @@
 
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
+use core_sim::army::headquarters::{apply_unit_headquarters, HeadquartersGoal, HeadquartersOrder};
 use core_sim::army::march::{apply_unit_attack, apply_unit_march, apply_war_party, find_party};
-use core_sim::army::sighting::{advance_sightings, SightedArmies};
+use core_sim::army::sighting::{advance_sightings, hq_key, SightedArmies};
 use core_sim::army::{sync_order_of_battle_world, MarchPhase, MarchTarget, OrderOfBattle, UnitId};
 use core_sim::battle::muster::pack_group;
 use core_sim::battle::orders::apply_unit_battle_order;
@@ -3448,7 +3449,20 @@ fn a_launched_squads_wounded_left_home_are_not_dealt_to_the_squad_still_there() 
         .expect("A resized");
     core_sim::army::orders::apply_unit_resize(&mut rig.app.world, PLAYER, b.0, SQUAD_B)
         .expect("B resized");
-    common::army_rig::set_soldiers(&mut rig.app.world, rig.home, SQUAD_A + SQUAD_B);
+    // The levy stands both Squads and the guard's headquarters in full.
+    let home = rig.app.world.resource::<OrderOfBattle>().units[&a]
+        .band
+        .expect("A's home band");
+    let headquarters = rig
+        .app
+        .world
+        .resource::<OrderOfBattle>()
+        .headquarters_want_at(home);
+    common::army_rig::set_soldiers(
+        &mut rig.app.world,
+        rig.home,
+        SQUAD_A + SQUAD_B + headquarters,
+    );
     sight(&mut rig.app);
     rig.app
         .world
@@ -3582,4 +3596,193 @@ fn a_launch_takes_the_fit_soldiers_and_the_wounded_stay_home_and_heal() {
         .find(|a| a.target == LaborTarget::Warrior)
         .and_then(|a| a.max_workers);
     assert_eq!(want, Some(DRAFTED), "the levy row asks for the whole Squad");
+}
+
+// ---- Headquarters as a target -------------------------------------------------------------------
+
+/// Turns a chaser set down a few hexes from its quarry has to reach it.
+const CLOSING_TURNS: u32 = 5;
+/// Hexes past the rival camp a headquarters stands before it is ordered back.
+const HQ_OUT: u32 = 2;
+
+/// The rig with the rival's guard grown a size: a headquarters over its 1st Squad. The headquarters'
+/// unit is `theirs`; the Squad is returned.
+fn rival_headquarters() -> (Rig, UnitId) {
+    let mut rig = rig();
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .learned
+        .insert(RIVAL, 1);
+    sync_order_of_battle_world(&mut rig.app.world);
+    let squad = rig
+        .app
+        .world
+        .resource::<OrderOfBattle>()
+        .soldier_units_under(rig.theirs)[0];
+    (rig, squad)
+}
+
+/// Set the rival's headquarters down at `at`, to stay there.
+fn stand_headquarters(rig: &mut Rig, at: UVec2) {
+    let mut oob = rig.app.world.resource_mut::<OrderOfBattle>();
+    let held = oob
+        .units
+        .get_mut(&rig.theirs)
+        .and_then(|unit| unit.headquarters.as_mut())
+        .expect("the rival's headquarters");
+    held.tile = at;
+    held.goal = HeadquartersGoal::Hex(at);
+}
+
+fn overruns(app: &App) -> usize {
+    app.world
+        .resource::<CommandEventLog>()
+        .iter()
+        .filter(|entry| entry.kind == CommandEventKind::HeadquartersOverrun)
+        .count()
+}
+
+/// The player's unit sent with `unit_attack` at the rival headquarters it sights, then set down a
+/// few hexes short of where the headquarters stands.
+fn attack_the_headquarters(rig: &mut Rig) -> UVec2 {
+    let camp = position_of(&rig.app, rig.home);
+    let at = east_of(&rig.app, camp, FAR_TILES);
+    apply_unit_march(
+        &mut rig.app.world,
+        PLAYER,
+        rig.mine.0,
+        rig.rival_id.0,
+        None,
+        None,
+    )
+    .expect("the player unit marches");
+    begin_march(&mut rig.app, rig.mine);
+    let party = find_party(&mut rig.app.world, rig.mine).expect("a party");
+    let beside = east_of(&rig.app, at, 1);
+    put(&mut rig.app, party, beside);
+    stand_headquarters(rig, at);
+    sight(&mut rig.app);
+    attack(&mut rig.app, rig.mine, hq_key(rig.theirs)).expect("the headquarters is sighted");
+    begin_march(&mut rig.app, rig.mine);
+    let short = east_of(&rig.app, at, CLOSING_TURNS - 2);
+    put(&mut rig.app, party, short);
+    at
+}
+
+#[test]
+fn a_unit_sent_at_a_guarded_headquarters_fights_the_guard() {
+    let (mut rig, squad) = rival_headquarters();
+    apply_unit_march(
+        &mut rig.app.world,
+        RIVAL,
+        squad.0,
+        rig.home_id.0,
+        None,
+        None,
+    )
+    .expect("the guard Squad goes out");
+    let at = attack_the_headquarters(&mut rig);
+    // The guard stands still on the headquarters' hex, holding a camp it took there.
+    let guard_party = find_party(&mut rig.app.world, squad).expect("the guard's party");
+    put(&mut rig.app, guard_party, at);
+    let since_turn = rig.app.world.resource::<SimulationTick>().0;
+    hold_party(
+        &mut rig.app,
+        squad,
+        guard_party,
+        MarchPhase::AwaitingVictory { since_turn },
+    );
+
+    let mut fought = None;
+    for _ in 0..CLOSING_TURNS {
+        run_turn(&mut rig.app);
+        fought = field_battle(&rig.app);
+        if fought.is_some() {
+            break;
+        }
+        assert_eq!(overruns(&rig.app), 0, "guarded");
+    }
+    let battle = fought.expect("a field battle with the guard");
+    for unit in [rig.mine, squad] {
+        assert!(battle.groups.iter().any(|g| g.unit == Some(unit)));
+    }
+}
+
+#[test]
+fn a_unit_sent_at_an_unguarded_headquarters_overruns_it() {
+    let (mut rig, _) = rival_headquarters();
+    attack_the_headquarters(&mut rig);
+    for _ in 0..CLOSING_TURNS {
+        run_turn(&mut rig.app);
+        if overruns(&rig.app) > 0 {
+            break;
+        }
+    }
+    assert!(overruns(&rig.app) > 0, "the headquarters is overrun");
+    assert!(field_battle(&rig.app).is_none(), "nothing guarded it");
+}
+
+/// The player's unit chasing the rival headquarters beyond the rival camp, which is then ordered
+/// back into that camp. `from_a_march` sends the chaser off a march on the camp; else it is sent
+/// from home. Returns the rig once the headquarters has had time to walk in.
+fn chase_back_to_camp(from_a_march: bool) -> Rig {
+    let (mut rig, _) = rival_headquarters();
+    let camp = position_of(&rig.app, rig.home);
+    let rival_at = east_of(&rig.app, camp, CAMP_TILES);
+    put(&mut rig.app, rig.rival, rival_at);
+    let beside = east_of(&rig.app, camp, 1);
+    if from_a_march {
+        apply_unit_march(
+            &mut rig.app.world,
+            PLAYER,
+            rig.mine.0,
+            rig.rival_id.0,
+            None,
+            None,
+        )
+        .expect("the player unit marches at the rival camp");
+        begin_march(&mut rig.app, rig.mine);
+    }
+    stand_headquarters(&mut rig, beside);
+    sight(&mut rig.app);
+    attack(&mut rig.app, rig.mine, hq_key(rig.theirs)).expect("the headquarters is sighted");
+    begin_march(&mut rig.app, rig.mine);
+    let out = east_of(&rig.app, rival_at, HQ_OUT);
+    stand_headquarters(&mut rig, out);
+    let party = find_party(&mut rig.app.world, rig.mine).expect("a party");
+    let behind = east_of(&rig.app, out, CLOSING_TURNS);
+    put(&mut rig.app, party, behind);
+    apply_unit_headquarters(
+        &mut rig.app.world,
+        RIVAL,
+        rig.theirs.0,
+        HeadquartersOrder::Band(rig.rival_id),
+    )
+    .expect("ordered back to its camp");
+    for _ in 0..=HQ_OUT {
+        run_turn(&mut rig.app);
+    }
+    let held = rig.app.world.resource::<OrderOfBattle>().units[&rig.theirs]
+        .headquarters
+        .expect("the headquarters");
+    assert_eq!(held.tile, rival_at, "it walked back in");
+    assert_eq!(overruns(&rig.app), 0);
+    rig
+}
+
+#[test]
+fn a_chaser_of_a_headquarters_back_in_its_camp_goes_home() {
+    let rig = chase_back_to_camp(false);
+    let march = march_of(&rig.app, rig.mine).expect("still away");
+    assert_eq!(march.phase, MarchPhase::Returning);
+}
+
+#[test]
+fn a_chaser_turned_aside_at_a_headquarters_resumes_its_camp_when_that_goes_in() {
+    let rig = chase_back_to_camp(true);
+    let march = march_of(&rig.app, rig.mine).expect("still away");
+    assert_eq!(march.target, MarchTarget::Band(rig.rival_id));
+    assert!(march.resume.is_none());
+    assert_ne!(march.phase, MarchPhase::Returning);
 }

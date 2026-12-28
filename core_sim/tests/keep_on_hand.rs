@@ -13,7 +13,7 @@ use core_sim::keep_on_hand::{claim_order, release_order};
 use core_sim::shipped;
 use core_sim::work_party::HomewardWalk;
 use core_sim::{
-    build_test_app, scalar_from_f32, BandLeader, BandLeadership, BandOrder, CommandEventLog,
+    build_test_app, scalar_from_f32, BandLeadership, BandOrder, CommandEventLog,
     ExtractionConfigHandle, LaborAllocation, LaborConfigHandle, LaborTarget, LadderConfigHandle,
     LeaderKind, MaterialsConfigHandle, OrderOwner, PopulationCohort, ResidentBand,
     SimulationConfig, SourcePriority, Tile, TileRegistry,
@@ -71,14 +71,7 @@ fn leaderless_world() -> (App, Entity, UVec2) {
 }
 
 fn give_a_leader(app: &mut App, band: Entity) {
-    app.world.entity_mut(band).insert(BandLeadership {
-        leader: Some(BandLeader {
-            name: "Ash".to_string(),
-            kind: LeaderKind::Chief,
-            since_turn: 0,
-        }),
-        ..Default::default()
-    });
+    core_sim::give_band_leader(&mut app.world, band, Some("Ash"), LeaderKind::Chief, 0);
 }
 
 fn reground(app: &mut App, at: UVec2, terrain: TerrainType) {

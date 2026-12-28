@@ -32,7 +32,7 @@ hold · reconnect · resync, the seated `ask`, plus the unseated world-builder c
 link-backed and unasked answerers), `view.rs` (`SeatView`,
 `SeatMemory`, `Perception`), `geometry.rs` (the odd-r hex distance, restated), `profile.rs`
 (`AiProfile`, `Difficulty`, the file), `orchestrator/` (`Plan`, `RulesOrchestrator`, `triggers`), `specialists/`
-(the trait, `Food`, `Land`, `Dealings`, `Craft`, `War`, `targeting`, `Scripted`), `arbiter.rs` (the six steps), `brain.rs` (`Brain`,
+(the trait, `Food`, `Land`, `Dealings`, `Leaders`, `Craft`, `Supply`, `Stores`, `War`, `targeting`, `Scripted`), `arbiter.rs` (the six steps), `brain.rs` (`Brain`,
 `PassBrain`, and the `Composite` the scripted and utility brains are configurations of),
 `board.rs` (the demand board), `orders.rs` (the release of a chief-run row before a hand command), `instruments/` (`scoreboard.rs`, `decisions.rs`,
 `observations.rs`, the `Instruments` writer trio), `bench/` (`mod.rs` the harness,
@@ -155,7 +155,7 @@ was handed, not what it did.
 |---|---|---|---|
 | `PassBrain` | — | — | emits nothing (a unit struct, not a composite) |
 | `ScriptedBrain` | none (`Plan::pass_through`) | `Scripted` | `Arbiter::PassThrough` — every proposal accepted in order, raw = final |
-| `UtilityBrain` | `RulesOrchestrator` | `Food`, `Land` (minus `--disable`), `Dealings`, `Craft`, `War` (always) | `Arbiter::Weighing` — the six steps |
+| `UtilityBrain` | `RulesOrchestrator` | `Food`, `Land` (minus `--disable`), `Dealings`, `Leaders`, `Craft`, `Supply`, `Stores`, `War` (always) | `Arbiter::Weighing` — the six steps |
 
 **`observe`, then `decide`.** `Brain::observe` folds the frame in ahead of the observation
 record: `memory.observe` (sightings, arrivals, what every worked row realized) and **the land
@@ -424,10 +424,12 @@ seed's hunger deaths went 7 to 15). Between two bands bound for one tile the low
 Two of the seat's bands opening one source in the same turn collide at the arbiter (`Cost::sources`,
 a `conflict`): the frame shows neither row yet, and the sim refuses the second.
 
-**A proposal answer is sent after the turn's other commands** (`brain::answers_last`):
-`approve_proposal` / `defer_proposal` restaff the band, and the chief's managing pass in that restaff
-can retire one of his rows, so a release or `stop_labor` sent after it on that row was refused
-(bench seed 54, t43: "Band 2 has no food row there for the chief to hand over").
+**A proposal answer and a band order's `set` are sent after the turn's other commands**
+(`brain::restaffs_last`): `approve_proposal` / `defer_proposal` / `band_order … set` restaff the band,
+and the chief's managing pass in that restaff can retire one of his rows or take a free source, so a
+release or `stop_labor` sent after it on that row was refused (bench seed 54, t43: "Band 2 has no food
+row there for the chief to hand over"), and so was another band's assign onto that source (bench seed
+50, t47: "Otterbank already works (58, 7)").
 
 **A far hunt row whose every pack is lost is the row to empty first** (`Food::packs_all_lost`, in
 `row_to_empty` beside *no useful crew* and *dead row*): the herd stands past `work_range` and the
@@ -1234,6 +1236,8 @@ profile's default: `conquer` when `modifiers.expansionist`, else `raid`); **a ma
 - **Scouts do not draw a march off.** A unit away with a `target_band` and not `returning` is never bid at a
   `kind == "scouts"` row (`best_army`): scouts step back from an army at its own pace, so a chase would only lead it off
   its road. A unit at home or on its way home may still be sent at them, and real armies are weighed as before.
+- **A headquarters is left alone.** A `kind == "headquarters"` row is never bid at: its size is its own people, not
+  the guard on it.
 - **Several camps muster.** The attack bid takes every other home unit that would pick the same army, so a
   war can start from two camps at once. When the group stands in two or more different camps each
   `unit_attack` carries `muster=` the tile of the camp nearest the army (`muster_tile`; ties to the lowest
@@ -1270,6 +1274,17 @@ short leaderless band. `supply:level:<to_band>` is the levelling that replaced t
 = component food x band people / component people; receivers by largest per-head deficit, givers only
 leaderless bands directly linked to the receiver (nearest link, then lowest id), `floor(min(excess, deficit))`
 units of food per `supply_move`, skipped under `supply.level_min_units`. One proposal per receiver carries its moves.
+
+### `Stores` (`specialists/stores.rs`)
+
+Always-on duty, every proposal `standing` with an empty `Cost`, intent `stores:last:<band>`. A chief opens
+a stone and a wood order when he takes his post, at Normal, and the deal funds a store ahead of a build
+(`work-party.md` -> "A store is crewed for what it draws"): on bench seed 54 a new chief took both
+builders off a patch 64% tended to dig, and it was never finished. Each material order of an own band that
+is `chiefOwned` and above Low is sent `band_order <f> <b> <kind> set <its target> low`, so a store is dug
+with the hands food and builds leave. Food and fodder orders, and an order the chief does not run, are
+never touched. Sent only while the frame shows the order above Low, so once per order. A build waiting on
+stone or wood cannot progress, takes no hands, and leaves them to the store.
 
 ### `Craft` (`specialists/craft.rs`)
 
@@ -1373,6 +1388,31 @@ the food floor (under, at), the carry and holdings bounds, the empty return, the
 accept/refuse threshold at ±goodwill, the cannot-cover refusal, the counter's reversed legs, and that
 only dealings addressed to the people are answered. The whole path over real sockets is
 `core_sim/tests/ai_dealings_scenario.rs` ("The scenario…" below).
+
+### `Leaders` (`specialists/leaders.rs`)
+
+**A tribe led by a stand-in is given a leader at once**, with `assign_leader <f> <leader_id>
+tribe=<id>`. The choice is the best organiser (`best_organiser`: the most Civic experience,
+then in all, then the lowest id, so a Military Leader is left for the army) of the people's
+pool and the band leaders of THAT tribe's member bands (`snapshot.leaders`, own people only; a band's
+tribe is its `tribe_id`). A band the choice leaves is named `fill=` the best organiser left in the
+pool, the sim's own rule for a vacated band post; with an empty pool `fill` is omitted and the sim
+raises one. Tribes are ordered in id order, and a pool leader one order takes is not offered to the
+next. A settled tribe and the band posts get no order, although a leader's Civic experience widens
+the reach of the post they hold ("A leader's reach", `leadership.md`): those posts are never empty, and
+the AI does not move sitting leaders to gain from it.
+
+**Then its empty unit posts are filled** (`unit_posts`): each own unit with no leader that stands at
+home takes a pool leader with `assign_leader <f> <leader_id> unit=<id>`, highest unit first. A unit
+with a headquarters takes the one with the most `army.units`, then `army.rangeHexes`; a soldier unit
+the one with the largest `army.help + attacking + defending + hold`; then military experience, total
+experience, lowest id. A unit in the field is left alone and `unit_headquarters` is never sent. The
+`War` specialist, asking the levy for soldiers, takes a Squad that puts no headquarters past
+`hq_units_limit` while another has room (`overloads_headquarters`); it never sends `unit_new`.
+
+It is a duty like `Dealings`: a `standing` proposal (`leaders:assign:<tribe>`, `leaders:unit:<unit>`,
+`Cost::default()`),
+always on and not in `DISABLEABLE_SPECIALISTS`. Unit-tested beside the rule.
 
 ### The land reading (`ground.rs`)
 
@@ -1962,6 +2002,13 @@ against the build before: food stock 45.6 → 50.2 (41 better, 19 worse; mean +4
 +0.9 to +8.4), working 22.9 → 23.2 (25 better, 24 worse), hunger deaths 2 → 1 in total. Taking
 only the demanded materials instead (no pre-fill) was measured and is worse on all eight seeds:
 the bench then never starts the basket order the forage crews rely on.
+
+**Leaders earned by fighting, and `Stores` (#956), moved it again.** Militia battles bank Military points,
+so a small band's first chief comes sooner (seed 18 t31, seed 54 t49) and lists stone and wood; with those
+points at 0 both seeds match the build before exactly. On the eight bench seeds alive went 372 to 371 and
+food 445.4 to 451.4. On the 40-seed paired sweep (seeds 1-40) against the build before: 25 identical, 4
+better and 3 worse in people alive, alive 1922 to 1918, food stock 1995.5 to 1992.6, hunger deaths 26 to 28
+(seed 9 7 to 3, seed 31 0 to 6). Without `Stores` the same sweep reads 1916, 1976.9 and 29.
 
 ⛔ **The start kinds above are what the seeds read NOW, not what they were chosen for.** The
 eight were picked to span `stay` / `split_local` / `split_far` / `short`; the sim changes since

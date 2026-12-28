@@ -14,7 +14,7 @@
 use std::path::{Path, PathBuf};
 
 use rand::rngs::StdRng;
-use sim_runtime::CommandPayload;
+use sim_runtime::{BandOrderAction, CommandPayload};
 use tracing::{info, warn};
 
 use sim_runtime::{render_command_line, StartingKitAllocation, StartingMaterialAllocation};
@@ -39,6 +39,7 @@ use crate::specialists::craft::Craft;
 use crate::specialists::dealings::Dealings;
 use crate::specialists::food::Food;
 use crate::specialists::land::Land;
+use crate::specialists::leaders::Leaders;
 use crate::specialists::scripted::{ScriptError, Scripted};
 use crate::specialists::war::War;
 use crate::specialists::SearchEnd;
@@ -435,7 +436,7 @@ impl Brain for Composite {
             .collect();
         self.memory.remember_runways(view, self.faction);
         // A row the chief works is crewed by hand only after the seat releases it (`orders.rs`).
-        answers_last(release_chief_rows(view, self.faction, commands))
+        restaffs_last(release_chief_rows(view, self.faction, commands))
     }
 
     fn lens(&self) -> BrainLens<'_> {
@@ -471,19 +472,25 @@ impl Brain for Composite {
     }
 }
 
-/// **The answers to a chief's proposals go after the turn's other commands**, order kept within
-/// each half. Approving or deferring restaffs the band, and the chief's managing pass in that
-/// restaff may retire a row of his: a release or stop the seat sent after it for that row was then
-/// refused ("Band 2 has no food row there", bench seed 54, t43). Every other command is about the
-/// frame the seat read, so it goes first.
-fn answers_last(commands: Vec<CommandPayload>) -> Vec<CommandPayload> {
-    let (answers, rest): (Vec<_>, Vec<_>) = commands.into_iter().partition(|command| {
+/// **The answers to a chief's proposals and the ranks of his orders go after the turn's other
+/// commands**, order kept within each half. Both restaff the band, and the chief's managing pass in
+/// that restaff may retire a row of his or take a free source: a release or stop the seat sent after
+/// it for that row was then refused ("Band 2 has no food row there", bench seed 54, t43), and so was
+/// another band's assign onto the source ("Otterbank already works (58, 7)", bench seed 50, t47).
+/// Every other command is about the frame the seat read, so it goes first.
+fn restaffs_last(commands: Vec<CommandPayload>) -> Vec<CommandPayload> {
+    let (restaffs, rest): (Vec<_>, Vec<_>) = commands.into_iter().partition(|command| {
         matches!(
             command,
-            CommandPayload::ApproveProposal { .. } | CommandPayload::DeferProposal { .. }
+            CommandPayload::ApproveProposal { .. }
+                | CommandPayload::DeferProposal { .. }
+                | CommandPayload::BandOrder {
+                    action: BandOrderAction::Set { .. },
+                    ..
+                }
         )
     });
-    rest.into_iter().chain(answers).collect()
+    rest.into_iter().chain(restaffs).collect()
 }
 
 /// The fixture: one `Scripted` specialist through a pass-through arbiter.
@@ -603,6 +610,8 @@ impl UtilityBrain {
         }
         // A duty, always on: the seat answers every dealing addressed to its people.
         specialists.push(Box::new(Dealings::new(faction, profile.dealings)));
+        // A duty, always on: a tribe under an acting leader is given one.
+        specialists.push(Box::new(Leaders::new(faction)));
         // A duty, always on: each band's bench auto-craft follows its food.
         specialists.push(Box::new(Craft::new(
             faction,
@@ -614,6 +623,8 @@ impl UtilityBrain {
             faction,
             profile.supply,
         )));
+        // A duty, always on: a chief's stone and wood come after food and builds.
+        specialists.push(Box::new(crate::specialists::stores::Stores::new(faction)));
         // The war: always on, gated by `will_raid` at the arbiter and started only by the plan's
         // war goals.
         specialists.push(Box::new(War::new(
@@ -683,10 +694,11 @@ mod tests {
 
     const A_TICK: u64 = 12;
 
-    /// **A proposal answer goes after the turn's other commands**, each half in its own order, so a
-    /// release or stop on a row is not sent after the restaff the answer runs.
+    /// **A proposal answer and an order's rank go after the turn's other commands**, each half in its
+    /// own order, so no command on a row is sent after the restaff they run. A chief's row release is
+    /// not one of them: it stays in front of the hand command it is for.
     #[test]
-    fn proposal_answers_are_sent_after_every_other_command() {
+    fn commands_that_restaff_a_chief_are_sent_after_every_other_command() {
         let approve = CommandPayload::ApproveProposal {
             faction_id: 1,
             band_id: 2,
@@ -702,8 +714,27 @@ mod tests {
             target_x: 3,
             target_y: 4,
         };
-        let sent = answers_last(vec![approve.clone(), walk(2), defer.clone(), walk(4)]);
-        assert_eq!(sent, vec![walk(2), walk(4), approve, defer]);
+        let order = |action: BandOrderAction| CommandPayload::BandOrder {
+            faction_id: 1,
+            band_id: 2,
+            kind: "stone".to_string(),
+            action,
+            row: None,
+        };
+        let rank = order(BandOrderAction::Set {
+            target: 30,
+            priority: "low".to_string(),
+        });
+        let release = order(BandOrderAction::Release);
+        let sent = restaffs_last(vec![
+            approve.clone(),
+            rank.clone(),
+            release.clone(),
+            walk(2),
+            defer.clone(),
+            walk(4),
+        ]);
+        assert_eq!(sent, vec![release, walk(2), walk(4), approve, rank, defer]);
     }
 
     /// **The gate end to end**: the same frame (a ten-warrior militia, a weak rival band in
@@ -831,8 +862,10 @@ mod tests {
                 SPECIALIST_FOOD,
                 SPECIALIST_LAND,
                 SPECIALIST_DEALINGS,
+                crate::specialists::SPECIALIST_LEADERS,
                 crate::specialists::SPECIALIST_CRAFT,
                 crate::specialists::SPECIALIST_SUPPLY,
+                crate::specialists::SPECIALIST_STORES,
                 crate::specialists::war::SPECIALIST_WAR
             ]
         );
@@ -879,8 +912,10 @@ mod tests {
             vec![
                 SPECIALIST_FOOD,
                 SPECIALIST_DEALINGS,
+                crate::specialists::SPECIALIST_LEADERS,
                 crate::specialists::SPECIALIST_CRAFT,
                 crate::specialists::SPECIALIST_SUPPLY,
+                crate::specialists::SPECIALIST_STORES,
                 crate::specialists::war::SPECIALIST_WAR
             ],
             "the dealings duty is never ablated"

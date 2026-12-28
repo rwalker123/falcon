@@ -10,7 +10,7 @@ extends RefCounted
 ## `city_failing_turns`, `city_short_of`, `ward_focus`, `city_join_*`). Commands are asserted through the real
 ## emitters and `Main.format_tribe_command` / `format_chief_proposal`.
 
-const EXPECTED_CHECKPOINTS := 37
+const EXPECTED_CHECKPOINTS := 40
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const NodeQuery := preload("res://tools/ui_preview/node_query.gd")
@@ -21,6 +21,7 @@ var h
 
 const CITY_ID := 3
 const CITY_NAME := "Reedwater"
+const CITY_TITLE := CITY_NAME + " City"
 const TRIBE_ID := 7
 const PINEWOLD := {"name": "Pinewold", "band_id": 11, "entity": 1101, "x": 10, "y": 36}
 const GREYFEN := {"name": "Greyfen", "band_id": 12, "entity": 1102, "x": 44, "y": 28}
@@ -30,6 +31,8 @@ const MAYOR := "Tamsin"
 const ALDERMAN := "Orrin"
 ## Pinewold is the seat (its leader is the Mayor); the other two wards are led by aldermen.
 const FOCUS_CRAFTS := 2
+const FOCUS_LEARNING := 3
+const FOCUS_BELIEF := 4
 const FACTION := 0
 const GRACE_TURNS := 20
 const FAILING_TURNS := 6
@@ -131,22 +134,18 @@ func run(harness) -> void:
 	var subjects := TribeRoster.subjects(roster)
 	h._assert_hud("three wards collapse to ONE city entry beside the lone band (%d subjects)" % subjects.size(),
 		subjects.size() == 2 and String(subjects[0][TribeRoster.SUBJECT_KIND]) == TribeRoster.SUBJECT_CITY
-			and String(subjects[0][TribeRoster.SUBJECT_NAME]) == CITY_NAME
+			and String(subjects[0][TribeRoster.SUBJECT_NAME]) == CITY_TITLE
 			and (subjects[0][TribeRoster.SUBJECT_MEMBERS] as Array).size() == 3
 			and String(subjects[1][TribeRoster.SUBJECT_KIND]) == TribeRoster.SUBJECT_BAND)
 	bandpanel.render_city(CITY_ID)
 	await h._settle()
-	h._assert_hud("the switcher walks [faction page, Reedwater, Ashfell] (%d)" % bandpanel._cycler_count(),
+	h._assert_hud("the switcher walks [faction page, Reedwater City, Ashfell] (%d)" % bandpanel._cycler_count(),
 		bandpanel._cycler_count() == EXPECTED_SWITCHER_COUNT and _count_text() == "2 / 3")
 	h._assert_hud("the city page's title is the city's name (%s)" % _panel()._name_label.text,
-		_panel()._name_label.text == CITY_NAME)
+		_panel()._name_label.text == CITY_TITLE)
 	var sub := _panel()._position_label.text
-	h._assert_hud("…and its sub line reads `City · 3 wards · Mayor Tamsin` (%s)" % sub,
-		sub == "City · 3 wards · Mayor Tamsin")
-	h._assert_hud("an assembly's sub line says the assembly speaks, and a city of one says `1 ward`",
-		HudFormat.city_subtitle({"city_mayor_name": MAYOR, "city_mayor_kind": 2}, 3)
-				== "City · 3 wards · City assembly — Tamsin speaks"
-			and HudFormat.city_subtitle({"city_mayor_name": ""}, 1) == "City · 1 ward")
+	h._assert_hud("…and its sub line reads `3 wards`, with no leader in it (%s)" % sub, sub == "3 wards")
+	h._assert_hud("a city of one says `1 ward`", HudFormat.city_subtitle(1) == "1 ward")
 	h._assert_hud("a ward's walk entry is the city's, not a tribe page",
 		not _panel()._breadcrumb_row.visible and _collect_meta(_panel(), HudTribeVocab.CITY_PAGE_META).size() == 1
 			and _collect_meta(_panel(), HudTribeVocab.TRIBE_PAGE_META).is_empty())
@@ -163,7 +162,16 @@ func run(harness) -> void:
 			and (pickers[1] as OptionButton).item_count == 5)
 	h._assert_hud("the city page's People legend counts wards, and no `tribe` word is on it",
 		wards_text.contains("3 wards") and not wards_text.contains("3 bands") and not wards_text.contains("tribe"))
-	var city_guard := _panel().find_child(HudTribeVocab.GUARD_BOX_NODE, true, false)
+	var labels: Array = []
+	for zone in panel._zone_order():
+		labels.append(panel._tab_label_text(zone))
+	h._assert_hud("the city page's tabs read City, Work, Military (%s)" % str(labels),
+		labels == [HudTribeVocab.CITY_ZONE_TAB, HudWorkVocab.ZONE_TAB_WORK, HudWorkVocab.ZONE_TAB_ARMY])
+	var own_zone := panel.block_host(BandCityPanel.ZONE_BAND, null)
+	h._assert_hud("…and its City zone holds no Guard and no Defence box",
+		own_zone != null and own_zone.find_child(HudTribeVocab.GUARD_BOX_NODE, true, false) == null
+			and _collect_meta(own_zone, HudTribeVocab.DEFENCE_BOX_META).is_empty())
+	var city_guard := panel.block_host(BandCityPanel.ZONE_ARMY, null).find_child(HudTribeVocab.GUARD_BOX_NODE, true, false)
 	var city_defence := _collect_meta(_panel(), HudTribeVocab.DEFENCE_BOX_META)
 	h._assert_hud("the city page has a Guard box in city words and one Defence box per ward, each named `<name> ward`",
 		city_guard != null and city_guard.tooltip_text == HudBattleVocab.GUARD_BOX_TIP_CITY
@@ -173,6 +181,43 @@ func run(harness) -> void:
 				HudTribeVocab.DEFENCE_NAME_META)).ends_with(" ward")
 			and _collect_meta(_panel(), HudTribeVocab.LEVY_PICKER_META).size() == 1)
 	await h._save("city_page")
+	for edge in [SIDE_LEFT, SIDE_BOTTOM]:
+		panel.set_dock(edge)
+		for zone in panel._zone_order():
+			panel.set_active_tab(zone)
+			bandpanel.rerender()
+			await h._settle()
+			await h._settle()
+			if edge == SIDE_LEFT:
+				await h._save("city_tab_%s_narrow" % String(zone))
+		if edge == SIDE_LEFT:
+			panel.set_active_tab(BandCityPanel.ZONE_BAND)
+	bandpanel.rerender()
+	await h._settle()
+	pickers = _collect_meta(_panel(), HudTribeVocab.WARD_FOCUS_PICKER_META)
+
+	# ---- a focus nobody carries out -------------------------------------------------------------------
+	h._assert_hud("a ward on None or Crafts carries no mark",
+		_collect_meta(_panel(), HudTribeVocab.WARD_FOCUS_NOBODY_META).is_empty())
+	var unmanned := _roster()
+	unmanned[0].merge({"ward_focus": FOCUS_LEARNING, "idle_workers": 0}, true)
+	unmanned[1].merge({"ward_focus": FOCUS_LEARNING, "idle_workers": 6}, true)
+	unmanned[2].merge({"ward_focus": FOCUS_BELIEF, "idle_workers": 0}, true)
+	h._hud.update_band_alerts(unmanned)
+	bandpanel.render_city(CITY_ID)
+	panel.set_active_tab(BandCityPanel.ZONE_WORK)
+	await h._settle()
+	var tips: Array = []
+	for mark in _collect_meta(_panel(), HudTribeVocab.WARD_FOCUS_NOBODY_META):
+		tips.append((mark as Control).tooltip_text)
+	h._assert_hud("Learning and Belief wear the mark with no idle workers, and Learning with 6 idle does not (%s)" % str(tips),
+		tips == [HudTribeVocab.WARD_FOCUS_NOBODY_TIPS[FOCUS_LEARNING], HudTribeVocab.WARD_FOCUS_NOBODY_TIPS[FOCUS_BELIEF]])
+	await h._save("city_focus_nobody")
+	h._hud.update_band_alerts(_roster())
+	bandpanel.render_city(CITY_ID)
+	panel.set_active_tab(BandCityPanel.ZONE_BAND)
+	await h._settle()
+	pickers = _collect_meta(_panel(), HudTribeVocab.WARD_FOCUS_PICKER_META)
 
 	# ---- the focus selector sends city_focus ----------------------------------------------------------
 	var lines: Array = []
@@ -206,17 +251,17 @@ func run(harness) -> void:
 	# ---- DRILL-IN -------------------------------------------------------------------------------------
 	h._hud.show_unit_selection(roster[1])
 	await h._settle()
-	h._assert_hud("a ward's panel is titled `Greyfen ward` under `‹ Reedwater › Greyfen ward` (%s | %s %s)"
-			% [_panel()._name_label.text, _panel()._breadcrumb_link.text, _panel()._breadcrumb_tail.text],
+	h._assert_hud("a ward's panel is titled `Greyfen ward` under `‹ Reedwater City` (%s | %s)"
+			% [_panel()._name_label.text, _panel()._breadcrumb_link.text],
 		_panel()._name_label.text == "Greyfen ward" and _panel()._breadcrumb_row.visible
-			and _panel()._breadcrumb_link.text == "‹ Reedwater" and _panel()._breadcrumb_tail.text == "› Greyfen ward")
+			and _panel()._breadcrumb_link.text == "‹ Reedwater City")
 	h._assert_hud("while drilled in the cycler counts the city's wards (%s)" % _count_text(), _count_text() == "2 / 3")
 	var leader_text := _leader_text()
 	h._assert_hud("the leader block names the ward's head an Alderman (%s)" % leader_text,
 		leader_text.contains("Alderman Orrin") and not leader_text.contains("Chief"))
 	var ward_text := _labels_text(_panel())
-	h._assert_hud("a ward says city, not tribe: `City: Reedwater · 3 wards` and `set by the city`",
-		ward_text.contains("City: Reedwater · 3 wards") and ward_text.contains("set by the city")
+	h._assert_hud("a ward says city, not tribe: `Reedwater City · 3 wards` and `set by the city`",
+		ward_text.contains("Reedwater City · 3 wards") and ward_text.contains("set by the city")
 			and not ward_text.contains("Tribe:") and not ward_text.contains("the tribe"))
 	await h._save("city_drilled_ward")
 	h._hud.show_unit_selection(roster[0])
@@ -233,25 +278,25 @@ func run(harness) -> void:
 	# The breadcrumb's first half returns to the city page.
 	_panel().breadcrumb_activated.emit()
 	await h._settle()
-	h._assert_hud("the breadcrumb returns to the city's page", _panel()._name_label.text == CITY_NAME
+	h._assert_hud("the breadcrumb returns to the city's page", _panel()._name_label.text == CITY_TITLE
 		and not _collect_meta(_panel(), HudTribeVocab.CITY_PAGE_META).is_empty())
 	h._hud.show_unit_selection(roster[3])
 	await h._settle()
 	h._assert_hud("the join clock shows on the unjoined band's own panel (%s)" % _labels_text(_panel()).substr(0, 0),
-		_labels_text(_panel()).contains("Can join Reedwater — joins in 4 turns unless it moves")
+		_labels_text(_panel()).contains("Can join Reedwater City — joins in 4 turns unless it moves")
 			and not _panel()._breadcrumb_row.visible)
 	await h._save("city_join_band_tab")
 
 	# ---- THE `Band:` PICKER ---------------------------------------------------------------------------
 	var closed := TribePicker.entries(roster, false)
 	var opened := TribePicker.entries(roster, true)
-	h._assert_hud("the picker lists `Reedwater city` and Ashfell when closed (%s)" % str(closed.map(func(e): return e["label"])),
-		closed.map(func(e): return e["label"]) == ["Reedwater city", "Ashfell"])
+	h._assert_hud("the picker lists `Reedwater City` and Ashfell when closed (%s)" % str(closed.map(func(e): return e["label"])),
+		closed.map(func(e): return e["label"]) == [CITY_TITLE, "Ashfell"])
 	h._assert_hud("…and the wards indented as `<name> ward` once the fold opens",
-		opened.map(func(e): return e["label"]) == ["Reedwater city", "Pinewold ward", "Greyfen ward",
+		opened.map(func(e): return e["label"]) == [CITY_TITLE, "Pinewold ward", "Greyfen ward",
 			"Saltmarch ward", "Ashfell"] and int(opened[1]["indent"]) == 1 and int(opened[0]["indent"]) == 0)
-	h._assert_hud("a picked city's face is `Reedwater city`, a picked ward's `Greyfen ward`",
-		TribePicker.face_of(roster, {}, TRIBE_ID) == "Reedwater city"
+	h._assert_hud("a picked city's face is `Reedwater City`, a picked ward's `Greyfen ward`",
+		TribePicker.face_of(roster, {}, TRIBE_ID) == CITY_TITLE
 			and TribePicker.face_of(roster, roster[1], HudTribeVocab.NO_TRIBE) == "Greyfen ward")
 	var row := TribePicker.build_row(roster, roster[1], HudTribeVocab.NO_TRIBE, true,
 		func(_entity: int) -> void: pass, func(_tribe: int) -> void: pass, func() -> void: pass)

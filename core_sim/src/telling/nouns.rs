@@ -155,10 +155,10 @@ pub const MAX_SPOKEN_BAND_COUNT: u32 = 500;
 
 /// How many passes over the leader-name pool are listed: the bare names, then `II` to `VIII`.
 ///
-/// A leader's name is picked by the band's `BandId`, which is numbered across the whole world
-/// (every faction's bands and every party). So this bounds world-wide band ids, not a count of
-/// leaders: ids below this many times the pool size (512 with 64 names) are listed. A name past
-/// that is shown but not spoken.
+/// A leader's name is picked by their `LeaderId`, which is numbered across the whole world (every
+/// people's leaders, the dead included). So this bounds the leaders a world has ever had: ids below
+/// this many times the pool size (512 with 64 names) are listed. A name past that is shown but not
+/// spoken.
 pub const SPOKEN_LEADER_NAME_PASSES: usize = 8;
 
 /// The content the static resolvers draw their words from.
@@ -350,7 +350,7 @@ fn species_noun(species: &str, fauna: &FaunaConfig) -> Noun {
     }
 }
 
-/// The name of the newest leader of `kind` among the faction's bands -- the one that emerged last,
+/// The name of the holder of the newest led band of `kind` -- the band whose first leader emerged last,
 /// ties broken by the lower band id so the answer does not depend on query order. Scoped by kind so
 /// a chief and a council emerging on the same turn each name their own leader.
 fn newest_leader_name(bands: &[BandView<'_>], kind: LeaderKind) -> Option<String> {
@@ -358,15 +358,9 @@ fn newest_leader_name(bands: &[BandView<'_>], kind: LeaderKind) -> Option<String
         .iter()
         .filter_map(|view| {
             view.leadership
-                .and_then(|l| l.leader.as_ref())
-                .filter(|leader| leader.kind == kind)
-                .map(|leader| {
-                    (
-                        leader.since_turn,
-                        std::cmp::Reverse(view.band),
-                        &leader.name,
-                    )
-                })
+                .and_then(|l| Some((l.first_leader_turn?, l.leader.as_ref()?)))
+                .filter(|(_, leader)| leader.kind == kind)
+                .map(|(first, leader)| (first, std::cmp::Reverse(view.band), &leader.name))
         })
         .max()
         .map(|(_, _, name)| name.clone())

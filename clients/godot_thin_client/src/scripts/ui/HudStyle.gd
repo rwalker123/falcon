@@ -205,6 +205,43 @@ const DOOR_SELECTED_WASH_OPACITY := 0.34
 static var DOOR_HOVER_WASH_HEX := "e9efe91a"
 static var DOOR_SELECTED_WASH_HEX := "4fe0cf57"
 
+# ---- the Band/City panel's header levels --------------------------------------------------------------------
+## What the panel is showing, each with its own header colour (`level_accent`). Band is the quietest; none is a
+## warning ink.
+const LEVEL_BAND := &"band"
+const LEVEL_WARD := &"ward"
+const LEVEL_TRIBE := &"tribe"
+const LEVEL_CITY := &"city"
+const LEVEL_PEOPLE := &"people"
+## The coloured strip along the header's top, and the wash behind its emblem and title. Band is the quietest: a
+## thinner strip and a fainter wash.
+const LEVEL_STRIP_WIDTH := 5
+const LEVEL_STRIP_WIDTH_BAND := 2
+const LEVEL_WASH_OPACITY := 0.26
+const LEVEL_WASH_OPACITY_BAND := 0.10
+## Added to the wash while the pointer is over a title that jumps to the map.
+const LEVEL_WASH_HOVER_LIFT := 0.12
+
+static func level_strip_width(level: StringName) -> int:
+	return LEVEL_STRIP_WIDTH_BAND if level == LEVEL_BAND else LEVEL_STRIP_WIDTH
+
+static func level_wash(level: StringName, hover: bool = false) -> Color:
+	var opacity := LEVEL_WASH_OPACITY_BAND if level == LEVEL_BAND else LEVEL_WASH_OPACITY
+	return Color(level_accent(level), opacity + (LEVEL_WASH_HOVER_LIFT if hover else 0.0))
+
+## Read at call time, so a palette swap reaches it.
+static func level_accent(level: StringName) -> Color:
+	match level:
+		LEVEL_WARD:
+			return VOICE_PIGMENT
+		LEVEL_TRIBE:
+			return HEALTHY
+		LEVEL_CITY:
+			return READY
+		LEVEL_PEOPLE:
+			return BELIEF
+	return INK_FAINT
+
 # ---- theme installation ----------------------------------------------------
 ## Install one theme's palette. Called by `HudPalette.apply()`, and NOTHING HERE REBUILDS LIVE UI: a
 ## Control reads these values when it is BUILT, so the palette has to be installed before the tree that

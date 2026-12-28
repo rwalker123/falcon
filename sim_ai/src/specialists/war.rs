@@ -32,7 +32,8 @@
 use sim_runtime::{CommandPayload, SightedArmyState, UnitOrderAction, UnitState};
 
 use super::targeting::{
-    estimated_size, is_sendable, Target, Targeting, KIND_SCOUTS, KIND_WAR_PARTY, STATUS_HOME,
+    estimated_size, is_sendable, Target, Targeting, KIND_HEADQUARTERS, KIND_SCOUTS, KIND_WAR_PARTY,
+    STATUS_HOME,
 };
 use super::{intent_key, Cost, Proposal, Proposals, Specialist, SpecialistId, INTENT_CLASS_RAID};
 use crate::geometry::Tile;
@@ -73,6 +74,28 @@ const DUTY_SCORE: f32 = 1.0;
 enum WarTarget {
     Band(u64),
     Army(u64),
+}
+
+/// **Whether giving soldiers to `squad` would put a headquarters past the units its leader handles.**
+/// A unit counts once it has soldiers or is asked for them; asking in one that already does adds
+/// nothing anywhere above it.
+fn overloads_headquarters(army: &[UnitState], squad: &UnitState) -> bool {
+    let occupied = |unit: &UnitState| unit.warriors > 0 || unit.soldiers_want > 0;
+    let mut child = squad;
+    while !occupied(child) {
+        let Some(parent) = army.iter().find(|unit| unit.id == child.parent) else {
+            break;
+        };
+        let under = army
+            .iter()
+            .filter(|unit| unit.parent == parent.id && occupied(unit))
+            .count();
+        if parent.hq_units_limit > 0 && under >= parent.hq_units_limit as usize {
+            return true;
+        }
+        child = parent;
+    }
+    false
 }
 
 pub struct War {
@@ -134,6 +157,8 @@ impl War {
             .iter()
             .filter(|enemy| enemy.in_sight && estimated_size(enemy) > 0)
             .filter(|enemy| scouts_too || enemy.kind != KIND_SCOUTS)
+            // A headquarters is left alone: its size is its own people, not the guard on it.
+            .filter(|enemy| enemy.kind != KIND_HEADQUARTERS)
             .filter(|enemy| estimated_size(enemy) as f32 * odds <= own as f32)
             .filter_map(|enemy| {
                 let distance = grid.distance(from, Tile::new(enemy.x, enemy.y));
@@ -539,7 +564,11 @@ impl War {
                 Some((squad, gain, distance, reason))
             })
             .max_by(|a, b| {
-                a.1.total_cmp(&b.1)
+                // A Squad that leaves every headquarters within what its leader handles comes first.
+                let room = |squad: &UnitState| !overloads_headquarters(&view.snapshot.army, squad);
+                room(a.0)
+                    .cmp(&room(b.0))
+                    .then(a.1.total_cmp(&b.1))
                     .then(b.2.cmp(&a.2))
                     .then(b.0.id.cmp(&a.0.id))
             })
@@ -895,6 +924,45 @@ mod tests {
     }
 
     #[test]
+    fn the_levy_is_asked_in_a_squad_whose_headquarters_has_room() {
+        let army_wanted = wanted(20);
+        let plan = attack_band(RIVAL_BAND, army_wanted);
+        let squad = |id: u64, parent: u64, want: u32| UnitState {
+            parent,
+            soldiers_want: want,
+            ..unit(id, KIND_SQUAD, 0, STATUS_HOME)
+        };
+        let headquarters = |id: u64, limit: u32| UnitState {
+            hq_units_limit: limit,
+            has_home_band: false,
+            ..unit(id, "unit", 0, STATUS_HOME)
+        };
+        // Unit 20 already handles the one it can; unit 30 has room.
+        let mut v = view(
+            vec![
+                headquarters(20, 1),
+                headquarters(30, 1),
+                squad(1, 20, army_wanted),
+                squad(2, 20, 0),
+                squad(3, 30, 0),
+            ],
+            20,
+            3,
+        );
+        v.snapshot.populations[0].militia = HOME_WARRIORS;
+        v.snapshot.populations[0].war_party_max = HOME_WARRIORS;
+        v.snapshot.populations[0].tribe_id = 9;
+        let asked = |v: &SeatView| match action(&propose(&plan, v)[0]) {
+            UnitOrderAction::Resize { unit, .. } => *unit,
+            other => panic!("a resize: {other:?}"),
+        };
+        assert_eq!(asked(&v), 3);
+        // With no room anywhere the levy is still asked.
+        v.snapshot.army.retain(|unit| unit.id != 3);
+        assert_eq!(asked(&v), 2);
+    }
+
+    #[test]
     fn no_second_war_while_a_unit_is_away() {
         let army = vec![
             unit(2, KIND_SQUAD, 6, STATUS_MARCHING),
@@ -1100,6 +1168,25 @@ mod tests {
         // No war goals, no chase.
         let calm = propose(&plan_of(None), &view_with_army(drafted(), vec![recon]));
         assert_eq!(attack_of(&calm), None, "{calm:?}");
+    }
+
+    #[test]
+    fn a_sighted_headquarters_is_left_alone() {
+        let drafted = || vec![unit(2, KIND_SQUAD, 12, STATUS_HOME)];
+        let mut headquarters = sighted(1 << 61, 2, 1);
+        headquarters.kind = KIND_HEADQUARTERS.to_string();
+        let plan = defend(wanted(0));
+        let ignored = propose(
+            &plan,
+            &view_with_army(drafted(), vec![headquarters.clone()]),
+        );
+        assert_eq!(attack_of(&ignored), None, "{ignored:?}");
+        // An army farther off is still attacked.
+        let army = propose(
+            &plan,
+            &view_with_army(drafted(), vec![headquarters, sighted(77, 2, 3)]),
+        );
+        assert_eq!(attack_of(&army), Some((2, 77)), "{army:?}");
     }
 
     #[test]

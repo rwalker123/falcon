@@ -53,8 +53,9 @@ tool only: nothing in the game loads, links or bundles it.**
   the whole table to a new version. A file that does not parse, or names no version, is
   regenerated whole.
 - **Leader names run to the eighth pass over the name pool** (`SPOKEN_LEADER_NAME_PASSES`). The index
-  behind a leader's numeral is the world-wide `BandId`, which every people's bands and parties draw
-  from, so the bound is on ids (512), not on leaders. A name past it is shown and not spoken.
+  behind a leader's numeral is the world-wide `LeaderId`, which every people's leaders draw from, the
+  dead included, so the bound is the 512 leaders a world has ever had. A name past it is shown and
+  not spoken.
 - **Headcounts run 1..=500** (`MAX_SPOKEN_BAND_COUNT`), each in its own rows: British pronunciation
   joins some numbers to their neighbours, so a number cannot be spliced into a phrase.
 

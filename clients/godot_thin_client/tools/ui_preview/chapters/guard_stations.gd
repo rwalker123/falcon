@@ -2,7 +2,7 @@ extends RefCounted
 
 ## **STATIONING A GUARD'S UNITS AT A MEMBER BAND** (#983, `docs/prototypes/guard_stations/`): the order-of-battle full view
 ## says where each box stands (`at <band>`, amber `→ <band>` while it walks, `<n> bands` for a container spread out), the
-## detail column's **Stationed at** row carries **Station…**, and the chooser lists the tribe's bands with what holds them,
+## detail column's **Garrisoned at** row carries **Station…**, and the chooser lists the tribe's bands with what holds them,
 ## the walk in turns, a greyed band every unit already stands at, and an amber line for each band the move would leave
 ## with only its militia. The tribe page's Guard and Defence boxes are asserted in `tribe_panel.gd`.
 ##
@@ -129,37 +129,37 @@ func _view(oob) -> void:
 		not (_mark_of(view, PLATOON_TWO) is Label) and not (_mark_of(view, GUARD) is Label))
 	h._assert_hud("stations: no box carries a place name any more", view.find_child("Where", true, false) == null)
 	var millstone := _mark_of(view, SQUAD_THREE) as TextureRect
-	h._assert_hud("stations: a Squad stationed away from the camp that raised it gets the anchor, `Stationed at Millstone`",
-		millstone != null and millstone.tooltip_text == "Stationed at Millstone" and millstone.modulate == HudStyle.INK_DIM)
+	h._assert_hud("stations: a Squad stationed away from the camp that raised it gets the palisade, `Garrisoned at Millstone`",
+		millstone != null and millstone.tooltip_text == "Garrisoned at Millstone" and millstone.texture == HudSprites.for_mark(HudArmyVocab.MARK_GARRISON))
 	h._assert_hud("stations: Squads stationed at their own camp show no mark",
 		_mark_of(view, SQUAD_ONE) == null and _mark_of(view, SQUAD_TWO) == null and _mark_of(view, SQUAD_FOUR) == null)
 	for parent in [PLATOON_ONE, GUARD]:
 		var up := _mark_of(view, parent) as TextureRect
-		h._assert_hud("stations: unit %d, above the away Squad, carries `Stationed at Millstone` (got '%s')"
-			% [parent, up.tooltip_text if up != null else "none"], up != null and up.tooltip_text == "Stationed at Millstone")
+		h._assert_hud("stations: unit %d, above the away Squad, carries `Garrisoned at Millstone` (got '%s')"
+			% [parent, up.tooltip_text if up != null else "none"], up != null and up.tooltip_text == "Garrisoned at Millstone")
 	h._assert_hud("stations: a Platoon whose Squads stand at home (the walker not yet away) shows no mark",
 		_mark_of(view, PLATOON_TWO) == null)
 	var figure := view.find_child("FigureValue_walking", true, false) as Label
-	h._assert_hud("stations: the top bar counts the units walking to a new station, amber (got '%s')" % (figure.text if figure != null else "none"),
+	h._assert_hud("stations: the top bar counts the units walking to a new garrison, amber (got '%s')" % (figure.text if figure != null else "none"),
 		figure != null and figure.text == "1" and figure.get_theme_color("font_color") == HudStyle.WARN
-		and _label_in(view, "FigureCaption_walking") == "walking to a new station")
+		and _label_in(view, "FigureCaption_walking") == "walking to a new garrison")
 	await h._save("stations_view")
 
 ## The detail column: the row for a container, then for a walking Squad.
 func _detail(oob) -> void:
 	var view: OrderOfBattleView = oob.view_node()
-	h._assert_hud("stations: a container's Stationed at row reads `2 bands` with a Station… button",
-		_label_in(view, HudArmyVocab.STATION_AT_NAME) == "2 bands" and view.find_child(HudArmyVocab.STATION_BUTTON_NAME, true, false) != null)
+	h._assert_hud("stations: a container's Garrisoned at line reads `Garrisoned at 2 bands` with a Garrison button",
+		_label_in(view, HudArmyVocab.STATION_AT_NAME) == "Garrisoned at 2 bands" and view.find_child(HudArmyVocab.STATION_BUTTON_NAME, true, false) != null)
 	oob.select_unit(PLATOON_TWO)
 	await h._settle()
 	view = oob.view_node()
-	h._assert_hud("stations: a container with a walker says `1 unit under it walking to a new station` (got '%s')" % _label_in(view, HudArmyVocab.STATION_WALK_LINE_NAME),
-		_label_in(view, HudArmyVocab.STATION_WALK_LINE_NAME) == "1 unit under it walking to a new station")
+	h._assert_hud("stations: a container with a walker says `1 unit under it walking to a new garrison` (got '%s')" % _label_in(view, HudArmyVocab.STATION_WALK_LINE_NAME),
+		_label_in(view, HudArmyVocab.STATION_WALK_LINE_NAME) == "1 unit under it walking to a new garrison")
 	oob.select_unit(SQUAD_FIVE)
 	await h._settle()
 	view = oob.view_node()
 	h._assert_hud("stations: a walking Squad stays where it stands until it arrives (got '%s')" % _label_in(view, HudArmyVocab.STATION_AT_NAME),
-		_label_in(view, HudArmyVocab.STATION_AT_NAME) == "Rushford")
+		_label_in(view, HudArmyVocab.STATION_AT_NAME) == "Garrisoned at Rushford")
 	var line := _label_in(view, HudArmyVocab.STATION_WALK_LINE_NAME)
 	h._assert_hud("stations: and its amber line names the band and the turns (got '%s')" % line,
 		line == "Walking to Duskmere · 1 turn")
@@ -206,7 +206,7 @@ func _chooser(oob) -> void:
 	(view.find_child(HudArmyVocab.STATION_BUTTON_NAME, true, false) as Button).pressed.emit()
 	await h._settle()
 	view = oob.view_node()
-	h._assert_hud("stations: Station… opens the chooser in the detail column",
+	h._assert_hud("stations: Garrison opens the chooser in the detail column",
 		view.detail().find_child("Chooser", true, false) != null)
 	var here := view.find_child(HudArmyVocab.STATION_ROW_NODE_FORMAT % MILLSTONE, true, false) as Button
 	h._assert_hud("stations: the band it already stands at is greyed and cannot be picked", here != null and here.disabled)
@@ -229,7 +229,7 @@ func _chooser(oob) -> void:
 		bare != null and bare.text == "Millstone keeps only its 6 militia.")
 	go = view.find_child(HudArmyVocab.STATION_GO_NAME, true, false) as Button
 	h._assert_hud("stations: Go names the unit and the band (got '%s')" % go.text,
-		go.text == "Station 3rd Squad at Rushford" and not go.disabled)
+		go.text == "Garrison 3rd Squad at Rushford" and not go.disabled)
 	await h._save("stations_chooser_picked")
 	sent.clear()
 	go.pressed.emit()
@@ -259,7 +259,7 @@ func _walking_chooser(oob) -> void:
 		_row_text(view, RUSHFORD).contains(HudArmyVocab.STATION_WALK_BACK))
 	h._assert_hud("stations: another band is timed from the set-out band, 1 turn from Rushford to Ashby, not 2 from Duskmere (got '%s')" % _row_text(view, ASHBY),
 		_row_text(view, ASHBY).contains(HudArmyVocab.STATION_WALK_ONE))
-	h._assert_hud("stations: the band it is walking to keeps `stationed here` (got '%s')" % _row_text(view, DUSKMERE),
+	h._assert_hud("stations: the band it is walking to keeps `garrisoned here` (got '%s')" % _row_text(view, DUSKMERE),
 		_row_text(view, DUSKMERE).contains(HudArmyVocab.STATION_HERE))
 	await h._save("stations_chooser_walking")
 	oob.escape()

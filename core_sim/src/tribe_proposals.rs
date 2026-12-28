@@ -31,10 +31,8 @@ use crate::{
     components::{BandId, BandName, BuildSource, LaborAllocation, PopulationCohort},
     grid_utils::hex_distance_wrapped,
     intensification::{RungId, SourceKind},
-    keep_on_hand::Keeper,
     labor_config::LaborConfigHandle,
     ladder_ids::BranchId,
-    leadership::BandLeadership,
     orders::FactionId,
     resources::SimulationTick,
     tribe::{LevyCeiling, Tribe, TribeId, TribeRegistry},
@@ -105,7 +103,7 @@ fn band_name(world: &World, entity: Entity, band: BandId) -> String {
 
 /// The monument candidates: the leader band's gathering place.
 fn monument_candidates(world: &World, tribe: &Tribe, members: &[Member]) -> Vec<Candidate> {
-    let Some(leader) = members.iter().find(|m| m.band == tribe.leader.band) else {
+    let Some(leader) = members.iter().find(|m| m.band == tribe.seat) else {
         return Vec::new();
     };
     let Some(cohort) = world.get::<PopulationCohort>(leader.entity) else {
@@ -444,14 +442,15 @@ fn builds_are_full(world: &World, tribe: &Tribe, members: &[Member]) -> bool {
 
 /// The sentence a proposal reads as: "<leader> proposes: <action>" (a council: "<Band>'s elders propose").
 fn proposal_text(world: &World, tribe: &Tribe, members: &[Member], action: &str) -> String {
-    let leader = members.iter().find(|m| m.band == tribe.leader.band);
-    let keeper = leader.and_then(|member| {
-        let name = band_name(world, member.entity, member.band);
-        Keeper::of(world.get::<BandLeadership>(member.entity), &name)
-    });
-    let (subject, plural) = keeper.map_or((tribe.leader.name.clone(), false), |keeper| {
-        (keeper.subject, keeper.plural)
-    });
+    // A chiefed tribe is named by its leader; a council by the seat band's elders.
+    let seat = members.iter().find(|m| m.band == tribe.seat);
+    let (subject, plural) = match seat {
+        Some(member) if tribe.leader.kind.is_council() => {
+            let name = band_name(world, member.entity, member.band);
+            (format!("{name}'s elders"), true)
+        }
+        _ => (tribe.leader.name.clone(), false),
+    };
     let verb = if plural { "propose" } else { "proposes" };
     format!("{subject} {verb}: {action}")
 }

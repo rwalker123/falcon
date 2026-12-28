@@ -41,9 +41,9 @@ use sim_runtime::{
 };
 
 use sim_runtime::{
-    ArmyLearningState, AttackWalkState, BattleState, HospitalityOverrideState, MusterPointState,
-    MusterWalkState, OccupationState, SightedArmyState, StandingLinkState, StationWalkState,
-    TradeRecordState, TreatyState, UnitState,
+    ArmyLearningState, AttackWalkState, BattleState, HospitalityOverrideState, LeaderState,
+    LeaderStatisticDef, MusterPointState, MusterWalkState, OccupationState, SightedArmyState,
+    StandingLinkState, StationWalkState, TradeRecordState, TreatyState, UnitState,
 };
 
 use crate::{
@@ -119,6 +119,7 @@ pub(crate) mod army;
 pub(crate) mod battles;
 mod campaign;
 mod capture;
+pub(crate) mod command;
 mod connections;
 pub(crate) mod crafting;
 mod culture;
@@ -129,6 +130,7 @@ mod flora_quotes;
 mod goodwill;
 mod governance;
 mod knowledge;
+mod leaders;
 mod map;
 pub(crate) mod population;
 mod publish;
@@ -1207,6 +1209,8 @@ mod tests {
             attack_walks: Vec::new(),
             muster_points: Vec::new(),
             muster_walks: Vec::new(),
+            leaders: Vec::new(),
+            leader_statistics: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1311,6 +1315,8 @@ mod tests {
             attack_walks: Vec::new(),
             muster_points: Vec::new(),
             muster_walks: Vec::new(),
+            leaders: Vec::new(),
+            leader_statistics: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1410,6 +1416,8 @@ mod tests {
             attack_walks: Vec::new(),
             muster_points: Vec::new(),
             muster_walks: Vec::new(),
+            leaders: Vec::new(),
+            leader_statistics: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1568,6 +1576,7 @@ mod tests {
             band_name: None,
             leadership: None,
             leadership_threshold: 0.0,
+            leader_banks: Vec::new(),
             tribe: None,
             tribe_membership: None,
             city: None,

@@ -14,9 +14,9 @@ mod faction_support;
 
 use core_sim::{
     advance_leadership, publish_baseline_snapshot, scalar_from_f32, simulate_population, BandId,
-    BandLeader, BandLeadership, BandOrder, CultureManager, CultureOwner, CultureTraitAxis,
-    LaborAllocation, LeaderKind, OrderOwner, PopulationCohort, ResidentBand, Scalar,
-    SnapshotHistory, WellbeingConfig, WellbeingConfigHandle, CULTURE_TRAIT_SPAN,
+    BandLeadership, BandOrder, CultureManager, CultureOwner, CultureTraitAxis, LaborAllocation,
+    LeaderKind, OrderOwner, PopulationCohort, ResidentBand, Scalar, SnapshotHistory,
+    WellbeingConfig, WellbeingConfigHandle, CULTURE_TRAIT_SPAN,
 };
 use faction_support::{one_faction_world, HOME};
 use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
@@ -70,14 +70,16 @@ fn cohort(app: &App, band: Entity) -> &PopulationCohort {
 
 /// Give the band a leader (or take it away) without going through emergence.
 fn set_leader(app: &mut App, band: Entity, led: bool) {
-    app.world.entity_mut(band).insert(BandLeadership {
-        leader: led.then(|| BandLeader {
-            name: "Orrin".to_string(),
-            kind: LeaderKind::Chief,
-            since_turn: SINCE_TURN,
-        }),
-        ..BandLeadership::default()
-    });
+    app.world.entity_mut(band).insert(BandLeadership::default());
+    if led {
+        core_sim::give_band_leader(
+            &mut app.world,
+            band,
+            Some("Orrin"),
+            LeaderKind::Chief,
+            SINCE_TURN,
+        );
+    }
 }
 
 /// Pin the band's own `HierarchicalEgalitarian` reading.

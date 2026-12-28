@@ -3,6 +3,8 @@ use std::collections::BTreeMap;
 use sim_schema::state::{BandLoadoutSupplyRowState, BandLoadoutWindowState};
 
 use crate::components::LocalStore;
+use crate::leaders::LeaderSpecialty;
+use crate::leadership::{bank_readings, BankPlace, BankReading};
 
 use super::*;
 
@@ -1171,8 +1173,18 @@ pub(crate) struct TribeMembership {
     pub(crate) member_bands: Vec<u64>,
     /// What the tribe's leader proposes now (empty `key` = nothing).
     pub(crate) proposal: sim_schema::TribeProposalState,
+    /// The tribe's bank of each kind it publishes (`leadership::bank_readings`).
+    pub(crate) banks: Vec<BankReading>,
     pub(crate) leader_name: String,
     pub(crate) leader_kind: u8,
+    pub(crate) leader_id: u64,
+    /// A member band's leader is standing in until one is chosen.
+    pub(crate) leader_acting: bool,
+    /// Turns before that stand-in is made leader for good (`0` with a settled leader).
+    pub(crate) acting_turns_left: u32,
+    /// The tribe's own leadership bank and the price of its next leader.
+    pub(crate) practice: f32,
+    pub(crate) threshold: f32,
     /// How many bands the tribe has: the tribe leader's load.
     pub(crate) member_count: usize,
     /// The tribe's levy ceiling (`sim_schema::TRIBE_LEVY_*`).
@@ -1286,12 +1298,15 @@ pub(crate) fn reach_readout(
     has_own_leader: bool,
     people: u32,
     tribe_member_count: Option<usize>,
+    // The band leader's own Civic help, and the settled tribe leader's.
+    civic_help: f64,
+    tribe_civic_help: f64,
 ) -> ReachReadout {
     use crate::leadership::{
         band_leader_reach, tribe_leader_reach, tribe_orders_carried_out_for_member,
     };
-    let own = has_own_leader.then(|| band_leader_reach(config, f64::from(people)));
-    let tribe = tribe_member_count.map(|count| tribe_leader_reach(config, count));
+    let own = has_own_leader.then(|| band_leader_reach(config, f64::from(people), civic_help));
+    let tribe = tribe_member_count.map(|count| tribe_leader_reach(config, count, tribe_civic_help));
     let orders_carried_out = match (&tribe, &own) {
         (Some(tribe), _) => tribe_orders_carried_out_for_member(config, tribe, has_own_leader),
         (None, Some(own)) => own.orders_carried_out(config),
@@ -1314,8 +1329,49 @@ pub(crate) type BandSizeLookup = std::collections::HashMap<BandId, u32>;
 /// pair is in it, so a pair row states whether its partner is.
 pub(crate) type BandLeaderLookup = std::collections::HashSet<BandId>;
 
+/// The kinds whose work help the cohort row carries: Civic shows through the leader's reach, and
+/// fighting is the army's own.
+const HELPED_WORK: [LeaderSpecialty; 3] = [
+    LeaderSpecialty::Religious,
+    LeaderSpecialty::Engineer,
+    LeaderSpecialty::Education,
+];
+
+/// The band's work help as the wire carries it, kinds above `0`.
+fn leader_help_states(
+    leadership: &crate::leadership::BandLeadership,
+) -> Vec<sim_schema::LeaderHelpState> {
+    HELPED_WORK
+        .into_iter()
+        .filter_map(|specialty| {
+            let help = leadership.work_help.get(&specialty)?;
+            (help.total() > 0.0).then(|| sim_schema::LeaderHelpState {
+                specialty: specialty.token().to_string(),
+                specialty_word: specialty.title().to_string(),
+                help: help.total() as f32,
+                from_band_leader: help.from_band_leader as f32,
+                from_tribe_leader: help.from_tribe_leader as f32,
+            })
+        })
+        .collect()
+}
+
+/// The banks as the wire carries them.
+fn leader_bank_states(banks: &[BankReading]) -> Vec<sim_schema::LeaderBankState> {
+    banks
+        .iter()
+        .map(|bank| sim_schema::LeaderBankState {
+            specialty: bank.specialty.token().to_string(),
+            specialty_word: bank.specialty.title().to_string(),
+            practice: bank.practice as f32,
+            threshold: bank.threshold as f32,
+        })
+        .collect()
+}
+
 /// The tribe `band` belongs to, or `None` in no tribe. `names` and `sizes` are the live-band
 /// lookups; a nameless member reads as the same `Band <id>` label `tribe.rs` uses.
+#[allow(clippy::too_many_arguments)] // the registry and every live-band lookup a member row is read from
 pub(crate) fn tribe_membership(
     registry: &crate::tribe::TribeRegistry,
     band: BandId,
@@ -1323,6 +1379,9 @@ pub(crate) fn tribe_membership(
     sizes: &BandSizeLookup,
     stages: Option<&crate::settlement::SettlementStages>,
     proposals: Option<&crate::tribe_proposals::TribeProposalBook>,
+    config: &crate::leadership_config::LeadershipConfig,
+    cities: Option<&crate::city::CityRegistry>,
+    capture_turn: u64,
 ) -> Option<TribeMembership> {
     let tribe = registry.tribe_of(band)?;
     let mut members: Vec<BandId> = tribe.members.iter().copied().collect();
@@ -1351,7 +1410,19 @@ pub(crate) fn tribe_membership(
                     .unwrap_or_else(|| crate::systems::band_label(member))
             })
             .collect(),
+        banks: bank_readings(
+            config,
+            BankPlace::Tribe {
+                has_city: cities.is_some_and(|cities| cities.city_of_tribe(tribe.id).is_some()),
+            },
+            |specialty| (tribe.practice_of(specialty), tribe.earned_of(specialty)),
+        ),
         leader_name: tribe.leader.name.clone(),
+        leader_id: tribe.leader.id.0,
+        leader_acting: tribe.leader.acting,
+        acting_turns_left: acting_turns_left(&tribe.leader, config, capture_turn),
+        practice: tribe.practice as f32,
+        threshold: crate::leadership::leader_threshold(config, tribe.leaders_earned) as f32,
         leader_kind: match tribe.leader.kind {
             crate::tribe::TribeLeaderKind::ParamountChief => {
                 sim_schema::TRIBE_LEADER_PARAMOUNT_CHIEF
@@ -1395,6 +1466,22 @@ pub(crate) fn tribe_membership(
             .collect(),
         stage: stages.and_then(|stages| stages.of_tribe(tribe.id)),
     })
+}
+
+/// How many more turns resolve before an acting leader is made leader for good. A frame is captured
+/// after the tick advanced, so the next turn's pass runs at `capture_turn`.
+fn acting_turns_left(
+    leader: &crate::tribe::TribeLeader,
+    config: &crate::leadership_config::LeadershipConfig,
+    capture_turn: u64,
+) -> u32 {
+    if !leader.acting {
+        return 0;
+    }
+    let wait = config.acting_leader_turns;
+    let promotes_on = leader.since_turn + u64::from(wait);
+    let left = (promotes_on + 1).saturating_sub(capture_turn);
+    u32::try_from(left).map_or(wait, |left| left.min(wait))
 }
 
 /// Each input times its weight, as the wire's `TribeClosenessState`.
@@ -1487,8 +1574,11 @@ pub(crate) struct PopulationStateInputs<'a> {
     /// The band's banked practice and its leader, if it has accepted one (`crate::leadership`).
     /// `None` is a hand-built fixture with no component; it publishes as no leader and no practice.
     pub(crate) leadership: Option<&'a crate::leadership::BandLeadership>,
-    /// `leadership_config.json -> practice_threshold`, echoed on every own row.
+    /// The price of this band's next leader (`leadership::leader_threshold`).
     pub(crate) leadership_threshold: f32,
+    /// The band's bank of each kind it publishes (`leadership::bank_readings`); empty with no
+    /// component and on a detached row.
+    pub(crate) leader_banks: Vec<BankReading>,
     /// The band's progress toward a tribe (`crate::tribe`); `None` for a foreign or detached row and
     /// for a hand-built fixture, which publish the defaults.
     pub(crate) tribe: Option<TribeProgress>,
@@ -2153,6 +2243,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         band_name,
         leadership,
         leadership_threshold,
+        leader_banks,
         tribe,
         tribe_membership,
         city,
@@ -2464,6 +2555,17 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         .fold(kit_levers.person_intrinsic.attack, f32::max);
     let camp_orders =
         camp_orders.unwrap_or_else(|| crate::army::UnitOrders::opening(kit_levers.battle));
+    // The headquarters people in the band's levy row: not soldiers.
+    let hq = band_id.map_or_else(Default::default, |band| {
+        crate::battle::system::HqHeads::of(
+            order_of_battle,
+            *band,
+            allocation.map_or(0, |alloc| {
+                alloc.workers_on(&crate::components::LaborTarget::Warrior)
+            }),
+            current_position,
+        )
+    });
     // **THE WARRIOR CARD** (`docs/plan_battles.md`): what the camp would field if a pack came now -
     // the very muster a battle opens with. A detached party has no camp to defend.
     let warrior_kit = garrison
@@ -2482,6 +2584,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 alloc,
                 camp_orders,
                 warrior_kit,
+                hq,
             )),
         )),
         _ => None,
@@ -2501,6 +2604,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 alloc,
                 camp_orders,
                 warrior_kit,
+                hq,
             )
             .round() as u32
         });
@@ -2514,6 +2618,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 &kit_levers.tuning,
                 alloc,
                 warrior_kit,
+                hq,
             )
             .round() as u32
         });
@@ -3990,6 +4095,23 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             .map(|t| t.works.clone())
             .unwrap_or_default(),
         tribe_id: tribe_membership.as_ref().map_or(0, |t| t.id),
+        leader_id: leadership
+            .and_then(|l| l.leader.as_ref())
+            .map_or(0, |leader| leader.id.0),
+        leaders_earned: leadership.map_or(0, |l| l.ever_earned()),
+        tribe_leader_id: tribe_membership.as_ref().map_or(0, |t| t.leader_id),
+        tribe_leader_acting: tribe_membership.as_ref().is_some_and(|t| t.leader_acting),
+        tribe_leader_acting_turns_left: tribe_membership
+            .as_ref()
+            .map_or(0, |t| t.acting_turns_left),
+        tribe_leadership_practice: tribe_membership.as_ref().map_or(0.0, |t| t.practice),
+        tribe_leadership_threshold: tribe_membership.as_ref().map_or(0.0, |t| t.threshold),
+        leader_banks: leader_bank_states(&leader_banks),
+        leader_help: leadership.map_or_else(Vec::new, leader_help_states),
+        tribe_leader_banks: tribe_membership
+            .as_ref()
+            .map(|t| leader_bank_states(&t.banks))
+            .unwrap_or_default(),
         tribe_member_bands: tribe_membership
             .as_ref()
             .map(|t| t.member_bands.clone())
@@ -4035,7 +4157,9 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         militia: warrior_card.as_ref().map_or(0, |(alloc, _)| alloc.militia),
         stationed_soldiers: garrison.as_ref().map_or(0, |force| force.warriors as u32),
         levied_soldiers: warrior_card.as_ref().map_or(0, |(alloc, _)| {
-            alloc.workers_on(&crate::components::LaborTarget::Warrior)
+            alloc
+                .workers_on(&crate::components::LaborTarget::Warrior)
+                .saturating_sub(hq.total())
         }),
         levy_government,
         army_toe: warrior_card
@@ -4742,6 +4866,7 @@ mod tests {
             band_name: None,
             leadership: None,
             leadership_threshold: 0.0,
+            leader_banks: Vec::new(),
             tribe: None,
             tribe_membership: None,
             city: None,

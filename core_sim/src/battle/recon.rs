@@ -113,6 +113,10 @@ pub(super) fn resolve_recon_skirmishes(
         })
         .army;
         theirs.kind = GroupKind::Unit;
+        let own = BattleGroup {
+            lead: pass.leads.unit(chaser.unit),
+            ..own
+        };
         theirs.holds_side = true;
         theirs.break_point = Some(combat.war.scout_break_share);
         let mut battle = Battle {
@@ -141,6 +145,7 @@ pub(super) fn resolve_recon_skirmishes(
             hidden_lost_this_turn: 0.0,
             carried: false,
             defenders: Vec::new(),
+            shaken: Default::default(),
         };
         let ctx = RoundContext {
             bodies: Bodies {

@@ -6,9 +6,9 @@
 use bevy::prelude::{App, Entity, UVec2, With};
 use core_sim::keep_on_hand::source_key;
 use core_sim::{
-    build_test_app, scalar_from_f32, BandId, BandLeader, BandLeadership, BandOrder,
-    LaborAllocation, LaborConfigHandle, LaborTarget, LeaderKind, OrderOwner, PopulationCohort,
-    ResidentBand, SimulationConfig, SourcePriority, TakeSelection, DEFAULT_ESCAPEMENT_FLOOR,
+    build_test_app, scalar_from_f32, BandId, BandOrder, LaborAllocation, LaborConfigHandle,
+    LaborTarget, LeaderKind, OrderOwner, PopulationCohort, ResidentBand, SimulationConfig,
+    SourcePriority, TakeSelection, DEFAULT_ESCAPEMENT_FLOOR,
 };
 
 const FOOD: &str = "food";
@@ -16,15 +16,8 @@ const NEED: f32 = 4.0;
 const MANY_HANDS: f32 = 400.0;
 const SPLIT_WORKERS: u32 = 6;
 
-fn chief() -> BandLeadership {
-    BandLeadership {
-        leader: Some(BandLeader {
-            name: "Ash".to_string(),
-            kind: LeaderKind::Chief,
-            since_turn: 0,
-        }),
-        ..Default::default()
-    }
+fn crown(app: &mut App, band: Entity) {
+    core_sim::give_band_leader(&mut app.world, band, Some("Ash"), LeaderKind::Chief, 0);
 }
 
 /// The harness world with every patch a gathering site, a chief on the opening band, and a second
@@ -73,7 +66,7 @@ fn two_chiefs() -> (App, Entity, Entity) {
         let mut query = app.world.query_filtered::<Entity, With<ResidentBand>>();
         query.iter(&app.world).next().expect("a resident band")
     };
-    app.world.entity_mut(parent).insert(chief());
+    crown(&mut app, parent);
     app.world
         .get_mut::<PopulationCohort>(parent)
         .unwrap()
@@ -92,7 +85,7 @@ fn two_chiefs() -> (App, Entity, Entity) {
             .map(|(entity, _)| entity)
             .expect("the child band")
     };
-    app.world.entity_mut(child).insert(chief());
+    crown(&mut app, child);
     for band in [parent, child] {
         let mut cohort = app.world.get_mut::<PopulationCohort>(band).unwrap();
         cohort.working = scalar_from_f32(MANY_HANDS);

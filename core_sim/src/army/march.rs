@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 
-use super::orders::{applied, band_soldiers, kind, own_unit, UnitApplied};
+use super::orders::{applied, kind, levy_rows, own_unit, UnitApplied};
 use super::requested::default_requested;
 use super::system::sync_order_of_battle_world;
 use super::{MarchPhase, MarchTarget, OrderOfBattle, UnitId, UnitKind, UnitMarch};
@@ -30,7 +30,6 @@ use crate::equipment_config::{EquipmentConfig, EquipmentConfigHandle, KitJob};
 use crate::expedition_config::ExpeditionConfigHandle;
 use crate::grid_utils::hex_distance_wrapped;
 use crate::labor_commands::refused;
-use crate::leadership::BandLeadership;
 use crate::movement::{hexes_this_turn, MovementGrid, MovementTuning, Mover};
 use crate::orders::FactionId;
 use crate::resources::{BandIdAllocator, SimulationConfig};
@@ -119,10 +118,10 @@ fn wanted_items(
 
 /// A Squad's soldiers at home: its share of its band's staffed levy row.
 fn squad_soldiers(world: &mut World, unit: UnitId) -> u32 {
-    let soldiers = band_soldiers(world);
+    let rows = levy_rows(world);
     world
         .resource::<OrderOfBattle>()
-        .squad_actuals(&soldiers)
+        .squad_actuals(&rows)
         .get(&unit)
         .copied()
         .unwrap_or(0)
@@ -131,8 +130,8 @@ fn squad_soldiers(world: &mut World, unit: UnitId) -> u32 {
 /// A home Squad's soldiers fit to fight: its share of the band's staffed levy row, less its share
 /// of the band's wounded warriors (`OrderOfBattle::deal_wounded`, as the snapshot deals them).
 fn squad_fit_soldiers(world: &mut World, unit: UnitId, band: Option<BandId>) -> u32 {
-    let soldiers = band_soldiers(world);
-    let actuals = world.resource::<OrderOfBattle>().squad_actuals(&soldiers);
+    let rows = levy_rows(world);
+    let actuals = world.resource::<OrderOfBattle>().squad_actuals(&rows);
     let heads = actuals.get(&unit).copied().unwrap_or(0);
     let Some(band) = band else {
         return heads;
@@ -142,7 +141,7 @@ fn squad_fit_soldiers(world: &mut World, unit: UnitId, band: Option<BandId>) -> 
         .map_or(0, |cohort| {
             crate::wounds::whole_people(cohort.wounds.wounded_warriors())
         });
-    let row = soldiers.get(&band).copied().unwrap_or(0);
+    let row = rows.get(&band).copied().unwrap_or(0);
     let dealt = world
         .resource::<OrderOfBattle>()
         .deal_wounded(band, wounded, row, &actuals);
@@ -351,11 +350,6 @@ pub fn apply_war_party(
             gate.aim,
         )
     };
-    let leader = world
-        .get::<BandLeadership>(band_entity)
-        .and_then(|leadership| leadership.leader.as_ref())
-        .map(|leader| leader.name.clone())
-        .unwrap_or_default();
     let party = {
         let mut oob = world.resource_mut::<OrderOfBattle>();
         let Some(root) = oob.root_of(faction) else {
@@ -367,7 +361,6 @@ pub fn apply_war_party(
         let id = oob.create(faction, Some(root), UnitKind::WarParty, 0, Some(band_id));
         if let Some(unit) = oob.units.get_mut(&id) {
             unit.warriors = count;
-            unit.leader = leader;
         }
         oob.get(id)
             .cloned()
@@ -429,9 +422,15 @@ fn resolve_army_target(
             faction: sighted.faction,
             party,
         },
-        _ => MarchTarget::Army {
-            faction: sighted.faction,
-            unit: enemy_id,
+        _ => match super::sighting::hq_unit_of(enemy_id) {
+            Some(unit) => MarchTarget::Headquarters {
+                faction: sighted.faction,
+                unit,
+            },
+            None => MarchTarget::Army {
+                faction: sighted.faction,
+                unit: enemy_id,
+            },
         },
     };
     Ok(ArmyTarget {
@@ -700,6 +699,11 @@ pub(crate) fn launch_party(
     );
     let warriors = heads;
     let from_levy = found.kind != UnitKind::WarParty;
+    let left_behind = if from_levy {
+        squad_soldiers(world, found.id).saturating_sub(heads)
+    } else {
+        0
+    };
     let orders = world
         .resource::<OrderOfBattle>()
         .effective_orders(found.id, &battle.battle)
@@ -824,6 +828,7 @@ pub(crate) fn launch_party(
         .get_mut(&found.id)
     {
         unit.sent = heads;
+        unit.left_behind = left_behind;
         unit.left_home_turn = tick;
         unit.march = Some(UnitMarch {
             target,

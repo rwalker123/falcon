@@ -1,0 +1,44 @@
+{
+  "military_points_won": 3.0,
+  "military_points_lost": 5.0,
+  "military_points_broke": 2.0,
+  "leader_exposure": 0.4,
+  "shaken_penalty": 0.1,
+  "help_per_experience": 0.003,
+  "other_kind_share": 0.5,
+  "home_bonus": 1.25,
+  "level_share": 0.7,
+  "headquarters_people": [2, 3, 4, 6, 8, 12, 16],
+  "headquarters_leader_death": 1.0,
+  "range_first": 3.0,
+  "range_growth": 1.5,
+  "range_fade_multiple": 2.0,
+  "road_hex_cost": 0.5,
+  "exposed_tiles": 3,
+  "media": [
+    { "id": "runners", "word": "Runners", "range_multiplier": 1.0, "knowledge": null }
+  ],
+  "headquarters_units": 4,
+  "over_units_share": 0.5,
+  "statistic_full": 50.0,
+  "statistics": {
+    "command": {
+      "name": "Command",
+      "description": "Their headquarters reaches further and handles more units.",
+      "grows_from": { "attacked": 0.0, "defended": 0.0, "commanded": 1.0 },
+      "gives": { "attacking": 0.0, "defending": 0.0, "hold": 0.0, "range_hexes": 0.05, "units": 0.05 }
+    },
+    "daring": {
+      "name": "Daring",
+      "description": "Their units hit harder when attacking.",
+      "grows_from": { "attacked": 1.0, "defended": 0.0, "commanded": 0.0 },
+      "gives": { "attacking": 0.004, "defending": 0.0, "hold": 0.0, "range_hexes": 0.0, "units": 0.0 }
+    },
+    "steadiness": {
+      "name": "Steadiness",
+      "description": "Their units take more losses before they break.",
+      "grows_from": { "attacked": 0.0, "defended": 1.0, "commanded": 0.0 },
+      "gives": { "attacking": 0.0, "defending": 0.0, "hold": 0.01, "range_hexes": 0.0, "units": 0.0 }
+    }
+  }
+}

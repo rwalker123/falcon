@@ -175,7 +175,7 @@ impl BeliefRegistry {
 /// leaves what it already added. The registry iterates in `(y, x, branch)` order, so the credits
 /// land in a fixed order.
 pub fn advance_improvement_belief(
-    improvements: Res<TileImprovementRegistry>,
+    mut improvements: ResMut<TileImprovementRegistry>,
     config: Res<BeliefConfigHandle>,
     mut belief: ResMut<BeliefRegistry>,
 ) {
@@ -183,14 +183,16 @@ pub fn advance_improvement_belief(
     if config.improvement_belief.is_empty() {
         return;
     }
-    for improvement in improvements.iter() {
+    for improvement in improvements.iter_mut() {
+        // What this turn's keepers' leaders add; nobody kept it, nothing.
+        let help = std::mem::take(&mut improvement.keeper_help);
         let held = improvement.held_rung();
         if let Some(source) = config
             .improvement_belief
             .iter()
             .find(|source| source.rung == held)
         {
-            belief.credit_improvement(improvement.tile, source.per_turn);
+            belief.credit_improvement(improvement.tile, source.per_turn * (1.0 + help));
         }
     }
 }

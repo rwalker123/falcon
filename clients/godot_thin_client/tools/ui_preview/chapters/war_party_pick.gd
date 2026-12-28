@@ -232,10 +232,9 @@ func _assembling() -> void:
 	h._hud.update_army(units)
 	var oob = h._hud.order_of_battle()
 	oob.open_view(ASSEMBLING_UNIT)
-	oob.select_tab(HudArmyVocab.TAB_ORDERS)
 	await h._settle()
 	var view: Control = oob.view_node()
-	var status := view.find_child("StatusLine", true, false) as Label if view != null else null
+	var status := view.find_child(HudArmyVocab.STATION_AT_NAME, true, false) as Label if view != null else null
 	h._assert_hud("assembling: an own unit reads 'Assembling in camp' (got '%s')" % (status.text if status != null else "-"),
 		status != null and status.text == HudArmyVocab.STATUS_ASSEMBLING_TEXT)
 	h._assert_hud("assembling: its chart tag says Assembling",

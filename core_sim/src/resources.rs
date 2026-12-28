@@ -1904,6 +1904,16 @@ pub enum CommandEventKind {
     /// informational line per onlooker the turn the battle settles, no band on it. Appended after
     /// [`Self::CampWithdrawn`].
     BattleWitnessed,
+    /// A later leader earned by a band or a tribe joined the pool (#956).
+    LeaderRose,
+    /// A leader took a post, or began acting for a tribe (#956).
+    LeaderPosted,
+    /// A unit's leader died in battle (#956).
+    LeaderDied,
+    /// A headquarters was overrun; both peoples get one (#956).
+    HeadquartersOverrun,
+    /// A leader has grown old (`crate::leaders::old_entry`), told once.
+    LeaderOld,
 }
 
 impl CommandEventKind {
@@ -1978,6 +1988,11 @@ impl CommandEventKind {
             CommandEventKind::PredatorSighted => "predator_sighted",
             CommandEventKind::PredatorClosing => "predator_closing",
             CommandEventKind::BattleWitnessed => "battle_witnessed",
+            CommandEventKind::LeaderRose => "leader_rose",
+            CommandEventKind::LeaderPosted => "leader_posted",
+            CommandEventKind::LeaderDied => "leader_died",
+            CommandEventKind::HeadquartersOverrun => "headquarters_overrun",
+            CommandEventKind::LeaderOld => "leader_old",
         }
     }
 }

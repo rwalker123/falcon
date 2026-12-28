@@ -111,7 +111,21 @@ command center**: shown whenever ≥1 player band exists, always displaying a
   width/height, `COLLAPSED_SIZE` when railed, or 0 when hidden), so the map + HUD
   reflow off the reserved edge. All geometry/typography are named constants +
   `HudStyle`; the map-facing edge gets a `SIGNAL_DEEP` accent seam.
-- **Header chrome.** Settlement **stage glyph + name + stage label + the band's hex coordinates**
+- **The header says what it is showing.** The title carries the type word at full size (`Rushford band`,
+  `Rushford ward`, `Velmar tribe`, `Velmar City`; the faction page keeps its own title), trimmed with an ellipsis and
+  whole on its tooltip. `set_header`'s `level` (`HudStyle.LEVEL_*`) picks the accent (`HudStyle.level_accent`: band
+  faint ink, ward pigment tan, tribe green, city blue, people violet, none of them a warning ink), drawn as a strip
+  along `_header_frame`'s top and a wash behind the emblem and title. A band's strip is thinner and its wash fainter
+  than the other four (`level_strip_width`, `level_wash`). The emblem is 32px; the collapsed rail's is
+  `RAIL_EMBLEM_SIZE`, the largest that leaves the rail `COLLAPSED_SIZE` on a top or bottom dock. `_header_height()`
+  measures `_header_frame`.
+- **Renaming** a tribe or city: `set_header` takes the bare name and the page key, which draws a pencil right
+  after the title: the solid `symbols/edit.png`, since the font's `✎` is thin outlines that blur at this size.
+  `_title_row` is a plain `Control` laid out by hand, so neither name, pencil nor field can widen the card.
+  The field sends on Enter (`rename_submitted`), and Esc is taken in its `gui_input`, so it never reaches
+  `Main.escape_claimant`. A re-render of the same page keeps what is typed; any other subject closes the
+  field.
+- **Header chrome.** Settlement **stage emblem + name + stage label + the band's hex coordinates**
   (`set_header` — glyph/label from `HudFormat.settlement_stage_view(band)`: the TRIBE's stage with its
   member count, `Village · 3 bands`, when the band is in a tribe — `tribe_settlement_stage_*` +
   `tribe_member_names` — else the band's own `settlement_stage_*`; neutral glyph fallback), a `◀ n/N ▶` **cycler**
@@ -154,11 +168,13 @@ command center**: shown whenever ≥1 player band exists, always displaying a
   (`HudWorkVocab.BAND_LEADER_BLOCK_META`): a `LeaderPortrait` square on the left, text on the right
   (`BandLeaderText`, autowrap, so nothing clips at the dock's reservation). The Work tab carries none of
   it. The wire gives
-  `leader_name`, `leader_kind` (0 none / 1 chief / 2 elder council), `leadership_threshold` (10),
+  `leader_name`, `leader_kind` (0 none / 1 chief / 2 elder council), `leadership_threshold` (the price of the band's next leader),
   `leadership_practice` and its five parts `leadership_from_builds` / `_splits` / `_herd` / `_stages` / `_tribe`
   (3 per finished Cultivate, Farm, Tame or Corral, 3 per player-ordered split credited to both
-  bands, 1 per hex walked following a herd, 5 the first time a settlement stage is reached; the sum
-  freezes once a leader exists). With a leader the text is `Chief Orrin` or
+  bands, 1 per hex walked following a herd, 5 the first time a settlement stage is reached; the bank
+  keeps filling after a leader exists, toward the next). **A band of the player's own with a leader
+  draws `LeaderBlock` and the NEXT LEADER row instead of this text** (`leaders.md`); what follows is
+  the block for a band with none, or a foreign one. With a leader that block's text is `Chief Orrin` or
   `Elders' council — Orrin speaks` in primary ink (`HudFormat.band_leader_phrase`) and the portrait is
   filled; a council's portrait also wears a small group badge (a disc with three dots) in its
   bottom-right corner. **A leader's reach (#870)** is a second line in the same text label
@@ -959,7 +975,7 @@ Every verb the panel offers is a registration, and **where it renders is a LAYOU
 takes, never part of the registration**:
 
 - **A VERTICAL dock (L/R) mounts them on the ACTION BAR** — its own row between the subject row and
-  the tab strip. The card's content column reads **title → actions → tabs → content**.
+  the tab bar. The card's content column reads **title → actions → tabs → content**.
 - **A HORIZONTAL dock (T/B) mounts them on the SUBJECT ROW**, between the `◀ n/N ▶` cycler and the
   WINDOW controls, and the bar takes zero height there.
 - **A COLLAPSED panel mounts them on the RAIL, in EITHER orientation.** Both of the mounts above go
@@ -1207,7 +1223,7 @@ scrolling surface.
 
 ## THE FACTION PAGE IS A SUBJECT, AND A SUBJECT DECLARES ITS OWN ZONES (issue #450)
 
-> #### ⛔ THE PAGE DECLARES **FOUR** ZONES AGAIN — the fourth is the ARMY zone (the order of battle), not knowledge. Band, work, parties, army: threshold **1569**, tab strip `Faction · Work · Parties · Army`, `ZONE_ARMY` / `ZONE_ARMY_WIDTH` (354), no scroll of its own (the page scrolls as one). The zone is the read-only army report since #981 (figures, one row per army, problem lines, the button that opens the full-screen order of battle); it holds no chart and no controls, so nothing in it needs more than the column's width. The passage below describes the knowledge zone's retirement and still stands for that zone
+> #### ⛔ THE PAGE DECLARES **FOUR** ZONES AGAIN — the fourth is the ARMY zone (the order of battle), not knowledge. Band, work, parties, army: threshold **1569**, tab strip `Faction · Work · Parties · Military · Leaders` (the fifth, Leaders, is `leaders.md`'s), `ZONE_ARMY` / `ZONE_ARMY_WIDTH` (354), no scroll of its own (the page scrolls as one). The zone is the read-only army report since #981 (figures, one row per army, problem lines, the button that opens the full-screen order of battle); it holds no chart and no controls, so nothing in it needs more than the column's width. The passage below describes the knowledge zone's retirement and still stands for that zone
 >
 > #### ⛔ (history) THE PAGE DECLARED **THREE** ZONES AFTER KNOWLEDGE WENT — every "four" below is history of that column
 >
@@ -6251,10 +6267,10 @@ its own epsilon (0.005) and a two-decimal format.
 - **An envoy's row** in the Parties zone is `Brackwater · Road rights · Hospitality` (its destination and
   the terms it carries, from the cohort's `envoy_terms`), one line clipped by the row, with the whole
   proposal on its hover, under the `✉` mark (mission `envoy`: no bundled art, the glyph branch).
-- **The tab bar holds five tabs.** The Dealings tab once made six and the bar overran the strip (the card widened
-  past its reserved edge, so the dock's border ran through the tab bar and the rows). Font 11, separation 2,
-  tab padding 2 and badge padding 3 hold it at 303px of the 354px interior as a band normally wears its
-  badges and 347px with all five at two digits; `treaties.gd` asserts both.
+- **The band page's tab bar holds six tabs** (Band, Work, Parties, Stores, Trade, Peoples), each a `PanelTabs`
+  cell (`hud-modules.md` -> "Page tabs") sharing the side dock's strip equally, with its zone's mark
+  (`ZONE_SPEC_MARK`) above the word and the count badge laid over the mark, taking no width. `treaties.gd`
+  asserts the fit with every badge at two digits and the tabs' geometry.
 
 ### Frames
 
@@ -6307,7 +6323,7 @@ The card's content is therefore shorter than the Warrior's. Asserted in `_assert
 ## A city's page and a ward's header (#865)
 
 The panel's subject can be a city: `BandPanelController._city_page_id` is the tribe page's twin (`render_city`, the
-`TribePage` in city mode, `CITY_ZONE_LAYOUT` naming the first tab `City`). A ward's own panel titles itself
+`TribePage` in city mode, `CITY_ZONE_LAYOUT` naming the first tab `City`, then `Work` and `Military`). A ward's own panel titles itself
 `<name> ward` (`TribeRoster.band_label` in `render_band`'s `set_header`), its breadcrumb reads `‹ Reedwater › Greyfen
 ward` and returns to the city page, and the leader block words the head by `HudFormat.band_leader_phrase`
 (`Alderman` / `Ward council`, the seat's `Mayor` / `City assembly`). A band with a join clock states

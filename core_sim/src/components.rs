@@ -6306,6 +6306,10 @@ pub struct BandBench {
     /// never preempts a running order). Switching auto off clears it. `BTreeSet` so the checkpoint
     /// and the wire iterate in a stable order. **Persisted** with the rest of the bench.
     pub auto_skipped: BTreeSet<String>,
+    /// What the leaders over the band add to its bench work, as a share (`crate::leader_work`);
+    /// struck by `refresh_leader_work` and read by every rate and forecast through
+    /// [`BandBench::work_rate`].
+    pub leader_help: f32,
     /// **THE LIVE KIT ORDERS** ([`KitOrder`]), oldest first. An entry exists exactly while some
     /// order on [`Self::orders`] carries its id: the one helper that drops them
     /// ([`Self::prune_kit_orders`]) runs from every path that removes an order. **Persisted.**
@@ -6322,6 +6326,11 @@ pub struct BandBench {
 }
 
 impl BandBench {
+    /// The factor the band's leaders put on the bench's progress per turn.
+    pub fn work_rate(&self) -> f32 {
+        1.0 + self.leader_help
+    }
+
     /// **Remember that this band queued `recipe_id` for `row`** — see [`Self::last_started`].
     /// Overwrites the previous choice for that row; every other row is untouched.
     pub fn record_started(&mut self, row: &str, recipe_id: &str) {

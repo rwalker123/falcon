@@ -133,7 +133,7 @@ static func levied_text(band: Dictionary) -> String:
 	if levied <= 0:
 		return ""
 	var government := String(band.get(HudBattleVocab.LEVY_GOVERNMENT_KEY, ""))
-	var who := String(band.get(HudTribeVocab.KEY_CITY_NAME, "")) if government == HudArmyVocab.GUARD_GOVERNMENT_CITY \
+	var who := TribeRoster.city_title(String(band.get(HudTribeVocab.KEY_CITY_NAME, ""))) if government == HudArmyVocab.GUARD_GOVERNMENT_CITY \
 		else String(band.get("tribe_name", ""))
 	if who == "":
 		who = HudBattleVocab.MILITIA_LEVY_UNNAMED
