@@ -83,6 +83,9 @@ var _battle_group_provider: Callable = Callable()
 ## the turn moves on and the sim has had its say).
 var _pending_wants: Dictionary = {}
 var _band_slices: Dictionary = {}
+## A `+ New <size>` on its way: `{parent, known}`, `known` the ids under that parent at the press. The first other id
+## to appear there is the new unit, and is selected. Dropped when the player selects anything else.
+var _pending_new: Dictionary = {}
 ## The snapshot's `army.station_walks` (`[{from_band, to_band, turns}]`): the turns a unit takes between two member bands.
 var _station_walks: Array = []
 ## **SEND MODES** (help and attack): the view opened to pick SEVERAL units for one errand. The two are exclusive and each is
@@ -453,6 +456,7 @@ func update_army(list: Variant) -> void:
 	_muster.update_units(_units)
 	_settle_pending_wants()
 	_settle_view()
+	_settle_pending_new()
 	_render()
 	_map.refresh()
 
@@ -602,6 +606,7 @@ func close() -> void:
 	_attack = {}
 	_send_picks = {}
 	_pending_wants.clear()
+	_pending_new = {}
 	_chooser = {}
 	_reset_detail_state()
 	disarm_pick()
@@ -738,6 +743,7 @@ func select_unit(unit_id: int) -> void:
 	if not ArmyTree.index(_units).has(unit_id):
 		return
 	_selected = unit_id
+	_pending_new = {}
 	_chooser = {}
 	_reset_detail_state()
 	_render()
@@ -757,9 +763,37 @@ func toggle_fold(unit_id: int) -> void:
 		_folds[unit_id] = true
 	_render()
 
-## `+ New <size>`: the unit is made under `parent_id` (the selected unit) and the snapshot carries it back.
+## `+ New <size>`: the unit is made under `parent_id` (the selected unit) and the snapshot carries it back, where
+## `_settle_pending_new` selects it.
 func _on_ghost_pressed(parent_id: int) -> void:
+	_pending_new = {"parent": parent_id, "known": _child_ids(parent_id)}
 	_relay({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_NEW, HudArmyVocab.PAYLOAD_UNIT: parent_id})
+
+func _child_ids(parent_id: int) -> Array:
+	var out: Array = []
+	for unit in _units:
+		if int((unit as Dictionary).get(HudArmyVocab.UNIT_PARENT_KEY, HudArmyVocab.NO_UNIT)) == parent_id:
+			out.append(ArmyTree.id_of(unit))
+	return out
+
+## Select the unit the player just added, on its Unit tab and with its branch open.
+func _settle_pending_new() -> void:
+	if _pending_new.is_empty():
+		return
+	if _selected != int(_pending_new["parent"]):
+		_pending_new = {}
+		return
+	for id in _child_ids(int(_pending_new["parent"])):
+		if (_pending_new["known"] as Array).has(id):
+			continue
+		_pending_new = {}
+		_reveal(id)
+		_selected = id
+		_tab = HudArmyVocab.TAB_UNIT
+		_chooser = {}
+		_reset_detail_state()
+		_centre_request = id
+		return
 
 ## One step of the problem stepper (`+1` next, `-1` previous), in tree order: unfold the branch above the Squad, select
 ## it, centre the chart on it and show its Equipment.

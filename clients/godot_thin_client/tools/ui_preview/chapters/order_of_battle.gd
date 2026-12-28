@@ -9,7 +9,9 @@ extends RefCounted
 ## the way the faction page builds it (`build_zone`) and hosted on a card here; the view opens through the one entry
 ## point, `open_view`.
 
-const EXPECTED_CHECKPOINTS := 109
+const EXPECTED_CHECKPOINTS := 111
+## The id the fixture gives a unit added with + New.
+const NEW_UNIT_ID := 990001
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
@@ -261,6 +263,28 @@ func _city(oob) -> void:
 	h._assert_hud("oob view: the selected Hundred guard has an enabled '+ New' ghost slot",
 		ghost != null and (ghost as ArmyGhost).is_enabled())
 	await h._save("oob_view_city")
+
+	# + New: the added unit is selected when the snapshot brings it, and a refused one changes nothing.
+	var army: Array = oob.units()
+	view.ghost_pressed.emit(ArmyFx.CITY_GUARD)
+	oob.update_army(army.duplicate(true))
+	h._assert_hud("oob view: + New keeps the parent selected until the new unit arrives", oob.selected_id() == ArmyFx.CITY_GUARD)
+	var grown: Array = army.duplicate(true)
+	var added: Dictionary = {}
+	for unit in grown:
+		if int((unit as Dictionary).get(HudArmyVocab.UNIT_PARENT_KEY, 0)) == ArmyFx.CITY_GUARD:
+			added = (unit as Dictionary).duplicate(true)
+	added[HudArmyVocab.UNIT_ID_KEY] = NEW_UNIT_ID
+	added[HudArmyVocab.UNIT_NAME_KEY] = "New Unit"
+	grown.append(added)
+	oob.update_army(grown)
+	await h._settle()
+	h._assert_hud("oob view: the unit just added is selected, on its Unit tab",
+		oob.selected_id() == NEW_UNIT_ID and oob.current_tab() == HudArmyVocab.TAB_UNIT)
+	oob.update_army(army)
+	oob.select_unit(ArmyFx.CITY_GUARD)
+	sent.clear()
+	await h._settle()
 
 	# The ⋯ menu, then rename in place.
 	(view.find_child("MenuButton", true, false) as Button).pressed.emit()

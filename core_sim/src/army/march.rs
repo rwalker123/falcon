@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 
-use super::orders::{applied, band_soldiers, kind, own_unit, UnitApplied};
+use super::orders::{applied, kind, levy_rows, own_unit, UnitApplied};
 use super::requested::default_requested;
 use super::system::sync_order_of_battle_world;
 use super::{MarchPhase, MarchTarget, OrderOfBattle, UnitId, UnitKind, UnitMarch};
@@ -118,10 +118,10 @@ fn wanted_items(
 
 /// A Squad's soldiers at home: its share of its band's staffed levy row.
 fn squad_soldiers(world: &mut World, unit: UnitId) -> u32 {
-    let soldiers = band_soldiers(world);
+    let rows = levy_rows(world);
     world
         .resource::<OrderOfBattle>()
-        .squad_actuals(&soldiers)
+        .squad_actuals(&rows)
         .get(&unit)
         .copied()
         .unwrap_or(0)
@@ -130,8 +130,8 @@ fn squad_soldiers(world: &mut World, unit: UnitId) -> u32 {
 /// A home Squad's soldiers fit to fight: its share of the band's staffed levy row, less its share
 /// of the band's wounded warriors (`OrderOfBattle::deal_wounded`, as the snapshot deals them).
 fn squad_fit_soldiers(world: &mut World, unit: UnitId, band: Option<BandId>) -> u32 {
-    let soldiers = band_soldiers(world);
-    let actuals = world.resource::<OrderOfBattle>().squad_actuals(&soldiers);
+    let rows = levy_rows(world);
+    let actuals = world.resource::<OrderOfBattle>().squad_actuals(&rows);
     let heads = actuals.get(&unit).copied().unwrap_or(0);
     let Some(band) = band else {
         return heads;
@@ -141,7 +141,7 @@ fn squad_fit_soldiers(world: &mut World, unit: UnitId, band: Option<BandId>) -> 
         .map_or(0, |cohort| {
             crate::wounds::whole_people(cohort.wounds.wounded_warriors())
         });
-    let row = soldiers.get(&band).copied().unwrap_or(0);
+    let row = rows.get(&band).copied().unwrap_or(0);
     let dealt = world
         .resource::<OrderOfBattle>()
         .deal_wounded(band, wounded, row, &actuals);

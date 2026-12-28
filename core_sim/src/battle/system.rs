@@ -525,8 +525,8 @@ pub(super) fn garrison_of(
     let mut homes = Homes::default();
     for (_, id, cohort, alloc, _) in bands.iter() {
         let row = alloc.workers_on(&LaborTarget::Warrior);
-        let row = oob.map_or(row, |tree| tree.soldier_row(*id, row));
-        homes.push(*id, row, cohort.fighting_warriors(row));
+        let soldiers = raised_row(oob, *id, alloc);
+        homes.push(*id, row, cohort.fighting_warriors(soldiers));
     }
     let deployed = deployment(oob, &homes);
     let weapons_of = |band: BandId| -> Vec<Weapon> {

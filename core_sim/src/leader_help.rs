@@ -311,12 +311,7 @@ impl Standing {
     /// **The soldiers each unit has standing**: the Squads' deal of the levy rows (headquarters
     /// people left out) and the away parties.
     pub fn soldier_actuals(&self, oob: &OrderOfBattle) -> BTreeMap<UnitId, u32> {
-        let rows: BTreeMap<BandId, u32> = self
-            .rows
-            .iter()
-            .map(|(band, row)| (*band, oob.soldier_row(*band, *row)))
-            .collect();
-        oob.squad_actuals(&rows)
+        oob.squad_actuals(&self.rows)
     }
 }
 

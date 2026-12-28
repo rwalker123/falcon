@@ -107,6 +107,9 @@ follows the legal parents. The scroll returns to the top when the tab, the menu 
 
 - **The view opens on Unit**, and picking another unit keeps the open tab, so orders can be compared
   across units.
+- **`+ New <size>` selects the unit it makes** (`OrderOfBattleController._settle_pending_new`): the
+  first new id under the pressed parent is selected on its Unit tab when a snapshot brings it. A
+  selection made in between, or closing the view, drops the wait.
 - **The problem stepper picks the tab that shows the problem**: Equipment for a short or unsupplied
   Squad, Unit for a leader problem.
 - **A battle's `Order of battle →` link opens on Orders** (`OrderOfBattleController.open_orders`),

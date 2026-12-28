@@ -760,6 +760,14 @@ fn a_short_levy_staffs_the_headquarters_before_the_squads() {
     assert_eq!(tree.headquarters_people(guard, &rows), HQ_PEOPLE);
     assert_eq!(tree.soldier_row(home, row), SOLDIERS);
     assert_eq!(help(&rig), staffed);
+    // The rows on screen say so too: the levy is counted once, and the new Squad stands empty.
+    let frame = frame_for(&mut rig.app, PLAYER);
+    let row_of = |id: UnitId| frame.army.iter().find(|unit| unit.id == id.0).unwrap();
+    assert_eq!(row_of(squad).warriors, SOLDIERS);
+    assert_eq!(row_of(added).warriors, 0);
+    assert_eq!(row_of(guard).warriors, SOLDIERS);
+    assert_eq!(row_of(guard).hq_people, HQ_PEOPLE);
+    assert_eq!(row_of(guard).hq_units, 1);
     // Fewer than it wants: the headquarters still comes first.
     let one = std::collections::BTreeMap::from([(home, 1)]);
     assert_eq!(oob(&rig).headquarters_people(guard, &one), 1);

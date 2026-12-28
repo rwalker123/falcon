@@ -502,10 +502,10 @@ impl OrderOfBattle {
             .sum()
     }
 
-    /// **Each home Squad's actual soldiers**: the band's staffed levy row (`band_soldiers`), less
-    /// what its away Squads left on it, dealt to its home Squads in unit-id order, each up to its
-    /// want. An away Squad holds its party's heads.
-    pub fn squad_actuals(&self, band_soldiers: &BTreeMap<BandId, u32>) -> BTreeMap<UnitId, u32> {
+    /// **Each home Squad's actual soldiers**: the band's WHOLE staffed levy row (`rows`), less its
+    /// headquarters people and what its away Squads left on it, dealt to its home Squads in unit-id
+    /// order, each up to its want. An away Squad holds its party's heads.
+    pub fn squad_actuals(&self, rows: &BTreeMap<BandId, u32>) -> BTreeMap<UnitId, u32> {
         let mut actuals = BTreeMap::new();
         let bands: std::collections::BTreeSet<BandId> = self
             .units
@@ -514,10 +514,9 @@ impl OrderOfBattle {
             .filter_map(|unit| unit.band)
             .collect();
         for band in bands {
-            let mut left = band_soldiers
-                .get(&band)
-                .copied()
-                .unwrap_or(0)
+            let row = rows.get(&band).copied().unwrap_or(0);
+            let mut left = self
+                .soldier_row(band, row)
                 .saturating_sub(self.left_at_home(band));
             for id in self.home_squads(band) {
                 let want = self.units.get(&id).map_or(0, |unit| unit.warriors);

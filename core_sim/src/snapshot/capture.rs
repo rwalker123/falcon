@@ -3635,8 +3635,8 @@ pub fn capture_snapshot(
                         continue;
                     }
                     let row = allocation.workers_on(&crate::components::LaborTarget::Warrior);
-                    let row = oob.map_or(row, |tree| tree.soldier_row(*id, row));
-                    homes.push(*id, row, cohort.fighting_warriors(row));
+                    let soldiers = oob.map_or(row, |tree| tree.soldier_row(*id, row));
+                    homes.push(*id, row, cohort.fighting_warriors(soldiers));
                     if let Some(gear) = gear {
                         shelves.insert(
                             *id,

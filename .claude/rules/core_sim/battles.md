@@ -947,8 +947,9 @@ goal `Camp` / `Hex` / `With`, the people wanted). It opens in its home camp.
 
 - **Its people** (`command_config.json` -> `headquarters_people`) are asked of the home band's levy
   row on top of its Squads' wants and are dealt before them, so a short levy costs the Squads
-  soldiers and never the headquarters its people. Every reader of the row as soldiers takes
-  `OrderOfBattle::soldier_row`; they never fight, are never called to the militia, and are not in
+  soldiers and never the headquarters its people. `OrderOfBattle::squad_actuals` takes the WHOLE
+  row and leaves them out itself (so `garrison::Homes::row` is whole too); any other reader of the
+  row as soldiers takes `OrderOfBattle::soldier_row`, never both. They never fight, are never called to the militia, and are not in
   camp while the headquarters is elsewhere (`battle::system::HqHeads`).
 - **It walks by itself** at the end of `advance_war`, people on foot, by the band's step; `Camp` and
   `With` follow. Water is not entered. `unit_headquarters <faction> <unit>

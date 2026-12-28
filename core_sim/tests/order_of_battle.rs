@@ -180,7 +180,12 @@ fn a_learned_size_grows_the_guard_and_unit_new_and_move_work_inside_it() {
     let grown = unit_in(&frame, guard);
     assert_eq!(grown.level, 1, "the guard is one size up");
     assert!(!grown.has_home_band, "a bigger guard holds no soldiers");
-    assert_eq!(grown.warriors, SOLDIERS, "the soldiers are aggregated");
+    assert_eq!(
+        grown.warriors,
+        SOLDIERS - grown.hq_people,
+        "the soldiers are aggregated, less the row's headquarters people"
+    );
+    assert_eq!(grown.hq_people, HQ_PEOPLE);
     let squads = of_kind(&frame, "squad");
     assert_eq!(squads.len(), 1);
     let first = squads[0];

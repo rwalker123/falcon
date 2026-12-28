@@ -39,8 +39,9 @@ pub(super) fn kind() -> CommandEventKind {
     CommandEventKind::BattleRound
 }
 
-/// The Warrior (levy) row's staffed count of every resident band: the soldiers it holds.
-pub fn band_soldiers(world: &mut World) -> BTreeMap<BandId, u32> {
+/// The Warrior (levy) row's staffed count of every resident band: its soldiers and the people of the
+/// headquarters homed there.
+pub fn levy_rows(world: &mut World) -> BTreeMap<BandId, u32> {
     world
         .query_filtered::<(&BandId, &LaborAllocation), bevy::prelude::With<ResidentBand>>()
         .iter(world)
