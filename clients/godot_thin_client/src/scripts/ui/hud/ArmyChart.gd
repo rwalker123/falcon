@@ -150,7 +150,8 @@ func _leadership_look(units: Array, unit: Dictionary, selected: int) -> Dictiona
 		return {}
 	var reach := ""
 	var head: Dictionary = ArmyTree.index(units).get(selected, {})
-	if ArmyLeadership.has_hq(head) and ArmyLeadership.leader_id(head) != HudLeaderVocab.NO_LEADER:
+	if ArmyLeadership.has_hq(head) and ArmyLeadership.leader_id(head) != HudLeaderVocab.NO_LEADER \
+			and not ArmyLeadership.is_empty_hq(head):
 		reach = ArmyLeadership.reach_to(unit, selected)
 	var problem := ""
 	for entry in _model.get("problems", []):
@@ -174,8 +175,12 @@ func _range_lines(by_id: Dictionary, unit: Dictionary) -> PackedStringArray:
 		if over.is_empty():
 			continue
 		var leader_name := String(leadership.leader_row(int(row.get("leader_id", 0))).get(HudLeaderVocab.KEY_NAME, ""))
-		out.append(HudLeaderVocab.RANGE_LINE_FORMAT % [leader_name, HudLeaderVocab.away(ArmyLeadership.hex_of(over),
-			ArmyLeadership.hex_of(unit), distance), HudLeaderVocab.hexes(int(over.get("command_range", 0)))])
+		var away := HudLeaderVocab.away(ArmyLeadership.hex_of(over), ArmyLeadership.hex_of(unit), distance)
+		if ArmyLeadership.is_empty_hq(over):
+			out.append(HudLeaderVocab.HELPER_TITLE_FORMAT % [leader_name, away] + HudLeaderVocab.HELPER_EMPTY)
+			continue
+		out.append(HudLeaderVocab.RANGE_LINE_FORMAT % [leader_name, away,
+			HudLeaderVocab.hexes(int(over.get("command_range", 0)))])
 	return out
 
 ## The send context of the model (`ArmySendPick.context_of`), `{}` outside attack and help mode.

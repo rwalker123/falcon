@@ -23,6 +23,10 @@ static func has_hq(unit: Dictionary) -> bool:
 static func leader_id(unit: Dictionary) -> int:
 	return int(unit.get("leader_id", V.NO_LEADER))
 
+## A headquarters with a leader and no people, which gives nobody any help wherever they stand.
+static func is_empty_hq(unit: Dictionary) -> bool:
+	return has_hq(unit) and leader_id(unit) != V.NO_LEADER and int(unit.get("hq_people", 0)) <= 0
+
 ## Where a unit is: its headquarters for a unit that has one, else its own hex.
 static func hex_of(unit: Dictionary) -> Vector2i:
 	if has_hq(unit):
@@ -103,11 +107,13 @@ static func split(reach: Dictionary) -> Dictionary:
 		out[reach[id]] = int(out.get(reach[id], 0)) + 1
 	return out
 
-## A soldier unit with a leader above it and none of them reaching it whole.
-static func is_out_of_range(unit: Dictionary) -> bool:
+## A soldier unit none of the staffed headquarters above it reaches whole. An empty one is a problem of its own.
+static func is_out_of_range(unit: Dictionary, by_id: Dictionary) -> bool:
 	if not ArmyTree.holds_soldiers(unit) or is_marching(unit):
 		return false
-	return range_state(unit) == RANGE_NONE
+	var staffed := rows_above(unit).filter(func(row):
+		return not is_empty_hq(by_id.get(int(row.get("unit", HudArmyVocab.NO_UNIT)), {})))
+	return not staffed.is_empty() and staffed.all(func(row): return String(row.get("reach", "")) != REACH_IN)
 
 ## Whose orders `unit` goes by: `{unit, leader_id}`, the unit they are set on and who leads it. Orders set on the
 ## people's box have no leader there, so the leader of the guard they reach first passes them on.
@@ -145,11 +151,14 @@ static func leaders_in_army(units: Array) -> int:
 	return total
 
 ## The units with something wrong about their leader, `[{unit, type}]`: a post that lost its leader or a top
-## headquarters without one (only while a Military Leader is free), units out of range, headquarters exposed.
+## headquarters without one (only while a Military Leader is free), units out of range, headquarters
+## exposed, headquarters with nobody at them.
 static func problems(units: Array, free_count: int) -> Array:
 	var posts: Array = []
 	var far: Array = []
 	var exposed: Array = []
+	var empty: Array = []
+	var by_id := ArmyTree.index(units)
 	for unit in units:
 		var entry: Dictionary = unit
 		if ArmyTree.is_root(entry) or ArmyTree.is_war_party(entry):
@@ -161,9 +170,11 @@ static func problems(units: Array, free_count: int) -> Array:
 				posts.append({PROBLEM_UNIT: entry, PROBLEM_TYPE: V.PROBLEM_NONE})
 		elif bool(entry.get("hq_exposed", false)):
 			exposed.append({PROBLEM_UNIT: entry, PROBLEM_TYPE: V.PROBLEM_EXPOSED})
-		if is_out_of_range(entry):
+		elif is_empty_hq(entry):
+			empty.append({PROBLEM_UNIT: entry, PROBLEM_TYPE: V.PROBLEM_EMPTY})
+		if is_out_of_range(entry, by_id):
 			far.append({PROBLEM_UNIT: entry, PROBLEM_TYPE: V.PROBLEM_RANGE})
-	return posts + far + exposed
+	return posts + empty + far + exposed
 
 ## The posts under `top` (itself included) with no leader whose unit is in camp, biggest first.
 static func empty_posts(units: Array, top: int) -> Array:
@@ -214,6 +225,8 @@ static func box_look(unit: Dictionary, leader: Dictionary, reach: String, proble
 		head = V.BOX_LOST
 	elif problem == V.PROBLEM_EXPOSED:
 		head = V.BOX_EXPOSED
+	elif problem == V.PROBLEM_EMPTY:
+		head = V.BOX_EMPTY
 	var parts := PackedStringArray([head])
 	var percent := roundi(float(unit.get("help_percent", 0.0)))
 	if ArmyTree.holds_soldiers(unit) and tail == "" and percent > 0:

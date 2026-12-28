@@ -493,8 +493,18 @@ impl OrderOfBattle {
             .sum()
     }
 
-    /// **Each home Squad's actual soldiers**: the band's staffed levy row (`band_soldiers`) dealt to
-    /// its home Squads in unit-id order, each up to its want. An away Squad holds its party's heads.
+    /// The soldiers `band`'s away Squads left on its levy row when they set out (their wounded).
+    pub fn left_at_home(&self, band: BandId) -> u32 {
+        self.units
+            .values()
+            .filter(|unit| unit.band == Some(band) && unit.is_away())
+            .map(|unit| unit.left_behind)
+            .sum()
+    }
+
+    /// **Each home Squad's actual soldiers**: the band's staffed levy row (`band_soldiers`), less
+    /// what its away Squads left on it, dealt to its home Squads in unit-id order, each up to its
+    /// want. An away Squad holds its party's heads.
     pub fn squad_actuals(&self, band_soldiers: &BTreeMap<BandId, u32>) -> BTreeMap<UnitId, u32> {
         let mut actuals = BTreeMap::new();
         let bands: std::collections::BTreeSet<BandId> = self
@@ -504,7 +514,11 @@ impl OrderOfBattle {
             .filter_map(|unit| unit.band)
             .collect();
         for band in bands {
-            let mut left = band_soldiers.get(&band).copied().unwrap_or(0);
+            let mut left = band_soldiers
+                .get(&band)
+                .copied()
+                .unwrap_or(0)
+                .saturating_sub(self.left_at_home(band));
             for id in self.home_squads(band) {
                 let want = self.units.get(&id).map_or(0, |unit| unit.warriors);
                 let given = want.min(left);
@@ -521,9 +535,9 @@ impl OrderOfBattle {
     /// **The band's wounded dealt to its home Squads** in unit-id order, each up to its soldiers
     /// (`actuals`). The one deal the snapshot's readings and the launch's "fit" check share.
     ///
-    /// The row's heads beyond the home Squads' summed wants (`row_soldiers` less `want_at`) are the
-    /// wounded of Squads that are away, left home when only their fit soldiers went; they are not
-    /// dealt to the Squads still at home.
+    /// The wounded of Squads that are away, left home when only their fit soldiers went, are not
+    /// dealt to the Squads still at home. They are `left_at_home`, or the row's heads beyond the home
+    /// Squads' summed wants where the levy has restated the row and not yet restaffed it.
     pub fn deal_wounded(
         &self,
         band: BandId,
@@ -533,7 +547,8 @@ impl OrderOfBattle {
     ) -> Vec<(UnitId, u32)> {
         let away_wounded = self
             .soldier_row(band, row_soldiers)
-            .saturating_sub(self.want_at(band));
+            .saturating_sub(self.want_at(band))
+            .max(self.left_at_home(band));
         let mut left = band_wounded.saturating_sub(away_wounded);
         self.home_squads(band)
             .into_iter()

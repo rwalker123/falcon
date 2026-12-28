@@ -92,28 +92,22 @@ impl OrderOfBattle {
             .sum()
     }
 
-    /// The heads of `band`'s levy row past its home Squads' wants and past the soldiers its away
-    /// Squads left home: what there is for headquarters.
-    fn spare_of_row(&self, band: BandId, row: u32) -> u32 {
-        let left: u32 = self
-            .units
-            .values()
-            .filter(|unit| unit.band == Some(band) && unit.is_away())
-            .map(|unit| unit.left_behind)
-            .sum();
-        row.saturating_sub(self.want_at(band)).saturating_sub(left)
+    /// The heads of `band`'s levy row that can staff a headquarters: all but the soldiers its away
+    /// Squads left home.
+    fn row_for_headquarters(&self, band: BandId, row: u32) -> u32 {
+        row.saturating_sub(self.left_at_home(band))
     }
 
     /// **The soldiers of a band's levy row**: the row less the heads that are headquarters people,
-    /// who are dealt after the Squads.
+    /// who are dealt before the Squads.
     pub fn soldier_row(&self, band: BandId, row: u32) -> u32 {
         row - self
-            .spare_of_row(band, row)
+            .row_for_headquarters(band, row)
             .min(self.headquarters_want_at(band))
     }
 
-    /// **The people a headquarters holds**: what its home band's row (`rows`) has past its Squads'
-    /// wants, dealt to the headquarters homed there in unit-id order, each up to its want.
+    /// **The people a headquarters holds**: its home band's row (`rows`), dealt to the headquarters
+    /// homed there in unit-id order, each up to its want, before any Squad.
     pub fn headquarters_people(&self, unit: UnitId, rows: &BTreeMap<BandId, u32>) -> u32 {
         let Some(band) = self
             .get(unit)
@@ -122,7 +116,7 @@ impl OrderOfBattle {
         else {
             return 0;
         };
-        let mut left = self.spare_of_row(band, rows.get(&band).copied().unwrap_or(0));
+        let mut left = self.row_for_headquarters(band, rows.get(&band).copied().unwrap_or(0));
         for other in self.units.values() {
             let Some(headquarters) = other.headquarters.as_ref().filter(|h| h.band == band) else {
                 continue;

@@ -41,7 +41,7 @@ The **Military** tab of your people's page (a fourth column beside Work and Part
 
 ## Headquarters
 
-- Every unit above a Squad has a **headquarters**: a leader's post and a few people from its home band.
+- Every unit above a Squad has a **headquarters**: a leader's post and a few people from its home band. Those people are found first, so when soldiers are short the Squads go without. A headquarters with nobody there helps no one, and is marked **Nobody at headquarters**.
 - **Command range.** A headquarters with a leader gives full help to its Squads within its range, less further out, and none past that. Roads between your camps carry word further. Select a headquarters to see the split, and **Show on the map** to see the range drawn: a solid line where full help ends, a dashed line where help stops, and an amber outline on your Squads outside full help.
 - **The range mark.** In the order of battle, three small bars beside a unit's leader show whether the leaders above it are close enough. All green: each one gives all their help there. Part filled: only some do. Empty and amber: none do. Hover the unit to see how far away each one is.
 - **How many units it handles.** A headquarters handles **4 units** directly under it well. A leader with more **Command** handles more, and reaches further. Past that every unit below it gets less help, and the count turns amber, as in *6 of 4 Squads*. A unit with no soldiers does not count.

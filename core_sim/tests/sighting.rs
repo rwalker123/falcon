@@ -3448,7 +3448,20 @@ fn a_launched_squads_wounded_left_home_are_not_dealt_to_the_squad_still_there() 
         .expect("A resized");
     core_sim::army::orders::apply_unit_resize(&mut rig.app.world, PLAYER, b.0, SQUAD_B)
         .expect("B resized");
-    common::army_rig::set_soldiers(&mut rig.app.world, rig.home, SQUAD_A + SQUAD_B);
+    // The levy stands both Squads and the guard's headquarters in full.
+    let home = rig.app.world.resource::<OrderOfBattle>().units[&a]
+        .band
+        .expect("A's home band");
+    let headquarters = rig
+        .app
+        .world
+        .resource::<OrderOfBattle>()
+        .headquarters_want_at(home);
+    common::army_rig::set_soldiers(
+        &mut rig.app.world,
+        rig.home,
+        SQUAD_A + SQUAD_B + headquarters,
+    );
     sight(&mut rig.app);
     rig.app
         .world

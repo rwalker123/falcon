@@ -850,7 +850,7 @@ are **unable to work**; shares accrue fractionally (a whole person crosses only 
   wounded warriors), `warrior_row_cap()`. A wounded warrior keeps his place on the row and does not fight.
 - **Fold-back and fission**: a party's ledger is absorbed into the home band's (`WoundLedger::absorb`, clocks kept); a split
   hands the wounded over in proportion; a launched party starts with none, because a Squad's launch takes only its fit soldiers (`tests/sighting.rs` `a_launch_takes_the_fit_soldiers_and_the_wounded_stay_home_and_heal`).
-- **A launched Squad's wounded are not dealt to the Squads still home.** `OrderOfBattle::deal_wounded` (the one deal the snapshot and `squad_fit_soldiers` share) first sets aside the Warrior row's heads beyond the home Squads' summed wants (`row - want_at`): those are the wounded of Squads that are away, left home when only their fit soldiers went, and only the rest of the band's wounded warriors are dealt to the home Squads. Pinned by `tests/sighting.rs` `a_launched_squads_wounded_left_home_are_not_dealt_to_the_squad_still_there`.
+- **A launched Squad's wounded are not dealt to the Squads still home.** `OrderOfBattle::deal_wounded` (the one deal the snapshot and `squad_fit_soldiers` share) first sets aside the wounded of Squads that are away, left home when only their fit soldiers went (`left_at_home`, or the row's heads beyond the home Squads' summed wants once the levy has restated the row), and only the rest of the band's wounded warriors are dealt to the home Squads. Pinned by `tests/sighting.rs` `a_launched_squads_wounded_left_home_are_not_dealt_to_the_squad_still_there`.
 - **Wire** (appended): `PopulationCohortState.{wounded, unfitToFight, unableToWork}` and `UnitState.wounded`.
 - Pinned by `tests/wounds.rs`, `wounds.rs` unit tests, `hunt_yield_vector::a_hunt_wounds_hunters_who_are_then_out_of_work`.
 
@@ -946,7 +946,8 @@ Every unit above Squad size has one: `Unit.headquarters` (home band = its first 
 goal `Camp` / `Hex` / `With`, the people wanted). It opens in its home camp.
 
 - **Its people** (`command_config.json` -> `headquarters_people`) are asked of the home band's levy
-  row on top of its Squads' wants and are dealt after them. Every reader of the row as soldiers takes
+  row on top of its Squads' wants and are dealt before them, so a short levy costs the Squads
+  soldiers and never the headquarters its people. Every reader of the row as soldiers takes
   `OrderOfBattle::soldier_row`; they never fight, are never called to the militia, and are not in
   camp while the headquarters is elsewhere (`battle::system::HqHeads`).
 - **It walks by itself** at the end of `advance_war`, people on foot, by the band's step; `Camp` and

@@ -13,7 +13,7 @@ use core_sim::army::headquarters::{
     HeadquartersGoal, HeadquartersOrder,
 };
 use core_sim::army::march::apply_war_party;
-use core_sim::army::orders::apply_unit_station;
+use core_sim::army::orders::{apply_unit_new, apply_unit_station};
 use core_sim::army::{sync_order_of_battle_world, OrderOfBattle, UnitId, UnitKind};
 use core_sim::battle::aftermath::advance_command_aftermath;
 use core_sim::battle::{
@@ -723,6 +723,47 @@ fn headquarters_people_are_asked_of_the_levy_row_and_are_never_soldiers() {
     );
     let squads = oob(&rig).squad_actuals(&std::collections::BTreeMap::from([(rig.home, row)]));
     assert_eq!(squads[&rig.squad], SOLDIERS);
+}
+
+/// A new Squad on a levy with nobody to spare takes soldiers from its sisters, never the
+/// headquarters' people, so the help from above goes on.
+#[test]
+fn a_short_levy_staffs_the_headquarters_before_the_squads() {
+    let mut rig = rig();
+    let (guard, squad, home) = (rig.guard, rig.squad, rig.home);
+    set_soldiers(&mut rig.app.world, rig.home_entity, SOLDIERS + HQ_PEOPLE);
+    let leader = mint(&mut rig.app, PLAYER, SEASONED);
+    assign(&mut rig, leader, guard).unwrap();
+    let config = CommandConfig::builtin();
+    let help = |rig: &Rig| {
+        view_of_world(&rig.app.world, &config)
+            .expect("a view")
+            .lead_of(squad)
+            .both
+    };
+    let staffed = help(&rig);
+    assert!(staffed > 0.0);
+
+    let added = apply_unit_new(&mut rig.app.world, PLAYER, guard.0).expect("a new Squad");
+    let added = added.unit;
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&added)
+        .expect("the new Squad")
+        .warriors = SOLDIERS;
+    let row = SOLDIERS + HQ_PEOPLE;
+    let rows = std::collections::BTreeMap::from([(home, row)]);
+    let tree = oob(&rig);
+    assert_eq!(tree.want_at(home), SOLDIERS * 2, "the levy is short");
+    assert_eq!(tree.headquarters_people(guard, &rows), HQ_PEOPLE);
+    assert_eq!(tree.soldier_row(home, row), SOLDIERS);
+    assert_eq!(help(&rig), staffed);
+    // Fewer than it wants: the headquarters still comes first.
+    let one = std::collections::BTreeMap::from([(home, 1)]);
+    assert_eq!(oob(&rig).headquarters_people(guard, &one), 1);
+    assert_eq!(oob(&rig).soldier_row(home, 1), 0);
 }
 
 #[test]

@@ -243,7 +243,7 @@ func _range_model() -> Dictionary:
 	var moving := _moving != HudArmyVocab.NO_UNIT and _asked_hex == _hover_hex and _asked_hex.x >= 0
 	if moving:
 		hex = _asked_hex
-	elif ArmyLeadership.leader_id(unit) == V.NO_LEADER:
+	elif ArmyLeadership.leader_id(unit) == V.NO_LEADER or ArmyLeadership.is_empty_hq(unit):
 		return {"unit": _unit, "hex": hex, "full": [], "fading": [], "amber": [], "target": false}
 	var model := {"unit": _unit, "hex": hex, "full": [], "fading": [], "amber": [], "target": moving}
 	var view := _leadership.range_view(_unit, 0, hex)

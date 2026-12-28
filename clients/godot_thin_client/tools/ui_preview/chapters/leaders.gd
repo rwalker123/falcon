@@ -14,7 +14,7 @@ const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const Lead := preload("res://tools/ui_preview/fixtures_leadership.gd")
 const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
 
-const EXPECTED_CHECKPOINTS := 384
+const EXPECTED_CHECKPOINTS := 389
 
 const TURN := 7
 const TICK := TURN - 1
@@ -2017,6 +2017,48 @@ func _other_help(units: Array) -> void:
 	_oob().select_unit(battalion)
 	await _settle_twice()
 
+## A led headquarters whose people are gone: it is the problem, and nothing under it is called too far.
+func _empty_headquarters(units: Array, battalion: int) -> void:
+	var top: Dictionary = ArmyTree.index(units)[battalion]
+	var people := int(top["hq_people"])
+	var kept: Array = []
+	for unit in units:
+		for row in unit.get("helpers", []):
+			if int(row["unit"]) == battalion:
+				kept.append([row, row["reach"]])
+				row["reach"] = ArmyLeadership.REACH_OUT
+	top["hq_people"] = 0
+	_oob().select_unit(battalion)
+	await _settle_twice()
+	var found := ArmyLeadership.problems(units, 0)
+	var empty := found.filter(func(p): return p[ArmyLeadership.PROBLEM_TYPE] == V.PROBLEM_EMPTY)
+	h._assert_hud("empty headquarters: it is one problem, on the headquarters itself",
+		empty.size() == 1 and ArmyTree.id_of(empty[0][ArmyLeadership.PROBLEM_UNIT]) == battalion)
+	var only_it: Array = units.filter(func(u):
+		var above := ArmyLeadership.rows_above(u)
+		return ArmyTree.holds_soldiers(u) and not above.is_empty() \
+			and above.all(func(row): return int(row["unit"]) == battalion))
+	h._assert_hud("empty headquarters: no Squad under it alone is out of command range (%d)" % only_it.size(),
+		only_it.all(func(u): return not ArmyLeadership.is_out_of_range(u, ArmyTree.index(units))))
+	var block := _texts(_find_named(V.RANGE_NAME))
+	h._assert_hud("empty headquarters: the range says nobody is there (%s)" % block,
+		block.contains(V.RANGE_EMPTY) and not block.contains("too far"))
+	var box := _oob().view_node().find_child(HudArmyVocab.CHART_BOX_NODE_FORMAT % battalion, true, false)
+	h._assert_hud("empty headquarters: its box says so", _texts(box).contains(V.BOX_EMPTY))
+	await h._save("leaders_army_empty_headquarters")
+	var squads := Lead.ids_at(units, 0)
+	_oob().select_unit(squads[squads.size() - 1])
+	await _settle_twice()
+	var title := _find_named(V.HELPERS_NAME).find_child("Helper_%d" % battalion, false, false) \
+		.find_child("HelperTitle", true, false) as Label
+	h._assert_hud("empty headquarters: a Squad's helper row says nobody is there (%s)" % title.text,
+		title.text.ends_with(V.HELPER_EMPTY))
+	top["hq_people"] = people
+	for pair in kept:
+		pair[0]["reach"] = pair[1]
+	_oob().select_unit(battalion)
+	await _settle_twice()
+
 func Main_line(payload: Dictionary) -> String:
 	if payload.has(HudArmyVocab.VERB_KEY):
 		return String(MAIN_SCRIPT.format_unit_order(payload).get("line", ""))
@@ -2098,6 +2140,7 @@ func _city_frames() -> void:
 		await _hover_tip(range_block.get_child(0)) == V.RANGE_TIP
 		and await _hover_tip(range_block.find_child("RangeSplit", false, false)) == V.RANGE_TIP)
 	await _other_help(units)
+	await _empty_headquarters(units, battalion)
 	h._assert_hud("groups: the range and the units below are inside Leadership",
 		_inside(V.BLOCK_NAME, V.RANGE_NAME) and _inside(V.BLOCK_NAME, V.UNITS_BELOW_NAME))
 	await _marching(units)

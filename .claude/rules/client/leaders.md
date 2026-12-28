@@ -146,6 +146,10 @@ their soldiers and status stand untitled.
   (`ArmyLeadership.range_state`, the same test as the out-of-range problem). A headquarters' `helpers`
   rows are the leaders above it at percent 0. The box's tooltip has a line per leader above.
 - **Command range** (a led headquarters): title line, medium, split bar and key.
+- **A led headquarters with no people helps nobody** (`ArmyLeadership.is_empty_hq`), and every reach
+  under it reads `out` on the wire. It is said as that, never as distance: one problem on the
+  headquarters (`Nobody at headquarters`), its box, a line in place of the split bar, `, nobody there`
+  on a helper row, no range on the map, and no out-of-range problem on the Squads under it alone.
 - **Tooltips** sit on the block and on each row button. A tooltip is looked up from the hovered
   control upward and stops at a `MOUSE_FILTER_STOP` one, so anything drawn inside a block (a `Panel`
   defaults to STOP) is set to IGNORE.

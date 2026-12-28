@@ -330,6 +330,11 @@ static func _range(ctx: Dictionary) -> Control:
 	column.tooltip_text = V.RANGE_TIP
 	column.add_child(_head(V.CAP_COMMAND_RANGE, V.hexes(int(unit.get("command_range", 0)))))
 	column.add_child(_label(String(unit.get("command_medium", "")), HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE))
+	if ArmyLeadership.is_empty_hq(unit):
+		var nobody := _wrapped(V.RANGE_EMPTY, HudStyle.WARN, HudArmyVocab.SMALL_FONT_SIZE)
+		nobody.name = "RangeEmpty"
+		column.add_child(nobody)
+		return column
 	var counts := ArmyLeadership.split(ArmyLeadership.reach_under(units, ArmyTree.id_of(unit)))
 	var whole := int(counts[ArmyLeadership.REACH_IN])
 	var fading := int(counts[ArmyLeadership.REACH_FADING])
@@ -399,7 +404,7 @@ static func _helpers(ctx: Dictionary, leadership: LeaderController, act: Callabl
 			title = V.HELPER_TITLE_FORMAT % [leader_name,
 				V.away(ArmyLeadership.hex_of(other), ArmyLeadership.hex_of(unit), distance)]
 			if out:
-				title += V.HELPER_OUT
+				title += V.HELPER_EMPTY if ArmyLeadership.is_empty_hq(other) else V.HELPER_OUT
 			sub = V.LEADS_UNIT_FORMAT % String(other.get(HudArmyVocab.UNIT_NAME_KEY, ""))
 			tip = V.HELPER_OTHER_TIP_FORMAT % [leader_name, V.hexes(int(other.get("command_range", 0)))]
 		var button := Button.new()
