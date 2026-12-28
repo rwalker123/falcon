@@ -3,13 +3,14 @@ extends RefCounted
 ## **THE TWO SURFACES THAT RE-FORM FOR A NARROW STAGE** (issue #1185): the knowledge screen's two-column form and the
 ## outfitting card's stacked arrangements, staged with full content, in the 568 room `stage_narrow.gd` uses and in the
 ## real one, a 1920x1080 window with the band panel docked left. Every way into and out of a reading is driven by real
-## clicks. The camp outcome card is measured here too, and the battle panel's narrow field box at its biggest.
+## clicks. The camp outcome card is measured here too, the battle panel's narrow field box at its biggest, and the
+## Production menu in both rooms: one column at a time in the narrow one, two in the real one.
 ##
 ## One chapter of the `ui_preview` state walk. **It is LAST**: it pushes its own roster, turn and catalogues, which
 ## every later frame would carry.
 
 ## The checkpoints this chapter owes the walk (see `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 233
+const EXPECTED_CHECKPOINTS := 289
 ## A scroll offset past the end of any card; the scroll clamps it.
 const SCROLL_END := 100000
 
@@ -24,6 +25,7 @@ const VictoryChapter := preload("res://tools/ui_preview/chapters/victory_choice.
 const StoryFx := preload("res://tools/ui_preview/chapters/camp_story_fixtures.gd")
 const BattleFx := preload("res://tools/ui_preview/fixtures_battle.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
+const ProductionChapter := preload("res://tools/ui_preview/chapters/production_overlay.gd")
 
 ## The real room: a 1920x1080 window with the band panel docked left at its own width, and the region that leaves.
 const REAL_WINDOW := Vector2i(1920, 1080)
@@ -75,6 +77,7 @@ func run(harness) -> void:
 	await _narrow_battles(stage)
 	await _grant_loadout("narrow")
 	await _take_loadout("narrow")
+	await _narrow_production(stage)
 	await _real_room(stage)
 	stage.reset()
 	await _reserve(0.0)
@@ -440,6 +443,7 @@ func _real_room(stage: StageController) -> void:
 	await h._settle()
 	await _grant_loadout("room")
 	await _take_loadout("room")
+	await _room_production(stage)
 	h._canvas_size = canvas
 	await h._settle()
 
@@ -485,3 +489,114 @@ func _take_loadout(tag: String) -> void:
 		h._hud.starting_loadout_panel().is_take())
 	h._hud.update_band_alerts([])
 	await h._settle()
+
+# ---- production -----------------------------------------------------------------------------------------------
+
+## A full roster on the Production tab, through the production chapter's own fixtures.
+func _open_production(stage: StageController):
+	stage.reset()
+	var fixtures = ProductionChapter.new()
+	fixtures.h = h
+	fixtures._fx = CraftingFixtures.new()
+	fixtures._fx.h = h
+	ProductionMenu.reset_memory()
+	h._hud.production().reset()
+	fixtures._feed(fixtures._bands(ProductionChapter.WHOLE_PEOPLE_BANDS, true))
+	h._hud.note_overlay_channel(OverlayChannels.PRODUCTION_KEY)
+	await h._settle()
+	await h._settle()
+	await h._settle()
+	return fixtures
+
+func _close_production() -> void:
+	h._hud.note_overlay_channel("")
+	h._hud.update_band_alerts([])
+	ProductionMenu.reset_memory()
+	await h._settle()
+
+func _assert_production(what: String) -> void:
+	await h._settle()
+	await h._settle()
+	_assert_inside(what, h._hud.production().menu())
+	var bar: Rect2 = h._hud.production().menu().bar_slot().get_global_rect()
+	var strip: Control = h._hud.production().strip()
+	h._assert_hud("%s: the bar asks for no more than it has (%.0f of %.0f)"
+			% [what, strip.get_combined_minimum_size().x, bar.size.x],
+		strip.get_combined_minimum_size().x <= bar.size.x + StageNarrow.EDGE_EPSILON)
+
+## Press the goods heading, by a real click on its caret.
+func _press_goods_head() -> void:
+	var head: Control = h._hud.production().menu().head_of(HudProductionVocab.SECTION_GOODS)
+	await _knowledge_kit._click(head.get_child(0) as Control)
+	await h._settle()
+
+func _first_tile() -> Control:
+	for node in h._hud.production().rail().find_children("*", "Control", true, false):
+		if node.has_meta(HudProductionVocab.GOODS_TILE_META) and (node as Control).is_visible_in_tree():
+			return node as Control
+	return null
+
+func _narrow_production(stage: StageController) -> void:
+	await _open_production(stage)
+	var controller: ProductionController = h._hud.production()
+	var menu: ProductionMenu = controller.menu()
+	h._assert_hud("narrow/production — one column: the bench beside the folded goods strip",
+		menu.one_column() and menu.bench_column().is_visible_in_tree() and not menu.goods_shown() and ProductionMenu.goods_open)
+	await _assert_production("production benches")
+	await h._save("stage_narrow_production_bench")
+	await _press_goods_head()
+	h._assert_hud("narrow/production — the caret shows the goods in the bench's place",
+		menu.goods_page_open() and menu.goods_shown() and not menu.bench_column().is_visible_in_tree()
+		and menu.goods_column().size.x > ProductionLayout.goods_width(true) and ProductionMenu.goods_open)
+	await _assert_production("production goods")
+	await h._save("stage_narrow_production_goods")
+	await _press_goods_head()
+	h._assert_hud("narrow/production — pressing the caret again returns to the bench",
+		not menu.goods_page_open() and menu.bench_column().is_visible_in_tree() and ProductionMenu.goods_open)
+	await _press_goods_head()
+	var tile := _first_tile()
+	var key := String(tile.get_meta(HudProductionVocab.GOODS_TILE_META))
+	await _knowledge_kit._click(tile)
+	await h._settle()
+	h._assert_hud("narrow/production — picking `%s` returns to the bench and shows its page" % key,
+		not menu.goods_page_open() and menu.bench_column().is_visible_in_tree() and controller.picked_good() == key
+		and controller.good_view().is_visible_in_tree() and ProductionMenu.goods_open)
+	await _assert_production("production good")
+	await h._save("stage_narrow_production_good")
+	await _press_goods_head()
+	await _knowledge_kit._click(_first_tile())
+	await h._settle()
+	h._assert_hud("narrow/production — picking the open good again from the goods view still shows its page",
+		controller.picked_good() == key and controller.good_view().is_visible_in_tree())
+	await _press_goods_head()
+	controller._on_running_out_stepped(1)
+	await h._settle()
+	h._assert_hud("narrow/production — the running-out stepper opens a good's page from the goods view",
+		not menu.goods_page_open() and controller.picked_good() != "" and controller.good_view().is_visible_in_tree()
+		and ProductionMenu.goods_open)
+	await _assert_production("production running out")
+	controller._on_place_opened(ProductionChapter.FIRST_ENTITY)
+	await h._settle()
+	await _assert_production("production place")
+	await h._save("stage_narrow_production_place")
+	controller._on_make_list_requested()
+	await h._settle()
+	await _assert_production("production make list")
+	await h._save("stage_narrow_production_make")
+	await _reserve(0.0)
+	h._assert_hud("narrow/production — a wider room brings both columns back",
+		not menu.one_column() and menu.goods_shown() and menu.bench_column().is_visible_in_tree())
+	await _reserve(StageNarrow.NARROW_LEFT_RESERVE)
+	h._assert_hud("narrow/production — the narrow room again holds one", menu.one_column() and not menu.goods_shown())
+	await _close_production()
+
+func _room_production(stage: StageController) -> void:
+	await _open_production(stage)
+	var controller: ProductionController = h._hud.production()
+	h._assert_hud("room/production — two columns", not controller.menu().one_column() and controller.menu().goods_shown())
+	await _assert_production("room production benches")
+	await h._save("stage_room_production_bench")
+	controller._on_good_picked(ProductionChapter.PICKED_GOOD)
+	await _assert_production("room production good")
+	await h._save("stage_room_production_good")
+	await _close_production()

@@ -3679,15 +3679,12 @@ const ESC_KNOWLEDGE_DETAIL := "knowledge_detail"
 ## a knowledge reading are all INSIDE or ABOVE a stage card) and ahead of the pause menu. `ESC_ORDER_OF_BATTLE` is only the
 ## order of battle's INNER steps (a rename, a chooser, the muster list, a send mode); the view itself leaves by Back.
 const ESC_STAGE_BACK := "stage_back"
-## The Production overlay's panels: one step of Esc turns the overlay (and so the panels) off. After the stage, which
-## hides the group while it shows, and before the pause menu.
-const ESC_PRODUCTION := "production"
 const ESC_PAUSE := "pause"
 
 static func escape_claimant(pause_open: bool, compose_open: bool, targeting: bool,
         work_inspector_open: bool, knowledge_detail_open: bool, verb_form_open: bool = false,
         opening_card_open: bool = false, stage_open: bool = false, order_of_battle_open: bool = false,
-        supply_sheet_open: bool = false, production_open: bool = false) -> String:
+        supply_sheet_open: bool = false) -> String:
     if pause_open:
         return ESC_RESUME
     if opening_card_open:
@@ -3708,8 +3705,6 @@ static func escape_claimant(pause_open: bool, compose_open: bool, targeting: boo
         return ESC_KNOWLEDGE_DETAIL
     if stage_open:
         return ESC_STAGE_BACK
-    if production_open:
-        return ESC_PRODUCTION
     return ESC_PAUSE
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -3729,8 +3724,7 @@ func _unhandled_input(event: InputEvent) -> void:
             hud != null and hud.has_method("is_opening_card_open") and bool(hud.call("is_opening_card_open")),
             hud != null and hud.has_method("is_stage_open") and bool(hud.call("is_stage_open")),
             hud != null and hud.has_method("order_of_battle_has_escape_step") and bool(hud.call("order_of_battle_has_escape_step")),
-            hud != null and hud.has_method("is_supply_sheet_open") and bool(hud.call("is_supply_sheet_open")),
-            hud != null and hud.has_method("is_production_open") and bool(hud.call("is_production_open")))
+            hud != null and hud.has_method("is_supply_sheet_open") and bool(hud.call("is_supply_sheet_open")))
         match claimant:
             ESC_RESUME:
                 # A nested menu surface (the Manuals reader) closes first; the menu itself only
@@ -3764,9 +3758,6 @@ func _unhandled_input(event: InputEvent) -> void:
                 get_viewport().set_input_as_handled()
             ESC_STAGE_BACK:
                 hud.call("stage_back")
-                get_viewport().set_input_as_handled()
-            ESC_PRODUCTION:
-                hud.call("close_production")
                 get_viewport().set_input_as_handled()
             _:
                 _show_pause_menu()

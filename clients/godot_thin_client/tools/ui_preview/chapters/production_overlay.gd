@@ -9,10 +9,13 @@ extends RefCounted
 ##
 ## `Main` is never instanced here, so this chapter does `Main`'s two jobs for the overlay: it tells the
 ## HUD which channel is active (`note_overlay_channel`) and it answers the HUD's request to close by
-## clearing that channel — the same one path the picker, the strip's ✕ and Esc all take live.
+## clearing that channel — the same one path the picker, the menu's ✕ and the stage's Back all take live.
 
-const EXPECTED_CHECKPOINTS := 1156
+const EXPECTED_CHECKPOINTS := 1185
 
+## The two stage widths the one-column claim is held to (`stage_fit.gd` draws both).
+const NARROW_STAGE_WIDTH := 568.0
+const REAL_STAGE_WIDTH := 768.0
 const ProductionFx := preload("res://tools/ui_preview/fixtures_production.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
@@ -418,43 +421,112 @@ func _real_size_states() -> void:
 
 # ---- ✕, Esc and the stage -----------------------------------------------------------------------------
 
+const PRODUCTION := HudStageVocab.ID_PRODUCTION
+const STAGE_QUESTION := "production_preview_question"
+
+func _tabs() -> Array:
+	return h._hud.stage().history_ids()
+
+func _on_top(id: String) -> bool:
+	return h._hud.stage().is_showing(id)
+
+func _strip_back() -> void:
+	(h._hud.stage().strip().find_child("StageBack", true, false) as Button).pressed.emit()
+	await h._settle()
+
 func _close_and_stage_states() -> void:
+	var stage: StageController = h._hud.stage()
 	var before := _close_requests
 	var close_button := _find_button_with_text(_controller().strip(), HudProductionVocab.CLOSE_GLYPH)
-	h._assert_hud("the strip carries a ✕", close_button != null)
+	h._assert_hud("the menu carries a ✕", close_button != null)
 	if close_button != null:
 		close_button.pressed.emit()
 	await h._settle()
-	h._assert_hud("✕ asks the owner to clear the overlay, and the panels go with it",
-		_close_requests == before + 1 and not _controller().is_open() and _rects().is_empty())
+	h._assert_hud("✕ asks the owner to clear the overlay, once, and the tab goes with it",
+		_close_requests == before + 1 and not _controller().is_open() and _rects().is_empty() and _tabs().is_empty())
 
 	_set_channel(OverlayChannels.PRODUCTION_KEY)
 	await h._settle()
-	h._assert_hud("choosing it again brings them back", _controller().is_showing())
-	h._assert_hud("Esc with the overlay open (and nothing more transient) is the production step",
-		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, false, false, false, true)
-			== MAIN_SCRIPT.ESC_PRODUCTION)
-	h._assert_hud("…a stage surface outranks it",
-		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, true, false, false, true)
+	h._assert_hud("choosing the channel again puts the tab back, in front", _controller().is_showing() and _tabs() == [PRODUCTION])
+	h._assert_hud("Esc with the tab held is the stage's Back",
+		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, h._hud.is_stage_open())
 			== MAIN_SCRIPT.ESC_STAGE_BACK)
-	h._assert_hud("…and with it closed Esc is the pause menu",
-		MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, false, false, false, false)
-			== MAIN_SCRIPT.ESC_PAUSE)
-	h._assert_hud("the HUD answers the Esc probe by name", h._hud.has_method("is_production_open") and h._hud.is_production_open())
-	h._hud.close_production()
+	h._hud.stage_back()
 	await h._settle()
-	h._assert_hud("Esc's close goes the same one path: request, clear, panels away",
-		not _controller().is_open() and _channel == "")
+	h._assert_hud("Back on the only tab closes it the same one path: one request, channel cleared, tab gone",
+		_close_requests == before + 2 and not _controller().is_open() and _channel == "" and _tabs().is_empty())
 
+	# --- with another screen already up -----------------------------------------------------------------
+	var band: Dictionary = _controller()._bands()[0] if not _controller()._bands().is_empty() else {}
+	var opener := func() -> void: _set_channel(OverlayChannels.PRODUCTION_KEY)
+	h._hud.production_open_requested.connect(opener)
+	h._hud.open_knowledge_panel()
+	await h._settle()
+	var knowledge := HudStageVocab.ID_KNOWLEDGE
+	before = _close_requests
+	_controller().launch(band)
+	await h._settle()
+	h._assert_hud("⚒ with the knowledge screen up: Production shows, both tabs held",
+		_controller().is_showing() and _tabs() == [knowledge, PRODUCTION] and _on_top(PRODUCTION))
+	var scope := _controller().scope()
+
+	await _strip_back()
+	h._assert_hud("strip Back from Production returns to the other tab and the channel stays on",
+		_on_top(knowledge) and _controller().is_open() and _channel == OverlayChannels.PRODUCTION_KEY
+			and not _controller().is_showing() and _rects().is_empty() and _close_requests == before)
+	h._assert_hud("…with the map's scope and outlines untouched", ProductionScope.same(_controller().scope(), scope)
+		and _focus_open == int(band["entity"]))
 	_set_channel(OverlayChannels.PRODUCTION_KEY)
 	await h._settle()
+	h._assert_hud("the channel stated again changes nothing", _on_top(knowledge) and _tabs().size() == 2)
+	_controller().launch(band)
+	await h._settle()
+	h._assert_hud("⚒ while Production is behind brings it forward, still open, nothing closed",
+		_controller().is_showing() and _close_requests == before)
+
+	_controller().launch(band)
+	await h._settle()
+	h._assert_hud("⚒ while it shows that scope closes it: channel cleared, one close request, the other screen left",
+		not _controller().is_open() and _channel == "" and _close_requests == before + 1
+			and _tabs() == [knowledge] and _on_top(knowledge))
+
+	_controller().launch(band)
+	await h._settle()
+	before = _close_requests
+	_set_channel("")
+	await h._settle()
+	h._assert_hud("the channel switched off elsewhere takes the tab and shows the other screen, asking nothing",
+		_tabs() == [knowledge] and _on_top(knowledge) and _close_requests == before)
+	h._hud.close_knowledge_panel()
+	await h._settle()
+
 	h._hud.order_of_battle().open_view()
 	await h._settle()
-	h._assert_hud("a stage surface hides the group while it shows", not _controller().is_showing() and _controller().is_open())
-	await h._save("production_hidden_by_stage")
+	_controller().launch(band)
+	await h._settle()
+	await h._settle()
+	h._assert_hud("⚒ with the order of battle up: Production shows, both tabs held",
+		_controller().is_showing() and _tabs() == [HudStageVocab.ID_ARMY, PRODUCTION])
+	_assert_group_is_clean("over the order of battle")
+	await h._save("production_on_stage")
+
+	var asked := [0]
+	var question := Control.new()
+	var took: bool = stage.ask(STAGE_QUESTION, question, "A question", func() -> void: asked[0] += 1, func() -> void: pass)
+	h._assert_hud("a question asked while Production shows waits",
+		not took and asked[0] == 0 and stage.is_waiting(STAGE_QUESTION) and _controller().is_showing())
+	stage.withdraw(STAGE_QUESTION)
+	question.queue_free()
+
+	stage.set_suspended(true)
+	h._assert_hud("a map pick steps the menu aside", not _controller().is_showing() and _controller().is_open() and _rects().is_empty())
+	stage.set_suspended(false)
+	await h._settle()
+	h._assert_hud("…and it returns", _controller().is_showing())
 	h._hud.order_of_battle().close()
 	await h._settle()
-	h._assert_hud("…and it returns afterwards, with the overlay still the one switch", _controller().is_showing())
+	h._assert_hud("the other screen closing leaves Production alone on the stage", _tabs() == [PRODUCTION] and _controller().is_showing())
+	h._hud.production_open_requested.disconnect(opener)
 
 	# A click beside the menu reaches the map; a click on the menu does not.
 	var rects := _rects()
@@ -495,6 +567,12 @@ func _layout_claims() -> void:
 	var tiny := ProductionLayout.compute(Rect2(Vector2.ZERO, Vector2(floor_width + 2.0 * HudProductionVocab.EDGE_MARGIN, 600.0)), false)
 	h._assert_hud("a room only the folded floor wide gives the menu the floor",
 		is_equal_approx((tiny[ProductionLayout.KEY_MENU] as Rect2).size.x, floor_width))
+	var narrow := Rect2(Vector2.ZERO, Vector2(NARROW_STAGE_WIDTH, 800.0))
+	h._assert_hud("the narrow stage holds one column, and the menu takes all of it",
+		ProductionLayout.one_column(narrow) and is_equal_approx((ProductionLayout.compute(narrow, true)[ProductionLayout.KEY_MENU] as Rect2).size.x,
+			NARROW_STAGE_WIDTH - 2.0 * HudProductionVocab.EDGE_MARGIN))
+	h._assert_hud("a 1920x1080 window's stage holds both columns",
+		not ProductionLayout.one_column(Rect2(Vector2.ZERO, Vector2(REAL_STAGE_WIDTH, 800.0))))
 	h._assert_hud("a room with no size gives no menu", (ProductionLayout.compute(Rect2(), true)[ProductionLayout.KEY_MENU] as Rect2).size == Vector2.ZERO)
 
 # ---- the marks' model ----------------------------------------------------------------------------------
@@ -595,7 +673,7 @@ func _dock_states() -> void:
 ## The group is whole, inside the stage's room and its three panels do not overlap.
 func _assert_group_is_clean(tag: String) -> void:
 	var rects := _rects()
-	var stage: Rect2 = h._hud.stage().stage_rect()
+	var stage: Rect2 = h._hud.stage().region().get_global_rect()
 	var inside := true
 	var outside: Array[String] = []
 	for key in rects:

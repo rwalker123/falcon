@@ -959,9 +959,6 @@ func _ready() -> void:
     _production = ProductionController.new()
     _production.setup(self, floating_room, _band_labor, _stage,
         func() -> Dictionary: return _selection.unit(), _herd_label_for_id)
-    # The group follows the stage's room whenever either rect behind it resizes (a dock moving, a window resize).
-    floating_room.resized.connect(_production.refit)
-    center_room.resized.connect(_production.refit)
     _production.close_requested.connect(func() -> void: production_close_requested.emit())
     _production.open_requested.connect(func() -> void: production_open_requested.emit())
     _production.focus_changed.connect(
@@ -1718,13 +1715,9 @@ func update_stock_warning(warning: Variant) -> void:
 func note_overlay_channel(key: String) -> void:
     _production.note_channel(key)
 
-## Is the Production overlay's group open? `Main.escape_claimant` asks BY NAME (a `has_method` probe).
+## Is the Production overlay on (its tab held, in front or not)?
 func is_production_open() -> bool:
     return _production != null and _production.is_open()
-
-## Esc / the strip's ✕: ask for the overlay to be cleared.
-func close_production() -> void:
-    _production.request_close()
 
 ## The Production controller, for the harnesses' assertions.
 func production() -> ProductionController:
@@ -2464,8 +2457,6 @@ func _refit_floating_cards() -> void:
     # The outfitting card's collapsed reopen pill is not on the stage; it re-places itself against the stage's region.
     if _loadout != null:
         _loadout.refit_room()
-    if _production != null:
-        _production.refit()
 
 ## Write the two rects every other surface measures itself against: `LayoutRoot`, which the docked
 ## reservations inset and the HUD lays out inside, and `FloatingRoom`, which is that rect pulled

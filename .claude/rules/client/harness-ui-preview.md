@@ -3890,6 +3890,7 @@ real one: a 1920x1080 window with the band panel docked left at its own width, a
   standing and pushes its own roster, turn and catalogues, which every later frame would carry.
 - **What it drives:** the knowledge screen's ways in and out of a reading in the tight form, by real clicks
   (`‹ <list>`, a tab, a pill, `open_on_filter`, `close_detail`), the kept scroll offset and the card size that never
-  moves; the outfitting card as a grant and a take; the after-the-battle card; and the battle panel through
-  a replay with 1100 against 1500, an onlooker's two long names and a victory choice.
+  moves; the outfitting card as a grant and a take; the after-the-battle card; the battle panel through
+  a replay with 1100 against 1500, an onlooker's two long names and a victory choice; and the Production menu in
+  both rooms, with the tight room's goods view, a good's page and the Make page.
 - **Frames:** `stage_room_*` (768) and `stage_narrow_*` (568).
