@@ -378,6 +378,7 @@ pub(crate) struct SeatPublishState {
     muster_points: Whole<Vec<MusterPointState>>,
     muster_walks: Whole<Vec<MusterWalkState>>,
     leaders: Whole<Vec<LeaderState>>,
+    leader_statistics: Whole<Vec<LeaderStatisticDef>>,
     goodwill: Whole<Vec<GoodwillState>>,
     own_goodwill: Whole<Vec<GoodwillState>>,
     goodwill_cuts: Whole<GoodwillCutsState>,
@@ -768,6 +769,7 @@ struct CampaignParts {
     muster_points: Option<Vec<MusterPointState>>,
     muster_walks: Option<Vec<MusterWalkState>>,
     leaders: Option<Vec<LeaderState>>,
+    leader_statistics: Option<Vec<LeaderStatisticDef>>,
     goodwill: Option<Vec<GoodwillState>>,
     own_goodwill: Option<Vec<GoodwillState>>,
     goodwill_cuts: Option<GoodwillCutsState>,
@@ -811,6 +813,7 @@ struct CampaignBaselines<'a> {
     muster_points: &'a mut Whole<Vec<MusterPointState>>,
     muster_walks: &'a mut Whole<Vec<MusterWalkState>>,
     leaders: &'a mut Whole<Vec<LeaderState>>,
+    leader_statistics: &'a mut Whole<Vec<LeaderStatisticDef>>,
     goodwill: &'a mut Whole<Vec<GoodwillState>>,
     own_goodwill: &'a mut Whole<Vec<GoodwillState>>,
     goodwill_cuts: &'a mut Whole<GoodwillCutsState>,
@@ -873,6 +876,11 @@ fn diff_campaign(
         muster_points: diff_whole(baseline.muster_points, &snapshot.muster_points, write),
         muster_walks: diff_whole(baseline.muster_walks, &snapshot.muster_walks, write),
         leaders: diff_whole(baseline.leaders, &snapshot.leaders, write),
+        leader_statistics: diff_whole(
+            baseline.leader_statistics,
+            &snapshot.leader_statistics,
+            write,
+        ),
         goodwill: diff_whole(baseline.goodwill, &snapshot.goodwill, write),
         own_goodwill: diff_whole(baseline.own_goodwill, &snapshot.own_goodwill, write),
         goodwill_cuts: diff_whole(baseline.goodwill_cuts, &snapshot.goodwill_cuts, write),
@@ -1120,6 +1128,7 @@ impl SeatPublishState {
             muster_points: Whole::default(),
             muster_walks: Whole::default(),
             leaders: Whole::default(),
+            leader_statistics: Whole::default(),
             goodwill: Whole::default(),
             own_goodwill: Whole::default(),
             goodwill_cuts: Whole::default(),
@@ -1307,6 +1316,7 @@ impl SeatPublishState {
             muster_points,
             muster_walks,
             leaders,
+            leader_statistics,
             goodwill,
             own_goodwill,
             goodwill_cuts,
@@ -1447,6 +1457,7 @@ impl SeatPublishState {
                             muster_points,
                             muster_walks,
                             leaders,
+                            leader_statistics,
                             goodwill,
                             own_goodwill,
                             goodwill_cuts,
@@ -1576,6 +1587,7 @@ impl SeatPublishState {
             muster_points: campaign_parts.muster_points,
             muster_walks: campaign_parts.muster_walks,
             leaders: campaign_parts.leaders,
+            leader_statistics: campaign_parts.leader_statistics,
             goodwill: campaign_parts.goodwill,
             own_goodwill: campaign_parts.own_goodwill,
             goodwill_cuts: campaign_parts.goodwill_cuts,
@@ -1807,6 +1819,8 @@ impl SeatPublishState {
             .reset(entry.snapshot.muster_points.clone());
         self.muster_walks.reset(entry.snapshot.muster_walks.clone());
         self.leaders.reset(entry.snapshot.leaders.clone());
+        self.leader_statistics
+            .reset(entry.snapshot.leader_statistics.clone());
         self.goodwill.reset(entry.snapshot.goodwill.clone());
         self.own_goodwill.reset(entry.snapshot.own_goodwill.clone());
         self.goodwill_cuts
@@ -2061,6 +2075,7 @@ impl SeatPublishState {
             muster_points: None,
             muster_walks: None,
             leaders: None,
+            leader_statistics: None,
             goodwill: None,
             own_goodwill: None,
             goodwill_cuts: None,
@@ -2230,6 +2245,7 @@ impl SeatPublishState {
             muster_points: None,
             muster_walks: None,
             leaders: None,
+            leader_statistics: None,
             goodwill: None,
             own_goodwill: None,
             goodwill_cuts: None,
@@ -2383,6 +2399,7 @@ impl SeatPublishState {
             muster_points: None,
             muster_walks: None,
             leaders: None,
+            leader_statistics: None,
             goodwill: None,
             own_goodwill: None,
             goodwill_cuts: None,
@@ -5214,6 +5231,7 @@ pub fn capture_snapshot(
                 &leadership,
                 &enemies,
                 labor_config.band_move_tiles_per_turn,
+                &combat_config.battle,
             );
         }
         // **THE WALKS BETWEEN A GUARD'S MEMBER BANDS**, from the one `station_walk_turns` function.
@@ -5242,6 +5260,11 @@ pub fn capture_snapshot(
             &muster_point_states,
             &station_plan,
         );
+        let leader_command_config = command_config.as_deref().map_or_else(
+            crate::command_config::CommandConfig::builtin,
+            crate::command_config::CommandConfigHandle::get,
+        );
+        let leader_statistics = crate::snapshot::leaders::statistic_defs(&leader_command_config);
         // **THE VIEWER'S PEOPLE'S LEADERS**, and the posts they hold.
         let leader_states = leader_registry
             .as_deref()
@@ -5261,6 +5284,7 @@ pub fn capture_snapshot(
                             .unwrap_or_default()
                     },
                     &leadership_cfg,
+                    &leader_command_config,
                 )
             })
             .unwrap_or_default();
@@ -5602,6 +5626,7 @@ pub fn capture_snapshot(
             muster_points: muster_point_states,
             muster_walks: muster_walk_states,
             leaders: leader_states,
+            leader_statistics,
             goodwill: goodwill_states,
             own_goodwill: own_goodwill_states,
             goodwill_cuts: goodwill_cuts_state,

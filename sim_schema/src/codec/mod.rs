@@ -547,6 +547,7 @@ fn witness_snapshot_is_fully_decoded(snapshot: &WorldSnapshot) {
         battles: _,
         // `decode_leader_section`
         leaders: _,
+        leader_statistics: _,
         // `decode_army_section`
         army: _,
         sighted_armies: _,
@@ -673,6 +674,7 @@ fn witness_delta_is_fully_decoded(delta: &WorldDelta) {
         battles: _,
         // `decode_leader_section_delta`
         leaders: _,
+        leader_statistics: _,
         // `decode_army_section_delta`
         army: _,
         sighted_armies: _,
@@ -1385,6 +1387,7 @@ mod round_trip_tests {
             trade_history: Some(world.trade_history.clone()),
             battles: Some(world.battles.clone()),
             leaders: Some(world.leaders.clone()),
+            leader_statistics: Some(world.leader_statistics.clone()),
             army: Some(world.army.clone()),
             sighted_armies: Some(world.sighted_armies.clone()),
             occupations: Some(world.occupations.clone()),
@@ -1469,6 +1472,7 @@ mod round_trip_tests {
             trade_history: Some(Vec::new()),
             battles: Some(Vec::new()),
             leaders: Some(Vec::new()),
+            leader_statistics: Some(Vec::new()),
             army: Some(Vec::new()),
             sighted_armies: Some(Vec::new()),
             occupations: Some(Vec::new()),

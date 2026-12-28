@@ -5,7 +5,7 @@
 //! ([`crate::config_load`]) panics on a file that is there and wrong.
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs, io,
     path::{Path, PathBuf},
     sync::Arc,
@@ -16,6 +16,7 @@ use serde::Deserialize;
 use thiserror::Error;
 
 use crate::config_load::{load_config_from_env, ConfigLoadError};
+use crate::leaders::Deeds;
 
 pub const BUILTIN_COMMAND_CONFIG: &str = include_str!("data/command_config.json");
 
@@ -30,6 +31,67 @@ pub struct CommandMedium {
     pub range_multiplier: f32,
     /// The knowledge a people needs to use it (a ladder lesson name); `null` = everyone has it.
     pub knowledge: Option<String>,
+}
+
+/// Slack before a figure is floored to whole hexes or units, so a product that lands a rounding
+/// error under a whole number still counts it.
+const WHOLE_SLACK: f64 = 1e-9;
+
+/// **What a leader's statistics give**, and, per point of a statistic, what one gives.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StatisticGifts {
+    /// Share added to a unit's attack while its group is on the attacking side.
+    pub attacking: f64,
+    /// Share added to its defence while its group defends.
+    pub defending: f64,
+    /// Share its break point is raised by.
+    pub hold: f64,
+    /// Hexes added to their own headquarters' command range.
+    pub range_hexes: f64,
+    /// Units added to what their own headquarters handles.
+    pub units: f64,
+}
+
+impl StatisticGifts {
+    /// `range_hexes` as whole hexes.
+    pub fn whole_range_hexes(&self) -> u32 {
+        (self.range_hexes + WHOLE_SLACK).floor().max(0.0) as u32
+    }
+
+    /// `units` as whole units.
+    pub fn whole_units(&self) -> u32 {
+        (self.units + WHOLE_SLACK).floor().max(0.0) as u32
+    }
+
+    fn figures(&self) -> [(&'static str, f64); 5] {
+        [
+            ("attacking", self.attacking),
+            ("defending", self.defending),
+            ("hold", self.hold),
+            ("range_hexes", self.range_hexes),
+            ("units", self.units),
+        ]
+    }
+}
+
+/// **One leader statistic**: what it is read from and what a point of it gives.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Statistic {
+    pub name: String,
+    pub description: String,
+    /// The weight of each deed in the statistic's value.
+    pub grows_from: Deeds,
+    /// What each point of the value gives.
+    pub gives: StatisticGifts,
+}
+
+impl Statistic {
+    /// The statistic's value for somebody with these deeds.
+    pub fn value(&self, deeds: &Deeds) -> f64 {
+        deeds.weighted(&self.grows_from)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -62,8 +124,6 @@ pub struct CommandConfig {
     pub range_first: f32,
     /// Growth of the range per level.
     pub range_growth: f32,
-    /// Military experience of the leader that adds one hex of range.
-    pub experience_per_range_hex: f64,
     /// Help fades evenly to nothing at this multiple of the range.
     pub range_fade_multiple: f32,
     /// What a step between two hexes of a kept built road costs word (an open hex costs 1).
@@ -71,6 +131,14 @@ pub struct CommandConfig {
     /// An unguarded headquarters with an enemy in sight this near reads as exposed.
     pub exposed_tiles: u32,
     pub media: Vec<CommandMedium>,
+    /// Units a headquarters handles before its leader's help thins, without statistics.
+    pub headquarters_units: u32,
+    /// What each unit past that many is worth of one within it.
+    pub over_units_share: f32,
+    /// The statistic value that reads as a full bar.
+    pub statistic_full: f64,
+    /// The leader statistics by id. A map, so an override can address one number of one.
+    pub statistics: BTreeMap<String, Statistic>,
 }
 
 impl Default for CommandConfig {
@@ -133,7 +201,7 @@ impl CommandConfig {
             ("home_bonus", f64::from(self.home_bonus)),
             ("range_growth", f64::from(self.range_growth)),
             ("range_first", f64::from(self.range_first)),
-            ("experience_per_range_hex", self.experience_per_range_hex),
+            ("statistic_full", self.statistic_full),
         ] {
             if !(value.is_finite() && value > 0.0) {
                 return Err(format!("{name} must be finite and above 0 (was {value})"));
@@ -141,6 +209,38 @@ impl CommandConfig {
         }
         if !(self.range_fade_multiple.is_finite() && self.range_fade_multiple >= 1.0) {
             return Err("range_fade_multiple must be at least 1".to_string());
+        }
+        if self.headquarters_units < 1 {
+            return Err("headquarters_units must be at least 1".to_string());
+        }
+        if !(self.over_units_share > 0.0 && self.over_units_share <= 1.0) {
+            return Err(format!(
+                "over_units_share must lie in (0, 1] (was {})",
+                self.over_units_share
+            ));
+        }
+        for (id, statistic) in &self.statistics {
+            if id.trim().is_empty()
+                || statistic.name.trim().is_empty()
+                || statistic.description.trim().is_empty()
+            {
+                return Err(format!(
+                    "statistic `{id}` needs an id, a name and a description"
+                ));
+            }
+            let weights = &statistic.grows_from;
+            let figures = [
+                ("grows_from.attacked", weights.attacked),
+                ("grows_from.defended", weights.defended),
+                ("grows_from.commanded", weights.commanded),
+            ];
+            for (name, value) in figures.into_iter().chain(statistic.gives.figures()) {
+                if !(value.is_finite() && value >= 0.0) {
+                    return Err(format!(
+                        "statistic `{id}`: {name} must be finite and at least 0 (was {value})"
+                    ));
+                }
+            }
         }
         if self.headquarters_people.is_empty() {
             return Err("headquarters_people must list at least level 1".to_string());
@@ -164,6 +264,27 @@ impl CommandConfig {
             }
         }
         Ok(())
+    }
+
+    /// **What a leader with these deeds gets from the statistics**: each statistic's value times
+    /// what a point of it gives, summed.
+    pub fn gifts(&self, deeds: &Deeds) -> StatisticGifts {
+        let mut out = StatisticGifts::default();
+        for statistic in self.statistics.values() {
+            let value = statistic.value(deeds);
+            let gives = &statistic.gives;
+            out.attacking += value * gives.attacking;
+            out.defending += value * gives.defending;
+            out.hold += value * gives.hold;
+            out.range_hexes += value * gives.range_hexes;
+            out.units += value * gives.units;
+        }
+        out
+    }
+
+    /// The share of a full bar a statistic's `value` reads as.
+    pub fn statistic_fill(&self, value: f64) -> f32 {
+        (value / self.statistic_full).min(1.0) as f32
     }
 
     /// The headquarters people of a unit of `level` (0 for a Squad; a level past the list reads the

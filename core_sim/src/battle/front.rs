@@ -78,7 +78,9 @@ pub struct Effective {
 }
 
 /// **The one place skill, leaders' help, tiredness and surprise are applied.** Skill multiplies attack
-/// and defence by `(1 + skill)` and the leaders' help by `(1 + lead)`; a tired cohort fights at
+/// and defence by `(1 + skill)` and the leaders' by `(1 + both)`, with `attacking` added to the
+/// attack of a group on the attacking side and `defending` to the defence of one that defends;
+/// a tired cohort fights at
 /// `m = max(floor, 1 - tiredness)` - its landing and its defence are both `x m`; a surprised side
 /// lands at `battle.surprise_landing` (round 1 only, so the caller passes `surprised` only then).
 pub fn effective(
@@ -88,11 +90,17 @@ pub fn effective(
     config: &BattleConfig,
     surprised: bool,
 ) -> Effective {
-    let skill = (1.0 + group.skill) * (1.0 + group.lead);
+    let skill = 1.0 + group.skill;
+    let lead = &group.lead;
+    let (attacking, defending) = if group.defends() {
+        (0.0, lead.defending)
+    } else {
+        (lead.attacking, 0.0)
+    };
     let m = fatigue_multiplier(tiredness, config.tiredness_floor);
     Effective {
-        attack: block.attack * skill,
-        defense: block.defense * skill * m,
+        attack: block.attack * skill * (1.0 + lead.both + attacking),
+        defense: block.defense * skill * (1.0 + lead.both + defending) * m,
         landing: m * if surprised {
             config.surprise_landing
         } else {

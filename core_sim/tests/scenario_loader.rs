@@ -2329,6 +2329,7 @@ fn unlead(band: &mut Value) {
         "leader_experience",
         "leader_middle_in",
         "leader_old_in",
+        "leader_deeds",
     ] {
         band.remove(key);
     }
@@ -2507,6 +2508,31 @@ fn a_leaders_kind_and_other_experience_need_a_leader_and_name_other_kinds() {
     let mut file = leaders_file();
     file["factions"][0]["bands"][1]["leader_kind"] = json!("piracy");
     assert!(pass_one(&file.to_string()).is_err(), "not a kind");
+}
+
+#[test]
+fn deeds_need_a_leader_and_figures_of_at_least_zero() {
+    let band = "factions[0].bands[1]";
+    let mut file = leaders_file();
+    unlead(&mut file["factions"][0]["bands"][1]);
+    file["factions"][0]["bands"][1]["leader_deeds"] = json!({ "attacked": 3 });
+    assert_eq!(refused_paths(&file), vec![format!("{band}.leader_deeds")]);
+    let mut file = leaders_file();
+    file["factions"][0]["bands"][1]["leader_deeds"] = json!({ "defended": -1 });
+    file["factions"][0]["leader_pool"][0]["deeds"] = json!({ "commanded": -2 });
+    assert_eq!(
+        refused_paths(&file),
+        vec![
+            format!("{band}.leader_deeds.defended"),
+            "factions[0].leader_pool[0].deeds.commanded".to_string(),
+        ]
+    );
+    let mut file = leaders_file();
+    file["factions"][0]["leader_pool"][0]["deeds"] = json!({ "daring": 2 });
+    assert!(
+        pass_one(&file.to_string()).is_err(),
+        "deeds, not statistics"
+    );
 }
 
 #[test]

@@ -144,6 +144,71 @@ pub enum LeaderPost {
     Unit(UnitId),
 }
 
+/// **What a leader, or a bank of points, has behind it**, in battle points. A leader's statistics
+/// are worked out from it by config ([`crate::command_config::CommandConfig::gifts`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Deeds {
+    pub attacked: f64,
+    pub defended: f64,
+    pub commanded: f64,
+}
+
+impl Deeds {
+    /// Points earned fighting on the side that defends, or the one that attacks.
+    pub fn fought(points: f64, defends: bool) -> Self {
+        let mut deeds = Self::default();
+        if defends {
+            deeds.defended = points;
+        } else {
+            deeds.attacked = points;
+        }
+        deeds
+    }
+
+    /// Points earned commanding from a headquarters.
+    pub fn commanding(points: f64) -> Self {
+        Self {
+            commanded: points,
+            ..Self::default()
+        }
+    }
+
+    pub fn add(&mut self, other: Self) {
+        self.attacked += other.attacked;
+        self.defended += other.defended;
+        self.commanded += other.commanded;
+    }
+
+    /// All three figures times `factor`.
+    pub fn scaled(self, factor: f64) -> Self {
+        Self {
+            attacked: self.attacked * factor,
+            defended: self.defended * factor,
+            commanded: self.commanded * factor,
+        }
+    }
+
+    /// **Take `share` of these deeds** (held to `[0, 1]`), keeping the rest.
+    pub fn take_share(&mut self, share: f64) -> Self {
+        let share = share.clamp(0.0, 1.0);
+        let taken = self.scaled(share);
+        *self = self.scaled(1.0 - share);
+        taken
+    }
+
+    /// The three figures weighted by `weights`, summed.
+    pub fn weighted(&self, weights: &Self) -> f64 {
+        self.attacked * weights.attacked
+            + self.defended * weights.defended
+            + self.commanded * weights.commanded
+    }
+
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// One leader.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Leader {
@@ -166,6 +231,8 @@ pub struct Leader {
     /// The turns they become middle aged and old; either may be before the world began.
     pub middle_turn: i64,
     pub old_turn: i64,
+    /// What they have done, which their statistics are read from.
+    pub deeds: Deeds,
 }
 
 impl Leader {
@@ -357,6 +424,7 @@ impl LeaderRegistry {
                 stage: LeaderStage::at(new.turn, middle_turn, old_turn),
                 middle_turn,
                 old_turn,
+                deeds: Deeds::default(),
             },
         );
         id
@@ -412,6 +480,13 @@ impl LeaderRegistry {
             }
         }
         old
+    }
+
+    /// Add to what a leader has done.
+    pub fn add_deeds(&mut self, id: LeaderId, deeds: Deeds) {
+        if let Some(leader) = self.leaders.get_mut(&id) {
+            leader.deeds.add(deeds);
+        }
     }
 
     /// Add `points` of experience to a leader.

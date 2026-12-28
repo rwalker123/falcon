@@ -133,6 +133,7 @@ impl OrderOfBattle {
                 station_walk: None,
                 headquarters: None,
                 military_points: 0.0,
+                deeds: Default::default(),
                 military_leaders: 0,
                 left_behind: 0,
                 lost_leader: false,
@@ -192,6 +193,7 @@ impl OrderOfBattle {
                 squad.station = old.station;
                 squad.station_walk = old.station_walk;
                 squad.military_points = old.military_points;
+                squad.deeds = old.deeds;
                 squad.military_leaders = old.military_leaders;
             }
             if let Some(unit) = self.units.get_mut(&guard) {
@@ -203,6 +205,7 @@ impl OrderOfBattle {
                 unit.station = None;
                 unit.station_walk = None;
                 unit.military_points = 0.0;
+                unit.deeds = Default::default();
                 unit.military_leaders = 0;
             }
         } else {

@@ -2276,4 +2276,6 @@ message CommandRangeReply {
   float help_percent = 9;
   // The turns its headquarters would walk to the hex.
   uint32 turns_away = 10;
+  // The units the headquarters handles under the asked leader; 0 for a soldier unit.
+  uint32 units_limit = 11;
 }

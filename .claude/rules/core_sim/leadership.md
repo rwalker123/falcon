@@ -40,7 +40,7 @@ code does.
 
 Every leader is a person in one `LeaderRegistry` (`leaders.rs`; checkpoint and save state, keyed by
 ids, never `Entity`): `Leader { id: LeaderId, name, faction, specialty, home, experience,
-earned_turn, post, stage, middle_turn, old_turn }`.
+earned_turn, post, stage, middle_turn, old_turn, deeds }`.
 
 | Field | What it holds |
 |---|---|
@@ -51,6 +51,7 @@ earned_turn, post, stage, middle_turn, old_turn }`.
 | `post` | `LeaderPost::Band`, `Tribe` or `Unit`; `None` = waiting in the pool |
 | `stage` | `LeaderStage` `YoungAdult`, `MiddleAged` or `Old` (`young_adult`, `middle_aged`, `old`), which sets the chance of dying ("Life stages and old age") |
 | `middle_turn`, `old_turn` | signed: the turns they become each, either may be before the world began. Not on the wire |
+| `deeds` | what they have done, in battle points by side ("Military leaders"), which their statistics are read from |
 
 One person holds at most one post and a post has at most one holder. **Every change of holder goes
 through `leaders.rs`**, which keeps the registry, `BandLeadership.leader` and `Tribe.leader` in step
@@ -243,9 +244,17 @@ grows hands bank and count to its new 1st Squad. A unit removed or changing peop
 earned leaders at home with the guard's tribe, else the band (`reconcile_units`,
 `Leader.unit_fallback`). A recon skirmish is not a stored battle and banks nothing.
 
+**Deeds.** Beside the points, what earned them is kept by side (`leaders::Deeds { attacked,
+defended, commanded }`): `Unit.deeds` follows `military_points` wherever it goes, and
+`BandLeadership.military_deeds` sits beside the band's Military bank (militia defend; a war party's
+follows its group's side). A bank that raises a Military leader for `price` gives them `price /
+points held` of its deeds and keeps the rest.
+
 **Experience in a post.** A unit's leader gains Military experience equal to the points their
 unit banked. A headquarters' leader gains the best of the units under them that fought within reach,
-times `level_share` once per level above.
+times `level_share` once per level above. A soldier unit's leader
+adds the same points to `attacked` or `defended` by the side the unit fought on; a headquarters'
+leader adds their gain to `commanded`.
 
 **Unit posts.** Every unit of a guard, containers included; never the root or a war party. Nothing
 fills one by itself. `assign_leader` refuses, each in one sentence: not the people's unit; already
@@ -269,6 +278,35 @@ is **shaken** until that battle ends: `shaken_penalty` off in place of its own l
 x level_share ^ levels up x reach`. At home for a unit post: earned in that unit, below it or above it
 in its chain, or by the tribe, city or band the guard serves. Reach is 1 for a unit's own leader and
 a headquarters' reach above it (`battles.md` -> "Headquarters").
+
+## Leader statistics
+
+`command_config.json` -> `statistics`, a map by id. Each entry is `name`, `description`,
+`grows_from` (a weight per deed) and `gives` (per point of value, each of five effects). Every key of
+both is required, every number finite and `>= 0`; an empty map is legal. A statistic is worked out
+when read and never stored, so retuning or adding one applies to every living leader, and a new one
+is a config entry (plus its Workbench row, which `tests/tuning_manifest_drift.rs` demands).
+
+A statistic's **value** is the sum of `grows_from[deed] x deeds[deed]`. What a leader gets is, for
+each effect, the sum over statistics of `value x gives[effect]` (`CommandConfig::gifts`):
+
+| Effect | Meaning |
+|---|---|
+| `attacking` | share added to a unit's attack while its group attacks |
+| `defending` | share added to its defence while its group defends |
+| `hold` | share its break point is raised by |
+| `range_hexes` | whole hexes added to their own headquarters' command range |
+| `units` | whole units added to what their own headquarters handles |
+
+`attacking`, `defending` and `hold` travel as help does (`leader_help::carried`: `home_bonus`,
+`level_share` per level, reach, summed over every leader above, x the headquarters' factor).
+`range_hexes` and `units` act on the leader's own headquarters only.
+
+| Shipped | Grows from | A point gives |
+|---|---|---|
+| Command | `commanded` x1 | 0.05 hexes of range, 0.05 units |
+| Daring | `attacked` x1 | 0.004 `attacking` |
+| Steadiness | `defended` x1 | 0.01 `hold` |
 
 ## What a leader gives a band, tribe or city
 
@@ -301,7 +339,7 @@ leader 4.4% / 13.1% / 21.9%.
 | File | Purpose |
 |---|---|
 | `src/data/leadership_config.json` (env `LEADERSHIP_CONFIG_PATH`; `leadership_config.rs`) | `practice_threshold` (10.0), `practice_growth_per_leader` (1.0, finite `>= 0`), `acting_leader_turns` (5, `>= 1`), `tribe_name_max_chars` (24, `>= 1`), `practice_per_directed_build` (3.0), `practice_per_split` (3.0), `practice_per_herd_hex` (1.0), `practice_per_stage_reached` (5.0), `practice_per_tribe_joined` (5.0); and the tribe levers `tribe_weight_origin` (3.0), `tribe_weight_likeness` (3.0), `tribe_weight_tie` (2.0), `tribe_weight_belief` (1.0), `tribe_weight_acting` (3.0), `tribe_weight_settlement` (2.0), `tribe_weight_monument` (2.0), `tribe_weight_settlement` (2.0), `tribe_points_fade_turns` (100.0), `tribe_score_threshold` (100.0); and the reach levers `reach_chief_people` (150.0), `reach_paramount_bands` (4.0), `over_reach_efficiency` (0.5); and the levy levers `levy_share_low` (0.25), `levy_share_normal` (0.5), `levy_share_high` (1.0), `tribe_acting_full_share` (0.2); and the city levers `city_decay_grace_turns` (20), `city_join_offer_turns` (5), `city_join_auto_turns` (5), `specialization_food_extra_turns` (10), `teaching_share_per_teacher` (0.002), `rites_belief_per_worker` (0.003), `rites_half_saturation` (50.0) ("A city grows out of a tribe"); and the kind levers `practice_per_monument_keeping` (0.4), `practice_per_rites_belief` (2.0), `practice_per_craft_work` (0.05), `practice_per_lesson_taught` (40.0), `work_help_per_experience` (0.005), `work_home_bonus` (1.25), `work_level_share` (0.7), each finite and `>= 0` (0 switches it off); and the life levers `leader_age_youngest` (25), `leader_age_oldest` (50, `>=` the youngest and under the earliest old age), `leader_middle_age` (40), `leader_old_age` (60), `leader_stage_spread` (0.15, in `[0, 1)`; the latest middle age is before the earliest old age), `leader_death_young` (0.002), `leader_death_middle` (0.007), `leader_death_old` (0.04), each chance in `[0, 1]`, and `leader_death_old_rise` (0.002, finite `>= 0`) ("Life stages and old age"). Strict: every key required, unknown keys rejected; the practice levers (bar `practice_per_tribe_joined`), the fade turns, the threshold and the two reaches finite and `> 0`, the seven weights and `practice_per_tribe_joined` finite and `>= 0`, `over_reach_efficiency` finite and in `(0, 1]`, the three levy shares `0 < low <= normal <= high <= 1`, `tribe_acting_full_share` in `(0, 1]`. All are Workbench levers (`ConfigOverrideKind::Leadership`, proto 11) |
-| `src/data/command_config.json` (env `COMMAND_CONFIG_PATH`; `command_config.rs`) | military leaders and headquarters: `military_points_won` 3, `military_points_lost` 5, `military_points_broke` 2, `leader_exposure` 0.4, `shaken_penalty` 0.1, `help_per_experience` 0.003, `other_kind_share` 0.5, `home_bonus` 1.25, `level_share` 0.7, `headquarters_people` (by level 1..7: 2, 3, 4, 6, 8, 12, 16), `headquarters_leader_death` 1.0, `range_first` 3, `range_growth` 1.5, `experience_per_range_hex` 20, `range_fade_multiple` 2.0, `road_hex_cost` 0.5, `exposed_tiles` 3, and `media` (id, word, range multiplier, required knowledge or null; the best known is used; one row, `runners` x1). Workbench levers under Army leaders (`ConfigOverrideKind::Command`, proto 20) |
+| `src/data/command_config.json` (env `COMMAND_CONFIG_PATH`; `command_config.rs`) | military leaders and headquarters: `military_points_won` 3, `military_points_lost` 5, `military_points_broke` 2, `leader_exposure` 0.4, `shaken_penalty` 0.1, `help_per_experience` 0.003, `other_kind_share` 0.5, `home_bonus` 1.25, `level_share` 0.7, `headquarters_people` (by level 1..7: 2, 3, 4, 6, 8, 12, 16), `headquarters_leader_death` 1.0, `range_first` 3, `range_growth` 1.5, `range_fade_multiple` 2.0, `road_hex_cost` 0.5, `exposed_tiles` 3, and `media` (id, word, range multiplier, required knowledge or null; the best known is used; one row, `runners` x1); `headquarters_units` 4 (whole, `>= 1`), `over_units_share` 0.5 (in `(0, 1]`), `statistic_full` 50 (`> 0`; the value that fills a bar) and `statistics` ("Leader statistics"). Workbench levers under Army leaders (`ConfigOverrideKind::Command`, proto 20) |
 | `src/data/leader_names.json` (env `LEADER_NAMES_PATH`; `leader_names.rs`) | The leader-name pool — content, not tuning. A duplicate or empty pool is refused at load |
 | `intensification_ladder.json` → `rungs[].directed_work` | `true` on `cultivate`, `sow`, `tame`, `corral`, `food_stores:storage_pit`, `food_stores:granary` and `belief:monument` |
 
@@ -310,7 +348,8 @@ leader 4.4% / 13.1% / 21.9%.
 - **Save**: `SimState::leaders` (`LeaderRegistry`) and `BandRecord::leadership`; no `Entity` in
   either (`SAVE_FORMAT_VERSION` 129: the banks by kind, the work help on the band, the bench and the
   tribe, and the monument's keeper help; 131: each leader's `stage`, `middle_turn` and
-  `old_turn`).
+  `old_turn`; 133: `deeds` on leaders and units, `military_deeds` on the band, and
+  `BattleGroup.lead`'s four shares).
 - **Wire, the band row**: appended to `PopulationCohortState` — `leaderName`, `leaderKind` (0 none, 1
   chief, 2 elders' council), `leadershipPractice` (the sum), `leadershipThreshold` (the price of the
   band's NEXT leader) and the five per-source parts `leadershipFromBuilds`, `leadershipFromSplits`,
@@ -333,7 +372,11 @@ leader 4.4% / 13.1% / 21.9%.
   id order, re-sent whole when it changes: `LeaderState { id, name, specialty, specialtyWord,
   experience, experienceByKind, homeKind (1 band, 2 tribe, 3 city, 4 unit), homeId, homeName,
   postKind (0 pool, 1 band, 2 tribe, 3 unit), postId, postName, earnedTurn, sinceTurn (0 in the
-  pool), stage }`. `stage` is the id (`young_adult`, `middle_aged`, `old`); `middle_turn` and
+  pool), stage, statistics, army }`, and the section's `statistics: [{ id, name, description }]`,
+  the configured ones by id. A leader's `statistics` rows are `{ id, fill }`, `fill` being value /
+  `statistic_full` held to 1: one per configured statistic for a Military Leader and anyone with
+  deeds, none otherwise. `army` is `{ help, attacking, defending, hold, rangeHexes, units }`, what
+  they give away from home as the leader of a unit. `stage` is the id (`young_adult`, `middle_aged`, `old`); `middle_turn` and
   `old_turn` are not on the wire. `experience` is the total; `experienceByKind` rows are `{ specialty, specialtyWord,
   points, help, helpAtHome }` for kinds with points above 0, `help` / `helpAtHome` being that
   leader's own work help away from and at home (0 for Military). An acting tribe
@@ -978,10 +1021,11 @@ chief or a council, nor anyone's name.
 | `bands[].other_experience: { "<kind>": points }` | that leader's experience in kinds other than `leader_kind` | without `leader: true` (`bands[j].other_experience`); their own kind, an unknown kind, a figure negative or not finite (`bands[j].other_experience.<kind>`) |
 | `bands[].leader_middle_in` | whole turns from the load until that leader is middle aged, 0 or less for already (and that long ago); absent is drawn | without `leader: true`; not less than a stated `leader_old_in` (`bands[j].leader_middle_in`) |
 | `bands[].leader_old_in` | the same for old age | without `leader: true` (`bands[j].leader_old_in`) |
+| `bands[].leader_deeds: { attacked, defended, commanded }` | what that leader has done; each absent is 0 | without `leader: true` (`bands[j].leader_deeds`); a figure negative or not finite (`bands[j].leader_deeds.<deed>`) |
 | `bands[].leadership_practice` | the practice banked toward the band's next leader, the figure at load | negative or not finite (`bands[j].leadership_practice`) |
 | `bands[].leader_banks: { "<kind>": points }` | points banked toward the band's next leader of each kind but Civic | a key that is not such a kind, a figure negative or not finite (`bands[j].leader_banks.<kind>`) |
 | `factions[].tribes[].leader_banks` | the same for the tribe's banks | the same (`tribes[k].leader_banks.<kind>`) |
-| `factions[].leader_pool: [{ home, experience, kind, other_experience, middle_in, old_in }]` | leaders waiting in the pool at load; `home` is a band id of this faction, `kind` `civic` (absent), `military`, `religious`, `engineer` or `education` (`apply_leader_pool`) | `home` is not a band of this faction (`leader_pool[k].home`); `experience` negative or not finite (`leader_pool[k].experience`); `other_experience` as on a band (`leader_pool[k].other_experience.<kind>`); `middle_in` not less than a stated `old_in` (`leader_pool[k].middle_in`) |
+| `factions[].leader_pool: [{ home, experience, kind, other_experience, middle_in, old_in, deeds }]` | leaders waiting in the pool at load; `home` is a band id of this faction, `kind` `civic` (absent), `military`, `religious`, `engineer` or `education` (`apply_leader_pool`) | `home` is not a band of this faction (`leader_pool[k].home`); `experience` negative or not finite (`leader_pool[k].experience`); `other_experience` as on a band (`leader_pool[k].other_experience.<kind>`); `middle_in` not less than a stated `old_in` (`leader_pool[k].middle_in`); a `deeds` figure negative or not finite (`leader_pool[k].deeds.<deed>`) |
 
 **`leader: true`.** The setter runs in `finish_scenario` after the outfit and auto-craft replays and
 immediately before labor (a `band_order` entry needs a leader, and a led band's restaff runs its
@@ -1020,7 +1064,8 @@ for Civic), `leader_experience` and `other_experience` (the holder's experience 
 in each other, with the points not yet handed over; 0 is left out), `leadership_practice` (always on a led band, else when
 above 0) and `leader_pool` (the faction's waiting leaders whose home is a band of its section, with
 their `kind`, `experience` and `other_experience`), with both stages of every exported leader
-(`leader_middle_in`, `leader_old_in`, `middle_in`, `old_in`). Noted and not exported: a leader's name (derived
+(`leader_middle_in`, `leader_old_in`, `middle_in`, `old_in`). Deeds are written
+(`leader_deeds`, `deeds`) for anyone with a figure above 0; a unit's or a militia bank's are not. Noted and not exported: a leader's name (derived
 again from the new leader id) and whether they are a chief or a council (from the culture axis),
 a tribe's settled leader, a waiting leader whose home is a tribe, a city or a band outside the
 section, and a band whose reload counts a different number earned of any kind (one of its people holds another
@@ -1033,7 +1078,8 @@ put on Learning (its wood and stone orders released and their hands taken off) f
 turns of the city forming. It leaves `woodcraft` unlearned so there is a lesson to teach. Its
 ordinary chiefs and waiting leaders are young adults or middle aged; Foxhollow's chief grows old on
 the third turn, and Brookfell's chief, the 44-experience waiting Civic leader and the 3-experience one
-load old. `army_leaders_playtest.json` loads its most experienced waiting Military Leader old.
+load old. `army_leaders_playtest.json` loads its most experienced waiting Military Leader old and gives its
+three waiting Military Leaders deeds.
 
 ### The `tribes` section
 

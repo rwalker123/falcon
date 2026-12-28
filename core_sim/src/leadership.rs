@@ -33,8 +33,8 @@ use crate::{
     intensification::RungDef,
     leader_work::WorkHelp,
     leaders::{
-        self, Leader, LeaderHome, LeaderId, LeaderMaking, LeaderParams, LeaderPost, LeaderRegistry,
-        LeaderSpecialty, NewLeader, Station,
+        self, Deeds, Leader, LeaderHome, LeaderId, LeaderMaking, LeaderParams, LeaderPost,
+        LeaderRegistry, LeaderSpecialty, NewLeader, Station,
     },
     leadership_config::{LeadershipConfig, LeadershipConfigHandle},
     mobility::HerdFollowSteps,
@@ -239,6 +239,8 @@ pub struct BandLeadership {
     /// The bank of every kind but Civic, each priced by its own count. The militia and war parties,
     /// which have no lasting unit, bank Military here (`battle::aftermath`).
     pub banks: BTreeMap<LeaderSpecialty, KindBank>,
+    /// What the militia and war parties did to earn the Military bank, by side.
+    pub military_deeds: Deeds,
     /// What the leaders over the band give its work (`crate::leader_work`), by kind; a kind that
     /// gives nothing is left out.
     pub work_help: BTreeMap<LeaderSpecialty, WorkHelp>,
@@ -430,9 +432,10 @@ pub fn raise_from_bank(
     if !leadership.ready_for(config, specialty) {
         return None;
     }
-    if leadership.leader.is_some() {
+    let held = leadership.practice_of(specialty);
+    let raised = if leadership.leader.is_some() {
         let paid = leadership.pay_for(config, specialty)?;
-        return Some(RaisedLeader::Pooled(registry.mint(
+        let id = registry.mint(
             making,
             NewLeader {
                 faction,
@@ -441,13 +444,23 @@ pub fn raise_from_bank(
                 experience: paid,
                 turn,
             },
-        )));
+        );
+        (RaisedLeader::Pooled(id), id, paid)
+    } else {
+        let axis_value = axis()?;
+        let paid = leadership.pay_for(config, specialty)?;
+        let first = leaders::raise_first_band_leader(
+            registry, making, leadership, band, faction, specialty, axis_value, paid, turn,
+        );
+        let id = first.id;
+        (RaisedLeader::First(first), id, paid)
+    };
+    let (raised, id, paid) = raised;
+    // A Military leader takes after what the fighting that paid for them was.
+    if specialty == LeaderSpecialty::Military {
+        registry.add_deeds(id, leadership.military_deeds.take_share(paid / held));
     }
-    let axis_value = axis()?;
-    let paid = leadership.pay_for(config, specialty)?;
-    Some(RaisedLeader::First(leaders::raise_first_band_leader(
-        registry, making, leadership, band, faction, specialty, axis_value, paid, turn,
-    )))
+    Some(raised)
 }
 
 /// The culture reading that fixes a band's first leader's kind, `None` with no layer yet.
@@ -543,11 +556,18 @@ impl LeaderReach {
     /// The share of an order carried out, in `(0, 1]`: all of it within the reach, and past it the
     /// reach in full plus `over_reach_efficiency` of the excess, over the whole load.
     pub fn orders_carried_out(&self, config: &LeadershipConfig) -> f64 {
-        if self.load <= self.reach {
-            return 1.0;
-        }
-        (self.reach + config.over_reach_efficiency * (self.load - self.reach)) / self.load
+        over_load_factor(self.reach, self.load, config.over_reach_efficiency)
     }
+}
+
+/// **What arrives of what a leader sends when they run more than they can**: all of it at
+/// `load <= limit`; past it the limit in full plus `excess_share` of the excess, over the whole load.
+/// The one statement, for a leader's reach and for the units a headquarters handles.
+pub fn over_load_factor(limit: f64, load: f64, excess_share: f64) -> f64 {
+    if load <= limit {
+        return 1.0;
+    }
+    (limit + excess_share * (load - limit)) / load
 }
 
 /// A band leader's reach (chief or elders' council alike): `reach_chief_people` against the band's

@@ -1987,6 +1987,26 @@ table OpenAskState {
 }
 
 // ONE LEADER of the viewer's own people (#956).
+// One configured leader statistic.
+table LeaderStatisticDef {
+  id:string;
+  name:string;
+  description:string;
+}
+// A leader's standing in one statistic, 0 to 1 of a full bar.
+table LeaderStatisticState {
+  id:string;
+  fill:float = 0;
+}
+// What a leader gives away from home as the leader of a unit.
+table LeaderArmyState {
+  help:float = 0;
+  attacking:float = 0;
+  defending:float = 0;
+  hold:float = 0;
+  rangeHexes:uint = 0;
+  units:uint = 0;
+}
 table LeaderState {
   id:ulong = 0;
   name:string;
@@ -2008,11 +2028,14 @@ table LeaderState {
   experienceByKind:[LeaderExperienceState];
   // The stage of life they are in: "young_adult", "middle_aged" or "old".
   stage:string;
+  // One row per configured statistic for a Military Leader and anyone with deeds, else empty.
+  statistics:[LeaderStatisticState];
+  army:LeaderArmyState;
 }
-
-// Viewer-scoped: every leader of the viewer's people, in id order. The whole list.
 table LeaderSection {
   leaders:[LeaderState];
+  // The configured statistics, by id; sent whole.
+  statistics:[LeaderStatisticDef];
 }
 
 
@@ -7698,6 +7721,10 @@ table UnitState {
   lostLeader:bool;
   // Appended: an enemy in sight is near its headquarters, `hqEnemyDistance` hexes away, guarded or not.
   hqEnemyNear:bool;
+  // Appended: the units directly under its headquarters that have soldiers, and how many its leader
+  // handles (0 for a unit with no headquarters).
+  hqUnits:uint;
+  hqUnitsLimit:uint;
 }
 
 // One leader over a unit and how much of their help gets to its hex. A soldier unit lists its own leader

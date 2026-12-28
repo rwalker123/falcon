@@ -204,6 +204,12 @@ pub struct UnitState {
     /// An enemy in sight is near its headquarters, `hq_enemy_distance` hexes away, guarded or not.
     #[serde(default)]
     pub hq_enemy_near: bool,
+    /// The units directly under its headquarters that have soldiers, and how many its leader
+    /// handles; both `0` for a unit with no headquarters.
+    #[serde(default)]
+    pub hq_units: u32,
+    #[serde(default)]
+    pub hq_units_limit: u32,
 }
 
 /// **One walk between two member bands of a tribe**: the turns a unit takes to go from `from_band`

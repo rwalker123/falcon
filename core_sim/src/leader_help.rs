@@ -12,6 +12,7 @@ use bevy::math::UVec2;
 use bevy::prelude::World;
 
 use crate::army::{OrderOfBattle, StationPlan, UnitId, UnitKind};
+use crate::battle::Lead;
 use crate::city::{CityId, CityRegistry};
 use crate::command_config::{CommandConfig, CommandConfigHandle, CommandMedium};
 use crate::components::{
@@ -21,6 +22,7 @@ use crate::components::{
 use crate::grid_utils::hex_neighbors_wrapped;
 use crate::intensification::{knows_lesson, LadderConfigHandle};
 use crate::leaders::{Leader, LeaderHome, LeaderId, LeaderPost, LeaderRegistry, LeaderSpecialty};
+use crate::leadership::over_load_factor;
 use crate::orders::FactionId;
 use crate::resources::DiscoveryProgressLedger;
 use crate::routes::{road_reach_for, ForeignRoads, RoadRegistry, Walker};
@@ -31,20 +33,19 @@ const MILLIHEX: u32 = 1000;
 /// The share of a unit's own leader's help that reaches it.
 const OWN_REACH: f32 = 1.0;
 
-/// **How far a headquarters' word carries**, in hexes of word travel: the level's range, one hex
-/// more per `experience_per_range_hex` of its leader's military experience, times the medium.
+/// **How far a headquarters' word carries**, in hexes of word travel: the level's range and the
+/// `extra_hexes` of its leader's statistics, times the medium.
 pub fn command_range(
     config: &CommandConfig,
     level: u8,
-    military_experience: f64,
+    extra_hexes: u32,
     medium_multiplier: f32,
 ) -> u32 {
     let steps = i32::from(level.saturating_sub(1));
     let base = (config.range_first * config.range_growth.powi(steps)).round();
-    let extra = (military_experience / config.experience_per_range_hex)
-        .floor()
-        .max(0.0) as f32;
-    ((base + extra) * medium_multiplier).round().max(0.0) as u32
+    ((base + extra_hexes as f32) * medium_multiplier)
+        .round()
+        .max(0.0) as u32
 }
 
 /// **How much of a headquarters' help reaches `distance` hexes of word away**: all of it within
@@ -61,8 +62,15 @@ pub fn reach_factor(config: &CommandConfig, distance: f32, range: u32) -> f32 {
     (gone - distance) / (gone - full)
 }
 
-/// **One leader's help**: `(military + other_kind_share x other) x help_per_experience x home_bonus
-/// (at home) x level_share ^ levels_up x reach`, as a share added to attack and defence.
+/// **What of a leader's gift arrives**: x `home_bonus` at home, x `level_share` per level up, x
+/// reach. The one carrying rule, for the general help and for every statistic that travels.
+pub fn carried(config: &CommandConfig, at_home: bool, levels_up: u8, reach: f32) -> f32 {
+    let home = if at_home { config.home_bonus } else { 1.0 };
+    home * config.level_share.powi(i32::from(levels_up)) * reach
+}
+
+/// **One leader's help**: `(military + other_kind_share x other) x help_per_experience`, carried
+/// ([`carried`]), as a share added to attack and defence.
 pub fn help_of(
     config: &CommandConfig,
     military: f64,
@@ -72,11 +80,34 @@ pub fn help_of(
     reach: f32,
 ) -> f32 {
     let points = military + config.other_kind_share * other;
-    let home = if at_home { config.home_bonus } else { 1.0 };
-    (points * config.help_per_experience) as f32
-        * home
-        * config.level_share.powi(i32::from(levels_up))
-        * reach
+    (points * config.help_per_experience) as f32 * carried(config, at_home, levels_up, reach)
+}
+
+/// **Everything one leader sends a soldier unit**: their help and the statistics that travel,
+/// carried the same way.
+pub fn lead_from(
+    config: &CommandConfig,
+    leader: &Leader,
+    at_home: bool,
+    levels_up: u8,
+    reach: f32,
+) -> Lead {
+    let (military, other) = experience_split(leader);
+    let gifts = config.gifts(&leader.deeds);
+    let carry = carried(config, at_home, levels_up, reach);
+    Lead {
+        both: help_of(config, military, other, at_home, levels_up, reach),
+        attacking: gifts.attacking as f32 * carry,
+        defending: gifts.defending as f32 * carry,
+        hold: gifts.hold as f32 * carry,
+    }
+}
+
+fn add_lead(into: &mut Lead, other: Lead, weight: f32) {
+    into.both += other.both * weight;
+    into.attacking += other.attacking * weight;
+    into.defending += other.defending * weight;
+    into.hold += other.hold * weight;
 }
 
 /// A leader's military experience and everything else they have.
@@ -164,8 +195,8 @@ pub struct Helper {
     /// The unit the leader leads (the helped unit itself or one above it).
     pub unit: UnitId,
     pub leader: LeaderId,
-    /// The share added to attack and defence.
-    pub help: f32,
+    /// What reaches the unit from them.
+    pub lead: Lead,
     pub reach: HelpReach,
 }
 
@@ -276,6 +307,17 @@ impl Standing {
     pub fn headquarters_people(&self, oob: &OrderOfBattle, unit: UnitId) -> u32 {
         oob.headquarters_people(unit, &self.rows)
     }
+
+    /// **The soldiers each unit has standing**: the Squads' deal of the levy rows (headquarters
+    /// people left out) and the away parties.
+    pub fn soldier_actuals(&self, oob: &OrderOfBattle) -> BTreeMap<UnitId, u32> {
+        let rows: BTreeMap<BandId, u32> = self
+            .rows
+            .iter()
+            .map(|(band, row)| (*band, oob.soldier_row(*band, *row)))
+            .collect();
+        oob.squad_actuals(&rows)
+    }
 }
 
 /// **Everything help is read from**, for one moment.
@@ -293,6 +335,10 @@ pub struct CommandView<'a> {
     /// Units whose leader died in a battle still under way.
     pub shaken: BTreeSet<UnitId>,
     leaders_by_unit: BTreeMap<UnitId, LeaderId>,
+    /// The units directly under each headquarters that have a soldier standing.
+    loads: BTreeMap<UnitId, u32>,
+    /// Each unit's standing soldiers.
+    actuals: BTreeMap<UnitId, u32>,
     /// Word distances per headquarters, walked once.
     walked: RefCell<BTreeMap<UnitId, HexDistances>>,
 }
@@ -411,6 +457,16 @@ impl<'a> CommandView<'a> {
                     .collect()
             })
             .unwrap_or_default();
+        let actuals = standing.soldier_actuals(oob);
+        let mut loads: BTreeMap<UnitId, u32> = BTreeMap::new();
+        for unit in oob.units.values() {
+            let Some(parent) = unit.parent else { continue };
+            if oob.get(parent).is_some_and(|p| p.headquarters.is_some())
+                && oob.soldiers_of(unit.id, &actuals) > 0
+            {
+                *loads.entry(parent).or_default() += 1;
+            }
+        }
         Self {
             config,
             oob,
@@ -422,6 +478,8 @@ impl<'a> CommandView<'a> {
             grid,
             shaken,
             leaders_by_unit,
+            loads,
+            actuals,
             walked: RefCell::default(),
         }
     }
@@ -454,9 +512,34 @@ impl<'a> CommandView<'a> {
         command_range(
             self.config,
             found.level,
-            leader.map_or(0.0, |l| experience_split(l).0),
+            leader.map_or(0, |l| self.config.gifts(&l.deeds).whole_range_hexes()),
             self.medium_multiplier(found.faction),
         )
+    }
+
+    /// The units directly under the headquarters of `unit` with a soldier standing.
+    pub fn headquarters_load(&self, unit: UnitId) -> u32 {
+        self.loads.get(&unit).copied().unwrap_or(0)
+    }
+
+    /// **How many units the headquarters of `unit` handles** under `leader` (`None` = nobody);
+    /// `0` for a unit with no headquarters.
+    pub fn headquarters_limit(&self, unit: UnitId, leader: Option<&Leader>) -> u32 {
+        if self.oob.get(unit).is_none_or(|u| u.headquarters.is_none()) {
+            return 0;
+        }
+        self.config.headquarters_units
+            + leader.map_or(0, |l| self.config.gifts(&l.deeds).whole_units())
+    }
+
+    /// The share of what `leader` sends down from the headquarters of `unit` that arrives, past
+    /// the units it handles.
+    fn headquarters_factor(&self, unit: UnitId, leader: &Leader) -> f32 {
+        over_load_factor(
+            f64::from(self.headquarters_limit(unit, Some(leader))),
+            f64::from(self.headquarters_load(unit)),
+            f64::from(self.config.over_units_share),
+        ) as f32
     }
 
     /// The word distances from `from` for `faction`, out to where help from `range` is gone.
@@ -530,23 +613,30 @@ impl<'a> CommandView<'a> {
         let mut at = Some(found);
         while let Some(node) = at.filter(|n| n.kind != UnitKind::Root) {
             if let Some(leader) = self.leader_of(node.id) {
-                let reach = if node.id == unit {
-                    OWN_REACH
+                let (reach, factor) = if node.id == unit {
+                    (OWN_REACH, 1.0)
                 } else {
-                    self.headquarters_reach(node.id, leader, unit)
+                    (
+                        self.headquarters_reach(node.id, leader, unit),
+                        self.headquarters_factor(node.id, leader),
+                    )
                 };
-                let (military, other) = experience_split(leader);
-                out.push(Helper {
-                    unit: node.id,
-                    leader: leader.id,
-                    help: help_of(
+                let mut lead = Lead::default();
+                add_lead(
+                    &mut lead,
+                    lead_from(
                         self.config,
-                        military,
-                        other,
+                        leader,
                         self.at_home(leader, node.id),
                         node.level.saturating_sub(found.level),
                         reach,
                     ),
+                    factor,
+                );
+                out.push(Helper {
+                    unit: node.id,
+                    leader: leader.id,
+                    lead,
                     reach: HelpReach::of(reach),
                 });
             }
@@ -573,21 +663,42 @@ impl<'a> CommandView<'a> {
         out
     }
 
-    /// **What `unit` fights at above its own skill**: the help of every leader over it; a shaken
-    /// unit has `shaken_penalty` off in place of its own leader's.
-    pub fn lead_of(&self, unit: UnitId) -> f32 {
+    /// **What `unit` fights at above its own skill**: what every leader over it sends; a shaken
+    /// unit loses its own leader's part and has `shaken_penalty` off its general help.
+    pub fn lead_of(&self, unit: UnitId) -> Lead {
         let shaken = self.shaken.contains(&unit);
-        let help: f32 = self
-            .helpers_of(unit)
-            .iter()
-            .filter(|helper| !(shaken && helper.unit == unit))
-            .map(|helper| helper.help)
-            .sum();
-        if shaken {
-            help - self.config.shaken_penalty
-        } else {
-            help
+        let mut lead = Lead::default();
+        for helper in self.helpers_of(unit) {
+            if !(shaken && helper.unit == unit) {
+                add_lead(&mut lead, helper.lead, 1.0);
+            }
         }
+        if shaken {
+            lead.both -= self.config.shaken_penalty;
+        }
+        lead
+    }
+
+    /// **What `unit`'s break point is raised by**: its own lead's, and for a unit made of others
+    /// the soldier-weighted mean over the soldier units under it.
+    pub fn hold_of(&self, unit: UnitId) -> f32 {
+        if self.oob.get(unit).is_some_and(|u| u.holds_soldiers()) {
+            return self.lead_of(unit).hold;
+        }
+        let under: Vec<(UnitId, u32)> = self
+            .oob
+            .soldier_units_under(unit)
+            .into_iter()
+            .map(|id| (id, self.actuals.get(&id).copied().unwrap_or(0)))
+            .collect();
+        Leads(
+            under
+                .iter()
+                .map(|(id, _)| (*id, self.lead_of(*id)))
+                .collect(),
+        )
+        .group(&under)
+        .hold
     }
 
     /// **What `unit` would get from its leaders with `leader` in its own post** (`None` = nobody):
@@ -599,7 +710,7 @@ impl<'a> CommandView<'a> {
             .filter(|helper| {
                 helper.unit != unit && leader.is_none_or(|leader| leader.id != helper.leader)
             })
-            .map(|helper| helper.help)
+            .map(|helper| helper.lead.both)
             .sum();
         above
             + leader.map_or(0.0, |leader| {
@@ -623,32 +734,33 @@ impl<'a> CommandView<'a> {
                 .values()
                 .filter(|unit| unit.holds_soldiers())
                 .map(|unit| (unit.id, self.lead_of(unit.id)))
-                .filter(|(_, lead)| *lead != 0.0)
+                .filter(|(_, lead)| *lead != Lead::default())
                 .collect(),
         )
     }
 }
 
-/// **What each unit fights at above its skill this turn**; a unit not listed reads `0`.
+/// **What each unit fights at above its skill this turn**; a unit not listed reads nothing.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct Leads(pub BTreeMap<UnitId, f32>);
+pub struct Leads(pub BTreeMap<UnitId, Lead>);
 
 impl Leads {
-    pub fn unit(&self, unit: UnitId) -> f32 {
-        self.0.get(&unit).copied().unwrap_or(0.0)
+    pub fn unit(&self, unit: UnitId) -> Lead {
+        self.0.get(&unit).copied().unwrap_or_default()
     }
 
-    /// **A pooled group's lead**: the soldier-weighted mean over its units (`0` with none).
-    pub fn group(&self, units: &[(UnitId, u32)]) -> f32 {
+    /// **A pooled group's lead**: the soldier-weighted mean of each share over its units (nothing
+    /// with none).
+    pub fn group(&self, units: &[(UnitId, u32)]) -> Lead {
         let total: u32 = units.iter().map(|(_, heads)| *heads).sum();
+        let mut mean = Lead::default();
         if total == 0 {
-            return 0.0;
+            return mean;
         }
-        units
-            .iter()
-            .map(|(unit, heads)| self.unit(*unit) * *heads as f32)
-            .sum::<f32>()
-            / total as f32
+        for (unit, heads) in units {
+            add_lead(&mut mean, self.unit(*unit), *heads as f32 / total as f32);
+        }
+        mean
     }
 }
 
@@ -758,15 +870,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_range_grows_by_level_experience_and_medium() {
+    fn the_range_grows_by_level_statistics_and_medium() {
         let config = CommandConfig::default();
         let by_level: Vec<u32> = (1..=7)
-            .map(|level| command_range(&config, level, 0.0, 1.0))
+            .map(|level| command_range(&config, level, 0, 1.0))
             .collect();
         assert_eq!(by_level, vec![3, 5, 7, 10, 15, 23, 34]);
-        let experienced = command_range(&config, 1, 2.0 * config.experience_per_range_hex, 1.0);
-        assert_eq!(experienced, 5);
-        assert_eq!(command_range(&config, 1, 0.0, 2.0), 6);
+        assert_eq!(command_range(&config, 1, 2, 1.0), 5);
+        assert_eq!(command_range(&config, 1, 0, 2.0), 6);
     }
 
     #[test]

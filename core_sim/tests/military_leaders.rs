@@ -4,6 +4,8 @@
 //! The battles here are written down as settled `Battle` rows and run through the turn's aftermath,
 //! so each ending is exactly the one under test.
 
+use std::sync::Arc;
+
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 use core_sim::army::headquarters::{
@@ -12,21 +14,21 @@ use core_sim::army::headquarters::{
 };
 use core_sim::army::march::apply_war_party;
 use core_sim::army::orders::apply_unit_station;
-use core_sim::army::{sync_order_of_battle_world, OrderOfBattle, UnitId};
+use core_sim::army::{sync_order_of_battle_world, OrderOfBattle, UnitId, UnitKind};
 use core_sim::battle::aftermath::advance_command_aftermath;
 use core_sim::battle::{
     Attacker, Battle, BattleGroup, BattleId, BattleOutcome, BattleSite, Battles, GroupKind,
     RoundLogEntry, RoundLogGroup,
 };
 use core_sim::forecast_query::answer_forecast_query;
-use core_sim::leader_help::{view_of_world, Standing};
+use core_sim::leader_help::{help_of, view_of_world, Standing};
 use core_sim::leaders::{assign_leader, LeaderClock, LeaderMaking, NewLeader};
 use core_sim::save::{decode_save, encode_save};
 use core_sim::sim_state::{capture_sim_state, restore_sim_state};
 use core_sim::{
     advance_leadership, build_test_app, check_leader_agreement, leader_threshold,
     recapture_snapshot_in_place, run_turn, BandId, BandLeadership, CommandConfig,
-    CommandConfigHandle, CommandEventKind, CommandEventLog, FactionId, LaborAllocation,
+    CommandConfigHandle, CommandEventKind, CommandEventLog, Deeds, FactionId, LaborAllocation,
     LaborConfigHandle, LaborTarget, LeaderHome, LeaderId, LeaderNameCatalogHandle, LeaderPost,
     LeaderRegistry, LeaderSpecialty, LeadershipConfigHandle, PopulationCohort, Scalar,
     SimulationConfig, SimulationTick, SnapshotHistory, Tile, TileRegistry, ViewerFaction,
@@ -204,6 +206,7 @@ fn lead_of(rig: &Rig, unit: UnitId) -> f32 {
     view_of_world(&rig.app.world, &config)
         .expect("a view")
         .lead_of(unit)
+        .both
 }
 
 fn group(kind: GroupKind, unit: Option<UnitId>, broken: bool) -> BattleGroup {
@@ -221,7 +224,7 @@ fn group(kind: GroupKind, unit: Option<UnitId>, broken: bool) -> BattleGroup {
         break_point: None,
         front: Default::default(),
         skill: 0.0,
-        lead: 0.0,
+        lead: Default::default(),
         unit,
         holds_side: false,
     }
@@ -364,6 +367,11 @@ fn the_militia_banks_to_its_band_apart_from_civic_practice() {
     );
     assert_eq!(after.from_builds, before.from_builds);
     assert_eq!(oob(&rig).units[&rig.squad].military_points, 0.0);
+    // The militia fought for its own camp.
+    assert_eq!(
+        after.military_deeds,
+        Deeds::fought(CommandConfig::builtin().military_points_won, true)
+    );
 }
 
 #[test]
@@ -1108,6 +1116,17 @@ fn a_rollback_and_a_save_keep_posts_banks_and_headquarters() {
     let leader = mint(&mut rig.app, PLAYER, SEASONED);
     let guard = rig.guard;
     assign(&mut rig, leader, guard).unwrap();
+    rig.app
+        .world
+        .resource_mut::<LeaderRegistry>()
+        .add_deeds(leader, Deeds::commanding(SEASONED));
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&rig.squad)
+        .unwrap()
+        .deeds = Deeds::fought(SEASONED, true);
     let fought = battle(&rig, rig.squad, None, false, 0.0);
     rig.app
         .world
@@ -1155,6 +1174,224 @@ fn a_posted_leader_learns_from_the_battle_and_the_headquarters_a_level_less() {
     assert_eq!(military(&rig, at_squad), SEASONED + points);
     let above = SEASONED + points * f64::from(config.level_share);
     assert!((military(&rig, at_headquarters) - above).abs() < f64::EPSILON * above);
+    // The Squad's leader defended; the headquarters' commanded.
+    let deeds = |id| registry(&rig).get(id).unwrap().deeds;
+    assert_eq!(deeds(at_squad), Deeds::fought(points, true));
+    assert_eq!(
+        deeds(at_headquarters),
+        Deeds::commanding(points * f64::from(config.level_share))
+    );
+}
+
+#[test]
+fn a_raised_leader_takes_after_the_unit_and_the_unit_keeps_the_rest() {
+    let mut rig = squad_rig();
+    let leadership = rig.app.world.resource::<LeadershipConfigHandle>().get();
+    let price = leader_threshold(&leadership, 0);
+    let won = CommandConfig::builtin().military_points_won;
+    let squad = rig.squad;
+    {
+        let mut tree = rig.app.world.resource_mut::<OrderOfBattle>();
+        let unit = tree.units.get_mut(&squad).unwrap();
+        unit.military_points = price - 1.0;
+        unit.deeds = Deeds::fought(price - 1.0, false);
+    }
+    let fought = battle(&rig, squad, Some(BattleOutcome::CampHeld), false, 0.0);
+    fight(&mut rig, fought);
+    let held = price - 1.0 + won;
+    let raised = registry(&rig)
+        .iter()
+        .find(|leader| leader.home == LeaderHome::Unit(squad))
+        .expect("the bank raised a leader")
+        .deeds;
+    let kept = oob(&rig).units[&squad].deeds;
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+    assert!(near(raised.attacked, (price - 1.0) * price / held));
+    assert!(near(raised.defended, won * price / held));
+    assert!(near(raised.attacked + kept.attacked, price - 1.0));
+    assert!(near(raised.defended + kept.defended, won));
+}
+
+/// A command config with `change` made to the shipped one.
+fn command_config(change: impl FnOnce(&mut serde_json::Value)) -> Arc<CommandConfig> {
+    let mut json: serde_json::Value =
+        serde_json::from_str(core_sim::command_config::BUILTIN_COMMAND_CONFIG).unwrap();
+    change(&mut json);
+    Arc::new(CommandConfig::from_json_str(&json.to_string()).expect("a legal config"))
+}
+
+#[test]
+fn a_statistic_added_by_config_alone_reaches_the_battle_the_range_the_limit_and_the_wire() {
+    let mut rig = rig();
+    let leader = mint(&mut rig.app, PLAYER, SEASONED);
+    let guard = rig.guard;
+    assign(&mut rig, leader, guard).unwrap();
+    rig.app.world.resource_mut::<LeaderRegistry>().add_deeds(
+        leader,
+        Deeds {
+            attacked: 10.0,
+            defended: 10.0,
+            commanded: 10.0,
+        },
+    );
+    let zeal = command_config(|json| {
+        json["statistics"]["zeal"] = serde_json::json!({
+            "name": "Zeal",
+            "description": "A made-up one.",
+            "grows_from": { "attacked": 1.0, "defended": 1.0, "commanded": 1.0 },
+            "gives": {
+                "attacking": 0.01, "defending": 0.02, "hold": 0.01,
+                "range_hexes": 0.1, "units": 0.1
+            }
+        });
+    });
+    let shipped = CommandConfig::builtin();
+    let read = |app: &App, config: &CommandConfig| {
+        let view = view_of_world(&app.world, config).expect("a view");
+        let held = view.registry.get(leader).expect("the leader");
+        let squad = view.oob.soldier_units_under(guard)[0];
+        (
+            view.lead_of(squad),
+            view.range_of(guard, Some(held)),
+            view.headquarters_limit(guard, Some(held)),
+        )
+    };
+    let (before, range, limit) = read(&rig.app, &shipped);
+    let (after, wider, more) = read(&rig.app, &zeal);
+    // A value of 30, sent one level down.
+    let down = 30.0 * shipped.level_share;
+    assert!((after.attacking - before.attacking - 0.01 * down).abs() < 1e-5);
+    assert!((after.defending - before.defending - 0.02 * down).abs() < 1e-5);
+    assert!((after.hold - before.hold - 0.01 * down).abs() < 1e-5);
+    assert_eq!(wider, range + 3);
+    assert_eq!(more, limit + 3);
+
+    rig.app
+        .world
+        .insert_resource(CommandConfigHandle::new(zeal.clone()));
+    let frame = frame_for(&mut rig.app, PLAYER);
+    let ids: Vec<&str> = frame
+        .leader_statistics
+        .iter()
+        .map(|statistic| statistic.id.as_str())
+        .collect();
+    assert_eq!(ids, ["command", "daring", "steadiness", "zeal"]);
+    let row = frame.leaders.iter().find(|row| row.id == leader.0).unwrap();
+    let fill = |id: &str| row.statistics.iter().find(|s| s.id == id).unwrap().fill;
+    assert_eq!(fill("zeal"), 30.0 / 50.0);
+    assert_eq!(fill("daring"), 10.0 / 50.0);
+    assert_eq!(row.army.range_hexes, 3);
+    assert_eq!(row.army.units, 3);
+    assert!((row.army.attacking - (10.0 * 0.004 + 30.0 * 0.01)).abs() < 1e-6);
+    let hq = frame.army.iter().find(|unit| unit.id == guard.0).unwrap();
+    assert_eq!((hq.hq_units, hq.hq_units_limit), (1, more));
+}
+
+#[test]
+fn a_leaders_statistics_travel_down_as_their_help_does() {
+    let mut rig = rig();
+    let at_squad = mint(&mut rig.app, PLAYER, SEASONED);
+    let at_headquarters = mint(&mut rig.app, PLAYER, SEASONED);
+    let (guard, squad) = (rig.guard, rig.squad);
+    assign(&mut rig, at_squad, squad).unwrap();
+    assign(&mut rig, at_headquarters, guard).unwrap();
+    let deeds = Deeds {
+        attacked: 10.0,
+        defended: 20.0,
+        commanded: 0.0,
+    };
+    for leader in [at_squad, at_headquarters] {
+        rig.app
+            .world
+            .resource_mut::<LeaderRegistry>()
+            .add_deeds(leader, deeds);
+    }
+    let config = CommandConfig::builtin();
+    let gifts = config.gifts(&deeds);
+    let help = (SEASONED * config.help_per_experience) as f32;
+    let view = view_of_world(&rig.app.world, &config).expect("a view");
+    let helpers = view.helpers_of(squad);
+    assert_eq!(helpers.len(), 2);
+    for helper in helpers {
+        // What the help was multiplied by on the way: home, level and reach.
+        let carried = helper.lead.both / help;
+        assert!(carried > 0.0);
+        assert!((helper.lead.attacking - gifts.attacking as f32 * carried).abs() < 1e-6);
+        assert!((helper.lead.defending - gifts.defending as f32 * carried).abs() < 1e-6);
+        assert!((helper.lead.hold - gifts.hold as f32 * carried).abs() < 1e-6);
+    }
+    assert!(view.hold_of(guard) > 0.0, "a container reads its Squads'");
+}
+
+/// Units under the guard, each with a headquarters over one Squad of a soldier.
+const BRANCHES: u64 = 6;
+/// Ids past anything the tree mints.
+const MADE_UP_UNITS: u64 = 500;
+
+#[test]
+fn past_the_units_it_handles_a_headquarters_sends_less_all_the_way_down() {
+    let mut rig = rig();
+    let leader = mint(&mut rig.app, PLAYER, SEASONED);
+    let (guard, first) = (rig.guard, rig.squad);
+    assign(&mut rig, leader, guard).unwrap();
+    // The guard over six units (and an empty seventh), each over its own Squad.
+    let squads = {
+        let mut tree = rig.app.world.resource_mut::<OrderOfBattle>();
+        let soldier = tree.units[&first].clone();
+        let container = tree.units[&guard].clone();
+        tree.units.remove(&first);
+        let mut squads = Vec::new();
+        for branch in 0..=BRANCHES {
+            let above = UnitId(MADE_UP_UNITS + branch * 2);
+            let below = UnitId(MADE_UP_UNITS + branch * 2 + 1);
+            let mut middle = container.clone();
+            middle.id = above;
+            middle.kind = UnitKind::Unit;
+            middle.parent = Some(guard);
+            middle.level = 1;
+            middle.tribe = None;
+            let mut squad = soldier.clone();
+            squad.id = below;
+            squad.parent = Some(above);
+            squad.warriors = u32::from(branch < BRANCHES);
+            tree.units.insert(above, middle);
+            tree.units.insert(below, squad);
+            squads.push(below);
+        }
+        tree.units.get_mut(&guard).unwrap().level = 2;
+        squads
+    };
+    let config = CommandConfig::builtin();
+    let people = rig
+        .app
+        .world
+        .resource::<OrderOfBattle>()
+        .headquarters_want_at(rig.home);
+    set_soldiers(
+        &mut rig.app.world,
+        rig.home_entity,
+        BRANCHES as u32 + people,
+    );
+    let own = help_of(&config, SEASONED, 0.0, false, 2, 1.0);
+    let read = |app: &App| {
+        let view = view_of_world(&app.world, &config).expect("a view");
+        (
+            view.headquarters_load(guard),
+            view.headquarters_limit(guard, view.leader_of(guard)),
+            view.lead_of(squads[0]).both,
+        )
+    };
+    let (load, limit, got) = read(&rig.app);
+    assert_eq!((load, limit), (6, 4), "the empty branch is not counted");
+    assert!((got - own * 5.0 / 6.0).abs() < 1e-6, "{got} of {own}");
+    // A better commander handles all six.
+    rig.app
+        .world
+        .resource_mut::<LeaderRegistry>()
+        .add_deeds(leader, Deeds::commanding(40.0));
+    let (_, limit, got) = read(&rig.app);
+    assert_eq!(limit, 6);
+    assert!((got - own).abs() < 1e-6);
 }
 
 #[test]

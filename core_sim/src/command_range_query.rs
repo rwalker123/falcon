@@ -63,6 +63,7 @@ pub(crate) fn answer_command_range(world: &mut World, ask: &CommandRangeQuery) -
         .map_or(1, |handle| handle.get().band_move_tiles_per_turn);
     let mut reply = CommandRangeReply {
         range,
+        units_limit: view.headquarters_limit(unit, leader),
         turns_away: crate::army::station_walk_turns(
             headquarters.tile,
             from,

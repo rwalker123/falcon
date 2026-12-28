@@ -3,22 +3,67 @@
 use std::collections::HashMap;
 
 use sim_schema::state::{
-    LeaderState, LEADER_HOME_BAND, LEADER_HOME_CITY, LEADER_HOME_TRIBE, LEADER_HOME_UNIT,
-    LEADER_POST_BAND, LEADER_POST_POOL, LEADER_POST_TRIBE, LEADER_POST_UNIT,
+    LeaderArmyState, LeaderState, LeaderStatisticDef, LeaderStatisticState, LEADER_HOME_BAND,
+    LEADER_HOME_CITY, LEADER_HOME_TRIBE, LEADER_HOME_UNIT, LEADER_POST_BAND, LEADER_POST_POOL,
+    LEADER_POST_TRIBE, LEADER_POST_UNIT,
 };
 
 use crate::{
     army::UnitId,
     city::CityRegistry,
+    command_config::CommandConfig,
     components::BandId,
+    leader_help::{experience_split, help_of},
     leader_work::work_help_of,
-    leaders::{LeaderHome, LeaderPost, LeaderRegistry, LeaderSpecialty},
+    leaders::{Leader, LeaderHome, LeaderPost, LeaderRegistry, LeaderSpecialty},
     leadership_config::LeadershipConfig,
     orders::FactionId,
     tribe::{TribeId, TribeRegistry},
 };
 
 use super::population::BandNameLookup;
+
+/// The configured statistics, by id.
+pub(crate) fn statistic_defs(config: &CommandConfig) -> Vec<LeaderStatisticDef> {
+    config
+        .statistics
+        .iter()
+        .map(|(id, statistic)| LeaderStatisticDef {
+            id: id.clone(),
+            name: statistic.name.clone(),
+            description: statistic.description.clone(),
+        })
+        .collect()
+}
+
+/// A bar per statistic, for a Military Leader and anyone with deeds.
+fn statistic_rows(config: &CommandConfig, leader: &Leader) -> Vec<LeaderStatisticState> {
+    if leader.specialty != LeaderSpecialty::Military && leader.deeds.is_empty() {
+        return Vec::new();
+    }
+    config
+        .statistics
+        .iter()
+        .map(|(id, statistic)| LeaderStatisticState {
+            id: id.clone(),
+            fill: config.statistic_fill(statistic.value(&leader.deeds)),
+        })
+        .collect()
+}
+
+/// What `leader` gives away from home as the leader of a unit.
+fn army_state(config: &CommandConfig, leader: &Leader) -> LeaderArmyState {
+    let (military, other) = experience_split(leader);
+    let gifts = config.gifts(&leader.deeds);
+    LeaderArmyState {
+        help: help_of(config, military, other, false, 0, 1.0),
+        attacking: gifts.attacking as f32,
+        defending: gifts.defending as f32,
+        hold: gifts.hold as f32,
+        range_hexes: gifts.whole_range_hexes(),
+        units: gifts.whole_units(),
+    }
+}
 
 /// Every leader of `viewer`'s people, in id order. `band_post_turns` says when each band's holder
 /// took its post.
@@ -32,6 +77,7 @@ pub(crate) fn leader_states(
     cities: Option<&CityRegistry>,
     unit_name: &dyn Fn(UnitId) -> String,
     leadership_config: &LeadershipConfig,
+    command_config: &CommandConfig,
 ) -> Vec<LeaderState> {
     let band_name = |band: BandId| {
         band_names
@@ -101,6 +147,8 @@ pub(crate) fn leader_states(
                 earned_turn: leader.earned_turn,
                 since_turn,
                 stage: leader.stage.token().to_string(),
+                statistics: statistic_rows(command_config, leader),
+                army: army_state(command_config, leader),
             }
         })
         .collect()

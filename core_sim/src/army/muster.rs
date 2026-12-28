@@ -349,6 +349,7 @@ mod tests {
             station_walk: None,
             headquarters: None,
             military_points: 0.0,
+            deeds: Default::default(),
             military_leaders: 0,
             left_behind: 0,
             lost_leader: false,

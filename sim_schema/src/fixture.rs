@@ -1181,8 +1181,10 @@ fn seed_snapshot() -> WorldSnapshot {
     // --- leaders ---------------------------------------------------------
     // The viewer's people's leaders.
     s.leaders = rows();
+    s.leader_statistics = rows();
     for leader in &mut s.leaders {
         leader.experience_by_kind = rows();
+        leader.statistics = rows();
     }
 
     // --- goodwill --------------------------------------------------------

@@ -403,12 +403,7 @@ fn fit_enemies(world: &mut World) -> Vec<(FactionId, UVec2)> {
 
 /// The hexes each people's soldier units stand on (a unit with nobody protects nothing).
 pub fn soldier_hexes(oob: &OrderOfBattle, standing: &Standing) -> BTreeSet<(FactionId, u32, u32)> {
-    let rows: BTreeMap<BandId, u32> = standing
-        .rows
-        .iter()
-        .map(|(band, row)| (*band, oob.soldier_row(*band, *row)))
-        .collect();
-    let actuals = oob.squad_actuals(&rows);
+    let actuals = standing.soldier_actuals(oob);
     oob.units
         .values()
         .filter(|unit| {

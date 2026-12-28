@@ -21,8 +21,8 @@ use crate::culture::CultureManager;
 use crate::leader_help::{config_of_world, view_of_world, Standing};
 use crate::leader_names::LeaderNameCatalogHandle;
 use crate::leaders::{
-    self, LeaderClock, LeaderHome, LeaderMaking, LeaderPost, LeaderRegistry, LeaderSpecialty,
-    NewLeader,
+    self, Deeds, LeaderClock, LeaderHome, LeaderMaking, LeaderPost, LeaderRegistry,
+    LeaderSpecialty, NewLeader,
 };
 use crate::leadership::{
     leader_axis, leader_threshold, raise_from_bank, raised_entry, BandLeadership,
@@ -193,13 +193,21 @@ fn points_for(config: &CommandConfig, broken: bool, defends: bool, outcome: Batt
     }
 }
 
+/// Points for one bank, and the side that earned them.
+struct Earning {
+    bank: Bank,
+    faction: FactionId,
+    points: f64,
+    defends: bool,
+}
+
 /// What one settled battle banks, and the people each bank is.
 fn earnings(
     oob: &OrderOfBattle,
     standing: &Standing,
     config: &CommandConfig,
     battle: &Battle,
-) -> Vec<(Bank, FactionId, f64)> {
+) -> Vec<Earning> {
     let Some(outcome) = battle.outcome else {
         return Vec::new();
     };
@@ -219,18 +227,33 @@ fn earnings(
                     (UnitKind::WarParty, None) => continue,
                     _ => Bank::Unit(unit),
                 };
-                out.push((bank, found.faction, points));
+                out.push(Earning {
+                    bank,
+                    faction: found.faction,
+                    points,
+                    defends: group.defends(),
+                });
             }
             (GroupKind::Army, _) => {
                 for defender in battle.defending_units(oob) {
                     if let Some(found) = oob.get(defender.unit) {
-                        out.push((Bank::Unit(defender.unit), found.faction, points));
+                        out.push(Earning {
+                            bank: Bank::Unit(defender.unit),
+                            faction: found.faction,
+                            points,
+                            defends: group.defends(),
+                        });
                     }
                 }
             }
             (GroupKind::Militia, _) => {
                 if let (Some(camp), Some(people)) = (camp, camp_people) {
-                    out.push((Bank::Band(camp), people, points));
+                    out.push(Earning {
+                        bank: Bank::Band(camp),
+                        faction: people,
+                        points,
+                        defends: group.defends(),
+                    });
                 }
             }
             _ => {}
@@ -243,19 +266,19 @@ fn earnings(
 /// the leaders who were in it their experience.
 fn bank_points(world: &mut World, config: &CommandConfig, battles: &[Battle], tick: u64) {
     let standing = Standing::of_world(world);
-    let mut banked: Vec<(Bank, FactionId, f64)> = Vec::new();
-    // What each posted leader gains, read before anyone new rises.
-    let mut gains: BTreeMap<leaders::LeaderId, f64> = BTreeMap::new();
+    let mut banked: Vec<Earning> = Vec::new();
+    // What each posted leader gains, and what of it they did, read before anyone new rises.
+    let mut gains: BTreeMap<leaders::LeaderId, (f64, Deeds)> = BTreeMap::new();
     for battle in battles.iter().filter(|battle| battle.outcome.is_some()) {
         let oob = world.resource::<OrderOfBattle>();
         let earned = earnings(oob, &standing, config, battle);
         if earned.is_empty() {
             continue;
         }
-        let points: BTreeMap<UnitId, f64> = earned
+        let points: BTreeMap<UnitId, (f64, bool)> = earned
             .iter()
-            .filter_map(|(bank, _, points)| match bank {
-                Bank::Unit(unit) => Some((*unit, *points)),
+            .filter_map(|earning| match earning.bank {
+                Bank::Unit(unit) => Some((unit, (earning.points, earning.defends))),
                 Bank::Band(_) => None,
             })
             .collect();
@@ -265,7 +288,9 @@ fn bank_points(world: &mut World, config: &CommandConfig, battles: &[Battle], ti
                     continue;
                 };
                 let gain = if unit.holds_soldiers() {
-                    points.get(&unit.id).copied()
+                    points
+                        .get(&unit.id)
+                        .map(|(p, defends)| (*p, Deeds::fought(*p, *defends)))
                 } else {
                     points
                         .iter()
@@ -273,31 +298,36 @@ fn bank_points(world: &mut World, config: &CommandConfig, battles: &[Battle], ti
                         .filter(|(under, _)| {
                             view.headquarters_reach(unit.id, leader, **under) > 0.0
                         })
-                        .map(|(under, p)| {
+                        .map(|(under, (p, _))| {
                             let below = view.oob.get(*under).map_or(0, |u| u.level);
                             *p * f64::from(config.level_share)
                                 .powi(i32::from(unit.level.saturating_sub(below)))
                         })
                         .max_by(f64::total_cmp)
+                        .map(|gain| (gain, Deeds::commanding(gain)))
                 };
-                if let Some(gain) = gain {
-                    *gains.entry(leader.id).or_default() += gain;
+                if let Some((gain, deeds)) = gain {
+                    let held = gains.entry(leader.id).or_default();
+                    held.0 += gain;
+                    held.1.add(deeds);
                 }
             }
         }
         banked.extend(earned);
     }
-    for (leader, gain) in gains {
-        world.resource_mut::<LeaderRegistry>().add_experience(
-            leader,
-            LeaderSpecialty::Military,
-            gain,
-        );
+    for (leader, (gain, deeds)) in gains {
+        let mut registry = world.resource_mut::<LeaderRegistry>();
+        registry.add_experience(leader, LeaderSpecialty::Military, gain);
+        registry.add_deeds(leader, deeds);
     }
 
-    let mut per_bank: BTreeMap<Bank, (FactionId, f64)> = BTreeMap::new();
-    for (bank, faction, points) in banked {
-        per_bank.entry(bank).or_insert((faction, 0.0)).1 += points;
+    let mut per_bank: BTreeMap<Bank, (FactionId, f64, Deeds)> = BTreeMap::new();
+    for earning in banked {
+        let held = per_bank
+            .entry(earning.bank)
+            .or_insert((earning.faction, 0.0, Deeds::default()));
+        held.1 += earning.points;
+        held.2.add(Deeds::fought(earning.points, earning.defends));
     }
     let Some(leadership) = world
         .get_resource::<LeadershipConfigHandle>()
@@ -305,22 +335,24 @@ fn bank_points(world: &mut World, config: &CommandConfig, battles: &[Battle], ti
     else {
         return;
     };
-    for (bank, (faction, points)) in per_bank {
+    for (bank, (faction, points, deeds)) in per_bank {
         match bank {
             Bank::Unit(unit) => {
-                let price = {
+                let (price, taken) = {
                     let mut oob = world.resource_mut::<OrderOfBattle>();
                     let Some(found) = oob.units.get_mut(&unit) else {
                         continue;
                     };
                     found.military_points += points;
+                    found.deeds.add(deeds);
                     let price = leader_threshold(&leadership, found.military_leaders);
                     if found.military_points < price {
                         continue;
                     }
+                    let taken = found.deeds.take_share(price / found.military_points);
                     found.military_points -= price;
                     found.military_leaders += 1;
-                    price
+                    (price, taken)
                 };
                 let place = crate::army::orders::describe(world, unit);
                 // Only a soldier unit banks, and a soldier unit has a home band.
@@ -336,13 +368,14 @@ fn bank_points(world: &mut World, config: &CommandConfig, battles: &[Battle], ti
                     faction,
                     LeaderHome::Unit(unit),
                     price,
+                    taken,
                     tick,
                     &place,
                     band,
                     format!("unit={}", unit.0),
                 );
             }
-            Bank::Band(band) => bank_to_band(world, band, faction, points, tick),
+            Bank::Band(band) => bank_to_band(world, band, faction, points, deeds, tick),
         }
     }
 }
@@ -354,6 +387,7 @@ fn raise_to_pool(
     faction: FactionId,
     home: LeaderHome,
     experience: f64,
+    deeds: Deeds,
     tick: u64,
     place: &str,
     band: BandId,
@@ -385,6 +419,7 @@ fn raise_to_pool(
                 turn: tick,
             },
         );
+        registry.add_deeds(id, deeds);
         registry
             .get(id)
             .map(|leader| leaders::risen_entry(tick, leader, place, band, origin))
@@ -397,7 +432,14 @@ fn raise_to_pool(
 
 /// **The militia's and war parties' bank**: a band with no leader yet seats its first one, exactly as
 /// a first Civic leader; later ones join the pool.
-fn bank_to_band(world: &mut World, band: BandId, faction: FactionId, points: f64, tick: u64) {
+fn bank_to_band(
+    world: &mut World,
+    band: BandId,
+    faction: FactionId,
+    points: f64,
+    deeds: Deeds,
+    tick: u64,
+) {
     let Some(config) = world
         .get_resource::<LeadershipConfigHandle>()
         .map(|handle| handle.get())
@@ -416,6 +458,7 @@ fn bank_to_band(world: &mut World, band: BandId, faction: FactionId, points: f64
         return;
     };
     leadership.bank_points(LeaderSpecialty::Military, points);
+    leadership.military_deeds.add(deeds);
     let culture = world.get_resource::<CultureManager>();
     let axis = culture.and_then(|culture| leader_axis(culture, band));
     let names = world

@@ -1387,8 +1387,12 @@ next. A settled tribe and the band posts get no order: experience has no effect 
 moving people would be churn.
 
 **Then its empty unit posts are filled** (`unit_posts`): each own unit with no leader that stands at
-home takes a pool leader with `assign_leader <f> <leader_id> unit=<id>`, highest unit first, most
-military experience first. A unit in the field is left alone and `unit_headquarters` is never sent.
+home takes a pool leader with `assign_leader <f> <leader_id> unit=<id>`, highest unit first. A unit
+with a headquarters takes the one with the most `army.units`, then `army.rangeHexes`; a soldier unit
+the one with the largest `army.help + attacking + defending + hold`; then military experience, total
+experience, lowest id. A unit in the field is left alone and `unit_headquarters` is never sent. The
+`War` specialist, asking the levy for soldiers, takes a Squad that puts no headquarters past
+`hq_units_limit` while another has room (`overloads_headquarters`); it never sends `unit_new`.
 
 It is a duty like `Dealings`: a `standing` proposal (`leaders:assign:<tribe>`, `leaders:unit:<unit>`,
 `Cost::default()`),

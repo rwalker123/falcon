@@ -606,6 +606,7 @@ fn a_stationed_unit_raises_its_bands_camp_in_the_world() {
                 station_walk: None,
                 headquarters: None,
                 military_points: 0.0,
+                deeds: Default::default(),
                 military_leaders: 0,
                 left_behind: 0,
                 lost_leader: false,

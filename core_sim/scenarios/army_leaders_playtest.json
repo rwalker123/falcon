@@ -1044,9 +1044,9 @@
       "pens": [],
       "bench": [],
       "leader_pool": [
-        { "home": "home", "experience": 26.0, "old_in": -40, "kind": "military" },
-        { "home": "east", "experience": 14.0, "kind": "military" },
-        { "home": "south", "experience": 5.0, "kind": "military" },
+        { "home": "home", "experience": 26.0, "deeds": { "attacked": 1, "defended": 1, "commanded": 24 }, "old_in": -40, "kind": "military" },
+        { "home": "east", "experience": 14.0, "deeds": { "attacked": 14 }, "kind": "military" },
+        { "home": "south", "experience": 5.0, "deeds": { "defended": 5 }, "kind": "military" },
         { "home": "home", "experience": 8.0 }
       ],
       "army_sizes_learned": 1

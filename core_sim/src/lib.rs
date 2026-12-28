@@ -485,8 +485,8 @@ pub use leader_names::{
     LeaderNameCatalogMetadata, LeaderNamesError, BUILTIN_LEADER_NAMES, LEADER_NAME_SALT,
 };
 pub use leaders::{
-    check_agreement as check_leader_agreement, give_band_leader, Leader, LeaderHome, LeaderId,
-    LeaderPost, LeaderRegistry, LeaderSpecialty, LeaderStage,
+    check_agreement as check_leader_agreement, give_band_leader, Deeds, Leader, LeaderHome,
+    LeaderId, LeaderPost, LeaderRegistry, LeaderSpecialty, LeaderStage,
 };
 pub use leadership::{
     advance_leadership, judge_leader, leader_threshold, BandLeader, BandLeadership, LeaderKind,

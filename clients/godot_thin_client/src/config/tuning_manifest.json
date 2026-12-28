@@ -1341,14 +1341,34 @@
           "hint": "How many times further each bigger headquarters reaches than the one below it."
         },
         {
-          "pointer": "/experience_per_range_hex",
-          "label": "Experience per extra hex",
-          "type": "float",
+          "pointer": "/headquarters_units",
+          "label": "Units a headquarters handles",
+          "type": "int",
           "min": 1,
-          "max": 100,
+          "max": 20,
           "step": 1,
-          "default": 20.0,
-          "hint": "How much Military experience a leader needs for their headquarters to reach one hex further."
+          "default": 4,
+          "hint": "The units with soldiers one headquarters handles before its leader's help thins."
+        },
+        {
+          "pointer": "/over_units_share",
+          "label": "Help past that many",
+          "type": "float",
+          "min": 0.05,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.5,
+          "hint": "What each unit past that many is worth of one within it."
+        },
+        {
+          "pointer": "/statistic_full",
+          "label": "Points for a full bar",
+          "type": "float",
+          "min": 5,
+          "max": 200,
+          "step": 5,
+          "default": 50,
+          "hint": "The statistic points that fill a leader's bar."
         },
         {
           "pointer": "/range_fade_multiple",
@@ -1380,6 +1400,130 @@
           "default": 3,
           "unit": "hexes",
           "hint": "How close an enemy comes to an unguarded headquarters before you are warned."
+        }
+      ],
+      "tables": [
+        {
+          "pointer": "/statistics",
+          "rows": [
+            {
+              "id": "command",
+              "label": "Statistic: Command",
+              "defaults": {
+                "/grows_from/attacked": 0.0,
+                "/grows_from/defended": 0.0,
+                "/grows_from/commanded": 1.0,
+                "/gives/attacking": 0.0,
+                "/gives/defending": 0.0,
+                "/gives/hold": 0.0,
+                "/gives/range_hexes": 0.05,
+                "/gives/units": 0.05
+              }
+            },
+            {
+              "id": "daring",
+              "label": "Statistic: Daring",
+              "defaults": {
+                "/grows_from/attacked": 1.0,
+                "/grows_from/defended": 0.0,
+                "/grows_from/commanded": 0.0,
+                "/gives/attacking": 0.004,
+                "/gives/defending": 0.0,
+                "/gives/hold": 0.0,
+                "/gives/range_hexes": 0.0,
+                "/gives/units": 0.0
+              }
+            },
+            {
+              "id": "steadiness",
+              "label": "Statistic: Steadiness",
+              "defaults": {
+                "/grows_from/attacked": 0.0,
+                "/grows_from/defended": 1.0,
+                "/grows_from/commanded": 0.0,
+                "/gives/attacking": 0.0,
+                "/gives/defending": 0.0,
+                "/gives/hold": 0.01,
+                "/gives/range_hexes": 0.0,
+                "/gives/units": 0.0
+              }
+            }
+          ],
+          "params": [
+            {
+              "pointer": "/grows_from/attacked",
+              "label": "Grows from attacking",
+              "type": "float",
+              "min": 0,
+              "max": 5,
+              "step": 0.1,
+              "hint": "What each point earned attacking adds to the statistic."
+            },
+            {
+              "pointer": "/grows_from/defended",
+              "label": "Grows from defending",
+              "type": "float",
+              "min": 0,
+              "max": 5,
+              "step": 0.1,
+              "hint": "What each point earned defending adds to the statistic."
+            },
+            {
+              "pointer": "/grows_from/commanded",
+              "label": "Grows from commanding",
+              "type": "float",
+              "min": 0,
+              "max": 5,
+              "step": 0.1,
+              "hint": "What each point earned commanding adds to the statistic."
+            },
+            {
+              "pointer": "/gives/attacking",
+              "label": "Hits harder attacking",
+              "type": "float",
+              "min": 0,
+              "max": 0.05,
+              "step": 0.001,
+              "hint": "Attack added for each point, while attacking."
+            },
+            {
+              "pointer": "/gives/defending",
+              "label": "Tougher defending",
+              "type": "float",
+              "min": 0,
+              "max": 0.05,
+              "step": 0.001,
+              "hint": "Defence added for each point, while defending."
+            },
+            {
+              "pointer": "/gives/hold",
+              "label": "Breaks later",
+              "type": "float",
+              "min": 0,
+              "max": 0.05,
+              "step": 0.001,
+              "hint": "How much later a unit breaks, for each point."
+            },
+            {
+              "pointer": "/gives/range_hexes",
+              "label": "Command range",
+              "type": "float",
+              "min": 0,
+              "max": 0.5,
+              "step": 0.01,
+              "unit": "hexes",
+              "hint": "Hexes of command range for each point."
+            },
+            {
+              "pointer": "/gives/units",
+              "label": "Units handled",
+              "type": "float",
+              "min": 0,
+              "max": 0.5,
+              "step": 0.01,
+              "hint": "Units a headquarters handles for each point."
+            }
+          ]
         }
       ]
     },

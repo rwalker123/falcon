@@ -1118,6 +1118,8 @@ pub struct CommandRangeReply {
     pub help_percent: f32,
     /// The turns its headquarters would walk to the hex.
     pub turns_away: u32,
+    /// The units the headquarters handles under the asked leader; `0` for a soldier unit.
+    pub units_limit: u32,
 }
 
 /// **THE DRY RUN OF THE REAL STAFFING** — *"if this band added (or re-stated) this row at this
@@ -4737,6 +4739,7 @@ impl QueryReplyEnvelope {
                     enemy_distance: reply.enemy_distance.unwrap_or_default(),
                     help_percent: reply.help_percent,
                     turns_away: reply.turns_away,
+                    units_limit: reply.units_limit,
                 })
             }
             QueryReply::WorldStatus(reply) => {
@@ -4947,6 +4950,7 @@ impl QueryReplyEnvelope {
                     enemy_distance: reply.has_enemy.then_some(reply.enemy_distance),
                     help_percent: reply.help_percent,
                     turns_away: reply.turns_away,
+                    units_limit: reply.units_limit,
                 }))
             }
             pb::query_reply_envelope::Reply::WorldStatus(reply) => {

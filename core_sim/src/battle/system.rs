@@ -1111,7 +1111,7 @@ pub fn resolve_battles(
             };
             group.lead = match group.kind {
                 GroupKind::Army => leads.group(&force.units),
-                GroupKind::Militia | GroupKind::Pack | GroupKind::Unit => 0.0,
+                GroupKind::Militia | GroupKind::Pack | GroupKind::Unit => Default::default(),
             };
         }
         let reports = fight_turn(battle, &ctx);

@@ -42,8 +42,8 @@ use sim_runtime::{
 
 use sim_runtime::{
     ArmyLearningState, AttackWalkState, BattleState, HospitalityOverrideState, LeaderState,
-    MusterPointState, MusterWalkState, OccupationState, SightedArmyState, StandingLinkState,
-    StationWalkState, TradeRecordState, TreatyState, UnitState,
+    LeaderStatisticDef, MusterPointState, MusterWalkState, OccupationState, SightedArmyState,
+    StandingLinkState, StationWalkState, TradeRecordState, TreatyState, UnitState,
 };
 
 use crate::{
@@ -1210,6 +1210,7 @@ mod tests {
             muster_points: Vec::new(),
             muster_walks: Vec::new(),
             leaders: Vec::new(),
+            leader_statistics: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1315,6 +1316,7 @@ mod tests {
             muster_points: Vec::new(),
             muster_walks: Vec::new(),
             leaders: Vec::new(),
+            leader_statistics: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1415,6 +1417,7 @@ mod tests {
             muster_points: Vec::new(),
             muster_walks: Vec::new(),
             leaders: Vec::new(),
+            leader_statistics: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),

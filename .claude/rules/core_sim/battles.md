@@ -924,10 +924,21 @@ frame. Pinned by `tests/battle_camp.rs` and `tests/battle_wire.rs`.
 
 ## Leaders in the fight
 
-`BattleGroup.lead` multiplies attack and defence by `(1 + lead)` beside skill, in
-`front::effective` only. It is set each turn where skill is copied in, from where everyone stands
-then (`leader_help::Leads`). A camp's pooled army takes the soldier-weighted mean over its units;
-militia and packs take 0. With no unit leader and nobody shaken it is exactly 0.
+`BattleGroup.lead` is `Lead { both, attacking, defending, hold }`, all 0 with no leader
+(`leadership.md` -> "Leader statistics"):
+
+| Share | Applied in |
+|---|---|
+| `both` | attack and defence x `(1 + both)`, beside skill (`front::effective`) |
+| `attacking` | added to the attack factor of a group that does not defend (`front::effective`) |
+| `defending` | added to the defence factor of a group that defends (`front::effective`) |
+| `hold` | the break share x `(1 + hold)`, before the floor and the cap at 1 (`round::break_share`); a group with its own `break_point` keeps it |
+
+It is set each turn where skill is copied in, from where everyone stands then
+(`leader_help::Leads`). A camp's pooled army takes the soldier-weighted mean of each share over its
+units; militia and packs take nothing. A shaken unit loses its own leader's part of all four and has
+`shaken_penalty` off `both`. The unit card's break point takes the same `hold`
+(`CommandView::hold_of`; a unit made of others reads the soldier-weighted mean of its Squads).
 
 ## Headquarters (`army/headquarters.rs`)
 
@@ -942,10 +953,16 @@ goal `Camp` / `Hex` / `With`, the people wanted). It opens in its home camp.
   `With` follow. Water is not entered. `unit_headquarters <faction> <unit>
   at=<x>,<y>|band=<id>|with=<unit>` sets the goal, refused during a battle on its hex.
 - **Command range** (`leader_help::command_range`): the level's range (3, 5, 7, 10, 15, 23, 34) plus
-  one hex per `experience_per_range_hex` of its leader's Military experience, times the medium.
+  the whole hexes its leader's statistics give (`range_hexes`), times the medium.
   Distance is **word distance**: a hex costs 1, a step between two kept built roads
   `road_hex_cost`, another people's road discounted as `road_reach_for` decides. Help is whole
   within the range, falls evenly to 0 at `range_fade_multiple` times it, and is 0 with no people.
+- **Units it handles**: its **load** is the units directly under it with a soldier standing (the
+  whole branch counted, home or away); its **limit** is `headquarters_units` plus the whole `units`
+  of its leader's statistics. Past the limit, everything that leader sends down (help, `attacking`,
+  `defending`, `hold`, to every unit below) is x `(limit + over_units_share x (load - limit)) /
+  load` (`leadership::over_load_factor`, which a leader's reach also uses). The range, the
+  experience gained and a Squad's own leader are untouched.
 - **Overrun** (`overrun_headquarters`, in the aftermath step): an enemy away unit with a fit soldier
   within `war.contact_radius`, unless it stands in a camp of its people or on the hex of one of
   their soldier units; then only when that camp is taken or a unit breaks there. The leader dies
@@ -961,6 +978,8 @@ goal `Camp` / `Hex` / `With`, the people wanted). It opens in its home camp.
   (`CommandView::leaders_over`).
   `UnitState` carries `hqEnemyNear` with its distance for any enemy that near, and `hqExposed` only
   when nothing guards the headquarters.
+  `UnitState.hqUnits` / `hqUnitsLimit` are the load and limit (0 with no headquarters), and the
+  query's `units_limit` is the limit under the asked leader (0 for a soldier unit).
   For a soldier unit the query answers `help_percent`: what it would fight at with the asked leader in
   its own post (`CommandView::help_under`).
 

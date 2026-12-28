@@ -6,10 +6,12 @@ use sim_schema::state::{UnitHelperState, UnitState};
 
 use crate::army::headquarters::{goal_tile, is_guarded, soldier_hexes, HeadquartersGoal};
 use crate::army::UnitId;
+use crate::combat_config::BattleConfig;
 use crate::grid_utils::hex_distance_wrapped;
 use crate::leader_help::CommandView;
 use crate::leadership::leader_threshold;
 use crate::leadership_config::LeadershipConfig;
+use crate::snapshot::army::card_break_point;
 
 /// A share as the percent the wire carries.
 pub(crate) const PERCENT: f32 = 100.0;
@@ -30,6 +32,7 @@ pub(crate) fn fill_command(
     leadership: &LeadershipConfig,
     enemies: &[UVec2],
     tiles_per_turn: u32,
+    battle: &BattleConfig,
 ) {
     let oob = view.oob;
     let (width, wrap) = (view.grid.width, view.grid.wrap);
@@ -39,6 +42,11 @@ pub(crate) fn fill_command(
             continue;
         };
         let leader = view.leader_of(unit.id);
+        let hold = view.hold_of(unit.id);
+        if hold > 0.0 {
+            state.break_point =
+                card_break_point(state.defence_share, state.warriors as f32, battle, hold);
+        }
         if let Some(leader) = leader {
             state.leader = leader.name.clone();
             state.leader_id = leader.id.0;
@@ -48,14 +56,14 @@ pub(crate) fn fill_command(
         state.shaken = view.shaken.contains(&unit.id);
         state.lost_leader = unit.lost_leader;
         if unit.holds_soldiers() {
-            state.help_percent = view.lead_of(unit.id) * PERCENT;
+            state.help_percent = view.lead_of(unit.id).both * PERCENT;
             state.helpers = view
                 .helpers_of(unit.id)
                 .into_iter()
                 .map(|helper| UnitHelperState {
                     unit: helper.unit.0,
                     leader_id: helper.leader.0,
-                    percent: helper.help * PERCENT,
+                    percent: helper.lead.both * PERCENT,
                     reach: helper.reach.as_str().to_string(),
                 })
                 .collect();
@@ -93,6 +101,8 @@ pub(crate) fn fill_command(
             state.hq_turns_left =
                 crate::army::station_walk_turns(at, goal, width, wrap, tiles_per_turn);
         }
+        state.hq_units = view.headquarters_load(unit.id);
+        state.hq_units_limit = view.headquarters_limit(unit.id, leader);
         state.command_range = view.range_of(unit.id, leader);
         state.command_medium = view.medium_word(unit.faction);
         let near = nearest_enemy(at, enemies, width, wrap)

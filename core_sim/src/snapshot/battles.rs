@@ -498,7 +498,7 @@ mod tests {
             pursuit: Pursuit::Pursue,
             broken: false,
             ledger: DamageLedger::default(),
-            lead: 0.0,
+            lead: Default::default(),
             break_point: None,
             front: Default::default(),
             skill: 0.0,

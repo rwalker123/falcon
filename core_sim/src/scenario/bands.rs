@@ -29,8 +29,8 @@ use crate::goodwill::Goodwill;
 use crate::intensification::{knows, LadderConfigHandle};
 use crate::leader_names::LeaderNameCatalogHandle;
 use crate::leaders::{
-    self, Leader, LeaderClock, LeaderHome, LeaderId, LeaderMaking, LeaderPost, LeaderRegistry,
-    LeaderSpecialty, NewLeader,
+    self, Deeds, Leader, LeaderClock, LeaderHome, LeaderId, LeaderMaking, LeaderPost,
+    LeaderRegistry, LeaderSpecialty, NewLeader,
 };
 use crate::leadership::{emergence_entry, BandLeadership};
 use crate::leadership_config::LeadershipConfigHandle;
@@ -94,6 +94,55 @@ pub struct FactionSection {
     pub leader_pool: Option<Vec<PoolLeader>>,
 }
 
+/// **What a leader has done**, in battle points, which their statistics are read from. Each at
+/// least 0; a figure left out is 0.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields, default)]
+pub struct ScenarioDeeds {
+    /// Points earned on the attacking side.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub attacked: f64,
+    /// Points earned defending.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub defended: f64,
+    /// Points earned commanding from a headquarters.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub commanded: f64,
+}
+
+fn is_zero(value: &f64) -> bool {
+    *value == 0.0
+}
+
+impl ScenarioDeeds {
+    fn deeds(self) -> Deeds {
+        Deeds {
+            attacked: self.attacked,
+            defended: self.defended,
+            commanded: self.commanded,
+        }
+    }
+
+    /// What an export writes: nothing for somebody with no deeds.
+    fn exported(deeds: Deeds) -> Option<Self> {
+        (!deeds.is_empty()).then_some(Self {
+            attacked: deeds.attacked,
+            defended: deeds.defended,
+            commanded: deeds.commanded,
+        })
+    }
+
+    fn check(self, path: &str, refusals: &mut Vec<ScenarioRefusal>) {
+        for (name, value) in [
+            ("attacked", self.attacked),
+            ("defended", self.defended),
+            ("commanded", self.commanded),
+        ] {
+            check_leader_points(value, format!("{path}.{name}"), refusals);
+        }
+    }
+}
+
 /// One leader waiting in a faction's pool.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -117,6 +166,9 @@ pub struct PoolLeader {
     /// The turns from the load until they are old; `0` or less, already. Absent: drawn.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub old_in: Option<i32>,
+    /// What they have done. Absent: nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deeds: Option<ScenarioDeeds>,
     /// What they were earned by. Absent: `civic`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<PoolLeaderKind>,
@@ -221,6 +273,9 @@ pub struct BandEntry {
     /// The turns from the load until the leader is old, as `leader_middle_in`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub leader_old_in: Option<i32>,
+    /// What the leader has done: only valid beside `leader: true`. Absent: nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub leader_deeds: Option<ScenarioDeeds>,
     /// The practice banked toward the band's NEXT leader at load ([`apply_leadership_practice`]): at
     /// least 0. At or over that leader's price, one rises on the first turn. Absent leaves what the
     /// build turn banked.
@@ -469,6 +524,9 @@ pub(super) fn check(
                 "old_in",
                 refusals,
             );
+            if let Some(deeds) = pooled.deeds {
+                deeds.check(&format!("{at}.deeds"), refusals);
+            }
         }
     }
 }
@@ -609,6 +667,16 @@ fn check_band(
                 format!("`{key}` needs `leader: true`: there is no leader to give a stage"),
             ));
         }
+    }
+    if let Some(deeds) = band.leader_deeds {
+        let path = format!("{at}.leader_deeds");
+        if band.leader != Some(true) {
+            refusals.push(ScenarioRefusal::new(
+                path.clone(),
+                "only a band with `leader: true` has a leader to give deeds",
+            ));
+        }
+        deeds.check(&path, refusals);
     }
     check_stage_order(
         band.leader_middle_in,
@@ -1168,6 +1236,7 @@ pub(super) fn apply_leaders(
             let mut registry = world.resource_mut::<LeaderRegistry>();
             add_other_experience(&mut registry, leader.id, &entry.other_experience);
             registry.set_stages(leader.id, tick, entry.leader_middle_in, entry.leader_old_in);
+            registry.add_deeds(leader.id, entry.leader_deeds.unwrap_or_default().deeds());
             world.entity_mut(entity).insert(leadership);
             world
                 .resource_mut::<CommandEventLog>()
@@ -1210,6 +1279,7 @@ pub(super) fn apply_leader_pool(world: &mut World, setup: &ScenarioSetup) {
             );
             add_other_experience(&mut registry, id, &pooled.other_experience);
             registry.set_stages(id, tick, pooled.middle_in, pooled.old_in);
+            registry.add_deeds(id, pooled.deeds.unwrap_or_default().deeds());
             if let Some(mut leadership) = world.get_mut::<BandLeadership>(entity) {
                 match pooled.specialty() {
                     LeaderSpecialty::Civic => leadership.leaders_earned += 1,
@@ -1704,6 +1774,7 @@ fn export_band(
     let tick = world.resource::<SimulationTick>().0;
     let leader_middle_in = person.map(|person| turns_until(tick, person.middle_turn));
     let leader_old_in = person.map(|person| turns_until(tick, person.old_turn));
+    let leader_deeds = person.and_then(|person| ScenarioDeeds::exported(person.deeds));
     // Points earned since the last hand-over to the holder are experience too.
     let experience_in = |person: &Leader, kind: LeaderSpecialty| {
         person.experience_in(kind)
@@ -1753,6 +1824,7 @@ fn export_band(
         other_experience,
         leader_middle_in,
         leader_old_in,
+        leader_deeds,
         leadership_practice,
         leader_banks,
         militia,
@@ -1866,6 +1938,7 @@ fn export_leader_pool(
                 }),
                 middle_in: Some(turns_until(tick, person.middle_turn)),
                 old_in: Some(turns_until(tick, person.old_turn)),
+                deeds: ScenarioDeeds::exported(person.deeds),
                 kind: PoolLeaderKind::exported(person.specialty),
             })
         })

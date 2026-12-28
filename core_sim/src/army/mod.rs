@@ -142,6 +142,8 @@ pub struct Unit {
     pub headquarters: Option<Headquarters>,
     /// Military points banked toward this unit's next leader (`battle::aftermath`).
     pub military_points: f64,
+    /// What the unit did to earn them, by side; goes wherever `military_points` goes.
+    pub deeds: crate::leaders::Deeds,
     /// Military leaders this unit has raised; prices the next.
     pub military_leaders: u32,
     /// Soldiers of an away Squad left on its band's levy row when it set out (its wounded), until

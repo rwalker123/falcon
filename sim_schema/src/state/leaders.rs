@@ -27,6 +27,35 @@ pub struct LeaderExperienceState {
     pub help_at_home: f32,
 }
 
+/// **One configured leader statistic.**
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct LeaderStatisticDef {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+}
+
+/// **A leader's standing in one statistic.**
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct LeaderStatisticState {
+    pub id: String,
+    /// `0` to `1` of a full bar.
+    pub fill: f32,
+}
+
+/// **What a leader gives away from home as the leader of a unit.**
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct LeaderArmyState {
+    /// The general help, added to attack and defence.
+    pub help: f32,
+    pub attacking: f32,
+    pub defending: f32,
+    pub hold: f32,
+    /// Whole hexes added to their headquarters' command range, and whole units it handles more.
+    pub range_hexes: u32,
+    pub units: u32,
+}
+
 /// **One leader of the viewer's own people.**
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct LeaderState {
@@ -52,4 +81,7 @@ pub struct LeaderState {
     pub since_turn: u64,
     /// The stage of life: `young_adult`, `middle_aged` or `old`.
     pub stage: String,
+    /// One row per configured statistic for a Military Leader and anyone with deeds, else empty.
+    pub statistics: Vec<LeaderStatisticState>,
+    pub army: LeaderArmyState,
 }
