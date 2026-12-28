@@ -96,6 +96,8 @@ source. A promise ends when the source is gone, when either people is, or when t
 - **When it begins:** a treaty between them ends as the attacker's breach, open dealings between
   them are withdrawn, and promises and contracts lapse.
 - **While it lasts:** no offer, trade proposal or treaty between them. A gift is still allowed.
+- **The treaty and peace forms** ask neither who sends nor how many: the sender is the one shared answer (a band with a
+  road, else the nearest that knows them and has a free hand), peace goods set the party size, and the hover says who goes.
 - **Peace** is a dealing either side sends, by road or envoy. An envoy may carry goods, handed over
   when peace is accepted. Accepted, the hostility and every refusal between the two end.
 - **Time.** Hostility cools by itself after `hostility.cool_turns` without an attack, but only once

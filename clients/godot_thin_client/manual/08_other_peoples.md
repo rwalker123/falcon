@@ -13,7 +13,7 @@ Once you have a tribe or city, its page has a **Peoples** tab of its own, and th
 - **Trade** parties carry food, fodder and materials to bands you know.
 - A shipment to another people is a **dealing**. The receiver answers **Accept**, **Refuse** or **Counter**; a dealing left unanswered counts as refused.
 - **Propose a trade** needs a kept road all the way to the other people. You must ask for something; what you give for it is up to you.
-- **Treaties**: **Road rights**, **Hospitality** and **Agreed trade**. Both peoples need a tribe or city, and one of your bands must be in touch with them. You choose which band sends it. A treaty already made stands even if a people loses its last tribe.
+- **Treaties**: **Road rights**, **Hospitality** and **Agreed trade**. Both peoples need a tribe or city, and one of your bands must be in touch with them. The game picks the band that sends it: one with a road to them, else the nearest that knows them and has a free worker. A treaty already made stands even if a people loses its last tribe.
 - Each pair of peoples keeps a measure of goodwill.
 - Goodwill falls when a people demands that you leave a source of theirs, and falls further when they attack you or your camp.
 - Goodwill also shapes trade. A people on bad terms wants more for the same goods, and a friendly one asks less. A generous enough deal is still taken.

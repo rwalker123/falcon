@@ -3030,8 +3030,6 @@ static func format_unit_order(payload: Dictionary) -> Dictionary:
             HudArmyVocab.COMMAND_UNIT_FORMAT % aim_unit if has_unit else str(aim)]
         if payload.has(HudArmyVocab.PAYLOAD_SOURCE) and has_band:
             party_line += _source_tail(Dictionary(payload[HudArmyVocab.PAYLOAD_SOURCE]))
-        if int(payload.get(HudArmyVocab.PAYLOAD_FOOD, 0)) > 0:
-            party_line += " " + HudArmyVocab.COMMAND_FOOD_FORMAT % int(payload[HudArmyVocab.PAYLOAD_FOOD])
         return {"line": party_line, "message": HudArmyVocab.MESSAGE_WAR_PARTY}
     if unit == HudArmyVocab.NO_UNIT:
         return {}
@@ -3044,8 +3042,6 @@ static func format_unit_order(payload: Dictionary) -> Dictionary:
             var march_line := "%s %d" % [base, target]
             if payload.has(HudArmyVocab.PAYLOAD_SOURCE):
                 march_line += _source_tail(Dictionary(payload[HudArmyVocab.PAYLOAD_SOURCE]))
-            if int(payload.get(HudArmyVocab.PAYLOAD_FOOD, 0)) > 0:
-                march_line += " " + HudArmyVocab.COMMAND_FOOD_FORMAT % int(payload[HudArmyVocab.PAYLOAD_FOOD])
             if MusterBook.order_token(payload) != "":
                 march_line += " " + MusterBook.order_token(payload)
             return {"line": march_line, "message": HudArmyVocab.MESSAGE_MARCH}

@@ -1,8 +1,7 @@
 class_name WarnOffController
 extends RefCounted
 
-## **THE WARN-OFF ROUTER** (issue #844): turns the "Shared sites" screen's Send soldiers… into the order-of-battle
-## chooser or the war-party form it opens, answers the order of battle's map pick with a source another people works, and holds the
+## **THE WARN-OFF ROUTER** (issue #844): turns the "Shared sites" screen's Send soldiers… into the order of battle's send mode or the war-party form it opens, answers the order of battle's map pick with a source another people works, and holds the
 ## break-promise question. It owns no nodes and no state: the sheets are `BandPanelController`'s, the unit
 ## orders `OrderOfBattleController`'s, the section `WarnOffState`'s.
 
@@ -66,7 +65,7 @@ func send_soldiers(source: Dictionary, people: int) -> void:
 	var target := target_band_for(source, people)
 	var open := func() -> void:
 		if _order_of_battle.has_squads():
-			_order_of_battle.open_march_on_source(source, target, HudWarnVocab.source_noun(source))
+			_order_of_battle.open_march_on_source(source, target, _site_name(source), _our_band_nearest(source))
 		else:
 			_bandpanel.open_war_party_at_source(_lone_band(), source, target)
 	var contract := _band_labor.warn_off().contract_on(source, HudConst.PLAYER_FACTION_ID, people)
@@ -77,6 +76,29 @@ func send_soldiers(source: Dictionary, people: int) -> void:
 	var body := (HudWarnVocab.SEND_BREAKS_CONTRACT_FORMAT if int(contract.get("payer", -1)) == HudConst.PLAYER_FACTION_ID
 		else HudWarnVocab.SEND_BREAKS_CONTRACT_THEY_PAY_FORMAT) % name
 	_bandpanel.confirm_action(body, HudWarnVocab.SEND_BREAKS_OK, open)
+
+
+## The site as Shared sites names it (a farm, a patch, a herd's species, land), never a coordinate.
+func _site_name(source: Dictionary) -> String:
+	return String(WarnOffPlaces.place_label(source, WarnOffPlaces.context(_band_labor, HudConst.PLAYER_FACTION_ID))["name"])
+
+
+## Our band nearest the site: its soldiers start ticked. NO_BAND_ID when the site's hex is not known.
+func _our_band_nearest(source: Dictionary) -> int:
+	var place := place_of(source)
+	if place.x < 0:
+		return HudConst.NO_BAND_ID
+	var best := HudConst.NO_BAND_ID
+	var best_distance := -1
+	for band_variant in _band_labor.current_player_bands():
+		var band: Dictionary = band_variant
+		var here := SourceForecast.band_tile(band)
+		var distance := SourceForecast.hex_distance_wrapped(here.x, here.y, place.x, place.y, _band_labor.grid_width(),
+			_band_labor.wrap_horizontal())
+		if best_distance < 0 or distance < best_distance:
+			best = int(band.get("band_id", HudConst.NO_BAND_ID))
+			best_distance = distance
+	return best
 
 
 ## The order of battle's map pick: a tile, or a herd standing on it, that another people works, where a reason to

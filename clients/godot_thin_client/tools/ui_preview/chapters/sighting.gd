@@ -132,8 +132,10 @@ func _march_picker() -> void:
 	var panel: OrderOfBattleView = oob.view_node()
 	(panel.find_child("March", true, false) as Button).pressed.emit()
 	await h._settle()
-	var pick := panel.find_child("ChooserPick", true, false) as Button
-	h._assert_hud("sighting: the chooser arms a map pick for its target", pick != null)
+	oob.toggle_send(4)
+	await h._settle()
+	var pick := panel.find_child(HudArmyVocab.SEND_GO_NAME, true, false) as Button
+	h._assert_hud("sighting: March on… arms a map pick for its target from the send bar", pick != null and not pick.disabled)
 	if pick != null:
 		pick.pressed.emit()
 		await h._settle()
@@ -172,7 +174,9 @@ func _last_seen_not_offered() -> void:
 	await h._settle()
 	(oob.view_node().find_child("March", true, false) as Button).pressed.emit()
 	await h._settle()
-	(oob.view_node().find_child("ChooserPick", true, false) as Button).pressed.emit()
+	oob.toggle_send(4)
+	await h._settle()
+	(oob.view_node().find_child(HudArmyVocab.SEND_GO_NAME, true, false) as Button).pressed.emit()
 	await h._settle()
 	_sent_units.clear()
 	h._hud.notify_targeting_click({"x": GHOST_TILE.x, "y": GHOST_TILE.y})

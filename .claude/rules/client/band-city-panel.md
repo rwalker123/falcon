@@ -2456,7 +2456,7 @@ card is a count stepper (`militia_requested`, sent as `warrior_settings ... mili
 band's `working_age`), the amber `⚠ N short of weapons` alert (opens the militia TOE grid, `militia_toe`), the
 militia skill bar (`militia_skill_tier`), one line `N of <band>'s people serve as soldiers, levied by <gov>`
 when `levied_soldiers > 0`, the live predator alert in place of the hint, and `War party…` for a band in no
-tribe (`war_party_requested`, spelled `war_party <f> <band> <count> <target> [food=<n>]`). There is no
+tribe (`war_party_requested`, spelled `war_party <f> <band> <count> <target>`; the form has no food box, the server's optional `food=` stays unused). There is no
 stance, front, break choice, army count or Order of battle link on it; the link lives on the tribe page's
 guard line. Strings and tokens are `hud_battle_vocab.gd`.
 
@@ -6244,17 +6244,18 @@ its own epsilon (0.005) and a two-decimal format.
   sheet's shape) opens in the drawer of the band whose Peoples tab it was pressed from: tick road rights /
   hospitality, add **agreed-trade bundles** (`_mount_bundle_editor`: what a shipment carries, what the
   receiver pays back, both named and neither drawn, since a treaty binds both peoples and moves no goods
-  until a shipment is made), then send it where it can go. **A bundle must carry something** (the sim
+  until a shipment is made), then send it. Who sends, where it goes and how many walk are never asked (see `warn-off.md`): the send is
+`Propose treaty` by road and by envoy alike, an envoy being a party of one, and its hover says who goes. **A bundle must carry something** (the sim
   refuses an empty carried-side, which any cargo would cover); one that does not greys the send with the
   reason in amber beside it. **Over the road** (`propose_treaty <f> <band> <dest_band> ...`) when a
   published standing link joins this band to a band of theirs (`treaties.standing_links`, never computed
-  here; a choice row when several); otherwise **by an envoy** (`send_envoy <f> <band> <party> <dest_band>
-  ...`): the party stepper beside the trade party picker's, the destination one of the bands of theirs the
+  here); otherwise **by an envoy** (`send_envoy <f> <band> 1 <dest_band>
+  ...`): the destination the known band of theirs nearest the sender, drawn from the bands of theirs the
   client can name (`known_bands_of_people`: foreign bands in sight, standing-link ends, dealing parties,
   then the bands a LIVE tie remembers, filed under their people by the tie's `subject_faction` -- clock 1,
   0 is a real people; a parked tie is refused by the sim and left out; a people met only through such a
-  tie is a Peoples row via `remembered_factions`), greyed with its reason where none is known. The sending band is the band whose page the sheet was opened
-  from.
+  tie is a Peoples row via `remembered_factions`), greyed with its reason where none is known. The sending band is `_sender_for_people`'s answer when the sheet
+  opens on a tribe's page, else the band whose page the sheet was opened from.
 - **An envoy's row** in the Parties zone is `Brackwater · Road rights · Hospitality` (its destination and
   the terms it carries, from the cohort's `envoy_terms`), one line clipped by the row, with the whole
   proposal on its hover, under the `✉` mark (mission `envoy`: no bundled art, the glyph branch).

@@ -273,14 +273,15 @@ stay reachable after a client restart or a save load.
   <enemy_unit>`; it declines without an enemy. The sim judges every refusal against the sighted set it holds now.
 - **Three entry points, one verb.** The event dock's, the tile card's and the enemy-army card's `Attack` open the
   order of battle in ATTACK MODE (`OrderOfBattleController.open_attack(enemy, near_unit, near_band)`), aimed at that
-  army; the full view's `March on…` chooser lists sighted armies beside the bands
-  (`Riverfolk Spears · Riverfolk · 12 soldiers`): an army choice sends `unit_attack` per ticked Squad, a band `unit_march`.
-- **Send modes (attack and help) are multi-select, and the pick set is theirs alone.** `_attack` (`{enemy}`) and `_help`
-  are exclusive and each is `{}` when off; `_send_picks` (`{leaf id: true}`) exists only while one is on and is emptied
+  army; the full view's `March on…` send mode (below) takes a click on a sighted army (`unit_attack` per ticked leaf), a
+  band or a site (`unit_march`).
+- **Send modes (attack, help, march, recall) are multi-select, and the pick set is theirs alone.** `_attack` (`{enemy}`), `_help`,
+  `_march` (`{source, target_band, label}`; an empty `source` is March on…, a named one is Send soldiers… at a site: mode
+  `MODE_SITE`) and `_recall` are exclusive and each is `{}` (recall: false) when off; `_send_picks` (`{leaf id: true}`) exists only while one is on and is emptied
   by `leave_send` (✕, Esc, view close, a mode switch, the army leaving sight). **The set holds LEAVES** (soldier-holding
   level-0 units); a parent's tick is derived from them, and `_selected` only focuses the detail column, never decides what
   is sent. `ArmySendPick` (all-`static`) answers which leaves a box can pick (`pickable_leaves`: attack = `ArmyTree.can_attack`;
-  help = `ArmyStation.can_reach` and not already at the camp), the tri-state (`state_of`), the toggle, the tally, the box
+  help = `ArmyStation.can_reach` and not already at the camp; march and site = `ArmySendPick.can_march` (at home, a fit soldier); recall = `HudArmyVocab.is_away`), the tri-state (`state_of`), the toggle, the tally, the box
   badge and the bar's figures (`bar_of`). The chart reads the mode off the model (`attack`, `help`, `send_picks`,
   `attack_walks`) and the tick square is `ArmyBox.SendTick`, built only in a mode: an empty square, a filled check, or a
   dash for a half-ticked parent; a box with nothing that can go is dimmed, carries no square and says why in its tooltip.
@@ -308,7 +309,7 @@ stay reachable after a client restart or a save load.
 - A muster point is a named hex kept on the people's list; the server owns it (`battles.md` -> "Muster points"). The
   client holds the snapshot's `muster_points` and `muster_walks` in `MusterController`, reached through
   `Main` -> `Hud.update_muster_points` / `update_muster_walks` -> `OrderOfBattleController`.
-- **The picker is attack mode's and the March on... chooser's, never help mode's.** It starts on the default point
+- **The picker is attack, march and site mode's, never help or recall's.** It starts on the default point
   (`preselect_default`, called as a mode opens) and choosing a point changes no tick. With a point chosen the send bar
   reads `All at <point> in N turns` (N = the slowest ticked unit's `muster_walks` row, `ArmySendPick._muster_arrival`),
   which replaces the stagger warning.
@@ -319,7 +320,7 @@ stay reachable after a client restart or a save load.
   `Muster N`, and Enter sends `muster_add`. A point started from the send picker closes the list on save and the picker lands on it once the snapshot carries it. The view steps aside while that pick is armed.
 - **On the map** a point is a hex outline (`MusterRenderer`), shown while the order of battle is open or any own unit
   has `has_muster`; the top-bar button is the icon-only `muster` mark. A box's arrival badge shows its turns to the chosen point
-  (attack mode and the March chooser; `ArmySendPick.muster_badge`). Its name rides the hover card as a `Muster · <name>` tag. A unit's `mustering` status reads
+  (attack, march and site modes; `ArmySendPick.muster_badge` / `march_badge`). Its name rides the hover card as a `Muster · <name>` tag. A unit's `mustering` status reads
   `Mustering · <in> of <of> in` on its chart box and in the detail column.
 - Harness: `ui_preview/chapters/attack_mode.gd` (picker, arrival line, order lines, no bleed, manager) and
   `map_preview` `_muster_marks_state`.

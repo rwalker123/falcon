@@ -320,11 +320,9 @@ var _dealing_sheet_mode: String = ""
 var _dealing_other_leg: Dictionary = {}
 var _dealing_terms: Dictionary = {}
 ## **THE TREATY SHEET'S DRAFT** (C2): the people the proposal is for, the terms as ticked
-## (`{road_rights, hospitality, bundles: [{give: leg, ask: leg}]}`, a leg being `key -> amount`) and the
-## destination band picked where there is a choice. Reset with the verb.
+## (`{road_rights, hospitality, bundles: [{give: leg, ask: leg}]}`, a leg being `key -> amount`). Reset with the verb.
 var _treaty_people: int = HudConst.NO_FACTION_ID
 var _treaty_draft: Dictionary = {}
-var _treaty_target: int = HudConst.NO_BAND_ID
 ## **THE WARN-OFF SHEET'S DRAFT** (#844): which sheet (`HudWarnVocab.SHEET_*`), the source and people it is about,
 ## the sending band picked, the stay turns, and -- for an answer's counter -- the dealing being countered.
 var _warn_sheet: String = ""
@@ -334,7 +332,6 @@ var _warn_form_host: bool = false
 var _warn_source: Dictionary = {}
 var _warn_people: int = HudConst.NO_FACTION_ID
 var _warn_band: int = HudConst.NO_BAND_ID
-var _warn_target: int = HudConst.NO_BAND_ID
 var _warn_turns: int = 0
 var _warn_dealing_id: int = 0
 var _warn_source_words: String = ""
@@ -1824,7 +1821,7 @@ func _build_militia_card(band: Dictionary) -> PanelContainer:
         party.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
         party.pressed.connect(func() -> void:
             MilitiaCard.open_war_party(_host, band,
-                func(people: int, food: int) -> void: _arm_war_party_pick(band, people, food)))
+                func(people: int) -> void: _arm_war_party_pick(band, people)))
         col.add_child(party)
     return card
 
@@ -1978,7 +1975,7 @@ func _build_fight_chip(band: Dictionary) -> Control:
 ## sighted army (in sight now, `ArmyTree.sighted_in_sight_at`, the same hit test March on... uses) sends the `unit=`
 ## form; the click on a band this people knows sends the band form. A click on neither shows the refusal hint at the
 ## cursor and leaves the pick armed. Hovering either states what the click would send it at.
-func _arm_war_party_pick(band: Dictionary, people: int, food: int) -> void:
+func _arm_war_party_pick(band: Dictionary, people: int) -> void:
     var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
     var faction := int(band.get("faction", HudConst.PLAYER_FACTION_ID))
     _targeting.begin_verb_pick(band, HudArmyVocab.PICK_MISSION_RAID,
@@ -1993,8 +1990,6 @@ func _arm_war_party_pick(band: Dictionary, people: int, food: int) -> void:
                 payload[HudArmyVocab.PAYLOAD_TARGET_UNIT] = int(aim["army"])
             else:
                 payload[HudArmyVocab.PAYLOAD_TARGET] = int(aim["band"])
-            if food > 0:
-                payload[HudArmyVocab.PAYLOAD_FOOD] = food
             war_party_requested.emit(payload)
             return TargetingController.PICK_COMMITTED,
         func(tile_info: Dictionary) -> String:
@@ -2002,17 +1997,15 @@ func _arm_war_party_pick(band: Dictionary, people: int, food: int) -> void:
             return String(aim.get("label", "")))
 
 ## **SEND SOLDIERS… FOR A PEOPLE WITH NO SQUAD** (#844): the lone band's War party form, already aimed at a source
-## another people works. Send emits `war_party <f> <band> <count> <their band> tile|herd` with the form's count and food.
+## another people works. Send emits `war_party <f> <band> <count> <their band> tile|herd` with the form's count.
 func open_war_party_at_source(band: Dictionary, source: Dictionary, target_band: int) -> void:
     var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
     var faction := int(band.get("faction", HudConst.PLAYER_FACTION_ID))
     MilitiaCard.open_war_party(_host, band,
-        func(people: int, food: int) -> void:
+        func(people: int) -> void:
             var payload := {HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_WAR_PARTY, "faction": faction,
                 HudArmyVocab.PAYLOAD_BAND: band_id, HudArmyVocab.PAYLOAD_WARRIORS: people,
                 HudArmyVocab.PAYLOAD_TARGET: target_band, HudArmyVocab.PAYLOAD_SOURCE: source}
-            if food > 0:
-                payload[HudArmyVocab.PAYLOAD_FOOD] = food
             war_party_requested.emit(payload),
         HudWarnVocab.SEND_GO, HudWarnVocab.SEND_GO_TIP)
 
@@ -7444,29 +7437,90 @@ func _seat_sheet_band(band: Dictionary) -> void:
     else:
         _selectioncard.select_unlisted_band(band)
 
-## **WHO SENDS FOR THE WHOLE PEOPLE**: the member with a standing link to a band of `people`, else the member nearest a band of theirs
-## it knows (a tie names where it was last seen). The first member when none knows them.
+## **WHO SENDS FOR THE WHOLE PEOPLE** -- ONE answer for the demand, the treaty and the peace: a member with a standing road to a band
+## of `people` (the road beats a nearer band); else the nearest member that knows them AND has a free hand (`orderable_hands`, the
+## sim's own test for sending anyone); else the nearest that knows them, which only yields the true greyed reason; else the first.
+## "Knows them" is a tie naming a band of theirs, and a tie's last-seen hex is where they are.
 func _sender_for_people(people: int, members: Array) -> int:
-    var best := HudConst.NO_BAND_ID
-    var best_distance := -1
+    var free := HudConst.NO_BAND_ID
+    var free_distance := -1
+    var knowing := HudConst.NO_BAND_ID
+    var knowing_distance := -1
     for band_variant in members:
         var band: Dictionary = band_variant
         var id := int(band.get("band_id", HudConst.NO_BAND_ID))
         if not _links_to_people(id, people).is_empty():
             return id
-        var here := SourceForecast.band_tile(band)
-        for tie_variant in _band_labor.connections_for_band(id):
-            var tie: Dictionary = tie_variant
-            if int(tie.get("subject_faction", HudConst.NO_FACTION_ID)) != people:
-                continue
-            var distance := SourceForecast.hex_distance_wrapped(here.x, here.y, int(tie.get("last_seen_x", here.x)),
-                int(tie.get("last_seen_y", here.y)), _band_labor.grid_width(), _band_labor.wrap_horizontal())
-            if best_distance < 0 or distance < best_distance:
-                best = id
-                best_distance = distance
-    if best != HudConst.NO_BAND_ID or members.is_empty():
-        return best
+        var distance := _distance_to_people(band, people)
+        if distance < 0:
+            continue
+        if _band_labor.orderable_hands(band) > 0 and (free_distance < 0 or distance < free_distance):
+            free = id
+            free_distance = distance
+        if knowing_distance < 0 or distance < knowing_distance:
+            knowing = id
+            knowing_distance = distance
+    if free != HudConst.NO_BAND_ID:
+        return free
+    if knowing != HudConst.NO_BAND_ID or members.is_empty():
+        return knowing
     return int((members[0] as Dictionary).get("band_id", HudConst.NO_BAND_ID))
+
+## How far `band` is from the nearest place it last saw a band of `people`, or -1 when it has never met them.
+func _distance_to_people(band: Dictionary, people: int) -> int:
+    var here := SourceForecast.band_tile(band)
+    var best := -1
+    for tie_variant in _band_labor.connections_for_band(int(band.get("band_id", HudConst.NO_BAND_ID))):
+        var tie: Dictionary = tie_variant
+        if int(tie.get("subject_faction", HudConst.NO_FACTION_ID)) != people:
+            continue
+        var distance := SourceForecast.hex_distance_wrapped(here.x, here.y, int(tie.get("last_seen_x", here.x)),
+            int(tie.get("last_seen_y", here.y)), _band_labor.grid_width(), _band_labor.wrap_horizontal())
+        if best < 0 or distance < best:
+            best = distance
+    return best
+
+## **WHERE A SEND GOES FROM `band_id`**: `{by_road, target, label}`. Over a standing road the target is the road's other end;
+## otherwise the band of `people` that works `source` (when the wire names it), else the known band of theirs nearest the sender.
+func _send_route(band_id: int, people: int, source: Dictionary) -> Dictionary:
+    var by_road := false
+    var target := HudConst.NO_BAND_ID
+    var links := _links_to_people(band_id, people)
+    if not links.is_empty():
+        by_road = true
+        target = int((links[0] as Dictionary).get("other_band", HudConst.NO_BAND_ID))
+    else:
+        if not source.is_empty():
+            target = _working_band_of(people, source)
+        if target == HudConst.NO_BAND_ID:
+            target = _nearest_band_of(people, SourceForecast.band_tile(_band_labor.player_band_by_band_id(band_id)))
+    return {"by_road": by_road, "target": target, "label": _warn_band_label(target) if target != HudConst.NO_BAND_ID else ""}
+
+## The known band of `people` nearest `from` (the first by id where none has a known hex).
+func _nearest_band_of(people: int, from: Vector2i) -> int:
+    var best := HudConst.NO_BAND_ID
+    var best_distance := -1
+    for known_variant in _band_labor.known_bands_of_people(people):
+        var id := int((known_variant as Dictionary)["band_id"])
+        var at := _known_band_tile(id)
+        var distance := -1
+        if at.x >= 0 and from.x >= 0:
+            distance = SourceForecast.hex_distance_wrapped(from.x, from.y, at.x, at.y,
+                _band_labor.grid_width(), _band_labor.wrap_horizontal())
+        if best == HudConst.NO_BAND_ID or (distance >= 0 and (best_distance < 0 or distance < best_distance)):
+            best = id
+            best_distance = distance
+    return best
+
+## Where a band of another people is: its live hex, else where it was last seen, else (-1, -1).
+func _known_band_tile(band_id: int) -> Vector2i:
+    var live := SourceForecast.band_tile(_band_labor.foreign_band(band_id))
+    if live.x >= 0:
+        return live
+    var tie := _band_labor.freshest_tie_to(band_id)
+    if tie.is_empty():
+        return Vector2i(-1, -1)
+    return Vector2i(int(tie.get("last_seen_x", -1)), int(tie.get("last_seen_y", -1)))
 
 ## The published standing links from `band_id` to a band of the sheet's people.
 func _treaty_links(band_id: int) -> Array:
@@ -7511,13 +7565,12 @@ func _bundles_need_a_shipment(bundles: Array) -> bool:
             return true
     return false
 
-## **THE TREATY SHEET**: tick road rights / hospitality, add agreed trade, then send it where it can go --
-## along the published standing link, else by an envoy the player sizes. Never computes a link.
-func _fill_treaty_sheet(sheet: VBoxContainer, band: Dictionary, idle: int) -> void:
+## **THE TREATY SHEET**: tick road rights / hospitality, add agreed trade, send. Who sends, where and by what route is never asked: the
+## sender is `_sender_for_people`'s answer (the sheet is opened on it), the route a standing road else one envoy, and the send's hover
+## says who goes. Only the reason the send is greyed shows on screen. Never computes a link.
+func _fill_treaty_sheet(sheet: VBoxContainer, band: Dictionary, _idle: int) -> void:
     var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
     var people := FactionMark.faction_name(_treaty_people)
-    if _band_labor.current_player_bands().size() > 1:
-        sheet.add_child(_build_from_row(band_id, func(picked: int) -> void: _open_treaty_sheet(_treaty_people, picked)))
     sheet.add_child(HudWidgets.alloc_section_label(HudDealingsVocab.TREATY_TERMS_SECTION))
     sheet.add_child(_build_term_check(HudDealingsVocab.SHEET_TREATY_ROAD,
         bool(_treaty_draft.get("road_rights", false)),
@@ -7528,56 +7581,10 @@ func _fill_treaty_sheet(sheet: VBoxContainer, band: Dictionary, idle: int) -> vo
     var bundles: Array = _treaty_draft["bundles"]
     _mount_bundle_editor(sheet, bundles, band)
 
-    # ---- the route: a road if the sim publishes one, else an envoy
-    var links := _treaty_links(band_id)
-    var by_road := not links.is_empty()
-    var candidates: Array = []
-    if by_road:
-        for link_variant in links:
-            var other := int((link_variant as Dictionary).get("other_band", HudConst.NO_BAND_ID))
-            candidates.append({"band_id": other, "label": _warn_band_label(other)})
-    else:
-        candidates = _band_labor.known_bands_of_people(_treaty_people)
-    var picked := _treaty_target
-    var known_ids: Array = []
-    for candidate in candidates:
-        known_ids.append(int((candidate as Dictionary)["band_id"]))
-    if not known_ids.has(picked):
-        picked = int(known_ids[0]) if not known_ids.is_empty() else HudConst.NO_BAND_ID
-    _treaty_target = picked
-    var target_label := ""
-    for candidate in candidates:
-        if int((candidate as Dictionary)["band_id"]) == picked:
-            target_label = String((candidate as Dictionary)["label"])
-    if by_road:
-        sheet.add_child(HudWidgets.alloc_hint_label(HudDealingsVocab.TREATY_VIA_ROAD_FORMAT % target_label))
-    else:
-        sheet.add_child(HudWidgets.alloc_hint_label(
-            HudDealingsVocab.TREATY_VIA_ENVOY_FORMAT % target_label if picked != HudConst.NO_BAND_ID
-            else HudDealingsVocab.TREATY_VIA_ENVOY_NOBODY))
-    if candidates.size() > 1:
-        var options: Array = []
-        for candidate in candidates:
-            options.append({"id": str(int((candidate as Dictionary)["band_id"])),
-                "text": String((candidate as Dictionary)["label"]), "tip": String((candidate as Dictionary)["label"])})
-        sheet.add_child(HudWidgets.alloc_section_label(HudDealingsVocab.TREATY_ENVOY_TARGET_SECTION))
-        sheet.add_child(_build_choice_row(options, str(picked), func(choice: String) -> void:
-            _treaty_target = int(choice)
-            rerender()))
-    var workers := 0
-    if not by_road:
-        var party_max: int = maxi(idle, HudConst.WORKER_STEP)
-        _send_expedition_count = clampi(_send_expedition_count, HudConst.WORKER_STEP, party_max)
-        workers = _send_expedition_count
-        sheet.add_child(HudWidgets.build_party_stepper_row(_send_expedition_count, party_max,
-            func(n: int) -> void:
-                _send_expedition_count = clampi(n, HudConst.WORKER_STEP, party_max)
-                rerender(),
-            HudDealingsVocab.TREATY_ENVOY_PEOPLE_LABEL, HudDealingsVocab.TREATY_ENVOY_PEOPLE_AT_MAX_REASON))
-        sheet.add_child(HudWidgets.alloc_hint_label(HudComposeVocab.STATION_PEOPLE_SUB_FORMAT % [
-            _send_expedition_count, idle, HudFormat.band_name(band)]))
-
-    # ---- the send, greyed with its reason
+    var route := _send_route(band_id, _treaty_people, {})
+    var by_road := bool(route["by_road"])
+    var picked := int(route["target"])
+    var workers := 0 if by_road else HudWarnVocab.ENVOY_PARTY
     var terms := _treaty_terms_payload()
     var empty: bool = not bool(terms["road_rights"]) and not bool(terms["hospitality"]) \
         and Array(terms["bundles"]).is_empty()
@@ -7588,10 +7595,10 @@ func _fill_treaty_sheet(sheet: VBoxContainer, band: Dictionary, idle: int) -> vo
         reason = HudDealingsVocab.TREATY_BUNDLE_NEEDS_SENT
     elif picked == HudConst.NO_BAND_ID:
         reason = HudDealingsVocab.TREATY_ENVOY_NO_TARGET
-    elif not by_road and idle <= 0:
+    elif not by_road and _band_labor.orderable_hands(band) <= 0:
         reason = HudDealingsVocab.TREATY_ENVOY_NO_WORKERS
     var send := Button.new()
-    send.text = HudDealingsVocab.TREATY_PROPOSE_BUTTON if by_road else HudDealingsVocab.TREATY_ENVOY_BUTTON
+    send.text = HudDealingsVocab.TREATY_PROPOSE_BUTTON
     send.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     send.set_meta(HudDealingsVocab.TREATY_SEND_META, true)
     if reason != "":
@@ -7600,7 +7607,7 @@ func _fill_treaty_sheet(sheet: VBoxContainer, band: Dictionary, idle: int) -> vo
         HudStyle.apply_button(send, "ghost")
         sheet.add_child(_warn_hint(reason))
     else:
-        send.tooltip_text = HudDealingsVocab.TREATY_PROPOSE_HINT if by_road else HudDealingsVocab.TREATY_ENVOY_HINT
+        send.tooltip_text = _send_tip(band, by_road)
         HudStyle.apply_button(send, HudComposeVocab.VERB_SEND_STYLE)
         send.pressed.connect(func() -> void:
             diplomacy_command_requested.emit({
@@ -7610,12 +7617,19 @@ func _fill_treaty_sheet(sheet: VBoxContainer, band: Dictionary, idle: int) -> vo
                 "band_id": band_id,
                 "party_workers": workers,
                 "destination_band_id": picked,
-                "destination_label": target_label if target_label != "" else people,
+                "destination_label": String(route["label"]) if String(route["label"]) != "" else people,
                 "people_label": people,
                 "terms": terms,
             })
             close_verb_form())
     sheet.add_child(send)
+
+## The send's hover: who goes and how, then what the answer may be. A tribe or city sends in its own name; a band with none in its own.
+func _send_tip(band: Dictionary, by_road: bool) -> String:
+    var governed: bool = String(band.get(HudTribeVocab.KEY_TRIBE_NAME, "")) != "" \
+        or (TribeRoster.is_ward(band) and String(band.get(HudTribeVocab.KEY_CITY_NAME, "")) != "")
+    var who := _government_name(band) if governed else HudFormat.band_name(band)
+    return (HudWarnVocab.TIP_SEND_ROAD_FORMAT if by_road else HudWarnVocab.TIP_SEND_ENVOY_FORMAT) % who
 
 # ---- warn off a source (#844): the demand, pay-to-stay and peace sheets ------------------------------------
 
@@ -7648,7 +7662,7 @@ func _begin_warn(sheet: String, people: int, source: Dictionary, band_id: int, d
     _warn_dealing_id = dealing_id
     _warn_source_words = HudWarnVocab.source_words(source, herd_label) if not source.is_empty() else ""
     var members := _group_members()
-    if members.is_empty() and _warn_form_host:
+    if members.is_empty() and (_warn_form_host or source.is_empty()):
         members = _warn_senders(bands)
     _warn_band = band_id if band_id != HudConst.NO_BAND_ID \
         else (_sender_for_people(people, members) if not members.is_empty() and (source.is_empty() or _warn_form_host) \
@@ -7747,7 +7761,16 @@ func _pick_warn_band(band_id: int) -> void:
         _warn_band = band_id
         rerender()
         return
+    # Opening the sheet on another band starts a fresh draft; the goods already picked are the player's, and each good is held to
+    # what the new payer actually has when the sheet is drawn.
+    var food := _trade_food
+    var fodder := _trade_fodder
+    var materials := _trade_materials.duplicate()
     open_warn_sheet(_warn_sheet, _warn_people, _warn_source, band_id, 0, "")
+    _trade_food = food
+    _trade_fodder = fodder
+    _trade_materials = materials
+    rerender()
 
 ## The sheet's default sending band: one with a published standing road to a band of `people`, else the nearest to the source.
 func _default_warn_band(bands: Array, people: int, source: Dictionary) -> int:
@@ -7778,42 +7801,32 @@ func _warn_title() -> String:
             return HudWarnVocab.TITLE_PEACE_FORMAT % people
     return HudWarnVocab.TITLE_STAY_FORMAT % people
 
-## **THE PEACE SHEET'S BODY** (the dock's): sending band (when there is a choice), the route (road, else envoy with its
-## stepper), optional goods and the send greyed with its reason. The demand, pay-to-stay and counter forms are the
-## "Shared sites" panel's own (`_fill_warn_panel_form`).
-func _fill_warn_sheet(sheet: VBoxContainer, band: Dictionary, idle: int) -> void:
+## **THE PEACE SHEET'S BODY** (the dock's): `Paid by` (only with more than one band that could pay), the optional goods, the send.
+## Goods come from ONE band's stores and ride only with an envoy (the sim refuses goods on the road), so: no goods and a road goes by
+## road, any goods go with an envoy. The envoy party is never asked: the fewest people who can carry what was picked (at least one,
+## at most the band's free hands), and each good's `+` stops at what those free hands could carry together. The demand, pay-to-stay
+## and counter forms are the "Shared sites" panel's own (`_fill_warn_panel_form`).
+func _fill_warn_sheet(sheet: VBoxContainer, band: Dictionary, _idle: int) -> void:
     var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
     var people := FactionMark.faction_name(_warn_people)
-    var bands := _band_labor.current_player_bands()
-    if bands.size() > 1:
-        sheet.add_child(_build_from_row(band_id, _pick_warn_band))
+    if _warn_senders(_band_labor.current_player_bands()).size() > 1:
+        sheet.add_child(_build_paid_by_row(band_id, _pick_warn_band))
     var route := _warn_route(band_id)
-    if bool(route["by_road"]):
-        sheet.add_child(HudWidgets.alloc_hint_label(HudWarnVocab.VIA_ROAD_FORMAT % String(route["label"])))
-    elif int(route["target"]) != HudConst.NO_BAND_ID:
-        sheet.add_child(HudWidgets.alloc_hint_label(HudWarnVocab.VIA_ENVOY_FORMAT % String(route["label"])))
-    if Array(route["candidates"]).size() > 1:
-        sheet.add_child(_build_choice_row(_warn_target_options(route), str(int(route["target"])), func(choice: String) -> void:
-            _warn_target = int(choice)
-            rerender()))
-    var workers := 0
-    if not bool(route["by_road"]):
-        var party_max: int = maxi(idle, HudConst.WORKER_STEP)
-        _send_expedition_count = clampi(_send_expedition_count, HudConst.WORKER_STEP, party_max)
-        workers = _send_expedition_count
-        sheet.add_child(HudWidgets.build_party_stepper_row(_send_expedition_count, party_max,
-            func(n: int) -> void:
-                _send_expedition_count = clampi(n, HudConst.WORKER_STEP, party_max)
-                rerender(),
-            HudDealingsVocab.TREATY_ENVOY_PEOPLE_LABEL, HudDealingsVocab.TREATY_ENVOY_PEOPLE_AT_MAX_REASON))
-    var rows := _mount_cargo_picker(sheet, band, HudWarnVocab.SECTION_GIVE)
-    sheet.add_child(HudWidgets.alloc_hint_label(HudWarnVocab.PEACE_HINT))
+    var hands := _band_labor.orderable_hands(band)
+    var rows: Array = []
+    if hands > 0:
+        rows = _mount_cargo_picker(sheet, band, HudWarnVocab.SECTION_GIVE, false)
+    else:
+        sheet.add_child(HudWidgets.alloc_section_label(HudWarnVocab.SECTION_GIVE))
+        sheet.add_child(_warn_hint(HudWarnVocab.NO_HANDS_FOR_GOODS))
     var lines := _trade_manifest_lines(rows)
+    var by_road: bool = bool(route["by_road"]) and lines.is_empty()
+    var workers := 0 if by_road else peace_party_for(band, rows)
     var target := int(route["target"])
     var reason := ""
     if target == HudConst.NO_BAND_ID:
         reason = HudWarnVocab.NO_BAND_OF_THEIRS
-    elif not bool(route["by_road"]) and idle <= 0:
+    elif not by_road and hands <= 0:
         reason = HudDealingsVocab.TREATY_ENVOY_NO_WORKERS
     var send := Button.new()
     send.text = HudWarnVocab.BUTTON_PEACE
@@ -7825,53 +7838,33 @@ func _fill_warn_sheet(sheet: VBoxContainer, band: Dictionary, idle: int) -> void
         HudStyle.apply_button(send, "ghost")
         sheet.add_child(_warn_hint(reason))
     else:
+        send.tooltip_text = _send_tip(band, by_road)
         HudStyle.apply_button(send, HudComposeVocab.VERB_SEND_STYLE)
         send.pressed.connect(func() -> void:
             _send_warn(band, target, workers, lines, people)
             _end_warn_send())
     sheet.add_child(send)
 
-## How the warn form's message travels: `{by_road, target, label, candidates}`. A published standing road, else an envoy
-## to the band of theirs that works the source (when the wire names it), else a known band of theirs. Settles `_warn_target`.
+## The envoy party a peace offer needs: the fewest people who can carry the goods picked (the sim's launch gate, `check_cargo`,
+## refuses a shipment heavier than `workers x carry_per_worker`; the walk's rations are drawn apart from the pack and are not in
+## that test), never fewer than one and never more than the band's free hands.
+func peace_party_for(band: Dictionary, rows: Array) -> int:
+    var per_worker := float(band.get("carry_per_worker", 0.0))
+    var needed := HudConst.WORKER_STEP
+    if per_worker > 0.0:
+        needed = maxi(needed, int(ceil(_trade_manifest_mass(band, rows) / per_worker - CARGO_RESIDUE_EPSILON)))
+    return clampi(needed, HudConst.WORKER_STEP, maxi(_band_labor.orderable_hands(band), HudConst.WORKER_STEP))
+
+## How the warn form's message travels: `{by_road, target, label}` (`_send_route` for the sheet's people and source).
 func _warn_route(band_id: int) -> Dictionary:
-    _treaty_people = _warn_people
-    var links := _treaty_links(band_id)
-    _treaty_people = HudConst.NO_FACTION_ID
-    var by_road := not links.is_empty()
-    var candidates: Array = []
-    if by_road:
-        for link_variant in links:
-            var other := int((link_variant as Dictionary).get("other_band", HudConst.NO_BAND_ID))
-            candidates.append({"band_id": other, "label": _warn_band_label(other)})
-    else:
-        var working := _working_band_of_people()
-        candidates = _band_labor.known_bands_of_people(_warn_people)
-        if working != HudConst.NO_BAND_ID:
-            candidates = [{"band_id": working, "label": _warn_band_label(working)}]
-    var known: Array = []
-    for candidate in candidates:
-        known.append(int((candidate as Dictionary)["band_id"]))
-    _warn_target = _warn_target if known.has(_warn_target) else (int(known[0]) if not known.is_empty() else HudConst.NO_BAND_ID)
-    var label := ""
-    for candidate in candidates:
-        if int((candidate as Dictionary)["band_id"]) == _warn_target:
-            label = String((candidate as Dictionary)["label"])
-    return {"by_road": by_road, "target": _warn_target, "label": label, "candidates": candidates}
+    return _send_route(band_id, _warn_people, _warn_source)
 
-func _warn_target_options(route: Dictionary) -> Array:
-    var options: Array = []
-    for candidate in Array(route["candidates"]):
-        options.append({"id": str(int((candidate as Dictionary)["band_id"])),
-            "text": String((candidate as Dictionary)["label"]), "tip": String((candidate as Dictionary)["label"])})
-    return options
-
-## **THE `From` PICKER**: the one control every sheet that sends from a band uses -- the "Shared sites" panel's forms and the
-## treaty and peace sheets. A drop-down of our bands, the sending one selected; `on_pick` takes the chosen `band_id`.
-func _build_from_row(band_id: int, on_pick: Callable, label: String = HudWarnVocab.FORM_FROM,
-        node_name: String = "WarnFromPicker") -> HBoxContainer:
+## **THE `Paid by` PICKER**: a drop-down of our bands, the paying (and sending) one selected; `on_pick` takes the chosen `band_id`. The
+## "Shared sites" panel's forms and the peace sheet use this one control, and only where more than one band could pay.
+func _build_paid_by_row(band_id: int, on_pick: Callable) -> HBoxContainer:
     var bands := _band_labor.current_player_bands()
     var from := OptionButton.new()
-    from.name = node_name
+    from.name = "WarnPaidByPicker"
     HudStyle.apply_option_button(from)
     from.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     var at := 0
@@ -7884,7 +7877,7 @@ func _build_from_row(band_id: int, on_pick: Callable, label: String = HudWarnVoc
     from.select(at)
     from.item_selected.connect(func(index: int) -> void:
         on_pick.call(int(from.get_item_metadata(index))))
-    return _form_row(label, "", from)
+    return _form_row(HudWarnVocab.FORM_PAID_BY, "", from)
 
 ## **THE PANEL'S FORM** (pay to stay, counter), at the panel's own text size: a `Paid by` picker where more than one band
 ## could pay, the turns, the goods and the send. The sender is never shown: a road when one is kept, else an envoy of one.
@@ -7903,7 +7896,7 @@ func _fill_warn_panel_form(form: VBoxContainer, band: Dictionary, idle: int) -> 
     var stays := _warn_sheet == HudWarnVocab.SHEET_STAY
     var senders := _warn_senders(_band_labor.current_player_bands())
     if not is_answer and senders.size() > 1:
-        form.add_child(_build_from_row(band_id, _pick_warn_band, HudWarnVocab.FORM_PAID_BY, "WarnPaidByPicker"))
+        form.add_child(_build_paid_by_row(band_id, _pick_warn_band))
     var workers := 0
     var target := HudConst.NO_BAND_ID
     var by_road := false
@@ -7988,10 +7981,10 @@ func _warn_band_label(band_id: int) -> String:
     var label := _band_labor.host_label_for_id(band_id)
     return label if label != "" else HudDealingsVocab.WHO_UNKNOWN_BAND
 
-## The band of the sheet's people that works the source, when the wire names it (`foreign_workings.band` > 0).
-func _working_band_of_people() -> int:
-    for row in _band_labor.warn_off().workings_on(_warn_source):
-        if int(row.get("faction", -1)) == _warn_people and int(row.get("band", 0)) > 0:
+## The band of `people` that works `source`, when the wire names it (`foreign_workings.band` > 0).
+func _working_band_of(people: int, source: Dictionary) -> int:
+    for row in _band_labor.warn_off().workings_on(source):
+        if int(row.get("faction", -1)) == people and int(row.get("band", 0)) > 0:
             return int(row["band"])
     return HudConst.NO_BAND_ID
 
@@ -9077,10 +9070,13 @@ func _trade_manifest_mass(band: Dictionary, rows: Array) -> float:
 ## an unknown ceiling rather than as a cap of zero that would refuse every manifest.
 func _trade_carry_cap(band: Dictionary) -> float:
     # A pay-to-stay payment is sent later with as many workers as its load needs, up to the band's whole work pool
-    # (the sim's `payment_workers`), so its cap is independent of the envoy stepper. Peace goods walk WITH the envoy.
+    # (the sim's `payment_workers`), so its cap is independent of the envoy stepper. Peace goods walk WITH the envoy, whose party is worked out from them (`peace_party_for`).
     var carriers := _send_expedition_count
     if _warn_sheet == HudWarnVocab.SHEET_STAY:
         carriers = MilitiaCard.working_age_of(band)
+    elif _warn_sheet == HudWarnVocab.SHEET_PEACE:
+        # The peace party is sized from the goods, so a good's ceiling is what the band's free hands could carry together.
+        carriers = _band_labor.orderable_hands(band)
     return float(carriers) * float(band.get("carry_per_worker", 0.0))
 
 ## **THE PACK METER** — `Pack` on the left, `12.0 of 40.0 carried` on the right, a bar below that
@@ -9338,12 +9334,10 @@ func build_verb_form() -> Control:
         verb_name = HudComposeVocab.STATION_SHEET_NAME
     elif mission == HudDealingsVocab.COMPOSE_MISSION_DEALING:
         verb_name = HudDealingsVocab.SHEET_NAME
-    elif mission == HudDealingsVocab.COMPOSE_MISSION_TREATY:
-        verb_name = HudDealingsVocab.TREATY_SHEET_NAME
-    elif mission == HudWarnVocab.COMPOSE_MISSION_WARN:
-        verb_name = HudWarnVocab.SHEET_NAME
-    form.add_child(HudWidgets.alloc_section_label(HudComposeVocab.VERB_FORM_HEADER_FORMAT % [
-        String(verb.get(HudComposeVocab.VERB_KEY_TOOLTIP, verb_name)), HudFormat.band_name(band)]))
+    # The treaty and peace sheets are the whole people's, so they name no band here; their title says what and to whom.
+    if not [HudDealingsVocab.COMPOSE_MISSION_TREATY, HudWarnVocab.COMPOSE_MISSION_WARN].has(mission):
+        form.add_child(HudWidgets.alloc_section_label(HudComposeVocab.VERB_FORM_HEADER_FORMAT % [
+            String(verb.get(HudComposeVocab.VERB_KEY_TOOLTIP, verb_name)), HudFormat.band_name(band)]))
     form.add_child(_build_compose_sheet(band, _band_labor.orderable_hands(band)))
     _verb_form_node = form
     # **THE SHEET SCROLLS INSIDE THE DRAWER, so it keeps a gutter the scrollbar's width on its right**,
@@ -9407,12 +9401,10 @@ func _reset_verb_state() -> void:
     _dealing_terms = {}
     _treaty_people = HudConst.NO_FACTION_ID
     _treaty_draft = {}
-    _treaty_target = HudConst.NO_BAND_ID
     _warn_sheet = ""
     _warn_source = {}
     _warn_people = HudConst.NO_FACTION_ID
     _warn_band = HudConst.NO_BAND_ID
-    _warn_target = HudConst.NO_BAND_ID
     _warn_turns = 0
     _warn_dealing_id = 0
     _warn_their_leg = {}

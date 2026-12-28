@@ -295,13 +295,14 @@ func _city(oob) -> void:
 	var chart_size: Vector2 = view.chart().size
 	(view.find_child("March", true, false) as Button).pressed.emit()
 	await h._settle()
-	h._assert_hud("oob view: March on… opens the chooser in the detail column and the chart does not resize",
-		view.find_child("Chooser", true, false) != null and view.chart().size.is_equal_approx(chart_size)
-		and view.detail().find_child("Chooser", true, false) != null)
-	await h._save("oob_view_chooser")
-	(view.find_child("ChooserCancel", true, false) as Button).pressed.emit()
+	h._assert_hud("oob view: March on… opens the send bar over the chart and the chart does not resize",
+		view.find_child(HudArmyVocab.SEND_BAR_NAME, true, false) != null and not oob.march().is_empty()
+		and is_equal_approx(view.chart().size.x, chart_size.x))
+	await h._save("oob_view_march_bar")
+	(view.find_child(HudArmyVocab.SEND_LEAVE_NAME, true, false) as Button).pressed.emit()
 	await h._settle()
-	h._assert_hud("oob view: Cancel puts the chooser away", view.find_child("Chooser", true, false) == null)
+	h._assert_hud("oob view: the bar's ✕ puts the mode away", view.find_child(HudArmyVocab.SEND_BAR_NAME, true, false) == null
+		and oob.march().is_empty())
 
 	# A tab row opens the view on that army.
 	oob.close()
@@ -397,11 +398,6 @@ func _at_home_names_the_band(oob) -> void:
 		ArmyReport.status_text(units, squad, {}) == HudArmyVocab.AT_HOME_TEXT
 		and ArmyReport.status_text(idle, idle[0], bands) == HudArmyVocab.AT_HOME_TEXT
 		and HudArmyVocab.status_line(squad) == HudArmyVocab.AT_HOME_TEXT)
-	var rows: Array = OrderOfBattleRoot.chooser_rows(units, HudArmyVocab.CHOOSER_MODE_MARCH, {}, bands)
-	var named := false
-	for row in rows:
-		named = named or (bool(row["squad"]) and String(row["label"]).contains(at_band))
-	h._assert_hud("at home: the March chooser rows read 'At <band>'", named)
 	var provider: Callable = oob._bands_provider
 	oob.set_bands_provider(func() -> Array: return [{"band_id": ArmyFx.BAND_ID, "name": HOME_BAND_NAME,
 		"faction": HudConst.PLAYER_FACTION_ID}])
@@ -422,10 +418,8 @@ func _assert_command_lines() -> void:
 	h._assert_hud("oob cmd: new", f.call({"verb": "new", "faction": 0, "unit": 2}) == "unit_new 0 2")
 	h._assert_hud("oob cmd: resize", f.call({"verb": "resize", "faction": 0, "unit": 9, "warriors": 4}) == "unit_resize 0 9 4")
 	h._assert_hud("oob cmd: resize to nobody", f.call({"verb": "resize", "faction": 0, "unit": 9, "warriors": 0}) == "unit_resize 0 9 0")
-	h._assert_hud("oob cmd: war party", f.call({"verb": "war_party", "faction": 0, "band_id": 7, "warriors": 3,
-		"target_band": 31, "food": 5}) == "war_party 0 7 3 31 food=5")
-	h._assert_hud("oob cmd: war party without food", f.call({"verb": "war_party", "faction": 0, "band_id": 7,
-		"warriors": 3, "target_band": 31}) == "war_party 0 7 3 31")
+	h._assert_hud("oob cmd: war party carries no food", f.call({"verb": "war_party", "faction": 0, "band_id": 7,
+		"warriors": 3, "target_band": 31, "food": 5}) == "war_party 0 7 3 31")
 	h._assert_hud("oob cmd: disband", f.call({"verb": "disband", "faction": 0, "unit": 9}) == "unit_disband 0 9")
 	h._assert_hud("oob cmd: rename", f.call({"verb": "rename", "faction": 0, "unit": 9, "name": "Vanguard"})
 		== "unit_rename 0 9 Vanguard")
@@ -436,8 +430,8 @@ func _assert_command_lines() -> void:
 	h._assert_hud("oob cmd: request a count", f.call({"verb": "request", "faction": 0, "unit": 9, "item": "spear",
 		"count": 6}) == "unit_request 0 9 spear 6")
 	h._assert_hud("oob cmd: move", f.call({"verb": "move", "faction": 0, "unit": 9, "parent": 4}) == "unit_move 0 9 4")
-	h._assert_hud("oob cmd: march with food", f.call({"verb": "march", "faction": 0, "unit": 4, "target_band": 12,
-		"food": 6}) == "unit_march 0 4 12 food=6")
+	h._assert_hud("oob cmd: march carries no food", f.call({"verb": "march", "faction": 0, "unit": 4, "target_band": 12,
+		"food": 6}) == "unit_march 0 4 12")
 	h._assert_hud("oob cmd: recall", f.call({"verb": "recall", "faction": 0, "unit": 4}) == "unit_recall 0 4")
 	h._assert_hud("oob cmd: the retired draft verb builds no line", f.call({"verb": "draft", "faction": 0, "band_id": 7,
 		"warriors": 5}) == "")

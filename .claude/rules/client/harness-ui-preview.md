@@ -3836,7 +3836,7 @@ Squads). The tab is checked through `build_zone()` hosted on a card, since the p
 page's army zone: `oob_tab_tribe_ten`, `oob_tab_city`, `oob_tab_city_again`, `oob_tab_nation`, `oob_tab_empty`. The
 full view: `oob_view_tribe_ten` (the greyed ghost slot), `oob_view_city` (the enabled slot), `oob_view_nation_default`
 (the default folds), `oob_view_nation_problem` (after one stepper step: branch unfolded, Squad selected, Equipment),
-`oob_view_nation_fit`, `oob_view_menu`, `oob_view_rename`, `oob_view_chooser`. Claims read the node names listed in
+`oob_view_nation_fit`, `oob_view_menu`, `oob_view_rename`, `oob_view_march_bar`. Claims read the node names listed in
 `hud-modules.md`'s order-of-battle row; the pick commit sends `unit_march` / `unit_attack` per ticked Squad by
 equality. `sighting.gd` drives the same pick for an army and for a last-seen band. `band_panel_preview`'s faction
 states expect four zones and the `Army` tab. Judge every run by exit status.
@@ -3873,3 +3873,11 @@ their surface: the `N recipes` popup and its owned-at-tier column (the Make pick
 it), the ledger's group folds, the Owned cell's tier-word negative, the shrug dimming (the overlay dims
 nothing for a shrug), the event-bar overlay bound and the re-render rect and scroll-offset pair (the overlay's
 panels mount once and keep their scroll; `ProductionLayout` is pure arithmetic over the room).
+
+## `chapters/send_modes.gd` (#844)
+
+March on…, Send soldiers… at a site and Recall… as order-of-battle send modes: each mode's opening ticks, the parent's
+tri-state, a box that cannot go and its reason, one command per ticked leaf by equality (army, camp, site hex and herd,
+recall; muster on each that has it; no `food=`), the site flow Shared sites -> chart -> Send / ✕ -> Shared sites, the
+contract confirm first, Esc, and no `CheckBox` in the view. Frames `oob_site_mode`, `oob_recall_mode`, `oob_march_mode`
+and the real 3840x1050 `oob_march_mode_wide`, `oob_recall_mode_wide`, `oob_site_mode_wide`.

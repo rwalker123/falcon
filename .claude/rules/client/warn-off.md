@@ -76,7 +76,9 @@ the site, `our_band >= 0`) opens the pay step in place with `‹ Back`. `demand_
 hover otherwise
 names the tribe or city as its page titles it (`<name> sends someone to tell them.` / `sends word by road.`,
 then `Silence is a
-refusal.`). With no tribe or city: `Send soldiers…` alone. The treaty and peace sheets keep their From and Envoy.
+refusal.`). With no tribe or city: `Send soldiers…` alone. The treaty and peace sheets ask the same of the player as the panel's forms:
+no From, Send to or Envoy row and no route sentence. The send's hover says who goes (`<tribe or city> sends word by
+road.` / `sends someone to ask them.`, then `They may accept or refuse.`; with no tribe, the band's name).
 
 **Envoy on the way.** While a demand or a stay offer is still walking to them (`warn_off.on_the_way`, decoded in
 `dict/dealings.rs`, one row per envoy with `from`, `to`, `kind`, `source`, `party`, present only while it
@@ -163,19 +165,21 @@ peoples' outlines are switched off while the view is on (`BandOverlayRenderer.ou
 
 ## The sheets and the answers
 
-**Tell them to leave** and **Pay to stay** are one compose mission (`COMPOSE_MISSION_WARN`) in the shape
-of the treaty sheet: a carrier road, else an envoy with a party stepper. The sending band defaults to one
-with a standing link, else the nearest, and the sheet's destination is the working's band, else a known
-band of theirs. Pay to stay and the answer **Counter** share one sheet: the turns stepper opens on the
-dealing's turns, or the published default, over the goods picker, and sends `counter turns=<n> pay ...`.
+**Pay to stay**, **Counter** and peace share one compose mission (`COMPOSE_MISSION_WARN`). None asks who sends, where
+to or how many (`_sender_for_people`, `_send_route`, below). Pay to stay and Counter are one sheet: the turns stepper opens on
+the dealing's turns, or the published default, over the goods picker, and sends `counter turns=<n> pay ...`. The
+treaty and peace sheets have no heading above their title (`build_verb_form`): the heading names a sending band, and
+these are the whole people's.
 The kinds `demand`, `stay_offer`, `peace` are `HudWarnVocab.NON_TRADE_KINDS`, join `treaty_proposal` on the
 Peoples tab and its badge, and never reach the Trade tab. A demand's **Leave** confirms first.
 
 ## Soldiers, holding and the order of battle
 
-**Send soldiers…** with a Squad opens the order of battle's March chooser aimed at the source with no map pick;
-with none it opens the War party form of the lone band (`BandPanelController.open_war_party_at_source`, `war_party
-... tile|herd`). It is greyed with its reason on hover when no band of theirs is known or no band can send
+**Send soldiers…** with a Squad opens the order of battle in the site send mode (`MODE_SITE`, titled
+`Send soldiers · <place name as Shared sites words it>`) with no map pick: the soldiers standing at our band nearest
+the place start ticked (`WarnOffController._our_band_nearest`), the bar's button is `Send`, and the view closes on
+Send, ✕ and Esc so Shared sites is back; with none it opens the War party form of the lone band
+(`BandPanelController.open_war_party_at_source`, `war_party ... tile|herd`). It is greyed with its reason on hover when no band of theirs is known or no band can send
 (`WarnOffController.send_block`). Under a contract it confirms first. `March on…`'s map pick also takes a click
 on a tile or a herd another people works, tried after an army and a camp. A holding unit's Raze (only when
 `can_raze`, confirming), Take… (only when `can_take`, `take_band` preselected, greyed with no band of ours) and
@@ -236,9 +240,18 @@ saying soldiers left a site links to it, for their soldiers and ours.
   nearest tribe's); with no tribe, the band's own tab.
 - **Sheets opened from a tribe page** seat their sending band on the map selection without leaving the page
   (`_seat_sheet_band`, `SelectionCardController.select_unlisted_band` when the hex's roster lacks it), carry
-  the `From` picker (`_build_from_row`, one control for both sheets, and the panel's `Paid by`), default to the
-  member with a standing link, else the one nearest a band of theirs it knows (`_sender_for_people`), and
-  survive the page's re-render (`_peoples_sheet_is_for`).
+  the `Paid by` picker (`_build_paid_by_row`, peace and the panel's forms only, and only with more than one band
+  that could pay), are sent by ONE sender rule for demand, treaty and peace (`_sender_for_people`: a member with a
+  standing road, else the nearest member that knows them and has a free hand, else the nearest that knows them,
+  which yields only the true greyed reason), go to the road's other end else the known band of theirs nearest the
+  sender (`_send_route`), and survive the page's re-render (`_peoples_sheet_is_for`) without the sender changing.
+- **The peace sheet's goods** come from ONE band's stores and ride only with an envoy (the sim refuses goods by
+  road): no goods and a road go by road, any goods go with an envoy. The party is never asked, it is
+  `peace_party_for`: the fewest people who can carry the goods, at least one, at most the band's free hands. Each
+  good's `+` stops at what those free hands carry together (`_trade_carry_cap` on `SHEET_PEACE`). The sim's gate
+  (`check_cargo`) refuses a shipment heavier than `workers x carry_per_worker`; the walk's rations are drawn
+  apart from the pack afterwards, so they are not in the sum. A payer with a road and no free hand greys the goods
+  with the reason and the empty offer still goes. Changing `Paid by` keeps the goods drafted.
 
 ## Asks and answers
 

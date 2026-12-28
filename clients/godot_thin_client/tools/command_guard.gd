@@ -777,6 +777,9 @@ func _drive_warn_off() -> void:
 	var peace := base.duplicate()
 	peace.merge({"command": HudWarnVocab.COMMAND_PROPOSE_PEACE, "envoy": 2, "give": []})
 	_record("propose_peace", peace, MAIN_SCRIPT.format_diplomacy_command(peace), {}, WARN_DEST)
+	var peace_road := peace.duplicate()
+	peace_road["envoy"] = 0
+	_record("propose_peace", peace_road, MAIN_SCRIPT.format_diplomacy_command(peace_road), {}, WARN_DEST)
 	var peace_goods := peace.duplicate()
 	peace_goods["give"] = food
 	_record("propose_peace", peace_goods, MAIN_SCRIPT.format_diplomacy_command(peace_goods), {}, WARN_DEST)
@@ -839,7 +842,7 @@ func _drive_warrior_verbs() -> void:
 	_record("war_party", party_band, MAIN_SCRIPT.format_unit_order(party_band))
 	var party_army := {"faction": HudConst.PLAYER_FACTION_ID, "verb": HudArmyVocab.VERB_WAR_PARTY,
 		HudArmyVocab.PAYLOAD_BAND: BAND_ID, HudArmyVocab.PAYLOAD_WARRIORS: 3,
-		HudArmyVocab.PAYLOAD_TARGET_UNIT: 900, HudArmyVocab.PAYLOAD_FOOD: 4}
+		HudArmyVocab.PAYLOAD_TARGET_UNIT: 900}
 	_record("war_party", party_army, MAIN_SCRIPT.format_unit_order(party_army))
 	var party_both := party_army.duplicate()
 	party_both[HudArmyVocab.PAYLOAD_TARGET] = 31
@@ -1695,11 +1698,11 @@ const EXPECTED_KINDS := {
 	"band_goal": 1,
 	# The war party at a band, then at a sighted army (`unit=`).
 	"war_party": 3,
-	# WARN OFF A SOURCE (#844): the demand and the stay offer at a tile and at a herd, peace bare and with goods, a
+	# WARN OFF A SOURCE (#844): the demand and the stay offer at a tile and at a herd, peace by road, bare by envoy and with goods, a
 	# march at a tile and at a herd, and the holding unit's Raze and Take.
 	"demand_leave": 2,
 	"offer_stay": 2,
-	"propose_peace": 2,
+	"propose_peace": 3,
 	"unit_march": 2,
 	"unit_source": 2,
 }

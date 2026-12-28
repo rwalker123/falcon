@@ -142,7 +142,7 @@ func set_model(model: Dictionary) -> void:
 	_apply_view()
 	_flush_pending()
 
-## The send context of the model (`ArmySendPick.context_of`), `{}` outside attack and help mode.
+## The send context of the model (`ArmySendPick.context_of`), `{}` outside a send mode.
 func _send_ctx() -> Dictionary:
 	return ArmySendPick.context_of(_model)
 
@@ -151,9 +151,9 @@ func _send_look(units: Array, id: int, ctx: Dictionary) -> Dictionary:
 	if ctx.is_empty():
 		return {}
 	var leaves := ArmySendPick.pickable_leaves(units, id, ctx)
-	var attack := String(ctx["mode"]) == HudArmyVocab.MODE_ATTACK
+	var tone := HudStyle.DANGER if ArmySendPick.is_strike(ctx) else HudStyle.SIGNAL
 	return {"tick": ArmySendPick.state_of(ctx["picks"], leaves) if not leaves.is_empty() else "",
-		"dim": ArmySendPick.is_dim(units, id, ctx), "color": HudStyle.DANGER if attack else HudStyle.SIGNAL}
+		"dim": ArmySendPick.is_dim(units, id, ctx), "color": tone}
 
 func _rebuild(units: Array, selected: int) -> void:
 	for child in _canvas.get_children():
@@ -193,11 +193,11 @@ func _rebuild(units: Array, selected: int) -> void:
 	_lines.setup(_layout["lines"], Vector2(float(_layout["width"]), float(_layout["height"])))
 	_canvas.size = Vector2(float(_layout["width"]), float(_layout["height"]))
 
-## A box's arrival badge: the send mode's, else (a March chooser with a muster point chosen) the turns to that point.
+## A box's arrival badge: the send mode's, `{}` outside one.
 func _badge(units: Array, id: int, ctx: Dictionary) -> Dictionary:
 	if not ctx.is_empty():
 		return ArmySendPick.badge_of(units, id, ctx)
-	return ArmySendPick.chooser_badge(units, id, _model.get("chooser", {}))
+	return {}
 
 ## The little toggle centred on a box's bottom edge: `▾` open, `▸ N` folded (N = units hidden).
 func _fold_toggle(id: int, hidden: int, rect: Rect2) -> PanelContainer:

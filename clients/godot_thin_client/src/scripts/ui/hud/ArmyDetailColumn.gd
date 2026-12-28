@@ -22,12 +22,8 @@ signal rename_saved(unit_name: String)
 signal rename_cancelled
 signal draft_edited(text: String)
 signal leader_toggled
-signal chooser_toggled(ids: Array, on: bool)
-signal chooser_pick_requested
-signal chooser_food_edited(text: String)
 signal chooser_confirmed
 signal chooser_cancelled
-signal muster_picked(point_id: int)
 signal station_requested
 signal station_band_picked(band_id: int)
 
@@ -48,17 +44,6 @@ func build(model: Dictionary) -> void:
 			func(band_id: int) -> void: station_band_picked.emit(band_id),
 			func() -> void: chooser_confirmed.emit(),
 			func() -> void: chooser_cancelled.emit()))
-		return
-	if not chooser.is_empty():
-		chooser = chooser.duplicate()
-		chooser["bands"] = model.get("bands", {})
-		add_child(OrderOfBattleRoot.build_chooser(_units, chooser,
-			func(ids: Array, on: bool) -> void: chooser_toggled.emit(ids, on),
-			func() -> void: chooser_pick_requested.emit(),
-			func(text: String) -> void: chooser_food_edited.emit(text),
-			func() -> void: chooser_confirmed.emit(),
-			func() -> void: chooser_cancelled.emit(),
-			func(id: int) -> void: muster_picked.emit(id)))
 		return
 	if _unit.is_empty():
 		return
