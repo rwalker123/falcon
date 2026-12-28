@@ -177,9 +177,17 @@ Levers in `ai_profiles.json` (`dealings`). Strength is read as `War` reads it (`
 - **A people can offer to pay to stay with no demand made.** Where a band of ours works the same
   source, the place also offers **Pay to stay…** beside **Tell them to leave…**; a waiting offer
   reads *You offered to pay <People> to stay*.
-- **The answer waits as one line** on the Peoples tab and the turn orb (*<People> want you to leave*,
-  *<People> offer to pay to stay*, **Answer →**), which opens the screen on that place. Our own outgoing
-  demands are not listed there; the screen says *You told them to leave* on the site.
+- **An ask from another people opens as a card** in the middle of the screen (*<People> want you to leave*), with the
+  place, the terms and every answer; **Refuse** is always one of them. **Not now** puts it away, but End Turn waits on
+  its last turn until it is answered, and an ask has one turn. Its line in the turn orb and on the Peoples tab stays.
+- **The replies to what we asked come in one panel**, **Answers**: who, what we asked, and *Left*, *Agreed*, *Refused*,
+  *No answer* or why it fell through, with **Send soldiers…** on a refused demand and **Answer →** on a counter. The
+  event bar shows the same lines. A record of past asks and answers is #1163.
+- **An envoy is busy until it is home.** The place reads **Envoy on the way**, then **Envoy coming home** while it
+  carries an answer we have not heard; a second message about that place waits until then.
+- **How two peoples feel is two faces**, theirs then ours, on the Peoples row and the Shared sites card: the face is
+  wary, neutral, friendly or `?` (not heard), the ring round it is trust in the other's word (gold, or broken red).
+- **Shared sites wears the same hex marks as the Peoples row** beside each thing that stands.
 - **A holding unit** shows **Raze**, **Take** and **Recall** in the order of battle only; the tile
   card links there. Take opens on the nearest band.
 - **The Peoples tab** shows *Hostile*, who began it and **Offer peace…**, and one row per people with

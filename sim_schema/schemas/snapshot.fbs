@@ -7845,13 +7845,15 @@ table WarnOffSection {
 
 // ONE ENVOY STILL WALKING WITH A MESSAGE ABOUT A SOURCE: `from` the sending people (the viewer), `to` the people
 // it is bound for, `kind` the `DealingState.kind` word (`demand` / `stay_offer`), `source` what it is about and
-// `party` the envoy party's band id.
+// `party` the envoy party's band id. Appended: `returning` is true once the envoy has delivered and walks home
+// carrying an answer the sender has not heard (the answer itself is never on the wire); false while it walks out.
 table WarnOnTheWayState {
   from:uint;
   to:uint;
   kind:string;
   source:WarnSourceState;
   party:ulong;
+  returning:bool;
 }
 
 // ONE SOURCE SOLDIERS HOLD: `holder` is the people whose unit stands on it, `against` the people that cannot

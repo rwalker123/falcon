@@ -735,3 +735,8 @@ A lone demand, stay offer or peace waiting for an answer is named by kind in
 `AttentionController._dealing_attention_label`. A source held against us is a critical, locating
 `source_held_against_us` row from `build_dealing_attention`, one per held tile source. The arc is
 `warn-off.md`.
+
+An ask another people puts to us is not a `dealing_answer` row: `DealingAskController.attention_rows()` supplies
+`ask_answer` rows (blocking, non-locating, at most `HudAskVocab.ATTENTION_MAX_ROWS` plus one overflow row), and
+`Open` on one brings that ask's card forward through `TurnOrbController.ask_focus_requested`. The way is in
+`warn-off.md` "Asks and answers".

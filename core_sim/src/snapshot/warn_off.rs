@@ -299,6 +299,7 @@ pub(crate) fn on_the_way_states<'a>(
             kind: row.kind.as_str().to_string(),
             source: source_state(&row.source),
             party: row.party.0,
+            returning: row.returning,
         })
         .collect()
 }

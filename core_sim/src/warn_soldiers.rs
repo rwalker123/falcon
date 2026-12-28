@@ -263,10 +263,20 @@ pub fn unit_label(world: &World, unit: UnitId) -> String {
         .get_resource::<crate::army_config::ArmyConfigHandle>()
         .map(|handle| handle.get())
         .unwrap_or_default();
+    // The band names the snapshot publishes a unit by: a war party reads `<band name> war party`.
+    // A band that is gone reads by its number (`ArmyNames::band_name`'s fallback).
+    let bands = world
+        .iter_entities()
+        .filter_map(|entity| {
+            let band = world.get::<BandId>(entity.id())?;
+            let name = world.get::<crate::components::BandName>(entity.id())?;
+            Some((*band, name.0.clone()))
+        })
+        .collect();
     let names = crate::army::ArmyNames::new(
         &army_cfg,
         world.get_resource::<crate::faction_names::FactionNames>(),
-        Default::default(),
+        bands,
     );
     world.resource::<OrderOfBattle>().unit_name(unit, &names)
 }

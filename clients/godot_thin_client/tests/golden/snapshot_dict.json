@@ -38654,6 +38654,7 @@
         "from": 11,
         "kind": "warn_off.on_the_way[0].kind",
         "party": 99,
+        "returning": true,
         "source": {
           "herd_id": "warn_off.on_the_way[0].source.herd_id",
           "kind": 158,
@@ -38666,6 +38667,7 @@
         "from": 46,
         "kind": "warn_off.on_the_way[1].kind",
         "party": 136,
+        "returning": false,
         "source": {
           "herd_id": "warn_off.on_the_way[1].source.herd_id",
           "kind": 149,
@@ -38678,6 +38680,7 @@
         "from": 133,
         "kind": "warn_off.on_the_way[2].kind",
         "party": 25,
+        "returning": false,
         "source": {
           "herd_id": "warn_off.on_the_way[2].source.herd_id",
           "kind": 108,
@@ -38690,6 +38693,7 @@
         "from": 16,
         "kind": "warn_off.on_the_way[3].kind",
         "party": 174,
+        "returning": false,
         "source": {
           "herd_id": "warn_off.on_the_way[3].source.herd_id",
           "kind": 91,

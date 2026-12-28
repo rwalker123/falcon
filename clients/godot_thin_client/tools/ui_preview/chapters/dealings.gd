@@ -1073,41 +1073,42 @@ func _faction_page_states(panel: BandCityPanel) -> void:
 
 func _orb_states() -> void:
 	var entries: Array = h._hud.turn_orb._entries
-	var dealing_rows: Array = entries.filter(func(e: Dictionary) -> bool:
-		return String(e.get("kind", "")) == HudDealingsVocab.ATTENTION_KIND_DEALING)
-	h._assert_hud("orb: a pending item addressed to the player is ONE attention row per receiving band (%d)"
-		% dealing_rows.size(), dealing_rows.size() == 1)
-	if dealing_rows.size() == 1:
-		var row: Dictionary = dealing_rows[0]
-		h._assert_hud("orb: …reading `%s` (5 items wait on this band)" % (
-				HudDealingsVocab.ATTENTION_LABEL_MANY_FORMAT % 5),
-			String(row.get("label", "")) == HudDealingsVocab.ATTENTION_LABEL_MANY_FORMAT % 5)
-		h._assert_hud("orb: …non-locating, carrying its band as the panel subject",
-			int(row.get("x", 0)) < 0 and int(row.get(HudAttentionVocab.ATTENTION_PANEL_SUBJECT, 0))
-				== BandFx.FIXTURE_BAND_ID_OFFSET + HOME_ENTITY)
-		h._assert_hud("orb: …warn, and NOT blocking (silence is the sim's refusal)",
-			String(row.get("severity", "")) == HudAttentionVocab.ATTENTION_SEVERITY_WARN
-				and not bool(row.get("blocking", false)))
+	var ask_rows: Array = entries.filter(func(e: Dictionary) -> bool:
+		return String(e.get("kind", "")) == HudAskVocab.ATTENTION_KIND)
+	var ask_count: int = h._hud.asks().ask_ids().size()
+	h._assert_hud("orb: each item another people asks is one blocking-or-warning row, capped with an overflow row (%d asks, %d rows)"
+		% [ask_count, ask_rows.size()], ask_count > HudAskVocab.ATTENTION_MAX_ROWS
+		and ask_rows.size() == HudAskVocab.ATTENTION_MAX_ROWS + 1)
+	var overflow_label: String = HudAskVocab.ATTENTION_OVERFLOW_LABEL_FORMAT % (ask_count - HudAskVocab.ATTENTION_MAX_ROWS)
+	var overflow_ok := false
+	for row in ask_rows:
+		if String(row.get("label", "")) == overflow_label and int(row.get("x", 0)) < 0 \
+				and h._hud.asks().holds(int(row.get(HudAttentionVocab.ATTENTION_PANEL_SUBJECT, 0))):
+			overflow_ok = true
+	h._assert_hud("orb: the overflow row says how many more, non-locating, carrying an ask as its panel subject", overflow_ok)
+	h._assert_hud("orb: the generic waiting row is gone, the asks have their own",
+		entries.filter(func(e: Dictionary) -> bool:
+			return String(e.get("kind", "")) == HudDealingsVocab.ATTENTION_KIND_DEALING).is_empty())
 	h._hud.turn_orb.open_popover()
 	await h._settle()
 	await h._save("dealings_orb")
 	var popover_rows := Q.turn_orb_popover_rows(h._hud.turn_orb)
 	var shown := popover_rows.filter(func(r: Dictionary) -> bool:
-		return String(r.get("label", "")).contains("are waiting for your answer"))
-	h._assert_hud("orb: the popover shows the row with an `Open` affordance (%d)" % shown.size(),
+		return String(r.get("label", "")).contains("want your answer"))
+	h._assert_hud("orb: the popover shows the overflow row with an `Open` affordance (%d)" % shown.size(),
 		shown.size() == 1 and not String(shown[0].get("jump", "")).is_empty())
 	h._hud.turn_orb.toggle_popover()
-	# Pressing the row brings the receiving band's Trade tab forward.
-	h._hud._turnorb._on_turn_orb_panel_requested(HudDealingsVocab.ATTENTION_KIND_DEALING,
-		BandFx.FIXTURE_BAND_ID_OFFSET + HOME_ENTITY)
+	# Pressing a row brings that ask's card forward; the Trade tab keeps its own list.
+	var first_ask: int = int(ask_rows[0].get(HudAttentionVocab.ATTENTION_PANEL_SUBJECT, 0))
+	h._hud._turnorb._on_turn_orb_panel_requested(HudAskVocab.ATTENTION_KIND, first_ask)
 	await h._settle()
-	h._assert_hud("orb: pressing the row focuses that band's Trade tab",
-		h._hud._bandpanel._panel._active_tab == BandCityPanel.ZONE_TRADE)
+	h._assert_hud("orb: pressing the row puts that ask's card on the stage",
+		h._hud.stage().showing_id() == HudStageVocab.ask_surface(first_ask))
 	# Answered, the row goes.
 	h._hud.update_dealings([])
 	await h._settle()
 	var after: Array = h._hud.turn_orb._entries.filter(func(e: Dictionary) -> bool:
-		return String(e.get("kind", "")) == HudDealingsVocab.ATTENTION_KIND_DEALING)
+		return String(e.get("kind", "")) == HudAskVocab.ATTENTION_KIND)
 	h._assert_hud("orb: once nothing waits the row is gone", after.is_empty())
 	h._assert_hud("dealings: an empty list says so", _text_of(h._hud._bandpanel._panel).contains(HudDealingsVocab.EMPTY))
 	h._hud.update_dealings(_dealings())

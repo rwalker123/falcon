@@ -7177,6 +7177,8 @@ func answer_dealing(dealing: Dictionary, answer: String) -> void:
             _on_dealing_accept_pressed(dealing)
         HudDealingsVocab.ANSWER_REFUSE:
             _on_dealing_refuse_pressed(dealing)
+        HudDealingsVocab.ANSWER_COUNTER:
+            _on_dealing_counter_pressed(dealing)
 
 func _on_people_offer_peace_pressed(faction: int) -> void:
     open_warn_sheet(HudWarnVocab.SHEET_PEACE, faction, {})

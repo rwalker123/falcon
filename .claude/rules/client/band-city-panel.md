@@ -6390,3 +6390,6 @@ are in `tribe-panel.md` -> "A city on screen".
 - A good's mark is `ProductionWidgets.icon_for`, the one good-id lookup shared with the bench:
   `provisions` is the HUD food mark, `fodder` the crop-role art, items and materials `hud/<id>`,
   plant goods their `FloraSprites` art. A good with none draws a faint dot.
+
+The Peoples row's name line ends with two `RegardFace`s, theirs then ours, in every mode; they replace the
+old goodwill and word cells. What they draw and say is in `warn-off.md` "Asks and answers".

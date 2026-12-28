@@ -656,7 +656,7 @@ func _panel_states(band: Dictionary) -> void:
 	await _state("warn_places_waiting_demand", _section(), [_outgoing(DEMAND_ID, "demand")], HudWarnVocab.STANDS_WAITING_DEMAND, [])
 	await _state("warn_places_waiting_offer", _section(), [_outgoing(STAY_OFFER_ID, "stay_offer")], HudWarnVocab.STANDS_WAITING_OFFER, [])
 	for kind in ["demand", "stay_offer"]:
-		var way := {"on_the_way": [{"from": 0, "to": THEIRS, "kind": kind, "source": _source(), "party": 7}]}
+		var way := {"on_the_way": [{"from": 0, "to": THEIRS, "kind": kind, "source": _source(), "party": 7, "returning": false}]}
 		await _state("warn_places_on_the_way_" + kind, _section(way), [], "", ["on_the_way"])
 		var button := _action("on_the_way")
 		h._assert_hud("on the way (%s): one greyed button reads '%s'" % [kind, HudWarnVocab.ACTION_ON_THE_WAY],
@@ -974,26 +974,25 @@ func _entry_points(panel: BandCityPanel, band: Dictionary) -> void:
 	h._assert_hud("waiting: Answer → opens the screen on that place", h._hud.warn_places().is_showing()
 		and h._hud.warn_places().people() == THEIRS and WarnOffState.same_source(h._hud.warn_places().picked_source(), _source()))
 	h._hud.warn_places().close()
-	# The orb: a lone demand's row opens the same screen on its place; several keep the Dealings tab.
+	# The orb: an incoming ask has its own row, whose Open brings that ask's card (not the Dealings tab) to the stage.
 	h._hud.update_dealings([demand])
-	var orb: Array = h._hud._attention.build_dealing_attention()
+	var orb: Array = h._hud.asks().attention_rows()
 	h._assert_hud("orb: a lone demand reads '%s want you to leave'" % THEIR_NAME, String(orb[0]["label"]) == "%s want you to leave" % THEIR_NAME)
-	h._hud._turnorb.dealings_focus_requested.emit(int(band["band_id"]))
+	h._hud._turnorb._on_turn_orb_panel_requested(HudAskVocab.ATTENTION_KIND, int(demand["id"]))
 	await h._settle()
-	h._assert_hud("orb: the row opens the screen on that place", h._hud.warn_places().is_showing()
-		and WarnOffState.same_source(h._hud.warn_places().picked_source(), _source()))
+	h._assert_hud("orb: the row puts the demand's card on the stage", h._hud.stage().showing_id() == HudStageVocab.ask_surface(int(demand["id"])))
 	h._hud._turnorb.open_attention_list()
 	await h._settle()
 	await h._save("warn_orb_demand")
 	h._hud._turnorb._turn_orb._close_popover()
 	h._hud.warn_places().close()
 	h._hud.update_dealings([offer])
-	orb = h._hud._attention.build_dealing_attention()
+	orb = h._hud.asks().attention_rows()
 	h._assert_hud("orb: a lone stay offer reads offer to pay", String(orb[0]["label"]) == HudWarnVocab.ORB_STAY_FORMAT % THEIR_NAME)
 	h._hud.update_dealings([peace])
-	orb = h._hud._attention.build_dealing_attention()
-	h._assert_hud("orb: a lone peace reads offer peace", String(orb[0]["label"]) == "%s offer peace" % THEIR_NAME)
-	h._hud._turnorb.dealings_focus_requested.emit(int(band["band_id"]))
+	orb = h._hud.asks().attention_rows()
+	h._assert_hud("orb: a lone peace reads offer peace", String(orb[0]["label"]) == HudWarnVocab.ORB_PEACE_FORMAT % THEIR_NAME)
+	h._hud._turnorb._on_turn_orb_panel_requested(HudAskVocab.ATTENTION_KIND, int(peace["id"]))
 	await h._settle()
 	h._assert_hud("orb: a peace row leaves the screen shut", not h._hud.warn_places().is_open())
 	h._hud.update_dealings([])

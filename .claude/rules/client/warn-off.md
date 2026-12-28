@@ -1,10 +1,10 @@
 ---
 paths:
   -
-    "clients/godot_thin_client/src/scripts/ui/hud/{WarnOffState,WarnOffPlaces,WarnHexMark,WarnPlacesPanel,WarnPlacesController,WarnOffController,hud_warn_vocab}.gd"
+    "clients/godot_thin_client/src/scripts/ui/hud/{WarnOffState,WarnOffPlaces,WarnHexMark,WarnPlacesPanel,WarnPlacesController,WarnOffController,hud_warn_vocab,WarnPlaceHeader,RegardFace,hud_ask_vocab,DealingAskCard,DealingAskController,hud_reply_vocab,DealingRepliesPanel,DealingReplyController}.gd"
   - "clients/godot_thin_client/src/scripts/ui/PlacesLayer.gd"
   - "clients/godot_thin_client/assets/overlay/places_shade.gdshader"
-  - "clients/godot_thin_client/tools/ui_preview/chapters/warn_off.gd"
+  - "clients/godot_thin_client/tools/ui_preview/chapters/{warn_off,dealing_asks}.gd"
   - "clients/godot_thin_client/native/src/dict/dealings.rs"
 ---
 
@@ -240,6 +240,54 @@ saying soldiers left a site links to it, for their soldiers and ours.
   member with a standing link, else the one nearest a band of theirs it knows (`_sender_for_people`), and
   survive the page's re-render (`_peoples_sheet_is_for`).
 
+## Asks and answers
+
+**An ask from another people opens on the stage and holds End Turn.** `DealingAskController` shows one
+`DealingAskCard` per dealing whose receiver is the player and whose sender is another people
+(`HudAskVocab.is_ask`), as the stage question `ask:<id>`. A second ask waits behind the first; `Not now`
+parks the card but its orb row (`ask_answer`, blocking) still holds the turn. Each dealing is asked once
+while it stands (`_asked`; the id leaves with its dealing). Buttons come from `HudAskVocab.buttons` per
+kind; a place-naming ask also offers `Show on map` (opens Shared sites on that place), and `Pay to stay...`
+and a stay offer's `Counter` open the Shared sites form. The orb lists at most `ATTENTION_MAX_ROWS` asks and
+one overflow row (`N more want your answer`) that blocks when any ask it stands for does.
+**`Open` on an ask row always puts that ask's card in front** (`bring_forward`), whether it was parked,
+queued, already showing or the Peoples tab is open. `AttentionController.build_dealing_attention` skips
+asks; what is left is our own bands' items.
+
+**Replies to ours.** `DealingReplyController` reads the sender-side `command_events` through
+`HudReplyVocab.parse` (a line needs kind dealing/treaty, our faction, no `from=`, an int `with=`) and lists
+this turn's replies (tick is the turn or the one before) in one `Answers` panel, de-duplicated by `seq` for
+the life of the world and deferred one frame so asks take the stage first. A refused demand offers
+`Send soldiers...`; a counter offers `Answer`, which brings that people's ask forward. A closed panel leaves
+an orb way back; a new turn drops it. The event bar lifts the same replies and the promise lines to Notable.
+
+**The Answers list is sized from its laid-out rows** (`DealingRepliesPanel._fit_list`: the first
+`ROWS_MAX_VISIBLE` rows' measured heights plus the gaps, re-measured two frames on), never from a row-height
+guess; up to six rows never scroll, past it the list scrolls and ends on a whole row, and a `SCROLLBAR_GAP`
+keeps the bar off the answer word. A place's name sits left beside its icon in body type and stays a link;
+`Show on map` is body type too. **A good's art comes from `HudSprites.for_good`** (`provisions` is the `food`
+mark; a good with no art draws `HudWidgets.good_mark`'s dot, never a hole).
+
+**Marks on the card.** The Shared sites card leads with the `WarnHexMark` the Peoples row draws: the stands
+box with the state's mark, the greyed `Envoy on the way` button with the dashed waiting mark, the people's
+name with `WarnHexMark.outline_of`, all at `CARD_MARK_SIZE`, vertically centred. The replies panel uses the
+outline before the name and the refused mark on a refused demand's place.
+
+**The envoy walking home.** A `warn_off.on_the_way` row carries `returning`. A place with such a row stays
+`waiting` (same dashed mark and count) and wins over `refused` until the envoy is home; its one greyed
+button reads `Envoy coming home` (`ACTION_COMING_HOME`, hover `TIP_COMING_HOME`). The key is read as-is.
+
+**Regard faces.** `RegardFace` is one 20 px control: a disc in the colour of the people whose feeling it is,
+dark ink features, the goodwill word as the expression (wary: half-closed lids and a frown; neutral: flat
+mouth; friendly: smile), a ring a little outside for that people's trust in the other's word (trusted: full
+gold; doubted: broken in DANGER; untested: none, the room is still reserved so faces align). Not heard is an
+outlined disc with `?`. The Peoples row ends its name line with their face then ours, and the Shared sites
+card puts the same pair beside the people's name, both from `RegardFace.specs`, so one people gives one spec
+everywhere. THEIR face carries the `known` row (what they think of our word), OURS the `own` row. No `own`
+row means total zero, read as neutral through the published cuts; no `known` row is not heard; cuts never
+published draw nothing. The hover is one fact per line: the feeling, the reasons, then the word line only when
+not untested.
+
 ## Hostility and the Peoples tab
 
 A hostile people's row carries the danger line `Hostile since turn N · <who> attacked first`, offers
@@ -277,6 +325,12 @@ lit hex, the wrap seam, far zoom and the worked outline's colour for a player wh
 | `ui/hud/WarnPlacesController.gd` | Owns the panel and the places view: open, step, pick, actions, `view_now()` |
 | `ui/PlacesLayer.gd` · `assets/overlay/places_shade.gdshader` | The map's shade, place marks, glow, worked and picked outlines |
 | `ui/HexRegionBorder.gd` | The one outer border of a group of touching hexes, shared by the map's people borders and `PlacesLayer` |
+| `ui/hud/WarnPlaceHeader.gd` | The place heading (icon, name, nearest words) shared by Shared sites and the ask card |
+| `ui/hud/RegardFace.gd` (`RegardFace`) | The regard face control and `specs(band_labor, faction)`; used by the Peoples row and the Shared sites card |
+| `ui/hud/hud_ask_vocab.gd` (`HudAskVocab`) | What counts as an ask, its sentence, buttons per kind and the orb row consts |
+| `ui/hud/DealingAskCard.gd` · `DealingAskController.gd` | The ask card, and the stage question per ask with the orb rows and `bring_forward` |
+| `ui/hud/hud_reply_vocab.gd` (`HudReplyVocab`) | Parses a sender-side command event into a reply row; the word table and timing rule |
+| `ui/hud/DealingRepliesPanel.gd` · `DealingReplyController.gd` | The `Answers` panel and its controller: de-dup, deferral, orb way back |
 | `ui/hud/PromiseGate.gd` | The break-your-word question and its classifiers |
 | `ui/hud/WarnSourceNames.gd` | Herd id to species label for source sentences |
 | `ui/hud/WarnOffController.gd` | The soldiers send and its block, the map pick on a source |

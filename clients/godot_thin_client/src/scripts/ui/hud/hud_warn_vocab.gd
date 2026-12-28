@@ -114,6 +114,9 @@ const TIP_TELL_ROAD_FORMAT := "%s sends word by road.\nSilence is a refusal."
 ## What replaces Tell them to leave while the envoy walks, for a demand and an offer alike; word reaches them when it arrives.
 const ACTION_ON_THE_WAY := "Envoy on the way"
 const TIP_ON_THE_WAY := "Your people's word reaches them when the envoy does."
+## The envoy has said it and walks home with the answer: the site stays waiting until it is back.
+const ACTION_COMING_HOME := "Envoy coming home"
+const TIP_COMING_HOME := "You hear their answer when the envoy is back."
 const ACTION_ORDER_OF_BATTLE := "Order of battle →"
 const ACTION_SEND_SOLDIERS := "Send soldiers…"
 const ACTION_ANSWER_LINK := "Answer →"
@@ -301,6 +304,6 @@ const NAME_CHIP_FONT_SIZE := 11
 const HEADER_GAP := 4
 
 ## The labor model's change reasons that move what the "Shared sites" screen shows.
-const PLACES_REFRESH_REASONS: Array[StringName] = [&"warn_off", &"dealings", &"world_herds", &"snapshot", &"connections", &"grid", &"forage_patches", &"deposits"]
+const PLACES_REFRESH_REASONS: Array[StringName] = [&"warn_off", &"dealings", &"world_herds", &"snapshot", &"connections", &"grid", &"forage_patches", &"deposits", &"goodwill"]
 const TIP_ANSWER_LINK := "Open the shared sites, and answer there."
 const PLACES_ROW_ARROW := "→"

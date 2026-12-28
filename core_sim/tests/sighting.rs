@@ -3723,11 +3723,32 @@ fn a_war_party_that_folds_still_names_itself() {
     let mine = find_party(&mut rig.app.world, rig.mine).expect("a party");
     put(&mut rig.app, theirs, camp);
     put_east(&mut rig.app, mine, camp, GAP);
+    // The name the sighting publishes is the one every line uses: `<band name> war party`, never the
+    // band's number.
+    let published = entry(&rig.app, party_unit)
+        .expect("the war party is sighted")
+        .name;
+    let numbered = format!("Band {} war party", rig.rival_id.0);
+    assert_ne!(published, numbered, "the band has a real name");
+    assert_eq!(
+        core_sim::warn_soldiers::unit_label(&rig.app.world, party_unit),
+        published,
+        "the feed's label is the sighting's name (scatter and hold lines read it)"
+    );
     recall(&mut rig.app, party_unit, RIVAL);
     run_turn(&mut rig.app);
     let rows = got_away(&rig.app, PLAYER);
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert!(rows[0].2.starts_with("status=fell_back"), "{}", rows[0].2);
+    assert!(rows[0].1.contains(&published), "{}", rows[0].1);
+    assert!(
+        rows[0]
+            .2
+            .contains(&format!("enemy_name={}", published.replace(' ', "_"))),
+        "{}",
+        rows[0].2
+    );
+    assert!(!rows[0].1.contains(&numbered) && !rows[0].2.contains(&numbered.replace(' ', "_")));
     assert!(
         rows[0].1.contains("war party of Faction 1 fell back"),
         "{}",

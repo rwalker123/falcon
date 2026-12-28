@@ -424,7 +424,7 @@ fn a_second_message_about_one_source_is_refused_while_the_first_envoy_walks() {
     // Another source to the same people is a different message.
     demand_gate(&mut rig, &SourceRef::tile(OTHER_TILE)).expect("another source");
     stay_gate(&mut rig, &SourceRef::tile(OTHER_TILE)).expect("another source");
-    // Delivered (waiting in their camp) or walking home: no longer on its way.
+    // Delivered (waiting in their camp) or recalled (walking home, no answer): no longer on its way.
     for phase in [
         core_sim::ExpeditionPhase::AwaitingOrders,
         core_sim::ExpeditionPhase::Returning,
@@ -693,4 +693,230 @@ fn a_demand_and_a_stay_offer_name_a_herd_by_its_species_never_its_id() {
         lines.iter().all(|line| !line.contains(&id)),
         "no line prints the herd's id {id}: {lines:?}"
     );
+}
+
+// ---- who answered and which place: the detail tokens of a dealing's feed lines --------------------
+
+fn details(rig: &Rig, people: FactionId) -> Vec<String> {
+    rig.app
+        .world
+        .resource::<CommandEventLog>()
+        .iter()
+        .filter(|e| e.kind == CommandEventKind::Dealing && e.faction == people)
+        .filter_map(|e| e.detail.clone())
+        .collect()
+}
+
+fn has(rig: &Rig, people: FactionId, parts: &[&str]) -> bool {
+    details(rig, people)
+        .iter()
+        .any(|d| parts.iter().all(|p| d.contains(p)))
+}
+
+fn run_turns(rig: &mut Rig, n: u32) {
+    for _ in 0..n {
+        rival_works_the_source(rig);
+        run_turn(&mut rig.app);
+    }
+}
+
+#[test]
+fn a_demand_accepted_by_an_envoy_names_who_answered_and_the_place_on_every_line() {
+    let mut rig = demand_rig();
+    player_may_demand(&mut rig);
+    envoy(&mut rig, demand_errand());
+    let id = wait_for(&mut rig, DealingKind::Demand);
+    answer(
+        &mut rig,
+        RIVAL,
+        id,
+        DealingAnswer::Accept { returned: vec![] },
+    );
+    run_turns(&mut rig, BATTLE_TURNS);
+    let place = "source=tile:3,3";
+    assert!(has(&rig, RIVAL, &["status=offered", "kind=demand", place]));
+    assert!(has(
+        &rig,
+        PLAYER,
+        &[
+            "status=accepted",
+            "carrier=envoy",
+            "reported=envoy",
+            "with=9",
+            place
+        ]
+    ));
+    // The promise line, both copies: who left, the place, the other people.
+    assert!(has(&rig, RIVAL, &["status=left", "with=0", place, "by=9"]));
+    assert!(has(&rig, PLAYER, &["status=left", "with=9", place, "by=9"]));
+}
+
+#[test]
+fn a_demand_refused_or_never_answered_names_the_people_and_the_place() {
+    let mut rig = demand_rig();
+    player_may_demand(&mut rig);
+    envoy(&mut rig, demand_errand());
+    let id = wait_for(&mut rig, DealingKind::Demand);
+    answer(&mut rig, RIVAL, id, DealingAnswer::Refuse);
+    run_turns(&mut rig, BATTLE_TURNS);
+    let place = "source=tile:3,3";
+    assert!(has(&rig, RIVAL, &["status=refused", "kind=demand", place]));
+    assert!(has(
+        &rig,
+        PLAYER,
+        &["status=refused", "reported=envoy", "with=9", place]
+    ));
+
+    let mut rig = demand_rig();
+    player_may_demand(&mut rig);
+    envoy(&mut rig, demand_errand());
+    for _ in 0..BATTLE_TURNS * 2 {
+        run_turns(&mut rig, 1);
+        if has(&rig, PLAYER, &["status=expired"]) {
+            break;
+        }
+    }
+    assert!(
+        has(
+            &rig,
+            PLAYER,
+            &["status=expired", "reported=envoy", "with=9", place]
+        ),
+        "{:?}",
+        details(&rig, PLAYER)
+    );
+}
+
+#[test]
+fn a_herd_demand_names_the_herd_token_and_a_stay_offer_countered_names_its_place() {
+    let mut rig = demand_rig();
+    player_may_demand(&mut rig);
+    let id = rig
+        .app
+        .world
+        .resource::<core_sim::HerdRegistry>()
+        .herds
+        .iter()
+        .map(|herd| herd.id.clone())
+        .min()
+        .expect("the world seeds herds");
+    let rows = vec![row(hunt(&id), CREW)];
+    set_rows(&mut rig, rows.clone());
+    rig.app
+        .world
+        .get_mut::<LaborAllocation>(rig.home)
+        .unwrap()
+        .assignments = rows;
+    envoy(
+        &mut rig,
+        EnvoyErrand::StayOffer(StayTerms {
+            source: SourceRef::Herd { id: id.clone() },
+            turns: STAY_OFFER_TURNS,
+            goods: GoodsLines::default(),
+            payer: PLAYER,
+            demander: RIVAL,
+            answers_demand: false,
+        }),
+    );
+    for _ in 0..BATTLE_TURNS {
+        let rows = vec![row(hunt(&id), CREW)];
+        set_rows(&mut rig, rows);
+        run_turn(&mut rig.app);
+    }
+    let token = format!("source=herd:{id}");
+    assert!(has(
+        &rig,
+        RIVAL,
+        &["status=offered", "kind=stay_offer", &token]
+    ));
+    assert!(has(&rig, PLAYER, &["with=9", "reported=envoy", &token]));
+}
+
+const ENVOY_NOT_HOME_YET: &str = "your envoy about that is not home yet";
+
+/// Writes the answer on the envoy party, as the receiver's answer does.
+fn set_outcome(rig: &mut Rig, party: Entity, outcome: Option<core_sim::EnvoyOutcome>) {
+    let mut expedition = rig
+        .app
+        .world
+        .get_mut::<core_sim::Expedition>(party)
+        .unwrap();
+    let core_sim::ExpeditionMission::Trade {
+        terms: ShipmentTerms::Envoy { outcome: slot, .. },
+        ..
+    } = &mut expedition.mission
+    else {
+        panic!("an envoy");
+    };
+    *slot = outcome;
+}
+
+fn returning_flags(app: &mut App, viewer: FactionId) -> Vec<bool> {
+    let bytes = frame(app, viewer);
+    let envelope = fb::root_as_envelope(bytes.as_ref()).expect("a valid envelope");
+    let section = envelope
+        .payload_as_snapshot()
+        .expect("a snapshot")
+        .warnOff()
+        .expect("the warn-off section");
+    section
+        .onTheWay()
+        .map(|rows| rows.iter().map(|row| row.returning()).collect())
+        .unwrap_or_default()
+}
+
+#[test]
+fn an_envoy_walking_home_with_an_answer_is_still_a_row_until_it_reports() {
+    let mut rig = demand_rig();
+    player_may_demand(&mut rig);
+    let party = envoy(&mut rig, demand_errand());
+    // Walking out: a row, not returning.
+    assert_eq!(returning_flags(&mut rig.app, PLAYER), vec![false]);
+    // Waiting in their camp: no row (the dealing is pending instead).
+    set_phase(&mut rig, party, core_sim::ExpeditionPhase::AwaitingOrders);
+    assert!(returning_flags(&mut rig.app, PLAYER).is_empty());
+    // Answered, walking home: the row is back, with `returning`, and the resend reads true.
+    set_outcome(&mut rig, party, Some(core_sim::EnvoyOutcome::Refused));
+    set_phase(&mut rig, party, core_sim::ExpeditionPhase::Returning);
+    assert_eq!(returning_flags(&mut rig.app, PLAYER), vec![true]);
+    assert!(
+        on_the_way(&mut rig.app, RIVAL).is_empty(),
+        "the receiver never sees it"
+    );
+    let refused = demand_gate(&mut rig, &tile_source()).expect_err("the envoy is not home");
+    assert!(refused.contains(ENVOY_NOT_HOME_YET), "{refused}");
+    let refused = stay_gate(&mut rig, &tile_source()).expect_err("a stay offer waits too");
+    assert!(refused.contains(ENVOY_NOT_HOME_YET), "{refused}");
+    // The outcome is not on the wire: the row reads the same whatever the answer was.
+    set_outcome(&mut rig, party, Some(core_sim::EnvoyOutcome::Accepted));
+    assert_eq!(returning_flags(&mut rig.app, PLAYER), vec![true]);
+    // Recalled (walking home, no answer): never a row.
+    set_outcome(&mut rig, party, None);
+    assert!(returning_flags(&mut rig.app, PLAYER).is_empty());
+    demand_gate(&mut rig, &tile_source()).expect("a recalled envoy blocks nothing");
+}
+
+#[test]
+fn the_row_goes_the_turn_the_answer_is_reported() {
+    let mut rig = demand_rig();
+    player_may_demand(&mut rig);
+    let party = envoy(&mut rig, demand_errand());
+    let id = wait_for(&mut rig, DealingKind::Demand);
+    answer(&mut rig, RIVAL, id, DealingAnswer::Refuse);
+    let mut saw_returning = false;
+    let mut gone = false;
+    for _ in 0..BATTLE_TURNS {
+        let _ = party;
+        let flags = returning_flags(&mut rig.app, PLAYER);
+        if flags == vec![true] {
+            saw_returning = true;
+        } else if saw_returning && flags.is_empty() {
+            gone = true;
+            break;
+        }
+        run_turn(&mut rig.app);
+    }
+    assert!(saw_returning, "the envoy walked home with the answer");
+    assert!(gone, "the row went once the answer was reported");
+    assert!(has(&rig, PLAYER, &["status=refused", "reported=envoy"]));
 }

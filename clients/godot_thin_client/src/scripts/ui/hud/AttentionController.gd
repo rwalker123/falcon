@@ -802,21 +802,11 @@ func event_attention() -> Array:
 ##
 ## **NON-LOCATING AND CARRYING ITS BAND**: the row opens the receiving band's Dealings tab
 ## (`ATTENTION_PANEL_SUBJECT`), where the answer is given; a map jump would put the player on a hex
-## with nothing to press. `warn` and never `blocking` -- silence is a refusal, the sim's rule, and the
-## orb's job is to say what walking away costs, not to hold the turn. Capped like the awaiting rows.
-## The orb row's label: a lone demand / stay offer / peace names what it is (`<People> want you to leave`),
-## everything else keeps the generic words.
-func _dealing_attention_label(rows: Array, people: String) -> String:
-    if rows.size() == 1:
-        match String((rows[0] as Dictionary).get("kind", "")):
-            HudWarnVocab.KIND_DEMAND:
-                return HudWarnVocab.ORB_DEMAND_FORMAT % people
-            HudWarnVocab.KIND_STAY_OFFER:
-                return HudWarnVocab.ORB_STAY_FORMAT % people
-            HudWarnVocab.KIND_PEACE:
-                return HudWarnVocab.ORB_PEACE_FORMAT % people
-        return HudDealingsVocab.ATTENTION_LABEL
-    return HudDealingsVocab.ATTENTION_LABEL_MANY_FORMAT % rows.size()
+## with nothing to press. `warn` and never `blocking`. Only an item between OUR OWN bands is here: another people's ask
+## is `DealingAskController`'s, with a card of its own and a row that holds the turn. Capped like the awaiting rows.
+## The orb row's label: one waiting item reads generically, several say how many.
+func _dealing_attention_label(rows: Array) -> String:
+    return HudDealingsVocab.ATTENTION_LABEL if rows.size() == 1 else HudDealingsVocab.ATTENTION_LABEL_MANY_FORMAT % rows.size()
 
 func build_dealing_attention() -> Array:
     var per_band: Dictionary = {}
@@ -826,6 +816,9 @@ func build_dealing_attention() -> Array:
             continue
         var dealing: Dictionary = dealing_variant
         if int(dealing.get("receiver_faction", HudConst.NO_FACTION_ID)) != HudConst.PLAYER_FACTION_ID:
+            continue
+        # Another people's ask has its own card and its own rows (`DealingAskController`); what is left is our own bands'.
+        if HudAskVocab.is_ask(dealing):
             continue
         var band_id := int(dealing.get("receiver_band", HudConst.NO_BAND_ID))
         if band_id == HudConst.NO_BAND_ID:
@@ -855,7 +848,7 @@ func build_dealing_attention() -> Array:
             "kind": HudDealingsVocab.ATTENTION_KIND_DEALING,
             "owner": band_id,
             "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
-            "label": _dealing_attention_label(rows, people),
+            "label": _dealing_attention_label(rows),
             "detail": HudDealingsVocab.ATTENTION_DETAIL_FORMAT % [people, band_name],
             HudAttentionVocab.ATTENTION_PANEL_SUBJECT: band_id,
             "x": HudAttentionVocab.ATTENTION_NON_LOCATING, "y": HudAttentionVocab.ATTENTION_NON_LOCATING,

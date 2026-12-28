@@ -49,9 +49,11 @@ asked for itself because a lone chiefed band founds one with `tribe: None`) is t
 **A second message waits for the first.** `gate_demand` and `gate_stay_offer` (the SEND gates only;
 arrival runs `check_demand` and never this) refuse "your message about that is already on its way" while
 an envoy of the sender, not yet delivered (phase `Outbound`), carries a demand or a stay offer about the
-same source to the same people; a demand and a stay offer block each other. An envoy waiting in their
-camp, walking home or recalled does not count. `warn_dealings::envoys_on_the_way` is the one reading,
-behind the refusal and the wire's `onTheWay`.
+same source to the same people, or walks home (`Returning`) with an answer the sender has not heard
+(`outcome: Some`) and refuses "your envoy about that is not home yet"; a demand and a stay offer block each
+other. An envoy waiting in their camp, or recalled (returning with no outcome), does not count.
+`warn_dealings::message_on_its_way` and `envoys_on_the_way` are the one reading, behind the refusal and the
+wire's `onTheWay`; the outcome itself is never published.
 
 An envoy already walking still delivers. Answering a demand, a stay offer, a treaty or peace is open to
 every people. Treaties in force survive a people losing its last tribe. Peace, gifts, offers and
@@ -63,6 +65,20 @@ scatter opens hostility as any other does.
 **Feed lines name a herd by its species** ("the Wild Aurochs herd"; "a herd" once it is gone), never its
 id: `warn_off::HerdNames` is the one helper (`SourceRef::describe`, `EnvoyErrand::describe`, the stay
 phrase and every demand, stay and soldiers line take it). A tile reads "tile (x, y)".
+
+**Detail tokens of a dealing's feed lines** (labels, order, kinds and who is told are unchanged).
+A SENDER-side line (the ones carrying `destination=`, kinds `dealing` and `treaty`: resolved, envoy
+home, "nothing said") ends `with=<receiver faction id>`, the people that answered, before any
+`reason=`; `posted` lines are left as they were. A demand or stay-offer line, either side (`posted`,
+`offered`, resolved, envoy home, "nothing said", stay `paid` / `payment_failed`), carries
+`source=<token>`, `warn_soldiers::source_token`'s spelling (`tile:x,y` / `herd:<id>`, the raw id even
+though the label names the species), written by `WarnTerms::source_detail` (empty for peace). A
+promise line (`left`, `promise_broken`, `payment_failed`, `payment_lost`) reads `status= with=<the
+other people> source=<token> by=<the people that left, broke the promise or failed to pay>`; both
+peoples' copies carry the same `by`. A war party in any of these lines (and in `army_got_away`,
+`source_scattered`, `source_hold_ended`) is named by `warn_soldiers::unit_label`, which resolves the
+unit with the live band names the snapshot uses (`<band name> war party`); a band that is gone reads
+by its number.
 
 ## Hostility
 
@@ -128,7 +144,7 @@ decoder tells them apart).
 | `stayContracts` | the payer and the demander |
 | `foreignWorkings` | any viewer, for each source it has in sight now (the tile, or the tile a herd stands on; fog off counts as in sight) that ANOTHER people works: source, tile, people, and the band id only when that band's own row is already published to the viewer, else `0`; `oursToo` is whether the VIEWER's people works or owns that source (`works_source`: its staffed row, an owned patch or herd, a tile improvement not promised away). Never hands, rungs, progress or yields |
 | `heldSources` | the holder and the people held against: `{ holder, against, source, unit, sinceTurn }` per unit holding a source |
-| `onTheWay` | the SENDING people only: `{ from, to, kind (demand / stay_offer), source, party }` per envoy still walking with a demand or a stay offer, `party` the envoy party's band id, in party order; the receiver learns nothing before arrival; peace and treaties are not in it |
+| `onTheWay` | the SENDING people only: `{ from, to, kind (demand / stay_offer), source, party, returning }` per envoy still walking with a demand or a stay offer, `party` the envoy party's band id, `returning` true once it walks home with an answer not yet reported (the answer is not on the wire), in party order; the receiver learns nothing before arrival; peace and treaties are not in it |
 | `stayDefaultTurns` | everyone: `diplomacy.stay.default_turns`, echoed so a client never restates it |
 
 `DealingState` gained `source` (kind 0 none, 1 tile, 2 herd), `stayTurns`, `payerFaction`,

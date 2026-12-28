@@ -146,22 +146,35 @@ func _peoples_states(panel: BandCityPanel) -> void:
 	var brack := _people_row(rows, DEALINGS.BRACK_FACTION)
 	var thorn := _people_row(rows, DEALINGS.THORN_FACTION)
 	var moor := _people_row(rows, DEALINGS.MOOR_FACTION)
-	h._assert_hud("peoples: friendly Brackfolk read `They: friendly` and `We: neutral`",
-		_text(brack).contains("They: friendly") and _text(brack).contains("We: neutral"))
-	var wary := _cell(thorn, "known")
-	h._assert_hud("peoples: wary Thornfolk read `They: wary`, in amber beside what it explains",
-		wary != null and wary.text == "They: wary" and wary.get_theme_color("font_color") == HudStyle.WARN)
-	h._assert_hud("peoples: …and we think well of them (`We: friendly`)", _text(thorn).contains("We: friendly"))
-	h._assert_hud("peoples: a people nobody has reported on has NO `They:` word (never a default neutral)",
-		_cell(moor, "known") == null and not _text(moor).contains("They:"))
-	h._assert_hud("peoples: …but our own opinion of it still reads", _text(moor).contains("We: neutral"))
-	var theirs: Label = _cell(brack, "known")
+	var b_they := _face(brack, RegardFace.SIDE_THEIRS)
+	var b_we := _face(brack, RegardFace.SIDE_OURS)
+	h._assert_hud("peoples: friendly Brackfolk show a smile in their colour, and ours is a flat mouth in ours",
+		b_they != null and b_they.spec()["mood"] == HudDealingsVocab.WORD_FRIENDLY
+		and b_they.spec()["color"] == WarnOffPlaces.people_color(DEALINGS.BRACK_FACTION)
+		and b_we != null and b_we.spec()["mood"] == HudDealingsVocab.WORD_NEUTRAL
+		and b_we.spec()["color"] == WarnOffPlaces.people_color(HudConst.PLAYER_FACTION_ID))
+	var t_they := _face(thorn, RegardFace.SIDE_THEIRS)
+	h._assert_hud("peoples: wary Thornfolk wear the lidded frown, and we think well of them",
+		t_they != null and t_they.spec()["mood"] == HudDealingsVocab.WORD_WARY
+		and _face(thorn, RegardFace.SIDE_OURS).spec()["mood"] == HudDealingsVocab.WORD_FRIENDLY)
+	var m_they := _face(moor, RegardFace.SIDE_THEIRS)
+	h._assert_hud("peoples: a people nobody has reported on is an outlined `?` (not heard), never a default neutral",
+		m_they != null and m_they.spec()["mood"] == RegardFace.MOOD_UNKNOWN
+		and m_they.tooltip_text == HudDealingsVocab.THEY_UNKNOWN_TIP)
+	var m_we := _face(moor, RegardFace.SIDE_OURS)
+	h._assert_hud("peoples: …but with no `own` row our face is neutral (a total of zero) and says nothing has moved it",
+		m_we != null and m_we.spec()["mood"] == HudDealingsVocab.WORD_NEUTRAL
+		and m_we.tooltip_text.contains(HudDealingsVocab.GOODWILL_REASONS_NONE)
+		and m_we.tooltip_text.contains(HudDealingsVocab.WE_FEEL_FORMAT[HudDealingsVocab.WORD_NEUTRAL] % DEALINGS.MOOR_PEOPLE))
+	var theirs: RegardFace = b_they
 	h._assert_hud("peoples: the hover says as of which turn and WHY, in words (\"%s\")" % theirs.tooltip_text.replace("\n", " | "),
 		theirs != null and theirs.tooltip_text.contains("on turn %d" % (DEALINGS.RESOLVED - 2))
 			and theirs.tooltip_text.contains("+0.8 gifts") and theirs.tooltip_text.contains("-0.4 a broken treaty")
 			and theirs.tooltip_text.contains("+0.2 a road between us"))
 	h._assert_hud("peoples: …strongest reason first", theirs != null
 		and theirs.tooltip_text.find("gifts") < theirs.tooltip_text.find("a road between us"))
+	h._assert_hud("peoples: the labels They:, We: and the word line are gone",
+		not _text(brack).contains("They:") and not _text(brack).contains("We:") and not _text(brack).contains("word"))
 	h._assert_hud("peoples: …and no raw number stands on the row itself",
 		not _text(brack).contains("0.6") and not _text(brack).contains("0.8"))
 	h._assert_hud("peoples: a treaty in force reads its terms in words",
@@ -190,8 +203,8 @@ func _peoples_states(panel: BandCityPanel) -> void:
 			and thorn_hospitality.tooltip_text == HudDealingsVocab.HOSPITALITY_OVERRIDE_TOOLTIP
 			and moor_hospitality.tooltip_text == HudDealingsVocab.HOSPITALITY_DEFAULT_TOOLTIP)
 	for row in rows:
-		h._assert_hud("peoples: every block is three lines of copy (regard, word, treaty) and a strip (%s)" % _text(row).left(30),
-			_copy_lines(row) == 3)
+		h._assert_hud("peoples: every block is two lines of copy (the name with its faces, the treaty) and a strip (%s)" % _text(row).left(30),
+			_copy_lines(row) == 2)
 	_word_states(brack, thorn, moor)
 	h._assert_hud("peoples: the tribe's page holds the diplomacy and no ties list (that is a band's)",
 		not _text(panel).contains(HudDealingsVocab.BANDS_SECTION.to_upper())
@@ -202,41 +215,35 @@ func _peoples_states(panel: BandCityPanel) -> void:
 	_unhover()
 
 
-## A people's word: direction (own row -> THEIR word, known row -> OUR word), words, ink, hovers.
+## The faces: ring from each side's word (`known` row's word is OUR word on THEIR face, `own` row's THEIR word on OURS),
+## sides never swapped, hovers silent at `untested` and naming the right side at `doubted`.
 func _word_states(brack: Control, thorn: Control, moor: Control) -> void:
-	var b_theirs := _word_cell(brack, "own")
-	var b_ours := _word_cell(brack, "known")
-	h._assert_hud("word: Brackfolk read `Their word: trusted · Our word: untested`",
-		b_theirs != null and b_ours != null and b_theirs.text == "Their word: trusted"
-			and b_ours.text == "Our word: untested")
-	h._assert_hud("word: trusted is healthy, untested dim",
-		b_theirs != null and b_theirs.get_theme_color("font_color") == HudStyle.HEALTHY
-			and b_ours != null and b_ours.get_theme_color("font_color") == HudStyle.INK_DIM)
-	var t_theirs := _word_cell(thorn, "own")
-	var t_ours := _word_cell(thorn, "known")
-	h._assert_hud("word: Thornfolk read `Their word: doubted · Our word: trusted` (own row is THEIR word)",
-		t_theirs != null and t_ours != null and t_theirs.text == "Their word: doubted"
-			and t_ours.text == "Our word: trusted")
-	h._assert_hud("word: doubted is amber", t_theirs != null and t_theirs.get_theme_color("font_color") == HudStyle.WARN)
-	h._assert_hud("word: a people with no `known` row has no `Our word` cell, never a default",
-		_word_cell(moor, "known") == null and not _text(moor).contains("Our word"))
-	var m_theirs := _word_cell(moor, "own")
-	h._assert_hud("word: …but its own row, untested at 0, still reads `Their word: untested`",
-		m_theirs != null and m_theirs.text == "Their word: untested")
-	h._assert_hud("word: the hover names whose word it is (\"%s\")" % (b_ours.tooltip_text.replace("\n", " | ") if b_ours != null else ""),
-		b_theirs != null and b_theirs.tooltip_text.begins_with("Do they keep their promises to us? Their word is trusted.")
-			and b_ours != null and b_ours.tooltip_text.begins_with("Do we keep our promises to them?\nOur word was untested on turn %d." % (DEALINGS.RESOLVED - 2)))
-	h._assert_hud("word: a 0.02 reason is shown, to two decimals",
-		b_ours != null and b_ours.tooltip_text.contains("Because of:") and b_ours.tooltip_text.contains("+0.02 kept treaties"))
-	h._assert_hud("word: reasons are signed, strongest first (broken before unpaid)",
-		t_theirs != null and t_theirs.tooltip_text.contains("-0.30 a broken treaty")
-			and t_theirs.tooltip_text.contains("-0.03 unpaid shipments")
-			and t_theirs.tooltip_text.find("a broken treaty") < t_theirs.tooltip_text.find("unpaid shipments"))
-	h._assert_hud("word: a row with no reason says nothing has moved it",
-		m_theirs != null and m_theirs.tooltip_text.contains(HudDealingsVocab.WORD_REASONS_NONE))
-	var m_regard := _cell(moor, "own")
-	h._assert_hud("goodwill: a row with no reason says there are no strong feelings yet",
-		m_regard != null and m_regard.tooltip_text.contains(HudDealingsVocab.GOODWILL_REASONS_NONE))
+	var b_they := _face(brack, RegardFace.SIDE_THEIRS)
+	var b_we := _face(brack, RegardFace.SIDE_OURS)
+	h._assert_hud("faces: Brackfolk: their ring is none (our word is untested to them), ours is gold (their word is trusted)",
+		b_they.spec()["ring"] == RegardFace.RING_NONE and b_we.spec()["ring"] == RegardFace.RING_TRUSTED)
+	var t_they := _face(thorn, RegardFace.SIDE_THEIRS)
+	var t_we := _face(thorn, RegardFace.SIDE_OURS)
+	h._assert_hud("faces: Thornfolk: their ring is gold (they trust our word), ours is broken (we doubt theirs)",
+		t_they.spec()["ring"] == RegardFace.RING_TRUSTED and t_we.spec()["ring"] == RegardFace.RING_DOUBTED)
+	h._assert_hud("faces: the hover names the right side (\"%s\")" % t_we.tooltip_text.replace("\n", " | "),
+		t_we.tooltip_text.contains("You doubt their word.") and not t_we.tooltip_text.contains("They doubt")
+		and t_they.tooltip_text.contains("They trust your word.") and not t_they.tooltip_text.contains("You trust"))
+	h._assert_hud("faces: reasons are signed, strongest first (broken before unpaid)",
+		t_we.tooltip_text.contains("-0.30 a broken treaty") and t_we.tooltip_text.contains("-0.03 unpaid shipments")
+		and t_we.tooltip_text.find("a broken treaty") < t_we.tooltip_text.find("unpaid shipments"))
+	h._assert_hud("faces: at `untested` the hover is silent about the word",
+		not b_they.tooltip_text.contains("word") and not _face(moor, RegardFace.SIDE_OURS).tooltip_text.contains("word"))
+	h._assert_hud("faces: a 0.02 reason on an untested word is not shown", not b_they.tooltip_text.contains("kept treaties"))
+	var sizes := {}
+	for row in [brack, thorn, moor]:
+		var they := _face(row, RegardFace.SIDE_THEIRS)
+		var we := _face(row, RegardFace.SIDE_OURS)
+		sizes[snappedf(they.get_global_rect().end.x, 0.5)] = true
+		sizes[snappedf(we.get_global_rect().end.x, 0.5)] = true
+		h._assert_hud("faces: theirs then ours, one size", they.get_global_rect().position.x < we.get_global_rect().position.x
+			and they.custom_minimum_size == RegardFace.box_size() and we.custom_minimum_size == RegardFace.box_size())
+	h._assert_hud("faces: aligned down the list whatever the rings (%d right edges)" % sizes.size(), sizes.size() == 2)
 
 # ---- (b) END TREATY, THE BORDER TOGGLE, AND THEIR CONFIRMS ----------------------------------------
 
@@ -795,18 +802,11 @@ func _label_with(root: Node, needle: String) -> Label:
 func _form() -> Control:
 	return _fx._form()
 
-## The regard cell of one row (`known` = They, `own` = We), or `null`.
-func _cell(row: Control, which: String) -> Label:
+## The regard face of one row (`known` = theirs, `own` = ours), or `null`.
+func _face(row: Control, which: String) -> RegardFace:
 	for node in _fx._find_meta_all(row, HudDealingsVocab.PEOPLE_GOODWILL_META):
-		if String(node.get_meta(HudDealingsVocab.PEOPLE_GOODWILL_META)) == which:
-			return node as Label
-	return null
-
-## The word cell of one row (`known` = Our word, `own` = Their word), or `null`.
-func _word_cell(row: Control, which: String) -> Label:
-	for node in _fx._find_meta_all(row, HudDealingsVocab.PEOPLE_WORD_META):
-		if String(node.get_meta(HudDealingsVocab.PEOPLE_WORD_META)) == which:
-			return node as Label
+		if node is RegardFace and String(node.get_meta(HudDealingsVocab.PEOPLE_GOODWILL_META)) == which:
+			return node as RegardFace
 	return null
 
 ## One action link of a people's strip, by its action id.

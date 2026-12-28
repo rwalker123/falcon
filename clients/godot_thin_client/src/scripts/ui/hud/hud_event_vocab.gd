@@ -644,12 +644,26 @@ const DEALING_NOTABLE_STATUS_TOKENS: Array[String] = [
 	"status=failed",
 ]
 
+## The stay-offer and promise lines that matter as much: a payment made or lost, a promise broken (#844). The one
+## `left` that does is the other people's, and `HudReplyVocab.parse` reads that.
+const PROMISE_NOTABLE_STATUS_TOKENS: Array[String] = [
+	"status=promise_broken", "status=paid", "status=payment_failed", "status=payment_lost",
+]
+
 ## Is this line one of those moments? A treaty line is Notable only when it is `status=offered` to us (a
 ## treaty ending is `is_treaty_end`'s). It is decided here rather than in `DETAIL_STATUS_STYLE` because
 ## that table's glyph is the rung's WARNING mark (`▾` on Notable, "less than you had") and an answer is
 ## not a loss: the row takes the Notable rung's own `✦` and ink.
 static func is_notable_dealing_line(kind: String, detail: String) -> bool:
 	var tokens := detail.split(" ", false)
+	if kind == KIND_TREATY or kind == KIND_DEALING:
+		# An answer to what WE asked, told to the sender (`HudReplyVocab`), and the promises kept or broken (#844).
+		if not HudReplyVocab.parse({"kind": kind, "faction": HudConst.PLAYER_FACTION_ID, "detail": detail},
+				HudConst.PLAYER_FACTION_ID).is_empty():
+			return true
+		for promise_token in PROMISE_NOTABLE_STATUS_TOKENS:
+			if tokens.has(promise_token):
+				return true
 	if kind == KIND_TREATY:
 		return tokens.has(OFFERED_STATUS_TOKEN)
 	if kind != KIND_DEALING:

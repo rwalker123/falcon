@@ -1009,7 +1009,7 @@ mod tests {
         assert!(silent(out), "one demand at a time");
         // An envoy of ours still walking with a message about the source: no second one; another
         // people's, or another source's, row does not stand in the way.
-        let walking = |from: u32, to: u32, source: WarnSourceState| {
+        let walking_as = |from: u32, to: u32, source: WarnSourceState, returning: bool| {
             let mut view = frame(0.5);
             view.snapshot.warn_off.on_the_way = vec![WarnOnTheWayState {
                 from,
@@ -1017,13 +1017,24 @@ mod tests {
                 kind: "demand".to_owned(),
                 source,
                 party: 9,
+                returning,
             }];
             view
         };
+        let walking =
+            |from: u32, to: u32, source: WarnSourceState| walking_as(from, to, source, false);
         assert!(silent(walking(
             FACTION,
             RIVAL,
             tile_source(SOURCE_TILE.0, SOURCE_TILE.1)
+        )));
+        // Walking home with their answer is still on its way: the envoy has not reported yet. The
+        // scatter step never reads the rows, so a refusal in the same frame is not held back.
+        assert!(silent(walking_as(
+            FACTION,
+            RIVAL,
+            tile_source(SOURCE_TILE.0, SOURCE_TILE.1),
+            true
         )));
         assert!(!silent(walking(FACTION, RIVAL, tile_source(9, 9))));
         assert!(!silent(walking(

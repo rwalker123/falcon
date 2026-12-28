@@ -1492,6 +1492,11 @@ fn an_envoy_posts_on_arrival_and_its_people_learn_the_answer_only_when_it_walks_
     let told = treaty_events(&scene.app, SENDER_PEOPLE, "accepted");
     assert_eq!(told.len(), 1, "told once, at the fold-back: {told:?}");
     assert!(told[0].contains("reported=envoy"), "{told:?}");
+    // The proposer's line says who answered.
+    assert!(
+        told[0].contains(&format!("with={}", RECEIVER_PEOPLE.0)),
+        "{told:?}"
+    );
 }
 
 /// **An envoy-carried counter rides home with the envoy** and is posted at the fold-back, addressed

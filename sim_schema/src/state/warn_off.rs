@@ -111,6 +111,8 @@ pub struct WarnOnTheWayState {
     pub source: WarnSourceState,
     /// The envoy party's band id.
     pub party: u64,
+    /// The envoy has delivered and walks home with an answer the sender has not heard.
+    pub returning: bool,
 }
 
 /// **The warn-off section**, restated whole when any list moves.

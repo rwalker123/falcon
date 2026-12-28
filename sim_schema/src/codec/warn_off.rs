@@ -168,6 +168,7 @@ fn create_state<'a>(
                     kind: Some(kind),
                     source: Some(source),
                     party: row.party,
+                    returning: row.returning,
                 },
             )
         })
@@ -264,6 +265,7 @@ fn decode_state(section: fb::WarnOffSection<'_>) -> WarnOffState {
             kind: text(row.kind()),
             source: decode_source(row.source()),
             party: row.party(),
+            returning: row.returning(),
         }),
     }
 }

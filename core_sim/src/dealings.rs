@@ -961,8 +961,8 @@ pub fn push_resolution_events(
                 ends.sender_faction,
                 label,
                 Some(format!(
-                    "status={status} dealing={} kind={noun} destination={}{reason}",
-                    id.0, ends.receiver_band.0
+                    "status={status} dealing={} kind={noun} destination={} with={}{reason}",
+                    id.0, ends.receiver_band.0, ends.receiver_faction.0
                 )),
             )
             .with_band(ends.sender_band),
@@ -1582,8 +1582,8 @@ pub fn push_exchange_events(
             ends.sender_faction,
             sender_line,
             Some(format!(
-                "status={status} dealing={} kind=exchange destination={}{reason}",
-                dealing.0, ends.receiver_band.0
+                "status={status} dealing={} kind=exchange destination={} with={}{reason}",
+                dealing.0, ends.receiver_band.0, ends.receiver_faction.0
             )),
         )
         .with_band(ends.sender_band),
@@ -2832,8 +2832,8 @@ pub fn push_treaty_resolution_events(
                 ends.sender_faction,
                 sender_line,
                 Some(format!(
-                    "status={status} dealing={} kind={kind} destination={}",
-                    id.0, ends.receiver_band.0
+                    "status={status} dealing={} kind={kind} destination={} with={}",
+                    id.0, ends.receiver_band.0, ends.receiver_faction.0
                 )),
             )
             .with_band(ends.sender_band),
@@ -2935,8 +2935,8 @@ pub fn report_envoy_home(
             ends.sender_faction,
             line,
             Some(format!(
-                "status={status} kind={kind} carrier=envoy destination={} reported=envoy",
-                ends.receiver_band.0
+                "status={status} kind={kind} carrier=envoy destination={} reported=envoy with={}",
+                ends.receiver_band.0, ends.receiver_faction.0
             )),
         )
         .with_band(ends.sender_band),

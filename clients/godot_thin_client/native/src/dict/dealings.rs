@@ -279,7 +279,7 @@ pub(crate) fn warn_source_to_dict(source: Option<fb::WarnSourceState<'_>>) -> Va
 /// The warn-off section (docs/plan_warn_off.md, #844): `{hostilities: [{other_faction, since_turn,
 /// last_attack_turn, started_by, war_leader}], refused_demands: [{demander, refuser, source, turn}],
 /// leave_promises: [{promiser, to, source, turn}], stay_contracts: [{id, payer, demander, source, goods,
-/// turns, state, ends_turn}], foreign_workings: [{source, x, y, faction, band, ours_too}], on_the_way: [{from, to, kind, source, party}], held_sources: [{holder,
+/// turns, state, ends_turn}], foreign_workings: [{source, x, y, faction, band, ours_too}], on_the_way: [{from, to, kind, source, party, returning}], held_sources: [{holder,
 /// against, source, unit, since_turn}], stay_default_turns}`. `band` is `0` when the working band's own row
 /// is not published to the viewer. Never hands, rungs, progress or yields.
 pub(crate) fn warn_off_to_dict(section: fb::WarnOffSection<'_>) -> VarDictionary {
@@ -369,6 +369,8 @@ pub(crate) fn warn_off_to_dict(section: fb::WarnOffSection<'_>) -> VarDictionary
             let _ = d.insert("kind", row.kind().unwrap_or_default());
             let _ = d.insert("source", &warn_source_to_dict(row.source()));
             let _ = d.insert("party", row.party() as i64);
+            // True once the envoy walks home with an answer the sender has not heard.
+            let _ = d.insert("returning", row.returning());
             on_the_way.push(&d.to_variant());
         }
     }

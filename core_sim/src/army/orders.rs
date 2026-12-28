@@ -72,25 +72,7 @@ pub(super) fn own_unit(
 }
 
 fn describe(world: &World, id: UnitId) -> String {
-    let oob = world.resource::<OrderOfBattle>();
-    let army = world
-        .get_resource::<crate::army_config::ArmyConfigHandle>()
-        .map(|handle| handle.get())
-        .unwrap_or_default();
-    let bands = world
-        .iter_entities()
-        .filter_map(|entity| {
-            let band = world.get::<BandId>(entity.id())?;
-            let name = world.get::<crate::components::BandName>(entity.id())?;
-            Some((*band, name.0.clone()))
-        })
-        .collect();
-    let names = super::ArmyNames::new(
-        &army,
-        world.get_resource::<crate::faction_names::FactionNames>(),
-        bands,
-    );
-    oob.unit_name(id, &names)
+    crate::warn_soldiers::unit_label(world, id)
 }
 
 pub(super) fn applied(world: &World, id: UnitId, verb: &str) -> UnitApplied {

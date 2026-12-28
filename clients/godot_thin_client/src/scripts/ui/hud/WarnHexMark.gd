@@ -7,6 +7,8 @@ extends Control
 
 ## The mark's box, and how far its corners sit inside it.
 const MARK_SIZE := Vector2(16.0, 18.0)
+## The one size every mark wears on a card (Shared sites, the ask card, the answers), big enough to read beside 14 px text.
+const CARD_MARK_SIZE := Vector2(20.0, 23.0)
 const EDGE_WIDTH := 1.4
 const THICK_EDGE_WIDTH := 2.4
 const INSET := 1.5
@@ -21,28 +23,45 @@ const DASH_GAPS := 2.0
 var _fill := Color(0.0, 0.0, 0.0, 0.0)
 var _edge := Color.WHITE
 var _edge_kind := WarnOffPlaces.EDGE_PEOPLE
+var _state := ""
+var _fill_kind := WarnOffPlaces.FILL_NONE
 
 
 ## A mark in `state`'s look for the people `them` (the player is `us`).
-static func for_state(state: String, us: int, them: int) -> WarnHexMark:
+static func for_state(state: String, us: int, them: int, box: Vector2 = MARK_SIZE) -> WarnHexMark:
 	var mark := WarnHexMark.new()
+	mark._state = state
+	mark._fill_kind = String(WarnOffPlaces.look_of(state)["fill"])
 	mark._fill = WarnOffPlaces.fill_color(state, us, them)
 	mark._edge = WarnOffPlaces.edge_color(state, us, them)
 	mark._edge_kind = String(WarnOffPlaces.look_of(state)["edge"])
-	mark.custom_minimum_size = MARK_SIZE
+	mark.custom_minimum_size = box
 	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return mark
 
 
 ## A bare outline in a people's colour.
-static func outline_of(people: int) -> WarnHexMark:
+static func outline_of(people: int, box: Vector2 = MARK_SIZE) -> WarnHexMark:
 	var mark := WarnHexMark.new()
 	mark._edge = WarnOffPlaces.people_color(people)
-	mark.custom_minimum_size = MARK_SIZE
+	mark.custom_minimum_size = box
 	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return mark
+
+
+## The place state this mark stands for, `""` on a bare people's outline.
+func state() -> String:
+	return _state
+
+
+func fill_kind() -> String:
+	return _fill_kind
+
+
+func edge_kind() -> String:
+	return _edge_kind
 
 
 func edge_color() -> Color:

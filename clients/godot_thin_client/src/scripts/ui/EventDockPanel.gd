@@ -1445,7 +1445,7 @@ func _make_event_row(event: Dictionary, pinned: bool) -> Control:
 	if link_band != HudConst.NO_BAND_ID:
 		line.add_child(_make_work_tab_link(link_band))
 	var place_token := _detail_token(String(event["detail"]), HudWarnVocab.DETAIL_SOURCE_KEY)
-	if HudWarnVocab.KINDS.has(String(event.get("kind", ""))) and not HudWarnVocab.source_from_token(place_token).is_empty():
+	if (HudWarnVocab.KINDS.has(String(event.get("kind", ""))) or String(event.get("kind", "")) == HudEventVocab.KIND_DEALING) and not HudWarnVocab.source_from_token(place_token).is_empty():
 		line.add_child(_make_place_link(place_token))
 	if _offers_attack(event):
 		line.add_child(_make_attack_link(event))

@@ -347,6 +347,7 @@ func render() -> void:
 	var payload := {
 		WarnPlacesPanel.P_PEOPLE: _people,
 		WarnPlacesPanel.P_NAME: FactionMark.faction_name(_people),
+		WarnPlacesPanel.P_REGARD: RegardFace.specs(_band_labor, _people),
 		WarnPlacesPanel.P_INDEX: maxi(peoples.find(_people), 0),
 		WarnPlacesPanel.P_TOTAL: peoples.size(),
 		WarnPlacesPanel.P_SITES: sites.size(),
@@ -411,8 +412,12 @@ func _fill_place(payload: Dictionary, place: Dictionary, places: Array, ctx: Dic
 		WarnOffPlaces.STATE_WAITING:
 			if on_the_way:
 				_sheet = ""
-				var action := _act(ACT_ON_THE_WAY, HudWarnVocab.ACTION_ON_THE_WAY, "ghost", HudWarnVocab.TIP_ON_THE_WAY)
+				var home := bool((place["on_the_way"] as Dictionary)["returning"])
+				var action := _act(ACT_ON_THE_WAY, HudWarnVocab.ACTION_COMING_HOME if home else HudWarnVocab.ACTION_ON_THE_WAY,
+					"ghost", HudWarnVocab.TIP_COMING_HOME if home else HudWarnVocab.TIP_ON_THE_WAY)
 				action["disabled"] = true
+				action["mark_state"] = WarnOffPlaces.STATE_WAITING
+				action["mark_people"] = _people
 				actions.append(action)
 		WarnOffPlaces.STATE_PAYING:
 			if int((place.get("contract", {}) as Dictionary).get("payer", -1)) != int(ctx["us"]):
@@ -491,15 +496,7 @@ func _their_band_name(place: Dictionary) -> String:
 
 ## "3 hexes west of Duskmere": the line under the place, or "Out of sight" when its hex is unknown.
 func nearest_words(place: Dictionary) -> String:
-	var near: Dictionary = place.get("near", {})
-	if int(place["x"]) < 0 or near.is_empty():
-		return HudWarnVocab.NEAREST_OUT_OF_SIGHT
-	var distance := int(near["distance"])
-	if distance == 0:
-		return HudWarnVocab.NEAREST_HERE_FORMAT % String(near["name"])
-	if distance == 1:
-		return HudWarnVocab.NEAREST_ONE_FORMAT % [String(near["bearing"]), String(near["name"])]
-	return HudWarnVocab.NEAREST_FORMAT % [distance, String(near["bearing"]), String(near["name"])]
+	return WarnPlaceHeader.nearest_words(place)
 
 
 ## The bordered "what stands" line: `{text, second, mark}`.
@@ -537,7 +534,7 @@ func _stands(place: Dictionary) -> Dictionary:
 		_:
 			text = HudWarnVocab.STANDS_REFUSED
 			second = ""
-	return {"text": text, "second": second}
+	return {"text": text, "second": second, "state": String(place["state"])}
 
 
 # ---- the map's view --------------------------------------------------------------------------------------------------------

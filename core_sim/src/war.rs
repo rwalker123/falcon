@@ -565,7 +565,7 @@ fn resume_march(world: &mut World, party: &Party) -> Option<(MarchTarget, UVec2)
 
 /// **A chase whose target is gone ends, and its people are told**: the unit takes its camp back
 /// ([`resume_march`]) or goes home, exactly as it always did, and a chase of an army files one
-/// [`CommandEventKind::ArmyGotAway`] line to the chaser's people first. Returns the camp target and
+/// `army_got_away` line to the chaser's people first. Returns the camp target and
 /// its tile when the unit resumed one; `None` when it is turned home. Both callers - the same-turn
 /// [`tell_chases_lost`] and [`step_party`] - end a chase here, so it is told once and never ends in
 /// silence.
@@ -1407,20 +1407,7 @@ fn file_at_gates(world: &mut World, party: &Party, tick: u64) {
     let Some((band_id, camp_faction, camp_name)) = camp else {
         return;
     };
-    let army_cfg = world
-        .get_resource::<crate::army_config::ArmyConfigHandle>()
-        .map(|handle| handle.get())
-        .unwrap_or_default();
-    let unit_name = {
-        let names = crate::army::ArmyNames::new(
-            &army_cfg,
-            world.get_resource::<crate::faction_names::FactionNames>(),
-            Default::default(),
-        );
-        world
-            .resource::<OrderOfBattle>()
-            .unit_name(party.unit, &names)
-    };
+    let unit_name = crate::warn_soldiers::unit_label(world, party.unit);
     let turns = world
         .resource::<CombatConfigHandle>()
         .get()

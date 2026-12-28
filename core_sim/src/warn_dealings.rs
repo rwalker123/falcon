@@ -84,6 +84,11 @@ pub struct StayTerms {
     pub answers_demand: bool,
 }
 
+/// ` source=<token>`, the detail token that says which place a line is about.
+fn source_detail(source: &SourceRef) -> String {
+    format!(" source={}", crate::warn_soldiers::source_token(source))
+}
+
 /// What a warn-off dealing asks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum WarnTerms {
@@ -163,6 +168,15 @@ fn goods_phrase(goods: &GoodsLines) -> String {
 }
 
 impl WarnTerms {
+    /// ` source=<token>` for a feed line's detail (`warn_soldiers::source_token`), empty for peace.
+    fn source_detail(&self) -> String {
+        match self {
+            WarnTerms::Demand { source } => source_detail(source),
+            WarnTerms::StayOffer(terms) => source_detail(&terms.source),
+            WarnTerms::Peace => String::new(),
+        }
+    }
+
     /// The noun a feed line uses for this dealing.
     fn noun(&self, names: &HerdNames) -> String {
         match self {
@@ -242,10 +256,11 @@ pub fn push_warn_posted_events(
                     band_label(ends.receiver_band)
                 ),
                 Some(format!(
-                    "status=posted dealing={} kind={kind} carrier={} destination={}",
+                    "status=posted dealing={} kind={kind} carrier={} destination={}{}",
                     id.0,
                     proposal.carrier.as_str(),
-                    ends.receiver_band.0
+                    ends.receiver_band.0,
+                    proposal.terms.source_detail()
                 )),
             )
             .with_band(ends.sender_band),
@@ -262,12 +277,13 @@ pub fn push_warn_posted_events(
                 proposal.terms.noun_with_article(names)
             ),
             Some(format!(
-                "status=offered dealing={} kind={kind} carrier={} from={} sender={} band={}",
+                "status=offered dealing={} kind={kind} carrier={} from={} sender={} band={}{}",
                 id.0,
                 proposal.carrier.as_str(),
                 ends.sender_faction.0,
                 ends.sender_band.0,
-                ends.receiver_band.0
+                ends.receiver_band.0,
+                proposal.terms.source_detail()
             )),
         )
         .with_band(ends.receiver_band),
@@ -355,8 +371,11 @@ pub fn push_warn_events(
                 ends.sender_faction,
                 sender_line,
                 Some(format!(
-                    "status={status} dealing={} kind={kind} destination={}",
-                    id.0, ends.receiver_band.0
+                    "status={status} dealing={} kind={kind} destination={} with={}{}",
+                    id.0,
+                    ends.receiver_band.0,
+                    ends.receiver_faction.0,
+                    terms.source_detail()
                 )),
             )
             .with_band(ends.sender_band),
@@ -369,8 +388,12 @@ pub fn push_warn_events(
             ends.receiver_faction,
             receiver_line,
             Some(format!(
-                "status={status} dealing={} kind={kind} from={} sender={} band={}",
-                id.0, ends.sender_faction.0, ends.sender_band.0, ends.receiver_band.0
+                "status={status} dealing={} kind={kind} from={} sender={} band={}{}",
+                id.0,
+                ends.sender_faction.0,
+                ends.sender_band.0,
+                ends.receiver_band.0,
+                terms.source_detail()
             )),
         )
         .with_band(ends.receiver_band),
@@ -432,13 +455,14 @@ pub fn push_stay_events(
                 told,
                 line,
                 Some(format!(
-                    "status={status} kind={} with={}",
+                    "status={status} kind={} with={}{}",
                     DealingKind::StayOffer.as_str(),
                     if told == contract.payer {
                         contract.demander.0
                     } else {
                         contract.payer.0
-                    }
+                    },
+                    source_detail(&contract.source)
                 )),
             )
             .with_band(band),
@@ -446,11 +470,16 @@ pub fn push_stay_events(
     }
 }
 
+/// A promise-book line: `with` is the other people, `by` the people that left, broke its promise or
+/// failed to pay (both peoples' copies carry the same one), `source` the place.
+#[allow(clippy::too_many_arguments)] // both ends, who did it, the place, the words
 fn push_promise_line(
     log: &mut CommandEventLog,
     tick: u64,
     told: FactionId,
     other: FactionId,
+    by: FactionId,
+    source: &SourceRef,
     label: String,
     status: &str,
 ) {
@@ -459,7 +488,12 @@ fn push_promise_line(
         CommandEventKind::Dealing,
         told,
         label,
-        Some(format!("status={status} with={}", other.0)),
+        Some(format!(
+            "status={status} with={}{} by={}",
+            other.0,
+            source_detail(source),
+            by.0
+        )),
     ));
 }
 
@@ -567,20 +601,25 @@ pub struct EnvoyOnTheWay {
     pub source: SourceRef,
     /// The envoy party's band id.
     pub party: BandId,
+    /// The envoy has delivered and is walking home with the answer: the sender has not heard it yet.
+    pub returning: bool,
 }
 
 impl EnvoyOnTheWay {
-    /// This party as a message on its way: an envoy of `from` still walking out (not delivered,
-    /// waiting in the camp, walking home or recalled) with a demand or a stay offer.
+    /// This party as a message on its way: an envoy of `from` with a demand or a stay offer that is
+    /// still walking out (`Outbound`), or walking home (`Returning`) with an answer not yet reported
+    /// (`outcome: Some`). Waiting in the camp, recalled (returning with no outcome) and delivered
+    /// envoys are not rows. The outcome itself is never read out of here.
     pub fn of(from: FactionId, party: BandId, expedition: &Expedition) -> Option<Self> {
-        if expedition.phase != ExpeditionPhase::Outbound {
-            return None;
-        }
+        let returning = match expedition.phase {
+            ExpeditionPhase::Outbound => false,
+            ExpeditionPhase::Returning => true,
+            _ => return None,
+        };
         let ExpeditionMission::Trade {
             terms:
                 crate::components::ShipmentTerms::Envoy {
-                    errand,
-                    outcome: None,
+                    errand, outcome, ..
                 },
             destination_faction,
             ..
@@ -588,6 +627,9 @@ impl EnvoyOnTheWay {
         else {
             return None;
         };
+        if outcome.is_some() != returning {
+            return None;
+        }
         let (kind, source) = match errand {
             EnvoyErrand::Demand { source } => (DealingKind::Demand, source.clone()),
             EnvoyErrand::StayOffer(terms) => (DealingKind::StayOffer, terms.source.clone()),
@@ -599,6 +641,7 @@ impl EnvoyOnTheWay {
             kind,
             source,
             party,
+            returning,
         })
     }
 }
@@ -618,14 +661,17 @@ pub fn envoys_on_the_way<'a>(
 /// The refusal a second message about one source to one people reads while the first still walks.
 pub const MESSAGE_ALREADY_ON_ITS_WAY: &str = "your message about that is already on its way";
 
-/// **Is a message of `from` about `source` to `to` still walking?** A demand and a stay offer
-/// block each other.
+/// The refusal while the envoy that carried the first message is walking home with the answer.
+pub const ENVOY_NOT_HOME_YET: &str = "your envoy about that is not home yet";
+
+/// **Is a message of `from` about `source` to `to` still walking, out or home?** A demand and a
+/// stay offer block each other. `Some(refusal)` reads true for each case.
 pub fn message_on_its_way(
     world: &mut World,
     from: FactionId,
     to: FactionId,
     source: &SourceRef,
-) -> bool {
+) -> Option<&'static str> {
     let mut query = world.query::<(&BandId, &Expedition, &PopulationCohort)>();
     envoys_on_the_way(
         query
@@ -633,7 +679,14 @@ pub fn message_on_its_way(
             .map(|(band, expedition, cohort)| (cohort.faction, *band, expedition)),
     )
     .iter()
-    .any(|row| row.from == from && row.to == to && row.source == *source)
+    .find(|row| row.from == from && row.to == to && row.source == *source)
+    .map(|row| {
+        if row.returning {
+            ENVOY_NOT_HOME_YET
+        } else {
+            MESSAGE_ALREADY_ON_ITS_WAY
+        }
+    })
 }
 
 /// The shipment gate of a demand: the destination, then every gate of [`check_demand`].
@@ -647,8 +700,8 @@ pub fn gate_demand(
 ) -> Result<ShipmentGate, String> {
     let gate = check_destination(world, faction, home, destination_band, verb)?;
     check_demand(world, faction, gate.destination_faction, source, verb)?;
-    if message_on_its_way(world, faction, gate.destination_faction, source) {
-        return Err(format!("{verb}: {MESSAGE_ALREADY_ON_ITS_WAY}."));
+    if let Some(refusal) = message_on_its_way(world, faction, gate.destination_faction, source) {
+        return Err(format!("{verb}: {refusal}."));
     }
     Ok(gate)
 }
@@ -677,8 +730,8 @@ pub fn gate_stay_offer(
     if !works_source(world, faction, source) {
         return Err(format!("{verb}: {NOT_WORKED_BY_YOU}."));
     }
-    if message_on_its_way(world, faction, gate.destination_faction, source) {
-        return Err(format!("{verb}: {MESSAGE_ALREADY_ON_ITS_WAY}."));
+    if let Some(refusal) = message_on_its_way(world, faction, gate.destination_faction, source) {
+        return Err(format!("{verb}: {refusal}."));
     }
     held_by_band(world, home, &goods, verb)?;
     let terms = StayTerms {
@@ -1034,9 +1087,12 @@ pub fn post_arrived_envoys(world: &mut World) {
                     arrived.faction,
                     format!("Your envoy returns with nothing said: {reason}"),
                     Some(format!(
-                        "status=withdrawn kind={} carrier=envoy destination={} reported=envoy",
+                        "status=withdrawn kind={} carrier=envoy destination={} reported=envoy \
+                         with={}{}",
                         terms.kind().as_str(),
-                        arrived.destination_band.0
+                        arrived.destination_band.0,
+                        arrived.destination_faction.0,
+                        terms.source_detail()
                     )),
                 )
                 .with_band(sender_band),
@@ -1117,9 +1173,11 @@ pub fn report_warn_envoy_home(
             ends.sender_faction,
             line,
             Some(format!(
-                "status={status} kind={} carrier=envoy destination={} reported=envoy",
+                "status={status} kind={} carrier=envoy destination={} reported=envoy with={}{}",
                 terms.kind().as_str(),
-                ends.receiver_band.0
+                ends.receiver_band.0,
+                ends.receiver_faction.0,
+                terms.source_detail()
             )),
         )
         .with_band(ends.sender_band),
@@ -1661,7 +1719,16 @@ pub fn fail_stay_payment(world: &mut World, launch: &StayLaunch) {
             ),
         ),
     ] {
-        push_promise_line(&mut log, tick, told, other, label, "payment_failed");
+        push_promise_line(
+            &mut log,
+            tick,
+            told,
+            other,
+            launch.payer,
+            &launch.source,
+            label,
+            "payment_failed",
+        );
     }
 }
 
@@ -1669,13 +1736,17 @@ pub fn fail_stay_payment(world: &mut World, launch: &StayLaunch) {
 /// payer's word drops as an unpaid trade does. Returns how many contracts were voided.
 pub fn void_lost_payments(world: &mut World) -> usize {
     let tick = world.resource::<SimulationTick>().0;
-    let waiting: Vec<(u64, FactionId, FactionId, BandId)> = world
+    let waiting: Vec<(u64, FactionId, FactionId, BandId, SourceRef)> = world
         .resource::<StayContracts>()
         .iter()
         .filter_map(|(id, contract)| match contract.state {
-            StayState::AwaitingPayment { party } => {
-                Some((id, contract.payer, contract.demander, party))
-            }
+            StayState::AwaitingPayment { party } => Some((
+                id,
+                contract.payer,
+                contract.demander,
+                party,
+                contract.source.clone(),
+            )),
             StayState::Running { .. } => None,
         })
         .collect();
@@ -1686,7 +1757,7 @@ pub fn void_lost_payments(world: &mut World) -> usize {
         .map(|(band, _)| *band)
         .collect();
     let mut voided = 0;
-    for (id, payer, demander, party) in waiting {
+    for (id, payer, demander, party, source) in waiting {
         if walking.contains(&party) {
             continue;
         }
@@ -1708,7 +1779,16 @@ pub fn void_lost_payments(world: &mut World) -> usize {
                 ),
             ),
         ] {
-            push_promise_line(&mut log, tick, told, other, label, "payment_lost");
+            push_promise_line(
+                &mut log,
+                tick,
+                told,
+                other,
+                payer,
+                &source,
+                label,
+                "payment_lost",
+            );
         }
         voided += 1;
     }
@@ -1895,6 +1975,8 @@ pub fn apply_leave(
         tick,
         leaver,
         demander,
+        leaver,
+        source,
         format!(
             "You left {} at the demand of Faction {}",
             source.describe(&names),
@@ -1907,6 +1989,8 @@ pub fn apply_leave(
         tick,
         demander,
         leaver,
+        leaver,
+        source,
         format!(
             "Faction {} left {} at your demand",
             leaver.0,
@@ -2002,6 +2086,8 @@ pub fn break_promise_if_any(world: &mut World, faction: FactionId, source: &Sour
             tick,
             faction,
             *to,
+            faction,
+            source,
             format!(
                 "You broke your promise to leave {} for Faction {}",
                 source.describe(&names),
@@ -2014,6 +2100,8 @@ pub fn break_promise_if_any(world: &mut World, faction: FactionId, source: &Sour
             tick,
             *to,
             faction,
+            faction,
+            source,
             format!(
                 "Faction {} broke its promise to leave {}",
                 faction.0,

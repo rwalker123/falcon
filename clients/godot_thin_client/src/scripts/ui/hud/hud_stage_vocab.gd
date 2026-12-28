@@ -20,6 +20,11 @@ const BATTLE_SURFACE_FORMAT := "battle:%d"
 ## own stage question, `aftermath:<id>`.
 const ID_AFTERMATH := "aftermath"
 const AFTERMATH_SURFACE_FORMAT := "aftermath:%d"
+## An ask from another people (#844): `ask` names the KIND, and each dealing addressed to us is its own stage question,
+## `ask:<dealing id>`. `replies` is the one panel of answers to what we asked, one per turn.
+const ID_ASK := "ask"
+const ASK_SURFACE_FORMAT := "ask:%d"
+const ID_REPLIES := "replies"
 const ID_OPENING := "opening"
 const ID_FORK := "fork"
 const ID_CAMP_WARNING := "camp_warning"
@@ -63,6 +68,7 @@ const TITLE_BATTLE_FIELD := "Battle in the open"
 ## An outcome's tab and orb row name the camp it was done to.
 const TITLE_AFTERMATH_FORMAT := "After the battle at %s"
 const TITLE_ESCAPE_FORMAT := "%s got away"
+const TITLE_REPLIES := "Answers"
 const TITLE_OPENING := "The opening"
 const TITLE_FORK := "A question at the fire"
 const TITLE_CAMP_WARNING := "An army approaches"
@@ -80,3 +86,10 @@ static func battle_surface(battle_id: int) -> String:
 
 static func aftermath_surface(id: int) -> String:
 	return AFTERMATH_SURFACE_FORMAT % id
+
+
+static func ask_surface(dealing_id: int) -> String:
+	return ASK_SURFACE_FORMAT % dealing_id
+
+static func is_ask_surface(surface_id: String) -> bool:
+	return surface_id.begins_with(ID_ASK + ":")

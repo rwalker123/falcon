@@ -35,6 +35,8 @@ signal focus_requested(x: int, y: int, kind: String, subject: int)
 signal dealings_focus_requested(band_id: int)
 ## A gates row's `Open ▸`: that camp's gates card is wanted (relayed by `HudLayer` to the camp story).
 signal gates_focus_requested(band_id: int)
+## The `Open ▸` of an incoming ask's row: bring that dealing's card to the stage (`DealingAskController.bring_forward`).
+signal ask_focus_requested(dealing_id: int)
 ## An answered CAMP row's `Change ▸` (`surface_id`, `subject`): relayed to `HudLayer`, which hands it to the camp story.
 signal answer_change_requested(surface_id: String, subject: int)
 ## An answered CAMP row's "Call for help →" (`surface_id`, `subject`): relayed to `HudLayer`, which hands it to the camp story.
@@ -184,6 +186,14 @@ var _supply_attention: Array = []
 func set_gates_attention(rows: Array) -> void:
 	_gates_attention = rows
 	_push_attention()
+
+## The incoming asks' rows (`DealingAskController.attention_rows`): one per ask, `blocking` on its last turn, so End Turn
+## waits on them whether the card is on the stage, waiting or put aside.
+func set_ask_attention(rows: Array) -> void:
+	_ask_attention = rows
+	_push_attention()
+
+var _ask_attention: Array = []
 
 ## The camp story's answered rows (the same `{label, detail, kind, panel_subject}` shape the fork's are).
 func set_camp_answered(rows: Array) -> void:
@@ -364,6 +374,7 @@ func _push_attention() -> void:
 	attention.append_array(_knowledge_attention)
 	attention.append_array(_loadout_attention)
 	attention.append_array(_dealing_attention)
+	attention.append_array(_ask_attention)
 	attention.append_array(_supply_attention)
 	attention.append_array(_pending_fork_attention())
 	attention.append_array(_gates_blocking_attention())
@@ -420,7 +431,7 @@ func _waiting_attention() -> Array:
 		return rows
 	for waiting in _stage.waiting():
 		var id := String(waiting["id"])
-		if id == HudStageVocab.ID_FORK or id == HudStageVocab.ID_CAMP_GATES:
+		if id == HudStageVocab.ID_FORK or id == HudStageVocab.ID_CAMP_GATES or HudStageVocab.is_ask_surface(id):
 			continue
 		rows.append({
 			"kind": HudAttentionVocab.waiting_kind(id),
@@ -599,6 +610,9 @@ func _on_turn_orb_panel_requested(kind: String, subject: int) -> void:
 		return
 	if HudAttentionVocab.is_waiting_kind(kind):
 		_stage.bring_forward(HudAttentionVocab.waiting_surface(kind))
+		return
+	if kind == HudAskVocab.ATTENTION_KIND:
+		ask_focus_requested.emit(subject)
 		return
 	if kind == HudDealingsVocab.ATTENTION_KIND_DEALING:
 		# The row's own band, carried as its panel subject: the dealing is addressed to ONE band and

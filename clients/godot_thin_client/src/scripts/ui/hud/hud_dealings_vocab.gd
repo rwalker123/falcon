@@ -71,9 +71,8 @@ const ROWS_NAME := "DealingsRosterRows"
 const TREATY_BLOCK_NAME := "TreatyProposals"
 const ROW_META := &"dealings_row"
 const ACTION_META := &"dealings_action"
-## The row's gap between its lines (none: they are one row) and its separator glyph.
+## The row's gap between its lines (none: they are one row).
 const ROW_LINE_SEPARATION := 0
-const ROW_SEPARATOR := "·"
 ## The stripe of air between one dealing and the next, so a row's action strip never reads as the next
 ## row's first line.
 const ROW_GAP := 6
@@ -516,8 +515,6 @@ const PEOPLES_BLOCK_NAME := "PeoplesDiplomacy"
 const PEOPLE_ROW_META := &"peoples_diplomacy_row"
 const PEOPLE_ACTION_META := &"peoples_diplomacy_action"
 const PEOPLE_GOODWILL_META := &"peoples_goodwill_cell"
-## A word cell, valued `known` (our word) or `own` (their word).
-const PEOPLE_WORD_META := &"peoples_word_cell"
 const PEOPLE_ACTION_OFFER_PEACE := "offer_peace"
 const PEOPLE_ACTION_PROPOSE := "propose"
 const PEOPLE_ACTION_END := "end_treaty"
@@ -530,11 +527,16 @@ const PEOPLE_ROW_GAP := 6
 const WORD_WARY := "wary"
 const WORD_NEUTRAL := "neutral"
 const WORD_FRIENDLY := "friendly"
-const THEY_FORMAT := "They: %s"
-const WE_FORMAT := "We: %s"
-const THEY_TOOLTIP_FORMAT := "They felt %s toward us on turn %d."
-const WE_TOOLTIP_FORMAT := "We feel %s toward them."
-const REASONS_HEAD := "Because of:"
+## The face's hover, one fact a line: how they feel (named by the word), how we feel, when we last heard, and the word.
+const THEY_FEEL_FORMAT := {WORD_WARY: "%s are wary of you.", WORD_NEUTRAL: "%s are neutral toward you.",
+	WORD_FRIENDLY: "%s are friendly toward you."}
+const WE_FEEL_FORMAT := {WORD_WARY: "You are wary of %s.", WORD_NEUTRAL: "You are neutral toward %s.",
+	WORD_FRIENDLY: "You are friendly toward %s."}
+const THEY_HEARD_FORMAT := "Last heard on turn %d."
+const THEY_UNKNOWN_TIP := "You haven't heard how they feel about you."
+const UNKNOWN_MARK := "?"
+const THEY_WORD_LINES := {WORD_TRUSTED: "They trust your word.", WORD_DOUBTED: "They doubt your word."}
+const WE_WORD_LINES := {WORD_TRUSTED: "You trust their word.", WORD_DOUBTED: "You doubt their word."}
 const GOODWILL_REASONS_NONE := "No strong feelings either way yet."
 const WORD_REASONS_NONE := "No promises kept or broken yet."
 const REASON_FORMAT := "%s %s"
@@ -559,10 +561,6 @@ const REASON_EPSILON := 0.05
 const WORD_DOUBTED := "doubted"
 const WORD_UNTESTED := "untested"
 const WORD_TRUSTED := "trusted"
-const THEIR_WORD_FORMAT := "Their word: %s"
-const OUR_WORD_FORMAT := "Our word: %s"
-const THEIR_WORD_TOOLTIP_FORMAT := "Do they keep their promises to us? Their word is %s."
-const OUR_WORD_TOOLTIP_FORMAT := "Do we keep our promises to them?\nOur word was %s on turn %d."
 const WORD_REASON_AMOUNT_FORMAT := "%+.2f"
 ## The word's components are small (a standing treaty adds a few thousandths a turn), so they carry their
 ## own floor: the goodwill one would hide nearly all of them.

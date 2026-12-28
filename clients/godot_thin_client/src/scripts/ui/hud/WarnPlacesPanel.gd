@@ -16,6 +16,8 @@ signal action_pressed(action: String)
 signal back_pressed
 signal close_pressed
 
+## `{known: spec, own: spec}` of `RegardFace.specs`, or absent before the sim has published its cuts.
+const P_REGARD := "regard"
 const P_PEOPLE := "people"
 const P_NAME := "name"
 const P_INDEX := "index"
@@ -40,6 +42,10 @@ const P_BACK := "back"
 const NODE_ACTION_PREFIX := "Action_"
 const NODE_CHIP_PREFIX := "Chip_"
 const NODE_BACK := "WarnBack"
+## The hex marks the card leads with: before the people's name, before what stands, before the envoy button.
+const NODE_PEOPLE_MARK := "WarnPeopleMark"
+const NODE_STANDS_MARK := "WarnStandsMark"
+const NODE_ACTION_MARK := "WarnActionMark"
 
 var _card: PanelContainer = null
 var _top: VBoxContainer = null
@@ -200,11 +206,18 @@ func _build_top(payload: Dictionary) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", HudWarnVocab.HEADER_GAP)
 	_top.add_child(row)
+	var outline := WarnHexMark.outline_of(people, WarnHexMark.CARD_MARK_SIZE)
+	outline.name = NODE_PEOPLE_MARK
+	row.add_child(outline)
 	var title := _text(String(payload.get(P_NAME, "")), HudWarnVocab.NAME_FONT_SIZE, WarnOffPlaces.people_color(people))
 	title.name = "WarnPeopleName"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.clip_text = true
 	row.add_child(title)
+	var regard: Dictionary = payload.get(P_REGARD, {})
+	for side in [RegardFace.SIDE_THEIRS, RegardFace.SIDE_OURS]:
+		if regard.has(side):
+			row.add_child(RegardFace.build(regard[side]))
 	var total := int(payload.get(P_TOTAL, 1))
 	if total > 1:
 		row.add_child(_step_button(HudWarnVocab.STEP_PREV, "WarnPrev", HudWarnVocab.STEP_TIP, func() -> void: step_requested.emit(-1)))
@@ -270,13 +283,13 @@ func _build_body(payload: Dictionary) -> void:
 	_body.add_child(_place_header(place))
 	var nearest := String(payload.get(P_NEAREST, ""))
 	if nearest != "":
-		_body.add_child(_wrapped(nearest, HudStyle.INK_DIM, "WarnNearest"))
+		_body.add_child(WarnPlaceHeader.nearest_label(nearest))
 	var workers := String(payload.get(P_WORKERS, ""))
 	if workers != "":
 		_body.add_child(_wrapped(workers, HudStyle.INK, "WarnWorkers"))
 	var stands: Dictionary = payload.get(P_STANDS, {})
 	if not stands.is_empty():
-		_body.add_child(_stands(stands))
+		_body.add_child(_stands(stands, int(payload.get(P_PEOPLE, HudConst.NO_FACTION_ID))))
 	var note := String(payload.get(P_NOTE, ""))
 	if note != "":
 		_body.add_child(_wrapped(note, HudStyle.DANGER, "WarnNote"))
@@ -297,22 +310,7 @@ func _build_body(payload: Dictionary) -> void:
 
 ## The picked place's header: its icon at `ICON_BOX` left of its name.
 func _place_header(place: Dictionary) -> HBoxContainer:
-	var head := HBoxContainer.new()
-	head.name = "WarnPlaceHeader"
-	head.add_theme_constant_override("separation", HudWarnVocab.HEADER_GAP * 2)
-	var icon := _place_icon(place)
-	icon.name = "WarnPlaceIcon"
-	head.add_child(icon)
-	var lines := VBoxContainer.new()
-	lines.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lines.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	lines.add_theme_constant_override("separation", 0)
-	head.add_child(lines)
-	var name_label := _text(String(place.get("name", "")), HudWarnVocab.PLACE_NAME_FONT_SIZE, HudStyle.INK)
-	name_label.name = "WarnPlaceName"
-	name_label.clip_text = true
-	lines.add_child(name_label)
-	return head
+	return WarnPlaceHeader.header(place)
 
 
 func _back_button() -> Button:
@@ -338,7 +336,7 @@ func _chip(chip: Dictionary) -> Button:
 	return button
 
 
-func _stands(stands: Dictionary) -> PanelContainer:
+func _stands(stands: Dictionary, people: int) -> PanelContainer:
 	var box := PanelContainer.new()
 	box.name = "WarnStands"
 	var style := StyleBoxFlat.new()
@@ -350,6 +348,11 @@ func _stands(stands: Dictionary) -> PanelContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", HudWarnVocab.STAND_PADDING)
 	box.add_child(row)
+	var state := String(stands.get("state", ""))
+	if state != "":
+		var mark := WarnHexMark.for_state(state, HudConst.PLAYER_FACTION_ID, people, WarnHexMark.CARD_MARK_SIZE)
+		mark.name = NODE_STANDS_MARK
+		row.add_child(mark)
 	var column := VBoxContainer.new()
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(column)
@@ -370,6 +373,9 @@ func _action(action: Dictionary) -> Button:
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var variant := String(action.get("variant", "ghost"))
 	HudStyle.apply_button(button, variant)
+	var mark_state := String(action.get("mark_state", ""))
+	if mark_state != "":
+		_lead_with_mark(button, mark_state, int(action.get("mark_people", HudConst.NO_FACTION_ID)))
 	var reason := String(action.get("tip", ""))
 	button.tooltip_text = reason
 	if bool(action.get("disabled", false)):
@@ -378,6 +384,20 @@ func _action(action: Dictionary) -> Button:
 	else:
 		button.pressed.connect(func() -> void: action_pressed.emit(id))
 	return button
+
+
+## A button that leads with a state's hex: room in every box of the button's own, the mark vertically centred in it.
+func _lead_with_mark(button: Button, state: String, people: int) -> void:
+	for item in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var room := button.get_theme_stylebox(item).duplicate() as StyleBox
+		room.content_margin_left = HudWarnVocab.STAND_PADDING + WarnHexMark.CARD_MARK_SIZE.x + HudWarnVocab.HEADER_GAP
+		button.add_theme_stylebox_override(item, room)
+	var mark := WarnHexMark.for_state(state, HudConst.PLAYER_FACTION_ID, people, WarnHexMark.CARD_MARK_SIZE)
+	mark.name = NODE_ACTION_MARK
+	mark.size = WarnHexMark.CARD_MARK_SIZE
+	button.add_child(mark)
+	button.resized.connect(func() -> void:
+		mark.position = Vector2(HudWarnVocab.STAND_PADDING, (button.size.y - mark.size.y) * 0.5))
 
 
 # ---- small builders -----------------------------------------------------------------------------------------------
@@ -396,23 +416,6 @@ func _wrapped(text: String, color: Color, node_name: String) -> Label:
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return label
-
-
-## The place's own art: a herd by its species, anything else by its mark; the client's glyph where it has no art.
-func _place_icon(place: Dictionary) -> Control:
-	var box := HudWarnVocab.ICON_BOX
-	var species := String(place.get("species", ""))
-	var texture: Texture2D = null
-	var glyph := ""
-	if species != "":
-		texture = FaunaSprites.for_herd(species)
-		glyph = FoodIcons.for_herd(species)
-	if texture == null:
-		texture = HudSprites.for_mark_optional(String(place.get("mark", "")))
-	var control := HudWidgets.build_marker_icon(texture, glyph, box, HudWarnVocab.BODY_FONT_SIZE)
-	control.custom_minimum_size = Vector2(box, box)
-	control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	return control
 
 
 ## The form is the controller's node and outlives a redraw: take it out before its parent's children are freed.

@@ -431,7 +431,7 @@ static func what_text(dealing: Dictionary, direction: int, band_id: int,
 		return HudWarnVocab.ANSWER_STAY_FORMAT % [pay, stay_noun, int(dealing.get("stay_turns", 0))]
 	if kind == HudWarnVocab.KIND_PEACE:
 		var given := HudDealingsVocab.goods_text(Dictionary(dealing.get("goods_sent", {})))
-		var has_goods := not Dictionary(dealing.get("goods_sent", {})).is_empty() and given != ""
+		var has_goods := not HudDealingsVocab.goods_are_empty(Dictionary(dealing.get("goods_sent", {})))
 		if not incoming:
 			return HudWarnVocab.OUT_PEACE
 		return HudWarnVocab.ANSWER_PEACE_GOODS_FORMAT % given if has_goods else HudWarnVocab.ANSWER_PEACE

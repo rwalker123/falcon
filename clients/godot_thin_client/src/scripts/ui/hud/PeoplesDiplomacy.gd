@@ -6,17 +6,13 @@ extends RefCounted
 ## Peoples tab and its wide-shell section. All-`static`, stateless -- the roster idiom
 ## (`ConnectionsRoster`, `DealingsRoster`): the model is a parameter, the actions are Callables.
 ##
-## A block is two or three lines and an action strip:
-##   * line 1 `Brackfolk ……… They: friendly · We: wary` -- the people's name, then what THEY think of us
-##     (the last report, never live) and what WE think of them (live). Each is a word cut from the
-##     PUBLISHED cuts (`goodwill.cuts`), so the client never restates a threshold; the numbers and their
-##     reasons ride the hover. **A people with no row has no word** -- never a default neutral, which
-##     would state an opinion nobody reported;
-##   * line 2 (only where the sim published a word) `Their word: trusted    Our word: doubted`, two columns -- whether
-##     promises were kept (#1062), a record apart from goodwill. Their word is the `own` row's (can we
-##     trust them), ours the `known` row's (do they trust us), each cut from the published `word_*` cuts.
-##     A missing row or cuts gives no cell, and no cells no line; the reasons ride the hover;
-##   * line 3 the treaty in force in words, or `No treaty`;
+## A block is a name line, two or three more and an action strip:
+##   * line 1 `Brackfolk ………  (face) (face)` -- the people's name, then two `RegardFace`s at the right end: what THEY think
+##     of us (the last report, never live) and what WE think of them (live), theirs first. The expression is the goodwill word
+##     cut from the PUBLISHED cuts (`goodwill.cuts`), so the client never restates a threshold; the ring is each side's trust
+##     in the other's word (#1062); the numbers and their reasons ride the hover. A people that has not told us how it feels
+##     is an outlined `?`; no `own` row is a total of zero (see `RegardFace.specs`);
+##   * the shared sites row, the hostile line and the treaty in force in words, or `No treaty`;
 ##   * the strip `Propose a treaty · End treaty · Welcome`.
 ## Every line is one line, clipped with an ellipsis, so no line can wrap into another; the hover
 ## carries the whole sentence.
@@ -82,13 +78,12 @@ static func build_block(band_labor: HudBandLaborState, policy: Dictionary,
 	var block := HudWidgets.make_zone_block()
 	block.name = HudDealingsVocab.PEOPLES_BLOCK_NAME
 	block.add_child(HudWidgets.alloc_section_label(HudDealingsVocab.PEOPLES_SECTION))
-	var cuts := band_labor.goodwill_cuts()
 	for faction in ids:
-		block.add_child(_build_row(faction, band_labor, policy, cuts, actions, mode))
+		block.add_child(_build_row(faction, band_labor, policy, actions, mode))
 	return block
 
-static func _build_row(faction: int, band_labor: HudBandLaborState, policy: Dictionary, cuts: Dictionary,
-		actions: Dictionary, mode: String) -> VBoxContainer:
+static func _build_row(faction: int, band_labor: HudBandLaborState, policy: Dictionary, actions: Dictionary,
+		mode: String) -> VBoxContainer:
 	var people_name := FactionMark.faction_name(faction)
 	var treaty := band_labor.treaty_with(faction)
 	var row := VBoxContainer.new()
@@ -102,19 +97,12 @@ static func _build_row(faction: int, band_labor: HudBandLaborState, policy: Dict
 	var name_label := _line_label(people_name, WarnOffPlaces.people_color(faction), HudWorkVocab.WORK_ROW_FONT_SIZE)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(name_label)
-	var theirs := _regard_cell(band_labor.goodwill_row("known", faction), cuts, true)
-	if theirs != null:
-		head.add_child(theirs)
-	var ours := _regard_cell(band_labor.goodwill_row("own", faction), cuts, false)
-	if ours != null:
-		if theirs != null:
-			head.add_child(_cell(HudDealingsVocab.ROW_SEPARATOR, HudStyle.INK_FAINT))
-		head.add_child(ours)
+	# Theirs then ours, at the right end of the name line; nothing before the sim has published its cuts.
+	var faces := RegardFace.specs(band_labor, faction)
+	for side in [RegardFace.SIDE_THEIRS, RegardFace.SIDE_OURS]:
+		if faces.has(side):
+			head.add_child(RegardFace.build(faces[side]))
 	row.add_child(head)
-
-	var word_line := _word_line(band_labor, cuts, faction)
-	if word_line != null:
-		row.add_child(word_line)
 
 	var warn := band_labor.warn_off()
 	var hostility := warn.hostility_with(faction)
@@ -145,84 +133,6 @@ static func _treaty_line(treaty: Dictionary) -> Label:
 	var line := _line_label(text, ink, HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
 	HudWidgets.set_label_tooltip(line, tip)
 	return line
-
-## One regard cell (`They: friendly`), or `null` where the sim published no row or no cuts. The hover
-## gives the whole sentence and the reasons; the word itself is the only thing on the row.
-static func _regard_cell(goodwill: Dictionary, cuts: Dictionary, theirs: bool) -> Label:
-	if goodwill.is_empty():
-		return null
-	var word := HudDealingsVocab.goodwill_word(float(goodwill.get("total", 0.0)), cuts)
-	if word == "":
-		return null
-	var cell := _cell((HudDealingsVocab.THEY_FORMAT if theirs else HudDealingsVocab.WE_FORMAT) % word,
-		_word_ink(word))
-	cell.set_meta(HudDealingsVocab.PEOPLE_GOODWILL_META, "known" if theirs else "own")
-	var headline := HudDealingsVocab.THEY_TOOLTIP_FORMAT % [word, int(goodwill.get("reported_turn", 0))] \
-		if theirs else HudDealingsVocab.WE_TOOLTIP_FORMAT % word
-	HudWidgets.set_label_tooltip(cell, _reasons_tooltip(headline, HudDealingsVocab.reason_lines(goodwill),
-		HudDealingsVocab.GOODWILL_REASONS_NONE))
-	return cell
-
-## A hover: the sentence, then `Because of:` and the reasons, or `none_line`, the line saying nothing has moved it.
-static func _reasons_tooltip(headline: String, reasons: PackedStringArray, none_line: String) -> String:
-	var lines := PackedStringArray([headline])
-	if reasons.is_empty():
-		lines.append(none_line)
-	else:
-		lines.append(HudDealingsVocab.REASONS_HEAD)
-		lines.append_array(reasons)
-	return "\n".join(lines)
-
-## The word line, or `null` when neither row carries a word. THEIR word is the `own` row's, OUR word is the
-## `known` row's -- never the other way round. Each cell clips, so the line cannot widen the panel.
-static func _word_line(band_labor: HudBandLaborState, cuts: Dictionary, faction: int) -> HBoxContainer:
-	var theirs := _word_cell(band_labor.goodwill_row("own", faction), cuts, false)
-	var ours := _word_cell(band_labor.goodwill_row("known", faction), cuts, true)
-	if theirs == null and ours == null:
-		return null
-	var line := HBoxContainer.new()
-	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	line.add_theme_constant_override("separation", HudWorkVocab.ZONE_HEAD_SEPARATION)
-	if theirs != null:
-		line.add_child(theirs)
-	if ours != null:
-		line.add_child(ours)
-	return line
-
-## One word cell (`Their word: trusted`), or `null` where there is no row or no cuts. `ours` marks the
-## `known` row (what they hold of OUR word); otherwise it is the `own` row (their word to us).
-static func _word_cell(goodwill: Dictionary, cuts: Dictionary, ours: bool) -> Label:
-	if goodwill.is_empty():
-		return null
-	var word := HudDealingsVocab.word_word(float(goodwill.get("word_total", 0.0)), cuts)
-	if word == "":
-		return null
-	var cell := _line_label((HudDealingsVocab.OUR_WORD_FORMAT if ours else HudDealingsVocab.THEIR_WORD_FORMAT) % word,
-		_trust_ink(word), HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
-	cell.set_meta(HudDealingsVocab.PEOPLE_WORD_META, "known" if ours else "own")
-	var headline := HudDealingsVocab.OUR_WORD_TOOLTIP_FORMAT % [word, int(goodwill.get("reported_turn", 0))] \
-		if ours else HudDealingsVocab.THEIR_WORD_TOOLTIP_FORMAT % word
-	HudWidgets.set_label_tooltip(cell, _reasons_tooltip(headline, HudDealingsVocab.word_reason_lines(goodwill),
-		HudDealingsVocab.WORD_REASONS_NONE))
-	return cell
-
-## Doubted in amber, trusted healthy, untested dim.
-static func _trust_ink(word: String) -> Color:
-	match word:
-		HudDealingsVocab.WORD_DOUBTED:
-			return HudStyle.WARN
-		HudDealingsVocab.WORD_TRUSTED:
-			return HudStyle.HEALTHY
-	return HudStyle.INK_DIM
-
-## Wary in amber beside the sentence it explains, friendly healthy, neutral dim.
-static func _word_ink(word: String) -> Color:
-	match word:
-		HudDealingsVocab.WORD_WARY:
-			return HudStyle.WARN
-		HudDealingsVocab.WORD_FRIENDLY:
-			return HudStyle.HEALTHY
-	return HudStyle.INK_DIM
 
 ## `Propose a treaty · End treaty · Welcome`. End treaty exists only where a treaty is in force;
 ## each link is greyed (never hidden) where its Callable is missing.

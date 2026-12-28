@@ -1403,3 +1403,7 @@ rungs, a hold ending, a raze and a take are Notable. The detail keys `unit`, `so
 These five kinds, the army and pack sightings and `army_got_away` are in `HudEventVocab.LABEL_ONLY_KINDS`: the label says
 everything their tokens do, so no detail phrase is drawn beside it. `army_got_away` is Notable on the Battles channel
 and its label is composed client-side (`HudAftermathVocab.escape_label`: *Snowreach war party fell back. No fight.*).
+
+`is_notable_dealing_line` lifts a sender-side reply (`HudReplyVocab.parse`) and the promise lines
+(`promise_broken`, `paid`, `payment_failed`, `payment_lost`) to Notable; `Go there` shows for a `dealing` line
+that carries a `source=`.

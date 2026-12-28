@@ -535,6 +535,10 @@ var _aftermath: CampAftermathController = null
 # The orb's way-back rows of the two battle surfaces, merged into the one list the orb takes.
 var _battle_rows: Array = []
 var _aftermath_rows: Array = []
+# Another people's asks (a card each, their orb rows hold End Turn) and the answers to ours (one panel a turn): #844.
+var _asks: DealingAskController = null
+var _replies: DealingReplyController = null
+var _reply_rows: Array = []
 # The CAMP-UNDER-ATTACK story (`docs/plan_battles.md`): the warning, the gates, the battle replay and the aftermath.
 var _camp_story: CampStoryController = null
 # The ORDER OF BATTLE panel (the army tree, its orders and equipment): opened from the Warrior card's link
@@ -1012,12 +1016,12 @@ func _ready() -> void:
     # The panels put away are way-back rows in the turn orb (mediated here: the controllers never hold each other).
     _battles.battle_rows_changed.connect(func(rows: Array) -> void:
         _battle_rows = rows
-        _turnorb.set_battle_rows(_battle_rows + _aftermath_rows))
+        _turnorb.set_battle_rows(_battle_rows + _aftermath_rows + _reply_rows))
     _aftermath = CampAftermathController.new()
     _aftermath.setup(self, _band_labor, _stage)
     _aftermath.rows_changed.connect(func(rows: Array) -> void:
         _aftermath_rows = rows
-        _turnorb.set_battle_rows(_battle_rows + _aftermath_rows))
+        _turnorb.set_battle_rows(_battle_rows + _aftermath_rows + _reply_rows))
     _order_of_battle = OrderOfBattleController.new()
     _order_of_battle.setup(self, _stage)
     # **THE FACTION PAGE'S ARMY ZONE REPORTS; THE FULL VIEW COMMANDS** (mediated here: the two controllers never hold
@@ -1075,6 +1079,8 @@ func _ready() -> void:
             _battles.reopen(subject)
         elif surface_id == HudStageVocab.ID_AFTERMATH:
             _aftermath.reopen(subject)
+        elif surface_id == HudStageVocab.ID_REPLIES:
+            _replies.reopen()
         else:
             _camp_story.change_answer(surface_id, subject))
     var open_militia_band := func(band_id: int) -> void: _bandpanel.focus_band_id(band_id)
@@ -1100,6 +1106,7 @@ func _ready() -> void:
     _warn_places.places_view_changed.connect(func(view: Dictionary) -> void: places_view_changed.emit(view))
     _warn_places.place_tile_requested.connect(func(x: int, y: int, clear: Rect2) -> void: place_tile_requested.emit(x, y, clear))
     _band_labor.changed.connect(_on_labor_changed_for_places)
+    _build_dealing_asks()
     _bandpanel.warn_places_requested.connect(func(people: int, source: Dictionary) -> void:
         _warn_places.open_for(people, source))
     _order_of_battle.set_source_provider(_warn_off.source_target_at)
@@ -1360,6 +1367,7 @@ func update_overlay(turn: int, metrics: Dictionary) -> void:
     _camp_story.set_turn(turn)
     _battles.set_turn(turn)
     _aftermath.set_turn(turn)
+    _replies.set_turn(turn)
     # **THE SNAPSHOT BOUNDARY the outfitting card needs.** `Main` calls this first in every snapshot,
     # before populations and command_events, so the card can tell a refusal read in the SAME snapshot
     # as a newer published state (no line) from one read later (a line).
@@ -1636,6 +1644,8 @@ func update_dealings(dealings_variant: Variant) -> void:
     _band_labor.set_dealings(dealings_variant)
     _turnorb.set_dealing_attention(_attention.build_dealing_attention())
     _bandpanel.refresh_dealings()
+    _asks.sync()
+    _replies.refresh()
 
 ## **THE WARN-OFF SECTION** (#844) -- whole-section replace, reached BY NAME from `Main`. Re-renders the tile card
 ## (its lines read it), the Peoples tab and the orb's dealing rows.
@@ -1643,7 +1653,44 @@ func update_warn_off(section_variant: Variant) -> void:
     _band_labor.set_warn_off(section_variant)
     _turnorb.set_dealing_attention(_attention.build_dealing_attention())
     _bandpanel.refresh_dealings()
+    _asks.sync()
     _selectioncard.refresh_people_marks()
+
+## **ASKS AND ANSWERS** (#844): the ask cards and the answers panel, wired to the dock's own answer handlers.
+func _build_dealing_asks() -> void:
+    _asks = DealingAskController.new()
+    _asks.setup(self, _band_labor, _stage)
+    _asks.rows_changed.connect(func(rows: Array) -> void: _turnorb.set_ask_attention(rows))
+    _asks.action_requested.connect(_on_ask_action)
+    _turnorb.ask_focus_requested.connect(func(id: int) -> void: _asks.bring_forward(id))
+    _replies = DealingReplyController.new()
+    _replies.setup(self, _band_labor, _stage, _warn_off)
+    _replies.set_ask_finder(func(people: int, source: Dictionary) -> int: return _asks.find(people, source))
+    _replies.rows_changed.connect(func(rows: Array) -> void:
+        _reply_rows = rows
+        _turnorb.set_battle_rows(_battle_rows + _aftermath_rows + _reply_rows))
+    _replies.place_requested.connect(func(people: int, source: Dictionary) -> void: _warn_places.open_for(people, source))
+    _replies.answer_requested.connect(func(people: int, source: Dictionary) -> void:
+        _asks.bring_forward(_asks.find(people, source)))
+
+## A button on an ask card: the same handlers the Trade and Peoples tabs and the Shared sites screen use.
+func _on_ask_action(action: String, dealing: Dictionary) -> void:
+    var stay := String(dealing.get("kind", "")) == HudWarnVocab.KIND_STAY_OFFER
+    match action:
+        HudAskVocab.ACT_PLACE:
+            _warn_places.open_dealing(dealing)
+        HudAskVocab.ACT_PAY:
+            _warn_places.open_dealing(dealing)
+            _warn_places.press_action(WarnPlacesController.ACT_PAY)
+        HudAskVocab.ACT_COUNTER when stay:
+            _warn_places.open_dealing(dealing)
+            _warn_places.press_action(WarnPlacesController.ACT_COUNTER)
+        HudAskVocab.ACT_COUNTER:
+            _bandpanel.answer_dealing(dealing, HudDealingsVocab.ANSWER_COUNTER)
+        HudAskVocab.ACT_REFUSE:
+            _bandpanel.answer_dealing(dealing, HudDealingsVocab.ANSWER_REFUSE)
+        _:
+            _bandpanel.answer_dealing(dealing, HudDealingsVocab.ANSWER_ACCEPT)
 
 ## The labor model changed: a refresh the "Shared sites" screen redraws on, and no other reason.
 func _on_labor_changed_for_places(reason: StringName) -> void:
@@ -1823,6 +1870,13 @@ func camp_story() -> CampStoryController:
 ## The battles cluster, for the harnesses' assertions.
 func battles() -> BattleController:
     return _battles
+
+## The incoming asks and the answers panel, for the harnesses' assertions.
+func asks() -> DealingAskController:
+    return _asks
+
+func replies() -> DealingReplyController:
+    return _replies
 
 ## The after-the-battle cluster, for the harnesses' assertions.
 func aftermath() -> CampAftermathController:
@@ -2658,6 +2712,8 @@ func reset_world_state() -> void:
     # Battles are keyed to the old world's bands and camps.
     _battles.reset_world_state()
     _aftermath.reset_world_state()
+    _asks.reset_world_state()
+    _replies.reset_world_state()
     _camp_story.reset_world_state()
     _order_of_battle.reset_world_state()
     # The knowledge screen holds a per-TURN diff of what was learned, keyed to the OLD world's turn
@@ -3049,6 +3105,7 @@ func _load_ui_balance_config() -> void:
 func ingest_command_events(events_variant: Variant) -> void:
     _telling.ingest_events(events_variant)
     _aftermath.ingest_events(events_variant)
+    _replies.ingest_events(events_variant)
     _camp_story.ingest_events(events_variant)
     # The opening card reads the same beats — only tick 0's, once per world.
     _opening.ingest_command_events(events_variant)
