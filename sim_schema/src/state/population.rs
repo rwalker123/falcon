@@ -2206,6 +2206,17 @@ pub struct StoreRowState {
     pub leaving: u32,
     /// Units short if the band's own bench made nothing (a kit: the shortfall before its coming units; any other good: equal to `short`). Never below `short`.
     pub short_before_bench: u32,
+    /// What makes the good each turn, by source; sums with `used` to `net`.
+    pub made: Vec<GoodFlowState>,
+    /// What uses the good each turn, by source; sums to `use_per_turn`.
+    pub used: Vec<GoodFlowState>,
+}
+
+/// **ONE SOURCE'S PART** of a good's per-turn made or used figure (`snapshot.fbs` `GoodFlowState`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct GoodFlowState {
+    pub source: String,
+    pub amount: f32,
 }
 
 /// **ONE OPEN ASK** (`snapshot.fbs` `OpenAskState`) - a row of [`PopulationCohortState::open_asks`].
@@ -2923,6 +2934,9 @@ pub struct BenchOrderState {
     pub purpose: u8,
     /// The asking bands this order's owed units are made for, in the order they are served.
     pub for_bands: Vec<BenchOrderForState>,
+    /// [`Self::blocked_reason`] one reason an entry, in the order it joins them; empty when nothing
+    /// blocks.
+    pub blocked_reasons: Vec<String>,
     /// **The kit order this order is a part of** ([`BenchKitOrderState::id`]); `0` for a plain
     /// order. A kit order's parts are contiguous in [`BenchState::orders`].
     #[serde(default)]

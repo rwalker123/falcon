@@ -399,6 +399,8 @@ struct PublishedBench {
     work: f32,
     teaches: String,
     blocked_reason: String,
+    /// The same refusal one reason an entry.
+    blocked_reasons: Vec<String>,
     /// Whether that reason is a fault or a prompt — `danger` / `neutral` / `good`, `""` when
     /// nothing blocks. Rides beside the reason because the **pairing** of the two is the claim
     /// [`a_crewless_bench_is_a_prompt_and_a_short_bench_is_a_fault`] makes.
@@ -547,6 +549,10 @@ fn publish(app: &mut App, band: Entity) -> Published {
             .and_then(|order| order.blockedReason())
             .unwrap_or_default()
             .to_string(),
+        blocked_reasons: first
+            .and_then(|order| order.blockedReasons())
+            .map(|rows| rows.iter().map(str::to_string).collect())
+            .unwrap_or_default(),
         blocked_severity: first
             .and_then(|order| order.blockedSeverity())
             .unwrap_or_default()
@@ -1462,6 +1468,7 @@ fn a_crewless_bench_is_a_prompt_and_a_short_bench_is_a_fault() {
     set_bench_crew(&mut app, band, BENCH_CREW);
     let working = publish(&mut app, band);
     assert_eq!(working.bench.blocked_reason, "");
+    assert!(working.bench.blocked_reasons.is_empty());
     assert_eq!(
         working.bench.blocked_severity, "",
         "nothing is blocking, so there is no severity to state — the two empties go together"
@@ -1471,6 +1478,7 @@ fn a_crewless_bench_is_a_prompt_and_a_short_bench_is_a_fault() {
     set_bench_crew(&mut app, band, 0);
     let crewless = publish(&mut app, band);
     assert_eq!(crewless.bench.blocked_reason, "No spare hands this turn");
+    assert_eq!(crewless.bench.blocked_reasons, ["No spare hands this turn"]);
     assert_eq!(
         crewless.bench.blocked_severity, "neutral",
         "the player is being told what to do next, not what went wrong"
@@ -1490,6 +1498,21 @@ fn a_crewless_bench_is_a_prompt_and_a_short_bench_is_a_fault() {
         short.bench.blocked_severity, "danger",
         "a shortage is a problem, and it must not read the same as a bench awaiting its crew"
     );
+
+    // ONE REASON AN ENTRY: short of both materials, the list names each on its own.
+    strip(&mut app, band, FIBRE);
+    let both = publish(&mut app, band).bench;
+    assert_eq!(both.blocked_reasons.len(), 2, "{:?}", both.blocked_reasons);
+    for material in [HIDE, FIBRE] {
+        assert!(
+            both.blocked_reasons
+                .iter()
+                .any(|reason| reason.starts_with("Short ") && reason.ends_with(material)),
+            "{material} has an entry of its own: {:?}",
+            both.blocked_reasons
+        );
+    }
+    assert_eq!(both.blocked_reason, both.blocked_reasons.join(" · "));
 }
 
 /// **The drawn pile names what the store really lost**, which is neither the recipe's stated inputs

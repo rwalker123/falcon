@@ -68,8 +68,18 @@ static func draw_shield(canvas: CanvasItem, center: Vector2, color: Color) -> Re
 	canvas.draw_colored_polygon(points, color)
 	return Rect2(center - Vector2(SHIELD_HALF_WIDTH, SHIELD_HALF_HEIGHT), Vector2(SHIELD_HALF_WIDTH, SHIELD_HALF_HEIGHT) * 2.0)
 
-## A rounded pill: its body rect with a round end cap on each side (`MapView._fill_pill` calls this).
-static func fill_pill(canvas: CanvasItem, center: Vector2, half_w: float, half_h: float, color: Color) -> void:
-	canvas.draw_rect(Rect2(center.x - half_w, center.y - half_h, half_w * 2.0, half_h * 2.0), color)
-	canvas.draw_circle(Vector2(center.x - half_w, center.y), half_h, color)
-	canvas.draw_circle(Vector2(center.x + half_w, center.y), half_h, color)
+## The one box every pill is drawn with; its colours and radius are set per call.
+static var _pill_box: StyleBoxFlat = null
+
+## A rounded pill filling `rect`, with an optional border inside its edge (`MapView._draw_pill_plate` calls this).
+## ONE shape: the fill is see-through, so parts laid over each other would show as darker bars where they overlap, and a
+## border drawn as a plate underneath would tint the whole fill.
+static func fill_pill(canvas: CanvasItem, rect: Rect2, color: Color, border: Color, border_width: float) -> void:
+	if _pill_box == null:
+		_pill_box = StyleBoxFlat.new()
+		_pill_box.anti_aliasing = true
+	_pill_box.bg_color = color
+	_pill_box.border_color = border
+	_pill_box.set_border_width_all(ceili(border_width))
+	_pill_box.set_corner_radius_all(ceili(rect.size.y * 0.5))
+	canvas.draw_style_box(_pill_box, rect)

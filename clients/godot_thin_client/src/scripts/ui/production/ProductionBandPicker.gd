@@ -1,11 +1,11 @@
 class_name ProductionBandPicker
 extends RefCounted
 
-## **THE BAND PICKER** — a good's Make in a scope of several bands: one tick row per band that has an offer for
-## the good, a count stepper, and `Cancel` / `Make`. Make queues the good on every ticked band, each with that
+## **THE BAND PICKER** — a good's Make in a scope of several bands: a count stepper and one tick row per band that has
+## an offer for the good. The page's footer Make queues the good on every ticked band, each with that
 ## band's own recipe choice (`ProductionMakePicker.default_choice`).
 ##
-## All-`static`. The caller owns the VIEW state (the ticks, the count, the list's scroll position) so it survives
+## All-`static`. The caller owns the VIEW state (the ticks, the count) so it survives
 ## a snapshot rebuild and hands it back each time; a press calls back, the caller re-renders.
 
 ## One entry per band with an offer for the good, in the picker's order: idle bands, bands already making the
@@ -38,6 +38,8 @@ static func entries(members: Array, good_id: String, good_key: String, book: Pro
 			"state": ProductionBenchRows.doing_text(here, other, book) if can
 				else String(ProductionMakePicker.refusal_of(offers).get(HudCraftingVocab.OFFER_REASON_KEY, "")),
 			"recipe": ProductionMakePicker.default_choice(offers),
+			"costs": ProductionMakePicker.cost_lines(offers, ProductionMakePicker.default_choice(offers), book,
+				ProductionModel.materials_held(band)),
 		})
 	var out: Array[Dictionary] = []
 	for group in groups:
@@ -87,25 +89,22 @@ static func total_text(count: int, ticked: int) -> String:
 		return HudProductionVocab.BAND_TOTAL_ALL_FORMAT % count
 	return HudProductionVocab.BAND_TOTAL_EACH_FORMAT % [count, count * ticked]
 
-## `on_toggle(entity)`, `on_all_idle()`, `on_count(n)`, `on_scroll(value)`, `on_start()`, `on_cancel()` are the
-## caller's. `scroll` is the list's scroll position to restore; `visible_rows` how many rows the list shows
-## before it scrolls (the caller fits it to the room).
-static func build(good_name: String, entries: Array, ticks: Dictionary, count: int, scroll: int, visible_rows: int,
-		on_toggle: Callable, on_all_idle: Callable, on_count: Callable, on_scroll: Callable,
-		on_start: Callable, on_cancel: Callable) -> Control:
-	var box := PanelContainer.new()
-	var style := HudStyle.readout_stylebox()
-	style.border_color = HudStyle.SIGNAL_DEEP
-	style.set_border_width_all(HudCraftingVocab.PICKER_BORDER_WIDTH)
-	style.content_margin_left = HudCraftingVocab.PICKER_PADDING_H
-	style.content_margin_right = HudCraftingVocab.PICKER_PADDING_H
-	style.content_margin_top = HudCraftingVocab.PICKER_PADDING_V
-	style.content_margin_bottom = HudCraftingVocab.PICKER_PADDING_V
-	box.add_theme_stylebox_override("panel", style)
-	box.set_meta(HudProductionVocab.BAND_PICKER_META, good_name)
+## `on_toggle(entity)`, `on_all_idle()` and `on_count(n)` are the caller's.
+static func build(good_name: String, entries: Array, ticks: Dictionary, count: int, on_toggle: Callable,
+		on_all_idle: Callable, on_count: Callable) -> Control:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", HudCraftingVocab.PICKER_LINE_SEPARATION)
-	box.add_child(column)
+	column.set_meta(HudProductionVocab.BAND_PICKER_META, good_name)
+	var ask := HBoxContainer.new()
+	ask.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
+	ask.add_child(ProductionWidgets.label(HudProductionVocab.MAKE_HOW_MANY, HudCraftingVocab.PICKER_HEADING_FONT_SIZE,
+		HudStyle.INK))
+	ask.add_child(ProductionMakePicker.stepper(count, on_count))
+	var total := ProductionWidgets.label(total_text(count, ticks.size()), HudProductionVocab.SMALL_FONT_SIZE,
+		HudStyle.INK_DIM)
+	total.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ask.add_child(total)
+	column.add_child(ask)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
 	var heading := ProductionWidgets.label(HudProductionVocab.BAND_HEADING_FORMAT % good_name,
@@ -124,62 +123,13 @@ static func build(good_name: String, entries: Array, ticks: Dictionary, count: i
 		all_idle.pressed.connect(on_all_idle)
 		head.add_child(all_idle)
 	column.add_child(head)
-	column.add_child(_rows(entries, ticks, scroll, visible_rows, on_toggle, on_scroll))
-	var ticked := ticks.size()
-	var footer := HBoxContainer.new()
-	footer.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
-	footer.add_child(ProductionMakePicker.stepper(count, on_count))
-	var total := ProductionWidgets.label(total_text(count, ticked), HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM)
-	total.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	footer.add_child(total)
-	var cancel := Button.new()
-	cancel.text = HudCraftingVocab.PICKER_CANCEL
-	cancel.focus_mode = Control.FOCUS_NONE
-	cancel.add_theme_font_size_override("font_size", HudCraftingVocab.ACTION_FONT_SIZE)
-	HudStyle.apply_button(cancel, "ghost")
-	cancel.set_meta(HudProductionVocab.BAND_CANCEL_META, true)
-	cancel.pressed.connect(on_cancel)
-	footer.add_child(cancel)
-	var start := Button.new()
-	start.text = HudProductionVocab.MAKE_LABEL
-	start.focus_mode = Control.FOCUS_NONE
-	start.add_theme_font_size_override("font_size", HudCraftingVocab.ACTION_FONT_SIZE)
-	HudStyle.apply_button(start, "primary")
-	start.disabled = ticked == 0
-	start.set_meta(HudProductionVocab.BAND_START_META, true)
-	start.pressed.connect(on_start)
-	footer.add_child(start)
-	footer.set_meta(HudProductionVocab.BAND_FOOTER_META, true)
-	column.add_child(footer)
-	return box
-
-## The tick rows: loose in the picker up to `BAND_MIN_VISIBLE_ROWS`, else in an inner scroll that is as tall as
-## `visible_rows` rows (or its whole list when that is shorter), so the footer stays in reach however many bands
-## there are.
-static func _rows(entries: Array, ticks: Dictionary, scroll: int, visible_rows: int, on_toggle: Callable,
-		on_scroll: Callable) -> Control:
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 0)
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var name_width := _name_width(entries)
 	for entry in entries:
 		list.add_child(_row(entry, ticks.has(int((entry as Dictionary)["entity"])), name_width, on_toggle))
-	if entries.size() <= HudProductionVocab.BAND_MIN_VISIBLE_ROWS:
-		return list
-	var holder := ScrollContainer.new()
-	holder.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	holder.set_meta(HudProductionVocab.BAND_LIST_META, true)
-	holder.custom_minimum_size.y = rows_height(entries.size(), visible_rows, list.get_combined_minimum_size().y)
-	holder.add_child(list)
-	holder.get_v_scroll_bar().value_changed.connect(func(value: float) -> void: on_scroll.call(int(value)))
-	holder.set_deferred("scroll_vertical", scroll)
-	return holder
-
-## The list's height: its whole natural height when every row is visible, else `visible_rows` rows.
-static func rows_height(entry_count: int, visible_rows: int, natural: float) -> float:
-	if entry_count <= visible_rows:
-		return natural
-	return HudProductionVocab.BAND_ROW_HEIGHT * float(visible_rows)
+	column.add_child(list)
+	return column
 
 ## The name column: as wide as the longest band name, up to `BAND_NAME_MAX_WIDTH`.
 static func _name_width(entries: Array) -> float:
@@ -237,15 +187,17 @@ static func _quiet_row(line: Control) -> Control:
 	row.add_child(line)
 	return row
 
-## The sim's full reason for a band that cannot; otherwise, where the item has several recipes, the one this band uses.
+## The sim's full reason for a band that cannot; otherwise the recipe this band uses (where there are several) and
+## what it takes against what the band holds.
 static func _tooltip(entry: Dictionary) -> String:
 	if not bool(entry["can"]):
 		return String(entry["state"])
 	var offers: Array = entry["offers"]
-	if offers.size() < 2:
-		return ""
-	for offer in offers:
-		if String((offer as Dictionary).get(HudCraftingVocab.OFFER_RECIPE_ID_KEY, "")) == String(entry["recipe"]):
-			return HudProductionVocab.BAND_RECIPE_TIP_FORMAT % String(
-				(offer as Dictionary).get(HudCraftingVocab.OFFER_RECIPE_LABEL_KEY, entry["recipe"]))
-	return ""
+	var lines: Array = []
+	if offers.size() > 1:
+		for offer in offers:
+			if String((offer as Dictionary).get(HudCraftingVocab.OFFER_RECIPE_ID_KEY, "")) == String(entry["recipe"]):
+				lines.append(HudProductionVocab.BAND_RECIPE_TIP_FORMAT % String(
+					(offer as Dictionary).get(HudCraftingVocab.OFFER_RECIPE_LABEL_KEY, entry["recipe"])))
+	lines.append_array(entry["costs"])
+	return "\n".join(PackedStringArray(lines))

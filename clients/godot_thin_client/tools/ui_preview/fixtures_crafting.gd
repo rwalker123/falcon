@@ -419,7 +419,8 @@ func _bench() -> Dictionary:
 func _order(recipe_id: String, count: int, made: int, progress: float, drawn: bool,
 		blocked_reason: String = "", blocked_severity: String = "", extra: Dictionary = {}) -> Dictionary:
 	var row := {"recipe_id": recipe_id, "count": count, "made": made, "progress": progress, "drawn": drawn,
-		"blocked_reason": blocked_reason, "blocked_severity": blocked_severity,
+		"blocked_reason": blocked_reason, "blocked_reasons": [blocked_reason] if blocked_reason != "" else [],
+		"blocked_severity": blocked_severity,
 		"short_to_finish": [], "auto": false, "kit_order": 0, "priority": "normal",
 		"crew_at_tool": 0, "crew_by_hand": 0, "crew_cap": 0, "crew_per_item": 1,
 		"items_in_flight": 1 if drawn else 0, "display_name": "", "teaches": "", "work": BENCH_WORK,

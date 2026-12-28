@@ -20,7 +20,7 @@ static func good_row(band: Dictionary, here: Array, rate: float, book: Productio
 	line.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
 	line.alignment = BoxContainer.ALIGNMENT_BEGIN
 	var dot := ProductionWidgets.state_dot(ProductionStates.worst_of(here))
-	var dot_slot := _slot(HudProductionVocab.STATE_DOT_SIZE)
+	var dot_slot := _slot(HudProductionVocab.STATE_DOT_TARGET)
 	dot_slot.add_child(dot)
 	dot_slot.set_meta(HudProductionVocab.GOOD_CELL_META, HudProductionVocab.CELL_DOT)
 	line.add_child(dot_slot)
@@ -49,16 +49,15 @@ static func good_row(band: Dictionary, here: Array, rate: float, book: Productio
 	line.add_child(rate_label)
 	column.add_child(line)
 	for order in here:
-		var reason := String((order as Dictionary).get(HudCraftingVocab.ORDER_BLOCKED_REASON_KEY, ""))
-		if reason != "":
-			var ink: Color = HudCraftingVocab.REASON_COLORS.get(
-				String((order as Dictionary).get(HudCraftingVocab.ORDER_BLOCKED_SEVERITY_KEY, "")),
-				HudCraftingVocab.REASON_COLOR_QUIET)
-			var words := ProductionWidgets.label(reason, HudProductionVocab.SMALL_FONT_SIZE, ink)
+		var stops := ProductionOrderRow.stops_of(order)
+		for stop in stops:
+			var words := ProductionWidgets.label(String(stop["text"]), HudProductionVocab.SMALL_FONT_SIZE,
+				HudCraftingVocab.REASON_COLORS.get(String(stop["severity"]), HudCraftingVocab.REASON_COLOR_QUIET))
 			words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			words.custom_minimum_size = Vector2.ZERO
 			words.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			column.add_child(words)
+		if not stops.is_empty():
 			break
 	var row := ProductionWidgets.hover_row(column, on_open)
 	row.set_meta(HudProductionVocab.GOOD_ROW_META, int(band.get("entity", ProductionScope.NO_ENTITY)))

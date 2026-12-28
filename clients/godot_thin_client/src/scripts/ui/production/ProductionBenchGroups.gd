@@ -3,12 +3,14 @@ extends VBoxContainer
 
 ## **THE BENCH'S LIST, GROUPED BY PRIORITY, AND THE DRAG AND DROP THAT MOVES UNITS BETWEEN THE GROUPS.**
 ## A "unit" is a single order or a whole kit order. The list is three groups (High, Normal, Low), each a slim
-## heading and then its units in queue order; the view hands each unit's block in through `add_unit`.
+## heading and then its units in queue order; the view hands each unit's block in through `add_unit`. Units and the
+## empty group's pill are set in under their heading by `GROUP_INDENT`, and so is the insertion line.
 ##
 ## **THE ENGINE'S OWN DRAG** (`Control.set_drag_forwarding`): a unit's row is the drag source, and EVERY
 ## mouse-stopping control inside the list forwards `can_drop` and `drop` here, so a drop anywhere over the list
 ## resolves to the nearest slot between units. The drop target is computed from the pointer, not from the control
-## it is over: the nearest boundary between unit blocks, or an empty group's "Drag here" pill, wins. A boundary shows
+## it is over: a heading means the top of its group; else the nearest boundary between unit blocks, or an empty
+## group's "Drag here" pill, wins. A boundary shows
 ## the one bright line, which so never lands inside an open kit or an open row's details; a pill lights up instead.
 ##
 ## `place` is the 0-based position among the target group's units counted WITHOUT the dragged one.
@@ -53,13 +55,21 @@ func add_group(level: String, head: Control) -> void:
 
 func add_unit(level: String, block: Control, row: Control, unit: Dictionary) -> void:
 	(_groups[level]["units"] as Array).append({"block": block, "row": row, "unit": unit})
-	add_child(block)
+	add_child(_inset(block))
 
 ## A group with nothing in it says it can be dragged into.
 func add_pill(level: String) -> void:
 	var pill := ProductionWidgets.drop_pill()
 	_groups[level]["pill"] = pill
-	add_child(pill)
+	add_child(_inset(pill))
+
+## `content` set in under its group's heading.
+func _inset(content: Control) -> Control:
+	var pad := MarginContainer.new()
+	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pad.add_theme_constant_override("margin_left", int(HudProductionVocab.GROUP_INDENT))
+	pad.add_child(content)
+	return pad
 
 ## Once every group and unit is in: hand drop handling to each control that would otherwise swallow it, and
 ## the drag itself to each unit's row.
@@ -205,8 +215,9 @@ func _show_target(target: Dictionary) -> void:
 	if not _line.visible:
 		return
 	var area := get_global_rect()
-	_line.global_position = Vector2(area.position.x, float(target["y"]) - HudProductionVocab.DROP_LINE_HEIGHT * 0.5)
-	_line.size = Vector2(area.size.x, HudProductionVocab.DROP_LINE_HEIGHT)
+	_line.global_position = Vector2(area.position.x + HudProductionVocab.GROUP_INDENT,
+		float(target["y"]) - HudProductionVocab.DROP_LINE_HEIGHT * 0.5)
+	_line.size = Vector2(area.size.x - HudProductionVocab.GROUP_INDENT, HudProductionVocab.DROP_LINE_HEIGHT)
 
 ## The slot the pointer means: `{level, place, y, same}` (`y` = where the line is drawn, global), or `{}` when the
 ## pointer is outside the list. Candidates are the boundaries between unit blocks, plus every empty group's pill.
@@ -217,16 +228,18 @@ func _target_at(point: Vector2, data: Dictionary = {}) -> Dictionary:
 	var dragged: Variant = drag.get("block", null)
 	var best: Dictionary = {}
 	var best_gap := INF
+	var heading := _heading_at(point.y)
 	for level in HudWorkVocab.WORK_PRIORITY_LEVELS:
 		var group: Dictionary = _groups.get(level, {})
-		if group.is_empty():
+		if group.is_empty() or (heading != "" and level != heading):
 			continue
 		var units: Array = group["units"]
 		var source_position := -1
 		for position in range(units.size()):
 			if units[position]["block"] == dragged:
 				source_position = position
-		for slot in range(units.size() + 1):
+		# On a heading the drop goes to the top of that group.
+		for slot in range(1 if heading != "" else units.size() + 1):
 			var y: float
 			if units.is_empty():
 				y = (group["pill"] as Control).get_global_rect().get_center().y
@@ -240,3 +253,11 @@ func _target_at(point: Vector2, data: Dictionary = {}) -> Dictionary:
 				var place := slot - (1 if source_position >= 0 and slot > source_position else 0)
 				best = {"level": level, "place": place, "y": y, "same": source_position >= 0 and place == source_position}
 	return best
+
+## The level whose heading the pointer's height is on, `""` off every heading.
+func _heading_at(y: float) -> String:
+	for level in _groups:
+		var rect := (_groups[level]["head"] as Control).get_global_rect()
+		if y >= rect.position.y and y < rect.end.y:
+			return level
+	return ""

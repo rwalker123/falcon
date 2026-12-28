@@ -5,10 +5,8 @@ extends RefCounted
 ## reader takes the scope's member bands and the `ProductionBook` as parameters, so the rail, the good
 ## view and the place view cannot sum the same thing two ways and no widget does arithmetic.
 ##
-## **PER-TURN FIGURES COME ONLY FROM PUBLISHED FIELDS.** A bench order's items a turn is its published
-## `rate_per_turn` over its per-item `work`, times what the recipe makes; a band's own sources add the
-## published `material_upkeep_income`. Nothing is estimated from a crew or a wage, and a figure that
-## has no published source is not shown.
+## **PER-TURN FIGURES COME ONLY FROM THE BANDS' `store_rows`**: what made and used each good, by source
+## (the bench's share included), its stock, net and run-out. Nothing is worked out from bench orders.
 ##
 ## **A GOOD IS KEYED THE WAY THE LEDGER KEYS A ROW**: an equipment item by its id, a material by
 ## `material:<id>` (`HudCraftingVocab.LEDGER_MATERIAL_ROW_KEY_FORMAT`). That is also how a recipe's
@@ -17,7 +15,7 @@ extends RefCounted
 # ---- goods ---------------------------------------------------------------------------------------
 
 ## **THE GOODS THE SCOPE HAS A TILE FOR** — every ledger row (a recipe's output, held or not) and every
-## material the rail would list (one with a pile). Each is `{key, id, kind, name, group, offers,
+## material with a pile or something making or using it (so one that has run out stays on the list). Each is `{key, id, kind, name, group, offers,
 ## offer}`; `offer` is the SUGGESTED recipe's offer, `{}` for a raw material no recipe makes.
 static func goods(members: Array, book: ProductionBook) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
@@ -40,12 +38,13 @@ static func goods(members: Array, book: ProductionBook) -> Array[Dictionary]:
 				offers.append(offer)
 			if bool(offer.get(HudCraftingVocab.OFFER_SUGGESTED_KEY, false)):
 				held[HudProductionVocab.GOOD_OFFER] = offer
+	var flow_table := flows(members)
 	for material_variant in book.materials:
 		if not (material_variant is Dictionary):
 			continue
 		var material_id := String((material_variant as Dictionary).get(HudCraftingVocab.MATERIAL_ID_KEY, ""))
 		var key := HudCraftingVocab.LEDGER_MATERIAL_ROW_KEY_FORMAT % material_id
-		if by_key.has(key) or material_held(members, material_id) <= 0.0:
+		if by_key.has(key) or (material_held(members, material_id) <= 0.0 and not flow_table.has(key)):
 			continue
 		var raw := _blank_good(key)
 		raw[HudProductionVocab.GOOD_GROUP] = HudCraftingVocab.GROUP_STOCK
@@ -99,15 +98,18 @@ static func row_key_of(offer: Dictionary, book: ProductionBook) -> String:
 	return HudCraftingVocab.LEDGER_STOCK_ROW_KEY_FORMAT % recipe_id
 
 ## **THE RAIL'S GROUPS, in the ledger's own order** (`HudCraftingVocab.GROUP_ORDER`, headed with
-## `GROUP_HEADS`): `[{group, head, goods}]`, each good carrying the scope's `held` and its `per_turn`.
-## A group with no tile is absent.
+## `GROUP_HEADS`): `[{group, head, goods}]`, each good carrying the scope's `held`, its `per_turn` made,
+## its `turns` left and the `stock` those run on. A group with no tile is absent. The goods rail reorders
+## these with `by_name`.
 static func rail_groups(members: Array, book: ProductionBook) -> Array[Dictionary]:
-	var flow_table := flows(members, book)
+	var flow_table := flows(members)
 	var by_group: Dictionary = {}
 	for good in goods(members, book):
 		good[HudProductionVocab.GOOD_HELD] = held_of(good, members)
 		good[HudProductionVocab.GOOD_PER_TURN] = float(
 			(flow_table.get(good[HudProductionVocab.GOOD_KEY], {}) as Dictionary).get(HudProductionVocab.TOTAL, 0.0))
+		good[HudProductionVocab.GOOD_TURNS] = turns_left(good[HudProductionVocab.GOOD_KEY], members)
+		good[HudProductionVocab.GOOD_STOCK] = row_stock(good[HudProductionVocab.GOOD_KEY], members)
 		var group := String(good[HudProductionVocab.GOOD_GROUP])
 		if not by_group.has(group):
 			by_group[group] = []
@@ -139,6 +141,21 @@ static func _by_urgency(rows: Array, members: Array) -> Array:
 	for entry in keyed:
 		sorted.append(entry["row"])
 	return sorted
+
+## **THE GOODS RAIL'S ORDER**: `rail_groups` with each group A to Z by name, so a good keeps its place from turn to turn
+## whatever its stock or wear does. The groups passed in are left as they are.
+static func by_name(groups: Array) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for group_variant in groups:
+		var group: Dictionary = (group_variant as Dictionary).duplicate()
+		var rows: Array = (group[HudProductionVocab.GOODS] as Array).duplicate()
+		rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			var order := String(a[HudProductionVocab.GOOD_NAME]).naturalnocasecmp_to(String(b[HudProductionVocab.GOOD_NAME]))
+			return order < 0 if order != 0 \
+				else String(a[HudProductionVocab.GOOD_KEY]) < String(b[HudProductionVocab.GOOD_KEY]))
+		group[HudProductionVocab.GOODS] = rows
+		out.append(group)
+	return out
 
 static func urgency_key(good: Dictionary, members: Array) -> float:
 	var unknown := float(HudCraftingVocab.LIFE_SEVERITY_RANK_UNKNOWN) * HudConst.PROGRESS_PERCENT_SCALE
@@ -180,6 +197,18 @@ static func held_of(good: Dictionary, members: Array) -> float:
 					HudCraftingVocab.EQUIPMENT_ITEM_ID_KEY, "")) == String(good[HudProductionVocab.GOOD_ID]):
 				total += int((batch_variant as Dictionary).get(HudCraftingVocab.EQUIPMENT_COUNT_KEY, 0))
 	return float(total)
+
+## What one band holds of every material, `{material: amount}`.
+static func materials_held(band: Dictionary) -> Dictionary:
+	var out := {}
+	for batch_variant in band.get(HudCraftingVocab.BAND_MATERIAL_BATCHES_KEY, []):
+		if batch_variant is Dictionary:
+			var id := String((batch_variant as Dictionary).get(HudCraftingVocab.BATCH_MATERIAL_ID_KEY, ""))
+			out[id] = float(out.get(id, 0.0)) + float((batch_variant as Dictionary).get(HudCraftingVocab.BATCH_AMOUNT_KEY, 0.0))
+	# A band holding nothing still has costs to set against zero.
+	if out.is_empty():
+		out[""] = 0.0
+	return out
 
 static func material_held(members: Array, material_id: String) -> float:
 	var total := 0.0
@@ -272,52 +301,128 @@ static func _reading_signature(batch: Dictionary) -> String:
 	clauses.sort()
 	return "|".join(clauses)
 
-# ---- made per turn -------------------------------------------------------------------------------
+# ---- made and used per turn ----------------------------------------------------------------------
 
-## **WHAT THE SCOPE MAKES EACH TURN, by good and by place**: `{good_key: {total, places: {entity:
-## amount}}}`. A bench order contributes `rate_per_turn / work` items a turn times what its recipe
-## outputs; a band's own sources contribute the material arrivals it published. An order nobody is
-## working (rate 0) contributes nothing.
-static func flows(members: Array, book: ProductionBook) -> Dictionary:
+## The good key a store row belongs to: a material's is the ledger's `material:<id>`, anything else its id.
+static func key_of_row(row: Dictionary) -> String:
+	var good := String(row["good"])
+	if String(row["group"]) == HudStoresVocab.GROUP_MATERIAL:
+		return HudCraftingVocab.LEDGER_MATERIAL_ROW_KEY_FORMAT % good
+	return good
+
+## The store rows the scope's bands hold for one good, one per band that has one.
+static func rows_of(good_key: String, members: Array) -> Array:
+	var out: Array = []
+	for band in members:
+		for row in (band as Dictionary).get(HudStoresVocab.KEY_ROWS, []):
+			if key_of_row(row) == good_key:
+				out.append(row)
+	return out
+
+## **WHAT THE SCOPE MAKES AND USES EACH TURN, by good**: `{good_key: {total, used_total, made: {source:
+## amount}, used: {source: amount}, places: {entity: amount made}}}`. A good nothing makes or uses is absent.
+static func flows(members: Array) -> Dictionary:
 	var table: Dictionary = {}
 	for band_variant in members:
 		var band: Dictionary = band_variant
 		var entity := int(band.get("entity", ProductionScope.NO_ENTITY))
-		for order in ProductionStates.orders_of(band):
-			if not (order is Dictionary):
-				continue
-			var work := float((order as Dictionary).get(HudCraftingVocab.ORDER_WORK_KEY, 0.0))
-			var rate := float((order as Dictionary).get(HudCraftingVocab.ORDER_RATE_PER_TURN_KEY, 0.0))
-			if work <= 0.0 or rate <= 0.0:
-				continue
-			for output in book.outputs_of(String((order as Dictionary).get(HudCraftingVocab.ORDER_RECIPE_ID_KEY, ""))):
-				_add_flow(table, String(output[HudProductionVocab.KEY]), entity,
-					rate / work * float(output[HudProductionVocab.AMOUNT]))
-		for row_variant in band.get(HudProductionVocab.BAND_INCOME_KEY, []):
-			if not (row_variant is Dictionary):
-				continue
+		for row_variant in band.get(HudStoresVocab.KEY_ROWS, []):
 			var row: Dictionary = row_variant
-			var amount := float(row.get(HudProductionVocab.INCOME_AMOUNT_KEY, 0.0))
-			if amount > 0.0:
-				_add_flow(table, HudCraftingVocab.LEDGER_MATERIAL_ROW_KEY_FORMAT % String(
-					row.get(HudProductionVocab.INCOME_MATERIAL_KEY, "")), entity, amount)
+			var key := key_of_row(row)
+			for flow in row["made"]:
+				var entry := _flow_entry(table, key)
+				var amount := float(flow["amount"])
+				_add_source(entry[HudProductionVocab.MADE], String(flow["source"]), amount)
+				entry[HudProductionVocab.TOTAL] = float(entry[HudProductionVocab.TOTAL]) + amount
+				var places: Dictionary = entry[HudProductionVocab.PLACES]
+				places[entity] = float(places.get(entity, 0.0)) + amount
+			for flow in row["used"]:
+				var entry := _flow_entry(table, key)
+				var amount := float(flow["amount"])
+				_add_source(entry[HudProductionVocab.USED], String(flow["source"]), amount)
+				entry[HudProductionVocab.USED_TOTAL] = float(entry[HudProductionVocab.USED_TOTAL]) + amount
 	return table
 
-static func _add_flow(table: Dictionary, key: String, entity: int, amount: float) -> void:
+static func _flow_entry(table: Dictionary, key: String) -> Dictionary:
 	if not table.has(key):
-		table[key] = {HudProductionVocab.TOTAL: 0.0, HudProductionVocab.PLACES: {}}
-	var row: Dictionary = table[key]
-	row[HudProductionVocab.TOTAL] = float(row[HudProductionVocab.TOTAL]) + amount
-	var places: Dictionary = row[HudProductionVocab.PLACES]
-	places[entity] = float(places.get(entity, 0.0)) + amount
+		table[key] = {HudProductionVocab.TOTAL: 0.0, HudProductionVocab.USED_TOTAL: 0.0,
+			HudProductionVocab.MADE: {}, HudProductionVocab.USED: {}, HudProductionVocab.PLACES: {}}
+	return table[key]
+
+static func _add_source(by_source: Dictionary, source: String, amount: float) -> void:
+	by_source[source] = float(by_source.get(source, 0.0)) + amount
+
+# ---- how long it lasts ---------------------------------------------------------------------------
+
+## The stock the scope's store rows hold of a good.
+static func row_stock(good_key: String, members: Array) -> float:
+	var total := 0.0
+	for row in rows_of(good_key, members):
+		total += float(row["stock"])
+	return total
+
+## **TURNS LEFT**, or `HudStoresVocab.NO_RUNOUT` while the good is not falling. One band reads its row's
+## published `runout`; several read total stock over their total net fall.
+static func turns_left(good_key: String, members: Array) -> float:
+	var rows := rows_of(good_key, members)
+	if rows.is_empty():
+		return HudStoresVocab.NO_RUNOUT
+	if members.size() == 1:
+		return float(rows[0]["runout"])
+	var net := 0.0
+	for row in rows:
+		net += float(row["net"])
+	if net >= -HudProductionVocab.NO_FLOW:
+		return HudStoresVocab.NO_RUNOUT
+	return row_stock(good_key, members) / -net
+
+## How urgent a falling good is, against the published `stock_warning` cuts. The cuts are compared with the
+## whole number of turns the player is shown, so one figure always has one tone.
+static func tone_of(turns: float, warning: Dictionary) -> StringName:
+	if turns < 0.0:
+		return HudProductionVocab.TONE_QUIET
+	var shown := whole_turns(turns)
+	if shown <= float(warning[HudProductionVocab.WARNING_DANGER_KEY]):
+		return HudProductionVocab.TONE_DANGER
+	if shown <= float(warning[HudProductionVocab.WARNING_WARN_KEY]):
+		return HudProductionVocab.TONE_WARN
+	return HudProductionVocab.TONE_QUIET
+
+## Turns left as a whole number, rounded down.
+static func whole_turns(turns: float) -> int:
+	return int(floorf(turns + HudProductionVocab.TURNS_EPSILON))
+
+## The words for a falling good's turns left.
+static func turns_text(turns: float, stock: float) -> String:
+	var whole := whole_turns(turns)
+	if whole < 1:
+		return HudProductionVocab.LASTS_OUT if stock <= HudProductionVocab.STOCK_EPSILON \
+			else HudProductionVocab.LASTS_THIS_TURN
+	if whole > HudProductionVocab.LASTS_CAP_TURNS:
+		return HudProductionVocab.LASTS_CAPPED_FORMAT % HudProductionVocab.LASTS_CAP_TURNS
+	if whole == 1:
+		return HudProductionVocab.LASTS_ONE
+	return HudProductionVocab.LASTS_MANY_FORMAT % whole
+
+## The goods of these rail groups at danger tone, soonest first.
+static func running_out(groups: Array, warning: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for group in groups:
+		for good in (group as Dictionary)[HudProductionVocab.GOODS]:
+			var turns := float((good as Dictionary)[HudProductionVocab.GOOD_TURNS])
+			if turns >= 0.0 and tone_of(turns, warning) == HudProductionVocab.TONE_DANGER:
+				out.append(good)
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a[HudProductionVocab.GOOD_TURNS]) < float(b[HudProductionVocab.GOOD_TURNS]))
+	return out
 
 # ---- places --------------------------------------------------------------------------------------
 
-## **THE PLACES IN SCOPE, THOSE MAKING THE GOOD FIRST** — `[{entity, name, state, rate, making}]`. `state`
+## **THE PLACES IN SCOPE, THOSE MAKING THE GOOD FIRST** — `[{entity, name, state, amount}]`. `state`
 ## is the worst of the band's orders making it (`ProductionStates`), `&""` for a band whose only source
-## is its own gathering; `rate` is the good's per-turn there.
+## is its own gathering; `amount` is what its store row says it makes a turn.
 static func benches_for(good_key: String, members: Array, book: ProductionBook) -> Array[Dictionary]:
-	var places: Dictionary = (flows(members, book).get(good_key, {}) as Dictionary).get(HudProductionVocab.PLACES, {})
+	var places: Dictionary = (flows(members).get(good_key, {}) as Dictionary).get(HudProductionVocab.PLACES, {})
 	var making: Array[Dictionary] = []
 	var rest: Array[Dictionary] = []
 	for band_variant in members:
@@ -354,26 +459,6 @@ static func making_entities(good_key: String, bands: Array, book: ProductionBook
 			if order is Dictionary and order_makes(order, good_key, book):
 				out.append(int((band as Dictionary).get("entity", ProductionScope.NO_ENTITY)))
 				break
-	return out
-
-# ---- made from -----------------------------------------------------------------------------------
-
-## **WHAT THE GOOD IS MADE FROM** — the suggested recipe's inputs, `[{key, name, held, needed}]`, each
-## `held` across the scope against `needed` for one pass. `[]` for a raw material.
-static func inputs_of(good: Dictionary, members: Array, book: ProductionBook) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var offer: Dictionary = good[HudProductionVocab.GOOD_OFFER]
-	var recipe := book.recipe(String(offer.get(HudCraftingVocab.OFFER_RECIPE_ID_KEY, "")))
-	for input_variant in recipe.get(HudCraftingVocab.RECIPE_INPUTS_KEY, []):
-		if not (input_variant is Dictionary):
-			continue
-		var material_id := String((input_variant as Dictionary).get(HudCraftingVocab.RECIPE_INPUT_MATERIAL_ID_KEY, ""))
-		out.append({
-			HudProductionVocab.KEY: HudCraftingVocab.LEDGER_MATERIAL_ROW_KEY_FORMAT % material_id,
-			HudProductionVocab.NAME: material_id.capitalize(),
-			HudProductionVocab.HELD: material_held(members, material_id),
-			HudProductionVocab.NEEDED: float((input_variant as Dictionary).get(HudCraftingVocab.RECIPE_INPUT_AMOUNT_KEY, 0.0)),
-		})
 	return out
 
 # ---- crew ----------------------------------------------------------------------------------------

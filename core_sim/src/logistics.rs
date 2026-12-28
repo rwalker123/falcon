@@ -127,6 +127,59 @@ impl StoreStatus {
     }
 }
 
+/// **WHO MADE OR USED A SHOWN FLOW** of a good (`GoodFlowState.source`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FlowSource {
+    /// The band's work: what its rows bring in, and the wear its work puts on gear.
+    Work,
+    /// The band's people eating.
+    People,
+    /// The band's herds feeding on hay.
+    Herds,
+    /// The band's bench: what it makes, and what it takes in.
+    Bench,
+    /// The standing keeping of the band's holdings.
+    Upkeep,
+    /// The keeping of the roads under the band.
+    Roads,
+    /// The band's declared builds.
+    Builds,
+    /// Battle: the wear fighting puts on gear.
+    Fighting,
+}
+
+impl FlowSource {
+    /// The wire's word for the source.
+    pub fn wire_word(self) -> &'static str {
+        match self {
+            FlowSource::Work => "work",
+            FlowSource::People => "people",
+            FlowSource::Herds => "herds",
+            FlowSource::Bench => "bench",
+            FlowSource::Upkeep => "upkeep",
+            FlowSource::Roads => "roads",
+            FlowSource::Builds => "builds",
+            FlowSource::Fighting => "fighting",
+        }
+    }
+}
+
+/// One source's part of a good's per-turn made or used figure.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GoodFlow {
+    pub source: FlowSource,
+    pub amount: f32,
+}
+
+/// The flows among `entries` that move anything (above [`NO_FLOW`]), in the order given.
+pub fn flows(entries: &[(FlowSource, f32)]) -> Vec<GoodFlow> {
+    entries
+        .iter()
+        .filter(|(_, amount)| *amount > NO_FLOW)
+        .map(|&(source, amount)| GoodFlow { source, amount })
+        .collect()
+}
+
 /// **EVERYTHING THE FORECAST NEEDS TO KNOW ABOUT ONE GOOD AT ONE BAND** — read off the band by
 /// [`crate::logistics_pass::band_goods`], never typed by a caller.
 #[derive(Debug, Clone, PartialEq)]
@@ -138,10 +191,16 @@ pub struct GoodInputs {
     pub is_larder: bool,
     /// Units held (a material summed over ratings; a kit the live units).
     pub stock: f32,
-    /// Per-turn use: food and fodder drawn, a material's standing draw, a kit's wear in units.
+    /// Per-turn use: food and fodder drawn, a material's standing draw and what the bench takes in, a
+    /// kit's wear in units. The sum of [`Self::used`].
     pub use_per_turn: f32,
-    /// Per-turn made less used (`0` when neither is known).
+    /// Per-turn made less used (`0` when neither is known), the bench included: the sum of
+    /// [`Self::made`] less [`Self::use_per_turn`].
     pub net: f32,
+    /// What makes the good each turn, by source.
+    pub made: Vec<GoodFlow>,
+    /// What uses the good each turn, by source.
+    pub used: Vec<GoodFlow>,
     /// A kit's hands: the units the band's workers need of it. `0` for any other good.
     pub hands: f32,
     /// **THE PART OF [`Self::hands`] THE BAND IS REALLY GOING WITHOUT** (a kit): [`Self::hands`] itself
@@ -183,19 +242,59 @@ pub struct GoodInputs {
     /// less what the queue will itself make and what the per-turn figure already counts. `0` for any
     /// other good. A shortage that is only this reads as a [`Purpose::Build`] ask.
     pub committed: f32,
-    /// **THE USE THE ASK IS STRUCK ON** (a material): [`Self::use_per_turn`] less the declared builds'
-    /// last draw, which [`Self::committed`] carries whole as a one-off need. A build's draw read as
-    /// endless use would be asked for again every turn (a build with 1 stone left that drew 3 would
-    /// read short `3 x 1 + 3 x 5`). Every other good: equal to `use_per_turn`. The shortfall, the
-    /// giveable, the urgency, the ask's runout and the default goal read this pair; the row's SHOWN
-    /// figures (`use_per_turn`, `net`, forecast, runout, Falling / Unused) read the other.
+    /// **THE USE THE ASK IS STRUCK ON** (a material): the standing draw less the declared builds'
+    /// last draw, which [`Self::committed`] carries whole as a one-off need, and without the bench,
+    /// whose need `committed` carries too. A build's draw read as endless use would be asked for again
+    /// every turn (a build with 1 stone left that drew 3 would read short `3 x 1 + 3 x 5`). Every
+    /// other good: equal to `use_per_turn`. The shortfall, the giveable, the urgency and the default
+    /// goal read this pair; the row's SHOWN figures (`use_per_turn`, `net`, forecast, runout,
+    /// Falling / Unused) read the other.
     pub asked_use: f32,
     /// [`Self::net`] on the same footing as [`Self::asked_use`].
     pub asked_net: f32,
+    /// **THE NET AN ASK'S RUNOUT IS STRUCK ON**: the made less the standing draw (the builds' last
+    /// draw included), without the bench, which is asked for whole through [`Self::committed`].
+    /// Every good but a material: equal to `net`.
+    pub ask_runout_net: f32,
     /// A kit's hands that only declared builds want (their builders' lines). `0` for any other good.
     pub build_hands: f32,
     /// A kit's hands that are warriors' (the warrior take row's weapon line). `0` for any other good.
     pub army_hands: f32,
+}
+
+/// An empty row of one good: nothing held, made, used or asked for. `workers_per_unit` is `1`, one
+/// person a unit, which only a kit overrides.
+impl Default for GoodInputs {
+    fn default() -> Self {
+        Self {
+            good: String::new(),
+            group: GoodGroup::Material,
+            is_larder: false,
+            stock: 0.0,
+            use_per_turn: 0.0,
+            net: 0.0,
+            made: Vec::new(),
+            used: Vec::new(),
+            hands: 0.0,
+            needed_now: 0.0,
+            breaking: 0.0,
+            coming: 0.0,
+            parked: 0.0,
+            safety_turns: 0.0,
+            has_leader: false,
+            goal_units: None,
+            goal_in_turns: false,
+            goal_value: 0,
+            workers_per_unit: 1.0,
+            people: 0.0,
+            committed: 0.0,
+            asked_use: 0.0,
+            asked_net: 0.0,
+            ask_runout_net: 0.0,
+            build_hands: 0.0,
+            army_hands: 0.0,
+        }
+    }
 }
 
 impl GoodInputs {
@@ -725,6 +824,8 @@ mod tests {
             army_hands: 0.0,
             asked_use: use_per_turn,
             asked_net: net,
+            ask_runout_net: net,
+            ..GoodInputs::default()
         }
     }
 
@@ -809,6 +910,8 @@ mod tests {
             army_hands: 0.0,
             asked_use: wear,
             asked_net: -wear,
+            ask_runout_net: -wear,
+            ..GoodInputs::default()
         }
     }
 
@@ -1007,6 +1110,8 @@ mod tests {
             army_hands: 0.0,
             asked_use: 0.0,
             asked_net: 0.0,
+            ask_runout_net: 0.0,
+            ..GoodInputs::default()
         }
     }
 

@@ -460,6 +460,7 @@ fn witness_snapshot_is_fully_decoded(snapshot: &WorldSnapshot) {
         populations: _,
         // `decode_subsistence_section`
         characteristic_bands: _,
+        stock_warning: _,
         craft_knowledge: _,
         default_expedition_kit_id: _,
         default_extract_kit_id: _,
@@ -579,6 +580,7 @@ fn witness_delta_is_fully_decoded(delta: &WorldDelta) {
         removed_populations: _,
         // `decode_subsistence_section_delta`
         characteristic_bands: _,
+        stock_warning: _,
         craft_knowledge: _,
         default_expedition_kit_id: _,
         default_extract_kit_id: _,
@@ -1328,6 +1330,7 @@ mod round_trip_tests {
             equipment_config_json: Some(world.equipment_config_json.clone()),
             materials: Some(world.materials.clone()),
             characteristic_bands: Some(world.characteristic_bands.clone()),
+            stock_warning: Some(world.stock_warning),
             recipes: Some(world.recipes.clone()),
             craft_knowledge: Some(world.craft_knowledge.clone()),
             ladder_rungs: Some(world.ladder_rungs.clone()),
@@ -1424,6 +1427,7 @@ mod round_trip_tests {
             equipment_config_json: Some(String::new()),
             materials: Some(Vec::new()),
             characteristic_bands: Some(Vec::new()),
+            stock_warning: Some(Default::default()),
             recipes: Some(Vec::new()),
             craft_knowledge: Some(Vec::new()),
             ladder_rungs: Some(Vec::new()),

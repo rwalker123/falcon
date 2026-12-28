@@ -16,6 +16,8 @@ var recipes: Array = []
 var craft_knowledge: Array = []
 ## The parsed `equipmentConfigJson`; a bench tool's craft stats are read from it.
 var equipment_config: Dictionary = {}
+## The sim's `stock_warning` levers: the turns of run-out at which a good reads as danger, warn, or wears a count.
+var stock_warning: Dictionary = {}
 
 func set_catalogues(new_materials: Variant, new_legend: Variant, new_recipes: Variant,
 		new_craft_knowledge: Variant) -> void:
@@ -27,6 +29,10 @@ func set_catalogues(new_materials: Variant, new_legend: Variant, new_recipes: Va
 		recipes = new_recipes
 	if new_craft_knowledge is Array:
 		craft_knowledge = _player_tracks(new_craft_knowledge)
+
+func set_stock_warning(warning: Variant) -> void:
+	if warning is Dictionary:
+		stock_warning = warning
 
 func set_equipment_config(json: Variant) -> void:
 	if not (json is String) or String(json).is_empty():
