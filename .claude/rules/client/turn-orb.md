@@ -728,3 +728,11 @@ about what a supply is.
 - There is no standing-answer tickbox: the orb popover is its rows and the footer.
 - Stores reads the same stamp (`band-city-panel.md`); the Stores badge and the summary stay on the raw
   `short` rows.
+
+## The storehouse offer (#1077, piece 2)
+
+A chief's `spoiling` offer whose `build_key` is `goods_stores:storehouse@x,y` is the kind `storehouse_offer`
+(`HudAttentionVocab.is_storehouse_key`): label `<band> goods wearing out`, detail `Chief proposes a storehouse`,
+the `storehouse` mark (`TurnOrb.KIND_ICON_SPRITE`), and the sim's sentence beneath. A tribe leader's proposal
+keyed `storage:goods_stores:storehouse@x,y` reads `Storehouse · <tribe>`. Neither uses food words.
+

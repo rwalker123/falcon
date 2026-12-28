@@ -186,6 +186,9 @@ static func supply_message(payload: Dictionary) -> String:
     var band_name := String(payload.get(KEY_BAND_NAME, BAND_NAME_FALLBACK))
     match String(payload.get("verb", "")):
         "supply_move":
+            if payload.has(KEY_STORE):
+                return FETCH_MESSAGE_FORMAT % [good_name, String(payload.get(KEY_FROM_NAME, STORE_KIND_FALLBACK)),
+                    String(payload.get(KEY_TO_NAME, BAND_NAME_FALLBACK))]
             return MOVE_MESSAGE_FORMAT % [good_name, String(payload.get(KEY_FROM_NAME, BAND_NAME_FALLBACK)),
                 String(payload.get(KEY_TO_NAME, BAND_NAME_FALLBACK))]
         "supply_fill":
@@ -195,6 +198,11 @@ static func supply_message(payload: Dictionary) -> String:
             return FILL_GOOD_MESSAGE_FORMAT % [to_name, good_name]
         "supply_not_now":
             return NOT_NOW_MESSAGE_FORMAT % [String(payload.get(KEY_TO_NAME, BAND_NAME_FALLBACK)), good_name]
+        STORE_GOAL_VERB:
+            var store_name := String(payload.get(KEY_BAND_NAME, STORE_GOAL_FALLBACK_NAME))
+            if bool(payload.get(KEY_GOAL_CLEAR, false)):
+                return GOAL_CLEAR_MESSAGE_FORMAT % [store_name, good_name]
+            return GOAL_MESSAGE_FORMAT % [store_name, good_name, goal_words(int(payload.get(KEY_GOAL_VALUE, GOAL_UNSET)))]
         "band_goal":
             var good := String(payload.get("good", "")).strip_edges()
             var value := maxi(int(payload.get("value", 0)), 0)
@@ -711,6 +719,9 @@ static func tip_text(row: Dictionary, names: Dictionary = {}, maker_name: String
         tip += TIP_LINE_JOIN + TIP_ORDERED_FORMAT % ordered_of(row)
         if String(row.get(KEY_ORDERED_WAIT, "")) != "":
             tip += TIP_ORDERED_WAIT_FORMAT % String(row[KEY_ORDERED_WAIT])
+    var open_split := split_tip(row)
+    if open_split != "":
+        tip += TIP_LINE_JOIN + open_split
     var committed := int(ceilf(float(row.get("committed", 0.0))))
     if committed > 0:
         tip += TIP_LINE_JOIN + TIP_COMMITTED_FORMAT % committed
@@ -819,3 +830,214 @@ static func distance_to(band: Dictionary, other_band_id: int) -> int:
         if int((link as Dictionary).get("band_id", -1)) == other_band_id:
             return int((link as Dictionary).get("distance_tiles", 0))
     return -1
+
+# ---- Goods left in the open (#1077) ------------------------------------------------------------------------
+
+## A material or kit row's spare units split in two: `sheltered` lies under a storehouse's roof and `open` lies in the
+## open, where it wears out. Both are 0 for food, fodder and a good with none spare.
+const KEY_OPEN := "open"
+const KEY_SHELTERED := "sheltered"
+const KEY_IN_STORES := "in_stores"
+## The `used` source word for what the weather took (`HudProductionVocab.FLOW_SOURCE_NAMES`).
+const WEATHER_SOURCE := "weather"
+const KEY_USED := "used"
+const KEY_FLOW_SOURCE := "source"
+const KEY_FLOW_AMOUNT := "amount"
+## `4 in the storehouse · 6 in the open, wearing out`: the row's hover, each half dropped when it is nothing.
+const TIP_SAFE_FORMAT := "%d in the storehouse"
+const TIP_OPEN_FORMAT := "%d in the open, wearing out"
+const TIP_SPLIT_JOIN := " · "
+## `+12 in stores nearby`: what open stores in reach hold of the good, beside the stock, never in it.
+const IN_STORES_FORMAT := "+%d in stores nearby"
+const IN_STORES_TIP := "Stores in reach that nobody else is using."
+## The bar's second tone, the part of the stock lying in the open, is `HudStyle.WARN`.
+
+## The head line over the Stores tab, only while the band loses goods to the open.
+const WEARING_HEAD_FORMAT := "Wearing out in the open: %s"
+const WEARING_NAMES_JOIN := ", "
+const WEARING_MORE_FORMAT := "%s +%d more"
+## The most goods the head line names before it counts the rest.
+## How much of the warning amber the open part of a bar carries over the bar's own ground: a second tone against the
+## calm safe part that does not make every material row bright amber before a people has learned Storage.
+const OPEN_TONE_STRENGTH := 0.55
+const WEARING_NAMES_SHOWN := 3
+const WEARING_BUILD_BUTTON := "Build a storehouse"
+const WEARING_BUILD_TIP := "Spare goods under a storehouse's roof do not wear out."
+const WEARING_BUILD_META := &"stores_build_storehouse"
+const WEARING_LINE_META := &"stores_wearing_line"
+## The storage branch a storehouse stands on, and the pick's mission and banner word.
+const STOREHOUSE_BRANCH := HudStorageVocab.GOODS_BRANCH
+const STOREHOUSE_PICK_MISSION := "storehouse"
+const STOREHOUSE_PICK_COMMAND := "storehouse"
+const STOREHOUSE_PICK_INSTRUCTION := "click a tile for the storehouse"
+
+## A transfer crossing through a store (`TransferCause::IntoStore` / `FromStore`), and the words of its line.
+const CAUSE_INTO_STORE := 13
+const CAUSE_FROM_STORE := 14
+const MOVED_INTO_STORE_FORMAT := "−%d · Put in a %s"
+const MOVED_FROM_STORE_FORMAT := "+%d · From a %s"
+## What a crossing's store is called when the client cannot look the tile up.
+const STORE_KIND_FALLBACK := "store"
+
+static func open_of(row: Dictionary) -> float:
+    return maxf(float(row.get(KEY_OPEN, 0.0)), 0.0)
+
+static func sheltered_of(row: Dictionary) -> float:
+    return maxf(float(row.get(KEY_SHELTERED, 0.0)), 0.0)
+
+static func in_stores_of(row: Dictionary) -> float:
+    return maxf(float(row.get(KEY_IN_STORES, 0.0)), 0.0)
+
+## Does part of the row's stock lie in the open? Only a material or kit row says so.
+static func has_open(row: Dictionary) -> bool:
+    return open_of(row) > 0.0 and String(row.get("group", "")) != GROUP_FOOD
+
+## Whole units for a figure that is above nothing: never `0` for a part that exists.
+static func whole_units(value: float) -> int:
+    return maxi(roundi(value), 1) if value > 0.0 else 0
+
+## The row's `4 in the storehouse · 6 in the open, wearing out`, `""` when nothing lies in the open.
+static func split_tip(row: Dictionary) -> String:
+    if not has_open(row):
+        return ""
+    var parts: Array[String] = []
+    if sheltered_of(row) > 0.0:
+        parts.append(TIP_SAFE_FORMAT % whole_units(sheltered_of(row)))
+    parts.append(TIP_OPEN_FORMAT % whole_units(open_of(row)))
+    return TIP_SPLIT_JOIN.join(parts)
+
+## The part of the stock the bar draws in the open's tone, in units (never more than the stock).
+static func open_units(row: Dictionary) -> float:
+    if not has_open(row):
+        return 0.0
+    return minf(open_of(row), maxf(float(row.get("stock", 0.0)), 0.0))
+
+## `+12 in stores nearby`, `""` when no open store in reach holds any of the good.
+static func in_stores_text(row: Dictionary) -> String:
+    var held := in_stores_of(row)
+    return IN_STORES_FORMAT % whole_units(held) if held > 0.0 else ""
+
+## What the weather took of the row's good this turn (its `used` entry of source `weather`).
+static func weather_loss(row: Dictionary) -> float:
+    var total := 0.0
+    for entry in row.get(KEY_USED, []):
+        if entry is Dictionary and String((entry as Dictionary).get(KEY_FLOW_SOURCE, "")) == WEATHER_SOURCE:
+            total += float((entry as Dictionary).get(KEY_FLOW_AMOUNT, 0.0))
+    return total
+
+## The goods the band loses to the open, most lost first (ties by good id): `[{good, lost}]`.
+static func wearing_goods(band: Dictionary) -> Array:
+    var out: Array = []
+    for row_variant in rows_of(band):
+        var lost := weather_loss(row_variant as Dictionary)
+        if lost > 0.0:
+            out.append({"good": String((row_variant as Dictionary).get("good", "")), "lost": lost})
+    out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+        if not is_equal_approx(float(a["lost"]), float(b["lost"])):
+            return float(a["lost"]) > float(b["lost"])
+        return String(a["good"]) < String(b["good"]))
+    return out
+
+## The head line's text, `""` when the band loses nothing: up to three names, then `+N more`.
+static func wearing_text(band: Dictionary, names: Dictionary = {}) -> String:
+    var goods := wearing_goods(band)
+    if goods.is_empty():
+        return ""
+    var shown: Array[String] = []
+    for index in range(mini(goods.size(), WEARING_NAMES_SHOWN)):
+        shown.append(good_title(String((goods[index] as Dictionary)["good"]), names))
+    var text := WEARING_NAMES_JOIN.join(shown)
+    if goods.size() > WEARING_NAMES_SHOWN:
+        text = WEARING_MORE_FORMAT % [text, goods.size() - WEARING_NAMES_SHOWN]
+    return WEARING_HEAD_FORMAT % text
+
+## The colour of the part of a bar wearing out in the open.
+static func open_tone() -> Color:
+    return HudStyle.LINE_SOFT.lerp(HudStyle.WARN, OPEN_TONE_STRENGTH)
+
+## Does the head line offer a storehouse build? The band's published `storage_saves` row for the storehouse is sent
+## only while this band has no storehouse of its own on its tile, so its presence with the lesson known and no build
+## declared is the offer. `tile_kept` is NOT a "one stands here" flag: it says the rung is a tile improvement and
+## the sim sends it `true` on every storehouse row.
+static func offers_storehouse(band: Dictionary) -> bool:
+    var save := HudStorageVocab.save_of(band, STOREHOUSE_BRANCH)
+    return not save.is_empty() and bool(save.get(HudStorageVocab.LESSON_KNOWN_KEY, false)) \
+        and not bool(save.get(HudStorageVocab.DECLARED_KEY, false))
+
+# ---- Stores as givers, and a tribe store's goals (#1077, piece 2) ------------------------------------------------
+
+## The cohort's published fetch reach: `open_stores` is `[{x, y, branch}]`, nearest first, exactly the stores the sim's
+## `supply_move ... store` accepts for that band; `fetch_room` is the carry weight the band can still take this turn.
+const KEY_OPEN_STORES := "open_stores"
+const KEY_FETCH_ROOM := "fetch_room"
+## A `supply_move` payload names a store by this key: `{x, y, branch}`; the sender is the store, the receiver `to`.
+const KEY_STORE := "store"
+const KEY_STORE_X := "x"
+const KEY_STORE_Y := "y"
+const KEY_STORE_BRANCH := "branch"
+## A store giver's key in the sheet's amounts, beside the integer band ids: `store:33,9:goods_stores`.
+const STORE_KEY_FORMAT := "store:%d,%d:%s"
+const STORE_KEY_PREFIX := "store:"
+## `Storage pit · 3 hexes`, `Storehouse · here`, `Granary · 1 hex`.
+const STORE_GIVER_NAME_FORMAT := "%s · %s"
+const DISTANCE_HERE := "here"
+const DISTANCE_ONE := "1 hex"
+const DISTANCE_MANY_FORMAT := "%d hexes"
+## The line under a store giver: what it holds of the good, and the receiving band's own limit once that binds.
+const STORE_HOLDS_FORMAT := "Holds %d %s"
+const STORE_CARRY_LIMIT_FORMAT := "Your band can carry %d more this turn"
+## What the same row says once the pack has nothing left to give.
+const STORE_CARRY_FULL := "Your band is carrying all it can this turn"
+## The dock echo of a fetch: `Fetching 12 hides from a storehouse to Ashfell`.
+const FETCH_MESSAGE_FORMAT := "Fetching %s from a %s to %s"
+## What a store reads as when the frame carries no row for its tile.
+const STORE_GIVER_FALLBACK := "Store"
+const STORE_GOAL_VERB := "store_goal"
+## The `store_goal` payload: `value` is the goal in units; `clear` is true for the way back to Any.
+const KEY_GOAL_VALUE := "value"
+const KEY_GOAL_CLEAR := "clear"
+const GOAL_MESSAGE_FORMAT := "%s's goal for %s is now %s"
+const GOAL_CLEAR_MESSAGE_FORMAT := "%s takes any %s again"
+const STORE_GOAL_FALLBACK_NAME := "The store"
+
+## `3 hexes` / `1 hex` / `here`.
+static func distance_words(hexes: int) -> String:
+    if hexes <= 0:
+        return DISTANCE_HERE
+    return DISTANCE_ONE if hexes == 1 else DISTANCE_MANY_FORMAT % hexes
+
+## The goal's face on the store sheet: unset reads `Any`, 0 reads `None`, else the number.
+const GOAL_ANY := "Any"
+const GOAL_NONE := "None"
+static func goal_words(goal: int) -> String:
+    if goal < 0:
+        return GOAL_ANY
+    return GOAL_NONE if goal == 0 else str(goal)
+
+## The goal value for "no goal" in the sheet's own reading.
+const GOAL_UNSET := -1
+
+# ---- The tribe store sheet (#1077, piece 2) -----------------------------------------------------------------------
+
+const STORE_SHEET_WIDTH := 560.0
+const STORE_SHEET_HEIGHT := 520.0
+const STORE_SHEET_ROW_HEIGHT := 34.0
+const STORE_SHEET_VALUE_WIDTH := 56.0
+const STORE_SHEET_STOCK_WIDTH := 84.0
+const STORE_SHEET_ANY_WIDTH := 52.0
+const STORE_SHEET_TITLE_FORMAT := "%s · %s"
+const STORE_SHEET_HINT := "The most of each good it takes from your bands. Any takes what they can spare."
+const STORE_SHEET_NO_LEADER := "Goals need a leader, and the tribe has none yet."
+const STORE_SHEET_STOCK_FORMAT := "%d held"
+const STORE_SHEET_ANY_TIP := "Back to Any: take whatever the bands can spare."
+## The picker below the goods list of a goods store: a good the store has no row for yet.
+const STORE_SHEET_ADD_FACE := "Add a good"
+## The picker's list never grows past this share of the window's height; past it the list scrolls.
+const STORE_SHEET_PICKER_HEIGHT_SHARE := 0.6
+const STORE_SHEET_ADD_TIP := "Set a goal for a good this store does not hold yet."
+const STORE_SHEET_BUTTON := "Goals"
+const STORE_SHEET_BUTTON_TIP := "Set how much of each good this store takes from the tribe's bands."
+## The Fetch button on a store's tile card.
+const FETCH_BUTTON := "Fetch"
+const FETCH_TIP := "Take goods from this store with the band you have open."
+const STORE_SHEET_CLOSE_META := &"store_goal_close"

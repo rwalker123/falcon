@@ -76,9 +76,10 @@ const LASTS_META := "production_lasts"
 const MADE_LABEL := "Made"
 const USED_LABEL := "Used"
 ## The wire's source words, in the order a bar and its source line list them, and what the player reads.
-const FLOW_SOURCES: Array[String] = ["work", "bench", "upkeep", "roads", "builds", "fighting"]
+## `weather` (#1077) is what spare goods lose in the open; it is the last `used` source, never a `made` one.
+const FLOW_SOURCES: Array[String] = ["work", "bench", "upkeep", "roads", "builds", "fighting", "weather"]
 const FLOW_SOURCE_NAMES := {"work": "Work", "bench": "Benches", "upkeep": "Upkeep", "roads": "Roads",
-	"builds": "Builds", "fighting": "Fighting"}
+	"builds": "Builds", "fighting": "Fighting", "weather": "Left in the open"}
 const FLOW_TIP_FORMAT := "%s: %s"
 const FLOW_LABEL_WIDTH := 48.0
 const FLOW_TOTAL_WIDTH := 48.0
@@ -140,6 +141,8 @@ static func flow_color(source: String) -> Color:
 			return HudStyle.VOICE_INK
 		"builds":
 			return HudStyle.READY
+		"weather":
+			return HudStyle.WARN
 		_:
 			return HudStyle.BELIEF
 

@@ -3219,7 +3219,8 @@ func _build_tile_row(band: Dictionary, model: Dictionary) -> PanelContainer:
             HudStyle.WARN if HudWorkVocab.stored_line_is_warn(improvement) else HudStyle.INK_DIM,
             HudWorkVocab.WORK_ROW_STORED_META)
         (stored_line.get_child(0) as Label).tooltip_text = HudWorkVocab.stored_line_tooltip(improvement,
-            _band_labor.band_label_for_id(int(improvement.get("store_owner_band", HudConst.NO_BAND_ID))))
+            _band_labor.band_label_for_id(int(improvement.get("store_owner_band", HudConst.NO_BAND_ID))),
+            _item_display_names)
         col.add_child(stored_line)
     var party := SourceForecast.party_readout(assignment)
     if SourceForecast.party_is_posted(party):
@@ -8811,12 +8812,46 @@ func _stores_callbacks() -> Dictionary:
         "leads": func(band: Dictionary, good: String) -> bool: return _supply.row_leads(band, good),
         "send": func(band: Dictionary) -> void: _supply.open_sheet(band, SupplyController.MODE_SEND, ""),
         "goal": func(band: Dictionary, good: String, value: int) -> void: _supply.send_goal(band, good, value),
-        "moved": func(band: Dictionary) -> Array: return _supply.moved_this_turn(band),
+        "moved": func(band: Dictionary) -> Array: return _supply.moved_this_turn(band, _store_kind_at),
+        "build_storehouse": func(band: Dictionary) -> void: _arm_storehouse_pick(band),
         "band_name": func(band_id: int) -> String: return _supply.band_name_of(band_id),
         "count_names": func() -> Dictionary: return _supply.count_names(),
     }
 
 var _supply: SupplyController = null
+
+## **THE HEAD LINE'S `Build a storehouse`** (#1077): arms the verb tile pick under the storehouse mission. The click names the
+## tile, then the SAME tile crew sheet every tile work opens is opened on it for the `goods_stores` branch; a tile that
+## cannot take one answers with the sheet's own refusal, and the pick stays armed.
+func _arm_storehouse_pick(band: Dictionary) -> void:
+    if _targeting == null:
+        return
+    _targeting.begin_verb_pick(band, HudStoresVocab.STOREHOUSE_PICK_MISSION,
+        func(target: Dictionary) -> String:
+            var tile: Vector2i = target.get(TargetingController.PICK_TILE_KEY, Vector2i(-1, -1))
+            var branch := HudStoresVocab.STOREHOUSE_BRANCH
+            var entry := HudTileVocab.first_buildable(HudTileVocab.tile_ladder(
+                _topbar.ladder_rungs() if _topbar != null else []), branch)
+            var refusal := HudTileVocab.refusal_hover(HudTileVocab.site_refusal(entry,
+                target.get(TargetingController.PICK_TILE_INFO_KEY, {}))) if not entry.is_empty() else ""
+            if refusal != "":
+                return refusal
+            focus_labor_source(tile.x, tile.y)
+            source_sheet_requested.emit(HudConst.LABOR_KIND_TILE, tile.x, tile.y, "", branch)
+            return TargetingController.PICK_COMMITTED)
+
+## The name of the store standing at (x, y), `""` where the frame carries none: `Storehouse` for a goods store,
+## else the pit or granary the tile's rung names. Reads the tile's own `tile_improvements` row.
+func _store_kind_at(x: int, y: int) -> String:
+    for row_variant in _band_labor.tile_improvements():
+        if not (row_variant is Dictionary):
+            continue
+        var row: Dictionary = row_variant
+        if int(row.get("tile_x", -1)) == x and int(row.get("tile_y", -1)) == y:
+            var kind := HudStorageVocab.store_kind_name(row)
+            if kind != "":
+                return kind
+    return ""
 
 ## A Stores row's order outcome: the same sheet the Work tab's order opens.
 func _open_order_sheet(band: Dictionary, kind: String) -> void:
@@ -9383,6 +9418,10 @@ func _group_work_page(members: Array, group_id: int, is_city: bool) -> TribePage
     page.split_blocks = _panel.is_wide_shell()
     page.branch_label = _tribe_branch_label
     page.rung_line = _tribe_rung_line
+    page.store_of = func(x: int, y: int, branch: String) -> Dictionary: return _band_labor.tile_improvement_at(x, y, branch)
+    page.on_store = func(x: int, y: int, branch: String) -> void:
+        if _supply != null:
+            _supply.open_store_sheet(x, y, branch)
     return page
 
 func _render_group_page(members: Array, group_id: int, is_city: bool) -> void:

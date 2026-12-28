@@ -524,11 +524,12 @@ func tribe_proposal_attention(player_bands: Array) -> Array:
         var tribe_name := String(first.get(HudTribeVocab.KEY_TRIBE_NAME, ""))
         var tile_x := int((proposal as Dictionary).get(HudTribeVocab.PROPOSAL_TILE_X, -1))
         var tile_y := int((proposal as Dictionary).get(HudTribeVocab.PROPOSAL_TILE_Y, -1))
+        var storehouse := HudAttentionVocab.is_storehouse_key(String((proposal as Dictionary).get(HudTribeVocab.PROPOSAL_KEY, "")))
         rows.append({
-            "kind": HudTribeVocab.ORB_KIND,
+            "kind": HudAttentionVocab.ATTENTION_KIND_STOREHOUSE if storehouse else HudTribeVocab.ORB_KIND,
             "owner": int(first.get("entity", -1)),
             "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
-            "label": tribe_name,
+            "label": (HudAttentionVocab.ATTENTION_STOREHOUSE_TRIBE_LABEL_FORMAT % tribe_name) if storehouse else tribe_name,
             "detail": HudTribeVocab.ORB_DETAIL,
             "x": tile_x, "y": tile_y,
             HudAttentionVocab.ATTENTION_PROPOSAL: {
@@ -626,12 +627,15 @@ func _spoiling_row(entry: Dictionary) -> Dictionary:
     var block := _proposal_block_of(entry)
     if String(block.get(HudAttentionVocab.PROPOSAL_TRIGGER_KEY, "")) != HudAttentionVocab.PROPOSAL_TRIGGER_SPOILING:
         return {}
+    # A storehouse is goods wearing out in the open, not food rotting: its own words and mark.
+    var storehouse := HudAttentionVocab.is_storehouse_key(String(block.get(HudAttentionVocab.PROPOSAL_BUILD_KEY, "")))
     return {
-        "kind": HudAttentionVocab.ATTENTION_KIND_SPOILING,
+        "kind": HudAttentionVocab.ATTENTION_KIND_STOREHOUSE if storehouse else HudAttentionVocab.ATTENTION_KIND_SPOILING,
         "owner": int(entry.get("entity", -1)),
         "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
-        "label": HudAttentionVocab.ATTENTION_SPOILING_LABEL_FORMAT % HudFormat.band_name(entry),
-        "detail": HudAttentionVocab.ATTENTION_SPOILING_DETAIL,
+        "label": (HudAttentionVocab.ATTENTION_STOREHOUSE_LABEL_FORMAT if storehouse \
+            else HudAttentionVocab.ATTENTION_SPOILING_LABEL_FORMAT) % HudFormat.band_name(entry),
+        "detail": HudAttentionVocab.ATTENTION_STOREHOUSE_DETAIL if storehouse else HudAttentionVocab.ATTENTION_SPOILING_DETAIL,
         "x": int(entry.get("current_x", -1)), "y": int(entry.get("current_y", -1)),
         HudAttentionVocab.ATTENTION_PROPOSAL: block,
     }
@@ -665,7 +669,8 @@ static func _is_idle_or_falling_row(row: Dictionary) -> bool:
     return kind == HudAttentionVocab.ATTENTION_KIND_IDLE_WORKERS \
         or kind == HudAttentionVocab.ATTENTION_KIND_FOOD_FALLING \
         or kind == HudAttentionVocab.ATTENTION_KIND_LOW_YIELD \
-        or kind == HudAttentionVocab.ATTENTION_KIND_SPOILING
+        or kind == HudAttentionVocab.ATTENTION_KIND_SPOILING \
+        or kind == HudAttentionVocab.ATTENTION_KIND_STOREHOUSE
 
 func set_battle_hooks(holds: Callable, reopen: Callable, battle_of_camp: Callable = Callable()) -> void:
     _battle_holds = holds

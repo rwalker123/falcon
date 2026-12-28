@@ -435,7 +435,7 @@ const PRACTISE_NOTES := {
 	"herd_lore": "Walk with a migrating herd",
 	"travois": "Make long moves that leave goods behind",
 	"drives": "Make camp kills on a herd you follow",
-	"storage": "Keep food in store; rot teaches fastest",
+	"storage": "Keep food in store; rot and goods wearing out in the open teach fastest",
 	"ritual": "Meet bands you had no tie to, or live near your dead",
 	"messengers": "Keep in touch with far kin, and make trade trips",
 	"woodcraft": "Gather deadfall from woods",

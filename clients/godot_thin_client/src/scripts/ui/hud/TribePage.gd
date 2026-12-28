@@ -25,6 +25,10 @@ var on_scout: Callable = Callable()
 var on_levy: Callable = Callable()
 ## `Callable(work: Dictionary)` — stop one shared work.
 var on_stop: Callable = Callable()
+## `Callable(x, y, branch) -> Dictionary`: the tile improvement row of a shared work (`{}` where the frame has none), and
+## `Callable(x, y, branch)`: opens the tribe store's goal sheet. A work that IS one of the tribe's stores wears a `Goals` button.
+var store_of: Callable = Callable()
+var on_store: Callable = Callable()
 ## `Callable(band) -> Control` — the band's rows exactly as the Band panel builds them.
 var build_rows: Callable = Callable()
 ## `Callable(branch) -> String`, `Callable(x, y, branch, target_rung) -> String`.
@@ -1266,6 +1270,16 @@ func _build_work_row(work: Dictionary, names: Dictionary) -> PanelContainer:
 	hands.clip_text = true
 	hands.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	col.add_child(hands)
+	if store_of.is_valid() and on_store.is_valid() and SupplyController.is_tribe_store(store_of.call(x, y, branch)):
+		var goals := Button.new()
+		goals.text = HudStoresVocab.STORE_SHEET_BUTTON
+		goals.tooltip_text = HudStoresVocab.STORE_SHEET_BUTTON_TIP
+		goals.focus_mode = Control.FOCUS_NONE
+		goals.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		HudStyle.apply_button(goals, "ghost")
+		goals.set_meta("tribe_work_goals", "%d,%d:%s" % [x, y, branch])
+		goals.pressed.connect(func() -> void: on_store.call(x, y, branch))
+		line.add_child(goals)
 	var stop := Button.new()
 	stop.text = HudTribeVocab.STOP_LABEL
 	stop.tooltip_text = HudTribeVocab.STOP_TIP

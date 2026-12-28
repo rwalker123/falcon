@@ -3228,8 +3228,29 @@ const WORK_ROW_STORED_OUT_OF_REACH := " · out of reach"
 ## The hover sentences, each its own line (panel-copy rule). `%s` is the owner band's roster name.
 const STORE_OWNER_HOVER_FORMAT := "Dug by %s."
 const STORE_IN_REACH_HOVER_FORMAT := "%s is close enough to use it: it stores its dry harvest here and eats from it."
-const STORE_OUT_OF_REACH_HOVER_FORMAT := "⚠ %s is too far away to use it. Nothing goes in or out until the band is back near it."
+const STORE_OUT_OF_REACH_HOVER_FORMAT := "⚠ %s is too far away to keep it. Other bands in reach may use it, and it falls in if nobody keeps it."
 const STORE_SHELF_LIFE_HOVER_FORMAT := "Dry food keeps %d turns here."
+## A GOODS store (a storehouse, #1077): its line counts carry weight, and its hover lists the goods most first.
+const WORK_ROW_STORED_GOODS_TOOLTIP := "Spare gear and materials kept under this roof.\nNothing wears out here."
+const STORE_IN_REACH_GOODS_HOVER_FORMAT := "%s is close enough to use it: its spare goods are kept here."
+const STORE_GOODS_LINE_FORMAT := "%s %d"
+## A store nobody keeps (`turns_until_lost` >= 0) reads this instead of the kept line, in the warning colour.
+const WORK_ROW_FALLS_IN_FORMAT := "Falls in, %d turns left"
+const WORK_ROW_FALLS_IN_ONE := "Falls in, 1 turn left"
+const STORE_FALLS_IN_HOVER := "Nobody keeps it. It keeps what it holds until it has fallen in, then all of it is lost."
+const STORE_FALLS_IN_META := &"work_row_falls_in_line"
+## The tile card's lines for a store of our own people (#1077).
+const STORE_OWNER_ROW := "Owner"
+const STORE_OWNER_NOBODY := "Nobody's"
+const STORE_HOLDS_ROW := "Holds"
+const STORE_HOLDS_MORE_FORMAT := "%s +%d more"
+const STORE_HOLDS_JOIN := ", "
+## The most goods the card's `Holds` line names; the hover lists them all.
+const STORE_HOLDS_SHOWN := 3
+const STORE_OPEN_LINE := "Open to any of your bands in reach"
+## A tribe's store serves that tribe's bands only.
+const STORE_OPEN_TRIBE_LINE := "Open to the tribe's bands in reach"
+const STORE_OPEN_ROW := "Open to"
 const STORE_HOVER_SEPARATOR := "\n"
 ## The tile card row's value is `<rung name> · <stored line>`.
 const STORE_ROW_VALUE_JOINER := " · "
@@ -3239,18 +3260,43 @@ const STORE_NO_SHELF_LIFE := -1.0
 const STORE_CARD_HAZARD_SUFFIX := " " + HudSelectionVocab.RUNG_HAZARD_GLYPH
 const STORE_SPOILED_HOVER_FORMAT := "%d food spoiled here this turn."
 
+## Is the improvement a goods store (a storehouse)? Its `store_capacity` is a carry weight and its contents are `stored_goods`.
+static func is_goods_store(improvement: Dictionary) -> bool:
+    return bool(improvement.get("stores_goods", false))
+
+## What a store holds, in the unit its capacity counts: carry weight for a goods store, food otherwise.
+static func stored_amount(improvement: Dictionary) -> int:
+    return int(float(improvement.get("stored_weight" if is_goods_store(improvement) else "stored_food", 0.0)))
+
+## Turns before a store nobody keeps has fallen in (`turns_until_lost`); `-1` = kept, empty or not ours.
+static func turns_until_lost(improvement: Dictionary) -> int:
+    return int(improvement.get("turns_until_lost", -1))
+
+static func falls_in(improvement: Dictionary) -> bool:
+    return turns_until_lost(improvement) >= 0
+
+## `Falls in, 14 turns left`, `""` for a store that is kept.
+static func falls_in_text(improvement: Dictionary) -> String:
+    var turns := turns_until_lost(improvement)
+    if turns < 0:
+        return ""
+    return WORK_ROW_FALLS_IN_ONE if turns == 1 else WORK_ROW_FALLS_IN_FORMAT % turns
+
 ## The stored line's text, `""` where the row is not a store whose contents are published. THE ONE
 ## PRODUCER: the Work tab's third line and the tile card's store row both read it.
 ## `for_card` is the tile card's form: the pair alone, plus ` ⚠` where `stored_line_is_warn`.
+## A store nobody keeps says `Falls in, N turns left` on the Work tab, in place of the kept line.
 static func stored_line(improvement: Dictionary, for_card: bool = false) -> String:
     var capacity := int(roundf(float(improvement.get("store_capacity", 0.0))))
     if capacity <= 0:
         return ""
     if for_card:
         # The card's own hazard idiom (`Tended 92% ⚠`): the pair, then the mark; the words ride the hover.
-        var pair := STORED_PAIR_FORMAT % [int(float(improvement.get("stored_food", 0.0))), capacity]
+        var pair := STORED_PAIR_FORMAT % [stored_amount(improvement), capacity]
         return pair + STORE_CARD_HAZARD_SUFFIX if stored_line_is_warn(improvement) else pair
-    var text := WORK_ROW_STORED_FORMAT % [int(float(improvement.get("stored_food", 0.0))), capacity]
+    if falls_in(improvement):
+        return falls_in_text(improvement)
+    var text := WORK_ROW_STORED_FORMAT % [stored_amount(improvement), capacity]
     var spoiled := int(roundf(float(improvement.get("store_spoiled", 0.0))))
     if spoiled > 0:
         text += WORK_ROW_STORED_SPOILED_FORMAT % spoiled
@@ -3268,30 +3314,67 @@ static func store_out_of_reach(improvement: Dictionary) -> bool:
 ## no surface guesses from the text.
 static func stored_line_is_warn(improvement: Dictionary) -> bool:
     return int(roundf(float(improvement.get("store_spoiled", 0.0)))) > 0 \
-        or store_out_of_reach(improvement)
+        or store_out_of_reach(improvement) or falls_in(improvement)
 
 ## The reach sentence alone (`""` for an unowned or unpublished store). `owner_name` is the roster name.
 static func store_reach_sentence(improvement: Dictionary, owner_name: String) -> String:
     if int(roundf(float(improvement.get("store_capacity", 0.0)))) <= 0 \
             or not bool(improvement.get("has_store_owner", false)) or owner_name == "":
         return ""
-    return (STORE_OUT_OF_REACH_HOVER_FORMAT if store_out_of_reach(improvement) \
-        else STORE_IN_REACH_HOVER_FORMAT) % owner_name
+    if store_out_of_reach(improvement):
+        return STORE_OUT_OF_REACH_HOVER_FORMAT % owner_name
+    return (STORE_IN_REACH_GOODS_HOVER_FORMAT if is_goods_store(improvement) else STORE_IN_REACH_HOVER_FORMAT) % owner_name
 
-## The Work tab line's hover: the reach sentence (out of reach only) leads the standing tooltip.
-static func stored_line_tooltip(improvement: Dictionary, owner_name: String) -> String:
+## What a goods store holds, most first, one `Hides 12` per good (`names` is the roster's item names).
+static func stored_goods_lines(improvement: Dictionary, names: Dictionary = {}) -> Array[String]:
+    var goods: Array = []
+    for entry in improvement.get("stored_goods", []):
+        if entry is Dictionary and float((entry as Dictionary).get("amount", 0.0)) > 0.0:
+            goods.append(entry)
+    goods.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+        if not is_equal_approx(float(a.get("amount", 0.0)), float(b.get("amount", 0.0))):
+            return float(a.get("amount", 0.0)) > float(b.get("amount", 0.0))
+        return String(a.get("good", "")) < String(b.get("good", "")))
+    var lines: Array[String] = []
+    for entry in goods:
+        lines.append(STORE_GOODS_LINE_FORMAT % [HudStoresVocab.good_title(String((entry as Dictionary).get("good", "")), names),
+            maxi(roundi(float((entry as Dictionary).get("amount", 0.0))), 1)])
+    return lines
+
+## The tile card's `Holds` value: the three most-held goods, then `+N more`; `""` for a store holding no goods.
+static func holds_text(improvement: Dictionary, names: Dictionary = {}) -> String:
+    var lines := stored_goods_lines(improvement, names)
+    if lines.is_empty():
+        return ""
+    var shown := lines.slice(0, STORE_HOLDS_SHOWN)
+    var text := STORE_HOLDS_JOIN.join(PackedStringArray(shown))
+    return STORE_HOLDS_MORE_FORMAT % [text, lines.size() - STORE_HOLDS_SHOWN] if lines.size() > STORE_HOLDS_SHOWN else text
+
+## The Work tab line's hover: the falls-in sentence and the reach sentence (out of reach only) lead the standing
+## tooltip; a goods store's tooltip lists its goods, most first.
+static func stored_line_tooltip(improvement: Dictionary, owner_name: String, names: Dictionary = {}) -> String:
+    var lines: Array[String] = []
+    if falls_in(improvement):
+        lines.append(STORE_FALLS_IN_HOVER)
     if store_out_of_reach(improvement):
         var sentence := store_reach_sentence(improvement, owner_name)
         if sentence != "":
-            return sentence + STORE_HOVER_SEPARATOR + WORK_ROW_STORED_TOOLTIP
-    return WORK_ROW_STORED_TOOLTIP
+            lines.append(sentence)
+    if is_goods_store(improvement):
+        lines.append(WORK_ROW_STORED_GOODS_TOOLTIP)
+        lines.append_array(stored_goods_lines(improvement, names))
+    else:
+        lines.append(WORK_ROW_STORED_TOOLTIP)
+    return STORE_HOVER_SEPARATOR.join(lines)
 
 ## The tile card store row's hover lines, in order: owner, reach, shelf life (only a published figure).
 ## `shelf_life_turns` < 0 means none published.
 static func store_card_hover(improvement: Dictionary, owner_name: String, shelf_life_turns: float) -> String:
-    if owner_name == "":
-        return ""
-    var lines: Array[String] = [STORE_OWNER_HOVER_FORMAT % owner_name]
+    var lines: Array[String] = []
+    if owner_name != "":
+        lines.append(STORE_OWNER_HOVER_FORMAT % owner_name)
+    if falls_in(improvement):
+        lines.append(STORE_FALLS_IN_HOVER)
     var spoiled := int(roundf(float(improvement.get("store_spoiled", 0.0))))
     if spoiled > 0:
         lines.append(STORE_SPOILED_HOVER_FORMAT % spoiled)

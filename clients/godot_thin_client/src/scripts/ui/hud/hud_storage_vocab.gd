@@ -18,6 +18,8 @@ const KEEPING_KEY := "keeping"
 const FOOD_KEY := "food"
 const RUNG_KEY := "rung"
 const FOOD_SAVED_KEY := "food_saved"
+## A storehouse's row carries `goods_saved` (carry weight a turn it would stop wearing out) and no food.
+const GOODS_SAVED_KEY := "goods_saved"
 const LESSON_KNOWN_KEY := "lesson_known"
 const DECLARED_KEY := "declared"
 const TILE_KEPT_KEY := "tile_kept"
@@ -78,13 +80,33 @@ static func best_save_row(band: Dictionary) -> Dictionary:
 		if not (row_variant is Dictionary):
 			continue
 		var row: Dictionary = row_variant
-		if float(row.get(FOOD_SAVED_KEY, 0.0)) <= FOOD_EPSILON:
+		# The spoilage card is about FOOD: a storehouse row saves goods, never food (`best_goods_save_row`).
+		if is_goods_row(row) or float(row.get(FOOD_SAVED_KEY, 0.0)) <= FOOD_EPSILON:
 			continue
 		if best.is_empty() or (bool(row.get(DECLARED_KEY, false)) and not bool(best.get(DECLARED_KEY, false))) \
 				or (bool(row.get(DECLARED_KEY, false)) == bool(best.get(DECLARED_KEY, false))
 					and float(row.get(FOOD_SAVED_KEY, 0.0)) > float(best.get(FOOD_SAVED_KEY, 0.0))):
 			best = row
 	return best
+
+## Is the `storage_saves` row the storehouse's (the goods store's rung)?
+static func is_goods_row(row: Dictionary) -> bool:
+	return String(row.get(RUNG_KEY, "")).begins_with(GOODS_BRANCH + RUNG_ID_SEPARATOR)
+
+## The storehouse's `storage_saves` row when it would stop goods wearing out (`goods_saved` above nothing), else `{}`.
+static func best_goods_save_row(band: Dictionary) -> Dictionary:
+	for row_variant in band.get(STORAGE_SAVES_KEY, []):
+		if row_variant is Dictionary and is_goods_row(row_variant) \
+				and float((row_variant as Dictionary).get(GOODS_SAVED_KEY, 0.0)) > FOOD_EPSILON:
+			return row_variant
+	return {}
+
+## `A storehouse would stop 2.4 a turn wearing out.` -- what a storehouse saves, in goods and never in food; `""` for none.
+static func goods_saves_text(band: Dictionary) -> String:
+	var row := best_goods_save_row(band)
+	if row.is_empty():
+		return ""
+	return GOODS_SAVES_FORMAT % format_food(float(row.get(GOODS_SAVED_KEY, 0.0)))
 
 ## The saving a rung would make, as the clause's figure: one `storage_saves` row is its plain figure; a rung with
 ## a row per keeping class (each priced alone, so never summed) reads each class: `meat 1.2, greens 0.8`.
@@ -303,3 +325,23 @@ static func state_line(state: int, fraction: float = NO_BUILD_FRACTION, held_row
 				return STORE_BUILDING_LINE
 			return STORE_BUILDING_PERCENT_FORMAT % roundi(fraction * PERCENT_SCALE)
 	return STORE_NOT_BUILT_LINE
+
+# ---- Storehouse, storage pit, granary (#1077) ---------------------------------------------------------
+## What a store is called, one word per thing, wherever a store is named.
+const GOODS_BRANCH := "goods_stores"
+const GOODS_SAVES_FORMAT := "A storehouse would stop %s a turn wearing out."
+const KIND_STOREHOUSE := "Storehouse"
+const KIND_PIT := "Storage pit"
+const KIND_GRANARY := "Granary"
+const GRANARY_RUNG := "granary"
+## The tile row's own keys (`stores_goods` is true for a goods store, `store_capacity` > 0 for any store).
+const STORES_GOODS_KEY := "stores_goods"
+const STORE_CAPACITY_KEY := "store_capacity"
+
+## `Storehouse` / `Granary` / `Storage pit` for a tile-improvement row that is a store, `""` for one that is not.
+static func store_kind_name(improvement: Dictionary) -> String:
+	if bool(improvement.get(STORES_GOODS_KEY, false)):
+		return KIND_STOREHOUSE
+	if float(improvement.get(STORE_CAPACITY_KEY, 0.0)) <= 0.0:
+		return ""
+	return KIND_GRANARY if _bare_rung(String(improvement.get("current_rung", ""))) == GRANARY_RUNG else KIND_PIT

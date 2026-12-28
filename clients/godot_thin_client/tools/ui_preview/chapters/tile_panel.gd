@@ -46,7 +46,7 @@ const LONG_MOVE_LEAVES_MATERIALS := 11.6
 ## The banner's warning, spelled out as a LITERAL rather than composed through
 ## `HudComposeVocab.MOVE_LEAVES_FORMAT` — an expectation built from the format under test can only
 ## agree with itself.
-const LONG_MOVE_WARNING := "Too far to carry it all — leaves 40 food, 6 gear, 12 materials behind"
+const LONG_MOVE_WARNING := "Left behind: 40 food, 6 gear, 12 materials"
 
 ## A band holding more than it can carry, with the sim's long-move forecast on it.
 func _long_move_band_fixture() -> Dictionary:

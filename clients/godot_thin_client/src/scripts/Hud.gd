@@ -883,6 +883,7 @@ func _ready() -> void:
     _supply = SupplyController.new()
     _supply.setup(compose_host, _turnorb)
     _supply.command_requested.connect(func(payload: Dictionary) -> void: supply_command_requested.emit(payload))
+    _supply.set_store_reader(_open_store_info)
     _bandpanel.set_supply(_supply)
     _bandorders.order_sheet_requested.connect(_drawercompose.open_order_sheet)
     _bandorders.stores_requested.connect(func() -> void: _bandpanel.show_stores_tab())
@@ -1197,6 +1198,7 @@ func _ready() -> void:
     _drawer.army_attack_requested.connect(
         func(enemy: int) -> void: _order_of_battle.open_attack(enemy, HudArmyVocab.NO_UNIT, HudConst.NO_BAND_ID))
     _drawer.set_camp_story(_camp_story)
+    _drawer.set_supply(_supply)
     _load_ui_balance_config()
     _connect_zoom_rail()
     # AFTER `_connect_zoom_rail()`: that call applies the nav backing's stylebox, hence its padding,
@@ -1867,6 +1869,7 @@ func update_equipment_config(config_json: Variant) -> void:
     _aftermath.set_item_names(_loadout.item_display_names())
     # The item NAMES ride to the Band panel, whose kit and tool lines name the short items.
     _bandpanel.set_item_display_names(_loadout.item_display_names())
+    _drawer.set_item_display_names(_loadout.item_display_names())
     _supply.set_item_names(_loadout.item_display_names())
     _supply.set_item_count_names(_loadout.item_count_names())
     TradeLedger.set_item_names(_loadout.item_display_names())
@@ -2002,6 +2005,17 @@ func get_player_band_tile() -> Vector2i:
 func _hex_distance_wrapped(a_col: int, a_row: int, b_col: int, b_row: int) -> int:
     return SourceForecast.hex_distance_wrapped(
         a_col, a_row, b_col, b_row, _band_labor.grid_width(), _band_labor.wrap_horizontal())
+
+## **HOW THE SUPPLY SHEET READS A STORE** (#1077): the tile's improvement row from the frame, the store's kind word (`Storehouse`,
+## `Storage pit`, `Granary`) and its distance in hexes from `subject`'s camp (`-1` for no subject). `ref` is an `open_stores` entry.
+func _open_store_info(subject: Dictionary, ref: Dictionary) -> Dictionary:
+    var x := int(ref.get("x", -1))
+    var y := int(ref.get("y", -1))
+    var improvement := _band_labor.tile_improvement_at(x, y, String(ref.get("branch", "")))
+    var distance := -1
+    if not subject.is_empty():
+        distance = _hex_distance_wrapped(int(subject.get("current_x", -1)), int(subject.get("current_y", -1)), x, y)
+    return {"improvement": improvement, "distance": distance, "kind": HudStorageVocab.store_kind_name(improvement)}
 
 ## A friendlier label for a herd id — the roster/selected herd's label when known, else the
 ## snapshot-wide herd list (a hunted herd usually sits on a DIFFERENT hex than the one selected,

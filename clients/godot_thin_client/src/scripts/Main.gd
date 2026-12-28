@@ -2892,8 +2892,9 @@ static func format_band_order(payload: Dictionary) -> Dictionary:
     return {}
 
 ## **THE LOGISTICS VERBS** (L1, #1075), one payload shape: `{verb, faction, ...}` --
-## `supply_move <f> <from> <to> <good> <amount>`, `supply_fill <f> <to> [<good>]`, `supply_not_now <f> <asker> <good>`,
-## `band_goal <f> <band> <good> <value>`. Declines on an unknown verb, a missing id or a
+## `supply_move <f> <from> <to> <good> <amount>` (or `supply_move <f> store <x> <y> <branch> <to> <good> <amount>`),
+## `supply_fill <f> <to> [<good>]`, `supply_not_now <f> <asker> <good>`, `band_goal <f> <band> <good> <value>`,
+## `store_goal <f> <x> <y> <branch> <good> <n|clear>`. Declines on an unknown verb, a missing id or a
 ## non-positive move rather than guessing.
 static func format_supply_command(payload: Dictionary) -> Dictionary:
     var faction := int(payload.get("faction", HudConst.PLAYER_FACTION_ID))
@@ -2901,6 +2902,15 @@ static func format_supply_command(payload: Dictionary) -> Dictionary:
     match String(payload.get("verb", "")):
         "supply_move":
             var amount := int(payload.get("amount", 0))
+            if payload.has(HudStoresVocab.KEY_STORE):
+                # A fetch names the store as the source: `supply_move <f> store <x> <y> <branch> <to> <good> <amount>`.
+                var store: Dictionary = payload[HudStoresVocab.KEY_STORE]
+                if good == "" or amount <= 0 or not payload.has("to") or not store.has(HudStoresVocab.KEY_STORE_X) \
+                        or not store.has(HudStoresVocab.KEY_STORE_Y) or String(store.get(HudStoresVocab.KEY_STORE_BRANCH, "")) == "":
+                    return {}
+                return {"line": "supply_move %d store %d %d %s %d %s %d" % [faction, int(store[HudStoresVocab.KEY_STORE_X]),
+                    int(store[HudStoresVocab.KEY_STORE_Y]), String(store[HudStoresVocab.KEY_STORE_BRANCH]), int(payload["to"]), good, amount],
+                    "message": HudStoresVocab.supply_message(payload)}
             if good == "" or amount <= 0 or not payload.has("from") or not payload.has("to"):
                 return {}
             return {"line": "supply_move %d %d %d %s %d" % [faction, int(payload["from"]), int(payload["to"]), good, amount], "message": HudStoresVocab.supply_message(payload)}
@@ -2913,6 +2923,16 @@ static func format_supply_command(payload: Dictionary) -> Dictionary:
             if good == "" or not payload.has("asker"):
                 return {}
             return {"line": "supply_not_now %d %d %s" % [faction, int(payload["asker"]), good], "message": HudStoresVocab.supply_message(payload)}
+        "store_goal":
+            var branch := String(payload.get("branch", "")).strip_edges()
+            if good == "" or branch == "" or not payload.has("x") or not payload.has("y"):
+                return {}
+            var clear := bool(payload.get(HudStoresVocab.KEY_GOAL_CLEAR, false))
+            if not clear and not payload.has(HudStoresVocab.KEY_GOAL_VALUE):
+                return {}
+            var goal_token := "clear" if clear else str(maxi(int(payload[HudStoresVocab.KEY_GOAL_VALUE]), 0))
+            return {"line": "store_goal %d %d %d %s %s %s" % [faction, int(payload["x"]), int(payload["y"]), branch, good, goal_token],
+                "message": HudStoresVocab.supply_message(payload)}
         "band_goal":
             if good == "" or not payload.has("band") or not payload.has("value"):
                 return {}

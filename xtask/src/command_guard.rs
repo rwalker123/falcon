@@ -483,6 +483,9 @@ fn band_handle(payload: &CommandPayload) -> BandHandle {
         // on the one working the pair names. It is a separate verb from `abandon` - which names a
         // place and drops every holding on it.
         CommandPayload::AbandonWorking { .. } => return BandHandle::PlaceAddressed,
+        // ⛔ **A STORE GOAL NAMES A TILE'S STORE** (#1077): a faction, a tile, a branch and a good, and no band - the
+        // store belongs to the tribe, so there is no band handle to confuse with an entity.
+        CommandPayload::StoreGoal { .. } => return BandHandle::PlaceAddressed,
         _ => return BandHandle::NotBandAddressed,
     };
     match optional {
@@ -689,12 +692,48 @@ fn diplomacy_field_failures(
     match payload {
         // **A MOVE NAMES TWO BANDS** and is addressed by the sender (`band_handle`); the receiver is the
         // other `u64` that must be a durable `BandId`, so the drive states which one it composed.
-        CommandPayload::SupplyMove { to_band, .. } => match extra_u64(map, "expected_to_band") {
-            None => failures.push(missing(label, line, "expected_to_band")),
-            Some(want) if want != *to_band => failures.push(format!(
-                "{label}: moved to band {to_band}, the drive composed {want}. Line: `{line}`"
-            )),
-            Some(_) => {}
+        CommandPayload::SupplyMove { to_band, store, .. } => {
+            match extra_u64(map, "expected_to_band") {
+                None => failures.push(missing(label, line, "expected_to_band")),
+                Some(want) if want != *to_band => failures.push(format!(
+                    "{label}: moved to band {to_band}, the drive composed {want}. Line: `{line}`"
+                )),
+                Some(_) => {}
+            }
+            // **A FETCH NAMES ITS STORE** (#1077): the tile and branch it parsed are the ones the drive composed.
+            if let Some(want) = map.get("expected_store").and_then(Value::as_str) {
+                let got = store.as_ref().map_or_else(
+                    || "none".to_string(),
+                    |s| format!("{},{},{}", s.x, s.y, s.branch),
+                );
+                if want != got {
+                    failures.push(format!(
+                        "{label}: parsed store `{got}`, the drive composed `{want}`. Line: `{line}`"
+                    ));
+                }
+            }
+        }
+        // **A STORE GOAL NAMES A TILE, A GOOD AND A VALUE** (#1077): `clear` parses to no value.
+        CommandPayload::StoreGoal {
+            x,
+            y,
+            branch,
+            good,
+            value,
+            ..
+        } => match map.get("expected_goal").and_then(Value::as_str) {
+            None => failures.push(missing(label, line, "expected_goal")),
+            Some(want) => {
+                let got = format!(
+                    "{x},{y},{branch},{good},{}",
+                    value.map_or_else(|| "clear".to_string(), |v| v.to_string())
+                );
+                if want != got {
+                    failures.push(format!(
+                        "{label}: parsed store goal `{got}`, the drive composed `{want}`. Line: `{line}`"
+                    ));
+                }
+            }
         },
         CommandPayload::ProposeTreaty { terms, .. } | CommandPayload::SendEnvoy { terms, .. } => {
             failures.extend(terms_failures(label, line, terms, map));

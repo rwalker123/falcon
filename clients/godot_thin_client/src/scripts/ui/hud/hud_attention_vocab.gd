@@ -423,6 +423,19 @@ const ATTENTION_LOW_YIELD_DETAIL := "Chief proposes new ground"
 const ATTENTION_KIND_SPOILING := "spoiling"
 const ATTENTION_SPOILING_LABEL_FORMAT := "%s food spoiling"
 const ATTENTION_SPOILING_DETAIL := "Chief proposes storage"
+## **A STOREHOUSE OFFER** (#1077): a proposal whose build is the storehouse rung, raised by the chief when spare goods wear out in the open
+## (the `spoiling` trigger's goods half, its sentence led `Goods wearing out`) or by a tribe leader. It wears the storehouse mark and
+## names the build and the goods, never food: the sim's sentence rides beneath it as sent.
+const ATTENTION_KIND_STOREHOUSE := "storehouse_offer"
+const STOREHOUSE_RUNG_KEY := "goods_stores:storehouse"
+const ATTENTION_STOREHOUSE_LABEL_FORMAT := "%s goods wearing out"
+const ATTENTION_STOREHOUSE_DETAIL := "Chief proposes a storehouse"
+const ATTENTION_STOREHOUSE_TRIBE_LABEL_FORMAT := "Storehouse · %s"
+## Does this proposal's build key name the storehouse rung? A band's key is `goods_stores:storehouse@3,4`, a tribe's
+## `storage:goods_stores:storehouse@3,4`.
+static func is_storehouse_key(build_key: String) -> bool:
+    return build_key.contains(STOREHOUSE_RUNG_KEY)
+
 ## **THE CHIEF'S LAND WARNING** (`trigger == "land_shortfall"`): ADVICE, never a build offer. The sim publishes
 ## it as a second `chief_proposals` row beside any build offer, so it rides an entry of its own and the build
 ## offer's row is never displaced by it. It has no Approve - only "Not now", which sends the same

@@ -214,3 +214,10 @@ and `ward_focus` (0 none, 1 food, 2 crafts, 3 learning, 4 belief). A band that i
 | `tools/ui_preview/chapters/tribe_panel.gd` | The chapter: switcher count, tribe page, drill-in, both pickers' command lines, Crafting, the orb row |
 | `tools/ui_preview/chapters/settlement_progress.gd` | The `Toward <stage>` chapter: a tribe toward a city (people short with a linked note, granary building / needed / met, food short, belief met), a lone band toward a village, empty `stage_id` drawing nothing; rows found by `SETTLEMENT_*_META` |
 | `tools/ui_preview/chapters/city_panel.gd` | The city chapter: the switcher collapse, the city page healthy and failing, the focus commands, a drilled ward (Alderman) and the seat (Mayor), the picker, the join clock and the orb offer |
+
+## Shared works: the Goals button (#1077)
+
+`TribePage._build_work_row` adds `Goals` before `Stop` on a works row whose store is our tribe's
+(`store_of`, `on_store` wired in `BandPanelController._group_work_page`); it opens the tribe store sheet
+(`band-city-panel.md`, "Fetching from a store").
+

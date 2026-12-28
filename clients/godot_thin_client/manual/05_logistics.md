@@ -18,6 +18,26 @@ Click a row to act on it. A short good opens the **Supply** sheet. A good below 
 
 Goods the band is short of come first, the most urgent at the top. In a bottom dock Stores is its own column; in a side dock it is a tab, with a badge counting what is short.
 
+## Keeping goods safe
+
+Goods lying in the open wear out. Spare kit and most materials lose a little every turn: hide, fibre, cordage, leather and crops grown for trade go fastest, wood and bone last about four times as long, and stone never wears. Ten spare spears lose about one every six turns. Kit your people are working with, and the weapons your soldiers carry, only wear with use. Weapons kept back for the militia are spare, so they wear.
+
+A **storehouse** stops it. Goods in a storehouse do not wear out, but it holds only so much weight; whatever doesn't fit stays in the open. When it can't take everything, it takes what wears out fastest. Your people learn **Storage** by watching food rot and goods wear out, and then a band can build:
+
+| Store | Holds | Built |
+|---|---|---|
+| Storage pit | Dry food | With Storage |
+| Granary | Dry food, more of it and for longer | On a storage pit, with Granaries |
+| Storehouse | Materials and kit, up to 200 weight | With Storage |
+
+They are built and kept up like any other improvement (see Food and work). On the **Stores** tab, the amber part of a good's bar is in the open, wearing out. Once your people know Storage, a **Build a storehouse** button shows there while goods are wearing out.
+
+**Stores you walk away from.** A store stays where it was built. Once nobody keeps it, it starts to fall in, and when it has, everything still in it is lost. A storage pit lasts about 23 turns, a storehouse about 33 and a granary about 80. Until then its contents are safe, and any band of your people camped in reach can use them. When a band is short, it takes from these stores before it asks a neighbour, and you can take from them yourself: open the **Supply** sheet, or select the store's hex and press **Fetch**. The band that fetches does the carrying. If the band that built the store comes back in time, the store is its own again.
+
+**Moving camp.** On a long move, what the band can't carry goes into stores in reach that have room for it. The rest is left behind and lost. The warning before the move tells you which is which.
+
+**A tribe's stores.** A store built as one of the tribe's shared works belongs to the tribe. Its bands in reach put in what they can spare, never going short to do it, and any of them can draw on it. With a chief leading the tribe, press **Goals** on the tribe's page or on the store's hex to set the most of each good the store should take. *Any* takes what comes until the store is full, and *None* keeps that good out.
+
 ## Moving goods between your bands
 
 A band with no leader is yours to run. It never asks for anything and never gives on its own: you move its goods.
@@ -69,5 +89,5 @@ Leaving it unanswered is a no for this turn; the ask stays in the orb.
 *To do: these are designed but not yet in the game.*
 
 - **Lanes beyond reach.** Goods travel past a camp's reach along trails and roads, taking turns on the way. *Not built.* (#1076)
-- **Stores you place.** Pits, granaries and depots that hold goods for your people as a whole. *Not built.* (#1077)
+- **Depots.** Stores built for an army, or for goods on a long road. *Not built.* (#1207)
 - **Your priorities.** Choose who is served first, and switch your people between peace and war footing. *Not built.* (#1099)

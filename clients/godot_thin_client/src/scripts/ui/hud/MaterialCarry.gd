@@ -19,6 +19,9 @@ const CARRY_WEIGHT_KEY := "carry_weight"
 const MATERIAL_ID_KEY := "id"
 
 static var _weights: Dictionary = {}
+## What one kit item weighs on a carrier's back: one per world (`campaign.item_carry_weight`), fed by
+## `StartingLoadoutController.set_campaign_loadout`.
+static var _item_weight := 0.0
 
 ## Replace the table from the crafting catalogue (`materials`). Ignored unless a NON-EMPTY Array — the
 ## catalogue is a per-world constant, so the last value stands.
@@ -37,6 +40,17 @@ static func set_catalogue(materials_variant: Variant) -> void:
 
 static func clear() -> void:
 	_weights = {}
+	_item_weight = 0.0
+
+static func set_item_weight(weight: float) -> void:
+	_item_weight = weight
+
+static func item_weight() -> float:
+	return _item_weight
+
+## Every material the catalogue names.
+static func ids() -> Array:
+	return _weights.keys()
 
 static func has_material(material_id: String) -> bool:
 	return _weights.has(material_id)

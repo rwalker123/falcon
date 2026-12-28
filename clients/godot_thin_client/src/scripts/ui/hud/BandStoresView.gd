@@ -19,6 +19,9 @@ static func build_zone(raw_band: Dictionary, names: Dictionary, _turn: int, call
 	var head := _head(band, parts, leader, callbacks)
 	FlowColumns.keep_with_next(head)
 	col.add_child(head)
+	var wearing := _wearing_line(band, names, callbacks)
+	if wearing != null:
+		col.add_child(wearing)
 	if drawn == 0:
 		col.add_child(HudWidgets.alloc_hint_label(HudStoresVocab.EMPTY_LINE))
 		return col
@@ -76,6 +79,42 @@ static func _head(band: Dictionary, parts: Dictionary, leader: bool, callbacks: 
 		send.set_meta("stores_send", true)
 		head.add_child(send)
 	return head
+
+## **THE WEARING-OUT LINE** (#1077), only while the band loses goods to the open: `Wearing out in the open: Hides, Spears +2 more`,
+## and, where the Storage lesson is known and no storehouse is kept or being raised, a `Build a storehouse` button.
+static func _wearing_line(band: Dictionary, names: Dictionary, callbacks: Dictionary) -> Control:
+	var text := HudStoresVocab.wearing_text(band, names)
+	if text == "":
+		return null
+	var line := HBoxContainer.new()
+	line.set_meta(HudStoresVocab.WEARING_LINE_META, true)
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_theme_constant_override("separation", HudStoresVocab.ROW_CELL_GAP)
+	line.custom_minimum_size = Vector2(0.0, HudStoresVocab.ROW_HEIGHT)
+	var label := Label.new()
+	label.text = text
+	label.tooltip_text = text
+	label.clip_text = true
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	label.add_theme_font_size_override("font_size", HudStoresVocab.SMALL_FONT_SIZE)
+	# Amber only when the player can act on it: with no Build button the line is information, in the dim ink.
+	var can_build := callbacks.has("build_storehouse") and HudStoresVocab.offers_storehouse(band)
+	label.add_theme_color_override("font_color", HudStyle.WARN if can_build else HudStyle.INK_DIM)
+	line.add_child(label)
+	if can_build:
+		var build := Button.new()
+		build.text = HudStoresVocab.WEARING_BUILD_BUTTON
+		var saves := HudStorageVocab.goods_saves_text(band)
+		build.tooltip_text = saves if saves != "" else HudStoresVocab.WEARING_BUILD_TIP
+		build.focus_mode = Control.FOCUS_NONE
+		HudStyle.apply_button(build, "ghost")
+		HudWidgets.compact(build, HudStoresVocab.SMALL_FONT_SIZE, HudStoresVocab.SEND_PADDING_V)
+		build.set_meta(HudStoresVocab.WEARING_BUILD_META, true)
+		build.pressed.connect(func() -> void: (callbacks["build_storehouse"] as Callable).call(band))
+		line.add_child(build)
+	return line
 
 static func _has_spare(band: Dictionary) -> bool:
 	for row in HudStoresVocab.rows_of(band):

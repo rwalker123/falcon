@@ -70,6 +70,7 @@ static func root_entry(ladder: Array[Dictionary], branch: String) -> Dictionary:
 ## the fallback). No code path branches on a branch: the branch is resolved to its rung through the catalog.
 const RUNG_MARKS := {
 	"food_stores:storage_pit": "storage_pit",
+	"goods_stores:storehouse": "storehouse",
 	"belief:monument": "monument",
 }
 
