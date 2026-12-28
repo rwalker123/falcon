@@ -20,7 +20,7 @@ You can also drag the floor line on the chart.
 
 Every place your people work shows them at it on the map, including fields sown away from a gathering site. The number on each is how many work there (**N** changes what is shown). A small tag appears on a place when its next step is ready or being built.
 
-Once a place is worked, the game manages its crew. You set the **maximum** number of workers and the **priority**, and **Stop working here** ends the work.
+Once a place is worked, the game manages its crew. You set the **maximum** number of workers and the **priority**: High jobs get their people first, then Normal, then Low. **Stop working here** ends the work.
 
 ## Distance
 

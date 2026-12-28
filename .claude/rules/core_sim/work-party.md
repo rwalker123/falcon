@@ -427,9 +427,9 @@ parser's own shapes (a seat's `decisions.jsonl` / `commands.jsonl` line parses b
 `Cost::claimed` gives a stop the row key of the `assign_labor` that sets the same row, so a stop and
 an assign on one row cannot both pass arbitration in a turn.
 
-## The staffing of a band with no leader: main's passes, kept as they were (`leaderless_staffing.rs`)
+## The staffing of a band with no leader: the passes (`leaderless_staffing.rs`)
 
-**A band with no leader (`BandLeadership::leader` is `None`; a chief and an elders' council both count as a leader) is dealt its hands by the passes below, exactly as they were before the closest-site-first deal, less the hex cap.** They live, frozen, in `core_sim/src/leaderless_staffing.rs` (`staff_band`, `staff_rows_settled`, `staff_band_food_first`, the kit step, the round-robin and the food-first look-ahead); the module's header says so, and the names in this section are that module's. One switch at each per-band entry picks the staffing (`staffing::band_has_a_leader`): the turn's labor pass, `staffing::restaff_band*` (the command restaff and `systems::restaff_freed_hands` at the end of a turn), and the staffing preview (`staffing::staff_allocation_copy`). Where a shared helper changed for the leader's deal (the keeping bill, the settle trim, the build gate's regrown read of a patch, a party's keepers staying at the site, the chief's gear queue and bench room, the one-builder-band rule of a declared build), a band with no leader reads the original. `BuildCrew::fed_first`, `BandBench::first_call` / `hold_losses` and `BuildGate::FeedingFirst` are written by these passes alone, and the leader's deal clears `first_call` / `hold_losses` so a band that gains a leader publishes none. The staffing of a band WITH a leader is "Closest site first" above.
+**A band with no leader (`BandLeadership::leader` is `None`; a chief and an elders' council both count as a leader) is dealt its hands by the passes below, not by the closest-site-first deal.** They live in `core_sim/src/leaderless_staffing.rs` (`staff_band`, `staff_rows_settled`, `staff_band_food_first`, the kit step, the round-robin and the food-first look-ahead); the module's header says so, and the names in this section are that module's. One switch at each per-band entry picks the staffing (`staffing::band_has_a_leader`): the turn's labor pass, `staffing::restaff_band*` (the command restaff and `systems::restaff_freed_hands` at the end of a turn), and the staffing preview (`staffing::staff_allocation_copy`). Where a shared helper changed for the leader's deal (the keeping bill, the settle trim, the build gate's regrown read of a patch, a party's keepers staying at the site, the chief's gear queue and bench room, the one-builder-band rule of a declared build), a band with no leader reads the original. `BuildCrew::fed_first`, `BandBench::first_call` / `hold_losses` and `BuildGate::FeedingFirst` are written by these passes alone, and the leader's deal clears `first_call` / `hold_losses` so a band that gains a leader publishes none. The staffing of a band WITH a leader is "Closest site first" above.
 
 **Shared with the leader's deal, as stated above:** the end-of-turn restaff, which rows are the sim's answer and the Max, the pool, sim-staffed crews never blocking a player-set order, the band-improvement row, a crew's heads rounding once, a hunt row's targets from `fauna::CrewCurve`, the kit a kitted hand holds and the camp-kill kit, what is written on the row, kit claims, and the commands. What differs is below.
 
@@ -482,6 +482,21 @@ cap 3), with hands for three 3 and 0; the build closest to done fills first what
 fills before a Normal build starts. The settle trim
 (`trim_one_hand`) runs the order in reverse: at equal priority the build holding the fewest builders gives its
 hand first (the build filled last), then the later index. A build's published `buildersCap` is its rung cap.
+
+**High jobs fill first, then Normal, then Low** (`leaderless_staffing::fill_group`), as in a band with a
+leader. After the keepers, each priority group but the last is dealt in full before the next group gets
+anyone: its pass 1b, its builds and bench orders to their caps, then its rows to their **full crew**
+(`full_heads`): the hold crew, or, for a row the player set below Best (`StaffRowInput::draws_down`), the
+crew that draws the stock down to its floor. Kitted heads go first, then the crafters of the kit those rows
+lack, then bare hands where one adds value. A High row at Best therefore leaves the other groups their hold
+crews; a High hunt on Everything takes the spears a Normal hunt would hold with, and the Max is what limits
+it. Passes 1c, 2 and 3 share out what is left, across the groups as below. A band whose jobs all carry one
+priority has one group and no fill. **A tribe's levy is held back during the fill**: its budget is struck by
+a dry run of pass 1 with the fill off, so a member's own priorities never shrink it. A row's
+`hold_losses` come from one rerun with every High opener withheld, charged to the openers last to first for
+no more than the crafters each held.
+Pinned by `leaderless_staffing::tests::{a_high_clearing_hunt_is_armed_before_a_normal_rows_hold_crew,
+a_high_row_at_best_does_not_soak_up_a_normal_rows_crew, a_high_job_leaves_the_tribes_levy_whole}`.
 
 **The reason for the order is what each head protects.** Only keepers guard the ground the band
 already has; a hold crew is a food take, so a Normal row's hold crew does not beat a High build, and
