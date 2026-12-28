@@ -17,6 +17,9 @@ extends RefCounted
 ## `AutoSizingPanel`'s `room_bounds`), so the card's own fit and centring run against the stage and not against the
 ## HUD. It is a `RefCounted` and cannot `add_child`: it parents its nodes into the HUD CanvasLayer `host`.
 
+## The node name every strip tab starts with.
+const TAB_NAME_PREFIX := "StageTab_"
+
 ## The held surfaces, the showing one or the waiting questions changed: the orb's rows and the strip follow.
 signal changed
 ## The badge was pressed: `Hud` opens the orb's attention list.
@@ -121,6 +124,7 @@ func refit_room() -> void:
 	# keep the strip at the old, wider minimum if the size were assigned before it.
 	_strip.custom_minimum_size = Vector2(rect.size.x, HudStageVocab.STRIP_HEIGHT)
 	_strip.size = Vector2(rect.size.x, HudStageVocab.STRIP_HEIGHT)
+	_fit_strip()
 	var top := HudStageVocab.STRIP_HEIGHT + HudStageVocab.STRIP_GAP
 	_region.position = rect.position + Vector2(0.0, top)
 	_region.size = Vector2(rect.size.x, maxf(rect.size.y - top, 0.0))
@@ -464,12 +468,41 @@ func _rebuild_strip() -> void:
 	var held := _queued.size() + _parked.size()
 	if held > 0:
 		_strip_row.add_child(_build_badge(held))
+	_fit_strip()
+
+## Titles too long for the stage (two peoples' names in a narrow room) trim, their tooltip having them whole; while the
+## strip fits, every tab is its title's own width.
+func _fit_strip() -> void:
+	if _strip_row == null:
+		return
+	var tabs: Array[Button] = []
+	var spacer: Control = null
+	for child in _strip_row.get_children():
+		if child.name.begins_with(TAB_NAME_PREFIX):
+			tabs.append(child as Button)
+		elif not child is Button:
+			spacer = child as Control
+	for tab in tabs:
+		tab.clip_text = false
+		tab.size_flags_horizontal = Control.SIZE_FILL
+		tab.tooltip_text = ""
+	if spacer == null:
+		return
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if _strip_row.get_combined_minimum_size().x + 2.0 * HudStageVocab.STRIP_PAD_X <= stage_rect().size.x:
+		return
+	spacer.size_flags_horizontal = Control.SIZE_FILL
+	for tab in tabs:
+		tab.clip_text = true
+		tab.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.tooltip_text = tab.text
 
 func _build_tab(index: int) -> Button:
 	var entry: Dictionary = _history[index]
 	var lit := index == _showing
 	var tab := Button.new()
-	tab.name = "StageTab_%s" % String(entry["id"])
+	tab.name = TAB_NAME_PREFIX + String(entry["id"])
 	tab.text = String(entry["title"])
 	tab.add_theme_font_size_override("font_size", HudStageVocab.STRIP_FONT_SIZE)
 	HudStyle.apply_link_button(tab, HudStyle.TRADE if lit else HudStyle.INK_DIM)
