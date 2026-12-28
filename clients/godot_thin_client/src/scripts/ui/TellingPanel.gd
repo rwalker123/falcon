@@ -63,16 +63,11 @@ var _tick := NO_TICK
 ## The entry on the leaf.
 var _current: Dictionary = {}
 var _state: State = State.SHUT
-## The narrator already holds this telling's lines (the opening card asked for them), so no leaf of
-## it asks again.
-var _voice_held := false
 var _waited := 0.0
 var _rest_left := 0.0
 
 ## `func(text) -> Dictionary`, the narrator's `line_progress`.
 var _voice_progress: Callable
-## `func() -> bool`: the opening card is up (or about to be), so the opening telling waits for it.
-var _opening_holds: Callable
 var _room: Control = null
 var _card_region: Control = null
 var _card_stack: Control = null
@@ -156,17 +151,21 @@ func bind_room(room: Control, card_region: Control, card_stack: Container, strip
 	_queue_place()
 
 
-func bind_voice(progress: Callable, opening_holds: Callable) -> void:
+func bind_voice(progress: Callable) -> void:
 	_voice_progress = progress
-	_opening_holds = opening_holds
 
 
 # ---- public API --------------------------------------------------------------
 
 ## Merge a batch of server command-event dicts (`{tick, kind, label, detail}`), keeping the narrative
 ## kinds and de-duplicating by signature. A full snapshot carries the server's whole ring, so this is
-## also the backfill path; the panel is reset only at a WORLD boundary (`reset`).
-func ingest_events(events_variant: Variant) -> void:
+## also the backfill path; the panel is reset only at a WORLD boundary (`reset`). `turn` is the turn
+## of the snapshot the batch came on.
+##
+## The first batch after construction or a reset is history, and only shows the small roll. The one
+## exception is a game still on its opening turn whose newest telling is the opening: that one is
+## new, and starts from its first line.
+func ingest_events(events_variant: Variant, turn: int) -> void:
 	if not (events_variant is Array):
 		return
 	var backfill := not _primed
@@ -197,7 +196,8 @@ func ingest_events(events_variant: Variant) -> void:
 	var replaces := newest > _tick
 	_tick = maxi(_tick, newest)
 	var joining := added.filter(func(entry: Dictionary) -> bool: return entry["tick"] == _tick)
-	if backfill or joining.is_empty() or _is_held():
+	var opening := turn <= OPENING_TICK + 1 and _tick == OPENING_TICK
+	if (backfill and not opening) or joining.is_empty():
 		_refresh()
 		return
 	if replaces or _state == State.SHUT or _state == State.SHOWN:
@@ -215,7 +215,6 @@ func reset() -> void:
 	_primed = false
 	_tick = NO_TICK
 	_current = {}
-	_voice_held = false
 	_state = State.SHUT
 	_stop_motion()
 	_ink.clear()
@@ -240,40 +239,6 @@ func set_voice_medium(medium_id: String) -> void:
 	_refresh()
 
 
-## The opening card handed off. The voice has been reading the opening since the card showed, so this
-## picks up where it is: lines already read count as told, the one being read appears written up to
-## the voice's position.
-func open_opening() -> void:
-	if _tick != OPENING_TICK or _state != State.SHUT:
-		return
-	var telling := _telling()
-	if telling.is_empty():
-		return
-	var at := telling.size() - 1
-	var voice := {}
-	for i in range(telling.size()):
-		var progress := _progress_of(telling[i]["text"])
-		if progress[HudNarratorVocab.STATE_KEY] != HudNarratorVocab.LINE_DONE:
-			at = i
-			voice = progress
-			break
-	_stop_motion()
-	_voice_held = true
-	_current = telling[at]
-	_set_leaf()
-	_open_motion()
-	if voice.is_empty():
-		_ink.finish()
-		_rest()
-		return
-	if voice[HudNarratorVocab.STATE_KEY] == HudNarratorVocab.LINE_SPEAKING:
-		_ink.write_to(voice[HudNarratorVocab.POSITION_KEY])
-	_state = State.WRITING
-	_waited = 0.0
-	set_process(true)
-	_refresh()
-
-
 # ---- the telling ---------------------------------------------------------------
 
 func _telling() -> Array:
@@ -293,14 +258,9 @@ func _next_leaf() -> Dictionary:
 	return telling[at + 1]
 
 
-func _is_held() -> bool:
-	return _tick == OPENING_TICK and _opening_holds.is_valid() and bool(_opening_holds.call())
-
-
 func _start_telling(entry: Dictionary) -> void:
 	var was_open := _state != State.SHUT
 	_stop_motion()
-	_voice_held = false
 	narration_stopped.emit()
 	_current = entry
 	_ink.clear()
@@ -317,8 +277,7 @@ func _begin_leaf() -> void:
 	_state = State.WRITING
 	_waited = 0.0
 	_set_leaf()
-	if not _voice_held:
-		page_shown.emit(PackedStringArray([_current["text"]]))
+	page_shown.emit(PackedStringArray([_current["text"]]))
 	set_process(true)
 	_refresh()
 
@@ -616,7 +575,7 @@ func _queue_place() -> void:
 
 
 ## Top right of the room, left of any card showing in the right dock and below the stage's strip, scaled
-## to the room and never up. The strip only moves it: its size does not change when a question arrives.
+## to the room and never past `FULL_SCALE`. The strip only moves it: its size does not change when a question arrives.
 func place() -> void:
 	if _room == null or not is_inside_tree():
 		return
@@ -633,7 +592,7 @@ func place() -> void:
 	if _strip != null and _strip.is_visible_in_tree():
 		top = maxf(top, _strip.get_global_rect().end.y)
 	var frame := Vocab.FRAME_SIZE
-	var factor := minf(1.0, minf(room.size.x * Vocab.ROOM_WIDTH_SHARE / frame.x,
+	var factor := minf(Vocab.FULL_SCALE, minf(room.size.x * Vocab.ROOM_WIDTH_SHARE / frame.x,
 		room.size.y * Vocab.ROOM_HEIGHT_SHARE / frame.y))
 	_picture.size = (frame * factor).round()
 	_picture.position = Vector2(right - Vocab.MARGIN - _picture.size.x, top + Vocab.MARGIN).round()

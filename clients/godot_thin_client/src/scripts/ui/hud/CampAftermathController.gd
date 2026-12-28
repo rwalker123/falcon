@@ -113,7 +113,7 @@ func _present(id: int) -> void:
 	var held := _stage.is_open(surface)
 	var model: Dictionary = _models[id]
 	_stage.ask(surface, panel, String(model["surface_title"]), func() -> void: _render(id),
-		func() -> void: _finish_close(id), true, func() -> void: pass)
+		func() -> void: _finish_close(id), func() -> void: pass)
 	if held:
 		_render(id)
 

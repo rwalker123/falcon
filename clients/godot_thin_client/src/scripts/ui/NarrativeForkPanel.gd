@@ -9,8 +9,7 @@ class_name NarrativeForkPanel
 ## collapsed — as the standing proof that the voice never lies.
 ##
 ## The skeleton — the nested `AutoSizingPanel`
-## card and its fit — is `ProseOverlay`'s, shared with `OpeningCardPanel`; this file is what a FORK
-## puts on that card.
+## card and its fit — is `ProseOverlay`'s; this file is what a FORK puts on that card.
 
 ## The player picked an answer. Payload keys: { beat_id, choice_id }. Hud adds the faction and
 ## re-emits `answer_fork_requested`; Main formats `answer_fork <faction> <beat> <choice>`.

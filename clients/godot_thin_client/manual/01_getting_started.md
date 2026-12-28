@@ -29,10 +29,9 @@ Press **Begin the trail** to start.
 
 ## Your first turn
 
-You begin with **one band of thirty people**, no knowledge, and a modest kit. Two cards open in turn:
+You begin with **one band of thirty people**, no knowledge, and a modest kit. As the world appears, its first lines are written out at the top right and read aloud, and one card opens:
 
-1. **The opening card** — the world's first lines, read aloud. Press **Choose what we carry** to continue.
-2. **Outfit the band** — what the band carries out of camp. Your band starts with 5 Stalking kits, 5 Trapping kits, 7 Harvesting kits, and some bone, fibre and hide.
+- **Outfit the band** — what the band carries out of camp. Your band starts with 5 Stalking kits, 5 Trapping kits, 7 Harvesting kits, and some bone, fibre and hide.
    - The carry meter shows how much the band can still carry. Food fills whatever carry the tools leave.
    - **Outfit for my work** fits the kit to what the band is doing.
    - The default outfit is sound, so changing it is optional. Press **Done** when you are finished.

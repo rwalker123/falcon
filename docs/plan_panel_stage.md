@@ -6,8 +6,8 @@ Prototype: https://claude.ai/artifact/9N61D2bthPPa2TQMXyo4oN (built from the rea
 
 Every floating panel places itself, on one shared CanvasLayer, so draw order is whatever was added
 last. In play the *At the gates* card opened over Materials & Crafting, and both sat over the tile
-card. Three one-off fixes exist (the fork's "card up" hold, the aftermath closing the battle panel,
-the opening card's `move_to_front`); this spec replaces them with one rule.
+card. Two one-off fixes exist (the fork's "card up" hold, the aftermath closing the battle panel);
+this spec replaces them with one rule.
 
 ## What is on screen (three kinds)
 
@@ -15,7 +15,7 @@ the opening card's `move_to_front`); this spec replaces them with one rule.
    reserves an edge or overlays by design. **Out of scope** — they do not pile up.
 2. **Work screens the player opens**: Materials & Crafting, Knowledge, the outfitting card, the
    attack picker.
-3. **The game asking for an answer**: the opening card, the narrative fork (the settle question),
+3. **The game asking for an answer**: the narrative fork (the settle question),
    the camp warning, *At the gates*, the battle panel, the after-battle card.
 
 Kinds 2 and 3 go on the stage. **Stay off it:** compose sheets (anchored beside their card, modal,
@@ -54,7 +54,7 @@ order of battle (a full-screen view on its own layer).
 - **Blocking is unchanged**: an unanswered fork still blocks End Turn ("Answer first to advance");
   the camp cards do not block; the battle caption chip stays as it is.
 - This replaces `TurnOrbController`'s card-up hold and `ForkHeldChip`, `aftermath_opened →
-  close_battle_panel`, and `OpeningCardPanel.move_to_front`.
+  close_battle_panel`.
 
 ## Answers can be changed until End Turn
 

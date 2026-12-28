@@ -89,13 +89,9 @@ lever judged by ear, not a fact the code depends on.
 whole rule, and every trigger is an instance of it:
 
 - **The written Telling** emits `page_shown([line])` as each leaf starts being written, and when `‹ ›` turns a
-  leaf. Never on a backfill, a reopen of the small roll, a medium change or a reset, and not for the opening telling
-  it picks up from the opening card, whose request is already queued. Rolling up by a click stops it; rolling up by
-  itself does not.
-- **The opening card** speaks its turn-0 lines when it shows, and **the hand-off to the outfitting
-  card does NOT stop them** — they keep playing while the player picks kits. Only a newer `speak`
-  or a world reset cuts them off. (Stopping on hand-off silenced the opening entirely in playtest:
-  the player had clicked through before the first line was ready.)
+  leaf. Never on a backfill, a reopen of the small roll, a medium change or a reset. A new game's opening is a
+  telling like any other, read leaf by leaf as it is written. Rolling up by a click stops it; rolling up by itself does
+  not.
 - **The fork card** speaks its narration in the active register on open, and again on a register
   toggle. Never the choices. Its echo line arrives as a `narrative_fork` feed entry and is the panel's.
 - **Never the gloss** — the sampled numbers are proof for the reader, not prose.
@@ -131,7 +127,7 @@ controller warns once and drops the engine, rather than warning on every line of
 ## One engine per PROCESS, warmed up in the menu
 
 Loading the model takes ~2.4 s warm and several seconds on a cold OS page cache; a line after that
-~0.5 s. The opening card's lines are the first narration a player hears, and in playtest a load
+~0.5 s. The opening lines are the first narration a player hears, and in playtest a load
 paid at game start made them ~5 s late.
 
 - **The engine and the permanent verdict are process-wide `static var`s on `NarratorController`.**

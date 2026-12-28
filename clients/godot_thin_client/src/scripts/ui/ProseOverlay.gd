@@ -1,9 +1,8 @@
 extends Control
 class_name ProseOverlay
 
-## The Telling's PROSE CARD skeleton — the look the narrative fork established, shared by every
-## surface that stops the game to SAY something: `NarrativeForkPanel` (a question with choices) and
-## `OpeningCardPanel` (the world's opening lines, handing off to the outfitting card).
+## The Telling's PROSE CARD skeleton, for a surface that stops the game to SAY something:
+## `NarrativeForkPanel` (a question with choices) is built on it.
 ##
 ## **THESE ARE STAGE SURFACES** (`.claude/rules/client/panel-framework.md` -> "The stage"). The node is a
 ## zero-size plain `Control` the stage parents into a slot and measures with `room_bounds` (forwarded to the

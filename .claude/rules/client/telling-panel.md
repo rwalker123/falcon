@@ -1,6 +1,6 @@
 ---
 paths:
-  - "clients/godot_thin_client/src/scripts/ui/{TellingPanel,TellingInk,TellingSurface,NarrativeForkPanel,OpeningCardPanel,ProseOverlay}.gd"
+  - "clients/godot_thin_client/src/scripts/ui/{TellingPanel,TellingInk,TellingSurface,NarrativeForkPanel,ProseOverlay}.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/hud_telling_vocab.gd"
 ---
 
@@ -15,9 +15,8 @@ paths:
 
 | Script | Purpose |
 |--------|---------|
-| `ui/ProseOverlay.gd` | **The Telling's modal prose-card skeleton**, shared by the fork and the opening card: the node IS the full-screen dismiss catcher, with the dim scrim and the nested `AutoSizingPanel` card (stylebox, scroll, body VBox) as children, plus the fit (`_fit_card`), the viewport pinning (`_sync_to_viewport`, `_reposition_card`) and the large wrapped narration paragraph (`_build_narration(text)`). A subclass fills the body in `_build_body` and answers a click outside the card in `_on_dismiss`. The geometry and narration type constants live here, and the fork reads them by inheritance |
-| `ui/OpeningCardPanel.gd` | **The opening card** — `ProseOverlay` with the world's tick-0 `narrative_beat` lines as prose paragraphs in arrival order and ONE primary button (`HudLoadoutVocab.OPENING_HANDOFF_LABEL`). No gloss, no voice toggle, no ✕: a feed beat carries one rendered string, and every way off the card does the same thing. The button, a scrim click and `dismiss()` (ESC) all emit `handed_off`; the card raises itself (`move_to_front`) on every show, since the outfitting card can be parented after it. Driven by `OpeningCardController` — the hand-off and its ordering rules are `starting-loadout.md` → "THE OPENING CARD" |
-| `ui/NarrativeForkPanel.gd` | **The Telling** (`docs/plan_the_telling.md`) — the narrative fork decision surface. A modal centred overlay: the node IS a full-screen dismiss **catcher** (+ a dim scrim) with the card nested INSIDE it as a child, reusing TurnOrb's catcher-nesting exactly (siblings let the catcher swallow the choice clicks). The skeleton is inherited from `ProseOverlay`, which the opening card shares. The card is an **`AutoSizingPanel`** (`fit_to_content`) because wardrobe entries vary a lot in prose length. Content top-to-bottom: the **narration** in the active voice register (the hero element — large, generous leading, wrapped, never truncated), the **choices** in catalog order (the `is_defer` one `ghost`, the rest `primary`; **every choice is always enabled** — defer is the out the gate depends on), the **gloss** collapsed behind a "beneath the telling" toggle (the real sampled numbers, `sedentarization.score = 41.00`, deliberately not prettified), and a **voice-register toggle** built from the registers the fork ACTUALLY carries (`VoiceLine.register` is free-form by design — nothing hardcodes `mythic`/`warm`; an unknown stored preference falls back to the FIRST available). The preference persists to `user://narrative.cfg` (`[narrative] voice_register`) via **static** `load_voice_register`/`save_voice_register`/`text_in_register`, which `Hud` also calls so the orb row's label uses the same register. Opens on `TurnOrb.panel_requested("decision")` and **automatically the first time a beat appears** (tracked by `beat_id`, so a dismissed fork does not re-open every snapshot). Answering emits `answer_selected` → `Hud.answer_fork_requested` → `Main` → `answer_fork <faction> <beat> <choice>`, clearing the local cache optimistically. Its **eyebrow carries the voice MEDIUM's accent** (`set_voice_medium`, pushed by `Hud.update_voice_medium`) — the one place a fork shows the medium, since the narration is medium-independent by design; the accent table + its `oral` fallback live in `TellingPanel.accent_for`, so the two narrative surfaces can never drift to different colours for the same medium |
+| `ui/ProseOverlay.gd` | **The Telling's modal prose-card skeleton**, which the fork is built on: the node IS the full-screen dismiss catcher, with the dim scrim and the nested `AutoSizingPanel` card (stylebox, scroll, body VBox) as children, plus the fit (`_fit_card`), the viewport pinning (`_sync_to_viewport`, `_reposition_card`) and the large wrapped narration paragraph (`_build_narration(text)`). A subclass fills the body in `_build_body` and answers a click outside the card in `_on_dismiss`. The geometry and narration type constants live here, and the fork reads them by inheritance |
+| `ui/NarrativeForkPanel.gd` | **The Telling** (`docs/plan_the_telling.md`) — the narrative fork decision surface. A modal centred overlay: the node IS a full-screen dismiss **catcher** (+ a dim scrim) with the card nested INSIDE it as a child, reusing TurnOrb's catcher-nesting exactly (siblings let the catcher swallow the choice clicks). The skeleton is inherited from `ProseOverlay`. The card is an **`AutoSizingPanel`** (`fit_to_content`) because wardrobe entries vary a lot in prose length. Content top-to-bottom: the **narration** in the active voice register (the hero element — large, generous leading, wrapped, never truncated), the **choices** in catalog order (the `is_defer` one `ghost`, the rest `primary`; **every choice is always enabled** — defer is the out the gate depends on), the **gloss** collapsed behind a "beneath the telling" toggle (the real sampled numbers, `sedentarization.score = 41.00`, deliberately not prettified), and a **voice-register toggle** built from the registers the fork ACTUALLY carries (`VoiceLine.register` is free-form by design — nothing hardcodes `mythic`/`warm`; an unknown stored preference falls back to the FIRST available). The preference persists to `user://narrative.cfg` (`[narrative] voice_register`) via **static** `load_voice_register`/`save_voice_register`/`text_in_register`, which `Hud` also calls so the orb row's label uses the same register. Opens on `TurnOrb.panel_requested("decision")` and **automatically the first time a beat appears** (tracked by `beat_id`, so a dismissed fork does not re-open every snapshot). Answering emits `answer_selected` → `Hud.answer_fork_requested` → `Main` → `answer_fork <faction> <beat> <choice>`, clearing the local cache optimistically. Its **eyebrow carries the voice MEDIUM's accent** (`set_voice_medium`, pushed by `Hud.update_voice_medium`) — the one place a fork shows the medium, since the narration is medium-independent by design; the accent table + its `oral` fallback live in `TellingPanel.accent_for`, so the two narrative surfaces can never drift to different colours for the same medium |
 | `ui/TellingPanel.gd` | The written Telling: entries, the telling on the surface, open / rolled-up state, clicks, arrows, placement |
 | `ui/TellingInk.gd` | One leaf: layout, the stroke-by-stroke uncovering, the drawing |
 | `ui/TellingSurface.gd` | The painted surface or small roll, its shadow, and the scroll's three-slice closing sheet |
@@ -37,25 +36,31 @@ de-duplicated by `tick|kind|label|detail`; the `detail` gloss is never shown. On
 (`Hud.reset_world_state`).
 
 **A telling is one tick's beats, and each beat is its own leaf.** The first batch after construction or a reset is
-backfill: it shows the small roll and neither opens nor speaks. A newer tick replaces the telling and opens; the
-same tick joins it. A line is written, holds, smudges away and the next is written; then it rests, waits while the
-pointer is over it, and rolls up. A click during writing finishes the line; any other click rolls up and stops the
-voice. The small roll reopens the last leaf, written and silent. `‹ ›` turn through the current telling on the
-hide and wall and through every telling kept on the scroll; a turned leaf is read aloud.
-
-**The opening telling waits for the opening card.** `OpeningCardController.is_holding()` keeps tick 0 shut, and its
-`handed_off` calls `open_opening()`, which starts at the line the voice is on and does not ask for it again.
-`Hud.ingest_command_events` feeds the opening card BEFORE the panel so the hold is already true.
+history: it shows the small roll and neither opens nor speaks. The one exception is a new game: while the snapshot's
+turn is at or under `OPENING_TICK + 1` and the newest telling is `OPENING_TICK`, that first batch is the opening and
+starts from its first line. `Hud.ingest_command_events` passes the turn in; `update_overlay`, which records it, is
+dispatched earlier in the same snapshot. A save loaded on a later turn shows only the roll. The opening needs no hold
+behind the loading overlay: `Main` applies no snapshot to the HUD until `_try_reveal_world` has hidden it. A newer
+tick replaces the telling and opens; the same tick joins it. A line is written, holds, smudges away and the next is
+written; then it rests, waits while the pointer is over it, and rolls up. A click during writing finishes the line;
+any other click rolls up and stops the voice. The small roll reopens the last leaf, written and silent. `‹ ›` turn
+through the current telling on the hide and wall and through every telling kept on the scroll; a turned leaf is read
+aloud.
 
 **Pacing** follows `NarratorController.line_progress` (`narrator.md`): speaking uncovers to the voice's position,
 waiting holds up to `VOICE_WAIT_SECONDS` and then goes at the silent pace, off is the silent pace, done finishes.
 The position never goes backwards.
 
-**Placement.** The picture is `FRAME_SIZE` scaled down (never up) to a share of `HudLayer.floating_room`, which
-includes the event dock's overlay strip as well as docked panels, and sits left of any card showing in the right
-dock and below the stage's strip (which moves it and never resizes it). It is a child of the HUD just below the
-stage root, so an open surface covers it. The node takes no mouse; only the picture, its arrows and the small roll do,
-and nothing waits on it.
+**Placement.** `FRAME_SIZE` is the layout unit; the picture is drawn at `FULL_SCALE` of it at most, less where it is a
+smaller share of `HudLayer.floating_room`, which includes the event dock's overlay strip as well as docked panels, and
+sits left of any card showing in the right dock and below the stage's strip (which moves it and never resizes it). It
+is a child of the HUD just below the stage root, so an open surface covers it. The node takes no mouse; only the
+picture, its arrows and the small roll do, and nothing waits on it.
+
+**The arrows have a row of their own.** Every medium's writing box ends above `ARROW_PREV_RECT` / `ARROW_NEXT_RECT`,
+so no line reaches an arrow; a long line steps its size down to fit the shorter box. `TellingInk.word_rects` is the
+ink each placed word can cover, and the `telling` chapter holds every line the sim can send clear of both arrows on
+all three surfaces.
 
 **Drawing.** `TellingInk` draws the words once into one `SubViewport` and accumulates this frame's dabs into a
 second that is never cleared while a leaf is written; one rect on screen multiplies ink by mask by grain. Both
@@ -68,4 +73,4 @@ that each line fits each surface.
 
 ## The fork is a stage question
 
-`TurnOrbController` asks the stage for the fork (`HudStageVocab.ID_FORK`, parkable): it takes an empty stage the first time a beat appears and waits behind anything else open. `ProseOverlay` is a stage surface now: no scrim, no click-outside catcher and no viewport pinning; its card centres in the room the stage hands it (`room_bounds`). The opening card's `move_to_front` is gone (the stage orders surfaces). Answering emits `answer_fork` and leaves the stage, but the fork stays in `pending_forks` with `answered_choice` set until the turn resolves: a fork with `answered_choice != ""` is an answered orb row, is not auto-opened and does not block End Turn. Reopening it (`Change ▸`) outlines the choice on record, and picking another sends `answer_fork` again.
+`TurnOrbController` asks the stage for the fork (`HudStageVocab.ID_FORK`): it takes an empty stage the first time a beat appears and waits behind anything else open. `ProseOverlay` is a stage surface now: no scrim, no click-outside catcher and no viewport pinning; its card centres in the room the stage hands it (`room_bounds`). Answering emits `answer_fork` and leaves the stage, but the fork stays in `pending_forks` with `answered_choice` set until the turn resolves: a fork with `answered_choice != ""` is an answered orb row, is not auto-opened and does not block End Turn. Reopening it (`Change ▸`) outlines the choice on record, and picking another sends `answer_fork` again.

@@ -69,15 +69,14 @@ To make a swipe zoom, set **Swipe** to Zoom in **Options**. Option + swipe then 
 **Esc** closes the innermost thing open, in this order:
 
 1. a Workbench tile pick
-2. the opening card (moves on to outfitting)
-3. a work sheet
-4. the Supply sheet
-5. choosing a target for an order
-6. an order sheet
-7. the work inspector
-8. an open knowledge entry
-9. a screen or question on the stage: one step **Back** (see below)
-10. otherwise, opens or closes the menu
+2. a work sheet
+3. the Supply sheet
+4. choosing a target for an order
+5. an order sheet
+6. the work inspector
+7. an open knowledge entry
+8. a screen or question on the stage: one step **Back** (see below)
+9. otherwise, opens or closes the menu
 
 ## The stage and Back
 

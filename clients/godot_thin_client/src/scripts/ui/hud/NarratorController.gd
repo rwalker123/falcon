@@ -4,7 +4,7 @@ extends RefCounted
 ## THE SPOKEN NARRATOR (docs/plan_telling_narrator.md) — the controller half. It owns the native
 ## `NarratorEngine`, the `AudioStreamPlayer` it speaks through, the lines of the page being read and
 ## the current voice medium. `HudLayer` holds one as `_narrator` and delegates thinly; the
-## triggers (a leaf of the Telling, the opening card, a fork) are signals other controllers emit and the HUD
+## triggers (a leaf of the Telling, a fork) are signals other controllers emit and the HUD
 ## wires to `speak` / `stop`.
 ##
 ## ## THE NEWEST REQUEST WINS
@@ -97,7 +97,7 @@ func stop_source(source: String) -> void:
 	if source == _owner:
 		stop()
 
-## Load the model as soon as narration can run here, so the first line (the opening card's) is not
+## Load the model as soon as narration can run here, so the first line of a new game is not
 ## delayed by it. Called by the HUD once it is in the tree; inert under every harness, because
 ## `_ensure_configured` never configures outside the game scene.
 func activate() -> void:

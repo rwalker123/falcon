@@ -349,8 +349,7 @@ func _strip_refit() -> void:
 func _escape_claim() -> String:
 	var hud: HudLayer = h._hud
 	return MAIN_SCRIPT.escape_claimant(false, hud.is_compose_sheet_open(), hud.is_targeting_active(),
-		hud.is_work_inspector_open(), hud.is_knowledge_detail_open(), hud.is_verb_form_open(),
-		hud.is_opening_card_open(), hud.is_stage_open(), hud.order_of_battle_has_escape_step(),
+		hud.is_work_inspector_open(), hud.is_knowledge_detail_open(), hud.is_verb_form_open(), hud.is_stage_open(), hud.order_of_battle_has_escape_step(),
 		hud.is_supply_sheet_open())
 
 func _channel_row(picker: OverlayPicker) -> Button:

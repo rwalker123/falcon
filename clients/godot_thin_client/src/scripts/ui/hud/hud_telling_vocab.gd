@@ -37,7 +37,7 @@ const MEDIA := {
 		KEY_INK: Color("#231a14"),
 		KEY_MAX_SIZE: 30,
 		KEY_LINE_HEIGHT: 1.72,
-		KEY_BOX: Rect2(0.145, 0.17, 0.71, 0.65),
+		KEY_BOX: Rect2(0.145, 0.15, 0.71, 0.565),
 		KEY_GRAIN: 0.42,
 		KEY_READS_ALL: false,
 		KEY_ROLLS_SHUT: false,
@@ -49,7 +49,7 @@ const MEDIA := {
 		KEY_INK: Color("#86290f"),
 		KEY_MAX_SIZE: 45,
 		KEY_LINE_HEIGHT: 1.16,
-		KEY_BOX: Rect2(0.165, 0.18, 0.675, 0.61),
+		KEY_BOX: Rect2(0.165, 0.16, 0.675, 0.55),
 		KEY_GRAIN: 0.26,
 		KEY_READS_ALL: false,
 		KEY_ROLLS_SHUT: false,
@@ -61,7 +61,7 @@ const MEDIA := {
 		KEY_INK: Color("#2c190d"),
 		KEY_MAX_SIZE: 30,
 		KEY_LINE_HEIGHT: 1.72,
-		KEY_BOX: Rect2(0.145, 0.215, 0.71, 0.54),
+		KEY_BOX: Rect2(0.145, 0.19, 0.71, 0.525),
 		KEY_GRAIN: 0.0,
 		KEY_READS_ALL: true,
 		KEY_ROLLS_SHUT: true,
@@ -71,18 +71,22 @@ const MEDIA := {
 const FALLBACK_FONT := preload("res://assets/fonts/fraunces/Fraunces.ttf")
 
 # ---- size and place ----------------------------------------------------------
-## The full surface, in logical px. Layout is always done at this size and scaled.
+## The layout unit: every box, rect and font size here is stated at this size, and scaled.
 const FRAME_SIZE := Vector2(972.0, 648.0)
-## The most of the free room the surface takes. It is never scaled up.
+## The largest the surface is drawn, as a share of `FRAME_SIZE`.
+const FULL_SCALE := 0.75
+## The most of the free room the surface takes.
 const ROOM_WIDTH_SHARE := 0.42
 const ROOM_HEIGHT_SHARE := 0.62
-## The small roll's side at full scale, and the least it is drawn at.
+## The small roll's side at `FRAME_SIZE`, and the least it is drawn at.
 const ROLL_SIZE := 120.0
 const ROLL_MIN_SIZE := 64.0
 ## From the room's top and right edges.
 const MARGIN := 21.0
 
 # ---- the leaf arrows (fractions of the frame) --------------------------------
+## The arrows have a row of their own under every medium's writing box: no line may reach them
+## (`ui_preview`'s `telling` chapter lays every line out against these).
 const ARROW_PREV_GLYPH := "‹"
 const ARROW_NEXT_GLYPH := "›"
 const ARROW_PREV_RECT := Rect2(0.142, 0.736, 0.074, 0.102)

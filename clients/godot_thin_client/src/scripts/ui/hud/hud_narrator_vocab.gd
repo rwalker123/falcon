@@ -21,7 +21,6 @@ const VOICES := {
 ## another source's `speak` has taken over (the newest request still preempts any other).
 const SOURCE_NONE := ""
 const SOURCE_PANEL := "panel"
-const SOURCE_OPENING := "opening"
 const SOURCE_FORK := "fork"
 
 ## Silence between the lines of one page.
@@ -67,7 +66,7 @@ const ENGINE_CLASS := "NarratorEngine"
 ## Narration runs only in the game proper: every harness instances HudLayer under its own scene.
 const GAME_SCENE_PATH := "res://src/Main.tscn"
 ## The menu the game boots into: the model loads there, while the player is still choosing, so it is
-## ready by the time the opening card shows. Narration (and its load) is allowed in these two scenes only.
+## ready by the time a new game speaks its opening lines. Narration (and its load) is allowed in these two scenes only.
 const LANDING_SCENE_PATH := "res://src/ui/LandingScreen.tscn"
 const NARRATION_SCENE_PATHS := [GAME_SCENE_PATH, LANDING_SCENE_PATH]
 const PLAYER_NODE_NAME := "NarratorPlayer"

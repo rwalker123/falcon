@@ -35,7 +35,7 @@ var _strip: PanelContainer = null
 var _strip_row: HBoxContainer = null
 var _region: Control = null
 
-## History, in the order opened: `{id, node, kind, title, closer, present, parkable, slot}`.
+## History, in the order opened: `{id, node, kind, title, closer, present, slot}`.
 var _history: Array[Dictionary] = []
 var _showing: int = -1
 ## Questions waiting for the stage: `queued` auto-take it when it empties, `parked` were sent back with "not now"
@@ -198,15 +198,15 @@ func strip() -> Control:
 
 ## A work screen the player opened. Appended and shown; one already held is brought forward.
 func show_work(id: String, node: Control, title: String, closer: Callable) -> void:
-	_adopt_entry(id, node, HudStageVocab.KIND_WORK, title, closer, Callable(), false)
+	_adopt_entry(id, node, HudStageVocab.KIND_WORK, title, closer, Callable())
 
 ## The game asks. The stage empty: the question takes it. Otherwise it WAITS (an orb row and the strip's badge) and
 ## `present` is not called until it takes the stage. Asked again while held, queued or parked it only refreshes the
-## entry. `parkable` false (the opening card) means "not now" is a close that hands off, never a parked question.
+## entry.
 ## `parker` is what the owner runs when the question is sent back unanswered (default: `closer`); it must NOT discard
 ## the question, which is what a battle panel's `closer` does.
 ## Answers whether the question is on the stage now.
-func ask(id: String, node: Control, title: String, present: Callable, closer: Callable, parkable: bool = true,
+func ask(id: String, node: Control, title: String, present: Callable, closer: Callable,
 		parker: Callable = Callable()) -> bool:
 	var held := _index_of(id)
 	if held >= 0:
@@ -215,7 +215,7 @@ func ask(id: String, node: Control, title: String, present: Callable, closer: Ca
 		_history[held]["closer"] = closer
 		_history[held]["parker"] = parker
 		return true
-	var entry := _make_entry(id, node, HudStageVocab.KIND_QUESTION, title, closer, present, parkable)
+	var entry := _make_entry(id, node, HudStageVocab.KIND_QUESTION, title, closer, present)
 	entry["parker"] = parker
 	var parked_at := _find(_parked, id)
 	if parked_at >= 0:
@@ -284,9 +284,8 @@ func not_now(id: String) -> void:
 	if at < 0:
 		return
 	var entry: Dictionary = _history[at]
-	var parkable := bool(entry["parkable"])
 	_remove_at(at, "parker", false)
-	if parkable:
+	if _is_parkable_question(entry):
 		_parked.append(entry)
 	_after_removal()
 
@@ -299,7 +298,7 @@ func back() -> bool:
 		_show_index(_showing - 1)
 		return true
 	var entry := _showing_entry()
-	if _is_parkable_question(entry) or String(entry["kind"]) == HudStageVocab.KIND_QUESTION:
+	if _is_parkable_question(entry):
 		not_now(String(entry["id"]))
 	else:
 		close(String(entry["id"]))
@@ -316,7 +315,7 @@ func reset() -> void:
 # ---- internals ------------------------------------------------------------------------------------------------------------
 
 func _is_parkable_question(entry: Dictionary) -> bool:
-	return not entry.is_empty() and String(entry["kind"]) == HudStageVocab.KIND_QUESTION and bool(entry["parkable"])
+	return not entry.is_empty() and String(entry["kind"]) == HudStageVocab.KIND_QUESTION
 
 func _showing_entry() -> Dictionary:
 	if _showing >= 0 and _showing < _history.size():
@@ -341,19 +340,19 @@ func _pull(list: Array, id: String) -> Dictionary:
 	return entry
 
 func _make_entry(id: String, node: Control, kind: String, title: String, closer: Callable,
-		present: Callable, parkable: bool) -> Dictionary:
+		present: Callable) -> Dictionary:
 	return {"id": id, "node": node, "kind": kind, "title": title, "closer": closer, "present": present,
-		"parkable": parkable, "slot": null}
+		"slot": null}
 
 func _adopt_entry(id: String, node: Control, kind: String, title: String, closer: Callable,
-		present: Callable, parkable: bool) -> void:
+		present: Callable) -> void:
 	var at := _index_of(id)
 	if at >= 0:
 		_history[at]["node"] = node
 		_history[at]["closer"] = closer
 		_show_index(at)
 		return
-	_enter(_make_entry(id, node, kind, title, closer, present, parkable))
+	_enter(_make_entry(id, node, kind, title, closer, present))
 
 func _enter(entry: Dictionary) -> void:
 	_attach(entry)

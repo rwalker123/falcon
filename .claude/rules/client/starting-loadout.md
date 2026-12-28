@@ -2,10 +2,8 @@
 paths:
   - "clients/godot_thin_client/src/scripts/ui/StartingLoadoutPanel.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/StartingLoadoutController.gd"
-  - "clients/godot_thin_client/src/scripts/ui/hud/OpeningCardController.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/hud_loadout_vocab.gd"
   - "clients/godot_thin_client/tools/ui_preview/chapters/starting_loadout.gd"
-  - "clients/godot_thin_client/tools/ui_preview/chapters/opening_card.gd"
 ---
 
 # The outfitting picker (issue #629)
@@ -280,7 +278,7 @@ band actually holds** — never a suggestion and never an unspent budget.
 >
 > The same row reaches the event dock as an unlisted kind — `DEFAULT_RUNG` (routine, off at the
 > default detail level) on the World channel, its prose detail shown verbatim — like the other
-> command refusals that ride their verb's kind. The Telling, the opening card and the turn orb's
+> command refusals that ride their verb's kind. The Telling and the turn orb's
 > hand-off producer all filter it out.
 
 ## Key scripts
@@ -291,38 +289,14 @@ band actually holds** — never a suggestion and never an unspent budget.
 | `ui/hud/StartingLoadoutController.gd` | The controller half, held by `HudLayer` as `_loadout`. **Holds ONE allocation PER BAND — what that band HOLDS, never a draft — every clamp, the carry remainder (`_order_load` / `_signed_carry`), a split's food (`food_brought_of`) and the "what this builds" arithmetic.** Ingests the campaign's half (`set_campaign_loadout` — the pick list, the craftable ids and the two carry weights; **the material pre-fill is read by nothing**), **the windows off the band roster** (`set_bands`, fed the player bands `HudLayer.update_band_alerts` has already filtered), the parsed equipment config (`set_equipment_config`) and the recipe book (`set_recipes`). `_write_pick` is the one press handler and the one sender; `_send_order` composes the line and queues it in `BAND_UNECHOED`; `revert_order` is the rollback `Main` reaches through `HudLayer.revert_starting_loadout`; `ingest_command_events` takes a server REFUSAL off the event stream and settles the oldest in-flight order, falling back to `BAND_HELD` when nothing else is out; `begin_snapshot` marks the snapshot boundary (see "A REFUSED ORDER IS AN EVENT ROW"). Relays `set_starting_loadout_requested` onto `HudLayer`'s and pushes its orb half through `attention_changed` |
 | `ui/hud/LoadoutHoldBar.gd` (`LoadoutHoldBar`) | The take bar: a `Control` drawing taken / kept from numbers it is handed, and — given a `max_take` — previewing (`take_previewed`) and committing (`take_committed`, once, on release) a dragged value; the controller still owns the ceiling. A draggable bar draws a rounded drag handle (`handle_rect()` / `has_handle()`) centred on the end of the taken fill, clamped inside the control; a non-draggable bar draws none |
 | `ui/hud/hud_loadout_vocab.gd` (`HudLoadoutVocab`) | The vocabulary leaf — the wire keys, the words, the measured geometry, and the **swatch ring** (`apply_palette`, registered in `HudPalette.apply`) |
-| `ui/hud/OpeningCardController.gd` | The OPENING HAND-OFF, held by `HudLayer` as `_opening` — see "THE OPENING CARD" below. Collects every tick-0 `narrative_beat` off `ingest_command_events` (de-duplicated by `tick\|label\|detail`, arrival order), takes `StartingLoadoutController.opening_grant_held`, and decides in ONE deferred `_resolve`. Owns the `OpeningCardPanel` node, parented into the HUD layer. `reset_world_state` re-arms it; `is_open` / `dismiss` back `HudLayer.is_opening_card_open` / `dismiss_opening_card`, which `Main.escape_claimant` probes BY NAME |
-| `tools/ui_preview/chapters/opening_card.gd` | The opening card's chapter, appended LAST in `CHAPTERS` because every block starts on a world boundary. Three frames (`opening_card`, `opening_card_handoff`, `opening_card_late`) and 32 checkpoints: the window-then-beats frame, the button / scrim click / ESC hand-offs, once per world, a later splinter untouched, no story, a story a snapshot late, and a story after the window shut |
-| `tools/ui_preview/chapters/starting_loadout.gd` | The preview chapter, LAST in `CHAPTERS` — twenty-three frames and **210 checkpoints**, including the orb's two colours, the no-dead-space bound, the press-sends-an-order claims, the refused-send rollback, the TAKE arc appended after them (its food line, the food preview and the wire's echo, a refused take rolling the food back — `starting_loadout_take_refused` — and the back-to-back presses `_assert_card_holds_its_column` pins) and, last, the over-full band (`starting_loadout_over_budget`: `0 / 24 carry left` in calm ink, no warn ink anywhere on the card, `+` shut and `−` open, the orb row `Windmere — everything is picked`), the ADOPTION pair: its own band, a press made, the band's allocation re-published against a shrunken carry and taken whole, then two presses whose first echo must not pull the card back, and finally the REFUSED pair (`starting_loadout_refused`, `_refused_long`): a press reset by a `starting_loadout` event row, the line in warning ink, an earlier turn's row and a re-sent row ignored, the next press clearing it, and a long reason held to two lines; then A refused with B still in flight (`starting_loadout_refused_in_flight`: the line shown without the word "reset", B's pick kept, only B awaiting its echo, B's echo clearing the line) and B's echo plus A's refusal in ONE snapshot leaving no line. **Every fixture band publishes the last order this card sent for it** (`_held_kits`), which is what a server does. Its kit fixture is the **shipped nine-kit roster**, `none` included so the picker has something to drop. See `harness-ui-preview.md` |
+| `tools/ui_preview/chapters/starting_loadout.gd` | The preview chapter, LAST in `CHAPTERS` — twenty-three frames and **211 checkpoints**, including the orb's two colours, the no-dead-space bound, the press-sends-an-order claims, the refused-send rollback, the TAKE arc appended after them (its food line, the food preview and the wire's echo, a refused take rolling the food back — `starting_loadout_take_refused` — and the back-to-back presses `_assert_card_holds_its_column` pins) and, last, the over-full band (`starting_loadout_over_budget`: `0 / 24 carry left` in calm ink, no warn ink anywhere on the card, `+` shut and `−` open, the orb row `Windmere — everything is picked`), the ADOPTION pair: its own band, a press made, the band's allocation re-published against a shrunken carry and taken whole, then two presses whose first echo must not pull the card back, and finally the REFUSED pair (`starting_loadout_refused`, `_refused_long`): a press reset by a `starting_loadout` event row, the line in warning ink, an earlier turn's row and a re-sent row ignored, the next press clearing it, and a long reason held to two lines; then A refused with B still in flight (`starting_loadout_refused_in_flight`: the line shown without the word "reset", B's pick kept, only B awaiting its echo, B's echo clearing the line) and B's echo plus A's refusal in ONE snapshot leaving no line. **Every fixture band publishes the last order this card sent for it** (`_held_kits`), which is what a server does. Its kit fixture is the **shipped nine-kit roster**, `none` included so the picker has something to drop. The last state is the one on the shipped material weights. See `harness-ui-preview.md` |
 
-## THE OPENING CARD — the world's first auto-open is the Telling's, and it hands off here
+## The card opens itself, on a new game as on any other window
 
-The sim says its opening on tick 0 as ordinary `narrative_beat` command events (the cold open, then
-`guidance.food_and_the_split`, whose last sentence tells the player to choose what to carry). They
-reach the Telling as every beat does, and they ALSO stand on a modal card
-(`OpeningCardPanel`, the fork's look) **in place of this card's first auto-open**. Its one button,
-`HudLoadoutVocab.OPENING_HANDOFF_LABEL` (*Choose what we carry*), opens the opening band's outfitting
-card.
-
-- **The hold is the controller's, the decision is `OpeningCardController`'s.** With
-  `yield_opening_grant` set (`HudLayer` sets it when it wires the card), the world's FIRST auto-open,
-  when it is a GRANT, renders the card, puts it at its reopen pill and emits `opening_grant_held`
-  instead of expanding. Every later auto-open — a splinter's, grant or take — is untouched.
-  `_first_auto_open_seen` is reset by `reset_world_state`, so the hold is once per world.
-- ⛔ **THE TWO INPUTS ARRIVE IN EITHER ORDER, SO THE DECISION IS DEFERRED.** `Main` dispatches
-  `populations` (the window) BEFORE `command_events` (the beats) within one snapshot, so the opening
-  frame holds the window before the story has been read. Both inputs only record, and one
-  `call_deferred` `_resolve` decides at the end of the frame: a held band and a story → the card; a
-  held band and no story (a save loaded mid-opening, beats absent) → this card opens as it always did.
-  A story arriving in a LATER snapshot while the held band's window is still open raises the card
-  over this one (put away to its pill) and hands back to it; a story after the window shut raises
-  nothing (`has_window`).
-- ⛔ **THE OUTFITTING CARD IS NEVER LOST.** The held card is already rendered and at its pill, so
-  the window is reachable even before the hand-off, and EVERY way off the opening card — the button,
-  a click on the scrim, ESC (`Main.escape_claimant` → `ESC_OPENING_CARD`, right after the pause
-  menu) — emits `handed_off`, which opens the held band.
-- **Once per world.** `_shown` is cleared only by `reset_world_state`; a full snapshot re-sending
-  the ring and the roster raises nothing.
+The world's first grant window auto-opens its card in the middle of the stage, on the first snapshot that carries it,
+like every later window. The opening lines that end by telling the player to choose what to carry are written at the
+same time on the Telling's surface at the top right (`telling-panel.md`); nothing has to be clicked first, and the two
+do not wait on each other. On a window too narrow for both, the card is drawn over the surface.
 
 ## What the client owns, and what it must not decide
 

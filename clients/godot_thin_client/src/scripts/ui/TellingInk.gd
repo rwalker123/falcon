@@ -220,6 +220,22 @@ func is_complete() -> bool:
 	return _done >= float(_text.length())
 
 
+## The box each word of the leaf can ink, in frame units, as placed (jitter and tilt included).
+func word_rects() -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	if _layout.is_empty():
+		return rects
+	var size := float(_layout["size"])
+	for word: Dictionary in _layout["words"]:
+		var text: String = word["word"]
+		if text.is_empty():
+			continue
+		var box := Rect2(-size * Vocab.CHAR_PAD_LEFT, -size * Vocab.CHAR_ASCENT,
+			_width(_font, text, int(size)) + size * Vocab.CHAR_PAD_WIDTH, size * Vocab.CHAR_HEIGHT)
+		rects.append(Transform2D(float(word["angle"]), word["at"]) * box)
+	return rects
+
+
 func font_size() -> int:
 	return int(_layout.get("size", 0))
 

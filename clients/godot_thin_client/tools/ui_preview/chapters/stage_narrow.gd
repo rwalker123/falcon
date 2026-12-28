@@ -13,7 +13,7 @@ extends RefCounted
 ## One chapter of the `ui_preview` state walk; **the order is load-bearing** (`test-harnesses.md`).
 
 ## The checkpoints this chapter owes the walk (see `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 46
+const EXPECTED_CHECKPOINTS := 41
 ## A scroll offset past the bench, so the ledger fills the view (the scroll clamps it to its end).
 const LEDGER_SCROLL_TARGET := 100000
 
@@ -22,7 +22,7 @@ const DocksLegend := preload("res://tools/ui_preview/chapters/docks_legend.gd")
 const StoryFx := preload("res://tools/ui_preview/chapters/camp_story_fixtures.gd")
 const BattleFx := preload("res://tools/ui_preview/fixtures_battle.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
-const OpeningCard := preload("res://tools/ui_preview/chapters/opening_card.gd")
+const LoadoutChapter := preload("res://tools/ui_preview/chapters/starting_loadout.gd")
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 
 ## The id and depth of the left strip the band panel docked wide would reserve: the stage that is left is about 590px,
@@ -56,7 +56,7 @@ func run(harness) -> void:
 	await _camp_cards(stage)
 	await _battle_and_picker(stage)
 	await _army(stage)
-	await _opening_and_loadout(stage)
+	await _outfitting(stage)
 	stage.reset()
 	h._hud.update_pending_forks([])
 	MAIN_SCRIPT.push_hud_strip(h._hud, NARROW_RESERVER, SIDE_LEFT, 0.0, false)
@@ -186,17 +186,13 @@ func _army(stage: StageController) -> void:
 	stage.reset()
 	await h._settle()
 
-func _opening_and_loadout(stage: StageController) -> void:
-	var opening = OpeningCard.new()
-	opening.h = h
-	opening._new_world()
-	h._hud.update_band_alerts([opening._grant_band(true)])
-	h._hud.ingest_command_events(opening._opening_events())
-	await h._settle()
-	await h._settle()
-	_assert_inside("opening card", h._hud.opening_card().panel()._card)
-	await h._save("stage_narrow_opening")
-	h._hud.dismiss_opening_card()
+func _outfitting(stage: StageController) -> void:
+	var loadout = LoadoutChapter.new()
+	loadout.h = h
+	h._hud.reset_world_state()
+	h._hud.update_equipment_config(JSON.stringify(loadout._equipment_config()))
+	h._hud.update_opening_loadout(loadout._campaign())
+	h._hud.update_band_alerts([loadout._grant_band()])
 	await h._settle()
 	await h._settle()
 	_assert_inside("outfitting", h._hud.starting_loadout_panel().panel())

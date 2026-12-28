@@ -13,11 +13,12 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 99
+const EXPECTED_CHECKPOINTS := 110
 
 const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
 const WorldFx := preload("res://tools/ui_preview/fixtures_world.gd")
 const Vocab := preload("res://src/scripts/ui/hud/hud_telling_vocab.gd")
+const LoadoutChapter := preload("res://tools/ui_preview/chapters/starting_loadout.gd")
 
 const MEDIA := ["oral", "painted", "written"]
 ## The window the player's ultrawide gives, and the sizes the surface must clear the turn orb at.
@@ -40,6 +41,9 @@ const TERRAIN_SOURCE := "../../sim_schema/src/state/map.rs"
 ## The last pass over the leader names that has a pronunciation (`SPOKEN_LEADER_NAME_PASSES`).
 const LEADER_SUFFIX := " VIII"
 const MAX_HEADCOUNT := 500
+## A new game's first snapshot, and a turn no opening can still be on.
+const OPENING_TURN := 1
+const LATER_TURN := 20
 
 const OPENING_LINE := "We are 30. The ground behind us is bone, and we will not go back to it. Ahead lies a country with no names — not the hills, not the waters, not the years to come. Naming it is your work now. Walk well, and be remembered."
 const GUIDANCE_LINE := "Food is the first thing. A band eats only from the ground around it, and when that ground thins, the band goes hungry. If we grow too many for one place, split the band and let the new one walk to fresh ground. But first, before we walk: choose what we carry."
@@ -63,13 +67,14 @@ func run(harness) -> void:
 	telling.page_shown.connect(speak_sink)
 	telling.narration_stopped.connect(stop_sink)
 	h._hud.clear_selection()
+	h._hud.update_overlay(LATER_TURN, {})
 	await _entry_states(telling)
 	await _surface_frames(telling)
 	await _player_states(telling)
 	await _pacing_states(telling)
 	await _opening_states(telling)
 	await _place_states(telling)
-	_every_line_fits()
+	await _every_line_fits(telling)
 	telling.page_shown.disconnect(speak_sink)
 	telling.narration_stopped.disconnect(stop_sink)
 	await _fresh("oral")
@@ -144,6 +149,19 @@ func _surface_frames(telling: TellingPanel) -> void:
 			h._assert_hud("telling/%s%s: rolled up, the small roll alone and idle" % [medium, tag],
 				not telling.is_open() and telling.debug_roll().visible and telling.debug_is_idle())
 			await h._save("telling_%s_roll%s" % [medium, tag])
+	# The longest narration line between both arrows, on the player's ultrawide.
+	await _resize(WIDE_CANVAS)
+	for medium: String in MEDIA:
+		await _fresh(medium)
+		h._hud.ingest_command_events([])
+		h._hud.ingest_command_events([_beat(2, SCOUT_LINE), _beat(2, GUIDANCE_LINE), _beat(2, SEED_LINE)])
+		await h._settle()
+		telling.debug_park(GUIDANCE_LINE.length(), 1)
+		await h._settle()
+		h._assert_hud("telling/%s: the long line stands between both arrows" % medium,
+			telling.debug_leaf_text() == GUIDANCE_LINE and telling.debug_arrows()[0].visible
+			and telling.debug_arrows()[1].visible)
+		await h._save("telling_%s_long_arrows_wide" % medium)
 	await _resize(h.PREVIEW_CANVAS_SIZE)
 
 	await _fresh("written")
@@ -225,8 +243,7 @@ func _player_states(telling: TellingPanel) -> void:
 func _pacing_states(telling: TellingPanel) -> void:
 	await _fresh("oral")
 	var voice := {HudNarratorVocab.STATE_KEY: HudNarratorVocab.LINE_WAITING}
-	h._hud._telling.bind_voice(func(_text: String) -> Dictionary: return voice,
-		h._hud._opening.is_holding)
+	h._hud._telling.bind_voice(func(_text: String) -> Dictionary: return voice)
 	h._hud.ingest_command_events([])
 	h._hud.ingest_command_events([_beat(4, PORTION_LINE), _beat(4, SEED_LINE)])
 	telling.debug_timeout()
@@ -283,57 +300,62 @@ func _pacing_states(telling: TellingPanel) -> void:
 			== HudNarratorVocab.LINE_OFF)
 	_restore_voice()
 
-# ---- the opening card -----------------------------------------------------------------------------
+# ---- the opening of a game ------------------------------------------------------------------------
 
+## The first batch of a new game is not history: it opens on its first line. The same batch on a later
+## turn (a loaded save) only shows the roll.
 func _opening_states(telling: TellingPanel) -> void:
-	var opening = load("res://tools/ui_preview/chapters/opening_card.gd").new()
-	opening.h = h
-	for voiced: bool in [true, false]:
-		await _fresh("oral")
-		opening._new_world()
-		var heard := {OPENING_LINE: HudNarratorVocab.LINE_DONE, GUIDANCE_LINE: HudNarratorVocab.LINE_SPEAKING}
-		if not voiced:
-			heard = {}
-		h._hud._telling.bind_voice(func(text: String) -> Dictionary:
-			return {HudNarratorVocab.STATE_KEY: heard.get(text, HudNarratorVocab.LINE_OFF),
-				HudNarratorVocab.POSITION_KEY: 60.0},
-			h._hud._opening.is_holding)
-		h._hud.update_band_alerts([opening._grant_band(true)])
-		h._hud.ingest_command_events([_beat(0, OPENING_LINE), _beat(0, GUIDANCE_LINE)])
-		await h._settle()
-		h._assert_hud("telling/opening: the card is up and the panel stays shut",
-			h._hud.is_opening_card_open() and not telling.is_open())
-		_spoken.clear()
-		h._hud.dismiss_opening_card()
-		await h._settle()
-		if voiced:
-			h._assert_hud("telling/opening: on hand-off it opens on the line being read, written up to the voice",
-				telling.is_open() and telling.debug_leaf_text() == GUIDANCE_LINE
-				and telling.debug_written() == 60.0)
-			h._assert_hud("telling/opening: …without asking for it to be read again", _spoken.is_empty())
-			# The outfitting card fits over two frames.
-			await h._settle()
-			await h._settle()
-			var strip: Control = h._hud.stage().strip()
-			h._assert_hud("telling/opening: the stage's strip is showing and does not cover the surface",
-				strip.is_visible_in_tree()
-				and not strip.get_global_rect().intersects(telling.surface_rect()))
-			await h._save("telling_handoff")
-			await _resize(WIDE_CANVAS)
-			await h._settle()
-			await h._settle()
-			h._assert_hud("telling/opening: on an ultrawide the outfitting card leaves the surface clear",
-				not h._hud._loadout.panel().get_global_rect().intersects(telling.surface_rect()))
-			await h._save("telling_handoff_wide")
-			await _resize(h.PREVIEW_CANVAS_SIZE)
-			telling.debug_park(telling.debug_written())
-			h._assert_hud("telling/opening: the lines already read are behind it",
-				telling.debug_leaf_index() == 1)
-		else:
-			h._assert_hud("telling/opening: with no voice it opens on the first line, unwritten",
-				telling.is_open() and telling.debug_leaf_text() == OPENING_LINE
-				and telling.debug_written() == 0.0 and _spoken.is_empty())
-	_restore_voice()
+	var loadout: StartingLoadoutController = h._hud.starting_loadout_panel()
+	var opening := [_beat(0, OPENING_LINE), _beat(0, GUIDANCE_LINE)]
+	_new_world(OPENING_TURN)
+	var outfit = LoadoutChapter.new()
+	outfit.h = h
+	h._hud.update_equipment_config(JSON.stringify(outfit._equipment_config()))
+	h._hud.update_opening_loadout(outfit._campaign())
+	h._hud.update_band_alerts([outfit._grant_band()])
+	h._hud.ingest_command_events(opening)
+	await h._settle()
+	h._assert_hud("telling/opening: on turn 1 the first batch opens the hide on the first line, unwritten",
+		telling.is_open() and telling.debug_leaf_text() == OPENING_LINE and telling.debug_written() == 0.0)
+	h._assert_hud("telling/opening: the outfitting card is open at the same time", loadout.is_expanded())
+	telling.debug_timeout()
+	h._assert_hud("telling/opening: …and that line is asked for", _spoken == [[OPENING_LINE]])
+	telling.debug_park(OPENING_LINE.length())
+	# The outfitting card fits over two frames.
+	await h._settle()
+	await h._settle()
+	var strip: Control = h._hud.stage().strip()
+	h._assert_hud("telling/opening: the stage's strip is showing and does not cover the surface",
+		strip.is_visible_in_tree() and not strip.get_global_rect().intersects(telling.surface_rect()))
+	await h._save("telling_opening")
+	await _resize(WIDE_CANVAS)
+	await h._settle()
+	await h._settle()
+	h._assert_hud("telling/opening: on an ultrawide the outfitting card leaves the surface clear",
+		not loadout.panel().get_global_rect().intersects(telling.surface_rect()))
+	await h._save("telling_opening_wide")
+	await _resize(h.PREVIEW_CANVAS_SIZE)
+
+	_new_world(LATER_TURN)
+	h._hud.ingest_command_events(opening)
+	await h._settle()
+	h._assert_hud("telling/opening: on turn %d the same first batch only shows the roll" % LATER_TURN,
+		not telling.is_open() and telling.debug_roll().visible and _spoken.is_empty())
+
+	_new_world(OPENING_TURN)
+	h._hud.ingest_command_events(opening)
+	await h._settle()
+	h._assert_hud("telling/opening: a reset and a new world's batch opens again",
+		telling.is_open() and telling.debug_leaf_text() == OPENING_LINE)
+	h._hud.reset_world_state()
+	h._hud.update_overlay(LATER_TURN, {})
+
+
+func _new_world(turn: int) -> void:
+	h._hud.reset_world_state()
+	h._hud.update_overlay(turn, {})
+	h._hud.update_voice_medium(_medium("oral"))
+	_spoken.clear()
 
 # ---- where it sits --------------------------------------------------------------------------------
 
@@ -348,8 +370,8 @@ func _place_states(telling: TellingPanel) -> void:
 		var orb: Rect2 = h._hud.turn_orb.get_global_rect()
 		h._assert_hud("telling: at %s the surface %s is clear of the turn orb %s" % [canvas, picture, orb],
 			picture.has_area() and orb.has_area() and not picture.intersects(orb))
-		h._assert_hud("telling: at %s it is top right of the room, never scaled up" % canvas,
-			picture.size.x <= Vocab.FRAME_SIZE.x + 0.5 and is_equal_approx(picture.end.x,
+		h._assert_hud("telling: at %s it is top right of the room, never past its full scale" % canvas,
+			picture.size.x <= Vocab.FRAME_SIZE.x * Vocab.FULL_SCALE + 0.5 and is_equal_approx(picture.end.x,
 				h._hud.floating_room.get_global_rect().end.x - Vocab.MARGIN))
 	await _resize(h.PREVIEW_CANVAS_SIZE)
 
@@ -385,7 +407,28 @@ func _place_states(telling: TellingPanel) -> void:
 
 # ---- every line the sim can send ------------------------------------------------------------------
 
-func _every_line_fits() -> void:
+## The arrows' rects in frame units, as the buttons are really laid out (a button never goes under its
+## glyph's own size).
+func _arrow_rects(telling: TellingPanel) -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	var unit := Vocab.FRAME_SIZE.x / telling.debug_picture().size.x
+	for arrow: Button in telling.debug_arrows():
+		var rect := arrow.get_rect()
+		rects.append(Rect2(rect.position * unit, rect.size * unit))
+	return rects
+
+
+## Does any word of `line`, laid out on `row`, ink into an arrow?
+func _meets_an_arrow(ink: TellingInk, line: String, row: Dictionary, arrows: Array[Rect2]) -> bool:
+	ink.set_leaf(line, row)
+	for word: Rect2 in ink.word_rects():
+		for arrow: Rect2 in arrows:
+			if word.intersects(arrow):
+				return true
+	return false
+
+
+func _every_line_fits(telling: TellingPanel) -> void:
 	var root := ProjectSettings.globalize_path("res://")
 	var beats: Array = _json(root.path_join(SIM_DATA + "beat_definitions.json"))
 	var values := _noun_values(root)
@@ -402,6 +445,14 @@ func _every_line_fits() -> void:
 		for voice: Dictionary in voices:
 			for template: String in voice.values():
 				templates.append({"text": template, "nouns": beat.get("nouns", {})})
+	# The real pixels a frame unit is drawn at on the player's ultrawide.
+	await _resize(WIDE_CANVAS)
+	var pixels_per_unit: float = telling.surface_rect().size.x / Vocab.FRAME_SIZE.x \
+		* h.get_viewport().get_final_transform().get_scale().x
+	var arrows := _arrow_rects(telling)
+	await _resize(h.PREVIEW_CANVAS_SIZE)
+	var ink := TellingInk.new()
+	h.add_child(ink)
 	for medium: String in MEDIA:
 		var row := Vocab.row(medium)
 		var font := TellingInk.font_for(row)
@@ -412,10 +463,16 @@ func _every_line_fits() -> void:
 		var smallest := 1000
 		var worst := ""
 		var all_fit := true
+		var on_an_arrow: Array = []
+		for line: String in [OPENING_LINE, GUIDANCE_LINE, SCOUT_LINE, PORTION_LINE, SEED_LINE, PEN_LINE]:
+			if _meets_an_arrow(ink, line, row, arrows):
+				on_an_arrow.append(line)
 		for template: Dictionary in templates:
 			var line := _fill(template["text"], template["nouns"], longest, beats)
 			var laid := TellingInk.layout(line, row, font)
 			all_fit = all_fit and laid["fits"] and not line.contains("{")
+			if _meets_an_arrow(ink, line, row, arrows):
+				on_an_arrow.append(line)
 			if int(laid["size"]) < smallest:
 				smallest = laid["size"]
 				worst = line
@@ -424,9 +481,20 @@ func _every_line_fits() -> void:
 		h._assert_hud("telling/fit: every line fits the %s surface at %d%% of full size or more (smallest %d, floor %d)"
 			% [medium, int(LEAST_SIZE_SHARE * 100), smallest, least],
 			templates.size() > 50 and all_fit and smallest >= least)
+		print("ui_preview: telling/fit %s — smallest %.1f px on screen at %s"
+			% [medium, smallest * pixels_per_unit, WIDE_CANVAS])
+		h._assert_hud("telling/fit: no word of any line meets an arrow on %s (%d do%s)"
+			% [medium, on_an_arrow.size(), "" if on_an_arrow.is_empty() else ", first: " + on_an_arrow[0]],
+			on_an_arrow.is_empty())
+		var low := row.duplicate()
+		low[Vocab.KEY_BOX] = Rect2(row[Vocab.KEY_BOX].position,
+			Vector2(row[Vocab.KEY_BOX].size.x, 1.0 - row[Vocab.KEY_BOX].position.y))
+		h._assert_hud("telling/fit: …and the arrow measure can fail on %s (a box run to the foot)" % medium,
+			_meets_an_arrow(ink, (GUIDANCE_LINE + " ").repeat(3), low, arrows))
 		var huge := TellingInk.layout((OPENING_LINE + " ").repeat(8), row, font)
 		h._assert_hud("telling/fit: …and the measure can fail on %s (a huge line lands at %d)"
 			% [medium, huge["size"]], int(huge["size"]) < least)
+	ink.queue_free()
 
 
 func _noun_values(root: String) -> Dictionary:
@@ -526,7 +594,7 @@ func _fresh(medium: String) -> void:
 
 
 func _restore_voice() -> void:
-	h._hud._telling.bind_voice(h._hud._narrator.line_progress, h._hud._opening.is_holding)
+	h._hud._telling.bind_voice(h._hud._narrator.line_progress)
 	h._hud.reset_world_state()
 
 
