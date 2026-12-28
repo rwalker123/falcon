@@ -208,6 +208,7 @@ fn spawn_hunter(app: &mut App, herd_id: &str, policy: f32) -> bevy::prelude::Ent
                         fauna_id: herd_id.to_string(),
                         floor: policy,
                         move_with_herd: false,
+                        leave_kill: false,
                     },
                     workers: HUNT_WORKERS,
                     kit: None,

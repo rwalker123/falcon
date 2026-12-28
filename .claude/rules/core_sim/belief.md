@@ -135,7 +135,7 @@ accrue a cemetery at a place it has left.
 | `settle_hunt_band_side` — a resident band's own hunt, both rungs (range arm and pen tend), worked from the band's own range | **yes** | the people actually lost, at the band's tile |
 | `settle_hunt_band_side` — the same hunt or tend carried out by a far **work party** (`work-party.md`) | **no** | the party fights at the herd, away from where the band stands — the expedition's reason. Its workers stay the band's; only where they died decides the credit |
 | `battle::resolve_battles` — a raid on a resident band | **yes** | the people actually lost, at the band's tile; the pack came to the band, so the band's tile is where they died |
-| `advance_expeditions` — a detached party's raid (`Deny`) or a scout's roadside kill | **no** | those people died at the party's position, not where the band stands |
+| `advance_expeditions` — a scout's roadside kill | **no** | those people died at the party's position, not where the band stands |
 
 **"Actually lost" is `apply_combat_casualties`' return value**: the removal floored at the working
 bracket that was there. A fight asking for more dead than the band holds credits only the bracket.
@@ -543,7 +543,6 @@ is in `campaign.md` §Sedentarization.
 | `belief::the_frame_carries_each_source_and_the_sacred_ground_weight` | on the encoded envelope: the three source fields sum to `belief`; `beliefWeight` equals `anchor_weight` at/above `min_anchor_belief` and is `0` below it |
 | `belief::per_source_belief_round_trips_the_checkpoint_and_the_save` | each stock survives checkpoint restore and the save payload |
 | `battle_camp::a_battles_dead_credit_belief_to_the_tile_the_band_stands_on` | a battle credits the lost head-count at the band's tile, not its home |
-| `raiding_party::a_raiding_partys_dead_credit_no_belief` | a lethal raid by a detached `Deny` party leaves the registry untouched (with a liveness assertion that people died) |
 | `labor_yield_tests::a_resident_hunts_dead_credit_belief_to_the_tile_the_band_stands_on` | the hunt seam credits the band's tile, and only the people actually lost |
 | `belief_culture::a_band_within_reach_of_belief_gains_near_bonus_times_its_weight` | a band standing within reach of a belief tile anchors to it and gains exactly `near_bonus × s` |
 | `belief_culture::a_band_beyond_reach_of_its_anchor_loses_away_drag_and_names_culture` | walked beyond reach with no kin to tie it in (`r = 0`) it keeps the anchor and gains `−away_drag × s`; with the drag dominant the turn's cause is Culture, wire `4` |

@@ -7,13 +7,10 @@ extends RefCounted
 ## lookup, which is exactly why the `ComposeSheet` node handle itself stays on `HudLayer` — a model
 ## owns the composition, not the surface it is drawn on.
 ##
-## THREE GROUPS, deliberately kept apart:
+## TWO GROUPS, deliberately kept apart:
 ##   • `forage_*` — the tile card's "assign foragers" block. Read/written inside ONE builder.
 ##   • `hunt_*`   — the herd drawer's "assign hunters/herders" block. Two reads leak out of its
 ##                  builder (`_herd_crew_noun`, the improvement control's deal) — see `hunt_floor()`.
-##   • `party_*`  — the Band panel's PARTIES-zone compose sheet (quarry + autofill). It is NOT drawer
-##                  state, so it sits in its own section and can travel to a band-panel extraction
-##                  without unpicking the drawer's.
 ## `kind()` / `subject()` are the compose sheet's SUBJECT identity, not a group of their own: they say
 ## which source the open sheet is composing so a per-snapshot refresh can tell "the same source,
 ## restated" from "a different source, gone".
@@ -138,29 +135,20 @@ var _hunt_improvement: String = ""
 var _hunt_band: int = NO_BAND_ENTITY
 # The hunt twin of `_forage_seeded_band` — same contract.
 var _hunt_seeded_band: int = NO_BAND_ENTITY
-# ---- The Deny sheet's PREY (the Band panel's party compose — NOT drawer state) ---------------------
-# The herd the Deny sheet is aimed at (a world herd id), "" until the player pre-selects one on the map
-# — optional: with none the sheet's send arms the herd pick instead. It sets the verdict, the take and
-# the party the sim requires, so every readout below it on the sheet hangs off it.
-var _party_quarry_id: String = ""
-# The sheet's OWN autofill one-shot. Deliberately NOT `_hunt_autofill`: sharing it would let one
-# surface's floor click refill the other surface's stepper.
-var _party_autofill := false
-# ---- THE KIT each group is composing (`docs/plan_denial_raid.md`) ---------------------------------
+# ---- THE KIT each group is composing ---------------------------------
 # The roster id the crew will be sent out with, per compose group — `KitRoster.NO_KIT_ID` until the
 # first render resolves one.
 #
-# **THREE FIELDS, NOT ONE, AND THE SPLIT FOLLOWS THE GROUPS ABOVE.** A kit is dialed on a SHEET, and
-# the three sheets are independently open: composing `none` in the herd drawer must not silently
-# re-arm the Band panel's Deny sheet with it. `_party_kit_id` is that sheet's, reset with the verb
-# (`BandPanelController._reset_verb_state`); `KitRoster.resolve_selection` re-validates it against the
-# `hunt` job on every render, so a selection can never survive into a verb that would refuse it.
+# **ONE FIELD PER SHEET.** A kit is dialed on a SHEET, and the sheets are independently open, so a pick
+# on one must not re-arm another.
 var _forage_kit_id: String = KitRoster.NO_KIT_ID
 var _hunt_kit_id: String = KitRoster.NO_KIT_ID
 ## MIGRATION MODE on the herd sheet's box (`docs/plan_roaming_bands.md` §Migration mode): the band's
 ## camp moves with a migratory herd. Seeded from the band's own row with the crew and the floor.
 var _hunt_move_with_herd: bool = false
-var _party_kit_id: String = KitRoster.NO_KIT_ID
+## LEAVE THE KILL on a far hunt at Everything: the party keeps killing and brings nothing home. Seeded
+## from the band's own row beside the move-camp flag; in effect only where the sheet shows the box.
+var _hunt_leave_kill: bool = false
 
 # ---- Deposit accessors + mutators ---------------------------------------------------------------
 
@@ -554,8 +542,10 @@ func reset_hunt_kit() -> void:
 
 ## Re-seed the composed count + floor + improvement from the newly-resolved band's staffing on the
 ## herd — the hunt twin of `seed_forage`, including the seeded-band record.
-func seed_hunt(count: int, floor: float, improvement: String, move_with_herd: bool = false) -> void:
+func seed_hunt(count: int, floor: float, improvement: String, move_with_herd: bool = false,
+		leave_kill: bool = false) -> void:
 	_hunt_move_with_herd = move_with_herd
+	_hunt_leave_kill = leave_kill
 	_hunt_max = count
 	_hunt_floor = SourceForecast.clamp_floor(floor)
 	_hunt_improvement = improvement
@@ -582,35 +572,6 @@ func set_hunt_max(count: int) -> void:
 func clamp_hunt_max(cap: int) -> void:
 	_hunt_max = clampi(_hunt_max, 0, cap)
 
-# ---- The Deny sheet's PREY -------------------------------------------------------------------------
-
-func party_quarry_id() -> String:
-	return _party_quarry_id
-
-## The prey is now `herd_id` — a pre-selection on the map, or a switch between the herds sharing one
-## hex through the chooser.
-##
-## **THE COMPOSED KIT GOES WITH IT**, the herd drawer's `reset_hunt_kit` twin: the default is a fact
-## about the quarry, so a kit resolved against the last animal is not the player's choice about this
-## one. Reached only from a pre-selection (never per render), so a live selection is never wiped
-## mid-compose.
-func set_party_quarry(herd_id: String) -> void:
-	_party_quarry_id = herd_id
-	_party_kit_id = KitRoster.NO_KIT_ID
-
-## No prey: a fresh compose act, the Prey row's `✕`, a prey that left the snapshot, or the verb closing.
-func clear_party_quarry() -> void:
-	_party_quarry_id = ""
-	_party_kit_id = KitRoster.NO_KIT_ID
-
-func arm_party_autofill() -> void:
-	_party_autofill = true
-
-func consume_party_autofill() -> bool:
-	var armed := _party_autofill
-	_party_autofill = false
-	return armed
-
 # ---- The composed KIT, one accessor pair per group ------------------------------------------------
 # Read RAW: the value the player last picked, which may name a kit the current roster/job no longer
 # offers. Every render passes it through `KitRoster.resolve_selection` before using it, so the
@@ -628,17 +589,17 @@ func hunt_move_with_herd() -> bool:
 func set_hunt_move_with_herd(on: bool) -> void:
 	_hunt_move_with_herd = on
 
+func hunt_leave_kill() -> bool:
+	return _hunt_leave_kill
+
+func set_hunt_leave_kill(on: bool) -> void:
+	_hunt_leave_kill = on
+
 func hunt_kit_id() -> String:
 	return _hunt_kit_id
 
 func set_hunt_kit_id(kit_id: String) -> void:
 	_hunt_kit_id = kit_id
-
-func party_kit_id() -> String:
-	return _party_kit_id
-
-func set_party_kit_id(kit_id: String) -> void:
-	_party_kit_id = kit_id
 
 # ---- The open sheet's subject ---------------------------------------------------------------------
 

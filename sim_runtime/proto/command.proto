@@ -410,6 +410,11 @@ message AssignLaborCommand {
   // with the herd it hunts. Only a migratory herd can be followed - anything else is a COMMAND
   // FAILURE with a reason. Ignored by every non-hunt role. Appended (append-only).
   bool move_with_herd = 13;
+  // LEAVE THE KILL (.claude/rules/core_sim/work-party.md): while true on a HUNT row at floor 0, a
+  // party whose herd is beyond the band's work range kills without stopping at a full pack and brings
+  // nothing home. A floor other than 0 is a COMMAND FAILURE with a reason. Ignored by every non-hunt
+  // role. Appended (append-only).
+  bool leave_kill = 14;
 }
 
 // STOP A STAFFED ROW (#871, docs/plan_labor_at_scale.md): remove the band's row for one source, the
@@ -587,27 +592,6 @@ message SplitBandCommand {
   uint32 workers = 3;
 }
 
-// Outfit and launch a DENIAL RAID: draw party_workers off the home band and send a detached party to
-// erase the herd fauna_id (docs/plan_denial_raid.md).
-//
-// IT CARRIES NO FLOOR, and that absence is the design. Its escapement ceiling is the herd's whole
-// standing stock, so there is no floor to name. You choose a herd and a party size.
-//
-// It aims at a HERD, never at a player: there is deliberately no target-faction field (§2).
-message SendDenialRaidCommand {
-  uint32 faction_id = 1;
-  optional uint64 band_id = 2;
-  uint32 party_workers = 3;
-  string fauna_id = 4;
-  // THE KIT the raid is SENT OUT WITH — resolved ONCE at launch and carried for the party's whole
-  // life, never re-resolved against the band's later stock. Absent = the hunt job's default. An
-  // unknown id, or one whose `jobs` does not include `hunt`, is a command failure with a reason.
-  // This is the one place the denial raid's grammar is NOT closed: a kit is a property of the party,
-  // not of the mission, so it is the one thing there is to say about a raid that carries no floor.
-  // Appended (append-only).
-  optional string kit_id = 5;
-}
-
 // ONE LINE OF A SHIPMENT — a quantity of one thing (arc #527, issue #517).
 //
 // `is_material` disambiguates two namespaces that share a string key space: `id` is either a FOOD
@@ -640,7 +624,7 @@ message SendTradeExpeditionCommand {
   // The destination's BandId — the durable id, never an entity.
   uint64 destination_band_id = 4;
   repeated TradeCargoItem cargo = 5;
-  // THE KIT the party is sent out with — same rule as SendDenialRaidCommand.kit_id.
+  // THE KIT the party is sent out with — same rule as AssignLaborCommand.kit_id.
   optional string kit_id = 6;
   // OFFER, NOT GIFT (docs/plan_early_diplomacy.md §1). False (the default) is a gift: it asks nothing
   // back, and lands on arrival when the receiver is the sender's own people and that people's
@@ -667,7 +651,7 @@ message StationExpeditionCommand {
   uint32 party_workers = 3;
   // The host's BandId — the durable id, never an entity.
   uint64 host_band_id = 4;
-  // THE KIT the party is sent out with — same rule as SendDenialRaidCommand.kit_id.
+  // THE KIT the party is sent out with — same rule as AssignLaborCommand.kit_id.
   optional string kit_id = 5;
 }
 
@@ -1405,8 +1389,10 @@ message SaveOpReply {
 message QueryCommand {
   // Correlates the reply. The client owns the numbering; the server only echoes it.
   uint64 request_id = 1;
+  // 3 was `denial_raid_forecast`, retired with the denial raid.
+  reserved 3;
+  reserved "denial_raid_forecast";
   oneof query {
-    DenialRaidForecastQuery denial_raid_forecast = 3;
     HuntCrewTakeQuery hunt_crew_take = 4;
     // 4 is held by `hunt_crew_take`, so the slot listing takes 5 (append-only; never renumber).
     ListSavesQuery list_saves = 5;
@@ -1598,6 +1584,8 @@ message WorkPartyForecastQuery {
 
 message WorkPartyHuntSource {
   string herd_id = 1;
+  // The sheet's "Leave the kill" box - `AssignLaborCommand.leave_kill` for the composed row.
+  bool leave_kill = 2;
 }
 
 message WorkPartyForageSource {
@@ -1667,35 +1655,16 @@ message ArchetypeCapacity {
   uint32 default_count = 4;
 }
 
-// "What does a raid of `party_workers` from `band_id`, carrying `kit_id`, do to `herd_id`?" No
-// floor: the mission carries none.
-message DenialRaidForecastQuery {
-  uint32 faction_id = 1;
-  uint64 band_id = 2;
-  string herd_id = 3;
-  string kit_id = 4;
-  uint32 party_workers = 5;
-  // **The largest party this band could field** - its idle workers, where the sheet's stepper
-  // stops.
-  //
-  // It bounds the `party_needed` search, which walks 1..=max and stops at the first party that
-  // actually drives the herd past recovery. The retired `denialPartyNeeded` searched a SAMPLED
-  // axis and could therefore only ever name a sampled party; it could also name one the band had
-  // no hope of raising. Bounding here means `party_needed = 0` says "no party YOU can field does
-  // this", which is a fact the player can act on.
-  uint32 max_party_workers = 6;
-}
-
 // "How many animals does a RESIDENT band of each crew size bring down off `herd_id` per turn, at
 // `floor`, carrying `kit_id`?"
 //
-// THE ASSIGN-HERDERS PANEL'S QUESTION, AND IT IS NOT THE RAID SHEET'S. `DenialRaidForecastQuery`
+// THE ASSIGN-HERDERS PANEL'S QUESTION, AND 
 // answers one detached party and prices it at `combat_config.expedition_danger_multiplier` (1.5x
 // lethality as shipped) - a raid far from home is bloodier. A resident band hunting its own range
 // fights at the BASE tuning, so the two answers differ by 50% in the fight term and neither reply may
 // borrow the other's rows.
 //
-// It is a query rather than a snapshot table for the same reason the raid sheet is: the answer
+// It is a query rather than a snapshot table because the answer
 // depends on this band's LIVE equipment wear and on the kit the player has selected, and a
 // per-(herd x cohort x crew) table is exactly what the query channel replaced.
 message HuntCrewTakeQuery {
@@ -1733,8 +1702,10 @@ message HuntCrewTakeQuery {
 message QueryReplyEnvelope {
   // Echoes the `QueryCommand.request_id` it answers.
   uint64 request_id = 1;
+  // 3 was `denial_raid_forecast`, retired with the denial raid.
+  reserved 3;
+  reserved "denial_raid_forecast";
   oneof reply {
-    DenialRaidForecastReply denial_raid_forecast = 3;
     QueryError error = 4;
     HuntCrewTakeReply hunt_crew_take = 5;
     // 5 is held by `hunt_crew_take`, so the save replies take 6-7 (append-only; never renumber).
@@ -1848,6 +1819,14 @@ message WorkPartyForecastReply {
   // rot alone; a seat that VALUES the source reads rate_home x eaten_fraction. Only meaningful when
   // posts_a_party.
   float eaten_fraction = 13;
+  // HOW LONG UNTIL THE HERD IS FINISHED, counted from now (the walk out included), for a hunt that
+  // leaves its kill. 0 = never inside the forecast horizon, and on every other ask. `low` is the
+  // FEWEST turns. When a row leaves its kill every home rate above reads 0.
+  uint32 finish_turns_low = 14;
+  uint32 finish_turns_likely = 15;
+  uint32 finish_turns_high = 16;
+  // "past_recovery" / "herd_lost" / "repelled" / "horizon"; EMPTY when no finish was forecast.
+  string finish_outcome = 17;
 }
 
 // A query the server declined to answer. `reason` is a machine-readable snake_case token
@@ -1872,47 +1851,6 @@ message QueryError {
 message MaterialPayoff {
   string material_id = 1;
   float amount = 2;
-}
-
-// One party size's denial-raid forecast — the answer to a `DenialRaidForecastQuery`.
-message DenialRow {
-  uint32 party_workers = 1;
-  // `0` = never past recovery inside the horizon; `outcome` says which kind of never.
-  uint32 turns_to_collapse = 2;
-  // The optimistic end (the FEWEST turns) and the pessimistic end.
-  uint32 turns_to_collapse_low = 3;
-  uint32 turns_to_collapse_high = 4;
-  // A `DenialOutcome` key: "past_recovery" / "herd_lost" / "repelled" / "horizon".
-  string outcome = 5;
-  uint32 animals_killed = 6;
-  float delivered_food = 7;
-  float wasted_food = 8;
-  // WHAT THE RAID LANDS, PER MATERIAL - the same haul `delivered_food` converts, and on an inedible
-  // quarry the whole of it. Projected off the same carried-biomass accumulator. EMPTY means "no
-  // row", never "zero"; never summed.
-  repeated MaterialPayoff delivered_material = 11;
-  // RETIRED (arc #527) with the trade-goods yield axis. RESERVED, never freed: concurrent branches
-  // append here, and a shipped field number is immutable. `delivered_trade`'s replacement is
-  // `delivered_material` below; `wasted_trade` has none, and NOT for the reason it was retired for —
-  // a per-material vector states a projection fine (this row proves it). The waste line is out of
-  // scope by decision: it is already legible as a percentage. Do NOT add a flat "wasted materials"
-  // scalar, which would be the retired axis under a new name.
-  reserved 9, 10;
-}
-
-message DenialRaidForecastReply {
-  DenialRow at_composed = 1;
-  // THE PARTY THE LAUNCH SHEET OPENS ON - the smallest party that actually drives this herd past
-  // recovery, found by walking 1..=max_party_workers and stopping at the first success. Seed the
-  // stepper here: below the requirement a denial raid accomplishes nothing however long it runs.
-  //
-  // 0 means "NO PARTY YOU CAN FIELD drives this herd down", never "send nobody". That meaning
-  // CHANGED with the query: the retired HerdTelemetryState.denialPartyNeeded searched a sampled axis
-  // with no notion of who was asking, so it could name a party the band had no hope of raising and
-  // present it as the answer. This searches to the band's own last worker, so 0 is actionable -
-  // raise more people, or pick another quarry. Render at_composed.outcome beside it, never a blank,
-  // and never seed a stepper at 0.
-  uint32 party_needed = 2;
 }
 
 // ONE CREW SIZE'S ANSWER on the hunt take curve.
@@ -2062,11 +2000,11 @@ message CommandEnvelope {
   //   59 `build_order` and 77 `build_priority` - retired with the build queue (docs/plan_labor_at_scale.md,
   //      "Builds join the site's crew"): builds run in parallel, so there is no order to set and a
   //      build ranks by its site's own `work_priority`.
-  reserved 2, 5, 6, 7, 8, 9, 10, 24, 30, 37, 38, 40, 41, 46, 52, 53, 59, 60, 63, 64, 65, 72, 73, 74, 77, 113;
+  reserved 2, 5, 6, 7, 8, 9, 10, 24, 30, 37, 38, 40, 41, 46, 49, 52, 53, 59, 60, 63, 64, 65, 72, 73, 74, 77, 113;
   reserved "cultivate", "corral", "tame", "sow", "grade", "pave", "fell", "coppice", "quarry";
   reserved "found_camp", "domesticate", "abandon_improvement", "build_kit", "upkeep_kit";
   reserved "set_bench", "clear_bench", "build_order", "build_priority";
-  reserved "supply_answer_for_me";
+  reserved "supply_answer_for_me", "send_denial_raid";
   reserved "heat", "axis_bias", "support_influencer", "suppress_influencer";
   reserved "support_channel", "spawn_influencer", "inject_corruption";
 
@@ -2106,10 +2044,8 @@ message CommandEnvelope {
     // where its message used to be. The config-override pair takes 47 and 48.
     SetConfigOverrideCommand set_config_override = 47;
     ClearConfigOverridesCommand clear_config_overrides = 48;
-    // 48 is held by `clear_config_overrides`, so the denial raid takes 49 (append-only).
-    SendDenialRaidCommand send_denial_raid = 49;
-    // 49 is held by `send_denial_raid`, so the query channel takes 50. The ONE payload here the
-    // server answers rather than applies — see `QueryCommand`.
+    // 49 was `send_denial_raid`, RETIRED and RESERVED at the message level above; the query channel
+    // takes 50. The ONE payload here the server answers rather than applies — see `QueryCommand`.
     QueryCommand query = 50;
     // 50 is held by `query`, so the fission verb takes 51 (append-only; never renumber). The slot
     // carried `settle_expedition` when a founding was an expedition that stopped being one; that

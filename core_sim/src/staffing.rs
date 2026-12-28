@@ -1321,7 +1321,6 @@ fn herd_fingerprint(herd: &crate::fauna::Herd) -> u64 {
         herd.fodder_per_biomass,
         herd.regrowth_rate,
         herd.body_mass,
-        herd.hunt_credit,
         herd.taming_cost_multiplier,
         herd.breeding_gain,
     ] {
@@ -2414,6 +2413,8 @@ fn build_staff_inputs<'a>(
         ) {
             input.distance = camp.distance_to(site);
         }
+        let far_posting = world.camp.is_some() && !camp_kills[idx];
+        let leaves_kill = crate::work_party::leaves_the_kill(&target, far_posting);
         match &target {
             LaborTarget::Forage {
                 tile,
@@ -2451,7 +2452,8 @@ fn build_staff_inputs<'a>(
                 hunt_input(
                     world, band_kit, kit, fauna_id, *floor, crew_float, &mut input,
                 );
-                if allocation.row_order(&target).is_some() {
+                // A hunt that leaves its kill is crewed to the kill, never to a food order's share.
+                if allocation.row_order(&target).is_some() && !leaves_kill {
                     apply_chief_share(&mut input, allocation.keep_share_of_herd(fauna_id));
                 }
             }
@@ -2488,10 +2490,11 @@ fn build_staff_inputs<'a>(
             }
             LaborTarget::Scout => continue,
         }
+        // A hunt that leaves its kill brings no food in, so it is not dealt as a food site.
         input.food_site = matches!(
             target,
             LaborTarget::Forage { .. } | LaborTarget::Hunt { .. }
-        );
+        ) && !leaves_kill;
         if input.food_site {
             input.kit_wants = all_kit_items(kit, equipment);
         }

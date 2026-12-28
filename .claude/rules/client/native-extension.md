@@ -317,14 +317,11 @@ hand-listed allowlist and a key not copied there does not exist as far as the bo
 pair is copied verbatim beside `material_yield` — never into `OPTIONAL_YIELD_KEYS`, whose `float()`
 coercion is what the paragraph above is about.
 
-**THE EXPEDITION HALF NEEDED NO NEW DECODER AT ALL.** `DenialRow.delivered_material` →
-`delivered_material` on the `DenialRaidForecast` QUERY reply (`bridge/query.rs`, not the snapshot
-path) carries what a raid salvages per material. Beside it, **`PopulationCohortState.materialBatches` is
-resolved from `cohort.stores` with NO resident-band gate**, so a detached party's carried materials
-were already decoded onto the cohort dict as `material_batches` and had simply never been rendered
-for a party. **That is the failure worth remembering here**: a field the decoder emits correctly and
-no surface reads is invisible to every guard in the tree — the golden asserts it decoded, and nothing
-asserts anyone looked.
+**A DETACHED PARTY'S PACK NEEDS NO DECODER OF ITS OWN.** **`PopulationCohortState.materialBatches` is
+resolved from `cohort.stores` with NO resident-band gate**, so a party's carried materials are decoded
+onto the cohort dict as `material_batches`. **The failure worth remembering here**: a field the decoder
+emits correctly and no surface reads is invisible to every guard in the tree — the golden asserts it
+decoded, and nothing asserts anyone looked.
 
 ## The basket entry carries FOUR per-species facts, and none of them is a parallel array
 
@@ -368,16 +365,13 @@ corrected sim-side. The golden gives every field a DISTINCT saturated value, whi
 swapped accessor visible in the diff rather than merely different.
 
 It also decodes **`expedition_forecast_horizon_turns`** ← `cohort.expeditionForecastHorizonTurns()`, a
-plain `uint` echoed on every cohort — the SCALE the denial forecast's "never completed" sentinel
-(`turns_to_collapse{,_low,_high} == 0`) is relative to. **It is not a trip length**: it bounds the
-raiding alone, so a client quoting it as one understates the trip by the whole walk. Because the MARKER is a structural `duplicate()` of the cohort, it reaches the
-in-flight denial readout — whose caller has no band and reads the horizon off the launched party —
-without a stamp; `marker_field_guard` carries it so the copy stays honest.
+plain `uint` echoed on every cohort — the turns a "never finished" forecast answer is relative to.
+**It is not a trip length.** The MARKER is a structural `duplicate()` of the cohort, so it carries it
+without a stamp; `marker_field_guard` keeps the copy honest.
 
-**THE PRE-LAUNCH RAID FORECASTS ARE NOT ON THE SNAPSHOT, SO `herds_to_array` DECODES NO ESTIMATE
-TABLE.** `HerdTelemetryState` carries no `denialEstimates` / `denialPartyNeeded` / `*EstimatesKitId`: a herd row is a fact about a *herd*, and a raid's numbers depend on the asking band's kit and
-live equipment wear, which no per-herd row can carry. The client **asks** instead — see
-`.claude/rules/core_sim/expeditions.md` → "The forecast is ASKED FOR".
+**NO FORECAST TABLE IS ON THE SNAPSHOT, SO `herds_to_array` DECODES NONE.** A herd row is a fact about
+a *herd*, and a take's numbers depend on the asking band's kit and live equipment wear, which no
+per-herd row can carry. The client **asks** instead.
 
 `bridge/query.rs` owns that exchange. It encodes a `QueryCommand` (`sim_runtime/proto/command.proto`)
 and reads back a `QueryReplyEnvelope` on **the command socket**, which is bidirectional: the reply
@@ -395,23 +389,8 @@ idle_after, losses: [{kind, x, y, herd_id, material, branch, before, after, orde
 nothing, and that recapture is the expensive half of a turn. Nothing downstream may wait on a frame
 to render an answer; the reply is the whole of it.
 
-**RETIRED — the waste PAIR.** `wasted_trade` rode `DenialRow` as the twin `delivered_trade` already
-had, because the sim priced both out of ONE `HuntYield::apply` over the wasted biomass and decoding
-the food half alone reported a raid whose quarry pays pelts as wasting nothing — on the one mission
-whose entire readout is what it destroys and does not bring home. **Arc #527 retired the account**, so
-the reply carries `wasted_food` alone and the client's waste clause is a single figure. **The rule
-that put the pair there survives it**: an appended field that is one half of a sim-side pair must be
-decoded with its sibling, or a readout states half a fact and reads as a zero.
-
-**A `0` ON ANY TURN FIELD MEANS "not within the horizon on that end", never "immediately"**, and
-`outcome` is what the client renders instead of a blank — decode them together or the consumer cannot
-tell a repelled party from an expired clock.
-
-`DenialRaidForecastReply.party_needed` is the smallest party whose raid SUCCEEDED (`past_recovery` /
-`herd_lost`, never `horizon`, whose projection merely ran out) — the party the compose sheet's
-stepper opens on. **`0` means no party the band can field drives this herd down**, because the
-search walks contiguously to the band's last fieldable worker rather than stopping at a sampled rung;
-it is never "send nobody", and it can no longer name a party the band had no hope of raising.
+**An appended field that is one half of a sim-side pair must be decoded with its sibling**, or a readout
+states half a fact and reads as a zero.
 
 ## THE KIT ROSTER — six additions, three homes (`docs/plan_denial_raid.md`)
 

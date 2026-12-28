@@ -243,6 +243,7 @@ fn hunt_and_read_hide(floor: f32) -> (Scalar, Option<f32>, f32) {
                         fauna_id: herd_id.clone(),
                         floor,
                         move_with_herd: false,
+                        leave_kill: false,
                     },
                     workers: HUNT_WORKERS,
                     kit: None,

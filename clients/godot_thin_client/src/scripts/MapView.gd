@@ -785,12 +785,8 @@ const EXPEDITION_AWAITING_PULSE_AMPLITUDE := 0.22
 const EXPEDITION_AWAITING_PULSE_SPEED := 3.2
 
 const EXPEDITION_AWAITING_RING_WIDTH := 2.5
-# DENIAL raid (docs/plan_denial_raid.md) — its own marker, distinct from the scout's flag. 💀 is the
-# mark it wears everywhere else (the Deny verb, the parties row), so the three surfaces agree.
-const EXPEDITION_DENY_MISSION := "deny"
-const EXPEDITION_DENY_GLYPH := "💀"
-# TRADE shipment (arc #527) — its own marker. It carries goods to another band and comes home empty,
-# so the skull would misdescribe it: 📦 is the mark it wears on its Trade verb and its parties row
+# TRADE shipment (arc #527) — its own marker. It carries goods to another band and comes home empty:
+# 📦 is the mark it wears on its Trade verb and its parties row
 # too, so the three surfaces agree.
 const EXPEDITION_TRADE_MISSION := "trade"
 const EXPEDITION_TRADE_GLYPH := "📦"
@@ -3789,7 +3785,7 @@ func _draw_arrowhead(start: Vector2, end: Vector2, color: Color, size: float = 8
 	draw_polygon(pts, PackedColorArray([color, color, color]))
 
 ## **DOES A LEFT CLICK ON (col, row) GO TO `targeting_clicked` RATHER THAN SELECT?** Every click while a
-## command is targeting; and, under the PASSIVE highlight an open Deny or Trade sheet draws, a click on
+## command is targeting; and, under the PASSIVE highlight an open Trade sheet draws, a click on
 ## a highlighted target only — it pre-selects the sheet's target, and every other click selects as
 ## usual. The Trade sheet rings every band the people knows, so a click on any of them chooses it.
 func targeting_click_captures(col: int, row: int) -> bool:
@@ -5981,7 +5977,7 @@ func _process(delta: float) -> void:
 			var viewport_center: Vector2 = screen_size_local() * 0.5
 			_apply_zoom(zoom_direction * KEYBOARD_ZOOM_SPEED * ClientSettings.zoom_speed_multiplier * delta, viewport_center)
 	# Animate the targeting overlay (pulsing glow / reticle) while a command is being targeted, and
-	# the passive herd highlight while a Deny sheet is open.
+	# the passive highlight while a Trade sheet is open.
 	if _annotations.has_targeting_overlay():
 		_annotations.advance_targeting_time(delta)
 		queue_redraw()
@@ -6755,7 +6751,7 @@ func show_belief_place(col: int, row: int, holder_entity: int) -> void:
 ## and never what a jump means. Every band verb reaches here through
 ## `BandPanelController._select_band_on_map`, on the band's own hex — the hex the player selected to
 ## see the band at all — so the cycle moved the selection to the LAND, and
-## `note_selection_occupant` then closed the verb the press had just opened: Split, Scout, Deny and
+## `note_selection_occupant` then closed the verb the press had just opened: Split, Scout and
 ## Trade all did nothing. The hex is already selected, so there is nothing to select; only centre it.
 func focus_and_select_tile(col: int, row: int) -> void:
 	if Vector2i(col, row) != selected_tile:

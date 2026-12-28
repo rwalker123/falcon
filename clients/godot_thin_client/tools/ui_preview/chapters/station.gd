@@ -68,7 +68,7 @@ const NEAR_HOST_OFFSET_TILES := 1
 const COMM_RANGE_TILES := 2
 
 ## The four party missions the Parties row marks, and the first entity of the fixture parties.
-const MARK_MISSIONS := ["scout", "deny", "trade", "station"]
+const MARK_MISSIONS := ["scout", "trade", "station"]
 const MARK_PARTY_ENTITY_BASE := 7390
 
 const TIE_LIVE := 0.75
@@ -528,7 +528,7 @@ func _collect_icons(root: Node, out: Array) -> void:
 func _four_mission_parties() -> Array:
 	var out: Array = []
 	var entity := MARK_PARTY_ENTITY_BASE
-	for mission in ["scout", "deny", "trade", "station"]:
+	for mission in ["scout", "trade", "station"]:
 		var party := _party(entity, 2, "outbound", STATIONED_ENTITY, HOME_TILE)
 		party["expedition_mission"] = mission
 		out.append(party)

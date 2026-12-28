@@ -505,6 +505,7 @@ fn create_populations<'a>(
                                 homewardAllHomeIn: assignment.homeward_all_home_in,
                                 homewardFood: assignment.homeward_food,
                                 moveWithHerd: assignment.move_with_herd,
+                                leaveKill: assignment.leave_kill,
                                 musterCrew: assignment.muster_crew,
                                 lentToHunt: assignment.lent_to_hunt,
                                 turnsUntilHunt: assignment.turns_until_hunt,
@@ -868,20 +869,8 @@ fn create_populations<'a>(
             } else {
                 Some(builder.shared_string(&cohort.expedition_phase))
             };
-            let expedition_target_herd = if cohort.expedition_target_herd.is_empty() {
-                None
-            } else {
-                Some(builder.shared_string(&cohort.expedition_target_herd))
-            };
-            // The NAME beside that key — absent rather than empty for a non-raiding cohort, the same
-            // convention the id above follows.
-            let expedition_target_species = if cohort.expedition_target_species.is_empty() {
-                None
-            } else {
-                Some(builder.shared_string(&cohort.expedition_target_species))
-            };
             // The destination NAME a shipment is bound for — absent rather than empty for every
-            // non-trade cohort, the same convention the quarry's name above follows.
+            // non-trade cohort, absent rather than empty.
             let expedition_destination_name = if cohort.expedition_destination_name.is_empty() {
                 None
             } else {
@@ -1026,7 +1015,6 @@ fn create_populations<'a>(
                     pendingRevealY: pending_reveal_y,
                     expeditionCarryCap: cohort.expedition_carry_cap,
                     // Appended after every earlier-shipped field (append-only wire discipline).
-                    expeditionTargetHerd: expedition_target_herd,
                     travelTargetX: cohort.travel_target_x,
                     travelTargetY: cohort.travel_target_y,
                     supplyNetworkId: cohort.supply_network_id,
@@ -1090,7 +1078,6 @@ fn create_populations<'a>(
                     // `workingAge`. `childrenCount + workingAge + eldersCount == size`.
                     childrenCount: cohort.children_count,
                     eldersCount: cohort.elders_count,
-                    expeditionTargetSpecies: expedition_target_species,
                     // The partly-equipped party — appended last. Always written, and never empty:
                     // a client must not have to tell "no crews" from "one crew holding nothing".
                     huntCrews: Some(hunt_crews),
@@ -1792,6 +1779,7 @@ fn decode_labor_assignment(
         homeward_all_home_in: assignment.homewardAllHomeIn(),
         homeward_food: assignment.homewardFood(),
         move_with_herd: assignment.moveWithHerd(),
+        leave_kill: assignment.leaveKill(),
         muster_crew: assignment.musterCrew(),
         lent_to_hunt: assignment.lentToHunt(),
         turns_until_hunt: assignment.turnsUntilHunt(),
@@ -1989,8 +1977,6 @@ fn decode_population(
         is_expedition: cohort.isExpedition(),
         expedition_mission: text(cohort.expeditionMission()),
         expedition_phase: text(cohort.expeditionPhase()),
-        expedition_target_herd: text(cohort.expeditionTargetHerd()),
-        expedition_target_species: text(cohort.expeditionTargetSpecies()),
         travel_target_x: cohort.travelTargetX(),
         travel_target_y: cohort.travelTargetY(),
         home_band_entity: cohort.homeBandEntity(),

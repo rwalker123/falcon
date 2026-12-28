@@ -446,6 +446,7 @@ fn moving_or_following_a_herd_resets_the_clock() {
                 fauna_id: "a_herd".to_string(),
                 floor: 0.5,
                 move_with_herd: true,
+                leave_kill: false,
             },
             workers: 0,
             kit: None,

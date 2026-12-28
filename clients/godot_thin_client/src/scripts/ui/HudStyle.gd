@@ -817,7 +817,7 @@ static func apply_option_button(picker: OptionButton) -> void:
 	apply_popup_menu(picker.get_popup())
 
 ## Dress a free-standing `PopupMenu` in the console's own menu — the popup half of `apply_option_button`,
-## for a menu that has no face (the Deny pick's herd chooser).
+## for a menu that has no face (a chooser at the pointer).
 static func apply_popup_menu(popup: PopupMenu) -> void:
 	if popup == null:
 		return

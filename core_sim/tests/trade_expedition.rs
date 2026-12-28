@@ -2,7 +2,7 @@
 //! issue #517, `docs/plan_contact_and_logistics.md` §Q5).
 //!
 //! The launch **gates** (the tie, the carry cap, the fail-closed manifest) are tested where the
-//! command handler lives, in `core_sim/src/bin/server.rs`'s test module, beside the sibling raiding
+//! command handler lives, in `core_sim/src/bin/server.rs`'s test module, beside the sibling party
 //! verbs' gates. What is pinned here is everything the gates cannot see: that a shipment driven
 //! through real turns actually **lands in the destination band's store**, that its material ratings
 //! survive the trip unaveraged, that the cargo survives a rollback, and that a destination which

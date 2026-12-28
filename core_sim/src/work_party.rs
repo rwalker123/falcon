@@ -675,6 +675,16 @@ impl WorkParty {
         self
     }
 
+    /// **Nothing is on its way from a row that keeps nothing** - its home rates read zero.
+    pub fn clear_home_rates(&mut self) {
+        self.net_rate_home = NOTHING_CARRIED;
+        self.spoiled_rate_home = NOTHING_CARRIED;
+        self.transit_keeps_turns = NOTHING_CARRIED;
+        self.fodder_rate_home = NOTHING_CARRIED;
+        self.materials_rate_home.clear();
+        self.load_home_in = NO_LOAD_WITHIN_HORIZON;
+    }
+
     /// Is the whole party still on its walk out?
     pub fn is_walking_out(&self) -> bool {
         self.walk_out_remaining > NO_WALK
@@ -1625,6 +1635,22 @@ pub fn publish_caravan_projection(
     }
 }
 
+/// **WHETHER A HUNT'S KILL IS LEFT WHERE IT FALLS** - the player's "Leave the kill" box, on an
+/// Everything hunt (floor `0`), of a herd a party has been posted to. Inside the band's work range
+/// bringing the kill home is free, so there the row is an ordinary hunt. **The one predicate**: the
+/// turn, the seed, the forecast and the staffing all ask it.
+pub fn leaves_the_kill(target: &crate::components::LaborTarget, far_posting: bool) -> bool {
+    far_posting
+        && matches!(
+            target,
+            crate::components::LaborTarget::Hunt {
+                leave_kill: true,
+                floor,
+                ..
+            } if *floor <= crate::fauna::NO_ESCAPEMENT
+        )
+}
+
 /// **WHAT A CARAVAN DELIVERS, STEPPED FORWARD** — [`forecast_caravan`]'s answer.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CaravanForecast {
@@ -2346,6 +2372,7 @@ mod tests {
             fauna_id: "boar".to_string(),
             floor: 0.0,
             move_with_herd: false,
+            leave_kill: false,
         };
         let walks = party.walk_home(&target);
         let porters: Vec<_> = walks.iter().filter(|w| w.workers == ONE_PORTER).collect();

@@ -18,7 +18,7 @@ use core_sim::shipped;
 
 use core_sim::TakeSelection;
 use core_sim::{
-    advance_expeditions, advance_herds, advance_labor_allocation, advance_tick, build_test_app,
+    advance_herds, advance_labor_allocation, advance_tick, build_test_app,
     recapture_snapshot_in_place, scalar_from_f32, scalar_one, scalar_zero, BandEquipment,
     EffectTier, EquipmentConfig, EquipmentConfigHandle, EquipmentStat, Expedition,
     ExpeditionMission, ExpeditionPhase, FactionId, FaunaConfigHandle, GenerationId, HerdRegistry,
@@ -41,7 +41,7 @@ const SLED_KIT: &str = "big_game";
 
 /// **A quarry that cannot fight back** (`combat.attack 0`) and is light enough that a small crew
 /// engages several animals a turn — so a take is a real number at both tiers rather than a run of
-/// all-or-nothing draws. The same species `denial_raid.rs` measures on, for the same reason.
+/// all-or-nothing draws.
 const HARMLESS_QUARRY: &str = "Rabbit Warren";
 
 /// **A quarry past the trap's `max_body_mass` and carrying real `defense`** — the other side of the
@@ -298,6 +298,7 @@ fn spawn_hunting_band(
                         fauna_id: fauna_id.to_string(),
                         floor: DEFAULT_ESCAPEMENT_FLOOR,
                         move_with_herd: false,
+                        leave_kill: false,
                     },
                     workers: CREW,
                     kit,
@@ -309,23 +310,14 @@ fn spawn_hunting_band(
         .id()
 }
 
-/// A detached party already in the `Hunting` phase on the herd's tile, sent out with `kit`.
+/// A scouting party on `pos`, sent out with `kit`.
 fn spawn_party(
     app: &mut App,
     home_band: bevy::prelude::Entity,
     pos: UVec2,
-    fauna_id: &str,
     kit: KitChoice,
 ) -> bevy::prelude::Entity {
     let tile = tile_at(app, pos);
-    // The name a launched party would carry, resolved off the registry as `outfit_raiding_party` does.
-    // Display-only — every mechanic here resolves the herd through `fauna_id`.
-    let target_species = app
-        .world
-        .resource::<HerdRegistry>()
-        .find(fauna_id)
-        .map(|herd| herd.species.clone())
-        .unwrap_or_default();
     app.world
         .spawn((
             cohort(tile, CREW),
@@ -338,11 +330,8 @@ fn spawn_party(
             StartingUnit::new("expedition".to_string(), Vec::new()),
             Expedition {
                 home_band,
-                mission: ExpeditionMission::Deny {
-                    fauna_id: fauna_id.to_string(),
-                    target_species,
-                },
-                phase: ExpeditionPhase::Hunting,
+                mission: ExpeditionMission::Scout,
+                phase: ExpeditionPhase::Outbound,
                 announced: false,
                 pending_reveal: Vec::new(),
                 pending_contacts: Default::default(),
@@ -361,7 +350,7 @@ fn spawn_party(
         .id()
 }
 
-/// A home band placed far from the herd, so no comm-range fold-back interferes with the raid.
+/// A home band placed far from the herd, so no comm-range fold-back interferes with the party.
 fn spawn_home_band(app: &mut App, herd_pos: UVec2) -> bevy::prelude::Entity {
     let (width, height) = {
         let registry = app.world.resource::<TileRegistry>();
@@ -399,13 +388,6 @@ fn first_yield(app: &App, band: bevy::prelude::Entity) -> SourceYield {
 fn drive_local_turn(app: &mut App) {
     app.world.run_system_once(advance_herds);
     app.world.run_system_once(advance_labor_allocation);
-    app.world.run_system_once(advance_tick);
-}
-
-/// One turn as a detached party sees it.
-fn drive_party_turn(app: &mut App) {
-    app.world.run_system_once(advance_herds);
-    app.world.run_system_once(advance_expeditions);
     app.world.run_system_once(advance_tick);
 }
 
@@ -617,103 +599,6 @@ fn a_gather_crew_wears_only_the_baskets_and_a_kitless_one_wears_nothing() {
     assert!(
         bare_yield.actual < kitted_yield.actual,
         "two cupped hands bring back less than a basketful: {bare_yield:?} vs {kitted_yield:?}"
-    );
-}
-
-// ---------------------------------------------------------------------------------------------
-// THE PARTY CARRIES ITS CHOICE
-// ---------------------------------------------------------------------------------------------
-
-/// **A party's kit is resolved once at launch and does not re-resolve against the band's stock.**
-///
-/// The failure this pins is specific and silent: a party sent out with `none` that re-read the
-/// band's components each turn would quietly re-arm itself, and the raid the player sent out
-/// bare-handed would come home having hunted at attack 20. So the home band's kit is destroyed
-/// *under* the party mid-raid, and the party's take must not move.
-#[test]
-fn a_partys_kit_survives_the_home_bands_stock_changing_under_it() {
-    let mut app = placid_world();
-    let (id, pos) = pin_herd(&mut app);
-    let home = spawn_home_band(&mut app, pos);
-    let bare = kit(&app, "none");
-    let party = spawn_party(&mut app, home, pos, &id, bare);
-
-    // Two turns with the home band fully kitted, then destroy its kit and run two more.
-    for _ in 0..2 {
-        drive_party_turn(&mut app);
-    }
-    let before = wear_of(&app, party);
-    {
-        let cfg = equipment(&app);
-        let mut band_kit = app
-            .world
-            .get_mut::<BandEquipment>(home)
-            .expect("the home band carries a wear ledger");
-        run_dry(&mut band_kit, &cfg, "spears");
-        run_dry(&mut band_kit, &cfg, "sled");
-        run_dry(&mut band_kit, &cfg, "baskets");
-    }
-    for _ in 0..2 {
-        drive_party_turn(&mut app);
-    }
-
-    assert_eq!(
-        app.world
-            .get::<Expedition>(party)
-            .expect("the party is still in the field")
-            .kit
-            .id(),
-        "none",
-        "the party keeps the kit it was sent with"
-    );
-    assert_eq!(
-        wear_of(&app, party),
-        before,
-        "a party using no component spends none, whatever the band it came off is holding"
-    );
-}
-
-/// **A party's own wear still moves it, which is what makes the choice a mask and not a freeze.** A
-/// `big_game` party whose spears run dry steps down to the bare-handed tier exactly as it always
-/// did; what the roster fixed in place is *which components it reaches for*, not their condition.
-#[test]
-fn a_kitted_partys_own_wear_still_steps_it_down() {
-    let mut app = placid_world();
-    let (id, pos) = pin_herd(&mut app);
-    let home = spawn_home_band(&mut app, pos);
-    let kitted = kit(&app, "big_game");
-    let party = spawn_party(&mut app, home, pos, &id, kitted);
-
-    drive_party_turn(&mut app);
-    let fresh_take = wear_of(&app, party).wear_of("spears");
-    assert!(fresh_take > 0.0, "a kitted party blunts its spears");
-
-    // Run the party's own spears to the cliff and give it another turn.
-    {
-        let cfg = equipment(&app);
-        let mut wear = app
-            .world
-            .get_mut::<BandEquipment>(party)
-            .expect("the party carries a wear ledger");
-        run_dry(&mut wear, &cfg, "spears");
-    }
-    let sled_before = wear_of(&app, party).wear_of("sled");
-    drive_party_turn(&mut app);
-    let after = wear_of(&app, party);
-    assert_eq!(
-        after.count_of("spears"),
-        0,
-        "the party's spears are gone — a batch that runs out is removed, not kept at zero"
-    );
-    assert_eq!(
-        after.wear_of("spears"),
-        0.0,
-        "spent spears are not charged again — the predicate that chose the tier gates the charge, \
-         and there is no ledger left to run past its own durability"
-    );
-    assert!(
-        after.wear_of("sled") >= sled_before,
-        "…while the sled, which is still serving, goes on being charged for what it hauls"
     );
 }
 
@@ -1509,6 +1394,7 @@ fn every_labor_row_publishes_the_kit_it_is_priced_at() {
                             fauna_id: id.clone(),
                             floor: DEFAULT_ESCAPEMENT_FLOOR,
                             move_with_herd: false,
+                            leave_kill: false,
                         },
                         workers: CREW,
                         // Named nothing — the wire must still say which kit it is working under.
@@ -1750,7 +1636,7 @@ fn a_resident_bands_appended_tiers_each_answer_for_their_own_jobs_default() {
 #[test]
 fn an_in_flight_partys_appended_tiers_are_all_quoted_at_the_kit_it_was_sent_with() {
     let mut app = placid_world();
-    let (fauna_id, pos) = pin_herd(&mut app);
+    let (_, pos) = pin_herd(&mut app);
     let home = spawn_home_band(&mut app, pos);
     // **The stalking kit, chosen because three of its appended tiers differ from the job default
     // each would otherwise resolve to** — gather 1.6 against the forage default's basketed 8,
@@ -1763,7 +1649,7 @@ fn an_in_flight_partys_appended_tiers_are_all_quoted_at_the_kit_it_was_sent_with
     // their gear, never by the ground — so there is no second field for the pairing to discriminate
     // on.
     let sent_with = kit(&app, SLED_KIT);
-    let party = spawn_party(&mut app, home, pos, &fauna_id, sent_with.clone());
+    let party = spawn_party(&mut app, home, pos, sent_with.clone());
     recapture_snapshot_in_place(&mut app.world);
 
     let snapshot = app
@@ -2447,6 +2333,7 @@ fn spawn_band_hunting(
                 fauna_id: (*herd).to_string(),
                 floor: DEFAULT_ESCAPEMENT_FLOOR,
                 move_with_herd: false,
+                leave_kill: false,
             },
             workers: ROW_CREW,
             kit: EquipmentConfig::builtin().kit(kit_id),

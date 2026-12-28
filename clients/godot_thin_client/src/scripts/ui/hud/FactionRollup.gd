@@ -650,14 +650,10 @@ static func worst_severity(entries: Array) -> String:
 
 ## Zone `parties` — WHO IS OUT: every detached party across every band, and which band it went from.
 ##
-## `herd_label_for_id` is the caller's own herd-name resolver, threaded in the way
-## `HudFormat.panel_expedition_summary` (which this reuses verbatim) already takes it — a stateless
-## layer must not reach for the roster, the selection and the herd list that resolver reads.
-##
 ## **`on_jump` IS HANDED A BAND ENTITY HERE, NOT A PARTY'S** — the row is named for the band the party
 ## left, so its link must select that band (`BandPanelController.jump_to_band_entity`). `on_toggle`
 ## still gets the party's.
-static func build_parties_zone(labor: HudBandLaborState, herd_label_for_id: Callable, attention: Array,
+static func build_parties_zone(labor: HudBandLaborState, attention: Array,
         open_owner: int, on_toggle: Callable, on_jump: Callable) -> VBoxContainer:
     var col := HudWidgets.make_zone_column()
     col.add_theme_constant_override("separation", HudWorkVocab.ZONE_BLOCK_SEPARATION)
@@ -694,7 +690,7 @@ static func build_parties_zone(labor: HudBandLaborState, herd_label_for_id: Call
         var alerts: Array = by_owner.get(entity, [])
         block.add_child(_summary_row(
             String(names.get(int(party.get("home_band_entity", -1)), "")),
-            HudFormat.panel_expedition_summary(party, herd_label_for_id,
+            HudFormat.panel_expedition_summary(party,
                 labor.host_label_for_id),
             worst_severity(alerts), entity, int(party.get("home_band_entity", -1)),
             on_toggle, on_jump, HudWidgets.build_mission_mark(String(party.get("expedition_mission", "")))))

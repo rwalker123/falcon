@@ -54,7 +54,7 @@ espionage tooling, `scout`, `follow_herd` and `forage`.
 | Tribe and city | `tribe_work`, `tribe_levy`, `tribe_scout`, `tribe_proposal`, `city_focus`, `city_join` |
 | Battle | `warrior_settings`, `battle_order`, `unit_orders`, `unit_new`, `unit_disband`, `unit_move` |
 | Herds and land | `extend_pen`, `set_herd_output`, `abandon`, `abandon_working`, `unqueue`, `upkeep_mode` |
-| Parties | `send_expedition`, `recall_expedition`, `station_expedition`, `send_denial_raid` |
+| Parties | `send_expedition`, `recall_expedition`, `station_expedition` |
 | Bench by hand | `bench_enqueue`, `bench_enqueue_kit`, `bench_priority`, `bench_order_count`, `bench_remove`, `bench_raise` (auto-craft covers the bench) |
 | Narrative | `answer_fork` |
 
@@ -62,3 +62,5 @@ Of the `build` rungs, the AI declares the plant climbs `cultivate` and `sow` its
 for a band with no chief (`ai-driver.md` → `Food`). It declares no pen or corral, road or
 extraction working. It approves a chief's proposed build when the build pays food, so those rungs
 are reached only through a chief's proposal.
+
+It never sets `assign_labor`'s `leave_kill` ("Leave the kill", `work-party.md`).

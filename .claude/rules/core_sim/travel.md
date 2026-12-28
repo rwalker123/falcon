@@ -72,7 +72,7 @@ labour pass has paid the bill, and it is saved, so an order's estimate and the w
 ## The movers (`movement.rs`)
 
 - `traveller_for` maps a party's mission to its `Traveller` (no mission is a band; attack is a
-  fighting party; a deny raid a work party; envoy and station missions envoys).
+  fighting party; envoy and station missions envoys).
 - `group_pace` is the slowest member's: an equipment item's optional `pace` (hexes a turn, no
   shipped item has one) holds for its holders. A detached party reads the gear it carries;
   resident bands and station walks go at the traveller's own pace.

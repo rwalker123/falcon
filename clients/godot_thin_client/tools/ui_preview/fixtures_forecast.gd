@@ -2,19 +2,12 @@ extends RefCounted
 
 ## **THE CANNED FORECAST-QUERY ANSWERER** — what stands in for the sim on the two preview harnesses.
 ##
-## The pre-launch raid forecasts left the snapshot and became a request/response on the command
-## socket, so a HUD with no server gets no answer at all and every raid readout renders its pending
-## placeholder. That is correct behaviour and a useless render gate: the frames this arc exists to
-## judge are the ones with numbers on them.
+## The forecasts are a request/response on the command socket, so a HUD with no server gets no answer at
+## all and every forecast readout renders its pending placeholder. That is correct behaviour and a
+## useless render gate: the frames worth judging are the ones with numbers on them.
 ##
-## So the harnesses install a sender here. It answers out of the FIXTURE HERD'S OWN denial table
-## (`denial_estimates`, still authored on the herd fixtures for exactly this purpose), which is why every expectation written against the table era still holds: the numbers a
-## sheet renders are the numbers the fixture states, and only the path they travel changed.
-##
-## **THE ROUNDING LIVES HERE NOW, AND THAT IS WHERE IT BELONGS.** The sim answers the exact (floor,
-## party) it is asked for; a fixture TABLE is sampled, so this stand-in reads the nearest sampled row —
-## the resolution the client used to make and no longer may. A harness fixture rounding to its own
-## samples is a property of the fixture; a client rounding to the sim's was a lie about the answer.
+## So the harnesses install a sender here. It answers from what the fixtures author on their herds,
+## patches and workings, so the numbers a sheet renders are the numbers the fixture states.
 ##
 ## **IT ANSWERS DEFERRED, NEVER INLINE.** `ForecastQuery.ask` is called during a sheet's render, and
 ## delivering inside that call would re-enter the render through `answered`. `call_deferred` lands the
@@ -23,13 +16,6 @@ extends RefCounted
 
 const SourceForecastRef := preload("res://src/scripts/ui/hud/SourceForecast.gd")
 const RungGatesRef := preload("res://src/scripts/ui/hud/RungGates.gd")
-
-## The herd fixtures' own denial table, by the key it is authored under.
-const HERD_DENIAL_TABLE_KEY := "denial_estimates"
-
-## No sampled row was found at all — the fixture herd publishes no table, which is a real state (a
-## non-huntable quarry) and renders as the sheet's own "no forecast" branch.
-const NO_ROW := {}
 
 ## **WHAT ONE HUNTER LANDS ON A QUARRY PER TURN, BEFORE ITS DURABILITY DIVIDES IT** — the stand-in's
 ## whole fight model, since `combat_config.hit_chance` and the resolver's tuning are the sim's and are
@@ -49,7 +35,7 @@ static func install(hud: Node) -> void:
 		return true)
 
 ## **THE STAND-IN FOR THE SIM'S OWN FIGHT.** The crew-take reply is the one answer on this channel a
-## harness cannot borrow from a fixture TABLE — the herd fixtures carry raid tables and no take curve
+## harness cannot borrow from a fixture TABLE — no fixture authors a take curve
 ## — so this composes one from the quarry's own published engagement and retreat.
 ##
 ## **IT IS THE FIXTURE THAT COMPOSES IT NOW, AND THAT IS THE POINT OF THE ARC.** The identical
@@ -158,13 +144,7 @@ static func answer(hud: Node, request_id: int, ask: Dictionary) -> Dictionary:
 			(row as Dictionary)[SourceForecastRef.HUNT_CREW_NEXT_RUNG_ANIMALS_KEY] = next_animals
 			(row as Dictionary)["next_rung_keep_hands"] = 0.0
 		return {"request_id": request_id, "ok": true, "kind": kind, "per_crew": rows}
-	var herd := _herd_for_id(hud, String(ask.get("herd_id", "")), HERD_DENIAL_TABLE_KEY)
-	var reply := {"request_id": request_id, "ok": true,
-		"kind": String(ask.get("kind", ""))}
-	var rows: Array = herd.get(HERD_DENIAL_TABLE_KEY, [])
-	reply["at_composed"] = _denial_row(rows, int(ask.get("party_workers", 0)))
-	reply["party_needed"] = _party_needed(rows)
-	return reply
+	return {"request_id": request_id, "ok": true, "kind": kind}
 
 ## **THE WORK PARTY'S ANSWER, READ OFF THE SOURCE FIXTURE.** A herd or patch that wants a party section
 ## authors the reply it stands for under `WORK_PARTY_FORECAST_KEY` (bare on a herd and on the forage
@@ -176,13 +156,16 @@ static func answer(hud: Node, request_id: int, ask: Dictionary) -> Dictionary:
 ## ABOUT the party renders exactly the ordinary sheet, rather than a section of invented figures.
 const WORK_PARTY_FORECAST_KEY := "work_party_forecast"
 const WORK_PARTY_FORECAST_PATCH_KEY := "patch_work_party_forecast"
+## …and the reply a herd stands for when the ask carries `leave_kill`.
+const LEAVE_KILL_FORECAST_KEY := "leave_kill_forecast"
 
 static func work_party_answer(hud: Node, request_id: int, ask: Dictionary) -> Dictionary:
 	var authored := {}
 	var source_kind := String(ask.get("source_kind", ""))
 	if source_kind == ForecastQuery.WORK_PARTY_SOURCE_HUNT:
 		authored = _quarry_for_id(hud, String(ask.get("herd_id", ""))).get(
-			WORK_PARTY_FORECAST_KEY, {})
+			LEAVE_KILL_FORECAST_KEY if bool(ask.get("leave_kill", false))
+				else WORK_PARTY_FORECAST_KEY, {})
 	elif source_kind == ForecastQuery.WORK_PARTY_SOURCE_EXTRACT:
 		# **A WORKING AUTHORS ITS REPLY ON ITS OWN `deposits` ROW**, bare-keyed like a herd, and is
 		# found by the `(tile, material)` pair the ask names — one hex holds two workings.
@@ -398,95 +381,18 @@ static func _working_for(hud: Node, x: int, y: int, material: String) -> Diction
 			return working
 	return {}
 
-static func _denial_row(rows: Array, party: int) -> Dictionary:
-	return _nearest_party_row(rows, "party_workers", party)
-
-## The smallest party whose row SUCCEEDED — `DenialRaidForecastReply.party_needed`'s stand-in.
-##
-## **THE TEST IS `denial_outcome_succeeds`, NOT "is not repelled"**, and the difference is a shipped
-## defect: `horizon` is neither, so the looser test names a row whose projection merely RAN OUT as the
-## party that breaks the herd. The success set lives in `SourceForecast` so the verdict copy and this
-## cannot diverge.
-static func _party_needed(rows: Array) -> int:
-	var best := SourceForecastRef.DENIAL_PARTY_NEEDED_NONE
-	for row_variant in rows:
-		if not (row_variant is Dictionary):
-			continue
-		var row: Dictionary = row_variant
-		if not SourceForecastRef.denial_outcome_succeeds(String(row.get("outcome", ""))):
-			continue
-		var workers := int(row.get("party_workers", 0))
-		if workers > 0 and (best == SourceForecastRef.DENIAL_PARTY_NEEDED_NONE or workers < best):
-			best = workers
-	return best
-
-## **THE HERD A CREW-TAKE ANSWER IS ABOUT — AND THE SELECTION WINS.** `_herd_for_id` picks between
-## the roster and the selection by which of them carries the TABLE the ask needs, and a curve needs
-## none: it is composed from the quarry's own `engageRate` / `stayFraction`, which both sources carry.
-## So that fork cannot decide this one, and the tie has to be broken on which source is the herd the
-## SHEET is composing about — which is the selection.
-##
-## **A CHAPTER RESTAGES ONE QUARRY ID WITH DIFFERENT TERMS, and that is not a hypothetical**:
-## `chapters/hunt.gd` renders one Wild Fowl twice, engagement-bound and then unbounded, under one id,
-## pushing each through `_show_herd`. Preferring the roster answered the FIRST herd's curve on the
-## SECOND herd's sheet — a take of `≈10 Wild Fowl` where the frame is about a bird nothing stalks.
+## **THE HERD A CREW-TAKE ANSWER IS ABOUT — AND THE SELECTION WINS.** A harness has two places a herd
+## can live: the dict a drawer sheet was HANDED, and the world roster. **A CHAPTER RESTAGES ONE QUARRY ID
+## WITH DIFFERENT TERMS** (`chapters/hunt.gd` renders one Wild Fowl twice, engagement-bound and then
+## unbounded), so preferring the roster answers the FIRST herd's curve on the SECOND herd's sheet.
 static func _quarry_for_id(hud: Node, herd_id: String) -> Dictionary:
 	var selected: Dictionary = hud._selection.herd()
-	if String(selected.get("id", "")) == herd_id:
-		return selected
-	return _herd_for_id(hud, herd_id, "")
-
-## Nearest sampled party, the LOWER of a tie — over-quoting a bigger party's take against a smaller
-## one is the more misleading direction.
-static func _nearest_party_row(rows: Array, party_key: String, want: int) -> Dictionary:
-	var best := NO_ROW
-	var best_party := 0
-	var best_gap := INF
-	for row_variant in rows:
-		if not (row_variant is Dictionary):
-			continue
-		var row: Dictionary = row_variant
-		var party := int(row.get(party_key, 0))
-		if party <= 0:
-			continue
-		var gap := absf(float(party - want))
-		if gap < best_gap or (gap == best_gap and party < best_party):
-			best_gap = gap
-			best_party = party
-			best = row
-	return best
-
-## **THE HERD THIS ANSWER IS ABOUT — WHICHEVER OF THE TWO FIXTURE SOURCES ACTUALLY CARRIES THE TABLE.**
-##
-## The sim answers from one world. A harness has two places a herd can live and they disagree in
-## opposite directions, so `table_key` — the table the ask needs — is what picks between them:
-##
-##  - A drawer sheet is HANDED its herd, so a chapter may select one without ever pushing it through
-##    `update_herds`. `ui_preview` does this constantly; a roster-only lookup answers `{}` for every
-##    one of those states, which renders as a herd with no forecast rather than the missing fixture.
-##  - `band_panel_preview` restages ONE quarry id with a DIFFERENT table (viable, then repelled, then
-##    the deep-party one) while the SELECTION still holds the dict from before the swap. A
-##    selection-first lookup answers the stale table and the frame renders the state it was staged
-##    out of.
-##
-## Preferring the source that HAS the asked-for table settles both, and settles them on the only
-## evidence available: a fixture with no table cannot be what a raid readout is being judged on. Where
-## both carry one the world roster wins, it being the more recent push.
-static func _herd_for_id(hud: Node, herd_id: String, table_key: String) -> Dictionary:
-	if herd_id.is_empty():
-		return {}
-	var from_roster := NO_ROW
+	if herd_id.is_empty() or String(selected.get("id", "")) == herd_id:
+		return selected if not herd_id.is_empty() else {}
 	for entry_variant in hud._band_labor.world_herds():
 		if not (entry_variant is Dictionary):
 			continue
 		var entry: Dictionary = entry_variant
 		if String(entry.get("id", "")) == herd_id:
-			from_roster = entry
-			break
-	if not from_roster.get(table_key, {}).is_empty():
-		return from_roster
-	var selected: Dictionary = hud._selection.herd()
-	if String(selected.get("id", "")) == herd_id \
-			and not selected.get(table_key, {}).is_empty():
-		return selected
-	return from_roster if not from_roster.is_empty() else NO_ROW
+			return entry
+	return {}

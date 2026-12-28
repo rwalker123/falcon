@@ -54,8 +54,8 @@ const INEDIBLE_SPECIES: &str = "Grey Wolf Pack";
 /// go on to hunt, which is the *other* test.
 const TOP_UP_GAP: f32 = 0.05;
 
-/// A world with terrain, herds, patches and every config `advance_expeditions` reads — the same
-/// shape `raiding_party.rs` builds, kept local because these fixtures seed the plant web too.
+/// A world with terrain, herds, patches and every config `advance_expeditions` reads — local
+/// because these fixtures seed the plant web too.
 fn spawn_world() -> App {
     let mut app = App::new();
     app.add_plugins(MinimalPlugins);

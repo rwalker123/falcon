@@ -584,12 +584,6 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
         usage: "split_band <faction_id> <band_id> <workers>",
     },
     CommandVerbHelp {
-        verb: "send_denial_raid",
-        aliases: &[],
-        summary: "Outfit a detached party to erase a herd — no floor, near-zero return.",
-        usage: "send_denial_raid <faction_id> <band_id> <party_workers> <fauna_id> [kit <id>]",
-    },
-    CommandVerbHelp {
         verb: "send_trade_expedition",
         aliases: &[],
         summary: "Outfit a party to carry a shipment to another band — needs a live connection to \
@@ -668,10 +662,9 @@ pub enum CommandParseError {
          everything)"
     )]
     RetiredStanceToken(String),
-    /// **A trailing token on a verb whose grammar is closed.** `send_denial_raid` is the case it
-    /// exists for: the mission carries no floor and no fill target, so a fifth token is not a value
-    /// to ignore but a misunderstanding of the verb (`docs/plan_denial_raid.md` §1), and a silent
-    /// acceptance would teach the player that denial takes a number.
+    /// **A trailing token on a verb whose grammar is closed.** `split_band` is one: the worker
+    /// count is its only input, so a fourth token is a misunderstanding of the verb rather than a
+    /// value to ignore.
     #[error("unexpected argument: {0}")]
     UnexpectedArgument(String),
     /// **An answer the verb does not take.** `answer_dealing` accepts, refuses or counters
@@ -2598,6 +2591,8 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
             // **Migration mode is a BARE flag token, lifted out beside them** — the band's camp
             // moves with the herd this hunt row works. Only the hunt role reads it.
             let move_with_herd = take_flag_token(&mut tail, FOLLOW_HERD_TOKEN);
+            // **Leave the kill** is the other bare flag of the hunt role.
+            let leave_kill = take_flag_token(&mut tail, LEAVE_KILL_TOKEN);
             let mut parts = tail.into_iter();
             let (workers, target_x, target_y, fauna_id, floor, species) = match role.as_str() {
                 "forage" => {
@@ -2835,6 +2830,7 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 kit_id,
                 take_species,
                 move_with_herd,
+                leave_kill,
             })
         }
         "move_band" => {
@@ -2873,7 +2869,7 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
             let y_str = parts
                 .next()
                 .ok_or(CommandParseError::MissingArgument("target_y"))?;
-            // **The kit is a NAMED token** (`kit <id>`), exactly as on `send_denial_raid` — the
+            // **The kit is a NAMED token** (`kit <id>`), exactly as on `assign_labor` — the
             // one optional tail this verb takes. Absent = the `expedition` job's default.
             let mut tail: Vec<&str> = parts.collect();
             let kit_id = take_named_token(&mut tail, "kit", "send_expedition kit id")?;
@@ -2898,7 +2894,7 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
             };
             // **The pack is the `pack` word and then the shipment's own goods lines**, closing the
             // grammar: anything else after the kit and the order is a misunderstanding of the verb
-            // rather than a value to drop — the same fail-closed reading `send_denial_raid` takes.
+            // rather than a value to drop — the fail-closed reading the launch verbs take.
             let pack = match tail.split_first() {
                 None => Vec::new(),
                 Some((first, goods)) if first.eq_ignore_ascii_case("pack") => {
@@ -2939,7 +2935,7 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
         // faction and the party, and nothing else. Everything that shapes a founding is either the
         // party as it already stands or a gate the sim evaluates live, so a trailing token is a
         // misunderstanding of the verb rather than a value to ignore. Same fail-closed reading as
-        // `send_denial_raid`.
+        // the launch verbs.
         "split_band" => {
             let faction_str = parts
                 .next()
@@ -2959,43 +2955,6 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 workers: parse_u32(workers_str, "split_band workers")?,
             })
         }
-        // **The denial raid's grammar is DELIBERATELY CLOSED** (`docs/plan_denial_raid.md` §1): it
-        // takes exactly four tokens and no optional trailing ones, because the mission carries no
-        // floor at all. A trailing number is therefore not a value to ignore but a
-        // misunderstanding of the verb, and it is refused by the ordinary "unexpected argument"
-        // parse rather than silently accepted — the same fail-closed reading the floor's own
-        // validation takes.
-        "send_denial_raid" => {
-            let faction_str = parts
-                .next()
-                .ok_or(CommandParseError::MissingArgument("faction_id"))?;
-            let band_str = parts
-                .next()
-                .ok_or(CommandParseError::MissingArgument("band_id"))?;
-            let workers_str = parts
-                .next()
-                .ok_or(CommandParseError::MissingArgument("party_workers"))?;
-            let fauna_id = parts
-                .next()
-                .ok_or(CommandParseError::MissingArgument("fauna_id"))?;
-            // **The ONE thing the closed grammar now admits, and it is not a number.** A kit is a
-            // property of the *party*, not of the mission, so it is the only order a raid carrying
-            // no floor and no fill target still has to give. Everything else stays refused: a
-            // trailing token that is not the named `kit <id>` pair is a misunderstanding of the
-            // verb, not a value to ignore.
-            let mut tail: Vec<&str> = parts.collect();
-            let kit_id = take_named_token(&mut tail, "kit", "send_denial_raid kit id")?;
-            if let Some(extra) = tail.first() {
-                return Err(CommandParseError::UnexpectedArgument(extra.to_string()));
-            }
-            Ok(CommandPayload::SendDenialRaid {
-                faction_id: parse_u32(faction_str, "send_denial_raid faction")?,
-                band_id: Some(parse_u64(band_str, "send_denial_raid band_id")?),
-                party_workers: parse_u32(workers_str, "send_denial_raid party_workers")?,
-                fauna_id: fauna_id.to_string(),
-                kit_id,
-            })
-        }
         // **The shipment's grammar is a NAMED TAIL, and it is closed to everything else.** The
         // four positional tokens name who is sending what-sized party where; the cargo is a
         // repeated `food <amount>` / `fodder <amount>` / `material <id> <amount>` list, because a
@@ -3004,7 +2963,7 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
         // convert - hay is animal feed, and a herd may not eat the bread of the people keeping it.
         // Any token that is not one of those four names is a misunderstanding of the verb and is
         // refused (`UnexpectedArgument`) rather than dropped — the same fail-closed reading
-        // `send_denial_raid` takes, and the one an empty shipment gets at the server.
+        // the launch verbs take, and the one an empty shipment gets at the server.
         "send_trade_expedition" => {
             let faction_str = parts
                 .next()
@@ -3099,7 +3058,7 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
             })
         }
         // **A stationed party's grammar is four positional tokens and an optional named `kit <id>`**,
-        // closed to everything else on `send_denial_raid`'s rule: there is no cargo and no floor, so
+        // closed to everything else on the closed-grammar rule: there is no cargo and no floor, so
         // any other trailing token is a misunderstanding of the verb and is refused.
         "station_expedition" => {
             let faction_str = parts
@@ -3391,6 +3350,10 @@ fn take_prefixed_token(tokens: &mut Vec<&str>, prefix: &str) -> Vec<String> {
 /// **The bare token that turns migration mode on** for a hunt row (`docs/plan_roaming_bands.md`):
 /// `assign_labor <f> <band> hunt <herd> <workers> follow`.
 const FOLLOW_HERD_TOKEN: &str = "follow";
+
+/// **The bare token that sets "Leave the kill"** on a hunt row:
+/// `assign_labor <f> <band> hunt <herd> 0 <workers> leave_kill`.
+const LEAVE_KILL_TOKEN: &str = "leave_kill";
 
 /// Lift a bare flag token out of a role's tail, wherever it sits; `true` when it was present.
 fn take_flag_token(tokens: &mut Vec<&str>, flag: &str) -> bool {
@@ -3787,6 +3750,7 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             kit_id,
             take_species,
             move_with_herd,
+            leave_kill,
             ..
         } => {
             let band = band_id.map_or_else(|| NO_BAND.to_owned(), |band| band.to_string());
@@ -3819,6 +3783,9 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             }
             if *move_with_herd {
                 line.push_str(&format!(" {FOLLOW_HERD_TOKEN}"));
+            }
+            if *leave_kill {
+                line.push_str(&format!(" {LEAVE_KILL_TOKEN}"));
             }
             line
         }
@@ -4338,35 +4305,6 @@ mod tests {
         );
     }
 
-    /// **The denial raid's grammar is CLOSED, and that is the assertion**
-    /// (`docs/plan_denial_raid.md` §1): the mission carries no floor at all, so a fifth
-    /// token is a misunderstanding of the verb rather than a value to ignore. Accepting it silently
-    /// would teach the player that denial takes a number — the one thing the mission exists to say
-    /// it does not.
-    #[test]
-    fn parse_send_denial_raid_takes_a_herd_and_a_party_and_nothing_else() {
-        assert_eq!(
-            parse_command_line("send_denial_raid 0 7 4 game_fowl_03").unwrap(),
-            CommandPayload::SendDenialRaid {
-                faction_id: 0,
-                band_id: Some(7),
-                party_workers: 4,
-                fauna_id: "game_fowl_03".to_string(),
-                kit_id: None,
-            }
-        );
-        // A floor — legal on a hunt work party, meaningless here, and refused rather than
-        // dropped.
-        assert!(matches!(
-            parse_command_line("send_denial_raid 0 7 4 game_fowl_03 0.42"),
-            Err(CommandParseError::UnexpectedArgument(_))
-        ));
-        assert!(matches!(
-            parse_command_line("send_denial_raid 0 7 4"),
-            Err(CommandParseError::MissingArgument("fauna_id"))
-        ));
-    }
-
     /// **A shipment's manifest is a NAMED, REPEATABLE tail**, and everything outside it is refused.
     ///
     /// A shipment has no fixed arity — it is a list of lines — and a positional list could not say
@@ -4528,25 +4466,24 @@ mod tests {
     /// trade manifest's test; this one pins the closed-grammar verbs.
     #[test]
     fn the_kit_token_is_named_and_closes_a_party_verbs_grammar() {
-        // The denial raid's grammar admits the kit and nothing else — a kit is a property of the
-        // party, a floor is a property of a mission this one does not have.
+        // A stationed party's grammar admits the kit and nothing else.
         assert_eq!(
-            parse_command_line("send_denial_raid 0 7 4 game_fowl_03 kit none").unwrap(),
-            CommandPayload::SendDenialRaid {
+            parse_command_line("station_expedition 0 7 4 9 kit none").unwrap(),
+            CommandPayload::StationExpedition {
                 faction_id: 0,
                 band_id: Some(7),
                 party_workers: 4,
-                fauna_id: "game_fowl_03".to_string(),
+                host_band_id: 9,
                 kit_id: Some("none".to_string()),
             }
         );
         assert!(matches!(
-            parse_command_line("send_denial_raid 0 7 4 game_fowl_03 kit none 0.42"),
+            parse_command_line("station_expedition 0 7 4 9 kit none 0.42"),
             Err(CommandParseError::UnexpectedArgument(_))
         ));
         // A name with no value after it is a missing argument, not a token to shrug at.
         assert!(matches!(
-            parse_command_line("send_denial_raid 0 7 4 game_fowl_03 kit"),
+            parse_command_line("station_expedition 0 7 4 9 kit"),
             Err(CommandParseError::MissingArgument(_))
         ));
     }
@@ -5022,6 +4959,7 @@ mod tests {
                 kit_id: None,
                 take_species: Vec::new(),
                 move_with_herd: false,
+                leave_kill: false,
             }
         );
     }
@@ -5047,6 +4985,7 @@ mod tests {
                 kit_id: None,
                 take_species: Vec::new(),
                 move_with_herd: false,
+                leave_kill: false,
             },
             "a numeric optional token is the FLOOR"
         );
@@ -5066,6 +5005,7 @@ mod tests {
                 kit_id: None,
                 take_species: Vec::new(),
                 move_with_herd: false,
+                leave_kill: false,
             },
             "a non-numeric optional token is the SPECIES"
         );
@@ -5091,6 +5031,7 @@ mod tests {
                 kit_id: None,
                 take_species: Vec::new(),
                 move_with_herd: false,
+                leave_kill: false,
             },
         );
         assert!(
@@ -5124,6 +5065,7 @@ mod tests {
                 kit_id: None,
                 take_species: Vec::new(),
                 move_with_herd: false,
+                leave_kill: false,
             },
         );
         assert!(
@@ -5224,6 +5166,7 @@ mod tests {
             kit_id: None,
             take_species: Vec::new(),
             move_with_herd: false,
+            leave_kill: false,
         };
         assert_eq!(
             parse_command_line("assign_labor 0 904 extract 3 5 wood 6").unwrap(),
@@ -5335,6 +5278,7 @@ mod tests {
                 kit_id: None,
                 take_species: Vec::new(),
                 move_with_herd: false,
+                leave_kill: false,
             }
         );
         // A fourth token is a typo, not a longer form — fail closed rather than silently drop it.
@@ -5437,6 +5381,7 @@ mod tests {
                 kit_id: None,
                 take_species: Vec::new(),
                 move_with_herd: false,
+                leave_kill: false,
             }
         );
         // And on a role that never reads a species at all — the scan is upstream of the dispatch.
@@ -5464,6 +5409,7 @@ mod tests {
                 kit_id: None,
                 take_species: Vec::new(),
                 move_with_herd: false,
+                leave_kill: false,
             },
             "one tail token is the worker count; the floor defaults"
         );
@@ -5485,6 +5431,7 @@ mod tests {
                     kit_id: None,
                     take_species: Vec::new(),
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 "hunt floor {floor} should round-trip"
             );
@@ -5520,6 +5467,7 @@ mod tests {
                 kit_id: None,
                 take_species: Vec::new(),
                 move_with_herd: false,
+                leave_kill: false,
             }
         );
         assert_eq!(
@@ -5538,6 +5486,7 @@ mod tests {
                 kit_id: None,
                 take_species: Vec::new(),
                 move_with_herd: false,
+                leave_kill: false,
             }
         );
     }
@@ -6911,6 +6860,7 @@ mod tests {
                 kit_id: kit.map(str::to_owned),
                 take_species: Vec::new(),
                 move_with_herd: false,
+                leave_kill: false,
             };
         let assign = |role: &str, x: Option<u32>, fauna: Option<&str>| {
             assign_with(role, x, fauna, None, None)

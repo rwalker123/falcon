@@ -246,6 +246,7 @@ fn spawn_hunter(
                         fauna_id: herd_id.to_string(),
                         floor: policy,
                         move_with_herd: false,
+                        leave_kill: false,
                     },
                     workers: HUNT_WORKERS,
                     kit: None,
@@ -566,7 +567,6 @@ fn seat_measure_herd(app: &mut App, id: &str, biomass: f32, cap: f32, r: f32, bo
     herd.biomass_before_regrowth = biomass;
     herd.regrowth_rate = r;
     herd.body_mass = body;
-    herd.hunt_credit = 0.0;
 }
 
 /// **A FULL herd (B = K) under Sustain lands on `K/2` and then pays ~MSY forever — it does NOT stick
@@ -659,8 +659,8 @@ fn a_full_herd_under_sustain_settles_on_half_k_and_then_pays_msy() {
 /// Sustain's rate is `regen(min(B, K/2))` sized against the **pre-regrowth** biomass, so below `K/2` it
 /// takes exactly one turn's growth and the herd holds. (Sizing it against the *post-regrowth* stock
 /// would take slightly more than the herd grew — `regen(B_post) > regen(B_pre)` — and slowly leak a
-/// depleted herd down, which is the corner this pins shut.) The kill-credit bank keeps Sustain
-/// *selectable* at any biomass: the sub-MSY rate accumulates and pays a whole animal every few turns.
+/// depleted herd down, which is the corner this pins shut.) Sustain stays
+/// *selectable* at any biomass: the herd regrows over its floor and pays a whole animal every few turns.
 #[test]
 fn a_below_half_k_herd_under_sustain_recovers_never_declines() {
     let mut app = spawn_world();
@@ -690,11 +690,11 @@ fn a_below_half_k_herd_under_sustain_recovers_never_declines() {
     );
 }
 
-/// **The kill-credit accumulator produces whole lumpy animals** (slice 8b): a fast breeder takes a
+/// **The take comes in whole lumpy animals**: a fast breeder takes a
 /// MULTIPLE of the animal every turn, a big animal waits then takes one — and the rhythm quickens up
-/// the policy ladder. This is the property that makes multiples-of-MSY huntable where a flow was not.
+/// the policy ladder.
 #[test]
-fn the_kill_credit_pays_multiples_for_fast_game_and_a_pulse_for_big_game() {
+fn the_take_pays_multiples_for_fast_game_and_a_pulse_for_big_game() {
     // Rabbit-scale (fast, light body): MSY dwarfs one body, so it kills several per turn from turn one.
     {
         let mut app = spawn_world();

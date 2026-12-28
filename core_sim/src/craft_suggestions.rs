@@ -2285,6 +2285,7 @@ mod tests {
                 fauna_id: "deer".to_string(),
                 floor: 0.5,
                 move_with_herd: false,
+                leave_kill: false,
             },
             HUNTERS,
             HUNTERS,

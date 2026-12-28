@@ -13,7 +13,7 @@
 //!
 //! A party buffers its observations and flushes them to the faction map when it comes home, so
 //! charging per *buffered* tile would bill a party walking back over ground it already mapped — a
-//! turn clock wearing a per-use costume, which `docs/plan_denial_raid.md` §1.2 forbids outright.
+//! turn clock wearing a per-use costume, which `.claude/rules/core_sim/equipment.md` forbids outright.
 //! `a_party_re_walking_mapped_ground_wears_nothing` is the assertion that keeps that shut, and
 //! `a_party_mapping_new_ground_wears_the_kit_down` is its liveness half: a charge that never fires
 //! would pass the first test on its own.
@@ -424,7 +424,7 @@ fn a_kitted_party_maps_ground_a_bare_one_cannot_reach() {
 ///
 /// **A party standing on ground its people have already mapped wears NOTHING.** Wear is charged per
 /// *use*, and re-walking known country is not a use — a party that paid here would be paying for
-/// the turn passing, in a per-use costume (`docs/plan_denial_raid.md` §1.2).
+/// the turn passing, in a per-use costume (`.claude/rules/core_sim/equipment.md`).
 ///
 /// The liveness half is asserted in the same test: the party really did observe, and really is
 /// carrying the gear, so "it wore nothing" is a decision rather than an absence of opportunity.

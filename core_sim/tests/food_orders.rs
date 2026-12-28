@@ -1227,6 +1227,7 @@ fn pen_order_on_the_wire(intake_short_by: f32) -> (bool, f32, f32) {
                 fauna_id: "pen_dust".to_string(),
                 floor: DEFAULT_ESCAPEMENT_FLOOR,
                 move_with_herd: false,
+                leave_kill: false,
             },
             workers: PEN_KEEPERS,
             kit: None,

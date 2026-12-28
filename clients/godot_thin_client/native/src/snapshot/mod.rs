@@ -1453,7 +1453,7 @@ pub(crate) fn snapshot_to_dict(
         let _ = dict.insert("deposits", &deposits_to_array(deposits));
     }
 
-    // **THE KIT ROSTER, once per world** (`docs/plan_denial_raid.md`) — the picker's list plus the
+    // **THE KIT ROSTER, once per world** — the picker's list plus the
     // two job defaults. Whole-section fields, so they must be decoded on BOTH this path and
     // `decode_delta_against`: the delta path having its own list of sections is exactly how
     // `food_modules` and `faction_inventory` went stale for the life of a world.

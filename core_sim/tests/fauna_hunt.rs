@@ -192,6 +192,7 @@ fn hunt_assignment_takes_biomass_and_yields() {
                         fauna_id: herd_id.clone(),
                         floor: 0.0,
                         move_with_herd: false,
+                        leave_kill: false,
                     },
                     workers: HUNT_WORKERS,
                     kit: None,

@@ -1010,6 +1010,7 @@ fn spoilage_world_ordered(
         fauna_id: "the_unseen_herd".to_string(),
         floor: 0.5,
         move_with_herd: false,
+        leave_kill: false,
     };
     allocation.set_assignment(hunt.clone(), 1, CREW as u32, None);
     allocation.last_yields[0].realized = income;
@@ -1313,6 +1314,7 @@ fn chief_world(leader: bool, lesson: bool, spare: f32, runs: usize) -> (App, Ent
             fauna_id: "the_unseen_herd".to_string(),
             floor: 0.5,
             move_with_herd: false,
+            leave_kill: false,
         },
         1,
         CREW as u32,

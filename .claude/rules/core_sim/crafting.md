@@ -126,9 +126,9 @@ rung-3 Field harvest.
   to scale. Same `min(production, collection)` shape the other accounts run — and since arc #527 it
   is the **only** account a cash Field pays into at all.
 
-**An EXPEDITION credits its own store and hands it over on arrival.** A raid's take is a yield edge
-like any other, so both detached take sites (`systems/expeditions.rs` — the `Hunting` arm and the
-scout's roadside kill) credit off the same `take.carried` the food comes off, into the **party's**
+**An EXPEDITION credits its own store and hands it over on arrival.** A party's take is a yield edge
+like any other, so the detached take site (`systems/expeditions.rs` — the
+scout's roadside kill) credits off the same `take.carried` the food comes off, into the **party's**
 `LocalStore`. It banks there rather than as a scalar on the `Expedition` — which is what the retired
 `carried_trade` did — because a material is a batch with a characteristic vector and there is nothing
 to flatten it to. `LocalStore::drain_materials_into` moves it, **batch by batch**, in

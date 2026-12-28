@@ -66,7 +66,7 @@ section's `id`), mapped to the runtime id before the verb runs.
 
 | entry | keys | pass-1 refusals |
 |---|---|---|
-| `assign_labor` | required `band`, `role`, `workers`, `take_species`, `move_with_herd`; optional `target_x`, `target_y`, `fauna_id`, `species`, `floor`, `kit_id` | a band not of this faction; a target off the map, or naming one coordinate without the other; an unknown role; a kit not on the equipment roster; a `take_species` entry, or a forage row's `species`, not on the flora roster; a `fauna_id` the file's `herds` section does not declare (`labor[k].assign_labor.fauna_id`) |
+| `assign_labor` | required `band`, `role`, `workers`, `take_species`, `move_with_herd`, `leave_kill`; optional `target_x`, `target_y`, `fauna_id`, `species`, `floor`, `kit_id` | a band not of this faction; a target off the map, or naming one coordinate without the other; an unknown role; a kit not on the equipment roster; a `take_species` entry, or a forage row's `species`, not on the flora roster; a `fauna_id` the file's `herds` section does not declare (`labor[k].assign_labor.fauna_id`) |
 | `work_priority` | required `band`, `level`; optional `target_x`, `target_y`, `herd_id`, `material`, `branch` | a band not of this faction; a target off the map; a level other than `high`, `normal`, `low`; a `herd_id` the file's `herds` section does not declare (`labor[k].work_priority.herd_id`) |
 | `band_order` | required `band`, `kind`, `action` (`set`, `release` or `claim`); optional `target`, `priority` (a `set`'s two wire fields), `target_x` + `target_y` or `herd_id` (the one row a `release` or `claim` moves, a scenario herd id) | a band not of this faction; an action other than `set`, `release`, `claim`; a `set` missing `target` or `priority`, or naming a priority other than `high`, `normal`, `low`, or naming a row; a `release` or `claim` naming a `target` or `priority`, naming one coordinate without the other, naming a tile and a herd, or a `herd_id` the file's `herds` section does not declare (`labor[k].band_order.herd_id`) |
 
@@ -78,7 +78,7 @@ and the `assign_labor` after it is accepted. A release or claim of a row the chi
 refused by the verb's own text and stops the load at `factions[i].labor[k]`.
 
 A pool role names no tile: `{ "assign_labor": { "band": "home", "role": "roadwork", "workers": 3,
-"take_species": [], "move_with_herd": false } }` is the keepers of every road the band keeps
+"take_species": [], "move_with_herd": false, "leave_kill": false } }` is the keepers of every road the band keeps
 (`RoadRegistry::kept_by`). A kit on a pool row is refused by the verb, as on
 the server.
 
@@ -304,7 +304,7 @@ orders, so every ceiling a player-set crew clamps against counts them as availab
 the headroom. `assignable` (the pool less the walkers) and the published `idleWorkers` (what the deal left
 over, the bench's crew counted in the committed hands) keep their meaning. Every `assign_labor` and every
 bench command restaffs the band, so the sources give up the hands at once.
-The party verbs (`send_scout`, `send_expedition`, `send_denial_raid`, `station_expedition`,
+The party verbs (`send_scout`, `send_expedition`, `station_expedition`,
 `send_trade_expedition`) draw from `BandWorkforce::partyable` (pool less the player-set crews and the
 walkers) and restaff the band after the launch. A hunting-by-need muster is unchanged.
 
@@ -1226,6 +1226,7 @@ in `query_seat_gate.rs`, and `sim_runtime`'s `the_staffing_preview_round_trips`.
 | File | Purpose |
 |------|---------|
 | `src/data/labor_config.json` | `band_work_range` (**2**) is the apron: past it every job posts a party, and the walk is measured from it. The walk out and every porter's walk home go at `movement_config.json` → `pace` for a work party (`travel.md`). **No lever of this arc's own exists**: the share of a party on the road falls out of carry, take rate and distance |
+| `src/data/labor_config.json` (leave the kill) | `finish_forecast_horizon_turns` (**60**, validated `>= 1`): how far `fauna::forecast_finish` runs; a herd not finished by then reads "never". Published per cohort as `expeditionForecastHorizonTurns` |
 | `src/data/labor_config.json` (a band with no leader) | `food_first_window_turns` (**5**, `0` = off, playtest dial): how many turns ahead `leaderless_staffing` looks for a meal the band would miss with its builders working; a Workbench row |
 | `src/data/labor_config.json` (keep-on-hand) | `store_refill_aggressiveness` (**0.25**, validated in `[0, 1]`, playtest dial): the share of a below-target store's deficit asked of it each turn, on top of last turn's draw. `keep_on_hand_refill_turns` (**10**, validated `>= 1`, playtest dial) is the turns a site's stock above its floor is spread over for its cap, and the turns the food order's deficit is spread over |
 | `src/data/labor_config.json` (`band_orders`) | `ordered_kinds` (**`["stone", "wood", "food", "fodder"]`**, playtest lever): the kinds a chief takes orders for - `food`, `fodder` or a material id; each listed kind needs a `starting_target` above zero. `starting_target` (**stone 30, wood 30, food 20, fodder 10**, playtest levers): the target a chief opens each kind at when he arrives, and a claim falls back to - units for a material, turns for food and fodder. `learning_floor` (**0.8**, validated in `(0.5, 1.0]`, playtest dial): the floor the chief works his food and fodder rows at while the order is at or above its target; it **must equal the client's Learning preset**, `SourceForecast.FLOOR_PRESET_VALUES[FLOOR_PRESET_LEARN]` (`0.80`, `clients/godot_thin_client/src/scripts/ui/hud/SourceForecast.gd`) - pinned by `food_orders::the_shipped_learning_floor_is_the_clients_learning_preset`, which reads the client file. Below the target he works Best. The `starting_target` values are Workbench rows (`/band_orders/starting_target/*`). `storage_build_min_saved` (**0.2**) gates a storage rung as a proposal candidate. `proposal_idle_turns_notice` (**3**, `>= 1`), `proposal_idle_turns_wasted` (**8**, `>=` the notice) and `proposal_not_now_turns` (**20**, `>= 1`), and `proposal_low_yield_share` (**0.5**, finite and `> 0`: the share of one person's meal a chief food row's take head must reach not to count as low-yield) are the chief's build proposal levers ("A chief proposes a build"), all Workbench rows and playtest dials |
@@ -1260,7 +1261,7 @@ only while that holds.
 on the road, the keeping paid only by the hands present). Every feature a local crew has, a party
 has, **Priority included**: its take-kit claim is settled at its row's own rank
 (`BandItemBudget`, `docs/plan_site_crews.md` §2.3), and every forecast that prices a party — the
-caravan (`CaravanPricing`), the trip and denial sheets, the compose query — ranks it at that row's
+caravan (`CaravanPricing`), the compose query — ranks it at that row's
 Priority, or at the default a new row is given where no row exists yet. Pinned by
 `kit_selection::a_high_party_beats_a_normal_local_row_for_a_scarce_kit`.
 
@@ -1643,6 +1644,48 @@ Making the party a network node "so it can be fed" re-introduces the bug the tak
 direction over.
 
 Pinned by `labor_allocation::a_partys_take_is_credited_to_its_home_band_not_to_the_band_beside_it`.
+
+## Leave the kill — a far hunt that only wants the herd finished
+
+**It is a box on the hunt row, not an order.** `LaborTarget::Hunt::leave_kill` (wire:
+`AssignLaborCommand.leave_kill`, text token `leave_kill`, snapshot `LaborAssignment.leaveKill`,
+scenario key `assign_labor.leave_kill`, required). It is not part of the source's identity, and the
+command boundary refuses it on a floor above `0`.
+
+**One predicate says whether it is in effect**: `work_party::leaves_the_kill(target, far_posting)` —
+the flag, floor `0`, and a party posted past the band's work range. Inside the range bringing the
+kill home is free, so there the row is an ordinary hunt. The turn, the seed, the forecast, the
+staffing deal and the chief's food listing all ask it.
+
+While it is in effect:
+
+- **The kill never stops at a full pack** (`fauna::EngagementStop::Never`): the party engages for as
+  long as the herd can spare an animal and the fight can put it down. The sled and the walk home bound
+  nothing, the useful crew included.
+- **Nothing lands.** Every account on the row's `SourceYield` is zero, and the kill is reported in
+  `wasted` as the food it would have been. No food, materials or milk leave the herd for the band.
+- **The kit wears and hunters are hurt as on any far hunt** — wear tracks animals killed and biomass
+  hauled, so nothing hauled charges no carry wear.
+- **It is not a food site.** The staffing deal still crews the row by its priority; the chief's food
+  listing does not count it as income.
+- **It ends itself.** When `fauna::herd_past_recovery` turns true the row is removed, the party walks
+  home by the ordinary stand-down, and the feed says so (`status=finished reason=past_recovery`). The
+  floor on the collapse line, not zero animals, is the goal: under it the herd declines on its own.
+
+**It is crewed on the kill alone.** The crew curve has no pack bound, walk or porter term, so the
+turn's `workers_needed`, the deal and the staffing preview agree. No chief's food order lists, sizes
+or drops the row, and no food-order share caps it: nothing of the kill is food. `move_with_herd` with
+the box ticked is still a followed herd.
+
+**The forecast is the work-party query** (`WorkPartySource::Hunt { herd_id, leave_kill }`). The reply
+carries `finish_turns_low` / `_likely` / `_high` and `finish_outcome`
+(`past_recovery` | `herd_lost` | `repelled` | `horizon`), with every home rate zero.
+`fauna::forecast_finish` runs the herd forward on a clone at three quantiles of the take, counts
+turns **from now** (the walk out included), and fights at the base combat tuning. A turn count of `0`
+means "never inside the horizon" (`labor_config.finish_forecast_horizon_turns`, published per cohort
+as `expeditionForecastHorizonTurns`). An ordinary hunt at floor `0` answers no finish numbers.
+
+Tests: `tests/leave_kill.rs`.
 
 ## The deposit web: the cargo is the material
 

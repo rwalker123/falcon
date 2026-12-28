@@ -81,30 +81,6 @@ const BAND_DISCLOSURE_GROWTH := "growth:904"
 # The collapsed-growth band is `_concerning_food_band_fixture`'s entity (905), not 904.
 const BAND_DISCLOSURE_GROWTH_COLLAPSED := "growth:905"
 
-# ---- THE IN-FLIGHT DENIAL RAID (`docs/plan_denial_raid.md` §3) -----------------------------------
-# The party size the frame renders, and the row of `HerdFx`'s denial table it therefore reads. Named
-# so the expected sentence is composed from the SAME index the fixture is, rather than from a literal
-# that would drift the first time the table is re-tuned.
-const DENIAL_PARTY_SIZE := 5
-
-## The species the shared world-herd list names, i.e. what the verdict must be phrased about.
-const DENIAL_TARGET_QUARRY := "Red Deer"
-
-## How long the sim's raid projection runs (`expeditionForecastHorizonTurns`) and a walk out to the
-## quarry, for the driven `horizon`-verdict claims. They are deliberately DIFFERENT numbers, so a
-## sentence that shifted by the wrong term — or by none — is a different string.
-const DENIAL_HORIZON_TURNS := BandFx.FORECAST_HORIZON_TURNS
-const DENIAL_HORIZON_OUTBOUND_TURNS := 7
-
-## The two row KEYS a denial party must NOT render, each because the mission has no such thing: an
-## ORDERS row — a floor it never chose — and a delivery it is not making.
-const DENIAL_ABSENT_ORDERS_KEY := "Orders"
-
-const DENIAL_ABSENT_DELIVERY_KEY := "Next delivery"
-
-## …and the one it MUST, near-empty: the little the raid banks on the way home.
-const DENIAL_CARRIED_DETAIL_KEY := "Carried"
-
 ## Find a Button by its face anywhere under `root` — the harness presses the REAL control the player
 ## presses, so an assertion covers the wiring and not just the handler it would have called.
 ## Drive a Food/Morale disclosure the way a CLICK does: emit `meta_clicked` on the live drawer label
@@ -275,41 +251,6 @@ func _concerning_food_band_fixture() -> Dictionary:
 		{"kind": "scout", "workers": 2},
 	]
 	return band
-
-## A launched DENIAL raid: a detached party following a migratory herd — a target herd + carried food
-## (its own kills). The drawer renders the raid readout (target herd + carried food + phase + collapse
-## verdict) + Recall/Move.
-##
-## **IT CARRIES A `band_id` AND ITS OWN `kit_id`, and both are what make its `Collapse:` row reachable.**
-## A detached party is a band, so the collapse forecast is a QUERY asked about IT — and a party holding
-## `HudConst.NO_BAND_ID` is one the asker correctly refuses to compose a question about, which renders
-## the row's placeholder forever. The kit is the one it was outfitted with at launch, which is what the
-## sim prices its whole life from.
-func _denial_expedition_fixture() -> Dictionary:
-	return BandFx.with_band_id({
-		"id": "Raiders 1",
-		"size": DENIAL_PARTY_SIZE,
-		"entity": 7104,
-		"faction": 0,
-		"kit_id": BandFx.KIT_DEFAULT_HUNT,
-		"pos": [67, 16],
-		"turns_of_food": 3.0,
-		# A rounding error against what it killed — the mission's own cost, stated rather than hidden.
-		"stores": {"provisions": 2.0},
-		"is_expedition": true,
-		"expedition_mission": "deny",
-		"expedition_phase": "hunting",
-		"expedition_target_herd": "game_deer_07",
-		"expedition_carry_cap": 16.0,
-		"tile_info": {
-			"x": 67, "y": 16,
-			"terrain_label": "Prairie Steppe",
-			"tags_text": "Fertile",
-			"visibility_state": "active",
-			"food_module": "",
-			"food_module_label": "None",
-		},
-	})
 
 ## A well-fed band whose morale has collapsed on a harsh tile: food is not limited
 ## (∞) but morale 0.22 sits below the critical threshold, so the Morale row reads red.
@@ -639,115 +580,6 @@ func run(harness) -> void:
 	await h._settle()
 	await h._save("expedition_outfit_cap")
 	h._hud._bandpanel._send_expedition_count = 1   # reset so later states render a fresh party stepper
-
-	# State 1j4 — **AN IN-FLIGHT DENIAL RAID** (`docs/plan_denial_raid.md` §3). Its drawer is judged on
-	# what it does NOT say as much as on what it does: a denial party publishes no delivery ETA and has
-	# no floor and no fill target, so no `Orders:` row and no `Next delivery` line may render, and the
-	# collapse verdict is what it states instead.
-	var deny_party := _denial_expedition_fixture()
-	h._hud.show_unit_selection(deny_party)
-	await h._settle()
-	await h._save("expedition_denial_panel")
-	var deny_text: String = h._hud.occupant_detail.text
-	h._assert_hud("a denial party names its MISSION",
-		deny_text.contains(HudExpeditionVocab.EXPEDITION_MISSION_LABELS[
-			HudExpeditionVocab.EXPEDITION_MISSION_DENY]))
-	# **THE VERDICT, COMPOSED FROM THE FIXTURE'S OWN ROW** — the party of `DENIAL_PARTY_SIZE` reads the
-	# table's row for that size, so the expected sentence is stated from the harness's side and the two
-	# arrive at one string from opposite ends.
-	var party_low: int = HerdFx.DENIAL_COLLAPSE_LOW[DENIAL_PARTY_SIZE - 1]
-	var party_high: int = HerdFx.DENIAL_COLLAPSE_HIGH[DENIAL_PARTY_SIZE - 1]
-	var deny_verdict: String = SourceForecast.DENIAL_VERDICTS[
-		SourceForecast.DENIAL_OUTCOME_PAST_RECOVERY]["line"] % DENIAL_TARGET_QUARRY
-	# **AN IN-FLIGHT VERDICT QUOTES THE AT-THE-HERD SPAN, AND SAYS SO.** The launch sheet adds the
-	# outbound walk and reads "…from launch"; this party has already left and its remaining walk is not
-	# on the wire, so the drawer quotes the sim's own raiding turns UNSHIFTED under a clause that names
-	# them. Neither surface leaves the span to be inferred — that was the defect.
-	var party_turns: int = HerdFx.DENIAL_COLLAPSE_TURNS[DENIAL_PARTY_SIZE - 1]
-	deny_verdict += SourceForecast.DENIAL_TURNS_LEAD_FORMAT % [
-		SourceForecast.DENIAL_TURNS_ONE_FORMAT % party_turns,
-		SourceForecast.DENIAL_SPAN_OF_RAIDING]
-	deny_verdict += SourceForecast.DENIAL_SPREAD_RANGE_FORMAT % [party_low, party_high]
-	h._assert_hud("…and states the COLLAPSE VERDICT over its RAIDING turns, expectation first — \"%s\""
-			% deny_verdict,
-		deny_text.contains(deny_verdict))
-	# …and the launch-clock wording is nowhere on it: a party already out must not be told its collapse
-	# band starts when it leaves. Asserted as the pairing negative to the claim above, since a clause
-	# builder that emitted neither span would satisfy that one alone only by accident.
-	h._assert_hud("…and never the FROM-LAUNCH span, which is the launch sheet's",
-		not deny_text.contains(SourceForecast.DENIAL_SPAN_FROM_LAUNCH))
-	# **NO ORDERS ROW AND NO DELIVERY ETA, and that is the mission's specification.** It HAS no such
-	# order; rendering the row would put a lever on screen the command grammar cannot express.
-	h._assert_hud("…and renders NO orders row (no floor) and NO delivery ETA",
-		not deny_text.contains(DENIAL_ABSENT_ORDERS_KEY)
-			and not deny_text.contains(DENIAL_ABSENT_DELIVERY_KEY))
-	# It still states what it hauled home, which reads near-empty — the mission's own cost, and the
-	# row a suppression would have hidden.
-	h._assert_hud("…while still stating the little it carries",
-		deny_text.contains(DENIAL_CARRIED_DETAIL_KEY))
-
-	# **THE PNG-LESS HALF: the verdict's structure, driven directly.** None of these three can be seen
-	# in a frame — each is about a sentence the fixtures above never produce — and each fails on a
-	# DIFFERENT mutation.
-	#
-	# (a) A `repelled` outcome carrying a full turn band still quotes NO number. The party never gets
-	# there, so a turn count would be a promise the sim did not make.
-	var repelled := {
-		"available": true, "outcome": SourceForecast.DENIAL_OUTCOME_REPELLED,
-		"turns": 4, "low": 3, "high": 5, "animals": 0, "food": 0.0, "wasted": 0.0,
-	}
-	h._assert_hud("a repelled verdict names the PARTY's problem and quotes no turn count",
-		SourceForecast.denial_verdict_text(repelled, DENIAL_TARGET_QUARRY)
-			== SourceForecast.DENIAL_VERDICTS[
-				SourceForecast.DENIAL_OUTCOME_REPELLED]["line"] % DENIAL_TARGET_QUARRY)
-	# (b) **A BLANK TURN COUNT NEVER RENDERS WITHOUT ITS OUTCOME.** A `past_recovery` row the
-	# projection bounded on neither end still names the outcome and simply appends no clause — the
-	# whole reason the outcome LEADS the sentence and the number is a clause on it.
-	var unbounded := {
-		"available": true, "outcome": SourceForecast.DENIAL_OUTCOME_PAST_RECOVERY,
-		"turns": 0, "low": 0, "high": 0, "animals": 0, "food": 0.0, "wasted": 0.0,
-	}
-	h._assert_hud("a collapse the forecast cannot bound still names its outcome, with no bare number",
-		SourceForecast.denial_verdict_text(unbounded, DENIAL_TARGET_QUARRY)
-			== SourceForecast.DENIAL_VERDICTS[
-				SourceForecast.DENIAL_OUTCOME_PAST_RECOVERY]["line"] % DENIAL_TARGET_QUARRY)
-	# (c) The two degenerate bands the range must collapse: low == high reads as ONE number, and a
-	# positive low beside a `0` high reads "on a good run" rather than promising the good draw.
-	h._assert_hud("a degenerate band reads one number, and an unbounded expectation falls to the good run",
-		SourceForecast.denial_turns_phrase({"low": 4, "high": 4, "turns": 4})
-				== SourceForecast.DENIAL_TURNS_ONE_FORMAT % 4
-			and SourceForecast.denial_turns_phrase({"low": 3, "high": 0, "turns": 0})
-				== SourceForecast.DENIAL_TURNS_ONE_FORMAT % 3)
-	# (d) **THE HORIZON VERDICT SAYS HOW LONG THE FORECAST IS, IN ITS OWN SPAN.** "Still standing when
-	# the forecast runs out" names a clock the player cannot see — the same hedge the hunt sheet's
-	# "away many turns" was — so where the cohort carries the lever the sentence quotes it. Two
-	# spans, one lever, asserted by EQUALITY against sentences spelled out HERE: the in-flight drawer
-	# has no band and so states the RAIDING turns unshifted, while a launch sheet adds the outbound
-	# walk and says "from launch". The pair is the claim — a builder that ignored `travel` satisfies
-	# the first alone, and one that always shifted satisfies the second alone.
-	var horizon_in_flight := {
-		"available": true, "outcome": SourceForecast.DENIAL_OUTCOME_HORIZON,
-		"turns": 0, "low": 0, "high": 0, "animals": 0, "food": 0.0, "wasted": 0.0,
-		SourceForecast.DENIAL_TRAVEL_KEY: SourceForecast.DENIAL_TRAVEL_UNKNOWN,
-		SourceForecast.DENIAL_HORIZON_TURNS_KEY: DENIAL_HORIZON_TURNS,
-	}
-	var horizon_from_launch := horizon_in_flight.duplicate()
-	horizon_from_launch[SourceForecast.DENIAL_TRAVEL_KEY] = DENIAL_HORIZON_OUTBOUND_TURNS
-	h._assert_hud("a horizon verdict states the forecast's LENGTH, in the span it is quoting",
-		SourceForecast.denial_verdict_text(horizon_in_flight, DENIAL_TARGET_QUARRY)
-				== "%s is still standing after %d turns of raiding" % [
-					DENIAL_TARGET_QUARRY, DENIAL_HORIZON_TURNS]
-			and SourceForecast.denial_verdict_text(horizon_from_launch, DENIAL_TARGET_QUARRY)
-				== "%s is still standing after about %d turns from launch" % [
-					DENIAL_TARGET_QUARRY, DENIAL_HORIZON_TURNS + DENIAL_HORIZON_OUTBOUND_TURNS])
-	# …and with no lever on the wire it keeps the hedge rather than quoting a zero — the one reading
-	# worse than "when the forecast runs out".
-	var horizon_no_lever := horizon_in_flight.duplicate()
-	horizon_no_lever[SourceForecast.DENIAL_HORIZON_TURNS_KEY] = SourceForecast.FORECAST_HORIZON_UNKNOWN
-	h._assert_hud("…and falls back to the hedge where the cohort carries no horizon at all",
-		SourceForecast.denial_verdict_text(horizon_no_lever, DENIAL_TARGET_QUARRY)
-			== String(SourceForecast.DENIAL_VERDICTS[
-				SourceForecast.DENIAL_OUTCOME_HORIZON]["line"]) % DENIAL_TARGET_QUARRY)
 
 	# State 1k — an idle band's drawer (the no-dock fallback) scrolled to its FOOT, where the parties
 	# zone ends in the band's verb row (issue #529) rather than the parties footer it replaced. The row

@@ -777,6 +777,7 @@ pub fn apply_build_rung(
                 fauna_id,
                 floor: SOURCE_NAMED_NOT_ASSIGNED,
                 move_with_herd: false,
+                leave_kill: false,
             }
         }
         Some(SourceKind::Deposit) => {
@@ -915,6 +916,7 @@ fn keeper_target(fauna_id: &str) -> LaborTarget {
         fauna_id: fauna_id.to_string(),
         floor: SOURCE_NAMED_NOT_ASSIGNED,
         move_with_herd: false,
+        leave_kill: false,
     }
 }
 

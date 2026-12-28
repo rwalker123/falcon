@@ -197,6 +197,7 @@ fn world_hunting_at(
                     fauna_id: HERD_ID.to_string(),
                     floor,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers: CREW_ON_THE_ROW,
                 // No kit named — the row resolves to the hunt job's default, which is the kit the
@@ -1419,6 +1420,7 @@ fn seed_the_row(app: &mut App, band: Entity, keepers: u32, wear: &BandEquipment,
         fauna_id: HERD_ID.to_string(),
         floor,
         move_with_herd: false,
+        leave_kill: false,
     };
     app.world
         .get_mut::<LaborAllocation>(band)

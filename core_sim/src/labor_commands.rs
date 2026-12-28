@@ -55,6 +55,7 @@ pub struct AssignLaborOrder {
     pub kit_id: Option<String>,
     pub take_species: Vec<String>,
     pub move_with_herd: bool,
+    pub leave_kill: bool,
 }
 
 /// **A band a command resolved to**, with the one spelling of it every event line uses.
@@ -429,7 +430,15 @@ pub fn validate_labor_policy(
             fauna_id,
             floor,
             move_with_herd,
+            leave_kill,
         } => {
+            // **LEAVING THE KILL IS AN EVERYTHING HUNT** - refused at any other floor. Whatever the
+            // herd's distance now: herds walk, and the box takes effect when the herd is far.
+            if *leave_kill && *floor > crate::fauna::NO_ESCAPEMENT {
+                return Err(
+                    "\"Leave the kill\" only works on a hunt that takes everything.".to_string(),
+                );
+            }
             // **MIGRATION MODE FOLLOWS A MIGRATORY HERD ONLY** (`docs/plan_roaming_bands.md`): a
             // resident herd never leaves its few tiles, so there is nothing to relocate for.
             if *move_with_herd {
@@ -456,8 +465,8 @@ pub fn validate_labor_policy(
                 .find(fauna_id)
                 .map(|herd| herd.species.clone());
             if let Some(species) = species {
-                let denial_only = crate::species_requires_denial(fauna.hunt_yield_for(&species));
-                if denial_only && *floor > crate::STRIP_IT_BARE {
+                let strip_only = crate::species_forces_floor_zero(fauna.hunt_yield_for(&species));
+                if strip_only && *floor > crate::STRIP_IT_BARE {
                     return Err(format!(
                         "The {} yields neither food nor trade goods — the only thing to do with \
                          it is eradicate it.",
@@ -828,6 +837,7 @@ pub fn apply_assign_labor(
         kit_id,
         take_species,
         move_with_herd,
+        leave_kill,
     } = order;
     // **DID THE PLAYER NAME A FLOOR AT ALL** — kept before the line below resolves absence to the
     // default, because the `extract` arm answers *absence* differently on ground that never renews
@@ -878,6 +888,7 @@ pub fn apply_assign_labor(
                 fauna_id: id,
                 floor,
                 move_with_herd,
+                leave_kill,
             },
             _ => {
                 return Err(refused(
@@ -2157,6 +2168,7 @@ impl BuildSourceRef {
                 fauna_id: herd_id.clone(),
                 floor: SOURCE_NAMED_NOT_ASSIGNED,
                 move_with_herd: false,
+                leave_kill: false,
             }),
             _ => None,
         }

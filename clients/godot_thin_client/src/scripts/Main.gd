@@ -426,8 +426,6 @@ func _ready() -> void:
             hud.connect("move_band_requested", Callable(self, "_on_hud_move_band"))
         if hud.has_signal("send_expedition_requested") and not hud.is_connected("send_expedition_requested", Callable(self, "_on_hud_send_expedition")):
             hud.connect("send_expedition_requested", Callable(self, "_on_hud_send_expedition"))
-        if hud.has_signal("send_denial_raid_requested") and not hud.is_connected("send_denial_raid_requested", Callable(self, "_on_hud_send_denial_raid")):
-            hud.connect("send_denial_raid_requested", Callable(self, "_on_hud_send_denial_raid"))
         if hud.has_signal("send_trade_expedition_requested") and not hud.is_connected("send_trade_expedition_requested", Callable(self, "_on_hud_send_trade_expedition")):
             hud.connect("send_trade_expedition_requested", Callable(self, "_on_hud_send_trade_expedition"))
         if hud.has_signal("station_expedition_requested") and not hud.is_connected("station_expedition_requested", Callable(self, "_on_hud_station_expedition")):
@@ -543,7 +541,7 @@ func _ready() -> void:
         if map_view.has_signal("tile_hovered") and hud != null and hud.has_method("show_tooltip"):
             if not map_view.is_connected("tile_hovered", Callable(hud, "show_tooltip")):
                 map_view.connect("tile_hovered", Callable(hud, "show_tooltip"))
-        # …and the hex under the pointer feeds an armed Deny pick's banner.
+        # …and the hex under the pointer feeds an armed Move's banner.
         if map_view.has_signal("tile_hovered") and hud != null and hud.has_method("notify_hex_hovered"):
             if not map_view.is_connected("tile_hovered", Callable(hud, "notify_hex_hovered")):
                 map_view.connect("tile_hovered", Callable(hud, "notify_hex_hovered"))
@@ -1659,6 +1657,12 @@ static func _take_species_token(payload: Dictionary) -> String:
         return ""
     return TAKE_SELECTION_PREFIX + TAKE_SELECTION_SEPARATOR.join(keys)
 
+## **LEAVE THE KILL** - the bare `leave_kill` token on a hunt line. A statement like `follow`: omitted
+## means off. The server refuses it on a floor above Everything, and the payload never carries it there.
+const LEAVE_KILL_TOKEN := " leave_kill"
+static func _leave_kill_token(payload: Dictionary) -> String:
+    return LEAVE_KILL_TOKEN if bool(payload.get("leave_kill", false)) else ""
+
 static func format_assign_labor(payload: Dictionary) -> Dictionary:
     var band_id := int(payload.get("band_id", HudConst.NO_BAND_ID))
     if band_id == HudConst.NO_BAND_ID:
@@ -1706,9 +1710,9 @@ static func format_assign_labor(payload: Dictionary) -> Dictionary:
             # of 0 is NOT an unassign when `follow` rides it.
             var need_row := workers == 0 and bool(payload.get("move_with_herd", false))
             return {
-                "line": "assign_labor %d %d hunt %s %s %d%s%s" % [
+                "line": "assign_labor %d %d hunt %s %s %d%s%s%s" % [
                     faction, band_id, herd_id, _format_floor(payload), workers,
-                    _kit_token(payload), _follow_token(payload)],
+                    _kit_token(payload), _follow_token(payload), _leave_kill_token(payload)],
                 "message": ("Camp follows %s and hunts it when the band needs meat." % herd_id)
                     if need_row else
                     "Assign %d hunter%s to %s, leaving %s standing." % [
@@ -1874,39 +1878,6 @@ static func format_send_expedition(payload: Dictionary) -> Dictionary:
     return {
         "line": line,
         "message": message,
-    }
-
-## `send_denial_raid <faction_id> <band_id> <party_workers> <fauna_id>` (`docs/plan_denial_raid.md`).
-##
-## **THE GRAMMAR IS CLOSED AT FOUR TOKENS AND A FIFTH IS A HARD PARSE ERROR** — which is the command
-## layer saying what the mission says: denial carries no floor and no fill target, so there is no
-## optional trailing token to append and none may be invented. That is also why this is a builder of
-## its own rather than a branch of the retired hunting-expedition builder, whose optional tails would be
-## rejected here.
-static func format_send_denial_raid(payload: Dictionary) -> Dictionary:
-    var band_id := int(payload.get("band_id", HudConst.NO_BAND_ID))
-    if band_id == HudConst.NO_BAND_ID:
-        return {}
-    var faction := int(payload.get("faction", HudConst.PLAYER_FACTION_ID))
-    var party_workers := int(payload.get("party_workers", 0))
-    var fauna_id := String(payload.get("fauna_id", "")).strip_edges()
-    if party_workers <= 0 or fauna_id == "":
-        return {}
-    # The COMMAND addresses the herd by its database key; the FEED NOTE names the species, the
-    # retired hunting-expedition builder's rule — `game_deer_07` must never reach a player-facing line.
-    var fauna_label := String(payload.get("fauna_label", "")).strip_edges()
-    if fauna_label == "":
-        fauna_label = fauna_id
-    return {
-        # **THE ONE THING THE CLOSED GRAMMAR ADMITS, AND IT IS NOT A NUMBER.** A kit is a property of
-        # the PARTY, not of the mission, so it is the only order a raid carrying no floor and no fill
-        # target still has to give — and it rides as a named pair rather than as the fifth positional
-        # the parser refuses.
-        "line": "send_denial_raid %d %d %d %s%s" % [faction, band_id, party_workers, fauna_id,
-            _kit_token(payload)],
-        # The receipt states the whole order, because the whole order is two things: a herd and a
-        # party. There is no third clause to quote and none to omit.
-        "message": "Send denial raid (%d) against %s." % [party_workers, fauna_label],
     }
 
 ## `station_expedition <faction_id> <band_id> <party_workers> <host_band_id>` (issue #774).
@@ -3355,11 +3326,6 @@ func _on_hud_move_band(payload: Dictionary) -> void:
 ## detached party (rejects an over-cap party with a feed message).
 func _on_hud_send_expedition(payload: Dictionary) -> void:
     _send_formatted_command(format_send_expedition(payload))
-
-## Denial raid (`docs/plan_denial_raid.md`): outfit a party off a resident band and send it to break a
-## herd. Its own handler because its own command — see `format_send_denial_raid`.
-func _on_hud_send_denial_raid(payload: Dictionary) -> void:
-    _send_formatted_command(format_send_denial_raid(payload))
 
 ## The player loaded a shipment and sent it to another band. Its own handler because its own command
 ## — the manifest tail no other party verb has; see `format_send_trade_expedition`.

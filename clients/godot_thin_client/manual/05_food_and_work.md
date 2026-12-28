@@ -26,6 +26,8 @@ Once a place is worked, the game manages its crew. You set the **maximum** numbe
 
 Work far from camp becomes a **work party**. Workers walk the food home in packs, food can spoil on the way, rough ground makes the walk longer, and roads make it quicker. A sled or a basket makes each pack much bigger, so fewer trips are needed.
 
+On a hunt set to **Everything**, for a herd more than 2 hexes from camp, you can tick **Leave the kill**. The hunters keep killing and bring nothing home, and the sheet says how long it takes to finish the herd. Then they come home.
+
 ## Improving land and herds
 
 The work sheet has a tickbox to **improve** what you are working. Improvements cost work, and the build meter falls back if you neglect it.

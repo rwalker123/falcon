@@ -1259,8 +1259,7 @@ indicator (flag the wasted labor on the source row + the forage biomass/cap tile
 the average food/turn the source will deliver over the next `labor_config.yield_average_horizon_turns`
 (default **40**) turns, computed by simulating the herd/patch forward from its CURRENT state under the
 assignment's policy + worker count (`fauna::project_realized_hunt` / `forage::project_realized_forage`,
-mirroring the real turn order Logistics-regrow → Population-take, exactly as
-`systems::expeditions::denial_forecast` does). It is a **pure function of state** — no history, no
+mirroring the real turn order Logistics-regrow → Population-take). It is a **pure function of state** — no history, no
 persistence. The seed and the resolved row are **not** bit-identical: the seed projects from
 before the next regrowth, the in-turn row from the source this turn already regrew
 (`ProjectionStart`), and the whole-animal take inside the window re-phases by a body as it slides —
@@ -1472,20 +1471,19 @@ transferSent − foodIntoStore + foodFromStore` ledger identity.
 > `larder_runway_turns` needs a steady income term; it is simply not exported.
 
 **WHEN the food lands — `arrivals` / `arrivalSchedule`.** The discrete twin of `realized`, from the
-**same** forward simulation run **WITH** the kill-credit bank (`fauna::project_arrivals_hunt` /
-`forage::project_arrivals_forage`) — because the two answer opposite halves of one question: the bank
-decides *when* a whole animal lands and never *how much* lands over the window, so `realized` drops it
-to get the smooth average and this keeps it to get the timing. `SourceYield.arrivals[i]` is the food
+**same** forward simulation read per turn (`fauna::project_arrivals_hunt` /
+`forage::project_arrivals_forage`) — because the two answer opposite halves of one question: whole animals
+decide *when* food lands and never *how much* lands over the window, so `realized` is the smooth
+average and this keeps the timing. `SourceYield.arrivals[i]` is the food
 delivered `i + 1` turns from now, `labor_config.arrivals_horizon_turns` (**20**) entries long, `0.0` on
 a turn nothing lands. A big-game Sustain hunt reads genuinely lumpy (zeros between hauls); a forage
 patch — or fast game whose MSY clears a body every turn — is positive in **every** slot, a *continuous*
 source the client renders as a solid run, with no special case in the projection. Their totals agree by
-construction: `Σ arrivals ≈ realized × horizon`, to within the partial body still banked at the end.
-- **It starts from the herd's REAL `hunt_credit`, never zero**, and it is projected from the source's
-  **POST-take** state — so slot 0 is genuinely the *next* delivery, not the one this turn already paid.
-  Both are load-bearing and both are pinned: zeroing the bank, or projecting pre-take, shifts the
-  **first** arrival — the one the player cares most about — and
-  `labor_allocation::the_arrival_schedule_matches_a_real_driven_hunt` fails on the exact turn index.
+construction: `Σ arrivals ≈ realized × horizon`, to within the partial body still unfinished at the end.
+- **It is projected from the source's POST-take state**, so slot 0 is genuinely the *next* delivery,
+  not the one this turn already paid. Projecting pre-take shifts the **first** arrival — the one the
+  player cares most about — and `labor_allocation::the_arrival_schedule_matches_a_real_driven_hunt`
+  fails on the exact turn index.
 - **Pinned to real behaviour, not to another forecast** (the ~34-vs-~6-turn lesson): that test reads
   the schedule published on turn 0, then drives the **real** systems forward `horizon` turns and
   asserts the sim delivered on exactly the named turns in exactly the named amounts.

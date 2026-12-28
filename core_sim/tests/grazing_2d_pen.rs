@@ -313,6 +313,7 @@ fn spawn_keeper(app: &mut App, herd_id: &str, tile: UVec2) -> Entity {
                         fauna_id: herd_id.to_string(),
                         floor: 0.5,
                         move_with_herd: false,
+                        leave_kill: false,
                     },
                     workers: KEEPER_WORKERS,
                     kit: None,

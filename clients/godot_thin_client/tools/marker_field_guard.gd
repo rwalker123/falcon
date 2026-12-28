@@ -163,16 +163,14 @@ const FIXTURE_ENTRY := {
 	"expedition_mission": "scout",
 	"expedition_phase": "awaiting",
 	"max_expedition_party_size": 8,
-	"expedition_target_herd": "game_deer_07",
 	"home_band_entity": 7777,
 	# The decoder's PROJECTION of `pendingReveal{X,Y}` — how many tiles this party still owes its home
 	# band, never the coordinates. It is a term of the cancel-in-camp predicate the Occupants drawer's
 	# Recall/Cancel button reads OFF THE MARKER (`_selected_unit` is the map-click payload), so it has
 	# to survive the copy like every other panel-consumed field.
 	"pending_reveal_count": 3,
-	# The raid-forecast horizon (global config echoed on every cohort) — the scale the denial
-	# forecast's "never completed" sentinel is relative to, and the IN-FLIGHT denial readout reads it
-	# off this marker (a launched party's own cohort), so it has to survive the copy.
+	# The forecast horizon (global config echoed on every cohort) — the scale a "never completed"
+	# answer is relative to.
 	"expedition_forecast_horizon_turns": 60,
 	# The TOE, one row per item — a NESTED LIST, which is the shape a marker copy is most likely to
 	# drop or flatten. The remainders deliberately carry halves (`87.5` through `int()` is 87), and
@@ -252,7 +250,6 @@ func _ready() -> void:
 	_expect_str(marker, "expedition_mission", "scout")
 	_expect_str(marker, "expedition_phase", "awaiting")
 	_expect_int(marker, "max_expedition_party_size", 8)
-	_expect_str(marker, "expedition_target_herd", "game_deer_07")
 	_expect_int(marker, "home_band_entity", 7777)
 	_expect_int(marker, "pending_reveal_count", 3)
 	_expect_int(marker, "expedition_forecast_horizon_turns", 60)

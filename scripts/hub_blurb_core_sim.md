@@ -35,7 +35,7 @@ environment overrides. A new config's row goes in its arc's rule, not here.
 | `crafting.md` | Materials and the bench — the characteristic vector, the band merge rule, the batch store, the yield edges, recipes and grades, the crafts as knowledge, bench tools, and the crafting wire (batches, the bench, the reasoned craft offers, equipment life) | `materials_config.rs`, `recipes_config.rs`, `crafting.rs`, `systems/crafting.rs`, `snapshot/crafting.rs`, `data/{materials,recipes}.json`, `tests/{materials,crafting,crafting_wire}.rs` |
 | `yield-forecast.md` | Pre-commit per-source yield forecast, assign-time seeding | `labor_config.rs`, `snapshot/`, `orders.rs` |
 | `telling.md` | The narrative beat engine, `when` grammar, stance, fork tier, memory threads | `telling/`, `tests/telling*.rs` |
-| `expeditions.md` | Wondrous sites, scouting expeditions, raiding parties & shipments | `sites.rs`, `expedition_config.rs` |
+| `expeditions.md` | Wondrous sites, scouting expeditions, detached parties & shipments | `sites.rs`, `expedition_config.rs` |
 | `fission.md` | Band fission — a band splits in two where it stands, the worker share, the two floors | `systems/fission.rs`, `tests/band_fission.rs` |
 | `independence.md` | Independence — a people's heart is its largest tie-joined group of bands; a cut-off, aggrieved group breaks away as one new AI people, the roster grows at runtime through one function, the lost-touch edge, the heart fields on the wire | `systems/independence.rs`, `tests/band_independence.rs`, `wellbeing_config.rs` |
 | `starting-loadout.md` | The outfitting window — one per BAND, the grant/take supplies, freshest-first take_units, the onward-take refusal | `starting_loadout.rs`, `systems/fission.rs`, `tests/{starting_loadout,split_loadout}.rs` |

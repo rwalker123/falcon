@@ -386,7 +386,7 @@ static func is_scout_party(unit: Dictionary) -> bool:
 	if HudExpeditionVocab.is_army_march_party(unit):
 		return false
 	var mission := String(unit.get("expedition_mission", ""))
-	return not (mission == MapView.EXPEDITION_DENY_MISSION or mission == MapView.EXPEDITION_TRADE_MISSION \
+	return not (mission == MapView.EXPEDITION_TRADE_MISSION \
 		or mission == MapView.EXPEDITION_STATION_MISSION or mission == MapView.EXPEDITION_ENVOY_MISSION)
 
 ## The tiles a sighted army or recon party stands on (an army at home is not on the march and is not one).

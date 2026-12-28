@@ -1086,7 +1086,7 @@ static func build_option_picker(entries: Array, selected_index: int, face: Strin
 
 ## The shared popup fill — one implementation of the entry contract (`{label, disabled, on_pick}` + the
 ## optional `MENU_ENTRY_CHECKED` / `MENU_ENTRY_ICON`), for the `⋯` menu face above and for a free
-## `PopupMenu` with no face (the Deny pick's herd chooser, `TargetingController._open_quarry_chooser`).
+## `PopupMenu` with no face.
 static func fill_menu_popup(popup: PopupMenu, entries: Array) -> void:
     var picks: Array[Callable] = []
     for entry_variant in entries:
@@ -1267,15 +1267,8 @@ const SEND_TRADE_CONFIRM_META := "send_trade_confirm"
 ## The station sheet's send (issue #774) — live or greyed, the one handle a harness finds it by.
 const SEND_STATION_CONFIRM_META := "send_station_confirm"
 
-## The DENIAL raid's confirm button (`docs/plan_denial_raid.md`). **Its OWN meta, not the hunt one**,
-## and for the reason the two forms are separate at all: a harness that pressed "the send button" on a
-## parties compose sheet could not tell which MISSION it had just launched, and the two emit different
-## signals with different, non-interchangeable payloads (a denial payload carries no floor, and its
-## command grammar rejects one). Its face is the collapse verdict, so text is not matchable either.
-const SEND_DENIAL_CONFIRM_META := "send_denial_confirm"
-
-## The SCOUTING party's confirm button, and its own meta for the same reason the denial one is: the
-## three missions' sends are different signals with non-interchangeable payloads, so a harness that
+## The SCOUTING party's confirm button, and its own meta because the
+## missions' sends are different signals with non-interchangeable payloads, so a harness that
 ## pressed "the send button" on a parties compose sheet could not say which it launched. Its face is
 ## fixed text (`SEND_EXPEDITION_BUTTON`), but the payload it composes now carries a KIT — which is
 ## reachable only through the inline `pressed` lambda, and therefore only through this handle.
@@ -1294,16 +1287,11 @@ const VERB_FORM_NAME := "BandVerbForm"
 const VERB_FORM_META := "band_verb_form"
 
 ## A READ-ONLY field row on a verb's sheet (`build_read_only_field`), as meta carrying the field's
-## key — the Deny sheet's pre-selected PREY, the Trade sheet's pre-selected destination (`To`). The handle a harness proves "stated, not offered" by, since
+## key — the Trade sheet's pre-selected destination (`To`). The handle a harness proves "stated, not offered" by, since
 ## the row holds a `Label` where a chooser would hold a `Button`.
 const READ_ONLY_FIELD_META := "read_only_field"
 
-## The Deny sheet's PREY CHOOSER, as `MenuButton` meta — the `⋯` that appears only when the prey's hex
-## holds more than one eligible herd. Its own handle because the parties zone builds a `⋯` section menu
-## too, and the claim a harness makes is an ABSENCE with one candidate.
-const QUARRY_CHOICES_META := "quarry_choices"
-
-## A read-only field row's `✕`, as `Button` meta — clears the Deny sheet's pre-selected prey or the
+## A read-only field row's `✕`, as `Button` meta — clears the
 ## Trade sheet's pre-selected destination back to unset.
 const FIELD_CLEAR_META := "field_clear"
 
@@ -1730,7 +1718,7 @@ const VERDICT_DOT := "●"
 const VERDICT_DOT_FONT_SIZE := 9
 
 ## **A VERDICT LINE** — a `{severity, text}` sentence with its severity dot: the hunt sheet's
-## binding limit, a curveless deposit's reach (`HudDepositVocab.deposit_verdict`), the denial raid.
+## binding limit, a curveless deposit's reach (`HudDepositVocab.deposit_verdict`).
 ## The compose sheet's rot bullet (#706) carries this meta with its own text, so a harness reads what
 ## was drawn under the PER TURN numbers.
 const WORK_PARTY_ROT_META := &"work_party_rot"

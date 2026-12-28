@@ -1515,6 +1515,7 @@ fn restating_the_same_kind_of_job_cancels_nothing() {
         fauna_id: id.clone(),
         floor: SOURCE_NAMED_NOT_ASSIGNED,
         move_with_herd: false,
+        leave_kill: false,
     };
     // The ring declared again, as a restated order: the ring is still the herd's.
     queue_build_on_working_bands(&mut app.world, HOME, &keeper, BuildJob::ExtendPen);

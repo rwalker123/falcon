@@ -24,7 +24,7 @@ use crate::{
         MoraleContributions, MountainMetadata, PopulationCohort, PowerNode, ResidentBand, ShedCrew,
         ShedFacts, SourcePriority, SourceShedFacts, SourceYield, StartingUnit, TakeSelection, Tile,
         TransferCause, TransferCounterparty, TransferCrossing, TransferDirection, VerbId,
-        YieldRange, DEFAULT_ESCAPEMENT_FLOOR, FODDER, FOOD, STRIP_IT_BARE,
+        YieldRange, DEFAULT_ESCAPEMENT_FLOOR, FODDER, FOOD,
     },
     connections::ConnectionLedger,
     creatures_config::CreaturesConfigHandle,
@@ -36,7 +36,6 @@ use crate::{
     culture_corruption_config::{CorruptionSeverityConfig, CultureCorruptionConfigHandle},
     demographics_config::{DemographicsConfig, DemographicsConfigHandle, DemographicsConsumption},
     equipment_config::EquipmentConfigHandle,
-    expedition_config::ExpeditionConfig,
     fauna::{
         self, herd_capacity, herd_ecology, herd_hunt_yield, sustainable_yield, Herd, HerdRegistry,
     },

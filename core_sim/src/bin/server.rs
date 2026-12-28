@@ -32,21 +32,23 @@ use core_sim::{
     apply_port_base, carry_runtime_owned_fields, carry_world_identity,
     load_simulation_config_for_new_world, resolve_active_profile, BandBench, BandEquipment,
     BandTravel, BandWorkforce, BeatCatalogHandle, BeatLedger, BenchQueueError, BuildSource,
-    CombatConfigHandle, Expedition, ExpeditionConfigHandle, ExpeditionMission, ExpeditionPhase,
-    FoodMix, ForkAnswerError, HuntingParty, KitChoice, KitJob, LaborAllocation, LaborTarget,
-    LadderConfig, LadderConfigHandle, LocalStore, MaterialDraw, ResidentBand, SourcePriority,
-    TransferCause, TransferCrossing, TransferDirection, UpkeepFundMode, MIN_ORDER_COUNT,
+    Expedition, ExpeditionConfigHandle, ExpeditionMission, ExpeditionPhase, FoodMix,
+    ForkAnswerError, KitChoice, KitJob, LaborAllocation, LaborTarget, LadderConfig,
+    LadderConfigHandle, LocalStore, MaterialDraw, ResidentBand, SourcePriority, TransferCause,
+    TransferCrossing, TransferDirection, UpkeepFundMode, MIN_ORDER_COUNT,
 };
 // Used by the test modules (through `use super::*`) and by nothing in the server proper since the
-// bench's recipe check moved to `core_sim::command_seam`. Not `#[cfg(test)]`: the first such marker
+// bench's recipe check moved to `core_sim::command_seam` (and the herd, fauna and combat handles). Not `#[cfg(test)]`: the first such marker
 // in this file is the boundary `tests/harness_map_seed_guard.rs` reads as the start of the tests.
 #[allow(unused_imports)]
-use core_sim::DiscoveryProgressLedger;
+use core_sim::{
+    CombatConfigHandle, DiscoveryProgressLedger, FaunaConfigHandle, HerdRegistry, HuntingParty,
+};
 // Used by the test modules (through `use super::*`) and by nothing in the server proper since the
 // yield-seeding helpers moved to `core_sim::yield_seed`.
 use core_sim::{
-    build_headless_app, clear_config_overrides, denial_forecast, expedition_returned_event,
-    fold_party_into_band, granted_archetype_counts, install_config_override, party_owes_a_report,
+    build_headless_app, clear_config_overrides, expedition_returned_event, fold_party_into_band,
+    granted_archetype_counts, install_config_override, party_owes_a_report,
     publish_baseline_snapshot, recapture_snapshot_in_place, run_turn, scalar_from_f32,
     split_band_from_parent, AgentAssignment, BandId, BandIdAllocator, BandName, CommandEventEntry,
     CommandEventKind, CommandEventLog, CounterIntelBudgets, CrisisArchetypeCatalog,
@@ -56,13 +58,13 @@ use core_sim::{
     EquipmentConfigHandle, EspionageAgentHandle, EspionageCatalog, EspionageMissionId,
     EspionageMissionKind, EspionageMissionState, EspionageMissionTemplate, EspionageRoster,
     FactionHospitality, FactionId, FactionOrders, FactionRegistry, FactionSecurityPolicies,
-    FaunaConfigHandle, FrameSink, HerdRegistry, MapPresetsHandle, PendingCrisisSpawns,
-    PopulationCohort, QueueMissionError, QueueMissionParams, Scalar, SecurityPolicy,
-    SimulationConfig, SimulationConfigMetadata, SimulationTick, SnapshotAudiences, SnapshotHistory,
-    SnapshotOverlaysConfig, SnapshotOverlaysConfigHandle, SnapshotOverlaysConfigMetadata,
-    StartProfilesHandle, StartingUnit, SubmitError, SubmitOutcome, Tile, TileRegistry,
-    TurnPipelineConfig, TurnPipelineConfigHandle, TurnPipelineConfigMetadata, TurnQueue,
-    WorldEpoch, FODDER, FOOD, POST_RECALLED,
+    FrameSink, MapPresetsHandle, PendingCrisisSpawns, PopulationCohort, QueueMissionError,
+    QueueMissionParams, Scalar, SecurityPolicy, SimulationConfig, SimulationConfigMetadata,
+    SimulationTick, SnapshotAudiences, SnapshotHistory, SnapshotOverlaysConfig,
+    SnapshotOverlaysConfigHandle, SnapshotOverlaysConfigMetadata, StartProfilesHandle,
+    StartingUnit, SubmitError, SubmitOutcome, Tile, TileRegistry, TurnPipelineConfig,
+    TurnPipelineConfigHandle, TurnPipelineConfigMetadata, TurnQueue, WorldEpoch, FODDER, FOOD,
+    POST_RECALLED,
 };
 // Used by the test modules (through `use super::*`) since the labor verbs moved to the library.
 use core_sim::labor_commands::{
@@ -1533,6 +1535,7 @@ enum Command {
         /// **Migration mode** — on a hunt row, the band's camp moves with the herd. Rejected with a
         /// reason unless the herd is migratory; ignored by every other role.
         move_with_herd: bool,
+        leave_kill: bool,
     },
     MoveBand {
         faction: FactionId,
@@ -1548,7 +1551,7 @@ enum Command {
         target_y: u32,
         /// **The kit the ranging party is sent out with** — an `equipment.json` roster id, or
         /// `None` for the **expedition** job's default. Rejected with a reason if unknown or
-        /// wrong-job, exactly as the raiding verbs' is.
+        /// wrong-job, exactly as every party verb's is.
         kit_id: Option<String>,
         /// The scout's pack (stage 1 of early diplomacy), drawn from the band at launch.
         pack: Vec<TradeCargoItem>,
@@ -1569,17 +1572,6 @@ enum Command {
         band_id: Option<u64>,
         workers: u32,
     },
-    /// **The denial raid** (`docs/plan_denial_raid.md`) — no floor and no target faction. It names
-    /// a herd, a party size and the kit that party carries, and nothing else.
-    SendDenialRaid {
-        faction: FactionId,
-        band_id: Option<u64>,
-        party_workers: u32,
-        fauna_id: String,
-        /// **The kit the party is sent out with**, resolved once at launch. `None` = the hunt job's
-        /// default; unknown or wrong-job is a command failure. The one order this mission takes.
-        kit_id: Option<String>,
-    },
     /// **The trade expedition** (`docs/plan_contact_and_logistics.md` §Q5) — a party that walks a
     /// shipment to another band. Gated on a live **connection** between the two bands and on
     /// nothing about their factions.
@@ -1589,7 +1581,7 @@ enum Command {
         party_workers: u32,
         destination_band_id: u64,
         cargo: Vec<TradeCargoItem>,
-        /// See [`Command::SendDenialRaid::kit_id`].
+        /// See [`Command::SendExpedition::kit_id`].
         kit_id: Option<String>,
         /// An offer (always pending an answer) rather than a gift.
         offer: bool,
@@ -1647,7 +1639,7 @@ enum Command {
         band_id: Option<u64>,
         party_workers: u32,
         host_band_id: u64,
-        /// See [`Command::SendDenialRaid::kit_id`].
+        /// See [`Command::SendExpedition::kit_id`].
         kit_id: Option<String>,
     },
     /// **THE ONE BUILD VERB** (issue #175) — `build <verb> ...`, every rung of the ladder. The verb is
@@ -3950,29 +3942,6 @@ fn kept_on_hand_refusal(
     core_sim::labor_commands::kept_on_hand_refusal(&app.world, band, target)
 }
 
-/// **What this row runs on when the player names no kit** — the herd's own default for a Hunt on a
-/// resolvable quarry, the job's default for everything else.
-///
-/// It is the **same** id the wire published for that herd (`HerdTelemetryState::default_kit_id`,
-/// via `fauna::herd_default_hunt_kit`, resolved through the same seams at the same fresh tier and
-/// on the same source axis), so the command and the compose sheet cannot disagree about what "no
-/// kit named" means.
-///
-/// **Every no-kit-named hunt surface resolves through here** — `assign_labor` and both raiding
-/// verbs (`resolve_raid_kit`) — because a second resolution is a second answer, and the one the
-/// launch sheet quoted is the one the launch has to run.
-///
-/// Falls through to `default_kits.<job>` on every path with no quarry to score: a Forage, Scout or
-/// Warrior row, a herd id the registry does not carry, and a herd whose species the roster cannot
-/// resolve.
-fn default_kit_for_target(
-    app: &bevy::prelude::App,
-    equipment: &core_sim::EquipmentConfig,
-    target: &LaborTarget,
-) -> KitChoice {
-    core_sim::staffing_preview::default_kit_for_target(&app.world, equipment, target)
-}
-
 // One labor command's worth of context: the band, the role, the crew, the source's coordinates or
 // herd id, and the assignment's two mutable properties (the crop selection and the floor). Bundling
 // them would just move the noise.
@@ -3991,6 +3960,7 @@ fn handle_assign_labor(
     kit_id: Option<String>,
     take_species: Vec<String>,
     move_with_herd: bool,
+    leave_kill: bool,
 ) {
     // **One body, two callers**: the scenario loader's `labor` section replays this verb through the
     // same function and gets the refusal back as a value. Here a refusal is also the feed line the
@@ -4006,6 +3976,7 @@ fn handle_assign_labor(
         kit_id,
         take_species,
         move_with_herd,
+        leave_kill,
     };
     if let Err(refusal) =
         core_sim::command_seam::apply_assign_labor(&mut app.world, faction, band_id, order)
@@ -4283,9 +4254,8 @@ fn handle_send_scout(
         return;
     }
     let distance = hex_distance_wrapped(band_pos, target, grid_width, wrap_horizontal);
-    // **The band is the bound, and the only one** (`docs/plan_denial_raid.md` §3.1). The config's
-    // party lever is a *sampling* bound on the pre-launch estimate tables, never a rule about what
-    // may be sent: you cannot detach workers you do not have, and you may detach all the ones you do.
+    // **The band is the bound, and the only one**: you cannot detach workers you do not have, and
+    // you may detach all the ones you do.
     // The hands the player's own orders (and the walkers) leave; the sim-staffed rows give theirs up.
     //
     // **A recon party that follows an army is bounded like a war party**: by the workers to spare
@@ -4446,7 +4416,7 @@ fn handle_send_scout(
             // **The party leaves OUTFITTED** — a detached party is a band in its own right, so it
             // carries the same full kit a band spawns with, and `advance_expeditions` then **wears**
             // it: the hunting kit per animal killed and the sled per unit hauled, charged on a
-            // scout's opportunistic roadside kill exactly as on a raid's take
+            // scout's opportunistic roadside kill
             // (`.claude/rules/core_sim/equipment.md`). Without the component there would be nothing
             // for that wear to land on, and the party would publish a dry kit beside an equipped
             // haul rate — a contradiction on the wire. **Stated rather than defaulted**: an absent
@@ -4517,18 +4487,10 @@ fn handle_send_scout(
     );
 }
 
-/// **Everything outfitting a raiding party needs, once its orders are known to be legal** — the band
-/// it comes off, the herd it is aimed at, and the template it is cloned from.
-///
-/// The raiding verb [`handle_send_denial_raid`] reaches it; keeping that half in one place is what
-/// stops another herd-aimed verb from acquiring its own copy of the resident-band gate, the
-/// party-size bound and the herd lookup.
 /// **The half of outfitting that has nothing to do with the mission** — a real *resident* band, a
 /// legal party size, and the template the detached party is cloned from.
 ///
-/// Split out of [`OutfittedParty`] so a **fourth** verb (the trade expedition, which names a band
-/// rather than a herd) could reuse the resident-band gate and the party bound without acquiring its
-/// own copy of them — the exact reason the raid seam was extracted for the third.
+/// Every party verb shares it, so the resident-band gate and the party bound have one copy.
 struct OutfittedBand {
     band: SelectedBand,
     /// The home band's cohort, cloned as the detached party's template.
@@ -4613,82 +4575,6 @@ fn outfit_detached_party(
     })
 }
 
-struct OutfittedParty {
-    band: SelectedBand,
-    /// The herd's live tile, captured as the party's initial travel target.
-    herd_pos: UVec2,
-    /// **The herd's species display name**, captured in the same lookup that proved the herd live and
-    /// carried onto the mission (`ExpeditionMission::target_species`). This is the only moment the
-    /// name is guaranteed available — the gate below refuses a launch the registry cannot resolve, and
-    /// the herd may be gone from both the registry and the published telemetry long before the party
-    /// stops being bound to it (issue #378).
-    herd_species: String,
-    /// The home band's cohort, cloned as the detached party's template.
-    cohort: PopulationCohort,
-    unit_kind: String,
-    unit_tags: Vec<String>,
-}
-
-/// Validate a raiding order and gather what launching it needs: a real **resident** band, a **live**
-/// herd, and a **legal party size**. Emits its own `ExpeditionSent` failure event and answers `None`
-/// on any refusal, so a caller holding a `Some` has nothing left to check.
-///
-/// `verb` names the command in the refusal text, so the two verbs read as themselves.
-fn outfit_raiding_party(
-    app: &mut bevy::prelude::App,
-    faction: FactionId,
-    band_id: Option<u64>,
-    party_workers: u32,
-    fauna_id: &str,
-    verb: &str,
-) -> Option<OutfittedParty> {
-    // The band half — the resident-band gate, the party bound and the cohort template — is
-    // `outfit_detached_party`'s, shared with the trade verb. What is left here is the herd.
-    let OutfittedBand {
-        band,
-        cohort,
-        unit_kind,
-        unit_tags,
-    } = outfit_detached_party(app, faction, band_id, party_workers, verb)?;
-
-    // The target must resolve to a live herd; capture its current tile as the initial travel target
-    // and its species as the name the party will be known by for the rest of its life.
-    let target = {
-        let registry = app.world.resource::<HerdRegistry>();
-        registry
-            .find(fauna_id)
-            .map(|herd| (herd.position(), herd.species.clone()))
-    };
-    let Some((herd_pos, herd_species)) = target else {
-        emit_command_failure(
-            app,
-            CommandEventKind::ExpeditionSent,
-            faction,
-            format!("{verb}: no live herd '{fauna_id}'."),
-        );
-        return None;
-    };
-
-    if refuse_if_sealed(
-        app,
-        faction,
-        CommandEventKind::ExpeditionSent,
-        band.entity,
-        core_sim::travel::Traveller::WorkParty,
-        herd_pos,
-    ) {
-        return None;
-    }
-    Some(OutfittedParty {
-        band,
-        herd_pos,
-        herd_species,
-        cohort,
-        unit_kind,
-        unit_tags,
-    })
-}
-
 /// **What a detached party leaves outfitted with — TAKEN from its home band's stockpile.**
 ///
 /// For every item the party's kit uses, `ceil(party_workers ÷ workers_per_unit)` units leave the
@@ -4712,234 +4598,15 @@ fn issue_party_kit(
         .unwrap_or_default()
 }
 
-/// **The party a launch forecast is quoted for, and the haul it drags** — the kit the band would
-/// actually ISSUE it ([`BandEquipment::party_issue`] on the band's live ledger), resolved through
-/// [`core_sim::forecast_query::issued_raid_party`], the seam the compose sheet's query uses too. A
-/// band short of spears is quoted the raid it will really send, bare or partly armed, rather than a
-/// full kit it cannot hand over.
-///
-/// **It takes the QUARRY'S MASS** because a mass-bounded weapon is only a weapon against animals it
-/// can hold: a raid sent with traps after a mammoth must be quoted at the bare hand's attack, which
-/// is the gate refusing the raid — the same answer the take will give.
-fn launch_forecast_party(
-    app: &bevy::prelude::App,
-    band: Entity,
-    kit: &KitChoice,
-    party_workers: u32,
-    quarry_body_mass: f32,
-    faction: FactionId,
-) -> (HuntingParty, f32) {
-    let ledger = app
-        .world
-        .get::<BandEquipment>(band)
-        .cloned()
-        .unwrap_or_default();
-    core_sim::forecast_query::issued_raid_party(
-        &app.world,
-        &ledger,
-        kit,
-        party_workers,
-        quarry_body_mass,
-        faction,
-    )
-}
-
-/// Resolve the kit a raiding verb was given, or refuse the launch with a reason.
-///
-/// **Fails closed, exactly as the floor does.** An unknown id, or one whose `jobs` does not cover
-/// `hunt`, is a command failure — never a silent fall back to the default, because a party quietly
-/// re-armed is the opposite of the comparison the player asked for.
-///
-/// **Absent = the TARGET HERD's default, not the job's** — the same `default_kit_for_target` seam
-/// `handle_assign_labor` resolves through, keyed on the herd this raid names. The client's launch
-/// sheet reads that herd's `defaultKitId` and asks the denial query at it; resolving
-/// `default_kits.hunt` here would launch a party on a different kit
-/// than the forecast the player committed from — the silent substitution the refusal above exists to
-/// prevent, arriving through the absent-token door.
-fn resolve_raid_kit(
-    app: &mut bevy::prelude::App,
-    faction: FactionId,
-    verb: &str,
-    kit_id: Option<&str>,
-    fauna_id: &str,
-) -> Option<KitChoice> {
-    let equipment_cfg = app.world.resource::<EquipmentConfigHandle>().get();
-    // A target built to NAME the herd, never to state an assignment — hence the floor constant.
-    let absent = default_kit_for_target(
-        app,
-        &equipment_cfg,
-        &LaborTarget::Hunt {
-            fauna_id: fauna_id.to_string(),
-            floor: SOURCE_NAMED_NOT_ASSIGNED,
-            move_with_herd: false,
-        },
-    );
-    let resolved = equipment_cfg.resolve_kit_or(kit_id, KitJob::Hunt, absent);
-    match resolved {
-        Ok(kit) => Some(kit),
-        Err(reason) => {
-            emit_command_failure(
-                app,
-                CommandEventKind::ExpeditionSent,
-                faction,
-                format!("{verb}: {reason}."),
-            );
-            None
-        }
-    }
-}
-
-/// **The round-trip walk**, in turns, from the launching band's tile out to the herd and back — the
-/// half of a trip's length the band-agnostic forecast cannot see. `denial_forecast` counts only the
-/// turns spent working the herd once in reach, so the walk is added
-/// here, where the launching band's tile is known. (The per-herd snapshot tables are band-agnostic —
-/// one row serves every band — so the **client** adds this same travel from the selected band's tile.)
-/// Decimal places the denial launch line prints its payload and waste to — one, because the sheet is
-/// quoting an approximation ("~") of a whole raid and a second digit would read as precision the
-/// projection does not have. The `detail` twin keeps the finer `{:.2}` a machine reader wants.
-const DENIAL_LEDGER_DECIMALS: usize = 1;
-
-/// Decimal places the same line prints a **material** haul to — finer than the food figure beside
-/// it, for the reason `systems::expeditions::HAUL_MATERIAL_DECIMALS` is finer than a whole count: a
-/// raid can honestly come home with a *fraction* of a hide, and a one-digit readout would print
-/// `~0.0` over a pack that really did bank pelts — the exact `~0.0` the omission rule below exists
-/// to prevent.
-const DENIAL_LEDGER_MATERIAL_DECIMALS: usize = 2;
-
-/// **What a denial raid brings home and what it leaves — food AND materials.**
-///
-/// A Grey Wolf Pack pays `provisions_per_biomass == 0`, so a food-only line reads *"~0.0 food home,
-/// ~0.0 left on the range"* on exactly the raid whose waste is total, and says nothing at all about
-/// the hides that raid really banks. [`core_sim::DenialForecast::delivered_material`] states that
-/// haul per material, so this line states it too — **the client's own take line
-/// (`SourceForecast.denial_take_bbcode`) reads that same field off that same forecast**, and the
-/// server's sentence and the client's must not disagree about one raid. The material id is printed
-/// verbatim; `materials.json` authors no display name, and the client resolves the same key.
-///
-/// **A component with nothing on either side of it is omitted rather than printed as `~0.0`**, the
-/// `describe_haul` rule: a zero there is a fact about the species, not about this raid — and an
-/// empty `delivered_material` is *"no row"*, never a zero, so nothing has to special-case it.
-///
-/// **The waste stays food-only, deliberately.** `DenialForecast` carries no `wasted_material` and is
-/// not to grow one: Ray ruled the per-material waste out of scope (the waste is already legible as a
-/// percentage, so a second reading buys nothing), and a flat "wasted materials" scalar would be the
-/// retired trade axis under a new name. See `DenialForecast::delivered_material`'s own comment.
-fn describe_denial_ledger(forecast: &core_sim::DenialForecast) -> String {
-    let mut ledger = Vec::new();
-    if forecast.delivered_food > 0.0 || forecast.wasted_food > 0.0 {
-        ledger.push(format!(
-            "~{:.*} food home, ~{:.*} left on the range",
-            DENIAL_LEDGER_DECIMALS,
-            forecast.delivered_food,
-            DENIAL_LEDGER_DECIMALS,
-            forecast.wasted_food
-        ));
-    }
-    // One clause per material, never a sum: a total of hide and bone is the retired trade axis under
-    // a new name. Same grammar as the food clause above, so the two read as one ledger.
-    for payoff in &forecast.delivered_material {
-        ledger.push(format!(
-            "~{:.*} {} home",
-            DENIAL_LEDGER_MATERIAL_DECIMALS, payoff.amount, payoff.material
-        ));
-    }
-    if ledger.is_empty() {
-        // Neither meat nor material: the raid destroys animals and genuinely brings nothing back.
-        //
-        // **It says PREY, not "quarry".** `quarry` is a rung id, a build verb and a deposit readout
-        // throughout this arc, and one word naming both the animal you chase and the pit you dig is
-        // a bug report waiting to happen — the client's compose sheet renamed its own row for the
-        // same reason. `home` is carried over from the clauses above so the two read as one ledger.
-        return "nothing worth hauling home from this prey".to_string();
-    }
-    ledger.join("; ")
-}
-
-/// Turns a raid spends on the road, there and back over the ground the sender knows.
-fn round_trip_travel_turns(
-    app: &bevy::prelude::App,
-    faction: FactionId,
-    band: bevy::prelude::Entity,
-    herd_pos: UVec2,
-) -> u32 {
-    let traveller = core_sim::travel::Traveller::WorkParty;
-    let pace = traveller.pace(&app.world.resource::<core_sim::MovementConfigHandle>().get());
-    tile_of_band(app, band)
-        .and_then(|from| {
-            core_sim::travel::TravelGrounds::in_world(&app.world).turns(
-                faction,
-                traveller.class(),
-                from,
-                core_sim::travel::Goal::Hex(herd_pos),
-                pace,
-                0,
-            )
-        })
-        .map_or(0, |one_way| 2 * one_way)
-}
-
-/// Draw `party_workers` off the home band and spawn the detached party on `mission`, heading for the
-/// herd's live tile. Draws **no** provisions — a raiding party lives off its kills — and leaves
-/// **outfitted**, because a detached party is a band in its own right and carries the same full kit
-/// one spawns with (which `advance_expeditions` then wears per animal killed and per unit hauled).
-///
-/// **`None` when the home band's cohort is gone, and the caller must publish a FAILURE.** It used to
-/// answer `Entity::PLACEHOLDER`, which the callers then stamped into a
-/// `status=applied mission=… expedition=<placeholder bits>` feed line — *"the order worked"* for a
-/// party that was never spawned. That is the one shape a command log must never produce, so the
-/// impossible state is now a refusal rather than a sentinel entity.
-fn launch_detached_party(
-    app: &mut bevy::prelude::App,
-    outfit: OutfittedParty,
-    party_workers: u32,
-    mission: ExpeditionMission,
-    // **The kit the party is sent out with, resolved ONCE here.** It rides the `Expedition` for the
-    // party's whole life and is never re-resolved against the home band's later stock — a party sent
-    // out bare would otherwise silently re-arm the moment the band's spears were counted again.
-    kit: KitChoice,
-) -> Option<bevy::prelude::Entity> {
-    let OutfittedParty {
-        band,
-        herd_pos,
-        // Not read here: the caller has already spent it composing the `mission` argument, which is
-        // where the name lives for the party's life.
-        herd_species: _,
-        cohort,
-        unit_kind,
-        unit_tags,
-    } = outfit;
-    launch_party_from_band(
-        app,
-        OutfittedBand {
-            band,
-            cohort,
-            unit_kind,
-            unit_tags,
-        },
-        party_workers,
-        mission,
-        // A raid leaves hunting, aimed at its herd, with an empty pack and no provisions — it lives
-        // off its kills.
-        LaunchOrders {
-            phase: ExpeditionPhase::Hunting,
-            target: herd_pos,
-            provisions: FoodMix::default(),
-            cargo: LocalStore::new(),
-        },
-        kit,
-    )
-}
-
 /// **What the launch below needs that the band and the mission do not say** — where the party is
 /// pointed, what phase it starts in, and what it leaves loaded with.
 ///
-/// Bundled rather than passed as four parameters because they are one decision per verb: a raid
-/// leaves hunting with nothing, a shipment leaves outbound with a drawn larder and a cargo.
+/// Bundled rather than passed as four parameters because they are one decision per verb.
 struct LaunchOrders {
     phase: ExpeditionPhase,
     target: UVec2,
     /// Provisions **already drawn** from the home band and handed to the party's own pack, by keeping
-    /// class (#706). A raid draws none.
+    /// class (#706).
     provisions: FoodMix,
     /// The shipment the party is carrying, a store of its own — never merged into the pack above,
     /// or a hungry party would eat what it was sent to deliver.
@@ -4950,8 +4617,8 @@ struct LaunchOrders {
 /// workers from the band's pool, retasks the cloned cohort, allocates the party's own `BandId` and
 /// spawns it outfitted.
 ///
-/// **`None` when the home band's cohort is gone, and the caller must publish a FAILURE** — see
-/// [`launch_detached_party`]'s note on the placeholder entity that used to be answered instead.
+/// **`None` when the home band's cohort is gone, and the caller must publish a FAILURE**, never an
+/// `applied` line for a party that was not spawned.
 fn launch_party_from_band(
     app: &mut bevy::prelude::App,
     outfit: OutfittedBand,
@@ -5033,192 +4700,6 @@ fn launch_party_from_band(
     // The party's hands left the pool: the sources give them up in the next snapshot.
     restaff_and_reseed(app, band.entity);
     Some(expedition_entity)
-}
-
-/// Outfit and launch a **denial raid** (`docs/plan_denial_raid.md`). Text form:
-/// `send_denial_raid <faction> <band> <party_workers> <fauna_id>`.
-///
-/// **There is no floor to validate**: the mission carries no numbers, so the order is *"this herd,
-/// this many people"* and the only refusals are the shared ones
-/// ([`outfit_raiding_party`]). `floor` appears nowhere in the command, the feed line or the detail.
-///
-/// **The verdict is `turns_to_collapse`, not a food total** (§1.1): a raid succeeds by pushing the
-/// herd under `ecology.collapse_fraction` — the point of no return — and walking away, and what it
-/// hauls home is a rounding error against what it killed. When the party cannot get there at all,
-/// the line **says so** rather than showing a blank (§3).
-fn handle_send_denial_raid(
-    app: &mut bevy::prelude::App,
-    faction: FactionId,
-    band_id: Option<u64>,
-    party_workers: u32,
-    fauna_id: String,
-    kit_id: Option<String>,
-) {
-    // **The one order this mission takes, and it fails closed.** A denial raid carries no floor, but
-    // the party still has to be sent with *something*.
-    let Some(kit) = resolve_raid_kit(
-        app,
-        faction,
-        "send_denial_raid",
-        kit_id.as_deref(),
-        &fauna_id,
-    ) else {
-        return;
-    };
-    let Some(outfit) = outfit_raiding_party(
-        app,
-        faction,
-        band_id,
-        party_workers,
-        &fauna_id,
-        "send_denial_raid",
-    ) else {
-        return;
-    };
-
-    let cfg = app.world.resource::<ExpeditionConfigHandle>().get();
-    let forecast = {
-        let fauna = app.world.resource::<FaunaConfigHandle>().get();
-        // The reported band's width (`combat_config.forecast_range_sigmas`) — a readout lever, so
-        // widening it cannot move an animal.
-        let range_sigmas = app
-            .world
-            .resource::<CombatConfigHandle>()
-            .get()
-            .forecast_range_sigmas;
-        // Quoted at the kit the raid would be ISSUED — the verdict rests on kills, which the fight
-        // owns, so a bare-handed raid is told it cannot do the job rather than promised it can.
-        let registry = app.world.resource::<HerdRegistry>();
-        registry.find(&fauna_id).map(|herd| {
-            // Resolved INSIDE the herd lookup: the attack tier is a fact about this party against
-            // THIS animal, not about the party alone.
-            let (party, per_worker_haul) = launch_forecast_party(
-                app,
-                outfit.band.entity,
-                &kit,
-                party_workers,
-                herd.body_mass,
-                faction,
-            );
-            denial_forecast(
-                party_workers,
-                herd,
-                &fauna,
-                per_worker_haul,
-                &cfg,
-                &core_sim::carry::faction_carry(&app.world, faction),
-                &party,
-                range_sigmas,
-            )
-        })
-    };
-    let travel_turns = round_trip_travel_turns(app, faction, outfit.band.entity, outfit.herd_pos);
-    let (verdict, verdict_detail) = match &forecast {
-        Some(f) => {
-            let waste = describe_denial_ledger(f);
-            match f.turns_to_collapse {
-                Some(turns) => (
-                    // **The range, not a promise** (`docs/plan_hunt_through_combat.md` §6.4) — the
-                    // retreat is stochastic, so the verdict is a band. It collapses to one number
-                    // when the distribution is degenerate, which the client reads by comparing the
-                    // three; here the prose does the same.
-                    format!(
-                        " — past recovery in {} ({} raiding + {} travel); {} animals killed, {}",
-                        describe_collapse_window(
-                            f.turns_to_collapse_low,
-                            turns,
-                            f.turns_to_collapse_high
-                        ),
-                        turns,
-                        travel_turns,
-                        f.animals_killed,
-                        waste
-                    ),
-                    format!(
-                        " outcome={} turns_to_collapse={} low={} high={} travel_turns={} \
-                         animals={} food={:.2} wasted={:.2}",
-                        f.outcome.as_str(),
-                        turns,
-                        f.turns_to_collapse_low.unwrap_or(0),
-                        f.turns_to_collapse_high.unwrap_or(0),
-                        travel_turns,
-                        f.animals_killed,
-                        f.delivered_food,
-                        f.wasted_food
-                    ),
-                ),
-                // **Never a blank** (§3). A party whose kills cannot outpace the herd's regrowth is
-                // told exactly that; one that is merely slow is told the horizon ran out.
-                None => (
-                    match f.outcome {
-                        core_sim::DenialOutcome::Repelled => format!(
-                            " — this party CANNOT drive the {} past recovery: its kills do not \
-                             outpace the herd's regrowth",
-                            fauna_id
-                        ),
-                        _ => format!(
-                            " — a long raid: the {} is not past recovery within {} turns",
-                            fauna_id, cfg.hunt.forecast_horizon_turns
-                        ),
-                    },
-                    format!(
-                        " outcome={} turns_to_collapse=none travel_turns={} animals={} \
-                         food={:.2} wasted={:.2}",
-                        f.outcome.as_str(),
-                        travel_turns,
-                        f.animals_killed,
-                        f.delivered_food,
-                        f.wasted_food
-                    ),
-                ),
-            }
-        }
-        None => (String::new(), String::new()),
-    };
-
-    let band_label = outfit.band.label.clone();
-    let band_durable_id = outfit.band.id;
-    // Read off the outfit BEFORE it is moved into the launch, for the same reason `band_label` is.
-    let target_species = outfit.herd_species.clone();
-    let mission = ExpeditionMission::Deny {
-        fauna_id: fauna_id.clone(),
-        target_species,
-    };
-    // The species on the line, the id in the `herd=` token — as the hunt launch does.
-    let target_display = mission.target_display().to_string();
-    // **A launch that did not happen publishes a FAILURE, never an `applied` line** — see
-    // `launch_detached_party`, which answers `None` rather than a placeholder entity.
-    let Some(expedition_entity) =
-        launch_detached_party(app, outfit, party_workers, mission, kit.clone())
-    else {
-        emit_command_failure(
-            app,
-            CommandEventKind::ExpeditionSent,
-            faction,
-            format!("send_denial_raid: {band_label} has no population to outfit from."),
-        );
-        return;
-    };
-
-    let tick = app.world.resource::<SimulationTick>().0;
-    push_band_event(
-        app,
-        tick,
-        CommandEventKind::ExpeditionSent,
-        faction,
-        band_durable_id,
-        format!(
-            "{} denial raid -> {}{}",
-            band_label, target_display, verdict
-        ),
-        Some(format!(
-            "status=applied mission=deny workers={} herd={} expedition={}{}",
-            party_workers,
-            fauna_id,
-            expedition_entity.to_bits(),
-            verdict_detail
-        )),
-    );
 }
 
 /// **The kit a provisioned or posted party is sent out with**, resolved against the `expedition`
@@ -5751,15 +5232,14 @@ fn launch_trade_party(
     terms: core_sim::ShipmentTerms,
 ) -> bool {
     const VERB: &str = "send_trade_expedition";
-    // **The kit fails closed**, resolved before anything is drawn — the rule both raiding verbs
-    // follow. A named kit is validated against the **expedition** job, but a trade party carries
+    // **The kit fails closed**, resolved before anything is drawn — A named kit is validated against the **expedition** job, but a trade party carries
     // NONE unless the command names one ([`resolve_trade_party_kit`]): its walk is provisioned from
     // the band's store, and the ranging kit is the scout's.
     let Some(kit) = resolve_trade_party_kit(app, faction, VERB, kit_id.as_deref()) else {
         return false;
     };
-    // The resident-band gate, the party bound and the cohort template — the same seam both raiding
-    // verbs outfit through, so this verb could not acquire its own copy of them.
+    // The resident-band gate, the party bound and the cohort template — the seam every party verb
+    // outfits through.
     let Some(outfit) = outfit_detached_party(app, faction, band_id, party_workers, VERB) else {
         return false;
     };
@@ -5955,38 +5435,6 @@ fn launch_trade_party(
         )),
     );
     true
-}
-
-/// The collapse verdict's turn window as prose — *"4 turns"* when the distribution is degenerate,
-/// *"3–5 turns"* when it is not, *"3+ turns"* when the pessimistic end never gets there at all, and
-/// *"up to 5 turns"* when only the pessimistic end did.
-///
-/// **A range that is a point must READ as a point** — the rule every range on this wire follows: the
-/// sim publishes three numbers and *"say 4, not 4–4"* is the reader's comparison, not a stored flag.
-///
-/// # The prose may not contradict any of the three numbers beside it
-///
-/// `likely` is a **separate projection** ([`core_sim::denial_forecast`] runs one per quantile), so it
-/// is not bound to sit between `low` and `high`: the take is quantised to whole animals, and a
-/// lumpier schedule can put the expected run outside the two extremes it was not derived from. The
-/// degenerate arm used to test only `low == high` and then print `likely`, so `low = high = 3` beside
-/// `likely = 4` rendered *"4 turns"* against a published band of 3–3 — prose disagreeing with the
-/// `low=`/`high=` tokens in the very same feed entry.
-///
-/// So the window is the span of **all three** published numbers, and it collapses to a point only
-/// when all three agree.
-fn describe_collapse_window(low: Option<u32>, likely: u32, high: Option<u32>) -> String {
-    match (low, high) {
-        (Some(low), Some(high)) if low == likely && likely == high => format!("{likely} turns"),
-        (Some(low), Some(high)) => format!("{}–{} turns", low.min(likely), high.max(likely)),
-        // The pessimistic draw never gets there inside the horizon — an honest open-ended window
-        // rather than a second number the projection did not produce.
-        (Some(low), None) => format!("{}+ turns", low.min(likely)),
-        // The mirror case: only the pessimistic end reached the line. Stating it as a *ceiling*
-        // keeps the number the projection did produce, where the default below discarded it.
-        (None, Some(high)) => format!("up to {} turns", high.max(likely)),
-        (None, None) => format!("{likely} turns"),
-    }
 }
 
 /// Order an expedition home: set its phase to `Returning` (it chases the home band's live tile and
@@ -9402,6 +8850,7 @@ fn command_from_payload(
             kit_id,
             take_species,
             move_with_herd,
+            leave_kill,
         } => Some(Command::AssignLabor {
             faction: FactionId(faction_id),
             band_id,
@@ -9415,6 +8864,7 @@ fn command_from_payload(
             kit_id,
             take_species,
             move_with_herd,
+            leave_kill,
         }),
         ProtoCommandPayload::MoveBand {
             faction_id,
@@ -9463,19 +8913,6 @@ fn command_from_payload(
             faction: FactionId(faction_id),
             band_id,
             workers,
-        }),
-        ProtoCommandPayload::SendDenialRaid {
-            faction_id,
-            band_id,
-            party_workers,
-            fauna_id,
-            kit_id,
-        } => Some(Command::SendDenialRaid {
-            faction: FactionId(faction_id),
-            band_id,
-            party_workers,
-            fauna_id,
-            kit_id,
         }),
         ProtoCommandPayload::SendTradeExpedition {
             faction_id,
@@ -10574,7 +10011,6 @@ fn commanding_faction(command: &Command) -> Option<(FactionId, &'static str)> {
         Command::SendExpedition { faction, .. } => Some((*faction, "send_expedition")),
         Command::RecallExpedition { faction, .. } => Some((*faction, "recall_expedition")),
         Command::SplitBand { faction, .. } => Some((*faction, "split_band")),
-        Command::SendDenialRaid { faction, .. } => Some((*faction, "send_denial_raid")),
         Command::SendTradeExpedition { faction, .. } => Some((*faction, "send_trade_expedition")),
         Command::StationExpedition { faction, .. } => Some((*faction, "station_expedition")),
         Command::AnswerFork { faction, .. } => Some((*faction, "answer_fork")),
@@ -10670,11 +10106,6 @@ fn commanding_faction(command: &Command) -> Option<(FactionId, &'static str)> {
 /// seat exists.
 fn querying_faction(query: &QueryPayload) -> Option<(FactionId, &'static str)> {
     match query {
-        // Each carries a client-supplied `faction_id` and is answered out of that faction's private
-        // state: a named band's live equipment wear, its idle workers, its take curve.
-        QueryPayload::DenialRaidForecast(ask) => {
-            Some((FactionId(ask.faction_id), "denial_raid_forecast"))
-        }
         QueryPayload::HuntCrewTake(ask) => Some((FactionId(ask.faction_id), "hunt_crew_take")),
         QueryPayload::WorkPartyForecast(ask) => {
             Some((FactionId(ask.faction_id), "work_party_forecast"))
@@ -10943,6 +10374,7 @@ fn apply_command(app: &mut bevy::prelude::App, command: Command) {
             kit_id,
             take_species,
             move_with_herd,
+            leave_kill,
         } => {
             handle_assign_labor(
                 app,
@@ -10958,6 +10390,7 @@ fn apply_command(app: &mut bevy::prelude::App, command: Command) {
                 kit_id,
                 take_species,
                 move_with_herd,
+                leave_kill,
             );
         }
         Command::MoveBand {
@@ -11004,15 +10437,6 @@ fn apply_command(app: &mut bevy::prelude::App, command: Command) {
             workers,
         } => {
             handle_split_band(app, faction, band_id, workers);
-        }
-        Command::SendDenialRaid {
-            faction,
-            band_id,
-            party_workers,
-            fauna_id,
-            kit_id,
-        } => {
-            handle_send_denial_raid(app, faction, band_id, party_workers, fauna_id, kit_id);
         }
         Command::SendTradeExpedition {
             faction,
@@ -14742,6 +14166,7 @@ mod tests {
                 fauna_id: id.clone(),
                 floor: 0.5,
                 move_with_herd: false,
+                leave_kill: false,
             },
         );
 
@@ -14950,6 +14375,7 @@ mod tests {
             None,
             Vec::new(),
             false,
+            false,
         );
         // **The count is the Max and the sim staffs the crew** (#871): stone never renews, so its
         // reach is the Max in heads, and the band's gear and bare cut decide how many of them work.
@@ -14972,6 +14398,7 @@ mod tests {
             None,
             None,
             Vec::new(),
+            false,
             false,
         );
         assert_eq!(
@@ -15050,6 +14477,7 @@ mod tests {
                 None,
                 kit,
                 Vec::new(),
+                false,
                 false,
             );
         };
@@ -15144,6 +14572,7 @@ mod tests {
                 None,
                 None,
                 Vec::new(),
+                false,
                 false,
             );
         }
@@ -15318,6 +14747,7 @@ mod tests {
                 kit,
                 Vec::new(),
                 false,
+                false,
             );
         };
         // The band is named by its id alone: the lone number is read as the band by the server.
@@ -15421,6 +14851,7 @@ mod tests {
                 None,
                 None,
                 Vec::new(),
+                false,
                 false,
             );
         };
@@ -16961,6 +16392,7 @@ mod tests {
             None,
             Vec::new(),
             false,
+            false,
         );
         app.world
             .resource_mut::<core_sim::DiscoveryProgressLedger>()
@@ -17059,6 +16491,7 @@ mod tests {
                 None,
                 Vec::new(),
                 false,
+                false,
             );
             assert_eq!(
                 staffed(&mut app),
@@ -17081,6 +16514,7 @@ mod tests {
             None,
             None,
             Vec::new(),
+            false,
             false,
         );
         let roadwork_max = |app: &mut bevy::prelude::App| {
@@ -17188,6 +16622,7 @@ mod tests {
             None,
             Vec::new(),
             follow,
+            false,
         );
     }
 
@@ -17310,6 +16745,7 @@ mod tests {
             None,
             Vec::new(),
             follow,
+            false,
         );
     }
 
@@ -17808,6 +17244,7 @@ mod tests {
                 fauna_id: id.clone(),
                 floor: 0.5,
                 move_with_herd: false,
+                leave_kill: false,
             },
         );
         {
@@ -17937,6 +17374,7 @@ mod tests {
             None,
             None,
             Vec::new(),
+            false,
             false,
         );
         let allocation = app
@@ -18294,6 +17732,7 @@ mod tests {
             None,
             vec![displaced.clone()],
             false,
+            false,
         );
         assert_eq!(
             band_take_selection(&app, coord),
@@ -18319,6 +17758,7 @@ mod tests {
             None,
             None,
             vec![displaced.clone()],
+            false,
             false,
         );
 
@@ -18419,6 +17859,7 @@ mod tests {
             None,
             None,
             vec![crop.clone(), displaced],
+            false,
             false,
         );
 
@@ -18610,6 +18051,7 @@ mod tests {
             None,
             take.iter().map(|key| (*key).to_string()).collect(),
             false,
+            false,
         );
     }
 
@@ -18703,6 +18145,7 @@ mod tests {
             None,
             None,
             Vec::new(),
+            false,
             false,
         );
     }
@@ -18864,11 +18307,11 @@ mod tests {
         );
     }
 
-    /// Launch a raiding party of `PARTY_ON_A_RECALLED_RAID` off the world's first resident band at
-    /// the first live herd, returning `(band, party, the band's working count before the launch)` —
-    /// the shared opening of both recall fixtures below, so the "cancelled in camp" and "walked home"
-    /// cases cannot diverge in how the party was raised.
-    fn launch_a_raiding_party(
+    /// Launch a scouting party of `PARTY_ON_A_RECALLED_WALK` off the world's first resident band
+    /// toward the first live herd's tile, returning `(band, party, the band's working count before
+    /// the launch)` — the shared opening of both recall fixtures below, so the "cancelled in camp"
+    /// and "walked home" cases cannot diverge in how the party was raised.
+    fn launch_a_party(
         app: &mut bevy::prelude::App,
         faction: FactionId,
     ) -> (Entity, Entity, Scalar) {
@@ -18886,15 +18329,22 @@ mod tests {
             .get::<PopulationCohort>(band)
             .expect("the band has a cohort")
             .working;
-        let herd_id = app
+        let target = app
             .world
             .resource::<HerdRegistry>()
             .herds
             .first()
             .expect("worldgen seeded a herd")
-            .id
-            .clone();
-        handle_send_denial_raid(app, faction, None, PARTY_ON_A_RECALLED_RAID, herd_id, None);
+            .position();
+        handle_send_expedition(
+            app,
+            faction,
+            None,
+            PARTY_ON_A_RECALLED_WALK,
+            target.x,
+            target.y,
+            None,
+        );
         let party = {
             let mut query = app.world.query_filtered::<Entity, With<Expedition>>();
             query
@@ -18907,7 +18357,7 @@ mod tests {
 
     /// A party small enough for any starting band to outfit, and large enough that its workers going
     /// missing is visible in the band's `working` count.
-    const PARTY_ON_A_RECALLED_RAID: u32 = 2;
+    const PARTY_ON_A_RECALLED_WALK: u32 = 2;
 
     /// **Cancelling a party that has not left is a CANCEL, not a round trip.**
     ///
@@ -18925,7 +18375,7 @@ mod tests {
         app.world
             .insert_resource(CommandSenderResource(unbounded::<CommandDelivery>().0));
         let faction = FactionId(0);
-        let (band, party, working_before) = launch_a_raiding_party(&mut app, faction);
+        let (band, party, working_before) = launch_a_party(&mut app, faction);
         let party_band_id = *app
             .world
             .get::<BandId>(party)
@@ -18992,7 +18442,7 @@ mod tests {
         app.world
             .insert_resource(CommandSenderResource(unbounded::<CommandDelivery>().0));
         let faction = FactionId(0);
-        let (_band, party, _working) = launch_a_raiding_party(&mut app, faction);
+        let (_band, party, _working) = launch_a_party(&mut app, faction);
         assert_eq!(published_follow_unit(&mut app), 0, "not following: 0");
         app.world
             .get_mut::<Expedition>(party)
@@ -19057,6 +18507,7 @@ mod tests {
                     fauna_id: herd_id,
                     floor: 0.5,
                     move_with_herd: true,
+                    leave_kill: false,
                 },
                 pool,
                 pool,
@@ -19310,7 +18761,7 @@ mod tests {
         app.world
             .insert_resource(CommandSenderResource(unbounded::<CommandDelivery>().0));
         let faction = FactionId(0);
-        let (band, party, working_before) = launch_a_raiding_party(&mut app, faction);
+        let (band, party, working_before) = launch_a_party(&mut app, faction);
 
         // Put the party out on the map, past the comm range its fold-back needs.
         let camp = app
@@ -19473,7 +18924,7 @@ mod tests {
         // Resolve a turn first, so the baseline the recaptures below hold is a committed one.
         resolve_turn_with_auto_orders(&mut app);
 
-        let (_band, party, _working_before) = launch_a_raiding_party(&mut app, faction);
+        let (_band, party, _working_before) = launch_a_party(&mut app, faction);
         let party_entity = party.to_bits();
         let party_band_id = *app
             .world
@@ -19507,7 +18958,7 @@ mod tests {
     /// A playtest reported the party row's ✕ doing nothing on turn after turn, with the feed saying
     /// `Expedition 2 does not exist in the simulation` — `resolve_expedition_entity`'s `no_such_band`
     /// arm. The client echoes back the `band_id` off the party's snapshot row, so the claim under
-    /// test is a *round trip*: launch through `handle_send_denial_raid`, read the id off the
+    /// test is a *round trip*: launch through `handle_send_expedition`, read the id off the
     /// **encoded** frame, and recall with exactly that value.
     ///
     /// Asserted across the states the report implicates — the id is read again after a turn has
@@ -19521,7 +18972,7 @@ mod tests {
         app.world
             .insert_resource(CommandSenderResource(unbounded::<CommandDelivery>().0));
         let faction = FactionId(0);
-        let (_band, party, _working_before) = launch_a_raiding_party(&mut app, faction);
+        let (_band, party, _working_before) = launch_a_party(&mut app, faction);
 
         let at_launch = published_party_band_id(&mut app);
         assert_ne!(
@@ -19569,53 +19020,6 @@ mod tests {
                 .phase,
             ExpeditionPhase::Returning,
             "the id the snapshot published must resolve to the party it names and turn it for home"
-        );
-    }
-
-    /// **A denial party is addressable by its published id too** — the second spawn site allocates a
-    /// `BandId` exactly as the hunt's does, and the recall verb makes no distinction between the
-    /// three missions, so neither may the round trip.
-    #[test]
-    fn a_denial_party_is_recalled_by_the_band_id_its_snapshot_row_published() {
-        let mut app = build_world_app();
-        app.world
-            .insert_resource(CommandSenderResource(unbounded::<CommandDelivery>().0));
-        let faction = FactionId(0);
-        let herd_id = app
-            .world
-            .resource::<HerdRegistry>()
-            .herds
-            .first()
-            .expect("worldgen seeded a herd")
-            .id
-            .clone();
-        handle_send_denial_raid(
-            &mut app,
-            faction,
-            None,
-            PARTY_ON_A_RECALLED_RAID,
-            herd_id,
-            None,
-        );
-        let party = {
-            let mut query = app.world.query_filtered::<Entity, With<Expedition>>();
-            query
-                .iter(&app.world)
-                .next()
-                .expect("the launch spawned a detached party")
-        };
-
-        let published = published_party_band_id(&mut app);
-        assert_ne!(published, 0, "a denial party carries its own durable id");
-
-        handle_recall_expedition(&mut app, faction, published);
-
-        // The party never left camp, so the recall is the in-camp cancel — which is still the proof
-        // the id resolved: the `no_such_band` arm despawns nothing and folds nothing back.
-        assert!(
-            !app.world.entities().contains(party),
-            "a denial party recalled where it stands folds back at once, which it cannot do unless \
-             its published id resolved"
         );
     }
 
@@ -19669,6 +19073,7 @@ mod tests {
                 kit_id: None,
                 take_species: Vec::new(),
                 move_with_herd: false,
+                leave_kill: false,
             };
             log_dispatched_command(&mut log, &command);
             apply_command(&mut app, command);
@@ -19742,6 +19147,7 @@ mod tests {
             kit_id: None,
             take_species: Vec::new(),
             move_with_herd: false,
+            leave_kill: false,
         };
         log_dispatched_command(&mut log, &command);
         apply_command(&mut app, command);
@@ -20066,6 +19472,7 @@ mod tests {
                 None,
                 Vec::new(),
                 false,
+                false,
             );
         };
         let crew_on = |app: &mut bevy::prelude::App, coord: UVec2| -> u32 {
@@ -20186,6 +19593,7 @@ mod tests {
                 None,
                 None,
                 Vec::new(),
+                false,
                 false,
             );
         };
@@ -20950,6 +20358,7 @@ mod tests {
                 fauna_id: id.clone(),
                 floor: 0.5,
                 move_with_herd: false,
+                leave_kill: false,
             },
         );
 
@@ -21009,6 +20418,7 @@ mod tests {
                 fauna_id: id.clone(),
                 floor: 0.5,
                 move_with_herd: false,
+                leave_kill: false,
             },
         );
         let band_tile = app
@@ -21072,6 +20482,7 @@ mod tests {
                 fauna_id: herd_id.to_string(),
                 floor: 0.5,
                 move_with_herd: false,
+                leave_kill: false,
             },
         );
         let tile = app
@@ -21232,6 +20643,7 @@ mod tests {
                 fauna_id: id.clone(),
                 floor: 0.5,
                 move_with_herd: false,
+                leave_kill: false,
             },
         );
 
@@ -21265,6 +20677,7 @@ mod tests {
                 fauna_id: id.clone(),
                 floor: 0.5,
                 move_with_herd: false,
+                leave_kill: false,
             },
         );
 
@@ -21300,6 +20713,7 @@ mod tests {
                 fauna_id: id.clone(),
                 floor: 0.5,
                 move_with_herd: false,
+                leave_kill: false,
             },
         );
 
@@ -21337,6 +20751,7 @@ mod tests {
                 fauna_id: id.clone(),
                 floor: 0.5,
                 move_with_herd: false,
+                leave_kill: false,
             },
         );
 
@@ -21469,6 +20884,7 @@ mod tests {
                 fauna_id: id.clone(),
                 floor: 0.5,
                 move_with_herd: false,
+                leave_kill: false,
             },
         );
 
@@ -21508,6 +20924,7 @@ mod tests {
                 fauna_id: id.clone(),
                 floor: 0.5,
                 move_with_herd: false,
+                leave_kill: false,
             },
         );
 
@@ -21555,6 +20972,7 @@ mod tests {
                 fauna_id: id.clone(),
                 floor: 0.5,
                 move_with_herd: false,
+                leave_kill: false,
             },
         );
 
@@ -21601,6 +21019,7 @@ mod tests {
                     fauna_id: id.clone(),
                     floor: 0.5,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
             );
 
@@ -21646,6 +21065,7 @@ mod tests {
                 fauna_id: id.clone(),
                 floor: 0.5,
                 move_with_herd: false,
+                leave_kill: false,
             },
         );
 
@@ -21779,6 +21199,7 @@ mod tests {
                 fauna_id: id.clone(),
                 floor: 0.5,
                 move_with_herd: false,
+                leave_kill: false,
             },
         );
         handle_set_herd_output(&mut app, faction, &id, HALF_TO_MILK);
@@ -21813,6 +21234,7 @@ mod tests {
                 fauna_id: id.clone(),
                 floor: 0.5,
                 move_with_herd: false,
+                leave_kill: false,
             },
         );
 
@@ -21830,19 +21252,12 @@ mod tests {
     /// silent substitution answers a different question than the one asked and looks exactly like an
     /// answer.
     #[test]
-    fn a_raiding_verb_refuses_an_unknown_or_wrong_job_kit_rather_than_defaulting() {
+    fn a_party_verb_refuses_an_unknown_or_wrong_job_kit_rather_than_defaulting() {
         for bad_kit in ["spear_of_destiny", "gathering"] {
             let mut app = build_test_app();
             let faction = FactionId(0);
-            let herd_id = seed_herd(&mut app, UVec2::new(1, 1), Some(faction));
-            handle_send_denial_raid(
-                &mut app,
-                faction,
-                None,
-                1,
-                herd_id,
-                Some(bad_kit.to_string()),
-            );
+            seed_herd(&mut app, UVec2::new(1, 1), Some(faction));
+            handle_send_expedition(&mut app, faction, None, 1, 1, 1, Some(bad_kit.to_string()));
 
             let rejected = app.world.resource::<CommandEventLog>().iter().any(|entry| {
                 matches!(entry.kind, CommandEventKind::ExpeditionSent)
@@ -21852,7 +21267,7 @@ mod tests {
             });
             assert!(
                 rejected,
-                "a raid with kit '{bad_kit}' must be refused with a reason naming the problem"
+                "a party with kit '{bad_kit}' must be refused with a reason naming the problem"
             );
             let parties = app
                 .world
@@ -21885,6 +21300,7 @@ mod tests {
                 None,
                 Some(bad_kit.to_string()),
                 Vec::new(),
+                false,
                 false,
             );
             let rejected = app.world.resource::<CommandEventLog>().iter().any(|entry| {
@@ -22011,6 +21427,7 @@ mod tests {
                 named.map(str::to_string),
                 Vec::new(),
                 false,
+                false,
             );
             let allocation = app
                 .world
@@ -22053,62 +21470,11 @@ mod tests {
         }
     }
 
-    /// **The collapse window's prose may not contradict the three numbers published beside it.**
-    ///
-    /// The `low == high` arm printed `likely`, so a band of 3–3 beside a likely of 4 rendered
-    /// *"4 turns"* — prose disagreeing with the `low=`/`high=` tokens in the same feed entry. And
-    /// `(None, Some(high))` fell to the same default, throwing away a bound the projection *did*
-    /// produce.
-    ///
-    /// The three quantiles are separate projections over a whole-animal take, so `likely` outside
-    /// `low..=high` is a reachable state rather than a hypothetical — which is why the window is the
-    /// span of all three and collapses to a point only when all three agree.
+    /// **A detached party is bounded by the BAND, and by nothing else**: a party of everyone the band
+    /// can field launches, and one past the band is refused.
     #[test]
-    fn the_collapse_window_never_prints_a_count_its_own_range_contradicts() {
-        // The degenerate reading survives: three numbers that agree read as one number.
-        assert_eq!(
-            describe_collapse_window(Some(4), 4, Some(4)),
-            "4 turns",
-            "a range that is a point must read as a point"
-        );
-        // The defect: a point band beside a likely outside it.
-        assert_eq!(
-            describe_collapse_window(Some(3), 4, Some(3)),
-            "3–4 turns",
-            "the prose must contain every number published beside it"
-        );
-        assert_eq!(describe_collapse_window(Some(3), 4, Some(5)), "3–5 turns");
-        // Only the optimistic end reached the line: an open-ended window, not a second number.
-        assert_eq!(describe_collapse_window(Some(3), 4, None), "3+ turns");
-        // …and its mirror, which used to discard the one bound it had.
-        assert_eq!(describe_collapse_window(None, 4, Some(6)), "up to 6 turns");
-        // Neither end reached it: the point estimate is all there is to say.
-        assert_eq!(describe_collapse_window(None, 4, None), "4 turns");
-    }
-
-    /// **A raiding party is bounded by the BAND, and by nothing else** (`docs/plan_denial_raid.md`
-    /// §3.1).
-    ///
-    /// The reported defect was a party of **9** refused from a band holding **16** idle workers,
-    /// because the config's party lever read `8` and a Red Deer herd at 51 of 119 head needs nine
-    /// hunters to out-kill its regrowth. Two unrelated eights, and the config one won.
-    ///
-    /// That lever was doing two jobs under one name. The **sampling** job — how far the per-*herd*
-    /// estimate tables are quoted, on a table that cannot know which band is asking — is real and
-    /// survives as `estimate_party_sizes`. The **rules cap** on what a player may send had no design
-    /// behind it, and the honest bound is the one the band panel already displays.
-    ///
-    /// Since the sampling axis became an explicit **ladder**, "past the bound" is restated as *"a
-    /// party size the ladder does not quote"* — the honest form of the same claim, because the
-    /// estimate tables now stop being able to answer for a party at the first gap between rungs
-    /// rather than at a flat ceiling.
-    ///
-    /// Two assertions, and the pairing is what makes them mean something:
-    /// 1. a denial raid of the whole band **launches**, with the party it asked for;
-    /// 2. a party past the **band** is still refused, so the bound moved rather than vanished.
-    #[test]
-    fn a_raiding_party_is_bounded_by_the_band_and_not_by_the_sampling_lever() {
-        // 1. A raid launches whatever party the band can field.
+    fn a_party_is_bounded_by_the_band_alone() {
+        // 1. A scout launches whatever party the band can field.
         {
             let mut app = build_test_app();
             // Startup, so the world carries the tile registry every launch path resolves against.
@@ -22122,19 +21488,14 @@ mod tests {
                     .expect("the fixture band exists")
                     .working,
             );
-            // **The largest party the band can field.** This used to be *"the largest party the
-            // sampling ladder does not carry a row for"*, because a launch had to be shown to work
-            // for a party the estimate tables could not quote. The ladder and the tables are gone —
-            // a forecast is asked for by party size now, so every party is quotable — and what is
-            // left to assert is the bound itself: the band, and nothing else.
-            let unquoted_party = pool;
+            let whole_band = pool;
             assert!(
-                unquoted_party > 1,
+                whole_band > 1,
                 "the fixture only means something while the band can spare a real party \
                  ({pool} workers)"
             );
 
-            launch_fixture_raid(&mut app, faction, unquoted_party, herd_id);
+            launch_fixture_party(&mut app, faction, whole_band, herd_id);
             let launched: Vec<u32> = app
                 .world
                 .query::<(&Expedition, &PopulationCohort)>()
@@ -22143,8 +21504,8 @@ mod tests {
                 .collect();
             assert_eq!(
                 launched,
-                vec![unquoted_party],
-                "a party of {unquoted_party} must launch from a band of {pool} — the band's own \
+                vec![whole_band],
+                "a party of {whole_band} must launch from a band of {pool} — the band's own \
                  workers are the only rule about what may be sent"
             );
         }
@@ -22162,7 +21523,7 @@ mod tests {
                     .expect("the fixture band exists")
                     .working,
             );
-            launch_fixture_raid(&mut app, faction, pool + 1, herd_id);
+            launch_fixture_party(&mut app, faction, pool + 1, herd_id);
             assert!(
                 expedition_failure_detail_contains(&app, "workers invalid"),
                 "a party larger than the band itself must still be refused"
@@ -22175,19 +21536,41 @@ mod tests {
         }
     }
 
-    /// Launch a denial raid off the party-bound fixture's own band.
-    fn launch_fixture_raid(
+    /// Launch a scouting party off the party-bound fixture's own band toward `fauna_id`'s tile.
+    fn launch_fixture_party(
         app: &mut bevy::prelude::App,
         faction: FactionId,
         party_workers: u32,
         fauna_id: String,
     ) {
-        handle_send_denial_raid(
+        let target = app
+            .world
+            .resource::<HerdRegistry>()
+            .find(&fauna_id)
+            .expect("the fixture herd stands")
+            .position();
+        // A scout walks from somewhere: seat the fixture band on a real tile.
+        let camp = app
+            .world
+            .resource::<TileRegistry>()
+            .index(target.x, target.y)
+            .expect("the fixture herd stands on the map");
+        for (band_id, mut cohort) in app
+            .world
+            .query::<(&BandId, &mut PopulationCohort)>()
+            .iter_mut(&mut app.world)
+        {
+            if *band_id == BandId(FIXTURE_BAND_ID) {
+                cohort.current_tile = camp;
+            }
+        }
+        handle_send_expedition(
             app,
             faction,
             Some(FIXTURE_BAND_ID),
             party_workers,
-            fauna_id,
+            target.x,
+            target.y,
             None,
         );
     }
@@ -22212,6 +21595,7 @@ mod tests {
                 fauna_id: herd_id.to_string(),
                 floor: 0.5,
                 move_with_herd: false,
+                leave_kill: false,
             },
         );
         app.world.entity_mut(band).insert(BandId(FIXTURE_BAND_ID));
@@ -22326,6 +21710,7 @@ mod tests {
                 fauna_id: id,
                 floor: 0.5,
                 move_with_herd: false,
+                leave_kill: false,
             },
             shipped::cultivate(),
         );
@@ -22464,6 +21849,7 @@ mod tests {
             None,
             Vec::new(),
             false,
+            false,
         );
     }
 
@@ -22490,6 +21876,7 @@ mod tests {
             floor,
             None,
             Vec::new(),
+            false,
             false,
         );
     }
@@ -22527,6 +21914,7 @@ mod tests {
             None,
             Vec::new(),
             false,
+            false,
         );
     }
 
@@ -22551,6 +21939,7 @@ mod tests {
             Some(0.5),
             None,
             Vec::new(),
+            false,
             false,
         );
     }
@@ -22904,6 +22293,7 @@ mod tests {
             None,
             Vec::new(),
             false,
+            false,
         );
         // **The second band's row is staged directly**: `assign_labor` refuses a second band of one
         // people a row on a source another holds (`source_holders`), so this is the duplicate an old
@@ -23249,7 +22639,7 @@ mod tests {
     }
 
     /// **Hunt.** Same seed-before-the-turn guarantee on the animal side. The seed is the herd's
-    /// **steady** sustainable rate (`hunt_forecast` drops the transient `hunt_credit` term), so it is
+    /// **steady** sustainable rate, so it is
     /// exactly `hunt_source_yield_preview` — the two are the same forecast object, and this pins that
     /// the command-path seed matches it.
     #[test]
@@ -23311,10 +22701,6 @@ mod tests {
 
     /// The id every per-herd-default fixture below re-badges its herd to.
     const QUARRY_DEFAULT_FIXTURE_HERD: &str = "quarry_default_fixture_herd";
-
-    /// The crew a per-herd-default launch fixture sends out — small, because the claim is about
-    /// which kit the party carries, not about what it brings home.
-    const PARTY_ON_A_DEFAULT_KIT_RAID: u32 = 2;
 
     /// Re-badge a stationary game group as a [`WARREN`] under [`QUARRY_DEFAULT_FIXTURE_HERD`] and
     /// refresh the display telemetry the capture reads.
@@ -23431,69 +22817,7 @@ mod tests {
         );
     }
 
-    /// **A raid with no `kit` token launches on the kit the WIRE published for that herd** — the
-    /// expedition twin of the assign-labor agreement above, and the same defect class.
-    ///
-    /// The client's launch sheet reads `HerdTelemetryState.defaultKitId` and asks its forecast at
-    /// that kit. While `resolve_raid_kit` resolved `default_kits.hunt`, the sheet said Trapping and
-    /// the party went out Stalking, so the forecast the player committed from was **not** the one
-    /// they got.
-    ///
-    /// The `assert_ne!` is what makes the equality a real agreement: on a quarry whose default IS
-    /// the job default, a verb that ignored the herd entirely would still pass the first assertion.
-    #[test]
-    fn a_raid_with_no_kit_named_launches_on_the_kit_the_wire_published_for_that_herd() {
-        let mut app = build_test_app();
-        app.world.resource_mut::<SimulationConfig>().fog_enabled = false;
-        app.update();
-        let faction = FactionId(0);
-        let id = pin_a_warren(&mut app);
-        let published = published_default_kit_for(&mut app, &id);
-
-        // **No `kit` token** — the absent-token path, which is the one under test.
-        handle_send_denial_raid(
-            &mut app,
-            faction,
-            None,
-            PARTY_ON_A_DEFAULT_KIT_RAID,
-            id.clone(),
-            None,
-        );
-
-        let launched = {
-            let mut query = app.world.query::<&Expedition>();
-            query
-                .iter(&app.world)
-                .next()
-                .expect("the launch spawned a detached party")
-                .kit
-                .id()
-                .to_string()
-        };
-        assert_eq!(
-            launched, published,
-            "the raid goes out on the same per-herd default the launch sheet opened on"
-        );
-        assert_ne!(
-            published,
-            app.world
-                .resource::<EquipmentConfigHandle>()
-                .get()
-                .default_kit_id(KitJob::Hunt),
-            "LIVENESS: on this quarry the herd default DIFFERS from the job default, so the \
-             equality above is a real agreement rather than both surfaces reading the same fallback"
-        );
-    }
-
-    /// **Hunt, no jump — on a fresh (empty-bank) herd.** The resolved take equals the seed.
-    ///
-    /// The seed is now the herd's **steady** sustainable rate (`hunt_forecast` no longer folds in the
-    /// banked `hunt_credit`). On a **fresh** herd (`hunt_credit == 0`) the take path's
-    /// `min(0 + rate, biomass)` IS that steady rate, so the first resolved turn pays exactly the seed —
-    /// no jump. A herd already carrying banked credit would cash it and take *more* this one turn than
-    /// the steady display promised; that is the lumpy TAKE, not a forecast error, so this no-jump
-    /// invariant is asserted on the empty-bank herd `seed_herd` produces (the precondition below is
-    /// load-bearing).
+    /// **Hunt, no jump.** The first resolved turn pays exactly what the assign-time seed quoted.
     #[test]
     fn resolved_hunt_yield_equals_the_seeded_yield() {
         let mut app = build_test_app();
@@ -23502,12 +22826,6 @@ mod tests {
         let tile = seed_tile_grid(&mut app, coord);
         let id = seed_herd(&mut app, coord, None);
         let band = spawn_idle_band(&mut app, faction, tile);
-        assert_eq!(
-            app.world.resource::<HerdRegistry>().find(&id).unwrap().hunt_credit,
-            0.0,
-            "no-jump is the empty-bank invariant: the steady seed equals the take only when no banked \
-             credit is waiting to be cashed"
-        );
 
         assign_hunt(&mut app, faction, &id, SUSTAIN_FLOOR, BAND_WORKERS);
         let seeded = source_actual(&app, band);
@@ -23758,10 +23076,6 @@ mod tests {
     const OUTFITS_FOR_HALF_THE_BAND: u32 = SHORTFALL_ROW_CREW;
     /// The control stock: one outfit per hunter, so neither row is short.
     const OUTFITS_FOR_THE_WHOLE_BAND: u32 = SHORTFALL_ROW_CREW * 2;
-    /// One row's share of [`OUTFITS_FOR_HALF_THE_BAND`] once the row beside it has taken its own —
-    /// and therefore the stock a band working **only** this row would have to own to be quoted the
-    /// identical crew. That equality is what pins the share arithmetic on all three surfaces.
-    const ONE_ROWS_SHARE_OF_HALF: u32 = OUTFITS_FOR_HALF_THE_BAND / 2;
     /// The herd the competing row stands on.
     const COMPETING_QUARRY_ID: &str = "shortfall_herd_competing";
     /// The herd every arm's readings are taken on — always the **last** row assigned, so its seed is
@@ -23863,6 +23177,7 @@ mod tests {
             Some(SUSTAIN_FLOOR),
             Some(SHARED_HUNT_KIT.to_string()),
             Vec::new(),
+            false,
             false,
         );
     }
@@ -24033,138 +23348,6 @@ mod tests {
         );
     }
 
-    /// **What a launch sheet says a raid of [`SHORTFALL_ROW_CREW`] does to the queried herd** — the
-    /// `resolve_ask` path, the third reader of the crew cut and the one a player commits a raid from.
-    fn raid_reading(competing_row: bool, outfits: u32) -> sim_runtime::commands::DenialRow {
-        let (mut app, _band) = shortfall_world(competing_row, outfits);
-        let reply = core_sim::forecast_query::answer_forecast_query(
-            &mut app.world,
-            &QueryPayload::DenialRaidForecast(sim_runtime::commands::DenialRaidForecastQuery {
-                faction_id: 0,
-                band_id: FIXTURE_BAND_ID,
-                herd_id: QUERIED_QUARRY_ID.to_string(),
-                kit_id: SHARED_HUNT_KIT.to_string(),
-                party_workers: SHORTFALL_ROW_CREW,
-                // The composed row is the whole subject; the seeded-party search would be a second
-                // reading of the same coverage.
-                max_party_workers: 0,
-            }),
-        );
-        match reply {
-            QueryReply::DenialRaidForecast(reply) => reply.at_composed,
-            other => panic!("the raid ask must be answered with a forecast: {other:?}"),
-        }
-    }
-
-    /// **⛔ THE LAUNCH SHEET QUOTES THE KIT THE LAUNCH WILL ISSUE.**
-    ///
-    /// A raid's kit is taken from its band's stock at launch — `ceil(party ÷ workers_per_unit)` units
-    /// of each kit item, freshest first, whatever the band's rows are doing — so the sheet quotes
-    /// exactly that issue (`forecast_query::issued_raid_party`). Three claims:
-    ///
-    /// - **short:** a band holding half the outfits its raid of four needs is quoted the raid the
-    ///   launched party then really is — its forecast equals the one resolved off the launched
-    ///   party's own issued ledger, and the launched ledger is the issue the quote previewed;
-    /// - **liveness:** that short raid kills fewer than a fully outfitted one;
-    /// - **stocked:** a band holding at least the party's need is quoted the full kit, however much
-    ///   more it holds.
-    #[test]
-    fn a_raid_forecast_is_priced_at_the_kit_the_launch_will_issue() {
-        let short = raid_reading(NO_COMPETING_ROW, ONE_ROWS_SHARE_OF_HALF);
-        let stocked = raid_reading(NO_COMPETING_ROW, SHORTFALL_ROW_CREW);
-        let surplus = raid_reading(NO_COMPETING_ROW, OUTFITS_FOR_THE_WHOLE_BAND);
-        // **Kills per turn, not kills in total**: a raid that kills slower takes longer to collapse the
-        // warren, and the warren breeds back meanwhile, so the short raid's total can exceed the full
-        // one's while its pace is what the sheet is promising less of.
-        let pace = |row: &sim_runtime::commands::DenialRow| {
-            row.animals_killed as f32 / row.turns_to_collapse.max(1) as f32
-        };
-        assert!(
-            pace(&short) < pace(&stocked),
-            "liveness: a band short of outfits must be promised a SLOWER raid ({short:?} against \
-             {stocked:?})"
-        );
-        assert_eq!(
-            stocked, surplus,
-            "a band holding the party's whole need is quoted the full kit whatever it holds beyond"
-        );
-
-        // Launch the short raid and price the party that actually left.
-        let (mut app, band) = shortfall_world(NO_COMPETING_ROW, ONE_ROWS_SHARE_OF_HALF);
-        let equipment = app.world.resource::<EquipmentConfigHandle>().get();
-        let kit = equipment
-            .resolve_kit_or(
-                Some(SHARED_HUNT_KIT),
-                KitJob::Hunt,
-                equipment.default_kit(KitJob::Hunt),
-            )
-            .expect("the shared hunt kit is on the roster");
-        let previewed = app
-            .world
-            .get::<BandEquipment>(band)
-            .expect("the band keeps a ledger")
-            .party_issue(&equipment, &kit, SHORTFALL_ROW_CREW);
-        handle_send_denial_raid(
-            &mut app,
-            FactionId(0),
-            Some(FIXTURE_BAND_ID),
-            SHORTFALL_ROW_CREW,
-            QUERIED_QUARRY_ID.to_string(),
-            Some(SHARED_HUNT_KIT.to_string()),
-        );
-        let party_ledger = {
-            let mut parties = app.world.query::<(&Expedition, &BandEquipment)>();
-            parties
-                .iter(&app.world)
-                .find(|(expedition, _)| expedition.home_band == band)
-                .map(|(_, ledger)| ledger.clone())
-                .expect("the raid launched")
-        };
-        for item in SHARED_HUNT_ITEMS {
-            assert_eq!(
-                party_ledger.count_of(item),
-                previewed.count_of(item),
-                "'{item}': the launched party carries exactly the issue the quote previewed"
-            );
-        }
-        assert!(
-            party_ledger.count_of("traps") < SHORTFALL_ROW_CREW,
-            "fixture: the band is short, so the party leaves partly armed: {party_ledger:?}"
-        );
-        let herd = app
-            .world
-            .resource::<HerdRegistry>()
-            .find(QUERIED_QUARRY_ID)
-            .cloned()
-            .expect("the queried herd stands");
-        let (party, per_worker_haul) = core_sim::forecast_query::issued_raid_party(
-            &app.world,
-            &party_ledger,
-            &kit,
-            SHORTFALL_ROW_CREW,
-            herd.body_mass,
-            FactionId(0),
-        );
-        let launched = denial_forecast(
-            SHORTFALL_ROW_CREW,
-            &herd,
-            &app.world.resource::<FaunaConfigHandle>().get(),
-            per_worker_haul,
-            &app.world.resource::<ExpeditionConfigHandle>().get(),
-            &core_sim::carry::faction_carry(&app.world, FactionId(0)),
-            &party,
-            app.world
-                .resource::<CombatConfigHandle>()
-                .get()
-                .forecast_range_sigmas,
-        );
-        assert_eq!(
-            (short.animals_killed, short.outcome.as_str()),
-            (launched.animals_killed, launched.outcome.as_str()),
-            "the sheet's forecast is what the launched party achieves with its issued kit"
-        );
-    }
-
     // --- `cancel_order` scopes --------------------------------------------------------------------
     //
     // The Band panel splits the single "cancel" button into per-section clears, so the verb names
@@ -24211,6 +23394,7 @@ mod tests {
                 fauna_id: CANCEL_HERD_ID.to_string(),
                 floor: 0.5,
                 move_with_herd: false,
+                leave_kill: false,
             },
             CANCEL_HUNT_WORKERS,
             available,
@@ -24444,28 +23628,29 @@ mod tests {
 
     // --- the query channel ------------------------------------------------------------------
 
-    /// A raid query, framed as the client sends it. The values are irrelevant to the transport —
+    /// A query, framed as the client sends it. The values are irrelevant to the transport —
     /// what is exercised is the framing and the correlation.
     fn a_query_envelope(request_id: u64) -> ProtoCommandEnvelope {
         ProtoCommandEnvelope {
             payload: ProtoCommandPayload::Query {
                 request_id,
-                query: a_raid_query(),
+                query: a_transport_query(),
             },
             correlation_id: None,
         }
     }
 
     /// The one query shape these transport tests send. Its values never reach a world.
-    fn a_raid_query() -> QueryPayload {
-        QueryPayload::DenialRaidForecast(sim_runtime::commands::DenialRaidForecastQuery {
+    fn a_transport_query() -> QueryPayload {
+        QueryPayload::HuntCrewTake(sim_runtime::commands::HuntCrewTakeQuery {
             faction_id: 0,
             band_id: 1,
             herd_id: "game_transport".to_string(),
             kit_id: "big_game".to_string(),
-            party_workers: 3,
-            // A party search the transport tests never read; the reply is injected, not computed.
-            max_party_workers: 0,
+            floor: 0.25,
+            max_workers: 3,
+            follow: false,
+            assume_kit_held: false,
         })
     }
 
@@ -24542,7 +23727,7 @@ mod tests {
         );
         assert_eq!(request_id, REQUEST_ID);
         assert!(
-            matches!(query, QueryPayload::DenialRaidForecast(_)),
+            matches!(query, QueryPayload::HuntCrewTake(_)),
             "the oneof survives the wire"
         );
 
@@ -24647,7 +23832,7 @@ mod tests {
     #[test]
     fn an_idle_server_refuses_a_query_without_touching_the_world() {
         let mut world = bevy::prelude::World::new();
-        let reply = answer_query(false, &mut world, &a_raid_query());
+        let reply = answer_query(false, &mut world, &a_transport_query());
         assert_eq!(
             reply,
             QueryReply::Error(query_error::NO_ACTIVE_WORLD.to_string())
@@ -24665,7 +23850,7 @@ mod tests {
         let (reply, _reply_rx) = unbounded::<QueryReplyEnvelope>();
         let query = Command::Query {
             request_id: 1,
-            query: a_raid_query(),
+            query: a_transport_query(),
             reply,
         };
 
@@ -25164,65 +24349,6 @@ mod tests {
             last_started(&app).as_deref(),
             Some(BONE),
             "…and the band still remembers which recipe it makes its spears from"
-        );
-    }
-
-    /// A projection whose food half is honestly zero and whose whole payload is material — the wolf
-    /// shape, built directly so the assertion is about the *sentence* rather than about a roster.
-    fn inedible_denial_forecast(
-        delivered_material: Vec<core_sim::MaterialPayoff>,
-    ) -> core_sim::DenialForecast {
-        core_sim::DenialForecast {
-            turns_to_collapse: Some(4),
-            turns_to_collapse_low: Some(3),
-            turns_to_collapse_high: Some(6),
-            outcome: core_sim::DenialOutcome::PastRecovery,
-            animals_killed: 9,
-            delivered_food: 0.0,
-            wasted_food: 0.0,
-            delivered_material,
-        }
-    }
-
-    /// **The launch ack states the materials the same forecast promises.** The client's take line
-    /// reads `DenialForecast::delivered_material` off this very forecast, so a server sentence that
-    /// said *"nothing worth hauling"* beside it would contradict the client about one raid.
-    ///
-    /// Paired with the genuinely-empty case, because *"always name the hides"* would otherwise be
-    /// satisfiable by deleting the fallback — and a raid that brings back neither meat nor material
-    /// must still say so rather than print a `~0.0`.
-    #[test]
-    fn an_inedible_raids_ack_names_the_materials_its_forecast_promises() {
-        let hauling = inedible_denial_forecast(vec![
-            core_sim::MaterialPayoff {
-                material: "hide".to_string(),
-                amount: 3.2,
-            },
-            core_sim::MaterialPayoff {
-                material: "bone".to_string(),
-                amount: 0.44,
-            },
-        ]);
-        let line = describe_denial_ledger(&hauling);
-        assert!(
-            line.contains("hide") && line.contains("bone"),
-            "both promised materials belong on the line, never summed — got {line}"
-        );
-        assert!(
-            line.contains("3.20") && line.contains("0.44"),
-            "the amounts print finely enough to show a sub-unit pack — got {line}"
-        );
-        assert!(
-            !line.contains("food"),
-            "an inedible quarry states no food clause at all rather than a fabricated ~0.0 — got \
-             {line}"
-        );
-
-        let barren = inedible_denial_forecast(Vec::new());
-        assert_eq!(
-            describe_denial_ledger(&barren),
-            "nothing worth hauling home from this prey",
-            "a raid that really does bring nothing back still says so"
         );
     }
 
@@ -27261,35 +26387,6 @@ mod tests {
         }
     }
 
-    /// **A raid on a herd known to be sealed off is refused**, and nobody leaves.
-    #[test]
-    fn a_raid_on_a_herd_known_to_be_sealed_is_refused() {
-        let mut app = build_test_app();
-        app.update();
-        let faction = FactionId(0);
-        let herd_at = UVec2::new(10, 10);
-        let herd_id = seed_herd(&mut app, herd_at, None);
-        let band = spawn_addressable_band(&mut app, faction, &herd_id);
-        let camp = app
-            .world
-            .resource::<TileRegistry>()
-            .index(2, herd_at.y)
-            .expect("on the map");
-        app.world
-            .get_mut::<PopulationCohort>(band)
-            .unwrap()
-            .current_tile = camp;
-        let mut tiles = app.world.query::<&mut Tile>();
-        for mut tile in tiles.iter_mut(&mut app.world) {
-            tile.terrain = sim_runtime::TerrainType::AlluvialPlain;
-            tile.terrain_tags = sim_runtime::TerrainTags::FERTILE;
-        }
-        seal_off(&mut app, herd_at);
-        launch_fixture_raid(&mut app, faction, 1, herd_id);
-        assert_eq!(app.world.query::<&Expedition>().iter(&app.world).count(), 0);
-        assert_eq!(no_way_refusals(&app), 1);
-    }
-
     fn launched_aim(app: &mut bevy::prelude::App) -> Option<UVec2> {
         let party = launched_party(app)?;
         app.world.get::<Expedition>(party).and_then(|e| e.aim)
@@ -27962,6 +27059,7 @@ mod tests {
             Some(EDIT_FLOOR_BELOW_BEST),
             None,
             Vec::new(),
+            false,
             false,
         );
         let (rank_after, crew_after) = forage_row(&mut app).expect("the row survived the edit");
@@ -29257,6 +28355,7 @@ mod tests {
             Some(kit.to_string()),
             Vec::new(),
             false,
+            false,
         );
     }
 
@@ -30341,6 +29440,7 @@ mod tests {
             None,
             Vec::new(),
             false,
+            false,
         );
 
         assert_eq!(
@@ -31279,17 +30379,6 @@ mod tests {
         let herd_id = "game_seat_gate".to_string();
         let kit_id = "big_game".to_string();
         vec![
-            (
-                "denial_raid_forecast",
-                QueryPayload::DenialRaidForecast(sim_runtime::commands::DenialRaidForecastQuery {
-                    faction_id: faction.0,
-                    band_id: 1,
-                    herd_id: herd_id.clone(),
-                    kit_id: kit_id.clone(),
-                    party_workers: 3,
-                    max_party_workers: 0,
-                }),
-            ),
             (
                 "hunt_crew_take",
                 QueryPayload::HuntCrewTake(sim_runtime::commands::HuntCrewTakeQuery {
@@ -32559,6 +31648,7 @@ mod tests {
                 Some("sledding".to_string()),
                 Vec::new(),
                 false,
+                false,
             );
         };
         assign(&mut app, LONE_CUTTER);
@@ -32754,6 +31844,7 @@ mod tests {
             None,
             Vec::new(),
             false,
+            false,
         );
         let kitted = |app: &bevy::prelude::App| -> u32 {
             app.world
@@ -32845,6 +31936,7 @@ mod tests {
             floor,
             None,
             Vec::new(),
+            false,
             false,
         );
     }
@@ -33048,6 +32140,7 @@ mod tests {
             None,
             Vec::new(),
             false,
+            false,
         );
         let allocation = app.world.get::<LaborAllocation>(entity).unwrap();
         let scouts = allocation.workers_on(&LaborTarget::Scout);
@@ -33083,6 +32176,7 @@ mod tests {
                 None,
                 kit.map(str::to_string),
                 Vec::new(),
+                false,
                 false,
             );
         };
@@ -33133,6 +32227,7 @@ mod tests {
                 None,
                 None,
                 Vec::new(),
+                false,
                 false,
             );
         };
@@ -33198,6 +32293,7 @@ mod tests {
                 None,
                 Some(kit.to_string()),
                 Vec::new(),
+                false,
                 false,
             );
             let allocation = app.world.get::<LaborAllocation>(entity).unwrap();
@@ -33354,6 +32450,7 @@ mod tests {
             None,
             None,
             Vec::new(),
+            false,
             false,
         );
     }
@@ -33518,6 +32615,7 @@ mod tests {
                     fauna_id: herd_id.clone(),
                     floor: DEFAULT_ESCAPEMENT_FLOOR,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 None,
                 None,
@@ -34676,6 +33774,7 @@ mod long_move_tests {
                 None,
                 Vec::new(),
                 false,
+                false,
             );
         }
         let staffed_before = app
@@ -34756,6 +33855,7 @@ mod long_move_tests {
             None,
             None,
             Vec::new(),
+            false,
             false,
         );
         // The row is posted as a far party holding every staffed hand.

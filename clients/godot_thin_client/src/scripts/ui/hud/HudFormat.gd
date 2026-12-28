@@ -18,8 +18,7 @@ class_name HudFormat
 ## `HudExpeditionVocab` and are read as `HudExpeditionVocab.X`, so there is still exactly one place a
 ## phrase is typed.
 ## Where a formatter needs HUD state it takes it as a PARAMETER rather than reaching for it — see
-## `panel_expedition_summary`'s `herd_label_for_id` Callable, the `HudWidgets.build_worker_stepper`
-## `current_turn` precedent.
+## the `HudWidgets.build_worker_stepper` `current_turn` precedent.
 
 ## A food module the table cannot name and whose key is empty — the tile carries no module at all.
 const FOOD_MODULE_UNKNOWN_LABEL := "Unknown"
@@ -36,11 +35,8 @@ const PEOPLE_DEPENDENCY_HEAVY_TOOLTIP := "\n⚠ More mouths than hands"
 ## Band/City panel "Active expeditions" mission glyphs — they mirror the map markers
 ## (MapView EXPEDITION_GLYPH).
 const PANEL_EXPEDITION_SCOUT_GLYPH := "⚑"
-## The DENIAL raid's mark (`docs/plan_denial_raid.md`) — the same 💀 its footer button and its map
-## marker wear, so the mission reads identically at every scale.
-const PANEL_EXPEDITION_DENY_GLYPH := "💀"
 ## The SHIPMENT's mark (arc #527) — the same 📦 its footer button and its map marker wear, the rule
-## the denial glyph above states: one mission, one glyph, at every scale.
+## being one mission, one glyph, at every scale.
 const PANEL_EXPEDITION_TRADE_GLYPH := "📦"
 ## The STATIONED party's mark (issue #774) — a party that has dropped anchor at a tied band. Text, not
 ## the FALLBACK only (`hud/station.png` is its art), and `expedition_mission_glyph` must not hand it
@@ -57,8 +53,6 @@ const PANEL_EXPEDITION_ENVOY_GLYPH := "✉"
 ## is the client's generic mark for one.
 static func expedition_mission_glyph(mission: String) -> String:
     var key := mission.strip_edges().to_lower()
-    if key == HudExpeditionVocab.EXPEDITION_MISSION_DENY:
-        return PANEL_EXPEDITION_DENY_GLYPH
     if key == HudExpeditionVocab.EXPEDITION_MISSION_TRADE:
         return PANEL_EXPEDITION_TRADE_GLYPH
     if key == HudExpeditionVocab.EXPEDITION_MISSION_STATION:
@@ -67,13 +61,11 @@ static func expedition_mission_glyph(mission: String) -> String:
         return PANEL_EXPEDITION_ENVOY_GLYPH
     return PANEL_EXPEDITION_SCOUT_GLYPH
 
-## The `HudSprites` mark id for a party on `mission` — `scout` / `deny` / `trade` / `station`, resolved
+## The `HudSprites` mark id for a party on `mission` — `scout` / `trade` / `station`, resolved
 ## by the same fork `expedition_mission_glyph` takes (an absent or unknown mission is the scout's), so
 ## a party's art and its fallback glyph cannot name two different missions.
 static func expedition_mission_mark(mission: String) -> String:
     var key := mission.strip_edges().to_lower()
-    if key == HudExpeditionVocab.EXPEDITION_MISSION_DENY:
-        return "deny"
     if key == HudExpeditionVocab.EXPEDITION_MISSION_TRADE:
         return "trade"
     if key == HudExpeditionVocab.EXPEDITION_MISSION_STATION:
@@ -600,7 +592,7 @@ static func expedition_phase_suffix(phase: String, mission: String = "") -> Stri
         return "%s %s" % [suffix, expedition_phase_label(phase, mission)]
     return suffix
 
-## Compact one-line expedition summary: deny → `💀 <herd>  <phase glyph>`; trade →
+## Compact one-line expedition summary: trade →
 ## `📦 <destination>  <phase glyph>`; scout → `⚑ → (x, y)  <phase glyph>`. The phase reads as a GLYPH
 ## here exactly as it does on the Current-actions rows (one concept, one rendering, in both sections
 ## of the same panel); the words live in the tooltip. No mission carries a floor glyph (none of them
@@ -608,11 +600,6 @@ static func expedition_phase_suffix(phase: String, mission: String = "") -> Stri
 ## with no orphaned separator. Only `awaiting` keeps
 ## its words (`expedition_phase_suffix`). The next-delivery detail is NOT here — it lives on the
 ## parties inspector strip a row click opens (`_build_parties_inspector` → `BandDetailLines.expedition_summary_lines`).
-##
-## `herd_label_for_id` is the herd vocabulary, THREADED IN rather than reached for: resolving a herd id
-## to a species needs the roster + the current selection + the snapshot herd list, which is HUD state
-## this stateless layer must not hold (the `HudWidgets.build_worker_stepper` `current_turn` precedent).
-## It is called ONLY on the deny branch, so a scout or trade row resolves nothing.
 ## **WHAT A SHIPMENT'S DESTINATION IS CALLED** — the sim's published name when it has one, else
 ## whatever THIS CLIENT calls that band, joined on `expedition_destination_band`.
 ##
@@ -626,8 +613,7 @@ static func expedition_phase_suffix(phase: String, mission: String = "") -> Stri
 ## the day a second faction lands (#513) a foreign band's name can only come from the sim, because
 ## this client holds no roster to resolve one from.
 ##
-## `band_label_for_id` is `HudBandLaborState.band_label_for_id` threaded in as a PARAMETER, the
-## `herd_label_for_id` treatment: a stateless layer must not reach for the roster that resolver reads.
+## `band_label_for_id` is `HudBandLaborState.band_label_for_id` threaded in as a PARAMETER: a stateless layer must not reach for the roster that resolver reads.
 ## `""` when neither tier answers — a caller renders no destination at all rather than the raw
 ## `BandId`, which is a database key.
 static func expedition_destination_label(exp: Dictionary,
@@ -643,14 +629,10 @@ static func expedition_destination_label(exp: Dictionary,
 ## A party row's TEXT, with no mission mark in it: the mark is drawn beside this string by the host
 ## (`HudWidgets.build_mission_mark`, or a `Button.icon`), so the emoji of the fallback glyph never
 ## sits inside a plain Label string where each platform renders it differently.
-static func panel_expedition_summary(exp: Dictionary, herd_label_for_id: Callable,
+static func panel_expedition_summary(exp: Dictionary,
         band_label_for_id: Callable = Callable()) -> String:
     var mission := String(exp.get("expedition_mission", "")).strip_edges().to_lower()
     var phase_suffix := expedition_phase_suffix(expedition_phase_key(exp), mission)
-    # DENIAL — the quarry with the mission's own mark and NO floor glyph: the mission has no floor.
-    if mission == HudExpeditionVocab.EXPEDITION_MISSION_DENY:
-        var quarry := String(herd_label_for_id.call(String(exp.get("expedition_target_herd", "")).strip_edges()))
-        return "%s%s" % [quarry, phase_suffix]
     # A SHIPMENT names WHO IT IS FOR — never by `expedition_destination_band`, which is the key the
     # command addresses. `expedition_destination_label` is the one resolution (the sim's published
     # name, else this client's own label for that band), so this row, the drawer's `Bound for` row and

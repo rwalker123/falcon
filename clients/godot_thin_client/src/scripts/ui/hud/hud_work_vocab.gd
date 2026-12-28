@@ -3167,7 +3167,7 @@ static func site_keeping_hint(tending: Dictionary, kept: float, demand: float,
 ## there is nothing to roll back.
 const WORK_ROW_PRIORITY_PILL_FORMAT := "Priority: %s"
 const WORK_ROW_PRIORITY_PILL_META := &"work_row_priority_pill"
-const WORK_ROW_PRIORITY_PILL_TOOLTIP := "Priority for scarce tools\nClick: Normal → High → Low"
+const WORK_ROW_PRIORITY_PILL_TOOLTIP := "High gets people and tools first\nClick: Normal → High → Low"
 
 ## The cycle a click walks: Normal → High → Low → Normal. Normal first because it is the default, and
 ## High next because raising a claim is the commoner intent.

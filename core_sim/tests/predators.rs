@@ -167,6 +167,7 @@ fn hunting_band(
             fauna_id: fauna_id.to_string(),
             floor: 0.3,
             move_with_herd: false,
+            leave_kill: false,
         },
         workers: hunters,
         kit: None,

@@ -330,7 +330,7 @@ flag-disc ring.
 
 ## An expedition's disc wears its MISSION's mark, and there are four of them
 
-`BandMarkerRenderer._draw_expedition_body`: ⚑ scout · 🏹 hunt · 💀 denial · **📦 trade** (arc #527).
+`BandMarkerRenderer._draw_expedition_body`: ⚑ scout · 🏹 hunt · **📦 trade** (arc #527).
 One mission, one glyph, on all three surfaces it appears on — the map marker, the parties-strip row
 (`HudFormat.PANEL_EXPEDITION_*_GLYPH`) and the band verb that launches it
 (`HudComposeVocab.BAND_VERBS`) — so a party's mark means the same thing at every scale.
@@ -339,7 +339,7 @@ One mission, one glyph, on all three surfaces it appears on — the map marker, 
 `MapView.EXPEDITION_STATION_MISSION` / `EXPEDITION_STATION_GLYPH` (⚓) key the lookup, and
 `ExpeditionSprites.for_mission("station")` resolves the PNG; the glyph is the fallback on a null load.
 `_draw_expedition_body` keys the art lookup on the mission — an unrecognised mission otherwise falls to
-the scout FLAG and sprite. `map_preview`'s `map_expedition_art` frame stages one beside the scout, deny
+the scout FLAG and sprite. `map_preview`'s `map_expedition_art` frame stages one beside the scout
 and trade parties, and asserts the station art resolves and differs from the scout's.
 
 **A STATIONED PARTY ON ITS HOST'S TILE IS A BADGE, NOT A DISC.** `MapView.station_badges()` is the one predicate:
@@ -356,9 +356,9 @@ The party stays in `units`, so the select-then-cycle ring and Occupants still li
 its host's drawn token (a stale ghost) is not badged and draws its own disc. `BandMarkerRenderer.station_badge_tiles()` / `station_badge_geometry()` report where the badge drew
 (`harness-map-probes.md` → `map_station_badge`).
 
-**THE MAP MARKER DRAWS ART, THE GLYPH IS ITS FALLBACK.** Scout, deny, trade, station and envoy resolve bundled PNGs
-through `ExpeditionSprites.for_mission` (`assets/icons/expeditions/` — the footprints, the animal
-skull, the cloth bundle and the rolled hide, the band verb's `hud/` subjects redrawn in the map-marker house style),
+**THE MAP MARKER DRAWS ART, THE GLYPH IS ITS FALLBACK.** Scout, trade, station and envoy resolve bundled PNGs
+through `ExpeditionSprites.for_mission` (`assets/icons/expeditions/` — the footprints, the cloth
+bundle and the rolled hide, the band verb's `hud/` subjects redrawn in the map-marker house style),
 drawn by `MapView._draw_marker_sprite` centred in the same dark disc and faction ring, in a box of
 `EXPEDITION_SPRITE_SIZE_FACTOR` × the marker's diameter. The keyed PNGs carry their own padding, so
 that box sits a little inside the ring where the glyph factor would overrun it. **Hunt has no art**
@@ -368,9 +368,8 @@ own default, so a party on none of the named missions reads as a scout on both f
 a scout this way until it took its own branch and art (`MapView.EXPEDITION_ENVOY_*`).
 
 **The phase decorations draw over whichever face the marker wears** (`_draw_expedition_phase_marks`),
-and they stay gated on `is_hunt`. The green pip means *"carrying a haul HOME"*; a denial party's haul
-is a rounding error it should not advertise, and a trade party's goods are going the OTHER way. Both
-therefore take none of the hunt decorations. The awaiting-orders pulse is not a hunt decoration and
+and they stay gated on `is_hunt`. The green pip means *"carrying a haul HOME"*; and a trade party's goods are going the OTHER way, so it
+therefore takes none of the hunt decorations. The awaiting-orders pulse is not a hunt decoration and
 rings every mission that is waiting on the player's ORDERS (`HudFormat.awaits_orders`): a shipment or envoy parked in a camp waits on an answer, needs no command, and draws no ring (the pulse's animation clock follows the same test).
 
 ## The LETHAL-GROUND mark — a ⚠ on a band standing where the sim is killing people (issue #614)

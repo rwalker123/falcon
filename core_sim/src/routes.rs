@@ -638,7 +638,7 @@ impl RouteTrafficLog {
     /// whole of what wears the ground.
     ///
     /// Every travelling band and party reaches this through one hook
-    /// (`systems::advance_band_movement`): a band moving camp, a scout, a raid and a **trade
+    /// (`systems::advance_band_movement`): a band moving camp, a scout and a **trade
     /// shipment** are all a `PopulationCohort` carrying a `BandTravel`, so *a shipment walking a
     /// connection* and *ordinary band movement* are one mechanism rather than two paths.
     pub fn marched(&mut self, walked: &[UVec2], workers: u32, ladder: &LadderConfig) {

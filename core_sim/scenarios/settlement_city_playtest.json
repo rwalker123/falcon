@@ -555,6 +555,7 @@
             "workers": 80,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 13,
             "target_y": 10,
             "species": "food_stores"

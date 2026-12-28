@@ -3376,6 +3376,7 @@ mod food_flow_tests {
                 fauna_id: "herd".to_string(),
                 floor: 0.5,
                 move_with_herd: true,
+                leave_kill: false,
             },
             workers: 0,
             max_workers: None,

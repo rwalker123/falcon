@@ -120,7 +120,6 @@ pub fn traveller_for(expedition: Option<&Expedition>) -> Traveller {
     match &expedition.mission {
         ExpeditionMission::Attack { .. } => Traveller::FightingParty,
         ExpeditionMission::Scout => Traveller::Scout,
-        ExpeditionMission::Deny { .. } => Traveller::WorkParty,
         ExpeditionMission::Trade {
             terms: ShipmentTerms::Envoy { .. },
             ..

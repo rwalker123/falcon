@@ -9,8 +9,7 @@ pub use sim_schema::*;
 pub mod commands;
 /// The query channel — the one direction on the command socket the server *answers*.
 pub use commands::{
-    query_error, ArchetypeCapacity, ArchetypeCount, DenialRaidForecastQuery,
-    DenialRaidForecastReply, DenialRow, DepositCrewTakeQuery, DepositCrewTakeReply,
+    query_error, ArchetypeCapacity, ArchetypeCount, DepositCrewTakeQuery, DepositCrewTakeReply,
     DepositCrewTakeRow, FactionCapacityQuery, FactionCapacityReply, ForageCrewTakeQuery,
     ForageCrewTakeReply, ForageCrewTakeRow, HuntCrewTakeQuery, HuntCrewTakeReply, HuntCrewTakeRow,
     QueryPayload, QueryReply, QueryReplyEnvelope, ScenarioListing, ScenarioOpReply,

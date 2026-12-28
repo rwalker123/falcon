@@ -233,6 +233,7 @@ fn hunt_target() -> LaborTarget {
         fauna_id: HERD_ID.to_string(),
         floor: FLOOR,
         move_with_herd: false,
+        leave_kill: false,
     }
 }
 
@@ -295,6 +296,7 @@ fn ask_the_socket(app: &mut App) -> WorkPartyForecastReply {
             band_id: BAND,
             source: WorkPartySource::Hunt {
                 herd_id: HERD_ID.to_string(),
+                leave_kill: false,
             },
             kit_id: default_hunt_kit(),
             workers: CREW,
@@ -358,6 +360,7 @@ fn a_kept_herd_inside_the_apron_is_quoted_what_its_crew_takes_after_keeping() {
                 band_id: BAND,
                 source: WorkPartySource::Hunt {
                     herd_id: HERD_ID.to_string(),
+                    leave_kill: false,
                 },
                 kit_id: default_hunt_kit(),
                 workers,

@@ -223,7 +223,8 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 126 | Fighting wear is told from work wear (#1156): `BandEquipment` gained `battle_wear_window`, the part of each turn's wear charged in battle. The ledger rides `BandRecord::equipment`, so a version-125 blob lacks it |
 /// | 127 | Walking goes by travel time (#1059, #282): `BandTravel` gained `progress` (`TravelProgress`), `UnitMarch` gained `progress`, `StationWalk` became `{ from, to, at, progress, moved_turn }`, `Road` gained `travel_kept`, and `SimState` lost the visibility sweep's previous positions — a version-126 blob does not decode |
 /// | 128 | A march recorded after the turn's roads pass waits in the log until the next turn: `SimState` gained `route_traffic` (`RouteTrafficLog`), and `BandTravel` gained `told_no_way` (a band following a herd it cannot reach has been told); a version-127 blob lacks both |
-pub const SAVE_FORMAT_VERSION: u32 = 128;
+/// | 129 | Leave the kill: `LaborTarget::Hunt` gained `leave_kill`; a version-128 blob lacks it |
+pub const SAVE_FORMAT_VERSION: u32 = 129;
 
 /// gzip level for the payload document.
 ///

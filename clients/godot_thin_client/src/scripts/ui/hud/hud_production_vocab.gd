@@ -314,7 +314,7 @@ const ROW_MORE_FORMAT := " +%d more"
 const CHIEF_TAG_TEXT := "Chief"
 const CHIEF_TAG_TOOLTIP := "Your chief queued this to equip a crew"
 ## The Chief chip's hover on an order for spare kit, and the line its opened row carries.
-const CHIEF_SPARE_TAG_TOOLTIP := "Your chief queued this: extra kit up to his goal. Only crafters with nothing else to do make it."
+const CHIEF_SPARE_TAG_TOOLTIP := "Your chief queued this: extra kit up to his goal.\nOnly crafters with nothing else to do make it."
 const DETAIL_SPARE_CAPTION := "Extra kit"
 const DETAIL_SPARE := "Up to the chief's goal."
 const DETAIL_SPARE_META := "production_detail_spare"

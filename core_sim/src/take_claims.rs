@@ -671,6 +671,7 @@ mod tests {
                 fauna_id: "herd".to_string(),
                 floor: 0.5,
                 move_with_herd: false,
+                leave_kill: false,
             },
             workers: HANDS_PRESENT,
             kit: None,

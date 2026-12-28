@@ -2882,6 +2882,8 @@ fn build_staff_inputs<'a>(
         ) {
             input.distance = camp.distance_to(site);
         }
+        let far_posting = world.camp.is_some() && !camp_kills[idx];
+        let leaves_kill = crate::work_party::leaves_the_kill(&target, far_posting);
         match &target {
             LaborTarget::Forage {
                 tile,
@@ -2919,7 +2921,8 @@ fn build_staff_inputs<'a>(
                 hunt_input(
                     world, band_kit, kit, fauna_id, *floor, crew_float, &mut input,
                 );
-                if allocation.row_order(&target).is_some() {
+                // A hunt that leaves its kill is crewed to the kill, never to a food order's share.
+                if allocation.row_order(&target).is_some() && !leaves_kill {
                     apply_chief_share(&mut input, allocation.keep_share_of_herd(fauna_id));
                 }
             }
@@ -2948,6 +2951,10 @@ fn build_staff_inputs<'a>(
                 input.keep_hands = roadwork_keepers(world, band_kit, crew_bound);
             }
             LaborTarget::Scout | LaborTarget::Warrior => continue,
+        }
+        // Nothing of a left kill lands, so its take feeds nobody.
+        if leaves_kill {
+            input.food_per_take = NO_FOOD;
         }
         rows.push(input);
         targets.push(target);

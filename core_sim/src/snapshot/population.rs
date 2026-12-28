@@ -249,10 +249,12 @@ pub(crate) fn labor_assignment_to_state(
             fauna_id,
             floor,
             move_with_herd,
+            leave_kill,
         } => {
             state.fauna_id = fauna_id.clone();
             state.floor = *floor;
             state.move_with_herd = *move_with_herd;
+            state.leave_kill = *leave_kill;
         }
         // **THE TILE AND THE MATERIAL — BOTH HALVES OF THE WORKING'S KEY.** One tile can hold two
         // workings, so the coords alone cannot tell a felling crew from a quarrying crew standing on
@@ -1064,12 +1066,10 @@ pub(crate) struct ExpeditionLevers<'a> {
     /// bale in it.
     pub(crate) carry_fodder_weight: f32,
     pub(crate) hunt_per_worker_provisions: f32,
-    /// `expedition_config.hunt.forecast_horizon_turns` — how far *every* raid projection in the
-    /// snapshot was simulated before giving up, echoed per-cohort so the client has a scale for the
-    /// horizon-relative `0` sentinels (`turns_to_collapse*`) and for the `"horizon"` denial verdict.
-    /// **Not a trip length** — see
+    /// `labor_config.finish_forecast_horizon_turns` — the scale the finish forecast's "never"
+    /// sentinel is relative to. See
     /// [`sim_schema::state::PopulationCohortState::expedition_forecast_horizon_turns`].
-    pub(crate) hunt_forecast_horizon_turns: u32,
+    pub(crate) finish_forecast_horizon_turns: u32,
     /// `expedition_config.settle.min_founding_workers` — the working-age floor the **new** band must
     /// clear, echoed per-cohort so the compose sheet can name the number (and word its own refusal)
     /// instead of keeping a second copy of the config. Same idiom as the four above.
@@ -3002,8 +3002,6 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         is_expedition,
         expedition_mission,
         expedition_phase,
-        expedition_target_herd,
-        expedition_target_species,
         home_band_entity,
         expedition_announced,
         pending_reveal_x,
@@ -3013,8 +3011,6 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             true,
             exp.mission.as_str().to_string(),
             published_expedition_phase(exp, order_of_battle).to_string(),
-            exp.mission.target_herd().to_string(),
-            exp.mission.target_species().to_string(),
             exp.home_band.to_bits(),
             exp.announced,
             exp.pending_reveal.iter().map(|p| p.x).collect(),
@@ -3022,8 +3018,6 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         ),
         None => (
             false,
-            String::new(),
-            String::new(),
             String::new(),
             String::new(),
             0,
@@ -3049,15 +3043,13 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
     // **THIS PARTY'S PACK** = `party_workers × the per-worker carry of the pack its MISSION fills`
     // (`0` for a scout and for a normal band). The party's worker count is its working-age head-count.
     //
-    // **One carry system for every mission.** A raid's pack, a shipment's and an army's are all
+    // **One carry system for every mission.** A shipment's pack and an army's are all
     // `carry::carry_capacity` — **called, not restated**, because it is the very expression the
     // launch command refuses on, and a term that scales with the PARTY rather than with a worker
     // (a wagon holds what it holds) would live inside it where a per-worker echo could never see it.
     //
-    // **A denial party's pack** does not stop its engaging, but it still bounds what it hauls home
-    // (`docs/plan_denial_raid.md` §1).
     let expedition_carry_cap = match expedition.map(|exp| &exp.mission) {
-        Some(ExpeditionMission::Deny { .. }) | Some(ExpeditionMission::Trade { .. }) => {
+        Some(ExpeditionMission::Trade { .. }) => {
             crate::carry::carry_capacity(working_age, expedition_levers.carry).to_f32()
         }
         // A scout hauls nothing it was sent for, a stationed party carries no pack at all (its home
@@ -3532,7 +3524,6 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         pending_reveal_x,
         pending_reveal_y,
         expedition_carry_cap,
-        expedition_target_herd,
         travel_target_x,
         travel_target_y,
         supply_network_id: supply_membership.network_of(entity),
@@ -3585,10 +3576,10 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         settlement_stage,
         food_income,
         food_consumption,
-        // Hunt and raid-forecast levers (global config, echoed onto every cohort — the outfit UI
+        // Hunt and finish-forecast levers (global config, echoed onto every cohort — the outfit UI
         // reads them off the selected resident band).
         hunt_per_worker_provisions: expedition_levers.hunt_per_worker_provisions,
-        expedition_forecast_horizon_turns: expedition_levers.hunt_forecast_horizon_turns,
+        expedition_forecast_horizon_turns: expedition_levers.finish_forecast_horizon_turns,
         // **The RESOLVED shipment carry, echoed onto every cohort** — the outfit UI prices a
         // manifest for a party that does not exist yet, so no per-party field can serve that screen.
         // This one is the sim's answer rather than a lever quote: `party_workers × this` is the cap the launch command enforces, and it is the
@@ -3673,10 +3664,6 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         // The two derived halves of the published triple; `working_age` above is the third.
         children_count: age_brackets.children,
         elders_count: age_brackets.elders,
-        // **The name of the quarry, beside the id that keys it.** Appended last (append-only wire
-        // discipline) — the client renders this and joins on `expedition_target_herd` only for the
-        // herd's *live position*, which is the one fact that genuinely needs live telemetry.
-        expedition_target_species,
         hunt_crews,
         // **The shipment a trade party is carrying** (appended last). Zero/empty for every other
         // mission, including a resident band — a band's own store is not a shipment.
@@ -4671,7 +4658,8 @@ mod tests {
             materials: MATERIALS.get_or_init(crate::materials_config::MaterialsConfig::builtin),
             carry_fodder_weight: cfg.carry.fodder_carry_weight,
             hunt_per_worker_provisions: 0.0,
-            hunt_forecast_horizon_turns: cfg.hunt.forecast_horizon_turns,
+            finish_forecast_horizon_turns: crate::labor_config::LaborConfig::builtin()
+                .finish_forecast_horizon_turns,
             settle_min_founding_workers: cfg.settle.min_founding_workers,
             settle_parent_min_workers: cfg.settle.parent_min_workers,
             move_ferry_reach_tiles: crate::carry::move_ferry_reach_tiles(
@@ -4847,6 +4835,7 @@ mod tests {
                     fauna_id: "test-herd".to_string(),
                     floor: 0.5,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers: 4,
                 kit: None,

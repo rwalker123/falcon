@@ -252,6 +252,7 @@ fn hunt_row(herd: &str, workers: u32, priority: SourcePriority, follow: bool) ->
             fauna_id: herd.to_string(),
             floor: FLOOR,
             move_with_herd: follow,
+            leave_kill: false,
         },
         workers,
         kit: None,
@@ -3316,6 +3317,7 @@ fn the_camp_kill_stamp_on_a_mustered_row_lasts_only_the_muster() {
             fauna_id: NEED_HERD.to_string(),
             floor: FLOOR,
             move_with_herd: true,
+            leave_kill: false,
         };
         allocation.assignments[idx].workers = 0;
         allocation.assignments[idx].max_workers = None;
@@ -3368,6 +3370,7 @@ fn a_hunt_is_a_camp_kill_exactly_within_the_apron() {
         fauna_id: NEED_HERD.to_string(),
         floor: FLOOR,
         move_with_herd: false,
+        leave_kill: false,
     };
     fn stand_herd_east_of_camp(app: &mut App, tiles: u32) {
         let mut registry = app.world.resource_mut::<HerdRegistry>();

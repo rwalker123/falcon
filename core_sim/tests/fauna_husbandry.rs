@@ -137,7 +137,7 @@ fn spawn_world() -> App {
 /// These tests measure *rates* — the Tame dip, the pen's MSY harvest, its upkeep debit — and a take
 /// is quantized to **whole animals**. So the fixture needs a species whose one-turn MSY comfortably
 /// exceeds one `body_mass`; on a heavy-bodied or slow-breeding one the same correct code takes `0`
-/// this turn and banks kill-credit instead, and the assertions read a rate of zero. The Rabbit
+/// this turn and waits, and the assertions read a rate of zero. The Rabbit
 /// Warren (`r` 0.35, the lightest body on the roster, `pen` husbandry ceiling) is the species that
 /// makes every rung's rate visible in a single turn.
 ///
@@ -1154,6 +1154,7 @@ fn spawn_crew_of(
                         fauna_id: herd_id.to_string(),
                         floor: policy,
                         move_with_herd: false,
+                        leave_kill: false,
                     },
                     workers: hunters + keepers,
                     kit: None,
@@ -3697,8 +3698,8 @@ fn a_herd_mid_tame_teaches_penning_and_a_wild_herd_teaches_herding_only() {
 /// **Penning accrues from WORKING a pastoral herd, on EVERY turn — not only on turns an animal is
 /// killed** (slice 8b regression — a playtest report of "Penning stuck at 0%").
 ///
-/// The kill-credit model (slice 8b) makes a Sustain hunt of a big-bodied species a pulse: many
-/// **wait-turns** (no kill while the credit bank fills), then a kill. If knowledge earning had been
+/// Whole-animal takes make a Sustain hunt of a big-bodied species a pulse: many
+/// **wait-turns** (no kill while the herd regrows over the floor), then a kill. If knowledge earning had been
 /// tied to the kill, learning would stall for big game. It is not — the earn path in
 /// `advance_labor_allocation`'s Hunt arm resolves the herd's rung and credits its `earns_knowledge`
 /// **before** the take branches, gated on the *policy* (stewardship) and the herd being *Thriving*,
@@ -5396,6 +5397,7 @@ fn a_blocked_tame_claims_no_keeping_and_the_pastoral_flock_beside_it_is_paid_in_
                 fauna_id: id.to_string(),
                 floor: AT_THE_FLOOR,
                 move_with_herd: false,
+                leave_kill: false,
             },
             workers: crew,
             kit: None,

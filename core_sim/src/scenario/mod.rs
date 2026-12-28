@@ -1167,6 +1167,7 @@ pub fn finish_scenario(
                             kit_id: order.kit_id.clone(),
                             take_species: order.take_species.clone(),
                             move_with_herd: order.move_with_herd,
+                            leave_kill: order.leave_kill,
                         },
                     ),
                     LaborEntry::WorkPriority(order) => apply_work_priority(

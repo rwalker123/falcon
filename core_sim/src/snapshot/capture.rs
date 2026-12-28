@@ -3491,7 +3491,7 @@ pub fn capture_snapshot(
                 viewer_carry.equipped_reference_lift(&equipment_config),
                 &fauna_config,
             ),
-            hunt_forecast_horizon_turns: expedition_cfg.hunt.forecast_horizon_turns,
+            finish_forecast_horizon_turns: labor_config.finish_forecast_horizon_turns,
             settle_min_founding_workers: expedition_cfg.settle.min_founding_workers,
             settle_parent_min_workers: expedition_cfg.settle.parent_min_workers,
             move_ferry_reach_tiles: crate::carry::move_ferry_reach_tiles(&supply_network_cfg),
@@ -4612,7 +4612,7 @@ pub fn capture_snapshot(
             // **This prices the per-worker YIELD row only.** The two pre-launch estimate tables that
             // used to be quoted here are gone — `crate::forecast_query` answers them per band, per kit,
             // per exact party and floor, on demand — and with them went the sled tier only they read
-            // and `range_sigmas` (the denial readout's band width).
+            // and `range_sigmas`.
             parties: &quoted_parties,
             penned_parties: &penned_parties,
             fallback_party: &quoted_fallback,

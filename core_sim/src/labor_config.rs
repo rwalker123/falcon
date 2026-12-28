@@ -569,21 +569,24 @@ pub struct LaborConfig {
     /// **The forward-projection horizon for a source's steady `realized` yield**, in turns. Each
     /// source's `SourceYield::realized` is the *average food/turn it will deliver over the next N
     /// turns*, computed by simulating the herd/patch forward N turns from its CURRENT state under the
-    /// assignment's policy + worker count (the smooth policy RATE, not the lumpy kill-credit bank).
+    /// assignment's policy + worker count (the smooth policy RATE, not the lumpy whole-animal take).
     /// It is a **pure function of state** — no history, no cold-start — so the assign-time seed and
     /// the resolved row compute the identical number (exact forecast == actual). A larger horizon
     /// smooths a settled Sustain herd to flat ≈ MSY and lets a Surplus/Deplete projection see the
-    /// herd's decline within the window. Its own lever, distinct from the expedition
-    /// `forecast_horizon_turns` (a raid-length horizon, a different question). Validated `> 0`.
+    /// herd's decline within the window. Its own lever, distinct from
+    /// `finish_forecast_horizon_turns` (how long a herd takes to finish, a different question). Validated `> 0`.
     pub yield_average_horizon_turns: u32,
     /// **The forward-projection horizon for a source's ARRIVAL SCHEDULE**, in turns. Each source's
     /// `SourceYield::arrivals` is *what lands on each of the next N turns* — the same forward
-    /// simulation `yield_average_horizon_turns` drives, but run **WITH** the kill-credit bank, so it
+    /// simulation `yield_average_horizon_turns` drives, but read per turn with whole animals, so it
     /// answers the opposite question: not *how much per turn on average* but *on which turns does the
     /// food actually arrive*. That is why it is its **own** lever and deliberately shorter: a schedule
     /// is read turn-by-turn on a chart, so the horizon is a display span (how far ahead the player can
     /// plan their larder), where the average's horizon is a smoothing window. Validated `> 0`.
     pub arrivals_horizon_turns: u32,
+    /// **How far the finish forecast of a hunt that leaves its kill runs**, in turns: a herd not
+    /// finished by then reads "never". Validated `> 0`.
+    pub finish_forecast_horizon_turns: u32,
     pub forage: ForageLaborConfig,
     pub scout: ScoutLaborConfig,
 }
@@ -639,6 +642,13 @@ impl LaborConfig {
                     "be at least 1 (the arrival-schedule forward-projection horizon in turns)"
                         .to_string(),
                 value: self.arrivals_horizon_turns.to_string(),
+            });
+        }
+        if self.finish_forecast_horizon_turns == 0 {
+            return Err(LaborConfigError::Invalid {
+                field: "finish_forecast_horizon_turns",
+                constraint: "be at least 1 (the finish forecast's horizon in turns)".to_string(),
+                value: self.finish_forecast_horizon_turns.to_string(),
             });
         }
         // The refill rate divides the deficit by this.

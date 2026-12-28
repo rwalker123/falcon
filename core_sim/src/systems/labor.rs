@@ -69,6 +69,80 @@ fn biomass_hauled(posted: bool, take: &fauna::AnimalTake) -> f32 {
     }
 }
 
+/// A hunt that leaves its kill loads and collects none of it.
+const NOTHING_LOADED: f32 = 0.0;
+/// ...and so has no room to carry any of it.
+const NO_CARRY_ROOM: f32 = 0.0;
+/// ...nor does it take the herd's milk and fleece.
+const NO_STANDING_SCALE: f32 = 0.0;
+
+/// **THE KILL LEFT WHERE IT FELL**, in the food it would have been - the row's `wasted`. A structural
+/// zero on every other hunt ([`NO_MEAT_WASTED`]).
+fn kill_left(
+    hunt_yield: &crate::fauna_config::HuntYield,
+    leaves_kill: bool,
+    take: &fauna::AnimalTake,
+    output_multiplier: f32,
+) -> f32 {
+    if leaves_kill {
+        hunt_yield
+            .apply(take.killed_biomass(), output_multiplier)
+            .provisions
+    } else {
+        NO_MEAT_WASTED
+    }
+}
+
+/// **THE END OF A KILL-LEAVING HUNT**: the herd is past recovery, so the row ends and its party walks
+/// home by the ordinary stand-down. Says so in the feed and answers `true`.
+fn finish_if_past_recovery(
+    herd: &fauna::Herd,
+    fauna: &FaunaConfig,
+    tick: u64,
+    faction: FactionId,
+    band_id: Option<BandId>,
+    event_log: &mut CommandEventLog,
+) -> bool {
+    if !fauna::herd_past_recovery(
+        herd.biomass,
+        herd_capacity(herd, fauna),
+        &fauna::herd_ecology(herd, fauna),
+    ) {
+        return false;
+    }
+    let animals = fauna
+        .species_by_display(&herd.species)
+        .map_or(herd.species.as_str(), |def| def.animal_plural_or());
+    event_log.push(CommandEventEntry::new(
+        tick,
+        CommandEventKind::Hunt,
+        faction,
+        format!(
+            "The {} are finished. The hunters are coming home.",
+            title_case(animals)
+        ),
+        Some(band_detail_token(
+            "status=finished reason=past_recovery".to_string(),
+            band_id,
+        )),
+    ));
+    true
+}
+
+/// "grey wolves" -> "Grey Wolves".
+fn title_case(words: &str) -> String {
+    words
+        .split(' ')
+        .map(|word| {
+            let mut letters = word.chars();
+            letters.next().map_or_else(String::new, |first| {
+                first.to_uppercase().chain(letters).collect()
+            })
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// **A CLAIM THAT ASKS FOR NOTHING** — the boundary [`settle_scarce_store`] skips a tier at and the
 /// value it settles an unserved claim to. Named for [`NOTHING_STANDS_ABOVE_THE_FLOOR`]'s reason: a
 /// bare `0.0` there reads as an epsilon rather than as the exact "no demand" boundary.
@@ -6273,9 +6347,7 @@ pub fn advance_labor_allocation(
     let realized_horizon = labor.yield_average_horizon_turns;
     // The horizon for each source's discrete **arrival schedule** — what lands on each of the next N
     // turns, from the same forward simulation `realized` averages, reported per TURN instead of
-    // averaged. **The lumpiness is the whole-animal quantiser and the herd's own regrowth**, not a
-    // kill-credit bank: `project_arrivals_hunt` never touches `Herd::hunt_credit`, which left the
-    // resident path when the take became a stock (see `Herd::hunt_credit`). Its own lever: a schedule
+    // averaged. **The lumpiness is the whole-animal quantiser and the herd's own regrowth.** Its own lever: a schedule
     // is a display span the client charts, where `realized_horizon` is a smoothing window.
     let arrivals_horizon = labor.arrivals_horizon_turns;
     // **The ladder's knowledge dials (§4)** — the per-turn accrual every teaching rung pays, and the
@@ -8638,7 +8710,7 @@ pub fn advance_labor_allocation(
                     );
                     let take = biomass_before - patch.biomass;
                     // **The BASKETS are charged for USE, and only for use** (§4.8,
-                    // `docs/plan_denial_raid.md` §1.2). The gather's quantum is the *biomass* the
+                    // `.claude/rules/core_sim/equipment.md`). The gather's quantum is the *biomass* the
                     // crew took off the patch — the same number the fodder credit below routes — so a
                     // band that hunts all turn and gathers nothing wears no baskets at all, and a
                     // crew that found nothing standing above its floor pays nothing either. Charged
@@ -9256,6 +9328,17 @@ pub fn advance_labor_allocation(
                     // (`workers_needed`) below reads the sled rate directly and keeps its carriers.
                     let kill_carry =
                         fauna::kill_carry_rate(!postings.contains_key(&idx), herd_carry_per_worker);
+                    // **LEAVE THE KILL** ([`crate::work_party::leaves_the_kill`]): the party kills
+                    // without stopping at a full pack and nothing of the kill lands.
+                    let leaves_kill = crate::work_party::leaves_the_kill(
+                        &assignment.target,
+                        postings.contains_key(&idx),
+                    );
+                    let (engagement_stop, carry_room) = if leaves_kill {
+                        (fauna::EngagementStop::Never, NO_CARRY_ROOM)
+                    } else {
+                        (fauna::EngagementStop::WhenPackFull, f32::INFINITY)
+                    };
                     // **THE LIVE VERB, DERIVED** — the animal twin of the Forage arm's: the
                     // declaration counts only where the meter it names is at zero, and both animal
                     // meters are monotone, so a part-built rung stays in flight until it completes.
@@ -9325,19 +9408,23 @@ pub fn advance_labor_allocation(
                     // already regrown, so the first projected step is this turn's take. Rate-based (an
                     // average over the horizon), so it is smooth where `actual` pulses. Both the
                     // pen-tend and the wild-take branches record this one value.
-                    let hunt_realized = fauna::project_realized_hunt(
-                        herd,
-                        &fauna,
-                        kill_carry,
-                        &party_for(herd.body_mass),
-                        mult_f,
-                        take_hands,
-                        *floor,
-                        realized_horizon,
-                        // Logistics already regrew this herd — the first projected step is this
-                        // turn's take (`fauna::ProjectionStart`).
-                        fauna::ProjectionStart::AfterRegrowth,
-                    );
+                    let hunt_realized = if leaves_kill {
+                        crate::fauna_config::YieldAccounts::ZERO
+                    } else {
+                        fauna::project_realized_hunt(
+                            herd,
+                            &fauna,
+                            kill_carry,
+                            &party_for(herd.body_mass),
+                            mult_f,
+                            take_hands,
+                            *floor,
+                            realized_horizon,
+                            // Logistics already regrew this herd — the first projected step is this
+                            // turn's take (`fauna::ProjectionStart`).
+                            fauna::ProjectionStart::AfterRegrowth,
+                        )
+                    };
                     // **THE earn path (§4)** — the exact mirror of the Forage arm's call, and the
                     // heart of this ladder: the lesson is read off **the rung this herd stands on**,
                     // so the *same* Sustain hunt teaches **Herding** on a wild herd and **Penning** on
@@ -9542,22 +9629,27 @@ pub fn advance_labor_allocation(
                         // milked before any of them were slaughtered, so the head count is the one
                         // the turn opened with. Reading it after `hunt_take` would dock the herd its
                         // dairy for the very animals the cull removed.
-                        let standing_scale = fauna::herd_standing_scale(herd, &fauna);
+                        let standing_scale = if leaves_kill {
+                            NO_STANDING_SCALE
+                        } else {
+                            fauna::herd_standing_scale(herd, &fauna)
+                        };
                         // `hunt_take` does the room, the three stages, the wound store-back, the
                         // quantiser and the herd's own loss — one path rather than two that agree
                         // today.
-                        let outcome = hunt_take(
+                        let outcome = hunt_take_stopping(
                             herd,
                             take_hands,
                             *floor,
                             kill_carry,
                             &party_for(herd.body_mass),
                             &fauna,
-                            f32::INFINITY,
+                            carry_room,
                             crate::combat_config::live_hunt_draw(
                                 hold_hunts.as_ref(),
                                 fauna::retreat_seed(sim_config.map_seed, tick.0, &herd.id, workers),
                             ),
+                            engagement_stop,
                         );
                         let take = outcome.take;
                         // **A pen charges TWO quanta over TWO DIFFERENT NUMBERS: the sled is charged
@@ -9621,7 +9713,11 @@ pub fn advance_labor_allocation(
                         // was killed in camp, so it lands in the larder this turn with no walk and
                         // no haul; beyond it a work party's load waits at the source for the next
                         // porter. Either way the take is every animal brought down.
-                        let loaded = take.killed_biomass();
+                        let loaded = if leaves_kill {
+                            NOTHING_LOADED
+                        } else {
+                            take.killed_biomass()
+                        };
                         let paid = pen_yield.apply(loaded, mult_f);
                         // **THE MILK, THE EGGS AND THE DOWN** — what the herd pays for standing
                         // there, at the species' own per-head rates
@@ -9652,7 +9748,7 @@ pub fn advance_labor_allocation(
                         // carcass the party keeps whole (`loaded`), packed rather than credited at the
                         // kill; a local row credits them below, as it always has.
                         let far_posting = postings.contains_key(&idx);
-                        let goods_cut = if far_posting {
+                        let goods_cut = if far_posting && !leaves_kill {
                             hunt_goods_cut(
                                 &materials_cfg,
                                 &fauna,
@@ -9670,21 +9766,29 @@ pub fn advance_labor_allocation(
                             &std::iter::once((herd_class.clone(), provisions.to_f32())).collect(),
                             &goods_cut,
                             // A kept herd's milk and fleece fill packs too (#706).
-                            loaded
-                                + crate::work_party::standing_stream(
-                                    herd,
-                                    &fauna,
-                                    &materials_cfg,
-                                    mult_f,
-                                )
-                                .bulk,
+                            if leaves_kill {
+                                NOTHING_LOADED
+                            } else {
+                                loaded
+                                    + crate::work_party::standing_stream(
+                                        herd,
+                                        &fauna,
+                                        &materials_cfg,
+                                        mult_f,
+                                    )
+                                    .bulk
+                            },
                             pen_pack,
                             Some(food_keeping),
                         );
                         let (_, materials_landed) =
                             land_delivered_goods(&mut cohort.stores, &delivery.packs);
                         let provisions = delivery.total;
-                        if let (Some(posting), Some(carry), Some(pack), Some(hunters)) = (
+                        if let (true, Some(posting)) = (leaves_kill, postings.get_mut(&idx)) {
+                            posting.party.clear_home_rates();
+                        }
+                        if let (false, Some(posting), Some(carry), Some(pack), Some(hunters)) = (
+                            leaves_kill,
                             postings.get_mut(&idx),
                             caravan_haul_carry,
                             caravan_pack,
@@ -10054,16 +10158,20 @@ pub fn advance_labor_allocation(
                         // turn leaves behind: projecting from the pre-take state would re-promise the
                         // delivery this turn has already paid. Slot 0 is therefore genuinely the
                         // *next* turn's delivery.
-                        let arrivals = fauna::project_arrivals_hunt(
-                            herd,
-                            &fauna,
-                            kill_carry,
-                            &party_for(herd.body_mass),
-                            mult_f,
-                            take_hands,
-                            *floor,
-                            arrivals_horizon,
-                        );
+                        let arrivals = if leaves_kill {
+                            vec![NOTHING_LOADED; arrivals_horizon as usize]
+                        } else {
+                            fauna::project_arrivals_hunt(
+                                herd,
+                                &fauna,
+                                kill_carry,
+                                &party_for(herd.body_mass),
+                                mult_f,
+                                take_hands,
+                                *floor,
+                                arrivals_horizon,
+                            )
+                        };
                         yields[idx] = SourceYield {
                             // The row's own keeping hands are written by the keeping fold after the arms.
                             keep_hands: fauna::NO_HANDS,
@@ -10092,7 +10200,7 @@ pub fn advance_labor_allocation(
                             // all"* until §4.9 item 12b; a pen retreats and fights now, so its
                             // **quote** carries a real distribution like any other hunting row.)
                             range: YieldRange::certain(tended),
-                            wasted: NO_MEAT_WASTED,
+                            wasted: kill_left(&pen_yield, leaves_kill, &take, mult_f),
                             // **THE SAME THREE-UNIT CREW THE RANGE ROW SIZES**
                             // ([`fauna::hunt_take_workers`]): hands enough to *reach* the drop and to
                             // *carry* it, off the pen's per-turn `production` rather than this turn's
@@ -10142,6 +10250,18 @@ pub fn advance_labor_allocation(
                                 config: &belief_cfg,
                             }),
                         );
+                        if leaves_kill
+                            && finish_if_past_recovery(
+                                herd,
+                                &fauna,
+                                tick.0,
+                                faction,
+                                band_id,
+                                &mut event_log,
+                            )
+                        {
+                            lapsed.push(idx);
+                        }
                         continue;
                     }
                     // Take food via the shared primitive: the per-policy escapement ceiling, rounded
@@ -10200,29 +10320,34 @@ pub fn advance_labor_allocation(
                     // payout would hand the pastoral-only migratory species (steppe_runner, marsh_grazer, reindeer) nothing at all. The scale folds
                     // in the rung share itself ([`fauna::herd_standing_rung_share`]), so a **wild**
                     // herd on this same path resolves an honest zero with no branch here.
-                    let standing_scale = fauna::herd_standing_scale(herd, &fauna);
+                    let standing_scale = if leaves_kill {
+                        NO_STANDING_SCALE
+                    } else {
+                        fauna::herd_standing_scale(herd, &fauna)
+                    };
                     // The band has no carry room — it eats/banks whatever it hauls, so pass an
                     // unbounded carry cap (behaviour unchanged from before the expedition clamp).
-                    let outcome = hunt_take(
+                    let outcome = hunt_take_stopping(
                         herd,
                         take_hands,
                         *floor,
                         kill_carry,
                         &party_for(herd.body_mass),
                         &fauna,
-                        f32::INFINITY,
+                        carry_room,
                         crate::combat_config::live_hunt_draw(
                             hold_hunts.as_ref(),
                             fauna::retreat_seed(sim_config.map_seed, tick.0, &herd.id, workers),
                         ),
+                        engagement_stop,
                     );
                     let take = outcome.take;
                     // **BOTH KITS ARE CHARGED FOR USE, AND ONLY FOR USE** (the minimal TOE,
-                    // `docs/plan_denial_raid.md` §1.2). The hunting kit pays per **animal killed**
+                    // `.claude/rules/core_sim/equipment.md`). The hunting kit pays per **animal killed**
                     // and the carry kit per **biomass carried home**, so a party that waits out a
                     // herd too thin to spare a body — or that marches all turn without engaging —
                     // spends nothing. A turn-based clock would charge an idle march the same as a
-                    // slaughter, which is exactly what would make denial free.
+                    // slaughter.
                     //
                     // Charged AFTER the take, so this turn's take is paid at the tier the take was
                     // priced with and the cliff lands on the *next* turn. That is the same
@@ -10291,7 +10416,11 @@ pub fn advance_labor_allocation(
                     // yields both products so neither can be converted without the other.
                     let hunt_yield = herd_hunt_yield(herd, &fauna);
                     // ⛔ **EVERY HUNT KEEPS THE WHOLE KILL** — see the pen branch above.
-                    let loaded = take.killed_biomass();
+                    let loaded = if leaves_kill {
+                        NOTHING_LOADED
+                    } else {
+                        take.killed_biomass()
+                    };
                     let paid = hunt_yield.apply(loaded, mult_f);
                     // **The milk half, at the pastoral share** — see `standing_scale` above. A wild
                     // herd's share is zero, so this arm is byte-identical on the range.
@@ -10583,7 +10712,7 @@ pub fn advance_labor_allocation(
                     // carcass the party keeps whole (`loaded`), packed rather than credited at the
                     // kill; a local row credits them below, as it always has.
                     let far_posting = postings.contains_key(&idx);
-                    let goods_cut = if far_posting {
+                    let goods_cut = if far_posting && !leaves_kill {
                         hunt_goods_cut(
                             &materials_cfg,
                             &fauna,
@@ -10601,21 +10730,29 @@ pub fn advance_labor_allocation(
                         &std::iter::once((herd_class.clone(), provisions.to_f32())).collect(),
                         &goods_cut,
                         // A kept herd's milk and fleece fill packs too (#706).
-                        loaded
-                            + crate::work_party::standing_stream(
-                                herd,
-                                &fauna,
-                                &materials_cfg,
-                                mult_f,
-                            )
-                            .bulk,
+                        if leaves_kill {
+                            NOTHING_LOADED
+                        } else {
+                            loaded
+                                + crate::work_party::standing_stream(
+                                    herd,
+                                    &fauna,
+                                    &materials_cfg,
+                                    mult_f,
+                                )
+                                .bulk
+                        },
                         hunt_pack,
                         Some(food_keeping),
                     );
                     let (_, materials_landed) =
                         land_delivered_goods(&mut cohort.stores, &delivery.packs);
                     let provisions = delivery.total;
-                    if let (Some(posting), Some(carry), Some(pack), Some(hunters)) = (
+                    if let (true, Some(posting)) = (leaves_kill, postings.get_mut(&idx)) {
+                        posting.party.clear_home_rates();
+                    }
+                    if let (false, Some(posting), Some(carry), Some(pack), Some(hunters)) = (
+                        leaves_kill,
                         postings.get_mut(&idx),
                         caravan_haul_carry,
                         caravan_pack,
@@ -10848,16 +10985,20 @@ pub fn advance_labor_allocation(
                     // turn leaves behind: projecting from the pre-take state would re-promise the
                     // delivery this turn has already paid. Slot 0 is therefore genuinely the
                     // *next* turn's delivery.
-                    let arrivals = fauna::project_arrivals_hunt(
-                        herd,
-                        &fauna,
-                        kill_carry,
-                        &party_for(herd.body_mass),
-                        mult_f,
-                        take_hands,
-                        *floor,
-                        arrivals_horizon,
-                    );
+                    let arrivals = if leaves_kill {
+                        vec![NOTHING_LOADED; arrivals_horizon as usize]
+                    } else {
+                        fauna::project_arrivals_hunt(
+                            herd,
+                            &fauna,
+                            kill_carry,
+                            &party_for(herd.body_mass),
+                            mult_f,
+                            take_hands,
+                            *floor,
+                            arrivals_horizon,
+                        )
+                    };
                     yields[idx] = SourceYield {
                         // The row's own keeping hands are written by the keeping fold after the arms.
                         keep_hands: fauna::NO_HANDS,
@@ -10873,7 +11014,7 @@ pub fn advance_labor_allocation(
                         // `credit_material_yield` deposited (the discipline `fodder` above carries).
                         materials: credited_materials,
                         sustainable,
-                        wasted: NO_MEAT_WASTED,
+                        wasted: kill_left(&hunt_yield, leaves_kill, &take, mult_f),
                         workers_needed,
                         // **The ⚠ — intent AND ability**, through the animal web's one producer
                         // ([`fauna::hunt_take_overdraws`]). A floor below the food peak is only an
@@ -10919,6 +11060,18 @@ pub fn advance_labor_allocation(
                             config: &belief_cfg,
                         }),
                     );
+                    if leaves_kill
+                        && finish_if_past_recovery(
+                            herd,
+                            &fauna,
+                            tick.0,
+                            faction,
+                            band_id,
+                            &mut event_log,
+                        )
+                    {
+                        lapsed.push(idx);
+                    }
                 }
                 LaborTarget::Extract {
                     tile,
@@ -11346,7 +11499,7 @@ pub fn advance_labor_allocation(
                     // whatever the dial says. **A working at `NEVER_RENEWS` never lights it** — §7's
                     // fork: a finite working warns with its runway instead.
                     // **The tools are charged for the units their holders cut, and only those**
-                    // (`WearQuantum::DepositTaken`, `docs/plan_denial_raid.md` §1.2) — against the
+                    // (`WearQuantum::DepositTaken`, `.claude/rules/core_sim/equipment.md`) — against the
                     // items whose `deposit_take` served this rung, so an axe is not worn on deadfall.
                     // After the take, the accrue-after-take ordering every other charge site uses.
                     if let Some(kit) = band_equipment.as_mut() {
@@ -16033,6 +16186,7 @@ mod labor_yield_tests {
             engaged: 1.0,
             fled: 0.0,
             bound: HuntTakeBound::Engagement,
+            left_where_it_fell: false,
         };
         let (mut world, source_tile) = world_with_source(100.0);
         let band = spawn_band(&mut world, source_tile, Vec::new());
@@ -16144,6 +16298,7 @@ mod labor_yield_tests {
                         fauna_id: HERD_ID.to_string(),
                         floor: 0.5,
                         move_with_herd: false,
+                        leave_kill: false,
                     },
                     workers: WORKERS,
                     kit: None,
@@ -16159,12 +16314,8 @@ mod labor_yield_tests {
             sustainable_yield(start, CAP, &fauna.ecology) * fauna.hunt.provisions_per_biomass;
         drop(fauna);
 
-        // **No bank to seed — the fixture's own STOCK is what lands the animal.** This used to prime
-        // `Herd::hunt_credit` to one body so turn one paid, back when the resident take was a banked
-        // rate; the take is a stock now (`docs/plan_harvest_floor.md` §1), so the seeding was inert and
-        // the comment described a mechanism the path no longer reads. The herd stands at `CAP * 0.9`,
-        // which leaves 40 biomass above the food peak — eight whole bodies — so the take is a kill
-        // turn by construction rather than by priming.
+        // **The fixture's own STOCK is what lands the animal**: the herd stands at `CAP * 0.9`, which
+        // leaves 40 biomass above the food peak — eight whole bodies — so this is a kill turn.
         world.run_system_once(advance_labor_allocation);
 
         let alloc = world.get::<LaborAllocation>(band).unwrap();
@@ -16226,6 +16377,7 @@ mod labor_yield_tests {
                     fauna_id: HERD_ID.to_string(),
                     floor: 0.0,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers: WORKERS,
                 kit: None,
@@ -16277,6 +16429,7 @@ mod labor_yield_tests {
                     fauna_id: HERD_ID.to_string(),
                     floor: 0.5,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers: WORKERS,
                 kit: None,
@@ -16470,6 +16623,7 @@ mod labor_yield_tests {
                     fauna_id: HERD_ID.to_string(),
                     floor: 0.5,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers: assigned,
                 kit: None,
@@ -16705,6 +16859,7 @@ mod labor_yield_tests {
                     fauna_id: HERD_ID.to_string(),
                     floor: PEN_FLOOR,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers: WORKERS,
                 // The keeper carries the hunt job's own kit, which is what a pen is collected on
@@ -17123,6 +17278,7 @@ mod labor_yield_tests {
                         fauna_id: HERD_ID.to_string(),
                         floor: crate::fauna::MSY_BIOMASS_FRACTION,
                         move_with_herd: false,
+                        leave_kill: false,
                     },
                     workers: WORKERS,
                     kit: None,
@@ -17245,6 +17401,7 @@ mod labor_yield_tests {
                     fauna_id: HERD_ID.to_string(),
                     floor: 0.5,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers,
                 kit: None,
@@ -17277,6 +17434,7 @@ mod labor_yield_tests {
                     fauna_id: HERD_ID.to_string(),
                     floor,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers: WORKERS,
                 kit: None,
@@ -17503,6 +17661,7 @@ mod labor_yield_tests {
                     fauna_id: HERD_ID.to_string(),
                     floor: 0.5,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers: assigned,
                 kit: None,
@@ -17741,15 +17900,13 @@ mod labor_yield_tests {
         );
     }
 
-    /// **Hunt forecast == actual, on a fresh (empty-bank) herd.** The fauna twin of the forage test.
+    /// **Hunt forecast == actual, on a fresh herd.** The fauna twin of the forage test.
     /// The herd is re-seated at a large capacity so the Eradicate ceiling exceeds a single hunter's
     /// throughput (a labor-bound case); 20 hunters overstaff every policy (the ceiling binds).
     ///
     /// **The forecast IS the take**, helper for helper: both are
     /// `min(crew throughput, hunt_escapement_ceiling(...))` quantised to whole animals, so the
-    /// invariant holds turn by turn rather than in the long run. The old caveat — that it held only on
-    /// an empty kill-credit bank, because the readout was a steady rate while the take cashed a
-    /// banked burst — died with the bank (`Herd::hunt_credit`).
+    /// invariant holds turn by turn rather than in the long run.
     ///
     /// **It sweeps TWO stock levels**: a full herd and [`DRAWN_DOWN_BIOMASS`], a remnant standing
     /// barely above the deepest floors, where a whole-animal take is a large fraction of what is left.
@@ -17773,10 +17930,6 @@ mod labor_yield_tests {
                             .find(HERD_ID)
                             .cloned()
                             .expect("seeded herd");
-                        assert_eq!(
-                            herd.hunt_credit, 0.0,
-                            "the resident take path must not read or write the expedition's bank"
-                        );
                         let fauna = world.resource::<FaunaConfigHandle>().get();
                         let per_worker = equipped_haul_rate();
                         let mut forecast = hunt_forecast(
@@ -17807,6 +17960,7 @@ mod labor_yield_tests {
                                     fauna_id: HERD_ID.to_string(),
                                     floor: policy,
                                     move_with_herd: false,
+                                    leave_kill: false,
                                 },
                                 workers,
                                 kit: None,
@@ -18059,6 +18213,7 @@ mod labor_yield_tests {
                     fauna_id: HERD_ID.to_string(),
                     floor: 0.5,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 // **One hunter, and the hands its pen's keeping takes first** (§2.2).
                 workers: SHORT_HANDED_HUNTERS + pen_keepers,
@@ -18383,7 +18538,7 @@ mod labor_yield_tests {
             takes.push((policy, settled));
         }
         // Four policies, four DIFFERENT settled stands - the playtest's "+0.66 whatever I pick",
-        // inverted - ordered as the axis means: restraint leaves the most standing, denial the least.
+        // inverted - ordered as the axis means: restraint leaves the most standing, taking everything the least.
         for (i, (policy, stock)) in takes.iter().enumerate() {
             for (other_policy, other) in takes.iter().skip(i + 1) {
                 assert!(
@@ -18878,6 +19033,7 @@ mod labor_yield_tests {
                     fauna_id: HERD_ID.to_string(),
                     floor: 0.5,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers: WORKERS,
                 kit: None,
@@ -18925,6 +19081,7 @@ mod labor_yield_tests {
                     fauna_id: HERD_ID.to_string(),
                     floor: 0.5,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers: WORKERS,
                 kit: None,
@@ -19008,6 +19165,7 @@ mod labor_yield_tests {
                         fauna_id: HERD_ID.to_string(),
                         floor: 0.5,
                         move_with_herd: false,
+                        leave_kill: false,
                     },
                     workers: SOLE_HUNTER + keepers,
                     kit: None,
@@ -19531,6 +19689,7 @@ mod labor_yield_tests {
                     fauna_id: HERD_ID.to_string(),
                     floor: BUILDER_FLOOR,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers: WORKERS + keepers,
                 kit: None,
@@ -19716,6 +19875,7 @@ mod labor_yield_tests {
                     fauna_id: HERD_ID.to_string(),
                     floor: BUILDER_FLOOR,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers: WORKERS,
                 kit: Some(take_kit),
@@ -19903,7 +20063,7 @@ mod labor_yield_tests {
     /// **THE BUILD PAYS FOR THE GEAR IT USED, and a stalled one pays nothing.**
     ///
     /// The charge is `WearQuantum::BuildProgress`, over the progress accrued — so it is a per-USE
-    /// cost and not a turn clock (`docs/plan_denial_raid.md` §1.2). The two arms are the whole
+    /// cost and not a turn clock (`.claude/rules/core_sim/equipment.md`). The two arms are the whole
     /// claim: a crew that builds spends gear, and a crew holding the same kit on the same herd with
     /// **no build verb** spends none of it over the same turn.
     #[test]
@@ -19950,6 +20110,7 @@ mod labor_yield_tests {
                     fauna_id: HERD_ID.to_string(),
                     floor: BUILDER_FLOOR,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers: WORKERS,
                 kit: Some(equipment.default_kit(crate::equipment_config::KitJob::Hunt)),
@@ -20143,6 +20304,7 @@ mod labor_yield_tests {
                     fauna_id: HERD_ID.to_string(),
                     floor: BUILDER_FLOOR,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers: WORKERS,
                 kit: None,
@@ -21215,6 +21377,7 @@ mod labor_yield_tests {
                     fauna_id: HERD_ID.to_string(),
                     floor: BUILDER_FLOOR,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers: WORKERS,
                 kit: None,
@@ -21353,6 +21516,7 @@ mod labor_yield_tests {
                     fauna_id: HERD_ID.to_string(),
                     floor: 0.5,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers: WORKERS,
                 kit: None,
@@ -21394,6 +21558,7 @@ mod labor_yield_tests {
                     fauna_id: HERD_ID.to_string(),
                     floor: 0.5,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers: WORKERS,
                 kit: None,
@@ -21448,6 +21613,7 @@ mod labor_yield_tests {
                     fauna_id: HERD_ID.to_string(),
                     floor: policy,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers: WORKERS,
                 kit: None,

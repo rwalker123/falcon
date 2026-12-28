@@ -161,7 +161,7 @@ future TOE-vs-TOE battle bank a multi-turn fight the same way instead of each gr
   the intended low-tech experience and it needs the days to count for something. The roll gives every
   pairing a nonzero rate, so the bank always fills.
 - **Banking damage is legitimate where banking the ceiling was not**, and the distinction is
-  load-bearing. `hunt_credit`'s resident arm was deleted because the escapement ceiling is a **stock**
+  load-bearing. The escapement ceiling is never banked, because it is a **stock**
   and accumulating a stock compounds it; damage is a **flow**, and an accumulator is the correct
   integral of a rate. *A stock must not bank; a rate must.* The long form lives on `DamageLedger`
   itself, because that is the objection a reader will raise at the state, not at a design doc.
@@ -170,9 +170,9 @@ future TOE-vs-TOE battle bank a multi-turn fight the same way instead of each gr
   durability`, the BANK is not**, so a blow struck at bodies that are not there cannot be banked and
   spent on the next thing that walks past, while the unfinished remainder still survives the turn.
   Invariant: `pending < durability`.
-  - **Clamping the running total instead is a permanent zero below one standing body**, and that was
-    the denial forecast's *"breeds back faster than this party kills"* on a three-goat herd a real
-    party erased in two turns: `standing × durability < durability` forces
+  - **Clamping the running total instead is a permanent zero below one standing body**: a forecast
+    reads *"breeds back faster than this party kills"* on a three-goat herd a real party erases in two
+    turns. `standing × durability < durability` forces
     `floor(total / durability) == 0` on every turn whatever the damage, so the bank was re-earned and
     re-discarded for sixty turns. **A `standing` below one animal is a FORECAST, not an impossible
     herd** — a live retreat draws whole animals, a projection reads the same binomial's *mean*, so an
@@ -180,8 +180,7 @@ future TOE-vs-TOE battle bank a multi-turn fight the same way instead of each gr
     turns is what makes the projected kill rate the expectation the live take pays. Guard:
     `combat::tests::a_ledger_completes_a_body_against_a_fractional_standing_count` (a *rate*
     assertion — four bodies in five turns at `standing 0.8` — because "eventually kills something"
-    also passes for a ledger that rounds the fraction up) and
-    `denial_raid::a_tiny_wary_herd_is_erased_and_the_forecast_no_longer_calls_it_repelled`.
+    also passes for a ledger that rounds the fraction up).
 - **`recover(rate, profile)`** runs in `advance_herds` (Logistics) and heals **only on a turn with no
   contact**; a struck turn merely clears the flag. Logistics precedes Population, so a party that
   keeps hunting never lets a turn of healing through and one that breaks off gets a single turn of
@@ -199,7 +198,7 @@ future TOE-vs-TOE battle bank a multi-turn fight the same way instead of each gr
   failing quietly). `QuarryFight::wounds` goes in, `HuntFight::wounds` comes out, and
   `resolve_hunt_fight` stays a **pure** function; the caller stores the ledger back.
 - **Every FORWARD PROJECTION resolves the fight INSIDE its loop now.** `project_realized_hunt`,
-  `project_arrivals_hunt` and the denial projection used to hoist it out as a constant, which was right
+  `project_arrivals_hunt` and another projection used to hoist it out as a constant, which was right
   for a stateless resolver and is now wrong: a sub-threshold party's first turn is zero and its
   seventh is a whole animal, so a frozen answer quotes **zero forever** for exactly the parties the
   accumulator serves. `project_realized_hunt`'s early break also moved from *"the take was zero"* to
@@ -294,12 +293,11 @@ ferocity alone — frail, still costs you people"*. `fauna::hunt_injuries` adds 
   (`docs/plan_hunt_through_combat.md` §0.1, slice 4). It used to be **two**: what happened to the
   hunters went through this module while what happened to the animals came out of the party's
   *carrying capacity*, and nothing reconciled them — a party could succeed at the take on one path
-  while the other said the mammoth routed it. Both separate danger adapters (the `advance_labor_allocation`
-  Hunt arm's and `advance_expeditions`' `Hunting` arm's) are **deleted**; each site now applies the
+  while the other said the mammoth routed it. There is no separate danger adapter; each site applies the
   band-side casualties that came back **with** the take.
   - **`fauna::resolve_hunt_fight(stayed, hunters, &HuntingParty, &QuarryFight, draw) -> HuntFight`**
     is the single seam, and **all six take/forecast paths call it** — `systems::hunt_take` (resident
-    band + scout replenish), `expedition_take_biomass`, `project_arrivals_hunt`,
+    band + scout replenish), `project_arrivals_hunt`,
     `project_realized_hunt`, `forecast_production_and_take` and `hunt_source_yield_preview` — so
     `forecast == actual` per component cannot drift into two answers. `HuntFight { brought_down,
     casualties, fought }`; `brought_down` is **floored to whole animals** and becomes
@@ -397,11 +395,9 @@ variance: the authored ordering's shape, the exported band's containment across 
 wary herd costs hunter-turns and never herd biomass", and the surviving zero identity);
 `core_sim/tests/predators.rs`
 (a mammoth hunt costs working-age lives with a killed/wounded split; a **rabbit** hunt — ferocity 0 —
-costs nobody; ferocity scales hunt-danger; config-validation rejections including ferocity); `core_sim/tests/raiding_party.rs`
-(a raiding party takes casualties against a mammoth; the `expedition_danger_multiplier` scales
-losses). **Note:** `denial_forecast` does not model casualties (it projects the take, and the take's
-*kill* arm is the fight — the party's own losses are not fed back into the projected party size), so
-the denial suite raids a harmless species. The resident-band preview has the same gap:
+costs nobody; ferocity scales hunt-danger; config-validation rejections including ferocity); `core_sim/tests/detached_party.rs`
+(the `expedition_danger_multiplier` scales a detached party's losses). The resident-band preview does
+not model casualties:
 `hunt_yield_vector::the_forecast_equals_the_paid_take_across_a_multi_turn_kill` has to re-read the
 band's live head count each turn, because a mammoth hunt shrinks it under the run while
 `hunt_source_yield_preview` quotes whatever staffing it is handed.

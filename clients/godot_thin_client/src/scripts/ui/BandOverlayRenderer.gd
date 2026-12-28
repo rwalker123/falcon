@@ -678,39 +678,8 @@ func draw_worked_source_marks(radius: float, origin: Vector2) -> void:
 		var eff_col := _view._band_effective_col(band_col, radius, origin)
 		# The SELECTED band's own sources read louder — selection still wins the eye.
 		var selected := int(band.get("entity", -1)) == _view.selected_unit_id
-		# A RAIDING EXPEDITION IS WORK ON A SOURCE TOO, and its quarry rides the COHORT rather than a
-		# `labor_assignments` row — a detached party follows one herd, so the sim carries the target on
-		# the party itself (`expedition_target_herd`). Without this branch a raided herd wore no mark at
-		# all: the map showed the party walking and never said what it was walking to.
-		#
-		# Marked at EVERY phase, outbound included. "This herd is claimed" is exactly what the player
-		# needs before assigning a second crew to it, and a party three turns from arrival has claimed
-		# it as surely as one standing on it.
+		# A party carries no `labor_assignments` of its own.
 		if bool(band.get("is_expedition", false)):
-			var quarry := String(band.get("expedition_target_herd", "")).strip_edges()
-			if quarry != "":
-				var qherd := _view._herd_by_id(quarry)
-				if not qherd.is_empty():
-					var qx := int(qherd.get("x", -1))
-					var qrow := int(qherd.get("y", -1))
-					if qx >= 0 and qrow >= 0 and qrow < _view.grid_height:
-						var qcol := eff_col + _view._wrapped_col_delta(band_col, qx)
-						var qkey := _view.secondary_herd_key(quarry)
-						# The party's own people are the crew on that herd, and they SUM with any
-						# resident band hunting it — one source, one number.
-						crew[qkey] = int(crew.get(qkey, 0)) + int(band.get("size", 0))
-						# A DETACHED PARTY BUILDS NOTHING — it follows the herd, so its improvement
-						# axis is structurally empty and its quarry's badge can only ever show a rung
-						# on OFFER, never one under way (issue #442).
-						var qcenter := _view._hex_center(qcol, qrow, radius, origin)
-						_queue_source_badge(qcenter, qkey, LABOR_KIND_HUNT, qherd,
-							SourceForecast.IMPROVEMENT_NONE, int(crew[qkey]), radius, origin,
-							HUNT_WORKED_COLOR, selected)
-						_note_selected_source(qkey, selected)
-						_draw_worked_mark(qcenter, qkey, HUNT_WORKED_COLOR, selected, radius)
-						_note_if_hidden(qkey, Vector2i(qx, qrow), LABOR_KIND_HUNT, qherd,
-							SourceForecast.IMPROVEMENT_NONE, false)
-			# A party carries no `labor_assignments` of its own; its one source is the quarry above.
 			continue
 		for entry_variant in _labor_assignments_of_marker(band):
 			if not (entry_variant is Dictionary):
@@ -1362,6 +1331,7 @@ func compute_source_rows(radius: float, origin: Vector2, band_override: Dictiona
 	if pos.size() != 2:
 		return rows
 	var band_col := int(pos[0])
+	var band_row := int(pos[1])
 	var eff_col := _view._band_effective_col(band_col, radius, origin)
 	for entry_variant in _labor_assignments_of_marker(band):
 		if not (entry_variant is Dictionary):
@@ -1434,6 +1404,15 @@ func compute_source_rows(radius: float, origin: Vector2, band_override: Dictiona
 			# the row and the panel can never disagree.
 			var hunt_rate := float(entry["realized_yield"]) if entry.has("realized_yield") \
 				else float(entry.get("sustainable_yield", 0.0))
+			# A row leaving its kill says so in place of a rate, and is never called overstaffed for it.
+			var leaves_kill := SourceForecast.leaves_the_kill(bool(entry.get("leaveKill", false)),
+				float(entry.get("floor", SourceForecast.DEFAULT_HARVEST_FLOOR)),
+				SourceForecast.hex_distance_wrapped(band_col, band_row, hx, hrow,
+					_view.grid_width, _view._wrap_horizontal) > int(band.get("work_range", 0)))
+			if leaves_kill:
+				entry = entry.duplicate()
+				entry[SourceForecast.ROW_LEAVES_KILL_KEY] = true
+				hunt_rate = 0.0
 			row = _source_row(key, Vector2i(hx, hrow),
 				_work_facts(key, Vector2i(hx, hrow), _view._hex_center(
 					eff_col + _view._wrapped_col_delta(band_col, hx), hrow, radius, origin),
@@ -1446,7 +1425,8 @@ func compute_source_rows(radius: float, origin: Vector2, band_override: Dictiona
 				HUNT_WORKED_COLOR, entry, hunt_rate, 0.0, materials, zero_account,
 				MARKER_NAMES_NO_MATERIAL, _entry_floor_glyph(entry),
 				_food_attention_text(herd, SourceForecast.SOURCE_KIND_HERD),
-				food_overstaffed_text(entry, herd, SourceForecast.SOURCE_KIND_HERD),
+				"" if leaves_kill else food_overstaffed_text(entry, herd,
+					SourceForecast.SOURCE_KIND_HERD),
 				hunt_rate)
 		elif kind == HudConst.LABOR_KIND_EXTRACT:
 			var material := String(entry.get("material", "")).strip_edges()
@@ -1518,7 +1498,9 @@ func _source_row(key: String, tile: Vector2i, facts: Dictionary, face: Dictionar
 	# Composed EXACTLY as the retired pill composed it, through the same function: the rate, then the
 	# overdraw flag, then the floor mark. `""` where the source pays into no account at all —
 	# `row_zero_account`'s own caller contract, and the row then states no rate.
-	var rate_text := _yield_label_rate_text(food, fodder, materials, zero_account, names_material)
+	var rate_text := SourceForecast.KILL_LEFT_TEXT \
+		if bool(entry.get(SourceForecast.ROW_LEAVES_KILL_KEY, false)) \
+		else _yield_label_rate_text(food, fodder, materials, zero_account, names_material)
 	if rate_text != "":
 		if overdraw:
 			rate_text += " " + YIELD_OVERHUNT_FLAG

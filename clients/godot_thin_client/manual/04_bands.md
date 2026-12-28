@@ -28,7 +28,6 @@ The action bar holds the band's orders. A greyed-out order explains why in its t
 |---|---|
 | ➜ Move | Move the band to a tile you click |
 | ⚑ Scout | Send a party with a kit to look at a tile |
-| 💀 Deny | Send a party to wipe out a herd, with a forecast of when it will collapse |
 | 📦 Trade | Send porters with food, fodder or materials to a band you know |
 | ⌂ Split | Divide the band where it stands; choose how many workers go, then move the new band |
 

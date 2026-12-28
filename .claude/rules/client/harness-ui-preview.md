@@ -950,8 +950,7 @@ know about it**: three claims went with the account; the follow-up that gave a h
 `material_per_biomass` / `per_worker_material` added four to `herd_hunt_pelts_only`; and the
 expedition half added three to `herd_hunt_pelts_raid`. **Every one moved a frame IN PLACE** — the
 crop-picker frames swapped a trade scalar for per-material clauses, the wolf's compose sheet went
-from quoting nothing to `0.11 HIDE`, and its raid went from reading as a denial mission to
-`≈5 GREY WOLF` over `2.75 HIDE`. A frame that changes its answer without changing its name is what
+from quoting nothing to `0.11 HIDE`, and its raid went to `≈5 GREY WOLF` over `2.75 HIDE`. A frame that changes its answer without changing its name is what
 makes that arc's history readable in one `git log -p`.
 
 **Twelve** of those frames are the Materials &
@@ -1168,19 +1167,11 @@ played defect — while the default claims stay green; returning `_resolve_assig
 on a source with a standing crew, plus `herd_band_picker_b`, whose switched band now re-seeds to the
 `WORKER_STEP` floor instead of being hand-clamped by the chapter.
 
-## The UNBOUNDED-RAID floor: a driven denial pair
+## Every band fixture states the forecast horizon
 
-**Every band fixture in both preview harnesses now states `expedition_forecast_horizon_turns`**, from
-the one named `BandFx.FORECAST_HORIZON_TURNS`; a fixture without it takes the `*_NO_HORIZON_*` fallback
-and renders the old hedge, which would pass a weakly-worded assertion. `marker_field_guard` carries the
-field too, the in-flight denial readout reading it off the MARKER.
-
-The DENIAL half is PNG-less and driven (`chapters/band_expedition.gd`): the `horizon` verdict's two
-spans by equality — *"…after 60 turns of raiding"* with no band, *"…after 67 turns from launch"* with an
-outbound leg — plus the no-lever fallback to the bare hedge. **The pair is the claim**: a builder that
-ignored `travel` satisfies the first alone and one that always shifted satisfies the second alone. It
-is driven rather than rendered because no denial fixture in either harness stages a `horizon` row, and
-a sentence is a string — a frame shows a plausible verdict whichever clock it quotes.
+**Every band fixture in both preview harnesses states `expedition_forecast_horizon_turns`**, from the
+one named `BandFx.FORECAST_HORIZON_TURNS`. A "never finished" answer quotes it
+(`HudComposeVocab.LEAVE_KILL_HORIZON_FORMAT`), and `marker_field_guard` carries the field too.
 
 ## `chapters/trade.gd` — the cargo picker and a shipment in flight (arc #527, issue #517)
 

@@ -7555,6 +7555,7 @@ impl Food {
             kit_id: None,
             take_species: Vec::new(),
             move_with_herd: false,
+            leave_kill: false,
         }];
         Some(Proposal {
             cost: Cost::claimed(0, band.band_id, &commands),

@@ -379,6 +379,7 @@ fn spawn_keeper(app: &mut App, herd_id: &str, tile: UVec2) -> Entity {
                             fauna_id: herd_id.to_string(),
                             floor: SUSTAIN_FLOOR,
                             move_with_herd: false,
+                            leave_kill: false,
                         },
                         workers: KEEPER_WORKERS + KEEPER_WORKERS,
                         kit: None,
@@ -1186,6 +1187,7 @@ fn seed_the_hunt_row(app: &mut App, keeper: Entity, herd_id: &str) {
         fauna_id: herd_id.to_string(),
         floor,
         move_with_herd: false,
+        leave_kill: false,
     };
     app.world
         .get_mut::<LaborAllocation>(keeper)
@@ -1522,6 +1524,7 @@ fn a_far_pens_milk_and_fleece_are_in_its_caravan_forecast() {
                             band_id: KEEPER_BAND,
                             source: sim_runtime::WorkPartySource::Hunt {
                                 herd_id: id.clone(),
+                                leave_kill: false,
                             },
                             kit_id: kit_id.clone(),
                             workers,

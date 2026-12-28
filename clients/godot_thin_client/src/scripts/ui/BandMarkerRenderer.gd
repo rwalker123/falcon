@@ -740,7 +740,7 @@ func _travel_arrow_color(task_kind: String) -> Color:
 
 ## Draw an expedition's map body (docs/plan_exploration_and_sites.md §2 / §2b): a hollow,
 ## faction-tinted disc — visually distinct from a resident band's solid dot — carrying a mission
-## glyph (scout = ⚑ flag, denial = 💀 skull, trade = 📦 pack, station = ⚓, envoy = ✉ — each the fallback
+## glyph (scout = ⚑ flag, trade = 📦 pack, station = ⚓, envoy = ✉ — each the fallback
 ## for its `ExpeditionSprites` art). Phase decoration: an `awaiting` party
 ## pulses an amber ring (needs a command). The shared label / travel arrow / selection ring stay in
 ## `_draw_unit`.
@@ -750,13 +750,11 @@ func _draw_expedition_body(unit: Dictionary, center: Vector2, marker_radius: flo
 	# The mission's ART key: a party on none of the named missions is a SCOUTING party, whatever its
 	# mission string says, exactly as the glyph default above reads it.
 	var art_mission := HudExpeditionVocab.EXPEDITION_MISSION_SCOUT
-	if mission == _view.EXPEDITION_DENY_MISSION or mission == _view.EXPEDITION_TRADE_MISSION \
+	if mission == _view.EXPEDITION_TRADE_MISSION \
 			or mission == _view.EXPEDITION_STATION_MISSION or mission == _view.EXPEDITION_ENVOY_MISSION:
 		# A mission whose sprite fails to resolve falls to its glyph below.
 		art_mission = mission
-	if mission == _view.EXPEDITION_DENY_MISSION:
-		glyph = _view.EXPEDITION_DENY_GLYPH
-	elif mission == _view.EXPEDITION_TRADE_MISSION:
+	if mission == _view.EXPEDITION_TRADE_MISSION:
 		glyph = _view.EXPEDITION_TRADE_GLYPH
 	elif mission == _view.EXPEDITION_STATION_MISSION:
 		glyph = _view.EXPEDITION_STATION_GLYPH

@@ -9,8 +9,8 @@ paths:
   # BEFORE the sheet opens" rule is what keeps its assertion capable of failing.
   - "clients/godot_thin_client/tools/command_guard.gd"
   - "clients/godot_thin_client/tools/command_guard.tscn"
-  # The DENIAL raid arc below spans two harnesses: `expedition_denial_panel` is a `ui_preview` state
-  # living in this chapter, so the chapter loads this file as well as `harness-ui-preview.md`.
+  # The party panel arc spans two harnesses, so the `ui_preview` chapter that covers it loads this file
+  # as well as `harness-ui-preview.md`.
   - "clients/godot_thin_client/tools/ui_preview/chapters/band_expedition.gd"
 ---
 
@@ -214,20 +214,12 @@ strip widened 5px through the documented `COLLAPSED_SIZE`-is-a-FLOOR mechanism.
 against the box it scrolls in, and `_assert_faction_band_zone_scrolls` asserts every block present
 inside the sanctioned scroll on the bottom dock.
 
-**A clean run is 221 frames / 1663 `PASS` / 553 `assert OK`, exit 0 — RE-MEASURED, and this line is
+**A clean run is 234 frames / 1487 `PASS` / 322 `assert OK`, exit 0 — RE-MEASURED, and this line is
 the harness's ONLY tally.**
 
 **THE EAT-FIRST RULE'S RETIREMENT MOVED IT 193 / 1456 / 557 → 193 / 1453 / 557** on the work-party
 branch: five claims out (the ate line, the deficit line, its supplied-postings absence, its DANGER
 ink, the crew line's ink), two in (no row carries a retired line; every party line is quiet ink).
-
-**THE DENY SHEET'S PRE-SELECTED PREY MOVED IT 216 / 1602 / 541 → 219 / 1629 / 547**: three frames
-(`band_panel_compose_deny_prey`, `_short_handed`, `_two_prey`), the restored sheet take, short-handed
-and pelt claims, and the highlight, pre-selection, clear and chooser claims.
-
-**THE BAND VERBS' TARGET MOVED LAST (issue #529) AND MOVED IT 222 / 1601 / 565 → 216 / 1602 / 541**:
-the Deny sheet's per-herd frames became hover-banner claims on three frames, and the sheet-content
-claims about the take line, the caveat and the seeded party went with the sheet rows they judged.
 
 **THE BAND VERBS (issue #529) RE-MEASURED IT AT 222 / 1601 / 565**, on a tree that had also taken main
 since the last figure, so the move is not one change's delta. The verb block it added is "The BAND
@@ -255,7 +247,7 @@ pushes its press and release with no awaited frame between them, and every simul
 through the one `_push_input` wrapper the guard discriminates on.
 
 **THE CARAVAN PASS AND THE HUNT VERB'S RETIREMENT took out one frame and five `assert OK` and
-added two `: PASS`** — five hunt-compose frames out and four denial-hosted layout frames in, the hunt
+added two `: PASS`** — five hunt-compose frames out and four layout frames in, the hunt
 sheet's chart guards out (the `assert OK`s), and the work-party block re-staged for the caravan plus
 the footer claim in. The two sections at the foot of this file have what each claim can tell apart.
 
@@ -488,8 +480,8 @@ re-homed the band zone's optional rows and widened the wide shell's flanks) and,
 `band_panel_parties_inspector_wide`'s `Zone_parties` pair — one VBox needing 310px of a 300px box,
 reported twice, once by `_assert_zones_within_bounds` and once by `_assert_zone_content_fits`. That one
 is closed by tightening `PARTIES_INSPECTOR_LINE_SEPARATION` (`band-city-panel.md` → "The parties
-strip's lines"), and **`band_panel_worst_case_party` is what keeps it closed**: it stages a denial
-party carrying every optional detail line at once, asserts the strip really renders all of them
+strip's lines"), and **`band_panel_worst_case_party` is what keeps it closed**: it stages a party
+carrying every optional detail line at once, asserts the strip really renders all of them
 (`WORST_CASE_DETAIL_LINES`; a shorter strip fits, so every assertion goes green on a state that has
 stopped measuring anything) and PRINTS its extent.
 
@@ -576,10 +568,8 @@ dropping `ForecastQuery.reset()` from `HudLayer.reset_world_state` fails the thr
 claims, pinning the retry predicate FALSE fails the transport retry alone, pinning it TRUE fails the
 server refusal and the no-spin claim, and an off-by-one in `expedition_useful_cap` fails the plateau
 claim alone. The `band_panel_preview` `PASS` tally FELL from 257, and the drop is retirements rather
-than losses: `_assert_party_ladder_rounding`, `_assert_party_past_the_rungs_is_quoted`,
-`_assert_denial_quoted_party_note` and `_assert_denial_party_needed_skips_horizon` all described the
-SAMPLED party axis the query replaced — a raid is costed for the party on the stepper now, so there
-is no rung to round to and no rung to name. The frame COUNT is unchanged in both harnesses.  **MOST OF `ui_preview`'S RAID FRAMES MOVED, AND THAT MOVE IS THE ARC.** Every expedition
+than losses: `_assert_party_ladder_rounding`, `_assert_party_past_the_rungs_is_quoted`
+and their fellows described the SAMPLED party axis the query replaced. The frame COUNT is unchanged in both harnesses.  **MOST OF `ui_preview`'S RAID FRAMES MOVED, AND THAT MOVE IS THE ARC.** Every expedition
 readout, every trip verdict and every Send face went from the pending placeholder to real numbers —
 the sheets ask now and the canned answerer answers. Nothing else moved.  **Three things a harness
 has to do differently once the forecast is a QUESTION**, all learned by watching them fail:  - **A
@@ -587,20 +577,10 @@ band fixture without `band_id` asks NOTHING.** Every asker refuses to compose a 
 band holding `HudConst.NO_BAND_ID`, so a fixture missing it renders the pending placeholder in place
 of every raid readout on a HUD that is behaving correctly. `BandFx.with_band_id` stamps it (entity +
 `FIXTURE_BAND_ID_OFFSET`, so the two handles differ) and every band fixture in both harnesses goes
-through it — `band_panel_preview` reads the offset off `BandFx` rather than restating it. -
-**Restaging one herd id with a DIFFERENT table changes the sim's answer without changing the
-question**, so `ask` is never re-entered and the frame renders the state before the swap.
-`band_panel_preview._set_world_herds` therefore calls `forecast_query().reset()`. A live sim cannot
-reach that — a herd's numbers move, its identity does not. - **`ForecastFx._herd_for_id` picks the
-source that CARRIES the asked-for table**, because the two harnesses disagree in opposite
-directions: `ui_preview` selects herds it never pushes through `update_herds`, and
-`band_panel_preview` pushes tables under an id whose SELECTION is stale. Either order alone renders
-one of them out of the state it was staged into.  **The one state that needs NO answerer is the one
-that needs it uninstalled.** `band_panel_deny_hover_two_prey` clears the sender before its hover (a
-still-installed answerer would take the question and land the reply during `_settle`), renders,
-asserts, and reinstalls. It is the only
-frame in either harness showing the in-flight state, which is a real one — measured live at **1264
-ms for the first query of a session** and 48-63 ms once warm.  **The INTERFACE-SCALE arc's additions
+through it — `band_panel_preview` reads the offset off `BandFx` rather than restating it.
+**Restaging one herd id with different terms changes the sim's answer without changing the question**,
+so `ask` is never re-entered; `band_panel_preview._set_world_herds` therefore calls
+`forecast_query().reset()`.  **The INTERFACE-SCALE arc's additions
 to this harness, and the three rules they cost.** `band_panel_preview` is **87 frames / 227 `assert
 OK` / 278 `: PASS`** and `ui_preview` **279 frames / 639 `PASS`, exit 0** once the BAND-WIDE ROLE
 CARDS' KIT PICKER had landed on top of the FODDER FACE (#449), the EXPANDED TOE ROSTER, the KIT
@@ -850,12 +830,10 @@ where its replacement reports through `_assert_band_panel`, 175 + 77 before the 
 three guards, 173 + 67 before the unsampled-party guard,
 168 + 67 before the band zone gained the `Kit` row and the SHORT tier's Morale+Growth merge, 164
 `assert OK` + 57 `PASS` before the KIT PICKER's three states, 164 + 56 before the map path's
-whole-cohort claim, 164 + 53 before its Kit-row claims, 162 + 46 before the collapse verdict's five
-clause shapes, 162 + 43 before the `horizon` guard, 160 `assert OK` + 38 `PASS` before the denial
-sheet's short-handed refusal, 158 + 33 before the DENIAL raid's deep-party pair, 96 before issue
+whole-cohort claim, 164 + 53 before its Kit-row claims, 96 before issue
 #460 added the work-sort claims, 132 before issue #377 added the ultrawide dock-row pair and its
 four island assertions, 148 before its click-through guard (`_assert_open_strip_reaches_the_map`),
-and 147 `assert OK` + 15 `PASS` before the DENIAL raid's first two compose states — **re-record BOTH
+— **re-record BOTH
 numbers in the same PR whenever you add or remove an assertion**, or the next reader cannot tell a
 new assertion from a lost one, which is the only judgement this figure exists to support. The two
 tallies are separate because they come from different reporters: `_assert_band_panel` prints `PASS`,
@@ -867,102 +845,21 @@ everything else `assert OK`, so a count of one alone silently misses half the su
 assertions (the mark is SELECTIVE: two of three rows offer a rung) plus two for the forage jump naming
 the LAND. Both jump assertions are mutation-tested.
 
-## The DENIAL raid's states (`docs/plan_denial_raid.md` slice 2)
-
-The Deny sheet carries party and kit, and its herd arrives one of two ways (`targeting.md` → "THE BAND
-VERBS' TARGET IS THE LAST STEP"): PRE-SELECTED by a click on a highlighted herd while the sheet is
-open, after which the sheet states every readout and its Send commits; or, with no prey, as the click
-the Send arms, the verdict then riding the hover banner. The banner claims are made on
-`TargetingController.banner_text()` after `HudLayer.notify_hex_hovered`, each by EQUALITY on the
-banner's tail (`_assert_banner_states`) — half of every claim is what the line must NOT also say.
-
-- **`band_panel_compose_deny`** — the sheet on the band's drawer: party, kit, a plain live send, and
-  the floor surfaces ABSENT (`_assert_denial_sheet_carries_no_floor`, the heading matched
-  **upper-cased** because `alloc_section_label` upper-cases what it is given).
-- **`band_panel_deny_hover`** — the send armed and the boar hovered: the range verdict, leading with the
-  expectation, both ends shifted by `DENIAL_OUTBOUND_TRAVEL_TURNS`, then the travel split. The leg is a
-  constant derived from the fixture's OWN geometry (band (71, 18), boar (75, 18), 2 tiles a turn ⇒
-  `ceil(4 / 2)` = 2) rather than asked of `outbound_travel_turns`.
-- **PNG-less on the same banner**: the `repelled` verdict (the SAME boar with only its table swapped —
-  `_set_world_herds` resets the forecast seam, since restaging one herd id with a different table
-  changes the answer without changing the question), the zero-travel verdict on the herd standing on
-  the band's own tile (no travel split), the open-high shape on its own party size (the sheet's stepper
-  set and re-rendered, which re-captures it into the armed pick), and the SHORT-HANDED refusal: the
-  reference band's three idle against a requirement of eleven reads
-  `denial_short_handed_reason` in the banner, and the click on that herd sends nothing and leaves the
-  pick armed. Each hover is followed by a `_settle`, which is where the canned answer lands.
-- **`band_panel_deny_hover_two_prey`** — a warren and a wolf pack on one hex, hovered with the answerer
-  uninstalled: `Rabbit Warren +1 more · <DENIAL_FORECAST_PENDING>`. The shared tile is used because the
-  seam serves a cached answer for a subject it has already costed, so only a herd no hover has asked
-  about can show the in-flight state. `_assert_quarry_chooser` then clicks the hex: the chooser opens
-  and nothing is sent, it lists exactly the two, and choosing the wolf through the popup's REAL
-  `id_pressed` sends ONE raid at the wolf.
-- **THE PRE-SELECTED PREY** — `_assert_prey_highlight` holds the passive herd highlight up while the
-  sheet is open (`TargetingController.is_preselect_on`, `need: "herd"` at `QUARRY_NO_REACH_BOUND`,
-  never targeting) and down once it closes. **`band_panel_compose_deny_prey`**: a click on the boar
-  sends nothing, leaves the band selected and the pick unarmed, and the Prey row states it with its
-  `✕` (`_assert_prey_is_stated`); the party is re-pinned after the pre-selection, which SEEDS it.
-  `_assert_denial_sheet_viable` then reads the sheet by EQUALITY — the range verdict, the take line
-  (`kills … · brings home … food · leaves … on the range`, composed from the VOCABULARY and the
-  fixture's own arithmetic, never through `denial_take_bbcode`), the estimate caveat, and a plain live
-  Send — and `_assert_denial_pelt_take` pins the inedible quarry's take on the producer (pelts, no
-  false `0.00 food`). `_assert_prey_send_commits`: the Send sends ONE raid at the prey, arms no pick,
-  closes the sheet.
-- **`band_panel_compose_deny_short_handed`** — the deep-party herd pre-selected on the reference band's
-  three idle: Send DISABLED as `Not Enough Hunters`, the reason naming both numbers, the counted repelled
-  refusal not printed beside it (`_assert_denial_sheet_short_handed`). The Prey row's `✕` then clears
-  the prey, and the Send goes back to arming the pick.
-- **`band_panel_compose_deny_two_prey`** — a pre-selecting click on the two-herd hex opens the chooser;
-  choosing the wolf makes it the prey and sends nothing, and the Prey row's `⋯`
-  (`HudWidgets.QUARRY_CHOICES_META`) lists both and marks the wolf (`_assert_prey_chooser`).
-- **`_assert_denial_click_commits`** — one herd on the hex, so the click sends exactly one
-  `send_denial_raid` with the sheet's party and kit, the pick comes down, the sheet closes, and the
-  band is still the selection.
-- `ui_preview` **`expedition_denial_panel`** (`chapters/band_expedition.gd`) — the launched party's
-  drawer, the at-the-herd clock UNSHIFTED **plus the negative that the launch wording appears nowhere
-  on it**.
-
-`_assert_denial_turn_clause_shapes` drives `denial_turns_clause` over constructed forecasts for the
-shapes no table here stages — a turn clause is a string, and a banner renders a plausible sentence
-whichever draw it led with. It also pins the IN-FLIGHT span, the span being chosen once for the whole
-clause.
-
-**Two fixture rules the denial tables must follow**, both because a fixture that breaks one makes the
-assertions decorative: a row's `delivered_food` is what the PACK holds and everything else killed is
-`wasted_food`, and a `repelled` table's kill counts are small but **non-zero** — a repelled party is
-outbred, not incapable. **A fixture that states one half of a sim-side pair must state the other from
-the same split.** The requirement is the forecast reply's own `party_needed`, searched server-side,
-so the client never derives it from rows.
-
-`cargo xtask command-guard` carries the half neither preview can: it opens the Deny sheet, presses its
-send (arming the pick), clicks the herd, and parses the emitted line with the REAL server parser, which
-is the only thing that can assert the four-token grammar. **Each mission's send wears its OWN meta** —
-the missions emit different signals with non-interchangeable payloads.
-
-### The KIT PICKER's two states (`docs/plan_denial_raid.md`)
-
-`band_panel_compose_deny_kit` / `_kit_open`, specified in `band-city-panel.md` → "The KIT row rides the
-Deny and Scout sheets". What the harness half has to get right:
+## The kit roster, and what `command_guard` proves about it
 
 - **`BandFx.kit_roster_fixture()` is the ONE roster and BOTH preview harnesses plus `command_guard`
   drive it** — `band_panel_preview` and `command_guard` `preload` `tools/ui_preview/fixtures_band.gd`
-  for it. It is world config the sim publishes
-  once, not a per-harness prop, and two copies could quote different tiers or a different job default
-  while the `kit <id>` token is asserted against one of them. Every entry states all THREE tiers with
-  the BARE value on each axis its kit does not use, which is the wire's own shape and is what
-  `KitRoster.unequipped_tier` reads the bare-handed tier off; `none` is authored LAST, exactly as
-  `equipment.json` authors it.
+  for it. It is world config the sim publishes once, not a per-harness prop, and two copies could quote
+  different tiers or a different job default while the `kit <id>` token is asserted against one of them.
+  Every entry states all THREE tiers with the BARE value on each axis its kit does not use, which is the
+  wire's own shape and is what `KitRoster.unequipped_tier` reads the bare-handed tier off; `none` is
+  authored LAST, exactly as `equipment.json` authors it.
 - **`band_panel_preview` shares a SECOND fixture module, and every patch and herd row here goes
   through it**: `tools/ui_preview/fixtures_rung.gd` stamps each fixture's `current_rung` off its own
   flags (`test-harnesses.md` → "A fixture's STANDING RUNG is DERIVED, never typed"). The stamp rides
   the fixture FUNCTION's return — `return RUNG_FX.stamp_herds([...])` — which is one place per
   function to forget rather than one place per row, and a row re-dialled afterwards is re-stamped
   where it is re-dialled.
-- **The kit frames use their own band** (`_kit_worn_band_fixture`), not the shared one:
-  `DetailFormat.band_states_kit` is a bare `has()` on the spears key, so putting durabilities on
-  `_band_fixture` lights the `Kit` vitals row in 13 other states and overflows `Zone_band` — the note
-  `_kit_band_fixture` already carries. Its SLED is dry and its spears are not, so the picker's hint is
-  assertable as the EFFECTIVE tier rather than the roster's fresh one.
 - **`command_guard` composes a NON-DEFAULT kit on every path**, because `Main._kit_token` omits the
   tail at the job default and the omitted line is byte-identical to the pre-roster one. The composed
   id must be written BEFORE the send is pressed: the send captures the sheet's values into the armed
@@ -1100,12 +997,12 @@ Rendered on the left dock and judged mostly PNG-less:
   (`HudWidgets.VERB_BUTTON_META`) and no send.
 - **`_assert_band_verbs_dispatch`** — every verb pressed through the panel's REAL `action_invoked`
   reaches `dispatch_verb`, judged by what it does: Move arms the tile pick (under a banner naming the
-  band), and Scout, Deny, Trade and Split each open their sheet on the band's own hex with NO pick
+  band), and Scout, Trade and Split each open their sheet on the band's own hex with NO pick
   armed; each is closed through the sheet's own close.
 - **`_open_verb_sheet`** opens a sheet the way a player does: the panel band selected on its own hex
   (the map's `unit_selected` hop, which this harness has no map to make), then the verb through the
   real `action_invoked`.
-- **`_assert_verb_sheet_mounted`** (on `band_panel_compose_scout` and `band_panel_compose_deny`) — the
+- **`_assert_verb_sheet_mounted`** (on `band_panel_compose_scout`) — the
   sheet is in the drawer of the band it is for (the band is the selection), under the
   `VERB · from <band>` header, and nowhere on the panel. **`_assert_sheet_names_no_target`** — the
   sheet names no herd standing in the world and holds no chooser.
@@ -1117,8 +1014,7 @@ Rendered on the left dock and judged mostly PNG-less:
 - **`_assert_scout_click_commits`** — `notify_targeting_click` on `SCOUT_TARGET_TILE` sends exactly one
   party, to that tile, with the sheet's party; the pick is down, the sheet closed, and the band still
   the selection (a targeting click selects nothing).
-- The Deny half is "The DENIAL raid's states" above.
-- **`_assert_verbs_gate_on_idle`** (on `band_panel_no_idle`) — Scout, Deny and Trade disabled on the
+- **`_assert_verbs_gate_on_idle`** (on `band_panel_no_idle`) — Scout and Trade disabled on the
   bar, Move and Split live.
 - **`_open_split_sheet`** opens the split sheet through `_open_verb_sheet` and writes only its stepper.
 
@@ -2146,37 +2042,23 @@ restore, so the CASE 2 / CASE 3 states after it run against the board they were 
 
 ## One pick armed at a time, and a hidden sheet does not stay live
 
-Three PNG-less guards run straight after `_assert_denial_click_commits`, each judged on what ONE
-targeting click emits and what the banner says:
+Three PNG-less guards, each judged on what ONE targeting click emits and what the banner says:
 
 - **`_assert_verb_pick_replaces_move`** — Move armed through `TargetingController.begin_move_band`
-  under an open Deny sheet (the action bar's Move closes the sheet first, so only the entry point can
-  put the two side by side), then the sheet's real Send: the banner reads DENY, and one click on the
-  herd emits one `send_denial_raid` and no `move_band`.
-- **`_assert_move_replaces_verb_pick`** — the Deny pick armed, then `begin_move_band`: the banner reads
-  MOVE, the sheet's send is drawn un-armed, and one click emits one `move_band` and no raid. The
+  under an open Scout sheet (the action bar's Move closes the sheet first, so only the entry point can
+  put the two side by side), then the sheet's real Send: the banner reads SCOUT, and one click emits one
+  `send_expedition` and no `move_band`.
+- **`_assert_move_replaces_verb_pick`** — the Scout pick armed, then `begin_move_band`: the banner reads
+  MOVE, the sheet's send is drawn un-armed, and one click emits one `move_band` and no scout. The
   optimistic move it records is dropped again (`drop_pending_move`).
-- **`_assert_occupant_change_closes_the_verb`** — the Deny sheet open, the selection cycled to the
-  band's own hex's LAND, then to a HERD on it: each time the verb is cleared, the herd highlight is
-  gone, and `Main.escape_claimant` no longer answers `ESC_VERB_FORM`.
+- **`_assert_occupant_change_closes_the_verb`** — the Trade sheet open (a second band pushed so there is
+  a hex to highlight), the selection cycled to the band's own hex's LAND, then to a HERD on it: each
+  time the verb is cleared, the highlight is gone, and `Main.escape_claimant` no longer answers
+  `ESC_VERB_FORM`.
 
-**Sabotage-verified** by making `_disarm_other_picks` and `note_selection_occupant` no-ops: EXIT=1,
-exactly 11 failures, all of them these claims (both clicks emit two orders), and nothing else moves.
-
-## The quarry-eligibility guards (the Hunt verb is retired)
-
-There is no hunt verb (`band-city-panel.md` → "THERE IS NO HUNT VERB"), and with it went
-`band_panel_compose_hunt` / `_short` / `_eradicate` / `_no_prey` / `_empty` and the hunt-sheet-only
-guards (`_assert_hunt_sheet_chart`, `_assert_chart_reads_the_settled_party`, the dock's trip-bound
-clause). `SEND_HUNT_CONFIRM_META` is deleted.
-
-**The quarry-eligibility guards inverted with the rule.** `_assert_quarry_eligibility` used to require
-the near herd REFUSED (inside the hunting party's reach); every herd at a known distance is a quarry now, so it
-requires the near herd COMMITTED (handed to the pick's commit) and a herd at an UNKNOWN distance
-refused with targeting still armed. `_assert_denial_quarry_eligibility` lost its hunt half and asserts the glow at `QUARRY_NO_REACH_BOUND`.
-
-`_assert_dock_chart_carries_the_kit` survives PNG-less — it is arithmetic on `floor_chart_model`,
-which the herd sheet still draws — and is called from the same block.
+`_assert_dock_chart_carries_the_kit` and `_assert_kit_reprices_the_source` are PNG-less arithmetic on
+`floor_chart_model`, which the herd sheet draws. There is no hunt verb (`band-city-panel.md` → "THERE IS
+NO HUNT VERB").
 
 ## The Trade tab's states live in `tools/band_panel_trade_tab.gd` (issue #731)
 

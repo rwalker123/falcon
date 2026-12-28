@@ -76,15 +76,14 @@ LISTS ARE RETIRED" below. **Plus the investment rung**:
 > > - **`ratio_axis` has two arms** (`Provisions`, then `Fodder`), so a wolf has none and takes the
 > >   continuous branch. Its forecast is `0` either way, so no answer moved.
 > > - **`HuntYield::yields_nothing` counts MATERIALS**, not a trade rate. Without that the picker's
-> >   one pruning rule (`fauna::species_requires_denial`) would have collapsed a wolf to floor `0`
+> >   one pruning rule (`fauna::species_forces_floor_zero`) would have collapsed a wolf to floor `0`
 > >   alone — a real gameplay regression hiding inside a data removal.
 > >
 > > Retired wire fields, none on the wire:
 > > `LaborAssignment.tradeYield` / `realizedTradeYield` / `tradeYieldLow` / `tradeYieldHigh` ·
 > > `HerdTelemetryState.perWorkerTrade` / `tradePerAnimal` / `pastoralTrade` / `corralTrade` /
 > > `tradePerBiomass` · `ForagePatchState.tradePerBiomass` / `tendedTrade` / `fieldTrade` ·
-> > `FloraShareInfo.sowTradePayoff` / `cultivateTradePayoff`. On the proto,
-> > `DenialRow.delivered_trade` / `wasted_trade` are **reserved field numbers**, never freed.
+> > `FloraShareInfo.sowTradePayoff` / `cultivateTradePayoff`.
 >
 > **No fodder `arrivals` schedule, deliberately.** `arrivals` answers *"when does food land so my
 > people eat"* — a question with a consumption clock. Nothing consumes the fodder store on that
@@ -139,8 +138,7 @@ LISTS ARE RETIRED" below. **Plus the investment rung**:
 > `docs/plan_harvest_floor.md` slice 1 the four rows on each list are the stock standing above each
 > stance's escapement floor (`fauna::hunt_escapement_ceiling` / `forage::forage_escapement_ceiling`),
 > which is **exactly** what the take path pays: the readout and the take are one call, not two numbers
-> kept in step. The retired steady-rate-vs-banked-burst distinction went with the kill-credit bank the
-> resident take path no longer reads (`Herd::hunt_credit`), and `hunt_forecast`'s
+> kept in step. `hunt_forecast`'s
 > `the_forecast_ceilings_are_the_escapement_stock_and_stay_ordered` pins the replacement.
 >
 > **Two readings therefore changed shape, and consumers must not order them against each other:**
@@ -228,7 +226,7 @@ LISTS ARE RETIRED" below. **Plus the investment rung**:
 > | a build's gear contribution | **terms** — `buildWorkPerWorker` × `buildWorkSaturatingCrew` on `PopulationCohortState.kitTiers[]` | coverage arms a **prefix** of a party, so the total is `min(workers, units held) × worth` — piecewise-linear and **saturating**. Both terms are facts about the **band's ledger**, so they ride the kit row and not a source row: an unstarted rung still has them, and a kit picker re-prices the whole estimate off the row of the kit under the cursor |
 > | a build's turn count | **BOTH** — the terms above, and the answer `buildTurnsRemaining` | the sheet has a crew stepper and the tile card does not, so both are needed and neither replaces the other. See below |
 > | the take | **the answer** — `SourceYield.actual` | `floor(ceiling / bodyMass)` is not linear; no client can re-derive it |
-> | a denial raid's verdict | **an answer, ASKED FOR** — `DenialRaidForecastQuery` on the command socket | a bounded forward simulation; there is no expression to hand over, and it depends on the asking band's kit and wear, which no per-herd row carries |
+> | how long a kill-leaving hunt takes | **an answer, ASKED FOR** — `WorkPartyForecastQuery` on the command socket | a bounded forward simulation; there is no expression to hand over, and it depends on the asking band's kit and wear, which no per-herd row carries |
 > | the growth curve | **sampled answers** — `regrowthSamples` × `REGROWTH_CURVE_SAMPLES` | see below |
 >
 > **THE BUILD'S TURN COUNT IS THE ONE ROW THAT SHIPS BOTH SHAPES, and the reason is the stepper.**
@@ -446,8 +444,7 @@ rather than being two shapes. Pinned by
 >
 > **How the three readings are produced.** `fauna::HuntDraw` carries *how* a hunt resolves its two
 > stochastic stages — `Seeded(u64)` for a live take, `Quantile { sigmas }` for a forecast — and is
-> threaded through `animals_that_stay`, `resolve_hunt_fight`, `hunt_take` and
-> `expedition_take_biomass`, so **the forecast runs the take's own code** rather than a second copy of
+> threaded through `animals_that_stay`, `resolve_hunt_fight` and `hunt_take`, so **the forecast runs the take's own code** rather than a second copy of
 > it. Its combat half is `combat::StrikeDraw` on `CombatTuning`, read by the one
 > `combat::landed_strikes` seam. **A forecast does not read the retreat at a quantile, though** — see
 > "ONE DISTRIBUTION, THREE READINGS" below: `fauna::forecast_take_range` resolves
@@ -497,7 +494,7 @@ rather than being two shapes. Pinned by
 > on a heavy body kept a projected herd fatter by every wasted carcass and re-cleared a body sooner:
 > fourteen speared hunters on Thunder Mammoths projected `6.85` food a turn against `4.94` paid. Pinned by `hunt_realized_matches_take::a_carry_bound_heavy_hunt_projects_what_the_take_pays`,
 > where the take draws nothing and the tolerance is 1%. `project_arrivals_hunt`, the seeded row's
-> outcomes and the raid and denial projections already ran the quantiser and removed the kill.
+> outcomes and the finish forecast run the quantiser and removed the kill.
 >
 > **ONE FIGHT PER CALL, NOT ONE PER OUTCOME.** A hunt's damage to its quarry does not depend on how
 > many animals stand — it fields **one** quarry contingent, so `combat::resolve_fight` hands it every

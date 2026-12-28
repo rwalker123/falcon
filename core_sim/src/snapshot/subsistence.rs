@@ -565,7 +565,7 @@ fn herd_regrowth_samples(herd: &Herd, fauna: &FaunaConfig) -> Vec<f32> {
 /// mis-pairing `equipment.md`'s per-job tier table exists to prevent.
 ///
 /// **The sled tier that used to ride here went with the two pre-launch estimate tables** — they were
-/// its only readers, and `crate::forecast_query` answers a raid per band, per kit, per exact party
+/// its only readers, and `crate::forecast_query` answers a hunt per band, per kit, per exact party
 /// and floor, on demand.
 #[derive(Debug, Clone)]
 pub(crate) struct QuotedParty {

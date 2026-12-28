@@ -474,6 +474,7 @@ impl Rig {
                     fauna_id: id.to_string(),
                     floor: 0.5,
                     move_with_herd,
+                    leave_kill: false,
                 },
                 PARTY,
                 workers,

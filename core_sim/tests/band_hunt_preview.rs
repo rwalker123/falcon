@@ -79,7 +79,7 @@ fn deterministic_headless_app() -> App {
 
 /// **The party every pure-forecast fixture below fights with** — the shipped, fully-kitted hunter
 /// (`docs/plan_hunt_through_combat.md` §4.8's spear tier). The take resolves through the fight now,
-/// so a raid forecast is quoted for a *party*, and these fixtures mean "an ordinary outfitted one".
+/// so a hunt forecast is quoted for a *party*, and these fixtures mean "an ordinary outfitted one".
 fn hunting_party() -> core_sim::HuntingParty {
     core_sim::HuntingParty::builtin_equipped()
 }

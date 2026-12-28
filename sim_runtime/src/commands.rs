@@ -754,6 +754,8 @@ pub enum CommandPayload {
         /// moves with the herd it hunts. Only a migratory herd can be followed; anything else is a
         /// command failure with a reason. Ignored by every other role.
         move_with_herd: bool,
+        /// **Leave the kill** on a hunt row (`work-party.md`).
+        leave_kill: bool,
     },
     MoveBand {
         faction_id: u32,
@@ -771,7 +773,7 @@ pub enum CommandPayload {
         /// **once** at launch and carried for the party's whole life. `None` = the **expedition**
         /// job's default (`ranging`), which arms both of the ways a provisioned party feeds itself;
         /// an unknown id, or one whose `jobs` does not include `expedition`, fails the command with
-        /// a reason. Same rule as [`Self::SendDenialRaid::kit_id`].
+        /// a reason. Same rule as [`Self::AssignLabor::kit_id`].
         kit_id: Option<String>,
         /// **The scout's pack** (`docs/plan_early_diplomacy.md` §1, stage 1): goods drawn from the
         /// band at launch, bounded by the party's carry. Empty carries nothing.
@@ -796,25 +798,6 @@ pub enum CommandPayload {
         band_id: Option<u64>,
         workers: u32,
     },
-    /// **Outfit and launch a DENIAL RAID** (`docs/plan_denial_raid.md`). Proto field 49.
-    ///
-    /// **It carries no floor, and cannot be given one.** Its escapement ceiling is the herd's whole
-    /// standing stock, so there is no floor to name — the order is *"this herd, this
-    /// many people"*: there is nothing here to validate and nothing to tune.
-    ///
-    /// **No target faction** — denial is aimed at a herd, not at a player.
-    SendDenialRaid {
-        faction_id: u32,
-        band_id: Option<u64>,
-        party_workers: u32,
-        fauna_id: String,
-        /// **The kit the raid is SENT OUT WITH** — the one thing there *is* to say about a mission
-        /// that carries no floor, because a kit is a property of the **party** rather than of the
-        /// mission. An `equipment.json` roster id, resolved **once** at launch and carried for the
-        /// party's whole life. `None` = the hunt job's default; an unknown id, or one whose `jobs`
-        /// does not include `hunt`, fails the command with a reason.
-        kit_id: Option<String>,
-    },
     /// **Outfit and launch a TRADE EXPEDITION** — the first rider on the connection primitive
     /// (`docs/plan_contact_and_logistics.md` §Q5, arc #527). Proto field 55.
     ///
@@ -834,7 +817,7 @@ pub enum CommandPayload {
         /// What the party is loaded with. **Empty is a command failure**, not an empty shipment.
         cargo: Vec<TradeCargoItem>,
         /// **The kit the party is sent out with**, resolved once at launch — same rule as
-        /// [`Self::SendDenialRaid::kit_id`].
+        /// [`Self::AssignLabor::kit_id`].
         kit_id: Option<String>,
         /// **An offer rather than a gift** (`docs/plan_early_diplomacy.md` §1): it always waits for
         /// the receiving people's answer. `false` is a gift, which lands on arrival when the
@@ -854,7 +837,7 @@ pub enum CommandPayload {
         /// The host's `BandId` — a durable id, never an entity.
         host_band_id: u64,
         /// **The kit the party is sent out with**, resolved once at launch — same rule as
-        /// [`Self::SendDenialRaid::kit_id`].
+        /// [`Self::AssignLabor::kit_id`].
         kit_id: Option<String>,
     },
     ExportMap {
@@ -1023,7 +1006,6 @@ pub const AUTOSAVE_SLOT: &str = "autosave";
 /// Which question a [`CommandPayload::Query`] asks. Mirrors the proto `QueryCommand.query` oneof.
 #[derive(Debug, Clone, PartialEq)]
 pub enum QueryPayload {
-    DenialRaidForecast(DenialRaidForecastQuery),
     HuntCrewTake(HuntCrewTakeQuery),
     /// *"What is on disk?"* Answered from each save's **header alone** — the format keeps the header
     /// in its own uncompressed document so a listing never inflates or decodes a world.
@@ -1226,6 +1208,8 @@ pub struct DepositCrewTakeReply {
 pub enum WorkPartySource {
     Hunt {
         herd_id: String,
+        /// The row's "Leave the kill" box, as `AssignLabor::leave_kill`.
+        leave_kill: bool,
     },
     Forage {
         x: u32,
@@ -1237,11 +1221,7 @@ pub enum WorkPartySource {
     /// A deposit — the `extract` row's source. `material` is an `extraction.json` deposit id
     /// (`wood`, `stone`); ground holding none of it is refused as
     /// [`query_error::UNKNOWN_DEPOSIT`]. The reply's `rate_home` is in that material's own units.
-    Extract {
-        x: u32,
-        y: u32,
-        material: String,
-    },
+    Extract { x: u32, y: u32, material: String },
 }
 
 /// *"What does THIS crew, off THIS band, carrying THIS kit, bring home per turn off THIS source at
@@ -1303,6 +1283,14 @@ pub struct WorkPartyForecastReply {
     /// **A far row's materials per turn arriving home** — a basket's, or a hunt's hide, bone and
     /// sinew — one row per material. Empty inside the apron and on a deposit.
     pub materials_rate_home: Vec<MaterialPayoff>,
+    /// **Turns until a kill-leaving hunt finishes the herd**, counted from now (the walk out
+    /// included): the fewest (`_low`), the expected and the most. `0` = never inside the horizon,
+    /// and on every ask that forecasts no finish.
+    pub finish_turns_low: u32,
+    pub finish_turns_likely: u32,
+    pub finish_turns_high: u32,
+    /// `past_recovery` / `herd_lost` / `repelled` / `horizon`; empty when no finish was forecast.
+    pub finish_outcome: String,
 }
 
 /// One archetype's requested count in a [`CommandPayload::NewGame`].
@@ -1358,28 +1346,10 @@ pub struct ArchetypeCapacity {
     pub default_count: u32,
 }
 
-/// *"What does this raid, off this band, carrying this kit, do to this herd?"* No floor, because the
-/// mission carries none.
-#[derive(Debug, Clone, PartialEq)]
-pub struct DenialRaidForecastQuery {
-    pub faction_id: u32,
-    pub band_id: u64,
-    pub herd_id: String,
-    pub kit_id: String,
-    pub party_workers: u32,
-    /// **The largest party this band could field** — its idle workers. Bounds the `party_needed`
-    /// search, which walks `1..=max` and stops at the first party that drives the herd past
-    /// recovery; `0` answers the sentinel.
-    pub max_party_workers: u32,
-}
-
 /// *"How many animals does a **resident** band of each crew size bring down off this herd per turn,
 /// at this floor, carrying this kit?"* — the Assign Herders panel's question.
 ///
-/// **It is not the raid sheet's question.** [`DenialRaidForecastQuery`] answers one detached party
-/// and prices it at `combat_config.expedition_danger_multiplier` (1.5× lethality as shipped); a
-/// resident band hunting its own range fights at the **base** tuning. The two answers differ by half
-/// again in the fight term, so neither reply may borrow the other's rows.
+/// A resident band hunting its own range fights at the **base** tuning.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HuntCrewTakeQuery {
     pub faction_id: u32,
@@ -1421,7 +1391,6 @@ pub struct QueryReplyEnvelope {
 /// ([`query_error`]); the client owns the prose.
 #[derive(Debug, Clone, PartialEq)]
 pub enum QueryReply {
-    DenialRaidForecast(DenialRaidForecastReply),
     HuntCrewTake(HuntCrewTakeReply),
     Error(String),
     /// The slot list, newest first.
@@ -1840,40 +1809,6 @@ pub struct MaterialPayoff {
     pub amount: f32,
 }
 
-/// One answered denial-raid forecast. The row echoes the `party_workers` it was answered for.
-#[derive(Debug, Clone, PartialEq)]
-pub struct DenialRow {
-    pub party_workers: u32,
-    pub turns_to_collapse: u32,
-    pub turns_to_collapse_low: u32,
-    pub turns_to_collapse_high: u32,
-    pub outcome: String,
-    pub animals_killed: u32,
-    pub delivered_food: f32,
-    pub wasted_food: f32,
-    /// **What the raid lands, per material** — the same haul `delivered_food` converts, and on an
-    /// inedible quarry the whole of it. **Empty is "no row", never zero**, and it is never summed.
-    pub delivered_material: Vec<MaterialPayoff>,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct DenialRaidForecastReply {
-    pub at_composed: DenialRow,
-    /// **The party the sheet opens on** — the smallest party that actually drives this herd past
-    /// recovery, found by walking `1..=max_party_workers` and stopping at the first success. Seed
-    /// the stepper here: below the requirement a denial raid accomplishes literally nothing however
-    /// long it runs, so without it the control is a guessing game.
-    ///
-    /// **`0` means "NO PARTY YOU CAN FIELD drives this herd down", never "send nobody".** That
-    /// meaning changed with the query, and it changed for the better: the retired
-    /// `HerdTelemetryState.denialPartyNeeded` searched a *sampled* axis with no notion of who was
-    /// asking, so it could name a party the band had no hope of raising and present that as the
-    /// answer. This searches to the band's own last worker, so `0` is a fact the player can act on —
-    /// *raise more people, or pick another quarry*. Render the answered row's `outcome` beside it,
-    /// never a blank, and never a stepper seeded at `0`.
-    pub party_needed: u32,
-}
-
 /// **One crew size's answer on the hunt take curve.**
 ///
 /// `animals_*` is **animals a turn, as an EXPECTED RATE and deliberately not a whole number** —
@@ -1893,7 +1828,7 @@ pub struct DenialRaidForecastReply {
 /// # It is NOT `SourceYield::realized`, and the two are not interchangeable
 ///
 /// This is the **instantaneous** rate at the herd's current stock. `realized` is a *forward average*
-/// over `hunt.forecast_horizon_turns` turns of regrow → take, so it prices a herd that moves under
+/// over `yield_average_horizon_turns` turns of regrow → take, so it prices a herd that moves under
 /// the crew and it sums the quantised kills — which leaves up to one unfinished body uncounted at
 /// the horizon. `realized` therefore sits at or slightly below this curve, and the gap widens with
 /// drawdown. Show one or the other; never present them as one figure.
@@ -3117,6 +3052,7 @@ impl CommandEnvelope {
                 kit_id,
                 take_species,
                 move_with_herd,
+                leave_kill,
             } => pb::command_envelope::Command::AssignLabor(pb::AssignLaborCommand {
                 faction_id: *faction_id,
                 band_id: *band_id,
@@ -3131,6 +3067,7 @@ impl CommandEnvelope {
                 kit_id: kit_id.clone(),
                 take_species: take_species.clone(),
                 move_with_herd: *move_with_herd,
+                leave_kill: *leave_kill,
             }),
             CommandPayload::MoveBand {
                 faction_id,
@@ -3183,19 +3120,6 @@ impl CommandEnvelope {
                 faction_id: *faction_id,
                 band_id: *band_id,
                 workers: *workers,
-            }),
-            CommandPayload::SendDenialRaid {
-                faction_id,
-                band_id,
-                party_workers,
-                fauna_id,
-                kit_id,
-            } => pb::command_envelope::Command::SendDenialRaid(pb::SendDenialRaidCommand {
-                faction_id: *faction_id,
-                band_id: *band_id,
-                party_workers: *party_workers,
-                fauna_id: fauna_id.clone(),
-                kit_id: kit_id.clone(),
             }),
             CommandPayload::StationExpedition {
                 faction_id,
@@ -3350,18 +3274,6 @@ impl CommandEnvelope {
                 pb::command_envelope::Command::Query(pb::QueryCommand {
                     request_id: *request_id,
                     query: Some(match query {
-                        QueryPayload::DenialRaidForecast(ask) => {
-                            pb::query_command::Query::DenialRaidForecast(
-                                pb::DenialRaidForecastQuery {
-                                    faction_id: ask.faction_id,
-                                    band_id: ask.band_id,
-                                    herd_id: ask.herd_id.clone(),
-                                    kit_id: ask.kit_id.clone(),
-                                    party_workers: ask.party_workers,
-                                    max_party_workers: ask.max_party_workers,
-                                },
-                            )
-                        }
                         QueryPayload::HuntCrewTake(ask) => {
                             pb::query_command::Query::HuntCrewTake(pb::HuntCrewTakeQuery {
                                 faction_id: ask.faction_id,
@@ -3414,13 +3326,15 @@ impl CommandEnvelope {
                                 priority: ask.priority.clone(),
                                 max_workers: ask.max_workers,
                                 source: Some(match &ask.source {
-                                    WorkPartySource::Hunt { herd_id } => {
-                                        pb::staffing_preview_query::Source::Hunt(
-                                            pb::WorkPartyHuntSource {
-                                                herd_id: herd_id.clone(),
-                                            },
-                                        )
-                                    }
+                                    WorkPartySource::Hunt {
+                                        herd_id,
+                                        leave_kill,
+                                    } => pb::staffing_preview_query::Source::Hunt(
+                                        pb::WorkPartyHuntSource {
+                                            herd_id: herd_id.clone(),
+                                            leave_kill: *leave_kill,
+                                        },
+                                    ),
                                     WorkPartySource::Forage { x, y, take_species } => {
                                         pb::staffing_preview_query::Source::Forage(
                                             pb::WorkPartyForageSource {
@@ -4100,6 +4014,7 @@ impl CommandEnvelope {
                 kit_id: cmd.kit_id,
                 take_species: cmd.take_species,
                 move_with_herd: cmd.move_with_herd,
+                leave_kill: cmd.leave_kill,
             },
             pb::command_envelope::Command::MoveBand(cmd) => CommandPayload::MoveBand {
                 faction_id: cmd.faction_id,
@@ -4133,13 +4048,6 @@ impl CommandEnvelope {
                 faction_id: cmd.faction_id,
                 band_id: cmd.band_id,
                 workers: cmd.workers,
-            },
-            pb::command_envelope::Command::SendDenialRaid(cmd) => CommandPayload::SendDenialRaid {
-                faction_id: cmd.faction_id,
-                band_id: cmd.band_id,
-                party_workers: cmd.party_workers,
-                fauna_id: cmd.fauna_id,
-                kit_id: cmd.kit_id,
             },
             pb::command_envelope::Command::StationExpedition(cmd) => {
                 CommandPayload::StationExpedition {
@@ -4200,16 +4108,6 @@ impl CommandEnvelope {
                 // A query with no question is as empty as an envelope with no command, and fails the
                 // same way: there is nothing to answer and nothing to guess.
                 let query = match cmd.query.ok_or(CommandDecodeError::MissingPayload)? {
-                    pb::query_command::Query::DenialRaidForecast(ask) => {
-                        QueryPayload::DenialRaidForecast(DenialRaidForecastQuery {
-                            faction_id: ask.faction_id,
-                            band_id: ask.band_id,
-                            herd_id: ask.herd_id,
-                            kit_id: ask.kit_id,
-                            party_workers: ask.party_workers,
-                            max_party_workers: ask.max_party_workers,
-                        })
-                    }
                     pb::query_command::Query::ListSaves(_) => QueryPayload::ListSaves,
                     pb::query_command::Query::WorldStatus(_) => QueryPayload::WorldStatus,
                     pb::query_command::Query::FactionCapacity(ask) => {
@@ -4252,6 +4150,7 @@ impl CommandEnvelope {
                             pb::staffing_preview_query::Source::Hunt(hunt) => {
                                 WorkPartySource::Hunt {
                                     herd_id: hunt.herd_id,
+                                    leave_kill: hunt.leave_kill,
                                 }
                             }
                             pb::staffing_preview_query::Source::Forage(forage) => {
@@ -4408,12 +4307,6 @@ impl QueryReplyEnvelope {
 
     fn to_proto(&self) -> pb::QueryReplyEnvelope {
         let reply = Some(match &self.reply {
-            QueryReply::DenialRaidForecast(answer) => {
-                pb::query_reply_envelope::Reply::DenialRaidForecast(pb::DenialRaidForecastReply {
-                    at_composed: Some(denial_row_to_proto(&answer.at_composed)),
-                    party_needed: answer.party_needed,
-                })
-            }
             QueryReply::HuntCrewTake(answer) => {
                 pb::query_reply_envelope::Reply::HuntCrewTake(pb::HuntCrewTakeReply {
                     per_crew: answer
@@ -4530,6 +4423,10 @@ impl QueryReplyEnvelope {
                             amount: payoff.amount,
                         })
                         .collect(),
+                    finish_turns_low: answer.finish_turns_low,
+                    finish_turns_likely: answer.finish_turns_likely,
+                    finish_turns_high: answer.finish_turns_high,
+                    finish_outcome: answer.finish_outcome.clone(),
                 })
             }
             QueryReply::SaveOp(reply) => {
@@ -4596,16 +4493,6 @@ impl QueryReplyEnvelope {
 
     fn try_from_proto(proto: pb::QueryReplyEnvelope) -> Result<Self, CommandDecodeError> {
         let reply = match proto.reply.ok_or(CommandDecodeError::MissingPayload)? {
-            pb::query_reply_envelope::Reply::DenialRaidForecast(answer) => {
-                QueryReply::DenialRaidForecast(DenialRaidForecastReply {
-                    at_composed: denial_row_from_proto(
-                        answer
-                            .at_composed
-                            .ok_or(CommandDecodeError::MissingPayload)?,
-                    ),
-                    party_needed: answer.party_needed,
-                })
-            }
             pb::query_reply_envelope::Reply::HuntCrewTake(answer) => {
                 QueryReply::HuntCrewTake(HuntCrewTakeReply {
                     per_crew: answer
@@ -4717,6 +4604,10 @@ impl QueryReplyEnvelope {
                             amount: payoff.amount,
                         })
                         .collect(),
+                    finish_turns_low: answer.finish_turns_low,
+                    finish_turns_likely: answer.finish_turns_likely,
+                    finish_turns_high: answer.finish_turns_high,
+                    finish_outcome: answer.finish_outcome,
                 })
             }
             pb::query_reply_envelope::Reply::ListSaves(reply) => QueryReply::ListSaves(
@@ -4784,48 +4675,6 @@ impl QueryReplyEnvelope {
             request_id: proto.request_id,
             reply,
         })
-    }
-}
-
-fn denial_row_to_proto(row: &DenialRow) -> pb::DenialRow {
-    pb::DenialRow {
-        party_workers: row.party_workers,
-        turns_to_collapse: row.turns_to_collapse,
-        turns_to_collapse_low: row.turns_to_collapse_low,
-        turns_to_collapse_high: row.turns_to_collapse_high,
-        outcome: row.outcome.clone(),
-        animals_killed: row.animals_killed,
-        delivered_food: row.delivered_food,
-        wasted_food: row.wasted_food,
-        delivered_material: row
-            .delivered_material
-            .iter()
-            .map(|payoff| pb::MaterialPayoff {
-                material_id: payoff.material_id.clone(),
-                amount: payoff.amount,
-            })
-            .collect(),
-    }
-}
-
-fn denial_row_from_proto(row: pb::DenialRow) -> DenialRow {
-    DenialRow {
-        party_workers: row.party_workers,
-        turns_to_collapse: row.turns_to_collapse,
-        turns_to_collapse_low: row.turns_to_collapse_low,
-        turns_to_collapse_high: row.turns_to_collapse_high,
-        outcome: row.outcome,
-        animals_killed: row.animals_killed,
-        delivered_food: row.delivered_food,
-        wasted_food: row.wasted_food,
-        delivered_material: row
-            .delivered_material
-            .into_iter()
-            .map(|payoff| MaterialPayoff {
-                material_id: payoff.material_id,
-                amount: payoff.amount,
-            })
-            .collect(),
     }
 }
 
@@ -4968,11 +4817,13 @@ fn work_party_query_to_proto(ask: &WorkPartyForecastQuery) -> pb::WorkPartyForec
         workers: ask.workers,
         floor: ask.floor,
         source: Some(match &ask.source {
-            WorkPartySource::Hunt { herd_id } => {
-                pb::work_party_forecast_query::Source::Hunt(pb::WorkPartyHuntSource {
-                    herd_id: herd_id.clone(),
-                })
-            }
+            WorkPartySource::Hunt {
+                herd_id,
+                leave_kill,
+            } => pb::work_party_forecast_query::Source::Hunt(pb::WorkPartyHuntSource {
+                herd_id: herd_id.clone(),
+                leave_kill: *leave_kill,
+            }),
             WorkPartySource::Forage { x, y, take_species } => {
                 pb::work_party_forecast_query::Source::Forage(pb::WorkPartyForageSource {
                     x: *x,
@@ -4999,6 +4850,7 @@ fn work_party_query_from_proto(
     let source = match ask.source.ok_or(CommandDecodeError::MissingPayload)? {
         pb::work_party_forecast_query::Source::Hunt(hunt) => WorkPartySource::Hunt {
             herd_id: hunt.herd_id,
+            leave_kill: hunt.leave_kill,
         },
         pb::work_party_forecast_query::Source::Forage(forage) => WorkPartySource::Forage {
             x: forage.x,
@@ -5226,6 +5078,7 @@ mod tests {
         for source in [
             WorkPartySource::Hunt {
                 herd_id: "boar_east".to_string(),
+                leave_kill: true,
             },
             WorkPartySource::Forage {
                 x: 4,
@@ -5391,6 +5244,7 @@ mod tests {
         for source in [
             WorkPartySource::Hunt {
                 herd_id: "aurochs_north".to_string(),
+                leave_kill: true,
             },
             WorkPartySource::Forage {
                 x: 17,
@@ -5443,6 +5297,10 @@ mod tests {
                     material_id: "tobacco".to_string(),
                     amount: 0.25,
                 }],
+                finish_turns_low: 13,
+                finish_turns_likely: 19,
+                finish_turns_high: 29,
+                finish_outcome: "past_recovery".to_string(),
             }),
         };
         let bytes = reply.encode_to_vec().expect("encode");

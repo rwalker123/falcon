@@ -325,7 +325,6 @@ const STATUS_ICONS := {
 	STATUS_WORKING: "●",
 	"outbound": "➤",
 	STATUS_AWAITING: "▮▮",
-	"hunting": "●",
 	"returning": "◄",
 }
 

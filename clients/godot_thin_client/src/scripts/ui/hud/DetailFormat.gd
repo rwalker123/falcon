@@ -980,13 +980,6 @@ static func rating_is_harsh(terrain_rating: String) -> bool:
 # ---- Expedition row vocabulary (the `expedition_*` producers below are the only readers).
 # The click affordance on an Active-expeditions row (the whole row is the button there).
 const EXPEDITION_ROW_FOCUS_HINT := "Click to show this expedition on the map."
-# **THE DENIAL PARTY'S ROW KEY** (`docs/plan_denial_raid.md`). One word, so `_split_kv` lays it out as a table row beside the others; the VALUE
-# carries its own tint, since a verdict's severity is a fact about the forecast and not about the key.
-const DENIAL_COLLAPSE_ROW := "Collapse:"
-# The quoted-party clause this row used to carry is gone with the sampled ladder that made a nearby
-# row the best a launched party could be told about. A query answers the party that was sent, so the
-# row states the verdict and nothing about whose numbers they are.
-
 # ---- The tile card's BASKET rows — what the `Foraging` stock above them is MADE OF (flora roster
 # F1/F5). Each realized plant reads on its OWN indented row: a role icon, the plant's display name,
 # its share of the patch (`HudFloraVocab.FLORA_SHARE_FORMAT`) and the standing biomass that share
@@ -4681,79 +4674,13 @@ static func herd_summary_lines(herd_data: Dictionary, world_herds: Array,
 
 ## An Active-expeditions row's hover text: everything the glyphs encode, in words — the mission, the
 ## phase + what it means, and the click affordance.
-##
-## `target_herd` is the party's OWN target resolved from the snapshot herd list ({} when it has none
-## or the herd is gone) — threaded in for the same reason `world_herds` is: this layer holds no
-## snapshot state. Callers pass `HudBandLaborState.expedition_target_herd(exp)`.
-##
-## `denial_view` is the same already-answered forecast the parties strip's `Collapse:` row renders,
-## handed in for the same reason (`expedition_collapse_line`). A DENIAL party's orders are just "this
-## herd, these hands", so what its hover adds is the one thing the row cannot show: the collapse
-## verdict. `join_tooltip_lines` drops the `""` a scout or a shipment answers here, so neither gains a
-## line.
-static func expedition_row_tooltip(exp: Dictionary, phase: String, target_herd: Dictionary,
-		denial_view: Dictionary = {}) -> String:
+static func expedition_row_tooltip(exp: Dictionary, phase: String) -> String:
     var mission := String(exp.get("expedition_mission", "")).strip_edges().to_lower()
-    var collapse_line := expedition_collapse_line(exp, target_herd, denial_view) \
-        if mission == HudExpeditionVocab.EXPEDITION_MISSION_DENY else ""
     # An envoy's hover states the proposal it carries, whole.
     var envoy_line := HudDealingsVocab.ENVOY_TERMS_FORMAT % HudDealingsVocab.terms_text(
         Dictionary(exp.get("envoy_terms", {}))) \
         if mission == HudExpeditionVocab.EXPEDITION_MISSION_ENVOY else ""
     return HudFormat.join_tooltip_lines([
-        expedition_mission_label(mission), envoy_line, HudFormat.status_tooltip_line(phase, mission), collapse_line,
+        expedition_mission_label(mission), envoy_line, HudFormat.status_tooltip_line(phase, mission),
         EXPEDITION_ROW_FOCUS_HINT])
 
-## **THE IN-FLIGHT DENIAL READOUT** (`docs/plan_denial_raid.md` §3) — the collapse verdict. A denial
-## party publishes no delivery forecast, deliberately: its question is not when food arrives, it is
-## whether the herd goes past the point of no return.
-##
-## **THE ANSWER IS HANDED IN, AND THAT IS WHAT KEEPS THIS LAYER STATIC.** The sim publishes no
-## per-party collapse field and the pre-launch denial TABLE this row used to read is gone — the
-## forecast is a request/response on the command socket now (`ForecastQuery`). A query needs a request
-## id, a staleness rule and a socket, and a formatter that held any of the three would be a controller;
-## so the PARTIES STRIP asks on the launched party's own behalf (a detached party is a band, so
-## `DenialRaidForecastQuery` takes it unchanged) and passes the answer down. It is the treatment
-## `target_herd` already gets one argument to the left, for the same reason.
-##
-## `view` is `ForecastQuery.view()`'s `{state, answer, error}`. Every state renders SOMETHING once the
-## party is a denial party with a live target: the verdict when it is ready, and otherwise the row
-## saying whether the answer is still coming or has failed — a row that appeared only on success would
-## pop into the strip a frame after it opens and change its height under the player.
-##
-## `""` when the target is gone from telemetry (the `Target:` row above already says the herd is not
-## there), for a ready answer the sim priced at no party at all, and for an EMPTY `view` — which is a
-## caller with no query seam to ask through (the Occupants drawer, a preview harness), not a question
-## awaiting an answer. Rendering the pending row for one would promise a number nothing will deliver.
-##
-## The value carries its OWN `[color]`, the `_band_food_line` precedent: the verdict's severity is a
-## fact about the forecast and not about the row KEY, so it cannot come from `_value_hex`'s key registry.
-##
-## **IT PASSES NO BAND TO THE FORECAST, SO THE VERDICT READS "…of raiding" RATHER THAN "…from launch"**
-## — and that is the honest span here, not an omission. The launch sheet adds the OUTBOUND WALK because
-## it knows where the party is starting from; this party has already left, its remaining walk is not on
-## the wire, and adding the walk from the HOME
-## BAND's tile would quote a leg the party may have finished turns ago. `denial_forecast` names the span
-## it is quoting either way, so the two surfaces cannot be read as the same clock.
-static func expedition_collapse_line(exp: Dictionary, target_herd: Dictionary,
-        view: Dictionary) -> String:
-    if target_herd.is_empty() or view.is_empty():
-        return ""
-    var state := String(view.get("state", ForecastQuery.STATE_PENDING))
-    if state == ForecastQuery.STATE_PENDING:
-        return "%s %s" % [DENIAL_COLLAPSE_ROW, HudComposeVocab.DENIAL_FORECAST_PENDING]
-    if state == ForecastQuery.STATE_FAILED:
-        return "%s %s" % [DENIAL_COLLAPSE_ROW,
-            HudComposeVocab.FORECAST_FAILED_FORMAT % String(view.get("error", ""))]
-    var answer: Dictionary = view.get("answer", {})
-    # **THE PARTY IS HANDED IN FOR THE FORECAST HORIZON AND FOR NOTHING ELSE** — still no band, so still
-    # no travel term and still the "…of raiding" span. The horizon is a global lever echoed onto every
-    # cohort, so this launched party answers it exactly as its home band would; without it the verdict
-    # falls back to naming a clock the player cannot see.
-    var forecast := SourceForecast.denial_forecast(target_herd,
-        answer.get("at_composed", {}), {}, 0, false, exp)
-    var verdict := SourceForecast.denial_verdict_bbcode(forecast,
-        SourceForecast.herd_display_name(target_herd))
-    if verdict == "":
-        return ""
-    return "%s %s" % [DENIAL_COLLAPSE_ROW, verdict]

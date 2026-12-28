@@ -166,6 +166,7 @@ fn spawn_band(app: &mut App, at: UVec2, follow: bool) -> Entity {
                         fauna_id: HERD_ID.to_string(),
                         floor: FLOOR,
                         move_with_herd: follow,
+                        leave_kill: false,
                     },
                     workers: CREW,
                     kit: None,

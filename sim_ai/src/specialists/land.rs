@@ -421,6 +421,7 @@ impl Land {
             kit_id: None,
             take_species: Vec::new(),
             move_with_herd: false,
+            leave_kill: false,
         }];
         Some(Proposal {
             cost: Cost::claimed(self.floors.scout_range, band.band_id, &commands),

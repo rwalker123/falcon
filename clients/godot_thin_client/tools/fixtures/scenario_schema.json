@@ -3,6 +3,14 @@
   "additionalProperties": false,
   "description": "The scenario file.",
   "properties": {
+    "config": {
+      "additionalProperties": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "description": "Config tuners this scenario's world is built on: a `ConfigOverrideKind` name (`settlement_stage`,\n`leadership`, ...) to a **sparse patch** object, the shape `set_config_override` takes. A\nrequired key: `{}` for none. Applied only to the world this file builds, never to the next\n`new_game` (see [`ScenarioPlan::with_config_layer`]).",
+      "type": "object"
+    },
     "deposits": {
       "description": "World state, not a faction's: a deposit has no owner.",
       "items": {
@@ -45,6 +53,15 @@
         "additionalProperties": false,
         "description": "One faction's section.",
         "properties": {
+          "army_sizes_learned": {
+            "description": "The unit sizes the faction's army has already learned beyond the Squad (#968): each one is\n`army.battles_per_size` battles fought, registered through the game's own\n`OrderOfBattle::register_battle`, so `1` opens a people that knows the second word of its\nladder (the Hundred, on the decimal ladder) and its guard grows to it under its government's\ncap. Absent leaves the army knowing only the first size. `0` is refused: leave the key out;\na faction with no `tribes` entry has no guard to grow and is refused.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "bands": {
             "description": "The faction's bands, in spawn order. The FIRST holds the faction's opening outfit window.",
             "items": {
@@ -134,6 +151,15 @@
                     "null"
                   ]
                 },
+                "militia": {
+                  "description": "The band's militia count (`warrior_settings militia=<n>`): the workers that answer when its\ncamp is attacked. Absent leaves the opening share the build turn gave it.",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
                 "outfit": {
                   "additionalProperties": false,
                   "description": "The ONE optional key. Absent keeps the default outfit fitted to the faction's FIRST band's size;\na later band has no default outfit (shipped `start_stock_fraction` is `0.0`), so it opens with\nno gear unless it states `stock`.",
@@ -170,17 +196,58 @@
                   "minimum": 0,
                   "type": "integer"
                 },
+                "soldiers": {
+                  "description": "The soldiers the band's government keeps standing at load (#968): the want of the band's\nSquad in its tribe's (or city's) guard, filled by the levy at load. Valid only on a band in\na `tribes` entry that is the home of the guard's Squad ([`apply_soldiers`]). Absent leaves\nthe Squad empty, as a new tribe opens.",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
                 "stock": {
                   "additionalProperties": false,
                   "description": "A settled stock the band holds at load, on top of its outfit: kits, loose equipment items\n(the bench tools no kit names) and materials, written straight into the band's inventory,\noutside the carry cap. Applied after the outfitting windows close, so it is valid whether\n`opening` is true or false. Absent adds nothing; this is how a band other than the faction's\nfirst is equipped.",
                   "properties": {
                     "items": {
                       "additionalProperties": {
-                        "format": "uint32",
-                        "minimum": 0,
-                        "type": "integer"
+                        "anyOf": [
+                          {
+                            "description": "`n` fresh units at the item's default tier.",
+                            "format": "uint32",
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "description": "`count` units of `tier`, the one in hand carrying `wear` (the config's 0-100 condition scale,\nbelow the tier's `starting_durability`).",
+                            "properties": {
+                              "count": {
+                                "format": "uint32",
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "tier": {
+                                "description": "A tier id the item declares.",
+                                "type": "string"
+                              },
+                              "wear": {
+                                "description": "Condition already spent on the unit in hand: at least 0, below the tier's durability.",
+                                "format": "float",
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "count",
+                              "tier",
+                              "wear"
+                            ],
+                            "type": "object"
+                          }
+                        ],
+                        "description": "One stocked item: a bare count of fresh default-tier units, or a count at a stated tier and wear."
                       },
-                      "description": "Loose equipment items by id (`loom`, `tanning_frame`, `bone_awl`, ...): the gear no kit names.",
+                      "description": "Loose equipment items by id (`loom`, `tanning_frame`, `bone_awl`, ...): the gear no kit names.\nA bare count mints fresh units at the item's default tier; `{ count, tier, wear }` names the\ntier and the wear on the unit in hand.",
                       "type": "object"
                     },
                     "kits": {
@@ -194,11 +261,46 @@
                     },
                     "materials": {
                       "additionalProperties": {
-                        "format": "uint32",
-                        "minimum": 0,
-                        "type": "integer"
+                        "anyOf": [
+                          {
+                            "description": "`n` units at the opening reading on every axis.",
+                            "format": "uint32",
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          {
+                            "description": "Each batch deposited on its own, so batches merge by band as a crafted one does.",
+                            "items": {
+                              "additionalProperties": false,
+                              "description": "A batch of a material at stated readings.",
+                              "properties": {
+                                "readings": {
+                                  "additionalProperties": {
+                                    "format": "float",
+                                    "type": "number"
+                                  },
+                                  "description": "Reading per axis in `[0, 1]`; an axis left out keeps the opening reading.",
+                                  "type": "object"
+                                },
+                                "units": {
+                                  "description": "Whole units, above zero.",
+                                  "format": "uint32",
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "units",
+                                "readings"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          }
+                        ],
+                        "description": "One stocked material: a bare unit count at the opening reading, or batches at stated readings."
                       },
-                      "description": "Material units by id, any material the roster names.",
+                      "description": "Material by id, any material the roster names. A bare count deposits that many units at the\nopening reading; a list of batches deposits each at the readings it states.",
                       "type": "object"
                     }
                   },
@@ -206,6 +308,30 @@
                     "kits",
                     "items",
                     "materials"
+                  ],
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "wounded_soldiers": {
+                  "additionalProperties": false,
+                  "description": "Soldiers of the band wounded at load (#1052), so a playtest opens with a unit that cannot\nfight: `count` of its Warrior row are wounded for `turns` turns\n([`apply_wounded_soldiers`]). Absent wounds nobody.",
+                  "properties": {
+                    "count": {
+                      "format": "uint32",
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "turns": {
+                      "format": "uint32",
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "turns"
                   ],
                   "type": [
                     "object",
@@ -357,6 +483,9 @@
                             "null"
                           ]
                         },
+                        "leave_kill": {
+                          "type": "boolean"
+                        },
                         "move_with_herd": {
                           "type": "boolean"
                         },
@@ -402,7 +531,8 @@
                         "role",
                         "workers",
                         "take_species",
-                        "move_with_herd"
+                        "move_with_herd",
+                        "leave_kill"
                       ],
                       "type": "object",
                       "x-pick-tile": [
@@ -825,6 +955,13 @@
                   },
                   "type": "array"
                 },
+                "city": {
+                  "description": "Optional: `true` stands the tribe's city at load, formed by the game's own `advance_cities`\nright after the tribes and their settlement stages are resolved, so the world opens (and\npublishes) with the city, its wards and its Mayor. The tribe must already meet the city row\n(members, settlement thresholds); a tribe that does not is refused. Absent leaves the city to\nform on a later turn, or never. `false` is refused: leave the key out.",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
                 "works": {
                   "description": "Optional: the works the tribe owns at load, each replayed through the `tribe_work` verb after\nthe tribe is founded. Absent adds none.",
                   "items": {
@@ -948,6 +1085,14 @@
                 "type": "string"
               }
             ]
+          },
+          "raid_target": {
+            "description": "A `placed` carnivore that has already set off for this band (a band id from `factions[].bands`):\nit walks to that camp and opens the battle there, with no roll (Predators Phase 4). Absent: the\npack rolls like any other. Refused on a herd that is not a carnivore with `aggression > 0`, and on\na worldgen entry.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-pick": "band"
           },
           "species": {
             "description": "A `fauna_config.json` species KEY (`aurochs`), not the display name.",
@@ -1131,7 +1276,8 @@
     "tiles",
     "herds",
     "deposits",
-    "rivals"
+    "rivals",
+    "config"
   ],
   "title": "ScenarioFile",
   "type": "object"

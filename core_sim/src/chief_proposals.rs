@@ -953,6 +953,8 @@ fn low_yield_hands(cohort: &PopulationCohort, allocation: &LaborAllocation, shar
                     == Some(crate::keep_on_hand::FOOD_KIND)
             })
         })
+        // A hunt that leaves its kill pays nothing on purpose.
+        .filter(|(_, row)| !crate::work_party::leaves_the_kill(&row.target, row.party.is_some()))
         .filter_map(|(index, row)| {
             let heads = row.staffing.kitted + row.staffing.bare;
             if heads == 0 {

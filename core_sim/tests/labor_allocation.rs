@@ -520,6 +520,7 @@ fn sustain_hunt_below_regrowth_lets_herd_grow() {
                     fauna_id: id.clone(),
                     floor: 0.5,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers: 1,
                 kit: None,
@@ -584,7 +585,6 @@ fn a_hunt_actual_pulses_while_realized_holds_the_steady_average() {
         herd.body_mass = 30.0;
         herd.biomass = herd.carrying_capacity * 0.5; // K/2 — Sustain's operating point.
         herd.biomass_before_regrowth = herd.biomass;
-        herd.hunt_credit = 0.0;
     }
     let pos = app
         .world
@@ -618,6 +618,7 @@ fn a_hunt_actual_pulses_while_realized_holds_the_steady_average() {
                     fauna_id: id.clone(),
                     floor: 0.5,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers: 2,
                 kit: None,
@@ -736,7 +737,6 @@ fn a_drawn_down_hunt_realized_drifts_smoothly_never_sawtooths() {
         herd.body_mass = 30.0;
         herd.biomass = herd.carrying_capacity * 0.9; // 0.9K — a standing surplus above the K/2 floor.
         herd.biomass_before_regrowth = herd.biomass;
-        herd.hunt_credit = 0.0;
     }
     let pos = app
         .world
@@ -768,6 +768,7 @@ fn a_drawn_down_hunt_realized_drifts_smoothly_never_sawtooths() {
                     fauna_id: id.clone(),
                     floor: 0.5,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers: 4,
                 kit: None,
@@ -865,6 +866,7 @@ fn a_hunt_past_the_leash_follows_its_herd_and_only_a_vanished_herd_ends_it() {
                 fauna_id: fauna_id.to_string(),
                 floor: 0.5,
                 move_with_herd: false,
+                leave_kill: false,
             },
             workers: 3,
             kit: None,
@@ -995,6 +997,7 @@ fn a_hunt_just_past_the_apron_posts_a_party_on_the_same_apron_as_forage() {
                     fauna_id: id.clone(),
                     floor: 0.5,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers: 3,
                 kit: None,
@@ -1087,6 +1090,7 @@ fn a_far_work_partys_hunt_dead_credit_no_belief() {
                     fauna_id: id.clone(),
                     floor: 0.5,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers: HUNTERS,
                 kit: None,
@@ -1259,6 +1263,7 @@ fn every_labor_loss_line_names_the_band_by_its_durable_id() {
                 fauna_id: GONE_HERD.to_string(),
                 floor: 0.5,
                 move_with_herd: false,
+                leave_kill: false,
             },
             workers: 3,
             kit: None,
@@ -1530,6 +1535,7 @@ fn hunt_alloc(fauna_id: &str, workers: u32, floor: f32) -> LaborAllocation {
                 fauna_id: fauna_id.to_string(),
                 floor,
                 move_with_herd: false,
+                leave_kill: false,
             },
             workers,
             kit: None,
@@ -1936,7 +1942,7 @@ fn a_deeper_floor_pays_more_because_it_takes_more() {
 /// species worldgen happened to place, and staff a band hunting it. Returns `(herd_id, band)`.
 ///
 /// `body` relative to the herd's MSY (`r·K/4`) is the whole dial: a body far heavier than one turn's
-/// MSY makes the kill-credit bank wait several turns per animal (lumpy); a body lighter than it clears
+/// MSY waits several turns per animal (lumpy); a body lighter than it clears
 /// a carcass every turn (continuous).
 fn stage_hunt(
     app: &mut App,
@@ -1964,8 +1970,6 @@ fn stage_hunt(
         herd.body_mass = body;
         herd.biomass = biomass;
         herd.biomass_before_regrowth = biomass;
-        // A fresh bank, so the fixture's first arrival is decided by the fixture's own numbers.
-        herd.hunt_credit = 0.0;
     }
     let pos = app
         .world
@@ -1997,6 +2001,7 @@ fn stage_hunt(
                     fauna_id: id.clone(),
                     floor: 0.5,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers,
                 kit: None,
@@ -2100,8 +2105,8 @@ fn fast_game_arrives_every_turn() {
     );
 }
 
-/// **The bank moves the TIMING, not the TOTAL.** `realized` deliberately drops the kill-credit bank
-/// and the schedule keeps it, so over the same horizon from the same state they must agree:
+/// **Quantising moves the TIMING, not the TOTAL.** `realized` averages the rate
+/// and the schedule keeps the whole animals, so over the same horizon from the same state they must agree:
 /// `Σ arrivals ≈ realized × horizon`. The tolerance is the partial body still banked at the end —
 /// at most one animal's worth of provisions.
 #[test]
@@ -2232,6 +2237,7 @@ fn a_staffed_row_squeezed_to_nobody_is_not_shed_and_keeps_its_declaration() {
                 fauna_id: herd_id.clone(),
                 floor: 0.5,
                 move_with_herd: false,
+                leave_kill: false,
             },
             workers: 1,
             kit: None,
