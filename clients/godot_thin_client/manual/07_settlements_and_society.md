@@ -63,7 +63,7 @@ When a tribe forms, its leader's post is empty. The Tribe tab shows **No tribe l
 ## Tribes and cities
 
 - **Tribe**: bands that are in touch and share a gathering place form a tribe when one of them has a chief. A tribe can call on its bands and its leader proposes shared works, which you **Approve** or decline with **Not now**.
-- **City**: a tribe grows into a city. Its bands become **wards** under a **mayor**, and you set the city's focus to **Food**, **Crafts**, **Learning** or **Belief**.
+- **City**: a tribe grows into a city. Its bands become **wards** under a **mayor**, and you set each ward's **Focus** to **Food**, **Crafts**, **Learning** or **Belief**. Only idle workers teach or hold rites, so a ward on Learning or Belief with none shows a warning mark.
 
 ## Names
 

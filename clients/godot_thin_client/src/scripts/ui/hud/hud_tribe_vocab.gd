@@ -243,6 +243,11 @@ const WARD_FOCUSES: Array[Dictionary] = [
 ]
 const WARD_FOCUS_HEAD := "Focus"
 const WARD_FOCUS_TOOLTIP := "Where this ward's spare hands go: food, crafts, teaching or rites."
+## The focuses only idle workers carry out, and what the mark beside the picker says when there are none.
+const WARD_FOCUS_NOBODY_TIPS := {
+	3: "No idle workers to teach.\nTake some off other work.",
+	4: "No idle workers for rites.\nTake some off other work.",
+}
 
 # Command actions (spelled by `Main.format_tribe_command`).
 const COMMAND_CITY_FOCUS := "city_focus"
@@ -292,6 +297,7 @@ const CITY_PICKER_FOLD_CLOSED_TIP := "Pick one of the city's wards"
 const CITY_PAGE_META := "city_page"
 const CITY_FAILING_META := "city_failing_line"
 const WARD_FOCUS_PICKER_META := "ward_focus_picker"
+const WARD_FOCUS_NOBODY_META := "ward_focus_nobody"
 ## Fold keys of a city page's ward lines are `c<city_id>:<band_id>`, so a city and a tribe never share one.
 const CITY_FOLD_KEY_PREFIX := "c"
 ## The faction page's band boxes (the tribe page's, over every band) key their folds `f<band_id>`, so the page never

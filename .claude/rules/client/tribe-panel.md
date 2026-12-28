@@ -186,7 +186,9 @@ and `ward_focus` (0 none, 1 food, 2 crafts, 3 learning, 4 belief). A band that i
   line is the band line (fold, underlined `<name> ward` link that drills in, sub line, crew bar) plus a
   `Focus [None|Food|Crafts|Learning|Belief]` picker whose pick leaves through `tribe_command_requested` as
   `{action: city_focus, focus: <token>}` addressed by THAT ward, spelled `city_focus <f> <band> <token>` by
-  `Main.format_tribe_command`. Fold keys are `c<city_id>:<band_id>`. Works, levy and scouting are the tribe's, unchanged.
+  `Main.format_tribe_command`. A ward on Learning or Belief with no idle workers wears the amber
+  warning mark beside the picker (`WARD_FOCUS_NOBODY_TIPS`): only idle workers teach or hold rites.
+  Fold keys are `c<city_id>:<band_id>`. Works, levy and scouting are the tribe's, unchanged.
 - **Drilled in.** A ward's panel is titled `Greyfen ward` (`TribeRoster.qualified_band_name`), with the breadcrumb
   `‹ Reedwater City` (which renders the city page), and the drilled walk is the city's wards.
   `HudFormat.band_leader_phrase` words a ward's head by §6: `Alderman Orrin` / `Ward council — Orrin speaks`, and for the

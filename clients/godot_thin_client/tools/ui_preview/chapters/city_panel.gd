@@ -10,7 +10,7 @@ extends RefCounted
 ## `city_failing_turns`, `city_short_of`, `ward_focus`, `city_join_*`). Commands are asserted through the real
 ## emitters and `Main.format_tribe_command` / `format_chief_proposal`.
 
-const EXPECTED_CHECKPOINTS := 37
+const EXPECTED_CHECKPOINTS := 40
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const NodeQuery := preload("res://tools/ui_preview/node_query.gd")
@@ -31,6 +31,8 @@ const MAYOR := "Tamsin"
 const ALDERMAN := "Orrin"
 ## Pinewold is the seat (its leader is the Mayor); the other two wards are led by aldermen.
 const FOCUS_CRAFTS := 2
+const FOCUS_LEARNING := 3
+const FOCUS_BELIEF := 4
 const FACTION := 0
 const GRACE_TURNS := 20
 const FAILING_TURNS := 6
@@ -191,6 +193,29 @@ func run(harness) -> void:
 		if edge == SIDE_LEFT:
 			panel.set_active_tab(BandCityPanel.ZONE_BAND)
 	bandpanel.rerender()
+	await h._settle()
+	pickers = _collect_meta(_panel(), HudTribeVocab.WARD_FOCUS_PICKER_META)
+
+	# ---- a focus nobody carries out -------------------------------------------------------------------
+	h._assert_hud("a ward on None or Crafts carries no mark",
+		_collect_meta(_panel(), HudTribeVocab.WARD_FOCUS_NOBODY_META).is_empty())
+	var unmanned := _roster()
+	unmanned[0].merge({"ward_focus": FOCUS_LEARNING, "idle_workers": 0}, true)
+	unmanned[1].merge({"ward_focus": FOCUS_LEARNING, "idle_workers": 6}, true)
+	unmanned[2].merge({"ward_focus": FOCUS_BELIEF, "idle_workers": 0}, true)
+	h._hud.update_band_alerts(unmanned)
+	bandpanel.render_city(CITY_ID)
+	panel.set_active_tab(BandCityPanel.ZONE_WORK)
+	await h._settle()
+	var tips: Array = []
+	for mark in _collect_meta(_panel(), HudTribeVocab.WARD_FOCUS_NOBODY_META):
+		tips.append((mark as Control).tooltip_text)
+	h._assert_hud("Learning and Belief wear the mark with no idle workers, and Learning with 6 idle does not (%s)" % str(tips),
+		tips == [HudTribeVocab.WARD_FOCUS_NOBODY_TIPS[FOCUS_LEARNING], HudTribeVocab.WARD_FOCUS_NOBODY_TIPS[FOCUS_BELIEF]])
+	await h._save("city_focus_nobody")
+	h._hud.update_band_alerts(_roster())
+	bandpanel.render_city(CITY_ID)
+	panel.set_active_tab(BandCityPanel.ZONE_BAND)
 	await h._settle()
 	pickers = _collect_meta(_panel(), HudTribeVocab.WARD_FOCUS_PICKER_META)
 

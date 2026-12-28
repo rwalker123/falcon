@@ -1146,7 +1146,8 @@ func _build_group_box(unit: Dictionary, box_w: float, is_open: bool) -> PanelCon
 	column.add_child(crew_row)
 	return box
 
-## A ward's focus selector: `Focus  [None v]`, one of the five tokens `city_focus` takes.
+## A ward's focus selector: `Focus  [None v]`, one of the five tokens `city_focus` takes, then the amber mark while the
+## focus needs idle workers and the ward has none.
 func _build_focus_row(band: Dictionary) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", HudWorkVocab.WORKER_STEPPER_SEPARATION)
@@ -1168,6 +1169,11 @@ func _build_focus_row(band: Dictionary) -> HBoxContainer:
 	var picker := HudWidgets.build_option_picker(entries, selected, face, HudTribeVocab.WARD_FOCUS_TOOLTIP)
 	picker.set_meta(HudTribeVocab.WARD_FOCUS_PICKER_META, current)
 	row.add_child(picker)
+	if HudTribeVocab.WARD_FOCUS_NOBODY_TIPS.has(current) and labor.effective_idle(band) <= 0:
+		var tip := String(HudTribeVocab.WARD_FOCUS_NOBODY_TIPS[current])
+		var mark := HudWidgets.build_warn_flag(HudStyle.WARN, tip, HudTribeVocab.SUB_LINE_FONT_SIZE)
+		mark.set_meta(HudTribeVocab.WARD_FOCUS_NOBODY_META, tip)
+		row.add_child(mark)
 	return row
 
 ## A band's name as the line draws it: a name past `BAND_NAME_MAX_CHARS` is cut and ends in an ellipsis. The name is a
