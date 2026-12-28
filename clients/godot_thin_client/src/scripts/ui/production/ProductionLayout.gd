@@ -4,15 +4,18 @@ extends RefCounted
 ## **WHERE THE ONE MENU SITS IN ITS ROOM** — pure rectangle arithmetic, all-`static`, so a harness can ask it the same
 ## question the HUD does and a window size is the only input.
 ##
-## The room is the HUD's stage rect (`StageController.stage_rect()`): the floating room pulled off every dock, bar
-## and overlay, intersected with the gap between the two lateral columns. That is what keeps the menu clear of the
-## band dock, the event bar, the selection card, the minimap and the turn orb without naming any.
+## The room is the stage's region (`StageController.region()`): the floating room pulled off every dock, bar and
+## overlay, intersected with the gap between the two lateral columns, under the stage's strip. That is what keeps the
+## menu clear of the band dock, the event bar, the selection card, the minimap and the turn orb without naming any.
 ##
 ## The menu stands at the room's left edge, its top at the room's top. Under its bar it is TWO COLUMNS: Goods on
 ## hand (a fixed width, or a slim strip when folded) and the bench. Its width is the goods column plus what the bench
 ## rows need at full (`PLACE_ROW_WIDTH`), shrunk with the room toward the goods column plus `MENU_MIN_WIDTH`; **it
 ## does not depend on the view the bench shows** — a view that asks for more width lives inside it. The bench is the
 ## column that gives way; the goods column never does. The rest of the room is open map.
+##
+## A room narrower than the menu's floor with goods open holds ONE column at a time (`one_column`), and the menu
+## takes the whole of it.
 
 const KEY_MENU := "menu"
 
@@ -45,10 +48,15 @@ static func menu_min_width(goods_open: bool) -> float:
 static func menu_wanted_width(goods_open: bool) -> float:
 	return HudProductionVocab.PLACE_ROW_WIDTH + chrome_width() + goods_span(goods_open)
 
+## Whether `room` is too narrow for the goods column and the bench side by side.
+static func one_column(room: Rect2) -> bool:
+	return room.size.x - 2.0 * HudProductionVocab.EDGE_MARGIN < menu_min_width(true)
+
 ## `{menu}` in the room's own coordinate space; `Rect2()` for a room too small to hold anything.
 static func compute(room: Rect2, goods_open: bool) -> Dictionary:
 	var inner := room.grow(-HudProductionVocab.EDGE_MARGIN)
 	if inner.size.x <= 0.0 or inner.size.y <= 0.0:
 		return {KEY_MENU: Rect2()}
-	var width := minf(maxf(menu_wanted_width(goods_open), menu_min_width(goods_open)), inner.size.x)
+	var width := inner.size.x if one_column(room) \
+		else minf(maxf(menu_wanted_width(goods_open), menu_min_width(goods_open)), inner.size.x)
 	return {KEY_MENU: Rect2(inner.position, Vector2(width, inner.size.y))}

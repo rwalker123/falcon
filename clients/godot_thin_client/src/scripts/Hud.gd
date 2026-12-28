@@ -978,17 +978,11 @@ func _ready() -> void:
     # `RefCounted` cannot `add_child` — the `TurnOrbController` pattern). Its two command signals relay
     # onto HudLayer's, like every other controller's; the two controllers are mediated here and never
     # hold each other.
-    # `floating_room` rides along as the panel's room: it is `LayoutRoot`'s rect — which the
-    # reserved-edge registry insets by every docked panel's strip — pulled further off anything that
-    # merely OVERLAYS an edge (`set_overlay_inset`, the event bar). So the card is bounded both by
-    # what the map and the HUD are drawn in and by what is drawn OVER them, neither of which the raw
-    # viewport describes.
+    # The menu's room is the stage's region (`StageController.region()`); `floating_room` is only where its node is
+    # first parented, before the stage takes it.
     _production = ProductionController.new()
     _production.setup(self, floating_room, _band_labor, _stage,
         func() -> Dictionary: return _selection.unit(), _herd_label_for_id)
-    # The group follows the stage's room whenever either rect behind it resizes (a dock moving, a window resize).
-    floating_room.resized.connect(_production.refit)
-    center_room.resized.connect(_production.refit)
     _production.close_requested.connect(func() -> void: production_close_requested.emit())
     _production.open_requested.connect(func() -> void: production_open_requested.emit())
     _production.focus_changed.connect(
@@ -1757,18 +1751,22 @@ func update_crafting_catalogues(materials: Variant, characteristic_bands: Varian
     # what the faction knows. Idempotent within a turn.
     _refresh_knowledge_readouts()
 
+## The sim's `stock_warning` levers (turns of run-out), read by the Production overlay.
+func update_stock_warning(warning: Variant) -> void:
+    _production.set_stock_warning(warning)
+
 ## The overlay channel the map now shows (`Main` relays `MapView.overlay_legend_changed`): the Production
 ## panels are open exactly while it is a channel that brings them.
 func note_overlay_channel(key: String) -> void:
     _production.note_channel(key)
 
-## Is the Production overlay's group open? `Main.escape_claimant` asks BY NAME (a `has_method` probe).
+## The player picked `key` in the overlay picker (`Main.wire_overlay_pick`).
+func note_overlay_channel_picked(key: String) -> void:
+    _production.on_channel_picked(key)
+
+## Is the Production overlay on (its tab held, in front or not)?
 func is_production_open() -> bool:
     return _production != null and _production.is_open()
-
-## Esc / the strip's ✕: ask for the overlay to be cleared.
-func close_production() -> void:
-    _production.request_close()
 
 ## The Production controller, for the harnesses' assertions.
 func production() -> ProductionController:
@@ -1786,6 +1784,12 @@ func update_occupations(list: Variant) -> void:
     _bandpanel.set_occupations(list)
     _battles.update_occupations(list)
     _attention.set_occupations(list)
+
+## The run's music follows its people. `Main` calls this once a frame's every section has landed: whose battle
+## it is needs `battles`, `army` and `populations` together.
+func refresh_music() -> void:
+    var bands := _band_labor.player_bands()
+    MusicPlayer.update_run(bands, bands.any(DetailFormat.band_has_starving_alert), _battles.viewer_fights_this_turn())
 
 ## The camp-under-attack story, for the harnesses' assertions.
 func camp_story() -> CampStoryController:
@@ -2521,8 +2525,6 @@ func _refit_floating_cards() -> void:
     # The outfitting card's collapsed reopen pill is not on the stage; it re-places itself against the stage's region.
     if _loadout != null:
         _loadout.refit_room()
-    if _production != null:
-        _production.refit()
 
 ## Write the two rects every other surface measures itself against: `LayoutRoot`, which the docked
 ## reservations inset and the HUD lays out inside, and `FloatingRoom`, which is that rect pulled
@@ -3503,6 +3505,7 @@ func _setup_tooltip() -> void:
 func _process(delta: float) -> void:
     _suppress_tooltip_over_ui()
     _narrator.process(delta)
+    MusicPlayer.set_narrator_speaking(_narrator.is_reading())
 
 ## Hide the hex card whenever the pointer is over an interactive HUD control (panel, button, minimap,
 ## inspector). The map cannot detect this itself: those controls are MOUSE_FILTER_STOP and consume the

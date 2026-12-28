@@ -14,8 +14,8 @@ const LABEL_STEP := 0.25
 const LABEL_STEPS := 12
 ## A label moved further than this from its hex's centre would read as the next hex's.
 const LABEL_REACH := 0.85
-## Half the room a source's badge takes, in its own font sizes.
-const BADGE_ROOM := Vector2(2.0, 1.0)
+## Half the room a source's badge takes, round ends included, in its own font sizes.
+const BADGE_ROOM := Vector2(3.0, 1.0)
 ## Names of background trees and pebbles wait until a hex is this big.
 const MINOR_NAMES_FROM := 120.0
 const FOREIGN_INSET := 0.95
@@ -65,7 +65,7 @@ func draw_labels(marks: Array, taken: Array[Rect2], radius: float, origin: Vecto
 		elif not bool(mark["minor"]) or radius >= MINOR_NAMES_FROM:
 			idle.append(label)
 		if bool(work["badged"]):
-			var room := BADGE_ROOM * BandOverlayRenderer.badge_font_size(radius)
+			var room := BADGE_ROOM * MapView.MARKER_BADGE_FONT_SIZE
 			placed.append(Rect2(at - room, room * 2.0))
 	# Worked land first, so a name with no count never takes the spot of one that has it, and the
 	# hexes with the most counts before the rest.

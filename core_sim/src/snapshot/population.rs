@@ -3524,6 +3524,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                     army_hands: &army,
                     needed: &needed,
                     for_others: &for_others,
+                    bench_lent: &bench_lent_orders,
                 },
                 &figure_cfgs,
             )

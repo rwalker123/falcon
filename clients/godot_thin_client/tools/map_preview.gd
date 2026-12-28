@@ -9955,8 +9955,8 @@ func _production_marks_states() -> void:
 	var legend: Dictionary = _map.current_overlay_legend()
 	_assert_map("production channel — active with no raster behind it, the terrain art still showing",
 		_map.active_overlay_key == OverlayChannels.PRODUCTION_KEY and _map.terrain_art_showing())
-	_assert_map("production channel — its legend states the three order states (%d rows)"
-		% (legend.get("rows", []) as Array).size(), (legend.get("rows", []) as Array).size() == 3)
+	_assert_map("production channel — its legend states the four order states (%d rows)"
+		% (legend.get("rows", []) as Array).size(), (legend.get("rows", []) as Array).size() == 4)
 	var camps: Array = _map.production_camps()
 	_assert_map("production channel — one outline per own camp hex (%d camps for 29 bands on 28 hexes)" % camps.size(),
 		camps.size() == 28)

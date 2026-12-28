@@ -4,13 +4,13 @@ use std::fs::File;
 use std::path::Path;
 use std::sync::OnceLock;
 
+use narrator_lexicon::Lexicon;
 use ndarray::Array3;
 use ndarray_npy::NpzReader;
 use ort::environment::Environment;
 use ort::session::Session;
 use ort::value::Tensor;
 
-use super::espeak::Espeak;
 use super::tokenizer::{pause_after, split_phonemes, Vocab, MAX_PHONEME_LENGTH};
 
 pub const SAMPLE_RATE: u32 = 24_000;
@@ -32,7 +32,44 @@ pub struct Kokoro {
     session: Session,
     voices: NpzReader<File>,
     vocab: Vocab,
-    espeak: Espeak,
+    lexicon: Lexicon,
+}
+
+/// Why a line produced no audio.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SynthError {
+    /// The lexicon has no pronunciation for part of the line, so it is never spoken.
+    Unpronounceable(String),
+    /// Anything else: the voice, the speed or the model.
+    Failed(String),
+}
+
+impl std::fmt::Display for SynthError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Unpronounceable(message) | Self::Failed(message) => f.write_str(message),
+        }
+    }
+}
+
+impl From<String> for SynthError {
+    fn from(message: String) -> Self {
+        Self::Failed(message)
+    }
+}
+
+/// Text → phonemes the model knows (the fixture-parity step). Text outside the lexicon is an
+/// error: a pronunciation is never guessed.
+pub fn phonemize(
+    lexicon: &Lexicon,
+    vocab: &Vocab,
+    text: &str,
+    lang: &str,
+) -> Result<String, SynthError> {
+    let raw = lexicon
+        .phonemize(text.trim(), lang)
+        .map_err(SynthError::Unpronounceable)?;
+    Ok(vocab.filter_known(&raw))
 }
 
 /// Language code the voice prefix selects: `a*` American, `b*` British.
@@ -45,13 +82,7 @@ pub fn lang_for_voice(voice: &str) -> &'static str {
 }
 
 impl Kokoro {
-    pub fn load(
-        model: &Path,
-        voices: &Path,
-        espeak_lib: &Path,
-        espeak_data: &Path,
-    ) -> Result<Self, String> {
-        let espeak = Espeak::load(espeak_lib, espeak_data)?;
+    pub fn load(model: &Path, voices: &Path) -> Result<Self, String> {
         let env = environment()?;
         let session = Session::builder(env)
             .and_then(|mut b| b.commit_from_file(model))
@@ -62,30 +93,29 @@ impl Kokoro {
             session,
             voices,
             vocab: Vocab::embedded(),
-            espeak,
+            lexicon: Lexicon::embedded(),
         })
     }
 
-    /// Text → phonemes the model knows (the fixture-parity step).
-    pub fn phonemize(&self, text: &str, lang: &str) -> Result<String, String> {
-        let raw = self.espeak.phonemize(text.trim(), lang)?;
-        Ok(self.vocab.filter_known(&raw))
-    }
-
     /// One line → 16-bit little-endian mono PCM at [`SAMPLE_RATE`].
-    pub fn synthesize(&mut self, text: &str, voice: &str, speed: f32) -> Result<Vec<u8>, String> {
+    pub fn synthesize(
+        &mut self,
+        text: &str,
+        voice: &str,
+        speed: f32,
+    ) -> Result<Vec<u8>, SynthError> {
         if !SPEED_RANGE.contains(&speed) {
-            return Err(format!("speed {speed} is outside 0.5..2.0"));
+            return Err(format!("speed {speed} is outside 0.5..2.0").into());
         }
         let style_bank: Array3<f32> = self
             .voices
             .by_name(voice)
             .map_err(|e| format!("voice '{voice}' not found: {e}"))?;
-        let phonemes = self.phonemize(text, lang_for_voice(voice))?;
+        let phonemes = phonemize(&self.lexicon, &self.vocab, text, lang_for_voice(voice))?;
         let phonemes = phonemes.split_whitespace().collect::<Vec<_>>().join(" ");
         let batches = split_phonemes(&phonemes, MAX_PHONEME_LENGTH);
         if batches.is_empty() {
-            return Err(format!("nothing to synthesize in {text:?}"));
+            return Err(format!("nothing to synthesize in {text:?}").into());
         }
         let mut audio: Vec<f32> = Vec::new();
         let last = batches.len() - 1;
@@ -114,7 +144,7 @@ impl Kokoro {
             }
         }
         if audio.is_empty() {
-            return Err("the model produced no audio".to_string());
+            return Err("the model produced no audio".to_string().into());
         }
         Ok(to_pcm16(&audio))
     }

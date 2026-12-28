@@ -23,6 +23,9 @@ class_name BattlePanel
 ##
 ## **THE REPLAY KEEPS ITS PLACE ACROSS RE-RENDERS** (`_anim_key`): a re-render of the same battle state (a new army list, an
 ## order press) resumes where the replay was and never replays; only a payload that says `replay` for a NEW key starts one.
+## **A NARROW ROOM RE-FORMS THE FIELD BOX** (`HudCampStoryVocab.FIELD_NARROW_BELOW_ROOM`, chosen by the room's width and
+## never by content): name over mix, "of N", the words wrapping into two reserved lines, tighter metrics and shorter group
+## rows. The replay's clock, play state and verdict carry across the change.
 ## **THE SPEED IS THE PLAYER'S AND IS KEPT** (`ClientSettings.battle_replay_speed`): Max has no limit, one ROUND per frame.
 
 signal order_requested(group: String, order: String)
@@ -97,6 +100,8 @@ var _t := 0.0
 var _total := 0.0
 var _playing := false
 var _verdict_alpha := 0.0
+## Whether the body on screen was built in the narrow form.
+var _narrow := false
 var _field_box: Control = null
 var _sides: Dictionary = {}
 var _round_number: Label = null
@@ -174,8 +179,30 @@ func latest_turn_start() -> float:
 func is_multi_turn() -> bool:
 	return not _frames.is_empty() and int((_frames[_frames.size() - 1] as Dictionary)["turn"]) > 1
 
+func is_narrow() -> bool:
+	return _narrow
+
+func _room_is_narrow() -> bool:
+	return _bounds_rect().size.x < HudCampStoryVocab.FIELD_NARROW_BELOW_ROOM
+
+## A room that crossed the narrow threshold rebuilds the body first, keeping the replay where it was.
+func refit() -> void:
+	if not _payload.is_empty() and _room_is_narrow() != _narrow:
+		var at := _t
+		var playing := _playing
+		var alpha := _verdict_alpha
+		render(_payload)
+		_t = at
+		_playing = playing
+		_verdict_alpha = alpha
+		_overlay.modulate.a = alpha
+		_apply_time()
+		set_process(_playing or not is_equal_approx(alpha, 1.0 if is_replay_done() else 0.0))
+	super.refit()
+
 func render(payload: Dictionary) -> void:
 	_payload = payload
+	_narrow = _room_is_narrow()
 	var battle: Dictionary = payload.get(PAYLOAD_BATTLE, {})
 	_camp_mine = bool(payload.get(PAYLOAD_CAMP_MINE, true))
 	_my_units = payload.get(PAYLOAD_MY_UNITS, {})
@@ -192,6 +219,7 @@ func render(payload: Dictionary) -> void:
 	_people_attacker = String(payload.get(PAYLOAD_PEOPLE_ATTACKER, ""))
 	set_title(HudCampStoryVocab.ONLOOKER_TITLE_FORMAT % [_people_camp, _people_attacker] if _onlooker \
 		else _title_for(battle, String(payload.get(PAYLOAD_CAMP_NAME, ""))))
+	_fit_title()
 	_set_title_tags(battle)
 	var groups: Array = battle.get(HudBattleVocab.BATTLE_GROUPS_KEY, [])
 	var outcome := String(battle.get(HudBattleVocab.BATTLE_OUTCOME_KEY, HudBattleVocab.OUTCOME_ONGOING))
@@ -332,7 +360,8 @@ func _apply_side(side: String, tally: Dictionary, start: int, broke: bool, done:
 	var hurt := int(tally["wounded"])
 	var flash := int(tally["flash"])
 	(nodes["stand"] as Label).text = str(standing)
-	(nodes["of"] as Label).text = HudCampStoryVocab.FIELD_STAND_FORMAT % start
+	(nodes["of"] as Label).text = (HudCampStoryVocab.FIELD_NARROW_STAND_FORMAT if _narrow \
+		else HudCampStoryVocab.FIELD_STAND_FORMAT) % start
 	var flash_label: Label = nodes["flash"]
 	var flashing := flash > 0 and not done
 	flash_label.text = HudCampStoryVocab.FIELD_FLASH_FORMAT % flash if flashing else ""
@@ -360,7 +389,8 @@ func _build_field(battle: Dictionary) -> Control:
 	_sides.clear()
 	var box := PanelContainer.new()
 	box.name = "FieldBox"
-	box.custom_minimum_size = Vector2(0.0, HudCampStoryVocab.FIELD_HEIGHT)
+	box.custom_minimum_size = Vector2(0.0,
+		HudCampStoryVocab.FIELD_NARROW_HEIGHT if _narrow else HudCampStoryVocab.FIELD_HEIGHT)
 	box.mouse_filter = Control.MOUSE_FILTER_STOP
 	var chrome := StyleBoxFlat.new()
 	chrome.bg_color = HudStyle.GROUND
@@ -374,11 +404,13 @@ func _build_field(battle: Dictionary) -> Control:
 	var pad := MarginContainer.new()
 	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for margin in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
-		pad.add_theme_constant_override(margin, HudCampStoryVocab.FIELD_PADDING)
+		pad.add_theme_constant_override(margin,
+			HudCampStoryVocab.FIELD_NARROW_PADDING if _narrow else HudCampStoryVocab.FIELD_PADDING)
 	box.add_child(pad)
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", HudCampStoryVocab.FIELD_GAP)
+	row.add_theme_constant_override("separation",
+		HudCampStoryVocab.FIELD_NARROW_GAP if _narrow else HudCampStoryVocab.FIELD_GAP)
 	pad.add_child(row)
 	row.add_child(_build_side(SIDE_YOU, _side_name(battle, true),
 		HudCampStoryVocab.side_mix(battle, _camp_mine, _my_units, true)))
@@ -439,15 +471,26 @@ func _build_side(side: String, side_name: String, mix: String) -> Control:
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation", HudCampStoryVocab.FIELD_SIDE_SEPARATION)
 	var ink := HudStyle.VOICE_INK if yours else HudStyle.DANGER
-	var head := HBoxContainer.new()
+	# Narrow, the mix goes under the name, each with the side's whole width.
+	var head := BoxContainer.new()
+	head.vertical = _narrow
 	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if _narrow:
+		head.add_theme_constant_override("separation", 0)
 	var name_label := _label(side_name, HudCampStoryVocab.FIELD_NAME_FONT_SIZE, ink, "SideName")
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if yours else HORIZONTAL_ALIGNMENT_RIGHT
 	var mix_label := _label(mix, HudCampStoryVocab.FIELD_MIX_FONT_SIZE, HudStyle.INK_FAINT, "SideMix")
-	if yours:
+	if _narrow:
+		mix_label.clip_text = true
+		mix_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		mix_label.horizontal_alignment = name_label.horizontal_alignment
+		# A tooltip needs the pointer; PASS still hands the field its skip click.
+		mix_label.mouse_filter = Control.MOUSE_FILTER_PASS
+		mix_label.tooltip_text = mix
+	if yours or _narrow:
 		head.add_child(name_label)
 		head.add_child(mix_label)
 	else:
@@ -463,7 +506,8 @@ func _build_side(side: String, side_name: String, mix: String) -> Control:
 	of_label.size_flags_vertical = Control.SIZE_SHRINK_END
 	var flash := _label("", HudCampStoryVocab.FIELD_FLASH_FONT_SIZE, HudStyle.DANGER, "Flash")
 	flash.size_flags_vertical = Control.SIZE_SHRINK_END
-	flash.custom_minimum_size = Vector2(HudCampStoryVocab.FIELD_FLASH_WIDTH, 0.0)
+	flash.custom_minimum_size = Vector2(
+		HudCampStoryVocab.FIELD_NARROW_FLASH_WIDTH if _narrow else HudCampStoryVocab.FIELD_FLASH_WIDTH, 0.0)
 	flash.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if yours else HORIZONTAL_ALIGNMENT_RIGHT
 	flash.modulate.a = 0.0
 	for node in ([stand, of_label, flash] if yours else [flash, of_label, stand]):
@@ -479,25 +523,42 @@ func _build_side(side: String, side_name: String, mix: String) -> Control:
 	bar.custom_minimum_size = Vector2(0.0, HudCampStoryVocab.FIELD_BAR_HEIGHT)
 	bar.mouse_filter = Control.MOUSE_FILTER_PASS
 	column.add_child(bar)
-	var words := HBoxContainer.new()
-	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	words.alignment = BoxContainer.ALIGNMENT_BEGIN if yours else BoxContainer.ALIGNMENT_END
-	words.add_theme_constant_override("separation", HudCampStoryVocab.FIELD_COUNT_SEPARATION)
+	var words := _build_words_row(yours)
 	var dead := _label("", HudCampStoryVocab.FIELD_COUNT_FONT_SIZE, HudStyle.INK, "Dead")
 	var hurt := _label("", HudCampStoryVocab.FIELD_COUNT_FONT_SIZE, HudStyle.WARN, "Wounded")
 	var broke := _label("", HudCampStoryVocab.FIELD_COUNT_FONT_SIZE, HudStyle.DANGER, "Broke")
-	for node in ([dead, hurt, broke] if yours else [broke, dead, hurt]):
+	# Wrapping, "line broke" comes last on both sides, so it is the one that takes the second line.
+	for node in ([dead, hurt, broke] if yours or _narrow else [broke, dead, hurt]):
 		words.add_child(node)
 	column.add_child(words)
 	_sides[side] = {"stand": stand, "of": of_label, "flash": flash, "bar": bar, "dead": dead, "hurt": hurt, "broke": broke}
 	return column
+
+## The row of dead / wounded / "line broke", aligned to its side: one line, or wrapping into the reserved two.
+func _build_words_row(yours: bool) -> Container:
+	if _narrow:
+		var flow := HFlowContainer.new()
+		flow.name = "Words"
+		flow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		flow.alignment = FlowContainer.ALIGNMENT_BEGIN if yours else FlowContainer.ALIGNMENT_END
+		flow.add_theme_constant_override("h_separation", HudCampStoryVocab.FIELD_NARROW_COUNT_SEPARATION)
+		flow.add_theme_constant_override("v_separation", 0)
+		flow.custom_minimum_size = Vector2(0.0, HudCampStoryVocab.FIELD_NARROW_WORDS_HEIGHT)
+		return flow
+	var row := HBoxContainer.new()
+	row.name = "Words"
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.alignment = BoxContainer.ALIGNMENT_BEGIN if yours else BoxContainer.ALIGNMENT_END
+	row.add_theme_constant_override("separation", HudCampStoryVocab.FIELD_COUNT_SEPARATION)
+	return row
 
 ## ROUND, a big number and "of N", between the two sides.
 func _build_middle() -> Control:
 	var column := VBoxContainer.new()
 	column.name = "Round"
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.custom_minimum_size = Vector2(HudCampStoryVocab.FIELD_MID_WIDTH, 0.0)
+	column.custom_minimum_size = Vector2(
+		HudCampStoryVocab.FIELD_NARROW_MID_WIDTH if _narrow else HudCampStoryVocab.FIELD_MID_WIDTH, 0.0)
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	var caption := _label(HudCampStoryVocab.FIELD_ROUND_CAPTION, HudCampStoryVocab.FIELD_ROUND_CAPTION_FONT_SIZE,
 		HudStyle.INK_FAINT, "RoundCaption")
@@ -535,7 +596,7 @@ func _build_verdict_overlay(battle: Dictionary) -> Control:
 	var word := _label(String(verdict["head"]), HudCampStoryVocab.FIELD_VERDICT_FONT_SIZE, verdict["color"] as Color,
 		"OngoingLine" if live else "OutcomeLine")
 	var why := _label(String(verdict["why"]), HudCampStoryVocab.FIELD_VERDICT_SUB_FONT_SIZE, HudStyle.INK_DIM, "VerdictWhy")
-	var cost := _label(HudCampStoryVocab.FIELD_VERDICT_COST_SEPARATOR.join([
+	var cost := _label(("\n" if _narrow else HudCampStoryVocab.FIELD_VERDICT_COST_SEPARATOR).join([
 		HudCampStoryVocab.cost_line(_side_format(true), int(tally[HudCampStoryVocab.LOSS_YOURS_DEAD]),
 			int(tally[HudCampStoryVocab.LOSS_YOURS_WOUNDED])),
 		HudCampStoryVocab.cost_line(_side_format(false), int(tally[HudCampStoryVocab.LOSS_THEIRS_DEAD]),
@@ -543,8 +604,11 @@ func _build_verdict_overlay(battle: Dictionary) -> Control:
 		HudCampStoryVocab.FIELD_VERDICT_SUB_FONT_SIZE, HudStyle.INK, "VerdictCost")
 	for label in [word, why, cost]:
 		(label as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		(label as Label).clip_text = true
-		(label as Label).text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		if _narrow:
+			(label as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		else:
+			(label as Label).clip_text = true
+			(label as Label).text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		column.add_child(label)
 	overlay.modulate.a = 0.0
 	return overlay
@@ -574,6 +638,8 @@ func _build_victory_block(occupation: Dictionary, turn: int) -> Control:
 	var default_line := _label(HudCampStoryVocab.VICTORY_DEFAULT_FORMAT % HudCampStoryVocab.decides_text(
 		int(occupation.get(HudCampStoryVocab.OCCUPATION_DECIDE_BY_KEY, turn)), turn),
 		HudCampStoryVocab.FIELD_VERDICT_SUB_FONT_SIZE, HudStyle.INK_FAINT, HudCampStoryVocab.VICTORY_DEFAULT_NAME)
+	if _narrow:
+		default_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	block.add_child(default_line)
 	return block
 
@@ -679,6 +745,15 @@ func _build_morale_slot(morale: Dictionary) -> Control:
 	_morale_label.custom_minimum_size = Vector2(0.0, HudCampStoryVocab.MORALE_HEIGHT)
 	_morale_label.modulate.a = 0.0
 	return _morale_label
+
+## Narrow, a long title (two peoples' names) trims to the header rather than widening the card; its tooltip has it whole.
+func _fit_title() -> void:
+	_title_label.clip_text = _narrow
+	_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if _narrow else TextServer.OVERRUN_NO_TRIMMING
+	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _narrow else Control.SIZE_FILL
+	_title_label.size_flags_stretch_ratio = HudCampStoryVocab.FIELD_NARROW_TITLE_STRETCH if _narrow else 1.0
+	_title_label.mouse_filter = Control.MOUSE_FILTER_PASS if _narrow else Control.MOUSE_FILTER_IGNORE
+	_title_label.tooltip_text = _title_label.text if _narrow else ""
 
 ## The surprise tags ride the title row (the header line they used to sit on is gone).
 func _set_title_tags(battle: Dictionary) -> void:
@@ -872,7 +947,7 @@ func _build_row(group: Dictionary, live: bool) -> Control:
 	who.text = _group_label(group)
 	who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	HudWidgets.set_label_tooltip(who, who.text)
-	who.custom_minimum_size = Vector2(HudBattleVocab.BATTLE_ROW_LABEL_WIDTH, 0.0)
+	who.custom_minimum_size = Vector2(_row_label_width(), 0.0)
 	who.add_theme_font_size_override("font_size", HudBattleVocab.CARD_ROW_FONT_SIZE)
 	who.add_theme_color_override("font_color", HudStyle.INK)
 	row.add_child(who)
@@ -900,6 +975,9 @@ func _build_row(group: Dictionary, live: bool) -> Control:
 			HudBattleVocab.ORDER_HOLD)), not (broken or down)))
 	return row
 
+func _row_label_width() -> float:
+	return HudBattleVocab.BATTLE_ROW_LABEL_NARROW_WIDTH if _narrow else HudBattleVocab.BATTLE_ROW_LABEL_WIDTH
+
 ## The orders a group of the viewer's can be given: a unit has all three, like the army.
 func _orders_for(group: Dictionary) -> Array:
 	var kind := String(group.get(HudBattleVocab.GROUP_KIND_KEY, ""))
@@ -917,7 +995,7 @@ func _build_detail_row(group: Dictionary, live: bool) -> Control:
 	var tier := String(group.get(HudBattleVocab.GROUP_SKILL_TIER_KEY, ""))
 	skill.text = HudCampStoryVocab.BATTLE_SKILL_FORMAT % String(HudBattleVocab.SKILL_LABELS.get(tier, "")) \
 		if tier != "" and String(group.get(HudBattleVocab.GROUP_KIND_KEY, "")) != HudBattleVocab.GROUP_PACK else ""
-	skill.custom_minimum_size = Vector2(HudBattleVocab.BATTLE_ROW_LABEL_WIDTH + HudBattleVocab.BATTLE_WHERE_WIDTH
+	skill.custom_minimum_size = Vector2(_row_label_width() + HudBattleVocab.BATTLE_WHERE_WIDTH
 		+ HudBattleVocab.BATTLE_ROW_SEPARATION, 0.0)
 	skill.add_theme_font_size_override("font_size", HudBattleVocab.CARD_SMALL_FONT_SIZE)
 	skill.add_theme_color_override("font_color", HudStyle.INK_DIM)
@@ -965,7 +1043,9 @@ func _build_bar(group: Dictionary, kind: String) -> Control:
 	var killed := float(group.get(HudBattleVocab.GROUP_KILLED_KEY, 0.0))
 	var bar := BattleBar.new()
 	bar.name = "Bar_" + kind
-	bar.custom_minimum_size = Vector2(HudBattleVocab.BATTLE_BAR_MIN_WIDTH, HudBattleVocab.BATTLE_BAR_HEIGHT)
+	bar.custom_minimum_size = Vector2(
+		HudBattleVocab.BATTLE_BAR_NARROW_MIN_WIDTH if _narrow else HudBattleVocab.BATTLE_BAR_MIN_WIDTH,
+		HudBattleVocab.BATTLE_BAR_HEIGHT)
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var fighting_ink := _fighting_ink(group)

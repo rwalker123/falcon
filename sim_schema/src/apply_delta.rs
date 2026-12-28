@@ -111,6 +111,7 @@ impl WorldSnapshot {
             equipment_config_json,
             materials,
             characteristic_bands,
+            stock_warning,
             recipes,
             craft_knowledge,
             ladder_rungs,
@@ -276,6 +277,7 @@ impl WorldSnapshot {
         replace_if_some(&mut self.equipment_config_json, equipment_config_json);
         replace_if_some(&mut self.materials, materials);
         replace_if_some(&mut self.characteristic_bands, characteristic_bands);
+        replace_if_some(&mut self.stock_warning, stock_warning);
         replace_if_some(&mut self.recipes, recipes);
         replace_if_some(&mut self.craft_knowledge, craft_knowledge);
         replace_if_some(&mut self.ladder_rungs, ladder_rungs);
@@ -613,6 +615,7 @@ mod tests {
         delta.equipment_config_json = Some(String::new());
         delta.materials = Some(Vec::new());
         delta.characteristic_bands = Some(Vec::new());
+        delta.stock_warning = Some(Default::default());
         delta.recipes = Some(Vec::new());
         delta.craft_knowledge = Some(Vec::new());
         delta.ladder_rungs = Some(Vec::new());

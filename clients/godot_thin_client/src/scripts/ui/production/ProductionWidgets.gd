@@ -18,6 +18,23 @@ static func cap(text: String) -> Label:
 	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return node
 
+## The heading of one section of a band's page (`Bench`, `Make next`): under the page's own title, over a cap.
+static func section_heading(text: String) -> Label:
+	var node := label(text, HudProductionVocab.BAND_SECTION_FONT_SIZE, HudStyle.INK)
+	node.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	node.mouse_filter = Control.MOUSE_FILTER_PASS
+	node.set_meta(HudProductionVocab.BAND_SECTION_META, text)
+	return node
+
+## The hairline between two sections of a band's page.
+static func section_rule() -> Control:
+	var rule := Panel.new()
+	rule.add_theme_stylebox_override("panel", HudStyle.hairline_stylebox())
+	rule.custom_minimum_size.y = HudProductionVocab.SECTION_RULE_HEIGHT
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rule.set_meta(HudProductionVocab.SECTION_RULE_META, true)
+	return rule
+
 ## A wrapped paragraph of dim words that never forces its parent wider.
 static func note(text: String, color: Color = HudStyle.INK_DIM) -> Label:
 	var node := label(text, HudProductionVocab.SMALL_FONT_SIZE, color)
@@ -60,24 +77,31 @@ static func chip(text: String, tint: Color) -> Control:
 	panel.add_child(words)
 	return panel
 
-## **A STATE'S DOT**, in the state's own colour, its word on the hover. A bench that is not in any order
-## state (idle, or not making this good) is a HOLLOW ring instead. Vertically centred on its row.
-static func state_dot(state: StringName) -> Control:
+## **A STATE'S DOT**, in the state's own colour, `tip` (else its word) on the hover. A queued order is a HOLLOW ring,
+## and so is a bench in no order state (idle, or not making this good), fainter. The pointer target is
+## `STATE_DOT_TARGET`; the dot drawn in its middle is `STATE_DOT_SIZE`.
+static func state_dot(state: StringName, tip: String = "") -> Control:
+	var target := CenterContainer.new()
+	target.custom_minimum_size = Vector2.ONE * HudProductionVocab.STATE_DOT_TARGET
+	target.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	target.tooltip_text = tip if tip != "" else ProductionStates.label_of(state)
+	target.mouse_filter = Control.MOUSE_FILTER_STOP
+	target.set_meta(HudProductionVocab.STATE_DOT_META, state)
 	var dot := Panel.new()
-	dot.custom_minimum_size = Vector2(HudProductionVocab.STATE_DOT_SIZE, HudProductionVocab.STATE_DOT_SIZE)
-	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	dot.custom_minimum_size = Vector2.ONE * HudProductionVocab.STATE_DOT_SIZE
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var box := StyleBoxFlat.new()
-	if ProductionStates.ORDER_STATES.has(state):
+	if state != ProductionStates.QUEUED and ProductionStates.ORDER_STATES.has(state):
 		box.bg_color = ProductionStates.color_of(state)
 	else:
 		box.bg_color = Color(0.0, 0.0, 0.0, 0.0)
-		box.border_color = HudStyle.INK_FAINT
-		box.set_border_width_all(HudProductionVocab.HOLLOW_DOT_BORDER)
+		box.border_color = ProductionStates.color_of(state)
+		box.set_border_width_all(HudProductionVocab.QUEUED_DOT_BORDER if state == ProductionStates.QUEUED
+			else HudProductionVocab.HOLLOW_DOT_BORDER)
 	box.set_corner_radius_all(int(HudProductionVocab.STATE_DOT_SIZE))
 	dot.add_theme_stylebox_override("panel", box)
-	dot.tooltip_text = ProductionStates.label_of(state)
-	dot.mouse_filter = Control.MOUSE_FILTER_STOP
-	return dot
+	target.add_child(dot)
+	return target
 
 ## **A GOOD'S ART** — the game's own mark for it where one exists, else `null` and the tile stays text. Nothing is generated
 ## or invented here. THE ONE good-id -> art lookup, shared by the bench, Stores, the Supply sheet and the orb:
@@ -163,12 +187,14 @@ const PRESS_ARMED_META := &"production_row_press_armed"
 ## **A GOOD'S TILE** — its art, its name, what the scope holds, and `+n` a turn when something makes it. The picked
 ## tile wears a signal border and a faint wash. A press anywhere on it calls `on_press`. An empty `name_text` leaves
 ## the name out (the goods rail names a tile by its hover); with no `icon` the name stands where the art would, at
-## `name_font_size`, held to the art's height so tiles with and without art are alike.
+## `name_font_size`, held to the art's height so tiles with and without art are alike. The goods rail passes its
+## own `art_box` (the art and its ring) in place of the art, its own `padding_v`, and `keep_rate_line`.
 static func tile(name_text: String, held_text: String, rate_text: String, picked: bool,
 		tooltip: String, on_press: Callable, held_color: Color = HudStyle.INK,
 		icon: Texture2D = null, sub_text: String = "", sub_color: Color = HudStyle.INK_FAINT,
 		icon_size: float = HudProductionVocab.TILE_ICON_SIZE,
-		name_font_size: int = HudProductionVocab.TILE_NAME_FONT_SIZE) -> Control:
+		name_font_size: int = HudProductionVocab.TILE_NAME_FONT_SIZE, art_box: Control = null,
+		padding_v: int = HudProductionVocab.TILE_PADDING_V, keep_rate_line: bool = false) -> Control:
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(0.0, HudProductionVocab.TILE_MIN_HEIGHT)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -184,14 +210,16 @@ static func tile(name_text: String, held_text: String, rate_text: String, picked
 	box.set_corner_radius_all(HudProductionVocab.TILE_CORNER_RADIUS)
 	box.content_margin_left = HudProductionVocab.TILE_PADDING_H
 	box.content_margin_right = HudProductionVocab.TILE_PADDING_H
-	box.content_margin_top = HudProductionVocab.TILE_PADDING_V
-	box.content_margin_bottom = HudProductionVocab.TILE_PADDING_V
+	box.content_margin_top = padding_v
+	box.content_margin_bottom = padding_v
 	panel.add_theme_stylebox_override("panel", box)
 	var column := VBoxContainer.new()
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	column.add_theme_constant_override("separation", 1)
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(column)
+	if art_box != null:
+		column.add_child(art_box)
 	if icon != null:
 		var art := TextureRect.new()
 		art.texture = icon
@@ -221,7 +249,8 @@ static func tile(name_text: String, held_text: String, rate_text: String, picked
 		sub_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		sub_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		column.add_child(sub_label)
-	if rate_text != "":
+	# With `keep_rate_line` an empty rate still takes its line, so the art stands at one height on every tile.
+	if rate_text != "" or keep_rate_line:
 		var rate_label := label(rate_text, HudProductionVocab.TILE_RATE_FONT_SIZE, HudStyle.HEALTHY)
 		rate_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		rate_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -235,10 +264,38 @@ static func tile(name_text: String, held_text: String, rate_text: String, picked
 			on_press.call_deferred())
 	return panel
 
-## **ONE TAB**, the shared `PanelTabs` one, word only. Goods on hand and the What to make page both build their tab rows
-## from it.
-static func tab(id: String, words: String, active: bool, on_press: Callable) -> Control:
-	var cell := PanelTabs.tab("Tab_%s" % id, words, null, active, on_press)
+## A small count pinned to the top right corner of a tile, over its content.
+static func corner_badge(text: String, tone: StringName) -> Control:
+	var layer := Control.new()
+	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var badge := PanelContainer.new()
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.custom_minimum_size = Vector2(HudProductionVocab.BADGE_SIZE, HudProductionVocab.BADGE_SIZE)
+	badge.set_meta(HudProductionVocab.BADGE_META, text)
+	var box := StyleBoxFlat.new()
+	# A quiet count is light on dark with the tone round it; an urgent one is the tone filled, dark on it.
+	var quiet := tone == HudProductionVocab.TONE_QUIET
+	box.bg_color = HudStyle.GROUND if quiet else HudProductionVocab.tone_color(tone)
+	if quiet:
+		box.border_color = HudProductionVocab.tone_color(tone)
+		box.set_border_width_all(HudProductionVocab.BADGE_EDGE_WIDTH)
+	box.set_corner_radius_all(int(HudProductionVocab.BADGE_SIZE))
+	box.content_margin_left = HudProductionVocab.BADGE_PAD_H
+	box.content_margin_right = HudProductionVocab.BADGE_PAD_H
+	badge.add_theme_stylebox_override("panel", box)
+	var figure := label(text, HudProductionVocab.BADGE_FONT_SIZE, HudStyle.INK if quiet else HudStyle.GROUND)
+	figure.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	figure.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	badge.add_child(figure)
+	layer.add_child(badge)
+	badge.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	return layer
+
+## **ONE TAB**, the shared `PanelTabs` one, with the icon `mark` names. Goods on hand, the good page and the What to make
+## page all build their tab rows from it.
+static func tab(id: String, words: String, mark: String, active: bool, on_press: Callable) -> Control:
+	var cell := PanelTabs.tab("Tab_%s" % id, words, HudSprites.for_mark_optional(mark), active, on_press)
 	cell.set_meta(HudProductionVocab.TAB_META, id)
 	return cell
 

@@ -11,16 +11,16 @@ paths:
 # The Production overlay — the panels the Production map channel brings
 
 `docs/plan_crafting_and_materials.md` §7 and issue #993. Production is a **map overlay channel**: while the
-map's overlay channel is Production, ONE menu (`ProductionMenu`) stands in the HUD's floating room — the bar, a
+map's overlay channel is Production, ONE menu (`ProductionMenu`) is a tab on the panel stage — the bar, a
 Goods on hand column and a bench column — and the map carries the bench outlines. It replaced the free-floating
-Materials & Crafting panel, whose class, controller, stage surface and tests no longer exist.
+Materials & Crafting panel, whose class, controller and tests no longer exist.
 
 ## ONE SWITCH, AND LAUNCHERS THAT ASK FOR IT
 
 The overlay is open exactly while `OverlayChannels.brings_panels(active_channel)`. `Hud.note_overlay_channel`
 reaches `ProductionController.note_channel`; nothing else opens or closes it.
 
-- **Close is a request.** The bar's ✕, Esc and a repeated launcher emit `production_close_requested`;
+- **Close is a request.** The bar's ✕, the stage's Close and a repeated launcher emit `production_close_requested`;
   `Main._on_production_close_requested` clears the channel and the channel's change closes the panels.
 - **Open is a request too.** The band header's ⚒ and the tribe page's ⚒ call `ProductionController.launch(band)`;
   an order's kit clause calls it with `toggles = false`. When the overlay is off, `launch` stores the scope
@@ -30,9 +30,23 @@ reaches `ProductionController.note_channel`; nothing else opens or closes it.
   launcher on the scope already showing asks for the close — the ⚒ has always toggled. A link inside another
   surface (the kit clause) never closes what it was pressed beside.
 - A tribe launch is a band dict carrying `HudTribeVocab.OPEN_TRIBE_KEY`; the scope is then the tribe.
-- A stage surface hides the menu while it shows; the overlay stays the one switch and returns afterwards.
-- The menu sits in `HudLayer.floating_room` through `ProductionLayout` (pure rect arithmetic), so a docked
-  Band panel or the event bar's reservation shortens the room and the menu clears it.
+- **The menu is a stage WORK screen** (`HudStageVocab.ID_PRODUCTION`, `panel-framework.md` → "The panel stage"), and
+  **its tab is held exactly while the channel is on.** `note_channel` on is `show_work`, off is `withdraw`; the
+  stage's closer emits the close request. Another tab in front leaves the channel, its outlines and the scope alone.
+- **A launcher never works out of sight.** Pressed while the tab is behind another, it brings it forward; it closes
+  only a tab that is SHOWING on the same scope. The menu once hid itself whenever the stage held anything, so ⚒ with
+  Outfitting or Knowledge open turned the channel on with nothing to see and the next press turned it off.
+- **Picking Production in the ◐ menu brings a tab that is behind forward too**, through the picker's own
+  `channel_picked`. `note_channel` cannot do it: the picker re-asserts the channel on every snapshot, so the tab would
+  jump in front of whatever the player was reading.
+- **There is no Esc step of its own**: Esc is the stage's Back, which closes the tab when it is the leftmost.
+- The menu stands at the LEFT edge of the stage's region (`StageController.region()`, below the strip) through
+  `ProductionLayout` (pure rect arithmetic). It is not centred like the other surfaces: the bench outlines are read on
+  the open map beside it.
+- **A room narrower than `ProductionLayout.menu_min_width(true)` shows one column at a time.** The bench is the
+  default; the folded goods strip's caret puts the goods in its place, and the caret again or a picked good brings the
+  bench back. The remembered fold (`ProductionMenu.goods_open`) is the wide room's and is not touched. The bar is two lines
+  there: the title, scope and ✕, then the running-out stepper and the counts.
 
 ## THE SIM RESOLVES THE REFUSAL; THE OVERLAY RENDERS IT
 
@@ -43,9 +57,16 @@ the wire. `reason` + `severity` are the contract, not `available`: *"Not needed 
 line; *"Short 4.9 bone"* is a problem and is tinted by its published severity (`HudCraftingVocab.REASON_COLORS`).
 No surface composes a refusal sentence of its own, and nothing is dimmed for being a shrug.
 
-`ProductionStates` reads what an order is doing off the two fields the sim publishes (`blocked_reason` and its
-severity) and nothing else; a crewless workable order is the sim's neutral *"No spare hands this turn"*, never
-a danger.
+`ProductionStates` reads what an order is doing off the published `blocked_severity`, `rate_per_turn` and
+`short_to_finish`: danger is short of an input, neutral short of hands, else a rate above 0 is working and no rate is
+**queued**. **An order nobody is working shows the worst of what holds it back**: with `short_to_finish` rows it is
+short of an input even where the sim's severity is neutral or empty (stock for the next item, not for the run), and
+`ProductionOrderRow.reasons_of` puts the shortage first, in the danger ink. An order being worked stays working with
+the shortage as a quiet note. `block_of_order` is the severity and rate alone, what `bench_owed` asks. Queued is
+no reason published and nobody putting work in; its crafters lent to a hunt is one way. A crewless workable order is the sim's neutral *"No spare hands this turn"*, never a danger. Where one state stands for
+several orders (`worst_of`): input shortage, then hands, then working, then queued, then idle, so a band with one
+working and one queued order reads as working. The map outline and its legend carry all four order states, and the
+benches list's "M working" counts no queued order.
 
 ## THE QUEUE GATE IS `queueable`, NOT `available`
 
@@ -57,7 +78,7 @@ the one disable is an item with no queueable recipe.
 
 ## The one menu (`ProductionMenu`)
 
-One card at the room's left edge, tops at the room's top. The **bar** (Production, previous / picker / next, the
+One card at the region's left edge, tops at the region's top. The **bar** (Production, previous / picker / next, the
 totals, ✕) spans the full width; under it are TWO COLUMNS: **Goods on hand** on the left, a hairline, and the
 **bench** on the right. The rail, strip and detail panels it replaced are gone, with their widths and arrangements.
 
@@ -80,7 +101,7 @@ totals, ✕) spans the full width; under it are TWO COLUMNS: **Goods on hand** o
   the top of the body.
 - **Each column scrolls on its own** and gets the full height between the bar and the card's foot. The card is the
   taller column's natural height, at most the room (`ProductionMenu._fit`); goods' natural height is that of its
-  tallest tab, so switching tabs never resizes the card. `content_ceiling` is the bench body's budget. Drag and drop
+  tallest tab, so switching tabs never resizes the card. The good page's header and footer count as fixed height beside the scrolling bench body. Drag and drop
   and its edge scrolling run in the bench body's own scroll.
 - **Clicking a good** shows its page in the bench column beside the goods, with the picked tile marked.
 - **Scope marks** (`ProductionScope.mark_of_scope` / `mark_of_band` / `mark_control`, the one helper no surface
@@ -99,21 +120,23 @@ totals, ✕) spans the full width; under it are TWO COLUMNS: **Goods on hand** o
   never resets the scope.
 - **`ProductionModel`** is the one place a number is derived (all-static over the scope's bands and the
   `ProductionBook`), so rail, good view and place view cannot sum a thing two ways. Material lots for several
-  bands merge by reading signature (sorted `axis:band` clauses); one band lists each batch.
+  bands merge by reading signature (sorted `axis:band` clauses); one band lists each batch. A material has a
+  tile while the scope holds some, a recipe offers it, or a store row says something makes or uses it, so one
+  that has run out stays on the list.
 - **Rail** (`ProductionRail`): a row of tabs under the goods heading, one per group the scope has in the ledger's
   order (Gear, Bench tools, Materials), then only that group's tiles, four across. The tabs are the shared page
-  tabs, word only (`PanelTabs`, `hud-modules.md` -> "Page tabs"), and sit outside the scrolling tiles
+  tab (`ui/hud/PanelTabs.gd`: icon over word, the open one bordered on three sides and joined to the page below,
+  read off `PanelTabs.OPEN_META`), as are the good page's and the What to make page's; their icons are
+  `HudProductionVocab.GROUP_TAB_MARKS` and `GOOD_TAB_MARKS`. They sit outside the scrolling tiles
   (`ProductionMenu.mount_goods_tabs`). The active tab is remembered for the session by group id
   (`ProductionRail.active_group`); a group the scope lacks shows the first one without forgetting the choice. A
   CHANGE of the picked good to one in another group moves the tab to it; a snapshot re-render never moves it.
 - **A goods tile** is art (`GOODS_TILE_ICON_SIZE`), the count under it and the green `+n` line; no name. Its hover
-  is the name, then "N on hand", then "+n a turn" when something makes it. A good with no art prints its name small
+  is the name, then "N on hand", then "+n a turn" when something makes it, then the turns left while it is falling. A good with no art prints its name small
   where the art would be, so it is never blank. Every tile in a tab is `GOODS_TILE_WIDTH` x `GOODS_TILE_HEIGHT`.
   `ProductionWidgets.tile` is shared with the What to make page and the good page, which keep their names (an empty
   `name_text` leaves the name out). Materials with no art in the shipped data: grape, tea, tobacco.
-- **The bench section shows one of four views.** The **good view** (what the scope holds, what it makes each turn and
-  where, what it is made from, which places could make it; the role line and a bench tool's benefit come from
-  `ProductionRoles`, joined out of published fields — a join that finds nothing renders no line). The **place
+- **The bench section shows one of four views.** The **good view** (one good's page, below). The **place
   view** (one band's bench in ONE column: the queue with kit orders, then Make next; no Kits section). The
   **benches list** for a scope of several benches with no good picked: "N bands · M working" (bands with an order
   in the working state), then one `ProductionBenchCard` per band (busy first, then idle) in one column. In the
@@ -126,32 +149,42 @@ totals, ✕) spans the full width; under it are TWO COLUMNS: **Goods on hand** o
 - **Rows are tight**: fixed-width name/words columns, with only text-bearing header lines and idle words expanding
   (a label with no width wraps a character per line); the harness bounds the largest horizontal void in any bench
   row at `MAX_ROW_VOID`.
-- **The good view's "Who's making it"** lists only the bands with an order for the good: dot | band | "Making N" |
-  bar | rate, a blocked order's sim reason under its row. No busy or idle band appears, no row carries Make, and
-  the section is absent when nobody is making it. There is no "Made per turn" section: the good's total rate
-  stands beside Held ("+X a turn", `HELD_RATE_META`, nothing at zero).
-- **Make on the good view** (`ProductionGoodView`). One band in scope: the recipe picker stands under Held, always
-  open (`_make_single`). Several bands: ONE Make button directly under Held, for the whole scope. It is absent when
-  no band has an offer for the good; when offers exist but none can be queued the sim's reason takes its place.
-  Pressing it opens the band picker (`ProductionBandPicker`) in that spot.
-- **The band picker**: one tick row per band with an offer, checkbox + name + state in quiet ink ("Idle", "Busy
-  with Spears +1 more", "Making 5"; the words come from `ProductionBenchRows.doing_text`), ordered idle, making it,
-  busy, then the bands that cannot make it (disabled, the sim's reason verbatim in place of the state and as the
-  tooltip), scope order within a group. The whole row toggles. Where an item has several recipes the row's tooltip
-  names the one that band will use. It opens with the first idle band ticked, else the first that can make it;
-  "All idle" (two or more idle bands can) adds every idle band to the ticks. "All idle" sits on the heading line's
-  right side. After layout (`_fit_picker`, deferred) the list shows between `BAND_MIN_VISIBLE_ROWS` (3) and
-  `BAND_VISIBLE_ROWS` (8) rows, as many as leave the whole footer inside the panel's content ceiling
-  (`ProductionMenu.content_ceiling`, the bench body's budget); the rest scrolls inside the list. On open the panel scrolls once to the
-  footer (`_reveal_footer`), and `fit_requested` makes the menu refit. The footer is the shared count stepper
-  (`ProductionMakePicker.stepper`), "N each · M in all" ("N in all" at one tick), Cancel and Make (disabled with
-  nothing ticked). The count is items per band, as an order's `count` is.
-- **Picker state is view state** on `ProductionGoodView`: open flag, ticked entities, count and scroll position
-  survive the per-snapshot rebuild; a rebuild drops only bands that left the scope or can no longer queue the
-  good, and never re-ticks one the player unticked. A change of good or scope (the controller passes
-  `str(_scope)`), or leaving the good view, resets it. Make emits `make_requested` once per ticked band in scope
-  order, each with that band's `ProductionMakePicker.default_choice` evaluated at press time; a band that can no
-  longer queue is skipped; then the picker closes and the count resets.
+- **The good page** (`ProductionGoodView`) is three nodes: `header` (back link, the held line, the tabs), the view
+  itself (the open tab, which scrolls) and `footer` (Make). `ProductionMenu` mounts header and footer above and
+  below its bench scroll, so neither moves. The **held line** is on every tab: one total whatever the grades or lots
+  (the "Not made" chip for none) and `Lasts N turns` / `Out` in its tone.
+- **Tabs** (the rail's `ProductionWidgets.tab`): **Make**, **Stock**, and with several bands in scope **Who's making
+  it**. A good no recipe makes has **Stock** alone, the size it is beside Make. `ProductionGoodView.chosen_tab` (static, the
+  session's) is what the player last pressed; `""` or a tab this good lacks shows the first, keeping the choice. A
+  tab change or another good puts the scroll back to the top. The running-out stepper opens pages by the same rule.
+- **Make, one band:** the count and the recipe rows (`ProductionMakePicker.body`), or the sim's reason in their
+  place; the footer holds one full-width Make, its hover the recipe-is-fixed note where there are several recipes. A
+  recipe row's hover sets each cost against what the band holds (`cost_lines`).
+- **Make, several bands:** the band picker itself (`ProductionBandPicker`): the count, "N each · M in all", All
+  idle, and one tick row per band with an offer — checkbox, name, state in quiet ink ("Idle", "Busy with Spears +1
+  more", "Making 5", from `ProductionBenchRows.doing_text`) — ordered idle, making it, busy, then cannot (disabled,
+  the sim's reason in place of the state and as the hover). A row's hover names the recipe that band will use (where
+  there are several) and its costs against what the band holds. The first idle band starts ticked, else the first
+  that can. The footer Make is disabled with nothing ticked.
+- **Stock:** up to three titled sections, headed like the bench page's (`ProductionWidgets.section_heading`, a
+  `section_rule` between two). **Each turn** (below) always. **Quality**: a `GridContainer` with `Amount` and one
+  column per axis (the union over the lots, in published order, `–` where a lot lacks one), or `Count` and `Grade`
+  for an item; band words in ink, not chips; absent when no lot has a reading or no grade is known, since the held
+  line already gives the amount. Its heading's hover is `ProductionRoles.spent_first`: which lot of the recipe's
+  INPUT the bench takes first, so it names that input, not the good on the page. **Used for**: bench tools only
+  (`ProductionRoles.used_for`, the benefit sentence on its hover). No craft name or craft track otherwise.
+- **Who's making it:** dot | band | "Making N" | bar | rate for each band with an order for the good, a blocked
+  order's reason under its row; `NOBODY_MAKING` when none.
+- **View state** on `ProductionGoodView` (count, recipe, ticks) survives snapshots; a rebuild drops only ticks of
+  bands that left or can no longer queue. A change of good or scope, or leaving the page, resets it.
+- **After Make.** One band in scope: the controller opens that band's bench (`_on_place_opened`, whose back link
+  returns to the good). Several: one `make_requested` per ticked band with that band's `default_choice`, and the page
+  shows Who's making it without that counting as the chosen tab.
+- **The added row is lit** after a Make from the good page, What to make or a Make next picker. The controller notes
+  the published bench before the command goes (`_expect_row`), and lights a row only when a later bench shows a new
+  or grown order of that recipe, or a new kit order (`ProductionPlaceView.added_key`); it gives up after
+  `MADE_ROW_WAIT_MSEC`, so a refused command lights nothing. The wash (`light`) holds `MADE_ROW_LIT_MSEC`, fading at
+  the end, and `ProductionMenu.reveal_bench` scrolls to it. The sim appends every enqueue as its own order.
 - **Type scale**: nothing in the menu draws under `MIN_FONT_SIZE` (11); the vocab names title 16, name 14,
   body 13, small 12, caption 11, a tile's count 15: the Band panel's scale, one step up for the titles. Carets and
   the bar's arrows are glyphs that render small for their size and keep larger ones. Shared widgets built elsewhere at smaller sizes (priority picker, inline links) go
@@ -177,32 +210,73 @@ totals, ✕) spans the full width; under it are TWO COLUMNS: **Goods on hand** o
   columns itself, since the base class fits one scroll; each body sits in a gutter margin
   (`SCROLL_GUTTER`) so the scroll bar never covers content.
 
+## Made, used and how long it lasts (#1156)
+
+- **Every per-turn figure is read from the bands' `store_rows`** (`made` / `used` by source, `stock`, `net`,
+  `runout`; `.claude/rules/core_sim/logistics.md` → "Made and used, by source"). The row's `made` already holds
+  the bench's share, so nothing is summed from bench orders or `material_upkeep_income`: the income row holds
+  the bench too, and adding the two counts a bench-made material twice.
+- **Turns left** (`ProductionModel.turns_left`): one band in scope reads its row's published `runout`; several
+  read `total stock / -(total net)` over their rows, and are not falling when the total net is
+  no further below 0 than `NO_FLOW` (the sim's own tolerance, so float residue is no runout). Words
+  (`turns_text`): `Lasts N turns` (rounded down), `Lasts 50+ turns` above `LASTS_CAP_TURNS`, `Runs out this
+  turn` under one turn with stock left, `Out` with none.
+- **Tone** (`tone_of`) compares the WHOLE turns the player is shown with the sim's `stock_warning` cuts
+  (danger at or under `danger_turns`, warn at or under `warn_turns`, else quiet), so one figure has one tone:
+  2.9 turns reads `Lasts 2 turns` in danger. The levers ride `Hud.update_stock_warning` into
+  `ProductionBook.stock_warning`; a delta carries them only on a change.
+- **A goods tile** of a falling good wears a ring round its art (`ProductionRing`, filled `turns / ring_turns`,
+  in the tone's colour; the fill reads the unrounded turns) and, with the whole turns at or under `ring_turns`,
+  a corner badge of them (a quiet one light on dark, edged in its tone; an urgent one filled). The unfilled
+  ring is dark on the picked tile and light elsewhere. Art sits in the same box with or without a ring, and
+  the `+n` line keeps its space when empty, so the art stands at one height on every tile.
+- **The goods rail stands A to Z by name in each group** (`ProductionModel.by_name`, over `rail_groups`), so a tile
+  keeps its place from turn to turn. Turns left and wear never move it: a material a bench takes every other turn
+  falls and recovers, and a sort on it shuffles the rail. The ring, the badge and the running-out stepper (soonest
+  first) carry the urgency. What to make keeps `rail_groups`' own order.
+- **Each turn** is `Made` and `Used` as split bars on one scale (the longer total fills the width), a total at
+  each row's end and a hover per segment. Under each bar, from the bar's left edge, that side's sources in the
+  bar's order (`from` for Made and `by` for Used, then swatch, name, amount), wrapping; there is no shared colour key. A zero side writes `0` and
+  has no bar and no source line; both rows stand even when both are 0, so the tab is never empty. A source keeps
+  one colour in both bars and none is the danger or warn tint (`HudProductionVocab.flow_color`).
+- **The bar's running-out stepper** (`ProblemStepper`, the box the order of battle's problem stepper draws), left
+  of the benches count, over `ProductionModel.running_out` (the scope's goods at danger, soonest first):
+  `‹ ⚠ 5 running out ›` before a step, `‹ ⚠ 1 of 5 running out ›` on one, in danger ink, absent at 0. ‹ and › step
+  and loop; the words step forward; from no position forward goes to the first and back to the last. A step opens the
+  good's rail tab, unfolds the rail, lights the tile, scrolls it into view and opens its page by the tile press's
+  path. **No index is stored:** the position is the picked good's place in the list, so a tile pressed by hand moves
+  it, a reordered snapshot cannot point it at the wrong good, and a good outside the list (or no good page) is no
+  position. The scope name gives way in a narrow bar.
+
 ## The bench is several orders at once, each with its own crew (#873)
 
 The sim staffs every order each turn from the idle hands, highest priority first, so the overlay never
 proposes a crew: there is no crew verb and no Crafters stepper. The heading is ONE line,
-`C crafting, S free` (C = `bench.workers`, S the labor UI's `people_idle`), or *No one free to craft* in
-amber when both are nothing, with the Auto switch and the one Make button on its right;
+the section heading `Bench`, then in dim ink `C crafting` (`bench.workers`), or *No one crafting* for none, with the Auto
+switch and the one Make button on its right. How many people are free is not shown: nothing here acts on it, and an
+order waiting for hands says so on its dot.
 `R of M orders running` and the set-aside total ride its hover. A band has one bench, so the line carries no
 mark. Narrow panels drop the caption, never wrap.
 
 ## ONE ROW DESIGN for everything on the bench (`ProductionOrderRow`)
 
-An item, a kit order, a part of a kit, a Make next suggestion are all drawn by `ProductionOrderRow.line`: one
-closed row, `ORDER_ROW_HEIGHT` tall, in fixed columns that align down the whole list and never shift:
-caret | state dot | icon | name (+ Chief / Auto chip, the for-tribe mark) | bar | `made of total` | status | up | remove. A column a row has nothing for keeps its slot (the
+An item, a kit order, a part of a kit are all drawn by `ProductionOrderRow.line` (Make next has its own row,
+below): one closed row, `ORDER_ROW_HEIGHT` tall, in fixed columns that align down the whole list and never shift:
+caret | state dot | icon | name (+ Chief / Auto chip, the for-tribe mark) | bar | `made of total` | up | remove. The name takes the width the fixed columns leave; its chips ride at that column's right end. A column a row has nothing for keeps its slot (the
 head order's ↑, a part's ↑ and ✕), and every cell carries `ROW_CELL_META` so a harness reads its x. Narrow
 panels drop the bar first, then the icon (`level_for`, set by the controller from the detail width); never the
-name, count, status or buttons. A closed row has no box and no WORKING / WAITING / QUEUED word: the dot's hover
-says the state in the map legend's words and colours.
+name, count or buttons. A closed row has no status column, box or state word: the dot carries the state.
 
-- **Status** is the time left in quiet ink (`≈3 turns`, the full `done in ≈3 turns` on the hover), or when
-  blocked the sim's reason verbatim in its severity's ink, or `Queued` for an unblocked order with no rate. It is
-  trimmed with an ellipsis and the full text is the hover.
-- **A kit row**: dot = working when any part is staffed, else the most severe part's state; bar = `(done + Σ count
-  × part fraction) / total`; count = made of total; status = the first part blocked at danger, named
-  (`Spears: Short 1.2 bone`), else the longest part estimate when every unfinished part has a rate, else
-  `Queued`. ↑ and ✕ act on the whole kit.
+- **The state dot** (`ProductionWidgets.state_dot`) is green, amber or red filled, or a hollow quiet-ink ring for
+  queued (heavier than an idle bench's faint ring). It is drawn at `STATE_DOT_SIZE` inside a `STATE_DOT_TARGET`
+  pointer target. What an order's state says is ONE ordered list (`ProductionOrderRow.status_lines`), read by the
+  dot's hover (`dot_tip`) and the opened row, so the two cannot differ: what holds it back, worst first (the sim's
+  reason verbatim, the shortfall forecast), and where the sim refuses nothing the state words (`Working. About 3
+  turns left.`, `Queued. Nobody is working on it yet.`), first unless the shortage is the worse news.
+- **A kit row**: dot = working when any part is worked, else its worst part; bar = `(done + Σ count × part
+  fraction) / total`; count = made of total. Hover: for a working kit the longest part estimate (only when every
+  unfinished part has a rate) and any stopped part; else the first part at the worst severity, named
+  (`Spears: Short 1.2 bone`). ↑ and ✕ act on the whole kit.
 - **Shift and a click moves a count by ten** (`COUNT_STEP_SHIFT`), on every `−` and `+` in Production: item and kit
   rows, both make pickers' footers and the kit picker's head. All of them are `ProductionWidgets.count_button`, which
   reads Shift off the click's own event and stops at the count's floor, so a Shift-click near the floor lands on it.
@@ -212,11 +286,13 @@ says the state in the map legend's words and colours.
   figures have. Its buttons act without opening or closing the row. An item's `−` is dead at `made + 1` (floor tooltip), as the order's ✕ is what stops one. A kit row
   counts WHOLE kits, `kits_made` of `kits` (the name carries no `×N`), and its `−` is dead when `kits - 1 <=
   kits_made`; its buttons send `bench_kit_count <faction> <band> kit_order <id> count <n>`. The bar stays the
-  fine-grained work fraction. At the narrow levels the stepper stays and the status text trims first.
-- **The list is grouped by priority**: three slim headings, High, Normal, Low, always drawn while the bench has
+  fine-grained work fraction. At the narrow levels the stepper stays.
+- **The list is grouped by priority**: three headings, High, Normal, Low (body size in dim ink, a step under `Bench`), always drawn while the bench has
   any order, each group in queue order. An empty group shows an outlined **Drag here** pill, always and not only
   during a drag, so a player can see that rows move between groups. That is a stable sort of the
-  stored queue by priority, which is how the sim works it. Rows carry no High / Low chip, the heading says it; the
+  stored queue by priority, which is how the sim works it. Everything under a heading (rows, kit parts, the open
+  block, the pill, the insertion line) is set in by `GROUP_INDENT`: the name column gives up the width (`inset` on the
+  row spec, subtracted from its least width, so `level_for` is unaffected) and every later column keeps its place. Rows carry no High / Low chip, the heading says it; the
   Chief chip stays. Every command still names an order by its STORED index, never its displayed position.
 - **The arrow stays**: `bench_raise` / `bench_raise_kit` move a unit up one within its group and, from the top of
   a group, into the bottom of the next group up (rank-aware on the server). It is absent only on the first unit of
@@ -227,14 +303,15 @@ says the state in the map legend's words and colours.
   (`ProductionGrip`, two columns of three dots, brighter while the pointer is on the row, the drag cursor) shows it
   can. A plain click still opens the row: `ProductionWidgets.hover_row` opens on release, and a drag or a move past
   `CLICK_MOVE_TOLERANCE` spoils the click. While dragging the source block dims, a compact icon-and-name preview
-  follows the cursor, and one bright line shows where the unit will land. The target is the nearest BOUNDARY between
+  follows the cursor, and one bright line shows where the unit will land. A pointer at a heading's height targets
+  the top of that group; elsewhere the target is the nearest BOUNDARY between
   unit blocks, or an empty group's pill (which lights up in place of the line), to the pointer, so the line never
   lands inside an open kit or an open row's details; where nothing would change (just above or below itself) no line is drawn and a
   drop sends nothing, as it does outside the list. Near the top or bottom edge of the scroll area the list scrolls.
 - **A drop sends one verb**: `bench_move <faction> <band> (order <i> | kit_order <id>) priority <high|normal|low>
   place <k>`, `place` being the 0-based position among that group's units counted WITHOUT the dragged one.
 - **Esc cancels a drag and nothing else.** The engine does not cancel a drag on Esc here, and `Main._unhandled_input`
-  reads the same key as `ESC_PRODUCTION` (turn the overlay off). The list reads Esc in `_input` while a drag is
+  reads the same key as the stage's Back (which can close the menu). The list reads Esc in `_input` while a drag is
   in flight, cancels it and marks the key handled, so `Main.escape_claimant` is never asked.
 - **A snapshot mid-drag is held** (`ProductionPlaceView._held`) and applied when the drag ends, so the list is
   never rebuilt under the cursor. A drop is checked against the NEWEST orders: a dragged order that is gone, or
@@ -243,22 +320,36 @@ says the state in the map legend's words and colours.
   order, so moving one past another of its recipe swaps their keys; the drop re-keys the open row from a prediction
   of the new stored order (grouped by priority, the moved unit at its place in its group). Merely regrouping the
   display changes no key.
-- **Pressing a row** (not its buttons) opens it in place, one at a time, and pressing again closes it. An open
-  item shows Priority (Low / Normal / High direct, no link press), Crafters (the crew marks with words), the
-  grade, the recipe label, what is set aside and lent to a hunt, the full reason and Skip where it applies. An
-  open kit shows its parts as whole rows shifted right by `ROW_PART_INDENT` (caret, dot, icon and name; the
-  indent comes out of the name column so every later column keeps its x) with a thin guide line down their left.
-  A part shows `0 of 3` as plain text with no stepper, no caret and nothing to open (the server refuses a count
-  on a part); its full reason is on the status hover.
+- **Pressing a row** (not its buttons) opens it in place, one at a time, and pressing again closes it. An open item
+  shows two blocks with a `section_rule` between. **How it stands:** one line per `status_lines` entry, a
+  `ProductionWidgets.state_dot` in its own column and the words in normal ink beside it (danger red, neutral amber,
+  working green, queued the hollow ring; a shortage on a worked order is amber here while its closed dot stays
+  green), then Skip on its own line where it applies. The lines come from the
+  order's `blocked_reasons` (a reason an entry; `blocked_reason` is the same joined with ` · ` for one-line surfaces) and
+  one line per `short_to_finish` material they do not already name (`ProductionOrderRow.reasons_of`). The block's edge
+  is drawn in the group's indent (`OPEN_BLOCK_REACH`), clear of the grip. **Settings:** two columns, a fixed caption column and every
+  value on one left edge: Priority (buttons as wide as their words), Crafters (words, then the crew marks, which are
+  absent with nobody and no seat), and only when present Recipe, Grade, Set aside, Lent and Extra kit (a spare
+  order). An open kit shows its status lines (the working time, the stopped part), then its parts as whole rows
+  shifted right by `ROW_PART_INDENT` (caret, dot, icon and name; the indent comes out of the name column so every
+  later column keeps its x) with a thin guide line down their left. A part shows `0 of 3` as plain text with no
+  stepper, no caret and nothing to open (the server refuses a count on a part); its state is on its dot's and its
+  name's hover.
 - **The open row and what it reveals sit in ONE block** (`ProductionOrderRow.block`): a lighter wash, a coloured
   left edge drawn over the row's gutter (it takes no layout room), and a little space above and below. The caret
   is drawn at `ROW_CARET_FONT_SIZE` and turns down; the open row's name is emboldened.
 - **Open state follows the order, not its index** (`ProductionPlaceView._order_keys`: a kit order is its id, a
   loose order its recipe and which of that recipe's orders it is), survives snapshots, and resets when the band
   changes.
-- **Make next** rows use the same columns: icon | `<Item> ×N` | the consequence in the status column | Make
-  (its button fills the ↑ and ✕ slots). The sources, shortfall and Auto-skipped note ride the hover; a refused
-  item's reason takes the status. Its recipe picker still opens under the row.
+- **The page has two sections, `Bench` and `Make next`**, headed in one style (`ProductionWidgets.section_heading`:
+  under the page's title, over a cap; `Coming up` stays a cap inside Make next). A hairline
+  (`section_rule`) and the page's section spacing stand between them, only when there is a Make next section.
+- **A Make next row** (`ProductionOrderRow.suggestion_line`) is icon | `<Item> ×N` (and the for-tribe mark) over its
+  reason | Make. It has no caret, grip or dot column: the icon stands at the section's left edge and Make shares the
+  right edge of the bench heading's Make. The reason (the consequence, the wear-out words, or a refused item's
+  reason) is ALWAYS on its own line under the name, at every width, and wraps short of Make. The sources,
+  shortfall and Auto-skipped note ride its hover. Rows stand `SUGGESTION_SEPARATION` apart. The recipe picker opens
+  close under its row, set in to the name's left edge.
 - **There is no Kits section on a band's page.** Kits are made, and read as `N of M`, on the What to make page.
 
 ## Twelve verbs, one formatter each
@@ -309,11 +400,9 @@ refuses only the first unit of High. The harness asserts every verb as the line 
   `0`, and `<0.01` below that (a trap takes 0.05 bone).
 - **A good's Make** sends `count 1` by default; several recipes show the picker's rows (label, cost,
   what it makes / lasts / grades), under a count stepper and over `Cancel` / `Make`. The recipe cannot change once the
-  build starts. In the good view one band gets the picker under Held; several bands get one Make under Held
-  that opens the band picker.
+  build starts. The good page draws the body alone and puts its own Make in the footer (above).
 - **Suggestions** are the sim's `craft_suggestions`, ranked by who is going without; the words are
-  `ProductionSuggestionText` (consequence line, per-source hover, coming-up forecast). `IDLE MEANS IDLE`: the
-  header's `S free` is the figure the labor UI tells the player.
+  `ProductionSuggestionText` (consequence line, per-source hover, coming-up forecast).
 - **A raw material that will stop a craft is named** on the order (`short_to_finish`, a forecast riding the
   sub line's tooltip) and on the suggestion (`shortfalls`, a muted line): `Short 6.0 wood`,
   `Short 12.0 wood for all 6`, one decimal, never summed client-side.
@@ -331,27 +420,27 @@ refuses only the first unit of High. The harness asserts every verb as the line 
 - **Made for another band** (#1079): a bench order carries `purpose` (0 own need, 1 another band asked, 2 spare up
   to the chief's goal) and `for_bands` (`[{band_id, units}]`). The row wears `for Ashfell` / `for Ashfell +1`
   (hover: one `2 for Ashfell` line per band; a purpose-1 order at Low adds that only crafters with nothing else to
-  do make it) and `spare` (`ProductionPlaceView._asked_marks`), beside the tribe mark; a kit part wears neither.
+  do make it) (`ProductionPlaceView._asked_marks`), beside the tribe mark; a kit part wears neither. A purpose-2
+  (spare) order has no mark: its Chief chip's hover says it is extra kit (`CHIEF_SPARE_TAG_TOOLTIP`) and its opened
+  row carries `DETAIL_SPARE`. Only the chief's sizing assigns that purpose, so such an order always has the chip.
   Band ids are named by `HudFormat.band_name_for_id` over `ProductionPlaceView.bands`, which reads `another band`
   for an id no band answers to. A suggestion source of kind `asked` (`asked_band`) is a neighbour's request, never a
   crew or a tile: when every source is asked the consequence reads `Ashfell needs 3` / `Ashfell and 1 more need 5`
   and the hover has one `Ashfell: 3 needed, 6 people going without` line each; any other mix keeps the crew wording
   (`workers without`).
 - **An item's name is never trimmed or pushed out by its marks** (#1079), at every menu width. `ProductionOrderRow._plan`
-  measures the name and every chip (tribe, `for X`, `spare`, Chief / Auto): when they fit the name column they stay on
+  measures the name and every chip (tribe, `for X`, Chief / Auto): when they fit the name column they stay on
   the name's line; when they do not, ALL the chips go on a second line (`_second_line`, cell `marks`) that starts at the
   name's left edge and runs to the row's buttons, wrapping where it must. A row with no marks keeps `ORDER_ROW_HEIGHT`.
   The dash that leads the tribe mark is dropped on the second line. A name wider than its column alone still
-  ellipsizes and carries its full text on its hover. A Make next row (`status_stack`) whose consequence is wider than
-  the status room (`content_width` minus the other columns, set by `ProductionController._sync_widths`, which also
-  re-renders when that width moves) puts the consequence on the same second line. The unit's block (`block()`) holds
+  ellipsizes and carries its full text on its hover. The unit's block (`block()`) holds
   the whole stacked row, so the drop line (`ProductionBenchGroups._target_at`, which reads block edges) follows the
   taller rows; `ui_preview/chapters/logistics_make_for.gd` asserts name, mark and drop geometry at 1280x720 and 3840x1050.
 - **An order lends hands to a hunt**: its sub line ends `· n lent to the hunt` (`ORDER_LENT_FORMAT`), nothing at 0.
 
 ## Not on screen yet
 
-Used per turn and how long a stock lasts (#1156), Nearby / Pick several (#1157) and Asked for / footing /
+Nearby / Pick several (#1157) and Asked for / footing /
 Keep (#1158) are designed and unbuilt; they are `Coming later` lines in the player manual. The rung ladder
 and workshop hexes (#1116) and a Logistics row (#1076) have no hint on screen.
 
@@ -361,7 +450,10 @@ and workshop hexes (#1116) and a Logistics row (#1076) have no hint on screen.
 `fixtures_crafting.gd` its fixtures (sim-shaped: crewed working orders, neutral and danger refusals, real
 basket recipes with costs). It renders the busy bench, the kit picker, a three-recipe Make picker and the
 28-bench good view at 1280x720 and 1920x1080, drives every control as real pointer input, and stands a real
-`BandCityPanel` docked left and bottom to press the ⚒. `harness-ui-preview.md` has the tally rules.
+`BandCityPanel` docked left and bottom to press the ⚒. Its last states (`_flow_states`) cover made and used,
+turns left, the rings, badges and tones and the running-out stepper, the spare order, the four dot states and the good page's tabs, footer and lit row, at 1280x720 and 3840x1050
+(`production_flow_*`); `FixturesProduction.store_rows` derives a band's rows from its bench orders.
+`harness-ui-preview.md` has the tally rules.
 
 ## Key scripts
 
@@ -374,21 +466,25 @@ All under `clients/godot_thin_client/src/scripts/ui/production/` unless a path s
 | `ProductionModel.gd` | Every number shown, derived once; all-static |
 | `ProductionScope.gd` | The scope Dictionary, its dropdown entries, the walk, and the one scope-mark helper |
 | `ProductionStates.gd` | What an order is doing, read from the sim's two fields |
-| `ProductionRoles.gd` | The role line and tool benefit, joined out of published fields |
+| `ProductionRoles.gd` | What a bench tool is for and buys, and which input lot is spent first, joined out of published fields |
 | `ProductionLayout.gd` | Where the menu sits in the room, the goods column's width and the bench content width (rect arithmetic) |
 | `ProductionMenu.gd` | The one menu: bar slot, the goods and bench columns with their headings and scrolling bodies, the remembered fold |
-| `ProductionStrip.gd` | The bar: title, scope dropdown and walkers, counts, ✕ |
+| `ProductionStrip.gd` | The bar: title, scope dropdown and walkers, the running-out stepper, counts, ✕ |
+| `ui/hud/PanelTabs.gd` | All-`static` builder of the one page tab and its row, used here through `ProductionWidgets.tab` / `tab_row` |
 | `ProductionRail.gd` | The goods tabs and the active group's icon tiles (the goods column) |
-| `ProductionGoodView.gd` | The bench section's good view |
+| `ProductionRing.gd` | A goods tile's art box and the turns-left ring drawn round it |
+| `ProductionFlowBar.gd` | One split bar of a good's made or used, a segment per source |
+| `ProductionGoodView.gd` | One good's page: fixed header and footer around the Make / Stock / Who's making it tabs |
 | `ProductionPlaceView.gd` | The bench section's place view: heading, orders and kit orders, Make next; emits the verb signals |
-| `ProductionOrderRow.gd` | The one closed row (fixed columns, width levels, status words); all-static |
+| `ProductionOrderRow.gd` | The one closed row (fixed columns, width levels, the state dot's words); all-static |
 | `ProductionBenchGroups.gd` / `ProductionGrip.gd` | The priority-grouped list and its drag and drop (target, line, autoscroll, Esc); the drag grip |
 | `ProductionBenchRows.gd` / `ProductionBenchListView.gd` / `ProductionBenchCard.gd` | The shared bench-row helpers (state bar, order name and progress), the benches list with its heading and tribe lines, and one band's card |
 | `ProductionMakePicker.gd` | The recipe choice and count, and the count stepper both pickers share |
 | `ProductionRecipeRows.gd` | One item's box and its recipe rows, shared by the good picker and the kit step; owns the cost columns |
-| `ProductionBandPicker.gd` | The band picker: tick rows per band, All idle, footer; all-static, the good view owns its state |
+| `ProductionBandPicker.gd` | The band picker: count and tick rows per band, All idle; all-static, the good view owns its state |
 | `ProductionKits.gd` / `ProductionKitSection.gd` | The kit arithmetic; the kit step's picker |
 | `ProductionMakeListView.gd` | The band's What to make page: search, grouped tiles, the make step; the search field is never rebuilt |
+| `ui/hud/ProblemStepper.gd` | The `‹ words ›` box a count of problems is stepped through with |
 | `ProductionSuggestionText.gd` | The words of a Make next row |
 | `ProductionWidgets.gd` | Tile, chip, state dot, split bar, caption and link |
 | `ui/hud/hud_production_vocab.gd` | `HudProductionVocab`: the overlay's words, launcher glyph and tooltip, geometry |

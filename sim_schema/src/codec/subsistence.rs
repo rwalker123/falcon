@@ -10,6 +10,7 @@ use crate::state::subsistence::{
     LadderKnowledgeState, LadderRungState, MaterialDefState, MaterialPayoff, MobilityState,
     RecipeDefState, RecipeInputState, RecipeOutputState, RungQuoteState, RungShareQuoteState,
     SedentarizationState, SiteRelaxationState, SiteRuleState, SizeTierState, SpeciesMaterialRates,
+    StockWarningState,
 };
 use crate::world::{WorldDelta, WorldSnapshot};
 use flatbuffers::{ForwardsUOffset, WIPOffset};
@@ -115,6 +116,7 @@ pub(crate) fn serialize_subsistence_section<'a>(
     // consumer, and a gameplay readout gets a field of its own rather than reaching into a string.
     let materials = create_materials(builder, &snapshot.materials);
     let characteristic_bands = create_characteristic_bands(builder, &snapshot.characteristic_bands);
+    let stock_warning = create_stock_warning(builder, &snapshot.stock_warning);
     let recipes = create_recipes(builder, &snapshot.recipes);
     let craft_knowledge = create_craft_knowledge(builder, &snapshot.craft_knowledge);
     let ladder_rungs = create_ladder_rungs(builder, &snapshot.ladder_rungs);
@@ -141,6 +143,7 @@ pub(crate) fn serialize_subsistence_section<'a>(
             equipmentConfigJson: Some(equipment_config_json),
             materials: Some(materials),
             characteristicBands: Some(characteristic_bands),
+            stockWarning: Some(stock_warning),
             recipes: Some(recipes),
             craftKnowledge: Some(craft_knowledge),
             ladderRungs: Some(ladder_rungs),
@@ -220,6 +223,10 @@ pub(crate) fn serialize_subsistence_section_delta<'a>(
         .characteristic_bands
         .as_ref()
         .map(|entries| create_characteristic_bands(builder, entries));
+    let stock_warning = delta
+        .stock_warning
+        .as_ref()
+        .map(|state| create_stock_warning(builder, state));
     let recipes = delta
         .recipes
         .as_ref()
@@ -262,6 +269,7 @@ pub(crate) fn serialize_subsistence_section_delta<'a>(
             equipmentConfigJson: equipment_config_json,
             materials,
             characteristicBands: characteristic_bands,
+            stockWarning: stock_warning,
             recipes,
             craftKnowledge: craft_knowledge,
             ladderRungs: ladder_rungs,
@@ -325,6 +333,29 @@ fn create_characteristic_bands<'a>(
         ));
     }
     builder.create_vector(&entries)
+}
+
+/// When a stock reads as running out, once for the world.
+fn create_stock_warning<'a>(
+    builder: &mut FbBuilder<'a>,
+    state: &StockWarningState,
+) -> WIPOffset<fb::StockWarningState<'a>> {
+    fb::StockWarningState::create(
+        builder,
+        &fb::StockWarningStateArgs {
+            dangerTurns: state.danger_turns,
+            warnTurns: state.warn_turns,
+            ringTurns: state.ring_turns,
+        },
+    )
+}
+
+fn decode_stock_warning(state: fb::StockWarningState<'_>) -> StockWarningState {
+    StockWarningState {
+        danger_turns: state.dangerTurns(),
+        warn_turns: state.warnTurns(),
+        ring_turns: state.ringTurns(),
+    }
 }
 
 /// **The recipe book**, once per world — the static half. Whether a given band can make a given
@@ -1545,6 +1576,10 @@ pub(crate) fn decode_subsistence_section(
     snapshot.materials = map_rows(section.materials(), decode_material);
     snapshot.characteristic_bands =
         map_rows(section.characteristicBands(), decode_characteristic_band);
+    snapshot.stock_warning = section
+        .stockWarning()
+        .map(decode_stock_warning)
+        .unwrap_or_default();
     snapshot.recipes = map_rows(section.recipes(), decode_recipe);
     snapshot.craft_knowledge = map_rows(section.craftKnowledge(), decode_craft_knowledge);
     snapshot.ladder_rungs = map_rows(section.ladderRungs(), decode_ladder_rung);
@@ -1580,6 +1615,7 @@ pub(crate) fn decode_subsistence_section_delta(
     delta.materials = map_rows_if_present(section.materials(), decode_material);
     delta.characteristic_bands =
         map_rows_if_present(section.characteristicBands(), decode_characteristic_band);
+    delta.stock_warning = section.stockWarning().map(decode_stock_warning);
     delta.recipes = map_rows_if_present(section.recipes(), decode_recipe);
     delta.craft_knowledge = map_rows_if_present(section.craftKnowledge(), decode_craft_knowledge);
     delta.ladder_rungs = map_rows_if_present(section.ladderRungs(), decode_ladder_rung);

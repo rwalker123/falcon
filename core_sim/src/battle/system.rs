@@ -678,7 +678,7 @@ pub(super) fn settle_camp(
         if let Some(mut gear) = gear {
             for ((source, item), strikes) in &wear {
                 if source == id {
-                    gear.wear_item(settle.equipment, item, WearQuantum::Strike, *strikes);
+                    gear.wear_item_in_battle(settle.equipment, item, WearQuantum::Strike, *strikes);
                 }
             }
         }

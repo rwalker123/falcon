@@ -259,8 +259,8 @@ and its food dot all still draw, so the band is never hidden; only its name is.
   off as the array shuffles.
 - **Both halves of the state are rebuilt every pass.** A rect surviving a frame would cull a label
   that has nothing to collide with.
-- **A plate's half-extent is ONE expression, `MapView.pill_half_extent`.** `_fill_pill` draws end-cap
-  circles of radius `half_h` centred at `±half_w`, so a plate inks `half_h` FURTHER on each side than
+- **A plate's half-extent is ONE expression, `MapView.pill_half_extent`.** The round ends sit
+  outside the padded text, so a plate inks `half_h` FURTHER on each side than
   its body. A measurement that forgets the caps under-reserves ~10 px per side at
   `BAND_NAME_PILL_FONT_SIZE` 11 — enough for two labels the cull has just cleared to visibly overlap,
   which is the one thing the cull exists to prevent. `count_pill_reach` and `_name_plate_half` are

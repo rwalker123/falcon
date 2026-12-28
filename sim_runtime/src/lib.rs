@@ -398,6 +398,7 @@ pub mod knowledge {
                 kits: Vec::new(),
                 materials: Vec::new(),
                 characteristic_bands: Vec::new(),
+                stock_warning: Default::default(),
                 recipes: Vec::new(),
                 craft_knowledge: Vec::new(),
                 default_hunt_kit_id: String::new(),

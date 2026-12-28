@@ -943,7 +943,7 @@ under the Leadership kind.
 ### State, save and wire
 
 `CityRegistry` (`SimState::cities`, `SAVE_FORMAT_VERSION` 89; names are minted through
-`SimState::tribe_names`, version 128): per city `{ id, faction, name, seat,
+`SimState::tribe_names`, version 129): per city `{ id, faction, name, seat,
 tribe, wards, ward_tiles, ward_people, mayor, since_turn, failing_turns, stage, short_of, focus }`, every
 band's join clock, the teaching marks; `SettlementStages::city_candidates` rides with it. Events:
 `CityFell`, `WardJoined` ("Greyfen becomes a ward of Reedwater"), `WardLeft` ("Greyfen is cut off from

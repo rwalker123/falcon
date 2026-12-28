@@ -353,6 +353,9 @@ const BATTLE_ROW_LABEL_WIDTH := 96.0
 const BATTLE_WHERE_WIDTH := 40.0
 const BATTLE_BAR_HEIGHT := 12.0
 const BATTLE_BAR_MIN_WIDTH := 120.0
+## The group rows' minimums in the narrow panel, where the three order buttons take most of the width.
+const BATTLE_BAR_NARROW_MIN_WIDTH := 72.0
+const BATTLE_ROW_LABEL_NARROW_WIDTH := 72.0
 const BATTLE_MARK_BOX := 16.0
 const BATTLE_MARK_FONT_SIZE := 13
 const BATTLE_TICK_WIDTH := 2.0

@@ -1236,6 +1236,17 @@ func _build_options_pane() -> void:
 		ClientSettings.SPEED_STEP,
 		ClientSettings.set_zoom_speed_multiplier))
 	_pane_body.add_child(_make_swipe_row())
+	# Writes `ClientSettings` and stops; `MusicPlayer` applies it at once, so on the landing screen the
+	# player hears the drag.
+	_pane_body.add_child(_make_speed_slider_row(
+		"Music volume",
+		ClientSettings.music_volume,
+		ClientSettings.MUSIC_VOLUME_DEFAULT,
+		ClientSettings.MUSIC_VOLUME_MIN,
+		ClientSettings.MUSIC_VOLUME_MAX,
+		ClientSettings.MUSIC_VOLUME_STEP,
+		ClientSettings.set_music_volume,
+		_format_percent_readout))
 	# The spoken narrator (docs/plan_telling_narrator.md). Both rows write `ClientSettings` and stop:
 	# `NarratorController` reads the live values, so a toggle or drag takes effect on the next line.
 	_pane_body.add_child(_make_toggle_row(

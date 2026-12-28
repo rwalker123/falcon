@@ -123,6 +123,8 @@ cp "$REL/$AI_NAME" "$PKG_DIR/$AI_NAME"
 cp "$REL/$DLL_NAME" "$PKG_DIR/$DLL_NAME"
 cp "$REL/$LAUNCHER_BIN" "$PKG_DIR/$LAUNCHER_EXE"
 cp "$SCRIPT_DIR/windows_dist/README.txt" "$PKG_DIR/README.txt"
+# The narrator's voice, beside the client exe, where NarratorController looks in an exported build.
+"$SCRIPT_DIR/package_narrator_model.sh" "$PKG_DIR/narrator_model"
 
 # --- 5. zip it ----------------------------------------------------------------
 ZIP_NAME="$PKG_NAME"

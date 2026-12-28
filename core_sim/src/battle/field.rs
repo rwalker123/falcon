@@ -583,7 +583,7 @@ fn fight_field(
                 .filter(|t| t.index == *index)
             {
                 if let Some(item) = tally.weapon.as_deref() {
-                    wear.wear_item(&equipment, item, WearQuantum::Strike, tally.strikes);
+                    wear.wear_item_in_battle(&equipment, item, WearQuantum::Strike, tally.strikes);
                 }
             }
         }

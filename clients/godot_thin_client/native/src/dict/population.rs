@@ -672,6 +672,9 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
             // The shortage with the band's own bench left out (`short` is net of what that bench
             // finishes in the horizon); never below `short`.
             let _ = entry.insert("short_before_bench", i64::from(row.shortBeforeBench()));
+            // What makes and what uses the good each turn, by source (`[{source, amount}]`).
+            let _ = entry.insert("made", &good_flows_to_array(row.made()));
+            let _ = entry.insert("used", &good_flows_to_array(row.used()));
             store_rows.push(&entry.to_variant());
         }
     }
@@ -1795,6 +1798,12 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
             // (`danger` | `neutral`); both `""` for an order with a crew.
             let _ = row.insert("blocked_reason", order.blockedReason().unwrap_or(""));
             let _ = row.insert("blocked_severity", order.blockedSeverity().unwrap_or(""));
+            // The same refusal one reason an entry, in order; empty when nothing blocks.
+            let blocked_reasons = order
+                .blockedReasons()
+                .map(crate::dict::strings_to_variant_array)
+                .unwrap_or_default();
+            let _ = row.insert("blocked_reasons", &blocked_reasons);
             // WHAT THE STOCK ON HAND CANNOT COVER OF THE WHOLE RUN — a forecast, not a block.
             let _ = row.insert(
                 "short_to_finish",
@@ -2903,6 +2912,20 @@ fn leader_bank_to_dict(row: fb::LeaderBankState<'_>) -> VarDictionary {
     let _ = entry.insert("practice", f64::from(row.practice()));
     let _ = entry.insert("threshold", f64::from(row.threshold()));
     entry
+}
+
+/// One stores row's `made` / `used` flows.
+fn good_flows_to_array(
+    flows: Option<Vector<'_, ForwardsUOffset<fb::GoodFlowState<'_>>>>,
+) -> VarArray {
+    let mut array = VarArray::new();
+    for flow in flows.into_iter().flatten() {
+        let mut entry = VarDictionary::new();
+        let _ = entry.insert("source", flow.source().unwrap_or(""));
+        let _ = entry.insert("amount", f64::from(flow.amount()));
+        array.push(&entry.to_variant());
+    }
+    array
 }
 
 #[cfg(test)]

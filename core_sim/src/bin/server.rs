@@ -19,6 +19,7 @@ use core_sim::auto_craft::AutoSkipRefusal;
 use core_sim::log_stream::start_log_stream_server;
 use core_sim::port_alloc;
 use core_sim::requested_archetype_counts;
+use core_sim::telling::spoken::{command_failure_summary, TELLING_FEED_NAME};
 use core_sim::world_roster::{apply_start_profile, seed_faction_roster};
 
 use core_sim::grid_utils::hex_distance_wrapped;
@@ -10233,7 +10234,7 @@ fn command_failure_entry(
     detail: impl Into<String>,
 ) -> CommandEventEntry {
     let tick = app.world.resource::<SimulationTick>().0;
-    let summary = format!("{} failed", command_kind_display(kind));
+    let summary = command_failure_summary(command_kind_display(kind));
     CommandEventEntry::new(tick, kind, faction, summary, Some(detail.into()))
 }
 
@@ -10290,8 +10291,8 @@ fn command_kind_display(kind: CommandEventKind) -> &'static str {
         CommandEventKind::CityFell => "City fell",
         CommandEventKind::WardJoined => "Ward joined",
         CommandEventKind::WardLeft => "Ward left",
-        CommandEventKind::NarrativeBeat => "The Telling",
-        CommandEventKind::NarrativeFork => "The Telling",
+        CommandEventKind::NarrativeBeat => TELLING_FEED_NAME,
+        CommandEventKind::NarrativeFork => TELLING_FEED_NAME,
         CommandEventKind::ExpeditionSent => "Expedition sent",
         CommandEventKind::ExpeditionArrived => "Expedition arrived",
         CommandEventKind::ExpeditionRecalled => "Expedition recalled",

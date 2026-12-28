@@ -522,6 +522,8 @@ fn seed_snapshot() -> WorldSnapshot {
                 drawn_inputs: rows_of(DrawnInputState::default()),
                 // The asking bands the order's units are made for (#1079) - a repeated field.
                 for_bands: rows_of(BenchOrderForState::default()),
+                // Why the order is stopped, a reason an entry - a repeated string field.
+                blocked_reasons: vec!["No loom".to_string(), "Short 3.0 fibre".to_string()],
                 ..Default::default()
             }),
             // The skipped item ids — a repeated string field, seeded so the guard decodes one.
@@ -711,7 +713,12 @@ fn seed_snapshot() -> WorldSnapshot {
         cohort.envoy_terms = seeded_terms();
         cohort.culture_pressures = rows();
         cohort.band_orders = rows();
-        cohort.store_rows = rows();
+        // `made` / `used` are nested repeated fields, so both levels are seeded.
+        cohort.store_rows = rows_of(StoreRowState {
+            made: rows(),
+            used: rows(),
+            ..Default::default()
+        });
         cohort.open_asks = rows();
         cohort.leader_banks = rows();
         cohort.tribe_leader_banks = rows();
