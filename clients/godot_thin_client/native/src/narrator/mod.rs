@@ -1,13 +1,12 @@
-//! The spoken narrator's native half: Kokoro-82M over ONNX Runtime, fed phonemes by a
-//! runtime-loaded espeak-ng. Presentation only — nothing here touches the simulation.
+//! The spoken narrator's native half: Kokoro-82M over ONNX Runtime, fed phonemes from the
+//! `narrator_lexicon` pronunciation table. Presentation only — nothing here touches the simulation.
 //!
 //! * [`engine`] — `NarratorEngine`, the `GodotClass` GDScript drives.
 //! * [`Narrator`] — the engine-free core: ONE background worker, a request queue, a finished
 //!   list the main thread polls, and a bounded cache of synthesized lines.
-//! * [`kokoro`] / [`espeak`] / [`tokenizer`] — inference, phonemizer, vocabulary + chunker.
+//! * [`kokoro`] / [`tokenizer`] — text to phonemes and inference; vocabulary + chunker.
 
 pub(crate) mod engine;
-pub(crate) mod espeak;
 pub(crate) mod kokoro;
 pub(crate) mod tokenizer;
 
@@ -19,7 +18,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 
-use kokoro::Kokoro;
+use kokoro::{Kokoro, SynthError};
 
 /// Most distinct (voice, speed, text) lines kept; the oldest is evicted past this. A page is a
 /// handful of lines at ~100 KB each, so this holds several pages without growing unbounded.
@@ -29,23 +28,18 @@ pub const CACHE_ENTRY_CAP: usize = 64;
 pub struct Paths {
     pub model: PathBuf,
     pub voices: PathBuf,
-    pub espeak_lib: PathBuf,
-    pub espeak_data: PathBuf,
 }
 
 impl Paths {
     /// Every file narration needs exists. Only paths are checked — the model is not opened.
     pub fn all_exist(&self) -> bool {
-        self.model.is_file()
-            && self.voices.is_file()
-            && self.espeak_lib.is_file()
-            && self.espeak_data.is_dir()
+        self.model.is_file() && self.voices.is_file()
     }
 }
 
 pub struct Completed {
     pub id: i64,
-    pub result: Result<Arc<Vec<u8>>, String>,
+    pub result: Result<Arc<Vec<u8>>, SynthError>,
 }
 
 type CacheKey = (String, u32, String);
@@ -69,7 +63,7 @@ struct Shared {
     warm: AtomicBool,
     /// The model is loaded and the worker can synthesize at once.
     ready: AtomicBool,
-    /// Why the model could not load (espeak, ORT, a corrupt file). Set once by the worker; the
+    /// Why the model could not load (ORT, a corrupt file). Set once by the worker; the
     /// load is never retried, so this verdict is final.
     load_error: Mutex<Option<String>>,
 }
@@ -214,12 +208,7 @@ impl Narrator {
 }
 
 fn load_model(paths: &Paths) -> Result<Kokoro, String> {
-    Kokoro::load(
-        &paths.model,
-        &paths.voices,
-        &paths.espeak_lib,
-        &paths.espeak_data,
-    )
+    Kokoro::load(&paths.model, &paths.voices)
 }
 
 /// Publishes whether the model loaded: `ready` on success, `load_error` on failure.
@@ -267,7 +256,7 @@ fn worker_loop(shared: Arc<Shared>, paths: Paths) {
             Ok(kokoro) => kokoro
                 .synthesize(&job.text, &job.voice, job.speed)
                 .map(Arc::new),
-            Err(e) => Err(e.clone()),
+            Err(e) => Err(SynthError::Failed(e.clone())),
         };
         if let Ok(pcm) = &result {
             if let Ok(mut cache) = shared.cache.lock() {
@@ -286,47 +275,27 @@ fn worker_loop(shared: Arc<Shared>, paths: Paths) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use narrator_lexicon::Lexicon;
     use std::path::Path;
     use tokenizer::Vocab;
 
-    const DEFAULT_ESPEAK_LIBS: [&str; 4] = [
-        "/opt/homebrew/lib/libespeak-ng.dylib",
-        "/usr/local/lib/libespeak-ng.dylib",
-        "/usr/lib/x86_64-linux-gnu/libespeak-ng.so.1",
-        "/usr/lib/libespeak-ng.so.1",
-    ];
     const FIXTURE: &str = include_str!("../../tests/fixtures/phoneme_fixture.json");
     /// The first telling is a sentence of ordinary length: plausible audio is a few seconds.
     const PLAUSIBLE_SECONDS: std::ops::RangeInclusive<f32> = 2.0..=30.0;
-
-    fn espeak_paths() -> Option<(PathBuf, PathBuf)> {
-        let lib = std::env::var("NARRATOR_ESPEAK_LIB")
-            .ok()
-            .map(PathBuf::from)
-            .or_else(|| {
-                DEFAULT_ESPEAK_LIBS
-                    .iter()
-                    .map(PathBuf::from)
-                    .find(|p| p.is_file())
-            })?;
-        let data = std::env::var("NARRATOR_ESPEAK_DATA")
-            .ok()
-            .map(PathBuf::from)
-            .or_else(|| {
-                lib.parent()?
-                    .parent()
-                    .map(|prefix| prefix.join("share/espeak-ng-data"))
-            })?;
-        (lib.is_file() && data.is_dir()).then_some((lib, data))
-    }
+    /// The voice and speed of each medium (`HudNarratorVocab.VOICES`).
+    const SHIPPED_VOICES: [(&str, f32); 3] = [
+        ("bm_george", 0.85),
+        ("am_michael", 0.90),
+        ("af_heart", 0.95),
+    ];
+    /// A 16-bit peak below this is silence.
+    const AUDIBLE_PEAK: u16 = 1000;
+    /// No beat, species or site says this, so the lexicon has no row for it.
+    const UNKNOWN_TEXT: &str = "A zeppelin quibbles over the marmalade.";
 
     #[test]
     fn phonemes_and_tokens_match_the_python_reference() {
-        let Some((lib, data)) = espeak_paths() else {
-            println!("SKIP parity: espeak-ng not found (set NARRATOR_ESPEAK_LIB / _DATA)");
-            return;
-        };
-        let espeak = espeak::Espeak::load(&lib, &data).expect("espeak loads");
+        let lexicon = Lexicon::embedded();
         let vocab = Vocab::embedded();
         let rows: Vec<serde_json::Value> = serde_json::from_str(FIXTURE).expect("fixture parses");
         assert!(!rows.is_empty());
@@ -341,9 +310,9 @@ mod tests {
                 .iter()
                 .map(|t| t.as_i64().unwrap())
                 .collect();
-            let got = vocab.filter_known(&espeak.phonemize(text.trim(), lang).unwrap());
-            if got != want || vocab.tokenize(&got) != want_tokens {
-                failures.push(format!("[{lang}] {text}\n  want {want}\n  got  {got}"));
+            match kokoro::phonemize(&lexicon, &vocab, text, lang) {
+                Ok(got) if got == want && vocab.tokenize(&got) == want_tokens => {}
+                got => failures.push(format!("[{lang}] {text}\n  want {want}\n  got  {got:?}")),
             }
         }
         assert!(
@@ -357,13 +326,23 @@ mod tests {
     }
 
     #[test]
-    fn one_line_synthesizes_to_audible_audio() {
+    fn text_outside_the_lexicon_is_an_error() {
+        let got = kokoro::phonemize(
+            &Lexicon::embedded(),
+            &Vocab::embedded(),
+            UNKNOWN_TEXT,
+            "en-gb",
+        );
+        assert!(
+            matches!(got, Err(SynthError::Unpronounceable(_))),
+            "{got:?}"
+        );
+    }
+
+    #[test]
+    fn one_line_synthesizes_in_every_shipped_voice() {
         let Some(dir) = std::env::var("NARRATOR_MODEL_DIR").ok().map(PathBuf::from) else {
             println!("SKIP synth: NARRATOR_MODEL_DIR is not set");
-            return;
-        };
-        let Some((lib, data)) = espeak_paths() else {
-            println!("SKIP synth: espeak-ng not found");
             return;
         };
         let model = dir.join("kokoro-v1.0.int8.onnx");
@@ -375,27 +354,29 @@ mod tests {
         let rows: Vec<serde_json::Value> = serde_json::from_str(FIXTURE).unwrap();
         let text = rows[0]["text"].as_str().unwrap();
         let started = std::time::Instant::now();
-        let mut kokoro = Kokoro::load(&model, &voices, &lib, &data).expect("model loads");
-        let loaded = started.elapsed();
-        let synth_started = std::time::Instant::now();
-        let pcm = kokoro
-            .synthesize(text, "bm_george", 0.85)
-            .expect("synthesizes");
-        println!(
-            "synth: load {:?}, one line {:?}",
-            loaded,
-            synth_started.elapsed()
-        );
-        let samples: Vec<i16> = pcm
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|b| i16::from_le_bytes(*b))
-            .collect();
-        let seconds = samples.len() as f32 / kokoro::SAMPLE_RATE as f32;
-        let peak = samples.iter().map(|s| s.unsigned_abs()).max().unwrap_or(0);
-        assert!(PLAUSIBLE_SECONDS.contains(&seconds), "{seconds}s of audio");
-        assert!(peak > 1000, "audio is silent (peak {peak})");
+        let mut kokoro = Kokoro::load(&model, &voices).expect("model loads");
+        println!("synth: load {:?}", started.elapsed());
+        for (voice, speed) in SHIPPED_VOICES {
+            let synth_started = std::time::Instant::now();
+            let pcm = kokoro
+                .synthesize(text, voice, speed)
+                .unwrap_or_else(|e| panic!("{voice}: {e}"));
+            let took = synth_started.elapsed();
+            let samples: Vec<i16> = pcm
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|b| i16::from_le_bytes(*b))
+                .collect();
+            let seconds = samples.len() as f32 / kokoro::SAMPLE_RATE as f32;
+            let peak = samples.iter().map(|s| s.unsigned_abs()).max().unwrap_or(0);
+            println!("synth: {voice} {took:?} for {seconds:.1}s of audio, peak {peak}");
+            assert!(
+                PLAUSIBLE_SECONDS.contains(&seconds),
+                "{voice}: {seconds}s of audio"
+            );
+            assert!(peak > AUDIBLE_PEAK, "{voice} is silent (peak {peak})");
+        }
     }
 
     #[test]

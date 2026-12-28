@@ -2,6 +2,7 @@
 members = [
     "core_sim",
     "sim_schema",
+    "narrator_lexicon",
     "sim_runtime",
     "integration_tests",
     "launcher",
@@ -9,6 +10,7 @@ members = [
     "shadow_scale_flatbuffers",
     "clients/godot_thin_client/native",
     "tools/script_harness",
+    "tools/narrator_lexicon_gen",
     "xtask"
 ]
 

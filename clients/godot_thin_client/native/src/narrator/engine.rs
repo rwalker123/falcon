@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use godot::prelude::*;
 
-use super::kokoro::SAMPLE_RATE;
+use super::kokoro::{SynthError, SAMPLE_RATE};
 use super::{Narrator, Paths};
 
 #[derive(GodotClass)]
@@ -18,18 +18,10 @@ impl NarratorEngine {
     /// Validates that every file exists. Does NOT load the model — that waits for the first
     /// `request`, on the worker. False means narration is off.
     #[func]
-    pub fn configure(
-        &mut self,
-        model_path: GString,
-        voices_path: GString,
-        espeak_lib_path: GString,
-        espeak_data_path: GString,
-    ) -> bool {
+    pub fn configure(&mut self, model_path: GString, voices_path: GString) -> bool {
         let paths = Paths {
             model: PathBuf::from(model_path.to_string()),
             voices: PathBuf::from(voices_path.to_string()),
-            espeak_lib: PathBuf::from(espeak_lib_path.to_string()),
-            espeak_data: PathBuf::from(espeak_data_path.to_string()),
         };
         if !paths.all_exist() {
             self.narrator = None;
@@ -81,7 +73,8 @@ impl NarratorEngine {
         }
     }
 
-    /// Finished requests: `{id, pcm16, sample_rate}` or `{id, error}`.
+    /// Finished requests: `{id, pcm16, sample_rate}` or `{id, error}`. An error caused by text
+    /// the lexicon has no pronunciation for also carries `unpronounceable: true`.
     #[func]
     pub fn poll(&mut self) -> VarArray {
         let mut out = VarArray::new();
@@ -96,7 +89,12 @@ impl NarratorEngine {
                     d.set("pcm16", &PackedByteArray::from(pcm.as_slice()));
                     d.set("sample_rate", i64::from(SAMPLE_RATE));
                 }
-                Err(e) => d.set("error", &GString::from(e.as_str())),
+                Err(e) => {
+                    if matches!(e, SynthError::Unpronounceable(_)) {
+                        d.set("unpronounceable", true);
+                    }
+                    d.set("error", &GString::from(e.to_string().as_str()));
+                }
             }
             out.push(&d.to_variant());
         }
