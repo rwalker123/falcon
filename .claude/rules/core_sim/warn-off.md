@@ -166,6 +166,11 @@ share one gate, `warn_soldiers::scatter_reason`, and it is re-checked on arrival
   the unit's war leader opens once per scatter; nobody there means no attack, hostility or goodwill and the
   unit still holds. Feed lines to both peoples: `source_scattered` with `status=scattered|empty unit= source=
   faction= against= [bands=] [reason=] [count=]`; `source_hold_ended` with `status=left|...`.
+- **A hold that ends is told** (`tell_hold_ended`, both peoples, `source_hold_ended` with `status=left
+  reason=`): `food`, `gone` (the source), `peace`, `recalled` (`unit_recall`, or `recall_expedition` on its party) and
+  `ordered` (anything through `retarget`: `unit_attack`, or `unit_march` at another source). It is told before the
+  phase changes (`tell_hold_ended_by_order`). Sending the unit at the SAME source is no end, a unit only marching tells
+  nothing, and a hold lost in a battle is the battle's to tell.
 - **Holding** is `MarchPhase::HoldingSource { since_turn }` (wire status `holding`; not `is_holding()`).
   It eats, can be recalled or retargeted, follows a herd (it walks after it and stays `HoldingSource` with the
   same `since_turn` when it ends the turn on the herd's tile: no second scatter, no feed line, still held; it

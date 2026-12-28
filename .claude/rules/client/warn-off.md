@@ -207,7 +207,8 @@ rules are in `overlay-channels.md` -> "Worked-source marks".
 `source_scattered` and `hostility` are Notable receipts and an Alert only when bad news for the viewer
 (`HudWarnVocab.is_bad_news`: a crew of ours scattered, hostility someone else opened). A line with a `source=`
 token wears a `Go there` link (`EventDockPanel.source_place_requested`, relayed by `Main` to
-`HudLayer.show_source_place`); hostility lines carry no place and no link.
+`HudLayer.show_source_place`); hostility lines carry no place and no link. `source_hold_ended` carries `source=`, so a line
+saying soldiers left a site links to it, for their soldiers and ours.
 
 ## Who may warn off, and where
 

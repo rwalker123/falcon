@@ -378,6 +378,14 @@ bounded by the cap, never by the haul**; the width is the card's. Names come fro
 (`HudLoadoutVocab.material_label`); icons are `HudSprites` marks (`workers` for captives, `food`, the id's own mark when
 art exists, else `kit_fallback`). Harness: `chapters/camp_aftermath.gd`.
 
+**An army that got away is an outcome of the same panel.** `army_got_away` (one row per unit of the viewer's that was
+after it, from `war.rs`) opens it with no goods: titled with the army's name, `They fell back. No fight.` (`They are
+gone. No fight.` when something else ended the army) over what the units do next (`<unit> is heading home.`, `Your N
+units are heading home.`, `<unit> goes on to <camp>.`). `HudAftermathVocab.escape_model` builds it; the controller keys
+it on the enemy unit and the turn, so a second unit after the same army joins the open panel. A row with `fought=1`
+opens nothing, since that battle had its own panel, and stays a dock row. Names cross in `enemy_name=` / `unit_name=`
+with their spaces as underscores.
+
 ### One battle panel (#974)
 
 One fight puts up ONE surface, `BattlePanel`, and every figure in it is one count.

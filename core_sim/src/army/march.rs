@@ -646,6 +646,13 @@ fn retarget(
             format!("{verb}: every soldier in that unit is wounded."),
         ));
     }
+    // A hold sent elsewhere ends here, and both peoples are told before its phase changes.
+    crate::warn_soldiers::tell_hold_ended_by_order(
+        world,
+        found.id,
+        crate::warn_soldiers::REASON_ORDERED,
+        Some(&target),
+    );
     if let Some(party) = party_entity {
         if let Some(mut expedition) = world.get_mut::<Expedition>(party) {
             if let ExpeditionMission::Attack {
@@ -1160,6 +1167,12 @@ pub fn apply_unit_recall(
     if !found.is_away() {
         return Err(refused(kind(), "unit_recall: that unit is not away."));
     }
+    crate::warn_soldiers::tell_hold_ended_by_order(
+        world,
+        found.id,
+        crate::warn_soldiers::REASON_RECALLED,
+        None,
+    );
     send_home(world, found.id);
     Ok(applied(world, found.id, "is recalled and turns for home"))
 }

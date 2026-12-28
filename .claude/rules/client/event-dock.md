@@ -1399,3 +1399,7 @@ camp, and `herd=` / `species=` are ids. The Warrior card reads the matching per-
 rungs, a hold ending, a raze and a take are Notable. The detail keys `unit`, `source`, `against`, `bands` and
 `opened` are in `DETAIL_KEY_HIDDEN`: the sim composes the readable label itself and the dock only swaps
 `Faction N` for the people's name. The arc is `warn-off.md`.
+
+These five kinds, the army and pack sightings and `army_got_away` are in `HudEventVocab.LABEL_ONLY_KINDS`: the label says
+everything their tokens do, so no detail phrase is drawn beside it. `army_got_away` is Notable on the Battles channel
+and its label is composed client-side (`HudAftermathVocab.escape_label`: *Snowreach war party fell back. No fight.*).

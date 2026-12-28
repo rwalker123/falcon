@@ -62,6 +62,7 @@ const TITLE_BATTLE_PACK_FORMAT := "%s at %s"
 const TITLE_BATTLE_FIELD := "Battle in the open"
 ## An outcome's tab and orb row name the camp it was done to.
 const TITLE_AFTERMATH_FORMAT := "After the battle at %s"
+const TITLE_ESCAPE_FORMAT := "%s got away"
 const TITLE_OPENING := "The opening"
 const TITLE_FORK := "A question at the fire"
 const TITLE_CAMP_WARNING := "An army approaches"

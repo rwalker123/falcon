@@ -9,6 +9,9 @@ extends RefCounted
 ## busy, exactly as a battle panel does. Closing it leaves a reopen row in the orb for the rest of the turn; the next turn
 ## drops it. An onlooker is never sent the rows, so nothing is shown to one.
 ##
+## An army the viewer sent units at that got away (`army_got_away`) is an outcome here too, in the same panel: one per army
+## and turn, however many units were after it, and none when the two had already fought (that battle had its own panel).
+##
 ## One panel per outcome (de-duplicated on the kind, the camp and the turn it was filed in). The camp's name is
 ## `HudEventVocab.camp_name_of` over this HUD's band roster, the resolver the event dock reads too.
 
@@ -26,6 +29,7 @@ const EVENT_DETAIL_KEY := "detail"
 ## (`AttentionController.RESOLUTION_TICK_LAG`).
 const RESOLUTION_TICK_LAG := 1
 const DEDUPE_KEY_FORMAT := "%s:%d:%d"
+const CHASER_UNIT_KEY := "unit"
 
 var _host: Node = null
 var _stage: StageController = null
@@ -38,6 +42,8 @@ var _panels: Dictionary = {}
 var _models: Dictionary = {}
 var _seen_turn: Dictionary = {}
 var _keys: Dictionary = {}
+## Per escape id: the `HudAftermathVocab.parse_escape` rows of the units that were after the army.
+var _chasers: Dictionary = {}
 var _last_rows: Array = []
 
 func setup(host: Node, band_labor: HudBandLaborState, stage: StageController) -> void:
@@ -67,13 +73,16 @@ func ingest_events(events_variant: Variant) -> void:
 			continue
 		var entry: Dictionary = entry_variant
 		var kind := String(entry.get(EVENT_KIND_KEY, ""))
-		if not HudEventVocab.CAMP_KINDS.has(kind):
+		if not HudEventVocab.CAMP_KINDS.has(kind) and kind != HudEventVocab.KIND_ARMY_GOT_AWAY:
 			continue
 		if int(entry.get(EVENT_TICK_KEY, -1)) != _turn - RESOLUTION_TICK_LAG:
 			continue
 		if int(entry.get(EVENT_FACTION_KEY, HudConst.NO_FACTION_ID)) != HudConst.PLAYER_FACTION_ID:
 			continue
-		_take(kind, entry)
+		if kind == HudEventVocab.KIND_ARMY_GOT_AWAY:
+			_take_escape(entry)
+		else:
+			_take(kind, entry)
 
 func _take(kind: String, entry: Dictionary) -> void:
 	var detail := String(entry.get(EVENT_DETAIL_KEY, ""))
@@ -87,7 +96,10 @@ func _take(kind: String, entry: Dictionary) -> void:
 	if camp == "":
 		return
 	var other := int(tokens["to"]) if side == HudEventVocab.SIDE_LOST else int(tokens["from"])
-	var model := HudAftermathVocab.model(kind, detail, camp, FactionMark.faction_name(other), _item_names)
+	_hold(key, HudAftermathVocab.model(kind, detail, camp, FactionMark.faction_name(other), _item_names))
+
+## Files a new outcome under `key` and asks the player about it; answers its id.
+func _hold(key: String, model: Dictionary) -> int:
 	var id := _next_id
 	_next_id += 1
 	_keys[key] = id
@@ -95,6 +107,31 @@ func _take(kind: String, entry: Dictionary) -> void:
 	_seen_turn[id] = _turn
 	_present(id)
 	_emit_rows()
+	return id
+
+## One unit's row about an army that got away. A second unit after the same army joins the panel already asked.
+func _take_escape(entry: Dictionary) -> void:
+	var tokens := HudAftermathVocab.parse_escape(String(entry.get(EVENT_DETAIL_KEY, "")))
+	if bool(tokens["fought"]):
+		return
+	var key := DEDUPE_KEY_FORMAT % [HudEventVocab.KIND_ARMY_GOT_AWAY, int(tokens["enemy_unit"]), int(entry.get(EVENT_TICK_KEY, 0))]
+	if not _keys.has(key):
+		var id := _hold(key, HudAftermathVocab.escape_model([tokens], _camp_label))
+		_chasers[id] = [tokens]
+		return
+	var held := int(_keys[key])
+	var chasers: Array = _chasers[held]
+	for chaser in chasers:
+		if int(chaser[CHASER_UNIT_KEY]) == int(tokens[CHASER_UNIT_KEY]):
+			return
+	chasers.append(tokens)
+	_models[held] = HudAftermathVocab.escape_model(chasers, _camp_label)
+	if _stage.is_open(HudStageVocab.aftermath_surface(held)):
+		_render(held)
+	_emit_rows()
+
+func _camp_label(band: int) -> String:
+	return _band_labor.host_label_for_id(band) if _band_labor != null else ""
 
 func _ensure_panel(id: int) -> CampAftermathPanel:
 	var held: CampAftermathPanel = _panels.get(id)
@@ -165,6 +202,7 @@ func _forget(id: int) -> void:
 	_panels.erase(id)
 	_models.erase(id)
 	_seen_turn.erase(id)
+	_chasers.erase(id)
 	for key in _keys.keys():
 		if int(_keys[key]) == id:
 			_keys.erase(key)

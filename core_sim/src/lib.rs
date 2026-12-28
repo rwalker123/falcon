@@ -1714,7 +1714,9 @@ pub fn build_headless_app() -> App {
                 // its deadline and its waiting party in the same turn; silence is a refusal.
                 // An envoy that arrived to demand, offer a stay or ask for peace posts its errand
                 // between the two, after rechecking what it was sent about.
-                warn_dealings::post_arrived_envoys.after(systems::advance_expeditions),
+                // **A chased army that folded home is told the turn it did**, before the envoys.
+                war::tell_chases_lost.after(systems::advance_expeditions),
+                warn_dealings::post_arrived_envoys.after(war::tell_chases_lost),
                 dealings::advance_dealings.after(warn_dealings::post_arrived_envoys),
                 // **A stationed party's standing in a foreign host's camp raises the host people's
                 // opinion of its own.** It reads every party's phase (settled by

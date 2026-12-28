@@ -621,6 +621,18 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   sorties and fights it in the open. A unit homed at the camp but stationed elsewhere is not exempt, and one homed
   elsewhere but stationed at the camp is. A unit walking to defend is away, so it is never in the garrison the camp
   fields (`stands_at` is `None` while away): the camp battle's own side and the units joining it are disjoint. A chase of an army that is not at the gates of the chaser's own camp is unchanged.
+- **A chase that loses its army says so** (`CommandEventKind::ArmyGotAway`, `army_got_away`). `war::tell_chases_lost`
+  (exclusive, `.after(advance_expeditions)`, before `post_arrived_envoys`) finds each unit chasing an army
+  (`MarchTarget::Army`; `Marching`, `Arrived` or `AtGates`, never returning or fighting) whose target has no live party
+  and ends the chase through `end_lost_chase` (the one function `step_party` also ends a lost chase through): the unit
+  takes its camp back (`resume_march`) or goes home, and ONE line goes to the chaser's people. It runs the turn the enemy
+  folds, while the enemy unit is still in the tree (`settle_folded_units` removes it next turn); it changes orders only,
+  the walk starts next turn. Detail `status=fell_back|gone unit= enemy_unit= against= fought=0|1 next=home|camp [camp=]
+  x= y= enemy_name= unit_name=`; `fell_back` when the enemy unit was still marked returning, else `gone`; `fought` is
+  `last_battle.turn >= left_home_turn`; names ride last with spaces as underscores. The label reads `<enemy> of Faction n
+  fell back before <chaser>` or `<enemy> of Faction n is gone; <chaser> gives up the chase`; an enemy out of the tree is
+  named by the march's `target_name`. An army destroyed later in the stage (after the system ran) is told by the
+  `step_party` path next turn, through the same function.
 - **Last seen.** An enemy army that is still away but out of sight stays in the set with `in_sight` false at its last
   known tile, size, level and status for `war.last_seen_fade_turns` turns (`combat_config.json` -> `war`, opening **5**;
   kept while `tick - last_seen_turn <= fade`, `0` keeps none), then drops. It is **not a target**: `SightedArmies::get`

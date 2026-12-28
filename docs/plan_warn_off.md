@@ -68,9 +68,11 @@ source. A promise ends when the source is gone, when either people is, or when t
 - **On arrival every crew of that people there runs home.** Nobody is hurt and no battle opens. The
   turn's take is lost, the rows end and the declared build is dropped. What is built stays standing.
 - **Soldiers hold the source** until they are recalled or run out of food. While they stand there
-  that people cannot put anyone back on it. Once they go, it can.
+  that people cannot put anyone back on it. Once they go, it can. Both peoples are told when they
+  leave, whatever the reason.
 - **The answer is soldiers.** A holding unit can be attacked, and meets another people's units, as
-  any army in the field does. A beaten one goes home.
+  any army in the field does. A beaten one goes home. One that gets home before the attacker
+  reaches it was not fought: the attacker is told that turn, in the battle's result panel.
 - A source on a camp's own hex is not a scatter target: march on the camp.
   A herd that wanders onto one while soldiers are after it is waited for, beside the camp, while
   their food lasts.

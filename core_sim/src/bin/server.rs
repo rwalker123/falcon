@@ -6038,6 +6038,19 @@ fn handle_recall_expedition(
         return;
     };
     let label = starting_unit_label(app, entity);
+    // A soldiers' party holding a source: its hold ends by this order, and both peoples are told.
+    let held_unit = match app.world.get::<Expedition>(entity).map(|e| &e.mission) {
+        Some(ExpeditionMission::Attack { unit, .. }) => Some(*unit),
+        _ => None,
+    };
+    if let Some(unit) = held_unit {
+        core_sim::warn_soldiers::tell_hold_ended_by_order(
+            &mut app.world,
+            unit,
+            core_sim::warn_soldiers::REASON_RECALLED,
+            None,
+        );
+    }
     if let Some(mut expedition) = app.world.get_mut::<Expedition>(entity) {
         expedition.phase = ExpeditionPhase::Returning;
         // A recon party that is recalled stops following, or `follow_armies` would turn it round.
@@ -10325,6 +10338,7 @@ fn command_kind_display(kind: CommandEventKind) -> &'static str {
         CommandEventKind::SourceHoldEnded => "Source left",
         CommandEventKind::SourceRazed => "Source razed",
         CommandEventKind::SourceTaken => "Source taken",
+        CommandEventKind::ArmyGotAway => "Army got away",
         CommandEventKind::MilitiaShort => "Militia short of weapons",
         CommandEventKind::CancelOrder => "Cancel order",
         CommandEventKind::SiteDiscovered => "Site discovered",

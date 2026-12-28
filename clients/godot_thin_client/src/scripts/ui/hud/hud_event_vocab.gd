@@ -100,6 +100,9 @@ const ARMY_SIGHTED_ATTACK_TEXT := "Attack"
 const ARMY_SIGHTED_KEEP_GOING_TEXT := "Keep going"
 const ARMY_SIGHTED_ATTACK_TOOLTIP := "Open the order of battle and pick who goes after this army."
 const ARMY_SIGHTED_KEEP_GOING_TOOLTIP := "Leave it be: nothing is sent."
+## **An army the viewer's unit was sent at got away** (`war.rs`): one row per unit that was after it. The dock's label and the
+## result panel word it through `HudAftermathVocab` (`escape_label`, `escape_model`).
+const KIND_ARMY_GOT_AWAY := "army_got_away"
 const KIND_CAMP_RAIDED := "camp_raided"
 const KIND_CAMP_RAZED := "camp_razed"
 const KIND_CAMP_CONQUERED := "camp_conquered"
@@ -109,6 +112,11 @@ const KIND_CAMP_WITHDRAWN := "camp_withdrawn"
 const KIND_BATTLE_WITNESSED := "battle_witnessed"
 ## The four victory outcomes, one `camp_*` event pair each.
 const CAMP_KINDS: Array[String] = [KIND_CAMP_RAIDED, KIND_CAMP_RAZED, KIND_CAMP_CONQUERED, KIND_CAMP_WITHDRAWN]
+## Kinds whose label says everything their tokens do (who, where, how far, what happened): no detail phrase is drawn.
+const LABEL_ONLY_KINDS := [KIND_ARMY_GOT_AWAY, KIND_ARMY_SIGHTED, KIND_SCOUTS_SIGHTED, KIND_ARMY_CLOSING,
+	KIND_ARMY_AT_GATES, KIND_PREDATOR_SIGHTED, KIND_PREDATOR_CLOSING, HudWarnVocab.KIND_HOSTILITY,
+	HudWarnVocab.KIND_SOURCE_SCATTERED, HudWarnVocab.KIND_SOURCE_HOLD_ENDED, HudWarnVocab.KIND_SOURCE_RAZED,
+	HudWarnVocab.KIND_SOURCE_TAKEN]
 const SIDE_LOST := "lost"
 const SIDE_GAINED := "gained"
 ## The label each row reads, composed client-side in the viewer's own words (the sim's "X was raided by Faction 1" says
@@ -304,6 +312,7 @@ const RUNG_BY_KIND := {
 	HudWarnVocab.KIND_SOURCE_HOLD_ENDED: RUNG_NOTABLE,
 	HudWarnVocab.KIND_SOURCE_RAZED: RUNG_NOTABLE,
 	HudWarnVocab.KIND_SOURCE_TAKEN: RUNG_NOTABLE,
+	KIND_ARMY_GOT_AWAY: RUNG_NOTABLE,
 	KIND_ARMY_SIGHTED: RUNG_NOTABLE,
 	KIND_SCOUTS_SIGHTED: RUNG_NOTABLE,
 	KIND_ARMY_CLOSING: RUNG_ALERT,
@@ -476,6 +485,7 @@ const CHANNEL_BY_KIND := {
 	KIND_MILITIA_SHORT: CHANNEL_BATTLES,
 	# War news is the WORLD's news, not the running account of a fight, so it stays off the Battles channel.
 	KIND_CAMP_RAIDED: DEFAULT_CHANNEL,
+	KIND_ARMY_GOT_AWAY: CHANNEL_BATTLES,
 	KIND_ARMY_SIGHTED: CHANNEL_BATTLES,
 	KIND_SCOUTS_SIGHTED: CHANNEL_BATTLES,
 	KIND_ARMY_CLOSING: CHANNEL_BATTLES,
@@ -711,6 +721,7 @@ static func apply_palette() -> void:
 		HudWarnVocab.KIND_SOURCE_HOLD_ENDED: {"glyph": "⚔", "color": HudStyle.WARN},
 		HudWarnVocab.KIND_SOURCE_RAZED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		HudWarnVocab.KIND_SOURCE_TAKEN: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		KIND_ARMY_GOT_AWAY: {"glyph": "⚔", "color": HudStyle.WARN},
 		KIND_ARMY_SIGHTED: {"glyph": "⚔", "color": HudStyle.WARN},
 		KIND_SCOUTS_SIGHTED: {"glyph": "⚔", "color": HudStyle.WARN},
 		KIND_ARMY_CLOSING: {"glyph": "⚔", "color": HudStyle.WARN},

@@ -563,6 +563,176 @@ fn resume_march(world: &mut World, party: &Party) -> Option<(MarchTarget, UVec2)
     Some((target, pos))
 }
 
+/// **A chase whose target is gone ends, and its people are told**: the unit takes its camp back
+/// ([`resume_march`]) or goes home, exactly as it always did, and a chase of an army files one
+/// [`CommandEventKind::ArmyGotAway`] line to the chaser's people first. Returns the camp target and
+/// its tile when the unit resumed one; `None` when it is turned home. Both callers - the same-turn
+/// [`tell_chases_lost`] and [`step_party`] - end a chase here, so it is told once and never ends in
+/// silence.
+fn end_lost_chase(world: &mut World, party: &Party) -> Option<(MarchTarget, UVec2)> {
+    let lost = match &party.target {
+        MarchTarget::Army { faction, unit } => Some(LostChase::read(world, party, *faction, *unit)),
+        _ => None,
+    };
+    let resumed = resume_march(world, party);
+    if resumed.is_none() {
+        send_home(world, party.unit);
+    }
+    if let Some(lost) = lost {
+        let next = match &resumed {
+            Some((MarchTarget::Band(camp), _)) => format!("next=camp camp={}", camp.0),
+            Some(_) => "next=camp".to_string(),
+            None => "next=home".to_string(),
+        };
+        lost.tell(world, party, &next);
+    }
+    resumed
+}
+
+/// What a chaser knows of the army that got away, read before its chase ends.
+struct LostChase {
+    enemy_faction: FactionId,
+    enemy_unit: UnitId,
+    fell_back: bool,
+    enemy_name: String,
+}
+
+impl LostChase {
+    fn read(world: &World, party: &Party, enemy_faction: FactionId, enemy_unit: UnitId) -> Self {
+        let order = world.resource::<OrderOfBattle>();
+        let fell_back = order.units.get(&enemy_unit).is_some_and(|enemy| {
+            enemy.faction == enemy_faction
+                && enemy
+                    .march
+                    .as_ref()
+                    .is_some_and(|march| march.phase == MarchPhase::Returning)
+        });
+        // A unit already out of the tree (a war party deleted on its return) is named by what the
+        // chase was sent after.
+        let in_tree = crate::warn_soldiers::unit_label(world, enemy_unit);
+        let enemy_name = if in_tree.is_empty() {
+            order
+                .units
+                .get(&party.unit)
+                .and_then(|unit| unit.march.as_ref())
+                .map(|march| march.target_name.clone())
+                .unwrap_or_default()
+        } else {
+            in_tree
+        };
+        Self {
+            enemy_faction,
+            enemy_unit,
+            fell_back,
+            enemy_name,
+        }
+    }
+
+    /// File the line to the chaser's people: `next` is `next=home` or `next=camp camp=<id>`.
+    fn tell(&self, world: &mut World, party: &Party, next: &str) {
+        let (fought, name) = {
+            let unit = world.resource::<OrderOfBattle>().units.get(&party.unit);
+            let fought = unit.is_some_and(|unit| {
+                unit.last_battle
+                    .as_ref()
+                    .is_some_and(|battle| battle.turn >= unit.left_home_turn)
+            });
+            (fought, crate::warn_soldiers::unit_label(world, party.unit))
+        };
+        let at = world
+            .get::<PopulationCohort>(party.entity)
+            .and_then(|cohort| world.get::<Tile>(cohort.current_tile))
+            .map_or(UVec2::ZERO, |tile| tile.position);
+        let (status, label) = if self.fell_back {
+            (
+                "fell_back",
+                format!(
+                    "{} of Faction {} fell back before {name}",
+                    self.enemy_name, self.enemy_faction.0
+                ),
+            )
+        } else {
+            (
+                "gone",
+                format!(
+                    "{} of Faction {} is gone; {name} gives up the chase",
+                    self.enemy_name, self.enemy_faction.0
+                ),
+            )
+        };
+        let detail = format!(
+            "status={status} unit={} enemy_unit={} against={} fought={} {next} x={} y={} \
+             enemy_name={} unit_name={}",
+            party.unit.0,
+            self.enemy_unit.0,
+            self.enemy_faction.0,
+            u8::from(fought),
+            at.x,
+            at.y,
+            self.enemy_name.replace(' ', "_"),
+            name.replace(' ', "_"),
+        );
+        let tick = world.resource::<crate::resources::SimulationTick>().0;
+        world
+            .resource_mut::<crate::resources::CommandEventLog>()
+            .push(crate::resources::CommandEventEntry::new(
+                tick,
+                crate::resources::CommandEventKind::ArmyGotAway,
+                party.faction,
+                label,
+                Some(detail),
+            ));
+    }
+}
+
+/// **A chased army that got away is told the same turn it did** (`docs/plan_battles.md`; an exclusive
+/// system right after `advance_expeditions`, which folds a returning party). For each unit chasing an
+/// army (not returning, not fighting, not waiting on a victory order) whose target has no live party
+/// any more, the chase ends through [`end_lost_chase`]: one line to the chaser's people, then its
+/// camp back or home. Only orders change; the walk starts next turn. The enemy unit is still in the
+/// tree here (`settle_folded_units` removes it next turn), so its name still reads.
+pub fn tell_chases_lost(world: &mut World) {
+    let mut chasers: Vec<Party> = {
+        let mut query = world.query::<(Entity, &Expedition, &PopulationCohort)>();
+        let units = world.resource::<OrderOfBattle>();
+        query
+            .iter(world)
+            .filter_map(|(entity, expedition, cohort)| {
+                let ExpeditionMission::Attack { target, unit, .. } = &expedition.mission else {
+                    return None;
+                };
+                let chasing = matches!(target, MarchTarget::Army { .. })
+                    && units
+                        .units
+                        .get(unit)
+                        .and_then(|found| found.march.as_ref())
+                        .is_some_and(|march| {
+                            matches!(
+                                march.phase,
+                                MarchPhase::Marching
+                                    | MarchPhase::Arrived
+                                    | MarchPhase::AtGates { .. }
+                            )
+                        });
+                chasing.then(|| Party {
+                    entity,
+                    unit: *unit,
+                    target: target.clone(),
+                    faction: cohort.faction,
+                    home: expedition.home_band,
+                    phase: expedition.phase,
+                })
+            })
+            .collect()
+    };
+    chasers.sort_by_key(|party| party.unit);
+    for party in &chasers {
+        if party.phase != ExpeditionPhase::Returning && target_position(world, party).is_none() {
+            end_lost_chase(world, party);
+        }
+    }
+}
+
 /// The target band's faction and current tile, among resident bands.
 fn target_band(world: &mut World, target: BandId) -> Option<(FactionId, UVec2)> {
     let mut query = world.query_filtered::<(&BandId, &PopulationCohort), With<ResidentBand>>();
@@ -848,15 +1018,12 @@ fn step_party(
     let resumed;
     let (party, target_pos) = match target_position(world, party).or(sheltered) {
         Some(pos) => (party, pos),
-        None => match resume_march(world, party) {
+        None => match end_lost_chase(world, party) {
             Some((target, pos)) => {
                 resumed = Party { target, ..*party };
                 (&resumed, pos)
             }
-            None => {
-                send_home(world, party.unit);
-                return None;
-            }
+            None => return None,
         },
     };
 

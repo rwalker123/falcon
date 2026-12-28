@@ -1924,6 +1924,12 @@ pub enum CommandEventKind {
     /// unit= source= faction= against= count= band= opened=`, told to both peoples. Appended after
     /// [`Self::SourceRazed`].
     SourceTaken,
+    /// **The army a unit was chasing got away** (`war::tell_chases_lost`): the chased army folded
+    /// home or is gone, and the chase ends. One line to the chaser's people, detail
+    /// `status=fell_back|gone unit= enemy_unit= against= fought=0|1 next=home|camp [camp=] x= y=
+    /// enemy_name= unit_name=` (names with spaces as underscores). Appended after
+    /// [`Self::SourceTaken`].
+    ArmyGotAway,
 }
 
 impl CommandEventKind {
@@ -2003,6 +2009,7 @@ impl CommandEventKind {
             CommandEventKind::SourceHoldEnded => "source_hold_ended",
             CommandEventKind::SourceRazed => "source_razed",
             CommandEventKind::SourceTaken => "source_taken",
+            CommandEventKind::ArmyGotAway => "army_got_away",
         }
     }
 }

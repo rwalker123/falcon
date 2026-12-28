@@ -385,7 +385,9 @@ pub fn scatter(
     true
 }
 
-/// **Tell both peoples a holding unit left the source** (`reason` is `food` or the like).
+/// **Tell both peoples a holding unit left the source.** `reason` is one of `food` (the food no
+/// longer covers the walk home), `gone` (the source is gone), `peace` (the two peoples made peace),
+/// `recalled` (`unit_recall` or `recall_expedition`) or `ordered` (the unit was sent elsewhere).
 pub fn tell_hold_ended(
     world: &mut World,
     unit: UnitId,
@@ -429,6 +431,37 @@ pub fn tell_hold_ended(
 pub const REASON_FOOD: &str = "food";
 /// The reason word of a hold that ended because the source was gone.
 pub const REASON_GONE: &str = "gone";
+/// The reason word of a hold that ended because the unit was recalled.
+pub const REASON_RECALLED: &str = "recalled";
+/// The reason word of a hold that ended because the unit was sent somewhere else.
+pub const REASON_ORDERED: &str = "ordered";
+
+/// **A hold that ends by order is told**: when `unit` is holding a source, tell both peoples why it
+/// ends, before its phase changes. A unit that is only marching, or holding nothing, tells nothing;
+/// `keeping` names the target an order leaves it on (re-sending a unit at the source it holds is no
+/// end).
+pub fn tell_hold_ended_by_order(
+    world: &mut World,
+    unit: UnitId,
+    reason: &str,
+    keeping: Option<&crate::army::MarchTarget>,
+) {
+    let held = world
+        .resource::<OrderOfBattle>()
+        .units
+        .get(&unit)
+        .and_then(|found| {
+            let march = found.march.as_ref()?;
+            let crate::army::MarchTarget::Source { faction, source } = &march.target else {
+                return None;
+            };
+            (march.phase.is_holding_source() && keeping != Some(&march.target))
+                .then(|| (found.faction, *faction, source.clone()))
+        });
+    if let Some((sender, people, source)) = held {
+        tell_hold_ended(world, unit, sender, people, &source, reason);
+    }
+}
 
 // ------------------------------------------------------------------------------------------------
 // Raze and take

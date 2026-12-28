@@ -47,7 +47,7 @@ When another people works a source you told them to leave and they refused, or y
 - **If nobody is there**, nobody is attacked and nobody is hostile. The soldiers still hold the place.
 - **They go home on arrival** when the reason is gone: for example, a refused demand where the crew has since left.
 - **Then they hold the source.** A holding unit reads *Holding the land* (or *the <species>*) in the order of battle and eats from the food it carried. It goes home when that food would no longer cover the walk back. It follows a herd as it moves. If the herd strays onto a camp of that people, the soldiers wait beside the camp until it moves off.
-- **While they hold it**, the people cannot put anyone back on the source.
+- **While they hold it**, the people cannot put anyone back on the source. When they leave, both peoples get a line in the event dock with a **Go there** link.
 - **Raze** (only where you may) destroys what is built on the source. **Take…** gives the source to a band you choose. **Recall** sends the soldiers home. You find them in the order of battle, on the holding unit's card.
 - **Scattering a crew makes you hostile.** The two peoples are then hostile. See **Other Peoples**.
 
@@ -99,6 +99,8 @@ A unit given no order raids after a few turns.
 **An occupied camp.** While an enemy unit holds your camp, its band panel opens on a red **OCCUPIED** banner with a countdown to the turn the occupier must decide. The occupier's flag stands over the camp on the map, and the band's morale lists what the war cost it.
 
 **After the battle.** The turn the occupier's order is carried out, both sides get a second panel, *After the battle · <Camp>*. It says what happened, naming who did it (*The Reed people raided Ashfell*, *burned Ashfell*, *conquered Ashfell* or *withdrew from Ashfell*; from the other side *You raided Ashfell* and so on). After a raid it shows what was **carried off**, and for a burned camp what was **burned**: a grid of goods, each with its icon and count, captives and food first and then the rest from most to least, with each heading giving the total (*Carried off · 550 goods, 48 kinds*). A large haul scrolls inside the panel rather than growing it. Hover a good for its count. A conquest carries nothing off, because the whole band and all it holds now answer to the conqueror. Like a battle panel it waits as a turn-orb row if something else is showing, and stays in the orb for the rest of the turn once closed. The event dock keeps the same outcome as a row.
+
+**When they get away.** An army you sent a unit at can go home before you reach it. The same panel then says *They fell back. No fight.*, and what your unit does next: it comes home, or goes on to the camp it was marching on before. If something else destroyed that army, it says *They are gone. No fight.*
 
 ## Armies that meet on the way
 
