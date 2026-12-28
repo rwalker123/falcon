@@ -865,22 +865,53 @@ pub fn queued_figures(queued: &[QueuedMove], band: BandId) -> BTreeMap<String, (
 }
 
 /// **THE PACK WEIGHT ALREADY SPOKEN FOR** by the moves queued out of `band`: each good at its
-/// [`unit_load`]; a good the band's `goods` do not know weighs nothing.
+/// [`unit_load`], its group read by [`group_of_good`] so every reader weighs a queued good alike.
 pub fn queued_pack_load(
     queued: &[QueuedMove],
     band: BandId,
-    goods: &BTreeMap<String, GoodFigures>,
+    equipment: &crate::equipment_config::EquipmentConfig,
     carry: &CarryConfig,
     materials: &crate::materials_config::MaterialsConfig,
 ) -> f32 {
     queued
         .iter()
         .filter(|q| q.from == band)
-        .filter_map(|q| {
-            let group = goods.get(&q.good)?.inputs.group;
-            Some(q.amount as f32 * unit_load(group, &q.good, carry, materials))
+        .map(|q| {
+            let group = group_of_good(equipment, &q.good);
+            q.amount as f32 * unit_load(group, &q.good, carry, materials)
         })
         .sum()
+}
+
+/// **THE LOAD A BAND CAN STILL BRING HOME THIS TURN**, in carry weight: its pack less what its queued
+/// moves already carry, never below nothing. The room `supply_move` from a store clamps a fetch on,
+/// and the published `fetchRoom`.
+pub fn fetch_room(
+    cohort: &PopulationCohort,
+    queued: &[QueuedMove],
+    band: BandId,
+    equipment: &crate::equipment_config::EquipmentConfig,
+    carry: &CarryConfig,
+    materials: &crate::materials_config::MaterialsConfig,
+) -> f32 {
+    (crate::carry::band_carry_capacity(cohort, carry).to_f32()
+        - queued_pack_load(queued, band, equipment, carry, materials))
+    .max(0.0)
+}
+
+/// **A good's group as the capture reads it** for a good the band's rows do not name: food and fodder
+/// are food, an equipment item a kit, anything else a material.
+pub fn group_of_good(
+    equipment: &crate::equipment_config::EquipmentConfig,
+    good: &str,
+) -> GoodGroup {
+    if good == FOOD || good == FODDER {
+        GoodGroup::Food
+    } else if equipment.item(good).is_some() {
+        GoodGroup::Kit
+    } else {
+        GoodGroup::Material
+    }
 }
 
 /// **HOW MANY UNITS FIT IN THE PACK ROOM LEFT** at `weight` each, capped at `want`. The one carry

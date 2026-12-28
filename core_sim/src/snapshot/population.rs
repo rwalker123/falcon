@@ -1610,6 +1610,11 @@ pub(crate) struct PopulationStateInputs<'a> {
     pub(crate) queued_goods: BTreeMap<String, (u32, u32)>,
     /// **What the open stores this band may fetch from hold**, per good (#1077); empty for a band the viewer does not own.
     pub(crate) in_stores: BTreeMap<String, f32>,
+    /// **The open stores this band may fetch from**, nearest first (#1077): the list a `supply_move`
+    /// from a store accepts. Empty for a band the viewer does not own.
+    pub(crate) open_stores: Vec<sim_schema::OpenStoreRefState>,
+    /// **The load this band can still bring home this turn** after its queued moves, in carry weight.
+    pub(crate) fetch_room: f32,
     /// **The stores a long move from the band's tile may cache into**, with the room each has left
     /// (own bands only; empty otherwise) - what the `longMoveStores*` forecast is struck over.
     pub(crate) cache_rooms: Vec<crate::goods_cache::CacheRoom>,
@@ -2203,6 +2208,8 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         making_for,
         queued_goods,
         in_stores,
+        open_stores,
+        fetch_room,
         cache_rooms,
         weather,
         goods_weathering,
@@ -3899,6 +3906,9 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         spoil_ahead: spoilage.spoil_ahead,
         storage_saves: spoilage.storage_saves,
         storage_build_min_saved: spoilage.storage_build_min_saved,
+        storehouse_build_min_saved: spoilage.storehouse_build_min_saved,
+        open_stores,
+        fetch_room,
         held_stores: spoilage.held_stores,
         chief_proposals,
         tribe_settlement_stage,
@@ -4800,6 +4810,8 @@ mod tests {
             making_for: Vec::new(),
             queued_goods: Default::default(),
             in_stores: Default::default(),
+            open_stores: Default::default(),
+            fetch_room: 0.0,
             cache_rooms: Vec::new(),
             weather: Default::default(),
             goods_weathering: 0.0,

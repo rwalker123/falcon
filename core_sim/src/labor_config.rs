@@ -505,6 +505,10 @@ pub struct BandOrdersConfig {
     /// the chief (`food_orders`) and a rival's food specialist (it reads the echo on the cohort,
     /// `PopulationCohortState.storageBuildMinSaved`) both act on. Finite and `>= 0`.
     pub storage_build_min_saved: f32,
+    /// **The least carry weight a turn the weather must wear out of a band's spare goods before a
+    /// storehouse is proposed** (#1077) - the chief's and a rival's threshold for a goods store, read
+    /// off `PopulationCohortState.storehouseBuildMinSaved`. Finite and `>= 0`.
+    pub storehouse_build_min_saved: f32,
     /// **Idle turns before a chief's build proposal reads "N hands idle M turns"** (escalation rung 1).
     /// At least 1. An opening value, a playtest dial.
     pub proposal_idle_turns_notice: u32,
@@ -698,6 +702,15 @@ impl LaborConfig {
                 field: "band_orders.storage_build_min_saved",
                 constraint: "be finite and at least 0".to_string(),
                 value: self.band_orders.storage_build_min_saved.to_string(),
+            });
+        }
+        if !self.band_orders.storehouse_build_min_saved.is_finite()
+            || self.band_orders.storehouse_build_min_saved < 0.0
+        {
+            return Err(LaborConfigError::Invalid {
+                field: "band_orders.storehouse_build_min_saved",
+                constraint: "be finite and at least 0".to_string(),
+                value: self.band_orders.storehouse_build_min_saved.to_string(),
             });
         }
         if self.band_orders.proposal_idle_turns_notice == 0 {

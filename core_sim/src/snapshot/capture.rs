@@ -3814,6 +3814,16 @@ pub fn capture_snapshot(
                     };
                     // **The band's spoilage forecast and what storage would save** — own resident
                     // bands only; a party's pack is not a larder.
+                    let band_weather = band_id
+                        .zip(goods_weather.as_deref())
+                        .map(|(band, weather)| weather.lines_of(*band).clone())
+                        .unwrap_or_default();
+                    let shelter_terms = crate::weathering::ShelterTerms {
+                        equipment: &equipment_config,
+                        materials: &materials_config,
+                        weathering: &logistics_cfg.weathering,
+                        item_weight: expedition_cfg.carry.item_carry_weight,
+                    };
                     let spoilage = match (expedition.is_none(), allocation) {
                         (true, Some(allocation)) => crate::band_spoilage::band_spoilage_of(
                             &crate::band_spoilage::BandSpoilInputs {
@@ -3833,6 +3843,8 @@ pub fn capture_snapshot(
                                 held: &held_now,
                                 stores: &reachable_now,
                                 has_leader: leadership.is_some_and(|l| l.leader.is_some()),
+                                weather: &band_weather,
+                                shelter: &shelter_terms,
                                 knows: &|id| {
                                     crate::intensification::knows(
                                         &discovery_progress,
@@ -4075,6 +4087,43 @@ pub fn capture_snapshot(
                                 held
                             }
                             _ => Default::default(),
+                        },
+                        open_stores: match (
+                            expedition.is_none() && cohort.faction == viewer,
+                            band_id,
+                            tile_positions.get(&cohort.current_tile.to_bits()),
+                        ) {
+                            (true, Some(band), Some(at)) => crate::fixed_store::fetchable_over(
+                                &open_stores,
+                                tribes.as_deref(),
+                                preservation_scene.reach_tiles,
+                                preservation_scene.grid,
+                                *band,
+                                cohort.faction,
+                                *at,
+                            )
+                            .into_iter()
+                            .map(|(_, store)| sim_schema::OpenStoreRefState {
+                                x: store.tile.x,
+                                y: store.tile.y,
+                                branch: store.branch.as_str().to_string(),
+                            })
+                            .collect(),
+                            _ => Vec::new(),
+                        },
+                        fetch_room: match (
+                            expedition.is_none() && cohort.faction == viewer,
+                            band_id.zip(logistics_state.as_deref()),
+                        ) {
+                            (true, Some((band, state))) => crate::logistics_pass::fetch_room(
+                                cohort,
+                                &state.queued,
+                                *band,
+                                &equipment_config,
+                                &viewer_carry,
+                                &materials_config,
+                            ),
+                            _ => 0.0,
                         },
                         queued_goods: if cohort.faction == viewer {
                             band_id

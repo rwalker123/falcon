@@ -960,6 +960,7 @@ pub(crate) mod tests {
             material_needed: 4.0,
             material_on_hand: 4.0,
             tile_kept: false,
+            goods_saved: 0.0,
         };
         let band = |save: StorageSaveState, chief: bool| {
             let mut band = own_band(&a_view()).clone();
@@ -1062,5 +1063,90 @@ pub(crate) mod tests {
         let mut none = band(THRESHOLD, 40.0);
         none.chief_proposals.clear();
         assert!(food().answer_proposal(&none).is_none());
+    }
+
+    /// **A storehouse is ordered (leaderless) or approved (led) on its own lever, after food storage**:
+    /// at `storehouseBuildMinSaved` it goes, a hair under it it does not, a food build that qualifies
+    /// goes first, a declared one is never ordered twice, and a band short of food builds neither.
+    #[test]
+    fn a_storehouse_is_built_on_its_own_lever_and_after_food_storage() {
+        use sim_runtime::{ChiefProposalState, StorageSaveState};
+        const GOODS_MIN: f32 = 0.5;
+        const FOOD_MIN: f32 = 0.2;
+        let house = |goods_saved: f32| StorageSaveState {
+            rung: "goods_stores:storehouse".to_string(),
+            goods_saved,
+            lesson_known: true,
+            tile_kept: true,
+            ..Default::default()
+        };
+        let rack = StorageSaveState {
+            rung: "camp_stores:drying_rack".to_string(),
+            keeping: "flesh".to_string(),
+            food_saved: FOOD_MIN * 2.0,
+            lesson_known: true,
+            ..Default::default()
+        };
+        let band = |saves: Vec<StorageSaveState>| {
+            let mut band = own_band(&a_view()).clone();
+            band.storage_build_min_saved = FOOD_MIN;
+            band.storehouse_build_min_saved = GOODS_MIN;
+            band.storage_saves = saves;
+            band
+        };
+        let branch_of = |proposal: Proposal| match &proposal.commands[0] {
+            CommandPayload::AssignLabor { species, .. } => species.clone().unwrap(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            branch_of(
+                food()
+                    .build_storage(&band(vec![house(GOODS_MIN)]))
+                    .expect("at the lever")
+            ),
+            "goods_stores"
+        );
+        assert!(food()
+            .build_storage(&band(vec![house(GOODS_MIN - 0.01)]))
+            .is_none());
+        assert_eq!(
+            branch_of(
+                food()
+                    .build_storage(&band(vec![house(GOODS_MIN * 2.0), rack]))
+                    .expect("both qualify")
+            ),
+            "camp_stores",
+            "food storage first"
+        );
+        let mut declared = house(GOODS_MIN * 2.0);
+        declared.declared = true;
+        assert!(food().build_storage(&band(vec![declared])).is_none());
+        let mut short = band(vec![house(GOODS_MIN)]);
+        short.turns_of_food = 0.0;
+        assert!(food().build_storage(&short).is_none());
+        // Once a storehouse stands with room, `goodsSaved` publishes no row: nothing is ordered.
+        assert!(food().build_storage(&band(Vec::new())).is_none());
+        // A led band's proposal is judged on the same lever.
+        let led = |goods_saved: f32| {
+            let mut band = band(vec![house(goods_saved)]);
+            band.leader_kind = 1;
+            band.chief_proposals = vec![ChiefProposalState {
+                build_key: "goods_stores:storehouse@1,1".to_string(),
+                rung: "goods_stores:storehouse".to_string(),
+                ..Default::default()
+            }];
+            band
+        };
+        assert!(matches!(
+            food().answer_proposal(&led(GOODS_MIN)).unwrap().commands[0],
+            CommandPayload::ApproveProposal { .. }
+        ));
+        assert!(matches!(
+            food()
+                .answer_proposal(&led(GOODS_MIN - 0.01))
+                .unwrap()
+                .commands[0],
+            CommandPayload::DeferProposal { .. }
+        ));
     }
 }

@@ -95,6 +95,119 @@ impl GoodsWeather {
     }
 }
 
+/// The order goods are sheltered in: the shortest open life first, a good that never wears (life 0)
+/// last. Ties break on the good's id at the call sites.
+fn wear_rank(life: f32) -> f32 {
+    if life > 0.0 {
+        life
+    } else {
+        f32::INFINITY
+    }
+}
+
+/// **HOW MUCH OF A GOOD A STORE WITH `room` LEFT TAKES** when `want` of it is waiting: as much as
+/// fits by weight, an item in whole units only, a material in any amount.
+fn shelter_take(room: f32, want: f32, weight: f32, is_item: bool) -> f32 {
+    let fits = if weight > 0.0 { room / weight } else { want };
+    if is_item {
+        want.min(fits.floor())
+    } else {
+        want.min(fits)
+    }
+}
+
+/// What the shelter order reads of the config to price one good.
+pub struct ShelterTerms<'a> {
+    pub equipment: &'a crate::equipment_config::EquipmentConfig,
+    pub materials: &'a crate::materials_config::MaterialsConfig,
+    pub weathering: &'a crate::logistics_config::WeatheringConfig,
+    /// The carry weight of one item.
+    pub item_weight: f32,
+}
+
+/// **THE CARRY WEIGHT A TURN A NEW GOODS STORE OF `capacity` WOULD STOP WEARING OUT** (#1077): the
+/// goods still lying in the open after this turn's shelter (`lines`' `open` and `lost`), placed into
+/// the new store in the pass's own order (shortest open life first, then id, an item in whole units)
+/// and each placed share's loss priced at its weight. The same arithmetic as [`weather_goods`], so a
+/// band whose existing storehouse has room reads 0.
+pub fn goods_a_new_store_would_save(
+    lines: &BTreeMap<String, WeatherLine>,
+    capacity: f32,
+    terms: &ShelterTerms<'_>,
+) -> f32 {
+    goods_a_new_store_would_shelter(lines, capacity, terms)
+        .iter()
+        .map(|(_, saved)| saved)
+        .sum()
+}
+
+/// **WHICH GOODS A NEW STORE WOULD SHELTER, AND WHAT EACH SAVES** (good id, carry weight a turn),
+/// the walk [`goods_a_new_store_would_save`] sums, most saved first then id. A good the store takes
+/// none of is not listed.
+pub fn goods_a_new_store_would_shelter(
+    lines: &BTreeMap<String, WeatherLine>,
+    capacity: f32,
+    terms: &ShelterTerms<'_>,
+) -> Vec<(String, f32)> {
+    struct Wearing {
+        good: String,
+        is_item: bool,
+        open: f32,
+        lost: f32,
+        weight: f32,
+        life: f32,
+    }
+    let mut wearing: Vec<Wearing> = lines
+        .iter()
+        .filter(|(_, line)| line.open > 0.0 && line.lost > 0.0)
+        .filter_map(|(good, line)| {
+            let (is_item, weight, life) = if terms.equipment.item(good).is_some() {
+                (
+                    true,
+                    terms.item_weight,
+                    terms.weathering.gear_open_life_turns,
+                )
+            } else if terms.materials.material(good).is_some() {
+                (
+                    false,
+                    crate::carry::material_weight(terms.materials, good).to_f32(),
+                    terms.weathering.material_life(good).unwrap_or(0.0),
+                )
+            } else {
+                return None;
+            };
+            (life > 0.0).then(|| Wearing {
+                good: good.clone(),
+                is_item,
+                open: line.open,
+                lost: line.lost,
+                weight,
+                life,
+            })
+        })
+        .collect();
+    wearing.sort_by(|a, b| {
+        wear_rank(a.life)
+            .total_cmp(&wear_rank(b.life))
+            .then_with(|| a.good.cmp(&b.good))
+    });
+    let mut room = capacity.max(0.0);
+    let mut sheltered: Vec<(String, f32)> = Vec::new();
+    for good in &wearing {
+        let take = shelter_take(room, good.open, good.weight, good.is_item);
+        if take <= 0.0 {
+            continue;
+        }
+        room -= take * good.weight;
+        sheltered.push((
+            good.good.clone(),
+            good.lost * (take / good.open) * good.weight,
+        ));
+    }
+    sheltered.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    sheltered
+}
+
 /// One good the pass is placing: what is spare of it, what a unit weighs and how long it lasts.
 struct Spare {
     good: String,
@@ -151,9 +264,8 @@ pub fn weather_goods(world: &mut World) {
         // Wearing fastest first: the shortest open life, then the id. A good that never wears
         // (life 0) sorts last and takes no room.
         spare.sort_by(|a, b| {
-            let rank = |s: &Spare| if s.life > 0.0 { s.life } else { f32::INFINITY };
-            rank(a)
-                .total_cmp(&rank(b))
+            wear_rank(a.life)
+                .total_cmp(&wear_rank(b.life))
                 .then_with(|| a.good.cmp(&b.good))
         });
 
@@ -188,16 +300,7 @@ pub fn weather_goods(world: &mut World) {
                     if want <= 0.0 {
                         break;
                     }
-                    let fits = if good.weight > 0.0 {
-                        room / good.weight
-                    } else {
-                        want
-                    };
-                    let take = if good.is_item {
-                        want.min(fits.floor())
-                    } else {
-                        want.min(fits)
-                    };
+                    let take = shelter_take(room, want, good.weight, good.is_item);
                     if take <= 0.0 {
                         continue;
                     }
@@ -390,4 +493,52 @@ fn bench_seats(
         }
     }
     seats
+}
+
+#[cfg(test)]
+mod storehouse_tests {
+    use super::*;
+
+    /// A new store saves the weight of what it would shelter that is wearing out, shortest life
+    /// first, and nothing once its room is spent; a good that never wears takes no room.
+    #[test]
+    fn a_new_store_saves_what_its_room_shelters_of_what_wears_out() {
+        let equipment = crate::equipment_config::EquipmentConfig::builtin();
+        let materials = crate::materials_config::MaterialsConfig::builtin();
+        let logistics = crate::logistics_config::LogisticsConfig::builtin();
+        let terms = ShelterTerms {
+            equipment: &equipment,
+            materials: &materials,
+            weathering: &logistics.weathering,
+            item_weight: 1.0,
+        };
+        let (good, life) = logistics
+            .weathering
+            .material_open_life_turns
+            .iter()
+            .find(|(id, life)| **life > 0.0 && materials.material(id.as_str()).is_some())
+            .map(|(id, life)| (id.clone(), *life))
+            .expect("the shipped roster has a material that wears");
+        let weight = crate::carry::material_weight(&materials, &good).to_f32();
+        let open = 10.0;
+        let lost = open / life;
+        let lines: BTreeMap<String, WeatherLine> = [(
+            good,
+            WeatherLine {
+                sheltered: 0.0,
+                open,
+                lost,
+            },
+        )]
+        .into();
+        let all = goods_a_new_store_would_save(&lines, open * weight * 2.0, &terms);
+        assert!((all - lost * weight).abs() < 1e-4, "{all}");
+        let half = goods_a_new_store_would_save(&lines, open * weight / 2.0, &terms);
+        assert!((half - lost * weight / 2.0).abs() < 1e-4, "{half}");
+        assert_eq!(goods_a_new_store_would_save(&lines, 0.0, &terms), 0.0);
+        assert_eq!(
+            goods_a_new_store_would_save(&BTreeMap::new(), 100.0, &terms),
+            0.0
+        );
+    }
 }

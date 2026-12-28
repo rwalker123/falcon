@@ -430,6 +430,7 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
             let _ = row.insert("material_needed", f64::from(save.materialNeeded()));
             let _ = row.insert("material_on_hand", f64::from(save.materialOnHand()));
             let _ = row.insert("tile_kept", save.tileKept());
+            let _ = row.insert("goods_saved", f64::from(save.goodsSaved()));
             storage_saves.push(&row.to_variant());
         }
     }
@@ -492,6 +493,22 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
         "storage_build_min_saved",
         f64::from(cohort.storageBuildMinSaved()),
     );
+    let _ = dict.insert(
+        "storehouse_build_min_saved",
+        f64::from(cohort.storehouseBuildMinSaved()),
+    );
+    let mut open_stores = VarArray::new();
+    if let Some(rows) = cohort.openStores() {
+        for store in rows.iter() {
+            let mut row = VarDictionary::new();
+            let _ = row.insert("x", store.x() as i64);
+            let _ = row.insert("y", store.y() as i64);
+            let _ = row.insert("branch", store.branch().unwrap_or_default());
+            open_stores.push(&row.to_variant());
+        }
+    }
+    let _ = dict.insert("open_stores", &open_stores);
+    let _ = dict.insert("fetch_room", f64::from(cohort.fetchRoom()));
     let _ = dict.insert("generation", cohort.generation() as i64);
     let _ = dict.insert("faction", cohort.faction() as i64);
     let _ = dict.insert("turns_of_food", cohort.turnsOfFood() as f64);

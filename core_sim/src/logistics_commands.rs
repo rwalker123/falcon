@@ -12,8 +12,8 @@ use crate::{
     logistics::{giveable, GoodFigures, LogisticsState, QueuedKind, QueuedMove, Snooze, Urgency},
     logistics_config::LogisticsConfigHandle,
     logistics_pass::{
-        band_goods, order_kind, pack_fit, queued_figures, queued_pack_load, unit_load, world_hands,
-        BandFacts, FigureConfigs,
+        band_goods, order_kind, pack_fit, queued_figures, unit_load, world_hands, BandFacts,
+        FigureConfigs,
     },
     orders::FactionId,
     resources::SimulationTick,
@@ -166,8 +166,13 @@ fn giver_room(
         .map_or_else(crate::materials_config::MaterialsConfig::builtin, |h| {
             h.get()
         });
-    let room = crate::carry::band_carry_capacity(cohort, &carry).to_f32()
-        - queued_pack_load(queued, id, goods, &carry, &materials);
+    let equipment = world
+        .get_resource::<crate::equipment_config::EquipmentConfigHandle>()
+        .map_or_else(crate::equipment_config::EquipmentConfig::builtin, |h| {
+            h.get()
+        });
+    let room =
+        crate::logistics_pass::fetch_room(cohort, queued, id, &equipment, &carry, &materials);
     let weight = unit_load(held.inputs.group, good, &carry, &materials);
     GiverRoom {
         stock,
@@ -320,8 +325,13 @@ pub fn apply_supply_move_from_store(
     let Some(cohort) = world.get::<PopulationCohort>(taker.entity) else {
         return Err(format!("Band {} is not one of your bands.", to.0));
     };
-    let room = crate::carry::band_carry_capacity(cohort, &carry).to_f32()
-        - queued_pack_load(&queued, to, &goods, &carry, &materials);
+    let equipment = world
+        .get_resource::<crate::equipment_config::EquipmentConfigHandle>()
+        .map_or_else(crate::equipment_config::EquipmentConfig::builtin, |h| {
+            h.get()
+        });
+    let room =
+        crate::logistics_pass::fetch_room(cohort, &queued, to, &equipment, &carry, &materials);
     let pack_units = pack_fit(room, unit_load(group, good, &carry, &materials), u32::MAX);
     if pack_units == 0 {
         return Err(format!("Band {} can carry no more this turn.", to.0));
@@ -631,11 +641,39 @@ pub fn apply_band_goal(
     }
 }
 
+/// Can a store of this kind hold `good`? A food store holds [`FOOD`]; a goods store any material in
+/// the materials roster or item in the equipment roster; a store that is no longer one holds nothing.
+fn store_kind_holds(
+    world: &World,
+    holds: Option<crate::demographics_config::StoreHolds>,
+    good: &str,
+) -> bool {
+    use crate::demographics_config::StoreHolds;
+    match holds {
+        Some(StoreHolds::Food) => good == FOOD,
+        Some(StoreHolds::Goods) => {
+            world
+                .resource::<crate::materials_config::MaterialsConfigHandle>()
+                .get()
+                .material(good)
+                .is_some()
+                || world
+                    .resource::<crate::equipment_config::EquipmentConfigHandle>()
+                    .get()
+                    .item(good)
+                    .is_some()
+        }
+        None => false,
+    }
+}
+
 /// **`store_goal <faction> <x> <y> <branch> <good> <n|clear>`** - the most of one good a tribe's
 /// store takes from its members (units; food in units, `provisions` or `food`). `None` clears the
 /// goal, back to as much as members can spare. Refused for a store that is not there, not the
-/// faction's, not a tribe's, a tribe whose leader band has no leader, a good the store holds none of
-/// (setting a goal), or a good with no goal (clearing one).
+/// faction's, not a tribe's, a tribe whose leader band has no leader, a good this KIND of store
+/// cannot hold (setting a goal: a food store holds `provisions`/`food`, a goods store any material or
+/// equipment item; an empty store may still be told what to take or to keep out), or a good with no
+/// goal (clearing one).
 pub fn apply_store_goal(
     world: &mut World,
     faction: FactionId,
@@ -647,15 +685,23 @@ pub fn apply_store_goal(
     let branch = crate::intensification::BranchId::new(branch_name);
     let (x, y) = (at.x, at.y);
     let good = good_key(good).to_string();
-    let (store_faction, tribe, held) = {
+    let (store_faction, tribe, holds) = {
         let registry = world.resource::<crate::tile_improvement::TileImprovementRegistry>();
         let Some(improvement) = registry.get(at, branch) else {
             return Err(format!("There is no {branch_name} store at ({x}, {y})."));
         };
+        let keeping = &world
+            .resource::<crate::demographics_config::DemographicsConfigHandle>()
+            .get()
+            .keeping;
+        let ladder = world
+            .resource::<crate::intensification::LadderConfigHandle>()
+            .get();
         (
             improvement.faction,
             improvement.owner_tribe(),
-            crate::fixed_store::held_units(improvement),
+            crate::fixed_store::store_view(keeping, &ladder, improvement)
+                .map(|view| view.spec.holds),
         )
     };
     if store_faction != faction {
@@ -686,17 +732,17 @@ pub fn apply_store_goal(
                 .to_string(),
         );
     }
+    if value.is_some() && !store_kind_holds(world, holds, &good) {
+        return Err(format!(
+                "The store at ({x}, {y}) cannot hold {good} - a food store holds provisions, a storehouse holds materials and gear."
+            ));
+    }
     let mut registry = world.resource_mut::<crate::tile_improvement::TileImprovementRegistry>();
     let improvement = registry
         .get_mut(at, branch)
         .expect("the store was just read from this registry");
     match value {
         Some(units) => {
-            if !held.contains_key(&good) {
-                return Err(format!(
-                    "The store at ({x}, {y}) holds no {good} - a goal is set for a good it holds."
-                ));
-            }
             improvement.store_goals.insert(good, units);
         }
         None => {

@@ -7380,16 +7380,27 @@ impl Food {
         if band.leader_kind != 0 || band.is_traveling || self.short_of_food(band) {
             return None;
         }
-        let save = band
+        // Food storage first; a storehouse only when no food build qualifies.
+        let food_save = band
             .storage_saves
             .iter()
             .filter(|save| {
-                save.lesson_known
+                save.goods_saved <= NO_GOODS_SAVED
+                    && save.lesson_known
                     && !save.declared
                     && save.food_saved >= band.storage_build_min_saved
                     && save.material_on_hand >= save.material_needed
             })
-            .max_by(|a, b| a.food_saved.total_cmp(&b.food_saved))?;
+            .max_by(|a, b| a.food_saved.total_cmp(&b.food_saved));
+        let save = food_save.or_else(|| {
+            band.storage_saves.iter().find(|save| {
+                save.goods_saved > NO_GOODS_SAVED
+                    && save.lesson_known
+                    && !save.declared
+                    && save.goods_saved >= band.storehouse_build_min_saved
+                    && save.material_on_hand >= save.material_needed
+            })
+        })?;
         // The rung's wire key is `<branch>:<rung>`.
         let branch = save.rung.split(':').next()?.to_string();
         let here = band_tile(band);
@@ -7413,10 +7424,17 @@ impl Food {
             commands,
             intent: intent_key(SPECIALIST_FOOD, INTENT_STORAGE, band.band_id),
             score: STORAGE_BUILD_SCORE,
-            reason: format!(
-                "storage: {} would save {:.2} {} a turn (threshold {:.2})",
-                save.rung, save.food_saved, save.keeping, band.storage_build_min_saved
-            ),
+            reason: if save.goods_saved > NO_GOODS_SAVED {
+                format!(
+                    "storage: {} would stop {:.2} goods a turn wearing out (threshold {:.2})",
+                    save.rung, save.goods_saved, band.storehouse_build_min_saved
+                )
+            } else {
+                format!(
+                    "storage: {} would save {:.2} {} a turn (threshold {:.2})",
+                    save.rung, save.food_saved, save.keeping, band.storage_build_min_saved
+                )
+            },
             memo: None,
             standing: false,
         })
@@ -7438,6 +7456,11 @@ impl Food {
         let costs_only_work = proposal.build_key.starts_with(PLANT_BUILD_PREFIX);
         let wanted = (costs_only_work || !self.short_of_food(band))
             && match storage {
+                Some(save) if save.goods_saved > NO_GOODS_SAVED => {
+                    save.lesson_known
+                        && !save.declared
+                        && save.goods_saved >= band.storehouse_build_min_saved
+                }
                 Some(save) => {
                     save.lesson_known
                         && !save.declared
@@ -7477,6 +7500,9 @@ impl Food {
 
 /// A chief proposal whose build key starts with this is a plant-ladder climb (`plant:tended@x,y`).
 const PLANT_BUILD_PREFIX: &str = "plant:";
+
+/// A `storageSaves` row whose `goodsSaved` is at or below this is a food row.
+const NO_GOODS_SAVED: f32 = 0.0;
 
 /// A build whose food figure is at or below this adds no food.
 const NO_FOOD_ADDED: f32 = 0.0;

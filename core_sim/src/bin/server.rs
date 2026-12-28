@@ -15531,6 +15531,7 @@ mod tests {
         let mut handle = app.world.resource_mut::<LaborConfigHandle>();
         let mut config = (*handle.0).clone();
         config.band_orders.storage_build_min_saved = f32::MAX;
+        config.band_orders.storehouse_build_min_saved = f32::MAX;
         handle.0 = std::sync::Arc::new(config);
     }
 

@@ -420,7 +420,15 @@ fn store_goal_refuses_in_words() {
     assert_eq!(
         set(&mut p, faction, at.x, FOOD_STORES, "stone", Some(5)),
         Err(format!(
-            "The store at ({}, {}) holds no stone - a goal is set for a good it holds.",
+            "The store at ({}, {}) cannot hold stone - a food store holds provisions, a storehouse holds materials and gear.",
+            at.x, at.y
+        ))
+    );
+    // An empty food store may still be told what to take: provisions it holds none of is accepted.
+    assert_eq!(
+        set(&mut p, faction, at.x, FOOD_STORES, "no_such_good", Some(5)),
+        Err(format!(
+            "The store at ({}, {}) cannot hold no_such_good - a food store holds provisions, a storehouse holds materials and gear.",
             at.x, at.y
         ))
     );
@@ -673,4 +681,56 @@ fn what_wears_soonest_goes_in_first_with_its_reading_intact() {
         giver_put, hide_spare as f32,
         "booked IntoStore on the giver"
     );
+}
+
+/// **A GOAL FOR A GOOD THE STORE HOLDS NONE OF IS FINE**: a goal of 0 set on an empty tribe storehouse
+/// keeps hide out while bone still goes in; a good the kind cannot hold (food) is refused.
+#[test]
+fn a_zero_goal_on_an_empty_storehouse_keeps_that_good_out() {
+    let mut p = a_pair();
+    let at = tile_of(&p.app, p.taker);
+    let id = seat_tribe(&mut p);
+    {
+        let ladder = p.app.world.resource::<LadderConfigHandle>().get();
+        let rung = RungId::new(BranchId::new(GOODS_STORES), "storehouse");
+        let (base, width) = tile_rung_span(rung, &ladder);
+        p.app
+            .world
+            .resource_mut::<TileImprovementRegistry>()
+            .place_owned(
+                at,
+                BranchId::new(GOODS_STORES),
+                p.faction,
+                Some(StoreOwner::Tribe(id)),
+                &ladder,
+            )
+            .set_position(base + width, &ladder);
+    }
+    apply_store_goal(&mut p.app.world, p.faction, at, GOODS_STORES, HIDE, Some(0))
+        .expect("a goal on an empty store");
+    assert!(
+        apply_store_goal(&mut p.app.world, p.faction, at, GOODS_STORES, FOOD, Some(5))
+            .unwrap_err()
+            .contains("cannot hold")
+    );
+    for material in [HIDE, BONE] {
+        p.app
+            .world
+            .get_mut::<PopulationCohort>(p.giver)
+            .expect("band")
+            .stores
+            .deposit_material(
+                material,
+                core_sim::BandKey(vec![0, 0]),
+                scalar_from_f32(STOCKED_UNITS),
+                &std::collections::BTreeMap::from([("toughness".to_string(), READING)]),
+            );
+    }
+    run_turn(&mut p.app);
+    let registry = p.app.world.resource::<TileImprovementRegistry>();
+    let house = registry
+        .get(at, BranchId::new(GOODS_STORES))
+        .expect("the storehouse");
+    assert_eq!(house.goods_materials.material_total(HIDE).to_f32(), 0.0);
+    assert!(house.goods_materials.material_total(BONE).to_f32() > 0.0);
 }

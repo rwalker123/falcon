@@ -404,8 +404,16 @@ Design: `docs/plan_logistics.md` §5.2. The mirror image of the open-store fetch
   proto `StoreGoalCommand` field 117, `CommandPayload::StoreGoal`, `value: None` for `clear`; logged and replayed as
   its text line). `good` is `provisions` (or `food`), a material or an equipment id. Refused in words for: no store
   of that branch on the tile; a store of another people; a store that is not a tribe's; a tribe that is gone; a tribe
-  whose leader band has no leader; setting a goal for a good the store holds none of; clearing a good that has no goal.
+  whose leader band has no leader; setting a goal for a good this kind of store cannot hold (a food store takes
+  `provisions`/`food`; a goods store takes any material or equipment id in the rosters; the refusal says it "cannot
+  hold" it); clearing a good that has no goal.
 - **Wire** (append-only): `TileImprovementState.storeGoals` (`[StoreGoalState { good, value }]`, own people only;
   native key `store_goals`, each entry `{good, value}`).
 - **Save**: `store_goals` rides the improvement (`SAVE_FORMAT_VERSION` 127).
+- **Which stores a band may fetch from** is published, not re-derived by the client:
+  `PopulationCohortState.openStores` (`[OpenStoreRef { x, y, branch }]`, own resident bands, nearest first; native key
+  `open_stores`) is `fixed_store::fetchable_over`, the same `may_fetch_over` test `supply_move ... store` applies, and
+  `fetchRoom` (native `fetch_room`) is the band's pack room for a fetch, `logistics_pass::fetch_room`: carry capacity less
+  every queued good weighed by its own group (`group_of_good`), clamped at 0, the one function the command's clamp
+  also uses. A store in `openStores` is accepted by the verb; one not listed is refused.
 - A world with no tribe store has no site, so the step returns before it reads anything.

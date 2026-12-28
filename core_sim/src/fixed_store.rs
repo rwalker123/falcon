@@ -697,6 +697,29 @@ pub fn may_fetch_over(
     (distance <= reach).then_some(distance)
 }
 
+/// **THE OPEN STORES `band` MAY FETCH FROM, NEAREST FIRST** (distance, then tile row, then column): each
+/// store [`may_fetch_over`] accepts, with its distance. The one list the capture publishes as
+/// `openStores` and the fetch commands read, so a store listed is a store a fetch accepts.
+pub fn fetchable_over<'a>(
+    stores: &'a [OpenStore],
+    tribes: Option<&crate::tribe::TribeRegistry>,
+    reach: u32,
+    grid: (u32, bool),
+    band: BandId,
+    faction: FactionId,
+    at: UVec2,
+) -> Vec<(u32, &'a OpenStore)> {
+    let mut found: Vec<(u32, &OpenStore)> = stores
+        .iter()
+        .filter_map(|store| {
+            may_fetch_over(tribes, reach, grid, store, band, faction, at)
+                .map(|distance| (distance, store))
+        })
+        .collect();
+    found.sort_by_key(|(distance, store)| (*distance, store.tile.y, store.tile.x));
+    found
+}
+
 /// **THE RESOURCES A STORE LOOKUP READS**, bundled so a system with a full parameter list can carry
 /// them as one. Every one is optional: a hand-built world may lack any, and then no band reaches a
 /// store.

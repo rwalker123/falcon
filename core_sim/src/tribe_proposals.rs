@@ -7,9 +7,11 @@
 //! * a **monument** at the members' shared gathering place (the leader band's `belief_anchor`), on the
 //!   rungs `belief_config.json -> improvement_belief` lists, through the gate `tribe_work` itself runs
 //!   (`build_gates::validate_tile_verb`);
-//! * a **storage pit** for each member that owns no store and whose food rots at least
-//!   `labor.band_orders.storage_build_min_saved` a turn (the chief's own `storageSaves` reading,
-//!   [`crate::chief_proposals::band_spoilage_for`]), on that band's camp;
+//! * a **storage pit** for each member with no food store of its own or its tribe's in reach and whose
+//!   food rots at least `labor.band_orders.storage_build_min_saved` a turn (the chief's own
+//!   `storageSaves` reading, [`crate::chief_proposals::band_spoilage_for`]), on that band's camp, then a
+//!   **storehouse** for each member with no goods store of either kind in reach whose spare goods wear
+//!   out at least `storehouse_build_min_saved` a turn;
 //! * **roads** between member camps: a minimum spanning tree over wrap-aware hex distance, each edge
 //!   without a standing link proposed as one road (one `route` work per tile still below grade), only
 //!   when `tribe_levy`'s road gate accepts every tile.
@@ -29,6 +31,7 @@ use sim_schema::TribeProposalState;
 use crate::{
     chief_proposals::{band_spoilage_for, proposal_phrase, BandView},
     components::{BandId, BandName, BuildSource, LaborAllocation, PopulationCohort},
+    demographics_config::StoreHolds,
     grid_utils::hex_distance_wrapped,
     intensification::{RungId, SourceKind},
     keep_on_hand::Keeper,
@@ -162,8 +165,9 @@ fn monument_candidates(world: &World, tribe: &Tribe, members: &[Member]) -> Vec<
     found
 }
 
-/// Whether `band` owns any food store (an improvement holding a fixed-store rung).
-fn owns_a_store(world: &World, band: BandId, faction: FactionId) -> bool {
+/// Whether `band` owns a store that holds `holds` (an improvement holding a fixed-store rung of that
+/// kind).
+fn owns_a_store(world: &World, band: BandId, faction: FactionId, holds: StoreHolds) -> bool {
     let ladder = world.resource::<crate::LadderConfigHandle>().get();
     let keeping = world
         .resource::<crate::demographics_config::DemographicsConfigHandle>()
@@ -176,24 +180,56 @@ fn owns_a_store(world: &World, band: BandId, faction: FactionId) -> bool {
                 && improvement.faction == faction
                 && keeping
                     .keeping
-                    .food_store_spec(&ladder, improvement.held_rung())
-                    .is_some()
+                    .store_spec(&ladder, improvement.held_rung())
+                    .is_some_and(|spec| spec.holds == holds)
         })
 }
 
-/// The storage-pit candidates, one per member that owns no store and loses enough food to rot.
+/// Whether the tribe owns a store that holds `holds` within the supply reach of `camp`: a member
+/// there has a store of its tribe's to put into and fetch from, so it is offered none of its own.
+fn tribe_store_in_reach(world: &World, tribe: &Tribe, camp: UVec2, holds: StoreHolds) -> bool {
+    let ladder = world.resource::<crate::LadderConfigHandle>().get();
+    let keeping = world
+        .resource::<crate::demographics_config::DemographicsConfigHandle>()
+        .get();
+    let Some(reach) = world
+        .get_resource::<crate::SupplyNetworkConfigHandle>()
+        .map(|handle| handle.get().reach_tiles)
+    else {
+        return false;
+    };
+    let width = world.resource::<crate::TileRegistry>().width;
+    let wrap = world
+        .resource::<crate::SimulationConfig>()
+        .map_topology
+        .wrap_horizontal;
+    world
+        .resource::<crate::tile_improvement::TileImprovementRegistry>()
+        .iter()
+        .any(|improvement| {
+            improvement.owner_tribe() == Some(tribe.id)
+                && keeping
+                    .keeping
+                    .store_spec(&ladder, improvement.held_rung())
+                    .is_some_and(|spec| spec.holds == holds)
+                && hex_distance_wrapped(camp, improvement.tile, width, wrap) <= reach
+        })
+}
+
+/// The storage candidates: a pit for each member with no food store of its own or its tribe's in reach
+/// and food rotting at least `storage_build_min_saved` a turn, then a storehouse for each member with
+/// no goods store of its own or its tribe's in reach and spare goods wearing out at least
+/// `storehouse_build_min_saved` a turn (the chief's own `storageSaves` reading for both).
 fn storage_candidates(world: &World, tribe: &Tribe, members: &[Member]) -> Vec<Candidate> {
     let ladder = world.resource::<crate::LadderConfigHandle>().get();
-    let threshold = world
+    let orders = world
         .resource::<LaborConfigHandle>()
         .get()
         .band_orders
-        .storage_build_min_saved;
-    let mut found = Vec::new();
+        .clone();
+    let mut pits = Vec::new();
+    let mut houses = Vec::new();
     for member in members {
-        if owns_a_store(world, member.band, tribe.faction) {
-            continue;
-        }
         let view = BandView {
             entity: member.entity,
             id: member.band,
@@ -203,60 +239,101 @@ fn storage_candidates(world: &World, tribe: &Tribe, members: &[Member]) -> Vec<C
         let Some(spoilage) = band_spoilage_for(world, &view) else {
             continue;
         };
+        let has_food_store = owns_a_store(world, member.band, tribe.faction, StoreHolds::Food)
+            || tribe_store_in_reach(world, tribe, member.camp, StoreHolds::Food);
+        let has_goods_store = owns_a_store(world, member.band, tribe.faction, StoreHolds::Goods)
+            || tribe_store_in_reach(world, tribe, member.camp, StoreHolds::Goods);
         // The pit is the tile-kind store rung the band's own `storageSaves` quotes the most for.
         let mut best: Option<(f32, RungId)> = None;
-        for row in spoilage.actionable(threshold).filter(|row| row.tile_kept) {
-            let Ok(rung) = row.rung.parse::<RungId>() else {
-                continue;
-            };
-            let allowed = crate::build_gates::with_scene(world, |scene| {
-                crate::build_gates::validate_tile_verb(
-                    scene,
-                    tribe.faction,
-                    member.camp,
-                    rung.branch,
-                    ladder.rung(rung),
-                )
-            });
-            if allowed.is_ok() && best.is_none_or(|(saved, _)| row.food_saved > saved) {
-                best = Some((row.food_saved, rung));
+        if !has_food_store {
+            for row in spoilage
+                .actionable(orders.storage_build_min_saved)
+                .filter(|row| row.tile_kept)
+            {
+                let Ok(rung) = row.rung.parse::<RungId>() else {
+                    continue;
+                };
+                if allowed_here(world, tribe, member, &ladder, rung)
+                    && best.is_none_or(|(saved, _)| row.food_saved > saved)
+                {
+                    best = Some((row.food_saved, rung));
+                }
             }
         }
-        let Some((_, rung)) = best else {
-            continue;
-        };
-        if tribe
-            .works
-            .iter()
-            .any(|work| work.same_site(member.camp, rung.branch))
-        {
-            continue;
+        let storehouse = (!has_goods_store)
+            .then(|| spoilage.actionable_goods(orders.storehouse_build_min_saved))
+            .flatten()
+            .and_then(|row| row.rung.parse::<RungId>().ok())
+            .filter(|rung| allowed_here(world, tribe, member, &ladder, *rung));
+        if let Some((_, rung)) = best {
+            pits.extend(storage_candidate(world, tribe, member, &ladder, rung));
         }
-        let name = band_name(world, member.entity, member.band);
-        found.push(Candidate {
-            key: format!(
-                "{KIND_STORAGE}:{}@{},{}",
-                rung.wire_key(),
-                member.camp.x,
-                member.camp.y
-            ),
-            kind: KIND_STORAGE,
-            action: format!(
-                "{} for {name} at ({}, {})",
-                proposal_phrase(ladder.rung(rung)),
-                member.camp.x,
-                member.camp.y
-            ),
-            tile: member.camp,
-            for_band: member.band.0,
-            works: vec![WorkSpec {
-                tile: member.camp,
-                branch: rung.branch,
-                rung,
-            }],
-        });
+        if let Some(rung) = storehouse {
+            houses.extend(storage_candidate(world, tribe, member, &ladder, rung));
+        }
     }
-    found
+    pits.extend(houses);
+    pits
+}
+
+/// Whether the tile verb for `rung` is open to the tribe's people on the member's camp.
+fn allowed_here(
+    world: &World,
+    tribe: &Tribe,
+    member: &Member,
+    ladder: &crate::intensification::LadderConfig,
+    rung: RungId,
+) -> bool {
+    crate::build_gates::with_scene(world, |scene| {
+        crate::build_gates::validate_tile_verb(
+            scene,
+            tribe.faction,
+            member.camp,
+            rung.branch,
+            ladder.rung(rung),
+        )
+    })
+    .is_ok()
+}
+
+/// The candidate for `rung` on `member`'s camp, `None` when the tribe already has a work there.
+fn storage_candidate(
+    world: &World,
+    tribe: &Tribe,
+    member: &Member,
+    ladder: &crate::intensification::LadderConfig,
+    rung: RungId,
+) -> Option<Candidate> {
+    if tribe
+        .works
+        .iter()
+        .any(|work| work.same_site(member.camp, rung.branch))
+    {
+        return None;
+    }
+    let name = band_name(world, member.entity, member.band);
+    Some(Candidate {
+        key: format!(
+            "{KIND_STORAGE}:{}@{},{}",
+            rung.wire_key(),
+            member.camp.x,
+            member.camp.y
+        ),
+        kind: KIND_STORAGE,
+        action: format!(
+            "{} for {name} at ({}, {})",
+            proposal_phrase(ladder.rung(rung)),
+            member.camp.x,
+            member.camp.y
+        ),
+        tile: member.camp,
+        for_band: member.band.0,
+        works: vec![WorkSpec {
+            tile: member.camp,
+            branch: rung.branch,
+            rung,
+        }],
+    })
 }
 
 /// The member pairs of a minimum spanning tree over wrap-aware hex distance between camps (Kruskal;

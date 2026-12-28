@@ -277,6 +277,117 @@ fn nothing_is_proposed_while_the_levy_ceiling_is_none() {
     assert!(offer(&app, tribe).is_some(), "and it returns with the levy");
 }
 
+const STOREHOUSE: &str = "goods_stores:storehouse";
+const STOREHOUSE_BRANCH: &str = "goods_stores";
+/// Open-air stock and the share of it the weather took: goods lying out that a storehouse would save.
+const OPEN_STOCK: f32 = 100.0;
+const LOST_TO_WEATHER: f32 = 5.0;
+const WEARING_GOOD: &str = "wood";
+
+/// Band `n`'s spare wood lies in the open and wears.
+fn wear_in_the_open(app: &mut App, n: u64) {
+    app.world
+        .resource_mut::<core_sim::weathering::GoodsWeather>()
+        .lines
+        .entry(id(n))
+        .or_default()
+        .insert(
+            WEARING_GOOD.to_string(),
+            core_sim::weathering::WeatherLine {
+                sheltered: 0.0,
+                open: OPEN_STOCK,
+                lost: LOST_TO_WEATHER,
+            },
+        );
+}
+
+/// Only the storehouse can be offered: the pit lever is out of reach.
+fn pits_off(app: &mut App) {
+    let mut config = (*app.world.resource::<core_sim::LaborConfigHandle>().get()).clone();
+    config.band_orders.storage_build_min_saved = f32::MAX;
+    app.world.resource_mut::<core_sim::LaborConfigHandle>().0 = std::sync::Arc::new(config);
+}
+
+/// A finished store of `rung` on `tile`, the tribe's.
+fn tribe_store(app: &mut App, tile: UVec2, rung: &str, branch: &str, tribe: TribeId) {
+    let ladder = app.world.resource::<core_sim::LadderConfigHandle>().get();
+    let (base, width) = core_sim::tile_rung_span(rung.parse().unwrap(), &ladder);
+    app.world
+        .resource_mut::<TileImprovementRegistry>()
+        .place_owned(
+            tile,
+            branch.into(),
+            FACTION,
+            Some(core_sim::tile_improvement::StoreOwner::Tribe(tribe)),
+            &ladder,
+        )
+        .set_position(base + width, &ladder);
+}
+
+fn storehouse_key() -> String {
+    format!("storage:{STOREHOUSE}@10,10")
+}
+
+/// **THE TRIBE'S STOREHOUSE CANDIDATE**: offered for a member whose open goods wear and who has no goods
+/// store of its own or the tribe's in reach.
+#[test]
+fn a_storehouse_is_proposed_for_a_member_with_open_goods_and_no_goods_store() {
+    let (mut app, tribe, _, _) = tribe_of_two();
+    learn(&mut app, STORAGE_DISCOVERY_ID);
+    pits_off(&mut app);
+    refresh_tribe_proposals(&mut app.world);
+    assert!(
+        offer(&app, tribe).is_none(),
+        "nothing wears, nothing is offered"
+    );
+    wear_in_the_open(&mut app, 1);
+    refresh_tribe_proposals(&mut app.world);
+    let proposal = offer(&app, tribe).expect("liveness: band 1's goods wear");
+    assert_eq!(proposal.kind, "storage");
+    assert_eq!(proposal.key, storehouse_key());
+    assert_eq!(proposal.for_band, id(1).0);
+}
+
+/// **A TRIBE STOREHOUSE IN REACH SUPPRESSES THE CANDIDATE; A TRIBE PIT DOES NOT.**
+#[test]
+fn a_tribe_storehouse_in_reach_suppresses_the_storehouse_and_a_tribe_pit_does_not() {
+    let (mut app, tribe, _, _) = tribe_of_two();
+    learn(&mut app, STORAGE_DISCOVERY_ID);
+    pits_off(&mut app);
+    wear_in_the_open(&mut app, 1);
+    tribe_store(&mut app, PLACE, PIT, PIT_BRANCH, tribe);
+    refresh_tribe_proposals(&mut app.world);
+    assert_eq!(
+        offer(&app, tribe).map(|o| o.key),
+        Some(storehouse_key()),
+        "a pit is no roof for goods"
+    );
+    tribe_store(&mut app, PLACE, STOREHOUSE, STOREHOUSE_BRANCH, tribe);
+    refresh_tribe_proposals(&mut app.world);
+    assert!(
+        offer(&app, tribe).is_none(),
+        "the tribe's storehouse already covers band 1: {:?}",
+        offer(&app, tribe)
+    );
+}
+
+/// **A TRIBE STOREHOUSE DOES NOT SUPPRESS THE PIT.**
+#[test]
+fn a_tribe_storehouse_does_not_suppress_the_pit() {
+    let (mut app, tribe, one, two) = tribe_of_two();
+    learn(&mut app, STORAGE_DISCOVERY_ID);
+    make_it_rot(&mut app, one);
+    make_it_rot(&mut app, two);
+    own_a_pit(&mut app, EAST, 2);
+    tribe_store(&mut app, PLACE, STOREHOUSE, STOREHOUSE_BRANCH, tribe);
+    refresh_tribe_proposals(&mut app.world);
+    assert_eq!(
+        offer(&app, tribe).map(|o| o.key),
+        Some(format!("storage:{PIT}@10,10")),
+        "a storehouse holds goods, not food"
+    );
+}
+
 #[test]
 fn a_pit_is_proposed_for_the_rotting_band_without_one_and_the_carrier_is_that_band() {
     let (mut app, tribe, one, two) = tribe_of_two();

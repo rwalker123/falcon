@@ -19,10 +19,11 @@ use crate::state::population::{
     HarvestTaskState, HeldStoreState, KeepRaiseState, KeepingMealState, KeepingSpoilState,
     KitItemConditionState, KitNeedItemState, KitNeedRecipeState, KitNeedState, KitToeLineState,
     LaborAssignmentState, MaterialAmountState, MaterialBatchState, MaterialShortfallState,
-    OpenAskState, PoolCrewLineState, PoolToeLineState, PoolingLinkState, PopulationCohortState,
-    PopulationDemographicsState, ScoutTaskState, SettlementProgressState, SettlementStageViewState,
-    SourcePriorityState, StorageSaveState, StoreRowState, TransferCrossingState,
-    TribeClosenessState, TribePairState, TribeProposalState, TribeWorkState, WorkKitWantState,
+    OpenAskState, OpenStoreRefState, PoolCrewLineState, PoolToeLineState, PoolingLinkState,
+    PopulationCohortState, PopulationDemographicsState, ScoutTaskState, SettlementProgressState,
+    SettlementStageViewState, SourcePriorityState, StorageSaveState, StoreRowState,
+    TransferCrossingState, TribeClosenessState, TribePairState, TribeProposalState, TribeWorkState,
+    WorkKitWantState,
 };
 use crate::state::subsistence::BuildLegState;
 use crate::world::{WorldDelta, WorldSnapshot};
@@ -917,6 +918,7 @@ fn create_populations<'a>(
             let spoil_ahead = create_spoil_ahead(builder, &cohort.spoil_ahead);
             let held_stores = create_held_stores(builder, &cohort.held_stores);
             let storage_saves = create_storage_saves(builder, &cohort.storage_saves);
+            let open_stores = create_open_stores(builder, &cohort.open_stores);
             let chief_proposals = create_chief_proposals(builder, &cohort.chief_proposals);
             let kit_needs = create_kit_needs(builder, &cohort.kit_needs);
             let materials_free = create_material_amounts(builder, &cohort.materials_free);
@@ -1195,6 +1197,9 @@ fn create_populations<'a>(
                     longMoveStoresItems: cohort.long_move_stores_items,
                     longMoveStoresMaterials: cohort.long_move_stores_materials,
                     goodsWeathering: cohort.goods_weathering,
+                    storehouseBuildMinSaved: cohort.storehouse_build_min_saved,
+                    openStores: Some(open_stores),
+                    fetchRoom: cohort.fetch_room,
                     foodLeftBehind: cohort.food_left_behind,
                     // WHAT TO MAKE NEXT — appended last. Always written; empty is a real answer.
                     craftSuggestions: Some(craft_suggestions),
@@ -2346,6 +2351,13 @@ fn decode_population(
         long_move_stores_items: cohort.longMoveStoresItems(),
         long_move_stores_materials: cohort.longMoveStoresMaterials(),
         goods_weathering: cohort.goodsWeathering(),
+        storehouse_build_min_saved: cohort.storehouseBuildMinSaved(),
+        open_stores: map_rows(cohort.openStores(), |row| OpenStoreRefState {
+            x: row.x(),
+            y: row.y(),
+            branch: text(row.branch()),
+        }),
+        fetch_room: cohort.fetchRoom(),
         food_left_behind: cohort.foodLeftBehind(),
         craft_suggestions: map_rows(cohort.craftSuggestions(), |suggestion| {
             CraftSuggestionState {
@@ -2577,6 +2589,7 @@ fn decode_population(
             material_needed: row.materialNeeded(),
             material_on_hand: row.materialOnHand(),
             tile_kept: row.tileKept(),
+            goods_saved: row.goodsSaved(),
         }),
         food_into_store: cohort.foodIntoStore(),
         food_from_store: cohort.foodFromStore(),
@@ -3274,6 +3287,29 @@ fn create_storage_saves<'a>(
                     materialNeeded: row.material_needed,
                     materialOnHand: row.material_on_hand,
                     tileKept: row.tile_kept,
+                    goodsSaved: row.goods_saved,
+                },
+            )
+        })
+        .collect();
+    builder.create_vector(&offsets)
+}
+
+/// `PopulationCohortState.openStores`.
+fn create_open_stores<'a>(
+    builder: &mut FbBuilder<'a>,
+    rows: &[OpenStoreRefState],
+) -> WIPOffset<flatbuffers::Vector<'a, ForwardsUOffset<fb::OpenStoreRef<'a>>>> {
+    let offsets: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            let branch = builder.shared_string(&row.branch);
+            fb::OpenStoreRef::create(
+                builder,
+                &fb::OpenStoreRefArgs {
+                    x: row.x,
+                    y: row.y,
+                    branch: Some(branch),
                 },
             )
         })

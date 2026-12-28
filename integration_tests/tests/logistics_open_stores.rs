@@ -861,3 +861,156 @@ fn a_queued_move_from_a_store_survives_save_and_load_and_arrives() {
         "the loaded world carried the move ({fetched})"
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// The published list of stores a band may fetch from, against the verb
+// ---------------------------------------------------------------------------------------------
+
+/// Tiles from the taker the far store stands: past `reach_tiles` whichever way the map wraps.
+const FAR_TILES: u32 = 15;
+/// The store next door, in reach of both bands.
+const NEXT_DOOR: u32 = 1;
+/// The store two tiles off, still in reach.
+const TWO_OFF: u32 = 2;
+
+/// The taker's published `openStores` and `fetchRoom`, off the encoded frame.
+fn published_fetch(app: &mut App, band: BandId) -> (Vec<(u32, u32, String)>, f32) {
+    recapture_snapshot_in_place(&mut app.world);
+    let snapshot = app
+        .world
+        .resource::<SnapshotHistory>()
+        .latest_entry()
+        .expect("a snapshot")
+        .snapshot;
+    let bytes = sim_schema::encode_snapshot_flatbuffer(snapshot.as_ref());
+    let frame = sim_schema::decode_snapshot_flatbuffer(bytes.as_ref()).expect("a valid frame");
+    let cohort = frame
+        .populations
+        .iter()
+        .find(|cohort| cohort.band_id == band.0)
+        .expect("the band is on the wire");
+    (
+        cohort
+            .open_stores
+            .iter()
+            .map(|store| (store.x, store.y, store.branch.clone()))
+            .collect(),
+        cohort.fetch_room,
+    )
+}
+
+/// **EVERY STORE `openStores` LISTS IS ACCEPTED BY `supply_move ... store`, EVERY ONE IT DOES NOT IS
+/// REFUSED**, over one world holding an abandoned store in reach, one out of reach, one whose owner is
+/// still near and a tribe's the band is not a member of.
+#[test]
+fn every_listed_store_is_accepted_by_the_verb_and_every_unlisted_one_is_refused() {
+    let mut p = a_pair();
+    let at = tile_of(&p.app, p.taker);
+    let (width, _) = p.app.world.resource::<SimulationConfig>().grid_size.into();
+    let tribe = {
+        let anchor = tile_of(&p.app, p.giver);
+        let giver = p.giver;
+        if let Some(mut leadership) = p.app.world.get_mut::<core_sim::BandLeadership>(giver) {
+            leadership.leader = Some(core_sim::BandLeader {
+                name: "Chief".to_string(),
+                kind: core_sim::LeaderKind::Chief,
+                since_turn: 1,
+            });
+        }
+        let members = std::collections::BTreeSet::from([p.giver_id]);
+        core_sim::found_scenario_tribe(&mut p.app.world, p.faction, &members, anchor)
+            .expect("a tribe the taker is not in")
+    };
+    let nobody = BandId(u64::MAX);
+    let abandoned = at;
+    let far = UVec2::new((at.x + FAR_TILES) % width, at.y);
+    let owner_near = UVec2::new(at.x + NEXT_DOOR, at.y);
+    let outsiders = UVec2::new(at.x + TWO_OFF, at.y);
+    dig_pit(
+        &mut p.app,
+        abandoned,
+        p.faction,
+        Some(StoreOwner::Band(nobody)),
+        PIT_FOOD,
+    );
+    dig_pit(
+        &mut p.app,
+        far,
+        p.faction,
+        Some(StoreOwner::Band(nobody)),
+        PIT_FOOD,
+    );
+    dig_pit(
+        &mut p.app,
+        owner_near,
+        p.faction,
+        Some(StoreOwner::Band(p.giver_id)),
+        PIT_FOOD,
+    );
+    dig_pit(
+        &mut p.app,
+        outsiders,
+        p.faction,
+        Some(StoreOwner::Tribe(tribe)),
+        PIT_FOOD,
+    );
+    let (listed, _) = published_fetch(&mut p.app, p.taker_id);
+    let is_listed = |tile: UVec2| {
+        listed
+            .iter()
+            .any(|(x, y, branch)| (*x, *y) == (tile.x, tile.y) && branch == FOOD_STORES)
+    };
+    assert!(
+        is_listed(abandoned),
+        "liveness: the abandoned store in reach is listed: {listed:?}"
+    );
+    for (name, tile, expected) in [
+        ("abandoned", abandoned, true),
+        ("out of reach", far, false),
+        ("owner near", owner_near, false),
+        ("another tribe's", outsiders, false),
+    ] {
+        assert_eq!(is_listed(tile), expected, "{name} listed? {listed:?}");
+        let verb = apply_supply_move_from_store(
+            &mut p.app.world,
+            p.faction,
+            p.taker_id,
+            (tile.x, tile.y, FOOD_STORES),
+            FOOD,
+            1,
+        );
+        assert_eq!(
+            verb.is_ok(),
+            expected,
+            "{name}: the verb agrees with the list: {verb:?}"
+        );
+    }
+}
+
+/// **A FETCH LARGER THAN `fetchRoom` IS CLAMPED TO IT.**
+#[test]
+fn a_fetch_larger_than_the_published_room_is_clamped_to_it() {
+    let mut p = a_pair();
+    let at = tile_of(&p.app, p.taker);
+    dig_pit(&mut p.app, at, p.faction, None, BIG_PIT_FOOD);
+    let (_, room) = published_fetch(&mut p.app, p.taker_id);
+    assert!(
+        room > 0.0 && room < BIG_PIT_FOOD,
+        "liveness: a real room: {room}"
+    );
+    let queued = apply_supply_move_from_store(
+        &mut p.app.world,
+        p.faction,
+        p.taker_id,
+        (at.x, at.y, FOOD_STORES),
+        FOOD,
+        BIG_PIT_FOOD as u32,
+    )
+    .expect("the store is open") as f32;
+    assert!(
+        queued > 0.0 && queued <= room,
+        "clamped to the room: {queued} of {room}"
+    );
+    let (_, after) = published_fetch(&mut p.app, p.taker_id);
+    assert!(after < 1.0 + EPSILON, "the room is spent: {after}");
+}

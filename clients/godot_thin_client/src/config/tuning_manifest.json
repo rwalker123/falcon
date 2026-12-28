@@ -166,6 +166,17 @@
           "hint": "The spoilage a drying rack or storage pit must save a turn before the chief (or a rival's food specialist) orders it built."
         },
         {
+          "pointer": "/band_orders/storehouse_build_min_saved",
+          "label": "Storehouse threshold",
+          "type": "float",
+          "min": 0,
+          "max": 10,
+          "step": 0.1,
+          "default": 0.5,
+          "unit": "weight/turn",
+          "hint": "The carry weight of spare goods the weather must wear out a turn that a storehouse would stop before it is proposed."
+        },
+        {
           "pointer": "/band_orders/proposal_idle_turns_notice",
           "label": "Proposal: idle notice",
           "type": "int",

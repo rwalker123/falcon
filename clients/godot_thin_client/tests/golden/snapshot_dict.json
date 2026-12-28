@@ -16675,6 +16675,7 @@
       "fertility_hunger": 0.000048,
       "fertility_reserve": 0.000077,
       "fertility_trend": 0.000084,
+      "fetch_room": 95.650002,
       "fodder_income": 108.830002,
       "fodder_need": 18.58,
       "fodder_store": 14.69,
@@ -19400,6 +19401,28 @@
           "want": 194
         }
       ],
+      "open_stores": [
+        {
+          "branch": "populations[0].open_stores[0].branch",
+          "x": 119,
+          "y": 130
+        },
+        {
+          "branch": "populations[0].open_stores[1].branch",
+          "x": 148,
+          "y": 137
+        },
+        {
+          "branch": "populations[0].open_stores[2].branch",
+          "x": 49,
+          "y": 60
+        },
+        {
+          "branch": "populations[0].open_stores[3].branch",
+          "x": 190,
+          "y": 179
+        }
+      ],
       "orders_carried_out": 82.110001,
       "output_multiplier": 0.000001,
       "pack_closing": true,
@@ -19500,6 +19523,7 @@
         {
           "declared": true,
           "food_saved": 25.700001,
+          "goods_saved": 14.06,
           "keeping": "populations[0].storage_saves[0].keeping",
           "lesson_known": false,
           "material_id": "populations[0].storage_saves[0].material_id",
@@ -19511,6 +19535,7 @@
         {
           "declared": false,
           "food_saved": 100.370003,
+          "goods_saved": 49.240002,
           "keeping": "populations[0].storage_saves[1].keeping",
           "lesson_known": true,
           "material_id": "populations[0].storage_saves[1].material_id",
@@ -19522,6 +19547,7 @@
         {
           "declared": false,
           "food_saved": 82.5,
+          "goods_saved": 105.139999,
           "keeping": "populations[0].storage_saves[2].keeping",
           "lesson_known": true,
           "material_id": "populations[0].storage_saves[2].material_id",
@@ -19533,6 +19559,7 @@
         {
           "declared": false,
           "food_saved": 68.580002,
+          "goods_saved": 92.940002,
           "keeping": "populations[0].storage_saves[3].keeping",
           "lesson_known": true,
           "material_id": "populations[0].storage_saves[3].material_id",
@@ -19804,6 +19831,7 @@
           ]
         }
       ],
+      "storehouse_build_min_saved": 16.870001,
       "stores": {
         "populations[0].stores[0].item": 0.000025,
         "populations[0].stores[1].item": 0.000072,
@@ -21883,6 +21911,7 @@
       "fertility_hunger": 0.000157,
       "fertility_reserve": 0.000058,
       "fertility_trend": 0.000143,
+      "fetch_room": 104.660004,
       "fodder_income": 65.330002,
       "fodder_need": 40.869999,
       "fodder_store": 97.489998,
@@ -24499,6 +24528,28 @@
           "want": 97
         }
       ],
+      "open_stores": [
+        {
+          "branch": "populations[1].open_stores[0].branch",
+          "x": 26,
+          "y": 15
+        },
+        {
+          "branch": "populations[1].open_stores[1].branch",
+          "x": 61,
+          "y": 72
+        },
+        {
+          "branch": "populations[1].open_stores[2].branch",
+          "x": 8,
+          "y": 197
+        },
+        {
+          "branch": "populations[1].open_stores[3].branch",
+          "x": 171,
+          "y": 182
+        }
+      ],
       "orders_carried_out": 61.57,
       "output_multiplier": 0.000118,
       "pack_closing": true,
@@ -24599,6 +24650,7 @@
         {
           "declared": true,
           "food_saved": 78.75,
+          "goods_saved": 50.360001,
           "keeping": "populations[1].storage_saves[0].keeping",
           "lesson_known": false,
           "material_id": "populations[1].storage_saves[0].material_id",
@@ -24610,6 +24662,7 @@
         {
           "declared": false,
           "food_saved": 5.21,
+          "goods_saved": 69.080002,
           "keeping": "populations[1].storage_saves[1].keeping",
           "lesson_known": true,
           "material_id": "populations[1].storage_saves[1].material_id",
@@ -24621,6 +24674,7 @@
         {
           "declared": false,
           "food_saved": 102.199997,
+          "goods_saved": 101.889999,
           "keeping": "populations[1].storage_saves[2].keeping",
           "lesson_known": true,
           "material_id": "populations[1].storage_saves[2].material_id",
@@ -24632,6 +24686,7 @@
         {
           "declared": false,
           "food_saved": 52.200001,
+          "goods_saved": 92.190002,
           "keeping": "populations[1].storage_saves[3].keeping",
           "lesson_known": true,
           "material_id": "populations[1].storage_saves[3].material_id",
@@ -24903,6 +24958,7 @@
           ]
         }
       ],
+      "storehouse_build_min_saved": 103.769997,
       "stores": {
         "populations[1].stores[0].item": 0.000168,
         "populations[1].stores[1].item": 0.000153,
@@ -27003,6 +27059,7 @@
       "fertility_hunger": 0.000186,
       "fertility_reserve": 0.000015,
       "fertility_trend": 0.000038,
+      "fetch_room": 90.809998,
       "fodder_income": 34.02,
       "fodder_need": 34.889999,
       "fodder_store": 72.870003,
@@ -29728,6 +29785,28 @@
           "want": 20
         }
       ],
+      "open_stores": [
+        {
+          "branch": "populations[2].open_stores[0].branch",
+          "x": 53,
+          "y": 64
+        },
+        {
+          "branch": "populations[2].open_stores[1].branch",
+          "x": 18,
+          "y": 7
+        },
+        {
+          "branch": "populations[2].open_stores[2].branch",
+          "x": 3,
+          "y": 14
+        },
+        {
+          "branch": "populations[2].open_stores[3].branch",
+          "x": 136,
+          "y": 125
+        }
+      ],
       "orders_carried_out": 71.419998,
       "output_multiplier": 0.000051,
       "pack_closing": false,
@@ -29828,6 +29907,7 @@
         {
           "declared": true,
           "food_saved": 34.509998,
+          "goods_saved": 76.510002,
           "keeping": "populations[2].storage_saves[0].keeping",
           "lesson_known": false,
           "material_id": "populations[2].storage_saves[0].material_id",
@@ -29839,6 +29919,7 @@
         {
           "declared": false,
           "food_saved": 81.550003,
+          "goods_saved": 28.01,
           "keeping": "populations[2].storage_saves[1].keeping",
           "lesson_known": true,
           "material_id": "populations[2].storage_saves[1].material_id",
@@ -29850,6 +29931,7 @@
         {
           "declared": false,
           "food_saved": 56.970001,
+          "goods_saved": 67.489998,
           "keeping": "populations[2].storage_saves[2].keeping",
           "lesson_known": true,
           "material_id": "populations[2].storage_saves[2].material_id",
@@ -29861,6 +29943,7 @@
         {
           "declared": false,
           "food_saved": 57.740002,
+          "goods_saved": 54.970001,
           "keeping": "populations[2].storage_saves[3].keeping",
           "lesson_known": true,
           "material_id": "populations[2].storage_saves[3].material_id",
@@ -30132,6 +30215,7 @@
           ]
         }
       ],
+      "storehouse_build_min_saved": 90.459999,
       "stores": {
         "populations[2].stores[0].item": 0.000151,
         "populations[2].stores[1].item": 0.000094,
@@ -32211,6 +32295,7 @@
       "fertility_hunger": 0.000071,
       "fertility_reserve": 0.000132,
       "fertility_trend": 0.000049,
+      "fetch_room": 7.67,
       "fodder_income": 68.690002,
       "fodder_need": 42.509998,
       "fodder_store": 1.84,
@@ -34827,6 +34912,28 @@
           "want": 195
         }
       ],
+      "open_stores": [
+        {
+          "branch": "populations[3].open_stores[0].branch",
+          "x": 88,
+          "y": 77
+        },
+        {
+          "branch": "populations[3].open_stores[1].branch",
+          "x": 27,
+          "y": 38
+        },
+        {
+          "branch": "populations[3].open_stores[2].branch",
+          "x": 170,
+          "y": 159
+        },
+        {
+          "branch": "populations[3].open_stores[3].branch",
+          "x": 61,
+          "y": 72
+        }
+      ],
       "orders_carried_out": 81.75,
       "output_multiplier": 0.000128,
       "pack_closing": false,
@@ -34927,6 +35034,7 @@
         {
           "declared": true,
           "food_saved": 61.18,
+          "goods_saved": 98.449997,
           "keeping": "populations[3].storage_saves[0].keeping",
           "lesson_known": false,
           "material_id": "populations[3].storage_saves[0].material_id",
@@ -34938,6 +35046,7 @@
         {
           "declared": false,
           "food_saved": 87.43,
+          "goods_saved": 83.949997,
           "keeping": "populations[3].storage_saves[1].keeping",
           "lesson_known": true,
           "material_id": "populations[3].storage_saves[1].material_id",
@@ -34949,6 +35058,7 @@
         {
           "declared": false,
           "food_saved": 84.989998,
+          "goods_saved": 71.489998,
           "keeping": "populations[3].storage_saves[2].keeping",
           "lesson_known": true,
           "material_id": "populations[3].storage_saves[2].material_id",
@@ -34960,6 +35070,7 @@
         {
           "declared": false,
           "food_saved": 64.970001,
+          "goods_saved": 7.49,
           "keeping": "populations[3].storage_saves[3].keeping",
           "lesson_known": true,
           "material_id": "populations[3].storage_saves[3].material_id",
@@ -35231,6 +35342,7 @@
           ]
         }
       ],
+      "storehouse_build_min_saved": 36.689999,
       "stores": {
         "populations[3].stores[0].item": 0.000054,
         "populations[3].stores[1].item": 0.000135,

@@ -703,6 +703,7 @@ fn seed_snapshot() -> WorldSnapshot {
         cohort.hunt_meals = rows();
         cohort.spoil_ahead = rows();
         cohort.storage_saves = rows();
+        cohort.open_stores = rows();
         cohort.held_stores = rows();
         // A proposal's own `keep_raises` is a nested repeated field, so both levels are seeded.
         cohort.chief_proposals = rows_of(crate::state::population::ChiefProposalState {

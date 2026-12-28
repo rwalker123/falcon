@@ -1864,6 +1864,21 @@ table PopulationCohortState {
   // The carry weight of goods the weather wore out of this band's spare gear and materials this turn
   // (own bands only; 0 for any other and for a band that lost none) - what teaches `storage`.
   goodsWeathering:float = 0;
+  // --- WHO BUILDS A STOREHOUSE, AND WHERE A BAND CAN FETCH FROM (appended last, #1077) ---
+  // `labor_config.band_orders.storehouse_build_min_saved`, echoed (carry weight a turn).
+  storehouseBuildMinSaved:float = 0;
+  // The open stores this band may fetch from, in the order the pass draws on them (nearest first); own
+  // bands only. The same set `supply_move_from_store` accepts.
+  openStores:[OpenStoreRef];
+  // The load the band can still bring home this turn after its queued moves, in carry weight.
+  fetchRoom:float = 0;
+}
+
+// One open store a band may fetch from (a row of `PopulationCohortState.openStores`).
+table OpenStoreRef {
+  x:uint = 0;
+  y:uint = 0;
+  branch:string;
 }
 
 // ONE GOOD AT ONE BAND, FORECAST (logistics L1) - a row of `PopulationCohortState.storeRows`.
@@ -2142,6 +2157,9 @@ table StorageSave {
   // True when the rung is a tile improvement built on the band's own tile (a store); false for a band
   // improvement held at the camp (the rack).
   tileKept:bool = false;
+  // (#1077) For a goods store (a storehouse): the carry weight a turn the weather is wearing out of this
+  // band's spare goods that one storehouse of its own on its tile would stop. 0 on a food row.
+  goodsSaved:float = 0;
 }
 
 // One keeping class's hunting meal - a row of `PopulationCohortState.huntMeals`.

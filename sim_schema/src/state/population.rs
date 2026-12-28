@@ -1716,6 +1716,12 @@ pub struct PopulationCohortState {
     pub long_move_stores_materials: f32,
     /// Carry weight of goods the weather wore out this turn (own bands only; #1077).
     pub goods_weathering: f32,
+    /// `band_orders.storehouse_build_min_saved`, echoed (own bands; #1077). Appended last.
+    pub storehouse_build_min_saved: f32,
+    /// **The open stores this band may fetch from**, nearest first (own bands; #1077). Appended last.
+    pub open_stores: Vec<OpenStoreRefState>,
+    /// The load the band can still bring home this turn, in carry weight (own bands; #1077).
+    pub fetch_room: f32,
     /// **The food this band left behind on a long move** since the last turn frame — one term of the
     /// larder ledger identity (`snapshot.fbs` → `foodLeftBehind`). Appended last.
     #[serde(default)]
@@ -2653,6 +2659,18 @@ pub struct StorageSaveState {
     pub material_on_hand: f32,
     /// A tile improvement on the band's own tile (a store) rather than a band improvement.
     pub tile_kept: bool,
+    /// A goods store's row: the carry weight a turn that one storehouse on the band's tile would stop
+    /// the weather wearing out (#1077). `0` on a food row.
+    pub goods_saved: f32,
+}
+
+/// **ONE OPEN STORE A BAND MAY FETCH FROM** — a row of [`PopulationCohortState::open_stores`] (#1077).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct OpenStoreRefState {
+    pub x: u32,
+    pub y: u32,
+    /// The store's branch id (`food_stores`, `goods_stores`).
+    pub branch: String,
 }
 
 /// **ONE KEEPING CLASS'S HUNTING MEAL** — a row of [`PopulationCohortState::hunt_meals`]: the food

@@ -549,7 +549,7 @@ Surplus spoilage belongs to the band and its storage, never to a hunt row. Engin
   keeping, shelfLifeTurns}]`, one row per `keeping.preservation` rung the band HOLDS (the rack at its camp; a
   store on the tile the band stands on), so the rack reads "meat keeps 20 turns". `BandImprovementState`
   also carries `buildFraction` (the tile improvement's twin, `BandImprovement::build_fraction`). Native keys
-  `spoil_ahead`, `storage_saves`, `storage_build_min_saved`, `held_stores`, `band_improvements`.
+  `spoil_ahead`, `storage_saves` (a goods-store row adds `goods_saved`), `storage_build_min_saved`, `storehouse_build_min_saved`, `open_stores`, `fetch_room`, `held_stores`, `band_improvements`.
 - **`foodSaved`** = the total spoil rate now less the same projection with that entry's class held
   at its `shelf_life_turns`. **Approximation for a tile store (the pit):** its class is treated as
   held in the larder rather than modelling the deposit into the pit. `lessonKnown` is the faction

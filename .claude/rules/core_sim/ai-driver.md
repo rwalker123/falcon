@@ -385,6 +385,10 @@ command the player's Build button sends: `assign_labor <f> <b> band <branch>` (a
 for a traveling band and for a band **short of food** (`Food::short_of_food`: `turnsOfFood` below the profile's
 `food.runway_floor_turns`, the `FoodShort` alarm's own reading).
 
+A **storehouse** row (`goodsSaved > 0`) is ordered on its own lever, `goodsSaved >= storehouseBuildMinSaved`, with the same
+guards, only when no food storage row qualifies; a led band approves a goods proposal on the same echoed lever.
+`goodsSaved` reads 0 once the first storehouse has room, so no second one is ordered.
+
 `Food::answer_proposal` (`food:proposal:<band>`) reads the band's `chiefProposals` row off the wire as any
 player would (`.claude/rules/core_sim/work-party.md` -> "A chief proposes a build") and answers it with
 `approve_proposal <f> <b>` or `defer_proposal <f> <b> <build_key>`: a band short of food puts every build off except a plant climb (`plant:` key, it costs hands not food);

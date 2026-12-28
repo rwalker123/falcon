@@ -1768,3 +1768,202 @@ fn a_kept_pit_teaches_granaries_and_the_granary_is_raised_above_it_and_holds_two
     });
     assert_eq!(store_capacity(&app, granary()), GRANARY_CAPACITY);
 }
+
+// ---------------------------------------------------------------------------------------------
+// The storehouse: goods wearing out in the open (#1077 stage 2)
+// ---------------------------------------------------------------------------------------------
+
+fn goods_stores() -> BranchId {
+    BranchId::new("goods_stores")
+}
+fn storehouse() -> RungId {
+    RungId::new(goods_stores(), "storehouse")
+}
+
+/// Move the two storage levers: the food rung's and the storehouse's.
+fn set_storage_levers(app: &mut App, food: f32, goods: f32) {
+    let mut config = (*app.world.resource::<core_sim::LaborConfigHandle>().get()).clone();
+    config.band_orders.storage_build_min_saved = food;
+    config.band_orders.storehouse_build_min_saved = goods;
+    app.world.resource_mut::<core_sim::LaborConfigHandle>().0 = std::sync::Arc::new(config);
+}
+
+/// What a new storehouse would save a turn, off the band's published `storageSaves`.
+fn published_goods_saved(app: &mut App) -> f32 {
+    app.world.insert_resource(ViewerFaction(FACTION));
+    core_sim::recapture_snapshot_in_place(&mut app.world);
+    let snapshot = app
+        .world
+        .resource::<SnapshotHistory>()
+        .latest_entry()
+        .expect("a snapshot was captured")
+        .snapshot;
+    snapshot
+        .populations
+        .iter()
+        .find(|cohort| cohort.band_id == BAND)
+        .expect("the fixture band is on the wire")
+        .storage_saves
+        .iter()
+        .map(|row| row.goods_saved)
+        .sum()
+}
+
+/// A chief with a meat surplus and gear lying in the open: the weather run once, then the proposal
+/// pass. The food rung is off unless `food` is true, so the storehouse is the only candidate.
+fn gear_world(food: bool, spare: f32) -> (App, Entity) {
+    let (mut app, band) = chief_world(true, true, spare, 0);
+    app.world
+        .run_system_once(core_sim::weathering::weather_goods);
+    if !food {
+        set_storage_levers(&mut app, f32::MAX, 0.0);
+    } else {
+        let food = app
+            .world
+            .resource::<core_sim::LaborConfigHandle>()
+            .get()
+            .band_orders
+            .storage_build_min_saved;
+        set_storage_levers(&mut app, food, 0.0);
+    }
+    (app, band)
+}
+
+fn propose(app: &mut App) {
+    app.world
+        .run_system_once(core_sim::chief_proposals::advance_chief_proposals);
+}
+
+fn storehouse_offer(app: &mut App) -> Option<WireProposal> {
+    published_offer(app)
+        .0
+        .into_iter()
+        .find(|offer| offer.rung == storehouse().wire_key())
+}
+
+fn storehouse_declared(app: &App, band: Entity) -> bool {
+    let at = app
+        .world
+        .get::<PopulationCohort>(band)
+        .map(|cohort| cohort.current_tile)
+        .and_then(|tile| app.world.get::<Tile>(tile).map(|t| t.position))
+        .unwrap();
+    app.world
+        .get::<LaborAllocation>(band)
+        .unwrap()
+        .has_build(&BuildSource::Tile {
+            tile: at,
+            branch: goods_stores(),
+        })
+}
+
+/// **A CHIEF PROPOSES A STOREHOUSE WHEN WHAT IT SAVES REACHES THE LEVER, NOT JUST UNDER IT; APPROVING
+/// DECLARES THE BUILD; AND ONCE DECLARED IT IS NOT PROPOSED AGAIN.** The lever is set to exactly the
+/// published `goodsSaved`, then a hair above it.
+#[test]
+fn a_chief_proposes_a_storehouse_at_the_lever_and_not_just_under_it() {
+    let (mut app, band) = gear_world(false, SPARE_HANDS);
+    let saved = published_goods_saved(&mut app);
+    assert!(
+        saved > 0.0,
+        "liveness: gear in the open would be saved: {saved}"
+    );
+    set_storage_levers(&mut app, f32::MAX, saved + saved * 1.0e-3);
+    propose(&mut app);
+    assert!(
+        storehouse_offer(&mut app).is_none(),
+        "just under the lever nothing is proposed"
+    );
+    set_storage_levers(&mut app, f32::MAX, saved);
+    propose(&mut app);
+    let offer = storehouse_offer(&mut app).expect("at the lever the storehouse is proposed");
+    assert!(offer.text.contains("Goods wearing out") || offer.text.contains("proposes"));
+    assert!(
+        offer.reason.ends_with("in the open"),
+        "the reason names the goods: {}",
+        offer.reason
+    );
+    assert!(
+        !storehouse_declared(&app, band),
+        "nothing is declared by the offer"
+    );
+    core_sim::chief_proposals::approve_proposal(&mut app.world, FACTION, BandId(BAND))
+        .expect("approving the storehouse");
+    assert!(
+        storehouse_declared(&app, band),
+        "approving declares the build"
+    );
+    propose(&mut app);
+    assert!(
+        storehouse_offer(&mut app).is_none(),
+        "once declared it is not proposed again"
+    );
+}
+
+/// Offers to set aside before the storehouse must have come up: the rack, then the pit.
+const FOOD_BUILDS_BEFORE_THE_STOREHOUSE: usize = 4;
+
+/// **A FOOD STORAGE BUILD THAT ALSO QUALIFIES IS RANKED AHEAD OF THE STOREHOUSE**: the rack is on offer
+/// first; set aside, the storehouse follows.
+#[test]
+fn a_food_storage_build_is_ranked_ahead_of_the_storehouse() {
+    let (mut app, _) = gear_world(true, SPARE_HANDS);
+    propose(&mut app);
+    let mut order = Vec::new();
+    for _ in 0..FOOD_BUILDS_BEFORE_THE_STOREHOUSE {
+        let offers = published_offer(&mut app).0;
+        let Some(offer) = offers.first() else { break };
+        order.push(offer.rung.clone());
+        if offer.rung == storehouse().wire_key() {
+            break;
+        }
+        core_sim::chief_proposals::defer_proposal(
+            &mut app.world,
+            FACTION,
+            BandId(BAND),
+            &offer.build_key,
+        )
+        .unwrap();
+    }
+    assert_eq!(order.first(), Some(&drying_rack().wire_key()), "{order:?}");
+    assert_eq!(
+        order.last(),
+        Some(&storehouse().wire_key()),
+        "the storehouse comes only after the food builds: {order:?}"
+    );
+}
+
+/// **A BAND WHOSE STOREHOUSE HAS ROOM IS OFFERED NO SECOND ONE**, and its `goodsSaved` publishes no row.
+#[test]
+fn a_band_whose_storehouse_has_room_gets_no_storehouse_proposal() {
+    let (mut app, band) = gear_world(false, SPARE_HANDS);
+    assert!(
+        published_goods_saved(&mut app) > 0.0,
+        "liveness: it is wanted without one"
+    );
+    // The camp holds a finished storehouse, then the weather runs again with the shelter in place.
+    let ladder = app.world.resource::<LadderConfigHandle>().get();
+    let (base, width) = tile_rung_span(storehouse(), &ladder);
+    let camp = camp();
+    {
+        let mut registry = app.world.resource_mut::<TileImprovementRegistry>();
+        let house = registry.place_owned(
+            camp,
+            goods_stores(),
+            FACTION,
+            Some(core_sim::tile_improvement::StoreOwner::Band(BandId(BAND))),
+            &ladder,
+        );
+        house.set_position(base + width, &ladder);
+    }
+    app.world
+        .run_system_once(core_sim::weathering::weather_goods);
+    assert_eq!(
+        published_goods_saved(&mut app),
+        0.0,
+        "a standing storehouse leaves no row to act on"
+    );
+    propose(&mut app);
+    assert!(storehouse_offer(&mut app).is_none(), "no second storehouse");
+    assert!(!storehouse_declared(&app, band));
+}
