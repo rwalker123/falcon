@@ -10054,7 +10054,7 @@ func _muster_marks_state() -> void:
 		(_map._tile_info_at(8, 6) as Dictionary).get("muster_names", []) == ["Ridge"])
 	_map.set_muster_marks({})
 
-## **THE CAMP-UNDER-ATTACK MARKS** (`CampStoryRenderer`): a dashed reach ring round the camp an army closes on and an
+## **THE CAMP-UNDER-ATTACK MARKS** (`CampStoryRenderer`): an amber outline in the hex of the camp an army closes on and an
 ## arrow from the army, the occupier's flag over an occupied camp, and a battle drawn INTO its hex (swords, a double outline
 ## and a wash) in the state's ink, at the three zoom levels the map's own radius thresholds give.
 const STORY_FIELD_BATTLE_ID := 2
@@ -10076,8 +10076,12 @@ func _camp_story_marks_state() -> void:
 	await _settle()
 	await _save("map_camp_story")
 	var story: Dictionary = _map.camp_story_marks().story()
-	_assert_map("camp story - the map holds a reach ring and arrow, a flag and a battlefield mark",
+	_assert_map("camp story - the map holds a threatened camp and arrow, a flag and a battlefield mark",
 		story["closing"].size() == 1 and story["occupied"].size() == 1 and story["battlefields"].size() == 1)
+	_assert_map("camp story - the camp an army closes on is outlined once, though two come",
+		_threatened_by([STORY_THREAT_CAMP, STORY_THREAT_CAMP], []) == [STORY_THREAT_CAMP])
+	_assert_map("camp story - a hex that holds a battle keeps the battle's mark alone",
+		_threatened_by([STORY_THREAT_CAMP], [STORY_THREAT_CAMP]).is_empty())
 	_assert_map("camp story - a fighting battle keeps the map redrawing for its pulse",
 		_map.camp_story_marks().has_fighting())
 	# One battle in each state, side by side, at the three zoom levels.
@@ -10115,6 +10119,15 @@ func _camp_story_marks_state() -> void:
 	_map.set_camp_story({})
 	await _settle()
 	_assert_map("camp story - an empty story draws nothing", _map.camp_story_marks().story().is_empty())
+
+const STORY_THREAT_CAMP := Vector2i(4, 4)
+
+## The camps a story outlines, given where its armies are heading and which hexes hold a battle.
+func _threatened_by(camps: Array, battles: Array) -> Array:
+	var marks := CampStoryRenderer.new(_map)
+	marks.set_story({"closing": camps.map(func(tile: Vector2i) -> Dictionary: return {"from": Vector2i.ZERO, "to": tile}),
+		"battlefields": battles.map(func(tile: Vector2i) -> Dictionary: return {"tile": tile})})
+	return marks.threatened_camps()
 
 func _unit_symbol_legend_state() -> void:
 	var legend := UnitSymbolLegend.new()

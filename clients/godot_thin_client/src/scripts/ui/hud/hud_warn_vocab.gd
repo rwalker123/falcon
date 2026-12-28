@@ -139,8 +139,9 @@ const SECTION_PAY := "You pay"
 const FORM_PAID_BY := "Paid by"
 const FORM_THEY_PAY := "They pay"
 const FORM_FONT_SIZE := 14
-const BACK_LABEL := "‹ Back"
-const BACK_TIP := "Back"
+const CANCEL_LABEL := "Cancel"
+## The least of the goods list worth showing beside a fixed top; a shorter room scrolls the site's details with it.
+const FORM_GOODS_MIN_HEIGHT := 120.0
 const SECTION_GIVE := "Goods with the envoy"
 const TURNS_LABEL := "Turns"
 const TURNS_STEP := 1

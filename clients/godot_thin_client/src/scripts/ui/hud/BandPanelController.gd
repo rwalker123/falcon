@@ -6830,14 +6830,16 @@ func _fill_trade_compose_sheet(sheet: VBoxContainer, band: Dictionary, idle: int
 ## is chosen the same way on every one of them. It trims the load to the pack first (`_fit_manifest_to_pack`,
 ## the party being whatever `_send_expedition_count` is), and answers the rows it drew; with nothing to
 ## draw it says so and answers `[]`.
-func _mount_cargo_picker(sheet: VBoxContainer, band: Dictionary, section_label: String, show_pack: bool = true) -> Array:
+func _mount_cargo_picker(sheet: VBoxContainer, band: Dictionary, section_label: String, show_pack: bool = true,
+        rows_into: VBoxContainer = null) -> Array:
     _fit_manifest_to_pack(band)
     var rows := _trade_cargo_rows(band)
     if show_pack:
         sheet.add_child(_build_pack_meter(_trade_manifest_mass(band, rows), _trade_carry_cap(band)))
     sheet.add_child(HudWidgets.alloc_section_label(section_label))
+    var goods_box := rows_into if rows_into != null else sheet
     if rows.is_empty():
-        sheet.add_child(HudWidgets.alloc_hint_label(HudComposeVocab.COMPOSE_CARGO_NO_STORES))
+        goods_box.add_child(HudWidgets.alloc_hint_label(HudComposeVocab.COMPOSE_CARGO_NO_STORES))
         return rows
     var cargo := VBoxContainer.new()
     cargo.add_theme_constant_override("separation", HudWorkVocab.WORKER_STEPPER_SEPARATION)
@@ -6845,7 +6847,7 @@ func _mount_cargo_picker(sheet: VBoxContainer, band: Dictionary, section_label: 
         # The WHOLE row list rides along, because a good's ceiling is bounded by what the OTHER goods
         # already weigh -- `_trade_good_max` cannot be answered from one good alone.
         cargo.add_child(_build_cargo_good(good_variant as Dictionary, band, rows))
-    sheet.add_child(cargo)
+    goods_box.add_child(cargo)
     return rows
 
 ## A row of mutually exclusive choices -- the trade sheet's gift / offer / propose, the scout's keep / give
@@ -7735,14 +7737,13 @@ func set_warn_form(sheet: String, people: int, source: Dictionary, dealing_id: i
     var band_id := int(answered.get("receiver_band", HudConst.NO_BAND_ID)) if not answered.is_empty() else paid_by
     _begin_warn(sheet, people, source, band_id, dealing_id, "")
 
-## The form's body, `null` when it has no band to send from. Built against the live bands every time.
-func build_warn_form() -> VBoxContainer:
+## The form in its three parts (`WarnPlacesPanel.FORM_*`: what is asked, the goods, the send), because the panel scrolls the
+## goods alone. `{}` when it has no band to send from. Built against the live bands every time.
+func build_warn_form() -> Dictionary:
     var band := _band_labor.player_band_by_band_id(_warn_band)
     if band.is_empty() or _warn_sheet == "":
-        return null
-    var form := HudWidgets.make_zone_block()
-    _fill_warn_panel_form(form, band, _band_labor.orderable_hands(band))
-    return form
+        return {}
+    return _build_warn_panel_form(band, _band_labor.orderable_hands(band))
 
 func clear_warn_form() -> void:
     _reset_verb_state()
@@ -7805,7 +7806,7 @@ func _warn_title() -> String:
 ## Goods come from ONE band's stores and ride only with an envoy (the sim refuses goods on the road), so: no goods and a road goes by
 ## road, any goods go with an envoy. The envoy party is never asked: the fewest people who can carry what was picked (at least one,
 ## at most the band's free hands), and each good's `+` stops at what those free hands could carry together. The demand, pay-to-stay
-## and counter forms are the "Shared sites" panel's own (`_fill_warn_panel_form`).
+## and counter forms are the "Shared sites" panel's own (`_build_warn_panel_form`).
 func _fill_warn_sheet(sheet: VBoxContainer, band: Dictionary, _idle: int) -> void:
     var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
     var people := FactionMark.faction_name(_warn_people)
@@ -7884,10 +7885,15 @@ func _build_paid_by_row(band_id: int, on_pick: Callable) -> HBoxContainer:
 ## Prose rides hovers; only a reason the send is greyed stays on screen. Countering a DEMAND is paid by us from our stores (the cargo
 ## picker, with no pack meter); countering a STAY OFFER keeps THEIR payer (`counter_stay` in the sim), so the goods are theirs to
 ## name (the leg editor, no ceiling) and the send reads "Ask for this".
-func _fill_warn_panel_form(form: VBoxContainer, band: Dictionary, idle: int) -> void:
+## Three parts, never one box: the panel keeps the first and last in view and scrolls the goods.
+func _build_warn_panel_form(band: Dictionary, idle: int) -> Dictionary:
     var theme := Theme.new()
     theme.default_font_size = HudWarnVocab.FORM_FONT_SIZE
-    form.theme = theme
+    var head := HudWidgets.make_zone_block()
+    var goods := HudWidgets.make_zone_block()
+    var foot := HudWidgets.make_zone_block()
+    for part: VBoxContainer in [head, goods, foot]:
+        part.theme = theme
     var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
     var people := FactionMark.faction_name(_warn_people)
     var answered := _band_labor.dealing_by_id(_warn_dealing_id) if _warn_dealing_id != 0 else {}
@@ -7896,7 +7902,7 @@ func _fill_warn_panel_form(form: VBoxContainer, band: Dictionary, idle: int) -> 
     var stays := _warn_sheet == HudWarnVocab.SHEET_STAY
     var senders := _warn_senders(_band_labor.current_player_bands())
     if not is_answer and senders.size() > 1:
-        form.add_child(_build_paid_by_row(band_id, _pick_warn_band))
+        head.add_child(_build_paid_by_row(band_id, _pick_warn_band))
     var workers := 0
     var target := HudConst.NO_BAND_ID
     var by_road := false
@@ -7914,18 +7920,18 @@ func _fill_warn_panel_form(form: VBoxContainer, band: Dictionary, idle: int) -> 
                 rerender(),
             HudWarnVocab.TURNS_LABEL, "", HudWarnVocab.STAY_HINT)
         turns.name = "WarnTurnsRow"
-        form.add_child(turns)
+        head.add_child(turns)
         if they_pay:
             var heading := Label.new()
             heading.name = "WarnTheyPay"
             heading.text = HudWarnVocab.FORM_THEY_PAY
-            form.add_child(heading)
-            _mount_leg_editor(form, _warn_their_leg, band, HudDealingsVocab.SHEET_LEG_EMPTY)
+            head.add_child(heading)
+            _mount_leg_editor(goods, _warn_their_leg, band, HudDealingsVocab.SHEET_LEG_EMPTY)
             lines = HudDealingsVocab.leg_rows(_warn_their_leg)
         else:
             # Nobody packs these goods now: they walk only once the offer is taken. What the band could carry still
             # caps each good, and a greyed `+` says so.
-            rows = _mount_cargo_picker(form, band, HudWarnVocab.SECTION_PAY, false)
+            rows = _mount_cargo_picker(head, band, HudWarnVocab.SECTION_PAY, false, goods)
             lines = _trade_manifest_lines(rows)
     var reason := ""
     if not is_answer and target == HudConst.NO_BAND_ID:
@@ -7946,15 +7952,22 @@ func _fill_warn_panel_form(form: VBoxContainer, band: Dictionary, idle: int) -> 
         send.disabled = true
         send.tooltip_text = reason
         HudStyle.apply_button(send, "ghost")
-        form.add_child(_warn_hint(reason))
+        foot.add_child(_warn_hint(reason))
     else:
         send.tooltip_text = HudWarnVocab.STAY_SEND_TIP
         HudStyle.apply_button(send, HudComposeVocab.VERB_SEND_STYLE)
         send.pressed.connect(func() -> void:
             _send_warn(band, target, workers, lines, people)
             _end_warn_send())
-    form.add_child(send)
-    _one_form_size(form)
+    var row := HBoxContainer.new()
+    row.name = "WarnFootRow"
+    row.add_theme_constant_override("separation", HudWarnVocab.ACTION_SEPARATION)
+    row.add_child(send)
+    foot.add_child(row)
+    for part: VBoxContainer in [head, goods, foot]:
+        _one_form_size(part)
+    return {WarnPlacesPanel.FORM_HEAD: head, WarnPlacesPanel.FORM_GOODS: goods, WarnPlacesPanel.FORM_FOOT: foot,
+        WarnPlacesPanel.FORM_ROW: row}
 
 ## The cargo picker and the stepper rows carry their own small sizes; the panel's form is one size throughout.
 func _one_form_size(root: Node) -> void:

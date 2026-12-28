@@ -39,7 +39,8 @@ nothing on the map and reads `Out of sight` for its nearest band. No coordinate 
 
 `WarnPlacesPanel` is a stage work screen (`HudStageVocab.ID_WARN_PLACES`, tab `Shared sites`), an
 `AutoSizingPanel` that hugs the left of the stage region: `PANEL_WIDTH` wide, narrower when the stage is,
-its height the content's up to a cap with a scrolling body, and only the card takes clicks. It holds a
+its height the content's up to a cap with a scrolling body (with the pay step open, only its goods scroll: "The
+form is the panel's own"), and only the card takes clicks. It holds a
 header (eyebrow and the panel's own ✕, the people's name in their colour, a `n / m` stepper between peoples), the site
 stepper `◀ Site 1 of 3 ▶` (`_site_stepper`: shown with `HudWarnVocab.SITE_STEP_MIN` (2) or more shared sites, or with one
 while none is picked; with none picked it reads `3 shared sites`), the picked place with chips when several places
@@ -70,7 +71,7 @@ while hostile.
 **The two buttons.** State `none`, not hostile, with a tribe or city: **Tell them to leave** (`ACT_TELL`, primary) sends
 at once through `BandPanelController.send_demand_now`, and **Pay to stay…** (`ACT_STAY`, ghost; only where a
 band of ours works
-the site, `our_band >= 0`) opens the pay step in place with `‹ Back`. `demand_plan` picks the sender through
+the site, `our_band >= 0`) opens the pay step in place. `demand_plan` picks the sender through
 `_sender_for_people` (a member with a standing road: no envoy; else the nearest band that knows them: an envoy of one,
 `HudWarnVocab.ENVOY_PARTY`) and answers the true reason nobody can go, which is the button's greyed hover; its
 hover otherwise
@@ -98,9 +99,16 @@ them. No pack meter is shown (the goods walk only once the offer is taken); what
 good and greys its `+` with the reason. There is no From, To or Envoy row and no "an envoy walks to" line.
 Answering a demand with `Pay to stay…` is the same form without `Paid by`: the answer goes to the dealing's own
 receiving band. The
-prose is on hovers; a greyed send keeps its visible reason. When an answer opens the form it REPLACES the answer buttons
-and a small `‹ Back` returns to them. Opening the form for a site with `_sheet == ""` redraws call
-`demand_plan`, which resets the
+prose is on hovers; a greyed send keeps its visible reason. The form REPLACES the buttons (the two of a shared site, or an
+answer's) and `Cancel`, on the send's own row, returns to them.
+
+`build_warn_form` returns the form in three parts (`WarnPlacesPanel.FORM_HEAD` / `FORM_GOODS` / `FORM_FOOT`), so that only
+the goods scroll: the site's details (`_details`) and the form's questions are fixed under the top, and the greyed reason,
+`Cancel` and the send are fixed below. A room that cannot give the goods `FORM_GOODS_MIN_HEIGHT` beside all that (a
+bottom-docked band panel on a short window) moves the details into the scroll with the goods (`_seat_details`, decided
+in `_fit_now`); the foot never scrolls. A redraw keeps the list's scroll position.
+
+Opening the form for a site with `_sheet == ""` redraws call `demand_plan`, which resets the
 host's draft, so only the buttons state calls it.
 
 **The card fits its content on every render.** `refit` places the card at once and sizes its height one frame on, when
@@ -317,7 +325,8 @@ and orb entry, the form's isolation, the view
 following the stage, the sheets, the Peoples row and danger line, a narrow stage, and a real map at 38 places,
 far zoom and a real 3840x1050 frame (the harness asserts the image's size; the window is borderless for it, since
 the desktop clamps a bordered window's height), each with asserted claims: the form's layout and text size, the
-Back round trip, each kind of place (Farm, tended patch, patch, deposit, land, herd by species) with its name and
+`Cancel` round trip, a goods list taller than the card and a short room (`warn_places_pay_*`), each kind of
+place (Farm, tended patch, patch, deposit, land, herd by species) with its name and
 icon, the `2 / 3` stepper, the site stepper and its wrap, a site leaving the screen when either people
 leaves it, the reveal on open, the picked hex wholly in the clear area and clear of the card (at 1920x1080,
 3840x1050 and interface scale 1.15), and the centring of the tile card's name marks. The chapter's `warn_places_on_the_way_*` frames render the greyed button for a demand and an offer and the

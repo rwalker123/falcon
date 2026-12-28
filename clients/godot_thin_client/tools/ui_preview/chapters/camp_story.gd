@@ -136,7 +136,7 @@ func _warning(story: CampStoryController, camp: Dictionary, band_id: int) -> voi
 		stage.is_waiting(HudStageVocab.ID_FORK) and not orb._fork_panel.is_visible_in_tree())
 	h._assert_hud("warning: ordinary scouting stays Scout",
 		HudFormat.band_name({"name": "Saltmarch", "is_expedition": true, "expedition_mission": "scout"}).contains("Scout"))
-	h._assert_hud("warning: the map has a reach ring and an arrow for it", story.map_story()["closing"].size() == 1)
+	h._assert_hud("warning: the map has a camp outline and an arrow for it", story.map_story()["closing"].size() == 1)
 	await h._save("camp_warning")
 	var odds_bar = card.find_child("OddsBar", true, false)
 	h._assert_hud("warning: the odds compare Strength, theirs a range (%s / %s)" % [

@@ -2,7 +2,7 @@ class_name CampStoryRenderer
 extends RefCounted
 
 ## **THE CAMP-UNDER-ATTACK MARKS ON THE MAP** (`docs/plan_battles.md`, "Camp under attack"), in the marker family
-## (`.claude/rules/client/map-markers.md`): a dashed REACH RING round a camp an army is closing on and an ARROW from
+## (`.claude/rules/client/map-markers.md`): an amber OUTLINE in the hex of a camp an army is closing on and an ARROW from
 ## the army toward it, the occupier's FLAG over an occupied camp, and every hex holding a battle this turn drawn as a BATTLE --
 ## large crossed swords, a double outline and a wash IN the hex itself, behind the band token, taking no slot. MapView owns one
 ## and calls `draw_battlefields` before the band tokens and `draw_marks` after the unit symbols. The model is the story
@@ -23,23 +23,35 @@ func story() -> Dictionary:
 func reset() -> void:
 	_story = {}
 
-## The reach rings, arrows and flags (drawn after the unit symbols). The BATTLES are not here: a battle is drawn INTO its hex,
+## The threatened camps' outlines, the arrows and the flags (drawn after the unit symbols). The BATTLES are not here: a battle is drawn INTO its hex,
 ## behind the band token, by `draw_battlefields`.
 func draw_marks(radius: float, origin: Vector2) -> void:
 	if _story.is_empty():
 		return
 	var step := sqrt(3.0) * radius
+	for tile: Vector2i in threatened_camps():
+		_draw_outline(_view._hex_center_wrapped(tile.x, tile.y, radius, origin), radius, HudCampStoryVocab.THREAT_OUTLINE_INSET,
+			HudCampStoryVocab.THREAT_OUTLINE_WIDTH, HudStyle.WARN)
 	for variant in _story.get("closing", []):
 		var entry: Dictionary = variant
 		var from_tile: Vector2i = entry["from"]
 		var to_tile: Vector2i = entry["to"]
 		var camp: Vector2 = _view._hex_center_wrapped(to_tile.x, to_tile.y, radius, origin)
 		var army: Vector2 = _view._hex_center_wrapped(from_tile.x, from_tile.y, radius, origin)
-		_draw_dashed_ring(camp, step * HudCampStoryVocab.REACH_RING_HEXES, HudStyle.WARN)
 		_draw_arrow(army, camp, step, HudStyle.DANGER)
 	for tile_variant in _story.get("occupied", []):
 		var tile: Vector2i = tile_variant
 		_draw_flag(_view._hex_center_wrapped(tile.x, tile.y, radius, origin), radius)
+
+## The camps an army is closing on, each once however many come. A camp whose hex holds a battle is left to the battle's own mark.
+func threatened_camps() -> Array:
+	var fought := battle_hexes().map(func(hex: Dictionary) -> Vector2i: return hex["tile"])
+	var out: Array = []
+	for entry: Dictionary in _story.get("closing", []):
+		var tile: Vector2i = entry["to"]
+		if not out.has(tile) and not fought.has(tile):
+			out.append(tile)
+	return out
 
 # ---- the battle, drawn INTO its hex ------------------------------------------------------------------------------
 
@@ -149,7 +161,7 @@ func draw_battlefields(radius: float, origin: Vector2) -> void:
 			Color(ink, stroke * HudCampStoryVocab.BATTLE_OUTLINE_INNER_ALPHA), state)
 
 ## One outline `inset` px inside the hex's corners, a constant `width` on screen at every zoom (dashed for an onlooker's fight).
-func _draw_outline(centre: Vector2, radius: float, inset: float, width: float, ink: Color, state: String) -> void:
+func _draw_outline(centre: Vector2, radius: float, inset: float, width: float, ink: Color, state: String = "") -> void:
 	var corners: PackedVector2Array = _view._hex_points(centre, maxf(radius - inset, 0.0), true)
 	if state == HudCampStoryVocab.BATTLE_STATE_WATCHING:
 		for i in range(corners.size() - 1):
@@ -182,13 +194,6 @@ func _draw_swords(centre: Vector2, radius: float, ink: Color) -> void:
 		_view.draw_circle(HudCampStoryVocab.BATTLE_SWORD_POMMEL_CENTRE, HudCampStoryVocab.BATTLE_SWORD_POMMEL_RADIUS, ink)
 	_view.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-func _draw_dashed_ring(center: Vector2, ring_radius: float, ink: Color) -> void:
-	var dashes := maxi(int(TAU * ring_radius / (HudCampStoryVocab.REACH_RING_DASH * 2.0)), 8)
-	var span := TAU / float(dashes)
-	for i in range(dashes):
-		var start := span * float(i)
-		_view.draw_arc(center, ring_radius, start, start + span * 0.55, 6, ink, HudCampStoryVocab.REACH_RING_WIDTH)
-
 func _draw_arrow(from: Vector2, to: Vector2, step: float, ink: Color) -> void:
 	var delta := to - from
 	if delta.length() < 1.0:
@@ -198,7 +203,7 @@ func _draw_arrow(from: Vector2, to: Vector2, step: float, ink: Color) -> void:
 	var tail := from + direction * step * HudCampStoryVocab.ARROW_GAP_HEXES * 0.5
 	if (tip - tail).dot(direction) <= 0.0:
 		return
-	_view.draw_dashed_line(tail, tip, ink, HudCampStoryVocab.ARROW_WIDTH, HudCampStoryVocab.REACH_RING_DASH)
+	_view.draw_dashed_line(tail, tip, ink, HudCampStoryVocab.ARROW_WIDTH, HudCampStoryVocab.ARROW_DASH)
 	var side := Vector2(-direction.y, direction.x)
 	var head := HudCampStoryVocab.ARROW_HEAD
 	_view.draw_colored_polygon(PackedVector2Array([tip + direction * head * 0.6,
@@ -208,6 +213,6 @@ func _draw_arrow(from: Vector2, to: Vector2, step: float, ink: Color) -> void:
 func _draw_flag(center: Vector2, radius: float) -> void:
 	var base := center + Vector2(0.0, -radius * 0.4)
 	var top := base + Vector2(0.0, -radius * HudCampStoryVocab.FLAG_HEIGHT)
-	_view.draw_line(base, top, HudStyle.INK, HudCampStoryVocab.REACH_RING_WIDTH)
+	_view.draw_line(base, top, HudStyle.INK, HudCampStoryVocab.FLAG_POLE_WIDTH)
 	_view.draw_colored_polygon(PackedVector2Array([top, top + Vector2(radius * 0.55, radius * 0.18),
 		top + Vector2(0.0, radius * 0.36)]), HudStyle.THREAT_ACCENT)

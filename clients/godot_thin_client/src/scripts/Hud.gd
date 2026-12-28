@@ -170,7 +170,7 @@ signal warrior_settings_requested(payload: Dictionary)
 signal battle_order_requested(payload: Dictionary)
 ## The battle panel closed (the player's close, or its battle is gone).
 signal battle_panel_closed
-## The camp-under-attack story's map marks (reach rings, arrows, flags, battlefield marks): `Main` hands them to MapView.
+## The camp-under-attack story's map marks (threatened camps, arrows, flags, battlefield marks): `Main` hands them to MapView.
 signal camp_story_map_changed(story: Dictionary)
 ## The muster points' map outline model, `{points, visible}` (`MusterController.map_changed`, relayed by the order of battle).
 signal muster_map_changed(model: Dictionary)

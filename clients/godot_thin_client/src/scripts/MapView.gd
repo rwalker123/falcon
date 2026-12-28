@@ -3257,7 +3257,7 @@ func set_army_units(list: Array) -> void:
 	army_units = list
 	queue_redraw()
 
-## The camp-under-attack marks (`CampStoryController.map_story()`): reach rings, arrows, flags, battlefield marks.
+## The camp-under-attack marks (`CampStoryController.map_story()`): threatened camps, arrows, flags, battlefield marks.
 func set_camp_story(story: Dictionary) -> void:
 	if _camp_story_marks != null:
 		_camp_story_marks.set_story(story)

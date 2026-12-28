@@ -5,6 +5,8 @@ extends AutoSizingPanel
 ## where something stands between you), and what you can do about each. It is a free-floating card, so it is an `AutoSizingPanel`
 ## (`.claude/rules/client/panel-framework.md`): it hugs the LEFT of the stage region, takes the height its content needs,
 ## and scrolls its body when the region is shorter. The map keeps every click beside it (root `IGNORE`, card `STOP`).
+## With the pay step open only the GOODS scroll: the site and the form's questions are fixed above them, and Cancel and the
+## send are fixed below. A room too short for that scrolls the site and the questions with the goods.
 ##
 ## It draws a PAYLOAD (the `P_*` keys) the controller builds and presses leave as signals; it holds no model. The
 ## lit hexes on the map are the list of sites; the card holds one site and steps through them.
@@ -13,7 +15,7 @@ signal step_requested(delta: int)
 signal site_step_requested(delta: int)
 signal chip_pressed(index: int)
 signal action_pressed(action: String)
-signal back_pressed
+signal cancel_pressed
 signal close_pressed
 
 ## `{known: spec, own: spec}` of `RegardFace.specs`, or absent before the sim has published its cuts.
@@ -34,14 +36,17 @@ const P_WORKERS := "workers"
 const P_STANDS := "stands"
 const P_ACTIONS := "actions"
 const P_NOTE := "note"
-## A dim line where nothing can be done here: `WarnDim`.
+## The pay step, in the `FORM_*` parts (`{}` when no band of ours can pay); it replaces the buttons, and `Cancel` returns to them.
 const P_FORM := "form"
-## True when the form replaces an answer's buttons: the panel then offers `‹ Back`.
-const P_BACK := "back"
+const FORM_HEAD := "head"
+const FORM_GOODS := "goods"
+const FORM_FOOT := "foot"
+## The send's own row inside `FORM_FOOT`: `Cancel` goes first in it.
+const FORM_ROW := "row"
 
 const NODE_ACTION_PREFIX := "Action_"
 const NODE_CHIP_PREFIX := "Chip_"
-const NODE_BACK := "WarnBack"
+const NODE_CANCEL := "WarnCancel"
 ## The hex marks the card leads with: before the people's name, before what stands, before the envoy button.
 const NODE_PEOPLE_MARK := "WarnPeopleMark"
 const NODE_STANDS_MARK := "WarnStandsMark"
@@ -51,6 +56,10 @@ var _card: PanelContainer = null
 var _top: VBoxContainer = null
 var _scroll: ScrollContainer = null
 var _body: VBoxContainer = null
+## The picked place and the form's questions: in the body, or fixed under the top while the pay step is open (`_seat_details`).
+var _details: VBoxContainer = null
+var _foot: VBoxContainer = null
+var _form_open := false
 var _fit_pending := false
 var _room_width := 0.0
 
@@ -95,6 +104,11 @@ func _ready() -> void:
 	body_theme.default_font_size = HudWarnVocab.BODY_FONT_SIZE
 	_body.theme = body_theme
 	_scroll.add_child(_body)
+	_details = _column("WarnDetails", body_theme)
+	_body.add_child(_details)
+	_foot = _column("WarnFoot", body_theme)
+	_foot.visible = false
+	column.add_child(_foot)
 
 
 # ---- public ---------------------------------------------------------------------------------------------------------
@@ -102,11 +116,11 @@ func _ready() -> void:
 ## Draw `payload` (the `P_*` keys) and fit the card to the room.
 func render(payload: Dictionary) -> void:
 	var keep := _scroll.scroll_vertical
-	_clear(_top)
-	_detach_form()
-	_clear(_body)
+	_wipe()
+	_form_open = payload.has(P_FORM)
 	_build_top(payload)
 	_build_body(payload)
+	_seat_details(_form_open)
 	visible = true
 	refit()
 	_scroll.scroll_vertical = keep
@@ -114,9 +128,8 @@ func render(payload: Dictionary) -> void:
 
 func dismiss() -> void:
 	visible = false
-	_detach_form()
-	_clear(_top)
-	_clear(_body)
+	_form_open = false
+	_wipe()
 
 
 func is_open() -> bool:
@@ -172,6 +185,9 @@ func _fit_now() -> void:
 	_place_now()
 	min_height = minf(HudWarnVocab.PANEL_MIN_HEIGHT, room.size.y)
 	max_height = room.size.y
+	if _form_open:
+		_seat_details(true)
+		_seat_details(_chrome_height() + HudWarnVocab.FORM_GOODS_MIN_HEIGHT <= room.size.y)
 	fit_to_content(_body.get_combined_minimum_size().y, _chrome_height(), _scroll)
 
 
@@ -180,10 +196,22 @@ func content_height() -> float:
 	return _body.get_combined_minimum_size().y + _chrome_height()
 
 
-## The height around the scrolling body: the fixed top, the padding, the gap, and the card's frame.
+## The height around the scrolling body: the fixed top, the fixed foot, the padding, the gaps, and the card's frame.
 func _chrome_height() -> float:
+	var foot := _foot.get_combined_minimum_size().y + float(HudWarnVocab.PANEL_SEPARATION) if _foot.visible else 0.0
 	return _top.get_combined_minimum_size().y + float(HudWarnVocab.PANEL_PADDING * 2 + HudWarnVocab.PANEL_SEPARATION) \
-		+ _card.get_theme_stylebox("panel").get_minimum_size().y
+		+ foot + _card.get_theme_stylebox("panel").get_minimum_size().y
+
+
+## Put the picked place (and the form's questions) under the fixed top, or first in the scrolling body.
+func _seat_details(pinned: bool) -> void:
+	var seat := _top if pinned else _body
+	if _details.get_parent() == seat:
+		return
+	_details.get_parent().remove_child(_details)
+	seat.add_child(_details)
+	if not pinned:
+		_body.move_child(_details, 0)
 
 
 # ---- the fixed top: eyebrow, the people, the site stepper ---------------------------------------------------------
@@ -271,33 +299,30 @@ func _build_body(payload: Dictionary) -> void:
 		empty.name = "WarnEmpty"
 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		empty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_body.add_child(empty)
+		_details.add_child(empty)
 		return
 	var chips: Array = payload.get(P_CHIPS, [])
 	if chips.size() > 1:
 		var flow := HFlowContainer.new()
 		flow.name = "WarnChips"
-		_body.add_child(flow)
+		_details.add_child(flow)
 		for chip in chips:
 			flow.add_child(_chip(chip))
-	_body.add_child(_place_header(place))
+	_details.add_child(_place_header(place))
 	var nearest := String(payload.get(P_NEAREST, ""))
 	if nearest != "":
-		_body.add_child(WarnPlaceHeader.nearest_label(nearest))
+		_details.add_child(WarnPlaceHeader.nearest_label(nearest))
 	var workers := String(payload.get(P_WORKERS, ""))
 	if workers != "":
-		_body.add_child(_wrapped(workers, HudStyle.INK, "WarnWorkers"))
+		_details.add_child(_wrapped(workers, HudStyle.INK, "WarnWorkers"))
 	var stands: Dictionary = payload.get(P_STANDS, {})
 	if not stands.is_empty():
-		_body.add_child(_stands(stands, int(payload.get(P_PEOPLE, HudConst.NO_FACTION_ID))))
+		_details.add_child(_stands(stands, int(payload.get(P_PEOPLE, HudConst.NO_FACTION_ID))))
 	var note := String(payload.get(P_NOTE, ""))
 	if note != "":
-		_body.add_child(_wrapped(note, HudStyle.DANGER, "WarnNote"))
-	if bool(payload.get(P_BACK, false)):
-		_body.add_child(_back_button())
-	var form: Control = payload.get(P_FORM)
-	if form != null:
-		_body.add_child(form)
+		_details.add_child(_wrapped(note, HudStyle.DANGER, "WarnNote"))
+	if payload.has(P_FORM):
+		_build_form(payload[P_FORM])
 	var actions: Array = payload.get(P_ACTIONS, [])
 	if not actions.is_empty():
 		var column := VBoxContainer.new()
@@ -313,16 +338,24 @@ func _place_header(place: Dictionary) -> HBoxContainer:
 	return WarnPlaceHeader.header(place)
 
 
-func _back_button() -> Button:
-	var button := Button.new()
-	button.name = NODE_BACK
-	button.text = HudWarnVocab.BACK_LABEL
-	button.flat = true
-	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	button.tooltip_text = HudWarnVocab.BACK_TIP
-	HudStyle.apply_link_button(button)
-	button.pressed.connect(func() -> void: back_pressed.emit())
-	return button
+## The pay step: its questions with the place, its goods in the scrolling body, and `Cancel` beside its send in the foot.
+func _build_form(form: Dictionary) -> void:
+	var cancel := Button.new()
+	cancel.name = NODE_CANCEL
+	cancel.text = HudWarnVocab.CANCEL_LABEL
+	cancel.add_theme_font_size_override("font_size", HudWarnVocab.FORM_FONT_SIZE)
+	HudStyle.apply_button(cancel, "ghost")
+	cancel.pressed.connect(func() -> void: cancel_pressed.emit())
+	_foot.visible = true
+	if form.is_empty():
+		_foot.add_child(cancel)
+		return
+	_details.add_child(form[FORM_HEAD])
+	_body.add_child(form[FORM_GOODS])
+	_foot.add_child(form[FORM_FOOT])
+	var row: HBoxContainer = form[FORM_ROW]
+	row.add_child(cancel)
+	row.move_child(cancel, 0)
 
 
 func _chip(chip: Dictionary) -> Button:
@@ -418,11 +451,22 @@ func _wrapped(text: String, color: Color, node_name: String) -> Label:
 	return label
 
 
-## The form is the controller's node and outlives a redraw: take it out before its parent's children are freed.
-func _detach_form() -> void:
-	for child in _body.get_children():
-		if child.has_meta(&"warn_form"):
-			_body.remove_child(child)
+func _column(node_name: String, look: Theme) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.name = node_name
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", HudWarnVocab.PANEL_SEPARATION)
+	box.theme = look
+	return box
+
+
+## Empty every part of the card, keeping `_details` itself: it goes back to the body, where the next draw finds it.
+func _wipe() -> void:
+	_details.get_parent().remove_child(_details)
+	for box: VBoxContainer in [_top, _details, _body, _foot]:
+		_clear(box)
+	_body.add_child(_details)
+	_foot.visible = false
 
 
 func _clear(box: Control) -> void:

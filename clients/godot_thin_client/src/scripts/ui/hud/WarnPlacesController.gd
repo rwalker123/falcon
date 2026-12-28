@@ -138,7 +138,7 @@ func _ensure_panel() -> void:
 	_panel.site_step_requested.connect(step_site)
 	_panel.chip_pressed.connect(press_chip)
 	_panel.action_pressed.connect(press_action)
-	_panel.back_pressed.connect(press_back)
+	_panel.cancel_pressed.connect(press_cancel)
 	_panel.close_pressed.connect(close)
 
 
@@ -284,8 +284,8 @@ func _on_form_sent() -> void:
 
 # ---- what the buttons do ----------------------------------------------------------------------------------------------------
 
-## `‹ Back` from the pay step to the buttons.
-func press_back() -> void:
+## `Cancel` on the pay step: back to the buttons.
+func press_cancel() -> void:
 	_sheet = ""
 	_sheet_dealing = 0
 	_form.clear_warn_form()
@@ -393,15 +393,13 @@ func _fill_place(payload: Dictionary, place: Dictionary, places: Array, ctx: Dic
 			actions.append(_act(ACT_REFUSE, HudWarnVocab.ACTION_REFUSE, "ghost"))
 			if _sheet != "":
 				actions = []
-				payload[WarnPlacesPanel.P_BACK] = true
-				_mount_form(payload)
+				payload[WarnPlacesPanel.P_FORM] = _form.build_warn_form()
 		WarnOffPlaces.STATE_NONE, WarnOffPlaces.STATE_REFUSED:
 			if state == WarnOffPlaces.STATE_NONE and not hostile:
 				if not _band_labor.has_tribe():
 					actions.append(_soldiers_action(place, HudWarnVocab.TIP_SEND_SOLDIERS_FIRST))
 				elif _sheet == HudWarnVocab.SHEET_STAY:
-					payload[WarnPlacesPanel.P_BACK] = true
-					_mount_form(payload)
+					payload[WarnPlacesPanel.P_FORM] = _form.build_warn_form()
 				else:
 					_sheet = ""
 					actions.append(_tell_action(place))
@@ -431,12 +429,6 @@ func _fill_place(payload: Dictionary, place: Dictionary, places: Array, ctx: Dic
 	if hostile and (state == WarnOffPlaces.STATE_NONE or state == WarnOffPlaces.STATE_REFUSED):
 		payload[WarnPlacesPanel.P_NOTE] = _hostile_text()
 	payload[WarnPlacesPanel.P_ACTIONS] = actions
-
-
-func _mount_form(payload: Dictionary) -> void:
-	var form := _form.build_warn_form()
-	if form != null:
-		payload[WarnPlacesPanel.P_FORM] = form
 
 
 func _act(id: String, text: String, variant: String, tip: String = "") -> Dictionary:

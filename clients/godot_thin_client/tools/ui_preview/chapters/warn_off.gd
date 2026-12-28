@@ -78,6 +78,12 @@ const REVEAL_UI_SCALE := 1.15
 const CASE_FRAMES := 5
 ## Pixels of slack on a fitted height, and on a hex that touches the clear area's edge.
 const FIT_TOLERANCE := 1.5
+## Goods enough that the pay step's list outgrows any window, and the bottom strip that leaves the card a short room.
+const MANY_GOODS := 24
+const MANY_GOODS_HELD := 40.0
+const MANY_GOODS_WEIGHT := 0.5
+const SHORT_RESERVER := &"warn_short_probe"
+const SHORT_BOTTOM_RESERVE := 600.0
 const CLEAR_EPSILON := 0.75
 const REVEAL_SCAN_STEP := 12
 const FOREIGN_NAME := "Duskwater"
@@ -149,6 +155,7 @@ func run(harness) -> void:
 	await _voice_states(panel, band)
 	await _pay_cap_states(band)
 	await _narrow_stage(band)
+	await _long_goods_list(band)
 	await _real_scale_states()
 	await _feed_states()
 	_command_states()
@@ -345,7 +352,7 @@ func _layout_checks(band: Dictionary) -> void:
 	h._assert_hud("pay step: no From, no Envoy, no To, no 'An envoy walks to'",
 		_node("WarnFromPicker") == null and _node("WarnEnvoyRow") == null and _node("WarnToPicker") == null
 		and not _has_text(_panel(), "An envoy walks to"))
-	h._assert_hud("pay step: Back stands and the buttons are gone", _node(WarnPlacesPanel.NODE_BACK) != null and _node("WarnActions") == null)
+	h._assert_hud("pay step: Cancel stands and the buttons are gone", _node(WarnPlacesPanel.NODE_CANCEL) != null and _node("WarnActions") == null)
 	h._assert_hud("pay step: the send reads Offer to pay", _send_button() != null and _send_button().text == HudWarnVocab.BUTTON_STAY)
 	h._assert_hud("pay step: no pack meter, since nobody carries these goods until the offer is taken",
 		not _has_text(_panel(), HudComposeVocab.TRADE_PACK_LABEL))
@@ -367,11 +374,12 @@ func _layout_checks(band: Dictionary) -> void:
 	sizes["turns"] = (turns.get_child(0) as Label).get_theme_font_size("font_size") if turns != null else -1
 	h._assert_hud("form: labels, steppers and send share one size, %d (got %s)" % [wanted, str(sizes)],
 		not sizes.is_empty() and sizes.values().all(func(v: int) -> bool: return v == wanted))
+	h._assert_hud("form: Cancel stands left of the send, on its row", _cancel_beside_send())
 	await h._save("warn_places_form_stay")
-	(_node(WarnPlacesPanel.NODE_BACK) as Button).pressed.emit()
+	(_node(WarnPlacesPanel.NODE_CANCEL) as Button).pressed.emit()
 	await h._settle()
 	await h._settle()
-	h._assert_hud("pay step: Back returns to the two buttons", _action_ids() == ["tell", "stay"] and _send_button() == null)
+	h._assert_hud("pay step: Cancel returns to the two buttons", _action_ids() == ["tell", "stay"] and _send_button() == null)
 	var told_before := _commands.size()
 	h._hud.warn_places().press_action(WarnPlacesController.ACT_TELL)
 	await h._settle()
@@ -401,19 +409,19 @@ func _layout_checks(band: Dictionary) -> void:
 				and is_equal_approx(button.position.x, (buttons[index - 1] as Button).position.x)
 	h._assert_hud("actions: full-width buttons, one under another, at the panel's size (%d)" % HudWarnVocab.BODY_FONT_SIZE,
 		column is VBoxContainer and stacked and full and one_size)
-	# The form replaces the answer's buttons, with a small Back that returns to them.
+	# The form replaces the answer's buttons, with a Cancel that returns to them.
 	h._hud.warn_places().press_action(WarnPlacesController.ACT_PAY)
 	await h._settle()
 	await h._settle()
 	h._assert_hud("answer + form: the answer buttons are gone and the form shows",
-		_node("WarnActions") == null and _send_button() != null and _node(WarnPlacesPanel.NODE_BACK) != null)
-	h._assert_hud("answer + form: Back is a small link", (_node(WarnPlacesPanel.NODE_BACK) as Button).text == HudWarnVocab.BACK_LABEL)
+		_node("WarnActions") == null and _send_button() != null and _node(WarnPlacesPanel.NODE_CANCEL) != null)
+	h._assert_hud("answer + form: Cancel stands left of the send, on its row", _cancel_beside_send())
 	await h._save("warn_places_answer_form")
-	(_node(WarnPlacesPanel.NODE_BACK) as Button).pressed.emit()
+	(_node(WarnPlacesPanel.NODE_CANCEL) as Button).pressed.emit()
 	await h._settle()
 	await h._settle()
-	h._assert_hud("answer + form: Back returns to the answer buttons",
-		_action_ids() == ["leave", "pay", "refuse"] and _send_button() == null and _node(WarnPlacesPanel.NODE_BACK) == null)
+	h._assert_hud("answer + form: Cancel returns to the answer buttons",
+		_action_ids() == ["leave", "pay", "refuse"] and _send_button() == null and _node(WarnPlacesPanel.NODE_CANCEL) == null)
 	h._hud.warn_places().close()
 	h._hud.update_dealings([])
 	h._hud.update_band_alerts([band])
@@ -631,7 +639,7 @@ func _panel_states(band: Dictionary) -> void:
 	h._hud.warn_places().press_action(WarnPlacesController.ACT_STAY)
 	await h._settle()
 	await h._settle()
-	h._assert_hud("none ours: Pay to stay… opens the pay step in place", _send_button() != null and _node(WarnPlacesPanel.NODE_BACK) != null
+	h._assert_hud("none ours: Pay to stay… opens the pay step in place", _send_button() != null and _node(WarnPlacesPanel.NODE_CANCEL) != null
 		and _send_button().text == HudWarnVocab.BUTTON_STAY)
 	h._assert_hud("none ours: one band only, so no Paid by", _node("WarnPaidByPicker") == null)
 	await h._save("warn_places_none_stay")
@@ -1601,6 +1609,81 @@ func _narrow_stage(band: Dictionary) -> void:
 	await h._settle()
 
 
+# ---- a goods list taller than the card -------------------------------------------------------------------------------------------
+
+## Only the goods scroll: the site, the form's questions, Cancel and the send stay in view, and a press deep in the list keeps its
+## place. In a short room the site and the questions scroll too, and Cancel and the send still stay.
+func _long_goods_list(band: Dictionary) -> void:
+	var rich := band.duplicate(true)
+	rich["labor_assignments"] = [{"kind": "forage", "target_x": SOURCE_X, "target_y": SOURCE_Y, "workers": 5}]
+	var batches: Array = []
+	var catalogue: Array = []
+	var prior_weights: Dictionary = MaterialCarry._weights
+	for i in MANY_GOODS:
+		catalogue.append({"id": "good_%02d" % i, "carry_weight": MANY_GOODS_WEIGHT})
+		batches.append({HudCraftingVocab.BATCH_MATERIAL_ID_KEY: "good_%02d" % i, HudCraftingVocab.BATCH_AMOUNT_KEY: MANY_GOODS_HELD,
+			HudCraftingVocab.BATCH_READINGS_KEY: []})
+	MaterialCarry.set_catalogue(catalogue)
+	rich[HudCraftingVocab.BAND_MATERIAL_BATCHES_KEY] = batches
+	h._hud.update_band_alerts([rich])
+	h._hud.update_dealings([])
+	h._hud.update_warn_off(_section())
+	await _open(THEIRS, _source())
+	h._hud.warn_places().press_action(WarnPlacesController.ACT_STAY)
+	await h._settle()
+	await h._settle()
+	var scroll := _node("WarnScroll") as ScrollContainer
+	var bar := scroll.get_v_scroll_bar()
+	h._assert_hud("long list: the goods outgrow the card and scroll (%.0f px for %.0f)" % [_node("WarnBody").size.y, scroll.size.y],
+		bar.visible and _node("WarnBody").size.y > scroll.size.y)
+	h._assert_hud("long list: the turns, Cancel and the send are outside the scroll", not scroll.is_ancestor_of(_node("WarnTurnsRow"))
+		and not scroll.is_ancestor_of(_node("WarnWorkers")) and _cancel_beside_send())
+	_assert_foot_in_card("long list")
+	await h._save("warn_places_pay_long_list")
+	scroll.scroll_vertical = int(bar.max_value)
+	await h.get_tree().process_frame
+	var deep := scroll.scroll_vertical
+	var pluses: Array = _node("WarnBody").find_children("*", "Button", true, false).filter(
+		func(node: Node) -> bool: return (node as Button).text == "+" and not (node as Button).disabled)
+	h._assert_hud("long list: a good at the end can be added", not pluses.is_empty())
+	if not pluses.is_empty():
+		(pluses.back() as Button).pressed.emit()
+	await h._settle()
+	await h._settle()
+	# The greyed send's reason is gone, so the list is a line taller and its last scroll position a line less.
+	var kept := mini(deep, int(bar.max_value - bar.page))
+	h._assert_hud("long list: adding a good keeps the list where it was (%d, got %d)" % [kept, scroll.scroll_vertical],
+		deep > 0 and absi(scroll.scroll_vertical - kept) <= int(ceil(FIT_TOLERANCE)))
+	h._assert_hud("long list: with a good named the send is live", _send_button() != null and not _send_button().disabled)
+	await h._save("warn_places_pay_long_list_end")
+	MAIN_SCRIPT.push_hud_strip(h._hud, SHORT_RESERVER, SIDE_BOTTOM, SHORT_BOTTOM_RESERVE, false)
+	await h._settle()
+	h._hud.warn_places().render()
+	await h._settle()
+	h._assert_hud("short room: the turns scroll with the goods", scroll.is_ancestor_of(_node("WarnTurnsRow")) and _cancel_beside_send())
+	_assert_foot_in_card("short room")
+	await h._save("warn_places_pay_short_room")
+	MAIN_SCRIPT.push_hud_strip(h._hud, SHORT_RESERVER, SIDE_BOTTOM, 0.0, false)
+	(_node(WarnPlacesPanel.NODE_CANCEL) as Button).pressed.emit()
+	await h._settle()
+	await h._settle()
+	h._assert_hud("long list: Cancel returns to the buttons and the foot is gone",
+		_action_ids() == ["tell", "stay"] and not (_node("WarnFoot") as Control).visible)
+	h._hud.warn_places().close()
+	h._hud.update_band_alerts([band])
+	MaterialCarry._weights = prior_weights
+	await h._settle()
+
+
+## Cancel and the send are whole, inside the card, and the card is inside the stage.
+func _assert_foot_in_card(label: String) -> void:
+	var stage: Rect2 = h._hud.stage().region().get_global_rect().grow(EDGE_EPSILON)
+	var card: Rect2 = _panel().card().get_global_rect()
+	h._assert_hud("%s: the card is inside the stage (%s in %s)" % [label, str(card), str(stage)], stage.encloses(card))
+	for button: Button in [_node(WarnPlacesPanel.NODE_CANCEL), _send_button()]:
+		h._assert_hud("%s: %s is in view" % [label, button.text], card.encloses(button.get_global_rect()) and button.size.x > 0.0)
+
+
 # ---- real scale over a real MapView ---------------------------------------------------------------------------------------------
 
 ## A flat wrapping world, shaped as the native decoder hands `display_snapshot` one.
@@ -2058,6 +2141,15 @@ func _open_dialog(root: Node) -> ConfirmationDialog:
 		if (child as Window).visible:
 			return child as ConfirmationDialog
 	return null
+
+
+## `Cancel` is on the send's own row, before it, and neither is inside the scrolling body.
+func _cancel_beside_send() -> bool:
+	var cancel := _node(WarnPlacesPanel.NODE_CANCEL) as Button
+	var send := _send_button()
+	return cancel != null and send != null and cancel.text == HudWarnVocab.CANCEL_LABEL \
+		and cancel.get_parent() == send.get_parent() and cancel.get_index() < send.get_index() \
+		and not _node("WarnScroll").is_ancestor_of(send)
 
 
 func _send_button() -> Button:

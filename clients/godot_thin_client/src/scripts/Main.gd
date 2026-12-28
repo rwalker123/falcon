@@ -3563,7 +3563,7 @@ func _on_hud_unit_order(payload: Dictionary) -> void:
 func _on_hud_battle_order(payload: Dictionary) -> void:
     _send_formatted_command(format_battle_order(payload))
 
-## The camp-under-attack story's marks (reach rings, arrows, flags, battlefield marks) go to the map.
+## The camp-under-attack story's marks (threatened camps, arrows, flags, battlefield marks) go to the map.
 func _on_hud_camp_story_map_changed(story: Dictionary) -> void:
     if map_view != null and map_view.has_method("set_camp_story"):
         map_view.set_camp_story(story)
