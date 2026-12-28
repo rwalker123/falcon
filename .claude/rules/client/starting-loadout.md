@@ -295,8 +295,9 @@ band actually holds** — never a suggestion and never an unspent budget.
 
 The world's first grant window auto-opens its card in the middle of the stage, on the first snapshot that carries it,
 like every later window. The opening lines that end by telling the player to choose what to carry are written at the
-same time on the Telling's surface at the top right (`telling-panel.md`); nothing has to be clicked first, and the two
-do not wait on each other. On a window too narrow for both, the card is drawn over the surface.
+same time on the Telling's surface at the top right (`telling-panel.md`); nothing has to be clicked first. On a
+window too narrow for both, the card is drawn over the surface and the telling waits until the card is put away
+(`telling-panel.md`).
 
 ## What the client owns, and what it must not decide
 

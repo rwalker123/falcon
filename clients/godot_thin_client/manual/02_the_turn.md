@@ -41,7 +41,8 @@ Expand it to read *All events* over a range of turns.
 is written on a hide at first, later on a cave wall, and then on a scroll, as your people change the way they record
 things. It opens by itself when there is something new, writes as the narrator reads, and then rolls up. Click the
 rolled-up picture to open it again. The arrows read back: on the hide and the wall through the latest telling, on
-the scroll through earlier ones too.
+the scroll through earlier ones too. Where the outfitting card would cover the
+writing, it waits until you put the card away.
 
 Passing remarks, such as food running low or the band growing, are told once in the same words. One from
 long ago can be told again after you load a save. Big events are told every time.

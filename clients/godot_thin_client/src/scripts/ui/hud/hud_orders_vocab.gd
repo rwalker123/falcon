@@ -305,7 +305,8 @@ const EASE_LEARNING_FORMAT := "Above %d turns — %s eases every row to Learning
 const CUT_BEST_FORMAT := "%s cuts every meadow at Best and never overdraws."
 const NO_ROWS := "Nobody is sent while the order is met."
 const BYPRODUCT_FORMAT := "Also brings in hide +%.1f and bone +%.1f a turn."
-const FODDER_COMES_HOME_FORMAT := "+%.2f fodder comes home with the food from %s."
+## The Next turn total's split: the chief's possessive, his crews' figure, the player's.
+const TAKE_SPLIT_TOOLTIP_FORMAT := "%s crews: +%.2f\nYour crews: +%.2f"
 
 const CHIEF_ROW_DISABLED_TIP_FORMAT := "%s sets this while the order runs it. Press Crew it yourself to take it back."
 

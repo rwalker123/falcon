@@ -71,6 +71,8 @@ signal kit_count_changed(kit_id: String, count: int)
 signal material_units_changed(material_id: String, units: int)
 ## "Outfit for my work" was pressed. The controller computes the fill and owns its clamp.
 signal outfit_requested
+## What the card covers may have changed: it was shown, hidden, moved or resized, or a fit ended.
+signal cover_changed
 
 # ---- the render payload's keys (this panel's contract with its controller) ----------------------
 
@@ -175,6 +177,9 @@ func _ready() -> void:
 	_card.mouse_filter = Control.MOUSE_FILTER_STOP
 	_card.add_theme_stylebox_override("panel", HudStyle.card_stylebox())
 	add_child(_card)
+	for node: Control in [self, _card]:
+		node.visibility_changed.connect(cover_changed.emit)
+		node.item_rect_changed.connect(cover_changed.emit)
 
 	var column := VBoxContainer.new()
 	column.name = "LoadoutColumn"
@@ -360,6 +365,10 @@ func is_open() -> bool:
 func is_expanded() -> bool:
 	return visible and _card != null and _card.visible
 
+## True while a fit is in flight: the card's rect is not yet the one it will be drawn at.
+func is_fit_pending() -> bool:
+	return _fit_pending
+
 ## The `PanelContainer` that DRAWS the card. A real Container, so its combined minimum is the honest
 ## measure of whether the card is holding its content or quietly growing out of itself.
 func card() -> PanelContainer:
@@ -399,14 +408,16 @@ func refit() -> void:
 		_rebuild()
 	await get_tree().process_frame
 	if not visible or _body == null:
-		_fit_pending = false
+		_end_fit()
 		return
 	if _fit_collapsed():
-		_fit_pending = false
+		_end_fit()
 		return
 	_fit_expanded_width()
 	await get_tree().process_frame
 	_fit_pending = false
+	# Listeners run after this method returns (their work is deferred), so they read the fitted rect.
+	cover_changed.emit()
 	if not visible or _body == null:
 		return
 	# **RE-CHECKED, because the card can be dismissed BETWEEN the two frames** — the collapse's own
@@ -419,6 +430,10 @@ func refit() -> void:
 	# A room that moved while this fit was in flight had its own `refit()` dropped.
 	if _arrangement_is_stale():
 		refit()
+
+func _end_fit() -> void:
+	_fit_pending = false
+	cover_changed.emit()
 
 ## The COLLAPSED fit — the reopen pill and nothing else. Answers whether it applied, so both frames of
 ## `refit` can ask the same question and get the same answer.

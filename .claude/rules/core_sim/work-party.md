@@ -569,7 +569,7 @@ to a player stand as before. `abandon` of a working and the `quarry` build verb 
 `LaborAllocation::order_rows` holds the chief's roster for every order: `source_key` is `f:<x>,<y>` for
 a forage patch, `h:<herd id>` for a herd and **`d:<material>:<x>,<y>`** for a working
 (`keep_on_hand::dig_key`). A row not listed is the player's whoever owns the order - `row_order` /
-`order_of_row` answer `None` for it, so `order_crew` and `order_take` count the chief's rows only, the
+`order_of_row` answer `None` for it, so `order_crew` counts the chief's rows only, the
 wire's `orderKind` is empty and `chiefOwned` false (as for a player food row under a chief-owned food
 order).
 
@@ -579,9 +579,9 @@ order).
   (Max cleared)" rule is gone: a hand row becomes the chief's only by arrival, a whole-kind `claim`
   (both through `adopt_pending`) or a row `claim <x> <y>`.
 - **The want counts the player's stands.** What the player's stands of the material brought in last
-  turn (`last_yields` material amount, the reading `order_take` uses) is subtracted from the want before
+  turn (`last_yields` material amount, `order_take`'s reading) is subtracted from the want before
   the chief's sites are dealt, as food subtracts every non-chief row; the published `sustainable` adds
-  it back. `order_take` stays the chief's rows' take, as food's does.
+  it back. `order_take` counts the player's stands too.
 - **`band_order <f> <b> <material> release|claim <x> <y>`** moves one stand. Refused (*"<Band> has no
   <kind> row there for the chief to hand over / take back."*) when the order is not the chief's, the band
   has no row at that address, or the row is already on the asked side. A herd id is no stand of a
@@ -783,7 +783,7 @@ labor pass and by every command restaff), `staffing::probe_source`, `staffing::a
 - **One patch, one order.** A candidate belongs to the order whose product it gives more of per hand
   (fodder only when strictly more). Orders are filled in Priority order, food first on a tie; what every
   row that is not this order's chief row brings in of this order's product (the player's rows, the
-  other order's rows - at their site's sustainable take) is subtracted from the want first.
+  other order's rows - food at its steady income, hay at last turn's landing) is subtracted from the want first.
 - **Rows are listed one by one.** `LaborAllocation::order_rows` (source key `f:<x>,<y>` / `h:<herd id>`
   / `d:<material>:<x>,<y>` -> order kind) is the chief's roster. A row not in it is the player's whoever owns the kind: the chief
   never changes its floor, Max, selection or existence, hand commands on it work, and its take counts
@@ -821,7 +821,9 @@ labor pass and by every command restaff), `staffing::probe_source`, `staffing::a
   (`total()`) fill the hold crew first and then the refill, so `holdHeads = min(staffed, hold_wanted)` and
   `refillHeads = min(staffed - holdHeads, refill_wanted)`. A short band therefore staffs a High
   order's keep-up crew in full and a Low order's short (`holdHeads < holdWanted`). `take` is
-  `order_take(kind)`: what the order's rows bring in, in the order's units a turn - food at the steady
+  `order_take(kind)`: what EVERY row of the band brings in of the kind, whoever crews it and whichever
+  order lists it, because the draw and the stock it is judged against are the whole band's (a band the
+  player's own crews feed is not Falling). It is in the order's units a turn - food at the steady
   income (below), hay and materials at what landed LAST turn (`last_yields`: `fodder` for hay, the
   material's amount for a material). The client's
   "back to the target in about T turns" is `(target - onHand) * draw / (take - draw)` for food and

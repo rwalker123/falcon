@@ -52,16 +52,19 @@ static func accent_for(medium_id: String) -> Color:
 
 ## SHUT: rolled up (or nothing told). OPENING: unrolling before the first stroke. WRITING: a line is
 ## being written or still being read. HOLDING / FADING: between two leaves. RESTING: the telling is
-## done and will roll up. SHOWN: reopened or turned to by hand; stays until clicked.
-enum State {SHUT, OPENING, WRITING, HOLDING, FADING, RESTING, SHOWN}
+## done and will roll up. SHOWN: reopened or turned to by hand; stays until clicked. WAITING: a new
+## telling whose writing a card covers (`bind_cover`); the small roll shows and nothing is told yet.
+enum State {SHUT, OPENING, WRITING, HOLDING, FADING, RESTING, SHOWN, WAITING}
 
 var _entries: Array = []  # {tick, text, signature}, in ingest order
 var _signatures: Dictionary = {}
 ## False until the first batch after construction or a world reset: that batch is history.
 var _primed := false
 var _medium_id: String = MEDIUM_ORAL
-## The tick of the newest telling.
+## The tick of the newest telling, and of the oldest leaf in it: ticks that arrive while a telling
+## waits join it rather than replacing it.
 var _tick := NO_TICK
+var _first_tick := NO_TICK
 ## The entry on the leaf.
 var _current: Dictionary = {}
 var _state: State = State.SHUT
@@ -70,6 +73,11 @@ var _rest_left := 0.0
 
 ## `func(text) -> Dictionary`, the narrator's `line_progress`.
 var _voice_progress: Callable
+## `func(rect) -> bool`: whether something is drawn over `rect` that a new telling waits for.
+var _covers: Callable
+var _release_queued := false
+## The roll was clicked while waiting: this telling starts whatever covers it.
+var _asked := false
 var _room: Control = null
 var _card_region: Control = null
 var _card_stack: Control = null
@@ -157,6 +165,19 @@ func bind_voice(progress: Callable) -> void:
 	_voice_progress = progress
 
 
+func bind_cover(covers: Callable) -> void:
+	_covers = covers
+
+
+## What covers the writing may have moved or gone. A waiting telling is released after this frame's
+## work, so a snapshot that closes the card and brings a newer tick has joined it first.
+func recheck_cover() -> void:
+	if _state != State.WAITING or _release_queued:
+		return
+	_release_queued = true
+	_release.call_deferred()
+
+
 # ---- public API --------------------------------------------------------------
 
 ## Merge a batch of server command-event dicts (`{tick, kind, label, detail}`), keeping the narrative
@@ -200,12 +221,17 @@ func ingest_events(events_variant: Variant, turn: int) -> void:
 		_entries.pop_front()
 	var replaces := newest > _tick
 	_tick = maxi(_tick, newest)
+	if replaces and _state != State.WAITING:
+		_first_tick = _tick
 	var joining := added.filter(func(entry: Dictionary) -> bool: return entry["tick"] == _tick)
 	var opening := turn <= OPENING_TICK + 1 and _tick == OPENING_TICK
 	if (backfill and not opening) or joining.is_empty():
 		_refresh()
 		return
-	if replaces or _state == State.SHUT or _state == State.SHOWN:
+	if _state == State.WAITING:
+		# Nothing is lost: what waits is told first, and this follows as further leaves.
+		_refresh()
+	elif replaces or _state == State.SHUT or _state == State.SHOWN:
 		# The newest telling wins; a rolled-up or hand-turned one opens on what just joined.
 		_start_telling(joining.front())
 	elif _state == State.RESTING:
@@ -219,8 +245,10 @@ func reset() -> void:
 	_signatures.clear()
 	_primed = false
 	_tick = NO_TICK
+	_first_tick = NO_TICK
 	_current = {}
 	_state = State.SHUT
+	_asked = false
 	_stop_motion()
 	_ink.clear()
 	_picture.visible = false
@@ -242,12 +270,15 @@ func set_voice_medium(medium_id: String) -> void:
 		_ink.set_leaf(leaf, Vocab.row(_medium_id))
 		_ink.write_to(done)
 	_refresh()
+	# Each medium's writing box is its own.
+	recheck_cover()
 
 
 # ---- the telling ---------------------------------------------------------------
 
 func _telling() -> Array:
-	return _entries.filter(func(entry: Dictionary) -> bool: return entry["tick"] == _tick)
+	return _entries.filter(func(entry: Dictionary) -> bool:
+		return entry["tick"] >= _first_tick and entry["tick"] <= _tick)
 
 
 ## The leaves the arrows walk.
@@ -264,11 +295,19 @@ func _next_leaf() -> Dictionary:
 
 
 func _start_telling(entry: Dictionary) -> void:
-	var was_open := _state != State.SHUT
+	var was_open := is_open()
 	_stop_motion()
 	narration_stopped.emit()
 	_current = entry
 	_ink.clear()
+	_asked = false
+	if _is_covered():
+		_wait()
+	else:
+		_open_telling(was_open)
+
+
+func _open_telling(was_open: bool) -> void:
 	_state = State.OPENING
 	if was_open:
 		_apply_open(_open_seconds())
@@ -276,6 +315,35 @@ func _start_telling(entry: Dictionary) -> void:
 		_open_motion()
 	_timer.start(Vocab.REOPENED_PAUSE_SECONDS if was_open else Vocab.OPENING_PAUSE_SECONDS)
 	_refresh()
+
+
+func _wait() -> void:
+	_stop_motion()
+	_state = State.WAITING
+	_refresh()
+
+
+func _release() -> void:
+	_release_queued = false
+	if _state != State.WAITING or _is_covered():
+		return
+	if not _telling().has(_current):
+		_current = _telling().front()
+	_open_telling(false)
+
+
+## Whether something is drawn over where the current medium writes on the picture.
+func _is_covered() -> bool:
+	if _asked or not _covers.is_valid():
+		return false
+	_lay_out()
+	return _covers.call(_writing_rect())
+
+
+## Where the current medium writes on the open picture.
+func _writing_rect() -> Rect2:
+	var box: Rect2 = Vocab.row(_medium_id)[Vocab.KEY_BOX]
+	return Rect2(global_position + _picture.position + box.position * _picture.size, box.size * _picture.size)
 
 
 func _begin_leaf() -> void:
@@ -326,7 +394,11 @@ func _rest() -> void:
 func _on_timer() -> void:
 	match _state:
 		State.OPENING:
-			_begin_leaf()
+			# Nothing is written or spoken yet, so a card opened during the pause still holds it.
+			if _is_covered():
+				_wait()
+			else:
+				_begin_leaf()
 		State.HOLDING:
 			_fade()
 		State.RESTING:
@@ -404,7 +476,7 @@ static func silent_advance(text: String, position: float, delta: float) -> float
 # ---- the player ---------------------------------------------------------------
 
 func _on_picture_input(event: InputEvent) -> void:
-	if not _is_left_press(event) or _state == State.SHUT:
+	if not _is_left_press(event) or not is_open():
 		return
 	_picture.accept_event()
 	if _state == State.WRITING and not _ink.is_complete():
@@ -415,9 +487,14 @@ func _on_picture_input(event: InputEvent) -> void:
 
 
 func _on_roll_input(event: InputEvent) -> void:
-	if not _is_left_press(event) or _state != State.SHUT:
+	if not _is_left_press(event) or is_open():
 		return
 	_roll.accept_event()
+	if _state == State.WAITING:
+		_asked = true
+		_open_telling(false)
+		_refresh()
+		return
 	var telling := _telling()
 	if telling.is_empty():
 		return
@@ -487,7 +564,7 @@ func _refresh() -> void:
 	var at := book.find(_current)
 	_prev.visible = readable and at > 0
 	_next.visible = readable and at >= 0 and at + 1 < book.size()
-	if _state == State.SHUT and (_tween == null or not _tween.is_running()):
+	if not is_open() and (_tween == null or not _tween.is_running()):
 		_picture.visible = false
 		_roll.visible = not _entries.is_empty()
 		_roll.modulate.a = 1.0
@@ -579,9 +656,14 @@ func _queue_place() -> void:
 	place.call_deferred()
 
 
+func place() -> void:
+	_lay_out()
+	recheck_cover()
+
+
 ## Top right of the room, left of any card showing in the right dock and below the stage's strip, scaled
 ## to the room and never past `FULL_SCALE`. The strip only moves it: its size does not change when a question arrives.
-func place() -> void:
+func _lay_out() -> void:
 	if _room == null or not is_inside_tree():
 		return
 	var room := _room.get_global_rect()
@@ -673,7 +755,7 @@ func debug_state() -> State:
 
 
 func is_open() -> bool:
-	return _state != State.SHUT
+	return _state != State.SHUT and _state != State.WAITING
 
 
 func debug_tick() -> int:
@@ -705,6 +787,15 @@ func surface_rect() -> Rect2:
 	if _picture.visible and is_open():
 		return Rect2(_picture.position, _picture.size)
 	return Rect2(_roll.position, _roll.size) if _roll.visible else Rect2()
+
+
+func debug_writing_rect() -> Rect2:
+	return _writing_rect()
+
+
+## Where the picture lies when open, whether or not it shows.
+func debug_picture_rect() -> Rect2:
+	return Rect2(global_position + _picture.position, _picture.size)
 
 
 func debug_picture() -> Control:

@@ -4247,7 +4247,7 @@ func _build_order_sheet(kind: String, target: VBoxContainer) -> void:
         BandOrdersSheets.build_order_sheet(target, ctx, order,
             _band_eating_herds(band) if kind == HudOrdersVocab.KIND_FODDER else [], _herd_label_for_id)
     else:
-        BandOrdersSheets.build_material_chief(target, ctx, order, kind)
+        BandOrdersSheets.build_material_chief(target, ctx, order, kind, _herd_label_for_id)
 
 ## The strip (and the disabled controls) a hunt / gather sheet wears for a row under the chief's order.
 ## `source_kind` is `hunt` / `forage`; `address` names the row for a release / claim.

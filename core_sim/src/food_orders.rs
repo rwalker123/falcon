@@ -152,8 +152,8 @@ pub struct OrderFigures {
     pub on_hand: f32,
     /// The stock the order wants kept, in the same unit as `on_hand`.
     pub target: f32,
-    /// What the order's rows bring in, per turn ([`LaborAllocation::order_take`]): the steady income
-    /// for food, last turn's for hay and materials.
+    /// What the band brings in of the kind per turn, over all its rows
+    /// ([`LaborAllocation::order_take`]): the steady income for food, last turn's for hay and materials.
     pub take: f32,
     /// What the band draws of the kind each turn.
     pub draw: f32,
@@ -732,8 +732,8 @@ fn hunt_target(id: &str, floor: f32) -> LaborTarget {
 }
 
 /// **SHORT OF FOOD**: the food order reads Falling, or its want (the draw plus the deficit spread over
-/// `refill` turns) exceeds the steady income of every row the band holds
-/// ([`LaborAllocation::steady_food`], the chief's listed rows among them). The deal then funds the
+/// `refill` turns) exceeds the band's steady food income ([`LaborAllocation::order_take`], every row it
+/// holds, the chief's listed rows among them). The deal then funds the
 /// food sites before the builds and the other orders' rows. Read the same whoever owns the order.
 fn food_is_short(
     allocation: &LaborAllocation,
@@ -755,9 +755,7 @@ fn food_is_short(
     } else {
         NOTHING
     };
-    let incoming: f32 = (0..allocation.assignments.len())
-        .map(|index| allocation.steady_food(index))
-        .sum();
+    let incoming = allocation.order_take(kind);
     let falling = inputs
         .readings
         .figures(kind, order, allocation, &|_| NOTHING)

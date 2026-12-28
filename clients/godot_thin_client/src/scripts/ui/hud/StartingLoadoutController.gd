@@ -105,6 +105,8 @@ signal set_starting_loadout_requested(payload: Dictionary)
 ## The orb registry's loadout half changed (or emptied). `HudLayer` relays it to `TurnOrbController`,
 ## which folds it in with the band, knowledge and fork halves.
 signal attention_changed(rows: Array)
+## What `covers` answers may have changed.
+signal cover_changed
 
 # --- Collaborators handed in by HudLayer (the SAME instances it holds) ---
 ## The HUD CanvasLayer, so this `RefCounted` has a node to parent the panel into.
@@ -643,6 +645,13 @@ func is_open() -> bool:
 
 func is_expanded() -> bool:
 	return _panel != null and is_instance_valid(_panel) and _panel.is_expanded()
+
+## Whether the expanded card is drawn over `rect` (canvas coordinates). A card still being fitted has
+## no rect to trust yet, and counts as covering.
+func covers(rect: Rect2) -> bool:
+	if not is_expanded() or not _panel.is_visible_in_tree():
+		return false
+	return _panel.is_fit_pending() or _panel.card().get_global_rect().intersects(rect)
 
 ## Show the full card. Reached by name from the preview harnesses and from the orb's row.
 func open() -> void:
@@ -1503,6 +1512,7 @@ func _ensure_panel() -> void:
 	_panel.kit_count_changed.connect(_on_kit_count_changed)
 	_panel.material_units_changed.connect(_on_material_units_changed)
 	_panel.outfit_requested.connect(_on_outfit_requested)
+	_panel.cover_changed.connect(cover_changed.emit)
 
 func _on_dismissed() -> void:
 	collapse()

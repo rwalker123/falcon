@@ -2835,6 +2835,47 @@ fn a_need_fed_band_between_hunts_does_not_read_falling() {
     }
 }
 
+/// The draw is the whole band's, so a hunt the player crews themself (listed by no order) counts in
+/// the food order's take.
+#[test]
+fn a_player_crewed_food_row_counts_in_the_food_orders_take() {
+    let (mut app, band) = world();
+    app.update();
+    let tile = band_tile(&app, band);
+    draw_of(&mut app, band, NEED);
+    let own = NEED * 0.5;
+    one_food_row(&mut app, band, forage_target(tile), 1, paying(own, own));
+    assert_eq!(order_take_and_verdict(&app, band), (own, true));
+
+    let hunt = LaborTarget::Hunt {
+        fauna_id: "players".to_string(),
+        floor: DEFAULT_ESCAPEMENT_FLOOR,
+        move_with_herd: false,
+    };
+    {
+        let mut allocation = app.world.get_mut::<LaborAllocation>(band).unwrap();
+        allocation.set_staffed_row(hunt.clone(), None, None);
+        allocation.assignments[1].workers = 1;
+        allocation.assignments[1].staffing.kitted = 1;
+        allocation.last_yields[1] = paying(NEED, NEED);
+        assert_eq!(allocation.order_of_row(&hunt), None, "the player's row");
+    }
+    assert_eq!(order_take_and_verdict(&app, band), (own + NEED, false));
+}
+
+/// Hay brought in by a row the food order lists counts in the fodder order's take.
+#[test]
+fn hay_from_a_food_listed_row_counts_in_the_fodder_orders_take() {
+    let (mut app, band) = world();
+    app.update();
+    let tile = band_tile(&app, band);
+    let mut yields = paying(NEED, NEED);
+    yields.fodder = HAY_NEED;
+    one_food_row(&mut app, band, forage_target(tile), 1, yields);
+    let allocation = app.world.get::<LaborAllocation>(band).unwrap();
+    assert_eq!(allocation.order_take(FODDER), HAY_NEED);
+}
+
 #[test]
 fn the_published_food_take_is_the_steady_income() {
     let (mut app, band) = world();

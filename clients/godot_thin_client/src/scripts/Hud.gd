@@ -1097,6 +1097,9 @@ func _ready() -> void:
     # …and the orb's loadout row has to bring that picker back, the knowledge row's hand-over one
     # line up, for the same reason.
     _turnorb.set_starting_loadout_panel(_loadout)
+    # A new telling waits while the card is drawn over its writing.
+    _telling.bind_cover(_loadout.covers)
+    _loadout.cover_changed.connect(_telling.recheck_cover)
     # A band verb opening puts the outfitting card away, as its own Done/✕ would, so the verb's sheet
     # is never under it. The Band panel announces the verb; it does not reach the card itself.
     _bandpanel.band_verb_opened.connect(func(_mission: String) -> void: _loadout.collapse_for_verb())

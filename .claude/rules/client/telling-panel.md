@@ -47,11 +47,18 @@ turn is at or under `OPENING_TICK + 1` and the newest telling is `OPENING_TICK`,
 starts from its first line. `Hud.ingest_command_events` passes the turn in; `update_overlay`, which records it, is
 dispatched earlier in the same snapshot. A save loaded on a later turn shows only the roll. The opening needs no hold
 behind the loading overlay: `Main` applies no snapshot to the HUD until `_try_reveal_world` has hidden it. A newer
-tick replaces the telling and opens; the same tick joins it. A line is written, holds, smudges away and the next is
+tick replaces the telling and opens (unless one is waiting, below); the same tick joins it. A line is written, holds, smudges away and the next is
 written; then it rests, waits while the pointer is over it, and rolls up. A click during writing finishes the line;
 any other click rolls up and stops the voice. The small roll reopens the last leaf, written and silent. `‹ ›` turn
 through the current telling on the hide and wall and through every telling kept on the scroll; a turned leaf is read
 aloud.
+
+**A telling waits while the outfitting card covers the writing.** `State.WAITING` holds one that is about to start
+while the expanded card is drawn over the medium's writing box: nothing opens, nothing is read, the small roll shows.
+The test is the two rects, so a wide window shows both at once. It starts when the card is put away, closes, or
+either rect moves, and a click on the small roll starts it at once. A card whose two-frame fit is pending counts as
+covering. A newer tick that arrives while one waits joins after it instead of replacing it, so an opening is still told
+to a player who ends the turn with the card open. A telling already being written is never interrupted.
 
 **Pacing** follows `NarratorController.line_progress` (`narrator.md`): speaking uncovers to the voice's position,
 waiting holds up to `VOICE_WAIT_SECONDS` and then goes at the silent pace, off is the silent pace, done finishes.

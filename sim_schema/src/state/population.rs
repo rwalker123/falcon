@@ -2538,8 +2538,8 @@ pub struct BandOrderState {
     pub refill_heads: u32,
     /// Heads the refill wanted; `0` at or above the target.
     pub refill_wanted: u32,
-    /// What the order's rows bring in, in the order's units a turn: the steady income for food, last
-    /// turn's landing for hay and materials.
+    /// What the band brings in of the kind over all its rows, in the order's units a turn: the steady
+    /// income for food, last turn's landing for hay and materials.
     pub take: f32,
     /// What the order's candidate sites give a turn at its floor without being drawn down; never
     /// below `draw` for a deposit that does not regrow.

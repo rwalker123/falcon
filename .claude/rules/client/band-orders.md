@@ -26,7 +26,9 @@ what each button sends.
   `draw` / `take` are units a turn; for a material all of them are units.
   `take` is the steady income for food (a hunt's loads averaged), and what landed last turn for the rest.
   A food source's own figure on the sheet follows the same rule per row (`HudOrdersVocab.food_of`, the sim's
-  `steady_food`), so the chief's rows add up to `take`. A row marked `yours` is listed but is not in `take`.
+  `steady_food`). `take` is the whole band's, so every row that brings the product in is listed and the rows add
+  up to it. The split between the chief's crews and the player's is the total's tooltip, shown only when the
+  player's rows bring some in.
 - `order_kind` and `chief_owned` on every labor row: the order the row is listed under (`""` for a
   player-crewed row). `HudOrdersVocab` is the only reader of both.
 - The command is `band_order <faction> <band> <kind> set <target> <priority> | release [row] |
@@ -166,13 +168,14 @@ The side dock is 440 wide (`BandCityPanel.PANEL_WIDTH`); the wrapping is what ho
 - **The whole-order sheet of a material** opens only from the Work tab's four doors, as a `KIND_ORDER` sheet
   exactly like Food / Fodder (`open_order_sheet`, anchored by `_order_anchor_rect`, titled `Wood  <Band name>`):
   `BandOrdersSheets.build_material_chief` -- the `Chief's order` box, Keep-on-hand stepper, Priority, the Diggers /
-  Foresters box with every chief stand listed by its coordinates (`target_x` / `target_y`), Next turn, and a footer
+  Foresters box with every chief stand listed by its coordinates (`target_x` / `target_y`) and then the
+  player's own rows that bring the material in, marked as theirs, Next turn, and a footer
   of `Show on map`, `Crew all wood yourself` (tooltip `Takes Orrin's 3 wood stands back to you`, count = the chief's
   listed rows, whole-kind release) and, after the gap, `Done`. The release is at the left so it is never where a
   commit button sits.
 - **Food and Fodder** (`open_order_sheet`, `ComposeState.KIND_ORDER`): the stepper is in turns; the
-  sources list is every chief row of the order (Best / Learning, crew, take) and the player's rows that
-  bring the order's product, marked `yours`. The fodder sheet's `What eats it` list reads every tamed or
+  sources list is every chief row of the order (Best / Learning, crew, take) and every other row that
+  brings the order's product (hay from a food hunt among them), a player-crewed one marked `yours`. The fodder sheet's `What eats it` list reads every tamed or
   penned herd the band's people keep that draws fodder (`_band_eating_herds`; a tamed herd its range feeds
   outright draws none and is not listed): fodder a turn is `fodder_draw + pen_fodder_shortfall`, and the
   range share of the split bar is `pen_pasture_fraction`. The order's `has_consumers` is "keeps a tamed or

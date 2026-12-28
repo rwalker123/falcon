@@ -19,6 +19,7 @@ const META_ORDER_LINK := &"band_order_link"
 const META_PEN_BAR := &"band_order_pen_bar"
 const META_SOURCE_ROW := &"band_order_source_row"
 const META_NO_ROW_NOTE := &"band_order_no_row_note"
+const META_TAKE_TOTAL := &"band_order_take_total"
 
 # ---- Pieces ---------------------------------------------------------------------------------------
 
@@ -226,15 +227,34 @@ static func priority_block(parent: Container, order: Dictionary, on_pick: Callab
     parent.add_child(HudWidgets.build_work_priority_picker(on_pick,
         String(order.get("priority", HudOrdersVocab.PRIORITY_NORMAL)), false))
 
+## The total's tooltip: what the chief's rows bring in of `kind`, then what the player's own do.
+## `""` when the player's bring in none.
+static func take_split_tip(band: Dictionary, sources: Array, kind: String) -> String:
+    var theirs := 0.0
+    var yours := 0.0
+    for source in sources:
+        var amount := HudOrdersVocab.product_of(source["row"], kind)
+        if bool(source["yours"]):
+            yours += amount
+        else:
+            theirs += amount
+    if yours <= 0.0:
+        return ""
+    return HudOrdersVocab.TAKE_SPLIT_TOOLTIP_FORMAT % [HudOrdersVocab.possessive(band), theirs, yours]
+
 ## `Next turn`: the order's take with its unit, then one or two dim lines.
 static func next_turn_box(parent: Container, take: float, unit: String, lines: Array,
-        right_note: String = "") -> void:
+        right_note: String = "", take_tip: String = "") -> void:
     var box := _box(parent, META_NEXT_BOX)
     box.add_child(HudWidgets.alloc_section_label(HudOrdersVocab.NEXT_TURN_LABEL))
     var row := HBoxContainer.new()
     row.add_theme_constant_override("separation", HudOrdersVocab.SRC_ROW_SEPARATION)
-    row.add_child(BandOrdersView.text("%.2f" % take, HudOrdersVocab.NAME_FONT_SIZE + 2, HudStyle.INK))
-    row.add_child(BandOrdersView.text(unit.to_upper(), HudOrdersVocab.SMALL_FONT_SIZE, HudStyle.INK_FAINT))
+    var figure := BandOrdersView.text("%.2f" % take, HudOrdersVocab.NAME_FONT_SIZE + 2, HudStyle.INK)
+    var unit_label := BandOrdersView.text(unit.to_upper(), HudOrdersVocab.SMALL_FONT_SIZE, HudStyle.INK_FAINT)
+    for label: Label in [figure, unit_label]:
+        HudWidgets.set_label_tooltip(label, take_tip)
+        row.add_child(label)
+    figure.set_meta(META_TAKE_TOTAL, take)
     if right_note != "":
         var gap := Control.new()
         gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -281,9 +301,47 @@ static func material_rows(band: Dictionary, material: String) -> Array:
             rows.append(row)
     return rows
 
+## The player's own rows that bring `material` in, whatever they work.
+static func own_material_rows(band: Dictionary, material: String) -> Array:
+    var rows: Array = []
+    for row in band.get("labor_assignments", []):
+        if row is Dictionary and not HudOrdersVocab.row_is_chiefs(row as Dictionary) \
+                and HudOrdersVocab.product_of(row, material) > 0.0:
+            rows.append(row)
+    return rows
+
+## The row's name on a material sheet: the stand by its tile, else the hunt or harvest it is.
+static func material_source_name(row: Dictionary, material: String, herd_label: Callable) -> String:
+    if String(row.get("kind", "")) == HudConst.LABOR_KIND_EXTRACT:
+        return HudOrdersVocab.SITE_NAME_FORMAT % [material.capitalize(),
+            int(row.get("target_x", -1)), int(row.get("target_y", -1))]
+    return source_name(row, herd_label)
+
+## One row of a material sheet: name, workers, what it brings in; the player's in amber and marked.
+static func _material_source_line(row: Dictionary, material: String, yours: bool,
+        herd_label: Callable) -> Control:
+    var line := HBoxContainer.new()
+    line.add_theme_constant_override("separation", HudOrdersVocab.SRC_ROW_SEPARATION)
+    var name_label := BandOrdersView.text(material_source_name(row, material, herd_label),
+        HudOrdersVocab.LINE_FONT_SIZE, HudStyle.WARN if yours else HudStyle.INK_DIM)
+    name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    name_label.clip_text = true
+    name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+    line.add_child(name_label)
+    if yours:
+        var setting := HudOrdersVocab.SRC_FLOOR_YOURS_FORMAT % SourceForecast.floor_percent(
+            float(row.get("floor", SourceForecast.DEFAULT_HARVEST_FLOOR)))
+        line.add_child(BandOrdersView.text(setting, HudOrdersVocab.SMALL_FONT_SIZE + 1, HudStyle.INK_FAINT))
+    line.add_child(BandOrdersView.text(str(int(row.get("workers", 0))),
+        HudOrdersVocab.SMALL_FONT_SIZE + 1, HudStyle.INK_FAINT))
+    line.add_child(BandOrdersView.text(HudOrdersVocab.SRC_TAKE_FORMAT % HudOrdersVocab.product_of(row, material),
+        HudOrdersVocab.LINE_FONT_SIZE, HudStyle.INK_DIM))
+    line.set_meta(META_SOURCE_ROW, Vector2i(int(row.get("target_x", -1)), int(row.get("target_y", -1))))
+    return line
+
 ## The whole-order sheet of a stone / wood order (opened from the Work tab; boards 2 and 3): priority, the stands the chief works (each with its coordinates) and `Crew all <material> yourself`.
 static func build_material_chief(target: VBoxContainer, ctx: Dictionary, order: Dictionary,
-        material: String) -> void:
+        material: String, herd_label: Callable) -> void:
     var band: Dictionary = ctx["band"]
     var orders: BandOrdersController = ctx["orders"]
     target.add_child(chief_box(band, HudOrdersVocab.CHIEF_KEEPS_MATERIAL_FORMAT % [
@@ -305,20 +363,13 @@ static func build_material_chief(target: VBoxContainer, ctx: Dictionary, order: 
     box.add_child(BandOrdersView.text(headline, HudOrdersVocab.NAME_FONT_SIZE + 2, HudStyle.INK, true))
     var hold := int(order.get("hold_heads", 0))
     var refill := int(order.get("refill_heads", 0))
+    var sources: Array = []
     for row in rows:
-        var line := HBoxContainer.new()
-        line.add_theme_constant_override("separation", HudOrdersVocab.SRC_ROW_SEPARATION)
-        var row_tile := Vector2i(int(row.get("target_x", -1)), int(row.get("target_y", -1)))
-        var name_text := HudOrdersVocab.SITE_NAME_FORMAT % [material.capitalize(), row_tile.x, row_tile.y]
-        var name_label := BandOrdersView.text(name_text, HudOrdersVocab.LINE_FONT_SIZE, HudStyle.INK_DIM)
-        name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        line.add_child(name_label)
-        line.add_child(BandOrdersView.text(str(int(row.get("workers", 0))),
-            HudOrdersVocab.SMALL_FONT_SIZE + 1, HudStyle.INK_FAINT))
-        line.add_child(BandOrdersView.text(HudOrdersVocab.SRC_TAKE_FORMAT % HudOrdersVocab.product_of(row, material),
-            HudOrdersVocab.LINE_FONT_SIZE, HudStyle.INK_DIM))
-        line.set_meta(META_SOURCE_ROW, row_tile)
-        box.add_child(line)
+        sources.append({"row": row, "yours": false})
+    for row in own_material_rows(band, material):
+        sources.append({"row": row, "yours": true})
+    for source in sources:
+        box.add_child(_material_source_line(source["row"], material, bool(source["yours"]), herd_label))
     if rows.is_empty() and not at_target:
         var refill_text := (HudOrdersVocab.REFILL_ONE if refill == 1 else HudOrdersVocab.REFILL_MANY) % refill
         box.add_child(BandOrdersView.text(HudOrdersVocab.HOLD_REFILL_FORMAT % [hold, refill_text,
@@ -354,7 +405,8 @@ static func build_material_chief(target: VBoxContainer, ctx: Dictionary, order: 
     elif float(order.get("take", 0.0)) < float(order.get("draw", 0.0)):
         lines.append(HudOrdersVocab.NEXT_TURN_FALLS_FORMAT % [material.capitalize(),
             float(order.get("draw", 0.0)) - float(order.get("take", 0.0))])
-    next_turn_box(target, float(order.get("take", 0.0)), material, lines)
+    next_turn_box(target, float(order.get("take", 0.0)), material, lines, "",
+        take_split_tip(band, sources, material))
     var release := _ghost_button(HudOrdersVocab.CREW_ALL_FORMAT % material, HudOrdersVocab.CREW_ALL_TIP_FORMAT % [
         HudOrdersVocab.possessive(band), rows.size(), material,
         HudOrdersVocab.STAND_SINGULAR if rows.size() == 1 else HudOrdersVocab.STAND_PLURAL],
@@ -371,22 +423,17 @@ static func build_material_chief(target: VBoxContainer, ctx: Dictionary, order: 
 
 # ---- The food and fodder sheets -------------------------------------------------------------------
 
-## Every labor row listed under `kind` (the chief's), then the player's rows that bring the kind's
-## product in (marked `yours`). Each `{row, yours}`.
+## Every chief row listed under `kind`, then every other row that brings the kind's product in, so
+## the list adds up to the order's `take`. `yours` marks the rows the player crews. Each `{row, yours}`.
 static func order_sources(band: Dictionary, kind: String) -> Array:
     var sources: Array = []
     for row_variant in band.get("labor_assignments", []):
         if not (row_variant is Dictionary):
             continue
         var row: Dictionary = row_variant
-        var row_kind := String(row.get("kind", ""))
-        if row_kind != SourceForecast.LABOR_KIND_FORAGE and row_kind != SourceForecast.LABOR_KIND_HUNT:
-            continue
-        if HudOrdersVocab.row_is_chiefs(row):
-            if HudOrdersVocab.row_order_kind(row) == kind:
-                sources.append({"row": row, "yours": false})
-        elif HudOrdersVocab.product_of(row, kind) > 0.0:
-            sources.append({"row": row, "yours": true})
+        var chiefs := HudOrdersVocab.row_is_chiefs(row)
+        if (chiefs and HudOrdersVocab.row_order_kind(row) == kind) or HudOrdersVocab.product_of(row, kind) > 0.0:
+            sources.append({"row": row, "yours": not chiefs})
     return sources
 
 static func source_name(row: Dictionary, herd_label: Callable) -> String:
@@ -496,11 +543,7 @@ static func build_order_sheet(target: VBoxContainer, ctx: Dictionary, order: Dic
             bone += HudOrdersVocab.product_of(source["row"], "bone")
         if hide > 0.0 or bone > 0.0:
             lines.append(HudOrdersVocab.BYPRODUCT_FORMAT % [hide, bone])
-    else:
-        for other in order_sources(band, HudOrdersVocab.KIND_FOOD):
-            var hay_here := HudOrdersVocab.product_of(other["row"], HudOrdersVocab.KIND_FODDER)
-            if hay_here > 0.0:
-                lines.append(HudOrdersVocab.FODDER_COMES_HOME_FORMAT % [hay_here, source_name(other["row"], herd_label)])
     var note := (HudOrdersVocab.AFTER_EATING_FORMAT % ("%+.2f" % net)) if is_food else ("%+.2f" % net)
-    next_turn_box(target, take, "food" if is_food else "fodder", lines, note)
+    next_turn_box(target, take, "food" if is_food else "fodder", lines, note,
+        take_split_tip(band, sources, kind))
     target.add_child(footer(ctx, Callable()))

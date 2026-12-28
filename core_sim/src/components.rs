@@ -7044,16 +7044,17 @@ impl LaborAllocation {
         }
     }
 
-    /// **WHAT THE ORDER'S ROWS BRING IN**, in the order's units a turn. Food is the steady income
-    /// ([`Self::steady_food`]); hay and materials have no steady figure ([`SourceYield::fodder`]) and
-    /// read what landed last turn (`last_yields`, the same one-turn lag as [`Self::material_draw`]).
+    /// **WHAT THE BAND BRINGS IN OF THE ORDER'S KIND**, in the order's units a turn: every row of the
+    /// band, whoever crews it and whichever order lists it, as the draw it is judged against is the
+    /// whole band's. Food is the steady income ([`Self::steady_food`]); hay and materials have no
+    /// steady figure ([`SourceYield::fodder`]) and read what landed last turn (`last_yields`, the same
+    /// one-turn lag as [`Self::material_draw`]).
     pub fn order_take(&self, kind: &str) -> f32 {
         self.assignments
             .iter()
+            .zip(&self.last_yields)
             .enumerate()
-            .filter(|(_, row)| self.order_of_row(&row.target).as_deref() == Some(kind))
-            .filter_map(|(index, _)| Some((index, self.last_yields.get(index)?)))
-            .map(|(index, yields)| match kind {
+            .map(|(index, (_, yields))| match kind {
                 crate::keep_on_hand::FOOD_KIND => self.steady_food(index),
                 crate::keep_on_hand::FODDER_KIND => yields.fodder,
                 material => yields

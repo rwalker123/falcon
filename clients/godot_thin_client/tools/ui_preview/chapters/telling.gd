@@ -13,7 +13,7 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 113
+const EXPECTED_CHECKPOINTS := 130
 
 const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
 const WorldFx := preload("res://tools/ui_preview/fixtures_world.gd")
@@ -23,6 +23,8 @@ const LoadoutChapter := preload("res://tools/ui_preview/chapters/starting_loadou
 const MEDIA := ["oral", "painted", "written"]
 ## The window the player's ultrawide gives, and the sizes the surface must clear the turn orb at.
 const WIDE_CANVAS := Vector2i(3840, 1050)
+## A window where the outfitting card crosses the picture's edge and stops short of its writing.
+const EDGE_CANVAS := Vector2i(2240, 900)
 const ORB_CANVASES := [Vector2i(1152, 720), Vector2i(1920, 1080), Vector2i(3840, 1050)]
 ## A card docked on the right, as the Band/City panel is.
 const DOCKED_WIDTH := 420.0
@@ -58,10 +60,13 @@ var h
 
 var _spoken: Array = []
 var _stops := 0
-
+## The starting_loadout chapter, borrowed for its fixtures.
+var _outfit
 
 func run(harness) -> void:
 	h = harness
+	_outfit = LoadoutChapter.new()
+	_outfit.h = h
 	var telling: TellingPanel = h._hud._telling
 	var speak_sink := func(lines: PackedStringArray) -> void: _spoken.append(Array(lines))
 	var stop_sink := func() -> void: _stops += 1
@@ -332,34 +337,39 @@ func _pacing_states(telling: TellingPanel) -> void:
 func _opening_states(telling: TellingPanel) -> void:
 	var loadout: StartingLoadoutController = h._hud.starting_loadout_panel()
 	var opening := [_beat(0, OPENING_LINE), _beat(0, GUIDANCE_LINE)]
-	_new_world(OPENING_TURN)
-	var outfit = LoadoutChapter.new()
-	outfit.h = h
-	h._hud.update_equipment_config(JSON.stringify(outfit._equipment_config()))
-	h._hud.update_opening_loadout(outfit._campaign())
-	h._hud.update_band_alerts([outfit._grant_band()])
-	h._hud.ingest_command_events(opening)
-	await h._settle()
-	h._assert_hud("telling/opening: on turn 1 the first batch opens the hide on the first line, unwritten",
-		telling.is_open() and telling.debug_leaf_text() == OPENING_LINE and telling.debug_written() == 0.0)
-	h._assert_hud("telling/opening: the outfitting card is open at the same time", loadout.is_expanded())
+	await _new_game(opening)
+	h._assert_hud("telling/opening: at %s the outfitting card is drawn over the writing" % h.PREVIEW_CANVAS_SIZE,
+		loadout.is_expanded() and _card_over_writing(telling))
+	h._assert_hud("telling/opening: …so the opening waits, the small roll alone showing",
+		telling.debug_state() == TellingPanel.State.WAITING and not telling.is_open()
+		and telling.debug_roll().visible and not telling.debug_picture().visible)
 	telling.debug_timeout()
-	h._assert_hud("telling/opening: …and that line is asked for", _spoken == [[OPENING_LINE]])
+	await h._settle()
+	h._assert_hud("telling/opening: …nothing is spoken or written, and no frame work runs",
+		_spoken.is_empty() and telling.debug_written() == 0.0 and telling.debug_is_idle())
+	await h._save("telling_opening_waiting")
+
+	loadout.collapse()
+	await h._settle()
+	h._assert_hud("telling/opening: closing the card starts it on its first line, unwritten",
+		telling.is_open() and telling.debug_state() == TellingPanel.State.OPENING
+		and telling.debug_leaf_text() == OPENING_LINE and telling.debug_written() == 0.0)
+	telling.debug_timeout()
+	h._assert_hud("telling/opening: …and that line is asked for",
+		_spoken == [[OPENING_LINE]] and telling.debug_state() == TellingPanel.State.WRITING)
+	var stops := _stops
+	loadout.open()
+	await h._settle()
+	await h._settle()
+	h._assert_hud("telling/opening: a card opened while it is writing interrupts nothing",
+		loadout.is_expanded() and _card_over_writing(telling)
+		and telling.debug_state() == TellingPanel.State.WRITING and _stops == stops)
+	loadout.collapse()
+	await h._settle()
 	telling.debug_park(OPENING_LINE.length())
-	# The outfitting card fits over two frames.
 	await h._settle()
-	await h._settle()
-	var strip: Control = h._hud.stage().strip()
-	h._assert_hud("telling/opening: the stage's strip is showing and does not cover the surface",
-		strip.is_visible_in_tree() and not strip.get_global_rect().intersects(telling.surface_rect()))
 	await h._save("telling_opening")
-	await _resize(WIDE_CANVAS)
-	await h._settle()
-	await h._settle()
-	h._assert_hud("telling/opening: on an ultrawide the outfitting card leaves the surface clear",
-		not loadout.panel().get_global_rect().intersects(telling.surface_rect()))
-	await h._save("telling_opening_wide")
-	await _resize(h.PREVIEW_CANVAS_SIZE)
+	await _waiting_states(telling, loadout, opening)
 
 	_new_world(LATER_TURN)
 	h._hud.ingest_command_events(opening)
@@ -374,6 +384,122 @@ func _opening_states(telling: TellingPanel) -> void:
 		telling.is_open() and telling.debug_leaf_text() == OPENING_LINE)
 	h._hud.reset_world_state()
 	h._hud.update_overlay(LATER_TURN, {})
+
+
+## The waiting opening's other ways out, at a window where the card covers the writing and one where
+## it does not.
+func _waiting_states(telling: TellingPanel, loadout: StartingLoadoutController, opening: Array) -> void:
+	await _resize(WIDE_CANVAS)
+	await _new_game(opening, false)
+	h._assert_hud("telling/opening: a card still being fitted counts as covering",
+		telling.debug_state() == TellingPanel.State.WAITING)
+	await h._settle()
+	await h._settle()
+	h._assert_hud("telling/opening: on an ultrawide the card leaves the writing clear and both show",
+		loadout.is_expanded() and not _card_over_writing(telling) and telling.is_open()
+		and telling.debug_leaf_text() == OPENING_LINE)
+	telling.debug_timeout()
+	h._assert_hud("telling/opening: …and the first line is asked for", _spoken == [[OPENING_LINE]])
+	telling.debug_park(OPENING_LINE.length())
+	await h._settle()
+	var strip: Control = h._hud.stage().strip()
+	h._assert_hud("telling/opening: the stage's strip is showing and does not cover the surface",
+		strip.is_visible_in_tree() and not strip.get_global_rect().intersects(telling.surface_rect()))
+	await h._save("telling_opening_wide")
+
+	# The card over the picture's edge but clear of the writing.
+	await _resize(EDGE_CANVAS)
+	await _new_game(opening)
+	h._assert_hud("telling/opening: a card over the picture's edge alone does not hold it",
+		loadout.panel().card().get_global_rect().intersects(telling.debug_picture_rect())
+		and not _card_over_writing(telling) and telling.is_open())
+
+	await _resize(h.PREVIEW_CANVAS_SIZE)
+	await _new_game(opening)
+	await _resize(WIDE_CANVAS)
+	h._assert_hud("telling/opening: a window resized clear of the card starts the waiting telling",
+		loadout.is_expanded() and telling.is_open() and telling.debug_leaf_text() == OPENING_LINE)
+	await _resize(h.PREVIEW_CANVAS_SIZE)
+
+	await _new_game(opening)
+	h._hud.stage().set_suspended(true)
+	await h._settle()
+	h._assert_hud("telling/opening: a hidden card holds nothing", telling.is_open())
+	h._hud.stage().set_suspended(false)
+
+	# The turn ends with the card still open: it closes and a newer telling arrives in the same snapshot.
+	await _new_game(opening)
+	h._hud.ingest_command_events([_beat(1, SCOUT_LINE)])
+	await h._settle()
+	h._assert_hud("telling/opening: a newer tick while waiting neither starts nor replaces it",
+		telling.debug_state() == TellingPanel.State.WAITING and telling.debug_tick() == 1
+		and telling.debug_leaf_text() == OPENING_LINE and _spoken.is_empty())
+	await _new_game(opening)
+	var band: Dictionary = _outfit._grant_band()
+	band.erase(HudLoadoutVocab.WINDOW_KEY)
+	h._hud.update_overlay(OPENING_TURN + 1, {})
+	h._hud.update_band_alerts([band])
+	h._hud.ingest_command_events([_beat(1, SCOUT_LINE)])
+	await h._settle()
+	h._assert_hud("telling/opening: the turn that shuts the card starts the opening, not the newer line",
+		not loadout.is_open() and telling.is_open() and telling.debug_leaf_text() == OPENING_LINE
+		and telling.debug_written() == 0.0)
+	telling.debug_park(OPENING_LINE.length())
+	var leaves: Array = [telling.debug_leaf_text()]
+	for i in range(2):
+		telling.debug_turn(1)
+		leaves.append(telling.debug_leaf_text())
+	h._assert_hud("telling/opening: …and the newer line follows as a further leaf of the same telling",
+		leaves == [OPENING_LINE, GUIDANCE_LINE, SCOUT_LINE])
+	h._hud.ingest_command_events([_beat(2, SEED_LINE)])
+	telling.debug_park(SEED_LINE.length())
+	telling.debug_turn(-1)
+	h._assert_hud("telling/opening: once told, a newer tick replaces it as before",
+		telling.debug_leaf_text() == SEED_LINE)
+
+	await _new_game(opening)
+	await _press(telling.debug_roll())
+	await h._settle()
+	h._assert_hud("telling/opening: the small roll starts a waiting telling at once, card and all",
+		loadout.is_expanded() and telling.is_open() and telling.debug_leaf_text() == OPENING_LINE)
+	telling.debug_timeout()
+	h._assert_hud("telling/opening: …and it is not held again", _spoken == [[OPENING_LINE]]
+		and telling.debug_state() == TellingPanel.State.WRITING)
+
+	await _new_game(opening)
+	loadout.collapse()
+	await h._settle()
+	loadout.open()
+	await h._settle()
+	await h._settle()
+	telling.debug_timeout()
+	h._assert_hud("telling/opening: a card opened in the pause before the first stroke holds it again",
+		telling.debug_state() == TellingPanel.State.WAITING and _spoken.is_empty())
+
+	telling.reset()
+	loadout.collapse()
+	await h._settle()
+	h._assert_hud("telling/opening: a reset while waiting leaves nothing to start",
+		telling.debug_state() == TellingPanel.State.SHUT and telling.surface_rect() == Rect2()
+		and _spoken.is_empty())
+
+
+## A new world on its opening turn, the outfitting card open, then the opening's lines.
+func _new_game(opening: Array, settle: bool = true) -> void:
+	_new_world(OPENING_TURN)
+	h._hud.update_equipment_config(JSON.stringify(_outfit._equipment_config()))
+	h._hud.update_opening_loadout(_outfit._campaign())
+	h._hud.update_band_alerts([_outfit._grant_band()])
+	h._hud.ingest_command_events(opening)
+	if settle:
+		# The card fits over two frames, and the release is a frame behind it.
+		await h._settle()
+		await h._settle()
+
+
+func _card_over_writing(telling: TellingPanel) -> bool:
+	var loadout: StartingLoadoutController = h._hud.starting_loadout_panel()
+	return loadout.panel().card().get_global_rect().intersects(telling.debug_writing_rect())
 
 
 func _new_world(turn: int) -> void:
