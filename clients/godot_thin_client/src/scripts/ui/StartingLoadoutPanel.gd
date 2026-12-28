@@ -40,6 +40,11 @@ class_name StartingLoadoutPanel
 ## half of the pair and would misbehave silently. Both axes are fitted explicitly because this node
 ## is a plain `Control` and no child's minimum ever reaches it.
 ##
+## **THREE ARRANGEMENTS OF THE SAME THREE COLUMNS, CHOSEN BY THE ROOM** (`Arrangement`): across; kits
+## and resources across with the builds full width beneath; all three stacked. The choice compares the
+## room with the columns' own minimum widths plus the card's chrome, never a trial layout, and is made
+## again whenever the room changes. In the two narrow ones the header's and footer's rows wrap.
+##
 ## **ONE NODE CARRIES BOTH STATES.** The card and the reopen pill are two children of this panel and
 ## exactly one is visible; the fit measures whichever is showing and `_place` puts the card in the
 ## middle of the room and the pill at the top of it. A second free-floating node for the pill would
@@ -128,6 +133,9 @@ const FOOD_BROUGHT := "brought"
 const FOOD_SHARE := "share"
 const FOOD_FIXED := "fixed"
 
+## How the three columns are laid out: see the class docstring.
+enum Arrangement { THREE_ACROSS, TWO_OVER_ONE, STACKED }
+
 ## How many open windows it takes before the band switcher earns its row. One window is the ordinary
 ## case and a tab naming the only band there is says nothing the title does not.
 const BAND_TABS_MIN_ROWS := 2
@@ -137,9 +145,12 @@ var _pill: Button = null
 var _scroll: ScrollContainer = null
 var _body: VBoxContainer = null
 var _header: VBoxContainer = null
-var _columns: HBoxContainer = null
+var _columns: BoxContainer = null
 var _footer: HBoxContainer = null
 var _fit_pending: bool = false
+var _arrangement: Arrangement = Arrangement.THREE_ACROSS
+## The three columns' minimum widths (kits, resources, builds), measured at the last build.
+var _column_widths: Array[float] = []
 
 ## The last payload rendered, so a re-fit after a room change has something to measure.
 var _payload: Dictionary = {}
@@ -192,7 +203,7 @@ func _ready() -> void:
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(_body)
 
-	_columns = HBoxContainer.new()
+	_columns = BoxContainer.new()
 	_columns.name = "LoadoutColumns"
 	_columns.add_theme_constant_override("separation", HudLoadoutVocab.COLUMN_SEPARATION)
 	_columns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -239,12 +250,7 @@ func render(payload: Dictionary) -> void:
 	_payload = payload
 	_card.visible = true
 	_pill.visible = false
-	HudWidgets.clear_children(_header)
-	HudWidgets.clear_children(_columns)
-	HudWidgets.clear_children(_footer)
-	_build_header()
-	_build_columns(payload)
-	_build_footer()
+	_rebuild()
 	# **VISIBLE BEFORE THE FIT, and that is load-bearing**: `Container._sort_children` early-returns
 	# on a hidden subtree, so a card kept hidden until it had been measured would never lay its
 	# content out and would measure the unwrapped lower bound forever.
@@ -254,10 +260,75 @@ func render(payload: Dictionary) -> void:
 	# itself rather than `has_fitted_width()`, because a card returning from the COLLAPSED state is
 	# fitted — to the reopen pill — and measuring three columns at a pill's width reports the wrapping
 	# of a layout that is about to be thrown away.
-	target_width = HudLoadoutVocab.PANEL_WIDTH
+	target_width = minf(HudLoadoutVocab.PANEL_WIDTH, _room().size.x)
 	if _fitted_width < target_width:
 		fit_width(0.0, 0.0)
 	refit()
+
+## Build the header, the columns (in the arrangement this room takes) and the footer from the payload.
+func _rebuild() -> void:
+	HudWidgets.clear_children(_header)
+	HudWidgets.clear_children(_columns)
+	HudWidgets.clear_children(_footer)
+	var columns: Array[Control] = [_build_kits_column(_payload), _build_materials_column(_payload),
+		_build_recipes_column(_payload)]
+	# Measured IN THE TREE and before arranging: a column's minimum does not depend on its neighbours.
+	_column_widths.clear()
+	for column in columns:
+		_columns.add_child(column)
+		_column_widths.append(column.get_combined_minimum_size().x)
+	for column in columns:
+		_columns.remove_child(column)
+	_arrangement = _arrangement_for(_column_widths)
+	_arrange(columns)
+	_build_header()
+	_build_footer()
+
+## The widest arrangement the room holds, off the columns' minimum widths plus the chrome around them.
+func _arrangement_for(widths: Array[float]) -> Arrangement:
+	var room := _room().size.x
+	var chrome := HudStyle.card_stylebox().get_minimum_size().x + _scroll_gutter() \
+		+ 2.0 * HudLoadoutVocab.COLUMNS_PADDING_H
+	var seam := HudLoadoutVocab.COLUMN_SEAM_THICKNESS + 2.0 * HudLoadoutVocab.COLUMN_SEPARATION
+	if widths[0] + widths[1] + widths[2] + 2.0 * seam + chrome <= room:
+		return Arrangement.THREE_ACROSS
+	if widths[0] + widths[1] + seam + chrome <= room:
+		return Arrangement.TWO_OVER_ONE
+	return Arrangement.STACKED
+
+func _arrange(columns: Array[Control]) -> void:
+	_columns.vertical = _arrangement != Arrangement.THREE_ACROSS
+	match _arrangement:
+		Arrangement.THREE_ACROSS:
+			_columns.add_child(columns[0])
+			_columns.add_child(_column_seam())
+			_columns.add_child(columns[1])
+			_columns.add_child(_column_seam())
+			_columns.add_child(columns[2])
+		Arrangement.TWO_OVER_ONE:
+			var pair := HBoxContainer.new()
+			pair.add_theme_constant_override("separation", HudLoadoutVocab.COLUMN_SEPARATION)
+			pair.add_child(columns[0])
+			pair.add_child(_column_seam())
+			pair.add_child(columns[1])
+			_columns.add_child(pair)
+			_columns.add_child(_rule(HudStyle.LINE))
+			_columns.add_child(columns[2])
+		Arrangement.STACKED:
+			_columns.add_child(columns[0])
+			_columns.add_child(_rule(HudStyle.LINE))
+			_columns.add_child(columns[1])
+			_columns.add_child(_rule(HudStyle.LINE))
+			_columns.add_child(columns[2])
+
+## True while the card is narrower than three across, so the rows above and below the columns wrap.
+func _is_narrow() -> bool:
+	return _arrangement != Arrangement.THREE_ACROSS
+
+## Whether the room has moved past a threshold since the card was built.
+func _arrangement_is_stale() -> bool:
+	return _card.visible and not _column_widths.is_empty() \
+		and _arrangement_for(_column_widths) != _arrangement
 
 ## Put the card away and leave the reopen pill in its place. **NOT `dismiss()`** — the window is
 ## still open as far as the sim is concerned, and the name has to say which of the two states this
@@ -323,6 +394,9 @@ func refit() -> void:
 	if not visible or _fit_pending or _body == null:
 		return
 	_fit_pending = true
+	# Before the first frame, so a re-arranged body gets both frames of the discipline above.
+	if _arrangement_is_stale():
+		_rebuild()
 	await get_tree().process_frame
 	if not visible or _body == null:
 		_fit_pending = false
@@ -342,6 +416,9 @@ func refit() -> void:
 	if _fit_collapsed():
 		return
 	_fit_expanded_height()
+	# A room that moved while this fit was in flight had its own `refit()` dropped.
+	if _arrangement_is_stale():
+		refit()
 
 ## The COLLAPSED fit — the reopen pill and nothing else. Answers whether it applied, so both frames of
 ## `refit` can ask the same question and get the same answer.
@@ -499,8 +576,7 @@ func _build_band_tabs() -> void:
 	var bands: Array = _payload.get(PAYLOAD_BANDS, [])
 	if bands.size() < BAND_TABS_MIN_ROWS:
 		return
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", HudLoadoutVocab.BAND_TAB_SEPARATION)
+	var row := _wrapping_row(HudLoadoutVocab.BAND_TAB_SEPARATION)
 	for band_variant in bands:
 		if not (band_variant is Dictionary):
 			continue
@@ -524,13 +600,6 @@ func _build_band_tabs() -> void:
 	_header.add_child(row)
 
 # ---- the three columns ------------------------------------------------------
-
-func _build_columns(payload: Dictionary) -> void:
-	_columns.add_child(_build_kits_column(payload))
-	_columns.add_child(_column_seam())
-	_columns.add_child(_build_materials_column(payload))
-	_columns.add_child(_column_seam())
-	_columns.add_child(_build_recipes_column(payload))
 
 ## COLUMN 1 — the kits. **It opens on the kits the band ALREADY HOLDS** (`loadout_window.kits`), the
 ## default outfit the sim applied when it made the band. **Draw the counts as-is** — the sim fitted
@@ -890,14 +959,12 @@ func _recipe_row(row: Dictionary) -> Control:
 ## the same `dismissed`: nothing is lost by pressing it, and nothing is lost by not.
 func _build_footer() -> void:
 	# **THE LEADING END OF A ROW THE CARD IS ALREADY SPENDING.** It adds no row and moves no height —
-	# the footer exists for the button, and the space to its left was empty. The spacer below still
+	# the footer exists for the button, and the space to its left was empty. The note expands, which
 	# holds `Set out` hard right, so the control does not move either.
-	_footer.add_child(_caption(HudLoadoutVocab.FOOTER_NOTE, HudStyle.INK_DIM,
-		HudLoadoutVocab.SUBTITLE_FONT_SIZE))
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_footer.add_child(spacer)
+	var note := _caption(HudLoadoutVocab.FOOTER_NOTE, HudStyle.INK_DIM,
+		HudLoadoutVocab.SUBTITLE_FONT_SIZE, _is_narrow())
+	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_footer.add_child(note)
 	var close := Button.new()
 	close.text = HudLoadoutVocab.CLOSE_LABEL
 	close.tooltip_text = HudLoadoutVocab.CLOSE_TOOLTIP
@@ -939,13 +1006,19 @@ func _carry_meter(carry: Dictionary, materials: Array, food: Dictionary) -> Cont
 	rest.size_flags_vertical = Control.SIZE_SHRINK_END
 	rest.set_meta(HudLoadoutVocab.CARRY_REST_META, true)
 	top.add_child(rest)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(spacer)
 	var food_info := _food_text(food) if not food.is_empty() else {}
-	top.add_child(_meter_legend(carry, materials, food_info))
-	block.add_child(top)
+	var legend := _meter_legend(carry, materials, food_info)
+	if _is_narrow():
+		# The legend takes its own line under the figure, and wraps within it.
+		block.add_child(top)
+		block.add_child(legend)
+	else:
+		var spacer := Control.new()
+		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		top.add_child(spacer)
+		top.add_child(legend)
+		block.add_child(top)
 
 	block.add_child(_rounded_bar(_carry_bar_segments(carry, materials, remaining)))
 	if bool(food_info.get("short", false)):
@@ -958,8 +1031,7 @@ func _carry_meter(carry: Dictionary, materials: Array, food: Dictionary) -> Cont
 ## The legend over the bar: `Kits N · Resources N · Food X of Y`, each beside its segment's swatch.
 ## The food entry is omitted on a window carrying none.
 func _meter_legend(carry: Dictionary, materials: Array, food_info: Dictionary) -> Control:
-	var legend := HBoxContainer.new()
-	legend.add_theme_constant_override("separation", HudLoadoutVocab.METER_LEGEND_SEPARATION)
+	var legend := _wrapping_row(HudLoadoutVocab.METER_LEGEND_SEPARATION)
 	legend.size_flags_vertical = Control.SIZE_SHRINK_END
 	var resources := 0.0
 	var colors: Array = []
@@ -1051,6 +1123,17 @@ func _carry_bar_segments(carry: Dictionary, materials: Array, remaining: float) 
 	return segments
 
 # ---- small builders ---------------------------------------------------------
+
+## A header row: a plain row across three columns, a wrapping one in the narrow arrangements.
+func _wrapping_row(separation: int) -> Container:
+	if not _is_narrow():
+		var box := HBoxContainer.new()
+		box.add_theme_constant_override("separation", separation)
+		return box
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", separation)
+	flow.add_theme_constant_override("v_separation", HudLoadoutVocab.BUDGET_ROW_SEPARATION)
+	return flow
 
 func _column(head_text: String, note_text: String, min_width: float, count_text: String = "",
 		trailing: Control = null) -> VBoxContainer:

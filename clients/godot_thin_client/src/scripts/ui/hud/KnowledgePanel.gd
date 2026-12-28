@@ -11,7 +11,9 @@ class_name KnowledgePanel
 ## works. Selecting a knowledge opens a READING of it and nothing else. If it reads as a planner it has
 ## taught the wrong thing, and that is the one review question to ask of any change here.
 ##
-## **THREE COLUMNS IN A CARD THAT NEVER CHANGES SIZE** (`#1002`):
+## **THREE COLUMNS IN A CARD THAT NEVER CHANGES SIZE** (`#1002`), and TWO when the room is too narrow
+## for them (`is_tight()`, chosen by the card's width and never by its content): the tabs and ONE pane,
+## which holds the list until a knowledge is selected and then its reading in the list's place.
 ##
 ## - **left, the tab list** — `Now`, then one tab per AREA the roster carries, each with a known/total
 ##   bar, a blue dot if anything in it is new and a `◇` if anything in it is ready to use. Branches grow
@@ -49,6 +51,8 @@ signal pill_selected(key: StringName)
 signal pill_cleared
 ## A tab was picked — `TAB_NOW`, or an area's own key.
 signal tab_selected(key: StringName)
+## The tight form's `‹ <list>` link on a reading was pressed.
+signal back_to_list_requested
 
 # ---- the render payload's keys (this panel's contract with its controller) ----------------------
 ## `[{key, label, domains}]` — `KnowledgeRoster.group_areas`' answer: the domains gathered under their
@@ -69,6 +73,19 @@ var _middle: VBoxContainer = null
 var _reading_scroll: ScrollContainer = null
 var _reading: VBoxContainer = null
 var _fit_pending: bool = false
+var _header_title: Label = null
+## The hairline between the middle and the reading; the tight form has no use for it.
+var _reading_rule: Control = null
+## The form the content on screen was BUILT for, so a room that changed knows to rebuild it.
+var _built_tight: bool = false
+var _built_columns: int = HudKnowledgeVocab.LIST_COLUMNS
+## The list's scroll offset, held HERE because the body is rebuilt on every render and the scroll is
+## hidden while the tight form shows a reading; and the view (tab, pill) it belongs to.
+var _middle_offset: int = 0
+var _view_key: String = ""
+var _restore_pending: bool = false
+## The knowledge the reading's scroll offset belongs to.
+var _reading_key: String = ""
 
 ## The last payload rendered, so a re-fit after a viewport change has something to measure.
 var _payload: Dictionary = {}
@@ -124,13 +141,15 @@ func _ready() -> void:
 	_middle_scroll = _scroller("KnowledgeMiddle")
 	_middle_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(_middle_scroll)
+	_middle_scroll.get_v_scroll_bar().changed.connect(_apply_pending_middle_offset)
 	_middle = VBoxContainer.new()
 	_middle.name = "KnowledgeMiddleBody"
 	_middle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_middle.add_theme_constant_override("separation", HudKnowledgeVocab.LIST_SECTION_SEPARATION)
 	_middle_scroll.add_child(_pad(_middle, HudKnowledgeVocab.MIDDLE_PADDING_H, HudKnowledgeVocab.MIDDLE_PADDING_V,
 		true))
-	body.add_child(_vrule())
+	_reading_rule = _vrule()
+	body.add_child(_reading_rule)
 
 	_reading_scroll = _scroller("KnowledgeReadingScroll")
 	_reading_scroll.custom_minimum_size.x = HudKnowledgeVocab.READING_WIDTH
@@ -144,28 +163,39 @@ func _ready() -> void:
 
 # ---- public API -------------------------------------------------------------
 
-## Rebuild the whole panel against `payload` (see the `PAYLOAD_*` keys) and show it.
+## Rebuild the whole panel against `payload` (see the `PAYLOAD_*` keys) and show it. The list keeps
+## the player's place unless the VIEW (tab or pill) changed or the screen was just opened.
 func render(payload: Dictionary) -> void:
+	var opened := not visible
 	_payload = payload
-	var areas: Array = payload.get(PAYLOAD_AREAS, [])
-	var nodes := KnowledgeRoster.flatten_areas(areas)
-	_index_where(areas)
-	var tab := StringName(payload.get(PAYLOAD_TAB, HudKnowledgeVocab.TAB_NOW))
-	var pill := StringName(payload.get(PAYLOAD_PILL, HudKnowledgeVocab.PILL_NONE))
+	var view := "%s|%s" % [payload.get(PAYLOAD_TAB, HudKnowledgeVocab.TAB_NOW),
+		payload.get(PAYLOAD_PILL, HudKnowledgeVocab.PILL_NONE)]
+	if opened or view != _view_key:
+		_middle_offset = 0
+	else:
+		_remember_middle_offset()
+	_view_key = view
 	var selected := String(payload.get(PAYLOAD_SELECTED, ""))
-	_build_header(nodes, pill)
-	_build_tabs(areas, nodes, tab, pill)
-	_build_middle(areas, nodes, tab, pill, selected)
-	_build_reading(KnowledgeRoster.find_node(nodes, selected))
+	if opened or selected != _reading_key:
+		_reading_scroll.scroll_vertical = 0
+	_reading_key = selected
+	_build()
 	# **VISIBLE BEFORE THE FIT**: `Container._sort_children` early-returns on a hidden subtree.
 	visible = true
 	fit_now()
-	_middle_scroll.scroll_vertical = 0
+	_restore_middle_offset()
 	refit()
+
+## Whether the screen is (or, at this room, would be) the two-column form.
+func is_tight() -> bool:
+	return _card_width() < HudKnowledgeVocab.WIDE_MIN_CONTENT_WIDTH + _card_chrome_width()
 
 func dismiss() -> void:
 	visible = false
 	_payload = {}
+	_view_key = ""
+	_reading_key = ""
+	_middle_offset = 0
 	_middle_scroll.scroll_vertical = 0
 	_reading_scroll.scroll_vertical = 0
 	HudWidgets.clear_children(_header)
@@ -184,6 +214,12 @@ func card() -> PanelContainer:
 ## the ROOM is smaller; never a function of what the card holds.
 func fit_now() -> void:
 	var room := _room()
+	# A room that crossed a threshold re-forms the content in place, from the same payload.
+	if not _payload.is_empty() and (_built_tight != is_tight() or _built_columns != _list_columns()):
+		_remember_middle_offset()
+		_build()
+		_restore_middle_offset()
+	_fit_header()
 	target_width = _card_width()
 	max_width = target_width
 	fit_width(0.0, 0.0)
@@ -203,12 +239,98 @@ func refit() -> void:
 		return
 	fit_now()
 
+# ---- the content, in whichever form the card's width asks for ----------------
+
+func _build() -> void:
+	_built_tight = is_tight()
+	_built_columns = _list_columns()
+	var areas: Array = _payload.get(PAYLOAD_AREAS, [])
+	var nodes := KnowledgeRoster.flatten_areas(areas)
+	_index_where(areas)
+	var tab := StringName(_payload.get(PAYLOAD_TAB, HudKnowledgeVocab.TAB_NOW))
+	var pill := StringName(_payload.get(PAYLOAD_PILL, HudKnowledgeVocab.PILL_NONE))
+	var selected := String(_payload.get(PAYLOAD_SELECTED, ""))
+	var node := KnowledgeRoster.find_node(nodes, selected)
+	_build_header(nodes, pill)
+	_build_tabs(areas, nodes, tab, pill)
+	_build_middle(areas, nodes, tab, pill, selected)
+	_build_reading(node, _list_name(areas, tab, pill))
+	_apply_form(not node.is_empty())
+
+## Show the columns the built form has: all three, or (tight) the list OR the open reading.
+func _apply_form(reading_open: bool) -> void:
+	_middle_scroll.visible = not (_built_tight and reading_open)
+	_reading_rule.visible = not _built_tight
+	_reading_scroll.visible = not _built_tight or reading_open
+	_reading_scroll.custom_minimum_size.x = 0.0 if _built_tight else HudKnowledgeVocab.READING_WIDTH
+	_reading_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _built_tight else Control.SIZE_FILL
+
+## The name of the list a reading was opened over: the pill's, else the tab's.
+func _list_name(areas: Array, tab: StringName, pill: StringName) -> String:
+	if pill != HudKnowledgeVocab.PILL_NONE:
+		return String(HudKnowledgeVocab.PILL_LIST_NAMES.get(pill, ""))
+	for area_variant in areas:
+		var area: Dictionary = area_variant
+		if StringName(String(area[HudKnowledgeVocab.AREA_KEY])) == tab:
+			return String(area[HudKnowledgeVocab.AREA_LABEL])
+	return HudKnowledgeVocab.TAB_NOW_LABEL
+
+## Rows abreast in the Now and pill lists, off the width the list will have at this card width.
+func _list_columns() -> int:
+	var width := _card_width() - _card_chrome_width() - HudKnowledgeVocab.TAB_COLUMN_WIDTH \
+		- HudKnowledgeVocab.RULE_THICKNESS - 2.0 * HudKnowledgeVocab.MIDDLE_PADDING_H
+	if not is_tight():
+		width -= HudKnowledgeVocab.READING_WIDTH + HudKnowledgeVocab.RULE_THICKNESS
+	return HudKnowledgeVocab.LIST_COLUMNS if width >= HudKnowledgeVocab.LIST_TWO_COLUMN_MIN_WIDTH else 1
+
+func _card_chrome_width() -> float:
+	return _card.get_theme_stylebox("panel").get_minimum_size().x
+
+# ---- the list's scroll offset ------------------------------------------------
+
+func _remember_middle_offset() -> void:
+	# A hidden scroll, or one still waiting on its restore, holds no place worth taking.
+	if _middle_scroll.visible and not _restore_pending:
+		_middle_offset = _middle_scroll.scroll_vertical
+
+## Put the list back where it was once the rebuilt body has been laid out. Applied again whenever the
+## scrollbar's range changes meanwhile, so an unsorted body cannot leave it clamped to 0.
+func _restore_middle_offset() -> void:
+	if _restore_pending:
+		return
+	_restore_pending = true
+	_apply_pending_middle_offset()
+	# Two frames: the first lays the body out, the second settles the wrapped labels' heights.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_apply_pending_middle_offset()
+	_restore_pending = false
+
+func _apply_pending_middle_offset() -> void:
+	if _restore_pending and _middle_scroll.visible:
+		_middle_scroll.scroll_vertical = _middle_offset
+
 # ---- header: the title, the three pills, the close ---------------------------
+
+## The stage strip's tab already names the screen, so a header too narrow for the title drops IT and
+## never clips the pills or the close.
+func _fit_header() -> void:
+	if _header_title == null or not is_instance_valid(_header_title):
+		return
+	var needed := 0.0
+	var parts := 0
+	for child in _header.get_children():
+		needed += (child as Control).get_combined_minimum_size().x
+		parts += 1
+	needed += maxf(parts - 1, 0) * HudKnowledgeVocab.HEADER_SEPARATION
+	_header_title.visible = needed <= _card_width() - _card_chrome_width() \
+		- 2.0 * HudKnowledgeVocab.HEADER_PADDING_H
 
 func _build_header(nodes: Array, pill: StringName) -> void:
 	HudWidgets.clear_children(_header)
 	var title := _label(HudKnowledgeVocab.PANEL_TITLE.to_upper(), HudKnowledgeVocab.TITLE_FONT_SIZE, HudStyle.INK)
 	_header.add_child(title)
+	_header_title = title
 	var pills := HBoxContainer.new()
 	pills.add_theme_constant_override("separation", HudKnowledgeVocab.PILL_ROW_SEPARATION)
 	_header.add_child(pills)
@@ -426,8 +548,9 @@ func _section(key: StringName, title: String, sub: String, ink: Color, held: Arr
 	var section := VBoxContainer.new()
 	section.set_meta(HudKnowledgeVocab.SECTION_META, String(key))
 	section.add_theme_constant_override("separation", HudKnowledgeVocab.SECTION_HEAD_SEPARATION)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", HudKnowledgeVocab.SECTION_HEAD_SEPARATION)
+	var head: Container = HFlowContainer.new() if _built_tight else HBoxContainer.new()
+	head.add_theme_constant_override("h_separation" if _built_tight else "separation",
+		HudKnowledgeVocab.SECTION_HEAD_SEPARATION)
 	head.add_child(_label(title, HudKnowledgeVocab.SECTION_TITLE_FONT_SIZE, ink))
 	if sub != "":
 		head.add_child(_label(sub, HudKnowledgeVocab.SECTION_SUB_FONT_SIZE, HudStyle.INK_DIM))
@@ -439,7 +562,7 @@ func _section(key: StringName, title: String, sub: String, ink: Color, held: Arr
 		section.add_child(empty)
 		return section
 	var grid := GridContainer.new()
-	grid.columns = HudKnowledgeVocab.LIST_COLUMNS
+	grid.columns = _built_columns
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", HudKnowledgeVocab.LIST_GAP)
 	grid.add_theme_constant_override("v_separation", HudKnowledgeVocab.LIST_GAP)
@@ -616,14 +739,19 @@ func _cell(node: Dictionary, previous: Dictionary, is_ladder: bool, selected: St
 
 # ---- right: the reading ---------------------------------------------------------------
 
-func _build_reading(node: Dictionary) -> void:
+func _build_reading(node: Dictionary, list_name: String) -> void:
 	HudWidgets.clear_children(_reading)
 	_reading.set_meta(HudKnowledgeVocab.READING_META, String(node.get(HudKnowledgeVocab.NODE_KEY, "")))
 	if node.is_empty():
+		# The tight form shows the list instead, so it never draws the invitation to pick.
+		if _built_tight:
+			return
 		var empty := _label(HudKnowledgeVocab.READING_EMPTY, HudKnowledgeVocab.BLURB_FONT_SIZE, HudStyle.INK_DIM)
 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_reading.add_child(empty)
 		return
+	if _built_tight:
+		_reading.add_child(_back_to_list_link(list_name))
 	var key := String(node[HudKnowledgeVocab.NODE_KEY])
 	var where: Array = _where.get(key, ["", ""])
 	# the header: big token, name, `Area · Branch`, state line
@@ -693,6 +821,17 @@ func _build_reading(node: Dictionary) -> void:
 		var use_ink := HudKnowledgeVocab.ink_ready() if bool(node[HudKnowledgeVocab.NODE_UNSPENT]) \
 			else HudStyle.INK
 		use_block.add_child(_body(in_use, use_ink, HudKnowledgeVocab.READING_BODY_FONT_SIZE))
+
+func _back_to_list_link(list_name: String) -> Button:
+	var link := Button.new()
+	link.text = HudKnowledgeVocab.BACK_TO_LIST_FORMAT % list_name
+	link.focus_mode = Control.FOCUS_NONE
+	link.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	link.set_meta(HudKnowledgeVocab.BACK_TO_LIST_META, true)
+	link.add_theme_font_size_override("font_size", HudKnowledgeVocab.PILL_FONT_SIZE)
+	HudStyle.apply_link_button(link, HudStyle.INK_DIM)
+	link.pressed.connect(func(): back_to_list_requested.emit())
+	return link
 
 ## A titled block in the reading; returns the VBox to fill.
 func _reading_block(head: String) -> VBoxContainer:

@@ -179,8 +179,9 @@ func _present() -> void:
 ## because it happened to be open already would answer a question nobody asked. `render()` runs either
 ## way, so an already-open panel re-draws on the new filter rather than keeping the old one.
 ##
-## The selection is deliberately left alone: a filter is a question about the list, not about the node
-## being read, and throwing a reading away to answer it would lose the one thing the pane is for.
+## The selection depends on the form. The wide one shows the list beside the reading, so the selection is kept:
+## a filter is a question about the list, not about the node being read. The tight one covers the list with the
+## reading, so the selection is cleared and the asked-for list is what shows.
 ##
 ## ⛔ **IT FORCES OPEN, AND ROUTING IT THROUGH THE TOGGLE WOULD BE A BUG.** Now that selection toggles,
 ## an external open that went through `_on_node_selected` would CLOSE the row in the one case where the
@@ -199,6 +200,9 @@ func open_on_filter(filter: StringName) -> void:
 		_pill = filter
 	_open = true
 	_present()
+	# A hand-over asks for a LIST, which the tight form can only show with the reading put away.
+	if _panel.is_tight():
+		_selected = ""
 	render()
 
 func close() -> void:
@@ -356,6 +360,7 @@ func _ensure_panel() -> void:
 	_panel.pill_selected.connect(_on_pill_selected)
 	_panel.pill_cleared.connect(_on_pill_cleared)
 	_panel.tab_selected.connect(_on_tab_selected)
+	_panel.back_to_list_requested.connect(close_detail)
 
 ## **SELECTION IS A TOGGLE, AND IT NEEDS NO NEW STATE** (`docs/plan_knowledge_rows.md` §4).
 ## `PAYLOAD_SELECTED` is a knowledge key whose EMPTY STRING already means *nothing is selected* — the
@@ -380,14 +385,28 @@ func close_detail() -> bool:
 	render()
 	return true
 
-## Is a reading open? The ESC chain's claim test, and it is asked of the SELECTION rather than of the
-## panel's tree: a screen that is shut has no reading open whatever it last rendered.
+## Is a reading in view? The ESC chain's claim test. The reading is asked of the SELECTION rather than of the
+## panel's tree (a screen that is shut has none, whatever it last rendered), and only the screen in front claims the
+## key: behind another tab, or stepped aside for a map pick, Esc belongs to what the player can see.
 func is_detail_open() -> bool:
-	return is_open() and _selected != ""
+	return is_open() and _selected != "" and _stage.is_showing(HudStageVocab.ID_KNOWLEDGE) \
+		and not _stage.is_suspended()
+
+## In the tight form an open reading covers the list, so a press that names a list must put it away
+## or it looks like nothing happened. The wide form shows both and keeps the selection.
+func _leave_covering_reading() -> bool:
+	if _selected == "" or _panel == null or not _panel.is_tight():
+		return false
+	_selected = ""
+	return true
 
 ## **A PILL WAS PRESSED**: pressing the one that is on turns it off, which returns to the tab.
 func _on_pill_selected(key: StringName) -> void:
-	_pill = HudKnowledgeVocab.PILL_NONE if _pill == key else key
+	# Out of a reading, the pill already on returns to ITS list rather than turning off.
+	if _leave_covering_reading():
+		_pill = key
+	else:
+		_pill = HudKnowledgeVocab.PILL_NONE if _pill == key else key
 	render()
 
 ## The pill view's own ✕ Clear.
@@ -397,6 +416,7 @@ func _on_pill_cleared() -> void:
 
 ## **A TAB WAS PICKED**, which also ends any pill view — picking a tab always shows that tab.
 func _on_tab_selected(key: StringName) -> void:
+	_leave_covering_reading()
 	_tab = key
 	_pill = HudKnowledgeVocab.PILL_NONE
 	render()

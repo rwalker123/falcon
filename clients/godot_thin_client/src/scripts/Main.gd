@@ -574,6 +574,7 @@ func _ready() -> void:
         if hud != null and hud.has_method("note_overlay_channel") and map_view.has_signal("overlay_legend_changed"):
             if not map_view.is_connected("overlay_legend_changed", Callable(self, "_on_overlay_legend_for_production")):
                 map_view.connect("overlay_legend_changed", Callable(self, "_on_overlay_legend_for_production"))
+        wire_overlay_pick(map_view, hud)
         if hud != null and hud.has_signal("production_close_requested") and map_view.has_method("set_overlay_channel"):
             if not hud.is_connected("production_close_requested", Callable(self, "_on_production_close_requested")):
                 hud.connect("production_close_requested", Callable(self, "_on_production_close_requested"))
@@ -616,6 +617,15 @@ func _ready() -> void:
     _connect_band_city_panel()
     _connect_event_dock()
     _connect_pause_menu()
+
+## A player's pick in the overlay picker reaches the HUD even when the channel did not change.
+static func wire_overlay_pick(view: Node, hud_layer: Node) -> void:
+    if view == null or hud_layer == null:
+        return
+    if view.has_signal("overlay_channel_picked") and hud_layer.has_method("note_overlay_channel_picked"):
+        var picked := Callable(hud_layer, "note_overlay_channel_picked")
+        if not view.is_connected("overlay_channel_picked", picked):
+            view.connect("overlay_channel_picked", picked)
 
 ## **THE SEAT BELONGS TO THE RUN, SO ENDING THE RUN GIVES IT BACK.** The native command link is
 ## process-global and outlives this scene, so nothing about being freed closes the socket the server
@@ -3679,15 +3689,12 @@ const ESC_KNOWLEDGE_DETAIL := "knowledge_detail"
 ## a knowledge reading are all INSIDE or ABOVE a stage card) and ahead of the pause menu. `ESC_ORDER_OF_BATTLE` is only the
 ## order of battle's INNER steps (a rename, a chooser, the muster list, a send mode); the view itself leaves by Back.
 const ESC_STAGE_BACK := "stage_back"
-## The Production overlay's panels: one step of Esc turns the overlay (and so the panels) off. After the stage, which
-## hides the group while it shows, and before the pause menu.
-const ESC_PRODUCTION := "production"
 const ESC_PAUSE := "pause"
 
 static func escape_claimant(pause_open: bool, compose_open: bool, targeting: bool,
         work_inspector_open: bool, knowledge_detail_open: bool, verb_form_open: bool = false,
         opening_card_open: bool = false, stage_open: bool = false, order_of_battle_open: bool = false,
-        supply_sheet_open: bool = false, production_open: bool = false) -> String:
+        supply_sheet_open: bool = false) -> String:
     if pause_open:
         return ESC_RESUME
     if opening_card_open:
@@ -3708,8 +3715,6 @@ static func escape_claimant(pause_open: bool, compose_open: bool, targeting: boo
         return ESC_KNOWLEDGE_DETAIL
     if stage_open:
         return ESC_STAGE_BACK
-    if production_open:
-        return ESC_PRODUCTION
     return ESC_PAUSE
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -3729,8 +3734,7 @@ func _unhandled_input(event: InputEvent) -> void:
             hud != null and hud.has_method("is_opening_card_open") and bool(hud.call("is_opening_card_open")),
             hud != null and hud.has_method("is_stage_open") and bool(hud.call("is_stage_open")),
             hud != null and hud.has_method("order_of_battle_has_escape_step") and bool(hud.call("order_of_battle_has_escape_step")),
-            hud != null and hud.has_method("is_supply_sheet_open") and bool(hud.call("is_supply_sheet_open")),
-            hud != null and hud.has_method("is_production_open") and bool(hud.call("is_production_open")))
+            hud != null and hud.has_method("is_supply_sheet_open") and bool(hud.call("is_supply_sheet_open")))
         match claimant:
             ESC_RESUME:
                 # A nested menu surface (the Manuals reader) closes first; the menu itself only
@@ -3764,9 +3768,6 @@ func _unhandled_input(event: InputEvent) -> void:
                 get_viewport().set_input_as_handled()
             ESC_STAGE_BACK:
                 hud.call("stage_back")
-                get_viewport().set_input_as_handled()
-            ESC_PRODUCTION:
-                hud.call("close_production")
                 get_viewport().set_input_as_handled()
             _:
                 _show_pause_menu()

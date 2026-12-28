@@ -11,16 +11,16 @@ paths:
 # The Production overlay — the panels the Production map channel brings
 
 `docs/plan_crafting_and_materials.md` §7 and issue #993. Production is a **map overlay channel**: while the
-map's overlay channel is Production, ONE menu (`ProductionMenu`) stands in the HUD's floating room — the bar, a
+map's overlay channel is Production, ONE menu (`ProductionMenu`) is a tab on the panel stage — the bar, a
 Goods on hand column and a bench column — and the map carries the bench outlines. It replaced the free-floating
-Materials & Crafting panel, whose class, controller, stage surface and tests no longer exist.
+Materials & Crafting panel, whose class, controller and tests no longer exist.
 
 ## ONE SWITCH, AND LAUNCHERS THAT ASK FOR IT
 
 The overlay is open exactly while `OverlayChannels.brings_panels(active_channel)`. `Hud.note_overlay_channel`
 reaches `ProductionController.note_channel`; nothing else opens or closes it.
 
-- **Close is a request.** The bar's ✕, Esc and a repeated launcher emit `production_close_requested`;
+- **Close is a request.** The bar's ✕, the stage's Close and a repeated launcher emit `production_close_requested`;
   `Main._on_production_close_requested` clears the channel and the channel's change closes the panels.
 - **Open is a request too.** The band header's ⚒ and the tribe page's ⚒ call `ProductionController.launch(band)`;
   an order's kit clause calls it with `toggles = false`. When the overlay is off, `launch` stores the scope
@@ -30,9 +30,23 @@ reaches `ProductionController.note_channel`; nothing else opens or closes it.
   launcher on the scope already showing asks for the close — the ⚒ has always toggled. A link inside another
   surface (the kit clause) never closes what it was pressed beside.
 - A tribe launch is a band dict carrying `HudTribeVocab.OPEN_TRIBE_KEY`; the scope is then the tribe.
-- A stage surface hides the menu while it shows; the overlay stays the one switch and returns afterwards.
-- The menu sits in `HudLayer.floating_room` through `ProductionLayout` (pure rect arithmetic), so a docked
-  Band panel or the event bar's reservation shortens the room and the menu clears it.
+- **The menu is a stage WORK screen** (`HudStageVocab.ID_PRODUCTION`, `panel-framework.md` → "The panel stage"), and
+  **its tab is held exactly while the channel is on.** `note_channel` on is `show_work`, off is `withdraw`; the
+  stage's closer emits the close request. Another tab in front leaves the channel, its outlines and the scope alone.
+- **A launcher never works out of sight.** Pressed while the tab is behind another, it brings it forward; it closes
+  only a tab that is SHOWING on the same scope. The menu once hid itself whenever the stage held anything, so ⚒ with
+  Outfitting or Knowledge open turned the channel on with nothing to see and the next press turned it off.
+- **Picking Production in the ◐ menu brings a tab that is behind forward too**, through the picker's own
+  `channel_picked`. `note_channel` cannot do it: the picker re-asserts the channel on every snapshot, so the tab would
+  jump in front of whatever the player was reading.
+- **There is no Esc step of its own**: Esc is the stage's Back, which closes the tab when it is the leftmost.
+- The menu stands at the LEFT edge of the stage's region (`StageController.region()`, below the strip) through
+  `ProductionLayout` (pure rect arithmetic). It is not centred like the other surfaces: the bench outlines are read on
+  the open map beside it.
+- **A room narrower than `ProductionLayout.menu_min_width(true)` shows one column at a time.** The bench is the
+  default; the folded goods strip's caret puts the goods in its place, and the caret again or a picked good brings the
+  bench back. The remembered fold (`ProductionMenu.goods_open`) is the wide room's and is not touched. The bar is two lines
+  there: the title, scope and ✕, then the running-out stepper and the counts.
 
 ## THE SIM RESOLVES THE REFUSAL; THE OVERLAY RENDERS IT
 
@@ -64,7 +78,7 @@ the one disable is an item with no queueable recipe.
 
 ## The one menu (`ProductionMenu`)
 
-One card at the room's left edge, tops at the room's top. The **bar** (Production, previous / picker / next, the
+One card at the region's left edge, tops at the region's top. The **bar** (Production, previous / picker / next, the
 totals, ✕) spans the full width; under it are TWO COLUMNS: **Goods on hand** on the left, a hairline, and the
 **bench** on the right. The rail, strip and detail panels it replaced are gone, with their widths and arrangements.
 
@@ -297,7 +311,7 @@ name, count or buttons. A closed row has no status column, box or state word: th
 - **A drop sends one verb**: `bench_move <faction> <band> (order <i> | kit_order <id>) priority <high|normal|low>
   place <k>`, `place` being the 0-based position among that group's units counted WITHOUT the dragged one.
 - **Esc cancels a drag and nothing else.** The engine does not cancel a drag on Esc here, and `Main._unhandled_input`
-  reads the same key as `ESC_PRODUCTION` (turn the overlay off). The list reads Esc in `_input` while a drag is
+  reads the same key as the stage's Back (which can close the menu). The list reads Esc in `_input` while a drag is
   in flight, cancels it and marks the key handled, so `Main.escape_claimant` is never asked.
 - **A snapshot mid-drag is held** (`ProductionPlaceView._held`) and applied when the drag ends, so the list is
   never rebuilt under the cursor. A drop is checked against the NEWEST orders: a dragged order that is gone, or

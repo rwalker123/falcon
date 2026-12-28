@@ -355,6 +355,16 @@ const PILLS: Array[Dictionary] = [
 
 const PILL_CLEAR_LABEL := "✕ Clear"
 
+## The tight form's way back from a reading, naming the list it returns to. NOT "Back": the stage
+## strip above has its own, which does something else.
+const BACK_TO_LIST_FORMAT := "‹ %s"
+## What a pill's list is called on that link (the pill's own face carries a count).
+const PILL_LIST_NAMES := {
+	FILTER_KNOWN: "Known",
+	FILTER_LEARNING: "Learning",
+	FILTER_READY: "Ready to use",
+}
+
 ## The Now tab.
 const TAB_NOW_LABEL := "Now"
 const TAB_NOW_COUNT_FORMAT := "%d to look at"
@@ -645,6 +655,16 @@ const RULE_THICKNESS := 1.0
 ## The three columns. The tab list and the reading are fixed; the middle takes what is left.
 const TAB_COLUMN_WIDTH := 200.0
 const READING_WIDTH := 370.0
+## ---- the TIGHT form (the card too narrow for three columns) --------------------------------
+## The narrowest the middle may be and still sit beside the reading.
+const MIDDLE_MIN_WIDTH := 420.0
+## Below this card width (less the card's own chrome, added where the stylebox is in reach) the screen
+## is two columns: tabs, then ONE pane holding the list or the reading.
+const WIDE_MIN_CONTENT_WIDTH := TAB_COLUMN_WIDTH + READING_WIDTH + MIDDLE_MIN_WIDTH + 2.0 * RULE_THICKNESS
+## The narrowest list (inside its padding) that still takes two rows abreast; narrower, one. Below this a
+## row's `Name · Area` is cut off. The full-width card's middle is over it, the middle of the real 1920x1080
+## room under it.
+const LIST_TWO_COLUMN_MIN_WIDTH := 500.0
 const COLUMN_PADDING := 14
 const MIDDLE_PADDING_H := 24
 const MIDDLE_PADDING_V := 18
@@ -767,6 +787,7 @@ const READING_PART_META := "knowledge_reading_part"
 const CONTACT_META := "knowledge_contact"
 const PACE_META := "knowledge_pace"
 const CLEAR_META := "knowledge_clear"
+const BACK_TO_LIST_META := "knowledge_back_to_list"
 const BLURB_META := "knowledge_blurb"
 ## What a row or token reports through `META_DONE`: a connector's colour state.
 const META_DONE := "done"

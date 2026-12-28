@@ -6,13 +6,15 @@ There is no research queue. Your people learn by **doing**.
 
 Open **▲ What your people know** from a band's action bar. The screen has a list of tabs down the left, the picked tab in the middle, and a reading panel on the right. It stays the same size however you move around it.
 
+When there is less room, as on a 1920×1080 screen with the band panel down one side, the reading takes the middle's place. The link at its top, such as **‹ Food**, brings the list back. So does **Esc**, or pressing any tab or pill.
+
 **Pills.** Across the top, three pills count what your people **know**, what they are **learning**, and what is **ready to use**. Press one to see all of those across every area, grouped by area, closest to finished first. Press it again, or **✕ Clear**, or any tab, to go back. A pill with nothing behind it is dimmed.
 
 **Now.** The first tab, and the one the screen opens on. It shows what was **learned this turn**, what is **coming along** (closest to finished first), and what is **ready to use**.
 
 **One tab for each area** — Food, Making, Works, Reach, Lore, War and so on. Each tab says what the area is about, then shows its knowledge in rows. A known thing is a solid amber circle; something being learned has a ring that fills as your people practise it, with its percent under the name; something not begun is a dashed circle. Where one thing leads to the next, a line joins them and turns amber once the first is known. A small **NEW** badge marks what was learned this turn, and a **◇** marks what is ready to use. Ready to use now covers felling and coppicing, quarrying, granaries, monuments and working a field away from water, not only the food and road knowledge. Where picture marks exist they sit inside the circles and beside the tab names. The tab shows how much of the area your people know, and a dot or **◇** when anything in it is new or ready.
 
-**The reading.** Pick any knowledge to read it on the right:
+**The reading.** Pick any knowledge to read about it:
 
 - **What it lets your people do**
 - **Learned by** — a checklist of what your people do to learn it, with how far along each part is

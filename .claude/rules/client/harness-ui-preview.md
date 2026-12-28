@@ -3873,3 +3873,24 @@ their surface: the `N recipes` popup and its owned-at-tier column (the Make pick
 it), the ledger's group folds, the Owned cell's tier-word negative, the shrug dimming (the overlay dims
 nothing for a shrug), the event-bar overlay bound and the re-render rect and scroll-offset pair (the overlay's
 panels mount once and keep their scroll; `ProductionLayout` is pure arithmetic over the room).
+
+## `chapters/stage_narrow.gd` and `stage_fit.gd` — surfaces inside their stage (#1185)
+
+Both hold every stage surface to its region. `stage_narrow.gd` stages each one once at a 568px region;
+`stage_fit.gd` stages the ones that RE-FORM for a narrow room, with full content, at that region and at the
+real one: a 1920x1080 window with the band panel docked left at its own width, asserted to be 768px.
+
+- **`StageNarrow.assert_inside` judges what is DRAWN.** It walks the surface's visible descendants, stopping
+  at a scroller or a clipping node (counting that node itself), and holds the furthest left and right edges
+  to the region; a scroller's content must also fit its width. The surface's own rect says nothing: an
+  `AutoSizingPanel` is a plain `Control`, which keeps the width it is given while the card inside spills out.
+  Sabotage-verified by forcing the wide knowledge form, the three-across outfitting card and the normal battle
+  box: each fails.
+- **`stage_fit.gd` is LAST in `CHAPTERS`.** It takes down the Band/City panel the logistics chapters leave
+  standing and pushes its own roster, turn and catalogues, which every later frame would carry.
+- **What it drives:** the knowledge screen's ways in and out of a reading in the tight form, by real clicks
+  (`‹ <list>`, a tab, a pill, `open_on_filter`, `close_detail`), the kept scroll offset and the card size that never
+  moves; the outfitting card as a grant and a take; the after-the-battle card; the battle panel through
+  a replay with 1100 against 1500, an onlooker's two long names and a victory choice; and the Production menu in
+  both rooms, with the tight room's goods view, a good's page and the Make page.
+- **Frames:** `stage_room_*` (768) and `stage_narrow_*` (568).

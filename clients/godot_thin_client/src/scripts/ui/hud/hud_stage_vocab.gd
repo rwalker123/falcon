@@ -7,6 +7,7 @@ extends RefCounted
 
 const ID_KNOWLEDGE := "knowledge"
 const ID_ARMY := "army"
+const ID_PRODUCTION := "production"
 ## The name prefix of a surface's slot under the stage root (`StageController._attach`).
 const SLOT_PREFIX := "Slot_"
 const ID_LOADOUT := "loadout"
@@ -50,6 +51,7 @@ const WAITING_TOOLTIP := "Questions are held until you have finished here. Open 
 
 const TITLE_KNOWLEDGE := "Knowledge"
 const TITLE_ARMY := "Order of battle"
+const TITLE_PRODUCTION := "Production"
 const TITLE_LOADOUT := "Outfitting"
 const TITLE_BATTLE := "Battle"
 ## A battle's tab and orb row name where it is fought.

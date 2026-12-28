@@ -10,6 +10,8 @@ const KeyboardArbiter := preload("res://src/scripts/KeyboardArbiter.gd")
 signal hex_selected(col: int, row: int, terrain_id: int)
 signal tile_selected(info: Dictionary)
 signal overlay_legend_changed(legend: Dictionary)
+## The player picked a channel in the overlay picker, changed or not (`note_channel_picked`).
+signal overlay_channel_picked(key: String)
 ## A snapshot has been ingested, so the channel ROSTER may have changed and `active_overlay_key` has
 ## just been cleared by `_ingest_overlay_channels`. Distinct from `overlay_legend_changed`, which
 ## also fires on every ordinary channel change — and the distinction is what tells the minimap's
@@ -2484,6 +2486,10 @@ func set_culture_layer_highlight(layer_ids: PackedInt32Array, context_label: Str
 		highlighted_culture_layer_set[int(id_value)] = true
 	queue_redraw()
 	_emit_overlay_legend()
+
+## The overlay picker's row was pressed. Only the pick is relayed; the channel itself is `set_overlay_channel`'s.
+func note_channel_picked(key: String) -> void:
+	overlay_channel_picked.emit(key)
 
 func set_overlay_channel(key: String) -> void:
 	# **BUILD A DEFERRED CHANNEL BEFORE ANYTHING ELSE LOOKS AT IT**, including the `overlay_channels`
