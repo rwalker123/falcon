@@ -32,7 +32,8 @@
 use sim_runtime::{CommandPayload, SightedArmyState, UnitOrderAction, UnitState};
 
 use super::targeting::{
-    estimated_size, is_sendable, Target, Targeting, KIND_SCOUTS, KIND_WAR_PARTY, STATUS_HOME,
+    estimated_size, is_sendable, Target, Targeting, KIND_HEADQUARTERS, KIND_SCOUTS, KIND_WAR_PARTY,
+    STATUS_HOME,
 };
 use super::{intent_key, Cost, Proposal, Proposals, Specialist, SpecialistId, INTENT_CLASS_RAID};
 use crate::geometry::Tile;
@@ -156,6 +157,8 @@ impl War {
             .iter()
             .filter(|enemy| enemy.in_sight && estimated_size(enemy) > 0)
             .filter(|enemy| scouts_too || enemy.kind != KIND_SCOUTS)
+            // A headquarters is left alone: its size is its own people, not the guard on it.
+            .filter(|enemy| enemy.kind != KIND_HEADQUARTERS)
             .filter(|enemy| estimated_size(enemy) as f32 * odds <= own as f32)
             .filter_map(|enemy| {
                 let distance = grid.distance(from, Tile::new(enemy.x, enemy.y));
@@ -1165,6 +1168,25 @@ mod tests {
         // No war goals, no chase.
         let calm = propose(&plan_of(None), &view_with_army(drafted(), vec![recon]));
         assert_eq!(attack_of(&calm), None, "{calm:?}");
+    }
+
+    #[test]
+    fn a_sighted_headquarters_is_left_alone() {
+        let drafted = || vec![unit(2, KIND_SQUAD, 12, STATUS_HOME)];
+        let mut headquarters = sighted(1 << 61, 2, 1);
+        headquarters.kind = KIND_HEADQUARTERS.to_string();
+        let plan = defend(wanted(0));
+        let ignored = propose(
+            &plan,
+            &view_with_army(drafted(), vec![headquarters.clone()]),
+        );
+        assert_eq!(attack_of(&ignored), None, "{ignored:?}");
+        // An army farther off is still attacked.
+        let army = propose(
+            &plan,
+            &view_with_army(drafted(), vec![headquarters, sighted(77, 2, 3)]),
+        );
+        assert_eq!(attack_of(&army), Some((2, 77)), "{army:?}");
     }
 
     #[test]

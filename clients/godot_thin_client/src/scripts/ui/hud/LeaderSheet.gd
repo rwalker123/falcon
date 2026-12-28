@@ -41,6 +41,8 @@ var _open_sections: Dictionary = {}
 
 ## The configured leader statistics, in wire order.
 var _statistics: Array = []
+## The hexes of the player's camps (`ArmyLeadership.camps`).
+var _camps: Dictionary = {}
 var _faction := HudConst.PLAYER_FACTION_ID
 var _leaders: Array = []
 var _places: Array = []
@@ -89,12 +91,14 @@ func target() -> String:
 	return _target
 
 ## The world this sheet draws. Re-renders an open sheet; one whose subject has gone closes.
-func set_world(faction: int, leaders: Array, places: Array, units: Array = [], statistics: Array = []) -> void:
+func set_world(faction: int, leaders: Array, places: Array, units: Array = [], statistics: Array = [],
+		camps: Dictionary = {}) -> void:
 	_faction = faction
 	_leaders = leaders
 	_places = places
 	_units = units
 	_statistics = statistics
+	_camps = camps
 	_by_key = LeaderRules.index_places(places)
 	_by_id = LeaderRules.index_leaders(leaders)
 	_max_exp = LeaderRules.max_experience(leaders)
@@ -386,6 +390,8 @@ func _now_line(place: Dictionary) -> String:
 	if place["kind"] == V.TYPE_UNIT:
 		if _is_field(place):
 			return V.PICK_FIELD_SUB
+		if _is_off(place):
+			return V.PICK_AWAY_SUB
 		if not _by_id.has(int(place["leader"])):
 			return V.PICK_NO_LEADER_SUB
 	if not bool(place["acting"]) or not _by_id.has(int(place["leader"])):
@@ -473,7 +479,7 @@ func _restore_scroll(offset: int) -> void:
 
 func _details_world() -> Dictionary:
 	return {"faction": _faction, "places": _places, "by_key": _by_key, "units": _units,
-		"statistics": _statistics}
+		"statistics": _statistics, "camps": _camps}
 
 func _details_footer() -> void:
 	var leader: Dictionary = _by_id[_leader_id]
@@ -506,25 +512,53 @@ func _details_footer() -> void:
 func _is_field(place: Dictionary) -> bool:
 	return place["kind"] == V.TYPE_UNIT and ArmyLeadership.is_marching(place["unit"])
 
-## Who the picker offers: everyone but the settled holder; in the field only those marching on the same hex.
+## Whether `place` is a unit standing off camp, not on a march.
+func _is_off(place: Dictionary) -> bool:
+	return place["kind"] == V.TYPE_UNIT and not ArmyLeadership.is_marching(place["unit"]) \
+		and ArmyLeadership.is_off_camp(place["unit"], _camps)
+
+## Who the picker offers: everyone but the settled holder; in the field only those marching on the same hex, and
+## off camp only those standing there.
 func _candidates(place: Dictionary) -> Array:
 	var out := LeaderRules.pick_candidates(place, _leaders)
 	if _is_field(place):
 		var near := ArmyLeadership.party(_units, place["unit"])
 		out = out.filter(func(l): return near.has(int(l[V.KEY_ID])))
+	elif _is_off(place):
+		var beside := ArmyLeadership.beside(_units, place["unit"])
+		out = out.filter(func(l): return beside.has(int(l[V.KEY_ID])))
 	return out
 
-## Why `leader` cannot be moved now (`""` when they can): the unit they lead is marching or fighting.
-func _leader_stuck(leader: Dictionary) -> String:
+## Why `leader` cannot leave their post for `place` (`""` when they can): the unit they lead is fighting or walking,
+## or it is marching or off camp and `place` is not a unit on its hex.
+func _leader_stuck(leader: Dictionary, place: Dictionary) -> String:
 	var held: Dictionary = _by_key.get(LeaderRules.held_key(leader), {})
 	if held.is_empty() or held["kind"] != V.TYPE_UNIT:
 		return ""
 	var unit: Dictionary = held["unit"]
 	if ArmyLeadership.in_battle(unit):
 		return V.ROW_IN_BATTLE
-	if ArmyLeadership.is_walking(unit) or ArmyLeadership.is_marching(unit):
+	if ArmyLeadership.is_walking(unit):
 		return V.ROW_MARCHING
-	return ""
+	if place["kind"] == V.TYPE_UNIT and ArmyLeadership.hex_of(place["unit"]) == ArmyLeadership.hex_of(unit):
+		return ""
+	if ArmyLeadership.is_marching(unit):
+		return V.ROW_MARCHING
+	return V.ROW_AWAY if ArmyLeadership.is_off_camp(unit, _camps) else ""
+
+## Why the pair cannot be made now (`""` when it can): the target unit's own state, then the leader's.
+func _stuck(leader: Dictionary, place: Dictionary) -> String:
+	if place["kind"] == V.TYPE_UNIT:
+		var unit: Dictionary = place["unit"]
+		var id := int(leader[V.KEY_ID])
+		if ArmyLeadership.in_battle(unit):
+			return V.ROW_IN_BATTLE
+		if ArmyLeadership.is_walking(unit) or (ArmyLeadership.is_marching(unit) \
+				and not ArmyLeadership.party(_units, unit).has(id)):
+			return V.ROW_MARCHING
+		if _is_off(place) and not ArmyLeadership.beside(_units, unit).has(id):
+			return V.ROW_AWAY
+	return _leader_stuck(leader, place)
 
 func _pick_list() -> void:
 	var place: Dictionary = _by_key[_place_key]
@@ -534,7 +568,8 @@ func _pick_list() -> void:
 	var needle := _query.strip_edges().to_lower()
 	if needle != "":
 		shown = shown.filter(func(l): return String(l[V.KEY_NAME]).to_lower().contains(needle))
-	var groups := LeaderRules.unit_pick_groups(place, shown, _places, _is_field(place)) if _is_unit_pick() \
+	var together := V.PICK_GROUP_MARCHING if _is_field(place) else (V.PICK_GROUP_BESIDE if _is_off(place) else "")
+	var groups := LeaderRules.unit_pick_groups(place, shown, _places, together) if _is_unit_pick() \
 		else LeaderRules.pick_groups(place, shown, _places)
 	if _is_unit_pick() and groups.is_empty():
 		_list.add_child(_cap(V.PICK_NOBODY))
@@ -625,7 +660,7 @@ func _pick_row(place: Dictionary, leader: Dictionary) -> Control:
 		_fill = V.NO_LEADER
 		_render_list(true))
 	row.set_meta(V.ROW_META, id)
-	var stuck := _leader_stuck(leader) if _is_unit_pick() and not _is_field(place) else ""
+	var stuck := _stuck(leader, place)
 	if stuck != "":
 		row.disabled = true
 		row.modulate.a = V.UNPICKABLE_ALPHA
@@ -793,14 +828,7 @@ func _symbol(unit: Dictionary) -> Control:
 func _unit_row(leader: Dictionary, place: Dictionary, with_path: bool, indent: float) -> Control:
 	var key := String(place["key"])
 	var unit: Dictionary = place["unit"]
-	var stuck := ""
-	if ArmyLeadership.in_battle(unit):
-		stuck = V.ROW_IN_BATTLE
-	elif ArmyLeadership.is_walking(unit) or (ArmyLeadership.is_marching(unit) \
-			and not ArmyLeadership.party(_units, unit).has(int(leader[V.KEY_ID]))):
-		stuck = V.ROW_MARCHING
-	elif _leader_stuck(leader) != "" and not ArmyLeadership.party(_units, unit).has(int(leader[V.KEY_ID])):
-		stuck = _leader_stuck(leader)
+	var stuck := _stuck(leader, place)
 	var row := _row_button(key == _target, V.ASSIGN_ROW_HEIGHT, func() -> void:
 		_target = key
 		_fill = V.NO_LEADER
@@ -839,10 +867,8 @@ func _unit_row(leader: Dictionary, place: Dictionary, with_path: bool, indent: f
 	line.add_child(holder)
 	if stuck != "":
 		line.add_child(_label(stuck, V.SMALL_FONT_SIZE, HudStyle.INK_DIM))
-	elif place["kind"] == V.TYPE_UNIT or String(leader[V.KEY_SPECIALTY]) == V.SPECIALTY_MILITARY:
-		line.add_child(_difference(leader, current))
 	else:
-		line.add_child(_kind_difference(leader, current))
+		line.add_child(_difference(leader, current))
 	return row
 
 func _kind_experience(leader: Dictionary) -> String:
@@ -888,7 +914,8 @@ func _place_row(leader: Dictionary, place: Dictionary, with_parent: bool, indent
 	if place["kind"] == V.TYPE_UNIT:
 		return _unit_row(leader, place, with_parent, indent)
 	var key := String(place["key"])
-	var can := LeaderRules.pickable(place)
+	var stuck := _leader_stuck(leader, place)
+	var can := LeaderRules.pickable(place) and stuck == ""
 	var row := _row_button(key == _target, V.ASSIGN_ROW_HEIGHT, func() -> void:
 		_target = key
 		_fill = V.NO_LEADER
@@ -939,14 +966,12 @@ func _place_row(leader: Dictionary, place: Dictionary, with_parent: bool, indent
 	else:
 		holder.add_child(_clipped(holder_sub, V.SMALL_FONT_SIZE, HudStyle.INK_DIM))
 	line.add_child(holder)
-	if not current.is_empty():
-		var diff := LeaderRules.experience(leader) - LeaderRules.experience(current)
-		var text := V.DIFF_SAME
-		if diff > 0:
-			text = V.DIFF_MORE_FORMAT % diff
-		elif diff < 0:
-			text = V.DIFF_LESS_FORMAT % -diff
-		line.add_child(_label(text, V.SMALL_FONT_SIZE, HudStyle.HEALTHY if diff > 0 else HudStyle.INK_DIM))
+	if stuck != "":
+		line.add_child(_label(stuck, V.SMALL_FONT_SIZE, HudStyle.INK_DIM))
+	elif not current.is_empty():
+		# A Military Leader is weighed by all their experience, anyone else by their own kind's.
+		line.add_child(_difference(leader, current) if String(leader[V.KEY_SPECIALTY]) == V.SPECIALTY_MILITARY
+			else _kind_difference(leader, current))
 	return row
 
 # ---- the chosen pair, the fill strip and the footer ----------------------------------------------------------------
@@ -959,6 +984,8 @@ func _chosen() -> Array:
 		return []
 	var place: Dictionary = _by_key[place_key]
 	if _mode == MODE_ASSIGN and not LeaderRules.pickable(place):
+		return []
+	if _stuck(_by_id[leader_id], place) != "":
 		return []
 	return [place, _by_id[leader_id]]
 
@@ -1027,7 +1054,8 @@ func _fill_chip(id: int, face: Control, title: String, sub: String, width: float
 		stage: Control = null) -> Button:
 	var chip := _row_button(id == chosen, V.FILL_CHIP_HEIGHT, func() -> void:
 		_fill = id
-		_render_fill())
+		_render_fill()
+		_render_footer())
 	chip.custom_minimum_size.x = width
 	chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	chip.set_meta(V.FILL_META, id)
@@ -1092,7 +1120,7 @@ func _render_footer() -> void:
 func _footer_text(pair: Array) -> String:
 	match _mode:
 		MODE_FILL:
-			var left := ArmyLeadership.empty_posts(_units, _subject).size() - _fill_moves().size()
+			var left := ArmyLeadership.empty_posts(_units, _subject, _camps).size() - _fill_moves().size()
 			if left <= 0:
 				return V.FILL_LEFT_NONE
 			return V.FILL_LEFT_ONE if left == 1 else V.FILL_LEFT_FORMAT % left
@@ -1148,13 +1176,10 @@ func _result_line(pair: Array) -> String:
 	if pair.is_empty():
 		return V.RESULT_PICK
 	var place: Dictionary = pair[0]
-	if _mode == MODE_PICK:
-		return _pooled_line(place)
 	var current: Dictionary = _by_id.get(int(place["leader"]), {})
-	if current.is_empty():
-		return ""
-	if not bool(place["acting"]):
-		return V.RESULT_POOL_FORMAT % current[V.KEY_NAME]
+	# A settled holder goes to the pool unless the fill gives them the post left behind.
+	if _mode == MODE_PICK or current.is_empty() or not bool(place["acting"]):
+		return _pooled_line(place)
 	var held := LeaderRules.held_key(current)
 	if int(current[V.KEY_ID]) == _leader_id or not _by_key.has(held):
 		return ""
@@ -1175,7 +1200,7 @@ func _apply() -> void:
 ## `[[post unit, leader]]`: free Military Leaders by experience into the empty posts in camp, biggest unit first.
 func _fill_moves() -> Array:
 	var free := ArmyLeadership.free_military(_leaders)
-	var posts := ArmyLeadership.empty_posts(_units, _subject)
+	var posts := ArmyLeadership.empty_posts(_units, _subject, _camps)
 	var out: Array = []
 	var count := mini(free.size(), posts.size())
 	for i in count:

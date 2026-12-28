@@ -376,22 +376,24 @@ pub fn apply_unit_headquarters(
     Ok(applied(world, found.id, &summary))
 }
 
-/// A marching enemy that can overrun: its people and its party's hex.
-fn fit_enemies(world: &mut World) -> Vec<(FactionId, UVec2)> {
+/// Every marching unit that can overrun: its id, its people and its party's hex.
+fn fit_enemies(world: &mut World) -> Vec<(UnitId, FactionId, UVec2)> {
     let mut query = world.query::<(&crate::components::Expedition, &PopulationCohort)>();
-    let found: Vec<(FactionId, Entity)> = query
+    let found: Vec<(UnitId, FactionId, Entity)> = query
         .iter(world)
-        .filter(|(expedition, cohort)| {
-            matches!(
-                expedition.mission,
-                crate::components::ExpeditionMission::Attack { .. }
-            ) && cohort.fight_pool() > 0
+        .filter(|(_, cohort)| cohort.fight_pool() > 0)
+        .filter_map(|(expedition, cohort)| match expedition.mission {
+            crate::components::ExpeditionMission::Attack { unit, .. } => {
+                Some((unit, cohort.faction, cohort.current_tile))
+            }
+            _ => None,
         })
-        .map(|(_, cohort)| (cohort.faction, cohort.current_tile))
         .collect();
     found
         .into_iter()
-        .filter_map(|(faction, tile)| world.get::<Tile>(tile).map(|t| (faction, t.position)))
+        .filter_map(|(unit, faction, tile)| {
+            world.get::<Tile>(tile).map(|t| (unit, faction, t.position))
+        })
         .collect()
 }
 
@@ -477,13 +479,17 @@ pub fn overrun_headquarters(world: &mut World, fallen: &[FallenGuard]) {
             if is_guarded(&standing, &guards, unit.faction, at) {
                 return None;
             }
+            // The nearest is credited, then the lowest unit id.
             enemies
                 .iter()
-                .find(|(faction, tile)| {
-                    *faction != unit.faction
-                        && hex_distance_wrapped(*tile, at, grid.width, grid.wrap) <= radius
+                .filter(|(_, faction, _)| *faction != unit.faction)
+                .map(|(enemy, faction, tile)| {
+                    let distance = hex_distance_wrapped(*tile, at, grid.width, grid.wrap);
+                    (distance, *enemy, *faction)
                 })
-                .map(|(faction, _)| (unit.id, *faction))
+                .filter(|(distance, ..)| *distance <= radius)
+                .min_by_key(|(distance, enemy, _)| (*distance, *enemy))
+                .map(|(.., faction)| (unit.id, faction))
         })
         .collect();
     for (unit, enemy) in doomed {

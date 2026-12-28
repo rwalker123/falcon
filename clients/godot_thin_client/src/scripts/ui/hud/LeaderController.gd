@@ -97,7 +97,7 @@ func reset_world_state() -> void:
 func _refresh_world() -> void:
 	_revision += 1
 	_places = LeaderRules.build_places(_bands)
-	_places.append_array(LeaderRules.unit_places(_units))
+	_places.append_array(LeaderRules.unit_places(_units, camps()))
 	_by_key = LeaderRules.index_places(_places)
 	_by_id = LeaderRules.index_leaders(_leaders)
 	_push_world_to_sheet()
@@ -107,7 +107,7 @@ func _refresh_world() -> void:
 
 func _push_world_to_sheet() -> void:
 	if _sheet != null:
-		_sheet.set_world(HudConst.PLAYER_FACTION_ID, _leaders, _places, _units, _statistics)
+		_sheet.set_world(HudConst.PLAYER_FACTION_ID, _leaders, _places, _units, _statistics, camps())
 
 func _push_orb_rows() -> void:
 	if _orb != null:
@@ -352,10 +352,14 @@ func needed_rows() -> Array:
 					id, V.MOVE_BUTTON_TEXT))
 	return rows
 
+## The hexes of the player's camps (`ArmyLeadership.camps`).
+func camps() -> Dictionary:
+	return ArmyLeadership.camps(_bands)
+
 ## Whether somebody can take a unit's post now.
 func can_take(unit_id: int) -> bool:
 	var place := unit_place(unit_id)
-	return not place.is_empty() and not _leaders.is_empty() and not ArmyLeadership.is_fixed(_units, place["unit"])
+	return not place.is_empty() and not _leaders.is_empty() and not ArmyLeadership.is_fixed(_units, place["unit"], camps())
 
 ## One row per leader who joined the pool this turn and is still in it. A Military Leader's opens the assign panel.
 func risen_rows(leader_ids: Array) -> Array:

@@ -27,7 +27,7 @@ static func unit_key(unit_id: int) -> String:
 	return UNIT_KEY_FORMAT % unit_id
 
 ## A place per unit of the army that may hold a leader: every unit but the people's box and a war party.
-static func unit_places(units: Array) -> Array[Dictionary]:
+static func unit_places(units: Array, camp_hexes: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var by_id := ArmyTree.index(units)
 	for unit in units:
@@ -40,7 +40,8 @@ static func unit_places(units: Array) -> Array[Dictionary]:
 		out.append({"key": unit_key(id), "kind": V.TYPE_UNIT, "id": id,
 			"name": String(entry.get(HudArmyVocab.UNIT_NAME_KEY, "")),
 			"parent": "" if parent_unit.is_empty() or ArmyTree.is_root(parent_unit) else unit_key(parent),
-			"leader": ArmyLeadership.leader_id(entry), "acting": false, "turns": 0, "earned": true,
+			"leader": ArmyLeadership.leader_id(entry), "off_camp": ArmyLeadership.is_off_camp(entry, camp_hexes),
+			"acting": false, "turns": 0, "earned": true,
 			"practice": 0.0, "need": 0.0, "title": "", "city_id": HudTribeVocab.NO_CITY, "band": {}, "members": 1,
 			"level": int(entry.get(HudArmyVocab.UNIT_LEVEL_KEY, 0)),
 			"level_word": String(entry.get(HudArmyVocab.UNIT_LEVEL_WORD_KEY, "")), "unit": entry,
@@ -298,8 +299,8 @@ static func by_organising(a: Dictionary, b: Dictionary) -> bool:
 		return by_experience(a, b)
 	return org_a > org_b
 
-## A unit's picker: MARCHING WITH THEM in the field, else IN THE POOL / LEADING ITS UNITS / LEADING ELSEWHERE.
-static func unit_pick_groups(place: Dictionary, shown: Array, places: Array, field: bool) -> Array:
+## A unit's picker: one `together` group when only those on its hex can take it, else IN THE POOL / LEADING ITS UNITS / LEADING ELSEWHERE.
+static func unit_pick_groups(place: Dictionary, shown: Array, places: Array, together: String = "") -> Array:
 	var by_key := index_places(places)
 	var free: Array = []
 	var under: Array = []
@@ -312,7 +313,7 @@ static func unit_pick_groups(place: Dictionary, shown: Array, places: Array, fie
 			under.append(leader)
 		else:
 			other.append(leader)
-	var groups := [[V.PICK_GROUP_MARCHING, shown.duplicate()]] if field \
+	var groups := [[together, shown.duplicate()]] if together != "" \
 		else [[V.PICK_GROUP_POOL, free], [V.PICK_GROUP_UNITS, under], [V.PICK_GROUP_ELSEWHERE, other]]
 	var out: Array = []
 	for group in groups:
@@ -363,7 +364,8 @@ static func fill_choices(target: Dictionary, leader: Dictionary, leaders: Array,
 			if int(other[V.KEY_ID]) == int(target["leader"]) and int(other[V.KEY_ID]) != int(leader[V.KEY_ID]):
 				list.append(other)
 	list.sort_custom(unit_order(from) if is_unit else by_organising)
-	var away := is_unit and (ArmyLeadership.is_marching(from["unit"]) or ArmyLeadership.is_walking(from["unit"]))
+	var away := is_unit and (ArmyLeadership.is_marching(from["unit"]) or ArmyLeadership.is_walking(from["unit"])
+		or bool(from["off_camp"]))
 	if away:
 		list = []
 	return {"from": from, "list": list, "nobody": is_unit, "away": away}
@@ -402,7 +404,8 @@ static func help_most(leader: Dictionary, places: Array, leaders_by_id: Dictiona
 	# A Military Leader is offered units first (empty posts, biggest first), anyone else the bands and governments.
 	var out := places.filter(func(p):
 		if p["kind"] == V.TYPE_UNIT:
-			if not military or ArmyLeadership.is_marching(p["unit"]) or ArmyLeadership.is_walking(p["unit"]):
+			if not military or bool(p["off_camp"]) or ArmyLeadership.is_marching(p["unit"]) \
+					or ArmyLeadership.is_walking(p["unit"]):
 				return false
 			if int(p["leader"]) == V.NO_LEADER:
 				return true

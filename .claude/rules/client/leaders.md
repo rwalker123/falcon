@@ -29,6 +29,13 @@ revision bumped whenever the rows move). Hex distance is the one geometry done h
   ARMY, not in the government tree.
 - **Field rule** (`ArmyLeadership.is_fixed`): a walking or fighting unit, or a marching one that has a
   leader or nobody marching on its hex, cannot be chosen for.
+- **Away from camp** (`ArmyLeadership.is_off_camp`, the sim's `check_move`): the unit's hex, a
+  headquarters' own, is no camp of the player's resident bands. Only a leader of a unit on that hex
+  (`beside`) can take it: with nobody there it offers no change and Auto-fill passes it by. Its leader
+  cannot be moved anywhere else, the pool included.
+- **A leader who cannot leave their unit** (`LeaderSheet._leader_stuck`: fighting, walking, marching
+  or away from camp) is greyed with the reason on every target, band, tribe and city included, but a
+  unit on their own hex.
 - **Buttons on a row**: only `Choose…`, on an empty post or a stand-in. A held post's portrait and
   words are one button (`LeaderBlock.door`, `Open <name>`) that opens the leader's details; `Replace…`
   and `Send to the pool` live there.
@@ -250,11 +257,11 @@ leader, named by `city_mayor_name`, is titled Mayor.
   candidates show their difference. A `MarginContainer` follows the list's width, so its columns stay
   on the list's with the scrollbar shown or not. A stand-in has no such row and stays a row to pick.
 - **The head** is the title, plus a line only for a stand-in (`takes over in N turns`), a unit with no
-  leader, or a unit in the field.
+  leader, or a unit in the field or away from camp.
 - **The footer** says who goes to the pool once somebody is chosen: the settled holder, unless they
   take the post left behind (`_pooled_line`, units too).
 - **Sections**: in the pool, then its own bands / wards / units, then elsewhere, for every kind of
-  post. In the field a unit has only `MARCHING WITH THEM`. Each head is the faction Work tab's
+  post. In the field a unit has only `MARCHING WITH THEM`, and away from camp only `WITH THEM`. Each head is the faction Work tab's
   (`FactionWorkView.section_head`), and the whole line folds it. The first section opens; the
   rest show their count. A filter or a search opens every section with a match; clearing it leaves
   the chosen leader's open too. `_open_sections` is set when a section is first drawn and

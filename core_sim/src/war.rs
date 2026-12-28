@@ -23,6 +23,7 @@ use crate::components::{
 use crate::demographics_config::DemographicsConfigHandle;
 use crate::expedition_config::ExpeditionConfigHandle;
 use crate::grid_utils::hex_distance_wrapped;
+use crate::leader_help::Standing;
 use crate::movement::{hexes_this_turn, MovementGrid, Mover};
 use crate::orders::FactionId;
 use crate::resources::{SimulationConfig, TileRegistry};
@@ -463,7 +464,9 @@ fn target_position(world: &mut World, party: &Party) -> Option<UVec2> {
             if enemy.faction != faction || faction == party.faction {
                 return None;
             }
-            enemy.headquarters.map(|headquarters| headquarters.tile)
+            let tile = enemy.headquarters?.tile;
+            // One back in a camp of its people is out of reach, like an army that went home.
+            (!Standing::of_world(world).is_camp_of(faction, tile)).then_some(tile)
         }
         MarchTarget::Recon { faction, party: id } => {
             let mut query = world.query::<(&Expedition, &BandId, &PopulationCohort)>();

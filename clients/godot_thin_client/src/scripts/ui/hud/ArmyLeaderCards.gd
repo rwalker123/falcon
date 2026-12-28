@@ -147,7 +147,7 @@ static func leadership_card(ctx: Dictionary, act: Callable) -> Control:
 	row.add_child(words)
 	if leader.is_empty():
 		column.add_child(row)
-		if not ArmyLeadership.is_fixed(units, unit):
+		if not ArmyLeadership.is_fixed(units, unit, leadership.camps()):
 			row.add_child(_button(V.CHOOSE_UNIT_NAME, V.CHOOSE_BUTTON, "primary",
 				func() -> void: act.call(ACT_CHOOSE, id)))
 	else:
@@ -163,6 +163,9 @@ static func leadership_card(ctx: Dictionary, act: Callable) -> Control:
 		note = V.NOTE_MARCH_LED
 	elif ArmyLeadership.is_marching(unit) and ArmyLeadership.party(units, unit).is_empty():
 		note = V.NOTE_MARCH_NOBODY
+	elif not ArmyLeadership.is_marching(unit) and not ArmyLeadership.is_walking(unit) \
+			and ArmyLeadership.is_fixed(units, unit, leadership.camps()):
+		note = V.NOTE_AWAY_NOBODY if leader.is_empty() else V.NOTE_AWAY
 	if note != "":
 		var line := _wrapped(note, HudStyle.WARN, HudArmyVocab.SMALL_FONT_SIZE)
 		line.name = "LeaderNote"
@@ -464,7 +467,7 @@ static func fill_button(ctx: Dictionary, act: Callable) -> Control:
 	var unit: Dictionary = ctx["unit"]
 	var id := ArmyTree.id_of(unit)
 	if not ArmyLeadership.has_hq(unit) or leadership.free_military_count() == 0 \
-			or ArmyLeadership.empty_posts(units, id).is_empty():
+			or ArmyLeadership.empty_posts(units, id, leadership.camps()).is_empty():
 		return null
 	return _button(V.AUTO_FILL_NAME, V.AUTO_FILL_BUTTON, "primary", func() -> void: act.call(ACT_FILL, id))
 

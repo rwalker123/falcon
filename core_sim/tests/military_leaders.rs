@@ -927,6 +927,97 @@ fn an_unguarded_headquarters_is_overrun_and_a_guarded_one_holds_until_its_guard_
     assert_eq!(events(&rig, CommandEventKind::HeadquartersOverrun).len(), 2);
 }
 
+/// The people a second enemy of an overrun headquarters fights for.
+const OTHER_RIVAL: FactionId = FactionId(8);
+
+/// Two enemy parties of two peoples set down `first` and `second` hexes south of an unguarded
+/// headquarters in the open, and the sweep run. `swapped` hands each party the other's unit, so the
+/// one the world holds first carries the higher unit id. Returns the two peoples (the lower unit
+/// id's first) and who the overrun is credited to.
+fn credited_overrun(first: u32, second: u32, swapped: bool) -> (Vec<FactionId>, FactionId) {
+    let mut rig = rig();
+    let guard = rig.guard;
+    let out = UVec2::new(rig.at.x, rig.at.y + FAR);
+    let home = rig.home;
+    let rival = rival_band(&mut rig, out);
+    let entity = band_entity(&mut rig.app, rival);
+    rig.app
+        .world
+        .get_mut::<LaborAllocation>(entity)
+        .unwrap()
+        .militia = 4;
+    let parties: Vec<UnitId> = (0..2)
+        .map(|_| {
+            apply_war_party(&mut rig.app.world, RIVAL, rival.0, 2, home.0, 0, Some(20))
+                .expect("a rival party")
+                .unit
+        })
+        .collect();
+    set_soldiers(&mut rig.app.world, rig.home_entity, SOLDIERS + HQ_PEOPLE);
+    let open = UVec2::new(rig.at.x + 3, rig.at.y + 3);
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&guard)
+        .unwrap()
+        .headquarters
+        .as_mut()
+        .unwrap()
+        .tile = open;
+    {
+        let mut query = rig
+            .app
+            .world
+            .query::<(&mut core_sim::Expedition, &mut PopulationCohort)>();
+        for (mut expedition, mut cohort) in query.iter_mut(&mut rig.app.world) {
+            let core_sim::ExpeditionMission::Attack { unit, .. } = &mut expedition.mission else {
+                continue;
+            };
+            let spawned_first = *unit == parties[0];
+            cohort.faction = if spawned_first { RIVAL } else { OTHER_RIVAL };
+            if swapped {
+                *unit = parties[usize::from(spawned_first)];
+            }
+        }
+    }
+    let mut peoples = vec![RIVAL, OTHER_RIVAL];
+    if swapped {
+        peoples.reverse();
+    }
+    for (unit, south) in [(parties[0], first), (parties[1], second)] {
+        move_party(&mut rig.app, unit, UVec2::new(open.x, open.y + south));
+    }
+    overrun_headquarters(&mut rig.app.world, &[]);
+    let credited = rig
+        .app
+        .world
+        .resource::<CommandEventLog>()
+        .iter()
+        .filter(|entry| entry.kind == CommandEventKind::HeadquartersOverrun)
+        .find(|entry| {
+            entry
+                .detail
+                .as_deref()
+                .is_some_and(|detail| detail.starts_with("side=attacker "))
+        })
+        .expect("the attacker is told")
+        .faction;
+    (peoples, credited)
+}
+
+#[test]
+fn an_overrun_is_credited_to_the_nearest_enemy_then_the_lowest_unit_id() {
+    for swapped in [false, true] {
+        // Level: the lower unit id, whichever the world holds first.
+        let (peoples, credited) = credited_overrun(1, 1, swapped);
+        assert_eq!(credited, peoples[0], "swapped {swapped}");
+        // One nearer: it is credited over the lower id.
+        let (peoples, credited) = credited_overrun(1, 0, swapped);
+        assert_eq!(credited, peoples[1], "swapped {swapped}");
+    }
+}
+
 #[test]
 fn a_squad_on_its_hex_guards_a_headquarters_until_it_breaks() {
     let mut rig = rig();

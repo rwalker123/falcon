@@ -171,6 +171,8 @@ const KIND_ICON := {
 	KIND_SPOILING: "🏺",
 	HudLeaderVocab.ORB_NEEDED_KIND: "★",
 	HudLeaderVocab.ORB_RISEN_KIND: "★",
+	HudLeaderVocab.ORB_OLD_KIND: "★",
+	HudLeaderVocab.ORB_DIED_KIND: "★",
 	HudLeaderVocab.ORB_LOST_KIND: "★",
 	HudLeaderVocab.ORB_EMPTY_KIND: "★",
 	HudLeaderVocab.ORB_EXPOSED_KIND: "★",

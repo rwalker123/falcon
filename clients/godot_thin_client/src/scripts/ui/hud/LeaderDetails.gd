@@ -3,7 +3,7 @@ extends RefCounted
 
 ## **THE LEADER DETAILS BODY** (#956, `.claude/rules/client/leaders.md`): what `LeaderSheet` shows about one
 ## leader - the portrait and experience, what they lead and where they were earned, a unit leader's own figure, and
-## the buttons their post allows. All-`static`; `world` is `{faction, places, by_key, units, statistics}`. Every figure drawn is
+## the buttons their post allows. All-`static`; `world` is `{faction, places, by_key, units, statistics, camps}`. Every figure drawn is
 ## a wire field.
 
 const V := preload("res://src/scripts/ui/hud/hud_leader_vocab.gd")
@@ -142,11 +142,15 @@ static func actions(leader: Dictionary, world: Dictionary) -> Dictionary:
 	var units: Array = world["units"]
 	var unit: Dictionary = place["unit"]
 	var away := ArmyLeadership.is_marching(unit) or ArmyLeadership.is_walking(unit)
-	out["replace"] = not ArmyLeadership.is_fixed(units, unit)
-	out["pool"] = not away and not ArmyLeadership.in_battle(unit)
+	var camps: Dictionary = world.get("camps", {})
+	var off_camp := ArmyLeadership.is_off_camp(unit, camps)
+	out["replace"] = not ArmyLeadership.is_fixed(units, unit, camps)
+	out["pool"] = not away and not off_camp and not ArmyLeadership.in_battle(unit)
 	if not (out["replace"] and out["pool"]):
 		if ArmyLeadership.in_battle(unit):
 			out["note"] = V.NOTE_IN_BATTLE
 		elif away:
 			out["note"] = V.NOTE_MARCH_LED
+		elif off_camp:
+			out["note"] = V.NOTE_AWAY_POOL if out["replace"] else V.NOTE_AWAY
 	return out

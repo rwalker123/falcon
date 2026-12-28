@@ -874,7 +874,8 @@ gone, or already of the unit's people, sends the unit home.
   `follow_the_band_to_its_new_people` moves: patches and herds only this band works and its people own, never roads) are
   wrecked: a patch's ladder position goes to unstarted and its owner lapses, a herd's owner is cleared. The band stays.
 - **Conquer.** The camp's cohort takes the unit's people and `grievance = conquest_grievance`, through
-  `follow_the_band_to_its_new_people` (run from a `SystemState`) and `push_band_changed_hands_events`; the order of battle
+  `follow_the_band_to_its_new_people` (run from a `SystemState`) and `push_band_changed_hands_events`; the band's
+  leader changes people with it (`leaders::reconcile_world`) and the order of battle
   re-parents its units on the sync. Grievance decays only while `discontent_fraction <= 0` (`grievance_decay`), so
   conquest unrest fades once the band is content.
 - **Withdraw.** Home, nothing taken.
@@ -967,11 +968,16 @@ goal `Camp` / `Hex` / `With`, the people wanted). It opens in its home camp.
   experience gained and a Squad's own leader are untouched.
 - **Overrun** (`overrun_headquarters`, in the aftermath step): an enemy away unit with a fit soldier
   within `war.contact_radius`, unless it stands in a camp of its people or on the hex of one of
-  their soldier units; then only when that camp is taken or a unit breaks there. The leader dies
+  their soldier units; then only when that camp is taken or a unit breaks there. The nearest
+  enemy unit is credited, then the lowest unit id. The leader dies
   (`headquarters_leader_death`), its people die as combat casualties on the home band, it re-forms
   at home for the levy to refill, and both peoples get `headquarters_overrun`.
 - **Sighted** outside a camp of its people like a recon party (`SightKind::Headquarters`, key
   `HQ_KEY_BASE`, count = its people), and a legal `unit_attack` target.
+- **Sent at.** The chaser halts within `war.contact_radius` of its hex. An away soldier unit of its
+  people on that hex is the chaser's army (`battle/field.rs`), so they fight in the open; with no
+  guard it is overrun. Once it stands in a camp of its people the chase is over as for an army that
+  went home: the chaser resumes the march it turned aside from, else goes home.
 - **Read**: the viewer's own `UnitState` rows (`snapshot/command.rs`) and the seat-gated
   `command_range` query, both off `leader_help::CommandView`, which the battle reads too.
   The query also answers `turns_away`, the walk to the asked hex, and an enemy within `exposed_tiles`.

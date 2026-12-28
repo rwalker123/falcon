@@ -14,7 +14,7 @@ const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const Lead := preload("res://tools/ui_preview/fixtures_leadership.gd")
 const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
 
-const EXPECTED_CHECKPOINTS := 389
+const EXPECTED_CHECKPOINTS := 415
 
 const TURN := 7
 const TICK := TURN - 1
@@ -265,6 +265,7 @@ func run(harness) -> void:
 	await _army_screens()
 	await _stages()
 	await _statistics()
+	await _away_from_camp()
 
 	_controller().reset_world_state()
 	h._hud.update_band_alerts([])
@@ -443,6 +444,197 @@ func _statistics() -> void:
 	h._hud.update_army([])
 	h._hud.update_leaders([])
 	h._hud.update_leader_statistics([])
+	_panel.visible = true
+	await _settle_twice()
+
+# ---- off camp, a stuck leader, and the footer (#956) ------------------------------------------------------------
+
+const AWAY_BAND_LEADER := 90
+const AWAY_CIVIC := 91
+
+## A Company of two Platoons. The first Platoon's headquarters has a leader; a pool leader, a Squad leader in camp
+## and a marching Squad leader stand by; Pinewold has a leader of its own.
+func _away_world() -> Array:
+	var units := Lead.tree(2, [2, 2])
+	var leaders: Array = []
+	var platoons := Lead.ids_at(units, 1)
+	var squads := Lead.ids_at(units, 0)
+	Lead.post(units, leaders, platoons[0], 16.0)
+	Lead.post(units, leaders, 0, 24.0, squads[0])
+	Lead.post(units, leaders, squads[2], 9.0)
+	Lead.post(units, leaders, squads[3], 7.0)
+	Lead.move_tree(units, squads[3], Lead.FIELD_HEX, true)
+	leaders.append(_leader(AWAY_BAND_LEADER, "Sela Vane", 12.0, V.HOME_BAND, Lead.CAMP_A, "Pinewold", V.POST_BAND,
+		Lead.CAMP_A, "military"))
+	(ArmyTree.index(units)[platoons[0]] as Dictionary).merge({"hq_units": 2, "hq_units_limit": 4}, true)
+	leaders.append(_leader(AWAY_CIVIC, "Odo Penn", 40.0, V.HOME_BAND, Lead.CAMP_B, "Thornbury"))
+	Lead.wire_helpers(units)
+	return [units, leaders]
+
+func _away_bands() -> Array:
+	var bands := _army_bands()
+	bands[0].merge({"leader_id": AWAY_BAND_LEADER, "leader_name": "Sela Vane", "leader_kind": 1, "leaders_earned": 1},
+		true)
+	return bands
+
+## Stand a unit's headquarters, or a soldier unit itself, on `hex`, arrived.
+func _stand(units: Array, unit_id: int, hex: Vector2i) -> void:
+	var row: Dictionary = ArmyTree.index(units)[unit_id]
+	var keys := ["hq_x", "hq_y"] if ArmyLeadership.has_hq(row) else ["x", "y"]
+	row[keys[0]] = hex.x
+	row[keys[1]] = hex.y
+	if ArmyLeadership.has_hq(row):
+		row.merge({"hq_goal_kind": "hex", "hq_goal_band": 0, "hq_goal_x": hex.x, "hq_goal_y": hex.y}, true)
+
+func _row_of(sheet: LeaderSheet, meta: String, value: Variant) -> Button:
+	return _by_meta(sheet._list, meta, value) as Button
+
+func _footer_reads(sheet: LeaderSheet) -> String:
+	return (_all_meta(sheet, V.RESULT_META)[0] as Label).text
+
+func _away_from_camp() -> void:
+	h._hud.forecast_query().set_sender(_send_query)
+	_panel.visible = false
+	MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, _panel._dock_edge, 0.0, false)
+	h._hud.update_band_alerts(_away_bands())
+	var world := _away_world()
+	var units: Array = world[0]
+	var platoon: int = Lead.ids_at(units, 1)[0]
+	var company: int = Lead.ids_at(units, 2)[0]
+	var squads := Lead.ids_at(units, 0)
+	var sheet := _sheet()
+
+	# The headquarters on open ground, nobody beside it.
+	_stand(units, platoon, Lead.FIELD_HEX + Vector2i(3, 0))
+	await _publish_army(units, world[1])
+	_oob().open_view(platoon)
+	await _settle_twice()
+	h._assert_hud("away: a led headquarters off camp says why and cannot be chosen for",
+		_texts(_oob().view_node().detail()).contains(V.NOTE_AWAY) and _find_named(V.CHOOSE_UNIT_NAME) == null
+		and not _controller().can_take(platoon))
+	await h._save("leaders_away_headquarters")
+	_controller().open_details(1)
+	await _settle_twice()
+	h._assert_hud("away: its leader's details offer no change", _all_meta(sheet, V.DETAILS_REPLACE_META).is_empty()
+		and _all_meta(sheet, V.DETAILS_POOL_META).is_empty() and _texts(sheet).contains(V.NOTE_AWAY))
+	sheet.close()
+	_controller().open_assign(1)
+	await _settle_twice()
+	h._assert_hud("away: its leader cannot be assigned anywhere", _row_of(sheet, V.PLACE_ROW_META,
+		LeaderRules.unit_key(company)).disabled and _texts(sheet).contains(V.ROW_AWAY))
+	sheet.close()
+
+	# Empty, off camp: nobody takes it, and Auto-fill passes it by.
+	var empty := units.duplicate(true)
+	(ArmyTree.index(empty)[platoon] as Dictionary).merge({"leader_id": 0, "leader": ""}, true)
+	await _publish_army(empty, world[1])
+	var posts := ArmyLeadership.empty_posts(empty, company, _controller().camps()).map(func(u): return ArmyTree.id_of(u))
+	_oob().select_unit(platoon)
+	await _settle_twice()
+	h._assert_hud("away: an empty headquarters off camp offers no Choose and is not in Auto-fill (%s)" % str(posts),
+		not posts.has(platoon) and _find_named(V.CHOOSE_UNIT_NAME) == null
+		and _texts(_oob().view_node().detail()).contains(V.NOTE_AWAY_NOBODY))
+	await h._save("leaders_away_headquarters_empty")
+	_controller().open_assign(2)
+	await _settle_twice()
+	h._assert_hud("away: a pool leader cannot take it", _row_of(sheet, V.PLACE_ROW_META,
+		LeaderRules.unit_key(platoon)) == null or _row_of(sheet, V.PLACE_ROW_META, LeaderRules.unit_key(platoon)).disabled)
+	sheet.close()
+
+	# The same headquarters on a camp hex.
+	_stand(empty, platoon, Lead.CAMP_HEX_A)
+	await _publish_army(empty, world[1])
+	posts = ArmyLeadership.empty_posts(empty, company, _controller().camps()).map(func(u): return ArmyTree.id_of(u))
+	_oob().select_unit(platoon)
+	await _settle_twice()
+	h._assert_hud("at camp: the same headquarters offers Choose and Auto-fill takes it", posts.has(platoon)
+		and _find_named(V.CHOOSE_UNIT_NAME) != null and _controller().can_take(platoon))
+
+	# Off camp with a leader standing on its hex.
+	var near := units.duplicate(true)
+	_stand(near, squads[2], ArmyLeadership.hex_of(ArmyTree.index(near)[platoon]))
+	await _publish_army(near, world[1])
+	_controller().open_details(1)
+	await _settle_twice()
+	h._assert_hud("beside: the holder can be replaced and not sent home",
+		not _all_meta(sheet, V.DETAILS_REPLACE_META).is_empty() and _all_meta(sheet, V.DETAILS_POOL_META).is_empty()
+		and _texts(sheet).contains(V.NOTE_AWAY_POOL))
+	sheet.close()
+	_controller().open_picker(LeaderRules.unit_key(platoon))
+	await _settle_twice()
+	await _open_all()
+	var offered: Array = _all_meta(sheet._list, V.ROW_META).map(func(r): return int(r.get_meta(V.ROW_META)))
+	h._assert_hud("beside: the picker offers only who stands there (%s)" % str(offered), offered == [3]
+		and not _row_of(sheet, V.ROW_META, 3).disabled and _texts(sheet).contains(V.PICK_AWAY_SUB))
+	await h._save("leaders_away_beside_picker")
+	sheet.close()
+
+	# A marching leader, for a band and a tribe, in both modes.
+	await _publish_army(units, world[1])
+	_controller().open_picker(LeaderRules.band_key(Lead.CAMP_A))
+	await _settle_twice()
+	await _open_all()
+	h._assert_hud("marching: greyed in a band's picker", _row_of(sheet, V.ROW_META, 4).disabled
+		and _texts(_row_of(sheet, V.ROW_META, 4)).contains(V.ROW_MARCHING))
+	await h._save("leaders_away_band_picker")
+	sheet.close()
+	_controller().open_assign(4)
+	await _settle_twice()
+	_press(_by_meta(sheet, V.GROUP_ROW_META, LeaderRules.tribe_key(ArmyFx.TRIBE_ID)))
+	await _settle_twice()
+	var band_row := _row_of(sheet, V.PLACE_ROW_META, LeaderRules.band_key(Lead.CAMP_A))
+	h._assert_hud("marching: a band is greyed on the assign panel", band_row != null and band_row.disabled
+		and _texts(band_row).contains(V.ROW_MARCHING))
+	await h._save("leaders_away_band_assign")
+	sheet.close()
+
+	# A Civic leader's row weighs their own kind.
+	_controller().open_assign(AWAY_CIVIC)
+	await _settle_twice()
+	_press(_by_meta(sheet, V.GROUP_ROW_META, LeaderRules.tribe_key(ArmyFx.TRIBE_ID)))
+	await _settle_twice()
+	var civic_row := _row_of(sheet, V.PLACE_ROW_META, LeaderRules.band_key(Lead.CAMP_A))
+	h._assert_hud("kinds: a band row reads the difference in the leader's own kind (%s)" % _texts(civic_row),
+		_texts(civic_row).contains(V.DIFF_KIND_MORE_FORMAT % [40, V.SPECIALTY_CHIPS["civic"]]))
+	sheet.close()
+
+	# The footer follows the fill chips, both ways and in both modes. Leader 3 leaves a Squad for Pinewold.
+	var pooled := V.RESULT_POOL_FORMAT % "Sela Vane"
+	for mode in ["pick", "assign"]:
+		if mode == "pick":
+			_controller().open_picker(LeaderRules.band_key(Lead.CAMP_A))
+			await _settle_twice()
+			await _open_all()
+			_press(_row_of(sheet, V.ROW_META, 3))
+		else:
+			_controller().open_assign(3)
+			await _settle_twice()
+			_press(_by_meta(sheet, V.GROUP_ROW_META, LeaderRules.tribe_key(ArmyFx.TRIBE_ID)))
+			await _settle_twice()
+			_press(_row_of(sheet, V.PLACE_ROW_META, LeaderRules.band_key(Lead.CAMP_A)))
+		await _settle_twice()
+		h._assert_hud("footer %s: with nobody filling, the holder goes to the pool" % mode,
+			_footer_reads(sheet).contains(pooled))
+		_press(_by_meta(sheet, V.FILL_META, AWAY_BAND_LEADER))
+		await _settle_twice()
+		h._assert_hud("footer %s: a holder taking the post left behind is not said to" % mode,
+			not _footer_reads(sheet).contains(pooled))
+		await h._save("leaders_away_footer_%s" % mode)
+		_press(_by_meta(sheet, V.FILL_META, V.FILL_NOBODY))
+		await _settle_twice()
+		h._assert_hud("footer %s: and back again" % mode, _footer_reads(sheet).contains(pooled))
+		sheet.close()
+
+	h._assert_hud("orb: a leader grown old or dead of old age wears the leader star",
+		TurnOrb.KIND_ICON.get(V.ORB_OLD_KIND, "") == TurnOrb.KIND_ICON[V.ORB_RISEN_KIND]
+		and TurnOrb.KIND_ICON.get(V.ORB_DIED_KIND, "") == TurnOrb.KIND_ICON[V.ORB_RISEN_KIND])
+
+	_oob().close()
+	_oob().map_view_controller().close()
+	h._hud.forecast_query().set_sender(Callable())
+	h._hud.update_army([])
+	h._hud.update_leaders([])
+	h._hud.update_band_alerts([])
 	_panel.visible = true
 	await _settle_twice()
 

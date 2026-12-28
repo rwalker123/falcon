@@ -523,6 +523,10 @@ func _open_feed() -> void:
 ## face is the dashed ring, and the column's leader block states it with a `Choose…`.
 func _no_leader() -> void:
 	var oob = h._hud.order_of_battle()
+	# A unit's leader is chosen only at a camp, so the army's hex holds one.
+	var camp := BandFx.band_fixture()
+	camp.merge({"current_x": 0, "current_y": 0}, true)
+	h._hud.update_band_alerts([camp])
 	h._hud.update_army(ArmyFx.leaderless(ArmyFx.two_level(), [ArmyFx.HOME]))
 	oob.open_view(ArmyFx.HOME)
 	await h._settle()
@@ -537,6 +541,7 @@ func _no_leader() -> void:
 	await h._save("oob_no_leader_orders")
 	oob.close()
 	h._hud.update_army([])
+	h._hud.update_band_alerts([])
 	await h._settle()
 
 func _label_containing(root: Node, text: String) -> Label:

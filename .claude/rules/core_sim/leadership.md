@@ -346,8 +346,8 @@ leader 4.4% / 13.1% / 21.9%.
 ## Save, wire and the Telling
 
 - **Save**: `SimState::leaders` (`LeaderRegistry`) and `BandRecord::leadership`; no `Entity` in
-  either (`SAVE_FORMAT_VERSION` 129: the banks by kind, the work help on the band, the bench and the
-  tribe, and the monument's keeper help; 131: each leader's `stage`, `middle_turn` and
+  either (`SAVE_FORMAT_VERSION` 130: the banks by kind, the work help on the band, the bench and the
+  tribe, and the monument's keeper help; 132: each leader's `stage`, `middle_turn` and
   `old_turn`; 133: `deeds` on leaders and units, `military_deeds` on the band, and
   `BattleGroup.lead`'s four shares).
 - **Wire, the band row**: appended to `PopulationCohortState` — `leaderName`, `leaderKind` (0 none, 1

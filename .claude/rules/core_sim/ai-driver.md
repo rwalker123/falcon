@@ -1234,6 +1234,8 @@ profile's default: `conquer` when `modifiers.expansionist`, else `raid`); **a ma
 - **Scouts do not draw a march off.** A unit away with a `target_band` and not `returning` is never bid at a
   `kind == "scouts"` row (`best_army`): scouts step back from an army at its own pace, so a chase would only lead it off
   its road. A unit at home or on its way home may still be sent at them, and real armies are weighed as before.
+- **A headquarters is left alone.** A `kind == "headquarters"` row is never bid at: its size is its own people, not
+  the guard on it.
 - **Several camps muster.** The attack bid takes every other home unit that would pick the same army, so a
   war can start from two camps at once. When the group stands in two or more different camps each
   `unit_attack` carries `muster=` the tile of the camp nearest the army (`muster_tile`; ties to the lowest
@@ -1377,14 +1379,15 @@ only dealings addressed to the people are answered. The whole path over real soc
 ### `Leaders` (`specialists/leaders.rs`)
 
 **A tribe led by a stand-in is given a leader at once**, with `assign_leader <f> <leader_id>
-tribe=<id>`. The choice is the best organiser (`best_organiser`: the most experience earned outside
-fighting, then in all, then the lowest id, so a Military Leader is left for the army) of the people's
+tribe=<id>`. The choice is the best organiser (`best_organiser`: the most Civic experience,
+then in all, then the lowest id, so a Military Leader is left for the army) of the people's
 pool and the band leaders of THAT tribe's member bands (`snapshot.leaders`, own people only; a band's
 tribe is its `tribe_id`). A band the choice leaves is named `fill=` the best organiser left in the
 pool, the sim's own rule for a vacated band post; with an empty pool `fill` is omitted and the sim
 raises one. Tribes are ordered in id order, and a pool leader one order takes is not offered to the
-next. A settled tribe and the band posts get no order: experience has no effect in those posts, so
-moving people would be churn.
+next. A settled tribe and the band posts get no order, although a leader's Civic experience widens
+the reach of the post they hold ("A leader's reach", `leadership.md`): those posts are never empty, and
+the AI does not move sitting leaders to gain from it.
 
 **Then its empty unit posts are filled** (`unit_posts`): each own unit with no leader that stands at
 home takes a pool leader with `assign_leader <f> <leader_id> unit=<id>`, highest unit first. A unit

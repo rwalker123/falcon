@@ -59,11 +59,36 @@ static func party(units: Array, unit: Dictionary) -> Array:
 			out.append(leader_id(entry))
 	return out
 
+## The hexes of the people's camps, as a set, from the player's resident bands.
+static func camps(bands: Array) -> Dictionary:
+	var out := {}
+	for band in bands:
+		out[SourceForecast.band_tile(band)] = true
+	return out
+
+## **AWAY FROM CAMP**, the sim's test (`leaders::check_move`): the unit's hex, a headquarters' own, is no camp of its
+## people. Such a unit is taken only by a leader standing with it, and its leader stays with it.
+static func is_off_camp(unit: Dictionary, camp_hexes: Dictionary) -> bool:
+	return not camp_hexes.has(hex_of(unit))
+
+## The leaders of the other units on `unit`'s hex who could step across: not walking and not in a battle.
+static func beside(units: Array, unit: Dictionary) -> Array:
+	var out: Array = []
+	var at := hex_of(unit)
+	for other in units:
+		var entry: Dictionary = other
+		if ArmyTree.id_of(entry) != ArmyTree.id_of(unit) and leader_id(entry) != V.NO_LEADER and hex_of(entry) == at \
+				and not is_walking(entry) and not in_battle(entry):
+			out.append(leader_id(entry))
+	return out
+
 ## Whether nobody may take this post now.
-static func is_fixed(units: Array, unit: Dictionary) -> bool:
+static func is_fixed(units: Array, unit: Dictionary, camp_hexes: Dictionary) -> bool:
 	if is_walking(unit) or in_battle(unit):
 		return true
-	return is_marching(unit) and (leader_id(unit) != V.NO_LEADER or party(units, unit).is_empty())
+	if is_marching(unit):
+		return leader_id(unit) != V.NO_LEADER or party(units, unit).is_empty()
+	return is_off_camp(unit, camp_hexes) and beside(units, unit).is_empty()
 
 ## The soldier units at or under `id`.
 static func soldiers_under(units: Array, id: int) -> Array:
@@ -177,12 +202,13 @@ static func problems(units: Array, free_count: int) -> Array:
 	return posts + empty + far + exposed
 
 ## The posts under `top` (itself included) with no leader whose unit is in camp, biggest first.
-static func empty_posts(units: Array, top: int) -> Array:
+static func empty_posts(units: Array, top: int, camp_hexes: Dictionary) -> Array:
 	var under := ArmyTree.descendants(units, top)
 	under[top] = true
 	var out: Array = units.filter(func(u):
 		return under.has(ArmyTree.id_of(u)) and leader_id(u) == V.NO_LEADER and not is_marching(u) \
-			and not is_walking(u) and not in_battle(u) and not ArmyTree.is_war_party(u))
+			and not is_walking(u) and not in_battle(u) and not is_off_camp(u, camp_hexes) \
+			and not ArmyTree.is_war_party(u))
 	out.sort_custom(func(a, b) -> bool:
 		var la := int(a.get(HudArmyVocab.UNIT_LEVEL_KEY, 0))
 		var lb := int(b.get(HudArmyVocab.UNIT_LEVEL_KEY, 0))
