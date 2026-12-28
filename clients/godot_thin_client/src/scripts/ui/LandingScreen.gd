@@ -90,6 +90,13 @@ func _ready() -> void:
 	_setup_query_seams()
 	# Load the narrator's model while the player is in the menu (process-wide, a no-op under harnesses).
 	_warm_narrator.call_deferred()
+	# Deferred for the same reason: this scene becomes `current_scene` only after its `_ready`.
+	MusicPlayer.play_title.call_deferred()
+
+
+## Every way off this screen (new game, load, scenario, attach) passes here, so the fade does too.
+func _exit_tree() -> void:
+	MusicPlayer.leave_title()
 
 
 ## Painting, veil and quote, back to front, all between `Ground` and `MenuShell`.

@@ -259,8 +259,8 @@ and its food dot all still draw, so the band is never hidden; only its name is.
   off as the array shuffles.
 - **Both halves of the state are rebuilt every pass.** A rect surviving a frame would cull a label
   that has nothing to collide with.
-- **A plate's half-extent is ONE expression, `MapView.pill_half_extent`.** `_fill_pill` draws end-cap
-  circles of radius `half_h` centred at `±half_w`, so a plate inks `half_h` FURTHER on each side than
+- **A plate's half-extent is ONE expression, `MapView.pill_half_extent`.** The round ends sit
+  outside the padded text, so a plate inks `half_h` FURTHER on each side than
   its body. A measurement that forgets the caps under-reserves ~10 px per side at
   `BAND_NAME_PILL_FONT_SIZE` 11 — enough for two labels the cull has just cleared to visibly overlap,
   which is the one thing the cull exists to prevent. `count_pill_reach` and `_name_plate_half` are
@@ -432,7 +432,13 @@ glyph.)
 | `ui/UnitSymbolRenderer.gd` | The map's unit symbols: `build_specs` (the pure model the harness asserts on), `draw_units` (grouping by hex, the battle ring, the deck or a lone symbol; one pass after the secondaries), `draw_symbol` (one symbol, also the legend's path). Holds only the `UnitSymbolStyle` interface |
 | `ui/UnitSymbolStyle.gd`, `ui/NatoSymbolStyle.gd` | The symbol style interface (frame by affiliation, function icon, level mark, modifiers) and its one implementation, NATO / APP-6 |
 | `ui/UnitSymbolIcons.gd` | The data-driven function-icon and modifier tables, procedural drawers |
+| `ui/CommandRangeRenderer.gd` | A headquarters' command range as hex outlines: solid rim for full help, dashed where help ends, amber on its units outside full help. Fed by `MapView.set_command_range`. No icon or badge on a hex |
 | `ui/ExpeditionSprites.gd` | Bundled art for the expedition map marker, keyed by mission id (`HudExpeditionVocab.EXPEDITION_MISSION_*`). `for_mission(mission) -> Texture2D`, `null` for hunt or an unknown mission, which is the renderer's cue to draw the glyph. The family's row is in `sprites-widgets.md` |
+
+**A headquarters** (#956) wears `MODIFIER_HEADQUARTERS` and counts its own people (`hq_people` over
+`hq_want`). One standing in a camp is part of the camp's symbol; anywhere else it draws and stacks like
+a unit. Another people's (`kind` headquarters) draws the same way and can be attacked. The size marks
+are the NATO row `• ••• I II X XX XXX XXXX` for levels 0..7 (`HudArmyVocab.LEVEL_MARKS`).
 
 ## MIGRATION MODE'S TWO MARKS — a 👣 on the band and a dashed ring on the herd (`docs/plan_roaming_bands.md`, #797)
 

@@ -1,6 +1,7 @@
 //! `SnapshotDecoder` -- the GDScript entry point that turns a FlatBuffers envelope
 //! into the snapshot `Dictionary` the client renders from.
 
+use crate::dict::leaders::{leader_statistics_to_array, leaders_to_array};
 use godot::meta::AsArg;
 use godot::prelude::*;
 use shadow_scale_flatbuffers::shadow_scale::sim as fb;
@@ -43,7 +44,7 @@ use crate::dict::subsistence::{
     forage_patches_to_array, herds_to_array, intensification_knowledge_to_array, kits_to_array,
     ladder_areas_to_array, ladder_branches_to_array, ladder_knowledge_to_array,
     ladder_rungs_to_array, materials_to_array, mobility_to_array, recipes_to_array,
-    sedentarization_to_array, tile_improvements_to_array,
+    sedentarization_to_array, stock_warning_to_dict, tile_improvements_to_array,
 };
 use crate::dict::{
     u16_vector_to_packed_int32, u32_vector_to_packed_int32, u64_vector_to_packed_int64,
@@ -758,6 +759,9 @@ fn decode_delta_against(
             &characteristic_bands_to_array(bands),
         );
     }
+    if let Some(warning) = delta.subsistence().and_then(|s| s.stockWarning()) {
+        frame.insert_changed("stock_warning", &stock_warning_to_dict(warning));
+    }
     if let Some(recipes) = delta.subsistence().and_then(|s| s.recipes()) {
         frame.insert_changed("recipes", &recipes_to_array(recipes));
     }
@@ -907,6 +911,13 @@ fn decode_delta_against(
     // battle now" (a settled battle rides one frame, then the list empties).
     if let Some(battles) = delta.battles().and_then(|s| s.battles()) {
         frame.insert_changed("battles", &battles_to_array(battles));
+    }
+    // The viewer's people's leaders: a whole-section replace (absent = unchanged).
+    if let Some(rows) = delta.leaders().and_then(|s| s.leaders()) {
+        frame.insert_changed("leaders", &leaders_to_array(rows));
+    }
+    if let Some(rows) = delta.leaders().and_then(|s| s.statistics()) {
+        frame.insert_changed("leader_statistics", &leader_statistics_to_array(rows));
     }
     // The viewer's own order of battle: a whole-section replace, present-and-EMPTY meaning "no units".
     if let Some(units) = delta.army().and_then(|s| s.units()) {

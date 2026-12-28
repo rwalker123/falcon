@@ -66,6 +66,8 @@ const MAP_TOGGLES_SECTION := "map_toggles"
 const NARRATION_SECTION := "narration"
 const NARRATION_ENABLED_KEY := "narration_enabled"
 const NARRATION_VOLUME_KEY := "narration_volume"
+const MUSIC_SECTION := "music"
+const MUSIC_VOLUME_KEY := "music_volume"
 ## The battle panel's replay speed is the player's pick, kept across battles and sessions (`[battle] replay_speed`).
 const BATTLE_SECTION := "battle"
 const BATTLE_REPLAY_SPEED_KEY := "replay_speed"
@@ -95,6 +97,12 @@ const NARRATION_VOLUME_MIN := 0.0
 const NARRATION_VOLUME_MAX := 1.0
 const NARRATION_VOLUME_DEFAULT := 0.8
 const NARRATION_VOLUME_STEP := 0.05
+
+## Music volume, LINEAR 0..1 like the narrator's; 0 is off, so there is no separate switch.
+const MUSIC_VOLUME_MIN := 0.0
+const MUSIC_VOLUME_MAX := 1.0
+const MUSIC_VOLUME_DEFAULT := 0.35
+const MUSIC_VOLUME_STEP := 0.05
 
 ## Interface scale bounds. The floor is where the smallest HUD type is still legible; the ceiling is
 ## what the densest panel can grow to before the 1920x1080 design viewport can no longer hold it
@@ -140,6 +148,7 @@ var map_toggles: Dictionary = {}
 var max_fps: int = MAX_FPS_DEFAULT
 var narration_enabled: bool = NARRATION_ENABLED_DEFAULT
 var narration_volume: float = NARRATION_VOLUME_DEFAULT
+var music_volume: float = MUSIC_VOLUME_DEFAULT
 var battle_replay_speed: int = BATTLE_REPLAY_SPEED_DEFAULT
 
 ## True only when the client booted as the GAME (the project's main scene is the current scene).
@@ -209,6 +218,9 @@ func _load() -> void:
 	narration_volume = clampf(
 		float(cfg.get_value(NARRATION_SECTION, NARRATION_VOLUME_KEY, NARRATION_VOLUME_DEFAULT)),
 		NARRATION_VOLUME_MIN, NARRATION_VOLUME_MAX)
+	music_volume = clampf(
+		float(cfg.get_value(MUSIC_SECTION, MUSIC_VOLUME_KEY, MUSIC_VOLUME_DEFAULT)),
+		MUSIC_VOLUME_MIN, MUSIC_VOLUME_MAX)
 	battle_replay_speed = _valid_replay_speed(int(cfg.get_value(
 		BATTLE_SECTION, BATTLE_REPLAY_SPEED_KEY, BATTLE_REPLAY_SPEED_DEFAULT)))
 	map_toggles = {}
@@ -255,6 +267,11 @@ func set_narration_enabled(v: bool) -> void:
 
 func set_narration_volume(v: float) -> void:
 	narration_volume = clampf(v, NARRATION_VOLUME_MIN, NARRATION_VOLUME_MAX)
+	_save()
+	changed.emit()
+
+func set_music_volume(v: float) -> void:
+	music_volume = clampf(v, MUSIC_VOLUME_MIN, MUSIC_VOLUME_MAX)
 	_save()
 	changed.emit()
 
@@ -323,6 +340,7 @@ func restore_defaults() -> void:
 	max_fps = MAX_FPS_DEFAULT
 	narration_enabled = NARRATION_ENABLED_DEFAULT
 	narration_volume = NARRATION_VOLUME_DEFAULT
+	music_volume = MUSIC_VOLUME_DEFAULT
 	battle_replay_speed = BATTLE_REPLAY_SPEED_DEFAULT
 	map_toggles = {}
 	_save()
@@ -341,6 +359,7 @@ func _save() -> void:
 	cfg.set_value(DISPLAY_SECTION, MAX_FPS_KEY, max_fps)
 	cfg.set_value(NARRATION_SECTION, NARRATION_ENABLED_KEY, narration_enabled)
 	cfg.set_value(NARRATION_SECTION, NARRATION_VOLUME_KEY, narration_volume)
+	cfg.set_value(MUSIC_SECTION, MUSIC_VOLUME_KEY, music_volume)
 	cfg.set_value(BATTLE_SECTION, BATTLE_REPLAY_SPEED_KEY, battle_replay_speed)
 	# The section is rewritten whole, so a restore-to-defaults (an empty `map_toggles`) clears the
 	# saved choices rather than leaving the last ones in the file.

@@ -52,7 +52,7 @@ The hexes a people works that you can see have a border on the map in that peopl
 - **After a refusal**, the place offers **Send soldiers…**. See **War**; sending them at someone you pay to stay breaks your word, so the game asks first.
 - **A promise holds both ways.** A people that promised to leave keeps off the source, and your own chief and crews keep off a source you promised to leave. If you work it anyway the game asks first (*You promised <People> to leave this. Working it breaks your word.*); going on breaks your word.
 - **Hostile.** After any attack the two peoples are hostile: treaties end and dealings they would refuse stop. A gift and an offer of peace stay open. An attack on a camp costs the people attacked some goodwill toward the attacker. The Peoples tab shows *Hostile since turn N*, who attacked first, and **Offer peace…**.
-- **Hostility ends** when they accept peace. It also ends by time, but only once the leader who started it is gone, and then only after a quiet spell since the last attack. With no leader to lose, a quiet spell alone ends it.
+- **Hostility ends** when they accept peace. It also ends by time, but only once the leader who started it has died, and then only after a quiet spell since the last attack. If no leader led the first attack, a quiet spell alone ends it.
 
 ## Danger
 
@@ -70,6 +70,7 @@ The hexes a people works that you can see have a border on the map in that peopl
 *To do: these are designed but not yet in the game.*
 
 - **Peoples who make the first move.** Other peoples send gifts, offer trades, and propose or end treaties themselves. *Not built:* they only answer your dealings. (#829)
+- **Leagues.** Several peoples promise to trade freely and defend each other. Attack one and you are at war with them all, and if a member starts a war with another league, the rest can stand by it or disown it. *Not built:* treaties join only two peoples. (#1089)
 - **Peaceful absorption.** A band drawn to a stronger, similar people is pulled, then asked, then made to join it. *Partly built:* the pull is measured and shown, but no band changes hands. (#821)
 - **More rival characters.** A wider cast of rivals, each playing in its own style. *Partly built:* personalities exist. (#958, #822)
 - **Raiders.** Hostile bands come for you when their own food runs thin. *Partly built:* raiding rivals attack, but their own hunger does not drive them yet. (#903, #369)

@@ -229,8 +229,8 @@ func _order_line_checks(oob, chasing: Array) -> void:
 	h._assert_hud("order line: under it, when it sets out and its food (got '%s')" % (facts.text if facts != null else ""),
 		facts != null and facts.text.begins_with(HudArmyVocab.ORDER_SETS_OUT_NEXT + " · ") and facts.text.contains("of food"))
 	var source := view.find_child("OrdersSource", true, false) as Label
-	h._assert_hud("order line: whose fighting orders it follows stands on the Stance row",
-		source != null and view.find_child("StanceRow", true, false).is_ancestor_of(source))
+	h._assert_hud("order line: whose fighting orders it follows stands on its own row over the Stance",
+		source != null and view.find_child("OrdersSourceRow", true, false).is_ancestor_of(source))
 	await h._save("sighting_order_line")
 	gathering = gathering.duplicate(true)
 	for unit in gathering:

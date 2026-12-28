@@ -373,13 +373,15 @@ pub(crate) fn unit_states(
                 .copied()
                 .unwrap_or_default();
             UnitState {
+                hq_units: 0,
+                hq_units_limit: 0,
                 id: unit.id.0,
                 parent: unit.parent.map_or(0, |parent| parent.0),
                 kind: kind_word(unit.kind).to_string(),
                 level: u32::from(unit.level),
                 level_word: oob.level_word(unit.id, config).to_string(),
                 name: oob.unit_name(unit.id, &names),
-                leader: unit.leader.clone(),
+                leader: String::new(),
                 home_band: unit.band.map_or(0, |band| band.0),
                 has_home_band: unit.band.is_some(),
                 warriors: oob.soldiers_of(unit.id, &actuals),
@@ -414,12 +416,21 @@ pub(crate) fn unit_states(
                     .march
                     .as_ref()
                     .and_then(|march| {
-                        march.target.army_unit().or_else(|| {
-                            march
-                                .target
-                                .recon_party()
-                                .map(crate::army::sighting::recon_key)
-                        })
+                        march
+                            .target
+                            .army_unit()
+                            .or_else(|| {
+                                march
+                                    .target
+                                    .recon_party()
+                                    .map(crate::army::sighting::recon_key)
+                            })
+                            .or_else(|| match march.target {
+                                crate::army::MarchTarget::Headquarters { unit, .. } => {
+                                    Some(crate::army::sighting::hq_key(unit))
+                                }
+                                _ => None,
+                            })
                     })
                     .map_or(0, |enemy| enemy.0),
                 target_name: unit
@@ -450,6 +461,7 @@ pub(crate) fn unit_states(
                     orders.defence_share,
                     oob.soldiers_of(unit.id, &actuals) as f32,
                     battle,
+                    NO_HOLD,
                 ),
                 wounded: oob.soldiers_of(unit.id, &wounded),
                 strength: reading.strength.round() as u32,
@@ -480,6 +492,30 @@ pub(crate) fn unit_states(
                     .map_or(0, |hex| hex.y),
                 muster_in: 0,
                 muster_of: 0,
+                // The command fields are filled by `snapshot::command::fill_command`.
+                leader_id: 0,
+                leader_points: 0.0,
+                leader_price: 0.0,
+                help_percent: 0.0,
+                helpers: Vec::new(),
+                shaken: false,
+                has_headquarters: false,
+                hq_people: 0,
+                hq_want: 0,
+                hq_x: 0,
+                hq_y: 0,
+                hq_goal_kind: String::new(),
+                hq_goal_band: 0,
+                hq_goal_unit: 0,
+                hq_goal_x: 0,
+                hq_goal_y: 0,
+                hq_turns_left: 0,
+                command_range: 0,
+                command_medium: String::new(),
+                hq_exposed: false,
+                hq_enemy_distance: 0,
+                lost_leader: false,
+                hq_enemy_near: false,
                 target_source: unit
                     .march
                     .as_ref()
@@ -737,13 +773,21 @@ mod tests {
 
 /// The peacetime card's break point: the stances' blend by the army's defence share, floored to
 /// `battle.break_min_losses` of its own `soldiers` by the battle's floor statement: the unit's break
-/// point as if it fought alone. A camp battle merges the camp's Squads into one Army group counted by
+/// point as if it fought alone, raised by its leaders' `hold`. A camp battle merges the camp's Squads into one Army group counted by
 /// fit soldiers, so a small garrison's battle floor can be lower than this.
-fn card_break_point(defence_share: f32, soldiers: f32, battle: &BattleConfig) -> f32 {
+pub(crate) fn card_break_point(
+    defence_share: f32,
+    soldiers: f32,
+    battle: &BattleConfig,
+    hold: f32,
+) -> f32 {
     let blend = defence_share * battle.break_point_defence
         + (1.0 - defence_share) * battle.break_point_attack;
-    floored_break_point(blend, soldiers, battle)
+    floored_break_point(blend * (1.0 + hold), soldiers, battle)
 }
+
+/// The card before its leaders are read (`snapshot::command::fill_command` raises it).
+const NO_HOLD: f32 = 0.0;
 
 #[cfg(test)]
 mod break_point_tests {
@@ -751,17 +795,25 @@ mod break_point_tests {
     use crate::combat_config::CombatConfig;
 
     #[test]
+    fn a_leaders_hold_raises_the_cards_break_point_before_the_floor() {
+        let battle = &CombatConfig::builtin().battle;
+        let plain = card_break_point(0.5, 100.0, battle, NO_HOLD);
+        let held = card_break_point(0.5, 100.0, battle, 0.5);
+        assert!((held - plain * 1.5).abs() < 1e-6);
+    }
+
+    #[test]
     fn a_tiny_squads_card_break_point_is_floored_and_a_big_one_is_not() {
         let battle = &CombatConfig::builtin().battle;
         let blend = battle.break_point_defence;
-        assert_eq!(card_break_point(1.0, 2.0, battle), 1.0);
+        assert_eq!(card_break_point(1.0, 2.0, battle, NO_HOLD), 1.0);
         assert_eq!(
-            card_break_point(1.0, 4.0, battle),
+            card_break_point(1.0, 4.0, battle, NO_HOLD),
             battle.break_min_losses / 4.0
         );
-        assert_eq!(card_break_point(1.0, 100.0, battle), blend);
+        assert_eq!(card_break_point(1.0, 100.0, battle, NO_HOLD), blend);
         assert_eq!(
-            card_break_point(1.0, 0.0, battle),
+            card_break_point(1.0, 0.0, battle, NO_HOLD),
             blend,
             "no soldiers: raw blend"
         );

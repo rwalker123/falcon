@@ -7,8 +7,8 @@
 use bevy::prelude::World;
 use core_sim::city::{CityLeader, CityLeaderKind};
 use core_sim::{
-    BandId, City, CityId, CityRegistry, FactionId, LevyCeiling, Tribe, TribeId, TribeLeader,
-    TribeLeaderKind, TribeRegistry,
+    BandId, City, CityId, CityRegistry, FactionId, LeaderId, LevyCeiling, Tribe, TribeId,
+    TribeLeader, TribeLeaderKind, TribeRegistry,
 };
 
 /// Give `faction` a city of the one ward `band` with no tribe behind it, as a lone chiefed band founds.
@@ -23,6 +23,7 @@ pub fn give_lone_city(world: &mut World, faction: FactionId, band: BandId) {
         ward_tiles: Default::default(),
         ward_people: Default::default(),
         mayor: CityLeader {
+            id: STUB_LEADER,
             name: "Stub".to_string(),
             kind: CityLeaderKind::Mayor,
             since_turn: 0,
@@ -35,6 +36,9 @@ pub fn give_lone_city(world: &mut World, faction: FactionId, band: BandId) {
         focus: Default::default(),
     });
 }
+
+/// A leader the registry does not hold: the stub is a government on paper.
+const STUB_LEADER: LeaderId = LeaderId(900);
 
 /// The city's own id: `0` is the wire's "in no city".
 const STUB_CITY_ID: u64 = 900;
@@ -54,12 +58,18 @@ pub fn give_tribe(world: &mut World, faction: FactionId, band: BandId) -> bool {
         faction,
         name: format!("stub tribe {}", faction.0),
         members: std::iter::once(band).collect(),
+        seat: band,
         leader: TribeLeader {
+            id: STUB_LEADER,
             name: "Stub".to_string(),
             kind: TribeLeaderKind::ParamountChief,
             since_turn: 0,
-            band,
+            acting: false,
         },
+        practice: 0.0,
+        leaders_earned: 0,
+        banks: Default::default(),
+        civic_help: 0.0,
         since_turn: 0,
         works: Vec::new(),
         levy: LevyCeiling::default(),

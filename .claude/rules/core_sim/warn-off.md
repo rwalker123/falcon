@@ -84,8 +84,9 @@ by its number.
 
 `hostility.rs`: `Hostilities` is keyed by the unordered pair; a `Hostility` holds `since_turn`,
 `last_attack_turn`, `started_by` (the attacker) and an optional `WarLeader` (the attacking unit's
-leader). `open_hostility(world, attacker, victim, war_leader, cause)` is the one entry point: a camp
-attack, a field battle and a scatter all call it. Newly hostile: any treaty ends with the attacker as
+leader: its `LeaderId`, and the name as it was). `open_hostility(world, attacker, victim, war_leader, cause)` is the one entry point: a camp
+attack, a field battle, a scatter and an overrun headquarters (as a field attack, no goodwill cost) all
+call it. Newly hostile: any treaty ends with the attacker as
 breaker, pending dealings between the two are withdrawn, promises and contracts between them drop.
 Already hostile: only `last_attack_turn` moves. A camp attack costs the victim's goodwill toward the
 attacker `goodwill.attack`. While hostile, offers, trades, treaty proposals, demands and stay offers
@@ -93,7 +94,11 @@ between the two are refused; gifts and peace are not (`refusal_while_hostile`).
 
 **Cooling and the leader question (#956).** `advance_warn_off` (an exclusive system, once a turn) ends a
 hostility whose war leader is gone (`war_leader_is_gone`) after `hostility.cool_turns` without an attack.
-No leader dies yet, so a hostility with a war leader never reads as gone; one with none cools.
+Gone means dead: the `LeaderId` is no longer in the `LeaderRegistry`. A leader moved to another post or back
+to the pool still stands. A hostility with no war leader cools.
+
+**The openers run before `advance_command_aftermath`** (`lib.rs`), so a leader who dies in the attack they led is
+still in the registry when the war is recorded.
 
 ## The dealings
 

@@ -102,8 +102,7 @@ source. A promise ends when the source is gone, when either people is, or when t
   when peace is accepted. Accepted, the hostility and every refusal between the two end.
 - **Time.** Hostility cools by itself after `hostility.cool_turns` without an attack, but only once
   the leader who started it is gone. A people with no leader has no one to outlive, so it cools from
-  the last attack. No leader dies yet; ageing and succession are #956, which this asks through one
-  function.
+  the last attack. Gone means dead: a leader given another post has not gone.
 - War, truce and what envoys and stationed parties do in them are #1073's.
 
 ## 5. Levers (`diplomacy_config.json`, opening values)
@@ -113,7 +112,7 @@ source. A promise ends when the source is gone, when either people is, or when t
 | `goodwill.complied_demand` | **0.1** | what a people that leaves thinks less of the demander |
 | `goodwill.attack` | **0.4** | what each scatter or camp attack costs the attacker with the attacked |
 | `stay.default_turns` | **20** | the turns a pay-to-stay offer opens at |
-| `hostility.cool_turns` | **20** | turns without an attack before a leaderless hostility cools |
+| `hostility.cool_turns` | **20** | turns without an attack before a hostility cools, once the leader who started it is dead |
 
 ## 6. The AI
 

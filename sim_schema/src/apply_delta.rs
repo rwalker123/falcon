@@ -111,6 +111,7 @@ impl WorldSnapshot {
             equipment_config_json,
             materials,
             characteristic_bands,
+            stock_warning,
             recipes,
             craft_knowledge,
             ladder_rungs,
@@ -152,6 +153,8 @@ impl WorldSnapshot {
             trade_history,
             battles,
             army,
+            leaders,
+            leader_statistics,
             sighted_armies,
             occupations,
             army_learning,
@@ -277,6 +280,7 @@ impl WorldSnapshot {
         replace_if_some(&mut self.equipment_config_json, equipment_config_json);
         replace_if_some(&mut self.materials, materials);
         replace_if_some(&mut self.characteristic_bands, characteristic_bands);
+        replace_if_some(&mut self.stock_warning, stock_warning);
         replace_if_some(&mut self.recipes, recipes);
         replace_if_some(&mut self.craft_knowledge, craft_knowledge);
         replace_if_some(&mut self.ladder_rungs, ladder_rungs);
@@ -311,6 +315,8 @@ impl WorldSnapshot {
         replace_if_some(&mut self.trade_history, trade_history);
         replace_if_some(&mut self.battles, battles);
         replace_if_some(&mut self.army, army);
+        replace_if_some(&mut self.leaders, leaders);
+        replace_if_some(&mut self.leader_statistics, leader_statistics);
         replace_if_some(&mut self.sighted_armies, sighted_armies);
         replace_if_some(&mut self.occupations, occupations);
         replace_if_some(&mut self.army_learning, army_learning);
@@ -615,6 +621,7 @@ mod tests {
         delta.equipment_config_json = Some(String::new());
         delta.materials = Some(Vec::new());
         delta.characteristic_bands = Some(Vec::new());
+        delta.stock_warning = Some(Default::default());
         delta.recipes = Some(Vec::new());
         delta.craft_knowledge = Some(Vec::new());
         delta.ladder_rungs = Some(Vec::new());
@@ -647,6 +654,8 @@ mod tests {
         delta.trade_history = Some(Vec::new());
         delta.battles = Some(Vec::new());
         delta.army = Some(Vec::new());
+        delta.leaders = Some(Vec::new());
+        delta.leader_statistics = Some(Vec::new());
         delta.sighted_armies = Some(Vec::new());
         delta.occupations = Some(Vec::new());
         delta.army_learning = Some(crate::state::army::ArmyLearningState::default());

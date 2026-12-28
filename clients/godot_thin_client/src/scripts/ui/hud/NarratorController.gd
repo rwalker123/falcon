@@ -16,7 +16,7 @@ extends RefCounted
 ## The engine is configured by `activate` (or else the first `speak`), and only when the client booted as the game
 ## (`Main.tscn` is the current scene) on a real display. Every harness instances `HudLayer` under its
 ## own scene or headless, so no harness ever configures — let alone loads — the model.
-## Anything missing (no model, no espeak-ng, no native class) turns narration off with ONE log line.
+## Anything missing (no model, no native class) turns narration off with ONE log line.
 
 var _host: Node = null
 ## This HUD's handle on the process-wide engine (below), set once it exists.
@@ -30,18 +30,22 @@ var _configured: bool = false
 ## (and a new controller) but must not load the model again. `NarratorEngine` is a RefCounted, so this
 ## static is a strong reference — never freed early, and nothing else needs to free it.
 static var _shared_engine: RefCounted = null
-## A permanent verdict (no native class, no model, no espeak-ng, a bad path), logged once.
+## A permanent verdict (no native class, no model, a bad path), logged once.
 static var _shared_dead: bool = false
 ## Whichever controller spoke last owns the engine's results: only it polls, so a controller left over
 ## from a previous HUD can never drain a line a newer one asked for. (An instance id, not a reference,
 ## so a dead HUD's controller is not kept alive by it.)
 static var _results_owner_id: int = 0
+## Lines already reported as having no pronunciation (a set): a page is re-read on every turn back.
+static var _warned_texts: Dictionary = {}
 var _medium_id: String = HudNarratorVocab.MEDIUM_ORAL
 
 # ---- the page being read ---------------------------------------------------
 ## Request ids in reading order, and each one's finished stream (null for a failed line).
 var _pending_ids: Array[int] = []
 var _streams: Dictionary = {}
+## Each request id's line, for naming it if it has no pronunciation.
+var _texts: Dictionary = {}
 var _next_index: int = 0
 var _is_speaking: bool = false
 ## The source whose `speak` currently owns playback (`HudNarratorVocab.SOURCE_*`).
@@ -68,6 +72,7 @@ func speak(lines: PackedStringArray, source: String = HudNarratorVocab.SOURCE_NO
 	# A newer speaker preempts whoever spoke before, from any HUD.
 	_engine.call("cancel_all")
 	_results_owner_id = get_instance_id()
+	_texts.clear()
 	var row: Dictionary = HudNarratorVocab.VOICES.get(
 		_medium_id, HudNarratorVocab.VOICES[HudNarratorVocab.MEDIUM_ORAL])
 	var voice := String(row[HudNarratorVocab.KEY_VOICE])
@@ -79,6 +84,7 @@ func speak(lines: PackedStringArray, source: String = HudNarratorVocab.SOURCE_NO
 		var id := int(_engine.call("request", text, voice, speed))
 		if id != HudNarratorVocab.NO_REQUEST:
 			_pending_ids.append(id)
+			_texts[id] = text
 	_next_index = 0
 	_pause_left = 0.0
 
@@ -107,6 +113,11 @@ func stop() -> void:
 	_is_speaking = false
 	_pause_left = 0.0
 	_owner = HudNarratorVocab.SOURCE_NONE
+
+## Is a page being read aloud: from its first spoken line to its last, the pauses between lines included.
+## The wait for the first line to be ready is not reading.
+func is_reading() -> bool:
+	return _is_speaking or (_next_index > 0 and _next_index < _pending_ids.size())
 
 ## Driven every frame by the HUD: collects finished lines and starts the next one when due.
 func process(delta: float) -> void:
@@ -152,7 +163,7 @@ func _collect_finished() -> void:
 		if not _pending_ids.has(id):
 			continue
 		if result.has(HudNarratorVocab.ERROR_KEY):
-			push_warning(HudNarratorVocab.LOG_ERROR_FORMAT % String(result[HudNarratorVocab.ERROR_KEY]))
+			_warn_synthesis_error(result, String(_texts.get(id, "")))
 			_streams[id] = null
 			continue
 		var stream := AudioStreamWAV.new()
@@ -161,6 +172,14 @@ func _collect_finished() -> void:
 		stream.stereo = false
 		stream.data = result[HudNarratorVocab.PCM_KEY]
 		_streams[id] = stream
+
+## A line with no pronunciation is reported once per process; every other error, each time.
+func _warn_synthesis_error(result: Dictionary, text: String) -> void:
+	if bool(result.get(HudNarratorVocab.UNPRONOUNCEABLE_KEY, false)):
+		if _warned_texts.has(text):
+			return
+		_warned_texts[text] = true
+	push_warning(HudNarratorVocab.LOG_ERROR_FORMAT % String(result[HudNarratorVocab.ERROR_KEY]))
 
 func _play_next_if_ready() -> void:
 	# A failed line is skipped, so one bad line never silences the page.
@@ -227,14 +246,8 @@ static func _shared_engine_for(tree: SceneTree) -> RefCounted:
 		_log_off(HudNarratorVocab.REASON_NO_MODEL % [
 			HudNarratorVocab.MODEL_FILE_INT8, HudNarratorVocab.VOICES_FILE])
 		return null
-	var espeak_lib := _espeak_lib()
-	var espeak_data := _espeak_data(espeak_lib)
-	if espeak_lib.is_empty() or espeak_data.is_empty():
-		_log_off(HudNarratorVocab.REASON_NO_ESPEAK % [
-			HudNarratorVocab.ENV_ESPEAK_LIB, HudNarratorVocab.ENV_ESPEAK_DATA])
-		return null
 	var engine: RefCounted = ClassDB.instantiate(HudNarratorVocab.ENGINE_CLASS)
-	if not bool(engine.call("configure", model, voices, espeak_lib, espeak_data)):
+	if not bool(engine.call("configure", model, voices)):
 		_log_off(HudNarratorVocab.REASON_CONFIGURE_FAILED)
 		return null
 	_shared_dead = false
@@ -251,11 +264,18 @@ static func _is_a_narration_scene(tree: SceneTree) -> bool:
 		return false
 	return HudNarratorVocab.NARRATION_SCENE_PATHS.has(tree.current_scene.scene_file_path)
 
+## `NARRATOR_MODEL_DIR` if set. Else an exported build uses ONLY the copy packaged with it, so a
+## broken package cannot look fine on a developer's machine, and a source run uses the shared copy.
 static func _model_dir() -> String:
-	var env := OS.get_environment(HudNarratorVocab.ENV_MODEL_DIR)
-	if not env.is_empty():
-		return env
-	return ProjectSettings.globalize_path(HudNarratorVocab.FETCHED_MODEL_DIR)
+	var override := OS.get_environment(HudNarratorVocab.ENV_MODEL_DIR)
+	if not override.is_empty():
+		return override
+	if OS.has_feature(HudNarratorVocab.FEATURE_EXPORTED):
+		var packaged := HudNarratorVocab.PACKAGED_MODEL_DIR
+		if OS.has_feature(HudNarratorVocab.FEATURE_MACOS):
+			packaged = HudNarratorVocab.MACOS_PACKAGED_MODEL_DIR
+		return OS.get_executable_path().get_base_dir().path_join(packaged).simplify_path()
+	return OS.get_environment(HudNarratorVocab.ENV_HOME).path_join(HudNarratorVocab.SHARED_MODEL_DIR)
 
 ## The fp32 model if present (it sounds better; the fetch script's `--fp32` drops it beside int8),
 ## else the int8 one, else "".
@@ -265,25 +285,6 @@ static func _model_file(dir: String) -> String:
 		if FileAccess.file_exists(path):
 			return path
 	return ""
-
-static func _espeak_lib() -> String:
-	var env := OS.get_environment(HudNarratorVocab.ENV_ESPEAK_LIB)
-	if not env.is_empty():
-		return env
-	for candidate in HudNarratorVocab.ESPEAK_LIB_CANDIDATES:
-		if FileAccess.file_exists(candidate):
-			return candidate
-	return ""
-
-static func _espeak_data(lib: String) -> String:
-	var env := OS.get_environment(HudNarratorVocab.ENV_ESPEAK_DATA)
-	if not env.is_empty():
-		return env
-	if lib.is_empty():
-		return ""
-	var prefix := lib.get_base_dir().get_base_dir()
-	var data := prefix.path_join(HudNarratorVocab.ESPEAK_DATA_RELATIVE)
-	return data if DirAccess.dir_exists_absolute(data) else ""
 
 static func _log_off(reason: String) -> void:
 	print(HudNarratorVocab.LOG_OFF_FORMAT % reason)

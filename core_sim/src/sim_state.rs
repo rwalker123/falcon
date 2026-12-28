@@ -73,6 +73,7 @@ use crate::{
     great_discovery::{GreatDiscoveryLedger, GreatDiscoveryReadiness, GreatDiscoveryTelemetry},
     influencers::{InfluencerImpacts, InfluentialRoster, InfluentialRosterCheckpoint},
     knowledge_ledger::{KnowledgeLedger, KnowledgeLedgerCheckpoint},
+    leaders::LeaderRegistry,
     leadership::BandLeadership,
     mobility::MobilityScore,
     resources::{
@@ -185,6 +186,8 @@ pub struct SimState {
     /// restore the bands but not the counters and the next band founded after a rollback is minted
     /// a name a living band already answers to.
     pub band_names: BandNameAllocator,
+    /// The world's one tribe-and-city name counter and the names it may not hand out again.
+    pub tribe_names: crate::tribe_names::TribeNameAllocator,
     pub beat_ledger: BeatLedger,
     pub capability_flags: CapabilityFlags,
     pub command_events: CommandEventLog,
@@ -202,6 +205,9 @@ pub struct SimState {
     /// (`tribe::TribeRegistry`). **State, not derived**: a tribe's identity and its leader persist
     /// across turns, and the Telling diffs the formation count.
     pub tribes: TribeRegistry,
+    /// Every leader of every people (`leaders::LeaderRegistry`, #956). **State, not derived**: who
+    /// they are, their experience and the post each holds.
+    pub leaders: LeaderRegistry,
     /// Every settlement's stage (`settlement::SettlementStages`). **State, not derived**: the
     /// stored stage is the edge gate of the stage-reached event, and the capture publishes it
     /// before a restored world has run a turn.
@@ -512,6 +518,9 @@ pub fn capture_sim_state(world: &World) -> SimState {
         bands,
         band_ids: *world.resource::<BandIdAllocator>(),
         band_names: world.resource::<BandNameAllocator>().clone(),
+        tribe_names: world
+            .resource::<crate::tribe_names::TribeNameAllocator>()
+            .clone(),
         active_crises: world.resource::<ActiveCrisisLedger>().checkpoint(),
         beat_ledger: world.resource::<BeatLedger>().clone(),
         capability_flags: *world.resource::<CapabilityFlags>(),
@@ -519,6 +528,7 @@ pub fn capture_sim_state(world: &World) -> SimState {
         connections: world.resource::<ConnectionLedger>().clone(),
         gatherings: world.resource::<GatheringLedger>().clone(),
         tribes: world.resource::<TribeRegistry>().clone(),
+        leaders: world.resource::<LeaderRegistry>().clone(),
         settlement_stages: world.resource::<SettlementStages>().clone(),
         cities: world.resource::<crate::city::CityRegistry>().clone(),
         roads: world.resource::<RoadRegistry>().clone(),
@@ -804,6 +814,7 @@ pub fn restore_sim_state(world: &mut World, state: &SimState) {
     // re-founded while replaying the log from its origin has to re-mint the very name it held in the
     // run being replayed.
     world.insert_resource(state.band_names.clone());
+    world.insert_resource(state.tribe_names.clone());
     world.insert_resource(state.beat_ledger.clone());
     world.insert_resource(state.capability_flags);
     // Installing the checkpoint's copy IS the truncation: the log is append-only, so the captured
@@ -812,6 +823,7 @@ pub fn restore_sim_state(world: &mut World, state: &SimState) {
     world.insert_resource(state.connections.clone());
     world.insert_resource(state.gatherings.clone());
     world.insert_resource(state.tribes.clone());
+    world.insert_resource(state.leaders.clone());
     world.insert_resource(state.settlement_stages.clone());
     world.insert_resource(state.roads.clone());
     world

@@ -34,17 +34,17 @@ use sim_runtime::{
     RouteState, ScalarRasterState, SedentarizationState as SchemaSedentarizationState,
     SentimentAxisTelemetry, SentimentDriverCategory, SentimentDriverState, SentimentTelemetryState,
     SettlementStageViewState, SnapshotHeader, SourcePriorityState, StanceAxisState, StanceState,
-    StartMarkerState, TemperatureSurvivabilityState, TerrainOverlayState, TerrainSample,
-    TileImprovementState, TileState, VictoryModeSnapshotState, VictoryResultState,
+    StartMarkerState, StockWarningState, TemperatureSurvivabilityState, TerrainOverlayState,
+    TerrainSample, TileImprovementState, TileState, VictoryModeSnapshotState, VictoryResultState,
     VictorySnapshotState, VoiceLineState, VoiceMediumState, WarnOffState, WorldDelta,
     WorldSnapshot, GRAZE_PHASE_COLLAPSING, GRAZE_PHASE_NONE, GRAZE_PHASE_STRESSED,
     GRAZE_PHASE_THRIVING,
 };
 
 use sim_runtime::{
-    ArmyLearningState, AttackWalkState, BattleState, HospitalityOverrideState, MusterPointState,
-    MusterWalkState, OccupationState, SightedArmyState, StandingLinkState, StationWalkState,
-    TradeRecordState, TreatyState, UnitState,
+    ArmyLearningState, AttackWalkState, BattleState, HospitalityOverrideState, LeaderState,
+    LeaderStatisticDef, MusterPointState, MusterWalkState, OccupationState, SightedArmyState,
+    StandingLinkState, StationWalkState, TradeRecordState, TreatyState, UnitState,
 };
 
 use crate::{
@@ -120,6 +120,7 @@ pub(crate) mod army;
 pub(crate) mod battles;
 mod campaign;
 mod capture;
+pub(crate) mod command;
 mod connections;
 pub(crate) mod crafting;
 mod culture;
@@ -130,6 +131,7 @@ mod flora_quotes;
 mod goodwill;
 mod governance;
 mod knowledge;
+mod leaders;
 mod map;
 pub(crate) mod population;
 mod publish;
@@ -1154,6 +1156,7 @@ mod tests {
             kits: Vec::new(),
             materials: Vec::new(),
             characteristic_bands: Vec::new(),
+            stock_warning: Default::default(),
             recipes: Vec::new(),
             craft_knowledge: Vec::new(),
             default_hunt_kit_id: String::new(),
@@ -1209,6 +1212,8 @@ mod tests {
             attack_walks: Vec::new(),
             muster_points: Vec::new(),
             muster_walks: Vec::new(),
+            leaders: Vec::new(),
+            leader_statistics: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1259,6 +1264,7 @@ mod tests {
             kits: Vec::new(),
             materials: Vec::new(),
             characteristic_bands: Vec::new(),
+            stock_warning: Default::default(),
             recipes: Vec::new(),
             craft_knowledge: Vec::new(),
             default_hunt_kit_id: String::new(),
@@ -1314,6 +1320,8 @@ mod tests {
             attack_walks: Vec::new(),
             muster_points: Vec::new(),
             muster_walks: Vec::new(),
+            leaders: Vec::new(),
+            leader_statistics: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1359,6 +1367,7 @@ mod tests {
             kits: Vec::new(),
             materials: Vec::new(),
             characteristic_bands: Vec::new(),
+            stock_warning: Default::default(),
             recipes: Vec::new(),
             craft_knowledge: Vec::new(),
             default_hunt_kit_id: String::new(),
@@ -1414,6 +1423,8 @@ mod tests {
             attack_walks: Vec::new(),
             muster_points: Vec::new(),
             muster_walks: Vec::new(),
+            leaders: Vec::new(),
+            leader_statistics: Vec::new(),
             goodwill: Vec::new(),
             own_goodwill: Vec::new(),
             goodwill_cuts: Default::default(),
@@ -1573,6 +1584,7 @@ mod tests {
             band_name: None,
             leadership: None,
             leadership_threshold: 0.0,
+            leader_banks: Vec::new(),
             tribe: None,
             tribe_membership: None,
             city: None,

@@ -207,9 +207,7 @@ fn seed_books(app: &mut App) {
         RIVAL,
         Some(WarLeader {
             name: LEADER_NAME.to_string(),
-            kind: core_sim::LeaderKind::Chief,
-            band: BandId(1),
-            since_turn: SINCE_TURN,
+            id: core_sim::LeaderId(1),
         }),
         HostilityCause::CampAttack,
     );

@@ -23,6 +23,7 @@ use crate::components::{
 use crate::demographics_config::DemographicsConfigHandle;
 use crate::expedition_config::ExpeditionConfigHandle;
 use crate::grid_utils::hex_distance_wrapped;
+use crate::leader_help::Standing;
 use crate::movement::{hexes_this_turn, MovementGrid, Mover};
 use crate::orders::FactionId;
 use crate::resources::{SimulationConfig, TileRegistry};
@@ -54,7 +55,10 @@ fn halt_at(war: &crate::combat_config::WarConfig, target: &MarchTarget) -> (u32,
         (0, false)
     } else if target.band().is_some() && war.standoff_turns > 0 {
         (war.standoff_radius.max(war.assault_radius), true)
-    } else if matches!(target, MarchTarget::Recon { .. }) {
+    } else if matches!(
+        target,
+        MarchTarget::Recon { .. } | MarchTarget::Headquarters { .. }
+    ) {
         (war.contact_radius.max(war.assault_radius), false)
     } else {
         (war.assault_radius, false)
@@ -444,6 +448,7 @@ pub fn advance_war(world: &mut World) {
     announce_at_gates(world, &parties, tick);
     arrive_at_sources(world, &parties, &in_contact, tick);
     settle_folded_units(world, &live);
+    crate::army::headquarters::walk_headquarters(world);
 }
 
 /// **Where a march's target stands now**, if it is still an enemy: the camp's tile for a band, the
@@ -475,6 +480,15 @@ fn target_position(world: &mut World, party: &Party) -> Option<UVec2> {
             let entity = crate::army::march::find_party(world, unit)?;
             let tile = world.get::<PopulationCohort>(entity)?.current_tile;
             world.get::<Tile>(tile).map(|t| t.position)
+        }
+        MarchTarget::Headquarters { faction, unit } => {
+            let enemy = world.resource::<OrderOfBattle>().units.get(unit)?;
+            if enemy.faction != *faction || *faction == party.faction {
+                return None;
+            }
+            let tile = enemy.headquarters?.tile;
+            // One back in a camp of its people is out of reach, like an army that went home.
+            (!Standing::of_world(world).is_camp_of(*faction, tile)).then_some(tile)
         }
         MarchTarget::Recon { faction, party: id } => {
             let (faction, id) = (*faction, *id);
@@ -730,6 +744,34 @@ pub fn tell_chases_lost(world: &mut World) {
         if party.phase != ExpeditionPhase::Returning && target_position(world, party).is_none() {
             end_lost_chase(world, party);
         }
+    }
+}
+
+/// **The target of `unit`'s march is gone from under it**: it takes back the camp it turned aside
+/// from, else goes home.
+pub(crate) fn leave_target(world: &mut World, unit: UnitId) {
+    let found = {
+        let mut query = world.query::<(Entity, &Expedition, &PopulationCohort)>();
+        query
+            .iter(world)
+            .find_map(|(entity, expedition, cohort)| match &expedition.mission {
+                ExpeditionMission::Attack {
+                    target,
+                    unit: carried,
+                    ..
+                } if *carried == unit => Some(Party {
+                    entity,
+                    unit,
+                    target: target.clone(),
+                    faction: cohort.faction,
+                    home: expedition.home_band,
+                    phase: expedition.phase,
+                }),
+                _ => None,
+            })
+    };
+    if found.is_none_or(|party| resume_march(world, &party).is_none()) {
+        send_home(world, unit);
     }
 }
 

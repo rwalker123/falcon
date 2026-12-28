@@ -24,7 +24,7 @@ signal battle_requested(unit_id: int)
 ## A unit's order line was pressed: the view has closed, show this tile on the map.
 signal place_requested(tile: Vector2i)
 
-## The Army tab's learned figure was pressed: the HUD opens the knowledge screen.
+## The Military tab's learned figure was pressed: the HUD opens the knowledge screen.
 signal knowledge_requested
 
 ## A press in the unit detail's "In this battle" block: `(battle id, unit_<id> group key, {order|pursue|front})`. `HudLayer`
@@ -33,6 +33,17 @@ signal battle_order_requested(battle_id: int, group_key: String, fields: Diction
 
 ## The muster points' outline model, `{points, visible}`: `HudLayer` relays it so `Main` can hand it to the map.
 signal muster_map_changed(model: Dictionary)
+
+## The selected headquarters' command range for the map (`ArmyMapController.range_changed`).
+signal command_range_changed(model: Dictionary)
+## The map should go to `hex` and light the player's army standing there.
+signal locate_requested(hex: Vector2i)
+
+## **LEADERS AND HEADQUARTERS** (#956): the `LeaderController` (rows, the sheet, the `command_range` question), the
+## map card and move pick (`ArmyMapController`), and `Callable(from, to) -> int` hex distance.
+var _leadership: LeaderController = null
+var _map: ArmyMapController = ArmyMapController.new()
+var _distance: Callable = Callable()
 
 ## **THE MUSTER POINTS CLUSTER** (`MusterController`): the points, the send picker's choice and the manager list. The picker
 ## shows in attack mode and the March on... chooser only, never in help mode.
@@ -46,7 +57,7 @@ var _item_names: Dictionary = {}
 ## The view's state. It lives only while the view is open and is fresh at each open.
 var _view_open: bool = false
 var _selected: int = HudArmyVocab.NO_UNIT
-var _tab: String = HudArmyVocab.TAB_ORDERS
+var _tab: String = HudArmyVocab.TAB_UNIT
 ## `{unit id: true}` for each folded unit.
 var _folds: Dictionary = {}
 ## Where the problem stepper stands: `-1` before the first step, else an index into `ArmyReport.problem_squads`.
@@ -54,7 +65,6 @@ var _problem_index: int = -1
 var _menu_open: bool = false
 var _renaming: bool = false
 var _draft: String = ""
-var _leader_open: bool = false
 ## A unit the chart should centre on once it has rendered (a step, a row, a click on a hex).
 var _centre_request: int = HudArmyVocab.NO_UNIT
 ## The Station… chooser: `{}` when shut, else `{mode, unit, band}`.
@@ -79,6 +89,9 @@ var _battle_group_provider: Callable = Callable()
 ## the turn moves on and the sim has had its say).
 var _pending_wants: Dictionary = {}
 var _band_slices: Dictionary = {}
+## A `+ New <size>` on its way: `{parent, known}`, `known` the ids under that parent at the press. The first other id
+## to appear there is the new unit, and is selected. Dropped when the player selects anything else.
+var _pending_new: Dictionary = {}
 ## The snapshot's `army.station_walks` (`[{from_band, to_band, turns}]`): the turns a unit takes between two member bands.
 var _station_walks: Array = []
 ## **SEND MODES** (help, attack, march, recall): the view opened to pick SEVERAL units for one errand. The four are exclusive
@@ -131,6 +144,95 @@ func setup(host: Node, stage: StageController) -> void:
 	_muster.map_changed.connect(func(model: Dictionary) -> void: muster_map_changed.emit(model))
 	_host = host
 	_stage = stage
+	_map.setup(self, host, stage)
+	_map.range_changed.connect(func(model: Dictionary) -> void: command_range_changed.emit(model))
+
+func set_leader_controller(leadership: LeaderController) -> void:
+	_leadership = leadership
+	_map.set_leadership(leadership)
+	leadership.world_changed.connect(func() -> void:
+		_render()
+		_map.refresh())
+	leadership.range_answered.connect(_map.on_answered)
+	leadership.order_requested.connect(_relay)
+	leadership.unit_requested.connect(open_view)
+	leadership.move_requested.connect(show_move)
+
+func set_distance_provider(provider: Callable) -> void:
+	_distance = provider
+
+func distance(from: Vector2i, to: Vector2i) -> int:
+	return int(_distance.call(from, to)) if _distance.is_valid() else 0
+
+func map_view_controller() -> ArmyMapController:
+	return _map
+
+## Swap the order of battle for the unit's card on the map, with its hex and its army selected there.
+func show_on_map(unit_id: int) -> void:
+	close()
+	_locate(unit_id)
+
+## The card opens first, so a selection on the map retargets it (`show_unit`) instead of opening the full view, and is
+## put back on `unit_id` after, since the map's army row is named after the unit above everyone on the hex.
+func _locate(unit_id: int) -> void:
+	var unit: Dictionary = ArmyTree.index(_units).get(unit_id, {})
+	if unit.is_empty():
+		return
+	_map.show(unit_id)
+	locate_requested.emit(ArmyLeadership.hex_of(unit))
+	_selected = unit_id
+	_map.show(unit_id)
+
+## Move a unit's headquarters: the map card and the pick.
+func show_move(unit_id: int) -> void:
+	close()
+	_selected = unit_id
+	_map.begin_move(unit_id)
+
+func send_headquarters(unit_id: int, hex: Vector2i) -> void:
+	_relay({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_HEADQUARTERS, HudArmyVocab.PAYLOAD_UNIT: unit_id,
+		HudArmyVocab.PAYLOAD_X: hex.x, HudArmyVocab.PAYLOAD_Y: hex.y})
+
+## One press on a leader, headquarters or range control of the detail column.
+func _on_leadership(action: String, id: int) -> void:
+	if _leadership == null:
+		return
+	match action:
+		ArmyLeaderCards.ACT_CHOOSE:
+			_leadership.open_picker(LeaderRules.unit_key(id))
+		ArmyLeaderCards.ACT_DETAILS:
+			_leadership.open_details(id)
+		ArmyLeaderCards.ACT_MOVE:
+			show_move(id)
+		ArmyLeaderCards.ACT_FILL:
+			_leadership.open_fill(id)
+		ArmyLeaderCards.ACT_SWAP:
+			if _map.is_open():
+				open_view(id)
+			else:
+				show_on_map(id)
+		ArmyLeaderCards.ACT_SELECT:
+			if _map.is_open():
+				_locate(id)
+			else:
+				_reveal(id)
+				_centre_request = id
+				select_unit(id)
+
+## The detail column of one unit, for the map's card.
+func build_detail(unit_id: int) -> ArmyDetailColumn:
+	var column := ArmyDetailColumn.new()
+	column.command_requested.connect(_on_detail_command)
+	column.station_requested.connect(_open_station_chooser)
+	column.leadership_action.connect(_on_leadership)
+	var model := _model()
+	model["unit"] = ArmyTree.index(_units).get(unit_id, {})
+	model["on_map"] = true
+	model["menu_open"] = false
+	model["renaming"] = false
+	model["chooser"] = {}
+	column.build(model)
+	return column
 
 func set_source_tile_provider(provider: Callable) -> void:
 	_source_tile_provider = provider
@@ -170,6 +272,11 @@ func units_at(x: int, y: int) -> Array:
 
 ## A click on one of the player's own units on a hex: the full view with that unit selected and centred.
 func show_unit(unit_id: int) -> void:
+	# With the map card up, a click on a unit retargets the card.
+	if _map.is_open():
+		_selected = unit_id
+		_map.show(unit_id)
+		return
 	open_view(unit_id)
 
 ## The armies that can be TARGETED: in sight now. A last-seen entry is drawn on the map and shown on its card but
@@ -371,6 +478,8 @@ func _slices_now() -> Dictionary:
 			"militia": MilitiaCard.militia_of(band),
 			"tribe_id": TribeRoster.tribe_id_of(band),
 			"is_ward": TribeRoster.is_ward(band),
+			"x": SourceForecast.band_tile(band).x,
+			"y": SourceForecast.band_tile(band).y,
 		}
 	return out
 
@@ -390,7 +499,9 @@ func update_army(list: Variant) -> void:
 	_muster.update_units(_units)
 	_settle_pending_wants()
 	_settle_view()
+	_settle_pending_new()
 	_render()
+	_map.refresh()
 
 ## The snapshot's `army.station_walks`: a whole-section replace.
 func update_station_walks(list: Variant) -> void:
@@ -433,6 +544,7 @@ func _first_army() -> int:
 ## chart on it; `problems_of` (an army's id) starts the problem stepper at that army's first problem Squad. With neither,
 ## the view opens at Fit on what was last selected (else the first army). Opening an open view moves it the same way.
 func open_view(unit_id: int = HudArmyVocab.NO_UNIT, problems_of: int = HudArmyVocab.NO_UNIT) -> void:
+	_map.close()
 	var was_open := is_open()
 	_ensure_view()
 	_view_open = true
@@ -443,7 +555,7 @@ func open_view(unit_id: int = HudArmyVocab.NO_UNIT, problems_of: int = HudArmyVo
 	if not was_open:
 		_folds = ArmyReport.default_folds(_units, ArmyReport.leaf_capacity(_chart_width()))
 		_problem_index = -1
-		_tab = HudArmyVocab.TAB_ORDERS
+		_tab = HudArmyVocab.TAB_UNIT
 		_view.chart().request_fit()
 		# A selection the default folds hide would show a detail column for a box nobody can see.
 		if _is_folded_away(_selected):
@@ -452,11 +564,11 @@ func open_view(unit_id: int = HudArmyVocab.NO_UNIT, problems_of: int = HudArmyVo
 	_reset_detail_state()
 	var by_id := ArmyTree.index(_units)
 	if problems_of != HudArmyVocab.NO_UNIT:
-		var problems := ArmyReport.problem_squads(_units)
+		var problems := _problems()
 		var under := ArmyTree.descendants(_units, problems_of)
 		under[problems_of] = true
 		for index in range(problems.size()):
-			if under.has(ArmyTree.id_of(problems[index])):
+			if under.has(ArmyTree.id_of(problems[index][ArmyLeadership.PROBLEM_UNIT])):
 				_go_to_problem(problems, index)
 				return
 	if by_id.has(unit_id):
@@ -466,6 +578,11 @@ func open_view(unit_id: int = HudArmyVocab.NO_UNIT, problems_of: int = HudArmyVo
 	elif not by_id.has(_selected):
 		_selected = _first_army()
 	_render()
+
+## The view opened on a unit's Orders: a battle's link, whose Hold / Regroup / Retreat are there.
+func open_orders(unit_id: int) -> void:
+	open_view(unit_id)
+	select_tab(HudArmyVocab.TAB_ORDERS)
 
 ## **HELP MODE**: the view opened for one camp under threat. The chart is the usual one with a tick on every box that can
 ## go; the send bar names the camp, tallies the ticked units and says when they would stand there. `request` is
@@ -498,6 +615,9 @@ func toggle() -> void:
 ## Whether something is open INSIDE the showing view that Esc puts away first (a rename in progress, the chooser, the muster
 ## list, a send mode). With none, Esc is the stage's Back like every surface (`Main.escape_claimant`).
 func has_escape_step() -> bool:
+	if _map.is_open() and _map.moving_unit() == HudArmyVocab.NO_UNIT \
+			and not (_leadership != null and _leadership.is_sheet_open()):
+		return true
 	if not is_open() or not _stage.is_showing(HudStageVocab.ID_ARMY):
 		return false
 	return _renaming or not _chooser.is_empty() or _muster.has_escape_step() or in_send_mode()
@@ -505,7 +625,9 @@ func has_escape_step() -> bool:
 ## Esc: puts away what is open INSIDE the view (see `has_escape_step`). Only help mode closes the
 ## view with it; otherwise that is the stage's Back.
 func escape() -> void:
-	if _renaming:
+	if _map.is_open() and not is_open():
+		_map.close()
+	elif _renaming:
 		_cancel_rename()
 	elif not _chooser.is_empty():
 		_close_chooser()
@@ -524,6 +646,7 @@ func close() -> void:
 	_muster.set_view_open(false)
 	_end_modes()
 	_pending_wants.clear()
+	_pending_new = {}
 	_chooser = {}
 	_reset_detail_state()
 	disarm_pick()
@@ -538,7 +661,7 @@ func close() -> void:
 func is_open() -> bool:
 	return _view_open and _view != null and is_instance_valid(_view) and not _view.is_queued_for_deletion()
 
-## The Army tab's summary panel (the faction page's army zone), when the page has built one.
+## The Military tab's summary panel (the faction page's army zone), when the page has built one.
 func panel() -> OrderOfBattlePanel:
 	return _panel
 
@@ -569,6 +692,7 @@ func chooser() -> Dictionary:
 	return _chooser
 
 func reset_world_state() -> void:
+	_map.close()
 	_sighted = []
 	close()
 	_units = []
@@ -576,7 +700,7 @@ func reset_world_state() -> void:
 	_station_walks = []
 	_attack_walks = []
 	_selected = HudArmyVocab.NO_UNIT
-	_tab = HudArmyVocab.TAB_ORDERS
+	_tab = HudArmyVocab.TAB_UNIT
 	_folds = {}
 	_problem_index = -1
 	_learning = {}
@@ -603,7 +727,7 @@ func _ensure_view() -> void:
 	_view.rename_saved.connect(_save_rename)
 	_view.rename_cancelled.connect(_cancel_rename)
 	_view.draft_edited.connect(func(text: String) -> void: _draft = text)
-	_view.leader_toggled.connect(_toggle_leader)
+	_view.leadership_action.connect(_on_leadership)
 	_view.chooser_confirmed.connect(_on_chooser_confirmed)
 	_view.chooser_cancelled.connect(_close_chooser)
 	_view.station_requested.connect(_open_station_chooser)
@@ -639,7 +763,6 @@ func _reset_detail_state() -> void:
 	_menu_open = false
 	_renaming = false
 	_draft = ""
-	_leader_open = false
 
 ## Whether a fold above `unit_id` hides its box.
 func _is_folded_away(unit_id: int) -> bool:
@@ -658,6 +781,7 @@ func select_unit(unit_id: int) -> void:
 	if not ArmyTree.index(_units).has(unit_id):
 		return
 	_selected = unit_id
+	_pending_new = {}
 	_chooser = {}
 	_reset_detail_state()
 	_render()
@@ -677,26 +801,60 @@ func toggle_fold(unit_id: int) -> void:
 		_folds[unit_id] = true
 	_render()
 
-## `+ New <size>`: the unit is made under `parent_id` (the selected unit) and the snapshot carries it back.
+## `+ New <size>`: the unit is made under `parent_id` (the selected unit) and the snapshot carries it back, where
+## `_settle_pending_new` selects it.
 func _on_ghost_pressed(parent_id: int) -> void:
+	_pending_new = {"parent": parent_id, "known": _child_ids(parent_id)}
 	_relay({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_NEW, HudArmyVocab.PAYLOAD_UNIT: parent_id})
+
+func _child_ids(parent_id: int) -> Array:
+	var out: Array = []
+	for unit in _units:
+		if int((unit as Dictionary).get(HudArmyVocab.UNIT_PARENT_KEY, HudArmyVocab.NO_UNIT)) == parent_id:
+			out.append(ArmyTree.id_of(unit))
+	return out
+
+## Select the unit the player just added, on its Unit tab and with its branch open.
+func _settle_pending_new() -> void:
+	if _pending_new.is_empty():
+		return
+	if _selected != int(_pending_new["parent"]):
+		_pending_new = {}
+		return
+	for id in _child_ids(int(_pending_new["parent"])):
+		if (_pending_new["known"] as Array).has(id):
+			continue
+		_pending_new = {}
+		_reveal(id)
+		_selected = id
+		_tab = HudArmyVocab.TAB_UNIT
+		_chooser = {}
+		_reset_detail_state()
+		_centre_request = id
+		return
 
 ## One step of the problem stepper (`+1` next, `-1` previous), in tree order: unfold the branch above the Squad, select
 ## it, centre the chart on it and show its Equipment.
 func step_problem(delta: int) -> void:
-	var problems := ArmyReport.problem_squads(_units)
+	var problems := _problems()
 	if problems.is_empty():
 		return
 	var count := problems.size()
 	var next := (0 if delta > 0 else count - 1) if _problem_index < 0 else posmod(_problem_index + delta, count)
 	_go_to_problem(problems, next)
 
+## Equipment and supply problems first (tree order), then the leaders' (`ArmyReport.problems`).
+func _problems() -> Array:
+	return ArmyReport.problems(_units, _leadership.free_military_count() if _leadership != null else 0)
+
 func _go_to_problem(problems: Array, index: int) -> void:
 	_problem_index = index
-	var id := ArmyTree.id_of(problems[index])
+	var id := ArmyTree.id_of(problems[index][ArmyLeadership.PROBLEM_UNIT])
 	_reveal(id)
 	_selected = id
-	_tab = HudArmyVocab.TAB_EQUIPMENT
+	# A short or unsupplied Squad opens on its Equipment; a leader problem on its Unit tab.
+	_tab = HudArmyVocab.TAB_EQUIPMENT if String(problems[index][ArmyLeadership.PROBLEM_TYPE]) == "" \
+		else HudArmyVocab.TAB_UNIT
 	_chooser = {}
 	_reset_detail_state()
 	_centre_request = id
@@ -704,10 +862,6 @@ func _go_to_problem(problems: Array, index: int) -> void:
 
 func _toggle_menu() -> void:
 	_menu_open = not _menu_open
-	_render()
-
-func _toggle_leader() -> void:
-	_leader_open = not _leader_open
 	_render()
 
 func _start_rename() -> void:
@@ -921,7 +1075,15 @@ func _show_place(tile: Vector2i) -> void:
 ## **STATION…** (issue #983): the band chooser for the selected unit, in the detail column's place. One `unit_station` on
 ## confirm; the unit and every unit under it walk together (the sim spreads the order over the leaves).
 func _open_station_chooser() -> void:
-	if not ArmyStation.offers_station(_units, ArmyTree.index(_units).get(_selected, {})):
+	var unit: Dictionary = ArmyTree.index(_units).get(_selected, {})
+	# A headquarters is asked where it stands on the sheet; the map card asks the order of battle for a Squad's camp.
+	if _leadership != null and ArmyLeadership.has_hq(unit):
+		_leadership.open_station(_selected, {"bands": _slices_now(), "distance": _distance,
+			"rows": ArmyStation.chooser_rows(_units, _selected, _slices_now(), _station_walks)})
+		return
+	if _map.is_open():
+		open_view(_selected)
+	if not ArmyStation.offers_station(_units, unit):
 		return
 	_chooser = {"mode": HudArmyVocab.CHOOSER_MODE_STATION, "unit": _selected, "band": HudArmyVocab.NO_STATION_PICK}
 	_reset_detail_state()
@@ -1004,7 +1166,8 @@ func _model() -> Dictionary:
 	return {
 		"bands": _band_slices, "station_walks": _station_walks, "units": _shown_units(), "folds": _folds, "selected": _selected, "tab": _tab,
 		"item_names": _item_names, "chooser": _chooser, "learning": _learning, "problem_index": _problem_index,
-		"turn": int(_turn_provider.call()) if _turn_provider.is_valid() else 0, "menu_open": _menu_open, "renaming": _renaming, "draft": _draft, "leader_open": _leader_open,
+		"turn": int(_turn_provider.call()) if _turn_provider.is_valid() else 0, "menu_open": _menu_open, "renaming": _renaming, "draft": _draft, "leadership": _leadership,
+		"distance": _distance, "problems": _problems(),
 		"help": _help, "attack": _attack, "march": _march, "recall": _recall, "armed": _pick_is_armed(), "attack_walks": _attack_walks,
 		"attack_target": _sighted_army(int(_attack.get("enemy", 0))), "send_picks": _send_picks,
 		"muster": _muster.model(), "battle": _battle_of_selected(),

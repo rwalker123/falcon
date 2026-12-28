@@ -5,10 +5,15 @@ extends RefCounted
 ## opened here in that room and must lie inside the stage's region on both edges, with its body still scrolling when it
 ## is taller than the room.
 ##
+## **WHAT IS DRAWN IS JUDGED, NOT THE NODE HANDED OVER** (`_assert_inside`): a surface's outer panel has its size
+## assigned, so the `PanelContainer` inside it can grow past the room while the outer rect still fits.
+##
+## The staged states of the knowledge screen and the outfitting card, and their real-room pass, are `stage_fit.gd`.
+##
 ## One chapter of the `ui_preview` state walk; **the order is load-bearing** (`test-harnesses.md`).
 
 ## The checkpoints this chapter owes the walk (see `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 37
+const EXPECTED_CHECKPOINTS := 46
 ## A scroll offset past the bench, so the ledger fills the view (the scroll clamps it to its end).
 const LEDGER_SCROLL_TARGET := 100000
 
@@ -28,9 +33,7 @@ const NARROW_LEFT_RESERVE := 640.0
 const EDGE_EPSILON := 0.5
 ## The widest the narrowed stage may be for the precondition to mean anything (the widest nominal surface is 960).
 const NARROW_STAGE_CEILING := 700.0
-
 var h
-
 func run(harness) -> void:
 	h = harness
 	var stage: StageController = h._hud.stage()
@@ -54,15 +57,44 @@ func run(harness) -> void:
 	MAIN_SCRIPT.push_hud_strip(h._hud, NARROW_RESERVER, SIDE_LEFT, 0.0, false)
 	await h._settle()
 
-## The card lies inside the stage's region on both edges.
 func _assert_inside(what: String, card: Control) -> void:
-	var room: Rect2 = h._hud.stage().region().get_global_rect()
-	assert_strip_and_clear(h, what, card)
-	var rect := card.get_global_rect() if card != null else Rect2()
-	h._assert_hud("narrow/%s: inside the stage on both edges (card %.0f..%.0f, stage %.0f..%.0f)"
-			% [what, rect.position.x, rect.end.x, room.position.x, room.end.x],
-		card != null and rect.size.x > 0.0 and rect.position.x >= room.position.x - EDGE_EPSILON
-		and rect.end.x <= room.end.x + EDGE_EPSILON)
+	assert_inside(h, what, card)
+
+## What the surface DRAWS lies inside the stage's region on both edges, and no scroll holds content wider than itself.
+## Static so `stage_fit.gd` reuses it.
+static func assert_inside(harness, what: String, card: Control) -> void:
+	var room: Rect2 = harness._hud.stage().region().get_global_rect()
+	assert_strip_and_clear(harness, what, card)
+	var span := Vector2(INF, -INF)
+	var wide: Array[String] = []
+	if card != null:
+		span = _drawn_span(card, span, wide, true)
+	harness._assert_hud("narrow/%s: inside the stage on both edges (drawn %.0f..%.0f, stage %.0f..%.0f)"
+			% [what, span.x, span.y, room.position.x, room.end.x],
+		span.y > span.x and span.x >= room.position.x - EDGE_EPSILON
+		and span.y <= room.end.x + EDGE_EPSILON)
+	harness._assert_hud("narrow/%s: no scroll holds content wider than itself %s" % [what, str(wide)],
+		card != null and wide.is_empty())
+
+## The leftmost and rightmost drawn edges under `node`. A `ScrollContainer` or a clipping node bounds what is below
+## it, so only its own rect counts from there down (`edges` false); the scrolls below are still checked.
+static func _drawn_span(node: Control, span: Vector2, wide: Array[String], edges: bool) -> Vector2:
+	if not node.is_visible_in_tree():
+		return span
+	if edges:
+		var rect := node.get_global_rect()
+		span = Vector2(minf(span.x, rect.position.x), maxf(span.y, rect.end.x))
+	var scroll := node as ScrollContainer
+	if scroll != null and scroll.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED:
+		for child in scroll.get_children():
+			var content := child as Control
+			if content != null and content.visible and content.size.x > scroll.size.x + EDGE_EPSILON:
+				wide.append("%s %.0f in %.0f" % [scroll.name, content.size.x, scroll.size.x])
+	var below := edges and scroll == null and not node.clip_contents
+	for child in node.get_children():
+		if child is Control:
+			span = _drawn_span(child as Control, span, wide, below)
+	return span
 
 func _knowledge(stage: StageController) -> void:
 	h._hud.open_knowledge_panel()

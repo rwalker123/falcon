@@ -549,6 +549,8 @@ fn conquer(
         push_band_changed_hands_events(&mut log, tick, band, from, to);
     }
     state.apply(world);
+    // The band's leader changes people with it.
+    crate::leaders::reconcile_world(world);
     super::system::sync_order_of_battle_world(world);
 }
 

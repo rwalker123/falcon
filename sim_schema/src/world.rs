@@ -32,6 +32,7 @@ use crate::state::knowledge::{
     GreatDiscoveryTelemetryState, KnowledgeLedgerEntryState, KnowledgeMetricsState,
     KnowledgeTimelineEventState,
 };
+use crate::state::leaders::{LeaderState, LeaderStatisticDef};
 use crate::state::map::{
     ClimateBandsState, ElevationOverlayState, FloatRasterState, ScalarRasterState,
     StartMarkerState, TemperatureSurvivabilityState, TerrainOverlayState, TerrainSample, TileState,
@@ -44,7 +45,7 @@ use crate::state::subsistence::{
     CharacteristicBandState, CraftKnowledgeState, DepositState, FoodModuleState, ForagePatchState,
     HerdTelemetryState, IntensificationKnowledgeState, KitOptionState, LadderBranchState,
     LadderKnowledgeState, LadderRungState, MaterialDefState, MobilityState, RecipeDefState,
-    SedentarizationState,
+    SedentarizationState, StockWarningState,
 };
 use crate::state::trade_history::TradeRecordState;
 use crate::state::treaties::{StandingLinkState, TreatyState};
@@ -260,6 +261,9 @@ pub struct WorldSnapshot {
     /// **The shared rating vocabulary, once** — not per material. See [`CharacteristicBandState`].
     #[serde(default)]
     pub characteristic_bands: Vec<CharacteristicBandState>,
+    /// When a stock reads as running out; a per-world constant.
+    #[serde(default)]
+    pub stock_warning: StockWarningState,
     /// **The recipe book** (`recipes.json`) — a per-world constant. The band-relative half is each
     /// cohort's own `craft_offers`.
     #[serde(default)]
@@ -369,6 +373,12 @@ pub struct WorldSnapshot {
     /// `ArmySection`.
     #[serde(default)]
     pub army: Vec<UnitState>,
+    /// **The viewer's people's leaders**, id order. Rides `LeaderSection`.
+    #[serde(default)]
+    pub leaders: Vec<LeaderState>,
+    /// The configured leader statistics, by id. Rides `LeaderSection`.
+    #[serde(default)]
+    pub leader_statistics: Vec<LeaderStatisticDef>,
     /// **The armies of other peoples the viewer's people has sighted** (`docs/plan_battles.md`,
     /// "Armies that meet on the way"), in unit-id order. Viewer-scoped. Rides `ArmySection`.
     #[serde(default)]
@@ -511,6 +521,8 @@ pub struct WorldDelta {
     #[serde(default)]
     pub characteristic_bands: Option<Vec<CharacteristicBandState>>,
     #[serde(default)]
+    pub stock_warning: Option<StockWarningState>,
+    #[serde(default)]
     pub recipes: Option<Vec<RecipeDefState>>,
     /// Per-faction craft progress — diffed whole like the ladder's own knowledge rows, not held as a
     /// world constant. `None` means unchanged.
@@ -602,6 +614,10 @@ pub struct WorldDelta {
     /// `None` = unchanged this frame, on `connections`' own rules.
     #[serde(default)]
     pub army: Option<Vec<UnitState>>,
+    #[serde(default)]
+    pub leaders: Option<Vec<LeaderState>>,
+    #[serde(default)]
+    pub leader_statistics: Option<Vec<LeaderStatisticDef>>,
     /// `None` = unchanged this frame, on `connections`' own rules.
     #[serde(default)]
     pub sighted_armies: Option<Vec<SightedArmyState>>,

@@ -36,6 +36,8 @@ pub fn any_unit_away(view: &SeatView) -> bool {
 
 /// `SightedArmyState::kind` of a recon party: seen, but not an army.
 pub const KIND_SCOUTS: &str = "scouts";
+/// The sighted kind of an enemy headquarters: its count is its people, and it threatens no camp.
+pub const KIND_HEADQUARTERS: &str = "headquarters";
 
 /// **Whether a unit's `target_band` is the band it marches on.** A march at a source also names a
 /// band (of the people whose crew is scattered), but it is no march on that band: the unit is
@@ -336,6 +338,8 @@ impl Targeting {
             .iter()
             .filter(|enemy| enemy.in_sight && estimated_size(enemy) > 0)
             .filter(|enemy| scouts_too || enemy.kind != KIND_SCOUTS)
+            // A headquarters is left alone: its size is its own people, not the guard on it.
+            .filter(|enemy| enemy.kind != KIND_HEADQUARTERS)
             .filter(|enemy| estimated_size(enemy) as f32 * odds <= own as f32)
             .filter_map(|enemy| {
                 let distance = grid.distance(from, Tile::new(enemy.x, enemy.y));

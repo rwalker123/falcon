@@ -84,7 +84,8 @@ const LEVEL_SQUAD := 0
 # ---- Level marks (APP-6 style) -----------------------------------------------------------------------
 
 ## Indexed by level, the last entry standing for every level past the end of the list.
-const LEVEL_MARKS := ["•••", "I", "III", "XX", "XXXX", "XXXXX"]
+## The NATO size row, one per level 0..7: team dot, squad-sized three dots, then company bars to the army X's.
+const LEVEL_MARKS := ["•", "•••", "I", "II", "X", "XX", "XXX", "XXXX"]
 ## **READINESS TIERS** (`docs/plan_battles.md`, "Decided: Strength, Readiness and the force card (#1003)"): the word an army's
 ## Readiness reads as, and the colour of a field unit's bar and a camp shield's fill. The sim names the tier of one unit
 ## (`readiness_word`); a set of units (a camp's home guard, a force) is the Strength-weighted mean of their Readiness, which
@@ -132,8 +133,15 @@ const PAYLOAD_SOURCE_ORDER := "source_order"
 const VERB_ATTACK := "attack"
 ## `unit_station <faction> <unit> <band>`: a unit (any size) goes to stand at a member band of its guard's tribe.
 const VERB_STATION := "station"
+## `unit_headquarters <faction> <unit> at=<x>,<y>|band=<id>|with=<unit>`: where a unit's headquarters goes.
+const VERB_HEADQUARTERS := "headquarters"
+const PAYLOAD_WITH := "with"
+const PAYLOAD_X := "x"
+const PAYLOAD_Y := "y"
+const MESSAGE_HEADQUARTERS := "Headquarters order sent."
 const VERBS := [VERB_NEW, VERB_WAR_PARTY, VERB_RESIZE, VERB_DISBAND, VERB_RENAME, VERB_ORDERS, VERB_REQUEST, VERB_MOVE,
-	VERB_MARCH, VERB_RECALL, VERB_VICTORY, VERB_ATTACK, VERB_STATION, VERB_SOURCE]
+	VERB_MARCH, VERB_RECALL, VERB_VICTORY, VERB_ATTACK, VERB_STATION, VERB_SOURCE,
+	VERB_HEADQUARTERS]
 
 ## The four victory orders, in the order the buttons are drawn; the word is the command's own.
 const VICTORY_RAID := "raid"
@@ -188,7 +196,7 @@ const MESSAGE_MOVE := "Unit moved."
 const MESSAGE_MARCH := "March ordered."
 const MESSAGE_RECALL := "Recall ordered."
 const MESSAGE_ATTACK := "Attack ordered."
-const MESSAGE_STATION := "Station ordered."
+const MESSAGE_STATION := "Garrison ordered."
 const MESSAGE_VICTORY_FORMAT := "%s ordered."
 
 # ---- Words ---------------------------------------------------------------------------------------------
@@ -197,9 +205,16 @@ const MESSAGE_VICTORY_FORMAT := "%s ordered."
 ## click commits. The mission names key the pick, its banner command and its refusal title.
 const PICK_MISSION_MARCH := "march"
 const PICK_MISSION_RAID := "raid"
+const PICK_MISSION_HEADQUARTERS := "headquarters"
+## A headquarters' move pick names its own banner: the title and prompt ride the pick's origin dictionary, and its
+## hover answers a line and an amber warning.
+const PICK_TITLE_KEY := "pick_title"
+const PICK_PROMPT_KEY := "pick_prompt"
+const PICK_HOVER_TEXT := "text"
+const PICK_HOVER_WARN := "warn"
 const PICK_COMMAND_MARCH := "march"
 const PICK_COMMAND_RAID := "raid"
-const PICK_COMMANDS := {PICK_MISSION_MARCH: PICK_COMMAND_MARCH, PICK_MISSION_RAID: PICK_COMMAND_RAID,
+const PICK_COMMANDS := {PICK_MISSION_HEADQUARTERS: PICK_MISSION_HEADQUARTERS, PICK_MISSION_MARCH: PICK_COMMAND_MARCH, PICK_MISSION_RAID: PICK_COMMAND_RAID,
 	HudMusterVocab.PICK_MISSION: HudMusterVocab.PICK_COMMAND}
 ## The banner's instruction, keyed by the banner's command.
 const PICK_INSTRUCTIONS := {
@@ -226,15 +241,19 @@ const AT_HOME_TEXT := "At home"
 const AT_BAND_FORMAT := "At %s"
 const ALL_HOME_TEXT := "All at home"
 const MARCHING_ONE_FORMAT := "1 %s marching"
-const MARCHING_MANY_FORMAT := "%d %ss marching"
+const MARCHING_MANY_FORMAT := "%d %s marching"
 
+## The detail column's tabs, left to right; it opens on Unit.
+const TAB_UNIT := "unit"
 const TAB_ORDERS := "orders"
 const TAB_EQUIPMENT := "equipment"
-const TABS := [TAB_ORDERS, TAB_EQUIPMENT]
-const TAB_LABELS := {TAB_ORDERS: "Orders", TAB_EQUIPMENT: "Equipment"}
+const TABS := [TAB_UNIT, TAB_ORDERS, TAB_EQUIPMENT]
+const TAB_LABELS := {TAB_UNIT: "Unit", TAB_ORDERS: "Orders", TAB_EQUIPMENT: "Equipment"}
 
-const ORDERS_OWN_LINE := "Own orders"
-const ORDERS_FOLLOWS_FORMAT := "Follows %s's orders"
+## Whose orders the unit goes by: the leader's name, else the unit's; the hover names the unit they are set on.
+const ORDERS_OF_FORMAT := "%s's orders"
+const ORDERS_SET_ON_FORMAT := "Set on %s"
+const ORDERS_FACE_SIZE := 28.0
 const ORDERS_STANCE_KEY := "Stance"
 const ORDERS_STANCE_FORMAT := "%d%% defence"
 const ORDERS_STANCE_TOOLTIP := "How the unit splits between holding and attacking.\nDefence guards; attack hits back and breaks the enemy sooner."
@@ -253,10 +272,10 @@ const EQUIP_RESET_TEXT := "↺"
 const EQUIP_RESET_TOOLTIP := "Back to the default request."
 const EQUIP_MAX_REQUEST := 9999
 const EQUIP_SPIN_WIDTH := 84.0
+const EQUIP_ICON_SIZE := 24.0
 const EQUIP_COLUMN_SEPARATION := 14
 const EQUIP_ROW_SEPARATION := 6
 
-const LEADER_LEADS_FORMAT := "Leads %s"
 ## A unit starts leaderless: the wire's empty leader name. Leaders come from fighting.
 const NO_LEADER_TEXT := "No leader"
 
@@ -296,6 +315,7 @@ const STATUS_TAG_AWAITING := "Awaiting orders"
 const TARGET_FALLBACK_FORMAT := "Band %d"
 const FOOD_TURNS_FORMAT := "%d turns of food"
 const FOOD_TURNS_ONE := "1 turn of food"
+const SUPPLY_IN_TEXT := "In supply"
 const SUPPLY_OUT_TEXT := "Out of supply"
 const SUPPLY_TAG_IN := "supplied"
 const SUPPLY_TAG_OUT := "out of supply"
@@ -321,19 +341,24 @@ const TOPBAR_ICON_SIZE := 28
 const TOPBAR_ICON_PADDING := 5
 const TOPBAR_SEPARATOR_HEIGHT := 24.0
 ## The largest-unit figure's NATO symbol (decoration, left of the figure) and its hover.
+const FIGURE_SEPARATION_FULL := 10
+const FIGURE_CAPTION_WIDTH := 74.0
 const FIGURE_SYMBOL_GAP := 6
 const FIGURE_LEARNED_LEVEL_KEY := "learned_level"
 ## Marks (ids in `HudSprites`) the order-of-battle chrome wears, and their size on switches and tabs.
 const MARK_MARCH := "march"
 const MARK_RECALL := "recall"
-const MARK_STATION := "station"
+const MARK_GARRISON := "garrison"
+const MARK_MAP := "map"
+const MARK_ORDER_OF_BATTLE := "order_of_battle"
 const MARK_STRIKE_HARD := "strike_hard"
 const MARK_DEFEND := "defend"
 const MARK_PURSUE := "pursue"
 const MARK_LET_GO := "let_go"
+const MARK_UNIT_TAB := "warrior"
 const MARK_ORDERS_TAB := "orders_tab"
 const MARK_EQUIPMENT_TAB := "equipment"
-const TAB_MARKS := {TAB_ORDERS: MARK_ORDERS_TAB, TAB_EQUIPMENT: MARK_EQUIPMENT_TAB}
+const TAB_MARKS := {TAB_UNIT: MARK_UNIT_TAB, TAB_ORDERS: MARK_ORDERS_TAB, TAB_EQUIPMENT: MARK_EQUIPMENT_TAB}
 const MARK_SIZE := 18
 ## The stance bar's end marks.
 const STANCE_MARK_SIZE := 20
@@ -343,12 +368,9 @@ const FOLLOW_BUTTON_PADDING_V := 1
 const SWITCH_BORDER := 1
 const SWITCH_CORNER_RADIUS := 7
 ## The underlined tabs: the selected tab's accent underline, and the rule under the whole row.
-const TAB_UNDERLINE := 2
-const TAB_RULE_THICKNESS := 1
 const TAB_ICON_GAP := 6
 ## The stance bar's end marks sit this far from the slider.
 const STANCE_BAR_SEPARATION := 6
-const STATION_MARK_NAME := "StationMark"
 const FIGURE_SYMBOL_NAME := "LearnedSymbol"
 const CHOOSER_CANCEL := "Cancel"
 const CHOOSER_MODE_STATION := "station"
@@ -376,21 +398,26 @@ const WHERE_WALKING_FORMAT := "→ %s"
 const WHERE_BANDS_FORMAT := "%d bands"
 ## The small mark after a box's name when the unit is not where its parent is (`ArmyStation.mark_of`): its tooltip, node name,
 ## the amber walking glyph, and its side (the name's line height).
-const MARK_STATIONED_AT_FORMAT := "Stationed at %s"
-const MARK_STATIONED_BANDS_FORMAT := "Stationed at %d bands"
+const MARK_STATIONED_AT_FORMAT := "Garrisoned at %s"
+const MARK_STATIONED_BANDS_FORMAT := "Garrisoned at %d bands"
 const BOX_PLACE_MARK_NAME := "PlaceMark"
 const BOX_WALK_GLYPH := "→"
 const BOX_PLACE_MARK_SIZE := 14.0
-## The detail column's row and its button.
-const STATION_ROW_NAME := "StationRow"
+## The range mark beside a box's portrait (`ArmyBox.RangeMark`): its side, bars, gap, outline, and the bars lit per
+## `ArmyLeadership.RANGE_*`.
+const BOX_RANGE_MARK_NAME := "RangeMark"
+const BOX_RANGE_MARK_SIZE := 14.0
+const BOX_RANGE_MARK_BARS := 3
+const BOX_RANGE_MARK_GAP := 2.0
+const BOX_RANGE_MARK_OUTLINE := 1.0
+const BOX_RANGE_MARK_LIT := {"all": 3, "some": 2, "none": 0}
 const STATION_AT_NAME := "StationAt"
-const STATION_KEY_TEXT := "Stationed at"
 const STATION_BUTTON_NAME := "StationButton"
-const STATION_BUTTON_TEXT := "Station…"
-const STATION_BUTTON_TOOLTIP := "Choose the band this unit defends.\nIt walks there and defends no band on the way."
+## The player's word for where a guard's unit stands is GARRISON; the wire and the code say `station`.
+const STATION_BUTTON_TOOLTIP := "Garrison: stand in one of your camps"
 ## The amber line while a unit walks, and its wording when an army threatens the camp it walks to: it answers that call.
 const STATION_ANSWER_ONE_FORMAT := "Answering %s's call · %s"
-const STATION_WALK_MANY_FORMAT := "%s under it walking to a new station"
+const STATION_WALK_MANY_FORMAT := "%s under it walking to a new garrison"
 const STATION_ANSWER_MANY_FORMAT := "%s under it answering %s's call"
 const TURN_BACK_NAME := "TurnBack"
 const TURN_BACK_TEXT := "Turn back"
@@ -414,11 +441,11 @@ const STATION_WALK_ONE := "1 turn's walk"
 const STATION_WALK_NONE := "no walk"
 ## The set-out band of a walking unit: picking it turns the unit round at once.
 const STATION_WALK_BACK := "turns back"
-const STATION_HERE := "stationed here"
+const STATION_HERE := "garrisoned here"
 const STATION_BARE_FORMAT := "%s keeps only its %d militia."
 const STATION_GO_NAME := "StationGo"
 const STATION_GO_NONE := "Pick a band"
-const STATION_GO_FORMAT := "Station %s at %s"
+const STATION_GO_FORMAT := "Garrison %s at %s"
 const STATION_RADIO_ON := "◉"
 const STATION_RADIO_OFF := "○"
 const STATION_RADIO_WIDTH := 14.0
@@ -519,8 +546,8 @@ const HELP_STANDS_FORMAT := "Stands at %s"
 const HELP_CAMP_FALLBACK := "the camp"
 ## The guard box on the tribe page.
 const GUARD_IN_UNITS_FORMAT := " in %d units"
-const GUARD_WALKING_ONE := "1 unit walking to a new station"
-const GUARD_WALKING_MANY_FORMAT := "%d units walking to a new station"
+const GUARD_WALKING_ONE := "1 unit walking to a new garrison"
+const GUARD_WALKING_MANY_FORMAT := "%d units walking to a new garrison"
 
 # ---- The in-battle readout (`UnitBattleReadout`) ---------------------------------------------------------
 
@@ -539,14 +566,14 @@ const READOUT_SEPARATION := 6
 const PORTRAIT_COUNT := 8
 const PORTRAIT_PATH_FORMAT := "res://assets/portraits/war_leader_%02d.png"
 
-# ---- THE ARMY TAB (the faction page's Army zone): a report, no controls but the way into the full view ------------------
+# ---- THE MILITARY TAB of the faction page (the `ZONE_ARMY` zone): a report, no controls but the way into the full view ------------------
 
 const FIGURES_NAME := "ArmyFigures"
 const FIGURE_SOLDIERS := "soldiers"
 const FIGURE_MARCHING := "marching"
 const FIGURE_LEARNED := "learned"
 const FIGURE_WALKING := "walking"
-const FIGURE_WALKING_CAPTION := "walking to a new station"
+const FIGURE_WALKING_CAPTION := "walking to a new garrison"
 const FIGURE_NODE_FORMAT := "Figure_%s"
 const FIGURE_VALUE_NODE_FORMAT := "FigureValue_%s"
 const FIGURE_CAPTION_NODE_FORMAT := "FigureCaption_%s"
@@ -559,7 +586,7 @@ const FIGURE_VALUE_FONT_SIZE := 18
 const FIGURE_SEPARATION := 18
 ## What the learned figure's tooltip says, and the cap sentence's two halves (read off the guards the wire carries).
 const LEARNED_TOOLTIP := "The biggest unit size your people have learned."
-## Appended to it when the figure is a link (the Army tab).
+## Appended to it when the figure is a link (the Military tab).
 const LEARNED_LINK_TOOLTIP := " Click to see every size under War in What your people know."
 const CAP_FIRST_FORMAT := "A %s's guard grows to a %s"
 const CAP_NEXT_FORMAT := "a %s's to a %s"
@@ -581,7 +608,7 @@ const PROBLEM_SUPPLY_FORMAT := "%s out of supply"
 const PROBLEM_ITEM_FALLBACK := "weapons"
 const PROBLEM_ITEM_PLURAL := "s"
 const SQUADS_ONE_FORMAT := "1 %s"
-const SQUADS_MANY_FORMAT := "%d %ss"
+const SQUADS_MANY_FORMAT := "%d %s"
 const OPEN_VIEW_NAME := "OpenView"
 const OPEN_VIEW_TEXT := "Order of battle ⤢"
 const OPEN_VIEW_TOOLTIP := "Open the order of battle (B)"
@@ -602,7 +629,7 @@ const VIEW_STAGE_MARGIN := 8
 const VIEW_MAX_WIDTH := 1600.0
 const VIEW_CORNER_RADIUS := 6
 const VIEW_TOPBAR_NAME := "TopBar"
-const VIEW_TOPBAR_SEPARATION := 28
+const VIEW_TOPBAR_SEPARATION := 14
 const VIEW_TOPBAR_PADDING_H := 16
 const VIEW_TOPBAR_PADDING_V := 12
 const VIEW_TITLE_FONT_SIZE := 11
@@ -623,6 +650,8 @@ const PROBLEM_COUNT_FORMAT := "⚠ %s short"
 const PROBLEM_STEPPER_BORDER := 1
 const PROBLEM_STEPPER_PADDING := 4
 const DETAIL_COLUMN_NAME := "DetailColumn"
+## The part of the detail column above its scroll: the unit's header and the tabs.
+const DETAIL_HEAD_NAME := "DetailHead"
 const DETAIL_COLUMN_WIDTH := 380.0
 const DETAIL_COLUMN_PADDING_H := 16
 const DETAIL_COLUMN_PADDING_V := 14
@@ -633,8 +662,11 @@ const CHART_CANVAS_NAME := "ChartCanvas"
 const CHART_BOX_NODE_FORMAT := "Unit_%d"
 const CHART_GHOST_NAME := "GhostSlot"
 const CHART_FOLD_NAME := "Fold_%d"
-const BOX_WIDTH := 168.0
-const BOX_HEIGHT := 68.0
+const BOX_WIDTH := 210.0
+const BOX_HEIGHT := 80.0
+const BOX_LEADER_FONT_SIZE := 11
+const BOX_IN_RANGE_BG := Color(0.20, 0.16, 0.12)
+const BOX_AMBER_DARKEN := 0.15
 ## A box in a battle carries a troop bar and a readout under its two lines: every box then stands this much taller.
 const BOX_BATTLE_EXTRA_HEIGHT := 44.0
 ## A home unit keeps its last-battle bar through the snapshot turn after the tick the battle resolved on: the snapshot is
@@ -683,7 +715,7 @@ const SYMBOL_HALF := 9.0
 const SYMBOL_CENTRE_Y := 17.0
 ## Extra height above the symbol for its bare size mark, so the mark sits inside its box and clear of the top edge.
 const SYMBOL_BARE_MARK_ROOM := 2.0
-const BOX_DISC_SIZE := 20.0
+const BOX_DISC_SIZE := 28.0
 const BOX_ROW_GAP := 4
 const BOX_NAME_FONT_SIZE := 13
 const BOX_SOLDIERS_FONT_SIZE := 12
@@ -704,7 +736,7 @@ const FOLD_MIN_WIDTH := 22.0
 const GHOST_NAME_FORMAT := "+ New %s"
 const GHOST_REASON_FORMAT := "Learn the %s first · %s"
 const GHOST_REASON_TOP := "A guard never needs more."
-const GHOST_TIP_FORMAT := "One %s for now. After %s your people learn the %s, and the guard can hold more %ss."
+const GHOST_TIP_FORMAT := "One %s for now. After %s your people learn the %s, and the guard can hold more %s."
 const GHOST_TIP_TOP_FORMAT := "One %s: a guard never needs more."
 const GHOST_DASH := 6.0
 const GHOST_BORDER := 1.0
@@ -717,15 +749,11 @@ const BATTLES_MORE_MANY_FORMAT := "%d more battles"
 
 ## The detail column's header, soldiers row, menu and leader card.
 const DETAIL_HEADER_NAME := "DetailHeader"
-const DETAIL_PORTRAIT_NAME := "HeaderPortrait"
-const DETAIL_PORTRAIT_SIZE := 40.0
 const DETAIL_NAME_FONT_SIZE := 15
 const DETAIL_NAME_NAME := "HeaderName"
 ## The box's own battle line, repeated under the selected unit's name.
 const DETAIL_BATTLE_LINE_NAME := "DetailBattleLine"
 const DETAIL_SUB_NAME := "HeaderSub"
-const DETAIL_SUBLINE_GUARD_FORMAT := "Guard · %s %s"
-const DETAIL_SUBLINE_FORMAT := "%s %s"
 const MENU_BUTTON_NAME := "MenuButton"
 const MENU_BUTTON_TEXT := "⋯"
 const MENU_BUTTON_TOOLTIP := "Rename, move, disband"
@@ -739,10 +767,7 @@ const MENU_PADDING := 4
 const RENAME_FIELD_NAME := "RenameField"
 const RENAME_SAVE_NAME := "RenameSave"
 const RENAME_SAVE_TEXT := "Save"
-const LEADER_CARD_NAME := "LeaderCard"
 const LEADER_CARD_PADDING := 8
-const LEADER_CARD_NO_LEADER := "No leader — leaders come from fighting"
-const LEADER_PORTRAIT_NO_LEADER_TOOLTIP := "No leader: leaders come from fighting"
 const SOLDIERS_ROW_NAME := "SoldiersRow"
 const SOLDIERS_COUNT_NAME := "SoldiersCount"
 const SOLDIERS_COUNT_FONT_SIZE := 18
@@ -772,7 +797,7 @@ const SOLDIERS_MORE_TEXT := "+"
 const SOLDIERS_LEVY_FORMAT := "Levy a worker from %s (%d working)"
 const SOLDIERS_LEVY_NO_BAND := "Levy a worker from your bands"
 const STATUS_NAME := "UnitStatus"
-const EQUIP_TAB_WARN_TEXT := " ⚠"
+const EQUIP_TAB_BADGE_TEXT := "!"
 
 ## Whether a unit is garrisoned (the opposite of `is_away`). The map draws no symbol for a garrisoned unit. Today the
 ## only garrison is the unit's band camp (status `home`); a city or barracks garrison is the same rule.
@@ -804,7 +829,7 @@ static func going_line(unit: Dictionary) -> String:
 		return STATUS_MARCHING_ARMY_FORMAT % target_label(unit)
 	if has_target_source(unit):
 		return HudWarnVocab.STATUS_MARCHING_ON_FORMAT % HudWarnVocab.source_words(Dictionary(unit.get("target_source", {})))
-	if int(unit.get(UNIT_TARGET_BAND_KEY, 0)) != 0:
+	if int(unit.get(UNIT_TARGET_BAND_KEY, 0)) != 0 or String(unit.get(UNIT_TARGET_NAME_KEY, "")).strip_edges() != "":
 		return STATUS_MARCHING_FORMAT % target_label(unit)
 	return ""
 
@@ -951,13 +976,10 @@ static func food_text(turns: int) -> String:
 const DETAIL_WIDTH := 300.0
 const COLUMN_SEPARATION := 14
 ## Gap between the Orders / Equipment / Leader tab buttons.
-const TAB_SEPARATION := 4
 const BOX_CORNER_RADIUS := 4
 const NAME_FONT_SIZE := 13
 const SMALL_FONT_SIZE := 11
 const HEADER_NAME_FONT_SIZE := 14
-const LEADER_DISC_SIZE := 72.0
-const LEADER_NAME_FONT_SIZE := 18
 const SECTION_SEPARATION := 8
 const ROW_SEPARATION := 6
 const ROW_KEY_WIDTH := 92.0

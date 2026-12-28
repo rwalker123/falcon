@@ -141,6 +141,8 @@ func run(harness) -> void:
 	oob.close()
 	h._hud.update_army([])
 	h._hud.update_warn_off(_section())
+	# A selected band draws in the left column with no dock up, wider than the column; the next chapter measures the room.
+	h._hud.clear_selection()
 	h._canvas_size = prior_canvas
 
 ## What each mode starts ticked, a parent ticking its leaves, a box that cannot go and why.

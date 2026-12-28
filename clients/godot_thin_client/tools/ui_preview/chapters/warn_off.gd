@@ -709,7 +709,10 @@ func _panel_states(band: Dictionary) -> void:
 	var ours := {"holder": 0, "against": THEIRS, "source": _source(), "unit": HOLD_UNIT, "since_turn": TURN - 2}
 	await _state("warn_places_held_ours", _section({"held_sources": [ours]}), [], HudWarnVocab.STANDS_HELD_OURS, ["oob"])
 	var theirs := {"holder": THEIRS, "against": 0, "source": _source(), "unit": 77, "since_turn": TURN - 2}
+	# Soldiers can only be offered by a people that has some.
+	h._hud.update_army(ArmyFx.marching())
 	await _state("warn_places_held_theirs", _section({"held_sources": [theirs]}), [], HudWarnVocab.STANDS_HELD_THEIRS, ["soldiers"])
+	h._hud.update_army([])
 	h._assert_hud("held theirs: it says you cannot work it", _label("WarnStandsSecond") == HudWarnVocab.STANDS_CANNOT_WORK)
 	await _left_sites()
 	h._hud.update_dealings([demand])
@@ -2090,6 +2093,12 @@ func _holding_states() -> void:
 	var view = oob.view_node()
 	h._assert_hud("holding: Raze, Take and Recall are offered", Q.find_button_by_text(view, HudWarnVocab.ACTION_RAZE) != null
 		and Q.find_button_by_text(view, HudWarnVocab.ACTION_TAKE) != null and Q.find_button_by_text(view, HudWarnVocab.ACTION_RECALL) != null)
+	await h._save("warn_holding_unit_tab")
+	oob.select_tab(HudArmyVocab.TAB_ORDERS)
+	await h._settle()
+	view = oob.view_node()
+	h._assert_hud("holding: ...and still on the Orders tab, where a send leaves the panel",
+		Q.find_button_by_text(view, HudWarnVocab.ACTION_RAZE) != null)
 	var order := view.find_child("StatusLine", true, false) as Button
 	h._assert_hud("holding: its order says holding, with a link to the place (got '%s')" % (order.text if order != null else ""),
 		order != null and order.text.begins_with(HudWarnVocab.TAG_HOLDING) and not _has_text(view, HudArmyVocab.AT_HOME_TEXT + " "))

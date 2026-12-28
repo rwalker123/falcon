@@ -21,7 +21,6 @@ var _band_banner_box: StyleBoxFlat = null
 var _label_rects: Array[Rect2] = []
 var _label_grants: Dictionary = {}   # Vector2i -> Rect2
 var _ghost_label_rects: Dictionary = {}   # subject band id -> Rect2, the ghosts' pills (see draw_remembered_bands)
-var _ghost_pill_box: StyleBoxFlat = null
 var _station_badge_geometry: Dictionary = {}   # Vector2i -> {center, radius, token_center}, the badge drawn this frame
 var _station_badge_tiles: Dictionary = {}   # Vector2i -> true, tiles whose host token wore the anchor badge this frame
 var _deferred_captions: Array = []   # band groups on a deck hex, whose overlays draw after the deck (`draw_deck_overlays`)
@@ -204,23 +203,15 @@ func _hits_placed_pill(footprint: Rect2) -> bool:
 			return true
 	return false
 
-## The live pill's plate and text at the ghost's alpha. ONE rounded StyleBoxFlat rather than
-## `_draw_pill_plate`: that plate is a rect plus two circles (plus a border plate under the fill), whose
-## overlaps would double up at alpha < 1 and show seams. Same inked extent (`footprint` is the plate's).
+## The live pill's plate and text at the ghost's alpha. Same inked extent (`footprint` is the plate's).
 func _draw_ghost_name_pill(footprint: Rect2, band_name: String, border: Color, alpha: float) -> void:
 	var font: Font = ThemeDB.fallback_font
 	if font == null:
 		return
-	if _ghost_pill_box == null:
-		_ghost_pill_box = StyleBoxFlat.new()
-		_ghost_pill_box.set_border_width_all(int(ceilf(_view.BAND_NAME_PILL_BORDER_WIDTH)))
 	var bg: Color = _view.MARKER_BADGE_BG
 	bg.a *= alpha
 	border.a = alpha
-	_ghost_pill_box.bg_color = bg
-	_ghost_pill_box.border_color = border
-	_ghost_pill_box.set_corner_radius_all(int(ceilf(footprint.size.y * 0.5)))
-	_view.draw_style_box(_ghost_pill_box, footprint)
+	PlatedMark.fill_pill(_view, footprint, bg, border, _view.BAND_NAME_PILL_BORDER_WIDTH)
 	var text_size := _name_text_size(band_name)
 	var fg: Color = _view.MARKER_BADGE_FG
 	fg.a *= alpha

@@ -2169,6 +2169,56 @@ pub struct PopulationCohortState {
     /// ...from becoming a member of a tribe, paid once ever. Appended last.
     #[serde(default)]
     pub leadership_from_tribe: f32,
+    /// The holder of this band's post (`0` none). Own bands only. Appended last.
+    #[serde(default)]
+    pub leader_id: u64,
+    /// How many leaders the band has earned. Appended last.
+    #[serde(default)]
+    pub leaders_earned: u32,
+    /// Who leads the band's tribe (`0` in no tribe). Appended last.
+    #[serde(default)]
+    pub tribe_leader_id: u64,
+    /// Whether that is a member-band leader standing in. Appended last.
+    #[serde(default)]
+    pub tribe_leader_acting: bool,
+    /// Turns before the stand-in is made leader for good (`0` with a settled leader). Appended last.
+    #[serde(default)]
+    pub tribe_leader_acting_turns_left: u32,
+    /// The tribe's own leadership bank. Appended last.
+    #[serde(default)]
+    pub tribe_leadership_practice: f32,
+    /// The price of the tribe's next leader. Appended last.
+    #[serde(default)]
+    pub tribe_leadership_threshold: f32,
+    /// The band's bank of each kind of leader, Civic included. Appended last.
+    pub leader_banks: Vec<LeaderBankState>,
+    /// Its tribe's, the same way. Appended last.
+    pub tribe_leader_banks: Vec<LeaderBankState>,
+    /// What the leaders over the band give its work, kinds above `0`. Appended last.
+    pub leader_help: Vec<LeaderHelpState>,
+}
+
+/// **One kind's leader bank** at a band or a tribe (`snapshot.fbs` `LeaderBankState`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct LeaderBankState {
+    pub specialty: String,
+    /// How the specialty is said ("Civic Leader").
+    pub specialty_word: String,
+    /// Points banked toward the next leader of the kind.
+    pub practice: f32,
+    /// That leader's price.
+    pub threshold: f32,
+}
+
+/// **One kind of help the leaders over a band give its work** (`snapshot.fbs` `LeaderHelpState`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct LeaderHelpState {
+    pub specialty: String,
+    pub specialty_word: String,
+    /// The band's figure, a share added.
+    pub help: f32,
+    pub from_band_leader: f32,
+    pub from_tribe_leader: f32,
 }
 
 /// **ONE GOOD AT ONE BAND, FORECAST** (`snapshot.fbs` `StoreRowState`) - a row of
@@ -2206,6 +2256,17 @@ pub struct StoreRowState {
     pub leaving: u32,
     /// Units short if the band's own bench made nothing (a kit: the shortfall before its coming units; any other good: equal to `short`). Never below `short`.
     pub short_before_bench: u32,
+    /// What makes the good each turn, by source; sums with `used` to `net`.
+    pub made: Vec<GoodFlowState>,
+    /// What uses the good each turn, by source; sums to `use_per_turn`.
+    pub used: Vec<GoodFlowState>,
+}
+
+/// **ONE SOURCE'S PART** of a good's per-turn made or used figure (`snapshot.fbs` `GoodFlowState`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct GoodFlowState {
+    pub source: String,
+    pub amount: f32,
 }
 
 /// **ONE OPEN ASK** (`snapshot.fbs` `OpenAskState`) - a row of [`PopulationCohortState::open_asks`].
@@ -2923,6 +2984,9 @@ pub struct BenchOrderState {
     pub purpose: u8,
     /// The asking bands this order's owed units are made for, in the order they are served.
     pub for_bands: Vec<BenchOrderForState>,
+    /// [`Self::blocked_reason`] one reason an entry, in the order it joins them; empty when nothing
+    /// blocks.
+    pub blocked_reasons: Vec<String>,
     /// **The kit order this order is a part of** ([`BenchKitOrderState::id`]); `0` for a plain
     /// order. A kit order's parts are contiguous in [`BenchState::orders`].
     #[serde(default)]

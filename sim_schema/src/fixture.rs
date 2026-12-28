@@ -75,15 +75,14 @@ pub const GRID_CELLS: usize = (GRID_W * GRID_H) as usize;
 /// Rows per repeated section. More than one, so a per-row sentinel varies with the row index and a
 /// builder that returns the first element for every row (or reuses one offset) is visible.
 ///
-/// ⛔ **FOUR, BECAUSE A TABLE CARRIES UP TO FOURTEEN FLAGS AND EVERY ONE OF THEM MUST TAKE BOTH VALUES.** A
+/// ⛔ **FIVE, BECAUSE A TABLE CARRIES UP TO THIRTY FLAGS AND EVERY ONE OF THEM MUST TAKE BOTH VALUES.** A
 /// bool↔bool swap inside a table is only visible when the two flags disagree on some row, so each
 /// flag of a table needs its own value *sequence* across the rows ([`flag_value`]) — and a sequence
 /// that is constant leaves one of that flag's two encodings off the wire entirely, which is the
 /// hole `true`-everywhere saturation used to have. With `n` rows there are `2ⁿ − 2` non-constant
-/// sequences; the widest tables here (`herds`, `forage_patches`, `populations`) carry four flags,
-/// and two rows offer only two non-constant sequences. Three rows offer six, four rows fourteen (the
-/// cohort table passed six booleans with the city's join offer, #865).
-pub const ROWS: usize = 4;
+/// sequences: four rows offer fourteen, five rows thirty. The widest table is `army`, whose units
+/// carry fifteen flags.
+pub const ROWS: usize = 5;
 
 /// ⛔ **A ROW'S X AND Y MUST NEVER BE EQUAL.** The offset the structural fixups give a row's `y`
 /// over its `x`.
@@ -523,6 +522,8 @@ fn seed_snapshot() -> WorldSnapshot {
                 drawn_inputs: rows_of(DrawnInputState::default()),
                 // The asking bands the order's units are made for (#1079) - a repeated field.
                 for_bands: rows_of(BenchOrderForState::default()),
+                // Why the order is stopped, a reason an entry - a repeated string field.
+                blocked_reasons: vec!["No loom".to_string(), "Short 3.0 fibre".to_string()],
                 ..Default::default()
             }),
             // The skipped item ids — a repeated string field, seeded so the guard decodes one.
@@ -712,8 +713,16 @@ fn seed_snapshot() -> WorldSnapshot {
         cohort.envoy_terms = seeded_terms();
         cohort.culture_pressures = rows();
         cohort.band_orders = rows();
-        cohort.store_rows = rows();
+        // `made` / `used` are nested repeated fields, so both levels are seeded.
+        cohort.store_rows = rows_of(StoreRowState {
+            made: rows(),
+            used: rows(),
+            ..Default::default()
+        });
         cohort.open_asks = rows();
+        cohort.leader_banks = rows();
+        cohort.tribe_leader_banks = rows();
+        cohort.leader_help = rows();
         // A band improvement's own `build_legs` and `upkeep_toe` are nested repeated fields, so
         // both levels are seeded, as the tile improvement's are.
         cohort.band_improvements = rows_of(BandImprovementState {
@@ -1174,6 +1183,7 @@ fn seed_snapshot() -> WorldSnapshot {
     s.army = rows();
     for unit in &mut s.army {
         unit.requested = rows();
+        unit.helpers = rows();
     }
     s.sighted_armies = rows();
     for army in &mut s.sighted_armies {
@@ -1187,6 +1197,15 @@ fn seed_snapshot() -> WorldSnapshot {
     s.muster_walks = rows();
     // The viewer's naming ladder, a repeated string field the guard cannot exercise empty.
     s.army_learning.ladder = vec![String::new(); 2];
+
+    // --- leaders ---------------------------------------------------------
+    // The viewer's people's leaders.
+    s.leaders = rows();
+    s.leader_statistics = rows();
+    for leader in &mut s.leaders {
+        leader.experience_by_kind = rows();
+        leader.statistics = rows();
+    }
 
     // --- goodwill --------------------------------------------------------
     // What other peoples are known to think of the viewer's; the cuts are a single table, saturated
@@ -1487,7 +1506,7 @@ fn flag_value(ordinal: usize, row: usize) -> bool {
 /// **One value sequence per flag ordinal**, as a bitmask over the [`ROWS`]: bit `r` is the value the
 /// flag takes in row `r`.
 ///
-/// These are every mask over four rows except all-zero and all-one — distinct, so no two flags of a
+/// These are every mask over five rows except all-zero and all-one — distinct, so no two flags of a
 /// table read alike, and non-constant, so no flag's encoding goes untested ([`flag_value`]).
 ///
 /// They are listed in **complementary pairs**, which buys two more properties: consecutive ordinals
@@ -1497,9 +1516,10 @@ fn flag_value(ordinal: usize, row: usize) -> bool {
 ///
 /// A table that grows past `FLAG_ROW_MASKS.len()` booleans wraps and two of its flags collide;
 /// `no_two_flags_of_a_table_read_alike` fails naming them, and the fix is another row ([`ROWS`]).
-const FLAG_ROW_MASKS: [u32; 14] = [
-    0b0001, 0b1110, 0b0010, 0b1101, 0b0100, 0b1011, 0b1000, 0b0111, 0b0011, 0b1100, 0b0101, 0b1010,
-    0b0110, 0b1001,
+const FLAG_ROW_MASKS: [u32; 30] = [
+    0b00001, 0b11110, 0b00010, 0b11101, 0b00100, 0b11011, 0b01000, 0b10111, 0b10000, 0b01111,
+    0b00011, 0b11100, 0b00101, 0b11010, 0b00110, 0b11001, 0b01001, 0b10110, 0b01010, 0b10101,
+    0b01100, 0b10011, 0b00111, 0b11000, 0b01011, 0b10100, 0b01101, 0b10010, 0b01110, 0b10001,
 ];
 
 /// FNV-1a over the path. Any stable hash would do; this one keeps the fixture reproducible across

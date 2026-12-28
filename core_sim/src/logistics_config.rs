@@ -90,6 +90,40 @@ impl PurposeTiers {
     }
 }
 
+/// **WHEN A STOCK READS AS RUNNING OUT**, in turns until it is empty. Published for the client to
+/// mark rows with; no sim rule reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+pub struct StockWarning {
+    /// This many turns or fewer is danger.
+    pub danger_turns: f32,
+    /// This many turns or fewer is a warning.
+    pub warn_turns: f32,
+    /// The span a countdown ring is drawn over.
+    pub ring_turns: f32,
+}
+
+impl StockWarning {
+    /// What a config naming no `stock_warning` reads: a value [`LogisticsConfig::validate`] refuses,
+    /// so the levers are required.
+    fn unset() -> Self {
+        Self {
+            danger_turns: 0.0,
+            warn_turns: 0.0,
+            ring_turns: 0.0,
+        }
+    }
+}
+
+impl Default for StockWarning {
+    fn default() -> Self {
+        Self {
+            danger_turns: 2.0,
+            warn_turns: 6.0,
+            ring_turns: 12.0,
+        }
+    }
+}
+
 /// Root logistics configuration.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
@@ -110,6 +144,9 @@ pub struct LogisticsConfig {
     pub not_now_turns: u32,
     /// The tier of each purpose (smaller first): the craft suggestions' order and the asks' order.
     pub purpose_tiers: PurposeTiers,
+    /// When a stock reads as running out. Required.
+    #[serde(default = "StockWarning::unset")]
+    pub stock_warning: StockWarning,
 }
 
 impl Default for LogisticsConfig {
@@ -123,6 +160,7 @@ impl Default for LogisticsConfig {
             bench_lead_turns: 5,
             not_now_turns: 20,
             purpose_tiers: PurposeTiers::default(),
+            stock_warning: StockWarning::default(),
         }
     }
 }
@@ -180,6 +218,20 @@ impl LogisticsConfig {
                     "{name} ({value}) must be finite and >= 0"
                 )));
             }
+        }
+        let StockWarning {
+            danger_turns,
+            warn_turns,
+            ring_turns,
+        } = self.stock_warning;
+        let turns = [danger_turns, warn_turns, ring_turns];
+        if !turns.iter().all(|value| value.is_finite() && *value > 0.0)
+            || !turns.windows(2).all(|pair| pair[0] < pair[1])
+        {
+            return Err(LogisticsConfigError::Invalid(format!(
+                "stock_warning (danger_turns {danger_turns}, warn_turns {warn_turns}, ring_turns \
+                 {ring_turns}) must be finite, > 0 and ascending"
+            )));
         }
         Ok(())
     }
@@ -264,6 +316,29 @@ mod tests {
         config.validate().expect("the shipped levers are valid");
         assert_eq!(config.look_ahead_turns, 5);
         assert_eq!(config.safety_turns.food, 2.0);
+    }
+
+    #[test]
+    fn stock_warning_is_required_positive_and_ascending() {
+        let refused = |danger_turns, warn_turns, ring_turns| {
+            let config = LogisticsConfig {
+                stock_warning: StockWarning {
+                    danger_turns,
+                    warn_turns,
+                    ring_turns,
+                },
+                ..LogisticsConfig::default()
+            };
+            config.validate().is_err()
+        };
+        assert!(!refused(2.0, 6.0, 12.0));
+        assert!(refused(0.0, 6.0, 12.0), "zero");
+        assert!(refused(6.0, 6.0, 12.0), "not ascending");
+        assert!(refused(2.0, 13.0, 12.0), "not ascending");
+        assert!(refused(2.0, 6.0, f32::INFINITY), "not finite");
+        assert!(refused(f32::NAN, 6.0, 12.0), "not a number");
+        let without = LogisticsConfig::from_json_str("{}").expect("parses");
+        assert!(without.validate().is_err(), "a file naming none is refused");
     }
 
     #[test]

@@ -143,7 +143,8 @@ const FLASK_BULB_SHARE := 0.1
 const LETTER_FONT_SHARE := 0.78
 const MISSILE_HALF_WIDTH_SHARE := 0.12
 const MISSILE_FIN_SHARE := 0.2
-const STAFF_LENGTH_SHARE := 1.0
+const STAFF_LENGTH_SHARE := 1.3
+const STAFF_CASING_GROWTH := 2.0
 const WINGS_RISE_SHARE := 0.25
 const WAVES := 3
 const WAVE_HEIGHT_SHARE := 0.1
@@ -356,11 +357,14 @@ static func draw_missile(canvas: CanvasItem, box: Rect2, ink: Color, width: floa
 
 # ---- modifiers -----------------------------------------------------------------------------------------------
 
-## The headquarters staff: a vertical line from the frame's lower-left corner (a diamond's lower vertex) down.
+## The headquarters staff: a vertical line from the frame's lower-left corner (a diamond's lower vertex) down. Light
+## on a dark casing, so it reads over ground and on a panel alike.
 static func draw_headquarters(canvas: CanvasItem, _box: Rect2, frame: Rect2, ink: Color, width: float,
 		other: bool) -> void:
 	var corner := Vector2(frame.get_center().x if other else frame.position.x, frame.end.y)
-	canvas.draw_line(corner, corner + Vector2(0.0, frame.size.x * 0.5 * STAFF_LENGTH_SHARE), ink, width)
+	var foot := corner + Vector2(0.0, frame.size.x * 0.5 * STAFF_LENGTH_SHARE)
+	canvas.draw_line(corner, foot, ink, width + STAFF_CASING_GROWTH)
+	canvas.draw_line(corner, foot, HudStyle.INK, width)
 
 ## A wings arc above the icon: airborne.
 static func draw_airborne(canvas: CanvasItem, box: Rect2, _frame: Rect2, ink: Color, width: float,

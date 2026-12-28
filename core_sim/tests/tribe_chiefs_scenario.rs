@@ -104,10 +104,30 @@ fn the_tribe_forms_and_pays_each_chiefless_member_once_and_two_cultivates_make_e
         );
     }
     println!("tribe on turn {formed}; first Cultivate {first_cultivate}; chiefs {chief_on:?}");
-    // 5 from the tribe and 3 + 3 from the builds, the tribe credit paid once.
-    for row in bands(&mut app).iter().filter(|row| row.2 > 0.0) {
-        assert_eq!(row.2, paid);
-        assert_eq!(row.3, paid + 6.0, "band {} practice at the end", row.0);
+    // 5 from the tribe and 3 + 3 from the builds, the tribe credit paid once; the leader's price
+    // came out of the bank, each source keeping its share of what was left.
+    let price = app
+        .world
+        .resource::<LeadershipConfigHandle>()
+        .get()
+        .practice_threshold;
+    let earned = paid + 6.0;
+    let left = earned - price;
+    let mut query = app.world.query::<(&BandId, &BandLeadership)>();
+    let small: Vec<_> = query
+        .iter(&app.world)
+        .filter(|(_, leadership)| leadership.tribe_paid)
+        .collect();
+    assert_eq!(small.len(), 2, "each small band was paid for joining");
+    for (band, leadership) in small {
+        assert_eq!(leadership.leaders_earned, 1, "band {} earned one", band.0);
+        assert!(
+            (leadership.practice() - left).abs() < 1e-9,
+            "band {} holds {} at the end",
+            band.0,
+            leadership.practice()
+        );
+        assert!((leadership.from_tribe - paid * left / earned).abs() < 1e-9);
     }
     let at_end: Vec<(String, u32)> = published(&mut app)
         .populations

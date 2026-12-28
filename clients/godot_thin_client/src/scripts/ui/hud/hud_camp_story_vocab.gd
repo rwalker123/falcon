@@ -375,6 +375,20 @@ const TRANSPORT_SLIDER_STEP := 0.01
 const TRANSPORT_MAX_LABELLED_MARKS := 10
 const TRANSPORT_SPEED_PADDING_H := 12
 const FIELD_STAND_FORMAT := "of %d standing"
+## **THE NARROW FIELD BOX** (`BattlePanel`): below this room width the normal one cannot hold two sides abreast (issue
+## #1185). Over the widest the normal form asks for, with hundreds a side and a multi-turn caption.
+const FIELD_NARROW_BELOW_ROOM := 720.0
+const FIELD_NARROW_STAND_FORMAT := "of %d"
+const FIELD_NARROW_PADDING := 8
+const FIELD_NARROW_GAP := 8
+const FIELD_NARROW_MID_WIDTH := 92.0
+const FIELD_NARROW_FLASH_WIDTH := 40.0
+const FIELD_NARROW_COUNT_SEPARATION := 8
+## Two lines of the dead / wounded / "line broke" words, held from the first frame so a late "line broke" moves nothing.
+const FIELD_NARROW_WORDS_HEIGHT := 40.0
+const FIELD_NARROW_HEIGHT := 196.0
+## The title's share of the narrow header against the spacer beside it, so it takes all the row and trims only then.
+const FIELD_NARROW_TITLE_STRETCH := 100.0
 const FIELD_FLASH_FORMAT := "−%d"
 const FIELD_BROKE := "line broke"
 const FIELD_ROUND_CAPTION := "ROUND"

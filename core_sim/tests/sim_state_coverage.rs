@@ -42,7 +42,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Mutated across turns, and a later turn reads it. A checkpoint that omits any of these produces
 /// a world that diverges from the one it claims to restore.
-const SIM_STATE_RESOURCES: [&str; 76] = [
+const SIM_STATE_RESOURCES: [&str; 78] = [
     "ActiveCrisisLedger",
     // Belief on every place. Only ever grows and outlives the bands whose dead put it there, so
     // nothing rebuilds it — the roads' reason exactly.
@@ -52,6 +52,7 @@ const SIM_STATE_RESOURCES: [&str; 76] = [
     // The per-faction band-NAME counters, on the same rule: restore the bands without them and the
     // next band founded is minted a name a living band already answers to.
     "BandNameAllocator",
+    "TribeNameAllocator",
     "BeatLedger",
     "CapabilityFlags",
     // Append-only. A restore must TRUNCATE this to the checkpoint's length, not replace it —
@@ -66,6 +67,7 @@ const SIM_STATE_RESOURCES: [&str; 76] = [
     // Every tribe: identity, members, name and the leader fixed at formation, plus the cumulative
     // formation count the Telling diffs. Nothing rebuilds a leader once chosen.
     "TribeRegistry",
+    "LeaderRegistry",
     // Every settlement's stage: the stage-reached event's edge gate, and published by the capture
     // before a restored world has run a turn.
     "SettlementStages",
@@ -387,10 +389,12 @@ const NOT_SIM_STATE_RESOURCES: [(&str, &str); 16] = [
 /// record beside each handle. `SimulationConfig` sits here because it is config the operator edits,
 /// not state the turn evolves — note the hot-reload path in `bin/server.rs` means a replay is only
 /// reproducible against the config it originally ran with.
-const CONFIG_RESOURCES: [&str; 52] = [
+const CONFIG_RESOURCES: [&str; 54] = [
     "BandNameCatalogHandle",
     "BandNameCatalogMetadata",
     "FactionNameCatalogHandle",
+    "TribeNameCatalogHandle",
+    "TribeNameCatalogMetadata",
     "FactionNameCatalogMetadata",
     "PersonalityCatalogHandle",
     "PersonalityCatalogMetadata",
@@ -444,9 +448,11 @@ const CONFIG_RESOURCES: [&str; 52] = [
 
 /// The remaining config handles, split out only because Rust array consts need a fixed length and
 /// one 50-entry literal reads worse than two.
-const CONFIG_RESOURCES_CONT: [&str; 37] = [
+const CONFIG_RESOURCES_CONT: [&str; 39] = [
     "ArmyConfigHandle",
     "ArmyConfigMetadata",
+    "CommandConfigHandle",
+    "CommandConfigMetadata",
     "DiplomacyConfigHandle",
     "DiplomacyConfigMetadata",
     "LeaderNameCatalogHandle",

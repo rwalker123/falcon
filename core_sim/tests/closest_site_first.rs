@@ -615,6 +615,7 @@ fn band_with_a_standing_far_party() -> (bevy::prelude::App, bevy::prelude::Entit
     };
     app.world.entity_mut(band).insert(BandLeadership {
         leader: Some(BandLeader {
+            id: core_sim::LeaderId(1),
             name: "Ash".to_string(),
             kind: LeaderKind::Chief,
             since_turn: 0,

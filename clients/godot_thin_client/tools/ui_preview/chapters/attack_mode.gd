@@ -410,6 +410,7 @@ func _muster_status(oob) -> void:
 	gathering["muster_of"] = 3
 	h._hud.update_army(units)
 	oob.select_unit(SQUAD_ONE)
+	oob.select_tab(HudArmyVocab.TAB_ORDERS)
 	await h._settle()
 	var view: OrderOfBattleView = oob.view_node()
 	var box := view.find_child("Unit_%d" % SQUAD_ONE, true, false)

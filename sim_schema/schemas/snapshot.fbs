@@ -1854,6 +1854,57 @@ table PopulationCohortState {
   // Practice toward a chief from becoming a member of a tribe, paid once ever to a band with no leader
   // (own bands only). The parts (`leadershipFromBuilds` .. `leadershipFromStages`, this) sum to `leadershipPractice`.
   leadershipFromTribe:float = 0;
+  // ONE LEADER POOL (#956), appended last; own bands only, a foreign band carries the defaults.
+  // `leaderId` is the holder of this band's post (0 none); `leadersEarned` how many leaders the band
+  // has earned (0: it cannot be given one). `leadershipThreshold` is the NEXT leader's price.
+  leaderId:ulong = 0;
+  leadersEarned:uint = 0;
+  // The band's tribe (all defaults in no tribe): who leads it, whether that is a member-band leader
+  // standing in until the player chooses, the turns before the stand-in is made leader for good, and
+  // the tribe's own leadership bank against its next leader's price.
+  tribeLeaderId:ulong = 0;
+  tribeLeaderActing:bool = false;
+  tribeLeaderActingTurnsLeft:uint = 0;
+  tribeLeadershipPractice:float = 0;
+  tribeLeadershipThreshold:float = 0;
+  // THE BANKS BY KIND OF LEADER (#956), appended last; own bands only, a foreign band carries the
+  // defaults (empty). `leaderBanks` is the band's, `tribeLeaderBanks` its tribe's (published to every
+  // own member band, as `tribeLeadershipPractice` is). Each list has Civic (the same figures as
+  // `leadershipPractice` / `leadershipThreshold`, the tribe's likewise) and every other kind the place
+  // can earn or holds points or a leader of, in kind order, zero practice included.
+  leaderBanks:[LeaderBankState];
+  tribeLeaderBanks:[LeaderBankState];
+  // What the leaders over the band give its Religious, Engineer and Education work (own bands only,
+  // kinds above 0, in kind order). Civic help shows through `leaderReach` / `tribeLeaderReach`.
+  leaderHelp:[LeaderHelpState];
+}
+
+// ONE KIND'S LEADER BANK at a band or a tribe: the points banked toward the next leader of the kind
+// and that leader's price.
+table LeaderBankState {
+  specialty:string;
+  specialtyWord:string;
+  practice:float = 0;
+  threshold:float = 0;
+}
+
+// ONE KIND OF HELP the leaders over a band give its work, as a share added.
+table LeaderHelpState {
+  specialty:string;
+  specialtyWord:string;
+  help:float = 0;
+  fromBandLeader:float = 0;
+  fromTribeLeader:float = 0;
+}
+
+// ONE KIND OF A LEADER'S EXPERIENCE (kinds with points above 0 only).
+table LeaderExperienceState {
+  specialty:string;
+  specialtyWord:string;
+  points:float = 0;
+  // The work help this leader gives of the kind, away from home and at home (0 for military).
+  help:float = 0;
+  helpAtHome:float = 0;
 }
 
 // ONE GOOD AT ONE BAND, FORECAST (logistics L1) - a row of `PopulationCohortState.storeRows`.
@@ -1865,7 +1916,10 @@ table StoreRowState {
   // "food" (food and fodder), "material" or "kit".
   group:string;
   stock:float = 0;
+  // Units used a turn, every source of `used` summed: food eaten, hay fed, a material's standing draw
+  // and what the band's bench takes in, a kit's wear in units.
   usePerTurn:float = 0;
+  // Units made less used a turn, the bench included: the sum of `made` less `usePerTurn`.
   net:float = 0;
   forecast:float = 0;
   // Turns until the stock hits 0 while falling; -1 = not falling.
@@ -1889,8 +1943,10 @@ table StoreRowState {
   giveRoutine:uint = 0;
   // People who go without while the good is short (the priority input).
   peopleWithout:float = 0;
-  // MATERIAL units the band's lined-up bench orders and declared builds will still draw, beyond the
-  // per-turn use (what the pass asks for as a one-off need). 0 for every other good.
+  // MATERIAL units the band's lined-up bench orders and declared builds will still draw, as a whole
+  // one-off need (what the pass asks for, beside the standing draw). The bench's per-turn intake in
+  // `usePerTurn` is the same need at the pace the crew works it, so the two are never added together.
+  // 0 for every other good.
   committed:float = 0;
   // Units a neighbour's bench is making for this band (the requests the latest pass routed), and the
   // maker's durable band id (`BandId`, never entity bits). 0 / 0 when nobody is making it.
@@ -1905,6 +1961,17 @@ table StoreRowState {
   // Units short if the band's own bench made nothing: for a kit the shortfall before its coming units,
   // for every other good equal to `short`. Never below `short`.
   shortBeforeBench:uint = 0;
+  // What makes and what uses the good each turn, by source; only the sources that move something.
+  // `made` sources: "work", "bench". `used` sources: "people" (food), "herds" (fodder), "bench",
+  // "upkeep", "roads", "builds" (material), "work", "fighting" (kit).
+  made:[GoodFlowState];
+  used:[GoodFlowState];
+}
+
+// ONE SOURCE'S PART of a good's per-turn made or used figure (`StoreRowState.made` / `used`).
+table GoodFlowState {
+  source:string;
+  amount:float = 0;
 }
 
 // ONE OPEN ASK of a leader band - a row of `PopulationCohortState.openAsks`.
@@ -1917,6 +1984,58 @@ table OpenAskState {
   runout:float = -1;
   // The turn a "Not now" hides it until; -1 = not snoozed.
   snoozedUntil:long = -1;
+}
+
+// ONE LEADER of the viewer's own people (#956).
+// One configured leader statistic.
+table LeaderStatisticDef {
+  id:string;
+  name:string;
+  description:string;
+}
+// A leader's standing in one statistic, 0 to 1 of a full bar.
+table LeaderStatisticState {
+  id:string;
+  fill:float = 0;
+}
+// What a leader gives away from home as the leader of a unit.
+table LeaderArmyState {
+  help:float = 0;
+  attacking:float = 0;
+  defending:float = 0;
+  hold:float = 0;
+  rangeHexes:uint = 0;
+  units:uint = 0;
+}
+table LeaderState {
+  id:ulong = 0;
+  name:string;
+  specialty:string;
+  specialtyWord:string;
+  // Total experience across specialties.
+  experience:float = 0;
+  // Where the leader was earned: 1 band, 2 tribe, 3 city, 4 unit.
+  homeKind:ubyte = 0;
+  homeId:ulong = 0;
+  homeName:string;
+  // The post held: 0 the pool, 1 a band, 2 a tribe, 3 a unit. `sinceTurn` is when it was taken (0 in the pool).
+  postKind:ubyte = 0;
+  postId:ulong = 0;
+  postName:string;
+  earnedTurn:ulong = 0;
+  sinceTurn:ulong = 0;
+  // The experience by kind, in kind order.
+  experienceByKind:[LeaderExperienceState];
+  // The stage of life they are in: "young_adult", "middle_aged" or "old".
+  stage:string;
+  // One row per configured statistic for a Military Leader and anyone with deeds, else empty.
+  statistics:[LeaderStatisticState];
+  army:LeaderArmyState;
+}
+table LeaderSection {
+  leaders:[LeaderState];
+  // The configured statistics, by id; sent whole.
+  statistics:[LeaderStatisticDef];
 }
 
 
@@ -5673,6 +5792,9 @@ table BenchOrder {
   // THE ASKING BANDS this order's units still owed are made for: own demand first, then the tribe's,
   // then askers in request order. Empty for an order nobody asked for.
   forBands:[BenchOrderFor];
+  // `blockedReason` ONE REASON AN ENTRY, in the order it joins them, for a surface with a line for each. Empty when nothing
+  // blocks. Appended after forBands.
+  blockedReasons:[string];
 }
 
 // ONE ASKING BAND'S UNITS ON A BENCH ORDER - a row of `BenchOrder.forBands`. `bandId` is the durable id.
@@ -5913,6 +6035,14 @@ table EquipmentBatchState {
 // --- THE PER-WORLD CATALOGUES -----------------------------------------------------------------
 // All three are Whole<> baselines like the kit roster: per-world constants, re-sent only on a world
 // rebuild, so they cost one frame each and diff out for the rest of the game.
+
+// The turns of run-out at which a client marks a stock: `dangerTurns` or fewer is danger,
+// `warnTurns` or fewer a warning, and `ringTurns` is the span a countdown ring is drawn over.
+table StockWarningState {
+  dangerTurns:float = 0;
+  warnTurns:float = 0;
+  ringTurns:float = 0;
+}
 
 // One rung of the shared rating vocabulary, ascending. The first opens at 0.0 and the seams strictly
 // ascend, so every reading in 0..1 selects exactly one. Published ONCE for the whole world rather
@@ -6263,6 +6393,10 @@ table SubsistenceSection {
   ladderRungs:[LadderRungState];
   // The branches those rungs sit on, in the same order - see `LadderBranchState`.
   ladderBranches:[LadderBranchState];
+  // --- WHEN A STOCK READS AS RUNNING OUT, once per world (appended last) --------------------------
+  // The `logistics_config.json` `stock_warning` levers. Shown only: no sim rule reads them. Diffed
+  // like `characteristicBands` and re-sent only when it changes.
+  stockWarning:StockWarningState;
 }
 
 // ONE discovery the VIEWER'S people is learning BY CONTACT this turn — the knowledge rider on a
@@ -7574,6 +7708,36 @@ table UnitState {
   musterOf:uint = 0;
   // Appended: the tick the unit's current (or latest) trip away began (0 = never left); kept once home.
   leftHomeTurn:ulong = 0;
+  // Appended: the unit's leader, what leaders add, and its headquarters (#956).
+  leaderId:ulong;
+  leaderPoints:float;
+  leaderPrice:float;
+  helpPercent:float;
+  helpers:[UnitHelperState];
+  shaken:bool;
+  hasHeadquarters:bool;
+  hqPeople:uint;
+  hqWant:uint;
+  hqX:uint;
+  hqY:uint;
+  hqGoalKind:string;
+  hqGoalBand:ulong;
+  hqGoalUnit:ulong;
+  hqGoalX:uint;
+  hqGoalY:uint;
+  hqTurnsLeft:uint;
+  commandRange:uint;
+  commandMedium:string;
+  hqExposed:bool;
+  hqEnemyDistance:uint;
+  // Appended: its leader died in the post and nobody has taken it since.
+  lostLeader:bool;
+  // Appended: an enemy in sight is near its headquarters, `hqEnemyDistance` hexes away, guarded or not.
+  hqEnemyNear:bool;
+  // Appended: the units directly under its headquarters that have soldiers, and how many its leader
+  // handles (0 for a unit with no headquarters).
+  hqUnits:uint;
+  hqUnitsLimit:uint;
   // Appended (docs/plan_warn_off.md, #844): the source a unit marches on or holds (kind 0 = none), the people
   // whose crew is scattered there (valid when `hasTargetSourceFaction`: faction 0 is real), whether `unit_source
   // raze` / `take` would be accepted now (the unit holds a source with something of the scattered people's to
@@ -7584,6 +7748,16 @@ table UnitState {
   canRaze:bool = false;
   canTake:bool = false;
   takeBand:ulong = 0;
+}
+
+// One leader over a unit and how much of their help gets to its hex. A soldier unit lists its own leader
+// too, with the percent each adds. A headquarters lists the leaders above it, `percent` 0 (it never fights).
+table UnitHelperState {
+  unit:ulong = 0;
+  leaderId:ulong = 0;
+  percent:float = 0;
+  // "in", "fading" or "out".
+  reach:string;
 }
 
 // ONE WALK BETWEEN TWO MEMBER BANDS OF A TRIBE: the turns a Squad takes to stand at `toBand` after
@@ -8091,7 +8265,9 @@ table WorldSnapshot {
   battles:BattlesSection;
   // The viewer's own army's order of battle, appended after battles: viewer-scoped.
   army:ArmySection;
-  // Warn-off state, appended after army: viewer-scoped (pairs the viewer's people is party to, and the
+  // The viewer's people's leaders, appended after army: viewer-scoped.
+  leaders:LeaderSection;
+  // Warn-off state, appended after leaders: viewer-scoped (pairs the viewer's people is party to, and the
   // sources it has in sight that another people works).
   warnOff:WarnOffSection;
 }
@@ -8125,6 +8301,8 @@ table WorldDelta {
   battles:BattlesSection;
   // Mirrors `WorldSnapshot.army`; the whole list is re-sent when it changes.
   army:ArmySection;
+  // Mirrors `WorldSnapshot.leaders`; the whole list is re-sent when it changes.
+  leaders:LeaderSection;
   // Mirrors `WorldSnapshot.warnOff`; every list is re-sent when any moves.
   warnOff:WarnOffSection;
 }

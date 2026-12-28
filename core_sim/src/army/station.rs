@@ -48,6 +48,9 @@ pub struct StationPlan {
     pub grid_width: u32,
     pub wrap: bool,
     pub tiles_per_turn: u32,
+    /// Headquarters people by unit level (`command_config.json`), what a sync gives each new
+    /// headquarters its want from.
+    pub headquarters_people: Vec<u32>,
 }
 
 impl StationPlan {
@@ -114,6 +117,9 @@ impl StationPlan {
             tiles_per_turn: world
                 .get_resource::<crate::labor_config::LaborConfigHandle>()
                 .map_or(1, |handle| handle.get().band_move_tiles_per_turn),
+            headquarters_people: crate::leader_help::config_of_world(world)
+                .headquarters_people
+                .clone(),
         }
     }
 }
@@ -217,6 +223,7 @@ mod tests {
             grid_width: GRID_WIDTH,
             wrap: false,
             tiles_per_turn: PACE,
+            headquarters_people: Vec::new(),
         }
     }
 

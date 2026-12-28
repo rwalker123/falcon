@@ -14,7 +14,7 @@ class_name HudSprites
 ## the map's, so the art takes the `crops/` sub-style (no outline, front-on, pale fill on near-black)
 ## and `assets/icons/icon_prompts.txt` documents it per DIRECTORY: everything in `hud/` takes it.
 ##
-## **THE TABLE CARRIES ALL THE MARKS `assets/icons/hud/` SHIPS** (plus `orders_tab`, the shared flag symbol under its full path) — the `cairn` of issue #581,
+## **THE TABLE CARRIES ALL THE MARKS `assets/icons/hud/` CALL SITES NAME** (plus `orders_tab` and `city_stage`, art from other families under its full path) — the `cairn` of issue #581,
 ## the twelve wired by issue #249: `forage` / `hunt` / `scout` / `warrior` (activities and kit
 ## faces), `deny` / `trade` (band verbs, which are also the party MISSION marks the Parties rows and the selection card's party rows draw, with `station` the stationed party's and `envoy` the envoy's),  `workers` (turn-orb rows, and the tile card's door rows at 16px, `DetailFormat.door_mark`) / `starving` (turn-orb rows), `children` /
 ## `working_age` / `elders` (the PEOPLE key) and `kit_fallback`; and `move` / `split`, which close
@@ -45,6 +45,7 @@ const SPRITE_PATHS := {
 	"crafter": SPRITE_DIR + "crafter.png",
 	"storage_pit": SPRITE_DIR + "storage_pit.png",
 	"monument": SPRITE_DIR + "monument.png",
+	"writing": SPRITE_DIR + "writing.png",
 	"forage": SPRITE_DIR + "forage.png",
 	"hunt": SPRITE_DIR + "hunt.png",
 	"trap": SPRITE_DIR + "trap.png",
@@ -89,8 +90,14 @@ const SPRITE_PATHS := {
 	"defend": SPRITE_DIR + "defend.png",
 	"let_go": SPRITE_DIR + "let_go.png",
 	"equipment": SPRITE_DIR + "equipment.png",
+	"granary": SPRITE_DIR + "granary.png",
+	"garrison": SPRITE_DIR + "garrison.png",
+	"map": SPRITE_DIR + "map.png",
+	"order_of_battle": SPRITE_DIR + "order_of_battle.png",
 	# Not in `hud/`: the Orders tab wears the shared flag symbol, so this entry carries its full path.
 	"orders_tab": "res://assets/icons/symbols/flag.png",
+	# The city page's tab: the city settlement stage's art.
+	"city_stage": StageSprites.SPRITE_DIR + "city.png",
 }
 
 ## Bundled sprite for a HUD mark, or `null` when the key is unknown — the caller then falls back to

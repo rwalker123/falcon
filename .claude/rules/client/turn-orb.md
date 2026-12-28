@@ -180,6 +180,14 @@ paths:
     leaves the row non-locating (`x < 0`). It has no `Open ▸` (not on `ATTENTION_KINDS_WITH_A_PANEL`), wears the `gathering` campfire sprite (the `workers` figure digging says "work"; `⇄` is the text fallback in `KIND_ICON`), and is
     capped at `ATTENTION_HANDOFF_MAX_ROWS`. The feed line rides the Notable rung (`hud_event_vocab.gd`).
 
+  - **The leader rows** (`leader_needed`, warn, from the snapshot: `Reedwater City needs a leader`,
+    `Tamsin takes over in 5 turns`, `Choose…`; `leader_risen`, info, in the event half) and a row's
+    own action word (`ATTENTION_ACTION_TEXT`): `leaders.md`.
+    The army's (`leader_unit_lost`, `leader_unit_none`, `leader_hq_exposed`, warn, never blocking) come
+    from the army rows: `Choose…` while somebody can take the post, else `Show`; `Move…` on an exposed
+    headquarters. A risen Military Leader's row reads `Assign…`. Every leader kind is listed in
+    `HudLeaderVocab.ORB_KINDS`, which is what routes its press.
+
   - **THE EVENT-DERIVED ROWS (`crew_handoff`, `gathering_held`, `leader_emerged`) ARE THEIR OWN HALF OF THE REGISTRY.**
     `AttentionController.event_attention()` returns the hand-off rows, the gathering rows, then the leader-emerged rows (read from `_band_labor.player_bands()` at push time);
     `HudLayer.ingest_command_events` pushes them with `TurnOrbController.set_event_attention` the moment
@@ -707,7 +715,7 @@ about what a supply is.
 - An order covers its units while it can go on, including while it waits for hands (`blocked_severity`
   neutral). An order that cannot (`danger`: short of a material or tool) covers nothing, the alert stays,
   and the detail appends that order's own `blocked_reason` in place of `make_reason`. The severity is
-  read through `ProductionStates.state_of_order`; no sentence is matched. A part-stocked order
+  read through `ProductionStates.block_of_order`; no sentence is matched. A part-stocked order
   (`short_to_finish`) is a forecast with no severity, so it covers its units.
 - The wire's `short` is already net of what the bench finishes in the horizon, so subtracting the order
   from it counts those units twice; `StoreRowState.shortBeforeBench` (`short_before_bench`, never below

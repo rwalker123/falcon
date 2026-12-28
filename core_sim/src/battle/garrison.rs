@@ -17,9 +17,9 @@ use crate::components::BandId;
 /// Every band's Warrior row and the part of it able to fight (wounded warriors are out).
 #[derive(Debug, Default, Clone)]
 pub struct Homes {
-    /// The staffed Warrior row per band: what the levy dealt.
+    /// The whole staffed Warrior row per band, its headquarters people included.
     pub row: BTreeMap<BandId, u32>,
-    /// The whole fighting soldiers of that row.
+    /// The whole fighting soldiers of that row, headquarters people left out.
     pub fighting: BTreeMap<BandId, u32>,
 }
 

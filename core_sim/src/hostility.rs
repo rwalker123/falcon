@@ -17,21 +17,20 @@ use crate::battle::{Attacker, BattleSite, Battles};
 use crate::components::{BandId, PopulationCohort, ResidentBand};
 use crate::diplomacy_config::DiplomacyConfigHandle;
 use crate::goodwill::{Goodwill, GoodwillSource, KnownGoodwill};
-use crate::leadership::{BandLeadership, LeaderKind};
+use crate::leaders::{LeaderId, LeaderRegistry};
+use crate::leadership::BandLeadership;
 use crate::orders::FactionId;
 use crate::resources::{CommandEventEntry, CommandEventKind, CommandEventLog, SimulationTick};
 use crate::treaties::{end_treaty, BreachCost, Treaties};
-use crate::tribe::{TribeLeaderKind, TribeRegistry};
+use crate::tribe::TribeRegistry;
 use crate::warn_off::{LeavePromises, RefusedDemands, SourceRef, StayContracts, StayState};
 use crate::word::PeoplesWord;
 
 /// The person who commands the attack: whoever leads the attacking unit.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WarLeader {
+    pub id: LeaderId,
     pub name: String,
-    pub kind: LeaderKind,
-    pub band: BandId,
-    pub since_turn: u64,
 }
 
 /// One hostility, kept under the unordered pair of peoples.
@@ -49,7 +48,7 @@ pub struct Hostility {
 pub enum HostilityCause {
     /// An army attacked a camp: costs the victim's goodwill toward the attacker, once.
     CampAttack,
-    /// Two armies met in the open: no goodwill cost.
+    /// Two armies met in the open, or a headquarters was overrun: no goodwill cost.
     Field,
     /// An army scattered a people's workers off a source: costs goodwill like a camp attack.
     Scatter,
@@ -125,10 +124,12 @@ impl Hostilities {
 }
 
 /// **Has the leader who started this hostility gone?** A hostility with no war leader never had one to
-/// outlive, so it is gone. No leader dies yet, so a hostility that has a war leader never reads as
-/// gone; ageing and succession (#956) supply the answer for that case and replace this body.
-pub fn war_leader_is_gone(hostility: &Hostility) -> bool {
-    hostility.war_leader.is_none()
+/// outlive, so it is gone. Gone is dead: a leader sent to the pool, or to another post, still began it.
+pub fn war_leader_is_gone(hostility: &Hostility, leaders: &LeaderRegistry) -> bool {
+    hostility
+        .war_leader
+        .as_ref()
+        .is_none_or(|leader| leaders.get(leader.id).is_none())
 }
 
 /// The refusal text for a dealing proposed between two hostile peoples.
@@ -323,22 +324,15 @@ pub(crate) fn leader_of_unit(
         let (_, leadership) = bands.iter(world).find(|(band, _)| **band == home)?;
         let leader = leadership.leader.as_ref()?;
         return Some(WarLeader {
+            id: leader.id,
             name: leader.name.clone(),
-            kind: leader.kind,
-            band: home,
-            since_turn: leader.since_turn,
         });
     }
     let tribes = world.get_resource::<TribeRegistry>()?;
     let leader = &tribes.tribe_of(home)?.leader;
     Some(WarLeader {
+        id: leader.id,
         name: leader.name.clone(),
-        kind: match leader.kind {
-            TribeLeaderKind::ParamountChief => LeaderKind::Chief,
-            TribeLeaderKind::CouncilOfChiefs => LeaderKind::ElderCouncil,
-        },
-        band: leader.band,
-        since_turn: leader.since_turn,
     })
 }
 
@@ -389,9 +383,10 @@ pub fn field_attacker(
                 | MarchTarget::Recon { faction: other, .. } => {
                     u8::from(other != faction && factions.contains(&other))
                 }
-                // A side marching on (or holding) the other people's source is the attacker, as with a
-                // camp.
-                MarchTarget::Source { faction: other, .. } => {
+                // A side marching on (or holding) the other people's source, or marching on its
+                // headquarters, is the attacker, as with a camp.
+                MarchTarget::Source { faction: other, .. }
+                | MarchTarget::Headquarters { faction: other, .. } => {
                     if other != faction && factions.contains(&other) {
                         2
                     } else {
@@ -615,11 +610,12 @@ pub fn advance_warn_off(world: &mut World) {
         }
     }
     // Cooling.
+    let leaders = world.resource::<LeaderRegistry>();
     let cooled: Vec<(FactionId, FactionId)> = world
         .resource::<Hostilities>()
         .iter()
         .filter(|(_, hostility)| {
-            war_leader_is_gone(hostility)
+            war_leader_is_gone(hostility, leaders)
                 && tick.saturating_sub(hostility.last_attack_turn) >= cool_turns
         })
         .map(|(key, _)| key)

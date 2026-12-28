@@ -3,8 +3,8 @@
 use crate::codec::{decode_strings, map_rows, map_rows_if_present, text, FbBuilder};
 use crate::state::army::{
     ArmyLearningState, AttackWalkState, MusterPointState, MusterWalkState, OccupationState,
-    SightedArmyState, SightedLeaderState, SightedWeaponState, StationWalkState, UnitItemState,
-    UnitState,
+    SightedArmyState, SightedLeaderState, SightedWeaponState, StationWalkState, UnitHelperState,
+    UnitItemState, UnitState,
 };
 use crate::world::{WorldDelta, WorldSnapshot};
 use flatbuffers::WIPOffset;
@@ -43,6 +43,25 @@ fn create_units<'a>(
             let status = builder.shared_string(&unit.status);
             let target_name = builder.shared_string(&unit.target_name);
             let readiness_word = builder.shared_string(&unit.readiness_word);
+            let helper_rows: Vec<_> = unit
+                .helpers
+                .iter()
+                .map(|helper| {
+                    let reach = builder.shared_string(&helper.reach);
+                    fb::UnitHelperState::create(
+                        builder,
+                        &fb::UnitHelperStateArgs {
+                            unit: helper.unit,
+                            leaderId: helper.leader_id,
+                            percent: helper.percent,
+                            reach: Some(reach),
+                        },
+                    )
+                })
+                .collect();
+            let helpers = builder.create_vector(&helper_rows);
+            let hq_goal_kind = builder.shared_string(&unit.hq_goal_kind);
+            let command_medium = builder.shared_string(&unit.command_medium);
             let target_source = crate::codec::warn_off::create_source(builder, &unit.target_source);
             fb::UnitState::create(
                 builder,
@@ -99,6 +118,31 @@ fn create_units<'a>(
                     musterIn: unit.muster_in,
                     musterOf: unit.muster_of,
                     leftHomeTurn: unit.left_home_turn,
+                    leaderId: unit.leader_id,
+                    leaderPoints: unit.leader_points,
+                    leaderPrice: unit.leader_price,
+                    helpPercent: unit.help_percent,
+                    helpers: Some(helpers),
+                    shaken: unit.shaken,
+                    hasHeadquarters: unit.has_headquarters,
+                    hqPeople: unit.hq_people,
+                    hqWant: unit.hq_want,
+                    hqX: unit.hq_x,
+                    hqY: unit.hq_y,
+                    hqGoalKind: Some(hq_goal_kind),
+                    hqGoalBand: unit.hq_goal_band,
+                    hqGoalUnit: unit.hq_goal_unit,
+                    hqGoalX: unit.hq_goal_x,
+                    hqGoalY: unit.hq_goal_y,
+                    hqTurnsLeft: unit.hq_turns_left,
+                    commandRange: unit.command_range,
+                    commandMedium: Some(command_medium),
+                    hqExposed: unit.hq_exposed,
+                    hqEnemyDistance: unit.hq_enemy_distance,
+                    lostLeader: unit.lost_leader,
+                    hqEnemyNear: unit.hq_enemy_near,
+                    hqUnits: unit.hq_units,
+                    hqUnitsLimit: unit.hq_units_limit,
                     targetSource: Some(target_source),
                     targetSourceFaction: unit.target_source_faction,
                     hasTargetSourceFaction: unit.has_target_source_faction,
@@ -284,6 +328,36 @@ fn decode_unit(unit: fb::UnitState<'_>) -> UnitState {
         muster_in: unit.musterIn(),
         muster_of: unit.musterOf(),
         left_home_turn: unit.leftHomeTurn(),
+        leader_id: unit.leaderId(),
+        leader_points: unit.leaderPoints(),
+        leader_price: unit.leaderPrice(),
+        help_percent: unit.helpPercent(),
+        helpers: map_rows(unit.helpers(), |row| UnitHelperState {
+            unit: row.unit(),
+            leader_id: row.leaderId(),
+            percent: row.percent(),
+            reach: text(row.reach()),
+        }),
+        shaken: unit.shaken(),
+        has_headquarters: unit.hasHeadquarters(),
+        hq_people: unit.hqPeople(),
+        hq_want: unit.hqWant(),
+        hq_x: unit.hqX(),
+        hq_y: unit.hqY(),
+        hq_goal_kind: text(unit.hqGoalKind()),
+        hq_goal_band: unit.hqGoalBand(),
+        hq_goal_unit: unit.hqGoalUnit(),
+        hq_goal_x: unit.hqGoalX(),
+        hq_goal_y: unit.hqGoalY(),
+        hq_turns_left: unit.hqTurnsLeft(),
+        command_range: unit.commandRange(),
+        command_medium: text(unit.commandMedium()),
+        hq_exposed: unit.hqExposed(),
+        hq_enemy_distance: unit.hqEnemyDistance(),
+        lost_leader: unit.lostLeader(),
+        hq_enemy_near: unit.hqEnemyNear(),
+        hq_units: unit.hqUnits(),
+        hq_units_limit: unit.hqUnitsLimit(),
         target_source: crate::codec::warn_off::decode_source(unit.targetSource()),
         target_source_faction: unit.targetSourceFaction(),
         has_target_source_faction: unit.hasTargetSourceFaction(),

@@ -672,6 +672,9 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
             // The shortage with the band's own bench left out (`short` is net of what that bench
             // finishes in the horizon); never below `short`.
             let _ = entry.insert("short_before_bench", i64::from(row.shortBeforeBench()));
+            // What makes and what uses the good each turn, by source (`[{source, amount}]`).
+            let _ = entry.insert("made", &good_flows_to_array(row.made()));
+            let _ = entry.insert("used", &good_flows_to_array(row.used()));
             store_rows.push(&entry.to_variant());
         }
     }
@@ -1795,6 +1798,12 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
             // (`danger` | `neutral`); both `""` for an order with a crew.
             let _ = row.insert("blocked_reason", order.blockedReason().unwrap_or(""));
             let _ = row.insert("blocked_severity", order.blockedSeverity().unwrap_or(""));
+            // The same refusal one reason an entry, in order; empty when nothing blocks.
+            let blocked_reasons = order
+                .blockedReasons()
+                .map(crate::dict::strings_to_variant_array)
+                .unwrap_or_default();
+            let _ = row.insert("blocked_reasons", &blocked_reasons);
             // WHAT THE STOCK ON HAND CANNOT COVER OF THE WHOLE RUN — a forecast, not a block.
             let _ = row.insert(
                 "short_to_finish",
@@ -2334,6 +2343,31 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
         "leadership_threshold",
         f64::from(cohort.leadershipThreshold()),
     );
+    // The banks by kind of leader (#956): the band's and its tribe's, each `[{specialty,
+    // specialty_word, practice, threshold}]`, Civic included. Own bands only.
+    let mut leader_banks = VarArray::new();
+    for row in cohort.leaderBanks().into_iter().flatten() {
+        leader_banks.push(&leader_bank_to_dict(row).to_variant());
+    }
+    let _ = dict.insert("leader_banks", &leader_banks);
+    let mut tribe_leader_banks = VarArray::new();
+    for row in cohort.tribeLeaderBanks().into_iter().flatten() {
+        tribe_leader_banks.push(&leader_bank_to_dict(row).to_variant());
+    }
+    let _ = dict.insert("tribe_leader_banks", &tribe_leader_banks);
+    // What the leaders over the band give its Religious, Engineer and Education work, kinds above 0:
+    // `[{specialty, specialty_word, help, from_band_leader, from_tribe_leader}]`.
+    let mut leader_help = VarArray::new();
+    for row in cohort.leaderHelp().into_iter().flatten() {
+        let mut entry = VarDictionary::new();
+        let _ = entry.insert("specialty", row.specialty().unwrap_or_default());
+        let _ = entry.insert("specialty_word", row.specialtyWord().unwrap_or_default());
+        let _ = entry.insert("help", f64::from(row.help()));
+        let _ = entry.insert("from_band_leader", f64::from(row.fromBandLeader()));
+        let _ = entry.insert("from_tribe_leader", f64::from(row.fromTribeLeader()));
+        leader_help.push(&entry.to_variant());
+    }
+    let _ = dict.insert("leader_help", &leader_help);
     // `leadership_practice` split by source, for the split bar; they sum to it.
     let _ = dict.insert(
         "leadership_from_builds",
@@ -2582,6 +2616,24 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
     let _ = dict.insert(
         "leader_orders_carried_out",
         f64::from(cohort.leaderOrdersCarriedOut()),
+    );
+    // The posts (#956): who holds the band's, how many leaders it has earned (0: it cannot be given
+    // one), who leads its tribe, and the tribe's own leadership bank.
+    let _ = dict.insert("leader_id", cohort.leaderId() as i64);
+    let _ = dict.insert("leaders_earned", i64::from(cohort.leadersEarned()));
+    let _ = dict.insert("tribe_leader_id", cohort.tribeLeaderId() as i64);
+    let _ = dict.insert("tribe_leader_acting", cohort.tribeLeaderActing());
+    let _ = dict.insert(
+        "tribe_leader_acting_turns_left",
+        i64::from(cohort.tribeLeaderActingTurnsLeft()),
+    );
+    let _ = dict.insert(
+        "tribe_leadership_practice",
+        f64::from(cohort.tribeLeadershipPractice()),
+    );
+    let _ = dict.insert(
+        "tribe_leadership_threshold",
+        f64::from(cohort.tribeLeadershipThreshold()),
     );
     // The storage pit is its band's second larder (#709): the ledger's two store terms and the
     // food in the stores the band owns within reach.
@@ -2848,6 +2900,30 @@ pub(crate) fn generations_to_array(
         let dict = generation_to_dict(state);
         let variant = dict.to_variant();
         array.push(&variant);
+    }
+    array
+}
+
+/// One kind's leader bank.
+fn leader_bank_to_dict(row: fb::LeaderBankState<'_>) -> VarDictionary {
+    let mut entry = VarDictionary::new();
+    let _ = entry.insert("specialty", row.specialty().unwrap_or_default());
+    let _ = entry.insert("specialty_word", row.specialtyWord().unwrap_or_default());
+    let _ = entry.insert("practice", f64::from(row.practice()));
+    let _ = entry.insert("threshold", f64::from(row.threshold()));
+    entry
+}
+
+/// One stores row's `made` / `used` flows.
+fn good_flows_to_array(
+    flows: Option<Vector<'_, ForwardsUOffset<fb::GoodFlowState<'_>>>>,
+) -> VarArray {
+    let mut array = VarArray::new();
+    for flow in flows.into_iter().flatten() {
+        let mut entry = VarDictionary::new();
+        let _ = entry.insert("source", flow.source().unwrap_or(""));
+        let _ = entry.insert("amount", f64::from(flow.amount()));
+        array.push(&entry.to_variant());
     }
     array
 }

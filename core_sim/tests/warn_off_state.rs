@@ -8,15 +8,17 @@ use bevy::prelude::{Entity, With};
 use core_sim::army::march::apply_war_party;
 use core_sim::army::sync_order_of_battle_world;
 use core_sim::battle::{BattleSite, Battles};
+use core_sim::leaders::{LeaderClock, LeaderMaking, NewLeader};
 use core_sim::sim_state::{capture_sim_state, restore_sim_state};
 use core_sim::{
     build_test_app, open_hostility, propose_trade, propose_treaty, run_turn, scalar_from_f32,
     split_band_from_parent, war_leader_is_gone, works_source, BandId, CommandEventKind,
     CommandEventLog, DiplomacyConfigHandle, FactionId, Goodwill, Hostilities, Hostility,
-    HostilityCause, LaborAllocation, LaborAssignment, LaborConfigHandle, LaborTarget,
-    LeavePromises, PendingDealings, PopulationCohort, RefusedDemands, ResidentBand, Scalar,
-    SettleConfig, SimulationTick, SourcePriority, SourceRef, StayContract, StayContracts,
-    StayState, Treaties, TreatyTerms, WarLeader, DEFAULT_ESCAPEMENT_FLOOR,
+    HostilityCause, LaborAllocation, LaborAssignment, LaborConfigHandle, LaborTarget, LeaderHome,
+    LeaderNameCatalogHandle, LeaderRegistry, LeaderSpecialty, LeavePromises, PendingDealings,
+    PopulationCohort, RefusedDemands, ResidentBand, Scalar, SettleConfig, SimulationConfig,
+    SimulationTick, SourcePriority, SourceRef, StayContract, StayContracts, StayState, Treaties,
+    TreatyTerms, WarLeader, DEFAULT_ESCAPEMENT_FLOOR,
 };
 use sim_runtime::{TradeCargoItem, TreatyTermsRequest, FOOD_CARGO_KEY};
 
@@ -32,6 +34,7 @@ const FIELD_FOOD: u32 = 40;
 const BATTLE_TURNS: u32 = 12;
 const SOURCE_TILE: UVec2 = UVec2::new(3, 3);
 const CREW: u32 = 3;
+const LEADER_EXPERIENCE: f64 = 10.0;
 
 struct Rig {
     app: App,
@@ -420,17 +423,40 @@ fn food_line() -> TradeCargoItem {
     }
 }
 
-fn leader() -> WarLeader {
-    WarLeader {
-        name: "Ora".to_string(),
-        kind: core_sim::LeaderKind::Chief,
-        band: BandId(1),
-        since_turn: 0,
-    }
+/// A living leader of `faction`, minted into the registry.
+fn living_leader(app: &mut App, faction: FactionId) -> WarLeader {
+    let names = app.world.resource::<LeaderNameCatalogHandle>().get();
+    let map_seed = app.world.resource::<SimulationConfig>().map_seed;
+    let clock = LeaderClock::of_world(&app.world).expect("configs");
+    let mut registry = app.world.resource_mut::<LeaderRegistry>();
+    let id = registry.mint(
+        LeaderMaking {
+            catalog: &names,
+            map_seed,
+            clock,
+        },
+        NewLeader {
+            faction,
+            specialty: LeaderSpecialty::Military,
+            home: LeaderHome::Band(BandId(0)),
+            experience: LEADER_EXPERIENCE,
+            turn: 0,
+        },
+    );
+    let name = registry.get(id).expect("minted").name.clone();
+    WarLeader { id, name }
+}
+
+fn leader_is_gone(app: &App) -> bool {
+    let found = app.world.resource::<Hostilities>().get(PLAYER, RIVAL);
+    war_leader_is_gone(
+        found.expect("hostile"),
+        app.world.resource::<LeaderRegistry>(),
+    )
 }
 
 #[test]
-fn a_hostility_with_no_war_leader_cools_after_the_quiet_and_one_with_a_leader_does_not() {
+fn a_hostility_cools_after_the_quiet_only_once_its_war_leader_is_dead() {
     let mut rig = rig();
     let cool = rig
         .app
@@ -440,14 +466,7 @@ fn a_hostility_with_no_war_leader_cools_after_the_quiet_and_one_with_a_leader_do
         .hostility
         .cool_turns;
     open(&mut rig.app, None, HostilityCause::Field);
-    let found = rig
-        .app
-        .world
-        .resource::<Hostilities>()
-        .get(PLAYER, RIVAL)
-        .cloned()
-        .unwrap();
-    assert!(war_leader_is_gone(&found));
+    assert!(leader_is_gone(&rig.app));
     for _ in 0..(cool + 2) {
         run_turn(&mut rig.app);
     }
@@ -455,15 +474,10 @@ fn a_hostility_with_no_war_leader_cools_after_the_quiet_and_one_with_a_leader_do
     assert_eq!(lines(&rig.app, PLAYER, "status=cooled"), 1);
     assert_eq!(lines(&rig.app, RIVAL, "status=cooled"), 1);
 
-    open(&mut rig.app, Some(leader()), HostilityCause::Field);
-    let found = rig
-        .app
-        .world
-        .resource::<Hostilities>()
-        .get(PLAYER, RIVAL)
-        .cloned()
-        .unwrap();
-    assert!(!war_leader_is_gone(&found));
+    let leader = living_leader(&mut rig.app, PLAYER);
+    let id = leader.id;
+    open(&mut rig.app, Some(leader), HostilityCause::Field);
+    assert!(!leader_is_gone(&rig.app));
     for _ in 0..(cool + 2) {
         run_turn(&mut rig.app);
     }
@@ -471,6 +485,17 @@ fn a_hostility_with_no_war_leader_cools_after_the_quiet_and_one_with_a_leader_do
         hostile(&rig.app),
         "a war leader still stands, so it does not cool"
     );
+
+    rig.app
+        .world
+        .resource_mut::<LeaderRegistry>()
+        .die(id)
+        .expect("alive until now");
+    assert!(leader_is_gone(&rig.app));
+    for _ in 0..(cool + 2) {
+        run_turn(&mut rig.app);
+    }
+    assert!(!hostile(&rig.app), "the one who started it is dead");
 }
 
 #[test]
@@ -622,7 +647,8 @@ fn a_camp_attack_over_many_turns_opens_hostility_and_charges_goodwill_once() {
 #[test]
 fn the_four_books_round_trip_a_checkpoint() {
     let mut rig = rig();
-    open(&mut rig.app, Some(leader()), HostilityCause::Field);
+    let leader = living_leader(&mut rig.app, PLAYER);
+    open(&mut rig.app, Some(leader), HostilityCause::Field);
     rig.app
         .world
         .resource_mut::<RefusedDemands>()

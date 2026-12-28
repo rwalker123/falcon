@@ -1,0 +1,22 @@
+{
+  "_comment": "The pool a TRIBE's or lone city's name is drawn from. CONTENT, not tuning. STYLE: one invented, pronounceable single-word PLACE name in a stone-age or early-agrarian register that reads as '<X> tribe' and '<X> City' - never a land compound (that is the band pool), never a people's collective noun (the faction pool), never a well-known real city. No digits, no spaces. Disjoint from band_names.json and faction_names.json. Order is load-bearing only as an index space: the world shuffles it once from the map seed (map_seed ^ TRIBE_NAME_SALT) and one world-wide counter walks it, so editing the list changes the names a NEW world mints; a saved game keeps its names. Entries must be DISTINCT - the loader refuses a duplicate. See core_sim/src/tribe_names.rs.",
+  "names": [
+    "Velmar", "Torrun", "Oshvar", "Ambrin", "Belthe", "Caddor", "Dravenny", "Eshka",
+    "Farrun", "Gavreth", "Halvek", "Istrel", "Jorra", "Kelvash", "Lumeth", "Marrek",
+    "Nashir", "Ombry", "Pelath", "Quorin", "Rasska", "Selvani", "Tarnoch", "Ulvane",
+    "Varuk", "Wessit", "Yarreth", "Zemmar", "Anvok", "Brissa", "Corrum", "Davreth",
+    "Elluna", "Fennaz", "Gorrum", "Hestrak", "Ildrin", "Jathka", "Korvane", "Lissen",
+    "Morrak", "Nevra", "Orvash", "Pirrin", "Rhoven", "Sarrat", "Umbrel", "Vashkel",
+    "Wolmar", "Yssen", "Zarrun", "Akkesh", "Belluk", "Chavor", "Dunnai", "Ekkara",
+    "Fosk", "Grevani", "Hurrin", "Imrel", "Jessur", "Kasmet", "Lorvik", "Mazzen",
+    "Nuvash", "Ondrak", "Pashmi", "Ravvel", "Sithra", "Tovenna", "Uskar", "Vemmet",
+    "Wirrun", "Yolvan", "Zethri", "Ardesh", "Bokkum", "Cevrin", "Dolmeth", "Emmuk",
+    "Farzeh", "Gulvin", "Hazrel", "Ivvat", "Kethmar", "Lunnic", "Meskari", "Norrud",
+    "Ossevan", "Pruvan", "Rimmet", "Sovrak", "Thessik", "Urrala", "Vokresh", "Wendrak",
+    "Yevrin", "Zulmet", "Ashvel", "Brennik", "Cuddra", "Drommel", "Elvask", "Frennet",
+    "Ghaleth", "Hovvin", "Issurak", "Kirrat", "Lomveh", "Mirrok", "Nettuni", "Ovrasse",
+    "Pallek", "Ruvenna", "Skorrin", "Tullamet", "Vennick", "Ammarat", "Bresk", "Darrumi",
+    "Esvolk", "Gimmet", "Harrakel", "Jovrun", "Kuvashi", "Melthor", "Rakkemi", "Sulvash",
+    "Tamvik"
+  ]
+}

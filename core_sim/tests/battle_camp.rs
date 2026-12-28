@@ -579,6 +579,25 @@ fn clubs_wear_per_blow_struck_and_an_unattacked_camp_pays_nothing() {
     );
 }
 
+/// A camp battle's blows are charged as fighting wear, the whole of what the clubs lost.
+#[test]
+fn a_camp_battles_wear_is_charged_as_fighting() {
+    let (mut app, pos, tile) = arena();
+    seat(&mut app, "pred_wolf", WOLF, pos);
+    let band = resident_band(&mut app, tile, 30, 8);
+    arm_with_clubs(&mut app, band, 8);
+    app.world.run_system_once(resolve_battles);
+    let ledger = app
+        .world
+        .get::<core_sim::BandEquipment>(band)
+        .expect("the band was armed");
+    assert!(
+        ledger.battle_wear_rate(CLUBS) > 0.0,
+        "the clubs struck blows"
+    );
+    assert_eq!(ledger.battle_wear_rate(CLUBS), ledger.wear_rate(CLUBS));
+}
+
 /// **A militia call with no weapon to hand musters nobody and says so.**
 #[test]
 fn a_militia_call_without_weapons_is_short_and_tells_the_camp() {
@@ -740,11 +759,17 @@ fn found_a_tribe(app: &mut App) {
         faction: FactionId(0),
         name: "Camp tribe".to_string(),
         members: [core_sim::BandId(CAMP_BAND)].into_iter().collect(),
+        seat: core_sim::BandId(CAMP_BAND),
+        practice: 0.0,
+        leaders_earned: 0,
+        banks: Default::default(),
+        civic_help: 0.0,
         leader: TribeLeader {
+            id: core_sim::LeaderId(1),
             name: "Orrin".to_string(),
             kind: TribeLeaderKind::ParamountChief,
             since_turn: 0,
-            band: core_sim::BandId(CAMP_BAND),
+            acting: false,
         },
         since_turn: 0,
         works: Vec::new(),
@@ -884,6 +909,7 @@ fn open_battle(app: &mut App, broken_militia: bool) {
         break_point: None,
         front: core_sim::battle::FrontOrder::default(),
         skill: 0.0,
+        lead: Default::default(),
         unit: None,
         holds_side: false,
     };

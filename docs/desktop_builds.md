@@ -22,7 +22,8 @@ ShadowScale-windows/                 ShadowScale-macos/
   shadow_scale_godot.dll                  Contents/Helpers/server
   ShadowScaleClient.pck                   Contents/Helpers/sim_ai
   server.exe                              Contents/Helpers/ShadowScaleClient.app
-  sim_ai.exe                            README.txt
+  sim_ai.exe                                Contents/Resources/narrator_model/
+  narrator_model/                       README.txt
   README.txt
 ```
 
@@ -31,6 +32,10 @@ server's roster names, beside the server (`.claude/rules/core_sim/launcher.md`).
 
 The server binary is self-contained: every `*_config.json` is `include_str!`-baked
 into it, so no data files ship alongside it and the default binds are correct.
+
+`narrator_model/` is the narrator's voice, about 90 MB of each package: the int8 model, the voices
+the game uses and their licence texts. `scripts/package_narrator_model.sh` fills it, downloading the
+model on the first build (`.claude/rules/client/narrator.md`).
 
 ### The launcher
 

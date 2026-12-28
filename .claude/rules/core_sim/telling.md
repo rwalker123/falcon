@@ -104,6 +104,11 @@ so the result is order-independent.
 | `fauna.most_collapsed` | species of the largest `Collapsing` herd |
 | `thread.<kind>.oldest` / `.recent` | the remembered noun with the earliest / latest `first_seen_tick` of that thread kind, ties by `key` ascending. **Registered generically over the kinds the catalog's `remembers` entries declare** — a modder adding a kind needs no engine change. Using one refreshes that thread's eviction clock. See "Memory threads" |
 
+**Every spoken line has to be listed ahead of time.** The narrator reads only what its
+pronunciation lexicon holds, so any new spoken text or noun needs `cargo run -p narrator_lexicon_gen`,
+and a new resolver needs an arm in `nouns::every_noun` (`telling/spoken.rs` renders every line from
+it).
+
 **Fauna word forms are data, not a heuristic.** `SpeciesDef.plural` / `.adjective`
 (`fauna_config.json`, both `Option`, defaulting to `display_name`) supply the forms copy needs.
 Deliberately **no English pluralisation** — many of these names are already collective ("aurochs",

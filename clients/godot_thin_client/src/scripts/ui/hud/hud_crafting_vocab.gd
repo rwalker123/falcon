@@ -112,6 +112,8 @@ const ORDER_HEAD_INDEX := 0
 ## rendered verbatim, with its severity in the offer vocabulary (`danger` / `neutral`); `""` on an order
 ## with a crew. A neutral one is the ordinary state one click after Make.
 const ORDER_BLOCKED_REASON_KEY := "blocked_reason"
+## The same refusal, one reason an entry.
+const ORDER_BLOCKED_REASONS_KEY := "blocked_reasons"
 const ORDER_BLOCKED_SEVERITY_KEY := "blocked_severity"
 ## **A FORECAST, NOT A BLOCK** — the stock on hand will not cover every pass this order still has to
 ## draw (queue-order claims). Same row shape as `shortfalls`; empty when covered. `blocked_reason` stays
@@ -258,7 +260,7 @@ static func offers_for(band: Dictionary, good: String) -> Array:
 ## while it waits for hands (`blocked_severity` neutral: `wait` is its reason); an order that cannot (severity `danger`: short of
 ## a material or a tool) covers nothing: its units are counted under `blocked_*` with its own `blocked_reason`. Orders whose
 ## `purpose` is not the band's own need (a neighbour's request, spare kit) are left out, as are the units owed to other bands. The state is
-## `ProductionStates.state_of_order`, read off the severity, never the sentence. A part-stocked order (`short_to_finish`) is a
+## `ProductionStates.block_of_order`, read off the severity, never the sentence. A part-stocked order (`short_to_finish`) is a
 ## forecast, not a block, so it covers all its units until the stock actually runs out.
 static func bench_owed(band: Dictionary, good: String) -> Dictionary:
 	var out := {"units": 0, "wait": "", "blocked_units": 0, "blocked_reason": ""}
@@ -281,7 +283,7 @@ static func bench_owed(band: Dictionary, good: String) -> Dictionary:
 			owed -= int((asked as Dictionary).get(ORDER_FOR_BAND_UNITS_KEY, 0))
 		if owed <= 0:
 			continue
-		match ProductionStates.state_of_order(order):
+		match ProductionStates.block_of_order(order):
 			ProductionStates.SHORT_INPUT:
 				out["blocked_units"] = int(out["blocked_units"]) + owed
 				if String(out["blocked_reason"]) == "":
@@ -434,12 +436,6 @@ const CLOSE_TOOLTIP := "Close"
 const CYCLE_PREV_GLYPH := "◀"
 const CYCLE_NEXT_GLYPH := "▶"
 
-## The craft track on a material group's header: the meter, then the craft's own name, then how far
-## along it is. `known` is a WORD rather than 100%, because a learned craft is not a fuller meter.
-const CRAFT_TRACK_FORMAT := "%s %s · %s"
-const CRAFT_TRACK_KNOWN := "known"
-const CRAFT_TRACK_PROGRESS_FORMAT := "%d%%"
-const CRAFT_TRACK_METER_CELLS := 5
 ## How a batch's amount reads. Two decimals would be noise on a pile measured in tens.
 const BATCH_AMOUNT_FORMAT := "%.1f"
 ## One characteristic chip: the AXIS, then how that axis rates. **THE BAND RATES THE AXIS, NOT THE
@@ -458,8 +454,6 @@ const BENCH_RATE_FORMAT := "+%.1f/turn"
 ## **THE FINISH ESTIMATE, `ceil((work − progress) / rate_per_turn)`** — exact arithmetic over published
 ## numbers, which is the boundary the sim's forecast rule draws. A bench about to finish still owes a turn
 ## to do it in, so the estimate floors at one rather than claiming a job is already done.
-const ORDER_ESTIMATE_FORMAT := "done in ≈%d turns"
-const ORDER_ESTIMATE_ONE := "done in ≈1 turn"
 const BENCH_ESTIMATE_MIN_TURNS := 1
 const BENCH_SUB_SEPARATOR := " · "
 ## `Teaching Weaving — every one finished teaches it.` — crafting is the FOURTH TEACHER.
@@ -468,8 +462,6 @@ const BENCH_TEACH_FORMAT := "Teaching %s — every one finished teaches it."
 const BENCH_ORDER_NOUN_ONE := "order"
 const BENCH_ORDER_NOUN_MANY := "orders"
 ## `3.2 set aside` and `2 lent to the hunt`, the sub line's trailing clauses.
-const ORDER_SET_ASIDE_FORMAT := "%s set aside"
-const ORDER_LENT_FORMAT := "%d lent to the hunt"
 ## One material and its amount in a tooltip clause (`fibre 3.2`), and the separator between two.
 const ASIDE_CLAUSE_FORMAT := "%s %s"
 const ASIDE_SEPARATOR := " · "
@@ -576,8 +568,6 @@ const FOR_BAND_MARK_FORMAT := "for %s"
 const FOR_BAND_MARK_MORE_FORMAT := "for %s +%d"
 ## One line per band on the mark's hover: `2 for Ashfell`.
 const FOR_BAND_TIP_LINE_FORMAT := "%d for %s"
-const SPARE_MARK := "spare"
-const SPARE_MARK_TIP := "Extra kit up to the chief's goal. Only crafters with nothing else to do make it."
 const LOW_ONLY_SPARE_HANDS_TIP := "Only crafters with nothing else to do make it."
 const FOR_TRIBE_ALL_MARK := " — for the tribe"
 const FOR_TRIBE_PART_MARK_FORMAT := " — %d for the tribe"
@@ -796,7 +786,6 @@ const SECTION_SEPARATION := 22
 
 const TITLE_FONT_SIZE := 14
 const ZONE_HEAD_FONT_SIZE := 11
-const CRAFT_TRACK_FONT_SIZE := 11
 const CHIP_FONT_SIZE := 11
 const ORDER_COUNT_WIDTH := 52.0
 const QUEUE_BUTTON_SIZE := 30.0
@@ -848,15 +837,15 @@ const PICKER_BORDER_WIDTH := 1
 ## renders `Hide, no tanning frame` with no dangling arrow. Every set of hurdles the bench ever makes
 ## carries the recipe's own `stoutness 0.6 / span 0.6`, whatever hide went into it.
 ##
-## **THE AXIS STAYS ON THE LINE BECAUSE IT STILL DOES SOMETHING REAL.** `reads` is OVERLOADED
+## **THE AXIS STILL GETS A SENTENCE BECAUSE IT STILL DOES SOMETHING REAL.** `reads` is OVERLOADED
 ## sim-side: `systems/crafting.rs::spend_axis` falls through the same field to pick WHICH batches of
 ## the input are consumed, worst-first on that axis. On a material-only recipe only that half
 ## survives — the bench eats your least supple hide and leaves the supple one alone — and it is a fact
-## the player can learn nowhere else on this panel, so dropping the clause would cost him it. The line
+## the player can learn nowhere else on this panel, so dropping it would cost him it. The sentence
 ## states the half that is true.
 ##
-## **THIS FORMAT RENDERS ONLY ON A MATERIAL-ONLY RECIPE, AND NEEDS NO GATE OF ITS OWN.** Its one
-## caller is `ProductionRoles.role_line`'s `group == GROUP_STOCK` branch, and `stock` is the wire's own
+## **`SPENT_FIRST_FORMAT` RENDERS ONLY ON A MATERIAL-ONLY RECIPE, AND NEEDS NO GATE OF ITS OWN.** Its one
+## caller is `ProductionRoles.spent_first`, past its `GROUP_STOCK` test, and `stock` is the wire's own
 ## word for *"this recipe makes a material"* — the sim derives it as `output_equipment_id().is_none()`
 ## (`snapshot/crafting.rs::group_of`), the same predicate as `outputs_only_materials()` and the same
 ## one that makes `outputItemId` empty. A second test against `outputGrade == ""` would be BROADER
@@ -882,10 +871,8 @@ const ROLE_TOOL_TOOLTIP_SAVING_FORMAT := " uses %d%% less %s,"
 const ROLE_TOOL_TOOLTIP_HAND_FORMAT := " (bare hands top out at %s)"
 ## The speed multiple is rounded to this step before printing; whole multiples drop the decimal.
 const ROLE_TOOL_SPEED_STEP := 0.1
-const ROLE_STOCK_FORMAT := "%s · worst %s spent first"
-## The same line on a recipe whose craft the sim has not published — the axis clause alone,
-## capitalized, rather than a leading separator with nothing before it.
-const ROLE_STOCK_NO_CRAFT_FORMAT := "Worst %s spent first"
+## The Quality heading's hover: the input material, then the axis its lots are taken worst-first on.
+const SPENT_FIRST_FORMAT := "Making this uses the %s with the worst %s first."
 
 ## The cost cell's per-material clause: the amount, then the material.
 const COST_CLAUSE_FORMAT := "%s %s"

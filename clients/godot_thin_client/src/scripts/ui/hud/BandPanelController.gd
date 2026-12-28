@@ -420,16 +420,20 @@ const FACTION_PAGE_KEY := "faction"
 const BAND_ZONE_LAYOUT: Array[Dictionary] = [
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_BAND,
         BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_BAND,
+        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_BAND,
         BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_BAND_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true},
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_WORK,
         BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_WORK,
+        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_WORK,
         BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_WIDTH_EXPAND, BandCityPanel.ZONE_SPEC_FLOW: true},
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_PARTIES,
         BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_PARTIES,
+        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_PARTIES,
         BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_PARTY_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true},
     # **STORES** (Logistics L1, #1075): a flank of its own on a bottom dock (rows flow in 410px columns), a badged tab on a side dock.
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_STORES,
         BandCityPanel.ZONE_SPEC_LABEL: HudStoresVocab.ZONE_TAB,
+        BandCityPanel.ZONE_SPEC_MARK: HudStoresVocab.ZONE_MARK,
         BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_STORES_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true,
         BandCityPanel.ZONE_SPEC_BEYOND_THRESHOLD: true},
     # **TRADE IS NARROW-ONLY** (issue #731, option iii): a fourth tab on a side dock, and NO fourth
@@ -438,12 +442,14 @@ const BAND_ZONE_LAYOUT: Array[Dictionary] = [
     # bottom dock between the two. The width is declared for completeness and summed by nothing.
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_TRADE,
         BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_TRADE,
+        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_TRADE,
         BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_PARTY_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true,
         BandCityPanel.ZONE_SPEC_NARROW_ONLY: true},
     # **PEOPLES IS NARROW-ONLY TOO** (issue #549), for Trade's reason: a fifth tab on a side dock, and
     # on a wide shell a section under Parties after Trade's, so the threshold stays 1190.
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_PEOPLES,
         BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_PEOPLES,
+        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_PEOPLES,
         BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_PARTY_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true,
         BandCityPanel.ZONE_SPEC_NARROW_ONLY: true},
 ]
@@ -460,16 +466,26 @@ const BAND_ZONE_LAYOUT: Array[Dictionary] = [
 const FACTION_ZONE_LAYOUT: Array[Dictionary] = [
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_BAND,
         BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_FACTION,
+        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_FACTION,
         BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_BAND_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true},
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_WORK,
         BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_WORK,
+        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_WORK,
         BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_WIDTH_EXPAND, BandCityPanel.ZONE_SPEC_FLOW: true},
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_PARTIES,
         BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_PARTIES,
+        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_PARTIES,
         BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_PARTY_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true},
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_ARMY,
         BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_ARMY,
+        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_ARMY,
         BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_ARMY_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true},
+    # Beyond the tab threshold, so a fifth zone does not move the width at which this page tabs.
+    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_LEADERS,
+        BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_LEADERS,
+        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_LEADERS,
+        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_PARTY_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true,
+        BandCityPanel.ZONE_SPEC_BEYOND_THRESHOLD: true},
 ]
 ## --- THE SHIPMENT MANIFEST'S OWN HANDLES (arc #527, see `_fill_trade_compose_sheet`) -------------
 ## The food row's key in `_trade_cargo_rows`. It is a MANIFEST-ROW handle, not a store key: the food
@@ -957,9 +973,8 @@ func build_band_zone(band: Dictionary, with_vitals: bool = true) -> VBoxContaine
         col.add_child(OccupiedBanner.build_banner(occupation, _band_labor.current_turn()))
     # The leader block is first among the band's own blocks (#859).
     if with_vitals:
-        var leader := _build_leader_block(band)
-        if leader != null:
-            col.add_child(leader)
+        for block in _leader_blocks(band):
+            col.add_child(block)
         var tribe := _build_tribe_block(band)
         if tribe != null:
             col.add_child(tribe)
@@ -1164,6 +1179,33 @@ func _connections_source(band_id: int) -> Array:
         DealingsRoster.treaty_rows(band_id, _band_labor)]
 
 
+## **THE LEADER, THEN THE NEXT ONE** (#956): a band with a leader draws `LeaderController`'s block and NEXT LEADER
+## row; a band with none (or a foreign one) keeps `_build_leader_block`'s own, plus the other kinds' row (none
+## for a foreign band, which carries no banks).
+func _leader_blocks(band: Dictionary) -> Array[Control]:
+    var out: Array[Control] = []
+    if _leaders != null:
+        var lines: Array = []
+        var tooltip := ""
+        var reach := HudFormat.band_leader_reach(band)
+        if not reach.is_empty():
+            lines.append({"text": reach["line"], "color": HudStyle.WARN if bool(reach["over"]) else HudStyle.INK_DIM})
+            tooltip = String(reach["tooltip"])
+        out = _leaders.band_blocks(band, lines, tooltip)
+    if out.is_empty():
+        var block := _build_leader_block(band)
+        if block != null:
+            out.append(block)
+        # A band with no leader still banks toward the other kinds, and a foreign band carries no banks.
+        var military := LeaderBlock.build_kinds(LeaderBlock.band_kinds(band, false), "")
+        if military != null:
+            if block != null:
+                FlowColumns.keep_with_next(block)
+            out.append(military)
+    else:
+        FlowColumns.keep_with_next(out[0])
+    return out
+
 ## **THE LEADER BLOCK** (#859): a `LeaderPortrait` square beside the chief line. A chief reads `Chief
 ## Orrin`, a council `Elders' council — Orrin speaks` (its portrait wearing the group badge); before a
 ## leader the portrait is an empty dimmed slot beside the five-source progress bar and its `7 / 10`,
@@ -1204,6 +1246,10 @@ func _build_leader_block(band: Dictionary) -> Control:
     else:
         text.text = "[color=#%s]%s[/color] %s %s" % [HudStyle.INK_DIM.to_html(false),
             HudFormat.CHIEF_ROW_LABEL, HudFormat.chief_bar_bbcode(progress), String(progress.get("label", ""))]
+        # Its tribe's leader helps a band that has no leader of its own.
+        var help_line := LeaderBlock.help_line(band.get(HudLeaderVocab.KEY_LEADER_HELP, []))
+        if help_line != "":
+            text.text += "\n[color=#%s]%s[/color]" % [HudStyle.INK_DIM.to_html(false), help_line]
         block.tooltip_text = String(progress.get("tooltip", ""))
         text.tooltip_text = block.tooltip_text
     block.add_child(text)
@@ -1727,7 +1773,7 @@ func _build_role_card(band: Dictionary, role_name: String, hint: String, kind: S
                 _band_labor.scouting_state(band), int(band.get("watched_radius", 0)),
                 int(band.get("predators_kept_off", 0)))
             if HudBandLaborState.in_tribe(band):
-                var tip_head := HudWorkVocab.SCOUT_CITY_TOOLTIP_FORMAT % String(band.get(HudTribeVocab.KEY_CITY_NAME, "")) \
+                var tip_head := HudWorkVocab.SCOUT_CITY_TOOLTIP_FORMAT % TribeRoster.city_title(String(band.get(HudTribeVocab.KEY_CITY_NAME, ""))) \
                     if TribeRoster.is_ward(band) \
                     else HudWorkVocab.SCOUT_TRIBE_TOOLTIP_FORMAT % String(band.get("tribe_name", ""))
                 range_tip = tip_head + "\n" + range_tip
@@ -9440,6 +9486,7 @@ func _push_zone_badges(band: Dictionary) -> void:
     var models := _work_source_models(band)
     var attention: Array = models.filter(func(m): return bool(m["attention"]))
     _panel.set_tab_badge(BandCityPanel.ZONE_BAND, "", false)
+    _panel.set_tab_badge(BandCityPanel.ZONE_ARMY, "", false)
     _panel.set_tab_badge(BandCityPanel.ZONE_WORK,
         str(attention.size()) if not attention.is_empty() else str(models.size()),
         not attention.is_empty())
@@ -9483,6 +9530,7 @@ func _stores_callbacks() -> Dictionary:
     }
 
 var _supply: SupplyController = null
+var _leaders: LeaderController = null
 
 ## A Stores row's order outcome: the same sheet the Work tab's order opens.
 func _open_order_sheet(band: Dictionary, kind: String) -> void:
@@ -9589,8 +9637,9 @@ func render_band(unit: Dictionary) -> void:
     var glyph := String(stage_view["icon"])
     var stage_label := String(stage_view["label"])
     var index := _index_of_player_band(int(_band_labor.panel_band().get("entity", -1)))
-    _panel.set_header(stage_id, glyph, TribeRoster.band_label(_band_labor.panel_band()), stage_label,
-        _panel_position_label(_band_labor.panel_band()))
+    _panel.set_header(stage_id, glyph, TribeRoster.qualified_band_name(_band_labor.panel_band()), stage_label,
+        _panel_position_label(_band_labor.panel_band()),
+        HudStyle.LEVEL_WARD if TribeRoster.is_ward(_band_labor.panel_band()) else HudStyle.LEVEL_BAND)
     _push_band_cycler(_band_labor.panel_band(), index)
     _push_breadcrumb(_band_labor.panel_band())
     # A band HAS a tile, and its `band` zone is a band's, so both header affordances come back on. Both
@@ -9654,13 +9703,14 @@ func render_faction() -> void:
             FactionRollup.build_parties_zone(_band_labor, _herd_label_for_id,
                 attention, _faction_open_row, _toggle_faction_row, jump_to_band_entity),
         BandCityPanel.ZONE_ARMY: _faction_army_zone_column(),
+        BandCityPanel.ZONE_LEADERS: _leaders.tab_column() if _leaders != null else HudWidgets.make_zone_column(),
     })
     _push_faction_zone_badges()
     _reveal_faction_target()
     # No stage id ⇒ no bundled art resolves and the emoji stands; the band count takes the stage word's
     # slot, and the empty position label hides the coordinate slot outright.
     _panel.set_header("", HudFormat.FACTION_PAGE_GLYPH, HudFormat.faction_page_title(),
-        _faction_subtitle(), "")
+        _faction_subtitle(), "", HudStyle.LEVEL_PEOPLE)
     _panel.set_cycler(FACTION_CYCLER_INDEX, _cycler_count())
     _push_breadcrumb({})
     # A faction has no tile to jump to. (The narrow shell's first tab reads `Faction` rather than
@@ -9980,33 +10030,49 @@ func _find_meta_node(root: Node, meta: String, value: Variant) -> Node:
             return found
     return null
 
-## The tribe page's three zones: the tribe's own tab (`band` key), the Work tab, then the Peoples tab.
+## The Military zone of the city and tribe pages: the Guard and Defence boxes. Beyond the threshold, so it does not move
+## the width at which these pages tab.
+const MILITARY_ZONE := {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_ARMY,
+    BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_ARMY,
+    BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_ARMY,
+    BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_ARMY_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true,
+    BandCityPanel.ZONE_SPEC_BEYOND_THRESHOLD: true}
+
+## The tribe page's four zones: the tribe's own tab (`band` key), Work, Military, then Peoples.
 const TRIBE_ZONE_LAYOUT: Array[Dictionary] = [
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_BAND,
         BandCityPanel.ZONE_SPEC_LABEL: HudTribeVocab.ZONE_TAB_TRIBE,
+        BandCityPanel.ZONE_SPEC_MARK: HudTribeVocab.ZONE_MARK_TRIBE,
         BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_BAND_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true},
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_WORK,
         BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_WORK,
+        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_WORK,
         BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_WIDTH_EXPAND, BandCityPanel.ZONE_SPEC_FLOW: true},
+    MILITARY_ZONE,
     # **PEOPLES IS A COLUMN HERE, NOT A NARROW-ONLY TAB**: the answers and the diplomacy of the whole people belong to its
-    # tribe or city, so a wide dock gives them a third column and a side dock a third tab after Work.
+    # tribe or city, so a wide dock gives them the last column and a side dock the last tab.
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_PEOPLES,
         BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_PEOPLES,
+        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_PEOPLES,
         BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_PARTY_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true},
 ]
 
-## The city page's three zones: the same as the tribe's, the first tab named for the city.
+## The city page's four zones: the tribe's, the first tab named for the city.
 const CITY_ZONE_LAYOUT: Array[Dictionary] = [
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_BAND,
         BandCityPanel.ZONE_SPEC_LABEL: HudTribeVocab.CITY_ZONE_TAB,
+        BandCityPanel.ZONE_SPEC_MARK: HudTribeVocab.CITY_ZONE_MARK,
         BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_BAND_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true},
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_WORK,
         BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_WORK,
+        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_WORK,
         BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_WIDTH_EXPAND, BandCityPanel.ZONE_SPEC_FLOW: true},
+    MILITARY_ZONE,
     # **PEOPLES IS A COLUMN HERE, NOT A NARROW-ONLY TAB**: the answers and the diplomacy of the whole people belong to its
-    # tribe or city, so a wide dock gives them a third column and a side dock a third tab after Work.
+    # tribe or city, so a wide dock gives them the last column and a side dock the last tab.
     {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_PEOPLES,
         BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_PEOPLES,
+        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_PEOPLES,
         BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_PARTY_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true},
 ]
 
@@ -10025,6 +10091,13 @@ func render_tribe(tribe_id: int) -> void:
         render_city(TribeRoster.city_id_of(members[0]))
         return
     _render_group_page(members, tribe_id, false)
+
+## A tribe's page (a city's for a city) brought forward, the panel shown.
+func show_tribe(tribe_id: int) -> void:
+    render_tribe(tribe_id)
+    if _panel != null:
+        _panel.set_active_tab(BandCityPanel.ZONE_BAND)
+        _panel.set_shown(true)
 
 ## **RENDER A CITY'S PAGE** (`.claude/rules/client/tribe-panel.md` -> "The city page"): the tribe page in city mode,
 ## over the city's wards in the sim's order. No wards left means nothing to show.
@@ -10057,6 +10130,9 @@ func _group_work_page(members: Array, group_id: int, is_city: bool) -> TribePage
         HudTribeVocab.ACTION_KEY: HudTribeVocab.COMMAND_CITY_FOCUS, "focus": token}, [band])
     page.build_rows = _build_tribe_band_rows
     page.split_blocks = _panel.is_wide_shell()
+    if _leaders != null:
+        page.leader_blocks = func() -> Array[Control]:
+            return _leaders.government_blocks(TribeRoster.tribe_id_of(members[0]))
     page.branch_label = _tribe_branch_label
     page.rung_line = _tribe_rung_line
     return page
@@ -10080,7 +10156,10 @@ func _render_group_page(members: Array, group_id: int, is_city: bool) -> void:
     _work_zone_band = {}
     var first: Dictionary = members[0]
     var page := _group_work_page(members, group_id, is_city)
-    page.tribe_name = String(first.get(HudTribeVocab.KEY_CITY_NAME if is_city else HudTribeVocab.KEY_TRIBE_NAME, ""))
+    var bare_name := String(first.get(HudTribeVocab.KEY_CITY_NAME, "")) if is_city \
+        else TribeRoster.bare_tribe_name(String(first.get(HudTribeVocab.KEY_TRIBE_NAME, "")))
+    page.tribe_name = TribeRoster.city_title(bare_name) if is_city \
+        else String(first.get(HudTribeVocab.KEY_TRIBE_NAME, ""))
     page.on_scout = func(tiles: int) -> void: _emit_tribe_scout(TribeRoster.address_band(members), tiles)
     page.on_levy = func(token: String) -> void: _emit_tribe_command({
         HudTribeVocab.ACTION_KEY: HudTribeVocab.COMMAND_LEVY, "level": token}, members)
@@ -10101,33 +10180,40 @@ func _render_group_page(members: Array, group_id: int, is_city: bool) -> void:
     _panel.set_page_key(("city:%d" if is_city else "tribe:%d") % group_id)
     # The boxes flow to the zones' widths; 0 (not settled yet) reads as the side dock's, and `zones_resized` re-renders
     # an aggregate page once the real width arrives or the dock moves.
-    page.band_zone_width = _panel.zone_size(BandCityPanel.ZONE_BAND).x
+    page.military_zone_width = _panel.zone_size(BandCityPanel.ZONE_ARMY).x
     page.work_zone_width = _panel.zone_size(BandCityPanel.ZONE_WORK).x
     _panel.set_zones({
         BandCityPanel.ZONE_BAND: page.build_band_zone(),
         BandCityPanel.ZONE_WORK: page.build_work_zone(),
+        BandCityPanel.ZONE_ARMY: page.build_military_zone(),
         BandCityPanel.ZONE_PEOPLES: build_group_peoples_zone(members),
     })
     _group_peoples_source = _group_peoples_source_of(members)
-    # The member count rides the stage slot and the gathering place the position slot, exactly as a band's stage
-    # word and coordinates do: the position slot trims with an ellipsis, so a long subtitle cannot widen the card.
+    # The second line rides the position slot, which trims with an ellipsis, so it cannot widen the card.
+    var page_key := ("city:%d" if is_city else "tribe:%d") % group_id
     if is_city:
         _panel.set_header(String(first.get(HudTribeVocab.KEY_CITY_STAGE_ID, "")),
             String(first.get(HudTribeVocab.KEY_CITY_STAGE_ICON, HudFormat.FACTION_PAGE_GLYPH)),
-            page.tribe_name, "", HudFormat.city_subtitle(first, members.size()))
+            page.tribe_name, "", HudFormat.city_subtitle(members.size()), HudStyle.LEVEL_CITY, bare_name, page_key)
     else:
         var anchor := TribeRoster.gathering_place(members)
-        var subtitle := HudTribeVocab.SUBTITLE_FORMAT % members.size()
-        var anchor_line := "" if anchor.x < 0 else HudTribeVocab.ANCHOR_FORMAT % [anchor.x, anchor.y]
+        var parts := PackedStringArray([HudTribeVocab.SUBTITLE_ONE if members.size() == 1
+            else HudTribeVocab.SUBTITLE_FORMAT % members.size()])
+        if anchor.x >= 0:
+            parts.append(HudTribeVocab.ANCHOR_FORMAT % [anchor.x, anchor.y])
         _panel.set_header(String(first.get(HudTribeVocab.KEY_STAGE_ID, "")),
             String(first.get(HudTribeVocab.KEY_STAGE_ICON, HudFormat.FACTION_PAGE_GLYPH)),
-            HudTribeVocab.TITLE_FORMAT % page.tribe_name, subtitle, anchor_line)
+            page.tribe_name, "", HudTribeVocab.SUB_LINE_SEPARATOR.join(parts), HudStyle.LEVEL_TRIBE,
+            bare_name, page_key)
     _panel.set_cycler(_cycler_index(), _cycler_count())
     _push_breadcrumb({})
     _panel.set_subject_jumpable(false)
     var work_count := TribeRoster.works(members).size()
     _panel.set_tab_badge(BandCityPanel.ZONE_BAND, "", false)
     _panel.set_tab_badge(BandCityPanel.ZONE_WORK, str(work_count) if work_count > 0 else "", false)
+    # The camps' `short of weapons` alert is behind the Military tab, so the tab counts them.
+    var short_camps := page.camps_short_of_weapons()
+    _panel.set_tab_badge(BandCityPanel.ZONE_ARMY, str(short_camps) if short_camps > 0 else "", true)
     _push_group_peoples_badge(members)
     _panel.set_shown(true)
 
@@ -10208,6 +10294,7 @@ func _push_faction_zone_badges() -> void:
             population += int((band_variant as Dictionary).get("size", 0))
     _panel.set_tab_badge(BandCityPanel.ZONE_BAND, str(population) if population > 0 else "", false)
     _panel.set_tab_badge(BandCityPanel.ZONE_WORK, str(_band_labor.player_bands().size()), false)
+    _panel.set_tab_badge(BandCityPanel.ZONE_ARMY, "", false)
     var parties := _band_labor.faction_zone_parties()
     var awaiting := false
     for party in parties:
@@ -10397,6 +10484,21 @@ func rerender() -> void:
         return
     render_band(_band_labor.panel_band())
 
+## The leader screens' controller: it answers the leader blocks and builds the Leaders tab.
+func set_leaders(leaders: LeaderController) -> void:
+    _leaders = leaders
+
+## The faction page on its Leaders tab, scrolled to the lit row (the orb's `See`).
+func show_leaders_tab() -> void:
+    render_faction()
+    if _panel == null or not _panel_is_faction:
+        return
+    _panel.set_active_tab(BandCityPanel.ZONE_LEADERS)
+    _panel.set_shown(true)
+    var row := _leaders.highlighted_row()
+    if row != null:
+        _panel.reveal_control(row)
+
 ## Keep the panel a live, persistent command center each snapshot: hide it when there are no
 ## player bands, else re-resolve the shown band against the fresh snapshot (so steppers/idle stay
 ## current) and re-render it. Called from update_band_alerts after _band_labor.player_band()(s) refresh.
@@ -10486,6 +10588,8 @@ func set_panel(panel: BandCityPanel) -> void:
     # Re-PAGE the work board on it — the other two zones are unaffected by a box change.
     if panel != null and not panel.breadcrumb_activated.is_connected(_on_breadcrumb_activated):
         panel.breadcrumb_activated.connect(_on_breadcrumb_activated)
+    if panel != null and not panel.rename_submitted.is_connected(_on_rename_submitted):
+        panel.rename_submitted.connect(_on_rename_submitted)
     if panel != null and not panel.zones_resized.is_connected(_on_zones_resized):
         panel.zones_resized.connect(_on_zones_resized)
     # …and the narrow shell's TAB, which moves what is on screen without moving any box — the one
@@ -10695,17 +10799,27 @@ func _push_band_cycler(band: Dictionary, _roster_index: int) -> void:
         return
     _panel.set_cycler(_cycler_index(), _cycler_count())
 
-## The breadcrumb above a member band's title (`‹ Reedwater tribe › Greyfen`); none for any other subject.
+## The breadcrumb above a member band's title (`‹ Reedwater tribe`); none for any other subject.
 func _push_breadcrumb(band: Dictionary) -> void:
     if _panel == null:
         return
     if not band.is_empty() and TribeRoster.is_ward(band):
-        _panel.set_breadcrumb(String(band.get(HudTribeVocab.KEY_CITY_NAME, "")), TribeRoster.band_label(band))
+        _panel.set_breadcrumb(TribeRoster.city_title(String(band.get(HudTribeVocab.KEY_CITY_NAME, ""))))
         return
     if band.is_empty() or not TribeRoster.is_member(band):
-        _panel.set_breadcrumb("", "")
+        _panel.set_breadcrumb("")
         return
-    _panel.set_breadcrumb(String(band.get(HudTribeVocab.KEY_TRIBE_NAME, "")), HudFormat.band_name(band))
+    _panel.set_breadcrumb(String(band.get(HudTribeVocab.KEY_TRIBE_NAME, "")))
+
+## The header pencil's Enter on a tribe or city page: `tribe_rename`, addressed by the first member band.
+func _on_rename_submitted(new_name: String) -> void:
+    var members := TribeRoster.wards(_band_labor.player_bands(), _city_page_id) \
+        if _city_page_id != HudTribeVocab.NO_CITY \
+        else TribeRoster.members(_band_labor.player_bands(), _tribe_page_id)
+    if members.is_empty():
+        return
+    _emit_tribe_command({HudTribeVocab.ACTION_KEY: HudTribeVocab.COMMAND_RENAME,
+        HudTribeVocab.RENAME_KEY: new_name}, members)
 
 ## The breadcrumb's `‹ Reedwater tribe`: render the tribe the panel's band belongs to.
 func _on_breadcrumb_activated() -> void:

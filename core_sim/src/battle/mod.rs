@@ -10,6 +10,7 @@
 //! **State holds no `Entity`.** A battle names its camp by [`BandId`] and its attacker by herd id, so
 //! the [`Battles`] resource rides a checkpoint and a save as it stands.
 
+pub mod aftermath;
 pub mod field;
 pub mod front;
 pub mod garrison;
@@ -222,6 +223,19 @@ impl Contingent {
     }
 }
 
+/// **What leaders add to a group**, each a share; all `0` with no leader.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct Lead {
+    /// Added to attack and defence: the general help.
+    pub both: f32,
+    /// Added to attack while the group is on the attacking side.
+    pub attacking: f32,
+    /// Added to defence while it defends.
+    pub defending: f32,
+    /// The share its break point is raised by.
+    pub hold: f32,
+}
+
 /// **One side's group in a battle**: its contingents, what it has lost, and what it has been told.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BattleGroup {
@@ -253,6 +267,10 @@ pub struct BattleGroup {
     /// `(1 + skill)`. A working copy of the band's [`BandSkill`], copied in before a turn's rounds
     /// and written back after; a pack's stays `0`.
     pub skill: f32,
+    /// What its leaders add above its skill (`leader_help`). Set each turn from where everyone
+    /// stands; all `0` with no leader.
+    #[serde(default)]
+    pub lead: Lead,
     /// The unit a [`GroupKind::Unit`] group is; `None` for every other kind.
     #[serde(default)]
     pub unit: Option<UnitId>,
@@ -403,6 +421,9 @@ pub struct Battle {
     /// **The units whose soldiers make up the camp's Army group**, with the heads each fielded when
     /// the battle opened. The group pools them, so this is the only record of who defended.
     pub defenders: Vec<(UnitId, u32)>,
+    /// Units whose leader died in this battle: shaken until it ends.
+    #[serde(default)]
+    pub shaken: std::collections::BTreeSet<UnitId>,
 }
 
 /// One defending unit's part in a camp battle ([`Battle::defending_units`]).
@@ -564,6 +585,7 @@ impl Battles {
                 hidden_lost_this_turn: 0.0,
                 carried: false,
                 defenders: Vec::new(),
+                shaken: Default::default(),
             },
         );
         id
@@ -610,6 +632,7 @@ mod tests {
             break_point: None,
             front: FrontOrder::default(),
             skill: 0.0,
+            lead: Lead::default(),
             unit: None,
             holds_side: false,
         }

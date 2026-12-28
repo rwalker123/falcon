@@ -27,6 +27,7 @@ func _row(good: String, group: String, stock: float, short: int, status: int, ex
 	var row := {"good": good, "group": group, "stock": stock, "use": 1.0, "net": -0.5, "forecast": 0.0, "runout": 4.0,
 		"goal": 20.0, "goal_turns": false, "goal_value": 20, "hands": 0.0, "short": short, "status": status,
 		"urgency": 1, "give_hungry": 0, "give_slipping": 0, "give_routine": 0, "people_without": 0.0,
+		"made": [], "used": [{"source": "work", "amount": 0.5}],
 		"committed": 0.0, "making": 0, "maker_band": 0}
 	row.merge(extra, true)
 	return row
@@ -170,16 +171,22 @@ func _bench_states() -> void:
 		var words := _texts(view)
 		h._assert_hud("%s bench: `for Ashfell` on the one-band order (%s)" % [tag, words], words.contains("for Ashfell"))
 		h._assert_hud("%s bench: two bands read `for Ashfell +1`" % tag, words.contains("for Ashfell +1"))
-		h._assert_hud("%s bench: a spare order wears `spare`" % tag, words.contains("spare"))
-		h._assert_hud("%s bench: the plain order carries neither mark" % tag, not _name_cell_words(view, "Crook").contains("for ") and not _name_cell_words(view, "Crook").contains("spare"))
+		h._assert_hud("%s bench: no row wears a `spare` mark" % tag, not words.contains("spare"))
+		h._assert_hud("%s bench: the plain order carries neither mark" % tag, not _name_cell_words(view, "Crook").contains("for "))
 		var tips := _tips(view)
 		h._assert_hud("%s bench: the hover says `2 for Ashfell` and `1 for Hollow`" % tag,
 			tips.contains("2 for Ashfell") and tips.contains("1 for Hollow"))
-		h._assert_hud("%s bench: a spare order's hover" % tag, tips.contains(HudCraftingVocab.SPARE_MARK_TIP))
+		h._assert_hud("%s bench: a spare order's Chief chip says it is extra kit" % tag, tips.contains(HudProductionVocab.CHIEF_SPARE_TAG_TOOLTIP))
 		h._assert_hud("%s bench: a Low neighbour order says only idle crafters make it" % tag,
 			tips.contains("2 for Ashfell\n" + HudCraftingVocab.LOW_ONLY_SPARE_HANDS_TIP) and tips.contains("3 for Hollow"))
 		_row_layout_claims(view, tag)
+		# Rows are one height; an opened Low row is what gives the group two.
+		var opened := String(_name_row(view, "Plain").get_meta(HudProductionVocab.ROW_KEY_META))
+		view._toggle_top(opened)
+		await h._settle()
 		_drag_claims(view, tag)
+		view._toggle_top(opened)
+		await h._settle()
 		h._assert_hud("%s bench: a Normal neighbour order does not say it" % tag, not tips.contains("3 for Hollow\n" + HudCraftingVocab.LOW_ONLY_SPARE_HANDS_TIP))
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
 

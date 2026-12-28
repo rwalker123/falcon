@@ -284,7 +284,8 @@ that today only changes a label or an icon now changes what the player manages.
   consent"). So there is no dead end, and
   the culture still costs something.
 - **A leader is a named person.** The Telling narrates them (*a chief, then a line of chiefs*).
-  Leaders carry no stats yet; what a leader is good at and how hard they push is #905.
+  Where leaders come from, the pool and the posts are #956; what a leader is like (their traits) is
+  #905.
 - **Before a nation, the player commands each city and tribe directly.** There are no orders above
   them until level 4 exists.
 
@@ -359,9 +360,11 @@ chief on at least one side adds the rate to its bank each turn. Every weight is 
   parting is re-earned quickly and a long one has to be rebuilt.
 - **A band needs no chief of its own to join.** A member without one carries the tribe's orders out
   worse — the lossy shape of "A leader can only run so much well" below.
-- **The tribe's leader is that chief, promoted** — a band's chief becomes the paramount chief, an
-  elders' council becomes the council of chiefs; with several, the largest band's. If the leader's
-  band leaves, the next chief among the members takes over; with no chief left the tribe dissolves.
+- **The tribe has a leader of its own, and the player chooses who** (#956,
+  `.claude/rules/core_sim/leadership.md`): from the pool or from one of its bands, whose post is then
+  filled again. Until the player chooses, the most experienced of its bands' leaders stands in, and
+  after five turns takes the post for good. The kind follows the people: a paramount chief or a council
+  of chiefs. A tribe with no led band left dissolves.
 - **Identity survives a split.** When a network splits, the side holding most of the old members
   keeps the tribe; any other side that meets the conditions and the line is a new tribe. When two
   tribes come together, the one with more of its members there keeps it.
@@ -629,7 +632,7 @@ list every band. It is the same panel, rows and work strip, rolled up:
   Labour is taxed too: that is the national works handed to members. Issue #853 builds it.
 - **What will raise what tax collects** are each their own design, filed: trade with other peoples
   (#854), arming the defenders a battle calls up (#855), officials who stretch the leader's reach
-  (#856), and whether money ever replaces tax in kind (#857).
+  (#856), and money, which enters the game later and may replace tax in kind (#857).
 - **Aid between members:** Auto by default — the nation sends from its stores to members whose own
   food falls short. The one setting is a **help-first order** for when there is not enough for all.
 - **The leader's reach is on the page** (*Queen Asha runs 4 of 5 members well*). Past it, orders are

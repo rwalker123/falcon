@@ -3668,6 +3668,11 @@ static func band_food_shortfall(band: Dictionary) -> float:
 static func band_is_starving(band: Dictionary) -> bool:
     return band_food_shortfall(band) >= SourceForecast.FOOD_FLOW_MIN
 
+## Does the band carry the red "starving" alert: its larder is nearly out, or it came short this turn.
+static func band_has_starving_alert(band: Dictionary) -> bool:
+    return BandFoodStatus.is_critical(float(band.get("turns_of_food", BandFoodStatus.UNLIMITED_TURNS))) \
+        or band_is_starving(band)
+
 ## This turn's LOCAL-EXCHANGE food, in minus out — the `HudTradeVocab.LOCAL_CAUSES` crossings on
 ## `provisions` (`delivered`, plus the retired `pooled` an old save may carry), off the per-cause list
 ## (`TradeLedger.cause_net`). The Local arm's four terms also carry a split's dowry; this does not.

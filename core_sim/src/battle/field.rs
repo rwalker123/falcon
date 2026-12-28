@@ -91,12 +91,14 @@ fn roamers(
             | MarchPhase::AtGates { .. }
             | MarchPhase::HoldingSource { .. } => false,
             MarchPhase::Returning => true,
-            // A chaser that has walked onto the army it follows halts `Arrived`; it is still in
+            // A chaser that has walked up to what it follows halts `Arrived`; it is still in
             // contact with it.
             MarchPhase::Arrived
                 if matches!(
                     march.target,
-                    MarchTarget::Army { .. } | MarchTarget::Recon { .. }
+                    MarchTarget::Army { .. }
+                        | MarchTarget::Recon { .. }
+                        | MarchTarget::Headquarters { .. }
                 ) =>
             {
                 false
@@ -553,6 +555,9 @@ fn fight_field(
             .and_then(|h| bands.get_mut(h).ok())
             .map_or(0.0, |(_, _, _, alloc, _)| alloc.skill.army);
     }
+    for (index, unit, _) in &fielded {
+        battle.groups[*index].lead = pass.leads.unit(*unit);
+    }
     let reports = fight_turn(battle, &ctx);
     // One line per people, summing its groups: (killed, wounded) by people.
     let mut losses: BTreeMap<FactionId, (f32, f32)> = BTreeMap::new();
@@ -582,7 +587,7 @@ fn fight_field(
                 .filter(|t| t.index == *index)
             {
                 if let Some(item) = tally.weapon.as_deref() {
-                    wear.wear_item(&equipment, item, WearQuantum::Strike, tally.strikes);
+                    wear.wear_item_in_battle(&equipment, item, WearQuantum::Strike, tally.strikes);
                 }
             }
         }
@@ -721,7 +726,34 @@ pub(super) fn resume(
     }
 }
 
-/// **A chaser reaches its target.** A unit whose march targets an enemy army and that stands within
+/// The away soldier unit that guards `unit`'s headquarters: the lowest-id one of its people with a
+/// fit soldier on the headquarters' hex.
+fn headquarters_guard(
+    oob: &OrderOfBattle,
+    unit: UnitId,
+    party_of: &BTreeMap<UnitId, Entity>,
+    parties: &mut Query<PartyParts, Without<ResidentBand>>,
+    tiles: &Query<&Tile>,
+) -> Option<UnitId> {
+    let served = oob.units.get(&unit)?;
+    let at = served.headquarters?.tile;
+    oob.units
+        .iter()
+        .find(|(id, guard)| {
+            guard.faction == served.faction
+                && guard.holds_soldiers()
+                && guard.march.is_some()
+                && fighter_tile(**id, party_of, parties, tiles) == Some(at)
+                && party_of
+                    .get(id)
+                    .and_then(|party| parties.get_mut(*party).ok())
+                    .is_some_and(|(_, _, cohort, _)| cohort.fight_pool() > 0)
+        })
+        .map(|(id, _)| *id)
+}
+
+/// **A chaser reaches its target.** A unit whose march targets an enemy army (or a headquarters,
+/// whose guard is then the army) and that stands within
 /// `war.contact_radius` of it fights it in whatever phase the target is in (a target that is itself
 /// marching or returning is paired by the ordinary contact pass):
 /// - the target is in an unsettled battle, or waits at a camp where one is under way: in the open
@@ -752,12 +784,19 @@ fn chase_contacts(
         if placed.contains(&chaser.unit) {
             continue;
         }
-        let Some(MarchTarget::Army { unit: target, .. }) = oob
+        let target = match oob
             .units
             .get(&chaser.unit)
             .and_then(|u| u.march.as_ref())
             .map(|m| m.target.clone())
-        else {
+        {
+            Some(MarchTarget::Army { unit, .. }) => Some(unit),
+            Some(MarchTarget::Headquarters { unit, .. }) => {
+                headquarters_guard(oob, unit, party_of, parties, tiles)
+            }
+            _ => None,
+        };
+        let Some(target) = target else {
             continue;
         };
         let Some(target_march) = oob.units.get(&target).and_then(|u| u.march.clone()) else {

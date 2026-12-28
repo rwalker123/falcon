@@ -1,6 +1,9 @@
 ---
 paths:
   - "core_sim/src/leadership.rs"
+  - "core_sim/src/leaders.rs"
+  - "core_sim/src/snapshot/leaders.rs"
+  - "core_sim/tests/leaders.rs"
   - "core_sim/src/scenario/bands.rs"
   - "core_sim/src/chief_proposals.rs"
   - "core_sim/src/leadership_config.rs"
@@ -15,7 +18,15 @@ paths:
   - "core_sim/src/tribe_levy.rs"
   - "core_sim/tests/tribe_levy.rs"
   - "core_sim/tests/leadership_consent.rs"
+  - "core_sim/tests/leaders_playtest_scenario.rs"
+  - "core_sim/scenarios/leaders_playtest.json"
   - "core_sim/src/food_orders.rs"
+  - "core_sim/src/leader_help.rs"
+  - "core_sim/src/command_config.rs"
+  - "core_sim/src/data/command_config.json"
+  - "core_sim/src/battle/aftermath.rs"
+  - "core_sim/src/leader_work.rs"
+  - "core_sim/tests/military_leaders.rs"
 ---
 
 # Leadership: a chief emerges from work that needs an organiser
@@ -25,74 +36,354 @@ A band is given a leader by what it has to organise, not by a button and not by 
 `docs/plan_civilization_steps.md` ("The chief comes first"). This file states what the
 code does.
 
-## The record
+## One pool of people, and the posts they hold
+
+Every leader is a person in one `LeaderRegistry` (`leaders.rs`; checkpoint and save state, keyed by
+ids, never `Entity`): `Leader { id: LeaderId, name, faction, specialty, home, experience,
+earned_turn, post, stage, middle_turn, old_turn, deeds }`.
+
+| Field | What it holds |
+|---|---|
+| `id` | minted from the registry, never 0, never reused |
+| `specialty` | `LeaderSpecialty`, in `ALL` order: `Civic` ("Civic Leader"), `Military` ("Military Leader"), `Religious` ("Religious Leader"), `Engineer` ("Engineer"), `Education` ("Education Leader") |
+| `home` | `LeaderHome` `Band`, `Tribe`, `City` or `Unit`: where the person was earned or raised |
+| `experience` | per specialty; "most experienced" is the sum, ties to the lowest id (`most_experienced`) |
+| `post` | `LeaderPost::Band`, `Tribe` or `Unit`; `None` = waiting in the pool |
+| `stage` | `LeaderStage` `YoungAdult`, `MiddleAged` or `Old` (`young_adult`, `middle_aged`, `old`), which sets the chance of dying ("Life stages and old age") |
+| `middle_turn`, `old_turn` | signed: the turns they become each, either may be before the world began. Not on the wire |
+| `deeds` | what they have done, in battle points by side ("Military leaders"), which their statistics are read from |
+
+One person holds at most one post and a post has at most one holder. **Every change of holder goes
+through `leaders.rs`**, which keeps the registry, `BandLeadership.leader` and `Tribe.leader` in step
+(`check_agreement` asserts both directions). The name is `leader_names.json`'s permutation indexed by
+the **leader id**, so names are unique across people.
+
+## The band's record
 
 Every resident band carries a `BandLeadership` (`leadership.rs`), spawned default at worldgen and at
 a fission splinter: points banked **per source** (`from_builds`, `from_splits`, `from_herd`,
-`from_stages`, `from_tribe`, all `f64`; `practice()` is their sum), `stages_paid: u32`, `tribe_paid: bool`, and `leader:
-Option<BandLeader>`. A `BandLeader` is `{ name, kind: Chief | ElderCouncil, since_turn }`. Once a
-band has a leader **nothing accrues** — every credit method is a no-op, so the bar freezes where it
-stood.
+`from_stages`, `from_tribe`; `practice()` is their sum), `stages_paid`, `tribe_paid`,
+`leaders_earned` (Civic leaders), `first_leader_turn`, two hand-over fields by kind
+(`unposted_experience`, `pending_tribe_practice`), `banks`, `work_help` ("What a leader gives a band,
+tribe or city") and `leader: Option<BandLeader>`.
+
+**One bank per kind.** Civic is banked per source; every other kind keeps a `KindBank { practice,
+earned }` in `banks`, on the band and on the `Tribe`, priced by its own count. `ever_earned()` is the
+Civic count plus every bank's, and is what `leadersEarned` publishes and `assign_leader` refuses on.
+`bank_points` banks a kind on a band and gives its post holder the same as experience; Military gives
+the holder nothing, its experience going to those who fought.
+A `BandLeader` is `{ id, name, kind: Chief | ElderCouncil, since_turn }`: the band's view of who
+holds its post. `kind` belongs to the **post**: fixed when the band's first leader emerges and kept
+for every later holder. A led band keeps earning.
 
 ## What earns points
 
 | Source | Where it is credited | Quantum (`leadership_config.json`) |
 |---|---|---|
-| A finished **Cultivate, Farm, Tame or Corral** build — the rungs flagged `directed_work` (`cultivate`, `sow`, `tame`, `corral`; not a road, felling, coppicing, quarrying, a pen's ring or a herd's output commitment) | the per-band completion seam in `advance_labor_allocation`, `BuildJob::Climb` only | `practice_per_directed_build` |
+| A finished **Cultivate, Farm, Tame, Corral, storage pit, granary or monument** build — the rungs flagged `directed_work` (`cultivate`, `sow`, `tame`, `corral`, `food_stores:storage_pit`, `food_stores:granary`, `belief:monument`; not a road, felling, coppicing, quarrying, a pen's ring or a herd's output commitment) | the per-band completion seam in `advance_labor_allocation`, `BuildJob::Climb` only | `practice_per_directed_build` |
 | A **commanded band split** — to BOTH the parent and the new band | `split_band_from_parent` (`systems/fission.rs`), the wrapper the player's `split_band` verb runs. The breeding break-off and the independence break-away call `split_band_from_parent_with` directly and credit nothing: nobody ordered them | `practice_per_split`, each band, once |
 | **Hexes walked following a herd**, in any roam state, the catch-up walk included | `advance_leadership` reads `mobility::HerdFollowSteps::hexes_of` — the very measure the mobility score's distance input drains, filled by `advance_band_movement`. No recomputation and no ordering hack: `advance_leadership` is ordered after labor and `mobility_tick` has an explicit `.after(advance_leadership)`, so the steps are there when read and still there when drained. A plain move order records no steps | `practice_per_herd_hex` per hex |
 | **Becoming a member of a tribe** — at founding or by joining later; once ever, only while the band has no leader. Someone has to speak for the band in the tribe. Leaving and rejoining, or joining another tribe, pays nothing more (`tribe_paid`); a band that holds a leader is paid nothing and is not owed it later | `advance_tribes` (`tribe.rs`), where membership is diffed: the bands of each newly founded tribe and each `joined` list are credited through `BandLeadership::credit_tribe_joined`; `found_scenario_tribe` credits through the same method. A splinter starts unpaid. An AI people's bands are credited the same way | `practice_per_tribe_joined` (0 switches it off) |
 | A **settlement stage reached** — the first time a band stands in each stage above the first | `advance_leadership`, off the band's OWN stage (read over the band alone from its people, store rung, stored food and anchor belief: `campaign.md` -> "Settlements: derived clusters") and the stage's index in `settlement_stage_config.json`; it resolves the stage inline THIS turn through the same `settlement::read_bands` / `band_stage` that `advance_settlements` uses (not `SettlementStages`, which is written later in the turn), so a band that starts at 150 people is credited its two stages on the first turn; a band in a tribe has the tribe's leader so the tribe's stage feeds no credit. `stages_paid` is the highest index already paid: a shrink and regrow does not repay, reaching two stages at once pays both, and the first stage is never paid | `practice_per_stage_reached` per stage |
 
+The other kinds:
+
+| Kind | What earns it | Where | Quantum (`leadership_config.json`) |
+|---|---|---|---|
+| Religious | work a band pays toward keeping a standing monument: an improvement whose HELD rung `belief_config.json` -> `improvement_belief` lists. Unkept, unpaid or half-built pays nothing | the tile keeping seam in `advance_labor_allocation`; the band's tribe's bank when the tile and branch are one of the tribe's works, else the band's | `practice_per_monument_keeping` per unit of work |
+| Religious | belief a belief-focus ward's hands add while its gathering place holds a standing monument | `advance_ward_focus`; the city's tribe, or the ward itself for a city on no tribe | `practice_per_rites_belief` per unit of belief |
+| Engineer | each item a bench finishes, by the recipe's work; a half-made item pays nothing | `advance_crafting`, the band | `practice_per_craft_work` per unit of work |
+| Education | the lesson progress a city's teachers add (the rise after the ledger's clamp, summed over lessons), shared over the teaching wards by their teachers | `advance_ward_focus`; the city's tribe, or the ward itself | `practice_per_lesson_taught` per whole lesson |
+| Military | fighting ("Military leaders") | `battle/aftermath.rs` | `command_config.json` |
+
+Points for a tribe are parked on a member band (`pending_tribe_practice`) and moved by
+`advance_tribes` the next time it runs. A source set to 0 is off.
+
+**Opening values against the price of a first leader (10).** A kept monument pays 0.5 work a turn,
+so about 50 turns. A bench raises its first Engineer in about 30 turns where it has steady orders (a
+crafting scenario); in the settled scenarios, whose benches idle once stocked, a band earns 1 to 7
+points in 30 turns. Twenty teachers over the lessons an active city practises earn about 0.2 a turn,
+so about 50 turns. An ordinary opening's first leader therefore comes from organising.
+
 A kill credits nothing. Which builds count is the rung flag `RungDef::directed_work` (config), so no
 seam tests which rung it is.
 
-## Emergence
+## Earning a leader
 
 `advance_leadership` runs right after `advance_labor_allocation` in the same turn (and before
 `mobility_tick` drains the herd steps), so a build finished this turn can make a leader this turn. It
-banks the herd and stage points, then: a band with `practice() >= practice_threshold` and no leader
-gets one — once, permanently.
+first reconciles the posts against the bands, then banks the herd and stage points for every band,
+then hands the turn's points to the band post's holder as experience by kind, then raises at most one
+leader per band per bank, Civic first (`raise_from_bank`, the one body the militia's bank also
+raises through). A tribe's banks raise in `advance_tribes`, to the pool.
 
-- **Kind** is the sign of the band's own culture layer on `HierarchicalEgalitarian`: below zero a
-  `Chief`, zero or above an `ElderCouncil` (ties go egalitarian). It is fixed at emergence; the axis
-  drifting later does not flip it. A band with no culture layer yet banks but waits, rather than
-  reading a default.
-- **Name** comes from `leader_names.json` through `permuted_name` (shared with `band_names.rs`), under
-  its own `LEADER_NAME_SALT`. The permutation is seeded by the map seed and the **index is the band
-  id**, so the name is deterministic, independent of emergence order, and unique among a world's
-  bands until the pool is exhausted (then the cycle suffix). A council has a named person too — its
-  speaker — in the same field.
-- **Feed**: a `CommandEventKind::LeaderEmerged` entry `.with_band(band)`, detail
+- **The price** is `leader_threshold`: `practice_threshold * (1 + practice_growth_per_leader *
+  leaders_earned)` (10, 20, 30 at the opening values). `BandLeadership::earn` takes it out of the
+  bank, each source keeping its share of the remainder, and raises `leaders_earned`. The new person's
+  opening experience is the points paid.
+- **The first leader** takes the band's post at once. It needs the band's own culture layer: the
+  **kind** is the sign of `HierarchicalEgalitarian` (below zero a `Chief`, zero or above an
+  `ElderCouncil`). A band with no layer yet banks but waits. A leaderless band seats its first from
+  whichever bank pays first.
+- **Every later one** joins the pool with a `leader_rose` line, the article from
+  `title_with_article`: "<Name>, an Engineer, has risen in Band <id>".
+- **Feed for the first**: `CommandEventKind::LeaderEmerged` `.with_band(band)`, detail
   `kind=chief|elder_council name=<name>`, label "Orrin is chief" / "The elders' council forms; Orrin
   speaks for it".
 - **Arrival takeover** (#860): the first managing pass over a band with a leader gives it an order for
   every kind in `labor_config.json` -> `band_orders.ordered_kinds` (owner Chief, `starting_target`),
   and `advance_leadership` ends by draining `LaborAllocation::unannounced_takeover` into one
   `Extraction`-kind feed line per band, `.with_band(band)`: "Orrin is chief of Bitterbrook — he takes
-  over the band's work: he keeps 20 turns of food, 30 stone and 30 wood on hand." / "Bitterbrook's elders take over the band's work: they keep …". Mechanism:
-  `work-party.md` -> "A chief keeps an ordered material on hand".
+  over the band's work: he keeps 20 turns of food, 30 stone and 30 wood on hand." / "Bitterbrook's
+  elders take over the band's work: they keep …". Mechanism: `work-party.md` -> "A chief keeps an
+  ordered material on hand".
+
+**`leaders_earned == 0` means the band cannot be given a leader** (a command refusal).
+
+### A vacated band post
+
+`leaders::fill_band_post`: the pool leader of the band's people with the most Civic experience (ties
+to the most in all, `best_in`), so a Military Leader is taken last, else a new Civic leader raised
+from that band with no experience, which counts in neither `leaders_earned` nor the bank. It runs at
+once, so a led band is never leaderless.
+
+### Bands that change hands or end
+
+`leaders::reconcile`: a band gone over to another people (defection, conquest, breakaway) takes its
+post holder, whose `faction` changes; a band that no longer exists loses its holder from the registry.
+Pool leaders stay with their people. It runs at the start of `advance_leadership` and
+`advance_tribes`, and before `assign_leader` reads the registry. A split's new band starts with no
+leader and nothing earned.
+
+## Life stages and old age
+
+**The stages are set when the person is made**, in `LeaderRegistry::mint`, from the map seed and the
+leader id alone (`LeaderClock`, salted draws apart from `death_draw`), so every way of making a
+leader gets them and a reload draws the same. `LeaderMaking` (name catalog, seed, clock) is what
+`mint` takes.
+
+| Draw | Range |
+|---|---|
+| age on appearing | uniform over whole turns `leader_age_youngest ..= leader_age_oldest` |
+| age middle age begins | `leader_middle_age` x (1 +- `leader_stage_spread`), whole turns |
+| age old age begins | `leader_old_age` x (1 +- `leader_stage_spread`), whole turns; after middle age and the day they appear |
+
+The ages only place `middle_turn` and `old_turn`; the person keeps no age. A new leader is young
+adult or middle aged, never old.
+
+| Stage | Chance of dying in one turn (`leaders::death_chance`) |
+|---|---|
+| young adult | `leader_death_young` |
+| middle aged | `leader_death_middle` |
+| old | `leader_death_old` + `leader_death_old_rise` x turns since `old_turn`, at most 1 |
+
+**The draw** is a number in `[0, 1)`, a pure function of the map seed, the turn and the leader id
+(its own salt, the turn and the id mixed apart), so a reload replays it. All chances 0 means nobody
+dies of age or suddenly.
+
+**The step** (`leadership::pass_of_years`) runs in `advance_leadership` after the posts are reconciled
+against the bands and before the turn's points are handed out, over every people's leaders, in leader
+id order:
+
+1. Each leader dies when the turn's draw is under the chance of the stage they hold
+   (`LeaderRegistry::dying`). All of the turn's dead leave the registry before any post is filled, so
+   nobody is seated on the turn they die.
+2. Stages move on (`advance_stages`), and everyone who became old is told of once. A leader therefore
+   never dies old before their old age has been told.
+
+| Post of the dead | What follows |
+|---|---|
+| a band's | `fill_band_post` at once; the death line names the successor, and no `leader_posted` line is written for that band |
+| a tribe's, settled | `advance_tribes`, later the same turn, seats an acting leader (`uphold_tribe_post`, the clock restarts, the `leader_posted` line); the city's Mayor follows |
+| a tribe's, acting (they hold a band post) | the band rule, then the tribe picks its acting leader again |
+| a unit's | the post stays empty and `Unit.lost_leader` is set. Nobody is shaken: `shaken_penalty` keys on `Battle.shaken`, which only a death in battle writes |
+| the pool | gone |
+
+**Feed.** `leader_old` ("Orrin, chief of Rushford, has grown old.") and `leader_died`: "Orrin, chief
+of Rushford, has died of old age. Tamsin leads now." for an old leader (`cause=age`), "has died
+suddenly." for one not yet old (`cause=sudden`). The clause between the commas names the post
+(`leaders::Station`): "chief of", "alderman of" (a city's ward), "who speaks for" (a council), "who
+leads" the tribe, city or unit, "who has no post"; a death words it in the past. Detail: `leader=
+name= post=band|tribe|unit|pool` plus `band=`/`tribe=`/`unit=`; a death carries `cause=` ahead of
+`post=` and, for a band, `next= next_name=`. A death in battle carries `cause=battle`.
+
+## The `assign_leader` command
+
+`assign_leader <faction> <leader_id> band=<id>|tribe=<id>|unit=<id>|pool [fill=<leader_id>]`
+(`leaders::assign_leader`; proto `AssignLeaderCommand`, envelope field 117;
+`CommandPayload::AssignLeader`; seat-gated by `faction`).
+
+- The target post's holder goes to the pool.
+- A band post the chosen leader leaves is taken by `fill` if given (it must be in the pool once the
+  leader has moved, so the person just displaced is legal), else by `fill_band_post`.
+- A tribe whose leader moves to a band goes back to an acting leader.
+- Choosing the acting leader for the tribe settles them and vacates their band.
+- **Refused**, with a sentence on the feed and nothing changed: a leader, band or tribe of another
+  people; a band that has never earned a leader; a leader already in that post; an illegal `fill`.
+
+`assign_leader` logs each post taken once, and a refusal is a `leader_posted` entry too. A success
+re-reads the city mayors and the tribe proposals.
+
+## Military leaders
+
+**Earned by fighting** (`battle/aftermath.rs`, the turn's step after `resolve_battles`). Every battle
+that ends after at least one round banks points by side: won, lost and held together, or broke (a
+`Spared` ending is broke for both sides).
+
+| Who fought | Where it banks |
+|---|---|
+| a soldier unit, marching or defending from its station | `Unit.military_points`, priced by `Unit.military_leaders` |
+| a camp's militia | the camp band's `BandLeadership.banks[Military]` |
+| a war party | its home band's bank |
+
+The price is `leader_threshold`, counted per bank. One bank raises at most one leader per turn. A
+unit's leader joins the pool with the price paid as Military experience, home the unit; no soldier
+leaves the unit. A band with no leader seats its first from the military bank exactly as a Civic one
+(`raise_first_band_leader`); a band with no culture layer keeps the points and waits. A guard that
+grows hands bank and count to its new 1st Squad. A unit removed or changing people leaves its
+earned leaders at home with the guard's tribe, else the band (`reconcile_units`,
+`Leader.unit_fallback`). A recon skirmish is not a stored battle and banks nothing.
+
+**Deeds.** Beside the points, what earned them is kept by side (`leaders::Deeds { attacked,
+defended, commanded }`): `Unit.deeds` follows `military_points` wherever it goes, and
+`BandLeadership.military_deeds` sits beside the band's Military bank (militia defend; a war party's
+follows its group's side). A bank that raises a Military leader for `price` gives them `price /
+points held` of its deeds and keeps the rest.
+
+**Experience in a post.** A unit's leader gains Military experience equal to the points their
+unit banked. A headquarters' leader gains the best of the units under them that fought within reach,
+times `level_share` once per level above. A soldier unit's leader
+adds the same points to `attacked` or `defended` by the side the unit fought on; a headquarters'
+leader adds their gain to `commanded`.
+
+**Unit posts.** Every unit of a guard, containers included; never the root or a war party. Nothing
+fills one by itself. `assign_leader` refuses, each in one sentence: not the people's unit; already
+leads it; the unit is in a battle; the leader's present unit is in a battle; a walking unit or
+headquarters; the leader is out with another unit; the unit is away from its people's camps and the
+leader is not on its hex (a pool leader is at home). `fill=` passes the same checks, and a unit left
+without it stays without a leader. `pool` takes a unit's leader out of the post under the same checks;
+it is refused for a band's or a tribe's leader, whose posts are never empty.
+
+**Death in battle.** A unit that loses people in a turn's rounds loses its leader with probability
+killed / standing before x `leader_exposure` (0.4 of a soldier's own risk), and always when every one
+of them was killed; drawn from the battle seed and the leader id
+(`death_draw`). `LeaderRegistry::die` removes the person, the feed gets `leader_died`, and the unit
+is **shaken** until that battle ends: `shaken_penalty` off in place of its own leader's help.
+`Unit.lost_leader` (`lostLeader` on the wire) stays set until somebody takes the post.
+
+## What a leader gives
+
+`leader_help::help_of`, summed over a soldier unit and every unit above it below the root:
+`(military + other_kind_share x other experience) x help_per_experience x home_bonus (at home)
+x level_share ^ levels up x reach`. At home for a unit post: earned in that unit, below it or above it
+in its chain, or by the tribe, city or band the guard serves. Reach is 1 for a unit's own leader and
+a headquarters' reach above it (`battles.md` -> "Headquarters").
+
+## Leader statistics
+
+`command_config.json` -> `statistics`, a map by id. Each entry is `name`, `description`,
+`grows_from` (a weight per deed) and `gives` (per point of value, each of five effects). Every key of
+both is required, every number finite and `>= 0`; an empty map is legal. A statistic is worked out
+when read and never stored, so retuning or adding one applies to every living leader, and a new one
+is a config entry (plus its Workbench row, which `tests/tuning_manifest_drift.rs` demands).
+
+A statistic's **value** is the sum of `grows_from[deed] x deeds[deed]`. What a leader gets is, for
+each effect, the sum over statistics of `value x gives[effect]` (`CommandConfig::gifts`):
+
+| Effect | Meaning |
+|---|---|
+| `attacking` | share added to a unit's attack while its group attacks |
+| `defending` | share added to its defence while its group defends |
+| `hold` | share its break point is raised by |
+| `range_hexes` | whole hexes added to their own headquarters' command range |
+| `units` | whole units added to what their own headquarters handles |
+
+`attacking`, `defending` and `hold` travel as help does (`leader_help::carried`: `home_bonus`,
+`level_share` per level, reach, summed over every leader above, x the headquarters' factor).
+`range_hexes` and `units` act on the leader's own headquarters only.
+
+| Shipped | Grows from | A point gives |
+|---|---|---|
+| Command | `commanded` x1 | 0.05 hexes of range, 0.05 units |
+| Daring | `attacked` x1 | 0.004 `attacking` |
+| Steadiness | `defended` x1 | 0.01 `hold` |
+
+## What a leader gives a band, tribe or city
+
+`leader_work.rs`. A leader makes work **of their own kind** go better where they lead:
+`experience of that kind x work_help_per_experience x work_home_bonus (at home)`. No share for other
+kinds; Military gives none here (the army reads it). A band's figure is its own leader's plus its
+settled tribe leader's x `work_level_share`; an acting tribe leader gives the tribe nothing and still
+helps their own band. At home for a band or tribe post (`at_home`): the home is the post, a band of
+that tribe or city, or the tribe or city the band is in; a unit home counts as its `unit_fallback`.
+
+| Kind | Effect |
+|---|---|
+| Civic | the leader's own reach x (1 + their own help), never summed with the level above ("A leader's reach") |
+| Religious | a held monument's belief each turn x (1 + the best help among the bands that paid its keeping; nobody, none); a ward's rites x (1 + the ward's help) |
+| Engineer | bench progress per turn x (1 + the band's help), in the turn and in every forecast (`BandBench::work_rate`) |
+| Education | a ward's teachers count as heads x (1 + the ward's help) |
+
+**`BandLeadership::work_help(kind)` is the one question every consumer asks.** The figures are struck
+by `refresh_leader_work`, between the last turn stage and the snapshot, after `assign_leader` and at
+the end of a scenario load, onto `BandLeadership::work_help`, `BandBench::leader_help` and
+`Tribe::civic_help`, all saved. The next turn works the figure the last frame forecast with, so a
+forecast cannot disagree with the turn. The monument's keeper help rides
+`TileImprovement::keeper_help` from the labor pass to `advance_improvement_belief`.
+
+At home, 10 / 30 / 50 experience of a kind gives 6.25% / 18.75% / 31.25%; through a settled tribe
+leader 4.4% / 13.1% / 21.9%.
 
 ## Config
 
 | File | Purpose |
 |---|---|
-| `src/data/leadership_config.json` (env `LEADERSHIP_CONFIG_PATH`; `leadership_config.rs`) | `practice_threshold` (10.0), `practice_per_directed_build` (3.0), `practice_per_split` (3.0), `practice_per_herd_hex` (1.0), `practice_per_stage_reached` (5.0), `practice_per_tribe_joined` (5.0); and the tribe levers `tribe_weight_origin` (3.0), `tribe_weight_likeness` (3.0), `tribe_weight_tie` (2.0), `tribe_weight_belief` (1.0), `tribe_weight_acting` (3.0), `tribe_weight_settlement` (2.0), `tribe_weight_monument` (2.0), `tribe_weight_settlement` (2.0), `tribe_points_fade_turns` (100.0), `tribe_score_threshold` (100.0); and the reach levers `reach_chief_people` (150.0), `reach_paramount_bands` (4.0), `over_reach_efficiency` (0.5); and the levy levers `levy_share_low` (0.25), `levy_share_normal` (0.5), `levy_share_high` (1.0), `tribe_acting_full_share` (0.2); and the city levers `city_decay_grace_turns` (20), `city_join_offer_turns` (5), `city_join_auto_turns` (5), `specialization_food_extra_turns` (10), `teaching_share_per_teacher` (0.002), `rites_belief_per_worker` (0.003), `rites_half_saturation` (50.0) ("A city grows out of a tribe"). Strict: every key required, unknown keys rejected; the practice levers (bar `practice_per_tribe_joined`), the fade turns, the threshold and the two reaches finite and `> 0`, the seven weights and `practice_per_tribe_joined` finite and `>= 0`, `over_reach_efficiency` finite and in `(0, 1]`, the three levy shares `0 < low <= normal <= high <= 1`, `tribe_acting_full_share` in `(0, 1]`. All are Workbench levers (`ConfigOverrideKind::Leadership`, proto 11) |
+| `src/data/leadership_config.json` (env `LEADERSHIP_CONFIG_PATH`; `leadership_config.rs`) | `practice_threshold` (10.0), `practice_growth_per_leader` (1.0, finite `>= 0`), `acting_leader_turns` (5, `>= 1`), `tribe_name_max_chars` (24, `>= 1`), `practice_per_directed_build` (3.0), `practice_per_split` (3.0), `practice_per_herd_hex` (1.0), `practice_per_stage_reached` (5.0), `practice_per_tribe_joined` (5.0); and the tribe levers `tribe_weight_origin` (3.0), `tribe_weight_likeness` (3.0), `tribe_weight_tie` (2.0), `tribe_weight_belief` (1.0), `tribe_weight_acting` (3.0), `tribe_weight_settlement` (2.0), `tribe_weight_monument` (2.0), `tribe_weight_settlement` (2.0), `tribe_points_fade_turns` (100.0), `tribe_score_threshold` (100.0); and the reach levers `reach_chief_people` (150.0), `reach_paramount_bands` (4.0), `over_reach_efficiency` (0.5); and the levy levers `levy_share_low` (0.25), `levy_share_normal` (0.5), `levy_share_high` (1.0), `tribe_acting_full_share` (0.2); and the city levers `city_decay_grace_turns` (20), `city_join_offer_turns` (5), `city_join_auto_turns` (5), `specialization_food_extra_turns` (10), `teaching_share_per_teacher` (0.002), `rites_belief_per_worker` (0.003), `rites_half_saturation` (50.0) ("A city grows out of a tribe"); and the kind levers `practice_per_monument_keeping` (0.4), `practice_per_rites_belief` (2.0), `practice_per_craft_work` (0.05), `practice_per_lesson_taught` (40.0), `work_help_per_experience` (0.005), `work_home_bonus` (1.25), `work_level_share` (0.7), each finite and `>= 0` (0 switches it off); and the life levers `leader_age_youngest` (25), `leader_age_oldest` (50, `>=` the youngest and under the earliest old age), `leader_middle_age` (40), `leader_old_age` (60), `leader_stage_spread` (0.15, in `[0, 1)`; the latest middle age is before the earliest old age), `leader_death_young` (0.002), `leader_death_middle` (0.007), `leader_death_old` (0.04), each chance in `[0, 1]`, and `leader_death_old_rise` (0.002, finite `>= 0`) ("Life stages and old age"). Strict: every key required, unknown keys rejected; the practice levers (bar `practice_per_tribe_joined`), the fade turns, the threshold and the two reaches finite and `> 0`, the seven weights and `practice_per_tribe_joined` finite and `>= 0`, `over_reach_efficiency` finite and in `(0, 1]`, the three levy shares `0 < low <= normal <= high <= 1`, `tribe_acting_full_share` in `(0, 1]`. All are Workbench levers (`ConfigOverrideKind::Leadership`, proto 11) |
+| `src/data/command_config.json` (env `COMMAND_CONFIG_PATH`; `command_config.rs`) | military leaders and headquarters: `military_points_won` 3, `military_points_lost` 5, `military_points_broke` 2, `leader_exposure` 0.4, `shaken_penalty` 0.1, `help_per_experience` 0.003, `other_kind_share` 0.5, `home_bonus` 1.25, `level_share` 0.7, `headquarters_people` (by level 1..7: 2, 3, 4, 6, 8, 12, 16), `headquarters_leader_death` 1.0, `range_first` 3, `range_growth` 1.5, `range_fade_multiple` 2.0, `road_hex_cost` 0.5, `exposed_tiles` 3, and `media` (id, word, range multiplier, required knowledge or null; the best known is used; one row, `runners` x1); `headquarters_units` 4 (whole, `>= 1`), `over_units_share` 0.5 (in `(0, 1]`), `statistic_full` 50 (`> 0`; the value that fills a bar) and `statistics` ("Leader statistics"). Workbench levers under Army leaders (`ConfigOverrideKind::Command`, proto 20) |
 | `src/data/leader_names.json` (env `LEADER_NAMES_PATH`; `leader_names.rs`) | The leader-name pool — content, not tuning. A duplicate or empty pool is refused at load |
-| `intensification_ladder.json` → `rungs[].directed_work` | `true` on `cultivate`, `sow`, `tame` and `corral` |
+| `intensification_ladder.json` → `rungs[].directed_work` | `true` on `cultivate`, `sow`, `tame`, `corral`, `food_stores:storage_pit`, `food_stores:granary` and `belief:monument` |
 
 ## Save, wire and the Telling
 
-- **Save**: `BandRecord::leadership` (capture and restore); no `Entity` in it.
-  `BandLeadership` is `SIM_STATE_COMPONENTS` in `tests/sim_state_coverage.rs`; the two handles are config.
-- **Wire**: appended to `PopulationCohortState` — `leaderName`, `leaderKind` (0 none, 1 chief, 2
-  elders' council), `leadershipPractice` (the sum), `leadershipThreshold` (the config threshold,
-  echoed so a client can say "N of M"), and the five per-source parts `leadershipFromBuilds`,
-  `leadershipFromSplits`, `leadershipFromHerd`, `leadershipFromStages`, `leadershipFromTribe` (they sum to
-  `leadershipPractice`, which is what a split bar draws). Own bands only; a foreign row carries the
-  defaults. Reach rides after the tribe fields (below).
+- **Save**: `SimState::leaders` (`LeaderRegistry`) and `BandRecord::leadership`; no `Entity` in
+  either (`SAVE_FORMAT_VERSION` 130: the banks by kind, the work help on the band, the bench and the
+  tribe, and the monument's keeper help; 132: each leader's `stage`, `middle_turn` and
+  `old_turn`; 133: `deeds` on leaders and units, `military_deeds` on the band, and
+  `BattleGroup.lead`'s four shares).
+- **Wire, the band row**: appended to `PopulationCohortState` — `leaderName`, `leaderKind` (0 none, 1
+  chief, 2 elders' council), `leadershipPractice` (the sum), `leadershipThreshold` (the price of the
+  band's NEXT leader) and the five per-source parts `leadershipFromBuilds`, `leadershipFromSplits`,
+  `leadershipFromHerd`, `leadershipFromStages`, `leadershipFromTribe` (they sum to
+  `leadershipPractice`, which is what a split bar draws). Reach rides after the tribe fields (below). The posts: `leaderId`,
+  `leadersEarned`, `tribeLeaderId`, `tribeLeaderActing`, `tribeLeaderActingTurnsLeft`,
+  `tribeLeadershipPractice`, `tribeLeadershipThreshold`. Own bands only; a foreign row carries the
+  defaults.
+- **Wire, the banks**: `leaderBanks` and `tribeLeaderBanks` (`LeaderBankState { specialty,
+  specialtyWord, practice, threshold }`; the tribe's on every own member band, as
+  `tribeLeadershipPractice` is), with or without a leader. One function decides each list
+  (`leadership::bank_readings`): Civic, then in `ALL` order every kind the place can earn, at zero
+  too and at its real price, plus any it holds points or a count of. A band can earn Civic,
+  Military, Religious and Engineer, and Education as a ward of a city on no tribe; a tribe Civic and
+  Religious, and Education once a city stands on it.
+- **Wire, the help**: `leaderHelp` (`LeaderHelpState { specialty, specialtyWord, help,
+  fromBandLeader, fromTribeLeader }`): Religious, Engineer and Education above 0, own bands only.
+  Civic help shows in `leaderReach` / `tribeLeaderReach`.
+- **Wire, the people**: `LeaderSection` on snapshot and delta (`snapshot/leaders.rs`), viewer-scoped,
+  id order, re-sent whole when it changes: `LeaderState { id, name, specialty, specialtyWord,
+  experience, experienceByKind, homeKind (1 band, 2 tribe, 3 city, 4 unit), homeId, homeName,
+  postKind (0 pool, 1 band, 2 tribe, 3 unit), postId, postName, earnedTurn, sinceTurn (0 in the
+  pool), stage, statistics, army }`, and the section's `statistics: [{ id, name, description }]`,
+  the configured ones by id. A leader's `statistics` rows are `{ id, fill }`, `fill` being value /
+  `statistic_full` held to 1: one per configured statistic for a Military Leader and anyone with
+  deeds, none otherwise. `army` is `{ help, attacking, defending, hold, rangeHexes, units }`, what
+  they give away from home as the leader of a unit. `stage` is the id (`young_adult`, `middle_aged`, `old`); `middle_turn` and
+  `old_turn` are not on the wire. `experience` is the total; `experienceByKind` rows are `{ specialty, specialtyWord,
+  points, help, helpAtHome }` for kinds with points above 0, `help` / `helpAtHome` being that
+  leader's own work help away from and at home (0 for Military). An acting tribe
+  leader reads as their band post; the tribe side is on the band row.
 - **The Telling**: signals `leadership.chiefs_emerged_this_turn` / `leadership.councils_emerged_this_turn`
-  and nouns `leadership.newest_chief` / `leadership.newest_council` (kind-scoped, so a chief and a
+  and nouns `leadership.newest_chief` / `leadership.newest_council`, all read off
+  `first_leader_turn`, so only a band's first leader is news (kind-scoped, so a chief and a
   council emerging together each name their own leader; see `telling.md`), driving the beats
   `leadership.chief_rises` and
   `leadership.council_forms` (not `once`; each band may get one). The prose says the band grew too
@@ -175,12 +466,13 @@ Tests: `core_sim/tests/leadership_consent.rs`.
 Design: `docs/plan_labor_at_scale.md` ("A leader can only run so much well"). Code:
 `LeaderReach` and its constructors in `leadership.rs`. Each leader has a **reach** (how much it runs
 well) and a **load** (how much it actually runs). Past the reach orders are carried out worse, never
-refused. Reach is a pure function of current state and config: no sim state, nothing saved.
+refused. Reach is a function of config and the leader's struck Civic help ("What a leader gives a
+band, tribe or city"), and may be fractional.
 
 | Level | Reach | Load |
 |---|---|---|
-| Band leader (chief or elders' council) | `reach_chief_people` people | the band's total people (`PopulationCohort::size`, the headcount the tribe code ranks bands by) |
-| Tribe leader (paramount chief or council of chiefs) | `reach_paramount_bands` member bands | the tribe's member count |
+| Band leader (chief or elders' council) | `reach_chief_people` x (1 + own Civic help) people | the band's total people (`PopulationCohort::size`, the headcount the tribe code ranks bands by) |
+| Tribe leader (paramount chief or council of chiefs) | `reach_paramount_bands` x (1 + own Civic help, settled leaders only) member bands | the tribe's member count |
 
 Kind (hierarchical or egalitarian) does not change reach. `LeaderReach::orders_carried_out(config)` is `1` when
 `load <= reach` (and for load 0), else
@@ -278,22 +570,43 @@ their cross pairs have banked the points to be close, then the one holding more 
 dissolves, its bands reading as joining. Membership becomes the group's current bands and is diffed
 for join/leave. A tribe with no group of its people dissolves.
 
-**The leader is a member's chief, promoted.** Not a new person: the tribe's `TribeLeader { name,
-kind, since_turn, band }` is the `BandLeader` of the **largest chiefed member band** (most people;
-ties lowest `BandId`), same name; `Chief` becomes `ParamountChief` and `ElderCouncil` becomes
-`CouncilOfChiefs`, and `band` records whose it is. If that band is no longer a member, the leader is
-re-promoted from the current largest chiefed member (`since_turn` = that turn), with no event of its
-own. The tribe's **name** is "<largest member band's name> tribe" (largest by people overall, chiefed
-or not), fixed at formation. A dissolved tribe's leader is gone; a re-formed tribe is a new tribe
-with a new id. Leaders carry no stats.
+**The tribe has a leader of its own** (a person holding `LeaderPost::Tribe`), and a **seat**
+(`Tribe::seat`, the member band it is led from; settlement, proposals and the city read it). The seat
+opens as the first acting leader's band; if it leaves, it becomes the largest led member. The tribe's
+`TribeLeader { id, name, kind, since_turn, acting }` takes its kind from the seat band when the tribe
+forms (`Chief` -> `ParamountChief`, `ElderCouncil` -> `CouncilOfChiefs`) and keeps it. The tribe's
+**name** is "<its own name> tribe", never a member band's: minted at formation, taken from the city its
+bands are wards of where there is one, and changed only by `tribe_rename` (`band-names.md` -> "Tribe
+and city names").
 
-**What the player is told.** Four `CommandEventKind`s, each filed under the tribe's people with
+- **Acting.** When a tribe forms, or its post falls empty, the most experienced member-band leader
+  acts for it and keeps their band post (`acting: true`, `since_turn` the turn it began). An acting
+  leader is not a post holder in the registry and earns no experience from tribe works.
+- **Settled by the clock.** After `acting_leader_turns` with no choice made, the acting leader takes
+  the tribe's post for good and their band's post is filled ("A vacated band post" above). If the
+  acting leader's band leaves, another is picked and the clock restarts.
+- **A settled leader stays** when bands leave. A tribe still needs a led member band; a dissolved
+  tribe's leader goes to the pool.
+
+**The tribe earns its own leaders.** A finished build on a tribe work (a levy row's build) whose rung
+is `directed_work` banks `practice_per_directed_build` on the TRIBE (`Tribe::practice`), once however
+many members carried it, and not on the carrying band. The labor pass parks it on the band
+(`pending_tribe_practice`) and `advance_tribes` moves it across, giving a settled tribe leader the
+same as experience. The price, growth and `leaders_earned` are the band's rule, on `Tribe`; the
+person raised joins the pool with the tribe as home, or the city when one stands on it.
+
+**What the player is told.** A leader taking a tribe's post, or beginning to act for it, is a
+`leader_posted` line against the seat (detail `leader= name= tribe= acting=0|1`): "Orrin takes over
+the Velmar tribe in 5 turns" while acting (the turns left of the wait), "Orrin now leads the Velmar
+tribe" (a council: "speaks for") once settled; a tribe a city stands on reads "Velmar City"
+(`CityRegistry::title_of_tribe`). Four tribe
+`CommandEventKind`s, each filed under the tribe's people with
 `with_band`. Bands are spelled in labels as `Band <id>` (`systems::band_label`) and in details as
 `band=<BandId.0>`, so the client swaps in the roster name; no detail carries `name=`.
 
 | Kind | Label | Detail | Against |
 |---|---|---|---|
-| `TribeFormed` | "Reedwater tribe forms; Orrin is paramount chief" / "Reedwater tribe forms; a council of chiefs gathers, Orrin speaks for it" | `tribe=<id> kind=paramount_chief\|council_of_chiefs leader=<name>` | the largest band |
+| `TribeFormed` | "Velmar tribe forms; Orrin takes over in 5 turns" (`acting_leader_turns`; the same sentence for a council) | `tribe=<id> kind=paramount_chief\|council_of_chiefs leader=<name> acting=1` | the largest band |
 | `TribeBandJoined` | "Band 4 joins the Reedwater tribe" | `tribe=<id> band=<BandId>` | that band |
 | `TribeBandLeft` | "Band 4 leaves the Reedwater tribe" (a band that no longer exists is not announced) | `tribe=<id> band=<BandId>` | that band |
 | `TribeDissolved` | "The Reedwater tribe breaks up" | `tribe=<id>` | the largest former band still standing |
@@ -374,12 +687,13 @@ echoed on the band's feed (`push_band_event`):
 | `tribe_work <f> <b> <branch> <x> <y> [<branch>:<rung>] [high\|normal\|low]` | add or update a work. With a rung the work declares a build to it through `build_gates::validate_tile_verb`, the band's own `build` verb's gate (knowledge, `rung_site_refusal`, the rung beneath, another people's improvement). **With no rung** the work is accepted exactly where `assign_labor ... tile` would be, through the same seam (`build_gates::place_tile_improvement_root`): another people's improvement on the site is refused `build_refused` with the band's own sentence ("The improvement at (x, y) belongs to another people."), and an empty site gets the branch's root. A **road work** (`route`) is one road tile and **requires** its rung (`route:dirt_road` = grade, `route:paved_road` = pave); its gate is `build_gates::validate_road_verb`, the band's own `grade` / `pave` gate, asked of the work's carrier | `not_a_tribe_work`, `road_needs_rung`, `road_kept_by_another_tribe` ("Another tribe keeps the road at (x, y)."), `unknown_rung`, `build_refused` (the gate's own sentence), `unknown_priority` |
 | `tribe_work <f> <b> stop <branch> <x> <y>` | remove the work and drop its levy rows; a road work's declared build goes with it, the road and its keeper stay | `no_such_work` |
 | `tribe_levy <f> <b> none\|low\|normal\|high` | set the ceiling | `unknown_levy` |
+| `tribe_rename <f> <b> <name...>` | rename the tribe and, when the band is a ward, its city; a lone band's city too (`band-names.md` -> "Tribe and city names") | `empty_name`, `name_too_long`, `name_taken`, `name_is_a_band`; `band_not_in_tribe` for a band in neither a tribe nor a city |
 | `tribe_scout <f> <b> <N>` | set the tribe's one range, clamped to `labor_config.scout.range_past_local_max` exactly as `assign_labor ... scout` clamps | - |
 | `tribe_proposal <f> <b> approve\|defer <key>` | answer the tribe leader's proposal ("The tribe leader proposes tribe works" below): `approve` adds its works through `tribe_work` at the default priority, `defer` hides the key for `labor_config.band_orders.proposal_not_now_turns` | `no_such_proposal` (the key is not the tribe's current offer, or no longer a candidate) |
 
 `assign_labor <f> <b> scout <N>` on a member is refused `scouting_set_by_tribe` when `N` (clamped) is not the band's current range; naming the current range with a `kit` is accepted and applies the kit alone, because the tribe owns the range and the kit is the band's (a band in no tribe is unchanged). Wire: one proto message `TribeOrderCommand` (field 100, `action` = `work | stop_work | levy |
-scout`), one `CommandPayload::TribeOrder { faction_id, band_id, action: TribeOrderAction }`; the text verbs
-are `tribe_work`, `tribe_levy`, `tribe_scout`, and `render_command_line` writes them back in the parser's
+scout | rename | ...`), one `CommandPayload::TribeOrder { faction_id, band_id, action: TribeOrderAction }`; the text verbs
+are `tribe_work`, `tribe_levy`, `tribe_scout`, `tribe_proposal` and `tribe_rename`, and `render_command_line` writes them back in the parser's
 own shapes. `xtask`'s command guard classifies it as band-addressed (durable `BandId`).
 
 **The tribe pass** (`tribe_levy::apply_tribe_pass`; `advance_tribe_levy` runs it for every tribe at the end
@@ -572,12 +886,13 @@ tribe holds, `supply_network_config.reach_tiles_in_tribe` 5, widened by a trail 
 and a live tie). Linked is re-read every turn (`city::linked_groups`, over `city::LinkWorld`), so a road
 that decays drops a ward (`WardLeft`). A band holding a `move_with_herd` hunt row is never a ward.
 
-**The seat** is the band the city is led from: the tribe leader's band while it is a chiefed ward,
-else the largest chiefed ward (a lone band: itself). **The Mayor** (Hierarchical, `CityLeaderKind::Mayor`)
-or **city assembly** is the seat's own `BandLeader`, promoted exactly as the tribe's leader is; while a
-city stands on a tribe, `advance_tribes` re-promotes the tribe's leader from the seat, so the two are
-one person. The sim sends kinds (`kind=mayor|city_assembly` on the wire, `CITY_LEADER_*`) and the client
-words them; a ward's own leader reads **Alderman** / **Ward council**, and the `LeaderEmerged` line for a
+**The seat** is the band the city is led from: the tribe's seat while it is a led ward, else the
+largest led ward (a lone band: itself). **The Mayor** (Hierarchical, `CityLeaderKind::Mayor`) or
+**city assembly** is the tribe's leader, acting included, the same person; a lone band's city is led
+by its band's leader. The title follows the kind, and a tribe becoming a city keeps its leader.
+`CityLeader { id, name, kind, since_turn, band }`; `city::sync_mayors` re-reads it after a command.
+The sim sends kinds (`kind=mayor|city_assembly` on the wire, `CITY_LEADER_*`) and the client words
+them; a ward's own leader reads **Alderman** / **Ward council**, and the `LeaderEmerged` line for a
 band that is a ward says "Orrin is alderman" / "The ward council forms; Orrin speaks for it"
 (`leadership::emergence_entry_in`, detail `kind=` unchanged, plus `city=<id>`).
 
@@ -595,8 +910,8 @@ group is parked in `SettlementStages::city_candidates`; `advance_cities` (Popula
 `.after(advance_settlements).before(advance_tribe_levy)`) founds the city from it the first turn. A lone
 chiefed band at the row is a candidate of its own. **The announcement is the existing
 `SettlementStageReached` line, and it is not re-fired while a city stands** (a stage that dips and
-recovers inside the grace says nothing). The city is named for the tribe, minus its " tribe" suffix (a
-lone band: its own name), fixed at forming.
+recovers inside the grace says nothing). The city is named for the tribe, minus its " tribe" suffix; a
+lone band's city mints its own name, never the band's (`band-names.md` -> "Tribe and city names").
 
 ### The tribe splits when the city forms
 
@@ -670,7 +985,8 @@ under the Leadership kind.
 
 ### State, save and wire
 
-`CityRegistry` (`SimState::cities`, `SAVE_FORMAT_VERSION` 89): per city `{ id, faction, name, seat,
+`CityRegistry` (`SimState::cities`, `SAVE_FORMAT_VERSION` 89; names are minted through
+`SimState::tribe_names`, version 129): per city `{ id, faction, name, seat,
 tribe, wards, ward_tiles, ward_people, mayor, since_turn, failing_turns, stage, short_of, focus }`, every
 band's join clock, the teaching marks; `SettlementStages::city_candidates` rides with it. Events:
 `CityFell`, `WardJoined` ("Greyfen becomes a ward of Reedwater"), `WardLeft` ("Greyfen is cut off from
@@ -693,22 +1009,77 @@ reading, decay and a silent recovery, the focuses, the checkpoint).
 
 ## Scenario section
 
-A scenario band takes the optional key `bands[].leader: true` (`core_sim/src/scenario/bands.rs`,
-`apply_leaders`). The file names neither the kind nor the name. The setter runs in `finish_scenario`
-after the outfit and auto-craft replays and immediately before labor (a `band_order` entry needs a leader, and a
-led band's restaff runs its chief's managing pass; a `leader: true` band's build-turn leadership, orders and
-listed rows are reset first),
-and gives the band its leader through `BandLeadership::appoint(axis_value, turn, name)`, the body
-`BandLeadership::emerge` runs after its `ready` check: the kind is `LeaderKind::for_axis_value` of the
-band's own `HierarchicalEgalitarian` culture reading, the name is `name_for_band(map_seed, band)`,
-`since_turn` is the current tick, and the practice bar is left where it stands. The same `LeaderEmerged`
-feed line (`emergence_entry`) is written. A band that already has a leader (the build turn can make one)
-is left alone. A band with no culture layer is refused at `factions[i].bands[j].leader`; a band has one
-by the time `finish_scenario` runs, so no test reaches that refusal.
+The leader keys of the bands and factions sections (`core_sim/src/scenario/bands.rs`), all optional.
+The file states a leader's specialty (the kind of work they were earned by), never whether they are a
+chief or a council, nor anyone's name.
 
-Export writes `leader: true` on a band that holds one and notes that its name and kind are derived again
-on load (the name from the band id, the kind from the culture axis then). A leaderless band with banked
-practice above zero is noted ("its leadership practice X of Y is not exported").
+| key | meaning | refused when |
+|---|---|---|
+| `bands[].leader: true` | the band opens with a leader (`apply_leaders`) | the band has no culture layer (`bands[j].leader`; a band has one by the time `finish_scenario` runs, so no test reaches it) |
+| `bands[].leader_kind` | that leader's specialty, one of the five words of `leader_pool[].kind`; absent is `civic` | without `leader: true` (`bands[j].leader_kind`); an unknown word fails the parse |
+| `bands[].leader_experience` | that leader's experience in `leader_kind`; absent is untried | without `leader: true`, negative or not finite (`bands[j].leader_experience`) |
+| `bands[].other_experience: { "<kind>": points }` | that leader's experience in kinds other than `leader_kind` | without `leader: true` (`bands[j].other_experience`); their own kind, an unknown kind, a figure negative or not finite (`bands[j].other_experience.<kind>`) |
+| `bands[].leader_middle_in` | whole turns from the load until that leader is middle aged, 0 or less for already (and that long ago); absent is drawn | without `leader: true`; not less than a stated `leader_old_in` (`bands[j].leader_middle_in`) |
+| `bands[].leader_old_in` | the same for old age | without `leader: true` (`bands[j].leader_old_in`) |
+| `bands[].leader_deeds: { attacked, defended, commanded }` | what that leader has done; each absent is 0 | without `leader: true` (`bands[j].leader_deeds`); a figure negative or not finite (`bands[j].leader_deeds.<deed>`) |
+| `bands[].leadership_practice` | the practice banked toward the band's next leader, the figure at load | negative or not finite (`bands[j].leadership_practice`) |
+| `bands[].leader_banks: { "<kind>": points }` | points banked toward the band's next leader of each kind but Civic | a key that is not such a kind, a figure negative or not finite (`bands[j].leader_banks.<kind>`) |
+| `factions[].tribes[].leader_banks` | the same for the tribe's banks | the same (`tribes[k].leader_banks.<kind>`) |
+| `factions[].leader_pool: [{ home, experience, kind, other_experience, middle_in, old_in, deeds }]` | leaders waiting in the pool at load; `home` is a band id of this faction, `kind` `civic` (absent), `military`, `religious`, `engineer` or `education` (`apply_leader_pool`) | `home` is not a band of this faction (`leader_pool[k].home`); `experience` negative or not finite (`leader_pool[k].experience`); `other_experience` as on a band (`leader_pool[k].other_experience.<kind>`); `middle_in` not less than a stated `old_in` (`leader_pool[k].middle_in`); a `deeds` figure negative or not finite (`leader_pool[k].deeds.<deed>`) |
+
+**`leader: true`.** The setter runs in `finish_scenario` after the outfit and auto-craft replays and
+immediately before labor (a `band_order` entry needs a leader, and a led band's restaff runs its
+chief's managing pass; a `leader: true` band's build-turn leadership, orders and listed rows are
+reset first, and its build-turn holder removed). It mints a real person through
+`leaders::raise_first_band_leader`, the body emergence runs, with one leader of `leader_kind` earned
+(`leaders_earned` for Civic, else that kind's bank): chief or council is
+`LeaderKind::for_axis_value` of the band's own `HierarchicalEgalitarian` reading, `since_turn` is the
+current tick, and the same `LeaderEmerged` feed line (`emergence_entry`) is written. A band that
+already has a leader is left alone. A scenario tribe opens with an acting leader, as any new tribe
+does.
+
+**Stages** (`LeaderRegistry::set_stages`, as of the load's turn) are resolved at load with no feed
+line. Where one of the two is stated and the other's draw contradicts it, the drawn one moves to keep
+middle age before old age. A scenario names no unit's leader, so a unit leader's stages are stated on
+the waiting leader.
+
+**`leader_pool`.** Each entry is minted through `LeaderRegistry::mint` in file order, after every
+band's own leader, with no feed line. **A pool leader counts as earned by the home band**: its
+`leaders_earned` rises by one per entry, because that is what `BandLeadership::earn` does for every
+later leader a band raises, so the band's next one costs `leader_threshold` of the raised count (a
+band with `leader: true` and one pool leader pays for its third). A home band with no leader counts
+them the same way. An entry of another kind is counted in that kind's bank instead.
+
+**`leadership_practice`** (`apply_leadership_practice`, on the finished world) replaces the bank: the
+figure is held as `from_builds`, the other four sources are zeroed, and `stages_paid` is raised to
+the stage the band stands in, so neither the build turn's banking nor the first turn's stage credit
+moves it. A stage reached after load pays as usual. At or over the price, the game's own pass raises
+a leader on the first turn.
+
+**`leader_banks`** sets exactly the figure for each kind it names (bands in
+`apply_leadership_practice`, tribes as they are founded); a kind left out keeps what the load banked.
+
+**Export** writes the band keys: `leader_banks` (each bank above 0), `leader: true`, `leader_kind` (absent
+for Civic), `leader_experience` and `other_experience` (the holder's experience in their own kind and
+in each other, with the points not yet handed over; 0 is left out), `leadership_practice` (always on a led band, else when
+above 0) and `leader_pool` (the faction's waiting leaders whose home is a band of its section, with
+their `kind`, `experience` and `other_experience`), with both stages of every exported leader
+(`leader_middle_in`, `leader_old_in`, `middle_in`, `old_in`). Deeds are written
+(`leader_deeds`, `deeds`) for anyone with a figure above 0; a unit's or a militia bank's are not. Noted and not exported: a leader's name (derived
+again from the new leader id) and whether they are a chief or a council (from the culture axis),
+a tribe's settled leader, a waiting leader whose home is a tribe, a city or a band outside the
+section, and a band whose reload counts a different number earned of any kind (one of its people holds another
+post). A band's post holder reloads with that band as home.
+
+`core_sim/scenarios/leaders_playtest.json` sets all of them on `city_forming_playtest.json`'s economy
+(`tests/leaders_playtest_scenario.rs`): a pool leader of every kind, a kept monument and banks that
+raise a Religious Leader and an Engineer within about 5 turns, and a tribe Education bank that a ward
+put on Learning (its wood and stone orders released and their hands taken off) fills within a few
+turns of the city forming. It leaves `woodcraft` unlearned so there is a lesson to teach. Its
+ordinary chiefs and waiting leaders are young adults or middle aged; Foxhollow's chief grows old on
+the third turn, and Brookfell's chief, the 44-experience waiting Civic leader and the 3-experience one
+load old. `army_leaders_playtest.json` loads its most experienced waiting Military Leader old and gives its
+three waiting Military Leaders deeds.
 
 ### The `tribes` section
 
@@ -716,7 +1087,7 @@ practice above zero is noted ("its leadership practice X of Y is not exported").
 entry as one tribe at load, so a settlement scenario opens with its tribe instead of earning it over about
 eighteen turns. Each entry is founded in `finish_scenario` **after `apply_leaders` and before labor** through
 `tribe::found_scenario_tribe`, which runs `found_tribe`, the body `advance_tribes` forms a group with (id, name,
-the largest chiefed member's leader promoted, opening scouting range, `formed` count, the `TribeFormed` line).
+an acting leader, opening scouting range, `formed` count, the `TribeFormed` line).
 The load then **establishes** what the game would have to earn, so the next turn keeps the tribe (it does not
 refuse a file that lacks them): every member is set to one belief anchor (the strongest place of belief on the
 map, a `tiles[].belief` or the dead the build turn buried), every pair with a missing direction gets a full tie
@@ -725,6 +1096,7 @@ resolved once (`advance_settlements`), so the world opens at its stage.
 
 | key | meaning | refused when |
 |---|---|---|
+| `tribes[].name` | optional: the tribe's own bare name (and its city's), held to `tribe_rename`'s rules; absent mints one. Every name the file gives is held before any tribe is founded | empty, over `tribe_name_max_chars`, another tribe's or city's, or one of the people's bands' at `tribes[k].name` |
 | `tribes[].bands` | the member bands' scenario ids, all of this faction (a tribe is one people, so another people's band is "not a band of this faction") | fewer than `MIN_TRIBE_BANDS` (2) bands at `tribes[k].bands`; an id the faction does not declare; an id listed twice in one tribe or in two tribes; at apply time, no member with a leader (`leader: true`, or one the build turn emerged) at `tribes[k]`; no place of belief on the map |
 
 **`tribes[].city`** is optional (`true` only; `false` is refused at `tribes[k].city`): it stands the tribe's city at load by running `city::advance_cities` once after the tribes are founded and `advance_settlements` has resolved their stages, so the city (name, wards, seat, Mayor) is the game's own and is on the first frame; a tribe that does not meet the city row at load is refused at `tribes[k].city`. Without it a city forms on a later turn, or never.
@@ -741,5 +1113,5 @@ section (`rung: trail`) and its lesson listed in `knowledge`; any refusal the ve
 priority included) stops that tribe's works at `factions[i].tribes[k].works[w]` with the verb's message.
 `core_sim/scenarios/tribe_bench_playtest.json` uses it (tests: `tests/tribe_bench_scenario.rs`).
 
-Export writes no tribes and notes "tribes are not exported" (so no works either).
+Export writes no tribes and notes "tribes are not exported" (so no names or works either).
 

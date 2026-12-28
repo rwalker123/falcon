@@ -481,7 +481,7 @@ func _current_targeting_info() -> Dictionary:
 		# Scout is the only BAND verb that arms a TILE pick: Trade's destination is the open sheet's passive
 		# pre-selection below, and its Send commits to it. The army's March on... and a war party arm the
 		# same pick under their own command word (`HudArmyVocab.PICK_COMMANDS`).
-		return {
+		var info := {
 			"active": true,
 			"command": String(HudArmyVocab.PICK_COMMANDS.get(
 				String(_pending_verb_pick.get(VERB_PICK_MISSION_KEY, "")), VERB_PICK_COMMAND_SCOUT)),
@@ -490,6 +490,11 @@ func _current_targeting_info() -> Dictionary:
 			"origin_y": oy,
 			"context_label": HudFormat.band_name(band),
 		}
+		if band.has(HudArmyVocab.PICK_TITLE_KEY):
+			info[HudArmyVocab.PICK_TITLE_KEY] = band[HudArmyVocab.PICK_TITLE_KEY]
+			info[HudArmyVocab.PICK_PROMPT_KEY] = band.get(HudArmyVocab.PICK_PROMPT_KEY, "")
+			info["context_label"] = ""
+		return info
 	if not _pending_pick_quarry.is_empty():
 		var band: Dictionary = _pending_pick_quarry.get("band", {})
 		var pos: Array = Array(band.get("pos", []))
@@ -533,6 +538,8 @@ func _current_targeting_info() -> Dictionary:
 	return {}
 
 func _targeting_banner_bbcode(info: Dictionary) -> String:
+	if info.has(HudArmyVocab.PICK_TITLE_KEY):
+		return _titled_banner_bbcode(info)
 	var cmd := String(info.get("command", "")).to_upper()
 	var need := String(info.get("need", ""))
 	var ctx := String(info.get("context_label", ""))
@@ -566,6 +573,18 @@ func _targeting_banner_bbcode(info: Dictionary) -> String:
 	return "[color=#%s]%s[/color]  [color=#%s]%s[/color]%s   [color=#%s]— %s[/color]" % [
 		HudStyle.SIGNAL_HEX, cmd, HudStyle.INK_HEX, ctx, loc, HudStyle.INK_DIM_HEX, instruction,
 	]
+
+## A pick that names its own banner: the title, then the prompt, or the hovered hex's line and its amber warning.
+func _titled_banner_bbcode(info: Dictionary) -> String:
+	var detail := _hover_detail()
+	if detail == "":
+		detail = String(info.get(HudArmyVocab.PICK_PROMPT_KEY, ""))
+	var line := "[color=#%s]%s[/color]   [color=#%s]%s[/color]" % [HudStyle.INK_HEX,
+		String(info[HudArmyVocab.PICK_TITLE_KEY]), HudStyle.INK_DIM_HEX, detail]
+	var answer: Variant = _hover_answer()
+	if answer is Dictionary and String((answer as Dictionary).get(HudArmyVocab.PICK_HOVER_WARN, "")) != "":
+		line += "   [color=#%s]%s[/color]" % [HudStyle.WARN_HEX, String(answer[HudArmyVocab.PICK_HOVER_WARN])]
+	return line
 
 ## **WHAT AN ARMED MOVE WOULD LEAVE BEHIND AT THE HOVERED HEX**, `""` when nothing would be (#732).
 ##

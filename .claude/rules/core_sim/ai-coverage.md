@@ -32,6 +32,9 @@ field to `sim_schema/schemas/*.fbs`, carries one line in its body starting `AI:`
    - `War`: units, battles.
    - `Dealings`: answers to other peoples.
    - `Craft`: the bench.
+   - `Leaders`: which leader takes a tribe's post.
+   - `Supply`: food and goods between the people's own bands.
+   - `Stores`: how a chief's stone and wood rank against food and builds.
    - `WarnOff`: demanding another people off a source, scattering and taking it, peace.
 
    A new kind of decision is a new specialist proposing, and the arbiter disposing

@@ -225,6 +225,43 @@ static func large_battle(camp_id: int, outcome: String = HudBattleVocab.OUTCOME_
 	out["hidden_wounded"] = final["hidden_wounded"]
 	return out
 
+## **THE BIGGEST FIGHT A PANEL HAS TO HOLD**: army 400 and militia 700 against 1500, two turns of three rounds, dead and
+## wounded in the hundreds on both sides and every line broken on the last round.
+const HUGE_STARTS := [400, 700, 1500]
+const HUGE_PER_TURN := 3
+const HUGE_ROUNDS := 6
+## `[killed, wounded]` a round for the army, the militia and the attackers.
+const HUGE_DELTA := [[24, 19], [41, 33], [88, 61]]
+static func huge_battle(camp_id: int, outcome: String = HudBattleVocab.OUTCOME_CAMP_HELD) -> Dictionary:
+	var fx := preload("res://tools/ui_preview/fixtures_battle.gd")
+	var out: Dictionary = fx.unit_attacked(camp_id)
+	out[HudBattleVocab.BATTLE_OUTCOME_KEY] = outcome
+	out[HudBattleVocab.BATTLE_STARTED_TURN_KEY] = STARTED_TURN
+	var log: Array = []
+	for round_index in range(HUGE_ROUNDS):
+		var ledgers: Array = []
+		for side in range(HUGE_STARTS.size()):
+			var killed: int = int(HUGE_DELTA[side][0]) * (round_index + 1)
+			var hurt: int = int(HUGE_DELTA[side][1]) * (round_index + 1)
+			ledgers.append(_led(int(HUGE_STARTS[side]) - killed - hurt, killed, hurt, round_index == HUGE_ROUNDS - 1))
+		var row := _round(round_index + 1, ledgers[0], ledgers[1], ledgers[2], 0, 0)
+		row["turn"] = STARTED_TURN + round_index / HUGE_PER_TURN
+		log.append(row)
+	out["round_log"] = log
+	out[HudBattleVocab.BATTLE_ROUNDS_KEY] = log.size()
+	var final: Dictionary = log[log.size() - 1]
+	var groups: Array = out[HudBattleVocab.BATTLE_GROUPS_KEY]
+	for index in range(groups.size()):
+		var ledger: Dictionary = final["groups"][index]
+		groups[index][HudBattleVocab.GROUP_START_KEY] = float(HUGE_STARTS[index])
+		groups[index][HudBattleVocab.GROUP_STANDING_KEY] = ledger["standing"]
+		groups[index][HudBattleVocab.GROUP_KILLED_KEY] = ledger["killed"]
+		groups[index][HudBattleVocab.GROUP_WOUNDED_KEY] = ledger["wounded"]
+		groups[index][HudBattleVocab.GROUP_BROKEN_KEY] = ledger["broken"]
+	out["hidden_killed"] = final["hidden_killed"]
+	out["hidden_wounded"] = final["hidden_wounded"]
+	return out
+
 ## The battle as it stood after its first `rounds` rounds (an earlier turn's frame): the log up to there and the groups'
 ## and hidden ledgers of that round.
 static func at_round(full: Dictionary, rounds: int) -> Dictionary:

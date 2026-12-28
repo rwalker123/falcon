@@ -127,6 +127,42 @@ func _grid_columns(root: Node, which: int) -> int:
 	var grids := _collect_meta(root, HudTribeVocab.BOX_GRID_META)
 	return int((grids[which] as Node).get_meta(HudTribeVocab.BOX_GRID_META)) if grids.size() > which else -1
 
+## **THE MILITARY TAB** of a city or tribe page: four tabs in order; the Guard and Defence boxes in the Military zone and
+## none in the City / Tribe zone, on the wide shell and on the narrow one.
+func _military_tab(panel: BandCityPanel, bandpanel, frame: String, first_tab: String) -> void:
+	var labels: Array = []
+	for zone in panel._zone_order():
+		labels.append(panel._tab_label_text(zone))
+	var expected := [first_tab, HudWorkVocab.ZONE_TAB_WORK, HudWorkVocab.ZONE_TAB_ARMY,
+		HudWorkVocab.ZONE_TAB_PEOPLES]
+	h._assert_hud("%s page: the tabs read %s (%s)" % [frame, str(expected), str(labels)], labels == expected)
+	for edge in [SIDE_BOTTOM, SIDE_LEFT]:
+		panel.set_dock(edge)
+		panel.set_active_tab(BandCityPanel.ZONE_ARMY)
+		bandpanel.rerender()
+		await h._settle()
+		await h._settle()
+		var shell := "wide" if panel.is_wide_shell() else "narrow"
+		var military := panel.block_host(BandCityPanel.ZONE_ARMY, null)
+		var guard := military.find_child(HudTribeVocab.GUARD_BOX_NODE, true, false) if military != null else null
+		h._assert_hud("%s page, %s: the Military zone holds the Guard box and one Defence box per member" % [frame, shell],
+			guard != null and _collect_meta(military, HudTribeVocab.DEFENCE_BOX_META).size() == 3)
+		await h._save("%s_military_%s" % [frame, shell])
+		panel.set_active_tab(BandCityPanel.ZONE_BAND)
+		await h._settle()
+		var own := panel.block_host(BandCityPanel.ZONE_BAND, null)
+		h._assert_hud("%s page, %s: the %s zone holds no Guard and no Defence box" % [frame, shell, first_tab],
+			own != null and own.find_child(HudTribeVocab.GUARD_BOX_NODE, true, false) == null
+				and _collect_meta(own, HudTribeVocab.DEFENCE_BOX_META).is_empty())
+		await h._save("%s_zone_%s" % [frame, shell])
+	panel.set_dock(SIDE_BOTTOM)
+	bandpanel.rerender()
+	await h._settle()
+
+## The Military tab's badge as the panel holds it, `""` for none.
+func _military_badge(panel: BandCityPanel) -> String:
+	return String((panel._tab_badges.get(BandCityPanel.ZONE_ARMY, {}) as Dictionary).get("text", ""))
+
 func _boxes() -> void:
 	var bandpanel = h._hud._bandpanel
 	var panel := _panel()
@@ -161,8 +197,8 @@ func _boxes() -> void:
 	var rows := _collect_meta((_collect_meta(_panel(), HudTribeVocab.TRIBE_PAGE_META)[0] as Node), HudTribeVocab.BOX_ROW_META)
 	var widths_ok := true
 	for row in rows:
-		widths_ok = widths_ok and (row as Control).size.x <= panel.zone_size(BandCityPanel.ZONE_BAND).x + 0.5
-	h._assert_hud("no box row is wider than its zone (%s vs %.0f)" % [str(rows.map(func(r): return (r as Control).size.x)), panel.zone_size(BandCityPanel.ZONE_BAND).x], widths_ok)
+		widths_ok = widths_ok and (row as Control).size.x <= panel.zone_size(BandCityPanel.ZONE_ARMY).x + 0.5
+	h._assert_hud("no box row is wider than its zone (%s vs %.0f)" % [str(rows.map(func(r): return (r as Control).size.x)), panel.zone_size(BandCityPanel.ZONE_ARMY).x], widths_ok)
 	await h._save("tribe_boxes_bottom")
 
 	var armed_roster := _roster()
@@ -203,6 +239,13 @@ func _boxes() -> void:
 	h._assert_hud("the Guard box reads `6 soldiers` and `at Greyfen` (%s)" % guard_text,
 		guard_text.contains("6 soldiers") and guard_text.contains("at Greyfen") and guard_text.contains("Order of battle"))
 	await h._save("tribe_boxes_stationed")
+	h._assert_hud("the Military badge counts the one camp short of weapons, hot (%s)" % _military_badge(panel),
+		_military_badge(panel) == "1" and bool(panel._tab_badges[BandCityPanel.ZONE_ARMY]["hot"]))
+	bandpanel.render_faction()
+	await h._settle()
+	h._assert_hud("the faction page inherits no Military badge (%s)" % _military_badge(panel), _military_badge(panel) == "")
+	bandpanel.render_tribe(TRIBE_ID)
+	await h._settle()
 
 	# The Squad is away, so no soldiers stand at Greyfen (the cohort's `stationed_soldiers` is 0).
 	var away_roster := armed_roster.duplicate(true)
@@ -227,11 +270,11 @@ func _boxes() -> void:
 	# A side dock: three to a row, and an opened band alone in its row.
 	h._hud.update_army(_stationed_units(false))
 	panel.set_dock(SIDE_RIGHT)
-	panel.set_active_tab(BandCityPanel.ZONE_BAND)
+	panel.set_active_tab(BandCityPanel.ZONE_ARMY)
 	bandpanel.render_tribe(TRIBE_ID)
 	await h._settle()
 	await h._settle()
-	h._assert_hud("a side dock's Tribe zone flows %d boxes to a row (%d)" % [SIDE_COLUMNS, _grid_columns(_panel(), 0)],
+	h._assert_hud("a side dock's Military zone flows %d boxes to a row (%d)" % [SIDE_COLUMNS, _grid_columns(_panel(), 0)],
 		_grid_columns(_panel(), 0) == SIDE_COLUMNS)
 	await h._save("tribe_boxes_side")
 	panel.set_active_tab(BandCityPanel.ZONE_WORK)
@@ -269,6 +312,7 @@ func _boxes() -> void:
 	h._hud.update_band_alerts(_roster())
 	bandpanel.render_tribe(TRIBE_ID)
 	await h._settle()
+	h._assert_hud("no camp short of weapons, no Military badge (%s)" % _military_badge(panel), _military_badge(panel) == "")
 
 const PINEWOLD_STATIONED := 4
 const WALKER_UNIT := 40
@@ -306,8 +350,8 @@ func _walking_boxes(armed_roster: Array) -> void:
 	h._assert_hud("walking: the Guard box reads `10 soldiers in 2 units` and `at 2 bands` (%s)" % guard_text,
 		guard_text.contains("10 soldiers in 2 units") and guard_text.contains("at 2 bands"))
 	var walking := _panel().find_child(HudTribeVocab.GUARD_WALKING_NODE, true, false) as Label
-	h._assert_hud("walking: an amber line says one unit walks to a new station (%s)" % [walking.text if walking != null else "none"],
-		walking != null and walking.text == "1 unit walking to a new station")
+	h._assert_hud("walking: an amber line says one unit walks to a new garrison (%s)" % [walking.text if walking != null else "none"],
+		walking != null and walking.text == "1 unit walking to a new garrison")
 	var texts: Array[String] = []
 	for label in _collect_meta(_panel(), HudTribeVocab.DEFENCE_SOLDIERS_META):
 		texts.append(String((label as Node).get_meta(HudTribeVocab.DEFENCE_SOLDIERS_META)))
@@ -497,8 +541,8 @@ func run(harness) -> void:
 	h._assert_hud("the tribe is entry 2 of 3 (%s)" % _count_text(), _count_text() == "2 / 3")
 	h._assert_hud("the tribe page's title is the tribe's name (%s)" % _panel()._name_label.text,
 		_panel()._name_label.text == TRIBE_NAME)
-	var subtitle := "Tribe · 3 bands · gathering place (%d, %d)" % [ANCHOR.x, ANCHOR.y]
-	var drawn_subtitle: String = "%s · %s" % [_panel()._stage_label.text, _panel()._position_label.text]
+	var subtitle := "3 bands · gathering place (%d, %d)" % [ANCHOR.x, ANCHOR.y]
+	var drawn_subtitle: String = _panel()._position_label.text
 	h._assert_hud("…and its subtitle states the bands and the gathering place (%s)" % drawn_subtitle,
 		drawn_subtitle == subtitle)
 	h._assert_hud("a band's own breadcrumb is hidden on the tribe page", not _panel()._breadcrumb_row.visible)
@@ -515,6 +559,7 @@ func run(harness) -> void:
 		_collect_meta(_panel(), HudTribeVocab.BAND_LINE_META).size() == 3
 			and _collect_meta(_panel(), HudTribeVocab.SUB_LINE_META).size() == 3)
 	await h._save("tribe_page")
+	await _military_tab(panel, bandpanel, "tribe", HudTribeVocab.ZONE_TAB_TRIBE)
 	await _boxes()
 	await _guard_empty()
 
@@ -615,7 +660,7 @@ func run(harness) -> void:
 	await h._settle()
 	h._assert_hud("a member's panel is its own, with the breadcrumb above the title",
 		_panel()._breadcrumb_row.visible and _panel()._breadcrumb_link.text == "‹ Reedwater tribe"
-			and _panel()._breadcrumb_tail.text == "› Greyfen" and _panel()._name_label.text == "Greyfen")
+			and _panel()._name_label.text == "Greyfen band")
 	h._assert_hud("while drilled in the cycler counts the tribe's members only (%s)" % _count_text(),
 		_count_text() == "2 / 3")
 	var drilled := _labels_text(_panel())
@@ -628,11 +673,11 @@ func run(harness) -> void:
 	bandpanel.cycle_band(1)
 	await h._settle()
 	h._assert_hud("the arrows step through the members (Saltmarch, 3 / 3)",
-		_panel()._name_label.text == "Saltmarch" and _count_text() == "3 / 3")
+		_panel()._name_label.text == "Saltmarch band" and _count_text() == "3 / 3")
 	bandpanel.cycle_band(1)
 	await h._settle()
 	h._assert_hud("…and wrap within the tribe (Pinewold, 1 / 3), never onto Ashfell",
-		_panel()._name_label.text == "Pinewold" and _count_text() == "1 / 3")
+		_panel()._name_label.text == "Pinewold band" and _count_text() == "1 / 3")
 	var crumb := _collect_meta(_panel(), HudTribeVocab.BREADCRUMB_META)
 	h._assert_hud("the breadcrumb link is a control", crumb.size() == 1)
 	(crumb[0] as Button).pressed.emit()
@@ -653,7 +698,7 @@ func run(harness) -> void:
 	h._hud.update_band_alerts(dissolved)
 	await h._settle()
 	h._assert_hud("a dissolved tribe falls back to its first former member's own panel",
-		bandpanel._tribe_page_id == 0 and _panel()._name_label.text == "Pinewold")
+		bandpanel._tribe_page_id == 0 and _panel()._name_label.text == "Pinewold band")
 	h._hud.update_band_alerts(roster)
 
 	# ---- THE ROAD CARD'S `Band:` PICKER ----------------------------------------------------------------
@@ -1040,7 +1085,7 @@ func _peoples_tab(panel: BandCityPanel, bandpanel, roster: Array) -> void:
 	await h._settle()
 	await h._settle()
 	var text := _labels_text(_panel())
-	h._assert_hud("peoples tab, left dock: a third tab after Work", panel.shows_zone(BandCityPanel.ZONE_PEOPLES) and not panel.is_wide_shell())
+	h._assert_hud("peoples tab, left dock: a tab of its own", panel.shows_zone(BandCityPanel.ZONE_PEOPLES) and not panel.is_wide_shell())
 	h._assert_hud("peoples tab: what waits on our answer is first, for every band of the tribe",
 		text.contains("%s want you to leave" % OTHER_NAME) and text.contains(HudDealingsVocab.TREATY_IN_FORMAT.split("%s")[0]))
 	h._assert_hud("peoples tab: then the whole diplomacy, with its strip and the places row",
@@ -1051,12 +1096,12 @@ func _peoples_tab(panel: BandCityPanel, bandpanel, roster: Array) -> void:
 		String(_panel()._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("text", "")) == "2"
 		and bool(_panel()._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("hot", false)))
 	await h._save("tribe_peoples_left")
-	# A wide bottom dock: the Peoples tab is a third column beside Tribe and Work.
+	# A wide bottom dock: the Peoples tab is the last column, after Tribe, Work and Military.
 	panel.set_dock(SIDE_BOTTOM)
 	bandpanel.render_tribe(TRIBE_ID)
 	await h._settle()
 	await h._settle()
-	h._assert_hud("peoples tab, bottom dock: a third column", panel.is_wide_shell() and panel.shows_zone(BandCityPanel.ZONE_PEOPLES)
+	h._assert_hud("peoples tab, bottom dock: a column", panel.is_wide_shell() and panel.shows_zone(BandCityPanel.ZONE_PEOPLES)
 		and panel.shows_zone(BandCityPanel.ZONE_WORK) and panel.shows_zone(BandCityPanel.ZONE_BAND))
 	await h._save("tribe_peoples_bottom")
 	# The real ultrawide.

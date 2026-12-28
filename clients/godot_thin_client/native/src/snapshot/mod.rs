@@ -6,6 +6,7 @@ pub(crate) mod cache;
 pub(crate) mod delta;
 pub(crate) mod raster;
 
+use crate::dict::leaders::{leader_statistics_to_array, leaders_to_array};
 use godot::prelude::*;
 use shadow_scale_flatbuffers::shadow_scale::sim as fb;
 use std::collections::BTreeSet;
@@ -48,7 +49,7 @@ use crate::dict::subsistence::{
     forage_patches_to_array, herds_to_array, intensification_knowledge_to_array, kits_to_array,
     ladder_areas_to_array, ladder_branches_to_array, ladder_knowledge_to_array,
     ladder_rungs_to_array, materials_to_array, mobility_to_array, recipes_to_array,
-    sedentarization_to_array, tile_improvements_to_array,
+    sedentarization_to_array, stock_warning_to_dict, tile_improvements_to_array,
 };
 use crate::snapshot::cache::RasterCache;
 use crate::snapshot::delta::CrisisAnnotationRecord;
@@ -1510,6 +1511,9 @@ pub(crate) fn snapshot_to_dict(
             &characteristic_bands_to_array(bands),
         );
     }
+    if let Some(warning) = snapshot.subsistence().and_then(|s| s.stockWarning()) {
+        let _ = dict.insert("stock_warning", &stock_warning_to_dict(warning));
+    }
     if let Some(recipes) = snapshot.subsistence().and_then(|s| s.recipes()) {
         let _ = dict.insert("recipes", &recipes_to_array(recipes));
     }
@@ -1671,6 +1675,13 @@ pub(crate) fn snapshot_to_dict(
     // The viewer's own camp battles: a whole-section replace, the same shape the delta carries.
     if let Some(battles) = snapshot.battles().and_then(|s| s.battles()) {
         let _ = dict.insert("battles", &battles_to_array(battles));
+    }
+    // The viewer's people's leaders: a whole-section replace.
+    if let Some(rows) = snapshot.leaders().and_then(|s| s.leaders()) {
+        let _ = dict.insert("leaders", &leaders_to_array(rows));
+    }
+    if let Some(rows) = snapshot.leaders().and_then(|s| s.statistics()) {
+        let _ = dict.insert("leader_statistics", &leader_statistics_to_array(rows));
     }
     // The viewer's own order of battle: a whole-section replace, the same shape the delta carries.
     if let Some(units) = snapshot.army().and_then(|s| s.units()) {

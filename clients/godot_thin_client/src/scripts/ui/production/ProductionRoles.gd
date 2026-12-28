@@ -1,38 +1,36 @@
 class_name ProductionRoles
 extends RefCounted
 
-## **WHAT A GOOD IS FOR, joined out of published fields** — the role line under a good's name, and a
-## bench tool's benefit against bare hands. All-`static`, stateless; every join is against the
-## `ProductionBook`. A join that finds nothing renders no line rather than an invented one.
-##
-## A TOOL names the material line it bounds (and, where the equipment config carries the numbers, what
-## it buys), a STOCK recipe names the characteristic its input is SPENT worst-first on, and a KIT names
-## the craft that makes it.
+## **WHAT A GOOD IS FOR, joined out of published fields** — what a bench tool is used for, its benefit
+## against bare hands, and which lot of an input a material recipe spends first. All-`static`, stateless;
+## every join is against the `ProductionBook`. A join that finds nothing gives `""` rather than an invented
+## line.
 
-## The role line for a good's suggested `offer`: a tool's benefit, else the material line it serves, a
-## stock recipe's craft and spend axis, else the craft that makes it. `""` when nothing joins.
-static func role_line(offer: Dictionary, book: ProductionBook) -> String:
-	var group := String(offer.get(HudCraftingVocab.OFFER_GROUP_KEY, ""))
+## A bench tool's line: its benefit, else the material line it serves. `""` for anything else.
+static func used_for(offer: Dictionary, book: ProductionBook) -> String:
+	if String(offer.get(HudCraftingVocab.OFFER_GROUP_KEY, "")) != HudCraftingVocab.GROUP_TOOL:
+		return ""
+	var benefit := tool_benefit(offer, book)
+	if not benefit.is_empty():
+		return String(benefit[HudProductionVocab.LINE])
+	var served := tool_material_names(String(offer.get(HudCraftingVocab.OFFER_OUTPUT_ITEM_ID_KEY, "")), book)
+	return HudCraftingVocab.ROLE_TOOL_FORMAT % served if served != "" else ""
+
+## For a material recipe, which lot of its input the bench takes first, as a sentence. `""` when no input
+## is read on an axis.
+static func spent_first(offer: Dictionary, book: ProductionBook) -> String:
+	if String(offer.get(HudCraftingVocab.OFFER_GROUP_KEY, "")) != HudCraftingVocab.GROUP_STOCK:
+		return ""
 	var recipe := book.recipe(String(offer.get(HudCraftingVocab.OFFER_RECIPE_ID_KEY, "")))
-	if group == HudCraftingVocab.GROUP_TOOL:
-		var benefit := tool_benefit(offer, book)
-		if not benefit.is_empty():
-			return String(benefit[HudProductionVocab.LINE])
-		var served := tool_material_names(String(offer.get(HudCraftingVocab.OFFER_OUTPUT_ITEM_ID_KEY, "")), book)
-		if served != "":
-			return HudCraftingVocab.ROLE_TOOL_FORMAT % served
-	var craft_name := book.craft_name(String(recipe.get(HudCraftingVocab.MATERIAL_CRAFT_KEY, "")))
-	if group == HudCraftingVocab.GROUP_STOCK:
-		for input_variant in recipe.get(HudCraftingVocab.RECIPE_INPUTS_KEY, []):
-			if not (input_variant is Dictionary):
-				continue
-			var axis := String((input_variant as Dictionary).get("reads_axis", ""))
-			if axis == "":
-				continue
-			if craft_name == "":
-				return HudCraftingVocab.ROLE_STOCK_NO_CRAFT_FORMAT % axis
-			return HudCraftingVocab.ROLE_STOCK_FORMAT % [craft_name, axis]
-	return craft_name
+	for input_variant in recipe.get(HudCraftingVocab.RECIPE_INPUTS_KEY, []):
+		if not (input_variant is Dictionary):
+			continue
+		var input: Dictionary = input_variant
+		var axis := String(input.get("reads_axis", ""))
+		if axis != "":
+			return HudCraftingVocab.SPENT_FIRST_FORMAT % [
+				String(input.get(HudCraftingVocab.BATCH_MATERIAL_ID_KEY, "")), axis]
+	return ""
 
 ## Every material a bench tool serves (a tool bounds a craft LINE: the loom serves fibre AND cordage).
 static func tool_materials(item_id: String, book: ProductionBook) -> Array[Dictionary]:

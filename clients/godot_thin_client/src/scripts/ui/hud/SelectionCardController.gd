@@ -424,6 +424,17 @@ func _select_army_row(row: Dictionary) -> void:
 	apply_army_row(row)
 	emit_signal("roster_occupant_selected", HudSelectionState.SUBJECT_ARMY, ArmyTree.occupant_key(row))
 
+## Light the player's own army on the selected hex without opening the order of battle, and tell the map. False when none
+## of my units stand there.
+func light_own_army() -> bool:
+	for row in armies_here():
+		if String((row as Dictionary)["side"]) == HudArmyVocab.SIDE_OWN:
+			_selection.note_choice_tile(_selected_tile_coords())
+			_selection.select_army((row as Dictionary).duplicate(true))
+			emit_signal("roster_occupant_selected", HudSelectionState.SUBJECT_ARMY, ArmyTree.occupant_key(row))
+			return true
+	return false
+
 ## The HUD half of choosing an army row, with NO echo to the map: mine opens the order of battle on that unit, another
 ## people's lights the read-only army card. The map-originated path (`Hud.show_army_selection`) calls this directly
 ## so the map is not told about a selection it just made.

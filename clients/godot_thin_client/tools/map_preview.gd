@@ -8981,6 +8981,7 @@ func _unit_symbol_states() -> void:
 	await _unit_symbol_camp_states()
 	await _camp_story_marks_state()
 	await _muster_marks_state()
+	await _command_range_state()
 	await _unit_symbol_shared_hex_state()
 	await _unit_symbol_far_stack_state()
 	await _unit_symbol_centre_states()
@@ -10054,6 +10055,40 @@ func _muster_marks_state() -> void:
 		(_map._tile_info_at(8, 6) as Dictionary).get("muster_names", []) == ["Ridge"])
 	_map.set_muster_marks({})
 
+## **A HEADQUARTERS AND ITS COMMAND RANGE** (#956): the headquarters standing out is a symbol with the command
+## modifier, and its range is hex outlines only (solid, dashed, amber on a unit of its own outside full help).
+const COMMAND_HQ_TILE := Vector2i(7, 6)
+const COMMAND_OUT_TILE := Vector2i(11, 6)
+const COMMAND_HQ_UNIT := 2
+func _command_range_state() -> void:
+	var hq := _symbol_unit(COMMAND_HQ_UNIT, "Fen Company", "company", 1, COMMAND_HQ_TILE, 0, 2, "home")
+	hq.merge({"has_headquarters": true, "hq_people": 4, "hq_want": 4, "hq_x": COMMAND_HQ_TILE.x,
+		"hq_y": COMMAND_HQ_TILE.y, "hq_goal_kind": "hex", "hq_turns_left": 0}, true)
+	_display_camp_scenario(Vector2i(GRID_W, GRID_H), [_symbol_unit(1, "Fen Host", "root", 0, Vector2i.ZERO, 12, 4), hq,
+		_symbol_unit(3, "1st Squad", "squad", COMMAND_HQ_UNIT, COMMAND_OUT_TILE, 12, 0, "marching")], [], false)
+	_center_symbols_on(Vector2i(8, 6))
+	var full: Array = []
+	var fading: Array = []
+	for y in range(COMMAND_HQ_TILE.y - 3, COMMAND_HQ_TILE.y + 4):
+		for x in range(COMMAND_HQ_TILE.x - 3, COMMAND_HQ_TILE.x + 4):
+			var from: Vector2i = _map._offset_to_axial(COMMAND_HQ_TILE.x, COMMAND_HQ_TILE.y)
+			var to: Vector2i = _map._offset_to_axial(x, y)
+			var d := to - from
+			var away: int = (absi(d.x) + absi(d.y) + absi(d.x + d.y)) / 2
+			if away <= 2:
+				full.append(Vector2i(x, y))
+			elif away == 3:
+				fading.append(Vector2i(x, y))
+	_map.set_command_range({"unit": COMMAND_HQ_UNIT, "hex": COMMAND_HQ_TILE, "full": full, "fading": fading,
+		"amber": [COMMAND_OUT_TILE], "target": false})
+	await _settle()
+	await _save("map_command_range")
+	_assert_map("command range - the headquarters is a symbol on its own hex",
+		not _symbol_spec(_map.unit_symbol_specs(), COMMAND_HQ_UNIT, UnitSymbolRenderer.SIDE_OWN).is_empty())
+	_assert_map("command range - the map holds the range it was given",
+		(_map.command_range_marks().model().get("full", []) as Array).size() == full.size())
+	_map.set_command_range({})
+
 ## **THE CAMP-UNDER-ATTACK MARKS** (`CampStoryRenderer`): an amber outline in the hex of the camp an army closes on and an
 ## arrow from the army, the occupier's flag over an occupied camp, and a battle drawn INTO its hex (swords, a double outline
 ## and a wash) in the state's ink, at the three zoom levels the map's own radius thresholds give.
@@ -10241,8 +10276,8 @@ func _production_marks_states() -> void:
 	var legend: Dictionary = _map.current_overlay_legend()
 	_assert_map("production channel — active with no raster behind it, the terrain art still showing",
 		_map.active_overlay_key == OverlayChannels.PRODUCTION_KEY and _map.terrain_art_showing())
-	_assert_map("production channel — its legend states the three order states (%d rows)"
-		% (legend.get("rows", []) as Array).size(), (legend.get("rows", []) as Array).size() == 3)
+	_assert_map("production channel — its legend states the four order states (%d rows)"
+		% (legend.get("rows", []) as Array).size(), (legend.get("rows", []) as Array).size() == 4)
 	var camps: Array = _map.production_camps()
 	_assert_map("production channel — one outline per own camp hex (%d camps for 29 bands on 28 hexes)" % camps.size(),
 		camps.size() == 28)

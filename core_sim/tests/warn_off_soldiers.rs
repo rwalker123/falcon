@@ -1778,16 +1778,14 @@ fn dig(tile: UVec2, workers: u32) -> LaborAssignment {
 
 /// Makes `entity` a chief-run band: a chief, a `food` order, and each `(key, kind)` listed.
 fn chief_run(app: &mut App, entity: Entity, listed: &[(String, &str)]) {
-    app.world
-        .entity_mut(entity)
-        .insert(core_sim::BandLeadership {
-            leader: Some(core_sim::BandLeader {
-                name: "Ash".to_string(),
-                kind: core_sim::LeaderKind::Chief,
-                since_turn: 0,
-            }),
-            ..Default::default()
-        });
+    core_sim::give_band_leader(
+        &mut app.world,
+        entity,
+        Some("Ash"),
+        core_sim::LeaderKind::Chief,
+        0,
+    )
+    .expect("the band gets a chief");
     let mut allocation = app.world.get_mut::<LaborAllocation>(entity).unwrap();
     for (key, kind) in listed {
         allocation
