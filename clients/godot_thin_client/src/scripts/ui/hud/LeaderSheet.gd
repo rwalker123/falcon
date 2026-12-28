@@ -35,6 +35,9 @@ var _fill_all := false
 var _filter := V.TYPE_ALL
 var _query := ""
 var _open_groups: Dictionary = {}
+## The picker's sections, `{caption: open}`: set the first time each is drawn, then only by a press. Emptied on open
+## and by a new filter or search.
+var _open_sections: Dictionary = {}
 
 var _faction := HudConst.PLAYER_FACTION_ID
 var _leaders: Array = []
@@ -205,6 +208,7 @@ func close() -> void:
 
 func _open() -> void:
 	_filter = V.TYPE_ALL
+	_open_sections = {}
 	_fill = V.NO_LEADER
 	_fill_all = false
 	visible = true
@@ -262,6 +266,7 @@ func _build_chrome() -> void:
 		HudStyle.apply_line_edit(search)
 		search.text_changed.connect(func(text: String) -> void:
 			_query = text
+			_open_sections = {}
 			_render_list(false))
 		column.add_child(search)
 	_chips = HBoxContainer.new()
@@ -396,6 +401,7 @@ func _render_chips() -> void:
 		var kind := String(entry["kind"])
 		var chip := _button(String(entry["label"]), "primary" if kind == _filter else "ghost", func() -> void:
 			_filter = kind
+			_open_sections = {}
 			if _mode == MODE_STATION:
 				_choice = {}
 				_render_head()
@@ -514,10 +520,33 @@ func _pick_list() -> void:
 		else LeaderRules.pick_groups(place, shown, _places)
 	if _is_unit_pick() and groups.is_empty():
 		_list.add_child(_cap(V.PICK_NOBODY))
-	for group in groups:
-		_list.add_child(_cap("%s  %d" % [group["label"], (group["rows"] as Array).size()]))
-		for leader in group["rows"]:
-			_list.add_child(_pick_row(place, leader))
+	var narrowed := _filter != V.TYPE_ALL or needle != ""
+	for i in groups.size():
+		var label := String(groups[i]["label"])
+		var rows: Array = groups[i]["rows"]
+		if not _open_sections.has(label):
+			_open_sections[label] = i == 0 or narrowed \
+				or rows.any(func(l): return int(l[V.KEY_ID]) == _pick)
+		_list.add_child(_section_head(label, rows.size()))
+		if _open_sections[label]:
+			for leader in rows:
+				_list.add_child(_pick_row(place, leader))
+
+## A picker section's head, the faction Work tab's own. The whole line folds it, not only the triangle.
+func _section_head(label: String, count: int) -> Control:
+	var fold := func() -> void:
+		_open_sections[label] = not _open_sections[label]
+		_render_list(true)
+	var head := FactionWorkView.section_head(label, count, not _open_sections[label], fold, HudStyle.INK_DIM,
+		V.PICK_SECTION_META)
+	head.set_meta(V.PICK_SECTION_LABEL_META, label)
+	head.mouse_filter = Control.MOUSE_FILTER_PASS
+	head.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	head.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			head.accept_event()
+			fold.call_deferred())
+	return head
 
 ## **LEADING NOW**: the settled holder, fixed above the list and outside its filter and search. Not a button.
 func _render_holder() -> void:

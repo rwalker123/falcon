@@ -50,7 +50,7 @@ Any leader can take any post. The more experience they have in a kind of work, t
 
 ## Choosing and moving leaders
 
-- Click a leader, on the Band, Tribe or City tab or the Leaders list, to open them: their experience, what they lead and where they came from. **Replace…** there, or **Choose…** on an empty post, opens **Who leads …?** Pick anyone: a leader from the pool, or one already leading somewhere else.
+- Click a leader, on the Band, Tribe or City tab or the Leaders list, to open them: their experience, what they lead and where they came from. **Replace…** there, or **Choose…** on an empty post, opens **Who leads …?** Pick anyone: the pool is open at the top, and click **Leading its bands** or **Leading elsewhere** to see those who already lead something.
 - The **Leaders** tab on the Faction page lists everyone. **Assign** or **Move** opens **Where should … lead?**, with the places that need a leader and where they would help most.
 - When your pick leaves a band, you choose who takes it over. With the pool empty, **someone new** steps up, very inexperienced.
 - A band can be given a leader once it has earned its first.

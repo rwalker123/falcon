@@ -222,6 +222,12 @@ leader, named by `city_mayor_name`, is titled Mayor.
   leader, or a unit in the field.
 - **The footer** says who goes to the pool once somebody is chosen: the settled holder, unless they
   take the post left behind (`_pooled_line`, units too).
+- **Sections**: in the pool, then its own bands / wards / units, then elsewhere, for every kind of
+  post. In the field a unit has only `MARCHING WITH THEM`. Each head is the faction Work tab's
+  (`FactionWorkView.section_head`), and the whole line folds it. The first section opens, with the
+  one holding the opening choice (a stand-in leads a band); the rest show their count. A filter or a
+  search opens every section with a match. `_open_sections` is set when a section is first drawn and
+  then only by a press, so a choice or a snapshot never folds one under the pointer.
 - **Order in each group** (band, tribe, city): what the leader would give there, the sim's
   `help_at_home` when at home and `help` otherwise for their own kind, ties by experience. A Military
   Leader gives none, so comes last. A unit's picker is military first, then experience.

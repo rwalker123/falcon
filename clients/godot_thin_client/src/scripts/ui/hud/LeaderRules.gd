@@ -310,7 +310,7 @@ static func unit_pick_groups(place: Dictionary, shown: Array, places: Array, fie
 		out.append({"label": group[0], "rows": rows})
 	return out
 
-## `[{label, rows}]`: LEADING ITS BANDS / WARDS, IN THE POOL, LEADING ELSEWHERE; empty groups left out.
+## `[{label, rows}]`: IN THE POOL, LEADING ITS BANDS / WARDS, LEADING ELSEWHERE; empty groups left out.
 static func pick_groups(place: Dictionary, shown: Array, places: Array) -> Array:
 	var by_key := index_places(places)
 	var own: Array = []
@@ -326,7 +326,7 @@ static func pick_groups(place: Dictionary, shown: Array, places: Array) -> Array
 			other.append(leader)
 	var own_label := V.PICK_GROUP_WARDS if place["kind"] == V.TYPE_CITY else V.PICK_GROUP_BANDS
 	var out: Array = []
-	for group in [[own_label, own], [V.PICK_GROUP_POOL, free], [V.PICK_GROUP_ELSEWHERE, other]]:
+	for group in [[V.PICK_GROUP_POOL, free], [own_label, own], [V.PICK_GROUP_ELSEWHERE, other]]:
 		if not (group[1] as Array).is_empty():
 			out.append({"label": group[0], "rows": _order_for(group[1], place, places, by_key)})
 	return out

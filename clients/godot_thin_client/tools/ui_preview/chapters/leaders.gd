@@ -14,7 +14,7 @@ const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const Lead := preload("res://tools/ui_preview/fixtures_leadership.gd")
 const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
 
-const EXPECTED_CHECKPOINTS := 340
+const EXPECTED_CHECKPOINTS := 358
 
 const TURN := 7
 const TICK := TURN - 1
@@ -337,6 +337,7 @@ func _stages() -> void:
 	h._assert_hud("stage: Middle Aged in the line's own ink", _stages_drawn(_sheet(), leaders, [9]))
 	_controller().open_picker(LeaderRules.tribe_key(TRIBE_ID))
 	await _settle_twice()
+	await _open_all()
 	h._assert_hud("stage: the picker's rows", _stages_drawn(_sheet(), leaders, [1, 3, 4, 9, 10]))
 	_press(_by_meta(_sheet(), V.ROW_META, 3))
 	await _settle_twice()
@@ -902,6 +903,9 @@ func _picker() -> void:
 		and _head_faces(sheet).is_empty())
 	h._assert_hud("...grouped", text.contains("LEADING ITS BANDS") and text.contains("IN THE POOL")
 		and text.contains("LEADING ELSEWHERE"))
+	h._assert_hud("sections: the pool first and open, the stand-in's open too, the rest closed (%s)" % str(_sections(sheet)),
+		_sections(sheet) == [[V.PICK_GROUP_POOL, true], [V.PICK_GROUP_BANDS, true], [V.PICK_GROUP_ELSEWHERE, false]])
+	await _open_all()
 	h._assert_hud("...offering everyone", _all_meta(sheet, V.ROW_META).size() == 10)
 	h._assert_hud("...opened on the stand-in", _sheet_apply().text == "Make Orrin paramount chief")
 	h._assert_hud("the card stays inside the window", _sheet_inside_window())
@@ -932,6 +936,7 @@ func _picker() -> void:
 	h._assert_hud("a band's picker shows who leads now, with no portrait or pool line in its head",
 		text.contains(V.PICK_GROUP_NOW) and _holder(sheet) != null and _head_faces(sheet).is_empty()
 		and not text.contains("would go to the pool"))
+	await _open_all()
 	await h._save("leaders_picker_holder")
 	_press(_by_meta(sheet, V.ROW_META, 6))
 	await h._settle()
@@ -946,6 +951,7 @@ func _picker() -> void:
 	_publish(posted, _roster(false))
 	_controller().open_picker(LeaderRules.band_key(STILL))
 	await h._settle()
+	await _open_all()
 	_press(_by_meta(sheet, V.ROW_META, 6))
 	await _settle_twice()
 	_press(_by_meta(sheet, V.FILL_META, 3))
@@ -989,9 +995,65 @@ func _group_ids(sheet: LeaderSheet, label: String) -> Array:
 		if child.has_meta(V.ROW_META):
 			if inside:
 				out.append(int(child.get_meta(V.ROW_META)))
-		elif child is Label:
-			inside = (child as Label).text.begins_with(label)
+		else:
+			inside = child.get_meta(V.PICK_SECTION_LABEL_META, "") == label
 	return out
+
+## The picker's sections in order: `[caption, open]`.
+func _sections(sheet: LeaderSheet) -> Array:
+	return _all_meta(sheet._list, V.PICK_SECTION_META).map(func(head): return [
+		head.get_meta(V.PICK_SECTION_LABEL_META), not head.get_meta(V.PICK_SECTION_META)])
+
+func _section(sheet: LeaderSheet, label: String) -> Control:
+	return _by_meta(sheet._list, V.PICK_SECTION_LABEL_META, label) as Control
+
+## A click on a section's caption, away from its triangle.
+func _click_section(label: String) -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	_section(_sheet(), label).gui_input.emit(click)
+	await _settle_twice()
+
+func _open_all() -> void:
+	for section in _sections(_sheet()):
+		if not section[1]:
+			await _click_section(section[0])
+
+## The triangle and the line both fold; a fold holds through a choice and a snapshot, and a filter starts afresh.
+func _section_folds() -> void:
+	var sheet := _sheet()
+	_controller().open_picker(LeaderRules.tribe_key(TRIBE_ID))
+	await _settle_twice()
+	var free := _group_ids(sheet, V.PICK_GROUP_POOL)
+	await _click_section(V.PICK_GROUP_BANDS)
+	h._assert_hud("sections: a click on the line opens it", not _group_ids(sheet, V.PICK_GROUP_BANDS).is_empty())
+	_press(_by_meta(_section(sheet, V.PICK_GROUP_POOL), HudTribeVocab.FOLD_META, true))
+	await _settle_twice()
+	h._assert_hud("sections: the triangle closes it, its count still there", _group_ids(sheet, V.PICK_GROUP_POOL).is_empty()
+		and _texts(_section(sheet, V.PICK_GROUP_POOL)).contains(str(free.size())))
+	_press(_by_meta(sheet, V.ROW_META, 3))
+	await _settle_twice()
+	_publish(_leaders(false), _roster(false))
+	await _settle_twice()
+	h._assert_hud("sections: a choice and a snapshot leave them as they were", sheet.pick() == 3
+		and _sections(sheet).slice(0, 2) == [[V.PICK_GROUP_POOL, false], [V.PICK_GROUP_BANDS, true]])
+	var kinds := _all_meta(sheet._chips, V.CHIP_META).map(func(chip): return chip.get_meta(V.CHIP_META))
+	kinds.erase(V.TYPE_ALL)
+	h._assert_hud("sections: the picker has kinds to pick", not kinds.is_empty())
+	for kind in kinds:
+		_press(_by_meta(sheet, V.CHIP_META, kind))
+		await _settle_twice()
+		h._assert_hud("sections: picking %s opens every section with one" % kind,
+			_sections(sheet).all(func(section): return section[1]))
+	sheet.close()
+	var posted := _leaders(false).filter(func(l): return LeaderRules.held_key(l) != "")
+	_publish(posted, _roster(false))
+	_controller().open_picker(LeaderRules.tribe_key(TRIBE_ID))
+	await _settle_twice()
+	h._assert_hud("sections: with nobody in the pool the next one is open", _sections(sheet)[0] == [V.PICK_GROUP_BANDS, true])
+	sheet.close()
+	_publish(_leaders(false), _roster(false))
 
 ## LEADING NOW for each kind of post, the order under it, and what is chosen when the picker opens.
 func _holder_row() -> void:
@@ -1002,6 +1064,11 @@ func _holder_row() -> void:
 			[LeaderRules.tribe_key(CITY_TRIBE_ID), 7, "city"]]:
 		_controller().open_picker(String(post[0]))
 		await _settle_twice()
+		h._assert_hud("sections: the %s picker opens on the pool alone (%s)" % [post[2], str(_sections(sheet))],
+			_sections(sheet)[0] == [V.PICK_GROUP_POOL, true]
+			and _sections(sheet).slice(1).all(func(section): return not section[1]))
+		await h._save("leaders_sections_%s" % post[2])
+		await _open_all()
 		var row := _holder(sheet)
 		h._assert_hud("holder row: the %s's leader, outside the list and its chips" % post[2], row != null
 			and int(row.get_meta(V.HOLDER_ROW_META)) == int(post[1]) and _by_meta(sheet._list, V.ROW_META, post[1]) == null
@@ -1019,8 +1086,10 @@ func _holder_row() -> void:
 			h._assert_hud("holder row: %s row survives a filter" % post[2], _holder(sheet) != null)
 		await h._save("leaders_holder_%s" % post[2])
 		sheet.close()
+	await _section_folds()
 	_controller().open_picker(LeaderRules.tribe_key(TRIBE_ID))
 	await _settle_twice()
+	await _open_all()
 	_press(_by_meta(sheet, V.ROW_META, 3))
 	await _settle_twice()
 	h._assert_hud("holder row: choosing someone arms the button", not _sheet_apply().disabled
@@ -1403,6 +1472,7 @@ func _stress() -> void:
 	var pick_ms := Time.get_ticks_msec() - started
 	await _settle_twice()
 	var sheet := _sheet()
+	await _open_all()
 	h._assert_hud("the picker lists %d leaders but the holder (%d ms)" % [STRESS_LEADERS, pick_ms],
 		_all_meta(sheet, V.ROW_META).size() == STRESS_LEADERS - 1)
 	h._assert_hud("...inside the window", _sheet_inside_window())
@@ -1632,6 +1702,10 @@ func _unit_holder_row(squad: int) -> void:
 		and _columns_match(sheet, 3))
 	await h._save("leaders_holder_unit")
 	var search: LineEdit = _all_meta(sheet, V.SEARCH_META)[0]
+	search.text_changed.emit("a")
+	await _settle_twice()
+	h._assert_hud("sections: a search opens every section with a match", not _sections(sheet).is_empty()
+		and _sections(sheet).all(func(section): return section[1]))
 	search.text_changed.emit("nobody at all")
 	await h._settle()
 	h._assert_hud("holder row: a search never hides it", _holder(sheet) != null
