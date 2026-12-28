@@ -1230,6 +1230,35 @@ projection against `advance_crafting`'s own progress on both halves.
 **An item already in flight keeps its order running** even where the store could not set aside a
 *second* item — the gate is on starting an item, not on progressing one.
 
+## What the bench takes in is a RATE, beside what it makes
+
+`systems::crafting::bench_input_rate` is the input half of `bench_material_rate`: per material, the
+store's loss per turn at the pace the crew works. The real draw is a whole item's inputs on the turn
+it is started, so the raw figure reads nothing for turns and then all of it. Both functions walk
+`running_orders`, so the made and used halves of one bench cannot describe different orders.
+
+- **Only items not yet started count.** An item in flight has its inputs set aside, so an order's
+  passes per turn are capped at `remaining() - items.len()`, and an order whose last items are all in
+  hand uses nothing.
+- **The amount is the draw's own** (`required`, after the tool's material saving), in the store's
+  units; the tool-holders' share of the pace pays the tool's price and the bare hands' share theirs.
+
+Pinned against the store's real loss by `core_sim/tests/bench_input_rate.rs`.
+
+`bench_made_rate` is the made twin in the same units: each material output's amount times the order's
+passes a turn, capped at `remaining()`. `bench_material_rate` weighs a counted material by the upkeep
+panels it covers instead, so it is not a store figure. The stores rows read `bench_made_rate` and
+`bench_input_rate` (`logistics.md` -> "Made and used, by source").
+
+## Battle wear is told from work wear
+
+`BandEquipment` keeps `battle_wear_window` beside `wear_window`, slot for slot, opened and trimmed
+together. The three battle sites (`battle/field.rs`, `battle/system.rs`, `battle/unit_battle.rs`)
+charge through `wear_item_in_battle`, which runs `wear_item`'s body and also records the charge there;
+`wear_window` and `wear_rate` stay the total. `battle_wear_rate(item)` averages the battle part over
+the same turns. A hunt spends the same `Strike` quantum, so the quantum cannot tell them apart. Saved
+with the ledger.
+
 ## The three per-world catalogues, plus the learned one
 
 `SubsistenceSection` gains `materials` (id, craft, axes **in declared order**, hand-workability and
@@ -1533,6 +1562,8 @@ time and is never saved.
 - **Coming up** has no per-line split (a wear forecast is one number per item off the summed `required`),
   so `forTribeCount` counts only the shortfall share of `count`; an item that is only coming up reads `0`.
   A build-material suggestion and a bench-tool suggestion read `0`.
+- **`BenchOrder.blockedReasons`** is `blockedReason` one reason an entry, in the order that string joins them
+  (`order_block_reasons`), for a surface with a line for each; empty when nothing blocks.
 - **`BenchOrder.forTribe`** (`craft_suggestions::bench_orders_for_tribe`, stamped by the capture off the
   same lines and winning pass): per item the queue is a line of units - parked finished ones first, then each
   order's `count - made` in queue order. The first `B` places are the band's, the next `covered` the

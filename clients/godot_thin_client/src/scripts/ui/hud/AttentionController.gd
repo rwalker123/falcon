@@ -705,7 +705,7 @@ func build_band_attention(player_bands: Array, player_expeditions: Array) -> Arr
         # killing people — rather than the runway.
         var shortfall := DetailFormat.band_food_shortfall(entry)
         var short := DetailFormat.band_is_starving(entry)
-        if BandFoodStatus.is_critical(turns) or short:
+        if DetailFormat.band_has_starving_alert(entry):
             attention.append({
                 "kind": HudAttentionVocab.ATTENTION_KIND_STARVING,
                 "owner": entity,

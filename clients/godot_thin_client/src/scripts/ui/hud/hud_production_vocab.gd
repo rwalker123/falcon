@@ -41,10 +41,116 @@ const KIND_MATERIAL := "material"
 ## A material's key prefix — the ledger's own (`HudCraftingVocab.LEDGER_MATERIAL_ROW_KEY_FORMAT`).
 const MATERIAL_KEY_PREFIX := "material:"
 
-## The band's published income rows (`PopulationCohortState.materialUpkeepIncome`).
-const BAND_INCOME_KEY := "material_upkeep_income"
-const INCOME_MATERIAL_KEY := "material_id"
-const INCOME_AMOUNT_KEY := "amount"
+## The good's turns left and the stock they run on (`ProductionModel.turns_left` / `row_stock`).
+const GOOD_TURNS := "turns"
+const GOOD_STOCK := "stock"
+## A good's flow entry (`ProductionModel.flows`), beside `TOTAL` (all made) and `PLACES`.
+const MADE := "made"
+const USED := "used"
+const USED_TOTAL := "used_total"
+
+# ---- how long a good lasts --------------------------------------------------------------------------
+## The `stock_warning` levers the sim publishes, in turns of run-out.
+const WARNING_DANGER_KEY := "danger_turns"
+const WARNING_WARN_KEY := "warn_turns"
+const WARNING_RING_KEY := "ring_turns"
+const TONE_DANGER := &"danger"
+const TONE_WARN := &"warn"
+const TONE_QUIET := &"quiet"
+## Slack so a figure like 2.9999999 reads as 3, and the stock below which there is none.
+const TURNS_EPSILON := 0.001
+const STOCK_EPSILON := 0.001
+## A net flow this close to zero is not falling, so bands that balance do not read as a runout from float
+## dust. Matches the sim's `NO_FLOW` (`core_sim/src/logistics.rs`), which its own runout uses.
+const NO_FLOW := 0.000001
+## Above this the figure is not worth telling apart.
+const LASTS_CAP_TURNS := 50
+const LASTS_MANY_FORMAT := "Lasts %d turns"
+const LASTS_ONE := "Lasts 1 turn"
+const LASTS_CAPPED_FORMAT := "Lasts %d+ turns"
+const LASTS_THIS_TURN := "Runs out this turn"
+const LASTS_OUT := "Out"
+const LASTS_META := "production_lasts"
+
+# ---- made and used, by source ------------------------------------------------------------------------
+const MADE_LABEL := "Made"
+const USED_LABEL := "Used"
+## The wire's source words, in the order a bar and its source line list them, and what the player reads.
+const FLOW_SOURCES: Array[String] = ["work", "bench", "upkeep", "roads", "builds", "fighting"]
+const FLOW_SOURCE_NAMES := {"work": "Work", "bench": "Benches", "upkeep": "Upkeep", "roads": "Roads",
+	"builds": "Builds", "fighting": "Fighting"}
+const FLOW_TIP_FORMAT := "%s: %s"
+const FLOW_LABEL_WIDTH := 48.0
+const FLOW_TOTAL_WIDTH := 48.0
+const FLOW_BAR_HEIGHT := 16.0
+const FLOW_BAR_MIN_WIDTH := 60.0
+## The gap between two segments, and the least a segment is drawn at.
+const FLOW_SEGMENT_GAP := 2.0
+const FLOW_SEGMENT_MIN_WIDTH := 1.0
+## The line under a bar: its first word, a source's swatch and `name amount`, and the space between sources.
+const FLOW_SOURCE_LEADS := {MADE: "from", USED: "by"}
+const FLOW_SOURCE_FORMAT := "%s %s"
+const FLOW_SWATCH := 9.0
+const FLOW_SOURCE_GAP := 12
+## On a bar segment (its source), on a bar and on a row's total (`made` / `used`), on a source line (its side)
+## and on each entry of one (its source).
+const FLOW_SEGMENT_META := "production_flow_segment"
+const FLOW_BAR_META := "production_flow_bar"
+const FLOW_TOTAL_META := "production_flow_total"
+const FLOW_SOURCE_LINE_META := "production_flow_source_line"
+const FLOW_SOURCE_META := "production_flow_source"
+
+# ---- the goods tile's ring and badge ----------------------------------------------------------------
+## The box every goods tile's art stands in; the ring is drawn round its edge, so the art is smaller than it.
+const GOODS_RING_BOX := 44.0
+const GOODS_RING_WIDTH := 3.0
+const GOODS_RING_SEGMENTS := 48
+## The least of the circle the ring draws, so a good that is out still shows its tint.
+const GOODS_RING_MIN_FRACTION := 0.03
+const GOODS_RING_TRACK_ALPHA := 0.35
+const BADGE_SIZE := 16.0
+const BADGE_FONT_SIZE := 11
+const BADGE_PAD_H := 3
+const BADGE_EDGE_WIDTH := 1
+## On a goods tile: its good's key.
+const GOODS_TILE_META := "production_goods_tile"
+const RING_META := "production_goods_ring"
+const BADGE_META := "production_goods_badge"
+
+## ---- the bar's running-out stepper ----
+const RUNNING_OUT_FORMAT := "⚠ %d running out"
+const RUNNING_OUT_STEP_FORMAT := "⚠ %d of %d running out"
+const RUNNING_OUT_PREV_TOOLTIP := "Previous good running out"
+const RUNNING_OUT_NEXT_TOOLTIP := "Next good running out"
+## No good of the list is open.
+const NO_POSITION := -1
+## Frames until a re-rendered goods column has been fitted and laid out, so a tile can be scrolled to.
+const REVEAL_FRAMES := 2
+
+## A source's colour, the same in both bars. None is the danger or warn tint.
+static func flow_color(source: String) -> Color:
+	match source:
+		"work":
+			return HudStyle.HEALTHY
+		"bench":
+			return HudStyle.SIGNAL
+		"upkeep":
+			return HudStyle.SIGNAL_DEEP
+		"roads":
+			return HudStyle.VOICE_INK
+		"builds":
+			return HudStyle.READY
+		_:
+			return HudStyle.BELIEF
+
+static func tone_color(tone: StringName) -> Color:
+	match tone:
+		TONE_DANGER:
+			return HudStyle.DANGER
+		TONE_WARN:
+			return HudStyle.WARN
+		_:
+			return HudStyle.INK_DIM
 
 ## What the detail panel is showing.
 const DETAIL_NONE := "none"
@@ -96,27 +202,46 @@ const HELD_ZERO := "0"
 ## A recipe line's owned-at-this-tier figure in the Make picker.
 const OWNED_FORMAT := "have %s"
 const SECTION_HELD := "Held"
-const SECTION_FROM := "Made from"
 const SECTION_BENCHES := "Who's making it"
-const SECTION_MAKE := "Make"
-## **THE BAND PICKER** (a good's Make in a scope of several bands): its metas, copy and size.
-const BAND_MAKE_META := "production_band_make"
+## The Stock tab's section headings.
+const SECTION_EACH_TURN := "Each turn"
+const SECTION_QUALITY := "Quality"
+const SECTION_USED_FOR := "Used for"
+const USED_FOR_META := "production_used_for"
+## The Quality table: its column heads, the cell for a reading a lot does not have, and the space between columns.
+const QUALITY_AMOUNT := "Amount"
+const QUALITY_COUNT := "Count"
+const QUALITY_GRADE := "Grade"
+const QUALITY_NONE := "–"
+const QUALITY_COLUMN_GAP := 28
+const QUALITY_TABLE_META := "production_quality_table"
+const QUALITY_HEAD_META := "production_quality_head"
+const QUALITY_CELL_META := "production_quality_cell"
+## The good page's tabs, its one-line lines and its footer.
+const GOOD_TAB_NAMES := {"make": "Make", "stock": "Stock", "who": SECTION_BENCHES}
+## Their icons.
+const GOOD_TAB_MARKS := {"make": "crafter", "stock": "storage_pit", "who": "workers"}
+const NOBODY_MAKING := "No band is making this."
+const COST_HELD_FORMAT := "%s: %s held, %s needed"
+const FOOTER_MAKE_HEIGHT := 40.0
+const FOOTER_MAKE_META := "production_footer_make"
+const HELD_LINE_META := "production_held_line"
+## The row a Make added: how long the client waits for the sim to publish it, how long it stays lit, the end of
+## that spent fading.
+const MADE_ROW_WAIT_MSEC := 15000
+const MADE_ROW_LIT_MSEC := 3000
+const MADE_ROW_FADE_SECONDS := 1.0
+const MADE_ROW_LIT_ALPHA := 0.30
+const MADE_ROW_META := "production_made_row"
 const BAND_PICKER_META := "production_band_picker"
 const BAND_ROW_META := "production_band_row"
 const BAND_ALL_IDLE_META := "production_band_all_idle"
 const BAND_START_META := "production_band_start"
-const BAND_CANCEL_META := "production_band_cancel"
 const BAND_HEADING_FORMAT := "Bands to make %s"
 const BAND_ALL_IDLE_LABEL := "All idle"
 const BAND_TOTAL_EACH_FORMAT := "%d each · %d in all"
 const BAND_TOTAL_ALL_FORMAT := "%d in all"
 const BAND_RECIPE_TIP_FORMAT := "Makes it with %s"
-## Rows the picker shows before its list scrolls, the least height of one row, and the widest a name column grows.
-const BAND_VISIBLE_ROWS := 8
-## The fewest rows the picker's list shows, however short the room (the panel scrolls to its footer instead).
-const BAND_MIN_VISIBLE_ROWS := 3
-const BAND_LIST_META := "production_band_list"
-const BAND_FOOTER_META := "production_band_footer"
 const BAND_ROW_HEIGHT := 30.0
 const BAND_NAME_MAX_WIDTH := 200.0
 ## The picker's order: idle bands, bands already making the good, bands busy with something else, bands that cannot.
@@ -159,7 +284,6 @@ const FOLD_SHOW_ENTRY := "Show bands under their tribes"
 const FOLD_HIDE_ENTRY := "Fold bands into their tribes"
 const FOR_TRIBE_TAG := "For the tribe"
 const FOR_TRIBE_TAG_CITY := "For the city"
-const EACH_FORMAT := "%s each"
 const MAKING_NOW_FORMAT := "%s"
 const MAKING_NOTHING := ""
 ## The back button: the strip walkers' own arrow, then where it leads.
@@ -177,7 +301,6 @@ const MIN_FONT_SIZE := 11
 ## Metas a good-page row's cells wear, so a harness can read their columns.
 const GOOD_ROW_META := "production_good_row"
 const GOOD_CELL_META := "production_good_cell"
-const HELD_RATE_META := "production_held_rate"
 const CELL_DOT := "dot"
 const CELL_NAME := "name"
 const CELL_DOING := "doing"
@@ -190,6 +313,11 @@ const ROW_MORE_FORMAT := " +%d more"
 ## The chip on an order its chief queued, and its hover.
 const CHIEF_TAG_TEXT := "Chief"
 const CHIEF_TAG_TOOLTIP := "Your chief queued this to equip a crew"
+## The Chief chip's hover on an order for spare kit, and the line its opened row carries.
+const CHIEF_SPARE_TAG_TOOLTIP := "Your chief queued this: extra kit up to his goal. Only crafters with nothing else to do make it."
+const DETAIL_SPARE_CAPTION := "Extra kit"
+const DETAIL_SPARE := "Up to the chief's goal."
+const DETAIL_SPARE_META := "production_detail_spare"
 ## The count of an order the chief or Auto queued is plain text, and its hover says who sets it.
 const CHIEF_COUNT_TOOLTIP := "The chief sets this count"
 const AUTO_COUNT_TOOLTIP := "Auto sets this count"
@@ -208,6 +336,13 @@ const WITHOUT_NOUN := "crafters"
 
 ## The state words — the legend rows and a bench row's chip tooltip.
 const STATE_WORKING := "Working"
+const STATE_QUEUED := "Queued"
+## The state in full words, on a row's dot and in its opened detail.
+const STATE_TIP_WORKING := "Working."
+const STATE_TIP_WORKING_ONE := "Working. About 1 turn left."
+const STATE_TIP_WORKING_FORMAT := "Working. About %d turns left."
+const STATE_TIP_QUEUED := "Queued. Nobody is working on it yet."
+const ORDER_STATE_WORDS_META := "production_order_state_words"
 const STATE_SHORT_INPUT := "Short of material or tool"
 const STATE_SHORT_HANDS := "Short of hands"
 
@@ -299,7 +434,9 @@ const TILE_BORDER_WIDTH := 1
 const TILE_PICKED_BORDER_WIDTH := 2
 const TILE_PADDING_H := 4
 const TILE_PADDING_V := 6
-const GROUP_HEAD_FONT_SIZE := 11
+const GROUP_HEAD_FONT_SIZE := BODY_FONT_SIZE
+## How far a group's rows, pill and insertion line are set in under its heading.
+const GROUP_INDENT := 18.0
 const PANEL_PADDING := 12
 const SECTION_SEPARATION := 14
 const ROW_SEPARATION := 6
@@ -310,12 +447,24 @@ const NAME_FONT_SIZE := 14
 const BODY_FONT_SIZE := 13
 const SMALL_FONT_SIZE := 12
 const CAP_FONT_SIZE := 11
+## ---- the sections of a band's page ----
+const SECTION_BENCH_HEAD := "Bench"
+const BAND_SECTION_FONT_SIZE := NAME_FONT_SIZE
+const BAND_SECTION_META := "production_band_section"
+const SECTION_RULE_HEIGHT := 1.0
+const SECTION_RULE_META := "production_section_rule"
+## Between two Make-next rows: clearly more than between a row's name and its reason (none).
+const SUGGESTION_SEPARATION := 12
 const STRIP_FONT_SIZE := 14
 const STRIP_SEPARATION := 8
 const STRIP_BUTTON_SIZE := 32.0
 const BAR_HEIGHT := 10.0
 const STATE_DOT_SIZE := 12.0
-const INPUT_TILE_WIDTH := 120.0
+## The dot's pointer target and column; the dot drawn in it is `STATE_DOT_SIZE`.
+const STATE_DOT_TARGET := 16.0
+const STATE_DOT_META := "production_state_dot"
+## A queued order's ring is heavier than an idle bench's, so it reads on a dark row.
+const QUEUED_DOT_BORDER := 2
 const PLACE_ROW_PADDING_V := 5
 ## No order's rank picker open.
 const NO_ORDER := -1
@@ -361,16 +510,13 @@ const ROW_STEPPER_BUTTON := 24.0
 const ROW_STEPPER_SEPARATION := 2
 ## The ↑ and ✕ slots, each wide enough that one Make button (Make next) fills the pair.
 const ROW_BUTTON_SLOT := 40.0
-## At the narrowest level the ↑ and ✕ slots and the gaps between columns tighten (the status text gives way first).
+## At the narrowest level the ↑ and ✕ slots and the gaps between columns tighten.
 const ROW_BUTTON_SLOT_COMPACT := 36.0
 const ROW_SEPARATION_COMPACT := 3
-## The name column at each width level, and the least the status text keeps at that level.
+## The least the name column takes at each width level; it gets whatever the fixed columns leave.
 const ROW_NAME_FULL := 170.0
 const ROW_NAME_NO_BAR := 110.0
 const ROW_NAME_COMPACT := 50.0
-const ROW_STATUS_FULL := 110.0
-const ROW_STATUS_NO_BAR := 80.0
-const ROW_STATUS_COMPACT := 24.0
 ## A part of a kit indents its name by this much; every other column stays where it is.
 ## A part of a kit shifts as a WHOLE row by this much, taken out of its name column; a thin guide line runs down
 ## the left of the parts.
@@ -394,11 +540,6 @@ const CELL_MARKS := "marks"
 const CELL_UP := "up"
 const CELL_REMOVE := "remove"
 const CELL_COUNT := "count"
-## The status when an order has nothing to say: unblocked, no rate yet.
-const ROW_STATUS_QUEUED := "Queued"
-## A time left, in the status column ("done in ≈3 turns" rides the hover).
-const ROW_TURNS_FORMAT := "≈%d turns"
-const ROW_TURNS_ONE := "≈1 turn"
 ## `made of total`, on every row.
 const ROW_COUNT_FORMAT := "%d of %d"
 ## A kit's blocked part: `Spears: Short 1.2 bone`.
@@ -411,6 +552,14 @@ const DETAIL_PRIORITY := "Priority"
 const DETAIL_CRAFTERS := "Crafters"
 const DETAIL_GRADE := "Grade"
 const DETAIL_RECIPE := "Recipe"
+const DETAIL_SET_ASIDE := "Set aside"
+const DETAIL_LENT := "Lent"
+const DETAIL_LENT_FORMAT := "%d to the hunt"
+## The space between an open order's state lines, the rule and its settings.
+const DETAIL_BLOCK_SEPARATION := 8
+## On a state line (its dot's state) and on a setting's value (its caption).
+const DETAIL_STATUS_META := "production_detail_status"
+const DETAIL_VALUE_META := "production_detail_value"
 const DETAIL_LABEL_WIDTH := 80.0
 const DETAIL_CREW_AT_TOOL_FORMAT := "%d at the %s"
 const DETAIL_CREW_BY_HAND_FORMAT := "%d by hand"
@@ -419,14 +568,16 @@ const DETAIL_CREW_SEPARATOR := " · "
 ## Kit parts' rows: what a part offers when opened.
 const DETAIL_INDENT_COLUMNS := 2
 ## The bench heading, one line: the people crafting here, then the people with nothing to do.
-const BENCH_PEOPLE_FORMAT := "%d crafting, %d free"
-const BENCH_NOBODY := "No one free to craft"
+const BENCH_PEOPLE_FORMAT := "%d crafting"
+const BENCH_NOBODY := "No one crafting"
 const BENCH_RUNNING_FORMAT := "%d of %d %s running"
 const PLACE_HEAD_META := "production_place_head"
 
 ## The block an open row and what it reveals sit in: a lighter wash, a coloured left edge, space above and below.
 const OPEN_BLOCK_FILL_ALPHA := 0.09
 const OPEN_BLOCK_EDGE_WIDTH := 3
+## How far left of the row its edge is drawn, into the group indent: the edge and a gap, clear of the grip.
+const OPEN_BLOCK_REACH := 8.0
 const OPEN_BLOCK_PAD_V := 4
 const OPEN_BLOCK_META := "production_open_block"
 ## What Shift and a click on any count's − or + moves it by, and the words that say so on hover.
@@ -486,10 +637,12 @@ const GOODS_HEAD_TEXT := "Goods on hand"
 ## A goods tile is art, a count and a rate: no name, so it is narrow and every tile in a tab is the same size.
 const GOODS_TILE_WIDTH := 64.0
 ## Tall enough for the art, the count and the `+n` line with the tile's padding.
-const GOODS_TILE_HEIGHT := 88.0
+const GOODS_TILE_HEIGHT := 94.0
 const GOODS_TILE_COLUMNS := 4
 ## The art is the tile's only label, so it is larger than a Make-page tile's.
-const GOODS_TILE_ICON_SIZE := 36.0
+const GOODS_TILE_ICON_SIZE := 30.0
+## Top and bottom padding: room for the picked tile's border and clear space between it and the ring.
+const GOODS_TILE_PADDING_V := 5
 ## A good with no art prints its name in this size, two lines at most, where the art would be.
 const GOODS_TILE_NAME_FONT_SIZE := 11
 ## The slim strip a folded goods column leaves: just its caret.
@@ -499,13 +652,15 @@ const GOODS_RULE_WIDTH := 1.0
 ## Clear space on EACH side of the hairline, so neither column touches it.
 const GOODS_RULE_GAP := 12
 const GOODS_RULE_ALPHA := 0.5
-## The tabs' text, at this menu's body size: Goods on hand's tabs and the What to make page's (`ProductionWidgets.tab`).
-const TAB_FONT_SIZE := 13
-const TAB_PADDING_H := 4
-const TAB_PADDING_V := 5
-const TAB_UNDERLINE := 2
-const TAB_SEPARATION := 8
+## The meta a tab carries its id on (`ProductionWidgets.tab`).
 const TAB_META := "production_tab"
+## A goods or What to make tab's icon, by its words (a `HudSprites` mark id).
+const GROUP_TAB_MARKS := {
+	SECTION_KITS: "kit_fallback",
+	HudCraftingVocab.GROUP_HEADS[HudCraftingVocab.GROUP_KIT]: "equipment",
+	HudCraftingVocab.GROUP_HEADS[HudCraftingVocab.GROUP_TOOL]: "carpenters_bench",
+	HudCraftingVocab.GROUP_HEADS[HudCraftingVocab.GROUP_STOCK]: "timber",
+}
 ## A tile's hover: the name, then what is held, then the rate.
 const GOODS_TIP_HELD_FORMAT := "%s on hand"
 const GOODS_TIP_RATE_FORMAT := "%s a turn"

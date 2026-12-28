@@ -44,7 +44,7 @@ use crate::state::subsistence::{
     CharacteristicBandState, CraftKnowledgeState, DepositState, FoodModuleState, ForagePatchState,
     HerdTelemetryState, IntensificationKnowledgeState, KitOptionState, LadderBranchState,
     LadderKnowledgeState, LadderRungState, MaterialDefState, MobilityState, RecipeDefState,
-    SedentarizationState,
+    SedentarizationState, StockWarningState,
 };
 use crate::state::trade_history::TradeRecordState;
 use crate::state::treaties::{StandingLinkState, TreatyState};
@@ -259,6 +259,9 @@ pub struct WorldSnapshot {
     /// **The shared rating vocabulary, once** — not per material. See [`CharacteristicBandState`].
     #[serde(default)]
     pub characteristic_bands: Vec<CharacteristicBandState>,
+    /// When a stock reads as running out; a per-world constant.
+    #[serde(default)]
+    pub stock_warning: StockWarningState,
     /// **The recipe book** (`recipes.json`) — a per-world constant. The band-relative half is each
     /// cohort's own `craft_offers`.
     #[serde(default)]
@@ -500,6 +503,8 @@ pub struct WorldDelta {
     pub materials: Option<Vec<MaterialDefState>>,
     #[serde(default)]
     pub characteristic_bands: Option<Vec<CharacteristicBandState>>,
+    #[serde(default)]
+    pub stock_warning: Option<StockWarningState>,
     #[serde(default)]
     pub recipes: Option<Vec<RecipeDefState>>,
     /// Per-faction craft progress — diffed whole like the ladder's own knowledge rows, not held as a

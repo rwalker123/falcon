@@ -142,8 +142,8 @@ const BADGE_FLANK_GAP := 2.0             # px between a flank icon and its tag
 const BADGE_FONT_SIZE_FACTOR := 0.26     # of hex radius
 const BADGE_FONT_SIZE_MIN := 9
 const BADGE_FONT_SIZE_MAX := 14
-const BADGE_PAD_FACTOR := 0.34           # of the font size, per side
-const BADGE_BG := Color(0.04, 0.05, 0.07, 0.88)
+## The text baseline below the plate's centre, as a share of the text height: the count pills' own value.
+const BADGE_BASELINE_FACTOR := 0.32
 # READY wears `HudStyle.SIGNAL` cyan, NOT amber: amber is trouble in this HUD (overdraw,
 # understaffing, a starving pen), and colouring an opportunity amber trains the player to read good
 # news as a warning. These five badge tints are READ OFF `HudStyle` at their draw sites rather than
@@ -169,7 +169,6 @@ const BADGE_UNSTAFFED_FORMAT := "%s⚠ "
 # Amber, and this is the one rung face that earns it. The READY note above explains why an
 # OPPORTUNITY must never be amber; an unstaffed commitment is not an opportunity — it is the trouble
 # channel's own subject, and it wears the `HudStyle.WARN` the overdraw and under-herded marks do.
-const BADGE_BORDER_WIDTH := 1.2
 
 ## **THE HELD-STEP MARK** -- a small disc on the marker's ring, upper-left, wearing the glyph of the step the
 ## source HOLDS (Tended, Farm, a tamed herd, a Pen, a Ranch, a deposit's raised rung). The ring's other
@@ -946,8 +945,10 @@ static func badge_font_size(radius: float) -> int:
 const BADGE_PROGRESS_HEIGHT := 3.0
 
 func _draw_badge_progress(box: Rect2, entry: Dictionary, color: Color) -> void:
-	var bar := Rect2(box.position.x, box.end.y, box.size.x, BADGE_PROGRESS_HEIGHT)
-	_view.draw_rect(bar, BADGE_BG, true)
+	# Under the pill's straight edge only, clear of its round ends.
+	var cap := box.size.y * 0.5
+	var bar := Rect2(box.position.x + cap, box.end.y, box.size.x - cap * 2.0, BADGE_PROGRESS_HEIGHT)
+	_view.draw_rect(bar, MapView.MARKER_BADGE_BG, true)
 	bar.size.x *= clampf(float(entry.get("building_progress", 0.0)), 0.0, 1.0)
 	_view.draw_rect(bar, HudStyle.DANGER if bool(entry.get("stalled", false)) else color, true)
 
@@ -1035,7 +1036,8 @@ func _draw_source_badge(entry: Dictionary) -> void:
 	var font: Font = ThemeDB.fallback_font
 	if font == null:
 		return
-	var font_size := badge_font_size(radius)
+	# On the land it stands among the count labels, so it is their size.
+	var font_size := MapView.MARKER_BADGE_FONT_SIZE if on_land else badge_font_size(radius)
 	# The `⚒` is the symbols family's `craft` art, tinted the count's own ink, in the glyph's place:
 	# drawn before the number, the glyph dropped from the text (and kept as the fallback if it fails).
 	var crew_art: Texture2D = SymbolSprites.for_symbol(SymbolSprites.KEY_CRAFT)
@@ -1065,7 +1067,7 @@ func _draw_source_badge(entry: Dictionary) -> void:
 			HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
 		run = Vector2(art_run.x + art_side + (art_side if warn_art != null else 0.0)
 			+ (art_side if crew_art != null else 0.0), art_run.y)
-	var pad := font_size * BADGE_PAD_FACTOR
+	var half := _view.pill_half_extent(run, MapView.MARKER_BADGE_PAD_X, 0.0)
 	var center: Vector2 = entry["center"] + Vector2(0.0, radius * BADGE_OFFSET_FACTOR)
 	# A FLANK slot's tag goes BESIDE its icon, on the side away from the hex centre: under a flank icon it hangs into the band the
 	# camp's name pill occupies and touches it. Above the icon is taken by the upper slot's icon, so outward is the side with room.
@@ -1074,28 +1076,21 @@ func _draw_source_badge(entry: Dictionary) -> void:
 		center = entry["center"]
 	elif absf(slot_offset.y) <= BADGE_FLANK_MAX_Y:
 		var icon := float(_view.secondary_icon_size(radius))
-		center = entry["center"] + Vector2(signf(slot_offset.x) * (icon * 0.5 + BADGE_FLANK_GAP + run.x * 0.5 + pad), 0.0)
-	var box := Rect2(center - Vector2(run.x * 0.5 + pad, run.y * 0.5 + pad * 0.5),
-		Vector2(run.x + pad * 2.0, run.y + pad))
+		center = entry["center"] + Vector2(signf(slot_offset.x) * (icon * 0.5 + BADGE_FLANK_GAP + half.x), 0.0)
+	# The same borderless pill as every other map label; the rung's own mark and ink carry its state.
+	var box: Rect2 = _view._draw_pill_plate(center, run, MapView.MARKER_BADGE_PAD_X, MapView.MARKER_BADGE_BG)
 	_source_badge_rects.append(box)
-	_view.draw_rect(box, BADGE_BG, true)
-	# THE BORDER carries the rung state, so the plate reads at a glance without the eye having to
-	# resolve a small glyph: SIGNAL cyan when a rung is on OFFER, SIGNAL_DEEP while one is UNDER WAY,
-	# the quiet line colour when the source is merely worked.
-	_view.draw_rect(box, rung_color if rung_text != "" else HudStyle.LINE, false, BADGE_BORDER_WIDTH)
 	if on_land and String(entry.get("building_glyph", "")) != "":
 		_draw_badge_progress(box, entry, rung_color)
-	var baseline := center + Vector2(-run.x * 0.5, run.y * 0.5 - font.get_descent(font_size))
+	var baseline := center + Vector2(-run.x * 0.5, run.y * BADGE_BASELINE_FACTOR)
 	if rung_art != null:
 		if prefix_text != "":
 			_view.draw_string(font, baseline, prefix_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, rung_color)
 			baseline.x += font.get_string_size(prefix_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-		_view._draw_marker_sprite(baseline + Vector2(art_side * 0.5,
-			-font_size * 0.5 + font.get_descent(font_size)), rung_art, int(art_side))
+		_view._draw_marker_sprite(Vector2(baseline.x + art_side * 0.5, center.y), rung_art, int(art_side))
 		baseline.x += art_side
 		if warn_art != null:
-			_view._draw_marker_sprite(baseline + Vector2(art_side * 0.5,
-				-font_size * 0.5 + font.get_descent(font_size)), warn_art, int(art_side), rung_color)
+			_view._draw_marker_sprite(Vector2(baseline.x + art_side * 0.5, center.y), warn_art, int(art_side), rung_color)
 			baseline.x += art_side
 		if suffix_text != "":
 			_view.draw_string(font, baseline, suffix_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, rung_color)
@@ -1105,10 +1100,10 @@ func _draw_source_badge(entry: Dictionary) -> void:
 		_view.draw_string(font, baseline, rung_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, rung_color)
 		baseline.x += rung_run.x
 	if crew_art != null:
-		_view._draw_marker_sprite(baseline + Vector2(art_side * 0.5,
-			-font_size * 0.5 + font.get_descent(font_size)), crew_art, int(art_side), HudStyle.INK_DIM)
+		_view._draw_marker_sprite(Vector2(baseline.x + art_side * 0.5, center.y), crew_art, int(art_side),
+			MapView.MARKER_BADGE_FG)
 		baseline.x += art_side
-	_view.draw_string(font, baseline, crew_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, HudStyle.INK_DIM)
+	_view.draw_string(font, baseline, crew_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, MapView.MARKER_BADGE_FG)
 
 ## One source's worked mark: the ring on its marker's slot, plus the tile-level outline underneath.
 ## `slot_of(key) == -1` means the marker did not draw at all (overflowed or far zoom), so only the

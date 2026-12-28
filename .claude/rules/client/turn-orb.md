@@ -707,7 +707,7 @@ about what a supply is.
 - An order covers its units while it can go on, including while it waits for hands (`blocked_severity`
   neutral). An order that cannot (`danger`: short of a material or tool) covers nothing, the alert stays,
   and the detail appends that order's own `blocked_reason` in place of `make_reason`. The severity is
-  read through `ProductionStates.state_of_order`; no sentence is matched. A part-stocked order
+  read through `ProductionStates.block_of_order`; no sentence is matched. A part-stocked order
   (`short_to_finish`) is a forecast with no severity, so it covers its units.
 - The wire's `short` is already net of what the bench finishes in the horizon, so subtracting the order
   from it counts those units twice; `StoreRowState.shortBeforeBench` (`short_before_bench`, never below

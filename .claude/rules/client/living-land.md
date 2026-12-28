@@ -92,7 +92,7 @@ layers, `living_counts` and `living_names`, and `MapToggles.next_labels` is the 
 `LivingLandMarks` places worked land first. A label whose spot is taken looks up and down its own hex; when
 there is no room it drops the name, and only then does a count leave the hex. A name with no count is left out
 when its spot is taken. A source whose badge is up has its count there, so its label is the name alone, clear
-of the badge (`BADGE_ROOM`). The selected band's sources have no badge, so their labels carry the count.
+of the badge (`BADGE_ROOM`). The badge is the count labels' own pill, at their text size. The selected band's sources have no badge, so their labels carry the count.
 
 ## One question decides icon or land
 

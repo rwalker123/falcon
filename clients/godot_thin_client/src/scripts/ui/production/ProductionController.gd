@@ -87,6 +87,8 @@ var _make_open: bool = false
 var _make_entity: int = NO_ENTITY
 var _make_from_card: bool = false
 var _last_rects: Dictionary = {}
+## A Make just sent and not yet seen on the published bench: `{entity, recipe, before, kits, until}`, or `{}`.
+var _expected: Dictionary = {}
 ## The step the bench section's back link takes; set by `_back_for` on every render.
 var _back_action: Callable = Callable()
 ## The mark the back link wears (its target's), set with `_back_action`.
@@ -119,6 +121,7 @@ func _build_panels() -> void:
 	_strip.walked.connect(_on_walked)
 	_strip.fold_toggled.connect(_on_fold_toggled)
 	_strip.close_requested.connect(func() -> void: close_requested.emit())
+	_strip.stepped.connect(_on_running_out_stepped)
 	_menu.mount_bar(_strip)
 
 	_rail = ProductionRail.new()
@@ -130,12 +133,13 @@ func _build_panels() -> void:
 	var holder := VBoxContainer.new()
 	holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_good_view = ProductionGoodView.new()
-	_good_view.good_picked.connect(_on_good_picked)
 	_good_view.place_opened.connect(_on_place_opened)
 	_good_view.make_requested.connect(_on_make)
 	_good_view.view_changed.connect(render)
-	_good_view.fit_requested.connect(_menu.refit)
-	_good_view.room_height = _menu.content_ceiling
+	_good_view.made_on_band.connect(_on_place_opened)
+	_good_view.tab_changed.connect(func() -> void: _menu.bench_scroll().scroll_vertical = 0)
+	_menu.mount_bench_header(_good_view.header)
+	_menu.mount_bench_footer(_good_view.footer)
 	_good_view.back_requested.connect(_on_back_requested)
 	holder.add_child(_good_view)
 	_bench_list = ProductionBenchListView.new()
@@ -146,6 +150,7 @@ func _build_panels() -> void:
 	_place_view = ProductionPlaceView.new()
 	_place_view.back_requested.connect(_on_back_requested)
 	_place_view.view_changed.connect(render)
+	_place_view.reveal_requested.connect(func() -> void: _menu.reveal_bench(_place_view.lit_row))
 	_place_view.enqueue_requested.connect(_on_enqueue)
 	_place_view.order_count_changed.connect(_on_order_count)
 	_place_view.order_remove_requested.connect(_on_order_remove)
@@ -222,6 +227,7 @@ func request_close() -> void:
 
 ## World reset: nothing about the old world's scope survives.
 func reset() -> void:
+	_expected = {}
 	_close_make()
 	_place_view.reset_state()
 	_return = {}
@@ -234,6 +240,11 @@ func reset() -> void:
 
 func set_catalogues(materials: Variant, band_legend: Variant, recipes: Variant, craft_knowledge: Variant) -> void:
 	_book.set_catalogues(materials, band_legend, recipes, craft_knowledge)
+	if _active:
+		render()
+
+func set_stock_warning(warning: Variant) -> void:
+	_book.set_stock_warning(warning)
 	if _active:
 		render()
 
@@ -318,7 +329,31 @@ func _on_enqueue(recipe_id: String, count: int) -> void:
 		return
 	var payload := _addressed({"recipe_id": recipe_id, "count": count})
 	if not payload.is_empty():
+		_expect_row(_open_band(), recipe_id)
 		bench_enqueue_requested.emit(payload)
+
+## **WHAT A MAKE SHOULD ADD TO THE BENCH**, noted off the published bench before the command goes: the row is lit
+## when the bench shows it, and nothing is lit that the sim did not queue.
+func _expect_row(band: Dictionary, recipe_id: String) -> void:
+	var bench: Dictionary = band.get(HudCraftingVocab.BAND_BENCH_KEY, {})
+	_expected = {"entity": int(band.get("entity", NO_ENTITY)), "recipe": recipe_id,
+		"before": ProductionPlaceView.loose_orders(bench, recipe_id), "kits": ProductionPlaceView.kit_ids(bench),
+		"until": Time.get_ticks_msec() + HudProductionVocab.MADE_ROW_WAIT_MSEC}
+
+## Light the row the last Make added, once the shown bench has it.
+func _light_expected(shown_band: Dictionary) -> void:
+	if _expected.is_empty():
+		return
+	if Time.get_ticks_msec() > int(_expected["until"]):
+		_expected = {}
+		return
+	if int(shown_band.get("entity", NO_ENTITY)) != int(_expected["entity"]):
+		return
+	var key := ProductionPlaceView.added_key(shown_band.get(HudCraftingVocab.BAND_BENCH_KEY, {}),
+		String(_expected["recipe"]), _expected["before"], _expected["kits"])
+	if key != "":
+		_expected = {}
+		_place_view.light(key)
 
 ## Make on a good: the band is the one whose bench row (or the one in scope) asked.
 func _on_make(entity: int, recipe_id: String, count: int) -> void:
@@ -328,6 +363,7 @@ func _on_make(entity: int, recipe_id: String, count: int) -> void:
 		if int((band as Dictionary).get("entity", NO_ENTITY)) == entity:
 			var payload := _addressed({"recipe_id": recipe_id, "count": count}, band)
 			if not payload.is_empty():
+				_expect_row(band, recipe_id)
 				bench_enqueue_requested.emit(payload)
 			return
 
@@ -385,6 +421,7 @@ func _on_kit_enqueue(kit_id: String, kits: int, recipe_ids: Array) -> void:
 		return
 	var payload := _addressed({"kit_id": kit_id, "kits": kits, "recipe_ids": kept})
 	if not payload.is_empty():
+		_expect_row(_open_band(), "")
 		bench_enqueue_kit_requested.emit(payload)
 
 func _on_kit_remove(kit_order: int) -> void:
@@ -435,15 +472,16 @@ func render() -> void:
 	var members := _members(bands)
 	_layout()
 	_sync_widths()
-	_strip.render(bands, _scope, _fold_open, ProductionModel.benches_in(members), ProductionModel.crafters_of(members))
-
 	var groups := ProductionModel.rail_groups(members, _book)
 	if _picked != "" and ProductionModel.good_in(groups, _picked).is_empty():
 		_picked = ""
-	_rail.render(groups, _picked)
+	var running_out := ProductionModel.running_out(groups, _book.stock_warning)
+	_strip.render(bands, _scope, _fold_open, ProductionModel.benches_in(members), ProductionModel.crafters_of(members),
+		running_out.size(), _position_in(running_out))
+	_rail.render(ProductionModel.by_name(groups), _picked, _book.stock_warning)
 
 	var shown_band := _shown_band(bands)
-	_good_view.visible = false
+	_good_view.set_shown(false)
 	_place_view.visible = false
 	_bench_list.visible = false
 	var make_shown := false
@@ -461,13 +499,14 @@ func render() -> void:
 	elif not shown_band.is_empty():
 		_place_view.visible = true
 		_place_view.bands = bands
-		_place_view.render(shown_band, _band_labor.people_idle(shown_band), _back_for(bands, groups, shown_band), _book, _back_mark)
+		_light_expected(shown_band)
+		_place_view.render(shown_band, _back_for(bands, groups, shown_band), _book, _back_mark)
 		heading_text = TribeRoster.band_label(shown_band)
 		heading_mark = ProductionScope.mark_of_band(shown_band)
 	elif _open_entity == NO_ENTITY and _picked != "":
-		_good_view.visible = true
 		var good := ProductionModel.good_in(groups, _picked)
 		_good_view.render(good, members, _book, _back_for(bands, groups, {}), str(_scope), _back_mark)
+		_good_view.set_shown(true)
 		heading_text = String(good.get(HudProductionVocab.GOOD_NAME, ""))
 		heading_mark = _good_mark(good)
 	elif not members.is_empty():
@@ -562,7 +601,7 @@ func _sync_widths() -> bool:
 	# The good's page and the Make page are one column of GOOD_CONTENT_WIDTH: wider rooms leave them that wide, not
 	# stretched into rows with a hole in the middle.
 	var column := minf(HudProductionVocab.GOOD_CONTENT_WIDTH, content)
-	for view in [_good_view, _make_view]:
+	for view in [_good_view, _good_view.header, _good_view.footer, _make_view]:
 		(view as Control).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		(view as Control).custom_minimum_size.x = column
 	_place_view.level = place_level
@@ -609,6 +648,36 @@ func _on_good_picked(key: String) -> void:
 	_picked = "" if key == _picked and _open_entity == NO_ENTITY else key
 	_open_entity = NO_ENTITY
 	render()
+
+## **ONE STEP THROUGH THE GOODS RUNNING OUT**, soonest first, looping round: from no position forward goes to the
+## first and back to the last. It opens the good as a press on its tile does, unfolds the goods column, turns to the
+## good's tab and scrolls its tile into view.
+func _on_running_out_stepped(delta: int) -> void:
+	var members := _members(_bands())
+	var goods := ProductionModel.running_out(ProductionModel.rail_groups(members, _book), _book.stock_warning)
+	if goods.is_empty():
+		return
+	var at := _position_in(goods)
+	var next := (0 if delta > 0 else goods.size() - 1) if at == HudProductionVocab.NO_POSITION \
+		else posmod(at + delta, goods.size())
+	var key := String(goods[next][HudProductionVocab.GOOD_KEY])
+	if not ProductionMenu.goods_open:
+		_menu.toggle_goods()
+	# A second press on the open good's tile closes it, so a step onto it (a list of one) only shows it.
+	if key != _picked or not _good_page_open():
+		_on_good_picked(key)
+	_menu.reveal_goods(_rail.reveal(key))
+
+func _good_page_open() -> bool:
+	return _picked != "" and _open_entity == NO_ENTITY
+
+## Where the open good stands in `goods`: the stepper keeps no index of its own.
+func _position_in(goods: Array[Dictionary]) -> int:
+	if _good_page_open():
+		for index in range(goods.size()):
+			if String(goods[index][HudProductionVocab.GOOD_KEY]) == _picked:
+				return index
+	return HudProductionVocab.NO_POSITION
 
 ## **THE WHOLE MENU DESCRIBES ONE PLACE**: opening a bench makes it the scope, so the bar, the goods and the
 ## bench section switch together, and what was on screen is kept (one level) for the back link to restore.

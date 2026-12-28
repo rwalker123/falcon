@@ -56,12 +56,12 @@ static func choice_is_queueable(offers: Array, recipe_id: String) -> bool:
 			return bool((offer as Dictionary).get(HudCraftingVocab.OFFER_QUEUEABLE_KEY, false))
 	return false
 
-## `item_name` heads it; `choice` is the lit radio; `count` shows in the stepper when `stepped`.
-## `icon` and `have` (the held figure, "" = the caller already shows it) head the box.
-## `on_choose(recipe_id)`, `on_count(new_count)`, `on_start()` and `on_cancel()` are the caller's.
-static func build(item_name: String, offers: Array, book: ProductionBook, choice: String, count: int,
-		stepped: bool, on_choose: Callable, on_count: Callable, on_start: Callable, on_cancel: Callable,
-		start_label: String = HudCraftingVocab.PICKER_START, icon: Texture2D = null, have: String = "") -> Control:
+## **THE PICKER WITHOUT ITS BUTTONS**: the count (when `stepped`) over the item's box of recipe rows. `item_name`
+## heads it; `choice` is the lit radio; `icon` and `have` (the held figure, "" = the caller already shows it) head
+## the box. `held` (`ProductionModel.materials_held`) puts each row's costs against what is held on its hover.
+static func body(item_name: String, offers: Array, book: ProductionBook, choice: String, count: int,
+		stepped: bool, on_choose: Callable, on_count: Callable, icon: Texture2D = null, have: String = "",
+		held: Dictionary = {}) -> Control:
 	var box := PanelContainer.new()
 	box.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	box.set_meta(HudCraftingVocab.PICKER_META, item_name)
@@ -86,12 +86,24 @@ static func build(item_name: String, offers: Array, book: ProductionBook, choice
 	var rows: Array = []
 	var columns := ProductionRecipeRows.columns_of(offers.map(func(offer: Dictionary) -> Array: return _costs(offer, book)))
 	for offer_variant in offers:
-		rows.append(_option(offer_variant, group, book, columns, choice, on_choose, several, attributed))
+		var made := _option(offer_variant, group, book, columns, choice, on_choose, several, attributed)
+		if not held.is_empty():
+			_say_costs(made, offer_variant, book, held)
+		rows.append(made)
 	var facts := PackedStringArray([HudProductionVocab.MAKE_COUNT_FORMAT % count])
 	if have != "":
 		facts.insert(0, HudProductionVocab.OWNED_FORMAT % have)
 	column.add_child(ProductionRecipeRows.item_box(icon, item_name,
 		ProductionWidgets.label(HudProductionVocab.COUNT_JOIN.join(facts), HudProductionVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM), rows))
+	return box
+
+## `body` over `Cancel` / `Start`, with the note that the recipe holds where there are several.
+## `on_choose(recipe_id)`, `on_count(new_count)`, `on_start()` and `on_cancel()` are the caller's.
+static func build(item_name: String, offers: Array, book: ProductionBook, choice: String, count: int,
+		stepped: bool, on_choose: Callable, on_count: Callable, on_start: Callable, on_cancel: Callable,
+		start_label: String = HudCraftingVocab.PICKER_START, icon: Texture2D = null, have: String = "") -> Control:
+	var box := body(item_name, offers, book, choice, count, stepped, on_choose, on_count, icon, have)
+	var column := box.get_child(0) as VBoxContainer
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
 	if on_cancel.is_valid():
@@ -113,9 +125,30 @@ static func build(item_name: String, offers: Array, book: ProductionBook, choice
 	start.pressed.connect(on_start)
 	footer.add_child(start)
 	column.add_child(footer)
-	if several:
+	if offers.size() > 1:
 		column.add_child(ProductionWidgets.note(HudCraftingVocab.PICKER_LOCK_NOTE, HudStyle.INK_FAINT))
 	return box
+
+## One line per input, `Wood: 60 held, 4 needed`, for `recipe_id` among `offers`.
+static func cost_lines(offers: Array, recipe_id: String, book: ProductionBook, held: Dictionary) -> Array:
+	var lines: Array = []
+	for offer in offers:
+		if String((offer as Dictionary).get(HudCraftingVocab.OFFER_RECIPE_ID_KEY, "")) != recipe_id:
+			continue
+		for cost in _costs(offer, book):
+			var material := String((cost as Dictionary)[ProductionRecipeRows.COST_MATERIAL])
+			lines.append(HudProductionVocab.COST_HELD_FORMAT % [material.capitalize(),
+				ProductionWidgets.amount_text(float(held.get(material, 0.0))),
+				ProductionWidgets.amount_text(float((cost as Dictionary)[ProductionRecipeRows.COST_AMOUNT]))])
+	return lines
+
+static func _say_costs(row: Control, offer: Dictionary, book: ProductionBook, held: Dictionary) -> void:
+	var tip := "\n".join(PackedStringArray(cost_lines([offer],
+		String(offer.get(HudCraftingVocab.OFFER_RECIPE_ID_KEY, "")), book, held)))
+	row.tooltip_text = tip
+	row.mouse_filter = Control.MOUSE_FILTER_STOP
+	for radio in row.find_children("*", "CheckBox", true, false):
+		(radio as Control).tooltip_text = tip
 
 ## `− 3 +`: the count stepper both pickers' footers share. Never below one.
 static func stepper(count: int, on_count: Callable) -> Control:

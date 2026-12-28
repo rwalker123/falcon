@@ -571,7 +571,7 @@ fn bench_orders(
         .map(|(index, order)| {
             let recipe_plan = inputs.plans.iter().find(|plan| plan.id == order.recipe_id);
             let lent = lent_by_order.get(index).copied().unwrap_or(0);
-            let (blocked_reason, blocked_severity) = order_block_reason(
+            let (blocked_reasons, blocked_severity) = order_block_reasons(
                 order,
                 plan.orders.get(index),
                 store,
@@ -611,7 +611,8 @@ fn bench_orders(
                 }
             }
             BenchOrderState {
-                blocked_reason,
+                blocked_reason: blocked_reasons.join(REASON_JOIN),
+                blocked_reasons,
                 blocked_severity: blocked_severity.to_string(),
                 recipe_id: order.recipe_id.clone(),
                 count: order.count,
@@ -867,8 +868,9 @@ fn queue_aware_shortfalls(
     }
 }
 
-/// **WHY ONE QUEUED ORDER IS NOT MOVING**, `("", "")` when it has a crew - see [`bench_orders`].
-fn order_block_reason(
+/// **WHY ONE QUEUED ORDER IS NOT MOVING**, one reason an entry; none when it has a crew - see
+/// [`bench_orders`].
+fn order_block_reasons(
     order: &crate::components::BenchOrder,
     plan_row: Option<&crate::systems::BenchOrderPlan>,
     store: &LocalStore,
@@ -876,10 +878,10 @@ fn order_block_reason(
     tiers_by_material: &BTreeMap<&str, BenchTiers>,
     forecast_rows: Option<&Vec<crate::systems::MaterialNeed>>,
     first_call: &crate::components::FirstCall,
-) -> (String, &'static str) {
+) -> (Vec<String>, &'static str) {
     let Some(plan) = inputs.plans.iter().find(|plan| plan.id == order.recipe_id) else {
         return (
-            format!("Recipe '{}' is not in the book", order.recipe_id),
+            vec![format!("Recipe '{}' is not in the book", order.recipe_id)],
             SEVERITY_DANGER,
         );
     };
@@ -887,12 +889,12 @@ fn order_block_reason(
         // A workable order that got no crafter is waiting on spare hands - a prompt, not a fault.
         return if order.crew.total() == 0 {
             (
-                every_hand_needed_first(first_call)
-                    .unwrap_or_else(|| REASON_NO_SPARE_HANDS.to_string()),
+                vec![every_hand_needed_first(first_call)
+                    .unwrap_or_else(|| REASON_NO_SPARE_HANDS.to_string())],
                 SEVERITY_NEUTRAL,
             )
         } else {
-            (String::new(), SEVERITY_NONE)
+            (Vec::new(), SEVERITY_NONE)
         };
     }
     let tiers = plan
@@ -907,9 +909,9 @@ fn order_block_reason(
         inputs,
     );
     if reasons.is_empty() {
-        return (String::new(), SEVERITY_NONE);
+        return (reasons, SEVERITY_NONE);
     }
-    (reasons.join(REASON_JOIN), SEVERITY_DANGER)
+    (reasons, SEVERITY_DANGER)
 }
 
 /// **A SUGGESTION'S CONSUMER KIND, in the wire's spelling** — `snapshot.fbs`'s

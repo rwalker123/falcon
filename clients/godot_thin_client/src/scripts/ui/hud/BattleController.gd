@@ -209,6 +209,21 @@ func _take(id: int, battle: Dictionary) -> void:
 	if not bool(_view(battle)["onlooker"]) and not HudCampStoryVocab.is_pack_attack(battle):
 		_present(id)
 
+## Whether the viewer's own people fight now: in a battle still on, or in one whose last round was fought this
+## turn. Most battles open and settle within one turn, so "still on" alone would miss them.
+func viewer_fights_this_turn() -> bool:
+	for battle: Dictionary in _battles.values():
+		if (not _is_settled(battle) or _fought_this_turn(battle)) and not bool(_view(battle)["onlooker"]):
+			return true
+	return false
+
+func _fought_this_turn(battle: Dictionary) -> bool:
+	var log: Array = battle.get(HudCampStoryVocab.BATTLE_ROUND_LOG_KEY, [])
+	if log.is_empty():
+		return false
+	var last_round: Dictionary = log.back()
+	return _turn <= int(last_round.get(HudCampStoryVocab.ROUND_TURN_KEY, 0)) + HudArmyVocab.TROOP_RESULT_TURNS_AFTER
+
 func _is_settled(battle: Dictionary) -> bool:
 	return String(battle.get(HudBattleVocab.BATTLE_OUTCOME_KEY, HudBattleVocab.OUTCOME_ONGOING)) \
 		!= HudBattleVocab.OUTCOME_ONGOING
