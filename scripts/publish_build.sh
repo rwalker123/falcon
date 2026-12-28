@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Uploads one built release to Cloudflare R2, where invited playtesters download it from
+# https://outofthecradlegame.com/playtest. scripts/release_build.sh runs this after building; run it
+# by hand only to retry an upload that failed. Setup: docs/desktop_builds.md → "Download storage".
+#
+# The bucket holds two builds, `daily` and `stable`, at addresses that never change:
+#   <channel>/OutOfTheCradle-windows.zip   <channel>/OutOfTheCradle-macos.zip   <channel>/build.json
+# Every publish replaces both, so they are the same build for now. `stable` is copied from `daily`
+# inside R2, so the two can never be different builds of the same number.
+#
+# build.json is written last: a channel whose build.json says b<N> has both b<N> zips in place.
+#
+# Usage:  scripts/publish_build.sh <build number> <commit sha> <windows zip> <macos zip>
+#         scripts/publish_build.sh --last-build     print the published build number, or 0 if none
+#
+# Exit status: 0 on success; 1 when R2 refused or the upload failed; 2 on a usage or setup problem.
+set -euo pipefail
+
+remote="${FALCON_DOWNLOADS_REMOTE:-falcon-downloads}"
+bucket="${FALCON_DOWNLOADS_BUCKET:-outofthecradle-builds}"
+root="$remote:$bucket"
+
+for tool in rclone jq; do
+    command -v "$tool" >/dev/null || { echo "Missing $tool: brew install $tool" >&2; exit 2; }
+done
+if ! rclone listremotes | grep -qx "$remote:"; then
+    echo "rclone has no '$remote' remote. Setup: docs/desktop_builds.md → \"Download storage\"" >&2
+    exit 2
+fi
+
+if [[ "${1:-}" == "--last-build" ]]; then
+    # List first: "no build yet" is an answer, but an unreachable bucket must stop the release.
+    if ! files="$(rclone lsf --files-only --recursive "$root")"; then
+        echo "Could not read the '$bucket' bucket (the error is above)." >&2
+        exit 1
+    fi
+    if grep -qx "daily/build.json" <<<"$files"; then
+        rclone cat "$root/daily/build.json" | jq -er '.build'
+    else
+        echo 0
+    fi
+    exit 0
+fi
+
+if [[ $# -ne 4 || ! "$1" =~ ^[0-9]+$ || ! -f "$3" || ! -f "$4" ]]; then
+    sed -n '/^# Usage:/,/^# *scripts.*--last-build/p' "$0" | sed 's/^# \{0,1\}//' >&2
+    exit 2
+fi
+build="$1"; sha="$2"; windows_zip="$3"; macos_zip="$4"
+
+# ⛔ KEEP no-store. The addresses never change, and Cloudflare caches .zip files by default: without
+# this, players keep getting the old build, and a cached copy can outlive a change to who may log in.
+no_store="Cache-Control: private, no-store"
+
+# put <local file> <name in the channel> [extra rclone args]
+put() {
+    local file="$1" name="$2"; shift 2
+    # --ignore-times: always replace, never skip a file that looks unchanged.
+    rclone copyto --ignore-times --header-upload "$no_store" "$@" "$file" "$root/daily/$name"
+}
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+jq -n --argjson build "$build" --arg sha "$sha" --arg published "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    '{build: $build, sha: $sha, published: $published}' > "$work/build.json"
+
+echo "Uploading b$build to daily..."
+# The saved file's name carries the build number, so a player can say which build they have.
+put "$windows_zip" OutOfTheCradle-windows.zip \
+    --header-upload "Content-Disposition: attachment; filename=\"OutOfTheCradle-windows-b$build.zip\""
+put "$macos_zip" OutOfTheCradle-macos.zip \
+    --header-upload "Content-Disposition: attachment; filename=\"OutOfTheCradle-macos-b$build.zip\""
+put "$work/build.json" build.json
+
+echo "Copying daily to stable..."
+for name in OutOfTheCradle-windows.zip OutOfTheCradle-macos.zip build.json; do
+    rclone copyto --ignore-times "$root/daily/$name" "$root/stable/$name"
+done
+
+for channel in daily stable; do
+    live="$(rclone cat "$root/$channel/build.json" | jq -er '.build')"
+    if [[ "$live" != "$build" ]]; then
+        echo "FAILED — $channel says b$live after publishing b$build." >&2
+        exit 1
+    fi
+done
+echo "Published b$build to daily and stable: https://outofthecradlegame.com/playtest"

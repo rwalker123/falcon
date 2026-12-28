@@ -2,8 +2,8 @@
 
 Playtest packages for Windows and macOS are produced two ways:
 
-- **A release** — `scripts/release_build.sh` builds both on this Mac and refreshes a
-  rolling **`latest`** pre-release on GitHub with both zips attached (see *Releases*
+- **A release** — `scripts/release_build.sh` builds both on this Mac and uploads them to
+  Cloudflare R2, where invited playtesters download them from the website (see *Releases*
   below).
 - **Locally, by hand**, with `scripts/build_windows.sh` / `scripts/build_macos.sh` — the
   same scripts a release runs, so a developer build and a release build are identical.
@@ -75,9 +75,9 @@ client's.
 
 ## Releases
 
-**`scripts/release_build.sh` builds a release on your Mac and publishes it** — no GitHub
-runner is involved. A macOS runner bills at ten times the Linux rate (a ~40-minute build
-was the single biggest Actions cost), and the build is the same two scripts either way.
+**`scripts/release_build.sh` builds a release on your Mac and publishes it.** It is the only
+way a release is made: GitHub neither builds nor hosts them. A macOS runner bills at ten times
+the Linux rate, and a private repo's Releases page is closed to playtesters.
 
 - **It builds what is on GitHub, not your working tree.** `--ref <branch>` picks the branch
   (default `main`); a branch that is not pushed, or has local commits GitHub lacks, is
@@ -87,32 +87,57 @@ was the single biggest Actions cost), and the build is the same two scripts eith
 - **Only the first build is slow.** The build checkout keeps its `target/` and Godot import
   cache between builds, so later ones rebuild only what changed.
 - **`--no-publish` builds without releasing.** The zips stay in the build checkout's
-  `dist/` and the `latest` release is untouched — for checking a build before playtesters
+  `dist/` and the published downloads are untouched — for checking a build before playtesters
   get it.
 - **It checks the setup first.** Every missing piece of *Building locally* below is named
   before anything compiles. Only one build runs at a time.
-- **Publishing replaces the one release.** It **deletes and recreates** a single pre-release
-  tagged `latest` with the two zips attached, so only the newest build is kept. The build
-  number continues from the release it replaces (`(b<N>)` in the title) and is in the asset
-  names (`ShadowScale-windows-b<N>.zip`, `ShadowScale-macos-b<N>.zip`). Building a branch
-  replaces the main build for everyone who downloads it.
+- **Publishing replaces the downloads.** `scripts/publish_build.sh` uploads the build as
+  `daily`, then copies it to `stable`, so for now the two are always the same build. Building a
+  branch replaces the main build for everyone who downloads it. If only the upload fails, the
+  script prints the command that retries it without rebuilding.
+- **The build number continues from the published one**, read from `daily/build.json`. It is in
+  the name the player's browser saves (`OutOfTheCradle-windows-b<N>.zip`).
 - **Publishing starts the full Rust checks** (`.github/workflows/rust.yml`) on the branch it
   built. Merges to `main` do not run them; otherwise `main` is tested as a whole only on the 1st
   and 15th of each month, and after a dependency or toolchain change.
   The release does not wait for the result: look for it on the Actions tab.
 
-**`.github/workflows/release.yml` is the fallback** for when no Mac is to hand: **Actions ▸
-Desktop Playtest Release ▸ Run workflow** builds the same two packages on one `macos-latest`
-runner — Windows via the cross-compile `build_windows.sh`, macOS via the native
-`build_macos.sh` (Godot's macOS editor exports both clients from one templates install) — and
-publishes the same way, numbering the build by `github.run_number`. It runs only when started
-by hand. Its numbers and the local script's are separate counters, so a CI build after a local
-one can carry a lower number.
+Neither build is signed by a paid developer account — Windows SmartScreen and macOS
+Gatekeeper will warn once; the download page and each package's `README.txt` tell the tester how
+to proceed (macOS needs a one-time approval in System Settings ▸ Privacy & Security).
 
-The repo is public, so anyone can download from the **Releases** page. Neither build
-is signed by a paid developer account — Windows SmartScreen and macOS Gatekeeper
-will warn once; each package's `README.txt` tells the tester how to proceed (macOS
-needs a one-time approval in System Settings ▸ Privacy & Security).
+## Download storage
+
+Players download from **https://outofthecradlegame.com/playtest** (`site/playtest.html`). The page
+is public; the files it links to are not. They are in the R2 bucket `outofthecradle-builds`, served
+at `downloads.outofthecradlegame.com` behind a Cloudflare Access login that emails a code to
+invited addresses only.
+
+| Address | What it is |
+|---|---|
+| `daily/OutOfTheCradle-{windows,macos}.zip` | the newest build |
+| `stable/OutOfTheCradle-{windows,macos}.zip` | the build to recommend; the same as `daily` for now |
+| `{daily,stable}/build.json` | build number, commit and publish time |
+
+- **Inviting a player** is adding their email to the Access application's policy in the Cloudflare
+  dashboard (Zero Trust ▸ Access controls ▸ Applications). The list lives only there: never put a
+  player's email in this repo. The free plan allows 50 people.
+- **An uninvited person** sees the same login page, and is told a code was sent, but gets none.
+
+⛔ **The login goes on before the address.** Connecting a custom domain makes a bucket public, and
+so does its `r2.dev` address. To set it up again, in this order:
+
+1. R2 ▸ create the bucket `outofthecradle-builds`. Leave its Public Development URL disabled.
+2. Zero Trust ▸ Integrations ▸ Identity providers ▸ add **One-time PIN**.
+3. Zero Trust ▸ Access controls ▸ Applications ▸ add a self-hosted application for the public
+   hostname `downloads.outofthecradlegame.com`, no path, with an **Allow** policy that includes
+   **Emails**.
+4. Only then: the bucket ▸ Settings ▸ Custom Domains ▸ add `downloads.outofthecradlegame.com`.
+5. R2 ▸ API tokens ▸ create one with **Object Read & Write** on this bucket only, and save it on the
+   release Mac as the rclone remote `falcon-downloads` (type `s3`, provider `Cloudflare`,
+   `no_check_bucket = true`).
+
+Check it from a private browser window: the download address must show the login page.
 
 ## Building locally
 
