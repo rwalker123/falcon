@@ -40,7 +40,7 @@ use crate::resources::{SimulationConfig, TileRegistry};
 use crate::scalar::{scalar_from_f32, scalar_zero, Scalar};
 use crate::spoilage::{HeldPreservation, PreservationScene};
 use crate::supply_network_config::SupplyNetworkConfigHandle;
-use crate::tile_improvement::TileImprovementRegistry;
+use crate::tile_improvement::{StoreOwner, TileImprovementRegistry};
 use crate::writing::{FactionBooks, StoreKey};
 
 /// **THE GRANARIES ON EACH PEOPLE'S BOOKS** (#712): every fixed store of the people whose held rung
@@ -226,7 +226,7 @@ pub fn owned_stores_in_reach(
         .iter()
         .filter(|improvement| improvement.faction == faction)
         .filter_map(|improvement| {
-            let owner = improvement.owner?;
+            let owner = improvement.owner_band()?;
             let (shared, from) = if owner == band {
                 (false, at)
             } else {
@@ -425,6 +425,198 @@ pub fn store_sites_in_world(world: &bevy::prelude::World, entity: Entity) -> Vec
         cities: world.get_resource::<crate::city::CityRegistry>(),
     };
     owned_stores_in_reach(&scene, band, cohort.faction, at)
+}
+
+/// **A STORE NOBODY WITH RIGHTS IS NEAR, OR A TRIBE'S** (#1077 stage 2): one a short band may fetch
+/// goods from before any neighbour is asked. `held` is what it holds, per good, in units (food under
+/// `FOOD`, a material under its id, an item under its id).
+#[derive(Debug, Clone)]
+pub struct OpenStore {
+    pub tile: UVec2,
+    pub branch: BranchId,
+    pub faction: FactionId,
+    /// The owning tribe when the store serves that tribe's members alone; `None` serves every band of
+    /// `faction`.
+    pub tribe: Option<crate::tribe::TribeId>,
+    pub held: BTreeMap<String, f32>,
+}
+
+/// **EVERY OPEN STORE IN THE WORLD**, in `(y, x, branch)` order, read off the world for the bands
+/// `residents` (`(band, faction, camp)`).
+///
+/// A store that holds something is open when
+/// - a tribe owns it, that tribe still stands and is of the store's people: it serves that tribe's
+///   members alone, whoever is near; or
+/// - nobody owns it (or its owner is gone, or its tribe has dissolved): it serves every band of its
+///   people; or
+/// - a band owns it and neither that band nor a ward of its city has a camp within
+///   `reach_tiles` of the store.
+///
+/// A falling store is open as a standing one is; one that has fallen in is no store and holds nothing.
+pub fn open_stores_in_world(
+    world: &bevy::prelude::World,
+    residents: &[(BandId, FactionId, UVec2)],
+) -> Vec<OpenStore> {
+    let (Some(demographics), Some(ladder), Some(supply), Some(improvements), Some(registry)) = (
+        world.get_resource::<DemographicsConfigHandle>(),
+        world.get_resource::<LadderConfigHandle>(),
+        world.get_resource::<SupplyNetworkConfigHandle>(),
+        world.get_resource::<TileImprovementRegistry>(),
+        world.get_resource::<TileRegistry>(),
+    ) else {
+        return Vec::new();
+    };
+    let wrap = world
+        .get_resource::<SimulationConfig>()
+        .is_some_and(|config| config.map_topology.wrap_horizontal);
+    let demographics = demographics.get();
+    let ladder = ladder.get();
+    let scene = PreservationScene {
+        keeping: &demographics.keeping,
+        ladder: &ladder,
+        improvements,
+        reach_tiles: supply.get().reach_tiles,
+        grid: (registry.width, wrap),
+        cities: world.get_resource::<crate::city::CityRegistry>(),
+    };
+    open_stores_over(
+        &scene,
+        world.get_resource::<crate::tribe::TribeRegistry>(),
+        residents,
+    )
+}
+
+/// **[`open_stores_in_world`] over a scene already in hand** (the capture reads it the same way).
+pub fn open_stores_over(
+    scene: &PreservationScene,
+    tribes: Option<&crate::tribe::TribeRegistry>,
+    residents: &[(BandId, FactionId, UVec2)],
+) -> Vec<OpenStore> {
+    let reach = scene.reach_tiles;
+    let (width, wrap) = scene.grid;
+    let near = |band_at: UVec2, tile: UVec2| {
+        crate::grid_utils::hex_distance_wrapped(band_at, tile, width, wrap) <= reach
+    };
+    let mut open = Vec::new();
+    for improvement in scene.improvements.iter() {
+        if store_view(scene.keeping, scene.ladder, improvement).is_none() {
+            continue;
+        }
+        let mut held: BTreeMap<String, f32> = BTreeMap::new();
+        let food = improvement.contents.total().to_f32();
+        if food > 0.0 {
+            held.insert(crate::components::FOOD.to_string(), food);
+        }
+        for (material, _) in improvement.goods_materials.materials() {
+            let amount = improvement
+                .goods_materials
+                .material_total(material)
+                .to_f32();
+            if amount > 0.0 {
+                held.insert(material.to_string(), amount);
+            }
+        }
+        for (item, _) in improvement.goods_items.batches() {
+            let units = improvement.goods_items.count_of(item);
+            if units > 0 {
+                held.insert(item.to_string(), units as f32);
+            }
+        }
+        if held.is_empty() {
+            continue;
+        }
+        let standing_tribe = improvement
+            .owner_tribe()
+            .and_then(|id| tribes?.get(id))
+            .filter(|tribe| tribe.faction == improvement.faction)
+            .map(|tribe| tribe.id);
+        let tribe = if improvement.owner_tribe().is_some() {
+            standing_tribe
+        } else {
+            None
+        };
+        let is_open = if tribe.is_some() {
+            true
+        } else if let Some(owner) = improvement.owner_band() {
+            let owner_alive = residents
+                .iter()
+                .any(|(band, faction, _)| *band == owner && *faction == improvement.faction);
+            let wards = scene.cities.and_then(|cities| cities.city_of(owner));
+            !owner_alive
+                || !residents.iter().any(|(band, faction, at)| {
+                    *faction == improvement.faction
+                        && (*band == owner || wards.is_some_and(|city| city.wards.contains(band)))
+                        && near(*at, improvement.tile)
+                })
+        } else {
+            true
+        };
+        if is_open {
+            open.push(OpenStore {
+                tile: improvement.tile,
+                branch: improvement.branch,
+                faction: improvement.faction,
+                tribe,
+                held,
+            });
+        }
+    }
+    open.sort_by_key(|store| (store.tile.y, store.tile.x, store.branch));
+    open
+}
+
+/// **MAY the band at `at` (band `band`, people `faction`) FETCH FROM `store`**: of the store's
+/// people, its camp within reach of the store, and a member of the store's tribe where a tribe owns it.
+pub fn may_fetch_from(
+    world: &bevy::prelude::World,
+    store: &OpenStore,
+    band: BandId,
+    faction: FactionId,
+    at: UVec2,
+) -> Option<u32> {
+    let width = world.get_resource::<TileRegistry>()?.width;
+    let wrap = world
+        .get_resource::<SimulationConfig>()
+        .is_some_and(|config| config.map_topology.wrap_horizontal);
+    let reach = world
+        .get_resource::<SupplyNetworkConfigHandle>()?
+        .get()
+        .reach_tiles;
+    may_fetch_over(
+        world.get_resource::<crate::tribe::TribeRegistry>(),
+        reach,
+        (width, wrap),
+        store,
+        band,
+        faction,
+        at,
+    )
+}
+
+/// **[`may_fetch_from`] over the figures already in hand**: the distance to the store when the band
+/// may fetch from it.
+pub fn may_fetch_over(
+    tribes: Option<&crate::tribe::TribeRegistry>,
+    reach: u32,
+    grid: (u32, bool),
+    store: &OpenStore,
+    band: BandId,
+    faction: FactionId,
+    at: UVec2,
+) -> Option<u32> {
+    if faction != store.faction {
+        return None;
+    }
+    if let Some(tribe) = store.tribe {
+        let member = tribes
+            .and_then(|tribes| tribes.get(tribe))
+            .is_some_and(|tribe| tribe.members.contains(&band));
+        if !member {
+            return None;
+        }
+    }
+    let distance = crate::grid_utils::hex_distance_wrapped(at, store.tile, grid.0, grid.1);
+    (distance <= reach).then_some(distance)
 }
 
 /// **THE RESOURCES A STORE LOOKUP READS**, bundled so a system with a full parameter list can carry
@@ -721,7 +913,7 @@ fn announce_store_lost(
         .and_then(|rung| rung.feed_channel_kind())
         .unwrap_or(crate::resources::CommandEventKind::Extraction);
     let band_token = improvement
-        .owner
+        .owner_band()
         .map_or(String::new(), |band| format!(" band={}", band.0));
     let entry = crate::resources::CommandEventEntry::new(
         tick,
@@ -735,7 +927,7 @@ fn announce_store_lost(
             "status=store_lost x={x} y={y} food={food:.2} goods={goods:.2}{band_token}"
         )),
     );
-    log.push(match improvement.owner {
+    log.push(match improvement.owner_band() {
         Some(band) => entry.with_band(band),
         None => entry,
     });
@@ -775,6 +967,7 @@ pub fn deposit_into_stores(
     tile_registry: Option<Res<TileRegistry>>,
     sim_config: Option<Res<SimulationConfig>>,
     cities: Option<Res<crate::city::CityRegistry>>,
+    tribes: Option<Res<crate::tribe::TribeRegistry>>,
     improvements: Option<ResMut<TileImprovementRegistry>>,
     mut books: Option<ResMut<FactionBooks>>,
     tiles: Query<&Tile>,
@@ -816,10 +1009,18 @@ pub fn deposit_into_stores(
         if store_view(&config.keeping, &ladder, improvement).is_none() {
             continue;
         }
-        if let Some(owner) = improvement.owner {
-            if bands.get(&owner) != Some(&improvement.faction) {
-                improvement.owner = None;
-            }
+        // A band owner that is gone, or of another people, is no owner; so is a tribe that is
+        // gone (a dissolved tribe's store opens to its people) or of another people.
+        let valid = match improvement.owner {
+            Some(StoreOwner::Band(owner)) => bands.get(&owner) == Some(&improvement.faction),
+            Some(StoreOwner::Tribe(id)) => tribes
+                .as_deref()
+                .and_then(|registry| registry.get(id))
+                .is_some_and(|tribe| tribe.faction == improvement.faction),
+            None => true,
+        };
+        if !valid {
+            improvement.owner = None;
         }
         if improvement.owner.is_none() {
             improvement.owner = bands
@@ -833,7 +1034,8 @@ pub fn deposit_into_stores(
                         improvement.tile.x,
                         improvement.branch,
                     ))
-                });
+                })
+                .map(StoreOwner::Band);
         }
     }
 

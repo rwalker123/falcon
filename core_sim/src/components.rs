@@ -1776,6 +1776,9 @@ pub struct TransferCrossing {
     /// parties from one band landing in one turn are two ids and therefore two shipments. `None` for
     /// a crossing no party carried (a delivery, a dowry).
     pub party: Option<BandId>,
+    /// **The store's tile `(x, y)`** when the goods crossed to or from a fixed store
+    /// ([`TransferCause::IntoStore`] / [`TransferCause::FromStore`]), `None` otherwise.
+    pub store: Option<(u32, u32)>,
     /// A positive magnitude; [`Self::direction`] carries the sign.
     pub amount: f32,
 }
@@ -1798,6 +1801,7 @@ impl TransferCrossing {
             cause,
             counterparty: None,
             party: None,
+            store: None,
             amount,
         }
     }
@@ -1830,6 +1834,12 @@ impl TransferCrossing {
         self
     }
 
+    /// Name the store's tile the goods crossed to or from.
+    pub fn with_store(mut self, tile: bevy::prelude::UVec2) -> Self {
+        self.store = Some((tile.x, tile.y));
+        self
+    }
+
     /// **The merge key** — everything but the amount and the exact reading.
     fn same_row(&self, other: &Self) -> bool {
         self.commodity == other.commodity
@@ -1839,6 +1849,7 @@ impl TransferCrossing {
             && self.cause == other.cause
             && self.counterparty == other.counterparty
             && self.party == other.party
+            && self.store == other.store
     }
 
     /// Fold `other` (a crossing on the same row) into this one: the amounts add and each axis's
@@ -4977,7 +4988,7 @@ pub struct BatchGrade {
 ///
 /// **Idle stock wears only in the open** (#1077). Work charges a batch that went out; a unit nobody
 /// holds lies spare and weathers at `logistics_config.json` -> `weathering.gear_open_life_turns`
-/// ([`BandEquipment::weather_item`], `crate::weathering`), unless a storehouse's roof is over it - so
+/// ([`BandEquipment::weather_open`], `crate::weathering`), unless a storehouse's roof is over it - so
 /// a stockpile ahead of a hard season is a real strategy that wants a store.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EquipmentBatch {

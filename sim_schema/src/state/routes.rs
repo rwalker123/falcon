@@ -234,6 +234,12 @@ pub struct TileImprovementState {
     pub stored_weight: f32,
     /// Turns until a falling-in store loses everything it holds; `-1` while it stands or is empty.
     pub turns_until_lost: i32,
+    /// The store is owned by a tribe (#1077); `owner_tribe` is then meaningful (`0` is a real id).
+    pub has_owner_tribe: bool,
+    /// The owning tribe's id; read `has_owner_tribe` first.
+    pub owner_tribe: u64,
+    /// The store is open to people (#1077): nobody with a claim to it is near, or it is a tribe's. To own people only.
+    pub open_to_people: bool,
 }
 
 /// **ONE GOOD HELD IN A GOODS STORE** (`snapshot.fbs` `StoredGoodState`).
@@ -283,6 +289,9 @@ impl Default for TileImprovementState {
             stored_goods: Vec::new(),
             stored_weight: 0.0,
             turns_until_lost: -1,
+            has_owner_tribe: false,
+            owner_tribe: 0,
+            open_to_people: false,
         }
     }
 }

@@ -141,6 +141,9 @@ fn create_tile_improvements<'a>(
                     storedGoods: Some(stored_goods),
                     storedWeight: improvement.stored_weight,
                     turnsUntilLost: improvement.turns_until_lost,
+                    hasOwnerTribe: improvement.has_owner_tribe,
+                    ownerTribe: improvement.owner_tribe,
+                    openToPeople: improvement.open_to_people,
                 },
             )
         })
@@ -260,6 +263,9 @@ fn decode_tile_improvement(improvement: fb::TileImprovementState<'_>) -> TileImp
             .unwrap_or_default(),
         stored_weight: improvement.storedWeight(),
         turns_until_lost: improvement.turnsUntilLost(),
+        has_owner_tribe: improvement.hasOwnerTribe(),
+        owner_tribe: improvement.ownerTribe(),
+        open_to_people: improvement.openToPeople(),
     }
 }
 

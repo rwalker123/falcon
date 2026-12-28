@@ -11481,7 +11481,13 @@ pub fn advance_labor_allocation(
                     // **The improvement is placed LAZILY, by the first crew** - the `assign_labor`
                     // command places it too; this covers a hand-built fixture. It is the placing
                     // faction's: another people's crew banks, keeps and builds nothing here.
-                    tile_improvements.place_owned(*tile, *branch, faction, band_id, &ladder);
+                    tile_improvements.place_owned(
+                        *tile,
+                        *branch,
+                        faction,
+                        band_id.map(crate::tile_improvement::StoreOwner::Band),
+                        &ladder,
+                    );
                     if tile_improvements
                         .get(*tile, *branch)
                         .is_none_or(|improvement| improvement.faction != faction)

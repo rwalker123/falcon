@@ -13,7 +13,7 @@
 //!
 //! Goods put away this way are the improvement's real contents (`goods_items`, `goods_materials`):
 //! they keep their tier, wear and readings, and come back to the owner's stock the turn it is in
-//! reach of the store again ([`return_cached_goods`]).
+//! reach of the store again ([`return_cached_items`], [`return_cached_materials`]).
 
 use std::collections::BTreeMap;
 
@@ -300,12 +300,15 @@ pub fn apply_cache(
             let put = split_batches(batches, *units);
             let moved: u32 = put.iter().map(|batch| batch.count).sum();
             improvement.goods_items.place_batches(item, put);
-            crossings.push(TransferCrossing::goods(
-                item,
-                TransferDirection::Out,
-                TransferCause::IntoStore,
-                moved as f32,
-            ));
+            crossings.push(
+                TransferCrossing::goods(
+                    item,
+                    TransferDirection::Out,
+                    TransferCause::IntoStore,
+                    moved as f32,
+                )
+                .with_store(room.tile),
+            );
         }
         for (material, amount) in &fill.materials {
             let Some(draws) = taken.materials.get_mut(material) else {
@@ -328,14 +331,17 @@ pub fn apply_cache(
                     part,
                     &draw.characteristics,
                 );
-                crossings.push(TransferCrossing::material(
-                    material,
-                    draw.band.clone(),
-                    draw.characteristics.clone(),
-                    TransferDirection::Out,
-                    TransferCause::IntoStore,
-                    part.to_f32(),
-                ));
+                crossings.push(
+                    TransferCrossing::material(
+                        material,
+                        draw.band.clone(),
+                        draw.characteristics.clone(),
+                        TransferDirection::Out,
+                        TransferCause::IntoStore,
+                        part.to_f32(),
+                    )
+                    .with_store(room.tile),
+                );
             }
         }
     }
@@ -382,12 +388,15 @@ pub fn return_cached_items(
         let batches = improvement.goods_items.shed_units(&item, units);
         let moved: u32 = batches.iter().map(|batch| batch.count).sum();
         equipment.place_batches(&item, batches);
-        crossings.push(TransferCrossing::goods(
-            &item,
-            TransferDirection::In,
-            TransferCause::FromStore,
-            moved as f32,
-        ));
+        crossings.push(
+            TransferCrossing::goods(
+                &item,
+                TransferDirection::In,
+                TransferCause::FromStore,
+                moved as f32,
+            )
+            .with_store(improvement.tile),
+        );
     }
     crossings
 }
@@ -411,14 +420,17 @@ pub fn return_cached_materials(
             .goods_materials
             .take_material_batches(&material, amount)
         {
-            crossings.push(TransferCrossing::material(
-                &material,
-                draw.band.clone(),
-                draw.characteristics.clone(),
-                TransferDirection::In,
-                TransferCause::FromStore,
-                draw.amount.to_f32(),
-            ));
+            crossings.push(
+                TransferCrossing::material(
+                    &material,
+                    draw.band.clone(),
+                    draw.characteristics.clone(),
+                    TransferDirection::In,
+                    TransferCause::FromStore,
+                    draw.amount.to_f32(),
+                )
+                .with_store(improvement.tile),
+            );
             stores.deposit_material(&material, draw.band, draw.amount, &draw.characteristics);
         }
     }

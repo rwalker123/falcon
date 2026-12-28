@@ -127,7 +127,13 @@ fn dig_pit(app: &mut App, tile: UVec2, faction: FactionId, owner: Option<BandId>
     let ladder = app.world.resource::<LadderConfigHandle>().get();
     let (base, width) = tile_rung_span(storage_pit(), &ladder);
     let mut registry = app.world.resource_mut::<TileImprovementRegistry>();
-    let pit = registry.place_owned(tile, food_stores(), faction, owner, &ladder);
+    let pit = registry.place_owned(
+        tile,
+        food_stores(),
+        faction,
+        owner.map(core_sim::tile_improvement::StoreOwner::Band),
+        &ladder,
+    );
     pit.set_position(base + width, &ladder);
 }
 
@@ -541,7 +547,7 @@ fn a_pit_whose_owner_is_gone_is_adopted_by_the_next_band_that_crews_it() {
                 .resource::<TileImprovementRegistry>()
                 .get(camp(), food_stores())
                 .unwrap()
-                .owner
+                .owner_band()
         };
         assert_eq!(owner_now(&app), Some(BandId(OWNER)), "the owner stands");
 
@@ -590,17 +596,25 @@ fn placing_a_pit_names_the_placing_band_its_owner() {
     let (mut app, _) = world();
     let ladder = app.world.resource::<LadderConfigHandle>().get();
     let mut registry = app.world.resource_mut::<TileImprovementRegistry>();
-    registry.place_owned(camp(), food_stores(), FACTION, Some(BandId(OWNER)), &ladder);
+    registry.place_owned(
+        camp(),
+        food_stores(),
+        FACTION,
+        Some(core_sim::tile_improvement::StoreOwner::Band(BandId(OWNER))),
+        &ladder,
+    );
     // A second crew placing the same improvement does not take it over.
     registry.place_owned(
         camp(),
         food_stores(),
         FACTION,
-        Some(BandId(NEIGHBOUR)),
+        Some(core_sim::tile_improvement::StoreOwner::Band(BandId(
+            NEIGHBOUR,
+        ))),
         &ladder,
     );
     assert_eq!(
-        registry.get(camp(), food_stores()).unwrap().owner,
+        registry.get(camp(), food_stores()).unwrap().owner_band(),
         Some(BandId(OWNER))
     );
 }
@@ -998,7 +1012,7 @@ fn a_save_and_a_checkpoint_carry_the_owner_and_the_contents() {
         let pit = registry
             .get(camp(), food_stores())
             .unwrap_or_else(|| panic!("{what} carries the pit"));
-        assert_eq!(pit.owner, Some(BandId(OWNER)), "{what}: owner");
+        assert_eq!(pit.owner_band(), Some(BandId(OWNER)), "{what}: owner");
         assert!(
             (pit.contents.total().to_f32() - 77.0).abs() < EPSILON,
             "{what}: contents"
@@ -1042,7 +1056,13 @@ fn a_granary_takes_a_deposit_up_to_two_thousand_and_a_pit_up_to_four_hundred() {
         let (base, width) = tile_rung_span(rung, &ladder);
         app.world
             .resource_mut::<TileImprovementRegistry>()
-            .place_owned(camp(), food_stores(), FACTION, Some(BandId(OWNER)), &ladder)
+            .place_owned(
+                camp(),
+                food_stores(),
+                FACTION,
+                Some(core_sim::tile_improvement::StoreOwner::Band(BandId(OWNER))),
+                &ladder,
+            )
             .set_position(base + width, &ladder);
         opening(&mut app);
         land(&mut app, band, DRY, A_TAKE_ABOVE_A_GRANARY);
@@ -1105,7 +1125,13 @@ fn a_granary_deposit_over_room_loses_the_share_and_a_pit_never_does() {
         let (base, width) = tile_rung_span(rung, &ladder);
         app.world
             .resource_mut::<TileImprovementRegistry>()
-            .place_owned(camp(), food_stores(), FACTION, Some(BandId(OWNER)), &ladder)
+            .place_owned(
+                camp(),
+                food_stores(),
+                FACTION,
+                Some(core_sim::tile_improvement::StoreOwner::Band(BandId(OWNER))),
+                &ladder,
+            )
             .set_position(base + width, &ladder);
         opening(&mut app);
         // Only a granary is ever named on the books; the pit is never a thing they keep.

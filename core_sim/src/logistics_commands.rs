@@ -230,8 +230,156 @@ pub fn apply_supply_move(
             to,
             good: good.to_string(),
             amount: units,
+            store: None,
         });
     Ok(units)
+}
+
+/// Every resident band's `(id, people, camp tile)`.
+fn resident_camps(world: &mut World) -> Vec<(BandId, FactionId, UVec2)> {
+    let mut query = world.query_filtered::<(&BandId, &PopulationCohort), With<ResidentBand>>();
+    query
+        .iter(world)
+        .filter_map(|(id, cohort)| {
+            world
+                .get::<crate::components::Tile>(cohort.current_tile)
+                .map(|tile| (*id, cohort.faction, tile.position))
+        })
+        .collect()
+}
+
+/// **`supply_move <faction> store <x> <y> <branch> <to> <good> <amount>`** - queue a fetch from an open
+/// store (one nobody with rights is near, or a tribe's the receiver belongs to) for this turn's pass.
+/// The receiver carries it: up to what the store holds, what the receiver's pack has room for after
+/// what it is already to carry this turn, and what it asked for - the figure the receiver is short
+/// by does not cap it. Returns the units queued.
+pub fn apply_supply_move_from_store(
+    world: &mut World,
+    faction: FactionId,
+    to: BandId,
+    store: (u32, u32, &str),
+    good: &str,
+    amount: u32,
+) -> Result<u32, String> {
+    let taker = own_band(world, faction, to)?;
+    let (x, y, branch_name) = store;
+    let branch = crate::intensification::BranchId::new(branch_name);
+    let at = UVec2::new(x, y);
+    if amount == 0 {
+        return Err("Nothing to move: the amount is zero.".to_string());
+    }
+    let good = good_key(good);
+    let residents = resident_camps(world);
+    let open = crate::fixed_store::open_stores_in_world(world, &residents);
+    let Some(open_store) = open
+        .iter()
+        .find(|candidate| candidate.tile == at && candidate.branch == branch)
+        .cloned()
+    else {
+        let exists = world
+            .resource::<crate::tile_improvement::TileImprovementRegistry>()
+            .get(at, branch)
+            .is_some();
+        return Err(if exists {
+            format!("The store at ({x}, {y}) is not open to you: someone with a claim to it is near, or it holds nothing.")
+        } else {
+            format!("There is no {branch_name} store at ({x}, {y}).")
+        });
+    };
+    let Some(camp) = residents
+        .iter()
+        .find(|(id, _, _)| *id == to)
+        .map(|(_, _, at)| *at)
+    else {
+        return Err(format!("Band {} is not one of your bands.", to.0));
+    };
+    if crate::fixed_store::may_fetch_from(world, &open_store, to, faction, camp).is_none() {
+        return Err(format!(
+            "The store at ({x}, {y}) is out of reach of band {}, or not open to its people.",
+            to.0
+        ));
+    }
+    let held = open_store.held.get(good).copied().unwrap_or(0.0).floor() as u32;
+    if held == 0 {
+        return Err(format!("The store at ({x}, {y}) holds no {good}."));
+    }
+    let goods = world_band_goods(world, taker.entity);
+    let group = match goods.get(good) {
+        Some(figures) => figures.inputs.group,
+        None => {
+            return Err(format!("Band {} has no use for {good}.", to.0));
+        }
+    };
+    let queued = world.resource::<LogisticsState>().queued.clone();
+    let carry = crate::dealings::pack_of(world, taker.faction);
+    let materials = world
+        .get_resource::<crate::materials_config::MaterialsConfigHandle>()
+        .map_or_else(crate::materials_config::MaterialsConfig::builtin, |h| {
+            h.get()
+        });
+    let Some(cohort) = world.get::<PopulationCohort>(taker.entity) else {
+        return Err(format!("Band {} is not one of your bands.", to.0));
+    };
+    let room = crate::carry::band_carry_capacity(cohort, &carry).to_f32()
+        - queued_pack_load(&queued, to, &goods, &carry, &materials);
+    let pack_units = pack_fit(room, unit_load(group, good, &carry, &materials), u32::MAX);
+    if pack_units == 0 {
+        return Err(format!("Band {} can carry no more this turn.", to.0));
+    }
+    let units = amount.min(held).min(pack_units);
+    world
+        .resource_mut::<LogisticsState>()
+        .queued
+        .push(QueuedMove {
+            kind: QueuedKind::Move,
+            faction,
+            from: to,
+            to,
+            good: good.to_string(),
+            amount: units,
+            store: Some((x, y, branch)),
+        });
+    Ok(units)
+}
+
+/// The open stores `band` may fetch from, nearest first, each with what it holds now less what the
+/// queue already takes out of it.
+fn open_stores_for(
+    world: &mut World,
+    entity: Entity,
+    band: BandId,
+    faction: FactionId,
+) -> Vec<(u32, crate::fixed_store::OpenStore)> {
+    let residents = resident_camps(world);
+    let Some(camp) = residents
+        .iter()
+        .find(|(id, _, _)| *id == band)
+        .map(|(_, _, at)| *at)
+    else {
+        return Vec::new();
+    };
+    let _ = entity;
+    let queued = world.resource::<LogisticsState>().queued.clone();
+    let mut found: Vec<(u32, crate::fixed_store::OpenStore)> =
+        crate::fixed_store::open_stores_in_world(world, &residents)
+            .into_iter()
+            .filter_map(|mut store| {
+                let distance =
+                    crate::fixed_store::may_fetch_from(world, &store, band, faction, camp)?;
+                for q in queued.iter().filter(|q| {
+                    q.store.as_ref().is_some_and(|(x, y, b)| {
+                        store.tile == UVec2::new(*x, *y) && store.branch == *b
+                    })
+                }) {
+                    if let Some(held) = store.held.get_mut(&q.good) {
+                        *held -= q.amount as f32;
+                    }
+                }
+                Some((distance, store))
+            })
+            .collect();
+    found.sort_by_key(|(distance, store)| (*distance, store.tile.y, store.tile.x));
+    found
 }
 
 /// **`supply_fill <faction> <to> [<good>]`** — plan and queue moves covering `to`'s short goods
@@ -244,11 +392,11 @@ pub fn apply_supply_fill(
     good: Option<&str>,
 ) -> Result<u32, String> {
     let taker = own_band(world, faction, to)?;
-    if world
+    let no_links = world
         .resource::<SupplyNetworkMembership>()
         .pooling_links_of(taker.entity)
-        .is_empty()
-    {
+        .is_empty();
+    if no_links && open_stores_for(world, taker.entity, to, faction).is_empty() {
         return Err(format!("No band is within reach of band {}.", to.0));
     }
     let cfg = world.resource::<LogisticsConfigHandle>().get();
@@ -283,6 +431,38 @@ pub fn apply_supply_fill(
             .then(b.people_without.total_cmp(&a.people_without))
             .then(a.inputs.good.cmp(&b.inputs.good))
     });
+    // Open stores first (#1077): a store nobody with rights is near, or a tribe's the asker belongs to,
+    // gives before any neighbour is asked. What it brings comes off the shortage, and its load off the
+    // asker's pack.
+    let mut queued = 0;
+    for figures in &mut short {
+        let key = figures.inputs.good.clone();
+        let stores = open_stores_for(world, taker.entity, to, faction);
+        for (_, store) in stores {
+            if figures.short == 0 {
+                break;
+            }
+            let Some(&held) = store.held.get(&key) else {
+                continue;
+            };
+            if held.floor() < 1.0 {
+                continue;
+            }
+            let Ok(units) = apply_supply_move_from_store(
+                world,
+                faction,
+                to,
+                (store.tile.x, store.tile.y, store.branch.as_str()),
+                &key,
+                figures.short,
+            ) else {
+                continue;
+            };
+            queued += units;
+            figures.short -= units;
+        }
+    }
+    short.retain(|f| f.short > 0);
     // Everyone in reach of the asker, closest first.
     let mut givers: Vec<(u32, BandId, Entity)> = Vec::new();
     let links: Vec<(BandId, u32)> = world
@@ -303,7 +483,6 @@ pub fn apply_supply_fill(
         .iter()
         .map(|(_, id, entity)| (*id, world_band_goods(world, *entity)))
         .collect();
-    let mut queued = 0;
     for figures in short {
         let mut left = figures.short;
         for (id, goods) in &giver_goods {
@@ -335,6 +514,7 @@ pub fn apply_supply_fill(
                     to,
                     good: figures.inputs.good.clone(),
                     amount: units,
+                    store: None,
                 });
         }
     }

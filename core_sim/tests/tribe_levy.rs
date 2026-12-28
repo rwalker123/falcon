@@ -504,7 +504,13 @@ fn a_members_existing_tile_row_is_adopted_and_its_declared_build_and_meter_carry
         let ladder = app.world.resource::<core_sim::LadderConfigHandle>().get();
         app.world
             .resource_mut::<TileImprovementRegistry>()
-            .place_owned(SITE, branch, FACTION, Some(id(1)), &ladder);
+            .place_owned(
+                SITE,
+                branch,
+                FACTION,
+                Some(core_sim::tile_improvement::StoreOwner::Band(id(1))),
+                &ladder,
+            );
         let mut allocation = app.world.get_mut::<LaborAllocation>(one).unwrap();
         allocation.set_staffed_row(target.clone(), None, None);
         assert!(allocation.declare_build(
@@ -545,8 +551,23 @@ fn a_members_existing_tile_row_is_adopted_and_its_declared_build_and_meter_carry
             .resource::<TileImprovementRegistry>()
             .get(SITE, branch)
     );
+    // The tribe takes the member's store up: only its owner changes, the meter and the rest stay.
+    let owner_now = app
+        .world
+        .resource::<TileImprovementRegistry>()
+        .get(SITE, branch)
+        .unwrap()
+        .owner;
     assert_eq!(
-        meter_before, meter_after,
+        owner_now,
+        Some(core_sim::tile_improvement::StoreOwner::Tribe(tribe)),
+        "the adopted store is the tribe's"
+    );
+    let band_owned = format!("{:?}", core_sim::tile_improvement::StoreOwner::Band(id(1)));
+    let tribe_owned = format!("{:?}", core_sim::tile_improvement::StoreOwner::Tribe(tribe));
+    assert_eq!(
+        meter_before.replace(&band_owned, &tribe_owned),
+        meter_after,
         "progress stays on the tile's meter"
     );
 }

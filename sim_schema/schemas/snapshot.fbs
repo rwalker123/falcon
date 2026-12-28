@@ -1931,6 +1931,9 @@ table StoreRowState {
   // spare. The weather's own loss rides `used` as source "weather".
   sheltered:float = 0;
   open:float = 0;
+  // OPEN STORES IN REACH (#1077 stage 2): units of the good the open stores this band may fetch from
+  // hold now. Shown beside `stock`, never in it. 0 when none.
+  inStores:float = 0;
 }
 
 // ONE SOURCE'S PART of a good's per-turn made or used figure (`StoreRowState.made` / `used`).
@@ -7253,6 +7256,15 @@ table TileImprovementState {
   storedGoods:[StoredGoodState];
   storedWeight:float = 0;
   turnsUntilLost:int = -1;
+  // --- WHO MAY FETCH FROM IT (appended last, #1077 stage 2) --------------------------------------
+  //   hasOwnerTribe / ownerTribe - a tribe owns it (read the bool first: 0 is a real TribeId); a
+  //                     tribe's store serves that tribe's members alone. Own-people gate as `storedFood`.
+  //   openToPeople    - the store holds something and no one with a claim to it is near (or a tribe owns
+  //                     it): a short band of its people within reach fetches from it before any
+  //                     neighbour is asked. Own-people gate; false to every other viewer.
+  hasOwnerTribe:bool = false;
+  ownerTribe:ulong = 0;
+  openToPeople:bool = false;
 }
 
 // ONE GOOD HELD IN A GOODS STORE (`TileImprovementState.storedGoods`): an equipment item or a material,
@@ -7904,6 +7916,11 @@ table TransferCrossingState {
   partyId:ulong = 0;
   // A positive magnitude; `direction` carries the sign.
   amount:float;
+  // The fixed store's tile when the goods crossed to or from one (cause into_store / from_store,
+  // #1077 stage 2); `hasStore` is false for every other crossing.
+  hasStore:bool = false;
+  storeX:uint = 0;
+  storeY:uint = 0;
 }
 
 // ONE SUPPLY-NETWORK LINK OF ONE BAND - a row of `PopulationCohortState.poolingLinks`. Appended last.

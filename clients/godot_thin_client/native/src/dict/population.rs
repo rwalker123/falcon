@@ -678,6 +678,8 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
             // Spare goods under a goods store's roof / lying in the open (#1077).
             let _ = entry.insert("sheltered", f64::from(row.sheltered()));
             let _ = entry.insert("open", f64::from(row.open()));
+            // What the open stores this band may fetch from hold of the good (#1077).
+            let _ = entry.insert("in_stores", f64::from(row.inStores()));
             store_rows.push(&entry.to_variant());
         }
     }
@@ -2251,6 +2253,10 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
                 crossing.counterpartyFaction() as i64,
             );
             let _ = row.insert("party_id", crossing.partyId() as i64);
+            // The store tile the goods crossed through (#1077); read `has_store` first.
+            let _ = row.insert("has_store", crossing.hasStore());
+            let _ = row.insert("store_x", i64::from(crossing.storeX()));
+            let _ = row.insert("store_y", i64::from(crossing.storeY()));
             let _ = row.insert("amount", crossing.amount() as f64);
             transfer_crossings.push(&row.to_variant());
         }

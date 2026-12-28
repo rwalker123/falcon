@@ -200,7 +200,7 @@ publishes the link and `supply_move` / `supply_fill` accept it. The rebuild writ
 
 ## The pass
 
-Order inside `advance_logistics`: queued moves, chiefs' asks (closest chief giver first), an AI people's
+Order inside `advance_logistics`: queued moves, open-store fetches (below), chiefs' asks (closest chief giver first), an AI people's
 leaderless bands' fills (a human people's leaderless bands deliver only the kit made to order), open asks with snoozes, route counting and the books, then deliveries.
 It runs after the fauna/graze systems (exclusive-system ambiguity edges) and before `advance_roads`.
 Deliveries go only between same-faction bands in reach, carried by the sender's porters
@@ -318,3 +318,55 @@ used and not stored, wears out.
   `foodIntoStore`, real goods book `into_store` / `from_store` crossings (wire causes 13 / 14).
   Only the store's owner takes its goods home (a ward's shared stores are not another ward's), and
   only a band that is not travelling, so a departure never bounces its cache back.
+
+## Who owns a store (#1077 stage 2)
+
+- `TileImprovement.owner` is `Option<StoreOwner>`, `StoreOwner::{Band(BandId), Tribe(TribeId)}`
+  (`tile_improvement.rs`); `owner_band()` and `owner_tribe()` read it. `store_goals` (good to
+  units) sits beside it, empty until a tribe sets one.
+- A store a tribe levy row places is the tribe's from its first work. A tribe work added on a
+  member's existing store of the same people makes it the tribe's, goods staying in it. Stopping
+  the work leaves it the tribe's.
+- A tribe-owned store is no band's second larder: `owned_stores_in_reach`, the settlement
+  stage and food readings, `store_build_fraction`, the weathering shelter, the deposit, the
+  goods-home return and the published `hasStoreOwner` / `storeOwnerBand` / `storeInReach` all read
+  `owner_band()`, so they skip it.
+- `deposit_into_stores` clears an owner that is gone or of another people (a band no longer
+  resident, a tribe no longer in `TribeRegistry`), then an ownerless store is taken by the lowest
+  `BandId` of its people crewing it.
+
+## Open stores give first (#1077 stage 2)
+
+- **A store is open** when it holds something and no one with a claim is near: a tribe-owned store
+  of a standing tribe of the same people (it serves that tribe's members only); an ownerless store, or
+  one whose tribe no longer stands (every band of its people); a band-owned store whose owner is gone,
+  or whose owner and city wards have no camp within `reach_tiles` of it. A store its owner (or a ward of
+  its city) is near is closed to everyone else. One function reads it everywhere:
+  `fixed_store::open_stores_over` (the pass reads it through `open_stores_in_world`, the capture through
+  the scene it already built), and `may_fetch_over` is the one test of who may draw: same people, member
+  of the tribe for a tribe store, camp within `reach_tiles` of the store.
+- **Step 2b of the pass** (`fetch_from_open_stores`, after queued moves, before any ask): each band
+  short of a good takes it from the open stores in its reach, nearest first, before a neighbour is
+  asked. The draw is carried by the fetcher (the pack comes off its carry like a delivery), takes the
+  store's real batches with tier, wear, readings and food ages kept, and books
+  `TransferCause::FromStore` on the fetcher's ledger with the store tile on the crossing
+  (`TransferCrossing.store`). Food crossings close the larder identity as `transferReceived`. A
+  neighbour's stock is left alone for what the store covered.
+- **`supply_move` names a store as the source**: `supply_move <faction_id> store <x> <y> <branch>
+  <to_band> <good> <amount>` (`SupplyMoveCommand.store`, `SupplyStoreSource { x, y, branch }`; the band
+  form is unchanged). The move queues as `QueuedMove.store`, is clamped at queue time to what the store
+  holds and the taker's pack, shows as `coming` at once, and is executed in step 2 by
+  `deliver_from_store`. Refused in words when: no store of that branch stands on the tile, it holds none
+  of the good, it is not open to the taker (the text says someone with a claim is near or it holds
+  nothing), the taker is not the viewer's, or the amount is nothing.
+- **`supply_fill`** draws open stores first, then neighbours, for the rest of the shortage.
+- **Settlement stage credit.** A tribe-owned store counts for the ONE member band in reach whose camp
+  is nearest to it (ties: lower band id); a band-owned store counts for its owner as before
+  (`settlement::tribe_store_credit`, read by the stage, city and leadership readings).
+- **Wire** (append-only): `TileImprovementState.openToPeople`, `hasOwnerTribe` / `ownerTribe` (own
+  people only); `StoreRowState.inStores` (what open stores in reach hold of the good for that band);
+  `TransferCrossingState.hasStore` / `storeX` / `storeY`. Native keys are the snake_case.
+- **Save**: `QueuedMove.store` and `TransferCrossing.store` ride the checkpoint (`SAVE_FORMAT_VERSION`
+  127).
+- Pinned by `integration_tests/tests/logistics_open_stores.rs` and
+  `core_sim/tests/settlement.rs` (the nearest-member credit).

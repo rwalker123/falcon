@@ -66,6 +66,33 @@ pub const NO_FOOD_SPOILED: f32 = 0.0;
 /// its bill is not judged short by a rounding - [`crate::routes`]' reason, restated for this kind.
 const KEEPING_EPSILON: f32 = 1.0e-4;
 
+/// **WHO A STORE BELONGS TO** (#1077, `docs/plan_logistics.md` §5.2): the band whose crew placed it,
+/// or the tribe that took it up as a work. A tribe's store is nobody's second larder: it is in no
+/// band's runway, deposit or shelter, and its members put into it and draw from it by the network.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum StoreOwner {
+    Band(BandId),
+    Tribe(crate::tribe::TribeId),
+}
+
+impl StoreOwner {
+    /// The owning band, `None` for a tribe.
+    pub fn band(self) -> Option<BandId> {
+        match self {
+            Self::Band(band) => Some(band),
+            Self::Tribe(_) => None,
+        }
+    }
+
+    /// The owning tribe, `None` for a band.
+    pub fn tribe(self) -> Option<crate::tribe::TribeId> {
+        match self {
+            Self::Tribe(tribe) => Some(tribe),
+            Self::Band(_) => None,
+        }
+    }
+}
+
 /// **THE KEY OF ONE IMPROVEMENT** - the tile and the branch, `(y, x, branch)` so iteration is
 /// row-major like every other tile sweep, with the branch's string order breaking the tie.
 pub type TileImprovementKey = (u32, u32, BranchId);
@@ -124,7 +151,11 @@ pub struct TileImprovement {
     /// that adopted it once its owner was gone. Only the owner deposits into or draws from the
     /// store (`crate::fixed_store`). `None` is unowned: nothing goes in or comes out. Meaningless
     /// (and `None`) on an improvement that is not a store.
-    pub owner: Option<BandId>,
+    pub owner: Option<StoreOwner>,
+    /// **THE TRIBE STORE'S GOAL PER GOOD** (#1077): the most of a good the store takes in. A good
+    /// with no entry takes as much as members can spare up to the capacity; `0` takes none. Food is
+    /// in units. Empty on a store that is not a tribe's.
+    pub store_goals: BTreeMap<String, u32>,
     /// **THE FOOD THIS IMPROVEMENT HOLDS** (#709), as the aged lots a larder holds. Empty on every
     /// improvement that is not a store, and on a store nothing has been put in.
     pub contents: crate::components::FoodMix,
@@ -160,6 +191,7 @@ impl TileImprovement {
             position: RUNG_UNSTARTED,
             standing: tile_standing_at(ladder, branch, RUNG_UNSTARTED),
             owner: None,
+            store_goals: BTreeMap::new(),
             contents: crate::components::FoodMix::default(),
             goods_materials: crate::components::LocalStore::new(),
             goods_items: crate::components::BandEquipment::default(),
@@ -213,6 +245,16 @@ impl TileImprovement {
         materials: &crate::materials_config::MaterialsConfig,
     ) -> crate::scalar::Scalar {
         crate::carry::goods_weight(&self.goods_materials, &self.goods_items, carry, materials)
+    }
+
+    /// The owning band, `None` for no owner or a tribe's store.
+    pub fn owner_band(&self) -> Option<BandId> {
+        self.owner.and_then(StoreOwner::band)
+    }
+
+    /// The owning tribe, `None` for no owner or a band's store.
+    pub fn owner_tribe(&self) -> Option<crate::tribe::TribeId> {
+        self.owner.and_then(StoreOwner::tribe)
     }
 
     /// Does the improvement hold any goods at all?
@@ -373,7 +415,7 @@ impl TileImprovementRegistry {
         tile: UVec2,
         branch: BranchId,
         faction: FactionId,
-        owner: Option<BandId>,
+        owner: Option<StoreOwner>,
         ladder: &LadderConfig,
     ) -> &mut TileImprovement {
         self.improvements

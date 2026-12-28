@@ -1797,7 +1797,13 @@ fn pit_holding_turns(app: &mut App, band: Entity, tile: bevy::prelude::UVec2, tu
     let mut registry = app
         .world
         .resource_mut::<core_sim::TileImprovementRegistry>();
-    let pit = registry.place_owned(tile, pit_branch(), faction, Some(owner), &ladder);
+    let pit = registry.place_owned(
+        tile,
+        pit_branch(),
+        faction,
+        Some(core_sim::tile_improvement::StoreOwner::Band(owner)),
+        &ladder,
+    );
     pit.set_position(base + width, &ladder);
     registry
         .get_mut(tile, pit_branch())

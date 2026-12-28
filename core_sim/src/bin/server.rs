@@ -1741,6 +1741,8 @@ enum Command {
         to_band: u64,
         good: String,
         amount: u32,
+        /// The open store the goods come out of, in place of `from_band` (#1077).
+        store: Option<sim_runtime::commands::SupplyStoreSource>,
     },
     /// Queue moves covering a band's short goods. See `handle_supply_fill`.
     SupplyFill {
@@ -9612,12 +9614,14 @@ fn command_from_payload(
             to_band,
             good,
             amount,
+            store,
         } => Some(Command::SupplyMove {
             faction: FactionId(faction_id),
             from_band,
             to_band,
             good,
             amount,
+            store,
         }),
         ProtoCommandPayload::SupplyFill {
             faction_id,
@@ -11078,16 +11082,27 @@ fn apply_command(app: &mut bevy::prelude::App, command: Command) {
             to_band,
             good,
             amount,
+            store,
         } => {
             use core_sim::logistics_commands as logistics;
-            let result = logistics::apply_supply_move(
-                &mut app.world,
-                faction,
-                BandId(from_band),
-                BandId(to_band),
-                &good,
-                amount,
-            );
+            let result = match store {
+                Some(store) => logistics::apply_supply_move_from_store(
+                    &mut app.world,
+                    faction,
+                    BandId(to_band),
+                    (store.x, store.y, &store.branch),
+                    &good,
+                    amount,
+                ),
+                None => logistics::apply_supply_move(
+                    &mut app.world,
+                    faction,
+                    BandId(from_band),
+                    BandId(to_band),
+                    &good,
+                    amount,
+                ),
+            };
             finish_logistics(app, faction, "supply_move", result.map(|_| ()));
         }
         Command::SupplyFill {

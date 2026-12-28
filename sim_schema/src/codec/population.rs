@@ -2148,6 +2148,7 @@ fn decode_population(
             used: decode_good_flows(row.used()),
             sheltered: row.sheltered(),
             open: row.open(),
+            in_stores: row.inStores(),
         }),
         leadership_from_tribe: cohort.leadershipFromTribe(),
         open_asks: map_rows(cohort.openAsks(), |row| OpenAskState {
@@ -2317,6 +2318,9 @@ fn decode_population(
                 counterparty_faction: crossing.counterpartyFaction(),
                 party_id: crossing.partyId(),
                 amount: crossing.amount(),
+                has_store: crossing.hasStore(),
+                store_x: crossing.storeX(),
+                store_y: crossing.storeY(),
             }
         }),
         pooling_links: map_rows(cohort.poolingLinks(), |link| PoolingLinkState {
@@ -2647,6 +2651,9 @@ fn create_transfer_crossings<'a>(
                     counterpartyFaction: crossing.counterparty_faction,
                     partyId: crossing.party_id,
                     amount: crossing.amount,
+                    hasStore: crossing.has_store,
+                    storeX: crossing.store_x,
+                    storeY: crossing.store_y,
                 },
             )
         })
@@ -3063,6 +3070,7 @@ fn create_store_rows<'a>(
                     used: Some(used),
                     sheltered: row.sheltered,
                     open: row.open,
+                    inStores: row.in_stores,
                 },
             )
         })

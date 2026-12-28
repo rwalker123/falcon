@@ -3,8 +3,8 @@ use std::num::{ParseFloatError, ParseIntError};
 use thiserror::Error;
 
 use crate::commands::{
-    BandOrderAction, BandOrderRow, BenchMoveTarget, CityOrderAction, TribeOrderAction,
-    UnitOrderAction,
+    BandOrderAction, BandOrderRow, BenchMoveTarget, CityOrderAction, SupplyStoreSource,
+    TribeOrderAction, UnitOrderAction,
 };
 
 /// Describes a runtime command verb, its aliases, and usage hint.
@@ -287,8 +287,8 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
     CommandVerbHelp {
         verb: "supply_move",
         aliases: &[],
-        summary: "MOVE GOODS BETWEEN TWO OF YOUR BANDS IN REACH (#1075): queues `<amount>` units of `<good>` (`provisions`, `fodder`, a material id or an equipment item id) from one band to the other for this turn's logistics pass, carried by the sender's porters. From a band with no leader: up to its stock. From a band with a leader: up to what its rule lets it give (it keeps its goal, a kit its hands, and what it will burn through the look-ahead). Refused for a band that is not yours, bands not in reach of each other, or a good the sender has none to give of.",
-        usage: "supply_move <faction_id> <from_band> <to_band> <good> <amount>",
+        summary: "MOVE GOODS BETWEEN TWO OF YOUR BANDS IN REACH (#1075), OR FETCH THEM FROM AN OPEN STORE (#1077): with `store <x> <y> <branch>` in place of `<from_band>` the goods come out of that store (one nobody with rights is near, or a tribe's you belong to) and the receiver carries them, up to what the store holds and its pack allows. Between bands, it queues `<amount>` units of `<good>` (`provisions`, `fodder`, a material id or an equipment item id) from one band to the other for this turn's logistics pass, carried by the sender's porters. From a band with no leader: up to its stock. From a band with a leader: up to what its rule lets it give (it keeps its goal, a kit its hands, and what it will burn through the look-ahead). Refused for a band that is not yours, bands not in reach of each other, or a good the sender has none to give of.",
+        usage: "supply_move <faction_id> <from_band> <to_band> <good> <amount> | supply_move <faction_id> store <x> <y> <branch> <to_band> <good> <amount>",
     },
     CommandVerbHelp {
         verb: "supply_fill",
@@ -690,6 +690,10 @@ pub enum CommandParseError {
 }
 
 /// The `unit_orders` word that drops a unit's own orders.
+/// The word that names an open store as a `supply_move`'s source: `supply_move <faction> store <x> <y>
+/// <branch> <to_band> <good> <amount>`.
+const SUPPLY_MOVE_STORE_TOKEN: &str = "store";
+
 const UNIT_WORD_FOLLOW: &str = "follow";
 /// The `unit_request` word that clears a request override.
 const UNIT_WORD_DEFAULT: &str = "default";
@@ -1681,15 +1685,34 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
         "supply_move" => {
             let faction = next_arg(&mut parts, "faction_id")?;
             let from = next_arg(&mut parts, "from_band")?;
+            // `store <x> <y> <branch>` names an open store as the source; `from_band` then repeats `to`.
+            let store = if from == SUPPLY_MOVE_STORE_TOKEN {
+                let x = next_arg(&mut parts, "store_x")?;
+                let y = next_arg(&mut parts, "store_y")?;
+                let branch = next_arg(&mut parts, "store_branch")?;
+                Some(SupplyStoreSource {
+                    x: parse_u32(x, "supply_move store x")?,
+                    y: parse_u32(y, "supply_move store y")?,
+                    branch: branch.to_owned(),
+                })
+            } else {
+                None
+            };
             let to = next_arg(&mut parts, "to_band")?;
             let good = next_arg(&mut parts, "good")?;
             let amount = next_arg(&mut parts, "amount")?;
+            let to_band = parse_u64(to, "supply_move to")?;
             Ok(CommandPayload::SupplyMove {
                 faction_id: parse_u32(faction, "supply_move faction")?,
-                from_band: parse_u64(from, "supply_move from")?,
-                to_band: parse_u64(to, "supply_move to")?,
+                from_band: if store.is_some() {
+                    to_band
+                } else {
+                    parse_u64(from, "supply_move from")?
+                },
+                to_band,
                 good: good.to_owned(),
                 amount: parse_u32(amount, "supply_move amount")?,
+                store,
             })
         }
         "supply_fill" => {
@@ -3914,7 +3937,14 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             to_band,
             good,
             amount,
-        } => format!("supply_move {faction_id} {from_band} {to_band} {good} {amount}"),
+            store,
+        } => match store {
+            Some(store) => format!(
+                "supply_move {faction_id} {SUPPLY_MOVE_STORE_TOKEN} {} {} {} {to_band} {good} {amount}",
+                store.x, store.y, store.branch
+            ),
+            None => format!("supply_move {faction_id} {from_band} {to_band} {good} {amount}"),
+        },
         CommandPayload::SupplyFill {
             faction_id,
             to_band,
@@ -7398,6 +7428,22 @@ mod tests {
                     to_band: 905,
                     good: "provisions".into(),
                     amount: 12,
+                    store: None,
+                },
+            ),
+            (
+                "supply_move 0 store 14 9 food_stores 905 provisions 12",
+                CommandPayload::SupplyMove {
+                    faction_id: 0,
+                    from_band: 905,
+                    to_band: 905,
+                    good: "provisions".into(),
+                    amount: 12,
+                    store: Some(SupplyStoreSource {
+                        x: 14,
+                        y: 9,
+                        branch: "food_stores".into(),
+                    }),
                 },
             ),
             (

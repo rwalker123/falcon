@@ -32,7 +32,7 @@ use crate::{
         stage_index, SettlementStageConfig, SettlementStageConfigHandle, SettlementStageInputs,
     },
     systems::band_label,
-    tile_improvement::TileImprovementRegistry,
+    tile_improvement::{TileImprovementKey, TileImprovementRegistry},
     tribe::{Tribe, TribeId, TribeRegistry},
 };
 
@@ -122,6 +122,82 @@ pub(crate) struct BandReading {
     store: Option<RungId>,
 }
 
+/// **WHICH MEMBER BAND A TRIBE'S STORE COUNTS FOR** (#1077 stage 2): a store the tribe owns is no
+/// band's second larder, but a granary a tribe built at a member's camp must still let that
+/// settlement become a city. It counts for the ONE member band whose camp is nearest to it within
+/// `reach_tiles` (ties: the lower band id). A band-owned store is never in the map.
+pub(crate) type TribeStoreCredit = BTreeMap<TileImprovementKey, BandId>;
+
+pub(crate) fn tribe_store_credit(
+    improvements: Option<&TileImprovementRegistry>,
+    tribes: &TribeRegistry,
+    camps: &BTreeMap<BandId, UVec2>,
+    reach_tiles: u32,
+    width: u32,
+    wrap: bool,
+) -> TribeStoreCredit {
+    let mut credit = TribeStoreCredit::new();
+    for improvement in improvements
+        .into_iter()
+        .flat_map(|registry| registry.iter())
+    {
+        let Some(tribe) = improvement.owner_tribe().and_then(|id| tribes.get(id)) else {
+            continue;
+        };
+        let nearest = tribe
+            .members
+            .iter()
+            .filter_map(|band| {
+                let camp = camps.get(band)?;
+                let distance =
+                    crate::grid_utils::hex_distance_wrapped(*camp, improvement.tile, width, wrap);
+                (distance <= reach_tiles).then_some((distance, *band))
+            })
+            .min();
+        if let Some((_, band)) = nearest {
+            credit.insert(
+                (improvement.tile.y, improvement.tile.x, improvement.branch),
+                band,
+            );
+        }
+    }
+    credit
+}
+
+/// What the three settlement readers need beyond their own parameters to credit a tribe's stores:
+/// the tribes, the supply reach and the grid, and each band's camp tile.
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct StoreCreditWorld<'w, 's> {
+    pub tribes: Res<'w, TribeRegistry>,
+    supply: Res<'w, crate::supply_network_config::SupplyNetworkConfigHandle>,
+    tile_registry: Res<'w, crate::resources::TileRegistry>,
+    sim_config: Res<'w, crate::resources::SimulationConfig>,
+    tiles: Query<'w, 's, &'static Tile>,
+}
+
+impl StoreCreditWorld<'_, '_> {
+    /// The credit map over `bands` (their `current_tile` read through the tile query).
+    pub(crate) fn credit<'a>(
+        &self,
+        improvements: Option<&TileImprovementRegistry>,
+        bands: impl Iterator<Item = (&'a BandId, &'a PopulationCohort)>,
+    ) -> TribeStoreCredit {
+        let camps: BTreeMap<BandId, UVec2> = bands
+            .filter_map(|(band, cohort)| {
+                Some((*band, self.tiles.get(cohort.current_tile).ok()?.position))
+            })
+            .collect();
+        tribe_store_credit(
+            improvements,
+            &self.tribes,
+            &camps,
+            self.supply.get().reach_tiles,
+            self.tile_registry.width,
+            self.sim_config.map_topology.wrap_horizontal,
+        )
+    }
+}
+
 /// The higher of two store rungs by the ladder's own `order`.
 fn higher_store(ladder: &LadderConfig, a: Option<RungId>, b: Option<RungId>) -> Option<RungId> {
     let order = |rung: RungId| ladder.rung_by_id(rung).map_or(0, |def| def.order);
@@ -181,6 +257,7 @@ fn progress_toward(
     ladder: &LadderConfig,
     config: &SettlementStageConfig,
     improvements: Option<&TileImprovementRegistry>,
+    credit: &TribeStoreCredit,
 ) -> Option<StageProgress> {
     let next = current as usize + 1;
     let criteria = &config.stages.get(next)?.criteria;
@@ -204,7 +281,8 @@ fn progress_toward(
             .into_iter()
             .flat_map(|registry| registry.iter())
             .filter(|imp| {
-                imp.owner
+                imp.owner_band()
+                    .or_else(|| credit.get(&(imp.tile.y, imp.tile.x, imp.branch)).copied())
                     .is_some_and(|owner| judged_members.contains(&owner))
                     && imp.branch == required.branch
                     && imp.at_risk_rung() != imp.held_rung()
@@ -260,6 +338,7 @@ fn stage_reached_entry(
 pub(crate) fn read_bands<'a>(
     bands: impl Iterator<Item = (&'a BandId, &'a PopulationCohort)>,
     improvements: Option<&TileImprovementRegistry>,
+    credit: &TribeStoreCredit,
     ladder: &LadderConfig,
     keeping: &KeepingConfig,
 ) -> BTreeMap<BandId, BandReading> {
@@ -280,7 +359,11 @@ pub(crate) fn read_bands<'a>(
         .collect();
     // The owned fixed stores: an improvement holding a store rung, kept by a band of its people.
     for improvement in improvements.iter().flat_map(|registry| registry.iter()) {
-        let Some(owner) = improvement.owner else {
+        let Some(owner) = improvement.owner_band().or_else(|| {
+            credit
+                .get(&(improvement.tile.y, improvement.tile.x, improvement.branch))
+                .copied()
+        }) else {
             continue;
         };
         let Some(spec) = keeping.food_store_spec(ladder, improvement.held_rung()) else {
@@ -334,6 +417,7 @@ pub fn advance_settlements(
     mut event_log: ResMut<CommandEventLog>,
     tiles: Query<&Tile>,
     bands: Query<CityBandParts, With<ResidentBand>>,
+    store_world: StoreCreditWorld,
 ) {
     let config = stage_config.get();
     let ladder = ladder.get();
@@ -341,9 +425,14 @@ pub fn advance_settlements(
     let keeping = &demographics.keeping;
     let city_index = config.city_index();
 
+    let credit = store_world.credit(
+        improvements.as_deref(),
+        bands.iter().map(|(band, cohort, ..)| (band, cohort)),
+    );
     let readings = read_bands(
         bands.iter().map(|(band, cohort, ..)| (band, cohort)),
         improvements.as_deref(),
+        &credit,
         &ladder,
         keeping,
     );
@@ -445,6 +534,7 @@ pub fn advance_settlements(
             &ladder,
             &config,
             improvements.as_deref(),
+            &credit,
         ) {
             next.progress_tribes.insert(tribe.id, progress);
         }
@@ -462,6 +552,7 @@ pub fn advance_settlements(
             &ladder,
             &config,
             improvements.as_deref(),
+            &credit,
         ) {
             next.progress_bands.insert(*band, progress);
         }

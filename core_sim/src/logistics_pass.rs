@@ -857,7 +857,7 @@ pub fn queued_figures(queued: &[QueuedMove], band: BandId) -> BTreeMap<String, (
         if q.to == band {
             figures.entry(q.good.clone()).or_default().0 += q.amount;
         }
-        if q.from == band {
+        if q.from == band && q.store.is_none() {
             figures.entry(q.good.clone()).or_default().1 += q.amount;
         }
     }
@@ -961,6 +961,8 @@ pub fn store_row_state(figures: &GoodFigures) -> sim_schema::StoreRowState {
         short_before_bench: figures.short_before_bench,
         sheltered: inputs.sheltered,
         open: inputs.open,
+        // Stamped by the capture, which reads the open stores (`fixed_store::open_stores_over`).
+        in_stores: 0.0,
     }
 }
 
@@ -1039,6 +1041,9 @@ struct PlannedMove {
     good: String,
     group: GoodGroup,
     units: u32,
+    /// The open store the goods come out of (`Plan::stores`), when the move is a fetch: `from` and `to`
+    /// are then the receiver.
+    store: Option<usize>,
 }
 
 /// **The whole pass's working set**: the books, the links by distance, and the moves planned.
@@ -1054,6 +1059,11 @@ struct Plan {
     /// **What last pass's makers were making for whom** `(maker, asker, item) -> (units, keep)`: a maker gives such an item down
     /// to the `keep` it holds for its own people, ignoring its own spare goal ([`fill_ask`]).
     making: BTreeMap<(BandId, BandId, String), (u32, u32)>,
+    /// **The open stores** (stores nobody with rights is near, and a tribe's), with what each still holds
+    /// this pass.
+    stores: Vec<crate::fixed_store::OpenStore>,
+    /// Per book, the open stores it may fetch from, nearest first: `(distance, index into stores)`.
+    fetch: BTreeMap<usize, Vec<(u32, usize)>>,
 }
 
 impl Plan {
@@ -1087,6 +1097,43 @@ impl Plan {
             good: good.to_string(),
             group,
             units,
+            store: None,
+        });
+        units
+    }
+
+    /// Fetch up to `want` units of `good` from open store `store` for book `to`, capped by what the
+    /// store still holds and what the fetcher's own pack can carry this turn (the load comes off
+    /// `to`'s carry, never a sender's). Returns what was planned.
+    fn plan_from_store(&mut self, store: usize, to: usize, good: &str, want: u32) -> u32 {
+        let Some(group) = self.books[to].goods.get(good).map(|f| f.inputs.group) else {
+            return 0;
+        };
+        let weight = unit_load(group, good, &self.books[to].carry, &self.materials);
+        let by_store = self.stores[store]
+            .held
+            .get(good)
+            .copied()
+            .unwrap_or(0.0)
+            .max(0.0)
+            .floor() as u32;
+        let by_carry = pack_fit(self.books[to].carry_left, weight, u32::MAX);
+        let units = want.min(by_store).min(by_carry);
+        if units == 0 {
+            return 0;
+        }
+        self.books[to].carry_left -= units as f32 * weight;
+        if let Some(held) = self.stores[store].held.get_mut(good) {
+            *held -= units as f32;
+        }
+        *self.books[to].moved.entry(good.to_string()).or_default() += units as f32;
+        self.moves.push(PlannedMove {
+            from: to,
+            to,
+            good: good.to_string(),
+            group,
+            units,
+            store: Some(store),
         });
         units
     }
@@ -1300,7 +1347,38 @@ pub fn advance_logistics(world: &mut World) {
         delivered: BTreeMap::new(),
         materials: materials.clone(),
         making: BTreeMap::new(),
+        stores: Vec::new(),
+        fetch: BTreeMap::new(),
     };
+    {
+        let residents: Vec<(BandId, FactionId, UVec2)> = plan
+            .books
+            .iter()
+            .map(|book| (book.id, book.faction, book.pos))
+            .collect();
+        plan.stores = crate::fixed_store::open_stores_in_world(world, &residents);
+        for (i, book) in plan.books.iter().enumerate() {
+            let mut reachable: Vec<(u32, usize)> = plan
+                .stores
+                .iter()
+                .enumerate()
+                .filter_map(|(s, store)| {
+                    crate::fixed_store::may_fetch_from(
+                        world,
+                        store,
+                        book.id,
+                        book.faction,
+                        book.pos,
+                    )
+                    .map(|distance| (distance, s))
+                })
+                .collect();
+            reachable.sort();
+            if !reachable.is_empty() {
+                plan.fetch.insert(i, reachable);
+            }
+        }
+    }
 
     // **Last pass's briefs, read before this pass replaces them**: the sticky maker and the delivery both need them.
     let previous = world.resource::<LogisticsState>().benches.clone();
@@ -1356,6 +1434,32 @@ pub fn advance_logistics(world: &mut World) {
     // 2. The player's queued moves, in command order.
     let queued = std::mem::take(&mut world.resource_mut::<LogisticsState>().queued);
     for queued in queued {
+        if let Some((x, y, branch)) = &queued.store {
+            // A fetch from an open store: the receiver carries it, from a store it may still reach.
+            let Some(&to) = plan.index.get(&queued.to) else {
+                continue;
+            };
+            let Some(store) = plan
+                .stores
+                .iter()
+                .position(|store| store.tile == UVec2::new(*x, *y) && store.branch == *branch)
+            else {
+                continue;
+            };
+            let reachable = plan
+                .fetch
+                .get(&to)
+                .is_some_and(|fetch| fetch.iter().any(|(_, held)| *held == store));
+            if plan.books[to].faction != queued.faction || !reachable {
+                continue;
+            }
+            let units = plan.plan_from_store(store, to, &queued.good, queued.amount);
+            *plan
+                .delivered
+                .entry((queued.to, queued.good.clone()))
+                .or_default() += units;
+            continue;
+        }
         let (Some(&from), Some(&to)) = (plan.index.get(&queued.from), plan.index.get(&queued.to))
         else {
             continue;
@@ -1369,6 +1473,9 @@ pub fn advance_logistics(world: &mut World) {
         let amount = plan.queued_cap(from, to, queued.kind, &queued.good, queued.amount, &cfg);
         plan.plan(from, to, &queued.good, amount);
     }
+
+    // 2b. Open stores give to short bands before any neighbour is asked.
+    fetch_from_open_stores(&mut plan, &cfg);
 
     // 3. Chief asks, filled by chiefs in reach, closest first.
     let asks = asks_of(&plan.books, &cfg.purpose_tiers);
@@ -1446,7 +1553,7 @@ pub fn advance_logistics(world: &mut World) {
 
     // 6. Books and the trails: every link a delivery crossed is a route that shipped.
     let mut crossed: BTreeSet<(BandId, BandId)> = BTreeSet::new();
-    for mv in &plan.moves {
+    for mv in plan.moves.iter().filter(|mv| mv.store.is_none()) {
         let (a, b) = (plan.books[mv.from].id, plan.books[mv.to].id);
         crossed.insert((a.min(b), a.max(b)));
     }
@@ -1484,6 +1591,64 @@ pub fn advance_logistics(world: &mut World) {
     // 7. Carry the goods.
     for mv in plan.moves.clone() {
         deliver(world, &plan, &mv);
+    }
+}
+
+/// **STEP 2b: A SHORT BAND FETCHES FROM THE OPEN STORES IN ITS REACH, nearest first, before any
+/// neighbour is asked.** Every band with a shortage goes, chief or none, human or AI, in the order
+/// of the asks (`priority_order`). What a band fetches lowers its shortage, so the chiefs' asks, the
+/// bench briefs and the open asks the player sees all read what is left. The fetch asks for the
+/// shortage only (what is queued for it already comes off first) and the load comes off the
+/// fetcher's own pack.
+fn fetch_from_open_stores(plan: &mut Plan, cfg: &LogisticsConfig) {
+    if plan.stores.is_empty() {
+        return;
+    }
+    let mut asks: Vec<Ask> = Vec::new();
+    for (i, book) in plan.books.iter().enumerate() {
+        if !plan.fetch.contains_key(&i) {
+            continue;
+        }
+        for figures in book.goods.values().filter(|figures| figures.short > 0) {
+            asks.push(Ask {
+                band: book.id,
+                good: figures.inputs.good.clone(),
+                want: figures.short,
+                want_stock: figures.short,
+                urgency: figures.urgency,
+                runout: runout_turns(figures.inputs.stock, figures.inputs.ask_runout_net),
+                people_without: figures.people_without,
+                purpose: figures.purpose,
+                at: (book.pos.x, book.pos.y),
+            });
+        }
+    }
+    asks.sort_by(|a, b| priority_order(a, b, &cfg.purpose_tiers));
+    for ask in asks {
+        let to = plan.index[&ask.band];
+        let queued = plan
+            .delivered
+            .get(&(ask.band, ask.good.clone()))
+            .copied()
+            .unwrap_or(0);
+        let mut left = ask.want.saturating_sub(queued);
+        let reachable = plan.fetch[&to].clone();
+        for (_, store) in reachable {
+            if left == 0 {
+                break;
+            }
+            let got = plan.plan_from_store(store, to, &ask.good, left);
+            left -= got;
+            if got > 0 {
+                if let Some(figures) = plan.books[to].goods.get_mut(&ask.good) {
+                    figures.short = figures.short.saturating_sub(got);
+                    figures.short_before_bench = figures.short_before_bench.saturating_sub(got);
+                }
+                if let Some(stock_ask) = plan.books[to].stock_asks.get_mut(&ask.good) {
+                    *stock_ask = stock_ask.saturating_sub(got);
+                }
+            }
+        }
     }
 }
 
@@ -1969,7 +2134,127 @@ fn counterparty(plan: &Plan, index: usize) -> Option<TransferCounterparty> {
     })
 }
 
+/// **CARRY A FETCH HOME**: the goods come out of the open store's own contents, each batch at the
+/// tier, wear, reading and age it was stored at, and land in the fetcher's larder, material store or
+/// gear. Booked as [`TransferCause::FromStore`] on the fetcher alone, naming the store's tile.
+fn deliver_from_store(world: &mut World, plan: &Plan, mv: &PlannedMove, store: usize) {
+    let (tile, branch) = (plan.stores[store].tile, plan.stores[store].branch);
+    let to = &plan.books[mv.to];
+    let amount = scalar_from_f32(mv.units as f32);
+    let (cargo, moved) = {
+        let Some(mut improvements) =
+            world.get_resource_mut::<crate::tile_improvement::TileImprovementRegistry>()
+        else {
+            return;
+        };
+        let Some(improvement) = improvements.get_mut(tile, branch) else {
+            return;
+        };
+        match (mv.group, mv.good.as_str()) {
+            (GoodGroup::Food, FODDER) => return,
+            (GoodGroup::Food, _) => {
+                let taken = improvement.contents.proportional(amount);
+                for (class, qty) in taken.iter() {
+                    improvement.contents.remove(class, qty);
+                }
+                let moved = taken.total().to_f32();
+                (Cargo::Food(taken), moved)
+            }
+            (GoodGroup::Material, good) => {
+                let draws = improvement
+                    .goods_materials
+                    .take_material_batches(good, amount);
+                let moved = draws.iter().map(|d| d.amount.to_f32()).sum();
+                (Cargo::Material(draws), moved)
+            }
+            (GoodGroup::Kit, _) => {
+                let batches = improvement.goods_items.shed_units(&mv.good, mv.units);
+                let moved = batches.iter().map(|b| b.count as f32).sum();
+                (Cargo::Kit(batches), moved)
+            }
+        }
+    };
+    if moved <= 0.0 {
+        return;
+    }
+    let mut crossings: Vec<TransferCrossing> = Vec::new();
+    match cargo {
+        Cargo::Food(mix) => {
+            let Some(mut cohort) = world.get_mut::<PopulationCohort>(to.entity) else {
+                return;
+            };
+            cohort.stores.add_food_mix(&mix);
+            crossings.push(
+                TransferCrossing::goods(
+                    FOOD,
+                    TransferDirection::In,
+                    TransferCause::FromStore,
+                    moved,
+                )
+                .with_store(tile),
+            );
+        }
+        Cargo::Fodder(_) => return,
+        Cargo::Material(draws) => {
+            let Some(mut cohort) = world.get_mut::<PopulationCohort>(to.entity) else {
+                return;
+            };
+            for draw in draws {
+                cohort.stores.deposit_material(
+                    &mv.good,
+                    draw.band.clone(),
+                    draw.amount,
+                    &draw.characteristics,
+                );
+                crossings.push(
+                    TransferCrossing::material(
+                        &mv.good,
+                        draw.band.clone(),
+                        draw.characteristics.clone(),
+                        TransferDirection::In,
+                        TransferCause::FromStore,
+                        draw.amount.to_f32(),
+                    )
+                    .with_store(tile),
+                );
+            }
+        }
+        Cargo::Kit(batches) => {
+            let equipment = world
+                .resource::<crate::equipment_config::EquipmentConfigHandle>()
+                .get();
+            let mut wear = world.get_mut::<BandEquipment>(to.entity);
+            match wear.as_deref_mut() {
+                Some(wear) => wear.place_batches(&mv.good, batches),
+                None => {
+                    let mut fresh = BandEquipment::start_stocked(&equipment);
+                    fresh.place_batches(&mv.good, batches);
+                    world.entity_mut(to.entity).insert(fresh);
+                }
+            }
+            crossings.push(
+                TransferCrossing::goods(
+                    &mv.good,
+                    TransferDirection::In,
+                    TransferCause::FromStore,
+                    moved,
+                )
+                .with_store(tile),
+            );
+        }
+    }
+    if let Some(mut allocation) = world.get_mut::<LaborAllocation>(to.entity) {
+        for crossing in crossings {
+            allocation.book_crossing(crossing);
+        }
+    }
+}
+
 fn deliver(world: &mut World, plan: &Plan, mv: &PlannedMove) {
+    if let Some(store) = mv.store {
+        deliver_from_store(world, plan, mv, store);
+        return;
+    }
     let from = &plan.books[mv.from];
     let to = &plan.books[mv.to];
     let amount = scalar_from_f32(mv.units as f32);
@@ -2188,6 +2473,8 @@ mod tests {
             delivered: BTreeMap::new(),
             materials: crate::materials_config::MaterialsConfig::builtin(),
             making: BTreeMap::new(),
+            stores: Vec::new(),
+            fetch: BTreeMap::new(),
         };
         let mut carried = Vec::new();
         for (to, want) in [(1, first), (2, first)] {
@@ -2208,6 +2495,8 @@ mod tests {
             delivered: BTreeMap::new(),
             materials: crate::materials_config::MaterialsConfig::builtin(),
             making: BTreeMap::new(),
+            stores: Vec::new(),
+            fetch: BTreeMap::new(),
         }
     }
 

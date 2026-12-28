@@ -298,7 +298,7 @@ fn a_band_near_a_pit_keeps_its_larder_to_the_base_life_and_food_in_the_pit_to_th
         .resource_mut::<TileImprovementRegistry>()
         .get_mut(camp(), food_stores())
         .expect("the pit")
-        .owner = Some(BandId(BAND));
+        .owner = Some(core_sim::tile_improvement::StoreOwner::Band(BandId(BAND)));
 
     // The larder: the lot that reaches the base life rots even with the band's own finished pit
     // at its camp - with a control one turn younger that keeps.

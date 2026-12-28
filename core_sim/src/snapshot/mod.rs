@@ -1589,6 +1589,7 @@ mod tests {
             requests: Default::default(),
             making_for: Vec::new(),
             queued_goods: Default::default(),
+            in_stores: Default::default(),
             cache_rooms: Vec::new(),
             weather: Default::default(),
             goods_weathering: 0.0,

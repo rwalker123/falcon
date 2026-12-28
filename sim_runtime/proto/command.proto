@@ -466,6 +466,15 @@ message SupplyMoveCommand {
   uint64 to_band = 3;
   string good = 4;
   uint32 amount = 5;
+  // Set: the goods come out of this open store, not a band; `from_band` then repeats `to_band`.
+  optional SupplyStoreSource store = 6;
+}
+
+// A fixed store named by its tile and branch (`supply_move ... store <x> <y> <branch>`).
+message SupplyStoreSource {
+  uint32 x = 1;
+  uint32 y = 2;
+  string branch = 3;
 }
 
 // `supply_fill`: plan and queue moves covering `to_band`'s short goods (all, or `good` when set).

@@ -1608,6 +1608,8 @@ pub(crate) struct PopulationStateInputs<'a> {
     pub(crate) making_for: Vec<(String, crate::components::BandId, u32)>,
     /// **What the viewer's queued moves will do to this band** per good, `(coming, leaving)` (`logistics_pass::queued_figures`); empty for a band the viewer does not own.
     pub(crate) queued_goods: BTreeMap<String, (u32, u32)>,
+    /// **What the open stores this band may fetch from hold**, per good (#1077); empty for a band the viewer does not own.
+    pub(crate) in_stores: BTreeMap<String, f32>,
     /// **The stores a long move from the band's tile may cache into**, with the room each has left
     /// (own bands only; empty otherwise) - what the `longMoveStores*` forecast is struck over.
     pub(crate) cache_rooms: Vec<crate::goods_cache::CacheRoom>,
@@ -2200,6 +2202,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         requests,
         making_for,
         queued_goods,
+        in_stores,
         cache_rooms,
         weather,
         goods_weathering,
@@ -3458,6 +3461,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                     row.coming = *coming;
                     row.leaving = *leaving;
                 }
+                row.in_stores = in_stores.get(&figures.inputs.good).copied().unwrap_or(0.0);
                 row
             })
             .collect::<Vec<_>>();
@@ -4187,6 +4191,9 @@ fn transfer_crossing_state(
             .unwrap_or_default(),
         party_id: crossing.party.map(|party| party.0).unwrap_or_default(),
         amount: crossing.amount,
+        has_store: crossing.store.is_some(),
+        store_x: crossing.store.map_or(0, |(x, _)| x),
+        store_y: crossing.store.map_or(0, |(_, y)| y),
     }
 }
 
@@ -4792,6 +4799,7 @@ mod tests {
             requests: Default::default(),
             making_for: Vec::new(),
             queued_goods: Default::default(),
+            in_stores: Default::default(),
             cache_rooms: Vec::new(),
             weather: Default::default(),
             goods_weathering: 0.0,

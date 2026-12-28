@@ -215,6 +215,7 @@ impl Specialist for Supply {
                             to_band: to,
                             good: FOOD_GOOD.to_owned(),
                             amount,
+                            store: None,
                         })
                         .collect(),
                     intent: intent_key(SPECIALIST_SUPPLY, INTENT_LEVEL, to),

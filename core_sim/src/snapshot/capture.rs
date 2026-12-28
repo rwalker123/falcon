@@ -3335,6 +3335,23 @@ pub fn capture_snapshot(
             grid: (tile_registry.width, config.map_topology.wrap_horizontal),
             cities: cities.as_deref(),
         };
+        // **The stores open to people this turn** (#1077): the residents' camps decide which a band
+        // owns or is near, and what a short band may fetch from them (`inStores`).
+        let resident_camps: Vec<(BandId, FactionId, UVec2)> = populations
+            .iter()
+            .filter_map(|(_, cohort, _, _, expedition, band_id, ..)| {
+                let band = band_id.copied()?;
+                let at = tile_positions
+                    .get(&cohort.current_tile.to_bits())
+                    .copied()?;
+                expedition.is_none().then_some((band, cohort.faction, at))
+            })
+            .collect();
+        let open_stores = crate::fixed_store::open_stores_over(
+            &preservation_scene,
+            tribes.as_deref(),
+            &resident_camps,
+        );
         // **The baskets of the tiles that hold a patch**, for splitting a forage row's income by keeping
         // class (`band_spoilage::income_by_class`): the flora realisation off the tile, as the labor
         // arm reads it.
@@ -4031,6 +4048,33 @@ pub fn capture_snapshot(
                                 &materials_config,
                             ),
                             _ => Vec::new(),
+                        },
+                        in_stores: match (
+                            expedition.is_none() && cohort.faction == viewer,
+                            band_id,
+                            tile_positions.get(&cohort.current_tile.to_bits()),
+                        ) {
+                            (true, Some(band), Some(at)) => {
+                                let mut held: BTreeMap<String, f32> = BTreeMap::new();
+                                for store in open_stores.iter().filter(|store| {
+                                    crate::fixed_store::may_fetch_over(
+                                        tribes.as_deref(),
+                                        preservation_scene.reach_tiles,
+                                        preservation_scene.grid,
+                                        store,
+                                        *band,
+                                        cohort.faction,
+                                        *at,
+                                    )
+                                    .is_some()
+                                }) {
+                                    for (good, amount) in &store.held {
+                                        *held.entry(good.clone()).or_default() += amount;
+                                    }
+                                }
+                                held
+                            }
+                            _ => Default::default(),
                         },
                         queued_goods: if cohort.faction == viewer {
                             band_id
@@ -5247,6 +5291,7 @@ pub fn capture_snapshot(
                 weather: goods_weather.as_deref().unwrap_or(&default_weather),
                 carry: &expedition_cfg.carry,
                 materials: &materials_config,
+                open_stores: &open_stores,
             },
         );
         // **THE DEPOSITS THE VIEWER HAS EXPLORED** — the road list's `Discovered` gate, because a

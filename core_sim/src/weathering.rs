@@ -25,7 +25,7 @@
 //!    durability of the tier really lying spare - the tail of the ledger's issue order
 //!    ([`BandEquipment::weather_open`], which keeps the readout's `retired` memory and leaves the
 //!    wear window alone: weather is no work); a material loses
-//!    `open / life` off its batches in proportion ([`LocalStore::weather_material`]).
+//!    `open / life` off its batches in proportion ([`crate::components::LocalStore::weather_material`]).
 //!
 //! The result is [`GoodsWeather`]: per band, per good, what was sheltered, what lay open, and what
 //! was lost - the stores row's `weather` flow and the knowledge teaching read it.
@@ -254,7 +254,7 @@ fn bring_cached_goods_home(world: &mut World, entity: Entity, band: BandId) {
                 // **Only the store's owner takes its goods home**: a city's shared ward stores are
                 // in reach of every band of the ward, and one band must not empty what another
                 // left.
-                if improvement.owner != Some(band) || !improvement.holds_goods() {
+                if improvement.owner_band() != Some(band) || !improvement.holds_goods() {
                     continue;
                 }
                 let mut crossings = Vec::new();

@@ -128,7 +128,13 @@ fn raise_storehouse(app: &mut App, tile: UVec2, owner: Option<BandId>) {
     let ladder = app.world.resource::<LadderConfigHandle>().get();
     let (base, width) = tile_rung_span(storehouse(), &ladder);
     let mut registry = app.world.resource_mut::<TileImprovementRegistry>();
-    let house = registry.place_owned(tile, goods_stores(), FACTION, owner, &ladder);
+    let house = registry.place_owned(
+        tile,
+        goods_stores(),
+        FACTION,
+        owner.map(core_sim::tile_improvement::StoreOwner::Band),
+        &ladder,
+    );
     house.set_position(base + width, &ladder);
 }
 
@@ -619,8 +625,13 @@ fn an_unkept_pit_is_lost_on_turn_three_plus_twenty() {
     let (base, width) = tile_rung_span(pit, &ladder);
     {
         let mut registry = app.world.resource_mut::<TileImprovementRegistry>();
-        let built =
-            registry.place_owned(camp(), food_stores(), FACTION, Some(BandId(OWNER)), &ladder);
+        let built = registry.place_owned(
+            camp(),
+            food_stores(),
+            FACTION,
+            Some(core_sim::tile_improvement::StoreOwner::Band(BandId(OWNER))),
+            &ladder,
+        );
         built.set_position(base + width, &ladder);
         built.contents.add_aged("dry", scalar_from_f32(120.0), 0);
         built.upkeep_demanded = Some(built.upkeep_demand(&ladder));
@@ -865,7 +876,7 @@ fn a_falling_store_shelters_nothing_and_still_feeds_its_owner() {
             UVec2::new(CAMP.0 + 1, CAMP.1),
             food_stores(),
             FACTION,
-            Some(BandId(OWNER)),
+            Some(core_sim::tile_improvement::StoreOwner::Band(BandId(OWNER))),
             &ladder,
         );
         built.set_position(base + width, &ladder);
@@ -1010,7 +1021,13 @@ fn only_a_rung_that_stood_once_keeps_falling_when_unkept() {
         // First-time, half built: nothing is owed and nothing falls.
         {
             let mut registry = app.world.resource_mut::<TileImprovementRegistry>();
-            let site = registry.place_owned(at, branch, FACTION, Some(BandId(OWNER)), &ladder);
+            let site = registry.place_owned(
+                at,
+                branch,
+                FACTION,
+                Some(core_sim::tile_improvement::StoreOwner::Band(BandId(OWNER))),
+                &ladder,
+            );
             site.set_position(base + width / 2.0, &ladder);
         }
         let paused = unkept_for(&mut app, at, branch, 40);
@@ -1023,7 +1040,13 @@ fn only_a_rung_that_stood_once_keeps_falling_when_unkept() {
         let at_two = at + UVec2::new(0, 3);
         {
             let mut registry = app.world.resource_mut::<TileImprovementRegistry>();
-            let site = registry.place_owned(at_two, branch, FACTION, Some(BandId(OWNER)), &ladder);
+            let site = registry.place_owned(
+                at_two,
+                branch,
+                FACTION,
+                Some(core_sim::tile_improvement::StoreOwner::Band(BandId(OWNER))),
+                &ladder,
+            );
             site.set_position(base + width, &ladder);
             site.set_position(base + width - 1.0, &ladder);
         }
@@ -1141,7 +1164,13 @@ fn dig_pit_here(app: &mut App) {
     let pit = RungId::new(food_stores(), "storage_pit");
     let (base, width) = tile_rung_span(pit, &ladder);
     let mut registry = app.world.resource_mut::<TileImprovementRegistry>();
-    let built = registry.place_owned(camp(), food_stores(), FACTION, Some(BandId(OWNER)), &ladder);
+    let built = registry.place_owned(
+        camp(),
+        food_stores(),
+        FACTION,
+        Some(core_sim::tile_improvement::StoreOwner::Band(BandId(OWNER))),
+        &ladder,
+    );
     built.set_position(base + width, &ladder);
 }
 

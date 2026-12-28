@@ -220,7 +220,13 @@ fn own_a_pit(app: &mut App, tile: UVec2, n: u64) {
     let (base, width) = core_sim::tile_rung_span(PIT.parse().unwrap(), &ladder);
     app.world
         .resource_mut::<TileImprovementRegistry>()
-        .place_owned(tile, PIT_BRANCH.into(), FACTION, Some(id(n)), &ladder)
+        .place_owned(
+            tile,
+            PIT_BRANCH.into(),
+            FACTION,
+            Some(core_sim::tile_improvement::StoreOwner::Band(id(n))),
+            &ladder,
+        )
         .set_position(base + width, &ladder);
 }
 
@@ -310,7 +316,11 @@ fn a_pit_is_proposed_for_the_rotting_band_without_one_and_the_carrier_is_that_ba
         .iter()
         .find(|improvement| improvement.tile == PLACE)
         .and_then(|improvement| improvement.owner);
-    assert_eq!(owner, Some(id(1)), "and owns it");
+    assert_eq!(
+        owner,
+        Some(core_sim::tile_improvement::StoreOwner::Tribe(tribe)),
+        "and the pit is the tribe's, from its first work"
+    );
     assert!(
         offer(&app, tribe).is_none_or(|next| next.key != proposal.key),
         "an approved proposal clears"

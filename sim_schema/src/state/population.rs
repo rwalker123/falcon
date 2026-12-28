@@ -2222,6 +2222,8 @@ pub struct StoreRowState {
     pub sheltered: f32,
     /// Units or amount of the good lying spare in the open, weathering.
     pub open: f32,
+    /// Units or amount of the good held in open stores this band may fetch from (#1077).
+    pub in_stores: f32,
 }
 
 /// **ONE SOURCE'S PART** of a good's per-turn made or used figure (`snapshot.fbs` `GoodFlowState`).
@@ -2726,6 +2728,10 @@ pub struct TransferCrossingState {
     pub counterparty_faction: u32,
     /// The carrying party's `band_id`, `0` = no party. The key one shipment's goods group under.
     pub party_id: u64,
+    /// The store tile the goods crossed through (#1077); meaningful only when `has_store`.
+    pub has_store: bool,
+    pub store_x: u32,
+    pub store_y: u32,
     /// A positive magnitude; [`Self::direction`] carries the sign.
     pub amount: f32,
 }

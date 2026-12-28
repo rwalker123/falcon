@@ -708,6 +708,9 @@ pub struct QueuedMove {
     pub to: BandId,
     pub good: String,
     pub amount: u32,
+    /// The open store the goods come out of `(x, y, branch)`, in place of a band: `from` then repeats
+    /// `to` (the receiver carries the load home) and nothing is "leaving" any band (#1077).
+    pub store: Option<(u32, u32, crate::intensification::BranchId)>,
 }
 
 /// **ONE CHIEF'S REQUEST THAT A NEIGHBOUR'S BENCH MAKE KIT FOR HIM** (#1079, part F): what no stock

@@ -410,6 +410,14 @@ type LeadershipBandItems = (
     Option<&'static mut crate::components::LaborAllocation>,
 );
 
+/// What `advance_leadership` reads beyond its own parameters: the cities, and the tribe-store credit
+/// inputs ([`settlement::StoreCreditWorld`]). One parameter, so the system stays inside Bevy's limit.
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct LeadershipStoreWorld<'w, 's> {
+    pub cities: Res<'w, crate::city::CityRegistry>,
+    pub credit: settlement::StoreCreditWorld<'w, 's>,
+}
+
 /// **Bank this turn's passive practice, then give every ready band its leader.** Runs right after
 /// `advance_labor_allocation` in the same turn, so a build finished this turn counts this turn.
 ///
@@ -440,17 +448,23 @@ pub fn advance_leadership(
     mut event_log: ResMut<CommandEventLog>,
     mut bands: Query<LeadershipBandItems, With<ResidentBand>>,
     mut proposals: ResMut<crate::chief_proposals::ChiefProposalBook>,
-    cities: Res<crate::city::CityRegistry>,
+    store_world: LeadershipStoreWorld,
 ) {
+    let cities = &store_world.cities;
     let config = config.get();
     // Every band's OWN stage as of this turn -- the same reading `advance_settlements` makes, via
     // the one shared `settlement::read_bands` / `band_stage`.
     let stage_config = stage_config.get();
     let ladder = ladder.get();
     let demographics = demographics.get();
+    let credit = store_world.credit.credit(
+        improvements.as_deref(),
+        bands.iter().map(|(band, cohort, ..)| (band, cohort)),
+    );
     let readings = settlement::read_bands(
         bands.iter().map(|(band, cohort, ..)| (band, cohort)),
         improvements.as_deref(),
+        &credit,
         &ladder,
         &demographics.keeping,
     );

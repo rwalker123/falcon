@@ -35,6 +35,8 @@ pub(crate) struct StoreGoodsContext<'a> {
     pub weather: &'a crate::weathering::GoodsWeather,
     pub carry: &'a crate::carry::CarryConfig,
     pub materials: &'a crate::materials_config::MaterialsConfig,
+    /// The stores open to people this turn (`fixed_store::open_stores_over`).
+    pub open_stores: &'a [crate::fixed_store::OpenStore],
 }
 
 impl StoreGoodsContext<'_> {
@@ -151,9 +153,19 @@ pub(crate) fn tile_improvement_states(
                 stored_goods,
                 stored_weight,
                 turns_until_lost,
-                has_store_owner: own && improvement.owner.is_some(),
+                has_owner_tribe: own && improvement.owner_tribe().is_some(),
+                owner_tribe: if own {
+                    improvement.owner_tribe().map_or(0, |tribe| tribe.0)
+                } else {
+                    0
+                },
+                open_to_people: own
+                    && goods.open_stores.iter().any(|store| {
+                        store.tile == improvement.tile && store.branch == improvement.branch
+                    }),
+                has_store_owner: own && improvement.owner_band().is_some(),
                 store_owner_band: if own {
-                    improvement.owner.map_or(0, |band| band.0)
+                    improvement.owner_band().map_or(0, |band| band.0)
                 } else {
                     0
                 },

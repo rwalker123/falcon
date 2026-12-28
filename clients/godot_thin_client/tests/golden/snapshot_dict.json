@@ -19556,6 +19556,7 @@
           "good": "populations[0].store_rows[0].good",
           "group": "populations[0].store_rows[0].group",
           "hands": 13.27,
+          "in_stores": 101.629997,
           "leaving": 41,
           "made": [
             {
@@ -19620,6 +19621,7 @@
           "good": "populations[0].store_rows[1].good",
           "group": "populations[0].store_rows[1].group",
           "hands": 86.760002,
+          "in_stores": 103.489998,
           "leaving": 190,
           "made": [
             {
@@ -19684,6 +19686,7 @@
           "good": "populations[0].store_rows[2].good",
           "group": "populations[0].store_rows[2].group",
           "hands": 33.110001,
+          "in_stores": 89.790001,
           "leaving": 3,
           "made": [
             {
@@ -19748,6 +19751,7 @@
           "good": "populations[0].store_rows[3].good",
           "group": "populations[0].store_rows[3].group",
           "hands": 82.419998,
+          "in_stores": 92.449997,
           "leaving": 24,
           "made": [
             {
@@ -19817,6 +19821,7 @@
           "counterparty_faction": 26,
           "counterparty_name": "populations[0].transfer_crossings[0].counterparty_name",
           "direction": 60,
+          "has_store": true,
           "link": 183,
           "party_id": 75,
           "readings": [
@@ -19830,7 +19835,9 @@
               "band_name": "populations[0].transfer_crossings[0].readings[1].band_name",
               "value": 80.669998
             }
-          ]
+          ],
+          "store_x": 145,
+          "store_y": 156
         },
         {
           "amount": 109.57,
@@ -19840,6 +19847,7 @@
           "counterparty_faction": 163,
           "counterparty_name": "populations[0].transfer_crossings[1].counterparty_name",
           "direction": 83,
+          "has_store": false,
           "link": 138,
           "party_id": 30,
           "readings": [
@@ -19853,7 +19861,9 @@
               "band_name": "populations[0].transfer_crossings[1].readings[1].band_name",
               "value": 64.120003
             }
-          ]
+          ],
+          "store_x": 42,
+          "store_y": 31
         },
         {
           "amount": 1.11,
@@ -19863,6 +19873,7 @@
           "counterparty_faction": 40,
           "counterparty_name": "populations[0].transfer_crossings[2].counterparty_name",
           "direction": 14,
+          "has_store": false,
           "link": 181,
           "party_id": 97,
           "readings": [
@@ -19876,7 +19887,9 @@
               "band_name": "populations[0].transfer_crossings[2].readings[1].band_name",
               "value": 89.209999
             }
-          ]
+          ],
+          "store_x": 179,
+          "store_y": 190
         },
         {
           "amount": 42.810001,
@@ -19886,6 +19899,7 @@
           "counterparty_faction": 113,
           "counterparty_name": "populations[0].transfer_crossings[3].counterparty_name",
           "direction": 85,
+          "has_store": false,
           "link": 80,
           "party_id": 28,
           "readings": [
@@ -19899,7 +19913,9 @@
               "band_name": "populations[0].transfer_crossings[3].readings[1].band_name",
               "value": 39.130001
             }
-          ]
+          ],
+          "store_x": 124,
+          "store_y": 113
         }
       ],
       "transfer_local_received_turn": 80.400002,
@@ -24639,6 +24655,7 @@
           "good": "populations[1].store_rows[0].good",
           "group": "populations[1].store_rows[0].group",
           "hands": 53.599998,
+          "in_stores": 9.41,
           "leaving": 82,
           "made": [
             {
@@ -24703,6 +24720,7 @@
           "good": "populations[1].store_rows[1].good",
           "group": "populations[1].store_rows[1].group",
           "hands": 23.23,
+          "in_stores": 15.02,
           "leaving": 109,
           "made": [
             {
@@ -24767,6 +24785,7 @@
           "good": "populations[1].store_rows[2].good",
           "group": "populations[1].store_rows[2].group",
           "hands": 45.84,
+          "in_stores": 66.650002,
           "leaving": 12,
           "made": [
             {
@@ -24831,6 +24850,7 @@
           "good": "populations[1].store_rows[3].good",
           "group": "populations[1].store_rows[3].group",
           "hands": 90.629997,
+          "in_stores": 81.139999,
           "leaving": 95,
           "made": [
             {
@@ -24900,6 +24920,7 @@
           "counterparty_faction": 31,
           "counterparty_name": "populations[1].transfer_crossings[0].counterparty_name",
           "direction": 159,
+          "has_store": true,
           "link": 30,
           "party_id": 122,
           "readings": [
@@ -24913,7 +24934,9 @@
               "band_name": "populations[1].transfer_crossings[0].readings[1].band_name",
               "value": 52.16
             }
-          ]
+          ],
+          "store_x": 102,
+          "store_y": 91
         },
         {
           "amount": 32.880001,
@@ -24923,6 +24946,7 @@
           "counterparty_faction": 86,
           "counterparty_name": "populations[1].transfer_crossings[1].counterparty_name",
           "direction": 120,
+          "has_store": false,
           "link": 3,
           "party_id": 23,
           "readings": [
@@ -24936,7 +24960,9 @@
               "band_name": "populations[1].transfer_crossings[1].readings[1].band_name",
               "value": 47.799999
             }
-          ]
+          ],
+          "store_x": 85,
+          "store_y": 96
         },
         {
           "amount": 5.4,
@@ -24946,6 +24972,7 @@
           "counterparty_faction": 37,
           "counterparty_name": "populations[1].transfer_crossings[2].counterparty_name",
           "direction": 49,
+          "has_store": false,
           "link": 140,
           "party_id": 48,
           "readings": [
@@ -24959,7 +24986,9 @@
               "band_name": "populations[1].transfer_crossings[2].readings[1].band_name",
               "value": 100.080002
             }
-          ]
+          ],
+          "store_x": 8,
+          "store_y": 197
         },
         {
           "amount": 41.41,
@@ -24969,6 +24998,7 @@
           "counterparty_faction": 132,
           "counterparty_name": "populations[1].transfer_crossings[3].counterparty_name",
           "direction": 122,
+          "has_store": false,
           "link": 25,
           "party_id": 85,
           "readings": [
@@ -24982,7 +25012,9 @@
               "band_name": "populations[1].transfer_crossings[3].readings[1].band_name",
               "value": 31.59
             }
-          ]
+          ],
+          "store_x": 191,
+          "store_y": 2
         }
       ],
       "transfer_local_received_turn": 101.760002,
@@ -29852,6 +29884,7 @@
           "good": "populations[2].store_rows[0].good",
           "group": "populations[2].store_rows[0].group",
           "hands": 71.279999,
+          "in_stores": 42.540001,
           "leaving": 107,
           "made": [
             {
@@ -29916,6 +29949,7 @@
           "good": "populations[2].store_rows[1].good",
           "group": "populations[2].store_rows[1].group",
           "hands": 26.309999,
+          "in_stores": 110.239998,
           "leaving": 200,
           "made": [
             {
@@ -29980,6 +30014,7 @@
           "good": "populations[2].store_rows[2].good",
           "group": "populations[2].store_rows[2].group",
           "hands": 80.519997,
+          "in_stores": 80.919998,
           "leaving": 137,
           "made": [
             {
@@ -30044,6 +30079,7 @@
           "good": "populations[2].store_rows[3].good",
           "group": "populations[2].store_rows[3].group",
           "hands": 34.189999,
+          "in_stores": 18.4,
           "leaving": 102,
           "made": [
             {
@@ -30113,6 +30149,7 @@
           "counterparty_faction": 124,
           "counterparty_name": "populations[2].transfer_crossings[0].counterparty_name",
           "direction": 138,
+          "has_store": true,
           "link": 193,
           "party_id": 85,
           "readings": [
@@ -30126,7 +30163,9 @@
               "band_name": "populations[2].transfer_crossings[0].readings[1].band_name",
               "value": 105.260002
             }
-          ]
+          ],
+          "store_x": 55,
+          "store_y": 66
         },
         {
           "amount": 55.369999,
@@ -30136,6 +30175,7 @@
           "counterparty_faction": 125,
           "counterparty_name": "populations[2].transfer_crossings[1].counterparty_name",
           "direction": 193,
+          "has_store": false,
           "link": 156,
           "party_id": 16,
           "readings": [
@@ -30149,7 +30189,9 @@
               "band_name": "populations[2].transfer_crossings[1].readings[1].band_name",
               "value": 72.690002
             }
-          ]
+          ],
+          "store_x": 32,
+          "store_y": 21
         },
         {
           "amount": 34.330002,
@@ -30159,6 +30201,7 @@
           "counterparty_faction": 142,
           "counterparty_name": "populations[2].transfer_crossings[2].counterparty_name",
           "direction": 72,
+          "has_store": false,
           "link": 163,
           "party_id": 127,
           "readings": [
@@ -30172,7 +30215,9 @@
               "band_name": "populations[2].transfer_crossings[2].readings[1].band_name",
               "value": 100.050003
             }
-          ]
+          ],
+          "store_x": 189,
+          "store_y": 200
         },
         {
           "amount": 79.139999,
@@ -30182,6 +30227,7 @@
           "counterparty_faction": 151,
           "counterparty_name": "populations[2].transfer_crossings[3].counterparty_name",
           "direction": 79,
+          "has_store": false,
           "link": 86,
           "party_id": 66,
           "readings": [
@@ -30195,7 +30241,9 @@
               "band_name": "populations[2].transfer_crossings[3].readings[1].band_name",
               "value": 16.73
             }
-          ]
+          ],
+          "store_x": 78,
+          "store_y": 67
         }
       ],
       "transfer_local_received_turn": 108.029999,
@@ -34935,6 +34983,7 @@
           "good": "populations[3].store_rows[0].good",
           "group": "populations[3].store_rows[0].group",
           "hands": 68.099998,
+          "in_stores": 62.669998,
           "leaving": 12,
           "made": [
             {
@@ -34999,6 +35048,7 @@
           "good": "populations[3].store_rows[1].good",
           "group": "populations[3].store_rows[1].group",
           "hands": 79.589996,
+          "in_stores": 84.860001,
           "leaving": 167,
           "made": [
             {
@@ -35063,6 +35113,7 @@
           "good": "populations[3].store_rows[2].good",
           "group": "populations[3].store_rows[2].group",
           "hands": 81.919998,
+          "in_stores": 44.810001,
           "leaving": 74,
           "made": [
             {
@@ -35127,6 +35178,7 @@
           "good": "populations[3].store_rows[3].good",
           "group": "populations[3].store_rows[3].group",
           "hands": 51.549999,
+          "in_stores": 24.200001,
           "leaving": 13,
           "made": [
             {
@@ -35196,6 +35248,7 @@
           "counterparty_faction": 145,
           "counterparty_name": "populations[3].transfer_crossings[0].counterparty_name",
           "direction": 173,
+          "has_store": true,
           "link": 80,
           "party_id": 68,
           "readings": [
@@ -35209,7 +35262,9 @@
               "band_name": "populations[3].transfer_crossings[0].readings[1].band_name",
               "value": 74.919998
             }
-          ]
+          ],
+          "store_x": 36,
+          "store_y": 25
         },
         {
           "amount": 105.160004,
@@ -35219,6 +35274,7 @@
           "counterparty_faction": 160,
           "counterparty_name": "populations[3].transfer_crossings[1].counterparty_name",
           "direction": 14,
+          "has_store": false,
           "link": 197,
           "party_id": 105,
           "readings": [
@@ -35232,7 +35288,9 @@
               "band_name": "populations[3].transfer_crossings[1].readings[1].band_name",
               "value": 86.980003
             }
-          ]
+          ],
+          "store_x": 123,
+          "store_y": 134
         },
         {
           "amount": 109.82,
@@ -35242,6 +35300,7 @@
           "counterparty_faction": 43,
           "counterparty_name": "populations[3].transfer_crossings[2].counterparty_name",
           "direction": 107,
+          "has_store": false,
           "link": 66,
           "party_id": 150,
           "readings": [
@@ -35255,7 +35314,9 @@
               "band_name": "populations[3].transfer_crossings[2].readings[1].band_name",
               "value": 80.269997
             }
-          ]
+          ],
+          "store_x": 194,
+          "store_y": 183
         },
         {
           "amount": 0.39,
@@ -35265,6 +35326,7 @@
           "counterparty_faction": 106,
           "counterparty_name": "populations[3].transfer_crossings[3].counterparty_name",
           "direction": 44,
+          "has_store": false,
           "link": 135,
           "party_id": 195,
           "readings": [
@@ -35278,7 +35340,9 @@
               "band_name": "populations[3].transfer_crossings[3].readings[1].band_name",
               "value": 5.48
             }
-          ]
+          ],
+          "store_x": 33,
+          "store_y": 44
         }
       ],
       "transfer_local_received_turn": 99.449997,
@@ -36592,10 +36656,13 @@
       "builders_staffed": 20,
       "current_rung": "tile_improvements[0].current_rung",
       "has_neglect_grace": true,
+      "has_owner_tribe": false,
       "has_store_owner": false,
-      "is_queued": false,
+      "is_queued": true,
       "neglect_grace_remaining": 28,
       "neglect_turns": 69,
+      "open_to_people": false,
+      "owner_tribe": 6,
       "store_capacity": 106.93,
       "store_in_reach": true,
       "store_owner_band": 31,
@@ -36659,12 +36726,15 @@
       "builders_staffed": 1,
       "current_rung": "tile_improvements[1].current_rung",
       "has_neglect_grace": false,
+      "has_owner_tribe": true,
       "has_store_owner": true,
-      "is_queued": true,
+      "is_queued": false,
       "neglect_grace_remaining": 199,
       "neglect_turns": 78,
+      "open_to_people": false,
+      "owner_tribe": 153,
       "store_capacity": 19.26,
-      "store_in_reach": false,
+      "store_in_reach": true,
       "store_owner_band": 154,
       "store_spoiled": 32.43,
       "stored_food": 21.709999,
@@ -36726,12 +36796,15 @@
       "builders_staffed": 2,
       "current_rung": "tile_improvements[2].current_rung",
       "has_neglect_grace": false,
-      "has_store_owner": true,
-      "is_queued": false,
+      "has_owner_tribe": true,
+      "has_store_owner": false,
+      "is_queued": true,
       "neglect_grace_remaining": 74,
       "neglect_turns": 103,
+      "open_to_people": true,
+      "owner_tribe": 200,
       "store_capacity": 30.91,
-      "store_in_reach": true,
+      "store_in_reach": false,
       "store_owner_band": 21,
       "store_spoiled": 18.16,
       "stored_food": 25.450001,
@@ -36743,7 +36816,7 @@
         }
       ],
       "stored_weight": 20.040001,
-      "stores_goods": true,
+      "stores_goods": false,
       "tile_x": 103,
       "tile_y": 114,
       "turns_until_lost": 8,
@@ -36758,7 +36831,7 @@
           "required": 91.32
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_needed": 16
     },
     {
@@ -36793,10 +36866,13 @@
       "builders_staffed": 143,
       "current_rung": "tile_improvements[3].current_rung",
       "has_neglect_grace": false,
-      "has_store_owner": true,
-      "is_queued": false,
+      "has_owner_tribe": true,
+      "has_store_owner": false,
+      "is_queued": true,
       "neglect_grace_remaining": 13,
       "neglect_turns": 200,
+      "open_to_people": false,
+      "owner_tribe": 27,
       "store_capacity": 27.129999,
       "store_in_reach": true,
       "store_owner_band": 128,
@@ -36810,7 +36886,7 @@
         }
       ],
       "stored_weight": 87.18,
-      "stores_goods": false,
+      "stores_goods": true,
       "tile_x": 198,
       "tile_y": 187,
       "turns_until_lost": 73,
@@ -36825,7 +36901,7 @@
           "required": 82.940002
         }
       ],
-      "upkeep_tools_short": true,
+      "upkeep_tools_short": false,
       "upkeep_workers_needed": 83
     }
   ],

@@ -3261,9 +3261,13 @@ fn staged_improvements(
     for declaration in &allocation.builds {
         match &declaration.source {
             BuildSource::Tile { tile, branch } if registry.get(*tile, *branch).is_none() => {
-                staged
-                    .get_or_insert_with(|| registry.clone())
-                    .place_owned(*tile, *branch, faction, band, &ladder);
+                staged.get_or_insert_with(|| registry.clone()).place_owned(
+                    *tile,
+                    *branch,
+                    faction,
+                    band.map(crate::tile_improvement::StoreOwner::Band),
+                    &ladder,
+                );
             }
             BuildSource::Band { band, branch }
                 if registry.bands().get(*band, *branch).is_none() =>

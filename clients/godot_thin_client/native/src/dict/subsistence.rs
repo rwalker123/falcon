@@ -1556,6 +1556,10 @@ pub(crate) fn tile_improvements_to_array(
         let _ = dict.insert("stored_goods", &stored_goods);
         let _ = dict.insert("stored_weight", f64::from(row.storedWeight()));
         let _ = dict.insert("turns_until_lost", i64::from(row.turnsUntilLost()));
+        // A tribe's store (`has_owner_tribe` first: `0` is a real id) and whether it is open to people (#1077).
+        let _ = dict.insert("has_owner_tribe", row.hasOwnerTribe());
+        let _ = dict.insert("owner_tribe", row.ownerTribe() as i64);
+        let _ = dict.insert("open_to_people", row.openToPeople());
         let _ = dict.insert("build_fraction", f64::from(row.buildFraction()));
         crate::dict::population::insert_build_crew(
             &mut dict,

@@ -1578,7 +1578,13 @@ pub fn commit_approval(
                     improvements.bands_mut().place(*band, *branch, &ladder);
                 }
                 LaborTarget::Tile { tile, branch } => {
-                    improvements.place_owned(*tile, *branch, faction, Some(band), &ladder);
+                    improvements.place_owned(
+                        *tile,
+                        *branch,
+                        faction,
+                        Some(crate::tile_improvement::StoreOwner::Band(band)),
+                        &ladder,
+                    );
                 }
                 // A patch the band holds no row on: the row is staged below as a player's row.
                 LaborTarget::Forage { .. } if candidate.new_ground => {}

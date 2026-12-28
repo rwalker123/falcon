@@ -662,7 +662,13 @@ fn write_completion(
             let (base, width) = tile_rung_span(laid_id, ladder);
             world
                 .resource_mut::<TileImprovementRegistry>()
-                .place_owned(tile, laid_id.branch, faction, owner, ladder)
+                .place_owned(
+                    tile,
+                    laid_id.branch,
+                    faction,
+                    owner.map(crate::tile_improvement::StoreOwner::Band),
+                    ladder,
+                )
                 .set_position(base + width, ladder);
         }
         HeldKind::Deposit => {

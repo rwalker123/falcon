@@ -1,0 +1,623 @@
+//! **OPEN STORES GIVE TO A SHORT BAND BEFORE ANY NEIGHBOUR IS ASKED (#1077 stage 2).**
+//!
+//! A store nobody with rights is near, an ownerless one and a tribe's give to a band short of food
+//! before a neighbour does, and the player's `supply_move` may name such a store as the source. Each
+//! claim runs real turns on a pair of bands (a giver with a full larder, a taker with none) and
+//! carries a control run without the store, so the figures are read against what the giver sent.
+
+use bevy::math::UVec2;
+use bevy::prelude::{App, Entity, With};
+use core_sim::logistics_commands::{apply_supply_fill, apply_supply_move_from_store};
+use core_sim::tile_improvement::StoreOwner;
+use core_sim::{
+    build_test_app, recapture_snapshot_in_place, run_turn, scalar_from_f32, split_band_from_parent,
+    tile_rung_span, BandId, BranchId, FactionId, LadderConfigHandle, PopulationCohort,
+    ResidentBand, RungId, Scalar, SettleConfig, SimulationConfig, SnapshotHistory, Tile,
+    TileImprovementRegistry, TransferCause, TransferDirection, FOOD,
+};
+
+const FOOD_STORES: &str = "food_stores";
+const SEED: u64 = 119_304_647;
+const PARENT_WORKERS: f32 = 20.0;
+const SPLIT_WORKERS: u32 = 5;
+const GIVER_LARDER: f32 = 400.0;
+const PIT_FOOD: f32 = 12.0;
+const BIG_PIT_FOOD: f32 = 5_000.0;
+const SHELF_CLASS: &str = "dry";
+const PIT_LOT_AGE: u32 = 7;
+const EPSILON: f32 = 1.0e-3;
+const OTHER_FACTION: FactionId = FactionId(7);
+
+fn food_stores() -> BranchId {
+    BranchId::new("food_stores")
+}
+
+struct Pair {
+    app: App,
+    giver: Entity,
+    taker: Entity,
+    giver_id: BandId,
+    taker_id: BandId,
+    faction: FactionId,
+}
+
+fn set_larder(app: &mut App, band: Entity, food: f32) {
+    app.world
+        .get_mut::<PopulationCohort>(band)
+        .expect("band")
+        .stores
+        .reset_food(SHELF_CLASS, scalar_from_f32(food));
+}
+
+fn a_pair() -> Pair {
+    let mut app = build_test_app();
+    app.world.resource_mut::<SimulationConfig>().map_seed = SEED;
+    app.update();
+    let mut query = app.world.query_filtered::<Entity, With<ResidentBand>>();
+    let parent = query.iter(&app.world).next().expect("a resident band");
+    {
+        let mut cohort = app.world.get_mut::<PopulationCohort>(parent).expect("band");
+        cohort.working = Scalar::from_f32(PARENT_WORKERS);
+        cohort.sync_size();
+    }
+    let split = split_band_from_parent(
+        &mut app.world,
+        parent,
+        SPLIT_WORKERS,
+        &SettleConfig {
+            min_founding_workers: 1,
+            parent_min_workers: 0,
+        },
+    )
+    .expect("a stocked parent can split");
+    let mut ids = app.world.query::<(Entity, &BandId)>();
+    let taker = ids
+        .iter(&app.world)
+        .find(|(_, id)| **id == split.band)
+        .map(|(e, _)| e)
+        .expect("the split's band");
+    run_turn(&mut app);
+    set_larder(&mut app, parent, GIVER_LARDER);
+    set_larder(&mut app, taker, 0.0);
+    let faction = app
+        .world
+        .get::<PopulationCohort>(parent)
+        .expect("band")
+        .faction;
+    let giver_id = *app.world.get::<BandId>(parent).expect("id");
+    Pair {
+        app,
+        giver: parent,
+        taker,
+        giver_id,
+        taker_id: split.band,
+        faction,
+    }
+}
+
+fn tile_of(app: &App, band: Entity) -> UVec2 {
+    let cohort = app.world.get::<PopulationCohort>(band).expect("band");
+    app.world
+        .get::<Tile>(cohort.current_tile)
+        .expect("tile")
+        .position
+}
+
+/// Dig a finished pit on `tile` and put `food` in it as old dry lots.
+fn dig_pit(app: &mut App, tile: UVec2, faction: FactionId, owner: Option<StoreOwner>, food: f32) {
+    let ladder = app.world.resource::<LadderConfigHandle>().get();
+    let (base, width) = tile_rung_span(RungId::new(food_stores(), "storage_pit"), &ladder);
+    let mut registry = app.world.resource_mut::<TileImprovementRegistry>();
+    let pit = registry.place_owned(tile, food_stores(), faction, owner, &ladder);
+    pit.set_position(base + width, &ladder);
+    pit.contents
+        .add_aged(SHELF_CLASS, scalar_from_f32(food), PIT_LOT_AGE);
+}
+
+fn pit_food(app: &App, tile: UVec2) -> f32 {
+    app.world
+        .resource::<TileImprovementRegistry>()
+        .get(tile, food_stores())
+        .expect("a pit is here")
+        .contents
+        .total()
+        .to_f32()
+}
+
+fn crossed(app: &App, band: Entity, cause: TransferCause, direction: TransferDirection) -> f32 {
+    app.world
+        .get::<PopulationCohort>(band)
+        .expect("band")
+        .last_turn_transfer_crossings
+        .iter()
+        .filter(|c| c.cause == cause && c.direction == direction && c.commodity == FOOD)
+        .map(|c| c.amount)
+        .sum()
+}
+
+/// What the store's lots held, `(age, amount)`, oldest first.
+fn pit_lots(app: &App, tile: UVec2) -> Vec<(u32, f32)> {
+    app.world
+        .resource::<TileImprovementRegistry>()
+        .get(tile, food_stores())
+        .expect("a pit is here")
+        .contents
+        .lots()
+        .into_iter()
+        .map(|(_, lot)| (lot.age, lot.amount.to_f32()))
+        .collect()
+}
+
+/// The taker's published food row on a freshly recaptured, round-tripped snapshot.
+fn taker_row(app: &mut App, band: BandId) -> sim_schema::StoreRowState {
+    recapture_snapshot_in_place(&mut app.world);
+    let snapshot = app
+        .world
+        .resource::<SnapshotHistory>()
+        .latest_entry()
+        .expect("a snapshot")
+        .snapshot;
+    let bytes = sim_schema::encode_snapshot_flatbuffer(snapshot.as_ref());
+    let frame = sim_schema::decode_snapshot_flatbuffer(bytes.as_ref()).expect("a valid frame");
+    frame
+        .populations
+        .iter()
+        .find(|cohort| cohort.band_id == band.0)
+        .and_then(|cohort| cohort.store_rows.iter().find(|row| row.good == FOOD))
+        .cloned()
+        .expect("the band publishes a food row")
+}
+
+fn transfer_received_turn(app: &App, band: Entity) -> f32 {
+    app.world
+        .get::<PopulationCohort>(band)
+        .expect("band")
+        .last_turn_food_transfers
+        .received()
+}
+
+/// **AN OWNERLESS PIT GIVES A SHORT BAND ITS SHORTFALL AT THE TURN'S PASS**, with no command and no
+/// neighbour asked: the giver's larder is untouched, the pit loses exactly what the taker's ledger
+/// says crossed, and the lots that moved kept their age.
+#[test]
+fn an_ownerless_pit_feeds_a_short_band_and_the_neighbour_is_not_asked() {
+    let mut control = a_pair();
+    run_turn(&mut control.app);
+    let control_received = transfer_received_turn(&control.app, control.taker);
+    assert_eq!(
+        control_received, 0.0,
+        "control: with no store nothing reaches him"
+    );
+
+    let mut p = a_pair();
+    let at = tile_of(&p.app, p.taker);
+    dig_pit(&mut p.app, at, p.faction, None, PIT_FOOD);
+    let giver_before = p
+        .app
+        .world
+        .get::<PopulationCohort>(p.giver)
+        .unwrap()
+        .stores
+        .get(FOOD)
+        .to_f32();
+    run_turn(&mut p.app);
+    let fetched = crossed(
+        &p.app,
+        p.taker,
+        TransferCause::FromStore,
+        TransferDirection::In,
+    );
+    assert!(fetched > 0.0, "liveness: the pit gave");
+    assert!(
+        (pit_food(&p.app, at) - (PIT_FOOD - fetched)).abs() < EPSILON,
+        "the pit lost exactly what crossed: {} of {PIT_FOOD}, crossed {fetched}",
+        pit_food(&p.app, at)
+    );
+    assert!(
+        (transfer_received_turn(&p.app, p.taker) - fetched).abs() < EPSILON,
+        "the taker's food ledger carries it as received"
+    );
+    assert_eq!(
+        crossed(
+            &p.app,
+            p.giver,
+            TransferCause::Delivered,
+            TransferDirection::Out
+        ),
+        0.0,
+        "no neighbour was asked"
+    );
+    let giver_after = p
+        .app
+        .world
+        .get::<PopulationCohort>(p.giver)
+        .unwrap()
+        .stores
+        .get(FOOD)
+        .to_f32();
+    assert!(
+        giver_after <= giver_before,
+        "the giver only ate: {giver_before} -> {giver_after}"
+    );
+    assert!(
+        pit_lots(&p.app, at)
+            .iter()
+            .all(|(age, _)| *age >= PIT_LOT_AGE),
+        "what stayed in the pit is still the old lot: {:?}",
+        pit_lots(&p.app, at)
+    );
+    let aged: Vec<u32> = p
+        .app
+        .world
+        .get::<PopulationCohort>(p.taker)
+        .unwrap()
+        .stores
+        .food()
+        .lots()
+        .into_iter()
+        .map(|(_, lot)| lot.age)
+        .collect();
+    assert!(
+        aged.iter().all(|age| *age >= PIT_LOT_AGE),
+        "what the taker holds kept the pit's age, not a fresh lot's: {aged:?}"
+    );
+}
+
+/// **THE OWNER NEAR MAKES IT CLOSED**: a pit its own band has a camp within reach of is not open to
+/// anyone else; the same pit with its owner gone is.
+#[test]
+fn a_pit_whose_owner_is_near_is_closed_and_one_whose_owner_is_gone_is_open() {
+    let mut near = a_pair();
+    let at = tile_of(&near.app, near.taker);
+    dig_pit(
+        &mut near.app,
+        at,
+        near.faction,
+        Some(StoreOwner::Band(near.giver_id)),
+        PIT_FOOD,
+    );
+    run_turn(&mut near.app);
+    assert_eq!(pit_food(&near.app, at), PIT_FOOD, "owner near: untouched");
+    assert_eq!(
+        crossed(
+            &near.app,
+            near.taker,
+            TransferCause::FromStore,
+            TransferDirection::In
+        ),
+        0.0
+    );
+
+    let mut gone = a_pair();
+    let at = tile_of(&gone.app, gone.taker);
+    let nobody = BandId(u64::MAX);
+    dig_pit(
+        &mut gone.app,
+        at,
+        gone.faction,
+        Some(StoreOwner::Band(nobody)),
+        PIT_FOOD,
+    );
+    run_turn(&mut gone.app);
+    assert!(
+        crossed(
+            &gone.app,
+            gone.taker,
+            TransferCause::FromStore,
+            TransferDirection::In
+        ) > 0.0,
+        "owner gone: open"
+    );
+}
+
+/// **ANOTHER PEOPLE CANNOT DRAW.**
+#[test]
+fn another_peoples_open_pit_gives_nothing() {
+    let mut p = a_pair();
+    let at = tile_of(&p.app, p.taker);
+    dig_pit(&mut p.app, at, OTHER_FACTION, None, PIT_FOOD);
+    run_turn(&mut p.app);
+    assert_eq!(pit_food(&p.app, at), PIT_FOOD);
+    assert_eq!(
+        crossed(
+            &p.app,
+            p.taker,
+            TransferCause::FromStore,
+            TransferDirection::In
+        ),
+        0.0
+    );
+}
+
+/// **A TRIBE'S STORE SERVES ITS MEMBERS ALONE**, and a dissolved tribe's opens to every band of the people.
+#[test]
+fn a_tribe_store_serves_only_its_members_and_a_dissolved_tribe_opens_it_to_all() {
+    let seat = |p: &mut Pair, members: Vec<BandId>| -> core_sim::TribeId {
+        let anchor = tile_of(&p.app, p.giver);
+        let giver = p.giver;
+        let leadership = p.app.world.get_mut::<core_sim::BandLeadership>(giver);
+        if let Some(mut leadership) = leadership {
+            leadership.leader = Some(core_sim::BandLeader {
+                name: "Chief".to_string(),
+                kind: core_sim::LeaderKind::Chief,
+                since_turn: 1,
+            });
+        }
+        let members: std::collections::BTreeSet<BandId> = members.into_iter().collect();
+        core_sim::found_scenario_tribe(&mut p.app.world, p.faction, &members, anchor)
+            .expect("a tribe is founded")
+    };
+    // A tribe the taker is not in.
+    let mut outsider = a_pair();
+    let at = tile_of(&outsider.app, outsider.taker);
+    let ids = vec![outsider.giver_id];
+    let id = seat(&mut outsider, ids);
+    dig_pit(
+        &mut outsider.app,
+        at,
+        outsider.faction,
+        Some(StoreOwner::Tribe(id)),
+        PIT_FOOD,
+    );
+    run_turn(&mut outsider.app);
+    assert_eq!(
+        pit_food(&outsider.app, at),
+        PIT_FOOD,
+        "not a member: nothing"
+    );
+
+    // A tribe the taker is in.
+    let mut member = a_pair();
+    let at = tile_of(&member.app, member.taker);
+    let ids = vec![member.giver_id, member.taker_id];
+    let id = seat(&mut member, ids);
+    dig_pit(
+        &mut member.app,
+        at,
+        member.faction,
+        Some(StoreOwner::Tribe(id)),
+        PIT_FOOD,
+    );
+    run_turn(&mut member.app);
+    assert!(
+        crossed(
+            &member.app,
+            member.taker,
+            TransferCause::FromStore,
+            TransferDirection::In
+        ) > 0.0,
+        "a member draws on it"
+    );
+
+    // The tribe dissolved: the store is every band of the people's.
+    let mut dissolved = a_pair();
+    let at = tile_of(&dissolved.app, dissolved.taker);
+    dig_pit(
+        &mut dissolved.app,
+        at,
+        dissolved.faction,
+        Some(StoreOwner::Tribe(core_sim::TribeId(u64::MAX))),
+        PIT_FOOD,
+    );
+    run_turn(&mut dissolved.app);
+    assert!(
+        crossed(
+            &dissolved.app,
+            dissolved.taker,
+            TransferCause::FromStore,
+            TransferDirection::In
+        ) > 0.0,
+        "no such tribe stands: open to all"
+    );
+}
+
+/// **THE PLAYER NAMES A STORE AS A SOURCE**: the move shows as `coming` at once, the pass books it
+/// and tops the shortage up from the same store, and every refusal names its reason.
+#[test]
+fn a_supply_move_from_a_store_is_shown_coming_and_arrives_and_refuses_in_words() {
+    let mut p = a_pair();
+    let at = tile_of(&p.app, p.taker);
+    dig_pit(&mut p.app, at, p.faction, None, PIT_FOOD);
+    let asked = 5;
+    let queued = apply_supply_move_from_store(
+        &mut p.app.world,
+        p.faction,
+        p.taker_id,
+        (at.x, at.y, FOOD_STORES),
+        FOOD,
+        asked,
+    )
+    .expect("an open store may be named");
+    assert_eq!(queued, asked);
+    assert_eq!(
+        taker_row(&mut p.app, p.taker_id).coming,
+        asked,
+        "shown coming at once"
+    );
+    run_turn(&mut p.app);
+    assert_eq!(taker_row(&mut p.app, p.taker_id).coming, 0);
+    let fetched = crossed(
+        &p.app,
+        p.taker,
+        TransferCause::FromStore,
+        TransferDirection::In,
+    );
+    assert!(
+        fetched >= asked as f32,
+        "the queued move arrived whole ({fetched})"
+    );
+    assert!((pit_food(&p.app, at) - (PIT_FOOD - fetched)).abs() < EPSILON);
+
+    // Refusals.
+    let nowhere = apply_supply_move_from_store(
+        &mut p.app.world,
+        p.faction,
+        p.taker_id,
+        (at.x + 1, at.y, FOOD_STORES),
+        FOOD,
+        1,
+    );
+    assert_eq!(
+        nowhere,
+        Err(format!(
+            "There is no food_stores store at ({}, {}).",
+            at.x + 1,
+            at.y
+        ))
+    );
+    let wrong_good = apply_supply_move_from_store(
+        &mut p.app.world,
+        p.faction,
+        p.taker_id,
+        (at.x, at.y, FOOD_STORES),
+        "stone",
+        1,
+    );
+    assert!(
+        wrong_good.is_err(),
+        "the pit holds no stone: {wrong_good:?}"
+    );
+    let not_yours = apply_supply_move_from_store(
+        &mut p.app.world,
+        OTHER_FACTION,
+        p.taker_id,
+        (at.x, at.y, FOOD_STORES),
+        FOOD,
+        1,
+    );
+    assert!(not_yours.is_err(), "another people's order: {not_yours:?}");
+
+    // A store its owner is near is not open to the player.
+    let mut closed = a_pair();
+    let at = tile_of(&closed.app, closed.taker);
+    dig_pit(
+        &mut closed.app,
+        at,
+        closed.faction,
+        Some(StoreOwner::Band(closed.giver_id)),
+        PIT_FOOD,
+    );
+    let refused = apply_supply_move_from_store(
+        &mut closed.app.world,
+        closed.faction,
+        closed.taker_id,
+        (at.x, at.y, FOOD_STORES),
+        FOOD,
+        1,
+    );
+    assert_eq!(
+        refused,
+        Err(format!(
+            "The store at ({}, {}) is not open to you: someone with a claim to it is near, or it holds nothing.",
+            at.x, at.y
+        ))
+    );
+}
+
+/// **`supply_fill` USES OPEN STORES FIRST, THEN A NEIGHBOUR.** A pit smaller than the shortage is
+/// drained and the giver sends only the rest; a pit covering it leaves the giver's larder alone.
+#[test]
+fn supply_fill_draws_the_open_store_before_the_neighbour() {
+    let small = 3.0;
+    let mut p = a_pair();
+    let at = tile_of(&p.app, p.taker);
+    dig_pit(&mut p.app, at, p.faction, None, small);
+    let queued = apply_supply_fill(&mut p.app.world, p.faction, p.taker_id, None).expect("fills");
+    assert!(
+        queued > small as u32,
+        "liveness: the shortage is more than the pit holds ({queued})"
+    );
+    run_turn(&mut p.app);
+    assert_eq!(
+        pit_food(&p.app, at),
+        0.0,
+        "the pit was drawn first, and dry"
+    );
+    let from_pit = crossed(
+        &p.app,
+        p.taker,
+        TransferCause::FromStore,
+        TransferDirection::In,
+    );
+    let from_giver = crossed(
+        &p.app,
+        p.taker,
+        TransferCause::Delivered,
+        TransferDirection::In,
+    );
+    assert!(
+        (from_pit - small).abs() < EPSILON,
+        "all the pit held: {from_pit}"
+    );
+    assert!(from_giver > 0.0, "the neighbour made up the rest");
+    assert!(
+        (from_pit + from_giver - queued as f32).abs() < 1.0,
+        "together they are the shortage: {from_pit} + {from_giver} vs {queued}"
+    );
+
+    let mut big = a_pair();
+    let at = tile_of(&big.app, big.taker);
+    dig_pit(&mut big.app, at, big.faction, None, BIG_PIT_FOOD);
+    apply_supply_fill(&mut big.app.world, big.faction, big.taker_id, None).expect("fills");
+    run_turn(&mut big.app);
+    assert_eq!(
+        crossed(
+            &big.app,
+            big.giver,
+            TransferCause::Delivered,
+            TransferDirection::Out
+        ),
+        0.0,
+        "a covering pit spares the neighbour"
+    );
+}
+
+/// **A WORLD WITHOUT A STORE SEES NO FETCH**, and a store-sourced crossing is published with its tile.
+#[test]
+fn a_fetch_is_published_with_its_store_tile_and_the_row_shows_what_is_in_stores() {
+    let mut p = a_pair();
+    let at = tile_of(&p.app, p.taker);
+    assert_eq!(
+        taker_row(&mut p.app, p.taker_id).in_stores,
+        0.0,
+        "no store: nothing in stores"
+    );
+    dig_pit(&mut p.app, at, p.faction, None, PIT_FOOD);
+    assert!(
+        (taker_row(&mut p.app, p.taker_id).in_stores - PIT_FOOD).abs() < EPSILON,
+        "the row names what open stores in reach hold"
+    );
+    run_turn(&mut p.app);
+    recapture_snapshot_in_place(&mut p.app.world);
+    let snapshot = p
+        .app
+        .world
+        .resource::<SnapshotHistory>()
+        .latest_entry()
+        .expect("a snapshot")
+        .snapshot;
+    let bytes = sim_schema::encode_snapshot_flatbuffer(snapshot.as_ref());
+    let frame = sim_schema::decode_snapshot_flatbuffer(bytes.as_ref()).expect("a valid frame");
+    let cohort = frame
+        .populations
+        .iter()
+        .find(|cohort| cohort.band_id == p.taker_id.0)
+        .expect("the taker");
+    let crossing = cohort
+        .transfer_crossings
+        .iter()
+        .find(|c| c.cause == TransferCause::FromStore.wire_code())
+        .expect("the fetch is a crossing");
+    assert!(crossing.has_store);
+    assert_eq!((crossing.store_x, crossing.store_y), (at.x, at.y));
+    let improvement = frame
+        .tile_improvements
+        .iter()
+        .find(|row| (row.tile_x, row.tile_y) == (at.x, at.y))
+        .expect("the pit row");
+    assert!(
+        improvement.open_to_people,
+        "an ownerless pit holding food is open"
+    );
+    assert!(!improvement.has_owner_tribe);
+}

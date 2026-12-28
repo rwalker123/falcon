@@ -172,7 +172,7 @@ fn owns_a_store(world: &World, band: BandId, faction: FactionId) -> bool {
         .resource::<crate::tile_improvement::TileImprovementRegistry>()
         .iter()
         .any(|improvement| {
-            improvement.owner == Some(band)
+            improvement.owner_band() == Some(band)
                 && improvement.faction == faction
                 && keeping
                     .keeping
