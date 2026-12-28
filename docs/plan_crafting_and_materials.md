@@ -188,8 +188,9 @@ batch.
 Three things follow:
 
 - **"You don't own a Loom yet" is count 0.** No invariant to invert, no absent-means-full trap.
-- **Idle stock does not rot.** Wear tracks the ten that went out, so stockpiling ahead of a hard
-  season is a real strategy rather than a slow loss.
+- **Work wears the ten that went out, never the spares.** Spares wear only from lying in the open,
+  and not at all in a storehouse (`docs/plan_logistics.md` §5.1), so stockpiling ahead of a hard
+  season is a real strategy for a people that can store.
 - **A party can be PARTLY equipped** — 16 hunters and 10 spears. Capping the party was considered and
   **rejected**: the other six still go, and they hunt bare-handed. That is a take/combat problem
   rather than a crafting one and is tracked as **#520**.
