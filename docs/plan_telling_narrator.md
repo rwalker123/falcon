@@ -65,5 +65,6 @@ A release package carries the int8 model, the voices of the table above and the 
 `cargo run -p narrator_lexicon_gen` regenerates it, on a machine with espeak-ng 1.52.0. It is needed
 after any change to what the Telling can say: a beat's text, a species, site or leader name, a
 terrain adjective. `scripts/run_stack.sh` runs it when one is missing, so editing a line and starting
-the game is enough; the regenerated file is committed with the edit. A test that needs no espeak-ng fails when a phrase has no pronunciation. The
-mechanism and its rules are `.claude/rules/client/narrator.md`.
+the game is enough; the regenerated file is committed with the edit. That automatic run adds and
+drops phrases and never changes an existing one. A test that needs no espeak-ng fails when a phrase
+has no pronunciation. The mechanism and its rules are `.claude/rules/client/narrator.md`.

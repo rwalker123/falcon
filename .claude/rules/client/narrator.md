@@ -45,8 +45,16 @@ tool only: nothing in the game loads, links or bundles it.**
   regenerated**, and the result committed with it. `scripts/run_stack.sh` does it on every run that
   starts a server, before it builds the client (`cargo run -p narrator_lexicon_gen -- --if-needed`);
   without the flag the tool rewrites the file unconditionally. `--if-needed` writes only when a
-  phrase is missing or left over, so an ordinary launch rebuilds nothing and another espeak version
-  does not rewrite the table. A failure there is a warning, never a stopped launch.
+  phrase is missing or left over, so an ordinary launch rebuilds nothing. A failure there is a
+  warning, never a stopped launch.
+- **`--if-needed` never changes an existing row**: it adds the missing phrases and drops the leftover
+  ones. Under another espeak version it warns, adds the new phrases from that version and keeps the
+  version in the file's header, which describes the bulk of the table. Only a run with no flag moves
+  the whole table to a new version. A file that does not parse, or names no version, is
+  regenerated whole.
+- **Leader names run to the eighth pass over the name pool** (`SPOKEN_LEADER_NAME_PASSES`). The index
+  behind a leader's numeral is the world-wide `BandId`, which every people's bands and parties draw
+  from, so the bound is on ids (512), not on leaders. A name past it is shown and not spoken.
 - **Headcounts run 1..=500** (`MAX_SPOKEN_BAND_COUNT`), each in its own rows: British pronunciation
   joins some numbers to their neighbours, so a number cannot be spliced into a phrase.
 

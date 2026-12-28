@@ -175,6 +175,7 @@ fn render_every(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::band_names::suffixed_name;
     use crate::telling::nouns::{MAX_SPOKEN_BAND_COUNT, SPOKEN_LEADER_NAME_PASSES};
 
     #[test]
@@ -186,7 +187,9 @@ mod tests {
             let opening = format!("We are {count}.");
             assert!(texts.iter().any(|text| text.starts_with(&opening)));
         }
-        let suffix = format!(" {} began to keep", "I".repeat(SPOKEN_LEADER_NAME_PASSES));
+        // The suffix alone, spelled as the game spells it (the cycles count from zero).
+        let last_pass = suffixed_name("", SPOKEN_LEADER_NAME_PASSES - 1);
+        let suffix = format!("{last_pass} began to keep");
         assert!(texts.iter().any(|text| text.contains(&suffix)));
         assert!(texts.contains(&command_failure_summary(TELLING_FEED_NAME)));
     }

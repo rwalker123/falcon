@@ -153,8 +153,13 @@ pub fn registered_resolvers() -> &'static [&'static str] {
 /// and a new game's band is far smaller than this.
 pub const MAX_SPOKEN_BAND_COUNT: u32 = 500;
 
-/// How many passes over the leader-name pool are listed: the bare names, then `II` and `III`.
-pub const SPOKEN_LEADER_NAME_PASSES: usize = 3;
+/// How many passes over the leader-name pool are listed: the bare names, then `II` to `VIII`.
+///
+/// A leader's name is picked by the band's `BandId`, which is numbered across the whole world
+/// (every faction's bands and every party). So this bounds world-wide band ids, not a count of
+/// leaders: ids below this many times the pool size (512 with 64 names) are listed. A name past
+/// that is shown but not spoken.
+pub const SPOKEN_LEADER_NAME_PASSES: usize = 8;
 
 /// The content the static resolvers draw their words from.
 pub struct NounUniverse<'a> {

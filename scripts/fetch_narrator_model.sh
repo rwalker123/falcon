@@ -28,7 +28,7 @@ case "${1:-}" in
   "") ;;
   --fp32) MODEL="kokoro-v1.0.onnx" ;;
   -h|--help)
-    sed -n '3,13p' "${BASH_SOURCE[0]}"
+    sed -n '3,/^set /{/^#/p;}' "${BASH_SOURCE[0]}"
     exit 0
     ;;
   *)
