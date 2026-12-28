@@ -25,9 +25,9 @@ use super::sources::{
     DealtSite, KeptSite, Source, SourceKey,
 };
 use super::{
-    Food, INTENT_ASSIGN, INTENT_DRAWDOWN, INTENT_FEED_MOVE, INTENT_HOLD, INTENT_HUNT,
-    INTENT_PROPOSAL, INTENT_ROOM, INTENT_SETTLE, INTENT_SPLIT, INTENT_STORAGE, INTENT_UPGRADE,
-    NO_MAX, ROLE_FORAGE, ROLE_HUNT,
+    Food, INTENT_ASSIGN, INTENT_DRAWDOWN, INTENT_DROP_STORE, INTENT_FEED_MOVE, INTENT_HOLD,
+    INTENT_HUNT, INTENT_PROPOSAL, INTENT_ROOM, INTENT_SETTLE, INTENT_SPLIT, INTENT_STORAGE,
+    INTENT_UPGRADE, NO_MAX, ROLE_FORAGE, ROLE_HUNT,
 };
 use crate::board::{Demand, Resource, BARE_KIT_ID};
 use crate::geometry::Tile;
@@ -1091,7 +1091,7 @@ impl Food {
         memory: &SeatMemory,
         band: &PopulationCohortState,
     ) -> (Option<Proposal>, Reassignment, SearchEnd, bool) {
-        let fires = band.food_income < band.food_need
+        let fires = super::income_below_need(band)
             || band.idle_workers > 0
             || !Self::surplus_rows(memory, band).is_empty();
         let blocked =
@@ -7376,8 +7376,12 @@ impl Food {
     /// sends - `assign_labor ... band <branch>` for a band improvement, `... tile <branch> <x> <y>` on
     /// the band's own tile for a store. A band with a chief is offered the build as a proposal instead
     /// ([`Self::answer_proposal`]). **A band short of food builds none.**
-    pub fn build_storage(&self, band: &PopulationCohortState) -> Option<Proposal> {
-        if band.leader_kind != 0 || band.is_traveling || self.short_of_food(band) {
+    pub fn build_storage(
+        &self,
+        memory: &SeatMemory,
+        band: &PopulationCohortState,
+    ) -> Option<Proposal> {
+        if band.leader_kind != 0 || !self.storage_may_be_ordered(memory, band) {
             return None;
         }
         // Food storage first; a storehouse only when no food build qualifies.
@@ -7390,6 +7394,7 @@ impl Food {
                     && !save.declared
                     && save.food_saved >= band.storage_build_min_saved
                     && save.material_on_hand >= save.material_needed
+                    && self.storage_pays_back(band, save, save.food_saved)
             })
             .max_by(|a, b| a.food_saved.total_cmp(&b.food_saved));
         let save = food_save.or_else(|| {
@@ -7399,6 +7404,7 @@ impl Food {
                     && !save.declared
                     && save.goods_saved >= band.storehouse_build_min_saved
                     && save.material_on_hand >= save.material_needed
+                    && self.storage_pays_back(band, save, NO_FOOD_SAVED)
             })
         })?;
         // The rung's wire key is `<branch>:<rung>`.
@@ -7440,12 +7446,106 @@ impl Food {
         })
     }
 
+    /// **MAY THIS BAND ORDER A STORE AT ALL?** Only a band that is fed, whose food income is not
+    /// below its need by the reading its own income search fires on ([`super::income_below_need`]),
+    /// that is not travelling and has no camp move planned or under way: a store built for a camp the
+    /// band is about to leave, or by a band that cannot feed itself, takes hands food needs.
+    fn storage_may_be_ordered(&self, memory: &SeatMemory, band: &PopulationCohortState) -> bool {
+        !band.is_traveling
+            && !self.short_of_food(band)
+            && !super::income_below_need(band)
+            && memory.move_target(band.band_id).is_none()
+    }
+
+    /// **DOES THE STORE PAY BACK?** Over `storage_payback_turns`, what it saves must be worth more
+    /// than its build work plus its keeping work. Work is priced in food at the band's own food per
+    /// working hand (`food_income / working_age`); goods weight is priced in work at
+    /// `goods_weight_work`. `food_saved` is the food a turn the store keeps; the row's `goodsSaved`
+    /// is carry weight a turn. A band with no income or no hands prices nothing as worth it.
+    fn storage_pays_back(
+        &self,
+        band: &PopulationCohortState,
+        save: &sim_runtime::StorageSaveState,
+        food_saved: f32,
+    ) -> bool {
+        let hands = band.working_age.max(1) as f32;
+        let food_per_hand = band.food_income / hands;
+        if food_per_hand <= 0.0 {
+            return false;
+        }
+        let horizon = self.floors.storage_payback_turns as f32;
+        let goods_work = save.goods_saved.max(0.0) * self.floors.goods_weight_work;
+        let saved = (food_saved.max(0.0) + goods_work * food_per_hand) * horizon;
+        let cost = (save.build_work + save.upkeep_work * horizon) * food_per_hand;
+        saved > cost
+    }
+
+    /// **STOP KEEPING A STORE THAT HAS BECOME A LOSS** (`food:drop_store:<band>`). A band short of
+    /// food, or whose camp has moved out of reach of its own store, stops the keeping row on it - the
+    /// command the player's own Stop sends - so the hands go to food. It is never re-ordered by this
+    /// rule: a store is taken up again only through [`Self::build_storage`], whose order test the
+    /// band must pass afresh.
+    pub fn drop_lossy_store(
+        &self,
+        band: &PopulationCohortState,
+        snapshot: &sim_runtime::WorldSnapshot,
+    ) -> Option<Proposal> {
+        let short = self.short_of_food(band);
+        let (row, store) = band.labor_assignments.iter().find_map(|row| {
+            if row.kind != ROLE_TILE {
+                return None;
+            }
+            let store = snapshot.tile_improvements.iter().find(|t| {
+                t.tile_x == row.target_x
+                    && t.tile_y == row.target_y
+                    && t.branch == row.branch
+                    && t.store_capacity > 0.0
+                    && t.has_store_owner
+                    && t.store_owner_band == band.band_id
+            })?;
+            (short || !store.store_in_reach).then_some((row, store))
+        })?;
+        let commands = vec![CommandPayload::StopLabor {
+            faction_id: self.faction,
+            band_id: band.band_id,
+            target_x: Some(row.target_x),
+            target_y: Some(row.target_y),
+            herd_id: None,
+            material: None,
+            branch: Some(row.branch.clone()),
+            roadwork: false,
+        }];
+        Some(Proposal {
+            cost: Cost::claimed(0, band.band_id, &commands),
+            commands,
+            intent: intent_key(SPECIALIST_FOOD, INTENT_DROP_STORE, band.band_id),
+            score: STORAGE_BUILD_SCORE,
+            reason: format!(
+                "drop store: {} at {},{} ({})",
+                store.branch,
+                row.target_x,
+                row.target_y,
+                if short {
+                    "short of food"
+                } else {
+                    "camp out of reach"
+                }
+            ),
+            memo: None,
+            standing: false,
+        })
+    }
+
     /// **ANSWER THE CHIEF'S BUILD PROPOSAL AS A PLAYER WOULD** (`food:proposal:<band>`): the band's
     /// `chiefProposals` row is read off the wire. A band short of food puts every build off ("Not now").
     /// A storage proposal is approved when the food it saves reaches the echoed lever (the judgement
     /// [`Self::build_storage`] makes); any other build is approved when it adds food, and put off when it
     /// does not.
-    pub fn answer_proposal(&self, band: &PopulationCohortState) -> Option<Proposal> {
+    pub fn answer_proposal(
+        &self,
+        memory: &SeatMemory,
+        band: &PopulationCohortState,
+    ) -> Option<Proposal> {
         let proposal = band.chief_proposals.first()?;
         let storage = band
             .storage_saves
@@ -7460,11 +7560,15 @@ impl Food {
                     save.lesson_known
                         && !save.declared
                         && save.goods_saved >= band.storehouse_build_min_saved
+                        && self.storage_may_be_ordered(memory, band)
+                        && self.storage_pays_back(band, save, NO_FOOD_SAVED)
                 }
                 Some(save) => {
                     save.lesson_known
                         && !save.declared
                         && proposal.food_saved >= band.storage_build_min_saved
+                        && self.storage_may_be_ordered(memory, band)
+                        && self.storage_pays_back(band, save, proposal.food_saved)
                 }
                 None => proposal.food_saved > NO_FOOD_ADDED,
             };
@@ -7503,6 +7607,9 @@ const PLANT_BUILD_PREFIX: &str = "plant:";
 
 /// A `storageSaves` row whose `goodsSaved` is at or below this is a food row.
 const NO_GOODS_SAVED: f32 = 0.0;
+
+/// The food a goods store saves is none; its worth is in the goods weight.
+const NO_FOOD_SAVED: f32 = 0.0;
 
 /// A build whose food figure is at or below this adds no food.
 const NO_FOOD_ADDED: f32 = 0.0;

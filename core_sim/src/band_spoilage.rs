@@ -19,7 +19,7 @@ use crate::components::{
 };
 use crate::demographics_config::KeepingConfig;
 use crate::fauna_config::FaunaConfig;
-use crate::intensification::{LadderConfig, SourceKind};
+use crate::intensification::{LadderConfig, SourceKind, RUNG_COST_UNSCALED};
 use crate::spoilage::{self, HeldPreservation, IncomeByClass};
 use crate::tile_improvement::TileImprovementRegistry;
 
@@ -301,6 +301,8 @@ pub fn band_spoilage(scene: &SpoilScene<'_>) -> BandSpoilage {
             material_on_hand,
             tile_kept: scene.ladder.source_kind(entry.rung.branch) == Some(SourceKind::Tile),
             goods_saved: 0.0,
+            build_work: rung.build_cost(RUNG_COST_UNSCALED).unwrap_or_default(),
+            upkeep_work: rung.upkeep_demand(crate::band_improvement::BAND_KEEPING_LOAD),
         });
     }
     let mut storehouse_goods = Vec::new();
@@ -383,6 +385,8 @@ fn storehouse_save(scene: &SpoilScene<'_>) -> Option<(sim_schema::StorageSaveSta
         material_on_hand,
         tile_kept: true,
         goods_saved,
+        build_work: rung.build_cost(RUNG_COST_UNSCALED).unwrap_or_default(),
+        upkeep_work: rung.upkeep_demand(crate::tile_improvement::TILE_KEEPING_LOAD),
     };
     Some((row, names))
 }

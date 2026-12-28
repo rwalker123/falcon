@@ -2662,6 +2662,9 @@ pub struct StorageSaveState {
     /// A goods store's row: the carry weight a turn that one storehouse on the band's tile would stop
     /// the weather wearing out (#1077). `0` on a food row.
     pub goods_saved: f32,
+    /// The rung's build cost in work units, and what holding it owes a turn in the same unit.
+    pub build_work: f32,
+    pub upkeep_work: f32,
 }
 
 /// **ONE OPEN STORE A BAND MAY FETCH FROM** — a row of [`PopulationCohortState::open_stores`] (#1077).

@@ -19521,6 +19521,7 @@
       "storage_build_min_saved": 15.01,
       "storage_saves": [
         {
+          "build_work": 72.959999,
           "declared": true,
           "food_saved": 25.700001,
           "goods_saved": 14.06,
@@ -19530,9 +19531,11 @@
           "material_needed": 90.389999,
           "material_on_hand": 49.740002,
           "rung": "populations[0].storage_saves[0].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 58.759998
         },
         {
+          "build_work": 87.120003,
           "declared": false,
           "food_saved": 100.370003,
           "goods_saved": 49.240002,
@@ -19542,9 +19545,11 @@
           "material_needed": 18.870001,
           "material_on_hand": 98.970001,
           "rung": "populations[0].storage_saves[1].rung",
-          "tile_kept": true
+          "tile_kept": true,
+          "upkeep_work": 87.349998
         },
         {
+          "build_work": 8.6,
           "declared": false,
           "food_saved": 82.5,
           "goods_saved": 105.139999,
@@ -19554,9 +19559,11 @@
           "material_needed": 39.060001,
           "material_on_hand": 101.260002,
           "rung": "populations[0].storage_saves[2].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 9.46
         },
         {
+          "build_work": 27.969999,
           "declared": false,
           "food_saved": 68.580002,
           "goods_saved": 92.940002,
@@ -19566,7 +19573,8 @@
           "material_needed": 5.48,
           "material_on_hand": 14.24,
           "rung": "populations[0].storage_saves[3].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 50.869999
         }
       ],
       "store_rows": [
@@ -24648,6 +24656,7 @@
       "storage_build_min_saved": 5.03,
       "storage_saves": [
         {
+          "build_work": 12.66,
           "declared": true,
           "food_saved": 78.75,
           "goods_saved": 50.360001,
@@ -24657,9 +24666,11 @@
           "material_needed": 26.91,
           "material_on_hand": 98.0,
           "rung": "populations[1].storage_saves[0].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 53.490002
         },
         {
+          "build_work": 9.09,
           "declared": false,
           "food_saved": 5.21,
           "goods_saved": 69.080002,
@@ -24669,9 +24680,11 @@
           "material_needed": 4.42,
           "material_on_hand": 41.41,
           "rung": "populations[1].storage_saves[1].rung",
-          "tile_kept": true
+          "tile_kept": true,
+          "upkeep_work": 8.13
         },
         {
+          "build_work": 92.370003,
           "declared": false,
           "food_saved": 102.199997,
           "goods_saved": 101.889999,
@@ -24681,9 +24694,11 @@
           "material_needed": 3.81,
           "material_on_hand": 43.59,
           "rung": "populations[1].storage_saves[2].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 59.119999
         },
         {
+          "build_work": 85.980003,
           "declared": false,
           "food_saved": 52.200001,
           "goods_saved": 92.190002,
@@ -24693,7 +24708,8 @@
           "material_needed": 65.68,
           "material_on_hand": 28.18,
           "rung": "populations[1].storage_saves[3].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 104.400002
         }
       ],
       "store_rows": [
@@ -29905,6 +29921,7 @@
       "storage_build_min_saved": 108.690002,
       "storage_saves": [
         {
+          "build_work": 73.07,
           "declared": true,
           "food_saved": 34.509998,
           "goods_saved": 76.510002,
@@ -29914,9 +29931,11 @@
           "material_needed": 13.31,
           "material_on_hand": 19.450001,
           "rung": "populations[2].storage_saves[0].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 83.07
         },
         {
+          "build_work": 13.22,
           "declared": false,
           "food_saved": 81.550003,
           "goods_saved": 28.01,
@@ -29926,9 +29945,11 @@
           "material_needed": 60.889999,
           "material_on_hand": 12.99,
           "rung": "populations[2].storage_saves[1].rung",
-          "tile_kept": true
+          "tile_kept": true,
+          "upkeep_work": 5.26
         },
         {
+          "build_work": 56.950001,
           "declared": false,
           "food_saved": 56.970001,
           "goods_saved": 67.489998,
@@ -29938,9 +29959,11 @@
           "material_needed": 22.120001,
           "material_on_hand": 44.849998,
           "rung": "populations[2].storage_saves[2].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 78.269997
         },
         {
+          "build_work": 11.25,
           "declared": false,
           "food_saved": 57.740002,
           "goods_saved": 54.970001,
@@ -29950,7 +29973,8 @@
           "material_needed": 23.74,
           "material_on_hand": 36.619999,
           "rung": "populations[2].storage_saves[3].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 53.02
         }
       ],
       "store_rows": [
@@ -35032,6 +35056,7 @@
       "storage_build_min_saved": 59.790001,
       "storage_saves": [
         {
+          "build_work": 14.69,
           "declared": true,
           "food_saved": 61.18,
           "goods_saved": 98.449997,
@@ -35041,9 +35066,11 @@
           "material_needed": 85.480003,
           "material_on_hand": 50.419998,
           "rung": "populations[3].storage_saves[0].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 69.480003
         },
         {
+          "build_work": 87.410004,
           "declared": false,
           "food_saved": 87.43,
           "goods_saved": 83.949997,
@@ -35053,9 +35080,11 @@
           "material_needed": 83.860001,
           "material_on_hand": 58.650002,
           "rung": "populations[3].storage_saves[1].rung",
-          "tile_kept": true
+          "tile_kept": true,
+          "upkeep_work": 9.25
         },
         {
+          "build_work": 43.68,
           "declared": false,
           "food_saved": 84.989998,
           "goods_saved": 71.489998,
@@ -35065,9 +35094,11 @@
           "material_needed": 37.150002,
           "material_on_hand": 26.790001,
           "rung": "populations[3].storage_saves[2].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 21.719999
         },
         {
+          "build_work": 103.529999,
           "declared": false,
           "food_saved": 64.970001,
           "goods_saved": 7.49,
@@ -35077,7 +35108,8 @@
           "material_needed": 75.050003,
           "material_on_hand": 33.25,
           "rung": "populations[3].storage_saves[3].rung",
-          "tile_kept": false
+          "tile_kept": false,
+          "upkeep_work": 99.529999
         }
       ],
       "store_rows": [

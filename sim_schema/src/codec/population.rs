@@ -2590,6 +2590,8 @@ fn decode_population(
             material_on_hand: row.materialOnHand(),
             tile_kept: row.tileKept(),
             goods_saved: row.goodsSaved(),
+            build_work: row.buildWork(),
+            upkeep_work: row.upkeepWork(),
         }),
         food_into_store: cohort.foodIntoStore(),
         food_from_store: cohort.foodFromStore(),
@@ -3288,6 +3290,8 @@ fn create_storage_saves<'a>(
                     materialOnHand: row.material_on_hand,
                     tileKept: row.tile_kept,
                     goodsSaved: row.goods_saved,
+                    buildWork: row.build_work,
+                    upkeepWork: row.upkeep_work,
                 },
             )
         })

@@ -389,6 +389,29 @@ A **storehouse** row (`goodsSaved > 0`) is ordered on its own lever, `goodsSaved
 guards, only when no food storage row qualifies; a led band approves a goods proposal on the same echoed lever.
 `goodsSaved` reads 0 once the first storehouse has room, so no second one is ordered.
 
+**A store is ordered only when it pays** (a leaderless band's `build_storage` and a led band's
+`answer_proposal` both ask `storage_may_be_ordered` and `storage_pays_back`; the food rung and the
+storehouse take the same test). It is silent unless all of these hold: the band is not traveling, not
+short of food, its food income is not below its need (`food::income_below_need`, the same reading the
+income search fires on) and `SeatMemory::move_target` names no planned or running camp move; and
+the store pays back over `food.storage_payback_turns` (**60**): with `fph = food_income /
+working_age` (food per working hand), `saved = (foodSaved + goodsSaved x food.goods_weight_work) x
+horizon` and `cost = (buildWork + upkeepWork x horizon) x fph`, it is ordered when `saved > cost`. A
+band with no income or no hands prices nothing as worth it. Work is priced in food at the band's own
+food per working hand; goods weight is priced in work by `food.goods_weight_work` (**20.0** work per
+unit of carry weight): gathered organic materials cost about 14-15 work per unit of weight (fibre
+about 15, hide about 14; wood about 1.4 and stone about 0.8 are cheap), shipped gear recipes about 24
+work per item at weight 1.0 (median; range 7 to 56), so 20 sits between the two. `buildWork` and
+`upkeepWork` ride each `storageSaves` row (`StorageSaveState.build_work` / `upkeep_work`, appended
+after `goodsSaved`, native keys `build_work` / `upkeep_work`): the rung's `build_cost(RUNG_COST_UNSCALED)`
+(pit 40, storehouse 60, granary 120) and its `upkeep_demand` a turn (the band or tile keeping load).
+
+**A store that has become a loss is dropped** (`Food::drop_lossy_store`, `food:drop_store:<band>`): a
+band that owns a store with a keeping row (`kind == tile`, same tile and branch, `storeCapacity > 0`,
+`storeOwnerBand` its own) and is short of food, or whose camp has left the store's reach
+(`storeInReach` false), sends `stop_labor` on that row, the command the player's Stop sends. The rule
+never re-orders; the store is taken up again only if `build_storage` passes its tests afresh.
+
 `Food::answer_proposal` (`food:proposal:<band>`) reads the band's `chiefProposals` row off the wire as any
 player would (`.claude/rules/core_sim/work-party.md` -> "A chief proposes a build") and answers it with
 `approve_proposal <f> <b>` or `defer_proposal <f> <b> <build_key>`: a band short of food puts every build off except a plant climb (`plant:` key, it costs hands not food);

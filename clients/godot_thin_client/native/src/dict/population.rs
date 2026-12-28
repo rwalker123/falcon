@@ -431,6 +431,8 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
             let _ = row.insert("material_on_hand", f64::from(save.materialOnHand()));
             let _ = row.insert("tile_kept", save.tileKept());
             let _ = row.insert("goods_saved", f64::from(save.goodsSaved()));
+            let _ = row.insert("build_work", f64::from(save.buildWork()));
+            let _ = row.insert("upkeep_work", f64::from(save.upkeepWork()));
             storage_saves.push(&row.to_variant());
         }
     }

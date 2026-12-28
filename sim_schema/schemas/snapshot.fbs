@@ -2160,6 +2160,10 @@ table StorageSave {
   // (#1077) For a goods store (a storehouse): the carry weight a turn the weather is wearing out of this
   // band's spare goods that one storehouse of its own on its tile would stop. 0 on a food row.
   goodsSaved:float = 0;
+  // (#1077) The work (in worker-turns) the rung's build costs, and the work a turn that holding it
+  // owes (its keeping). 0 when the rung declares neither.
+  buildWork:float = 0;
+  upkeepWork:float = 0;
 }
 
 // One keeping class's hunting meal - a row of `PopulationCohortState.huntMeals`.
