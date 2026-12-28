@@ -72,6 +72,8 @@ pub struct HerdFact {
 pub struct CampFact {
     pub at: Hex,
     pub size: CampSize,
+    /// Its band holds a drying rack.
+    pub rack: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -110,6 +112,8 @@ pub struct Facts {
     pub sacred: Vec<Hex>,
     /// Hexes with a monument raised on them, anyone's.
     pub monuments: Vec<Hex>,
+    /// Hexes with a finished granary on them, anyone's.
+    pub granaries: Vec<Hex>,
     /// The natural wonders the player's people have found.
     pub wonders: Vec<(Hex, Wonder)>,
 }
@@ -282,7 +286,16 @@ impl Facts {
 
         for c in &self.camps {
             if self.sight_at(c.at) == Sight::Seen {
-                board.at(c.at).camp = Some(c.size);
+                let hex = board.at(c.at);
+                hex.camp = Some(c.size);
+                hex.rack = c.rack;
+            }
+        }
+
+        // It is in the ground, so it stays when the camp moves on, and in the mist.
+        for at in &self.granaries {
+            if self.sight_at(*at) != Sight::Unknown {
+                board.at(*at).granary = true;
             }
         }
 
@@ -489,6 +502,7 @@ mod tests {
         f.camps = vec![CampFact {
             at: (6, 0),
             size: CampSize::Camp,
+            rack: true,
         }];
         let shown = f.picture().hexes;
         assert_eq!(shown.iter().map(|h| h.col).collect::<Vec<_>>(), [2, 4]);
@@ -510,6 +524,32 @@ mod tests {
         let next_door = f.index((2, 0)).expect("on the map");
         f.terrain[next_door] = WATER[0];
         assert!(!f.picture().hexes[0].dry_sides[Side::East as usize]);
+        f.sight.fill(Sight::Unknown);
+        assert!(f.picture().hexes.is_empty());
+    }
+
+    #[test]
+    fn a_granary_stays_where_it_was_built_and_a_rack_goes_with_its_band() {
+        let mut f = facts(Sight::Seen);
+        f.granaries = vec![(1, 0)];
+        let camp = |at, rack| CampFact {
+            at,
+            size: CampSize::Camp,
+            rack,
+        };
+        f.camps = vec![camp((1, 0), true), camp((3, 0), false)];
+        let stores = |f: &Facts| {
+            let shown = f.picture().hexes;
+            shown
+                .iter()
+                .map(|h| (h.col, h.rack, h.granary))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(stores(&f), [(1, true, true), (3, false, false)]);
+        f.camps = vec![camp((2, 0), true)];
+        assert_eq!(stores(&f), [(1, false, true), (2, true, false)]);
+        f.sight.fill(Sight::Remembered);
+        assert_eq!(stores(&f), [(1, false, true)]);
         f.sight.fill(Sight::Unknown);
         assert!(f.picture().hexes.is_empty());
     }

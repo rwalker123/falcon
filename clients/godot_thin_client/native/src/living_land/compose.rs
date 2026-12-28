@@ -168,6 +168,10 @@ pub struct HexInput {
     pub herds: Vec<HerdInput>,
     pub pen: Option<PenTile>,
     pub camp: Option<CampSize>,
+    /// The band camped here holds a drying rack.
+    pub rack: bool,
+    /// A granary is built here. It stays when the camp moves on.
+    pub granary: bool,
     pub sacred: Option<Sacred>,
     pub wonder: Option<Wonder>,
     /// By [`neighbour`]'s sides: known dry land, which a wonder's snow or flowers may spread onto.
@@ -572,24 +576,18 @@ const HAY_ROWS: [(f32, f32); 6] = [
 ];
 
 type Placed = (&'static str, f32, f32, f32);
-const NOMADS: &[Placed] = &[
-    ("tent", -0.34, -0.02, 0.5),
-    ("tent", 0.36, -0.04, 0.46),
-    ("rack", 0.02, -0.3, 0.36),
-];
+const NOMADS: &[Placed] = &[("tent", -0.34, -0.02, 0.5), ("tent", 0.36, -0.04, 0.46)];
 const CAMP: &[Placed] = &[
     ("hut", -0.32, 0.0, 0.56),
     ("hut", 0.32, -0.06, 0.52),
     ("tent", 0.5, 0.34, 0.42),
     ("tent", -0.52, 0.38, 0.4),
-    ("rack", 0.02, -0.3, 0.38),
 ];
 const VILLAGE: &[Placed] = &[
     ("longhouse", 0.18, -0.18, 0.8),
     ("hut", -0.46, -0.12, 0.52),
     ("hut", -0.52, 0.34, 0.5),
     ("hut", 0.56, 0.3, 0.5),
-    ("granary", -0.12, -0.4, 0.44),
 ];
 const TOWN: &[Placed] = &[
     ("townhouse", 0.02, -0.26, 0.62),
@@ -598,7 +596,6 @@ const TOWN: &[Placed] = &[
     ("townhouse", -0.52, 0.24, 0.58),
     ("house", 0.56, 0.28, 0.5),
     ("house", -0.1, 0.5, 0.48),
-    ("granary", 0.24, 0.58, 0.36),
 ];
 /// What a city adds to a town.
 const CITY_MORE: &[Placed] = &[
@@ -609,6 +606,15 @@ const CITY_MORE: &[Placed] = &[
 ];
 const TOWN_SMOKE: [(f32, f32, f32); 3] =
     [(0.1, -0.84, 0.35), (-0.38, -0.68, 0.3), (-0.42, -0.3, 0.35)];
+
+/// Where a band's rack and a granary stand, and how big they are, by who lives there. They are drawn
+/// only once built, so every spot is clear of the [`YARD`]: a store never makes way for animals.
+const RACK_AMONG_TENTS: (f32, f32, f32) = (0.02, -0.3, 0.38);
+const RACK_AMONG_HOUSES: (f32, f32, f32) = (-0.22, 0.12, 0.34);
+const GRANARY_BEHIND_TENTS: (f32, f32, f32) = (0.16, -0.46, 0.42);
+const GRANARY_IN_VILLAGE: (f32, f32, f32) = (-0.12, -0.4, 0.44);
+const GRANARY_IN_TOWN: (f32, f32, f32) = (0.24, 0.58, 0.36);
+const GRANARY_ALONE: (f32, f32, f32) = (-0.12, -0.4, 0.5);
 
 /// Where the sacred place stands and how big it is: in the middle of a camp (its name covers the front),
 /// out in front on worked land, and in the middle of a hex it has to itself.
@@ -866,6 +872,7 @@ pub fn compose(h: &HexInput, atlas: &Atlas) -> Scene {
         camp(&mut b, size, animals_here(h));
         kept_clear.push((0.0, 0.0, 0.72));
     }
+    stores(&mut b, h, &mut kept_clear);
     if let Some(d) = &h.stone {
         b.section("stone");
         stone(&mut b, d, &with, &mut kept_clear);
@@ -1050,6 +1057,33 @@ fn camp(b: &mut Builder, size: CampSize, animals: usize) {
         }
     } else {
         b.act(Act::Fire, -0.02, 0.32, false);
+    }
+}
+
+fn stores(b: &mut Builder, h: &HexInput, clear: &mut Vec<(f32, f32, f32)>) {
+    if let (true, Some(size)) = (h.rack, h.camp) {
+        b.section("rack");
+        let (x, y, z) = match size {
+            CampSize::Nomadic | CampSize::Camp => RACK_AMONG_TENTS,
+            _ => RACK_AMONG_HOUSES,
+        };
+        b.built("rack", x, b.before_the_wonder(x, y), z);
+    }
+    if h.granary {
+        b.section("granary");
+        let (x, y, z) = match h.camp {
+            None => GRANARY_ALONE,
+            Some(CampSize::Nomadic | CampSize::Camp) => GRANARY_BEHIND_TENTS,
+            Some(CampSize::Village) => GRANARY_IN_VILLAGE,
+            Some(CampSize::Town | CampSize::City) => GRANARY_IN_TOWN,
+        };
+        let y = b.before_the_wonder(x, y);
+        let p = b.built("granary", x, y, z);
+        if h.camp.is_none() {
+            p.rank = Rank::Hero;
+            b.worn(x, y, z * 1.6, 0.8);
+        }
+        clear.push((x, y, z * 0.7));
     }
 }
 
@@ -1499,9 +1533,6 @@ fn herds(b: &mut Builder, h: &HexInput, with: &Company, clear: &mut Vec<(f32, f3
                 if several || crowded { 0.7 } else { 1.0 },
                 0.9,
             );
-            if !crowded && !several {
-                b.built("rack", 0.6, -0.16, 0.34);
-            }
         }
         if hunted {
             b.worn(cx + side * 0.6, cy + 0.2, 0.55, 0.9);
@@ -2033,6 +2064,47 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_rack_or_granary_is_drawn_only_once_built() {
+        let atlas = Atlas::bundled();
+        let camps = [
+            None,
+            Some(CampSize::Nomadic),
+            Some(CampSize::Camp),
+            Some(CampSize::Village),
+            Some(CampSize::Town),
+            Some(CampSize::City),
+        ];
+        let wonders = [None, Some(Wonder::GreatPeak), Some(Wonder::VerdantBasin)];
+        for camp in camps {
+            for wonder in wonders {
+                for kept in 0..=MOST_HERDS {
+                    for (rack, granary) in
+                        [(false, false), (true, false), (false, true), (true, true)]
+                    {
+                        let h = HexInput {
+                            camp,
+                            wonder,
+                            rack,
+                            granary,
+                            herds: (0..kept)
+                                .map(|i| herd(&format!("h{i}"), "goat", Keep::Tamed))
+                                .collect(),
+                            ..hex()
+                        };
+                        let s = compose(&h, &atlas);
+                        let drawn = |name| {
+                            let still = atlas.still(name);
+                            s.props.iter().filter(|p| p.still == still).count()
+                        };
+                        assert_eq!(drawn("rack"), usize::from(rack && camp.is_some()));
+                        assert_eq!(drawn("granary"), usize::from(granary));
+                    }
+                }
+            }
+        }
+    }
+
     /// Whatever else is on the hex, and nothing stands on it.
     #[test]
     fn a_wonder_is_drawn_once_wherever_it_is() {
@@ -2341,8 +2413,10 @@ mod tests {
                         workers: hunters,
                     }];
                 }
-                for (a, back, scene) in wonders.into_iter().flat_map(|wonder| {
+                let sharing = wonders.into_iter().flat_map(|w| [(w, false), (w, true)]);
+                for (a, back, scene) in sharing.flat_map(|(wonder, granary)| {
                     h.wonder = wonder;
+                    h.granary = granary;
                     let scene = std::rc::Rc::new(compose(&h, &atlas));
                     let people = scene.actors.clone().into_iter();
                     people.filter_map(move |a| Some((a, a.act.needs_behind()?, scene.clone())))

@@ -269,7 +269,8 @@ func _camp_rows() -> Array:
 		var tile := Vector2i(int(pos[0]), int(pos[1]))
 		if int(_camps.get(tile, -1)) == int(unit.get("entity", -1)):
 			rows.append({"x": tile.x, "y": tile.y,
-				"stage": String(HudFormat.settlement_stage_view(unit)["id"])})
+				"stage": String(HudFormat.settlement_stage_view(unit)["id"]),
+				"improvements": Array(unit.get(HudStorageVocab.BAND_IMPROVEMENTS_KEY, []))})
 	return rows
 
 func _work_rows() -> Array:

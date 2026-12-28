@@ -41,6 +41,11 @@ land does not draw.
 - **A camp** is a place when its band has the hex to itself. Bands sharing a hex keep their tokens, since a
   token is how one is picked out. Below `BAND_NAME_PILL_MIN_RADIUS` every band keeps its token, because a few
   huts cannot be found at that size.
+- **A drying rack or a granary** is drawn only once it is built, never as camp scenery. The rack comes from
+  the band's `band_improvements` (`camp_stores:drying_rack`) and moves with its camp. The granary comes from
+  `tile_improvements` (`food_stores:granary`), so it stands on its hex with or without a camp, and stays in
+  the mist. Another people's band publishes no improvements, so their camp never shows a rack. Neither makes
+  way for animals, so their spots in `compose.rs` keep clear of `YARD`. A storage pit has no picture.
 - **Water** takes no ground patch.
 - **A sacred place** of the player's is a cairn with offerings, and **a raised monument** (anyone's, from
   `tile_improvements` at rung `belief:monument`) is the carved standing stone. A monument stands for the

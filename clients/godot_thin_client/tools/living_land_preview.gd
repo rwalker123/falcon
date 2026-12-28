@@ -133,6 +133,7 @@ func _print_frame_time(state: String) -> void:
 const BOARD := [
 	[0, 1, {"monument": true}],
 	[12, 1, {"sacred": true}],
+	[11, 1, {"granary": true}],
 	[1, 1, {"wood": 600.0, "crew": 4}],
 	[2, 1, {"wood": 600.0, "rung": "forestry:felling", "crew": 6}],
 	[3, 1, {"wood": 600.0, "rung": "forestry:felling", "left": 0.2}],
@@ -155,10 +156,10 @@ const BOARD := [
 	[11, 3, {"grow": "kelp", "site": true, "sea": true}],
 	[12, 3, {"grow": "flax", "site": true, "crew": 2, "herd": "Wild Boar", "hunters": 6, "wood": 180.0}],
 	[0, 5, {"grow": "wild_emmer", "site": true, "crew": 4, "wood": 180.0}],
-	[1, 5, {"camp": "nomadic", "wood": 180.0, "crew": 2, "grow": "hazel", "site": true}],
-	[3, 5, {"camp": "camp", "stone": 900.0, "sacred": true}],
-	[5, 5, {"camp": "village", "wood": 600.0, "rung": "forestry:felling", "monument": true}],
-	[7, 5, {"camp": "town", "herd": "Wild Goats", "herd_rung": "animal:pastoral", "hunters": 2, "sacred": true}],
+	[1, 5, {"camp": "nomadic", "rack": true, "wood": 180.0, "crew": 2, "grow": "hazel", "site": true}],
+	[3, 5, {"camp": "camp", "rack": true, "granary": true, "stone": 900.0, "sacred": true}],
+	[5, 5, {"camp": "village", "rack": true, "granary": true, "wood": 600.0, "rung": "forestry:felling", "monument": true}],
+	[7, 5, {"camp": "town", "rack": true, "granary": true, "herd": "Wild Goats", "herd_rung": "animal:pastoral", "hunters": 2, "sacred": true}],
 	[9, 5, {"camp": "city", "herds": ["Aurochs", "Junglefowl"]}],
 	[11, 5, {"grow": "wild_emmer", "plant": "plant:farm", "crew": 4, "wood": 600.0,
 		"rung": "forestry:felling", "stone": 2500.0, "stone_rung": "extraction:quarry", "herd": "Red Deer"}],
@@ -170,7 +171,7 @@ const BOARD := [
 	[12, 7, {"herds": ["Woolly Mammoths", "Junglefowl"], "grow": "berry_scrub", "site": true}],
 	[0, 9, {"wonder": "verdant_basin", "wood": 900.0, "crew": 3}],
 	[1, 9, {"wonder": "great_peak"}],
-	[2, 9, {"grow": "wild_emmer", "plant": "plant:farm", "crew": 2}],
+	[2, 9, {"grow": "wild_emmer", "plant": "plant:farm", "crew": 2, "granary": true}],
 	[3, 9, {"wonder": "verdant_basin"}],
 	[4, 9, {"wonder": "great_peak", "herd": "Red Deer", "hunters": 5}],
 	[6, 9, {"wonder": "verdant_basin", "camp": "village"}],
@@ -470,6 +471,9 @@ func _board_snapshot() -> Dictionary:
 		if here.has("monument"):
 			improvements.append({"tile_x": at["x"], "tile_y": at["y"], "branch": "belief",
 				"current_rung": "belief:monument"})
+		if here.has("granary"):
+			improvements.append({"tile_x": at["x"], "tile_y": at["y"], "branch": "food_stores",
+				"current_rung": "food_stores:granary"})
 		if here.has("site"):
 			sites.append(at.merged({"module": "berry_patch", "kind": "forage", "terrain_id": PLAINS}))
 		for material in ["wood", "stone"]:
@@ -499,6 +503,8 @@ func _board_snapshot() -> Dictionary:
 			bands.append({"entity": _band_at(tile), "name": String(here["camp"]).capitalize(),
 				"faction": HudConst.PLAYER_FACTION_ID, "current_x": tile.x, "current_y": tile.y, "size": 40,
 				"settlement_stage_id": here["camp"], "settlement_stage_icon": "🛖",
+				"band_improvements": [{"branch": "camp_stores",
+					"current_rung": "camp_stores:drying_rack" if here.has("rack") else ""}],
 				"turns_of_food": 12.0, "labor_assignments": []})
 	bands[2]["labor_assignments"] = work
 	for i in sacred.size():
