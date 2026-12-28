@@ -16,6 +16,7 @@ pub mod food;
 pub mod land;
 pub mod leaders;
 pub mod scripted;
+pub mod stores;
 pub mod supply;
 pub mod targeting;
 pub mod war;
@@ -53,6 +54,9 @@ pub const SPECIALIST_DEALINGS: SpecialistId = "dealings";
 pub const SPECIALIST_CRAFT: SpecialistId = "craft";
 /// The seat's fill of its leaderless bands' shortages. Always on, like [`SPECIALIST_CRAFT`].
 pub const SPECIALIST_SUPPLY: SpecialistId = "supply";
+/// The seat's ranking of a chief's stone and wood under food and builds. Always on, like
+/// [`SPECIALIST_CRAFT`].
+pub const SPECIALIST_STORES: SpecialistId = "stores";
 /// The seat's pick of a tribe's leader. Always on, like [`SPECIALIST_DEALINGS`].
 pub const SPECIALIST_LEADERS: SpecialistId = "leaders";
 /// Every specialist a `--disable` may name.
