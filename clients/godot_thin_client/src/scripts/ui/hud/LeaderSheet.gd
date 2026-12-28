@@ -108,10 +108,10 @@ func set_world(faction: int, leaders: Array, places: Array, units: Array = []) -
 	if gone:
 		close()
 		return
-	# Whoever was chosen has died, or now holds the post: the picker stays and opens its choice again.
+	# Whoever was chosen has died, or now holds the post: the picker stays, with nobody chosen.
 	if _mode == MODE_PICK and _pick != V.NO_LEADER \
 			and (not _by_id.has(_pick) or _pick == int(_settled_holder(_by_key[_place_key]).get(V.KEY_ID, V.NO_LEADER))):
-		_pick = _opening_pick()
+		_pick = V.NO_LEADER
 	_render()
 
 func open_pick(place_key: String) -> void:
@@ -119,8 +119,7 @@ func open_pick(place_key: String) -> void:
 		return
 	_mode = MODE_PICK
 	_place_key = place_key
-	# A unit's picker opens with nobody chosen.
-	_pick = _opening_pick()
+	_pick = V.NO_LEADER
 	_query = ""
 	_open()
 
@@ -181,10 +180,6 @@ func choice() -> Dictionary:
 func choose(picked: Dictionary) -> void:
 	_choice = picked
 	_render_list(true)
-
-## A unit's picker opens with nobody chosen; the rest open on `LeaderRules.default_pick`.
-func _opening_pick() -> int:
-	return V.NO_LEADER if _is_unit_pick() else LeaderRules.default_pick(_by_key[_place_key], _leaders, _places)
 
 ## The leader settled in the post, `{}` for an empty post or a stand-in's.
 func _settled_holder(place: Dictionary) -> Dictionary:

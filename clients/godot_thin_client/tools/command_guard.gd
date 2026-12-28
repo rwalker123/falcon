@@ -294,6 +294,17 @@ func _ready() -> void:
 # **THE BAND VERBS ARE DRIVEN FORM-FIRST** (issue #529): the verb opens its sheet in the band's own
 # drawer (`_hud.allocation_panel`), its Send arms the map pick, and the click on the target commits.
 
+## A leader picker opens only its first section: unfold the rest, so every leader has a row to press. A press
+## rebuilds the list, so each arrow is found afresh.
+func _open_picker_sections(sheet: LeaderSheet) -> void:
+	while true:
+		var closed := sheet.find_children("*", "Button", true, false).filter(func(fold: Node) -> bool:
+			return not fold.is_queued_for_deletion() and not bool(fold.get_meta(HudTribeVocab.FOLD_META, true)))
+		if closed.is_empty():
+			return
+		(closed[0] as Button).pressed.emit()
+		await _settle()
+
 ## **`assign_leader`** (#956) in its three shapes - a band post, a tribe post, and a tribe post that leaves a
 ## band post to be filled - each sent by pressing the real sheet's confirm button, so the payload is the one the
 ## controller composes. Runs last: it replaces the roster.
@@ -327,6 +338,7 @@ func _drive_assign_leader() -> void:
 		var before := _emitted.size()
 		controller.open_picker(String(entry[1]))
 		await _settle()
+		await _open_picker_sections(controller.sheet())
 		for row in controller.sheet().find_children("*", "Button", true, false):
 			if row.get_meta(HudLeaderVocab.ROW_META, HudLeaderVocab.NO_LEADER) == int(entry[2]):
 				(row as Button).pressed.emit()

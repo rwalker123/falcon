@@ -14,7 +14,7 @@ const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const Lead := preload("res://tools/ui_preview/fixtures_leadership.gd")
 const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
 
-const EXPECTED_CHECKPOINTS := 358
+const EXPECTED_CHECKPOINTS := 359
 
 const TURN := 7
 const TICK := TURN - 1
@@ -575,7 +575,6 @@ func _rules() -> void:
 		LeaderRules.at_home(veteran, tribe, places, with_unit)
 		and LeaderRules.at_home(veteran, by_key[LeaderRules.band_key(STILL)], places, with_unit)
 		and not LeaderRules.at_home(veteran, by_key[LeaderRules.tribe_key(CITY_TRIBE_ID)], places, with_unit))
-	h._assert_hud("the picker opens on the stand-in", LeaderRules.default_pick(tribe, leaders, places) == 1)
 	var choices := LeaderRules.fill_choices(tribe, by_id[3], leaders, places)
 	h._assert_hud("leaving a band post offers the pool to fill it",
 		(choices["list"] as Array).size() == 5 and int((choices["list"] as Array)[0]["id"]) == 2)
@@ -903,11 +902,16 @@ func _picker() -> void:
 		and _head_faces(sheet).is_empty())
 	h._assert_hud("...grouped", text.contains("LEADING ITS BANDS") and text.contains("IN THE POOL")
 		and text.contains("LEADING ELSEWHERE"))
-	h._assert_hud("sections: the pool first and open, the stand-in's open too, the rest closed (%s)" % str(_sections(sheet)),
-		_sections(sheet) == [[V.PICK_GROUP_POOL, true], [V.PICK_GROUP_BANDS, true], [V.PICK_GROUP_ELSEWHERE, false]])
+	h._assert_hud("sections: the pool first and open, the rest closed (%s)" % str(_sections(sheet)),
+		_sections(sheet) == [[V.PICK_GROUP_POOL, true], [V.PICK_GROUP_BANDS, false], [V.PICK_GROUP_ELSEWHERE, false]])
+	h._assert_hud("...at the top, with nobody chosen and no fill strip", _opens_unchosen(sheet))
+	await h._save("leaders_picker_stand_in")
 	await _open_all()
 	h._assert_hud("...offering everyone", _all_meta(sheet, V.ROW_META).size() == 10)
-	h._assert_hud("...opened on the stand-in", _sheet_apply().text == "Make Orrin paramount chief")
+	_press(_by_meta(sheet, V.ROW_META, 1))
+	await _settle_twice()
+	text = _texts(sheet)
+	h._assert_hud("...the stand-in among them", _sheet_apply().text == "Make Orrin paramount chief")
 	h._assert_hud("the card stays inside the window", _sheet_inside_window())
 	h._assert_hud("a fill strip asks who takes Netherford",
 		text.contains("Who leads Netherford band in Orrin’s place?") and _all_meta(sheet, V.FILL_META).size() == V.FILL_TOP)
@@ -964,6 +968,8 @@ func _picker() -> void:
 	_publish(posted_acting, roster)
 	_controller().open_picker(LeaderRules.tribe_key(TRIBE_ID))
 	await _settle_twice()
+	_press(_by_meta(sheet, V.ROW_META, 1))
+	await _settle_twice()
 	h._assert_hud("an empty pool offers Someone new", _by_meta(sheet, V.FILL_META, V.FILL_NEW) != null
 		and _texts(sheet).contains("Very inexperienced"))
 	await h._save("leaders_picker_someone_new")
@@ -971,6 +977,11 @@ func _picker() -> void:
 	_press(_sheet_apply())
 	await h._settle()
 	h._assert_hud("...which sends no fill", _sent.size() == 1 and not (_sent[0] as Dictionary).has("fill"))
+
+## A picker as it opens: at the top, nobody chosen, no fill strip.
+func _opens_unchosen(sheet: LeaderSheet) -> bool:
+	return sheet.pick() == V.NO_LEADER and _sheet_apply().disabled and _sheet_apply().text == V.PUT_IN_CHARGE_NONE \
+		and _all_meta(sheet, V.FILL_META).is_empty() and sheet._scroll.scroll_vertical == 0
 
 func _holder(sheet: LeaderSheet) -> Control:
 	var found := _all_meta(sheet._holder_box, V.HOLDER_ROW_META)
@@ -1120,14 +1131,17 @@ func _holder_row() -> void:
 	_publish(ordered, [empty])
 	_controller().open_picker(LeaderRules.band_key(STILL))
 	await _settle_twice()
-	h._assert_hud("holder row: none on an empty post, which opens on the best in the pool",
-		_holder(sheet) == null and not _texts(sheet).contains(V.PICK_GROUP_NOW) and sheet.pick() == 41)
+	h._assert_hud("holder row: none on an empty post, which opens on the pool with nobody chosen",
+		_holder(sheet) == null and not _texts(sheet).contains(V.PICK_GROUP_NOW)
+		and _sections(sheet)[0] == [V.PICK_GROUP_POOL, true] and _opens_unchosen(sheet))
 	sheet.close()
 	_publish(_leaders(true), _roster(true))
 	_controller().open_picker(LeaderRules.tribe_key(TRIBE_ID))
 	await _settle_twice()
-	h._assert_hud("holder row: none for a stand-in, who stays a row to pick", _holder(sheet) == null
-		and _by_meta(sheet, V.ROW_META, 1) != null and sheet.pick() == 1)
+	h._assert_hud("holder row: none for a stand-in, whose post opens like any empty one", _holder(sheet) == null
+		and _opens_unchosen(sheet))
+	await _open_all()
+	h._assert_hud("holder row: a stand-in stays a row to pick", _by_meta(sheet, V.ROW_META, 1) != null)
 	sheet.close()
 
 ## **THE HEADER SAYS WHAT IT IS SHOWING**: the typed title at each level, no leader in the second line, the level's

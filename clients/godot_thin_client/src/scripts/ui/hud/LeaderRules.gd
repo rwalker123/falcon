@@ -331,16 +331,6 @@ static func pick_groups(place: Dictionary, shown: Array, places: Array) -> Array
 			out.append({"label": group[0], "rows": _order_for(group[1], place, places, by_key)})
 	return out
 
-## The opening choice of a band's, tribe's or city's picker: the stand-in; nobody where somebody is settled in the
-## post; on an empty post the best in the pool.
-static func default_pick(place: Dictionary, leaders: Array, places: Array) -> int:
-	if bool(place["acting"]):
-		return int(place["leader"])
-	if int(place["leader"]) != V.NO_LEADER:
-		return V.NO_LEADER
-	var free := _order_for(pool(leaders), place, places, index_places(places))
-	return int(free[0][V.KEY_ID]) if not free.is_empty() else V.NO_LEADER
-
 ## **THE POST LEFT BEHIND**: `{from, list, nobody}` when `leader` leads a band or a unit other than `target`, else
 ## `{}`. `list` is every leader the command may name as `fill` - the pool, plus the target's settled holder, who is in
 ## the pool once displaced - best first. A BAND post is always filled (an empty list means the sim raises someone
