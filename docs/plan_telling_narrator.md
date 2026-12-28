@@ -17,7 +17,10 @@ book and its mediums), `.claude/rules/client/telling-panel.md`.
 | Why not pre-recorded audio | Not possible | Every telling is rendered at runtime with live nouns ("Past the ridge, Verdant Basin") — the line does not exist until the beat fires |
 | Voice per telling | **One voice per medium**, not random per line | One narrator is the conceit. Random voices read as four strangers; tying the voice to the medium makes the narrator *maturing* audible, which is the medium arc's whole payoff |
 | When painted/written speak | **When the page comes into view** | The book never turns its own page in painted/written (the "visible page never moves on its own" rule); speaking a line the player cannot see breaks it. Oral pins to newest, so its arrival IS its showing |
-| Phonemizer | **espeak-ng loaded at runtime, optional** for the evaluation build | Kokoro needs IPA phonemes. espeak-ng is GPL-3, so it is never linked or bundled: it is `dlopen`ed if present, and narration is simply off if it is not |
+| Phonemizer | **None at runtime: a checked-in pronunciation lexicon** | Kokoro needs IPA phonemes, and espeak-ng, which supplies them, is GPL-3. Everything the Telling can say comes from authored templates and finite noun lists, so espeak-ng runs as a developer tool and the game ships its output |
+| Lexicon unit | **The phrase between two punctuation marks**, not the word | English pronunciation depends on the neighbouring words: a word-by-word dictionary moved the stress or vowels of nearly every phrase tried. The phrase is also the unit phonemizer hands espeak-ng, so the stored phonemes match the reference exactly |
+| Text outside the lexicon | **Shown, not spoken** | A modded or edited line has no pronunciation until the lexicon is regenerated. A guessed one would be a mispronounced one |
+| Where the model ships | **Inside each package**, about 90 MB | The int8 model and only the voices in the table below. A first-launch download would need a wait, a network and a failure path |
 
 ## The opening voice table
 
@@ -47,18 +50,19 @@ one. Lines of one page play in order with a short pause between them.
 
 ## Model files
 
-Not in git. `scripts/fetch_narrator_model.sh` downloads the model and voices into a gitignored
-directory. The default is the **int8** model (88 MB, ~2× faster than fp32 on CPU); `--fp32`
-fetches the 310 MB model, which the client prefers whenever it is present. Measured on the evaluation set (16 tellings, ~2 minutes of audio per
-voice, Apple Silicon CPU): fp32 ~15 s, int8 ~8 s per voice — a single telling is ready well
-under a second after it is requested either way.
+Not in git. `scripts/fetch_narrator_model.sh` downloads the model and voices into one directory
+every checkout on the machine shares (`~/.cache/falcon/narrator_model`, or `NARRATOR_MODEL_DIR`).
+The default is the **int8** model (88 MB, ~2× faster than fp32 on CPU); `--fp32` fetches the
+310 MB model, which a dev build prefers whenever it is present. Measured on the evaluation set (16
+tellings, ~2 minutes of audio per voice, Apple Silicon CPU): fp32 ~15 s, int8 ~8 s per voice — a
+single telling is ready well under a second after it is requested either way.
 
-## Before shipping
+A release package carries the int8 model, the voices of the table above and the licence texts
+(`scripts/package_narrator_model.sh`). It ships no espeak-ng.
 
-The runtime espeak-ng dependency is an evaluation-build arrangement. The shippable replacement is
-a **build-time pronunciation lexicon**: every telling is composed from authored templates and
-finite name catalogs (sites, species, terrain adjectives, leader / band / faction names, numbers),
-so the phonemes can be generated offline with espeak-ng as a dev tool and shipped as data, with no
-GPL code in the game. Mod-authored text outside the lexicon is the open question that work owns.
-Trimming the voices file to the three used voices (~0.5 MB each) and packaging the model belong to
-the same pass.
+## The lexicon
+
+`cargo run -p narrator_lexicon_gen` regenerates it, on a machine with espeak-ng 1.52.0. It is needed
+after any change to what the Telling can say: a beat's text, a species, site or leader name, a
+terrain adjective. A test that needs no espeak-ng fails when a phrase has no pronunciation. The
+mechanism and its rules are `.claude/rules/client/narrator.md`.
