@@ -244,14 +244,24 @@ static func pool(leaders: Array) -> Array:
 	out.sort_custom(by_experience)
 	return out
 
-## At home first, then by experience.
+## What `leader` would give at `place`: the sim's figure for their own kind, the at-home one where they are at home.
+## A Military Leader gives a band, tribe or city nothing.
+static func worth(leader: Dictionary, place: Dictionary, places: Array, by_key: Dictionary) -> float:
+	var figure: String = V.KEY_HELP_AT_HOME if at_home(leader, place, places, by_key) else V.KEY_HELP
+	for row in leader.get(V.KEY_EXPERIENCE_BY_KIND, []):
+		if String(row[V.KEY_SPECIALTY]) == String(leader[V.KEY_SPECIALTY]):
+			return float(row[figure])
+	return 0.0
+
+## Best at `place` first, ties by experience.
 static func _order_for(list: Array, place: Dictionary, places: Array, by_key: Dictionary) -> Array:
 	var out := list.duplicate()
 	out.sort_custom(func(a, b) -> bool:
-		var home_a := at_home(a, place, places, by_key)
-		if home_a != at_home(b, place, places, by_key):
-			return home_a
-		return by_experience(a, b))
+		var worth_a := worth(a, place, places, by_key)
+		var worth_b := worth(b, place, places, by_key)
+		if is_equal_approx(worth_a, worth_b):
+			return by_experience(a, b)
+		return worth_a > worth_b)
 	return out
 
 ## The leaders the picker for `place` offers: everyone, less the settled holder.
@@ -321,15 +331,14 @@ static func pick_groups(place: Dictionary, shown: Array, places: Array) -> Array
 			out.append({"label": group[0], "rows": _order_for(group[1], place, places, by_key)})
 	return out
 
-## The picker's opening choice: the acting leader, else the best free leader at home, else the best free one.
+## The opening choice of a band's, tribe's or city's picker: the stand-in; nobody where somebody is settled in the
+## post; on an empty post the best in the pool.
 static func default_pick(place: Dictionary, leaders: Array, places: Array) -> int:
 	if bool(place["acting"]):
 		return int(place["leader"])
-	var by_key := index_places(places)
-	var free := pool(leaders)
-	for leader in free:
-		if at_home(leader, place, places, by_key):
-			return int(leader[V.KEY_ID])
+	if int(place["leader"]) != V.NO_LEADER:
+		return V.NO_LEADER
+	var free := _order_for(pool(leaders), place, places, index_places(places))
 	return int(free[0][V.KEY_ID]) if not free.is_empty() else V.NO_LEADER
 
 ## **THE POST LEFT BEHIND**: `{from, list, nobody}` when `leader` leads a band or a unit other than `target`, else

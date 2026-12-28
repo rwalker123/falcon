@@ -181,8 +181,8 @@ both. A lone band that is a city's ward with no tribe has no government post.
 **At home** is the sim's home against the post: the place itself, below it (a band of this tribe or
 city) or above it (the tribe or city this band is in). Outside the army, a leader earned in a unit
 is at home with the tribe its guard serves and that tribe's bands. The sim's own test
-(`leader_work::at_home`) decides the work bonus; the client's orders the picker, writes `at home`
-and picks which Civic figure the details read.
+(`leader_work::at_home`) decides the work bonus; the client's picks which published figure orders the
+picker and which Civic figure the details read, and writes `at home`.
 
 ## Life stages and old age
 
@@ -212,6 +212,24 @@ A leader row carries `stage`: `young_adult`, `middle_aged` or `old`. The client 
 `ward council speaker`, `council of chiefs speaker` and `city assembly speaker`. The seat ward's
 leader, named by `city_mayor_name`, is titled Mayor.
 
+## The picker
+
+- **LEADING NOW** is the settled holder's row, above the scrolling list and outside its filter chips,
+  their counts and its search. It is not a button. It shows experience at a unit too, where the
+  candidates show their difference. A `MarginContainer` follows the list's width, so its columns stay
+  on the list's with the scrollbar shown or not. A stand-in has no such row and stays a row to pick.
+- **The head** is the title, plus a line only for a stand-in (`takes over in N turns`), a unit with no
+  leader, or a unit in the field.
+- **The footer** says who goes to the pool once somebody is chosen: the settled holder, unless they
+  take the post left behind (`_pooled_line`, units too).
+- **Order in each group** (band, tribe, city): what the leader would give there, the sim's
+  `help_at_home` when at home and `help` otherwise for their own kind, ties by experience. A Military
+  Leader gives none, so comes last. A unit's picker is military first, then experience.
+- **Opening choice** (`LeaderRules.default_pick`): nobody where somebody is settled, with `Pick a
+  leader.`, a disabled button and no fill strip; the stand-in where one stands in; the first of the
+  order above from the pool on an empty post. A unit opens with nobody. It is made again when the
+  chosen leader dies or takes the post.
+
 ## The fill strip
 
 It shows when the chosen leader holds a band post other than the target. It offers the pool, plus the
@@ -227,10 +245,8 @@ non-empty pool: the command cannot ask for a new leader while anyone is free.
   one glyph per point can fit.
 - **The sheet** (`LeaderSheet`) is one Control in the compose layer, like the Supply sheet: a scrim
   that stops the pointer, a card capped to the window, Esc through `Main.escape_claimant`. Its chrome
-  is built once per open so the search field keeps focus. The picker opens scrolled to the
-  leader it has chosen, a frame after its rows are laid out. Its head wears the holder's portrait when
-  its second line names one ("X leads now"), never a stand-in's. The assign panel's tree builds a
-  branch's rows only while it is open.
+  is built once per open so the search field keeps focus. The assign panel's tree builds a branch's
+  rows only while it is open.
 - **The Leaders tab** (`LeaderTab`, `ZONE_LEADERS`) sits past the faction layout's tab threshold, so
   it does not move the width at which that page tabs. A rebuild hands the search field's focus and
   caret to the new field.

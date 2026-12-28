@@ -14,7 +14,7 @@ const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const Lead := preload("res://tools/ui_preview/fixtures_leadership.gd")
 const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
 
-const EXPECTED_CHECKPOINTS := 296
+const EXPECTED_CHECKPOINTS := 340
 
 const TURN := 7
 const TICK := TURN - 1
@@ -254,6 +254,7 @@ func run(harness) -> void:
 	await _kind_details()
 	await _tribe_and_city()
 	await _picker()
+	await _holder_row()
 	await _headers()
 	await _leaders_tab()
 	await _assign()
@@ -928,8 +929,9 @@ func _picker() -> void:
 	_controller().open_picker(LeaderRules.band_key(STILL))
 	await _settle_twice()
 	text = _texts(sheet)
-	h._assert_hud("a band's picker says where the holder goes", text.contains("Sela leads now and would go to the pool"))
-	h._assert_hud("...beside the holder's portrait", _head_faces(sheet) == ["Sela"])
+	h._assert_hud("a band's picker shows who leads now, with no portrait or pool line in its head",
+		text.contains(V.PICK_GROUP_NOW) and _holder(sheet) != null and _head_faces(sheet).is_empty()
+		and not text.contains("would go to the pool"))
 	await h._save("leaders_picker_holder")
 	_press(_by_meta(sheet, V.ROW_META, 6))
 	await h._settle()
@@ -963,6 +965,101 @@ func _picker() -> void:
 	_press(_sheet_apply())
 	await h._settle()
 	h._assert_hud("...which sends no fill", _sent.size() == 1 and not (_sent[0] as Dictionary).has("fill"))
+
+func _holder(sheet: LeaderSheet) -> Control:
+	var found := _all_meta(sheet._holder_box, V.HOLDER_ROW_META)
+	return found[0] if not found.is_empty() else null
+
+## The left edges of a picker row's columns.
+func _column_lefts(row: Node, count: int) -> Array:
+	var line: Node = row.find_children("*", "HBoxContainer", false, false)[0]
+	return line.get_children().slice(0, count).map(func(column: Control): return roundi(column.get_global_rect().position.x))
+
+## The holder's first `count` columns sit where the first list row's do.
+func _columns_match(sheet: LeaderSheet, count: int) -> bool:
+	var rows := _all_meta(sheet._list, V.ROW_META)
+	return _holder(sheet) != null and not rows.is_empty() \
+		and _column_lefts(_holder(sheet), count) == _column_lefts(rows[0], count)
+
+## The ids of the list's rows under the caption starting with `label`, in order.
+func _group_ids(sheet: LeaderSheet, label: String) -> Array:
+	var out: Array = []
+	var inside := false
+	for child in sheet._list.get_children():
+		if child.has_meta(V.ROW_META):
+			if inside:
+				out.append(int(child.get_meta(V.ROW_META)))
+		elif child is Label:
+			inside = (child as Label).text.begins_with(label)
+	return out
+
+## LEADING NOW for each kind of post, the order under it, and what is chosen when the picker opens.
+func _holder_row() -> void:
+	var roster := _roster(false)
+	_publish(_leaders(false), roster)
+	var sheet := _sheet()
+	for post in [[LeaderRules.band_key(STILL), 3, "band"], [LeaderRules.tribe_key(TRIBE_ID), 2, "tribe"],
+			[LeaderRules.tribe_key(CITY_TRIBE_ID), 7, "city"]]:
+		_controller().open_picker(String(post[0]))
+		await _settle_twice()
+		var row := _holder(sheet)
+		h._assert_hud("holder row: the %s's leader, outside the list and its chips" % post[2], row != null
+			and int(row.get_meta(V.HOLDER_ROW_META)) == int(post[1]) and _by_meta(sheet._list, V.ROW_META, post[1]) == null
+			and _texts(sheet._chips).contains("All %d" % _all_meta(sheet, V.ROW_META).size()))
+		h._assert_hud("holder row: %s columns, experience too, on the list's" % post[2], _columns_match(sheet, 4)
+			and _texts(row).contains(V.EXPERIENCE_WORD))
+		h._assert_hud("holder row: %s row is not pressable" % post[2], not (row is Button)
+			and row.find_children("*", "Button", true, false).is_empty())
+		h._assert_hud("holder row: %s picker opens with nobody chosen and no fill strip" % post[2],
+			sheet.pick() == V.NO_LEADER and _sheet_apply().disabled and _sheet_apply().text == V.PUT_IN_CHARGE_NONE
+			and _all_meta(sheet, V.FILL_META).is_empty() and _texts(sheet).contains(V.PICK_ONE))
+		for chip in _all_meta(sheet._chips, V.CHIP_META):
+			_press(_by_meta(sheet, V.CHIP_META, chip.get_meta(V.CHIP_META)))
+			await h._settle()
+			h._assert_hud("holder row: %s row survives a filter" % post[2], _holder(sheet) != null)
+		await h._save("leaders_holder_%s" % post[2])
+		sheet.close()
+	_controller().open_picker(LeaderRules.tribe_key(TRIBE_ID))
+	await _settle_twice()
+	_press(_by_meta(sheet, V.ROW_META, 3))
+	await _settle_twice()
+	h._assert_hud("holder row: choosing someone arms the button", not _sheet_apply().disabled
+		and _sheet_apply().text == "Make Sela paramount chief")
+	h._assert_hud("footer: a holder who takes the band left behind does not go to the pool",
+		not _texts(sheet).contains("Hale goes to the pool."))
+	# A leader of 30 from elsewhere beats one of 6 at home; at home wins a near tie; a Military Leader comes last.
+	var ordered := _leaders(false).filter(func(l): return LeaderRules.held_key(l) != "")
+	ordered.append_array([
+		_leader(41, "Away30", 30.0, V.HOME_BAND, ASHE, "Ashfell"),
+		_leader(42, "Home6", 6.0, V.HOME_BAND, STILL, "Stillmere"),
+		_leader(43, "Away22", 22.0, V.HOME_BAND, ASHE, "Ashfell"),
+		_leader(44, "Home20", 20.0, V.HOME_BAND, STILL, "Stillmere"),
+		_leader(45, "Soldier", 90.0, V.HOME_BAND, STILL, "Stillmere", V.POST_POOL, 0, "military"),
+	])
+	_publish(ordered, roster)
+	_controller().open_picker(LeaderRules.band_key(STILL))
+	await _settle_twice()
+	h._assert_hud("order: by what they would give there (%s)" % str(_group_ids(sheet, V.PICK_GROUP_POOL)),
+		_group_ids(sheet, V.PICK_GROUP_POOL) == [41, 44, 43, 42, 45])
+	_press(_by_meta(sheet, V.ROW_META, 41))
+	await _settle_twice()
+	h._assert_hud("footer: a pick says who goes to the pool", _texts(sheet).contains("Sela goes to the pool."))
+	await h._save("leaders_holder_pick")
+	sheet.close()
+	var empty := _band_row(roster, STILL).duplicate()
+	empty["leader_id"] = 0
+	_publish(ordered, [empty])
+	_controller().open_picker(LeaderRules.band_key(STILL))
+	await _settle_twice()
+	h._assert_hud("holder row: none on an empty post, which opens on the best in the pool",
+		_holder(sheet) == null and not _texts(sheet).contains(V.PICK_GROUP_NOW) and sheet.pick() == 41)
+	sheet.close()
+	_publish(_leaders(true), _roster(true))
+	_controller().open_picker(LeaderRules.tribe_key(TRIBE_ID))
+	await _settle_twice()
+	h._assert_hud("holder row: none for a stand-in, who stays a row to pick", _holder(sheet) == null
+		and _by_meta(sheet, V.ROW_META, 1) != null and sheet.pick() == 1)
+	sheet.close()
 
 ## **THE HEADER SAYS WHAT IT IS SHOWING**: the typed title at each level, no leader in the second line, the level's
 ## colour, a 24-character name inside the side dock's card, and the pencil's rename.
@@ -1255,11 +1352,6 @@ func _events() -> void:
 	dock.queue_free()
 	await h._settle()
 
-## The picker's chosen row lies inside its list.
-func _chosen_row_in_view(sheet: LeaderSheet) -> bool:
-	var row := _by_meta(sheet, V.ROW_META, sheet._pick) as Control
-	return row != null and sheet._scroll.get_global_rect().encloses(row.get_global_rect())
-
 ## 110 places and 174 leaders.
 func _stress_world() -> Array:
 	var bands: Array = []
@@ -1314,8 +1406,16 @@ func _stress() -> void:
 	h._assert_hud("the picker lists %d leaders but the holder (%d ms)" % [STRESS_LEADERS, pick_ms],
 		_all_meta(sheet, V.ROW_META).size() == STRESS_LEADERS - 1)
 	h._assert_hud("...inside the window", _sheet_inside_window())
-	h._assert_hud("...and opens on the leader it has chosen", _chosen_row_in_view(sheet))
+	var list_scroll: ScrollContainer = sheet._scroll
+	h._assert_hud("...at the top, with nobody chosen", sheet.pick() == V.NO_LEADER and list_scroll.scroll_vertical == 0)
+	h._assert_hud("holder row: its columns sit on the list's beside a scrollbar",
+		list_scroll.get_v_scroll_bar().visible and _columns_match(sheet, 4))
+	var holder_y := _holder(sheet).get_global_rect().position.y
 	await h._save("leaders_picker_174")
+	list_scroll.scroll_vertical = int(list_scroll.get_v_scroll_bar().max_value)
+	await _settle_twice()
+	h._assert_hud("holder row: it stays put while the list scrolls", list_scroll.scroll_vertical > 0
+		and is_equal_approx(_holder(sheet).get_global_rect().position.y, holder_y))
 	sheet.close()
 	started = Time.get_ticks_msec()
 	_controller().open_assign(int(leaders[leaders.size() - 1]["id"]))
@@ -1346,7 +1446,7 @@ func _ultrawide() -> void:
 	viewport.size = WIDE_SIZE
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	h.add_child(viewport)
-	_publish(_leaders(true), _roster(true))
+	_publish(_leaders(false), _roster(false))
 	for mode in ["pick", "assign"]:
 		var sheet := LeaderSheet.new()
 		viewport.add_child(sheet)
@@ -1361,6 +1461,8 @@ func _ultrawide() -> void:
 		h._assert_hud("3840x1050 %s: capped and centred (%s)" % [mode, str(rect)],
 			is_equal_approx(rect.size.x, V.SHEET_WIDTH) and absf(rect.get_center().x - WIDE_SIZE.x * 0.5) <= 1.0
 			and rect.size.y <= WIDE_SIZE.y)
+		if mode == "pick":
+			h._assert_hud("3840x1050 pick: the holder row's columns sit on the list's", _columns_match(sheet, 4))
 		RenderingServer.force_draw()
 		await h.get_tree().process_frame
 		var image := viewport.get_texture().get_image()
@@ -1489,6 +1591,7 @@ func _guard_frames() -> void:
 		and _inside(V.HQ_BLOCK_NAME, V.SWAP_NAME))
 	_assert_place("Garrisoned at Pinewold")
 	await _empty_squad(world, squads[1])
+	await _unit_holder_row(squads[1])
 	await _unit_leader_details(squads[1])
 	_oob().select_unit(platoon)
 	await _settle_twice()
@@ -1518,6 +1621,22 @@ func _guard_frames() -> void:
 	await _answer_ranges()
 	await h._save("leaders_army_assign")
 	_sheet().close()
+
+## A led unit's picker: the holder's row with experience, through a search and every filter.
+func _unit_holder_row(squad: int) -> void:
+	_controller().open_picker(LeaderRules.unit_key(squad))
+	await _settle_twice()
+	var sheet := _sheet()
+	h._assert_hud("holder row: a unit's leader, with experience, nobody chosen", _holder(sheet) != null
+		and _texts(_holder(sheet)).contains(V.EXPERIENCE_WORD) and sheet.pick() == V.NO_LEADER
+		and _columns_match(sheet, 3))
+	await h._save("leaders_holder_unit")
+	var search: LineEdit = _all_meta(sheet, V.SEARCH_META)[0]
+	search.text_changed.emit("nobody at all")
+	await h._settle()
+	h._assert_hud("holder row: a search never hides it", _holder(sheet) != null
+		and _all_meta(sheet, V.ROW_META).is_empty())
+	sheet.close()
 
 ## The named groups of the column, top to bottom.
 func _assert_groups(what: String) -> void:

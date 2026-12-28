@@ -59,6 +59,9 @@ var _chips: HBoxContainer = null
 var _scroll: ScrollContainer = null
 var _list: VBoxContainer = null
 var _fill_box: VBoxContainer = null
+## The picker's fixed LEADING NOW row, above the scrolling list, and the margins that hold its columns to the list's.
+var _holder_box: VBoxContainer = null
+var _holder_inset: MarginContainer = null
 var _footer: HBoxContainer = null
 
 func _ready() -> void:
@@ -102,9 +105,10 @@ func set_world(faction: int, leaders: Array, places: Array, units: Array = []) -
 	if gone:
 		close()
 		return
-	# Whoever was chosen has died: the picker stays and chooses again.
-	if _mode == MODE_PICK and _pick != V.NO_LEADER and not _by_id.has(_pick):
-		_pick = V.NO_LEADER if _is_unit_pick() else LeaderRules.default_pick(_by_key[_place_key], _leaders, _places)
+	# Whoever was chosen has died, or now holds the post: the picker stays and opens its choice again.
+	if _mode == MODE_PICK and _pick != V.NO_LEADER \
+			and (not _by_id.has(_pick) or _pick == int(_settled_holder(_by_key[_place_key]).get(V.KEY_ID, V.NO_LEADER))):
+		_pick = _opening_pick()
 	_render()
 
 func open_pick(place_key: String) -> void:
@@ -113,7 +117,7 @@ func open_pick(place_key: String) -> void:
 	_mode = MODE_PICK
 	_place_key = place_key
 	# A unit's picker opens with nobody chosen.
-	_pick = V.NO_LEADER if _is_unit_pick() else LeaderRules.default_pick(_by_key[place_key], _leaders, _places)
+	_pick = _opening_pick()
 	_query = ""
 	_open()
 
@@ -174,6 +178,14 @@ func choice() -> Dictionary:
 func choose(picked: Dictionary) -> void:
 	_choice = picked
 	_render_list(true)
+
+## A unit's picker opens with nobody chosen; the rest open on `LeaderRules.default_pick`.
+func _opening_pick() -> int:
+	return V.NO_LEADER if _is_unit_pick() else LeaderRules.default_pick(_by_key[_place_key], _leaders, _places)
+
+## The leader settled in the post, `{}` for an empty post or a stand-in's.
+func _settled_holder(place: Dictionary) -> Dictionary:
+	return {} if bool(place["acting"]) else _by_id.get(int(place["leader"]), {})
 
 func _is_unit_pick() -> bool:
 	return _mode == MODE_PICK and _by_key.has(_place_key) and _by_key[_place_key]["kind"] == V.TYPE_UNIT
@@ -255,6 +267,11 @@ func _build_chrome() -> void:
 	_chips = HBoxContainer.new()
 	_chips.add_theme_constant_override("separation", V.GAP)
 	column.add_child(_chips)
+	_holder_inset = MarginContainer.new()
+	column.add_child(_holder_inset)
+	_holder_box = VBoxContainer.new()
+	_holder_box.add_theme_constant_override("separation", V.TIGHT_GAP)
+	_holder_inset.add_child(_holder_box)
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -266,6 +283,9 @@ func _build_chrome() -> void:
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", V.TIGHT_GAP)
 	_scroll.add_child(_list)
+	# The list loses the scrollbar's width when it has one, and the fixed row above it has to lose the same.
+	_list.resized.connect(_fit_holder)
+	_scroll.resized.connect(_fit_holder)
 	_scroll.get_v_scroll_bar().value_changed.connect(func(_v: float) -> void: _ask_visible())
 	_fill_box = VBoxContainer.new()
 	column.add_child(_fill_box)
@@ -316,8 +336,6 @@ func _render_head() -> void:
 		words.add_child(_clipped(sub_text, V.BODY_FONT_SIZE, HudStyle.INK_DIM))
 	elif _mode == MODE_PICK:
 		var place: Dictionary = _by_key[_place_key]
-		if _names_holder(place):
-			row.add_child(_face(_by_id[int(place["leader"])], V.ASSIGN_PORTRAIT_FACE))
 		words.add_child(_clipped(V.PICK_TITLE_FORMAT % place["name"], V.TITLE_FONT_SIZE, HudStyle.INK))
 		var now := _now_line(place)
 		if now != "":
@@ -341,24 +359,16 @@ func _render_head() -> void:
 	row.add_child(close_button)
 	_head.add_child(row)
 
-## True when the picker's second line says "X leads now": only then does the head wear a portrait. A stand-in holds
-## an empty post, and a unit in the field gets the field line instead.
-func _names_holder(place: Dictionary) -> bool:
-	return _by_id.has(int(place["leader"])) and not bool(place["acting"]) \
-		and not (place["kind"] == V.TYPE_UNIT and _is_field(place))
-
+## The picker's second line: a stand-in's turns, or what limits a unit's choice. A settled holder has their own row.
 func _now_line(place: Dictionary) -> String:
 	if place["kind"] == V.TYPE_UNIT:
 		if _is_field(place):
 			return V.PICK_FIELD_SUB
 		if not _by_id.has(int(place["leader"])):
 			return V.PICK_NO_LEADER_SUB
-	if not _by_id.has(int(place["leader"])):
+	if not bool(place["acting"]) or not _by_id.has(int(place["leader"])):
 		return ""
-	var current: Dictionary = _by_id[int(place["leader"])]
-	if not bool(place["acting"]):
-		return V.PICK_NOW_FORMAT % current[V.KEY_NAME]
-	return V.takes_over(String(current[V.KEY_NAME]), int(place["turns"]))
+	return V.takes_over(String(_by_id[int(place["leader"])][V.KEY_NAME]), int(place["turns"]))
 
 func _render_chips() -> void:
 	_empty(_chips)
@@ -400,6 +410,7 @@ func _render_chips() -> void:
 func _render_list(keep_scroll: bool) -> void:
 	var offset := _scroll.scroll_vertical
 	_empty(_list)
+	_render_holder()
 	_asks = []
 	match _mode:
 		MODE_DETAILS:
@@ -508,18 +519,40 @@ func _pick_list() -> void:
 		for leader in group["rows"]:
 			_list.add_child(_pick_row(place, leader))
 
-func _pick_row(place: Dictionary, leader: Dictionary) -> Control:
-	var id := int(leader[V.KEY_ID])
-	var row := _row_button(id == _pick, V.PICK_ROW_HEIGHT, func() -> void:
-		_pick = id
-		_fill = V.NO_LEADER
-		_render_list(true))
-	row.set_meta(V.ROW_META, id)
-	var stuck := _leader_stuck(leader) if _is_unit_pick() and not _is_field(place) else ""
-	if stuck != "":
-		row.disabled = true
-		row.modulate.a = V.UNPICKABLE_ALPHA
+## **LEADING NOW**: the settled holder, fixed above the list and outside its filter and search. Not a button.
+func _render_holder() -> void:
+	_empty(_holder_box)
+	var holder := _settled_holder(_by_key[_place_key]) if _mode == MODE_PICK else {}
+	_holder_inset.visible = not holder.is_empty()
+	if holder.is_empty():
+		return
+	_holder_box.add_child(_cap(V.PICK_GROUP_NOW))
+	var row := Control.new()
+	row.custom_minimum_size.y = V.PICK_ROW_HEIGHT
+	row.set_meta(V.HOLDER_ROW_META, int(holder[V.KEY_ID]))
+	var back := Panel.new()
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var like := Button.new()
+	HudStyle.apply_button(like, "ghost")
+	back.add_theme_stylebox_override("panel", like.get_theme_stylebox("normal"))
+	like.free()
+	row.add_child(back)
 	var line := _row_line(row)
+	_pick_columns(line, _by_key[_place_key], holder)
+	line.add_child(_experience(holder))
+	_holder_box.add_child(row)
+	_fit_holder.call_deferred()
+
+func _fit_holder() -> void:
+	if not is_instance_valid(_holder_inset) or not is_instance_valid(_list):
+		return
+	var left := roundi(_list.position.x)
+	_holder_inset.add_theme_constant_override("margin_left", left)
+	_holder_inset.add_theme_constant_override("margin_right", maxi(0, roundi(_scroll.size.x - _list.size.x) - left))
+
+## The portrait, name and where-from columns a list row and the holder's row share.
+func _pick_columns(line: HBoxContainer, place: Dictionary, leader: Dictionary) -> void:
 	line.add_child(_face(leader, V.PICK_PORTRAIT))
 	var who := _stack(V.PICK_NAME_WIDTH)
 	who.add_child(_clipped(String(leader[V.KEY_NAME]), V.NAME_FONT_SIZE, HudStyle.INK))
@@ -533,6 +566,20 @@ func _pick_row(place: Dictionary, leader: Dictionary) -> Control:
 	where.add_child(_clipped(V.FROM_FORMAT % LeaderRules.home_label(leader, _places, _by_key) + (V.AT_HOME if home else ""),
 		V.SMALL_FONT_SIZE, HudStyle.HEALTHY if home else HudStyle.INK_DIM))
 	line.add_child(where)
+
+func _pick_row(place: Dictionary, leader: Dictionary) -> Control:
+	var id := int(leader[V.KEY_ID])
+	var row := _row_button(id == _pick, V.PICK_ROW_HEIGHT, func() -> void:
+		_pick = id
+		_fill = V.NO_LEADER
+		_render_list(true))
+	row.set_meta(V.ROW_META, id)
+	var stuck := _leader_stuck(leader) if _is_unit_pick() and not _is_field(place) else ""
+	if stuck != "":
+		row.disabled = true
+		row.modulate.a = V.UNPICKABLE_ALPHA
+	var line := _row_line(row)
+	_pick_columns(line, place, leader)
 	var current: Dictionary = _by_id.get(int(place["leader"]), {})
 	if stuck != "":
 		line.add_child(_label(stuck, V.SMALL_FONT_SIZE, HudStyle.INK_DIM))
@@ -1007,7 +1054,7 @@ func _footer_text(pair: Array) -> String:
 			return V.STATION_STAY_FORMAT % V.plural(_soldier_word()) if _filter != STATION_WHOLE else ""
 	if not pair.is_empty() and pair[0]["kind"] == V.TYPE_UNIT:
 		return _unit_result(pair)
-	if _is_unit_pick():
+	if _mode == MODE_PICK and pair.is_empty():
 		return V.PICK_ONE
 	return _result_line(pair)
 
@@ -1032,20 +1079,26 @@ func _unit_result(pair: Array) -> String:
 		text = V.FOOT_RANGE_FORMAT % [V.hexes(int(answer.get("range", 0))), counted]
 	else:
 		text = V.FOOT_BATTLE_FORMAT % roundi(float(answer.get("help_percent", 0.0)))
-	var current: Dictionary = _by_id.get(int(place["leader"]), {})
-	var choices := _choices()
-	if not current.is_empty() and (choices.is_empty() \
-			or LeaderRules.fill_of(choices, _fill) != int(current[V.KEY_ID])):
-		text += " " + V.RESULT_POOL_FORMAT % current[V.KEY_NAME]
-	return text
+	var pooled := _pooled_line(place)
+	return text if pooled == "" else text + " " + pooled
 
-## The assign panel's consequence line; the picker says it in its head instead.
-func _result_line(pair: Array) -> String:
-	if _mode == MODE_PICK:
+## Who the chosen pair sends to the pool: the post's holder, unless they take the post left behind.
+func _pooled_line(place: Dictionary) -> String:
+	var current: Dictionary = _by_id.get(int(place["leader"]), {})
+	if current.is_empty() or bool(place["acting"]):
 		return ""
+	var choices := _choices()
+	if not choices.is_empty() and LeaderRules.fill_of(choices, _fill) == int(current[V.KEY_ID]):
+		return ""
+	return V.RESULT_POOL_FORMAT % current[V.KEY_NAME]
+
+## The consequence line for a band, tribe or city.
+func _result_line(pair: Array) -> String:
 	if pair.is_empty():
 		return V.RESULT_PICK
 	var place: Dictionary = pair[0]
+	if _mode == MODE_PICK:
+		return _pooled_line(place)
 	var current: Dictionary = _by_id.get(int(place["leader"]), {})
 	if current.is_empty():
 		return ""
@@ -1367,7 +1420,7 @@ func _row_button(selected: bool, height: float, on_press: Callable) -> Button:
 	button.pressed.connect(func() -> void: on_press.call_deferred())
 	return button
 
-static func _row_line(row: Button) -> HBoxContainer:
+static func _row_line(row: Control) -> HBoxContainer:
 	var line := HBoxContainer.new()
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
