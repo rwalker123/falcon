@@ -1095,7 +1095,7 @@ pub fn advance_tribes(
         .iter()
         .filter_map(|(band, f)| Some((*band, f.leader.as_ref()?.id)))
         .collect();
-    let (people, naming) = people.split();
+    let (people, making) = people.split();
     let ids: Vec<TribeId> = registry.tribes.keys().copied().collect();
     for id in ids {
         let tribe = registry.tribes.get_mut(&id).expect("listed above");
@@ -1130,7 +1130,7 @@ pub fn advance_tribes(
                     leaders::flush_experience(people, &mut leadership);
                     let taken = leaders::fill_band_post(
                         people,
-                        naming,
+                        making,
                         &mut leadership,
                         band,
                         tribe.faction,
@@ -1157,7 +1157,7 @@ pub fn advance_tribes(
                 .city_of_tribe(id)
                 .map_or(LeaderHome::Tribe(id), |city| LeaderHome::City(city.id));
             let risen = people.mint(
-                naming,
+                making,
                 NewLeader {
                     faction: tribe.faction,
                     specialty,

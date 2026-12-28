@@ -135,6 +135,18 @@ static func experience_in(leader: Dictionary, specialty: String) -> float:
 static func counted_experience(of: Dictionary, kind: String) -> int:
 	return experience(of) if kind == V.SPECIALTY_MILITARY else int(roundf(experience_in(of, kind)))
 
+## How old a leader is on `turn`. The one place the two are subtracted.
+static func age(leader: Dictionary, turn: int) -> int:
+	return turn - int(leader[V.KEY_BORN_TURN])
+
+static func is_old(leader: Dictionary) -> bool:
+	return bool(leader[V.KEY_OLD])
+
+## `age 52`, or `age 91 · very old`.
+static func age_words(leader: Dictionary, turn: int) -> String:
+	var words := V.AGE_FORMAT % age(leader, turn)
+	return words + V.JOIN + V.VERY_OLD if is_old(leader) else words
+
 static func max_experience(leaders: Array) -> int:
 	var best := 1
 	for leader in leaders:

@@ -87,6 +87,10 @@ var _handoff_seqs: Dictionary = {}
 var _leaders: Array[Dictionary] = []
 var _risen_leaders: Array[int] = []
 var _risen_rows: Callable = Callable()
+## The turn's age news (#956): who got very old, and the bands whose leader died of it (`{band_id, name, next_name}`).
+var _old_leaders: Array[int] = []
+var _dead_leaders: Array[Dictionary] = []
+var _age_rows: Callable = Callable()
 
 func _init(band_labor: HudBandLaborState, bandpanel: BandPanelController,
         herd_label_for_id: Callable) -> void:
@@ -195,6 +199,8 @@ func ingest_command_events(events_variant: Variant, turn: int) -> void:
         _gatherings.clear()
         _leaders.clear()
         _risen_leaders.clear()
+        _old_leaders.clear()
+        _dead_leaders.clear()
         _handoff_seqs.clear()
         _handoff_turn = turn
     for entry_variant in events_variant:
@@ -221,6 +227,12 @@ func ingest_command_events(events_variant: Variant, turn: int) -> void:
             continue
         if String(entry.get("kind", "")) == HudLeaderVocab.EVENT_ROSE:
             _ingest_risen_event(entry, detail)
+            continue
+        if String(entry.get("kind", "")) == HudLeaderVocab.EVENT_OLD:
+            _ingest_old_event(entry, detail)
+            continue
+        if String(entry.get("kind", "")) == HudLeaderVocab.EVENT_DIED:
+            _ingest_age_death_event(entry, detail)
             continue
         if not detail.contains(HANDOFF_ACTION_TOKEN):
             continue
@@ -317,24 +329,59 @@ func _ingest_leader_event(entry: Dictionary, detail: String) -> void:
             name_at + HudAttentionVocab.LEADER_DETAIL_NAME_TOKEN.length()).strip_edges()
     _leaders.append({"band_id": band_id, "kind": kind, "name": leader_name})
 
-## Hold the leader id of one `leader_rose` for the turn (#956), under the tick filter and `seq` de-dup the
-## rows above use. The words come from the leader's own row, which `LeaderController` holds.
+## Hold the leader id of one `leader_rose` for the turn (#956). The words come from the leader's own row, which
+## `LeaderController` holds.
 func _ingest_risen_event(entry: Dictionary, detail: String) -> void:
+    var id := _new_leader_news(entry, detail)
+    if id != HudLeaderVocab.NO_LEADER and not _risen_leaders.has(id):
+        _risen_leaders.append(id)
+
+func _ingest_old_event(entry: Dictionary, detail: String) -> void:
+    var id := _new_leader_news(entry, detail)
+    if id != HudLeaderVocab.NO_LEADER and not _old_leaders.has(id):
+        _old_leaders.append(id)
+
+## Only a band's death of old age has a row: a tribe's and a unit's empty posts have their own.
+func _ingest_age_death_event(entry: Dictionary, detail: String) -> void:
+    var tokens := detail.split(" ", false)
+    if not tokens.has("%s=%s" % [HudLeaderVocab.EVENT_CAUSE_KEY, HudLeaderVocab.EVENT_CAUSE_AGE]) \
+            or not tokens.has("%s=%s" % [HudLeaderVocab.EVENT_POST_KEY, HudLeaderVocab.EVENT_POST_BAND]):
+        return
+    if _new_leader_news(entry, detail) == HudLeaderVocab.NO_LEADER:
+        return
+    var band_id := HudConst.NO_BAND_ID
+    for token in tokens:
+        if token.begins_with(HudLeaderVocab.EVENT_BAND_TOKEN):
+            band_id = int(token.trim_prefix(HudLeaderVocab.EVENT_BAND_TOKEN))
+    var name_at := detail.find(HudLeaderVocab.EVENT_NAME_TOKEN)
+    var age_at := detail.find(HudLeaderVocab.EVENT_AGE_TOKEN)
+    var next_at := detail.find(HudLeaderVocab.EVENT_NEXT_NAME_TOKEN)
+    if name_at < 0 or age_at < name_at:
+        return
+    var from := name_at + HudLeaderVocab.EVENT_NAME_TOKEN.length()
+    _dead_leaders.append({"band_id": band_id, "name": detail.substr(from, age_at - from),
+        "next_name": "" if next_at < 0 else detail.substr(next_at + HudLeaderVocab.EVENT_NEXT_NAME_TOKEN.length())})
+
+## The `leader=` id of one of this turn's own leader lines, under the tick filter and `seq` de-dup the rows above
+## use; `NO_LEADER` for anything else or a line already seen.
+func _new_leader_news(entry: Dictionary, detail: String) -> int:
     if int(entry.get(HANDOFF_TICK_KEY, HANDOFF_TICK_NONE)) != _handoff_turn - RESOLUTION_TICK_LAG:
-        return
+        return HudLeaderVocab.NO_LEADER
     if entry.has("faction") and int(entry["faction"]) != HudConst.PLAYER_FACTION_ID:
-        return
+        return HudLeaderVocab.NO_LEADER
     var at := detail.find(HudLeaderVocab.EVENT_LEADER_TOKEN)
     if at < 0:
-        return
+        return HudLeaderVocab.NO_LEADER
     var seq := int(entry.get(HANDOFF_SEQ_KEY, HANDOFF_SEQ_UNSEQUENCED))
     if seq != HANDOFF_SEQ_UNSEQUENCED:
         if _handoff_seqs.has(seq):
-            return
+            return HudLeaderVocab.NO_LEADER
         _handoff_seqs[seq] = true
-    var id := int(detail.substr(at + HudLeaderVocab.EVENT_LEADER_TOKEN.length()).get_slice(" ", 0))
-    if not _risen_leaders.has(id):
-        _risen_leaders.append(id)
+    return int(detail.substr(at + HudLeaderVocab.EVENT_LEADER_TOKEN.length()).get_slice(" ", 0))
+
+## `Callable(old_ids, deaths) -> Array`: the orb rows for the turn's age news.
+func set_age_rows_provider(provider: Callable) -> void:
+    _age_rows = provider
 
 ## `Callable(leader_ids) -> Array`: the orb rows for leaders who joined the pool this turn.
 func set_risen_rows_provider(provider: Callable) -> void:
@@ -825,6 +872,8 @@ func event_attention() -> Array:
     rows.append_array(_leader_emerged_attention(_band_labor.player_bands()))
     if _risen_rows.is_valid():
         rows.append_array(_risen_rows.call(_risen_leaders))
+    if _age_rows.is_valid():
+        rows.append_array(_age_rows.call(_old_leaders, _dead_leaders))
     return rows
 
 ## **THE DEALINGS HALF OF THE REGISTRY** (early diplomacy) -- one row per band with an item addressed to

@@ -16,10 +16,11 @@ use crate::{
     army::{OrderOfBattle, UnitId, UnitKind},
     city::{CityId, CityRegistry},
     components::{BandId, BandName, PopulationCohort, ResidentBand},
+    demographics_config::{DemographicsConfig, DemographicsConfigHandle},
     leader_help::Standing,
     leader_names::{LeaderNameCatalog, LeaderNameCatalogHandle},
     leadership::{BandLeader, BandLeadership, LeaderKind},
-    leadership_config::LeadershipConfigHandle,
+    leadership_config::{LeadershipConfig, LeadershipConfigHandle},
     orders::FactionId,
     resources::{
         CommandEventEntry, CommandEventKind, CommandEventLog, SimulationConfig, SimulationTick,
@@ -128,9 +129,25 @@ pub struct Leader {
     /// Where a leader earned in a unit is at home once that unit is gone: its guard's tribe, else
     /// its home band. Refreshed while the unit stands.
     pub unit_fallback: Option<LeaderHome>,
+    /// The turn the person was born; before turn 0 for somebody already grown when the world began.
+    pub born_turn: i64,
+    /// The turn they die of old age.
+    pub dies_turn: u64,
+    /// Whether their old age has been told ([`LeaderRegistry::take_notices`]).
+    pub notice_given: bool,
 }
 
 impl Leader {
+    /// Their age in turns at `turn`.
+    pub fn age(&self, turn: u64) -> u32 {
+        u32::try_from(turn_signed(turn).saturating_sub(self.born_turn).max(0)).unwrap_or(u32::MAX)
+    }
+
+    /// The turns they have left at `turn`.
+    pub fn turns_left(&self, turn: u64) -> u32 {
+        u32::try_from(self.dies_turn.saturating_sub(turn)).unwrap_or(u32::MAX)
+    }
+
     /// The sum of the leader's experience, the figure "most experienced" compares.
     pub fn total_experience(&self) -> f64 {
         self.experience.values().sum()
@@ -165,11 +182,71 @@ pub fn best_in<'a>(
     })
 }
 
-/// How a new leader is named: the catalog's permutation under the map seed, indexed by leader id.
+/// A turn number on the signed scale births are kept on.
+fn turn_signed(turn: u64) -> i64 {
+    i64::try_from(turn).unwrap_or(i64::MAX)
+}
+
+/// The fewest turns a person lives past the one they appear on.
+const SHORTEST_LIFE_LEFT: u64 = 1;
+
+/// The salts that keep a leader's two life draws apart from each other and from [`death_draw`].
+const AGE_AT_APPEARING_SALT: u64 = 0x6C65_6164_6167_6531;
+const AGE_AT_DEATH_SALT: u64 = 0x6C65_6164_6465_6174;
+
+/// **The levers a new leader's life is drawn from**: how old they are when they appear, and how
+/// long their people live.
+#[derive(Debug, Clone, Copy)]
+pub struct LeaderClock {
+    youngest: u32,
+    oldest: u32,
+    /// The people's own expected life, in turns.
+    normal_life: f64,
+    life_factor: f64,
+    life_spread: f64,
+}
+
+impl LeaderClock {
+    pub fn new(leadership: &LeadershipConfig, demographics: &DemographicsConfig) -> Self {
+        Self {
+            youngest: leadership.leader_age_youngest,
+            oldest: leadership.leader_age_oldest,
+            normal_life: demographics.normal_life_turns(),
+            life_factor: leadership.leader_life_factor,
+            life_spread: leadership.leader_life_spread,
+        }
+    }
+
+    /// [`Self::new`] off a world's configs; `None` for a world without them.
+    pub fn of_world(world: &World) -> Option<Self> {
+        Some(Self::new(
+            &world.get_resource::<LeadershipConfigHandle>()?.get(),
+            &world.get_resource::<DemographicsConfigHandle>()?.get(),
+        ))
+    }
+
+    /// `(born_turn, dies_turn)` of leader `id`, appearing on `turn`: a pure function of the seed and
+    /// the id.
+    fn draw(&self, seed: u64, id: LeaderId, turn: u64) -> (i64, u64) {
+        let span = u64::from(self.oldest.saturating_sub(self.youngest)) + 1;
+        let age = u64::from(self.youngest)
+            + ((unit_draw(seed ^ AGE_AT_APPEARING_SALT, id) * span as f64) as u64).min(span - 1);
+        let sway = 2.0 * unit_draw(seed ^ AGE_AT_DEATH_SALT, id) - 1.0;
+        let lifetime =
+            (self.normal_life * self.life_factor * (1.0 + self.life_spread * sway)).round() as u64;
+        let born = turn_signed(turn).saturating_sub_unsigned(age);
+        let left = lifetime.saturating_sub(age).max(SHORTEST_LIFE_LEFT);
+        (born, turn.saturating_add(left))
+    }
+}
+
+/// What a new leader is made with: a name off the catalog's permutation under the map seed, indexed
+/// by leader id, and a life drawn from the same two.
 #[derive(Clone, Copy)]
-pub struct LeaderNaming<'a> {
+pub struct LeaderMaking<'a> {
     pub catalog: &'a LeaderNameCatalog,
     pub map_seed: u64,
+    pub clock: LeaderClock,
 }
 
 /// What a turn system needs to move leaders about.
@@ -178,16 +255,20 @@ pub struct LeaderParams<'w> {
     pub registry: ResMut<'w, LeaderRegistry>,
     names: Res<'w, LeaderNameCatalogHandle>,
     config: Res<'w, SimulationConfig>,
+    leadership: Res<'w, LeadershipConfigHandle>,
+    demographics: Res<'w, DemographicsConfigHandle>,
 }
 
 impl LeaderParams<'_> {
-    /// The registry, mutably, beside the naming a new leader takes.
-    pub fn split(&mut self) -> (&mut LeaderRegistry, LeaderNaming<'_>) {
+    /// The registry, mutably, beside what a new leader is made with.
+    pub fn split(&mut self) -> (&mut LeaderRegistry, LeaderMaking<'_>) {
+        let clock = LeaderClock::new(&self.leadership.get(), &self.demographics.get());
         (
             &mut self.registry,
-            LeaderNaming {
+            LeaderMaking {
                 catalog: self.names.catalog(),
                 map_seed: self.config.map_seed,
+                clock,
             },
         )
     }
@@ -235,14 +316,15 @@ impl LeaderRegistry {
     }
 
     /// Make a person and put them in the pool.
-    pub fn mint(&mut self, naming: LeaderNaming<'_>, new: NewLeader) -> LeaderId {
+    pub fn mint(&mut self, making: LeaderMaking<'_>, new: NewLeader) -> LeaderId {
         let id = LeaderId(self.next_id.max(FIRST_LEADER_ID));
         self.next_id = id.0 + 1;
+        let (born_turn, dies_turn) = making.clock.draw(making.map_seed, id, new.turn);
         self.leaders.insert(
             id,
             Leader {
                 id,
-                name: naming.catalog.name_for_leader(naming.map_seed, id),
+                name: making.catalog.name_for_leader(making.map_seed, id),
                 faction: new.faction,
                 specialty: new.specialty,
                 home: new.home,
@@ -250,9 +332,53 @@ impl LeaderRegistry {
                 earned_turn: new.turn,
                 post: None,
                 unit_fallback: None,
+                born_turn,
+                dies_turn,
+                notice_given: false,
             },
         );
         id
+    }
+
+    /// **State a leader's life as of `turn`** (a scenario's keys): their `age`, and the turns they
+    /// have left. What is left out keeps the draw: an age alone keeps the drawn age at death.
+    pub fn set_life(&mut self, id: LeaderId, turn: u64, age: Option<u32>, turns_left: Option<u32>) {
+        let Some(leader) = self.leaders.get_mut(&id) else {
+            return;
+        };
+        if let Some(age) = age {
+            let lifetime = turn_signed(leader.dies_turn).saturating_sub(leader.born_turn);
+            leader.born_turn = turn_signed(turn).saturating_sub(i64::from(age));
+            let dies = leader.born_turn.saturating_add(lifetime).max(0) as u64;
+            leader.dies_turn = dies.max(turn.saturating_add(SHORTEST_LIFE_LEFT));
+        }
+        if let Some(turns_left) = turns_left {
+            leader.dies_turn = turn.saturating_add(u64::from(turns_left));
+        }
+    }
+
+    /// The leaders whose old age has come by `turn`, id order.
+    pub fn due(&self, turn: u64) -> Vec<LeaderId> {
+        self.iter()
+            .filter(|leader| leader.dies_turn <= turn)
+            .map(|leader| leader.id)
+            .collect()
+    }
+
+    /// **The leaders who are old as of `turn` and have not been told of**, id order, marked told:
+    /// those within `notice_turns` of their death. `0` turns of notice tells of nobody.
+    pub fn take_notices(&mut self, turn: u64, notice_turns: u32) -> Vec<Leader> {
+        if notice_turns == 0 {
+            return Vec::new();
+        }
+        self.leaders
+            .values_mut()
+            .filter(|leader| !leader.notice_given && leader.turns_left(turn) <= notice_turns)
+            .map(|leader| {
+                leader.notice_given = true;
+                leader.clone()
+            })
+            .collect()
     }
 
     /// Add `points` of experience to a leader.
@@ -321,7 +447,7 @@ fn seat_in_band(
 #[allow(clippy::too_many_arguments)] // the person, the post and the reading that fixes its kind
 pub fn raise_first_band_leader(
     registry: &mut LeaderRegistry,
-    naming: LeaderNaming<'_>,
+    making: LeaderMaking<'_>,
     leadership: &mut BandLeadership,
     band: BandId,
     faction: FactionId,
@@ -331,7 +457,7 @@ pub fn raise_first_band_leader(
     turn: u64,
 ) -> BandLeader {
     let id = registry.mint(
-        naming,
+        making,
         NewLeader {
             faction,
             specialty,
@@ -356,7 +482,7 @@ pub fn raise_first_band_leader(
 /// `leaders_earned` nor against the bank). A led band is never leaderless.
 pub fn fill_band_post(
     registry: &mut LeaderRegistry,
-    naming: LeaderNaming<'_>,
+    making: LeaderMaking<'_>,
     leadership: &mut BandLeadership,
     band: BandId,
     faction: FactionId,
@@ -366,7 +492,7 @@ pub fn fill_band_post(
     let pooled = best_in(registry.pool_of(faction), LeaderSpecialty::Civic).map(|leader| leader.id);
     let id = pooled.unwrap_or_else(|| {
         registry.mint(
-            naming,
+            making,
             NewLeader {
                 faction,
                 specialty: LeaderSpecialty::Civic,
@@ -409,6 +535,7 @@ pub fn give_band_leader(
     let faction = world.get::<PopulationCohort>(entity)?.faction;
     let catalog = world.get_resource::<LeaderNameCatalogHandle>()?.get();
     let map_seed = world.resource::<SimulationConfig>().map_seed;
+    let clock = LeaderClock::of_world(world)?;
     let mut leadership = world
         .get::<BandLeadership>(entity)
         .cloned()
@@ -416,9 +543,10 @@ pub fn give_band_leader(
     let mut registry = world.resource_mut::<LeaderRegistry>();
     dismiss_band_leader(&mut registry, &leadership);
     let id = registry.mint(
-        LeaderNaming {
+        LeaderMaking {
             catalog: &catalog,
             map_seed,
+            clock,
         },
         NewLeader {
             faction,
@@ -787,6 +915,159 @@ pub fn tribe_posted_entry(
 }
 
 // ---------------------------------------------------------------------------------------------
+// Old age
+// ---------------------------------------------------------------------------------------------
+
+/// Where a leader stands, as the lines about their age name it.
+#[derive(Debug, Clone)]
+pub enum Station {
+    Band {
+        band: BandId,
+        name: String,
+        council: bool,
+        /// The band is a city's ward, whose chief is its alderman.
+        ward: bool,
+    },
+    Tribe {
+        tribe: TribeId,
+        /// "the Velmar tribe", or the city's title.
+        title: String,
+        council: bool,
+        seat: Option<BandId>,
+    },
+    Unit {
+        unit: UnitId,
+        name: String,
+        band: Option<BandId>,
+    },
+    Pool {
+        home: Option<BandId>,
+    },
+}
+
+impl Station {
+    /// The clause that says who is meant, in the present for a notice and the past for a death.
+    fn clause(&self, past: bool) -> String {
+        let leads = if past { "led" } else { "leads" };
+        let speaks = if past { "spoke for" } else { "speaks for" };
+        match self {
+            Station::Band {
+                name,
+                council: true,
+                ..
+            } => format!("who {speaks} {name}"),
+            Station::Band { name, ward, .. } => {
+                let title = if *ward { "alderman" } else { "chief" };
+                format!("{title} of {name}")
+            }
+            Station::Tribe { title, council, .. } => {
+                let verb = if *council { speaks } else { leads };
+                format!("who {verb} {title}")
+            }
+            Station::Unit { name, .. } => format!("who {leads} {name}"),
+            Station::Pool { .. } => {
+                let has = if past { "had" } else { "has" };
+                format!("who {has} no post")
+            }
+        }
+    }
+
+    /// `post=<kind>` and the post's id.
+    fn detail(&self) -> String {
+        match self {
+            Station::Band { band, .. } => format!("post=band band={}", band.0),
+            Station::Tribe { tribe, .. } => format!("post=tribe tribe={}", tribe.0),
+            Station::Unit { unit, .. } => format!("post=unit unit={}", unit.0),
+            Station::Pool { .. } => "post=pool".to_string(),
+        }
+    }
+
+    /// The band the line is filed under.
+    fn filed_under(&self) -> Option<BandId> {
+        match self {
+            Station::Band { band, .. } => Some(*band),
+            Station::Tribe { seat, .. } => *seat,
+            Station::Unit { band, .. } => *band,
+            Station::Pool { home } => *home,
+        }
+    }
+
+    fn entry(
+        &self,
+        tick: u64,
+        kind: CommandEventKind,
+        faction: FactionId,
+        label: String,
+        detail: String,
+    ) -> CommandEventEntry {
+        let entry = CommandEventEntry::new(tick, kind, faction, label, Some(detail));
+        match self.filed_under() {
+            Some(band) => entry.with_band(band),
+            None => entry,
+        }
+    }
+}
+
+/// "<Name>, chief of <band>, is very old and may not live much longer."
+pub fn old_entry(tick: u64, leader: &Leader, station: &Station) -> CommandEventEntry {
+    let label = format!(
+        "{}, {}, is very old and may not live much longer.",
+        leader.name,
+        station.clause(false)
+    );
+    let detail = format!(
+        "leader={} name={} age={} {}",
+        leader.id.0,
+        leader.name,
+        leader.age(tick),
+        station.detail()
+    );
+    station.entry(
+        tick,
+        CommandEventKind::LeaderOld,
+        leader.faction,
+        label,
+        detail,
+    )
+}
+
+/// "<Name>, chief of <band>, has died at 96. <Next> leads now.": `next` is who took a band's post.
+pub fn died_of_age_entry(
+    tick: u64,
+    leader: &Leader,
+    station: &Station,
+    next: Option<&BandLeader>,
+) -> CommandEventEntry {
+    let age = leader.age(tick);
+    let mut label = format!(
+        "{}, {}, has died at {age}.",
+        leader.name,
+        station.clause(true)
+    );
+    let mut detail = format!(
+        "leader={} name={} age={age} cause=age {}",
+        leader.id.0,
+        leader.name,
+        station.detail()
+    );
+    if let Some(next) = next {
+        if next.kind.is_council() {
+            label.push_str(&format!(" {} speaks for it now.", next.name));
+        } else {
+            label.push_str(&format!(" {} leads now.", next.name));
+        }
+        detail.push_str(&format!(" next={} next_name={}", next.id.0, next.name));
+    }
+    station.entry(
+        tick,
+        CommandEventKind::LeaderDied,
+        leader.faction,
+        label,
+        detail,
+    )
+}
+
+// ---------------------------------------------------------------------------------------------
 // The command
 // ---------------------------------------------------------------------------------------------
 
@@ -1005,9 +1286,13 @@ pub fn assign_leader(
     if let Some(band) = source_band {
         if let Some((entity, mut leadership, _)) = band_of(world, faction, band) {
             let catalog = world.resource::<LeaderNameCatalogHandle>().get();
-            let naming = LeaderNaming {
+            let making = LeaderMaking {
                 catalog: &catalog,
                 map_seed: world.resource::<SimulationConfig>().map_seed,
+                clock: LeaderClock::new(
+                    &world.resource::<LeadershipConfigHandle>().get(),
+                    &world.resource::<DemographicsConfigHandle>().get(),
+                ),
             };
             let mut registry = world.resource_mut::<LeaderRegistry>();
             flush_experience(&mut registry, &mut leadership);
@@ -1020,7 +1305,7 @@ pub fn assign_leader(
                     kind,
                     tick,
                 )),
-                _ => fill_band_post(&mut registry, naming, &mut leadership, band, faction, tick),
+                _ => fill_band_post(&mut registry, making, &mut leadership, band, faction, tick),
             };
             world.entity_mut(entity).insert(leadership);
             if let Some(taken) = taken {
@@ -1216,11 +1501,82 @@ fn uphold_tribes(world: &mut World, faction: FactionId) {
     });
 }
 
-/// **The draw a leader's death is decided by**: in `[0, 1)`, a pure function of `seed` and the
-/// leader.
+/// A draw in `[0, 1)`, a pure function of `seed` and the leader.
+fn unit_draw(seed: u64, leader: LeaderId) -> f64 {
+    /// Bits of the draw kept: an `f64` mantissa's worth, so the quotient is exact and below 1.
+    const DRAW_BITS: u32 = 53;
+    let mixed = crate::hashing::splitmix64(crate::hashing::splitmix64(seed) ^ leader.0);
+    (mixed >> (u64::BITS - DRAW_BITS)) as f64 / (1u64 << DRAW_BITS) as f64
+}
+
+/// **The draw a leader's death in battle is decided by**: in `[0, 1)`, a pure function of `seed` and
+/// the leader.
 pub fn death_draw(seed: u64, leader: LeaderId) -> f32 {
     /// Bits of the draw kept: an `f32` mantissa's worth, so the quotient is exact and below 1.
     const DRAW_BITS: u32 = 24;
     let mixed = crate::hashing::splitmix64(crate::hashing::splitmix64(seed) ^ leader.0);
     (mixed >> (u64::BITS - DRAW_BITS)) as f32 / (1u64 << DRAW_BITS) as f32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SEED: u64 = 77;
+    const OTHER_SEED: u64 = 78;
+    const APPEARS: u64 = 200;
+    const PEOPLE: u64 = 2_000;
+
+    fn clock() -> LeaderClock {
+        LeaderClock::new(&LeadershipConfig::default(), &DemographicsConfig::default())
+    }
+
+    /// `(age when they appear, age at death)` of the first [`PEOPLE`] leaders under `seed`.
+    fn lives(seed: u64) -> Vec<(i64, i64)> {
+        (FIRST_LEADER_ID..FIRST_LEADER_ID + PEOPLE)
+            .map(|id| {
+                let (born, dies) = clock().draw(seed, LeaderId(id), APPEARS);
+                (turn_signed(APPEARS) - born, turn_signed(dies) - born)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn normal_life_is_the_peoples_own_clock() {
+        let life = DemographicsConfig::default().normal_life_turns();
+        assert!((life - 65.0).abs() < 0.01, "{life}");
+    }
+
+    #[test]
+    fn the_life_draws_are_deterministic_inside_their_ranges_and_independent() {
+        let drawn = lives(SEED);
+        assert_eq!(drawn, lives(SEED));
+        assert_ne!(drawn, lives(OTHER_SEED));
+        let ages: Vec<i64> = drawn.iter().map(|life| life.0).collect();
+        let deaths: Vec<i64> = drawn.iter().map(|life| life.1).collect();
+        assert_eq!(
+            (ages.iter().min(), ages.iter().max()),
+            (Some(&35), Some(&55))
+        );
+        // 65 turns of normal life, half again, give or take a twentieth.
+        assert_eq!(
+            (deaths.iter().min(), deaths.iter().max()),
+            (Some(&93), Some(&102))
+        );
+        let mean = |values: &[i64]| values.iter().sum::<i64>() as f64 / values.len() as f64;
+        let (age_mean, death_mean) = (mean(&ages), mean(&deaths));
+        let spread = |values: &[i64], mean: f64| {
+            values
+                .iter()
+                .map(|v| (*v as f64 - mean).powi(2))
+                .sum::<f64>()
+                .sqrt()
+        };
+        let together: f64 = drawn
+            .iter()
+            .map(|(age, death)| (*age as f64 - age_mean) * (*death as f64 - death_mean))
+            .sum();
+        let correlation = together / (spread(&ages, age_mean) * spread(&deaths, death_mean));
+        assert!(correlation.abs() < 0.1, "{correlation}");
+    }
 }

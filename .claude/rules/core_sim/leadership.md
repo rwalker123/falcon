@@ -40,7 +40,7 @@ code does.
 
 Every leader is a person in one `LeaderRegistry` (`leaders.rs`; checkpoint and save state, keyed by
 ids, never `Entity`): `Leader { id: LeaderId, name, faction, specialty, home, experience,
-earned_turn, post }`.
+earned_turn, post, born_turn, dies_turn, notice_given }`.
 
 | Field | What it holds |
 |---|---|
@@ -49,6 +49,8 @@ earned_turn, post }`.
 | `home` | `LeaderHome` `Band`, `Tribe`, `City` or `Unit`: where the person was earned or raised |
 | `experience` | per specialty; "most experienced" is the sum, ties to the lowest id (`most_experienced`) |
 | `post` | `LeaderPost::Band`, `Tribe` or `Unit`; `None` = waiting in the pool |
+| `born_turn` | signed: before turn 0 for somebody grown when the world began. Age = turn - `born_turn` |
+| `dies_turn`, `notice_given` | the turn they die of old age, and whether their old age has been told ("Age and old age") |
 
 One person holds at most one post and a post has at most one holder. **Every change of holder goes
 through `leaders.rs`**, which keeps the registry, `BandLeadership.leader` and `Tribe.leader` in step
@@ -152,6 +154,43 @@ Pool leaders stay with their people. It runs at the start of `advance_leadership
 `advance_tribes`, and before `assign_leader` reads the registry. A split's new band starts with no
 leader and nothing earned.
 
+## Age and old age
+
+**The clock is set when the person is made**, in `LeaderRegistry::mint`, from the map seed and the
+leader id alone (`LeaderClock`, two salted draws apart from `death_draw`), so every way of making a
+leader gets it and a reload draws the same. `LeaderMaking` (name catalog, seed, clock) is what `mint`
+takes.
+
+| Draw | Range |
+|---|---|
+| age on appearing | uniform over whole turns `leader_age_youngest ..= leader_age_oldest` |
+| age at death | normal life x `leader_life_factor` x (1 +- `leader_life_spread`), whole turns; at least one turn after they appear |
+
+**Normal life is the people's own clock**, `DemographicsConfig::normal_life_turns`: `1/maturation_rate
++ 1/aging_rate + 1/elder_mortality_rate` (65 turns as shipped, so a leader dies between 93 and 102).
+
+**The step** (`leadership::pass_of_years`) runs in `advance_leadership` after the posts are reconciled
+against the bands and before the turn's points are handed out, over every people's leaders, in leader
+id order. All of the turn's dead leave the registry before any post is filled, so nobody is seated on
+the turn they die. Then every leader within `leader_old_notice_turns` of death who has not been told
+of is told of once (`take_notices`; `notice_given` keeps it once, and a leader who appears inside the
+window is caught on the first pass that sees them). `0` turns of notice tells nobody.
+
+| Post of the dead | What follows |
+|---|---|
+| a band's | `fill_band_post` at once; the death line names the successor, and no `leader_posted` line is written for that band |
+| a tribe's, settled | `advance_tribes`, later the same turn, seats an acting leader (`uphold_tribe_post`, the clock restarts, the `leader_posted` line); the city's Mayor follows |
+| a tribe's, acting (they hold a band post) | the band rule, then the tribe picks its acting leader again |
+| a unit's | the post stays empty and `Unit.lost_leader` is set. Nobody is shaken: `shaken_penalty` keys on `Battle.shaken`, which only a death in battle writes |
+| the pool | gone |
+
+**Feed.** `leader_old` ("Orrin, chief of Rushford, is very old and may not live much longer.") and
+`leader_died` ("Orrin, chief of Rushford, has died at 96. Tamsin leads now."). The clause between the
+commas names the post (`leaders::Station`): "chief of", "alderman of" (a city's ward), "who speaks for"
+(a council), "who leads" the tribe, city or unit, "who has no post"; a death words it in the past.
+Detail: `leader= name= age= post=band|tribe|unit|pool` plus `band=`/`tribe=`/`unit=`; a death adds
+`cause=age` and, for a band, `next= next_name=`. A death in battle carries `cause=battle`.
+
 ## The `assign_leader` command
 
 `assign_leader <faction> <leader_id> band=<id>|tribe=<id>|unit=<id>|pool [fill=<leader_id>]`
@@ -246,7 +285,7 @@ leader 4.4% / 13.1% / 21.9%.
 
 | File | Purpose |
 |---|---|
-| `src/data/leadership_config.json` (env `LEADERSHIP_CONFIG_PATH`; `leadership_config.rs`) | `practice_threshold` (10.0), `practice_growth_per_leader` (1.0, finite `>= 0`), `acting_leader_turns` (5, `>= 1`), `tribe_name_max_chars` (24, `>= 1`), `practice_per_directed_build` (3.0), `practice_per_split` (3.0), `practice_per_herd_hex` (1.0), `practice_per_stage_reached` (5.0), `practice_per_tribe_joined` (5.0); and the tribe levers `tribe_weight_origin` (3.0), `tribe_weight_likeness` (3.0), `tribe_weight_tie` (2.0), `tribe_weight_belief` (1.0), `tribe_weight_acting` (3.0), `tribe_weight_settlement` (2.0), `tribe_weight_monument` (2.0), `tribe_weight_settlement` (2.0), `tribe_points_fade_turns` (100.0), `tribe_score_threshold` (100.0); and the reach levers `reach_chief_people` (150.0), `reach_paramount_bands` (4.0), `over_reach_efficiency` (0.5); and the levy levers `levy_share_low` (0.25), `levy_share_normal` (0.5), `levy_share_high` (1.0), `tribe_acting_full_share` (0.2); and the city levers `city_decay_grace_turns` (20), `city_join_offer_turns` (5), `city_join_auto_turns` (5), `specialization_food_extra_turns` (10), `teaching_share_per_teacher` (0.002), `rites_belief_per_worker` (0.003), `rites_half_saturation` (50.0) ("A city grows out of a tribe"); and the kind levers `practice_per_monument_keeping` (0.4), `practice_per_rites_belief` (2.0), `practice_per_craft_work` (0.05), `practice_per_lesson_taught` (40.0), `work_help_per_experience` (0.005), `work_home_bonus` (1.25), `work_level_share` (0.7), each finite and `>= 0` (0 switches it off). Strict: every key required, unknown keys rejected; the practice levers (bar `practice_per_tribe_joined`), the fade turns, the threshold and the two reaches finite and `> 0`, the seven weights and `practice_per_tribe_joined` finite and `>= 0`, `over_reach_efficiency` finite and in `(0, 1]`, the three levy shares `0 < low <= normal <= high <= 1`, `tribe_acting_full_share` in `(0, 1]`. All are Workbench levers (`ConfigOverrideKind::Leadership`, proto 11) |
+| `src/data/leadership_config.json` (env `LEADERSHIP_CONFIG_PATH`; `leadership_config.rs`) | `practice_threshold` (10.0), `practice_growth_per_leader` (1.0, finite `>= 0`), `acting_leader_turns` (5, `>= 1`), `tribe_name_max_chars` (24, `>= 1`), `practice_per_directed_build` (3.0), `practice_per_split` (3.0), `practice_per_herd_hex` (1.0), `practice_per_stage_reached` (5.0), `practice_per_tribe_joined` (5.0); and the tribe levers `tribe_weight_origin` (3.0), `tribe_weight_likeness` (3.0), `tribe_weight_tie` (2.0), `tribe_weight_belief` (1.0), `tribe_weight_acting` (3.0), `tribe_weight_settlement` (2.0), `tribe_weight_monument` (2.0), `tribe_weight_settlement` (2.0), `tribe_points_fade_turns` (100.0), `tribe_score_threshold` (100.0); and the reach levers `reach_chief_people` (150.0), `reach_paramount_bands` (4.0), `over_reach_efficiency` (0.5); and the levy levers `levy_share_low` (0.25), `levy_share_normal` (0.5), `levy_share_high` (1.0), `tribe_acting_full_share` (0.2); and the city levers `city_decay_grace_turns` (20), `city_join_offer_turns` (5), `city_join_auto_turns` (5), `specialization_food_extra_turns` (10), `teaching_share_per_teacher` (0.002), `rites_belief_per_worker` (0.003), `rites_half_saturation` (50.0) ("A city grows out of a tribe"); and the kind levers `practice_per_monument_keeping` (0.4), `practice_per_rites_belief` (2.0), `practice_per_craft_work` (0.05), `practice_per_lesson_taught` (40.0), `work_help_per_experience` (0.005), `work_home_bonus` (1.25), `work_level_share` (0.7), each finite and `>= 0` (0 switches it off); and the age levers `leader_age_youngest` (35), `leader_age_oldest` (55, `>=` the youngest), `leader_life_factor` (1.5, finite `> 0`), `leader_life_spread` (0.05, in `[0, 1)`), `leader_old_notice_turns` (5; 0 = no notice) ("Age and old age"). Strict: every key required, unknown keys rejected; the practice levers (bar `practice_per_tribe_joined`), the fade turns, the threshold and the two reaches finite and `> 0`, the seven weights and `practice_per_tribe_joined` finite and `>= 0`, `over_reach_efficiency` finite and in `(0, 1]`, the three levy shares `0 < low <= normal <= high <= 1`, `tribe_acting_full_share` in `(0, 1]`. All are Workbench levers (`ConfigOverrideKind::Leadership`, proto 11) |
 | `src/data/command_config.json` (env `COMMAND_CONFIG_PATH`; `command_config.rs`) | military leaders and headquarters: `military_points_won` 3, `military_points_lost` 5, `military_points_broke` 2, `leader_exposure` 0.4, `shaken_penalty` 0.1, `help_per_experience` 0.003, `other_kind_share` 0.5, `home_bonus` 1.25, `level_share` 0.7, `headquarters_people` (by level 1..7: 2, 3, 4, 6, 8, 12, 16), `headquarters_leader_death` 1.0, `range_first` 3, `range_growth` 1.5, `experience_per_range_hex` 20, `range_fade_multiple` 2.0, `road_hex_cost` 0.5, `exposed_tiles` 3, and `media` (id, word, range multiplier, required knowledge or null; the best known is used; one row, `runners` x1). Workbench levers under Army leaders (`ConfigOverrideKind::Command`, proto 20) |
 | `src/data/leader_names.json` (env `LEADER_NAMES_PATH`; `leader_names.rs`) | The leader-name pool — content, not tuning. A duplicate or empty pool is refused at load |
 | `intensification_ladder.json` → `rungs[].directed_work` | `true` on `cultivate`, `sow`, `tame`, `corral`, `food_stores:storage_pit`, `food_stores:granary` and `belief:monument` |
@@ -255,7 +294,8 @@ leader 4.4% / 13.1% / 21.9%.
 
 - **Save**: `SimState::leaders` (`LeaderRegistry`) and `BandRecord::leadership`; no `Entity` in
   either (`SAVE_FORMAT_VERSION` 129: the banks by kind, the work help on the band, the bench and the
-  tribe, and the monument's keeper help).
+  tribe, and the monument's keeper help; 130: each leader's `born_turn`, `dies_turn` and
+  `notice_given`).
 - **Wire, the band row**: appended to `PopulationCohortState` — `leaderName`, `leaderKind` (0 none, 1
   chief, 2 elders' council), `leadershipPractice` (the sum), `leadershipThreshold` (the price of the
   band's NEXT leader) and the five per-source parts `leadershipFromBuilds`, `leadershipFromSplits`,
@@ -278,7 +318,8 @@ leader 4.4% / 13.1% / 21.9%.
   id order, re-sent whole when it changes: `LeaderState { id, name, specialty, specialtyWord,
   experience, experienceByKind, homeKind (1 band, 2 tribe, 3 city, 4 unit), homeId, homeName,
   postKind (0 pool, 1 band, 2 tribe, 3 unit), postId, postName, earnedTurn, sinceTurn (0 in the
-  pool) }`. `experience` is the total; `experienceByKind` rows are `{ specialty, specialtyWord,
+  pool), bornTurn, old }`. `bornTurn` is sent rather than an age, so the section is not re-sent every
+  turn; `old` is `notice_given`, and `dies_turn` is not on the wire. `experience` is the total; `experienceByKind` rows are `{ specialty, specialtyWord,
   points, help, helpAtHome }` for kinds with points above 0, `help` / `helpAtHome` being that
   leader's own work help away from and at home (0 for Military). An acting tribe
   leader reads as their band post; the tribe side is on the band row.
@@ -920,10 +961,12 @@ chief or a council, nor anyone's name.
 | `bands[].leader_kind` | that leader's specialty, one of the five words of `leader_pool[].kind`; absent is `civic` | without `leader: true` (`bands[j].leader_kind`); an unknown word fails the parse |
 | `bands[].leader_experience` | that leader's experience in `leader_kind`; absent is untried | without `leader: true`, negative or not finite (`bands[j].leader_experience`) |
 | `bands[].other_experience: { "<kind>": points }` | that leader's experience in kinds other than `leader_kind` | without `leader: true` (`bands[j].other_experience`); their own kind, an unknown kind, a figure negative or not finite (`bands[j].other_experience.<kind>`) |
+| `bands[].leader_age` | that leader's age in turns at load; absent is drawn | without `leader: true` (`bands[j].leader_age`) |
+| `bands[].leader_turns_left` | the turns that leader lives past the load; absent is drawn | without `leader: true`, or 0 (`bands[j].leader_turns_left`) |
 | `bands[].leadership_practice` | the practice banked toward the band's next leader, the figure at load | negative or not finite (`bands[j].leadership_practice`) |
 | `bands[].leader_banks: { "<kind>": points }` | points banked toward the band's next leader of each kind but Civic | a key that is not such a kind, a figure negative or not finite (`bands[j].leader_banks.<kind>`) |
 | `factions[].tribes[].leader_banks` | the same for the tribe's banks | the same (`tribes[k].leader_banks.<kind>`) |
-| `factions[].leader_pool: [{ home, experience, kind, other_experience }]` | leaders waiting in the pool at load; `home` is a band id of this faction, `kind` `civic` (absent), `military`, `religious`, `engineer` or `education` (`apply_leader_pool`) | `home` is not a band of this faction (`leader_pool[k].home`); `experience` negative or not finite (`leader_pool[k].experience`); `other_experience` as on a band (`leader_pool[k].other_experience.<kind>`) |
+| `factions[].leader_pool: [{ home, experience, kind, other_experience, age, turns_left }]` | leaders waiting in the pool at load; `home` is a band id of this faction, `kind` `civic` (absent), `military`, `religious`, `engineer` or `education` (`apply_leader_pool`) | `home` is not a band of this faction (`leader_pool[k].home`); `experience` negative or not finite (`leader_pool[k].experience`); `other_experience` as on a band (`leader_pool[k].other_experience.<kind>`); `turns_left` of 0 (`leader_pool[k].turns_left`) |
 
 **`leader: true`.** The setter runs in `finish_scenario` after the outfit and auto-craft replays and
 immediately before labor (a `band_order` entry needs a leader, and a led band's restaff runs its
@@ -935,6 +978,10 @@ reset first, and its build-turn holder removed). It mints a real person through
 current tick, and the same `LeaderEmerged` feed line (`emergence_entry`) is written. A band that
 already has a leader is left alone. A scenario tribe opens with an acting leader, as any new tribe
 does.
+
+**Lives** (`LeaderRegistry::set_life`, as of the load's turn). An age alone keeps the drawn age at
+death, so the turns left move with it; `turns_left` sets the day outright. A scenario names no unit's
+leader, so a unit leader's life is stated on the waiting leader.
 
 **`leader_pool`.** Each entry is minted through `LeaderRegistry::mint` in file order, after every
 band's own leader, with no feed line. **A pool leader counts as earned by the home band**: its
@@ -956,7 +1003,8 @@ a leader on the first turn.
 for Civic), `leader_experience` and `other_experience` (the holder's experience in their own kind and
 in each other, with the points not yet handed over; 0 is left out), `leadership_practice` (always on a led band, else when
 above 0) and `leader_pool` (the faction's waiting leaders whose home is a band of its section, with
-their `kind`, `experience` and `other_experience`). Noted and not exported: a leader's name (derived
+their `kind`, `experience` and `other_experience`), with every exported leader's age and turns left
+(`leader_age`, `leader_turns_left`, `age`, `turns_left`). Noted and not exported: a leader's name (derived
 again from the new leader id) and whether they are a chief or a council (from the culture axis),
 a tribe's settled leader, a waiting leader whose home is a tribe, a city or a band outside the
 section, and a band whose reload counts a different number earned of any kind (one of its people holds another
@@ -966,7 +1014,9 @@ post). A band's post holder reloads with that band as home.
 (`tests/leaders_playtest_scenario.rs`): a pool leader of every kind, a kept monument and banks that
 raise a Religious Leader and an Engineer within about 5 turns, and a tribe Education bank that a ward
 put on Learning (its wood and stone orders released and their hands taken off) fills within a few
-turns of the city forming. It leaves `woodcraft` unlearned so there is a lesson to teach.
+turns of the city forming. It leaves `woodcraft` unlearned so there is a lesson to teach. Three of
+its leaders are very old (4, 8 and 14 turns left); everyone else it names lives past turn 60.
+`army_leaders_playtest.json` gives its most experienced waiting Military Leader 10 turns.
 
 ### The `tribes` section
 

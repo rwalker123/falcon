@@ -1121,6 +1121,56 @@
           "step": 0.05,
           "default": 0.7,
           "hint": "The share of a settled tribe leader's help that reaches each member band."
+        },
+        {
+          "pointer": "/leader_age_youngest",
+          "label": "Youngest new leader",
+          "type": "int",
+          "min": 18,
+          "max": 80,
+          "step": 1,
+          "default": 35,
+          "hint": "The youngest a person appears as a leader, in turns of age."
+        },
+        {
+          "pointer": "/leader_age_oldest",
+          "label": "Oldest new leader",
+          "type": "int",
+          "min": 18,
+          "max": 80,
+          "step": 1,
+          "default": 55,
+          "hint": "The oldest a person appears as a leader. At least the youngest."
+        },
+        {
+          "pointer": "/leader_life_factor",
+          "label": "Leader lifespan",
+          "type": "float",
+          "min": 0.5,
+          "max": 3,
+          "step": 0.1,
+          "default": 1.5,
+          "hint": "How many times their people's normal life a leader lives."
+        },
+        {
+          "pointer": "/leader_life_spread",
+          "label": "Lifespan spread",
+          "type": "float",
+          "min": 0,
+          "max": 0.5,
+          "step": 0.01,
+          "default": 0.05,
+          "hint": "How far either way one leader's life can fall from that, as a share."
+        },
+        {
+          "pointer": "/leader_old_notice_turns",
+          "label": "Old age notice",
+          "type": "int",
+          "min": 0,
+          "max": 50,
+          "step": 1,
+          "default": 5,
+          "hint": "How many turns before a leader's death their old age is told. 0 tells nobody."
         }
       ]
     },

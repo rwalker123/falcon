@@ -15,8 +15,9 @@ mod common;
 use bevy::prelude::*;
 use common::war_playtest::{economy_faults, load_world, pen_faults, published};
 use core_sim::{
-    run_turn, BandId, CityRegistry, LaborAllocation, LaborTarget, LeaderId, LeaderPost,
-    LeaderRegistry, LeaderSpecialty, LeadershipConfigHandle, TribeRegistry,
+    run_turn, BandId, CityRegistry, CommandEventKind, CommandEventLog, LaborAllocation,
+    LaborTarget, LeaderId, LeaderPost, LeaderRegistry, LeaderSpecialty, LeadershipConfigHandle,
+    SimulationTick, TribeRegistry,
 };
 use serde_json::Value;
 use sim_runtime::BandOrderAction;
@@ -221,4 +222,69 @@ fn the_leaders_playtest_raises_each_new_kind_within_a_few_turns() {
         run_turn(&mut app);
     }
     assert!(of_kind(&app, LeaderSpecialty::Education) > educators);
+}
+
+/// The leaders the file means to lose early, by the turns it gives them.
+const VERY_OLD_SOON: [u32; 3] = [4, 8, 14];
+/// Everyone else the file names lives past this turn.
+const OTHERS_LIVE_PAST: u64 = 60;
+
+#[test]
+fn the_old_leaders_are_told_of_and_die_on_the_files_turns() {
+    let mut app = load_world(FILE);
+    let start = app.world.resource::<SimulationTick>().0;
+    let registry = app.world.resource::<LeaderRegistry>();
+    let mut soon = Vec::new();
+    for person in registry.iter() {
+        let left = person.turns_left(start);
+        if VERY_OLD_SOON.contains(&left) {
+            soon.push((left, person.id));
+        } else {
+            assert!(
+                person.dies_turn > OTHERS_LIVE_PAST,
+                "{} has {left} turns left",
+                person.name
+            );
+        }
+    }
+    soon.sort();
+    assert_eq!(
+        soon.iter().map(|(left, _)| *left).collect::<Vec<_>>(),
+        VERY_OLD_SOON
+    );
+    let notice = app
+        .world
+        .resource::<LeadershipConfigHandle>()
+        .get()
+        .leader_old_notice_turns;
+    let last = *VERY_OLD_SOON.last().unwrap();
+    let mut told = Vec::new();
+    let mut died = Vec::new();
+    for _ in 0..=last {
+        let tick = app.world.resource::<SimulationTick>().0;
+        run_turn(&mut app);
+        for (left, id) in &soon {
+            let about = format!("leader={} ", id.0);
+            for entry in app.world.resource::<CommandEventLog>().iter() {
+                let seen = match entry.kind {
+                    CommandEventKind::LeaderOld => &mut told,
+                    CommandEventKind::LeaderDied => &mut died,
+                    _ => continue,
+                };
+                let ours = entry.tick == tick
+                    && entry
+                        .detail
+                        .as_deref()
+                        .is_some_and(|d| d.starts_with(&about));
+                if ours {
+                    seen.push((*left, tick - start));
+                }
+            }
+        }
+    }
+    let notice = u64::from(notice);
+    // The one with fewer turns than the notice is told of at once.
+    assert_eq!(told, vec![(4, 0), (8, 8 - notice), (14, 14 - notice)]);
+    assert_eq!(died, vec![(4, 4), (8, 8), (14, 14)]);
+    core_sim::check_leader_agreement(&mut app.world).expect("the posts agree");
 }

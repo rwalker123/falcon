@@ -36,6 +36,8 @@ var _filter := V.TYPE_ALL
 var _query := ""
 var _open_groups: Dictionary = {}
 
+## The snapshot's turn, which ages are read against.
+var _turn := 0
 var _faction := HudConst.PLAYER_FACTION_ID
 var _leaders: Array = []
 var _places: Array = []
@@ -81,11 +83,12 @@ func target() -> String:
 	return _target
 
 ## The world this sheet draws. Re-renders an open sheet; one whose subject has gone closes.
-func set_world(faction: int, leaders: Array, places: Array, units: Array = []) -> void:
+func set_world(faction: int, leaders: Array, places: Array, units: Array, turn: int) -> void:
 	_faction = faction
 	_leaders = leaders
 	_places = places
 	_units = units
+	_turn = turn
 	_by_key = LeaderRules.index_places(places)
 	_by_id = LeaderRules.index_leaders(leaders)
 	_max_exp = LeaderRules.max_experience(leaders)
@@ -102,6 +105,9 @@ func set_world(faction: int, leaders: Array, places: Array, units: Array = []) -
 	if gone:
 		close()
 		return
+	# Whoever was chosen has died: the picker stays and chooses again.
+	if _mode == MODE_PICK and _pick != V.NO_LEADER and not _by_id.has(_pick):
+		_pick = V.NO_LEADER if _is_unit_pick() else LeaderRules.default_pick(_by_key[_place_key], _leaders, _places)
 	_render()
 
 func open_pick(place_key: String) -> void:
@@ -324,14 +330,12 @@ func _render_head() -> void:
 		row.add_child(_face(leader, V.ASSIGN_PORTRAIT_FACE))
 		words.add_child(_clipped(V.ASSIGN_TITLE_FORMAT % leader[V.KEY_NAME], V.TITLE_FONT_SIZE, HudStyle.INK))
 		var home_name := LeaderRules.home_label(leader, _places, _by_key)
-		var sub := V.ASSIGN_SUB_FORMAT % [leader[V.KEY_SPECIALTY_WORD], LeaderRules.experience(leader), home_name]
+		var sub := V.ASSIGN_SUB_FORMAT % [leader[V.KEY_SPECIALTY_WORD], LeaderRules.experience(leader)]
+		var rest := V.ASSIGN_SUB_FROM_FORMAT % home_name if home_name != "" else ""
 		var held := LeaderRules.held_key(leader)
 		if _by_key.has(held):
-			sub += V.ASSIGN_SUB_LEADS_FORMAT % _by_key[held]["name"]
-		if home_name == "":
-			sub = V.ASSIGN_SUB_FORMAT.get_slice(" · from", 0) % [leader[V.KEY_SPECIALTY_WORD],
-				LeaderRules.experience(leader)]
-		words.add_child(_clipped(sub, V.BODY_FONT_SIZE, HudStyle.INK_DIM))
+			rest += V.ASSIGN_SUB_LEADS_FORMAT % _by_key[held]["name"]
+		words.add_child(age_line(sub, leader, _turn, V.BODY_FONT_SIZE, HudStyle.INK_DIM, rest))
 	row.add_child(words)
 	var close_button := _button(V.CLOSE_GLYPH, "ghost", close)
 	close_button.tooltip_text = V.CLOSE_TIP
@@ -437,7 +441,7 @@ func _restore_scroll(offset: int) -> void:
 # ---- one leader's details -----------------------------------------------------------------------------------------
 
 func _details_world() -> Dictionary:
-	return {"faction": _faction, "places": _places, "by_key": _by_key, "units": _units}
+	return {"faction": _faction, "places": _places, "by_key": _by_key, "units": _units, "turn": _turn}
 
 func _details_footer() -> void:
 	var leader: Dictionary = _by_id[_leader_id]
@@ -522,7 +526,8 @@ func _pick_row(place: Dictionary, leader: Dictionary) -> Control:
 	line.add_child(_face(leader, V.PICK_PORTRAIT))
 	var who := _stack(V.PICK_NAME_WIDTH)
 	who.add_child(_clipped(String(leader[V.KEY_NAME]), V.NAME_FONT_SIZE, HudStyle.INK))
-	who.add_child(_clipped(String(leader[V.KEY_SPECIALTY_WORD]), V.SMALL_FONT_SIZE, HudStyle.INK_DIM))
+	who.add_child(age_line(String(leader[V.KEY_SPECIALTY_WORD]), leader, _turn, V.SMALL_FONT_SIZE,
+		HudStyle.INK_DIM))
 	line.add_child(who)
 	var where := _stack(0.0)
 	where.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -738,7 +743,7 @@ func _unit_row(leader: Dictionary, place: Dictionary, with_path: bool, indent: f
 	holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	holder.add_child(_clipped(String(current.get(V.KEY_NAME, V.UNIT_NO_LEADER)), V.BODY_FONT_SIZE, HudStyle.INK))
 	if not current.is_empty():
-		holder.add_child(_clipped(_kind_experience(current), V.SMALL_FONT_SIZE, HudStyle.INK_DIM))
+		holder.add_child(age_line(_kind_experience(current), current, _turn, V.SMALL_FONT_SIZE, HudStyle.INK_DIM))
 	line.add_child(holder)
 	if stuck != "":
 		line.add_child(_label(stuck, V.SMALL_FONT_SIZE, HudStyle.INK_DIM))
@@ -837,7 +842,10 @@ func _place_row(leader: Dictionary, place: Dictionary, with_parent: bool, indent
 	elif not bool(place["earned"]):
 		holder_sub = V.EARNS_FIRST_FORMAT % [int(floor(minf(place["practice"], place["need"]))),
 			int(round(place["need"]))]
-	holder.add_child(_clipped(holder_sub, V.SMALL_FONT_SIZE, HudStyle.INK_DIM))
+	if standing_in == "" and not current.is_empty():
+		holder.add_child(age_line(holder_sub, current, _turn, V.SMALL_FONT_SIZE, HudStyle.INK_DIM))
+	else:
+		holder.add_child(_clipped(holder_sub, V.SMALL_FONT_SIZE, HudStyle.INK_DIM))
 	line.add_child(holder)
 	if not current.is_empty():
 		var diff := LeaderRules.experience(leader) - LeaderRules.experience(current)
@@ -896,7 +904,8 @@ func _render_fill() -> void:
 		var sub := V.FILL_SUB_FORMAT % [V.SPECIALTY_CHIPS.get(leader[V.KEY_SPECIALTY],
 			leader[V.KEY_SPECIALTY_WORD]), LeaderRules.experience(leader)] + (V.HOME_SHORT if home else "")
 		flow.add_child(_fill_chip(int(leader[V.KEY_ID]), _face(leader, V.FILL_PORTRAIT),
-			String(leader[V.KEY_NAME]), sub, width, chosen))
+			String(leader[V.KEY_NAME]), sub, width, chosen,
+			age_line("", leader, _turn, V.CAP_FONT_SIZE, HudStyle.INK_DIM)))
 	if list.is_empty() and not bool(choices.get("nobody", false)):
 		flow.add_child(_fill_chip(V.FILL_NEW, _boxed(LeaderPortrait.make(_faction, true, false), V.FILL_PORTRAIT),
 			V.FILL_NEW_NAME, V.FILL_NEW_SUB, V.FILL_CHIP_WIDE, chosen))
@@ -921,7 +930,9 @@ func _render_fill() -> void:
 		HudWidgets.compact(more, V.SMALL_FONT_SIZE, V.CHIP_PADDING_V)
 		_fill_box.add_child(more)
 
-func _fill_chip(id: int, face: Control, title: String, sub: String, width: float, chosen: int) -> Button:
+## `age` is a leader's third line; the chips for nobody and someone new have none.
+func _fill_chip(id: int, face: Control, title: String, sub: String, width: float, chosen: int,
+		age: Control = null) -> Button:
 	var chip := _row_button(id == chosen, V.FILL_CHIP_HEIGHT, func() -> void:
 		_fill = id
 		_render_fill())
@@ -934,6 +945,8 @@ func _fill_chip(id: int, face: Control, title: String, sub: String, width: float
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.add_child(_clipped(title, V.BODY_FONT_SIZE, HudStyle.INK))
 	words.add_child(_clipped(sub, V.CAP_FONT_SIZE, HudStyle.INK_DIM))
+	if age != null:
+		words.add_child(age)
 	line.add_child(words)
 	return chip
 
@@ -1090,7 +1103,7 @@ func _fill_list() -> void:
 		var holder := _stack(0.0)
 		holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		holder.add_child(_clipped(String(leader[V.KEY_NAME]), V.BODY_FONT_SIZE, HudStyle.INK))
-		holder.add_child(_clipped(_kind_experience(leader), V.SMALL_FONT_SIZE, HudStyle.INK_DIM))
+		holder.add_child(age_line(_kind_experience(leader), leader, _turn, V.SMALL_FONT_SIZE, HudStyle.INK_DIM))
 		line.add_child(holder)
 		line.add_child(_difference(leader, {}))
 		_list.add_child(row)
@@ -1285,6 +1298,25 @@ func _apply_station() -> void:
 		HudArmyVocab.PAYLOAD_BAND: band})
 
 # ---- widgets -----------------------------------------------------------------------------------------------------
+
+## **A LINE WITH THE LEADER'S AGE IN IT**: `before · age N · after`, the age in the warning ink while they are
+## very old. Only `after` gives way when the line is short of room, so the age is never cut.
+static func age_line(before: String, leader: Dictionary, turn: int, size_px: int, ink: Color,
+		after: String = "") -> HBoxContainer:
+	var line := HBoxContainer.new()
+	line.mouse_filter = Control.MOUSE_FILTER_PASS
+	line.add_theme_constant_override("separation", 0)
+	if before != "":
+		line.add_child(_label(before + V.JOIN, size_px, ink))
+	var age := _label(LeaderRules.age_words(leader, turn), size_px,
+		HudStyle.WARN if LeaderRules.is_old(leader) else ink)
+	age.set_meta(V.AGE_META, int(leader[V.KEY_ID]))
+	line.add_child(age)
+	if after != "":
+		var tail := _clipped(after, size_px, ink)
+		tail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(tail)
+	return line
 
 func _empty(node: Node) -> void:
 	for child in node.get_children():

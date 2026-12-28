@@ -328,6 +328,9 @@ signal band_work_tab_requested(band_id: int)
 signal army_attack_requested(enemy_unit: int, near_unit: int, near_band: int)
 ## A dead leader's or an overrun headquarters' `Show`: the unit it names and the hex (`(-1, -1)` with none).
 signal army_event_link_requested(unit_id: int, hex: Vector2i)
+## `Show` on a leader's old-age line: the `post=` token, the post's id (0 in the pool) and, for a living leader,
+## their id (a dead one is never named to open).
+signal leader_place_link_requested(post: String, place_id: int, leader_id: int)
 
 # ---- state -----------------------------------------------------------------
 var _dock_edge: int = DEFAULT_EDGE
@@ -604,6 +607,9 @@ func _append(tick: int, kind: String, faction: int, label: String, detail: Strin
 ## the rung now comes off the matched entry. See `HudEventVocab.DETAIL_STATUS_STYLE` for why each
 ## token sits where it does.
 func _resolve_rung(kind: String, detail: String) -> String:
+	# A leader's death of old age was told of beforehand; only a death in battle is an Alert.
+	if _is_age_death(kind, detail):
+		return HudEventVocab.RUNG_NOTABLE
 	# A treaty the OTHER people broke is Notable whatever its kind says (`breach_against_us`): the
 	# status table cannot tell the two `status=ended` lines apart, because the difference is a comparison.
 	if HudEventVocab.is_treaty_end(kind, detail):
@@ -691,8 +697,8 @@ static func detail_phrase(detail: String, kind: String = "") -> String:
 	if (kind == HudLeaderVocab.EVENT_ROSE or kind == HudLeaderVocab.EVENT_POSTED) \
 			and detail.contains(HudLeaderVocab.EVENT_LEADER_TOKEN):
 		return ""
-	# A death's label names the leader and the unit; an overrun adds where.
-	if kind == HudLeaderVocab.EVENT_DIED:
+	# A death's or an old age's label names the leader and their post; an overrun adds where.
+	if kind == HudLeaderVocab.EVENT_DIED or kind == HudLeaderVocab.EVENT_OLD:
 		return ""
 	if kind == HudLeaderVocab.EVENT_OVERRUN:
 		var hex := army_event_hex(detail)
@@ -1452,7 +1458,11 @@ func _make_event_row(event: Dictionary, pinned: bool) -> Control:
 	# **AND WHERE TO GO AND LOOK AT IT.** Last in the row, so the line still reads left to right as
 	# glyph → turn → what happened → the terms → the way there. Built for both surfaces at once: the
 	# expanded log renders its rows through this same function.
-	if [HudLeaderVocab.EVENT_DIED, HudLeaderVocab.EVENT_OVERRUN].has(String(event.get("kind", ""))):
+	if _is_age_line(event):
+		var place_link := _make_leader_place_link(event)
+		if place_link != null:
+			line.add_child(place_link)
+	elif [HudLeaderVocab.EVENT_DIED, HudLeaderVocab.EVENT_OVERRUN].has(String(event.get("kind", ""))):
 		var army_link := _make_army_event_link(event)
 		if army_link != null:
 			line.add_child(army_link)
@@ -1490,6 +1500,37 @@ func _make_army_event_link(event: Dictionary) -> Button:
 	var link := HudWidgets.build_inline_link(HudLeaderVocab.EVENT_SHOW_LINK, HudStyle.SIGNAL,
 		func() -> void: army_event_link_requested.emit(unit, hex))
 	link.name = "ArmyEventLink"
+	link.add_theme_font_size_override("font_size", DETAIL_FONT_SIZE)
+	link.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	link.size_flags_horizontal = Control.SIZE_SHRINK_END
+	return link
+
+## A leader got very old, or died of it.
+func _is_age_line(event: Dictionary) -> bool:
+	var kind := String(event.get("kind", ""))
+	return kind == HudLeaderVocab.EVENT_OLD or _is_age_death(kind, String(event["detail"]))
+
+func _is_age_death(kind: String, detail: String) -> bool:
+	return kind == HudLeaderVocab.EVENT_DIED \
+		and _detail_token(detail, HudLeaderVocab.EVENT_CAUSE_KEY) == HudLeaderVocab.EVENT_CAUSE_AGE
+
+## `Show`: the place led, else a living pool leader's row. `null` for a dead pool leader, who is nowhere.
+func _make_leader_place_link(event: Dictionary) -> Button:
+	var detail := String(event["detail"])
+	var post := _detail_token(detail, HudLeaderVocab.EVENT_POST_KEY)
+	var alive := String(event.get("kind", "")) == HudLeaderVocab.EVENT_OLD
+	var raw_place := _detail_token(detail, post) if post != "" else ""
+	var place_id := int(raw_place) if raw_place.is_valid_int() else 0
+	var raw_leader := _detail_token(detail, HudLeaderVocab.EVENT_LEADER_TOKEN.trim_suffix("="))
+	var leader_id := int(raw_leader) if alive and raw_leader.is_valid_int() else 0
+	if post == HudLeaderVocab.EVENT_POST_POOL:
+		if leader_id == 0:
+			return null
+	elif not raw_place.is_valid_int():
+		return null
+	var link := HudWidgets.build_inline_link(HudLeaderVocab.EVENT_SHOW_LINK, HudStyle.SIGNAL,
+		func() -> void: leader_place_link_requested.emit(post, place_id, leader_id))
+	link.name = "LeaderPlaceLink"
 	link.add_theme_font_size_override("font_size", DETAIL_FONT_SIZE)
 	link.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	link.size_flags_horizontal = Control.SIZE_SHRINK_END

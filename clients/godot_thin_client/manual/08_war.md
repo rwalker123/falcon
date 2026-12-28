@@ -35,6 +35,7 @@ The **Military** tab of your people's page (a fourth column beside Work and Part
 - **You choose who leads.** **Choose…** on an empty post opens the list. Click a unit's leader to open them, with **Replace…** and **Send to the pool**; **Assign** on the Leaders tab works from the leader's side. A unit keeps no leader until you give it one. A unit in the field can only be taken over by a leader marching with it.
 - **What they give.** A leader makes every Squad under them fight better, more with more experience and more at home. The help from higher units adds up, and each level further up gives less. **Help in battle** on a Squad shows the total and who it comes from.
 - **Danger.** A leader can die in battle. They run less risk than their soldiers, but a Squad that is wiped out always loses its leader. The Squad is shaken until the battle ends and the unit is marked **Lost its leader** until someone takes the post. The turn orb tells you on the turn it happens, and again whenever a Military Leader is free to take over.
+- **Old age.** Military Leaders grow old and die like any other (see **Settlements and Society**). Their unit then has no leader until you choose one, but it is not shaken.
 - **Auto-fill leaders…** gives your most experienced free Military Leaders to a unit and the units below it, biggest first. You see the list before you agree.
 
 ## Headquarters
@@ -150,7 +151,7 @@ An army that walks up to a recon party has used its turn: it can attack only on 
 
 *To do: these are designed but not yet in the game.*
 
-- **Leaders who age.** Leaders grow old, die and are succeeded without fuss, and have statistics of their own. *Not built.* (#956)
+- **What a leader is good at.** Leaders with statistics of their own, and a limit on how many units a headquarters can handle well. *Not built.* (#956)
 - **Supplies on the march.** Units supplied over your roads by one supply network. *Not built:* a unit lives on the food it carried. (#955)
 - **Recruitment and replacements.** How soldiers are raised (volunteers, levy, conscription, paid soldiers); units short of fighters are refilled with trained recruits. *Not built:* a tribe levies up to its setting, and each turn a Squad short of its soldiers is refilled from its band's workers. (#957)
 - **National army.** A nation's army above the guards, with **Call up** and **Release**. *Not built.* (#858)

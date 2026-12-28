@@ -21,7 +21,8 @@ use crate::culture::CultureManager;
 use crate::leader_help::{config_of_world, view_of_world, Standing};
 use crate::leader_names::LeaderNameCatalogHandle;
 use crate::leaders::{
-    self, LeaderHome, LeaderNaming, LeaderPost, LeaderRegistry, LeaderSpecialty, NewLeader,
+    self, LeaderClock, LeaderHome, LeaderMaking, LeaderPost, LeaderRegistry, LeaderSpecialty,
+    NewLeader,
 };
 use crate::leadership::{
     leader_axis, leader_threshold, raise_from_bank, raised_entry, BandLeadership,
@@ -160,7 +161,7 @@ fn leader_deaths(world: &mut World, config: &CommandConfig, battles: &[Battle], 
                     dead.faction,
                     format!("{}, who led {unit_name}, has died in battle", dead.name),
                     Some(format!(
-                        "{hex}leader={} name={} unit={} unit_name={unit_name}",
+                        "{hex}leader={} name={} cause=battle unit={} unit_name={unit_name}",
                         dead.id.0, dead.name, loss.unit.0
                     )),
                 ));
@@ -365,12 +366,16 @@ fn raise_to_pool(
         return;
     };
     let map_seed = world.resource::<SimulationConfig>().map_seed;
+    let Some(clock) = LeaderClock::of_world(world) else {
+        return;
+    };
     let entry = {
         let mut registry = world.resource_mut::<LeaderRegistry>();
         let id = registry.mint(
-            LeaderNaming {
+            LeaderMaking {
                 catalog: &names,
                 map_seed,
+                clock,
             },
             NewLeader {
                 faction,
@@ -421,11 +426,16 @@ fn bank_to_band(world: &mut World, band: BandId, faction: FactionId, points: f64
         return;
     };
     let map_seed = world.resource::<SimulationConfig>().map_seed;
+    let Some(clock) = LeaderClock::of_world(world) else {
+        world.entity_mut(entity).insert(leadership);
+        return;
+    };
     let raised = raise_from_bank(
         &mut world.resource_mut::<LeaderRegistry>(),
-        LeaderNaming {
+        LeaderMaking {
             catalog: &names,
             map_seed,
+            clock,
         },
         &config,
         &mut leadership,

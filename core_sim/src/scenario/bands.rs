@@ -29,10 +29,11 @@ use crate::goodwill::Goodwill;
 use crate::intensification::{knows, LadderConfigHandle};
 use crate::leader_names::LeaderNameCatalogHandle;
 use crate::leaders::{
-    self, Leader, LeaderHome, LeaderId, LeaderNaming, LeaderPost, LeaderRegistry, LeaderSpecialty,
-    NewLeader,
+    self, Leader, LeaderClock, LeaderHome, LeaderId, LeaderMaking, LeaderPost, LeaderRegistry,
+    LeaderSpecialty, NewLeader,
 };
 use crate::leadership::{emergence_entry, BandLeadership};
+use crate::leadership_config::LeadershipConfigHandle;
 use crate::materials_config::{MaterialsConfigHandle, READING_MAX, READING_MIN};
 use crate::orders::{FactionId, FactionRegistry};
 use crate::recipes_config::RecipesConfigHandle;
@@ -110,6 +111,12 @@ pub struct PoolLeader {
     )]
     #[schemars(with = "BTreeMap<String, f64>")]
     pub other_experience: BTreeMap<String, f64>,
+    /// Their age in turns at load. Absent: drawn.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub age: Option<u32>,
+    /// The turns they live past the load: at least 1. Absent: drawn.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turns_left: Option<u32>,
     /// What they were earned by. Absent: `civic`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<PoolLeaderKind>,
@@ -207,6 +214,13 @@ pub struct BandEntry {
     )]
     #[schemars(with = "BTreeMap<String, f64>")]
     pub other_experience: BTreeMap<String, f64>,
+    /// The leader's age in turns at load: only valid beside `leader: true`. Absent: drawn.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub leader_age: Option<u32>,
+    /// The turns the leader lives past the load: at least 1, and only valid beside `leader: true`.
+    /// Absent: drawn.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub leader_turns_left: Option<u32>,
     /// The practice banked toward the band's NEXT leader at load ([`apply_leadership_practice`]): at
     /// least 0. At or over that leader's price, one rises on the first turn. Absent leaves what the
     /// build turn banked.
@@ -448,6 +462,7 @@ pub(super) fn check(
                 &format!("{at}.other_experience"),
                 refusals,
             );
+            check_turns_left(pooled.turns_left, format!("{at}.turns_left"), refusals);
         }
     }
 }
@@ -507,6 +522,16 @@ pub(super) fn check_leader_banks(
     }
 }
 
+/// A leader the file states a life for has at least a turn of it left.
+fn check_turns_left(turns: Option<u32>, path: String, refusals: &mut Vec<ScenarioRefusal>) {
+    if turns == Some(0) {
+        refusals.push(ScenarioRefusal::new(
+            path,
+            "a leader has at least 1 turn left",
+        ));
+    }
+}
+
 /// An experience or practice figure is a finite number, at least 0.
 fn check_leader_points(value: f64, path: String, refusals: &mut Vec<ScenarioRefusal>) {
     if !value.is_finite() || value < 0.0 {
@@ -560,6 +585,22 @@ fn check_band(
             refusals,
         );
     }
+    for (given, key) in [
+        (band.leader_age.is_some(), "leader_age"),
+        (band.leader_turns_left.is_some(), "leader_turns_left"),
+    ] {
+        if given && band.leader != Some(true) {
+            refusals.push(ScenarioRefusal::new(
+                format!("{at}.{key}"),
+                "only a band with `leader: true` has a leader to give a life",
+            ));
+        }
+    }
+    check_turns_left(
+        band.leader_turns_left,
+        format!("{at}.leader_turns_left"),
+        refusals,
+    );
     if let Some(practice) = band.leadership_practice {
         check_leader_points(practice, format!("{at}.leadership_practice"), refusals);
     }
@@ -1043,6 +1084,7 @@ pub(super) fn apply_leaders(
     let tick = world.resource::<SimulationTick>().0;
     let map_seed = world.resource::<SimulationConfig>().map_seed;
     let names = world.resource::<LeaderNameCatalogHandle>().get();
+    let clock = scenario_clock(world);
     for faction_setup in &setup.factions {
         for (j, entry) in faction_setup.bands.iter().enumerate() {
             if entry.leader != Some(true) {
@@ -1094,9 +1136,10 @@ pub(super) fn apply_leaders(
             *earned = (*earned).max(1);
             let leader = leaders::raise_first_band_leader(
                 &mut world.resource_mut::<LeaderRegistry>(),
-                LeaderNaming {
+                LeaderMaking {
                     catalog: &names,
                     map_seed,
+                    clock,
                 },
                 &mut leadership,
                 band,
@@ -1106,11 +1149,9 @@ pub(super) fn apply_leaders(
                 entry.leader_experience.unwrap_or(UNTRIED_EXPERIENCE),
                 tick,
             );
-            add_other_experience(
-                &mut world.resource_mut::<LeaderRegistry>(),
-                leader.id,
-                &entry.other_experience,
-            );
+            let mut registry = world.resource_mut::<LeaderRegistry>();
+            add_other_experience(&mut registry, leader.id, &entry.other_experience);
+            registry.set_life(leader.id, tick, entry.leader_age, entry.leader_turns_left);
             world.entity_mut(entity).insert(leadership);
             world
                 .resource_mut::<CommandEventLog>()
@@ -1127,6 +1168,7 @@ pub(super) fn apply_leader_pool(world: &mut World, setup: &ScenarioSetup) {
     let tick = world.resource::<SimulationTick>().0;
     let map_seed = world.resource::<SimulationConfig>().map_seed;
     let names = world.resource::<LeaderNameCatalogHandle>().get();
+    let clock = scenario_clock(world);
     for faction_setup in &setup.factions {
         for pooled in faction_setup.leader_pool.iter().flatten() {
             let Some(band) = setup.spawned.get(&pooled.home).copied() else {
@@ -1137,9 +1179,10 @@ pub(super) fn apply_leader_pool(world: &mut World, setup: &ScenarioSetup) {
             };
             let mut registry = world.resource_mut::<LeaderRegistry>();
             let id = registry.mint(
-                LeaderNaming {
+                LeaderMaking {
                     catalog: &names,
                     map_seed,
+                    clock,
                 },
                 NewLeader {
                     faction: faction_setup.faction,
@@ -1150,6 +1193,7 @@ pub(super) fn apply_leader_pool(world: &mut World, setup: &ScenarioSetup) {
                 },
             );
             add_other_experience(&mut registry, id, &pooled.other_experience);
+            registry.set_life(id, tick, pooled.age, pooled.turns_left);
             if let Some(mut leadership) = world.get_mut::<BandLeadership>(entity) {
                 match pooled.specialty() {
                     LeaderSpecialty::Civic => leadership.leaders_earned += 1,
@@ -1158,6 +1202,14 @@ pub(super) fn apply_leader_pool(world: &mut World, setup: &ScenarioSetup) {
             }
         }
     }
+}
+
+/// What a scenario's leaders draw their lives from: the world's own levers.
+fn scenario_clock(world: &World) -> LeaderClock {
+    LeaderClock::new(
+        &world.resource::<LeadershipConfigHandle>().get(),
+        &world.resource::<DemographicsConfigHandle>().get(),
+    )
 }
 
 /// Give a leader the experience an `other_experience` key states.
@@ -1636,6 +1688,9 @@ fn export_band(
     let leader = holder.is_some().then_some(true);
     let person = holder.and_then(|holder| world.resource::<LeaderRegistry>().get(holder.id));
     let leader_kind = person.and_then(|person| PoolLeaderKind::exported(person.specialty));
+    let tick = world.resource::<SimulationTick>().0;
+    let leader_age = person.map(|person| person.age(tick));
+    let leader_turns_left = person.map(|person| person.turns_left(tick).max(1));
     // Points earned since the last hand-over to the holder are experience too.
     let experience_in = |person: &Leader, kind: LeaderSpecialty| {
         person.experience_in(kind)
@@ -1683,6 +1738,8 @@ fn export_band(
         leader_kind,
         leader_experience,
         other_experience,
+        leader_age,
+        leader_turns_left,
         leadership_practice,
         leader_banks,
         militia,
@@ -1781,6 +1838,7 @@ fn export_leader_pool(
     notes: &mut Vec<String>,
 ) -> Option<Vec<PoolLeader>> {
     let registry = world.resource::<LeaderRegistry>();
+    let tick = world.resource::<SimulationTick>().0;
     let pool: Vec<PoolLeader> = registry
         .pool_of(faction)
         .filter_map(|person| {
@@ -1793,6 +1851,8 @@ fn export_leader_pool(
                 other_experience: exported_other_experience(person.specialty, |kind| {
                     person.experience_in(kind)
                 }),
+                age: Some(person.age(tick)),
+                turns_left: Some(person.turns_left(tick).max(1)),
                 kind: PoolLeaderKind::exported(person.specialty),
             })
         })

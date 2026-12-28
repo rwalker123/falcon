@@ -10277,6 +10277,7 @@ fn command_kind_display(kind: CommandEventKind) -> &'static str {
         CommandEventKind::LeaderPosted => "Leader assignment",
         CommandEventKind::LeaderDied => "Leader died",
         CommandEventKind::HeadquartersOverrun => "Headquarters overrun",
+        CommandEventKind::LeaderOld => "Leader very old",
         CommandEventKind::MilitiaShort => "Militia short of weapons",
         CommandEventKind::CancelOrder => "Cancel order",
         CommandEventKind::SiteDiscovered => "Site discovered",

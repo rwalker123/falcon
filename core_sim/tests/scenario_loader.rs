@@ -2321,6 +2321,19 @@ fn leaders_file() -> Value {
     file
 }
 
+/// Take a band's leader away, with every key that needs one.
+fn unlead(band: &mut Value) {
+    let band = band.as_object_mut().expect("a band");
+    for key in [
+        "leader",
+        "leader_experience",
+        "leader_age",
+        "leader_turns_left",
+    ] {
+        band.remove(key);
+    }
+}
+
 /// The pass-1 refusal paths a file draws.
 fn refused_paths(file: &Value) -> Vec<String> {
     pass_one(&file.to_string())
@@ -2335,9 +2348,8 @@ fn the_leader_keys_load_onto_their_band_and_the_pool() {
     let mut file = leaders_file();
     // A leaderless band's bank is the file's figure too.
     let outlier = &mut file["factions"][0]["bands"][4];
+    unlead(outlier);
     let outlier = outlier.as_object_mut().expect("a band");
-    outlier.remove("leader");
-    outlier.remove("leader_experience");
     outlier.insert("leadership_practice".into(), Value::from(4.5));
     // Its `band_order` rows need a leader.
     file["factions"][0]["labor"]
@@ -2413,10 +2425,8 @@ fn leader_experience_needs_a_leader_and_is_never_negative() {
     file["factions"][0]["bands"][1]["leader_experience"] = Value::from(-1.0);
     assert_eq!(refused_paths(&file), vec![path.to_string()]);
     let mut file = leaders_file();
-    file["factions"][0]["bands"][1]
-        .as_object_mut()
-        .expect("a band")
-        .remove("leader");
+    unlead(&mut file["factions"][0]["bands"][1]);
+    file["factions"][0]["bands"][1]["leader_experience"] = Value::from(1.0);
     assert_eq!(refused_paths(&file), vec![path.to_string()]);
 }
 
@@ -2453,11 +2463,10 @@ fn a_leaders_kind_and_other_experience_need_a_leader_and_name_other_kinds() {
     let pool = "factions[0].leader_pool[0]";
 
     let mut file = leaders_file();
+    unlead(&mut file["factions"][0]["bands"][1]);
     let entry = file["factions"][0]["bands"][1]
         .as_object_mut()
         .expect("a band");
-    entry.remove("leader");
-    entry.remove("leader_experience");
     entry.insert("leader_kind".into(), json!("engineer"));
     entry.insert("other_experience".into(), json!({ "civic": 1.0 }));
     assert_eq!(
@@ -2498,4 +2507,41 @@ fn a_leaders_kind_and_other_experience_need_a_leader_and_name_other_kinds() {
     let mut file = leaders_file();
     file["factions"][0]["bands"][1]["leader_kind"] = json!("piracy");
     assert!(pass_one(&file.to_string()).is_err(), "not a kind");
+}
+
+#[test]
+fn a_leaders_life_keys_need_a_leader_and_a_turn_to_live() {
+    let band = "factions[0].bands[1]";
+    let mut file = leaders_file();
+    unlead(&mut file["factions"][0]["bands"][1]);
+    let entry = file["factions"][0]["bands"][1]
+        .as_object_mut()
+        .expect("a band");
+    entry.insert("leader_age".into(), json!(40));
+    entry.insert("leader_turns_left".into(), json!(5));
+    assert_eq!(
+        refused_paths(&file),
+        vec![
+            format!("{band}.leader_age"),
+            format!("{band}.leader_turns_left"),
+        ]
+    );
+    let mut file = leaders_file();
+    file["factions"][0]["bands"][1]["leader_turns_left"] = json!(0);
+    file["factions"][0]["leader_pool"][0]["turns_left"] = json!(0);
+    assert_eq!(
+        refused_paths(&file),
+        vec![
+            format!("{band}.leader_turns_left"),
+            "factions[0].leader_pool[0].turns_left".to_string(),
+        ]
+    );
+    for (key, value) in [("leader_age", json!(-1)), ("leader_turns_left", json!(2.5))] {
+        let mut file = leaders_file();
+        file["factions"][0]["bands"][1][key] = value;
+        assert!(
+            pass_one(&file.to_string()).is_err(),
+            "{key}: a whole number"
+        );
+    }
 }

@@ -109,6 +109,16 @@ pub struct LeadershipConfig {
     pub work_home_bonus: f64,
     /// The share of a tribe leader's help that reaches a member band.
     pub work_level_share: f64,
+    /// The youngest a person appears as a leader, in turns of age.
+    pub leader_age_youngest: u32,
+    /// The oldest a person appears as a leader; at least the youngest.
+    pub leader_age_oldest: u32,
+    /// How many times their people's normal life a leader lives.
+    pub leader_life_factor: f64,
+    /// How far either way one leader's life can fall from that, as a share in `[0, 1)`.
+    pub leader_life_spread: f64,
+    /// The turns before a leader's death that their old age is told; `0` tells nobody.
+    pub leader_old_notice_turns: u32,
 }
 
 /// The **only** `Default`: it parses the builtin JSON, so `default()` and the shipped tuning are
@@ -251,6 +261,24 @@ impl LeadershipConfig {
             return Err(format!(
                 "rites_half_saturation must be finite and > 0, got {}",
                 self.rites_half_saturation
+            ));
+        }
+        if self.leader_age_oldest < self.leader_age_youngest {
+            return Err(format!(
+                "leader_age_oldest ({}) must be >= leader_age_youngest ({})",
+                self.leader_age_oldest, self.leader_age_youngest
+            ));
+        }
+        if !(self.leader_life_factor.is_finite() && self.leader_life_factor > 0.0) {
+            return Err(format!(
+                "leader_life_factor must be finite and > 0, got {}",
+                self.leader_life_factor
+            ));
+        }
+        if !(0.0..1.0).contains(&self.leader_life_spread) {
+            return Err(format!(
+                "leader_life_spread must be in [0, 1), got {}",
+                self.leader_life_spread
             ));
         }
         let full = self.tribe_acting_full_share;

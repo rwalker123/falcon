@@ -14,21 +14,27 @@
 
 use std::collections::BTreeMap;
 
-use bevy::prelude::*;
+use bevy::{ecs::system::SystemParam, prelude::*};
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    army::{ArmyNames, OrderOfBattle},
+    army_config::ArmyConfigHandle,
     belief::BeliefRegistry,
-    components::{BandId, LaborAllocation, LeadershipReading, PopulationCohort, ResidentBand},
+    city::CityRegistry,
+    components::{
+        BandId, BandName, LaborAllocation, LeadershipReading, PopulationCohort, ResidentBand,
+    },
     culture::{CultureManager, CultureOwner, CultureTraitAxis},
     demographics_config::DemographicsConfigHandle,
+    faction_names::FactionNames,
     food_orders::{OrderReadings, OrderVerdict},
     intensification::LadderConfigHandle,
     intensification::RungDef,
     leader_work::WorkHelp,
     leaders::{
-        self, LeaderHome, LeaderId, LeaderNaming, LeaderParams, LeaderRegistry, LeaderSpecialty,
-        NewLeader,
+        self, Leader, LeaderHome, LeaderId, LeaderMaking, LeaderParams, LeaderPost, LeaderRegistry,
+        LeaderSpecialty, NewLeader, Station,
     },
     leadership_config::{LeadershipConfig, LeadershipConfigHandle},
     mobility::HerdFollowSteps,
@@ -39,6 +45,7 @@ use crate::{
     settlement_stage_config::SettlementStageConfigHandle,
     systems::band_label,
     tile_improvement::TileImprovementRegistry,
+    tribe::TribeRegistry,
     wellbeing_config::{LeadershipMoraleConfig, WellbeingConfigHandle},
 };
 
@@ -71,6 +78,11 @@ impl LeaderKind {
         } else {
             LeaderKind::ElderCouncil
         }
+    }
+
+    /// Whether the post is a council's, whose named person speaks for it.
+    pub fn is_council(self) -> bool {
+        self == LeaderKind::ElderCouncil
     }
 
     /// The `kind=` token a feed line carries.
@@ -406,7 +418,7 @@ pub enum RaisedLeader {
 #[allow(clippy::too_many_arguments)] // the registry, the band and what is being raised
 pub fn raise_from_bank(
     registry: &mut LeaderRegistry,
-    naming: LeaderNaming<'_>,
+    making: LeaderMaking<'_>,
     config: &LeadershipConfig,
     leadership: &mut BandLeadership,
     band: BandId,
@@ -421,7 +433,7 @@ pub fn raise_from_bank(
     if leadership.leader.is_some() {
         let paid = leadership.pay_for(config, specialty)?;
         return Some(RaisedLeader::Pooled(registry.mint(
-            naming,
+            making,
             NewLeader {
                 faction,
                 specialty,
@@ -434,7 +446,7 @@ pub fn raise_from_bank(
     let axis_value = axis()?;
     let paid = leadership.pay_for(config, specialty)?;
     Some(RaisedLeader::First(leaders::raise_first_band_leader(
-        registry, naming, leadership, band, faction, specialty, axis_value, paid, turn,
+        registry, making, leadership, band, faction, specialty, axis_value, paid, turn,
     )))
 }
 
@@ -712,6 +724,7 @@ pub fn advance_leadership(
     mut bands: Query<LeadershipBandItems, With<ResidentBand>>,
     mut proposals: ResMut<crate::chief_proposals::ChiefProposalBook>,
     cities: Res<crate::city::CityRegistry>,
+    mut posts: SuccessionPosts,
 ) {
     let config = config.get();
     // Every band's OWN stage as of this turn -- the same reading `advance_settlements` makes, via
@@ -730,10 +743,21 @@ pub fn advance_leadership(
         .iter()
         .map(|(band, cohort, ..)| (*band, cohort.faction))
         .collect();
-    let (registry, naming) = people.split();
+    let (registry, making) = people.split();
     leaders::reconcile(registry, &peoples);
     let mut ordered: Vec<_> = bands.iter_mut().collect();
     ordered.sort_by_key(|(band, _, _, _, _)| **band);
+    // Old age before this turn's points are handed out, so a successor is the one who gets them.
+    pass_of_years(
+        tick.0,
+        config.leader_old_notice_turns,
+        registry,
+        making,
+        &mut ordered,
+        &mut posts,
+        &cities,
+        &mut event_log,
+    );
     for (band, cohort, leadership, _, _) in ordered.iter_mut() {
         if let Some(steps) = follow_steps.as_deref() {
             leadership.credit_herd_hexes(&config, steps.hexes_of(**band));
@@ -752,7 +776,7 @@ pub fn advance_leadership(
             }
             let Some(raised) = raise_from_bank(
                 registry,
-                naming,
+                making,
                 &config,
                 leadership,
                 **band,
@@ -781,6 +805,150 @@ pub fn advance_leadership(
     // drift just read are spent.
     proposals.rotate_met_builds();
     announce_chief_takeover(tick.0, &mut event_log, &mut bands);
+}
+
+/// The posts outside the bands that old age reaches: what names a tribe's and a unit's.
+#[derive(SystemParam)]
+pub struct SuccessionPosts<'w> {
+    tribes: Option<Res<'w, TribeRegistry>>,
+    army: Option<ResMut<'w, OrderOfBattle>>,
+    army_config: Option<Res<'w, ArmyConfigHandle>>,
+    faction_names: Option<Res<'w, FactionNames>>,
+}
+
+/// One band row of [`advance_leadership`], as the succession reads and writes it.
+type OrderedBand<'a> = (
+    &'a BandId,
+    &'a PopulationCohort,
+    Mut<'a, BandLeadership>,
+    Option<&'a BandName>,
+    Option<Mut<'a, LaborAllocation>>,
+);
+
+/// **WHERE `leader` STANDS**, as the lines about their age name it.
+fn station_of(
+    leader: &Leader,
+    bands: &[OrderedBand],
+    posts: &SuccessionPosts,
+    cities: &CityRegistry,
+) -> Station {
+    let band_name = |band: BandId| {
+        bands
+            .iter()
+            .find(|(id, ..)| **id == band)
+            .and_then(|(.., name, _)| name.map(|name| name.0.clone()))
+            .unwrap_or_else(|| band_label(band))
+    };
+    match leader.post {
+        Some(LeaderPost::Band(band)) => Station::Band {
+            band,
+            name: band_name(band),
+            council: bands.iter().any(|(id, _, leadership, ..)| {
+                **id == band
+                    && leadership
+                        .leader
+                        .as_ref()
+                        .is_some_and(|held| held.kind.is_council())
+            }),
+            ward: cities.city_of(band).is_some(),
+        },
+        Some(LeaderPost::Tribe(id)) => {
+            let tribe = posts.tribes.as_deref().and_then(|tribes| tribes.get(id));
+            Station::Tribe {
+                tribe: id,
+                title: tribe.map_or_else(String::new, |tribe| cities.title_of_tribe(tribe)),
+                council: tribe.is_some_and(|tribe| tribe.leader.kind.is_council()),
+                seat: tribe.map(|tribe| tribe.seat),
+            }
+        }
+        Some(LeaderPost::Unit(unit)) => {
+            let army = posts
+                .army_config
+                .as_deref()
+                .map(|handle| handle.get())
+                .unwrap_or_default();
+            let names = ArmyNames::new(
+                &army,
+                posts.faction_names.as_deref(),
+                bands
+                    .iter()
+                    .filter_map(|(band, .., name, _)| Some((**band, name.map(|n| n.0.clone())?)))
+                    .collect(),
+            );
+            let oob = posts.army.as_deref();
+            Station::Unit {
+                unit,
+                name: oob.map_or_else(String::new, |oob| oob.unit_name(unit, &names)),
+                band: oob.and_then(|oob| oob.get(unit)).and_then(|found| {
+                    found
+                        .band
+                        .or_else(|| found.headquarters.as_ref().map(|h| h.band))
+                }),
+            }
+        }
+        None => Station::Pool {
+            home: match leader.home {
+                LeaderHome::Band(band) => Some(band),
+                _ => None,
+            },
+        },
+    }
+}
+
+/// **OLD AGE** (`leaders.rs`): every leader whose turn has come dies, whatever post they hold, and
+/// then everyone newly inside the notice window is told of once.
+///
+/// All of the turn's dead leave the registry before any post is filled, so nobody is seated on the
+/// turn they die. A band's post is filled at once ([`leaders::fill_band_post`]), a unit's stays empty
+/// and marked, and a tribe's is picked again by [`crate::tribe::advance_tribes`] later in the turn.
+#[allow(clippy::too_many_arguments)] // the registry, the bands and what names the other posts
+fn pass_of_years(
+    tick: u64,
+    notice_turns: u32,
+    registry: &mut LeaderRegistry,
+    making: LeaderMaking<'_>,
+    bands: &mut [OrderedBand],
+    posts: &mut SuccessionPosts,
+    cities: &CityRegistry,
+    event_log: &mut CommandEventLog,
+) {
+    let due = registry.due(tick);
+    let dead: Vec<Leader> = due.into_iter().filter_map(|id| registry.die(id)).collect();
+    for person in dead {
+        let station = station_of(&person, bands, posts, cities);
+        let next = match person.post {
+            Some(LeaderPost::Band(band)) => bands
+                .iter_mut()
+                .find(|(id, ..)| **id == band)
+                .and_then(|(_, cohort, leadership, ..)| {
+                    leaders::fill_band_post(
+                        registry,
+                        making,
+                        leadership,
+                        band,
+                        cohort.faction,
+                        tick,
+                    )
+                }),
+            Some(LeaderPost::Unit(unit)) => {
+                if let Some(oob) = posts.army.as_deref_mut() {
+                    oob.mark_lost_leader(unit, true);
+                }
+                None
+            }
+            _ => None,
+        };
+        event_log.push(leaders::died_of_age_entry(
+            tick,
+            &person,
+            &station,
+            next.as_ref(),
+        ));
+    }
+    for person in registry.take_notices(tick, notice_turns) {
+        let station = station_of(&person, bands, posts, cities);
+        event_log.push(leaders::old_entry(tick, &person, &station));
+    }
 }
 
 /// **ONE FEED LINE PER BAND WHEN A CHIEF TAKES OVER** (#860): the managing pass

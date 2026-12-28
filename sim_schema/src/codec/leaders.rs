@@ -55,6 +55,8 @@ fn create_leaders<'a>(
                     postName: Some(post_name),
                     earnedTurn: leader.earned_turn,
                     sinceTurn: leader.since_turn,
+                    bornTurn: leader.born_turn,
+                    old: leader.old,
                 },
             )
         })
@@ -91,6 +93,8 @@ fn decode_leader(row: fb::LeaderState<'_>) -> LeaderState {
         post_name: text(row.postName()),
         earned_turn: row.earnedTurn(),
         since_turn: row.sinceTurn(),
+        born_turn: row.bornTurn(),
+        old: row.old(),
     }
 }
 

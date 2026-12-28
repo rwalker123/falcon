@@ -15,6 +15,9 @@ const KEY_EXPERIENCE := "experience"
 ## `help_at_home` are shares (0.31 = 31%).
 const KEY_EXPERIENCE_BY_KIND := "experience_by_kind"
 const KEY_POINTS := "points"
+## The turn the leader was born, negative for people grown before turn 0, and whether their old age has been told.
+const KEY_BORN_TURN := "born_turn"
+const KEY_OLD := "old"
 const KEY_HELP := "help"
 const KEY_HELP_AT_HOME := "help_at_home"
 const KEY_HOME_KIND := "home_kind"
@@ -82,6 +85,12 @@ const TITLE_CITY_ASSEMBLY := "city assembly speaker"
 ## The chip word per specialty token (`LeaderSpecialty::token`).
 const SPECIALTY_CHIPS := {SPECIALTY_CIVIC: "Civic", SPECIALTY_MILITARY: "Military",
 	SPECIALTY_RELIGIOUS: "Religious", SPECIALTY_ENGINEER: "Engineer", SPECIALTY_EDUCATION: "Education"}
+
+# ---- age ------------------------------------------------------------------------------------------------------
+const AGE_FORMAT := "age %d"
+const VERY_OLD := "very old"
+const VERY_OLD_TIP := "Has not long to live.\nChoose who follows them."
+const AGE_META := "leader_age"
 
 # ---- what a leader gives --------------------------------------------------------------------------------------
 ## What each kind helps, as the screens name it. Military help is the army's own figure.
@@ -160,7 +169,8 @@ const FILL_NEW := -1
 
 # ---- the assign panel -------------------------------------------------------------------------------------------
 const ASSIGN_TITLE_FORMAT := "Where should %s lead?"
-const ASSIGN_SUB_FORMAT := "%s · experience %d · from %s"
+const ASSIGN_SUB_FORMAT := "%s · experience %d"
+const ASSIGN_SUB_FROM_FORMAT := " · from %s"
 const ASSIGN_SUB_LEADS_FORMAT := " · leads %s now"
 const ASSIGN_SEARCH_PLACEHOLDER := "Find a place or its leader"
 const TYPE_ALL := "all"
@@ -206,6 +216,11 @@ const MOVE_BUTTON := "Move"
 # ---- the turn orb and the event dock ----------------------------------------------------------------------------
 const ORB_NEEDED_KIND := "leader_needed"
 const ORB_RISEN_KIND := "leader_risen"
+const ORB_OLD_KIND := "leader_very_old"
+const ORB_DIED_KIND := "leader_died_of_age"
+const ORB_OLD_FORMAT := "%s is very old"
+const ORB_DIED_FORMAT := "%s has died"
+const ORB_SUCCESSOR_FORMAT := "%s leads %s now"
 const ORB_NEEDED_FORMAT := "%s needs a leader"
 const ORB_RISEN_FORMAT := "%s, %s"
 const ORB_RISEN_DETAIL_FORMAT := "Has risen in %s and joined the pool"
@@ -213,6 +228,20 @@ const ORB_SEE := "See"
 const EVENT_ROSE := "leader_rose"
 const EVENT_POSTED := "leader_posted"
 const EVENT_LEADER_TOKEN := "leader="
+const EVENT_OLD := "leader_old"
+## Detail tokens of the old-age lines. A name may hold spaces, so it runs to the token after it (`next_name` to
+## the end).
+const EVENT_NAME_TOKEN := "name="
+const EVENT_AGE_TOKEN := " age="
+const EVENT_NEXT_NAME_TOKEN := "next_name="
+const EVENT_BAND_TOKEN := "band="
+const EVENT_CAUSE_KEY := "cause"
+const EVENT_CAUSE_AGE := "age"
+const EVENT_POST_KEY := "post"
+const EVENT_POST_BAND := "band"
+const EVENT_POST_TRIBE := "tribe"
+const EVENT_POST_UNIT := "unit"
+const EVENT_POST_POOL := "pool"
 ## The articles the sim's line puts before the kind, longest first.
 const EVENT_ROSE_ARTICLES := [", an ", ", a "]
 const EVENT_ROSE_ARTICLE_SHORT := ", "
@@ -259,7 +288,7 @@ const ARROW_WIDTH := 14.0
 const UNPICKABLE_ALPHA := 0.6
 const FILL_CHIP_WIDTH := 154.0
 const FILL_CHIP_WIDE := 208.0
-const FILL_CHIP_HEIGHT := 46.0
+const FILL_CHIP_HEIGHT := 60.0
 const FILL_PORTRAIT := 28.0
 const FILL_SCROLL_HEIGHT := 226.0
 ## The most of the window the opened strip may take.
@@ -458,7 +487,8 @@ const MOVE_REFUSAL := "Pick dry ground on the map."
 const ORB_LOST_KIND := "leader_unit_lost"
 const ORB_EMPTY_KIND := "leader_unit_none"
 const ORB_EXPOSED_KIND := "leader_hq_exposed"
-const ORB_KINDS := [ORB_NEEDED_KIND, ORB_RISEN_KIND, ORB_LOST_KIND, ORB_EMPTY_KIND, ORB_EXPOSED_KIND]
+const ORB_KINDS := [ORB_NEEDED_KIND, ORB_RISEN_KIND, ORB_LOST_KIND, ORB_EMPTY_KIND, ORB_EXPOSED_KIND,
+	ORB_OLD_KIND, ORB_DIED_KIND]
 const ORB_LOST_FORMAT := "%s lost its leader"
 const ORB_EMPTY_FORMAT := "%s has no leader"
 const ORB_EMPTY_DETAIL_FORMAT := "It gives its %s no help"

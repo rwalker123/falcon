@@ -100,6 +100,8 @@ pub(crate) fn leader_states(
                 post_name,
                 earned_turn: leader.earned_turn,
                 since_turn,
+                born_turn: leader.born_turn,
+                old: leader.notice_given,
             }
         })
         .collect()

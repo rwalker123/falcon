@@ -1183,6 +1183,7 @@ func _ready() -> void:
     # The orb's focus signal is wired here, now that `_attention` exists (see the deferred connect above).
     _attention = AttentionController.new(_band_labor, _bandpanel, _herd_label_for_id)
     _attention.set_risen_rows_provider(_leaders.risen_rows)
+    _attention.set_age_rows_provider(_leaders.age_rows)
     _attention.alert_focus_requested.connect(
         func(x: int, y: int) -> void: alert_focus_requested.emit(x, y))
     # A "a people awaits your answer" orb row brings the receiving band's Trade (or Peoples) tab forward.
@@ -1883,6 +1884,19 @@ func order_of_battle_has_escape_step() -> bool:
 ## A feed row's `Show` on an army event: the unit in the order of battle.
 func show_army_unit(unit_id: int) -> void:
     _order_of_battle.open_view(unit_id)
+
+## The event dock's `Show` on a leader's old-age line: the place they lead or led, else a pool leader's row on
+## the Leaders tab. `post` is the line's `post=` token.
+func show_leader_place(post: String, place_id: int, leader_id: int) -> void:
+    match post:
+        HudLeaderVocab.EVENT_POST_BAND:
+            _bandpanel.focus_band_id(place_id)
+        HudLeaderVocab.EVENT_POST_TRIBE:
+            _bandpanel.show_tribe(place_id)
+        HudLeaderVocab.EVENT_POST_UNIT:
+            show_army_unit(place_id)
+        HudLeaderVocab.EVENT_POST_POOL:
+            _leaders.show_in_tab(leader_id)
 
 ## The order-of-battle cluster, for the harnesses' assertions.
 func order_of_battle() -> OrderOfBattleController:

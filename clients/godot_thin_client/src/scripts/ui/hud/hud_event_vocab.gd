@@ -377,6 +377,8 @@ const RUNG_BY_KIND := {
 	# Their `leader=` details are ids and repeats of the label, so `EventDockPanel.detail_phrase` shows none.
 	HudLeaderVocab.EVENT_ROSE: RUNG_NOTABLE,
 	HudLeaderVocab.EVENT_POSTED: RUNG_NOTABLE,
+	# A leader near death: there is still time to choose who follows.
+	HudLeaderVocab.EVENT_OLD: RUNG_NOTABLE,
 	# **A TRIBE FORMING, A BAND JOINING OR LEAVING ONE, A TRIBE BREAKING UP** (#861, detail `tribe=<id>`,
 	# plus `kind=` / `leader=` on a forming). Notable, `leader_emerged`'s rung: the people's organisation
 	# changed and nothing is lost. Left unlisted they took `DEFAULT_RUNG` and a tribe formed silently.

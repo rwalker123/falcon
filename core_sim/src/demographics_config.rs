@@ -629,6 +629,19 @@ impl DemographicsConfig {
         Arc::new(Self::default())
     }
 
+    /// **The turns a person of this people can expect to live**: childhood, the working years and
+    /// old age, each the mean stay its flow rate gives.
+    pub fn normal_life_turns(&self) -> f64 {
+        [
+            self.maturation_rate,
+            self.aging_rate,
+            self.elder_mortality_rate,
+        ]
+        .into_iter()
+        .map(|rate| f64::from(rate).recip())
+        .sum()
+    }
+
     /// Parse **and validate** — every load path (builtin, file, override, staged patch) runs the
     /// keeping table's coherence check here, so a broken class table cannot load anywhere.
     pub fn from_json_str(json: &str) -> Result<Self, DemographicsConfigError> {

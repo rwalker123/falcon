@@ -14,7 +14,7 @@ use bevy::prelude::{Entity, With};
 use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
 
 use core_sim::leader_work::refresh_leader_work_world;
-use core_sim::leaders::{assign_leader, LeaderNaming, NewLeader};
+use core_sim::leaders::{assign_leader, LeaderClock, LeaderMaking, NewLeader};
 use core_sim::save::{decode_save, encode_save};
 use core_sim::scenario::{parse_scenario, ScenarioContext};
 use core_sim::sim_state::{capture_sim_state, restore_sim_state};
@@ -430,10 +430,12 @@ fn promoting_a_band_leader_to_the_tribe_refills_the_band_by_fill_or_the_best_in_
     let strong = raise_a_pool_leader(&mut app, one);
     let names = app.world.resource::<LeaderNameCatalogHandle>().get();
     let map_seed = app.world.resource::<SimulationConfig>().map_seed;
+    let clock = LeaderClock::of_world(&app.world).expect("configs");
     app.world.resource_mut::<LeaderRegistry>().mint(
-        LeaderNaming {
+        LeaderMaking {
             catalog: &names,
             map_seed,
+            clock,
         },
         NewLeader {
             faction: FACTION,
@@ -1122,4 +1124,258 @@ fn a_monument_nobody_keeps_earns_nothing() {
         leadership(&app, one).practice_of(LeaderSpecialty::Religious),
         0.0
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Old age
+// ---------------------------------------------------------------------------------------------
+
+/// The turns of notice the shipped levers give.
+fn notice(app: &App) -> u32 {
+    config(app).leader_old_notice_turns
+}
+
+/// One turn's leadership and tribe passes, on the next tick.
+fn year(app: &mut App) {
+    let next = app.world.resource::<SimulationTick>().0.max(FIXTURE_TURN) + 1;
+    app.world.resource_mut::<SimulationTick>().0 = next;
+    app.world.run_system_once(advance_leadership);
+    app.world.run_system_once(advance_tribes);
+}
+
+/// Give `leader` `turns_left` turns past the current tick.
+fn ageing(app: &mut App, leader: LeaderId, turns_left: u32) -> u64 {
+    let now = app.world.resource::<SimulationTick>().0;
+    let mut registry = app.world.resource_mut::<LeaderRegistry>();
+    registry.set_life(leader, now, None, Some(turns_left));
+    registry.get(leader).expect("the leader lives").dies_turn
+}
+
+/// `(tick, label, detail)` of the lines of `kind` about `leader`.
+fn lines_about(app: &App, kind: CommandEventKind, leader: LeaderId) -> Vec<(u64, String, String)> {
+    let key = format!("leader={} ", leader.0);
+    app.world
+        .resource::<CommandEventLog>()
+        .iter()
+        .filter(|entry| entry.kind == kind)
+        .filter_map(|entry| {
+            let detail = entry.detail.clone()?;
+            detail
+                .starts_with(&key)
+                .then(|| (entry.tick, entry.label.clone(), detail))
+        })
+        .collect()
+}
+
+fn tick_of(app: &App) -> u64 {
+    app.world.resource::<SimulationTick>().0
+}
+
+#[test]
+fn a_bands_leader_is_told_of_once_dies_on_the_day_and_is_succeeded_in_one_line() {
+    let mut app = spawn_world();
+    let (one, first) = led_band(&mut app, 1, 30);
+    year(&mut app);
+    let ahead = notice(&app);
+    let dies = ageing(&mut app, first, ahead + 2);
+    while tick_of(&app) + 1 < dies {
+        year(&mut app);
+        assert_eq!(holder(&app, one), Some(first));
+    }
+    let told = lines_about(&app, CommandEventKind::LeaderOld, first);
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].0, dies - u64::from(ahead));
+    assert_eq!(
+        told[0].1,
+        "Chief1, chief of Test1, is very old and may not live much longer."
+    );
+    assert!(told[0].2.contains("post=band band="), "{}", told[0].2);
+    assert!(registry(&app).get(first).unwrap().notice_given);
+
+    year(&mut app);
+    assert_eq!(tick_of(&app), dies);
+    assert!(registry(&app).get(first).is_none());
+    let next = holder(&app, one).expect("a lone band is never leaderless");
+    let next_name = registry(&app).get(next).unwrap().name.clone();
+    let died = lines_about(&app, CommandEventKind::LeaderDied, first);
+    assert_eq!(died.len(), 1);
+    assert!(
+        died[0]
+            .1
+            .starts_with("Chief1, chief of Test1, has died at "),
+        "{}",
+        died[0].1
+    );
+    assert!(
+        died[0].1.ends_with(&format!(". {next_name} leads now.")),
+        "{}",
+        died[0].1
+    );
+    assert!(
+        died[0].2.contains("cause=age")
+            && died[0]
+                .2
+                .ends_with(&format!("next={} next_name={next_name}", next.0)),
+        "{}",
+        died[0].2
+    );
+    assert!(lines_about(&app, CommandEventKind::LeaderPosted, next).is_empty());
+    assert_eq!(leadership(&app, one).leaders_earned, 1);
+    agree(&mut app);
+    year(&mut app);
+    assert_eq!(
+        lines_about(&app, CommandEventKind::LeaderDied, first).len(),
+        1
+    );
+}
+
+#[test]
+fn a_leader_already_very_old_is_told_of_at_once_and_no_notice_is_a_setting() {
+    let mut app = spawn_world();
+    let (_, first) = led_band(&mut app, 1, 30);
+    year(&mut app);
+    let inside = notice(&app) - 1;
+    ageing(&mut app, first, inside);
+    year(&mut app);
+    year(&mut app);
+    assert_eq!(
+        lines_about(&app, CommandEventKind::LeaderOld, first).len(),
+        1
+    );
+
+    let mut app = spawn_world();
+    let silent = LeadershipConfig {
+        leader_old_notice_turns: 0,
+        ..(*config(&app)).clone()
+    };
+    app.world
+        .insert_resource(LeadershipConfigHandle::new(std::sync::Arc::new(silent)));
+    let (one, first) = led_band(&mut app, 1, 30);
+    year(&mut app);
+    ageing(&mut app, first, 3);
+    for _ in 0..3 {
+        year(&mut app);
+    }
+    assert!(lines_about(&app, CommandEventKind::LeaderOld, first).is_empty());
+    assert_eq!(
+        lines_about(&app, CommandEventKind::LeaderDied, first).len(),
+        1
+    );
+    assert!(holder(&app, one).is_some());
+}
+
+#[test]
+fn a_waiting_leader_dies_and_a_dead_one_succeeds_nobody() {
+    let mut app = spawn_world();
+    let (one, first) = led_band(&mut app, 1, 30);
+    let pooled = raise_a_pool_leader(&mut app, one);
+    ageing(&mut app, pooled, 1);
+    ageing(&mut app, first, 1);
+    year(&mut app);
+    assert!(registry(&app).get(pooled).is_none(), "gone");
+    let died = lines_about(&app, CommandEventKind::LeaderDied, pooled);
+    assert!(died[0].1.contains(", who had no post, has died at "));
+    assert!(died[0].2.ends_with("post=pool"), "{}", died[0].2);
+    // Both died that turn, so the band's successor is neither of them.
+    let next = holder(&app, one).expect("led");
+    assert!(next != first && next != pooled);
+    agree(&mut app);
+}
+
+#[test]
+fn a_tribes_leader_dies_acting_or_settled_and_the_tribe_picks_again() {
+    // Acting: they hold a band post, so the band is refilled and the tribe picks again.
+    let Pair {
+        mut app,
+        one,
+        first,
+        ..
+    } = formed_tribe();
+    assert!(the_tribe(&app).leader.acting);
+    ageing(&mut app, first, 1);
+    year(&mut app);
+    let tribe = the_tribe(&app);
+    assert!(tribe.leader.acting);
+    assert_ne!(tribe.leader.id, first);
+    assert!(holder(&app, one).is_some_and(|next| next != first));
+    let died = lines_about(&app, CommandEventKind::LeaderDied, first);
+    assert_eq!(died.len(), 1);
+    assert!(died[0].2.contains("post=band"), "{}", died[0].2);
+    agree(&mut app);
+
+    // Settled: the most experienced band leader acts, the same turn.
+    let Pair { mut app, first, .. } = formed_tribe();
+    for _ in 0..config(&app).acting_leader_turns {
+        turn(&mut app);
+    }
+    let tribe = the_tribe(&app);
+    assert!(!tribe.leader.acting);
+    assert_eq!(tribe.leader.id, first);
+    ageing(&mut app, first, 1);
+    year(&mut app);
+    let after = the_tribe(&app);
+    assert!(after.leader.acting);
+    assert_ne!(after.leader.id, first);
+    assert_eq!(after.leader.since_turn, tick_of(&app));
+    let died = lines_about(&app, CommandEventKind::LeaderDied, first);
+    let verb = if tribe.leader.kind.is_council() {
+        "spoke for"
+    } else {
+        "led"
+    };
+    assert!(
+        died[0].1.starts_with(&format!(
+            "Chief1, who {verb} the {}, has died at ",
+            tribe.name
+        )),
+        "{}",
+        died[0].1
+    );
+    assert_eq!(
+        lines_about(&app, CommandEventKind::LeaderPosted, after.leader.id)
+            .iter()
+            .filter(|line| line.0 == tick_of(&app))
+            .count(),
+        1
+    );
+    agree(&mut app);
+}
+
+#[test]
+fn old_age_survives_a_rollback_and_a_save_and_is_on_the_wire() {
+    let mut app = spawn_world();
+    let (one, first) = led_band(&mut app, 1, 30);
+    year(&mut app);
+    let read = |app: &mut App, leader: LeaderId| {
+        let bytes = frame(app);
+        let envelope = fb::root_as_envelope(&bytes).expect("a valid envelope");
+        let rows = envelope
+            .payload_as_snapshot()
+            .and_then(|snapshot| snapshot.leaders())
+            .and_then(|section| section.leaders())
+            .expect("the leader section");
+        rows.iter()
+            .find(|row| row.id() == leader.0)
+            .map(|row| (row.bornTurn(), row.old()))
+    };
+    let born = registry(&app).get(first).unwrap().born_turn;
+    assert!(born < 0, "grown before the world began");
+    assert_eq!(read(&mut app, first), Some((born, false)));
+    ageing(&mut app, first, 2);
+    year(&mut app);
+    assert_eq!(read(&mut app, first), Some((born, true)));
+
+    let held = registry(&app).clone();
+    let checkpoint = capture_sim_state(&app.world);
+    let bytes = encode_save(&app.world).expect("the world saves");
+    let (_, payload) = decode_save(&bytes).expect("the save decodes");
+    assert_eq!(payload.sim.leaders, held);
+    year(&mut app);
+    let after = (registry(&app).clone(), holder(&app, one));
+    assert!(after.0.get(first).is_none());
+    restore_sim_state(&mut app.world, &checkpoint);
+    assert_eq!(*registry(&app), held);
+    agree(&mut app);
+    app.world.run_system_once(advance_leadership);
+    assert!(registry(&app).get(first).is_some(), "not due yet again");
 }

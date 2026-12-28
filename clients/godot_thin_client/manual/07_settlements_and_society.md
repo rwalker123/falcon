@@ -56,9 +56,18 @@ Any leader can take any post. The more experience they have in a kind of work, t
 - A band can be given a leader once it has earned its first.
 - **Experience** grows while a leader serves. A leader is **at home** where they come from, and in the tribe or city around it.
 
+## Growing old
+
+Leaders age about a year a turn. They live longer than most, often into their nineties, so expect about 40 to 60 turns from each. Their age is shown wherever you choose a leader.
+
+- **Very old.** A few turns before the end a leader is marked **very old**, and the turn orb tells you if they lead something. That is the time to choose who follows them.
+- **A band** is never without a leader. When its leader dies, the best organiser in your pool takes over at once. With the pool empty, someone new steps up, very inexperienced. The turn orb says who it is, and **Replace…** there lets you choose somebody else.
+- **A tribe or city** gets a stand-in, just as a new tribe does, until you choose or 5 turns pass.
+- **An army unit** waits with no leader until you choose one.
+
 ## A new tribe's leader
 
-When a tribe forms, its leader's post is empty. The Tribe tab shows **No tribe leader** and who takes over, for example *Jessamy takes over in 5 turns*. Press **Choose…** there or on the turn orb to pick. Until then Jessamy keeps her own band, and you can keep ending turns while you decide.
+When a tribe forms, its leader's post is empty. The Tribe tab shows **No tribe leader** and who takes over, for example *Jessamy takes over in 5 turns*. Press **Choose…** there or on the turn orb to pick. Until then Jessamy keeps their own band, and you can keep ending turns while you decide.
 
 ## Tribes and cities
 
@@ -80,7 +89,7 @@ A group of bands that is out of touch and aggrieved can break away to become a p
 *To do: these are designed but not yet in the game.*
 
 - **City trades, great works and rations.** Full-time crafters, builders and traders; huge builds fed from the granary such as walls and monuments; and Full, Short or Starvation rations in hard times. *Not built:* cities have wards, a mayor and a focus. (#858, #866, #867, #868)
-- **Leaders as people.** Leaders with traits and statistics, who age, die of old age and are succeeded. *Not built.* (#956, #905, #886)
+- **Leaders as people.** Leaders with traits, statistics and faces of their own. *Not built.* (#956, #905, #886)
 - **Revolution.** A people kept too long in deep grievance rises up. *Not built:* grievance today leads only to people leaving or breaking away. (#222, #221)
 - **Crowding and disease.** Dense settlements risk sickness, fire and accidents. *Not built.* (#918, #281, #526)
 - **Seeing your culture.** Why a band's character is what it is, shown on screen. *Not built:* culture is simulated but not shown. (#889)

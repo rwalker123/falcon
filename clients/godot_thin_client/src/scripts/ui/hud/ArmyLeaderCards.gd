@@ -139,6 +139,11 @@ static func leadership_card(ctx: Dictionary, act: Callable) -> Control:
 	var sub_label := _wrapped(sub, HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
 	sub_label.name = "LeaderSub"
 	words.add_child(sub_label)
+	var old := not leader.is_empty() and LeaderRules.is_old(leader)
+	if old:
+		var warning := _line(V.VERY_OLD, HudStyle.WARN, HudArmyVocab.SMALL_FONT_SIZE)
+		warning.name = "LeaderOld"
+		words.add_child(warning)
 	row.add_child(words)
 	if leader.is_empty():
 		column.add_child(row)
@@ -148,7 +153,7 @@ static func leadership_card(ctx: Dictionary, act: Callable) -> Control:
 	else:
 		var leader_id := ArmyLeadership.leader_id(unit)
 		column.add_child(LeaderBlock.door(row, String(leader.get(V.KEY_NAME, "")), leader_id,
-			func() -> void: act.call(ACT_DETAILS, leader_id)))
+			func() -> void: act.call(ACT_DETAILS, leader_id), LeaderBlock.old_tip() if old else ""))
 	var note := ""
 	if bool(unit.get("shaken", false)):
 		note = V.NOTE_SHAKEN

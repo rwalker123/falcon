@@ -1528,3 +1528,30 @@ fn a_wards_leader_help_multiplies_its_rites_and_its_teachers() {
     assert!((led_rites - plain_rites * (1.0 + HELP as f32)).abs() < 1e-3);
     assert!((led_taught - plain_taught * (1.0 + HELP as f32)).abs() < 1e-5);
 }
+
+#[test]
+fn the_mayor_follows_a_tribe_leader_who_dies_of_old_age() {
+    let mut app = load(CITY);
+    turns_until_a_city(&mut app, FORMING_CAP);
+    let mayor = |app: &App| {
+        let city = app.world.resource::<CityRegistry>().iter().next().unwrap();
+        city.mayor.name.clone()
+    };
+    let tribe_leader = |app: &App| {
+        let tribes = app.world.resource::<TribeRegistry>();
+        let tribe = tribes.iter().next().unwrap();
+        (tribe.leader.id, tribe.leader.name.clone())
+    };
+    let (old, old_name) = tribe_leader(&app);
+    assert_eq!(mayor(&app), old_name);
+    let now = app.world.resource::<core_sim::SimulationTick>().0;
+    app.world
+        .resource_mut::<core_sim::LeaderRegistry>()
+        .set_life(old, now, None, Some(1));
+    run_turn(&mut app);
+    run_turn(&mut app);
+    let (next, next_name) = tribe_leader(&app);
+    assert_ne!(next, old);
+    assert_eq!(mayor(&app), next_name);
+    core_sim::check_leader_agreement(&mut app.world).expect("the posts agree");
+}

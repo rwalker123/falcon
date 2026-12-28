@@ -5,7 +5,7 @@ use godot::prelude::*;
 use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
 
 /// `[{id, name, specialty, specialty_word, experience, experience_by_kind, home_kind, home_id,
-/// home_name, post_kind, post_id, post_name, earned_turn, since_turn}]`, in id order. `home_kind` is
+/// home_name, post_kind, post_id, post_name, earned_turn, since_turn, born_turn, old}]`, in id order. `home_kind` is
 /// 1 band, 2 tribe, 3 city, 4 unit; `post_kind` 0 the pool, 1 a band, 2 a tribe, 3 a unit.
 /// `experience_by_kind` is `[{specialty, specialty_word, points, help, help_at_home}]`, the kinds
 /// with points above 0.
@@ -39,6 +39,8 @@ pub(crate) fn leaders_to_array(list: Vector<'_, ForwardsUOffset<fb::LeaderState<
         let _ = dict.insert("post_name", row.postName().unwrap_or_default());
         let _ = dict.insert("earned_turn", row.earnedTurn() as i64);
         let _ = dict.insert("since_turn", row.sinceTurn() as i64);
+        let _ = dict.insert("born_turn", row.bornTurn());
+        let _ = dict.insert("old", row.old());
         array.push(&dict.to_variant());
     }
     array

@@ -32,6 +32,8 @@ static func build(view: Dictionary, on_choose: Callable, on_open: Callable, line
 	if not empty:
 		body += "\n[color=#%s]%s[/color]" % [HudStyle.INK_DIM.to_html(false),
 			V.BLOCK_SUB_FORMAT % [V.cap(String(view.get("title", ""))), String(view.get("kind_word", ""))]]
+		if bool(view.get("old", false)):
+			body += "[color=#%s]%s%s[/color]" % [HudStyle.WARN.to_html(false), V.JOIN, V.VERY_OLD]
 	if acting:
 		body += "\n[color=#%s]%s[/color]" % [HudStyle.WARN.to_html(false),
 			V.takes_over(leader_name, int(view.get("turns", 0)))]
@@ -54,7 +56,8 @@ static func build(view: Dictionary, on_choose: Callable, on_open: Callable, line
 		block.remove_child(portrait)
 		face.add_child(portrait)
 		face.add_child(text)
-		var opener := door(face, leader_name, int(view.get("leader_id", V.NO_LEADER)), on_open, tooltip)
+		var tip := old_tip(tooltip) if bool(view.get("old", false)) else tooltip
+		var opener := door(face, leader_name, int(view.get("leader_id", V.NO_LEADER)), on_open, tip)
 		opener.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		block.add_child(opener)
 		return block
@@ -69,6 +72,10 @@ static func build(view: Dictionary, on_choose: Callable, on_open: Callable, line
 		button.pressed.connect(func() -> void: on_choose.call())
 		block.add_child(button)
 	return block
+
+## A very old leader's hover, ahead of whatever else the block says.
+static func old_tip(rest: String = "") -> String:
+	return V.VERY_OLD_TIP if rest == "" else V.VERY_OLD_TIP + "\n" + rest
 
 ## **A LEADER'S PORTRAIT AND WORDS AS ONE BUTTON** that opens them: flat until hovered, `content` drawn over it and
 ## taking no pointer. A `PanelContainer` sizes both to the content, which a `Button` alone would not.

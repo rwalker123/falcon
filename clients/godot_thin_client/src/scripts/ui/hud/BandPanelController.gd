@@ -9414,6 +9414,13 @@ func render_tribe(tribe_id: int) -> void:
         return
     _render_group_page(members, tribe_id, false)
 
+## A tribe's page (a city's for a city) brought forward, the panel shown.
+func show_tribe(tribe_id: int) -> void:
+    render_tribe(tribe_id)
+    if _panel != null:
+        _panel.set_active_tab(BandCityPanel.ZONE_BAND)
+        _panel.set_shown(true)
+
 ## **RENDER A CITY'S PAGE** (`.claude/rules/client/tribe-panel.md` -> "The city page"): the tribe page in city mode,
 ## over the city's wards in the sim's order. No wards left means nothing to show.
 func render_city(city_id: int) -> void:

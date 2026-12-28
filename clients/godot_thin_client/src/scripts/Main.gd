@@ -4443,6 +4443,10 @@ func _connect_event_dock() -> void:
             "army_attack_requested", Callable(self, "_on_event_dock_army_attack_requested")):
         event_dock.connect("army_attack_requested", Callable(self, "_on_event_dock_army_attack_requested"))
     # A dead leader's or an overrun headquarters' `Show`.
+    if event_dock.has_signal("leader_place_link_requested") and not event_dock.is_connected(
+            "leader_place_link_requested", Callable(self, "_on_event_dock_leader_place_link_requested")):
+        event_dock.connect("leader_place_link_requested",
+            Callable(self, "_on_event_dock_leader_place_link_requested"))
     if event_dock.has_signal("army_event_link_requested") and not event_dock.is_connected(
             "army_event_link_requested", Callable(self, "_on_event_dock_army_event_link_requested")):
         event_dock.connect("army_event_link_requested",
@@ -4487,6 +4491,9 @@ func _on_band_labels_changed(labels: Dictionary) -> void:
 ## The dock's `Attack` button on an army-sighted row: the HUD opens the order of battle in attack mode.
 func _on_event_dock_army_attack_requested(enemy_unit: int, near_unit: int, near_band: int) -> void:
     _hud_invoke("show_attack_mode", [enemy_unit, near_unit, near_band])
+
+func _on_event_dock_leader_place_link_requested(post: String, place_id: int, leader_id: int) -> void:
+    _hud_invoke("show_leader_place", [post, place_id, leader_id])
 
 func _on_event_dock_army_event_link_requested(unit_id: int, hex: Vector2i) -> void:
     if hex.x >= 0:

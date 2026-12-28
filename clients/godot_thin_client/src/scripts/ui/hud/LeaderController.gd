@@ -71,6 +71,7 @@ func set_turn(turn: int) -> void:
 	if turn == _turn:
 		return
 	_turn = turn
+	_push_world_to_sheet()
 	_push_orb_rows()
 
 func set_query(query: ForecastQuery) -> void:
@@ -93,11 +94,14 @@ func _refresh_world() -> void:
 	_places.append_array(LeaderRules.unit_places(_units))
 	_by_key = LeaderRules.index_places(_places)
 	_by_id = LeaderRules.index_leaders(_leaders)
-	if _sheet != null:
-		_sheet.set_world(HudConst.PLAYER_FACTION_ID, _leaders, _places, _units)
+	_push_world_to_sheet()
 	_note_lost_leaders()
 	_push_orb_rows()
 	world_changed.emit()
+
+func _push_world_to_sheet() -> void:
+	if _sheet != null:
+		_sheet.set_world(HudConst.PLAYER_FACTION_ID, _leaders, _places, _units, _turn)
 
 func _push_orb_rows() -> void:
 	if _orb != null:
@@ -127,7 +131,7 @@ func sheet() -> LeaderSheet:
 		_sheet.apply_requested.connect(func(payload: Dictionary) -> void: command_requested.emit(payload))
 		_sheet.order_requested.connect(func(payload: Dictionary) -> void: order_requested.emit(payload))
 		_sheet.set_range_query(range_view)
-		_sheet.set_world(HudConst.PLAYER_FACTION_ID, _leaders, _places, _units)
+		_push_world_to_sheet()
 	return _sheet
 
 func is_sheet_open() -> bool:
@@ -211,7 +215,8 @@ func _view(place: Dictionary) -> Dictionary:
 		"name": String(leader.get(V.KEY_NAME, "")), "title": place["title"], "kind": place["kind"],
 		"kind_word": String(leader.get(V.KEY_SPECIALTY_WORD, "")), "council": council,
 		"era": LeaderPortrait.ERA_CITY if int(place["city_id"]) != HudTribeVocab.NO_CITY else LeaderPortrait.ERA_EARLY,
-		"acting": bool(place["acting"]), "turns": int(place["turns"])}
+		"acting": bool(place["acting"]), "turns": int(place["turns"]),
+		"old": not leader.is_empty() and LeaderRules.is_old(leader)}
 
 ## The Band tab's block for a band that HAS a leader (with `lines`, the reach), plus its NEXT LEADER bars;
 ## `[]` for a band with none, which keeps the chief-progress block the caller draws.
@@ -265,7 +270,7 @@ func tab_column() -> VBoxContainer:
 	var typing := is_instance_valid(_tab_field) and _tab_field.has_focus()
 	var caret := _tab_field.caret_column if typing else 0
 	var built := LeaderTab.build({"faction": HudConst.PLAYER_FACTION_ID, "leaders": _leaders,
-		"places": _places, "filter": _tab_filter, "query": _tab_query, "highlight": _tab_highlight},
+		"places": _places, "turn": _turn, "filter": _tab_filter, "query": _tab_query, "highlight": _tab_highlight},
 		_on_tab_filter, _on_tab_query, open_assign, open_details)
 	_tab_field = built["field"]
 	_tab_highlighted = built["highlighted"]
@@ -359,6 +364,30 @@ func risen_rows(leader_ids: Array) -> Array:
 			V.ORB_ASSIGN if String(leader[V.KEY_SPECIALTY]) == V.SPECIALTY_MILITARY else V.ORB_SEE))
 	return rows
 
+## The age rows of the turn: a leader with a post who got very old (`old_ids`), and a band whose leader died of
+## old age (`deaths`: `{band_id, name, next_name}`). A dead tribe or unit leader's post has its own row.
+func age_rows(old_ids: Array, deaths: Array) -> Array:
+	var rows: Array = []
+	for id in old_ids:
+		var leader: Dictionary = _by_id.get(int(id), {})
+		if leader.is_empty() or not _by_key.has(LeaderRules.held_key(leader)):
+			continue
+		var place: Dictionary = _by_key[LeaderRules.held_key(leader)]
+		var choosable: bool = place["kind"] != V.TYPE_UNIT or can_take(int(place["id"]))
+		rows.append(_orb_row(V.ORB_OLD_KIND, HudAttentionVocab.ATTENTION_SEVERITY_INFO,
+			V.ORB_OLD_FORMAT % leader[V.KEY_NAME], LeaderRules.where(leader, _by_key), int(id),
+			V.CHOOSE_BUTTON if choosable else V.ORB_SHOW))
+	for death in deaths:
+		var key := LeaderRules.band_key(int(death["band_id"]))
+		if not _by_key.has(key):
+			continue
+		var next_name := String(death["next_name"])
+		rows.append(_orb_row(V.ORB_DIED_KIND, HudAttentionVocab.ATTENTION_SEVERITY_INFO,
+			V.ORB_DIED_FORMAT % death["name"],
+			"" if next_name == "" else V.ORB_SUCCESSOR_FORMAT % [next_name, _by_key[key]["name"]],
+			int(death["band_id"]), V.REPLACE_BUTTON))
+	return rows
+
 static func _orb_row(kind: String, severity: String, label: String, detail: String, subject: int,
 		action: String) -> Dictionary:
 	return {"kind": kind, "severity": severity, "blocking": false, "label": label, "detail": detail,
@@ -375,8 +404,25 @@ func on_orb_row(kind: String, subject: int) -> void:
 				open_picker(LeaderRules.unit_key(subject))
 		V.ORB_EXPOSED_KIND:
 			move_requested.emit(subject)
+		V.ORB_OLD_KIND:
+			_open_post_of(subject)
+		V.ORB_DIED_KIND:
+			open_picker(LeaderRules.band_key(subject))
 		_:
 			if String(leader_row(subject).get(V.KEY_SPECIALTY, "")) == V.SPECIALTY_MILITARY:
 				open_assign(subject)
 			else:
 				show_in_tab(subject)
+
+## The picker on the post `leader_id` holds; a unit is shown, and picked for only when it can be changed.
+func _open_post_of(leader_id: int) -> void:
+	var key := LeaderRules.held_key(leader_row(leader_id))
+	if not _by_key.has(key):
+		return
+	var place: Dictionary = _by_key[key]
+	if place["kind"] != V.TYPE_UNIT:
+		open_picker(key)
+		return
+	unit_requested.emit(int(place["id"]))
+	if can_take(int(place["id"])):
+		open_picker(key)

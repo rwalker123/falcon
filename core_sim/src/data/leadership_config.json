@@ -37,5 +37,10 @@
   "practice_per_lesson_taught": 40.0,
   "work_help_per_experience": 0.005,
   "work_home_bonus": 1.25,
-  "work_level_share": 0.7
+  "work_level_share": 0.7,
+  "leader_age_youngest": 35,
+  "leader_age_oldest": 55,
+  "leader_life_factor": 1.5,
+  "leader_life_spread": 0.05,
+  "leader_old_notice_turns": 5
 }

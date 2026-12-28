@@ -20,16 +20,16 @@ use core_sim::battle::{
 };
 use core_sim::forecast_query::answer_forecast_query;
 use core_sim::leader_help::{view_of_world, Standing};
-use core_sim::leaders::{assign_leader, LeaderNaming, NewLeader};
+use core_sim::leaders::{assign_leader, LeaderClock, LeaderMaking, NewLeader};
 use core_sim::save::{decode_save, encode_save};
 use core_sim::sim_state::{capture_sim_state, restore_sim_state};
 use core_sim::{
-    build_test_app, check_leader_agreement, leader_threshold, recapture_snapshot_in_place,
-    run_turn, BandId, BandLeadership, CommandConfig, CommandConfigHandle, CommandEventKind,
-    CommandEventLog, FactionId, LaborAllocation, LaborConfigHandle, LaborTarget, LeaderHome,
-    LeaderId, LeaderNameCatalogHandle, LeaderPost, LeaderRegistry, LeaderSpecialty,
-    LeadershipConfigHandle, PopulationCohort, Scalar, SimulationConfig, SimulationTick,
-    SnapshotHistory, Tile, TileRegistry, ViewerFaction,
+    advance_leadership, build_test_app, check_leader_agreement, leader_threshold,
+    recapture_snapshot_in_place, run_turn, BandId, BandLeadership, CommandConfig,
+    CommandConfigHandle, CommandEventKind, CommandEventLog, FactionId, LaborAllocation,
+    LaborConfigHandle, LaborTarget, LeaderHome, LeaderId, LeaderNameCatalogHandle, LeaderPost,
+    LeaderRegistry, LeaderSpecialty, LeadershipConfigHandle, PopulationCohort, Scalar,
+    SimulationConfig, SimulationTick, SnapshotHistory, Tile, TileRegistry, ViewerFaction,
 };
 use sim_runtime::{CommandRangeQuery, QueryPayload, QueryReply};
 use sim_schema::{UnitState, WorldSnapshot};
@@ -163,10 +163,12 @@ fn rig() -> Rig {
 fn mint(app: &mut App, faction: FactionId, military: f64) -> LeaderId {
     let names = app.world.resource::<LeaderNameCatalogHandle>().get();
     let map_seed = app.world.resource::<SimulationConfig>().map_seed;
+    let clock = LeaderClock::of_world(&app.world).expect("configs");
     app.world.resource_mut::<LeaderRegistry>().mint(
-        LeaderNaming {
+        LeaderMaking {
             catalog: &names,
             map_seed,
+            clock,
         },
         NewLeader {
             faction,
@@ -538,6 +540,7 @@ fn a_death_is_drawn_the_same_every_time_and_shakes_only_that_battle() {
     assert_eq!(events(&rig, CommandEventKind::LeaderDied).len(), 1);
     let died = details(&rig, CommandEventKind::LeaderDied);
     assert!(died[0].starts_with("hex="), "it says where: {died:?}");
+    assert!(died[0].contains("cause=battle"), "{died:?}");
     assert_eq!(
         events(&run(), CommandEventKind::LeaderDied),
         events(&rig, CommandEventKind::LeaderDied)
@@ -1200,4 +1203,42 @@ fn a_headquarters_outside_its_camps_is_sighted_and_can_be_sent_at() {
         .expect("the rival sees the headquarters");
     assert_eq!(seen.kind.as_str(), "headquarters");
     assert_eq!(seen.tile, beside);
+}
+
+#[test]
+fn a_units_leader_dying_of_old_age_leaves_the_post_empty_and_shakes_nobody() {
+    let mut rig = squad_rig();
+    let leader = mint(&mut rig.app, PLAYER, SEASONED);
+    let squad = rig.squad;
+    assign(&mut rig, leader, squad).unwrap();
+    // A battle is being fought when the day comes.
+    let fought = battle(&rig, squad, None, false, 0.0);
+    rig.app
+        .world
+        .resource_mut::<Battles>()
+        .by_id
+        .insert(fought.id, fought);
+    let now = rig.app.world.resource::<SimulationTick>().0;
+    rig.app
+        .world
+        .resource_mut::<LeaderRegistry>()
+        .set_life(leader, now, None, Some(1));
+    rig.app.world.resource_mut::<SimulationTick>().0 = now + 1;
+    rig.app.world.run_system_once(advance_leadership);
+
+    assert!(registry(&rig).get(leader).is_none());
+    assert!(oob(&rig).units[&squad].lost_leader);
+    assert!(rig.app.world.resource::<Battles>().by_id[&BattleId(BATTLE)]
+        .shaken
+        .is_empty());
+    assert_eq!(lead_of(&rig, squad), 0.0);
+    let died = details(&rig, CommandEventKind::LeaderDied);
+    assert_eq!(died.len(), 1);
+    assert!(
+        died[0].contains("cause=age") && died[0].ends_with(&format!("post=unit unit={}", squad.0)),
+        "{died:?}"
+    );
+    let labels = events(&rig, CommandEventKind::LeaderDied);
+    assert!(labels[0].contains(", who led "), "{labels:?}");
+    check_leader_agreement(&mut rig.app.world).expect("the posts agree");
 }
