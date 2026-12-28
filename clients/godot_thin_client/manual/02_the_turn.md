@@ -43,8 +43,8 @@ things. It opens by itself when there is something new, writes as the narrator r
 rolled-up picture to open it again. The arrows read back: on the hide and the wall through the latest telling, on
 the scroll through earlier ones too.
 
-Passing remarks, such as food running low or the band growing, are told once in the same words. Big events are told
-every time.
+Passing remarks, such as food running low or the band growing, are told once in the same words. One from
+long ago can be told again after you load a save. Big events are told every time.
 
 Sometimes the Telling asks a question, called a **fork**: a moment where your people must choose who they are. A waiting fork stops the turn from advancing until you answer or put it off. A fork left unanswered for 30 turns lapses. Your answer takes effect when you end the turn, and you can change it until then: the turn orb keeps the question as *You chose: ...* with **Change**.
 

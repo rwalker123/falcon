@@ -130,15 +130,7 @@ func run(harness) -> void:
 	h._hud.turn_orb.advance_requested.disconnect(fork_advance_cb)
 	h._hud.turn_orb.toggle_popover()
 
-	# (The old State F4 `narrative_feed` — narrative prose styled INSIDE the command feed — was
-	# retired with PR-C. The feed no longer renders narrative kinds at all, so the state could only
-	# ever have shown their absence; `telling_and_feed` (`chapters/telling.gd`) is its replacement and
-	# tests the
-	# thing that now matters: that the receipts survive alongside real narrative volume.)
-
-	# ---- The Telling panel (PR-C) ------------------------------------------------------------
-	# States G1–G3. The dock is cleared first so the two narrative cards are judged on their own
-	# chrome rather than on whatever the previous state left selected.
+	# Leaves the dock cleared for the Telling chapter that follows.
 	# `clear_selection()` deliberately KEEPS the tile card (deselecting an occupant should not
 	# forget the hex), so the tile info has to go first or the Tile card fills the dock and both
 	# narrative cards get squeezed out of the frame entirely.

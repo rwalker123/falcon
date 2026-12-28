@@ -25,6 +25,8 @@ what each button sends.
   rows), `land_gives`. `"kit"` can be set with no hands short. For food and fodder `target` and `on_hand` are **turns** and
   `draw` / `take` are units a turn; for a material all of them are units.
   `take` is the steady income for food (a hunt's loads averaged), and what landed last turn for the rest.
+  A food source's own figure on the sheet follows the same rule per row (`HudOrdersVocab.food_of`, the sim's
+  `steady_food`), so the chief's rows add up to `take`. A row marked `yours` is listed but is not in `take`.
 - `order_kind` and `chief_owned` on every labor row: the order the row is listed under (`""` for a
   player-crewed row). `HudOrdersVocab` is the only reader of both.
 - The command is `band_order <faction> <band> <kind> set <target> <priority> | release [row] |

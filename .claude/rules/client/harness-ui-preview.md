@@ -3297,7 +3297,7 @@ is held to the same rule (19 tiles / 19 turns, one harvester, first load at 42).
 **`herd_hunt_far_party_spoils` (#706)** follows `herd_hunt_far_party_small`: the far boar with a
 reply whose whole carried take rots (`rate_home` 0, `spoiled_rate_home` 0.08). Claims: the PER TURN
 box's rot bullet (`HudWidgets.WORK_PARTY_ROT_META`, read by `Readout.work_party_rot`) is
-`HudWorkVocab.ROT_ALL_TEXT` at `VERDICT_SLOW`, and the WORK PARTY section stays one line. The partial
+`HudWorkVocab.ROT_ALL_FORMAT` (*All of it rots on the way home*) at `VERDICT_SLOW`, and the WORK PARTY section stays one line. The partial
 register is `food_forage_far_party`'s. The compose sheet keeps the taller state's height into
 `herd_hunt_band_near`, so that frame's sheet bottom edge moved when this state was inserted.
 

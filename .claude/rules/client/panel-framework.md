@@ -404,11 +404,10 @@ always reports a correct minimum size, so the dock reflows automatically.
   string that can be arbitrarily long. `card_kind` is a one-word authored
   vocabulary with a single value today (`"Tile"`); a long one could widen a card
   again. A conscious limit, not an oversight.
-- API: `card_title` / `set_card_title()`, `get_content()`, `hotkey_hint`
+- API: `card_title` / `set_card_title()`, `get_content()` and `hotkey_hint`
   (renders the toggle key in the header, e.g. `"Terrain Types (L)"`; leave empty
-  for panels with no show/hide hotkey), and `set_title_color()` — for a card whose
-  TITLE is itself a signal rather than just a name. Most cards should leave
-  the title on the shared `HudStyle.INK`.
+  for panels with no show/hide hotkey). The title is always the shared
+  `HudStyle.INK`.
 - Replaces the bespoke `ui/AutoSizingPanel.gd` height math — the dock's own
   `ScrollContainer` owns overflow, so cards only size to content. A card whose
   content grows without bound caps itself against the dock via the shared

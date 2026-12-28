@@ -35,10 +35,11 @@ event dock asks, so a kind lands in one surface only. The panel keeps the last `
 de-duplicated by `tick|kind|label|detail`; the `detail` gloss is never shown. Only a world boundary resets it
 (`Hud.reset_world_state`).
 
-**A passing remark is told once a world.** The sim fires `tier=ambient` beats (hunger, growth, a gathering) again on
+**A passing remark is told once a session.** The sim fires `tier=ambient` beats (hunger, growth, a gathering) again on
 a cooldown, in the same few wordings. One is de-duplicated by its words alone, so a repeat is not kept, does not open
 the panel and is not read. A remark that names something new has new words, and is told. Every other tier is told
-each time it fires.
+each time it fires. The memory is the panel's own entries: after a load or a client restart it is rebuilt from the
+server's event log (`command_events_retention_turns`, 20), so a remark last told before that can be told again.
 
 **A telling is one tick's beats, and each beat is its own leaf.** The first batch after construction or a reset is
 history: it shows the small roll and neither opens nor speaks. The one exception is a new game: while the snapshot's

@@ -184,7 +184,7 @@ func ingest_events(events_variant: Variant, turn: int) -> void:
 			continue
 		var tick := int(event.get("tick", -1))
 		var detail := String(event.get("detail", "")).strip_edges()
-		# A passing remark comes round again every few turns in the same words: it is told once a world.
+		# A passing remark repeats in the same words: told once a session (a reload recalls only 20 turns).
 		var signature := line if detail.split(" ").has(AMBIENT_TOKEN) \
 			else "%d|%s|%s|%s" % [tick, kind, line, detail]
 		if _signatures.has(signature):

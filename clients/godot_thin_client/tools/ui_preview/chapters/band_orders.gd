@@ -14,7 +14,7 @@ const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 const WorkingsCh := preload("res://tools/ui_preview/chapters/workings.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
-const EXPECTED_CHECKPOINTS := 60
+const EXPECTED_CHECKPOINTS := 67
 
 var h
 var _workings
@@ -27,6 +27,21 @@ const HAY_X := 70
 const HAY_Y := 19
 const HARVEST_X := 71
 const HARVEST_Y := 18
+
+## The per-row food figures sheet: one row per branch of `HudOrdersVocab.food_of`.
+const NEED_HERD_ID := "game_need"
+const FAR_HERD_ID := "game_far"
+const KEPT_HERD_ID := "game_kept"
+const NEED_SUSTAINABLE := 1.1
+const FAR_REALIZED := 2.0
+const FAR_SHORTFALL := 0.25
+const FAR_PARTY := 4
+const KEPT_LEFTOVER_REALIZED := 3.0
+const KEPT_STANDING := 0.3
+const CREWED_REALIZED := 2.4
+## The order's published take: need + far (less the shortfall) + standing + crewed.
+const FIGURES_TAKE := 5.3
+const FIGURES_EXPECTED: Array = ["+1.10", "+1.50", "+0.30", "+2.40"]
 
 var _sent: Array = []
 
@@ -79,12 +94,12 @@ func chief_band(stone_owned: bool = true, wood_owned: bool = true, food_owned: b
 	]
 	band["labor_assignments"] = [
 		_row("forage", HARVEST_X, HARVEST_Y, 6, "food", food_rows_chief, {"actual_yield": 2.4,
-			"sustainable_yield": 2.4, "fodder_yield": 0.25, "material_yield": [{"material_id": "fibre", "amount": 0.05},
+			"realized_yield": 2.4, "sustainable_yield": 2.4, "fodder_yield": 0.25, "material_yield": [{"material_id": "fibre", "amount": 0.05},
 			{"material_id": "hide", "amount": 0.0}]}),
 		_row("hunt", 70, 17, 8, "food", food_rows_chief, {"fauna_id": HERD_ID, "herd_id": HERD_ID,
-			"actual_yield": 4.4, "sustainable_yield": 4.4, "material_yield": [{"material_id": "hide", "amount": 0.4},
+			"actual_yield": 4.4, "realized_yield": 4.4, "sustainable_yield": 4.4, "material_yield": [{"material_id": "hide", "amount": 0.4},
 			{"material_id": "bone", "amount": 0.2}]}),
-		_row("forage", HAY_X, HAY_Y, 4, "fodder", food_rows_chief, {"actual_yield": 0.06, "fodder_yield": 0.4,
+		_row("forage", HAY_X, HAY_Y, 4, "fodder", food_rows_chief, {"actual_yield": 0.06, "realized_yield": 0.06, "fodder_yield": 0.4,
 			"sustainable_yield": 0.06}),
 		_row("extract", _workings.WORKING_TILE_X, _workings.WORKING_TILE_Y, 5, "stone", stone_owned,
 			{"material": "stone", "fauna_id": "", "material_yield": [{"material_id": "stone", "amount": 2.0}]}),
@@ -399,6 +414,53 @@ func _food_sheets() -> void:
 	h._assert_hud("…with a range/fodder split bar per herd", _find_meta(_sheet(), BandOrdersSheets.META_PEN_BAR) != null)
 	h._assert_hud("…listing the tamed herd that draws fodder beside the pens", _has_text("(63, 17)"))
 	h._assert_hud("…and not the tamed herd its range feeds outright", not _has_text("(60, 15)"))
+	await _food_figures_sheet()
+
+## Each source line's printed figure on the open sheet, in row order.
+func _source_figures(node: Node, out: Array = []) -> Array:
+	if node.is_queued_for_deletion():
+		return out
+	if node.has_meta(BandOrdersSheets.META_SOURCE_ROW):
+		out.append((node.get_child(node.get_child_count() - 1) as Label).text)
+		return out
+	for child in node.get_children():
+		_source_figures(child, out)
+	return out
+
+## A need row between hunts, a far hunt whose packs partly spoil, a stood-down kept herd with a
+## leftover forecast and no crew, and an ordinary crewed patch: the figures sum to the order's take.
+func _food_figures_sheet() -> void:
+	var band := chief_band()
+	band["band_orders"][0]["take"] = FIGURES_TAKE
+	band["labor_assignments"] = [
+		_row("hunt", 70, 17, 0, "food", true, {"fauna_id": NEED_HERD_ID, "herd_id": NEED_HERD_ID,
+			"move_with_herd": true, "realized_yield": 0.0, "sustainable_yield": NEED_SUSTAINABLE}),
+		_row("hunt", 90, 30, FAR_PARTY, "food", true, {"fauna_id": FAR_HERD_ID, "herd_id": FAR_HERD_ID,
+			"realized_yield": FAR_REALIZED, "eaten_shortfall": FAR_SHORTFALL, "party_workers": FAR_PARTY,
+			"sustainable_yield": FAR_REALIZED}),
+		_row("hunt", 66, 19, 0, "food", true, {"fauna_id": KEPT_HERD_ID, "herd_id": KEPT_HERD_ID,
+			"realized_yield": KEPT_LEFTOVER_REALIZED, "standing_yield": KEPT_STANDING,
+			"sustainable_yield": KEPT_LEFTOVER_REALIZED}),
+		_row("forage", HARVEST_X, HARVEST_Y, 6, "food", true, {"realized_yield": CREWED_REALIZED,
+			"sustainable_yield": CREWED_REALIZED}),
+	]
+	_push(band)
+	h._hud._drawercompose.open_order_sheet(int(band["entity"]), "food")
+	await h._settle()
+	await h._save("band_orders_food_figures")
+	var figures := _source_figures(_sheet())
+	h._assert_hud("the Food sheet lists all four sources (got %s)" % str(figures),
+		figures.size() == FIGURES_EXPECTED.size())
+	var names := ["a need row reads its sustainable rate", "a far hunt loses what spoils uneaten",
+		"a stood-down row reads its standing yield, not the leftover forecast",
+		"a crewed row reads its realized rate"]
+	var sum := 0.0
+	for i in range(FIGURES_EXPECTED.size()):
+		var got := String(figures[i]) if i < figures.size() else ""
+		h._assert_hud("%s (got `%s`)" % [names[i], got], got == FIGURES_EXPECTED[i])
+		sum += got.to_float()
+	h._assert_hud("the printed figures sum to the order's take (got %.2f)" % sum,
+		is_equal_approx(sum, FIGURES_TAKE))
 
 # ---- Hunt and gather ---------------------------------------------------------------------------------
 

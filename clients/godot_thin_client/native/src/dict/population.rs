@@ -1141,6 +1141,8 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
             // is renewable, so its two values match; only depletable herds diverge.
             let _ = entry.insert("actual_yield", assignment.actualYield() as f64);
             let _ = entry.insert("sustainable_yield", assignment.sustainableYield() as f64);
+            // The part of the take that killed nothing (milk and eggs), paid with no hands on the row.
+            let _ = entry.insert("standing_yield", assignment.standingYield() as f64);
             // **THE BAND THE TWO SCALARS ABOVE SIT IN THE MIDDLE OF** (§6.4). `actual_yield` is the
             // take's EXPECTATION over the retreat seed; the take the sim pays lies inside
             // [low, high], and where nothing is stochastic the distribution is degenerate and
