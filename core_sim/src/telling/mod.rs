@@ -31,6 +31,7 @@ pub mod nouns;
 pub mod predicate;
 pub mod select;
 pub mod signals;
+pub mod spoken;
 pub mod stance;
 
 use serde::{Deserialize, Serialize};

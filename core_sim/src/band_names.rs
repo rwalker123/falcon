@@ -182,10 +182,14 @@ pub(crate) fn permuted_name(pool: &[String], seed: u64, index: usize) -> String 
     let len = pool.len();
     let mut order: Vec<usize> = (0..len).collect();
     order.shuffle(&mut SmallRng::seed_from_u64(seed));
-    let name = &pool[order[index % len]];
-    match cycle_suffix(index / len) {
+    suffixed_name(&pool[order[index % len]], index / len)
+}
+
+/// `name` as the `cycle`th pass over its pool spells it: bare on the first, then `Ashfell II`.
+pub(crate) fn suffixed_name(name: &str, cycle: usize) -> String {
+    match cycle_suffix(cycle) {
         Some(suffix) => format!("{name} {suffix}"),
-        None => name.clone(),
+        None => name.to_string(),
     }
 }
 

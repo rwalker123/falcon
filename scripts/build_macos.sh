@@ -111,6 +111,10 @@ cp "$AI_SRC" "$LAUNCHER_APP_DIR/Contents/Helpers/$AI_NAME"
 chmod +x "$LAUNCHER_APP_DIR/Contents/Helpers/$AI_NAME"
 # The client was exported to the package root; move it inside the bundle.
 mv "$PKG_DIR/$APP_NAME" "$LAUNCHER_APP_DIR/Contents/Helpers/$APP_NAME"
+# The narrator's voice, where NarratorController looks in an exported build. Before signing: the
+# client bundle's signature covers its Resources.
+"$SCRIPT_DIR/package_narrator_model.sh" \
+  "$LAUNCHER_APP_DIR/Contents/Helpers/$APP_NAME/Contents/Resources/narrator_model"
 
 cp "$SCRIPT_DIR/macos_dist/README.txt"  "$PKG_DIR/README.txt"
 

@@ -13,10 +13,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use sim_schema::TerrainType;
 
 use crate::{
+    band_names::suffixed_name,
     components::{LaborTarget, PopulationCohort},
     fauna::{EcologyPhase, HerdRegistry},
     fauna_config::FaunaConfig,
     intensification::LadderConfig,
+    leader_names::LeaderNameCatalog,
     leadership::LeaderKind,
     orders::FactionId,
     sites::DiscoveredSiteRecord,
@@ -142,6 +144,79 @@ pub fn registered_resolvers() -> &'static [&'static str] {
     &NOUN_RESOLVERS
 }
 
+// --- enumeration ---------------------------------------------------------------------------
+//
+// Every noun a resolver can EVER produce, so that every line the Telling can speak can be listed
+// ahead of time (`telling::spoken`). A resolver added above needs an arm in [`every_noun`].
+
+/// The largest `band.count` listed. The scalar is spoken only by the once-only turn-0 opening,
+/// and a new game's band is far smaller than this.
+pub const MAX_SPOKEN_BAND_COUNT: u32 = 500;
+
+/// How many passes over the leader-name pool are listed: the bare names, then `II` to `VIII`.
+///
+/// A leader's name is picked by the band's `BandId`, which is numbered across the whole world
+/// (every faction's bands and every party). So this bounds world-wide band ids, not a count of
+/// leaders: ids below this many times the pool size (512 with 64 names) are listed. A name past
+/// that is shown but not spoken.
+pub const SPOKEN_LEADER_NAME_PASSES: usize = 8;
+
+/// The content the static resolvers draw their words from.
+pub struct NounUniverse<'a> {
+    pub sites: &'a SitesConfig,
+    pub fauna: &'a FaunaConfig,
+    pub leaders: &'a LeaderNameCatalog,
+}
+
+/// Every noun `resolver` can produce. `None` for a resolver with no enumeration, which includes
+/// the `thread.*` family: a thread's nouns are whatever the catalog writes into it.
+pub fn every_noun(resolver: &str, universe: &NounUniverse<'_>) -> Option<Vec<Noun>> {
+    let nouns = match resolver {
+        "band.count" => (1..=MAX_SPOKEN_BAND_COUNT)
+            .map(|count| Noun::Scalar(f64::from(count)))
+            .collect(),
+        "biome.current_dominant" => TerrainType::VALUES.into_iter().map(biome_noun).collect(),
+        "site.last_discovered" => universe
+            .sites
+            .catalog
+            .values()
+            .map(|def| plain_noun(&def.display_name))
+            .collect(),
+        "leadership.newest_chief" | "leadership.newest_council" => universe
+            .leaders
+            .names()
+            .iter()
+            .flat_map(|name| {
+                (0..SPOKEN_LEADER_NAME_PASSES)
+                    .map(move |cycle| plain_noun(&suffixed_name(name, cycle)))
+            })
+            .collect(),
+        "fauna.most_hunted" | "fauna.most_domesticated" | "fauna.most_collapsed" => universe
+            .fauna
+            .species
+            .values()
+            .map(|def| species_noun(&def.display_name, universe.fauna))
+            .collect(),
+        _ => return None,
+    };
+    Some(nouns)
+}
+
+/// Does `resolver` fill its slot in every world? The others can come up empty, and a slot that
+/// is optional then renders as nothing.
+pub fn always_resolves(resolver: &str) -> bool {
+    resolver == "band.count"
+}
+
+/// A noun whose three word forms are all the one word.
+fn plain_noun(word: &str) -> Noun {
+    Noun::named(word, word, word)
+}
+
+fn biome_noun(terrain: TerrainType) -> Noun {
+    plain_noun(terrain.as_adjective())
+}
+
 // --- biome fit tags ------------------------------------------------------------------------
 //
 // A wardrobe entry's `fit.biome` is a **hard** gate against the ground the band is standing on.
@@ -233,28 +308,29 @@ pub struct NounContext<'a> {
 pub fn resolve(resolver: &str, ctx: &NounContext<'_>) -> Option<Noun> {
     match resolver {
         "band.count" => Some(Noun::Scalar(ctx.band_people)),
-        "biome.current_dominant" => ctx.current_terrain.map(|terrain| {
-            let adjective = terrain.as_adjective();
-            Noun::named(adjective, adjective, adjective)
-        }),
+        "biome.current_dominant" => ctx.current_terrain.map(biome_noun),
         "site.last_discovered" => ctx.last_discovered_site.map(|record| {
             let name = ctx
                 .sites
                 .site(&record.site_id)
                 .map(|def| def.display_name.clone())
                 .unwrap_or_else(|| record.site_id.clone());
-            Noun::named(name.clone(), name.clone(), name)
+            plain_noun(&name)
         }),
-        "leadership.newest_chief" => newest_leader_name(ctx.bands, LeaderKind::Chief)
-            .map(|name| Noun::named(name.clone(), name.clone(), name)),
-        "leadership.newest_council" => newest_leader_name(ctx.bands, LeaderKind::ElderCouncil)
-            .map(|name| Noun::named(name.clone(), name.clone(), name)),
-        "fauna.most_hunted" => most_hunted_species(ctx).map(|species| species_noun(&species, ctx)),
+        "leadership.newest_chief" => {
+            newest_leader_name(ctx.bands, LeaderKind::Chief).map(|name| plain_noun(&name))
+        }
+        "leadership.newest_council" => {
+            newest_leader_name(ctx.bands, LeaderKind::ElderCouncil).map(|name| plain_noun(&name))
+        }
+        "fauna.most_hunted" => {
+            most_hunted_species(ctx).map(|species| species_noun(&species, ctx.fauna))
+        }
         "fauna.most_domesticated" => {
-            most_domesticated_species(ctx).map(|species| species_noun(&species, ctx))
+            most_domesticated_species(ctx).map(|species| species_noun(&species, ctx.fauna))
         }
         "fauna.most_collapsed" => {
-            most_collapsed_species(ctx).map(|species| species_noun(&species, ctx))
+            most_collapsed_species(ctx).map(|species| species_noun(&species, ctx.fauna))
         }
         // `thread.<kind>.<selector>` — the callback family. An empty kind resolves to `None`,
         // which the existing machinery already handles (a wardrobe entry requiring the slot is
@@ -267,10 +343,10 @@ pub fn resolve(resolver: &str, ctx: &NounContext<'_>) -> Option<Noun> {
 /// Build a `Named` noun from a species display name, using the data-driven `plural`/`adjective`
 /// forms where the species table supplies them (both default to the name — see the note on
 /// `SpeciesDef::plural`: naive English pluralisation would produce "deers").
-fn species_noun(species: &str, ctx: &NounContext<'_>) -> Noun {
-    match ctx.fauna.species_by_display(species) {
+fn species_noun(species: &str, fauna: &FaunaConfig) -> Noun {
+    match fauna.species_by_display(species) {
         Some(def) => Noun::named(species, def.plural_or_name(), def.adjective_or_name()),
-        None => Noun::named(species, species, species),
+        None => plain_noun(species),
     }
 }
 
@@ -628,6 +704,21 @@ mod tests {
             "the finished pen outranks the bare tame — which is what this noun has always claimed \
              and what a raw-position ranking got backwards"
         );
+    }
+
+    #[test]
+    fn every_registered_resolver_can_be_enumerated() {
+        let universe = NounUniverse {
+            sites: &SitesConfig::builtin(),
+            fauna: &FaunaConfig::builtin(),
+            leaders: &LeaderNameCatalog::builtin(),
+        };
+        for resolver in registered_resolvers() {
+            assert!(
+                every_noun(resolver, &universe).is_some_and(|nouns| !nouns.is_empty()),
+                "{resolver} has no enumeration: add an arm to `every_noun`"
+            );
+        }
     }
 
     #[test]

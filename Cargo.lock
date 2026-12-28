@@ -2860,6 +2860,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a846cbc04412cf509efcd8f3694b114fc700a035fb5a37f21517f9fb019f1ebc"
 
 [[package]]
+name = "narrator_lexicon"
+version = "0.1.0"
+
+[[package]]
+name = "narrator_lexicon_gen"
+version = "0.1.0"
+dependencies = [
+ "core_sim",
+ "libloading 0.8.9",
+ "narrator_lexicon",
+ "serde_json",
+]
+
+[[package]]
 name = "native-tls"
 version = "0.2.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4174,7 +4188,7 @@ dependencies = [
  "anyhow",
  "flatbuffers",
  "godot",
- "libloading 0.8.9",
+ "narrator_lexicon",
  "ndarray",
  "ndarray-npy",
  "ort",
