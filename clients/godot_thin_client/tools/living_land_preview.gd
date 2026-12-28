@@ -143,7 +143,7 @@ const BOARD := [
 	[8, 1, {"stone": 2500.0, "crew": 6}],
 	[9, 1, {"stone": 2500.0, "rung": "extraction:quarry", "crew": 6}],
 	[10, 1, {"stone": 2500.0, "rung": "extraction:quarry", "left": 0.2}],
-	[1, 3, {"grow": "berry_scrub", "site": true, "sacred": true}],
+	[1, 3, {"grow": "berry_scrub", "site": true, "sacred": true, "crew": 2, "building": 0.6, "stalled": true}],
 	[2, 3, {"grow": "berry_scrub", "crew": 4, "fill": 0.45, "building": 0.42}],
 	[3, 3, {"grow": "wild_tubers", "plant": "plant:tended", "crew": 4}],
 	[4, 3, {"grow": "hay_grass", "plant": "plant:tended", "crew": 2}],
@@ -155,8 +155,9 @@ const BOARD := [
 	[10, 3, {"grow": "flax", "plant": "plant:farm", "owner": RIVAL}],
 	[11, 3, {"grow": "kelp", "site": true, "sea": true}],
 	[12, 3, {"grow": "flax", "site": true, "crew": 2, "herd": "Wild Boar", "hunters": 6, "wood": 180.0}],
-	[0, 5, {"grow": "wild_emmer", "site": true, "crew": 4, "wood": 180.0}],
-	[1, 5, {"camp": "nomadic", "rack": true, "wood": 180.0, "crew": 2, "grow": "hazel", "site": true}],
+	[0, 5, {"grow": "wild_emmer", "site": true, "crew": 4, "wood": 180.0, "building": 0.8}],
+	[1, 5, {"camp": "nomadic", "rack": true, "wood": 180.0, "crew": 2, "grow": "hazel", "site": true,
+		"building": 0.05}],
 	[3, 5, {"camp": "camp", "rack": true, "granary": true, "stone": 900.0, "sacred": true}],
 	[5, 5, {"camp": "village", "rack": true, "granary": true, "wood": 600.0, "rung": "forestry:felling", "monument": true}],
 	[7, 5, {"camp": "town", "rack": true, "granary": true, "herd": "Wild Goats", "herd_rung": "animal:pastoral", "hunters": 2, "sacred": true}],
@@ -241,9 +242,11 @@ func _board() -> void:
 	await _check_shared()
 	_look_at(Vector2(6.0, 4.0), 74.0)
 	_check("no label is drawn with both layers off", _map._living_marks.labels_drawn.is_empty())
+	_check("and no badge", _map.source_badge_rects().is_empty())
 	_check_label_steps()
 	_toggle(MapToggles.LIVING_COUNTS, true)
 	await _shoot("living_board_counts")
+	_check_badges("up close")
 	_check_counts("with no names")
 	_toggle(MapToggles.LIVING_NAMES, true)
 	await _shoot("living_board_names")
@@ -253,10 +256,11 @@ func _board() -> void:
 	_check_counts("at a common playing zoom")
 	_toggle(MapToggles.LIVING_NAMES, false)
 	await _shoot("living_board_counts_small")
+	_check_badges("at a common playing zoom")
 	_check_counts("with no names, at a common playing zoom")
 	_look_at(Vector2(6.0, 4.0), MapView.ICON_MIN_DETAIL_RADIUS * 1.25)
 	await _shoot("living_board_counts_far")
-	_check_counts("far out", 1.6)   # a hex this small is shorter than the counts of three jobs
+	_check_counts("far out", 1.8)   # a hex this small is shorter than a name, a badge and a count
 	_look_at(Vector2(6.0, 4.0), 74.0)
 	_map.selected_unit_id = _band_at(Vector2i(5, 5))
 	await _shoot("living_board_selected")
@@ -315,6 +319,9 @@ func _check_shared() -> void:
 	await _shoot("living_shared_small")
 	_check("at a common playing zoom both are still named", _named(_band_at(TWO_BANDS)) and _named(other))
 	_map.display_snapshot(RUNG_FX.stamp_snapshot(_board_snapshot()))
+	_look_at(Vector2(6.0, 4.0), 74.0)
+	for i in COST_FRAMES:
+		await get_tree().process_frame   # and the board comes up again
 
 func _other_at(tile: Vector2i, place: int) -> int:
 	return OTHERS_ENTITY + tile.x * 10 + place
@@ -400,6 +407,19 @@ func _check_counts(when: String, reach: float = 1.0) -> void:
 	_check("every label is on its own hex %s, %s" % [when, strayed], strayed.is_empty())
 	_check("all %d worked sources show their count %s, missing %s" % [worked, when, bare],
 		worked > 0 and bare.is_empty())
+
+## A badge says how a build is going, and never on top of the name of the band that is building.
+func _check_badges(when: String) -> void:
+	var over := []
+	for badge in _map.source_badge_rects():
+		if _map.nameplates().any(func(plate: Rect2) -> bool: return plate.intersects(badge)):
+			over.append(badge)
+	_check("%d badges are clear of every band's name %s, %s" % [_map.source_badge_rects().size(), when, over],
+		_map.source_badge_rects().size() >= 4 and over.is_empty())
+	var whole := BandOverlayRenderer.pill_edge(Rect2(0, 0, 40, 10), 1.0)
+	var half := BandOverlayRenderer.pill_edge(Rect2(0, 0, 40, 10), 0.5)
+	_check("a build half done has filled half the edge", whole[0].is_equal_approx(whole[-1])
+		and half[-1].is_equal_approx(Vector2(20, 10)) and BandOverlayRenderer.pill_edge(Rect2(0, 0, 40, 10), 0.0).is_empty())
 
 func _on_land(key: String) -> bool:
 	return _map.living_anchor(key) != LivingLandLayer.NO_ANCHOR and _map.secondary_slot_of(key) < 0
@@ -517,7 +537,8 @@ func _board_snapshot(board: Array = BOARD) -> Dictionary:
 				"committed_species": here["grow"] if kept else "",
 				"is_cultivated": kept, "is_field": rung == "plant:farm",
 				"cultivation_progress": 1.0 if kept else float(here.get("building", 0.0)),
-				"builders_staffed": 2 if here.has("building") else 0, "builders_kitted": 2, "builders_cap": 2,
+				"builders_staffed": 2 if here.has("building") else 0,
+				"build_turns_remaining": SourceForecast.BUILD_TURNS_ROTS if here.has("stalled") else 5, "builders_kitted": 2, "builders_cap": 2,
 				"composition": [{"species": here["grow"], "display_name": String(here["grow"]).capitalize()},
 					{"species": "wild_tubers", "display_name": "Wild Tubers"}]}).merged(
 						owned if kept else {"has_owner": false}))

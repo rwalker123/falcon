@@ -6085,6 +6085,10 @@ func ready_for_improvement_facts() -> PackedStringArray:
 func band_label_tiles() -> Array:
 	return _band_markers.placed_label_tiles()
 
+## The screen rects of the band names drawn this frame.
+func nameplates() -> Array[Rect2]:
+	return _band_markers.placed_labels()
+
 # ---- the living land's seams: what it needs of the map, and what the marker renderers ask of it ----
 
 func sacred_places() -> Dictionary:

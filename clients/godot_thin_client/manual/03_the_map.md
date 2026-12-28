@@ -26,7 +26,7 @@ What a hex holds is drawn on the hex itself: the plants that grow there, herds g
 - **People** work where you sent them and walk home with what they gathered. More figures mean more hands.
 - **Another people's** fields and pens have a thin edge in their colour.
 
-A small tag shows how many people work each place. Press **N** to add the names of things, again to hide both, and again to bring the counts back. Your own fields and pens, the wood and stone you have found, sacred sites, monuments and wonders stay on ground you only remember. Herds and other people's land show only where you can see now.
+A small tag shows how many people work each place. While they build something there, the tag's edge fills green as the work goes on, and turns red if the build stalls. Press **N** to add the names of things, again to hide both, and again to bring the counts back. Your own fields and pens, the wood and stone you have found, sacred sites, monuments and wonders stay on ground you only remember. Herds and other people's land show only where you can see now.
 
 Icons still stand for anything a crowded hex has no room to draw.
 

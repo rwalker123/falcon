@@ -940,17 +940,45 @@ func crew_on_land(key: String) -> Dictionary:
 static func badge_font_size(radius: float) -> int:
 	return int(clampf(radius * BADGE_FONT_SIZE_FACTOR, BADGE_FONT_SIZE_MIN, BADGE_FONT_SIZE_MAX))
 
-## How far a build has come, along the foot of its badge. An icon carries this on the ring round it
-## (`_draw_build_arc`), and a source drawn on the land has no ring.
-const BADGE_PROGRESS_HEIGHT := 3.0
+## How far a build has come, as the edge of its badge filling from the middle of the top clockwise. An icon
+## carries this on the ring round it (`_draw_build_arc`), and a source drawn on the land has no ring. The
+## faint whole edge shows first, so an early build reads as a start and not as a speck.
+const BADGE_EDGE_WIDTH := 2.5
 
-func _draw_badge_progress(box: Rect2, entry: Dictionary, color: Color) -> void:
-	# Under the pill's straight edge only, clear of its round ends.
+func _draw_badge_progress(box: Rect2, entry: Dictionary) -> void:
+	var color := HudStyle.DANGER if bool(entry.get("stalled", false)) else HudStyle.HEALTHY
+	var edge := box.grow(BADGE_EDGE_WIDTH * 0.5)
+	_view.draw_polyline(pill_edge(edge, 1.0), Color(color, color.a * RING_TRACK_ALPHA_FACTOR), BADGE_EDGE_WIDTH, true)
+	var done := pill_edge(edge, float(entry.get("building_progress", 0.0)))
+	if done.size() > 1:
+		_view.draw_polyline(done, color, BADGE_EDGE_WIDTH, true)
+
+## The first `share` of the way round a pill, clockwise from the middle of its top.
+static func pill_edge(box: Rect2, share: float) -> PackedVector2Array:
 	var cap := box.size.y * 0.5
-	var bar := Rect2(box.position.x + cap, box.end.y, box.size.x - cap * 2.0, BADGE_PROGRESS_HEIGHT)
-	_view.draw_rect(bar, MapView.MARKER_BADGE_BG, true)
-	bar.size.x *= clampf(float(entry.get("building_progress", 0.0)), 0.0, 1.0)
-	_view.draw_rect(bar, HudStyle.DANGER if bool(entry.get("stalled", false)) else color, true)
+	var middle := box.get_center()
+	var right := Vector2(maxf(box.end.x - cap, middle.x), middle.y)
+	var left := Vector2(minf(box.position.x + cap, middle.x), middle.y)
+	var whole := PackedVector2Array([Vector2(middle.x, box.position.y)])
+	for end in [[right, RING_ARC_START_ANGLE], [left, -RING_ARC_START_ANGLE]]:
+		for step in WORKED_RING_SEGMENTS + 1:
+			whole.append(end[0] + Vector2.from_angle(end[1] + PI * step / WORKED_RING_SEGMENTS) * cap)
+	whole.append(whole[0])
+	var length := 0.0
+	for k in range(1, whole.size()):
+		length += whole[k - 1].distance_to(whole[k])
+	var left_to_go := length * clampf(share, 0.0, 1.0)
+	if left_to_go <= 0.0:
+		return PackedVector2Array()
+	var done := PackedVector2Array([whole[0]])
+	for k in range(1, whole.size()):
+		var span := whole[k - 1].distance_to(whole[k])
+		if span >= left_to_go:
+			done.append(whole[k - 1].move_toward(whole[k], left_to_go))
+			break
+		done.append(whole[k])
+		left_to_go -= span
+	return done
 
 func _badge_center(hex_center: Vector2, key: String, slot: int, radius: float) -> Vector2:
 	if slot >= 0:
@@ -1027,6 +1055,9 @@ func _draw_source_badge(entry: Dictionary) -> void:
 	var on_land := bool(entry.get(BADGE_ON_LAND_KEY, false))
 	if int(entry.get("slot", -1)) < 0 and not on_land:
 		return
+	# On the land it is one of the count labels, and N puts it away with them.
+	if on_land and not ClientSettings.is_map_toggle_on(MapToggles.LIVING_COUNTS):
+		return
 	var radius := float(entry.get("radius", 0.0))
 	var crew := int(entry.get("crew", 0))
 	if crew <= 0:
@@ -1073,7 +1104,7 @@ func _draw_source_badge(entry: Dictionary) -> void:
 	# camp's name pill occupies and touches it. Above the icon is taken by the upper slot's icon, so outward is the side with room.
 	var slot_offset: Vector2 = Vector2.UP if on_land else _view.SECONDARY_SLOT_OFFSETS[int(entry["slot"])]
 	if on_land:
-		center = entry["center"]
+		center = LivingLandMarks.badge_spot(entry["center"], _view.nameplates(), radius)
 	elif absf(slot_offset.y) <= BADGE_FLANK_MAX_Y:
 		var icon := float(_view.secondary_icon_size(radius))
 		center = entry["center"] + Vector2(signf(slot_offset.x) * (icon * 0.5 + BADGE_FLANK_GAP + half.x), 0.0)
@@ -1081,7 +1112,7 @@ func _draw_source_badge(entry: Dictionary) -> void:
 	var box: Rect2 = _view._draw_pill_plate(center, run, MapView.MARKER_BADGE_PAD_X, MapView.MARKER_BADGE_BG)
 	_source_badge_rects.append(box)
 	if on_land and String(entry.get("building_glyph", "")) != "":
-		_draw_badge_progress(box, entry, rung_color)
+		_draw_badge_progress(box, entry)
 	var baseline := center + Vector2(-run.x * 0.5, run.y * BADGE_BASELINE_FACTOR)
 	if rung_art != null:
 		if prefix_text != "":

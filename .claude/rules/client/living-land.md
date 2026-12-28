@@ -114,7 +114,10 @@ drawn twice and never lost, and a fourth herd on a hex keeps its icon by falling
 
 On drawn land a badge appears only for what the picture cannot say: a step ready, a build under way, a
 stalled build, a pen's size tier.
-A build's progress is a bar along the badge's foot, since there is no ring round an icon to carry it.
+A build's progress is the badge's own edge, filling green from the middle of its top clockwise over a faint
+whole edge (`pill_edge`), since there is no ring round an icon to carry it. A stalled build's is red. The
+badge moves off a band's name (`LivingLandMarks.badge_spot`: under it, or over it when that is off the hex),
+and goes away with the worker counts when **N** turns them off.
 
 A mark takes its icon off the map, so what it names must be visible at every zoom an icon was. `Builder::mark`
 makes the biggest prop of its section a `Hero` when the section has none; `Minor` props fade out far away.
