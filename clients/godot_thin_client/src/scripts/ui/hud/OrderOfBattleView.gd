@@ -20,6 +20,7 @@ signal tab_requested(tab: String)
 signal command_requested(payload: Dictionary)
 signal battle_order_requested(battle_id: int, group_key: String, fields: Dictionary)
 signal battle_requested(unit_id: int)
+signal place_requested(tile: Vector2i)
 signal problem_step_requested(delta: int)
 signal march_requested
 signal recall_requested
@@ -518,6 +519,7 @@ func _render_detail(model: Dictionary) -> void:
 	_detail.battle_order_requested.connect(func(id: int, key: String, fields: Dictionary) -> void:
 		battle_order_requested.emit(id, key, fields))
 	_detail.battle_requested.connect(func(unit_id: int) -> void: battle_requested.emit(unit_id))
+	_detail.place_requested.connect(func(tile: Vector2i) -> void: place_requested.emit(tile))
 	_detail.menu_toggled.connect(func() -> void: menu_toggled.emit())
 	_detail.rename_started.connect(func() -> void: rename_started.emit())
 	_detail.rename_saved.connect(func(text: String) -> void: rename_saved.emit(text))

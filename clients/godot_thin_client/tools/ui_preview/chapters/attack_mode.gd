@@ -414,10 +414,10 @@ func _muster_status(oob) -> void:
 	var view: OrderOfBattleView = oob.view_node()
 	var box := view.find_child("Unit_%d" % SQUAD_ONE, true, false)
 	var where := box.find_child(HudMusterVocab.BOX_LINE_NAME, true, false) as Label
-	var status := view.find_child(HudArmyVocab.STATUS_NAME, true, false) as Label
+	var status := view.find_child("OrderFacts", true, false) as Label
 	h._assert_hud("muster: a gathering unit's box says how many are in (got '%s')" % [where.text if where != null else ""],
 		where != null and where.text == "Mustering · 2 of 3 in")
-	h._assert_hud("muster: its status line says the same (got '%s')" % [status.text if status != null else ""],
+	h._assert_hud("muster: the line under its order says the same (got '%s')" % [status.text if status != null else ""],
 		status != null and status.text.begins_with("Mustering · 2 of 3 in"))
 	view.chart().fit()
 	await h._settle()

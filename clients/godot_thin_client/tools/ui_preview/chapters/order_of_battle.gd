@@ -526,12 +526,11 @@ func _assert_icon_layout(view: OrderOfBattleView) -> void:
 	h._assert_hud("oob top bar: March and Recall are icon-only, Close shows the ✕ glyph with no icon",
 		march.text == "" and march.icon != null and recall.text == "" and recall.icon != null
 		and close.text == "✕" and close.tooltip_text == HudArmyVocab.VIEW_CLOSE_TOOLTIP)
-	var status := view.find_child(HudArmyVocab.STATUS_NAME, true, false) as Label
-	var soldiers_row := view.find_child(HudArmyVocab.SOLDIERS_ROW_NAME, true, false)
-	h._assert_hud("oob header: the status is no longer a child of the soldiers row",
-		status != null and soldiers_row != null and not soldiers_row.is_ancestor_of(status))
-	h._assert_hud("oob header: the long status ('%s') sits inside the detail column" % (status.text if status != null else ""),
-		status != null and columns.encloses(status.get_global_rect()))
+	# A unit that is away says where it is going once, at the head of the Orders tab, never in the header.
+	var order := view.find_child("StatusLine", true, false) as Control
+	h._assert_hud("oob header: a unit that is away has no status there", view.find_child(HudArmyVocab.STATUS_NAME, true, false) == null)
+	h._assert_hud("oob orders: its order sits inside the detail column",
+		order != null and order.get_global_rect().position.x >= columns.position.x and order.get_global_rect().end.x <= columns.end.x)
 	var symbol := view.find_child(HudArmyVocab.FIGURE_SYMBOL_NAME, true, false) as Control
 	h._assert_hud("oob top bar: the learned figure's unit symbol is decoration (ignores the mouse)",
 		symbol != null and symbol.mouse_filter == Control.MOUSE_FILTER_IGNORE)

@@ -17,6 +17,8 @@ signal command_requested(payload: Dictionary)
 signal battle_order_requested(battle_id: int, group_key: String, fields: Dictionary)
 ## "Open battle": the unit took a camp and waits on its victory order, which is chosen on that battle's panel.
 signal battle_requested(unit_id: int)
+## The unit's order line was pressed: show where it is going on the map.
+signal place_requested(tile: Vector2i)
 
 var _units: Array = []
 var _by_id: Dictionary = {}
@@ -25,8 +27,10 @@ var _item_names: Dictionary = {}
 ## `{id, group}` of this unit's live battle group, or `{}`.
 var _battle: Dictionary = {}
 var _turn := 0
+## Where the unit's order points, `OrderOfBattleController.NO_TILE` when the player does not know.
+var _target_tile := OrderOfBattleController.NO_TILE
 
-## `model`: `units`, `unit` (the selected one), `turn`, `tab`, `item_names`.
+## `model`: `units`, `unit` (the selected one), `turn`, `tab`, `item_names`, `battle`, `target_tile`.
 func build(model: Dictionary) -> void:
 	_units = model.get("units", [])
 	_by_id = ArmyTree.index(_units)
@@ -34,6 +38,7 @@ func build(model: Dictionary) -> void:
 	_item_names = model.get("item_names", {})
 	_battle = model.get("battle", {})
 	_turn = int(model.get("turn", 0))
+	_target_tile = model.get("target_tile", OrderOfBattleController.NO_TILE)
 	name = "UnitDetail"
 	add_theme_constant_override("separation", HudArmyVocab.SECTION_SEPARATION)
 	if String(model.get("tab", HudArmyVocab.TAB_ORDERS)) == HudArmyVocab.TAB_EQUIPMENT:
@@ -107,25 +112,7 @@ func _build_orders() -> void:
 	if not own:
 		var from: Dictionary = _by_id.get(int(_unit.get(HudArmyVocab.UNIT_ORDERS_FROM_KEY, 0)), {})
 		source_line = HudArmyVocab.ORDERS_FOLLOWS_FORMAT % String(from.get(HudArmyVocab.UNIT_NAME_KEY, ""))
-	# Following a leader is the normal case, not a warning: both read in plain dim ink.
-	var source_row := _row()
-	source_row.name = "OrdersSourceRow"
-	var source := _label(source_line, HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
-	source.name = "OrdersSource"
-	source.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	source_row.add_child(source)
-	if parent_id != HudArmyVocab.NO_UNIT and own and _by_id.has(parent_id):
-		var parent_name := String((_by_id[parent_id] as Dictionary).get(HudArmyVocab.UNIT_NAME_KEY, ""))
-		var follow := _button(HudArmyVocab.ORDERS_FOLLOW_FORMAT % parent_name, "ghost",
-			func() -> void: _orders({HudArmyVocab.PAYLOAD_FOLLOW: true}), HudArmyVocab.ORDERS_FOLLOW_TOOLTIP)
-		follow.name = "FollowParent"
-		follow.add_theme_font_size_override("font_size", HudArmyVocab.SMALL_FONT_SIZE)
-		HudWidgets.trim_button_padding(follow, HudArmyVocab.FOLLOW_BUTTON_PADDING_V)
-		follow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		source_row.add_child(follow)
-	add_child(source_row)
-
-	add_child(_build_stance())
+	add_child(_build_stance(source_line))
 
 	# While the unit has a live battle group, the standing switches read the GROUP and a press also keeps the group in step
 	# (the group copies the unit's orders only when it joins the fight): both commands, as the panel's buttons sent.
@@ -156,6 +143,15 @@ func _build_orders() -> void:
 				_orders({HudArmyVocab.PAYLOAD_PURSUE: on})
 				_keep_group_in_step({BattleController.FIELD_PURSUE: on})})
 	add_child(_switch_block("PursueRow", HudArmyVocab.ORDERS_PURSUE_KEY, pursue_specs))
+	if parent_id != HudArmyVocab.NO_UNIT and own and _by_id.has(parent_id):
+		var parent_name := String((_by_id[parent_id] as Dictionary).get(HudArmyVocab.UNIT_NAME_KEY, ""))
+		var follow := _button(HudArmyVocab.ORDERS_FOLLOW_FORMAT % parent_name, "ghost",
+			func() -> void: _orders({HudArmyVocab.PAYLOAD_FOLLOW: true}), HudArmyVocab.ORDERS_FOLLOW_TOOLTIP)
+		follow.name = "FollowParent"
+		follow.add_theme_font_size_override("font_size", HudArmyVocab.SMALL_FONT_SIZE)
+		HudWidgets.trim_button_padding(follow, HudArmyVocab.FOLLOW_BUTTON_PADDING_V)
+		follow.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		add_child(follow)
 
 ## The unit's live battle group, `{}` when it is in no fight (or is not shown one).
 func _live_group() -> Dictionary:
@@ -198,18 +194,24 @@ func _build_battle_block() -> Control:
 	block.add_child(_switch_block("BattleOrderRow", HudBattleVocab.BATTLE_ORDERS_KEY, order_specs))
 	return block
 
-## `Stance` and its readout on one line; under it the slider at full width with `defend` at its left end and
+## `Stance`, whose fighting orders these are (`source_line`: following a leader is the normal case, so it reads in plain dim ink) and
+## the readout on one line; under it the slider at full width with `defend` at its left end and
 ## `strike_hard` at its right, drawn as a SPLIT BAR: the defence share left of the handle in the defence colour, the rest
 ## in the attack colour. The slider is still the defence share 0..1, sent on release.
-func _build_stance() -> Control:
+func _build_stance(source_line: String) -> Control:
 	var share := clampf(float(_unit.get(HudArmyVocab.UNIT_DEFENCE_KEY, 0.0)), 0.0, 1.0)
 	var block := VBoxContainer.new()
 	block.name = "StanceRow"
 	block.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
 	var head := _row()
 	var key := _label(HudArmyVocab.ORDERS_STANCE_KEY, HudStyle.INK_DIM, HudBattleVocab.CARD_ROW_FONT_SIZE)
-	key.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(key)
+	var source := _label(source_line, HudStyle.INK_FAINT, HudArmyVocab.SMALL_FONT_SIZE)
+	source.name = "OrdersSource"
+	source.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	source.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	HudWidgets.set_label_tooltip(source, source_line)
+	head.add_child(source)
 	var readout := _label(HudArmyVocab.ORDERS_STANCE_FORMAT % roundi(share * HudArmyVocab.DEFENCE_PERCENT_SCALE),
 		HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
 	readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -356,32 +358,50 @@ func _add_equipment_row(grid: GridContainer, row: Dictionary, editable: bool) ->
 		HudBattleVocab.CARD_ROW_FONT_SIZE))
 
 ## An away unit's status: where it is, the food it carries, whether it is in supply. Recall is on the people's box.
+## **THE UNIT'S ORDER, SAID ONCE**: where it is going (`HudArmyVocab.status_line`), a link to the place when the player knows
+## it, and one dim line of what it waits on and its food (amber once it is out of supply). The header's status gives way to it.
 func _build_away_block() -> void:
 	var box := VBoxContainer.new()
 	box.name = "AwayBlock"
 	box.add_theme_constant_override("separation", HudArmyVocab.ROW_SEPARATION)
-	var status := _label(HudArmyVocab.status_line(_unit), HudStyle.INK, HudBattleVocab.CARD_ROW_FONT_SIZE)
-	status.name = "StatusLine"
-	box.add_child(status)
+	box.add_child(_order_line())
 	var supplied := bool(_unit.get(HudArmyVocab.UNIT_IN_SUPPLY_KEY, false))
-	var supply_row := _row()
-	var food := _label(HudArmyVocab.food_text(int(_unit.get(HudArmyVocab.UNIT_FOOD_TURNS_KEY, 0))),
-		HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
-	food.name = "FoodTurns"
-	supply_row.add_child(food)
-	var supply := _label(HudArmyVocab.SUPPLY_IN_TEXT if supplied else HudArmyVocab.SUPPLY_OUT_TEXT,
+	var facts := _row()
+	var wait := HudArmyVocab.order_wait(_unit)
+	var food := HudArmyVocab.food_text(int(_unit.get(HudArmyVocab.UNIT_FOOD_TURNS_KEY, 0))) if supplied \
+		else HudArmyVocab.SUPPLY_OUT_TEXT
+	var fact := _label(HudArmyVocab.TAG_FORMAT % [wait, food] if wait != "" else food,
 		HudStyle.INK_DIM if supplied else HudStyle.WARN, HudArmyVocab.SMALL_FONT_SIZE)
-	supply.name = "SupplyMark"
-	supply.tooltip_text = HudArmyVocab.SUPPLY_TOOLTIP
-	supply.mouse_filter = Control.MOUSE_FILTER_PASS
-	supply_row.add_child(supply)
-	box.add_child(supply_row)
+	fact.name = "OrderFacts"
+	HudWidgets.set_label_tooltip(fact, HudArmyVocab.SUPPLY_TOOLTIP)
+	facts.add_child(fact)
+	box.add_child(facts)
 	var readout := UnitBattleReadout.build(_unit, _turn)
 	if readout != null:
 		box.add_child(readout)
 	if HudArmyVocab.awaits_victory(_unit):
 		_build_victory_block(box)
 	add_child(box)
+
+func _order_line() -> Control:
+	var words := HudArmyVocab.status_line(_unit)
+	if _target_tile == OrderOfBattleController.NO_TILE:
+		var line := _label(words, HudStyle.INK, HudBattleVocab.CARD_ROW_FONT_SIZE)
+		line.name = "StatusLine"
+		return line
+	var link := Button.new()
+	link.name = "StatusLine"
+	link.text = HudArmyVocab.ORDER_LINK_FORMAT % words
+	link.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	link.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	link.tooltip_text = HudArmyVocab.ORDER_SHOW_TIP
+	link.focus_mode = Control.FOCUS_NONE
+	link.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	link.add_theme_font_size_override("font_size", HudBattleVocab.CARD_ROW_FONT_SIZE)
+	HudStyle.apply_link_button(link)
+	var tile := _target_tile
+	link.pressed.connect(func() -> void: place_requested.emit(tile))
+	return link
 
 ## A unit holding the field after a win waits on the player, and the choice (Raid / Raze / Conquer / Withdraw) is made on the
 ## battle result panel: the card says it waits and links there.

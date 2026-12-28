@@ -21,6 +21,8 @@ extends RefCounted
 signal unit_order_requested(payload: Dictionary)
 ## The unit card's "Open battle" link (relayed by `HudLayer` to `BattleController.reopen`).
 signal battle_requested(unit_id: int)
+## A unit's order line was pressed: the view has closed, show this tile on the map.
+signal place_requested(tile: Vector2i)
 
 ## The Army tab's learned figure was pressed: the HUD opens the knowledge screen.
 signal knowledge_requested
@@ -60,7 +62,11 @@ var _chooser: Dictionary = {}
 ## The bands of other peoples this people knows: a `Callable() -> Array` of `[{band_id, label, tile}]`, set by the
 ## HUD (`HudBandLaborState.known_foreign_bands`). A march's map click resolves its tile against them;
 ## `refresh_targets` re-renders on change.
+const NO_TILE := Vector2i(-1, -1)
+
 var _targets_provider: Callable = Callable()
+## `(source) -> Vector2i` of the hex a source stands on now, `NO_TILE` for a herd out of sight.
+var _source_tile_provider: Callable = Callable()
 var _targets: Array = []
 ## The band cohorts: a `Callable() -> Array` of the viewer's bands (`HudBandLaborState.player_bands`), and the slice
 ## each Squad's stepper tooltip reads, `{band_id: {name, working_age}}`, held to skip a no-op re-render.
@@ -125,6 +131,9 @@ func setup(host: Node, stage: StageController) -> void:
 	_muster.map_changed.connect(func(model: Dictionary) -> void: muster_map_changed.emit(model))
 	_host = host
 	_stage = stage
+
+func set_source_tile_provider(provider: Callable) -> void:
+	_source_tile_provider = provider
 
 func set_targets_provider(provider: Callable) -> void:
 	_targets_provider = provider
@@ -259,7 +268,7 @@ func toggle_send(unit_id: int) -> void:
 	_reset_detail_state()
 	_render()
 
-## The bar's button. Attack: one `unit_attack` per ticked leaf, then the mode ends (the units now read Chasing). Help: one
+## The bar's button. Attack: one `unit_attack` per ticked leaf, then the mode ends (the units now read `Marching on the …`). Help: one
 ## `unit_station` per ticked leaf, then the view closes (the call stays in reach on the card and the turn orb). March: arms
 ## the map pick (pressed again it takes it down). Site: one `unit_march` per leaf, then the view closes. Recall: one
 ## `unit_recall` per leaf, then the mode ends.
@@ -284,6 +293,7 @@ func confirm_send() -> void:
 				HudArmyVocab.PAYLOAD_ENEMY: enemy}
 			order.merge(_muster.payload_for())
 			_relay(order)
+		_select_sent()
 		leave_send()
 		return
 	var band := int(_help.get(HudArmyVocab.HELP_BAND_KEY, 0))
@@ -583,6 +593,7 @@ func _ensure_view() -> void:
 	_view.battle_order_requested.connect(func(id: int, key: String, fields: Dictionary) -> void:
 		battle_order_requested.emit(id, key, fields))
 	_view.battle_requested.connect(func(unit_id: int) -> void: battle_requested.emit(unit_id))
+	_view.place_requested.connect(_show_place)
 	_view.problem_step_requested.connect(step_problem)
 	_view.march_requested.connect(open_march)
 	_view.recall_requested.connect(open_recall)
@@ -871,9 +882,41 @@ func _commit_march(target: Dictionary) -> String:
 				payload[HudArmyVocab.PAYLOAD_SOURCE] = found["source"]
 			payload.merge(_muster.payload_for())
 			_relay(payload)
+	_select_sent()
 	_end_modes()
 	_render()
 	return TargetingController.PICK_COMMITTED
+
+## After a send, a unit that was sent is the one on show, on its Orders tab: that is where its order reads.
+func _select_sent() -> void:
+	if not _send_picks.has(_selected) and not _send_picks.is_empty():
+		_selected = int(_send_picks.keys()[0])
+		_reveal(_selected)
+		_centre_request = _selected
+	_tab = HudArmyVocab.TAB_ORDERS
+
+## Where a unit's order points, as far as the player knows: the army's last sighting, the source, or the camp. `NO_TILE` for a
+## unit at home, one walking home, and a target out of the player's knowledge.
+func _target_tile_of(unit: Dictionary) -> Vector2i:
+	if not HudArmyVocab.is_away(unit) or String(unit.get(HudArmyVocab.UNIT_STATUS_KEY, "")) == HudArmyVocab.STATUS_RETURNING:
+		return NO_TILE
+	var enemy := int(unit.get(HudArmyVocab.UNIT_TARGET_UNIT_KEY, 0))
+	if enemy != 0:
+		for army: Dictionary in _sighted:
+			if int(army.get(HudArmyVocab.SIGHTED_UNIT_KEY, 0)) == enemy:
+				return Vector2i(int(army.get("x", NO_TILE.x)), int(army.get("y", NO_TILE.y)))
+		return NO_TILE
+	if HudArmyVocab.has_target_source(unit):
+		return _source_tile_provider.call(unit["target_source"]) if _source_tile_provider.is_valid() else NO_TILE
+	for target: Dictionary in _targets_provider.call() if _targets_provider.is_valid() else []:
+		if int(target.get("band_id", HudConst.NO_BAND_ID)) == int(unit.get(HudArmyVocab.UNIT_TARGET_BAND_KEY, 0)):
+			return target.get("tile", NO_TILE)
+	return NO_TILE
+
+## The view covers the middle of the map, so it closes before the map moves there.
+func _show_place(tile: Vector2i) -> void:
+	close()
+	place_requested.emit(tile)
 
 ## **STATION…** (issue #983): the band chooser for the selected unit, in the detail column's place. One `unit_station` on
 ## confirm; the unit and every unit under it walk together (the sim spreads the order over the leaves).
@@ -965,6 +1008,7 @@ func _model() -> Dictionary:
 		"help": _help, "attack": _attack, "march": _march, "recall": _recall, "armed": _pick_is_armed(), "attack_walks": _attack_walks,
 		"attack_target": _sighted_army(int(_attack.get("enemy", 0))), "send_picks": _send_picks,
 		"muster": _muster.model(), "battle": _battle_of_selected(),
+		"target_tile": _target_tile_of(ArmyTree.index(_units).get(_selected, {})),
 		"threatened": ArmyStation.threatened_camps(_sighted, _bands_provider.call() if _bands_provider.is_valid() else []),
 	}
 

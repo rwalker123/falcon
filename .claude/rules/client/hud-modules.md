@@ -301,7 +301,15 @@ stay reachable after a client restart or a save load.
   walk's destination, else `Walking to <camp> · N turns`. It is derived, never remembered, so it survives a reload.
   **Turn back** beside it sends each walker a `unit_station` at the band it set out from, which the sim takes as
   cancelling the walk.
-- **Status.** A marching unit with a `target_unit` reads `Chasing the <army>` (`HudArmyVocab.status_line`).
+- **A unit's order is said once, at the head of the Orders tab** (`UnitDetailView._build_away_block`). `StatusLine` is
+  `HudArmyVocab.status_line`: `Marching on <the army / the site / the camp> →` from the turn the order is given
+  (`going_line`, assembling and mustering included), whether it came from March on… or Attack, so the words never say
+  attack or chase. It is a link while the player knows the place (`OrderOfBattleController._target_tile_of`: the army's
+  last sighting, the source, the camp), which closes the view and shows the hex; else a label. `OrderFacts` under it is
+  what it waits on (`order_wait`: `Sets out next turn`, `Mustering · 2 of 3 in`) and its food, in `WARN` once it is out
+  of supply. The header has no `STATUS_NAME` for a unit that is away. Whose fighting orders it follows (`OrdersSource`)
+  stands on the Stance row, with `FollowParent` under the switches. After a send, a sent unit is the one selected, on
+  its Orders tab (`_select_sent`).
 - Harness: `ui_preview/chapters/sighting.gd`; the command strings are asserted by equality.
 
 ## Muster points (#987)
@@ -443,7 +451,8 @@ scatter the party does not close that turn.
 ## The `assembling` status (#969)
 
 `HudArmyVocab.STATUS_ASSEMBLING` is a unit's (and a sighted army's) first turn in its own camp. An own unit reads
-`Assembling in camp` (`status_line`) / `Assembling` (`status_tag`); it stays "away" (so it is drawn) but has no
+its order (`Marching on <target>`; `Assembling in camp` when the wire names no target) with `Sets out next turn` under
+it, and `Assembling` as its chart tag (`status_tag`); it stays "away" (so it is drawn) but has no
 target, so no heading arrow, and `ArmyTree.can_attack` still offers it (the server retargets an assembling unit in
 place). A sighted army that is assembling reads `<People> are raising an army at <camp>` (`raising_line`): the camp is
 `camp_name` on the army, which `Hud.sighted_with_camps` fills from the band the player knows at its tile (else the
@@ -483,8 +492,9 @@ Harness: `chapters/war_party_pick.gd`.
 - **The learned-size figure wears that size's NATO symbol** (`ArmySymbol.make_for_level`, the same draw path as a chart
   box) at its left: decoration, `MOUSE_FILTER_IGNORE`; the wrapper's tooltip names it, the figure's own cap-sentence
   tooltip still wins over the figure.
-- **The unit's status sits at the right end of the readiness line**, not on the soldiers row: a status like
-  `Marching on Ashby · 3 turns` beside a big strength figure overflowed the 380px column. It rides `ReadinessBlock`'s optional `trailing` slot, on the
+- **The status of a unit at home sits at the right end of the readiness line**, not on the soldiers row, where it
+  overflowed the 380px column beside a big strength figure (a unit that is away has none: its order heads the Orders
+  tab). It rides `ReadinessBlock`'s optional `trailing` slot, on the
   gauge-and-word row itself, so the reason / warning chips wrap UNDER that row and the status never floats against the
   chip block. The node keeps `STATUS_NAME`.
 - **A tab or switch half is a flat Button holding a centred HBox (mark + `Text` label)** (`HudStyle.fill_icon_label`),

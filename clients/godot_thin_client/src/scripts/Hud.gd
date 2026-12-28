@@ -1110,6 +1110,9 @@ func _ready() -> void:
     _bandpanel.warn_places_requested.connect(func(people: int, source: Dictionary) -> void:
         _warn_places.open_for(people, source))
     _order_of_battle.set_source_provider(_warn_off.source_target_at)
+    _order_of_battle.set_source_tile_provider(_warn_off.place_of)
+    _order_of_battle.place_requested.connect(
+        func(tile: Vector2i) -> void: alert_focus_requested.emit(tile.x, tile.y))
     _order_of_battle.set_targets_provider(func() -> Array: return _band_labor.known_foreign_bands())
     # A Squad's stepper names the band it levies from, which the cohort rows know.
     _order_of_battle.set_bands_provider(func() -> Array: return _band_labor.player_bands())

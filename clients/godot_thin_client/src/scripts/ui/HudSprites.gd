@@ -54,6 +54,7 @@ const SPRITE_PATHS := {
 	"trade": SPRITE_DIR + "trade.png",
 	"station": SPRITE_DIR + "station.png",
 	"envoy": SPRITE_DIR + "envoy.png",
+	"spears": SPRITE_DIR + "spears.png",
 	"road": SPRITE_DIR + "road.png",
 	"follow": SPRITE_DIR + "follow.png",
 	"food": SPRITE_DIR + "food.png",

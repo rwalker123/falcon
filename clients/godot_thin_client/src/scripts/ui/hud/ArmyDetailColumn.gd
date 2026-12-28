@@ -16,6 +16,7 @@ signal command_requested(payload: Dictionary)
 signal battle_order_requested(battle_id: int, group_key: String, fields: Dictionary)
 ## The unit card's "Open battle" link: reopen the battle panel of the camp this unit took.
 signal battle_requested(unit_id: int)
+signal place_requested(tile: Vector2i)
 signal menu_toggled
 signal rename_started
 signal rename_saved(unit_name: String)
@@ -62,11 +63,13 @@ func build(model: Dictionary) -> void:
 	add_child(_build_tabs(tab))
 	var body := UnitDetailView.new()
 	body.build({"units": _units, "unit": _unit, "tab": tab, "item_names": model.get("item_names", {}),
-		"battle": model.get("battle", {}), "turn": _turn()})
+		"battle": model.get("battle", {}), "turn": _turn(),
+		"target_tile": model.get("target_tile", OrderOfBattleController.NO_TILE)})
 	body.battle_order_requested.connect(func(id: int, key: String, fields: Dictionary) -> void:
 		battle_order_requested.emit(id, key, fields))
 	body.command_requested.connect(func(payload: Dictionary) -> void: command_requested.emit(payload))
 	body.battle_requested.connect(func(unit_id: int) -> void: battle_requested.emit(unit_id))
+	body.place_requested.connect(func(tile: Vector2i) -> void: place_requested.emit(tile))
 	add_child(body)
 
 func _turn() -> int:
@@ -270,7 +273,7 @@ func _build_readiness() -> Control:
 		warnings.append({"text": HudArmyVocab.READINESS_CHIP_NEAR_BREAKING,
 			"tip": HudArmyVocab.near_breaking_tip()})
 	var block := ReadinessBlock.build({
-		"trailing": _build_status(),
+		"trailing": null if HudArmyVocab.is_away(_unit) else _build_status(),
 		"known": true,
 		"readiness": float(_unit.get(HudArmyVocab.UNIT_READINESS_KEY, 1.0)),
 		"tier": HudArmyVocab.unit_readiness_tier(_unit),
@@ -285,14 +288,12 @@ func _build_readiness() -> Control:
 
 ## The unit's status (`At Ashby`, `Marching on Ashby · 3 turns`), handed to the readiness block's gauge line so it sits at
 ## the right end of THAT line while the chips wrap under it. Off the soldiers row: a long one beside a big strength
-## figure overflowed the 380px column.
+## figure overflowed the 380px column. A unit that is away has none: its order heads the Orders tab, and saying it here too
+## said it twice.
 func _build_status() -> Label:
 	var status := _label(ArmyReport.status_text(_units, _unit, _model.get("bands", {})), HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
 	status.name = HudArmyVocab.STATUS_NAME
 	status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	if HudArmyVocab.is_away(_unit):
-		status.add_theme_color_override("font_color", HudStyle.WARN if ArmyReport.is_out_of_supply(_unit) else HudStyle.READY)
-		HudWidgets.set_label_tooltip(status, HudArmyVocab.status_line(_unit))
 	return status
 
 ## `10 of 28 soldiers  − +` on a Squad (the count alone above it). The status moved to the readiness line: a long one beside a big strength figure overflowed the column.

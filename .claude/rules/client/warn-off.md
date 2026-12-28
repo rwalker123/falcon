@@ -52,7 +52,7 @@ the hex is unknown), then `<Their band> and <our band> both work here.` (their p
 `<Their band> works here. It is yours.` for a site ours by ownership with no crew, where `our_band` is -1; no
 line where we do
 not work it). **No worker count is on the screen.** A box states what stands (`none` has no box), then the actions:
-full-width buttons, one under another, at the panel's text size (14).
+pictures on one row, or full-width words one under another at the panel's text size (14).
 `WarnPlacesController` owns it: `open_for(people, source)`, `open_dealing`, `pick_hex`, the
 stepper, the chips, and `view_now()`, which is the map's whole input (`active`, `us`, `people`, `places`,
 `picked`, `worked`).
@@ -68,7 +68,11 @@ click on a shaded place picks nothing. While hostile, a `none` place shows the h
 soldiers…** only, because the sim refuses a demand
 while hostile.
 
-**The two buttons.** State `none`, not hostile, with a tribe or city: **Tell them to leave** (`ACT_TELL`, primary) sends
+**The three pictures.** The things to do at a shared site are icon buttons in their own colours on one row
+(`WarnPlacesController._drawn`, `HudWarnVocab.MARK_TELL` / `MARK_PAY` / `MARK_SOLDIERS`: a scroll, a goods sack, spears); the
+words lead the hover. An answer's buttons and the envoy's stay words, one under another. The spears stand greyed until
+they refuse (`TIP_ASK_FIRST`), because `scatter_reason` lets a people with a tribe drive a crew out only after a refusal,
+under a contract or while hostile. State `none`, not hostile, with a tribe or city: **Tell them to leave** (`ACT_TELL`, primary) sends
 at once through `BandPanelController.send_demand_now`, and **Pay to stay…** (`ACT_STAY`, ghost; only where a
 band of ours works
 the site, `our_band >= 0`) opens the pay step in place. `demand_plan` picks the sender through

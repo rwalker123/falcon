@@ -404,7 +404,8 @@ func _fill_place(payload: Dictionary, place: Dictionary, places: Array, ctx: Dic
 					_sheet = ""
 					actions.append(_tell_action(place))
 					if int(place.get("our_band", -1)) >= 0:
-						actions.append(_act(ACT_STAY, HudWarnVocab.ACTION_PAY_TO_STAY, "ghost"))
+						actions.append(_drawn(_act(ACT_STAY, HudWarnVocab.ACTION_PAY_TO_STAY, "ghost"), HudWarnVocab.MARK_PAY))
+					actions.append(_soldiers_later())
 			if state == WarnOffPlaces.STATE_REFUSED or hostile:
 				actions.append(_soldiers_action(place))
 		WarnOffPlaces.STATE_WAITING:
@@ -435,6 +436,12 @@ func _act(id: String, text: String, variant: String, tip: String = "") -> Dictio
 	return {"id": id, "text": text, "variant": variant, "tip": tip}
 
 
+## The action as a picture: `mark` stands for its words, which lead its hover.
+func _drawn(action: Dictionary, mark: String) -> Dictionary:
+	action["mark"] = mark
+	return action
+
+
 ## Tell them to leave: sent at once by the band that would carry it. Greyed with the true reason when nobody can go; its hover
 ## names our tribe or city and how the word travels.
 func _tell_action(place: Dictionary) -> Dictionary:
@@ -446,7 +453,7 @@ func _tell_action(place: Dictionary) -> Dictionary:
 			% String(plan["government"])
 	var action := _act(ACT_TELL, HudWarnVocab.ACTION_TELL, "primary", tip)
 	action["disabled"] = reason != ""
-	return action
+	return _drawn(action, HudWarnVocab.MARK_TELL)
 
 
 ## "Rookhollow and Duskmere both work here." / "Rookhollow works here. It is yours." / "" where we do not work it.
@@ -466,7 +473,14 @@ func _soldiers_action(place: Dictionary, tip: String = HudWarnVocab.TIP_SEND_SOL
 	var blocked := _warn.send_block(place["source"], _people)
 	var action := _act(ACT_SOLDIERS, HudWarnVocab.ACTION_SEND_SOLDIERS, "ghost", blocked if blocked != "" else tip)
 	action["disabled"] = blocked != ""
-	return action
+	return _drawn(action, HudWarnVocab.MARK_SOLDIERS)
+
+
+## Before they have refused, the sim lets no soldiers drive a crew out: the spears stand greyed, saying what comes first.
+func _soldiers_later() -> Dictionary:
+	var action := _act(ACT_SOLDIERS, HudWarnVocab.ACTION_SEND_SOLDIERS, "ghost", HudWarnVocab.TIP_ASK_FIRST)
+	action["disabled"] = true
+	return _drawn(action, HudWarnVocab.MARK_SOLDIERS)
 
 
 func _hostile_text() -> String:

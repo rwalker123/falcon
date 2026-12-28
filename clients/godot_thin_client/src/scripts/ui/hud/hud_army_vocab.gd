@@ -271,12 +271,16 @@ const GUARD_GOVERNMENT_CITY := "city"
 
 const AWAY_REASON := "Away — recall it first"
 const STATUS_MARCHING_FORMAT := "Marching on %s"
-const STATUS_CHASING_FORMAT := "Chasing the %s"
+const STATUS_MARCHING_ARMY_FORMAT := "Marching on the %s"
 const STATUS_ARRIVED_FORMAT := "Arrived at %s"
 const STATUS_ENGAGED_FORMAT := "Fighting at %s"
 const STATUS_AWAITING_FORMAT := "Took %s — your orders"
 const STATUS_RETURNING_TEXT := "Returning home"
 const STATUS_ASSEMBLING_TEXT := "Assembling in camp"
+## Under the order of a unit that spends this turn assembling.
+const ORDER_SETS_OUT_NEXT := "Sets out next turn"
+const ORDER_SHOW_TIP := "Show it on the map"
+const ORDER_LINK_FORMAT := "%s →"
 const STATUS_TAG_ASSEMBLING := "Assembling"
 ## A sighted enemy army still assembling: the camp is the band the player knows at its tile, else the hex.
 const RAISING_AT_FORMAT := "%s are raising an army at %s"
@@ -292,7 +296,6 @@ const STATUS_TAG_AWAITING := "Awaiting orders"
 const TARGET_FALLBACK_FORMAT := "Band %d"
 const FOOD_TURNS_FORMAT := "%d turns of food"
 const FOOD_TURNS_ONE := "1 turn of food"
-const SUPPLY_IN_TEXT := "In supply"
 const SUPPLY_OUT_TEXT := "Out of supply"
 const SUPPLY_TAG_IN := "supplied"
 const SUPPLY_TAG_OUT := "out of supply"
@@ -794,8 +797,28 @@ static func target_label(unit: Dictionary) -> String:
 static func at_home_text(home_name: String = "") -> String:
 	return AT_BAND_FORMAT % home_name if home_name != "" else AT_HOME_TEXT
 
-## "Marching on X" / "Arrived at X" / "Returning home"; a unit at home reads `At <home_name>`; an unknown status is its
-## raw word.
+## Where a unit that has orders is going: "Marching on X", whether X is an army, a source or a camp, and whether the player
+## pressed March on… or Attack. "" when the wire names no target.
+static func going_line(unit: Dictionary) -> String:
+	if int(unit.get(UNIT_TARGET_UNIT_KEY, 0)) != 0:
+		return STATUS_MARCHING_ARMY_FORMAT % target_label(unit)
+	if has_target_source(unit):
+		return HudWarnVocab.STATUS_MARCHING_ON_FORMAT % HudWarnVocab.source_words(Dictionary(unit.get("target_source", {})))
+	if int(unit.get(UNIT_TARGET_BAND_KEY, 0)) != 0:
+		return STATUS_MARCHING_FORMAT % target_label(unit)
+	return ""
+
+## What a unit does before it walks, under its order: `Sets out next turn`, `Mustering · 2 of 3 in`, else "".
+static func order_wait(unit: Dictionary) -> String:
+	match String(unit.get(UNIT_STATUS_KEY, STATUS_HOME)):
+		STATUS_ASSEMBLING:
+			return ORDER_SETS_OUT_NEXT
+		STATUS_MUSTERING:
+			return MusterBook.status_text(unit)
+	return ""
+
+## The unit's order in words: "Marching on X" from the moment it is given (assembling and mustering included), "Arrived at X",
+## "Returning home"; a unit at home reads `At <home_name>`; an unknown status is its raw word.
 static func status_line(unit: Dictionary, home_name: String = "") -> String:
 	var status := String(unit.get(UNIT_STATUS_KEY, STATUS_HOME))
 	match status:
@@ -804,11 +827,8 @@ static func status_line(unit: Dictionary, home_name: String = "") -> String:
 		STATUS_HOLDING:
 			return HudWarnVocab.STATUS_HOLDING_FORMAT % HudWarnVocab.source_words(Dictionary(unit.get("target_source", {})))
 		STATUS_MARCHING:
-			if int(unit.get(UNIT_TARGET_UNIT_KEY, 0)) != 0:
-				return STATUS_CHASING_FORMAT % target_label(unit)
-			if has_target_source(unit):
-				return HudWarnVocab.STATUS_MARCHING_ON_FORMAT % HudWarnVocab.source_words(Dictionary(unit.get("target_source", {})))
-			return STATUS_MARCHING_FORMAT % target_label(unit)
+			var going := going_line(unit)
+			return going if going != "" else STATUS_TAG_MARCHING
 		STATUS_ARRIVED:
 			return STATUS_ARRIVED_FORMAT % target_label(unit)
 		STATUS_ENGAGED:
@@ -820,9 +840,11 @@ static func status_line(unit: Dictionary, home_name: String = "") -> String:
 		STATUS_RETURNING:
 			return STATUS_RETURNING_TEXT
 		STATUS_ASSEMBLING:
-			return STATUS_ASSEMBLING_TEXT
+			var headed := going_line(unit)
+			return headed if headed != "" else STATUS_ASSEMBLING_TEXT
 		STATUS_MUSTERING:
-			return MusterBook.status_text(unit)
+			var bound := going_line(unit)
+			return bound if bound != "" else MusterBook.status_text(unit)
 	return status
 
 ## The short word on a chart box: Marching / Arrived / Returning, `At <home_name>` at home, else the raw status.

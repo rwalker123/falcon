@@ -50,6 +50,7 @@ const PAYMENT_ON_ITS_WAY := "payment on its way"
 const TIP_ORDER_OF_BATTLE := "Open this unit in the order of battle: Raze, Take and Recall are there."
 ## The hover on Send soldiers… for a people with no tribe, whose only way at a place it works too is a fight.
 const TIP_SEND_SOLDIERS_FIRST := "Choose who marches. It makes your two peoples enemies."
+const TIP_ASK_FIRST := "Ask them to leave first.\nIf they refuse, soldiers can drive them out."
 const TIP_SEND_SOLDIERS := "Choose who marches. They scatter the crew and hold the place."
 const CARD_NAME := "WarnOffLines"
 const CARD_SEPARATION := 4
@@ -290,6 +291,14 @@ const EYEBROW_FONT_SIZE := 10
 const NAME_FONT_SIZE := 17
 const PLACE_NAME_FONT_SIZE := 16
 const ACTION_SEPARATION := 6
+## The three things to do at a shared site are drawn, on one row: word goes, goods go, spears go. The name leads the hover.
+const MARK_TELL := "envoy"
+const MARK_PAY := "trade"
+const MARK_SOLDIERS := "spears"
+const ACTION_ICON_SIZE := 28
+const ACTION_ICON_HEIGHT := 40.0
+const ACTION_ICON_PADDING := 5
+const ACTION_HOVER_FORMAT := "%s\n%s"
 const BODY_FONT_SIZE := 14
 const DIM_FONT_SIZE := 12
 ## The Peoples tab's places row, a bordered button.

@@ -236,8 +236,11 @@ func _assembling() -> void:
 	await h._settle()
 	var view: Control = oob.view_node()
 	var status := view.find_child("StatusLine", true, false) as Label if view != null else null
-	h._assert_hud("assembling: an own unit reads 'Assembling in camp' (got '%s')" % (status.text if status != null else "-"),
-		status != null and status.text == HudArmyVocab.STATUS_ASSEMBLING_TEXT)
+	h._assert_hud("assembling: with no target on the wire an own unit reads 'Assembling in camp' (got '%s')"
+		% (status.text if status != null else "-"), status != null and status.text == HudArmyVocab.STATUS_ASSEMBLING_TEXT)
+	var facts := view.find_child("OrderFacts", true, false) as Label if view != null else null
+	h._assert_hud("assembling: under it stands when it sets out (got '%s')" % (facts.text if facts != null else "-"),
+		facts != null and facts.text.begins_with(HudArmyVocab.ORDER_SETS_OUT_NEXT))
 	h._assert_hud("assembling: its chart tag says Assembling",
 		HudArmyVocab.status_tag(units[3]) == HudArmyVocab.STATUS_TAG_ASSEMBLING)
 	h._assert_hud("assembling: an assembling unit is away (drawn), is not a Recall, and can still be sent at an army",

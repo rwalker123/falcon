@@ -325,7 +325,8 @@ func _build_body(payload: Dictionary) -> void:
 		_build_form(payload[P_FORM])
 	var actions: Array = payload.get(P_ACTIONS, [])
 	if not actions.is_empty():
-		var column := VBoxContainer.new()
+		var drawn := actions.all(func(action: Dictionary) -> bool: return action.has("mark"))
+		var column: BoxContainer = HBoxContainer.new() if drawn else VBoxContainer.new()
 		column.name = "WarnActions"
 		column.add_theme_constant_override("separation", HudWarnVocab.ACTION_SEPARATION)
 		_body.add_child(column)
@@ -409,14 +410,27 @@ func _action(action: Dictionary) -> Button:
 	var mark_state := String(action.get("mark_state", ""))
 	if mark_state != "":
 		_lead_with_mark(button, mark_state, int(action.get("mark_people", HudConst.NO_FACTION_ID)))
-	var reason := String(action.get("tip", ""))
-	button.tooltip_text = reason
+	button.tooltip_text = String(action.get("tip", ""))
+	if action.has("mark"):
+		_draw_action(button, String(action["mark"]))
 	if bool(action.get("disabled", false)):
 		button.disabled = true
-		button.tooltip_text = reason
 	else:
 		button.pressed.connect(func() -> void: action_pressed.emit(id))
 	return button
+
+
+## The button as its picture in its own colours, its words the first line of the hover. The pictures of one place share a row.
+func _draw_action(button: Button, mark: String) -> void:
+	button.tooltip_text = button.text if button.tooltip_text == "" \
+		else HudWarnVocab.ACTION_HOVER_FORMAT % [button.text, button.tooltip_text]
+	button.text = ""
+	button.icon = HudSprites.for_mark(mark)
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.custom_minimum_size.y = HudWarnVocab.ACTION_ICON_HEIGHT
+	HudStyle.tint_button_icon(button, Color.WHITE, HudWarnVocab.ACTION_ICON_SIZE)
+	button.add_theme_color_override("icon_hover_color", Color.WHITE)
+	HudWidgets.trim_button_padding(button, HudWarnVocab.ACTION_ICON_PADDING, HudWarnVocab.ACTION_ICON_PADDING)
 
 
 ## A button that leads with a state's hex: room in every box of the button's own, the mark vertically centred in it.
