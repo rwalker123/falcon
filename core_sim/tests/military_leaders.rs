@@ -1219,10 +1219,22 @@ fn a_units_leader_dying_of_old_age_leaves_the_post_empty_and_shakes_nobody() {
         .by_id
         .insert(fought.id, fought);
     let now = rig.app.world.resource::<SimulationTick>().0;
+    // Long old, and certain to die of it.
+    let handle = rig.app.world.resource::<LeadershipConfigHandle>().get();
+    rig.app
+        .world
+        .insert_resource(LeadershipConfigHandle::new(std::sync::Arc::new(
+            core_sim::LeadershipConfig {
+                leader_death_young: 0.0,
+                leader_death_middle: 0.0,
+                leader_death_old: 1.0,
+                ..(*handle).clone()
+            },
+        )));
     rig.app
         .world
         .resource_mut::<LeaderRegistry>()
-        .set_life(leader, now, None, Some(1));
+        .set_stages(leader, now, None, Some(-1));
     rig.app.world.resource_mut::<SimulationTick>().0 = now + 1;
     rig.app.world.run_system_once(advance_leadership);
 

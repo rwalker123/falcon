@@ -113,12 +113,20 @@ pub struct LeadershipConfig {
     pub leader_age_youngest: u32,
     /// The oldest a person appears as a leader; at least the youngest.
     pub leader_age_oldest: u32,
-    /// How many times their people's normal life a leader lives.
-    pub leader_life_factor: f64,
-    /// How far either way one leader's life can fall from that, as a share in `[0, 1)`.
-    pub leader_life_spread: f64,
-    /// The turns before a leader's death that their old age is told; `0` tells nobody.
-    pub leader_old_notice_turns: u32,
+    /// The age middle age usually begins.
+    pub leader_middle_age: u32,
+    /// The age old age usually begins.
+    pub leader_old_age: u32,
+    /// How far either way one leader's stages can begin from the usual, as a share in `[0, 1)`.
+    pub leader_stage_spread: f64,
+    /// A young adult's chance of dying in one turn.
+    pub leader_death_young: f64,
+    /// A middle aged leader's chance of dying in one turn.
+    pub leader_death_middle: f64,
+    /// An old leader's chance of dying in the turn old age begins.
+    pub leader_death_old: f64,
+    /// What an old leader's chance rises by with each turn since.
+    pub leader_death_old_rise: f64,
 }
 
 /// The **only** `Default`: it parses the builtin JSON, so `default()` and the shipped tuning are
@@ -269,16 +277,40 @@ impl LeadershipConfig {
                 self.leader_age_oldest, self.leader_age_youngest
             ));
         }
-        if !(self.leader_life_factor.is_finite() && self.leader_life_factor > 0.0) {
+        let spread = self.leader_stage_spread;
+        if !(0.0..1.0).contains(&spread) {
             return Err(format!(
-                "leader_life_factor must be finite and > 0, got {}",
-                self.leader_life_factor
+                "leader_stage_spread must be in [0, 1), got {spread}"
             ));
         }
-        if !(0.0..1.0).contains(&self.leader_life_spread) {
+        let latest_middle = f64::from(self.leader_middle_age) * (1.0 + spread);
+        let earliest_old = f64::from(self.leader_old_age) * (1.0 - spread);
+        if latest_middle >= earliest_old {
             return Err(format!(
-                "leader_life_spread must be in [0, 1), got {}",
-                self.leader_life_spread
+                "old age must begin after middle age: leader_middle_age can reach {latest_middle} \
+                 and leader_old_age can begin at {earliest_old}"
+            ));
+        }
+        if f64::from(self.leader_age_oldest) >= earliest_old {
+            return Err(format!(
+                "leader_age_oldest ({}) must be under the earliest old age ({earliest_old}), so \
+                 nobody appears old",
+                self.leader_age_oldest
+            ));
+        }
+        for (name, chance) in [
+            ("leader_death_young", self.leader_death_young),
+            ("leader_death_middle", self.leader_death_middle),
+            ("leader_death_old", self.leader_death_old),
+        ] {
+            if !(0.0..=1.0).contains(&chance) {
+                return Err(format!("{name} must be in [0, 1], got {chance}"));
+            }
+        }
+        let rise = self.leader_death_old_rise;
+        if !(rise.is_finite() && rise >= 0.0) {
+            return Err(format!(
+                "leader_death_old_rise must be finite and >= 0, got {rise}"
             ));
         }
         let full = self.tribe_acting_full_share;
@@ -453,6 +485,30 @@ mod tests {
             Err(LeadershipConfigError::Invalid(_))
         ));
         assert!(LeadershipConfig::from_json_str(&with("over_reach_efficiency", 1.0)).is_ok());
+    }
+
+    #[test]
+    fn leader_stages_that_could_overlap_and_impossible_chances_are_refused() {
+        for (key, value) in [
+            ("leader_age_youngest", serde_json::json!(51)),
+            ("leader_age_oldest", serde_json::json!(51)),
+            ("leader_middle_age", serde_json::json!(45)),
+            ("leader_old_age", serde_json::json!(50)),
+            ("leader_stage_spread", serde_json::json!(1.0)),
+            ("leader_stage_spread", serde_json::json!(-0.1)),
+            ("leader_death_young", serde_json::json!(-0.1)),
+            ("leader_death_middle", serde_json::json!(1.5)),
+            ("leader_death_old", serde_json::json!(2.0)),
+            ("leader_death_old_rise", serde_json::json!(-0.001)),
+        ] {
+            let mut json: serde_json::Value =
+                serde_json::from_str(BUILTIN_LEADERSHIP_CONFIG).expect("the builtin");
+            json[key] = value.clone();
+            assert!(
+                LeadershipConfig::from_json_str(&json.to_string()).is_err(),
+                "{key} = {value}"
+            );
+        }
     }
 
     #[test]

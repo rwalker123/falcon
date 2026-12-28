@@ -33,7 +33,7 @@ static func build(view: Dictionary, on_choose: Callable, on_open: Callable, line
 		body += "\n[color=#%s]%s[/color]" % [HudStyle.INK_DIM.to_html(false),
 			V.BLOCK_SUB_FORMAT % [V.cap(String(view.get("title", ""))), String(view.get("kind_word", ""))]]
 		if bool(view.get("old", false)):
-			body += "[color=#%s]%s%s[/color]" % [HudStyle.WARN.to_html(false), V.JOIN, V.VERY_OLD]
+			body += "[color=#%s]%s%s[/color]" % [HudStyle.WARN.to_html(false), V.JOIN, V.STAGE_WORDS[V.STAGE_OLD]]
 	if acting:
 		body += "\n[color=#%s]%s[/color]" % [HudStyle.WARN.to_html(false),
 			V.takes_over(leader_name, int(view.get("turns", 0)))]
@@ -73,9 +73,9 @@ static func build(view: Dictionary, on_choose: Callable, on_open: Callable, line
 		block.add_child(button)
 	return block
 
-## A very old leader's hover, ahead of whatever else the block says.
+## An Old leader's hover, ahead of whatever else the block says.
 static func old_tip(rest: String = "") -> String:
-	return V.VERY_OLD_TIP if rest == "" else V.VERY_OLD_TIP + "\n" + rest
+	return V.OLD_TIP if rest == "" else V.OLD_TIP + "\n" + rest
 
 ## **A LEADER'S PORTRAIT AND WORDS AS ONE BUTTON** that opens them: flat until hovered, `content` drawn over it and
 ## taking no pointer. A `PanelContainer` sizes both to the content, which a `Button` alone would not.

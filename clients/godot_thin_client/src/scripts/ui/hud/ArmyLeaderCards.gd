@@ -141,7 +141,7 @@ static func leadership_card(ctx: Dictionary, act: Callable) -> Control:
 	words.add_child(sub_label)
 	var old := not leader.is_empty() and LeaderRules.is_old(leader)
 	if old:
-		var warning := _line(V.VERY_OLD, HudStyle.WARN, HudArmyVocab.SMALL_FONT_SIZE)
+		var warning := _line(V.STAGE_WORDS[V.STAGE_OLD], HudStyle.WARN, HudArmyVocab.SMALL_FONT_SIZE)
 		warning.name = "LeaderOld"
 		words.add_child(warning)
 	row.add_child(words)

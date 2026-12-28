@@ -16,7 +16,6 @@ use crate::{
     army::{OrderOfBattle, UnitId, UnitKind},
     city::{CityId, CityRegistry},
     components::{BandId, BandName, PopulationCohort, ResidentBand},
-    demographics_config::{DemographicsConfig, DemographicsConfigHandle},
     leader_help::Standing,
     leader_names::{LeaderNameCatalog, LeaderNameCatalogHandle},
     leadership::{BandLeader, BandLeadership, LeaderKind},
@@ -96,6 +95,38 @@ impl LeaderSpecialty {
     }
 }
 
+/// The stage of life a leader is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum LeaderStage {
+    YoungAdult,
+    MiddleAged,
+    Old,
+}
+
+impl LeaderStage {
+    /// The wire id.
+    pub fn token(self) -> &'static str {
+        match self {
+            LeaderStage::YoungAdult => "young_adult",
+            LeaderStage::MiddleAged => "middle_aged",
+            LeaderStage::Old => "old",
+        }
+    }
+
+    /// The stage at `turn` of a leader who becomes middle aged on `middle_turn` and old on
+    /// `old_turn`.
+    fn at(turn: u64, middle_turn: i64, old_turn: i64) -> Self {
+        let turn = turn_signed(turn);
+        if turn >= old_turn {
+            LeaderStage::Old
+        } else if turn >= middle_turn {
+            LeaderStage::MiddleAged
+        } else {
+            LeaderStage::YoungAdult
+        }
+    }
+}
+
 /// Where a leader was earned: their affiliation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LeaderHome {
@@ -129,25 +160,15 @@ pub struct Leader {
     /// Where a leader earned in a unit is at home once that unit is gone: its guard's tribe, else
     /// its home band. Refreshed while the unit stands.
     pub unit_fallback: Option<LeaderHome>,
-    /// The turn the person was born; before turn 0 for somebody already grown when the world began.
-    pub born_turn: i64,
-    /// The turn they die of old age.
-    pub dies_turn: u64,
-    /// Whether their old age has been told ([`LeaderRegistry::take_notices`]).
-    pub notice_given: bool,
+    /// The stage of life they are in, which sets their chance of dying ([`death_chance`]). Moved on
+    /// by [`LeaderRegistry::advance_stages`].
+    pub stage: LeaderStage,
+    /// The turns they become middle aged and old; either may be before the world began.
+    pub middle_turn: i64,
+    pub old_turn: i64,
 }
 
 impl Leader {
-    /// Their age in turns at `turn`.
-    pub fn age(&self, turn: u64) -> u32 {
-        u32::try_from(turn_signed(turn).saturating_sub(self.born_turn).max(0)).unwrap_or(u32::MAX)
-    }
-
-    /// The turns they have left at `turn`.
-    pub fn turns_left(&self, turn: u64) -> u32 {
-        u32::try_from(self.dies_turn.saturating_sub(turn)).unwrap_or(u32::MAX)
-    }
-
     /// The sum of the leader's experience, the figure "most experienced" compares.
     pub fn total_experience(&self) -> f64 {
         self.experience.values().sum()
@@ -187,61 +208,63 @@ fn turn_signed(turn: u64) -> i64 {
     i64::try_from(turn).unwrap_or(i64::MAX)
 }
 
-/// The fewest turns a person lives past the one they appear on.
-const SHORTEST_LIFE_LEFT: u64 = 1;
-
-/// The salts that keep a leader's two life draws apart from each other and from [`death_draw`].
+/// The salts that keep a leader's draws apart from each other and from [`death_draw`].
 const AGE_AT_APPEARING_SALT: u64 = 0x6C65_6164_6167_6531;
-const AGE_AT_DEATH_SALT: u64 = 0x6C65_6164_6465_6174;
+const MIDDLE_AGE_SALT: u64 = 0x6C65_6164_6D69_6464;
+const OLD_AGE_SALT: u64 = 0x6C65_6164_6F6C_6461;
+const TURN_DEATH_SALT: u64 = 0x6C65_6164_7475_726E;
 
-/// **The levers a new leader's life is drawn from**: how old they are when they appear, and how
-/// long their people live.
+/// **The levers a new leader's life is drawn from**: how old they are when they appear, and the ages
+/// middle age and old age begin.
 #[derive(Debug, Clone, Copy)]
 pub struct LeaderClock {
     youngest: u32,
     oldest: u32,
-    /// The people's own expected life, in turns.
-    normal_life: f64,
-    life_factor: f64,
-    life_spread: f64,
+    middle_age: u32,
+    old_age: u32,
+    stage_spread: f64,
 }
 
 impl LeaderClock {
-    pub fn new(leadership: &LeadershipConfig, demographics: &DemographicsConfig) -> Self {
+    pub fn new(leadership: &LeadershipConfig) -> Self {
         Self {
             youngest: leadership.leader_age_youngest,
             oldest: leadership.leader_age_oldest,
-            normal_life: demographics.normal_life_turns(),
-            life_factor: leadership.leader_life_factor,
-            life_spread: leadership.leader_life_spread,
+            middle_age: leadership.leader_middle_age,
+            old_age: leadership.leader_old_age,
+            stage_spread: leadership.leader_stage_spread,
         }
     }
 
-    /// [`Self::new`] off a world's configs; `None` for a world without them.
+    /// [`Self::new`] off a world's config; `None` for a world without it.
     pub fn of_world(world: &World) -> Option<Self> {
         Some(Self::new(
             &world.get_resource::<LeadershipConfigHandle>()?.get(),
-            &world.get_resource::<DemographicsConfigHandle>()?.get(),
         ))
     }
 
-    /// `(born_turn, dies_turn)` of leader `id`, appearing on `turn`: a pure function of the seed and
-    /// the id.
-    fn draw(&self, seed: u64, id: LeaderId, turn: u64) -> (i64, u64) {
+    /// `(middle_turn, old_turn)` of leader `id`, appearing on `turn`: a pure function of the seed
+    /// and the id. Whole turns, with old age after both middle age and the day they appear.
+    fn draw(&self, seed: u64, id: LeaderId, turn: u64) -> (i64, i64) {
         let span = u64::from(self.oldest.saturating_sub(self.youngest)) + 1;
-        let age = u64::from(self.youngest)
-            + ((unit_draw(seed ^ AGE_AT_APPEARING_SALT, id) * span as f64) as u64).min(span - 1);
-        let sway = 2.0 * unit_draw(seed ^ AGE_AT_DEATH_SALT, id) - 1.0;
-        let lifetime =
-            (self.normal_life * self.life_factor * (1.0 + self.life_spread * sway)).round() as u64;
-        let born = turn_signed(turn).saturating_sub_unsigned(age);
-        let left = lifetime.saturating_sub(age).max(SHORTEST_LIFE_LEFT);
-        (born, turn.saturating_add(left))
+        let age = i64::from(self.youngest)
+            + ((unit_draw(seed ^ AGE_AT_APPEARING_SALT, id) * span as f64) as u64).min(span - 1)
+                as i64;
+        let begins = |usual: u32, salt: u64| {
+            let sway = 2.0 * unit_draw(seed ^ salt, id) - 1.0;
+            (f64::from(usual) * (1.0 + self.stage_spread * sway)).round() as i64
+        };
+        let middle = begins(self.middle_age, MIDDLE_AGE_SALT);
+        let old = begins(self.old_age, OLD_AGE_SALT)
+            .max(middle.saturating_add(1))
+            .max(age.saturating_add(1));
+        let born = turn_signed(turn).saturating_sub(age);
+        (born.saturating_add(middle), born.saturating_add(old))
     }
 }
 
 /// What a new leader is made with: a name off the catalog's permutation under the map seed, indexed
-/// by leader id, and a life drawn from the same two.
+/// by leader id, and stages of life drawn from the same two.
 #[derive(Clone, Copy)]
 pub struct LeaderMaking<'a> {
     pub catalog: &'a LeaderNameCatalog,
@@ -256,13 +279,12 @@ pub struct LeaderParams<'w> {
     names: Res<'w, LeaderNameCatalogHandle>,
     config: Res<'w, SimulationConfig>,
     leadership: Res<'w, LeadershipConfigHandle>,
-    demographics: Res<'w, DemographicsConfigHandle>,
 }
 
 impl LeaderParams<'_> {
     /// The registry, mutably, beside what a new leader is made with.
     pub fn split(&mut self) -> (&mut LeaderRegistry, LeaderMaking<'_>) {
-        let clock = LeaderClock::new(&self.leadership.get(), &self.demographics.get());
+        let clock = LeaderClock::new(&self.leadership.get());
         (
             &mut self.registry,
             LeaderMaking {
@@ -319,7 +341,7 @@ impl LeaderRegistry {
     pub fn mint(&mut self, making: LeaderMaking<'_>, new: NewLeader) -> LeaderId {
         let id = LeaderId(self.next_id.max(FIRST_LEADER_ID));
         self.next_id = id.0 + 1;
-        let (born_turn, dies_turn) = making.clock.draw(making.map_seed, id, new.turn);
+        let (middle_turn, old_turn) = making.clock.draw(making.map_seed, id, new.turn);
         self.leaders.insert(
             id,
             Leader {
@@ -332,53 +354,64 @@ impl LeaderRegistry {
                 earned_turn: new.turn,
                 post: None,
                 unit_fallback: None,
-                born_turn,
-                dies_turn,
-                notice_given: false,
+                stage: LeaderStage::at(new.turn, middle_turn, old_turn),
+                middle_turn,
+                old_turn,
             },
         );
         id
     }
 
-    /// **State a leader's life as of `turn`** (a scenario's keys): their `age`, and the turns they
-    /// have left. What is left out keeps the draw: an age alone keeps the drawn age at death.
-    pub fn set_life(&mut self, id: LeaderId, turn: u64, age: Option<u32>, turns_left: Option<u32>) {
+    /// **State when a leader's stages begin, as of `turn`** (a scenario's keys): the turns from it
+    /// until middle age and old age, `0` or less for a stage already begun. What is left out keeps
+    /// the draw, moved if need be to stay in order with what is stated. No line is written.
+    pub fn set_stages(
+        &mut self,
+        id: LeaderId,
+        turn: u64,
+        middle_in: Option<i32>,
+        old_in: Option<i32>,
+    ) {
         let Some(leader) = self.leaders.get_mut(&id) else {
             return;
         };
-        if let Some(age) = age {
-            let lifetime = turn_signed(leader.dies_turn).saturating_sub(leader.born_turn);
-            leader.born_turn = turn_signed(turn).saturating_sub(i64::from(age));
-            let dies = leader.born_turn.saturating_add(lifetime).max(0) as u64;
-            leader.dies_turn = dies.max(turn.saturating_add(SHORTEST_LIFE_LEFT));
+        let from_now = |turns: i32| turn_signed(turn).saturating_add(i64::from(turns));
+        if let Some(turns) = middle_in {
+            leader.middle_turn = from_now(turns);
+            leader.old_turn = leader.old_turn.max(leader.middle_turn.saturating_add(1));
         }
-        if let Some(turns_left) = turns_left {
-            leader.dies_turn = turn.saturating_add(u64::from(turns_left));
+        if let Some(turns) = old_in {
+            leader.old_turn = from_now(turns);
+            leader.middle_turn = leader.middle_turn.min(leader.old_turn.saturating_sub(1));
         }
+        leader.stage = LeaderStage::at(turn, leader.middle_turn, leader.old_turn);
     }
 
-    /// The leaders whose old age has come by `turn`, id order.
-    pub fn due(&self, turn: u64) -> Vec<LeaderId> {
+    /// The leaders who die on `turn`, id order: each one's draw for the turn falls under the chance
+    /// of the stage they are in.
+    pub fn dying(&self, seed: u64, turn: u64, config: &LeadershipConfig) -> Vec<LeaderId> {
         self.iter()
-            .filter(|leader| leader.dies_turn <= turn)
+            .filter(|leader| {
+                turn_draw(seed, turn, leader.id)
+                    < death_chance(config, leader.stage, turn, leader.old_turn)
+            })
             .map(|leader| leader.id)
             .collect()
     }
 
-    /// **The leaders who are old as of `turn` and have not been told of**, id order, marked told:
-    /// those within `notice_turns` of their death. `0` turns of notice tells of nobody.
-    pub fn take_notices(&mut self, turn: u64, notice_turns: u32) -> Vec<Leader> {
-        if notice_turns == 0 {
-            return Vec::new();
+    /// **Move every leader on to the stage of `turn`**, returning those who became old, id order.
+    pub fn advance_stages(&mut self, turn: u64) -> Vec<Leader> {
+        let mut old = Vec::new();
+        for leader in self.leaders.values_mut() {
+            let stage = LeaderStage::at(turn, leader.middle_turn, leader.old_turn);
+            if stage > leader.stage {
+                leader.stage = stage;
+                if stage == LeaderStage::Old {
+                    old.push(leader.clone());
+                }
+            }
         }
-        self.leaders
-            .values_mut()
-            .filter(|leader| !leader.notice_given && leader.turns_left(turn) <= notice_turns)
-            .map(|leader| {
-                leader.notice_given = true;
-                leader.clone()
-            })
-            .collect()
+        old
     }
 
     /// Add `points` of experience to a leader.
@@ -915,10 +948,10 @@ pub fn tribe_posted_entry(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Old age
+// Life stages
 // ---------------------------------------------------------------------------------------------
 
-/// Where a leader stands, as the lines about their age name it.
+/// Where a leader stands, as the lines about their life name it.
 #[derive(Debug, Clone)]
 pub enum Station {
     Band {
@@ -1008,48 +1041,44 @@ impl Station {
     }
 }
 
-/// "<Name>, chief of <band>, is very old and may not live much longer."
-pub fn old_entry(tick: u64, leader: &Leader, station: &Station) -> CommandEventEntry {
-    let label = format!(
-        "{}, {}, is very old and may not live much longer.",
-        leader.name,
-        station.clause(false)
-    );
-    let detail = format!(
-        "leader={} name={} age={} {}",
+/// The `leader= name=` head and `post=` tail every line about a leader's life carries.
+fn life_detail(leader: &Leader, station: &Station, cause: Option<&str>) -> String {
+    let cause = cause.map_or_else(String::new, |cause| format!("cause={cause} "));
+    format!(
+        "leader={} name={} {cause}{}",
         leader.id.0,
         leader.name,
-        leader.age(tick),
         station.detail()
-    );
+    )
+}
+
+/// "<Name>, chief of <band>, has grown old."
+pub fn old_entry(tick: u64, leader: &Leader, station: &Station) -> CommandEventEntry {
+    let label = format!("{}, {}, has grown old.", leader.name, station.clause(false));
     station.entry(
         tick,
         CommandEventKind::LeaderOld,
         leader.faction,
         label,
-        detail,
+        life_detail(leader, station, None),
     )
 }
 
-/// "<Name>, chief of <band>, has died at 96. <Next> leads now.": `next` is who took a band's post.
-pub fn died_of_age_entry(
+/// "<Name>, chief of <band>, has died of old age. <Next> leads now.", "has died suddenly" for one
+/// not yet old: `next` is who took a band's post.
+pub fn died_entry(
     tick: u64,
     leader: &Leader,
     station: &Station,
     next: Option<&BandLeader>,
 ) -> CommandEventEntry {
-    let age = leader.age(tick);
-    let mut label = format!(
-        "{}, {}, has died at {age}.",
-        leader.name,
-        station.clause(true)
-    );
-    let mut detail = format!(
-        "leader={} name={} age={age} cause=age {}",
-        leader.id.0,
-        leader.name,
-        station.detail()
-    );
+    let (how, cause) = if leader.stage == LeaderStage::Old {
+        ("of old age", "age")
+    } else {
+        ("suddenly", "sudden")
+    };
+    let mut label = format!("{}, {}, has died {how}.", leader.name, station.clause(true));
+    let mut detail = life_detail(leader, station, Some(cause));
     if let Some(next) = next {
         if next.kind.is_council() {
             label.push_str(&format!(" {} speaks for it now.", next.name));
@@ -1289,10 +1318,7 @@ pub fn assign_leader(
             let making = LeaderMaking {
                 catalog: &catalog,
                 map_seed: world.resource::<SimulationConfig>().map_seed,
-                clock: LeaderClock::new(
-                    &world.resource::<LeadershipConfigHandle>().get(),
-                    &world.resource::<DemographicsConfigHandle>().get(),
-                ),
+                clock: LeaderClock::new(&world.resource::<LeadershipConfigHandle>().get()),
             };
             let mut registry = world.resource_mut::<LeaderRegistry>();
             flush_experience(&mut registry, &mut leadership);
@@ -1509,6 +1535,31 @@ fn unit_draw(seed: u64, leader: LeaderId) -> f64 {
     (mixed >> (u64::BITS - DRAW_BITS)) as f64 / (1u64 << DRAW_BITS) as f64
 }
 
+/// **The chance a leader in `stage` dies on `turn`**: flat while young or middle aged; once old it
+/// rises with each turn since `old_turn`, to at most certainty.
+pub fn death_chance(
+    config: &LeadershipConfig,
+    stage: LeaderStage,
+    turn: u64,
+    old_turn: i64,
+) -> f64 {
+    match stage {
+        LeaderStage::YoungAdult => config.leader_death_young,
+        LeaderStage::MiddleAged => config.leader_death_middle,
+        LeaderStage::Old => {
+            let turns_old = turn_signed(turn).saturating_sub(old_turn).max(0);
+            (config.leader_death_old + config.leader_death_old_rise * turns_old as f64).min(1.0)
+        }
+    }
+}
+
+/// **The draw a leader's death on one turn is decided by**: in `[0, 1)`, a pure function of `seed`,
+/// the turn and the leader.
+fn turn_draw(seed: u64, turn: u64, leader: LeaderId) -> f64 {
+    let of_seed = crate::hashing::splitmix64(seed ^ TURN_DEATH_SALT);
+    unit_draw(crate::hashing::splitmix64(of_seed ^ turn), leader)
+}
+
 /// **The draw a leader's death in battle is decided by**: in `[0, 1)`, a pure function of `seed` and
 /// the leader.
 pub fn death_draw(seed: u64, leader: LeaderId) -> f32 {
@@ -1526,57 +1577,102 @@ mod tests {
     const OTHER_SEED: u64 = 78;
     const APPEARS: u64 = 200;
     const PEOPLE: u64 = 2_000;
+    const TURNS: u64 = 500;
+    /// How far a measured share may sit from the chance it was drawn at, as a share of the chance.
+    const TOLERANCE: f64 = 0.05;
 
-    fn clock() -> LeaderClock {
-        LeaderClock::new(&LeadershipConfig::default(), &DemographicsConfig::default())
+    fn config() -> LeadershipConfig {
+        LeadershipConfig::default()
     }
 
-    /// `(age when they appear, age at death)` of the first [`PEOPLE`] leaders under `seed`.
+    fn ids() -> impl Iterator<Item = LeaderId> {
+        (FIRST_LEADER_ID..FIRST_LEADER_ID + PEOPLE).map(LeaderId)
+    }
+
+    /// The turns after appearing that each of the first [`PEOPLE`] leaders becomes middle aged and
+    /// old under `seed`.
     fn lives(seed: u64) -> Vec<(i64, i64)> {
-        (FIRST_LEADER_ID..FIRST_LEADER_ID + PEOPLE)
+        let clock = LeaderClock::new(&config());
+        ids()
             .map(|id| {
-                let (born, dies) = clock().draw(seed, LeaderId(id), APPEARS);
-                (turn_signed(APPEARS) - born, turn_signed(dies) - born)
+                let (middle, old) = clock.draw(seed, id, APPEARS);
+                (middle - turn_signed(APPEARS), old - turn_signed(APPEARS))
             })
             .collect()
     }
 
     #[test]
-    fn normal_life_is_the_peoples_own_clock() {
-        let life = DemographicsConfig::default().normal_life_turns();
-        assert!((life - 65.0).abs() < 0.01, "{life}");
-    }
-
-    #[test]
-    fn the_life_draws_are_deterministic_inside_their_ranges_and_independent() {
+    fn the_stage_draws_are_deterministic_and_nobody_appears_old() {
         let drawn = lives(SEED);
         assert_eq!(drawn, lives(SEED));
         assert_ne!(drawn, lives(OTHER_SEED));
-        let ages: Vec<i64> = drawn.iter().map(|life| life.0).collect();
-        let deaths: Vec<i64> = drawn.iter().map(|life| life.1).collect();
-        assert_eq!(
-            (ages.iter().min(), ages.iter().max()),
-            (Some(&35), Some(&55))
-        );
-        // 65 turns of normal life, half again, give or take a twentieth.
-        assert_eq!(
-            (deaths.iter().min(), deaths.iter().max()),
-            (Some(&93), Some(&102))
-        );
-        let mean = |values: &[i64]| values.iter().sum::<i64>() as f64 / values.len() as f64;
-        let (age_mean, death_mean) = (mean(&ages), mean(&deaths));
-        let spread = |values: &[i64], mean: f64| {
-            values
-                .iter()
-                .map(|v| (*v as f64 - mean).powi(2))
-                .sum::<f64>()
-                .sqrt()
+        assert!(drawn.iter().all(|(middle, old)| *old > 0 && middle < old));
+        // Appearing at 25 to 50, middle age at 34 to 46 and old age at 51 to 69.
+        let young = drawn.iter().filter(|(middle, _)| *middle > 0).count();
+        assert!(young > 0 && young < drawn.len(), "both stages on appearing");
+        assert_eq!(drawn.iter().map(|life| life.1).min(), Some(1));
+        assert!(drawn.iter().all(|(_, old)| *old <= 44));
+    }
+
+    /// The share of [`PEOPLE`] x [`TURNS`] draws that fall under `chance`.
+    fn share_dying(chance: f64) -> f64 {
+        let dying = (0..TURNS)
+            .flat_map(|turn| ids().map(move |id| turn_draw(SEED, turn, id)))
+            .filter(|draw| *draw < chance)
+            .count();
+        dying as f64 / (PEOPLE * TURNS) as f64
+    }
+
+    #[test]
+    fn each_stages_share_of_the_dead_is_its_chance() {
+        let config = config();
+        for chance in [
+            config.leader_death_young,
+            config.leader_death_middle,
+            config.leader_death_old,
+        ] {
+            let share = share_dying(chance);
+            assert!(
+                (share - chance).abs() < chance * TOLERANCE,
+                "{chance}: {share}"
+            );
+        }
+        assert_eq!((share_dying(0.0), share_dying(1.0)), (0.0, 1.0));
+    }
+
+    #[test]
+    fn the_draw_differs_by_turn_and_by_leader_and_replays() {
+        let one = LeaderId(FIRST_LEADER_ID);
+        let by_turn = || {
+            (0..TURNS)
+                .map(|turn| turn_draw(SEED, turn, one))
+                .collect::<Vec<_>>()
         };
-        let together: f64 = drawn
-            .iter()
-            .map(|(age, death)| (*age as f64 - age_mean) * (*death as f64 - death_mean))
-            .sum();
-        let correlation = together / (spread(&ages, age_mean) * spread(&deaths, death_mean));
-        assert!(correlation.abs() < 0.1, "{correlation}");
+        assert_eq!(by_turn(), by_turn());
+        assert!(by_turn().windows(2).all(|pair| pair[0] != pair[1]));
+        // Turn and id are mixed apart: swapping them is another draw.
+        assert_ne!(
+            turn_draw(SEED, 3, LeaderId(5)),
+            turn_draw(SEED, 5, LeaderId(3))
+        );
+    }
+
+    #[test]
+    fn an_old_leaders_chance_rises_each_turn_to_certainty() {
+        let config = config();
+        let chance = |turns_old: u64| {
+            death_chance(
+                &config,
+                LeaderStage::Old,
+                APPEARS + turns_old,
+                turn_signed(APPEARS),
+            )
+        };
+        assert_eq!(chance(0), config.leader_death_old);
+        assert_eq!(
+            chance(10),
+            config.leader_death_old + 10.0 * config.leader_death_old_rise
+        );
+        assert_eq!(chance(100_000), 1.0);
     }
 }

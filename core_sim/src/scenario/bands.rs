@@ -111,12 +111,12 @@ pub struct PoolLeader {
     )]
     #[schemars(with = "BTreeMap<String, f64>")]
     pub other_experience: BTreeMap<String, f64>,
-    /// Their age in turns at load. Absent: drawn.
+    /// The turns from the load until they are middle aged; `0` or less, already. Absent: drawn.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub age: Option<u32>,
-    /// The turns they live past the load: at least 1. Absent: drawn.
+    pub middle_in: Option<i32>,
+    /// The turns from the load until they are old; `0` or less, already. Absent: drawn.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub turns_left: Option<u32>,
+    pub old_in: Option<i32>,
     /// What they were earned by. Absent: `civic`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<PoolLeaderKind>,
@@ -214,13 +214,13 @@ pub struct BandEntry {
     )]
     #[schemars(with = "BTreeMap<String, f64>")]
     pub other_experience: BTreeMap<String, f64>,
-    /// The leader's age in turns at load: only valid beside `leader: true`. Absent: drawn.
+    /// The turns from the load until the leader is middle aged; `0` or less, already. Only valid
+    /// beside `leader: true`. Absent: drawn.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub leader_age: Option<u32>,
-    /// The turns the leader lives past the load: at least 1, and only valid beside `leader: true`.
-    /// Absent: drawn.
+    pub leader_middle_in: Option<i32>,
+    /// The turns from the load until the leader is old, as `leader_middle_in`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub leader_turns_left: Option<u32>,
+    pub leader_old_in: Option<i32>,
     /// The practice banked toward the band's NEXT leader at load ([`apply_leadership_practice`]): at
     /// least 0. At or over that leader's price, one rises on the first turn. Absent leaves what the
     /// build turn banked.
@@ -462,7 +462,13 @@ pub(super) fn check(
                 &format!("{at}.other_experience"),
                 refusals,
             );
-            check_turns_left(pooled.turns_left, format!("{at}.turns_left"), refusals);
+            check_stage_order(
+                pooled.middle_in,
+                pooled.old_in,
+                format!("{at}.middle_in"),
+                "old_in",
+                refusals,
+            );
         }
     }
 }
@@ -522,13 +528,21 @@ pub(super) fn check_leader_banks(
     }
 }
 
-/// A leader the file states a life for has at least a turn of it left.
-fn check_turns_left(turns: Option<u32>, path: String, refusals: &mut Vec<ScenarioRefusal>) {
-    if turns == Some(0) {
-        refusals.push(ScenarioRefusal::new(
-            path,
-            "a leader has at least 1 turn left",
-        ));
+/// Where the file states both of a leader's stages, middle age begins before old age.
+fn check_stage_order(
+    middle_in: Option<i32>,
+    old_in: Option<i32>,
+    path: String,
+    old_key: &str,
+    refusals: &mut Vec<ScenarioRefusal>,
+) {
+    if let (Some(middle), Some(old)) = (middle_in, old_in) {
+        if middle >= old {
+            refusals.push(ScenarioRefusal::new(
+                path,
+                format!("middle age begins before old age, so this must be less than `{old_key}`"),
+            ));
+        }
     }
 }
 
@@ -586,19 +600,21 @@ fn check_band(
         );
     }
     for (given, key) in [
-        (band.leader_age.is_some(), "leader_age"),
-        (band.leader_turns_left.is_some(), "leader_turns_left"),
+        (band.leader_middle_in.is_some(), "leader_middle_in"),
+        (band.leader_old_in.is_some(), "leader_old_in"),
     ] {
         if given && band.leader != Some(true) {
             refusals.push(ScenarioRefusal::new(
                 format!("{at}.{key}"),
-                "only a band with `leader: true` has a leader to give a life",
+                format!("`{key}` needs `leader: true`: there is no leader to give a stage"),
             ));
         }
     }
-    check_turns_left(
-        band.leader_turns_left,
-        format!("{at}.leader_turns_left"),
+    check_stage_order(
+        band.leader_middle_in,
+        band.leader_old_in,
+        format!("{at}.leader_middle_in"),
+        "leader_old_in",
         refusals,
     );
     if let Some(practice) = band.leadership_practice {
@@ -1151,7 +1167,7 @@ pub(super) fn apply_leaders(
             );
             let mut registry = world.resource_mut::<LeaderRegistry>();
             add_other_experience(&mut registry, leader.id, &entry.other_experience);
-            registry.set_life(leader.id, tick, entry.leader_age, entry.leader_turns_left);
+            registry.set_stages(leader.id, tick, entry.leader_middle_in, entry.leader_old_in);
             world.entity_mut(entity).insert(leadership);
             world
                 .resource_mut::<CommandEventLog>()
@@ -1193,7 +1209,7 @@ pub(super) fn apply_leader_pool(world: &mut World, setup: &ScenarioSetup) {
                 },
             );
             add_other_experience(&mut registry, id, &pooled.other_experience);
-            registry.set_life(id, tick, pooled.age, pooled.turns_left);
+            registry.set_stages(id, tick, pooled.middle_in, pooled.old_in);
             if let Some(mut leadership) = world.get_mut::<BandLeadership>(entity) {
                 match pooled.specialty() {
                     LeaderSpecialty::Civic => leadership.leaders_earned += 1,
@@ -1206,10 +1222,7 @@ pub(super) fn apply_leader_pool(world: &mut World, setup: &ScenarioSetup) {
 
 /// What a scenario's leaders draw their lives from: the world's own levers.
 fn scenario_clock(world: &World) -> LeaderClock {
-    LeaderClock::new(
-        &world.resource::<LeadershipConfigHandle>().get(),
-        &world.resource::<DemographicsConfigHandle>().get(),
-    )
+    LeaderClock::new(&world.resource::<LeadershipConfigHandle>().get())
 }
 
 /// Give a leader the experience an `other_experience` key states.
@@ -1689,8 +1702,8 @@ fn export_band(
     let person = holder.and_then(|holder| world.resource::<LeaderRegistry>().get(holder.id));
     let leader_kind = person.and_then(|person| PoolLeaderKind::exported(person.specialty));
     let tick = world.resource::<SimulationTick>().0;
-    let leader_age = person.map(|person| person.age(tick));
-    let leader_turns_left = person.map(|person| person.turns_left(tick).max(1));
+    let leader_middle_in = person.map(|person| turns_until(tick, person.middle_turn));
+    let leader_old_in = person.map(|person| turns_until(tick, person.old_turn));
     // Points earned since the last hand-over to the holder are experience too.
     let experience_in = |person: &Leader, kind: LeaderSpecialty| {
         person.experience_in(kind)
@@ -1738,8 +1751,8 @@ fn export_band(
         leader_kind,
         leader_experience,
         other_experience,
-        leader_age,
-        leader_turns_left,
+        leader_middle_in,
+        leader_old_in,
         leadership_practice,
         leader_banks,
         militia,
@@ -1851,8 +1864,8 @@ fn export_leader_pool(
                 other_experience: exported_other_experience(person.specialty, |kind| {
                     person.experience_in(kind)
                 }),
-                age: Some(person.age(tick)),
-                turns_left: Some(person.turns_left(tick).max(1)),
+                middle_in: Some(turns_until(tick, person.middle_turn)),
+                old_in: Some(turns_until(tick, person.old_turn)),
                 kind: PoolLeaderKind::exported(person.specialty),
             })
         })
@@ -1886,6 +1899,12 @@ fn export_leader_pool(
         }
     }
     (!pool.is_empty()).then_some(pool)
+}
+
+/// The signed turns from `tick` until `turn`, as a scenario states a stage.
+fn turns_until(tick: u64, turn: i64) -> i32 {
+    let until = turn.saturating_sub(i64::try_from(tick).unwrap_or(i64::MAX));
+    i32::try_from(until).unwrap_or(if until < 0 { i32::MIN } else { i32::MAX })
 }
 
 /// The `other_experience` key of a leader whose kind is `own`: every other kind they have any in.

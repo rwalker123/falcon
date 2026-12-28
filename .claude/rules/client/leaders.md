@@ -184,25 +184,26 @@ is at home with the tribe its guard serves and that tribe's bands. The sim's own
 (`leader_work::at_home`) decides the work bonus; the client's orders the picker, writes `at home`
 and picks which Civic figure the details read.
 
-## Age and old age
+## Life stages and old age
 
-A leader row carries `born_turn` (negative for people grown before turn 0) and `old` (the sim has told
-of their old age). `LeaderRules.age` is the one place a turn is subtracted from another; the turn of
-death is not on the wire.
+A leader row carries `stage`: `young_adult`, `middle_aged` or `old`. The client shows the stage's word
+(`HudLeaderVocab.STAGE_WORDS`) and no age, number of years or turns.
 
-- **Where the age shows**: the details' title line, the picker's rows and fill chips (a chip's third
-  line), the assign panel's head and holders, and the Leaders tab. `LeaderSheet.age_line` builds them
-  all: only the words after the age give way for room, and `age N · very old` is in the warning ink.
-  On the Leaders tab it sits beside the name, because the line under it already ellipsizes.
-- **The leader block** (band, tribe, city, unit) names no age. While `old` it adds `very old` in amber,
-  and its door's hover leads with `Has not long to live.` / `Choose who follows them.`
+- **Where the stage shows**: the details' title line, the picker's rows and fill chips (a chip's third
+  line), the assign panel's head and holders, and the Leaders tab. `LeaderSheet.stage_line` builds them
+  all: only the words after the stage give way for room, and `Old` alone is in the warning ink. On the
+  Leaders tab it sits beside the name, because the line under it already ellipsizes.
+- **The leader block** (band, tribe, city, unit) says nothing of the stage until it is Old. Then it
+  adds `Old` in amber, and its door's hover leads with `Old, and could die any turn.` / `Choose who
+  follows them.`
 - **Turn orb**, for the one turn of the line, info, never blocking: `leader_old` for a leader with a
-  post (`Choose…` opens the picker on it; a unit is shown first), and `leader_died` with `cause=age
-  post=band` (`Replace…` opens the picker on the band; the successor is `next_name=`). A tribe's and a
+  post (`Choose…` opens the picker on it; a unit is shown first), and `leader_died` with `post=band`
+  and `cause=age` or `cause=sudden` (`Replace…` opens the picker on the band; the successor is
+  `next_name=`, and the dead one's name runs from `name=` to `cause=` or `post=`). A tribe's and a
   unit's empty post have their own rows, and a pool leader has none.
-- **Event dock**: `leader_old` and a `leader_died` with `cause=age` are Notable. Both carry `Show`
-  (`leader_place_link_requested` -> `HudLayer.show_leader_place`): the place led, or a living pool
-  leader's row on the Leaders tab. A dead leader is never named to open.
+- **Event dock**: rungs are `event-dock.md`'s. `leader_old` and a death of old age or a sudden one
+  carry `Show` (`leader_place_link_requested` -> `HudLayer.show_leader_place`): the place led, or a
+  living pool leader's row on the Leaders tab. A dead leader is never named to open.
 - **A death under an open sheet**: details and assign close; the picker stays and chooses again.
 
 ## Titles

@@ -2,7 +2,7 @@ extends RefCounted
 
 ## **THE LEADER SCREENS** (#956, `.claude/rules/client/leaders.md`): the block and NEXT LEADER bar on the Band
 ## tab, the tribe page and the city page; the picker and the assign panel with their fill strip; the faction
-## page's Leaders tab; the turn orb's two rows; the event dock's two lines; a faction of 110 places and 174
+## page's Leaders tab; the turn orb's two rows; the event dock's lines; a faction of 110 places and 174
 ## leaders; and the sheets at 3840x1050. Rows are shaped as the native decoder shapes them. Appended LAST so no
 ## earlier frame moves.
 
@@ -14,14 +14,14 @@ const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const Lead := preload("res://tools/ui_preview/fixtures_leadership.gd")
 const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
 
-const EXPECTED_CHECKPOINTS := 294
+const EXPECTED_CHECKPOINTS := 296
 
 const TURN := 7
 const TICK := TURN - 1
-const ORDINARY_AGE := 45
-## The age pass runs on a later turn than anything before it.
-const AGE_TURN := TURN + 40
-const OLD_AGE := 91
+## The life news arrives on a later turn than anything before it.
+const LATE_TURN := TURN + 40
+const STAGE_YOUNG := "young_adult"
+const STAGE_MIDDLE := "middle_aged"
 const TRIBE_ID := 7
 const CITY_TRIBE_ID := 9
 const CITY_ID := 3
@@ -59,7 +59,7 @@ func _leader(id: int, name: String, exp_points: float, home_kind: int, home_id: 
 	return {"id": id, "name": name, "specialty": specialty, "specialty_word": TITLES[specialty],
 		"experience": exp_points, "experience_by_kind": [_kind_points(specialty, exp_points)],
 		"home_kind": home_kind, "home_id": home_id, "home_name": home_name, "post_kind": post_kind, "post_id": post_id, "post_name": "",
-		"earned_turn": 1, "since_turn": 1, "born_turn": TURN - ORDINARY_AGE, "old": false}
+		"earned_turn": 1, "since_turn": 1, "stage": STAGE_MIDDLE}
 
 func _kind_points(specialty: String, points: float) -> Dictionary:
 	var help := 0.0 if specialty == "military" else points * HELP_PER_POINT
@@ -246,8 +246,6 @@ func run(harness) -> void:
 	h._hud.leader_command_requested.connect(func(payload: Dictionary) -> void: _sent.append(payload))
 	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(BandCityPanel.ZONE_BAND)
-	# Ages are read against the turn, so it is set rather than left where an earlier chapter put it.
-	h._hud.update_overlay(TURN, {})
 
 	await _rules()
 	await _band_block()
@@ -264,7 +262,7 @@ func run(harness) -> void:
 	await _stress()
 	await _ultrawide()
 	await _army_screens()
-	await _ages()
+	await _stages()
 
 	_controller().reset_world_state()
 	h._hud.update_band_alerts([])
@@ -272,77 +270,89 @@ func run(harness) -> void:
 	_panel.queue_free()
 	await h._settle()
 
-# ---- age, old age and succession (#956) -------------------------------------------------------------------------
+# ---- life stages, old age and succession (#956) -----------------------------------------------------------------
 
-## The roster's leaders with the ids in `old` very old, and Orrin of an ordinary age.
-func _aged(old: Array, acting: bool = false) -> Array:
+## The roster's leaders with the ids in `old` Old, those in `young` Young Adult and the rest Middle Aged.
+func _staged(old: Array, young: Array = [], acting: bool = false) -> Array:
 	var out := _leaders(acting)
 	for leader in out:
-		leader["born_turn"] = AGE_TURN - ORDINARY_AGE
 		if old.has(int(leader["id"])):
-			leader["born_turn"] = AGE_TURN - OLD_AGE
-			leader["old"] = true
+			leader["stage"] = V.STAGE_OLD
+		elif young.has(int(leader["id"])):
+			leader["stage"] = STAGE_YOUNG
 	return out
 
-func _age_event(kind: String, seq: int, label: String, detail: String) -> Dictionary:
-	return {"kind": kind, "tick": AGE_TURN - 1, "seq": seq, "faction": 0, "label": label, "detail": detail}
+func _life_event(kind: String, seq: int, label: String, detail: String) -> Dictionary:
+	return {"kind": kind, "tick": LATE_TURN - 1, "seq": seq, "faction": 0, "label": label, "detail": detail}
 
-func _age_colored(root: Node, leader_id: int) -> bool:
-	var label := _by_meta(root, V.AGE_META, leader_id) as Label
-	return label != null and label.text.ends_with(V.VERY_OLD) \
-		and label.get_theme_color("font_color").is_equal_approx(HudStyle.WARN)
+## Every stage drawn under `root` is its leader's stage word and nothing more, in amber for Old alone.
+func _stages_drawn(root: Node, leaders: Array, ids: Array) -> bool:
+	var by_id := LeaderRules.index_leaders(leaders)
+	var seen := {}
+	for node in _all_meta(root, V.STAGE_META):
+		var label := node as Label
+		var id := int(label.get_meta(V.STAGE_META))
+		var stage := String(by_id[id]["stage"])
+		if label.text != V.STAGE_WORDS[stage] \
+				or label.get_theme_color("font_color").is_equal_approx(HudStyle.WARN) != (stage == V.STAGE_OLD):
+			return false
+		seen[id] = true
+	return ids.all(func(id): return seen.has(id))
 
-func _ages() -> void:
-	h._assert_hud("age: the turn less the turn born, before turn 0 too",
-		LeaderRules.age({"born_turn": -45}, 7) == 52 and LeaderRules.age({"born_turn": 3}, 7) == 4)
+func _stages() -> void:
 	_controller().reset_world_state()
 	_panel.set_dock(SIDE_LEFT)
-	h._hud.update_overlay(AGE_TURN, {})
+	h._hud.update_overlay(LATE_TURN, {})
 	var roster := _roster(false)
-	# Sela (Stillmere), Hale (the tribe), Tamsin (Pinewold, and the city's Mayor) and Ivo (the pool).
-	var leaders := _aged([3, 2, 7, 4])
+	# Old: Sela (Stillmere), Hale (the tribe), Tamsin (Pinewold, and the city's Mayor) and Ivo (the pool).
+	# Young Adult: Orrin (Netherford) and Rusk (the pool). The rest are Middle Aged.
+	var leaders := _staged([3, 2, 7, 4], [1, 10])
 	_publish(leaders, roster)
-	h._hud._bandpanel.render_band(_band_row(roster, STILL))
+	h._hud._bandpanel.render_band(_band_row(roster, NETHER))
 	_panel.set_active_tab(BandCityPanel.ZONE_BAND)
 	await _settle_twice()
+	h._assert_hud("stage: a block says nothing of a leader who is not Old (%s)" % _block_texts(),
+		not V.STAGE_WORDS.values().any(func(word): return _block_texts().contains(word))
+		and _door(_panel, 1) != null and not _door(_panel, 1).tooltip_text.contains(V.OLD_TIP))
+	h._hud._bandpanel.render_band(_band_row(roster, STILL))
+	await _settle_twice()
 	var door := _door(_panel, 3)
-	h._assert_hud("age: the band block says very old and names no age (%s)" % _block_texts(),
-		_block_texts().contains(V.VERY_OLD) and not _block_texts().contains("age "))
-	h._assert_hud("age: ...and its hover says what to do", door != null
-		and door.tooltip_text.contains(V.VERY_OLD_TIP))
+	h._assert_hud("stage: an Old leader's block says Old (%s)" % _block_texts(),
+		_block_texts().contains(V.STAGE_WORDS[V.STAGE_OLD]))
+	h._assert_hud("stage: ...and its hover says what to do", door != null
+		and door.tooltip_text.contains(V.OLD_TIP))
 	await h._save("leaders_old_block")
 	_press(door)
 	await _settle_twice()
-	h._assert_hud("age: the details say age and very old in amber (%s)" % _texts(_sheet()),
-		_texts(_sheet()).contains("Civic Leader · ") and _age_colored(_sheet(), 3)
-		and _texts(_sheet()).contains("age 91 · very old"))
+	h._assert_hud("stage: the details say Old in amber (%s)" % _texts(_sheet()),
+		_texts(_sheet()).contains("Civic Leader · ") and _stages_drawn(_sheet(), leaders, [3]))
 	await h._save("leaders_old_details")
 	_controller().open_details(1)
 	await _settle_twice()
-	var ordinary := _by_meta(_sheet(), V.AGE_META, 1) as Label
-	h._assert_hud("age: an ordinary age is the plain figure", ordinary != null and ordinary.text == "age 45"
-		and not ordinary.get_theme_color("font_color").is_equal_approx(HudStyle.WARN))
-	await h._save("leaders_age_details")
+	h._assert_hud("stage: Young Adult in the line's own ink", _stages_drawn(_sheet(), leaders, [1]))
+	await h._save("leaders_young_details")
+	_controller().open_details(9)
+	await _settle_twice()
+	h._assert_hud("stage: Middle Aged in the line's own ink", _stages_drawn(_sheet(), leaders, [9]))
 	_controller().open_picker(LeaderRules.tribe_key(TRIBE_ID))
 	await _settle_twice()
-	h._assert_hud("age: the picker's rows", _age_colored(_sheet(), 3) and _age_colored(_sheet(), 4)
-		and _by_meta(_sheet(), V.AGE_META, 1) != null)
+	h._assert_hud("stage: the picker's rows", _stages_drawn(_sheet(), leaders, [1, 3, 4, 9, 10]))
 	_press(_by_meta(_sheet(), V.ROW_META, 3))
 	await _settle_twice()
-	h._assert_hud("age: the fill chips", not _all_meta(_sheet()._fill_box, V.AGE_META).is_empty())
+	h._assert_hud("stage: the fill chips", not _all_meta(_sheet()._fill_box, V.STAGE_META).is_empty()
+		and _stages_drawn(_sheet()._fill_box, leaders, []))
 	await h._save("leaders_old_picker")
 	_controller().open_assign(4)
 	await _settle_twice()
-	h._assert_hud("age: the assign panel's head and holders", _age_colored(_sheet(), 4)
-		and _by_meta(_sheet(), V.AGE_META, 3) != null)
+	h._assert_hud("stage: the assign panel's head and holders", _stages_drawn(_sheet(), leaders, [4, 1, 3]))
 	await h._save("leaders_old_assign")
 	_sheet().close()
 	h._hud._bandpanel.render_faction()
 	_panel.set_active_tab(BandCityPanel.ZONE_LEADERS)
 	await _settle_twice()
-	h._assert_hud("age: the Leaders tab's rows", _age_colored(_panel, 3) and _by_meta(_panel, V.AGE_META, 1) != null)
-	var named := _by_meta(_panel, V.AGE_META, 3).get_parent().get_parent().get_child(0) as Label
-	h._assert_hud("age: ...beside a name drawn whole", named.text == "Sela"
+	h._assert_hud("stage: the Leaders tab's rows", _stages_drawn(_panel, leaders, [1, 3, 4, 9, 10]))
+	var named := _by_meta(_panel, V.STAGE_META, 3).get_parent().get_parent().get_child(0) as Label
+	h._assert_hud("stage: ...beside a name drawn whole", named.text == "Sela"
 		and named.size.x >= named.get_minimum_size().x)
 	await h._save("leaders_old_tab_narrow")
 	_panel.set_dock(SIDE_BOTTOM)
@@ -355,47 +365,52 @@ func _ages() -> void:
 	await _settle_twice()
 	h._hud._bandpanel.show_tribe(TRIBE_ID)
 	await _settle_twice()
-	h._assert_hud("age: the tribe page's block", _door(_panel, 2) != null
-		and _door(_panel, 2).tooltip_text.contains(V.VERY_OLD_TIP))
+	h._assert_hud("stage: the tribe page's block", _door(_panel, 2) != null
+		and _door(_panel, 2).tooltip_text.contains(V.OLD_TIP))
 	await h._save("leaders_old_tribe")
 	h._hud._bandpanel.show_tribe(CITY_TRIBE_ID)
 	await _settle_twice()
-	h._assert_hud("age: the city page's block", _door(_panel, 7) != null
-		and _door(_panel, 7).tooltip_text.contains(V.VERY_OLD_TIP))
+	h._assert_hud("stage: the city page's block", _door(_panel, 7) != null
+		and _door(_panel, 7).tooltip_text.contains(V.OLD_TIP))
 	await h._save("leaders_old_city")
-	await _age_orb(leaders, roster)
-	await _age_dock(leaders, roster)
+	await _life_orb(leaders, roster)
+	await _life_dock(leaders, roster)
 	await _dying_sheets(leaders, roster)
-	await _age_unit()
+	await _old_unit()
 	_controller().reset_world_state()
 
-func _age_orb(leaders: Array, roster: Array) -> void:
+func _life_orb(leaders: Array, roster: Array) -> void:
 	_publish(leaders, roster)
 	h._hud.ingest_command_events([
-		_age_event(V.EVENT_OLD, 9001, "Sela, chief of Stillmere, is very old and may not live much longer.",
-			"leader=3 name=Sela age=91 post=band band=%d" % STILL),
-		_age_event(V.EVENT_OLD, 9002, "Ivo, who has no post, is very old and may not live much longer.",
-			"leader=4 name=Ivo age=91 post=pool"),
-		_age_event(V.EVENT_DIED, 9003, "Old Orrin, chief of Netherford, has died at 96. Orrin leads now.",
-			"leader=40 name=Old Orrin age=96 cause=age post=band band=%d next=1 next_name=Orrin" % NETHER),
-		_age_event(V.EVENT_DIED, 9004, "Una, who led the Reedwater tribe, has died at 95.",
-			"leader=41 name=Una age=95 cause=age post=tribe tribe=%d" % TRIBE_ID),
-		_age_event(V.EVENT_DIED, 9005, "Dov, who led 1st Platoon, has died at 94.",
-			"leader=42 name=Dov age=94 cause=age post=unit unit=5"),
-		_age_event(V.EVENT_DIED, 9006, "Fen, who had no post, has died at 97.",
-			"leader=43 name=Fen age=97 cause=age post=pool"),
+		_life_event(V.EVENT_OLD, 9001, "Sela, chief of Stillmere, has grown old.",
+			"leader=3 name=Sela post=band band=%d" % STILL),
+		_life_event(V.EVENT_OLD, 9002, "Ivo, who has no post, has grown old.", "leader=4 name=Ivo post=pool"),
+		_life_event(V.EVENT_DIED, 9003,
+			"Old Orrin, chief of Netherford, has died of old age. Orrin leads now.",
+			"leader=40 name=Old Orrin cause=age post=band band=%d next=1 next_name=Orrin" % NETHER),
+		_life_event(V.EVENT_DIED, 9007, "Ness, chief of Ashfell, has died suddenly. Mara leads now.",
+			"leader=44 name=Ness cause=sudden post=band band=%d next=6 next_name=Mara" % ASHE),
+		_life_event(V.EVENT_DIED, 9004, "Una, who led the Reedwater tribe, has died of old age.",
+			"leader=41 name=Una cause=age post=tribe tribe=%d" % TRIBE_ID),
+		_life_event(V.EVENT_DIED, 9005, "Dov, who led 1st Platoon, has died suddenly.",
+			"leader=42 name=Dov cause=sudden post=unit unit=5"),
+		_life_event(V.EVENT_DIED, 9006, "Fen, who had no post, has died suddenly.",
+			"leader=43 name=Fen cause=sudden post=pool"),
 	])
 	await _settle_twice()
 	h._hud.turn_orb.open_popover()
 	await _settle_twice()
-	var old := _orb_button("Sela is very old")
+	var old := _orb_button("Sela has grown old")
 	var died := _orb_button("Old Orrin has died")
-	h._assert_hud("orb: the very old leader, their post and Choose…", old != null
+	h._assert_hud("orb: the leader grown old, their post and Choose…", old != null
 		and _texts(old).contains("Chief of Stillmere") and _texts(old).contains(V.CHOOSE_BUTTON))
 	h._assert_hud("orb: the dead chief, who leads now and Replace…", died != null
 		and _texts(died).contains("Orrin leads Netherford band now") and _texts(died).contains(V.REPLACE_BUTTON))
-	h._assert_hud("orb: no row for a pool, tribe or unit death, nor a very old pool leader",
-		_orb_button("Ivo is very old") == null and _orb_button("Una has died") == null
+	var sudden := _orb_button("Ness has died")
+	h._assert_hud("orb: a sudden death of a chief reads as one of old age does", sudden != null
+		and _texts(sudden).contains("Mara leads Ashfell band now") and _texts(sudden).contains(V.REPLACE_BUTTON))
+	h._assert_hud("orb: no row for a pool, tribe or unit death, nor a pool leader grown old",
+		_orb_button("Ivo has grown old") == null and _orb_button("Una has died") == null
 		and _orb_button("Dov has died") == null and _orb_button("Fen has died") == null)
 	await h._save("leaders_old_orb")
 	old.pressed.emit()
@@ -410,17 +425,17 @@ func _age_orb(leaders: Array, roster: Array) -> void:
 	h._assert_hud("orb: Replace… opens the picker on that band",
 		_texts(_sheet()).contains("Who leads Netherford band?"))
 	_sheet().close()
-	h._hud.update_overlay(AGE_TURN + 1, {})
+	h._hud.update_overlay(LATE_TURN + 1, {})
 	h._hud.ingest_command_events([])
 	await _settle_twice()
 	h._hud.turn_orb.open_popover()
 	await _settle_twice()
 	h._assert_hud("orb: neither row is said the turn after",
-		_orb_button("Sela is very old") == null and _orb_button("Old Orrin has died") == null)
+		_orb_button("Sela has grown old") == null and _orb_button("Old Orrin has died") == null)
 	h._hud.turn_orb.toggle_popover()
-	h._hud.update_overlay(AGE_TURN, {})
+	h._hud.update_overlay(LATE_TURN, {})
 
-func _age_dock(leaders: Array, roster: Array) -> void:
+func _life_dock(leaders: Array, roster: Array) -> void:
 	_publish(leaders, roster)
 	var dock: EventDockPanel = EVENT_DOCK_SCENE.instantiate()
 	h.add_child(dock)
@@ -431,34 +446,27 @@ func _age_dock(leaders: Array, roster: Array) -> void:
 	dock.leader_place_link_requested.connect(func(post: String, place_id: int, leader_id: int) -> void:
 		asked.append([post, place_id, leader_id]))
 	dock.ingest_events([
-		_age_event(V.EVENT_OLD, 9101, "Sela, chief of Stillmere, is very old and may not live much longer.",
-			"leader=3 name=Sela age=91 post=band band=%d" % STILL),
-		_age_event(V.EVENT_OLD, 9102, "Ivo, who has no post, is very old and may not live much longer.",
-			"leader=4 name=Ivo age=91 post=pool"),
-		_age_event(V.EVENT_DIED, 9103, "Una, who led the Reedwater tribe, has died at 95.",
-			"leader=41 name=Una age=95 cause=age post=tribe tribe=%d" % TRIBE_ID),
-		_age_event(V.EVENT_DIED, 9104, "Fen, who had no post, has died at 97.",
-			"leader=43 name=Fen age=97 cause=age post=pool"),
+		_life_event(V.EVENT_OLD, 9101, "Sela, chief of Stillmere, has grown old.",
+			"leader=3 name=Sela post=band band=%d" % STILL),
+		_life_event(V.EVENT_OLD, 9102, "Ivo, who has no post, has grown old.", "leader=4 name=Ivo post=pool"),
+		_life_event(V.EVENT_DIED, 9103, "Una, who led the Reedwater tribe, has died of old age.",
+			"leader=41 name=Una cause=age post=tribe tribe=%d" % TRIBE_ID),
+		_life_event(V.EVENT_DIED, 9104, "Ness, chief of Ashfell, has died suddenly. Mara leads now.",
+			"leader=44 name=Ness cause=sudden post=band band=%d next=6 next_name=Mara" % ASHE),
 	])
 	await _settle_twice()
-	var rungs: Array = []
-	for event in dock._events:
-		rungs.append(event["rung"])
-	h._assert_hud("dock: very old and a death of old age are notable", rungs.size() == 4 \
-		and rungs.all(func(rung): return rung == HudEventVocab.RUNG_NOTABLE))
-	h._assert_hud("dock: a death in battle is an alert", dock._resolve_rung(V.EVENT_DIED,
-		"leader=3 name=Sela unit=5 cause=battle") == HudEventVocab.RUNG_ALERT)
 	var text := _texts(dock)
 	h._assert_hud("dock: the sim's sentences, without ids (%s)" % text,
-		text.contains("is very old and may not live much longer") and not text.contains("leader="))
+		text.contains("has grown old") and text.contains("has died suddenly") and not text.contains("leader="))
 	await h._save("leaders_old_events")
 	for link in dock.find_children("LeaderPlaceLink*", "Button", true, false):
 		(link as Button).pressed.emit()
-	asked.sort_custom(func(a, b): return String(a[0]) < String(b[0]))
+	asked.sort_custom(func(a, b): return str(a) < str(b))
 	h._assert_hud("dock: Show asks for the place led or a living pool leader, never a dead one (%s)" % str(asked),
-		asked == [["band", STILL, 3], ["pool", 0, 4], ["tribe", TRIBE_ID, 0]])
+		asked == [["band", STILL, 3], ["band", ASHE, 0], ["pool", 0, 4], ["tribe", TRIBE_ID, 0]])
 	dock.queue_free()
 	await _settle_twice()
+	await _death_rungs()
 	h._hud.show_leader_place("pool", 0, 4)
 	await _settle_twice()
 	h._assert_hud("dock: a pool leader is shown on the Leaders tab", _controller().highlighted_row() != null
@@ -469,6 +477,33 @@ func _age_dock(leaders: Array, roster: Array) -> void:
 	h._hud.show_leader_place("band", STILL, 3)
 	await _settle_twice()
 	h._assert_hud("dock: a band's line opens that band", _door(_panel, 3) != null)
+
+## The four rungs a death can take.
+func _death_rungs() -> void:
+	var dock: EventDockPanel = EVENT_DOCK_SCENE.instantiate()
+	h.add_child(dock)
+	dock.set_recent_count(5)
+	await _settle_twice()
+	dock.ingest_events([
+		_life_event(V.EVENT_DIED, 9201, "Una, who led the Reedwater tribe, has died of old age.",
+			"leader=41 name=Una cause=age post=tribe tribe=%d" % TRIBE_ID),
+		_life_event(V.EVENT_DIED, 9202, "Ness, chief of Ashfell, has died suddenly. Mara leads now.",
+			"leader=44 name=Ness cause=sudden post=band band=%d next=6 next_name=Mara" % ASHE),
+		_life_event(V.EVENT_DIED, 9203, "Fen, who had no post, has died suddenly.",
+			"leader=43 name=Fen cause=sudden post=pool"),
+		_life_event(V.EVENT_DIED, 9204, "Ilsa, who led 2nd Platoon, has died in battle",
+			"hex=11,7 leader=45 name=Ilsa unit=8 unit_name=2nd Platoon cause=battle"),
+	])
+	await _settle_twice()
+	var rungs := {}
+	for event in dock._events:
+		rungs[String(event["label"]).get_slice(",", 0)] = event["rung"]
+	h._assert_hud("dock: old age notable, sudden alert, sudden in the pool notable, battle alert (%s)" % str(rungs),
+		rungs == {"Una": HudEventVocab.RUNG_NOTABLE, "Ness": HudEventVocab.RUNG_ALERT,
+			"Fen": HudEventVocab.RUNG_NOTABLE, "Ilsa": HudEventVocab.RUNG_ALERT})
+	await h._save("leaders_death_rungs")
+	dock.queue_free()
+	await _settle_twice()
 
 ## A sheet open on a leader who dies when the turn ends.
 func _dying_sheets(leaders: Array, roster: Array) -> void:
@@ -493,20 +528,19 @@ func _dying_sheets(leaders: Array, roster: Array) -> void:
 		and not _texts(_sheet()).contains("Ivo"))
 	_sheet().close()
 
-func _age_unit() -> void:
+func _old_unit() -> void:
 	_panel.visible = false
 	h._hud.update_band_alerts(_army_bands())
 	var world := _guard_world()
 	for leader in world[1]:
-		leader["born_turn"] = AGE_TURN - OLD_AGE
-		leader["old"] = true
+		leader["stage"] = V.STAGE_OLD
 	await _publish_army(world[0], world[1])
 	_oob().open_view(Lead.ids_at(world[0], 0)[1])
 	await _settle_twice()
 	var warning := _find_named("LeaderOld") as Label
 	var door := _door(_oob().view_node().detail(), 1)
-	h._assert_hud("age: the unit page says very old", warning != null and warning.text == V.VERY_OLD
-		and door != null and door.tooltip_text.contains(V.VERY_OLD_TIP))
+	h._assert_hud("stage: the unit page says Old", warning != null and warning.text == V.STAGE_WORDS[V.STAGE_OLD]
+		and door != null and door.tooltip_text.contains(V.OLD_TIP))
 	await h._save("leaders_old_unit")
 	_oob().close()
 	h._hud.update_army([])
@@ -1093,7 +1127,7 @@ func _assign() -> void:
 	var sheet := _sheet()
 	var text := _texts(sheet)
 	h._assert_hud("Assign opens Where should Hale lead?", sheet.is_open() and text.contains("Where should Hale lead?")
-		and text.contains("Civic Leader · experience 44 ·  | age 45 |  · from Stillmere band"))
+		and text.contains("Civic Leader · experience 44 ·  | Middle Aged |  · from Stillmere band"))
 	h._assert_hud("...with what needs a leader and where they would help",
 		text.contains("NEEDS A LEADER") and text.contains("WHERE THEY WOULD HELP MOST") and text.contains("EVERYWHERE"))
 	var open_post := _by_meta(sheet, V.PLACE_ROW_META, LeaderRules.tribe_key(TRIBE_ID))
@@ -1316,7 +1350,7 @@ func _ultrawide() -> void:
 	for mode in ["pick", "assign"]:
 		var sheet := LeaderSheet.new()
 		viewport.add_child(sheet)
-		sheet.set_world(0, _controller().leaders(), _controller().places(), [], TURN)
+		sheet.set_world(0, _controller().leaders(), _controller().places())
 		if mode == "pick":
 			sheet.open_pick(LeaderRules.tribe_key(TRIBE_ID))
 		else:

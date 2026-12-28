@@ -1129,7 +1129,7 @@
           "min": 18,
           "max": 80,
           "step": 1,
-          "default": 35,
+          "default": 25,
           "hint": "The youngest a person appears as a leader, in turns of age."
         },
         {
@@ -1139,38 +1139,78 @@
           "min": 18,
           "max": 80,
           "step": 1,
-          "default": 55,
-          "hint": "The oldest a person appears as a leader. At least the youngest."
+          "default": 50,
+          "hint": "The oldest a person appears as a leader."
         },
         {
-          "pointer": "/leader_life_factor",
-          "label": "Leader lifespan",
-          "type": "float",
-          "min": 0.5,
-          "max": 3,
-          "step": 0.1,
-          "default": 1.5,
-          "hint": "How many times their people's normal life a leader lives."
+          "pointer": "/leader_middle_age",
+          "label": "Middle age begins",
+          "type": "int",
+          "min": 20,
+          "max": 100,
+          "step": 1,
+          "default": 40,
+          "hint": "The age middle age usually begins."
         },
         {
-          "pointer": "/leader_life_spread",
-          "label": "Lifespan spread",
+          "pointer": "/leader_old_age",
+          "label": "Old age begins",
+          "type": "int",
+          "min": 30,
+          "max": 150,
+          "step": 1,
+          "default": 60,
+          "hint": "The age old age usually begins."
+        },
+        {
+          "pointer": "/leader_stage_spread",
+          "label": "Life stage spread",
           "type": "float",
           "min": 0,
           "max": 0.5,
           "step": 0.01,
-          "default": 0.05,
-          "hint": "How far either way one leader's life can fall from that, as a share."
+          "default": 0.15,
+          "hint": "How far either way one leader's life stages can begin from the usual, as a share."
         },
         {
-          "pointer": "/leader_old_notice_turns",
-          "label": "Old age notice",
-          "type": "int",
+          "pointer": "/leader_death_young",
+          "label": "Young adult death chance",
+          "type": "float",
           "min": 0,
-          "max": 50,
-          "step": 1,
-          "default": 5,
-          "hint": "How many turns before a leader's death their old age is told. 0 tells nobody."
+          "max": 1,
+          "step": 0.001,
+          "default": 0.002,
+          "hint": "A young adult leader's chance of dying each turn."
+        },
+        {
+          "pointer": "/leader_death_middle",
+          "label": "Middle aged death chance",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.001,
+          "default": 0.007,
+          "hint": "A middle aged leader's chance of dying each turn."
+        },
+        {
+          "pointer": "/leader_death_old",
+          "label": "Old age death chance",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.005,
+          "default": 0.04,
+          "hint": "A leader's chance of dying each turn when old age begins."
+        },
+        {
+          "pointer": "/leader_death_old_rise",
+          "label": "Old age death rise",
+          "type": "float",
+          "min": 0,
+          "max": 0.05,
+          "step": 0.001,
+          "default": 0.002,
+          "hint": "What an old leader's chance of dying rises by each turn."
         }
       ]
     },

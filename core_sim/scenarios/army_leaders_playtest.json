@@ -1,7 +1,7 @@
 {
   "name": "army_leaders_playtest",
   "opening": false,
-  "note": "The army's leaders and headquarters with a battle coming. The file is war_city_playtest's city at war with three Military Leaders waiting in the pool: 26 experience (from Rushford), 14 (from Millstone) and 5 (from Foxhollow), and one Civic Leader (8, from Rushford) to take a ward. The City Guard is a Hundred of two units, 10 soldiers at Rushford and 6 at Millstone, and nobody leads it or them, so the turn orb asks for a leader on the first turn. Its headquarters stands at Rushford and takes 2 more people from the levy. Press B for the order of battle: choose leaders one by one or press Fill empty posts, look at the command range on the map, and move or station the headquarters. The rival marches on Millstone within the first ten turns: the unit there earns points toward its own leader, and its leader can die. Open it with scripts/run_stack.sh --scenario core_sim/scenarios/army_leaders_playtest.json. The most experienced waiting Military Leader (26, from Rushford) is very old: told of about turn 5 and dead about turn 10, so whatever unit holds them then is left without a leader.",
+  "note": "The army's leaders and headquarters with a battle coming. The file is war_city_playtest's city at war with three Military Leaders waiting in the pool: 26 experience (from Rushford), 14 (from Millstone) and 5 (from Foxhollow), and one Civic Leader (8, from Rushford) to take a ward. The City Guard is a Hundred of two units, 10 soldiers at Rushford and 6 at Millstone, and nobody leads it or them, so the turn orb asks for a leader on the first turn. Its headquarters stands at Rushford and takes 2 more people from the levy. Press B for the order of battle: choose leaders one by one or press Fill empty posts, look at the command range on the map, and move or station the headquarters. The rival marches on Millstone within the first ten turns: the unit there earns points toward its own leader, and its leader can die. Open it with scripts/run_stack.sh --scenario core_sim/scenarios/army_leaders_playtest.json. The most experienced waiting Military Leader (26, from Rushford) is already old and can die on any turn (about 1 in 8 at first), so whatever unit holds them then is left without a leader.",
   "world": {
     "preset": "earthlike",
     "width": 80,
@@ -1044,7 +1044,7 @@
       "pens": [],
       "bench": [],
       "leader_pool": [
-        { "home": "home", "experience": 26.0, "turns_left": 10, "kind": "military" },
+        { "home": "home", "experience": 26.0, "old_in": -40, "kind": "military" },
         { "home": "east", "experience": 14.0, "kind": "military" },
         { "home": "south", "experience": 5.0, "kind": "military" },
         { "home": "home", "experience": 8.0 }

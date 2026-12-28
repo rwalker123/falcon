@@ -225,7 +225,8 @@ pub const SAVE_MAGIC: [u8; 8] = *b"SHDWSAV\x01";
 /// | 129 | Religious, Engineer and Education leaders (#956): `BandLeadership` and `Tribe` gained `banks` (a `KindBank` per kind but Civic), replacing `military_practice` and `military_leaders_earned`; `unposted_experience` and `pending_tribe_practice` are kept per kind; `LeaderSpecialty` gained three kinds, appended; and for what a leader gives work, `BandLeadership::work_help`, `BandBench::leader_help`, `Tribe::civic_help` and `TileImprovement::keeper_help`. A version-128 blob lacks them |
 /// | 128 | A tribe's own name (#956): `SimState` gained `tribe_names` (`TribeNameAllocator`, the world's one tribe-and-city name counter and the names it may not hand out again). A version-127 blob does not decode |
 /// | 130 | Leaders age and die (#956): `Leader` gained `born_turn`, `dies_turn` and `notice_given`; `CommandEventKind` gained `LeaderOld`, appended. A version-129 blob lacks them |
-pub const SAVE_FORMAT_VERSION: u32 = 130;
+/// | 131 | Leaders have life stages (#956): `Leader` lost `born_turn`, `dies_turn` and `notice_given` and gained `stage`, `middle_turn` and `old_turn`. A version-130 blob has the old fields |
+pub const SAVE_FORMAT_VERSION: u32 = 131;
 
 /// gzip level for the payload document.
 ///

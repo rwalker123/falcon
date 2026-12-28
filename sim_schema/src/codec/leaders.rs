@@ -19,6 +19,7 @@ fn create_leaders<'a>(
             let specialty_word = builder.shared_string(&leader.specialty_word);
             let home_name = builder.shared_string(&leader.home_name);
             let post_name = builder.shared_string(&leader.post_name);
+            let stage = builder.shared_string(&leader.stage);
             let experience_rows: Vec<_> = leader
                 .experience_by_kind
                 .iter()
@@ -55,8 +56,7 @@ fn create_leaders<'a>(
                     postName: Some(post_name),
                     earnedTurn: leader.earned_turn,
                     sinceTurn: leader.since_turn,
-                    bornTurn: leader.born_turn,
-                    old: leader.old,
+                    stage: Some(stage),
                 },
             )
         })
@@ -93,8 +93,7 @@ fn decode_leader(row: fb::LeaderState<'_>) -> LeaderState {
         post_name: text(row.postName()),
         earned_turn: row.earnedTurn(),
         since_turn: row.sinceTurn(),
-        born_turn: row.bornTurn(),
-        old: row.old(),
+        stage: text(row.stage()),
     }
 }
 

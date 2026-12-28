@@ -486,7 +486,7 @@ pub use leader_names::{
 };
 pub use leaders::{
     check_agreement as check_leader_agreement, give_band_leader, Leader, LeaderHome, LeaderId,
-    LeaderPost, LeaderRegistry, LeaderSpecialty,
+    LeaderPost, LeaderRegistry, LeaderSpecialty, LeaderStage,
 };
 pub use leadership::{
     advance_leadership, judge_leader, leader_threshold, BandLeader, BandLeadership, LeaderKind,

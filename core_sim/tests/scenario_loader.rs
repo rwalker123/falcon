@@ -2327,8 +2327,8 @@ fn unlead(band: &mut Value) {
     for key in [
         "leader",
         "leader_experience",
-        "leader_age",
-        "leader_turns_left",
+        "leader_middle_in",
+        "leader_old_in",
     ] {
         band.remove(key);
     }
@@ -2510,35 +2510,38 @@ fn a_leaders_kind_and_other_experience_need_a_leader_and_name_other_kinds() {
 }
 
 #[test]
-fn a_leaders_life_keys_need_a_leader_and_a_turn_to_live() {
+fn a_leaders_stage_keys_need_a_leader_and_an_order() {
     let band = "factions[0].bands[1]";
     let mut file = leaders_file();
     unlead(&mut file["factions"][0]["bands"][1]);
     let entry = file["factions"][0]["bands"][1]
         .as_object_mut()
         .expect("a band");
-    entry.insert("leader_age".into(), json!(40));
-    entry.insert("leader_turns_left".into(), json!(5));
+    entry.insert("leader_middle_in".into(), json!(-4));
+    entry.insert("leader_old_in".into(), json!(5));
     assert_eq!(
         refused_paths(&file),
         vec![
-            format!("{band}.leader_age"),
-            format!("{band}.leader_turns_left"),
+            format!("{band}.leader_middle_in"),
+            format!("{band}.leader_old_in"),
         ]
     );
     let mut file = leaders_file();
-    file["factions"][0]["bands"][1]["leader_turns_left"] = json!(0);
-    file["factions"][0]["leader_pool"][0]["turns_left"] = json!(0);
+    for entry in ["leader_middle_in", "leader_old_in"] {
+        file["factions"][0]["bands"][1][entry] = json!(5);
+    }
+    file["factions"][0]["leader_pool"][0]["middle_in"] = json!(9);
+    file["factions"][0]["leader_pool"][0]["old_in"] = json!(-9);
     assert_eq!(
         refused_paths(&file),
         vec![
-            format!("{band}.leader_turns_left"),
-            "factions[0].leader_pool[0].turns_left".to_string(),
+            format!("{band}.leader_middle_in"),
+            "factions[0].leader_pool[0].middle_in".to_string(),
         ]
     );
-    for (key, value) in [("leader_age", json!(-1)), ("leader_turns_left", json!(2.5))] {
+    for key in ["leader_middle_in", "leader_old_in"] {
         let mut file = leaders_file();
-        file["factions"][0]["bands"][1][key] = value;
+        file["factions"][0]["bands"][1][key] = json!(2.5);
         assert!(
             pass_one(&file.to_string()).is_err(),
             "{key}: a whole number"

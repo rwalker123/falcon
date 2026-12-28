@@ -1,6 +1,6 @@
 {
   "name": "leaders_playtest",
-  "note": "The leader screens with something on them from turn 1. The file is city_forming_playtest's economy (every hand at work, every job kitted, food income over need) with its people already led: every band has a chief with experience (Rushford 31, Foxhollow 22, Millstone 18, Brookfell 12, Duskmere 9) and five more leaders wait in the pool (44 from Millstone, 27 from Brookfell, 12 from Rushford, 6 from Foxhollow, 3 from Duskmere). The tribe opens with an acting leader, so the turn orb asks for a choice at once: pick one, or wait 5 turns and watch the acting leader take the post and their band's place be filled from the pool. Brookfell's next leader is already paid for and rises on turn 1; Millstone is 3 practice short of its next, so the next farm, pen, store or monument it finishes raises one. Open a band, the tribe and, once the city forms, the city to see who leads each. The pool also holds one Military Leader, one Religious Leader, one Engineer and one Education Leader, and banks stand close to the other kinds: Rushford keeps a monument on its own tile and raises a Religious Leader in about 5 turns, Foxhollow's bench raises an Engineer in about 5 turns. Once the city forms (about turn 19), put a ward on Learning and release its wood and stone orders, then take the workers off those rows: its spare hands teach woodcraft and the tribe raises an Education Leader within a few turns. The Engineer waiting in the pool (60 experience) makes a band's bench about 30% quicker: give that leader Foxhollow's post and its bench orders take fewer turns. Leaders age: Duskmere's waiting leader (3 experience) is very old at load and dies in about 4 turns; Foxhollow's chief is told of as very old about turn 3 and dies about turn 8, when a waiting leader or a new one takes the band; the most experienced waiting Civic leader (44, from Millstone), the best choice for the tribe, dies about turn 14. Everyone else the file names lives past turn 60.",
+  "note": "The leader screens with something on them from turn 1. The file is city_forming_playtest's economy (every hand at work, every job kitted, food income over need) with its people already led: every band has a chief with experience (Rushford 31, Foxhollow 22, Millstone 18, Brookfell 12, Duskmere 9) and five more leaders wait in the pool (44 from Millstone, 27 from Brookfell, 12 from Rushford, 6 from Foxhollow, 3 from Duskmere). The tribe opens with an acting leader, so the turn orb asks for a choice at once: pick one, or wait 5 turns and watch the acting leader take the post and their band's place be filled from the pool. Brookfell's next leader is already paid for and rises on turn 1; Millstone is 3 practice short of its next, so the next farm, pen, store or monument it finishes raises one. Open a band, the tribe and, once the city forms, the city to see who leads each. The pool also holds one Military Leader, one Religious Leader, one Engineer and one Education Leader, and banks stand close to the other kinds: Rushford keeps a monument on its own tile and raises a Religious Leader in about 5 turns, Foxhollow's bench raises an Engineer in about 5 turns. Once the city forms (about turn 19), put a ward on Learning and release its wood and stone orders, then take the workers off those rows: its spare hands teach woodcraft and the tribe raises an Education Leader within a few turns. The Engineer waiting in the pool (60 experience) makes a band's bench about 30% quicker: give that leader Foxhollow's post and its bench orders take fewer turns. Leaders pass through life stages and any of them can die on any turn: the ordinary chiefs and waiting leaders are young adults or middle aged; Foxhollow's chief grows old about the 3rd turn; Brookfell's chief, the most experienced waiting Civic leader (44, from Millstone), the best choice for the tribe, and Duskmere's waiting leader (3 experience) are already old, so successions show within a few turns.",
   "opening": false,
   "world": {
     "preset": "earthlike",
@@ -391,8 +391,8 @@
           ],
           "leader": true,
           "leader_experience": 31,
-          "leader_age": 35,
-          "leader_turns_left": 62,
+          "leader_middle_in": -10,
+          "leader_old_in": 80,
           "auto_craft": true,
           "stock": {
             "kits": {
@@ -447,8 +447,8 @@
           ],
           "leader": true,
           "leader_experience": 18,
-          "leader_age": 35,
-          "leader_turns_left": 62,
+          "leader_middle_in": 25,
+          "leader_old_in": 90,
           "leadership_practice": 27,
           "auto_craft": true,
           "stock": {
@@ -504,8 +504,8 @@
           ],
           "leader": true,
           "leader_experience": 9,
-          "leader_age": 35,
-          "leader_turns_left": 62,
+          "leader_middle_in": 40,
+          "leader_old_in": 100,
           "auto_craft": true,
           "stock": {
             "kits": {
@@ -557,7 +557,8 @@
           ],
           "leader": true,
           "leader_experience": 22,
-          "leader_turns_left": 8,
+          "leader_middle_in": -20,
+          "leader_old_in": 2,
           "auto_craft": true,
           "stock": {
             "kits": {
@@ -609,6 +610,7 @@
           ],
           "leader": true,
           "leader_experience": 12,
+          "leader_old_in": -40,
           "leadership_practice": 30,
           "auto_craft": true,
           "stock": {
@@ -1447,57 +1449,57 @@
         {
           "home": "east",
           "experience": 44,
-          "turns_left": 14
+          "old_in": -60
         },
         {
           "home": "outlier",
           "experience": 27,
-          "age": 35,
-          "turns_left": 62
+          "middle_in": -15,
+          "old_in": 70
         },
         {
           "home": "home",
           "experience": 12,
-          "age": 35,
-          "turns_left": 62
+          "middle_in": 30,
+          "old_in": 90
         },
         {
           "home": "south",
           "experience": 6,
-          "age": 35,
-          "turns_left": 62
+          "middle_in": 45,
+          "old_in": 100
         },
         {
           "home": "west",
           "experience": 3,
-          "turns_left": 4
+          "old_in": -150
         },
         {
           "home": "home",
           "experience": 16,
-          "age": 35,
-          "turns_left": 62,
+          "middle_in": -10,
+          "old_in": 75,
           "kind": "military"
         },
         {
           "home": "west",
           "experience": 14,
-          "age": 35,
-          "turns_left": 62,
+          "middle_in": 20,
+          "old_in": 85,
           "kind": "religious"
         },
         {
           "home": "south",
           "experience": 60,
-          "age": 35,
-          "turns_left": 62,
+          "middle_in": -25,
+          "old_in": 65,
           "kind": "engineer"
         },
         {
           "home": "outlier",
           "experience": 11,
-          "age": 35,
-          "turns_left": 62,
+          "middle_in": 35,
+          "old_in": 95,
           "kind": "education"
         }
       ]

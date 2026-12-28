@@ -11,7 +11,9 @@ mod common;
 use common::war_playtest::{economy_faults, load_world, published};
 use core_sim::army::UnitId;
 use core_sim::leaders::{assign_leader, LeaderPost};
-use core_sim::{run_turn, FactionId, LeaderId, LeaderRegistry, LeaderSpecialty, SimulationTick};
+use core_sim::{
+    run_turn, FactionId, LeaderId, LeaderRegistry, LeaderSpecialty, LeaderStage, SimulationTick,
+};
 use sim_schema::WorldSnapshot;
 
 const FILE: &str = include_str!("../scenarios/army_leaders_playtest.json");
@@ -80,27 +82,26 @@ fn the_army_leaders_playtest_opens_with_posts_to_fill_and_keeps_its_economy() {
     }
 }
 
-/// The turns the file leaves its most experienced Military Leader.
-const OLD_SOLDIER_TURNS: u32 = 10;
+/// The turns the file says its most experienced Military Leader has been old.
+const OLD_SOLDIER_HAS_BEEN_OLD: i64 = 40;
 
 #[test]
-fn the_most_experienced_military_leader_is_very_old_and_dies_on_the_files_turn() {
-    let mut app = load_world(FILE);
-    let start = app.world.resource::<SimulationTick>().0;
-    let old: Vec<_> = app
-        .world
-        .resource::<LeaderRegistry>()
+fn the_most_experienced_military_leader_opens_old() {
+    let app = load_world(FILE);
+    let start = i64::try_from(app.world.resource::<SimulationTick>().0).unwrap();
+    let registry = app.world.resource::<LeaderRegistry>();
+    let best = registry
         .iter()
-        .filter(|person| person.turns_left(start) == OLD_SOLDIER_TURNS)
-        .map(|person| (person.id, person.specialty))
-        .collect();
-    assert_eq!(old.len(), 1);
-    let (id, specialty) = old[0];
-    assert_eq!(specialty, LeaderSpecialty::Military);
-    for _ in 0..OLD_SOLDIER_TURNS {
-        run_turn(&mut app);
-        assert!(app.world.resource::<LeaderRegistry>().get(id).is_some());
-    }
-    run_turn(&mut app);
-    assert!(app.world.resource::<LeaderRegistry>().get(id).is_none());
+        .filter(|person| person.specialty == LeaderSpecialty::Military)
+        .max_by(|a, b| a.total_experience().total_cmp(&b.total_experience()))
+        .expect("a military leader");
+    assert_eq!(best.stage, LeaderStage::Old);
+    assert_eq!(start - best.old_turn, OLD_SOLDIER_HAS_BEEN_OLD);
+    assert_eq!(
+        registry
+            .iter()
+            .filter(|person| person.stage == LeaderStage::Old)
+            .count(),
+        1
+    );
 }

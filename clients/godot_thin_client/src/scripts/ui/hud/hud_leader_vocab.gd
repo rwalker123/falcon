@@ -15,9 +15,8 @@ const KEY_EXPERIENCE := "experience"
 ## `help_at_home` are shares (0.31 = 31%).
 const KEY_EXPERIENCE_BY_KIND := "experience_by_kind"
 const KEY_POINTS := "points"
-## The turn the leader was born, negative for people grown before turn 0, and whether their old age has been told.
-const KEY_BORN_TURN := "born_turn"
-const KEY_OLD := "old"
+## The stage of life the leader is in, one of `STAGE_WORDS`' keys.
+const KEY_STAGE := "stage"
 const KEY_HELP := "help"
 const KEY_HELP_AT_HOME := "help_at_home"
 const KEY_HOME_KIND := "home_kind"
@@ -86,11 +85,11 @@ const TITLE_CITY_ASSEMBLY := "city assembly speaker"
 const SPECIALTY_CHIPS := {SPECIALTY_CIVIC: "Civic", SPECIALTY_MILITARY: "Military",
 	SPECIALTY_RELIGIOUS: "Religious", SPECIALTY_ENGINEER: "Engineer", SPECIALTY_EDUCATION: "Education"}
 
-# ---- age ------------------------------------------------------------------------------------------------------
-const AGE_FORMAT := "age %d"
-const VERY_OLD := "very old"
-const VERY_OLD_TIP := "Has not long to live.\nChoose who follows them."
-const AGE_META := "leader_age"
+# ---- life stage -----------------------------------------------------------------------------------------------
+const STAGE_OLD := "old"
+const STAGE_WORDS := {"young_adult": "Young Adult", "middle_aged": "Middle Aged", STAGE_OLD: "Old"}
+const OLD_TIP := "Old, and could die any turn.\nChoose who follows them."
+const STAGE_META := "leader_stage"
 
 # ---- what a leader gives --------------------------------------------------------------------------------------
 ## What each kind helps, as the screens name it. Military help is the army's own figure.
@@ -216,9 +215,9 @@ const MOVE_BUTTON := "Move"
 # ---- the turn orb and the event dock ----------------------------------------------------------------------------
 const ORB_NEEDED_KIND := "leader_needed"
 const ORB_RISEN_KIND := "leader_risen"
-const ORB_OLD_KIND := "leader_very_old"
+const ORB_OLD_KIND := "leader_grown_old"
 const ORB_DIED_KIND := "leader_died_of_age"
-const ORB_OLD_FORMAT := "%s is very old"
+const ORB_OLD_FORMAT := "%s has grown old"
 const ORB_DIED_FORMAT := "%s has died"
 const ORB_SUCCESSOR_FORMAT := "%s leads %s now"
 const ORB_NEEDED_FORMAT := "%s needs a leader"
@@ -229,14 +228,16 @@ const EVENT_ROSE := "leader_rose"
 const EVENT_POSTED := "leader_posted"
 const EVENT_LEADER_TOKEN := "leader="
 const EVENT_OLD := "leader_old"
-## Detail tokens of the old-age lines. A name may hold spaces, so it runs to the token after it (`next_name` to
-## the end).
+## Detail tokens of the old-age and death lines. A name may hold spaces, so it runs to the token after it
+## (`next_name` to the end).
 const EVENT_NAME_TOKEN := "name="
-const EVENT_AGE_TOKEN := " age="
+## Whichever of these comes first after `name=` ends it.
+const EVENT_NAME_ENDS: Array[String] = [" cause=", " post="]
 const EVENT_NEXT_NAME_TOKEN := "next_name="
 const EVENT_BAND_TOKEN := "band="
 const EVENT_CAUSE_KEY := "cause"
 const EVENT_CAUSE_AGE := "age"
+const EVENT_CAUSE_SUDDEN := "sudden"
 const EVENT_POST_KEY := "post"
 const EVENT_POST_BAND := "band"
 const EVENT_POST_TRIBE := "tribe"

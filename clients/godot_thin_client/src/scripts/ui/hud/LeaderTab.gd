@@ -7,7 +7,7 @@ extends RefCounted
 
 const V := preload("res://src/scripts/ui/hud/hud_leader_vocab.gd")
 
-## `view`: `{faction, leaders, places, turn, filter, query, highlight}`. `on_filter(kind)`, `on_query(text)`,
+## `view`: `{faction, leaders, places, filter, query, highlight}`. `on_filter(kind)`, `on_query(text)`,
 ## `on_assign(leader_id)`, `on_open(leader_id)` (the row's portrait and name). Returns `{column, field, highlighted}`.
 static func build(view: Dictionary, on_filter: Callable, on_query: Callable, on_assign: Callable,
 		on_open: Callable) -> Dictionary:
@@ -43,14 +43,14 @@ static func build(view: Dictionary, on_filter: Callable, on_query: Callable, on_
 		column.add_child(cap)
 		for leader in group["rows"]:
 			var row := _row(int(view["faction"]), leader, view["places"], by_key, int(view["highlight"]), on_assign,
-				on_open, int(view["turn"]))
+				on_open)
 			if int(leader[V.KEY_ID]) == int(view["highlight"]):
 				highlighted = row
 			column.add_child(row)
 	return {"column": column, "field": field, "highlighted": highlighted}
 
 static func _row(faction: int, leader: Dictionary, places: Array, by_key: Dictionary, highlight: int,
-		on_assign: Callable, on_open: Callable, turn: int) -> Control:
+		on_assign: Callable, on_open: Callable) -> Control:
 	var id := int(leader[V.KEY_ID])
 	var panel := PanelContainer.new()
 	panel.set_meta(V.TAB_ROW_META, id)
@@ -67,11 +67,11 @@ static func _row(faction: int, leader: Dictionary, places: Array, by_key: Dictio
 	face.add_child(LeaderSheet._boxed(portrait, V.TAB_PORTRAIT))
 	var words := LeaderSheet._stack(0.0)
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	# The age sits beside the name, which is never cut for it: the line under it already runs out of room.
+	# The life stage sits beside the name, which is never cut for it: the line under it already runs out of room.
 	var named := HBoxContainer.new()
 	named.add_theme_constant_override("separation", V.ROW_GAP)
 	named.add_child(LeaderSheet._label(String(leader[V.KEY_NAME]), V.BODY_FONT_SIZE, HudStyle.INK))
-	named.add_child(LeaderSheet.age_line("", leader, turn, V.SMALL_FONT_SIZE, HudStyle.INK_DIM))
+	named.add_child(LeaderSheet.stage_line("", leader, V.SMALL_FONT_SIZE, HudStyle.INK_DIM))
 	words.add_child(named)
 	var held := LeaderRules.held_key(leader)
 	var where := LeaderRules.where(leader, by_key) if by_key.has(held) \

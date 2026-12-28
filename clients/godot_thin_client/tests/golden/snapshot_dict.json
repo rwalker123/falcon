@@ -20745,7 +20745,6 @@
   ],
   "leaders": [
     {
-      "born_turn": 193,
       "earned_turn": 169,
       "experience": 83.68,
       "experience_by_kind": [
@@ -20790,16 +20789,15 @@
       "home_name": "leaders[0].home_name",
       "id": 1,
       "name": "leaders[0].name",
-      "old": true,
       "post_id": 190,
       "post_kind": 99,
       "post_name": "leaders[0].post_name",
       "since_turn": 198,
       "specialty": "leaders[0].specialty",
-      "specialty_word": "leaders[0].specialty_word"
+      "specialty_word": "leaders[0].specialty_word",
+      "stage": "leaders[0].stage"
     },
     {
-      "born_turn": 102,
       "earned_turn": 114,
       "experience": 51.400002,
       "experience_by_kind": [
@@ -20844,16 +20842,15 @@
       "home_name": "leaders[1].home_name",
       "id": 108,
       "name": "leaders[1].name",
-      "old": false,
       "post_id": 185,
       "post_kind": 188,
       "post_name": "leaders[1].post_name",
       "since_turn": 155,
       "specialty": "leaders[1].specialty",
-      "specialty_word": "leaders[1].specialty_word"
+      "specialty_word": "leaders[1].specialty_word",
+      "stage": "leaders[1].stage"
     },
     {
-      "born_turn": 183,
       "earned_turn": 199,
       "experience": 58.889999,
       "experience_by_kind": [
@@ -20898,16 +20895,15 @@
       "home_name": "leaders[2].home_name",
       "id": 135,
       "name": "leaders[2].name",
-      "old": false,
       "post_id": 124,
       "post_kind": 49,
       "post_name": "leaders[2].post_name",
       "since_turn": 12,
       "specialty": "leaders[2].specialty",
-      "specialty_word": "leaders[2].specialty_word"
+      "specialty_word": "leaders[2].specialty_word",
+      "stage": "leaders[2].stage"
     },
     {
-      "born_turn": 12,
       "earned_turn": 16,
       "experience": 80.980003,
       "experience_by_kind": [
@@ -20952,16 +20948,15 @@
       "home_name": "leaders[3].home_name",
       "id": 42,
       "name": "leaders[3].name",
-      "old": false,
       "post_id": 87,
       "post_kind": 138,
       "post_name": "leaders[3].post_name",
       "since_turn": 65,
       "specialty": "leaders[3].specialty",
-      "specialty_word": "leaders[3].specialty_word"
+      "specialty_word": "leaders[3].specialty_word",
+      "stage": "leaders[3].stage"
     },
     {
-      "born_turn": 5,
       "earned_turn": 45,
       "experience": 50.790001,
       "experience_by_kind": [
@@ -21006,13 +21001,13 @@
       "home_name": "leaders[4].home_name",
       "id": 125,
       "name": "leaders[4].name",
-      "old": false,
       "post_id": 154,
       "post_kind": 63,
       "post_name": "leaders[4].post_name",
       "since_turn": 154,
       "specialty": "leaders[4].specialty",
-      "specialty_word": "leaders[4].specialty_word"
+      "specialty_word": "leaders[4].specialty_word",
+      "stage": "leaders[4].stage"
     }
   ],
   "lineage_free_breeding_at": 90,

@@ -1990,11 +1990,8 @@ table LeaderState {
   sinceTurn:ulong = 0;
   // The experience by kind, in kind order.
   experienceByKind:[LeaderExperienceState];
-  // The turn the person was born (before turn 0 for somebody grown when the world began): their age
-  // is the turn less this.
-  bornTurn:long = 0;
-  // Very old: inside the notice window before their death, and told of once.
-  old:bool = false;
+  // The stage of life they are in: "young_adult", "middle_aged" or "old".
+  stage:string;
 }
 
 // Viewer-scoped: every leader of the viewer's people, in id order. The whole list.

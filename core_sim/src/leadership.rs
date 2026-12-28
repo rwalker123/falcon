@@ -747,10 +747,10 @@ pub fn advance_leadership(
     leaders::reconcile(registry, &peoples);
     let mut ordered: Vec<_> = bands.iter_mut().collect();
     ordered.sort_by_key(|(band, _, _, _, _)| **band);
-    // Old age before this turn's points are handed out, so a successor is the one who gets them.
+    // Deaths before this turn's points are handed out, so a successor is the one who gets them.
     pass_of_years(
         tick.0,
-        config.leader_old_notice_turns,
+        &config,
         registry,
         making,
         &mut ordered,
@@ -807,7 +807,7 @@ pub fn advance_leadership(
     announce_chief_takeover(tick.0, &mut event_log, &mut bands);
 }
 
-/// The posts outside the bands that old age reaches: what names a tribe's and a unit's.
+/// The posts outside the bands that a death reaches: what names a tribe's and a unit's.
 #[derive(SystemParam)]
 pub struct SuccessionPosts<'w> {
     tribes: Option<Res<'w, TribeRegistry>>,
@@ -825,7 +825,7 @@ type OrderedBand<'a> = (
     Option<Mut<'a, LaborAllocation>>,
 );
 
-/// **WHERE `leader` STANDS**, as the lines about their age name it.
+/// **WHERE `leader` STANDS**, as the lines about their life name it.
 fn station_of(
     leader: &Leader,
     bands: &[OrderedBand],
@@ -895,8 +895,8 @@ fn station_of(
     }
 }
 
-/// **OLD AGE** (`leaders.rs`): every leader whose turn has come dies, whatever post they hold, and
-/// then everyone newly inside the notice window is told of once.
+/// **LIFE AND DEATH** (`leaders.rs`): every leader, whatever post they hold, dies on the turn by the
+/// chance of the stage they are in; then stages move on, and everyone who became old is told of once.
 ///
 /// All of the turn's dead leave the registry before any post is filled, so nobody is seated on the
 /// turn they die. A band's post is filled at once ([`leaders::fill_band_post`]), a unit's stays empty
@@ -904,7 +904,7 @@ fn station_of(
 #[allow(clippy::too_many_arguments)] // the registry, the bands and what names the other posts
 fn pass_of_years(
     tick: u64,
-    notice_turns: u32,
+    config: &LeadershipConfig,
     registry: &mut LeaderRegistry,
     making: LeaderMaking<'_>,
     bands: &mut [OrderedBand],
@@ -912,8 +912,11 @@ fn pass_of_years(
     cities: &CityRegistry,
     event_log: &mut CommandEventLog,
 ) {
-    let due = registry.due(tick);
-    let dead: Vec<Leader> = due.into_iter().filter_map(|id| registry.die(id)).collect();
+    let dying = registry.dying(making.map_seed, tick, config);
+    let dead: Vec<Leader> = dying
+        .into_iter()
+        .filter_map(|id| registry.die(id))
+        .collect();
     for person in dead {
         let station = station_of(&person, bands, posts, cities);
         let next = match person.post {
@@ -938,14 +941,10 @@ fn pass_of_years(
             }
             _ => None,
         };
-        event_log.push(leaders::died_of_age_entry(
-            tick,
-            &person,
-            &station,
-            next.as_ref(),
-        ));
+        event_log.push(leaders::died_entry(tick, &person, &station, next.as_ref()));
     }
-    for person in registry.take_notices(tick, notice_turns) {
+    // Stages move after the dying, so nobody dies old before their old age has been told.
+    for person in registry.advance_stages(tick) {
         let station = station_of(&person, bands, posts, cities);
         event_log.push(leaders::old_entry(tick, &person, &station));
     }

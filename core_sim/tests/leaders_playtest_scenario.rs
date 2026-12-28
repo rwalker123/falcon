@@ -16,8 +16,8 @@ use bevy::prelude::*;
 use common::war_playtest::{economy_faults, load_world, pen_faults, published};
 use core_sim::{
     run_turn, BandId, CityRegistry, CommandEventKind, CommandEventLog, LaborAllocation,
-    LaborTarget, LeaderId, LeaderPost, LeaderRegistry, LeaderSpecialty, LeadershipConfigHandle,
-    SimulationTick, TribeRegistry,
+    LaborTarget, LeaderId, LeaderPost, LeaderRegistry, LeaderSpecialty, LeaderStage,
+    LeadershipConfigHandle, SimulationTick, TribeRegistry,
 };
 use serde_json::Value;
 use sim_runtime::BandOrderAction;
@@ -82,9 +82,25 @@ fn check_economy(app: &mut App, turn: u32) {
     );
 }
 
+/// Set every chance of dying to 0, for a test about something else: the file opens with old leaders.
+fn nobody_dies(app: &mut App) {
+    let handle = app.world.resource::<LeadershipConfigHandle>().get();
+    app.world
+        .insert_resource(LeadershipConfigHandle::new(std::sync::Arc::new(
+            core_sim::LeadershipConfig {
+                leader_death_young: 0.0,
+                leader_death_middle: 0.0,
+                leader_death_old: 0.0,
+                leader_death_old_rise: 0.0,
+                ..(*handle).clone()
+            },
+        )));
+}
+
 #[test]
 fn the_leaders_playtest_opens_with_leaders_to_look_at_and_keeps_its_economy() {
     let mut app = load_world(FILE);
+    nobody_dies(&mut app);
     check_economy(&mut app, 0);
 
     let frame = published(&mut app);
@@ -175,6 +191,7 @@ fn of_kind(app: &App, specialty: LeaderSpecialty) -> usize {
 #[test]
 fn the_leaders_playtest_raises_each_new_kind_within_a_few_turns() {
     let mut app = load_world(FILE);
+    nobody_dies(&mut app);
     let religious = of_kind(&app, LeaderSpecialty::Religious);
     let engineers = of_kind(&app, LeaderSpecialty::Engineer);
     let educators = of_kind(&app, LeaderSpecialty::Education);
@@ -224,67 +241,69 @@ fn the_leaders_playtest_raises_each_new_kind_within_a_few_turns() {
     assert!(of_kind(&app, LeaderSpecialty::Education) > educators);
 }
 
-/// The leaders the file means to lose early, by the turns it gives them.
-const VERY_OLD_SOON: [u32; 3] = [4, 8, 14];
-/// Everyone else the file names lives past this turn.
-const OTHERS_LIVE_PAST: u64 = 60;
+/// The file's loads already old, by the turns they have been: the most experienced waiting Civic
+/// leader, the least, and the chief of a band that is not the tribe leader's.
+const ALREADY_OLD: [u64; 3] = [40, 60, 150];
+/// The turns until Foxhollow's chief grows old.
+const GROWS_OLD_IN: u64 = 2;
+/// Everyone else the file names is this far from old age, or further.
+const OTHERS_OLD_PAST: u64 = 60;
 
 #[test]
-fn the_old_leaders_are_told_of_and_die_on_the_files_turns() {
+fn the_leaders_open_at_the_files_stages() {
     let mut app = load_world(FILE);
     let start = app.world.resource::<SimulationTick>().0;
     let registry = app.world.resource::<LeaderRegistry>();
+    let mut old = Vec::new();
     let mut soon = Vec::new();
+    let mut others = std::collections::BTreeSet::new();
     for person in registry.iter() {
-        let left = person.turns_left(start);
-        if VERY_OLD_SOON.contains(&left) {
-            soon.push((left, person.id));
+        let until = person.old_turn - i64::try_from(start).unwrap();
+        if person.stage == LeaderStage::Old {
+            old.push(until.unsigned_abs());
+        } else if until == i64::try_from(GROWS_OLD_IN).unwrap() {
+            soon.push(person.id);
         } else {
             assert!(
-                person.dies_turn > OTHERS_LIVE_PAST,
-                "{} has {left} turns left",
+                until > i64::try_from(OTHERS_OLD_PAST).unwrap(),
+                "{} grows old in {until}",
                 person.name
             );
+            others.insert(person.stage);
         }
     }
-    soon.sort();
+    old.sort_unstable();
+    assert_eq!(old, ALREADY_OLD);
+    assert_eq!(soon.len(), 1);
     assert_eq!(
-        soon.iter().map(|(left, _)| *left).collect::<Vec<_>>(),
-        VERY_OLD_SOON
+        others.into_iter().collect::<Vec<_>>(),
+        vec![LeaderStage::YoungAdult, LeaderStage::MiddleAged]
     );
-    let notice = app
-        .world
-        .resource::<LeadershipConfigHandle>()
-        .get()
-        .leader_old_notice_turns;
-    let last = *VERY_OLD_SOON.last().unwrap();
-    let mut told = Vec::new();
-    let mut died = Vec::new();
-    for _ in 0..=last {
-        let tick = app.world.resource::<SimulationTick>().0;
+    // Told of on the turn they grow old, and alive through it.
+    let about = format!("leader={} ", soon[0].0);
+    let told = |app: &bevy::app::App| {
+        app.world
+            .resource::<CommandEventLog>()
+            .iter()
+            .filter(|entry| entry.kind == CommandEventKind::LeaderOld)
+            .filter(|entry| {
+                entry
+                    .detail
+                    .as_deref()
+                    .is_some_and(|detail| detail.starts_with(&about))
+            })
+            .count()
+    };
+    for _ in 0..GROWS_OLD_IN {
         run_turn(&mut app);
-        for (left, id) in &soon {
-            let about = format!("leader={} ", id.0);
-            for entry in app.world.resource::<CommandEventLog>().iter() {
-                let seen = match entry.kind {
-                    CommandEventKind::LeaderOld => &mut told,
-                    CommandEventKind::LeaderDied => &mut died,
-                    _ => continue,
-                };
-                let ours = entry.tick == tick
-                    && entry
-                        .detail
-                        .as_deref()
-                        .is_some_and(|d| d.starts_with(&about));
-                if ours {
-                    seen.push((*left, tick - start));
-                }
-            }
-        }
+        assert_eq!(told(&app), 0);
     }
-    let notice = u64::from(notice);
-    // The one with fewer turns than the notice is told of at once.
-    assert_eq!(told, vec![(4, 0), (8, 8 - notice), (14, 14 - notice)]);
-    assert_eq!(died, vec![(4, 4), (8, 8), (14, 14)]);
+    run_turn(&mut app);
+    assert_eq!(told(&app), 1);
+    assert!(app
+        .world
+        .resource::<LeaderRegistry>()
+        .get(soon[0])
+        .is_some());
     core_sim::check_leader_agreement(&mut app.world).expect("the posts agree");
 }

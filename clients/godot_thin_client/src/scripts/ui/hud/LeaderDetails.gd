@@ -3,7 +3,7 @@ extends RefCounted
 
 ## **THE LEADER DETAILS BODY** (#956, `.claude/rules/client/leaders.md`): what `LeaderSheet` shows about one
 ## leader - the portrait and experience, what they lead and where they were earned, a unit leader's own figure, and
-## the buttons their post allows. All-`static`; `world` is `{faction, places, by_key, units, turn}`. Every figure drawn is
+## the buttons their post allows. All-`static`; `world` is `{faction, places, by_key, units}`. Every figure drawn is
 ## a wire field.
 
 const V := preload("res://src/scripts/ui/hud/hud_leader_vocab.gd")
@@ -22,7 +22,7 @@ static func head(leader: Dictionary, world: Dictionary) -> Control:
 	var words := LeaderSheet._stack(0.0)
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.add_child(LeaderSheet._clipped(String(leader[V.KEY_NAME]), V.TITLE_FONT_SIZE, HudStyle.INK))
-	words.add_child(LeaderSheet.age_line(String(leader[V.KEY_SPECIALTY_WORD]), leader, int(world["turn"]),
+	words.add_child(LeaderSheet.stage_line(String(leader[V.KEY_SPECIALTY_WORD]), leader,
 		V.BODY_FONT_SIZE, HudStyle.INK_DIM))
 	var grid := GridContainer.new()
 	grid.name = V.DETAILS_KINDS_NAME

@@ -1545,9 +1545,23 @@ fn the_mayor_follows_a_tribe_leader_who_dies_of_old_age() {
     let (old, old_name) = tribe_leader(&app);
     assert_eq!(mayor(&app), old_name);
     let now = app.world.resource::<core_sim::SimulationTick>().0;
+    // Only the old die, so it is the tribe's leader who does.
+    let handle = app
+        .world
+        .resource::<core_sim::LeadershipConfigHandle>()
+        .get();
+    app.world
+        .insert_resource(core_sim::LeadershipConfigHandle::new(std::sync::Arc::new(
+            core_sim::LeadershipConfig {
+                leader_death_young: 0.0,
+                leader_death_middle: 0.0,
+                leader_death_old: 1.0,
+                ..(*handle).clone()
+            },
+        )));
     app.world
         .resource_mut::<core_sim::LeaderRegistry>()
-        .set_life(old, now, None, Some(1));
+        .set_stages(old, now, None, Some(-1));
     run_turn(&mut app);
     run_turn(&mut app);
     let (next, next_name) = tribe_leader(&app);

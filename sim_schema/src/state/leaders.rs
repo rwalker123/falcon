@@ -50,8 +50,6 @@ pub struct LeaderState {
     pub earned_turn: u64,
     /// The turn the post was taken; `0` in the pool.
     pub since_turn: u64,
-    /// The turn the person was born, negative for somebody grown when the world began.
-    pub born_turn: i64,
-    /// Very old: inside the notice window before their death.
-    pub old: bool,
+    /// The stage of life: `young_adult`, `middle_aged` or `old`.
+    pub stage: String,
 }

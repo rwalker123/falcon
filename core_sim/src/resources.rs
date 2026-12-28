@@ -1912,7 +1912,7 @@ pub enum CommandEventKind {
     LeaderDied,
     /// A headquarters was overrun; both peoples get one (#956).
     HeadquartersOverrun,
-    /// A leader has grown very old (`crate::leaders::old_entry`), told once.
+    /// A leader has grown old (`crate::leaders::old_entry`), told once.
     LeaderOld,
 }
 

@@ -58,9 +58,10 @@ Any leader can take any post. The more experience they have in a kind of work, t
 
 ## Growing old
 
-Leaders age about a year a turn. They live longer than most, often into their nineties, so expect about 40 to 60 turns from each. Their age is shown wherever you choose a leader.
+A leader is **Young Adult**, **Middle Aged** or **Old**, and you see which wherever you choose one. Most reach old age.
 
-- **Very old.** A few turns before the end a leader is marked **very old**, and the turn orb tells you if they lead something. That is the time to choose who follows them.
+- **Old.** An Old leader could die any turn, and it grows more likely with each turn they live. Some last a few turns, others many. The turn orb tells you when one who leads something has grown old: that is the time to choose who follows them.
+- **Sudden death.** Now and then a younger leader dies suddenly.
 - **A band** is never without a leader. When its leader dies, the best organiser in your pool takes over at once. With the pool empty, someone new steps up, very inexperienced. The turn orb says who it is, and **Replace…** there lets you choose somebody else.
 - **A tribe or city** gets a stand-in, just as a new tribe does, until you choose or 5 turns pass.
 - **An army unit** waits with no leader until you choose one.

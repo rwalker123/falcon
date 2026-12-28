@@ -607,8 +607,8 @@ func _append(tick: int, kind: String, faction: int, label: String, detail: Strin
 ## the rung now comes off the matched entry. See `HudEventVocab.DETAIL_STATUS_STYLE` for why each
 ## token sits where it does.
 func _resolve_rung(kind: String, detail: String) -> String:
-	# A leader's death of old age was told of beforehand; only a death in battle is an Alert.
-	if _is_age_death(kind, detail):
+	# A death of old age was told of beforehand, and a pool leader's leaves no post empty.
+	if _is_notable_death(kind, detail):
 		return HudEventVocab.RUNG_NOTABLE
 	# A treaty the OTHER people broke is Notable whatever its kind says (`breach_against_us`): the
 	# status table cannot tell the two `status=ended` lines apart, because the difference is a comparison.
@@ -1458,7 +1458,7 @@ func _make_event_row(event: Dictionary, pinned: bool) -> Control:
 	# **AND WHERE TO GO AND LOOK AT IT.** Last in the row, so the line still reads left to right as
 	# glyph → turn → what happened → the terms → the way there. Built for both surfaces at once: the
 	# expanded log renders its rows through this same function.
-	if _is_age_line(event):
+	if _is_life_line(event):
 		var place_link := _make_leader_place_link(event)
 		if place_link != null:
 			line.add_child(place_link)
@@ -1505,14 +1505,20 @@ func _make_army_event_link(event: Dictionary) -> Button:
 	link.size_flags_horizontal = Control.SIZE_SHRINK_END
 	return link
 
-## A leader got very old, or died of it.
-func _is_age_line(event: Dictionary) -> bool:
+## A leader grew old, or died of old age or suddenly: the lines whose `Show` is the place led.
+func _is_life_line(event: Dictionary) -> bool:
 	var kind := String(event.get("kind", ""))
-	return kind == HudLeaderVocab.EVENT_OLD or _is_age_death(kind, String(event["detail"]))
-
-func _is_age_death(kind: String, detail: String) -> bool:
+	if kind == HudLeaderVocab.EVENT_OLD:
+		return true
+	var cause := _detail_token(String(event["detail"]), HudLeaderVocab.EVENT_CAUSE_KEY)
 	return kind == HudLeaderVocab.EVENT_DIED \
-		and _detail_token(detail, HudLeaderVocab.EVENT_CAUSE_KEY) == HudLeaderVocab.EVENT_CAUSE_AGE
+		and (cause == HudLeaderVocab.EVENT_CAUSE_AGE or cause == HudLeaderVocab.EVENT_CAUSE_SUDDEN)
+
+## A death that is Notable rather than an Alert: of old age, or of somebody in the pool.
+func _is_notable_death(kind: String, detail: String) -> bool:
+	return kind == HudLeaderVocab.EVENT_DIED \
+		and (_detail_token(detail, HudLeaderVocab.EVENT_CAUSE_KEY) == HudLeaderVocab.EVENT_CAUSE_AGE
+			or _detail_token(detail, HudLeaderVocab.EVENT_POST_KEY) == HudLeaderVocab.EVENT_POST_POOL)
 
 ## `Show`: the place led, else a living pool leader's row. `null` for a dead pool leader, who is nowhere.
 func _make_leader_place_link(event: Dictionary) -> Button:

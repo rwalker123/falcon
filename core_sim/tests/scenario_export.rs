@@ -786,22 +786,24 @@ fn a_holder_and_a_pool_leader_keep_their_kind_and_every_experience_across_export
 }
 
 #[test]
-fn a_leaders_age_and_the_turns_they_have_left_round_trip() {
+fn a_leaders_life_stages_round_trip() {
     let mut file: Value = serde_json::from_str(&leaders_of_the_second_band()).expect("JSON");
     let band = &mut file["factions"][0]["bands"][1];
-    band["leader_age"] = serde_json::json!(71);
-    band["leader_turns_left"] = serde_json::json!(9);
-    file["factions"][0]["leader_pool"][0]["age"] = serde_json::json!(40);
-    file["factions"][0]["leader_pool"][1]["turns_left"] = serde_json::json!(3);
+    band["leader_middle_in"] = serde_json::json!(-30);
+    band["leader_old_in"] = serde_json::json!(9);
+    file["factions"][0]["leader_pool"][0]["old_in"] = serde_json::json!(-60);
+    file["factions"][0]["leader_pool"][1]["middle_in"] = serde_json::json!(200);
     let a = round_trips(&file.to_string(), 0);
     let faction = &a["factions"][0];
-    assert_eq!(faction["bands"][1]["leader_age"], 71);
-    assert_eq!(faction["bands"][1]["leader_turns_left"], 9);
-    assert_eq!(faction["leader_pool"][0]["age"], 40);
-    assert_eq!(faction["leader_pool"][1]["turns_left"], 3);
-    // A turn later they are a turn older and a turn nearer.
+    assert_eq!(faction["bands"][1]["leader_middle_in"], -30);
+    assert_eq!(faction["bands"][1]["leader_old_in"], 9);
+    assert_eq!(faction["leader_pool"][0]["old_in"], -60);
+    // A middle age stated past the drawn old age moves that, to keep the order.
+    assert_eq!(faction["leader_pool"][1]["middle_in"], 200);
+    assert_eq!(faction["leader_pool"][1]["old_in"], 201);
+    // A turn later each stage is a turn nearer, or a turn longer begun.
     let mut live = loaded(&file.to_string(), 1);
     let (_, after, _) = export_of(&mut live);
-    assert_eq!(after["factions"][0]["bands"][1]["leader_age"], 72);
-    assert_eq!(after["factions"][0]["bands"][1]["leader_turns_left"], 8);
+    assert_eq!(after["factions"][0]["bands"][1]["leader_middle_in"], -31);
+    assert_eq!(after["factions"][0]["bands"][1]["leader_old_in"], 8);
 }

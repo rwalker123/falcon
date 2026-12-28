@@ -25,7 +25,7 @@ static func leader(id: int, name: String, experience: float, post_unit: int, hom
 		home_name: String) -> Dictionary:
 	return {"id": id, "name": name, "specialty": "military", "specialty_word": "Military Leader",
 		"experience": experience, "experience_by_kind": [{"specialty": "military", "specialty_word": "Military Leader",
-			"points": experience, "help": 0.0, "help_at_home": 0.0}], "born_turn": -40, "old": false,
+			"points": experience, "help": 0.0, "help_at_home": 0.0}], "stage": "middle_aged",
 		"home_kind": V.HOME_UNIT, "home_id": home_unit, "home_name": home_name,
 		"post_kind": V.POST_UNIT if post_unit > 0 else V.POST_POOL, "post_id": post_unit, "post_name": "",
 		"earned_turn": 1, "since_turn": 1}

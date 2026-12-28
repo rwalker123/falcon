@@ -1183,7 +1183,7 @@ func _ready() -> void:
     # The orb's focus signal is wired here, now that `_attention` exists (see the deferred connect above).
     _attention = AttentionController.new(_band_labor, _bandpanel, _herd_label_for_id)
     _attention.set_risen_rows_provider(_leaders.risen_rows)
-    _attention.set_age_rows_provider(_leaders.age_rows)
+    _attention.set_life_rows_provider(_leaders.life_rows)
     _attention.alert_focus_requested.connect(
         func(x: int, y: int) -> void: alert_focus_requested.emit(x, y))
     # A "a people awaits your answer" orb row brings the receiving band's Trade (or Peoples) tab forward.
@@ -1885,7 +1885,7 @@ func order_of_battle_has_escape_step() -> bool:
 func show_army_unit(unit_id: int) -> void:
     _order_of_battle.open_view(unit_id)
 
-## The event dock's `Show` on a leader's old-age line: the place they lead or led, else a pool leader's row on
+## The event dock's `Show` on a leader's old-age or death line: the place they lead or led, else a pool leader's row on
 ## the Leaders tab. `post` is the line's `post=` token.
 func show_leader_place(post: String, place_id: int, leader_id: int) -> void:
     match post:

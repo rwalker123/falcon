@@ -71,7 +71,6 @@ func set_turn(turn: int) -> void:
 	if turn == _turn:
 		return
 	_turn = turn
-	_push_world_to_sheet()
 	_push_orb_rows()
 
 func set_query(query: ForecastQuery) -> void:
@@ -101,7 +100,7 @@ func _refresh_world() -> void:
 
 func _push_world_to_sheet() -> void:
 	if _sheet != null:
-		_sheet.set_world(HudConst.PLAYER_FACTION_ID, _leaders, _places, _units, _turn)
+		_sheet.set_world(HudConst.PLAYER_FACTION_ID, _leaders, _places, _units)
 
 func _push_orb_rows() -> void:
 	if _orb != null:
@@ -270,7 +269,7 @@ func tab_column() -> VBoxContainer:
 	var typing := is_instance_valid(_tab_field) and _tab_field.has_focus()
 	var caret := _tab_field.caret_column if typing else 0
 	var built := LeaderTab.build({"faction": HudConst.PLAYER_FACTION_ID, "leaders": _leaders,
-		"places": _places, "turn": _turn, "filter": _tab_filter, "query": _tab_query, "highlight": _tab_highlight},
+		"places": _places, "filter": _tab_filter, "query": _tab_query, "highlight": _tab_highlight},
 		_on_tab_filter, _on_tab_query, open_assign, open_details)
 	_tab_field = built["field"]
 	_tab_highlighted = built["highlighted"]
@@ -364,9 +363,9 @@ func risen_rows(leader_ids: Array) -> Array:
 			V.ORB_ASSIGN if String(leader[V.KEY_SPECIALTY]) == V.SPECIALTY_MILITARY else V.ORB_SEE))
 	return rows
 
-## The age rows of the turn: a leader with a post who got very old (`old_ids`), and a band whose leader died of
-## old age (`deaths`: `{band_id, name, next_name}`). A dead tribe or unit leader's post has its own row.
-func age_rows(old_ids: Array, deaths: Array) -> Array:
+## The turn's life news: a leader with a post who grew old (`old_ids`), and a band whose leader died of old age or
+## suddenly (`deaths`: `{band_id, name, next_name}`). A dead tribe or unit leader's post has its own row.
+func life_rows(old_ids: Array, deaths: Array) -> Array:
 	var rows: Array = []
 	for id in old_ids:
 		var leader: Dictionary = _by_id.get(int(id), {})
