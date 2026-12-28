@@ -397,8 +397,7 @@ always reports a correct minimum size, so the dock reflows automatically.
   the readouts. **The node type is the fix, not a property**: `RichTextLabel`
   exposes neither `clip_text` nor `text_overrun_behavior` (checked against
   Godot 4.7's `extension_api.json`), and its `fit_content` drives both axes with
-  no per-axis switch. `TellingPanel._build_chrome` still depends on the header
-  being child index 0 of `CardContent`; it is.
+  no per-axis switch.
 - **The KIND eyebrow is deliberately still unbounded.** An `HBox` pays every
   child its minimum before the expanding one gets anything, so trimming both
   would collapse both to slivers instead of spending the shortfall on the one
@@ -408,15 +407,13 @@ always reports a correct minimum size, so the dock reflows automatically.
 - API: `card_title` / `set_card_title()`, `get_content()`, `hotkey_hint`
   (renders the toggle key in the header, e.g. `"Terrain Types (L)"`; leave empty
   for panels with no show/hide hotkey), and `set_title_color()` — for a card whose
-  TITLE is itself a signal rather than just a name (today only the Telling panel,
-  whose title and accent age with the narrator's medium). Most cards should leave
+  TITLE is itself a signal rather than just a name. Most cards should leave
   the title on the shared `HudStyle.INK`.
 - Replaces the bespoke `ui/AutoSizingPanel.gd` height math — the dock's own
   `ScrollContainer` owns overflow, so cards only size to content. A card whose
   content grows without bound caps itself against the dock via the shared
   `ui/hud/DockScrollFit.gd` (the subject drawer is the remaining caller, the command
-  feed having been retired); the Telling panel grows to fit its own bounded page
-  capped at `PAGE_MAX_HEIGHT` and needs neither.
+  feed having been retired).
 
 ### PanelDock (`ui/PanelDock.gd`)
 Ordered controller for one dock region's `VBoxContainer`. Panels `add(panel,
@@ -429,12 +426,12 @@ and `right_dock` in `_ready()`.
 gone** (issue #272): its events are the event dock's now (`event-dock.md`), `R` toggles
 that instead, and the left column is the selection card's again — which is what its
 40%-of-dock `DockScrollFit` cap existed to protect in the first place.
-RIGHT = **Telling 10** · Victory 20. **The Terrain Types card that held slot 30 is gone**, with `L`
+RIGHT = Victory 20 alone; a right dock with no card showing is hidden, taking no width and no mouse. **The Terrain Types card that held slot 30 is gone**, with `L`
 and `LegendController`: the map's legend rides the minimap picker's own popover now
 (`overlay-channels.md`). Victory is
 `set_relevant(false)` by default and toggled by `V` (`Hud.toggle_victory`,
 persisting to `user://narrative.cfg` `[hud_panels]` — the
-same file the voice register and the Telling panel's collapsed state use; do not
+same file the voice register uses; do not
 add a third prefs file). A card that ships hidden must go through `set_relevant`
 rather than a bare `visible = false` so the dock reflows without leaving a gap.
 
@@ -446,7 +443,7 @@ spilling under a sideways scrollbar (which reads as unpolished for a game HUD).
 the scene (`HudLayer.tscn`); both docks use `AUTO`, so a scrollbar appears only
 when the stack actually overflows.
 
-**Migration status:** `TilePanel` (the one selection card), `TellingPanel`, and
+**Migration status:** `TilePanel` (the one selection card) and
 `TerrainLegendPanel` are now `PanelCard`s (the last two dropped the bespoke
 `AutoSizingPanel` height math and the legend's absolute `PRESET_TOP_RIGHT`
 positioning that used to overlap the Victory panel). `StockpilePanel` and

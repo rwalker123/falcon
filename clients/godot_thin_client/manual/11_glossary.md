@@ -8,7 +8,7 @@
 | Rivals | Peoples like yours, competing for the world |
 | Minor peoples | Smaller peoples sharing the world |
 | Turn orb | The button that shows the turn and ends it |
-| The Telling | Your people's own story, kept as a book |
+| The Telling | Your people's own story, written on a hide, a cave wall or a scroll |
 | Fork | A question from the Telling: a choice about who your people are |
 | Kit | Tools a worker carries for a job; kits wear out |
 | Carry | How much a band can move: workers × carry per worker |

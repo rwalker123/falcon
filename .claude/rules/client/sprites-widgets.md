@@ -258,7 +258,7 @@ bg, `TERRAIN_TAG_COLORS` / `FOOD_MODULE_COLORS` / `FOOD_SITE_STYLES`).
 own argument-less `apply_palette()` hook that `HudPalette.apply()` calls after `HudStyle` and
 `MapView`: `HudEventVocab` (`RUNG_STYLE`, `KIND_STYLE`, `DETAIL_STATUS_STYLE`, `TURN_STAMP_COLOR`),
 `HudCraftingVocab` (`REASON_COLORS` and the chip/grade tints), `HudWidgets`
-(`VERDICT_SEVERITY_COLORS`) and `TellingPanel` (`MEDIUM_STYLES`). A module that grows a themed table
+(`VERDICT_SEVERITY_COLORS`) and `TellingPanel` (`MEDIUM_ACCENTS`). A module that grows a themed table
 needs a hook and a line in `HudPalette.apply()`, not an initializer.
 
 **A THEMED COLOUR LIVES IN THE PALETTE. IT NEVER LIVES AS A LITERAL INSIDE A STYLING HELPER** — and

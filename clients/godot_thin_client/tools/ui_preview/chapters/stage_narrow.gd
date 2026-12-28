@@ -33,9 +33,14 @@ const NARROW_LEFT_RESERVE := 640.0
 const EDGE_EPSILON := 0.5
 ## The widest the narrowed stage may be for the precondition to mean anything (the widest nominal surface is 960).
 const NARROW_STAGE_CEILING := 700.0
+const WorldFx := preload("res://tools/ui_preview/fixtures_world.gd")
+
 var h
 func run(harness) -> void:
 	h = harness
+	# The claims here are about the room left between BOTH columns.
+	WorldFx.occupy_right_dock(h._hud, true)
+	await h._settle()
 	var stage: StageController = h._hud.stage()
 	stage.reset()
 	h._hud._targeting.cancel_active_targeting()
@@ -55,6 +60,8 @@ func run(harness) -> void:
 	stage.reset()
 	h._hud.update_pending_forks([])
 	MAIN_SCRIPT.push_hud_strip(h._hud, NARROW_RESERVER, SIDE_LEFT, 0.0, false)
+	await h._settle()
+	WorldFx.occupy_right_dock(h._hud, false)
 	await h._settle()
 
 func _assert_inside(what: String, card: Control) -> void:
@@ -195,9 +202,9 @@ func _opening_and_loadout(stage: StageController) -> void:
 	_assert_inside("outfitting", h._hud.starting_loadout_panel().panel())
 	await h._save("stage_narrow_outfitting")
 
-## The strip lies inside the stage rect on both edges, and neither it nor the surface overlaps the Telling card
-## ("At the fire"). Static so the main stage chapter reuses it.
-static func assert_strip_and_clear(harness, what: String, card: Control) -> void:
+## The strip lies inside the stage rect on both edges, and both it and the surface are drawn over the
+## floating Telling. Static so the main stage chapter reuses it.
+static func assert_strip_and_clear(harness, what: String, _card: Control) -> void:
 	var stage: StageController = harness._hud.stage()
 	var strip := stage.strip()
 	var bounds: Rect2 = stage.stage_rect()
@@ -206,8 +213,5 @@ static func assert_strip_and_clear(harness, what: String, card: Control) -> void
 			% [what, strip_rect.position.x, strip_rect.end.x, bounds.position.x, bounds.end.x],
 		strip.visible and strip_rect.position.x >= bounds.position.x - EDGE_EPSILON
 		and strip_rect.end.x <= bounds.end.x + EDGE_EPSILON)
-	var telling: Control = harness._hud.telling_panel
-	var telling_rect := telling.get_global_rect() if telling != null and telling.is_visible_in_tree() else Rect2()
-	var card_rect := card.get_global_rect() if card != null else Rect2()
-	harness._assert_hud("stage/%s: neither the strip nor the surface overlaps the At the fire card" % what,
-		not strip_rect.intersects(telling_rect) and not card_rect.intersects(telling_rect))
+	harness._assert_hud("stage/%s: the strip and the surface are drawn over the Telling" % what,
+		stage.root().get_index() > (harness._hud._telling as Node).get_index())

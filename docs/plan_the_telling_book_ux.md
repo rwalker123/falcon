@@ -1,5 +1,8 @@
 # The Telling — the Book UX
 
+> **The book described here has been replaced** by a story written by hand on a hide, a cave wall or a scroll that
+> floats over the map. What is built is in `.claude/rules/client/telling-panel.md`.
+
 **Status: implemented (client-only, PR #140).** The narrative panel stops being a
 grow-and-cap scroll log and becomes a **book that assembles itself as the narrator's medium
 matures** — oral recitation → painted wall → written record. This is a pure client slice: the

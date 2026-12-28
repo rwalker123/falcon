@@ -1,5 +1,6 @@
 extends Node
 
+const WorldFx := preload("res://tools/ui_preview/fixtures_world.gd")
 const Readout := preload("res://tools/ui_preview/readouts.gd")
 
 ## Dev-only preview harness for the dockable Band / City panel (slice 2 scaffold).
@@ -2687,7 +2688,9 @@ func _render_dock_row_states() -> void:
 	# height. What it COSTS is measured and deliberate: the band flank drops from two columns to one, so
 	# the strip is 360 rather than 335 and the band zone renders at the SHORT tier.
 	_assert_hud_yields_the_strip(false, "band_panel_dockrow_bottom")
+	await _occupy_right_dock(true)
 	_assert_lateral_columns_reach_the_bottom(true, "band_panel_dockrow_bottom")
+	await _occupy_right_dock(false)
 	# 1920 is the commonest window this panel ever draws in, and it is now a bounded strip — so the two
 	# island claims and the column clearance are asked here as well as at the wide canvas below.
 	_assert_card_clears_lateral_columns("band_panel_dockrow_bottom")
@@ -2755,7 +2758,9 @@ func _render_dock_row_states() -> void:
 	# the board really gets its readable column rather than a squeezed one. The card gaining a shell
 	# is the retirement's one geometric dividend, and this state is where it is stated.
 	_assert_shell_is_wide(true, "band_panel_dockrow_top")
+	await _occupy_right_dock(true)
 	await _assert_card_clears_hud_columns("band_panel_dockrow_top")
+	await _occupy_right_dock(false)
 
 	# LEFT — THE CONTROL. A vertical dock keeps today's behaviour exactly: the chrome is back in
 	# `BottomBar` and the rails contribute nothing. The work-zone baseline captured here is what the
@@ -2889,7 +2894,9 @@ func _render_bottom_yield_states() -> void:
 	# tile column therefore reaches the window's bottom edge, and the card is STILL in the wide shell —
 	# the thing a naive exemption loses.
 	_assert_hud_yields_the_strip(false, "band_panel_dockrow_bottom_yield")
+	await _occupy_right_dock(true)
 	_assert_lateral_columns_reach_the_bottom(true, "band_panel_dockrow_bottom_yield")
+	await _occupy_right_dock(false)
 	_assert_shell_is_wide(true, "band_panel_dockrow_bottom_yield")
 	# THE NEGATIVE. "The column got taller" passes trivially by letting it grow straight THROUGH the
 	# card, so the card clearing both columns is asserted as its own rect claim, behind its own control.
@@ -2949,6 +2956,17 @@ func _assert_hud_yields_the_strip(expected_yield: bool, state_name: String) -> v
 ## (`Hud.set_right_column_bottom_clearance`), so its drawn content stops above what this measures. That
 ## claim is `_assert_right_dock_clears_the_parked_chrome`'s, and the two are not interchangeable: this
 ## one says the row was not shortened, that one says nothing is painted in the chrome's corner.
+## An empty right dock is hidden and takes no room, so a claim about the right column stands the
+## Victory card in it for the claim.
+func _occupy_right_dock(occupied: bool) -> void:
+	WorldFx.occupy_right_dock(_hud, occupied)
+	await _settle()
+	# As `Main._toggle_victory_visibility` does: the card's lateral bounds move with the column.
+	var live: Vector2 = _main_lateral_bounds()
+	_panel.set_lateral_bounds(live.x, live.y)
+	_hud._bandpanel.rerender()
+	await _settle()
+
 func _assert_lateral_columns_reach_the_bottom(expected: bool, state_name: String) -> void:
 	var window_bottom: float = get_viewport().get_visible_rect().size.y
 	var failures: Array[String] = []

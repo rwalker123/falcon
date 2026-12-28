@@ -299,7 +299,7 @@ band actually holds** — never a suggestion and never an unspent budget.
 
 The sim says its opening on tick 0 as ordinary `narrative_beat` command events (the cold open, then
 `guidance.food_and_the_split`, whose last sentence tells the player to choose what to carry). They
-reach the Telling panel as every beat does, and they ALSO stand on a modal card
+reach the Telling as every beat does, and they ALSO stand on a modal card
 (`OpeningCardPanel`, the fork's look) **in place of this card's first auto-open**. Its one button,
 `HudLoadoutVocab.OPENING_HANDOFF_LABEL` (*Choose what we carry*), opens the opening band's outfitting
 card.

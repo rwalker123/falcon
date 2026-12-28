@@ -308,9 +308,6 @@ var _popover_layer: Control = null
 @onready var zoom_level_label: Label = $LayoutRoot/RootColumn/BottomBar/NavBacking/NavCluster/ZoomRail/ZoomLevelLabel
 @onready var victory_panel: PanelContainer = $LayoutRoot/RootColumn/ContentRow/RightDock/RightScroll/RightStack/VictoryPanel
 @onready var victory_status_label: RichTextLabel = $LayoutRoot/RootColumn/ContentRow/RightDock/RightScroll/RightStack/VictoryPanel/Margin/VictoryLabel
-@onready var telling_panel: PanelCard = $LayoutRoot/RootColumn/ContentRow/RightDock/RightScroll/RightStack/TellingPanel as PanelCard
-@onready var telling_scroll: ScrollContainer = %TellingScroll
-@onready var telling_label: RichTextLabel = %TellingLabel
 @onready var left_dock_scroll: ScrollContainer = $LayoutRoot/RootColumn/ContentRow/LeftDock/LeftScroll
 @onready var tile_panel: PanelCard = $LayoutRoot/RootColumn/ContentRow/LeftDock/LeftScroll/LeftStack/TilePanel as PanelCard
 @onready var tile_detail: RichTextLabel = %TileDetail
@@ -369,13 +366,11 @@ const UI_BALANCE_CONFIG_PATH := "res://src/config/ui_balance.json"
 # register into — one prefs file, its own section; the path/section constants are borrowed.
 const HUD_PANELS_CONFIG_SECTION := "hud_panels"
 const CONFIG_KEY_VICTORY_SUPPRESSED := "victory_suppressed"
-# Both reference cards start HIDDEN: the right dock is the narrative surface's home, and Victory /
-# Terrain Types are look-it-up readouts the player opens on demand (V / L) rather than standing
-# furniture competing with the telling for dock height.
+# The Victory card starts HIDDEN: a look-it-up readout the player opens on demand (V), and with none
+# showing the right dock takes no room from the map.
 const PANEL_SUPPRESSED_BY_DEFAULT := true
 const DEFAULT_TRAVEL_SPEED := 3.0
 const DEFAULT_TRAVEL_PREVIEW_LIMIT := 12
-# The narrative panel is owned by _telling; Hud delegates to it.
 ## The client-side note sink the three controllers that post one are handed (the top bar's
 ## knowledge unlock, the turn orb's unanswered fork, targeting's two quarry refusals). It was a
 ## `CommandFeedController` reference until that feed retired; a Callable onto `note_system_event`
@@ -745,10 +740,6 @@ func _ready() -> void:
     # `"<Track> learned"` nudge onto the event dock's System channel; the turn orb's knowledge rows
     # supersede that note (`docs/plan_knowledge_screen.md` §5), so the cluster is pure ingest again.
     _topbar = FactionReadouts.new()
-    # The telling GROWS TO FIT its current page, capped at `PAGE_MAX_HEIGHT` (docs/plan_the_telling_book_ux.md),
-    # so it no longer needs a dock-scroll ceiling to fit against — a page is bounded (one turn's beats), and
-    # the right dock's own scroll stacks it above Victory + Terrain Types with no bespoke height math.
-    _telling = TellingPanel.new(telling_panel, telling_scroll, telling_label)
     # Turn orb / attention / fork — constructed AFTER _telling (it needs it), handed the HUD
     # CanvasLayer as the host it parents the fork panel into. It emits its OWN signals; HudLayer
     # relays each onto the signals Main connects to (the controller never emits a HudLayer signal).
@@ -758,6 +749,11 @@ func _ready() -> void:
     # then the popover layer. The stage sits BEHIND the chrome, so a docked panel wins any overlap and picking
     # follows the draw order; transient popovers live in `popover_layer()`, above everything.
     move_child(_stage.root(), layout_root.get_index())
+    # The Telling floats behind the stage, so an open surface covers it.
+    _telling = TellingPanel.new()
+    add_child(_telling)
+    move_child(_telling, _stage.root().get_index())
+    _telling.bind_room(floating_room, right_dock_region, right_stack, _stage.strip())
     _popover_layer = Control.new()
     _popover_layer.name = "PopoverLayer"
     _popover_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -778,6 +774,8 @@ func _ready() -> void:
     _narrator.setup(self)
     _telling.page_shown.connect(_narrator.speak.bind(HudNarratorVocab.SOURCE_PANEL))
     _telling.narration_stopped.connect(_narrator.stop_source.bind(HudNarratorVocab.SOURCE_PANEL))
+    # A click that rolls the opening telling up silences the opening card's voice too.
+    _telling.narration_stopped.connect(_narrator.stop_source.bind(HudNarratorVocab.SOURCE_OPENING))
     _turnorb.narration_requested.connect(_narrator.speak.bind(HudNarratorVocab.SOURCE_FORK))
     _turnorb.narration_stopped.connect(_narrator.stop_source.bind(HudNarratorVocab.SOURCE_FORK))
     # Preload the model once the HUD is in the tree (a no-op outside the game scene).
@@ -1127,6 +1125,8 @@ func _ready() -> void:
     _loadout.opening_grant_held.connect(_opening.hold_opening_grant)
     _opening.narration_requested.connect(_narrator.speak.bind(HudNarratorVocab.SOURCE_OPENING))
     _opening.narration_stopped.connect(_narrator.stop_source.bind(HudNarratorVocab.SOURCE_OPENING))
+    _opening.handed_off.connect(_telling.open_opening)
+    _telling.bind_voice(_narrator.line_progress, _opening.is_holding)
     # The band/expedition attention producers + orb jump-routing. Constructed AFTER `_bandpanel` (its
     # expedition/pen jumps reuse the panel's own focus paths) and handed the ONE retained helper,
     # `_herd_label_for_id`. It emits its OWN `alert_focus_requested`, relayed onto the HudLayer signal
@@ -1199,7 +1199,6 @@ func _ready() -> void:
     _dockrow = DockRowController.new(bottom_bar, nav_backing, turn_orb)
     _setup_tooltip()
     _refresh_victory_status()
-    _telling.render()
     _connect_selection_buttons()
     left_dock = PanelDock.new(left_stack)
     right_dock = PanelDock.new(right_stack)
@@ -1207,9 +1206,6 @@ func _ready() -> void:
     # THE LEFT DOCK IS THE SELECTION CARD'S AGAIN. The command feed that used to sit under it is
     # retired — its events are the event dock's now, and its 40%-of-dock cap existed only to stop it
     # crowding out the card that has the verbs on it.
-    # The right dock is the narrative surface's home: the telling owns the top of it and, with both
-    # reference cards hidden by default, effectively the whole column.
-    right_dock.add(telling_panel, 10)
     right_dock.add(victory_panel, 20)
     _load_hud_panel_prefs()
     _apply_hud_style()
@@ -2962,11 +2958,12 @@ func _load_ui_balance_config() -> void:
 ## This is also the Telling panel's BACKFILL: a full snapshot carries the server's whole
 ## `commandEvents` ring, so a player opening the client mid-session sees recent history.
 func ingest_command_events(events_variant: Variant) -> void:
+    # The opening card reads the same beats — only tick 0's, once per world. It reads FIRST, so the
+    # Telling knows whether the card is about to say them.
+    _opening.ingest_command_events(events_variant)
     _telling.ingest_events(events_variant)
     _aftermath.ingest_events(events_variant)
     _camp_story.ingest_events(events_variant)
-    # The opening card reads the same beats — only tick 0's, once per world.
-    _opening.ingest_command_events(events_variant)
     # **AND THE ATTENTION MODEL TAKES THE BUILD HAND-OFFS OFF THE SAME ARRAY**
     # (`docs/plan_standing_upkeep.md` §2.3). A finished build's crew moves — onto the new rung's
     # keeping, or back to the idle pool — and the player has to re-task around it BEFORE ending the
@@ -3113,7 +3110,9 @@ func left_column_width() -> float:
 ## dock and the top-bar readout block above it (in Ray's report the readouts were the wider); the block
 ## is retired with the top bar (issue #450), so there is nothing left to take a `max` against.
 func right_column_width() -> float:
-    return right_dock_region.custom_minimum_size.x if right_dock_region != null else 0.0
+    if right_dock_region == null or not right_dock_region.visible:
+        return 0.0
+    return right_dock_region.custom_minimum_size.x
 
 ## **THE WIDEST THE RIGHT-HAND COLUMN CAN EVER GET, and the ONE bound a rule may reason FORWARD from.**
 ##
@@ -3144,7 +3143,7 @@ func right_column_width() -> float:
 ##
 ## | term | what it is |
 ## |---|---|
-## | `RIGHT_DOCK_WIDEST_CARD_MIN_WIDTH` | the widest AUTHORED card minimum in `RightStack` — `TellingPanel.custom_minimum_size.x` |
+## | `RIGHT_DOCK_WIDEST_CARD_MIN_WIDTH` | the width the dock's authored minimum gives a card in `RightStack` |
 ## | `RIGHT_DOCK_SCROLLBAR_SPAN` | `RightScroll`'s vertical scrollbar, which its own minimum width includes while the stack overflows |
 ## | `RIGHT_DOCK_MARGIN_SPAN` | `RightDock`'s authored horizontal margins, `margin_left` 8 + `margin_right` 16 |
 ##
@@ -3161,13 +3160,11 @@ func right_column_width() -> float:
 ## widest content the dock can hold (the Victory card beside a Terrain Types legend long enough to
 ## reach that card's own height cap) it reads **352**, which is this derivation exactly.
 ##
-## **THAT LEGEND CARD HAS SINCE BEEN RETIRED, and the derivation is unaffected** — its numbers are
-## kept because they are what was MEASURED. A card leaving the dock can only lower the widest-visible
-## -card term, and the legend's minimum was **228** against the Telling panel's binding **320**, so it
-## was never the term. Re-measure only if a card WIDER than the Telling panel is ever added.
-## Measured beside the Telling panel's 320 in that state: the Victory card's minimum is **50** and the
-## legend's **228**, so the Telling panel's authored minimum is the binding term and the other two are
-## nowhere near it.
+## **THAT LEGEND CARD AND THE TELLING CARD HAVE SINCE LEFT THE DOCK**, and the derivation is
+## unaffected: a card leaving can only lower the widest-visible-card term. The Telling's 320 minimum
+## was the binding one; what holds it now is `RightDock.custom_minimum_size.x` less its margins, which
+## every card there fills. A dock with no card showing is hidden and takes no width at all, and this
+## ceiling stays a constant so that no rule reading it depends on what is showing.
 ##
 ## **A HARNESS SWEEP BOUNDS THE FIXTURES, NOT THE SNAPSHOT — so the content paths were probed
 ## individually, and all but one are structurally bounded.** A legend row's label is a plain `Label`
@@ -3188,7 +3185,7 @@ func right_column_width() -> float:
 ## that**: every title the client can actually author was swept through the real card — the legend's
 ## `Terrain Types` / `Terrain Tags` / `Provinces` / `No Overlay` plus all thirteen overlay-channel
 ## labels the native decoder ships, the longest being `Forage (Human Food Capacity)` — and the widest
-## leaves the legend card at **253**, 67px BELOW the Telling panel's 320, so the ellipsis never
+## leaves the legend card at **253**, 67px BELOW 320, so the ellipsis never
 ## engages on a real title and the title term contributes nothing to this derivation at all.
 ##
 ## **THE DANGEROUS DIRECTION IS DOWN.** Too high only makes `affords_wide_shell_with_bounds`
@@ -3259,7 +3256,7 @@ func lateral_column_widths() -> Vector2:
     if left_dock_region != null:
         lead = maxf(lead, left_dock_region.get_global_rect().size.x)
     var trail: float = right_column_width()
-    if right_dock_region != null:
+    if right_dock_region != null and right_dock_region.visible:
         trail = maxf(trail, right_dock_region.get_global_rect().size.x)
     return Vector2(lead, trail)
 
@@ -3391,13 +3388,12 @@ func _apply_victory_visibility() -> void:
         victory_panel.visible = should_show
     _refit_right_dock()
 
-## The Telling panel grows to fit its own (bounded) page, so a sibling's visibility flip no longer
-## changes its height — `refit()` just re-syncs the page geometry and re-fits the current page's height
-## (it does NOT touch the inner scroll). Kept so this call stays valid and the right dock reflows the
-## toggleable cards below it.
+## A right dock with no card showing is hidden, so it takes no width and no mouse.
 func _refit_right_dock() -> void:
-    if _telling != null:
-        _telling.refit()
+    if right_dock_region == null:
+        return
+    right_dock_region.visible = right_stack.get_children().any(
+        func(card: Node) -> bool: return card is Control and (card as Control).visible)
 
 # ---- dock-card visibility persistence --------------------------------------
 

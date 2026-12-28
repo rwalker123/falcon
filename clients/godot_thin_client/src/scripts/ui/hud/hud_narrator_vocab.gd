@@ -6,7 +6,7 @@ extends RefCounted
 ## for. The voice table is a LEVER judged by ear in playtest, not a gate on the build.
 
 # ---- voice per medium ------------------------------------------------------
-## A table with a fallback row, never a `match` (`TellingPanel.MEDIUM_STYLES`' rule): `mediumId` is
+## A table with a fallback row, never a `match` (`HudTellingVocab.MEDIA`'s rule): `mediumId` is
 ## free-form on the wire, so an unknown id speaks as the first rung.
 const MEDIUM_ORAL := "oral"
 const KEY_VOICE := "voice"
@@ -34,6 +34,16 @@ const ERROR_KEY := "error"
 ## Set on an error result whose line has no pronunciation in the lexicon.
 const UNPRONOUNCEABLE_KEY := "unpronounceable"
 const ID_KEY := "id"
+## `PackedVector2Array` of (character index, seconds) on a finished line.
+const ANCHORS_KEY := "anchors"
+## `NarratorController.line_progress`'s answer: a state, and the character position while speaking.
+const STATE_KEY := "state"
+const POSITION_KEY := "position"
+## Narration cannot or will not read the line.
+const LINE_OFF := "off"
+const LINE_WAITING := "waiting"
+const LINE_SPEAKING := "speaking"
+const LINE_DONE := "done"
 ## `NarratorEngine.request` answers this when narration is not configured.
 const NO_REQUEST := -1
 

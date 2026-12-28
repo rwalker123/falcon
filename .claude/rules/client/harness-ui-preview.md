@@ -155,7 +155,7 @@ degenerate; `tile_panel_band` and `herd_corral_under_herded` moved because the O
 page BEFORE the turn. `_settle` therefore drives every live tween to its END with one oversized
 `custom_step` (`_flush_tweens`), and the ONE state that must capture a turn in flight calls
 `_settle(false)` after stepping it a fixed 40% of its own duration — a chosen phase instead of a
-raced one. TellingPanel's page turn is the only `create_tween` in the whole client.
+raced one. The Telling's open, smudge and roll-up are tweens, which its chapter parks through `debug_*` hooks.
 
 **RE-CHECK RULE for anything animated added later** (the same one `map_preview` and `blend_probe`
 carry): an AMPLITUDE term (`A * sin(t)`) — or any tween — vanishes or degenerates at phase 0, and a
@@ -3894,3 +3894,13 @@ real one: a 1920x1080 window with the band panel docked left at its own width, a
   a replay with 1100 against 1500, an onlooker's two long names and a victory choice; and the Production menu in
   both rooms, with the tight room's goods view, a good's page and the Make page.
 - **Frames:** `stage_room_*` (768) and `stage_narrow_*` (568).
+
+## `chapters/telling.gd`: the written Telling
+
+The rules are `telling-panel.md`'s. The clock is frozen, so a state parks the writing at a character position, holds
+the roll-up at a time or steps the pacing by hand through the panel's `debug_*` hooks, and ends on a reset so no
+later frame carries the surface.
+
+**A claim about the right column stands a card in it** (`fixtures_world.occupy_right_dock`): an empty right dock is
+hidden and takes no width, so `event_dock`, `stage_narrow`, `stage_fit` and the band-panel harness show the Victory
+card for the states that measure the room between both columns.

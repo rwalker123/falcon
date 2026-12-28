@@ -108,7 +108,7 @@ func _beats_after_window_in_one_frame() -> void:
 		button != null and button.text == HudLoadoutVocab.OPENING_HANDOFF_LABEL)
 	h._assert_hud("opening — no gloss reaches the card",
 		not _subtree_text(opening.panel()).contains(COLD_OPEN_GLOSS))
-	h._assert_hud("opening — the beats still reach the Telling panel",
+	h._assert_hud("opening — the beats still reach the Telling",
 		_telling_holds(COLD_OPEN_LINE) and _telling_holds(GUIDANCE_LINE))
 	h._assert_hud("opening — ESC belongs to the card while it is up",
 		_esc_claimant() == h.MAIN_SCRIPT.ESC_OPENING_CARD)
@@ -236,10 +236,7 @@ func _press(control: Control) -> void:
 	await h._settle()
 
 func _telling_holds(line: String) -> bool:
-	for entry_variant in h._hud._telling._entries:
-		if String((entry_variant as Dictionary).get("bbcode", "")).contains(line):
-			return true
-	return false
+	return h._hud._telling.debug_entries().has(line)
 
 func _subtree_text(node: Node) -> String:
 	var out := ""

@@ -43,6 +43,8 @@ const KIND_NARRATIVE_BEAT := TellingPanel.KIND_NARRATIVE_BEAT
 ## The opening lines should be read aloud / the voice stopped. `HudLayer` relays both to the narrator.
 signal narration_requested(lines: PackedStringArray)
 signal narration_stopped
+## The player left the card. `HudLayer` relays it to the Telling, which opens on the line being read.
+signal handed_off
 
 # --- Collaborators handed in by HudLayer ---
 var _host: Node = null
@@ -62,6 +64,8 @@ var _held_band: int = HudConst.NO_BAND_ID
 var _released_without_story: bool = false
 ## The card has been shown this world. Once true, nothing raises it again until the world changes.
 var _shown: bool = false
+## The card shown this world has been left.
+var _handed_off: bool = false
 ## A `_resolve` is already queued for the end of this frame.
 var _resolve_queued: bool = false
 
@@ -112,6 +116,7 @@ func reset_world_state() -> void:
 	_held_band = HudConst.NO_BAND_ID
 	_released_without_story = false
 	_shown = false
+	_handed_off = false
 	_stage.withdraw(HudStageVocab.ID_OPENING)
 	if _panel != null and is_instance_valid(_panel):
 		_panel.close()
@@ -134,6 +139,13 @@ func panel() -> OpeningCardPanel:
 ## The opening lines held this world, for the harnesses.
 func story() -> Array[String]:
 	return _story.duplicate()
+
+## The card is up, waiting for the stage, or about to be raised at the end of this frame: the opening
+## telling is the card's to say until then.
+func is_holding() -> bool:
+	if _shown:
+		return not _handed_off
+	return _resolve_queued and _held_band != HudConst.NO_BAND_ID and not _story.is_empty()
 
 # ---- resolve ----------------------------------------------------------------
 
@@ -177,5 +189,7 @@ func _ensure_panel() -> void:
 ## The hand-off does NOT stop the voice: the opening lines keep playing while the player picks kits.
 ## Only a newer `speak` or a world reset (`reset_world_state`) cuts them off.
 func _on_handed_off() -> void:
+	_handed_off = true
 	_stage.withdraw(HudStageVocab.ID_OPENING)
 	_loadout.open_band(_held_band)
+	handed_off.emit()

@@ -3880,7 +3880,7 @@ func _reserver_overlays_map(id: StringName, edge: int) -> bool:
 ## COLUMNS their full height across the entire window. That is right exactly when the HUD has something
 ## in that strip the card would otherwise be drawn over:
 ##
-## - **TOP** — the HUD's top-right column (turn, faction totals, the Telling card) lives there, and the
+## - **TOP** — the HUD's top-right column (the Victory card and the floating Telling) lives there, and the
 ##   card is a CENTRED island with open strip either side of it. Yielding pushed that whole column DOWN
 ##   below the strip, stranding it in the middle of the map while the space it belongs in sat empty
 ##   beside the card. It belongs BESIDE the card, which is what it gets when the HUD does not yield.
@@ -4454,6 +4454,9 @@ func _toggle_victory_visibility() -> void:
         return
     if hud.has_method("toggle_victory"):
         _hud_invoke("toggle_victory")
+        # An empty right dock takes no width, so what keeps clear of it moves with the card.
+        _update_event_dock_insets()
+        _update_band_panel_lateral_bounds()
 
 # FOG OF WAR IS SERVER-AUTHORITATIVE. The sim owns `fog_enabled` on its config — it gates BOTH the
 # visibility raster and the herd display list, which is the point: with fog off the fauna the filter

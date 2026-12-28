@@ -69,3 +69,11 @@ static func occupied_units_fixture() -> Array:
 		{"id": "Band Bryn", "entity": 303, "faction": 0, "size": 54, "pos": [58, 24],
 			"turns_of_food": 2.0, "activity": "idle", "stores": {"provisions": 8.0}},
 	]
+
+## Show (or put away) the Victory card, the one card left in the right dock. An empty dock is hidden
+## and takes no width, so a state whose claim is about the right column stands a card in it first.
+static func occupy_right_dock(hud: Node, occupied: bool) -> void:
+	if occupied:
+		hud.update_victory_state(victory_state_fixture())
+	if hud._victory_suppressed == occupied:
+		hud.toggle_victory()

@@ -364,7 +364,7 @@ command center**: shown whenever ≥1 player band exists, always displaying a
     (`Main._reserver_overlays_hud`). Insetting the HUD is right exactly when the HUD has something IN
     that strip the card would be drawn over. **BOTTOM**: the bottom bar lives there, so the HUD yields
     and `DockRowController` relocates the minimap and orb into the card's row. **TOP**: the HUD's
-    top-right column (turn, faction totals, the Telling card) lives there, and the card is a centred
+    top-right column (the Victory card and the floating Telling) lives there, and the card is a centred
     island with open strip either side — so yielding pushed that whole column DOWN below the strip,
     stranding it mid-map while the space it belongs in sat empty beside the card.
   - **The exemption is only HALF the fix, and the missing half is why it looks complete.**
@@ -1894,8 +1894,8 @@ into it because a mid-flight resize swept the band. Sabotage with `RIGHT_COLUMN_
 reproduces it deterministically and names the widths.
 
 **`RIGHT_COLUMN_CEILING` is 352, and it is DERIVED FROM THE SCENE rather than measured off a render.**
-It sums three named authored terms — `RIGHT_DOCK_WIDEST_CARD_MIN_WIDTH` (320, `TellingPanel`'s own
-minimum, the widest card in `RightStack`) + `RIGHT_DOCK_SCROLLBAR_SPAN` (8) +
+It sums three named authored terms — `RIGHT_DOCK_WIDEST_CARD_MIN_WIDTH` (320, the width the dock's
+authored minimum gives a card in `RightStack`) + `RIGHT_DOCK_SCROLLBAR_SPAN` (8) +
 `RIGHT_DOCK_MARGIN_SPAN` (24) — which is exactly the 344 the column reserves empty, plus the vertical
 scrollbar that appears when the stack overflows.
 

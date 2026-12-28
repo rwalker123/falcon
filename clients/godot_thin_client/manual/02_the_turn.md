@@ -37,7 +37,11 @@ Expand it to read *All events* over a range of turns.
 
 ## The Telling
 
-**The Telling** is your people's own account of their story, kept as a book in the right-hand dock. Its style changes as your people change the way they record things: first spoken, then painted, then written. A narrator reads new lines aloud; you can turn narration off, or change its volume, in **Options**.
+**The Telling** is your people's own account of their story, written by hand at the top right of the screen. It
+is written on a hide at first, later on a cave wall, and then on a scroll, as your people change the way they record
+things. It opens by itself when there is something new, writes as the narrator reads, and then rolls up. Click the
+rolled-up picture to open it again. The arrows read back: on the hide and the wall through the latest telling, on
+the scroll through earlier ones too.
 
 Sometimes the Telling asks a question, called a **fork**: a moment where your people must choose who they are. A waiting fork stops the turn from advancing until you answer or put it off. A fork left unanswered for 30 turns lapses. Your answer takes effect when you end the turn, and you can change it until then: the turn orb keeps the question as *You chose: ...* with **Change**.
 
