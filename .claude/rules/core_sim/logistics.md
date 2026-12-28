@@ -214,7 +214,7 @@ and old saves; nothing writes it.
 ## Goals, commands, save
 
 Goals live in `LaborAllocation.goals` (units) or a `BandOrder.target` (turns, food/fodder); leader bands
-only. Verbs: `supply_move`, `supply_fill`, `supply_not_now`, `band_goal`
+only. Verbs: `supply_move`, `supply_fill`, `supply_not_now`, `band_goal`, and `store_goal` (a tribe store's goal, below)
 (`logistics_commands.rs`). `SimState.logistics`
 carries the snoozes, queued moves and the open asks. The battle wear window behind `fighting` is saved
 on the equipment ledger (`SAVE_FORMAT_VERSION` 126; the weather lines took it to 127).
@@ -370,3 +370,42 @@ used and not stored, wears out.
   127).
 - Pinned by `integration_tests/tests/logistics_open_stores.rs` and
   `core_sim/tests/settlement.rs` (the nearest-member credit).
+
+## A tribe's store takes what its members spare (#1077 stage 2)
+
+Design: `docs/plan_logistics.md` §5.2. The mirror image of the open-store fetch, at the end of the pass.
+
+- **Step 6b of the pass** (`put_into_tribe_stores`, after the open asks are struck and before the books and
+  deliveries): for each standing store of a standing tribe of the same people
+  (`fixed_store::tribe_store_sites_in_world`, empty or not; a falling store is left out and takes
+  nothing), the members whose camp is within `reach_tiles` of it put in what they can spare. The
+  planner is a pure read of the plan's books; `PlannedMove.put` names the store and the goods move
+  in step 7 (`deliver_into_store`).
+- **Order**: goods whose open life is shortest first (gear is `weathering.gear_open_life_turns`, a
+  material its own life; a good that never wears goes last; ties by id), then members nearest the store, then band
+  id. A food store has the one good, `provisions`. The member's own pack carries (`carry_left`).
+- **What a member keeps**: a member with a chief keeps his goal (`giveable` at the routine urgency); a
+  leaderless member keeps the default chief food goal in turns (`labor_config.band_orders.starting_target`
+  for the food kind, times the band's asked use) and for goods what `giveable` leaves it. It also never puts
+  in so much that the good would read short next turn (the same `forecast_good` the row is struck from,
+  searched for the most stock that can leave).
+- **Food** moves only in the classes the store keeps (`StoreSpec::holds`), the oldest lots first
+  (`LocalStore::take_food_lots_where`), ages kept, and joins the store's contents. It is booked
+  `TransferCause::IntoStore` out of the giver's larder with the store tile, so the larder identity closes
+  through `transferSent` (the mirror of `FromStore` closing through `transferReceived`).
+  Materials and gear leave the member's stock and ledger as their own batches, readings, tier and wear kept.
+- **A store's goals**: `TileImprovement.store_goals` (good to units; food in units). Unset takes whatever fits;
+  set is the most of that good the store holds (what the pass puts in is held plus put, never past it); 0 takes none.
+- **No ping-pong**: a member puts in no good it was short of as the pass opened, asked for, was given or fetched
+  this turn (the book's stock moved), and everything drawn this turn is already planned when the put-ins are,
+  so a unit put in is never drawn the same turn. Pinned over 20 turns in
+  `integration_tests/tests/logistics_tribe_stores.rs`.
+- **`store_goal <faction_id> <x> <y> <branch> <good> <n|clear>`** (`logistics_commands::apply_store_goal`;
+  proto `StoreGoalCommand` field 117, `CommandPayload::StoreGoal`, `value: None` for `clear`; logged and replayed as
+  its text line). `good` is `provisions` (or `food`), a material or an equipment id. Refused in words for: no store
+  of that branch on the tile; a store of another people; a store that is not a tribe's; a tribe that is gone; a tribe
+  whose leader band has no leader; setting a goal for a good the store holds none of; clearing a good that has no goal.
+- **Wire** (append-only): `TileImprovementState.storeGoals` (`[StoreGoalState { good, value }]`, own people only;
+  native key `store_goals`, each entry `{good, value}`).
+- **Save**: `store_goals` rides the improvement (`SAVE_FORMAT_VERSION` 127).
+- A world with no tribe store has no site, so the step returns before it reads anything.

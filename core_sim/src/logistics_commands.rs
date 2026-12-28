@@ -630,3 +630,82 @@ pub fn apply_band_goal(
         }
     }
 }
+
+/// **`store_goal <faction> <x> <y> <branch> <good> <n|clear>`** - the most of one good a tribe's
+/// store takes from its members (units; food in units, `provisions` or `food`). `None` clears the
+/// goal, back to as much as members can spare. Refused for a store that is not there, not the
+/// faction's, not a tribe's, a tribe whose leader band has no leader, a good the store holds none of
+/// (setting a goal), or a good with no goal (clearing one).
+pub fn apply_store_goal(
+    world: &mut World,
+    faction: FactionId,
+    at: UVec2,
+    branch_name: &str,
+    good: &str,
+    value: Option<u32>,
+) -> Result<(), String> {
+    let branch = crate::intensification::BranchId::new(branch_name);
+    let (x, y) = (at.x, at.y);
+    let good = good_key(good).to_string();
+    let (store_faction, tribe, held) = {
+        let registry = world.resource::<crate::tile_improvement::TileImprovementRegistry>();
+        let Some(improvement) = registry.get(at, branch) else {
+            return Err(format!("There is no {branch_name} store at ({x}, {y})."));
+        };
+        (
+            improvement.faction,
+            improvement.owner_tribe(),
+            crate::fixed_store::held_units(improvement),
+        )
+    };
+    if store_faction != faction {
+        return Err(format!(
+            "The store at ({x}, {y}) is not one of your people's."
+        ));
+    }
+    let Some(tribe_id) = tribe else {
+        return Err(format!(
+            "The store at ({x}, {y}) is not your tribe's - only a tribe's store takes a goal."
+        ));
+    };
+    let leader_band = world
+        .get_resource::<crate::tribe::TribeRegistry>()
+        .and_then(|tribes| tribes.get(tribe_id))
+        .filter(|tribe| tribe.faction == faction)
+        .map(|tribe| tribe.leader.band);
+    let Some(leader_band) = leader_band else {
+        return Err(format!(
+            "The tribe that owned the store at ({x}, {y}) is gone - its goals are not set."
+        ));
+    };
+    let led = find_band(world, leader_band)
+        .is_some_and(|found| crate::staffing::band_has_a_leader(world, found.entity));
+    if !led {
+        return Err(
+            "The tribe has no leader yet - a store goal needs one; move its goods by hand."
+                .to_string(),
+        );
+    }
+    let mut registry = world.resource_mut::<crate::tile_improvement::TileImprovementRegistry>();
+    let improvement = registry
+        .get_mut(at, branch)
+        .expect("the store was just read from this registry");
+    match value {
+        Some(units) => {
+            if !held.contains_key(&good) {
+                return Err(format!(
+                    "The store at ({x}, {y}) holds no {good} - a goal is set for a good it holds."
+                ));
+            }
+            improvement.store_goals.insert(good, units);
+        }
+        None => {
+            if improvement.store_goals.remove(&good).is_none() {
+                return Err(format!(
+                    "The store at ({x}, {y}) has no goal for {good} to clear."
+                ));
+            }
+        }
+    }
+    Ok(())
+}

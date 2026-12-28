@@ -1763,6 +1763,15 @@ enum Command {
         good: String,
         value: u32,
     },
+    /// A tribe store's goal for one good (`None` clears it). See `apply_store_goal`.
+    StoreGoal {
+        faction: FactionId,
+        x: u32,
+        y: u32,
+        branch: String,
+        good: String,
+        value: Option<u32>,
+    },
     /// **"Not now"** on a proposed build. See `handle_defer_proposal`.
     DeferProposal {
         faction: FactionId,
@@ -9652,6 +9661,21 @@ fn command_from_payload(
             good,
             value,
         }),
+        ProtoCommandPayload::StoreGoal {
+            faction_id,
+            x,
+            y,
+            branch,
+            good,
+            value,
+        } => Some(Command::StoreGoal {
+            faction: FactionId(faction_id),
+            x,
+            y,
+            branch,
+            good,
+            value,
+        }),
         ProtoCommandPayload::DeferProposal {
             faction_id,
             band_id,
@@ -10517,6 +10541,7 @@ fn commanding_faction(command: &Command) -> Option<(FactionId, &'static str)> {
         Command::SupplyFill { faction, .. } => Some((*faction, "supply_fill")),
         Command::SupplyNotNow { faction, .. } => Some((*faction, "supply_not_now")),
         Command::BandGoal { faction, .. } => Some((*faction, "band_goal")),
+        Command::StoreGoal { faction, .. } => Some((*faction, "store_goal")),
         Command::WorkPriority { faction, .. } => Some((*faction, "work_priority")),
         Command::BenchPriority { faction, .. } => Some((*faction, "bench_priority")),
         Command::BenchMove { faction, .. } => Some((*faction, "bench_move")),
@@ -11145,6 +11170,24 @@ fn apply_command(app: &mut bevy::prelude::App, command: Command) {
                 value,
             );
             finish_logistics(app, faction, "band_goal", result);
+        }
+        Command::StoreGoal {
+            faction,
+            x,
+            y,
+            branch,
+            good,
+            value,
+        } => {
+            let result = core_sim::logistics_commands::apply_store_goal(
+                &mut app.world,
+                faction,
+                UVec2::new(x, y),
+                &branch,
+                &good,
+                value,
+            );
+            finish_logistics(app, faction, "store_goal", result);
         }
         Command::ExtendPen {
             faction,

@@ -240,6 +240,16 @@ pub struct TileImprovementState {
     pub owner_tribe: u64,
     /// The store is open to people (#1077): nobody with a claim to it is near, or it is a tribe's. To own people only.
     pub open_to_people: bool,
+    /// A tribe store's goals, one row per good set (#1077); own people only.
+    pub store_goals: Vec<StoreGoalState>,
+}
+
+/// **ONE GOAL OF A TRIBE'S STORE** (`snapshot.fbs` `StoreGoalState`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct StoreGoalState {
+    pub good: String,
+    /// The most units the store takes of the good.
+    pub value: u32,
 }
 
 /// **ONE GOOD HELD IN A GOODS STORE** (`snapshot.fbs` `StoredGoodState`).
@@ -292,6 +302,7 @@ impl Default for TileImprovementState {
             has_owner_tribe: false,
             owner_tribe: 0,
             open_to_people: false,
+            store_goals: Vec::new(),
         }
     }
 }

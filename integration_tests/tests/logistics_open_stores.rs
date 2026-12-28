@@ -361,9 +361,18 @@ fn a_tribe_store_serves_only_its_members_and_a_dissolved_tribe_opens_it_to_all()
     );
     run_turn(&mut outsider.app);
     assert_eq!(
-        pit_food(&outsider.app, at),
-        PIT_FOOD,
+        crossed(
+            &outsider.app,
+            outsider.taker,
+            TransferCause::FromStore,
+            TransferDirection::In
+        ),
+        0.0,
         "not a member: nothing"
+    );
+    assert!(
+        pit_food(&outsider.app, at) > PIT_FOOD,
+        "the member giver fills the tribe's store, which is not drawn on"
     );
 
     // A tribe the taker is in.
@@ -620,4 +629,235 @@ fn a_fetch_is_published_with_its_store_tile_and_the_row_shows_what_is_in_stores(
         "an ownerless pit holding food is open"
     );
     assert!(!improvement.has_owner_tribe);
+}
+
+const GOODS_STORES: &str = "goods_stores";
+const SPEARS: &str = "spears";
+const HIDE: &str = "hide";
+const FLINT_TIER: &str = "flint";
+const WORN: f32 = 33.0;
+const STORED_SPEARS: u32 = 3;
+const FETCHED_SPEARS: u32 = 2;
+const STORED_HIDE: f32 = 9.0;
+const FETCHED_HIDE: u32 = 4;
+const HIDE_READING: f32 = 0.5;
+const HIDE_KEY: [usize; 2] = [0, 0];
+
+fn goods_stores() -> BranchId {
+    BranchId::new(GOODS_STORES)
+}
+
+/// Raise a finished storehouse on `tile` (ownerless unless `owner`), holding three flint spears worn 33
+/// and nine hide read 0.5; `position` is where along the rung it stands (`None`: whole).
+fn raise_storehouse(app: &mut App, tile: UVec2, faction: FactionId, position: Option<f32>) {
+    let ladder = app.world.resource::<LadderConfigHandle>().get();
+    let rung = RungId::new(goods_stores(), "storehouse");
+    let (base, width) = tile_rung_span(rung, &ladder);
+    let mut registry = app.world.resource_mut::<TileImprovementRegistry>();
+    let house = registry.place_owned(tile, goods_stores(), faction, None, &ladder);
+    house.set_position(base + width, &ladder);
+    house.goods_items.place_batches(
+        SPEARS,
+        vec![core_sim::EquipmentBatch {
+            count: STORED_SPEARS,
+            tier: FLINT_TIER.to_string(),
+            grade: None,
+            wear: WORN,
+        }],
+    );
+    house.goods_materials.deposit_material(
+        HIDE,
+        core_sim::BandKey(HIDE_KEY.to_vec()),
+        scalar_from_f32(STORED_HIDE),
+        &std::collections::BTreeMap::from([("toughness".to_string(), HIDE_READING)]),
+    );
+    if let Some(fraction) = position {
+        house.set_position(base + width * fraction, &ladder);
+    }
+}
+
+fn spears_of(app: &App, band: Entity) -> Vec<(u32, String, f32)> {
+    app.world
+        .get::<core_sim::BandEquipment>(band)
+        .expect("the band keeps a ledger")
+        .batches_of(SPEARS)
+        .iter()
+        .map(|batch| (batch.count, batch.tier.clone(), batch.wear))
+        .collect()
+}
+
+fn hide_batches(app: &App, band: Entity) -> Vec<f32> {
+    app.world
+        .get::<PopulationCohort>(band)
+        .expect("band")
+        .stores
+        .material_batches(HIDE)
+        .filter(|(_, batch)| batch.characteristics.get("toughness") == Some(&HIDE_READING))
+        .map(|(_, batch)| batch.amount.to_f32())
+        .collect()
+}
+
+/// **GEAR AND MATERIALS FETCHED FROM AN OPEN STOREHOUSE ARRIVE AS THEY WERE STORED**: the spears at
+/// their tier and wear, the hide at its reading, booked `FromStore` with the storehouse's tile, and
+/// the storehouse loses exactly what the taker gained.
+#[test]
+fn gear_and_materials_from_an_open_storehouse_arrive_with_tier_wear_and_reading() {
+    let mut p = a_pair();
+    let at = tile_of(&p.app, p.taker);
+    raise_storehouse(&mut p.app, at, p.faction, None);
+    let before_hide = p
+        .app
+        .world
+        .get::<PopulationCohort>(p.taker)
+        .expect("band")
+        .stores
+        .material_total(HIDE)
+        .to_f32();
+    let before_spears: u32 = spears_of(&p.app, p.taker).iter().map(|b| b.0).sum();
+    for (good, amount) in [(SPEARS, FETCHED_SPEARS), (HIDE, FETCHED_HIDE)] {
+        apply_supply_move_from_store(
+            &mut p.app.world,
+            p.faction,
+            p.taker_id,
+            (at.x, at.y, GOODS_STORES),
+            good,
+            amount,
+        )
+        .expect("an open storehouse may be named");
+    }
+    run_turn(&mut p.app);
+    let arrived = spears_of(&p.app, p.taker);
+    // The same turn's weathering of idle gear lands after the fetch, so the wear is the stored wear or more.
+    assert!(
+        arrived
+            .iter()
+            .any(|(count, tier, wear)| *count == FETCHED_SPEARS
+                && tier == FLINT_TIER
+                && *wear >= WORN),
+        "two flint spears at their stored tier and wear arrive as one batch: {arrived:?}"
+    );
+    assert_eq!(
+        arrived.iter().map(|b| b.0).sum::<u32>(),
+        before_spears + FETCHED_SPEARS
+    );
+    let after_hide = p
+        .app
+        .world
+        .get::<PopulationCohort>(p.taker)
+        .expect("band")
+        .stores
+        .material_total(HIDE)
+        .to_f32();
+    assert_eq!(
+        (after_hide - before_hide).round(),
+        FETCHED_HIDE as f32,
+        "four hide arrive"
+    );
+    assert!(
+        !hide_batches(&p.app, p.taker).is_empty(),
+        "and they hold the stored reading"
+    );
+    let registry = p.app.world.resource::<TileImprovementRegistry>();
+    let house = registry.get(at, goods_stores()).expect("the storehouse");
+    assert_eq!(
+        house.goods_items.count_of(SPEARS),
+        STORED_SPEARS - FETCHED_SPEARS
+    );
+    assert_eq!(
+        house.goods_materials.material_total(HIDE).to_f32(),
+        STORED_HIDE - FETCHED_HIDE as f32
+    );
+    let booked = p
+        .app
+        .world
+        .get::<PopulationCohort>(p.taker)
+        .expect("band")
+        .last_turn_transfer_crossings
+        .iter()
+        .filter(|c| c.cause == TransferCause::FromStore && c.store == Some((at.x, at.y)))
+        .count();
+    assert!(booked >= 2, "both crossings name the storehouse tile");
+}
+
+/// **A STORE THAT IS FALLING IN STILL GIVES, AND GIVES NOTHING ONCE IT HAS FULLY FALLEN.**
+#[test]
+fn a_falling_store_still_gives_and_a_fallen_one_gives_nothing() {
+    let draw_from = |position: f32| -> f32 {
+        let mut p = a_pair();
+        let at = tile_of(&p.app, p.taker);
+        dig_pit(&mut p.app, at, p.faction, None, PIT_FOOD);
+        {
+            let ladder = p.app.world.resource::<LadderConfigHandle>().get();
+            let (base, width) = tile_rung_span(RungId::new(food_stores(), "storage_pit"), &ladder);
+            p.app
+                .world
+                .resource_mut::<TileImprovementRegistry>()
+                .get_mut(at, food_stores())
+                .expect("the pit")
+                .set_position(base + width * position, &ladder);
+        }
+        run_turn(&mut p.app);
+        crossed(
+            &p.app,
+            p.taker,
+            TransferCause::FromStore,
+            TransferDirection::In,
+        )
+    };
+    let standing = draw_from(1.0);
+    assert!(standing > 0.0, "control: a standing pit gives ({standing})");
+    let falling = draw_from(FALLING_FRACTION);
+    assert!(falling > 0.0, "a pit falling in still gives ({falling})");
+    let fallen = draw_from(0.0);
+    assert_eq!(fallen, 0.0, "a fallen pit gives nothing");
+}
+
+const FALLING_FRACTION: f32 = 0.5;
+
+/// **A QUEUED `supply_move` FROM A STORE SURVIVES A SAVE AND A LOAD AND ARRIVES.**
+#[test]
+fn a_queued_move_from_a_store_survives_save_and_load_and_arrives() {
+    let mut p = a_pair();
+    let at = tile_of(&p.app, p.taker);
+    dig_pit(&mut p.app, at, p.faction, None, PIT_FOOD);
+    let asked = 5;
+    apply_supply_move_from_store(
+        &mut p.app.world,
+        p.faction,
+        p.taker_id,
+        (at.x, at.y, FOOD_STORES),
+        FOOD,
+        asked,
+    )
+    .expect("queued");
+    let blob = core_sim::save::encode_save(&p.app.world).expect("the world encodes");
+    let (mut loaded, _) = core_sim::save::load_save(&blob).expect("the save loads");
+    let queued = loaded
+        .world
+        .resource::<core_sim::logistics::LogisticsState>()
+        .queued
+        .clone();
+    assert_eq!(queued.len(), 1, "liveness: the queued move came back");
+    assert_eq!(
+        queued[0].store,
+        Some((at.x, at.y, food_stores())),
+        "with its store"
+    );
+    run_turn(&mut loaded);
+    let mut bands = loaded.world.query::<(Entity, &BandId)>();
+    let taker = bands
+        .iter(&loaded.world)
+        .find(|(_, id)| **id == p.taker_id)
+        .map(|(e, _)| e)
+        .expect("the taker");
+    let fetched = crossed(
+        &loaded,
+        taker,
+        TransferCause::FromStore,
+        TransferDirection::In,
+    );
+    assert!(
+        fetched >= asked as f32,
+        "the loaded world carried the move ({fetched})"
+    );
 }

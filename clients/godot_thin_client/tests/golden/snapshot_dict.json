@@ -36664,6 +36664,12 @@
       "open_to_people": false,
       "owner_tribe": 6,
       "store_capacity": 106.93,
+      "store_goals": [
+        {
+          "good": "tile_improvements[0].store_goals[0].good",
+          "value": 41
+        }
+      ],
       "store_in_reach": true,
       "store_owner_band": 31,
       "store_spoiled": 79.93,
@@ -36734,6 +36740,12 @@
       "open_to_people": false,
       "owner_tribe": 153,
       "store_capacity": 19.26,
+      "store_goals": [
+        {
+          "good": "tile_improvements[1].store_goals[0].good",
+          "value": 148
+        }
+      ],
       "store_in_reach": true,
       "store_owner_band": 154,
       "store_spoiled": 32.43,
@@ -36804,6 +36816,12 @@
       "open_to_people": true,
       "owner_tribe": 200,
       "store_capacity": 30.91,
+      "store_goals": [
+        {
+          "good": "tile_improvements[2].store_goals[0].good",
+          "value": 91
+        }
+      ],
       "store_in_reach": false,
       "store_owner_band": 21,
       "store_spoiled": 18.16,
@@ -36874,6 +36892,12 @@
       "open_to_people": false,
       "owner_tribe": 27,
       "store_capacity": 27.129999,
+      "store_goals": [
+        {
+          "good": "tile_improvements[3].store_goals[0].good",
+          "value": 174
+        }
+      ],
       "store_in_reach": true,
       "store_owner_band": 128,
       "store_spoiled": 57.040001,

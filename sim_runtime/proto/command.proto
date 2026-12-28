@@ -499,6 +499,18 @@ message BandGoalCommand {
   uint32 value = 4;
 }
 
+// `store_goal`: the most of one good a tribe's store takes from its members (units; food in units).
+// `clear` set removes the goal (back to "as much as members can spare"); `value` is read when it is unset.
+message StoreGoalCommand {
+  uint32 faction_id = 1;
+  uint32 x = 2;
+  uint32 y = 3;
+  string branch = 4;
+  string good = 5;
+  uint32 value = 6;
+  bool clear = 7;
+}
+
 // A BAND ORDER (#860): `kind` is "food", "fodder" or a material id. `target` and `priority` (`high`,
 // `normal` or `low`) are read for SET only. Refused for a band with no leader yet.
 message BandOrderCommand {
@@ -2224,5 +2236,7 @@ message CommandEnvelope {
     BenchKitCountCommand bench_kit_count = 115;
     // 115 is held by `bench_kit_count`, so the rank-aware bench move takes 116 (append-only).
     BenchMoveCommand bench_move = 116;
+    // 116 is held by `bench_move`, so the tribe store's goal takes 117 (append-only).
+    StoreGoalCommand store_goal = 117;
   }
 }

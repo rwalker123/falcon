@@ -163,6 +163,18 @@ pub(crate) fn tile_improvement_states(
                     && goods.open_stores.iter().any(|store| {
                         store.tile == improvement.tile && store.branch == improvement.branch
                     }),
+                store_goals: if own {
+                    improvement
+                        .store_goals
+                        .iter()
+                        .map(|(good, value)| sim_runtime::StoreGoalState {
+                            good: good.clone(),
+                            value: *value,
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                },
                 has_store_owner: own && improvement.owner_band().is_some(),
                 store_owner_band: if own {
                     improvement.owner_band().map_or(0, |band| band.0)

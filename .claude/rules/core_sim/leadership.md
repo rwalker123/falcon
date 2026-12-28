@@ -743,3 +743,10 @@ priority included) stops that tribe's works at `factions[i].tribes[k].works[w]` 
 
 Export writes no tribes and notes "tribes are not exported" (so no works either).
 
+## A tribe's store takes what its members spare (#1077 stage 2)
+
+A store a tribe levy row places is the tribe's from its first work (`logistics.md` -> "Who owns a store"). At the
+end of each logistics pass the members in reach put in what they can spare: a member with a chief keeps his goal,
+a leaderless one keeps the default chief food goal in turns. The tribe leader sets the most of each good the store
+takes with `store_goal` (refused while the leader band has no leader), and a good with no goal takes whatever fits.
+The mechanism, the order and the refusals are `logistics.md` -> "A tribe's store takes what its members spare".

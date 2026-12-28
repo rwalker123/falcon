@@ -1560,6 +1560,16 @@ pub(crate) fn tile_improvements_to_array(
         let _ = dict.insert("has_owner_tribe", row.hasOwnerTribe());
         let _ = dict.insert("owner_tribe", row.ownerTribe() as i64);
         let _ = dict.insert("open_to_people", row.openToPeople());
+        let mut store_goals = VarArray::new();
+        if let Some(goals) = row.storeGoals() {
+            for goal in goals.iter() {
+                let mut entry = VarDictionary::new();
+                let _ = entry.insert("good", goal.good().unwrap_or(""));
+                let _ = entry.insert("value", i64::from(goal.value()));
+                store_goals.push(&entry.to_variant());
+            }
+        }
+        let _ = dict.insert("store_goals", &store_goals);
         let _ = dict.insert("build_fraction", f64::from(row.buildFraction()));
         crate::dict::population::insert_build_crew(
             &mut dict,

@@ -4,7 +4,7 @@ use crate::codec::subsistence::{
     create_build_toe, create_upkeep_toe, decode_build_toe, decode_upkeep_toe,
 };
 use crate::codec::{map_rows, map_rows_if_present, text, FbBuilder};
-use crate::state::routes::{RouteState, StoredGoodState, TileImprovementState};
+use crate::state::routes::{RouteState, StoreGoalState, StoredGoodState, TileImprovementState};
 use crate::state::subsistence::BuildLegState;
 use crate::world::{WorldDelta, WorldSnapshot};
 use flatbuffers::WIPOffset;
@@ -104,6 +104,21 @@ fn create_tile_improvements<'a>(
                 })
                 .collect();
             let stored_goods = builder.create_vector(&good_offsets);
+            let goal_offsets: Vec<_> = improvement
+                .store_goals
+                .iter()
+                .map(|goal| {
+                    let id = builder.shared_string(&goal.good);
+                    fb::StoreGoalState::create(
+                        builder,
+                        &fb::StoreGoalStateArgs {
+                            good: Some(id),
+                            value: goal.value,
+                        },
+                    )
+                })
+                .collect();
+            let store_goals = builder.create_vector(&goal_offsets);
             fb::TileImprovementState::create(
                 builder,
                 &fb::TileImprovementStateArgs {
@@ -144,6 +159,7 @@ fn create_tile_improvements<'a>(
                     hasOwnerTribe: improvement.has_owner_tribe,
                     ownerTribe: improvement.owner_tribe,
                     openToPeople: improvement.open_to_people,
+                    storeGoals: Some(store_goals),
                 },
             )
         })
@@ -266,6 +282,17 @@ fn decode_tile_improvement(improvement: fb::TileImprovementState<'_>) -> TileImp
         has_owner_tribe: improvement.hasOwnerTribe(),
         owner_tribe: improvement.ownerTribe(),
         open_to_people: improvement.openToPeople(),
+        store_goals: improvement
+            .storeGoals()
+            .map(|rows| {
+                rows.iter()
+                    .map(|row| StoreGoalState {
+                        good: text(row.good()),
+                        value: row.value(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
     }
 }
 

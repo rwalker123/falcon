@@ -7265,6 +7265,17 @@ table TileImprovementState {
   hasOwnerTribe:bool = false;
   ownerTribe:ulong = 0;
   openToPeople:bool = false;
+  // --- A TRIBE STORE'S GOALS (appended last, #1077 stage 2) ---------------------------------------
+  //   storeGoals      - the most of each good a tribe's store takes from its members (`store_goal`);
+  //                     a good with no row takes as much as members can spare. Own-people gate.
+  storeGoals:[StoreGoalState];
+}
+
+// ONE GOAL OF A TRIBE'S STORE (`TileImprovementState.storeGoals`): the good (`provisions` for food,
+// else a material or equipment id) and the most units the store takes of it.
+table StoreGoalState {
+  good:string;
+  value:uint = 0;
 }
 
 // ONE GOOD HELD IN A GOODS STORE (`TileImprovementState.storedGoods`): an equipment item or a material,

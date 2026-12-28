@@ -32,7 +32,7 @@ use crate::components::{
     BandId, Expedition, FoodMix, LaborAllocation, LaborTarget, PopulationCohort, ResidentBand,
     Tile, JUST_STORED,
 };
-use crate::demographics_config::{DemographicsConfigHandle, KeepingConfig, StoreSpec};
+use crate::demographics_config::{DemographicsConfigHandle, KeepingConfig, StoreHolds, StoreSpec};
 use crate::intensification::{BranchId, LadderConfig, LadderConfigHandle};
 use crate::ladder_ids::RungId;
 use crate::orders::FactionId;
@@ -441,6 +441,103 @@ pub struct OpenStore {
     pub held: BTreeMap<String, f32>,
 }
 
+/// **WHAT A STORE HOLDS, per good, in units**: food under `FOOD`, a material under its id, an item
+/// under its id. A good it holds none of is absent.
+pub fn held_units(improvement: &crate::tile_improvement::TileImprovement) -> BTreeMap<String, f32> {
+    let mut held: BTreeMap<String, f32> = BTreeMap::new();
+    let food = improvement.contents.total().to_f32();
+    if food > 0.0 {
+        held.insert(crate::components::FOOD.to_string(), food);
+    }
+    for (material, _) in improvement.goods_materials.materials() {
+        let amount = improvement
+            .goods_materials
+            .material_total(material)
+            .to_f32();
+        if amount > 0.0 {
+            held.insert(material.to_string(), amount);
+        }
+    }
+    for (item, _) in improvement.goods_items.batches() {
+        let units = improvement.goods_items.count_of(item);
+        if units > 0 {
+            held.insert(item.to_string(), units as f32);
+        }
+    }
+    held
+}
+
+/// **A TRIBE'S STANDING STORE, AS ITS MEMBERS FILL IT** (#1077 stage 2): empty or not, one that still
+/// takes goods. `room` is the capacity left, in food units (a food store) or carry weight (a goods
+/// store); `goals` the most of each good the store takes (`TileImprovement::store_goals`).
+#[derive(Debug, Clone)]
+pub struct TribeStoreSite {
+    pub tile: UVec2,
+    pub branch: BranchId,
+    pub faction: FactionId,
+    pub tribe: crate::tribe::TribeId,
+    pub members: Vec<BandId>,
+    pub spec: crate::demographics_config::StoreSpec,
+    pub goals: BTreeMap<String, u32>,
+    pub held: BTreeMap<String, f32>,
+    pub room: f32,
+}
+
+/// **EVERY STANDING STORE OF A STANDING TRIBE**, in `(y, x, branch)` order. A falling store takes
+/// nothing and is left out.
+pub fn tribe_store_sites_in_world(world: &bevy::prelude::World) -> Vec<TribeStoreSite> {
+    let (Some(demographics), Some(ladder), Some(improvements), Some(tribes)) = (
+        world.get_resource::<DemographicsConfigHandle>(),
+        world.get_resource::<LadderConfigHandle>(),
+        world.get_resource::<TileImprovementRegistry>(),
+        world.get_resource::<crate::tribe::TribeRegistry>(),
+    ) else {
+        return Vec::new();
+    };
+    let materials = world
+        .get_resource::<crate::materials_config::MaterialsConfigHandle>()
+        .map_or_else(crate::materials_config::MaterialsConfig::builtin, |h| {
+            h.get()
+        });
+    let (demographics, ladder) = (demographics.get(), ladder.get());
+    let mut sites = Vec::new();
+    for improvement in improvements.iter() {
+        let Some(tribe) = improvement
+            .owner_tribe()
+            .and_then(|id| tribes.get(id))
+            .filter(|tribe| tribe.faction == improvement.faction)
+        else {
+            continue;
+        };
+        let Some(view) = store_view(&demographics.keeping, &ladder, improvement) else {
+            continue;
+        };
+        if !view.standing {
+            continue;
+        }
+        let used = match view.spec.holds {
+            StoreHolds::Food => improvement.contents.total().to_f32(),
+            StoreHolds::Goods => {
+                let carry = crate::dealings::pack_of(world, improvement.faction);
+                improvement.goods_weight(&carry, &materials).to_f32()
+            }
+        };
+        sites.push(TribeStoreSite {
+            tile: improvement.tile,
+            branch: improvement.branch,
+            faction: improvement.faction,
+            tribe: tribe.id,
+            members: tribe.members.iter().copied().collect(),
+            goals: improvement.store_goals.clone(),
+            held: held_units(improvement),
+            room: (view.spec.capacity - used).max(0.0),
+            spec: view.spec,
+        });
+    }
+    sites.sort_by_key(|site| (site.tile.y, site.tile.x, site.branch));
+    sites
+}
+
 /// **EVERY OPEN STORE IN THE WORLD**, in `(y, x, branch)` order, read off the world for the bands
 /// `residents` (`(band, faction, camp)`).
 ///
@@ -502,26 +599,7 @@ pub fn open_stores_over(
         if store_view(scene.keeping, scene.ladder, improvement).is_none() {
             continue;
         }
-        let mut held: BTreeMap<String, f32> = BTreeMap::new();
-        let food = improvement.contents.total().to_f32();
-        if food > 0.0 {
-            held.insert(crate::components::FOOD.to_string(), food);
-        }
-        for (material, _) in improvement.goods_materials.materials() {
-            let amount = improvement
-                .goods_materials
-                .material_total(material)
-                .to_f32();
-            if amount > 0.0 {
-                held.insert(material.to_string(), amount);
-            }
-        }
-        for (item, _) in improvement.goods_items.batches() {
-            let units = improvement.goods_items.count_of(item);
-            if units > 0 {
-                held.insert(item.to_string(), units as f32);
-            }
-        }
+        let held = held_units(improvement);
         if held.is_empty() {
             continue;
         }

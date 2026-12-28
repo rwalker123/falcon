@@ -540,6 +540,16 @@ pub enum CommandPayload {
         good: String,
         value: u32,
     },
+    /// **A tribe store's goal for one good** (`store_goal <faction> <x> <y> <branch> <good> <n|clear>`):
+    /// `value` `None` clears it.
+    StoreGoal {
+        faction_id: u32,
+        x: u32,
+        y: u32,
+        branch: String,
+        good: String,
+        value: Option<u32>,
+    },
     /// **"Not now" on a proposed build** (`defer_proposal <faction> <band> <build-key>`).
     DeferProposal {
         faction_id: u32,
@@ -2665,6 +2675,22 @@ impl CommandEnvelope {
                 good: good.clone(),
                 value: *value,
             }),
+            CommandPayload::StoreGoal {
+                faction_id,
+                x,
+                y,
+                branch,
+                good,
+                value,
+            } => pb::command_envelope::Command::StoreGoal(pb::StoreGoalCommand {
+                faction_id: *faction_id,
+                x: *x,
+                y: *y,
+                branch: branch.clone(),
+                good: good.clone(),
+                value: value.unwrap_or_default(),
+                clear: value.is_none(),
+            }),
             CommandPayload::DeferProposal {
                 faction_id,
                 band_id,
@@ -3822,6 +3848,14 @@ impl CommandEnvelope {
                 band_id: cmd.band_id,
                 good: cmd.good,
                 value: cmd.value,
+            },
+            pb::command_envelope::Command::StoreGoal(cmd) => CommandPayload::StoreGoal {
+                faction_id: cmd.faction_id,
+                x: cmd.x,
+                y: cmd.y,
+                branch: cmd.branch,
+                good: cmd.good,
+                value: (!cmd.clear).then_some(cmd.value),
             },
             pb::command_envelope::Command::DeferProposal(cmd) => CommandPayload::DeferProposal {
                 faction_id: cmd.faction_id,

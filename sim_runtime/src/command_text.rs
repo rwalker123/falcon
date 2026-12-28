@@ -309,6 +309,12 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
         usage: "band_goal <faction_id> <band_id> <good> <value>",
     },
     CommandVerbHelp {
+        verb: "store_goal",
+        aliases: &[],
+        summary: "SET A TRIBE STORE'S GOAL for one good (#1077): the most of `<good>` (`provisions` or a material or equipment id; units) the store takes from its members; `clear` removes it, back to as much as members can spare. Refused for a store that is not a tribe's, a good the store does not hold, or a tribe with no leader.",
+        usage: "store_goal <faction_id> <x> <y> <branch> <good> <n|clear>",
+    },
+    CommandVerbHelp {
         verb: "approve_proposal",
         aliases: &[],
         summary: "APPROVE THE CHIEF'S BUILD PROPOSAL for a band: when a band with a leader has idle hands the chief proposes one build (the band's published `chiefProposals` row). Approving re-checks it, declares the build exactly as `build <verb>` would and raises the keep order for any material it is short of, in one step. Refused for a band with no proposal or one that is no longer possible.",
@@ -693,6 +699,9 @@ pub enum CommandParseError {
 /// The word that names an open store as a `supply_move`'s source: `supply_move <faction> store <x> <y>
 /// <branch> <to_band> <good> <amount>`.
 const SUPPLY_MOVE_STORE_TOKEN: &str = "store";
+
+/// The `store_goal` value word that removes a goal.
+const STORE_GOAL_CLEAR_TOKEN: &str = "clear";
 
 const UNIT_WORD_FOLLOW: &str = "follow";
 /// The `unit_request` word that clears a request override.
@@ -1744,6 +1753,26 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 band_id: parse_u64(band, "band_goal band")?,
                 good: good.to_owned(),
                 value: parse_u32(value, "band_goal value")?,
+            })
+        }
+        "store_goal" => {
+            let faction = next_arg(&mut parts, "faction_id")?;
+            let x = next_arg(&mut parts, "x")?;
+            let y = next_arg(&mut parts, "y")?;
+            let branch = next_arg(&mut parts, "branch")?;
+            let good = next_arg(&mut parts, "good")?;
+            let value = next_arg(&mut parts, "value")?;
+            Ok(CommandPayload::StoreGoal {
+                faction_id: parse_u32(faction, "store_goal faction")?,
+                x: parse_u32(x, "store_goal x")?,
+                y: parse_u32(y, "store_goal y")?,
+                branch: branch.to_owned(),
+                good: good.to_owned(),
+                value: if value == STORE_GOAL_CLEAR_TOKEN {
+                    None
+                } else {
+                    Some(parse_u32(value, "store_goal value")?)
+                },
             })
         }
         "defer_proposal" => {
@@ -3964,6 +3993,19 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             good,
             value,
         } => format!("band_goal {faction_id} {band_id} {good} {value}"),
+        CommandPayload::StoreGoal {
+            faction_id,
+            x,
+            y,
+            branch,
+            good,
+            value,
+        } => match value {
+            Some(value) => format!("store_goal {faction_id} {x} {y} {branch} {good} {value}"),
+            None => format!(
+                "store_goal {faction_id} {x} {y} {branch} {good} {STORE_GOAL_CLEAR_TOKEN}"
+            ),
+        },
         CommandPayload::DeferProposal {
             faction_id,
             band_id,
@@ -7468,6 +7510,28 @@ mod tests {
                     faction_id: 0,
                     band_id: 905,
                     good: "fodder".into(),
+                },
+            ),
+            (
+                "store_goal 0 4 7 food_stores provisions 120",
+                CommandPayload::StoreGoal {
+                    faction_id: 0,
+                    x: 4,
+                    y: 7,
+                    branch: "food_stores".into(),
+                    good: "provisions".into(),
+                    value: Some(120),
+                },
+            ),
+            (
+                "store_goal 0 4 7 goods_stores hide clear",
+                CommandPayload::StoreGoal {
+                    faction_id: 0,
+                    x: 4,
+                    y: 7,
+                    branch: "goods_stores".into(),
+                    good: "hide".into(),
+                    value: None,
                 },
             ),
             (
