@@ -471,7 +471,7 @@ party coming home, a band merging) can eat it. Engine: `core_sim/src/spoilage.rs
   `spoilage::base_shelf_life`. Validated: at load (`KeepingConfig::validate`) every entry names a
   configured class, a finite `shelf_life_turns` STRICTLY above that class's base (a preservation
   that does not lengthen is a lever that does nothing) and no `(rung, class)` pair twice; at boot
-  (`build_headless_app` -> `validate_preservation(&ladder)` and `validate_fixed_stores(&ladder)`,
+  (`build_headless_app` -> `validate_preservation(&ladder)` and `validate_fixed_stores(&ladder)`; a `holds: goods` store needs no preservation entry and a food store needs one,
   panics like the fauna/flora reconciliations) the rung must exist, must be one something raises
   (not a root) and must sit on a `band` or `tile` branch, and a tile-kind entry needs a
   `fixed_stores` capacity for its rung (and every store a preservation entry). Pinned by

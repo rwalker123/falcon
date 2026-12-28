@@ -4,7 +4,7 @@ use crate::codec::subsistence::{
     create_build_toe, create_upkeep_toe, decode_build_toe, decode_upkeep_toe,
 };
 use crate::codec::{map_rows, map_rows_if_present, text, FbBuilder};
-use crate::state::routes::{RouteState, TileImprovementState};
+use crate::state::routes::{RouteState, StoredGoodState, TileImprovementState};
 use crate::state::subsistence::BuildLegState;
 use crate::world::{WorldDelta, WorldSnapshot};
 use flatbuffers::WIPOffset;
@@ -87,6 +87,23 @@ fn create_tile_improvements<'a>(
             let build_blocked_reason = builder.shared_string(&improvement.build_blocked_reason);
             let upkeep_toe = create_upkeep_toe(builder, &improvement.upkeep_toe);
             let build_toe = create_build_toe(builder, &improvement.build_toe);
+            let good_offsets: Vec<_> = improvement
+                .stored_goods
+                .iter()
+                .map(|good| {
+                    let id = builder.shared_string(&good.good);
+                    let group = builder.shared_string(&good.group);
+                    fb::StoredGoodState::create(
+                        builder,
+                        &fb::StoredGoodStateArgs {
+                            good: Some(id),
+                            group: Some(group),
+                            amount: good.amount,
+                        },
+                    )
+                })
+                .collect();
+            let stored_goods = builder.create_vector(&good_offsets);
             fb::TileImprovementState::create(
                 builder,
                 &fb::TileImprovementStateArgs {
@@ -120,6 +137,10 @@ fn create_tile_improvements<'a>(
                     storeSpoiled: improvement.store_spoiled,
                     buildFraction: improvement.build_fraction,
                     storeInReach: improvement.store_in_reach,
+                    storesGoods: improvement.stores_goods,
+                    storedGoods: Some(stored_goods),
+                    storedWeight: improvement.stored_weight,
+                    turnsUntilLost: improvement.turns_until_lost,
                 },
             )
         })
@@ -224,6 +245,21 @@ fn decode_tile_improvement(improvement: fb::TileImprovementState<'_>) -> TileImp
         store_spoiled: improvement.storeSpoiled(),
         build_fraction: improvement.buildFraction(),
         store_in_reach: improvement.storeInReach(),
+        stores_goods: improvement.storesGoods(),
+        stored_goods: improvement
+            .storedGoods()
+            .map(|rows| {
+                rows.iter()
+                    .map(|row| StoredGoodState {
+                        good: text(row.good()),
+                        group: text(row.group()),
+                        amount: row.amount(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        stored_weight: improvement.storedWeight(),
+        turns_until_lost: improvement.turnsUntilLost(),
     }
 }
 

@@ -1191,6 +1191,10 @@ fn create_populations<'a>(
                     longMoveLeavesFood: cohort.long_move_leaves_food,
                     longMoveLeavesItems: cohort.long_move_leaves_items,
                     longMoveLeavesMaterials: cohort.long_move_leaves_materials,
+                    longMoveStoresFood: cohort.long_move_stores_food,
+                    longMoveStoresItems: cohort.long_move_stores_items,
+                    longMoveStoresMaterials: cohort.long_move_stores_materials,
+                    goodsWeathering: cohort.goods_weathering,
                     foodLeftBehind: cohort.food_left_behind,
                     // WHAT TO MAKE NEXT — appended last. Always written; empty is a real answer.
                     craftSuggestions: Some(craft_suggestions),
@@ -2142,6 +2146,8 @@ fn decode_population(
             short_before_bench: row.shortBeforeBench(),
             made: decode_good_flows(row.made()),
             used: decode_good_flows(row.used()),
+            sheltered: row.sheltered(),
+            open: row.open(),
         }),
         leadership_from_tribe: cohort.leadershipFromTribe(),
         open_asks: map_rows(cohort.openAsks(), |row| OpenAskState {
@@ -2332,6 +2338,10 @@ fn decode_population(
         long_move_leaves_food: cohort.longMoveLeavesFood(),
         long_move_leaves_items: cohort.longMoveLeavesItems(),
         long_move_leaves_materials: cohort.longMoveLeavesMaterials(),
+        long_move_stores_food: cohort.longMoveStoresFood(),
+        long_move_stores_items: cohort.longMoveStoresItems(),
+        long_move_stores_materials: cohort.longMoveStoresMaterials(),
+        goods_weathering: cohort.goodsWeathering(),
         food_left_behind: cohort.foodLeftBehind(),
         craft_suggestions: map_rows(cohort.craftSuggestions(), |suggestion| {
             CraftSuggestionState {
@@ -3051,6 +3061,8 @@ fn create_store_rows<'a>(
                     shortBeforeBench: row.short_before_bench,
                     made: Some(made),
                     used: Some(used),
+                    sheltered: row.sheltered,
+                    open: row.open,
                 },
             )
         })

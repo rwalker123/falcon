@@ -706,6 +706,8 @@ fn equipment_batches_survive_a_checkpoint_round_trip() {
 #[test]
 fn a_spawned_band_owns_exactly_its_default_outfit() {
     let mut app = build_test_app();
+    // Idle stock weathers (#1077); this fixture counts the opening outfit, not the weather.
+    core_sim::make_weatherproof(&mut app);
     // **The SHIPPED equipment config, put back deliberately.** `build_test_app` installs
     // `for_a_stocked_fixture` so a fixture whose subject is something else gets bands that own gear;
     // this fixture's subject IS the shipped opening, so it says so (`equipment.md` -> "A FIXTURE

@@ -80,7 +80,13 @@ pub fn world_band_goods(world: &World, entity: Entity) -> BTreeMap<String, GoodF
         })
         .map(|brief| brief.made_for_others_by_item())
         .unwrap_or_default();
+    let weather_lines = world
+        .get::<crate::components::BandId>(entity)
+        .zip(world.get_resource::<crate::weathering::GoodsWeather>())
+        .map(|(id, weather)| weather.lines_of(*id).clone())
+        .unwrap_or_default();
     let facts = BandFacts {
+        weather: &weather_lines,
         build_piles: &build_piles,
         cohort,
         allocation: world.get::<LaborAllocation>(entity),

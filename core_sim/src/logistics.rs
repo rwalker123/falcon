@@ -146,6 +146,10 @@ pub enum FlowSource {
     Builds,
     /// Battle: the wear fighting puts on gear.
     Fighting,
+    /// **The open air** (#1077): the spare gear and material that wore out lying about. It is no
+    /// ask - nobody is short of what the weather took - so it sits in the shown use and net but not
+    /// in the figures an ask, a shortage or a giveable is struck on.
+    Weather,
 }
 
 impl FlowSource {
@@ -160,6 +164,7 @@ impl FlowSource {
             FlowSource::Roads => "roads",
             FlowSource::Builds => "builds",
             FlowSource::Fighting => "fighting",
+            FlowSource::Weather => "weather",
         }
     }
 }
@@ -192,8 +197,15 @@ pub struct GoodInputs {
     /// Units held (a material summed over ratings; a kit the live units).
     pub stock: f32,
     /// Per-turn use: food and fodder drawn, a material's standing draw and what the bench takes in, a
-    /// kit's wear in units. The sum of [`Self::used`].
+    /// kit's wear in units, and the weather's. The sum of [`Self::used`].
     pub use_per_turn: f32,
+    /// **The part of [`Self::use_per_turn`] the open air took** (#1077): in the shown use and net,
+    /// out of the asked ones, and not use - a good only the weather touches reads Unused.
+    pub weather: f32,
+    /// **Spare units (or amount) under a goods store's roof** (#1077), shown on the stores row.
+    pub sheltered: f32,
+    /// **Spare units (or amount) lying in the open** (#1077), shown on the stores row.
+    pub open: f32,
     /// Per-turn made less used (`0` when neither is known), the bench included: the sum of
     /// [`Self::made`] less [`Self::use_per_turn`].
     pub net: f32,
@@ -272,6 +284,9 @@ impl Default for GoodInputs {
             is_larder: false,
             stock: 0.0,
             use_per_turn: 0.0,
+            weather: 0.0,
+            sheltered: 0.0,
+            open: 0.0,
             net: 0.0,
             made: Vec::new(),
             used: Vec::new(),
@@ -508,7 +523,10 @@ fn purpose_of(inputs: &GoodInputs, short: u32, cfg: &LogisticsConfig) -> Purpose
 /// **ONE GOOD, FORECAST** — the whole row.
 pub fn forecast_good(inputs: GoodInputs, cfg: &LogisticsConfig) -> GoodFigures {
     let forecast = look_stock(&inputs, inputs.net, cfg).max(0.0);
-    let runout = runout_turns(inputs.stock, inputs.net);
+    // **The weather is no drain a stock runs out through** (#1077): it takes a share of what is left
+    // each turn, so it never empties a stock, and a runout read through it would promise an end it
+    // does not have.
+    let runout = runout_turns(inputs.stock, inputs.net + inputs.weather);
     let short = shortfall(&inputs, cfg);
     let short_before_bench = shortfall_before_bench(&inputs, short);
     let urgency = urgency_of(&inputs, short, cfg);
@@ -526,7 +544,7 @@ pub fn forecast_good(inputs: GoodInputs, cfg: &LogisticsConfig) -> GoodFigures {
         && inputs
             .goal_units
             .is_some_and(|goal| goal > 0.0 && inputs.stock + WHOLE_UNIT_TOLERANCE < goal);
-    let unused = inputs.use_per_turn <= NO_FLOW
+    let unused = inputs.use_per_turn - inputs.weather <= NO_FLOW
         && inputs.goal_units.unwrap_or(0.0) <= 0.0
         && inputs.hands <= NO_FLOW
         && inputs.committed <= NO_FLOW;

@@ -3764,6 +3764,13 @@ pub struct LadderKnowledge {
     /// rot, and the two are summed and capped at one full turn. Finite, `> 0` and at most
     /// [`MAX_STORAGE_KEPT_WEIGHT`], so kept food never teaches faster than rot. A playtest dial.
     pub storage_kept_weight: f32,
+    /// **HOW MANY FOOD UNITS OF STORAGE PRACTICE ONE UNIT OF CARRY WEIGHT OF GOODS LOST IS WORTH**
+    /// (#1077): a spear, a hide or a pile of fibre lost to the open air (or left behind on a long
+    /// move) weighs against the band's need as that many units of rot, so a people with no food
+    /// rotting still learns `storage` from idle gear alone. Added to the rot term of
+    /// `spoilage::storage_practice`; the per-band per-turn cap stays. Finite and `>= 0` (`0`
+    /// switches goods teaching off). A playtest dial.
+    pub storage_lesson_goods_weight: f32,
 }
 
 /// The shortest kept age that is not "eaten the moment it landed" - a threshold of zero would count
@@ -5958,6 +5965,20 @@ fn validate_knowledge(knowledge: &LadderKnowledge) -> Result<(), LadderConfigErr
             value: format!("storage_kept_weight = {}", knowledge.storage_kept_weight),
         });
     }
+    if !knowledge.storage_lesson_goods_weight.is_finite()
+        || knowledge.storage_lesson_goods_weight < 0.0
+    {
+        return Err(LadderConfigError::Invalid {
+            field: "knowledge".to_string(),
+            constraint: "weigh goods lost to the open at a finite number of food units a unit of \
+                         carry weight, zero or more"
+                .to_string(),
+            value: format!(
+                "storage_lesson_goods_weight = {}",
+                knowledge.storage_lesson_goods_weight
+            ),
+        });
+    }
     Ok(())
 }
 
@@ -7287,6 +7308,8 @@ mod tests {
             ("food_stores:unstored", "No store", "no store"),
             ("food_stores:storage_pit", "Storage pit", "a storage pit"),
             ("food_stores:granary", "Granary", "a granary"),
+            ("goods_stores:unhoused", "No roof", "no roof"),
+            ("goods_stores:storehouse", "Storehouse", "a storehouse"),
             (
                 "belief:gathering_ground",
                 "Gathering ground",
@@ -7400,12 +7423,13 @@ mod tests {
             .map(RungDef::rung_id);
         assert_eq!(above_root, Some(graft.rung_id()));
         assert!(graft.trait_set().has(RungTrait::Managed));
-        // The shipped `food_stores` and `belief` branches are tile branches too; the novel one joins
-        // them.
+        // The shipped `food_stores`, `goods_stores` and `belief` branches are tile branches too; the
+        // novel one joins them.
         assert_eq!(
             ladder.branches_of(SourceKind::Tile).collect::<Vec<_>>(),
             [
                 BranchId::new("food_stores"),
+                BranchId::new("goods_stores"),
                 BranchId::new("belief"),
                 orchard
             ]

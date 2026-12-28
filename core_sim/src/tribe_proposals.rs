@@ -176,7 +176,7 @@ fn owns_a_store(world: &World, band: BandId, faction: FactionId) -> bool {
                 && improvement.faction == faction
                 && keeping
                     .keeping
-                    .store_spec(&ladder, improvement.held_rung())
+                    .food_store_spec(&ladder, improvement.held_rung())
                     .is_some()
         })
 }

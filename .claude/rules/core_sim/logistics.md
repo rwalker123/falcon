@@ -125,8 +125,8 @@ above `NO_FLOW` are listed, in the order below. On every row `sum(used) = use_pe
 |---|---|---|
 | Food | `work` (steady income) | `people` (forward demand) |
 | Fodder | `work` (last hay inflow) | `herds` |
-| Material | `work` (`last_yields`), `bench` (`bench_made_rate`) | `bench` (`bench_input_rate`), `upkeep` (`last_material_need`), `roads` (`last_road_material_bill`), `builds` (`last_build_material_draw`) |
-| Kit | `bench` (`BenchOutput.shown_per_turn`) | `work`, `fighting` |
+| Material | `work` (`last_yields`), `bench` (`bench_made_rate`) | `bench` (`bench_input_rate`), `upkeep` (`last_material_need`), `roads` (`last_road_material_bill`), `builds` (`last_build_material_draw`), `weather` (`GoodsWeather` line, last) |
+| Kit | `bench` (`BenchOutput.shown_per_turn`) | `work`, `fighting`, `weather` (last) |
 
 - A kit's `fighting` is `BandEquipment::battle_wear_rate` over the durability and `work` the rest of its
   wear (`crafting.md`, the wear window). Hunting spends the same strike quantum and is `work`.
@@ -217,7 +217,7 @@ Goals live in `LaborAllocation.goals` (units) or a `BandOrder.target` (turns, fo
 only. Verbs: `supply_move`, `supply_fill`, `supply_not_now`, `band_goal`
 (`logistics_commands.rs`). `SimState.logistics`
 carries the snoozes, queued moves and the open asks. The battle wear window behind `fighting` is saved
-on the equipment ledger (`SAVE_FORMAT_VERSION` 126).
+on the equipment ledger (`SAVE_FORMAT_VERSION` 126; the weather lines took it to 127).
 
 ## Wire
 
@@ -247,8 +247,74 @@ intent `supply:level:<to_band>`.
 
 | File | Keys |
 |---|---|
-| `src/data/logistics_config.json` | `look_ahead_turns`, `starving_turns`, `safety_turns` (food, fodder, material), `default_goal_turns_material`, `kit_wear_per_turn`, `bench_lead_turns`, `not_now_turns`, `stock_warning` (`danger_turns` 2, `warn_turns` 6, `ring_turns` 12), `purpose_tiers` (`work_gear` 0, `army_gear` 0, `build` 1, `coming_up` 2: smaller is served first). Workbench kind `logistics`, env `LOGISTICS_CONFIG_PATH`. |
+| `src/data/logistics_config.json` | `look_ahead_turns`, `starving_turns`, `safety_turns` (food, fodder, material), `default_goal_turns_material`, `kit_wear_per_turn`, `bench_lead_turns`, `not_now_turns`, `stock_warning` (`danger_turns` 2, `warn_turns` 6, `ring_turns` 12), `purpose_tiers` (`work_gear` 0, `army_gear` 0, `build` 1, `coming_up` 2: smaller is served first), `weathering` (`gear_open_life_turns` 60, `material_open_life_turns` per material, 0 = never). Workbench kind `logistics`, env `LOGISTICS_CONFIG_PATH`. |
 
 `supply_network_config.json`'s `throughput_per_turn`, `friction` and `min_transfer_fraction` fed the
 retired pooling and are removed; the file now holds the link reaches and the books. The rung field
 `friction_multiplier` (`intensification.rs`) is still parsed but nothing multiplies a friction by it.
+
+## Goods left in the open wear out (#1077)
+
+Design: `docs/plan_logistics.md` §5.1/§5.2. `weathering::weather_goods` (exclusive, Population stage,
+after `battle::resolve_battles`) wears a band's idle goods. Ray's rule: the gear that isn't being
+used and not stored, wears out.
+
+- **In use is what is really issued this turn**, never what the unlimited-shelf plan would like.
+  Spare gear is the live units less `KitHands.issued` (the settled `filled` of every take row, pool,
+  keeper and build line, warriors and scouts being rows) and less the bench tools a seated crafter
+  holds (one unit per seated crafter on an order whose craft the tool bounds); an idle bench tool is
+  spare like any other. **A soldier's weapon is in use, whichever weapon it is**: the Warrior row's
+  own line (it asks for `army_weapon` and reads every live unit as filled) is left out of the issue,
+  and `battle::army_weapons_in_use` stands in for it - the muster's own draw (warriors first, best
+  weapon first) over `camp_weapons` with no militia - taken from the units no work row holds, so a
+  unit is never counted twice. **The militia are not in use**: they pick a weapon up only in a fight,
+  so weapons kept for them are spare and want a storehouse. Stationed garrisons carry their own
+  weapons and are not read from the camp's shelf. Spare materials are the whole stock. A band with idle people, spears on the
+  shelf and nobody hunting weathers those spears. A travelling band is no exception: what it carries
+  unused wears, and it has no shelter unless a store of its own lies in reach where it stands.
+- **Shelter.** A standing goods store (`goods_stores:storehouse`, `holds: goods`) the band may use
+  within reach takes goods up to its `capacity` (carry weight), the shortest open life first, then
+  id, gear and materials together; whole units of gear; a good that never wears (life 0, stone)
+  takes no room. Sheltered goods stay in the band's own stock (a ledger line, not a move). What does
+  not fit weathers: gear loses `open x durability / life` condition a turn, charged to the tail of
+  the issue order at that batch's own tier durability, so a 140-point tier lasts as long as a
+  100-point one; a material loses `open / life` of its stock.
+- **Lives** are config: `logistics_config.json` -> `weathering` (`gear_open_life_turns` **60**,
+  `material_open_life_turns` per material: hide, fibre, cordage, leather and the crops 60, wood,
+  timber, hurdles and bone 240, stone 0 = never; every material is named, validated at boot against
+  `materials.json`). Opening values, playtest dials, all Workbench rows. Ten idle spears lose one unit
+  every six turns at the shipped values.
+- **One record, saved.** `GoodsWeather` (resource, in `SimState`, `SAVE_FORMAT_VERSION` 127) holds
+  per band the weather lines (`lines`: sheltered, open, lost per good), the weight lost
+  (`lost_weight`), what each store sheltered (`stores`) and what a long move really lost this turn
+  (`moved`, rebuilt every turn so it is credited once). The stores row's `weather` flow, `sheltered`
+  and `open` and the wire's `goodsWeathering` read it, so a loaded world's first frame equals the
+  saved one's.
+- **Wire.** `FlowSource::Weather` (word `weather`) is the last `used` source of a material or kit
+  row. Weather is in the shown use and net but not in the asked figures, never makes a good short,
+  never counts toward `unused`, and does not shorten the runout (it takes a share, so it never
+  empties a stock); it is never in `band_wear` or the breaking forecast.
+- **Teaching.** `storage_practice` is fed the rot, plus the food a long move really lost, plus the
+  weight lost to the weather and to a long move times `knowledge.storage_lesson_goods_weight`
+  (**5.0**, `intensification_ladder.json`), under the same per-turn cap. Food and goods put into a
+  store teach nothing.
+- **The storehouse** is the `goods_stores` tile branch (verb `stow`, unlock `storage`, build work
+  60, upkeep 0.5 work per turn, decay 2 a turn after 3 grace turns).
+  `demographics_config.json` -> `keeping.fixed_stores` gains `holds` (`food` | `goods`); a goods
+  store has no preservation entry, capacity **200**. Pit and granary criteria (settlement, tribe
+  proposals) read `food_store_spec` so a storehouse never counts.
+- **A store that is not kept falls in, and keeps its contents until it has.** `TileImprovement::
+  upkeep_demand` reads the bill by the job built (`interpolate_built`), not the credit earned: an
+  `on_completion` rung (pit, granary, storehouse, monument) that has slipped below its top still owes
+  its keeping, so it keeps falling to the base of its rung instead of stalling half-fallen. A
+  `food_stores`/`goods_stores` store keeps all it holds (food and goods) through the fall, takes
+  nothing new and shelters nothing, its owner in reach may still eat from it, and when fully fallen
+  in all of it is lost with one `store_lost` feed line. `TileImprovementState.turnsUntilLost` counts
+  from the first unkept turn (grace left plus decay through each rung's own span); a pit left on its
+  first unkept turn reads 3 + 20 = 23 and counts down by one a turn to the real loss; `-1` when kept,
+  empty or not the viewer's.
+- **A long move puts its shed into stores first** (`goods_cache::plan_cache`, one pure plan read by
+  the departure and by the `longMoveStores*` forecast; `band-carry.md`). Food put away books
+  `foodIntoStore`, real goods book `into_store` / `from_store` crossings (wire causes 13 / 14).
+  Only the store's owner takes its goods home (a ward's shared stores are not another ward's), and
+  only a band that is not travelling, so a departure never bounces its cache back.

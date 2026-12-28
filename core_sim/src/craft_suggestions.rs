@@ -380,7 +380,7 @@ pub struct KitNeed {
 
 /// **A SUMMED `f32` LINE READ AS WHOLE UNITS** — the settlement issues whole units, so a sum is a
 /// whole number up to rounding; [`WHOLE_UNIT_TOLERANCE`] keeps `1.9999` from reading as one.
-fn whole_units(units: f32) -> u32 {
+pub fn whole_units(units: f32) -> u32 {
     (units.max(NOTHING_MISSING) + WHOLE_UNIT_TOLERANCE).floor() as u32
 }
 

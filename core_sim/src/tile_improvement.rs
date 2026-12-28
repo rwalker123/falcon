@@ -128,6 +128,14 @@ pub struct TileImprovement {
     /// **THE FOOD THIS IMPROVEMENT HOLDS** (#709), as the aged lots a larder holds. Empty on every
     /// improvement that is not a store, and on a store nothing has been put in.
     pub contents: crate::components::FoodMix,
+    /// **THE MATERIALS THIS IMPROVEMENT HOLDS AS A GOODS STORE** (#1077), batch by batch at the
+    /// readings they were put in at (a `LocalStore` keeps them apart exactly as a band's own does;
+    /// nothing is averaged that the band's store would keep). Only materials are ever put here;
+    /// empty on every improvement that is not a goods store.
+    pub goods_materials: crate::components::LocalStore,
+    /// **THE EQUIPMENT THIS IMPROVEMENT HOLDS AS A GOODS STORE** (#1077): the band ledger's own
+    /// batches - tier, grade and the wear on the unit in hand - so a unit comes back as it went in.
+    pub goods_items: crate::components::BandEquipment,
     /// **The food that rotted or was lost in this store this turn** (#709), scratch cleared at the
     /// head of the store rot pass. Not on any band's Food line.
     pub spoiled_this_turn: f32,
@@ -153,6 +161,8 @@ impl TileImprovement {
             standing: tile_standing_at(ladder, branch, RUNG_UNSTARTED),
             owner: None,
             contents: crate::components::FoodMix::default(),
+            goods_materials: crate::components::LocalStore::new(),
+            goods_items: crate::components::BandEquipment::default(),
             spoiled_this_turn: NO_FOOD_SPOILED,
             upkeep_demanded: None,
             upkeep_supplied: NO_UPKEEP_DEMAND,
@@ -196,12 +206,45 @@ impl TileImprovement {
         }
     }
 
+    /// **THE GOODS THIS IMPROVEMENT HOLDS, as carry weight** ([`crate::carry::goods_weight`]).
+    pub fn goods_weight(
+        &self,
+        carry: &crate::carry::CarryConfig,
+        materials: &crate::materials_config::MaterialsConfig,
+    ) -> crate::scalar::Scalar {
+        crate::carry::goods_weight(&self.goods_materials, &self.goods_items, carry, materials)
+    }
+
+    /// Does the improvement hold any goods at all?
+    pub fn holds_goods(&self) -> bool {
+        self.goods_items.total_units() > 0 || !self.goods_materials.is_empty_of_goods()
+    }
+
     /// **THE BILL THIS IMPROVEMENT OWES AT ITS STANDING**, interpolated across the rung it is
     /// climbing - the working's `deposit_upkeep_demand` with the tile's constant load.
+    ///
+    /// **By the job BUILT, not the credit earned, for a rung that once stood**
+    /// ([`crate::intensification::interpolate_built`]): an `on_completion` rung (a pit, a granary, a
+    /// storehouse, a monument) pins its credit to zero until whole, so read by credit a rung that has
+    /// slipped even a point below its top owes nothing, the neglect stops and the half-fallen store
+    /// stands for ever. A rung that stood once (the rung being raised is at or below `peak_rung`) is
+    /// falling or being repaired, and its keeping is owed while the work is standing. **A first-time
+    /// build is billed as before** (by credit, which an `on_completion` rung holds at zero), so a
+    /// half-dug pit paused by its builders does not decay.
     pub fn upkeep_demand(&self, ladder: &LadderConfig) -> f32 {
-        interpolate(&self.standing, |rung| {
+        let once_stood = self
+            .standing
+            .raising_mark()
+            .zip(self.peak_rung)
+            .is_some_and(|(raising, peak)| ladder.at_or_above(peak, raising.id));
+        let value = |rung: crate::intensification::RungMark| {
             ladder.rung(rung.id).upkeep_demand(TILE_KEEPING_LOAD)
-        })
+        };
+        if once_stood {
+            crate::intensification::interpolate_built(&self.standing, value)
+        } else {
+            interpolate(&self.standing, value)
+        }
     }
 
     /// **The stamped bill where this turn's pass has struck one, the live demand where it has not** -

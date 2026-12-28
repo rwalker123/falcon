@@ -39,6 +39,8 @@ use crate::{
 /// **WHAT A BAND'S FIGURES ARE READ FROM** — shared by the pass and the snapshot capture so the
 /// stores row a player reads and the ask the pass fills come from one function.
 pub struct BandFacts<'a> {
+    /// What the weather did to the band's spare goods this turn ([`crate::weathering::GoodsWeather`]).
+    pub weather: &'a BTreeMap<String, crate::weathering::WeatherLine>,
     pub cohort: &'a PopulationCohort,
     pub allocation: Option<&'a LaborAllocation>,
     pub wear: &'a BandEquipment,
@@ -332,6 +334,10 @@ pub struct KitHands {
     pub army: BTreeMap<String, f32>,
     /// [`kit_needed_now`]: what a band with no leader is really going without.
     pub needed: KitNeedNow,
+    /// **The whole units of each item really ISSUED this turn**: the settled `filled` of every take
+    /// row, pool, site keeping and build line ([`band_tool_shortfall_lines`]) - what is in hands,
+    /// never what the plan would like. What is not issued lies spare.
+    pub issued: BTreeMap<String, u32>,
 }
 
 /// **A BAND'S HANDS, STRUCK OFF THE WORLD** - the work's plan ([`crate::staffing::band_work_kit_need`])
@@ -380,7 +386,43 @@ pub fn world_hands_over(
         equipment,
         plan_units,
     );
+    // **The Warrior row's line is left out of the issue**: it asks for `army_weapon` and reads all of
+    // its live units as filled, which is not what the soldiers hold - they arm from the best
+    // weapons on the shelf, whichever they are. The muster's own draw stands in for it below.
+    let is_warrior_row = |row: usize| {
+        allocation.assignments.get(row).is_some_and(|assignment| {
+            matches!(assignment.target, crate::components::LaborTarget::Warrior)
+        })
+    };
+    let mut issued_units: BTreeMap<String, f32> = BTreeMap::new();
+    for line in crate::craft_suggestions::band_tool_shortfall_lines(
+        allocation,
+        &levied,
+        take_rows
+            .iter()
+            .copied()
+            .filter(|(row, _, _, _)| !is_warrior_row(*row)),
+        equipment,
+    ) {
+        *issued_units.entry(line.item).or_default() += line.filled;
+    }
+    let mut issued: BTreeMap<String, u32> = issued_units
+        .into_iter()
+        .map(|(item, units)| (item, crate::craft_suggestions::whole_units(units)))
+        .collect();
+    // **The soldiers' weapons**, by the muster's draw over the camp's shelf; a unit already issued
+    // to a work row is not counted twice (the army draws from what is left).
+    if let Some(combat) = world.get_resource::<crate::combat_config::CombatConfigHandle>() {
+        let army =
+            crate::battle::army_weapons_in_use(equipment, &combat.get().battle, &wear, allocation);
+        for (item, drawn) in army {
+            let held = issued.entry(item.clone()).or_default();
+            let left = wear.live_units(&item, equipment).saturating_sub(*held);
+            *held += drawn.min(left);
+        }
+    }
     KitHands {
+        issued,
         army: army_hands(allocation, take_rows.iter().copied()),
         needed: kit_needed_now(
             allocation,
@@ -457,6 +499,7 @@ fn material_income(allocation: &LaborAllocation, material: &str) -> f32 {
 pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFigures> {
     let cfg = cfgs.logistics;
     let BandFacts {
+        weather: weather_lines,
         cohort,
         allocation,
         wear,
@@ -644,7 +687,9 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
         let work = allocation.map_or(0.0, |a| material_income(a, &material));
         let bench_in = bench_takes.get(&material).copied().unwrap_or(0.0);
         let bench_out = bench_adds.get(&material).copied().unwrap_or(0.0);
-        let use_per_turn = draw + bench_in;
+        let line = weather_lines.get(&material).copied().unwrap_or_default();
+        let weather = line.lost;
+        let use_per_turn = draw + bench_in + weather;
         let seam = |map: fn(&LaborAllocation) -> &BTreeMap<String, f32>| {
             allocation
                 .and_then(|a| map(a).get(&material).copied())
@@ -655,6 +700,9 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
             group: GoodGroup::Material,
             stock: cohort.stores.material_total(&material).to_f32(),
             use_per_turn,
+            weather,
+            sheltered: line.sheltered,
+            open: line.open,
             net: work + bench_out - use_per_turn,
             made: flows(&[(FlowSource::Work, work), (FlowSource::Bench, bench_out)]),
             used: flows(&[
@@ -662,6 +710,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
                 (FlowSource::Upkeep, seam(|a| &a.last_material_need)),
                 (FlowSource::Roads, seam(|a| &a.last_road_material_bill)),
                 (FlowSource::Builds, seam(|a| &a.last_build_material_draw)),
+                (FlowSource::Weather, weather),
             ]),
             safety_turns: cfg.safety_turns.material,
             committed: committed_of(&material),
@@ -731,16 +780,22 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
             needed.builds.get(&item).copied().unwrap_or(0.0)
         };
         let fighting = wear.battle_wear_rate(&item) / durability;
+        let line = weather_lines.get(&item).copied().unwrap_or_default();
+        let weather = line.lost;
         push(GoodInputs {
             good: item.clone(),
             group: GoodGroup::Kit,
             stock: wear.live_units(&item, cfgs.equipment) as f32,
-            use_per_turn: wear_units,
-            net: shown_made - wear_units,
+            use_per_turn: wear_units + weather,
+            weather,
+            sheltered: line.sheltered,
+            open: line.open,
+            net: shown_made - wear_units - weather,
             made: flows(&[(FlowSource::Bench, shown_made)]),
             used: flows(&[
                 (FlowSource::Work, (wear_units - fighting).max(0.0)),
                 (FlowSource::Fighting, fighting),
+                (FlowSource::Weather, weather),
             ]),
             hands: planned,
             needed_now,
@@ -904,6 +959,8 @@ pub fn store_row_state(figures: &GoodFigures) -> sim_schema::StoreRowState {
         coming: 0,
         leaving: 0,
         short_before_bench: figures.short_before_bench,
+        sheltered: inputs.sheltered,
+        open: inputs.open,
     }
 }
 
@@ -1178,7 +1235,12 @@ pub fn advance_logistics(world: &mut World) {
             .and_then(|state| state.benches.get(&id))
             .map(|brief| brief.made_for_others_by_item())
             .unwrap_or_default();
+        let weather_lines = world
+            .get_resource::<crate::weathering::GoodsWeather>()
+            .map(|weather| weather.lines_of(id).clone())
+            .unwrap_or_default();
         let facts = BandFacts {
+            weather: &weather_lines,
             cohort,
             allocation: world.get::<LaborAllocation>(entity),
             wear: &wear,

@@ -30345,6 +30345,8 @@ mod tests {
             matched_ if matched_ == VerbId::new("raise") => "build raise 0 1 1".to_string(),
             // The granary is the pit's tile verb one rung up.
             matched_ if matched_ == VerbId::new("store") => "build store 0 1 1".to_string(),
+            // The storehouse is the goods store branch's tile verb (#1077).
+            matched_ if matched_ == VerbId::new("stow") => "build stow 0 1 1".to_string(),
             other => panic!("no canonical command line is stated for the verb `{other:?}`"),
         }
     }

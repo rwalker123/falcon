@@ -415,6 +415,7 @@ pub fn rot_band_larders(
     supply: Option<Res<SupplyNetworkConfigHandle>>,
     tile_registry: Option<Res<TileRegistry>>,
     sim_config: Option<Res<SimulationConfig>>,
+    weather: Option<Res<crate::weathering::GoodsWeather>>,
     mut cohorts: Query<(&mut PopulationCohort, Option<&BandId>), With<ResidentBand>>,
 ) {
     let config = demographics.get();
@@ -451,8 +452,23 @@ pub fn rot_band_larders(
             .stores
             .age_food(|class| band_shelf_life(&config.keeping, &held, class));
         cohort.last_food_spoiled = rotted.to_f32();
+        // **Goods lost to the open air teach it too** (#1077): the weight the last turn's weather
+        // took off the band's spare goods counts as food rotted, at
+        // `knowledge.storage_lesson_goods_weight` food units a unit of carry weight - so a people
+        // with no rot at all still learns `storage` from idle gear wearing out.
+        let goods_lost = band_id
+            .zip(weather.as_deref())
+            .map_or(0.0, |(band, weather)| weather.lost_weight_of(*band));
+        // **What a long move really lost teaches it too, once**: food at 1, goods by weight like the
+        // weather's (`GoodsWeather::moved`, written at the departure this turn).
+        let moved = band_id
+            .zip(weather.as_deref())
+            .and_then(|(band, weather)| weather.moved.get(band).copied())
+            .unwrap_or_default();
         let practice = storage_practice(
-            rotted.to_f32(),
+            rotted.to_f32()
+                + moved.food
+                + (goods_lost + moved.goods_weight) * ladder.knowledge.storage_lesson_goods_weight,
             cohort.last_food_kept,
             cohort.last_food_need,
             &ladder.knowledge,

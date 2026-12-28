@@ -594,6 +594,9 @@ fn run_until(app: &mut App, what: &str, done: impl Fn(&App) -> bool) -> usize {
 #[test]
 fn a_rack_waits_on_storage_and_then_eats_its_wood() {
     let mut app = campaign_world();
+    // The wood this test counts lies spare in the open, and spare goods weather (#1077); the test is
+    // about the build's draw, so the wood is made weatherproof here.
+    core_sim::make_weatherproof(&mut app);
     let (entity, faction, band, _) = first_band(&mut app);
     begin_the_rack(&mut app, entity, band);
     stock_wood(&mut app, entity, WOOD_STOCK);

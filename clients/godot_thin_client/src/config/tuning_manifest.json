@@ -345,6 +345,39 @@
           "default": 20.0,
           "unit": "turns",
           "hint": "Turns of larder a new band opens with. The early-game difficulty dial."
+        },
+        {
+          "pointer": "/keeping/fixed_stores/0/capacity",
+          "label": "Storage pit capacity",
+          "type": "float",
+          "min": 50,
+          "max": 2000,
+          "step": 50,
+          "default": 400.0,
+          "unit": "food",
+          "hint": "How much food a storage pit holds."
+        },
+        {
+          "pointer": "/keeping/fixed_stores/1/capacity",
+          "label": "Granary capacity",
+          "type": "float",
+          "min": 200,
+          "max": 10000,
+          "step": 100,
+          "default": 2000.0,
+          "unit": "food",
+          "hint": "How much food a granary holds."
+        },
+        {
+          "pointer": "/keeping/fixed_stores/2/capacity",
+          "label": "Storehouse capacity",
+          "type": "float",
+          "min": 20,
+          "max": 2000,
+          "step": 20,
+          "default": 200.0,
+          "unit": "carry weight",
+          "hint": "How much spare gear and material a storehouse shelters, in carry weight (a unit of gear weighs 1). What does not fit stays in the open and wears out."
         }
       ]
     },
@@ -1165,6 +1198,149 @@
           "hint": "The share of a band's gear it expects to wear out each turn when it sets a spare-gear goal. Higher: bands aim to hold more spares."
         },
         {
+          "pointer": "/weathering/gear_open_life_turns",
+          "label": "Gear weathering",
+          "type": "float",
+          "min": 0,
+          "max": 400,
+          "step": 5,
+          "default": 60,
+          "unit": "turns",
+          "hint": "How many turns spare gear lying in the open lasts before it is worn out. 0: it never weathers. Gear in a storehouse, and gear in use, does not weather."
+        },
+        {
+          "pointer": "/weathering/material_open_life_turns/hide",
+          "label": "Hide weathering",
+          "type": "float",
+          "min": 0,
+          "max": 600,
+          "step": 5,
+          "default": 60.0,
+          "unit": "turns",
+          "hint": "How many turns spare hide lying in the open lasts before it is gone. 0: it never weathers. Under a storehouse's roof it does not weather."
+        },
+        {
+          "pointer": "/weathering/material_open_life_turns/fibre",
+          "label": "Fibre weathering",
+          "type": "float",
+          "min": 0,
+          "max": 600,
+          "step": 5,
+          "default": 60.0,
+          "unit": "turns",
+          "hint": "How many turns spare fibre lying in the open lasts before it is gone. 0: it never weathers. Under a storehouse's roof it does not weather."
+        },
+        {
+          "pointer": "/weathering/material_open_life_turns/cordage",
+          "label": "Cordage weathering",
+          "type": "float",
+          "min": 0,
+          "max": 600,
+          "step": 5,
+          "default": 60.0,
+          "unit": "turns",
+          "hint": "How many turns spare cordage lying in the open lasts before it is gone. 0: it never weathers. Under a storehouse's roof it does not weather."
+        },
+        {
+          "pointer": "/weathering/material_open_life_turns/leather",
+          "label": "Leather weathering",
+          "type": "float",
+          "min": 0,
+          "max": 600,
+          "step": 5,
+          "default": 60.0,
+          "unit": "turns",
+          "hint": "How many turns spare leather lying in the open lasts before it is gone. 0: it never weathers. Under a storehouse's roof it does not weather."
+        },
+        {
+          "pointer": "/weathering/material_open_life_turns/grape",
+          "label": "Grapes weathering",
+          "type": "float",
+          "min": 0,
+          "max": 600,
+          "step": 5,
+          "default": 60.0,
+          "unit": "turns",
+          "hint": "How many turns spare grapes lying in the open lasts before it is gone. 0: it never weathers. Under a storehouse's roof it does not weather."
+        },
+        {
+          "pointer": "/weathering/material_open_life_turns/tea",
+          "label": "Tea weathering",
+          "type": "float",
+          "min": 0,
+          "max": 600,
+          "step": 5,
+          "default": 60.0,
+          "unit": "turns",
+          "hint": "How many turns spare tea lying in the open lasts before it is gone. 0: it never weathers. Under a storehouse's roof it does not weather."
+        },
+        {
+          "pointer": "/weathering/material_open_life_turns/tobacco",
+          "label": "Tobacco weathering",
+          "type": "float",
+          "min": 0,
+          "max": 600,
+          "step": 5,
+          "default": 60.0,
+          "unit": "turns",
+          "hint": "How many turns spare tobacco lying in the open lasts before it is gone. 0: it never weathers. Under a storehouse's roof it does not weather."
+        },
+        {
+          "pointer": "/weathering/material_open_life_turns/wood",
+          "label": "Wood weathering",
+          "type": "float",
+          "min": 0,
+          "max": 600,
+          "step": 5,
+          "default": 240.0,
+          "unit": "turns",
+          "hint": "How many turns spare wood lying in the open lasts before it is gone. 0: it never weathers. Under a storehouse's roof it does not weather."
+        },
+        {
+          "pointer": "/weathering/material_open_life_turns/timber",
+          "label": "Timber weathering",
+          "type": "float",
+          "min": 0,
+          "max": 600,
+          "step": 5,
+          "default": 240.0,
+          "unit": "turns",
+          "hint": "How many turns spare timber lying in the open lasts before it is gone. 0: it never weathers. Under a storehouse's roof it does not weather."
+        },
+        {
+          "pointer": "/weathering/material_open_life_turns/hurdles",
+          "label": "Hurdles weathering",
+          "type": "float",
+          "min": 0,
+          "max": 600,
+          "step": 5,
+          "default": 240.0,
+          "unit": "turns",
+          "hint": "How many turns spare hurdles lying in the open lasts before it is gone. 0: it never weathers. Under a storehouse's roof it does not weather."
+        },
+        {
+          "pointer": "/weathering/material_open_life_turns/bone",
+          "label": "Bone weathering",
+          "type": "float",
+          "min": 0,
+          "max": 600,
+          "step": 5,
+          "default": 240.0,
+          "unit": "turns",
+          "hint": "How many turns spare bone lying in the open lasts before it is gone. 0: it never weathers. Under a storehouse's roof it does not weather."
+        },
+        {
+          "pointer": "/weathering/material_open_life_turns/stone",
+          "label": "Stone weathering",
+          "type": "float",
+          "min": 0,
+          "max": 600,
+          "step": 5,
+          "default": 0.0,
+          "unit": "turns",
+          "hint": "How many turns spare stone lying in the open lasts before it is gone. 0: it never weathers. Under a storehouse's roof it does not weather."
+        },
+        {
           "pointer": "/bench_lead_turns",
           "label": "Gear lead time",
           "type": "int",
@@ -1331,6 +1507,61 @@
           "default": 80,
           "unit": "practice",
           "hint": "Practice a people needs to learn Messengers. Low: learned almost at once. High: a long wait."
+        },
+        {
+          "pointer": "/knowledge/storage_lesson_goods_weight",
+          "label": "Goods lost teach storage",
+          "type": "float",
+          "min": 0,
+          "max": 20,
+          "step": 0.5,
+          "default": 5.0,
+          "unit": "food per unit",
+          "hint": "How much food rotting one unit of carry weight of goods lost to the weather (or to a long move) counts for toward learning storage. 0: lost goods teach nothing."
+        },
+        {
+          "pointer": "/rungs/21/build/work_cost",
+          "label": "Storehouse build work",
+          "type": "float",
+          "min": 10,
+          "max": 300,
+          "step": 5,
+          "default": 60.0,
+          "unit": "work",
+          "hint": "The work a crew puts in to raise a storehouse."
+        },
+        {
+          "pointer": "/rungs/21/upkeep/work_per_turn",
+          "label": "Storehouse upkeep",
+          "type": "float",
+          "min": 0,
+          "max": 5,
+          "step": 0.1,
+          "default": 0.5,
+          "unit": "work per turn",
+          "hint": "The work a crew must put in each turn to keep a storehouse standing."
+        },
+        {
+          "pointer": "/rungs/21/upkeep/meter_decay/per_turn",
+          "label": "Storehouse decay",
+          "type": "float",
+          "min": 0,
+          "max": 20,
+          "step": 0.5,
+          "default": 2.0,
+          "unit": "per turn",
+          "hint": "How fast an unkept storehouse falls in, once its grace has run out."
+        },
+        {
+          "pointer": "/rungs/21/upkeep/grace_turns",
+          "label": "Storehouse grace",
+          "type": "int",
+          "min": 0,
+          "max": 30,
+          "step": 1,
+          "default": 3,
+          "unit": "turns",
+          "hint": "Turns an unkept storehouse stands before it starts to fall in."
         }
       ]
     },

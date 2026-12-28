@@ -283,7 +283,7 @@ pub(crate) fn read_bands<'a>(
         let Some(owner) = improvement.owner else {
             continue;
         };
-        let Some(spec) = keeping.store_spec(ladder, improvement.held_rung()) else {
+        let Some(spec) = keeping.food_store_spec(ladder, improvement.held_rung()) else {
             continue;
         };
         let Some(reading) = readings.get_mut(&owner) else {

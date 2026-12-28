@@ -102,6 +102,7 @@ pub struct SnapshotContext<'w> {
     pub sedentarization: Res<'w, SedentarizationScore>,
     /// What each people keeps on its books (#712). `Option` on `faction_names' rule.
     pub books: Option<Res<'w, crate::writing::FactionBooks>>,
+    pub goods_weather: Option<Res<'w, crate::weathering::GoodsWeather>>,
     /// What practice credited each people last turn - the pace on the knowledge rows and the craft
     /// rows. `Option` on `faction_names' rule: a hand-rolled world reads as nobody practicing.
     pub knowledge_practice: Option<Res<'w, crate::knowledge_practice::KnowledgePracticeThisTurn>>,
@@ -2949,6 +2950,7 @@ pub fn capture_snapshot(
         faction_inventory,
         sedentarization,
         books,
+        goods_weather,
         knowledge_practice,
         mobility,
         discovered_sites,
@@ -4003,6 +4005,33 @@ pub fn capture_snapshot(
                                 crate::logistics_pass::making_for(&state.benches, *band)
                             })
                             .unwrap_or_default(),
+                        weather: band_id
+                            .zip(goods_weather.as_deref())
+                            .filter(|_| cohort.faction == viewer)
+                            .map(|(band, weather)| weather.lines_of(*band).clone())
+                            .unwrap_or_default(),
+                        goods_weathering: band_id
+                            .zip(goods_weather.as_deref())
+                            .filter(|_| cohort.faction == viewer)
+                            .map_or(0.0, |(band, weather)| weather.lost_weight_of(*band)),
+                        cache_rooms: match (
+                            expedition.is_none() && cohort.faction == viewer,
+                            band_id,
+                            tile_positions.get(&cohort.current_tile.to_bits()),
+                        ) {
+                            (true, Some(band), Some(at)) => crate::goods_cache::rooms_of(
+                                &crate::fixed_store::owned_stores_in_reach(
+                                    &preservation_scene,
+                                    *band,
+                                    cohort.faction,
+                                    *at,
+                                ),
+                                preservation_scene.improvements,
+                                &viewer_carry,
+                                &materials_config,
+                            ),
+                            _ => Vec::new(),
+                        },
                         queued_goods: if cohort.faction == viewer {
                             band_id
                                 .zip(logistics_state.as_deref())
@@ -5204,6 +5233,7 @@ pub fn capture_snapshot(
                     expedition.is_none().then_some((band, cohort.faction, at))
                 }),
         );
+        let default_weather = crate::weathering::GoodsWeather::default();
         let tile_improvement_states = crate::snapshot::routes::tile_improvement_states(
             &tile_improvements,
             &visibility_ledger,
@@ -5213,6 +5243,11 @@ pub fn capture_snapshot(
             &demographics_config.keeping,
             &build_kit_ids,
             &stores_in_reach,
+            &crate::snapshot::routes::StoreGoodsContext {
+                weather: goods_weather.as_deref().unwrap_or(&default_weather),
+                carry: &expedition_cfg.carry,
+                materials: &materials_config,
+            },
         );
         // **THE DEPOSITS THE VIEWER HAS EXPLORED** — the road list's `Discovered` gate, because a
         // quarry does not wander off either, over the deposit-bearing ground sweep 1 picked out. See

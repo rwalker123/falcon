@@ -675,6 +675,9 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
             // What makes and what uses the good each turn, by source (`[{source, amount}]`).
             let _ = entry.insert("made", &good_flows_to_array(row.made()));
             let _ = entry.insert("used", &good_flows_to_array(row.used()));
+            // Spare goods under a goods store's roof / lying in the open (#1077).
+            let _ = entry.insert("sheltered", f64::from(row.sheltered()));
+            let _ = entry.insert("open", f64::from(row.open()));
             store_rows.push(&entry.to_variant());
         }
     }
@@ -2615,6 +2618,20 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
         "long_move_leaves_materials",
         f64::from(cohort.longMoveLeavesMaterials()),
     );
+    // What the stores in reach would take of that shed instead of losing it (#1077).
+    let _ = dict.insert(
+        "long_move_stores_food",
+        f64::from(cohort.longMoveStoresFood()),
+    );
+    let _ = dict.insert(
+        "long_move_stores_items",
+        i64::from(cohort.longMoveStoresItems()),
+    );
+    let _ = dict.insert(
+        "long_move_stores_materials",
+        f64::from(cohort.longMoveStoresMaterials()),
+    );
+    let _ = dict.insert("goods_weathering", f64::from(cohort.goodsWeathering()));
     let _ = dict.insert("food_left_behind", f64::from(cohort.foodLeftBehind()));
     // THIS BAND'S STANDING TOWARD ITS PEOPLE'S HEART (#284, `systems::independence`):
     //   cut_off                — no live tie to any band of the heart.

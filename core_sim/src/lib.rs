@@ -67,6 +67,7 @@ pub mod food_orders;
 mod forage;
 pub mod forecast_query;
 mod generations;
+pub mod goods_cache;
 pub mod goodwill;
 mod graze;
 mod great_discovery;
@@ -127,6 +128,7 @@ mod snapshot_overlays_config;
 pub mod source_holders;
 pub mod spoilage;
 pub mod staffing;
+pub mod weathering;
 pub mod writing;
 // The staffing of a band with no leader, frozen as main had it: parts of it (the tests seams, the whole-world helpers a
 // band with a leader reads from `staffing`) are reached only through the entries `staffing` dispatches to.
@@ -1050,6 +1052,14 @@ pub fn build_headless_app() -> App {
     let supply_network_handle =
         supply_network_config::SupplyNetworkConfigHandle::new(supply_network_config);
     let (logistics_config, logistics_metadata) = logistics_config::load_logistics_config_from_env();
+    // **Every material in the roster has an open life, and nothing else does** (#1077): the
+    // weathering table is reconciled with the materials roster where both are in scope.
+    if let Err(err) = logistics_config
+        .weathering
+        .validate_against(&materials_config)
+    {
+        panic!("logistics weathering does not reconcile with the materials roster: {err}");
+    }
     let logistics_handle = logistics_config::LogisticsConfigHandle::new(logistics_config);
     let (wellbeing_config, wellbeing_metadata) = wellbeing_config::load_wellbeing_config_from_env();
     let wellbeing_handle = wellbeing_config::WellbeingConfigHandle::new(wellbeing_config);
@@ -1211,6 +1221,7 @@ pub fn build_headless_app() -> App {
         .insert_resource(supply::SupplyNetworkMembership::default())
         .insert_resource(logistics::LogisticsState::default())
         .insert_resource(writing::FactionBooks::default())
+        .insert_resource(weathering::GoodsWeather::default())
         .insert_resource(visibility::VisibilityLedger::default())
         .insert_resource(visibility::VisibilitySweepTracker::default())
         .insert_resource(connections::ConnectionLedger::default())
@@ -1786,6 +1797,11 @@ pub fn build_headless_app() -> App {
                 // yield site; it then relocates discontented people (population conserved).
                 // **A party the battles left empty ends where it stands** (its home band takes the
                 // gear back), so the unit counts as home before the tribe pass restates its levy row.
+                // **Spare goods weather in the open** (#1077): once the turn's work, crafting and
+                // battles have settled who holds what gear, so only what lies spare wears.
+                weathering::weather_goods
+                    .after(battle::resolve_battles)
+                    .before(war::end_empty_parties),
                 war::end_empty_parties
                     .after(battle::resolve_battles)
                     .before(systems::advance_population_migration),
@@ -2125,6 +2141,22 @@ pub fn build_headless_app() -> App {
 /// the way `tests/build_turns_on_the_wire.rs` does) — never to shop for a seed on which everything
 /// happens to pass, which would put the harness right back on the map it just got off.
 pub const HARNESS_MAP_SEED: u64 = 119304647;
+
+/// **MAKE A TEST WORLD'S IDLE GOODS NEVER WEATHER** (#1077): every material's open life and the gear's
+/// set to `0` (never). A fixture whose subject is a stock held steady across turns - the shipped
+/// opening outfit, an untouched item - says so with this, the way it says it wants the shipped
+/// equipment config, rather than every fixture inheriting a weather it did not ask about.
+pub fn make_weatherproof(app: &mut App) {
+    let handle = app.world.resource::<LogisticsConfigHandle>();
+    let mut config = (*handle.get()).clone();
+    config.weathering.gear_open_life_turns = 0.0;
+    for life in config.weathering.material_open_life_turns.values_mut() {
+        *life = 0.0;
+    }
+    app.world
+        .resource_mut::<LogisticsConfigHandle>()
+        .replace(std::sync::Arc::new(config));
+}
 
 /// **THE ONE WORLD BUILDER A TEST MAY USE** — [`build_headless_app`] with [`HARNESS_MAP_SEED`]
 /// pinned, so the map is the same on every run.

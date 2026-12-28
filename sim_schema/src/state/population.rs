@@ -1708,6 +1708,14 @@ pub struct PopulationCohortState {
     /// What a long move would leave behind: material units. Appended last.
     #[serde(default)]
     pub long_move_leaves_materials: f32,
+    /// Of the long move's shed, the food units the stores in reach of the band's tile would take (#1077).
+    pub long_move_stores_food: f32,
+    /// Whole item units those stores would take.
+    pub long_move_stores_items: u32,
+    /// Material units those stores would take.
+    pub long_move_stores_materials: f32,
+    /// Carry weight of goods the weather wore out this turn (own bands only; #1077).
+    pub goods_weathering: f32,
     /// **The food this band left behind on a long move** since the last turn frame — one term of the
     /// larder ledger identity (`snapshot.fbs` → `foodLeftBehind`). Appended last.
     #[serde(default)]
@@ -2210,6 +2218,10 @@ pub struct StoreRowState {
     pub made: Vec<GoodFlowState>,
     /// What uses the good each turn, by source; sums to `use_per_turn`.
     pub used: Vec<GoodFlowState>,
+    /// Units (an item) or amount (a material) of the good lying spare under a goods store's roof (#1077).
+    pub sheltered: f32,
+    /// Units or amount of the good lying spare in the open, weathering.
+    pub open: f32,
 }
 
 /// **ONE SOURCE'S PART** of a good's per-turn made or used figure (`snapshot.fbs` `GoodFlowState`).

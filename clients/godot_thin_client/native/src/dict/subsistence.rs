@@ -1541,6 +1541,21 @@ pub(crate) fn tile_improvements_to_array(
         let _ = dict.insert("store_owner_band", row.storeOwnerBand() as i64);
         let _ = dict.insert("store_spoiled", f64::from(row.storeSpoiled()));
         let _ = dict.insert("store_in_reach", row.storeInReach());
+        // The goods store (#1077): `store_capacity` is a carry weight when `stores_goods`.
+        let _ = dict.insert("stores_goods", row.storesGoods());
+        let mut stored_goods = VarArray::new();
+        if let Some(goods) = row.storedGoods() {
+            for good in goods.iter() {
+                let mut entry = VarDictionary::new();
+                let _ = entry.insert("good", good.good().unwrap_or(""));
+                let _ = entry.insert("group", good.group().unwrap_or(""));
+                let _ = entry.insert("amount", f64::from(good.amount()));
+                stored_goods.push(&entry.to_variant());
+            }
+        }
+        let _ = dict.insert("stored_goods", &stored_goods);
+        let _ = dict.insert("stored_weight", f64::from(row.storedWeight()));
+        let _ = dict.insert("turns_until_lost", i64::from(row.turnsUntilLost()));
         let _ = dict.insert("build_fraction", f64::from(row.buildFraction()));
         crate::dict::population::insert_build_crew(
             &mut dict,

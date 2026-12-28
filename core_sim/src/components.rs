@@ -1123,6 +1123,28 @@ impl LocalStore {
                 .all(|(material, _)| self.material_total(material) <= scalar_zero())
     }
 
+    /// **WEATHER `material` by `lost` units** (#1077): every batch loses its proportional share, at
+    /// its own reading (a reading is an average and does not move when a batch shrinks). Returns the
+    /// amount really removed, never more than the stock.
+    pub fn weather_material(&mut self, material: &str, lost: f32) -> f32 {
+        let total = self.material_total(material).to_f32();
+        if !lost.is_finite() || lost <= 0.0 || total <= 0.0 {
+            return 0.0;
+        }
+        let lost = lost.min(total);
+        let keep = 1.0 - lost / total;
+        if let Some(batches) = self.materials.get_mut(material) {
+            for batch in batches.values_mut() {
+                batch.amount = Scalar::from_f32(batch.amount.to_f32() * keep);
+            }
+            batches.retain(|_, batch| batch.amount > scalar_zero());
+            if batches.is_empty() {
+                self.materials.remove(material);
+            }
+        }
+        lost
+    }
+
     /// Every material the store holds, in id order.
     pub fn materials(
         &self,
@@ -1645,6 +1667,13 @@ pub enum TransferCause {
     /// **A delivery between two bands of one people in reach** (`logistics_pass`, #1075) — a queued
     /// move, a chief's filled ask or an answered one. The counterparty is named on both sides.
     Delivered,
+    /// **A long move putting real goods away in a store** (`goods_cache`, #1077) - gear and
+    /// materials leaving the band's own stock into a storehouse in reach of the tile it leaves.
+    /// Local, no counterparty. Food put away is the larder ledger's `foodIntoStore`, not a crossing.
+    IntoStore,
+    /// **The goods a store holds coming home** to the band that owns it, once it is back in reach.
+    /// Answers [`Self::IntoStore`]; local, no counterparty.
+    FromStore,
 }
 
 impl TransferCause {
@@ -1654,6 +1683,8 @@ impl TransferCause {
         match self {
             TransferCause::Pooled
             | TransferCause::Delivered
+            | TransferCause::IntoStore
+            | TransferCause::FromStore
             | TransferCause::DowryOut
             | TransferCause::DowryIn => TransferLink::Local,
             TransferCause::ShipmentOut
@@ -1685,6 +1716,8 @@ impl TransferCause {
             TransferCause::ExchangeIn => 10,
             TransferCause::Plunder => 11,
             TransferCause::Delivered => 12,
+            TransferCause::IntoStore => 13,
+            TransferCause::FromStore => 14,
         }
     }
 }
@@ -4942,8 +4975,10 @@ pub struct BatchGrade {
 /// starting_durability` of life, spent one unit at a time — crossing the durability retires a unit
 /// and starts the next, exactly as a fractional flow becomes an event on a whole-unit crossing.
 ///
-/// **Idle stock does not rot.** Nothing charges a batch that did not go out, and nothing decays one
-/// over turns, so stockpiling ahead of a hard season is a real strategy rather than a slow loss.
+/// **Idle stock wears only in the open** (#1077). Work charges a batch that went out; a unit nobody
+/// holds lies spare and weathers at `logistics_config.json` -> `weathering.gear_open_life_turns`
+/// ([`BandEquipment::weather_item`], `crate::weathering`), unless a storehouse's roof is over it - so
+/// a stockpile ahead of a hard season is a real strategy that wants a store.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EquipmentBatch {
     /// Whole units left in this batch, the one in hand included. A batch that reaches `0` is
@@ -5681,6 +5716,89 @@ impl BandEquipment {
             }
         }
         Some(ConsumedCondition { retired, tier })
+    }
+
+    /// **WEATHER THE `open` UNITS OF `item` THE ISSUE ORDER LEAVES OVER** (#1077): gear lying spare
+    /// in the open wears out without being used, `durability / life` per unit per turn at the
+    /// durability of the tier really lying there. The ledger issues the most worn batch first
+    /// ([`Self::serving_index`]), so the units left over are the tail of that order - the least
+    /// worn batch is charged first. A batch that wears past its tier's durability retires a unit and
+    /// carries the remainder, the consumption step wear uses, and the retirement is remembered for the
+    /// readout. **Not the wear window**: weather is no work, so the wear rate a forecast reads and a
+    /// bench's cost never see it. Returns the units' worth of condition lost (whole units retired
+    /// and the fraction of the one in hand).
+    pub fn weather_open(
+        &mut self,
+        config: &crate::equipment_config::EquipmentConfig,
+        item: &str,
+        open: u32,
+        life: f32,
+    ) -> f32 {
+        let Some(def) = config.item(item) else {
+            return 0.0;
+        };
+        if open == 0 || !life.is_finite() || life <= 0.0 {
+            return 0.0;
+        }
+        let Some(batches) = self.batches.get_mut(item) else {
+            return 0.0;
+        };
+        let mut order: Vec<usize> = (0..batches.len())
+            .filter(|&index| {
+                batches[index].count > 0
+                    && batches[index].wear
+                        < def
+                            .tier_or_default(&batches[index].tier)
+                            .starting_durability
+            })
+            .collect();
+        // Issue order: the most worn first (ties to the earlier batch); the tail is spare.
+        order.sort_by(|&a, &b| {
+            batches[b]
+                .wear
+                .partial_cmp(&batches[a].wear)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        let mut remaining = open;
+        let mut lost = 0.0_f32;
+        let mut retired: Vec<(String, u32)> = Vec::new();
+        for &index in order.iter().rev() {
+            if remaining == 0 {
+                break;
+            }
+            let batch = &mut batches[index];
+            let durability = def.tier_or_default(&batch.tier).starting_durability;
+            if durability <= 0.0 {
+                continue;
+            }
+            let units = remaining.min(batch.count);
+            remaining -= units;
+            let charged = units as f32 * durability / life;
+            lost += charged / durability;
+            batch.wear += charged;
+            let mut gone = 0u32;
+            while batch.count > 0 && batch.wear >= durability {
+                batch.count -= 1;
+                batch.wear -= durability;
+                gone += 1;
+            }
+            if gone > 0 {
+                retired.push((batch.tier.clone(), gone));
+            }
+        }
+        batches.retain(|batch| batch.count > 0);
+        if batches.is_empty() {
+            self.batches.remove(item);
+        }
+        for (tier, gone) in retired {
+            *self
+                .retired
+                .entry(item.to_string())
+                .or_default()
+                .entry(tier)
+                .or_default() += gone;
+        }
+        lost
     }
 
     /// **THE KIT AS NEXT TURN OPENS**: a clone of the ledger charged each item the condition it lost per turn over the wear

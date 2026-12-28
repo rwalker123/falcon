@@ -16697,6 +16697,7 @@
       "founding_min_workers": 13,
       "founding_parent_min_workers": 132,
       "generation": 178,
+      "goods_weathering": 62.669998,
       "grievance": 0.000154,
       "guard_strength": 177,
       "has_belief_anchor": false,
@@ -19156,6 +19157,9 @@
       "long_move_leaves_food": 74.160004,
       "long_move_leaves_items": 168,
       "long_move_leaves_materials": 37.939999,
+      "long_move_stores_food": 106.75,
+      "long_move_stores_items": 130,
+      "long_move_stores_materials": 35.66,
       "material_batches": [
         {
           "amount": 61.650002,
@@ -19574,8 +19578,10 @@
           "maker_band": 167,
           "making": 38,
           "net": 14.69,
+          "open": 112.110001,
           "people_without": 10.18,
           "runout": 30.1,
+          "sheltered": 9.87,
           "short": 187,
           "short_before_bench": 106,
           "status": 147,
@@ -19636,8 +19642,10 @@
           "maker_band": 94,
           "making": 167,
           "net": 102.900002,
+          "open": 63.279999,
           "people_without": 49.400002,
           "runout": 48.040001,
+          "sheltered": 25.49,
           "short": 88,
           "short_before_bench": 107,
           "status": 170,
@@ -19698,8 +19706,10 @@
           "maker_band": 77,
           "making": 188,
           "net": 20.16,
+          "open": 1.32,
           "people_without": 10.88,
           "runout": 101.300003,
+          "sheltered": 87.379997,
           "short": 197,
           "short_before_bench": 188,
           "status": 141,
@@ -19760,8 +19770,10 @@
           "maker_band": 116,
           "making": 133,
           "net": 102.589996,
+          "open": 3.08,
           "people_without": 105.75,
           "runout": 8.94,
+          "sheltered": 7.03,
           "short": 162,
           "short_before_bench": 93,
           "status": 100,
@@ -21877,6 +21889,7 @@
       "founding_min_workers": 168,
       "founding_parent_min_workers": 115,
       "generation": 195,
+      "goods_weathering": 55.560001,
       "grievance": 0.000053,
       "guard_strength": 196,
       "has_belief_anchor": false,
@@ -24227,6 +24240,9 @@
       "long_move_leaves_food": 105.839996,
       "long_move_leaves_items": 93,
       "long_move_leaves_materials": 9.03,
+      "long_move_stores_food": 87.040001,
+      "long_move_stores_items": 123,
+      "long_move_stores_materials": 15.62,
       "material_batches": [
         {
           "amount": 34.43,
@@ -24645,8 +24661,10 @@
           "maker_band": 154,
           "making": 27,
           "net": 38.68,
+          "open": 53.41,
           "people_without": 53.650002,
           "runout": 61.099998,
+          "sheltered": 80.940002,
           "short": 196,
           "short_before_bench": 135,
           "status": 14,
@@ -24707,8 +24725,10 @@
           "maker_band": 171,
           "making": 58,
           "net": 101.610001,
+          "open": 65.980003,
           "people_without": 33.080002,
           "runout": 57.32,
+          "sheltered": 68.190002,
           "short": 79,
           "short_before_bench": 110,
           "status": 95,
@@ -24769,8 +24789,10 @@
           "maker_band": 192,
           "making": 97,
           "net": 61.459999,
+          "open": 7.9,
           "people_without": 49.049999,
           "runout": 98.410004,
+          "sheltered": 42.450001,
           "short": 166,
           "short_before_bench": 153,
           "status": 192,
@@ -24831,8 +24853,10 @@
           "maker_band": 153,
           "making": 16,
           "net": 2.19,
+          "open": 105.349998,
           "people_without": 74.879997,
           "runout": 92.800003,
+          "sheltered": 27.469999,
           "short": 9,
           "short_before_bench": 64,
           "status": 137,
@@ -26969,6 +26993,7 @@
       "founding_min_workers": 87,
       "founding_parent_min_workers": 118,
       "generation": 72,
+      "goods_weathering": 109.699997,
       "grievance": 0.00018,
       "guard_strength": 87,
       "has_belief_anchor": true,
@@ -29428,6 +29453,9 @@
       "long_move_leaves_food": 101.870003,
       "long_move_leaves_items": 158,
       "long_move_leaves_materials": 40.389999,
+      "long_move_stores_food": 73.940002,
+      "long_move_stores_items": 48,
+      "long_move_stores_materials": 30.08,
       "material_batches": [
         {
           "amount": 104.919998,
@@ -29846,8 +29874,10 @@
           "maker_band": 173,
           "making": 12,
           "net": 10.51,
+          "open": 24.09,
           "people_without": 87.269997,
           "runout": 111.949997,
+          "sheltered": 37.09,
           "short": 69,
           "short_before_bench": 148,
           "status": 61,
@@ -29908,8 +29938,10 @@
           "maker_band": 132,
           "making": 157,
           "net": 84.279999,
+          "open": 5.35,
           "people_without": 103.459999,
           "runout": 46.869999,
+          "sheltered": 81.419998,
           "short": 194,
           "short_before_bench": 101,
           "status": 116,
@@ -29970,8 +30002,10 @@
           "maker_band": 15,
           "making": 86,
           "net": 29.74,
+          "open": 30.52,
           "people_without": 36.709999,
           "runout": 1.51,
+          "sheltered": 62.939999,
           "short": 3,
           "short_before_bench": 122,
           "status": 67,
@@ -30032,8 +30066,10 @@
           "maker_band": 110,
           "making": 103,
           "net": 72.07,
+          "open": 58.630001,
           "people_without": 111.410004,
           "runout": 8.99,
+          "sheltered": 11.8,
           "short": 104,
           "short_before_bench": 155,
           "status": 90,
@@ -32149,6 +32185,7 @@
       "founding_min_workers": 18,
       "founding_parent_min_workers": 165,
       "generation": 137,
+      "goods_weathering": 13.1,
       "grievance": 0.000047,
       "guard_strength": 98,
       "has_belief_anchor": false,
@@ -34499,6 +34536,9 @@
       "long_move_leaves_food": 87.190002,
       "long_move_leaves_items": 43,
       "long_move_leaves_materials": 18.99,
+      "long_move_stores_food": 97.610001,
+      "long_move_stores_items": 89,
+      "long_move_stores_materials": 16.65,
       "material_batches": [
         {
           "amount": 90.559998,
@@ -34917,8 +34957,10 @@
           "maker_band": 16,
           "making": 145,
           "net": 30.5,
+          "open": 15.8,
           "people_without": 37.27,
           "runout": 52.610001,
+          "sheltered": 79.730003,
           "short": 30,
           "short_before_bench": 65,
           "status": 56,
@@ -34979,8 +35021,10 @@
           "maker_band": 169,
           "making": 152,
           "net": 87.889999,
+          "open": 47.529999,
           "people_without": 91.580002,
           "runout": 33.439999,
+          "sheltered": 60.209999,
           "short": 161,
           "short_before_bench": 24,
           "status": 153,
@@ -35041,8 +35085,10 @@
           "maker_band": 10,
           "making": 35,
           "net": 65.379997,
+          "open": 45.709999,
           "people_without": 40.59,
           "runout": 58.880001,
+          "sheltered": 16.24,
           "short": 52,
           "short_before_bench": 199,
           "status": 190,
@@ -35103,8 +35149,10 @@
           "maker_band": 99,
           "making": 154,
           "net": 15.81,
+          "open": 58.279999,
           "people_without": 5.34,
           "runout": 71.459999,
+          "sheltered": 39.25,
           "short": 87,
           "short_before_bench": 70,
           "status": 111,
@@ -36553,8 +36601,18 @@
       "store_owner_band": 31,
       "store_spoiled": 79.93,
       "stored_food": 28.75,
+      "stored_goods": [
+        {
+          "amount": 34.200001,
+          "good": "tile_improvements[0].stored_goods[0].good",
+          "group": "tile_improvements[0].stored_goods[0].group"
+        }
+      ],
+      "stored_weight": 33.610001,
+      "stores_goods": false,
       "tile_x": 1,
       "tile_y": 12,
+      "turns_until_lost": 86,
       "upkeep_demand": 29.129999,
       "upkeep_hands": 21.309999,
       "upkeep_shortfall": 61.419998,
@@ -36566,7 +36624,7 @@
           "required": 108.529999
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_needed": 122
     },
     {
@@ -36610,8 +36668,18 @@
       "store_owner_band": 154,
       "store_spoiled": 32.43,
       "stored_food": 21.709999,
+      "stored_goods": [
+        {
+          "amount": 57.130001,
+          "good": "tile_improvements[1].stored_goods[0].good",
+          "group": "tile_improvements[1].stored_goods[0].group"
+        }
+      ],
+      "stored_weight": 85.349998,
+      "stores_goods": false,
       "tile_x": 184,
       "tile_y": 173,
+      "turns_until_lost": 79,
       "upkeep_demand": 87.389999,
       "upkeep_hands": 106.089996,
       "upkeep_shortfall": 99.129997,
@@ -36623,7 +36691,7 @@
           "required": 35.419998
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_needed": 197
     },
     {
@@ -36667,8 +36735,18 @@
       "store_owner_band": 21,
       "store_spoiled": 18.16,
       "stored_food": 25.450001,
+      "stored_goods": [
+        {
+          "amount": 72.269997,
+          "good": "tile_improvements[2].stored_goods[0].good",
+          "group": "tile_improvements[2].stored_goods[0].group"
+        }
+      ],
+      "stored_weight": 20.040001,
+      "stores_goods": true,
       "tile_x": 103,
       "tile_y": 114,
+      "turns_until_lost": 8,
       "upkeep_demand": 96.349998,
       "upkeep_hands": 3.65,
       "upkeep_shortfall": 22.08,
@@ -36680,7 +36758,7 @@
           "required": 91.32
         }
       ],
-      "upkeep_tools_short": true,
+      "upkeep_tools_short": false,
       "upkeep_workers_needed": 16
     },
     {
@@ -36724,8 +36802,18 @@
       "store_owner_band": 128,
       "store_spoiled": 57.040001,
       "stored_food": 32.369999,
+      "stored_goods": [
+        {
+          "amount": 55.82,
+          "good": "tile_improvements[3].stored_goods[0].good",
+          "group": "tile_improvements[3].stored_goods[0].group"
+        }
+      ],
+      "stored_weight": 87.18,
+      "stores_goods": false,
       "tile_x": 198,
       "tile_y": 187,
+      "turns_until_lost": 73,
       "upkeep_demand": 42.540001,
       "upkeep_hands": 78.389999,
       "upkeep_shortfall": 86.860001,
@@ -36737,7 +36825,7 @@
           "required": 82.940002
         }
       ],
-      "upkeep_tools_short": false,
+      "upkeep_tools_short": true,
       "upkeep_workers_needed": 83
     }
   ],

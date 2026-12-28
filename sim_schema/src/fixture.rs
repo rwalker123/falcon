@@ -1104,6 +1104,7 @@ fn seed_snapshot() -> WorldSnapshot {
         build_legs: vec![crate::state::subsistence::BuildLegState::default()],
         upkeep_toe: vec![crate::state::population::KitToeLineState::default()],
         build_toe: build_toe_rows(),
+        stored_goods: vec![crate::state::routes::StoredGoodState::default()],
         ..Default::default()
     });
 

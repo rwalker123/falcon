@@ -42,7 +42,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Mutated across turns, and a later turn reads it. A checkpoint that omits any of these produces
 /// a world that diverges from the one it claims to restore.
-const SIM_STATE_RESOURCES: [&str; 72] = [
+const SIM_STATE_RESOURCES: [&str; 73] = [
     "ActiveCrisisLedger",
     // Belief on every place. Only ever grows and outlives the bands whose dead put it there, so
     // nothing rebuilds it — the roads' reason exactly.
@@ -212,6 +212,10 @@ const SIM_STATE_RESOURCES: [&str; 72] = [
     // deposits. A load publishes its first frame with no turn in between, so it rides `SimState`
     // (`readings` and `on_books`; the within-turn `touched` scratch restores empty).
     "FactionBooks",
+    // **This turn's goods weather (#1077)**: rebuilt every turn by `weather_goods`, published on the
+    // stores rows and the storehouse's lines and read by the storage lesson; a load's first frame
+    // has no turn in between, so it rides `SimState`.
+    "GoodsWeather",
     // **The logistics state (#1075)**: the snoozed asks and the queued moves steer later
     // turns; the open asks are re-derived every pass but published, so the first frame after a load
     // needs them. All Entity-free (bands are named by `BandId`).

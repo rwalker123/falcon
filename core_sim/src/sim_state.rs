@@ -370,6 +370,10 @@ pub struct SimState {
     /// fixed-store deposits, so a load's first frame needs the reading. Only `readings` and
     /// `on_books` ride; the within-turn `touched` scratch restores empty.
     pub books: crate::writing::FactionBooks,
+    /// **This turn's goods weather (#1077)**, the same failure again: rebuilt every turn by
+    /// `weathering::weather_goods`, published on the stores rows and the storehouse's lines, and read
+    /// by the storage lesson, so a load's first frame needs it.
+    pub goods_weather: crate::weathering::GoodsWeather,
     /// **The logistics state (#1075)**: the snoozed asks, the queued
     /// moves not yet carried, and the open asks the last pass left (published, so a load's first
     /// frame needs them).
@@ -621,6 +625,10 @@ pub fn capture_sim_state(world: &World) -> SimState {
             .get_resource::<crate::writing::FactionBooks>()
             .cloned()
             .unwrap_or_default(),
+        goods_weather: world
+            .get_resource::<crate::weathering::GoodsWeather>()
+            .cloned()
+            .unwrap_or_default(),
         logistics: world
             .get_resource::<crate::logistics::LogisticsState>()
             .cloned()
@@ -863,6 +871,7 @@ pub fn restore_sim_state(world: &mut World, state: &SimState) {
     world.insert_resource(state.herd_telemetry.clone());
     world.insert_resource(state.crisis_overlay.clone());
     world.insert_resource(state.books.clone());
+    world.insert_resource(state.goods_weather.clone());
     world.insert_resource(state.logistics.clone());
 
     // --- pass 4c: resources whose config must NOT come from the checkpoint --------------------

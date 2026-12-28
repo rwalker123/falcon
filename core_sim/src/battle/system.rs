@@ -88,6 +88,42 @@ pub fn camp_weapons(
     weapons_on_hand(config, wear, &away)
 }
 
+/// **THE WEAPONS THE CAMP'S STANDING WARRIORS WOULD DRAW FROM THE SHELF**, per item (#1077): the
+/// muster's own draw ([`muster`], warriors first, best weapon first) run with no militia, over
+/// [`camp_weapons`], so it is what [`resolve_battles`] would arm and never a second copy of the
+/// rule. **The militia are not in it**: they are workers who pick up a weapon only in a fight, so a
+/// weapon kept for them is spare. Whole units per item, tiers summed.
+pub fn army_weapons_in_use(
+    equipment: &EquipmentConfig,
+    battle: &crate::combat_config::BattleConfig,
+    wear: &BandEquipment,
+    allocation: &LaborAllocation,
+) -> BTreeMap<String, u32> {
+    let weapons = camp_weapons(equipment, wear, allocation);
+    let drawn = muster(&MusterInput {
+        warriors: allocation.workers_on(&LaborTarget::Warrior) as f32,
+        defence_share: UnitOrders::opening(battle).defence_share,
+        workers_in_camp: 0.0,
+        militia: 0.0,
+        weapons: &weapons,
+        bare: Bare {
+            attack: 0.0,
+            defense: 0.0,
+        },
+        army_order: Default::default(),
+        front: Default::default(),
+        pursuit: Default::default(),
+        battle,
+    });
+    let mut in_use: BTreeMap<String, u32> = BTreeMap::new();
+    for contingent in &drawn.army.contingents {
+        if let Some(item) = &contingent.weapon {
+            *in_use.entry(item.clone()).or_default() += contingent.standing().ceil() as u32;
+        }
+    }
+    in_use
+}
+
 /// **Every wielded weapon a ledger holds**, per item and tier, less `away` units per item. The
 /// marching party's kit is its own ledger with nothing away.
 pub fn weapons_on_hand(

@@ -226,6 +226,24 @@ pub struct TileImprovementState {
     /// The owner band stands within reach of this store this turn (#711); `false` when unowned,
     /// out of reach, not a store, or for any viewer but the improvement's own people.
     pub store_in_reach: bool,
+    /// The held rung is a goods store (a storehouse): `store_capacity` is then a carry weight (#1077).
+    pub stores_goods: bool,
+    /// What a goods store holds, by good; empty to every viewer but the improvement's people.
+    pub stored_goods: Vec<StoredGoodState>,
+    /// The carry weight `stored_goods` comes to.
+    pub stored_weight: f32,
+    /// Turns until a falling-in store loses everything it holds; `-1` while it stands or is empty.
+    pub turns_until_lost: i32,
+}
+
+/// **ONE GOOD HELD IN A GOODS STORE** (`snapshot.fbs` `StoredGoodState`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct StoredGoodState {
+    pub good: String,
+    /// `"kit"` or `"material"`, the stores row's group words.
+    pub group: String,
+    /// Units (an item) or amount (a material).
+    pub amount: f32,
 }
 
 impl Default for TileImprovementState {
@@ -261,6 +279,10 @@ impl Default for TileImprovementState {
             store_spoiled: 0.0,
             build_fraction: 0.0,
             store_in_reach: false,
+            stores_goods: false,
+            stored_goods: Vec::new(),
+            stored_weight: 0.0,
+            turns_until_lost: -1,
         }
     }
 }

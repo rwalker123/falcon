@@ -1608,6 +1608,13 @@ pub(crate) struct PopulationStateInputs<'a> {
     pub(crate) making_for: Vec<(String, crate::components::BandId, u32)>,
     /// **What the viewer's queued moves will do to this band** per good, `(coming, leaving)` (`logistics_pass::queued_figures`); empty for a band the viewer does not own.
     pub(crate) queued_goods: BTreeMap<String, (u32, u32)>,
+    /// **The stores a long move from the band's tile may cache into**, with the room each has left
+    /// (own bands only; empty otherwise) - what the `longMoveStores*` forecast is struck over.
+    pub(crate) cache_rooms: Vec<crate::goods_cache::CacheRoom>,
+    /// What the weather did to the band's spare goods this turn ([`crate::weathering::GoodsWeather`]).
+    pub(crate) weather: BTreeMap<String, crate::weathering::WeatherLine>,
+    /// The carry weight the weather wore out of the band's goods this turn (own bands only).
+    pub(crate) goods_weathering: f32,
     /// **What this band's stores preserve** (#708) - its drying rack and its people's nearby pit -
     /// resolved once per band at capture by [`crate::spoilage::PreservationScene::held_by`], so the
     /// runway, the rot forecast and the hunt meal all read the shelf lives the turn's rot did.
@@ -2193,6 +2200,9 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         requests,
         making_for,
         queued_goods,
+        cache_rooms,
+        weather,
+        goods_weathering,
     } = inputs;
     let homeward: &[crate::work_party::HomewardWalk] =
         allocation.map_or(&[], |allocation| allocation.homeward.as_slice());
@@ -2213,6 +2223,16 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
     } else {
         crate::carry::LongMoveShed::default()
     };
+    // **What the stores in reach of the band's tile would take of that shed** - the same pure plan
+    // the departure applies (`goods_cache::plan_cache`), so the forecast is the outcome.
+    let long_move_cache = crate::goods_cache::plan_cache(
+        &long_move,
+        &cohort.stores,
+        &cache_rooms,
+        expedition_levers.carry,
+        expedition_levers.materials,
+        &logistics.weathering,
+    );
     // **The minimal TOE, resolved for the wire.** An absent component means the ledger was never
     // built, which reads as **start-stocked** — the same fallback `advance_labor_allocation`,
     // `advance_expeditions` and the party-wear site in `capture.rs` take, and it has to be, or this
@@ -3409,6 +3429,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             let for_others = requests.made_for_others_by_item();
             let mut rows = crate::logistics_pass::band_goods(
                 &crate::logistics_pass::BandFacts {
+                    weather: &weather,
                     build_piles: &build_piles,
                     cohort,
                     allocation: Some(alloc),
@@ -3941,9 +3962,17 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         },
         // **The long-move forecast is the shed the move would run**, from the same function — no
         // client mirror. A detached party keeps its own rules, so it forecasts nothing.
-        long_move_leaves_food: long_move.food.to_f32(),
-        long_move_leaves_items: long_move.item_units(),
-        long_move_leaves_materials: long_move.material_units().to_f32(),
+        long_move_leaves_food: (long_move.food.to_f32() - long_move_cache.food()).max(0.0),
+        long_move_leaves_items: long_move
+            .item_units()
+            .saturating_sub(long_move_cache.item_units()),
+        long_move_leaves_materials: (long_move.material_units().to_f32()
+            - long_move_cache.material_units())
+        .max(0.0),
+        goods_weathering,
+        long_move_stores_food: long_move_cache.food(),
+        long_move_stores_items: long_move_cache.item_units(),
+        long_move_stores_materials: long_move_cache.material_units(),
         food_left_behind: allocation.map_or(0.0, |allocation| allocation.last_food_left_behind),
         // **THE BAND'S STANDING TOWARD ITS PEOPLE'S HEART** (#284) — read off the checkpointed
         // ledger the independence pass rebuilt, never re-derived here: the heart is a computation
@@ -4763,6 +4792,9 @@ mod tests {
             requests: Default::default(),
             making_for: Vec::new(),
             queued_goods: Default::default(),
+            cache_rooms: Vec::new(),
+            weather: Default::default(),
+            goods_weathering: 0.0,
             held_preservation: crate::spoilage::HeldPreservation::none(),
             reachable_stores: crate::fixed_store::ReachableStores::none(),
             cohort,

@@ -1854,6 +1854,16 @@ table PopulationCohortState {
   // Practice toward a chief from becoming a member of a tribe, paid once ever to a band with no leader
   // (own bands only). The parts (`leadershipFromBuilds` .. `leadershipFromStages`, this) sum to `leadershipPractice`.
   leadershipFromTribe:float = 0;
+  // --- A LONG MOVE STORES WHAT IT CAN (appended last, #1077) ---
+  // Of the shed a long move would make, what the stores in reach of the band's tile would take instead
+  // of losing it: food units, whole item units, material units. `longMoveLeaves*` above now mean only
+  // what is LOST. All 0 when the band fits its carry, owns no store in reach, and for a detached party.
+  longMoveStoresFood:float = 0;
+  longMoveStoresItems:uint = 0;
+  longMoveStoresMaterials:float = 0;
+  // The carry weight of goods the weather wore out of this band's spare gear and materials this turn
+  // (own bands only; 0 for any other and for a band that lost none) - what teaches `storage`.
+  goodsWeathering:float = 0;
 }
 
 // ONE GOOD AT ONE BAND, FORECAST (logistics L1) - a row of `PopulationCohortState.storeRows`.
@@ -1915,6 +1925,12 @@ table StoreRowState {
   // "upkeep", "roads", "builds" (material), "work", "fighting" (kit).
   made:[GoodFlowState];
   used:[GoodFlowState];
+  // GOODS LEFT IN THE OPEN (#1077): of the good's units the band's work does not hold, how many sit
+  // under a goods store's roof (`sheltered`, nothing wears there) and how many lie in the open (`open`,
+  // weathering at the logistics config's open life). 0 / 0 for food, fodder and any good with none
+  // spare. The weather's own loss rides `used` as source "weather".
+  sheltered:float = 0;
+  open:float = 0;
 }
 
 // ONE SOURCE'S PART of a good's per-turn made or used figure (`StoreRowState.made` / `used`).
@@ -7223,6 +7239,28 @@ table TileImprovementState {
   //                     out of reach, for every viewer who is not the owner's faction, and for an
   //                     improvement that is not a store.
   storeInReach:bool = false;
+  // --- THE GOODS STORE (appended last, #1077) ----------------------------------------------------
+  //   storesGoods     - the held rung is a GOODS store (a storehouse): its `storeCapacity` is a carry
+  //                     WEIGHT, not food units. false for a food store and for a non-store.
+  //   storedGoods     - what is in it, by good: the goods a long move left (their real contents) and
+  //                     the spare goods its owner shelters under it (each good once, summed). Same
+  //                     own-people gate as `storedFood`: empty to every other viewer.
+  //   storedWeight    - the carry weight those lines come to, read against `storeCapacity`.
+  //   turnsUntilLost  - turns until a store that is falling in (slipped below its lowest store rung,
+  //                     unkept) has fully fallen and loses everything it holds; -1 while it stands, is
+  //                     empty, or for any viewer who is not its people.
+  storesGoods:bool = false;
+  storedGoods:[StoredGoodState];
+  storedWeight:float = 0;
+  turnsUntilLost:int = -1;
+}
+
+// ONE GOOD HELD IN A GOODS STORE (`TileImprovementState.storedGoods`): an equipment item or a material,
+// with the group word a store row uses ("kit" / "material"), and the units or amount held.
+table StoredGoodState {
+  good:string;
+  group:string;
+  amount:float = 0;
 }
 
 table RouteSection {
@@ -7844,6 +7882,10 @@ table TransferCrossingState {
   //                         fold-back - answers exchange_out: same partyId
   //  11 = plunder           a winning unit's raid taking       route  out     the band that raided
   //                         goods out of the camp it won                     it (a unit has no band row)
+  //  13 = into_store        a long move putting gear / materials  local  out   none
+  //                         into a storehouse in reach (#1077)
+  //  14 = from_store        those goods coming home to the        local  in    none
+  //                         band that owns the store
   // 1, 2, 5 and 6 are not trade: the band's own split and the band's own people. 5 is the party's
   // own PACK only; a trade party's cargo coming home is 7, never 5.
   // *** A POOLED ROW NEVER NAMES A COUNTERPARTY *** - an invariant, not an omission: pooling pays a

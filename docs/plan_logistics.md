@@ -680,7 +680,9 @@ standing one-way agreement; a blockade is cutting the interface or the lanes to 
 food's rule (a larder rots, a pit keeps longer) applied to goods, and it is what a storehouse is for
 in a camp that never moves.
 
-- **Gear in use** wears by its work and nothing else.
+- **Gear in use** wears by its work and nothing else. In use means in someone's hands this turn: a
+  worker's, a crafter's, a soldier's. Weapons kept for the militia, who take one up only in a fight,
+  are spare.
 - **Spare gear**, the units beyond what the band's workers, crafters and soldiers hold this turn,
   loses condition every turn it lies in the open. At the opening rate ten spare spears lose about one
   every six turns.
@@ -705,6 +707,9 @@ in a camp that never moves.
 - **The people who fetch are the carriers.** A store has no porters, so what a band takes from one
   comes off that band's own pack for the turn.
 - **An owner that comes back into reach has its store back**, with whatever is still in it.
+- **A tribe's store with no goal set** takes whatever its members can spare, until it is full. A goal
+  set for a good is the most of it the store takes. No member is taken below what it keeps for
+  itself, and what a member puts in counts as the tribe's from then on.
 - **An unkept store keeps what it holds until it has fully fallen in** (its rung's grace, then its
   whole meter bled away: about 23 turns for a pit at the opening rates), and then all of it is lost.
   While it is falling in it takes nothing new and shelters nobody's goods.

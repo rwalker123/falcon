@@ -30,8 +30,8 @@ const BENCH: &str = "bench";
 const WORK: &str = "work";
 const FIGHTING: &str = "fighting";
 const MADE_SOURCES: [&str; 2] = [WORK, BENCH];
-const USED_SOURCES: [&str; 8] = [
-    "people", "herds", BENCH, "upkeep", "roads", "builds", WORK, FIGHTING,
+const USED_SOURCES: [&str; 9] = [
+    "people", "herds", BENCH, "upkeep", "roads", "builds", WORK, FIGHTING, "weather",
 ];
 
 /// Enough of each input that no run below meets a shortage.

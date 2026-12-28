@@ -2857,3 +2857,14 @@ the file's `herds` section declares.
 `progress` is optional: the work already done on the rung the build raises, **in work units of that rung** (the unit its `build.work_cost` is quoted in; the improvement's one position is the rung's base plus it), applied right after the build is declared (`rungs::bank_progress`, through `TileImprovement::set_position`). **A tile build (a store) only.** Refused when it is not finite and zero or more, when the verb is not a tile build, and at or above the rung's whole work (a finished rung is a `held` rung, so hold it instead). The held-rung climb applies first, so a granary build opens on a held pit. Export does not write progress (build progress toward the next rung is not exported).
 
 **Export** writes `held` rungs for the patches and herds the faction owns above their branch's root (a patch with its committed crop) and the workings it has an `extract` row on, and a `build_rung` for each declared climb (deduplicated across the bands it is queued on; a road or band improvement names the declaring band, and one whose band has no scenario id is noted). Build progress toward the next rung is not written.
+
+## The goods_stores branch (#1077)
+
+`goods_stores` is a tile branch beside `food_stores`: root `unhoused` ("No roof") and `storehouse`
+(verb `stow`, unlocked by `storage`, `on_completion`, build work 60, upkeep 0.5 work a turn, decay 2
+a turn after 3 grace turns). Its capacity and `holds: goods` live in `demographics_config.json` ->
+`keeping.fixed_stores`; what shelters under it and how an unkept one falls is
+`logistics.md` -> "Goods left in the open wear out". `knowledge.storage_lesson_goods_weight`
+(**5.0**) is the food-equivalent of one unit of carry weight of goods lost to the weather or a long
+move, fed to the `storage` lesson beside rot. Workbench rows address the storehouse rung by array
+index (`/rungs/21/...`).
