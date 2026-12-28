@@ -315,7 +315,8 @@ func _render_tabs(groups: Array, lit: String) -> void:
 	_clear(_tabs)
 	for group in groups:
 		var head := String((group as Dictionary)[HudProductionVocab.HEAD])
-		_tabs.add_child(ProductionWidgets.tab(head, head, head == lit, _choose_tab.bind(head)))
+		_tabs.add_child(ProductionWidgets.tab(head, head, String(HudProductionVocab.GROUP_TAB_MARKS.get(head, "")),
+			head == lit, _choose_tab.bind(head)))
 
 ## A tab was pressed: it clears the search and shows that tab.
 func _choose_tab(head: String) -> void:

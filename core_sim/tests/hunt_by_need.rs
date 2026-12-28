@@ -2286,6 +2286,11 @@ const BENCH_CREW: u32 = 2;
 const BENCH_RECIPE: &str = "sled";
 /// An order the fixture never finishes, so a turn's progress is never a completion.
 const UNFINISHED_ORDER: u32 = 1_000;
+/// Sleds in hand for the kit-row test, and the hauling that gives them a wear rate.
+const SLEDS_HELD: u32 = 3;
+const SLED_HAULING: f32 = 500.0;
+/// `f32` rounding between published rates.
+const RATE_TOLERANCE: f32 = 1e-5;
 /// A band with no idle hands: the two donor rows and the bench hold everybody.
 const NO_IDLE_HANDS: Stock = Stock {
     working: LOW_DONOR_HANDS + NORMAL_DONOR_HANDS + BENCH_CREW,
@@ -2406,6 +2411,122 @@ fn the_bench_lends_by_its_mark_and_before_the_rows_of_its_tier() {
         (1, NORMAL_DONOR_HANDS, LOW_DONOR_HANDS),
         "then it lends"
     );
+}
+
+/// The sled's stores row and its bench order's pace, on the ENCODED frame.
+struct SledRow {
+    made_by_bench: f32,
+    used: f32,
+    net: f32,
+    runout: f32,
+    /// The figures struck on the stamped crew: `(forecast, short, short before the bench, urgency,
+    /// gives)`. The forecast carries the bench's `coming` units.
+    asked: (f32, u32, u32, u8, (u32, u32, u32)),
+    /// The order's `(ratePerTurn, work)`.
+    order_pace: (f32, f32),
+}
+
+/// The staffed bench world holding worn sleds, with `lent` of its `BENCH_CREW` mustered to the hunt.
+fn sled_row_with_lent(lent: u32) -> SledRow {
+    let (mut app, band) = bench_world(SourcePriority::Low);
+    let equipment = app
+        .world
+        .resource::<core_sim::EquipmentConfigHandle>()
+        .get();
+    let mut ledger = app
+        .world
+        .get_mut::<BandEquipment>(band)
+        .expect("the band keeps its ledger");
+    let tier = equipment
+        .item(BENCH_RECIPE)
+        .expect("the sled is shipped")
+        .default_tier()
+        .id
+        .clone();
+    ledger.stock(BENCH_RECIPE, SLEDS_HELD, &tier, None);
+    ledger.wear_item(
+        &equipment,
+        BENCH_RECIPE,
+        core_sim::WearQuantum::BiomassHauled,
+        SLED_HAULING,
+    );
+    set_muster(&mut app, band, lent);
+    assert_eq!(published_bench_lent(&app), lent, "liveness: the loan");
+    let snapshot = app
+        .world
+        .resource::<SnapshotHistory>()
+        .latest_entry()
+        .expect("a snapshot was captured")
+        .snapshot;
+    let bytes = sim_schema::encode_snapshot_flatbuffer(snapshot.as_ref());
+    let envelope = fb::root_as_envelope(bytes.as_ref()).expect("a valid envelope");
+    let cohort = envelope
+        .payload_as_snapshot()
+        .and_then(|snapshot| snapshot.population())
+        .and_then(|section| section.populations())
+        .expect("the population section carries the cohort list")
+        .iter()
+        .find(|cohort| cohort.bandId() == BAND)
+        .expect("the band is on the wire");
+    let order = cohort
+        .bench()
+        .and_then(|bench| bench.orders())
+        .expect("the band publishes its orders")
+        .get(0);
+    let row = cohort
+        .storeRows()
+        .into_iter()
+        .flatten()
+        .find(|row| row.good() == Some(BENCH_RECIPE))
+        .expect("the sled has a stores row");
+    SledRow {
+        made_by_bench: row
+            .made()
+            .into_iter()
+            .flatten()
+            .filter(|flow| flow.source() == Some("bench"))
+            .map(|flow| flow.amount())
+            .sum(),
+        used: row.usePerTurn(),
+        net: row.net(),
+        runout: row.runout(),
+        asked: (
+            row.forecast(),
+            row.short(),
+            row.shortBeforeBench(),
+            row.urgency(),
+            (row.giveHungry(), row.giveSlipping(), row.giveRoutine()),
+        ),
+        order_pace: (order.ratePerTurn(), order.work()),
+    }
+}
+
+/// **A KIT'S SHOWN BENCH OUTPUT LEAVES OUT THE CREW LENT TO THE HUNT** - its `made`, `net` and
+/// run-out; what it asks and gives counts the stamped crew.
+#[test]
+fn a_kit_rows_shown_bench_output_leaves_out_the_lent_crafters() {
+    let at_camp = sled_row_with_lent(0);
+    let all_lent = sled_row_with_lent(BENCH_CREW);
+    let part_lent = sled_row_with_lent(BENCH_CREW - 1);
+    assert!(
+        at_camp.used > 0.0 && at_camp.made_by_bench > 0.0,
+        "liveness: the sleds wear and the bench makes more"
+    );
+
+    assert_eq!(all_lent.order_pace.0, 0.0);
+    assert_eq!(all_lent.made_by_bench, 0.0);
+    assert!((all_lent.net + all_lent.used).abs() < RATE_TOLERANCE);
+    assert!(all_lent.runout > 0.0);
+    assert!(at_camp.runout < 0.0 || at_camp.runout > all_lent.runout);
+
+    let (rate, work) = part_lent.order_pace;
+    assert!(rate > 0.0 && rate < at_camp.order_pace.0);
+    // A fresh order: every item still owes its whole work, so units a turn is rate over work.
+    assert!((part_lent.made_by_bench - rate / work).abs() < RATE_TOLERANCE);
+    assert!((part_lent.net - (part_lent.made_by_bench - part_lent.used)).abs() < RATE_TOLERANCE);
+
+    assert_eq!(all_lent.asked, at_camp.asked);
+    assert_eq!(part_lent.asked, at_camp.asked);
 }
 
 /// What one turn of the bench leaves with `lent` of its `BENCH_CREW` hands out hunting, read off the

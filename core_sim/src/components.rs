@@ -5025,6 +5025,22 @@ pub struct BandEquipment {
     /// reads it, through [`Self::wear_rate`]. It rides `BandRecord::equipment` with the rest of the
     /// ledger; a splinter's ledger is built empty and so measures its own.
     wear_window: std::collections::VecDeque<std::collections::BTreeMap<String, f32>>,
+    /// **THE PART OF [`Self::wear_window`] CHARGED IN BATTLE**, slot for slot: opened and trimmed with
+    /// it, written only by [`Self::wear_item_in_battle`]. Read through [`Self::battle_wear_rate`], it
+    /// splits an item's shown use into fighting and work. A battle charge is in both windows, so the
+    /// total is still `wear_window`'s.
+    battle_wear_window: std::collections::VecDeque<std::collections::BTreeMap<String, f32>>,
+}
+
+/// Add `charged` condition on `item` to the newest slot of a wear window.
+fn add_to_newest_slot(
+    window: &mut std::collections::VecDeque<std::collections::BTreeMap<String, f32>>,
+    item: &str,
+    charged: f32,
+) {
+    if let Some(slot) = window.back_mut() {
+        *slot.entry(item.to_string()).or_default() += charged;
+    }
 }
 
 /// **Which units a removal takes first** — the two answers to two different questions:
@@ -5576,24 +5592,47 @@ impl BandEquipment {
         quantum: crate::equipment_config::WearQuantum,
         uses: f32,
     ) -> &mut Self {
-        let Some(def) = config.item(item) else {
-            return self;
-        };
+        self.charge_wear(config, item, quantum, uses);
+        self
+    }
+
+    /// [`Self::wear_item`] for a strike landed in battle: the same charge, recorded in
+    /// [`Self::battle_wear_window`] as well, so the readout can tell fighting from work (hunting spends
+    /// the same quantum).
+    pub fn wear_item_in_battle(
+        &mut self,
+        config: &crate::equipment_config::EquipmentConfig,
+        item: &str,
+        quantum: crate::equipment_config::WearQuantum,
+        uses: f32,
+    ) -> &mut Self {
+        if let Some(charged) = self.charge_wear(config, item, quantum, uses) {
+            add_to_newest_slot(&mut self.battle_wear_window, item, charged);
+        }
+        self
+    }
+
+    /// The body both charges share: spend the condition, keep the `retired` memory and record the
+    /// wear window. Returns the condition charged, `None` when nothing was.
+    fn charge_wear(
+        &mut self,
+        config: &crate::equipment_config::EquipmentConfig,
+        item: &str,
+        quantum: crate::equipment_config::WearQuantum,
+        uses: f32,
+    ) -> Option<f32> {
+        let def = config.item(item)?;
         // **THE CALLER NAMES WHAT IT IS PAYING FOR, and an item not worn by it pays nothing.** An
         // item may declare several quanta ([`crate::equipment_config::ItemDefinition::wear`]), so
         // the amount is no longer a property of the item alone — reading a single rate off the
         // definition would bill a `Tame` at the butchering rate the moment handling gear grew its
         // second entry. `None` is the same no-op as an item the band does not own.
-        let Some(wear) = def.wear_for(quantum) else {
-            return self;
-        };
+        let wear = def.wear_for(quantum)?;
         let charged = usable_uses(uses) * wear.amount;
         if charged <= 0.0 {
-            return self;
+            return None;
         }
-        let Some(consumed) = self.consume_condition(def, item, charged) else {
-            return self;
-        };
+        let consumed = self.consume_condition(def, item, charged)?;
         // **The readout's memory, written on the one seam that destroys a unit.** See the field's
         // docs: an emptied batch is removed, so without this the panel could not say *"worn out"*.
         if consumed.retired > 0 {
@@ -5605,7 +5644,7 @@ impl BandEquipment {
                 .or_default() += consumed.retired;
         }
         self.record_wear(item, charged);
-        self
+        Some(charged)
     }
 
     /// **CHARGE `charged` CONDITION TO THE BATCH IN HAND** - the consumption step `wear_item` and
@@ -5680,19 +5719,24 @@ impl BandEquipment {
     /// empty (a ledger no turn system has touched yet).
     fn record_wear(&mut self, item: &str, charged: f32) {
         if self.wear_window.is_empty() {
-            self.wear_window.push_back(Default::default());
+            self.push_wear_slot();
         }
-        if let Some(slot) = self.wear_window.back_mut() {
-            *slot.entry(item.to_string()).or_default() += charged;
-        }
+        add_to_newest_slot(&mut self.wear_window, item, charged);
+    }
+
+    /// One new slot in the wear window and its battle twin.
+    fn push_wear_slot(&mut self) {
+        self.wear_window.push_back(Default::default());
+        self.battle_wear_window.push_back(Default::default());
     }
 
     /// **OPEN THE NEXT TURN'S WEAR SLOT** and drop the oldest beyond `window_turns` - the per-turn
     /// system's one call. Every band calls it once a turn, so the slot count is the turns recorded.
     pub fn open_wear_slot(&mut self, window_turns: u32) {
-        self.wear_window.push_back(Default::default());
+        self.push_wear_slot();
         while self.wear_window.len() > window_turns as usize {
             self.wear_window.pop_front();
+            self.battle_wear_window.pop_front();
         }
     }
 
@@ -5700,14 +5744,24 @@ impl BandEquipment {
     /// (never more than `window_turns`). `0` for an item never charged in the window - and for a
     /// ledger with no slot at all, which forecasts nothing.
     pub fn wear_rate(&self, item: &str) -> f32 {
+        self.rate_over_window(&self.wear_window, item)
+    }
+
+    /// **THE PART OF [`Self::wear_rate`] CHARGED IN BATTLE**, over the same turns.
+    pub fn battle_wear_rate(&self, item: &str) -> f32 {
+        self.rate_over_window(&self.battle_wear_window, item)
+    }
+
+    /// `item`'s charge in `window`, per turn of the recorded wear window.
+    fn rate_over_window(
+        &self,
+        window: &std::collections::VecDeque<std::collections::BTreeMap<String, f32>>,
+        item: &str,
+    ) -> f32 {
         if self.wear_window.is_empty() {
             return 0.0;
         }
-        let charged: f32 = self
-            .wear_window
-            .iter()
-            .filter_map(|slot| slot.get(item))
-            .sum();
+        let charged: f32 = window.iter().filter_map(|slot| slot.get(item)).sum();
         charged / self.wear_window.len() as f32
     }
 

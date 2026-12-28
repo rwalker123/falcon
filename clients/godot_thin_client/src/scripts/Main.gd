@@ -633,6 +633,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
     if command_client != null:
         command_client.release_seat()
+    MusicPlayer.leave_run()
 
 ## The ESC pause overlay ($PauseLayer): hidden until ESC opens it. Resume hides it, Abandon
 ## returns to the landing screen, Exit quits. New Game is deliberately absent in pause mode —
@@ -1315,6 +1316,9 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
         _hud_invoke("update_crafting_catalogues", [snapshot.get("materials", null),
             snapshot.get("characteristic_bands", null), snapshot.get("recipes", null),
             snapshot["craft_knowledge"]])
+    # The turns of run-out at which a good is marked. Published once per world, so a delta carries it only on a change.
+    if snapshot.has("stock_warning") and SnapshotSections.changed(snapshot, "stock_warning"):
+        _hud_invoke("update_stock_warning", [snapshot["stock_warning"]])
     # THE WHOLE EFFECTIVE EQUIPMENT CONFIG, and the HUD's one consumer of it is the opening-loadout
     # picker's KIT COLUMN — the roster rides this blob and has no typed wire field of its own. The
     # Workbench parses the same string for its Equipment and Kits pages; two readers of one field
@@ -1378,6 +1382,7 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
         if victory_variant is Dictionary:
             _hud_invoke("update_victory_state", [victory_variant])
             _emit_victory_analytics(victory_variant)
+    _hud_invoke("refresh_music")
     _hud_profiling = false
     profile.end(PROFILE_HUD, t_hud)
     _record_hud_calls(profile)

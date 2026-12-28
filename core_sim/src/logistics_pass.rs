@@ -24,8 +24,9 @@ use crate::{
     grid_utils::hex_distance_wrapped,
     labor_config::LaborConfig,
     logistics::{
-        forecast_good, giveable, goal_for, priority_order, Ask, GoodFigures, GoodGroup, GoodInputs,
-        LogisticsState, OpenAsk, QueuedKind, QueuedMove, Urgency,
+        flows, forecast_good, giveable, goal_for, priority_order, runout_turns, Ask, FlowSource,
+        GoodFigures, GoodFlow, GoodGroup, GoodInputs, LogisticsState, OpenAsk, QueuedKind,
+        QueuedMove, Urgency,
     },
     logistics_config::{LogisticsConfig, LogisticsConfigHandle},
     orders::{FactionId, FactionRegistry},
@@ -59,6 +60,9 @@ pub struct BandFacts<'a> {
     /// its brief, [`crate::logistics::BenchBrief::made_for_others_by_item`]): not this band's own
     /// coming stock.
     pub for_others: &'a BTreeMap<String, f32>,
+    /// The hands each bench order lends to a hunt this turn, index-aligned with the queue: the shown
+    /// bench flows leave them out. Empty where no muster has been planned.
+    pub bench_lent: &'a [u32],
 }
 
 /// The configs the figures read.
@@ -74,8 +78,10 @@ pub struct FigureConfigs<'a> {
 /// **WHAT THE BENCH MAKES, per equipment item**, from its crewed orders.
 #[derive(Debug, Default)]
 pub struct BenchOutput {
-    /// Per turn, over every order (the row's per-turn figure).
+    /// Per turn, over every order, on the stamped crews (what the asks are struck on).
     pub per_turn: BTreeMap<String, f32>,
+    /// `per_turn` less the hands lent to a hunt (the row's shown figure).
+    pub shown_per_turn: BTreeMap<String, f32>,
     /// Per turn over the orders that are not a neighbour's.
     pub own_per_turn: BTreeMap<String, f32>,
     /// Units the crewed orders that are not a neighbour's still owe.
@@ -89,9 +95,11 @@ pub struct BenchOutput {
 /// [`crate::systems::bench_plan`] prices a crew at), times the units the order still owes. An order
 /// with no crew, or one the bench cannot work, makes nothing; one that finishes inside the turn is
 /// capped at its remaining units. A single turn only: what the order makes over the look-ahead is
-/// capped by [`BenchOutput::own_owed`] where the figures are struck.
+/// capped by [`BenchOutput::own_owed`] where the figures are struck. `lent` (index-aligned with the
+/// queue) comes off [`BenchOutput::shown_per_turn`] only, at [`crate::systems::order_rate`].
 pub fn bench_output_per_turn(
     bench: Option<&BandBench>,
+    lent: &[u32],
     store: &crate::components::LocalStore,
     wear: &BandEquipment,
     cfgs: &FigureConfigs<'_>,
@@ -108,7 +116,7 @@ pub fn bench_output_per_turn(
         cfgs.equipment,
         wear,
     );
-    for (order, row) in bench.orders.iter().zip(&plan.orders) {
+    for (index, (order, row)) in bench.orders.iter().zip(&plan.orders).enumerate() {
         let Some(credit) = row.kit.credit.as_ref().filter(|_| row.workable) else {
             continue;
         };
@@ -121,6 +129,24 @@ pub fn bench_output_per_turn(
         let item = credit.item.to_string();
         let per_turn = credit.units * share;
         *made.per_turn.entry(item.clone()).or_default() += per_turn;
+        let lent = lent.get(index).copied().unwrap_or(0);
+        let shown_banked = cfgs
+            .recipes
+            .recipe(&order.recipe_id)
+            .and_then(|recipe| recipe.bench_material())
+            .map_or(0.0, |material| {
+                crate::systems::order_rate(
+                    order.crew,
+                    lent,
+                    material,
+                    &cfgs.recipes.crafting,
+                    cfgs.materials,
+                    cfgs.equipment,
+                    wear,
+                )
+            });
+        *made.shown_per_turn.entry(item.clone()).or_default() +=
+            credit.units * (shown_banked / credit.work_remaining).min(1.0);
         if order.purpose == crate::components::ChiefOrderPurpose::Neighbour {
             *made.neighbour_owed.entry(item).or_default() += credit.units;
         } else {
@@ -422,9 +448,12 @@ fn material_income(allocation: &LaborAllocation, material: &str) -> f32 {
 /// - use: food — the forward demand ([`crate::snapshot::population::band_food_rates`]), so turn 1
 ///   (no meal yet) already knows what the people eat; fodder — `max(last_fodder_need,
 ///   last_fodder_drain)`; a material — [`LaborAllocation::material_draw`]; a kit — the condition
-///   charged per turn ([`BandEquipment::wear_rate`]) over the tier's durability.
+///   charged per turn ([`BandEquipment::wear_rate`]) over the tier's durability. A material's shown
+///   use adds what its bench takes in ([`crate::systems::bench_input_rate`]).
 /// - net: food — steady income less demand; fodder — the grown hay less use; a material — the rows'
-///   yield of it less its draw; a kit — less its wear.
+///   yield of it and what the bench makes of it, less its use; a kit — what the bench makes less its
+///   wear.
+/// - [`GoodInputs::made`] / [`GoodInputs::used`] split the use and the net by source.
 pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFigures> {
     let cfg = cfgs.logistics;
     let BandFacts {
@@ -438,6 +467,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
         army_hands,
         needed,
         for_others,
+        bench_lent,
     } = facts;
     let people = cohort.total().to_f32();
     let orders = &cfgs.labor.band_orders;
@@ -466,49 +496,17 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
         ))
     };
     let mut goods = Vec::new();
-    let mut push = |good: &str,
-                    group: GoodGroup,
-                    is_larder: bool,
-                    stock: f32,
-                    use_per_turn: f32,
-                    net: f32,
-                    hands: f32,
-                    needed_now: f32,
-                    safety: f32,
-                    workers_per_unit: f32,
-                    breaking: f32,
-                    coming: f32,
-                    parked: f32,
-                    committed: f32,
-                    build_hands: f32,
-                    army: f32,
-                    asked: (f32, f32)| {
-        let goal = goal(good, group, asked.0, hands);
+    // What the band and the good's own figures settle for every row alike is filled in here.
+    let mut push = |row: GoodInputs| {
+        let goal = goal(&row.good, row.group, row.asked_use, row.hands);
         goods.push(forecast_good(
             GoodInputs {
-                good: good.to_string(),
-                group,
-                is_larder,
-                stock,
-                use_per_turn,
-                net,
-                hands,
-                needed_now,
-                breaking,
-                coming,
-                parked,
-                safety_turns: safety,
                 has_leader: *has_leader,
                 goal_units: goal.map(|g| g.0),
                 goal_in_turns: goal.is_some_and(|g| g.1),
                 goal_value: goal.map_or(0, |g| g.2),
-                workers_per_unit,
                 people,
-                committed,
-                build_hands,
-                army_hands: army,
-                asked_use: asked.0,
-                asked_net: asked.1,
+                ..row
             },
             cfg,
         ));
@@ -516,25 +514,21 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
     // Food.
     let (demand, income) =
         crate::snapshot::population::band_food_rates(cohort, *allocation, cfgs.demographics);
-    push(
-        FOOD,
-        GoodGroup::Food,
-        true,
-        cohort.stores.get(FOOD).to_f32(),
-        demand,
-        income - demand,
-        0.0,
-        0.0,
-        cfg.safety_turns.food,
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        (demand, income - demand),
-    );
+    push(GoodInputs {
+        good: FOOD.to_string(),
+        group: GoodGroup::Food,
+        is_larder: true,
+        stock: cohort.stores.get(FOOD).to_f32(),
+        use_per_turn: demand,
+        net: income - demand,
+        made: flows(&[(FlowSource::Work, income)]),
+        used: flows(&[(FlowSource::People, demand)]),
+        safety_turns: cfg.safety_turns.food,
+        asked_use: demand,
+        asked_net: income - demand,
+        ask_runout_net: income - demand,
+        ..GoodInputs::default()
+    });
     // Fodder.
     let fodder_stock = cohort.stores.get(FODDER).to_f32();
     let (fodder_use, fodder_made) = allocation.map_or((0.0, 0.0), |a| {
@@ -549,25 +543,20 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
     let pens_go_without = allocation.is_some_and(|a| a.last_pen_fodder_need > 0.0);
     let fodder_asked_use = if pens_go_without { fodder_use } else { 0.0 };
     if fodder_stock > 0.0 || fodder_use > 0.0 || order_target(FODDER).is_some() {
-        push(
-            FODDER,
-            GoodGroup::Food,
-            false,
-            fodder_stock,
-            fodder_use,
-            fodder_made - fodder_use,
-            0.0,
-            0.0,
-            cfg.safety_turns.fodder,
-            1.0,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            (fodder_asked_use, fodder_made - fodder_asked_use),
-        );
+        push(GoodInputs {
+            good: FODDER.to_string(),
+            group: GoodGroup::Food,
+            stock: fodder_stock,
+            use_per_turn: fodder_use,
+            net: fodder_made - fodder_use,
+            made: flows(&[(FlowSource::Work, fodder_made)]),
+            used: flows(&[(FlowSource::Herds, fodder_use)]),
+            safety_turns: cfg.safety_turns.fodder,
+            asked_use: fodder_asked_use,
+            asked_net: fodder_made - fodder_asked_use,
+            ask_runout_net: fodder_made - fodder_use,
+            ..GoodInputs::default()
+        });
     }
     // Materials: whatever is held, drawn, ordered or given a goal.
     let mut materials: BTreeSet<String> = cohort
@@ -622,40 +611,70 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
             .filter(|material| committed_of(material) > 0.0)
             .cloned(),
     );
+    // What the bench takes in and makes, per turn: shown figures only (its need is asked for whole
+    // through `committed`). A material only a bench touches gets a row for them.
+    let bench_takes = crate::systems::bench_input_rate(
+        *bench,
+        bench_lent,
+        &cohort.stores,
+        cfgs.recipes,
+        cfgs.materials,
+        cfgs.equipment,
+        wear,
+    );
+    let bench_adds = crate::systems::bench_made_rate(
+        *bench,
+        bench_lent,
+        &cohort.stores,
+        cfgs.recipes,
+        cfgs.materials,
+        cfgs.equipment,
+        wear,
+    );
+    materials.extend(bench_takes.keys().chain(bench_adds.keys()).cloned());
     for material in materials {
-        let use_per_turn = allocation.map_or(0.0, |a| a.material_draw(&material));
+        let draw = allocation.map_or(0.0, |a| a.material_draw(&material));
         // The ask is struck without the declared builds' draw: `committed` carries their remaining
         // pile whole (`last_build_material_draw` holds only `allocation.builds` entries' draws, the
         // levied ones included, and `build_piles` covers every one of them).
-        let asked_use = use_per_turn
+        let asked_use = draw
             - allocation
                 .and_then(|a| a.last_build_material_draw.get(&material).copied())
                 .unwrap_or(0.0);
-        let made = allocation.map_or(0.0, |a| material_income(a, &material));
-        push(
-            &material,
-            GoodGroup::Material,
-            false,
-            cohort.stores.material_total(&material).to_f32(),
+        let work = allocation.map_or(0.0, |a| material_income(a, &material));
+        let bench_in = bench_takes.get(&material).copied().unwrap_or(0.0);
+        let bench_out = bench_adds.get(&material).copied().unwrap_or(0.0);
+        let use_per_turn = draw + bench_in;
+        let seam = |map: fn(&LaborAllocation) -> &BTreeMap<String, f32>| {
+            allocation
+                .and_then(|a| map(a).get(&material).copied())
+                .unwrap_or(0.0)
+        };
+        push(GoodInputs {
+            good: material.clone(),
+            group: GoodGroup::Material,
+            stock: cohort.stores.material_total(&material).to_f32(),
             use_per_turn,
-            made - use_per_turn,
-            0.0,
-            0.0,
-            cfg.safety_turns.material,
-            1.0,
-            0.0,
-            0.0,
-            0.0,
-            committed_of(&material),
-            0.0,
-            0.0,
-            (asked_use, made - asked_use),
-        );
+            net: work + bench_out - use_per_turn,
+            made: flows(&[(FlowSource::Work, work), (FlowSource::Bench, bench_out)]),
+            used: flows(&[
+                (FlowSource::Bench, bench_in),
+                (FlowSource::Upkeep, seam(|a| &a.last_material_need)),
+                (FlowSource::Roads, seam(|a| &a.last_road_material_bill)),
+                (FlowSource::Builds, seam(|a| &a.last_build_material_draw)),
+            ]),
+            safety_turns: cfg.safety_turns.material,
+            committed: committed_of(&material),
+            asked_use,
+            asked_net: work - asked_use,
+            ask_runout_net: work - draw,
+            ..GoodInputs::default()
+        });
     }
     // Kit: every item held, wanted, or given a goal.
     let mut items: BTreeSet<String> = wear.batches().map(|(id, _)| id.to_string()).collect();
     items.extend(hands.keys().cloned());
-    let output = bench_output_per_turn(*bench, &cohort.stores, wear, cfgs);
+    let output = bench_output_per_turn(*bench, bench_lent, &cohort.stores, wear, cfgs);
     let made = &output.per_turn;
     items.extend(made.keys().cloned());
     if let Some(allocation) = allocation {
@@ -675,6 +694,7 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
         let wear_rate = wear.wear_rate(&item);
         let wear_units = wear_rate / durability;
         let made_units = made.get(&item).copied().unwrap_or(0.0);
+        let shown_made = output.shown_per_turn.get(&item).copied().unwrap_or(0.0);
         let breaking =
             wear.breaking_within(&item, wear_rate, cfg.look_ahead_turns, cfgs.equipment) as f32;
         // The units parked on the bench (finished, stocked at the top of next turn) are in neither the
@@ -710,25 +730,31 @@ pub fn band_goods(facts: &BandFacts<'_>, cfgs: &FigureConfigs<'_>) -> Vec<GoodFi
         } else {
             needed.builds.get(&item).copied().unwrap_or(0.0)
         };
-        push(
-            &item,
-            GoodGroup::Kit,
-            false,
-            wear.live_units(&item, cfgs.equipment) as f32,
-            wear_units,
-            made_units - wear_units,
-            planned,
+        let fighting = wear.battle_wear_rate(&item) / durability;
+        push(GoodInputs {
+            good: item.clone(),
+            group: GoodGroup::Kit,
+            stock: wear.live_units(&item, cfgs.equipment) as f32,
+            use_per_turn: wear_units,
+            net: shown_made - wear_units,
+            made: flows(&[(FlowSource::Bench, shown_made)]),
+            used: flows(&[
+                (FlowSource::Work, (wear_units - fighting).max(0.0)),
+                (FlowSource::Fighting, fighting),
+            ]),
+            hands: planned,
             needed_now,
-            0.0,
-            def.workers_per_unit as f32,
+            workers_per_unit: def.workers_per_unit as f32,
             breaking,
             coming,
-            parked - parked_for_others,
-            0.0,
+            parked: parked - parked_for_others,
             build_hands,
-            army_hands.get(&item).copied().unwrap_or(0.0),
-            (wear_units, made_units - wear_units),
-        );
+            army_hands: army_hands.get(&item).copied().unwrap_or(0.0),
+            asked_use: wear_units,
+            asked_net: made_units - wear_units,
+            ask_runout_net: made_units - wear_units,
+            ..GoodInputs::default()
+        });
     }
     goods
 }
@@ -835,6 +861,17 @@ pub fn arriving_row_state(
     }
 }
 
+/// The published rows of a good's flows.
+fn flow_states(flows: &[GoodFlow]) -> Vec<sim_schema::GoodFlowState> {
+    flows
+        .iter()
+        .map(|flow| sim_schema::GoodFlowState {
+            source: flow.source.wire_word().to_string(),
+            amount: flow.amount,
+        })
+        .collect()
+}
+
 /// **A forecast good as its published stores row.**
 pub fn store_row_state(figures: &GoodFigures) -> sim_schema::StoreRowState {
     let inputs = &figures.inputs;
@@ -858,6 +895,8 @@ pub fn store_row_state(figures: &GoodFigures) -> sim_schema::StoreRowState {
         give_routine: figures.give_routine,
         people_without: figures.people_without,
         committed: inputs.committed,
+        made: flow_states(&inputs.made),
+        used: flow_states(&inputs.used),
         // Stamped by the capture, which holds every band's brief (`making_for`).
         making: NOTHING_MADE_FOR,
         maker_band: NO_MAKER,
@@ -1060,7 +1099,7 @@ fn asks_of(books: &[Book], tiers: &crate::logistics::PurposeTiers) -> Vec<Ask> {
                 want: figures.short,
                 want_stock,
                 urgency: figures.urgency,
-                runout: figures.runout,
+                runout: runout_turns(figures.inputs.stock, figures.inputs.ask_runout_net),
                 people_without: figures.people_without,
                 purpose: figures.purpose,
                 at: (book.pos.x, book.pos.y),
@@ -1150,6 +1189,7 @@ pub fn advance_logistics(world: &mut World) {
             army_hands: &kit.army,
             needed: &kit.needed,
             for_others: &for_others,
+            bench_lent: &[],
         };
         let goods = band_goods(&facts, &cfgs)
             .into_iter()
@@ -2035,6 +2075,8 @@ mod tests {
             army_hands: 0.0,
             asked_use: 5.0,
             asked_net: 0.0,
+            ask_runout_net: 0.0,
+            ..GoodInputs::default()
         }
     }
 
@@ -2258,6 +2300,8 @@ mod tests {
             army_hands: 0.0,
             asked_use: 0.0,
             asked_net: 0.0,
+            ask_runout_net: 0.0,
+            ..GoodInputs::default()
         }
     }
 
@@ -2422,6 +2466,8 @@ mod tests {
             army_hands: 0.0,
             asked_use: 0.0,
             asked_net: 0.0,
+            ask_runout_net: 0.0,
+            ..GoodInputs::default()
         };
         let mut book = book(id, 0.0, leader, cfg);
         book.goods = BTreeMap::from([(SPEARS.to_string(), forecast_good(inputs, cfg))]);

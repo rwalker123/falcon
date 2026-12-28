@@ -11,6 +11,8 @@ const V := preload("res://src/scripts/ui/hud/hud_hex_card_vocab.gd")
 
 ## Card width at interface scale 1.
 const CARD_WIDTH := 340.0
+## The fill's opacity: the map shows through a little, and the text stays readable over its markers.
+const FILL_ALPHA := 0.82
 ## Gap between the hovered hex and the card, and between the card and the work bar.
 const PLACE_GAP := 10.0
 const MARGIN_H := 12
@@ -58,8 +60,7 @@ func _init() -> void:
 	z_index = 100
 	visible = false
 	var style := HudStyle.card_stylebox()
-	# Opaque, like the battle cards: a translucent fill lets the map's markers show through the text.
-	style.bg_color = HudStyle.PANEL_SOLID
+	style.bg_color = Color(HudStyle.PANEL_SOLID, FILL_ALPHA)
 	style.border_color.a = BORDER_ALPHA
 	style.shadow_size = 0
 	style.content_margin_left = MARGIN_H

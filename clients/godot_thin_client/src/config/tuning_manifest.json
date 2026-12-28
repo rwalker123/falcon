@@ -1238,6 +1238,39 @@
           "hint": "How long an ask stays quiet after you tell it Not now. It returns early if things get worse."
         },
         {
+          "pointer": "/stock_warning/danger_turns",
+          "label": "Running out: danger",
+          "type": "float",
+          "min": 1,
+          "max": 6,
+          "step": 1,
+          "default": 2,
+          "unit": "turns",
+          "hint": "A stock that runs out within this many turns is marked as danger. Keep it below the warning."
+        },
+        {
+          "pointer": "/stock_warning/warn_turns",
+          "label": "Running out: warning",
+          "type": "float",
+          "min": 1,
+          "max": 20,
+          "step": 1,
+          "default": 6,
+          "unit": "turns",
+          "hint": "A stock that runs out within this many turns is marked as a warning. Keep it above danger and below the ring span."
+        },
+        {
+          "pointer": "/stock_warning/ring_turns",
+          "label": "Countdown ring span",
+          "type": "float",
+          "min": 1,
+          "max": 40,
+          "step": 1,
+          "default": 12,
+          "unit": "turns",
+          "hint": "How many turns a full countdown ring stands for. Keep it above the warning."
+        },
+        {
           "pointer": "/purpose_tiers/work_gear",
           "label": "Work gear first",
           "type": "int",

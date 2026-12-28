@@ -56,7 +56,10 @@ static func _head(band: Dictionary) -> Control:
 static func _order_line(order: Dictionary, book: ProductionBook) -> Control:
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", HudProductionVocab.ROW_SEPARATION)
-	line.add_child(_ignore(ProductionWidgets.state_dot(ProductionStates.state_of_order(order))))
+	# The dot keeps its own hover; its press still reaches the card.
+	var dot := ProductionWidgets.state_dot(ProductionStates.state_of_order(order), ProductionOrderRow.dot_tip(order))
+	dot.mouse_filter = Control.MOUSE_FILTER_PASS
+	line.add_child(dot)
 	var name_label := ProductionWidgets.label(ProductionBenchRows.order_name(order, book),
 		HudProductionVocab.BODY_FONT_SIZE, HudStyle.INK)
 	name_label.clip_text = true

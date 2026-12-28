@@ -435,6 +435,7 @@ pub(crate) struct SeatPublishState {
     /// reason: they are re-sent only when the world is rebuilt on new tuning.
     materials: Whole<Vec<MaterialDefState>>,
     characteristic_bands: Whole<Vec<CharacteristicBandState>>,
+    stock_warning: Whole<StockWarningState>,
     recipes: Whole<Vec<RecipeDefState>>,
     /// **Not** a per-world constant — a craft is *learned* — so this one really does change, and is
     /// diffed whole exactly like the ladder's own knowledge rows.
@@ -904,6 +905,7 @@ struct SubsistenceParts {
     equipment_config_json: Option<String>,
     materials: Option<Vec<MaterialDefState>>,
     characteristic_bands: Option<Vec<CharacteristicBandState>>,
+    stock_warning: Option<StockWarningState>,
     recipes: Option<Vec<RecipeDefState>>,
     craft_knowledge: Option<Vec<CraftKnowledgeState>>,
     ladder_rungs: Option<Vec<LadderRungState>>,
@@ -927,6 +929,7 @@ fn diff_subsistence(
     equipment_config_json: &mut Whole<String>,
     materials: &mut Whole<Vec<MaterialDefState>>,
     characteristic_bands: &mut Whole<Vec<CharacteristicBandState>>,
+    stock_warning: &mut Whole<StockWarningState>,
     recipes: &mut Whole<Vec<RecipeDefState>>,
     craft_knowledge: &mut Whole<Vec<CraftKnowledgeState>>,
     ladder_rungs: &mut Whole<Vec<LadderRungState>>,
@@ -973,6 +976,7 @@ fn diff_subsistence(
             &snapshot.characteristic_bands,
             write,
         ),
+        stock_warning: diff_whole(stock_warning, &snapshot.stock_warning, write),
         recipes: diff_whole(recipes, &snapshot.recipes, write),
         craft_knowledge: diff_whole(craft_knowledge, &snapshot.craft_knowledge, write),
         ladder_rungs: diff_whole(ladder_rungs, &snapshot.ladder_rungs, write),
@@ -1135,6 +1139,7 @@ impl SeatPublishState {
             kits: Whole::default(),
             materials: Whole::default(),
             characteristic_bands: Whole::default(),
+            stock_warning: Whole::default(),
             recipes: Whole::default(),
             craft_knowledge: Whole::default(),
             ladder_rungs: Whole::default(),
@@ -1310,6 +1315,7 @@ impl SeatPublishState {
             kits,
             materials,
             characteristic_bands,
+            stock_warning,
             recipes,
             craft_knowledge,
             ladder_rungs,
@@ -1461,6 +1467,7 @@ impl SeatPublishState {
                         equipment_config_json,
                         materials,
                         characteristic_bands,
+                        stock_warning,
                         recipes,
                         craft_knowledge,
                         ladder_rungs,
@@ -1575,6 +1582,7 @@ impl SeatPublishState {
             kits: subsistence_parts.kits,
             materials: subsistence_parts.materials,
             characteristic_bands: subsistence_parts.characteristic_bands,
+            stock_warning: subsistence_parts.stock_warning,
             recipes: subsistence_parts.recipes,
             craft_knowledge: subsistence_parts.craft_knowledge,
             ladder_rungs: subsistence_parts.ladder_rungs,
@@ -1834,6 +1842,7 @@ impl SeatPublishState {
         self.materials.reset(entry.snapshot.materials.clone());
         self.characteristic_bands
             .reset(entry.snapshot.characteristic_bands.clone());
+        self.stock_warning.reset(entry.snapshot.stock_warning);
         self.recipes.reset(entry.snapshot.recipes.clone());
         self.craft_knowledge
             .reset(entry.snapshot.craft_knowledge.clone());
@@ -2009,6 +2018,7 @@ impl SeatPublishState {
             kits: None,
             materials: None,
             characteristic_bands: None,
+            stock_warning: None,
             recipes: None,
             craft_knowledge: None,
             ladder_rungs: None,
@@ -2176,6 +2186,7 @@ impl SeatPublishState {
             kits: None,
             materials: None,
             characteristic_bands: None,
+            stock_warning: None,
             recipes: None,
             craft_knowledge: None,
             ladder_rungs: None,
@@ -2327,6 +2338,7 @@ impl SeatPublishState {
             kits: None,
             materials: None,
             characteristic_bands: None,
+            stock_warning: None,
             recipes: None,
             craft_knowledge: None,
             ladder_rungs: None,
@@ -5452,6 +5464,11 @@ pub fn capture_snapshot(
             kits: kit_states,
             materials: material_catalogue,
             characteristic_bands: characteristic_band_catalogue,
+            stock_warning: StockWarningState {
+                danger_turns: logistics_cfg.stock_warning.danger_turns,
+                warn_turns: logistics_cfg.stock_warning.warn_turns,
+                ring_turns: logistics_cfg.stock_warning.ring_turns,
+            },
             recipes: recipe_catalogue,
             craft_knowledge: craft_knowledge_states,
             equipment_config_json,

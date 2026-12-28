@@ -1692,6 +1692,16 @@ pub(crate) fn characteristic_bands_to_array(
     array
 }
 
+/// When a stock reads as running out (`SubsistenceSection.stockWarning`), in turns until it is
+/// empty, published ONCE for the whole world. Shown only.
+pub(crate) fn stock_warning_to_dict(warning: fb::StockWarningState<'_>) -> VarDictionary {
+    let mut dict = VarDictionary::new();
+    let _ = dict.insert("danger_turns", f64::from(warning.dangerTurns()));
+    let _ = dict.insert("warn_turns", f64::from(warning.warnTurns()));
+    let _ = dict.insert("ring_turns", f64::from(warning.ringTurns()));
+    dict
+}
+
 /// A recipe's INPUT rows. **Inputs and outputs are both lists of THINGS**, and a thing is a material
 /// or a piece of equipment, which is what makes alloying, smelting and equipment one structure with
 /// no branch.
