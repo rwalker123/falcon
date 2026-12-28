@@ -91,6 +91,32 @@ const STAGE_WORDS := {"young_adult": "Young Adult", "middle_aged": "Middle Aged"
 const OLD_TIP := "Old, and could die any turn.\nChoose who follows them."
 const STAGE_META := "leader_stage"
 
+# ---- statistics and the units a headquarters handles --------------------------------------------------------
+## Which statistics there are is configuration: the `leaders` section names them, and no client code does.
+const KEY_STATISTICS := "statistics"
+const KEY_FILL := "fill"
+const KEY_DESCRIPTION := "description"
+const KEY_ARMY := "army"
+const KEY_ARMY_UNITS := "units"
+const KEY_ARMY_RANGE := "range_hexes"
+const UNIT_HQ_UNITS_KEY := "hq_units"
+const UNIT_HQ_LIMIT_KEY := "hq_units_limit"
+const ANSWER_UNITS_LIMIT := "units_limit"
+const STAT_LINES_PER_COLUMN := 3
+const STAT_FONT_SIZE := 11
+const STAT_BAR_WIDTH := 48.0
+const STAT_BAR_HEIGHT := 5.0
+const STAT_NAME_GAP := 6
+const STAT_COLUMN_GAP := 10
+const STATS_NAME := "LeaderStatBars"
+const STAT_META := "leader_statistic"
+## The word a headquarters' count of the units under it goes by.
+const UNIT_WORD := "unit"
+const HQ_UNITS_FORMAT := "%d of %s"
+const HQ_UNITS_TIP := "%s handles %s well here.\nPast that, each gets less help. Empty units do not count."
+const HQ_UNITS_NAME := "HqUnits"
+const FOOT_HANDLES_FORMAT := "Handles %s."
+
 # ---- what a leader gives --------------------------------------------------------------------------------------
 ## What each kind helps, as the screens name it. Military help is the army's own figure.
 const HELP_WORDS := {SPECIALTY_CIVIC: "Reach", SPECIALTY_RELIGIOUS: "Belief", SPECIALTY_ENGINEER: "Crafting",

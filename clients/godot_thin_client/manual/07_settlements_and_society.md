@@ -90,7 +90,7 @@ A group of bands that is out of touch and aggrieved can break away to become a p
 *To do: these are designed but not yet in the game.*
 
 - **City trades, great works and rations.** Full-time crafters, builders and traders; huge builds fed from the granary such as walls and monuments; and Full, Short or Starvation rations in hard times. *Not built:* cities have wards, a mayor and a focus. (#858, #866, #867, #868)
-- **Leaders as people.** Leaders with traits, statistics and faces of their own. *Not built.* (#956, #905, #886)
+- **Leaders as people.** Leaders with traits and faces of their own. *Not built:* only a Military Leader has strengths, and they come from fighting. (#905, #886)
 - **Revolution.** A people kept too long in deep grievance rises up. *Not built:* grievance today leads only to people leaving or breaking away. (#222, #221)
 - **Crowding and disease.** Dense settlements risk sickness, fire and accidents. *Not built.* (#918, #281, #526)
 - **Seeing your culture.** Why a band's character is what it is, shown on screen. *Not built:* culture is simulated but not shown. (#889)

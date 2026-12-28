@@ -1374,6 +1374,8 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
     if snapshot.has("voice_medium") and SnapshotSections.changed(snapshot, "voice_medium"):
         _hud_invoke("update_voice_medium", [snapshot["voice_medium"]])
     # The leaders' rows go first: the band alerts and the command events below read them.
+    if snapshot.has("leader_statistics") and SnapshotSections.changed(snapshot, "leader_statistics"):
+        _hud_invoke("update_leader_statistics", [snapshot["leader_statistics"]])
     if snapshot.has("leaders") and SnapshotSections.changed(snapshot, "leaders"):
         _hud_invoke("update_leaders", [snapshot["leaders"]])
     if snapshot.has("populations") and SnapshotSections.changed(snapshot, "populations"):

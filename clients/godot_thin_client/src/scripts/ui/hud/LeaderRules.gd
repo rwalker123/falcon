@@ -277,6 +277,19 @@ static func by_military(a: Dictionary, b: Dictionary) -> bool:
 		return ma
 	return by_experience(a, b)
 
+## A headquarters' order: the most units handled, then the longest command range, then `by_military`.
+static func by_command(a: Dictionary, b: Dictionary) -> bool:
+	for key in [V.KEY_ARMY_UNITS, V.KEY_ARMY_RANGE]:
+		var mine := int((a.get(V.KEY_ARMY, {}) as Dictionary).get(key, 0))
+		var theirs := int((b.get(V.KEY_ARMY, {}) as Dictionary).get(key, 0))
+		if mine != theirs:
+			return mine > theirs
+	return by_military(a, b)
+
+## The order leaders are offered in for a unit's post.
+static func unit_order(place: Dictionary) -> Callable:
+	return by_command if ArmyLeadership.has_hq(place.get("unit", {})) else by_military
+
 ## A band's fill, in the order the sim fills one: the most Civic experience, then in all.
 static func by_organising(a: Dictionary, b: Dictionary) -> bool:
 	var org_a := experience_in(a, V.SPECIALTY_CIVIC)
@@ -306,7 +319,7 @@ static func unit_pick_groups(place: Dictionary, shown: Array, places: Array, fie
 		var rows: Array = group[1]
 		if rows.is_empty():
 			continue
-		rows.sort_custom(by_military)
+		rows.sort_custom(unit_order(place))
 		out.append({"label": group[0], "rows": rows})
 	return out
 
@@ -349,7 +362,7 @@ static func fill_choices(target: Dictionary, leader: Dictionary, leaders: Array,
 		for other in leaders:
 			if int(other[V.KEY_ID]) == int(target["leader"]) and int(other[V.KEY_ID]) != int(leader[V.KEY_ID]):
 				list.append(other)
-	list.sort_custom(by_military if is_unit else by_organising)
+	list.sort_custom(unit_order(from) if is_unit else by_organising)
 	var away := is_unit and (ArmyLeadership.is_marching(from["unit"]) or ArmyLeadership.is_walking(from["unit"]))
 	if away:
 		list = []

@@ -25,6 +25,8 @@ var _popover_host: Callable
 var _orb: TurnOrbController = null
 var _panel_controller: BandPanelController = null
 var _sheet: LeaderSheet = null
+## The statistics the leader rows are read against, in wire order.
+var _statistics: Array = []
 var _leaders: Array = []
 var _bands: Array = []
 var _places: Array = []
@@ -50,6 +52,10 @@ func setup(popover_host: Callable, orb: TurnOrbController, panel_controller: Ban
 	_panel_controller = panel_controller
 	if _orb != null:
 		_orb.leader_row_requested.connect(on_orb_row)
+
+## The `leaders` section's configured statistics, sent ahead of the list they describe.
+func set_statistics(rows: Array) -> void:
+	_statistics = rows
 
 ## The `leaders` section: the whole list, the player's own.
 func set_leaders(rows: Array) -> void:
@@ -79,6 +85,7 @@ func set_query(query: ForecastQuery) -> void:
 func reset_world_state() -> void:
 	close_sheet()
 	_leaders = []
+	_statistics = []
 	_bands = []
 	_units = []
 	_lost_on = {}
@@ -100,7 +107,7 @@ func _refresh_world() -> void:
 
 func _push_world_to_sheet() -> void:
 	if _sheet != null:
-		_sheet.set_world(HudConst.PLAYER_FACTION_ID, _leaders, _places, _units)
+		_sheet.set_world(HudConst.PLAYER_FACTION_ID, _leaders, _places, _units, _statistics)
 
 func _push_orb_rows() -> void:
 	if _orb != null:

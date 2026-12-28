@@ -602,7 +602,7 @@ that, not a different model.
 - **A unit may have a leader, with a name and a portrait.** No unit starts with one: a unit with no
   leader marches and fights, and shows "No leader". **A band's chief leads its band's top unit** once
   the band has a chief. Every other leader comes from fighting (#956, "Where leaders come from"
-  below). Clicking the portrait opens the leader; statistics and command effectiveness are #956.
+  below). Clicking the portrait opens the leader.
 - **The chart shows the whole tree, and any branch folds.** It lives in a view of its own (#981),
   not a panel column: the tree only grows (a nation adds a host beside every guard, and
   the unit ladder runs on up), and a column has no room for it. The view pans and zooms; a folded
@@ -842,6 +842,16 @@ as a chief is not: a chief comes from work that needs organising, a war leader f
 - **Leaders are people.** They age with the people's own clock, can die in battle, and grow old. They
   live longer than others by a config lever, and an old leader is announced a few turns before
   death, so it is not a surprise.
+- **What a leader is good at is learned by doing.** Three statistics, for Military Leaders only for now:
+  Daring grows when their unit attacks and makes their units hit harder when attacking; Steadiness grows
+  when it defends and lets their units take more losses before they break; Command grows from battles
+  fought under their headquarters, which then reaches further and handles more units. They reach the units
+  below as help does. A new leader takes after what their unit did.
+- **The whole of the statistics is configuration**, every number of it a Workbench lever, and a new one is
+  a config entry: a name, what it grows from and what it gives. Civic statistics and other traits
+  (#905) and the Logistics one (#1080) join the same list.
+- **A headquarters handles a number of units directly under it well**, more with Command. Past that every
+  unit below it gets less help; nothing is refused.
 - **Bands, tribes and cities are never left without a leader**: someone acts or is raised at once, and
   the player can change it. Only a unit post waits.
 - **The clock.** A turn has no stated length, and the people's ageing works out to about a year a
@@ -854,7 +864,7 @@ as a chief is not: a chief comes from work that needs organising, a war leader f
 - [#955](https://github.com/rwalker123/falcon/issues/955) — the shared logistics network: requests
   up the chain of command, goods over the roads, every turn, for bands and armies alike.
 - [#956](https://github.com/rwalker123/falcon/issues/956) — leaders: where they come from (fighting),
-  the pool, ageing and succession, their statistics and command effectiveness.
+  the pool, ageing and succession, their statistics and how many units a headquarters handles.
 - [#957](https://github.com/rwalker123/falcon/issues/957) — replacements and training.
 - [#954](https://github.com/rwalker123/falcon/issues/954) — the diplomatic cost of an attack.
 

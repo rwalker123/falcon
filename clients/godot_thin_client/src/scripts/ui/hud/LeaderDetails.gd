@@ -3,7 +3,7 @@ extends RefCounted
 
 ## **THE LEADER DETAILS BODY** (#956, `.claude/rules/client/leaders.md`): what `LeaderSheet` shows about one
 ## leader - the portrait and experience, what they lead and where they were earned, a unit leader's own figure, and
-## the buttons their post allows. All-`static`; `world` is `{faction, places, by_key, units}`. Every figure drawn is
+## the buttons their post allows. All-`static`; `world` is `{faction, places, by_key, units, statistics}`. Every figure drawn is
 ## a wire field.
 
 const V := preload("res://src/scripts/ui/hud/hud_leader_vocab.gd")
@@ -36,6 +36,10 @@ static func head(leader: Dictionary, world: Dictionary) -> Control:
 		grid.add_child(points)
 		grid.add_child(LeaderSheet._label(String(line["gives"]), V.BODY_FONT_SIZE, HudStyle.INK))
 	words.add_child(grid)
+	var stats := LeaderStatBars.build(leader, world.get("statistics", []))
+	if stats != null:
+		stats.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		words.add_child(stats)
 	row.add_child(words)
 	return row
 

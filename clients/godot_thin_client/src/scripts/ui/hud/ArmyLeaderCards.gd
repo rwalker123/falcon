@@ -463,6 +463,21 @@ static func fill_button(ctx: Dictionary, act: Callable) -> Control:
 		return null
 	return _button(V.AUTO_FILL_NAME, V.AUTO_FILL_BUTTON, "primary", func() -> void: act.call(ACT_FILL, id))
 
+## The heading's count: how many units there are, or under a leader how many of those they handle have soldiers,
+## amber when over.
+static func _units_count(leadership: LeaderController, unit: Dictionary, kids: Array) -> Label:
+	var word := _level_word(kids[0])
+	var leader: Dictionary = leadership.leader_row(ArmyLeadership.leader_id(unit))
+	if leader.is_empty():
+		return _label(V.counted(kids.size(), word), HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
+	var has := int(unit.get(V.UNIT_HQ_UNITS_KEY, 0))
+	var limit := int(unit.get(V.UNIT_HQ_LIMIT_KEY, 0))
+	var label := _label(V.HQ_UNITS_FORMAT % [has, V.counted(limit, word)],
+		HudStyle.WARN if has > limit else HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE)
+	label.name = V.HQ_UNITS_NAME
+	HudWidgets.set_label_tooltip(label, V.HQ_UNITS_TIP % [leader[V.KEY_NAME], V.counted(limit, V.UNIT_WORD)])
+	return label
+
 ## UNITS BELOW: the direct units of a headquarters, each with its leader.
 static func reports(ctx: Dictionary, act: Callable) -> Control:
 	var leadership: LeaderController = ctx["leadership"]
@@ -476,7 +491,7 @@ static func reports(ctx: Dictionary, act: Callable) -> Control:
 	column.add_theme_constant_override("separation", V.TIGHT_GAP)
 	var head := _row()
 	head.add_child(_line("UNITS BELOW", HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE))
-	head.add_child(_label(V.counted(kids.size(), _level_word(kids[0])), HudStyle.INK_DIM, HudArmyVocab.SMALL_FONT_SIZE))
+	head.add_child(_units_count(leadership, unit, kids))
 	column.add_child(head)
 	for kid in kids:
 		var kid_id := ArmyTree.id_of(kid)

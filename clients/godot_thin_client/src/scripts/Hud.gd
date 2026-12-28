@@ -658,6 +658,11 @@ func close_leader_sheet() -> void:
     if _leaders != null:
         _leaders.close_sheet()
 
+## The `leaders` section's configured statistics. `Main` sends it ahead of `update_leaders`, which re-renders.
+func update_leader_statistics(statistics_variant: Variant) -> void:
+    if statistics_variant is Array:
+        _leaders.set_statistics(statistics_variant)
+
 ## The snapshot's `leaders` section (the player's own people, whole list). `Main` sends it ahead of the
 ## populations and the command events, which read the leaders' rows.
 func update_leaders(leaders_variant: Variant) -> void:

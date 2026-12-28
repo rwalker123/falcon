@@ -39,6 +39,8 @@ var _open_groups: Dictionary = {}
 ## and by a new filter or search.
 var _open_sections: Dictionary = {}
 
+## The configured leader statistics, in wire order.
+var _statistics: Array = []
 var _faction := HudConst.PLAYER_FACTION_ID
 var _leaders: Array = []
 var _places: Array = []
@@ -87,11 +89,12 @@ func target() -> String:
 	return _target
 
 ## The world this sheet draws. Re-renders an open sheet; one whose subject has gone closes.
-func set_world(faction: int, leaders: Array, places: Array, units: Array = []) -> void:
+func set_world(faction: int, leaders: Array, places: Array, units: Array = [], statistics: Array = []) -> void:
 	_faction = faction
 	_leaders = leaders
 	_places = places
 	_units = units
+	_statistics = statistics
 	_by_key = LeaderRules.index_places(places)
 	_by_id = LeaderRules.index_leaders(leaders)
 	_max_exp = LeaderRules.max_experience(leaders)
@@ -305,10 +308,25 @@ func _fit_card() -> void:
 		_card.custom_minimum_size = Vector2(minf(V.DETAILS_SHEET_WIDTH, size.x - V.SHEET_MARGIN * 2.0), 0.0)
 		return
 	var height := V.PICK_SHEET_HEIGHT if _mode == MODE_PICK and not _is_unit_pick() else V.ASSIGN_SHEET_HEIGHT
-	_card.custom_minimum_size = Vector2(minf(V.SHEET_WIDTH, size.x - V.SHEET_MARGIN * 2.0),
+	# A unit's picker is wider by its statistics, so the columns beside them keep their room however many there are.
+	var width := V.SHEET_WIDTH + (_stats_width() if _is_unit_pick() else 0.0)
+	_card.custom_minimum_size = Vector2(minf(width, size.x - V.SHEET_MARGIN * 2.0),
 		minf(height, size.y - V.SHEET_MARGIN * 2.0))
 
+## The room a row's bars take, measured off a row holding every statistic.
+func _stats_width() -> float:
+	var every := _statistics.map(func(def): return {V.KEY_ID: def[V.KEY_ID], V.KEY_FILL: 0.0})
+	var probe := LeaderStatBars.build({V.KEY_STATISTICS: every}, _statistics)
+	if probe == null:
+		return 0.0
+	add_child(probe)
+	var width := probe.get_combined_minimum_size().x + V.ROW_GAP
+	remove_child(probe)
+	probe.free()
+	return width
+
 func _render() -> void:
+	_fit_card()
 	_render_head()
 	_render_chips()
 	_render_list(true)
@@ -352,6 +370,10 @@ func _render_head() -> void:
 			rest += V.ASSIGN_SUB_LEADS_FORMAT % _by_key[held]["name"]
 		words.add_child(stage_line(sub, leader, V.BODY_FONT_SIZE, HudStyle.INK_DIM, rest))
 	row.add_child(words)
+	if _mode == MODE_ASSIGN:
+		var stats := LeaderStatBars.build(_by_id[_leader_id], _statistics)
+		if stats != null:
+			row.add_child(stats)
 	var close_button := _button(V.CLOSE_GLYPH, "ghost", close)
 	close_button.tooltip_text = V.CLOSE_TIP
 	close_button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
@@ -450,7 +472,8 @@ func _restore_scroll(offset: int) -> void:
 # ---- one leader's details -----------------------------------------------------------------------------------------
 
 func _details_world() -> Dictionary:
-	return {"faction": _faction, "places": _places, "by_key": _by_key, "units": _units}
+	return {"faction": _faction, "places": _places, "by_key": _by_key, "units": _units,
+		"statistics": _statistics}
 
 func _details_footer() -> void:
 	var leader: Dictionary = _by_id[_leader_id]
@@ -590,6 +613,10 @@ func _pick_columns(line: HBoxContainer, place: Dictionary, leader: Dictionary) -
 	where.add_child(_clipped(V.FROM_FORMAT % LeaderRules.home_label(leader, _places, _by_key) + (V.AT_HOME if home else ""),
 		V.SMALL_FONT_SIZE, HudStyle.HEALTHY if home else HudStyle.INK_DIM))
 	line.add_child(where)
+	if _is_unit_pick():
+		var stats := LeaderStatBars.build(leader, _statistics)
+		if stats != null:
+			line.add_child(stats)
 
 func _pick_row(place: Dictionary, leader: Dictionary) -> Control:
 	var id := int(leader[V.KEY_ID])
@@ -605,12 +632,18 @@ func _pick_row(place: Dictionary, leader: Dictionary) -> Control:
 	var line := _row_line(row)
 	_pick_columns(line, place, leader)
 	var current: Dictionary = _by_id.get(int(place["leader"]), {})
+	var last: Control
 	if stuck != "":
-		line.add_child(_label(stuck, V.SMALL_FONT_SIZE, HudStyle.INK_DIM))
+		last = _label(stuck, V.SMALL_FONT_SIZE, HudStyle.INK_DIM)
 	elif _is_unit_pick() and not current.is_empty():
-		line.add_child(_difference(leader, current))
+		last = _difference(leader, current)
 	else:
-		line.add_child(_experience(leader))
+		last = _experience(leader)
+	# A unit's last column is one width whatever it says, so the bars before it line up down the list.
+	if _is_unit_pick() and last is Label:
+		last.custom_minimum_size.x = V.PICK_EXP_WIDTH
+		(last as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	line.add_child(last)
 	return row
 
 ## The experience difference a move would make against the holder (an empty post counts as none).
@@ -642,18 +675,9 @@ func _experience(leader: Dictionary) -> Control:
 	head.add_child(word)
 	head.add_child(_label(str(LeaderRules.experience(leader)), V.SMALL_FONT_SIZE, HudStyle.INK))
 	column.add_child(head)
-	var bar := ProgressBar.new()
-	bar.show_percentage = false
-	bar.max_value = _max_exp
-	bar.value = LeaderRules.experience(leader)
+	var bar := LeaderStatBars.bar(_max_exp, LeaderRules.experience(leader))
 	bar.custom_minimum_size.y = V.BAR_HEIGHT
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var back := StyleBoxFlat.new()
-	back.bg_color = HudStyle.LINE_SOFT
-	var front := StyleBoxFlat.new()
-	front.bg_color = HudStyle.SIGNAL
-	bar.add_theme_stylebox_override("background", back)
-	bar.add_theme_stylebox_override("fill", front)
 	column.add_child(bar)
 	return column
 
@@ -1101,6 +1125,9 @@ func _unit_result(pair: Array) -> String:
 		var counted := V.FOOT_ALL_FORMAT % V.counted(total, _soldier_word()) if whole == total \
 			else V.FOOT_SOME_FORMAT % [whole, V.counted(total, _soldier_word())]
 		text = V.FOOT_RANGE_FORMAT % [V.hexes(int(answer.get("range", 0))), counted]
+		var limit := int(answer.get(V.ANSWER_UNITS_LIMIT, 0))
+		if limit > 0:
+			text += " " + V.FOOT_HANDLES_FORMAT % V.counted(limit, V.UNIT_WORD)
 	else:
 		text = V.FOOT_BATTLE_FORMAT % roundi(float(answer.get("help_percent", 0.0)))
 	var pooled := _pooled_line(place)
@@ -1150,8 +1177,11 @@ func _fill_moves() -> Array:
 	var free := ArmyLeadership.free_military(_leaders)
 	var posts := ArmyLeadership.empty_posts(_units, _subject)
 	var out: Array = []
-	for i in range(mini(free.size(), posts.size())):
-		out.append([posts[i], free[i]])
+	var count := mini(free.size(), posts.size())
+	for i in count:
+		# Each post takes the best still free in its own order: a headquarters by command.
+		free.sort_custom(LeaderRules.unit_order(_by_key.get(LeaderRules.unit_key(ArmyTree.id_of(posts[i])), {})))
+		out.append([posts[i], free.pop_front()])
 	return out
 
 func _fill_list() -> void:

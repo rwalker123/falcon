@@ -61,6 +61,8 @@
       "hq_goal_y": 60,
       "hq_people": 48,
       "hq_turns_left": 177,
+      "hq_units": 108,
+      "hq_units_limit": 104,
       "hq_want": 91,
       "hq_x": 45,
       "hq_y": 56,
@@ -200,6 +202,8 @@
       "hq_goal_y": 51,
       "hq_people": 19,
       "hq_turns_left": 186,
+      "hq_units": 113,
+      "hq_units_limit": 125,
       "hq_want": 44,
       "hq_x": 12,
       "hq_y": 1,
@@ -339,6 +343,8 @@
       "hq_goal_y": 66,
       "hq_people": 94,
       "hq_turns_left": 87,
+      "hq_units": 74,
+      "hq_units_limit": 74,
       "hq_want": 133,
       "hq_x": 11,
       "hq_y": 22,
@@ -478,6 +484,8 @@
       "hq_goal_y": 185,
       "hq_people": 65,
       "hq_turns_left": 88,
+      "hq_units": 103,
+      "hq_units_limit": 183,
       "hq_want": 158,
       "hq_x": 50,
       "hq_y": 39,
@@ -617,6 +625,8 @@
       "hq_goal_y": 64,
       "hq_people": 188,
       "hq_turns_left": 29,
+      "hq_units": 184,
+      "hq_units_limit": 92,
       "hq_want": 111,
       "hq_x": 73,
       "hq_y": 84,
@@ -20743,8 +20753,43 @@
       "yield_per_worker_turn": 62.700001
     }
   ],
+  "leader_statistics": [
+    {
+      "description": "leader_statistics[0].description",
+      "id": "leader_statistics[0].id",
+      "name": "leader_statistics[0].name"
+    },
+    {
+      "description": "leader_statistics[1].description",
+      "id": "leader_statistics[1].id",
+      "name": "leader_statistics[1].name"
+    },
+    {
+      "description": "leader_statistics[2].description",
+      "id": "leader_statistics[2].id",
+      "name": "leader_statistics[2].name"
+    },
+    {
+      "description": "leader_statistics[3].description",
+      "id": "leader_statistics[3].id",
+      "name": "leader_statistics[3].name"
+    },
+    {
+      "description": "leader_statistics[4].description",
+      "id": "leader_statistics[4].id",
+      "name": "leader_statistics[4].name"
+    }
+  ],
   "leaders": [
     {
+      "army": {
+        "attacking": 78.879997,
+        "defending": 42.700001,
+        "help": 81.190002,
+        "hold": 62.23,
+        "range_hexes": 198,
+        "units": 34
+      },
       "earned_turn": 169,
       "experience": 83.68,
       "experience_by_kind": [
@@ -20795,9 +20840,39 @@
       "since_turn": 198,
       "specialty": "leaders[0].specialty",
       "specialty_word": "leaders[0].specialty_word",
-      "stage": "leaders[0].stage"
+      "stage": "leaders[0].stage",
+      "statistics": [
+        {
+          "fill": 93.160004,
+          "id": "leaders[0].statistics[0].id"
+        },
+        {
+          "fill": 93.43,
+          "id": "leaders[0].statistics[1].id"
+        },
+        {
+          "fill": 110.419998,
+          "id": "leaders[0].statistics[2].id"
+        },
+        {
+          "fill": 77.099998,
+          "id": "leaders[0].statistics[3].id"
+        },
+        {
+          "fill": 64.650002,
+          "id": "leaders[0].statistics[4].id"
+        }
+      ]
     },
     {
+      "army": {
+        "attacking": 91.589996,
+        "defending": 27.77,
+        "help": 76.699997,
+        "hold": 34.84,
+        "range_hexes": 143,
+        "units": 11
+      },
       "earned_turn": 114,
       "experience": 51.400002,
       "experience_by_kind": [
@@ -20848,9 +20923,39 @@
       "since_turn": 155,
       "specialty": "leaders[1].specialty",
       "specialty_word": "leaders[1].specialty_word",
-      "stage": "leaders[1].stage"
+      "stage": "leaders[1].stage",
+      "statistics": [
+        {
+          "fill": 103.980003,
+          "id": "leaders[1].statistics[0].id"
+        },
+        {
+          "fill": 9.49,
+          "id": "leaders[1].statistics[1].id"
+        },
+        {
+          "fill": 33.349998,
+          "id": "leaders[1].statistics[2].id"
+        },
+        {
+          "fill": 109.860001,
+          "id": "leaders[1].statistics[3].id"
+        },
+        {
+          "fill": 38.27,
+          "id": "leaders[1].statistics[4].id"
+        }
+      ]
     },
     {
+      "army": {
+        "attacking": 48.790001,
+        "defending": 101.0,
+        "help": 93.110001,
+        "hold": 110.830002,
+        "range_hexes": 88,
+        "units": 192
+      },
       "earned_turn": 199,
       "experience": 58.889999,
       "experience_by_kind": [
@@ -20901,9 +21006,39 @@
       "since_turn": 12,
       "specialty": "leaders[2].specialty",
       "specialty_word": "leaders[2].specialty_word",
-      "stage": "leaders[2].stage"
+      "stage": "leaders[2].stage",
+      "statistics": [
+        {
+          "fill": 30.65,
+          "id": "leaders[2].statistics[0].id"
+        },
+        {
+          "fill": 68.470001,
+          "id": "leaders[2].statistics[1].id"
+        },
+        {
+          "fill": 13.41,
+          "id": "leaders[2].statistics[2].id"
+        },
+        {
+          "fill": 88.5,
+          "id": "leaders[2].statistics[3].id"
+        },
+        {
+          "fill": 40.849998,
+          "id": "leaders[2].statistics[4].id"
+        }
+      ]
     },
     {
+      "army": {
+        "attacking": 26.120001,
+        "defending": 23.85,
+        "help": 16.219999,
+        "hold": 102.410004,
+        "range_hexes": 145,
+        "units": 161
+      },
       "earned_turn": 16,
       "experience": 80.980003,
       "experience_by_kind": [
@@ -20954,9 +21089,39 @@
       "since_turn": 65,
       "specialty": "leaders[3].specialty",
       "specialty_word": "leaders[3].specialty_word",
-      "stage": "leaders[3].stage"
+      "stage": "leaders[3].stage",
+      "statistics": [
+        {
+          "fill": 38.869999,
+          "id": "leaders[3].statistics[0].id"
+        },
+        {
+          "fill": 5.32,
+          "id": "leaders[3].statistics[1].id"
+        },
+        {
+          "fill": 0.98,
+          "id": "leaders[3].statistics[2].id"
+        },
+        {
+          "fill": 65.650002,
+          "id": "leaders[3].statistics[3].id"
+        },
+        {
+          "fill": 65.300003,
+          "id": "leaders[3].statistics[4].id"
+        }
+      ]
     },
     {
+      "army": {
+        "attacking": 57.709999,
+        "defending": 9.51,
+        "help": 60.720001,
+        "hold": 57.32,
+        "range_hexes": 186,
+        "units": 102
+      },
       "earned_turn": 45,
       "experience": 50.790001,
       "experience_by_kind": [
@@ -21007,7 +21172,29 @@
       "since_turn": 154,
       "specialty": "leaders[4].specialty",
       "specialty_word": "leaders[4].specialty_word",
-      "stage": "leaders[4].stage"
+      "stage": "leaders[4].stage",
+      "statistics": [
+        {
+          "fill": 48.759998,
+          "id": "leaders[4].statistics[0].id"
+        },
+        {
+          "fill": 64.25,
+          "id": "leaders[4].statistics[1].id"
+        },
+        {
+          "fill": 49.09,
+          "id": "leaders[4].statistics[2].id"
+        },
+        {
+          "fill": 58.720001,
+          "id": "leaders[4].statistics[3].id"
+        },
+        {
+          "fill": 104.269997,
+          "id": "leaders[4].statistics[4].id"
+        }
+      ]
     }
   ],
   "lineage_free_breeding_at": 90,

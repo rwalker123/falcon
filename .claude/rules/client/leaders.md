@@ -1,5 +1,6 @@
 ---
 paths:
+  - "clients/godot_thin_client/src/scripts/ui/hud/{LeaderStatBars,LeaderDetails}.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/{LeaderController,LeaderRules,LeaderSheet,LeaderBlock,LeaderTab,hud_leader_vocab,ArmyLeadership,ArmyLeaderCards,ArmyMapController}.gd"
   - "clients/godot_thin_client/native/src/dict/leaders.rs"
   - "clients/godot_thin_client/tools/ui_preview/chapters/leaders.gd"
@@ -46,6 +47,29 @@ revision bumped whenever the rows move). Hex distance is the one geometry done h
   soldiers or camp guard it, amber when `hq_exposed`.
 - **A band's fill** (`LeaderRules.by_organising`) is in the sim's order: the most Civic experience,
   then the most in all.
+
+## Statistics and the units a headquarters handles
+
+Which statistics there are is configuration. The `leaders` section carries `statistics: [{id, name,
+description}]` (decoded to `leader_statistics`, sent to the HUD ahead of the rows) and each leader row
+`statistics: [{id, fill}]`. **No GDScript or native code names a statistic, counts them or words one.**
+Only fixtures of shipped values do.
+
+- **The bars** (`LeaderStatBars.build`, every screen's): a name and a fill bar per statistic in wire
+  order, no figure, the wire's description on hover, three to a column. A leader with no rows draws
+  nothing.
+- **Where**: the leader details' head, under the experience grid; a unit's picker, on every candidate
+  row and the `LEADING NOW` row, before the last column (which is one width there, so bars line up);
+  the assign panel's head. A band's, tribe's or city's picker draws none. A unit's picker is wider
+  than `SHEET_WIDTH` by the measured width of the bars.
+- **UNITS BELOW** under a headquarters with a leader reads `hq_units` of `hq_units_limit`, in
+  `HudStyle.WARN` when over. With no leader it counts the units. The client compares the two and
+  computes neither.
+- **The picker's footer** for a headquarters adds `Handles N units.` from the `command_range` answer's
+  `units_limit`, which is 0 for a soldier unit.
+- **A headquarters' candidates** (picker, fill strip, Auto-fill) are ordered by the row's `army.units`,
+  then `army.range_hexes`, then the military order (`LeaderRules.unit_order`). A soldier unit keeps the
+  military order.
 
 ## Leader details
 
@@ -274,6 +298,7 @@ non-empty pool: the command cannot ask for a new leader while anyone is free.
 | `ui/hud/LeaderController.gd` | Owns the leader rows, the sheet, the orb rows and the command |
 | `ui/hud/LeaderRules.gd` | Pure rules: places, at home, ordering, groups, fill choices |
 | `ui/hud/LeaderDetails.gd` | The details mode's head, lines and allowed actions (pure builders) |
+| `ui/hud/LeaderStatBars.gd` | A leader's statistic bars, and the bar the experience column shares |
 | `ui/hud/LeaderSheet.gd` | The sheet: details, the picker and the assign panel |
 | `ui/hud/LeaderBlock.gd` | The leader block, its help line, the door to a leader and the NEXT LEADER row |
 | `ui/hud/LeaderTab.gd` | The faction page's Leaders tab |

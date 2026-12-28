@@ -20,12 +20,33 @@ const LEADER_NAMES := ["Harn Oakfist", "Tamsin Rook", "Wren Calder", "Ilsa Dorne
 ## The fixture's command range by level, and the percent a helper of each level gives.
 const RANGES := [0, 4, 6, 9, 12, 16, 20, 26]
 const PERCENTS := [12, 9, 7, 5, 4, 3, 2, 2]
+## The units the `command_range` answer says a headquarters' chosen leader would handle.
+const ANSWER_UNITS := 5
+## The shipped statistics as the `leaders` section sends them, and five made-up ones for the generic layout.
+const STATISTICS := [
+	{"id": "command", "name": "Command", "description": "Handles more units, and commands further."},
+	{"id": "daring", "name": "Daring", "description": "Hits harder when attacking."},
+	{"id": "steadiness", "name": "Steadiness", "description": "Holds longer when attacked."}]
+const MADE_UP_STATISTICS := [
+	{"id": "lore", "name": "Lore", "description": "Made-up one."},
+	{"id": "thrift", "name": "Thrift", "description": "Made-up two."},
+	{"id": "weather_eye", "name": "Weather eye", "description": "Made-up three."},
+	{"id": "song", "name": "Song", "description": "Made-up four."},
+	{"id": "husbandry_of_the_long_march", "name": "Marching", "description": "Made-up five."}]
+
+## Give leader `id` a fill per statistic of `defs`, in order, and what they give as a unit's leader.
+static func rate(leaders: Array, id: int, fills: Array, units: int, range_hexes: int, defs: Array = STATISTICS) -> void:
+	var row: Dictionary = leaders[id - 1]
+	row["statistics"] = range(mini(fills.size(), defs.size())).map(func(i):
+		return {"id": defs[i]["id"], "fill": fills[i]})
+	row["army"] = {"help": 0.0, "attacking": 0.0, "defending": 0.0, "hold": 0.0, "range_hexes": range_hexes,
+		"units": units}
 
 static func leader(id: int, name: String, experience: float, post_unit: int, home_unit: int,
 		home_name: String) -> Dictionary:
 	return {"id": id, "name": name, "specialty": "military", "specialty_word": "Military Leader",
 		"experience": experience, "experience_by_kind": [{"specialty": "military", "specialty_word": "Military Leader",
-			"points": experience, "help": 0.0, "help_at_home": 0.0}], "stage": "middle_aged",
+			"points": experience, "help": 0.0, "help_at_home": 0.0}], "stage": "middle_aged", "statistics": [], "army": {},
 		"home_kind": V.HOME_UNIT, "home_id": home_unit, "home_name": home_name,
 		"post_kind": V.POST_UNIT if post_unit > 0 else V.POST_POOL, "post_id": post_unit, "post_name": "",
 		"earned_turn": 1, "since_turn": 1}
@@ -156,6 +177,7 @@ static func answer(units: Array, ask: Dictionary) -> Dictionary:
 		reply["help_percent"] = PERCENTS[0]
 		return reply
 	reply["range"] = range_hexes
+	reply["units_limit"] = ANSWER_UNITS
 	var centre := Vector2i(int(ask["x"]), int(ask["y"]))
 	reply["turns_away"] = SourceForecast.hex_distance_wrapped(int(row["x"]), int(row["y"]), centre.x, centre.y, 0, false)
 	var drawn := mini(range_hexes, 3)

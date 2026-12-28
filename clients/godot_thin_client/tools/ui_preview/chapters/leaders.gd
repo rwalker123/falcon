@@ -14,7 +14,7 @@ const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const Lead := preload("res://tools/ui_preview/fixtures_leadership.gd")
 const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
 
-const EXPECTED_CHECKPOINTS := 359
+const EXPECTED_CHECKPOINTS := 384
 
 const TURN := 7
 const TICK := TURN - 1
@@ -264,12 +264,187 @@ func run(harness) -> void:
 	await _ultrawide()
 	await _army_screens()
 	await _stages()
+	await _statistics()
 
 	_controller().reset_world_state()
 	h._hud.update_band_alerts([])
 	h._hud.set_band_city_panel(null)
 	_panel.queue_free()
 	await h._settle()
+
+# ---- statistics and the units a headquarters handles (#956) -----------------------------------------------------
+
+## A Company of two Platoons of six Squads. The first Platoon has more units with soldiers than its leader
+## handles, the second has fewer. Pool leaders differ in command so a headquarters' order shows.
+func _stat_world() -> Array:
+	var units := Lead.tree(2, [6, 2])
+	var leaders: Array = []
+	var platoons := Lead.ids_at(units, 1)
+	var squads := Lead.ids_at(units, 0)
+	Lead.post(units, leaders, platoons[0], 16.0)
+	Lead.post(units, leaders, platoons[1], 12.0)
+	Lead.post(units, leaders, squads[0], 9.0)
+	Lead.post(units, leaders, 0, 30.0, squads[1])
+	Lead.post(units, leaders, 0, 8.0, squads[2])
+	Lead.post(units, leaders, 0, 5.0, squads[3])
+	Lead.post(units, leaders, 0, 24.0, squads[4])
+	Lead.rate(leaders, 1, [0.4, 0.7, 0.3], 4, 6)
+	Lead.rate(leaders, 2, [0.6, 0.2, 0.5], 5, 7)
+	Lead.rate(leaders, 3, [0.2, 0.9, 0.6], 3, 4)
+	Lead.rate(leaders, 4, [0.1, 1.0, 0.8], 3, 4)
+	Lead.rate(leaders, 5, [0.8, 0.3, 0.4], 6, 5)
+	Lead.rate(leaders, 6, [0.9, 0.1, 0.2], 6, 8)
+	var index := ArmyTree.index(units)
+	index[platoons[0]].merge({"hq_units": 6, "hq_units_limit": 4}, true)
+	index[platoons[1]].merge({"hq_units": 3, "hq_units_limit": 4}, true)
+	Lead.wire_helpers(units)
+	return [units, leaders]
+
+func _stat_bars(root: Node) -> Array:
+	return root.find_children(V.STATS_NAME + "*", "HBoxContainer", true, false) if root != null else []
+
+## Every bar block under `root` draws `defs` by the wire's names, its hovers, and no digit.
+func _bars_read(root: Node, defs: Array) -> bool:
+	var blocks := _stat_bars(root)
+	return not blocks.is_empty() and blocks.all(func(block: Node):
+		var labels := block.find_children("*", "Label", true, false)
+		var bars := block.find_children("*", "ProgressBar", true, false)
+		return (labels.map(func(l): return l.text) == defs.map(func(d): return d["name"])
+			and labels.map(func(l): return l.tooltip_text) == defs.map(func(d): return d["description"])
+			and bars.map(func(b): return b.tooltip_text) == defs.map(func(d): return d["description"])
+			and bars.all(func(b): return not b.show_percentage)
+			and labels.all(func(l): return range(10).all(func(digit): return not l.text.contains(str(digit)))))  )
+
+## The left edge of each bar block under the holder and every list row.
+func _bar_lefts(sheet: LeaderSheet) -> Array:
+	var out := {}
+	for block in _stat_bars(sheet._card):
+		out[roundi((block as Control).global_position.x)] = true
+	return out.keys()
+
+func _units_count_label() -> Label:
+	return _find_named(V.HQ_UNITS_NAME) as Label
+
+func _statistics() -> void:
+	h._hud.forecast_query().set_sender(_send_query)
+	_panel.visible = false
+	MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, _panel._dock_edge, 0.0, false)
+	h._hud.update_band_alerts(_army_bands())
+	var world := _stat_world()
+	var platoons := Lead.ids_at(world[0], 1)
+	var squads := Lead.ids_at(world[0], 0)
+	h._hud.update_leader_statistics(Lead.STATISTICS)
+	await _publish_army(world[0], world[1])
+
+	_controller().open_details(1)
+	await _settle_twice()
+	h._assert_hud("statistics: details draw the wire's names and hovers, no figure",
+		_bars_read(_sheet()._card, Lead.STATISTICS))
+	h._assert_hud("statistics: a statistic's hover reaches it", await _hover_tip(
+		_stat_bars(_sheet()._card)[0].find_children("*", "ProgressBar", true, false)[1]) == Lead.STATISTICS[1]["description"])
+	await h._save("leaders_stats_details")
+	_sheet().close()
+
+	_controller().open_picker(LeaderRules.unit_key(squads[0]))
+	await _settle_twice()
+	await _open_all()
+	var sheet := _sheet()
+	h._assert_hud("statistics: the picker draws them on every row and the holder's",
+		_stat_bars(_holder(sheet)).size() == 1 and _bars_read(sheet._card, Lead.STATISTICS)
+		and _stat_bars(sheet._list).size() == _all_meta(sheet._list, V.ROW_META).size() - 1)
+	h._assert_hud("statistics: the bars line up down the list (%s)" % str(_bar_lefts(sheet)),
+		_bar_lefts(sheet).size() == 1 and _columns_match(sheet, 4))
+	var row := _all_meta(sheet._list, V.ROW_META)[0] as Control
+	h._assert_hud("statistics: three lines fit the row (%d)" % int(row.size.y), int(row.size.y) == V.PICK_ROW_HEIGHT)
+	h._assert_hud("statistics: a hover works over the row button", await _hover_tip(
+		_stat_bars(row)[0].find_children("*", "Label", true, false)[0]) == Lead.STATISTICS[0]["description"])
+	await h._save("leaders_stats_picker")
+	sheet.close()
+
+	_oob().open_view(platoons[0])
+	await _settle_twice()
+	var count := _units_count_label()
+	h._assert_hud("units below: 6 of 4 Squads is amber (%s)" % (count.text if count != null else "none"),
+		count != null and count.text == "6 of 4 Squads"
+		and count.get_theme_color("font_color") == HudStyle.WARN
+		and count.tooltip_text == V.HQ_UNITS_TIP % ["Harn Oakfist", "4 units"])
+	await h._save("leaders_stats_over_limit")
+	_oob().select_unit(platoons[1])
+	await _settle_twice()
+	count = _units_count_label()
+	h._assert_hud("units below: 3 of 4 is not amber", count != null and count.text == "3 of 4 Squads"
+		and count.get_theme_color("font_color") == HudStyle.INK_DIM)
+
+	_controller().open_picker(LeaderRules.unit_key(platoons[1]))
+	await _settle_twice()
+	await _open_all()
+	var order: Array = _all_meta(sheet._list, V.ROW_META).map(func(r): return int(r.get_meta(V.ROW_META)))
+	# The pool: units handled, then command range, though leader 4 has the most experience.
+	h._assert_hud("picker: a headquarters orders by command (%s)" % str(order),
+		order.filter(func(id): return id >= 4) == [6, 5, 7, 4] or order.filter(func(id): return id >= 4) == [6, 5, 4, 7])
+	_press(_by_meta(sheet, V.ROW_META, 6))
+	await _settle_twice()
+	await _answer_ranges()
+	h._assert_hud("picker: the footer says what the chosen leader handles",
+		_texts(sheet).contains(V.FOOT_HANDLES_FORMAT % "5 units"))
+	await h._save("leaders_stats_hq_picker")
+	sheet.close()
+
+	_controller().open_assign(6)
+	await _settle_twice()
+	h._assert_hud("statistics: the assign panel's head draws them", _bars_read(sheet._card, Lead.STATISTICS))
+	await h._save("leaders_stats_assign")
+	sheet.close()
+
+	# Five statistics no code has heard of; a leader with no rows among them.
+	var five := _stat_world()
+	for id in range(1, 7):
+		Lead.rate(five[1], id, [0.2, 0.4, 0.6, 0.8, 1.0], id, id, Lead.MADE_UP_STATISTICS)
+	h._hud.update_leader_statistics(Lead.MADE_UP_STATISTICS)
+	await _publish_army(five[0], five[1])
+	_controller().open_picker(LeaderRules.unit_key(squads[0]))
+	await _settle_twice()
+	await _open_all()
+	h._assert_hud("statistics: five draw in two columns, lined up, the row unchanged",
+		_bars_read(sheet._card, Lead.MADE_UP_STATISTICS) and _stat_bars(sheet._list)[0].get_child_count() == 2
+		and _bar_lefts(sheet).size() == 1
+		and int((_all_meta(sheet._list, V.ROW_META)[0] as Control).size.y) == V.PICK_ROW_HEIGHT)
+	h._assert_hud("statistics: a leader with no rows draws none",
+		_stat_bars(_by_meta(sheet, V.ROW_META, 7)).is_empty())
+	await h._save("leaders_stats_five")
+	sheet.close()
+	_controller().open_details(1)
+	await _settle_twice()
+	await h._save("leaders_stats_five_details")
+	_sheet().close()
+	_controller().open_details(7)
+	await _settle_twice()
+	h._assert_hud("statistics: details of a leader with no rows draw none", _stat_bars(_sheet()._card).is_empty())
+	_sheet().close()
+
+	h._canvas_size = PLAYER_HEIGHT_SIZE
+	await h._ensure_canvas()
+	h._hud.update_leader_statistics(Lead.STATISTICS)
+	await _publish_army(world[0], world[1])
+	_oob().select_unit(platoons[0])
+	await _settle_twice()
+	await h._save("leaders_stats_over_limit_1050")
+	_controller().open_picker(LeaderRules.unit_key(platoons[1]))
+	await _settle_twice()
+	await _open_all()
+	await h._save("leaders_stats_hq_picker_1050")
+	sheet.close()
+	h._canvas_size = h.PREVIEW_CANVAS_SIZE
+	await h._ensure_canvas()
+
+	_oob().close()
+	_oob().map_view_controller().close()
+	h._hud.forecast_query().set_sender(Callable())
+	h._hud.update_army([])
+	h._hud.update_leaders([])
+	h._hud.update_leader_statistics([])
+	_panel.visible = true
+	await _settle_twice()
 
 # ---- life stages, old age and succession (#956) -----------------------------------------------------------------
 

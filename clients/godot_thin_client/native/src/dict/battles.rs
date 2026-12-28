@@ -260,6 +260,8 @@ pub(crate) fn army_to_array(list: Vector<'_, ForwardsUOffset<fb::UnitState<'_>>>
         let _ = dict.insert("hq_enemy_distance", i64::from(unit.hqEnemyDistance()));
         let _ = dict.insert("lost_leader", unit.lostLeader());
         let _ = dict.insert("hq_enemy_near", unit.hqEnemyNear());
+        let _ = dict.insert("hq_units", i64::from(unit.hqUnits()));
+        let _ = dict.insert("hq_units_limit", i64::from(unit.hqUnitsLimit()));
         let _ = dict.insert("leader_points", f64::from(unit.leaderPoints()));
         let _ = dict.insert("leader_price", f64::from(unit.leaderPrice()));
         let _ = dict.insert("help_percent", f64::from(unit.helpPercent()));
