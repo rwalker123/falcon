@@ -2,7 +2,7 @@ class_name ProductionMenu
 extends AutoSizingPanel
 
 ## **THE ONE PRODUCTION MENU** — the bar (scope, totals, close) across the top, and under it TWO COLUMNS: **Goods on
-## hand** on the left and the **bench** on the right, one card at the room's left edge. A free-floating card, so it is
+## hand** on the left and the **bench** on the right, one card centred in the room (`ProductionLayout`). A free-floating card, so it is
 ## an `AutoSizingPanel` (`panel-framework.md` → "the free-floating helper"), but its height is the taller of two
 ## scrolling columns, which the base class's single-scroll fit cannot express, so `_fit` sizes the columns itself and
 ## sets the card's height once.

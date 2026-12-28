@@ -40,9 +40,9 @@ reaches `ProductionController.note_channel`; nothing else opens or closes it.
   `channel_picked`. `note_channel` cannot do it: the picker re-asserts the channel on every snapshot, so the tab would
   jump in front of whatever the player was reading.
 - **There is no Esc step of its own**: Esc is the stage's Back, which closes the tab when it is the leftmost.
-- The menu stands at the LEFT edge of the stage's region (`StageController.region()`, below the strip) through
-  `ProductionLayout` (pure rect arithmetic). It is not centred like the other surfaces: the bench outlines are read on
-  the open map beside it.
+- The menu is centred in the stage's region (`StageController.region()`, below the strip), like every other surface,
+  through `ProductionLayout` (pure rect arithmetic). **Folding the goods never moves it**: the left edge is always the
+  one the menu has with goods open, folded or not, so a fold only draws in its right side.
 - **A room narrower than `ProductionLayout.menu_min_width(true)` shows one column at a time.** The bench is the
   default; the folded goods strip's caret puts the goods in its place, and the caret again or a picked good brings the
   bench back. The remembered fold (`ProductionMenu.goods_open`) is the wide room's and is not touched. The bar is two lines
@@ -78,7 +78,7 @@ the one disable is an item with no queueable recipe.
 
 ## The one menu (`ProductionMenu`)
 
-One card at the region's left edge, tops at the region's top. The **bar** (Production, previous / picker / next, the
+One card centred in the region, its top at the region's top. The **bar** (Production, previous / picker / next, the
 totals, ✕) spans the full width; under it are TWO COLUMNS: **Goods on hand** on the left, a hairline, and the
 **bench** on the right. The rail, strip and detail panels it replaced are gone, with their widths and arrangements.
 
