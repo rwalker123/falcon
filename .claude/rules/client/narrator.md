@@ -27,7 +27,7 @@ The page/card seams it listens to are `telling-panel.md`.
 | `ui/hud/NarratorController.gd` | `RefCounted` controller held by `HudLayer` as `_narrator`: the process-wide engine (static), its own `AudioStreamPlayer`, the page's line queue, the medium and the owning SOURCE. `speak(lines, source)` / `stop_source(source)` / `stop()` / `activate()` / `process(delta)`, and the static `warm_up(tree)` the landing screen calls |
 | `ui/hud/hud_narrator_vocab.gd` | `HudNarratorVocab`: the medium → `{voice, speed}` table with its `oral` fallback, the `SOURCE_*` ids, `LINE_PAUSE_SECONDS`, the model directory and file names, the log strings |
 | `narrator_lexicon/` | The shared text pipeline (punctuation-free chunks, marks put back, as phonemizer does it), `Lexicon`, and the table `data/lexicon.tsv` |
-| `tools/narrator_lexicon_gen` | Developer tool that writes `lexicon.tsv` from the installed espeak-ng (`-- --check` writes nothing and fails on a difference); its tests include the coverage check, which needs no espeak-ng |
+| `tools/narrator_lexicon_gen` | Developer tool that writes `lexicon.tsv` from the installed espeak-ng (`-- --check` writes nothing and fails on a difference; `-- --if-needed` writes only when coverage is off); its tests include the coverage check, which needs no espeak-ng |
 | `scripts/fetch_narrator_model.sh` | Downloads the int8 model (default) or fp32 (`--fp32`; preferred over int8 when both are present) plus `voices-v1.0.bin` into `~/.cache/falcon/narrator_model` (or `$NARRATOR_MODEL_DIR`), one copy for every checkout; idempotent |
 | `scripts/package_narrator_model.sh` | Puts the int8 model, only the voices in `HudNarratorVocab.VOICES` and the licence texts into a release package; `build_macos.sh` / `build_windows.sh` call it |
 
@@ -41,8 +41,12 @@ tool only: nothing in the game loads, links or bundles it.**
   punctuation-free phrase is phonemizer's own unit, so the table is bit-exact.
 - **Text outside the lexicon is shown but not spoken.** A pronunciation is never guessed: the
   request answers with an error, the line is skipped and the client logs it once per process.
-- **Run `cargo run -p narrator_lexicon_gen`** after any change to beat text, species, site or
-  leader names or terrain adjectives.
+- **Any change to beat text, species, site or leader names or terrain adjectives needs the lexicon
+  regenerated**, and the result committed with it. `scripts/run_stack.sh` does it on every run that
+  starts a server, before it builds the client (`cargo run -p narrator_lexicon_gen -- --if-needed`);
+  without the flag the tool rewrites the file unconditionally. `--if-needed` writes only when a
+  phrase is missing or left over, so an ordinary launch rebuilds nothing and another espeak version
+  does not rewrite the table. A failure there is a warning, never a stopped launch.
 - **Headcounts run 1..=500** (`MAX_SPOKEN_BAND_COUNT`), each in its own rows: British pronunciation
   joins some numbers to their neighbours, so a number cannot be spliced into a phrase.
 

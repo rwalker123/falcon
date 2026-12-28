@@ -2,16 +2,17 @@
 //! Telling can speak, from the espeak-ng installed on this machine.
 //!
 //! `cargo run -p narrator_lexicon_gen` rewrites the file; `-- --check` writes nothing and fails
-//! if the file differs from what would be written.
+//! if the file differs from what would be written. `-- --if-needed` rewrites it only when a spoken
+//! chunk has no pronunciation or a row is no longer spoken; `scripts/run_stack.sh` runs that.
 
 mod espeak;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 use std::process::ExitCode;
 
 use core_sim::telling::spoken::every_shipped_spoken_text;
-use narrator_lexicon::LANGUAGES;
+use narrator_lexicon::{Lexicon, LANGUAGES};
 
 use espeak::Espeak;
 
@@ -21,6 +22,16 @@ const DATA_PATH: &str = concat!(
 );
 const REGENERATE_COMMAND: &str = "cargo run -p narrator_lexicon_gen";
 const CHECK_FLAG: &str = "--check";
+const IF_NEEDED_FLAG: &str = "--if-needed";
+
+/// How many offending chunks a message names.
+const NAMED_IN_MESSAGE: usize = 5;
+
+enum Mode {
+    Write,
+    Check,
+    IfNeeded,
+}
 
 /// The lexicon's keys: every chunk of every spoken line, sorted.
 fn spoken_chunks() -> Vec<String> {
@@ -30,6 +41,36 @@ fn spoken_chunks() -> Vec<String> {
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect()
+}
+
+/// What is wrong with `lexicon`'s coverage, or `None` when it holds a pronunciation for every
+/// spoken chunk and nothing else. Needs no espeak.
+fn coverage_gap(lexicon: &Lexicon, spoken: &[String]) -> Option<String> {
+    let missing: Vec<&String> = spoken
+        .iter()
+        .filter(|chunk| {
+            LANGUAGES.iter().any(|lang| {
+                lexicon
+                    .get(chunk, lang)
+                    .is_none_or(|phonemes| phonemes.trim().is_empty())
+            })
+        })
+        .collect();
+    let spoken: HashSet<&str> = spoken.iter().map(String::as_str).collect();
+    let stale: Vec<&str> = lexicon
+        .chunks()
+        .filter(|chunk| !spoken.contains(chunk))
+        .collect();
+    if missing.is_empty() && stale.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "{} phrase(s) with no pronunciation (e.g. {:?}), {} no longer spoken (e.g. {:?})",
+        missing.len(),
+        &missing[..missing.len().min(NAMED_IN_MESSAGE)],
+        stale.len(),
+        &stale[..stale.len().min(NAMED_IN_MESSAGE)],
+    ))
 }
 
 /// The data file's whole contents.
@@ -56,12 +97,25 @@ fn generate(espeak: &Espeak) -> Result<String, String> {
     Ok(out)
 }
 
-fn run(check: bool) -> Result<(), String> {
-    let (lib, data) = espeak::installed()
-        .ok_or("espeak-ng not found (install it, or set NARRATOR_ESPEAK_LIB / _DATA)")?;
-    let generated = generate(&Espeak::load(&lib, &data)?)?;
+fn run(mode: Mode) -> Result<(), String> {
     let path = Path::new(DATA_PATH);
-    if check {
+    if let Mode::IfNeeded = mode {
+        // Read from disk, not `Lexicon::embedded`: the embedded copy is as old as this binary. A
+        // file that does not parse (a merge conflict, say) is regenerated like a stale one.
+        let gap = std::fs::read_to_string(path)
+            .map_err(|e| e.to_string())
+            .and_then(|data| Lexicon::parse(&data))
+            .map_or_else(Some, |lexicon| coverage_gap(&lexicon, &spoken_chunks()));
+        match gap {
+            None => return Ok(()),
+            Some(gap) => println!("the narrator lexicon is out of date: {gap}"),
+        }
+    }
+    let (lib, data) = espeak::installed().ok_or(
+        "espeak-ng not found: `brew install espeak-ng` (or set NARRATOR_ESPEAK_LIB / _DATA)",
+    )?;
+    let generated = generate(&Espeak::load(&lib, &data)?)?;
+    if let Mode::Check = mode {
         let current = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
         if current != generated {
             return Err(format!(
@@ -79,9 +133,12 @@ fn run(check: bool) -> Result<(), String> {
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.as_slice() {
-        [] => run(false),
-        [flag] if flag == CHECK_FLAG => run(true),
-        _ => Err(format!("usage: {REGENERATE_COMMAND} [-- {CHECK_FLAG}]")),
+        [] => run(Mode::Write),
+        [flag] if flag == CHECK_FLAG => run(Mode::Check),
+        [flag] if flag == IF_NEEDED_FLAG => run(Mode::IfNeeded),
+        _ => Err(format!(
+            "usage: {REGENERATE_COMMAND} [-- {CHECK_FLAG} | {IF_NEEDED_FLAG}]"
+        )),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -95,17 +152,13 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use narrator_lexicon::Lexicon;
-    use std::collections::{HashMap, HashSet};
+    use std::collections::HashMap;
 
     const FIXTURE: &str = include_str!(
         "../../../clients/godot_thin_client/native/tests/fixtures/phoneme_fixture.json"
     );
     const VOCAB: &str =
         include_str!("../../../clients/godot_thin_client/native/src/narrator/vocab.json");
-
-    /// How many offending chunks a coverage failure names.
-    const NAMED_IN_FAILURE: usize = 5;
 
     /// The native tokenizer's filter: keep the phonemes the model knows, then trim.
     fn filter_known(phonemes: &str) -> String {
@@ -136,32 +189,24 @@ mod tests {
     /// Needs no espeak, so it runs everywhere: a line with no row is a line that cannot be said.
     #[test]
     fn the_lexicon_covers_every_spoken_chunk_and_nothing_else() {
-        let lexicon = Lexicon::embedded();
-        let spoken = spoken_chunks();
-        let missing: Vec<&String> = spoken
-            .iter()
-            .filter(|chunk| {
-                LANGUAGES.iter().any(|lang| {
-                    lexicon
-                        .get(chunk, lang)
-                        .is_none_or(|phonemes| phonemes.trim().is_empty())
-                })
-            })
-            .collect();
-        let spoken_set: HashSet<&str> = spoken.iter().map(String::as_str).collect();
-        let stale: Vec<&str> = lexicon
-            .chunks()
-            .filter(|chunk| !spoken_set.contains(chunk))
-            .collect();
-        assert!(
-            missing.is_empty() && stale.is_empty(),
-            "the narrator lexicon is out of date: {} chunk(s) missing (e.g. {:?}), {} stale \
-             (e.g. {:?}). Run `{REGENERATE_COMMAND}` and commit the result.",
-            missing.len(),
-            &missing[..missing.len().min(NAMED_IN_FAILURE)],
-            stale.len(),
-            &stale[..stale.len().min(NAMED_IN_FAILURE)],
-        );
+        if let Some(gap) = coverage_gap(&Lexicon::embedded(), &spoken_chunks()) {
+            panic!(
+                "the narrator lexicon is out of date: {gap}. Run `{REGENERATE_COMMAND}` and \
+                 commit the result."
+            );
+        }
+    }
+
+    #[test]
+    fn a_missing_phrase_and_a_leftover_one_are_both_gaps() {
+        let lexicon = Lexicon::parse("kept\ta \tb \nleftover\ta \tb \n").expect("parses");
+        let gap = |spoken: &[&str]| {
+            let spoken: Vec<String> = spoken.iter().map(|chunk| chunk.to_string()).collect();
+            coverage_gap(&lexicon, &spoken)
+        };
+        assert_eq!(gap(&["kept", "leftover"]), None);
+        assert!(gap(&["kept"]).is_some_and(|gap| gap.contains("leftover")));
+        assert!(gap(&["kept", "leftover", "new"]).is_some_and(|gap| gap.contains("new")));
     }
 
     /// Every fixture line the lexicon can say, it says as the Python reference did.
