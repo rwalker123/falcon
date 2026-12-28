@@ -119,12 +119,7 @@ func refit_room() -> void:
 	if _root == null:
 		return
 	var rect := stage_rect()
-	_strip.position = rect.position
-	# The minimum FIRST: a Control's size is clamped to its current minimum, so a stage that narrowed would
-	# keep the strip at the old, wider minimum if the size were assigned before it.
-	_strip.custom_minimum_size = Vector2(rect.size.x, HudStageVocab.STRIP_HEIGHT)
-	_strip.size = Vector2(rect.size.x, HudStageVocab.STRIP_HEIGHT)
-	_fit_strip()
+	_size_strip(rect)
 	var top := HudStageVocab.STRIP_HEIGHT + HudStageVocab.STRIP_GAP
 	_region.position = rect.position + Vector2(0.0, top)
 	_region.size = Vector2(rect.size.x, maxf(rect.size.y - top, 0.0))
@@ -468,7 +463,15 @@ func _rebuild_strip() -> void:
 	var held := _queued.size() + _parked.size()
 	if held > 0:
 		_strip_row.add_child(_build_badge(held))
+	_size_strip(stage_rect())
+
+## Put the strip across the top of `rect`. TRIM FIRST, then the minimum, then the size: a Control's size is clamped to
+## its current minimum, so a stage that narrowed would keep the strip as wide as its untrimmed tabs.
+func _size_strip(rect: Rect2) -> void:
 	_fit_strip()
+	_strip.position = rect.position
+	_strip.custom_minimum_size = Vector2(rect.size.x, HudStageVocab.STRIP_HEIGHT)
+	_strip.size = Vector2(rect.size.x, HudStageVocab.STRIP_HEIGHT)
 
 ## Titles too long for the stage (two peoples' names in a narrow room) trim, their tooltip having them whole; while the
 ## strip fits, every tab is its title's own width.

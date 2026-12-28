@@ -207,6 +207,12 @@ func note_channel(key: String) -> void:
 		_stage.withdraw(HudStageVocab.ID_PRODUCTION)
 		render()
 
+## **THE PLAYER PICKED THE CHANNEL AGAIN** while its tab is behind another: bring the tab forward. Its own path
+## because `note_channel` is told the same key on every snapshot and must not move anything. Never closes.
+func on_channel_picked(key: String) -> void:
+	if OverlayChannels.brings_panels(key) and _active and not _stage.is_showing(HudStageVocab.ID_PRODUCTION):
+		_stage.bring_forward(HudStageVocab.ID_PRODUCTION)
+
 func is_open() -> bool:
 	return _active
 

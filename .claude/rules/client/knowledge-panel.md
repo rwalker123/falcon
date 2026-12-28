@@ -383,6 +383,9 @@ The reading's offset returns to the top when the selected knowledge changes.
 abreast at 768 cut the names off. A header with no room for everything drops the title, which the
 stage strip's tab already states, and never the pills or the close.
 
+**`is_detail_open` is true only while Knowledge is the tab in front**: it is what gives Esc its "close the reading" step,
+and a reading behind another tab must not take the key.
+
 A room that crosses a threshold while the screen is open re-forms it in place (`fit_now`), keeping the tab,
 the pill and the selection. Asserted by `chapters/stage_fit.gd` (`harness-ui-preview.md`).
 

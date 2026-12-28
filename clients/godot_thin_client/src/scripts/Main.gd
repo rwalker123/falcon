@@ -574,6 +574,7 @@ func _ready() -> void:
         if hud != null and hud.has_method("note_overlay_channel") and map_view.has_signal("overlay_legend_changed"):
             if not map_view.is_connected("overlay_legend_changed", Callable(self, "_on_overlay_legend_for_production")):
                 map_view.connect("overlay_legend_changed", Callable(self, "_on_overlay_legend_for_production"))
+        wire_overlay_pick(map_view, hud)
         if hud != null and hud.has_signal("production_close_requested") and map_view.has_method("set_overlay_channel"):
             if not hud.is_connected("production_close_requested", Callable(self, "_on_production_close_requested")):
                 hud.connect("production_close_requested", Callable(self, "_on_production_close_requested"))
@@ -616,6 +617,15 @@ func _ready() -> void:
     _connect_band_city_panel()
     _connect_event_dock()
     _connect_pause_menu()
+
+## A player's pick in the overlay picker reaches the HUD even when the channel did not change.
+static func wire_overlay_pick(view: Node, hud_layer: Node) -> void:
+    if view == null or hud_layer == null:
+        return
+    if view.has_signal("overlay_channel_picked") and hud_layer.has_method("note_overlay_channel_picked"):
+        var picked := Callable(hud_layer, "note_overlay_channel_picked")
+        if not view.is_connected("overlay_channel_picked", picked):
+            view.connect("overlay_channel_picked", picked)
 
 ## **THE SEAT BELONGS TO THE RUN, SO ENDING THE RUN GIVES IT BACK.** The native command link is
 ## process-global and outlives this scene, so nothing about being freed closes the socket the server

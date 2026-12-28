@@ -10,7 +10,7 @@ extends RefCounted
 ## every later frame would carry.
 
 ## The checkpoints this chapter owes the walk (see `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 289
+const EXPECTED_CHECKPOINTS := 310
 ## A scroll offset past the end of any card; the scroll clamps it.
 const SCROLL_END := 100000
 
@@ -31,6 +31,12 @@ const ProductionChapter := preload("res://tools/ui_preview/chapters/production_o
 const REAL_WINDOW := Vector2i(1920, 1080)
 const REAL_ROOM_WIDTH := 768.0
 ## Where the knowledge checks park the list, and how many knowledges they leave finished so the rest are learning.
+## The strip check's room: wide enough for every tab, then the share of its own width it is narrowed to.
+const STRIP_ROOM_WIDE := 1200.0
+const STRIP_ROOM_HEIGHT := 400.0
+const STRIP_NARROWING := 0.6
+const STRIP_TITLES := ["Order of battle at the Salt Marshes", "Knowledge of the High Watershed",
+	"Outfitting the Confederation"]
 const LIST_SCROLL := 120
 const KNOWN_TRACKS := 3
 const LEARNING_FLOOR := 0.15
@@ -73,6 +79,8 @@ func run(harness) -> void:
 	await _reserve(StageNarrow.NARROW_LEFT_RESERVE)
 	await _narrow_knowledge(stage)
 	await _knowledge_interaction(stage)
+	await _strip_refit()
+	await _knowledge_under_production(stage)
 	await _camp_aftermath(stage)
 	await _narrow_battles(stage)
 	await _grant_loadout("narrow")
@@ -268,6 +276,157 @@ func _reserve(width: float) -> void:
 	MAIN_SCRIPT.push_hud_strip(h._hud, StageNarrow.NARROW_RESERVER, SIDE_LEFT, width, false)
 	await h._settle()
 	await h._settle()
+	await h._settle()
+
+# ---- the strip ------------------------------------------------------------------------------------------------
+
+## The strip's drawn rect, tabs and badge included.
+func _assert_strip_inside(what: String, stage: StageController) -> void:
+	var bounds := stage.stage_rect()
+	var span := StageNarrow._drawn_span(stage.strip(), Vector2(INF, -INF), [] as Array[String], true)
+	h._assert_hud("strip — %s: drawn inside the stage (%.0f..%.0f, stage %.0f..%.0f)"
+			% [what, span.x, span.y, bounds.position.x, bounds.end.x],
+		span.x >= bounds.position.x - StageNarrow.EDGE_EPSILON and span.y <= bounds.end.x + StageNarrow.EDGE_EPSILON)
+
+func _trimmed_tabs(stage: StageController) -> int:
+	var count := 0
+	for child in stage.strip().find_children("%s*" % StageController.TAB_NAME_PREFIX, "Button", true, false):
+		if (child as Button).clip_text:
+			count += 1
+	return count
+
+## A stage of its own, so that ONE `refit_room` is the whole change of room.
+func _strip_refit() -> void:
+	var host := Control.new()
+	host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(host)
+	var room := Control.new()
+	room.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	room.size = Vector2(STRIP_ROOM_WIDE, STRIP_ROOM_HEIGHT)
+	host.add_child(room)
+	var stage := StageController.new()
+	stage.setup(host, room, null)
+	for i in STRIP_TITLES.size():
+		stage.show_work("strip_%d" % i, Control.new(), STRIP_TITLES[i], func() -> void: pass)
+	var asked := Control.new()
+	stage.ask("strip_question", asked, STRIP_TITLES[0], func() -> void: pass, func() -> void: pass)
+	await h._settle()
+	var natural := ceilf(stage.strip().get_combined_minimum_size().x)
+	room.size.x = natural + 1.0
+	stage.refit_room()
+	await h._settle()
+	h._assert_hud("strip — tabs that just fit are whole, with a question waiting",
+		_trimmed_tabs(stage) == 0 and stage.is_waiting("strip_question"))
+	_assert_strip_inside("just fitting", stage)
+	room.size.x = roundf(natural * STRIP_NARROWING)
+	stage.refit_room()
+	await h._settle()
+	h._assert_hud("strip — the narrower room trims the tabs", _trimmed_tabs(stage) == STRIP_TITLES.size())
+	_assert_strip_inside("narrowed in one call", stage)
+	stage.bring_forward("strip_0")
+	await h._settle()
+	_assert_strip_inside("rebuilt in the narrow room", stage)
+	h._assert_hud("strip — …ending at the stage's width (%.0f of %.0f)" % [stage.strip().size.x, stage.stage_rect().size.x],
+		is_equal_approx(stage.strip().size.x, stage.stage_rect().size.x))
+	room.size.x = natural + 1.0
+	stage.refit_room()
+	await h._settle()
+	h._assert_hud("strip — widened again, the tabs are whole", _trimmed_tabs(stage) == 0)
+	_assert_strip_inside("widened", stage)
+	host.queue_free()
+	await h._settle()
+
+# ---- knowledge under production -------------------------------------------------------------------------------
+
+## What `Main` would do with Escape now, fed from the HUD's own probes.
+func _escape_claim() -> String:
+	var hud: HudLayer = h._hud
+	return MAIN_SCRIPT.escape_claimant(false, hud.is_compose_sheet_open(), hud.is_targeting_active(),
+		hud.is_work_inspector_open(), hud.is_knowledge_detail_open(), hud.is_verb_form_open(),
+		hud.is_opening_card_open(), hud.is_stage_open(), hud.order_of_battle_has_escape_step(),
+		hud.is_supply_sheet_open())
+
+func _channel_row(picker: OverlayPicker) -> Button:
+	picker.open_channels()
+	await h._settle()
+	for node in picker._list.get_children():
+		if (node as Button).text.ends_with(HudProductionVocab.PANELS_MARK):
+			return node as Button
+	return null
+
+func _knowledge_under_production(stage: StageController) -> void:
+	_stage_knowledge()
+	h._hud.open_knowledge_panel()
+	await h._settle()
+	await h._settle()
+	var key: String = await _pick_visible_row()
+	stage.set_suspended(true)
+	h._assert_hud("narrow/knowledge — a reading hidden by a map pick claims no Esc", not h._hud.is_knowledge_detail_open())
+	stage.set_suspended(false)
+	await h._settle()
+
+	# A real map view and a real picker, joined as `Main` joins them.
+	var map: MapView = h.MAP_VIEW_SCRIPT.new()
+	h.add_child(map)
+	map.visible = false
+	# The row is offered only while a band of the player's has a bench.
+	var benches := CraftingFixtures.new()
+	benches.h = h
+	map.units = [benches._crafting_band()]
+	var picker := OverlayPicker.new()
+	h.add_child(picker)
+	picker.set_map_view(map)
+	var told := func(_legend: Dictionary) -> void: h._hud.note_overlay_channel(map.active_overlay_key)
+	map.overlay_legend_changed.connect(told)
+	MAIN_SCRIPT.wire_overlay_pick(map, h._hud)
+	h._assert_hud("pick — the names the relay is probed by exist", picker.has_signal("channel_picked")
+		and map.has_method("note_channel_picked") and map.has_signal("overlay_channel_picked")
+		and h._hud.has_method("note_overlay_channel_picked")
+		and map.is_connected("overlay_channel_picked", Callable(h._hud, "note_overlay_channel_picked")))
+
+	var production := HudStageVocab.ID_PRODUCTION
+	var knowledge := HudStageVocab.ID_KNOWLEDGE
+	var row: Button = await _channel_row(picker)
+	h._assert_hud("pick — the channel menu lists Production", row != null)
+	await _knowledge_kit._click(row)
+	h._assert_hud("pick — a row press that turns the channel on opens the tab once, in front",
+		stage.history_ids() == [knowledge, production] and stage.is_showing(production))
+
+	# The open menu's catcher would eat the next click.
+	picker.close_popover()
+	await _knowledge_kit._click(stage.strip().find_child("StageBack", true, false) as Button)
+	await h._settle()
+	h._assert_hud("pick — Back puts Knowledge in front of the open Production tab",
+		stage.is_showing(knowledge) and stage.is_open(production))
+	map.active_overlay_key = ""
+	map.overlay_channels_ingested.emit()
+	await h._settle()
+	h._assert_hud("pick — a snapshot's re-assert leaves Knowledge in front",
+		stage.is_showing(knowledge) and stage.is_open(production) and map.active_overlay_key == OverlayChannels.PRODUCTION_KEY)
+
+	await _knowledge_kit._click(await _channel_row(picker))
+	h._assert_hud("pick — pressing the Production row again brings its tab forward, closing nothing",
+		stage.is_showing(production) and stage.history_ids() == [knowledge, production])
+
+	h._assert_hud("narrow/knowledge — Production over a reading: Esc is the stage's Back (%s)" % _escape_claim(),
+		_escape_claim() == MAIN_SCRIPT.ESC_STAGE_BACK)
+	h._hud.stage_back()
+	await h._settle()
+	h._assert_hud("narrow/knowledge — …which returns to Knowledge with the same reading open",
+		stage.is_showing(knowledge) and _reading().visible and _meta(HudKnowledgeVocab.READING_META, key) != null)
+	h._assert_hud("narrow/knowledge — …where Esc is the reading's", _escape_claim() == MAIN_SCRIPT.ESC_KNOWLEDGE_DETAIL)
+	h._hud.close_knowledge_detail()
+	await h._settle()
+	_assert_on_list("and closes it")
+
+	picker.close_popover()
+	picker.queue_free()
+	map.overlay_legend_changed.disconnect(told)
+	map.queue_free()
+	h._hud.note_overlay_channel("")
+	h._hud.close_knowledge_panel()
+	h._hud.knowledge_panel().reset_world_state()
+	stage.reset()
 	await h._settle()
 
 # ---- the battle panel ----------------------------------------------------------------------------------------

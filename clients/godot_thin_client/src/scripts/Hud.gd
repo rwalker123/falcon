@@ -951,11 +951,8 @@ func _ready() -> void:
     # `RefCounted` cannot `add_child` — the `TurnOrbController` pattern). Its two command signals relay
     # onto HudLayer's, like every other controller's; the two controllers are mediated here and never
     # hold each other.
-    # `floating_room` rides along as the panel's room: it is `LayoutRoot`'s rect — which the
-    # reserved-edge registry insets by every docked panel's strip — pulled further off anything that
-    # merely OVERLAYS an edge (`set_overlay_inset`, the event bar). So the card is bounded both by
-    # what the map and the HUD are drawn in and by what is drawn OVER them, neither of which the raw
-    # viewport describes.
+    # The menu's room is the stage's region (`StageController.region()`); `floating_room` is only where its node is
+    # first parented, before the stage takes it.
     _production = ProductionController.new()
     _production.setup(self, floating_room, _band_labor, _stage,
         func() -> Dictionary: return _selection.unit(), _herd_label_for_id)
@@ -1714,6 +1711,10 @@ func update_stock_warning(warning: Variant) -> void:
 ## panels are open exactly while it is a channel that brings them.
 func note_overlay_channel(key: String) -> void:
     _production.note_channel(key)
+
+## The player picked `key` in the overlay picker (`Main.wire_overlay_pick`).
+func note_overlay_channel_picked(key: String) -> void:
+    _production.on_channel_picked(key)
 
 ## Is the Production overlay on (its tab held, in front or not)?
 func is_production_open() -> bool:
