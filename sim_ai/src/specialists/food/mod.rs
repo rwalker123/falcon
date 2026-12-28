@@ -68,6 +68,18 @@ use crate::profile::FoodFloors;
 use crate::view::{band_tile, row_key, SeatMemory, SeatView, WORKED_DEAD_AT_ONCE};
 use ledger::{Book, Reassignment, BEST_FLOOR};
 
+/// The food in `band`'s larder: `stores[FOOD_CARGO_KEY]`, the wire's fixed-point divided out as
+/// the scoreboard does.
+pub(crate) fn food_on_hand(band: &PopulationCohortState) -> f32 {
+    let raw: i64 = band
+        .stores
+        .iter()
+        .filter(|store| store.item == FOOD_CARGO_KEY)
+        .map(|store| store.quantity)
+        .sum();
+    raw as f32 / FIXED_POINT_SCALE as f32
+}
+
 /// **Is the band short of food?** The reading the `FoodShort` alarm and the storage rule share,
 /// and `Craft` too: the band's runway is below the profile's `food.runway_floor_turns`.
 pub(crate) fn short_of_food(band: &PopulationCohortState, runway_floor_turns: f32) -> bool {
@@ -75,9 +87,10 @@ pub(crate) fn short_of_food(band: &PopulationCohortState, runway_floor_turns: f3
 }
 
 pub(crate) use sources::{
-    best_sustained_cluster_within, cluster_take, cluster_take_sustained, foreign_band_at,
-    herd_kit_id, honest_ceiling, is_food_site, is_walkable, kit_units_held, patch_per_worker_yield,
-    sustained_hands, workable_patch_at, worked_by_another_own_band, ClusterTake, IsDead, SourceKey,
+    best_sustained_cluster_within, cluster_sites, cluster_take, cluster_take_sustained,
+    foreign_band_at, herd_kit_id, herd_streams, honest_ceiling, is_food_site, is_walkable,
+    kit_units_held, patch_per_worker_yield, sustained_hands, workable_patch_at,
+    worked_by_another_own_band, ClusterTake, HerdStream, IsDead, SourceKey, PATCH_FIRST_FOOD_TURNS,
 };
 use sources::{hunting_kits_held, Source};
 
@@ -514,17 +527,11 @@ impl Food {
         (plan.worker_share(SPECIALIST_FOOD) * pool as f32).floor() as u32
     }
 
-    /// The band's food book off the frame: the larder (`stores[FOOD_CARGO_KEY]`, the wire's
-    /// fixed-point divided out as the scoreboard does), its income and its consumption.
+    /// The band's food book off the frame: the larder ([`food_on_hand`]), its income and its
+    /// consumption.
     fn book(band: &PopulationCohortState) -> Book {
-        let raw: i64 = band
-            .stores
-            .iter()
-            .filter(|store| store.item == FOOD_CARGO_KEY)
-            .map(|store| store.quantity)
-            .sum();
         Book {
-            stock: raw as f32 / FIXED_POINT_SCALE as f32,
+            stock: food_on_hand(band),
             income: band.food_income,
             // What the people MUST eat, never what they managed to: a band whose larder was short at
             // meal time eats less than it needs, and a book built on that reads a starving band as
@@ -624,6 +631,8 @@ pub(crate) mod tests {
     /// The band stands here; the raster is 8×6, wrapped, everything discovered.
     pub const HERE: Tile = Tile::new(3, 2);
     pub const WORK_RANGE: u32 = 2;
+    /// The shipped pace on foot, in hexes a turn (`movement_config.json` → `pace.on_foot`).
+    pub const FIXTURE_PACE: f32 = 1.5;
     pub const NEAR_PATCH: Tile = Tile::new(4, 2);
     pub const RICH_PATCH: Tile = Tile::new(2, 3);
     pub const FAR_PATCH: Tile = Tile::new(7, 5);
@@ -754,6 +763,7 @@ pub(crate) mod tests {
             working_age: 17,
             idle_workers: 17,
             work_range: WORK_RANGE,
+            band_move_tiles_per_turn: FIXTURE_PACE,
             turns_of_food: 14.0,
             food_income: 0.0,
             food_consumption: CONSUMPTION,

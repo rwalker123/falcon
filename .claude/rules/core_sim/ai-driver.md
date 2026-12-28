@@ -720,6 +720,17 @@ fired and what the ledger said. The rules, in `propose` order:
 > runway drains by. The instruments (`scoreboard.jsonl`, `observations.jsonl`, the bench measures)
 > still record `food_consumption`: a record of what was eaten is a fact, not a decision.
 
+> **What a rule may take off a food row** (`Food::still_fed`). *Negative income*'s moves off a row (the
+> lowest or troubled row onto another source, alone or with the free hands), *feed while moving* and
+> *spare hands into hunts* each leave the band fed: the hands give up their rows' **steady** yield
+> (`eaten_realized`, a kill's lump spread over its interval; a surplus hand gives up nothing, nor does a
+> dead row, one with no useful crew or one whose packs are all lost), and either the steady income left
+> still covers `food_need`, or the larder carries the shortfall for the new crew's first-food turns and
+> the steady income after the swap covers the need or beats the income before. First-food turns
+> (`Source::first_food_turns`) are one turn for a patch, and for a herd the curve's `first_load` plus
+> `ceil(body_food / landing)`; no safety margin is added. What the new source lands (`Source::landing`) is the curve's home take, not cut by the stream
+> keep. The guard changes no source's price.
+
 - **negative income** (`food:assign:<band>`) — fires on `food_income < food_need` **or**
   `idle_workers > 0` **or** a row with surplus (idle and surplus hands alike are negative income
   against what they could earn). Weighs three reassignments within budget — (a) the free hands,
@@ -1136,6 +1147,12 @@ shuffle's lesson — and the departure memory refuses the one move the margin ca
 the tile whose reading is a forecast rather than the rate the band is realizing now. Neither guard
 alone closed it; a tile can out-pay by the whole margin on a forecast the band's own arrival will
 disprove.
+  **A new walk is started only on food that lasts it** (`Land::affords_the_walk`, for both targets):
+  `food on hand >= food_need x (walk + first food)`, the walk `view::turns_to_walk` over the hex distance
+  plus `UNSEEN_GROUND_SLACK_TURNS` (1: the frame publishes no terrain cost) and first food one turn
+  where the target reaches a workable patch, else the quickest herd's `ceil(body_food / take)`. A band
+  whose own cluster takes nothing and can afford no candidate walks to the nearest one. A walk already
+  under way is not re-checked, and the `land_short` alarm does not read the larder.
 - *rejoin* (`Land::rejoin`) — an own resident band walks back within logistics reach of help. **A new walk starts only
   when all four hold**: (1) the band is short of food (`specialists::food::short_of_food`, the `FoodShort` alarm's own
   predicate) and has no `pooling_links`; (2) `food_income < food_need` (a positive net is recovering); (3)

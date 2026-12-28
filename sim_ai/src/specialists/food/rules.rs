@@ -524,6 +524,62 @@ impl Food {
         drawn
     }
 
+    /// **The long-run food a turn that `reductions` give up**: each row's steady yield
+    /// ([`eaten_realized`]) for the hands taken beyond its surplus. `spent` is a row that is
+    /// giving nothing (dead, no useful crew, every pack lost), which costs nothing to leave.
+    fn steady_given_up(
+        band: &PopulationCohortState,
+        reductions: &[(SourceKey, u32)],
+        spent: Option<&SourceKey>,
+    ) -> f32 {
+        reductions
+            .iter()
+            .filter(|(key, _)| spent != Some(key))
+            .filter_map(|(key, left)| {
+                let row = band
+                    .labor_assignments
+                    .iter()
+                    .find(|row| SourceKey::of_row(row).as_ref() == Some(key))?;
+                let surplus = surplus_hands(row);
+                let costly = row.workers.saturating_sub(*left).saturating_sub(surplus);
+                let working = row.workers.saturating_sub(surplus);
+                (costly > 0 && working > 0)
+                    .then(|| eaten_realized(row) * costly.min(working) as f32 / working as f32)
+            })
+            .sum()
+    }
+
+    /// **Whether the band is still fed once it has given up `reductions` to put a crew on `to`** —
+    /// the guard on every rule that takes hands off a food row for another source. Read on the
+    /// long-run income (a kill's lump spread over its interval), never on this turn's landing:
+    /// what is left covers the need, or the larder carries the shortfall until the new crew's first
+    /// food lands and the income after the swap covers the need or beats the income before it. A
+    /// swap that gives up nothing is free. How the new source is priced is the rule's own business,
+    /// not this guard's.
+    fn still_fed(
+        band: &PopulationCohortState,
+        reductions: &[(SourceKey, u32)],
+        spent: Option<&SourceKey>,
+        to: &Source,
+        hands: u32,
+    ) -> bool {
+        let given_up = Self::steady_given_up(band, reductions, spent);
+        if given_up <= 0.0 {
+            return true;
+        }
+        let left = Self::steady_book(band).income - given_up;
+        if left >= band.food_need {
+            return true;
+        }
+        let existing = Self::workers_on(band, &to.key);
+        let gained = to.landing(existing + hands) - to.landing(existing);
+        // A short band may still trade up: the swap must cover the need or raise the income.
+        (left + gained >= band.food_need || gained > given_up)
+            && to.first_food_turns(existing + hands).is_some_and(|turns| {
+                Self::book(band).stock >= (band.food_need - left) * turns as f32
+            })
+    }
+
     /// The band's rows carrying surplus hands ([`surplus_hands`]), lowest-paying first.
     fn surplus_rows<'b>(
         memory: &SeatMemory,
@@ -926,6 +982,10 @@ impl Food {
         if moved == 0 {
             return out;
         }
+        // A row that is giving nothing is left freely; an overused one still pays.
+        let spent = [WHY_DEAD_ROW, WHY_NO_USEFUL_CREW, WHY_PACKS_LOST]
+            .contains(&why)
+            .then_some(&low_key);
         // The row as the reason names it; a dead row carries its accounting — `dead row hunt
         // herd_9: took 0.24 of 1.20 expected over 4 turns`.
         let why = if why == WHY_DEAD_ROW {
@@ -994,6 +1054,13 @@ impl Food {
             if placed > 0
                 && change.income_gained > change.income_lost
                 && lands_well(next, placed, change.income_gained)
+                && Self::still_fed(
+                    band,
+                    &[(low_key.clone(), row.workers - leaving)],
+                    spent,
+                    next,
+                    placed,
+                )
             {
                 out.push(Candidate {
                     commands: self
@@ -1039,8 +1106,11 @@ impl Food {
                     income_gained: best.marginal(existing, both),
                     payoff_turn: 0,
                 };
+                let mut reductions = free.reductions.clone();
+                reductions.push((low_key.clone(), row.workers - moved));
                 if change.income_gained > change.income_lost
                     && lands_well(best, both, change.income_gained)
+                    && Self::still_fed(band, &reductions, spent, best, both)
                 {
                     let mut commands = self.reduction_commands(band, &free);
                     commands.extend(self.release(band, &low_key, row.workers - moved));
@@ -1282,7 +1352,9 @@ impl Food {
                 income_gained: source.marginal(existing, drawn.hands),
                 payoff_turn: 0,
             };
-            if change.income_gained <= change.income_lost {
+            if change.income_gained <= change.income_lost
+                || !Self::still_fed(band, &drawn.reductions, None, source, drawn.hands)
+            {
                 continue;
             }
             let after = project(&book, &change, horizon);
@@ -1800,7 +1872,9 @@ impl Food {
                 income_gained: herd.marginal(Self::workers_on(band, &herd.key), hands),
                 payoff_turn: 0,
             };
-            if after.net_after - change.income_lost + change.income_gained < net_to_keep {
+            if after.net_after - change.income_lost + change.income_gained < net_to_keep
+                || !Self::still_fed(band, &drawn.reductions, None, herd, drawn.hands)
+            {
                 continue;
             }
             let projection = project_all(&book, &[*carried, change], horizon);
@@ -6865,6 +6939,82 @@ mod tests {
         })
     }
 
+    /// The band's long-run income, shared over its rows as this turn's takes are.
+    fn set_steady_income(band: &mut PopulationCohortState, income: f32) {
+        let taken: f32 = band
+            .labor_assignments
+            .iter()
+            .map(|row| row.actual_yield)
+            .sum();
+        for row in &mut band.labor_assignments {
+            row.realized_yield = income * row.actual_yield / taken;
+        }
+    }
+
+    /// Seed 3, band 2 at turn 39: a 7.12 kill has just landed, the need is 2.03, the long-run
+    /// take is two forage rows (0.52 and 0.34) and an aurochs hunt, and a herd out of the apron
+    /// is forecast at 0.27 a turn, first load six turns off.
+    fn a_band_after_a_lump(stock: f32, herd_lands: f32) -> (SeatView, SeatMemory) {
+        const NEED: f32 = 2.03;
+        const LUMP: f32 = 7.12;
+        const AUROCHS_STEADY: f32 = 0.90;
+        const AUROCHS_ID: &str = "herd_aurochs";
+        let view = a_view_with(|view| {
+            let band = &mut view.snapshot.populations[0];
+            band.idle_workers = 0;
+            band.food_need = NEED;
+            band.food_income = LUMP + 0.52 + 0.34;
+            band.stores = vec![CohortStoreState {
+                item: FOOD_CARGO_KEY.to_owned(),
+                quantity: (stock * FIXED_POINT_SCALE as f32) as i64,
+            }];
+            let mut near = forage_row(NEAR_PATCH, 2, 0.52);
+            near.realized_yield = 0.52;
+            let mut rich = forage_row(RICH_PATCH, 2, 0.34);
+            rich.realized_yield = 0.34;
+            let mut aurochs = hunt_row(3, LUMP, 3);
+            aurochs.fauna_id = AUROCHS_ID.to_owned();
+            aurochs.realized_yield = AUROCHS_STEADY;
+            band.labor_assignments = vec![near, rich, aurochs];
+        });
+        let mut memory = memory_forecasting(&view);
+        let points: Vec<(u32, f32)> = (1..=4).map(|n| (n, herd_lands * n as f32 / 4.0)).collect();
+        let mut curve = crate::oracle::curve_of(&points, 1.0);
+        for row in &mut curve.rows {
+            row.first_load = 6;
+        }
+        memory.remember_crew_take(BAND, HERD_ID, curve);
+        (view, memory)
+    }
+
+    /// The forage rows are what feed that band between kills: they are not given up for a herd
+    /// that cannot replace them (0.27 a turn). A herd that can (2.0 a turn) is taken only when
+    /// the larder carries the band until its first load lands.
+    #[test]
+    fn a_hungry_band_keeps_its_forage_rows_after_a_kill() {
+        let hunt = |stock: f32, herd_lands: f32| {
+            let (view, memory) = a_band_after_a_lump(stock, herd_lands);
+            food().spare_hands_into_hunts(
+                &view,
+                &plan_with_food_share(1.0),
+                &memory,
+                own_band(&view),
+                &Reassignment::NONE,
+            )
+        };
+        assert!(hunt(9.8, 0.27).is_none());
+        assert!(
+            hunt(100.0, 0.27).is_none(),
+            "the swap never covers the need"
+        );
+        assert!(hunt(100.0, 2.0).is_some(), "the larder carries the wait");
+        assert!(
+            hunt(100.0, 0.9).is_some(),
+            "still short, but better off and bridged"
+        );
+        assert!(hunt(0.1, 2.0).is_none(), "nothing to live on meanwhile");
+    }
+
     #[test]
     fn a_well_fed_band_sends_the_surplus_to_the_herd_sized_so_income_stays_above_the_goal() {
         let view = a_fed_band(3.0);
@@ -6941,10 +7091,10 @@ mod tests {
             }];
             // This turn's income is in credit, but the rows' steady income runs a little under
             // the need: the deep larder is what holds the reserve, and the herd's take is eaten.
-            let steady = band.food_need - 0.5;
-            for (index, row) in band.labor_assignments.iter_mut().enumerate() {
-                row.realized_yield = if index == 0 { steady } else { 0.0 };
-            }
+            // The herd lands enough to feed the band once the hand has left its row.
+            view.snapshot.herds[0].biomass = 2.0;
+            let band = &mut view.snapshot.populations[0];
+            set_steady_income(band, band.food_need - 0.5);
             view
         };
         let plan = plan_with_food_share(1.0);
