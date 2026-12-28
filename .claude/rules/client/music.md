@@ -33,7 +33,8 @@ owns. A player held by the scene would be cut off mid-note. `LandingScreen._exit
 `Main._exit_tree` ask for a fade, which runs across the swap.
 
 The Options pane's theme "Apply now" reloads the landing screen, so a fade and a start arrive back to
-back. `start` on a piece still sounding lifts the fade and keeps its place.
+back. `start` with no delay on a piece still fading lifts the fade and keeps its place. `start` with a
+delay lets the fade end and plays after it, so a calm piece never returns over fading battle music.
 
 `play_title` is called deferred: the landing screen is not `current_scene` until after its `_ready`,
 and `current_scene` is what keeps the harnesses silent (each runs under a scene of its own).
@@ -56,7 +57,15 @@ autoloads before any mp3 has been imported, and a preload there fails the whole 
 
 Between the last three nothing is faded: the piece playing reaches its own end, `HANDOVER_PAUSE_SECONDS`
 of quiet follow, and the next begins. A shortage that ends within that time is never heard. The same quiet
-follows a battle. A loaded game starts on the piece its people have earned.
+follows a battle, and a change made while nothing is sounding. Only the first piece of a run comes sooner,
+after `RUN_FIRST_DELAY_SECONDS`. A loaded game starts on the piece its people have earned.
+
+A piece's own quiet keeps running while another piece is wanted (`finish` leaves the timer alone), so a
+shortage that comes and goes cannot make the same piece play twice in a row. Only a fade clears it.
+
+**Every call on this path must be harmless when repeated.** The server sends a frame after each command,
+not only each turn, so `update_run` can run several times inside one fade or one wait. A call that
+restarts a tween or a timer that is already running stretches it for as long as the player gives orders.
 
 The call sits after the whole fan-out because whose battle it is needs `battles`, `army` and `populations`
 together, and `army` lands after `battles`.

@@ -35,37 +35,43 @@ func _ready() -> void:
 	_gap.one_shot = true
 	add_child(_gap)
 	_player.finished.connect(_on_finished)
-	_gap.timeout.connect(_play)
+	_gap.timeout.connect(_on_gap_over)
 
 
-## Begin after `delay` seconds, or carry on if the piece is already under way.
+## Begin after `delay` seconds, or carry on if the piece is already under way. A piece still waiting out
+## its quiet waits the longer of the two. With a `delay`, a piece that is fading out finishes its fade and
+## begins again after it; with none, it lifts straight back up and keeps its place. Asking again for a
+## piece that is already waiting its turn changes nothing.
 func start(delay: float = 0.0) -> void:
+	if _player.playing and not (_fading_out and delay > 0.0):
+		_repeats = true
+		if _fading_out:
+			_fading_out = false
+			_fade_to(FADE_FULL, FADE_IN_SECONDS)
+		return
+	if _repeats:
+		return
 	_repeats = true
-	_fading_out = false
-	if _player.playing:
-		_fade_to(FADE_FULL, FADE_IN_SECONDS)
-	elif not _gap.is_stopped():
-		_set_fade(FADE_FULL)
-	elif delay > 0.0:
-		_gap.start(delay)
+	var wait := maxf(delay, _gap.time_left)
+	if wait > 0.0:
+		_gap.start(wait)
 	else:
 		_play()
 
 
-## Fade out and stop. Safe when nothing is playing.
+## Fade out and stop. Safe when nothing is playing, and a fade already under way keeps its pace.
 func fade_out() -> void:
 	_repeats = false
 	_gap.stop()
-	if _player.playing:
+	if _player.playing and not _fading_out:
 		_fading_out = true
 		_fade_to(FADE_SILENT, FADE_OUT_SECONDS)
 		_fade_tween.tween_callback(_player.stop)
 
 
-## Let the playing now under way reach its end, and do not play again.
+## Let the playing now under way reach its end, and do not play again. The quiet it is owed still runs.
 func finish() -> void:
 	_repeats = false
-	_gap.stop()
 
 
 ## Started, and not told to stop since.
@@ -94,9 +100,16 @@ func _play() -> void:
 	_player.play()
 
 
+## The quiet is owed whether or not the piece is still wanted. Not mid-fade: the timer may already hold a
+## queued start.
 func _on_finished() -> void:
-	if _repeats:
+	if not _fading_out:
 		_gap.start(_gap_seconds)
+
+
+func _on_gap_over() -> void:
+	if _repeats:
+		_play()
 
 
 func _fade_to(level: float, seconds: float) -> void:

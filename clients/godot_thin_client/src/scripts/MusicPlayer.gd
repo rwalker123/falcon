@@ -84,17 +84,20 @@ func update_run(bands: Array, starving: bool, fighting: bool) -> void:
 	_battle.fade_out()
 	var piece := _hardship if starving else _piece_of(life_of(bands))
 	if piece != null:
-		_hand_over_to(piece, HANDOVER_PAUSE_SECONDS if after_battle else RUN_FIRST_DELAY_SECONDS)
+		_hand_over_to(piece, after_battle)
 
 
-## Whatever else is playing reaches its own end, a pause follows, and `piece` begins; with nothing playing it
-## begins after `delay_if_quiet`.
-func _hand_over_to(piece: Piece, delay_if_quiet: float) -> void:
+## Whatever else is playing reaches its own end, a pause follows, and `piece` begins. With nothing playing,
+## the pause alone, except before the first piece of a run.
+func _hand_over_to(piece: Piece, after_battle: bool) -> void:
+	var run_under_way := after_battle
 	var left := 0.0
 	for other in _calm_pieces():
+		run_under_way = run_under_way or other.is_wanted()
 		if other != piece:
 			other.finish()
 			left = maxf(left, other.seconds_left())
+	var delay_if_quiet := HANDOVER_PAUSE_SECONDS if run_under_way else RUN_FIRST_DELAY_SECONDS
 	piece.start(left + HANDOVER_PAUSE_SECONDS if left > 0.0 else delay_if_quiet)
 
 
