@@ -1647,7 +1647,8 @@ func _render_occupant_drawer(from_selection: bool = false) -> void:
                 SourceForecast.build_crew_staffed(_selection.herd(), HudComposeVocab.BARE_FORECAST_PREFIX)),
             SourceForecast.build_crew_staffed(_selection.herd(), HudComposeVocab.BARE_FORECAST_PREFIX), ctx,
             _band_labor.working_floor_hunt(String(_selection.herd().get("id", ""))),
-            _band_labor.builder_label(RungQuotes.builder_band(_selection.herd())))
+            _band_labor.builder_label(RungQuotes.builder_band(_selection.herd())),
+            _band_labor.builder_label(int(_selection.herd().get("heading_for_band", HudConst.NO_BAND_ID))))
     _occupant_detail.text = DetailFormat.detail_bbcode(lines, ctx)
     # …and the animal web's half of the same hover, on the drawer that describes one herd.
     DetailFormat.wire_row_hovers(_occupant_detail, ctx)

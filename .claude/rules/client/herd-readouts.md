@@ -74,6 +74,8 @@ paths:
   delta share it): **`carryingCapacity`** → `carrying_capacity` (the herd's CURRENT derived K, what it
   caps at on its range) and **`grazeRangeRadius`** → `graze_range_radius` (the hex radius of its
   grazing range: small game 0, big game 1, migratory = its loiter_radius). Surfaced two ways:
+  - **A pack that has set off for one of our camps** opens its drawer with `⚠ Heading for <camp>`
+    (`PACK_HEADING_FORMAT`, off the herd's `heading_for_band`; the caller resolves the name).
   - **Herd drawer rows** (`DetailFormat.herd_summary_lines`): the stock row carries what is standing vs
     the K its range supports as a **`current / max` pair**, in ANIMALS — **`Herd: 15 / 22 · Thriving`**.
     **THE KEY NAMES THE UNIT** (`HERD_STOCK_ROW` / `HERD_STOCK_BIOMASS_ROW`): `Herd` counts animals,

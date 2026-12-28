@@ -936,6 +936,8 @@ const HERD_SIZE_CLASS_PREDATOR_FORMAT := "%s predator"
 # sim's). The epsilon keeps a herd sitting exactly at K from flickering the warning; the warning SENTENCE
 # is emitted by the producer below and matched verbatim by `detail_bbcode`'s WARN branch.
 const OVERGRAZE_EPSILON := 0.05
+# A pack in sight that has set off for one of the player's camps (`heading_for_band`), by the camp's name.
+const PACK_HEADING_FORMAT := HudSelectionVocab.RUNG_HAZARD_GLYPH + " Heading for %s"
 const OVERGRAZING_WARNING := "%s Overgrazing — range can't sustain this herd" \
     % HudSelectionVocab.RUNG_HAZARD_GLYPH
 
@@ -4496,8 +4498,10 @@ static func herd_summary_lines(herd_data: Dictionary, world_herds: Array,
         unstaffed_build: String = SourceForecast.IMPROVEMENT_NONE,
         build_crew: int = SourceForecast.BUILD_CREW_NONE,
         ctx: Context = null, blocked_floor: float = BLOCKED_FLOOR_UNKNOWN,
-        builder_name: String = "") -> Array[String]:
+        builder_name: String = "", heading_for: String = "") -> Array[String]:
     var lines: Array[String] = []
+    if heading_for != "":
+        lines.append(PACK_HEADING_FORMAT % heading_for)
     # A predator is a hunter, not quarry — the SAME `prey_sense_radius > 0` signal the map's prey-sense
     # ring keys on (carnivore == 4, herbivore == 0). A herbivore's drawer is byte-for-byte unchanged.
     var is_predator := int(herd_data.get("prey_sense_radius", 0)) > 0

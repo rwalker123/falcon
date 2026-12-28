@@ -1853,6 +1853,9 @@ table PopulationCohortState {
   // Practice toward a chief from becoming a member of a tribe, paid once ever to a band with no leader
   // (own bands only). The parts (`leadershipFromBuilds` .. `leadershipFromStages`, this) sum to `leadershipPractice`.
   leadershipFromTribe:float = 0;
+  // Of the packs `packsInSight` counts, the nearest that has set off for ANOTHER camp of this band's people:
+  // that camp's `bandId`, 0 = none. Own resident bands only. Appended last.
+  packHeadingForBand:ulong;
 }
 
 // ONE GOOD AT ONE BAND, FORECAST (logistics L1) - a row of `PopulationCohortState.storeRows`.
@@ -5111,6 +5114,9 @@ table HerdTelemetryState {
   // resets (a herd's shortfall below one whole animal is not neglect). Gate an "under-kept" alert on THIS,
   // never on `upkeepShortfall` and a threshold of the client's own. Read `hasNeglectGrace` first.
   upkeepNeglected:bool = false;
+  // The camp of the VIEWER'S OWN this wild pack has set off for (`bandId`), 0 = none. Read off the viewer's
+  // `SightedPacks`; a pack set off for another people's camp says nothing here. Appended last.
+  headingForBand:ulong;
 }
 
 table CommandEventState {

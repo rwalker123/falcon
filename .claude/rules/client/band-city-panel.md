@@ -660,7 +660,9 @@ stretch, and widening it into that gap would put it over a live HUD column.
   prose trails.
   **The Warrior card carries a LIVE PACK ALERT** (Predators Phase 4): `_band_pack_alert_text(band, count)`
   replaces its static hint with `HudWorkVocab.WARRIOR_PACK_CLOSING_FORMAT` (`⚠ A pack is heading for camp — N
-  on guard`, crimson `HudStyle.THREAT_ACCENT`) when the cohort's `pack_closing` is true, else with the
+  on guard`, crimson `HudStyle.THREAT_ACCENT`) when the cohort's `pack_closing` is true, else, amber, with
+  `WARRIOR_PACK_ELSEWHERE_FORMAT` / `WARRIOR_PACKS_ELSEWHERE_FORMAT` (`⚠ A pack is heading for Nettlefen — N on
+  guard`) when `pack_heading_for_band` names another of our camps, else with the
   `WARRIOR_PACKS_IN_SIGHT_*` line (`⚠ N packs in sight — M on guard`, amber `HudStyle.WARN`) when
   `packs_in_sight` > 0, and adds nothing at 0. **Both are the sim's own per-cohort answers** (sighted packs
   within pursuit range of THIS camp; a sighted pack set off for it) — the client derives no distance and

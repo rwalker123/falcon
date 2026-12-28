@@ -13,9 +13,9 @@ use core_sim::army::pack_sighting::SightedPacks;
 use core_sim::grid_utils::hex_distance_wrapped;
 use core_sim::{
     advance_herds, advance_predation, publish_baseline_snapshot, raid_probability, raid_proximity,
-    roll_predator_raids, BandId, CommandEventLog, FaunaConfigHandle, Herd, HerdRegistry,
-    PopulationCohort, ResidentBand, SimulationConfig, SimulationTick, SizeClass, SnapshotHistory,
-    Tile, TileRegistry,
+    roll_predator_raids, split_band_from_parent, BandId, CommandEventLog, FaunaConfigHandle, Herd,
+    HerdRegistry, HerdTelemetry, LadderConfigHandle, PopulationCohort, ResidentBand, SettleConfig,
+    SimulationConfig, SimulationTick, SizeClass, SnapshotHistory, Tile, TileRegistry,
 };
 use faction_support::{one_faction_world, HOME};
 use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
@@ -619,6 +619,81 @@ fn published_watch(app: &mut App, band_entity: Entity) -> (u32, bool) {
         .find(|row| row.entity() == band_entity.to_bits())
         .expect("the band is on the wire");
     (row.packsInSight(), row.packClosing())
+}
+
+/// Split a second camp of the same people off `band` and stand it on `at`.
+fn second_camp(app: &mut App, band: Entity, at: UVec2) -> BandId {
+    let settle = SettleConfig {
+        min_founding_workers: 1,
+        parent_min_workers: 0,
+    };
+    let split = split_band_from_parent(&mut app.world, band, 2, &settle).expect("the band splits");
+    let tile = app
+        .world
+        .resource::<TileRegistry>()
+        .index(at.x, at.y)
+        .unwrap();
+    app.world
+        .query::<(&BandId, &mut PopulationCohort)>()
+        .iter_mut(&mut app.world)
+        .filter(|(id, _)| **id == split.band)
+        .for_each(|(_, mut cohort)| cohort.current_tile = tile);
+    split.band
+}
+
+/// **A pack in sight of one camp and set off for another names that other camp**, on the first camp's
+/// row and on the pack's own; the camp it is after is warned instead, and a rival's camp is not named.
+#[test]
+fn a_pack_bound_for_another_of_our_camps_names_it() {
+    let (mut app, band_entity, band, camp) = arena();
+    app.world.resource_mut::<SimulationConfig>().fog_enabled = false;
+    let near = land_at(&mut app, camp, 3)[0];
+    let next_door = land_at(&mut app, camp, 5)[0];
+    seat(&mut app, "wolf", WOLF, near, 120.0);
+    let other = second_camp(&mut app, band_entity, next_door);
+    let read = |app: &mut App| {
+        sight(app);
+        let ladder = app.world.resource::<LadderConfigHandle>().get();
+        let entries = app
+            .world
+            .resource::<HerdRegistry>()
+            .snapshot_entries(&ladder);
+        app.world.resource_mut::<HerdTelemetry>().entries = entries;
+        publish_baseline_snapshot(&mut app.world);
+        let snapshot = app
+            .world
+            .resource::<SnapshotHistory>()
+            .latest_entry()
+            .expect("a snapshot was captured")
+            .snapshot;
+        let bytes = sim_schema::encode_snapshot_flatbuffer(snapshot.as_ref());
+        let decoded = sim_schema::decode_snapshot_flatbuffer(bytes.as_ref()).expect("decodes");
+        let camp_row = decoded
+            .populations
+            .iter()
+            .find(|row| row.entity == band_entity.to_bits())
+            .expect("the band is on the wire");
+        let pack = decoded
+            .herds
+            .iter()
+            .find(|herd| herd.id == "wolf")
+            .expect("the pack is on the wire");
+        (
+            camp_row.pack_heading_for_band,
+            camp_row.pack_closing,
+            pack.heading_for_band,
+        )
+    };
+    let aim = |app: &mut App, target: Option<BandId>| {
+        app.world.resource_mut::<HerdRegistry>().herds[0].raid_target = target;
+    };
+    assert_eq!(read(&mut app), (0, false, 0), "a pack bound for nowhere");
+    aim(&mut app, Some(other));
+    assert_eq!(read(&mut app), (other.0, false, other.0));
+    aim(&mut app, Some(band));
+    assert_eq!(read(&mut app), (0, true, band.0));
+    aim(&mut app, Some(BandId(9_999)));
+    assert_eq!(read(&mut app), (0, false, 0), "a camp that is not ours");
 }
 
 /// **The heading-for-camp warning ends with the battle.** A pack set off for the camp is published

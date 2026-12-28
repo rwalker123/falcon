@@ -3615,6 +3615,10 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             .as_ref()
             .map_or(0, |_| pack_watch.packs_in_sight),
         pack_closing: warrior_card.as_ref().is_some_and(|_| pack_watch.closing),
+        pack_heading_for_band: warrior_card
+            .as_ref()
+            .and(pack_watch.heading_for)
+            .map_or(0, |band| band.0),
         // **WHAT THE SHELF COVERS, IN THE PANELS A WANT IS STATED IN** - one row per material a rung
         // counts by quality, on the build axis and on the upkeep axis (`LadderConfig::on_hand_for_want`).
         material_store_panels_build: counted_store_panels(
@@ -4560,11 +4564,13 @@ static EMPTY_PARENT_STORE: std::sync::OnceLock<LocalStore> = std::sync::OnceLock
 
 /// **The wild packs a band's people sees near the band's camp** (Predators Phase 4): how many sighted
 /// packs stand within `predators.pursuit_radius` of this camp (so a far scout's sighting never lights
-/// an unrelated camp), and whether one of them has set off for this very camp.
+/// an unrelated camp), whether one of them has set off for this very camp, and which other camp of
+/// theirs the nearest of the rest has set off for.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct PackWatch {
     pub(crate) packs_in_sight: u32,
     pub(crate) closing: bool,
+    pub(crate) heading_for: Option<crate::components::BandId>,
 }
 
 impl PackWatch {
@@ -4582,11 +4588,18 @@ impl PackWatch {
             return Self::default();
         };
         let mut watch = Self::default();
+        let mut nearest_elsewhere = u32::MAX;
         for (_, pack) in sighted.of_people(people) {
-            if crate::grid_utils::hex_distance_wrapped(pack.tile, camp, width, wrap)
-                <= pursuit_radius
-            {
+            let distance = crate::grid_utils::hex_distance_wrapped(pack.tile, camp, width, wrap);
+            if distance <= pursuit_radius {
                 watch.packs_in_sight += 1;
+                if pack.closing_band.is_some()
+                    && pack.closing_band != band
+                    && distance < nearest_elsewhere
+                {
+                    nearest_elsewhere = distance;
+                    watch.heading_for = pack.closing_band;
+                }
             }
             if band.is_some() && pack.closing_band == band {
                 watch.closing = true;

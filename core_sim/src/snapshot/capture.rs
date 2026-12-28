@@ -4618,6 +4618,7 @@ pub fn capture_snapshot(
             fallback_party: &quoted_fallback,
             build_kits: &build_kit_ids,
             upkeep_kits: &upkeep_kit_ids,
+            sighted_packs: sighted_packs.as_deref(),
         });
         drop(herds_scope);
         let faction_inventory_state = snapshot_faction_inventory(&faction_inventory, viewer);

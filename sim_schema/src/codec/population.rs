@@ -1324,6 +1324,7 @@ fn create_populations<'a>(
                     militiaCanAnswer: cohort.militia_can_answer,
                     packsInSight: cohort.packs_in_sight,
                     packClosing: cohort.pack_closing,
+                    packHeadingForBand: cohort.pack_heading_for_band,
                     materialStorePanelsBuild: Some(material_store_panels_build),
                     materialStorePanelsUpkeep: Some(material_store_panels_upkeep),
                     storeRows: Some(store_rows),
@@ -2113,6 +2114,7 @@ fn decode_population(
         militia_can_answer: cohort.militiaCanAnswer(),
         packs_in_sight: cohort.packsInSight(),
         pack_closing: cohort.packClosing(),
+        pack_heading_for_band: cohort.packHeadingForBand(),
         material_store_panels_build: decode_material_payoffs(cohort.materialStorePanelsBuild()),
         material_store_panels_upkeep: decode_material_payoffs(cohort.materialStorePanelsUpkeep()),
         store_rows: map_rows(cohort.storeRows(), |row| StoreRowState {

@@ -211,9 +211,11 @@ static func scouting_tooltip(state: Dictionary, watched: int, kept_off: int) -> 
 const WARRIOR_ROLE_HINT := "Guards the band — matters once threats arrive."
 
 # Predators Phase 4 — the LIVE Warrior-card hint when a wild pack is in sight of the camp. Both facts are
-# the sim's own per-cohort answers (`packs_in_sight`, `pack_closing`); the client derives nothing. `%d` is
+# the sim's own per-cohort answers (`packs_in_sight`, `pack_closing`, `pack_heading_for_band`); the client derives nothing. `%d` is
 # the band's on-guard warrior count (and, for the sighted line, the pack count first).
 const WARRIOR_PACK_CLOSING_FORMAT := "⚠ A pack is heading for camp — %d on guard"
+const WARRIOR_PACK_ELSEWHERE_FORMAT := "⚠ A pack is heading for %s — %d on guard"
+const WARRIOR_PACKS_ELSEWHERE_FORMAT := "⚠ %d packs in sight, one heading for %s — %d on guard"
 const WARRIOR_PACKS_IN_SIGHT_ONE_FORMAT := "⚠ 1 pack in sight — %d on guard"
 const WARRIOR_PACKS_IN_SIGHT_MANY_FORMAT := "⚠ %d packs in sight — %d on guard"
 

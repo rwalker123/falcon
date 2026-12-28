@@ -669,6 +669,8 @@ pub(crate) struct HerdSnapshotInputs<'a> {
     /// **The live keeping kit per worked source** — the animal half of the same map the patch rows
     /// read, resolved off the bands' rows at capture. See [`WorkedSources`].
     pub(crate) upkeep_kits: &'a WorkedSources,
+    /// The packs each people has in sight, which say the viewer's camp a pack has set off for.
+    pub(crate) sighted_packs: Option<&'a crate::army::pack_sighting::SightedPacks>,
 }
 
 impl HerdSnapshotInputs<'_> {
@@ -720,6 +722,7 @@ pub(crate) fn herd_snapshot_entries(inputs: HerdSnapshotInputs<'_>) -> Vec<HerdT
         build_kits,
         upkeep_kits,
         viewer,
+        sighted_packs,
         ..
     } = inputs;
     let width = grid_size.x.max(1);
@@ -1294,6 +1297,9 @@ pub(crate) fn herd_snapshot_entries(inputs: HerdSnapshotInputs<'_>) -> Vec<HerdT
                 owner: herd.and_then(|herd| herd.owner).map(|faction| faction.0),
                 builder_band: herd
                     .and_then(|herd| herd.builder_band)
+                    .map_or(0, |band| band.0),
+                heading_for_band: herd
+                    .and_then(|herd| sighted_packs?.heading_for(viewer, &herd.id))
                     .map_or(0, |band| band.0),
                 // **EVERY RUNG'S QUOTE** - one row per rung of the herd branch above the root, built
                 // by iterating the ladder; see [`herd_rung_quotes`].

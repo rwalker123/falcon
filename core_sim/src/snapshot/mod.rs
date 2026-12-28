@@ -1035,6 +1035,7 @@ mod tests {
             // The fog fixtures queue nothing, so no source names a builders kit.
             build_kits: &crate::snapshot::subsistence::QueuedBuildSources::default(),
             upkeep_kits: &crate::snapshot::subsistence::WorkedSources::default(),
+            sighted_packs: None,
         })
     }
 

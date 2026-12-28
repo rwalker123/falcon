@@ -2557,6 +2557,8 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
     // `predators.pursuit_radius` of this camp, and whether one has set off for this camp.
     let _ = dict.insert("packs_in_sight", i64::from(cohort.packsInSight()));
     let _ = dict.insert("pack_closing", cohort.packClosing());
+    // The other camp of ours the nearest pack in sight here has set off for (a band id), 0 = none.
+    let _ = dict.insert("pack_heading_for_band", cohort.packHeadingForBand() as i64);
     let _ = dict.insert("levied_soldiers", i64::from(cohort.leviedSoldiers()));
     let _ = dict.insert(
         "levy_government",

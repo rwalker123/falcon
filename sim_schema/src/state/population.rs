@@ -2151,6 +2151,10 @@ pub struct PopulationCohortState {
     /// A sighted pack has set off for this camp. Own resident bands only. Appended last.
     #[serde(default)]
     pub pack_closing: bool,
+    /// Of the packs [`Self::packs_in_sight`] counts, the nearest that has set off for another camp of
+    /// this band's people: that camp's band id, `0` for none. Own resident bands only.
+    #[serde(default)]
+    pub pack_heading_for_band: u64,
     /// What the band holds of each material a rung counts by quality, in standard panels counted on
     /// the axis a BUILD counts it by. Counted materials only; `material_store` is the raw total.
     #[serde(default)]

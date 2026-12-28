@@ -1531,7 +1531,8 @@ func _emit_upkeep_mode(band: Dictionary, mode: String) -> void:
     })
 
 ## Predators Phase 4 — the Warrior card's pack alert, from the sim's two per-cohort answers: `pack_closing`
-## (a sighted pack has set off for THIS camp) and `packs_in_sight` (sighted packs within pursuit range of it).
+## (a sighted pack has set off for THIS camp) and `packs_in_sight` (sighted packs within pursuit range of it),
+## with `pack_heading_for_band` naming the other camp of ours the nearest of those has set off for.
 ## Returns the hint text, or "" when no pack is in sight. Nothing is derived client-side.
 func _band_pack_alert_text(band: Dictionary, on_guard: int) -> String:
     if bool(band.get("pack_closing", false)):
@@ -1539,6 +1540,12 @@ func _band_pack_alert_text(band: Dictionary, on_guard: int) -> String:
     var packs := int(band.get("packs_in_sight", 0))
     if packs <= 0:
         return ""
+    var target := int(band.get("pack_heading_for_band", HudConst.NO_BAND_ID))
+    if target != HudConst.NO_BAND_ID:
+        var camp := HudFormat.band_name_for_id(_band_labor.current_player_bands(), target)
+        if packs == 1:
+            return HudWorkVocab.WARRIOR_PACK_ELSEWHERE_FORMAT % [camp, on_guard]
+        return HudWorkVocab.WARRIOR_PACKS_ELSEWHERE_FORMAT % [packs, camp, on_guard]
     if packs == 1:
         return HudWorkVocab.WARRIOR_PACKS_IN_SIGHT_ONE_FORMAT % on_guard
     return HudWorkVocab.WARRIOR_PACKS_IN_SIGHT_MANY_FORMAT % [packs, on_guard]

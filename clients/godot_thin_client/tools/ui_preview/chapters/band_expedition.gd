@@ -400,6 +400,7 @@ const BOOKS_FIXTURE_MISCOUNTED := 4.0
 ##     → the "Left behind −0.80" row, lit beside Spoiled.
 ## Reuses entity 904, so `BAND_DISCLOSURE_FOOD` opens its ledger popover.
 const PACKS_IN_SIGHT_FIXTURE := 2
+const NEIGHBOUR_ENTITY := 9071
 
 func _raided_band_fixture() -> Dictionary:
 	var band := BandFx.band_fixture()
@@ -807,6 +808,30 @@ func run(harness) -> void:
 	h._hud.show_unit_selection(sighted_band)
 	await h._settle()
 	await h._save("predator_band_sighted")
+	# State 1e-elsewhere — the pack in sight has set off for another of our camps: the card names it.
+	var neighbour := BandFx.band_fixture()
+	neighbour["entity"] = NEIGHBOUR_ENTITY
+	neighbour["name"] = "Nettlefen"
+	neighbour["id"] = "Nettlefen"
+	neighbour = BandFx.with_band_id(neighbour)
+	var passed_band := _pack_sighted_band_fixture()
+	passed_band["pack_heading_for_band"] = neighbour["band_id"]
+	var bands_before: Array = h._hud._band_labor._player_bands
+	h._hud._band_labor._player_bands = [passed_band, neighbour]
+	h._hud._band_labor._player_band = passed_band
+	h._hud.show_unit_selection(passed_band)
+	await h._settle()
+	await h._save("predator_band_passed_by")
+	var panel = h._hud._bandpanel
+	h._assert_hud("two packs, one bound for another camp: the militia card names that camp",
+		panel._band_pack_alert_text(passed_band, 2) == HudWorkVocab.WARRIOR_PACKS_ELSEWHERE_FORMAT % [2, "Nettlefen", 2])
+	passed_band["packs_in_sight"] = 1
+	h._assert_hud("…and so does a card with that one pack in sight",
+		panel._band_pack_alert_text(passed_band, 2) == HudWorkVocab.WARRIOR_PACK_ELSEWHERE_FORMAT % ["Nettlefen", 2])
+	passed_band["pack_closing"] = true
+	h._assert_hud("…but a pack bound for THIS camp speaks first",
+		panel._band_pack_alert_text(passed_band, 2) == HudWorkVocab.WARRIOR_PACK_CLOSING_FORMAT % 2)
+	h._hud._band_labor._player_bands = bands_before
 	h._hud._band_labor._player_band = raided_band
 	h._hud.show_unit_selection(raided_band)
 	await h._settle()
