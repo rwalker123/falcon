@@ -2618,3 +2618,230 @@ fn a_released_food_order_still_reads_short_and_its_rows_are_crewed_before_stone(
         "the released food rows are crewed before stone takes the hands (got {food_heads} of {released_crew})"
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// The food order is judged on the steady income, not on last turn's landing
+// ---------------------------------------------------------------------------------------------
+
+/// Turns the far-posting band is watched: long enough for its parties to walk out and for loads to
+/// come home more than once.
+const DELIVERY_CYCLE_TURNS: u32 = 30;
+/// A food-order target no fixture reaches, so the verdict turns on income against draw.
+const UNREACHABLE_TARGET: u32 = 1000;
+/// The share of the steady income the fixtures set the draw at: income clearly above the draw.
+const DRAW_UNDER_THE_STEADY_INCOME: f32 = 0.5;
+
+fn food_verdict_falls(app: &App, band: Entity) -> bool {
+    core_sim::food_orders::food_order_is_falling(
+        app.world.get::<PopulationCohort>(band).unwrap(),
+        app.world.get::<LaborAllocation>(band).unwrap(),
+        0.0,
+    )
+}
+
+/// A band fed by far patches alone, whose food comes home in loads.
+#[test]
+fn a_delivery_in_loads_never_reads_falling() {
+    let (mut app, band) = world();
+    widen_the_local_range(&mut app);
+    let (distance, range) = distance_and_range(&app, band);
+    app.world
+        .resource_mut::<core_sim::HerdRegistry>()
+        .herds
+        .clear();
+    app.world
+        .resource_mut::<core_sim::ForageRegistry>()
+        .patches
+        .retain(|tile, _| distance(*tile) >= range + FAR_PAST_THE_APRON);
+    set_target(&mut app, band, FOOD, UNREACHABLE_TARGET);
+    set_larder(&mut app, band, NEED);
+
+    let mut turns_judged = 0;
+    let mut landings_under_the_draw = 0;
+    for turn in 0..DELIVERY_CYCLE_TURNS {
+        set_larder(&mut app, band, MANY_HANDS);
+        core_sim::run_turn(&mut app);
+        let allocation = app.world.get::<LaborAllocation>(band).unwrap();
+        let listed: Vec<usize> = (0..allocation.assignments.len())
+            .filter(|index| {
+                allocation.row_order(&allocation.assignments[*index].target) == Some(FOOD)
+            })
+            .collect();
+        let steady: f32 = listed
+            .iter()
+            .map(|index| allocation.last_yields[*index].eaten_realized())
+            .sum();
+        let landed: f32 = listed
+            .iter()
+            .map(|index| allocation.last_yields[*index].actual)
+            .sum();
+        if steady <= 0.0 {
+            continue;
+        }
+        let draw = steady * DRAW_UNDER_THE_STEADY_INCOME;
+        {
+            let mut cohort = app.world.get_mut::<PopulationCohort>(band).unwrap();
+            cohort.last_food_need = draw;
+            cohort
+                .stores
+                .reset_food("fresh_plant", scalar_from_f32(draw));
+        }
+        turns_judged += 1;
+        landings_under_the_draw += u32::from(landed < draw);
+        assert!(
+            !food_verdict_falls(&app, band),
+            "turn {turn}: steady {steady} over a draw of {draw} (landed {landed}) is not falling"
+        );
+    }
+    assert!(turns_judged > 0, "**LIVENESS**: the far rows pay");
+    assert!(
+        landings_under_the_draw > 0,
+        "**LIVENESS**: some turns land less than the draw ({turns_judged} judged)"
+    );
+}
+
+/// The yield row of a source that brings in `realized` a turn and landed `actual` last turn.
+fn paying(realized: f32, actual: f32) -> core_sim::SourceYield {
+    core_sim::SourceYield {
+        realized,
+        actual,
+        eaten_fraction: 1.0,
+        ..core_sim::SourceYield::ZERO
+    }
+}
+
+/// Make the band's whole allocation one row the player's food order holds: `target`, `heads` on it,
+/// paying `yields`.
+fn one_food_row(
+    app: &mut App,
+    band: Entity,
+    target: LaborTarget,
+    heads: u32,
+    yields: core_sim::SourceYield,
+) {
+    let mut allocation = app.world.get_mut::<LaborAllocation>(band).unwrap();
+    allocation.assignments.clear();
+    allocation.last_yields.clear();
+    allocation.order_rows.clear();
+    // A need row is not a staffed row, so it is raised as a forage row and retargeted.
+    allocation.set_staffed_row(forage_target(bevy::prelude::UVec2::ZERO), None, None);
+    allocation.assignments[0].target = target.clone();
+    allocation.assignments[0].workers = heads;
+    allocation.assignments[0].staffing.kitted = heads;
+    allocation
+        .order_rows
+        .insert(source_key(&target).expect("a source"), FOOD.to_string());
+    allocation.orders.insert(
+        FOOD.to_string(),
+        BandOrder {
+            target: UNREACHABLE_TARGET,
+            priority: SourcePriority::Normal,
+            owner: OrderOwner::Player,
+        },
+    );
+    allocation.last_yields[0] = yields;
+}
+
+fn draw_of(app: &mut App, band: Entity, draw: f32) {
+    let mut cohort = app.world.get_mut::<PopulationCohort>(band).unwrap();
+    cohort.last_food_need = draw;
+    cohort
+        .stores
+        .reset_food("fresh_plant", scalar_from_f32(draw));
+}
+
+fn order_take_and_verdict(app: &App, band: Entity) -> (f32, bool) {
+    let take = app
+        .world
+        .get::<LaborAllocation>(band)
+        .unwrap()
+        .order_take(FOOD);
+    (take, food_verdict_falls(app, band))
+}
+
+#[test]
+fn a_steady_income_under_the_draw_reads_falling() {
+    let (mut app, band) = world();
+    app.update();
+    let tile = band_tile(&app, band);
+    draw_of(&mut app, band, NEED);
+    // A load bigger than the draw landed last turn; the rate it averages to is under the draw.
+    one_food_row(
+        &mut app,
+        band,
+        forage_target(tile),
+        1,
+        paying(NEED * 0.5, NEED * 3.0),
+    );
+    assert_eq!(order_take_and_verdict(&app, band), (NEED * 0.5, true));
+}
+
+/// A row stood down this turn keeps its caravan's forecast in `realized`; a kept herd nobody works
+/// still pays its milk and eggs.
+#[test]
+fn an_uncrewed_row_adds_only_its_standing_food() {
+    let (mut app, band) = world();
+    app.update();
+    let tile = band_tile(&app, band);
+    draw_of(&mut app, band, NEED);
+    one_food_row(
+        &mut app,
+        band,
+        forage_target(tile),
+        0,
+        paying(NEED * 3.0, NEED * 3.0),
+    );
+    assert_eq!(order_take_and_verdict(&app, band), (0.0, true));
+
+    let standing = NEED * 0.25;
+    let herd = LaborTarget::Hunt {
+        fauna_id: "kept".to_string(),
+        floor: DEFAULT_ESCAPEMENT_FLOOR,
+        move_with_herd: false,
+    };
+    let mut milk = paying(NEED * 3.0, standing);
+    milk.standing = standing;
+    one_food_row(&mut app, band, herd, 0, milk);
+    assert_eq!(order_take_and_verdict(&app, band), (standing, true));
+}
+
+/// Between hunts a follow-the-herd row holds no hands and landed nothing: it counts at its herd's
+/// long-run rate, in the verdict and in the short-of-food reading.
+#[test]
+fn a_need_fed_band_between_hunts_does_not_read_falling() {
+    let (mut app, band) = world();
+    app.update();
+    let need_row = LaborTarget::Hunt {
+        fauna_id: "followed".to_string(),
+        floor: DEFAULT_ESCAPEMENT_FLOOR,
+        move_with_herd: true,
+    };
+    let fed = |sustainable: f32| core_sim::SourceYield {
+        sustainable,
+        ..core_sim::SourceYield::ZERO
+    };
+    // Well over the draw plus the refill's share of the deficit.
+    let plenty = NEED * UNREACHABLE_TARGET as f32;
+    for (sustainable, falling) in [(plenty, false), (0.0, true)] {
+        draw_of(&mut app, band, NEED);
+        one_food_row(&mut app, band, need_row.clone(), 0, fed(sustainable));
+        assert_eq!(order_take_and_verdict(&app, band), (sustainable, falling));
+        core_sim::staffing::restaff_band(&mut app.world, band);
+        assert_eq!(
+            app.world.get::<LaborAllocation>(band).unwrap().food_short,
+            falling,
+            "sustainable {sustainable}"
+        );
+    }
+}
+
+#[test]
+fn the_published_food_take_is_the_steady_income() {
+    let (mut app, band) = world();
+    app.update();
+    let tile = band_tile(&app, band);
+    let mut yields = paying(NEED * 2.0, NEED * 7.0);
+    yields.eaten_fraction = 0.5;
+    one_food_row(&mut app, band, forage_target(tile), 2, yields);
+    assert_eq!(published_order_state(&mut app, FOOD).take, NEED);
+}

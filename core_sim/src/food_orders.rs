@@ -34,8 +34,9 @@
 //! - **Whole basket.** A chief's forage row has an empty take selection.
 //! - **One patch, one order.** A candidate belongs to the order whose product it gives more of per
 //!   hand (fodder only when strictly more). The orders are filled in Priority order (food first on a
-//!   tie); what the other rows - the other order's and the player's - brought in of this order's
-//!   product last turn (`last_yields`) is subtracted from this order's want first.
+//!   tie); what the other rows - the other order's and the player's - bring in of this order's
+//!   product is subtracted from this order's want first: food at its steady income
+//!   (`LaborAllocation::steady_food`), hay at last turn's landing (`last_yields`).
 //! - **Improvements stay.** A row on a tended patch, a field, a tamed herd or a pen is never retired
 //!   by the chief, even at a zero share, so its keepers keep coming; a pinned row ([`source_pinned`])
 //!   neither moves nor goes. The chief never starts a build.
@@ -151,7 +152,8 @@ pub struct OrderFigures {
     pub on_hand: f32,
     /// The stock the order wants kept, in the same unit as `on_hand`.
     pub target: f32,
-    /// What the order's rows brought in last turn, in the order's per-turn units.
+    /// What the order's rows bring in, per turn ([`LaborAllocation::order_take`]): the steady income
+    /// for food, last turn's for hay and materials.
     pub take: f32,
     /// What the band draws of the kind each turn.
     pub draw: f32,
@@ -730,10 +732,9 @@ fn hunt_target(id: &str, floor: f32) -> LaborTarget {
 }
 
 /// **SHORT OF FOOD**: the food order reads Falling, or its want (the draw plus the deficit spread over
-/// `refill` turns) exceeds what the sites the band already works brought in last turn - every food row
-/// that is not the chief's listed row, plus the chief's own rows with a crew or a party out. The deal
-/// then funds the food sites before the builds and the other orders' rows. Read the same whoever owns
-/// the order.
+/// `refill` turns) exceeds the steady income of every row the band holds
+/// ([`LaborAllocation::steady_food`], the chief's listed rows among them). The deal then funds the
+/// food sites before the builds and the other orders' rows. Read the same whoever owns the order.
 fn food_is_short(
     allocation: &LaborAllocation,
     inputs: &FoodInputs<'_>,
@@ -754,37 +755,15 @@ fn food_is_short(
     } else {
         NOTHING
     };
-    let mut incoming = NOTHING;
-    for (index, row) in allocation.assignments.iter().enumerate() {
-        if matches!(row.target, LaborTarget::Extract { .. }) {
-            continue;
-        }
-        let Some(key) = source_key(&row.target) else {
-            continue;
-        };
-        if allocation.order_rows.get(&key).map(String::as_str) == Some(kind) {
-            continue;
-        }
-        let Some(yields) = allocation.last_yields.get(index) else {
-            continue;
-        };
-        incoming += yields.actual;
-    }
-    let worked_chief_take: f32 = allocation
-        .assignments
-        .iter()
-        .enumerate()
-        .filter(|(_, row)| row.staffing.total() > 0 || row.party.is_some())
-        .filter(|(_, row)| allocation.row_order(&row.target) == Some(kind))
-        .filter_map(|(index, _)| allocation.last_yields.get(index))
-        .map(|yields| yields.actual)
+    let incoming: f32 = (0..allocation.assignments.len())
+        .map(|index| allocation.steady_food(index))
         .sum();
     let falling = inputs
         .readings
         .figures(kind, order, allocation, &|_| NOTHING)
         .verdict()
         == Some(OrderVerdict::Falling);
-    falling || want > incoming + worked_chief_take
+    falling || want > incoming
 }
 
 /// **KEEP THE CHIEF'S FOOD AND FODDER ROWS WHERE HIS ORDERS SAY** - run right after
@@ -1017,9 +996,10 @@ pub fn manage_food_orders(
             sources.labor.band_orders.learning_floor
         };
 
-        // What every row that is not this order's chief row brought in of this product LAST TURN
-        // (`last_yields`, the one-turn lag `material_draw` accepts): a row the band was too short of
-        // hands to staff brought in nothing, and counting its site's sustainable take would leave the
+        // What every row that is not this order's chief row brings in of this product: food at its
+        // steady income (`LaborAllocation::steady_food`), hay at what landed LAST TURN
+        // (`last_yields`, the one-turn lag `material_draw` accepts). A row the band was too short of
+        // hands to staff brings in nothing, and counting its site's sustainable take would leave the
         // other order short.
         let mut incoming = NOTHING;
         for (index, row) in allocation.assignments.iter().enumerate() {
@@ -1036,7 +1016,7 @@ pub fn manage_food_orders(
                 continue;
             };
             incoming += if kind == FOOD_KIND {
-                yields.actual
+                allocation.steady_food(index)
             } else {
                 yields.fodder
             };

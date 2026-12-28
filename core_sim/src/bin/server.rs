@@ -16175,7 +16175,15 @@ mod tests {
             "food not falling and no idle hands proposes nothing"
         );
 
-        // Falling: a small larder under a target nothing fills.
+        // Falling: a small larder under a target nothing fills, and rows that bring nothing in.
+        for yields in &mut app
+            .world
+            .get_mut::<LaborAllocation>(entity)
+            .unwrap()
+            .last_yields
+        {
+            yields.realized = 0.0;
+        }
         set_food(&mut app, 1.0);
         let offer = wire_proposal(&mut app, band).expect("a falling food order proposes a build");
         assert_eq!(offer.trigger, "food_falling");
@@ -16238,16 +16246,16 @@ mod tests {
 
     /// The crafters of the sized scene's bench order: an ordinary order.
     const ORDINARY_BENCH_CREW: u32 = 4;
-    /// A lumpy take the sized scene's row landed last turn, far over the band's want: the band is fed (the food
-    /// order is not short), so a new food site is dealt after the builds, while the row's steady `realized` stays
-    /// almost nothing.
-    const LUMPY_TAKE_COVERING_THE_WANT: f32 = 1_000.0;
+    /// The long-run rate of the sized scene's followed herd, far over the band's want: the band is fed (the food
+    /// order is not short), so a new food site is dealt after the builds, while the listed row's steady `realized`
+    /// stays almost nothing. A need row holds no hands, so the low-yield trigger does not judge it.
+    const STEADY_INCOME_COVERING_THE_WANT: f32 = 1_000.0;
 
     /// [`low_yield_scene`], and with `spare_for_builds: Some(n)` **a small band whose pool is exactly spent**: an
     /// ordinary bench order of [`ORDINARY_BENCH_CREW`] crafters, the listed row's hands, and `n` more for builds the
     /// scene already holds, so the band has no idle hand. The chief keeps food only (stone and wood stores would
     /// crew in tier 2 and take the hands a retired row frees) and the band is fed (see
-    /// [`LUMPY_TAKE_COVERING_THE_WANT`]).
+    /// [`STEADY_INCOME_COVERING_THE_WANT`]).
     fn low_yield_scene_with(
         keepers: u32,
         heads: u32,
@@ -16342,7 +16350,30 @@ mod tests {
             allocation.assignments[index].staffing.bare = heads;
             allocation.last_yields[index].realized = realized;
             if spare_for_builds.is_some() {
-                allocation.last_yields[index].actual = LUMPY_TAKE_COVERING_THE_WANT;
+                // Raised as a forage row and retargeted: a need row is not a staffed row.
+                let fed = LaborTarget::Forage {
+                    tile: coord,
+                    floor: DEFAULT_ESCAPEMENT_FLOOR,
+                    species: None,
+                    take_species: core_sim::TakeSelection::EVERYTHING,
+                };
+                allocation.set_staffed_row(fed.clone(), None, None);
+                let index = allocation
+                    .assignments
+                    .iter()
+                    .position(|row| row.target.same_source(&fed))
+                    .unwrap();
+                allocation.assignments[index].target = LaborTarget::Hunt {
+                    fauna_id: "followed".to_string(),
+                    floor: DEFAULT_ESCAPEMENT_FLOOR,
+                    move_with_herd: true,
+                };
+                allocation.last_yields[index].sustainable = STEADY_INCOME_COVERING_THE_WANT;
+                // In the chief's order, so it keeps the band off short without filling the want he
+                // lists new sites for.
+                let key = core_sim::keep_on_hand::source_key(&allocation.assignments[index].target)
+                    .unwrap();
+                allocation.order_rows.insert(key, "food".to_string());
             }
         }
         core_sim::chief_proposals::refresh_proposals(&mut app.world, false);

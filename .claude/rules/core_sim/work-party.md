@@ -168,7 +168,7 @@ crafters, stores, tile and band improvements, and the bench orders that kit no f
 food sites.
 
 **A band short of food** (`LaborAllocation::food_short`, set by `manage_food_orders`: the food order reads Falling, or the
-food want exceeds what the rows the band already works brought in last turn; **the test reads the band's food order whoever owns it** - the chief's or, once the player releases it, the player's, whose rows all count as what comes in - and a band with no leader never reads it) deals: (1) the worked food sites, closest
+food want exceeds the steady food income of the band's rows ("The steady food of a row" below); **the test reads the band's food order whoever owns it** - the chief's or, once the player releases it, the player's, whose rows all count as what comes in - and a band with no leader never reads it) deals: (1) the worked food sites, closest
 first, each whole; (2) the new food sites, closest first, each whole; (3) everything else - stores, non-food bench orders,
 improvements - closest first; (4) builds.
 
@@ -821,10 +821,24 @@ labor pass and by every command restaff), `staffing::probe_source`, `staffing::a
   (`total()`) fill the hold crew first and then the refill, so `holdHeads = min(staffed, hold_wanted)` and
   `refillHeads = min(staffed - holdHeads, refill_wanted)`. A short band therefore staffs a High
   order's keep-up crew in full and a Low order's short (`holdHeads < holdWanted`). `take` is
-  `order_take(kind)`: what the order's rows brought in LAST turn (`last_yields`: `actual` for food,
-  `fodder` for hay, the material's amount for a material), in the order's units a turn. The client's
+  `order_take(kind)`: what the order's rows bring in, in the order's units a turn - food at the steady
+  income (below), hay and materials at what landed LAST turn (`last_yields`: `fodder` for hay, the
+  material's amount for a material). The client's
   "back to the target in about T turns" is `(target - onHand) * draw / (take - draw)` for food and
   fodder (turns times a per-turn draw) and `(target - onHand) / (take - draw)` for a material.
+- **The steady food of a row** (`LaborAllocation::steady_food`), the one reading `order_take`'s food
+  arm, `food_is_short` and the managing pass's food `incoming` share. A hunt or a far patch delivers in
+  loads, so last turn's landing drops under the draw between loads; the order reads the rate instead:
+  - a need row (follow-the-herd hunt): `sustainable`, as `band_food_flow` and `food_ledger_of` read it,
+    crew out or not (so a need row that can never raise a crew still counts);
+  - a row with a crew (`staffing.total() > 0`) or a party out: `SourceYield::eaten_realized`;
+  - any other row: `standing`, the milk and eggs a kept herd pays by head. A row stood down this turn
+    can still carry its caravan's forecast in `realized`, which is not counted.
+
+  A band whose steady income is under its draw, below target, reads Falling. Pinned by
+  `food_orders::{a_delivery_in_loads_never_reads_falling, a_steady_income_under_the_draw_reads_falling,
+  a_need_fed_band_between_hunts_does_not_read_falling, an_uncrewed_row_adds_only_its_standing_food}`
+  and, on the published row, `food_orders::the_published_food_take_is_the_steady_income`.
 - **Wire.** `BandOrderState.hasConsumers`; `LaborAssignmentState.orderKind` (the order that lists the
   row, empty for a player-crewed row; a listed dig row names the material) and
   `chiefOwned`. Every store a row fills is already on the row: `actualYield` (food), `fodderYield`,

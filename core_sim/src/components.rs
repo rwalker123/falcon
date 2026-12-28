@@ -7022,16 +7022,39 @@ impl LaborAllocation {
         crew
     }
 
-    /// **WHAT THE ORDER'S ROWS BROUGHT IN LAST TURN**, in the order's units: food provisions, hay or
-    /// the material (`last_yields`, the same one-turn lag as [`Self::material_draw`]).
+    /// **WHAT THE ROW AT `index` COUNTS AS STEADY FOOD INCOME FOR AN ORDER**, a turn. A hunt or a
+    /// far patch delivers in loads, so what landed last turn is not what the row brings in.
+    ///
+    /// - A need row holds no hands between hunts: its herd's long-run `sustainable` rate, as growth's
+    ///   food trend and the food-first walk read it.
+    /// - A row with a crew or a party out: [`SourceYield::eaten_realized`].
+    /// - Any other row: `standing`, the milk and eggs a kept herd pays by head with no hands on it.
+    ///   A row stood down this turn can still carry its caravan's forecast in `realized`.
+    pub fn steady_food(&self, index: usize) -> f32 {
+        let (Some(row), Some(yields)) = (self.assignments.get(index), self.last_yields.get(index))
+        else {
+            return 0.0;
+        };
+        if row.is_need_row() {
+            yields.sustainable
+        } else if row.staffing.total() > 0 || row.party.is_some() {
+            yields.eaten_realized()
+        } else {
+            yields.standing
+        }
+    }
+
+    /// **WHAT THE ORDER'S ROWS BRING IN**, in the order's units a turn. Food is the steady income
+    /// ([`Self::steady_food`]); hay and materials have no steady figure ([`SourceYield::fodder`]) and
+    /// read what landed last turn (`last_yields`, the same one-turn lag as [`Self::material_draw`]).
     pub fn order_take(&self, kind: &str) -> f32 {
         self.assignments
             .iter()
             .enumerate()
             .filter(|(_, row)| self.order_of_row(&row.target).as_deref() == Some(kind))
-            .filter_map(|(index, _)| self.last_yields.get(index))
-            .map(|yields| match kind {
-                crate::keep_on_hand::FOOD_KIND => yields.actual,
+            .filter_map(|(index, _)| Some((index, self.last_yields.get(index)?)))
+            .map(|(index, yields)| match kind {
+                crate::keep_on_hand::FOOD_KIND => self.steady_food(index),
                 crate::keep_on_hand::FODDER_KIND => yields.fodder,
                 material => yields
                     .materials

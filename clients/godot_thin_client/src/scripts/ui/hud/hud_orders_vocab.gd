@@ -752,7 +752,8 @@ static func tone_color(tone: StringName) -> Color:
 
 # ---- Rows: what a labor row brings in --------------------------------------------------------------
 
-## What a row brought in of an order's product last turn, per turn. `row` is a labor assignment dict.
+## What a row brings in of an order's product, per turn: food at its steady rate, the rest at last turn's
+## landing (the reading `BandOrderState.take` sums). `row` is a labor assignment dict.
 static func product_of(row: Dictionary, kind: String) -> float:
     match kind:
         KIND_FOOD:
