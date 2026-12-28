@@ -2,7 +2,7 @@ class_name WarnPlacesController
 extends RefCounted
 
 ## **THE "SHARED SITES" SCREEN'S CONTROLLER** (issue #844): owns the panel node, the player's pick (which people, which
-## place, which state is lit) and the form's draft, builds the panel's payload from `WarnOffPlaces`, and tells the map
+## place) and the form's draft, builds the panel's payload from `WarnOffPlaces`, and tells the map
 ## what to paint. The map is a SIDE EFFECT of the stage: the places view is on only while this screen is SHOWING (not
 ## held behind another tab, not suspended for a map pick), so the view follows the stage, never the other way round.
 ##
@@ -37,7 +37,6 @@ var _panel: WarnPlacesPanel = null
 
 var _people := HudConst.NO_FACTION_ID
 var _pick: Dictionary = {}
-var _lit_state := ""
 ## The form on show: `HudWarnVocab.SHEET_*`, or "" for none.
 var _sheet := ""
 var _sheet_dealing := 0
@@ -65,7 +64,6 @@ func setup(host: Node, band_labor: HudBandLaborState, stage: StageController, fo
 func open_for(people: int, source: Dictionary = {}) -> void:
 	_people = people
 	_pick = source
-	_lit_state = ""
 	_sheet = ""
 	_sheet_dealing = 0
 	_present()
@@ -122,7 +120,6 @@ func picked_source() -> Dictionary:
 func reset() -> void:
 	_people = HudConst.NO_FACTION_ID
 	_pick = {}
-	_lit_state = ""
 	_sheet = ""
 	_form.clear_warn_form()
 
@@ -138,7 +135,7 @@ func _ensure_panel() -> void:
 	_panel = WarnPlacesPanel.new()
 	_host.add_child(_panel)
 	_panel.step_requested.connect(step)
-	_panel.state_pressed.connect(press_state)
+	_panel.site_step_requested.connect(step_site)
 	_panel.chip_pressed.connect(press_chip)
 	_panel.action_pressed.connect(press_action)
 	_panel.back_pressed.connect(press_back)
@@ -193,7 +190,6 @@ func step(delta: int) -> void:
 	var at := peoples.find(_people)
 	_people = peoples[posmod(at + delta, peoples.size())]
 	_pick = {}
-	_lit_state = ""
 	_sheet = ""
 	_form.clear_warn_form()
 	_pick_first()
@@ -210,12 +206,9 @@ func clear_area() -> Rect2:
 
 ## Pick the site the screen opens on: the nearest that waits on our answer, else the nearest shared site. Nothing where there is none.
 func _pick_first() -> void:
-	var sites := WarnOffPlaces.shared_sites(_places())
-	if sites.is_empty():
-		return
-	var at := maxi(WarnOffPlaces.next_in_state(sites, WarnOffPlaces.STATE_ANSWER, -1), 0)
-	_pick = (sites[at] as Dictionary)["source"]
-	_lit_state = String((sites[at] as Dictionary)["state"])
+	var sites := WarnOffPlaces.stepping_order(_places())
+	if not sites.is_empty():
+		_pick = (sites[0] as Dictionary)["source"]
 
 
 ## Bring the site the screen opened on onto the map (a hex already in view stays put). The stage lays itself out a frame after it opens, so the clear area is read then.
@@ -225,17 +218,15 @@ func _reveal_pick() -> void:
 		_show_pick_on_map()
 
 
-## A count was pressed: the next place in that state, nearest first, wrapping.
-func press_state(state: String) -> void:
-	var places := _places()
-	var after := WarnOffPlaces.index_of_source(places, _pick) if not _pick.is_empty() else -1
-	if not _pick.is_empty() and String(_picked_place(places).get("state", "")) != state:
-		after = -1
-	var next := WarnOffPlaces.next_in_state(places, state, after)
-	if next < 0:
+## The site stepper was pressed: the next (or previous) shared site, wrapping. With none picked it starts from that end.
+func step_site(delta: int) -> void:
+	var sites := WarnOffPlaces.stepping_order(_places())
+	if sites.is_empty():
 		return
-	_lit_state = state
-	_choose(places[next])
+	var at := WarnOffPlaces.index_of_source(sites, _pick) if not _pick.is_empty() else -1
+	if at < 0 and delta < 0:
+		at = 0
+	_choose(sites[posmod(at + delta, sites.size())])
 
 
 ## A name chip: another place on the same hex.
@@ -247,7 +238,6 @@ func press_chip(index: int) -> void:
 
 func _choose(place: Dictionary) -> void:
 	_pick = place["source"]
-	_lit_state = String(place["state"])
 	_sheet = ""
 	_sheet_dealing = 0
 	_form.clear_warn_form()
@@ -272,7 +262,6 @@ func pick_hex(hex: Vector2i) -> void:
 		if _pick.is_empty():
 			return
 		_pick = {}
-		_lit_state = ""
 		_sheet = ""
 		_form.clear_warn_form()
 	else:
@@ -280,7 +269,6 @@ func pick_hex(hex: Vector2i) -> void:
 		if keep >= 0:
 			return
 		_pick = (here[0] as Dictionary)["source"]
-		_lit_state = String((here[0] as Dictionary)["state"])
 		_sheet = ""
 		_sheet_dealing = 0
 		_form.clear_warn_form()
@@ -353,18 +341,16 @@ func render() -> void:
 	if not is_open() or _panel == null or not is_instance_valid(_panel):
 		return
 	var ctx := _ctx()
-	var us := int(ctx["us"])
 	var places := _places()
 	var peoples := WarnOffPlaces.peoples_with_places(ctx)
+	var sites := WarnOffPlaces.stepping_order(places)
 	var payload := {
 		WarnPlacesPanel.P_PEOPLE: _people,
 		WarnPlacesPanel.P_NAME: FactionMark.faction_name(_people),
-		WarnPlacesPanel.P_US: us,
 		WarnPlacesPanel.P_INDEX: maxi(peoples.find(_people), 0),
 		WarnPlacesPanel.P_TOTAL: peoples.size(),
-		WarnPlacesPanel.P_COUNTS: WarnOffPlaces.counts(places),
-		WarnPlacesPanel.P_SHARED: WarnOffPlaces.shared_sites(places).size(),
-		WarnPlacesPanel.P_PICKED_STATE: _lit_state if not _pick.is_empty() else "",
+		WarnPlacesPanel.P_SITES: sites.size(),
+		WarnPlacesPanel.P_SITE_AT: WarnOffPlaces.index_of_source(sites, _pick) + 1 if not _pick.is_empty() else 0,
 	}
 	var place := _picked_place(places)
 	if place.is_empty():
@@ -544,10 +530,6 @@ func _stands(place: Dictionary) -> Dictionary:
 			var we_pay := int(contract.get("payer", -1)) == us
 			text = HudWarnVocab.STANDS_WE_PAY if we_pay else HudWarnVocab.STANDS_THEY_PAY
 			second = turn_words if turn_words != "" else HudWarnVocab.PAYMENT_ON_ITS_WAY
-		WarnOffPlaces.STATE_LEFT:
-			var promise := _band_labor.warn_off().promise_on(place["source"], us, _people)
-			text = HudWarnVocab.STANDS_LEFT_OURS if not promise.is_empty() else HudWarnVocab.STANDS_LEFT_THEIRS
-			second = ""
 		WarnOffPlaces.STATE_WAITING:
 			text = HudWarnVocab.STANDS_WAITING_DEMAND if String(dealing.get("kind", "")) == HudWarnVocab.KIND_DEMAND \
 				else HudWarnVocab.STANDS_WAITING_OFFER

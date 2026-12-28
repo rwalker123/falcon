@@ -7,10 +7,10 @@ extends AutoSizingPanel
 ## and scrolls its body when the region is shorter. The map keeps every click beside it (root `IGNORE`, card `STOP`).
 ##
 ## It draws a PAYLOAD (the `P_*` keys) the controller builds and presses leave as signals; it holds no model. The
-## colour key and the hex swatches are `WarnHexMark`s over `WarnOffPlaces.LOOKS`, the table the map's places view reads.
+## lit hexes on the map are the list of sites; the card holds one site and steps through them.
 
 signal step_requested(delta: int)
-signal state_pressed(state: String)
+signal site_step_requested(delta: int)
 signal chip_pressed(index: int)
 signal action_pressed(action: String)
 signal back_pressed
@@ -18,17 +18,15 @@ signal close_pressed
 
 const P_PEOPLE := "people"
 const P_NAME := "name"
-const P_US := "us"
 const P_INDEX := "index"
 const P_TOTAL := "total"
-const P_COUNTS := "counts"
-const P_PICKED_STATE := "picked_state"
 const P_CHIPS := "chips"
 const P_PLACE := "place"
 const P_EMPTY := "empty"
 const P_NEAREST := "nearest"
-## How many shared sites there are: the colour key shows only from two (it is how you step).
-const P_SHARED := "shared"
+## How many shared sites there are, and which one is picked, from 1 (0 while none is): `◀ Site 1 of 3 ▶`.
+const P_SITES := "sites"
+const P_SITE_AT := "site_at"
 ## Who works the place: `X and Y both work here.` ("" when nothing is said).
 const P_WORKERS := "workers"
 const P_STANDS := "stands"
@@ -39,7 +37,6 @@ const P_FORM := "form"
 ## True when the form replaces an answer's buttons: the panel then offers `‹ Back`.
 const P_BACK := "back"
 
-const NODE_COUNT_PREFIX := "Count_"
 const NODE_ACTION_PREFIX := "Action_"
 const NODE_CHIP_PREFIX := "Chip_"
 const NODE_BACK := "WarnBack"
@@ -183,10 +180,9 @@ func _chrome_height() -> float:
 		+ _card.get_theme_stylebox("panel").get_minimum_size().y
 
 
-# ---- the fixed top: eyebrow, the people, the key ------------------------------------------------------------------
+# ---- the fixed top: eyebrow, the people, the site stepper ---------------------------------------------------------
 
 func _build_top(payload: Dictionary) -> void:
-	var us := int(payload.get(P_US, HudConst.PLAYER_FACTION_ID))
 	var people := int(payload.get(P_PEOPLE, HudConst.NO_FACTION_ID))
 	var head := HBoxContainer.new()
 	_top.add_child(head)
@@ -211,70 +207,45 @@ func _build_top(payload: Dictionary) -> void:
 	row.add_child(title)
 	var total := int(payload.get(P_TOTAL, 1))
 	if total > 1:
-		row.add_child(_step_button(HudWarnVocab.STEP_PREV, -1, "WarnPrev"))
+		row.add_child(_step_button(HudWarnVocab.STEP_PREV, "WarnPrev", HudWarnVocab.STEP_TIP, func() -> void: step_requested.emit(-1)))
 		var at := _text(HudWarnVocab.STEP_FORMAT % [int(payload.get(P_INDEX, 0)) + 1, total],
 			HudWarnVocab.BODY_FONT_SIZE, HudStyle.INK_DIM)
 		at.name = "WarnStepAt"
 		row.add_child(at)
-		row.add_child(_step_button(HudWarnVocab.STEP_NEXT, 1, "WarnNext"))
-	var grid := GridContainer.new()
-	grid.name = "WarnCounts"
-	grid.visible = int(payload.get(P_SHARED, 0)) >= HudWarnVocab.KEY_MIN_SITES
-	grid.columns = HudWarnVocab.COUNT_GRID_COLUMNS
-	grid.add_theme_constant_override("h_separation", HudWarnVocab.COUNT_GRID_SEPARATION)
-	grid.add_theme_constant_override("v_separation", HudWarnVocab.COUNT_GRID_SEPARATION)
-	_top.add_child(grid)
-	var counts: Dictionary = payload.get(P_COUNTS, {})
-	var lit := String(payload.get(P_PICKED_STATE, ""))
-	for state in WarnOffPlaces.LEGEND_ORDER:
-		var n := int(counts.get(state, 0))
-		if n > 0:
-			grid.add_child(_count_button(state, n, us, people, state == lit))
+		row.add_child(_step_button(HudWarnVocab.STEP_NEXT, "WarnNext", HudWarnVocab.STEP_TIP, func() -> void: step_requested.emit(1)))
+	var sites := int(payload.get(P_SITES, 0))
+	var site_at := int(payload.get(P_SITE_AT, 0))
+	if sites >= HudWarnVocab.SITE_STEP_MIN or (sites > 0 and site_at == 0):
+		_top.add_child(_site_stepper(site_at, sites))
 
 
-func _step_button(glyph: String, delta: int, node_name: String) -> Button:
+## `◀ Site 1 of 3 ▶` across the card; with no site picked it says how many there are.
+func _site_stepper(site_at: int, sites: int) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = "WarnSites"
+	row.add_child(_step_button(HudWarnVocab.STEP_PREV, "WarnSitePrev", HudWarnVocab.SITE_PREV_TIP,
+		func() -> void: site_step_requested.emit(-1)))
+	var words := HudWarnVocab.SITE_AT_FORMAT % [site_at, sites]
+	if site_at == 0:
+		words = HudWarnVocab.PLACES_ONE if sites == 1 else HudWarnVocab.PLACES_FORMAT % sites
+	var at := _text(words, HudWarnVocab.BODY_FONT_SIZE, HudStyle.INK)
+	at.name = "WarnSiteAt"
+	at.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	at.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	row.add_child(at)
+	row.add_child(_step_button(HudWarnVocab.STEP_NEXT, "WarnSiteNext", HudWarnVocab.SITE_NEXT_TIP,
+		func() -> void: site_step_requested.emit(1)))
+	return row
+
+
+func _step_button(glyph: String, node_name: String, tip: String, on_press: Callable) -> Button:
 	var button := Button.new()
 	button.name = node_name
 	button.text = glyph
 	button.flat = true
-	button.tooltip_text = HudWarnVocab.STEP_TIP
+	button.tooltip_text = tip
 	HudStyle.apply_link_button(button)
-	button.pressed.connect(func() -> void: step_requested.emit(delta))
-	return button
-
-
-func _count_button(state: String, n: int, us: int, people: int, lit: bool) -> Button:
-	var button := Button.new()
-	button.name = NODE_COUNT_PREFIX + state
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.custom_minimum_size.y = HudWarnVocab.COUNT_BUTTON_HEIGHT
-	button.tooltip_text = String(HudWarnVocab.STATE_TIPS.get(state, ""))
-	HudStyle.apply_button(button, "ghost")
-	if lit:
-		for item in ["normal", "hover", "pressed", "focus"]:
-			var box := button.get_theme_stylebox(item).duplicate() as StyleBoxFlat
-			if box != null:
-				box.border_color = HudStyle.INK
-				box.set_border_width_all(HudWarnVocab.COUNT_LIT_BORDER)
-				button.add_theme_stylebox_override(item, box)
-	var content := HBoxContainer.new()
-	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	content.offset_left = HudWarnVocab.COUNT_PADDING
-	content.offset_right = -HudWarnVocab.COUNT_PADDING
-	content.add_theme_constant_override("separation", HudWarnVocab.COUNT_PADDING)
-	content.alignment = BoxContainer.ALIGNMENT_BEGIN
-	content.add_child(WarnHexMark.for_state(state, us, people))
-	var number := _text(str(n), HudWarnVocab.COUNT_FONT_SIZE, HudStyle.INK)
-	number.name = "Number"
-	number.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	content.add_child(number)
-	var word := _text(String(HudWarnVocab.STATE_WORDS.get(state, state)), HudWarnVocab.BODY_FONT_SIZE, HudStyle.INK_DIM)
-	word.name = "Word"
-	word.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	content.add_child(word)
-	button.add_child(content)
-	button.pressed.connect(func() -> void: state_pressed.emit(state))
+	button.pressed.connect(on_press)
 	return button
 
 

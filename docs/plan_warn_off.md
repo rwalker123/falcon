@@ -154,11 +154,12 @@ Levers in `ai_profiles.json` (`dealings`). Strength is read as `War` reads it (`
   a small hex mark. The name is a link, opening the **Shared sites** stage screen on that place, only where the place
   is a shared site or the people are hostile with us; elsewhere it is a plain label. A **shared site** is a place both
   peoples work (`ours_too`), or one where anything stands between them (a state other than `none`);
-  `WarnOffPlaces.is_shared` decides it for the Peoples row, the screen's counts and stepping, the tile
+  `WarnOffPlaces.is_shared` decides it for the Peoples row, the screen's count and stepping, the tile
   card's link and the map's lit set (the shared sites alone; a band's own hex is lit only when a place is on it). While the two peoples are hostile their other places stay lit and
   clickable (soldiers may go to any) but are never counted.
-- **The screen lists the shared sites** of one people (a colour key of states, shown only with two or more
-  sites, steps through them). A site reads: its icon and name; `<n> hex <bearing> of <band>`; `<Their band> and <our band> both
+- **The screen steps through the shared sites** of one people (`◀ Site 1 of 3 ▶`, shown only with two or more
+  sites, those that wait on our answer first). A site either people has left is not shared: it leaves the screen, the
+  map and the row, and comes back if both work it again. A site reads: its icon and name; `<n> hex <bearing> of <band>`; `<Their band> and <our band> both
   work here.` (`<Their band> works here. It is yours.` where ours by ownership with no crew); what stands.
   No worker counts. For a site nobody has spoken about, with a tribe or city: **Tell them to leave** (sent at once, and while its envoy walks the one button reads **Envoy on the way**, greyed, for a demand and an offer alike;
   its hover names our tribe or city and says silence is a refusal) and **Pay to stay…**, which opens the second
@@ -176,9 +177,9 @@ Levers in `ai_profiles.json` (`dealings`). Strength is read as `War` reads it (`
   reads *You offered to pay <People> to stay*.
 - **The answer waits as one line** on the Peoples tab and the turn orb (*<People> want you to leave*,
   *<People> offer to pay to stay*, **Answer →**), which opens the screen on that place. Our own outgoing
-  demands are not listed there; the screen counts them as *Waiting*.
+  demands are not listed there; the screen says *You told them to leave* on the site.
 - **A holding unit** shows **Raze**, **Take** and **Recall** in the order of battle only; the tile
   card links there. Take opens on the nearest band.
 - **The Peoples tab** shows *Hostile*, who began it and **Offer peace…**, and one row per people with
-  shared sites that opens the screen (`2 shared sites`; no row when there is none); promises and contracts are read there.
+  shared sites that opens the screen (`2 shared sites`; no row when there is none); contracts are read there.
 - **An order that would break a promise asks first.**

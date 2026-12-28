@@ -250,14 +250,24 @@ func _action(id: String) -> Button:
 	return _node(WarnPlacesPanel.NODE_ACTION_PREFIX + id) as Button
 
 
-func _count_states() -> Array:
-	var out: Array = []
-	var grid := _node("WarnCounts")
-	if grid == null:
-		return out
-	for child in grid.get_children():
-		out.append(String(child.name).trim_prefix(WarnPlacesPanel.NODE_COUNT_PREFIX))
-	return out
+## The state of the picked place, "" with none picked.
+func _picked_state() -> String:
+	var places := WarnOffPlaces.places_for(h._hud.warn_places().people(), WarnOffPlaces.context(h._hud._band_labor, 0))
+	var at := WarnOffPlaces.index_of_source(places, h._hud.warn_places().picked_source())
+	return String(places[at]["state"]) if at >= 0 else ""
+
+
+## Step until a site in `state` is picked; false when there is none.
+func _step_to(state: String) -> bool:
+	for _step in BIG_PLACES:
+		if _picked_state() == state:
+			return true
+		h._hud.warn_places().step_site(1)
+	return _picked_state() == state
+
+
+func _site_at(at: int, sites: int) -> bool:
+	return _label("WarnSiteAt") == HudWarnVocab.SITE_AT_FORMAT % [at, sites]
 
 
 func _panel_text() -> Array:
@@ -608,8 +618,8 @@ func _panel_states(band: Dictionary) -> void:
 		_label("WarnNearest") != "" and not _label("WarnNearest").begins_with("Nearest") and _label("WarnNearest").contains(" of "))
 	h._assert_hud("none: no worker counts and no 'Ours here' anywhere on the screen",
 		not _has_text(_panel(), "Ours here") and not _has_text(_panel(), "worker"))
-	h._assert_hud("none: nothing says 'Nothing said' and one site shows no colour key",
-		not _has_text(_panel(), "Nothing said") and not (_node("WarnCounts") as GridContainer).visible)
+	h._assert_hud("none: nothing says 'Nothing said' and one site shows no site stepper",
+		not _has_text(_panel(), "Nothing said") and _node("WarnSites") == null)
 	# A band of ours works it too: Pay to stay… joins, and the sentence names both bands.
 	var working := band.duplicate(true)
 	working["labor_assignments"] = [{"kind": "forage", "target_x": SOURCE_X, "target_y": SOURCE_Y, "workers": 5}]
@@ -678,18 +688,51 @@ func _panel_states(band: Dictionary) -> void:
 	var theirs := {"holder": THEIRS, "against": 0, "source": _source(), "unit": 77, "since_turn": TURN - 2}
 	await _state("warn_places_held_theirs", _section({"held_sources": [theirs]}), [], HudWarnVocab.STANDS_HELD_THEIRS, ["soldiers"])
 	h._assert_hud("held theirs: it says you cannot work it", _label("WarnStandsSecond") == HudWarnVocab.STANDS_CANNOT_WORK)
-	await _state("warn_places_left", _section({"foreign_workings": [], "leave_promises": [
-		{"promiser": 0, "to": THEIRS, "source": _source(), "turn": TURN - 3}]}), [], HudWarnVocab.STANDS_LEFT_OURS, [])
-	await _state("warn_places_left_theirs", _section({"foreign_workings": [], "leave_promises": [
-		{"promiser": THEIRS, "to": 0, "source": _source(), "turn": TURN - 3}]}), [], HudWarnVocab.STANDS_LEFT_THEIRS, [])
-	# The counts: every state present shows a swatch button; a zero is absent.
+	await _left_sites()
 	h._hud.update_dealings([demand])
 	h._hud.update_warn_off(_section())
 	await _open(THEIRS, {})
-	h._assert_hud("counts: one answer is one button, and the rest are absent", _count_states() == ["answer"])
 	h._assert_hud("open: the screen opens on the site that waits on our answer",
 		not h._hud.warn_places().picked_source().is_empty() and _label("WarnStandsText") == HudWarnVocab.STANDS_ANSWER_DEMAND)
 	h._hud.update_dealings([])
+
+
+## A site one of the two peoples has left is not shared: off the screen, the map and the Peoples row, whoever promised.
+func _left_sites() -> void:
+	var stays := {"kind": 1, "x": SOURCE_X + 2, "y": SOURCE_Y, "herd_id": ""}
+	var both := _working(_source(), SOURCE_X, SOURCE_Y, THEIRS, THEIR_BAND)
+	var other := _working(stays, SOURCE_X + 2, SOURCE_Y, THEIRS, THEIR_BAND)
+	h._hud.update_dealings([])
+	h._hud.update_warn_off(_section({"foreign_workings": [both, other]}))
+	await _open(THEIRS, _source())
+	h._assert_hud("left: two shared sites before anyone leaves", _site_at(1, 2) or _site_at(2, 2))
+	# They leave while the screen is on that site: it goes, and the other is one press away.
+	h._hud.update_warn_off(_section({"foreign_workings": [other],
+		"leave_promises": [{"promiser": THEIRS, "to": 0, "source": _source(), "turn": TURN}]}))
+	await h._settle()
+	h._assert_hud("left by them: the pick clears and the stepper counts what is left (got '%s')" % _label("WarnSiteAt"),
+		h._hud.warn_places().picked_source().is_empty() and _label("WarnSiteAt") == HudWarnVocab.PLACES_ONE)
+	h._assert_hud("left by them: only the site still shared is lit", (h._hud.warn_places().view_now()["places"] as Array).size() == 1)
+	await h._save("warn_places_left")
+	(_node("WarnSiteNext") as Button).pressed.emit()
+	await h._settle()
+	h._assert_hud("left by them: the arrow picks the site that is left, and one site needs no stepper",
+		WarnOffState.same_source(h._hud.warn_places().picked_source(), stays) and _node("WarnSites") == null)
+	# We leave and they stay: theirs alone, a plain name on the tile card, nothing on the screen. An old refusal does not bring it back.
+	var theirs_alone := _working(_source(), SOURCE_X, SOURCE_Y, THEIRS, THEIR_BAND, false)
+	h._hud.update_warn_off(_section({"foreign_workings": [theirs_alone],
+		"leave_promises": [{"promiser": 0, "to": THEIRS, "source": _source(), "turn": TURN}],
+		"refused_demands": [{"demander": 0, "refuser": THEIRS, "source": _source(), "turn": TURN - 1}]}))
+	await h._settle()
+	var ctx := WarnOffPlaces.context(h._hud._band_labor, 0)
+	h._assert_hud("left by us: no shared site, so no people on the screen's roster", WarnOffPlaces.peoples_with_places(ctx).is_empty())
+	h._assert_hud("left by us: their name on the hex is a plain label",
+		WarnOffPlaces.peoples_on_hex(Vector2i(SOURCE_X, SOURCE_Y), ctx) == [{"people": THEIRS, "link": false}])
+	h._assert_hud("left by us: the open screen says so (got '%s')" % _label("WarnEmpty"), _label("WarnEmpty") == HudWarnVocab.PICK_NO_PLACE)
+	# Working it again ends the promise, and the site is back.
+	h._hud.update_warn_off(_section())
+	await _open(THEIRS, _source())
+	h._assert_hud("left: both working it again brings it back", WarnOffState.same_source(h._hud.warn_places().picked_source(), _source()))
 
 
 func _two_on_one_hex_and_out_of_sight(band: Dictionary) -> void:
@@ -718,7 +761,7 @@ func _two_on_one_hex_and_out_of_sight(band: Dictionary) -> void:
 	h._hud._band_labor.set_world_herds([])
 	h._hud.update_warn_off(_section({"foreign_workings": [_working(herd_source, -1, -1, THEIRS, THEIR_BAND)]}))
 	await _open(THEIRS, herd_source)
-	h._assert_hud("out of sight: the place is still listed", _count_states() == ["none"])
+	h._assert_hud("out of sight: the place is still listed", _picked_state() == WarnOffPlaces.STATE_NONE)
 	h._assert_hud("out of sight: the nearest reads Out of sight", _label("WarnNearest").ends_with(HudWarnVocab.NEAREST_OUT_OF_SIGHT))
 	await h._save("warn_places_out_of_sight")
 	h._hud.warn_places().close()
@@ -783,12 +826,10 @@ func _shared_site_states(panel: BandCityPanel, band: Dictionary) -> void:
 	# The screen: the key shows with two sites, steps count them, and the map lights only them.
 	h._hud.update_warn_off(_five_places(SHARED_SITES))
 	await _open(THEIRS, {})
-	h._assert_hud("shared screen: two sites show the colour key, one 'Shared' button with the count 2",
-		(_node("WarnCounts") as GridContainer).visible and _count_states() == ["none"]
-		and (_node(WarnPlacesPanel.NODE_COUNT_PREFIX + "none").find_child("Number", true, false) as Label).text == str(SHARED_SITES)
-		and (_node(WarnPlacesPanel.NODE_COUNT_PREFIX + "none").find_child("Word", true, false) as Label).text == "Shared")
-	h._assert_hud("shared screen: the key's hover is '%s'" % HudWarnVocab.STATE_TIPS["none"],
-		_node(WarnPlacesPanel.NODE_COUNT_PREFIX + "none").tooltip_text == HudWarnVocab.STATE_TIPS["none"])
+	h._assert_hud("shared screen: two sites read 'Site 1 of 2' (got '%s'), with an arrow each side" % _label("WarnSiteAt"),
+		_site_at(1, SHARED_SITES) and _node("WarnSitePrev") != null and _node("WarnSiteNext") != null)
+	h._assert_hud("shared screen: no state buttons, no 'Left', no 'Answer them'",
+		_node("WarnCounts") == null and not _has_text(_panel(), "Left") and not _has_text(_panel(), "Answer them"))
 	h._assert_hud("shared screen: nothing says 'Nothing said' or 'Where they work'",
 		not _has_text(_panel(), "Nothing said") and not _has_text(_panel(), "Shared sites") and not _has_text(_panel(), "WHERE THEY WORK"))
 	h._assert_hud("shared screen: the eyebrow and the stage tab are 'Shared sites'",
@@ -798,11 +839,19 @@ func _shared_site_states(panel: BandCityPanel, band: Dictionary) -> void:
 	h._assert_hud("shared view: only the %d shared sites are lit (got %d)" % [SHARED_SITES, lit.size()], lit.size() == SHARED_SITES)
 	h._assert_hud("shared view: the view carries no band hexes, lit or otherwise",
 		not (h._hud.warn_places().view_now() as Dictionary).has("lit"))
-	h._hud.warn_places().press_state("none")
+	var opened_on: Dictionary = h._hud.warn_places().picked_source()
+	(_node("WarnSiteNext") as Button).pressed.emit()
 	await h._settle()
-	var first: Vector2i = Vector2i(int(lit[0]["x"]), int(lit[0]["y"]))
-	h._assert_hud("shared screen: the key steps through the shared sites only",
-		not h._hud.warn_places().picked_source().is_empty() and int(h._hud.warn_places().picked_source()["x"]) in [first.x, int(lit[1]["x"])])
+	h._assert_hud("shared screen: Next goes to site 2, another shared site", _site_at(2, SHARED_SITES)
+		and not WarnOffState.same_source(h._hud.warn_places().picked_source(), opened_on)
+		and int(h._hud.warn_places().picked_source()["x"]) in [int(lit[0]["x"]), int(lit[1]["x"])])
+	(_node("WarnSiteNext") as Button).pressed.emit()
+	await h._settle()
+	h._assert_hud("shared screen: Next from the last wraps to the first", _site_at(1, SHARED_SITES)
+		and WarnOffState.same_source(h._hud.warn_places().picked_source(), opened_on))
+	(_node("WarnSitePrev") as Button).pressed.emit()
+	await h._settle()
+	h._assert_hud("shared screen: Previous from the first wraps to the last", _site_at(2, SHARED_SITES))
 	await h._save("warn_shared_two_sites")
 	h._hud.warn_places().pick_hex(Vector2i(SOURCE_X + 3, SOURCE_Y))
 	await h._settle()
@@ -820,20 +869,21 @@ func _shared_site_states(panel: BandCityPanel, band: Dictionary) -> void:
 	await _open(THEIRS, {})
 	h._assert_hud("shared view, hostile: every place of theirs is lit (%d)" % (SHARED_SITES + NOT_SHARED_SITES),
 		(h._hud.warn_places().view_now()["places"] as Array).size() == SHARED_SITES + NOT_SHARED_SITES)
-	h._assert_hud("shared screen, hostile: only the shared sites are counted",
-		(_node(WarnPlacesPanel.NODE_COUNT_PREFIX + "none").find_child("Number", true, false) as Label).text == str(SHARED_SITES))
+	h._assert_hud("shared screen, hostile: only the shared sites are counted", _site_at(1, SHARED_SITES))
 	h._hud.warn_places().pick_hex(Vector2i(SOURCE_X + 3, SOURCE_Y))
 	await h._settle()
 	h._assert_hud("shared view, hostile: a place we do not work is pickable, and offers soldiers",
 		int(h._hud.warn_places().picked_source().get("x", -1)) == SOURCE_X + 3 and _action_ids() == ["soldiers"])
-	h._hud.warn_places().press_state("none")
+	h._assert_hud("shared screen, hostile: on a place that is not shared the stepper says how many are (got '%s')" % _label("WarnSiteAt"),
+		_label("WarnSiteAt") == HudWarnVocab.PLACES_FORMAT % SHARED_SITES)
+	(_node("WarnSiteNext") as Button).pressed.emit()
 	await h._settle()
 	h._assert_hud("shared screen, hostile: stepping skips the places that are not shared",
 		int(h._hud.warn_places().picked_source().get("x", -1)) in [SOURCE_X, SOURCE_X + 1])
-	# One site only: no colour key, and the place reads in full.
+	# One site only: no stepper, and the place reads in full.
 	h._hud.update_warn_off(_section())
 	await _open(THEIRS, _source())
-	h._assert_hud("shared screen: one site shows no colour key", not (_node("WarnCounts") as GridContainer).visible)
+	h._assert_hud("shared screen: one site shows no site stepper", _node("WarnSites") == null)
 	# A second people with only places we do not work is not on the screen's roster.
 	h._hud.update_warn_off(_section({"foreign_workings": [_working(_source(), SOURCE_X, SOURCE_Y, THEIRS, THEIR_BAND),
 		_working({"kind": 1, "x": SOURCE_X + 8, "y": SOURCE_Y, "herd_id": ""}, SOURCE_X + 8, SOURCE_Y, THEIRS_TWO, THEIR_TWO_BAND, false)]}))
@@ -1605,17 +1655,17 @@ func _many_places(count: int) -> Dictionary:
 		"stay_contracts": contracts, "held_sources": held}), "dealings": dealings}
 
 
-## The card shrinks to its content on every render, going from a tall state (38 places' counts) to a short one (one place picked).
+## The card shrinks to its content on every render, going from a tall state (an answer's three buttons) to a short one.
 func _shrink_checks(many: Dictionary) -> void:
 	h._hud.update_warn_off(many["section"])
 	h._hud.update_dealings(many["dealings"])
 	h._hud.warn_places().close()
 	await _open(THEIRS, {})
 	await _wait()
-	h._hud.warn_places().press_state("answer")
+	h._assert_hud("shrink: a site that waits on our answer is there to pick", _step_to(WarnOffPlaces.STATE_ANSWER))
 	await _wait()
 	var tall: float = _panel().size.y
-	h._hud.warn_places().press_state("none")
+	h._assert_hud("shrink: a site we pay for is there to pick", _step_to(WarnOffPlaces.STATE_WAITING))
 	await _wait()
 	var content: float = _panel().content_height()
 	h._assert_hud("shrink: the card went from %.0f px to %.0f for %.0f of content" % [tall, _panel().size.y, content],
@@ -1655,7 +1705,7 @@ func _assert_seen(label: String, map: MapView, hex: Vector2i) -> void:
 	h._assert_hud("%s: the hex %s lies in the clear area %s" % [label, str(rect), str(_clear_rect())], _clear_rect().grow(CLEAR_EPSILON).encloses(rect))
 
 
-## Opening, a count press and a pick bring the hex into the area the player can see: wholly in it, clear of the
+## Opening, the site stepper and a pick bring the hex into the area the player can see: wholly in it, clear of the
 ## card; a hex already there does not move the map. `tag` names the window and scale the case runs at.
 func _reveal_case(map: MapView, many: Dictionary, tag: String, save: bool) -> void:
 	h._hud.warn_places().close()
@@ -1707,24 +1757,24 @@ func _reveal_case(map: MapView, many: Dictionary, tag: String, save: bool) -> vo
 	await _open_quiet(THEIRS, {})
 	await _wait()
 	h._assert_hud("%s: a hex already in the clear area leaves the map alone" % tag, map.last_origin == settled)
-	# a count press from elsewhere
+	# a step from elsewhere
 	map.focus_on_tile(quiet.x, quiet.y)
 	await _wait()
 	var away: Vector2 = map.last_origin
-	h._hud.warn_places().press_state("answer")
+	h._hud.warn_places().step_site(1)
 	await _wait()
 	var target: Vector2i = h._hud.warn_places().view_now()["picked"]
-	h._assert_hud("%s: a count press moved the map" % tag, target == answer_hex and map.last_origin != away)
-	_assert_seen("%s: count press" % tag, map, target)
+	h._assert_hud("%s: stepping to the next site moved the map" % tag, target == REVEAL_CORNER[1] and map.last_origin != away)
+	_assert_seen("%s: step" % tag, map, target)
 	h._assert_hud("%s: card, selection and panel agree on %s" % [tag, str(target)], map.selected_tile == target
-		and h._hud.warn_places().picked_source() == (corner[0] as Dictionary)["source"]
+		and h._hud.warn_places().picked_source() == (corner[1] as Dictionary)["source"]
 		and _has_text(h._hud, "(%d, %d)" % [target.x, target.y]))
 	if save:
-		await h._save("warn_places_count_moves")
+		await h._save("warn_places_step_moves")
 	var pressed: Vector2 = map.last_origin
-	h._hud.warn_places().press_state("answer")
+	h._hud.warn_places().step_site(REVEAL_CORNER.size())
 	await _wait()
-	h._assert_hud("%s: a press on a hex already in the clear area leaves the map alone" % tag, map.last_origin == pressed)
+	h._assert_hud("%s: a step to a hex already in the clear area leaves the map alone" % tag, map.last_origin == pressed)
 	map.zoom_factor = 1.0
 	map._fit_map_to_view()
 	h._hud.warn_places().close()
@@ -1800,7 +1850,9 @@ func _real_scale_states() -> void:
 	h._assert_hud("real: the places view is on over the real map", map.places_view_active() and layer.is_active())
 	h._assert_hud("real: %d places, each a lit hex" % BIG_PLACES, (h._hud.warn_places().view_now()["places"] as Array).size() == BIG_PLACES)
 	var counts := WarnOffPlaces.counts(WarnOffPlaces.places_for(THEIRS, WarnOffPlaces.context(h._hud._band_labor, 0)))
-	h._assert_hud("real: the key lists the open states with their counts (%s)" % str(counts), counts.size() >= 6)
+	h._assert_hud("real: the places are in six states or more (%s)" % str(counts), counts.size() >= 6)
+	h._assert_hud("real: it opens on site 1, one that waits on our answer (got '%s')" % _label("WarnSiteAt"),
+		_label("WarnSiteAt").begins_with("Site 1 of ") and _picked_state() == WarnOffPlaces.STATE_ANSWER)
 	h._assert_hud("real: the shade is one quad, not a draw call per hex", layer.find_children("*", "ColorRect", false, false).size() == 1)
 	h._assert_hud("real: an answer hex glows without the map redrawing", layer.glows() and layer.is_processing())
 	var farm_names := 0
@@ -1809,15 +1861,15 @@ func _real_scale_states() -> void:
 	h._assert_hud("real: %d of the %d places are Farms (got %d)" % [FARMS_AMONG_MANY, BIG_PLACES, farm_names], farm_names >= FARMS_AMONG_MANY)
 	h._hud._band_labor.set_foreign_bands([])
 	await h._save("warn_places_38")
-	# A press on a count moves to that state's nearest place and selects its hex.
-	h._hud.warn_places().press_state("answer")
+	# The stepper moves to the next site and selects its hex.
+	h._hud.warn_places().step_site(1)
 	# One frame on, the card already fits its content: no tall flash before the layout runs.
 	await h.get_tree().process_frame
 	h._assert_hud("pick: one frame after a press the card is %.0f px for %.0f of content" % [_panel().size.y, _panel().content_height()],
 		absf(_panel().size.y - _panel().content_height()) <= FIT_TOLERANCE)
 	await h._settle()
 	var picked: Vector2i = h._hud.warn_places().view_now()["picked"]
-	h._assert_hud("real: a count picks a place and its hex is selected on the map", picked != WarnOffPlaces.NO_HEX and map.selected_tile == picked)
+	h._assert_hud("real: a step picks a place and its hex is selected on the map", picked != WarnOffPlaces.NO_HEX and map.selected_tile == picked)
 	await h._save("warn_places_38_picked")
 	await _reveal_checks(map, many)
 	# A click on the map: a place hex picks it, any other hex clears.

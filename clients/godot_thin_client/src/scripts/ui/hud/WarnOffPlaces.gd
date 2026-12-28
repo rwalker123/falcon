@@ -2,11 +2,11 @@ class_name WarnOffPlaces
 extends RefCounted
 
 ## **THE PLACES MODEL** (issue #844): every place of one other people that has a standing between us and them, with the ONE
-## state each is in, and the ONE look table the panel's colour key and the map's places view both read. All-`static`, no nodes.
+## state each is in, and the ONE look table the Peoples row's swatches and the map's places view both read. All-`static`, no nodes.
 ##
-## A place is a SOURCE (a tile or a herd) that the people works (`foreign_workings`) or that has a hold, a stay contract, a
-## leave promise or a demand / stay offer between us and them. `state_of` is a first-match-wins ladder in `LEGEND_ORDER`'s
-## sense of precedence (`answer` first), so a source says ONE thing about each people.
+## A place is a SOURCE (a tile or a herd) that the people works (`foreign_workings`) or that has a hold, a stay contract or a
+## demand / stay offer between us and them. A promise to leave makes no place: while it stands its maker is gone from the source,
+## and working it again ends the promise. `_describe` is a first-match-wins ladder, so a source says ONE thing about each people.
 ##
 ## A people's colour is always `MapView.faction_color` -- the one lookup the map and `FactionMark` use -- and never a literal,
 ## the player's included.
@@ -16,14 +16,13 @@ const STATE_ANSWER := "answer"
 const STATE_HELD_OURS := "held_ours"
 const STATE_HELD_THEIRS := "held_theirs"
 const STATE_PAYING := "paying"
-const STATE_LEFT := "left"
 const STATE_WAITING := "waiting"
 const STATE_REFUSED := "refused"
 const STATE_NONE := "none"
-## The order the colour key lists the states in.
-const LEGEND_ORDER := [STATE_ANSWER, STATE_WAITING, STATE_REFUSED, STATE_PAYING, STATE_HELD_OURS, STATE_HELD_THEIRS,
-	STATE_LEFT, STATE_NONE]
-## The states the Peoples tab's row counts: what needs a look. `left` and `none` are shared sites too, and are not marked.
+## Which state a hex wears when two places stand on it: the first listed.
+const STATE_RANK := [STATE_ANSWER, STATE_WAITING, STATE_REFUSED, STATE_PAYING, STATE_HELD_OURS, STATE_HELD_THEIRS,
+	STATE_NONE]
+## The states the Peoples tab's row counts: what needs a look. A `none` place is a shared site too, and is not marked.
 const ROW_STATES := [STATE_ANSWER, STATE_WAITING, STATE_REFUSED, STATE_PAYING, STATE_HELD_OURS, STATE_HELD_THEIRS]
 ## "No answer deadline on the wire", "no turns to say".
 const NO_TURNS := -1
@@ -41,7 +40,6 @@ const FILL_DANGER := "danger"
 ## How a state's hex edge is drawn.
 const EDGE_THICK := "thick"
 const EDGE_FILL := "fill"
-const EDGE_DOTTED := "dotted"
 const EDGE_DASHED := "dashed"
 const EDGE_PEOPLE := "people"
 ## A `answer` hex is bright yellow so it reads before anything else on the map.
@@ -51,15 +49,12 @@ const HELD_FILL_ALPHA := 0.5
 const PAYING_FILL_ALPHA := 0.5
 const WAITING_FILL_ALPHA := 0.22
 const REFUSED_FILL_ALPHA := 0.55
-## The dim outline of a `left` hex, as a fraction of the ink's alpha.
-const LEFT_EDGE_ALPHA := 0.45
-## One table, read by the legend swatch and by the map pass.
+## One table, read by the swatch and by the map pass.
 const LOOKS := {
 	STATE_ANSWER: {"fill": FILL_ANSWER, "alpha": ANSWER_FILL_ALPHA, "edge": EDGE_THICK, "glow": true},
 	STATE_HELD_OURS: {"fill": FILL_OURS, "alpha": HELD_FILL_ALPHA, "edge": EDGE_FILL, "glow": false},
 	STATE_HELD_THEIRS: {"fill": FILL_THEIRS, "alpha": HELD_FILL_ALPHA, "edge": EDGE_FILL, "glow": false},
 	STATE_PAYING: {"fill": FILL_HEALTHY, "alpha": PAYING_FILL_ALPHA, "edge": EDGE_FILL, "glow": false},
-	STATE_LEFT: {"fill": FILL_NONE, "alpha": 0.0, "edge": EDGE_DOTTED, "glow": false},
 	STATE_WAITING: {"fill": FILL_INK, "alpha": WAITING_FILL_ALPHA, "edge": EDGE_DASHED, "glow": false},
 	STATE_REFUSED: {"fill": FILL_DANGER, "alpha": REFUSED_FILL_ALPHA, "edge": EDGE_FILL, "glow": false},
 	STATE_NONE: {"fill": FILL_NONE, "alpha": 0.0, "edge": EDGE_PEOPLE, "glow": false},
@@ -86,10 +81,6 @@ static func edge_color(state: String, us: int, them: int) -> Color:
 			return ANSWER_COLOR
 		EDGE_FILL:
 			return _kind_color(String(look["fill"]), us, them)
-		EDGE_DOTTED:
-			var dim := HudStyle.INK
-			dim.a = LEFT_EDGE_ALPHA
-			return dim
 		EDGE_DASHED:
 			return HudStyle.INK
 	return people_color(them)
@@ -148,9 +139,6 @@ static func peoples_with_any_place(ctx: Dictionary) -> Array[int]:
 	for row in warn.rows("stay_contracts"):
 		seen[int(row.get("payer", -1))] = true
 		seen[int(row.get("demander", -1))] = true
-	for row in warn.rows("leave_promises"):
-		seen[int(row.get("promiser", -1))] = true
-		seen[int(row.get("to", -1))] = true
 	for dealing in ctx.get("dealings", []):
 		if dealing is Dictionary and _is_source_dealing(dealing):
 			seen[int(dealing.get("sender_faction", -1))] = true
@@ -178,9 +166,6 @@ static func places_for(people: int, ctx: Dictionary) -> Array:
 	for row in warn.rows("stay_contracts"):
 		if _pair(int(row.get("payer", -1)), int(row.get("demander", -1)), us, people):
 			_note(found, row.get("source", {}), NO_HEX, 0)
-	for row in warn.rows("leave_promises"):
-		if _pair(int(row.get("promiser", -1)), int(row.get("to", -1)), us, people):
-			_note(found, row.get("source", {}), NO_HEX, 0)
 	for dealing in ctx.get("dealings", []):
 		if dealing is Dictionary and _is_source_dealing(dealing) \
 				and _pair(int(dealing.get("sender_faction", -1)), int(dealing.get("receiver_faction", -1)), us, people):
@@ -195,7 +180,7 @@ static func places_for(people: int, ctx: Dictionary) -> Array:
 
 
 ## **A SHARED SITE** is the one kind of place the screen is about: a place the two peoples both work (`ours_too`), or any place
-## where something stands between them (a state other than `none`). The Peoples row, the screen's counts and stepping, the
+## where something stands between them (a state other than `none`). The Peoples row, the screen's count and stepping, the
 ## tile card's link and the map's lit set all ask this.
 static func is_shared(place: Dictionary) -> bool:
 	return bool(place.get("ours_too", false)) or String(place["state"]) != STATE_NONE
@@ -249,14 +234,13 @@ static func peoples_on_hex(hex: Vector2i, ctx: Dictionary) -> Array:
 	return out
 
 
-## The next place in `state` after `after_index` in `places` (wrapping), or -1: what a count button picks.
-static func next_in_state(places: Array, state: String, after_index: int) -> int:
-	var count := places.size()
-	for step in range(1, count + 1):
-		var index := posmod(after_index + step, count)
-		if String(places[index]["state"]) == state and is_shared(places[index]):
-			return index
-	return -1
+## The shared sites in the order the screen steps through them: the ones that wait on our answer, then the rest, each nearest first.
+static func stepping_order(places: Array) -> Array:
+	var asking: Array = []
+	var rest: Array = []
+	for place in shared_sites(places):
+		(asking if String(place["state"]) == STATE_ANSWER else rest).append(place)
+	return asking + rest
 
 
 static func index_of_source(places: Array, source: Dictionary) -> int:
@@ -332,15 +316,13 @@ static func _describe(entry: Dictionary, people: int, ctx: Dictionary) -> Dictio
 		state = STATE_PAYING
 		if String(contract.get("state", "")) == HudWarnVocab.CONTRACT_RUNNING:
 			turns = maxi(0, int(contract.get("ends_turn", 0)) - int(ctx.get("turn", 0)))
-	elif not warn.promise_on(source, us, people).is_empty() or not warn.promise_on(source, people, us).is_empty():
-		state = STATE_LEFT
 	else:
 		dealing = _dealing_of(source, us, people, ctx, false)
 		on_the_way = warn.on_the_way(source, us, people)
 		if not dealing.is_empty() or not on_the_way.is_empty():
 			state = STATE_WAITING
 			turns = int(dealing["turns_left"]) if dealing.has("turns_left") else NO_TURNS
-		elif works and warn.refused_demand(source, us, people):
+		elif works and warn.refused_demand(source, us, people) and warn.promise_on(source, us, people).is_empty():
 			state = STATE_REFUSED
 		elif works:
 			state = STATE_NONE

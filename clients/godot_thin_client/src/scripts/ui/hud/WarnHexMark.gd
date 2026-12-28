@@ -1,9 +1,9 @@
 class_name WarnHexMark
 extends Control
 
-## **A SMALL HEX DRAWN WITH A PLACE-STATE LOOK** (issue #844): the colour key's swatch, the Peoples row's mark and the tile card's
+## **A SMALL HEX DRAWN WITH A PLACE-STATE LOOK** (issue #844): the Peoples row's marks and the tile card's
 ## name mark. The same `WarnOffPlaces.LOOKS` table the map's places view reads, so a swatch and the hex it explains cannot differ.
-## `edge_polyline` is shared with the map pass: one dashed / dotted spelling for both.
+## `edge_polyline` is shared with the map pass: one dashed spelling for both.
 
 ## The mark's box, and how far its corners sit inside it.
 const MARK_SIZE := Vector2(16.0, 18.0)
@@ -17,8 +17,6 @@ const CORNER_COUNT := 6
 ## Dash and gap lengths, in line widths.
 const DASH_LENGTHS := 3.0
 const DASH_GAPS := 2.0
-const DOT_LENGTHS := 1.0
-const DOT_GAPS := 2.2
 
 var _fill := Color(0.0, 0.0, 0.0, 0.0)
 var _edge := Color.WHITE
@@ -73,15 +71,15 @@ static func hex_corners(centre: Vector2, radius: float) -> PackedVector2Array:
 	return points
 
 
-## Draw the closed outline `points` on `item`: solid, or dashed / dotted by walking its length.
+## Draw the closed outline `points` on `item`: solid, or dashed by walking its length.
 static func edge_polyline(item: CanvasItem, points: PackedVector2Array, color: Color, width: float, kind: String) -> void:
 	var closed := points.duplicate()
 	closed.append(points[0])
-	if kind != WarnOffPlaces.EDGE_DASHED and kind != WarnOffPlaces.EDGE_DOTTED:
+	if kind != WarnOffPlaces.EDGE_DASHED:
 		item.draw_polyline(closed, color, width)
 		return
-	var dash := width * (DASH_LENGTHS if kind == WarnOffPlaces.EDGE_DASHED else DOT_LENGTHS)
-	var gap := width * (DASH_GAPS if kind == WarnOffPlaces.EDGE_DASHED else DOT_GAPS)
+	var dash := width * DASH_LENGTHS
+	var gap := width * DASH_GAPS
 	var segments := PackedVector2Array()
 	var pen := 0.0
 	var drawing := true

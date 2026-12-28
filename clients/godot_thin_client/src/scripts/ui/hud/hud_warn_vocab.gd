@@ -69,10 +69,13 @@ const PLACES_FORMAT := "%d shared sites"
 ## The Peoples row's hover: what the sites are, then what the screen offers (soldiers alone when there is no tribe or city to speak).
 const PLACES_ROW_TIP := "You both work these places.\nOpen to ask them to leave."
 const PLACES_ROW_TIP_SOLDIERS := "You both work these places.\nOpen to send soldiers."
-## The colour key shows from this many shared sites: it is how you step through them.
-const KEY_MIN_SITES := 2
+## The site stepper shows from this many shared sites, or from one while none is picked.
+const SITE_STEP_MIN := 2
+const SITE_AT_FORMAT := "Site %d of %d"
+const SITE_PREV_TIP := "Previous site"
+const SITE_NEXT_TIP := "Next site"
 const PICK_NOTHING := "Click a lit hex."
-const PICK_NO_PLACE := "They work nowhere you can see."
+const PICK_NO_PLACE := "You share no sites."
 const STEP_PREV := "◀"
 const STEP_NEXT := "▶"
 const STEP_FORMAT := "%d / %d"
@@ -90,21 +93,6 @@ const PLACE_HERD := "Herd"
 const PLACE_PATCH := "Wild plants"
 const MARK_HERD := "hunt"
 const MARK_PATCH := "forage"
-## The colour key: one word and one tip per state.
-const STATE_WORDS := {
-	"answer": "Answer them", "held_ours": "Held", "held_theirs": "Taken", "paying": "Paying", "left": "Left",
-	"waiting": "Waiting", "refused": "Refused", "none": "Shared",
-}
-const STATE_TIPS := {
-	"answer": "Their demand or offer waits on your answer.",
-	"held_ours": "Your soldiers hold it.",
-	"held_theirs": "Their soldiers hold it against you.",
-	"paying": "A payment to stay is running.",
-	"left": "Someone promised to leave it.",
-	"waiting": "You asked. Waiting for their answer.",
-	"refused": "They work it and refused to leave.",
-	"none": "You both work it.",
-}
 ## "What stands": the line and its dim second line.
 const STANDS_ANSWER_DEMAND := "They want you to leave"
 const STANDS_ANSWER_OFFER := "They offer to pay to stay"
@@ -114,8 +102,6 @@ const STANDS_HELD_THEIRS := "Their soldiers hold this"
 const STANDS_CANNOT_WORK := "You cannot work it."
 const STANDS_THEY_PAY := "They pay you to stay"
 const STANDS_WE_PAY := "You pay them to stay"
-const STANDS_LEFT_OURS := "You promised to leave"
-const STANDS_LEFT_THEIRS := "They promised to leave"
 const STANDS_WAITING_DEMAND := "You told them to leave"
 const STANDS_WAITING_OFFER := "You offered to pay them to stay"
 const STANDS_WAITING_SECOND := "Waiting for their answer"
@@ -305,14 +291,9 @@ const PLACE_NAME_FONT_SIZE := 16
 const ACTION_SEPARATION := 6
 const BODY_FONT_SIZE := 14
 const DIM_FONT_SIZE := 12
-const COUNT_FONT_SIZE := 15
-const COUNT_GRID_COLUMNS := 2
-const COUNT_GRID_SEPARATION := 6
-const COUNT_BUTTON_HEIGHT := 34.0
 ## The Peoples tab's places row, a bordered button.
 const PLACES_ROW_HEIGHT := 30.0
-const COUNT_PADDING := 6
-const COUNT_LIT_BORDER := 2
+const PLACES_ROW_PADDING := 6
 const STAND_BORDER := 1
 const STAND_PADDING := 8
 const ICON_BOX := 32.0

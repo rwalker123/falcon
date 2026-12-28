@@ -135,7 +135,7 @@ func set_view(view: Dictionary) -> void:
 
 
 func _rank(state: String) -> int:
-	return WarnOffPlaces.LEGEND_ORDER.find(state)
+	return WarnOffPlaces.STATE_RANK.find(state)
 
 
 ## Called as the map's `_draw` ends: take the map's layout and ask the marks to follow it.

@@ -325,8 +325,8 @@ static func _places_row(faction: int, band_labor: HudBandLaborState, actions: Di
 	line.add_child(_cell(HudWarnVocab.PLACES_ROW_ARROW, HudStyle.SIGNAL))
 	button.add_child(line)
 	line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	line.offset_left = HudWarnVocab.COUNT_PADDING
-	line.offset_right = -HudWarnVocab.COUNT_PADDING
+	line.offset_left = HudWarnVocab.PLACES_ROW_PADDING
+	line.offset_right = -HudWarnVocab.PLACES_ROW_PADDING
 	for cell in line.get_children():
 		(cell as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button.custom_minimum_size.y = HudWarnVocab.PLACES_ROW_HEIGHT

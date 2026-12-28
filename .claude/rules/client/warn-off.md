@@ -26,21 +26,23 @@ which hostility stands; the section's own `stay_default_turns` is what the Pay t
 ## Shared sites: one screen, one model
 
 `WarnOffPlaces` (all-`static`) is the model. `places_for(people)` collects every place a people has on a hex
-or a herd from `foreign_workings`, the holds, the contracts, the promises and the dealings, nearest first;
+or a herd from `foreign_workings`, the holds, the contracts and the dealings, nearest first;
 `state` is the first match of `answer` (a demand or stay offer waits on us), `held_ours`, `held_theirs`,
-`paying`, `left`, `waiting` (our demand or offer waits on them, or an envoy of ours is still walking out with it: a
-`warn_off.on_the_way` row for the source), `refused`, `none`. Its `LOOKS` table is the
-one look of each state (fill, alpha, edge, glow), shared by the panel's swatches, the tile card's mark and
-the map. A place with no hex on the wire (a herd out of sight) is `NO_HEX`: it counts and lists, draws
+`paying`, `waiting` (our demand or offer waits on them, or an envoy of ours is still walking out with it: a
+`warn_off.on_the_way` row for the source), `refused`, `none`. **A promise to leave is not a state and makes no
+place.** While it stands its maker neither works nor owns the source (the sim's `apply_leave`), and working it
+again ends the promise, so a left site is never shared: it leaves the screen, the map and the Peoples row by
+itself, and an old refusal does not keep it (`_describe` skips `refused` while we have promised to leave). Its
+`LOOKS` table is the one look of each state (fill, alpha, edge, glow), shared by the Peoples row's swatches,
+the tile card's mark and the map. A place with no hex on the wire (a herd out of sight) is `NO_HEX`: it counts and is stepped to, draws
 nothing on the map and reads `Out of sight` for its nearest band. No coordinate is shown anywhere.
 
 `WarnPlacesPanel` is a stage work screen (`HudStageVocab.ID_WARN_PLACES`, tab `Shared sites`), an
 `AutoSizingPanel` that hugs the left of the stage region: `PANEL_WIDTH` wide, narrower when the stage is,
 its height the content's up to a cap with a scrolling body, and only the card takes clicks. It holds a
-header (eyebrow and the panel's own ✕, the people's name in their colour, a `n / m` stepper), a grid of count
-buttons per open state
-shown only with `HudWarnVocab.KEY_MIN_SITES` (2) or more shared sites (`none` reads `Shared`, the last: the key for the
-commonest hex and the way to step through those sites), the picked place with chips when several places
+header (eyebrow and the panel's own ✕, the people's name in their colour, a `n / m` stepper between peoples), the site
+stepper `◀ Site 1 of 3 ▶` (`_site_stepper`: shown with `HudWarnVocab.SITE_STEP_MIN` (2) or more shared sites, or with one
+while none is picked; with none picked it reads `3 shared sites`), the picked place with chips when several places
 share a hex, and below it a header of the place itself: a 32 px icon (the species art of a herd, else the mark of
 the farm, tended patch, patch, deposit or land; the built step is `SourceForecast.standing_improvement`, and an unbuilt
 deposit under wild plants reads as land because the section never says which they work) left of the name alone (their
@@ -55,7 +57,8 @@ stepper, the chips, and `view_now()`, which is the map's whole input (`active`, 
 `picked`, `worked`).
 
 **Which places count: `WarnOffPlaces.is_shared`.** A place is a shared site when `ours_too`, or when anything stands there
-(`state` is not `none`); `shared_sites`, `counts`, `next_in_state` and `peoples_with_places` (the peoples the stepper and the
+(`state` is not `none`); `shared_sites`, `counts`, `stepping_order` (those waiting on our answer, then the rest, each
+nearest first: what the site stepper walks and what the screen opens on) and `peoples_with_places` (the peoples the stepper and the
 Peoples row visit) all ask it, and `peoples_on_hex` says per hex whether the name is a link (`{people, link}`: shared, or
 hostile). `reachable(places, hostile)` is what the screen lists, lights and picks: the shared sites, plus every
 other place of a
@@ -135,7 +138,8 @@ hex lies in that area (a hex behind the card is not); a move centres the hex in 
 point), and a clear area narrower than a hex still centres it there. The screen opens
 (and steps to another people) with a site picked: the nearest that waits on our answer, else the nearest shared site
 (`_pick_first`). Whatever it opens on, a place a caller named included, is shown on the map a frame later
-(`_reveal_pick`); a count press or a pick moves to that place and selects its hex, and a hex already in the area leaves the map alone. Near a
+(`_reveal_pick`); a step or a pick moves to that place and selects its hex, and a hex already in the area leaves
+the map alone. Near a
 pole the map's own pan clamp stops a hex reaching the centre. The work bar rides its own canvas layer (100)
 above the shade, so the shade never dims it.
 
@@ -239,7 +243,7 @@ token wears a `Go there` link (`EventDockPanel.source_place_requested`, relayed 
 
 A hostile people's row carries the danger line `Hostile since turn N · <who> attacked first`, offers
 **Offer peace…** in place of **Propose a treaty**, and greys the dealings the sim refuses while hostile with
-`HudWarnVocab.HOSTILE_REFUSAL`. A gift stays open. Promises and contracts are read in the Shared sites
+`HudWarnVocab.HOSTILE_REFUSAL`. A gift stays open. Contracts are read in the Shared sites
 panel, not on the row.
 
 ## Harness
@@ -252,7 +256,8 @@ following the stage, the sheets, the Peoples row and danger line, a narrow stage
 far zoom and a real 3840x1050 frame (the harness asserts the image's size; the window is borderless for it, since
 the desktop clamps a bordered window's height), each with asserted claims: the form's layout and text size, the
 Back round trip, each kind of place (Farm, tended patch, patch, deposit, land, herd by species) with its name and
-icon, the `2 / 3` stepper, the reveal on open, the picked hex wholly in the clear area and clear of the card (at 1920x1080,
+icon, the `2 / 3` stepper, the site stepper and its wrap, a site leaving the screen when either people
+leaves it, the reveal on open, the picked hex wholly in the clear area and clear of the card (at 1920x1080,
 3840x1050 and interface scale 1.15), and the centring of the tile card's name marks. The chapter's `warn_places_on_the_way_*` frames render the greyed button for a demand and an offer and the
 place returning to its actions when the row is gone; the places view lights only the places, which
 `map_preview` asserts for a band's own hex. `map_preview`'s places
@@ -266,8 +271,8 @@ lit hex, the wrap seam, far zoom and the worked outline's colour for a player wh
 | `ui/hud/hud_warn_vocab.gd` (`HudWarnVocab`) | Every word, key and command const of the arc; static funcs only for source wording |
 | `ui/hud/WarnOffState.gd` | The section's model, with the source-matching and who-works queries |
 | `ui/hud/WarnOffPlaces.gd` | The places model and the look table of each state, shared by panel, mark and map |
-| `ui/hud/WarnHexMark.gd` | The small hex swatch control, and the shared hex-edge polyline (dashed, dotted) |
-| `ui/hud/WarnPlacesPanel.gd` | The Shared sites card: header, counts, picked place, stands box, actions |
+| `ui/hud/WarnHexMark.gd` | The small hex swatch control, and the shared hex-edge polyline (solid or dashed) |
+| `ui/hud/WarnPlacesPanel.gd` | The Shared sites card: header, site stepper, picked place, stands box, actions |
 | `ui/hud/WarnPlacesController.gd` | Owns the panel and the places view: open, step, pick, actions, `view_now()` |
 | `ui/PlacesLayer.gd` · `assets/overlay/places_shade.gdshader` | The map's shade, place marks, glow, worked and picked outlines |
 | `ui/HexRegionBorder.gd` | The one outer border of a group of touching hexes, shared by the map's people borders and `PlacesLayer` |

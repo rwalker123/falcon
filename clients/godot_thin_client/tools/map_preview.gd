@@ -3216,7 +3216,7 @@ const PLACES_COLOUR_TOLERANCE := 0.12
 ## One place hex per state, spread over the near map.
 const PLACES_STATES_AT := {
 	"answer": Vector2i(4, 3), "waiting": Vector2i(9, 3), "refused": Vector2i(14, 3), "paying": Vector2i(19, 3),
-	"held_ours": Vector2i(4, 9), "held_theirs": Vector2i(9, 9), "left": Vector2i(14, 9), "none": Vector2i(19, 9),
+	"held_ours": Vector2i(4, 9), "held_theirs": Vector2i(9, 9), "none": Vector2i(19, 9),
 }
 const PLACES_FAR_RADIUS_CEILING := 10.0
 const PLACES_WORKED_AT := Vector2i(12, 6)
