@@ -633,6 +633,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
     if command_client != null:
         command_client.release_seat()
+    MusicPlayer.leave_run()
 
 ## The ESC pause overlay ($PauseLayer): hidden until ESC opens it. Resume hides it, Abandon
 ## returns to the landing screen, Exit quits. New Game is deliberately absent in pause mode —
@@ -1381,6 +1382,7 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
         if victory_variant is Dictionary:
             _hud_invoke("update_victory_state", [victory_variant])
             _emit_victory_analytics(victory_variant)
+    _hud_invoke("refresh_music")
     _hud_profiling = false
     profile.end(PROFILE_HUD, t_hud)
     _record_hud_calls(profile)

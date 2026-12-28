@@ -108,6 +108,11 @@ func stop() -> void:
 	_pause_left = 0.0
 	_owner = HudNarratorVocab.SOURCE_NONE
 
+## Is a page being read aloud: from its first spoken line to its last, the pauses between lines included.
+## The wait for the first line to be ready is not reading.
+func is_reading() -> bool:
+	return _is_speaking or (_next_index > 0 and _next_index < _pending_ids.size())
+
 ## Driven every frame by the HUD: collects finished lines and starts the next one when due.
 func process(delta: float) -> void:
 	if _engine != null and _engine_load_failed():

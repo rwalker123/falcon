@@ -1743,6 +1743,12 @@ func update_occupations(list: Variant) -> void:
     _battles.update_occupations(list)
     _attention.set_occupations(list)
 
+## The run's music follows its people. `Main` calls this once a frame's every section has landed: whose battle
+## it is needs `battles`, `army` and `populations` together.
+func refresh_music() -> void:
+    var bands := _band_labor.player_bands()
+    MusicPlayer.update_run(bands, bands.any(DetailFormat.band_has_starving_alert), _battles.viewer_fights_this_turn())
+
 ## The camp-under-attack story, for the harnesses' assertions.
 func camp_story() -> CampStoryController:
     return _camp_story
@@ -3430,6 +3436,7 @@ func _setup_tooltip() -> void:
 func _process(delta: float) -> void:
     _suppress_tooltip_over_ui()
     _narrator.process(delta)
+    MusicPlayer.set_narrator_speaking(_narrator.is_reading())
 
 ## Hide the hex card whenever the pointer is over an interactive HUD control (panel, button, minimap,
 ## inspector). The map cannot detect this itself: those controls are MOUSE_FILTER_STOP and consume the
