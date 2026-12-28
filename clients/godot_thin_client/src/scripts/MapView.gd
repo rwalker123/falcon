@@ -374,6 +374,13 @@ const BAND_STACK_CARD_STEP := Vector2(0.10, -0.10)   # per-card offset (× hex r
 # alpha < 1 fades. Scale lever: back-card token radius × this factor (< 1 pushes them "back").
 const BAND_STACK_BEHIND_TINT := Color(0.28, 0.28, 0.28, 1.0)
 const BAND_STACK_BEHIND_SCALE := 0.75   # back-card size vs the front card (perspective shrink)
+# BANDS THAT SHARE A HEX, each drawn as its own small camp (`LivingLandLayer.shared_camps`). A camp's marks
+# are a lone camp's, at this share of the size, round a point above its fire. The front camp's name hangs
+# under its fire and the others' stand over their roofs, so no name covers the camp in front.
+const BAND_SHARED_CAMP_SCALE := 0.55
+const BAND_SHARED_CAMP_LIFT := 0.12          # × hex radius
+const BAND_SHARED_CAMP_FOOT := 0.07          # × hex radius
+const BAND_SHARED_CAMP_ROOF := 0.4           # × hex radius
 # REMEMBERED BANDS (peoples the viewer holds a tie to but cannot currently see — drawn at the tile
 # they were last seen on). Opacity fades with the AGE OF THE NEWS, never with tie strength (strength is
 # how well you know them, not how fresh the sighting is): `lerp(MAX, MIN, clamp(age / FADE_TURNS, 0, 1))`
@@ -6099,6 +6106,9 @@ func living_anchor(key: String) -> Vector2:
 
 func living_land_draws_camp(tile: Vector2i, entity: int) -> bool:
 	return _living_land.draws_camp(tile, entity)
+
+func living_land_shared_camps(tile: Vector2i) -> Array:
+	return _living_land.shared_camps(tile)
 
 func crew_on_land(key: String) -> Dictionary:
 	return _band_overlays.crew_on_land(key)

@@ -181,6 +181,26 @@ const BOARD := [
 	[12, 9, {"wonder": "great_peak", "stone": 2200.0, "crew": 4}],
 ]
 
+## Hexes that bands share, on a map of their own.
+const SHARED := [
+	[15, 3, {"camp": "nomadic", "with": ["nomadic"]}],
+	[17, 3, {"camp": "nomadic", "with": ["nomadic", "nomadic"]}],
+	[19, 3, {"camp": "camp", "rack": true, "with": ["nomadic"]}],
+	[21, 3, {"camp": "village", "rack": true, "with": ["camp", "nomadic", "nomadic"]}],
+	[16, 5, {"camp": "nomadic", "with": ["nomadic"], "herd": "Wild Goats", "herd_rung": "animal:pastoral",
+		"hunters": 2, "sacred": true}],
+	[18, 5, {"camp": "town", "with": ["village"], "granary": true}],
+	[20, 5, {"camp": "nomadic", "with": ["nomadic"], "wood": 600.0, "stone": 900.0, "grow": "berry_scrub",
+		"site": true, "crew": 3}],
+	[22, 5, {"camp": "nomadic", "with": ["nomadic", "camp"], "wonder": "great_peak"}],
+]
+
+## The bands that share a hex with its first one, by their place in `with`: name, and whose they are.
+const OTHERS := [["Tanglebrook", RIVAL], ["Ashby", HudConst.PLAYER_FACTION_ID], ["Thornhollow", HudConst.PLAYER_FACTION_ID]]
+const OTHERS_ENTITY := 1000
+const TWO_BANDS := Vector2i(15, 3)
+const FOUR_BANDS := Vector2i(21, 3)
+
 ## Country that is stone from edge to edge, with one crew at work in the middle of it.
 const ROCKY := Rect2i(1, 10, 12, 7)
 const ROCKY_CREW := Vector2i(6, 13)
@@ -218,6 +238,7 @@ func _board() -> void:
 	await _shoot("living_board_close_top_left")
 	_look_at(Vector2(8.5, 2.0), 150.0)
 	await _shoot("living_board_close_top_right")
+	await _check_shared()
 	_look_at(Vector2(6.0, 4.0), 74.0)
 	_check("no label is drawn with both layers off", _map._living_marks.labels_drawn.is_empty())
 	_check_label_steps()
@@ -264,6 +285,45 @@ func _shoot_rocky() -> void:
 func _toggle(key: String, on: bool) -> void:
 	ClientSettings.map_toggles[key] = on   # never the setter: it writes the player's own file
 	_map.queue_redraw()
+
+## Bands on one hex: a camp and a name each, the selected one in front.
+func _check_shared() -> void:
+	_map.display_snapshot(RUNG_FX.stamp_snapshot(_board_snapshot(SHARED)))
+	_look_at(Vector2(18.5, 4.0), 150.0)
+	for i in COST_FRAMES:
+		await get_tree().process_frame   # the camps come up over a second or so
+	await _shoot("living_shared_close")
+	_look_at(Vector2(18.5, 4.0), 88.0)
+	await _shoot("living_shared")
+	var other := _other_at(TWO_BANDS, 0)
+	_check("both bands have a camp", _map.living_land_shared_camps(TWO_BANDS).size() == 2)
+	_check("and a name", _named(_band_at(TWO_BANDS)) and _named(other))
+	_check("the first is in front until another is selected", _front_at(TWO_BANDS) == _band_at(TWO_BANDS))
+	var last := _other_at(FOUR_BANDS, 2)
+	_check("a fourth band waits its turn", not _map.living_land_draws_camp(FOUR_BANDS, last))
+	_map.selected_unit_id = other
+	_map.queue_redraw()
+	await _shoot("living_shared_selected")
+	_check("the selected band is in front", _front_at(TWO_BANDS) == other)
+	_map.selected_unit_id = last
+	_map.queue_redraw()
+	await _settle()
+	_check("a fourth band selected gets a camp, in front, with its name",
+		_front_at(FOUR_BANDS) == last and _named(last))
+	_map.selected_unit_id = -1
+	_look_at(Vector2(18.5, 4.0), 48.0)
+	await _shoot("living_shared_small")
+	_check("at a common playing zoom both are still named", _named(_band_at(TWO_BANDS)) and _named(other))
+	_map.display_snapshot(RUNG_FX.stamp_snapshot(_board_snapshot()))
+
+func _other_at(tile: Vector2i, place: int) -> int:
+	return OTHERS_ENTITY + tile.x * 10 + place
+
+func _front_at(tile: Vector2i) -> int:
+	return int(_map.living_land_shared_camps(tile)[0]["entity"])
+
+func _named(entity: int) -> bool:
+	return _map._band_markers.shared_camp_names().has(entity)
 
 ## An icon is gone exactly where its subject stands on the land.
 func _check_markers() -> void:
@@ -421,7 +481,7 @@ func _check_icons_return() -> void:
 	await _settle()
 	_check("and the land returns after it", _map.secondary_slot_of(key) < 0)
 
-func _board_snapshot() -> Dictionary:
+func _board_snapshot(board: Array = BOARD) -> Dictionary:
 	var terrain := PackedInt32Array()
 	for row in ROWS:
 		for col in COLS:
@@ -433,6 +493,7 @@ func _board_snapshot() -> Dictionary:
 	var herds := []
 	var sites := []
 	var bands := []
+	var others := []
 	var work := []
 	var sacred := []
 	var improvements := []
@@ -441,7 +502,7 @@ func _board_snapshot() -> Dictionary:
 		for col in range(ROCKY.position.x, ROCKY.end.x):
 			deposits.append({"tile_x": col, "tile_y": row, "material": "stone", "capacity": 2200.0, "stock": 2200.0,
 				"rung": "extraction:gathering"})
-	for entry in BOARD:
+	for entry in board:
 		var at := {"x": entry[0], "y": entry[1]}
 		var here: Dictionary = entry[2]
 		var crew := int(here.get("crew", 0))
@@ -506,7 +567,12 @@ func _board_snapshot() -> Dictionary:
 				"band_improvements": [{"branch": "camp_stores",
 					"current_rung": "camp_stores:drying_rack" if here.has("rack") else ""}],
 				"turns_of_food": 12.0, "labor_assignments": []})
+			for place in Array(here.get("with", [])).size():
+				others.append((bands[-1] as Dictionary).merged({"entity": _other_at(tile, place),
+					"name": OTHERS[place][0], "faction": OTHERS[place][1], "band_improvements": [],
+					"settlement_stage_id": here["with"][place]}, true))
 	bands[2]["labor_assignments"] = work
+	bands.append_array(others)
 	for i in sacred.size():
 		bands[i].merge({"has_belief_anchor": true, "belief_anchor_x": sacred[i]["x"], "belief_anchor_y": sacred[i]["y"]})
 	return {"grid": {"width": COLS, "height": ROWS, "wrap_horizontal": false},

@@ -23,6 +23,7 @@ const NO_ANCHOR := Vector2(INF, INF)
 const EVERYWHERE := 1.0e6
 const UNIT_SQUARE := 1.0
 const NO_FACTION := -1
+const NO_BAND := -1
 const FOREIGN_STRIDE := 3
 const KIND_PLANTS := "plants"
 const KIND_HERD := "herd"
@@ -46,7 +47,8 @@ var _shown_at: Array = []
 var _covers_ground := false
 var _marks: Array = []
 var _anchors: Dictionary = {}      # secondary marker key -> Vector2 from the hex centre, in hex radii
-var _camps: Dictionary = {}        # tile -> entity of the band whose camp is drawn there
+var _camps: Dictionary = {}        # tile -> entities of the bands whose camps are drawn there, the front one first
+var _front_band := NO_BAND         # the selection `_camps` was worked out for
 var _foreign: PackedInt32Array = PackedInt32Array()
 
 func setup(view: MapView) -> void:
@@ -133,7 +135,16 @@ func anchor_of(key: String) -> Vector2:
 ## ground and the token is still how you find it.
 func draws_camp(tile: Vector2i, entity: int) -> bool:
 	return visible and _view.last_hex_radius >= MapView.BAND_NAME_PILL_MIN_RADIUS \
-		and int(_camps.get(tile, -1)) == entity
+		and (_camps.get(tile, []) as Array).has(entity)
+
+## `{entity, at}` for each camp drawn on a hex that bands share, the one in front first: `at` is its fire,
+## from the hex centre in hex radii. Empty for a camp that has its hex to itself, or while tokens stand in.
+func shared_camps(tile: Vector2i) -> Array:
+	var here: Array = _camps.get(tile, [])
+	if here.size() < 2 or not draws_camp(tile, int(here[0])):
+		return []
+	var places := _engine.camp_places(here.size())
+	return range(here.size()).map(func(i: int) -> Dictionary: return {"entity": here[i], "at": places[i]})
 
 ## `{kind, tile, key, at, minor, seen, herd | species | site_id}` for everything drawn that has a name.
 func marks() -> Array:
@@ -158,7 +169,7 @@ func sync(radius: float, origin: Vector2, viewport_size: Vector2, art_showing: b
 	visible = art_showing and ClientSettings.is_map_toggle_on(MapToggles.LIVING_LAND)
 	if not visible:
 		return
-	if _stale:
+	if _stale or _front_changed():
 		_rebuild()
 	if _shown_at != [radius, origin, viewport_size, _moves_off()]:
 		_delta = 0.0
@@ -217,7 +228,6 @@ func _rebuild() -> void:
 	_engine.set_sacred(sacred)
 	_engine.set_wonders(_view.discovered_sites)
 	_engine.set_herds(_herd_rows())
-	_camps = _camps_alone()
 	_engine.set_people(_camp_rows(), _work_rows())
 	_engine.rebuild(_clock)
 	_marks = _engine.marks()
@@ -238,9 +248,9 @@ func _herd_rows() -> Array:
 			"pen_radius": int(herd.get("pen_radius", 0))})
 	return rows
 
-## A camp is drawn as a place when its band has the hex to itself; bands that share a hex keep their
-## tokens, because a token is how one of them is picked out.
-func _camps_alone() -> Dictionary:
+## Every band in sight with a camp, by the hex it stands on, the one in front first: the selected band,
+## else snapshot order.
+func _bands_by_tile() -> Dictionary:
 	var by_tile := {}
 	for unit in _view.units:
 		if bool(unit.get("is_expedition", false)) or _view._unit_hidden_by_fog(unit):
@@ -253,25 +263,38 @@ func _camps_alone() -> Dictionary:
 			continue
 		if not by_tile.has(tile):
 			by_tile[tile] = []
-		(by_tile[tile] as Array).append(unit)
-	var alone := {}
-	for tile in by_tile:
-		if (by_tile[tile] as Array).size() == 1:
-			alone[tile] = int((by_tile[tile][0] as Dictionary).get("entity", -1))
-	return alone
+		if int(unit.get("entity", -1)) == _view.selected_unit_id:
+			(by_tile[tile] as Array).push_front(unit)
+		else:
+			(by_tile[tile] as Array).append(unit)
+	return by_tile
 
+## The camps the land draws, which also fills `_camps`.
 func _camp_rows() -> Array:
 	var rows := []
-	for unit in _view.units:
-		var pos := Array(unit.get("pos", []))
-		if pos.size() != 2:
-			continue
-		var tile := Vector2i(int(pos[0]), int(pos[1]))
-		if int(_camps.get(tile, -1)) == int(unit.get("entity", -1)):
+	_camps.clear()
+	_front_band = _view.selected_unit_id
+	var by_tile := _bands_by_tile()
+	for tile in by_tile:
+		var drawn: Array = (by_tile[tile] as Array).slice(0, LivingLandEngine.MOST_CAMPS)
+		_camps[tile] = drawn.map(func(unit: Dictionary) -> int: return int(unit.get("entity", -1)))
+		for unit in drawn:
 			rows.append({"x": tile.x, "y": tile.y,
 				"stage": String(HudFormat.settlement_stage_view(unit)["id"]),
 				"improvements": Array(unit.get(HudStorageVocab.BAND_IMPROVEMENTS_KEY, []))})
 	return rows
+
+## Has the selection moved to or from a hex that bands share? The selected one's camp stands in front.
+func _front_changed() -> bool:
+	if _front_band == _view.selected_unit_id:
+		return false
+	for tile in _camps:
+		var here: Array = _camps[tile]
+		if here.size() > 1 and (here.has(_front_band) or here.has(_view.selected_unit_id) \
+				or here.size() == LivingLandEngine.MOST_CAMPS):
+			return true
+	_front_band = _view.selected_unit_id
+	return false
 
 func _work_rows() -> Array:
 	var rows := []

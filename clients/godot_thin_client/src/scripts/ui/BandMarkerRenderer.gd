@@ -20,6 +20,7 @@ var _band_banner_box: StyleBoxFlat = null
 # nothing to collide with.
 var _label_rects: Array[Rect2] = []
 var _label_grants: Dictionary = {}   # Vector2i -> Rect2
+var _shared_grants: Dictionary = {}    # band entity -> its name pill's anchor rect, on a hex bands share
 var _ghost_label_rects: Dictionary = {}   # subject band id -> Rect2, the ghosts' pills (see draw_remembered_bands)
 var _station_badge_geometry: Dictionary = {}   # Vector2i -> {center, radius, token_center}, the badge drawn this frame
 var _station_badge_tiles: Dictionary = {}   # Vector2i -> true, tiles whose host token wore the anchor badge this frame
@@ -180,7 +181,7 @@ func draw_remembered_bands(radius: float, origin: Vector2) -> void:
 			_draw_band_banner(center, token_radius, faction_color, alpha)
 			continue
 		var band_name := ConnectionsRoster.subject_label(tie, _view._label_roster)
-		var footprint: Rect2 = _name_pill_rects(center, token_radius, band_name, 1)[NAME_PILL_FOOTPRINT]
+		var footprint: Rect2 = _name_pill_rects(center, token_radius, band_name)[NAME_PILL_FOOTPRINT]
 		if footprint.size == Vector2.ZERO or _hits_placed_pill(footprint):
 			continue
 		_ghost_label_rects[int(tie.get("subject_band_id", HudConst.NO_BAND_ID))] = footprint
@@ -269,6 +270,7 @@ func name_pill_offset(tile: Vector2i) -> Rect2:
 func _reserve_name_pills(by_tile: Dictionary, order: Array, radius: float, origin: Vector2) -> void:
 	_label_rects.clear()
 	_label_grants.clear()
+	_shared_grants.clear()
 	_label_offsets.clear()
 	if radius < _view.BAND_NAME_PILL_MIN_RADIUS:
 		return
@@ -276,22 +278,20 @@ func _reserve_name_pills(by_tile: Dictionary, order: Array, radius: float, origi
 	for tile in _label_priority_order(by_tile, order):
 		var group: Array = by_tile[tile]
 		var active: Dictionary = group[_active_index(group)]
+		var shared := _shared_camps(group, tile)
+		if not shared.is_empty():
+			_reserve_shared_pills(shared, _more_camps_text(group, shared), tile, radius, origin)
+			continue
 		# Expeditions carry their faction on the flag-disc ring and have never worn a nameplate;
 		# the pill inherits that exactly.
 		if bool(active.get("is_expedition", false)):
 			continue
 		var center: Vector2 = _view._hex_center_wrapped(tile.x, tile.y, radius, origin)
 		var drop: float = _view.deck_drop(tile, radius, token_radius)
-		var rects := _name_pill_rects(center + Vector2(0.0, drop), token_radius, String(active.get("id", "")), group.size())
+		var rects := _name_pill_rects(center + Vector2(0.0, drop), token_radius, String(active.get("id", "")),
+			_count_pill_text(group.size()))
 		var footprint: Rect2 = rects[NAME_PILL_FOOTPRINT]
-		if footprint.size == Vector2.ZERO:
-			continue
-		var blocked := false
-		for placed in _label_rects:
-			if placed.intersects(footprint):
-				blocked = true
-				break
-		if blocked:
+		if not _has_room(footprint):
 			continue
 		# The cull reasons about the FOOTPRINT; the draw pass is handed the ANCHOR, which is the same
 		# plate ending where the `×N` chip has to be centred. See `_name_pill_rects`.
@@ -299,6 +299,92 @@ func _reserve_name_pills(by_tile: Dictionary, order: Array, radius: float, origi
 		_label_grants[tile] = rects[NAME_PILL_ANCHOR]
 		# The same footprint, minus the centre it was measured from — see `name_pill_offset`.
 		_label_offsets[tile] = Rect2(footprint.position - center, footprint.size)
+
+## Whether a nameplate has ink and hits none already placed.
+func _has_room(footprint: Rect2) -> bool:
+	if footprint.size == Vector2.ZERO:
+		return false
+	for placed in _label_rects:
+		if placed.intersects(footprint):
+			return false
+	return true
+
+# ---- bands that share a hex, each with its own camp on the land -----------------------------------
+
+## `{unit, at}` for each camp the land draws on a hex that several bands share, the one in front first
+## (`LivingLandLayer.shared_camps`). Empty where one token or one camp stands for the hex, and in a deck,
+## whose cards already say who is there.
+func _shared_camps(group: Array, tile: Vector2i) -> Array:
+	if group.size() < 2 or _view.tile_has_deck(tile):
+		return []
+	var shared := []
+	for spot in _view.living_land_shared_camps(tile):
+		for unit in group:
+			if int((unit as Dictionary).get("entity", -1)) == int(spot["entity"]):
+				shared.append({"unit": unit, "at": spot["at"]})
+	return shared
+
+## The bands here with no camp of their own drawn, as `+N` on the front camp's name; "" when all are.
+func _more_camps_text(group: Array, shared: Array) -> String:
+	var bands := group.filter(func(unit: Dictionary) -> bool: return not bool(unit.get("is_expedition", false)))
+	return "+%d" % (bands.size() - shared.size()) if bands.size() > shared.size() else ""
+
+## A name for each camp, the front one's first so it is never the one dropped.
+func _reserve_shared_pills(shared: Array, more: String, tile: Vector2i, radius: float, origin: Vector2) -> void:
+	var center: Vector2 = _view._hex_center_wrapped(tile.x, tile.y, radius, origin)
+	for i in shared.size():
+		var unit: Dictionary = shared[i]["unit"]
+		var band_name := String(unit.get("id", ""))
+		var fire: Vector2 = center + (shared[i]["at"] as Vector2) * radius
+		var foot: float = radius * _view.BAND_SHARED_CAMP_FOOT
+		if i > 0:
+			var height := _name_plate_half(_name_text_size(band_name)).y * 2.0
+			foot = -(radius * _view.BAND_SHARED_CAMP_ROOF + height + _view.BAND_NAME_PILL_GAP)
+		var rects := _name_pill_rects(fire, foot, band_name, more if i == 0 else "")
+		var footprint: Rect2 = rects[NAME_PILL_FOOTPRINT]
+		if not _has_room(footprint):
+			continue
+		_label_rects.append(footprint)
+		_shared_grants[int(unit.get("entity", -1))] = rects[NAME_PILL_ANCHOR]
+		if i == 0:
+			_label_grants[tile] = rects[NAME_PILL_ANCHOR]
+			_label_offsets[tile] = Rect2(footprint.position - center, footprint.size)
+
+## The middle of a shared hex's camp on screen, which its marks are placed round.
+func _shared_camp_center(center: Vector2, at: Vector2, radius: float) -> Vector2:
+	return center + (at - Vector2(0.0, _view.BAND_SHARED_CAMP_LIFT)) * radius
+
+## A shared hex's marks: each camp's own, the front camp's last. A party here that has no camp keeps its token.
+func _draw_shared_camps(group: Array, shared: Array, center: Vector2, radius: float, origin: Vector2) -> void:
+	var token_radius: float = radius * _view.BAND_TOKEN_RADIUS_FACTOR
+	var active: Dictionary = group[_active_index(group)]
+	for unit in group:
+		if bool((unit as Dictionary).get("is_expedition", false)):
+			_draw_band_token(unit, center, token_radius * _view.BAND_STACK_BEHIND_SCALE, unit != active)
+			if unit == active:
+				_draw_band_task_arrow(unit, center, radius, origin)
+	for i in range(shared.size() - 1, -1, -1):
+		_draw_band_decorations(shared[i]["unit"], _shared_camp_center(center, shared[i]["at"], radius),
+			token_radius * _view.BAND_SHARED_CAMP_SCALE, radius, origin)
+
+func _draw_shared_captions(group: Array, shared: Array, center: Vector2, radius: float, tile: Vector2i) -> void:
+	var front: Dictionary = shared[0]["unit"]
+	if HudConst.is_player_unit(front):
+		_draw_home_guard_badge(front, _shared_camp_center(center, shared[0]["at"], radius),
+			radius * _view.BAND_TOKEN_RADIUS_FACTOR * _view.BAND_SHARED_CAMP_SCALE, radius, tile)
+	for i in range(shared.size() - 1, -1, -1):
+		var unit: Dictionary = shared[i]["unit"]
+		var granted: Variant = _shared_grants.get(int(unit.get("entity", -1)), null)
+		if granted == null:
+			continue
+		var rect := _draw_band_name_pill(granted, String(unit.get("id", "")), _band_faction_color(unit))
+		var more := _more_camps_text(group, shared)
+		if i == 0 and more != "":
+			_view._draw_count_pill(Vector2(rect.end.x, rect.get_center().y), more)
+
+## The bands named on a shared hex in the last pass, by entity.
+func shared_camp_names() -> Array:
+	return _shared_grants.keys()
 
 ## The screen rects of the nameplates this pass has placed, for a later label to keep clear of.
 func placed_labels() -> Array[Rect2]:
@@ -346,6 +432,13 @@ func _draw_band_stack(group: Array, radius: float, origin: Vector2, phase: int =
 	var active_idx := _active_index(group)
 	var token_radius := radius * _view.BAND_TOKEN_RADIUS_FACTOR
 	var active: Dictionary = group[active_idx]
+	var shared := _shared_camps(group, group_tile)
+	if not shared.is_empty():
+		if phase == StackPhase.CAPTIONS:
+			_draw_shared_captions(group, shared, center, radius, group_tile)
+		else:
+			_draw_shared_camps(group, shared, center, radius, origin)
+		return
 	if phase == StackPhase.CAPTIONS:
 		var in_deck: bool = _view.tile_has_deck(group_tile)
 		if in_deck:
@@ -428,11 +521,12 @@ func _draw_band_captions(active: Dictionary, center: Vector2, token_radius: floa
 	# the right end of the banner (nameplate-with-count look); falls back to the old bottom-right
 	# offset only if the banner is LOD-suppressed (which shares the same zoom gate, so in practice
 	# it always caps the banner).
-	if count > _view.BAND_STACK_MAX_CARDS and radius >= _view.ICON_MIN_DETAIL_RADIUS:
+	var chip := _count_pill_text(count)
+	if chip != "" and radius >= _view.ICON_MIN_DETAIL_RADIUS:
 		var pill_center := center + _view.BAND_COUNT_BADGE_OFFSET * radius
 		if has_nameplate:
 			pill_center = Vector2(banner_rect.position.x + banner_rect.size.x, banner_rect.position.y + banner_rect.size.y * 0.5)
-		_view._draw_count_pill(pill_center, _count_pill_text(count))
+		_view._draw_count_pill(pill_center, chip)
 
 func _draw_band_token(unit: Dictionary, center: Vector2, token_radius: float, dim: bool) -> void:
 	if bool(unit.get("is_expedition", false)):
@@ -510,7 +604,7 @@ func _band_faction_color(unit: Dictionary) -> Color:
 ## this renderer never invents one.
 const NAME_PILL_FOOTPRINT := 0
 const NAME_PILL_ANCHOR := 1
-func _name_pill_rects(center: Vector2, token_radius: float, band_name: String, count: int) -> Array[Rect2]:
+func _name_pill_rects(center: Vector2, token_radius: float, band_name: String, chip: String = "") -> Array[Rect2]:
 	var text_size := _name_text_size(band_name)
 	if text_size == Vector2.ZERO:
 		return [Rect2(), Rect2()] as Array[Rect2]
@@ -521,8 +615,8 @@ func _name_pill_rects(center: Vector2, token_radius: float, band_name: String, c
 	var inked_right: float = center.x + half.x
 	var anchor_right: float = inked_right
 	var footprint_right: float = inked_right
-	if count > _view.BAND_STACK_MAX_CARDS:
-		var chip_reach: float = _view.count_pill_reach(_count_pill_text(count))
+	if chip != "":
+		var chip_reach: float = _view.count_pill_reach(chip)
 		anchor_right = center.x + _name_plate_body_half_w(text_size) + chip_reach
 		# The chip is centred on `anchor_right` and reaches `chip_reach` further right again. `maxf`
 		# because a short name under a big count could still be the narrower of the two.
@@ -554,10 +648,10 @@ func _name_plate_half(text_size: Vector2) -> Vector2:
 func _name_plate_body_half_w(text_size: Vector2) -> float:
 	return text_size.x * 0.5 + _view.BAND_NAME_PILL_PAD_X + _view.BAND_NAME_PILL_BORDER_WIDTH
 
-## The over-cap count chip's text, written once so the string the caller DRAWS and the string the
+## The over-cap count chip's text, "" for a stack the cap shows whole, written once so the string the caller DRAWS and the string the
 ## pill MEASURES its reservation against can never drift apart.
 func _count_pill_text(count: int) -> String:
-	return "×%d" % count
+	return "×%d" % count if count > _view.BAND_STACK_MAX_CARDS else ""
 
 ## Draw the band's name into the ANCHOR rect `_name_pill_rects` measured and the cull cleared.
 ## The plate is the shared `_draw_pill_plate` — the same family as the `×N`/`+N` badges — with the
@@ -801,15 +895,23 @@ func home_guard_badges() -> Dictionary:
 func _draw_station_badge_on_active(group: Array, tile: Vector2i, radius: float, origin: Vector2,
 		sources: Dictionary) -> void:
 	var party_entity := -1
+	var host := -1
 	for unit in group:
 		if bool((unit as Dictionary).get("is_expedition", false)):
 			continue
 		party_entity = _badged_party_for(sources, tile, int((unit as Dictionary).get("band_id", HudConst.NO_BAND_ID)))
 		if party_entity >= 0:
+			host = int((unit as Dictionary).get("entity", -1))
 			break
 	if party_entity < 0:
 		return
 	var center: Vector2 = _view._hex_center_wrapped(tile.x, tile.y, radius, origin)
+	for camp in _shared_camps(group, tile):
+		if int((camp["unit"] as Dictionary).get("entity", -1)) == host:
+			_draw_station_badge(_shared_camp_center(center, camp["at"], radius),
+				radius * _view.BAND_TOKEN_RADIUS_FACTOR * _view.BAND_SHARED_CAMP_SCALE, radius, tile,
+				_station_badge_color(party_entity))
+			return
 	var deck: Dictionary = _view.unit_deck_info(tile)
 	# On a deck the anchor badge rides the top card's top-left corner.
 	var badge_at := ((deck["card_rects"] as Array)[0] as Rect2).position if not deck.is_empty() else NO_OVERRIDE

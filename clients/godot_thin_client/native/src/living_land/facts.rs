@@ -9,8 +9,8 @@
 use std::collections::{HashMap, HashSet};
 
 use super::compose::{
-    fence_sides, is_tree, CampSize, Deposit, HerdInput, HexInput, Keep, PenTile, PlantRung, Plants,
-    Sacred, StoneRung, Wonder, WoodRung,
+    fence_sides, is_tree, CampInput, CampSize, Deposit, HerdInput, HexInput, Keep, PenTile,
+    PlantRung, Plants, Sacred, StoneRung, Wonder, WoodRung, MOST_CAMPS,
 };
 use super::traffic::Hex;
 use super::world::Supply;
@@ -287,8 +287,14 @@ impl Facts {
         for c in &self.camps {
             if self.sight_at(c.at) == Sight::Seen {
                 let hex = board.at(c.at);
-                hex.camp = Some(c.size);
-                hex.rack = c.rack;
+                if hex.camp.is_none() {
+                    (hex.camp, hex.rack) = (Some(c.size), c.rack);
+                } else if hex.beside.len() + 1 < MOST_CAMPS {
+                    hex.beside.push(CampInput {
+                        size: c.size,
+                        rack: c.rack,
+                    });
+                }
             }
         }
 
@@ -552,6 +558,28 @@ mod tests {
         assert_eq!(stores(&f), [(1, false, true)]);
         f.sight.fill(Sight::Unknown);
         assert!(f.picture().hexes.is_empty());
+    }
+
+    #[test]
+    fn bands_on_one_hex_keep_the_order_they_are_given_in() {
+        let mut f = facts(Sight::Seen);
+        let sizes = [
+            CampSize::Village,
+            CampSize::Nomadic,
+            CampSize::Camp,
+            CampSize::Town,
+        ];
+        f.camps = sizes
+            .map(|size| CampFact {
+                at: (1, 0),
+                size,
+                rack: size == CampSize::Nomadic,
+            })
+            .to_vec();
+        let hex = &f.picture().hexes[0];
+        assert_eq!((hex.camp, hex.rack), (Some(CampSize::Village), false));
+        let beside: Vec<_> = hex.beside.iter().map(|c| (c.size, c.rack)).collect();
+        assert_eq!(beside, [(CampSize::Nomadic, true), (CampSize::Camp, false)]);
     }
 
     #[test]

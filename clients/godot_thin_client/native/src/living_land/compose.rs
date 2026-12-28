@@ -69,6 +69,13 @@ pub enum CampSize {
     City,
 }
 
+/// A band camped on a hex beside another.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CampInput {
+    pub size: CampSize,
+    pub rack: bool,
+}
+
 /// What a people has left at the place it holds sacred.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sacred {
@@ -170,6 +177,8 @@ pub struct HexInput {
     pub camp: Option<CampSize>,
     /// The band camped here holds a drying rack.
     pub rack: bool,
+    /// The other bands camped here, behind that one: at most [`MOST_CAMPS`] in all are drawn.
+    pub beside: Vec<CampInput>,
     /// A granary is built here. It stays when the camp moves on.
     pub granary: bool,
     pub sacred: Option<Sacred>,
@@ -607,6 +616,35 @@ const CITY_MORE: &[Placed] = &[
 const TOWN_SMOKE: [(f32, f32, f32); 3] =
     [(0.1, -0.84, 0.35), (-0.38, -0.68, 0.3), (-0.42, -0.3, 0.35)];
 
+/// Camps drawn on one hex. Each is a few of its houses round a fire, because the hex has room for one
+/// whole camp only.
+pub const MOST_CAMPS: usize = 3;
+/// Where each camp's fire is when bands share a hex, the one in front first. They step back across the
+/// hex, so the front one has its name at its foot and the others over their roofs, clear of each other.
+const TWO_CAMPS: [(f32, f32); 2] = [(0.3, 0.44), (-0.32, -0.04)];
+const THREE_CAMPS: [(f32, f32); MOST_CAMPS] = [(0.08, 0.52), (-0.46, 0.14), (0.42, -0.16)];
+/// Where people work the plants on a hex that bands share.
+const BESIDE_THE_FRONT_CAMP: [(f32, f32); 2] = [(-0.46, 0.58), (-0.24, 0.76)];
+/// A camp among others, measured from its fire.
+const FEW_TENTS: &[Placed] = &[("tent", -0.2, -0.05, 0.44), ("tent", 0.21, -0.08, 0.4)];
+const FEW_HUTS: &[Placed] = &[("hut", -0.18, -0.07, 0.48), ("tent", 0.22, -0.05, 0.38)];
+const FEW_LONGHOUSES: &[Placed] = &[("longhouse", 0.05, -0.12, 0.6), ("hut", -0.26, -0.02, 0.4)];
+const FEW_HOUSES: &[Placed] = &[
+    ("townhouse", 0.02, -0.14, 0.48),
+    ("house", -0.27, -0.03, 0.4),
+    ("house", 0.29, -0.04, 0.4),
+];
+const RACK_AMONG_FEW: (f32, f32, f32) = (0.02, -0.17, 0.3);
+
+/// Where the camps on a hex stand, the one in front first. A camp alone is in the middle.
+pub fn camp_places(camps: usize) -> &'static [(f32, f32)] {
+    match camps {
+        0 | 1 => &[(0.0, 0.0)],
+        2 => &TWO_CAMPS,
+        _ => &THREE_CAMPS,
+    }
+}
+
 /// Where a band's rack and a granary stand, and how big they are, by who lives there. They are drawn
 /// only once built, so every spot is clear of the [`YARD`]: a store never makes way for animals.
 const RACK_AMONG_TENTS: (f32, f32, f32) = (0.02, -0.3, 0.38);
@@ -615,10 +653,12 @@ const GRANARY_BEHIND_TENTS: (f32, f32, f32) = (0.16, -0.46, 0.42);
 const GRANARY_IN_VILLAGE: (f32, f32, f32) = (-0.12, -0.4, 0.44);
 const GRANARY_IN_TOWN: (f32, f32, f32) = (0.24, 0.58, 0.36);
 const GRANARY_ALONE: (f32, f32, f32) = (-0.12, -0.4, 0.5);
+const GRANARY_AMONG_CAMPS: (f32, f32, f32) = (0.02, -0.34, 0.36);
 
 /// Where the sacred place stands and how big it is: in the middle of a camp (its name covers the front),
 /// out in front on worked land, and in the middle of a hex it has to itself.
 const SACRED_IN_CAMP: (f32, f32, f32) = (0.18, 0.2, 0.34);
+const SACRED_AMONG_CAMPS: (f32, f32, f32) = (0.6, 0.06, 0.3);
 const SACRED_FRONT: (f32, f32, f32) = (0.44, 0.5, 0.4);
 const SACRED_ALONE: (f32, f32, f32) = (0.0, 0.3, 0.56);
 /// The standing stone is tall and thin, so it is drawn this much bigger than the cairn.
@@ -810,6 +850,8 @@ fn covers((middle, foot, half): (f32, f32, f32), x: f32, y: f32) -> bool {
 /// What shares the hex, which decides whether each thing gets the hex or a quarter of it.
 struct Company {
     camp: bool,
+    /// Several bands are camped here.
+    camps: bool,
     pen: bool,
     herds: usize,
     tilled: bool,
@@ -825,6 +867,7 @@ impl Company {
         let rung = h.plants.as_ref().map(|p| p.rung);
         Self {
             camp: h.camp.is_some(),
+            camps: h.camp.is_some() && !h.beside.is_empty(),
             pen: h.pen.is_some(),
             herds: h.herds.len(),
             tilled: rung.is_some_and(|r| r != PlantRung::Wild),
@@ -869,7 +912,11 @@ pub fn compose(h: &HexInput, atlas: &Atlas) -> Scene {
     }
     if let Some(size) = h.camp {
         b.section("camp");
-        camp(&mut b, size, animals_here(h));
+        if with.camps {
+            shared_camps(&mut b, size, h);
+        } else {
+            camp(&mut b, size, animals_here(h));
+        }
         kept_clear.push((0.0, 0.0, 0.72));
     }
     stores(&mut b, h, &mut kept_clear);
@@ -1009,6 +1056,8 @@ fn ground_of(b: &mut Builder, p: &Plants, with: &Company, spin: f32) {
 /// Where a camp keeps its animals: the front of its yard on either side, then behind the houses. A
 /// house that stands on a taken side makes way, because anything behind a village is hidden by it.
 const YARD: [(f32, f32); MOST_HERDS] = [(0.46, 0.24), (-0.46, 0.24), (0.0, -0.62)];
+/// The same where bands share the hex: the ground their camps leave free.
+const YARD_AMONG_CAMPS: [(f32, f32); MOST_HERDS] = [(-0.5, 0.48), (0.58, -0.02), (-0.1, -0.62)];
 /// Kept animals are drawn a little smaller than wild ones, and smaller again among houses.
 const KEPT: f32 = 0.88;
 const IN_CAMP: f32 = 0.8;
@@ -1060,8 +1109,43 @@ fn camp(b: &mut Builder, size: CampSize, animals: usize) {
     }
 }
 
+/// Bands that share a hex: a small camp each. None of them makes way for anything, because a camp that is
+/// not drawn is a band nobody can find.
+fn shared_camps(b: &mut Builder, front: CampSize, h: &HexInput) {
+    b.decal("yard", 0.0, 0.02, 1.08, 1.0);
+    let first = CampInput {
+        size: front,
+        rack: h.rack,
+    };
+    let camps = std::iter::once(first).chain(h.beside.iter().copied());
+    let places = camp_places(1 + h.beside.len());
+    for (camp, (cx, cy)) in camps.zip(places) {
+        let houses = match camp.size {
+            CampSize::Nomadic => FEW_TENTS,
+            CampSize::Camp => FEW_HUTS,
+            CampSize::Village => FEW_LONGHOUSES,
+            CampSize::Town | CampSize::City => FEW_HOUSES,
+        };
+        for (i, (name, x, y, z)) in houses.iter().enumerate() {
+            let y = b.before_the_wonder(cx + x, cy + y);
+            let p = b.built(name, cx + x, y, *z);
+            p.flip = *name == "tent" && *x < 0.0;
+            if i == 0 {
+                p.rank = Rank::Hero;
+            }
+        }
+        if camp.rack {
+            let (x, y, z) = RACK_AMONG_FEW;
+            let y = b.before_the_wonder(cx + x, cy + y);
+            b.built("rack", cx + x, y, z);
+        }
+        b.act(Act::Fire, *cx, *cy, false);
+    }
+}
+
 fn stores(b: &mut Builder, h: &HexInput, clear: &mut Vec<(f32, f32, f32)>) {
-    if let (true, Some(size)) = (h.rack, h.camp) {
+    let shared = !h.beside.is_empty();
+    if let (true, Some(size), false) = (h.rack, h.camp, shared) {
         b.section("rack");
         let (x, y, z) = match size {
             CampSize::Nomadic | CampSize::Camp => RACK_AMONG_TENTS,
@@ -1073,6 +1157,7 @@ fn stores(b: &mut Builder, h: &HexInput, clear: &mut Vec<(f32, f32, f32)>) {
         b.section("granary");
         let (x, y, z) = match h.camp {
             None => GRANARY_ALONE,
+            Some(_) if shared => GRANARY_AMONG_CAMPS,
             Some(CampSize::Nomadic | CampSize::Camp) => GRANARY_BEHIND_TENTS,
             Some(CampSize::Village) => GRANARY_IN_VILLAGE,
             Some(CampSize::Town | CampSize::City) => GRANARY_IN_TOWN,
@@ -1088,7 +1173,9 @@ fn stores(b: &mut Builder, h: &HexInput, clear: &mut Vec<(f32, f32, f32)>) {
 }
 
 fn sacred(b: &mut Builder, kind: Sacred, with: &Company, clear: &mut Vec<(f32, f32, f32)>) {
-    let (x, y, size) = if with.camp {
+    let (x, y, size) = if with.camps {
+        SACRED_AMONG_CAMPS
+    } else if with.camp {
         SACRED_IN_CAMP
     } else if with.herds > 0 || with.grows || with.pen {
         SACRED_FRONT
@@ -1468,9 +1555,10 @@ fn herds(b: &mut Builder, h: &HexInput, with: &Company, clear: &mut Vec<(f32, f3
     let several = known.len() > 1;
     let kept = known.iter().any(|k| k.1.keep != Keep::Wild);
     let crowded = with.camp || with.built_wood || with.built_stone || with.tilled;
+    let yards = if with.camps { YARD_AMONG_CAMPS } else { YARD };
     for (place, (index, herd, beast)) in known.iter().enumerate() {
         let coin = if b.rng.coin() { 1.0 } else { -1.0 };
-        let yard = YARD[place];
+        let yard = yards[place];
         let side = if with.camp {
             -yard.0.signum()
         } else if with.grows {
@@ -1570,7 +1658,7 @@ fn herds(b: &mut Builder, h: &HexInput, with: &Company, clear: &mut Vec<(f32, f3
     if let Some((species, head)) = h.pen.as_ref().and_then(|p| p.grazing.as_ref()) {
         if let (false, Some(beast)) = (kept, beast_for(species)) {
             let (x, y, area) = if with.camp {
-                let (x, y) = YARD[known.len().min(MOST_HERDS - 1)];
+                let (x, y) = yards[known.len().min(MOST_HERDS - 1)];
                 (x, y, YARD_AREA)
             } else {
                 (0.0, 0.08, [0.42, -0.26, 0.26])
@@ -1778,12 +1866,13 @@ fn tended(
             b.tree(kind, *x, *y, size).sways = !ROOTED.contains(&kind);
         }
     }
-    let hands = crew(p.workers);
-    if hands > 0 {
-        b.work("hoe", -0.26, 0.64, false);
-    }
-    if hands > 1 {
-        b.work("gather", 0.5, 0.62, true);
+    let spots = if with.camps {
+        BESIDE_THE_FRONT_CAMP
+    } else {
+        [(-0.26, 0.64), (0.5, 0.62)]
+    };
+    for (i, (x, y)) in spots.into_iter().take(crew(p.workers)).enumerate() {
+        b.work(if i == 0 { "hoe" } else { "gather" }, x, y, x > 0.0);
     }
     b.mark(
         MarkKind::Plants,
@@ -1837,7 +1926,9 @@ fn gathering_ground(
             q.rank = Rank::Hero;
         }
     }
-    let spots = if with.herds > 0 || with.camp {
+    let spots = if with.camps {
+        BESIDE_THE_FRONT_CAMP
+    } else if with.herds > 0 || with.camp {
         [(0.5, 0.56), (0.3, 0.72)]
     } else {
         [(0.42, 0.5), (-0.7, 0.34)]
@@ -2059,6 +2150,47 @@ mod tests {
                     let named = |m: &&Mark| matches!(m.kind, MarkKind::Sacred(_));
                     let marks = s.marks.iter().filter(named).count();
                     assert_eq!(marks, usize::from(sacred.is_some()));
+                }
+            }
+        }
+    }
+
+    /// Whatever else is there, no camp is dropped, and each stands where its name is hung.
+    #[test]
+    fn bands_that_share_a_hex_have_a_camp_each() {
+        let atlas = Atlas::bundled();
+        let sizes = [
+            CampSize::Nomadic,
+            CampSize::Camp,
+            CampSize::Village,
+            CampSize::Town,
+            CampSize::City,
+        ];
+        let wonders = [None, Some(Wonder::GreatPeak), Some(Wonder::VerdantBasin)];
+        for (size, wonder) in sizes.into_iter().flat_map(|s| wonders.map(|w| (s, w))) {
+            for others in 1..MOST_CAMPS {
+                for kept in 0..=MOST_HERDS {
+                    let h = HexInput {
+                        camp: Some(size),
+                        beside: vec![CampInput { size, rack: true }; others],
+                        wonder,
+                        granary: true,
+                        sacred: Some(Sacred::Offerings),
+                        herds: (0..kept)
+                            .map(|i| herd(&format!("h{i}"), "goat", Keep::Tamed))
+                            .collect(),
+                        ..hex()
+                    };
+                    let s = compose(&h, &atlas);
+                    let fires = s.actors.iter().filter(|a| matches!(a.act, Act::Fire));
+                    let at: Vec<_> = fires.map(|a| (a.x, a.y)).collect();
+                    assert_eq!(at, camp_places(1 + others));
+                    let rack = atlas.still("rack");
+                    assert_eq!(s.props.iter().filter(|p| p.still == rack).count(), others);
+                    for (x, y) in at {
+                        let near = |p: &&Prop| p.fixed && (p.x - x).hypot(p.y - y) < 0.35;
+                        assert!(s.props.iter().filter(near).count() >= 2, "{size:?}");
+                    }
                 }
             }
         }

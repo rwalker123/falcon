@@ -47,6 +47,8 @@ are grouped near the top of `MapView.gd`, after the FoW/height consts.)
   Beyond 3, a `×N` count pill folded onto the **right end of whichever nameplate is drawn**
   (nameplate-with-count) — one anchoring rule, fed the `Rect2` the bar or the pill returns.
   Food-days dot + the travel arrow draw on the active card only.
+  This stack is what a shared hex shows far out, or with the living land off. Closer in each band has its own
+  camp, name, food dot and arrow (`_draw_shared_camps`; `living-land.md` → "What is shown where").
 - **SECONDARY — herds / food sites (and a WORKED patch off a gathering site, #979) / wondrous sites / worked WORKINGS** ring the hex in **fixed edge
   slots**
   (`SECONDARY_SLOT_OFFSETS`, near the hex corners), computed once per frame in

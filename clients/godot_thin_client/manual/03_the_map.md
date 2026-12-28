@@ -14,7 +14,7 @@ The zoom rail beside the minimap has **＋** and **－** buttons, the current zo
 
 ## What the land shows
 
-What a hex holds is drawn on the hex itself: the plants that grow there, herds grazing, woods, rock, and your camps.
+What a hex holds is drawn on the hex itself: the plants that grow there, herds grazing, woods, rock, and your camps. When bands share a hex, each has its own small camp and name, and the one you select comes to the front. The map fits three, and *+1* on a name means one more band is there.
 
 - **Food plants** look like what they are. A patch thins out as it is used up, and cut stubs mark what was taken.
 - **Tended ground** shows garden beds. **A farm** covers its hex in rows of its crop.

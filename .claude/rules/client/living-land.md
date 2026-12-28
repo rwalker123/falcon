@@ -38,9 +38,15 @@ land does not draw.
 - **Herds, camps and another people's fields** show only in sight.
 - **Another people's field or pen** gets a thin edge in their colour (`foreign_land`).
 - **A pen** is one meadow with one fence round its whole footprint, across the map's seam too.
-- **A camp** is a place when its band has the hex to itself. Bands sharing a hex keep their tokens, since a
-  token is how one is picked out. Below `BAND_NAME_PILL_MIN_RADIUS` every band keeps its token, because a few
-  huts cannot be found at that size.
+- **A camp** is drawn for every band in sight. Below `BAND_NAME_PILL_MIN_RADIUS` the bands on a hex keep
+  their token, because a few huts cannot be found at that size.
+- **Bands that share a hex** have a small camp each: a few houses round a fire, up to `MOST_CAMPS`, and a
+  `+N` on the front name for the rest. The selected band's camp stands in front (else the first in the
+  snapshot), so a band past the cap is drawn once it is selected. `camp_places` in `compose.rs` is the one
+  list of where the fires stand, and `LivingLandLayer.shared_camps` hands it to `BandMarkerRenderer`, which
+  hangs each band's own name and marks there. The front name is at its camp's foot and the others are over
+  their roofs, so no name covers the camp in front. No camp makes way for animals: they take
+  `YARD_AMONG_CAMPS`. Changing which camp is in front does not bring its houses up again (`Placed::born`).
 - **A drying rack or a granary** is drawn only once it is built, never as camp scenery. The rack comes from
   the band's `band_improvements` (`camp_stores:drying_rack`) and moves with its camp. The granary comes from
   `tile_improvements` (`food_stores:granary`), so it stands on its hex with or without a camp, and stays in

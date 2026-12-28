@@ -7,7 +7,8 @@
 use godot::prelude::*;
 
 use crate::living_land::compose::{
-    CampSize, Keep, MarkKind, PlantRung, Sacred, StoneRung, Wonder, WoodRung,
+    camp_places, CampSize, Keep, MarkKind, PlantRung, Sacred, StoneRung, Wonder, WoodRung,
+    MOST_CAMPS,
 };
 use crate::living_land::draw::INSTANCE_FLOATS;
 use crate::living_land::facts::{
@@ -157,6 +158,17 @@ impl LivingLandEngine {
         out
     }
 
+    #[constant]
+    const MOST_CAMPS: i32 = MOST_CAMPS as i32;
+
+    /// Where the camps on a hex stand when this many bands share it, from its centre in hex radii, the
+    /// one in front first.
+    #[func]
+    fn camp_places(&self, camps: i64) -> PackedVector2Array {
+        let places = camp_places(camps.max(0) as usize).iter();
+        places.map(|(x, y)| Vector2::new(*x, *y)).collect()
+    }
+
     #[func]
     fn set_grid(&mut self, width: i32, height: i32, wraps: bool, terrain: PackedInt32Array) {
         self.facts.size = (width, height);
@@ -292,7 +304,8 @@ impl LivingLandEngine {
             .collect();
     }
 
-    /// `camps`: `{x, y, stage, improvements}`, the last its band's `band_improvements` rows. `work`: labor
+    /// `camps`: `{x, y, stage, improvements}`, the last its band's `band_improvements` rows; of the camps on
+    /// one hex the first stands in front. `work`: labor
     /// rows with their camp's `camp_x` / `camp_y`, and a hunt's `target_x` / `target_y` moved to where the
     /// herd is now.
     #[func]
