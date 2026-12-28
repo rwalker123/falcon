@@ -13,7 +13,7 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 110
+const EXPECTED_CHECKPOINTS := 113
 
 const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
 const WorldFx := preload("res://tools/ui_preview/fixtures_world.gd")
@@ -52,6 +52,7 @@ const PORTION_LINE := "The portions grew smaller without anyone deciding it. Tha
 const SEED_LINE := "A woman pressed seed into the mud to see what it would do. The mud answered. We know a new thing."
 const PEN_LINE := "We have stopped catching aurochs and started keeping them. It is a smaller feast and a longer one."
 const GLOSS := "turn.index=0 band.count=30 tier=beat"
+const PASSING_GLOSS := "provisions.total=%d tier=ambient"
 
 var h
 
@@ -69,6 +70,7 @@ func run(harness) -> void:
 	h._hud.clear_selection()
 	h._hud.update_overlay(LATER_TURN, {})
 	await _entry_states(telling)
+	await _passing_states(telling)
 	await _surface_frames(telling)
 	await _player_states(telling)
 	await _pacing_states(telling)
@@ -78,6 +80,29 @@ func run(harness) -> void:
 	telling.page_shown.disconnect(speak_sink)
 	telling.narration_stopped.disconnect(stop_sink)
 	await _fresh("oral")
+
+# ---- a passing remark comes round again -----------------------------------------------------------
+
+func _passing_states(telling: TellingPanel) -> void:
+	await _fresh("oral")
+	h._hud.ingest_command_events([])
+	h._hud.ingest_command_events([_beat(5, PORTION_LINE, PASSING_GLOSS % 90)])
+	telling.debug_timeout()
+	h._assert_hud("telling/passing: a passing remark opens the panel the first time",
+		telling.is_open() and _spoken == [[PORTION_LINE]])
+	h._hud.ingest_command_events([_beat(6, SEED_LINE)])
+	telling.debug_roll_up()
+	await h._settle()
+	_spoken.clear()
+	h._hud.ingest_command_events([_beat(15, PORTION_LINE, PASSING_GLOSS % 70)])
+	await h._settle()
+	h._assert_hud("telling/passing: the same words later neither open it, nor are read, nor are kept",
+		not telling.is_open() and _spoken.is_empty() and telling.debug_tick() == 6
+		and telling.debug_entries() == [PORTION_LINE, SEED_LINE])
+	h._hud.ingest_command_events([_beat(16, SEED_LINE)])
+	await h._settle()
+	h._assert_hud("telling/passing: a real beat in the same words is told again",
+		telling.is_open() and telling.debug_tick() == 16)
 
 # ---- what opens it -------------------------------------------------------------------------------
 
@@ -608,8 +633,8 @@ func _medium(medium: String) -> Array:
 	return [{"faction": 0, "medium_id": medium, "medium_index": MEDIA.find(medium)}]
 
 
-func _beat(tick: int, line: String) -> Dictionary:
-	return {"tick": tick, "kind": "narrative_beat", "label": line, "detail": GLOSS}
+func _beat(tick: int, line: String, detail: String = GLOSS) -> Dictionary:
+	return {"tick": tick, "kind": "narrative_beat", "label": line, "detail": detail}
 
 
 func _any_arrow(telling: TellingPanel) -> bool:

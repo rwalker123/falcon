@@ -29,6 +29,8 @@ const ENTRY_LIMIT := 40
 ## Older than any telling.
 const NO_TICK := -1000000
 const OPENING_TICK := 0
+## How the sim marks a passing remark (hunger, growth, a gathering) in an event's `detail`.
+const AMBIENT_TOKEN := "tier=ambient"
 
 # ---- the maturing voice's accents (`NarrativeForkPanel` wears them too) ----------------------------
 const MEDIUM_ORAL := Vocab.MEDIUM_ORAL
@@ -181,7 +183,10 @@ func ingest_events(events_variant: Variant, turn: int) -> void:
 		if not handles_kind(kind) or line.is_empty():
 			continue
 		var tick := int(event.get("tick", -1))
-		var signature := "%d|%s|%s|%s" % [tick, kind, line, String(event.get("detail", "")).strip_edges()]
+		var detail := String(event.get("detail", "")).strip_edges()
+		# A passing remark comes round again every few turns in the same words: it is told once a world.
+		var signature := line if detail.split(" ").has(AMBIENT_TOKEN) \
+			else "%d|%s|%s|%s" % [tick, kind, line, detail]
 		if _signatures.has(signature):
 			continue
 		_signatures[signature] = true
