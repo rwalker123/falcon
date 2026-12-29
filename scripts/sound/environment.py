@@ -42,6 +42,7 @@ SOURCES = {
     "sheep_c": BIGSOUNDBANK.format("2348"),
     "wolf": PARKS.format("nri/avElement/nri-WolfDENA"),
     "elk": PARKS.format("imr/avElement/yell-ElkBugle2"),
+    "boar": KEPT / "boar.flac",  # felixblume, Freesound 612995, CC0: four bursts of its 246 seconds
     "stag": KEPT / "stag.flac",  # naturenotesuk, Freesound 757773, CC Attribution 4.0: four bouts of its 148 seconds
     "elephant": COMMONS.format("4/40/Elephant_voice_-_trumpeting.ogg"),  # Info-farmer, CC0
     "geese": COMMONS.format("a/aa/Geese_Honking_%28loud%29.ogg"),  # US Fish and Wildlife Service, public domain
@@ -203,6 +204,11 @@ def deer():
     return [fade(band(cut("stag", a, b), 90, 6000), .08, .3) for a, b in ((.2, 2.55), (3.2, 8.0), (8.3, 12.25), (12.4, 16.9))]
 
 
+def boar():
+    return [fade(band(cut("boar", a, b), 120, 6000), .05, .25)
+            for a, b in ((.2, 5.6), (5.95, 8.3), (8.6, 12.0), (12.25, 15.8))]
+
+
 def horse():
     return [fade(band(cut("horse", a, b), 200, 7000)) for a, b in ((.05, 1.9), (3.4, 5.2), (6.45, 8.35))]
 
@@ -224,7 +230,7 @@ def geese():
 
 
 BEDS = [sea, grass, forest, marsh, bare, river, fireside]
-CALLS = [wolf, mammoth, elk, deer, horse, aurochs, sheep, goat, geese]
+CALLS = [wolf, mammoth, elk, deer, boar, horse, aurochs, sheep, goat, geese]
 
 
 def save(x, name):
