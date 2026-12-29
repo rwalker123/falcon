@@ -2343,11 +2343,7 @@ func _mount_commit_row(target: VBoxContainer, assign_btn: Button, is_unassign: b
     var row := HBoxContainer.new()
     row.add_theme_constant_override("separation", HudComposeVocab.CREW_ROW_SEPARATION)
     if on_show_map.is_valid():
-        var show_map := HudWidgets.build_inline_link(HudComposeVocab.SHOW_ON_MAP_LABEL, HudStyle.INK,
-            on_show_map)
-        show_map.set_meta(HudComposeVocab.SHOW_ON_MAP_META, true)
-        show_map.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-        row.add_child(show_map)
+        row.add_child(HudWidgets.build_map_link(on_show_map))
         var gap := Control.new()
         gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         gap.mouse_filter = Control.MOUSE_FILTER_IGNORE

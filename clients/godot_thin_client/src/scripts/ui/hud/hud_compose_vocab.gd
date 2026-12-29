@@ -122,7 +122,8 @@ const SHEET_CREW_NUMBER_META := &"sheet_crew_number"
 ## The commit button of a source the band already works (#871): the count slot is a Max, so the only way
 ## to end a staffed row is `stop_labor`.
 const STOP_WORKING_BUTTON := "Stop working here"
-## The sheet's camera link, beside `Stop working here`: it recentres the map on the source and nothing else.
+## The sheet's camera button, drawn as the map picture with this on its hover: it recentres the map on the
+## source and nothing else.
 const SHOW_ON_MAP_LABEL := "Show on map"
 const SHOW_ON_MAP_META := &"compose_show_on_map"
 

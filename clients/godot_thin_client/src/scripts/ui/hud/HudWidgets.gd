@@ -627,6 +627,18 @@ static func build_inline_link(text: String, ink: Color, on_press: Callable) -> B
     link.pressed.connect(func() -> void: on_press.call())
     return link
 
+## A sheet's `Show on map`, drawn as the map picture with those words on its hover. Every sheet's footer uses this one.
+static func build_map_link(on_press: Callable) -> Button:
+    var link := Button.new()
+    link.text = HudComposeVocab.SHOW_ON_MAP_LABEL
+    link.focus_mode = Control.FOCUS_NONE
+    link.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    HudStyle.apply_button(link, "ghost")
+    draw_as_picture(link, HudWarnVocab.MARK_MAP)
+    link.set_meta(HudComposeVocab.SHOW_ON_MAP_META, true)
+    link.pressed.connect(func() -> void: on_press.call())
+    return link
+
 ## A one-line BBCode readout inside the assign controls (the live forecast / yield preview).
 ## Sized like the hint lines it sits among, but BBCode-capable so the forecast keeps its state colors.
 static func forecast_label(bbcode: String) -> RichTextLabel:

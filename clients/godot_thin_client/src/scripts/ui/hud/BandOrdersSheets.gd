@@ -252,9 +252,7 @@ static func footer(ctx: Dictionary, show_map: Callable, release: Button = null) 
     var row := HBoxContainer.new()
     row.add_theme_constant_override("separation", HudOrdersVocab.SRC_ROW_SEPARATION)
     if show_map.is_valid():
-        var link := HudWidgets.build_inline_link(HudOrdersVocab.SHOW_ON_MAP, HudStyle.INK, show_map)
-        link.set_meta(HudComposeVocab.SHOW_ON_MAP_META, true)
-        row.add_child(link)
+        row.add_child(HudWidgets.build_map_link(show_map))
     if release != null:
         row.add_child(release)
     var gap := Control.new()
