@@ -3,6 +3,9 @@ Out of the Cradle — Windows Playtest Build
 
 HOW TO RUN
 ----------
+If you ran the installer, open Out of the Cradle from the Start menu.
+
+If you have the ZIP:
 1. Unzip this folder anywhere (Desktop is fine).
 2. Double-click  Out of the Cradle.exe
 
@@ -33,7 +36,8 @@ NOTES
   listens on localhost, so you can allow it (or dismiss the prompt — local
   connections work regardless).
 
-* Nothing is installed. To uninstall, delete the folder.
+* To uninstall, use Windows Settings > Apps. If you used the ZIP, just delete the
+  folder.
 
 * If the game window opens but stays blank / shows no map, give it a few seconds:
   it is waiting for the simulation's first snapshot. If it never fills, close it

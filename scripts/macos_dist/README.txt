@@ -3,8 +3,8 @@ Out of the Cradle — macOS Playtest Build
 
 HOW TO RUN
 ----------
-1. Unzip this folder anywhere (Desktop is fine).
-2. Double-click  Out of the Cradle.app
+1. Drag  Out of the Cradle  onto the  Applications  folder beside it.
+2. Open it from Applications.
 
    The FIRST time, macOS will refuse to open it, because this build is not signed
    by a paid Apple Developer account. To allow it:
@@ -33,7 +33,7 @@ NOTES
   127.0.0.1 (localhost). No internet connection is needed to play.
 
 * Nothing is installed and nothing keeps running after you quit. To uninstall,
-  drag the folder to the Trash.
+  drag the app from Applications to the Trash.
 
 * If the game window opens but stays blank, give it a few seconds (it is waiting
   for the simulation's first snapshot). If it never fills, quit and reopen.

@@ -2,7 +2,8 @@
 #
 # build_windows.sh — cross-compile a Windows playtest package from macOS/Linux.
 #
-# Produces a self-contained ZIP a Windows playtester unzips and runs, with no
+# Produces an installer (windows_dist/installer.nsi) and a self-contained ZIP of the same files for
+# anyone who would rather unzip and run it. A Windows playtester needs no
 # toolchain, no Godot, and no config files on their side:
 #
 #   OutOfTheCradle-windows/
@@ -61,7 +62,8 @@ elif [ -d /usr/local/opt/llvm/bin ]; then
 fi
 
 GODOT_BIN="${GODOT_BIN:-godot}"
-# When set (scripts/release_build.sh passes the build number), the zip is named OutOfTheCradle-windows-b<N>.zip.
+# When set (scripts/release_build.sh passes the build number), the files are named OutOfTheCradle-setup-b<N>.exe and
+# OutOfTheCradle-windows-b<N>.zip.
 BUILD_NUMBER="${BUILD_NUMBER:-}"
 
 info()  { printf '\033[1;36m[win-build]\033[0m %s\n' "$*"; }
@@ -74,6 +76,7 @@ cargo xwin --version >/dev/null 2>&1 || die "cargo-xwin not installed — run: c
 rustup target list --installed 2>/dev/null | grep -q "$TARGET" \
   || die "Rust target missing — run: rustup target add $TARGET"
 command -v "$GODOT_BIN" >/dev/null || die "Godot ('$GODOT_BIN') not on PATH — set GODOT_BIN=/path/to/godot"
+command -v makensis >/dev/null    || die "makensis not found (needed for the installer) — run: brew install makensis"
 command -v zip >/dev/null         || die "zip not found (needed to package the build)"
 
 # --- 1. cross-compile the Rust artifacts (server + GDExtension) ---------------
@@ -126,13 +129,19 @@ cp "$SCRIPT_DIR/windows_dist/README.txt" "$PKG_DIR/README.txt"
 # The narrator's voice, beside the client exe, where NarratorController looks in an exported build.
 "$SCRIPT_DIR/package_narrator_model.sh" "$PKG_DIR/narrator_model"
 
-# --- 5. zip it ----------------------------------------------------------------
-ZIP_NAME="$PKG_NAME"
-[ -n "$BUILD_NUMBER" ] && ZIP_NAME="${PKG_NAME}-b${BUILD_NUMBER}"
+# --- 5. zip it, and build the installer from the same folder -------------------
+SUFFIX="${BUILD_NUMBER:+-b$BUILD_NUMBER}"
+ZIP_FILE="$DIST_ROOT/$PKG_NAME$SUFFIX.zip"
+SETUP_FILE="$DIST_ROOT/OutOfTheCradle-setup$SUFFIX.exe"
 info "Zipping package ..."
-( cd "$DIST_ROOT" && rm -f "$ZIP_NAME.zip" && zip -r -q "$ZIP_NAME.zip" "$PKG_NAME" )
+( cd "$DIST_ROOT" && rm -f "$ZIP_FILE" && zip -r -q "$ZIP_FILE" "$PKG_NAME" )
+info "Building the installer ..."
+# -WX: a warning (a file that matched nothing, say) is a failure, not a line in the log.
+makensis -V2 -WX "-DPKG_DIR=$PKG_DIR" "-DOUT_FILE=$SETUP_FILE" \
+  "-DICON=$ROOT_DIR/$GODOT_PROJECT/assets/branding/app_icon.ico" \
+  "-DVERSION=${BUILD_NUMBER:+b}${BUILD_NUMBER:-dev}" "$SCRIPT_DIR/windows_dist/installer.nsi"
 
 info "Done."
-info "Package : $PKG_DIR"
-info "Zip     : $DIST_ROOT/$ZIP_NAME.zip"
-info "Hand the ZIP to a Windows playtester — they unzip and double-click Out of the Cradle.exe."
+info "Package   : $PKG_DIR"
+info "Installer : $SETUP_FILE"
+info "Zip       : $ZIP_FILE"

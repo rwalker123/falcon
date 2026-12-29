@@ -2,8 +2,8 @@
 #
 # build_macos.sh — build a macOS playtest package (native, on a Mac).
 #
-# Produces a ZIP a macOS playtester unzips and runs, with no toolchain and no
-# config files on their side:
+# Produces a .dmg: a macOS playtester opens it and drags the game to Applications, with no
+# toolchain and no config files on their side:
 #
 #   OutOfTheCradle-macos/
 #     Out of the Cradle.app         # double-click — ONE bundle, everything inside it
@@ -11,6 +11,7 @@
 #       Contents/Helpers/server                # the core_sim server
 #       Contents/Helpers/sim_ai                # the AI player (crate `sim_ai`), one per rival
 #       Contents/Helpers/OutOfTheCradleClient.app # the Godot client (.dylib + data embedded)
+#     Applications                  # a shortcut to drag it onto
 #     README.txt
 #
 # Like the Windows build this is a CLIENT/SERVER package: the client connects to
@@ -24,7 +25,7 @@
 #
 # Env:
 #   GODOT_BIN      path to the godot binary (default: 'godot')
-#   BUILD_NUMBER   optional; when set, the zip is named OutOfTheCradle-macos-b<N>.zip
+#   BUILD_NUMBER   optional; when set, the .dmg is named OutOfTheCradle-macos-b<N>.dmg
 
 set -euo pipefail
 
@@ -105,9 +106,12 @@ fi
 # player double-clicks ONE thing, and Gatekeeper has ONE thing to approve.
 info "Assembling $LAUNCHER_APP ..."
 LAUNCHER_APP_DIR="$PKG_DIR/$LAUNCHER_APP"
-mkdir -p "$LAUNCHER_APP_DIR/Contents/MacOS" "$LAUNCHER_APP_DIR/Contents/Helpers"
+mkdir -p "$LAUNCHER_APP_DIR/Contents/MacOS" "$LAUNCHER_APP_DIR/Contents/Helpers" \
+  "$LAUNCHER_APP_DIR/Contents/Resources"
 
 cp "$SCRIPT_DIR/macos_dist/Launcher-Info.plist" "$LAUNCHER_APP_DIR/Contents/Info.plist"
+# The icon Finder shows; Launcher-Info.plist names it.
+cp "$GODOT_PROJECT/assets/branding/app_icon.icns" "$LAUNCHER_APP_DIR/Contents/Resources/app_icon.icns"
 cp "$LAUNCHER_SRC" "$LAUNCHER_APP_DIR/Contents/MacOS/$LAUNCHER_NAME"
 chmod +x "$LAUNCHER_APP_DIR/Contents/MacOS/$LAUNCHER_NAME"
 cp "$SERVER_SRC" "$LAUNCHER_APP_DIR/Contents/Helpers/$SERVER_NAME"
@@ -149,12 +153,16 @@ codesign --force --sign - --timestamp=none "$LAUNCHER_APP_DIR"
 codesign --verify --deep --strict "$LAUNCHER_APP_DIR" \
   || die "ad-hoc signature did not verify — the package would fail to launch"
 
-# --- 4. zip it (ditto preserves the .app bundle + exec bits) -------------------
-ZIP_NAME="$PKG_NAME"
-[ -n "$BUILD_NUMBER" ] && ZIP_NAME="${PKG_NAME}-b${BUILD_NUMBER}"
-info "Zipping package ..."
-( cd "$DIST_ROOT" && rm -f "$ZIP_NAME.zip" && ditto -c -k --keepParent "$PKG_NAME" "$ZIP_NAME.zip" )
+# --- 4. the disk image ---------------------------------------------------------
+IMAGE_NAME="$PKG_NAME"
+[ -n "$BUILD_NUMBER" ] && IMAGE_NAME="${PKG_NAME}-b${BUILD_NUMBER}"
+info "Building the disk image ..."
+ln -s /Applications "$PKG_DIR/Applications"
+# The window size and icon positions Finder uses when the .dmg opens (macos_dist/make_dmg_layout.py).
+cp "$SCRIPT_DIR/macos_dist/dmg_layout.DS_Store" "$PKG_DIR/.DS_Store"
+hdiutil create -quiet -ov -volname "Out of the Cradle" -srcfolder "$PKG_DIR" \
+  -fs HFS+ -format UDZO "$DIST_ROOT/$IMAGE_NAME.dmg"
 
 info "Done."
 info "Package : $PKG_DIR"
-info "Zip     : $DIST_ROOT/$ZIP_NAME.zip"
+info "Image   : $DIST_ROOT/$IMAGE_NAME.dmg"

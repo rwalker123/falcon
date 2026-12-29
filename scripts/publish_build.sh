@@ -4,15 +4,18 @@
 # by hand only to retry an upload that failed. Setup: docs/desktop_builds.md → "Download storage".
 #
 # The bucket holds two builds, `daily` and `stable`, at addresses that never change:
-#   <channel>/OutOfTheCradle-windows.zip   <channel>/OutOfTheCradle-macos.zip   <channel>/build.json
+#   <channel>/OutOfTheCradle-setup.exe     the Windows installer
+#   <channel>/OutOfTheCradle-windows.zip   the same files, to unzip and run
+#   <channel>/OutOfTheCradle-macos.dmg
+#   <channel>/build.json                   build number, commit, publish time
 # Every publish replaces both, so they are the same build for now. `stable` is copied from `daily`
 # inside R2, so the two can never be different builds of the same number.
 #
-# `last_build` is the newest build number taken. It is written BEFORE the zips, so a publish that
+# `last_build` is the newest build number taken. It is written BEFORE the games, so a publish that
 # fails part way never hands its number to a different build. build.json is written after them: while
-# a publish runs, or after one failed, a channel's zips can be newer than its build.json says.
+# a publish runs, or after one failed, a channel's games can be newer than its build.json says.
 #
-# Usage:  scripts/publish_build.sh <build number> <commit sha> <windows zip> <macos zip>
+# Usage:  scripts/publish_build.sh <build number> <commit sha> <setup exe> <windows zip> <macos dmg>
 #         scripts/publish_build.sh --last-build     print the newest build number taken, or 0 if none
 #
 # Exit status: 0 on success; 1 when R2 refused or the upload failed; 2 on a usage or setup problem.
@@ -46,13 +49,13 @@ if [[ "${1:-}" == "--last-build" ]]; then
     exit 0
 fi
 
-if [[ $# -ne 4 || ! "$1" =~ ^[0-9]+$ || ! -f "$3" || ! -f "$4" ]]; then
+if [[ $# -ne 5 || ! "$1" =~ ^[0-9]+$ || ! -f "$3" || ! -f "$4" || ! -f "$5" ]]; then
     sed -n '/^# Usage:/,/^# *scripts.*--last-build/p' "$0" | sed 's/^# \{0,1\}//' >&2
     exit 2
 fi
-build="$1"; sha="$2"; windows_zip="$3"; macos_zip="$4"
+build="$1"; sha="$2"; setup_exe="$3"; windows_zip="$4"; macos_dmg="$5"
 
-# ⛔ KEEP no-store. The addresses never change, and Cloudflare caches .zip files by default: without
+# ⛔ KEEP no-store. The addresses never change, and Cloudflare caches these file types by default: without
 # this, players keep getting the old build, and a cached copy can outlive a change to who may log in.
 no_store="Cache-Control: private, no-store"
 
@@ -73,14 +76,18 @@ put "$work/last_build" last_build
 
 echo "Uploading b$build to daily..."
 # The saved file's name carries the build number, so a player can say which build they have.
-put "$windows_zip" daily/OutOfTheCradle-windows.zip \
-    --header-upload "Content-Disposition: attachment; filename=\"OutOfTheCradle-windows-b$build.zip\""
-put "$macos_zip" daily/OutOfTheCradle-macos.zip \
-    --header-upload "Content-Disposition: attachment; filename=\"OutOfTheCradle-macos-b$build.zip\""
+# put_game <local file> <name without its extension> <extension>
+put_game() {
+    put "$1" "daily/$2.$3" \
+        --header-upload "Content-Disposition: attachment; filename=\"$2-b$build.$3\""
+}
+put_game "$setup_exe" OutOfTheCradle-setup exe
+put_game "$windows_zip" OutOfTheCradle-windows zip
+put_game "$macos_dmg" OutOfTheCradle-macos dmg
 put "$work/build.json" daily/build.json
 
 echo "Copying daily to stable..."
-for name in OutOfTheCradle-windows.zip OutOfTheCradle-macos.zip build.json; do
+for name in OutOfTheCradle-setup.exe OutOfTheCradle-windows.zip OutOfTheCradle-macos.dmg build.json; do
     rclone copyto --ignore-times "$root/daily/$name" "$root/stable/$name"
 done
 

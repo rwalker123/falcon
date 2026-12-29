@@ -28,6 +28,8 @@
 	<string>com.rwalker123.outofthecradle</string>
 	<key>CFBundleExecutable</key>
 	<string>outofthecradle_launcher</string>
+	<key>CFBundleIconFile</key>
+	<string>app_icon</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleInfoDictionaryVersion</key>

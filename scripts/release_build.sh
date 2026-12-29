@@ -15,7 +15,7 @@
 # Usage:  scripts/release_build.sh [--ref <branch>] [--no-publish]
 #   --ref <branch>   the branch to build (default: main). It must be pushed, and a local copy
 #                    with commits GitHub lacks is refused.
-#   --no-publish     build both packages and stop: the zips stay in the build checkout's dist/
+#   --no-publish     build both packages and stop: the files stay in the build checkout's dist/
 #                    and the published downloads are left as they are.
 #
 # After publishing, it starts the full Rust checks (.github/workflows/rust.yml) on the branch:
@@ -83,6 +83,7 @@ else
     done
 fi
 command -v zip >/dev/null || missing+=("zip")
+command -v makensis >/dev/null || missing+=("makensis, for the Windows installer: brew install makensis")
 if [[ ${#missing[@]} -gt 0 ]]; then
     echo "Cannot build a release yet. Missing:" >&2
     printf '  - %s\n' "${missing[@]}" >&2
@@ -168,11 +169,14 @@ if ! BUILD_NUMBER="$build_number" "$build_dir/scripts/build_windows.sh"; then
     echo "FAILED — the Windows package did not build. Nothing was published." >&2
     exit 1
 fi
-windows_zip="$build_dir/dist/windows/OutOfTheCradle-windows-b$build_number.zip"
-macos_zip="$build_dir/dist/macos/OutOfTheCradle-macos-b$build_number.zip"
-for zip_path in "$windows_zip" "$macos_zip"; do
-    if [[ ! -f "$zip_path" ]]; then
-        echo "FAILED — the build finished but $zip_path is missing. Nothing was published." >&2
+downloads=(
+    "$build_dir/dist/windows/OutOfTheCradle-setup-b$build_number.exe"
+    "$build_dir/dist/windows/OutOfTheCradle-windows-b$build_number.zip"
+    "$build_dir/dist/macos/OutOfTheCradle-macos-b$build_number.dmg"
+)
+for download in "${downloads[@]}"; do
+    if [[ ! -f "$download" ]]; then
+        echo "FAILED — the build finished but $download is missing. Nothing was published." >&2
         exit 1
     fi
 done
@@ -181,14 +185,13 @@ minutes=$(( (SECONDS - begin) / 60 ))
 if [[ "$publish" -eq 0 ]]; then
     echo
     echo "BUILT — b$build_number of '$ref' ($short_sha) in ${minutes} min; not published (--no-publish):"
-    echo "  $windows_zip"
-    echo "  $macos_zip"
+    printf '  %s\n' "${downloads[@]}"
     exit 0
 fi
 
 # --- publish ----------------------------------------------------------------------------------
 cd "$repo_root"
-publish_command=(scripts/publish_build.sh "$build_number" "$sha" "$windows_zip" "$macos_zip")
+publish_command=(scripts/publish_build.sh "$build_number" "$sha" "${downloads[@]}")
 if ! "${publish_command[@]}"; then
     echo "FAILED — both packages built, but publishing them failed. Retry without rebuilding:" >&2
     printf '  %s\n' "${publish_command[*]}" >&2

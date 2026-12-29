@@ -487,7 +487,7 @@ fn macos_bundle_executable(bundle: &Path) -> Result<PathBuf, String> {
     let exec_dir = bundle.join(MACOS_BUNDLE_EXEC_DIR);
     let entries = fs::read_dir(&exec_dir).map_err(|err| {
         format!(
-            "Could not look inside the game app:\n{}\n\n{err}\n\n{UNZIP_HINT}",
+            "Could not look inside the game app:\n{}\n\n{err}\n\n{REINSTALL_HINT}",
             exec_dir.display()
         )
     })?;
@@ -503,22 +503,22 @@ fn macos_bundle_executable(bundle: &Path) -> Result<PathBuf, String> {
     }
 
     Err(format!(
-        "The game app contains no runnable program:\n{}\n\n{UNZIP_HINT}",
+        "The game app contains no runnable program:\n{}\n\n{REINSTALL_HINT}",
         exec_dir.display()
     ))
 }
 
 /// Shared tail for "a file we expected in the package isn't there" errors. By
 /// far the most common cause is a partially expanded ZIP.
-const UNZIP_HINT: &str = "The package may not be fully unzipped — expand the ZIP again and \
-                          launch from the expanded folder (not from inside the ZIP).";
+const REINSTALL_HINT: &str = "Some of the game's files are missing. Download it and install it \
+                              again. If you have the ZIP, unzip all of it before you open the game.";
 
 fn require_file(path: &Path, what: &str) -> Result<(), String> {
     if path.is_file() {
         Ok(())
     } else {
         Err(format!(
-            "Could not find {what}:\n{}\n\n{UNZIP_HINT}",
+            "Could not find {what}:\n{}\n\n{REINSTALL_HINT}",
             path.display()
         ))
     }
@@ -527,7 +527,7 @@ fn require_file(path: &Path, what: &str) -> Result<(), String> {
 #[cfg(target_os = "macos")]
 fn unexpected_layout(exe_dir: &Path) -> String {
     format!(
-        "Out of the Cradle is not installed as expected:\n{}\n\n{UNZIP_HINT}",
+        "Out of the Cradle is not installed as expected:\n{}\n\n{REINSTALL_HINT}",
         exe_dir.display()
     )
 }

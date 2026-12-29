@@ -37,6 +37,16 @@ into it, so no data files ship alongside it and the default binds are correct.
 the game uses and their licence texts. `scripts/package_narrator_model.sh` fills it, downloading the
 model on the first build (`.claude/rules/client/narrator.md`).
 
+### The installers
+
+- **Windows** (`scripts/windows_dist/installer.nsi`, built with NSIS): installs for the current user
+  in `%LOCALAPPDATA%\Programs\Out of the Cradle`, so it needs no administrator password. It adds
+  Start menu and desktop shortcuts and an entry in Settings ▸ Apps. Installing over an old version
+  replaces it whole, after asking the player to close the game. ⛔ The folder is fixed on purpose:
+  updating and uninstalling delete it, so it must never hold anything else.
+- **macOS**: a `.dmg` with the app beside an Applications shortcut. The window's layout is the
+  committed `scripts/macos_dist/dmg_layout.DS_Store`, written by `make_dmg_layout.py`.
+
 ### The launcher
 
 Both packages are started by one cross-platform Rust binary, the `launcher` crate
@@ -87,7 +97,7 @@ opens only for people with access to the repo.
   overrides it).
 - **Only the first build is slow.** The build checkout keeps its `target/` and Godot import
   cache between builds, so later ones rebuild only what changed.
-- **`--no-publish` builds without releasing.** The zips stay in the build checkout's
+- **`--no-publish` builds without releasing.** The files stay in the build checkout's
   `dist/` and the published downloads are untouched — for checking a build before playtesters
   get it.
 - **It checks the setup first.** Every missing piece of *Building locally* below is named
@@ -97,7 +107,8 @@ opens only for people with access to the repo.
   branch replaces the main build for everyone who downloads it. If only the upload fails, the
   script prints the command that retries it without rebuilding.
 - **The build number is one past the newest one taken**, read from `last_build` in the bucket. A
-  publish that fails keeps its number, so no two builds share one. The number is in the name the player's browser saves (`OutOfTheCradle-windows-b<N>.zip`).
+  publish that fails keeps its number, so no two builds share one. The number is in
+  the name the player's browser saves (`OutOfTheCradle-setup-b<N>.exe`).
 - **Publishing starts the full Rust checks** (`.github/workflows/rust.yml`) on the branch it
   built. Merges to `main` do not run them; otherwise `main` is tested as a whole only on the 1st
   and 15th of each month, and after a dependency or toolchain change.
@@ -117,8 +128,11 @@ invited addresses only.
 
 | Address | What it is |
 |---|---|
-| `daily/OutOfTheCradle-{windows,macos}.zip` | the newest build |
-| `stable/OutOfTheCradle-{windows,macos}.zip` | the build to recommend; the same as `daily` for now |
+| `daily/` | the newest build |
+| `stable/` | the build to recommend; the same as `daily` for now |
+| `…/OutOfTheCradle-setup.exe` | the Windows installer |
+| `…/OutOfTheCradle-windows.zip` | the same Windows files, to unzip and run |
+| `…/OutOfTheCradle-macos.dmg` | the Mac game, to drag to Applications |
 | `{daily,stable}/build.json` | build number, commit and publish time |
 | `last_build` | the newest build number taken |
 
@@ -153,11 +167,12 @@ One-time setup:
 rustup target add x86_64-pc-windows-msvc   # run inside the repo: it adds to the pinned toolchain
 cargo install cargo-xwin        # downloads the Windows CRT/SDK on first build
 brew install llvm               # provides lld (the MSVC-ABI linker)
+brew install makensis           # builds the installer
 # + Godot 4.7 Windows export templates (see "Export templates" below)
 ```
 
 ```bash
-scripts/build_windows.sh        # -> dist/windows/OutOfTheCradle-windows.zip
+scripts/build_windows.sh        # -> dist/windows/OutOfTheCradle-setup.exe and -windows.zip
 ```
 
 Everything targets the **MSVC ABI** (`x86_64-pc-windows-msvc`), matching Godot's
@@ -170,7 +185,7 @@ in the repo installs it), `flatc` on `PATH`, and Godot 4.7 with the macOS export
 templates. Then:
 
 ```bash
-scripts/build_macos.sh          # -> dist/macos/OutOfTheCradle-macos.zip
+scripts/build_macos.sh          # -> dist/macos/OutOfTheCradle-macos.dmg
 ```
 
 The client is exported as a **universal** `.app`, so it runs natively on Apple
@@ -178,7 +193,7 @@ Silicon and Intel. (This requires `rendering/textures/vram_compression/import_et
 in `clients/godot_thin_client/project.godot` — already enabled.)
 
 `GODOT_BIN=/path/to/godot` if `godot` isn't on `PATH`; `BUILD_NUMBER=<n>` to suffix
-the zip name.
+the file names.
 
 ### Export templates
 
