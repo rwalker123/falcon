@@ -2328,6 +2328,8 @@ func _draw() -> void:
 	# across, never held, so neither renderer depends on the other.
 	_secondary_markers.set_worked_workings(_band_overlays.compute_worked_workings())
 	_secondary_markers.set_belief_places(_band_overlays.compute_belief_places())
+	# The stores on the ground ride the LAST category, from the facts the living land draws them from.
+	_secondary_markers.set_store_places(_living_land.store_places())
 	# A worked patch off a gathering site wears the food marker (issue #979) — threaded, never held.
 	_secondary_markers.set_worked_offsite_patches(_band_overlays.compute_worked_offsite_patches())
 	# The unit symbols' specs are built here and drawn below; they stand at the hex centre and claim no slot.
@@ -2390,6 +2392,7 @@ func _draw() -> void:
 		_secondary_markers.draw_discovered_site(wsite, radius, origin)
 	# The WORKINGS being cut — the fourth secondary family, drawn from the set threaded in above.
 	_secondary_markers.draw_workings(radius, origin)
+	_secondary_markers.draw_stores(radius, origin)
 	# The chip reports what the cap hid, so it needs the mark pass's roll-up (threaded across here so
 	# neither renderer holds the other).
 	_secondary_markers.set_hidden_source_state(_band_overlays.hidden_source_state())
@@ -6198,6 +6201,9 @@ func secondary_slot_center(tile_center: Vector2, slot: int, radius: float) -> Ve
 
 func secondary_belief_key(x: int, y: int) -> String:
 	return _secondary_markers.belief_key(x, y)
+
+func secondary_store_key(x: int, y: int, branch: String) -> String:
+	return _secondary_markers.store_key(x, y, branch)
 
 func secondary_wonder_key(x: int, y: int, site_id: String) -> String:
 	return _secondary_markers.wonder_key(x, y, site_id)

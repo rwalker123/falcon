@@ -181,6 +181,12 @@ pub struct HexInput {
     pub beside: Vec<CampInput>,
     /// A granary is built here. It stays when the camp moves on.
     pub granary: bool,
+    /// A granary is going up here, on bare ground or over a finished pit. The pit it replaces is not drawn.
+    pub granary_going: bool,
+    /// A storage pit is dug here, or being dug.
+    pub pit: Option<Raised>,
+    /// A storehouse stands here, or is going up. It is its own branch, so it can share the hex with a pit or granary.
+    pub storehouse: Option<Raised>,
     pub sacred: Option<Sacred>,
     pub wonder: Option<Wonder>,
     /// By [`neighbour`]'s sides: known dry land, which a wonder's snow or flowers may spread onto.
@@ -284,6 +290,41 @@ pub struct HerdSpec {
     pub seed: u32,
 }
 
+/// How far a store has come: finished, or only its frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Raised {
+    Standing,
+    Going,
+}
+
+/// The stores the land can draw, by what the player calls them. The pit and the granary are rungs of one branch
+/// (food stores), the storehouse is the goods branch's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Store {
+    Pit,
+    Granary,
+    Storehouse,
+}
+
+impl Store {
+    /// The ladder branch the store is a rung of: half of the key its icon takes no slot under.
+    pub fn branch(self) -> &'static str {
+        match self {
+            Self::Pit | Self::Granary => "food_stores",
+            Self::Storehouse => "goods_stores",
+        }
+    }
+
+    /// The word the client calls it by in its keys.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Pit => "pit",
+            Self::Granary => "granary",
+            Self::Storehouse => "storehouse",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MarkKind {
     Plants,
@@ -293,6 +334,8 @@ pub enum MarkKind {
     Herd(usize),
     Sacred(Sacred),
     Wonder(Wonder),
+    /// A store drawn on the hex, standing or going up.
+    Store(Store),
 }
 
 /// Where a name, or a warning, about one thing on the hex goes.
@@ -649,11 +692,60 @@ pub fn camp_places(camps: usize) -> &'static [(f32, f32)] {
 /// only once built, so every spot is clear of the [`YARD`]: a store never makes way for animals.
 const RACK_AMONG_TENTS: (f32, f32, f32) = (0.02, -0.3, 0.38);
 const RACK_AMONG_HOUSES: (f32, f32, f32) = (-0.22, 0.12, 0.34);
-const GRANARY_BEHIND_TENTS: (f32, f32, f32) = (0.16, -0.46, 0.42);
-const GRANARY_IN_VILLAGE: (f32, f32, f32) = (-0.12, -0.4, 0.44);
-const GRANARY_IN_TOWN: (f32, f32, f32) = (0.24, 0.58, 0.36);
-const GRANARY_ALONE: (f32, f32, f32) = (-0.12, -0.4, 0.5);
-const GRANARY_AMONG_CAMPS: (f32, f32, f32) = (0.02, -0.34, 0.36);
+/// Where each store stands, and how big, as (x, y, size) with the foot at (x, y). A store with the hex to itself is
+/// its subject, so it stands near the middle and large; two stores share the middle side by side. Among buildings it
+/// is small and goes where no building, name or food dot covers more than a quarter of it (see the test). The pit is
+/// flat and the granary tall, so they do not share spots.
+type Spot = (f32, f32, f32);
+/// By [`Store`]: pit, granary, storehouse.
+type Spots = [Spot; 3];
+const ALONE: Spots = [(0.0, 0.34, 0.75), (0.0, 0.4, 0.85), (0.0, 0.38, 0.85)];
+const ALONE_IN_PAIR: Spots = [(-0.38, 0.32, 0.65), (-0.38, 0.36, 0.65), (0.38, 0.32, 0.65)];
+/// On a hex that something else works or keeps: behind the animals and the hunters, in the back of the hex.
+const ALONE_AMONG_WORK: Spots = [(-0.12, -0.4, 0.5), (-0.12, -0.4, 0.5), (0.34, -0.34, 0.5)];
+const AMONG_TENTS: Spots = [(0.68, -0.12, 0.3), (0.68, -0.16, 0.3), (-0.68, -0.12, 0.3)];
+const AMONG_LONGHOUSES: Spots = [(0.16, 0.08, 0.3), (0.16, 0.12, 0.3), (0.68, -0.2, 0.3)];
+const AMONG_TOWNHOUSES: Spots = [(-0.52, 0.3, 0.34), (-0.52, 0.3, 0.34), (0.52, 0.3, 0.34)];
+const AMONG_TWO_CAMPS: Spots = [(-0.64, 0.32, 0.3), (-0.64, 0.32, 0.3), (0.4, -0.2, 0.3)];
+const AMONG_THREE_CAMPS: Spots = [(-0.64, 0.48, 0.3), (-0.64, 0.48, 0.3), (0.68, 0.12, 0.3)];
+
+/// How near a store's foot a house's foot may stand before the house gives way to it.
+const STORE_TAKES_HOUSE: f32 = 0.28;
+
+/// Where each store on this hex stands.
+fn store_plots(h: &HexInput) -> Vec<Spot> {
+    let mut out = Vec::new();
+    if let Some((_, kind)) = food_store(h) {
+        out.push(store_spot(h, kind));
+    }
+    if h.storehouse.is_some() {
+        out.push(store_spot(h, Store::Storehouse));
+    }
+    out
+}
+
+/// No camp, sacred place, wonder, pen, herd, plant or deposit shares the hex, so a store is what it shows.
+fn has_the_hex_to_itself(h: &HexInput) -> bool {
+    Company::of(h).alone() && h.wood.is_none() && h.stone.is_none()
+}
+
+fn store_spot(h: &HexInput, store: Store) -> Spot {
+    let table = match (h.camp, h.beside.len()) {
+        (None, _) if !has_the_hex_to_itself(h) => ALONE_AMONG_WORK,
+        (None, _) if h.storehouse.is_some() && food_store(h).is_some() => ALONE_IN_PAIR,
+        (None, _) => ALONE,
+        (Some(_), 1) => AMONG_TWO_CAMPS,
+        (Some(_), n) if n > 1 => AMONG_THREE_CAMPS,
+        (Some(CampSize::Nomadic | CampSize::Camp), _) => AMONG_TENTS,
+        (Some(CampSize::Village), _) => AMONG_LONGHOUSES,
+        (Some(CampSize::Town | CampSize::City), _) => AMONG_TOWNHOUSES,
+    };
+    table[match store {
+        Store::Pit => 0,
+        Store::Granary => 1,
+        Store::Storehouse => 2,
+    }]
+}
 
 /// Where the sacred place stands and how big it is: in the middle of a camp (its name covers the front),
 /// out in front on worked land, and in the middle of a hex it has to itself.
@@ -915,7 +1007,7 @@ pub fn compose(h: &HexInput, atlas: &Atlas) -> Scene {
         if with.camps {
             shared_camps(&mut b, size, h);
         } else {
-            camp(&mut b, size, animals_here(h));
+            camp(&mut b, size, animals_here(h), &store_plots(h));
         }
         kept_clear.push((0.0, 0.0, 0.72));
     }
@@ -1077,7 +1169,7 @@ fn animals_here(h: &HexInput) -> usize {
     (own + grazing as usize).min(MOST_HERDS)
 }
 
-fn camp(b: &mut Builder, size: CampSize, animals: usize) {
+fn camp(b: &mut Builder, size: CampSize, animals: usize, plots: &[Spot]) {
     b.decal("yard", 0.0, 0.02, 1.08, 1.0);
     let (houses, more): (&[Placed], &[Placed]) = match size {
         CampSize::Nomadic => (NOMADS, &[]),
@@ -1092,6 +1184,13 @@ fn camp(b: &mut Builder, size: CampSize, animals: usize) {
             continue;
         }
         if b.on_the_wonder(*x, *y) {
+            continue;
+        }
+        // A store takes the place of the house it stands on.
+        if plots
+            .iter()
+            .any(|(px, py, _)| (x - px).hypot(y - py) < STORE_TAKES_HOUSE)
+        {
             continue;
         }
         let p = b.built(name, *x, *y, *z);
@@ -1153,22 +1252,62 @@ fn stores(b: &mut Builder, h: &HexInput, clear: &mut Vec<(f32, f32, f32)>) {
         };
         b.built("rack", x, b.before_the_wonder(x, y), z);
     }
-    if h.granary {
+    if let Some((still, kind)) = food_store(h) {
         b.section("granary");
-        let (x, y, z) = match h.camp {
-            None => GRANARY_ALONE,
-            Some(_) if shared => GRANARY_AMONG_CAMPS,
-            Some(CampSize::Nomadic | CampSize::Camp) => GRANARY_BEHIND_TENTS,
-            Some(CampSize::Village) => GRANARY_IN_VILLAGE,
-            Some(CampSize::Town | CampSize::City) => GRANARY_IN_TOWN,
+        let going = !h.granary && (h.granary_going || h.pit == Some(Raised::Going));
+        raise(b, h, kind, still, going, clear);
+    }
+    if let Some(raised) = h.storehouse {
+        b.section("storehouse");
+        let (still, going) = match raised {
+            Raised::Standing => ("storehouse", false),
+            Raised::Going => ("storehouse_frame", true),
         };
-        let y = b.before_the_wonder(x, y);
-        let p = b.built("granary", x, y, z);
-        if h.camp.is_none() {
-            p.rank = Rank::Hero;
-            b.worn(x, y, z * 1.6, 0.8);
+        raise(b, h, Store::Storehouse, still, going, clear);
+    }
+}
+
+/// How much bare ground lies under a store going up, as shares of its size and of full strength: a frame is pale
+/// against grass without it.
+const FRAME_GROUND: (f32, f32) = (2.2, 1.0);
+
+/// Stands one store on its spot. Alone, it is the hex's subject and keeps the hex's lead rank; one going up lies on
+/// worn ground so its frame reads against the grass.
+fn raise(
+    b: &mut Builder,
+    h: &HexInput,
+    kind: Store,
+    still: &str,
+    going: bool,
+    clear: &mut Vec<(f32, f32, f32)>,
+) {
+    let (x, y, z) = store_spot(h, kind);
+    let y = b.before_the_wonder(x, y);
+    if going {
+        b.worn(x, y, z * FRAME_GROUND.0, FRAME_GROUND.1);
+    } else if h.camp.is_none() {
+        b.worn(x, y, z * 1.6, 0.8);
+    }
+    let p = b.built(still, x, y, z);
+    if h.camp.is_none() {
+        p.rank = Rank::Hero;
+    }
+    clear.push((x, y, z * 0.7));
+    b.mark(MarkKind::Store(kind), x, y - z, false);
+}
+
+/// What the food-store branch shows on this hex: its picture, and what it is called. A granary going up over a finished pit shows
+/// its frame alone, never both.
+fn food_store(h: &HexInput) -> Option<(&'static str, Store)> {
+    if h.granary {
+        Some(("granary", Store::Granary))
+    } else if h.granary_going {
+        Some(("granary_frame", Store::Granary))
+    } else {
+        match h.pit? {
+            Raised::Standing => Some(("storage_pit", Store::Pit)),
+            Raised::Going => Some(("pit_dug", Store::Pit)),
         }
-        clear.push((x, y, z * 0.7));
     }
 }
 
@@ -2235,6 +2374,365 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Every context the stores can stand in: no camp, each camp size, and two or three bands sharing the hex.
+    fn store_contexts() -> Vec<HexInput> {
+        let sizes = [
+            CampSize::Nomadic,
+            CampSize::Camp,
+            CampSize::Village,
+            CampSize::Town,
+            CampSize::City,
+        ];
+        let mut out = vec![hex()];
+        for size in sizes {
+            out.push(HexInput {
+                camp: Some(size),
+                rack: true,
+                ..hex()
+            });
+            for others in 1..MOST_CAMPS {
+                out.push(HexInput {
+                    camp: Some(size),
+                    rack: true,
+                    beside: vec![CampInput { size, rack: true }; others],
+                    ..hex()
+                });
+            }
+        }
+        out
+    }
+
+    fn stand(a: &Prop, b: &Prop) -> bool {
+        let reach = STORE_CLEAR * (a.size + b.size);
+        (a.x - b.x).abs() < reach && (a.y - b.y).abs() < reach
+    }
+
+    /// How close two buildings may stand, in hex radii per unit of their sizes added: nearer than this they run together.
+    const STORE_CLEAR: f32 = 0.2;
+
+    /// A box on the hex in hex radii: left, top, right, bottom (y grows towards the viewer).
+    type Area = (f32, f32, f32, f32);
+
+    /// Where the band name pill and the food dot hang off a camp's token, in hex radii, at the zoom the pill first appears
+    /// at a legible size. The pill is a fixed number of screen pixels, so a nearer zoom gives it less of the hex.
+    const PILL_REF_RADIUS_PX: f32 = 40.0;
+    const PILL_WIDTH_PX: f32 = 70.0;
+    const PILL_HEIGHT_PX: f32 = 20.0;
+    const PILL_GAP_PX: f32 = 3.0;
+    const TOKEN_RADIUS: f32 = 0.34;
+    const DOT_AT: (f32, f32, f32) = (0.3, -0.3, 0.1);
+    /// The flame stands this tall and wide over the fire's foot, with a little ground of soot below it.
+    const FIRE_HALF: f32 = 0.1;
+    const FIRE_HEIGHT: f32 = 0.25;
+    const FIRE_SOOT: f32 = 0.03;
+
+    fn pill_under(cx: f32, cy: f32) -> Area {
+        let top = cy + TOKEN_RADIUS + PILL_GAP_PX / PILL_REF_RADIUS_PX;
+        let half = PILL_WIDTH_PX / PILL_REF_RADIUS_PX / 2.0;
+        (
+            cx - half,
+            top,
+            cx + half,
+            top + PILL_HEIGHT_PX / PILL_REF_RADIUS_PX,
+        )
+    }
+
+    /// The painted box of a prop: its width and height are shares of its size, and (x, y) is its foot.
+    fn painted(p: &Prop) -> Area {
+        (
+            p.x - p.size * p.still.w / 2.0,
+            p.y - p.size * p.still.h,
+            p.x + p.size * p.still.w / 2.0,
+            p.y,
+        )
+    }
+
+    fn overlap(a: Area, b: Area) -> f32 {
+        (a.2.min(b.2) - a.0.max(b.0)).max(0.0) * (a.3.min(b.3) - a.1.max(b.1)).max(0.0)
+    }
+
+    const STORE_STILLS: [&str; 6] = [
+        "storage_pit",
+        "pit_dug",
+        "granary",
+        "granary_frame",
+        "storehouse",
+        "storehouse_frame",
+    ];
+
+    /// What may cover a store on this hex: every building and sacred place, the camps' names and food dots, and the fires.
+    fn covers_of(h: &HexInput, atlas: &Atlas) -> Vec<Area> {
+        let bare = HexInput {
+            herds: Vec::new(),
+            plants: None,
+            wood: None,
+            stone: None,
+            ..h.clone()
+        };
+        let s = compose(&bare, atlas);
+        let stores = STORE_STILLS.map(|n| atlas.still(n));
+        let mut out: Vec<Area> = s
+            .props
+            .iter()
+            .filter(|p| p.fixed && !stores.contains(&p.still))
+            .map(painted)
+            .collect();
+        for a in s.actors.iter().filter(|a| matches!(a.act, Act::Fire)) {
+            out.push((
+                a.x - FIRE_HALF,
+                a.y - FIRE_HEIGHT,
+                a.x + FIRE_HALF,
+                a.y + FIRE_SOOT,
+            ));
+        }
+        if let Some(size) = h.camp {
+            let _ = size;
+            let places = camp_places(1 + h.beside.len());
+            for (cx, cy) in places {
+                let (dx, dy, r) = DOT_AT;
+                out.push((cx + dx - r, cy + dy - r, cx + dx + r, cy + dy + r));
+                out.push(pill_under(*cx, *cy));
+            }
+        }
+        out
+    }
+
+    /// The share of a painted store that is covered, counting every cover whole.
+    fn covered(me: Area, covers: &[Area]) -> f32 {
+        let own = (me.2 - me.0) * (me.3 - me.1);
+        covers.iter().map(|c| overlap(me, *c)).sum::<f32>() / own
+    }
+
+    /// The most of a store's picture that a building, name or food dot hides in any hex of its kind.
+    const STORE_HIDDEN_AT_MOST: f32 = 0.25;
+
+    #[test]
+    fn no_store_is_hidden_by_a_building_a_name_or_a_food_dot() {
+        let atlas = Atlas::bundled();
+        let food = [
+            (false, false, Some(Raised::Standing)),
+            (false, false, Some(Raised::Going)),
+            (true, false, None),
+            (false, true, None),
+        ];
+        let mut failures: Vec<String> = Vec::new();
+        for context in store_contexts() {
+            for sacred in [None, Some(Sacred::Offerings), Some(Sacred::Monument)] {
+                let base = HexInput {
+                    sacred,
+                    ..context.clone()
+                };
+                for (granary, going, pit) in food {
+                    for storehouse in [None, Some(Raised::Standing), Some(Raised::Going)] {
+                        let h = HexInput {
+                            granary,
+                            granary_going: going,
+                            pit,
+                            storehouse,
+                            ..base.clone()
+                        };
+                        let s = compose(&h, &atlas);
+                        let covers = covers_of(&h, &atlas);
+                        let stores = STORE_STILLS.map(|n| atlas.still(n));
+                        let mine: Vec<&Prop> = s
+                            .props
+                            .iter()
+                            .filter(|p| stores.contains(&p.still))
+                            .collect();
+                        // A store hides another one's picture too, so each is measured against the rest as well.
+                        for (i, p) in mine.iter().enumerate() {
+                            let mut hiding = covers.clone();
+                            hiding.extend(
+                                mine.iter()
+                                    .enumerate()
+                                    .filter(|(j, _)| *j != i)
+                                    .map(|(_, q)| painted(q)),
+                            );
+                            let seen = covered(painted(p), &hiding);
+                            if seen > STORE_HIDDEN_AT_MOST {
+                                failures.push(format!(
+                                    "{:.2} hidden at ({:.2},{:.2}) camp {:?} beside {} sacred {:?} granary {granary}/{going} pit {pit:?} storehouse {storehouse:?}",
+                                    seen, p.x, p.y, h.camp, h.beside.len(), sacred
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        failures.sort();
+        failures.dedup();
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn a_storehouse_stands_clear_of_everything_and_of_the_other_store_branch() {
+        let atlas = Atlas::bundled();
+        let storehouse = atlas.still("storehouse");
+        let food_stores = [
+            (false, false, None),
+            (true, false, None),
+            (false, true, None),
+            (false, false, Some(Raised::Standing)),
+            (false, false, Some(Raised::Going)),
+        ];
+        for context in store_contexts() {
+            for sacred in [None, Some(Sacred::Offerings), Some(Sacred::Monument)] {
+                for herds in [0, MOST_HERDS] {
+                    for (granary, going, pit) in food_stores {
+                        let h = HexInput {
+                            granary,
+                            granary_going: going,
+                            pit,
+                            storehouse: Some(Raised::Standing),
+                            sacred,
+                            herds: (0..herds)
+                                .map(|i| herd(&format!("h{i}"), "goat", Keep::Tamed))
+                                .collect(),
+                            ..context.clone()
+                        };
+                        let s = compose(&h, &atlas);
+                        let mine: Vec<_> =
+                            s.props.iter().filter(|p| p.still == storehouse).collect();
+                        assert_eq!(mine.len(), 1, "{h:?}");
+                        let me = mine[0];
+                        for p in s.props.iter().filter(|p| p.fixed && p.still != storehouse) {
+                            assert!(!stand(me, p), "storehouse on a building: {h:?} {p:?}");
+                        }
+                        for a in s.actors.iter().filter(|a| matches!(a.act, Act::Fire)) {
+                            let fire = Prop {
+                                x: a.x,
+                                y: a.y,
+                                size: 0.3,
+                                ..*me
+                            };
+                            assert!(!stand(me, &fire), "storehouse on a fire: {h:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn each_store_is_drawn_once_in_the_picture_of_its_rung() {
+        let atlas = Atlas::bundled();
+        let cases = [
+            (
+                HexInput {
+                    pit: Some(Raised::Standing),
+                    ..hex()
+                },
+                "storage_pit",
+            ),
+            (
+                HexInput {
+                    pit: Some(Raised::Going),
+                    ..hex()
+                },
+                "pit_dug",
+            ),
+            (
+                HexInput {
+                    granary: true,
+                    ..hex()
+                },
+                "granary",
+            ),
+            (
+                HexInput {
+                    granary_going: true,
+                    ..hex()
+                },
+                "granary_frame",
+            ),
+            (
+                HexInput {
+                    storehouse: Some(Raised::Standing),
+                    ..hex()
+                },
+                "storehouse",
+            ),
+            (
+                HexInput {
+                    storehouse: Some(Raised::Going),
+                    ..hex()
+                },
+                "storehouse_frame",
+            ),
+        ];
+        let names = [
+            "storage_pit",
+            "pit_dug",
+            "granary",
+            "granary_frame",
+            "storehouse",
+            "storehouse_frame",
+        ];
+        for context in store_contexts() {
+            for (stores, shows) in &cases {
+                let h = HexInput {
+                    pit: stores.pit,
+                    granary: stores.granary,
+                    granary_going: stores.granary_going,
+                    storehouse: stores.storehouse,
+                    ..context.clone()
+                };
+                let s = compose(&h, &atlas);
+                for name in names {
+                    let drawn = s
+                        .props
+                        .iter()
+                        .filter(|p| p.still == atlas.still(name))
+                        .count();
+                    assert_eq!(drawn, usize::from(name == *shows), "{name} in {h:?}");
+                }
+                let named = s
+                    .marks
+                    .iter()
+                    .filter(|m| matches!(m.kind, MarkKind::Store(_)));
+                assert_eq!(named.count(), 1, "one name for the one store in {h:?}");
+            }
+        }
+    }
+
+    /// A granary going up over a finished pit shows its frame alone, and a pit with a storehouse beside it draws both.
+    #[test]
+    fn a_granary_going_up_replaces_the_pit_and_a_storehouse_shares_the_hex() {
+        let atlas = Atlas::bundled();
+        let h = HexInput {
+            granary_going: true,
+            pit: Some(Raised::Standing),
+            storehouse: Some(Raised::Going),
+            ..hex()
+        };
+        let s = compose(&h, &atlas);
+        let drawn = |name| {
+            s.props
+                .iter()
+                .filter(|p| p.still == atlas.still(name))
+                .count()
+        };
+        assert_eq!(drawn("granary_frame"), 1);
+        assert_eq!(drawn("storage_pit"), 0);
+        assert_eq!(drawn("storehouse_frame"), 1);
+        let kinds: Vec<_> = s.marks.iter().map(|m| m.kind).collect();
+        assert_eq!(
+            kinds
+                .iter()
+                .filter(|k| matches!(k, MarkKind::Store(Store::Granary)))
+                .count(),
+            1
+        );
+        assert_eq!(
+            kinds
+                .iter()
+                .filter(|k| matches!(k, MarkKind::Store(Store::Storehouse)))
+                .count(),
+            1
+        );
     }
 
     /// Whatever else is on the hex, and nothing stands on it.

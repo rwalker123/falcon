@@ -83,6 +83,7 @@ func _show(band: Dictionary, frame: String) -> void:
 	h._push_bands([band])
 	h._hud._bandpanel.rerender()
 	await h._settle()
+	_assert_hover_partitions(band, frame)
 	await h._save(frame)
 	_fits(frame)
 
@@ -188,6 +189,11 @@ func run(harness) -> void:
 
 	var band := chief_band(_all_orders())
 	await _show(band, "band_orders_work_all")
+	# The same frame at the LEFT dock, where the Work tab usually lives.
+	h._panel.set_dock(SIDE_LEFT)
+	await _show(band, "band_orders_work_all_left")
+	h._panel.set_dock(SIDE_RIGHT)
+	await h._settle()
 	h._assert_band_panel("band orders: the Work tab draws ONE orders group", _group_count() == 1)
 	h._assert_band_panel("…titled for the chief", _has("ORRIN'S ORDERS") or _has("Orrin's orders"))
 	h._assert_band_panel("…and the header carries the leader's portrait (art on disk: %s)" % LeaderPortrait.has_art(),
@@ -199,11 +205,11 @@ func run(harness) -> void:
 	h._assert_band_panel("…the refilling state with its ETA", _has("Refilling · back to") and _has("20 turns") and _has("in ≈"))
 	h._assert_band_panel("…every order starts FOLDED: no site rows, no Also lines, no reserve line",
 		not _has("↳ Also") and _carets_open() == [false, false, false, false] and _reserve_lines().is_empty())
-	h._assert_band_panel("…the summary is `31 / 34` with its hover and no alert", _summary_number() == "31 / 34" and _summary_tip().begins_with("31 on Orrin's orders") and _alert_tip() == "")
-	# The fixture's order crews (31) and idle hands (3) already fill the band's 34, so the scout's 2 are named and the hover
-	# invents no `yours` figure (never a negative).
+	h._assert_band_panel("…the summary is `29 / 34` with its hover and no alert", _summary_number() == "29 / 34" and _summary_tip().begins_with("29 on Orrin's orders") and _alert_tip() == "")
+	# The fixture's declared order crews (31) over-fill the band once the 3 idle and the scout's 2 are kept, so the declared crew
+	# gives way to 29: the hover always adds up to the 34, and invents no `yours` figure.
 	h._assert_band_panel("…its hover names each group of hands: orders, roles, idle (%s)" % _summary_tip(),
-		_summary_tip() == "31 on Orrin's orders, 2 in roles, 3 idle")
+		_summary_tip() == "29 on Orrin's orders, 2 in roles, 3 idle")
 	h._assert_band_panel("…the by-products", _has("Hide · 14 on hand") and _has("+0.4 a turn from hunting"))
 	h._assert_band_panel("…and the player's row under Yours", h._collect_meta_controls(h._panel,
 		String(HudWorkVocab.WORK_SECTION_HEAD_META)).size() >= 2)
@@ -610,3 +616,15 @@ func _limits_falling_and_slow() -> void:
 	solo[0].merge({"on_hand": 12.0, "limit": "kit", "limit_item": BASKET, "limit_count": KIT_SHORT_COUNT}, true)
 	await _show(chief_band(solo), "band_orders_work_slow_kit")
 	h._assert_band_panel("…one waiting order gives its reason", _alert_tip() == "Food waits — short 7 baskets")
+
+## THE HOVER SPLITS EVERY WORKING-AGE HAND: the numbers in the summary's hover add up to the band's `working_age`, on every
+## band this harness shows that draws a summary.
+func _assert_hover_partitions(band: Dictionary, frame: String) -> void:
+	var tip := _summary_tip()
+	if tip == "":
+		return
+	var sum := 0
+	for part in tip.split(", "):
+		sum += int(part.split(" ")[0])
+	h._assert_band_panel("the summary hover of %s adds up to the band's %d working-age hands (%s)" % [frame, int(band.get("working_age", 0)), tip],
+		sum == int(band.get("working_age", 0)))

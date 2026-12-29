@@ -12,14 +12,14 @@ use crate::living_land::compose::{
 };
 use crate::living_land::draw::INSTANCE_FLOATS;
 use crate::living_land::facts::{
-    CampFact, Facts, Foreign, HerdFact, Job, Ladder, Patch, Sight, Work, Working,
+    CampFact, Facts, Foreign, HerdFact, Job, Ladder, Patch, Sight, StoreFact, StoreKind, Work,
+    Working, GRANARY_RUNG,
 };
 use crate::living_land::party::{PartyRow, IN_FRONT_OF_CAMP};
 use crate::living_land::world::{Frame, World, PARTY_FROM};
 
 const NO_OWNER: i32 = -1;
 const MONUMENT_RUNG: &str = "belief:monument";
-const GRANARY_RUNG: &str = "food_stores:granary";
 const RACK_RUNG: &str = "camp_stores:drying_rack";
 /// Instance buffers grow in these steps, so a frame seldom resizes one.
 const LEAST_INSTANCES: usize = 256;
@@ -46,6 +46,12 @@ fn text(d: &VarDictionary, key: &str) -> String {
     d.get(key)
         .and_then(|v| v.try_to::<GString>().ok())
         .map_or_else(String::new, |s| s.to_string())
+}
+
+fn flag(d: &VarDictionary, key: &str) -> bool {
+    d.get(key)
+        .and_then(|v| v.try_to::<bool>().ok())
+        .unwrap_or(false)
 }
 
 fn owner(d: &VarDictionary) -> Option<i32> {
@@ -262,7 +268,8 @@ impl LivingLandEngine {
             .collect();
     }
 
-    /// The snapshot's `tile_improvements` rows. Only a finished monument or granary is drawn.
+    /// The snapshot's `tile_improvements` rows. A finished monument or granary is drawn, and so is every store (pit, storehouse), finished or
+    /// going up. **A going-up store is the viewer's own**: the destination is fogged in the snapshot for another people's.
     #[func]
     fn set_improvements(&mut self, improvements: VarArray) {
         let holding = |rung| {
@@ -273,6 +280,24 @@ impl LivingLandEngine {
         };
         self.facts.monuments = holding(MONUMENT_RUNG);
         self.facts.granaries = holding(GRANARY_RUNG);
+        self.facts.stores = rows(&improvements)
+            .filter_map(|i| {
+                let building = flag(&i, "is_queued") || float(&i, "build_fraction") > 0.0;
+                let kind = StoreKind::of_row(
+                    &text(&i, "branch"),
+                    &text(&i, "current_rung"),
+                    &text(&i, "build_destination_rung"),
+                    building,
+                )?;
+                let blocked = !text(&i, "build_blocked_reason").is_empty();
+                Some(StoreFact {
+                    at: (int(&i, "tile_x"), int(&i, "tile_y")),
+                    kind,
+                    progress: float(&i, "build_fraction").clamp(0.0, 1.0),
+                    stalled: blocked || (flag(&i, "is_queued") && int(&i, "builders_staffed") == 0),
+                })
+            })
+            .collect();
     }
 
     /// The hexes the player's bands hold sacred.
@@ -384,6 +409,25 @@ impl LivingLandEngine {
         self.world.set_scene(picture.hexes, &picture.supplies, time);
     }
 
+    /// Every store on the ground, for the map's icons: `{tile, store, branch, going, progress, stalled}` (`store` is `pit`, `granary` or `storehouse`;
+    /// `progress` runs 0..1 while one goes up).
+    /// It is the same facts the land is drawn from, so an icon and a picture cannot disagree about what stands where.
+    #[func]
+    fn stores(&self) -> VarArray {
+        let mut out = VarArray::new();
+        for s in self.facts.standing_stores() {
+            let mut d = VarDictionary::new();
+            d.set("tile", Vector2i::new(s.at.0, s.at.1));
+            d.set("store", s.store.id());
+            d.set("branch", s.store.branch());
+            d.set("going", s.going);
+            d.set("progress", s.progress);
+            d.set("stalled", s.stalled);
+            out.push(&d.to_variant());
+        }
+        out
+    }
+
     /// Every named thing drawn: `{kind, tile, at, minor, seen}` with `at` from the hex centre in hex
     /// radii, plus `herd` (its id), `species` (what leads the ground) or a wonder's `site_id`.
     #[func]
@@ -406,6 +450,11 @@ impl LivingLandEngine {
                     MarkKind::Stone => "stone",
                     MarkKind::Sacred(Sacred::Offerings) => "sacred",
                     MarkKind::Sacred(Sacred::Monument) => "monument",
+                    MarkKind::Store(store) => {
+                        d.set("store", store.id());
+                        d.set("branch", store.branch());
+                        "store"
+                    }
                     MarkKind::Wonder(wonder) => {
                         d.set("site_id", wonder.id());
                         "wonder"

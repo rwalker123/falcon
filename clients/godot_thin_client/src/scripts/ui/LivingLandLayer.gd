@@ -31,6 +31,7 @@ const KIND_WOOD := "wood"
 const KIND_SACRED := "sacred"
 const KIND_MONUMENT := "monument"
 const KIND_WONDER := "wonder"
+const KIND_STORE := "store"
 
 var _view: MapView = null
 var _engine: LivingLandEngine = null
@@ -46,6 +47,7 @@ var _grid := Vector2i.ZERO
 var _shown_at: Array = []
 var _covers_ground := false
 var _marks: Array = []
+var _store_places: Array = []     # every store on the ground, for the icons: {tile, store, branch, going}
 var _anchors: Dictionary = {}      # secondary marker key -> Vector2 from the hex centre, in hex radii
 var _camps: Dictionary = {}        # tile -> entities of the bands whose camps are drawn there, the front one first
 var _front_band := NO_BAND         # the selection `_camps` was worked out for
@@ -108,6 +110,7 @@ func take_deposits(rows: Array) -> void:
 
 func take_improvements(rows: Array) -> void:
 	_engine.set_improvements(rows)
+	_store_places = _engine.stores()
 	_stale = true
 
 ## Leave this world: the next picture opens as it stands, and nothing walks in from the last one.
@@ -130,6 +133,10 @@ func active() -> bool:
 
 ## Where this layer draws the thing a secondary marker stands for, from its hex centre in hex radii, or
 ## `NO_ANCHOR` when the marker is still needed.
+## Every store on the ground (`{tile, store, branch, going}`), from the same facts the land is drawn from, for the map's icons.
+func store_places() -> Array:
+	return _store_places
+
 func anchor_of(key: String) -> Vector2:
 	return _anchors.get(key, NO_ANCHOR) if visible else NO_ANCHOR
 
@@ -389,6 +396,8 @@ func _index_anchors() -> void:
 				key = _view.secondary_belief_key(tile.x, tile.y)
 			KIND_WONDER:
 				key = _view.secondary_wonder_key(tile.x, tile.y, String(mark["site_id"]))
+			KIND_STORE:
+				key = _view.secondary_store_key(tile.x, tile.y, String(mark["branch"]))
 			KIND_HERD:
 				key = _view.secondary_herd_key(String(mark["herd"]))
 			var material:

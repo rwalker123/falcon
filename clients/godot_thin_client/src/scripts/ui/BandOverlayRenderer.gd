@@ -1005,10 +1005,14 @@ static func badge_font_size(radius: float) -> int:
 const BADGE_EDGE_WIDTH := 2.5
 
 func _draw_badge_progress(box: Rect2, entry: Dictionary) -> void:
-	var color := HudStyle.DANGER if bool(entry.get("stalled", false)) else HudStyle.HEALTHY
+	draw_build_edge(box, float(entry.get("building_progress", 0.0)), bool(entry.get("stalled", false)))
+
+## The edge itself, for a plate that is not a source's badge (a store going up).
+func draw_build_edge(box: Rect2, progress: float, stalled: bool) -> void:
+	var color := HudStyle.DANGER if stalled else HudStyle.HEALTHY
 	var edge := box.grow(BADGE_EDGE_WIDTH * 0.5)
 	_view.draw_polyline(pill_edge(edge, 1.0), Color(color, color.a * RING_TRACK_ALPHA_FACTOR), BADGE_EDGE_WIDTH, true)
-	var done := pill_edge(edge, float(entry.get("building_progress", 0.0)))
+	var done := pill_edge(edge, progress)
 	if done.size() > 1:
 		_view.draw_polyline(done, color, BADGE_EDGE_WIDTH, true)
 

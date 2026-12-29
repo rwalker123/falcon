@@ -725,22 +725,32 @@ static func summary_of(band: Dictionary, orders: Array, item_names: Dictionary =
             waiting.append(order_label)
             waiting_reasons.append(phrase)
     var total := int(band.get("working_age", 0))
+    # THE PARTS PARTITION `working_age`. The orders' crews are the server's declared heads and the idle / named counts are the panel's
+    # own tally of the roster, so over-allocated data would sum past the band: the trusted tallies (idle, then the named parts) keep
+    # their hands and the orders' declared crew gives way, so the hover never adds up to more people than the band has.
+    var left := total
+    var idle_part := mini(idle, left)
+    left -= idle_part
+    var named_parts: Dictionary = {}
+    for word in named:
+        var named_part := mini(int(named[word]), left)
+        named_parts[word] = named_part
+        left -= named_part
+    takes = mini(takes, left)
+    left -= takes
+    var yours := left
     var parts: Array[String] = []
     if takes > 0:
         parts.append(SUMMARY_TIP_ORDERS_FORMAT % [takes, possessive_lower(band)])
-    var named_total := 0
-    for word in named:
-        named_total += int(named[word])
-    var yours := maxi(total - takes - idle - named_total, 0)
     if yours > 0:
         parts.append(SUMMARY_TIP_YOURS_FORMAT % yours)
-    for word in named:
-        if int(named[word]) > 0:
+    for word in named_parts:
+        if int(named_parts[word]) > 0:
             var part_word := String(word).to_lower()
             parts.append((SUMMARY_TIP_JOB_PART_FORMAT if part_word in SUMMARY_TIP_JOB_PARTS \
-                else SUMMARY_TIP_PART_FORMAT) % [int(named[word]), part_word])
-    if idle > 0:
-        parts.append(SUMMARY_TIP_IDLE_FORMAT % idle)
+                else SUMMARY_TIP_PART_FORMAT) % [int(named_parts[word]), part_word])
+    if idle_part > 0:
+        parts.append(SUMMARY_TIP_IDLE_FORMAT % idle_part)
     var alert := ""
     var tone := TONE_PLAIN
     if not falling.is_empty():
@@ -753,7 +763,15 @@ static func summary_of(band: Dictionary, orders: Array, item_names: Dictionary =
         tone = TONE_WARN
     var cells := [{"slot": "orders", "text": SUMMARY_NUMBER_FORMAT % [takes, total], "icon": SUMMARY_ICON_PEOPLE,
         "ink": HudStyle.INK_DIM, "tip": SUMMARY_TIP_JOIN.join(parts)}]
-    return {"cells": cells, "tip": SUMMARY_TIP_JOIN.join(parts), "alert": alert, "alert_tone": tone, "takes": takes, "total": total}
+    return {"cells": cells, "tip": SUMMARY_TIP_JOIN.join(parts), "alert": alert, "alert_tone": tone, "takes": takes, "total": total,
+        "parts": takes + yours + idle_part + _sum_of(named_parts)}
+
+## The sum of a `{word: count}` dictionary's counts.
+static func _sum_of(counts: Dictionary) -> int:
+    var sum := 0
+    for word in counts:
+        sum += int(counts[word])
+    return sum
 
 ## One summary warning. Every order's reason empty -> the hands wording (`hands_format`). Every reason
 ## present and one order -> `Food is running down — short 7 baskets`. Several orders, or a mix of hands

@@ -283,7 +283,10 @@ static func tile_store_state(tile_row: Dictionary, rung_key: String) -> int:
 	var held := String(tile_row.get("current_rung", ""))
 	if held.split(RUNG_ID_SEPARATOR)[-1] == rung_key:
 		return StoreState.BUILT
-	return StoreState.BUILDING if bool(tile_row.get("is_queued", false)) else StoreState.NOT_BUILT
+	# A queued build is BUILDING, and so is a tile whose own meter already holds progress: a tribe's work is raised by the
+	# levy, whose declaration may not sit in THIS band's queue, but the improvement's meter is the tile's own.
+	var raised := float(tile_row.get("build_fraction", 0.0)) > 0.0
+	return StoreState.BUILDING if bool(tile_row.get("is_queued", false)) or raised else StoreState.NOT_BUILT
 
 ## **WHAT A TILE STORE ROW NAMES AND HOW IT STATES IT** -- `{rung_key, state}` off the tile's own published
 ## improvement row, so a held pit is not renamed for the rung above it. `next_key` is the bare key of the band's
@@ -336,6 +339,16 @@ const KIND_STOREHOUSE := "Storehouse"
 const KIND_PIT := "Storage pit"
 const KIND_GRANARY := "Granary"
 const GRANARY_RUNG := "granary"
+## The living land's own word for each store (`LivingLandEngine.stores()` / its `store` marks) and the art + name it has.
+const STORE_ID_PIT := "pit"
+const STORE_ID_GRANARY := "granary"
+const STORE_ID_STOREHOUSE := "storehouse"
+const STORE_ART := {STORE_ID_PIT: "storage_pit", STORE_ID_GRANARY: "granary", STORE_ID_STOREHOUSE: "storehouse"}
+const STORE_NAMES := {STORE_ID_PIT: KIND_PIT, STORE_ID_GRANARY: KIND_GRANARY, STORE_ID_STOREHOUSE: KIND_STOREHOUSE}
+
+## `Storage pit` / `Granary` / `Storehouse` for the living land's store id, `""` for an id it does not know.
+static func store_name_of(store_id: String) -> String:
+	return String(STORE_NAMES.get(store_id, ""))
 ## The tile row's own keys (`stores_goods` is true for a goods store, `store_capacity` > 0 for any store).
 const STORES_GOODS_KEY := "stores_goods"
 const STORE_CAPACITY_KEY := "store_capacity"

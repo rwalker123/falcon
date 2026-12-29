@@ -2556,6 +2556,16 @@ means no build is declared there. The Work tab therefore draws a build where the
   pill of its own.
 - **Tile and band improvements have no chip.** Their GROUNDWORK crew rows (`_build_tile_row`,
   `_build_band_improvement_row`) are read-only, and no client control starts such a build.
+- **A tile row is a button to its hex.** A left press on a GROUNDWORK tile row (`_build_tile_row`, every
+  tile branch) goes to the hex and opens that branch's sheet through `_open_source_sheet`, which for a tile
+  row sends the BRANCH in the signal's last slot (`source_sheet_requested(kind, x, y, herd_id, slot)`:
+  a tile's slot is its branch, the others' their material). The ladder chip keeps its own press, and the
+  drying rack, which has no hex, stays a plain row.
+- **A store's tile row is read off the tile's own row, like with like.** `tile_store_row` compares the
+  held rung (bare, `unhoused`) with the catalog root rung through `_bare_rung`, because the catalog key is
+  full (`goods_stores:unhoused`); comparing them raw once read the root rung as a store already built.
+  A tile reads BUILDING when the row is `is_queued` or its `build_fraction` is above 0: a tribe's work is
+  raised by the levy, whose declaration need not sit in the viewing band's own queue.
 
 **Frames:** `band_panel_build_crews` (a patch, a herd and a working each wearing its chip: the staffed,
 the no-hands and the tool-short hovers, and a real click sending `unqueue`) ·

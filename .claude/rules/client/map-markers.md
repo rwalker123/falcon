@@ -52,7 +52,7 @@ are grouped near the top of `MapView.gd`, after the FoW/height consts.)
 - **SECONDARY — herds / food sites (and a WORKED patch off a gathering site, #979) / wondrous sites / worked WORKINGS** ring the hex in **fixed edge
   slots**
   (`SECONDARY_SLOT_OFFSETS`, near the hex corners), computed once per frame in
-  `_compute_secondary_slots` by category priority **sacred → wonder → food → herd → working** (an army claims no slot) (sequential fill,
+  `_compute_secondary_slots` by category priority **sacred → wonder → food → herd → working → store** (an army claims no slot) (sequential fill,
   so icons never jump frame-to-frame). Cap `SECONDARY_VISIBLE_CAP` (3) visible icons; extras
   collapse into a `+N` overflow chip (`_draw_secondary_overflow`). Glyphs drop the old dark
   backing disc for a 1px drop shadow (`_draw_marker_glyph`). Herd migration arrow is thinner
@@ -580,7 +580,7 @@ the wonder the icon gets no slot (`living-land.md`).
 ## Sacred site holds slot 0
 
 The player's sacred-ground urn is the FIRST secondary category (`sacred → wonder → food → herd →
-working`), so on its hex it always holds `SECONDARY_SLOT_OFFSETS[0]` (upper-left) and every other icon
+working → store`), so on its hex it always holds `SECONDARY_SLOT_OFFSETS[0]` (upper-left) and every other icon
 shifts down one slot. It counts toward `SECONDARY_VISIBLE_CAP`, so a hex with the urn shows at most two
 other icons before the `+N` chip. It used to be drawn at the hex centre, under the band tokens, and a
 band standing on its own sacred site hid it.
@@ -727,3 +727,18 @@ mortar, maintenance, cbrn, aviation_fixed, missile, signal, transportation and s
 `CampStoryRenderer` (owned by `MapView`, drawn after the unit symbols) draws from the story controller's `map_story()` pushed through `Hud.camp_story_map_changed` to `Main` to `MapView.set_camp_story`: an **amber outline** in the hex of a camp an army closes on (`threatened_camps`: once per camp, and not where the hex holds a battle, whose own mark speaks) with an arrow from the army, the occupier's **flag** over an occupied camp, and the **battlefield**: a battle is drawn INTO its hex (`draw_battlefields`, before the band tokens, labels and corner icons, so it takes no slot): two swords at +-45 degrees (blade, guard, grip, pommel, scaled with the hex radius), a double outline just inside the hex edge (outer `BATTLE_OUTER_WIDTH`, inner `BATTLE_INNER_WIDTH`, constant SCREEN width) and a faint wash. The `battlefields` entries are `{id, tile, state}` read from `BattleController.battle_marks()`, never a second record; one hex's loudest state wins (`BATTLE_STATE_PRECEDENCE`). **The state is the ink**: `fighting` `DANGER` and pulsing on the `MapView._symbol_time` clock (the map redraws on it only while some held battle fights, `has_fighting`), `held` `WARN` and still, `fallen` dark red over a darkened hex, `watching` (an onlooker's) grey and dashed. **Three zoom levels reuse the map's own thresholds** (`CampStoryRenderer.detail_for`): NEAR at `ICON_MIN_DETAIL_RADIUS` and above (swords faint, wash light), FAR below it (swords strong, wash stronger), REGION below `TEMPERATURE_HATCH_MIN_RADIUS` (no swords; the hex filled with the state colour, pulsing while fighting, a single outline). A mark lasts the turn the battle was on the wire (a settled one for one frame) and every turn an unsettled one fights. The story is replaced whole. Harness: `map_preview` `_camp_story_marks_state` (the three zooms and the detail level each reaches) and `chapters/battle_marks.gd` (the state per outcome).
 
 **Scout parties are NATO symbols too.** `UnitSymbolRenderer.build_specs` takes the viewer's own scouting expeditions (an expedition on none of the named missions; an `attack` march party is never one — `HudExpeditionVocab.is_army_march_party` is the one predicate, shared with `MapView._units_on_tile` and `BandMarkerRenderer.draw_primary_bands`, so a march party draws neither a recon symbol nor a band token, only its army's symbol) as `KIND_SCOUTS` specs: the `reconnaissance` icon, the APP-6 team mark `Ø` in the level slot (`LEVEL_TEAM`), a heading arrow to the army it follows (`expedition_follow_unit`), caption `Recon` when following and `Scout` otherwise. Another people's sighted scouts (sighted `kind` = `scouts`) are a diamond in their colour captioned `their recon`; a scouts entry never raises a camp warning. `kind` (`SightedArmyState.kind`, "army" or "scouts"; a scouts entry has `levelWord` "recon", status "following" and a synthetic unit key near 2^62 + band id) and `expedition_follow_unit` (`PopulationCohortState.expeditionFollowUnit`, the followed army's key in the same key space as `SightedArmyState.unit`) are decoded by `dict/battles.rs` / `dict/population.rs`. A scouts entry is targetable like an army (`OrderOfBattleController._targetable`) and its picker option and card read hands, not warriors. A following own party reads "Recon (following <army>)" in `DetailFormat.party_mission_label`, naming the army through `HudBandLaborState.sighted_army_name`.
+
+## Stores (storage pit, granary, storehouse)
+
+**The store is the last secondary category**, so no icon that exists moves. Its key is
+`store_key(x, y, branch)` (`store:<x>,<y>:<branch>`): the pit and the granary are rungs of one branch
+(`food_stores`), the storehouse is `goods_stores`, so a hex holds at most one of each. The places come from
+the living land's own facts (`LivingLandLayer.store_places`, pushed in by `MapView._draw` ahead of
+`compute_slots`), so an icon and a picture cannot disagree. Sorted on the key within a hex; an explored hex
+shows them (they stay in the mist); where the land draws the store it has an anchor and takes no slot.
+The icon is the store's `hud` mark (`storage_pit`, `granary`, `storehouse`) at the secondary icon size; one
+going up is dimmed (`STORE_GOING_ALPHA`) and ringed: the ring is the build meter (`progress`, the tile row's
+`build_fraction`), filling clockwise from the top over a faint whole ring, red when `stalled` (the row names a
+`build_blocked_reason`, or is queued with no `builders_staffed`; a tribe's levy raising it is never red). Where the land draws the store, a going-up one carries a `NN%`
+plate at its mark with the same edge (`BandOverlayRenderer.draw_build_edge`), put away with the other counts.
+Stores count toward `SECONDARY_VISIBLE_CAP`; the `+N` chip rolls up worked sources only, so a hidden store adds no mark.

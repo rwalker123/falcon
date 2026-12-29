@@ -11,7 +11,7 @@ extends RefCounted
 ## **THE COMMAND LINES ARE ASSERTED THROUGH THE REAL EMITTERS** - a press on the control, the HUD signal it
 ## raises, and `Main.format_tribe_command` / `format_tribe_scout` / `format_chief_proposal` spelling it.
 
-const EXPECTED_CHECKPOINTS := 103
+const EXPECTED_CHECKPOINTS := 104
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
@@ -1314,6 +1314,14 @@ func _rushford_walk(panel: BandCityPanel, bandpanel, roster: Array) -> void:
 	await h._settle()
 	var orders_open := _zone_fit_report(panel)
 	await h._save("tribe_rushford_orders_opened")
+	# THE SUMMARY HOVER SPLITS EVERY HAND on a REAL decoded band (this fixture is a snapshot dump): its parts add up to Rushford's working age.
+	var summaries := _collect_meta(_panel(), String(HudOrdersVocab.ORDER_SUMMARY_META))
+	var summary_sum := 0
+	var summary_tip := (summaries[0] as Control).tooltip_text if not summaries.is_empty() else ""
+	for part in summary_tip.split(", "):
+		summary_sum += int(part.split(" ")[0])
+	h._assert_hud("Rushford's orders hover splits all %d working-age hands (%s)" % [int(bands[0]["working_age"]), summary_tip],
+		not summaries.is_empty() and summary_sum == int(bands[0]["working_age"]))
 	var cards := _collect_meta(_panel(), String(HudOrdersVocab.ORDER_GROUP_META))
 	h._assert_hud("side dock: the chief's orders card is whole, outlined, with its order rows inside it (%d card)" % cards.size(),
 		cards.size() == 1 and _box_pieces(_panel()).is_empty()

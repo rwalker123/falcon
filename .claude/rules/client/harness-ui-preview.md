@@ -3868,7 +3868,7 @@ panels mount once and keep their scroll; `ProductionLayout` is pure arithmetic o
 ## `chapters/logistics_stores.gd` — goods left in the open and the storehouse (#1077, piece 1)
 
 Appended LAST in `CHAPTERS`, after `logistics_make_for`. Frames: `stores_open_wide`, `stores_open_narrow`,
-`stores_storehouse_pick_banner`, `targeting_banner_long_move_stores`, `storehouse_work_rows`,
+`stores_storehouse_pick_banner`, `targeting_banner_long_move_stores`, `storehouse_rows_floating`, `work_groundwork_stores`,
 `tile_card_store_abandoned`, `tile_card_store_tribe`, `tile_card_store_full`.
 
 - The Stores tab is judged at a full roster (18 goods, five losing goods to the open). The two bar tones are
