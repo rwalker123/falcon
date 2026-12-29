@@ -35,7 +35,6 @@ SOURCES = {
     "talk": BIGSOUNDBANK.format("2969"),
     "adze": BIGSOUNDBANK.format("0705"),
     "cloth": BIGSOUNDBANK.format("1104"),
-    "whetstone": BIGSOUNDBANK.format("0832"),
     "saw": BIGSOUNDBANK.format("0559"),
     "wicker": BIGSOUNDBANK.format("0865"),
     "goats": BIGSOUNDBANK.format("1377"),
@@ -49,6 +48,7 @@ SOURCES = {
     "elk": PARKS.format("imr/avElement/yell-ElkBugle2"),
     "axe": KEPT / "axe.flac",  # trp, Freesound 573812, CC0: 49 of its 60 seconds
     "boar": KEPT / "boar.flac",  # felix.blume, Freesound 612995, CC0: four bursts of its 246 seconds
+    "bone": KEPT / "bone.flac",  # qubodup, Freesound 743230, CC0: all half a second
     "seal": KEPT / "seal.flac",  # polymorpheva, Freesound 91560, CC0: its first 19 seconds, before a siren
     "grouse": KEPT / "grouse.flac",  # inchadney, Freesound 157162, CC Attribution 4.0: four calls of its 264 seconds
     "stone": KEPT / "stone.flac",  # qubodup, Freesound 184383, CC0: all 10 seconds
@@ -260,8 +260,13 @@ def tanning():
 
 
 def bone_working():
-    """Bone ground to a point on a stone."""
-    return at_work(strokes("whetstone", 12, .42, 250, 4200, .72, .1), .82, 11, spell=(6, 14))
+    """Bone carved: one half-second stroke, whole and in its separate scratches, at many speeds."""
+    x = band(recording("bone"), 180, 7000)
+    whole = [slower(fade(x, .005, .06), f) for f in (.72, .8, .88, .96)]
+    scratches = [slower(fade(x[int(a * RATE):int(b * RATE)], .005, .03), f)
+                 for a, b in ((.005, .15), (.15, .235), (.238, .37), (.37, .55)) for f in (.7, .8, .92)]
+    return (at_work(whole, 1.25, 11, spell=(4, 9), rest=(1.2, 2.6), uneven=.18)
+            + .8 * at_work(scratches, .62, 15, spell=(2, 6), rest=(1.0, 3.0), uneven=.3))
 
 
 def woodworking():
