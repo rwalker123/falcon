@@ -17,6 +17,7 @@
 | Map pan speed, Zoom speed | Camera feel |
 | Swipe | Pan (default) or Zoom on the map and the order of battle, with a trackpad or Magic Mouse. Hold Option while swiping to do the other |
 | Music volume | The music on the title screen and during a run. It changes when your people reach a Village, starve or fight, and drops while the narrator speaks. 0% turns it off |
+| Environment volume | The sounds of the place you are looking at (see **The Map**). They drop while the narrator speaks. 0% turns them off |
 | Narration, Narration volume | The Telling's spoken narrator |
 
 **Restore defaults** resets everything.

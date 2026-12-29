@@ -1,0 +1,248 @@
+"""The environment sounds: the land, the animals and the people, cut from recordings of the real thing.
+
+    python3 scripts/sound/environment.py [name ...]     # every sound, or only those named
+
+Two kinds come out. A BED loops without a seam and says where you are. A CALL is a few separate takes of one
+animal, so the game never has to play the same one twice running. Every recording is CC0 or public domain, and
+is downloaded into target/sound_samples the first time. Needs numpy, ffmpeg and curl.
+"""
+import subprocess
+import sys
+import tempfile
+import wave
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[2]
+CACHE = ROOT / "target/sound_samples"
+ASSETS = ROOT / "clients/godot_thin_client/assets/sound"
+RATE = 44100
+
+BIGSOUNDBANK = "https://bigsoundbank.com/UPLOAD/bwf-en/{}.wav"  # Joseph Sardin, CC0
+PARKS = "https://www.nps.gov/nps-audiovideo/legacy/mp3/{}.mp3"  # US National Park Service, public domain
+COMMONS = "https://upload.wikimedia.org/wikipedia/commons/{}"
+SOURCES = {
+    "sea": BIGSOUNDBANK.format("0698"),
+    "tall_grass": BIGSOUNDBANK.format("0908"),
+    "forest": BIGSOUNDBANK.format("0100"),
+    "pond": BIGSOUNDBANK.format("0691"),
+    "strong_wind": BIGSOUNDBANK.format("0146"),
+    "stream": BIGSOUNDBANK.format("3222"),
+    "fire": BIGSOUNDBANK.format("0989"),
+    "talk": BIGSOUNDBANK.format("2969"),
+    "goats": BIGSOUNDBANK.format("1377"),
+    "horse": BIGSOUNDBANK.format("0859"),
+    "cow_a": BIGSOUNDBANK.format("2385"),
+    "cow_b": BIGSOUNDBANK.format("2383"),
+    "sheep_a": BIGSOUNDBANK.format("2343"),
+    "sheep_b": BIGSOUNDBANK.format("2345"),
+    "sheep_c": BIGSOUNDBANK.format("2348"),
+    "wolf": PARKS.format("nri/avElement/nri-WolfDENA"),
+    "elk": PARKS.format("imr/avElement/yell-ElkBugle2"),
+    "elephant": COMMONS.format("4/40/Elephant_voice_-_trumpeting.ogg"),  # Info-farmer, CC0
+    "geese": COMMONS.format("a/aa/Geese_Honking_%28loud%29.ogg"),  # US Fish and Wildlife Service, public domain
+}
+
+GOAT_BLEATS = ((1.5, 2.2), (6.1, 6.95), (10.7, 11.7))
+
+BED_LUFS = -24.0
+CALL_LUFS = -20.0
+PEAK = 0.8
+SEAM_SECONDS = 4.0
+MP3_BITRATE = "160k"
+
+
+def recording(name):
+    """One recording as stereo samples; downloaded the first time."""
+    url = SOURCES[name]
+    file = CACHE / (name + Path(url).suffix)
+    if not file.exists():
+        CACHE.mkdir(parents=True, exist_ok=True)
+        part = file.with_suffix(".part")
+        subprocess.run(["curl", "-sSf", "--retry", "3", "-A", "sound-build/1.0", "-o", part, url], check=True)
+        part.rename(file)
+    raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", file, "-ac", "2", "-ar", str(RATE), "-f", "f32le", "-"],
+                         capture_output=True, check=True).stdout
+    return np.frombuffer(raw, dtype=np.float32).reshape(-1, 2).astype(float)
+
+
+def cut(name, start, end):
+    return recording(name)[int(start * RATE):int(end * RATE)]
+
+
+def band(x, low, high):
+    """Keep `low`..`high` Hz, with gentle edges."""
+    f = np.fft.rfftfreq(len(x), 1 / RATE) + 1e-9
+    gain = 1 / np.sqrt(1 + (low / f) ** 4) / np.sqrt(1 + (f / high) ** 4)
+    return np.fft.irfft(np.fft.rfft(x, axis=0) * gain[:, None], len(x), axis=0)
+
+
+def slower(x, factor):
+    """Played slower: lower and longer, the voice of a bigger animal."""
+    at = np.arange(0, len(x) - 1, factor)
+    return np.stack([np.interp(at, np.arange(len(x)), x[:, c]) for c in (0, 1)], axis=1)
+
+
+def fade(x, seconds_in=.03, seconds_out=.15):
+    x = x.copy()
+    a, b = int(seconds_in * RATE), int(seconds_out * RATE)
+    x[:a] *= np.linspace(0, 1, a)[:, None]
+    x[-b:] *= np.linspace(1, 0, b)[:, None]
+    return x
+
+
+def in_the_open(x, wet=.16, seconds=1.6):
+    """A faint, dull tail, as over open ground. It also hides where a recording was cut."""
+    n = int(seconds * RATE)
+    tail = np.random.default_rng(7).normal(size=(n, 2)) * np.exp(-6 * np.arange(n) / n)[:, None]
+    tail = band(tail, 200, 1800)
+    size = len(x) + n
+    echo = np.fft.irfft(np.fft.rfft(x, size, axis=0) * np.fft.rfft(tail, size, axis=0), size, axis=0)
+    dry = np.vstack([x, np.zeros((n, 2))])
+    return dry + echo * wet * np.sqrt(np.mean(x ** 2) / np.mean(echo ** 2))
+
+
+def loop(x, seam=SEAM_SECONDS):
+    """The end crossfades into the start, so the last sample leads into the first."""
+    n = int(seam * RATE)
+    t = np.linspace(0, np.pi / 2, n)[:, None]
+    return np.vstack([x[-n:] * np.cos(t) + x[:n] * np.sin(t), x[n:-n]])
+
+
+def even(x, target_seconds=3.0, amount=.6):
+    """Draw loud and quiet stretches together, so a gust or a near voice does not jump out."""
+    n = int(target_seconds * RATE)
+    power = np.convolve(np.mean(x ** 2, axis=1), np.hanning(n) / np.hanning(n).sum(), "same") + 1e-12
+    return x * ((np.mean(power) / power) ** (amount / 2))[:, None]
+
+
+def write_wav(x, path):
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes((np.clip(x, -1, 1) * 32767).astype("<i2").tobytes())
+
+
+def loudness(x):
+    # ffmpeg needs a few seconds to measure, so a short call is repeated.
+    x = np.vstack([x] * int(np.ceil(4 * RATE / len(x))))
+    x = x * .5 / np.abs(x).max()
+    with tempfile.TemporaryDirectory() as d:
+        write_wav(x, Path(d) / "a.wav")
+        log = subprocess.run(["ffmpeg", "-nostats", "-i", Path(d) / "a.wav", "-af", "ebur128", "-f", "null", "-"],
+                             capture_output=True, text=True, check=True).stderr
+    return float(log.rsplit("I:", 1)[1].split()[0])
+
+
+def level(x, lufs):
+    x = x * .5 / np.abs(x).max()
+    x = x * 10 ** ((lufs - loudness(x)) / 20)
+    over = np.abs(x) > PEAK / 2  # round off the few peaks a fire or a hoof throws up
+    x[over] = np.sign(x[over]) * (PEAK / 2 + PEAK / 2 * np.tanh((np.abs(x[over]) - PEAK / 2) / (PEAK / 2)))
+    return x
+
+
+# ---- beds ----
+
+def sea():
+    return band(cut("sea", 10, 74), 45, 7000)
+
+
+def grass():
+    return even(band(cut("tall_grass", 10, 80), 120, 6000))
+
+
+def forest():
+    return even(band(cut("forest", 1, 53), 350, 9000), 2.0, .9)
+
+
+def marsh():
+    return even(band(cut("pond", 60, 124), 200, 7000))
+
+
+def bare():
+    """Desert, ice and high rock: wind with nothing to rustle."""
+    return even(band(cut("strong_wind", 8, 76), 90, 900), amount=.4)
+
+
+def river():
+    return band(cut("stream", 20, 64), 80, 7000)
+
+
+def fireside():
+    """A small band: a fire, and talk too soft and too layered to follow a word of."""
+    n = 60
+    talk = sum(even(band(cut("talk", s, s + n), 140, 1300), 2.0) * g for s, g in ((26, 1.), (50, .8), (72, .7)))
+    fire = band(cut("fire", 2, 2 + n), 250, 9000)
+    fire = np.tanh(fire / (6 * fire.std())) * 6 * fire.std()
+    return talk / talk.std() + 1.1 * fire / fire.std()
+
+
+# ---- calls: each returns its takes ----
+
+def wolf():
+    return [fade(band(cut("wolf", .2, 8.2), 150, 4000), .05, 1.0)]
+
+
+def mammoth():
+    x = cut("elephant", .18, 1.42)
+    return [slower(fade(band(x, 90, 5000), .05, .35), f) for f in (.62, .7)]
+
+
+def elk():
+    return [fade(band(cut("elk", a, b), 200, 7000), .05, .2) for a, b in ((1.8, 5.0), (12.7, 16.3))]
+
+
+def horse():
+    return [fade(band(cut("horse", a, b), 200, 7000)) for a, b in ((.05, 1.9), (3.4, 5.2), (6.45, 8.35))]
+
+
+def aurochs():
+    return [slower(fade(band(cut(n, a, b), 70, 5000), .08, .12), .78) for n, a, b in (("cow_a", .7, 3.25), ("cow_b", .4, 2.75))]
+
+
+def sheep():
+    return [fade(band(recording(n), 200, 7000), .02, .1) for n in ("sheep_a", "sheep_b", "sheep_c")]
+
+
+def goat():
+    return [fade(band(cut("goats", a, b), 200, 7000), .03, .1) for a, b in GOAT_BLEATS]
+
+
+def geese():
+    return [fade(band(cut("geese", a, b), 250, 7000), .3, .8) for a, b in ((0, 4.5), (4, 8.2))]
+
+
+BEDS = [sea, grass, forest, marsh, bare, river, fireside]
+CALLS = [wolf, mammoth, elk, horse, aurochs, sheep, goat, geese]
+
+
+def save(x, name):
+    ASSETS.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as d:
+        write_wav(x, Path(d) / "a.wav")
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", Path(d) / "a.wav", "-b:a", MP3_BITRATE,
+                        "-map_metadata", "-1", ASSETS / f"{name}.mp3"], check=True)
+    print(f"{name}: {len(x) / RATE:.1f}s, {loudness_of_file(ASSETS / f'{name}.mp3')}")
+
+
+def loudness_of_file(path):
+    log = subprocess.run(["ffmpeg", "-nostats", "-i", path, "-af", "ebur128=peak=sample", "-f", "null", "-"],
+                         capture_output=True, text=True, check=True).stderr.rsplit("Summary", 1)[1].split()
+    return f"{log[log.index('I:') + 1]} LUFS, peak {log[log.index('Peak:') + 1]} dB"
+
+
+def main(wanted):
+    for make in BEDS:
+        if not wanted or make.__name__ in wanted:
+            save(level(loop(make()), BED_LUFS), make.__name__)
+    for make in CALLS:
+        if not wanted or make.__name__ in wanted:
+            for i, take in enumerate(make(), 1):
+                save(level(in_the_open(take), CALL_LUFS), f"{make.__name__}_{i}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

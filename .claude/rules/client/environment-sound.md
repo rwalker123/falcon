@@ -1,0 +1,81 @@
+---
+paths:
+  - "clients/godot_thin_client/src/scripts/EnvironmentSound.gd"
+  - "clients/godot_thin_client/src/scripts/EnvironmentSoundTable.gd"
+  - "clients/godot_thin_client/tools/environment_sound_guard.gd"
+  - "clients/godot_thin_client/tools/environment_sound_guard.tscn"
+  - "clients/godot_thin_client/assets/sound/**"
+  - "scripts/sound/**"
+---
+
+# The environment sounds
+
+The hex the player is looking at is heard: its ground, the people on it, the animals on it.
+
+| Selected | Heard |
+|---|---|
+| A hex's land | The ground: sea, river, marsh, grass, forest or bare wind |
+| A band or an army | A fire and low talk in front, the ground faint behind |
+| A herd | Its call now and then, the ground faint behind |
+| A herd with no recording yet | The ground alone, at its own level |
+| Nothing, or a selection scrolled out of view | The ground in the middle of the view, quieter |
+| A hex never seen | Nothing |
+
+## Key scripts
+
+| Script | Purpose |
+|---|---|
+| `EnvironmentSound.gd` (autoload) | Fades the loops, times the calls, applies zoom and volume |
+| `EnvironmentSoundTable.gd` | Which recording belongs to which biome and species, and every level in the mix |
+| `MapView.sound_subject` | What is being looked at, with the fog applied |
+| `scripts/sound/environment.py` | Cuts every recording from its source; `python3 scripts/sound/environment.py [name ...]` |
+| `tools/environment_sound_guard.gd` / `.tscn` | Headless gate: every row has its recording, the land drops behind, the fog hides a herd |
+
+## It asks the map; nothing tells it
+
+The selection changes by a click, a dock row, a new turn, a herd walking off, fog closing. A handler per
+route would miss one, so `EnvironmentSound` asks `MapView.sound_subject` ten times a second. Asking again
+with the same answer changes nothing.
+
+**A sound never says more than the map does.** `sound_subject` leaves out a herd on ground the player only
+remembers, and answers `{}` for a hex never seen. The guard asserts both.
+
+It is an autoload so a run's sounds fade across the scene swap at its end, as the music does. It plays only
+under `Main.tscn`, so no harness makes a noise.
+
+## Loops and calls
+
+A **loop** (land, people) fades between levels and starts at a random place, so one bird does not greet
+every visit. `environment.py` crossfades each loop's end into its start; Godot plays the mp3 with no gap at
+the join.
+
+A **call** (an animal) plays on selection, then at uneven gaps, never the same take twice running where
+there are two, each a little higher or lower. A call from a herd no longer selected fades out in half a
+second.
+
+## The mix
+
+The files are equally loud (loops -24 LUFS, calls -20), so every level is in `EnvironmentSoundTable`. Wind
+and water are a steady hiss and tire the ear first: they sit lowest. The elk's bugle is a scream, so it is
+soft and rare.
+
+Zoom scales everything: nearly silent with the whole map in view, full from `ZOOM_FULL` in.
+
+`ClientSettings.environment_volume` (`[sound]`, linear 0..1, default 0.7, 0 is off) is the only setting.
+`MusicPlayer.duck` is the one dip under the narrator and applies here too.
+
+## Where the recordings come from
+
+| Source | Licence |
+|---|---|
+| BigSoundBank (Joseph Sardin) | CC0 |
+| US National Park Service: wolf, elk | Public domain; asks for credit "where appropriate" |
+| Wikimedia Commons: elephant (Info-farmer), geese (US Fish and Wildlife Service) | CC0; public domain |
+
+They are downloaded into `target/sound_samples` and are not checked in. A new source needs a licence that
+allows sale inside a game. Freesound and OpenGameArt do not allow automated tools, so a recording from
+either is downloaded by a person.
+
+The mammoth is an elephant slowed down, the aurochs a cow slowed down, wild fowl borrow the geese and ibex
+the goat (`CALL_FILES`). The talk is a modern crowd, layered three times and dulled so no word can be made
+out; keep it that way when changing `fireside`.

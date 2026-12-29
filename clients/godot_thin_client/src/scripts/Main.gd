@@ -522,6 +522,7 @@ func _ready() -> void:
     if map_view != null and inspector != null and map_view.has_signal("hex_selected") and inspector.has_method("focus_tile_from_map"):
         map_view.connect("hex_selected", Callable(inspector, "focus_tile_from_map"))
     if map_view != null:
+        EnvironmentSound.follow(map_view)
         if map_view.has_signal("hex_selected"):
             map_view.connect("hex_selected", Callable(self, "_on_map_hex_for_pick"))
         if map_view.has_signal("unit_selected") and not map_view.is_connected("unit_selected", Callable(self, "_on_map_unit_selected")):
@@ -648,6 +649,7 @@ func _exit_tree() -> void:
     if command_client != null:
         command_client.release_seat()
     MusicPlayer.leave_run()
+    EnvironmentSound.leave_run()
 
 ## The ESC pause overlay ($PauseLayer): hidden until ESC opens it. Resume hides it, Abandon
 ## returns to the landing screen, Exit quits. New Game is deliberately absent in pause mode —

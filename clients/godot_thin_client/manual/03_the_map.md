@@ -12,6 +12,12 @@
 
 The zoom rail beside the minimap has **＋** and **－** buttons, the current zoom (for example *1.0×*) and **▣** to fit the map. Pan and zoom speed, and what a swipe does, are set in **Options**.
 
+## What you hear
+
+Select a hex and you hear it: surf, wind in the grass, birds in a forest, frogs in a marsh. Select a band and you hear people around their fire. Select a herd and you hear the animals, though some kinds have no sound yet. Zoom in to hear more, and out to hear less.
+
+With nothing selected, you hear the land in the middle of the screen. Set how loud it is with **Environment volume** in **Options**.
+
 ## What the land shows
 
 What a hex holds is drawn on the hex itself: the plants that grow there, herds grazing, woods, rock, and your camps.

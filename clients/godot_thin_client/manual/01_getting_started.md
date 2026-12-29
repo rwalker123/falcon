@@ -13,7 +13,7 @@ The menu opens over the title painting, and each item opens its pane beside the 
 | New Game | Set up and begin a new run |
 | Map Selection | Look at the world presets |
 | Load Game | Continue a saved run |
-| Options | Interface scale, theme, frame rate, fog, camera speed, music, narration |
+| Options | Interface scale, theme, frame rate, fog, camera speed, music, environment sounds, narration |
 | Exit to Desktop | Quit the game |
 
 During a run, **Esc** opens the same menu with **Resume**, **Save Game** and **Abandon Run** in place of New Game and Exit.

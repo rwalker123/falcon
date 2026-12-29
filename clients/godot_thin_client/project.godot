@@ -27,6 +27,7 @@ GameLaunch="*res://src/scripts/GameLaunch.gd"
 ClientSettings="*res://src/scripts/ClientSettings.gd"
 UiScaler="*res://src/scripts/ui_scaler.gd"
 MusicPlayer="*res://src/scripts/MusicPlayer.gd"
+EnvironmentSound="*res://src/scripts/EnvironmentSound.gd"
 
 [display]
 
