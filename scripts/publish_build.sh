@@ -8,10 +8,12 @@
 # Every publish replaces both, so they are the same build for now. `stable` is copied from `daily`
 # inside R2, so the two can never be different builds of the same number.
 #
-# build.json is written last: a channel whose build.json says b<N> has both b<N> zips in place.
+# `last_build` is the newest build number taken. It is written BEFORE the zips, so a publish that
+# fails part way never hands its number to a different build. build.json is written after them: while
+# a publish runs, or after one failed, a channel's zips can be newer than its build.json says.
 #
 # Usage:  scripts/publish_build.sh <build number> <commit sha> <windows zip> <macos zip>
-#         scripts/publish_build.sh --last-build     print the published build number, or 0 if none
+#         scripts/publish_build.sh --last-build     print the newest build number taken, or 0 if none
 #
 # Exit status: 0 on success; 1 when R2 refused or the upload failed; 2 on a usage or setup problem.
 set -euo pipefail
@@ -23,19 +25,21 @@ root="$remote:$bucket"
 for tool in rclone jq; do
     command -v "$tool" >/dev/null || { echo "Missing $tool: brew install $tool" >&2; exit 2; }
 done
-if ! rclone listremotes | grep -qx "$remote:"; then
+# Captured first: `rclone | grep -q` under pipefail can fail on a match, because grep exits early.
+remotes="$(rclone listremotes)"
+if ! grep -qx "$remote:" <<<"$remotes"; then
     echo "rclone has no '$remote' remote. Setup: docs/desktop_builds.md → \"Download storage\"" >&2
     exit 2
 fi
 
 if [[ "${1:-}" == "--last-build" ]]; then
     # List first: "no build yet" is an answer, but an unreachable bucket must stop the release.
-    if ! files="$(rclone lsf --files-only --recursive "$root")"; then
+    if ! files="$(rclone lsf --files-only "$root")"; then
         echo "Could not read the '$bucket' bucket (the error is above)." >&2
         exit 1
     fi
-    if grep -qx "daily/build.json" <<<"$files"; then
-        rclone cat "$root/daily/build.json" | jq -er '.build'
+    if grep -qx "last_build" <<<"$files"; then
+        rclone cat "$root/last_build" | jq -e 'numbers'
     else
         echo 0
     fi
@@ -52,11 +56,11 @@ build="$1"; sha="$2"; windows_zip="$3"; macos_zip="$4"
 # this, players keep getting the old build, and a cached copy can outlive a change to who may log in.
 no_store="Cache-Control: private, no-store"
 
-# put <local file> <name in the channel> [extra rclone args]
+# put <local file> <path in the bucket> [extra rclone args]
 put() {
     local file="$1" name="$2"; shift 2
     # --ignore-times: always replace, never skip a file that looks unchanged.
-    rclone copyto --ignore-times --header-upload "$no_store" "$@" "$file" "$root/daily/$name"
+    rclone copyto --ignore-times --header-upload "$no_store" "$@" "$file" "$root/$name"
 }
 
 work="$(mktemp -d)"
@@ -64,13 +68,16 @@ trap 'rm -rf "$work"' EXIT
 jq -n --argjson build "$build" --arg sha "$sha" --arg published "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     '{build: $build, sha: $sha, published: $published}' > "$work/build.json"
 
+echo "$build" > "$work/last_build"
+put "$work/last_build" last_build
+
 echo "Uploading b$build to daily..."
 # The saved file's name carries the build number, so a player can say which build they have.
-put "$windows_zip" OutOfTheCradle-windows.zip \
+put "$windows_zip" daily/OutOfTheCradle-windows.zip \
     --header-upload "Content-Disposition: attachment; filename=\"OutOfTheCradle-windows-b$build.zip\""
-put "$macos_zip" OutOfTheCradle-macos.zip \
+put "$macos_zip" daily/OutOfTheCradle-macos.zip \
     --header-upload "Content-Disposition: attachment; filename=\"OutOfTheCradle-macos-b$build.zip\""
-put "$work/build.json" build.json
+put "$work/build.json" daily/build.json
 
 echo "Copying daily to stable..."
 for name in OutOfTheCradle-windows.zip OutOfTheCradle-macos.zip build.json; do

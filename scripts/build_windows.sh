@@ -61,7 +61,7 @@ elif [ -d /usr/local/opt/llvm/bin ]; then
 fi
 
 GODOT_BIN="${GODOT_BIN:-godot}"
-# When set (CI passes the run number), the zip is named ShadowScale-windows-b<N>.zip.
+# When set (scripts/release_build.sh passes the build number), the zip is named ShadowScale-windows-b<N>.zip.
 BUILD_NUMBER="${BUILD_NUMBER:-}"
 
 info()  { printf '\033[1;36m[win-build]\033[0m %s\n' "$*"; }

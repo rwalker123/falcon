@@ -9,7 +9,8 @@
 # builds, so after the first one only what changed is rebuilt.
 #
 # Every publish REPLACES the `daily` and `stable` downloads, so building a branch replaces the main
-# build for everyone who downloads it. The build number continues from the published build's.
+# build for everyone who downloads it. The build number is one past the newest one taken,
+# including by a publish that failed.
 #
 # Usage:  scripts/release_build.sh [--ref <branch>] [--no-publish]
 #   --ref <branch>   the branch to build (default: main). It must be pushed, and a local copy
@@ -31,8 +32,8 @@ set -euo pipefail
 
 ref="main"
 publish=1
-# The first build number to use if the storage is empty: GitHub releases, now gone, ended at b376.
-first_build=377
+# The lowest number a build may take: b377 and earlier were published before the storage kept count.
+first_build=378
 build_dir="${FALCON_RELEASE_DIR:-$HOME/Library/Caches/falcon-release}"
 windows_target="x86_64-pc-windows-msvc"
 
@@ -116,7 +117,7 @@ fi
 sha="$(git rev-parse "origin/$ref")"
 short_sha="$(git rev-parse --short "origin/$ref")"
 
-# --- build number: one past the published build -----------------------------------------------
+# --- build number: one past the newest number taken -------------------------------------------
 # Read before building, so a missing key or an unreachable bucket stops here and not after the build.
 if last_build="$("$repo_root/scripts/publish_build.sh" --last-build)"; then
     build_number=$(( last_build + 1 ))

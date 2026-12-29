@@ -76,8 +76,9 @@ client's.
 ## Releases
 
 **`scripts/release_build.sh` builds a release on your Mac and publishes it.** It is the only
-way a release is made: GitHub neither builds nor hosts them. A macOS runner bills at ten times
-the Linux rate, and a private repo's Releases page is closed to playtesters.
+way a release is made: GitHub neither builds nor hosts them. That keeps the downloads to invited
+players, and lets the repo go private without cutting them off: a private repo's Releases page
+opens only for people with access to the repo.
 
 - **It builds what is on GitHub, not your working tree.** `--ref <branch>` picks the branch
   (default `main`); a branch that is not pushed, or has local commits GitHub lacks, is
@@ -95,8 +96,8 @@ the Linux rate, and a private repo's Releases page is closed to playtesters.
   `daily`, then copies it to `stable`, so for now the two are always the same build. Building a
   branch replaces the main build for everyone who downloads it. If only the upload fails, the
   script prints the command that retries it without rebuilding.
-- **The build number continues from the published one**, read from `daily/build.json`. It is in
-  the name the player's browser saves (`OutOfTheCradle-windows-b<N>.zip`).
+- **The build number is one past the newest one taken**, read from `last_build` in the bucket. A
+  publish that fails keeps its number, so no two builds share one. The number is in the name the player's browser saves (`OutOfTheCradle-windows-b<N>.zip`).
 - **Publishing starts the full Rust checks** (`.github/workflows/rust.yml`) on the branch it
   built. Merges to `main` do not run them; otherwise `main` is tested as a whole only on the 1st
   and 15th of each month, and after a dependency or toolchain change.
@@ -118,6 +119,7 @@ invited addresses only.
 | `daily/OutOfTheCradle-{windows,macos}.zip` | the newest build |
 | `stable/OutOfTheCradle-{windows,macos}.zip` | the build to recommend; the same as `daily` for now |
 | `{daily,stable}/build.json` | build number, commit and publish time |
+| `last_build` | the newest build number taken |
 
 - **Inviting a player** is adding their email to the Access application's policy in the Cloudflare
   dashboard (Zero Trust ▸ Access controls ▸ Applications). The list lives only there: never put a
@@ -134,8 +136,9 @@ so does its `r2.dev` address. To set it up again, in this order:
    **Emails**.
 4. Only then: the bucket ▸ Settings ▸ Custom Domains ▸ add `downloads.outofthecradlegame.com`.
 5. R2 ▸ API tokens ▸ create one with **Object Read & Write** on this bucket only, and save it on the
-   release Mac as the rclone remote `falcon-downloads` (type `s3`, provider `Cloudflare`,
-   `no_check_bucket = true`).
+   release Mac as the rclone remote `falcon-downloads`: type `s3`, provider `Cloudflare`,
+   `no_check_bucket = true`, `endpoint` = the S3 endpoint shown with the token
+   (`https://<account id>.r2.cloudflarestorage.com`), and the token's access key ID and secret.
 
 Check it from a private browser window: the download address must show the login page.
 
