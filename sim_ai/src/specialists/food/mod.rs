@@ -68,10 +68,20 @@ use crate::profile::FoodFloors;
 use crate::view::{band_tile, row_key, SeatMemory, SeatView, WORKED_DEAD_AT_ONCE};
 use ledger::{Book, Reassignment, BEST_FLOOR};
 
+/// **THE BAND'S STEADY FOOD INCOME** - every row's [`eaten_realized`] summed: the long-run average
+/// of what its rows take and the band can eat. `food_income` is what landed THIS turn, and a hunt
+/// row lands in lumps (nothing on a wait turn, a whole animal on a kill turn), so a reading of the
+/// band's earning that rests on it flickers from turn to turn. The one place the sum is stated.
+pub(crate) fn steady_income(band: &PopulationCohortState) -> f32 {
+    band.labor_assignments.iter().map(eaten_realized).sum()
+}
+
 /// **Is the band's food income below its need?** The trigger of the income search (*negative
-/// income*), and the reading a store order must not pass: the one place it is stated.
+/// income*), and the reading a store order must not pass: the one place it is stated. It compares
+/// the band's [`steady_income`] with `food_need`, never the turn's landing, so one lean hunt turn
+/// is not a band earning less than it eats.
 pub(crate) fn income_below_need(band: &PopulationCohortState) -> bool {
-    band.food_income < band.food_need
+    steady_income(band) < band.food_need
 }
 
 /// The food in `band`'s larder: `stores[FOOD_CARGO_KEY]`, the wire's fixed-point divided out as
@@ -958,8 +968,22 @@ pub(crate) mod tests {
     const CHEAP_UPKEEP_WORK: f32 = 0.1;
 
     /// The fixture band, fed: its income twice its need, so no store order is held back by income.
+    /// A band fed twice over: this turn's landing and its rows' steady income both read twice the
+    /// need. The steady figure is a row of no kind that only states its `realized_yield`
+    /// ([`with_steady_income`]).
     fn fed(mut band: PopulationCohortState) -> PopulationCohortState {
-        band.food_income = band.food_need * 2.0;
+        let fed_twice = band.food_need * 2.0;
+        band.food_income = fed_twice;
+        with_steady_income(band, fed_twice)
+    }
+
+    /// `band` with its rows' steady income ([`steady_income`]) read as `income`: one row of no
+    /// kind, so no rule works it, stating the `realized_yield` alone.
+    fn with_steady_income(mut band: PopulationCohortState, income: f32) -> PopulationCohortState {
+        band.labor_assignments.push(LaborAssignmentState {
+            realized_yield: income,
+            ..Default::default()
+        });
         band
     }
 
@@ -1259,7 +1283,7 @@ pub(crate) mod tests {
     fn no_store_is_ordered_while_food_income_is_below_need() {
         let mut band = band_with(paying_house(1.0));
         assert!(food().build_storage(&memory(), &band).is_some(), "liveness");
-        band.food_income = band.food_need - 0.01;
+        band.labor_assignments.last_mut().unwrap().realized_yield = band.food_need - 0.01;
         assert!(food().build_storage(&memory(), &band).is_none());
         // A led band's proposal is put off on the same reading.
         let mut led = band_with(paying_house(1.0));
@@ -1273,11 +1297,33 @@ pub(crate) mod tests {
             food().answer_proposal(&memory(), &led).unwrap().commands[0],
             CommandPayload::ApproveProposal { .. }
         ));
-        led.food_income = led.food_need - 0.01;
+        led.labor_assignments.last_mut().unwrap().realized_yield = led.food_need - 0.01;
         assert!(matches!(
             food().answer_proposal(&memory(), &led).unwrap().commands[0],
             CommandPayload::DeferProposal { .. }
         ));
+    }
+
+    /// **One lean hunt turn is not a band earning less than it eats.** The reading is the rows'
+    /// steady income: a band whose rows cover its need but whose turn landed little is not under
+    /// its need by the income search's own reading and still orders a paying store, and a band
+    /// whose rows
+    /// fall short fires on a turn a kill landed.
+    #[test]
+    fn a_lean_turn_is_not_a_shortfall_and_a_fat_one_does_not_hide_one() {
+        let lean_turn = |band: &mut PopulationCohortState| band.food_income = 0.1;
+        let mut covered = band_with(paying_house(1.0));
+        lean_turn(&mut covered);
+        covered.idle_workers = 0;
+        assert!(!income_below_need(&covered));
+        assert!(food().build_storage(&memory(), &covered).is_some());
+        // The same band whose rows fall short fires, even on a turn a kill landed.
+        let mut short = band_with(paying_house(1.0));
+        short.food_income = short.food_need * 3.0;
+        short.idle_workers = 0;
+        short.labor_assignments.last_mut().unwrap().realized_yield = short.food_need - 0.01;
+        assert!(income_below_need(&short));
+        assert!(food().build_storage(&memory(), &short).is_none());
     }
 
     /// **No store is ordered while a camp move is planned or under way.**
@@ -1336,7 +1382,7 @@ pub(crate) mod tests {
             ..Default::default()
         };
         let band = band_with(rack(0.0));
-        let per_hand = band.food_income / band.working_age as f32;
+        let per_hand = steady_income(&band) / band.working_age as f32;
         let even_food = (CHEAP_BUILD_WORK + CHEAP_UPKEEP_WORK * horizon) * per_hand / horizon;
         assert!(food()
             .build_storage(&memory(), &band_with(rack(even_food * 1.1)))
@@ -1347,6 +1393,7 @@ pub(crate) mod tests {
         // A band with no income prices nothing as worth the work.
         let mut broke = band_with(paying_house(100.0));
         broke.food_income = 0.0;
+        broke.labor_assignments.clear();
         broke.food_need = 0.0;
         assert!(food().build_storage(&memory(), &broke).is_none());
     }

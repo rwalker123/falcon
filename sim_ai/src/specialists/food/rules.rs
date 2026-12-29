@@ -1155,7 +1155,8 @@ impl Food {
     }
 
     /// `assess_income` and how the search ended, for the decision log's `income_search`
-    /// row: the **trigger** is `food_income < food_need`, idle hands, or surplus rows in the
+    /// row: the **trigger** is the band's steady income under `food_need`, idle hands, or surplus
+    /// rows in the
     /// seat's memory; the **gates** are no food goals, a band under way, a freshly split band and
     /// a build that wants the room; the search **ends** with a proposal or with no candidate that
     /// closes the goal gap.
@@ -3185,7 +3186,7 @@ impl Food {
     /// goal turn to turn and a pause is undone the turn after it is made.
     fn steady_book(band: &PopulationCohortState) -> Book {
         Book {
-            income: band.labor_assignments.iter().map(eaten_realized).sum(),
+            income: super::steady_income(band),
             ..Self::book(band)
         }
     }
@@ -5547,6 +5548,7 @@ mod tests {
         band.idle_workers = 0;
         band.food_income = band.food_need + 1.0;
         band.labor_assignments = vec![forage_row(NEAR_PATCH, 17, 7.0)];
+        band.labor_assignments[0].realized_yield = band.food_need + 1.0;
         assert!(food()
             .negative_income(
                 &view,
@@ -6275,6 +6277,11 @@ mod tests {
         assert_eq!(ended(&moving), (SearchEnd::Blocked("traveling"), true));
         let mut fed = short.snapshot.clone();
         fed.populations[0].food_income = fed.populations[0].food_need + 1.0;
+        // Its rows' steady income covers the need, which is the reading the search fires on.
+        fed.populations[0].labor_assignments = vec![LaborAssignmentState {
+            realized_yield: fed.populations[0].food_need + 1.0,
+            ..Default::default()
+        }];
         let fed = SeatView {
             snapshot: fed,
             last_acted_tick: None,
@@ -7997,7 +8004,7 @@ impl Food {
 
     /// **DOES THE STORE PAY BACK?** Over `storage_payback_turns`, what it saves must be worth more
     /// than its build work plus its keeping work. Work is priced in food at the band's own food per
-    /// working hand (`food_income / working_age`); goods weight is priced in work at
+    /// working hand (`steady_income / working_age`); goods weight is priced in work at
     /// `goods_weight_work`. `food_saved` is the food a turn the store keeps; the row's `goodsSaved`
     /// is carry weight a turn. A band with no income or no hands prices nothing as worth it.
     fn storage_pays_back(
@@ -8007,7 +8014,7 @@ impl Food {
         food_saved: f32,
     ) -> bool {
         let hands = band.working_age.max(1) as f32;
-        let food_per_hand = band.food_income / hands;
+        let food_per_hand = super::steady_income(band) / hands;
         if food_per_hand <= 0.0 {
             return false;
         }

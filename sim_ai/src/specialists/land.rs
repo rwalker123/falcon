@@ -30,7 +30,7 @@ use sim_runtime::{CommandPayload, PopulationCohortState};
 
 use super::food::{
     cluster_sites, cluster_take, cluster_take_sustained, food_on_hand, foreign_band_at,
-    herd_streams, is_walkable, short_of_food, ClusterTake, HerdStream, IsDead,
+    herd_streams, income_below_need, is_walkable, short_of_food, ClusterTake, HerdStream, IsDead,
     PATCH_FIRST_FOOD_TURNS,
 };
 use super::{
@@ -163,7 +163,7 @@ impl Land {
         let (target, helper) = match held {
             Some(held) => held,
             None => {
-                if band.food_income >= band.food_need {
+                if !income_below_need(band) {
                     return None;
                 }
                 let sustained = cluster_take_sustained(view, memory, band, here, band.working_age);
@@ -1658,9 +1658,35 @@ mod tests {
     #[test]
     fn a_band_with_a_positive_net_stays_where_it_is() {
         let mut view = rejoin_view(false, true, true);
-        view.snapshot.populations[0].food_income = view.snapshot.populations[0].food_need;
+        steady_row(&mut view, 1.0);
         let memory = SeatMemory::new(NO_MEMORY_DECAY, SETTLE, PATCH_WINDOW);
         assert!(rejoin_of(&view, &memory).is_none());
+    }
+
+    /// One lean hunt turn lands nothing, but the rows' steady income covers the need: the band is
+    /// not earning less than it eats, so no walk starts; and a fat kill turn does not hide a steady
+    /// shortfall.
+    #[test]
+    fn one_lean_turn_does_not_start_a_rejoin_and_one_fat_turn_does_not_block_it() {
+        let mut view = rejoin_view(false, true, true);
+        steady_row(&mut view, 1.0);
+        view.snapshot.populations[0].food_income = 0.0;
+        let memory = SeatMemory::new(NO_MEMORY_DECAY, SETTLE, PATCH_WINDOW);
+        assert!(rejoin_of(&view, &memory).is_none());
+
+        steady_row(&mut view, 0.0);
+        let band = &mut view.snapshot.populations[0];
+        band.food_income = band.food_need * 2.0;
+        assert!(rejoin_of(&view, &memory).is_some());
+    }
+
+    /// Replaces the band's rows with one whose steady income is `share` of its need.
+    fn steady_row(view: &mut SeatView, share: f32) {
+        let band = &mut view.snapshot.populations[0];
+        band.labor_assignments = vec![sim_runtime::LaborAssignmentState {
+            realized_yield: band.food_need * share,
+            ..Default::default()
+        }];
     }
 
     #[test]
