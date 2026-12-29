@@ -3370,6 +3370,9 @@ pub(crate) fn withdraw_matching(
             }
         }
         let ends = DealingEnds::of(&dealing);
+        // No envoy carries the news when the dealing went over a standing link: the sender is told
+        // at once, as the answer path does.
+        let tell_sender = dealing.party.is_none();
         let names = crate::warn_off::HerdNames::of(world);
         if let Some(mut log) = world.get_resource_mut::<CommandEventLog>() {
             if dealing.kind.is_treaty() {
@@ -3385,7 +3388,7 @@ pub(crate) fn withdraw_matching(
                     &ends,
                     TreatyStatus::Withdrawn,
                     &terms,
-                    false,
+                    tell_sender,
                 );
             } else if let Some(warn) = dealing.warn.as_ref() {
                 crate::warn_dealings::push_warn_events(
@@ -3395,7 +3398,7 @@ pub(crate) fn withdraw_matching(
                     &ends,
                     &warn.terms,
                     crate::warn_dealings::WarnStatus::Withdrawn,
-                    false,
+                    tell_sender,
                     &names,
                 );
             } else {

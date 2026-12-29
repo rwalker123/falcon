@@ -1250,12 +1250,20 @@ fn step_party(
 
 /// **A unit standing on its source with the reason asked again**: the crew is scattered
 /// ([`crate::warn_soldiers::scatter`]) and the unit holds ([`MarchPhase::HoldingSource`]). The reason
-/// gone, it goes home and nothing happens.
+/// gone, or a camp of that people standing on the tile, it goes home and nothing happens.
 fn arrive_at_source(world: &mut World, party: &Party, tick: u64) {
     let MarchTarget::Source { faction, source } = &party.target else {
         return;
     };
-    if crate::warn_soldiers::scatter_reason(world, party.faction, *faction, source).is_none() {
+    // **The reason gone, or a camp of that people now standing on the tile**, and the unit goes
+    // home without scattering or holding: a camp is not a source, it is marched on as a camp (a herd
+    // beside a camp is waited for instead, `sheltered_herd_tile`).
+    let camp_on_tile = matches!(source, crate::warn_off::SourceRef::Tile { .. })
+        && crate::warn_soldiers::source_tile(world, source)
+            .is_some_and(|tile| crate::warn_soldiers::camp_of_people_at(world, *faction, tile));
+    if camp_on_tile
+        || crate::warn_soldiers::scatter_reason(world, party.faction, *faction, source).is_none()
+    {
         send_home(world, party.unit);
         return;
     }

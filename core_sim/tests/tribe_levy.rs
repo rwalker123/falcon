@@ -1578,3 +1578,43 @@ fn lent_heads_stay_inside_the_helpers_levy_budget_and_never_trim_its_own_rows() 
         "own scouts plus lent stay inside the levy ceiling"
     );
 }
+
+/// A road over a tile the people promised to leave is no work on the source: the promise stands.
+/// A tile work on the same ground is working it again: the promise breaks.
+#[test]
+fn a_road_work_keeps_a_promise_to_leave_the_tile_and_a_tile_work_breaks_it() {
+    const PROMISED_TO: FactionId = FactionId(5);
+    let promise = |app: &mut App, tile: UVec2| {
+        app.world.resource_mut::<core_sim::LeavePromises>().record(
+            FACTION,
+            PROMISED_TO,
+            core_sim::SourceRef::tile(tile),
+            0,
+        );
+    };
+    let kept = |app: &App, tile: UVec2| {
+        app.world.resource::<core_sim::LeavePromises>().contains(
+            FACTION,
+            PROMISED_TO,
+            &core_sim::SourceRef::tile(tile),
+        )
+    };
+
+    let (mut app, _tribe, _one, _two, _three) = tribe_of_two();
+    learn_for(&mut app, GRADE_TARGET);
+    seat_trail(&mut app, None);
+    promise(&mut app, ROAD);
+    road_work(&mut app, Some(GRADE_TARGET)).expect("a road work is taken");
+    assert!(
+        kept(&app, ROAD),
+        "a road over a promised tile keeps the promise"
+    );
+
+    promise(&mut app, SITE);
+    tribe_work(&mut app.world, FACTION, id(1), PIT_BRANCH, SITE, None, None)
+        .expect("a tile work is taken");
+    assert!(
+        !kept(&app, SITE),
+        "working the tile again breaks the promise"
+    );
+}

@@ -91,6 +91,7 @@ func run(harness) -> void:
 	await _reply_words()
 	await _reply_timing()
 	await _reply_actions()
+	await _reply_place_links()
 	await _twelve_rows()
 	await _asks_before_replies()
 	_event_bar_rungs()
@@ -760,6 +761,45 @@ func _reply_rows_of(count: int, with_buttons: bool) -> Array:
 			events.append(_event(SEQ_BASE + 100 + index, TURN, "dealing",
 				"status=refused dealing=%d kind=offer destination=12 with=%d" % [id, THEIRS]))
 	return events
+
+
+## A "they left" reply's place link: Shared sites no longer lists a place they left, so the link goes to that hex on the map;
+## a herd no longer in view has no hex, so no link.
+func _reply_place_links() -> void:
+	h._hud.reset_world_state()
+	FactionNames.update([{"faction": 0, "name": "Ashfolk"}, {"faction": THEIRS, "name": THEIR_NAME}])
+	h._hud.update_overlay(TURN, {})
+	h._hud.update_band_alerts([_fx_band()])
+	h._hud.update_warn_off(_section())
+	_real_places()
+	var tile := "source=tile:%d,%d" % [SOURCE_X, SOURCE_Y]
+	h._hud.ingest_command_events([
+		_event(SEQ_BASE + 40, TURN, "dealing", "status=left with=%d %s by=%d" % [THEIRS, tile, THEIRS]),
+		_event(SEQ_BASE + 41, TURN, "dealing", "status=left with=%d source=herd:%s by=%d" % [THEIRS, HERD_ID, THEIRS])])
+	_replies().flush_now()
+	await h._settle()
+	var links: Array = _replies().panel().find_children(HudReplyVocab.NODE_WHAT, "Button", true, false)
+	h._assert_hud("place links: while both places are listed both names are links (%d)" % links.size(), links.size() == 2)
+	# They leave both places, and the herd is out of view.
+	var left := _section()
+	left["foreign_workings"] = []
+	h._hud.update_warn_off(left)
+	h._hud._band_labor.set_world_herds([])
+	_replies().refresh()
+	await h._settle()
+	links = _replies().panel().find_children(HudReplyVocab.NODE_WHAT, "Button", true, false)
+	h._assert_hud("place links: a herd no longer in view has no link, the tile's name still does (%d)" % links.size(), links.size() == 1)
+	var focused: Array = []
+	var focus := func(x: int, y: int) -> void: focused.append(Vector2i(x, y))
+	h._hud.alert_focus_requested.connect(focus)
+	var before: String = _stage().showing_id()
+	(links[0] as Button).pressed.emit()
+	await h._settle()
+	h._hud.alert_focus_requested.disconnect(focus)
+	h._assert_hud("place links: a place no longer listed goes to its hex on the map, not to Shared sites (%s)" % str(focused),
+		focused == [Vector2i(SOURCE_X, SOURCE_Y)] and _stage().showing_id() == before
+		and not h._hud.warn_places().is_open())
+	h._hud.update_warn_off(_section())
 
 
 func _twelve_rows() -> void:

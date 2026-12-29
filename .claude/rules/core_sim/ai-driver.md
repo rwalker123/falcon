@@ -1420,8 +1420,10 @@ alternative; `core_sim::goodwill` and this specialist now call one function.
   `dealings.stay_price_share x the source's steady food per turn x turns`; when the surplus cannot reach
   that load, **leave**. **Stronger** and **friend** are `targeting.rs`'s shared readings
   (`Targeting::their_force`, `is_stronger`, `is_friend`): their visible non-expedition bands'
-  `ceil(size / war_people_per_warrior)` plus their armies in sight (not scouts) against
-  `Targeting::total_capacity`; a people with nothing in view is never stronger.
+  `ceil(size / war_people_per_warrior)` plus their armies in sight (not scouts or a headquarters) against
+  `Targeting::total_capacity`; a people with nothing in view is never stronger. The share, the price and a stay
+  offer's yield are read off the band of ours working the source (`working_band`, the one taking most food
+  there), since the dealing may be addressed to another; the surplus stays the addressed band's, which pays.
 - **A pay-to-stay offer** (`kind == "stay_offer"`) is judged as the demander: accepted when
   `worth(pay_goods) x trade_factor >= stay_price_share x the source's sustained food per turn x turns`
   (`ground::patch_sustained_food`, `ground::herd_sustained`: the arithmetic a ground `Site` carries; a

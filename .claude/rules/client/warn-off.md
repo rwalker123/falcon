@@ -55,7 +55,8 @@ not work it). **No worker count is on the screen.** A box states what stands (`n
 pictures on one row, or full-width words one under another at the panel's text size (14).
 `WarnPlacesController` owns it: `open_for(people, source)`, `open_dealing`, `pick_hex`, the
 stepper, the chips, and `view_now()`, which is the map's whole input (`active`, `us`, `people`, `places`,
-`picked`, `worked`).
+`picked`, `worked`). `open_for` publishes again after its first pick, or a cold open would leave the map with no
+picked outline.
 
 **Which places count: `WarnOffPlaces.is_shared`.** A place is a shared site when `ours_too`, or when anything stands there
 (`state` is not `none`); `shared_sites`, `counts`, `stepping_order` (those waiting on our answer, then the rest, each
@@ -114,6 +115,10 @@ in `_fit_now`); the foot never scrolls. A redraw keeps the list's scroll positio
 
 Opening the form for a site with `_sheet == ""` redraws call `demand_plan`, which resets the
 host's draft, so only the buttons state calls it.
+
+**An open form belongs to the dealing it was opened on** (`_sheet_dealing`, 0 for an unasked offer). When the
+place's dealing id no longer matches, `_settle_sheet` closes it, so Send can never answer a dealing that is
+gone or offer over a demand that has just arrived. A snapshot with the same dealing keeps the form and its draft.
 
 **The card fits its content on every render.** `refit` places the card at once and sizes its height one frame on, when
 the layout has run: a wrapped label that has not been laid out is a pixel wide and wants a line per word, so a
@@ -285,6 +290,8 @@ this turn's replies (tick is the turn or the one before) in one `Answers` panel,
 the life of the world and deferred one frame so asks take the stage first. A refused demand offers
 `Send soldiers...`; a counter offers `Answer`, which brings that people's ask forward. A closed panel leaves
 an orb way back; a new turn drops it. The event bar lifts the same replies and the promise lines to Notable.
+A row's place opens Shared sites while the place is listed. Once it is not (they left), the link selects and
+centres the hex on the map (`hex_requested`), and a herd out of view has a plain name with no link.
 
 **The Answers list is sized from its laid-out rows** (`DealingRepliesPanel._fit_list`: the first
 `ROWS_MAX_VISIBLE` rows' measured heights plus the gaps, re-measured two frames on), never from a row-height

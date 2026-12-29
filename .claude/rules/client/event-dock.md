@@ -1411,7 +1411,9 @@ attacker: both copies carry the reader's faction, so the detail's `side=owner|at
 `HudEventVocab.RUNG_BY_KIND` and `KIND_STYLE`. A crew scattered and a people turning hostile are Alert
 rungs, a hold ending, a raze and a take are Notable. The detail keys `unit`, `source`, `against`, `bands` and
 `opened` are in `DETAIL_KEY_HIDDEN`: the sim composes the readable label itself and the dock only swaps
-`Faction N` for the people's name. The arc is `warn-off.md`.
+`Faction N` for the people's name. The arc is `warn-off.md`. `by` (the promise lines) and `started_by`
+(hostility) are hidden for the same reason, and `by`, `started_by` and `against` are in `PEOPLE_ID_TOKEN_KEYS`
+so the label's `Faction N` is swapped for whichever of them carries the id.
 
 These five kinds, the army and pack sightings and `army_got_away` are in `HudEventVocab.LABEL_ONLY_KINDS`: the label says
 everything their tokens do, so no detail phrase is drawn beside it. `army_got_away` is Notable on the Battles channel

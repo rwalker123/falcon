@@ -91,14 +91,21 @@ func _row(index: int, row: Dictionary) -> Control:
 		icon.custom_minimum_size = Vector2(HudReplyVocab.ICON_SIZE, HudReplyVocab.ICON_SIZE)
 		icon.name = HudReplyVocab.NODE_ICON
 		line.add_child(icon)
-		var link := HudWidgets.build_inline_link(String(row.get("asked_text", "")), HudStyle.INK,
-			func() -> void: place_pressed.emit(index))
-		link.name = HudReplyVocab.NODE_WHAT
-		link.add_theme_font_size_override("font_size", HudReplyVocab.BODY_FONT_SIZE)
-		link.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		link.tooltip_text = HudReplyVocab.PLACE_TIP
-		link.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		line.add_child(link)
+		if bool(row.get("linked", false)):
+			var link := HudWidgets.build_inline_link(String(row.get("asked_text", "")), HudStyle.INK,
+				func() -> void: place_pressed.emit(index))
+			link.name = HudReplyVocab.NODE_WHAT
+			link.add_theme_font_size_override("font_size", HudReplyVocab.BODY_FONT_SIZE)
+			link.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			link.tooltip_text = HudReplyVocab.PLACE_TIP
+			link.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			line.add_child(link)
+		else:
+			var name_label := WarnPlaceHeader.text_label(String(row.get("asked_text", "")), HudReplyVocab.BODY_FONT_SIZE,
+				HudStyle.INK)
+			name_label.name = HudReplyVocab.NODE_WHAT
+			name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			line.add_child(name_label)
 	else:
 		var what := WarnPlaceHeader.text_label(String(row.get("asked_text", "")), HudReplyVocab.BODY_FONT_SIZE,
 			HudStyle.INK_DIM)

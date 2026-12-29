@@ -340,7 +340,7 @@ feed is per-faction on the wire (`BandChangedHands`' shape). `status=` carries t
 | `offered` | the receiver | `dealing= kind= from=<faction> sender=<band> band=<band>` |
 | `accepted` / `refused` / `expired` / `declined` | both | the same tokens, minus `expedition=` (`declined`: a reply refused) |
 | `failed` | both | a reply taken after the receiver spent the return: `reason=receiver_short`; a stage-4 exchange that fell through |
-| `withdrawn` | the receiver only (a reply's: the band that named the return only) | the same |
+| `withdrawn` | the receiver only (a reply's: the band that named the return only); the sender too when hostility or a peace withdraws one no envoy carried (`withdraw_matching`) | the same |
 
 A reply's lines use its own orientation: the sender is the band that named the return. `kind=reply` rides
 every one of them.

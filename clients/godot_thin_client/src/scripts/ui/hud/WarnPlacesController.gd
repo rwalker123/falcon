@@ -70,6 +70,8 @@ func open_for(people: int, source: Dictionary = {}) -> void:
 	_settle_pick()
 	if _pick.is_empty():
 		_pick_first()
+	# `_present` published the view before the first pick was made; publish again so the map draws the picked outline.
+	_publish()
 	render()
 	_reveal_pick()
 
@@ -149,8 +151,22 @@ func on_labor_changed(_reason: StringName) -> void:
 	if not is_open():
 		return
 	_settle_pick()
+	_settle_sheet()
 	render()
 	_publish()
+
+
+## The open Pay to stay form belongs to the dealing it was opened on (none for an unasked offer). When the picked place's
+## dealing is no longer that one (answered, withdrawn, or a new one arrived), the form goes, so nothing is sent on a dead
+## dealing and the buttons the place now offers show.
+func _settle_sheet() -> void:
+	if _sheet == "":
+		return
+	var dealing: Dictionary = _picked_place(_places()).get("dealing", {})
+	if int(dealing.get("id", 0)) != _sheet_dealing:
+		_sheet = ""
+		_sheet_dealing = 0
+		_form.clear_warn_form()
 
 
 ## The pick survives a refresh only while its place is still one of this people's.

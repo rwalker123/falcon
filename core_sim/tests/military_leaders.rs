@@ -1631,3 +1631,111 @@ fn a_units_leader_dying_of_old_age_leaves_the_post_empty_and_shakes_nobody() {
     assert!(labels[0].contains(", who led "), "{labels:?}");
     check_leader_agreement(&mut rig.app.world).expect("the posts agree");
 }
+
+/// A camp battle at `camp` against which `unit` of the player's marches, opened this turn.
+fn attack_on_camp(rig: &Rig, camp: BandId, unit: UnitId) -> Battle {
+    let mut fought = battle(rig, unit, None, false, 0.0);
+    fought.site = BattleSite::Camp(camp);
+    fought.attacker = Attacker::Unit {
+        faction: PLAYER,
+        unit,
+    };
+    fought
+}
+
+/// **A hostility names the leader posted to the attacking unit** (#956): its own, else the nearest
+/// above it in the order of battle; it cools once that leader is dead and the quiet has passed, the
+/// chief living on.
+#[test]
+fn a_hostility_names_the_attacking_units_own_leader_and_cools_when_that_leader_dies() {
+    let mut rig = rig();
+    let (squad, guard) = (rig.squad, rig.guard);
+    let own = mint(&mut rig.app, PLAYER, SEASONED);
+    let above = mint(&mut rig.app, PLAYER, SEASONED);
+    assign(&mut rig, own, squad).expect("the Squad's own leader");
+    assign(&mut rig, above, guard).expect("the guard's leader");
+    let far = UVec2::new(rig.at.x, rig.at.y + FAR);
+    let rival = rival_band(&mut rig, far);
+    let fought = attack_on_camp(&rig, rival, squad);
+    rig.app
+        .world
+        .resource_mut::<Battles>()
+        .by_id
+        .insert(fought.id, fought);
+    core_sim::hostility::open_hostilities_from_battles(&mut rig.app.world);
+    let named = |rig: &Rig| {
+        rig.app
+            .world
+            .resource::<core_sim::Hostilities>()
+            .get(PLAYER, RIVAL)
+            .expect("hostile")
+            .war_leader
+            .as_ref()
+            .map(|leader| leader.id)
+    };
+    assert_eq!(
+        named(&rig),
+        Some(own),
+        "the unit's own leader, not the guard's"
+    );
+    rig.app.world.resource_mut::<Battles>().by_id.clear();
+
+    // Their leader dies; the guard's leader (the chief) lives on, and the quiet spell cools it.
+    let cool = rig
+        .app
+        .world
+        .resource::<core_sim::DiplomacyConfigHandle>()
+        .get()
+        .hostility
+        .cool_turns;
+    for _ in 0..(cool + 2) {
+        run_turn(&mut rig.app);
+    }
+    assert!(
+        rig.app
+            .world
+            .resource::<core_sim::Hostilities>()
+            .is_hostile(PLAYER, RIVAL),
+        "the named leader still lives"
+    );
+    rig.app
+        .world
+        .resource_mut::<LeaderRegistry>()
+        .die(own)
+        .expect("alive until now");
+    for _ in 0..(cool + 2) {
+        run_turn(&mut rig.app);
+    }
+    assert!(
+        !rig.app
+            .world
+            .resource::<core_sim::Hostilities>()
+            .is_hostile(PLAYER, RIVAL),
+        "the leader who led the attack is dead and the quiet has passed"
+    );
+}
+
+/// With no leader on the attacking Squad, the nearest unit above it that has one is named.
+#[test]
+fn a_hostility_names_the_nearest_leader_above_a_squad_with_none() {
+    let mut rig = rig();
+    let (squad, guard) = (rig.squad, rig.guard);
+    let above = mint(&mut rig.app, PLAYER, SEASONED);
+    assign(&mut rig, above, guard).expect("the guard's leader");
+    let far = UVec2::new(rig.at.x, rig.at.y + FAR);
+    let rival = rival_band(&mut rig, far);
+    let fought = attack_on_camp(&rig, rival, squad);
+    rig.app
+        .world
+        .resource_mut::<Battles>()
+        .by_id
+        .insert(fought.id, fought);
+    core_sim::hostility::open_hostilities_from_battles(&mut rig.app.world);
+    let named = rig
+        .app
+        .world
+        .resource::<core_sim::Hostilities>()
+        .get(PLAYER, RIVAL)
+        .and_then(|h| h.war_leader.as_ref().map(|l| l.id));
+    assert_eq!(named, Some(above));
+}

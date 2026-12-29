@@ -6,6 +6,7 @@
 mod common;
 
 use bevy::app::App;
+use bevy::ecs::system::RunSystemOnce;
 use bevy::math::UVec2;
 use bevy::prelude::{Entity, With};
 
@@ -381,27 +382,36 @@ fn refusing_or_ignoring_a_demand_records_a_refusal() {
         .world
         .resource::<RefusedDemands>()
         .contains(PLAYER, RIVAL, &tile_source()));
-    // Silence: the dealing lapses with the party walking home, and expiry records the refusal
-    // through the same function the turn runs (a turn then prunes it once the labor pass drops the
-    // test's bare row, so the record is read off the function, not the pruned book).
+    // Silence: at the dealing's deadline the real `advance_dealings` system lapses it, the party
+    // walks home, and the same pass records the refusal. (A whole turn would also run the labor
+    // pass, which drops this test's bare row and prunes the refusal, so only the dealings system
+    // runs at the deadline.)
     let mut rig = demand_rig();
     envoy(&mut rig, demand_errand());
     wait_for(&mut rig, DealingKind::Demand);
-    let dealing = rig
+    let expires = rig
         .app
         .world
         .resource::<PendingDealings>()
         .iter()
         .find(|d| d.kind == DealingKind::Demand)
-        .cloned()
+        .map(|d| d.expires_turn)
         .unwrap();
-    for _ in 0..4 {
-        run_turn(&mut rig.app);
-    }
+    assert!(!rig
+        .app
+        .world
+        .resource::<RefusedDemands>()
+        .contains(PLAYER, RIVAL, &tile_source()));
+    rig.app.world.resource_mut::<SimulationTick>().0 = expires;
+    rig.app.world.run_system_once(core_sim::advance_dealings);
     assert!(rig.app.world.resource::<PendingDealings>().is_empty());
-    let mut refused = RefusedDemands::default();
-    core_sim::warn_dealings::note_expiry(&mut refused, &dealing, 0);
-    assert!(refused.contains(PLAYER, RIVAL, &tile_source()));
+    assert!(
+        rig.app
+            .world
+            .resource::<RefusedDemands>()
+            .contains(PLAYER, RIVAL, &tile_source()),
+        "silence is a refusal"
+    );
 }
 
 #[test]
@@ -915,4 +925,115 @@ fn leaving_clears_the_rows_and_the_chiefs_rosters_that_named_the_source() {
         .world
         .resource::<LeavePromises>()
         .promised_by(RIVAL, &tile_source()));
+}
+
+/// **A road-carried dealing withdrawn by hostility tells its sender**: no envoy walks home with the
+/// news, so the sender's line is written at once, beside the receiver's.
+#[test]
+fn hostility_withdrawing_a_road_carried_demand_tells_the_sender() {
+    use core_sim::dealings::DealingEnds;
+    use core_sim::warn_dealings::{post_warn_dealing, WarnProposal, WarnTerms};
+    use core_sim::TreatyCarrier;
+    let mut rig = rig();
+    let ends = DealingEnds {
+        sender_faction: PLAYER,
+        sender_band: rig.home_id,
+        receiver_faction: RIVAL,
+        receiver_band: rig.rival_id,
+    };
+    post_warn_dealing(
+        &mut rig.app.world,
+        &ends,
+        None,
+        0,
+        core_sim::LocalStore::new(),
+        WarnProposal {
+            terms: WarnTerms::Demand {
+                source: tile_source(),
+            },
+            carrier: TreatyCarrier::Road,
+        },
+    );
+    open_hostility(
+        &mut rig.app.world,
+        RIVAL,
+        PLAYER,
+        None,
+        HostilityCause::Field,
+    );
+    assert!(rig.app.world.resource::<PendingDealings>().is_empty());
+    let told = |who: FactionId| {
+        rig.app
+            .world
+            .resource::<CommandEventLog>()
+            .iter()
+            .filter(|e| e.kind == CommandEventKind::Dealing && e.faction == who)
+            .filter_map(|e| e.detail.clone())
+            .filter(|d| d.contains("status=withdrawn"))
+            .count()
+    };
+    assert_eq!(told(RIVAL), 1, "the receiver is told");
+    assert_eq!(told(PLAYER), 1, "the sender is told: no envoy carries it");
+}
+
+/// **A demand whose envoy finds the demander bound to leave them alone says nothing**: a stay
+/// contract (or a leave promise) agreed while the envoy walked posts no demand, records no refusal
+/// and sends the envoy home with the one "nothing said" line.
+#[test]
+fn an_envoy_arriving_after_a_stay_contract_was_agreed_posts_no_demand() {
+    type Agree = fn(&mut Rig);
+    let agreed: [(&str, Agree); 2] = [
+        ("stay contract", |rig| {
+            rig.app
+                .world
+                .resource_mut::<StayContracts>()
+                .add(StayContract {
+                    payer: RIVAL,
+                    demander: PLAYER,
+                    source: tile_source(),
+                    goods: GoodsLines::default(),
+                    turns: STAY_OFFER_TURNS,
+                    state: StayState::Running {
+                        ends_turn: u64::MAX,
+                    },
+                });
+        }),
+        ("leave promise", |rig| {
+            rig.app
+                .world
+                .resource_mut::<LeavePromises>()
+                .record(PLAYER, RIVAL, tile_source(), 0);
+        }),
+    ];
+    for (what, agree) in agreed {
+        let mut rig = demand_rig();
+        envoy(&mut rig, demand_errand());
+        agree(&mut rig);
+        for _ in 0..BATTLE_TURNS {
+            rival_works_the_source(&mut rig);
+            run_turn(&mut rig.app);
+        }
+        assert!(
+            rig.app.world.resource::<PendingDealings>().is_empty(),
+            "{what}: no demand was posted"
+        );
+        assert!(
+            !rig.app
+                .world
+                .resource::<RefusedDemands>()
+                .contains(PLAYER, RIVAL, &tile_source()),
+            "{what}: no refusal is recorded"
+        );
+        let nothing_said = rig
+            .app
+            .world
+            .resource::<CommandEventLog>()
+            .iter()
+            .filter(|e| e.faction == PLAYER && e.label.contains("nothing said"))
+            .count();
+        assert_eq!(
+            nothing_said, 1,
+            "{what}: the envoy goes home saying nothing"
+        );
+    }
 }

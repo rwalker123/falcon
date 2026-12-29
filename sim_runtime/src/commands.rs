@@ -326,7 +326,7 @@ pub enum CommandPayload {
         other_faction: u32,
     },
     /// **Tell another people to leave a source** (`docs/plan_warn_off.md` §2): over a standing link
-    /// the turn it is made, or by an envoy of `envoy_workers` hands. Proto field 115.
+    /// the turn it is made, or by an envoy of `envoy_workers` hands. Proto field 118.
     DemandLeave {
         faction_id: u32,
         band_id: Option<u64>,
@@ -336,7 +336,7 @@ pub enum CommandPayload {
         envoy_workers: Option<u32>,
     },
     /// **Offer to pay to stay on a source**: the sender is the payer, `pay` goods for `turns` turns.
-    /// Over a standing link or by an envoy. Proto field 116.
+    /// Over a standing link or by an envoy. Proto field 119.
     OfferStay {
         faction_id: u32,
         band_id: Option<u64>,
@@ -347,7 +347,7 @@ pub enum CommandPayload {
         envoy_workers: Option<u32>,
     },
     /// **Offer peace** to a people hostile to the sender's: over a standing link, or by an envoy
-    /// that may carry `give` goods. Proto field 117.
+    /// that may carry `give` goods. Proto field 120.
     ProposePeace {
         faction_id: u32,
         band_id: Option<u64>,

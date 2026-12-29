@@ -310,13 +310,17 @@ fn band_peoples(world: &mut World) -> BTreeMap<BandId, FactionId> {
         .collect()
 }
 
-/// The war leader of `unit`: a war party's is its home band's leader, a guard's or Squad's the
-/// tribe's.
+/// The war leader of `unit`: the leader posted to the unit itself (#956), else the nearest unit above
+/// it in the order of battle that has one; failing both, a war party's is its home band's leader and
+/// a guard's or Squad's the tribe's.
 pub(crate) fn leader_of_unit(
     world: &mut World,
     oob: &OrderOfBattle,
     unit: crate::army::UnitId,
 ) -> Option<WarLeader> {
+    if let Some(posted) = posted_leader(world, oob, unit) {
+        return Some(posted);
+    }
     let found = oob.units.get(&unit)?;
     let home = found.band?;
     if found.kind == UnitKind::WarParty {
@@ -334,6 +338,34 @@ pub(crate) fn leader_of_unit(
         id: leader.id,
         name: leader.name.clone(),
     })
+}
+
+/// The leader posted to `unit`, else to the nearest unit above it (`parent`, upward), read from the
+/// leader registry's posts (`leaders::holder_of`, the one source of who stands in a unit's post).
+fn posted_leader(
+    world: &World,
+    oob: &OrderOfBattle,
+    unit: crate::army::UnitId,
+) -> Option<WarLeader> {
+    let registry = world.get_resource::<LeaderRegistry>()?;
+    let mut at = Some(unit);
+    let mut seen = BTreeSet::new();
+    while let Some(id) = at {
+        if !seen.insert(id) {
+            return None;
+        }
+        if let Some(leader) =
+            crate::leaders::holder_of(registry, crate::leaders::LeaderPost::Unit(id))
+                .and_then(|leader| registry.get(leader))
+        {
+            return Some(WarLeader {
+                id: leader.id,
+                name: leader.name.clone(),
+            });
+        }
+        at = oob.units.get(&id).and_then(|found| found.parent);
+    }
+    None
 }
 
 /// One attack a battle shows this turn.

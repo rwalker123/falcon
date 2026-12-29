@@ -20,6 +20,8 @@ extends RefCounted
 signal rows_changed(rows: Array)
 ## A place's name was pressed: show it on the Shared sites screen.
 signal place_requested(people: int, source: Dictionary)
+## A place link whose place is no longer listed on Shared sites (a crew that left): the hex it stands on, to show on the map.
+signal hex_requested(x: int, y: int)
 ## `Answer →` was pressed: bring that people's ask forward.
 signal answer_requested(people: int, source: Dictionary)
 
@@ -131,6 +133,8 @@ func _view_of(row: Dictionary, ctx: Dictionary) -> Dictionary:
 	if not source.is_empty() and (asked == HudReplyVocab.ASKED_DEMAND or asked == HudReplyVocab.ASKED_STAY):
 		var place := WarnOffPlaces.place_label(source, ctx)
 		view["place"] = place
+		# The link opens Shared sites while the place is listed there, else the map at its hex; a place with no known hex has none.
+		view["linked"] = _is_listed(people, source) or _warn.place_of(source).x >= 0
 		view["asked_text"] = String(place.get("name", ""))
 		if String(row["tone"]) == HudReplyVocab.TONE_DANGER:
 			view["place_state"] = WarnOffPlaces.STATE_REFUSED
@@ -160,9 +164,25 @@ func refresh() -> void:
 		_render()
 
 
+## Whether Shared sites lists `source` for `people` as it stands now.
+func _is_listed(people: int, source: Dictionary) -> bool:
+	var hostile := _band_labor.warn_off().is_hostile(people)
+	var places := WarnOffPlaces.reachable(WarnOffPlaces.places_for(people,
+		WarnOffPlaces.context(_band_labor, HudConst.PLAYER_FACTION_ID)), hostile)
+	return WarnOffPlaces.index_of_source(places, source) >= 0
+
+
 func _on_place_pressed(index: int) -> void:
-	if index < _rows.size():
-		place_requested.emit(int(_rows[index]["people"]), _rows[index]["source"])
+	if index >= _rows.size():
+		return
+	var people := int(_rows[index]["people"])
+	var source: Dictionary = _rows[index]["source"]
+	if _is_listed(people, source):
+		place_requested.emit(people, source)
+		return
+	var at := _warn.place_of(source)
+	if at.x >= 0:
+		hex_requested.emit(at.x, at.y)
 
 
 func _on_action_pressed(index: int, action: String) -> void:

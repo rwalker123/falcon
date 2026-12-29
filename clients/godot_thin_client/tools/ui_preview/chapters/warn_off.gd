@@ -39,6 +39,9 @@ const HERD_SPECIES := "Red deer"
 const CONTRACT_ENDS := 64
 const STAY_TURNS := 5
 const DEMAND_ID := 701
+## Values set in an open pay form, to be found there after an ordinary snapshot.
+const FORM_TURNS := 9
+const FORM_FOOD := 4.0
 const PROPOSAL_ID := 704
 const STAY_OFFER_ID := 702
 const PEACE_ID := 703
@@ -149,6 +152,7 @@ func run(harness) -> void:
 	await _entry_points(panel, band)
 	await _form_isolation(band)
 	await _map_view_follows_stage(band)
+	await _review_fixes(band)
 	await _peoples_states(panel, band)
 	await _holding_states()
 	await _send_states(band)
@@ -776,13 +780,17 @@ func _two_on_one_hex_and_out_of_sight(band: Dictionary) -> void:
 	var chips := _node("WarnChips")
 	h._assert_hud("two on a hex: a row of name chips switches between them", chips != null and chips.get_child_count() == 2)
 	await h._save("warn_places_two_on_one_hex")
-	var other: Button = chips.get_child(1) as Button if chips != null else null
+	var before: Dictionary = h._hud.warn_places().picked_source()
+	var picked_at := WarnOffPlaces.index_of_source(h._hud.warn_places()._places(), before)
+	var other: Button = chips.get_child(1 - picked_at) as Button if chips != null and picked_at >= 0 else null
+	h._assert_hud("two on a hex: a place is picked before the chip is pressed", other != null)
 	if other != null:
 		other.pressed.emit()
 		await h._settle()
-		h._assert_hud("two on a hex: a chip picks the other place",
-			WarnOffState.same_source(h._hud.warn_places().picked_source(), herd_source)
-			or WarnOffState.same_source(h._hud.warn_places().picked_source(), _source()))
+		var after: Dictionary = h._hud.warn_places().picked_source()
+		h._assert_hud("two on a hex: a chip moves to the place that was NOT picked",
+			not WarnOffState.same_source(after, before)
+			and (WarnOffState.same_source(after, herd_source) or WarnOffState.same_source(after, _source())))
 	# A herd the client cannot see: still listed, no hex, the nearest reads Out of sight.
 	h._hud._band_labor.set_world_herds([])
 	h._hud.update_warn_off(_section({"foreign_workings": [_working(herd_source, -1, -1, THEIRS, THEIR_BAND)]}))
@@ -1072,6 +1080,73 @@ func _loose_stone(at: Vector2i) -> Dictionary:
 
 func _last_active() -> bool:
 	return not _views.is_empty() and bool((_views.back() as Dictionary).get("active", false))
+
+
+## Opening cold publishes the picked place to the map; an open Pay to stay form belongs to the dealing it was opened on.
+func _review_fixes(band: Dictionary) -> void:
+	h._hud.update_band_alerts([band])
+	h._hud.update_dealings([])
+	h._hud.update_warn_off(_section())
+	h._hud.warn_places().close()
+	await h._settle()
+	_views.clear()
+	h._hud.open_warn_places(THEIRS)
+	await h._settle()
+	var emitted: Dictionary = _views.back() if not _views.is_empty() else {}
+	h._assert_hud("opened cold: the view EMITTED to the map carries the picked hex (got %s)" % str(emitted.get("picked", "none")),
+		emitted.get("picked", WarnOffPlaces.NO_HEX) == Vector2i(SOURCE_X, SOURCE_Y))
+	h._hud.warn_places().close()
+	# (a) a demand's pay form, the demand refused elsewhere.
+	var demand := _incoming(DEMAND_ID, "demand", {"payer_faction": 0, "demander_faction": THEIRS})
+	h._hud.update_dealings([demand])
+	await _open(THEIRS, _source())
+	h._hud.warn_places().press_action(WarnPlacesController.ACT_PAY)
+	await h._settle()
+	h._assert_hud("pay form: a demand's pay form is open", _send_button() != null)
+	var form: BandPanelController = h._hud.warn_places().form()
+	form._warn_turns = FORM_TURNS
+	form._trade_food = FORM_FOOD
+	h._hud.update_dealings([demand.duplicate(true)])
+	h._hud.update_warn_off(_section())
+	await h._settle()
+	h._assert_hud("pay form: a snapshot with the same dealing keeps the form and the values the player set",
+		_send_button() != null and form._warn_turns == FORM_TURNS and is_equal_approx(form._trade_food, FORM_FOOD))
+	# The demand is refused from its ask card; the snapshot that follows has it gone and our refusal on the books.
+	_commands.clear()
+	var card: DealingAskCard = h._hud.asks().panel_for(DEMAND_ID)
+	var refuse := card.find_child(HudAskVocab.NODE_ACTION_FORMAT % "refuse", true, false) as Button if card != null else null
+	h._assert_hud("pay form: the ask card's Refuse button is there", refuse != null)
+	if refuse != null:
+		refuse.pressed.emit()
+	h._hud.update_dealings([])
+	h._hud.update_warn_off(_section({"refused_demands": [{"demander": THEIRS, "refuser": 0, "source": _source(), "turn": TURN}]}))
+	await h._settle()
+	h._assert_hud("pay form: the refusal closes the form",
+		_send_button() == null and _node(WarnPlacesPanel.NODE_CANCEL) == null and h._hud.warn_places()._sheet == "")
+	h._assert_hud("pay form: the only command sent is the refusal, no offer or counter on the dead dealing (got %s)" % str(_commands),
+		_commands.size() == 1 and String(_commands[0].get("answer", "")) == HudDealingsVocab.ANSWER_REFUSE)
+	h._hud.warn_places().close()
+	# (b) an unasked pay form, then a demand about the place arrives.
+	h._hud.update_dealings([])
+	h._hud.update_warn_off(_section())
+	await _open(THEIRS, _source())
+	h._hud.warn_places().press_action(WarnPlacesController.ACT_STAY)
+	await h._settle()
+	h._assert_hud("pay form: an unasked pay form is open", _send_button() != null)
+	form = h._hud.warn_places().form()
+	form._warn_turns = FORM_TURNS
+	form._trade_food = FORM_FOOD
+	h._hud.update_dealings([])
+	h._hud.update_warn_off(_section())
+	await h._settle()
+	h._assert_hud("pay form: an ordinary snapshot with no dealing keeps it and the values the player set",
+		_send_button() != null and form._warn_turns == FORM_TURNS and is_equal_approx(form._trade_food, FORM_FOOD))
+	h._hud.update_dealings([demand])
+	await h._settle()
+	h._assert_hud("pay form: a demand arriving closes it and Leave / Pay / Refuse show (got %s)" % str(_action_ids()),
+		_send_button() == null and _action_ids() == ["leave", "pay", "refuse"])
+	h._hud.warn_places().close()
+	h._hud.update_dealings([])
 
 
 func _map_view_follows_stage(band: Dictionary) -> void:

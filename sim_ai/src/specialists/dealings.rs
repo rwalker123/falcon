@@ -404,7 +404,10 @@ impl Dealings {
             KIND_OFFER => self.answer_offer(view, dealing, band, &held, &weights),
             KIND_PROPOSAL | KIND_COUNTER => self.answer_terms(view, dealing, &held, &weights),
             KIND_TREATY_PROPOSAL => self.answer_treaty(view, dealing),
-            KIND_DEMAND => self.answer_demand(view, dealing, band, &held, &weights),
+            KIND_DEMAND => {
+                let working = self.working_band(view, &dealing.source).unwrap_or(band);
+                self.answer_demand(view, dealing, band, working, &held, &weights)
+            }
             KIND_STAY_OFFER => self.answer_stay_offer(view, memory, dealing, band, &held, &weights),
             KIND_PEACE => self.answer_peace(view, plan, dealing),
             _ => return None,
@@ -572,6 +575,26 @@ impl Dealings {
         }
     }
 
+    /// **The band of ours actually working `source`**: the one whose rows give the most food from
+    /// it (ties to the lower band id). A demand or a stay offer is addressed to the band the other
+    /// people met, which need not be the band whose food the source feeds; `None` when no band of
+    /// ours works it.
+    fn working_band<'v>(
+        &self,
+        view: &'v SeatView,
+        source: &WarnSourceState,
+    ) -> Option<&'v PopulationCohortState> {
+        view.own_bands(self.faction)
+            .filter(|band| crate::specialists::warn_off::works_source(band, source))
+            .max_by(|a, b| {
+                let a_food = crate::specialists::warn_off::food_on_source(a, source);
+                let b_food = crate::specialists::warn_off::food_on_source(b, source);
+                a_food
+                    .total_cmp(&b_food)
+                    .then_with(|| b.band_id.cmp(&a.band_id))
+            })
+    }
+
     /// **A demand to leave a source**: by the share of the working band's food the source gives
     /// and who the demander is. A minor source is left to a stronger people or a friend and
     /// refused to any other; a source that matters is refused to a people that is not stronger, and
@@ -582,11 +605,12 @@ impl Dealings {
         view: &SeatView,
         dealing: &DealingState,
         band: &PopulationCohortState,
+        working: &PopulationCohortState,
         held: &Bundle,
         weights: &Weights,
     ) -> (DealingReply, String) {
         let demander = dealing.sender_faction;
-        let share = income_share(band, &dealing.source);
+        let share = income_share(working, &dealing.source);
         let stronger = self.targeting.is_stronger(view, demander);
         let friend = is_friend(view, demander, self.levers.treaty_goodwill);
         let leave = || DealingReply::Accept {
@@ -596,7 +620,7 @@ impl Dealings {
             "demand {}: source gives {:.3} of band {}'s steady food (minor under {:.3}); faction {} {}{}",
             dealing.id,
             share,
-            band.band_id,
+            working.band_id,
             self.levers.demand_minor_share,
             demander,
             if stronger { "stronger" } else { "not stronger" },
@@ -613,7 +637,7 @@ impl Dealings {
             return (DealingReply::Refuse, format!("{head}: refuse"));
         }
         let turns = Self::stay_turns(view, dealing);
-        let food = crate::specialists::warn_off::food_on_source(band, &dealing.source);
+        let food = crate::specialists::warn_off::food_on_source(working, &dealing.source);
         let price = self.levers.stay_price_share * food * turns as f32;
         let allow_food = band.turns_of_food >= self.levers.food_runway_floor_turns;
         if turns == 0 || price <= 0.0 || surplus_load(held, weights, allow_food) < price {
@@ -644,6 +668,7 @@ impl Dealings {
         held: &Bundle,
         weights: &Weights,
     ) -> (DealingReply, String) {
+        let working = self.working_band(view, &dealing.source).unwrap_or(band);
         let pay = Bundle::of_goods(&dealing.pay_goods);
         let turns = Self::stay_turns(view, dealing);
         let accept_or_refuse = |accept: bool| {
@@ -674,7 +699,7 @@ impl Dealings {
         let goodwill = Self::goodwill_toward(view, dealing.sender_faction);
         let factor = self.trade_factor(goodwill);
         let worth_paid = worth_of(&pay, held, weights) * factor;
-        let sustained = Self::sustained_food(view, memory, band, &dealing.source);
+        let sustained = Self::sustained_food(view, memory, working, &dealing.source);
         let price = self.levers.stay_price_share * sustained * turns as f32;
         let accept = worth_paid >= price;
         let reason = format!(
@@ -1707,6 +1732,32 @@ mod tests {
         assert_eq!(
             answer_of(&demand_view(0.6, STRONG_FORCE, true, 0.0, a_demand(5))),
             DealingReply::Refuse
+        );
+    }
+
+    /// **A demand is judged by the band that works the source**, not the band it was addressed to:
+    /// the same frame with the rows moved to a sister band still reads a source that matters, and
+    /// the stay price comes off that band's food.
+    #[test]
+    fn a_demand_reads_the_band_working_the_source_not_the_one_addressed() {
+        let mut view = demand_view(0.6, WEAK_FORCE, true, 0.0, a_demand(5));
+        let mut sister = view.snapshot.populations[0].clone();
+        sister.band_id = AI_BAND + 1;
+        // The sister adds no force, so the demander stays the stronger people.
+        sister.war_party_max = 0;
+        view.snapshot.populations[0].labor_assignments.clear();
+        view.snapshot.populations.push(sister);
+        let proposals = propose(&view);
+        let DealingReply::CounterStay { pay, .. } = reply_of(&proposals[0]).clone() else {
+            panic!("a counter expected: {}", proposals[0].reason);
+        };
+        assert!((pay[0].amount - 3.0).abs() < 0.011, "{pay:?}");
+        assert!(
+            proposals[0]
+                .reason
+                .contains(&format!("band {}", AI_BAND + 1)),
+            "{}",
+            proposals[0].reason
         );
     }
 

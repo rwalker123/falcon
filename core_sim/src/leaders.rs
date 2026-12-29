@@ -1425,8 +1425,8 @@ pub fn assign_leader(
     Ok(())
 }
 
-/// Whoever holds `post`.
-fn holder_of(registry: &LeaderRegistry, post: LeaderPost) -> Option<LeaderId> {
+/// Whoever holds `post`: the one lookup of who stands in a post, for a unit's included.
+pub(crate) fn holder_of(registry: &LeaderRegistry, post: LeaderPost) -> Option<LeaderId> {
     registry
         .iter()
         .find(|leader| leader.post == Some(post))

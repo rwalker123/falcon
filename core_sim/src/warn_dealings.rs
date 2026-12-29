@@ -578,15 +578,30 @@ pub fn check_demand(
             "{verb}: you have already told them to leave there; wait for their answer."
         ));
     }
-    if world
-        .get_resource::<StayContracts>()
-        .is_some_and(|contracts| contracts.covers(demander, receiver, source))
-    {
-        return Err(format!(
-            "{verb}: your people have agreed to leave them alone there."
-        ));
+    if agreed_to_leave_alone(world, demander, receiver, source) {
+        return Err(format!("{verb}: {LEFT_ALONE_REASON}"));
     }
     Ok(())
+}
+
+/// Why a demand is not made: the demander's people have agreed to leave the receiver alone there.
+const LEFT_ALONE_REASON: &str = "your people have agreed to leave them alone there.";
+
+/// **Whether `demander` has agreed to leave `receiver` alone on `source`**: a pay-to-stay contract
+/// binds it (in any state), or it has promised the source away to `receiver`. Asked when a demand is
+/// sent and again when its envoy arrives, since either may have been agreed while the envoy walked.
+fn agreed_to_leave_alone(
+    world: &World,
+    demander: FactionId,
+    receiver: FactionId,
+    source: &SourceRef,
+) -> bool {
+    world
+        .get_resource::<StayContracts>()
+        .is_some_and(|contracts| contracts.covers(demander, receiver, source))
+        || world
+            .get_resource::<LeavePromises>()
+            .is_some_and(|promises| promises.contains(demander, receiver, source))
 }
 
 /// **One envoy still walking with a demand or a stay offer** the receiving people has not heard
@@ -1070,6 +1085,13 @@ pub fn post_arrived_envoys(world: &mut World) {
                     source,
                 ) {
                     Some("a demand there is already waiting for an answer.".to_string())
+                } else if agreed_to_leave_alone(
+                    world,
+                    arrived.faction,
+                    arrived.destination_faction,
+                    source,
+                ) {
+                    Some(LEFT_ALONE_REASON.to_string())
                 } else {
                     None
                 }

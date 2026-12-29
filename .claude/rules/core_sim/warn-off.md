@@ -10,6 +10,9 @@ paths:
   - "core_sim/tests/warn_off_dealings.rs"
   - "core_sim/tests/warn_off_wire.rs"
   - "core_sim/tests/warn_off_soldiers.rs"
+  - "core_sim/tests/warn_off_on_the_way.rs"
+  - "core_sim/tests/warn_off_playtest_scenario.rs"
+  - "core_sim/tests/ai_warn_off_scenario.rs"
   - "sim_schema/src/state/warn_off.rs"
   - "sim_schema/src/codec/warn_off.rs"
 ---
@@ -47,7 +50,7 @@ asked for itself because a lone chiefed band founds one with `tribe: None`) is t
 | `propose_treaty`, treaty `send_envoy` | a tribe on BOTH sides (`dealings::check_tribes_for_treaty`) | "only a tribe can make a treaty" / "their people have no tribe to make a treaty with" |
 
 **A second message waits for the first.** `gate_demand` and `gate_stay_offer` (the SEND gates only;
-arrival runs `check_demand` and never this) refuse "your message about that is already on its way" while
+arrival never runs this) refuse "your message about that is already on its way" while
 an envoy of the sender, not yet delivered (phase `Outbound`), carries a demand or a stay offer about the
 same source to the same people, or walks home (`Returning`) with an answer the sender has not heard
 (`outcome: Some`) and refuses "your envoy about that is not home yet"; a demand and a stay offer block each
@@ -55,7 +58,12 @@ other. An envoy waiting in their camp, or recalled (returning with no outcome), 
 `warn_dealings::message_on_its_way` and `envoys_on_the_way` are the one reading, behind the refusal and the
 wire's `onTheWay`; the outcome itself is never published.
 
-An envoy already walking still delivers. Answering a demand, a stay offer, a treaty or peace is open to
+**An envoy's arrival asks again whether the demand still stands** (`post_arrived_envoys`): the receiver works
+the source, and the demander has not agreed meanwhile to leave them alone there (`agreed_to_leave_alone`: a
+stay contract covering it, or a leave promise it gave them; `check_demand` asks the same at send). Failing
+either, nothing is said, no refusal is recorded, and the envoy goes home.
+
+An envoy already walking otherwise still delivers. Answering a demand, a stay offer, a treaty or peace is open to
 every people. Treaties in force survive a people losing its last tribe. Peace, gifts, offers and
 trade are unchanged. `scatter_reason` has a fourth reason, `SameGround`, asked last: the sender has no
 tribe and works the source (refused, hostile and contract keep precedence; a tribe with none of the
@@ -83,8 +91,9 @@ by its number.
 ## Hostility
 
 `hostility.rs`: `Hostilities` is keyed by the unordered pair; a `Hostility` holds `since_turn`,
-`last_attack_turn`, `started_by` (the attacker) and an optional `WarLeader` (the attacking unit's
-leader: its `LeaderId`, and the name as it was). `open_hostility(world, attacker, victim, war_leader, cause)` is the one entry point: a camp
+`last_attack_turn`, `started_by` (the attacker) and an optional `WarLeader` (its `LeaderId`, and the name as it
+was). `leader_of_unit` picks it: the leader posted to the attacking unit, else to the nearest unit above it,
+else a war party's band leader or the tribe's leader. `open_hostility(world, attacker, victim, war_leader, cause)` is the one entry point: a camp
 attack, a field battle, a scatter and an overrun headquarters (as a field attack, no goodwill cost) all
 call it. Newly hostile: any treaty ends with the attacker as
 breaker, pending dealings between the two are withdrawn, promises and contracts between them drop.
@@ -122,7 +131,8 @@ they are made, else with an envoy that waits in the receiver's camp. Silence ref
 `break_promise_if_any(world, faction, source)` is what a player's own order calls. A promise breaks only
 after the order succeeds: a refused order keeps it. The orders: `assign_labor` that opens or staffs a
 row on the source (a hunt by need too: its row stands with no hands and musters by itself), a build or deposit verb on it (`command_seam::break_promise_of_build`),
-`approve_proposal` (a chief offer on it), `tribe_work` (also via `tribe_proposal approve`), and
+`approve_proposal` (a chief offer on it), `tribe_work` for a tile work (also via `tribe_proposal approve`; a road
+over the tile is no work on the source and keeps the promise), and
 `send_denial_raid` at a promised herd. The break costs the breaker's word.
 
 ## The one seam that keeps automatic paths off
@@ -178,10 +188,11 @@ share one gate, `warn_soldiers::scatter_reason`, and it is re-checked on arrival
   and `stop_at_contact`, beside `announce_at_gates`: every living `Marching` unit whose target is a source and
   whose party stands on the source's tile that turn (a herd's tile where it is now) goes through
   `arrive_at_source`, the turn it gets there. A unit in contact with an enemy army that turn does not scatter
-  that turn. The reason must still stand (else home),
-  then every staffed row, party and declared build of that people on the source ends (`warn_dealings::
-  end_rows_on_source`, the body `apply_leave` shares, crews walk home, hands kept, nobody hurt, load lying at
-  the source lost, packs on the road kept), no promise is recorded and ownership stays. **`advance_war` runs
+  that turn. The reason must still stand, and no camp of that people may stand on a TILE source by then
+  (a herd's is waited for beside it); else the unit goes home, scattering and holding nothing, with no feed line.
+  Arrival asks only those two; `gate_source_order` runs when the order is given. Then every staffed row,
+  party and declared build of that people on the source ends (`warn_dealings::end_rows_on_source`, the body
+  `apply_leave` shares, crews walk home, hands kept, nobody hurt, load lying at the source lost, packs on the road kept), no promise is recorded and ownership stays. **`advance_war` runs
   before `advance_labor_allocation`, so the scatter turn's take is lost.** A stay contract with the sender
   breaks the sender's word (`word.broken_treaty`) before hostility ends it. `open_hostility(.., Scatter)` with
   the unit's war leader opens once per scatter; nobody there means no attack, hostility or goodwill and the

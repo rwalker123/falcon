@@ -1237,12 +1237,15 @@ pub fn tribe_work(
     let tribe_name = tribe.name.clone();
     rerun_and_restaff(world, id);
     // **A player's tribe work on the tile is the people working it again**: a promise to leave the
-    // tile is broken (`docs/plan_warn_off.md` §2), once the work stands.
-    crate::warn_dealings::break_promise_if_any(
-        world,
-        faction,
-        &crate::warn_off::SourceRef::tile(tile),
-    );
+    // tile is broken (`docs/plan_warn_off.md` §2), once the work stands. A road is no work on the
+    // source (the held check above is gated the same way), so a road over a promised tile keeps it.
+    if !is_road {
+        crate::warn_dealings::break_promise_if_any(
+            world,
+            faction,
+            &crate::warn_off::SourceRef::tile(tile),
+        );
+    }
     Ok(format!(
         "The {tribe_name} {name} the {branch} at ({}, {}).",
         tile.x, tile.y

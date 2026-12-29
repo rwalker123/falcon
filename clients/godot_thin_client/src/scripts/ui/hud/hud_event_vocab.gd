@@ -938,7 +938,7 @@ const SIM_DESTINATION_LABEL_FORMAT := "band %d"
 ## `systems::population::faction_label`, output `Faction N` — byte-identical or the swap silently no-ops). `from=` / `to=`
 ## on `migrated`, `band_changed_hands` and `party_defected` are FACTION ids; `EventDockPanel` swaps the
 ## sim's `Faction <id>` for the faction's published name (`FactionMark.faction_name`).
-const PEOPLE_ID_TOKEN_KEYS: Array[String] = ["from", "to", "with", "breaker", "faction"]
+const PEOPLE_ID_TOKEN_KEYS: Array[String] = ["from", "to", "with", "breaker", "faction", "by", "started_by", "against"]
 const SIM_FACTION_LABEL_FORMAT := "Faction %d"
 
 const BAND_ID_TOKEN_LABELS := {
@@ -1012,6 +1012,10 @@ const DETAIL_KEY_HIDDEN := {
 	"kind": true,
 	"with": true,
 	"breaker": true,
+	# The promise-book lines' `by=` (who left, broke its word or failed to pay) and a hostility's `started_by=` are people the
+	# label names ("You left ...", "Faction N has attacked you"), swapped through `PEOPLE_ID_TOKEN_KEYS`.
+	"by": true,
+	"started_by": true,
 	"carrier": true,
 	"reported": true,
 	# `culture_pull`'s `faction=` is the pulling people, named in the label the same way as `from=`/`to=`.

@@ -235,7 +235,7 @@ impl Targeting {
 
     /// **The force a people shows**: the warriors its visible, non-expedition bands would field
     /// (`ceil(size / war_people_per_warrior)` each) plus the estimated size of every army of its
-    /// in sight now (a recon party is no army).
+    /// in sight now (a recon party and a headquarters are no army).
     pub fn their_force(&self, view: &SeatView, people: u32) -> u32 {
         let per_warrior = self.levers.people_per_warrior;
         let bands: u32 = view
@@ -249,7 +249,12 @@ impl Targeting {
             .snapshot
             .sighted_armies
             .iter()
-            .filter(|army| army.faction == people && army.in_sight && army.kind != KIND_SCOUTS)
+            .filter(|army| {
+                army.faction == people
+                    && army.in_sight
+                    && army.kind != KIND_SCOUTS
+                    && army.kind != KIND_HEADQUARTERS
+            })
             .map(estimated_size)
             .sum();
         bands + armies
@@ -577,11 +582,12 @@ mod tests {
             sighting(1, "army", true),
             sighting(2, KIND_SCOUTS, true),
             sighting(3, "army", false),
+            sighting(4, KIND_HEADQUARTERS, true),
         ];
         assert_eq!(
             t.their_force(&armed, RIVAL),
             1 + 9,
-            "one band warrior and one army of 9"
+            "one band warrior and one army of 9; a headquarters is no army"
         );
         assert!(!t.is_stronger(&armed, RIVAL), "10 is not over 10");
         armed.snapshot.sighted_armies[0].size_high = 12;

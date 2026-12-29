@@ -1720,6 +1720,7 @@ func _build_dealing_asks() -> void:
         _reply_rows = rows
         _turnorb.set_battle_rows(_battle_rows + _aftermath_rows + _reply_rows))
     _replies.place_requested.connect(func(people: int, source: Dictionary) -> void: _warn_places.open_for(people, source))
+    _replies.hex_requested.connect(func(x: int, y: int) -> void: alert_focus_requested.emit(x, y))
     _replies.answer_requested.connect(func(people: int, source: Dictionary) -> void:
         _asks.bring_forward(_asks.find(people, source)))
 

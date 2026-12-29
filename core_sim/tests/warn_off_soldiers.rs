@@ -495,7 +495,11 @@ fn a_scatter_ends_every_row_of_that_people_and_nobody_dies() {
             .is_empty(),
         "no battle: nobody is hurt"
     );
-    let _ = before;
+    let after = people(&rig.app, rival) + people(&rig.app, rival_b);
+    assert!(
+        after >= before,
+        "nobody died in the scatter: {before} people before, {after} after"
+    );
     // A third people's crew on the same tile is untouched.
     assert_eq!(rows_on(&rig.app, third), 1);
 }
@@ -603,21 +607,15 @@ fn a_contract_breach_costs_the_senders_word() {
         });
     let unit = send(&mut rig).expect("sent");
     march_until_holding(&mut rig, unit);
+    let word = rig.app.world.resource::<PeoplesWord>();
     assert!(
-        rig.app
-            .world
-            .resource::<PeoplesWord>()
-            .get(RIVAL, PLAYER)
-            .broken
-            < 0.0
-            || rig
-                .app
-                .world
-                .resource::<PeoplesWord>()
-                .get(PLAYER, RIVAL)
-                .broken
-                < 0.0,
-        "the sender who scatters a paid-up crew breaks its word"
+        word.get(RIVAL, PLAYER).broken < 0.0,
+        "the sender who scatters a paid-up crew breaks its word with the people it paid"
+    );
+    assert_eq!(
+        word.get(PLAYER, RIVAL).broken,
+        0.0,
+        "the victim's word is untouched"
     );
     assert!(rig.app.world.resource::<StayContracts>().is_empty());
 }
@@ -1970,4 +1968,47 @@ fn soldiers_lines_name_a_herd_by_its_species_never_its_id() {
         lines.iter().all(|line| !line.contains(&id)),
         "the id is not: {lines:?}"
     );
+}
+
+/// **A camp of that people standing on the tile when the unit arrives is no source to scatter**:
+/// the unit goes home with no scatter, no hold, no hostility and no goodwill cost.
+#[test]
+fn a_camp_standing_on_the_tile_on_arrival_sends_the_unit_home_unscattered() {
+    let mut rig = rig();
+    let (rival, rival_b, third) = (rig.rival, rig.rival_b, rig.third);
+    work(&mut rig, &[rival, rival_b, third]);
+    refuse_demand(&mut rig);
+    let unit = send(&mut rig).expect("sent");
+    // The rival moves a camp onto the source while the soldiers walk.
+    let source = rig.source;
+    place(&mut rig.app, rival_b, source);
+    let mut returning = false;
+    for _ in 0..MARCH_TURNS {
+        run_turn(&mut rig.app);
+        assert!(!holding(&rig.app, unit), "it must not hold a camp's hex");
+        if matches!(phase(&rig.app, unit), Some(MarchPhase::Returning)) {
+            returning = true;
+            break;
+        }
+    }
+    assert!(
+        returning,
+        "the unit goes home, phase {:?}",
+        phase(&rig.app, unit)
+    );
+    assert_eq!(
+        event_count(
+            &rig.app,
+            CommandEventKind::SourceScattered,
+            RIVAL,
+            "status="
+        ),
+        0
+    );
+    assert!(!rig
+        .app
+        .world
+        .resource::<Hostilities>()
+        .is_hostile(PLAYER, RIVAL));
+    assert_eq!(attacked(&rig.app), 0.0);
 }

@@ -1057,7 +1057,8 @@ pub fn raze_source(world: &mut World, from: FactionId, source: &SourceRef) -> us
     built.len()
 }
 
-/// **Every gate an order at a source passes**, by either verb and again on arrival: another people's;
+/// **Every gate an order at a source passes**, by either verb when the order is given (arrival asks
+/// only [`scatter_reason`] and whether a camp of that people stands on the tile, `war::arrive_at_source`): another people's;
 /// on the map; not the hex of one of their camps (that is a march on the camp); a reason
 /// ([`scatter_reason`]); and, unless the reason is a refused demand on a tile, the source in the
 /// sender's sight now and worked by that people (the one refusal [`crate::warn_dealings::NOBODY_THERE`],

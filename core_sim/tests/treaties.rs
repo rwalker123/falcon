@@ -906,6 +906,32 @@ fn a_treaty_proposal_whose_road_has_gone_is_withdrawn_at_the_answer() {
     );
 }
 
+/// **Hostility withdrawing a road-carried proposal tells its proposer at once**: no envoy walks
+/// home with the news.
+#[test]
+fn hostility_withdrawing_a_road_carried_proposal_tells_the_proposer() {
+    let mut scene = scene(LINK_SPAN);
+    lay_road_between(&mut scene);
+    propose(&mut scene, &request(true, false)).expect("proposes");
+    core_sim::open_hostility(
+        &mut scene.app.world,
+        RECEIVER_PEOPLE,
+        SENDER_PEOPLE,
+        None,
+        core_sim::HostilityCause::Field,
+    );
+    assert!(scene.app.world.resource::<PendingDealings>().is_empty());
+    assert_eq!(
+        treaty_events(&scene.app, SENDER_PEOPLE, "withdrawn").len(),
+        1,
+        "the proposer is told"
+    );
+    assert_eq!(
+        treaty_events(&scene.app, RECEIVER_PEOPLE, "withdrawn").len(),
+        1
+    );
+}
+
 // =============================================================================================
 // Ending
 // =============================================================================================
