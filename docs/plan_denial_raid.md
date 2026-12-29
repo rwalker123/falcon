@@ -1,5 +1,9 @@
 # Denial is a raid, not a harvest rate — the mission that does not clamp to carry
 
+> **Status note: the mission described here has been removed.** The hunt row's **"Leave the kill"**
+> box replaced it (`.claude/rules/core_sim/work-party.md` → "Leave the kill"). The text below is kept
+> as the record of the design.
+
 > **The forecast's trade terms are RETIRED** (arc #527, `docs/plan_contact_and_logistics.md`).
 > `DenialForecast::delivered_trade` / `wasted_trade` are gone with the axis, so the launch sheet no
 > longer states what a carcass left on the range takes with it. **Deliberately not replaced**: the

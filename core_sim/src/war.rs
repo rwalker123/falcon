@@ -8,7 +8,7 @@
 //! to the Warrior row and clears the unit's `march`. The commands that start and end a march are in
 //! `army::march`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
 
@@ -23,21 +23,19 @@ use crate::components::{
 use crate::demographics_config::DemographicsConfigHandle;
 use crate::expedition_config::ExpeditionConfigHandle;
 use crate::grid_utils::hex_distance_wrapped;
-use crate::movement::{hexes_this_turn, MovementGrid, Mover};
+use crate::leader_help::Standing;
+use crate::movement::{at_target, at_target_in};
+use crate::movement::{party_pace, MovementGrid, TurnWalks, Walked, NO_WAY_REASON, NO_WAY_THROUGH};
 use crate::orders::FactionId;
 use crate::resources::{SimulationConfig, TileRegistry};
 use crate::scalar::Scalar;
 use crate::spoilage;
-use crate::systems::step_toward;
+use crate::travel::{
+    walk_one_turn, Goal, TravelGrounds, TravelProgress, Traveller, WalkOutcome, WalkedHex,
+};
 
 /// A marching party holds no preservation and its meals teach no storage (the scout's rule).
 const PARTY_MEAL_TEACHES_NO_STORAGE: u32 = u32::MAX;
-
-/// **The walks `advance_band_movement` made this turn**, by party: where each started, where it was
-/// heading and how many hexes it could cover. Rewritten every turn before the war system reads it;
-/// [`stop_at_contact`] replays a returning party's walk from it.
-#[derive(Resource, Debug, Clone, Default)]
-pub struct PartyMoves(pub BTreeMap<Entity, (UVec2, UVec2, u32)>);
 
 /// **The units that walked this turn**, rewritten by every [`advance_war`]. A unit that spent its turn
 /// walking does not also attack a recon party (`battle::recon`). Derived within the turn, never saved.
@@ -49,9 +47,15 @@ pub struct MarchedThisTurn(pub std::collections::BTreeSet<UnitId>);
 /// party halts within `contact_radius`, where it can attack without walking; a chase of an army, or a
 /// march with no standoff, halts at `assault_radius`. The `bool` is whether the halt is at the gates.
 fn halt_at(war: &crate::combat_config::WarConfig, target: &MarchTarget) -> (u32, bool) {
-    if target.band().is_some() && war.standoff_turns > 0 {
+    if matches!(target, MarchTarget::Source { .. }) {
+        // Soldiers sent at a source stand ON it: no gates, no standoff.
+        (0, false)
+    } else if target.band().is_some() && war.standoff_turns > 0 {
         (war.standoff_radius.max(war.assault_radius), true)
-    } else if matches!(target, MarchTarget::Recon { .. }) {
+    } else if matches!(
+        target,
+        MarchTarget::Recon { .. } | MarchTarget::Headquarters { .. }
+    ) {
         (war.contact_radius.max(war.assault_radius), false)
     } else {
         (war.assault_radius, false)
@@ -64,17 +68,8 @@ fn halt_at(war: &crate::combat_config::WarConfig, target: &MarchTarget) -> (u32,
 /// resource's own ticks, which lag a resolving turn by one.
 pub const ASSEMBLING_TURNS: u64 = 1;
 
-/// **The pace people on foot walk**, read once from the labor config (`band_move_tiles_per_turn`).
-fn movement_tuning(world: &World) -> crate::movement::MovementTuning {
-    crate::movement::MovementTuning::from_labor(
-        &world
-            .resource::<crate::labor_config::LaborConfigHandle>()
-            .get(),
-    )
-}
-
 /// One away unit's party, read once per turn.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Party {
     entity: Entity,
     unit: UnitId,
@@ -137,18 +132,14 @@ pub fn follow_armies(world: &mut World) {
             combat.war.unit_sight_tiles,
         )
     };
-    let (upkeep, tuning) = (
-        world
-            .resource::<ExpeditionConfigHandle>()
-            .get()
-            .provision_upkeep_per_worker,
-        movement_tuning(world),
-    );
+    let upkeep = world
+        .resource::<ExpeditionConfigHandle>()
+        .get()
+        .provision_upkeep_per_worker;
     let (width, wrap) = {
         let config = world.resource::<SimulationConfig>();
         (config.grid_size.x, config.map_topology.wrap_horizontal)
     };
-    let grid = MovementGrid { width, wrap };
     // Armies still out on a march (not walking home), by unit.
     let out: std::collections::BTreeSet<UnitId> = world
         .resource::<OrderOfBattle>()
@@ -231,10 +222,20 @@ pub fn follow_armies(world: &mut World) {
         } else {
             follow.lost_turns += 1;
         }
-        // Provisions must cover the walk home (at the party's own stride) with one turn to spare.
-        let stride = hexes_this_turn(&[Mover::People], at, home, tuning, grid).max(1);
-        let turns_home = hex_distance_wrapped(at, home, width, wrap).div_ceil(stride);
-        let fed = food >= workers * upkeep * (turns_home + 1) as f32;
+        // Provisions must cover the walk home (at the party's own pace) with one turn to spare.
+        let leftover = world
+            .get::<crate::components::BandTravel>(entity)
+            .map_or(0, |travel| travel.progress.leftover);
+        let pace = party_pace(world, entity);
+        let turns_home = TravelGrounds::in_world(world).turns(
+            people,
+            Traveller::Scout.class(),
+            at,
+            Goal::Reach(home),
+            pace,
+            leftover,
+        );
+        let fed = turns_home.is_some_and(|turns| food >= workers * upkeep * (turns + 1) as f32);
         let keep = out.contains(&follow.unit) && follow.lost_turns < lose_after && fed;
         let Some(tile) = known_at.filter(|_| keep) else {
             send_recon_home(world, entity);
@@ -245,14 +246,16 @@ pub fn follow_armies(world: &mut World) {
             expedition.scout_pack.follow = Some(follow);
             expedition.phase = ExpeditionPhase::Outbound;
         }
-        if watch == at {
+        if at_target_in(world, people, Traveller::Scout, at, watch) {
             world
                 .entity_mut(entity)
                 .remove::<crate::components::BandTravel>();
         } else {
-            world
-                .entity_mut(entity)
-                .insert(crate::components::BandTravel::to(watch));
+            let travel = crate::components::BandTravel::heading(
+                world.get::<crate::components::BandTravel>(entity),
+                watch,
+            );
+            world.entity_mut(entity).insert(travel);
         }
     }
 }
@@ -263,15 +266,15 @@ pub fn follow_armies(world: &mut World) {
 /// has run, so the first returning turn would stand still. This runs before the movement and aims
 /// every returning `Attack` party at its home band's tile, so no turn-home site has to remember to.
 pub fn aim_returning_parties(world: &mut World) {
-    let aims: Vec<(Entity, UVec2)> = {
+    let aims: Vec<(Entity, UnitId, UVec2)> = {
         let mut query = world.query::<(Entity, &Expedition, &PopulationCohort)>();
         query
             .iter(world)
-            .filter(|(_, expedition, _)| {
-                matches!(expedition.mission, ExpeditionMission::Attack { .. })
-                    && expedition.phase == ExpeditionPhase::Returning
-            })
+            .filter(|(_, expedition, _)| expedition.phase == ExpeditionPhase::Returning)
             .filter_map(|(entity, expedition, cohort)| {
+                let ExpeditionMission::Attack { unit, .. } = &expedition.mission else {
+                    return None;
+                };
                 let at = world.get::<Tile>(cohort.current_tile)?.position;
                 let home = world
                     .get::<PopulationCohort>(expedition.home_band)
@@ -280,26 +283,81 @@ pub fn aim_returning_parties(world: &mut World) {
                 let aimed = world
                     .get::<crate::components::BandTravel>(entity)
                     .is_some_and(|travel| travel.target == home);
-                (at != home && !aimed).then_some((entity, home))
+                let there = at_target_in(world, cohort.faction, Traveller::FightingParty, at, home);
+                (!there && !aimed).then_some((entity, *unit, home))
             })
             .collect()
     };
-    for (entity, home) in aims {
-        world
-            .entity_mut(entity)
-            .insert(crate::components::BandTravel::to(home));
+    for (entity, unit, home) in aims {
+        // The walk home takes over the travel time and memory of the walk out.
+        let marched = take_march_progress(world, unit);
+        let mut travel = crate::components::BandTravel::heading(
+            world.get::<crate::components::BandTravel>(entity),
+            home,
+        );
+        if world.get::<crate::components::BandTravel>(entity).is_none() {
+            travel.progress = marched;
+        }
+        world.entity_mut(entity).insert(travel);
+    }
+}
+
+/// Take the travel time and remembered hexes off `unit`'s march.
+fn take_march_progress(world: &mut World, unit: UnitId) -> TravelProgress {
+    world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&unit)
+        .and_then(|unit| unit.march.as_mut())
+        .map(|march| std::mem::take(&mut march.progress))
+        .unwrap_or_default()
+}
+
+fn march_progress(world: &World, unit: UnitId) -> TravelProgress {
+    world
+        .resource::<OrderOfBattle>()
+        .units
+        .get(&unit)
+        .and_then(|unit| unit.march.as_ref())
+        .map(|march| march.progress.clone())
+        .unwrap_or_default()
+}
+
+fn set_march_progress(world: &mut World, unit: UnitId, progress: TravelProgress) {
+    if let Some(march) = world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&unit)
+        .and_then(|unit| unit.march.as_mut())
+    {
+        march.progress = progress;
     }
 }
 
 /// End a recon party's follow and turn it for home (lost contact, army gone, low provisions, routed).
 pub fn send_recon_home(world: &mut World, entity: Entity) {
+    let home = world
+        .get::<Expedition>(entity)
+        .map(|expedition| expedition.home_band)
+        .and_then(|home| world.get::<PopulationCohort>(home))
+        .and_then(|cohort| world.get::<Tile>(cohort.current_tile))
+        .map(|tile| tile.position);
     if let Some(mut expedition) = world.get_mut::<Expedition>(entity) {
         expedition.scout_pack.follow = None;
         expedition.phase = ExpeditionPhase::Returning;
     }
-    world
-        .entity_mut(entity)
-        .remove::<crate::components::BandTravel>();
+    match home {
+        Some(home) => {
+            if let Some(mut travel) = world.get_mut::<crate::components::BandTravel>(entity) {
+                travel.target = home;
+            }
+        }
+        None => {
+            world
+                .entity_mut(entity)
+                .remove::<crate::components::BandTravel>();
+        }
+    }
 }
 
 /// **A muster group sets off once every member stands on its hex** (`army::muster`): all of them drop
@@ -322,7 +380,11 @@ fn release_musters(world: &mut World) {
                 .resource::<OrderOfBattle>()
                 .units
                 .get(&unit)
-                .and_then(|u| u.march.as_ref().map(|march| (u.faction, march.target)))
+                .and_then(|u| {
+                    u.march
+                        .as_ref()
+                        .map(|march| (u.faction, march.target.clone()))
+                })
             else {
                 continue;
             };
@@ -374,7 +436,7 @@ pub fn advance_war(world: &mut World) {
                 ExpeditionMission::Attack { target, unit, .. } => Some(Party {
                     entity,
                     unit: *unit,
-                    target: *target,
+                    target: target.clone(),
                     faction: cohort.faction,
                     home: expedition.home_band,
                     phase: expedition.phase,
@@ -386,20 +448,17 @@ pub fn advance_war(world: &mut World) {
         found
     };
 
-    let tuning = movement_tuning(world);
+    world.get_resource_or_insert_with(TurnWalks::default);
     let mut live: BTreeMap<UnitId, ()> = BTreeMap::new();
-    let mut steps: Vec<Step> = Vec::new();
+    // A returning party was walked by `advance_band_movement` before this system ran; a marching
+    // one is walked here.
+    let mut aimed: BTreeMap<UnitId, UVec2> = BTreeMap::new();
     for party in &mut parties {
         live.insert(party.unit, ());
-        steps.extend(step_party(
-            world,
-            party,
-            &battle.war,
-            tuning,
-            grid,
-            upkeep,
-            &keeping.keeping,
-        ));
+        if let Some(target) = step_party(world, party, &battle.war, grid, upkeep, &keeping.keeping)
+        {
+            aimed.insert(party.unit, target);
+        }
         // A chase that took its camp back this turn marches on that target: contact is judged on it.
         if let Some(march) = world
             .resource::<OrderOfBattle>()
@@ -407,45 +466,48 @@ pub fn advance_war(world: &mut World) {
             .get(&party.unit)
             .and_then(|u| u.march.as_ref())
         {
-            party.target = march.target;
+            party.target = march.target.clone();
         }
     }
-    // A returning party was walked by `advance_band_movement` before this system ran.
-    if let Some(moves) = world.get_resource::<PartyMoves>() {
-        for party in &parties {
-            if let Some((start, target, hexes)) = moves.0.get(&party.entity) {
-                if !steps.iter().any(|s| s.unit == party.unit) {
-                    steps.push(Step {
-                        unit: party.unit,
-                        start: *start,
-                        target: *target,
-                        hexes: *hexes,
-                    });
-                }
-            }
-        }
-    }
-    stop_at_contact(world, &parties, &steps, &battle.war, grid);
-    world.insert_resource(MarchedThisTurn(
-        steps
+    let in_contact = stop_at_contact(world, &parties, &aimed, &battle.war, grid);
+    let marched = {
+        let walks = world.resource::<TurnWalks>();
+        parties
             .iter()
-            .filter(|step| step.hexes > 0)
-            .map(|step| step.unit)
-            .collect(),
-    ));
+            .filter(|party| walks.0.contains_key(&party.entity))
+            .map(|party| party.unit)
+            .collect()
+    };
+    world.insert_resource(MarchedThisTurn(marched));
     let tick = world.resource::<crate::resources::SimulationTick>().0;
     announce_at_gates(world, &parties, tick);
+    arrive_at_sources(world, &parties, &in_contact, tick);
     settle_folded_units(world, &live);
+    crate::army::headquarters::walk_headquarters(world);
 }
 
 /// **Where a march's target stands now**, if it is still an enemy: the camp's tile for a band, the
 /// party's tile for a chased army (gone once its unit is no longer away, or has changed people).
 fn target_position(world: &mut World, party: &Party) -> Option<UVec2> {
-    match party.target {
-        MarchTarget::Band(band) => target_band(world, band)
+    match &party.target {
+        MarchTarget::Source { faction, source } => {
+            if *faction == party.faction {
+                return None;
+            }
+            let tile = crate::warn_soldiers::source_tile(world, source)?;
+            // A herd that walked onto a camp of that people is no longer a source to scatter.
+            if matches!(source, crate::warn_off::SourceRef::Herd { .. })
+                && crate::warn_soldiers::camp_of_people_at(world, *faction, tile)
+            {
+                return None;
+            }
+            Some(tile)
+        }
+        MarchTarget::Band(band) => target_band(world, *band)
             .filter(|(faction, _)| *faction != party.faction)
             .map(|(_, pos)| pos),
         MarchTarget::Army { faction, unit } => {
+            let (faction, unit) = (*faction, *unit);
             let enemy = world.resource::<OrderOfBattle>().units.get(&unit)?.clone();
             if enemy.faction != faction || faction == party.faction || !enemy.is_away() {
                 return None;
@@ -454,7 +516,17 @@ fn target_position(world: &mut World, party: &Party) -> Option<UVec2> {
             let tile = world.get::<PopulationCohort>(entity)?.current_tile;
             world.get::<Tile>(tile).map(|t| t.position)
         }
+        MarchTarget::Headquarters { faction, unit } => {
+            let enemy = world.resource::<OrderOfBattle>().units.get(unit)?;
+            if enemy.faction != *faction || *faction == party.faction {
+                return None;
+            }
+            let tile = enemy.headquarters.as_ref()?.tile;
+            // One back in a camp of its people is out of reach, like an army that went home.
+            (!Standing::of_world(world).is_camp_of(*faction, tile)).then_some(tile)
+        }
         MarchTarget::Recon { faction, party: id } => {
+            let (faction, id) = (*faction, *id);
             let mut query = world.query::<(&Expedition, &BandId, &PopulationCohort)>();
             let tile = query
                 .iter(world)
@@ -468,6 +540,24 @@ fn target_position(world: &mut World, party: &Party) -> Option<UVec2> {
             world.get::<Tile>(tile).map(|t| t.position)
         }
     }
+}
+
+/// How far from a herd sheltering at a camp of its hunters' people a unit sent at it waits: beside
+/// the camp, never on it.
+const SHELTERED_HERD_HALT: u32 = 1;
+
+/// **The tile of a herd sheltering at a camp of the people the unit scatters**: a herd that wandered
+/// onto one of their camps cannot be scattered there, but it is no reason to give up. The unit
+/// closes to [`SHELTERED_HERD_HALT`] and waits for the herd to move off.
+fn sheltered_herd_tile(world: &mut World, party: &Party) -> Option<UVec2> {
+    let MarchTarget::Source { faction, source } = &party.target else {
+        return None;
+    };
+    if *faction == party.faction || !matches!(source, crate::warn_off::SourceRef::Herd { .. }) {
+        return None;
+    }
+    let tile = crate::warn_soldiers::source_tile(world, source)?;
+    crate::warn_soldiers::camp_of_people_at(world, *faction, tile).then_some(tile)
 }
 
 /// The tile of the camp `party` defends: the camp besieged by the army it chases, when that camp
@@ -491,7 +581,10 @@ fn resume_march(world: &mut World, party: &Party) -> Option<(MarchTarget, UVec2)
         .get(&party.unit)
         .and_then(|unit| unit.march.as_ref())
         .and_then(|march| march.resume.clone())?;
-    let resumed = Party { target, ..*party };
+    let resumed = Party {
+        target: target.clone(),
+        ..party.clone()
+    };
     let pos = target_position(world, &resumed)?;
     if let Some(march) = world
         .resource_mut::<OrderOfBattle>()
@@ -499,7 +592,7 @@ fn resume_march(world: &mut World, party: &Party) -> Option<(MarchTarget, UVec2)
         .get_mut(&party.unit)
         .and_then(|unit| unit.march.as_mut())
     {
-        march.target = target;
+        march.target = target.clone();
         march.target_name = name.clone();
         march.resume = None;
         march.phase = MarchPhase::Marching;
@@ -511,12 +604,210 @@ fn resume_march(world: &mut World, party: &Party) -> Option<(MarchTarget, UVec2)
             ..
         } = &mut expedition.mission
         {
-            *mission_target = target;
+            *mission_target = target.clone();
             *mission_name = name;
         }
         expedition.phase = ExpeditionPhase::Outbound;
     }
     Some((target, pos))
+}
+
+/// **A chase whose target is gone ends, and its people are told**: the unit takes its camp back
+/// ([`resume_march`]) or goes home, exactly as it always did, and a chase of an army files one
+/// `army_got_away` line to the chaser's people first. Returns the camp target and
+/// its tile when the unit resumed one; `None` when it is turned home. Both callers - the same-turn
+/// [`tell_chases_lost`] and [`step_party`] - end a chase here, so it is told once and never ends in
+/// silence.
+fn end_lost_chase(world: &mut World, party: &Party) -> Option<(MarchTarget, UVec2)> {
+    let lost = match &party.target {
+        MarchTarget::Army { faction, unit } => Some(LostChase::read(world, party, *faction, *unit)),
+        _ => None,
+    };
+    let resumed = resume_march(world, party);
+    if resumed.is_none() {
+        send_home(world, party.unit);
+    }
+    if let Some(lost) = lost {
+        let next = match &resumed {
+            Some((MarchTarget::Band(camp), _)) => format!("next=camp camp={}", camp.0),
+            Some(_) => "next=camp".to_string(),
+            None => "next=home".to_string(),
+        };
+        lost.tell(world, party, &next);
+    }
+    resumed
+}
+
+/// What a chaser knows of the army that got away, read before its chase ends.
+struct LostChase {
+    enemy_faction: FactionId,
+    enemy_unit: UnitId,
+    fell_back: bool,
+    enemy_name: String,
+}
+
+impl LostChase {
+    fn read(world: &World, party: &Party, enemy_faction: FactionId, enemy_unit: UnitId) -> Self {
+        let order = world.resource::<OrderOfBattle>();
+        let fell_back = order.units.get(&enemy_unit).is_some_and(|enemy| {
+            enemy.faction == enemy_faction
+                && enemy
+                    .march
+                    .as_ref()
+                    .is_some_and(|march| march.phase == MarchPhase::Returning)
+        });
+        // A unit already out of the tree (a war party deleted on its return) is named by what the
+        // chase was sent after.
+        let in_tree = crate::warn_soldiers::unit_label(world, enemy_unit);
+        let enemy_name = if in_tree.is_empty() {
+            order
+                .units
+                .get(&party.unit)
+                .and_then(|unit| unit.march.as_ref())
+                .map(|march| march.target_name.clone())
+                .unwrap_or_default()
+        } else {
+            in_tree
+        };
+        Self {
+            enemy_faction,
+            enemy_unit,
+            fell_back,
+            enemy_name,
+        }
+    }
+
+    /// File the line to the chaser's people: `next` is `next=home` or `next=camp camp=<id>`.
+    fn tell(&self, world: &mut World, party: &Party, next: &str) {
+        let (fought, name) = {
+            let unit = world.resource::<OrderOfBattle>().units.get(&party.unit);
+            let fought = unit.is_some_and(|unit| {
+                unit.last_battle
+                    .as_ref()
+                    .is_some_and(|battle| battle.turn >= unit.left_home_turn)
+            });
+            (fought, crate::warn_soldiers::unit_label(world, party.unit))
+        };
+        let at = world
+            .get::<PopulationCohort>(party.entity)
+            .and_then(|cohort| world.get::<Tile>(cohort.current_tile))
+            .map_or(UVec2::ZERO, |tile| tile.position);
+        let (status, label) = if self.fell_back {
+            (
+                "fell_back",
+                format!(
+                    "{} of Faction {} fell back before {name}",
+                    self.enemy_name, self.enemy_faction.0
+                ),
+            )
+        } else {
+            (
+                "gone",
+                format!(
+                    "{} of Faction {} is gone; {name} gives up the chase",
+                    self.enemy_name, self.enemy_faction.0
+                ),
+            )
+        };
+        let detail = format!(
+            "status={status} unit={} enemy_unit={} against={} fought={} {next} x={} y={} \
+             enemy_name={} unit_name={}",
+            party.unit.0,
+            self.enemy_unit.0,
+            self.enemy_faction.0,
+            u8::from(fought),
+            at.x,
+            at.y,
+            self.enemy_name.replace(' ', "_"),
+            name.replace(' ', "_"),
+        );
+        let tick = world.resource::<crate::resources::SimulationTick>().0;
+        world
+            .resource_mut::<crate::resources::CommandEventLog>()
+            .push(crate::resources::CommandEventEntry::new(
+                tick,
+                crate::resources::CommandEventKind::ArmyGotAway,
+                party.faction,
+                label,
+                Some(detail),
+            ));
+    }
+}
+
+/// **A chased army that got away is told the same turn it did** (`docs/plan_battles.md`; an exclusive
+/// system right after `advance_expeditions`, which folds a returning party). For each unit chasing an
+/// army (not returning, not fighting, not waiting on a victory order) whose target has no live party
+/// any more, the chase ends through [`end_lost_chase`]: one line to the chaser's people, then its
+/// camp back or home. Only orders change; the walk starts next turn. The enemy unit is still in the
+/// tree here (`settle_folded_units` removes it next turn), so its name still reads.
+pub fn tell_chases_lost(world: &mut World) {
+    let mut chasers: Vec<Party> = {
+        let mut query = world.query::<(Entity, &Expedition, &PopulationCohort)>();
+        let units = world.resource::<OrderOfBattle>();
+        query
+            .iter(world)
+            .filter_map(|(entity, expedition, cohort)| {
+                let ExpeditionMission::Attack { target, unit, .. } = &expedition.mission else {
+                    return None;
+                };
+                let chasing = matches!(target, MarchTarget::Army { .. })
+                    && units
+                        .units
+                        .get(unit)
+                        .and_then(|found| found.march.as_ref())
+                        .is_some_and(|march| {
+                            matches!(
+                                march.phase,
+                                MarchPhase::Marching
+                                    | MarchPhase::Arrived
+                                    | MarchPhase::AtGates { .. }
+                            )
+                        });
+                chasing.then(|| Party {
+                    entity,
+                    unit: *unit,
+                    target: target.clone(),
+                    faction: cohort.faction,
+                    home: expedition.home_band,
+                    phase: expedition.phase,
+                })
+            })
+            .collect()
+    };
+    chasers.sort_by_key(|party| party.unit);
+    for party in &chasers {
+        if party.phase != ExpeditionPhase::Returning && target_position(world, party).is_none() {
+            end_lost_chase(world, party);
+        }
+    }
+}
+
+/// **The target of `unit`'s march is gone from under it**: it takes back the camp it turned aside
+/// from, else goes home.
+pub(crate) fn leave_target(world: &mut World, unit: UnitId) {
+    let found = {
+        let mut query = world.query::<(Entity, &Expedition, &PopulationCohort)>();
+        query
+            .iter(world)
+            .find_map(|(entity, expedition, cohort)| match &expedition.mission {
+                ExpeditionMission::Attack {
+                    target,
+                    unit: carried,
+                    ..
+                } if *carried == unit => Some(Party {
+                    entity,
+                    unit,
+                    target: target.clone(),
+                    faction: cohort.faction,
+                    home: expedition.home_band,
+                    phase: expedition.phase,
+                }),
+                _ => None,
+            })
+    };
+    if found.is_none_or(|party| resume_march(world, &party).is_none()) {
+        send_home(world, unit);
+    }
 }
 
 /// The target band's faction and current tile, among resident bands.
@@ -529,36 +820,115 @@ fn target_band(world: &mut World, target: BandId) -> Option<(FactionId, UVec2)> 
     world.get::<Tile>(tile).map(|t| (faction, t.position))
 }
 
-/// One march step a party took this turn: where it started, where it was heading and how many
-/// hexes it could walk. Position after `k` hexes is `step_toward(start, target, k)`.
-struct Step {
+/// A moment of the turn as the share `at / pace` of it, compared exactly.
+#[derive(Debug, Clone, Copy)]
+struct Moment {
+    at: u32,
+    pace: u32,
+}
+
+impl Moment {
+    const START: Self = Self { at: 0, pace: 1 };
+
+    fn cmp(self, other: Self) -> std::cmp::Ordering {
+        (u64::from(self.at) * u64::from(other.pace.max(1)))
+            .cmp(&(u64::from(other.at) * u64::from(self.pace.max(1))))
+    }
+}
+
+/// One party as the contact replay reads it.
+struct Walker {
     unit: UnitId,
+    faction: FactionId,
+    entity: Entity,
+    returning: bool,
+    /// Where it stood when the turn began.
     start: UVec2,
-    target: UVec2,
-    hexes: u32,
+    /// Where its walk left it.
+    end: UVec2,
+    /// The hexes it entered; empty for a party that stood all turn.
+    hexes: Vec<WalkedHex>,
+    pace: u32,
+    /// Hexes of `hexes` entered so far.
+    entered: usize,
+    at: UVec2,
+    stopped: bool,
+}
+
+/// A hex-to-hex move and the part of the turn it takes.
+struct Move {
+    from: UVec2,
+    to: UVec2,
+    begins: Moment,
+    ends: Moment,
+}
+
+impl Walker {
+    fn moment(&self, index: usize) -> Moment {
+        Moment {
+            at: self.hexes[index].at,
+            pace: self.pace,
+        }
+    }
+
+    fn step(&self, index: usize) -> Move {
+        let (from, begins) = match index.checked_sub(1) {
+            Some(before) => (self.hexes[before].tile, self.moment(before)),
+            None => (self.start, Moment::START),
+        };
+        Move {
+            from,
+            to: self.hexes[index].tile,
+            begins,
+            ends: self.moment(index),
+        }
+    }
+
+    /// The move it has just made, or the one it is in the middle of.
+    fn current_move(&self, just_entered: bool) -> Option<Move> {
+        if self.stopped {
+            return None;
+        }
+        let index = if just_entered {
+            self.entered.checked_sub(1)?
+        } else {
+            self.entered
+        };
+        (index < self.hexes.len()).then(|| self.step(index))
+    }
+}
+
+/// Whether two moves are the same pair of hexes crossed in opposite directions at overlapping times.
+fn crosses(a: &Move, b: &Move) -> bool {
+    a.from != a.to
+        && a.from == b.to
+        && a.to == b.from
+        && (a.ends.cmp(b.ends).is_eq()
+            || (a.begins.cmp(b.ends).is_lt() && b.begins.cmp(a.ends).is_lt()))
+}
+
+/// Where a party is stopped, and how many of its hexes it keeps.
+#[derive(Clone, Copy)]
+struct Halt {
+    swapped: bool,
+    tile: UVec2,
+    kept: usize,
 }
 
 /// **Armies do not pass through each other** (`docs/plan_battles.md` -> "Armies that meet on the
-/// way"). The turn's marches are replayed in lockstep, one hex at a time, both sides moving at
-/// once: at the first hex at which two units of different peoples are within `war.contact_radius`
-/// both stop there, or, when the step swaps their hexes, both stop where they stood before it; the
-/// battle opens from where they stand (`battle::field`). A unit stopped short of its target is `Marching` again, not `Arrived`.
-/// A returning party's walk is replayed from [`PartyMoves`]; a halted party stands where it is.
+/// way"). The turn's walks are replayed by time: each hex is entered at its own share of the turn,
+/// and every time one is, the parties of different peoples are compared. Two within
+/// `war.contact_radius` both stop there; two crossing between the same two hexes at once both stop
+/// where they stood before it. The battle opens from where they stand (`battle::field`). A unit
+/// stopped short of its target is `Marching` again, not `Arrived`, and keeps no travel time.
+/// Returns every unit it stopped.
 fn stop_at_contact(
     world: &mut World,
     parties: &[Party],
-    steps: &[Step],
+    aimed: &BTreeMap<UnitId, UVec2>,
     war: &crate::combat_config::WarConfig,
     grid: MovementGrid,
-) {
-    struct Walker {
-        unit: UnitId,
-        faction: FactionId,
-        entity: Entity,
-        end: UVec2,
-        step: Option<usize>,
-        returning: bool,
-    }
+) -> BTreeSet<UnitId> {
     let mut walkers: Vec<Walker> = Vec::new();
     for party in parties {
         let march = world
@@ -569,7 +939,12 @@ fn stop_at_contact(
             .map(|m| m.phase);
         let eligible = matches!(
             march,
-            Some(MarchPhase::Marching | MarchPhase::AtGates { .. } | MarchPhase::Returning)
+            Some(
+                MarchPhase::Marching
+                    | MarchPhase::AtGates { .. }
+                    | MarchPhase::Returning
+                    | MarchPhase::HoldingSource { .. }
+            )
         );
         let Some(cohort) = world.get::<PopulationCohort>(party.entity) else {
             continue;
@@ -580,68 +955,123 @@ fn stop_at_contact(
         let Some(end) = world.get::<Tile>(cohort.current_tile).map(|t| t.position) else {
             continue;
         };
+        let walk = world.resource::<TurnWalks>().0.get(&party.entity);
+        let (start, hexes, pace) = walk.map_or((end, Vec::new(), 1), |walk| {
+            (walk.start, walk.hexes.clone(), walk.pace)
+        });
         walkers.push(Walker {
             unit: party.unit,
             faction: party.faction,
             entity: party.entity,
-            end,
-            step: steps.iter().position(|s| s.unit == party.unit),
             returning: march == Some(MarchPhase::Returning),
+            start,
+            end,
+            at: if hexes.is_empty() { end } else { start },
+            hexes,
+            pace,
+            entered: 0,
+            stopped: false,
         });
     }
-    let longest = steps.iter().map(|s| s.hexes).max().unwrap_or(0);
-    let mut stopped: BTreeMap<UnitId, UVec2> = BTreeMap::new();
-    let at = |w: &Walker, k: u32, stopped: &BTreeMap<UnitId, UVec2>| -> UVec2 {
-        if let Some(pos) = stopped.get(&w.unit) {
-            return *pos;
+
+    // Each pass takes the earliest moment any party still moving enters a hex, and moves every
+    // party due then by one hex. It ends: every pass enters at least one.
+    loop {
+        let next = walkers
+            .iter()
+            .filter(|w| !w.stopped && w.entered < w.hexes.len())
+            .map(|w| w.moment(w.entered))
+            .min_by(|a, b| a.cmp(*b));
+        let Some(now) = next else {
+            break;
+        };
+        let mut entered = vec![false; walkers.len()];
+        for (index, walker) in walkers.iter_mut().enumerate() {
+            if !walker.stopped
+                && walker.entered < walker.hexes.len()
+                && walker.moment(walker.entered).cmp(now).is_eq()
+            {
+                walker.at = walker.hexes[walker.entered].tile;
+                walker.entered += 1;
+                entered[index] = true;
+            }
         }
-        match w.step {
-            Some(i) => step_toward(
-                steps[i].start,
-                steps[i].target,
-                k.min(steps[i].hexes),
-                grid.width,
-                grid.wrap,
-            ),
-            None => w.end,
-        }
-    };
-    for k in 1..=longest {
-        let mut meeting: Vec<(UnitId, UVec2)> = Vec::new();
-        for (i, a) in walkers.iter().enumerate() {
-            for b in &walkers[i + 1..] {
-                if a.faction == b.faction || (a.step.is_none() && b.step.is_none()) {
+        let mut halts: Vec<Option<Halt>> = vec![None; walkers.len()];
+        for i in 0..walkers.len() {
+            for j in i + 1..walkers.len() {
+                let (a, b) = (&walkers[i], &walkers[j]);
+                if a.faction == b.faction || (!entered[i] && !entered[j]) {
                     continue;
                 }
-                let (pa, pb) = (at(a, k, &stopped), at(b, k, &stopped));
-                let (qa, qb) = (at(a, k - 1, &stopped), at(b, k - 1, &stopped));
-                let near =
-                    hex_distance_wrapped(pa, pb, grid.width, grid.wrap) <= war.contact_radius;
-                let swapped = pa == qb && pb == qa && pa != pb;
+                let swap = a
+                    .current_move(entered[i])
+                    .zip(b.current_move(entered[j]))
+                    .filter(|(x, y)| crosses(x, y));
+                let swapped = swap.is_some();
                 // **A swap is judged before contact**: two units that swap hexes are within any
                 // radius of 1 or more at the hexes they swap to, so halting there would leave them
                 // already past each other. They stop where they stood before the step.
-                if swapped {
-                    meeting.push((a.unit, qa));
-                    meeting.push((b.unit, qb));
-                } else if near {
-                    meeting.push((a.unit, pa));
-                    meeting.push((b.unit, pb));
+                let pair = match swap {
+                    Some((x, y)) => [
+                        (i, x.from, a.entered - usize::from(entered[i])),
+                        (j, y.from, b.entered - usize::from(entered[j])),
+                    ],
+                    None if hex_distance_wrapped(a.at, b.at, grid.width, grid.wrap)
+                        <= war.contact_radius =>
+                    {
+                        [(i, a.at, a.entered), (j, b.at, b.entered)]
+                    }
+                    None => continue,
+                };
+                for (index, tile, kept) in pair {
+                    if walkers[index].stopped {
+                        continue;
+                    }
+                    let held = &mut halts[index];
+                    if held.is_none_or(|held| swapped && !held.swapped) {
+                        *held = Some(Halt {
+                            swapped,
+                            tile,
+                            kept,
+                        });
+                    }
                 }
             }
         }
-        for (unit, pos) in meeting {
-            stopped.entry(unit).or_insert(pos);
+        for (walker, halt) in walkers.iter_mut().zip(halts) {
+            if let Some(halt) = halt {
+                walker.at = halt.tile;
+                walker.entered = halt.kept;
+                walker.stopped = true;
+            }
         }
     }
+
     for walker in &walkers {
-        let (Some(pos), Some(i)) = (stopped.get(&walker.unit), walker.step) else {
-            continue;
-        };
-        if *pos == walker.end {
+        if !walker.stopped || walker.hexes.is_empty() {
             continue;
         }
-        let Some(tile) = world.resource::<TileRegistry>().index(pos.x, pos.y) else {
+        if let Some(walk) = world.resource_mut::<TurnWalks>().0.get_mut(&walker.entity) {
+            walk.hexes.truncate(walker.entered);
+        }
+        // Stopped: the travel time in hand is gone with the walk.
+        if walker.returning {
+            if let Some(mut travel) = world.get_mut::<crate::components::BandTravel>(walker.entity)
+            {
+                travel.progress.leftover = 0;
+            }
+        } else {
+            let mut progress = march_progress(world, walker.unit);
+            progress.leftover = 0;
+            set_march_progress(world, walker.unit, progress);
+        }
+        if walker.at == walker.end {
+            continue;
+        }
+        let Some(tile) = world
+            .resource::<TileRegistry>()
+            .index(walker.at.x, walker.at.y)
+        else {
             continue;
         };
         if let Some(mut cohort) = world.get_mut::<PopulationCohort>(walker.entity) {
@@ -649,31 +1079,44 @@ fn stop_at_contact(
             cohort.home = tile;
         }
         // Halted short of the target, it has not arrived at it.
-        let target = steps[i].target;
-        let party_of_walker = parties.iter().find(|p| p.unit == walker.unit);
-        let halt = party_of_walker.map_or(war.assault_radius, |p| halt_at(war, &p.target).0);
-        if !walker.returning && hex_distance_wrapped(*pos, target, grid.width, grid.wrap) > halt {
-            if let Some(party) = party_of_walker {
-                set_phase(
+        let Some(party) = parties.iter().find(|p| p.unit == walker.unit) else {
+            continue;
+        };
+        let halt = halt_at(war, &party.target).0;
+        let short = aimed.get(&walker.unit).is_some_and(|&target| {
+            hex_distance_wrapped(walker.at, target, grid.width, grid.wrap) > halt
+                && !at_target_in(
                     world,
-                    party,
-                    ExpeditionPhase::Outbound,
-                    MarchPhase::Marching,
-                );
-            }
+                    party.faction,
+                    Traveller::FightingParty,
+                    walker.at,
+                    target,
+                )
+        });
+        if !walker.returning && short {
+            set_phase(
+                world,
+                party,
+                ExpeditionPhase::Outbound,
+                MarchPhase::Marching,
+            );
         }
     }
+    walkers
+        .iter()
+        .filter(|walker| walker.stopped)
+        .map(|walker| walker.unit)
+        .collect()
 }
 
 fn step_party(
     world: &mut World,
     party: &Party,
     war: &crate::combat_config::WarConfig,
-    tuning: crate::movement::MovementTuning,
     grid: MovementGrid,
     upkeep_per_worker: f32,
     keeping: &crate::demographics_config::KeepingConfig,
-) -> Option<Step> {
+) -> Option<UVec2> {
     // Eat, in every phase; remember whether there was anything to eat.
     let (workers, fed, unit_cap) = {
         let mut cohort = world.get_mut::<PopulationCohort>(party.entity)?;
@@ -775,19 +1218,33 @@ fn step_party(
         return None;
     }
 
+    // **A unit holding a source** stays on it, eating, until its food no longer covers the walk home
+    // (it turns home by itself), the source is gone, or the herd it follows has moved off.
+    let mut holding_since = None;
+    if let Some(MarchPhase::HoldingSource { since_turn }) = march_phase {
+        if !hold_source(world, party, grid, upkeep_per_worker) {
+            return None;
+        }
+        holding_since = Some(since_turn);
+    }
+
+    // A herd sheltering at their camp is waited for beside it, while the food lasts.
+    let sheltered = sheltered_herd_tile(world, party);
+    if sheltered.is_some() && !food_covers_the_walk_home(world, party, upkeep_per_worker) {
+        send_home(world, party.unit);
+        return None;
+    }
+
     // Where is the target now, and is it still an enemy?
     let resumed;
-    let (party, target_pos) = match target_position(world, party) {
+    let (party, target_pos) = match target_position(world, party).or(sheltered) {
         Some(pos) => (party, pos),
-        None => match resume_march(world, party) {
+        None => match end_lost_chase(world, party) {
             Some((target, pos)) => {
                 resumed = Party { target, ..*party };
                 (&resumed, pos)
             }
-            None => {
-                send_home(world, party.unit);
-                return None;
-            }
+            None => return None,
         },
     };
 
@@ -801,8 +1258,8 @@ fn step_party(
         .map(|c| c.current_tile);
     let cur = cur_tile
         .and_then(|t| world.get::<Tile>(t))
-        .map(|t| t.position)?;
-    let mut step = None;
+        .map(|t| t.position);
+    let cur = cur?;
     let holding = world
         .resource::<OrderOfBattle>()
         .units
@@ -810,6 +1267,9 @@ fn step_party(
         .and_then(|unit| unit.march.as_ref())
         .is_some_and(|march| march.phase.is_holding());
     let (mut halt, mut at_the_gates) = halt_at(war, &party.target);
+    if sheltered.is_some() {
+        halt = SHELTERED_HERD_HALT;
+    }
     let tick = world.resource::<crate::resources::SimulationTick>().0;
     // **Gathering**: the unit walks to its muster hex and waits there, never arriving at its target.
     // **Heading for a report**: a mustered group sent at an army out of sight walks to where the
@@ -850,10 +1310,29 @@ fn step_party(
             }
         }
     }
-    let distance = hex_distance_wrapped(cur, target_pos, grid.width, grid.wrap);
+    let ground =
+        TravelGrounds::in_world(world).ground(party.faction, Traveller::FightingParty.class());
+    // A muster hex is one the player picked and is stood on; anything else counts from the shore
+    // beside it when nobody can stand on it.
+    let goal = match mustering {
+        Some(hex) => Goal::Hex(hex),
+        None => Goal::Reach(target_pos),
+    };
+    let within = |tile: UVec2| {
+        hex_distance_wrapped(tile, target_pos, grid.width, grid.wrap) <= halt
+            || (mustering.is_none() && at_target(&ground, tile, target_pos))
+    };
+    let there = within(cur);
+    let mut walked_toward = None;
+    // A party walked here is recorded only by this pass, so one that stands still has no walk.
+    world.resource_mut::<TurnWalks>().0.remove(&party.entity);
+    if !holding && there {
+        // It is there: the walk is over and nothing carries on to the next one.
+        set_march_progress(world, party.unit, TravelProgress::default());
+    }
     if holding {
         // Fighting at the camp, or waiting on the victory order: the party stays where it stands.
-    } else if mustering.is_some() && distance <= halt {
+    } else if mustering.is_some() && there {
         // Standing on the muster hex: wait for the rest of the group.
         set_phase(
             world,
@@ -861,7 +1340,15 @@ fn step_party(
             ExpeditionPhase::Outbound,
             MarchPhase::Marching,
         );
-    } else if distance <= halt {
+    } else if there && matches!(party.target, MarchTarget::Source { .. }) {
+        // Already on the source: [`arrive_at_sources`] scatters once the turn's contact is known.
+        set_phase(
+            world,
+            party,
+            ExpeditionPhase::Outbound,
+            MarchPhase::Marching,
+        );
+    } else if there {
         if at_the_gates {
             // Standing at the gates: the battle opens once the standoff has run its turns.
             match march_phase {
@@ -888,16 +1375,36 @@ fn step_party(
             );
         }
     } else {
-        // Never past the halt distance: a march on a camp stops at the gates, not on the camp.
-        let hexes =
-            hexes_this_turn(&[Mover::People], cur, target_pos, tuning, grid).min(distance - halt);
-        step = Some(Step {
-            unit: party.unit,
-            start: cur,
-            target: target_pos,
-            hexes,
-        });
-        let next = step_toward(cur, target_pos, hexes, grid.width, grid.wrap);
+        walked_toward = Some(target_pos);
+        let mut progress = march_progress(world, party.unit);
+        let pace = party_pace(world, party.entity);
+        let mut walk = walk_one_turn(&ground, cur, goal, pace, &mut progress);
+        // Never past the halt distance: the march stops at the first hex within it, so a march on
+        // a camp stops at the gates, not on the camp.
+        if let Some(at) = walk.hexes.iter().position(|hex| within(hex.tile)) {
+            walk.hexes.truncate(at + 1);
+        }
+        let next = walk.hexes.last().map_or(cur, |hex| hex.tile);
+        let arrived = within(next);
+        let sealed = !arrived && matches!(walk.outcome, WalkOutcome::NoWayThrough { .. });
+        set_march_progress(
+            world,
+            party.unit,
+            if arrived {
+                TravelProgress::default()
+            } else {
+                progress
+            },
+        );
+        world.resource_mut::<TurnWalks>().0.insert(
+            party.entity,
+            Walked {
+                start: cur,
+                hexes: walk.hexes,
+                pace,
+                blocked: sealed,
+            },
+        );
         let tile = world.resource::<TileRegistry>().index(next.x, next.y);
         if let Some(tile) = tile {
             if let Some(mut cohort) = world.get_mut::<PopulationCohort>(party.entity) {
@@ -905,14 +1412,45 @@ fn step_party(
                 cohort.home = tile;
             }
         }
-        let arrived = hex_distance_wrapped(next, target_pos, grid.width, grid.wrap) <= halt;
-        if mustering.is_some() {
+        if sealed {
+            send_home(world, party.unit);
+            world
+                .resource_mut::<crate::resources::CommandEventLog>()
+                .push(crate::resources::CommandEventEntry::new(
+                    tick,
+                    crate::resources::CommandEventKind::ExpeditionRecalled,
+                    party.faction,
+                    format!("{NO_WAY_THROUGH} The army is heading home."),
+                    Some(format!(
+                        "status=returning reason={NO_WAY_REASON} expedition={}",
+                        party.entity.to_bits()
+                    )),
+                ));
+        } else if mustering.is_some() {
             set_phase(
                 world,
                 party,
                 ExpeditionPhase::Outbound,
                 MarchPhase::Marching,
             );
+        } else if arrived && matches!(party.target, MarchTarget::Source { .. }) {
+            // On the source after this step. A holder that followed its herd stays holding with
+            // the same `since_turn`; any other unit is scattered by [`arrive_at_sources`] once the
+            // turn's contact halts are known (a halt short of the source moves it back first).
+            match holding_since {
+                Some(since_turn) => set_phase(
+                    world,
+                    party,
+                    ExpeditionPhase::AwaitingOrders,
+                    MarchPhase::HoldingSource { since_turn },
+                ),
+                None => set_phase(
+                    world,
+                    party,
+                    ExpeditionPhase::Outbound,
+                    MarchPhase::Marching,
+                ),
+            }
         } else if arrived && at_the_gates {
             halt_at_gates(world, party, tick);
         } else if arrived {
@@ -938,7 +1476,175 @@ fn step_party(
             ((workers as f32 * war.starving_desertion_share).ceil() as u32).min(workers);
         desert(world, party, deserters);
     }
-    step
+    walked_toward
+}
+
+/// **A unit standing on its source with the reason asked again**: the crew is scattered
+/// ([`crate::warn_soldiers::scatter`]) and the unit holds ([`MarchPhase::HoldingSource`]). The reason
+/// gone, or a camp of that people standing on the tile, it goes home and nothing happens.
+fn arrive_at_source(world: &mut World, party: &Party, tick: u64) {
+    let MarchTarget::Source { faction, source } = &party.target else {
+        return;
+    };
+    // **The reason gone, or a camp of that people now standing on the tile**, and the unit goes
+    // home without scattering or holding: a camp is not a source, it is marched on as a camp (a herd
+    // beside a camp is waited for instead, `sheltered_herd_tile`).
+    let camp_on_tile = matches!(source, crate::warn_off::SourceRef::Tile { .. })
+        && crate::warn_soldiers::source_tile(world, source)
+            .is_some_and(|tile| crate::warn_soldiers::camp_of_people_at(world, *faction, tile));
+    if camp_on_tile
+        || crate::warn_soldiers::scatter_reason(world, party.faction, *faction, source).is_none()
+    {
+        send_home(world, party.unit);
+        return;
+    }
+    crate::warn_soldiers::scatter(world, party.unit, party.faction, *faction, source);
+    set_phase(
+        world,
+        party,
+        ExpeditionPhase::AwaitingOrders,
+        MarchPhase::HoldingSource { since_turn: tick },
+    );
+}
+
+/// **Every unit marching on a source that now stands on it is scattered and holds**, after the
+/// turn's steps and contact halts: a roaming herd is caught the turn the unit reaches it. A unit
+/// halted by contact this turn waits for a later turn, the field fight comes first.
+fn arrive_at_sources(
+    world: &mut World,
+    parties: &[Party],
+    in_contact: &BTreeSet<UnitId>,
+    tick: u64,
+) {
+    for party in parties {
+        if in_contact.contains(&party.unit) {
+            continue;
+        }
+        let Some(march) = world
+            .resource::<OrderOfBattle>()
+            .units
+            .get(&party.unit)
+            .and_then(|u| u.march.clone())
+        else {
+            continue;
+        };
+        if march.phase != MarchPhase::Marching
+            || march.muster.is_some()
+            || !matches!(march.target, MarchTarget::Source { .. })
+        {
+            continue;
+        }
+        let current = Party {
+            target: march.target,
+            ..*party
+        };
+        let Some(source_tile) = target_position(world, &current) else {
+            continue;
+        };
+        let stands = party_position(world, party).is_some_and(|at| {
+            at_target_in(
+                world,
+                party.faction,
+                Traveller::FightingParty,
+                at,
+                source_tile,
+            )
+        });
+        if stands {
+            arrive_at_source(world, &current, tick);
+        }
+    }
+}
+
+/// **One turn of holding.** Returns `true` when the unit must walk after its herd (it stays holding
+/// when the step ends on the herd, else it is `Marching` once more); `false` when it stays put or has turned home.
+/// A holding unit turns home by itself the turn its food no longer covers the walk home, the same
+/// shape `follow_armies` gives a scout, so holding never starves anyone.
+fn hold_source(
+    world: &mut World,
+    party: &Party,
+    grid: MovementGrid,
+    upkeep_per_worker: f32,
+) -> bool {
+    let MarchTarget::Source { faction, source } = &party.target else {
+        return false;
+    };
+    let sheltered = sheltered_herd_tile(world, party);
+    let Some(target_pos) = target_position(world, party).or(sheltered) else {
+        // The source is gone (a dead herd): home.
+        crate::warn_soldiers::tell_hold_ended(
+            world,
+            party.unit,
+            party.faction,
+            *faction,
+            source,
+            crate::warn_soldiers::REASON_GONE,
+        );
+        send_home(world, party.unit);
+        return false;
+    };
+    if !food_covers_the_walk_home(world, party, upkeep_per_worker) {
+        crate::warn_soldiers::tell_hold_ended(
+            world,
+            party.unit,
+            party.faction,
+            *faction,
+            source,
+            crate::warn_soldiers::REASON_FOOD,
+        );
+        send_home(world, party.unit);
+        return false;
+    }
+    // The herd moved: the hold follows it (the phase stays until the step shows whether it caught
+    // up). A herd sheltering at their camp is followed only as far as beside it.
+    let halt = if sheltered.is_some() {
+        SHELTERED_HERD_HALT
+    } else {
+        0
+    };
+    party_position(world, party).is_some_and(|at| {
+        hex_distance_wrapped(at, target_pos, grid.width, grid.wrap) > halt
+            && !at_target_in(
+                world,
+                party.faction,
+                Traveller::FightingParty,
+                at,
+                target_pos,
+            )
+    })
+}
+
+/// Where the party stands.
+fn party_position(world: &World, party: &Party) -> Option<UVec2> {
+    let tile = world.get::<PopulationCohort>(party.entity)?.current_tile;
+    world.get::<Tile>(tile).map(|t| t.position)
+}
+
+/// Whether what the party carries feeds it home from where it stands and one turn more.
+fn food_covers_the_walk_home(world: &World, party: &Party, upkeep_per_worker: f32) -> bool {
+    let Some(cohort) = world.get::<PopulationCohort>(party.entity) else {
+        return false;
+    };
+    let (workers, food) = (
+        cohort.work_pool() as f32,
+        cohort.stores.get(crate::FOOD).to_f32(),
+    );
+    let Some(at) = party_position(world, party) else {
+        return false;
+    };
+    let home = world
+        .get::<PopulationCohort>(party.home)
+        .and_then(|c| world.get::<Tile>(c.current_tile))
+        .map_or(at, |t| t.position);
+    let turns_home = TravelGrounds::in_world(world).turns(
+        party.faction,
+        Traveller::FightingParty.class(),
+        at,
+        Goal::Reach(home),
+        party_pace(world, party.entity),
+        march_progress(world, party.unit).leftover,
+    );
+    turns_home.is_some_and(|turns| food >= workers * upkeep_per_worker * (turns + 1) as f32)
 }
 
 /// **A unit halts at the camp's gates**: phase `AtGates`, the party waits (`AwaitingOrders`). The
@@ -994,20 +1700,7 @@ fn file_at_gates(world: &mut World, party: &Party, tick: u64) {
     let Some((band_id, camp_faction, camp_name)) = camp else {
         return;
     };
-    let army_cfg = world
-        .get_resource::<crate::army_config::ArmyConfigHandle>()
-        .map(|handle| handle.get())
-        .unwrap_or_default();
-    let unit_name = {
-        let names = crate::army::ArmyNames::new(
-            &army_cfg,
-            world.get_resource::<crate::faction_names::FactionNames>(),
-            Default::default(),
-        );
-        world
-            .resource::<OrderOfBattle>()
-            .unit_name(party.unit, &names)
-    };
+    let unit_name = crate::warn_soldiers::unit_label(world, party.unit);
     let turns = world
         .resource::<CombatConfigHandle>()
         .get()
@@ -1184,5 +1877,49 @@ fn settle_folded_units(world: &mut World, live: &BTreeMap<UnitId, ()>) {
         if war_party {
             oob.remove_subtree(id);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hop(from: u32, to: u32, begins: (u32, u32), ends: (u32, u32)) -> Move {
+        let moment = |(at, pace)| Moment { at, pace };
+        Move {
+            from: UVec2::new(from, 0),
+            to: UVec2::new(to, 0),
+            begins: moment(begins),
+            ends: moment(ends),
+        }
+    }
+
+    #[test]
+    fn moments_of_different_paces_compare_as_shares_of_one_turn() {
+        let half_slow = Moment {
+            at: 500,
+            pace: 1000,
+        };
+        let half_fast = Moment {
+            at: 1000,
+            pace: 2000,
+        };
+        assert!(half_slow.cmp(half_fast).is_eq());
+        assert!(half_slow
+            .cmp(Moment {
+                at: 1000,
+                pace: 1500
+            })
+            .is_lt());
+    }
+
+    #[test]
+    fn two_parties_cross_only_when_they_are_on_the_same_edge_at_once() {
+        let east = hop(1, 2, (0, 1), (500, 1000));
+        let west_meanwhile = hop(2, 1, (250, 1000), (750, 1000));
+        let west_afterwards = hop(2, 1, (500, 1000), (900, 1000));
+        assert!(crosses(&east, &west_meanwhile));
+        assert!(!crosses(&east, &west_afterwards));
+        assert!(!crosses(&east, &hop(1, 2, (0, 1), (500, 1000))));
     }
 }

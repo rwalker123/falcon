@@ -451,6 +451,11 @@ func _first_herd_has_owner(frame: Dictionary) -> bool:
 	return herd.has("has_owner") and herd.has("owner") and herd.has("builder_band")
 
 
+func _first_working_has_ours_too(frame: Dictionary) -> bool:
+	var workings: Array = Dictionary(frame.get("warn_off", {})).get("foreign_workings", [])
+	return not workings.is_empty() and (workings[0] as Dictionary).has("ours_too")
+
+
 func _diplomacy_probe(frame: Dictionary) -> Dictionary:
 	var dealings: Array = frame.get("dealings", [])
 	var goodwill: Dictionary = frame.get("goodwill", {})
@@ -470,6 +475,9 @@ func _diplomacy_probe(frame: Dictionary) -> Dictionary:
 		# Compared by VALUE: an emptied cuts dict still has its key, and blanks every word on the Peoples tab.
 		"cuts": Dictionary(goodwill.get("cuts", {})).duplicate(),
 		"standing_links": Array(treaties.get("standing_links", [])).size(),
+		# By VALUE (an array shares rows between frames): the peoples a treaty can be proposed to, the sim's own list.
+		"treaty_peoples": Array(treaties.get("treaty_peoples", [])).duplicate(),
+		"working_has_ours_too": _first_working_has_ours_too(frame),
 		"dealing_has_party_band": (not dealings.is_empty()) and (dealings[0] as Dictionary).has("party_band"),
 		"herd_has_owner": _first_herd_has_owner(frame),
 		"dealing_has_terms": (not dealings.is_empty()) and (dealings[0] as Dictionary).has("terms"),
@@ -486,6 +494,10 @@ func _assert_diplomacy_witnesses(baseline: Dictionary, frame1: Dictionary, frame
 		_die("the decoded herd rows carry no `has_owner` / `owner` / `builder_band` keys: the client names another people's taming on them.")
 	if not bool(before["dealing_has_party_band"]):
 		_die("the decoded dealing rows carry no `party_band` key: the client joins a dealing to its party on it.")
+	if not bool(before["working_has_ours_too"]):
+		_die("the decoded foreign-working rows carry no `ours_too` key: the client gates the warn-off actions on it.")
+	if Array(before["treaty_peoples"]).is_empty():
+		_die("the decoded treaties section carries no `treaty_peoples`: the client greys Propose a treaty on it.")
 	if int(before["dealing_count"]) == 0 or int(before["treaty_formed"]) < 0 \
 			or Dictionary(before["cuts"]).is_empty() or int(before["standing_links"]) == 0:
 		_die("the baseline carries no diplomacy rows (%s), so the delta witnesses below would compare against nothing." % str(before))
@@ -512,7 +524,7 @@ func _assert_diplomacy_witnesses(baseline: Dictionary, frame1: Dictionary, frame
 		if after_2[probe] != after_1[probe]:
 			_die("`%s` reads %s after delta 2 but delta 1 set it to %s; delta 2 carries no diplomacy section, so an unchanged section must stay as the frame before it left it." % [probe, str(after_2[probe]), str(after_1[probe])])
 			return false
-	for kept in ["cuts", "standing_links"]:
+	for kept in ["cuts", "standing_links", "treaty_peoples"]:
 		for after in [after_1, after_2]:
 			if after[kept] != before[kept]:
 				_die("`%s` reads %s after a delta that did not carry it; the baseline set it to %s, and a section that moves in part must keep the rest." % [kept, str(after[kept]), str(before[kept])])

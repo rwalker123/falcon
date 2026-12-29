@@ -11,13 +11,14 @@ extends RefCounted
 ## HUD which channel is active (`note_overlay_channel`) and it answers the HUD's request to close by
 ## clearing that channel — the same one path the picker, the menu's ✕ and the stage's Back all take live.
 
-const EXPECTED_CHECKPOINTS := 1185
+const EXPECTED_CHECKPOINTS := 1190
 
 ## The two stage widths the one-column claim is held to (`stage_fit.gd` draws both).
 const NARROW_STAGE_WIDTH := 568.0
 const REAL_STAGE_WIDTH := 768.0
 const ProductionFx := preload("res://tools/ui_preview/fixtures_production.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
+const WorldFx := preload("res://tools/ui_preview/fixtures_world.gd")
 const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
@@ -395,6 +396,7 @@ func _tribe_group_claims(bands: Array) -> void:
 ## overlap any of them, and the widths are the fixed ones wherever the room allows.
 func _real_size_states() -> void:
 	h._hud.production()._on_good_picked(PICKED_GOOD)
+	WorldFx.occupy_right_dock(h._hud, true)
 	for size in WINDOW_SIZES:
 		var tag := "%dx%d" % [int(size.x), int(size.y)]
 		h._canvas_size = Vector2i(int(size.x), int(size.y))
@@ -416,6 +418,7 @@ func _real_size_states() -> void:
 		h._assert_hud("%s: the window really is that size (%s)" % [tag, window_rect.size],
 			h.get_window().size == h._canvas_size)
 		await h._save("production_%s" % tag)
+	WorldFx.occupy_right_dock(h._hud, false)
 	h._canvas_size = h.PREVIEW_CANVAS_SIZE
 	await h._settle()
 
@@ -553,13 +556,17 @@ func _layout_claims() -> void:
 		var tag := "%dx%d" % [int(size.x), int(size.y)]
 		widths.append(menu.size.x)
 		h._assert_hud("%s: the menu is inside the room" % tag, room.encloses(menu))
-		h._assert_hud("%s: the menu stands at the room's left edge, margin in (%.0f)" % [tag, menu.position.x],
-			is_equal_approx(menu.position.x, HudProductionVocab.EDGE_MARGIN) and is_equal_approx(menu.position.y, HudProductionVocab.EDGE_MARGIN))
+		h._assert_hud("%s: the menu is centred in the room, margin down (%.0f)" % [tag, menu.position.x],
+			absf(menu.get_center().x - room.get_center().x) <= 1.0 and is_equal_approx(menu.position.y, HudProductionVocab.EDGE_MARGIN))
+		var folded: Rect2 = ProductionLayout.compute(room, false)[ProductionLayout.KEY_MENU]
+		h._assert_hud("%s: folding the goods leaves its left edge where it was (%.0f)" % [tag, folded.position.x],
+			folded.position == menu.position and folded.size.x <= menu.size.x)
 		h._assert_hud("%s: its width is what the bench rows need at full, shrunk only when the room is short (%.0f of %.0f)" % [tag, menu.size.x, wanted],
 			is_equal_approx(menu.size.x, minf(wanted, room.size.x - 2.0 * HudProductionVocab.EDGE_MARGIN)))
 		h._assert_hud("%s: …and never under the floor (%.0f) unless the room itself is smaller" % [tag, ProductionLayout.menu_min_width(goods_open)],
 			menu.size.x >= minf(ProductionLayout.menu_min_width(goods_open), room.size.x - 2.0 * HudProductionVocab.EDGE_MARGIN) - EDGE_EPSILON)
-		h._assert_hud("%s: the map is open to the right of it" % tag, menu.end.x < room.end.x)
+		h._assert_hud("%s: the map is open on both sides of it" % tag,
+			menu.position.x > room.position.x and menu.end.x < room.end.x)
 	var big := ProductionLayout.compute(Rect2(Vector2.ZERO, Vector2(PLAYER_ROOM_WIDTH, 1050.0 - BOTTOM_BAR_HEIGHT)), true)
 	h._assert_hud("3840x1050: the full-row width, one panel, the rest open map",
 		is_equal_approx((big[ProductionLayout.KEY_MENU] as Rect2).size.x, ProductionLayout.menu_wanted_width(true)))
@@ -1143,6 +1150,9 @@ func _wide_view_claims(tag: String) -> void:
 	if _wide_left < 0.0:
 		_wide_left = menu.position.x
 		_wide_width = menu.size.x
+		var strip: Rect2 = h._hud.stage().strip().get_global_rect()
+		h._assert_hud("%s: the menu is centred under the tab strip (menu %.0f, strip %.0f)" % [tag, menu.get_center().x, strip.get_center().x],
+			absf(menu.get_center().x - strip.get_center().x) <= 1.0 and menu.position.y >= strip.end.y)
 	h._assert_hud("%s: the menu's left edge and width are the same in every view (%.1f x %.1f vs %.1f x %.1f)"
 			% [tag, menu.position.x, menu.size.x, _wide_left, _wide_width],
 		absf(menu.position.x - _wide_left) < EDGE_EPSILON and absf(menu.size.x - _wide_width) < EDGE_EPSILON)
@@ -2973,8 +2983,10 @@ func _one_menu_states() -> void:
 
 	# fold: the menu narrows by the difference and unfolding restores it
 	var menu_width := menu.size.x
+	var menu_at := menu.get_global_rect().position
 	var bench_width := menu.bench_column().size.x
 	await _press(menu.head_of(goods))
+	h._assert_hud("one menu: folding the goods does not move the menu", menu.get_global_rect().position == menu_at)
 	h._assert_hud("one menu: pressing the Goods heading folds it to a strip (%s); the menu narrows by %.0f and the bench keeps its width"
 			% [_caret_text(goods), ProductionLayout.goods_open_width() - HudProductionVocab.GOODS_FOLDED_WIDTH],
 		not menu.goods_shown() and not _section_visible(goods) and _caret_text(goods) == HudProductionVocab.ROW_CARET_CLOSED
@@ -2989,7 +3001,8 @@ func _one_menu_states() -> void:
 	_set_channel(OverlayChannels.PRODUCTION_KEY)
 	await h._settle()
 	await h._settle()
-	h._assert_hud("one menu: a folded Goods stays folded after the menu is closed and opened", not menu.goods_shown())
+	h._assert_hud("one menu: a folded Goods stays folded after the menu is closed and opened, in the same place",
+		not menu.goods_shown() and menu.get_global_rect().position == menu_at)
 	controller._set_scope(ProductionScope.of_tribe(TRIBE_ID))
 	await h._settle()
 	h._assert_hud("one menu: …and after the scope changes", not menu.goods_shown())

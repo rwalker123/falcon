@@ -558,6 +558,7 @@ fn begin_a_ring(app: &mut App, band: Entity) {
             fauna_id: CORRALLED_HERD.to_string(),
             floor: KEEPER_FLOOR,
             move_with_herd: false,
+            leave_kill: false,
         },
         workers: RING_BUILDERS,
         kit: None,

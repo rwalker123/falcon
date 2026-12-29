@@ -141,6 +141,7 @@ fn band(app: &mut App, pos: UVec2, fauna_id: &str) -> bevy::prelude::Entity {
                         fauna_id: fauna_id.to_string(),
                         floor: FLOOR,
                         move_with_herd: false,
+                        leave_kill: false,
                     },
                     workers: ROW_MAX,
                     kit: None,

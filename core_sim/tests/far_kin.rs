@@ -6,6 +6,8 @@
 //! `tests/route_traffic.rs`. Every assertion that a thing did NOT happen is paired with a control
 //! that does, so it can fail.
 
+mod common;
+use common::{flatten_land, set_foot_pace};
 use std::sync::Arc;
 
 use bevy::app::App;
@@ -52,6 +54,9 @@ fn spawn_world() -> App {
     app.world.insert_resource(config);
     app.update();
     run_turn(&mut app);
+    // One hex a turn on open ground, so a turn's journey is a step.
+    flatten_land(&mut app.world);
+    set_foot_pace(&mut app.world, 1);
     // Splits move goods only once the opening windows are shut; these are not about the dowry, but
     // a generous pack keeps every split admissible.
     let mut expedition = (*app

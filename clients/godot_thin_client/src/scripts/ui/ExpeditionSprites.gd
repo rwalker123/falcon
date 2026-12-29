@@ -3,15 +3,15 @@ class_name ExpeditionSprites
 
 ## Bundled PNG art for EXPEDITION MAP MARKERS — the sprite half of the mission glyphs a detached
 ## party's marker wears on the map (`MapView.EXPEDITION_GLYPH` ⚑ for a scouting party,
-## `EXPEDITION_DENY_GLYPH` 💀, `EXPEDITION_TRADE_GLYPH` 📦, `EXPEDITION_STATION_GLYPH` ⚓,
+## `EXPEDITION_TRADE_GLYPH` 📦, `EXPEDITION_STATION_GLYPH` ⚓,
 ## `EXPEDITION_ENVOY_GLYPH` ✉), drawn by
 ## `BandMarkerRenderer._draw_expedition_body` centred in the marker's dark disc and faction ring.
 ##
 ## **THE MAP-MARKER HOUSE STYLE, NOT `hud/`'s.** These draw over the MAP, at marker size, over whatever
 ## terrain is under the half-transparent disc — the fauna situation — so they keep the thick dark
 ## charcoal outline (`assets/icons/icon_prompts.txt` → EXPEDITION MARKERS). The SUBJECT is the band
-## verb's `hud/` mark redrawn in that style — the footprints, the animal skull, the cloth bundle, the rolled hide — so a
-## party's Scout / Deny / Trade button and its map marker are recognisably one thing.
+## verb's `hud/` mark redrawn in that style — the footprints, the cloth bundle, the rolled hide — so a
+## party's Scout / Trade button and its map marker are recognisably one thing.
 ##
 ## **THE KEY IS THE MISSION ID** (`HudExpeditionVocab.EXPEDITION_MISSION_*`, the same strings as
 ## `MapView.EXPEDITION_*_MISSION`; read off the vocab leaf so this table never loads `MapView`).
@@ -22,7 +22,6 @@ class_name ExpeditionSprites
 const SPRITE_DIR := "res://assets/icons/expeditions/"
 const SPRITE_PATHS := {
 	HudExpeditionVocab.EXPEDITION_MISSION_SCOUT: SPRITE_DIR + "scout.png",
-	HudExpeditionVocab.EXPEDITION_MISSION_DENY: SPRITE_DIR + "deny.png",
 	HudExpeditionVocab.EXPEDITION_MISSION_TRADE: SPRITE_DIR + "trade.png",
 	HudExpeditionVocab.EXPEDITION_MISSION_STATION: SPRITE_DIR + "station.png",
 	HudExpeditionVocab.EXPEDITION_MISSION_ENVOY: SPRITE_DIR + "envoy.png",

@@ -734,21 +734,16 @@ fn hunt_turn_pass(
 ) -> Option<Vec<crate::craft_suggestions::ToolShortfallLine>> {
     let herds = world.get_resource::<crate::HerdRegistry>()?;
     let labor = world.get_resource::<crate::LaborConfigHandle>()?.get();
-    let width = world
-        .get_resource::<crate::resources::TileRegistry>()?
-        .width;
-    let wrap = world
-        .get_resource::<crate::SimulationConfig>()?
-        .map_topology
-        .wrap_horizontal;
     let band_pos = world
         .get::<crate::components::Tile>(cohort.current_tile)
         .map(|tile| tile.position);
     let idle =
         crate::components::BandWorkforce::resolve(Some(cohort), Some(allocation), Some(bench))
             .idle();
+    let ground = crate::travel::TravelGrounds::in_world(world)
+        .ground(cohort.faction, crate::travel::Traveller::WorkParty.class());
     let is_local = |target: &crate::components::LaborTarget| {
-        crate::hunt_by_need::source_is_local(target, herds, band_pos, &labor, (width, wrap))
+        crate::hunt_by_need::source_is_local(target, herds, band_pos, &labor, &ground)
     };
     with_world_sources(world, cohort.faction, |sources| {
         crate::snapshot::population::hunt_turn_lines(

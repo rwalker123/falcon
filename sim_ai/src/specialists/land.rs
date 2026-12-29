@@ -29,8 +29,9 @@
 use sim_runtime::{CommandPayload, PopulationCohortState};
 
 use super::food::{
-    cluster_take, cluster_take_sustained, foreign_band_at, is_walkable, short_of_food, ClusterTake,
-    IsDead,
+    cluster_sites, cluster_take, cluster_take_sustained, food_on_hand, foreign_band_at,
+    herd_streams, is_walkable, short_of_food, ClusterTake, HerdStream, IsDead,
+    PATCH_FIRST_FOOD_TURNS,
 };
 use super::{
     intent_key, Cost, Memo, Proposal, Proposals, Specialist, SpecialistId, SPECIALIST_LAND,
@@ -40,12 +41,15 @@ use crate::geometry::Tile;
 use crate::ground::{BandGround, GroundReadings, StartKind};
 use crate::orchestrator::{Alarm, AlarmKind, Plan};
 use crate::profile::LandFloors;
-use crate::view::{band_tile, SeatMemory, SeatView, BAND_MOVE_TILES_PER_TURN};
+use crate::view::{band_tile, turns_to_walk, SeatMemory, SeatView};
 
 /// The standing scout role (`assign_labor <faction> <band> scout <tiles>`: a range past the local range).
 pub const ROLE_SCOUT: &str = "scout";
 /// No scouting range: no scout row.
 const NO_SCOUTING_RANGE: u32 = 0;
+/// **The turn added to a walk priced by hex distance**: the frame publishes no terrain cost, so
+/// [`turns_to_walk`] reads every hex as open ground and a real walk runs over it.
+const UNSEEN_GROUND_SLACK_TURNS: u32 = 1;
 /// The least a kitted scout adds to the range, in tiles - the divisor floor when the roster does
 /// not publish the kit's tier.
 const MIN_TILES_PER_SCOUT: u32 = 1;
@@ -122,7 +126,7 @@ impl Land {
     /// **A new walk starts only when all hold**: the band is short of food with no link; its
     /// food income is under its need (a positive net is recovering); the ground it stands on
     /// cannot feed it at the sustained take (`cluster_take_sustained(here, working_age)` under
-    /// `food_need`); and the walk, at [`BAND_MOVE_TILES_PER_TURN`], is no longer than its
+    /// `food_need`); and the walk, at its own pace ([`turns_to_walk`]), is no longer than its
     /// `turns_of_food` (a walking band earns nothing). **Once started** a target the memory holds
     /// *under a rejoin* ([`SeatMemory::is_rejoining`]) is kept, with none of the last three
     /// re-checked, while the band is still unlinked and short, the target still standable and
@@ -174,9 +178,7 @@ impl Land {
                     .into_iter()
                     .filter(|tile| *tile != here && self.standable(view, *tile))
                     .min_by_key(|tile| (grid.distance(here, *tile), tile.y, tile.x))?;
-                let walk = grid
-                    .distance(here, target)
-                    .div_ceil(BAND_MOVE_TILES_PER_TURN);
+                let walk = turns_to_walk(band, grid.distance(here, target));
                 if walk as f32 > band.turns_of_food {
                     return None;
                 }
@@ -232,13 +234,13 @@ impl Land {
     /// always looked better than the ground under it. The margin refuses a move that buys nearly
     /// nothing; the departure memory refuses the one move the margin cannot judge, back onto the
     /// tile whose reading is a forecast rather than the rate the band is realizing now.
-    fn better_cluster(
+    fn better_clusters(
         &self,
         view: &SeatView,
         memory: &SeatMemory,
         band: &PopulationCohortState,
         own: f32,
-    ) -> Option<(Tile, ClusterTake)> {
+    ) -> Vec<(Tile, ClusterTake)> {
         let grid = view.grid();
         let here = band_tile(band);
         let left = memory.left_from(band.band_id);
@@ -256,6 +258,19 @@ impl Land {
             .filter(|(_, cluster)| {
                 cluster.total > own && cluster.total - own >= margin * cluster.total
             })
+            .collect()
+    }
+
+    /// The one of `candidates` that takes the most, ties nearer first, then the lower `(x, y)`.
+    fn best_cluster(
+        view: &SeatView,
+        band: &PopulationCohortState,
+        candidates: Vec<(Tile, ClusterTake)>,
+    ) -> Option<(Tile, ClusterTake)> {
+        let grid = view.grid();
+        let here = band_tile(band);
+        candidates
+            .into_iter()
             .max_by(|(a, a_cluster), (b, b_cluster)| {
                 a_cluster
                     .total
@@ -263,6 +278,49 @@ impl Land {
                     .then_with(|| grid.distance(here, *b).cmp(&grid.distance(here, *a)))
                     .then_with(|| (b.x, b.y).cmp(&(a.x, a.y)))
             })
+    }
+
+    /// The one of `candidates` with the shortest walk, ties the richer, then the lower `(x, y)`.
+    fn nearest_cluster(
+        view: &SeatView,
+        band: &PopulationCohortState,
+        candidates: &[(Tile, ClusterTake)],
+    ) -> Option<(Tile, ClusterTake)> {
+        let grid = view.grid();
+        let here = band_tile(band);
+        candidates
+            .iter()
+            .min_by(|(a, a_cluster), (b, b_cluster)| {
+                grid.distance(here, *a)
+                    .cmp(&grid.distance(here, *b))
+                    .then_with(|| b_cluster.total.total_cmp(&a_cluster.total))
+                    .then_with(|| (a.x, a.y).cmp(&(b.x, b.y)))
+            })
+            .cloned()
+    }
+
+    /// **Whether the larder feeds the band until ground at `target` pays it**: the walk
+    /// ([`turns_to_walk`], plus [`UNSEEN_GROUND_SLACK_TURNS`]) and then the turns until the first
+    /// food lands there — a patch the turn it is worked, else the quickest herd's first kill.
+    fn affords_the_walk(
+        view: &SeatView,
+        memory: &SeatMemory,
+        band: &PopulationCohortState,
+        target: Tile,
+    ) -> bool {
+        let first_food = if cluster_sites(view, memory, band, target, NEVER_DEAD).is_empty() {
+            herd_streams(view, memory, band, target, NEVER_DEAD)
+                .iter()
+                .filter_map(HerdStream::first_food_turns)
+                .min()
+        } else {
+            Some(PATCH_FIRST_FOOD_TURNS)
+        };
+        let walk = turns_to_walk(band, view.grid().distance(band_tile(band), target))
+            .saturating_add(UNSEEN_GROUND_SLACK_TURNS);
+        first_food.is_some_and(|first| {
+            food_on_hand(band) >= band.food_need * walk.saturating_add(first) as f32
+        })
     }
 
     /// The scouting range the band already asks for, in tiles past its local range.
@@ -363,6 +421,7 @@ impl Land {
             kit_id: None,
             take_species: Vec::new(),
             move_with_herd: false,
+            leave_kill: false,
         }];
         Some(Proposal {
             cost: Cost::claimed(self.floors.scout_range, band.band_id, &commands),
@@ -402,6 +461,8 @@ impl Land {
         let here = band_tile(band);
         let own = Self::cluster_at(view, memory, band, here).total;
         let move_all = self.move_all_target(view, ground);
+        // A new walk is started only on food that lasts it; one already under way is kept.
+        let affords = |target: Tile| Self::affords_the_walk(view, memory, band, target);
         let (target, score, reason) = match memory.move_target(band.band_id) {
             // Persist until arrival, while the ground is still worth it — or while the reading
             // still says everyone should go.
@@ -425,7 +486,7 @@ impl Land {
                     (target, score, reason)
                 }
             }
-            None => match move_all {
+            None => match move_all.filter(|target| affords(*target)) {
                 Some(target) => (
                     target,
                     MOVE_ALL_SCORE,
@@ -435,7 +496,12 @@ impl Land {
                     if !memory.runway_falling(band.band_id, band.turns_of_food) {
                         return None;
                     }
-                    let (target, cluster) = self.better_cluster(view, memory, band, own)?;
+                    let mut candidates = self.better_clusters(view, memory, band, own);
+                    let nearest = Self::nearest_cluster(view, band, &candidates);
+                    candidates.retain(|(tile, _)| affords(*tile));
+                    // Ground that yields nothing is certain hunger: walk the shortest way out.
+                    let (target, cluster) = Self::best_cluster(view, band, candidates)
+                        .or_else(|| nearest.filter(|_| own <= 0.0))?;
                     let score = (cluster.total - own) / cluster.total;
                     let reason = Self::better_ground_reason(&cluster, target, own);
                     (target, score, reason)
@@ -539,7 +605,7 @@ impl Land {
     pub fn alarm(&self, view: &SeatView, memory: &SeatMemory) -> Option<Alarm> {
         let short = view.own_bands(self.faction).any(|band| {
             let own = Self::cluster_at(view, memory, band, band_tile(band)).total;
-            own < band.food_need && self.better_cluster(view, memory, band, own).is_none()
+            own < band.food_need && self.better_clusters(view, memory, band, own).is_empty()
         });
         short.then_some(Alarm {
             specialist: SPECIALIST_LAND,
@@ -594,7 +660,8 @@ mod tests {
     use crate::specialists::food::tests::{
         a_view, BAND, FACTION, FAR_PATCH, HERE, PATCH_WINDOW, RICH_PATCH, SETTLE, TICK, WORK_RANGE,
     };
-    use sim_runtime::{ForagePatchState, TerrainTags};
+    use sim_runtime::{CohortStoreState, ForagePatchState, TerrainTags};
+    use sim_runtime::{FIXED_POINT_SCALE, FOOD_CARGO_KEY};
     use std::collections::BTreeMap;
 
     fn land(profile: &str) -> Land {
@@ -993,6 +1060,48 @@ mod tests {
         assert_ne!(
             full.reason, halved.reason,
             "the take read is the measured one"
+        );
+    }
+
+    /// Seed 3, band 2 at turns 40-44: 2.3 turns of food at a need of 2.03, its ground taking a
+    /// little, better ground two hexes off. The walk (two turns, one more for the ground) and the
+    /// turn the new patch pays need four.
+    #[test]
+    fn a_band_does_not_walk_farther_than_its_food_lasts() {
+        const NEED: f32 = 2.03;
+        const TWO_OFF: Tile = Tile::new(7, 2);
+        let with_food = |turns: f32, here_rate: f32| {
+            let mut view = bare();
+            if here_rate > 0.0 {
+                add_site(&mut view, HERE, here_rate, here_rate * 17.0);
+            }
+            add_site(&mut view, TWO_OFF, 3.0, 30.0);
+            let band = &mut view.snapshot.populations[0];
+            band.band_move_tiles_per_turn = 1.0;
+            band.food_need = NEED;
+            band.turns_of_food = turns;
+            band.stores = vec![CohortStoreState {
+                item: FOOD_CARGO_KEY.to_owned(),
+                quantity: (turns * NEED * FIXED_POINT_SCALE as f32) as i64,
+            }];
+            view
+        };
+        let moved = |view: &SeatView| {
+            land("forager").better_ground(view, &falling(view), own_band(view), None)
+        };
+        // The nearest tile that works the far patch is two steps short of it less the range.
+        assert!(moved(&with_food(2.3, 0.1)).is_none());
+        assert!(moved(&with_food(20.0, 0.1)).is_some());
+        // Ground that yields nothing: staying is certain hunger, so the shortest walk is taken.
+        let starving = with_food(0.5, 0.0);
+        let proposal = moved(&starving).expect("nothing to stay for");
+        let grid = starving.grid();
+        let target = move_target(&proposal);
+        assert_eq!(
+            grid.distance(HERE, target),
+            grid.distance(HERE, TWO_OFF) - WORK_RANGE,
+            "{}",
+            proposal.reason
         );
     }
 
@@ -1485,6 +1594,8 @@ mod tests {
             .unwrap()
             .food
             .runway_floor_turns;
+        // One hex a turn, so a walk in turns reads as its distance.
+        view.snapshot.populations[0].band_move_tiles_per_turn = 1.0;
         view.snapshot.populations[0].turns_of_food = floor - 1.0;
         if with_link {
             view.snapshot.populations[0].pooling_links = vec![sim_runtime::PoolingLinkState {

@@ -54,6 +54,10 @@ pub enum GoodwillSource {
     Treaty,
     /// A breached treaty (a later slice writes it; negative).
     Breach,
+    /// A demand to leave a source that the holder complied with (negative).
+    Demanded,
+    /// An attack on the holder's camp or crews (negative).
+    Attacked,
 }
 
 /// **An opinion as its reasons.** The total is [`Self::total`], never stored.
@@ -65,12 +69,21 @@ pub struct GoodwillEntry {
     pub link: f32,
     pub treaty: f32,
     pub breach: f32,
+    pub demanded: f32,
+    pub attacked: f32,
 }
 
 impl GoodwillEntry {
     /// The opinion: the sum of its reasons.
     pub fn total(&self) -> f32 {
-        self.gifts + self.exchanges + self.stationed + self.link + self.treaty + self.breach
+        self.gifts
+            + self.exchanges
+            + self.stationed
+            + self.link
+            + self.treaty
+            + self.breach
+            + self.demanded
+            + self.attacked
     }
 
     fn component_mut(&mut self, source: GoodwillSource) -> &mut f32 {
@@ -81,6 +94,8 @@ impl GoodwillEntry {
             GoodwillSource::Link => &mut self.link,
             GoodwillSource::Treaty => &mut self.treaty,
             GoodwillSource::Breach => &mut self.breach,
+            GoodwillSource::Demanded => &mut self.demanded,
+            GoodwillSource::Attacked => &mut self.attacked,
         }
     }
 
@@ -93,6 +108,8 @@ impl GoodwillEntry {
             &mut self.link,
             &mut self.treaty,
             &mut self.breach,
+            &mut self.demanded,
+            &mut self.attacked,
         ] {
             *component -= *component * fade_per_turn;
         }

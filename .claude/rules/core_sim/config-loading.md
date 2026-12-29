@@ -184,7 +184,9 @@ env var, the shipped path, the builtin, and a `validate` fn that runs the kind's
 `from_json_str`** — a `match`, not a table lookup, so a new `ConfigOverrideKind` cannot compile
 until it names a config. Installing means: resolve the kind's *current effective* JSON (same
 precedence as above, so successive edits accumulate rather than each starting from the shipped
-file), deep-merge the sparse patch (RFC 7386 minus null-deletion), **validate**, and only then write
+file), deep-merge the sparse patch (RFC 7386 minus null-deletion; an object laid over an array merges by index,
+so `{"carriers":{"0":{..}}}` edits one entry and a key that is not an index of the list is refused),
+**validate**, and only then write
 `config_overrides/<kind>.json` and register it. The merge-and-validate half is `merge_and_validate`, shared with a scenario's `config` section.
 
 **Validating before installing is the whole safety argument, not defensive coding.** The boot path
@@ -196,7 +198,7 @@ no file, registers nothing, and leaves the running world untouched; it logs
 `config_override.rejected` at `warn!`.
 
 The stageable kinds are `simulation`, `labor`, `demographics`, `expedition`, `combat`, `materials`,
-`recipes`, `wellbeing`, `fauna`, `mobility`, `leadership`, `turn_pipeline`, `supply_network`, `connections`, `intensification_ladder`, `control` (proto `CONFIG_OVERRIDE_KIND_CONTROL = 17`, env `CONTROL_CONFIG_PATH`; `borders.md`), `diplomacy` (proto `CONFIG_OVERRIDE_KIND_DIPLOMACY = 18`, env `DIPLOMACY_CONFIG_PATH`; `diplomacy.md`) and `settlement_stage` (proto `CONFIG_OVERRIDE_KIND_SETTLEMENT_STAGE = 16`, env `SETTLEMENT_STAGE_CONFIG_PATH`, `SettlementStageConfig::from_json_str`; a merge patch replaces arrays, so a stage threshold is staged by restating the whole `stages` list) (`ConfigOverrideKind::ALL`; proto `CONFIG_OVERRIDE_KIND_FAUNA = 9`,
+`recipes`, `wellbeing`, `fauna`, `mobility`, `leadership`, `turn_pipeline`, `supply_network`, `connections`, `intensification_ladder`, `movement` (proto `CONFIG_OVERRIDE_KIND_MOVEMENT = 21`, env `MOVEMENT_CONFIG_PATH`; `travel.md`), `control` (proto `CONFIG_OVERRIDE_KIND_CONTROL = 17`, env `CONTROL_CONFIG_PATH`; `borders.md`), `diplomacy` (proto `CONFIG_OVERRIDE_KIND_DIPLOMACY = 18`, env `DIPLOMACY_CONFIG_PATH`; `diplomacy.md`) and `settlement_stage` (proto `CONFIG_OVERRIDE_KIND_SETTLEMENT_STAGE = 16`, env `SETTLEMENT_STAGE_CONFIG_PATH`, `SettlementStageConfig::from_json_str`; a stage threshold is staged by index (`{"stages":{"1":{..}}}`) or by restating the whole `stages` list) (`ConfigOverrideKind::ALL`; proto `CONFIG_OVERRIDE_KIND_FAUNA = 9`,
 env `FAUNA_CONFIG_PATH`, `FaunaConfig::from_json_str`). `fauna` is staged for the `drives` levers
 `hunt.drive_engage_gain` and `hunt.drive_full_head_count` (#799); it validates against itself only
 (the materials cross-check stays a boot-path concern), and
@@ -206,7 +208,7 @@ new world builds and the `herd_engage_rate` seam the hunt reads. `mobility` (pro
 staged for the mobility score's `smoothing`, both `weights` and `references.hexes_per_turn` (#800);
 `tests/mobility_override_takes_effect.rs` pins it the same way. `leadership` (proto
 `CONFIG_OVERRIDE_KIND_LEADERSHIP = 11`, env `LEADERSHIP_CONFIG_PATH`, `LeadershipConfig::from_json_str`)
-is staged for the practice threshold and the four per-source quanta (#859). `turn_pipeline` (proto
+is staged for the practice threshold and the five per-source quanta (#859). `turn_pipeline` (proto
 `CONFIG_OVERRIDE_KIND_TURN_PIPELINE = 12`, env `TURN_PIPELINE_CONFIG_PATH`, `TurnPipelineConfig::from_json_str`)
 is staged for `population.attrition_morale_tolerance` and `population.fresh_water_morale_bonus`;
 `tests/turn_pipeline_override_takes_effect.rs` pins it. A `new_game` rebuild re-reads it through

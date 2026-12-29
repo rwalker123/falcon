@@ -4,8 +4,9 @@ class_name ConfigTuningPage
 ## PAGE ONE OF THE WORKBENCH — edit the sim's tunables and start a run on them.
 ##
 ## The page is driven ENTIRELY by `src/config/tuning_manifest.json`: which configs exist, which
-## parameters each exposes, their bounds, steps, defaults, units and hints. Nothing about a
-## parameter is written in GDScript, so exposing a new tunable is a manifest row and no client edit
+## parameters each exposes, their bounds, steps, defaults, units and hints, and any TABLES of rows that
+## share a list of parameters. Nothing about a parameter or a table row is written in GDScript, so
+## exposing a new tunable is a manifest row and no client edit
 ## — the same property `WorkbenchPages` buys the surface as a whole.
 ##
 ## **A row's DEFAULT is the manifest's, not the running server's.** The client never asks the sim
@@ -87,6 +88,9 @@ func build() -> void:
 
 	for kind in kinds:
 		add_child(_build_group(kind))
+		for table in kind.get("tables", []):
+			for table_row in table.get("rows", []):
+				add_child(_build_table_group(kind.get("kind", ""), table, table_row))
 	_refresh_state()
 
 
@@ -117,6 +121,23 @@ func _build_group(kind: Dictionary) -> PanelContainer:
 	for param in kind.get("params", []):
 		rows.add_child(_build_row(kind_id, param))
 	return WorkbenchWidgets.build_group(kind.get("label", ""), rows)
+
+
+## One row of a kind's table as a group of its own, headed by the row's label: each of the table's `params` at
+## `<table pointer>/<row id><param pointer>`, with that row's default for it.
+func _build_table_group(kind_id: String, table: Dictionary, table_row: Dictionary) -> PanelContainer:
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", WorkbenchWidgets.ROW_GAP)
+	var row_id := String(table_row.get("id", "")).replace("~", "~0").replace("/", "~1")
+	var base := "%s/%s" % [table.get("pointer", ""), row_id]
+	var defaults: Dictionary = table_row.get("defaults", {})
+	for shared in table.get("params", []):
+		var param: Dictionary = (shared as Dictionary).duplicate()
+		var pointer := String(param.get("pointer", ""))
+		param["default"] = defaults.get(pointer, 0.0)
+		param["pointer"] = base + pointer
+		rows.add_child(_build_row(kind_id, param))
+	return WorkbenchWidgets.build_group(table_row.get("label", ""), rows)
 
 
 ## One parameter: its control and its dot, built here and threaded into the shared row drawing, plus

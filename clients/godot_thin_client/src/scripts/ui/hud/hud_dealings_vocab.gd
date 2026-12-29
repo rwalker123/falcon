@@ -56,6 +56,8 @@ const COMMAND_SET_HOSPITALITY := "set_hospitality"
 const ANSWER_ACCEPT := "accept"
 const ANSWER_REFUSE := "refuse"
 const ANSWER_COUNTER := "counter"
+## The waiting line's `Answer →`: opens the "Shared sites" screen on the dealing's place.
+const ANSWER_PLACES := "places"
 
 # ---- THE WAITING SECTION -------------------------------------------------------------------------------
 ## The Trade tab's first section and the Peoples tab's block of treaty proposals share one head: both are
@@ -69,9 +71,8 @@ const ROWS_NAME := "DealingsRosterRows"
 const TREATY_BLOCK_NAME := "TreatyProposals"
 const ROW_META := &"dealings_row"
 const ACTION_META := &"dealings_action"
-## The row's gap between its lines (none: they are one row) and its separator glyph.
+## The row's gap between its lines (none: they are one row).
 const ROW_LINE_SEPARATION := 0
-const ROW_SEPARATOR := "·"
 ## The stripe of air between one dealing and the next, so a row's action strip never reads as the next
 ## row's first line.
 const ROW_GAP := 6
@@ -514,22 +515,28 @@ const PEOPLES_BLOCK_NAME := "PeoplesDiplomacy"
 const PEOPLE_ROW_META := &"peoples_diplomacy_row"
 const PEOPLE_ACTION_META := &"peoples_diplomacy_action"
 const PEOPLE_GOODWILL_META := &"peoples_goodwill_cell"
-## A word cell, valued `known` (our word) or `own` (their word).
-const PEOPLE_WORD_META := &"peoples_word_cell"
+const PEOPLE_ACTION_OFFER_PEACE := "offer_peace"
 const PEOPLE_ACTION_PROPOSE := "propose"
 const PEOPLE_ACTION_END := "end_treaty"
 const PEOPLE_ACTION_HOSPITALITY := "hospitality"
+## The Peoples row of a people with places: opens the "Shared sites" screen on them.
+const PEOPLE_ACTION_PLACES := "places"
 ## The gap between one people's block and the next.
 const PEOPLE_ROW_GAP := 6
 
 const WORD_WARY := "wary"
 const WORD_NEUTRAL := "neutral"
 const WORD_FRIENDLY := "friendly"
-const THEY_FORMAT := "They: %s"
-const WE_FORMAT := "We: %s"
-const THEY_TOOLTIP_FORMAT := "They felt %s toward us on turn %d."
-const WE_TOOLTIP_FORMAT := "We feel %s toward them."
-const REASONS_HEAD := "Because of:"
+## The face's hover, one fact a line: how they feel (named by the word), how we feel, when we last heard, and the word.
+const THEY_FEEL_FORMAT := {WORD_WARY: "%s are wary of you.", WORD_NEUTRAL: "%s are neutral toward you.",
+	WORD_FRIENDLY: "%s are friendly toward you."}
+const WE_FEEL_FORMAT := {WORD_WARY: "You are wary of %s.", WORD_NEUTRAL: "You are neutral toward %s.",
+	WORD_FRIENDLY: "You are friendly toward %s."}
+const THEY_HEARD_FORMAT := "Last heard on turn %d."
+const THEY_UNKNOWN_TIP := "You haven't heard how they feel about you."
+const UNKNOWN_MARK := "?"
+const THEY_WORD_LINES := {WORD_TRUSTED: "They trust your word.", WORD_DOUBTED: "They doubt your word."}
+const WE_WORD_LINES := {WORD_TRUSTED: "You trust their word.", WORD_DOUBTED: "You doubt their word."}
 const GOODWILL_REASONS_NONE := "No strong feelings either way yet."
 const WORD_REASONS_NONE := "No promises kept or broken yet."
 const REASON_FORMAT := "%s %s"
@@ -542,6 +549,8 @@ const REASON_COMPONENTS := [
 	["link", "a road between us"],
 	["treaty", "our treaty"],
 	["breach", "a broken treaty"],
+	["demanded", "a demand to leave"],
+	["attacked", "an attack"],
 ]
 ## A component this small is rounding, not a reason.
 const REASON_EPSILON := 0.05
@@ -552,10 +561,6 @@ const REASON_EPSILON := 0.05
 const WORD_DOUBTED := "doubted"
 const WORD_UNTESTED := "untested"
 const WORD_TRUSTED := "trusted"
-const THEIR_WORD_FORMAT := "Their word: %s"
-const OUR_WORD_FORMAT := "Our word: %s"
-const THEIR_WORD_TOOLTIP_FORMAT := "Do they keep their promises to us? Their word is %s."
-const OUR_WORD_TOOLTIP_FORMAT := "Do we keep our promises to them?\nOur word was %s on turn %d."
 const WORD_REASON_AMOUNT_FORMAT := "%+.2f"
 ## The word's components are small (a standing treaty adds a few thousandths a turn), so they carry their
 ## own floor: the goodwill one would hide nearly all of them.
@@ -570,6 +575,9 @@ const TREATY_NONE := "No treaty"
 const TREATY_SINCE_FORMAT := "In force since turn %d"
 const TREATY_PROPOSE_LABEL := "Propose a treaty"
 const TREATY_PROPOSE_TOOLTIP := "Offer road rights, hospitality or a regular trade."
+## Why Propose a treaty is greyed: the sim leaves a people out of `treaty_peoples` for one of these two reasons.
+const TREATY_NO_TOUCH_REASON := "None of your bands is in touch with them now."
+const TREATY_NO_TRIBE_REASON := "They have no tribe yet.\nOnly tribes make treaties."
 const TREATY_END_LABEL := "End treaty"
 const TREATY_END_TOOLTIP := "End it now.\nThey'll like you less, and trust your word much less."
 const TREATY_END_CONFIRM_FORMAT := "End the treaty with %s? They'll like you less, and trust your word much less."
@@ -587,11 +595,7 @@ const HOSPITALITY_MESSAGE_CLOSED_FORMAT := "%s turned away."
 
 # ---- THE TREATY SHEET ---------------------------------------------------------------------------------------
 const COMPOSE_MISSION_TREATY := "treaty"
-const TREATY_SHEET_NAME := "Treaty"
 const TREATY_SHEET_TITLE_FORMAT := "Propose a treaty to %s"
-const TREATY_VIA_ROAD_FORMAT := "Goes by road to %s. They hear it this turn."
-const TREATY_VIA_ENVOY_FORMAT := "There's no road, so an envoy walks to %s and brings back the answer."
-const TREATY_VIA_ENVOY_NOBODY := "There's no road to them, and you don't know where to find them."
 const TREATY_TERMS_SECTION := "Terms"
 const TREATY_BUNDLES_SECTION := "Agreed trade"
 const TREATY_BUNDLES_HINT := "Set a price now. Shipments that match it are paid for when they arrive."
@@ -603,15 +607,9 @@ const TREATY_ADD_BUNDLE := "Add agreed trade"
 const TREATY_ADD_BUNDLE_TOOLTIP := "Set a price now for goods you'll trade again and again."
 const TREATY_REMOVE_BUNDLE_TOOLTIP := "Remove this agreed trade."
 const TREATY_PROPOSE_BUTTON := "Propose treaty"
-const TREATY_PROPOSE_HINT := "Send word along the road."
-const TREATY_ENVOY_BUTTON := "Send envoy"
-const TREATY_ENVOY_HINT := "Your envoy walks there and brings back the answer."
 const TREATY_NEEDS_TERMS := "Tick something or add an agreed trade."
-const TREATY_ENVOY_TARGET_SECTION := "Send to"
 const TREATY_ENVOY_NO_TARGET := "You've lost touch with them. Meet one of their bands first."
 const TREATY_ENVOY_NO_WORKERS := "No free workers to send."
-const TREATY_ENVOY_PEOPLE_LABEL := "Envoy"
-const TREATY_ENVOY_PEOPLE_AT_MAX_REASON := "You have no more free workers."
 const TREATY_SENT_MESSAGE_FORMAT := "Proposed a treaty to %s: %s."
 const TREATY_ENVOY_MESSAGE_FORMAT := "Sent an envoy to %s with a treaty proposal: %s."
 const TREATY_SHEET_ADD_HINT := "Add an agreed trade of your own."

@@ -3,7 +3,8 @@
 Issue **#1056** (arc #695). Step 8 of the civilization ladder (`docs/plan_civilization_steps.md`,
 "the video's ladder", row 8): *a claimed boundary another polity can recognise or contest*. The
 demand that enforces a claim is **#844**'s; the dealings it rides on are
-`docs/plan_early_diplomacy.md`'s.
+`docs/plan_early_diplomacy.md`'s, and the demand's own design is
+`docs/plan_warn_off.md`.
 
 Status: **designed, not built.** Worked out with Ray on 2026-12-17. The open questions are at the
 end.
@@ -186,8 +187,8 @@ alliances form.
 
 A demand has a third answer besides leave and "or else": **pay to stay**, as Umma farmed Lagash land
 for barley. It goes through the existing exchange design (a priced offer, a standing agreed-trade
-term for a recurring payment). It is an early-game answer, because #844's demand exists before any
-border; once borders exist the same answer covers a claim. It belongs to #844. Its recurring form
+term for a recurring payment). It comes before borders, because #844's demand does: a tribe may make it
+for a place its people work too. Once a city claims land, the demand and this answer cover the claim. It belongs to #844. Its recurring form
 on a lane is a **transit toll**: a standing payment the logistics network carries on the lane
 (`plan_logistics.md`, #1082).
 
@@ -261,18 +262,15 @@ picture only: the small standing stones along a claim's edge, and the icon on th
 in this plan ("setting a stone", "boundary stones") are the design's, not the screen's.
 
 **The map**
-- **One line per people, round its claim, in its colour,** on the hex edges, over a dark under-stroke.
-  Nothing is drawn inside it. Stones stand on the line at mid and near zoom and drop out at far zoom.
-- **A fading claim's line goes faint**, hex by hex, as the claim fades.
-- **The line is a map layer**, `Borders`, on the minimap's ☰ map-layers list, on by default.
-- **A rival's claim is drawn only where you have seen**, through the fog of war as it stands: unexplored
-  land shows no line, and land seen but out of sight shows the line as you last saw it. Your own claim
-  is always drawn.
+- **No line is drawn round a claim** (Ray, 2026-12-27). The hexes a people works already share one border
+  in its colour (#844), from the first band on, and that border means *we work here*. A claim shows in two
+  places only: the overlay and the hex card below.
 - **The three states are an overlay, `Claims`,** on the minimap's ◐ channel list beside the existing
   channels: each people's colour at three strengths (heartland strongest, frontier lightest), and a
-  contested hex striped in both colours. Its legend is the legend button's, as for every channel.
-  It follows the same fog rule as the line, and so does the hex card's row: a rival's state and
-  fading show only where you have seen, as you last saw them.
+  contested hex striped in both colours. **A fading claim's colour goes faint**, hex by hex. The standing
+  stones stand along the claim's edge while the overlay is on, at mid and near zoom. Its legend is the legend button's, as for every channel.
+  It follows the fog of war as it stands, and so does the hex card's row: a rival's state and
+  fading show only where you have seen, as you last saw them. Your own claim always shows.
 - **The violet reach outline is unchanged** and stays a band's: it shows for a selected band, never
   for a city, and is not a claim edge.
 - **The hex card gains one row** under the land facts, only on a claimed hex: an icon for the state
@@ -304,7 +302,8 @@ claim is made or managed, because only a city claims:
   - *Holds them*: the four reasons a rival honours a claim (force, record, what it would lose, its own
     word), each bright, half-lit or dim by how much it weighs.
   - A horn button, **Make them answer**, only while that people has not answered.
-- **A band's page shows no borders.** Its Peoples tab stays as it is.
+- **A band's page shows no borders.** Treaties and the demand live on the tribe's and the city's Peoples tab
+  (#844).
 
 ## Knowledge
 

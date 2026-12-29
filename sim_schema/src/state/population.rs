@@ -139,7 +139,7 @@ pub struct LaborAssignmentState {
     pub overdraws: bool,
     /// **The steady per-turn income this source realizes** — the honest long-run average of the lumpy
     /// [`Self::actual_yield`]: `min(workers × per-worker throughput, this policy's steady per-turn
-    /// ceiling)`, the pre-quantization rate the kill-credit bank is fed. On a whole-animal (hunt)
+    /// ceiling)`, the pre-quantization rate. On a whole-animal (hunt)
     /// source `actual_yield` pulses (0 on wait turns, spikes on kills) while this holds steady at
     /// ~`MSY`; on a continuous forage/Field source the two are equal. The client's headline "Food
     /// /turn" reads this instead of the jumpy `actual_yield`. Derived per-turn at capture (0 on a row
@@ -147,10 +147,10 @@ pub struct LaborAssignmentState {
     #[serde(default)]
     pub realized_yield: f32,
     /// **WHEN the food actually lands** — the discrete twin of [`Self::realized_yield`], from the
-    /// *same* forward simulation run **with** the kill-credit bank. `arrival_schedule[i]` is the
+    /// *same* forward simulation read per turn, whole animals and all. `arrival_schedule[i]` is the
     /// food delivered `i + 1` turns from now; the length is `labor_config.arrivals_horizon_turns`
     /// (20), and `0.0` marks a turn on which nothing lands. A big-game Sustain hunt reads lumpy —
-    /// zeros between hauls, totalling ≈ `realized_yield × horizon`, because the bank moves the
+    /// zeros between hauls, totalling ≈ `realized_yield × horizon`, because quantising moves the
     /// *timing* and not the total — while a forage patch or fast game is positive in every slot, a
     /// continuous source the client draws as a solid run. **Empty** on a row that was never
     /// projected (Scout/Warrior, or an unresolved `SourceYield::ZERO`): read that as *no data*,
@@ -573,6 +573,9 @@ pub struct LaborAssignmentState {
     /// (`"1 to the Spears order, 1 to the Baskets order"`). Empty = none. Appended last.
     #[serde(default)]
     pub hands_to_bench: String,
+    /// **Leave the kill** - a hunt row only: the player's box. Appended last.
+    #[serde(default)]
+    pub leave_kill: bool,
 }
 
 /// **ONE LINE OF ONE TAKE ROW'S TABLE OF EQUIPMENT** — a row of [`LaborAssignmentState::kit_toe`].
@@ -963,27 +966,12 @@ pub struct PopulationCohortState {
     /// Client-facing (distinct marker glyph/label, awaiting-orders state, Recall affordance).
     #[serde(default)]
     pub is_expedition: bool,
-    /// `"scout"` | `"deny"` | `"trade"`; empty for normal bands.
+    /// `"scout"` | `"trade"` | `"envoy"` | `"station"` | `"attack"`; empty for normal bands.
     #[serde(default)]
     pub expedition_mission: String,
-    /// `"outbound"` | `"awaiting"` | `"returning"` | `"hunting"`; empty for normal bands.
+    /// `"outbound"` | `"awaiting"` | `"returning"`; empty for normal bands.
     #[serde(default)]
     pub expedition_phase: String,
-    /// Denial mission only: target herd id (`HerdRegistry` fauna_id; a non-numeric string, so a
-    /// string not a uint). Empty for scout/normal bands. Persisted so a rollback reconstructs
-    /// `Deny { fauna_id }`.
-    #[serde(default)]
-    pub expedition_target_herd: String,
-    /// **Denial mission only: the target herd's species DISPLAY NAME** (`"Red Deer"`), resolved at
-    /// launch and carried for the party's life. Empty for scout/normal bands.
-    ///
-    /// It exists because [`Self::expedition_target_herd`] alone is not enough to *name* the quarry:
-    /// the herd list the client would join it against is fog-filtered and extinction-pruned, and a
-    /// detached party is not a vision source, so a party's own target routinely leaves that list while
-    /// the party is still bound to it — leaving the client nothing to render but the raw id (issue
-    /// #378). The id stays the key commands address; this is the string the player reads.
-    #[serde(default)]
-    pub expedition_target_species: String,
     /// The `BandTravel` destination tile while traveling (`is_traveling` gates it; `0,0` otherwise).
     /// Lets the client draw a destination hex + line from a selected band/expedition. Appended last
     /// in the FlatBuffers table (append-only wire discipline).
@@ -1107,11 +1095,9 @@ pub struct PopulationCohortState {
     //
     // pinned by `core_sim/tests/fauna_husbandry.rs` and `integration_tests/tests/pen_food_ledger.rs`.
     // `penFeedUpkeep` is off the wire.
-    /// A band's move speed (`labor_config.band_move_tiles_per_turn`). Global config echoed per-cohort
-    /// (same idiom as the lever above). The client adds a raid's round-trip travel to the queried
-    /// pre-launch forecast as
-    /// `ceil(2 × hex_distance(selected_band, herd) / band_move_tiles_per_turn)` — the forecast
-    /// projects the raiding itself, never the walk. Appended.
+    /// This band's own pace, in open-ground hexes a turn (`movement_config.json` → `pace`). An
+    /// estimate from distance over this is approximate: closed ground and roads change a walk's
+    /// time.
     #[serde(default)]
     pub band_move_tiles_per_turn: f32,
     /// The band's FODDER larder — the hay it has stored (Flora Roster F3). A second commodity key on
@@ -1211,30 +1197,13 @@ pub struct PopulationCohortState {
     /// [`LaborAssignmentState::kit_id`] beside that row's own yields. Never empty. Appended last.
     #[serde(default)]
     pub kit_id: String,
-    /// **How far every pre-launch raid projection in this snapshot was simulated before giving up**
-    /// (`expedition_config.hunt.forecast_horizon_turns`). Global config echoed per-cohort — same idiom
-    /// as [`Self::hunt_per_worker_provisions`] — and populated for **every** cohort, since the outfit
-    /// UI lives on the resident-band panel.
+    /// **How far the finish forecast of a hunt that leaves its kill is simulated before it gives
+    /// up** (`labor_config.finish_forecast_horizon_turns`). Global config echoed per-cohort — the
+    /// idiom of [`Self::hunt_per_worker_provisions`] — and populated for **every** cohort.
     ///
-    /// It is the **scale for the projection's "never completed" sentinels**, which are
-    /// horizon-relative and do not carry the horizon: the query reply's
-    /// `DenialRow::turns_to_collapse` (and its two range ends) `== 0` (`core_sim`'s
-    /// `denial_projection_at` reads this one config field).
-    ///
-    /// **It is NOT the trip length and must never be quoted as one.** A bounded raid reads *"Away
-    /// ≈36 turns — 18 raiding, 18 travel"*; the unbounded case has to be a **lower bound on that
-    /// same span** or the two are not comparable and the player is worse off than with *"many"*. The
-    /// raiding alone is at least this many turns and the round-trip travel is a separate,
-    /// already-known term (`ceil(2 × hex_distance / band_move_tiles_per_turn)`), so the floor on the
-    /// whole trip is
-    ///
-    /// ```text
-    /// forecast_horizon_turns + round-trip travel      e.g. "Away more than 78 turns"
-    /// ```
-    ///
-    /// Quoting the horizon alone understates the trip by the entire walk — a number wrong in the
-    /// *reassuring* direction, which is worse than the "many" it replaces. Appended last
-    /// (append-only).
+    /// It is the scale for the work-party forecast reply's "never" sentinel
+    /// (`finish_turns_* == 0`), which does not carry the horizon. Turns count from now, the walk out
+    /// included. Appended last (append-only).
     #[serde(default)]
     pub expedition_forecast_horizon_turns: u32,
     /// **The sight range each of this band's posted scout vantages reveals at**, wayfinding gear
@@ -1311,10 +1280,9 @@ pub struct PopulationCohortState {
     /// **The band a trade party's shipment is bound for** — the `BandId` every command addresses it
     /// by, and a key the player never sees. `0` for every other mission and for a resident band.
     ///
-    /// Its display twin is [`Self::expedition_destination_name`], on exactly the rule
-    /// [`Self::expedition_target_herd`] and [`Self::expedition_target_species`] follow: the party
-    /// outlives its target's presence in the viewer's world, so the name is resolved at launch and
-    /// carried rather than joined against a live list.
+    /// Its display twin is [`Self::expedition_destination_name`]: the party outlives its target's
+    /// presence in the viewer's world, so the name is resolved at launch and carried rather than
+    /// joined against a live list.
     ///
     /// **There is no faction beside it.** Faction is a property of the endpoint, never a branch, so
     /// a shipment to your own splinter and a shipment to another people are the same row.
@@ -1388,7 +1356,7 @@ pub struct PopulationCohortState {
     /// on the map publishes its own pack as [`Self::expedition_carry_cap`] — the same resolved
     /// carry, already multiplied out.
     ///
-    /// **It is the raid's pack too**: a denial raid, a split, a long move and a shipment all resolve
+    /// **It is every mover's pack**: a split, a long move and a shipment all resolve
     /// through the one carry model at the porter lift (a launched raid publishes its own total as
     /// [`Self::expedition_carry_cap`]).
     ///
@@ -2153,6 +2121,10 @@ pub struct PopulationCohortState {
     /// A sighted pack has set off for this camp. Own resident bands only. Appended last.
     #[serde(default)]
     pub pack_closing: bool,
+    /// Of the packs [`Self::packs_in_sight`] counts, the nearest that has set off for another camp of
+    /// this band's people: that camp's band id, `0` for none. Own resident bands only.
+    #[serde(default)]
+    pub pack_heading_for_band: u64,
     /// What the band holds of each material a rung counts by quality, in standard panels counted on
     /// the axis a BUILD counts it by. Counted materials only; `material_store` is the raw total.
     #[serde(default)]
@@ -2169,6 +2141,56 @@ pub struct PopulationCohortState {
     /// ...from becoming a member of a tribe, paid once ever. Appended last.
     #[serde(default)]
     pub leadership_from_tribe: f32,
+    /// The holder of this band's post (`0` none). Own bands only. Appended last.
+    #[serde(default)]
+    pub leader_id: u64,
+    /// How many leaders the band has earned. Appended last.
+    #[serde(default)]
+    pub leaders_earned: u32,
+    /// Who leads the band's tribe (`0` in no tribe). Appended last.
+    #[serde(default)]
+    pub tribe_leader_id: u64,
+    /// Whether that is a member-band leader standing in. Appended last.
+    #[serde(default)]
+    pub tribe_leader_acting: bool,
+    /// Turns before the stand-in is made leader for good (`0` with a settled leader). Appended last.
+    #[serde(default)]
+    pub tribe_leader_acting_turns_left: u32,
+    /// The tribe's own leadership bank. Appended last.
+    #[serde(default)]
+    pub tribe_leadership_practice: f32,
+    /// The price of the tribe's next leader. Appended last.
+    #[serde(default)]
+    pub tribe_leadership_threshold: f32,
+    /// The band's bank of each kind of leader, Civic included. Appended last.
+    pub leader_banks: Vec<LeaderBankState>,
+    /// Its tribe's, the same way. Appended last.
+    pub tribe_leader_banks: Vec<LeaderBankState>,
+    /// What the leaders over the band give its work, kinds above `0`. Appended last.
+    pub leader_help: Vec<LeaderHelpState>,
+}
+
+/// **One kind's leader bank** at a band or a tribe (`snapshot.fbs` `LeaderBankState`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct LeaderBankState {
+    pub specialty: String,
+    /// How the specialty is said ("Civic Leader").
+    pub specialty_word: String,
+    /// Points banked toward the next leader of the kind.
+    pub practice: f32,
+    /// That leader's price.
+    pub threshold: f32,
+}
+
+/// **One kind of help the leaders over a band give its work** (`snapshot.fbs` `LeaderHelpState`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct LeaderHelpState {
+    pub specialty: String,
+    pub specialty_word: String,
+    /// The band's figure, a share added.
+    pub help: f32,
+    pub from_band_leader: f32,
+    pub from_tribe_leader: f32,
 }
 
 /// **ONE GOOD AT ONE BAND, FORECAST** (`snapshot.fbs` `StoreRowState`) - a row of

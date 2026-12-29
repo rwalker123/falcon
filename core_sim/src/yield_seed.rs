@@ -221,6 +221,30 @@ pub fn forecast_source_seed(
         .get()
         .forecast_range_sigmas;
 
+    // **A source nobody can get to pays nothing** - not the local row's rate, which the absence of a
+    // caravan below would otherwise seed.
+    let source_pos = match target {
+        LaborTarget::Forage { tile, .. } | LaborTarget::Extract { tile, .. } => Some(*tile),
+        LaborTarget::Hunt { fauna_id, .. } => world
+            .resource::<HerdRegistry>()
+            .find(fauna_id)
+            .map(|herd| herd.position()),
+        _ => None,
+    };
+    let no_way = source_pos.is_some_and(|source| {
+        crate::work_party::resolve_walk(
+            &mut crate::travel::TravelGrounds::in_world(world),
+            faction,
+            band_pos,
+            source,
+            &labor,
+            &world.resource::<crate::MovementConfigHandle>().get(),
+        ) == crate::work_party::Walk::NoWay
+    });
+    if no_way {
+        return Some(crate::SourceYield::ZERO);
+    }
+
     let seeded = match target {
         // The three band-wide roles work no source, so there is nothing to price — see the arm at
         // the end of this match.
@@ -529,7 +553,9 @@ pub fn forecast_source_seed(
             )
             .plateau();
             seeded.workers_needed = crate::crew_needed_with_keeping(take_crew, keep_hands);
-            if let Some(party) = caravan {
+            if crate::work_party::leaves_the_kill(target, caravan.is_some()) {
+                seed_left_kill_row(&mut seeded, labor.arrivals_horizon_turns);
+            } else if let Some(party) = caravan {
                 let pricing = crate::work_party::CaravanPricing::resolve(
                     &equipment_cfg,
                     &crew_kit,
@@ -784,33 +810,17 @@ pub fn caravan_seed_party(
     workers: u32,
 ) -> Option<crate::WorkParty> {
     let labor = world.resource::<LaborConfigHandle>().get();
-    let supply = world.resource::<crate::SupplyNetworkConfigHandle>().get();
-    let ladder = world.resource::<LadderConfigHandle>().get();
-    let registry = world.resource::<TileRegistry>();
-    let geometry = (
-        registry.width,
-        registry.height,
-        world
-            .resource::<SimulationConfig>()
-            .map_topology
-            .wrap_horizontal,
-    );
     let (walk_tiles, walk_turns) = crate::work_party::resolve_walk(
+        &mut crate::travel::TravelGrounds::in_world(world),
+        world
+            .get::<crate::PopulationCohort>(band)
+            .map_or(FactionId(0), |cohort| cohort.faction),
         band_pos,
         source_pos,
         &labor,
-        &supply,
-        world.resource::<crate::RoadRegistry>(),
-        &crate::routes::road_access_in_world(
-            world,
-            world
-                .get::<crate::PopulationCohort>(band)
-                .map_or(FactionId(0), |cohort| cohort.faction),
-            &ladder,
-        ),
-        crate::routes::max_route_reach_tiles(&ladder),
-        geometry,
-    )?;
+        &world.resource::<crate::MovementConfigHandle>().get(),
+    )
+    .party()?;
     let mut party = allocation
         .assignments
         .iter()
@@ -819,6 +829,20 @@ pub fn caravan_seed_party(
         .unwrap_or_else(|| crate::WorkParty::posted(source_pos, walk_tiles, walk_turns));
     party.restamp(source_pos, workers, walk_tiles, walk_turns);
     Some(party)
+}
+
+/// **The seeded row of a hunt that leaves its kill** pays nothing on any account.
+fn seed_left_kill_row(row: &mut crate::SourceYield, arrivals_horizon: u32) {
+    let nothing = crate::work_party::NOTHING_CARRIED;
+    row.actual = nothing;
+    row.meat = nothing;
+    row.standing = nothing;
+    row.fodder = nothing;
+    row.materials.clear();
+    row.realized = nothing;
+    row.wasted = nothing;
+    row.arrivals = vec![nothing; arrivals_horizon as usize];
+    row.range = crate::YieldRange::certain(nothing);
 }
 
 /// **A far row's seed, off its caravan forecast.** `actual` is what the caravan lands **next turn**

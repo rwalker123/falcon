@@ -4,11 +4,12 @@
 //! on the harness world, both with a chief, only the food order listed.
 
 use bevy::prelude::{App, Entity, UVec2, With};
+use core_sim::army::{MarchPhase, MarchTarget, OrderOfBattle, Unit, UnitId, UnitKind, UnitMarch};
 use core_sim::keep_on_hand::source_key;
 use core_sim::{
-    build_test_app, scalar_from_f32, BandId, BandLeader, BandLeadership, BandOrder,
-    LaborAllocation, LaborConfigHandle, LaborTarget, LeaderKind, OrderOwner, PopulationCohort,
-    ResidentBand, SimulationConfig, SourcePriority, TakeSelection, DEFAULT_ESCAPEMENT_FLOOR,
+    build_test_app, scalar_from_f32, BandId, BandOrder, LaborAllocation, LaborConfigHandle,
+    LaborTarget, LeaderKind, OrderOwner, PopulationCohort, ResidentBand, SimulationConfig,
+    SourcePriority, TakeSelection, DEFAULT_ESCAPEMENT_FLOOR,
 };
 
 const FOOD: &str = "food";
@@ -16,15 +17,8 @@ const NEED: f32 = 4.0;
 const MANY_HANDS: f32 = 400.0;
 const SPLIT_WORKERS: u32 = 6;
 
-fn chief() -> BandLeadership {
-    BandLeadership {
-        leader: Some(BandLeader {
-            name: "Ash".to_string(),
-            kind: LeaderKind::Chief,
-            since_turn: 0,
-        }),
-        ..Default::default()
-    }
+fn crown(app: &mut App, band: Entity) {
+    core_sim::give_band_leader(&mut app.world, band, Some("Ash"), LeaderKind::Chief, 0);
 }
 
 /// The harness world with every patch a gathering site, a chief on the opening band, and a second
@@ -73,7 +67,7 @@ fn two_chiefs() -> (App, Entity, Entity) {
         let mut query = app.world.query_filtered::<Entity, With<ResidentBand>>();
         query.iter(&app.world).next().expect("a resident band")
     };
-    app.world.entity_mut(parent).insert(chief());
+    crown(&mut app, parent);
     app.world
         .get_mut::<PopulationCohort>(parent)
         .unwrap()
@@ -92,7 +86,7 @@ fn two_chiefs() -> (App, Entity, Entity) {
             .map(|(entity, _)| entity)
             .expect("the child band")
     };
-    app.world.entity_mut(child).insert(chief());
+    crown(&mut app, child);
     for band in [parent, child] {
         let mut cohort = app.world.get_mut::<PopulationCohort>(band).unwrap();
         cohort.working = scalar_from_f32(MANY_HANDS);
@@ -345,5 +339,159 @@ fn a_band_of_another_people_on_the_patch_does_not_stop_the_chief() {
     assert!(
         listed(&app, child).contains(&best),
         "a rival people's row excludes nothing"
+    );
+}
+
+/// Promise the parent's people will leave the patch `key` names, to a stranger.
+fn promise_to_leave(app: &mut App, parent: Entity, key: &str) {
+    let people = app.world.get::<PopulationCohort>(parent).unwrap().faction;
+    let tile = key
+        .trim_start_matches("f:")
+        .split(',')
+        .map(|part| part.parse::<u32>().unwrap())
+        .collect::<Vec<_>>();
+    let source = core_sim::warn_off::SourceRef::Tile {
+        x: tile[0],
+        y: tile[1],
+    };
+    app.world
+        .resource_mut::<core_sim::warn_off::LeavePromises>()
+        .record(people, core_sim::FactionId(people.0 + 1), source, 0);
+}
+
+/// **A CHIEF NEVER LISTS A SOURCE HIS PEOPLE PROMISED TO LEAVE** (`docs/plan_warn_off.md`).
+#[test]
+fn a_chief_never_lists_a_source_his_people_promised_to_leave() {
+    let (mut app, parent, _child) = two_chiefs();
+    let best = the_parents_best_patch(&mut app, parent);
+    app.world
+        .get_mut::<LaborAllocation>(parent)
+        .unwrap()
+        .clear();
+    promise_to_leave(&mut app, parent, &best);
+    restaff(&mut app, parent);
+    assert!(
+        !listed(&app, parent).contains(&best),
+        "the chief lists no promised patch"
+    );
+    assert!(
+        !listed(&app, parent).is_empty(),
+        "**LIVENESS**: he lists other ground"
+    );
+}
+
+/// **A CHIEF-LISTED ROW ON A SOURCE THAT BECOMES PROMISED IS RETIRED.**
+#[test]
+fn a_chief_listed_row_on_a_source_that_becomes_promised_is_retired() {
+    let (mut app, parent, _child) = two_chiefs();
+    let best = the_parents_best_patch(&mut app, parent);
+    assert!(
+        holds(&app, parent, &best),
+        "**LIVENESS**: the row stands first"
+    );
+    promise_to_leave(&mut app, parent, &best);
+    restaff(&mut app, parent);
+    assert!(
+        !holds(&app, parent, &best),
+        "the row on the promised patch is retired"
+    );
+}
+
+/// A soldiers' unit of `holder` holding `source` against `people`.
+fn holding_unit(
+    holder: core_sim::FactionId,
+    people: core_sim::FactionId,
+    source: core_sim::warn_off::SourceRef,
+) -> Unit {
+    Unit {
+        id: UnitId(HOLDER_UNIT),
+        faction: holder,
+        parent: None,
+        kind: UnitKind::WarParty,
+        level: 0,
+        band: None,
+        tribe: None,
+        title: String::new(),
+        city: false,
+        name: None,
+        warriors: 0,
+        sent: 0,
+        orders: None,
+        requested: Default::default(),
+        march: Some(UnitMarch {
+            target: MarchTarget::Source {
+                faction: people,
+                source,
+            },
+            target_name: String::new(),
+            phase: MarchPhase::HoldingSource { since_turn: 0 },
+            resume: None,
+            muster: None,
+            by_report: false,
+            progress: Default::default(),
+            crew: None,
+        }),
+        last_battle: None,
+        left_home_turn: 0,
+        station: None,
+        station_walk: None,
+        headquarters: None,
+        military_points: 0.0,
+        deeds: Default::default(),
+        military_leaders: 0,
+        left_behind: 0,
+        lost_leader: false,
+    }
+}
+
+/// The id the test's holding unit takes.
+const HOLDER_UNIT: u64 = 9000;
+
+/// **A CHIEF STAYS OFF A SOURCE SOLDIERS HOLD AGAINST HIS PEOPLE**, and lists it once they leave.
+#[test]
+fn a_chief_stays_off_a_held_source_and_lists_it_when_the_unit_leaves() {
+    let (mut app, parent, _child) = two_chiefs();
+    let best = the_parents_best_patch(&mut app, parent);
+    let people = app.world.get::<PopulationCohort>(parent).unwrap().faction;
+    let tile = best
+        .trim_start_matches("f:")
+        .split(',')
+        .map(|part| part.parse::<u32>().unwrap())
+        .collect::<Vec<_>>();
+    let source = core_sim::warn_off::SourceRef::Tile {
+        x: tile[0],
+        y: tile[1],
+    };
+    app.world
+        .get_mut::<LaborAllocation>(parent)
+        .unwrap()
+        .clear();
+    let holder = core_sim::FactionId(people.0 + 1);
+    let unit = holding_unit(holder, people, source);
+    app.world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .insert(unit.id, unit);
+    restaff(&mut app, parent);
+    assert!(
+        !listed(&app, parent).contains(&best),
+        "the chief lists no source held against his people"
+    );
+    assert!(
+        !listed(&app, parent).is_empty(),
+        "**LIVENESS**: he lists other ground"
+    );
+    app.world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .remove(&UnitId(HOLDER_UNIT));
+    app.world
+        .get_mut::<LaborAllocation>(parent)
+        .unwrap()
+        .clear();
+    restaff(&mut app, parent);
+    assert!(
+        listed(&app, parent).contains(&best),
+        "**LIVENESS**: with the unit gone he lists the source again"
     );
 }

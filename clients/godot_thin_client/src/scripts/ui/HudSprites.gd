@@ -14,9 +14,9 @@ class_name HudSprites
 ## the map's, so the art takes the `crops/` sub-style (no outline, front-on, pale fill on near-black)
 ## and `assets/icons/icon_prompts.txt` documents it per DIRECTORY: everything in `hud/` takes it.
 ##
-## **THE TABLE CARRIES ALL THE MARKS `assets/icons/hud/` SHIPS** (plus `orders_tab`, the shared flag symbol under its full path) — the `cairn` of issue #581,
+## **THE TABLE CARRIES ALL THE MARKS `assets/icons/hud/` CALL SITES NAME** (plus `orders_tab` and `city_stage`, art from other families under its full path) — the `cairn` of issue #581,
 ## the twelve wired by issue #249: `forage` / `hunt` / `scout` / `warrior` (activities and kit
-## faces), `deny` / `trade` (band verbs, which are also the party MISSION marks the Parties rows and the selection card's party rows draw, with `station` the stationed party's and `envoy` the envoy's),  `workers` (turn-orb rows, and the tile card's door rows at 16px, `DetailFormat.door_mark`) / `starving` (turn-orb rows), `children` /
+## faces), `trade` (band verbs, which are also the party MISSION marks the Parties rows and the selection card's party rows draw, with `station` the stationed party's and `envoy` the envoy's),  `workers` (turn-orb rows, and the tile card's door rows at 16px, `DetailFormat.door_mark`) / `starving` (turn-orb rows), `children` /
 ## `working_age` / `elders` (the PEOPLE key) and `kit_fallback`; and `move` / `split`, which close
 ## the band verb row of issue #529; and `gathering` (the turn orb's `gathering_held` row, issue #698); and `storage_pit` / `monument`, the tile branches' built rungs (the Work tab's tile row icon and its ladder chip, issue #709); and `road` (the Work tab's road rows, the road inspector's head and the road crew line); and `follow` (the hunt row's Move camp with the herd toggle and the band token's migration badge); and `food` / `wood` / `stone` (the Work tab's order lines, `HudOrdersVocab.ORDER_MARKS`); and `hide` / `bone` / `fibre` (its Also coming in lines, `HudOrdersVocab.BY_PRODUCT_MARKS`); and `trap` (the outfitting card's Trapping kit row, `HudLoadoutVocab.KIT_MARKS`); and the seven improvement-ladder VERBS `cultivate` / `sow` / `tame` / `corral` / `fell` / `coppice` / `quarry` (the mark id is the verb itself, asked through `for_policy`). It held the cairn alone while the
 ## rest had no call site, because a path nothing loads is dead data rather than coverage; giving
@@ -45,15 +45,22 @@ const SPRITE_PATHS := {
 	"crafter": SPRITE_DIR + "crafter.png",
 	"storage_pit": SPRITE_DIR + "storage_pit.png",
 	"monument": SPRITE_DIR + "monument.png",
+	"writing": SPRITE_DIR + "writing.png",
 	"forage": SPRITE_DIR + "forage.png",
 	"hunt": SPRITE_DIR + "hunt.png",
 	"trap": SPRITE_DIR + "trap.png",
 	"scout": SPRITE_DIR + "scout.png",
 	"warrior": SPRITE_DIR + "warrior.png",
-	"deny": SPRITE_DIR + "deny.png",
 	"trade": SPRITE_DIR + "trade.png",
 	"station": SPRITE_DIR + "station.png",
 	"envoy": SPRITE_DIR + "envoy.png",
+	"spears": SPRITE_DIR + "spears.png",
+	"leave": SPRITE_DIR + "leave.png",
+	"accept": SPRITE_DIR + "accept.png",
+	"refuse": SPRITE_DIR + "refuse.png",
+	"raze": SPRITE_DIR + "raze.png",
+	"take": SPRITE_DIR + "take.png",
+	"back": SPRITE_DIR + "back.png",
 	"road": SPRITE_DIR + "road.png",
 	"follow": SPRITE_DIR + "follow.png",
 	"food": SPRITE_DIR + "food.png",
@@ -88,8 +95,14 @@ const SPRITE_PATHS := {
 	"defend": SPRITE_DIR + "defend.png",
 	"let_go": SPRITE_DIR + "let_go.png",
 	"equipment": SPRITE_DIR + "equipment.png",
+	"granary": SPRITE_DIR + "granary.png",
+	"garrison": SPRITE_DIR + "garrison.png",
+	"map": SPRITE_DIR + "map.png",
+	"order_of_battle": SPRITE_DIR + "order_of_battle.png",
 	# Not in `hud/`: the Orders tab wears the shared flag symbol, so this entry carries its full path.
 	"orders_tab": "res://assets/icons/symbols/flag.png",
+	# The city page's tab: the city settlement stage's art.
+	"city_stage": StageSprites.SPRITE_DIR + "city.png",
 }
 
 ## Bundled sprite for a HUD mark, or `null` when the key is unknown — the caller then falls back to
@@ -115,6 +128,15 @@ static func for_mark_optional(mark_id: String) -> Texture2D:
 	if mark_id == "":
 		return null
 	return IconSprites.texture_for(SPRITE_DIR + mark_id + ".png", false)
+
+## The sim's id of a good that is not the art's name: the larder's `provisions` is drawn with the `food` mark.
+const GOOD_MARK_IDS := {"provisions": "food"}
+
+## **A GOOD'S ART BY ITS SIM ID** (a trade's goods, a payment): the mark the id maps to, else the file named by the id,
+## `null` where there is none yet (the caller draws `HudWidgets.good_mark`'s dot, never a hole). The one place the
+## id-to-art mapping lives, so every surface that names goods draws the same mark.
+static func for_good(good_id: String) -> Texture2D:
+	return for_mark_optional(String(GOOD_MARK_IDS.get(good_id, good_id)))
 
 ## Bundled sprite for an improvement-ladder VERB (`cultivate` / `sow` / `tame` / `corral` / `fell` /
 ## `coppice` / `quarry`), or `null` for a verb with no mark (`raise`, `dig`, a config-added step) — the

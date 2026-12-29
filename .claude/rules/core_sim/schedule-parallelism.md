@@ -69,7 +69,7 @@ list would be the same total order written longhand:
 | `Finalize` | fully serial | `CorruptionLedgers` |
 | `Snapshot` | fully serial | `SimulationTick` → `SimulationMetrics` |
 | `Population` | **edges, no chain: 21-spine + 2-step tail + 2 free** | `PopulationCohort` (critical path 23 of 25 — below) |
-| `Visibility` | 5-chain + 1 free | everything funnels through `VisibilityLedger`; `prune_sweep_tracker` touches only `VisibilitySweepTracker` |
+| `Visibility` | 5-chain | everything funnels through `VisibilityLedger` |
 | `GreatDiscovery` | 6-chain + 1 free | `apply_capability_effects` writes `CapabilityFlags`, which nothing else in the stage reads |
 | `Logistics` | **7-chain + 5 free** | the fauna backbone shares `HerdRegistry`; the flora/pasture half is disjoint |
 

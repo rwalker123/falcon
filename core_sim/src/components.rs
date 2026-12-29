@@ -1,3 +1,4 @@
+use crate::travel::TravelProgress;
 use serde::{Deserialize, Serialize};
 use std::cmp::min;
 use std::collections::{BTreeMap, BTreeSet};
@@ -2645,14 +2646,20 @@ pub enum ShipmentTerms {
         /// The proposal or counter this trade came from — the id its settlement's feed lines name.
         dealing: crate::dealings::DealingId,
     },
-    /// **An envoy's errand** (`docs/plan_early_diplomacy.md` §3): the party carries no cargo, only
-    /// the terms it will post as a treaty proposal on arrival. `outcome` is the answer, set when the
-    /// receiving people answers; the envoy's own people learn it when the party folds home and not
-    /// before.
+    /// **An envoy's errand** (`docs/plan_early_diplomacy.md` §3): the party carries no cargo (a
+    /// peace envoy may carry goods), only what it will post on arrival - a treaty proposal, a
+    /// demand, a stay offer or an offer of peace ([`crate::warn_dealings::EnvoyErrand`]). `outcome`
+    /// is the answer, set when the receiving people answers; the envoy's own people learn it when
+    /// the party folds home and not before.
     Envoy {
-        proposed: crate::treaties::TreatyTerms,
+        errand: crate::warn_dealings::EnvoyErrand,
         outcome: Option<crate::treaties::EnvoyOutcome>,
     },
+    /// **The payer's walk of a pay-to-stay contract** (`docs/plan_warn_off.md` §2): the party carries
+    /// the contract's goods to the demander's band. On arrival the goods are handed over and the
+    /// contract starts to run. Named by the contract's id in
+    /// [`crate::warn_off::StayContracts`].
+    StayPayment { contract: u64 },
     /// **The receiver accepted, and what the party carries now is the receiver's return.** Set by
     /// the answer, never at launch. It exists so the fold-back books the cargo as the exchange's
     /// return ([`TransferCause::ExchangeIn`]) rather than as a shipment that never arrived
@@ -2660,9 +2667,10 @@ pub enum ShipmentTerms {
     Returned,
 }
 
-/// What an expedition was sent to do: `Scout` (explore + report the map), `Deny` (erase a herd) or
-/// `Trade` (carry a shipment to another band) — three verbs on one traveling-party system. A far
-/// *hunt* is not a mission: it is a work party (`crate::work_party`), posted by a band's own labour.
+/// What an expedition was sent to do: `Scout` (explore + report the map), `Trade` (carry a shipment
+/// to another band), `Station` (stay at one) or `Attack` (march on one) — verbs on one
+/// traveling-party system. A far *hunt* is not a mission: it is a work party (`crate::work_party`),
+/// posted by a band's own labour.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum ExpeditionMission {
     /// **A drafted unit sent against another band** (`.claude/rules/core_sim/battles.md` -> "War
@@ -2678,40 +2686,6 @@ pub enum ExpeditionMission {
     },
     /// Explore toward a target and report the map + any Wondrous Sites it uncovers.
     Scout,
-    /// **Erase the herd `fauna_id`** — the denial raid (`docs/plan_denial_raid.md` §1). The party
-    /// works the herd until it is past the point of no return
-    /// ([`crate::fauna::herd_past_recovery`]) and then walks away. `fauna_id` keys
-    /// `HerdRegistry::find`.
-    ///
-    /// **It carries no floor and no rate, and that is the whole reason it is a mission** rather than
-    /// a number on the assign dialog. There is nothing to tune: you choose a herd and a party size.
-    /// [`Self::raid_orders`] reports [`STRIP_IT_BARE`] for it — the escapement ceiling is the herd's
-    /// whole standing stock — and `floor` never appears in its command text or its UI.
-    ///
-    /// **It never stops engaging** ([`crate::fauna::EngagementStop::Never`]): a full pack does not
-    /// end the slaughter. `carried` is still bounded by the pack, so the raid banks whatever it can
-    /// haul on the way home — a rounding error against what it killed, which is the point
-    /// ([`crate::fauna::AnimalTake`] models kill ≠ carry).
-    ///
-    /// **No target faction** (§2). Denial is aimed at a herd, not at a player.
-    Deny {
-        fauna_id: String,
-        /// **The quarry's species display name, resolved ONCE at launch** — what the client names
-        /// this party's target on screen (`Red Deer`), never the `fauna_id` beside it.
-        ///
-        /// **It is carried rather than looked up because the herd is the one thing a party outlives**
-        /// (issue #378). Herd telemetry is fog-filtered to tiles the viewer can see *right now* and
-        /// pruned at local extinction, and a detached party is deliberately **not** a vision source
-        /// ([`crate::visibility_systems::calculate_visibility`], `Without<Expedition>`) — so a
-        /// party's own quarry routinely leaves the published herd list while the party is still bound
-        /// to it. A denial raid's whole purpose is to drive the herd past recovery, so its target is
-        /// pruned from the herd list by the raid succeeding.
-        ///
-        /// **Launch is the moment the name is reliable**: the herd is in [`crate::fauna::HerdRegistry`]
-        /// by construction there (the command resolved it to forecast the raid), and it can never be
-        /// again once the herd is gone.
-        target_species: String,
-    },
     /// **Carry a shipment to another band** — the first rider on the connection primitive
     /// (`docs/plan_contact_and_logistics.md` §Q5, arc #527, slice #517).
     ///
@@ -2741,9 +2715,8 @@ pub enum ExpeditionMission {
         /// **The destination's display name, resolved ONCE at launch — and EMPTY today, because
         /// bands have no names in this game.**
         ///
-        /// The field exists for the reason [`ExpeditionMission::Deny::target_species`] does: the
-        /// party outlives its target's presence in the viewer's world, so a name that can only be
-        /// resolved at launch has to be *carried*. The moment a second faction lands (#513) a
+        /// The party outlives its target's presence in the viewer's world, so a name that can only
+        /// be resolved at launch has to be *carried*. The moment a second faction lands (#513) a
         /// foreign band's name must come from here, because the client has no roster to resolve one
         /// from.
         ///
@@ -2782,25 +2755,12 @@ pub enum ExpeditionMission {
     },
 }
 
-/// **The orders a party works a herd under** — [`ExpeditionMission::Deny`]'s, resolved once so the
-/// `Hunting` phase arm reads the raid's terms as data rather than re-matching the mission.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct RaidOrders<'a> {
-    /// The herd the party named — keys `HerdRegistry::find`.
-    pub fauna_id: &'a str,
-    /// Where the raid stops, as a fraction of `K`. [`STRIP_IT_BARE`] for a denial raid.
-    pub floor: f32,
-    /// **The one line that differs** — whether a full pack stops the party engaging.
-    pub stop: crate::fauna::EngagementStop,
-}
-
 impl ExpeditionMission {
     /// Stable wire/snapshot key for the mission (client discriminator).
     pub fn as_str(&self) -> &'static str {
         match self {
             ExpeditionMission::Attack { .. } => "attack",
             ExpeditionMission::Scout => "scout",
-            ExpeditionMission::Deny { .. } => "deny",
             ExpeditionMission::Trade {
                 terms: ShipmentTerms::Envoy { .. },
                 ..
@@ -2811,50 +2771,17 @@ impl ExpeditionMission {
     }
 
     /// **What kind of party this is, as the player calls it** — *"scouting"* in *"Your scouting
-    /// party has left your control."* A denial raid is a *raiding* party: it is not out to hunt.
+    /// party has left your control."*
     pub fn party_noun(&self) -> &'static str {
         match self {
             ExpeditionMission::Attack { .. } => "marching",
             ExpeditionMission::Scout => "scouting",
-            ExpeditionMission::Deny { .. } => "raiding",
             ExpeditionMission::Trade {
                 terms: ShipmentTerms::Envoy { .. },
                 ..
             } => "diplomatic",
             ExpeditionMission::Trade { .. } => "trading",
             ExpeditionMission::Station { .. } => "stationed",
-        }
-    }
-
-    /// Parse a mission from its wire keys (snapshot restore). `"deny"` reconstructs
-    /// `Deny { fauna_id, target_species }` from the two strings alone — it carries no number;
-    /// `"trade"` reconstructs `Trade { destination_band, destination_faction,
-    /// destination_name }` from the destination triple, which shares nothing with the herd pair (a
-    /// shipment names a *people*); anything else is `Scout`.
-    pub fn from_wire(
-        kind: &str,
-        target_herd: &str,
-        target_species: &str,
-        destination_band: u64,
-        destination_faction: u32,
-        destination_name: &str,
-    ) -> Self {
-        match kind {
-            "deny" => ExpeditionMission::Deny {
-                fauna_id: target_herd.to_string(),
-                target_species: target_species.to_string(),
-            },
-            "trade" => ExpeditionMission::Trade {
-                destination_band: BandId(destination_band),
-                destination_faction: FactionId(destination_faction),
-                destination_name: destination_name.to_string(),
-                terms: ShipmentTerms::default(),
-            },
-            "station" => ExpeditionMission::Station {
-                host_band: BandId(destination_band),
-                host_name: destination_name.to_string(),
-            },
-            _ => ExpeditionMission::Scout,
         }
     }
 
@@ -2867,6 +2794,16 @@ impl ExpeditionMission {
                 destination_band, ..
             } => Some(*destination_band),
             _ => None,
+        }
+    }
+
+    /// **Does this party get through a camp whose people are hostile to its own?** A gift, a return
+    /// and an envoy bearing an offer of peace do; every other errand is turned back at the door.
+    pub fn passes_hostile_camp(&self) -> bool {
+        match self.shipment_terms() {
+            None | Some(ShipmentTerms::Gift | ShipmentTerms::Returned) => true,
+            Some(ShipmentTerms::Envoy { errand, .. }) => errand.is_peace(),
+            Some(_) => false,
         }
     }
 
@@ -2969,8 +2906,7 @@ impl ExpeditionMission {
     }
 
     /// **The string the SIM'S OWN EVENT FEED prints for a shipment's destination** — the name when
-    /// there is one, the band's id as a last resort, exactly as [`Self::target_display`] falls back
-    /// for a quarry. Empty for every non-`Trade` mission.
+    /// there is one, the band's id as a last resort. Empty for every non-`Trade` mission.
     ///
     /// **The id tier is the normal path today**, not an edge case: bands have no names, so every
     /// live shipment prints `band <id>`. That is the honest floor for a line the sim has to be able
@@ -2994,76 +2930,6 @@ impl ExpeditionMission {
         }
     }
 
-    /// The target herd id for a `Deny` mission (empty otherwise) — the snapshot
-    /// `expeditionTargetHerd`.
-    pub fn target_herd(&self) -> &str {
-        match self {
-            ExpeditionMission::Deny { fauna_id, .. } => fauna_id,
-            ExpeditionMission::Scout
-            | ExpeditionMission::Attack { .. }
-            | ExpeditionMission::Trade { .. }
-            | ExpeditionMission::Station { .. } => "",
-        }
-    }
-
-    /// The target herd's species display name for a `Deny` mission (empty otherwise) — the
-    /// snapshot `expeditionTargetSpecies`. **This is the name the client renders**; `target_herd` is
-    /// the key it addresses commands by, and the two are not interchangeable.
-    ///
-    /// Empty is possible and means only "launched against a herd the registry could not resolve" —
-    /// the client keeps its own herd-list join for that, so an empty string here costs nothing that
-    /// was not already missing.
-    pub fn target_species(&self) -> &str {
-        match self {
-            ExpeditionMission::Deny { target_species, .. } => target_species,
-            ExpeditionMission::Scout
-            | ExpeditionMission::Attack { .. }
-            | ExpeditionMission::Trade { .. }
-            | ExpeditionMission::Station { .. } => "",
-        }
-    }
-
-    /// **The string a player is shown for this mission's quarry** — [`Self::target_species`] when it
-    /// resolved, else [`Self::target_herd`]. Every player-facing line about the target goes through
-    /// here (the sim's own event-feed prose included), so no call site re-implements the fallback and
-    /// none of them can reach for the raw id by accident.
-    ///
-    /// **The id tier is a last resort, not a normal path.** A launch resolves the species name from
-    /// [`crate::fauna::HerdRegistry`] before it builds the mission (`outfit_raiding_party`), so every
-    /// real party carries one; what falls through to the key is a mission hand-built without it — a
-    /// test fixture, or a snapshot restored from a frame that carried no species. That mirrors the
-    /// client's own last tier, which renders the id when neither the mission's name nor its herd-list
-    /// join has anything to show.
-    pub fn target_display(&self) -> &str {
-        let species = self.target_species();
-        if species.is_empty() {
-            self.target_herd()
-        } else {
-            species
-        }
-    }
-
-    /// **The orders a party works a herd under**, for the one mission that works one — `None` for a
-    /// `Scout` or a `Trade`, which raid nothing.
-    ///
-    /// **A denial raid's floor is [`STRIP_IT_BARE`]** (`docs/plan_denial_raid.md` §1) — its ceiling
-    /// is the herd's whole standing stock, and it carries no floor of its own. It is a *derived*
-    /// number, never a lever. **And it never stops engaging**: a full pack does not end the
-    /// slaughter ([`crate::fauna::EngagementStop::Never`]).
-    pub fn raid_orders(&self) -> Option<RaidOrders<'_>> {
-        match self {
-            ExpeditionMission::Deny { fauna_id, .. } => Some(RaidOrders {
-                fauna_id,
-                floor: STRIP_IT_BARE,
-                stop: crate::fauna::EngagementStop::Never,
-            }),
-            ExpeditionMission::Scout
-            | ExpeditionMission::Attack { .. }
-            | ExpeditionMission::Trade { .. }
-            | ExpeditionMission::Station { .. } => None,
-        }
-    }
-
     /// **Does the home band feed this party out of its own larder?** A stationed party carries no
     /// larder of its own — its rations are part of the home band's ordinary consumption from launch
     /// until fold-back (`.claude/rules/core_sim/work-party.md` → "The home band feeds its party").
@@ -3073,15 +2939,13 @@ impl ExpeditionMission {
 }
 
 /// The expedition's lifecycle phase. Scout: `Outbound` toward a target; `AwaitingOrders` parked at
-/// the target (the decision point — chain a `move_band` waypoint or `recall_expedition`). Denial raid:
-/// `Hunting` (chase the herd + work it). Shared: `Returning` chasing the home band's live tile to fold
-/// back on recall or completion.
+/// the target (the decision point — chain a `move_band` waypoint or `recall_expedition`). Shared:
+/// `Returning` chasing the home band's live tile to fold back on recall or completion.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ExpeditionPhase {
     Outbound,
     AwaitingOrders,
     Returning,
-    Hunting,
     /// **A stationed party standing at its host** ([`ExpeditionMission::Station`]) — it stays, follows
     /// the host's live tile every turn. It credits the home band's tie
     /// only through the reports it sends home: the tie rises when a `StationReport` lands, never
@@ -3097,7 +2961,6 @@ impl ExpeditionPhase {
             ExpeditionPhase::Outbound => "outbound",
             ExpeditionPhase::AwaitingOrders => "awaiting",
             ExpeditionPhase::Returning => "returning",
-            ExpeditionPhase::Hunting => "hunting",
             ExpeditionPhase::Stationed => "stationed",
         }
     }
@@ -3107,7 +2970,6 @@ impl ExpeditionPhase {
         match s {
             "awaiting" => ExpeditionPhase::AwaitingOrders,
             "returning" => ExpeditionPhase::Returning,
-            "hunting" => ExpeditionPhase::Hunting,
             "stationed" => ExpeditionPhase::Stationed,
             _ => ExpeditionPhase::Outbound,
         }
@@ -3136,7 +2998,7 @@ pub struct StationReport {
     pub goodwill: std::collections::BTreeMap<FactionId, crate::goodwill::GoodwillNews>,
 }
 
-/// Marks a detached traveling party (a scout, a denial raid or a shipment). Reuses `PopulationCohort` +
+/// Marks a detached traveling party (a scout or a shipment). Reuses `PopulationCohort` +
 /// `BandTravel` + `LaborAllocation` + `StartingUnit` machinery, but is excluded from the
 /// population/settlement arc (it lacks [`ResidentBand`]) and from live faction fog reveal
 /// (`Without<Expedition>` in `calculate_visibility`). Discovery is **communication-range gated**: it
@@ -3579,6 +3441,11 @@ pub enum LaborTarget {
         /// Like the floor it is a mutable property of the row, **not part of its identity**
         /// ([`LaborTarget::same_source`] keys a hunt row on the herd id alone).
         move_with_herd: bool,
+        /// **LEAVE THE KILL** - while set at floor `0` on a herd beyond the band's work range, the
+        /// party kills without stopping at a full pack and brings nothing home
+        /// ([`crate::work_party::leaves_the_kill`]). A mutable property of the row, like the floor,
+        /// and not part of its identity.
+        leave_kill: bool,
     },
     /// Reveal fog outward from the band (band-wide role, no food yield).
     Scout,
@@ -4686,10 +4553,9 @@ pub enum ShedStep {
 /// count ([`crate::fauna::project_realized_hunt`] / [`crate::forage::project_realized_forage`]). A
 /// **pure function of state** — no history, no persistence — so the assign-time seed and the
 /// resolved row compute the identical number (exact forecast == actual, true no-jump). It is
-/// simulated **rate-based, without the kill-credit bank**: the bank only quantises *when* whole
-/// animals arrive, never the N-turn total, so projecting the smooth policy rate gives the smooth
-/// average directly. That is the whole point — the lumpy bank-quantised take is what `actual`
-/// already reports, and averaging the instantaneous `sustainable_yield(current biomass)` instead
+/// simulated **as a rate**: whole-animal quantising decides *when* animals arrive, never the N-turn
+/// total, so projecting the smooth rate gives the smooth average directly. `actual` is the lumpy
+/// quantised take, and averaging the instantaneous `sustainable_yield(current biomass)` instead
 /// would *sawtooth* with the biomass (drops one body per kill, regrows between). So on a mammoth's
 /// six wait turns `actual` is `0` and on the seventh it spikes, while `realized` reads flat ≈
 /// `MSY`. A self-terminating policy (Eradicate/Deplete) breaks the projection early and divides by
@@ -4699,12 +4565,11 @@ pub enum ShedStep {
 /// parallel steady value, added beside them, never replacing them.
 ///
 /// `arrivals` = **when the food actually lands** — the other half of the same question `realized`
-/// answers, from the same forward simulation run **WITH** the kill-credit bank
+/// answers, from the same forward simulation read per turn, whole animals and all
 /// ([`crate::fauna::project_arrivals_hunt`] / [`crate::forage::project_arrivals_forage`]). Index
 /// `i` is the food delivered `i + 1` turns from now, over `labor_config.arrivals_horizon_turns`
-/// turns; `0.0` where nothing lands. `realized` deliberately *omits* the bank because the bank
-/// decides **when** a whole animal arrives and not **how much** arrives over the window; this is
-/// the value that keeps the timing. So a big-game Sustain hunt reads a lumpy schedule (six zeros,
+/// turns; `0.0` where nothing lands. `realized` averages the timing away; this is the value that
+/// keeps it. So a big-game Sustain hunt reads a lumpy schedule (six zeros,
 /// then a mammoth) whose total is ≈ `realized × horizon`, while a forage patch — or fast game whose
 /// MSY clears a body every turn — is positive in every slot, which is a **continuous** source
 /// correctly rendered as a solid run. Projected from the source's **post-take** state, so slot 0 is
@@ -4980,8 +4845,8 @@ pub struct EquipmentBatch {
 /// `starting_durability`**; with none left the role steps down to its unequipped tier and stays
 /// there until a bench makes another.
 ///
-/// **Wear is charged for USE, never for turns elapsed** (`docs/plan_denial_raid.md` §1.2) — a turn
-/// clock would charge an idle march the same as a slaughter and make denial free. **Each item has its
+/// **Wear is charged for USE, never for turns elapsed** (`.claude/rules/core_sim/equipment.md`) — a turn
+/// clock would charge an idle march the same as a slaughter. **Each item has its
 /// own quantum** ([`crate::equipment_config::WearQuantum`]): spears and traps wear per **animal
 /// killed**, the sled per **biomass hauled home from a hunt**, baskets per **biomass gathered**. The
 /// ledgers are independent by construction, so a band that only hunts wears no baskets and one that
@@ -5264,9 +5129,7 @@ impl BandEquipment {
     /// **Take a detached party's kit off this ledger** — for every item the party's kit uses,
     /// `ceil(party_workers ÷ workers_per_unit)` units, freshest first ([`Self::take_units`]), and
     /// return them as the party's own ledger, worn as they are. A ledger short of an item gives what
-    /// it holds; **nothing is minted**. The one rule for how a party is equipped: the launch takes
-    /// it, and every forecast that quotes a party before launch previews it ([`Self::party_issue`]),
-    /// so the quote and the party that leaves cannot disagree.
+    /// it holds; **nothing is minted**. The one rule for how a party is equipped.
     pub fn take_party_issue(
         &mut self,
         equipment: &crate::equipment_config::EquipmentConfig,
@@ -5293,17 +5156,6 @@ impl BandEquipment {
         let issued = batches.iter().map(|batch| batch.count).sum();
         party.place_batches(item, batches);
         issued
-    }
-
-    /// **The kit a detached party would be issued from this ledger**, without taking it — the
-    /// preview [`Self::take_party_issue`] answers on a copy.
-    pub fn party_issue(
-        &self,
-        equipment: &crate::equipment_config::EquipmentConfig,
-        kit: &crate::equipment_config::KitChoice,
-        party_workers: u32,
-    ) -> BandEquipment {
-        self.clone().take_party_issue(equipment, kit, party_workers)
     }
 
     /// **Take `count` whole units of `item` OUT of this ledger, FRESHEST FIRST** — the moving half
@@ -6306,6 +6158,10 @@ pub struct BandBench {
     /// never preempts a running order). Switching auto off clears it. `BTreeSet` so the checkpoint
     /// and the wire iterate in a stable order. **Persisted** with the rest of the bench.
     pub auto_skipped: BTreeSet<String>,
+    /// What the leaders over the band add to its bench work, as a share (`crate::leader_work`);
+    /// struck by `refresh_leader_work` and read by every rate and forecast through
+    /// [`BandBench::work_rate`].
+    pub leader_help: f32,
     /// **THE LIVE KIT ORDERS** ([`KitOrder`]), oldest first. An entry exists exactly while some
     /// order on [`Self::orders`] carries its id: the one helper that drops them
     /// ([`Self::prune_kit_orders`]) runs from every path that removes an order. **Persisted.**
@@ -6322,6 +6178,11 @@ pub struct BandBench {
 }
 
 impl BandBench {
+    /// The factor the band's leaders put on the bench's progress per turn.
+    pub fn work_rate(&self) -> f32 {
+        1.0 + self.leader_help
+    }
+
     /// **Remember that this band queued `recipe_id` for `row`** — see [`Self::last_started`].
     /// Overwrites the previous choice for that row; every other row is untouched.
     pub fn record_started(&mut self, row: &str, recipe_id: &str) {
@@ -9849,11 +9710,11 @@ impl LaborAllocation {
 #[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FoundingWalk;
 
-/// A pending `move_band` order: the band advances toward `target` at
-/// `band_move_tiles_per_turn`/turn, updating `current_tile`/`home` until it arrives, then the
-/// component is removed. On the client wire as `PopulationCohortState.is_traveling` +
-/// `travel_target_x`/`travel_target_y`, so the client can draw the destination it is walking to.
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// A move under way: the party walks toward `target`, spending a turn's travel time hex by hex
+/// (`crate::travel`) until it arrives, then the component is removed. On the client wire as
+/// `PopulationCohortState.is_traveling` + `travel_target_x`/`travel_target_y`, so the client can
+/// draw the destination it is walking to.
+#[derive(Component, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BandTravel {
     pub target: UVec2,
     /// **Whether this order has taken its first step.** `false` from the moment the order is given
@@ -9863,15 +9724,41 @@ pub struct BandTravel {
     /// stands. Persisted with the order (`BandRecord::travel`), so a save taken between the order
     /// and the turn keeps the shed pending rather than skipping it.
     pub departed: bool,
+    /// The travel time carried between turns and the closed hexes met on the way.
+    pub progress: TravelProgress,
+    /// Whether the band has been told there is no way to the herd it follows. Said once an order.
+    pub told_no_way: bool,
 }
 
 impl BandTravel {
-    /// **A fresh order toward `target`**, not yet departed.
+    /// A move from a standing start toward `target`, not yet departed.
     pub fn to(target: UVec2) -> Self {
         Self {
             target,
             departed: false,
+            progress: TravelProgress::default(),
+            told_no_way: false,
         }
+    }
+
+    /// **The same errand aimed again** (a chase, a follow, a home that moved): everything but the
+    /// target is kept, so re-aiming neither gains nor costs time.
+    pub fn heading(current: Option<&Self>, target: UVec2) -> Self {
+        current.map_or_else(
+            || Self::to(target),
+            |travel| Self {
+                target,
+                ..travel.clone()
+            },
+        )
+    }
+
+    /// **A fresh order** given to a party that may be on the way: the travel time in hand is
+    /// kept, the closed hexes remembered for the old order are not, and the order is undeparted.
+    pub fn ordered(current: Option<&Self>, target: UVec2) -> Self {
+        let mut travel = Self::to(target);
+        travel.progress.leftover = current.map_or(0, |held| held.progress.leftover);
+        travel
     }
 }
 
@@ -10409,6 +10296,7 @@ mod tests {
                 fauna_id: herd.to_string(),
                 floor: DEFAULT_ESCAPEMENT_FLOOR,
                 move_with_herd: false,
+                leave_kill: false,
             },
             workers: take,
             kit: None,
@@ -11987,6 +11875,7 @@ mod tests {
             fauna_id: herd.to_string(),
             floor: 0.5,
             move_with_herd: follow,
+            leave_kill: false,
         }
     }
 

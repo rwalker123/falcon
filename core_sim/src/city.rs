@@ -23,12 +23,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     belief::BeliefRegistry,
+    belief_config::BeliefConfigHandle,
     components::{
         BandId, BandName, LaborAllocation, LaborTarget, PopulationCohort, ResidentBand, Tile,
     },
     connections::ConnectionLedger,
     demographics_config::DemographicsConfigHandle,
     intensification::{LadderConfig, LadderConfigHandle},
+    leaders::{LeaderId, LeaderSpecialty},
     leadership::{BandLeader, BandLeadership, LeaderKind},
     leadership_config::LeadershipConfigHandle,
     orders::FactionId,
@@ -43,13 +45,11 @@ use crate::{
     systems::band_label,
     tile_improvement::TileImprovementRegistry,
     tribe::{TribeId, TribeRegistry},
+    tribe_names::{bare_name, TribeNaming},
 };
 
 /// The first id a city takes. `0` is the wire's "not a ward" (`cityId`).
 pub const FIRST_CITY_ID: u64 = 1;
-
-/// The suffix a tribe's name carries, dropped to name its city.
-const TRIBE_NAME_SUFFIX: &str = " tribe";
 
 /// A city's durable identity. Allocated from [`CityRegistry`]; never reused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -90,25 +90,48 @@ impl CityLeaderKind {
     }
 }
 
-/// The person a city follows: the seat ward's own leader, promoted.
+/// The person a city follows: its tribe's leader (acting included), or a lone band's own.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CityLeader {
+    pub id: LeaderId,
     pub name: String,
     pub kind: CityLeaderKind,
     /// The turn this person became the city's leader.
     pub since_turn: u64,
-    /// The seat band whose leader this is.
+    /// The seat band the city is led from.
     pub band: BandId,
 }
 
 impl CityLeader {
-    fn promote(from: BandId, leader: &BandLeader, turn: u64) -> Self {
-        Self {
-            name: leader.name.clone(),
-            kind: CityLeaderKind::promoted_from(leader.kind),
-            since_turn: turn,
-            band: from,
-        }
+    /// Who leads a city seated on `seat`: the tribe's leader where the city stands on a tribe, else
+    /// the seat band's own. `standing` keeps the turn an unchanged person took the city.
+    fn of(
+        seat: BandId,
+        tribe: Option<&crate::tribe::Tribe>,
+        seat_leader: Option<&BandLeader>,
+        standing: Option<&CityLeader>,
+        turn: u64,
+    ) -> Option<Self> {
+        let (id, name, kind) = match tribe {
+            Some(tribe) => (
+                tribe.leader.id,
+                tribe.leader.name.clone(),
+                tribe.leader.kind.band_kind(),
+            ),
+            None => {
+                let leader = seat_leader?;
+                (leader.id, leader.name.clone(), leader.kind)
+            }
+        };
+        Some(Self {
+            id,
+            name,
+            kind: CityLeaderKind::promoted_from(kind),
+            since_turn: standing
+                .filter(|held| held.id == id)
+                .map_or(turn, |held| held.since_turn),
+            band: seat,
+        })
     }
 }
 
@@ -178,7 +201,8 @@ pub struct JoinClock {
 pub struct City {
     pub id: CityId,
     pub faction: FactionId,
-    /// The tribe's name without its " tribe" suffix (a lone band: its own name). Fixed at forming.
+    /// The tribe's name without its " tribe" suffix (a lone band's city mints its own,
+    /// `crate::tribe_names`), changed only by `tribe_rename`.
     pub name: String,
     /// The band the city is led from: its largest chiefed ward.
     pub seat: BandId,
@@ -273,6 +297,14 @@ impl CityRegistry {
     /// The city that stands on `tribe`: one whose wards belong to it.
     pub fn city_of_tribe(&self, tribe: TribeId) -> Option<&City> {
         self.cities.values().find(|city| city.tribe == Some(tribe))
+    }
+
+    /// What a feed line calls `tribe`: "Velmar City" once a city stands on it, else "the Velmar tribe".
+    pub fn title_of_tribe(&self, tribe: &crate::tribe::Tribe) -> String {
+        match self.city_of_tribe(tribe.id) {
+            Some(city) => format!("{}{}", city.name, crate::tribe_names::CITY_NAME_SUFFIX),
+            None => format!("the {}", tribe.name),
+        }
     }
 
     /// The city `band`'s tribe-mates are wards of (a band that is not itself a ward).
@@ -515,7 +547,7 @@ fn seat_of<'a, 'b>(
     tribe: Option<&crate::tribe::Tribe>,
 ) -> Option<(BandId, &'a BandLeader)> {
     let led = tribe.and_then(|tribe| {
-        let band = tribe.leader.band;
+        let band = tribe.seat;
         wards
             .clone()
             .into_iter()
@@ -530,6 +562,33 @@ fn seat_of<'a, 'b>(
             .flatten()
     });
     led.or_else(|| largest_chiefed(wards, views))
+}
+
+/// **Re-read every standing city's Mayor** after a command moved leaders between turns.
+pub fn sync_mayors(world: &mut World) {
+    let turn = world.resource::<SimulationTick>().0;
+    let mut query = world.query::<(&BandId, &BandLeadership)>();
+    let leaders: BTreeMap<BandId, BandLeader> = query
+        .iter(world)
+        .filter_map(|(band, leadership)| Some((*band, leadership.leader.clone()?)))
+        .collect();
+    let Some(mut registry) = world.remove_resource::<CityRegistry>() else {
+        return;
+    };
+    let tribes = world.resource::<TribeRegistry>();
+    for city in registry.cities.values_mut() {
+        let tribe = city.tribe.and_then(|tribe| tribes.get(tribe));
+        if let Some(mayor) = CityLeader::of(
+            city.seat,
+            tribe,
+            leaders.get(&city.seat),
+            Some(&city.mayor),
+            turn,
+        ) {
+            city.mayor = mayor;
+        }
+    }
+    world.insert_resource(registry);
 }
 
 fn city_entry(
@@ -565,6 +624,7 @@ pub fn advance_cities(
     links: LinkWorld,
     mut registry: ResMut<CityRegistry>,
     mut event_log: ResMut<CommandEventLog>,
+    mut naming: TribeNaming,
     bands: Query<CityBandParts, With<ResidentBand>>,
 ) {
     let turn = inputs.tick.0;
@@ -637,8 +697,9 @@ pub fn advance_cities(
         city.wards = chosen;
         city.focus.retain(|band, _| city.wards.contains(band));
         city.seat = seat;
-        if city.mayor.band != seat || city.mayor.name != leader.name {
-            city.mayor = CityLeader::promote(seat, leader, turn);
+        let tribe = inputs.tribes.tribe_of(seat);
+        if let Some(mayor) = CityLeader::of(seat, tribe, Some(leader), Some(&city.mayor), turn) {
+            city.mayor = mayor;
         }
         city.ward_tiles = city
             .wards
@@ -650,7 +711,7 @@ pub fn advance_cities(
             .iter()
             .map(|band| (*band, views[band].size))
             .collect();
-        city.tribe = inputs.tribes.tribe_of(seat).map(|tribe| tribe.id);
+        city.tribe = tribe.map(|tribe| tribe.id);
         let ward_inputs = settlement::inputs_over(
             city.wards.iter().copied(),
             &readings,
@@ -709,14 +770,18 @@ pub fn advance_cities(
         let name = candidate
             .tribe
             .and_then(|tribe| inputs.tribes.get(tribe))
-            .map(|tribe| {
-                tribe
-                    .name
-                    .strip_suffix(TRIBE_NAME_SUFFIX)
-                    .unwrap_or(&tribe.name)
-                    .to_string()
-            })
-            .unwrap_or_else(|| views[&seat].name.clone());
+            .map(|tribe| bare_name(&tribe.name).to_string());
+        let Some(mayor) = CityLeader::of(
+            seat,
+            candidate.tribe.and_then(|tribe| inputs.tribes.get(tribe)),
+            Some(leader),
+            None,
+            turn,
+        ) else {
+            continue;
+        };
+        // Named once the city is certain, so a refused candidate takes no name from the pool.
+        let name = name.unwrap_or_else(|| naming.mint());
         let id = registry.allocate();
         let city = City {
             id,
@@ -735,7 +800,7 @@ pub fn advance_cities(
                 .iter()
                 .map(|band| (*band, views[band].size))
                 .collect(),
-            mayor: CityLeader::promote(seat, leader, turn),
+            mayor,
             since_turn: turn,
             failing_turns: 0,
             stage: city_index as u32,
@@ -986,6 +1051,15 @@ pub fn rites_belief(per_worker: f64, half_saturation: f64, spare_hands: u32) -> 
     (per_worker * half_saturation * n / (n + half_saturation)) as f32
 }
 
+/// What [`advance_ward_focus`] reads and writes of each resident band.
+type WardFocusBands = (
+    &'static BandId,
+    &'static PopulationCohort,
+    &'static mut LaborAllocation,
+    Option<&'static crate::components::BandBench>,
+    Option<&'static mut BandLeadership>,
+);
+
 /// **THE WARD FOCUSES** (`city_focus`, #865): each feeds one existing seam, every rate a Workbench
 /// lever. Runs right after [`advance_cities`], at the end of the stage, off the hands the labor pass
 /// left spare (`BandWorkforce::idle`).
@@ -1000,6 +1074,11 @@ pub fn rites_belief(per_worker: f64, half_saturation: f64, spare_hands: u32) -> 
 ///   doing. The mark the rise is read against is struck AFTER the boost, so a boost is never taught again.
 /// * **Belief**: [`rites_belief`] at the ward's gathering place, through the one belief seam the kept
 ///   monument pays through (`BeliefRegistry::credit_improvement`).
+///
+/// **The hands on two of these earn leader points** (`leadership`), banked to the city's tribe, or to
+/// the ward itself where the city stands on no tribe: the belief rites add while the gathering place
+/// holds a standing monument (Religious), and the lesson progress the teachers added (Education,
+/// shared over the wards by their teacher heads).
 #[allow(clippy::too_many_arguments)] // Bevy system parameters require explicit resource access
 pub fn advance_ward_focus(
     config: Res<LeadershipConfigHandle>,
@@ -1007,22 +1086,26 @@ pub fn advance_ward_focus(
     mut belief: ResMut<BeliefRegistry>,
     mut discovery: ResMut<DiscoveryProgressLedger>,
     mut practice: ResMut<crate::knowledge_practice::KnowledgePracticeThisTurn>,
-    mut bands: Query<
-        (
-            &BandId,
-            &PopulationCohort,
-            &mut LaborAllocation,
-            Option<&crate::components::BandBench>,
-        ),
-        With<ResidentBand>,
-    >,
+    monuments: MonumentReading,
+    tribes: Option<Res<TribeRegistry>>,
+    mut bands: Query<WardFocusBands, With<ResidentBand>>,
 ) {
     let config = config.get();
+    // What each ward's hands earned toward a leader this turn.
+    let mut earned: BTreeMap<BandId, Vec<(LeaderSpecialty, f64)>> = BTreeMap::new();
     let mut rites: Vec<(BandId, UVec2, f32)> = Vec::new();
-    let mut teachers: BTreeMap<FactionId, u32> = BTreeMap::new();
+    // Each people's teachers, a ward's leaders' help counting each hand for more.
+    let mut teachers: BTreeMap<FactionId, f64> = BTreeMap::new();
     // The wards with hands on teaching, per people: the bands the teaching boost is practice OF.
     let mut teaching_wards: BTreeMap<FactionId, Vec<BandId>> = BTreeMap::new();
-    for (band, cohort, mut allocation, bench) in bands.iter_mut() {
+    // Each teaching ward's teacher heads, per people: how the Education points are shared.
+    let mut teaching_heads: BTreeMap<FactionId, BTreeMap<BandId, f64>> = BTreeMap::new();
+    for (band, cohort, mut allocation, bench, leadership) in bands.iter_mut() {
+        let help = |kind| {
+            leadership
+                .as_ref()
+                .map_or(0.0, |leadership| leadership.work_help(kind))
+        };
         let focus = registry
             .city_of(*band)
             .map_or(WardFocus::None, |city| city.focus_of(*band));
@@ -1044,19 +1127,30 @@ pub fn advance_ward_focus(
                         config.rites_belief_per_worker,
                         config.rites_half_saturation,
                         idle,
-                    );
+                    ) * (1.0 + help(LeaderSpecialty::Religious) as f32);
                     if amount > 0.0 {
                         rites.push((*band, anchor, amount));
+                        if monuments.stands_at(anchor) {
+                            earned.entry(*band).or_default().push((
+                                LeaderSpecialty::Religious,
+                                f64::from(amount) * config.practice_per_rites_belief,
+                            ));
+                        }
                     }
                 }
             }
             WardFocus::Learning => {
-                *teachers.entry(cohort.faction).or_default() += idle;
+                let taught_by = f64::from(idle) * (1.0 + help(LeaderSpecialty::Education));
+                *teachers.entry(cohort.faction).or_default() += taught_by;
                 if idle > 0 {
                     teaching_wards
                         .entry(cohort.faction)
                         .or_default()
                         .push(*band);
+                    teaching_heads
+                        .entry(cohort.faction)
+                        .or_default()
+                        .insert(*band, taught_by);
                 }
             }
             WardFocus::None | WardFocus::Food | WardFocus::Crafts => {}
@@ -1073,7 +1167,7 @@ pub fn advance_ward_focus(
         .teach_marks
         .retain(|faction, _| factions.contains(faction));
     for faction in factions {
-        let heads = teachers.get(&faction).copied().unwrap_or(0);
+        let heads = teachers.get(&faction).copied().unwrap_or(0.0);
         let mut lessons: Vec<u32> = discovery
             .progress
             .get(&faction)
@@ -1084,6 +1178,8 @@ pub fn advance_ward_focus(
         // never been practised, so its mark is nothing.
         let first_reading = !registry.teach_marks.contains_key(&faction);
         let marks = registry.teach_marks.entry(faction).or_default();
+        // The lesson progress the teachers added, in whole lessons.
+        let mut taught = 0.0;
         for lesson in lessons {
             let now = discovery.get_progress(faction, lesson);
             let mark = if first_reading {
@@ -1101,6 +1197,7 @@ pub fn advance_ward_focus(
                 let boost = rise * config.teaching_share_per_teacher as f32 * heads as f32;
                 if rise > 0.0 && boost > 0.0 {
                     discovery.add_progress(faction, lesson, crate::scalar::scalar_from_f32(boost));
+                    taught += f64::from((discovery.get_progress(faction, lesson) - now).to_f32());
                     // The wards' teaching is the people's practice: each teaching ward is a
                     // practitioner of what its teachers sped up.
                     practice.record_practice(faction, None, lesson, boost);
@@ -1110,6 +1207,77 @@ pub fn advance_ward_focus(
                 }
             }
             marks.insert(lesson, discovery.get_progress(faction, lesson));
+        }
+        let points = taught * config.practice_per_lesson_taught;
+        for (ward, share) in teaching_heads.get(&faction).into_iter().flatten() {
+            earned
+                .entry(*ward)
+                .or_default()
+                .push((LeaderSpecialty::Education, points * share / heads));
+        }
+    }
+    bank_ward_points(&registry, tribes.as_deref(), earned, &mut bands);
+}
+
+/// Where a standing monument is read from: the improvements and the rungs that count as one.
+#[derive(SystemParam)]
+pub struct MonumentReading<'w> {
+    improvements: Option<Res<'w, TileImprovementRegistry>>,
+    belief: Res<'w, BeliefConfigHandle>,
+}
+
+impl MonumentReading<'_> {
+    fn stands_at(&self, tile: UVec2) -> bool {
+        self.improvements
+            .as_deref()
+            .is_some_and(|improvements| improvements.holds_monument(tile, &self.belief.get()))
+    }
+}
+
+/// **The focus is the city's order, so what it earns is the city's tribe's**, parked on a ward that
+/// is a member of that tribe (`tribe::advance_tribes` banks it next turn). A city on no tribe banks
+/// it on the ward itself.
+fn bank_ward_points(
+    registry: &CityRegistry,
+    tribes: Option<&TribeRegistry>,
+    earned: BTreeMap<BandId, Vec<(LeaderSpecialty, f64)>>,
+    bands: &mut Query<WardFocusBands, With<ResidentBand>>,
+) {
+    let mut parked: BTreeMap<BandId, Vec<(LeaderSpecialty, f64)>> = BTreeMap::new();
+    let mut banked: BTreeMap<BandId, Vec<(LeaderSpecialty, f64)>> = BTreeMap::new();
+    for (ward, grants) in earned {
+        let city = registry.city_of(ward);
+        let tribe = city
+            .and_then(|city| city.tribe)
+            .and_then(|id| tribes?.get(id));
+        match tribe {
+            Some(tribe) => {
+                let carrier = if tribe.members.contains(&ward) {
+                    Some(ward)
+                } else {
+                    city.and_then(|city| {
+                        city.wards
+                            .iter()
+                            .copied()
+                            .find(|other| tribe.members.contains(other))
+                    })
+                };
+                if let Some(carrier) = carrier {
+                    parked.entry(carrier).or_default().extend(grants);
+                }
+            }
+            None => banked.entry(ward).or_default().extend(grants),
+        }
+    }
+    for (band, _, _, _, leadership) in bands.iter_mut() {
+        let Some(mut leadership) = leadership else {
+            continue;
+        };
+        for (specialty, points) in parked.remove(band).into_iter().flatten() {
+            leadership.park_for_tribe(specialty, points);
+        }
+        for (specialty, points) in banked.remove(band).into_iter().flatten() {
+            leadership.bank_points(specialty, points);
         }
     }
 }

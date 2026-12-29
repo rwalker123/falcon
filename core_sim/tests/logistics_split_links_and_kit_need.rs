@@ -257,6 +257,7 @@ fn stillwater(app: &mut App) -> (BandId, BandId) {
                     fauna_id: fauna_id.clone(),
                     floor: 0.0,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 SPLINTER_WORKERS,
                 SPLINTER_WORKERS,

@@ -45,7 +45,7 @@ static func entries(bands: Array, fold_open: bool) -> Array[Dictionary]:
 ## A tribe's or city's name as every list prints it.
 static func subject_label(subject: Dictionary) -> String:
 	var shown := String(subject[TribeRoster.SUBJECT_NAME])
-	return HudTribeVocab.CITY_LABEL_FORMAT % shown if String(subject[TribeRoster.SUBJECT_KIND]) == TribeRoster.SUBJECT_CITY else shown
+	return shown
 
 static func has_tribe(bands: Array) -> bool:
 	for band in bands:
@@ -59,7 +59,7 @@ static func face_of(bands: Array, selected_band: Dictionary, selected_tribe: int
 		for member in bands:
 			if member is Dictionary and TribeRoster.tribe_id_of(member) == selected_tribe:
 				if TribeRoster.is_ward(member):
-					return HudTribeVocab.CITY_LABEL_FORMAT % String((member as Dictionary).get(HudTribeVocab.KEY_CITY_NAME, ""))
+					return TribeRoster.city_title(String((member as Dictionary).get(HudTribeVocab.KEY_CITY_NAME, "")))
 				return String((member as Dictionary).get(HudTribeVocab.KEY_TRIBE_NAME, ""))
 	return TribeRoster.band_label(selected_band) if not selected_band.is_empty() else ""
 

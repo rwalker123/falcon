@@ -8,7 +8,7 @@ extends RefCounted
 ## **THE COMMAND LINES ARE ASSERTED BY EQUALITY** through the real `Main` builders: a payload can carry a
 ## perfectly good order and still be formatted into a line the server parses as something else.
 
-const EXPECTED_CHECKPOINTS := 67
+const EXPECTED_CHECKPOINTS := 66
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -62,11 +62,12 @@ func _order_of_battle() -> void:
 	var oob = h._hud.order_of_battle()
 	h._hud.update_army(_war_units())
 	oob.open_view(WINNING_UNIT)
-	oob.select_tab(HudArmyVocab.TAB_ORDERS)
 	await h._settle()
 	var panel: OrderOfBattleView = oob.view_node()
 	h._assert_hud("war: a unit holding the field reads 'Took <target> - your orders'",
-		_text_of(panel, "StatusLine") == "Took Cinderford — your orders")
+		_text_of(panel, HudArmyVocab.STATION_AT_NAME) == "Took Cinderford — your orders")
+	oob.select_tab(HudArmyVocab.TAB_ORDERS)
+	await h._settle()
 	# The choice is made on the battle result panel: the unit card says it waits and links there (no buttons).
 	h._assert_hud("war: the unit card shows 'Waiting on your choice' and an 'Open battle' link, not the four buttons",
 		_text_of(panel, "VictoryWaiting") == "Waiting on your choice"
@@ -88,8 +89,11 @@ func _order_of_battle() -> void:
 
 	oob.select_unit(FIGHTING_UNIT)
 	await h._settle()
+	h._assert_hud("war: another unit opens on the tab that was open", oob.current_tab() == HudArmyVocab.TAB_ORDERS)
+	oob.select_tab(HudArmyVocab.TAB_UNIT)
+	await h._settle()
 	h._assert_hud("war: an engaged unit reads 'Fighting at <target>'",
-		_text_of(panel, "StatusLine") == "Fighting at Cinderford")
+		_text_of(panel, HudArmyVocab.STATION_AT_NAME) == "Fighting at Cinderford")
 	h._assert_hud("war: an engaged unit has no victory buttons yet and no Recall",
 		panel.find_child("Victory_raid", true, false) == null and panel.find_child("RecallButton", true, false) == null)
 	var readout := panel.find_child("BattleReadout", true, false)
@@ -176,9 +180,8 @@ func _battle_panel_attacking() -> void:
 	link.pressed.emit()
 	await h._settle()
 	var view: OrderOfBattleView = oob.view_node()
-	h._assert_hud("war: the link opens the order of battle", oob.is_open() and view != null)
-	oob.select_tab(HudArmyVocab.TAB_ORDERS)
-	await h._settle()
+	h._assert_hud("war: the link opens the order of battle on that unit's Orders",
+		oob.is_open() and view != null and oob.current_tab() == HudArmyVocab.TAB_ORDERS)
 	var block: Node = view.find_child(HudBattleVocab.BATTLE_ORDERS_NAME, true, false)
 	h._assert_hud("war: my engaged unit's detail shows the In this battle block", block != null)
 	h._assert_hud("war: the block holds ONLY Hold / Regroup / Retreat (no second front or pursue set)",
@@ -229,7 +232,7 @@ func _battle_panel_attacking() -> void:
 	var broken := BattleFx.unit_attacks()
 	broken[HudBattleVocab.BATTLE_GROUPS_KEY][0][HudBattleVocab.GROUP_BROKEN_KEY] = true
 	h._hud.update_battles([broken])
-	oob.open_view(FIGHTING_UNIT)
+	oob.open_orders(FIGHTING_UNIT)
 	await h._settle()
 	var spent_block: Node = oob.view_node().find_child(HudBattleVocab.BATTLE_ORDERS_NAME, true, false)
 	h._assert_hud("war: a broken group's In this battle controls are disabled",
@@ -516,38 +519,29 @@ func _open_feed() -> void:
 	dock.queue_free()
 	await h._settle()
 
-## **No leader**: units start leaderless (the wire's empty leader name); only a band's top unit is led by its
-## chief. The box's disc is a dashed ring, the header's portrait says so on hover and the leader card it opens
-## explains where leaders come from.
+## **No leader**: units start leaderless (the wire's empty leader name). The box says so under its name, its
+## face is the dashed ring, and the column's leader block states it with a `Choose…`.
 func _no_leader() -> void:
 	var oob = h._hud.order_of_battle()
+	# A unit's leader is chosen only at a camp, so the army's hex holds one.
+	var camp := BandFx.band_fixture()
+	camp.merge({"current_x": 0, "current_y": 0}, true)
+	h._hud.update_band_alerts([camp])
 	h._hud.update_army(ArmyFx.leaderless(ArmyFx.two_level(), [ArmyFx.HOME]))
 	oob.open_view(ArmyFx.HOME)
-	oob.select_tab(HudArmyVocab.TAB_ORDERS)
 	await h._settle()
 	var panel: OrderOfBattleView = oob.view_node()
 	var chart: ArmyChart = panel.chart()
 	var no_leader_tip := String(chart._get_tooltip(chart.box_screen_rect(ArmyFx.HOME).get_center()))
 	h._assert_hud("leader: a leaderless unit's box tooltip says 'no leader'", no_leader_tip.ends_with("no leader"))
-	var header_disc := panel.find_child("HeaderPortrait", true, false) as InitialsDisc
-	h._assert_hud("leader: the header disc is the plain placeholder (no portrait) and says why on hover",
-		header_disc != null and not header_disc.has_portrait()
-		and header_disc.tooltip_text == HudArmyVocab.LEADER_PORTRAIT_NO_LEADER_TOOLTIP)
-	h._assert_hud("leader: the leader card is shut until the portrait is pressed",
-		panel.find_child(HudArmyVocab.LEADER_CARD_NAME, true, false) == null)
+	h._assert_hud("leader: the column's block says there is no leader",
+		_text_of(panel, "LeaderName") == HudLeaderVocab.UNIT_NO_LEADER)
+	h._assert_hud("leader: the column offers Choose",
+		panel.find_child(HudLeaderVocab.CHOOSE_UNIT_NAME, true, false) is Button)
 	await h._save("oob_no_leader_orders")
-	header_disc.pressed.emit()
-	await h._settle()
-	h._assert_hud("leader: the leader card says where leaders come from",
-		_text_of(panel, "NoLeader") == HudArmyVocab.LEADER_CARD_NO_LEADER)
-	await h._save("oob_no_leader_card")
-	oob.select_unit(ArmyFx.BAND_UNIT)
-	await h._settle()
-	h._assert_hud("leader: a led unit still shows its leader and a portrait",
-		panel.find_child("NoLeader", true, false) == null)
-	oob.select_tab(HudArmyVocab.TAB_ORDERS)
 	oob.close()
 	h._hud.update_army([])
+	h._hud.update_band_alerts([])
 	await h._settle()
 
 func _label_containing(root: Node, text: String) -> Label:

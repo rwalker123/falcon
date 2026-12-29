@@ -3,6 +3,8 @@ use std::collections::BTreeMap;
 use sim_schema::state::{BandLoadoutSupplyRowState, BandLoadoutWindowState};
 
 use crate::components::LocalStore;
+use crate::leaders::LeaderSpecialty;
+use crate::leadership::{bank_readings, BankPlace, BankReading};
 
 use super::*;
 
@@ -249,10 +251,12 @@ pub(crate) fn labor_assignment_to_state(
             fauna_id,
             floor,
             move_with_herd,
+            leave_kill,
         } => {
             state.fauna_id = fauna_id.clone();
             state.floor = *floor;
             state.move_with_herd = *move_with_herd;
+            state.leave_kill = *leave_kill;
         }
         // **THE TILE AND THE MATERIAL — BOTH HALVES OF THE WORKING'S KEY.** One tile can hold two
         // workings, so the coords alone cannot tell a felling crew from a quarrying crew standing on
@@ -458,11 +462,8 @@ fn need_row_assessment(
         return None;
     };
     let herd = sources.herds.find(fauna_id)?;
-    let (width, wrap) = sources.grid;
-    let in_camp_range = band_position.is_some_and(|band| {
-        crate::grid_utils::hex_distance_wrapped(herd.current_pos, band, width, wrap)
-            <= sources.labor.band_work_range
-    });
+    let in_camp_range =
+        band_position.is_some_and(|band| sources.within_work_range(band, herd.current_pos));
     if !in_camp_range {
         return None;
     }
@@ -1067,16 +1068,10 @@ pub(crate) struct ExpeditionLevers<'a> {
     /// bale in it.
     pub(crate) carry_fodder_weight: f32,
     pub(crate) hunt_per_worker_provisions: f32,
-    /// `expedition_config.hunt.forecast_horizon_turns` — how far *every* raid projection in the
-    /// snapshot was simulated before giving up, echoed per-cohort so the client has a scale for the
-    /// horizon-relative `0` sentinels (`turns_to_collapse*`) and for the `"horizon"` denial verdict.
-    /// **Not a trip length** — see
+    /// `labor_config.finish_forecast_horizon_turns` — the scale the finish forecast's "never"
+    /// sentinel is relative to. See
     /// [`sim_schema::state::PopulationCohortState::expedition_forecast_horizon_turns`].
-    pub(crate) hunt_forecast_horizon_turns: u32,
-    /// `labor_config.band_move_tiles_per_turn` — a band's move speed, echoed per-cohort so the client
-    /// can add a raid's round-trip travel (`ceil(2 × hex_distance / this)`) to the answered denial
-    /// raid's `turns_to_collapse`. Same global-config-surfaced-per-band idiom as the others.
-    pub(crate) band_move_tiles_per_turn: u32,
+    pub(crate) finish_forecast_horizon_turns: u32,
     /// `expedition_config.settle.min_founding_workers` — the working-age floor the **new** band must
     /// clear, echoed per-cohort so the compose sheet can name the number (and word its own refusal)
     /// instead of keeping a second copy of the config. Same idiom as the four above.
@@ -1171,8 +1166,18 @@ pub(crate) struct TribeMembership {
     pub(crate) member_bands: Vec<u64>,
     /// What the tribe's leader proposes now (empty `key` = nothing).
     pub(crate) proposal: sim_schema::TribeProposalState,
+    /// The tribe's bank of each kind it publishes (`leadership::bank_readings`).
+    pub(crate) banks: Vec<BankReading>,
     pub(crate) leader_name: String,
     pub(crate) leader_kind: u8,
+    pub(crate) leader_id: u64,
+    /// A member band's leader is standing in until one is chosen.
+    pub(crate) leader_acting: bool,
+    /// Turns before that stand-in is made leader for good (`0` with a settled leader).
+    pub(crate) acting_turns_left: u32,
+    /// The tribe's own leadership bank and the price of its next leader.
+    pub(crate) practice: f32,
+    pub(crate) threshold: f32,
     /// How many bands the tribe has: the tribe leader's load.
     pub(crate) member_count: usize,
     /// The tribe's levy ceiling (`sim_schema::TRIBE_LEVY_*`).
@@ -1286,12 +1291,15 @@ pub(crate) fn reach_readout(
     has_own_leader: bool,
     people: u32,
     tribe_member_count: Option<usize>,
+    // The band leader's own Civic help, and the settled tribe leader's.
+    civic_help: f64,
+    tribe_civic_help: f64,
 ) -> ReachReadout {
     use crate::leadership::{
         band_leader_reach, tribe_leader_reach, tribe_orders_carried_out_for_member,
     };
-    let own = has_own_leader.then(|| band_leader_reach(config, f64::from(people)));
-    let tribe = tribe_member_count.map(|count| tribe_leader_reach(config, count));
+    let own = has_own_leader.then(|| band_leader_reach(config, f64::from(people), civic_help));
+    let tribe = tribe_member_count.map(|count| tribe_leader_reach(config, count, tribe_civic_help));
     let orders_carried_out = match (&tribe, &own) {
         (Some(tribe), _) => tribe_orders_carried_out_for_member(config, tribe, has_own_leader),
         (None, Some(own)) => own.orders_carried_out(config),
@@ -1314,8 +1322,49 @@ pub(crate) type BandSizeLookup = std::collections::HashMap<BandId, u32>;
 /// pair is in it, so a pair row states whether its partner is.
 pub(crate) type BandLeaderLookup = std::collections::HashSet<BandId>;
 
+/// The kinds whose work help the cohort row carries: Civic shows through the leader's reach, and
+/// fighting is the army's own.
+const HELPED_WORK: [LeaderSpecialty; 3] = [
+    LeaderSpecialty::Religious,
+    LeaderSpecialty::Engineer,
+    LeaderSpecialty::Education,
+];
+
+/// The band's work help as the wire carries it, kinds above `0`.
+fn leader_help_states(
+    leadership: &crate::leadership::BandLeadership,
+) -> Vec<sim_schema::LeaderHelpState> {
+    HELPED_WORK
+        .into_iter()
+        .filter_map(|specialty| {
+            let help = leadership.work_help.get(&specialty)?;
+            (help.total() > 0.0).then(|| sim_schema::LeaderHelpState {
+                specialty: specialty.token().to_string(),
+                specialty_word: specialty.title().to_string(),
+                help: help.total() as f32,
+                from_band_leader: help.from_band_leader as f32,
+                from_tribe_leader: help.from_tribe_leader as f32,
+            })
+        })
+        .collect()
+}
+
+/// The banks as the wire carries them.
+fn leader_bank_states(banks: &[BankReading]) -> Vec<sim_schema::LeaderBankState> {
+    banks
+        .iter()
+        .map(|bank| sim_schema::LeaderBankState {
+            specialty: bank.specialty.token().to_string(),
+            specialty_word: bank.specialty.title().to_string(),
+            practice: bank.practice as f32,
+            threshold: bank.threshold as f32,
+        })
+        .collect()
+}
+
 /// The tribe `band` belongs to, or `None` in no tribe. `names` and `sizes` are the live-band
 /// lookups; a nameless member reads as the same `Band <id>` label `tribe.rs` uses.
+#[allow(clippy::too_many_arguments)] // the registry and every live-band lookup a member row is read from
 pub(crate) fn tribe_membership(
     registry: &crate::tribe::TribeRegistry,
     band: BandId,
@@ -1323,6 +1372,9 @@ pub(crate) fn tribe_membership(
     sizes: &BandSizeLookup,
     stages: Option<&crate::settlement::SettlementStages>,
     proposals: Option<&crate::tribe_proposals::TribeProposalBook>,
+    config: &crate::leadership_config::LeadershipConfig,
+    cities: Option<&crate::city::CityRegistry>,
+    capture_turn: u64,
 ) -> Option<TribeMembership> {
     let tribe = registry.tribe_of(band)?;
     let mut members: Vec<BandId> = tribe.members.iter().copied().collect();
@@ -1351,7 +1403,19 @@ pub(crate) fn tribe_membership(
                     .unwrap_or_else(|| crate::systems::band_label(member))
             })
             .collect(),
+        banks: bank_readings(
+            config,
+            BankPlace::Tribe {
+                has_city: cities.is_some_and(|cities| cities.city_of_tribe(tribe.id).is_some()),
+            },
+            |specialty| (tribe.practice_of(specialty), tribe.earned_of(specialty)),
+        ),
         leader_name: tribe.leader.name.clone(),
+        leader_id: tribe.leader.id.0,
+        leader_acting: tribe.leader.acting,
+        acting_turns_left: acting_turns_left(&tribe.leader, config, capture_turn),
+        practice: tribe.practice as f32,
+        threshold: crate::leadership::leader_threshold(config, tribe.leaders_earned) as f32,
         leader_kind: match tribe.leader.kind {
             crate::tribe::TribeLeaderKind::ParamountChief => {
                 sim_schema::TRIBE_LEADER_PARAMOUNT_CHIEF
@@ -1395,6 +1459,22 @@ pub(crate) fn tribe_membership(
             .collect(),
         stage: stages.and_then(|stages| stages.of_tribe(tribe.id)),
     })
+}
+
+/// How many more turns resolve before an acting leader is made leader for good. A frame is captured
+/// after the tick advanced, so the next turn's pass runs at `capture_turn`.
+fn acting_turns_left(
+    leader: &crate::tribe::TribeLeader,
+    config: &crate::leadership_config::LeadershipConfig,
+    capture_turn: u64,
+) -> u32 {
+    if !leader.acting {
+        return 0;
+    }
+    let wait = config.acting_leader_turns;
+    let promotes_on = leader.since_turn + u64::from(wait);
+    let left = (promotes_on + 1).saturating_sub(capture_turn);
+    u32::try_from(left).map_or(wait, |left| left.min(wait))
 }
 
 /// Each input times its weight, as the wire's `TribeClosenessState`.
@@ -1487,8 +1567,11 @@ pub(crate) struct PopulationStateInputs<'a> {
     /// The band's banked practice and its leader, if it has accepted one (`crate::leadership`).
     /// `None` is a hand-built fixture with no component; it publishes as no leader and no practice.
     pub(crate) leadership: Option<&'a crate::leadership::BandLeadership>,
-    /// `leadership_config.json -> practice_threshold`, echoed on every own row.
+    /// The price of this band's next leader (`leadership::leader_threshold`).
     pub(crate) leadership_threshold: f32,
+    /// The band's bank of each kind it publishes (`leadership::bank_readings`); empty with no
+    /// component and on a detached row.
+    pub(crate) leader_banks: Vec<BankReading>,
     /// The band's progress toward a tribe (`crate::tribe`); `None` for a foreign or detached row and
     /// for a hand-built fixture, which publish the defaults.
     pub(crate) tribe: Option<TribeProgress>,
@@ -1530,6 +1613,9 @@ pub(crate) struct PopulationStateInputs<'a> {
     /// for an own resident band only; the default (nothing in sight) everywhere else.
     pub(crate) pack_watch: PackWatch,
     pub(crate) expedition_levers: &'a ExpeditionLevers<'a>,
+    /// The band's own pace in open-ground hexes a turn (`movement::group_pace`), which the client
+    /// reads for a walk it has no published turn count for.
+    pub(crate) move_pace: f32,
     pub(crate) settlement_stage_config: &'a crate::settlement_stage_config::SettlementStageConfig,
     pub(crate) travel_target: Option<UVec2>,
     /// The band's kit ledger (the minimal TOE). `None` = the ledger was never built (a hand-rolled
@@ -1650,6 +1736,23 @@ pub(crate) struct BuildSourceInputs<'a> {
     /// The grid's width and whether it wraps horizontally — what a need row's *is the herd within
     /// `band_work_range`* test measures hex distance over (hunting by need).
     pub(crate) grid: (u32, bool),
+    /// **What the band's people know of the ground its parties walk**, for the work-range test;
+    /// `None` on a fixture with no map, which reads the hex distance.
+    pub(crate) walk_ground: Option<&'a crate::travel::Ground>,
+}
+
+impl BuildSourceInputs<'_> {
+    /// Whether the band's own hands reach `source` ([`crate::work_party::in_apron`]).
+    fn within_work_range(&self, band: bevy::math::UVec2, source: bevy::math::UVec2) -> bool {
+        let range = self.labor.band_work_range;
+        match self.walk_ground {
+            Some(ground) => crate::work_party::in_apron(ground, band, source, range),
+            None => {
+                let (width, wrap) = self.grid;
+                crate::grid_utils::hex_distance_wrapped(band, source, width, wrap) <= range
+            }
+        }
+    }
 }
 
 /// **THE JOB TOKEN A ROW PUBLISHES** — the rung this band's declared build for `source` is actually
@@ -1823,6 +1926,7 @@ pub(crate) fn empty_build_sources() -> &'static BuildSourceInputs<'static> {
         map_seed: crate::HARNESS_MAP_SEED,
         flora: FLORA.get_or_init(crate::flora_config::FloraConfig::builtin),
         grid: (EMPTY_GRID_WIDTH, false),
+        walk_ground: None,
     })
 }
 
@@ -2153,6 +2257,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         band_name,
         leadership,
         leadership_threshold,
+        leader_banks,
         tribe,
         tribe_membership,
         city,
@@ -2173,6 +2278,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         work_range,
         pack_watch,
         expedition_levers,
+        move_pace,
         settlement_stage_config,
         travel_target,
         equipment,
@@ -2464,6 +2570,17 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         .fold(kit_levers.person_intrinsic.attack, f32::max);
     let camp_orders =
         camp_orders.unwrap_or_else(|| crate::army::UnitOrders::opening(kit_levers.battle));
+    // The headquarters people in the band's levy row: not soldiers.
+    let hq = band_id.map_or_else(Default::default, |band| {
+        crate::battle::system::HqHeads::of(
+            order_of_battle,
+            *band,
+            allocation.map_or(0, |alloc| {
+                alloc.workers_on(&crate::components::LaborTarget::Warrior)
+            }),
+            current_position,
+        )
+    });
     // **THE WARRIOR CARD** (`docs/plan_battles.md`): what the camp would field if a pack came now -
     // the very muster a battle opens with. A detached party has no camp to defend.
     let warrior_kit = garrison
@@ -2482,6 +2599,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 alloc,
                 camp_orders,
                 warrior_kit,
+                hq,
             )),
         )),
         _ => None,
@@ -2501,6 +2619,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 alloc,
                 camp_orders,
                 warrior_kit,
+                hq,
             )
             .round() as u32
         });
@@ -2514,6 +2633,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
                 &kit_levers.tuning,
                 alloc,
                 warrior_kit,
+                hq,
             )
             .round() as u32
         });
@@ -2663,13 +2783,12 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
     // (`LaborAllocation::muster_donors`), so a donor row's `lentToHunt` and the band's
     // `idleMustered` are what the turn takes. A band has at most one need row.
     let donor_is_local = |target: &LaborTarget| {
-        crate::hunt_by_need::source_is_local(
-            target,
-            build_sources.herds,
-            current_position,
-            build_sources.labor,
-            build_sources.grid,
-        )
+        current_position
+            .zip(crate::systems::party_source_position(
+                target,
+                build_sources.herds,
+            ))
+            .is_some_and(|(band, source)| build_sources.within_work_range(band, source))
     };
     let donor_bench = bench.and_then(crate::components::MusterBench::of);
     let muster_plan = allocation.and_then(|a| {
@@ -2988,8 +3107,6 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         is_expedition,
         expedition_mission,
         expedition_phase,
-        expedition_target_herd,
-        expedition_target_species,
         home_band_entity,
         expedition_announced,
         pending_reveal_x,
@@ -2999,8 +3116,6 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             true,
             exp.mission.as_str().to_string(),
             published_expedition_phase(exp, order_of_battle).to_string(),
-            exp.mission.target_herd().to_string(),
-            exp.mission.target_species().to_string(),
             exp.home_band.to_bits(),
             exp.announced,
             exp.pending_reveal.iter().map(|p| p.x).collect(),
@@ -3008,8 +3123,6 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         ),
         None => (
             false,
-            String::new(),
-            String::new(),
             String::new(),
             String::new(),
             0,
@@ -3035,15 +3148,13 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
     // **THIS PARTY'S PACK** = `party_workers × the per-worker carry of the pack its MISSION fills`
     // (`0` for a scout and for a normal band). The party's worker count is its working-age head-count.
     //
-    // **One carry system for every mission.** A raid's pack, a shipment's and an army's are all
+    // **One carry system for every mission.** A shipment's pack and an army's are all
     // `carry::carry_capacity` — **called, not restated**, because it is the very expression the
     // launch command refuses on, and a term that scales with the PARTY rather than with a worker
     // (a wagon holds what it holds) would live inside it where a per-worker echo could never see it.
     //
-    // **A denial party's pack** does not stop its engaging, but it still bounds what it hauls home
-    // (`docs/plan_denial_raid.md` §1).
     let expedition_carry_cap = match expedition.map(|exp| &exp.mission) {
-        Some(ExpeditionMission::Deny { .. }) | Some(ExpeditionMission::Trade { .. }) => {
+        Some(ExpeditionMission::Trade { .. }) => {
             crate::carry::carry_capacity(working_age, expedition_levers.carry).to_f32()
         }
         // A scout hauls nothing it was sent for, a stationed party carries no pack at all (its home
@@ -3518,7 +3629,6 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         pending_reveal_x,
         pending_reveal_y,
         expedition_carry_cap,
-        expedition_target_herd,
         travel_target_x,
         travel_target_y,
         supply_network_id: supply_membership.network_of(entity),
@@ -3571,10 +3681,10 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         settlement_stage,
         food_income,
         food_consumption,
-        // Hunt and raid-forecast levers (global config, echoed onto every cohort — the outfit UI
+        // Hunt and finish-forecast levers (global config, echoed onto every cohort — the outfit UI
         // reads them off the selected resident band).
         hunt_per_worker_provisions: expedition_levers.hunt_per_worker_provisions,
-        expedition_forecast_horizon_turns: expedition_levers.hunt_forecast_horizon_turns,
+        expedition_forecast_horizon_turns: expedition_levers.finish_forecast_horizon_turns,
         // **The RESOLVED shipment carry, echoed onto every cohort** — the outfit UI prices a
         // manifest for a party that does not exist yet, so no per-party field can serve that screen.
         // This one is the sim's answer rather than a lever quote: `party_workers × this` is the cap the launch command enforces, and it is the
@@ -3584,7 +3694,7 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         // The other two thirds of the mass expression, so the cargo picker runs the sim's own rule
         // rather than watching a meter that cannot move.
         expedition_trade_fodder_carry_weight: expedition_levers.carry_fodder_weight,
-        band_move_tiles_per_turn: expedition_levers.band_move_tiles_per_turn as f32,
+        band_move_tiles_per_turn: move_pace,
         // The band's hay reserve (Flora Roster F3) — the FODDER key of the same `LocalStore` its
         // provisions ride, surfaced as a scalar so the client can show it beside the food reserve. It
         // also rides the full `stores` list above, but a named scalar spares the client a key lookup.
@@ -3601,6 +3711,10 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             .as_ref()
             .map_or(0, |_| pack_watch.packs_in_sight),
         pack_closing: warrior_card.as_ref().is_some_and(|_| pack_watch.closing),
+        pack_heading_for_band: warrior_card
+            .as_ref()
+            .and(pack_watch.heading_for)
+            .map_or(0, |band| band.0),
         // **WHAT THE SHELF COVERS, IN THE PANELS A WANT IS STATED IN** - one row per material a rung
         // counts by quality, on the build axis and on the upkeep axis (`LadderConfig::on_hand_for_want`).
         material_store_panels_build: counted_store_panels(
@@ -3655,10 +3769,6 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         // The two derived halves of the published triple; `working_age` above is the third.
         children_count: age_brackets.children,
         elders_count: age_brackets.elders,
-        // **The name of the quarry, beside the id that keys it.** Appended last (append-only wire
-        // discipline) — the client renders this and joins on `expedition_target_herd` only for the
-        // herd's *live position*, which is the one fact that genuinely needs live telemetry.
-        expedition_target_species,
         hunt_crews,
         // **The shipment a trade party is carrying** (appended last). Zero/empty for every other
         // mission, including a resident band — a band's own store is not a shipment.
@@ -3934,9 +4044,10 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         leadership_from_tribe: leadership.map_or(0.0, |l| l.from_tribe as f32),
         // The treaty terms an envoy party will post on arrival; empty on every other row.
         envoy_terms: match expedition.and_then(|exp| exp.mission.shipment_terms()) {
-            Some(crate::components::ShipmentTerms::Envoy { proposed, .. }) => {
-                crate::snapshot::treaties::terms_state(proposed)
-            }
+            Some(crate::components::ShipmentTerms::Envoy {
+                errand: crate::warn_dealings::EnvoyErrand::Treaty(proposed),
+                ..
+            }) => crate::snapshot::treaties::terms_state(proposed),
             _ => Default::default(),
         },
         // **The long-move forecast is the shed the move would run**, from the same function — no
@@ -3990,6 +4101,23 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
             .map(|t| t.works.clone())
             .unwrap_or_default(),
         tribe_id: tribe_membership.as_ref().map_or(0, |t| t.id),
+        leader_id: leadership
+            .and_then(|l| l.leader.as_ref())
+            .map_or(0, |leader| leader.id.0),
+        leaders_earned: leadership.map_or(0, |l| l.ever_earned()),
+        tribe_leader_id: tribe_membership.as_ref().map_or(0, |t| t.leader_id),
+        tribe_leader_acting: tribe_membership.as_ref().is_some_and(|t| t.leader_acting),
+        tribe_leader_acting_turns_left: tribe_membership
+            .as_ref()
+            .map_or(0, |t| t.acting_turns_left),
+        tribe_leadership_practice: tribe_membership.as_ref().map_or(0.0, |t| t.practice),
+        tribe_leadership_threshold: tribe_membership.as_ref().map_or(0.0, |t| t.threshold),
+        leader_banks: leader_bank_states(&leader_banks),
+        leader_help: leadership.map_or_else(Vec::new, leader_help_states),
+        tribe_leader_banks: tribe_membership
+            .as_ref()
+            .map(|t| leader_bank_states(&t.banks))
+            .unwrap_or_default(),
         tribe_member_bands: tribe_membership
             .as_ref()
             .map(|t| t.member_bands.clone())
@@ -4035,7 +4163,9 @@ pub(crate) fn population_state(inputs: PopulationStateInputs<'_>) -> PopulationC
         militia: warrior_card.as_ref().map_or(0, |(alloc, _)| alloc.militia),
         stationed_soldiers: garrison.as_ref().map_or(0, |force| force.warriors as u32),
         levied_soldiers: warrior_card.as_ref().map_or(0, |(alloc, _)| {
-            alloc.workers_on(&crate::components::LaborTarget::Warrior)
+            alloc
+                .workers_on(&crate::components::LaborTarget::Warrior)
+                .saturating_sub(hq.total())
         }),
         levy_government,
         army_toe: warrior_card
@@ -4546,11 +4676,13 @@ static EMPTY_PARENT_STORE: std::sync::OnceLock<LocalStore> = std::sync::OnceLock
 
 /// **The wild packs a band's people sees near the band's camp** (Predators Phase 4): how many sighted
 /// packs stand within `predators.pursuit_radius` of this camp (so a far scout's sighting never lights
-/// an unrelated camp), and whether one of them has set off for this very camp.
+/// an unrelated camp), whether one of them has set off for this very camp, and which other camp of
+/// theirs the nearest of the rest has set off for.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct PackWatch {
     pub(crate) packs_in_sight: u32,
     pub(crate) closing: bool,
+    pub(crate) heading_for: Option<crate::components::BandId>,
 }
 
 impl PackWatch {
@@ -4568,11 +4700,18 @@ impl PackWatch {
             return Self::default();
         };
         let mut watch = Self::default();
+        let mut nearest_elsewhere = u32::MAX;
         for (_, pack) in sighted.of_people(people) {
-            if crate::grid_utils::hex_distance_wrapped(pack.tile, camp, width, wrap)
-                <= pursuit_radius
-            {
+            let distance = crate::grid_utils::hex_distance_wrapped(pack.tile, camp, width, wrap);
+            if distance <= pursuit_radius {
                 watch.packs_in_sight += 1;
+                if pack.closing_band.is_some()
+                    && pack.closing_band != band
+                    && distance < nearest_elsewhere
+                {
+                    nearest_elsewhere = distance;
+                    watch.heading_for = pack.closing_band;
+                }
             }
             if band.is_some() && pack.closing_band == band {
                 watch.closing = true;
@@ -4644,8 +4783,8 @@ mod tests {
             materials: MATERIALS.get_or_init(crate::materials_config::MaterialsConfig::builtin),
             carry_fodder_weight: cfg.carry.fodder_carry_weight,
             hunt_per_worker_provisions: 0.0,
-            hunt_forecast_horizon_turns: cfg.hunt.forecast_horizon_turns,
-            band_move_tiles_per_turn: 1,
+            finish_forecast_horizon_turns: crate::labor_config::LaborConfig::builtin()
+                .finish_forecast_horizon_turns,
             settle_min_founding_workers: cfg.settle.min_founding_workers,
             settle_parent_min_workers: cfg.settle.parent_min_workers,
             move_ferry_reach_tiles: crate::carry::move_ferry_reach_tiles(
@@ -4742,6 +4881,7 @@ mod tests {
             band_name: None,
             leadership: None,
             leadership_threshold: 0.0,
+            leader_banks: Vec::new(),
             tribe: None,
             tribe_membership: None,
             city: None,
@@ -4777,6 +4917,7 @@ mod tests {
             work_range: 0,
             pack_watch: PackWatch::default(),
             expedition_levers: &levers(),
+            move_pace: 1.0,
             settlement_stage_config:
                 &crate::settlement_stage_config::SettlementStageConfig::builtin(),
             travel_target: None,
@@ -4820,6 +4961,7 @@ mod tests {
                     fauna_id: "test-herd".to_string(),
                     floor: 0.5,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers: 4,
                 kit: None,

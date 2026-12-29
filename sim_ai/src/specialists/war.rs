@@ -32,7 +32,7 @@
 use sim_runtime::{CommandPayload, SightedArmyState, UnitOrderAction, UnitState};
 
 use super::targeting::{
-    estimated_size, is_sendable, Target, Targeting, KIND_SCOUTS, KIND_WAR_PARTY, STATUS_HOME,
+    estimated_size, is_sendable, marches_on_band, Target, Targeting, KIND_WAR_PARTY, STATUS_HOME,
 };
 use super::{intent_key, Cost, Proposal, Proposals, Specialist, SpecialistId, INTENT_CLASS_RAID};
 use crate::geometry::Tile;
@@ -47,6 +47,8 @@ pub const SPECIALIST_WAR: SpecialistId = "war";
 /// `UnitState::status` words (`army/mod.rs`).
 const STATUS_MARCHING: &str = "marching";
 const STATUS_RETURNING: &str = "returning";
+/// A unit standing on a source it scattered a crew from (`warn_soldiers.rs`).
+pub(crate) const STATUS_HOLDING: &str = "holding";
 const STATUS_AWAITING_VICTORY: &str = "awaiting_victory";
 /// The victory orders sent (`unit_victory`).
 /// The `<what>` tokens of an intent key; the class token is [`INTENT_CLASS_RAID`].
@@ -58,11 +60,12 @@ const WHAT_ATTACK: &str = "attack";
 /// `UnitState::status` words of an away unit that may still be sent at an army (not fighting, not
 /// waiting on a victory order). An `assembling` unit is away (it stands in its own camp for its first
 /// turn) and is retargeted in place without restarting the assembly.
-const STATUSES_RETARGETABLE: [&str; 5] = [
+const STATUSES_RETARGETABLE: [&str; 6] = [
     "assembling",
     "mustering",
     "marching",
     "arrived",
+    STATUS_HOLDING,
     STATUS_RETURNING,
 ];
 /// A duty is weighed at face value; the score only orders the log.
@@ -73,6 +76,28 @@ const DUTY_SCORE: f32 = 1.0;
 enum WarTarget {
     Band(u64),
     Army(u64),
+}
+
+/// **Whether giving soldiers to `squad` would put a headquarters past the units its leader handles.**
+/// A unit counts once it has soldiers or is asked for them; asking in one that already does adds
+/// nothing anywhere above it.
+fn overloads_headquarters(army: &[UnitState], squad: &UnitState) -> bool {
+    let occupied = |unit: &UnitState| unit.warriors > 0 || unit.soldiers_want > 0;
+    let mut child = squad;
+    while !occupied(child) {
+        let Some(parent) = army.iter().find(|unit| unit.id == child.parent) else {
+            break;
+        };
+        let under = army
+            .iter()
+            .filter(|unit| unit.parent == parent.id && occupied(unit))
+            .count();
+        if parent.hq_units_limit > 0 && under >= parent.hq_units_limit as usize {
+            return true;
+        }
+        child = parent;
+    }
+    false
 }
 
 pub struct War {
@@ -90,10 +115,6 @@ impl War {
         }
     }
 
-    fn levers(&self) -> &WarTuning {
-        &self.targeting.levers
-    }
-
     /// **The best sighted army this unit may be sent at**: within `reach_tiles` of the unit's band
     /// and weaker by the odds lever (`enemy warriors x fight_odds <= own warriors`). Gain is
     /// `enemy / own x fight_odds` (`0..=1`, `1` at exactly the odds) discounted by distance as a
@@ -107,8 +128,9 @@ impl War {
         // The unit's own hex: the party's while away, the camp's at home.
         // **A unit on its way to a camp is not drawn off by the scouts watching it**: they step
         // back as it comes on, so a chase would only take it off its road.
+        // A march or a hold at a source is no road to a camp: scouts may draw it off.
         let on_the_road =
-            unit.target_band != 0 && unit.status != STATUS_HOME && unit.status != STATUS_RETURNING;
+            marches_on_band(unit) && unit.status != STATUS_HOME && unit.status != STATUS_RETURNING;
         self.best_army_for(
             view,
             Tile::new(unit.x, unit.y),
@@ -118,7 +140,8 @@ impl War {
         )
     }
 
-    /// [`Self::best_army`] for any would-be force: `own` warriors standing at `from`.
+    /// [`Targeting::best_army_for`]: the best army a would-be force of `own` warriors at `from`
+    /// may be sent at.
     fn best_army_for<'a>(
         &self,
         view: &'a SeatView,
@@ -127,28 +150,8 @@ impl War {
         odds: f32,
         scouts_too: bool,
     ) -> Option<(&'a SightedArmyState, f32, u32)> {
-        let grid = view.grid();
-        let reach = self.levers().reach_tiles;
-        view.snapshot
-            .sighted_armies
-            .iter()
-            .filter(|enemy| enemy.in_sight && estimated_size(enemy) > 0)
-            .filter(|enemy| scouts_too || enemy.kind != KIND_SCOUTS)
-            .filter(|enemy| estimated_size(enemy) as f32 * odds <= own as f32)
-            .filter_map(|enemy| {
-                let distance = grid.distance(from, Tile::new(enemy.x, enemy.y));
-                if distance > reach {
-                    return None;
-                }
-                let nearness = 1.0 - distance as f32 / (reach as f32 + 1.0);
-                let gain = estimated_size(enemy) as f32 * odds / own as f32 * nearness;
-                Some((enemy, gain, distance))
-            })
-            .min_by(|a, b| {
-                b.1.total_cmp(&a.1)
-                    .then(a.2.cmp(&b.2))
-                    .then(a.0.unit.cmp(&b.0.unit))
-            })
+        self.targeting
+            .best_army_for(view, from, own, odds, scouts_too)
     }
 
     /// The `unit_attack` bid for `unit` on its best sighted army, if there is one.
@@ -293,10 +296,17 @@ impl War {
                 unit.home_band,
                 self.unit_order(UnitOrderAction::Recall { unit: unit.id }),
                 DUTY_SCORE,
-                format!(
-                    "{} is out of supply on the march to band {}: recall",
-                    unit.name, unit.target_band
-                ),
+                if marches_on_band(unit) {
+                    format!(
+                        "{} is out of supply on the march to band {}: recall",
+                        unit.name, unit.target_band
+                    )
+                } else {
+                    format!(
+                        "{} is out of supply on the march to a source: recall",
+                        unit.name
+                    )
+                },
             )),
             _ => None,
         }
@@ -308,11 +318,7 @@ impl War {
     fn march_squad(&self, view: &SeatView, sendable: &[&UnitState], band: u64) -> Option<Proposal> {
         sendable
             .iter()
-            .filter(|unit| {
-                unit.status == STATUS_HOME
-                    && unit.kind != KIND_WAR_PARTY
-                    && unit.warriors >= self.levers().min_warriors_to_raid
-            })
+            .filter(|unit| self.targeting.is_ready_squad(unit))
             .filter_map(|unit| {
                 let home = view.band(unit.home_band)?;
                 let target =
@@ -329,6 +335,7 @@ impl War {
                     self.unit_order(UnitOrderAction::March {
                         unit: unit.id,
                         target_band: target.band,
+                        source: None,
                         food_turns: None,
                         muster: None,
                     }),
@@ -452,7 +459,6 @@ impl War {
     ///   is asked for it (`unit_resize`); the levy fills it over the next turns and the Squad is
     ///   then marched (or sent at an army).
     fn raise_for_war(&self, view: &SeatView, goals: WarGoals) -> Option<Proposal> {
-        let min = self.levers().min_warriors_to_raid;
         // What the aim picks for a force of `party` warriors standing at `from`: the target, its
         // gain, its distance and the reason's tail.
         let pick = |from: Tile, party: u32| -> Option<(WarTarget, f32, u32, String)> {
@@ -489,15 +495,9 @@ impl War {
         };
         let best = view
             .own_bands(self.faction)
-            .filter(|band| {
-                band.tribe_id == 0
-                    && band.militia >= min
-                    && band.war_party_max >= min
-                    && goals.army_wanted >= min
-            })
             .filter_map(|band| {
                 // Never ask for more than can go: the sim refuses a count above `war_party_max`.
-                let party = goals.army_wanted.min(band.war_party_max).min(band.militia);
+                let party = self.targeting.war_party_size(band, goals.army_wanted)?;
                 let (target, gain, distance, reason) = pick(band_tile(band), party)?;
                 Some((band.band_id, party, (target, gain, distance, reason)))
             })
@@ -521,6 +521,7 @@ impl War {
                     count: party,
                     target_band,
                     target_unit,
+                    source: None,
                     food_turns: None,
                 }),
                 gain,
@@ -539,7 +540,11 @@ impl War {
                 Some((squad, gain, distance, reason))
             })
             .max_by(|a, b| {
-                a.1.total_cmp(&b.1)
+                // A Squad that leaves every headquarters within what its leader handles comes first.
+                let room = |squad: &UnitState| !overloads_headquarters(&view.snapshot.army, squad);
+                room(a.0)
+                    .cmp(&room(b.0))
+                    .then(a.1.total_cmp(&b.1))
                     .then(b.2.cmp(&a.2))
                     .then(b.0.id.cmp(&a.0.id))
             })
@@ -567,6 +572,7 @@ mod tests {
     use super::*;
     use crate::orchestrator::Goals;
     use crate::profile::AiProfiles;
+    use crate::specialists::targeting::{KIND_HEADQUARTERS, KIND_SCOUTS};
     use crate::view::VISIBILITY_ACTIVE;
     use sim_runtime::{PopulationCohortState, WorldSnapshot};
 
@@ -879,6 +885,7 @@ mod tests {
             UnitOrderAction::March {
                 unit: 2,
                 target_band: RIVAL_BAND,
+                source: None,
                 food_turns: None,
                 muster: None
             }
@@ -892,6 +899,45 @@ mod tests {
             matches!(action(&proposals[0]), UnitOrderAction::Resize { warriors, .. } if *warriors == army_wanted),
             "{proposals:?}"
         );
+    }
+
+    #[test]
+    fn the_levy_is_asked_in_a_squad_whose_headquarters_has_room() {
+        let army_wanted = wanted(20);
+        let plan = attack_band(RIVAL_BAND, army_wanted);
+        let squad = |id: u64, parent: u64, want: u32| UnitState {
+            parent,
+            soldiers_want: want,
+            ..unit(id, KIND_SQUAD, 0, STATUS_HOME)
+        };
+        let headquarters = |id: u64, limit: u32| UnitState {
+            hq_units_limit: limit,
+            has_home_band: false,
+            ..unit(id, "unit", 0, STATUS_HOME)
+        };
+        // Unit 20 already handles the one it can; unit 30 has room.
+        let mut v = view(
+            vec![
+                headquarters(20, 1),
+                headquarters(30, 1),
+                squad(1, 20, army_wanted),
+                squad(2, 20, 0),
+                squad(3, 30, 0),
+            ],
+            20,
+            3,
+        );
+        v.snapshot.populations[0].militia = HOME_WARRIORS;
+        v.snapshot.populations[0].war_party_max = HOME_WARRIORS;
+        v.snapshot.populations[0].tribe_id = 9;
+        let asked = |v: &SeatView| match action(&propose(&plan, v)[0]) {
+            UnitOrderAction::Resize { unit, .. } => *unit,
+            other => panic!("a resize: {other:?}"),
+        };
+        assert_eq!(asked(&v), 3);
+        // With no room anywhere the levy is still asked.
+        v.snapshot.army.retain(|unit| unit.id != 3);
+        assert_eq!(asked(&v), 2);
     }
 
     #[test]
@@ -1103,6 +1149,25 @@ mod tests {
     }
 
     #[test]
+    fn a_sighted_headquarters_is_left_alone() {
+        let drafted = || vec![unit(2, KIND_SQUAD, 12, STATUS_HOME)];
+        let mut headquarters = sighted(1 << 61, 2, 1);
+        headquarters.kind = KIND_HEADQUARTERS.to_string();
+        let plan = defend(wanted(0));
+        let ignored = propose(
+            &plan,
+            &view_with_army(drafted(), vec![headquarters.clone()]),
+        );
+        assert_eq!(attack_of(&ignored), None, "{ignored:?}");
+        // An army farther off is still attacked.
+        let army = propose(
+            &plan,
+            &view_with_army(drafted(), vec![headquarters, sighted(77, 2, 3)]),
+        );
+        assert_eq!(attack_of(&army), Some((2, 77)), "{army:?}");
+    }
+
+    #[test]
     fn a_unit_marching_on_a_camp_ignores_scouts_but_not_an_army() {
         let marching = || {
             let mut unit = unit(2, KIND_SQUAD, 12, STATUS_MARCHING);
@@ -1125,6 +1190,78 @@ mod tests {
         home_bound[0].status = STATUS_RETURNING.to_string();
         let chased = propose(&plan, &view_with_army(home_bound, vec![recon]));
         assert_eq!(attack_of(&chased), Some((2, 1 << 62)), "{chased:?}");
+    }
+
+    /// **A unit holding a source can answer a threat**: `holding` is a retargetable status, so a
+    /// weaker army in reach is attacked by it; a unit in a status that is not retargetable is not.
+    /// Scouts do not draw a source march off, as they do not draw one at a camp: but a march at a
+    /// source is no road to a camp, so they may.
+    #[test]
+    fn a_unit_holding_a_source_is_retargeted_at_an_army() {
+        let source = sim_runtime::WarnSourceState {
+            kind: sim_runtime::WARN_SOURCE_TILE,
+            x: 1,
+            y: 0,
+            herd_id: String::new(),
+        };
+        let at_source = |status: &str| {
+            let mut held = unit(2, KIND_SQUAD, 12, status);
+            held.target_band = RIVAL_BAND;
+            held.target_source = source.clone();
+            vec![held]
+        };
+        let plan = defend(wanted(0));
+        let armies = || vec![sighted(77, 3, 3)];
+        let holding = propose(&plan, &view_with_army(at_source(STATUS_HOLDING), armies()));
+        assert_eq!(attack_of(&holding), Some((2, 77)), "{holding:?}");
+        let awaiting = propose(
+            &plan,
+            &view_with_army(at_source(STATUS_AWAITING_VICTORY), armies()),
+        );
+        assert_eq!(
+            attack_of(&awaiting),
+            None,
+            "liveness: a status that is not retargetable"
+        );
+        // Scouts watching a source march are a target: it is on no road to a camp.
+        let mut recon = sighted(1 << 62, 2, 1);
+        recon.kind = KIND_SCOUTS.to_string();
+        let marching = propose(
+            &plan,
+            &view_with_army(at_source(STATUS_MARCHING), vec![recon]),
+        );
+        assert_eq!(attack_of(&marching), Some((2, 1 << 62)), "{marching:?}");
+    }
+
+    /// **The out-of-supply recall reads sensibly for a march on a source**: no band is named.
+    #[test]
+    fn the_recall_of_a_source_march_names_no_band() {
+        let mut march = unit(3, KIND_SQUAD, 6, STATUS_MARCHING);
+        march.in_supply = false;
+        march.target_band = RIVAL_BAND;
+        let on_band = propose(&plan_of(None), &view(vec![march.clone()], 20, 3));
+        assert!(
+            on_band[0].reason.contains("march to band 50"),
+            "{}",
+            on_band[0].reason
+        );
+        march.target_source = sim_runtime::WarnSourceState {
+            kind: sim_runtime::WARN_SOURCE_TILE,
+            x: 1,
+            y: 0,
+            herd_id: String::new(),
+        };
+        let on_source = propose(&plan_of(None), &view(vec![march], 20, 3));
+        assert!(
+            on_source[0].reason.contains("a source"),
+            "{}",
+            on_source[0].reason
+        );
+        assert!(
+            !on_source[0].reason.contains("band 50"),
+            "{}",
+            on_source[0].reason
+        );
     }
 
     #[test]

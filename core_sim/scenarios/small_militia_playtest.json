@@ -76,7 +76,8 @@
             "target_x": 12,
             "target_y": 12,
             "take_species": [],
-            "move_with_herd": false
+            "move_with_herd": false,
+            "leave_kill": false
           }
         }
       ],

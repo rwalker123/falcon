@@ -841,12 +841,12 @@ func run(harness) -> void:
 		{"faction": 0, "entity": 601, "band_id": 4601, "name": ORB_STARVING_BAND_NAME,
 			"size": 120, "turns_of_food": 3.0, "activity": "forage",
 			"current_x": 21, "current_y": 15},
-		# A detached denial raid, also starving — it must NOT emit a band-class starving entry, and
+		# A detached party, also starving — it must NOT emit a band-class starving entry, and
 		# it must not disturb what the two bands after it are CALLED. It carries its HOME band's name,
 		# which is the wire contract (issue #615) and the shape the client must stay correct under.
 		{"faction": 0, "entity": 650, "band_id": 4650, "name": ORB_STARVING_BAND_NAME,
 			"size": 6, "turns_of_food": 2.0, "is_expedition": true,
-			"expedition_mission": "deny", "expedition_phase": "hunting", "home_band_entity": 601,
+			"expedition_mission": "scout", "expedition_phase": "outbound", "home_band_entity": 601,
 			"current_x": 25, "current_y": 18},
 		# Losing population: 90 → 78, well-fed but 12 emigrated last turn → "people leaving".
 		{"faction": 0, "entity": 602, "band_id": 4602, "name": ORB_LOSING_BAND_NAME,

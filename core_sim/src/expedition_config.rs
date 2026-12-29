@@ -57,12 +57,8 @@ pub struct ExpeditionConfig {
     /// this`.
     pub provision_draw_per_worker_per_tile: f32,
     /// Provisions the party consumes per turn = `party × this`. Non-fatal at zero in v1
-    /// (deterministic success). Scouts and shipments only — a raiding party lives off its own kills.
+    /// (deterministic success). Scouts and shipments only.
     pub provision_upkeep_per_worker: f32,
-    /// Raiding-party tuning — the pack a denial raid hauls home in, how close it must stand to its
-    /// herd, and how far its forecast looks. The block keeps its `hunt` name: it is the hunt *job's*
-    /// party, whichever mission sends it.
-    pub hunt: HuntExpeditionConfig,
     /// **THE pack** — what one person carries and what each kind of good weighs in it, for every
     /// carrier: a band split, a long move, a trade shipment ([`crate::carry`]).
     pub carry: CarryConfig,
@@ -74,21 +70,6 @@ pub struct ExpeditionConfig {
     /// Party defection — when a detached party leaves its people for a better-off one
     /// (`docs/plan_band_fission.md` §Defection).
     pub defection: DefectionConfig,
-}
-
-/// Raiding-party levers — the detached party a denial raid sends (`docs/plan_denial_raid.md`). The
-/// party follows its herd, works it, and carries home what fits in its pack (`carry::carry_capacity` of
-/// the party — the raid has no pack lever of its own). A far *hunt* is not an expedition at all: it is a work party (`crate::work_party`), tuned in `labor_config.json`.
-#[derive(Debug, Clone, Deserialize)]
-pub struct HuntExpeditionConfig {
-    /// How close (hex distance) the party must be to the herd to take food this turn.
-    pub reach_tiles: u32,
-    /// How far forward the denial forecast (`denial_forecast`) simulates the raid before giving up
-    /// and reporting `horizon` (or `repelled`). Default **60**. It bounds query time — each
-    /// projection costs `3 × this` turn-steps — and past it the exact turn count carries no
-    /// information a player can act on. **Echoed onto every cohort** as
-    /// `expeditionForecastHorizonTurns`, the scale the forecast's `0` sentinels are relative to.
-    pub forecast_horizon_turns: u32,
 }
 
 /// Scout opportunistic-replenish levers: the scout's own use of the shared `hunt_take` primitive.
@@ -180,8 +161,7 @@ impl ExpeditionConfig {
     ///
     /// Deliberately **unbounded** (they have coherent meanings at their extremes, so bounding them
     /// would be inventing policy): `comm_range_tiles` (`0` = "the party must physically walk back
-    /// into camp to report") and the upper end of `hunt.forecast_horizon_turns` (it costs query
-    /// time, on demand, which is an operator's call rather than an invariant).
+    /// into camp to report").
     pub fn validate(&self) -> Result<(), ExpeditionConfigError> {
         // Negative/NaN would saturate to `0` in `effective_comm_range`'s `as u32` cast, silently
         // zeroing the comm range whatever `comm_range_tiles` says.
@@ -201,17 +181,6 @@ impl ExpeditionConfig {
         require_non_negative_finite(
             "provision_upkeep_per_worker",
             self.provision_upkeep_per_worker,
-        )?;
-
-        // The take *and* the trip-completion decision both live inside the reach guard; `0` demands
-        // the party stand on the herd's exact tile, which a roaming herd may never allow.
-        require_at_least("hunt.reach_tiles", self.hunt.reach_tiles, MIN_COUNTED_LEVER)?;
-        // **The bug this validator was written for.** The forecast loops `1..=horizon`, so a `0`
-        // horizon simulates zero turns and every raid reports a verdict it never ran.
-        require_at_least(
-            "hunt.forecast_horizon_turns",
-            self.hunt.forecast_horizon_turns,
-            MIN_COUNTED_LEVER,
         )?;
 
         // THE pack = `workers × the porter's lift`. At `0` nobody can carry anything — every split
@@ -492,10 +461,6 @@ mod tests {
         assert_eq!(config.observe_sight_range, 9);
         assert!(config.provision_draw_per_worker_per_tile > 0.0);
         assert!(config.provision_upkeep_per_worker > 0.0);
-        assert!(config.hunt.reach_tiles >= 1);
-        // The forecast horizon must simulate at least one turn — at `0` the forecast's
-        // `1..=horizon` loop runs zero times and EVERY raid reports a verdict it never ran.
-        assert!(config.hunt.forecast_horizon_turns >= 1);
         assert!(config.replenish.low_turns >= 1);
         assert!(config.replenish.reach_tiles >= 1);
         // A floor of `0` would refuse nothing, so the gate must ship above it.
@@ -518,36 +483,6 @@ mod tests {
             config.validate().is_ok(),
             "a zero threshold is a legal setting"
         );
-    }
-
-    /// **The regression this validator exists for.** A `0` forecast horizon used to be accepted
-    /// silently and blanked every raid forecast (zero simulated turns). It must now be *rejected*,
-    /// not merely "not shipped".
-    #[test]
-    fn zero_forecast_horizon_is_rejected() {
-        let mut config = valid_config();
-        config.hunt.forecast_horizon_turns = 0;
-        assert_rejects(config, "hunt.forecast_horizon_turns");
-    }
-
-    /// The guard must hold through the real load path too — an `EXPEDITION_CONFIG_PATH`-style JSON
-    /// override with a `0` horizon is refused by `from_json_str`, so it can never reach the sim.
-    #[test]
-    fn zero_forecast_horizon_is_rejected_when_loaded_from_json() {
-        let json = BUILTIN_EXPEDITION_CONFIG.replace(
-            "\"forecast_horizon_turns\": 60",
-            "\"forecast_horizon_turns\": 0",
-        );
-        assert!(
-            json != BUILTIN_EXPEDITION_CONFIG,
-            "the builtin's forecast_horizon_turns default moved — update this test's patch"
-        );
-        match ExpeditionConfig::from_json_str(&json) {
-            Err(ExpeditionConfigError::Invalid { field, .. }) => {
-                assert_eq!(field, "hunt.forecast_horizon_turns");
-            }
-            other => panic!("a 0-horizon override must be rejected at load, got {other:?}"),
-        }
     }
 
     /// One rejection case: the field the error must blame, and the mutation that breaks it.
@@ -575,8 +510,6 @@ mod tests {
             ("provision_upkeep_per_worker", |c| {
                 c.provision_upkeep_per_worker = -1.0
             }),
-            // Reach 0 → the party must stand on a roaming herd's exact tile to ever take or finish.
-            ("hunt.reach_tiles", |c| c.hunt.reach_tiles = 0),
             // 0 → a scout never tops up / must stand on the herd's exact tile.
             ("replenish.low_turns", |c| c.replenish.low_turns = 0),
             ("replenish.reach_tiles", |c| c.replenish.reach_tiles = 0),

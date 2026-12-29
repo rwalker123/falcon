@@ -228,7 +228,6 @@ fn a_pack_that_seats_one_and_a_half_animals_carries_one_and_a_half() {
     assert_eq!(
         hunt_take_bound(
             AMPLE_CEILING,
-            AMPLE_CEILING,
             PACK,
             BODY_MASS,
             BROUGHT_DOWN,
@@ -245,7 +244,7 @@ fn a_pack_that_seats_one_and_a_half_animals_carries_one_and_a_half() {
 /// A herd standing on the floor its hunters named hands over nothing — and the party never goes after
 /// it, so restraint costs no casualties and no wear. That the *engagement* is where the room binds is
 /// the assertion: a take that engaged normally and then declined to kill what it had already fought
-/// would satisfy "yields nothing" while being denial rather than restraint.
+/// would satisfy "yields nothing" while being slaughter rather than restraint.
 #[test]
 fn the_floor_stops_the_engagement_so_a_herd_at_it_yields_nothing() {
     /// Leave the whole herd standing — the floor sits exactly on the stock.

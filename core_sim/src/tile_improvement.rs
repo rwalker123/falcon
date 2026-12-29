@@ -42,6 +42,7 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+use crate::belief_config::BeliefConfig;
 use crate::components::{BandId, LaborAllocation, LaborTarget, PopulationCohort};
 use crate::intensification::{
     interpolate, rung_span, upkeep_shortfall, BranchId, BuildGate, BuildTurns, LadderConfig,
@@ -106,6 +107,9 @@ pub struct TileImprovement {
     pub upkeep_demanded: Option<f32>,
     /// What the crews paid toward the bill this turn.
     pub upkeep_supplied: f32,
+    /// The best Religious help among the bands that paid its keeping this turn
+    /// (`crate::leader_work`); taken by `belief::advance_improvement_belief`.
+    pub keeper_help: f32,
     /// **How many of the crews' hands the keeping took this turn** - a working's `upkeep_hands`.
     pub upkeep_hands: f32,
     /// **The keeping tools this turn's crews claimed**, one line per `(faction, item)`.
@@ -155,6 +159,7 @@ impl TileImprovement {
             contents: crate::components::FoodMix::default(),
             spoiled_this_turn: NO_FOOD_SPOILED,
             upkeep_demanded: None,
+            keeper_help: 0.0,
             upkeep_supplied: NO_UPKEEP_DEMAND,
             upkeep_hands: NO_HANDS_ON_THE_IMPROVEMENT,
             upkeep_toe: Vec::new(),
@@ -298,6 +303,15 @@ pub struct TileImprovementRegistry {
 }
 
 impl TileImprovementRegistry {
+    /// **Whether a standing monument is on `tile`**: an improvement whose HELD rung
+    /// `belief_config.json` -> `improvement_belief` lists. A half-built one holds the rung beneath.
+    pub fn holds_monument(&self, tile: UVec2, belief: &BeliefConfig) -> bool {
+        belief.improvement_belief.iter().any(|source| {
+            self.get(tile, source.rung.branch)
+                .is_some_and(|improvement| improvement.held_rung() == source.rung)
+        })
+    }
+
     fn key(tile: UVec2, branch: BranchId) -> TileImprovementKey {
         (tile.y, tile.x, branch)
     }
@@ -344,6 +358,11 @@ impl TileImprovementRegistry {
 
     pub fn iter(&self) -> impl Iterator<Item = &TileImprovement> {
         self.improvements.values()
+    }
+
+    /// **Remove the improvement of `branch` on `tile`** outright (a razed one), handing it back.
+    pub fn remove(&mut self, tile: UVec2, branch: BranchId) -> Option<TileImprovement> {
+        self.improvements.remove(&Self::key(tile, branch))
     }
 
     /// The band kind's improvements.

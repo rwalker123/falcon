@@ -1,6 +1,7 @@
 //! `SnapshotDecoder` -- the GDScript entry point that turns a FlatBuffers envelope
 //! into the snapshot `Dictionary` the client renders from.
 
+use crate::dict::leaders::{leader_statistics_to_array, leaders_to_array};
 use godot::meta::AsArg;
 use godot::prelude::*;
 use shadow_scale_flatbuffers::shadow_scale::sim as fb;
@@ -22,6 +23,7 @@ use crate::dict::culture::{
 };
 use crate::dict::dealings::{
     dealings_to_array, goodwill_delta_dict, trade_history_to_array, treaties_delta_dict,
+    warn_off_changed, warn_off_to_dict,
 };
 use crate::dict::deposits::deposits_to_array;
 use crate::dict::economy::faction_inventory_to_array;
@@ -893,6 +895,13 @@ fn decode_delta_against(
     if let Some(dealings) = delta.dealings().and_then(|s| s.dealings()) {
         frame.insert_changed("dealings", &dealings_to_array(dealings));
     }
+    // **WARN-OFF** (#844): one `Whole` in capture, so any list present restates every list and an absent
+    // section is "unchanged".
+    if let Some(warn_off) = delta.warnOff() {
+        if warn_off_changed(warn_off) {
+            frame.insert_changed("warn_off", &warn_off_to_dict(warn_off));
+        }
+    }
     // The trade history is diffed whole by the sim: the list rides only when it moved, and
     // present-and-EMPTY means "no records now".
     if let Some(records) = delta.tradeHistory().and_then(|s| s.records()) {
@@ -902,6 +911,13 @@ fn decode_delta_against(
     // battle now" (a settled battle rides one frame, then the list empties).
     if let Some(battles) = delta.battles().and_then(|s| s.battles()) {
         frame.insert_changed("battles", &battles_to_array(battles));
+    }
+    // The viewer's people's leaders: a whole-section replace (absent = unchanged).
+    if let Some(rows) = delta.leaders().and_then(|s| s.leaders()) {
+        frame.insert_changed("leaders", &leaders_to_array(rows));
+    }
+    if let Some(rows) = delta.leaders().and_then(|s| s.statistics()) {
+        frame.insert_changed("leader_statistics", &leader_statistics_to_array(rows));
     }
     // The viewer's own order of battle: a whole-section replace, present-and-EMPTY meaning "no units".
     if let Some(units) = delta.army().and_then(|s| s.units()) {

@@ -33,6 +33,8 @@ pub mod city;
 pub mod climate;
 pub mod combat;
 mod combat_config;
+pub mod command_config;
+mod command_range_query;
 pub mod command_seam;
 mod components;
 pub mod config_fingerprint;
@@ -86,7 +88,10 @@ pub mod labor_commands;
 mod labor_config;
 pub mod ladder_ids;
 pub mod land_warning;
+pub mod leader_help;
 mod leader_names;
+pub mod leader_work;
+pub mod leaders;
 mod leadership;
 mod leadership_config;
 mod lineage;
@@ -99,6 +104,7 @@ pub mod metrics;
 mod mobility;
 mod mobility_config;
 pub mod movement;
+mod movement_config;
 pub mod network;
 mod orders;
 pub mod personalities;
@@ -130,6 +136,7 @@ pub mod staffing;
 pub mod writing;
 // The staffing of a band with no leader, frozen as main had it: parts of it (the tests seams, the whole-world helpers a
 // band with a leader reads from `staffing`) are reached only through the entries `staffing` dispatches to.
+pub mod hostility;
 #[allow(dead_code)]
 pub mod leaderless_staffing;
 pub mod logistics;
@@ -147,9 +154,11 @@ pub mod telling;
 mod terrain;
 pub mod tile_improvement;
 pub mod trade_history;
+pub mod travel;
 pub mod treaties;
 mod tribe;
 pub mod tribe_levy;
+pub mod tribe_names;
 pub mod tribe_proposals;
 mod turn_pipeline_config;
 pub mod turn_profile;
@@ -158,6 +167,9 @@ mod visibility;
 mod visibility_config;
 mod visibility_systems;
 pub mod war;
+pub mod warn_dealings;
+pub mod warn_off;
+pub mod warn_soldiers;
 mod wellbeing_config;
 pub mod word;
 pub mod work_party;
@@ -324,7 +336,7 @@ pub use fauna::{
     project_realized_hunt, quantise_animal_take, quarry_default_hunt_kit, raid_draw,
     raid_probability, raid_proximity, regrow_biomass, regrowth_delta_at, repopulate_fauna,
     resolve_hunt_engagement, resolve_hunt_fight, retreat_band_edge, retreat_mean, retreat_seed,
-    roll_predator_raids, spawn_initial_herds, species_requires_denial, stamp_breeding_gains,
+    roll_predator_raids, spawn_initial_herds, species_forces_floor_zero, stamp_breeding_gains,
     stamp_migratory_game_trails, stay_fraction, sustainable_yield, taken_pen_tiles,
     unqueue_build_and_cancel_ring, viable_marginal_animals, wild_herd_capacity,
     would_be_herders_needed, AnimalTake, Contact, CrewContact, CrewCurve, CrewKeeping,
@@ -385,6 +397,10 @@ pub use great_discovery::{
     GreatDiscoveryLedger, GreatDiscoveryReadiness, GreatDiscoveryRecord, GreatDiscoveryRegistry,
     GreatDiscoveryResolvedEvent, GreatDiscoveryTelemetry, ObservationLedger,
 };
+pub use hostility::{
+    open_hostility, refusal_while_hostile, war_leader_is_gone, Hostilities, Hostility,
+    HostilityCause, WarLeader,
+};
 pub use hydrology::{generate_hydrology, HydrologyState};
 pub use knowledge_contact::{
     apply_contact_lessons, contact_lessons, learn_over_connections, trade_landings, ContactBand,
@@ -416,6 +432,15 @@ pub use treaties::{
     credit_treaty_goodwill, dissolve_extinct_peoples, end_treaty, match_bundles, BreachCost,
     Bundle, BundleMatch, EnvoyOutcome, Treaties, Treaty, TreatyTerms, NO_TREATIES,
 };
+pub use warn_dealings::{
+    apply_leave, break_promise_if_any, fail_stay_payment, gate_demand, gate_peace, gate_stay_offer,
+    post_arrived_envoys, register_stay_payment, send_demand, send_peace, send_stay_offer,
+    EnvoyErrand, StayLaunch, StayTerms, WarnProposal, WarnTerms, NOBODY_THERE,
+};
+pub use warn_off::{
+    works_source, HerdNames, LeavePromises, RefusedDemands, SourceRef, StayContract, StayContracts,
+    StayState,
+};
 pub use word::{witness, PeoplesWord, WordEntry, WordSource};
 pub use writing::{
     credit_writing_practice, knows_writing, BooksReading, FactionBooks, WRITING_DISCOVERY_ID,
@@ -428,6 +453,7 @@ pub use band_improvement::{
     NO_HANDS_ON_THE_BAND_IMPROVEMENT,
 };
 pub use city::{City, CityId, CityRegistry, WardFocus};
+pub use command_config::{CommandConfig, CommandConfigHandle};
 pub use control::{control_grid, ControlGrid, ControlMap, PeopleStanding, StandingBand};
 pub use control_config::{
     control_config_builtin_json, load_control_config_from_env, ControlConfig, ControlConfigHandle,
@@ -477,9 +503,13 @@ pub use leader_names::{
     load_leader_names_from_env, LeaderNameCatalog, LeaderNameCatalogHandle,
     LeaderNameCatalogMetadata, LeaderNamesError, BUILTIN_LEADER_NAMES, LEADER_NAME_SALT,
 };
+pub use leaders::{
+    check_agreement as check_leader_agreement, give_band_leader, Deeds, Leader, LeaderHome,
+    LeaderId, LeaderPost, LeaderRegistry, LeaderSpecialty, LeaderStage,
+};
 pub use leadership::{
-    advance_leadership, judge_leader, BandLeader, BandLeadership, LeaderKind, LEADER_KIND_CHIEF,
-    LEADER_KIND_ELDER_COUNCIL, LEADER_KIND_NONE,
+    advance_leadership, judge_leader, leader_threshold, BandLeader, BandLeadership, LeaderKind,
+    LEADER_KIND_CHIEF, LEADER_KIND_ELDER_COUNCIL, LEADER_KIND_NONE,
 };
 pub use leadership_config::{
     load_leadership_config_from_env, LeadershipConfig, LeadershipConfigHandle,
@@ -499,6 +529,11 @@ pub use materials_config::{
 pub use mobility::{mobility_tick, HerdFollowSteps, MobilityEntry, MobilityScore};
 pub use mobility_config::{
     load_mobility_config_from_env, MobilityConfig, MobilityConfigHandle, MobilityConfigMetadata,
+};
+pub use movement_config::{
+    load_movement_config_from_env, CostColumn, MovementConfig, MovementConfigError,
+    MovementConfigHandle, MovementConfigMetadata, PaceConfig, RiverCrossingConfig, TravelMode,
+    TravelModes, BUILTIN_MOVEMENT_CONFIG,
 };
 pub use recipes_config::{
     load_recipes_config_from_env, CraftingTuning, RecipeDef, RecipeGrade, RecipeInput,
@@ -569,9 +604,9 @@ pub use tile_improvement::{
     TILE_KEEPING_LOAD,
 };
 pub use tribe::{
-    advance_tribes, found_scenario_tribe, points_per_turn, CloseInputs, LevyCarrier, LevyCeiling,
-    Tribe, TribeId, TribeLeader, TribeLeaderKind, TribeRegistry, TribeStanding, TribeWork,
-    MIN_TRIBE_BANDS,
+    advance_tribes, found_scenario_tribe, has_tribe, points_per_turn, CloseInputs, LevyCarrier,
+    LevyCeiling, Tribe, TribeId, TribeLeader, TribeLeaderKind, TribeRegistry, TribeStanding,
+    TribeWork, MIN_TRIBE_BANDS,
 };
 pub use turn_pipeline_config::{
     load_turn_pipeline_config_from_env, PopulationPhaseConfig, PowerPhaseConfig,
@@ -636,16 +671,16 @@ pub use systems::{
     advance_population_migration, advance_tick, announce_bench_material_short, band_label,
     bench_input_rate, bench_made_rate, bench_material_rate, bench_plan, bench_tiers,
     bill_and_stock_roads, break_off_breeding_excess, bring_the_dropped_party_home,
-    culture_strength, deliver_bench_output, denial_forecast, expedition_returned_event,
-    fold_party_into_band, follow_hunted_herds, grow_faction_roster, hunt_per_worker_provisions,
-    hunt_report_event, hunt_take, joining_pressure, output_multiplier, party_owes_a_report,
-    prospective_keep_hands, publish_turn_transfers, settle_bands_roadwork, settle_scarce_tools,
-    shed_breeding_excess, simulate_population, simulate_power, source_has_a_meter_at_risk,
-    split_band_from_parent, split_band_from_parent_with, split_refusals, BenchPlan, BenchTiers,
-    BreakOffAsk, BreedingBreakOffs, CulturePressureLedger, CulturePressureReading, DenialForecast,
-    DenialOutcome, HeartLedger, HeartReading, HuntOutcome, JoiningPhase, LineDivision, PartyGear,
-    PartySightings, PoolToolPlan, PowerSimParams, RaidRoll, SplitBand, SplitRefusal, SplitRefusals,
-    ToolClaimStage, TradeDiffusionEvent, POST_RECALLED,
+    culture_strength, deliver_bench_output, expedition_returned_event, fold_party_into_band,
+    follow_hunted_herds, grow_faction_roster, hunt_per_worker_provisions, hunt_report_event,
+    hunt_take, hunt_take_stopping, joining_pressure, order_rate, output_multiplier,
+    party_owes_a_report, prospective_keep_hands, publish_turn_transfers, settle_bands_roadwork,
+    settle_scarce_tools, shed_breeding_excess, simulate_population, simulate_power,
+    source_has_a_meter_at_risk, split_band_from_parent, split_band_from_parent_with,
+    split_refusals, BenchPlan, BenchTiers, BreakOffAsk, BreedingBreakOffs, CulturePressureLedger,
+    CulturePressureReading, HeartLedger, HeartReading, HuntOutcome, JoiningPhase, LineDivision,
+    PartyGear, PartySightings, PoolToolPlan, PowerSimParams, SplitBand, SplitRefusal,
+    SplitRefusals, ToolClaimStage, TradeDiffusionEvent, POST_RECALLED,
 };
 pub use systems::{
     apply_biome_palette_clamp, apply_tag_budget_solver, bias_food_sites_toward_fresh_water,
@@ -828,6 +863,8 @@ pub fn build_headless_app() -> App {
     let (faction_names_catalog, faction_names_metadata) =
         faction_names::load_faction_names_from_env();
     let faction_names_handle = faction_names::FactionNameCatalogHandle::new(faction_names_catalog);
+    let (tribe_names_catalog, tribe_names_metadata) = tribe_names::load_tribe_names_from_env();
+    let tribe_names_handle = tribe_names::TribeNameCatalogHandle::new(tribe_names_catalog);
     // The lean a starting faction is born with. Content on the same boot seam as the name pools.
     let (personalities_catalog, personalities_metadata) =
         personalities::load_personalities_from_env();
@@ -907,6 +944,8 @@ pub fn build_headless_app() -> App {
     let control_handle = control_config::ControlConfigHandle::new(control_config);
     let (mobility_config, mobility_metadata) = mobility_config::load_mobility_config_from_env();
     let mobility_handle = mobility_config::MobilityConfigHandle::new(mobility_config);
+    let (movement_config, movement_metadata) = movement_config::load_movement_config_from_env();
+    let movement_handle = movement_config::MovementConfigHandle::new(movement_config);
     let (settlement_stage_config, settlement_stage_metadata) =
         settlement_stage_config::load_settlement_stage_config_from_env();
     let settlement_stage_handle =
@@ -929,6 +968,8 @@ pub fn build_headless_app() -> App {
         panic!("start profiles do not reconcile with the army config: {err}");
     }
     let army_handle = army_config::ArmyConfigHandle::new(army_config);
+    let (command_config, command_metadata) = command_config::load_command_config_from_env();
+    let command_handle = command_config::CommandConfigHandle::new(command_config);
     let (creatures_config, creatures_metadata) = creatures_config::load_creatures_config_from_env();
     let creatures_handle = creatures_config::CreaturesConfigHandle::new(creatures_config);
     let (equipment_config, equipment_metadata) = equipment_config::load_equipment_config_from_env();
@@ -1107,6 +1148,8 @@ pub fn build_headless_app() -> App {
         .insert_resource(band_names_metadata)
         .insert_resource(faction_names_handle)
         .insert_resource(faction_names_metadata)
+        .insert_resource(tribe_names_handle)
+        .insert_resource(tribe_names_metadata)
         .insert_resource(personalities_handle)
         .insert_resource(personalities_metadata)
         // Empty until worldgen mints it from the roster and the final map seed (Startup).
@@ -1138,6 +1181,11 @@ pub fn build_headless_app() -> App {
         .insert_resource(goodwill::Goodwill::default())
         .insert_resource(word::PeoplesWord::default())
         .insert_resource(treaties::Treaties::default())
+        .insert_resource(hostility::Hostilities::default())
+        .insert_resource(hostility::SkirmishQueue::default())
+        .insert_resource(warn_off::RefusedDemands::default())
+        .insert_resource(warn_off::LeavePromises::default())
+        .insert_resource(warn_off::StayContracts::default())
         .insert_resource(trade_history::TradeHistory::default())
         .insert_resource(goodwill::KnownGoodwill::default())
         .insert_resource(belief_handle)
@@ -1175,7 +1223,10 @@ pub fn build_headless_app() -> App {
         .insert_resource(mobility_metadata)
         .insert_resource(mobility::MobilityScore::default())
         .insert_resource(mobility::HerdFollowSteps::default())
-        .insert_resource(war::PartyMoves::default())
+        .insert_resource(movement_handle)
+        .insert_resource(movement_metadata)
+        .init_resource::<travel::TravelGrounds>()
+        .insert_resource(movement::TurnWalks::default())
         .insert_resource(war::MarchedThisTurn::default())
         .insert_resource(beat_config_handle)
         .insert_resource(beat_config_metadata)
@@ -1192,6 +1243,8 @@ pub fn build_headless_app() -> App {
         .insert_resource(combat_handle)
         .insert_resource(army_handle)
         .insert_resource(army_metadata)
+        .insert_resource(command_handle)
+        .insert_resource(command_metadata)
         .init_resource::<army::OrderOfBattle>()
         .init_resource::<army::sighting::SightedArmies>()
         .init_resource::<army::pack_sighting::SightedPacks>()
@@ -1212,10 +1265,11 @@ pub fn build_headless_app() -> App {
         .insert_resource(logistics::LogisticsState::default())
         .insert_resource(writing::FactionBooks::default())
         .insert_resource(visibility::VisibilityLedger::default())
-        .insert_resource(visibility::VisibilitySweepTracker::default())
         .insert_resource(connections::ConnectionLedger::default())
         .insert_resource(connections::GatheringLedger::default())
         .insert_resource(tribe::TribeRegistry::default())
+        .insert_resource(tribe_names::TribeNameAllocator::default())
+        .insert_resource(leaders::LeaderRegistry::default())
         .insert_resource(settlement::SettlementStages::default())
         .insert_resource(city::CityRegistry::default())
         .insert_resource(systems::HeartLedger::default())
@@ -1691,7 +1745,12 @@ pub fn build_headless_app() -> App {
                 systems::advance_expeditions.after(war::advance_war),
                 // Pending dealings: an offer `advance_expeditions` just posted is judged against
                 // its deadline and its waiting party in the same turn; silence is a refusal.
-                dealings::advance_dealings.after(systems::advance_expeditions),
+                // An envoy that arrived to demand, offer a stay or ask for peace posts its errand
+                // between the two, after rechecking what it was sent about.
+                // **A chased army that folded home is told the turn it did**, before the envoys.
+                war::tell_chases_lost.after(systems::advance_expeditions),
+                warn_dealings::post_arrived_envoys.after(war::tell_chases_lost),
+                dealings::advance_dealings.after(warn_dealings::post_arrived_envoys),
                 // **A stationed party's standing in a foreign host's camp raises the host people's
                 // opinion of its own.** It reads every party's phase (settled by
                 // `advance_expeditions`) and `PopulationCohort`, which the rest of the stage
@@ -1781,15 +1840,25 @@ pub fn build_headless_app() -> App {
                 // current: a carnivore with `aggression > 0` that has set off for a camp and
                 // stands on its tile opens a battle, or a carried-over one is fought on (`battle::system`).
                 battle::resolve_battles.after(systems::announce_bench_material_short),
+                battle::aftermath::advance_command_aftermath
+                    .after(hostility::open_hostilities_from_skirmishes),
                 // Wellbeing migration runs after demographics + this turn's yield payouts so
                 // morale/discontent are current and productivity has already been applied at each
                 // yield site; it then relocates discontented people (population conserved).
                 // **A party the battles left empty ends where it stands** (its home band takes the
                 // gear back), so the unit counts as home before the tribe pass restates its levy row.
                 war::end_empty_parties
-                    .after(battle::resolve_battles)
+                    .after(battle::aftermath::advance_command_aftermath)
                     .before(systems::advance_population_migration),
-                systems::advance_population_migration.after(battle::resolve_battles),
+                // Two peoples whose armies fought are hostile from here (`hostility.rs`), read before
+                // the aftermath: a leader who dies in their own attack still began the war.
+                (
+                    hostility::open_hostilities_from_battles.after(battle::resolve_battles),
+                    hostility::open_hostilities_from_skirmishes
+                        .after(hostility::open_hostilities_from_battles),
+                ),
+                systems::advance_population_migration
+                    .after(battle::aftermath::advance_command_aftermath),
                 // A breeding population above its ceiling sheds the excess (#690): after
                 // migration, which overwrites each band's `last_emigrated` / `last_immigrated`,
                 // and before independence, which judges the roster the break-off may grow.
@@ -1896,6 +1965,14 @@ pub fn build_headless_app() -> App {
                 .in_set(TurnStage::Population)
                 .run_if(population_stage_enabled()),
         )
+        // **What each leader gives their band and tribe**, struck once the turn has moved every post
+        // and point of experience, so the frame forecasts with the figure the next turn works with.
+        .add_systems(
+            Update,
+            leader_work::refresh_leader_work
+                .after(TurnStage::Victory)
+                .before(TurnStage::Snapshot),
+        )
         .add_systems(
             Update,
             (
@@ -1922,10 +1999,6 @@ pub fn build_headless_app() -> App {
                     army::pack_sighting::advance_pack_sightings,
                 )
                     .chain(),
-                // Touches only `VisibilitySweepTracker`, so it overlaps the ledger clear rather
-                // than sitting between the two.
-                visibility_systems::prune_sweep_tracker
-                    .before(visibility_systems::calculate_visibility),
                 // **The knowledge rider** reads the tie this turn's contact just refreshed, so it
                 // follows the system that folds contact into the ledger. Its other two channels'
                 // inputs — a shipment landing, a road's keeping paid — are final by this stage
@@ -1963,6 +2036,13 @@ pub fn build_headless_app() -> App {
                     .after(army::pack_sighting::advance_pack_sightings)
                     .before(treaties::credit_treaty_goodwill),
                 treaties::credit_treaty_goodwill.after(goodwill::credit_link_goodwill),
+                // Cooling, expiry and the dropping of what no longer stands (`hostility.rs`).
+                hostility::advance_warn_off
+                    .after(treaties::credit_treaty_goodwill)
+                    // Exclusive: ordered behind the other exclusive passes of the stage.
+                    .after(knowledge_contact::learn_over_connections)
+                    .after(messengers::credit_far_kin_contact)
+                    .after(writing::credit_writing_practice),
                 // **Control**, per hex per people (`borders.md`): reads the bands, their work, the
                 // roads and the army as this stage leaves them, so it follows the chain that settles
                 // sight and sites and the systems that write what it reads.
@@ -1973,7 +2053,8 @@ pub fn build_headless_app() -> App {
                     .after(army::pack_sighting::advance_pack_sightings)
                     // The one writer of `Treaties` in the stage; control reads the walk's rights.
                     .after(treaties::dissolve_extinct_peoples)
-                    .after(treaties::credit_treaty_goodwill),
+                    .after(treaties::credit_treaty_goodwill)
+                    .after(hostility::advance_warn_off),
             )
                 .in_set(TurnStage::Visibility)
                 .run_if(capability_enabled(CapabilityFlags::ALWAYS_ON)),

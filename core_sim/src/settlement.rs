@@ -536,7 +536,7 @@ pub fn advance_settlements(
     *stages = next;
 }
 
-/// The feed line for a tribe reaching `def`, filed against its leader's band while that band is
+/// The feed line for a tribe reaching `def`, filed against its seat while that band is
 /// resident and else its first resident member.
 fn tribe_entry(
     tick: u64,
@@ -544,8 +544,8 @@ fn tribe_entry(
     def: &crate::settlement_stage_config::SettlementStageDef,
     readings: &BTreeMap<BandId, BandReading>,
 ) -> Option<CommandEventEntry> {
-    let band = if readings.contains_key(&tribe.leader.band) {
-        tribe.leader.band
+    let band = if readings.contains_key(&tribe.seat) {
+        tribe.seat
     } else {
         *tribe.members.iter().find(|b| readings.contains_key(b))?
     };

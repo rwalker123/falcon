@@ -26,7 +26,7 @@ extends Node
 ## The claim is *wire → panel*, so the run starts at real FlatBuffers bytes and ends at live nodes:
 ##
 ##   baseline envelope → `SnapshotLoader.poll_stream` → **arrival delta** (appends a player band and
-##   its detached denial party) → **removal delta** (names the party in `removedPopulations`)
+##   its detached scouting party) → **removal delta** (names the party in `removedPopulations`)
 ##
 ## with the real `SnapshotDecoder` in the middle and a real `HudLayer` + `BandCityPanel` + `MapView`
 ## at the end, fanned out the way `Main._apply_snapshot` fans out (see `_apply_frame`). Nothing here
@@ -82,11 +82,9 @@ const BAND_ENTITY := 9001
 const PARTY_ENTITY := 9002
 const PARTY_SIZE := 4
 const PARTY_TILE := Vector2i(2, 1)
-## The party's quarry id — its row and its inspector strip both render it (a denial party's summary is
-## `💀 <quarry>…`), so it is the NEEDLE for "some control under the panel still names this party".
-## Nothing else in the fixture world carries this string: the baseline's herds are saturated rows
-## whose ids are path hashes.
-const PARTY_QUARRY_NEEDLE := "game_boar_04"
+## The party's row and its inspector strip both title it by where it stands (`PARTY_TILE`), so that is the
+## NEEDLE for "some control under the panel still names this party". The band beside it stands elsewhere.
+const PARTY_NEEDLE := "→ (2, 1)"
 
 ## The frames each mutation is given to rebuild. Nothing renders, so this is layout settling only —
 ## the controls have to exist before one can be read back or pressed.
@@ -239,9 +237,9 @@ func _assert_the_party_arrived(frame: Dictionary) -> void:
 		_fail("`band_parties` answered %d row(s) for the home band on the arrival frame, expected exactly the one party (entity %d)" % [parties.size(), PARTY_ENTITY])
 		return
 
-	_party_row = _find_button_containing(_panel, PARTY_QUARRY_NEEDLE)
+	_party_row = _find_button_containing(_panel, PARTY_NEEDLE)
 	if _party_row == null:
-		_fail("the parties zone renders no row naming `%s` on the arrival frame — the panel never showed the party, so its disappearance later proves nothing" % PARTY_QUARRY_NEEDLE)
+		_fail("the parties zone renders no row naming `%s` on the arrival frame — the panel never showed the party, so its disappearance later proves nothing" % PARTY_NEEDLE)
 		return
 	if not _panel_shows_header_count(1, PARTY_SIZE):
 		_fail("the parties header does not read `%s` on the arrival frame — the count assertion after the removal would be comparing against a number the panel never printed" % (HudComposeVocab.PARTIES_HEADER_FORMAT % [1, PARTY_SIZE]))
@@ -271,8 +269,8 @@ func _assert_the_party_arrived(frame: Dictionary) -> void:
 	# controls it was made on — so a reference taken earlier is already dangling by the time the
 	# removal lands, and asking whether it left the tree would answer "yes" whatever the removal did.
 	# Captured here and asserted live, the same question is a real one.
-	_party_row = _find_button_containing(_panel, PARTY_QUARRY_NEEDLE)
-	_party_strip = _find_control_containing(_panel, PARTY_QUARRY_NEEDLE, _party_row)
+	_party_row = _find_button_containing(_panel, PARTY_NEEDLE)
+	_party_strip = _find_control_containing(_panel, PARTY_NEEDLE, _party_row)
 	if not _still_in_tree(_party_row) or not _still_in_tree(_party_strip):
 		_fail("the party's row and its inspector strip are not both live in the panel at the moment the removal is applied — the clearance assertions would be vacuous")
 
@@ -324,9 +322,9 @@ func _assert_the_row_and_the_strip_are_gone() -> void:
 		_fail("the parties zone's row for the party is still in the tree after the removal")
 	if _still_in_tree(_party_strip):
 		_fail("the parties INSPECTOR STRIP is still in the tree after the removal — a strip pinned to a despawned party is the same ghost one level down")
-	var survivor := _find_control_containing(_panel, PARTY_QUARRY_NEEDLE, null)
+	var survivor := _find_control_containing(_panel, PARTY_NEEDLE, null)
 	if survivor != null:
-		_fail("a `%s` under the panel still names `%s` after the removal" % [survivor.get_class(), PARTY_QUARRY_NEEDLE])
+		_fail("a `%s` under the panel still names `%s` after the removal" % [survivor.get_class(), PARTY_NEEDLE])
 	if String(_hud._bandpanel._party_open_key) != "":
 		_fail("`_party_open_key` is still `%s` after the removal — the stale key re-opens the strip on the next thing that happens to share the id" % String(_hud._bandpanel._party_open_key))
 

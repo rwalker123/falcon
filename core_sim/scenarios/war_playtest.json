@@ -100,7 +100,8 @@
             "target_x": 12,
             "target_y": 12,
             "take_species": [],
-            "move_with_herd": false
+            "move_with_herd": false,
+            "leave_kill": false
           }
         },
         {
@@ -111,7 +112,8 @@
             "target_x": 14,
             "target_y": 12,
             "take_species": [],
-            "move_with_herd": false
+            "move_with_herd": false,
+            "leave_kill": false
           }
         },
         {
@@ -122,7 +124,8 @@
             "target_x": 13,
             "target_y": 10,
             "take_species": [],
-            "move_with_herd": false
+            "move_with_herd": false,
+            "leave_kill": false
           }
         },
         {
@@ -132,7 +135,8 @@
             "workers": 3,
             "fauna_id": "boar",
             "take_species": [],
-            "move_with_herd": false
+            "move_with_herd": false,
+            "leave_kill": false
           }
         }
       ],
@@ -226,7 +230,8 @@
             "target_x": 17,
             "target_y": 12,
             "take_species": [],
-            "move_with_herd": false
+            "move_with_herd": false,
+            "leave_kill": false
           }
         },
         {
@@ -237,7 +242,8 @@
             "target_x": 18,
             "target_y": 12,
             "take_species": [],
-            "move_with_herd": false
+            "move_with_herd": false,
+            "leave_kill": false
           }
         },
         {
@@ -248,7 +254,8 @@
             "target_x": 18,
             "target_y": 10,
             "take_species": [],
-            "move_with_herd": false
+            "move_with_herd": false,
+            "leave_kill": false
           }
         },
         {
@@ -258,7 +265,8 @@
             "workers": 5,
             "fauna_id": "fowl",
             "take_species": [],
-            "move_with_herd": false
+            "move_with_herd": false,
+            "leave_kill": false
           }
         }
       ],

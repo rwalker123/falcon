@@ -271,6 +271,7 @@
             "workers": 14,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 14,
             "target_y": 10
           }
@@ -307,6 +308,7 @@
             "workers": 14,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 12,
             "target_y": 12
           }
@@ -318,6 +320,7 @@
             "workers": 14,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 14,
             "target_y": 12
           }
@@ -329,6 +332,7 @@
             "workers": 6,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 18,
             "target_y": 12
           }
@@ -340,6 +344,7 @@
             "workers": 6,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 18,
             "target_y": 14
           }
@@ -351,6 +356,7 @@
             "workers": 5,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 17,
             "target_y": 12
           }
@@ -362,6 +368,7 @@
             "workers": 6,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 14,
             "target_y": 14
           }
@@ -373,6 +380,7 @@
             "workers": 6,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 12,
             "target_y": 13
           }
@@ -384,6 +392,7 @@
             "workers": 5,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 13,
             "target_y": 13
           }

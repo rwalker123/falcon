@@ -178,10 +178,13 @@ static func _fill_rows(rows: VBoxContainer, ties: Array, band_labor: HudBandLabo
 	# are the one thing on this tab with a one-turn window.
 	var proposals: Control = null
 	if not diplomacy.is_empty():
-		proposals = DealingsRoster.build_treaty_block(band_id, band_labor,
-			Dictionary(diplomacy.get("dealing_actions", {})))
+		var mode := String(diplomacy.get("mode", PeoplesDiplomacy.MODE_NO_TRIBE))
+		# With a tribe the answers wait on the tribe or city page (`group_peoples_zone`), never on one band's.
+		if mode != PeoplesDiplomacy.MODE_READ_ONLY:
+			proposals = DealingsRoster.build_treaty_block(band_id, band_labor,
+				Dictionary(diplomacy.get("dealing_actions", {})))
 		block = PeoplesDiplomacy.build_block(band_labor, Dictionary(diplomacy.get("policy", {})),
-			Dictionary(diplomacy.get("actions", {})))
+			Dictionary(diplomacy.get("actions", {})), mode)
 	if proposals != null:
 		rows.add_child(proposals)
 	if block != null:

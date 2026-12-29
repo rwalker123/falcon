@@ -32,7 +32,7 @@ hold · reconnect · resync, the seated `ask`, plus the unseated world-builder c
 link-backed and unasked answerers), `view.rs` (`SeatView`,
 `SeatMemory`, `Perception`), `geometry.rs` (the odd-r hex distance, restated), `profile.rs`
 (`AiProfile`, `Difficulty`, the file), `orchestrator/` (`Plan`, `RulesOrchestrator`, `triggers`), `specialists/`
-(the trait, `Food`, `Land`, `Dealings`, `Craft`, `War`, `targeting`, `Scripted`), `arbiter.rs` (the six steps), `brain.rs` (`Brain`,
+(the trait, `Food`, `Land`, `Dealings`, `Leaders`, `Craft`, `Supply`, `Stores`, `War`, `WarnOff`, `targeting`, `Scripted`), `arbiter.rs` (the six steps), `brain.rs` (`Brain`,
 `PassBrain`, and the `Composite` the scripted and utility brains are configurations of),
 `board.rs` (the demand board), `orders.rs` (the release of a chief-run row before a hand command), `instruments/` (`scoreboard.rs`, `decisions.rs`,
 `observations.rs`, the `Instruments` writer trio), `bench/` (`mod.rs` the harness,
@@ -155,7 +155,7 @@ was handed, not what it did.
 |---|---|---|---|
 | `PassBrain` | — | — | emits nothing (a unit struct, not a composite) |
 | `ScriptedBrain` | none (`Plan::pass_through`) | `Scripted` | `Arbiter::PassThrough` — every proposal accepted in order, raw = final |
-| `UtilityBrain` | `RulesOrchestrator` | `Food`, `Land` (minus `--disable`), `Dealings`, `Craft`, `War` (always) | `Arbiter::Weighing` — the six steps |
+| `UtilityBrain` | `RulesOrchestrator` | `Food`, `Land` (minus `--disable`), `Dealings`, `Leaders`, `Craft`, `Supply`, `Stores`, `War`, `WarnOff` (always) | `Arbiter::Weighing` — the six steps |
 
 **`observe`, then `decide`.** `Brain::observe` folds the frame in ahead of the observation
 record: `memory.observe` (sightings, arrivals, what every worked row realized) and **the land
@@ -195,7 +195,7 @@ or Load.
 `Military` while a trigger holds (canonical order `growth`, `military`, `trade`, `faith`, no
 duplicates); `Plan::stance_token()` joins them with `+` (`growth+military`), and every record
 field named `stance` carries that token. **Budgets** are equal worker shares over the roster's
-worker-spending specialists (`Food`, `Land` — whichever are on it); `Dealings` and `War` spend no
+worker-spending specialists (`Food`, `Land` — whichever are on it); `Dealings`, `War` and `WarnOff` spend no
 workers and get none. **Priorities**: `Food` 1.0, `Land` 1.0, `War` 1.0 while Military is active
 and 0.0 otherwise, `Dealings` unlisted (1.0). **Food goals**: `runway_turns` is always the
 profile's `modifiers.reserve_turns`; under Growth the net income and ground rung are
@@ -416,7 +416,16 @@ bench seed, so it moved no decision.
 a second band of one people a row on a patch, herd or deposit ("One band of a people per source" in
 `work-party.md`), so `reachable_sources`, the cluster and herd-stream readings, the land reading and
 *split to feed*'s site list skip it; a band already holding the row keeps it, and rival peoples' rows
-exclude nothing new (`foreign_band_at` stays as is). **A patch on the tile another own band camps on
+exclude nothing new (`foreign_band_at` stays as is).
+**A source the seat promised to leave, or that soldiers hold against it, is not a source either**
+(`food::barred_by_warn_off`: `warn_off.leave_promises` with this people as promiser,
+`warn_off.held_sources` with it as the people held against). `food::source_closed_to(view, band, key)`
+is the one question every place asks, the two readings together, and it replaced the bare
+`worked_by_another_own_band` at every call site (the source lists, both cluster readings, the
+herd-stream reading, the land reading in `ground.rs`). Unlike the other half it bars a band that
+holds a row too: the sim ends such rows quietly. `Food::propose` also drops any proposal whose
+command opens, staffs or builds on a barred source (`Food::names_barred_source`: an `assign_labor`
+forage or hunt, a `build`); a `stop_labor` is never dropped. **A patch on the tile another own band camps on
 or is walking to is that band's too**, row or not: a child split to feed opens its row a turn or two
 after it arrives, and without this the parent took the child's patch meanwhile (bench seed 3, t5:
 band 2 onto 68,36, band 4's settle target; band 4, refused it, hunted fowl for 0.3 a turn and the
@@ -424,16 +433,27 @@ seed's hunger deaths went 7 to 15). Between two bands bound for one tile the low
 Two of the seat's bands opening one source in the same turn collide at the arbiter (`Cost::sources`,
 a `conflict`): the frame shows neither row yet, and the sim refuses the second.
 
-**A proposal answer is sent after the turn's other commands** (`brain::answers_last`):
-`approve_proposal` / `defer_proposal` restaff the band, and the chief's managing pass in that restaff
-can retire one of his rows, so a release or `stop_labor` sent after it on that row was refused
-(bench seed 54, t43: "Band 2 has no food row there for the chief to hand over").
+**A proposal answer and a band order's `set` are sent after the turn's other commands**
+(`brain::restaffs_last`): `approve_proposal` / `defer_proposal` / `band_order … set` restaff the band,
+and the chief's managing pass in that restaff can retire one of his rows or take a free source, so a
+release or `stop_labor` sent after it on that row was refused (bench seed 54, t43: "Band 2 has no food
+row there for the chief to hand over"), and so was another band's assign onto that source (bench seed
+50, t47: "Otterbank already works (58, 7)").
 
 **A far hunt row whose every pack is lost is the row to empty first** (`Food::packs_all_lost`, in
 `row_to_empty` beside *no useful crew* and *dead row*): the herd stands past `work_range` and the
 sim's crew curve - struck at the walk's rot, a walk of four turns or more losing flesh whole -
 lands nothing at any crew. The reason reads `every pack lost on the walk to hunt herd_9 (6 hexes
 out)`. It needs no gain guard, like the other troubled rows.
+
+**A source this people has a live claim on is never the merely lowest row** (`food::has_live_claim`, in
+`sources.rs` beside `barred_by_warn_off`). A live claim is a pending `demand` dealing of ours on the source
+in `snapshot.dealings`, a `refused_demands` record with us as demander, or a `held_sources` record with us as
+holder. `row_to_empty` skips such a row in its last tier (`WHY_LOWEST_ROW`) and the next lowest row is
+considered, or none when it was the only one; the troubled kinds (overused, no useful crew, packs lost, dead
+row) are still emptied, claim or no claim. The same predicate keeps two other places off a claimed row: `Food::draw`
+leaves a claimed row at least one hand (a draw thins it, never empties it) and *make room for the build*
+never pauses a claimed patch. Without it the garrison seat gave up the patch it had just demanded.
 
 **A herd is priced off the sim's own crew-take curve, for the kit it would be hunted with, at the
 rate that lands home** (`SeatMemory::outfit_take`). At the outfitting window the ordinary curve
@@ -720,6 +740,17 @@ fired and what the ledger said. The rules, in `propose` order:
 > runway drains by. The instruments (`scoreboard.jsonl`, `observations.jsonl`, the bench measures)
 > still record `food_consumption`: a record of what was eaten is a fact, not a decision.
 
+> **What a rule may take off a food row** (`Food::still_fed`). *Negative income*'s moves off a row (the
+> lowest or troubled row onto another source, alone or with the free hands), *feed while moving* and
+> *spare hands into hunts* each leave the band fed: the hands give up their rows' **steady** yield
+> (`eaten_realized`, a kill's lump spread over its interval; a surplus hand gives up nothing, nor does a
+> dead row, one with no useful crew or one whose packs are all lost), and either the steady income left
+> still covers `food_need`, or the larder carries the shortfall for the new crew's first-food turns and
+> the steady income after the swap covers the need or beats the income before. First-food turns
+> (`Source::first_food_turns`) are one turn for a patch, and for a herd the curve's `first_load` plus
+> `ceil(body_food / landing)`; no safety margin is added. What the new source lands (`Source::landing`) is the curve's home take, not cut by the stream
+> keep. The guard changes no source's price.
+
 - **negative income** (`food:assign:<band>`) — fires on `food_income < food_need` **or**
   `idle_workers > 0` **or** a row with surplus (idle and surplus hands alike are negative income
   against what they could earn). Weighs three reassignments within budget — (a) the free hands,
@@ -821,7 +852,9 @@ fired and what the ledger said. The rules, in `propose` order:
   The child appears on the parent's tile next turn (`split_band_from_parent`,
   `core_sim/src/systems/fission.rs`); `SeatMemory` matches it and **settle** walks it there with
   `move_band` under `food:settle:<child>` every turn until arrival (the commitment bonus), the
-  travel priced at `BAND_MOVE_TILES_PER_TURN` (restated from `labor_config.json`, 1 tile a turn).
+  travel priced by `view::turns_to_walk` off the band's published pace (`bandMoveTilesPerTurn`).
+  Estimates by hex distance over that pace are approximate until #1194: closed ground and roads
+  change a walk's time.
   The refusal memory is the belt behind the floors: a split can be refused for a reason the floors
   do not state, the refusal shows in the failed-command log, the pending entry expires — and the
   memory learns from the frame that a band of *that* size cannot split, so the rule is silent
@@ -886,6 +919,9 @@ fired and what the ledger said. The rules, in `propose` order:
   flight at its **finished** bill, a herd's `rungQuotes[animal:pastoral].upkeepDemand` / `rungQuotes[animal:pen].upkeepDemand` while declared)
   must fit in the free hands plus the hands already keeping (`upkeepHands`), or the climb is not
   proposed. It is a gate, not a price: nothing about the ranking of the climbs that pass moves.
+- **upgrade the ground skips a patch another people owns** (`ForagePatchState::owner` set and not this
+  people). Such a patch may be gathered from but the sim refuses the climb ("Another people hold the
+  patch"), and the refused order would be the band's one upgrade of the turn.
 - **upgrade the ground** (`food:upgrade:<band>`) — `goals.ground_rung > wild`, the rung's gate
   knowledge known, and a worked forage patch below it with nothing declared (`build_destination_rung`
   is *"empty when no band has declared it"*; a patch of the band's own with a destination named holds
@@ -1027,7 +1063,7 @@ the published per-worker rate alone.** Three facts of the frame forced this:
    curve's likely (the rate that lands home) at the crew, **after the turns until the first pack lands**
    (`first_load`: the walk out and the pack filling, so a far row is not judged before anything could
    have been credited and its hands moved, which restarted the walk; **floored by the row's own
-   `walk_tiles`**, out and back at `BAND_MOVE_TILES_PER_TURN`, because a herd steps before the
+   `walk_tiles`**, out and back at the band's published pace (`view::turns_to_walk`), because a herd steps before the
    labor pass runs: one shuttling on the apron's edge is priced inside it and resolves a tile out,
    the crew spends its first turn walking and a one-turn window read it dead — seed 37 t7, `took
    0.00 of 2.34 expected over 1 turns`) — on a hunt row, and the profile's `food.dead_row_turns` on
@@ -1134,11 +1170,17 @@ shuffle's lesson — and the departure memory refuses the one move the margin ca
 the tile whose reading is a forecast rather than the rate the band is realizing now. Neither guard
 alone closed it; a tile can out-pay by the whole margin on a forecast the band's own arrival will
 disprove.
+  **A new walk is started only on food that lasts it** (`Land::affords_the_walk`, for both targets):
+  `food on hand >= food_need x (walk + first food)`, the walk `view::turns_to_walk` over the hex distance
+  plus `UNSEEN_GROUND_SLACK_TURNS` (1: the frame publishes no terrain cost) and first food one turn
+  where the target reaches a workable patch, else the quickest herd's `ceil(body_food / take)`. A band
+  whose own cluster takes nothing and can afford no candidate walks to the nearest one. A walk already
+  under way is not re-checked, and the `land_short` alarm does not read the larder.
 - *rejoin* (`Land::rejoin`) — an own resident band walks back within logistics reach of help. **A new walk starts only
   when all four hold**: (1) the band is short of food (`specialists::food::short_of_food`, the `FoodShort` alarm's own
   predicate) and has no `pooling_links`; (2) `food_income < food_need` (a positive net is recovering); (3)
   `cluster_take_sustained(here, working_age).total < food_need` (the ground it stands on cannot feed it at the
-  sustained take - the observation's `ground.sustained_take_here`); (4) the walk, `ceil(hex distance / BAND_MOVE_TILES_PER_TURN)`,
+  sustained take - the observation's `ground.sustained_take_here`); (4) the walk, `ceil(hex distance / the band's published pace)` (`view::turns_to_walk`),
   is at most `turns_of_food` (a walking band earns nothing). The helper is the nearest other own resident band that is
   not short of food (ties to the lower band id); the target is the discovered, walkable, foreign-free tile nearest the
   hungry band within `LINK_REACH_TILES` (3) of the helper's tile (`geometry` distance, wrapped; ties to the lower
@@ -1234,6 +1276,8 @@ profile's default: `conquer` when `modifiers.expansionist`, else `raid`); **a ma
 - **Scouts do not draw a march off.** A unit away with a `target_band` and not `returning` is never bid at a
   `kind == "scouts"` row (`best_army`): scouts step back from an army at its own pace, so a chase would only lead it off
   its road. A unit at home or on its way home may still be sent at them, and real armies are weighed as before.
+- **A headquarters is left alone.** A `kind == "headquarters"` row is never bid at: its size is its own people, not
+  the guard on it.
 - **Several camps muster.** The attack bid takes every other home unit that would pick the same army, so a
   war can start from two camps at once. When the group stands in two or more different camps each
   `unit_attack` carries `muster=` the tile of the camp nearest the army (`muster_tile`; ties to the lowest
@@ -1251,6 +1295,15 @@ profile's default: `conquer` when `modifiers.expansionist`, else `raid`); **a ma
   counts** — otherwise the plan names an attack from a tribe band whose `warPartyMax` no unit ever
   launches, and `War` stays silent for the rest of the game). `gain = army_wanted / capacity × (1 - distance / (reach + 1))`. Ties: nearer, then
   lower band id.
+- **A unit holding a source answers a threat.** `holding` (a unit standing on a source it scattered a crew
+  from, `warn-off.md`) is in `STATUSES_RETARGETABLE`, so a weaker army in reach is attacked by it. A march
+  or hold at a source names a band in `UnitState.target_band` (of the people whose crew is scattered) and
+  is **not a march on that band**: `targeting::marches_on_band` is false when `target_source` is set, and
+  `any_unit_away_on` (the planned attack's launch and end), `best_army`'s "on the road to a camp" test
+  and the out-of-supply recall's wording all read it that way. The recall reads `... on the march to a
+  source: recall`. The army helper `best_army_for` and the Squad and war-party sizing live in
+  `targeting.rs` (`Targeting::best_army_for`, `is_ready_squad`, `war_party_size`) because `WarnOff`
+  shares them.
 - **No claims.** A raise or march moves no worker, row or band, so `Cost::claimed` is empty. The sim
   refuses a march at a people not yet met, so an unmet band is never raised against or marched on; a
   refusal for another reason shows as last turn's `failed` warning.
@@ -1270,6 +1323,17 @@ short leaderless band. `supply:level:<to_band>` is the levelling that replaced t
 = component food x band people / component people; receivers by largest per-head deficit, givers only
 leaderless bands directly linked to the receiver (nearest link, then lowest id), `floor(min(excess, deficit))`
 units of food per `supply_move`, skipped under `supply.level_min_units`. One proposal per receiver carries its moves.
+
+### `Stores` (`specialists/stores.rs`)
+
+Always-on duty, every proposal `standing` with an empty `Cost`, intent `stores:last:<band>`. A chief opens
+a stone and a wood order when he takes his post, at Normal, and the deal funds a store ahead of a build
+(`work-party.md` -> "A store is crewed for what it draws"): on bench seed 54 a new chief took both
+builders off a patch 64% tended to dig, and it was never finished. Each material order of an own band that
+is `chiefOwned` and above Low is sent `band_order <f> <b> <kind> set <its target> low`, so a store is dug
+with the hands food and builds leave. Food and fodder orders, and an order the chief does not run, are
+never touched. Sent only while the frame shows the order above Low, so once per order. A build waiting on
+stone or wood cannot progress, takes no hands, and leaves them to the store.
 
 ### `Craft` (`specialists/craft.rs`)
 
@@ -1363,16 +1427,114 @@ alternative; `core_sim::goodwill` and this specialist now call one function.
   enough takes road rights, hospitality and agreed trade as written. The AI never counters a treaty,
   proposes one, sends an envoy or ends one. Unit-tested at both sides of the threshold
   (`a_treaty_proposal_is_accepted_at_the_goodwill_threshold_and_refused_below_it`).
+- **A demand to leave a source** (`kind == "demand"`, `docs/plan_warn_off.md` §6). `share` is the **steady** food of this people's rows on the source over the steady food of
+  the receiving band's forage and hunt rows (`eaten_realized`, the `realized_yield` less the share it cannot
+  eat, which `Food::steady_book` counts income by); never `actual_yield` or `food_income`, which pulse with
+  every hunt kill (a wait turn would read the main herd as nothing, a kill turn a poor herd as everything).
+  A deposit gives none, `0` with no row. Under
+  `dealings.demand_minor_share`: **leave** (`accept`) when the demander is stronger or a friend, else
+  refuse. Otherwise a demander that is not stronger is refused; a stronger one is answered with
+  **`CounterStay`** for the dealing's `stay_turns` (`warn_off.stay_default_turns` when `0`), paid from the
+  surplus as an offer's return is (`size_return`, no food under `food_runway_floor_turns`) for a load of
+  `dealings.stay_price_share x the source's steady food per turn x turns`; when the surplus cannot reach
+  that load, **leave**. **Stronger** and **friend** are `targeting.rs`'s shared readings
+  (`Targeting::their_force`, `is_stronger`, `is_friend`): their visible non-expedition bands'
+  `ceil(size / war_people_per_warrior)` plus their armies in sight (not scouts or a headquarters) against
+  `Targeting::total_capacity`; a people with nothing in view is never stronger. The share, the price and a stay
+  offer's yield are read off the band of ours working the source (`working_band`, the one taking most food
+  there), since the dealing may be addressed to another; the surplus stays the addressed band's, which pays.
+- **A pay-to-stay offer** (`kind == "stay_offer"`) is judged as the demander: accepted when
+  `worth(pay_goods) x trade_factor >= stay_price_share x the source's sustained food per turn x turns`
+  (`ground::patch_sustained_food`, `ground::herd_sustained`: the arithmetic a ground `Site` carries; a
+  source with no food reading prices at `0` and is accepted). When the frame says this people is the
+  payer (`payer_faction`, a counter to its own offer) it accepts only when its surplus covers the pay.
+- **Peace** (`kind == "peace"`) is accepted unless the plan's war goal is `Attack` on a band of that people.
 - **`reason` carries the numbers**, so `decisions.jsonl` shows what the AI judged: an offer's
   `cargo worth W to us; fairness F -> return load L of T (party cap C, runway Rt >= floor): return …`,
   a proposal's `worth received R x trade factor F (goodwill G) = X >= worth given V: accept`.
 
-Unit-tested beside the rule (`specialists/dealings.rs`): the return sized from the biggest holding, a
+Unit-tested beside the rule (`specialists/dealings.rs`), the warn-off answers at and either side of each
+threshold (minor share, friend, stronger, the surplus that does and does not cover a price, an unseen
+demander, the stay price, a herd and a deposit, a counter to its own offer, peace), and: the return sized from the biggest holding, a
 good already held discounting the cargo's worth, surplus by load, a return spilling into the next good,
 the food floor (under, at), the carry and holdings bounds, the empty return, the fairness lever, the
 accept/refuse threshold at ±goodwill, the cannot-cover refusal, the counter's reversed legs, and that
-only dealings addressed to the people are answered. The whole path over real sockets is
+only dealings addressed to the people are answered. The warn-off chain over real sockets is `core_sim/tests/ai_warn_off_scenario.rs` (a human `demand_leave` an AI people answers by leaving; a raiding AI's demand, the human's refusal, the scatter and `held_sources`; both people work one shared herd, the AI's `demand_want_share` is set to `0` for the run). The whole path over real sockets is
 `core_sim/tests/ai_dealings_scenario.rs` ("The scenario…" below).
+
+### `Leaders` (`specialists/leaders.rs`)
+
+**A tribe led by a stand-in is given a leader at once**, with `assign_leader <f> <leader_id>
+tribe=<id>`. The choice is the best organiser (`best_organiser`: the most Civic experience,
+then in all, then the lowest id, so a Military Leader is left for the army) of the people's
+pool and the band leaders of THAT tribe's member bands (`snapshot.leaders`, own people only; a band's
+tribe is its `tribe_id`). A band the choice leaves is named `fill=` the best organiser left in the
+pool, the sim's own rule for a vacated band post; with an empty pool `fill` is omitted and the sim
+raises one. Tribes are ordered in id order, and a pool leader one order takes is not offered to the
+next. A settled tribe and the band posts get no order, although a leader's Civic experience widens
+the reach of the post they hold ("A leader's reach", `leadership.md`): those posts are never empty, and
+the AI does not move sitting leaders to gain from it.
+
+**Then its empty unit posts are filled** (`unit_posts`): each own unit with no leader that stands at
+home takes a pool leader with `assign_leader <f> <leader_id> unit=<id>`, highest unit first. A unit
+with a headquarters takes the one with the most `army.units`, then `army.rangeHexes`; a soldier unit
+the one with the largest `army.help + attacking + defending + hold`; then military experience, total
+experience, lowest id. A unit in the field is left alone and `unit_headquarters` is never sent. The
+`War` specialist, asking the levy for soldiers, takes a Squad that puts no headquarters past
+`hq_units_limit` while another has room (`overloads_headquarters`); it never sends `unit_new`.
+
+It is a duty like `Dealings`: a `standing` proposal (`leaders:assign:<tribe>`, `leaders:unit:<unit>`,
+`Cost::default()`),
+always on and not in `DISABLEABLE_SPECIALISTS`. Unit-tested beside the rule.
+
+### `WarnOff` (`specialists/warn_off.rs`)
+
+`docs/plan_warn_off.md` §6; what the sim does is `warn-off.md`. Always on after `War` (`UtilityBrain::build`
+pushes it last; not in `DISABLEABLE_SPECIALISTS`), empty `Cost`, no worker budget, never `standing`. The
+plan lists no priority for it, so it reads `UNLISTED_PRIORITY`. Intents: `warn_off:raid:demand:<source>`,
+`warn_off:raid:scatter:<source>`, `warn_off:raid:take:<unit>`, `warn_off:raid:recall:<unit>`
+(the `raid` class, so the arbiter's `will_raid` gate covers them, and the specialist proposes none of
+them for a people that will not raid) and `warn_off:peace:<faction>` (never gated). `<source>` is `x,y`
+or the herd id. It reads `snapshot.warn_off` (`foreign_workings`, `refused_demands`, `leave_promises`,
+`stay_contracts`, `held_sources`, `hostilities`), `snapshot.dealings`, its own bands' rows and the army.
+A source is **wanted** when another people works it and one of our bands (staffed row, forage or digging
+on the hex, hunt on the herd) gets at least `dealings.demand_want_share` of its steady food from it (the same
+`eaten_realized` share `Dealings` reads, never one turn's `actual_yield`; a deposit gives none).
+
+0. **A tribe is needed to ask** (#844): with no band in a tribe (`tribe_id != 0`) the seat skips the
+   demand and scatters a wanted source it works at once (step 2 allows it with no refusal or
+   hostility, unless a friend or under a contract); the reason says it has no tribe.
+1. **Demand.** No war goals in the plan, no demand of ours still in `snapshot.dealings`, and
+   `demand_rest_turns` since the last one. Skipped: a friend, a people hostile to us, a refusal of ours
+   standing on the source, a promise of theirs to us, a stay contract either way, and a people not
+   **weaker**: the army wanted against the band aimed at (`Targeting::aimed_band`: the wire's band when
+   it is visible and met, else that people's nearest visible, met band; the band `0` case) fits what an
+   own band can field within reach (`Targeting::is_weaker_target`, `best_from_own`). The largest share
+   goes, ties to the lower source key (tile before herd, then position or id): `demand_leave ... envoy=<dealings.envoy_workers>` from the
+   working band (one with the hands for the envoy) to the aimed band.
+2. **Scatter.** The same wanted sources while a refused demand of ours stands on one, or we are hostile to
+   the people (a stay contract is a promise we keep: skipped); no war goals, no sendable unit away
+   (`any_unit_away`), the target still weaker, and `demand_rest_turns` since our last scatter (a first
+   scatter after a refusal is at once; the rest also bounds a scatter the sim keeps refusing). The unit:
+   the home Squad nearest the source holding the force wanted (`Targeting::is_ready_squad`), sent
+   `unit_march ... source=`, else the nearest lone band's war party of that size
+   (`Targeting::war_party_size`, the sizing `War` raises with) `war_party ... source=`.
+3. **Take, hold, recall.** For each `held_sources` row of ours whose unit is `holding`: the first turn
+   (`can_take`, once per `(unit, since_turn)`) `unit_source take band=<our band working it>`. It then
+   **keeps holding**. ⛔ Recalling it the same turn lets their crew walk straight back and be scattered
+   again, a loop; the sim sends the unit home when its food runs low. It is recalled earlier when none of
+   our bands works the source any more, or when the plan has war goals **and** `War` could not send it at
+   an army (`Targeting::best_army_for`, shared with `War`: a recall issued beside `War`'s `unit_attack`
+   would undo it).
+4. **Peace.** For each hostility where they are stronger or we will not raid, with no attack planned on a
+   band of theirs, `peace_after_turns` since `last_attack_turn`, no peace dealing of ours pending and
+   `peace_after_turns` since our last offer: `propose_peace ... envoy=` from the own band (with the hands for the envoy) nearest to their nearest
+   visible, met band.
+
+**The memory is keyed by tick**, as `Craft`'s streak is: the last demand, scatter, peace offer per people
+and each told take are stamps a rewind (a stamp after the frame's tick) reads as none. Nothing is sent in a
+world with no foreign working, no hold and no hostility, so a seat that never meets another people is
+unchanged by the specialist.
 
 ### The land reading (`ground.rs`)
 
@@ -1607,6 +1769,12 @@ expansionist, raids, will not trade), `garrison` (military, holds what it has, r
 | `dealings.treaty_goodwill` | `Dealings` (a treaty proposal) | the goodwill needed toward a proposer to accept a treaty, on the `-1..=+1` scale; shipped **0.2**; the answer is accept at or above it, refuse below |
 | `dealings.treaty_word` | `Dealings` (a treaty proposal) | the lowest word total toward a proposer a treaty is accepted at, on the `-1..=+1` scale; shipped **-0.2**; a people never dealt with reads 0 and passes |
 | `dealings.hostile_trade_factor` | `Dealings` (a trade) | the floor of `trade_factor = max(1 + goodwill, this)`, so even goodwill -1 trades at this share of an even deal; shipped **0.25**; in `(0, 1]` |
+| `dealings.demand_minor_share` | `Dealings` (a demand) | the share of the working band's steady food a source gives under which it is minor (left to a stronger demander or a friend, else refused); shipped **0.15**; a fraction in `0..=1` |
+| `dealings.stay_price_share` | `Dealings` (a demand, a stay offer) | the share of the source's food over the contract's turns that staying is priced at, paid or asked; shipped **0.25**; a fraction in `0..=1` |
+| `dealings.demand_want_share` | `WarnOff` | the share of a band's steady food (`realized_yield`) a source another people also works must give before the people demands it; shipped **0.25**; a fraction in `0..=1` |
+| `dealings.demand_rest_turns` | `WarnOff` | turns between two demands, and between two scatters under hostility alone; shipped **10**; `>= 1` |
+| `dealings.peace_after_turns` | `WarnOff` | quiet turns of a hostility before an offer of peace, and turns between two offers; shipped **10**; `>= 1` |
+| `dealings.envoy_workers` | `WarnOff` | the hands of the envoy a demand or an offer of peace travels with (`envoy=`); shipped **1**; `>= 1`. A standing link is a kept road the whole way between two bands, which the sim demands without an envoy and nearly no pair has, so the seat always sends one, and only from a band with that many working-age hands |
 | `supply.level_food_per_head` | `Supply` | whether the seat levels food per head across its linked own bands each turn; shipped **true** |
 | `supply.level_min_units` | `Supply` | the smallest levelling move, whole units; shipped **1**; `>= 1` |
 
@@ -1962,6 +2130,13 @@ against the build before: food stock 45.6 → 50.2 (41 better, 19 worse; mean +4
 +0.9 to +8.4), working 22.9 → 23.2 (25 better, 24 worse), hunger deaths 2 → 1 in total. Taking
 only the demanded materials instead (no pre-fill) was measured and is worse on all eight seeds:
 the bench then never starts the basket order the forage crews rely on.
+
+**Leaders earned by fighting, and `Stores` (#956), moved it again.** Militia battles bank Military points,
+so a small band's first chief comes sooner (seed 18 t31, seed 54 t49) and lists stone and wood; with those
+points at 0 both seeds match the build before exactly. On the eight bench seeds alive went 372 to 371 and
+food 445.4 to 451.4. On the 40-seed paired sweep (seeds 1-40) against the build before: 25 identical, 4
+better and 3 worse in people alive, alive 1922 to 1918, food stock 1995.5 to 1992.6, hunger deaths 26 to 28
+(seed 9 7 to 3, seed 31 0 to 6). Without `Stores` the same sweep reads 1916, 1976.9 and 29.
 
 ⛔ **The start kinds above are what the seeds read NOW, not what they were chosen for.** The
 eight were picked to span `stay` / `split_local` / `split_far` / `short`; the sim changes since

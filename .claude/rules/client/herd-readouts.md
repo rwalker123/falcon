@@ -74,6 +74,8 @@ paths:
   delta share it): **`carryingCapacity`** → `carrying_capacity` (the herd's CURRENT derived K, what it
   caps at on its range) and **`grazeRangeRadius`** → `graze_range_radius` (the hex radius of its
   grazing range: small game 0, big game 1, migratory = its loiter_radius). Surfaced two ways:
+  - **A pack that has set off for one of our camps** opens its drawer with `⚠ Heading for <camp>`
+    (`PACK_HEADING_FORMAT`, off the herd's `heading_for_band`; the caller resolves the name).
   - **Herd drawer rows** (`DetailFormat.herd_summary_lines`): the stock row carries what is standing vs
     the K its range supports as a **`current / max` pair**, in ANIMALS — **`Herd: 15 / 22 · Thriving`**.
     **THE KEY NAMES THE UNIT** (`HERD_STOCK_ROW` / `HERD_STOCK_BIOMASS_ROW`): `Herd` counts animals,
@@ -178,16 +180,11 @@ paths:
   - **WHAT SURVIVES IS THE ALARM, AND IT SAYS THE HEAD COUNT WHEN IT FIRES.** On
     `SourceForecast.is_under_kept` — the published `upkeepShortfall` behind no build in flight — the
     Husbandry row itself takes the ⚠ (`DetailFormat.rung_row_value`'s built-and-short fork), the
-    `At risk:` row prices the shortfall and its grace, and a full-width WARN sentence names the
-    consequence and the lever: **`⚠ Under-herded — animals are drifting off. This herd wants N hands
-    on its own crew.`** (`HERDERS_SHED_FORMAT`, gated additionally on `domestication > 0`). A head
-    count only matters when it is short, which is exactly when this line renders. The lever is the
-    herd's own work row: a site is kept by its own crew (`docs/plan_site_crews.md`), so the Husbandry
-    pool this line used to name is retired.
-  - **THE SENTENCE LEADS WITH THE HAZARD MARK, and that is what makes it AMBER.** `detail_bbcode`'s
-    full-width WARN branch tested one known sentence by equality, so this line — the only one in the
-    client that says animals are drifting off — rendered in the muted `INK_DIM` a descriptive line
-    gets. The branch keys on `HudSelectionVocab.RUNG_HAZARD_GLYPH` now.
+    row's HOVER says the rest: `Animals are drifting off. / This herd wants N hands.`
+    (`DetailFormat._herd_shed_hover`). A herd short of a good alone keeps the shared hover, since no head
+    count mends that. **The card prints no sentence of its own for it**: the mark is the alert, and a
+    warning spelled out under a marked row says one thing twice (Ray, playtest). The lever is the herd's
+    own work row: a site is kept by its own crew (`docs/plan_site_crews.md`).
   - **`herdersNeeded` IS A DEMAND, NEVER A PAIR** (`docs/plan_standing_upkeep.md` §2.5). It was `A / N`
     whose `A` counted keepers assigned to this herd — the HUNTERS before the crews split, then the
     per-source `maintain` crew — and then the band's `husbandry` POOL. **The pool is retired too**
@@ -205,8 +202,7 @@ paths:
     PART-BUILT RUNG NOBODY IS BUILDING GETS THE SAME ⚠".
   ui_preview `herd_fully_herded` (the covered herd, whose whole claim is now the SILENCE: its rung row
   renders and is bare, with no mark, no bill and no risk row — `herded_fraction` a stale 0.4) /
-  `herd_under_herded` (the mark on the Husbandry row, the drifting-off line and the `At risk:`
-  countdown, `herded_fraction` a stale 1.0) / **`herd_keeping_mid_build`** (a herd mid-Tame whose build
+  `herd_under_herded` (the mark on the Husbandry row, its hover, and no sentence, `herded_fraction` a stale 1.0) / **`herd_keeping_mid_build`** (a herd mid-Tame whose build
   IS being paid, asserted as saying nothing at all, against its unpaid twin beside it). **The first two
   fixtures are fully TAMED on purpose**: a part-tamed herd owes its keeping to the BUILD crew, so a
   positive keeper demand on one is a shape no server can produce.

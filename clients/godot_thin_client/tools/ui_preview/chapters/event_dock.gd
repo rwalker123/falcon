@@ -878,6 +878,30 @@ const MIGRATED_IN_SIM_LABEL := "2 from Faction 1 joined Band 4"
 const MIGRATED_IN_LABEL := "2 from " + OTHER_PEOPLE_NAME + " joined Thornhollow"
 const MIGRATED_IN_DETAIL := "band=4 count=2 direction=in from=1"
 
+## THE WARN-OFF LINES' PEOPLE TOKENS (`by=`, `started_by=`, `against=`): the row names the people and prints no raw id. Without
+## the vocab change `by=1` printed a "By 1" fragment, `started_by=1` a "Started by 1" one, and the scatter label's
+## `Faction 1` (named only by `against=`) was never swapped for the people's name.
+func _warn_token_assertions(dock: EventDockPanel) -> void:
+	var cases := [
+		["they left", "Faction 1 left the land at your demand", "status=left with=1 source=tile:3,3 by=1", "dealing"],
+		["we left", "You left the land at the demand of Faction 1", "status=left with=1 source=tile:3,3 by=0", "dealing"],
+		["a payment failed", "Faction 1's payment could not set out: the agreement is void",
+			"status=payment_failed with=1 source=tile:3,3 by=1", "dealing"],
+		["hostility opened", "Faction 1 has attacked you: your peoples are now hostile",
+			"status=opened with=1 started_by=1 cause=scatter", "hostility"],
+		["a crew scattered", "Ashfell Squad scattered the crew of Faction 1 on the land",
+			"status=scattered unit=5 source=tile:3,3 faction=0 against=1 bands=2", "source_scattered"],
+	]
+	for case in cases:
+		var event := {"label": case[1], "detail": case[2], "kind": case[3]}
+		var label: String = dock._row_label(event)
+		var phrase := EventDockPanel.detail_phrase(case[2], case[3])
+		h._assert_hud("%s: the row names the people and no \"Faction N\" remains (\"%s\")" % [case[0], label],
+			not label.contains("Faction 1") and (label.contains(OTHER_PEOPLE_NAME) or String(case[0]) == "we left"))
+		h._assert_hud("%s: the detail prints no raw people id or by-token (\"%s\")" % [case[0], phrase],
+			not phrase.to_lower().contains("by ") and not phrase.to_lower().contains("against")
+			and not phrase.contains("Faction") and not phrase.contains(" 1") and phrase != "1")
+
 ## THE PEOPLE JOIN, PNG-less — the claims a frame cannot make. The row label is asked directly of the
 ## dock's own `_row_label`, over rows the fixtures above do not stage:
 ##   • the viewer's OWN people reads its own name through the same resolver (no shipped label names
@@ -2808,6 +2832,7 @@ func run(harness) -> void:
 			and _preview_event_label_count(event_dock, HANDOVER_LOST_LABEL, true) == 1)
 	await h._save("event_dock_band_changed_hands_lost")
 	_people_join_assertions(event_dock)
+	_warn_token_assertions(event_dock)
 
 	# ---- A PARTY DEFECTS (issue #512) — the losing seat, then the gaining one ------------------
 	# Rendered at the DEFAULT floor, where the player lives: the defection line is ALERT and must be

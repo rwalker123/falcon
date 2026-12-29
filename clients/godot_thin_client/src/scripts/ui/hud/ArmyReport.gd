@@ -28,7 +28,7 @@ static func squad_word(units: Array) -> String:
 
 ## `1 Squad` / `3 Squads`.
 static func squads_phrase(count: int, word: String) -> String:
-	return HudArmyVocab.SQUADS_ONE_FORMAT % word if count == 1 else HudArmyVocab.SQUADS_MANY_FORMAT % [count, word]
+	return HudArmyVocab.SQUADS_ONE_FORMAT % word if count == 1 else HudArmyVocab.SQUADS_MANY_FORMAT % [count, HudLeaderVocab.plural(word)]
 
 static func battles_phrase(count: int) -> String:
 	return HudArmyVocab.BATTLES_ONE if count == 1 else HudArmyVocab.BATTLES_MANY_FORMAT % count
@@ -84,7 +84,7 @@ static func status_text(units: Array, unit: Dictionary, bands: Dictionary = {}) 
 	if away == 0:
 		return HudArmyVocab.at_home_text(ArmyTree.home_name(units, unit, bands))
 	var word := squad_word(units)
-	return HudArmyVocab.MARCHING_ONE_FORMAT % word if away == 1 else HudArmyVocab.MARCHING_MANY_FORMAT % [away, word]
+	return HudArmyVocab.MARCHING_ONE_FORMAT % word if away == 1 else HudArmyVocab.MARCHING_MANY_FORMAT % [away, HudLeaderVocab.plural(word)]
 
 ## Whether anything under (or at) `id` is marching.
 static func is_marching(units: Array, id: int) -> bool:
@@ -135,13 +135,35 @@ static func has_problem_under(units: Array, id: int) -> bool:
 			return true
 	return false
 
-## The stepper's text: `⚠ 5 Squads short`, or `⚠ 2 of 5 Squads short` once a step has been taken.
-static func stepper_text(units: Array, index: int) -> String:
-	var squads := problem_squads(units)
-	var phrase := squads_phrase(squads.size(), squad_word(units))
-	if index < 0:
-		return HudArmyVocab.PROBLEM_COUNT_FORMAT % phrase
-	return HudArmyVocab.PROBLEM_STEP_FORMAT % [index % maxi(squads.size(), 1) + 1, phrase]
+## The stepper's list, `[{unit, type}]`: the short and unsupplied Squads (type `""`), then the leaders' problems
+## (`ArmyLeadership.problems`).
+static func problems(units: Array, free_military: int) -> Array:
+	var out: Array = []
+	for squad in problem_squads(units):
+		out.append({ArmyLeadership.PROBLEM_UNIT: squad, ArmyLeadership.PROBLEM_TYPE: ""})
+	out.append_array(ArmyLeadership.problems(units, free_military))
+	return out
+
+## The stepper's text: `⚠ 5 Squads short` / `⚠ 2 of 5 Squads short` with only supply problems; with leader problems,
+## the one type, `N leader problems`, or `N problems` when both kinds stand, and `2 of 5 · <type>` once stepping.
+static func stepper_text(units: Array, list: Array, index: int) -> String:
+	var short := list.filter(func(p): return String(p[ArmyLeadership.PROBLEM_TYPE]) == "").size()
+	var word := squad_word(units)
+	if short == list.size():
+		var phrase := squads_phrase(short, word)
+		if index < 0:
+			return HudArmyVocab.PROBLEM_COUNT_FORMAT % phrase
+		return HudArmyVocab.PROBLEM_STEP_FORMAT % [index % maxi(short, 1) + 1, phrase]
+	if index >= 0:
+		var at := index % list.size()
+		var type := String(list[at][ArmyLeadership.PROBLEM_TYPE])
+		if type == "":
+			type = HudLeaderVocab.PROBLEM_SHORT_FORMAT % word
+		return HudLeaderVocab.PROBLEM_MARK_FORMAT % (HudLeaderVocab.PROBLEM_STEP_FORMAT % [at + 1, list.size(), type])
+	if list.size() == 1:
+		return HudLeaderVocab.PROBLEM_MARK_FORMAT % String(list[0][ArmyLeadership.PROBLEM_TYPE])
+	var format := HudLeaderVocab.PROBLEM_LEADERS_FORMAT if short == 0 else HudLeaderVocab.PROBLEM_MIXED_FORMAT
+	return HudLeaderVocab.PROBLEM_MARK_FORMAT % (format % list.size())
 
 ## One amber line per top-level army that has a problem: `{army, text, tooltip}`, rolled up.
 static func problem_lines(units: Array, item_names: Dictionary) -> Array:
@@ -204,7 +226,7 @@ static func ghost_for(units: Array, unit: Dictionary, learning: Dictionary) -> D
 		tip = HudArmyVocab.GHOST_TIP_TOP_FORMAT % word
 	else:
 		reason = HudArmyVocab.GHOST_REASON_FORMAT % [next_word, battles_phrase(to_next)]
-		tip = HudArmyVocab.GHOST_TIP_FORMAT % [word, more_battles_phrase(to_next), next_word, word]
+		tip = HudArmyVocab.GHOST_TIP_FORMAT % [word, more_battles_phrase(to_next), next_word, HudLeaderVocab.plural(word)]
 	if cap != "":
 		tip = "%s %s" % [tip, cap]
 	return {"label": HudArmyVocab.GHOST_NAME_FORMAT % word, "reason": reason, "enabled": false, "tip": tip}

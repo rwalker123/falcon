@@ -65,9 +65,11 @@ fn the_city_stands_on_the_first_frame_with_a_hundred_of_two_squads() {
             .map(|city| (city.name.clone(), city.wards.len()))
             .collect::<Vec<_>>()
     };
+    let cities = standing(&app);
+    assert_eq!(cities.len(), 1, "one city stands at load");
+    let (city_name, ward_count) = cities[0].clone();
     assert_eq!(
-        standing(&app),
-        vec![("Rushford".to_string(), WARD_COUNT)],
+        ward_count, WARD_COUNT,
         "the city stands at load with every ward"
     );
     let frame = published(&mut app);
@@ -84,7 +86,7 @@ fn the_city_stands_on_the_first_frame_with_a_hundred_of_two_squads() {
         .filter(|band| band.faction == 0)
         .collect();
     assert!(
-        wards.iter().all(|band| band.city_name == "Rushford"),
+        wards.iter().all(|band| band.city_name == city_name),
         "every ward publishes its city on the first frame"
     );
     let guard = frame

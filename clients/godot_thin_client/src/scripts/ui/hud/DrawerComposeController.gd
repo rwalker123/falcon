@@ -328,9 +328,9 @@ func _emit_assign_labor(band: Dictionary, kind: String, workers: int, x: int, y:
         improvement: String = SourceForecast.IMPROVEMENT_NONE,
         kit_id: String = KitRoster.NO_KIT_ID,
         take_species: PackedStringArray = PackedStringArray(),
-        move_with_herd: bool = false) -> void:
+        move_with_herd: bool = false, leave_kill: bool = false) -> void:
     _emit_assign_labor_fn.call(band, kind, workers, x, y, herd_id, floor, species, improvement,
-        kit_id, take_species, move_with_herd)
+        kit_id, take_species, move_with_herd, leave_kill)
 
 ## **RETIRED — `_emit_improvement`, THE DECLARE/WITHDRAW EMITTER**
 ## (`docs/plan_standing_upkeep.md` §4.7a ①). It turned the improvement checkbox's tick into the SET
@@ -392,8 +392,8 @@ func _hunt_take_rate(herd: Dictionary, floor: float, workers: int,
 
 ## **IS THIS HUNT A POSTED ONE?** — the herd lies past the band's apron (`_is_past_apron`, the one
 ## threshold a caravan has), so a party is posted and the pack's kill-stop applies. Everything inside
-## the work range is a CAMP kill. Distance, not the reply's `walk_tiles` (a posted row on a road can
-## have a zero walk); an unknown distance reads as camp, like `_is_past_apron`'s own `-1`.
+## the work range is a CAMP kill. Asked of distance, not the reply's `walk_tiles`; an unknown distance
+## reads as camp, like `_is_past_apron`'s own `-1`.
 func _hunt_is_posted(band: Dictionary, herd: Dictionary) -> bool:
     return _is_past_apron(band, int(herd.get("x", -1)), int(herd.get("y", -1)))
 
@@ -465,7 +465,8 @@ func _hunt_avg_window_turns(herd: Dictionary, floor: float, improvement: String)
 ## top. Pricing again here would apply the ratio twice (`KitRoster.repriced_source` is not idempotent),
 ## and reaching for a raw dict instead would quote the equipped reference to a bare-handed crew.
 func _hunt_delivered(band: Dictionary, herd: Dictionary, floor: float, workers: int,
-        improvement: String, per_crew: Array, holding: bool = false) -> Dictionary:
+        improvement: String, per_crew: Array, holding: bool = false,
+        leaves_kill: bool = false) -> Dictionary:
     # **WHAT THE CREW BRINGS DOWN IS THE SIM'S ANSWER, LOOKED UP** — one row per crew size off
     # `ForecastQuery.KIND_HUNT_CREW_TAKE`, with the engagement, the retreat and the FIGHT already
     # resolved. It is the WHOLE crew's animals per turn: **never multiplied by `workers`.**
@@ -549,7 +550,8 @@ func _hunt_delivered(band: Dictionary, herd: Dictionary, floor: float, workers: 
     # count and the sled changes nothing. Only a POSTED kill (past the apron) keeps the pack's
     # kill-stop. `workers_needed` is deliberately a different question: it plans the carriers.
     var haulable := INF
-    if _hunt_is_posted(band, herd):
+    # A party leaving its kill never stops at a full pack.
+    if _hunt_is_posted(band, herd) and not leaves_kill:
         haulable = maxf(ceilf(collection / body * (1.0 - ANIMAL_COUNT_EPSILON)), ONE_WHOLE_ANIMAL)
     var brought_down := SourceForecast.crew_row_likely(crew_row)
     # BODIES PER TURN — the herd's own offer, the crew's haul, and what the party puts on the ground,
@@ -641,6 +643,9 @@ func _hunt_binding_limit(herd: Dictionary, band: Dictionary, floor: float, dw: D
     if body <= 0.0 or capacity <= 0.0:
         return {}
     var quarry := SourceForecast.herd_display_name(herd)
+    # **AT EVERYTHING THE CREW IS THE ONLY LIMIT** - nothing is left standing for a regrowth rate or a
+    # floor to bound, so neither of those lines is offered.
+    var strips := SourceForecast.is_strip_floor(floor)
     if biomass < SourceForecast.clamp_floor(floor) * capacity:
         return {"severity": SourceForecast.VERDICT_OK,
             "text": HudComposeVocab.HUNT_LIMIT_BELOW_FLOOR}
@@ -659,7 +664,7 @@ func _hunt_binding_limit(herd: Dictionary, band: Dictionary, floor: float, dw: D
     if SourceForecast.has_growth_curve(samples):
         sustainable = maxf(SourceForecast.regrowth_at(samples,
             SourceForecast.clamp_floor(floor)), 0.0) * output / body
-    if crew_animals <= minf(room_animals, sustainable):
+    if strips or crew_animals <= minf(room_animals, sustainable):
         # **THE COMPARISON ABOVE IS THE UNCLAMPED ARM; THE FIGURE QUOTED IS THE CLAMPED TAKE.** They
         # are one number in this branch save for the haul — the crew binding is exactly the room not
         # binding — and the take is what the band brackets, what the cadence divides and what the
@@ -878,7 +883,9 @@ func _hunt_yield_model(band: Dictionary, herd_raw: Dictionary, floor: float, wor
     # `_source_overdraws`.
     var overdraws := _source_overdraws(SourceForecast.LABOR_KIND_HUNT, -1, -1,
         String(herd_raw.get("id", "")))
-    var dw := _hunt_delivered(band, herd, floor, workers, improvement, per_crew)
+    var dw := _hunt_delivered(band, herd, floor, workers, improvement, per_crew, false,
+        _hunt_leaves_kill(band, int(herd_raw.get("x", -1)), int(herd_raw.get("y", -1)), floor,
+            _herd_is_migratory(herd_raw) and _compose.hunt_move_with_herd()))
     # **THE ANSWER HAS NOT LANDED — SO THIS SHEET STATES NO TAKE AT ALL.** Falling through to the
     # degrade branch below would answer with `_hunt_take_rate`, a smoothed `min(crew × per_worker,
     # ceiling)` carrying neither the engagement, the retreat nor the fight — a bigger overstatement
@@ -1172,6 +1179,15 @@ const YIELD_MODEL_HOME_RATE := "home_rate"
 ## Set by `_with_home_rate` alongside it: the caravan's rot sentence (`HudWorkVocab.rot_line`), or
 ## `""`. Rendered as an amber verdict-style bullet directly under the PER TURN numbers.
 const YIELD_MODEL_ROT := "rot"
+## `{on, line, toggle}` - the far hunt sheet's Leave-the-kill box (`_with_leave_kill`). Absent wherever
+## the box is not offered.
+const YIELD_MODEL_LEAVE_KILL := "leave_kill"
+const LEAVE_KILL_ON := "on"
+const LEAVE_KILL_LINE := "line"
+const LEAVE_KILL_TOGGLE := "toggle"
+## Marks a work-party view asked WITH `leave_kill`, so a reply without the finish figures is never read
+## as one that has them.
+const WORK_PARTY_LEAVE_KILL_KEY := "leave_kill"
 
 # ---- WHAT `_hunt_delivered` ANSWERS BESIDE THE DELIVERED BIOMASS ----------------------
 ## **THE REPLY HAS NOT LANDED**, told apart from an unavailable take so the caller can state nothing
@@ -2238,7 +2254,52 @@ func _send_hunt_assignment(band: Dictionary, herd_id: String, herd_x: int, herd_
     _emit_assign_labor(band, SourceForecast.LABOR_KIND_HUNT,
         HudComposeVocab.NEED_ROW_STANDING_HANDS if needs_hunt else _compose.hunt_max(),
         herd_x, herd_y, herd_id, _compose.hunt_floor(), "", _compose.hunt_improvement(),
-        _compose.hunt_kit_id(), PackedStringArray(), needs_hunt)
+        _compose.hunt_kit_id(), PackedStringArray(), needs_hunt,
+        _hunt_leaves_kill(band, herd_x, herd_y, _compose.hunt_floor(), needs_hunt))
+
+## **IS THIS SHEET'S LEAVE-THE-KILL BOX OFFERED?** - Everything, a herd this row would post a party to,
+## and no move-camp box ticked. The one predicate the box, the order and the readout ask.
+func _leave_kill_offered(band: Dictionary, herd_x: int, herd_y: int, floor: float,
+        needs_hunt: bool) -> bool:
+    return not needs_hunt and SourceForecast.is_strip_floor(floor) \
+        and _is_past_apron(band, herd_x, herd_y)
+
+## …and is it in effect: offered AND ticked.
+func _hunt_leaves_kill(band: Dictionary, herd_x: int, herd_y: int, floor: float,
+        needs_hunt: bool) -> bool:
+    return _leave_kill_offered(band, herd_x, herd_y, floor, needs_hunt) and _compose.hunt_leave_kill()
+
+## The readout model's leave-the-kill term (`YIELD_MODEL_LEAVE_KILL`): the box, and the one line a ticked
+## box states. `{}` for a model whose box is not offered, which passes through untouched. A model that is
+## still `{}` (no take priced yet) gains the term, so the section and its box are drawn anyway.
+func _with_leave_kill(model: Dictionary, party_view: Dictionary, band: Dictionary, herd: Dictionary,
+        floor: float, on_toggle: Callable) -> Dictionary:
+    var herd_x := int(herd.get("x", -1))
+    var herd_y := int(herd.get("y", -1))
+    if not _leave_kill_offered(band, herd_x, herd_y, floor, false):
+        return model
+    var state := String(party_view.get("state", ""))
+    var answer: Dictionary = party_view.get("answer", {})
+    # The sim's answer outranks the client's geometry, as on the work-party section.
+    if state == ForecastQuery.STATE_READY and not bool(answer.get("posts_a_party", false)):
+        return model
+    var on := _compose.hunt_leave_kill()
+    var line := ""
+    var horizon := SourceForecast.forecast_horizon_turns(band)
+    if on:
+        if party_view.is_empty():
+            # No crew to ask about: a herd with nobody on it is not finished.
+            line = HudComposeVocab.LEAVE_KILL_HORIZON_FORMAT % horizon
+        elif state == ForecastQuery.STATE_FAILED:
+            line = HudComposeVocab.FORECAST_FAILED_FORMAT % String(party_view.get("error", ""))
+        elif state == ForecastQuery.STATE_READY and bool(party_view.get(WORK_PARTY_LEAVE_KILL_KEY, false)):
+            line = HudComposeVocab.leave_kill_line(answer, horizon)
+        else:
+            line = HudComposeVocab.WORK_PARTY_PENDING
+    var out := model.duplicate()
+    out[YIELD_MODEL_LEAVE_KILL] = {LEAVE_KILL_ON: on, LEAVE_KILL_LINE: line,
+        LEAVE_KILL_TOGGLE: on_toggle}
+    return out
 
 func _send_forage_assignment(band: Dictionary, x: int, y: int) -> void:
     _note_applied()
@@ -2282,11 +2343,7 @@ func _mount_commit_row(target: VBoxContainer, assign_btn: Button, is_unassign: b
     var row := HBoxContainer.new()
     row.add_theme_constant_override("separation", HudComposeVocab.CREW_ROW_SEPARATION)
     if on_show_map.is_valid():
-        var show_map := HudWidgets.build_inline_link(HudComposeVocab.SHOW_ON_MAP_LABEL, HudStyle.INK,
-            on_show_map)
-        show_map.set_meta(HudComposeVocab.SHOW_ON_MAP_META, true)
-        show_map.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-        row.add_child(show_map)
+        row.add_child(HudWidgets.build_map_link(on_show_map))
         var gap := Control.new()
         gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2420,11 +2477,11 @@ func _mount_readout(parent: VBoxContainer, hosts: Array, model: Dictionary, work
     _register_live(hosts, aside_host, model, workers,
         func(host: Container, live: Dictionary, crew: int) -> void:
             var lines: Array[Dictionary] = []
-            # The floor's own teaching line, whatever zone it is in. A zone with nothing to say
-            # answers `""` in `FLOOR_ZONE_HINTS` and `build_readout_aside` drops an empty line, so
-            # there is no zone to test for here.
-            lines.append(HudWidgets.readout_aside_line(HudFormat.floor_hint(
-                _live_floor(live), labor_kind)))
+            # The floor's own teaching line, whatever zone it is in - on the plant web alone: the HUNT
+            # sheet states none. A zone with nothing to say answers `""` in `FLOOR_ZONE_HINTS`.
+            if labor_kind != SourceForecast.LABOR_KIND_HUNT:
+                lines.append(HudWidgets.readout_aside_line(HudFormat.floor_hint(
+                    _live_floor(live), labor_kind)))
             # **THE TEACHING RATE, and the one aside line that can be CYAN.** It states what
             # `learn_multiplier` actually buys — the chart's gradient rail only gestures at it — so
             # it wears `SIGNAL` while the crew is genuinely earning it, and the aside's own faint ink
@@ -2436,7 +2493,9 @@ func _mount_readout(parent: VBoxContainer, hosts: Array, model: Dictionary, work
                 lines.append(HudWidgets.readout_aside_line(teaching_text,
                     HudStyle.SIGNAL if bool(teaching.get("teaching", false))
                         else HudStyle.INK_FAINT, HudWidgets.READOUT_TEACHING_META))
-            host.add_child(HudWidgets.build_readout_aside(lines)))
+            # No block at all, dashed rule included, when there is nothing to say under it.
+            if lines.any(func(entry: Dictionary) -> bool: return String(entry.get("text", "")) != ""):
+                host.add_child(HudWidgets.build_readout_aside(lines)))
 
 ## The floor a live refresh is reading at, and whether its walk REACHES that floor — the two arguments
 ## every `yields_at` call in the readout is made with. One definition apiece, because the yields row and
@@ -2475,6 +2534,20 @@ func _live_reaches(live: Dictionary) -> bool:
 func _fill_yields_host(host: Container, model: Dictionary, labor_kind: String) -> void:
     if model.is_empty():
         return
+    var leave: Dictionary = model.get(YIELD_MODEL_LEAVE_KILL, {})
+    if bool(leave.get(LEAVE_KILL_ON, false)):
+        # The box and its one line take the numbers' place, under the same title.
+        var block := VBoxContainer.new()
+        block.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        block.add_theme_constant_override("separation", HudComposeVocab.READOUT_YIELD_V_SEPARATION)
+        block.add_child(HudWidgets.alloc_section_label(HudComposeVocab.YIELD_HEADER_ONCE_RUNNING))
+        block.add_child(_build_leave_kill_box(leave))
+        var text := String(leave.get(LEAVE_KILL_LINE, ""))
+        var line := HudWidgets.alloc_hint_label(text)
+        line.set_meta(HudComposeVocab.LEAVE_KILL_LINE_META, text)
+        block.add_child(line)
+        host.add_child(block)
+        return
     # **WHAT THIS SHEET MAY NOT STATE, STATED IN WORDS** — a narrowed take whose per-species rates the
     # wire never sent, and the material account, which is basket-averaged with no per-species twin
     # behind it. Printing the whole basket's numbers under a narrowed heading is the quote-vs-payout
@@ -2482,6 +2555,10 @@ func _fill_yields_host(host: Container, model: Dictionary, labor_kind: String) -
     var notes: Array = model.get(YIELD_MODEL_NOTES, [])
     var rows: Array = model.get(YIELD_MODEL_ROWS, [])
     if rows.is_empty():
+        if not leave.is_empty():
+            # Nothing priced yet: the title and the box stand on their own.
+            host.add_child(HudWidgets.alloc_section_label(HudComposeVocab.YIELD_HEADER_ONCE_RUNNING))
+            host.add_child(_build_leave_kill_box(leave))
         # No numbers to draw — the asides ARE the readout here (a narrowing to cash crops alone, or an
         # unquotable one). The chart, the crew targets and the verdict above are facts about the LAND
         # and are unaffected by which plants are ticked.
@@ -2504,7 +2581,7 @@ func _fill_yields_host(host: Container, model: Dictionary, labor_kind: String) -
             HudComposeVocab.LOCAL_OVERDRAW_NOTES.get(labor_kind, ""))
     elif renews:
         note = SourceForecast.YIELD_RENEWABLE_NOTE
-    host.add_child(HudWidgets.build_yields_row(
+    var yields_block := HudWidgets.build_yields_row(
         model[YIELD_MODEL_ROWS],
         HudStyle.WARN if overdraws else HudStyle.INK,
         note,
@@ -2512,13 +2589,34 @@ func _fill_yields_host(host: Container, model: Dictionary, labor_kind: String) -
         # **PAST THE APRON THE CAPTION NAMES THE RATE HOME**, and takes no likely-take suffix: that
         # figure is the caravan forecast's mean, not a point of the curve's band.
         HudComposeVocab.YIELD_HEADER_ONCE_RUNNING if home_rate else "",
-        HudComposeVocab.YIELD_HEADER_AT_LIKELY_SUFFIX if at_likely and not home_rate else ""))
+        HudComposeVocab.YIELD_HEADER_AT_LIKELY_SUFFIX if at_likely and not home_rate else "")
+    if not leave.is_empty():
+        var box := _build_leave_kill_box(leave)
+        yields_block.add_child(box)
+        # Directly under the title, above the numbers.
+        yields_block.move_child(box, 1)
+    host.add_child(yields_block)
     var rot := String(model.get(YIELD_MODEL_ROT, ""))
     if rot != "":
         var rot_row := HudWidgets.build_verdict_line({"severity": SourceForecast.VERDICT_SLOW,
             "text": rot})
         rot_row.set_meta(HudWidgets.WORK_PARTY_ROT_META, rot)
         host.add_child(rot_row)
+
+## The Leave-the-kill box, in the move-camp box's dress.
+func _build_leave_kill_box(leave: Dictionary) -> CheckBox:
+    var box := CheckBox.new()
+    box.text = HudComposeVocab.LEAVE_KILL_LABEL
+    box.tooltip_text = HudComposeVocab.LEAVE_KILL_TOOLTIP
+    box.button_pressed = bool(leave.get(LEAVE_KILL_ON, false))
+    box.focus_mode = Control.FOCUS_NONE
+    box.set_meta(HudComposeVocab.LEAVE_KILL_BOX_META, true)
+    HudStyle.apply_checkbox(box)
+    var on_toggle: Callable = leave.get(LEAVE_KILL_TOGGLE, Callable())
+    box.toggled.connect(func(on: bool) -> void:
+        _compose.set_hunt_leave_kill(on)
+        on_toggle.call())
+    return box
 
 
 ## The herd "Assign hunters" controls (compose a count + policy, then Assign). Shown
@@ -2578,13 +2676,14 @@ func _build_herd_assign_controls_core(herd: Dictionary, target: VBoxContainer) -
     if source_changed or _compose.hunt_seeded_band() != band_entity:
         # **THE MAX SEEDS FROM THE BAND'S ROW** (#871): the crew is the sim's, so the one number this
         # sheet composes is the player's Max (`0` = no Max), and a new source opens on no Max.
+        # MIGRATION MODE and LEAVE THE KILL seed from the band's own row (pending-aware, so a toggle
+        # pressed on the Work tab is what a reopened sheet shows), like the crew and the floor.
+        var standing_row: Dictionary = _band_labor.effective_worker_map(band).get(
+            _band_labor.pending_key(SourceForecast.LABOR_KIND_HUNT, -1, -1, herd_id), {})
         _compose.seed_hunt(_band_labor.effective_hunt_max(band, herd_id),
             _band_labor.floor_for_hunt(band, herd_id), standing_improvement,
-            # MIGRATION MODE seeds from the band's own row (pending-aware, so a toggle pressed on the
-            # Work tab is what a reopened sheet shows), like the crew and the floor.
-            bool((_band_labor.effective_worker_map(band).get(_band_labor.pending_key(
-                SourceForecast.LABOR_KIND_HUNT, -1, -1, herd_id), {}) as Dictionary).get(
-                    "move_with_herd", false)))
+            bool(standing_row.get("move_with_herd", false)),
+            bool(standing_row.get("leave_kill", false)))
         # **AND THE KIT SEEDS FROM THE ROW** — see `_standing_kit_id`.
         _compose.set_hunt_kit_id(_standing_kit_id(band,
             _band_labor.pending_key(SourceForecast.LABOR_KIND_HUNT, -1, -1, herd_id)))
@@ -2641,11 +2740,14 @@ func _build_herd_assign_controls_core(herd: Dictionary, target: VBoxContainer) -
     # command restaffs the whole band by Priority, taking hands from lower rows. A follow hunt musters
     # the whole band by its own rule, which the preview does not model - it asks nothing there.
     var preview_view: Dictionary = {}
+    var leaves_kill := _hunt_leaves_kill(band, herd_x, herd_y, _compose.hunt_floor(), needs_hunt)
     if not is_working and not needs_hunt:
-        preview_view = _staffing_preview_view(band,
-            {"source_kind": ForecastQuery.WORK_PARTY_SOURCE_HUNT, "herd_id": herd_id},
+        var preview_source := {"source_kind": ForecastQuery.WORK_PARTY_SOURCE_HUNT, "herd_id": herd_id}
+        if leaves_kill:
+            preview_source["leave_kill"] = true
+        preview_view = _staffing_preview_view(band, preview_source,
             "hunt:" + herd_id, kit_id, _compose.hunt_floor(), _compose.hunt_priority(),
-            _compose.hunt_max())
+            _compose.hunt_max(), WORK_PARTY_LEAVE_KILL_SUFFIX if leaves_kill else "")
     # The curve is asked wide enough to cover the previewed crew, on the build AND the drag path.
     var curve_pool := _preview_curve_pool(assignable, is_working, preview_view)
     # **THE SHEET'S OWN QUESTION — what each crew size actually BRINGS DOWN.** The sheet
@@ -2916,8 +3018,10 @@ func _build_herd_assign_controls_core(herd: Dictionary, target: VBoxContainer) -
     var party_view := {}
     if past_apron and not needs_hunt:
         party_view = _work_party_view(band, ForecastQuery.WORK_PARTY_SOURCE_HUNT, herd_id,
-            herd_x, herd_y, [], kit_id, staffed_crew, _compose.hunt_floor())
-        _mount_work_party_section(target, party_view)
+            herd_x, herd_y, [], kit_id, staffed_crew, _compose.hunt_floor(), "", leaves_kill)
+        # The section is all loads and the walk home, which a party leaving its kill has none of.
+        if not leaves_kill:
+            _mount_work_party_section(target, party_view)
     # WOULD THIS SUBMIT CHANGE ANYTHING? — the forage sheet's rule, on the hunt web, because
     # `workers == 0` means the SAME two different things here (the sim's `assign_labor` skips validation
     # entirely at 0, so the unassign is always legal). `current` is the pending-aware standing crew on
@@ -3012,11 +3116,17 @@ func _build_herd_assign_controls_core(herd: Dictionary, target: VBoxContainer) -
         # would compose one floor's rows against another floor's room for the whole of a drag — the
         # defect this arc closes, restated in the one place it would be invisible. The two agree
         # exactly on a sheet nobody is dragging, which is why the substitution is safe.
+        # A working source is edited live, like its floor and kit.
+        var on_leave_toggled := func() -> void:
+            if is_working:
+                _send_hunt_assignment(band, herd_id, herd_x, herd_y, needs_hunt)
+            _build_herd_assign_controls(_live_herd(herd_id, herd), target)
         _mount_readout(target, live_hosts, chart_model, staffed_crew,
             func(floor_value: float, crew: int, reaches: bool) -> Dictionary:
-                return _with_home_rate(_hunt_yield_model(band, herd, floor_value, crew,
-                    composed_improvement, reaches, _hunt_live_crew_take), party_view,
-                    SourceForecast.YIELD_ACCOUNT_FOOD, true, SourceForecast.LABOR_KIND_HUNT),
+                return _with_leave_kill(_with_home_rate(_hunt_yield_model(band, herd, floor_value,
+                    crew, composed_improvement, reaches, _hunt_live_crew_take), party_view,
+                    SourceForecast.YIELD_ACCOUNT_FOOD, true, SourceForecast.LABOR_KIND_HUNT), party_view,
+                    band, herd, floor_value, on_leave_toggled),
             SourceForecast.LABOR_KIND_HUNT,
             _improvement_deal_row(SourceForecast.LABOR_KIND_HUNT, herd,
                 HudComposeVocab.BARE_FORECAST_PREFIX, band, deal_rung, deal_payoff, deal_keeping))
@@ -3837,7 +3947,7 @@ func _is_past_apron(band: Dictionary, x: int, y: int) -> bool:
 ## the material rides both the ask and the subject key. `""` on a herd or a patch.
 func _work_party_view(band: Dictionary, source_kind: String, herd_id: String, x: int, y: int,
         take_species: Array, kit_id: String, workers: int, floor: float,
-        material: String = "") -> Dictionary:
+        material: String = "", leaves_kill: bool = false) -> Dictionary:
     if _forecast_query == null or workers <= 0:
         return {}
     var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
@@ -3847,11 +3957,14 @@ func _work_party_view(band: Dictionary, source_kind: String, herd_id: String, x:
         else "%d,%d" % [x, y]
     if material != "":
         source_key = WORK_PARTY_DEPOSIT_KEY_FORMAT % [source_key, material]
+    # A subject of its own, so the stale window never shows one box state's answer under the other's.
+    if leaves_kill:
+        source_key += WORK_PARTY_LEAVE_KILL_SUFFIX
     var subject := ForecastQuery.subject_of(ForecastQuery.KIND_WORK_PARTY, band_id, source_key)
     var key := ForecastQuery.key_of(subject, kit_id, workers, floor, band, _band_labor.kits())
     if not take_species.is_empty():
         key += ":" + ",".join(PackedStringArray(take_species))
-    _forecast_query.ask(ForecastQuery.KIND_WORK_PARTY, subject, key, {
+    var params := {
         "faction_id": int(band.get("faction", HudConst.PLAYER_FACTION_ID)),
         "band_id": band_id,
         "source_kind": source_kind,
@@ -3863,8 +3976,16 @@ func _work_party_view(band: Dictionary, source_kind: String, herd_id: String, x:
         "kit_id": kit_id,
         "workers": workers,
         "floor": floor,
-    })
-    return _forecast_query.view(subject, key)
+    }
+    if leaves_kill:
+        params["leave_kill"] = true
+    _forecast_query.ask(ForecastQuery.KIND_WORK_PARTY, subject, key, params)
+    var view: Dictionary = _forecast_query.view(subject, key).duplicate()
+    view[WORK_PARTY_LEAVE_KILL_KEY] = leaves_kill
+    return view
+
+## The subject and key tail of a question asked with `leave_kill`.
+const WORK_PARTY_LEAVE_KILL_SUFFIX := ":leave_kill"
 
 ## The work-party subject key's material suffix — `x,y:wood` — so the two workings on one hex are two
 ## subjects and neither reads the other's reply.
@@ -3955,6 +4076,10 @@ func _with_home_rate(model: Dictionary, party_view: Dictionary,
             SourceForecast.YIELD_ROW_VALUE: rate_home})
     if carries_by_products:
         rows = _with_home_by_products(rows, account, answer)
+    # A take of about 0 still draws the section: a sheet with no row at all drops its title with it.
+    if rows.is_empty():
+        rows.append({SourceForecast.YIELD_ROW_ACCOUNT: account,
+            SourceForecast.YIELD_ROW_VALUE: 0.0})
     out[YIELD_MODEL_ROWS] = rows
     out[YIELD_MODEL_HOME_RATE] = true
     # **AND WHAT ROTS, RIGHT UNDER THE NUMBER IT IS ALREADY NET OF** (#706) — the amber bullet
@@ -3995,11 +4120,11 @@ static func _with_home_by_products(rows: Array, account: String, answer: Diction
 
 ## The section's ONE line, as text, off a READY reply — split out so the harness drives every branch
 ## of the copy without a sheet. How far the source is, and when the first load gets home once the
-## forecast lands one; a road covering the run reads the no-walk line instead.
+## forecast lands one. A reply with no walk states no line.
 static func work_party_section_lines(answer: Dictionary) -> Array[String]:
     var walk_tiles := int(answer.get("walk_tiles", 0))
     if walk_tiles <= 0:
-        return [HudComposeVocab.WORK_PARTY_NO_WALK]
+        return []
     var line := HudComposeVocab.WORK_PARTY_AWAY_FORMAT % _counted(walk_tiles,
         HudComposeVocab.WORK_PARTY_TILES_FORMAT, HudComposeVocab.WORK_PARTY_TILES_ONE)
     var first_load := int(answer.get("first_load_turn", 0))
@@ -6305,6 +6430,22 @@ func _standing_assignment(kind: String, x: int, y: int, herd_id: String) -> Dict
             return found
     return {}
 
+## Is this wire hunt row leaving its kill? Measured from the band that holds it to where the herd stands.
+func _assignment_leaves_kill(assignment: Dictionary) -> bool:
+    var herd_id := String(assignment.get("fauna_id", ""))
+    var herd := _band_labor.find_world_herd(herd_id)
+    var bands: Array = _band_labor.player_bands() if not _band_labor.player_bands().is_empty() \
+        else [_band_labor.player_band()]
+    for band_variant in bands:
+        var band: Dictionary = band_variant
+        if _band_labor.hunt_assignment_of(band, herd_id) != assignment:
+            continue
+        return SourceForecast.leaves_the_kill(bool(assignment.get("leaveKill", false)),
+            float(assignment.get("floor", SourceForecast.DEFAULT_HARVEST_FLOOR)),
+            _is_past_apron(band, int(herd.get("x", assignment.get("target_x", -1))),
+                int(herd.get("y", assignment.get("target_y", -1)))))
+    return false
+
 ## The drawer's one-line standing-assignment summary: `♻ 3 harvesters · +2.74 /turn`, with the SAME
 ## warn/overdraw and overstaff/wasted flags the Band panel's Current-actions rows render, from the
 ## SAME `SourceForecast.source_yield_readout` call. The rate is never recomputed here.
@@ -6324,6 +6465,8 @@ func _standing_summary_model(assignment: Dictionary, kind: String, noun: String,
     # `overdraws`, `workers_needed`, `wasted_yield` — is read straight off the assignment the sim sent.
     var m := assignment.duplicate()
     m["has_yield"] = assignment.has("actual_yield")
+    if kind == SourceForecast.LABOR_KIND_HUNT:
+        m[SourceForecast.ROW_LEAVES_KILL_KEY] = _assignment_leaves_kill(assignment)
     var readout := SourceForecast.source_yield_readout(m, kind,
         _overstaff_note_ceiling(assignment, kind), noun.to_lower())
     var floor := float(assignment.get("floor", SourceForecast.DEFAULT_HARVEST_FLOOR))

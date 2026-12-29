@@ -46,6 +46,8 @@ const HEADER_GAP := 8
 
 ## The header is a PanelContainer (it carries the hairline stylebox) around a row of two Labels:
 ## the optional kind eyebrow and the title. See `_build` for why it is not one RichTextLabel.
+## Marks a header-row child `set_header_trailing` owns, so a rebuild frees exactly those.
+const TRAILING_META := &"card_trailing"
 var _header: PanelContainer
 var _header_row: HBoxContainer
 var _kind_label: Label
@@ -66,6 +68,19 @@ func set_card_title(value: String) -> void:
 
 func set_card_kind(value: String) -> void:
 	card_kind = value
+
+## Controls placed on the header row AFTER the title (a mark the card's subject wears), replacing the last set. The
+## title stays the row's expanding label, so these sit at the right end at their own size; an empty list clears them.
+func set_header_trailing(items: Array) -> void:
+	_build()
+	for child in _header_row.get_children():
+		if child.has_meta(TRAILING_META):
+			_header_row.remove_child(child)
+			child.queue_free()
+	for item in items:
+		if item is Control:
+			(item as Control).set_meta(TRAILING_META, true)
+			_header_row.add_child(item)
 
 func _build() -> void:
 	if _built:

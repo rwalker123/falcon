@@ -110,6 +110,10 @@ fn base_world() -> App {
     app.world
         .insert_resource(core_sim::SupplyNetworkConfigHandle::default());
     app.world
+        .insert_resource(core_sim::travel::TravelGrounds::default());
+    app.world
+        .insert_resource(core_sim::MovementConfigHandle::default());
+    app.world
         .insert_resource(core_sim::FloraConfigHandle::default());
     app.world.insert_resource(LadderConfigHandle::default());
     // **The road ledger `advance_labor_allocation` counts spare road keepers against.** Empty
@@ -263,6 +267,7 @@ fn spawn_keeper(app: &mut App, herd_id: &str, tile: UVec2, policy: f32) -> Entit
                         fauna_id: herd_id.to_string(),
                         floor: policy,
                         move_with_herd: false,
+                        leave_kill: false,
                     },
                     workers: KEEPER_WORKERS,
                     kit: None,

@@ -28,8 +28,8 @@
 //!    item that gets worse as it wears) would be the modeling mistake the arc calls out, and would let
 //!    a future crafting economy tune only one thing. [`EquipmentEffect`] has no representation for a
 //!    taper, which is what makes this structural rather than a convention.
-//! 2. **Wear is charged for USE, never for turns elapsed** (`docs/plan_denial_raid.md` §1.2). A
-//!    turn-based clock charges an idle march the same as a slaughter, which would make denial free.
+//! 2. **Wear is charged for USE, never for turns elapsed** (`.claude/rules/core_sim/equipment.md`). A
+//!    turn-based clock charges an idle march the same as a slaughter.
 //!    [`WearQuantum`] has no `Turn` variant, and each item's quantum is charged at its own site, so
 //!    two items cannot cross-charge.
 //! 3. **One home per fact.** Which *tier* an effect declares is this rule showing through: the other
@@ -553,8 +553,8 @@ impl EquipmentEffect {
 
 /// **What one use of an item IS** — the quantum wear is charged against.
 ///
-/// `docs/plan_denial_raid.md` §1.2 depends on there being no turn variant: a turn clock charges an
-/// idle march the same as a slaughter, which makes denial free. Each quantum is charged at its own
+/// `.claude/rules/core_sim/equipment.md` depends on there being no turn variant: a turn clock charges an
+/// idle march the same as a slaughter. Each quantum is charged at its own
 /// site, so two items on different quanta cannot cross-charge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -577,7 +577,7 @@ pub enum WearQuantum {
     ///
     /// **Still not a clock.** A party that marches all turn, waits out a herd it cannot afford to
     /// touch, or is never raided lands no strikes and pays nothing —
-    /// `docs/plan_denial_raid.md` §1.2 intact.
+    /// `.claude/rules/core_sim/equipment.md` intact.
     Strike,
     /// Per unit of biomass hauled home from a hunt. The sled.
     BiomassHauled,
@@ -601,7 +601,7 @@ pub enum WearQuantum {
     ///
     /// **First time, not tile-seen** — a band parked in explored ground re-sees the same ring every
     /// turn, so charging per tile *seen* would be a turn clock wearing a per-use costume, which is
-    /// exactly what `docs/plan_denial_raid.md` §1.2 forbids. What wears wayfinding gear is going
+    /// exactly what `.claude/rules/core_sim/equipment.md` forbids. What wears wayfinding gear is going
     /// somewhere new.
     TileRevealed,
     /// Per **item completed on the bench**. Bench tools.
@@ -640,7 +640,7 @@ pub enum WearQuantum {
     /// **Still not a clock.** A stalled build accrues nothing and pays nothing: a crew below its
     /// rung's knowledge gate, on a source it is not working, holding no build verb at all, or one
     /// the source's owner-lock refuses outright moves the meter by zero and the charge is zero with
-    /// it — `docs/plan_denial_raid.md` §1.2 intact.
+    /// it — `.claude/rules/core_sim/equipment.md` intact.
     BuildProgress,
     /// Per **unit of keeping work a band's maintenance pool actually SUPPLIED** to a source this
     /// turn (`forage::patch_upkeep_supply` / `fauna::herd_upkeep_supply`). The keeping tools — a
@@ -659,7 +659,7 @@ pub enum WearQuantum {
     /// wears nothing** — no source claims a share, every share is `NO_UPKEEP_DEMAND`, and the charge
     /// is structurally zero rather than zero because a caller remembered a gate. So this is a *use*
     /// count exactly like the seven above it and **not a clock**: keepers standing in the role with
-    /// no meter at risk pay nothing, `docs/plan_denial_raid.md` §1.2 intact. Charging the *demand*
+    /// no meter at risk pay nothing, `.claude/rules/core_sim/equipment.md` intact. Charging the *demand*
     /// would bill an under-staffed pool for work it could not do; charging *keepers* would bill an
     /// idle role.
     ///
@@ -941,6 +941,11 @@ pub struct ItemDefinition {
     /// by these numbers ([`EquipmentConfig::weapons_for`]).
     #[serde(default)]
     pub wield: BTreeMap<KitJob, WieldProfile>,
+    /// **The pace of whoever carries this item**, in hexes a turn on open ground. Absent on gear
+    /// that does not change how fast its holder goes. A party goes at its slowest member's pace
+    /// (`crate::movement::group_pace`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pace: Option<f32>,
 }
 
 /// The `workers_per_unit` default — see [`ItemDefinition::workers_per_unit`]. A free function
@@ -1282,10 +1287,6 @@ pub enum KitJob {
     /// job that covers **both** ways such a party feeds itself: it gathers off the stands it passes
     /// and it takes the game it meets. That is why it is its own job rather than the two it borrows
     /// seams from — gear covers *people*, and a party far from home is one crew doing both.
-    ///
-    /// **A raid is not on this job.** `Hunt` and denial parties live off their kills, draw no
-    /// provisions upkeep, and resolve their kit off the *quarry's* derived default
-    /// ([`crate::fauna::quarry_default_hunt_kit`]); they stay on [`KitJob::Hunt`].
     Expedition,
     /// **THE CREW ON A DEPOSIT** — the `extract` row's job, and the two extraction branches' only
     /// one (`docs/plan_extraction.md` §6).
@@ -4005,6 +4006,15 @@ impl EquipmentConfig {
             });
         }
         for (id, item) in &self.items {
+            if let Some(pace) = item.pace {
+                if !(pace.is_finite() && pace > 0.0) {
+                    return Err(EquipmentConfigError::Invalid {
+                        field: format!("items.{id}.pace"),
+                        constraint: "be a finite number of hexes a turn above 0".to_string(),
+                        value: pace.to_string(),
+                    });
+                }
+            }
             // **An item's name is required, so a blank one is a missing one.** Every readout that
             // names the item reads this field and nothing else, so an empty string would put a
             // nameless row on the panel and an empty noun into *"No bone awl"*.
@@ -5180,6 +5190,7 @@ mod tests {
                 fauna_id: herd.to_string(),
                 floor: crate::DEFAULT_ESCAPEMENT_FLOOR,
                 move_with_herd: false,
+                leave_kill: false,
             }),
         }
     }

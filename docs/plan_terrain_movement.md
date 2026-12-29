@@ -2,7 +2,8 @@
 
 Issue: [#660](https://github.com/rwalker123/falcon/issues/660), the design step of the terrain
 movement arc [#1060](https://github.com/rwalker123/falcon/issues/1060). Status: **agreed with
-Ray, not built** (2026-12-27). It answers the contract in `docs/plan_logistics.md` §3.6 → "Movement is a
+Ray** (2026-12-27). **Built: §2's rule for foot with nothing closed yet, and §3–§6** (#1059, #282;
+as-built facts in `.claude/rules/core_sim/travel.md`). The closed list ships empty until #1193. It answers the contract in `docs/plan_logistics.md` §3.6 → "Movement is a
 prerequisite, not part of the network", which logistics lanes (#1076) wait on.
 
 > **The design in one paragraph.** A turn is an amount of travel time, and every hex costs some of it:
@@ -12,7 +13,7 @@ prerequisite, not part of the network", which logistics lanes (#1076) wait on.
 
 ---
 
-## 1. What the game does today
+## 1. What the game did before
 
 - **Every mover walks a straight line.** `systems::step_toward` moves up to one column and one row
   toward the target and reads no terrain. Its callers are band and party travel
@@ -113,7 +114,7 @@ Time is a whole number of thousandths, never a float, so a replay and a load fin
   takes several.
 - **Turns to arrive is `ceil((time left on the path − leftover) / pace)`, exactly.** That one division
   replaces every "distance ÷ speed" in the game (§7).
-- **A group goes at its slowest member's pace**, as `movement::hexes_this_turn` does today.
+- **A group goes at its slowest member's pace** (`movement::group_pace`).
 - **The leftover is dropped on arrival or when a move is cancelled.** A new order given on the way keeps
   it, so re-aiming at a moving target never loses ground.
 
@@ -155,10 +156,10 @@ is pinned equal to the old pace by a test; it follows the new pace on foot.
 ## 4. One search
 
 **A\* for one destination, the same search without a target (a flood) for many.** It is one function
-with an optional target, in `core_sim/src/movement.rs`:
+with an optional target, in `core_sim/src/travel/`:
 
 ```rust
-find_path(ground: &Ground, from, to) -> Option<TravelPath>   // one destination
+find_path(ground: &Ground, from, goal, closed) -> PathOutcome // found, or the nearest open hex
 flood(ground: &Ground, from, limit) -> TravelField           // every hex within `limit` time
 hexes_within(ground: &Ground, from, hexes) -> Vec<UVec2>     // reach: fewest hexes, time ignored
 
@@ -259,8 +260,8 @@ because goods are part-way along it.
 
 ## 8. What it costs
 
-Measured with a standalone copy of the search (release build, one laptop, generated worlds). It is not yet
-measured inside the engine; #1059 owes that.
+Measured with a standalone copy of the search (release build, one laptop, generated worlds, water and
+mountains closed). The engine's own numbers follow the table.
 
 | Search | 80×52 | 256×192 | 256×192, 40 paved roads |
 |---|---|---|---|
@@ -269,6 +270,10 @@ measured inside the engine; #1059 owes that.
 | Path of 41 or more hexes | — | 0.22 ms | 0.16 ms |
 | Field out to 20 turns' worth of plain ground | 0.013 ms | 0.028 ms | 0.087 ms |
 | The whole landmass | 0.021 ms | 0.57 ms | 0.54 ms |
+
+**In the engine** (`core_sim/tests/travel_cost.rs`, 256×192, same closures) a path of 41 or more hexes takes
+0.32 ms and the whole landmass 0.45 ms; with nothing closed they take 0.74 ms and 3.7 ms, because the whole
+map is walkable. Building one people's view of the ground takes 0.64 ms.
 
 **A very busy turn on the largest map comes to about 35 ms**, assuming 300 movers (11 ms), 500 far work
 parties (4 ms), and all 500 lanes searching again at once (19 ms), which happens only when a people learns to

@@ -149,6 +149,7 @@ func _emit_ready_declaration(band: Dictionary, model: Dictionary, rung: String) 
         "floor": float(model.get("floor", SourceForecast.DEFAULT_HARVEST_FLOOR)),
         "kit_id": String(model.get("kit_id", KitRoster.NO_KIT_ID)),
         "move_with_herd": bool(model.get("move_with_herd", false)),
+        "leave_kill": bool(model.get("leave_kill", false)),
         "pending_entity": int(band.get("entity", -1)),
     })
 

@@ -1,13 +1,19 @@
 use super::*;
-use crate::components::{BandName, RaidOrders, ShipmentTerms, StationReport};
+use std::sync::Arc;
+
+use crate::components::{BandName, ShipmentTerms, StationReport};
 use crate::connections::Sighting;
 use crate::fauna::AnimalTake;
+use crate::movement::{NO_WAY_REASON, NO_WAY_THROUGH};
 use crate::spoilage;
+use crate::travel::{
+    turns_for, walk_one_turn, Goal, Ground, PathOutcome, PathSource, Sources, Travel, Traveller,
+    WalkOutcome,
+};
 
 /// **The reason token for a SHIPMENT whose destination vanished under it** — the band it was bound
 /// for despawned while the party walked, so there is nobody left to hand the cargo to. The party
-/// turns for home still carrying it; the trade verb's twin of the raid's lost-herd exit, which
-/// reports [`DenialOutcome::HerdLost`].
+/// turns for home still carrying it.
 const DESTINATION_GONE_MID_TRADE: &str = "destination_gone";
 
 /// **The reason token for a SHIPMENT that walked to where it was told the destination was and found
@@ -37,21 +43,33 @@ const HOME_GONE_MID_POST: &str = "home_gone";
 /// A detached party's meals count no food as "kept": `eat_least_time_left` measures the kept share for
 /// the storage lesson, and a party's pack teaches none (only the band's own larder does).
 const PARTY_MEAL_TEACHES_NO_STORAGE: u32 = u32::MAX;
+/// A runner sets out from a standing start: no travel time in hand.
+const NO_RUNNER_LEFTOVER: u32 = 0;
 /// The player's own recall of a stationed party — see `handle_recall_expedition`.
 pub const POST_RECALLED: &str = "recalled";
 
-/// **How many turns a stationed party's report takes to reach its home band.**
+/// **How many turns a stationed party's report takes to reach its home band**, `None` while there
+/// is no way for a runner to get there.
 ///
-/// Zero inside the effective comm range (the scouts' rule: a report lands the turn it leaves);
-/// otherwise a runner's walk over the hex `distance`, at the one walking pace a band and a work
-/// party already share ([`crate::work_party::walk_turns`], `labor_config.json` →
-/// `band_move_tiles_per_turn`). The walk is the WHOLE distance, not the distance past an apron: a
-/// runner is leaving the party, not working a source beside the camp.
-pub fn station_report_delay(distance: u32, comm_range: u32, tiles_per_turn: u32) -> u64 {
+/// Zero inside the effective comm range (the scouts' rule: a report lands the turn it leaves).
+/// Past it, a runner's quickest way home less its first `comm_range` hexes, at the runner's `pace`
+/// in travel-time thousandths a turn. `walk` is only asked for outside the range.
+pub fn station_report_delay(
+    distance: u32,
+    comm_range: u32,
+    pace: u32,
+    walk: impl FnOnce() -> Arc<PathOutcome>,
+) -> Option<u64> {
     if distance <= comm_range {
-        return 0;
+        return Some(0);
     }
-    u64::from(crate::work_party::walk_turns(distance, tiles_per_turn))
+    match &*walk() {
+        PathOutcome::Found(path) => {
+            let (_, time) = crate::work_party::beyond(path, comm_range);
+            Some(u64::from(turns_for(time, NO_RUNNER_LEFTOVER, pace)))
+        }
+        PathOutcome::NoWayThrough { .. } => None,
+    }
 }
 
 /// **What a Station / Trade party does this turn on its way out**, from [`steer_toward_target`].
@@ -71,7 +89,6 @@ enum TargetStep {
 /// it with the target nowhere in sight ends the trip. Arrival additionally requires the target to be
 /// known this turn: a party never "arrives" on a band it cannot see. One helper serves both the
 /// stationed party and the shipment so the two cannot drift.
-#[allow(clippy::too_many_arguments)]
 fn steer_toward_target(
     aim: &mut Option<UVec2>,
     exp_pos: UVec2,
@@ -79,36 +96,53 @@ fn steer_toward_target(
     own_people: bool,
     sees_target: bool,
     comm_range: u32,
-    grid_width: u32,
-    wrap_horizontal: bool,
+    ground: &Ground,
 ) -> TargetStep {
     let knows = own_people || sees_target;
     if knows {
         *aim = Some(target_live);
     }
     let aim_tile = aim.unwrap_or(target_live);
+    let shape = ground.shape();
     if knows
-        && crate::grid_utils::hex_distance_wrapped(
-            exp_pos,
-            target_live,
-            grid_width,
-            wrap_horizontal,
-        ) <= comm_range
+        && (crate::grid_utils::hex_distance_wrapped(exp_pos, target_live, shape.width, shape.wrap)
+            <= comm_range
+            || crate::movement::at_target(ground, exp_pos, target_live))
     {
         TargetStep::Arrived
-    } else if !knows && exp_pos == aim_tile {
+    } else if !knows && crate::movement::at_target(ground, exp_pos, aim_tile) {
         TargetStep::NotFound
     } else {
         TargetStep::Walk(aim_tile)
     }
 }
 
+/// **What a travel order asks of the path search.** A hex the player picked (a band's move, a
+/// scout's waypoint) must be stood on; anything else is a thing to get to - the herd a band
+/// follows, and any party's camp, host, stranger, watch or home.
+fn travel_goal(party: Option<&Expedition>, followed_herd_at: Option<UVec2>, target: UVec2) -> Goal {
+    let picked = match party {
+        None => followed_herd_at != Some(target),
+        Some(party) => {
+            matches!(party.mission, ExpeditionMission::Scout)
+                && party.phase != ExpeditionPhase::Returning
+                && party.scout_pack.target.is_none()
+                && party.scout_pack.follow.is_none()
+        }
+    };
+    if picked {
+        Goal::Hex(target)
+    } else {
+        Goal::Reach(target)
+    }
+}
+
 /// **Everything one detached party is, as a query tuple.** Named because the tuple grew past the
 /// point of readability when the party's own kit joined it: **a detached party carries its OWN kit**
-/// (`docs/plan_denial_raid.md` §1.2). It leaves outfitted — a party with no ledger of its own falls
+/// (`.claude/rules/core_sim/equipment.md`). It leaves outfitted — a party with no ledger of its own falls
 /// back to [`BandEquipment::start_stocked`], **not** `Default`, which owns nothing — and, since the
 /// take resolves through the fight (`docs/plan_hunt_through_combat.md` §4), it must
-/// also *wear* that kit — a raid on free, immortal equipment is denial for nothing, and its `attack`
+/// also *wear* that kit — a hunt on free, immortal equipment costs nothing, and its `attack`
 /// tier is what the fight's gate compares against.
 type ExpeditionParty = (
     Entity,
@@ -168,13 +202,15 @@ pub struct ExpeditionConfigs<'w> {
     /// (`forage::wild_ground_refuses_gathering`) is read through the same `forage::gather_season`
     /// seam a band's forage reads.
     pub food_sites: Res<'w, crate::FoodSiteRegistry>,
+    /// The hexes each party walked this turn, which it looks out from.
+    pub turn_walks: Option<Res<'w, crate::movement::TurnWalks>>,
     pub combat: Res<'w, CombatConfigHandle>,
     /// Test-only: present in a harness, holds live hunts at the roll's expectation.
     pub hold_hunts: Option<Res<'w, crate::combat_config::HoldHuntsAtExpectation>>,
     pub creatures: Res<'w, CreaturesConfigHandle>,
     /// The TOE kit table — a detached party resolves its own attack/haul tiers off it and wears them.
     pub equipment: Res<'w, EquipmentConfigHandle>,
-    /// The materials table — a raid's take is a yield edge like any other, so the party banks hide,
+    /// The materials table — a party's take is a yield edge like any other, so the party banks hide,
     /// bone and fibre off what it carries and hands them to the band on arrival.
     pub materials: Res<'w, crate::materials_config::MaterialsConfigHandle>,
     /// **The flora roster** — a ranging party gathers off the stands it passes, and what a stand
@@ -201,6 +237,10 @@ pub struct ExpeditionConfigs<'w> {
     /// **The pending-dealing book and its wait** — a shipment its receiver's standing answer does not
     /// cover is posted here instead of landing. In the bundle for the 16-parameter reason.
     pub dealings: ExpeditionDealings<'w>,
+    /// What a runner's walk home is read off.
+    pub travel_grounds: Res<'w, crate::travel::TravelGrounds>,
+    pub movement: Res<'w, crate::movement_config::MovementConfigHandle>,
+    pub roads: Res<'w, crate::routes::RoadRegistry>,
 }
 
 /// What [`advance_expeditions`] needs to post a pending dealing. Both optional, for the hand-rolled
@@ -209,6 +249,9 @@ pub struct ExpeditionConfigs<'w> {
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct ExpeditionDealings<'w> {
     pub pending: Option<ResMut<'w, crate::dealings::PendingDealings>>,
+    /// **Who is hostile to whom**: a party that arrives at a people its own is hostile to, carrying anything
+    /// but a gift, walks home instead of posting.
+    pub hostilities: Option<Res<'w, crate::hostility::Hostilities>>,
     pub config: Option<Res<'w, crate::diplomacy_config::DiplomacyConfigHandle>>,
     /// **What peoples think of each other** — read when a party sights a foreign band, so the
     /// opinion it will carry home is the one standing at that sighting.
@@ -224,6 +267,10 @@ pub struct ExpeditionDealings<'w> {
     pub known_goodwill: Option<ResMut<'w, crate::goodwill::KnownGoodwill>>,
     /// **Every people's past trades** — a trade that settles or fails on arrival is written here.
     pub history: Option<ResMut<'w, crate::trade_history::TradeHistory>>,
+    /// **Pay-to-stay contracts** - a payment party's arrival starts its contract running.
+    pub contracts: Option<ResMut<'w, crate::warn_off::StayContracts>>,
+    /// **Demands refused or ignored** - cleared for a pair that agrees a contract.
+    pub refused: Option<ResMut<'w, crate::warn_off::RefusedDemands>>,
 }
 
 impl ExpeditionDealings<'_> {
@@ -335,6 +382,7 @@ fn drop_the_stranger(
     exp_pos: UVec2,
     commands: &mut Commands,
     entity: Entity,
+    travel: Option<&BandTravel>,
 ) {
     expedition.scout_pack.target = None;
     expedition.aim = None;
@@ -346,7 +394,9 @@ fn drop_the_stranger(
     {
         Some(resume) => {
             expedition.phase = ExpeditionPhase::Outbound;
-            commands.entity(entity).insert(BandTravel::to(resume));
+            commands
+                .entity(entity)
+                .insert(BandTravel::heading(travel, resume));
         }
         None => {
             expedition.phase = ExpeditionPhase::AwaitingOrders;
@@ -398,6 +448,7 @@ fn post_scout_handover(
             goods_asked: crate::LocalStore::new(),
             agreement: None,
             treaty: None,
+            warn: None,
             posted_turn: handover.current_turn,
             expires_turn: handover.current_turn + u64::from(wait),
         });
@@ -434,6 +485,114 @@ struct AgreedArrival<'a> {
     carry: &'a crate::carry::CarryConfig,
     materials: &'a crate::materials_config::MaterialsConfig,
     current_turn: u64,
+}
+
+/// A pay-to-stay payment party that has reached the demander's camp.
+struct StayArrival {
+    host_entity: Entity,
+    destination: BandId,
+    faction: FactionId,
+    /// The people the host band belongs to.
+    receiver: Option<FactionId>,
+    home_band: Option<BandId>,
+    party_band: Option<BandId>,
+    contract: u64,
+    current_turn: u64,
+}
+
+/// **A pay-to-stay payment arrives** (`docs/plan_warn_off.md` §2): the goods are handed over, the
+/// contract starts to run `turns` turns from now (from the old contract's end when it replaces a
+/// running one on the same source) and every demand the demander had refused-on that source clears.
+/// The party walks home empty. A contract that is gone (hostility dropped it) owes nothing; a
+/// receiving band that is gone or no longer the demander's fails the payment: nothing lands, the
+/// goods walk home and the payer's word drops as an unpaid trade does.
+fn settle_stay_payment(
+    expedition: &mut Expedition,
+    bands: &mut Query<ExpeditionHomeBands, Without<Expedition>>,
+    dealings: &mut ExpeditionDealings,
+    event_log: &mut CommandEventLog,
+    arrival: StayArrival,
+    names: &crate::warn_off::HerdNames,
+) {
+    expedition.phase = ExpeditionPhase::Returning;
+    let Some(contract) = dealings
+        .contracts
+        .as_deref()
+        .and_then(|contracts| contracts.get(arrival.contract))
+        .cloned()
+    else {
+        return;
+    };
+    let ends = crate::dealings::DealingEnds {
+        sender_faction: contract.payer,
+        sender_band: arrival.home_band.unwrap_or(arrival.destination),
+        receiver_faction: contract.demander,
+        receiver_band: arrival.destination,
+    };
+    let host_ok = arrival.receiver == Some(contract.demander);
+    let sender = arrival.home_band.map(|band| TransferCounterparty {
+        band,
+        faction: arrival.faction,
+    });
+    let landed = host_ok
+        .then(|| {
+            bands
+                .get_mut(arrival.host_entity)
+                .ok()
+                .map(|(_, mut host, _, _, allocation, _, _)| {
+                    land_cargo_at_band(
+                        &mut expedition.cargo,
+                        &mut host,
+                        allocation.map(|allocation| allocation.into_inner()),
+                        sender,
+                        arrival.party_band,
+                    )
+                })
+        })
+        .flatten();
+    let Some(contracts) = dealings.contracts.as_deref_mut() else {
+        return;
+    };
+    if landed.is_none() {
+        contracts.remove(arrival.contract);
+        crate::warn_dealings::push_stay_events(
+            event_log,
+            arrival.current_turn,
+            &ends,
+            &contract,
+            crate::warn_dealings::StayEvent::PaymentFailed,
+            names,
+        );
+        dealings.unpaid_shipment(contract.demander, contract.payer, arrival.current_turn);
+        return;
+    }
+    let started = contracts
+        .running_between(contract.payer, contract.demander, &contract.source)
+        .and_then(|old| contracts.remove(old))
+        .and_then(|old| match old.state {
+            crate::warn_off::StayState::Running { ends_turn } => Some(ends_turn),
+            crate::warn_off::StayState::AwaitingPayment { .. } => None,
+        })
+        .map_or(arrival.current_turn, |old_end| {
+            old_end.max(arrival.current_turn)
+        });
+    let ends_turn = started + u64::from(contract.turns);
+    if let Some(running) = contracts.get_mut(arrival.contract) {
+        running.state = crate::warn_off::StayState::Running { ends_turn };
+    }
+    if let Some(refused) = dealings.refused.as_deref_mut() {
+        let (demander, payer, source) =
+            (contract.demander, contract.payer, contract.source.clone());
+        refused.retain(|d, r, s| !(d == demander && r == payer && *s == source));
+    }
+    crate::warn_dealings::push_stay_events(
+        event_log,
+        arrival.current_turn,
+        &ends,
+        &contract,
+        crate::warn_dealings::StayEvent::Paid { ends_turn },
+        names,
+    );
 }
 
 /// **An agreed trade arrives and settles at once**, because the return was agreed before the party
@@ -737,7 +896,6 @@ fn settle_treaty_bundles(
 /// The configs and logs [`advance_band_movement`] reads, bundled (the [`ExpeditionConfigs`] idiom).
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct BandMovementParams<'w> {
-    pub labor: Res<'w, LaborConfigHandle>,
     pub ladder: Res<'w, LadderConfigHandle>,
     pub sim: Res<'w, SimulationConfig>,
     pub tile_registry: Res<'w, TileRegistry>,
@@ -763,9 +921,10 @@ pub struct BandMovementParams<'w> {
     /// **What practice credited last turn** - the lessons credited through `discovery` above are
     /// recorded here too (`crate::knowledge_practice`). Optional beside the ledger it shadows.
     pub practice: Option<ResMut<'w, crate::knowledge_practice::KnowledgePracticeThisTurn>>,
-    /// **Where each travelling party started this turn's walk** (`crate::war::PartyMoves`), which
-    /// the war system replays in lockstep so two armies' paths cannot cross unseen.
-    pub party_moves: Option<ResMut<'w, crate::war::PartyMoves>>,
+    /// **The walks of this turn** ([`crate::movement::TurnWalks`]), cleared and refilled here.
+    pub turn_walks: ResMut<'w, crate::movement::TurnWalks>,
+    pub movement: Res<'w, crate::movement_config::MovementConfigHandle>,
+    pub equipment_config: Res<'w, crate::equipment_config::EquipmentConfigHandle>,
 }
 
 /// One band on the move, with what a departure's long-move shed touches.
@@ -777,31 +936,34 @@ type MovingBand = (
     Option<&'static mut LaborAllocation>,
     Option<&'static BandId>,
     Has<ResidentBand>,
-    Has<Expedition>,
+    Option<&'static mut Expedition>,
     // **On its founding walk** (`FoundingWalk`): its march banks a full trail, and the marker clears
     // when this first move order arrives.
     Has<crate::components::FoundingWalk>,
 );
 
-/// Advance any `move_band` order one step toward its target. The band travels at
-/// `band_move_tiles_per_turn` tiles/turn; `current_tile` (and `home`, since a nomad band has no
-/// fixed origin) follow it so labor reads the updated in-range source set, and on arrival the
-/// `BandTravel` component is removed. Movement is the only way a band repositions — a far hunt is a
-/// work party, never a whole-band chase.
+/// Walk every `BandTravel` one turn. The party takes the quickest way its people knows to the
+/// target (`crate::travel::walk_one_turn`) at its own pace (`crate::movement::group_pace`);
+/// `current_tile` (and `home`, since a nomad band has no fixed origin) follow it so labor reads the
+/// updated in-range source set, and on arrival the `BandTravel` component is removed. Movement is
+/// the only way a band repositions — a far hunt is a work party, never a whole-band chase.
+///
+/// With no way through, the party walks to the open hex nearest the target and then: a scout has
+/// arrived there, a band stops and says so (one following a herd keeps trying), a party going out
+/// turns home, and a party already going home keeps its order and tries again next turn.
 ///
 /// # ⛔ THIS IS ALSO THE WHOLE OF THE ROUTE BRANCH'S "PEOPLE" TRAFFIC, AND ONE HOOK IS ENOUGH
 ///
 /// **Every travelling thing in the game is a `PopulationCohort` carrying a `BandTravel`** — a band
-/// moving camp, a scout, a raiding party, and a **trade shipment** (`handle_send_trade_expedition`
+/// moving camp, a scout, and a **trade shipment** (`handle_send_trade_expedition`
 /// spawns an `Expedition` + `BandTravel` like every other party) — and this is the single system
 /// that steps all of them. So `docs/plan_standing_upkeep.md` §4.13's two remaining traffic rows,
 /// *a shipment walking a connection* and *ordinary band / expedition movement*, are filled by **one
 /// hook**. That is a fact about the code rather than a shortcut, and building two paths to make the
 /// table look symmetrical would be inventing a second producer of the same number.
 ///
-/// The journey recorded is `current → next` — `next` is the position after the **whole** turn's
-/// movement, so `routes::advance_roads` traces the tiles between them and banks
-/// `work_per_worker_tile × workers` on each. The head count is
+/// The journey recorded is the hexes the party walked this turn, both ends included, and
+/// `routes::advance_roads` banks `work_per_worker_tile × workers` on each. The head count is
 /// [`crate::components::available_workers`], the same seam the labour pass spends.
 ///
 /// ## ⛔ THE ONE-TURN LAG IS THE ARRANGEMENT, NOT A DEFECT
@@ -822,36 +984,49 @@ type MovingBand = (
 pub fn advance_band_movement(
     mut commands: Commands,
     mut params: BandMovementParams,
+    mut travel_grounds: Travel,
     tiles: Query<&Tile>,
     mut cohorts: Query<MovingBand>,
 ) {
-    let labor = params.labor.get();
     let ladder = params.ladder.get();
     let carry_config = params.expedition.get().carry.clone();
     let reach = crate::carry::move_ferry_reach_tiles(&params.supply.get());
     let width = params.tile_registry.width;
     let wrap_horizontal = params.sim.map_topology.wrap_horizontal;
     let tick = params.tick.0;
-    if let Some(moves) = params.party_moves.as_deref_mut() {
-        moves.0.clear();
-    }
+    let movement = params.movement.get();
+    let equipment_cfg = params.equipment_config.get();
+    params.turn_walks.0.clear();
     for (
         entity,
         mut cohort,
         mut travel,
-        equipment,
+        mut equipment,
         mut allocation,
         band_id,
         resident,
-        expedition,
+        mut party,
         founding,
     ) in cohorts.iter_mut()
     {
+        let expedition = party.is_some();
         let current = tiles
             .get(cohort.current_tile)
             .map(|tile| tile.position)
             .unwrap_or(travel.target);
-        if current == travel.target {
+        let traveller = crate::movement::traveller_for(party.as_deref());
+        let ground = travel_grounds.ground(cohort.faction, traveller.class());
+        let followed_herd_at = allocation
+            .as_deref()
+            .and_then(|allocation| allocation.followed_herd())
+            .and_then(|id| params.herds.as_deref()?.find(id))
+            .map(|herd| herd.position());
+        let goal = travel_goal(party.as_deref(), followed_herd_at, travel.target);
+        let there = match goal {
+            Goal::Hex(hex) => current == hex,
+            _ => crate::movement::at_target(&ground, current, travel.target),
+        };
+        if there {
             commands.entity(entity).remove::<BandTravel>();
             if founding {
                 commands
@@ -884,7 +1059,7 @@ pub fn advance_band_movement(
                     }));
                 if let Some((entry, shed_share)) = shed_at_departure(
                     &mut cohort,
-                    equipment,
+                    equipment.as_mut().map(Mut::reborrow),
                     allocation.as_deref_mut(),
                     band_id,
                     &carry,
@@ -913,35 +1088,41 @@ pub fn advance_band_movement(
                 }
             }
         }
-        let next = step_toward(
-            current,
-            travel.target,
-            labor.band_move_tiles_per_turn,
-            width,
-            wrap_horizontal,
+        let pace = crate::movement::group_pace(
+            traveller,
+            &movement,
+            &equipment_cfg,
+            if expedition {
+                equipment.as_deref()
+            } else {
+                None
+            },
+            cohort.work_pool(),
         );
+        let walk = walk_one_turn(&ground, current, goal, pace, &mut travel.progress);
+        let walked = crate::movement::Walked {
+            start: current,
+            hexes: walk.hexes,
+            pace,
+            blocked: matches!(walk.outcome, WalkOutcome::NoWayThrough { .. }),
+        };
+        let next = walked.hexes.last().map_or(current, |hex| hex.tile);
         if let Some(tile_entity) = params.tile_registry.index(next.x, next.y) {
             cohort.current_tile = tile_entity;
             cohort.home = tile_entity;
         }
-        if expedition && current != next {
-            if let Some(moves) = params.party_moves.as_deref_mut() {
-                moves.0.insert(
-                    entity,
-                    (current, travel.target, labor.band_move_tiles_per_turn),
-                );
-            }
-        }
+        let stepped = walked.hexes.len() as u32;
+        let walked_tiles = walked.tiles();
+        params.turn_walks.0.insert(entity, walked);
         // **WALKING BESIDE A MIGRATING HERD TEACHES HERD LORE** (#799): each hex a RESIDENT band
         // steps while it follows a herd that is on a `Migrate` leg is practice.
-        if resident && !expedition && current != next {
+        if resident && !expedition && stepped > 0 {
             let followed = allocation
                 .as_deref()
                 .and_then(|allocation| allocation.followed_herd())
                 .and_then(|id| params.herds.as_deref()?.find(id));
             if let Some(herd) = followed {
-                let hexes =
-                    crate::grid_utils::hex_distance_wrapped(current, next, width, wrap_horizontal);
+                let hexes = stepped;
                 // The same step feeds the mobility score's distance input, but under a wider
                 // rule than the lesson: EVERY hex stepped while following counts, whatever the
                 // herd's roam state (a herd loiters 12-22 turns a ground, and the band still walks
@@ -967,19 +1148,80 @@ pub fn advance_band_movement(
                 }
             }
         }
-        // **The boots that actually crossed the ground**, recorded only where the party moved —
-        // `marched` carries the same `from != to` guard, and a party held at its own tile wears
-        // nothing.
+        // **The boots that actually crossed the ground**, recorded only where the party moved: a
+        // party held at its own tile wears nothing.
         // **A founding walk lays a full trail** (`docs/plan_far_kin.md` §2): while the marker holds,
         // each tile crossed banks the top of the free floor instead of the per-worker rate.
         if founding {
-            params.route_traffic.founding_march(current, next, &ladder);
+            params.route_traffic.founding_march(&walked_tiles, &ladder);
         } else {
             params
                 .route_traffic
-                .marched(current, next, cohort.work_pool(), &ladder);
+                .marched(&walked_tiles, cohort.work_pool(), &ladder);
         }
-        if next == travel.target {
+        let ended = match walk.outcome {
+            WalkOutcome::Walking => false,
+            WalkOutcome::Arrived => true,
+            WalkOutcome::NoWayThrough { .. } => {
+                let following = !expedition
+                    && allocation
+                        .as_deref()
+                        .is_some_and(|allocation| allocation.followed_herd().is_some());
+                match party.as_deref_mut() {
+                    // A scout has got as far as it can: it does its job from here.
+                    Some(party) if matches!(party.mission, ExpeditionMission::Scout) => {
+                        party.phase != ExpeditionPhase::Returning
+                    }
+                    Some(party) => {
+                        if party.phase != ExpeditionPhase::Returning {
+                            party.phase = ExpeditionPhase::Returning;
+                            params.event_log.push(CommandEventEntry::new(
+                                tick,
+                                CommandEventKind::ExpeditionRecalled,
+                                cohort.faction,
+                                format!("{NO_WAY_THROUGH} The party is heading home."),
+                                Some(format!(
+                                    "status=returning reason={NO_WAY_REASON} expedition={}",
+                                    entity.to_bits()
+                                )),
+                            ));
+                        }
+                        false
+                    }
+                    // A band following a herd keeps trying, and is told the first time.
+                    None if following => {
+                        if !travel.told_no_way {
+                            travel.told_no_way = true;
+                            params.event_log.push(CommandEventEntry::new(
+                                tick,
+                                CommandEventKind::Hunt,
+                                cohort.faction,
+                                format!("{NO_WAY_THROUGH} The band is still trying."),
+                                Some(band_detail_token(
+                                    format!("status=waiting reason={NO_WAY_REASON}"),
+                                    band_id.copied(),
+                                )),
+                            ));
+                        }
+                        false
+                    }
+                    None => {
+                        params.event_log.push(CommandEventEntry::new(
+                            tick,
+                            CommandEventKind::CancelOrder,
+                            cohort.faction,
+                            format!("{NO_WAY_THROUGH} The band has stopped."),
+                            Some(band_detail_token(
+                                format!("status=stopped reason={NO_WAY_REASON}"),
+                                band_id.copied(),
+                            )),
+                        ));
+                        true
+                    }
+                }
+            }
+        };
+        if ended {
             commands.entity(entity).remove::<BandTravel>();
             if founding {
                 commands
@@ -1022,6 +1264,7 @@ pub fn follow_hunted_herds(
     herds: Res<HerdRegistry>,
     cities: Res<crate::city::CityRegistry>,
     tiles: Query<&Tile>,
+    mut travel_grounds: Travel,
     mut bands: Query<FollowingBand, (With<ResidentBand>, Without<Expedition>)>,
 ) {
     for (entity, cohort, allocation, travel, band_id) in bands.iter_mut() {
@@ -1036,7 +1279,8 @@ pub fn follow_hunted_herds(
         let Ok(here) = tiles.get(cohort.current_tile).map(|tile| tile.position) else {
             continue;
         };
-        if here == target {
+        let ground = travel_grounds.ground(cohort.faction, Traveller::Band.class());
+        if crate::movement::at_target(&ground, here, target) {
             // In the herd already: nothing to walk.
             if travel.is_some() {
                 commands.entity(entity).remove::<BandTravel>();
@@ -1404,8 +1648,7 @@ pub fn advance_party_defection(
 ///   the *equipped* tier — into a **private** pending-reveal buffer (it does NOT touch the faction
 ///   map — it is `Without<Expedition>` in `calculate_visibility`); and when within the effective comm
 ///   range of the home band's live tile, promotes every buffered tile to `Discovered` on the faction
-///   map (never downgrading a live `Active` tile) and clears the buffer. For a raiding party this
-///   fires on its Returning fold-back. Site discovery rides the flushed tiles for
+///   map (never downgrading a live `Active` tile) and clears the buffer. Site discovery rides the flushed tiles for
 ///   free via the Visibility stage's `discover_sites`. The gear is charged
 ///   [`crate::equipment_config::WearQuantum::TileRevealed`] **at observe time**, for tiles neither
 ///   already buffered nor already on the faction map — never at the flush, which would be a turn
@@ -1489,15 +1732,41 @@ pub fn advance_expeditions(
     // from — the plant twin of the line above, resolved through the same seam
     // `advance_labor_allocation` reads it through. A provisioned party *does* have a gather mission:
     // it replenishes off the stands it passes before it will pick a fight ([`KitJob::Expedition`],
-    // `equipment.json`'s `ranging` kit). (This used to read *"a raid is a hunt, so baskets never
-    // enter this path — an expedition has no gather mission"*, which the ranging kit made false: the
-    // two feeding paths are one kit's two items.)
+    // `equipment.json`'s `ranging` kit).
     let baseline_gather_rate = labor.forage.per_worker_biomass_capacity;
     let map_seed = sim_config.map_seed;
     let wrap_horizontal = sim_config.map_topology.wrap_horizontal;
     let grid_width = tile_registry.width;
     let current_turn = tick.0;
     let comm_range = cfg.effective_comm_range();
+    // **The ground each party walks and the stationed parties' runners cross**, taken before the
+    // pass writes what it reads (the parties' own sightings).
+    let movement_cfg = configs.movement.get();
+    let tile_of = |entity| tiles.get(entity).ok();
+    let mut grounds = configs.travel_grounds.hold(
+        expeditions.iter().flat_map(|party| {
+            let walker = crate::movement::traveller_for(Some(party.3));
+            let runner = matches!(party.3.mission, ExpeditionMission::Station { .. })
+                .then(|| (party.1.faction, Traveller::Runner.class()));
+            std::iter::once((party.1.faction, walker.class())).chain(runner)
+        }),
+        &Sources {
+            registry: &tile_registry,
+            tile: &tile_of,
+            simulation: Some(&sim_config),
+            movement: &configs.movement,
+            roads: Some(&configs.roads),
+            treaties: configs
+                .treaties
+                .as_deref()
+                .unwrap_or(&crate::treaties::NO_TREATIES),
+            foreign: crate::routes::foreign_roads(
+                configs.dealings.config.as_deref(),
+                &configs.ladder.get(),
+            ),
+            visibility: Some(&ledger),
+        },
+    );
 
     // Shared LOS inputs (built once per turn for the few expeditions).
     let terrain_tags = crate::visibility_systems::build_terrain_tags_grid(
@@ -1558,6 +1827,10 @@ pub fn advance_expeditions(
         };
         let faction = cohort.faction;
         let workers = cohort.work_pool();
+        let party_ground = grounds.ground(
+            faction,
+            crate::movement::traveller_for(Some(&expedition)).class(),
+        );
         // **This party's two kit tiers, resolved ONCE per party per turn** — the same discipline
         // `advance_labor_allocation` applies to a resident band, through the same
         // `EquipmentConfig` seams.
@@ -1619,7 +1892,7 @@ pub fn advance_expeditions(
             .round() as u32;
         // The weapon decides what the party can hurt at all (§4.2's gate), so it is resolved here and
         // not left at the intrinsic bare-handed tier. `exposure` and `dispersion` ride beside it —
-        // a raid carrying a stand-off kit takes no injuries and scares nothing off, exactly as a
+        // a party carrying a stand-off kit takes no injuries and scares nothing off, exactly as a
         // resident band with the same kit does.
         // **A FACTORY, for the reason `advance_labor_allocation`'s is** — a mass-bounded weapon is
         // only a weapon against quarry it can hold, so the attack tier waits for the target.
@@ -1670,38 +1943,6 @@ pub fn advance_expeditions(
             && !matches!(expedition.phase, ExpeditionPhase::Returning)
         {
             continue;
-        }
-
-        // A raiding party whose herd is lost/extinct flips to Returning (folds back via the shared
-        // arm below), with a feed line — what it carries still comes home. For a denial raid a lost
-        // herd is the mission succeeding outright rather than the target slipping away.
-        if let Some(orders) = mission.raid_orders() {
-            let fauna_id = orders.fauna_id;
-            if herds.find(fauna_id).is_none()
-                && !matches!(expedition.phase, ExpeditionPhase::Returning)
-            {
-                expedition.phase = ExpeditionPhase::Returning;
-                // **The reason is `DenialOutcome::HerdLost`'s own key** — one of the two verdicts
-                // `DenialOutcome::succeeded` returns true for, and the launch sheet quotes it as a
-                // win. The completion below states the other (`past_recovery`), so the exit and the
-                // pre-launch verdict spell the outcome the same way.
-                // **The line names the species, never the `fauna_id`.** This exit is also the one
-                // place the name cannot be looked up: the herd is gone from the registry by the time
-                // we get here (that is the condition above), so the only name left is the one the
-                // mission carried from launch — which is what `target_display` reads.
-                let target = mission.target_display();
-                event_log.push(CommandEventEntry::new(
-                    current_turn,
-                    CommandEventKind::Hunt,
-                    faction,
-                    format!("Denial raid wiped out the {} — returning home", target),
-                    Some(format!(
-                        "status=returning reason={} expedition={}",
-                        DenialOutcome::HerdLost.as_str(),
-                        entity.to_bits()
-                    )),
-                ));
-            }
         }
 
         // **A shipment whose destination cannot be resolved turns for home CARRYING THE CARGO** —
@@ -1832,22 +2073,34 @@ pub fn advance_expeditions(
             .or_else(|| mission.destination_band())
             .or(expedition.scout_pack.target);
         let mut sees_target = false;
-        for pos in crate::visibility_systems::visible_tiles_in_range(
-            exp_pos,
-            observe_sight_range,
-            &elevation,
-            vis_cfg.line_of_sight.enabled,
-            &terrain_tags,
-            &sight_modifiers,
-            blocking_tags,
-            wrap_horizontal,
-        ) {
+        // The party looks out from every hex it walked this turn, then from where it stands.
+        let mut lookouts: Vec<UVec2> = configs
+            .turn_walks
+            .as_deref()
+            .and_then(|walks| walks.0.get(&entity))
+            .map(|walk| walk.hexes.iter().map(|hex| hex.tile).collect())
+            .unwrap_or_default();
+        if lookouts.last() != Some(&exp_pos) {
+            lookouts.push(exp_pos);
+        }
+        for pos in lookouts.into_iter().flat_map(|lookout| {
+            crate::visibility_systems::visible_tiles_in_range(
+                lookout,
+                observe_sight_range,
+                &elevation,
+                vis_cfg.line_of_sight.enabled,
+                &terrain_tags,
+                &sight_modifiers,
+                blocking_tags,
+                wrap_horizontal,
+            )
+        }) {
             if seen.insert(pos) {
                 expedition.pending_reveal.push(pos);
                 // **FIRST-EVER-REVEALED, on the party's OWN buffer AND on the faction map.** The
                 // buffer half alone would still charge a party walking home over ground its band
                 // mapped turns ago — a turn clock in a per-use costume, which
-                // `docs/plan_denial_raid.md` §1.2 forbids and which the `wayfinding` item's own
+                // `.claude/rules/core_sim/equipment.md` forbids and which the `wayfinding` item's own
                 // comment calls out. `is_discovered` is true for `Discovered` *and* `Active`, i.e.
                 // "already on the faction map", and it is a **read**: the flush below still owns
                 // every mutation of the ledger.
@@ -1940,7 +2193,7 @@ pub fn advance_expeditions(
         //
         // The buffer is a report, not work: flushing it charges the turn the party walked home, and
         // charging every buffered tile bills a party for re-crossing ground it already mapped. Both
-        // are turn clocks wearing a per-use costume (`docs/plan_denial_raid.md` §1.2).
+        // are turn clocks wearing a per-use costume (`.claude/rules/core_sim/equipment.md`).
         //
         // Charging while the party is *out doing the looking* also settles two things the flush
         // could not: an orphaned party that never reports still wore its gear, and a long trip does
@@ -1960,9 +2213,7 @@ pub fn advance_expeditions(
         }
 
         // b. Comm check + flush: in range of home → report the buffer as Discovered, then clear.
-        // For a raiding party this naturally fires on its Returning fold-back (it's near the band
-        // then), so its findings report home with the haul; sites on the flushed tiles ride
-        // `discover_sites` for free, same as the scout.
+        // Sites on the flushed tiles ride `discover_sites` for free.
         if matches!(mission, ExpeditionMission::Station { .. }) {
             // **A stationed party reports every turn, and the news walks home.** Instead of the
             // comm-range flush, each turn's observations are bundled into one report that lands
@@ -1974,42 +2225,56 @@ pub fn advance_expeditions(
                     if !expedition.pending_reveal.is_empty()
                         || !expedition.pending_contacts.is_empty()
                     {
+                        let faction = cohort.faction;
                         let distance = crate::grid_utils::hex_distance_wrapped(
                             exp_pos,
                             home,
                             grid_width,
                             wrap_horizontal,
                         );
-                        let delay = station_report_delay(
+                        // With no way home the news stays with the party until there is one.
+                        if let Some(delay) = station_report_delay(
                             distance,
                             comm_range,
-                            labor.band_move_tiles_per_turn,
-                        );
-                        let mut carried = std::mem::take(&mut expedition.pending_contacts);
-                        // **Who the host knows rides the same runner**, one hop: the host's live
-                        // outgoing ties, taken from the host's own memory of them. Never the home
-                        // band or the host itself, and a direct sighting is fresher and wins.
-                        if let (Some(connections), ExpeditionMission::Station { host_band, .. }) =
-                            (configs.dealings.connections.as_deref(), &mission)
-                        {
-                            // Only the host's FRESH ties: a stale one would pin home's tie to X at
-                            // full while the host's own bleeds out.
-                            let fresh_since = current_turn.saturating_sub(LEDGER_CONTACT_LAG_TURNS);
-                            for (known, sighting) in
-                                connections.live_sightings_of(*host_band, fresh_since)
+                            Traveller::Runner.pace(&movement_cfg),
+                            || {
+                                grounds.path(
+                                    faction,
+                                    Traveller::Runner.class(),
+                                    exp_pos,
+                                    Goal::Reach(home),
+                                )
+                            },
+                        ) {
+                            let mut carried = std::mem::take(&mut expedition.pending_contacts);
+                            // **Who the host knows rides the same runner**, one hop: the host's live
+                            // outgoing ties, taken from the host's own memory of them. Never the home
+                            // band or the host itself, and a direct sighting is fresher and wins.
+                            if let (
+                                Some(connections),
+                                ExpeditionMission::Station { host_band, .. },
+                            ) = (configs.dealings.connections.as_deref(), &mission)
                             {
-                                if Some(known) != home_band_id && known != *host_band {
-                                    carried.entry(known).or_insert(sighting);
+                                // Only the host's FRESH ties: a stale one would pin home's tie to X at
+                                // full while the host's own bleeds out.
+                                let fresh_since =
+                                    current_turn.saturating_sub(LEDGER_CONTACT_LAG_TURNS);
+                                for (known, sighting) in
+                                    connections.live_sightings_of(*host_band, fresh_since)
+                                {
+                                    if Some(known) != home_band_id && known != *host_band {
+                                        carried.entry(known).or_insert(sighting);
+                                    }
                                 }
                             }
+                            let report = StationReport {
+                                land_turn: current_turn + delay,
+                                tiles: std::mem::take(&mut expedition.pending_reveal),
+                                sightings: carried,
+                                goodwill: std::mem::take(&mut expedition.goodwill_news),
+                            };
+                            expedition.station_reports.push(report);
                         }
-                        let report = StationReport {
-                            land_turn: current_turn + delay,
-                            tiles: std::mem::take(&mut expedition.pending_reveal),
-                            sightings: carried,
-                            goodwill: std::mem::take(&mut expedition.goodwill_news),
-                        };
-                        expedition.station_reports.push(report);
                     }
                 }
                 // Nobody to report to: what the party saw is simply lost, as its carried food is.
@@ -2084,7 +2349,7 @@ pub fn advance_expeditions(
             }
         }
 
-        // ---- Provisioned parties: upkeep + opportunistic replenish (a raid lives off its kills) ----
+        // ---- Provisioned parties: upkeep + opportunistic replenish ----
         // **A trade party is provisioned like a SCOUT**, and takes this arm whole rather than a
         // trade-shaped copy of it. It is a walking party carrying no quarry, so what feeds it is the
         // larder it left with and whatever game it meets — the same two facts about a scout. This is
@@ -2097,7 +2362,7 @@ pub fn advance_expeditions(
             mission,
             ExpeditionMission::Scout | ExpeditionMission::Trade { .. }
         ) {
-            // c. Provisions depletion (a raid lives off its kills instead). Non-fatal.
+            // c. Provisions depletion. Non-fatal.
             let upkeep = scalar_from_f32(workers as f32 * cfg.provision_upkeep_per_worker);
             if upkeep > scalar_zero() {
                 // The party eats what is closest to rotting first, as the band's meal does: a party
@@ -2323,8 +2588,8 @@ pub fn advance_expeditions(
                     );
                     let take = outcome.take;
                     // **A roadside kill wears the scout's kit like any other** — the hunting kit per
-                    // animal killed, the SLED per biomass hauled (`docs/plan_denial_raid.md`
-                    // §1.2: wear tracks USE, never turns elapsed). No baskets: nothing was gathered.
+                    // animal killed, the SLED per biomass hauled (`.claude/rules/core_sim/equipment.md`:
+                    // wear tracks USE, never turns elapsed). No baskets: nothing was gathered.
                     // Each charge gated on the predicate that chose its own tier: a party using
                     // no spears blunts none, and a party dragging by hand wears no sled.
                     if let Some(kit) = party_equipment.as_mut() {
@@ -2425,15 +2690,28 @@ pub fn advance_expeditions(
                                 false,
                                 sees_target,
                                 comm_range,
-                                grid_width,
-                                wrap_horizontal,
+                                &party_ground,
                             ),
                         )
                     });
+                // **No way to where the stranger was, and no stranger in sight**: the walk ended as
+                // near as the party can get, so there is nothing left to follow.
+                let given_up = !sees_target
+                    && configs
+                        .turn_walks
+                        .as_deref()
+                        .and_then(|walks| walks.0.get(&entity))
+                        .is_some_and(|walk| walk.blocked);
+                let step = step.map(|(host, step)| match step {
+                    TargetStep::Walk(_) if given_up => (host, TargetStep::NotFound),
+                    step => (host, step),
+                });
                 match step {
                     Some((_, TargetStep::Walk(aim))) => {
                         expedition.phase = ExpeditionPhase::Outbound;
-                        commands.entity(entity).insert(BandTravel::to(aim));
+                        commands
+                            .entity(entity)
+                            .insert(BandTravel::heading(travel, aim));
                     }
                     Some((host_entity, TargetStep::Arrived)) => {
                         let receiver_faction = bands
@@ -2471,12 +2749,18 @@ pub fn advance_expeditions(
                         } else {
                             // Nobody to hand it to (no book, or the stranger cannot be resolved):
                             // the order is not spent; the scout goes back to its scouting.
-                            drop_the_stranger(&mut expedition, exp_pos, &mut commands, entity);
+                            drop_the_stranger(
+                                &mut expedition,
+                                exp_pos,
+                                &mut commands,
+                                entity,
+                                travel,
+                            );
                         }
                     }
                     // Out of sight before arrival, or gone: the order is NOT spent.
                     Some((_, TargetStep::NotFound)) | None => {
-                        drop_the_stranger(&mut expedition, exp_pos, &mut commands, entity);
+                        drop_the_stranger(&mut expedition, exp_pos, &mut commands, entity, travel);
                     }
                 }
             }
@@ -2506,11 +2790,12 @@ pub fn advance_expeditions(
                         own_people,
                         sees_target,
                         comm_range,
-                        grid_width,
-                        wrap_horizontal,
+                        &party_ground,
                     ) {
                         TargetStep::Walk(aim) => {
-                            commands.entity(entity).insert(BandTravel::to(aim));
+                            commands
+                                .entity(entity)
+                                .insert(BandTravel::heading(travel, aim));
                         }
                         TargetStep::NotFound => {
                             expedition.phase = ExpeditionPhase::Returning;
@@ -2613,9 +2898,10 @@ pub fn advance_expeditions(
                                 _ => false,
                             };
                             let envoy_errand = match mission.shipment_terms() {
-                                Some(ShipmentTerms::Envoy { proposed, .. }) => {
-                                    Some(proposed.clone())
-                                }
+                                Some(ShipmentTerms::Envoy {
+                                    errand: crate::warn_dealings::EnvoyErrand::Treaty(proposed),
+                                    ..
+                                }) => Some(proposed.clone()),
                                 _ => None,
                             };
                             let agreed = match mission.shipment_terms() {
@@ -2645,7 +2931,18 @@ pub fn advance_expeditions(
                                 }
                                 _ => None,
                             };
-                            if let Some(proposed) = envoy_errand {
+                            let hostile_arrival =
+                                receiver_faction.is_some_and(|receiver| {
+                                    !mission.passes_hostile_camp()
+                                        && configs.dealings.hostilities.as_deref().is_some_and(
+                                            |found| found.is_hostile(faction, receiver),
+                                        )
+                                });
+                            if hostile_arrival {
+                                // **Hostility closed the camp's door**: nothing is posted, the party
+                                // walks home with whatever it carried.
+                                expedition.phase = ExpeditionPhase::Returning;
+                            } else if let Some(proposed) = envoy_errand {
                                 // **An envoy posts its treaty proposal and waits in the camp** for
                                 // the answer. A world without the book (or a party without ids)
                                 // turns for home with nothing to say.
@@ -2682,6 +2979,36 @@ pub fn advance_expeditions(
                                     }
                                     _ => expedition.phase = ExpeditionPhase::Returning,
                                 }
+                            } else if matches!(
+                                mission.shipment_terms(),
+                                Some(ShipmentTerms::Envoy { .. })
+                            ) {
+                                // **A demand, a stay offer or a peace envoy stands in the camp**;
+                                // `warn_dealings::post_arrived_envoys` posts it this same turn,
+                                // after rechecking what it was sent about.
+                                expedition.phase = ExpeditionPhase::AwaitingOrders;
+                                expedition.announced = true;
+                                commands.entity(entity).remove::<BandTravel>();
+                            } else if let Some(ShipmentTerms::StayPayment { contract }) =
+                                mission.shipment_terms()
+                            {
+                                settle_stay_payment(
+                                    &mut expedition,
+                                    &mut bands,
+                                    &mut configs.dealings,
+                                    &mut event_log,
+                                    StayArrival {
+                                        host_entity,
+                                        destination,
+                                        faction,
+                                        receiver: receiver_faction,
+                                        home_band: home_band_id,
+                                        party_band,
+                                        contract: *contract,
+                                        current_turn,
+                                    },
+                                    &crate::warn_off::HerdNames::from_registry(Some(&herds)),
+                                );
                             } else if bundles_consumed_cargo {
                                 // Everything the party carried was a bundle's: the payment rides
                                 // home with it.
@@ -2731,6 +3058,7 @@ pub fn advance_expeditions(
                                         goods_asked: crate::LocalStore::new(),
                                         agreement: None,
                                         treaty: None,
+                                        warn: None,
                                         posted_turn: current_turn,
                                         expires_turn: current_turn + u64::from(wait),
                                     });
@@ -2843,11 +3171,12 @@ pub fn advance_expeditions(
                         own_people,
                         sees_target,
                         comm_range,
-                        grid_width,
-                        wrap_horizontal,
+                        &party_ground,
                     );
                     if let TargetStep::Walk(aim) = step {
-                        commands.entity(entity).insert(BandTravel::to(aim));
+                        commands
+                            .entity(entity)
+                            .insert(BandTravel::heading(travel, aim));
                     }
                     if matches!(step, TargetStep::NotFound) {
                         expedition.phase = ExpeditionPhase::Returning;
@@ -2890,8 +3219,10 @@ pub fn advance_expeditions(
                     .host_band()
                     .and_then(|host| resident_positions.get(&host))
                 {
-                    if exp_pos != host_pos {
-                        commands.entity(entity).insert(BandTravel::to(host_pos));
+                    if !crate::movement::at_target(&party_ground, exp_pos, host_pos) {
+                        commands
+                            .entity(entity)
+                            .insert(BandTravel::heading(travel, host_pos));
                     }
                 }
             }
@@ -2908,7 +3239,9 @@ pub fn advance_expeditions(
                     None
                 };
                 if let Some(resume) = resume.filter(|resume| *resume != exp_pos) {
-                    commands.entity(entity).insert(BandTravel::to(resume));
+                    commands
+                        .entity(entity)
+                        .insert(BandTravel::heading(travel, resume));
                 } else if travel.is_none() && expedition.scout_pack.follow.is_none() {
                     // (A scout shadowing an army stays out: `war::follow_armies` re-aims it.)
                     expedition.phase = ExpeditionPhase::AwaitingOrders;
@@ -2989,7 +3322,7 @@ pub fn advance_expeditions(
                     // it home. A counter the receiving people asked for rides with it into the book.
                     if let (
                         Some(ShipmentTerms::Envoy {
-                            proposed,
+                            errand,
                             outcome: Some(outcome),
                         }),
                         Some(sender_band),
@@ -3008,8 +3341,9 @@ pub fn advance_expeditions(
                                 receiver_faction: destination.faction,
                                 receiver_band: destination.band,
                             },
-                            proposed,
+                            errand,
                             outcome,
+                            &crate::warn_off::HerdNames::from_registry(Some(&herds)),
                         );
                     }
                     event_log.push(expedition_returned_event(
@@ -3022,270 +3356,16 @@ pub fn advance_expeditions(
                     commands.entity(entity).despawn();
                 } else if let Some(home) = home_pos {
                     // Chase the band's live tile each turn (retargets any stale travel order).
-                    commands.entity(entity).insert(BandTravel::to(home));
-                }
-            }
-            ExpeditionPhase::Hunting => {
-                // Chase the herd and, when in reach, work it — the raid's whole crew engages, and
-                // what it carries is bounded by the pack. The trip-completion decision lives INSIDE
-                // the in-reach guard: a party still walking to its herd must never conclude the trip.
-                if let Some(orders) = mission.raid_orders() {
-                    let fauna_id = orders.fauna_id;
-                    if let Some(idx) = herds.herds.iter().position(|herd| herd.id == *fauna_id) {
-                        let RaidOrders { floor, stop, .. } = orders;
-                        let herd_pos = herds.herds[idx].position();
-                        // The herd's OWN capacity — the single source of the husbandry ladder's
-                        // rung → `K` mapping (`herd_capacity`); a party hunting a tamed or penned herd
-                        // raids *its* stock, not a wild counterfactual's.
-                        let carrying_capacity = herd_capacity(&herds.herds[idx], &fauna);
-                        // The herd's OWN ecology — the phase bands a denial raid aims to cross
-                        // (`fauna::herd_past_recovery`). Resolved here, beside the capacity it is
-                        // read against, so the completion below cannot re-derive either.
-                        let ecology = herd_ecology(&herds.herds[idx], &fauna);
-                        // **The pack** — a carry bound, never a stop: the same load the denial
-                        // forecast projects (`denial_projection_at`).
-                        let cap = crate::carry::carry_capacity(workers, &party_carry);
-                        let in_reach = crate::grid_utils::hex_distance_wrapped(
-                            exp_pos,
-                            herd_pos,
-                            grid_width,
-                            wrap_horizontal,
-                        ) <= cfg.hunt.reach_tiles;
-                        if !in_reach {
-                            // Still walking — chase the herd's live tile.
-                            commands.entity(entity).insert(BandTravel::to(herd_pos));
-                            continue;
-                        }
-
-                        // The raid's take (`expedition_take_biomass`) — the party works the herd's
-                        // whole standing stock as fast as its throughput allows. The launch forecast
-                        // (`denial_forecast`) SIMULATES this same helper, so the preview can't quote
-                        // a different raid than this take. An inedible quarry carries no food, and
-                        // that is a fact about the species.
-                        let herd_biomass_before = herds.herds[idx].biomass;
-                        let quarry_yield = herd_hunt_yield(&herds.herds[idx], &fauna);
-                        // The keeping class the raid's meat lands in (#706), read while the herd
-                        // is still borrowed only immutably.
-                        let quarry_class = fauna
-                            .keeping_for(&herds.herds[idx].species)
-                            .unwrap_or(&keeping.kill_fallback_class)
-                            .to_string();
-                        // A party carrying food home can only take the biomass it has room for. The
-                        // room bounds the party's **collection** (invert the species' own
-                        // `provisions_per_biomass`), so a nearly-full pack kills fewer animals rather
-                        // than slaughtering one it cannot haul.
-                        //
-                        // **The raid passes its real pack.** How deep a raid draws the herd and how
-                        // much it can haul are separate questions: denial drops the pack as a bound on
-                        // what it **engages** (`stop`) and keeps it as a bound on what it **hauls**.
-                        // Only an **inedible** quarry is unbounded here, and that is a fact about the
-                        // *product* — see [`carry_room_biomass`].
-                        let carry_room =
-                            carry_room_biomass(cap - cohort.stores.get(FOOD), &quarry_yield);
-                        // The quarry's engagement/retreat/fight dials, and the per-event seed —
-                        // composed BEFORE the mutable borrow, exactly as the scout replenish does.
-                        let engage_rate = fauna.engage_rate_for(&herds.herds[idx].species);
-                        // **The retreat at the herd's OWN rung** ([`fauna::herd_wariness`]) — an
-                        // identity on a wild quarry, and the same term the `quarry_fight` below
-                        // carries, so a raid on a managed herd cannot retreat one set of animals and
-                        // fight another.
-                        let wariness = fauna::herd_wariness(&herds.herds[idx], &fauna);
-                        // The herd's own accumulated wounds ride in with the species body, so a raid
-                        // spanning turns wears the quarry down (`fauna::herd_quarry_fight`).
-                        let quarry_fight = fauna::herd_quarry_fight(&herds.herds[idx], &fauna);
-                        let species_name = fauna
-                            .species_by_display(&herds.herds[idx].species)
-                            .map(|def| def.display_name.clone())
-                            .unwrap_or_else(|| herds.herds[idx].species.clone());
-                        let seed = fauna::retreat_seed(
-                            map_seed,
-                            current_turn,
-                            &herds.herds[idx].id,
-                            workers,
-                        );
-                        let herd = &mut herds.herds[idx];
-                        let body_mass = herd.body_mass;
-                        let outcome = expedition_take_biomass(
-                            workers,
-                            per_worker_biomass,
-                            floor,
-                            herd_biomass_before,
-                            carrying_capacity,
-                            body_mass,
-                            carry_room,
-                            engage_rate,
-                            wariness,
-                            quarry_fight,
-                            &party_for(body_mass),
-                            RaidRoll::Live(crate::combat_config::live_hunt_draw(hold_hunts, seed)),
-                            stop,
-                            &mut herd.hunt_credit,
-                        );
-                        let take = outcome.take;
-                        // The herd loses every animal killed, carried home or not (slice 8) — and
-                        // keeps the damage that did not finish a body (§4.2).
-                        herd.wounds = outcome.fight.wounds;
-                        herd.biomass -= take.killed_biomass();
-                        let herd_biomass_after = herd.biomass;
-                        // **BOTH KITS ARE CHARGED FOR USE, AND ONLY FOR USE** — the resident band's
-                        // rule (`docs/plan_denial_raid.md` §1.2), which the raid path did not apply
-                        // at all until the take became a fight. A party that marches all turn without
-                        // engaging, or waits out a herd too thin to spare a body, spends nothing;
-                        // one that slaughters pays per animal killed and per unit hauled home.
-                        // Each charge gated on the predicate that chose its own tier — a party
-                        // sent out with no kit spends no durability on any component.
-                        if let Some(kit) = party_equipment.as_mut() {
-                            // **Named by QUANTUM, not by item.** Every item in the party's kit that
-                            // wears per kill is charged for the kills, every item that wears per
-                            // biomass hauled for the haul — so an item added to a kit is charged
-                            // here without editing this call, and an item the kit does not carry is
-                            // never charged at all.
-                            // **The WEAPON is charged per crew, for the blows it landed** — a
-                            // run that could not clear the quarry's defence swung at nothing and
-                            // pays nothing.
-                            outcome.fight.charge_strike_wear(kit, &equipment_cfg);
-                            kit.wear_kit(
-                                &equipment_cfg,
-                                &party_kit,
-                                crate::equipment_config::WearQuantum::BiomassHauled,
-                                take.carried,
-                            );
-                        }
-                        // **The fight already happened — inside the take** (§0.1). This path used
-                        // to resolve the party's casualties in a *second* `resolve_fight` beside a
-                        // take computed from carrying capacity, so a raid could succeed on one path
-                        // while the other said the mammoth routed it. There is one resolution now,
-                        // and this is where its band-side result is applied; the animal side is
-                        // already off the herd as `take.killed_biomass()`. A detached party still
-                        // fights at the `expedition_danger_multiplier`-scaled lethality — that rides
-                        // `hunting_party.tuning`.
-                        // Gated on a **death** — see the resident band's arm in `systems::labor`.
-                        cohort.apply_wounded(
-                            scalar_from_f32(outcome.fight.casualties.wounded),
-                            scalar_zero(),
-                            crate::wounds::wound_clock(combat_config.war.wound_heal_turns),
-                        );
-                        if outcome.fight.casualties.killed > fauna::NO_DEATHS_TO_REPORT {
-                            let killed_f = outcome.fight.casualties.killed;
-                            let wounded_f = outcome.fight.casualties.wounded;
-                            cohort.apply_combat_casualties(scalar_from_f32(killed_f));
-                            if let Some(lives) = fauna::lives_to_report(killed_f) {
-                                event_log.push(CommandEventEntry::new(
-                                    current_turn,
-                                    CommandEventKind::HuntDanger,
-                                    faction,
-                                    format!(
-                                        "The {} hunt cost the expedition {}",
-                                        species_name,
-                                        fauna::lives_phrase(lives)
-                                    ),
-                                    Some(format!(
-                                        "killed={:.3} wounded={:.3} species={}",
-                                        killed_f, wounded_f, species_name
-                                    )),
-                                ));
-                            }
-                        }
-                        // **The raid's own hunt report** (§6.6) — the same facts a resident band
-                        // publishes, so a consumer reads one shape whichever way the hunt was run.
-                        if let Some(entry) =
-                            hunt_report_event(current_turn, faction, &species_name, &outcome)
-                        {
-                            event_log.push(entry);
-                        }
-                        // **The raid is paid its species' vector** (#337). Denial is the END STATE
-                        // (the species is gone, for you and everyone else), never a promise that the
-                        // party threw the carcasses away; the take is a windfall the party banks up to
-                        // its pack.
-                        //
-                        // **BOTH accounts come out of ONE conversion of the same carried biomass**,
-                        // exactly as `denial_forecast` projects the food — the raid cannot pay
-                        // food it did not promise, nor pocket the hides it did. Both scale off what
-                        // the party **carries**, never what it killed: you cannot tan a hide you
-                        // left on the range. They then part ways only in the pack: the meat is
-                        // bounded by `room`, the materials are not.
-                        {
-                            let carried = cohort.stores.get(FOOD);
-                            let room = (cap - carried).max(scalar_zero());
-                            let landed =
-                                quarry_yield.apply(take.carried, EXPEDITION_OUTPUT_MULTIPLIER);
-                            let provisions = scalar_from_f32(landed.provisions);
-                            let added = provisions.min(room);
-                            if added > scalar_zero() {
-                                cohort.stores.add_food(&quarry_class, added);
-                            }
-                            // **The MATERIAL account of the raid** — and, on an inedible quarry, the
-                            // whole of what a raid brings home. Credited on the SAME `take.carried`
-                            // the food is, so a party that hauled nothing yields nothing, exactly as
-                            // the resident seams do. It banks into the PARTY's own store, because a
-                            // material is a batch with a characteristic vector and there is nothing
-                            // to flatten it to; it travels home in `LocalStore` and merges into the
-                            // band's stock at the fold-back ([`LocalStore::drain_materials_into`]).
-                            crate::materials_config::credit_material_yield(
-                                &mut cohort.stores,
-                                &materials_cfg,
-                                fauna.hunt_materials_for(&species_name),
-                                take.carried,
-                                EXPEDITION_OUTPUT_MULTIPLIER,
-                            );
-                        }
-
-                        // **A denial raid's completion is not zero** (`docs/plan_denial_raid.md`
-                        // §1.1): the party works the herd until it is **past the point of no return**
-                        // — under `ecology.collapse_fraction`, where `net_biomass_delta` zeroes the
-                        // growth flow and the herd declines irreversibly with no further pressure —
-                        // and then walks away. It never delivers mid-trip: there is nothing to come
-                        // back for, and the pack it filled on the way is what comes home.
-                        let past_recovery = fauna::herd_past_recovery(
-                            herd_biomass_after,
-                            carrying_capacity,
-                            &ecology,
-                        );
-
-                        if past_recovery {
-                            // Deliver + fold back via the shared Returning arm (deposits carried food).
-                            expedition.phase = ExpeditionPhase::Returning;
-                            let carried = cohort.stores.get(FOOD);
-                            // **The haul names BOTH accounts** (#337) — a wolf raid comes home with no
-                            // meat and a pack full of hides. Since arc #527 the second account is the
-                            // party's own material batches.
-                            let pelts = materials_carried(&cohort.stores);
-                            // The quarry by NAME, never by `fauna_id` — same rule as the lost-herd
-                            // guard above, and the `detail` below carries no id at all.
-                            let target = mission.target_display();
-                            // **A denial raid reports the verdict, never a harvest** — it succeeded
-                            // when the herd went past recovery, and what it hauled home is an aside.
-                            // `floor` appears nowhere in its line (`docs/plan_denial_raid.md` §1).
-                            event_log.push(CommandEventEntry::new(
-                                current_turn,
-                                CommandEventKind::Hunt,
-                                faction,
-                                format!(
-                                    "Denial raid drove the {} past recovery — returning home with {}",
-                                    target,
-                                    describe_haul(carried.to_i64_whole(), HUNT_HAUL_FODDER, pelts)
-                                ),
-                                Some(format!(
-                                    "status={} expedition={}",
-                                    DenialOutcome::PastRecovery.as_str(),
-                                    entity.to_bits()
-                                )),
-                            ));
-                            if let Some(home) = home_pos {
-                                commands.entity(entity).insert(BandTravel::to(home));
-                            }
-                        } else {
-                            // Keep raiding: chase the herd's live tile.
-                            commands.entity(entity).insert(BandTravel::to(herd_pos));
-                        }
-                    }
+                    commands
+                        .entity(entity)
+                        .insert(BandTravel::heading(travel, home));
                 }
             }
         }
     }
 }
 
-/// A raiding party's take applies **no** productivity multiplier: a detached party is not a
+/// A detached party's take applies **no** productivity multiplier: a detached party is not a
 /// band, so it carries no morale/discontent output modifier (unlike the band Hunt arm, which passes
 /// `output_multiplier(cohort, ..)`). Named so the forecast and the take can't disagree.
 const EXPEDITION_OUTPUT_MULTIPLIER: f32 = 1.0;
@@ -3308,16 +3388,12 @@ const NOTHING_TO_GATHER: f32 = 0.0;
 /// the rate (`YieldAccounts::ratio_axis`'s rule: never convert through a component you have not
 /// established is positive). That is a fact about the **product**.
 ///
-/// **It is never an INTENSITY fact.** **When a party stops engaging and how much it can haul are
-/// separate questions** ([`fauna::EngagementStop`], `docs/plan_denial_raid.md` §1): denial answers
-/// the first and leaves carry alone, so a raid that leaves a range full of carcasses reports them as
-/// `wasted_biomass` rather than as a haul.
+/// **It is never an INTENSITY fact.** When a party stops engaging and how much it can haul are
+/// separate questions ([`fauna::EngagementStop`]).
 const NO_CARRY_BOUND: f32 = f32::INFINITY;
 
 /// **The biomass a party still has room to haul home** — the one conversion from pack room to a
-/// carry bound, shared by every take on the expedition path (the scout's roadside kill, the live
-/// `Hunting` arm, and the denial projection), so a forecast cannot bound the carry differently
-/// from the take it projects.
+/// carry bound, used by the scout's roadside kill.
 ///
 /// `room` is the pack's remaining **provisions**; the species' own `provisions_per_biomass` inverts
 /// it into the biomass that fits, so a nearly-full pack kills fewer animals rather than slaughtering
@@ -3571,7 +3647,7 @@ pub struct FoldBack {
     pub unpaid_food: Scalar,
     pub unpaid_fodder: Scalar,
     pub materials: f32,
-    /// **The pack's material batches**, at the reading each carried — a raid's hides.
+    /// **The pack's material batches**, at the reading each carried — a hunting party's hides.
     pub pack_materials: Vec<(String, crate::components::MaterialDraw)>,
     /// **The undelivered shipment's material batches**, at the reading each carried.
     pub cargo_materials: Vec<(String, crate::components::MaterialDraw)>,
@@ -3794,7 +3870,7 @@ pub fn party_owes_a_report(expedition: &Expedition) -> bool {
 /// as a sub-unit food delivery always has.
 ///
 /// Materials print to [`HAUL_MATERIAL_DECIMALS`] rather than as a whole count: the batch store is
-/// fixed-point, so a raid can honestly come home with a *fraction* of a hide, and a whole-count
+/// fixed-point, so a party can honestly come home with a *fraction* of a hide, and a whole-count
 /// readout would print "0 materials" over a pack that really did bank pelts.
 fn describe_haul(provisions: i64, fodder: i64, materials: f32) -> String {
     // The parts a haul actually has, in a fixed order, so two hauls of the same shape read the same
@@ -3822,12 +3898,6 @@ fn describe_haul(provisions: i64, fodder: i64, materials: f32) -> String {
         }
     }
 }
-
-/// **A hunting or denial party's pack holds no hay, ever.** Fodder reaches a party's hands only as
-/// trade cargo, which rides `Expedition::cargo` rather than the pack, so the raid feed lines quote
-/// this rather than reading an account that cannot be non-zero. It is a *fact about the mission*,
-/// not a placeholder: a raid that came home with hay would be a bug, not a prose case.
-const HUNT_HAUL_FODDER: i64 = 0;
 
 /// Decimal places a feed line prints a fractional material haul to — enough to show a sub-unit pack
 /// (a wolf raid's ~0.4 hides) without turning the line into a float dump.
@@ -3857,178 +3927,6 @@ pub(crate) fn workers_needed_for_take(take: f32, per_worker_capacity: f32, assig
         return assigned;
     }
     ((take / per_worker_capacity).ceil() as u32).clamp(1, assigned)
-}
-
-/// **THE** raiding party's per-turn take, in *biomass*. The `ExpeditionPhase::Hunting` arm and the
-/// denial projection ([`denial_forecast`]) both resolve through this one function, so a preview can
-/// never quote a different take than the raid.
-///
-/// **The party works the stock standing above `floor`** (a fraction of `K`) as fast as its
-/// throughput allows. A denial raid passes [`STRIP_IT_BARE`]: its ceiling is the herd's whole
-/// standing stock.
-///
-/// **A raid brings home a PARTIAL when it must, and wastes the rest — reconciled with the band.** The
-/// `credit` accumulator meters *when* the next whole animal is **ready** (a body heavier than one
-/// turn's processing `throughput` takes `body / throughput` turns). Once the standing stock has banked
-/// one whole animal (`affordable >= 1`) the party kills what it brought down, carries the pack's
-/// worth, and **wastes the remainder** ([`fauna::quantise_animal_take`]). When it has NOT banked an
-/// animal (`affordable == 0`) the party kills nothing and waits.
-///
-/// **The engagement bound applies to a raid exactly as it does to a resident band**
-/// (`docs/plan_hunt_through_combat.md` §1 — the stages are the hunt's, not the band's; §10 exempts
-/// only the pen). So the party's reach (`fauna::animals_engaged`) and the quarry's retreat
-/// (`fauna::animals_that_stay`) are resolved here and handed to the one quantiser.
-///
-/// **A detached party builds nothing and holds nothing**, so its whole crew engages — a rung
-/// transition is place-bound work no mission can name.
-#[allow(clippy::too_many_arguments)] // the herd's state and the party's caps are all inputs
-fn expedition_take_biomass(
-    workers: u32,
-    per_worker_biomass_capacity: f32,
-    floor: f32,
-    biomass: f32,
-    carrying_capacity: f32,
-    body_mass: f32,
-    carry_room_biomass: f32,
-    // The quarry's engagement/retreat/fight dials, resolved by the caller off the species — this
-    // function takes resolved scalars, never a config handle (as it already does for `body_mass`).
-    engage_rate: f32,
-    wariness: f32,
-    quarry: fauna::QuarryFight,
-    // The party's own strength — kit composed in — and the tuning it fights at. **A raid is not
-    // exempt from the gate**: a detached party that cannot beat the quarry's `defense` spends its
-    // whole trip taking casualties and killing nothing.
-    party: &fauna::HuntingParty,
-    // **Live or forecast** — see [`RaidRoll`].
-    roll: RaidRoll,
-    // **Does a full pack stop this party engaging?** — the one line a denial raid changes
-    // (`docs/plan_denial_raid.md` §1). It reaches only the quantiser and the bound reading; every
-    // other term above is the hunt's, unchanged.
-    stop: fauna::EngagementStop,
-    credit: &mut f32,
-) -> HuntOutcome {
-    if !body_mass.is_finite() || body_mass <= 0.0 {
-        debug_assert!(
-            false,
-            "body_mass must be finite and positive; got {body_mass}"
-        );
-        return HuntOutcome {
-            take: AnimalTake::default(),
-            fight: fauna::HuntFight {
-                brought_down: 0.0,
-                expected_brought_down: 0.0,
-                casualties: fauna::FightCasualties::default(),
-                fought: false,
-                wounds: quarry.wounds,
-                strike_charges: Vec::new(),
-            },
-            engaged: NOTHING_ENGAGED,
-            fled: NOTHING_ENGAGED,
-            bound: fauna::HuntTakeBound::Floor,
-        };
-    }
-    // The standing surplus above the mission's floor — everything the raid may take.
-    let floor = floor * carrying_capacity.max(0.0);
-    let standing_surplus = (biomass - floor).max(0.0);
-    // Bank the party's processing throughput; the bank meters WHEN the next whole animal is ready,
-    // never how much of it is carried. Capped at the surplus so it never funds a kill below the floor.
-    let throughput = (workers as f32 * per_worker_biomass_capacity).max(0.0);
-    let rate = throughput.min(standing_surplus);
-    let ceiling = (*credit + rate).clamp(0.0, standing_surplus);
-    let room = carry_room_biomass.max(0.0);
-    // **Engagement, then retreat, then the quantiser** — stages 1 and 2 of
-    // `docs/plan_hunt_through_combat.md` §1, in the same order `systems::hunt_take` runs them.
-    // Wariness `0` makes the retreat an exact identity that consumes no randomness, so a raid is
-    // byte-identical until values are authored.
-    let reach = fauna::animals_engaged(workers as f32, engage_rate);
-    let engaged = reach
-        // **Restraint is free** — the mission's floor bounds what the party goes after, so a raid at
-        // its floor takes no casualties for animals it was never going to kill (§1).
-        .min(fauna::animals_affordable(ceiling, body_mass));
-    // **Through the PARTY, so the kit's `dispersion` reaches the retreat** — the same seam
-    // `systems::hunt_take` uses; see the note there. A raid quoted for a trapping party must project
-    // the trap's stand-off, and `expedition_take_biomass` is both the raid's take and its own
-    // forecast, so the two cannot diverge once this is right.
-    // **Reach AND the room-clamped engagement** - the retreat is each crew's own, and splitting a
-    // clamped engagement between crews needs the reach it was clamped from ([`fauna::Contact`]).
-    let contact = fauna::Contact { reach, engaged };
-    let (stayed, fight) = match roll {
-        RaidRoll::Live(draw) => {
-            let stayed = party.stayers(contact, wariness, draw);
-            // **The fight decides the kill** (§4) — the same resolution the resident band runs.
-            // A detached party builds nothing, so its whole crew fights.
-            (
-                stayed,
-                fauna::resolve_hunt_fight(stayed, workers as f32, party, &quarry, draw),
-            )
-        }
-        // **A forecast reads the kill over the retreat's OUTCOMES, never at their mean** — the
-        // fight clamps each turn's blow to the bodies standing and that clamp is concave, so the
-        // blow at the mean head count over-reads the take (`fauna::retreat_outcomes`). The same
-        // seam the resident band's projections read ([`fauna::kill_over_retreat`]), banked into
-        // whole bodies on the quarry's own wound ledger exactly as `fauna::KillCarry` banks them.
-        RaidRoll::Forecast(reading) => {
-            let outcomes = party.stayer_outcomes(contact, wariness);
-            let bodies = fauna::kill_over_retreat(
-                contact,
-                wariness,
-                workers as f32,
-                party,
-                Some(&quarry),
-                quarry.wounds,
-                fauna::EngagementQuantum::WholeAnimals,
-                reading,
-            );
-            let mut wounds = quarry.wounds;
-            let brought_down = wounds.bank_units(bodies, &quarry.profile);
-            (
-                fauna::expected_stayers(&outcomes),
-                fauna::HuntFight {
-                    brought_down,
-                    expected_brought_down: bodies,
-                    // A forecast charges nothing and reports no battle — nothing it reads needs
-                    // either, and a projected casualty is not one the band has taken.
-                    casualties: fauna::FightCasualties::default(),
-                    fought: false,
-                    wounds,
-                    strike_charges: Vec::new(),
-                },
-            )
-        }
-    };
-    // Whole animals through **the** quantiser: as many as the bank has readied, bounded by what the
-    // party brought down and by what the pack can seat but never below one — so if the pack cannot
-    // seat one (`carryable == 0`) while the herd has banked one, the party still kills ONE and wastes
-    // what it cannot haul, and with no banked animal it kills nothing and waits (the true no-surplus
-    // case).
-    let take = fauna::quantise_animal_take(room, body_mass, fight.brought_down, stop);
-    // Drain the bank by what was KILLED (carried + wasted), not merely carried — you cannot un-kill the
-    // animal you could not haul. Cap at the surplus so it can't grow unbounded at the floor (surplus <
-    // body ⇒ no kill ⇒ the bank would otherwise climb every turn). `0 ≤ credit ≤ surplus`.
-    *credit = (*credit + rate - take.killed_biomass())
-        .max(0.0)
-        .min(standing_surplus);
-    let brought_down = fight.brought_down;
-    HuntOutcome {
-        take,
-        fight,
-        engaged,
-        fled: (engaged - stayed).max(NOTHING_ENGAGED),
-        // Read off the very terms the quantiser above was handed, so the report cannot name a bound
-        // the take did not hit — plus `standing_surplus`, which is what separates *the herd has
-        // nothing left* from *the bank has not readied a body yet*. The two are the same number only
-        // once the bank has caught up with the surplus; until then `ceiling` is the party's limit and
-        // reporting it as the floor would blame the herd for the party's own throughput.
-        bound: fauna::hunt_take_bound(
-            ceiling,
-            standing_surplus,
-            room,
-            body_mass,
-            stayed,
-            brought_down,
-            stop,
-        ),
-    }
 }
 
 /// The shared **"take food from a nearby source"** primitive (`docs/plan_exploration_and_sites.md`
@@ -4084,6 +3982,8 @@ pub struct HuntOutcome {
     /// **Which of the four bounds ended the take** ([`fauna::hunt_take_bound`]) — engagement, the
     /// floor, carry, or the fight.
     pub bound: fauna::HuntTakeBound,
+    /// **Animals were killed and left** - a hunt row's "Leave the kill".
+    pub left_where_it_fell: bool,
 }
 
 /// A party that engaged nothing — the degenerate reading of [`HuntOutcome::engaged`] / `fled`, named
@@ -4117,7 +4017,7 @@ pub(crate) const NOTHING_ENGAGED: f32 = 0.0;
 /// beside it already puts the same value. A consumer reads it as *everything after `species=`*.
 ///
 /// **`carried_biomass` / `wasted_biomass` are BIOMASS, and the token says so.** Provisions is a
-/// *conversion* of it that differs by path (a raid applies no output multiplier, a band applies its
+/// *conversion* of it that differs by path (a detached party applies no output multiplier, a band applies its
 /// own), and the food a band actually banked is already reported on its assignment row; the biomass
 /// is the unambiguous physical fact this event owes.
 ///
@@ -4146,7 +4046,11 @@ pub fn hunt_report_event(
         tick,
         CommandEventKind::HuntReport,
         faction,
-        format!("The {species_name} hunt"),
+        if outcome.left_where_it_fell {
+            format!("The {species_name} hunt. The kill was left where it fell.")
+        } else {
+            format!("The {species_name} hunt")
+        },
         Some(format!(
             "engaged={:.3} fled={:.3} killed={} carried_biomass={:.3} wasted_biomass={:.3} \
 hunters_killed={:.3} hunters_wounded={:.3} bound={} species={}",
@@ -4180,15 +4084,44 @@ pub fn hunt_take(
     // and rollback would stop reproducing (§6.2). See `fauna::HuntDraw`.
     draw: fauna::HuntDraw,
 ) -> HuntOutcome {
+    hunt_take_stopping(
+        herd,
+        workers,
+        floor,
+        per_worker_biomass_capacity,
+        party,
+        fauna,
+        carry_room_biomass,
+        draw,
+        // A resident band (and a scout's roadside kill) hunts: hunters do not kill what they cannot
+        // use.
+        fauna::EngagementStop::WhenPackFull,
+    )
+}
+
+/// [`hunt_take`] at a stated [`fauna::EngagementStop`]. A hunt that leaves its kill passes
+/// [`fauna::EngagementStop::Never`] with no carry room, so every animal brought down is killed and
+/// none of it is collected.
+#[allow(clippy::too_many_arguments)] // the ecology, the ladder and the caller's caps are all levers
+pub fn hunt_take_stopping(
+    herd: &mut Herd,
+    workers: f32,
+    floor: f32,
+    per_worker_biomass_capacity: f32,
+    party: &fauna::HuntingParty,
+    fauna: &FaunaConfig,
+    carry_room_biomass: f32,
+    draw: fauna::HuntDraw,
+    stop: fauna::EngagementStop,
+) -> HuntOutcome {
     // **Constant escapement** (`docs/plan_harvest_floor.md` §1): the herd hands over the stock
     // standing above the assignment's floor, at its CURRENT biomass. Resolved against the herd's OWN
     // capacity (`herd_capacity` — the single source of the rung → `K` mapping), never the raw wild
     // field. Shared with the pre-commit forecast (`fauna::hunt_forecast`), which reads the same
     // ceiling, so forecast == actual.
     //
-    // **The kill-credit bank is NOT read or advanced here** — see `Herd::hunt_credit`. A ceiling that
-    // is a *stock* must not be banked (that compounds it); the wait between kills is now the herd's
-    // own biomass climbing back over one `body_mass` above the floor, which pays the same
+    // A ceiling that is a *stock* is never banked (that compounds it); the wait between kills is the
+    // herd's own biomass climbing back over one `body_mass` above the floor, which pays the same
     // wait-then-one pulse for a slow breeder.
     //
     // **THE TAKE'S BOUND IS THE ROOM *OR* THE GROWTH SHARE** (`fauna::take_room`), not the raw
@@ -4242,14 +4175,7 @@ pub fn hunt_take(
     // seam above returns it by value rather than mutating, so a forecast can resolve the same fight
     // and drop it; a live take is the caller that keeps it.
     herd.wounds = fight.wounds;
-    let take = fauna::quantise_animal_take(
-        collection,
-        herd.body_mass,
-        fight.brought_down,
-        // A resident band (and a scout's roadside kill) hunts: hunters do not kill what they cannot
-        // use. Denial removes exactly this clause, and it is a *mission*, so it never reaches here.
-        fauna::EngagementStop::WhenPackFull,
-    );
+    let take = fauna::quantise_animal_take(collection, herd.body_mass, fight.brought_down, stop);
     // **The herd loses every animal KILLED, not merely what was carried** — you cannot un-kill the
     // mammoth you could not haul. That is the waste, and it is `take.wasted`.
     herd.biomass -= take.killed_biomass();
@@ -4259,19 +4185,17 @@ pub fn hunt_take(
         fight,
         engaged,
         fled: (engaged - stayed).max(NOTHING_ENGAGED),
-        // The same four terms the quantiser was handed — one reading, not a second computation of
-        // what "affordable" and "carryable" mean. **The ceiling is passed twice on purpose**: a
-        // resident band banks no throughput, so the number bounding its take *is* the herd's
-        // escapement room, and `HuntTakeBound::Throughput` is unreachable here by construction.
+        // The same terms the quantiser was handed — one reading, not a second computation of
+        // what "affordable" and "carryable" mean.
         bound: fauna::hunt_take_bound(
-            ceiling,
             ceiling,
             collection,
             herd.body_mass,
             stayed,
             brought_down,
-            fauna::EngagementStop::WhenPackFull,
+            stop,
         ),
+        left_where_it_fell: stop == fauna::EngagementStop::Never && take.killed > 0,
     }
 }
 
@@ -4304,374 +4228,6 @@ pub fn hunt_per_worker_provisions(equipped_haul_rate: f32, fauna: &FaunaConfig) 
         equipped_haul_rate * fauna.hunt.provisions_per_biomass * EXPEDITION_OUTPUT_MULTIPLIER,
     )
     .to_f32()
-}
-
-/// **How a raid take resolves its two stochastic stages** — drawn, or read off their distribution.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum RaidRoll {
-    /// **A live raid** — the retreat and the attack rolls drawn from this per-event seed
-    /// ([`fauna::retreat_seed`]), never a shared RNG stream, or raid ordering would change outcomes
-    /// and rollback would stop reproducing (§6.2).
-    Live(fauna::HuntDraw),
-    /// **A forecast** — a projection has no tick to seed with (`fauna::HuntDraw`), so it reads the
-    /// kill off the retreat's outcomes: their mean, or one edge of the band.
-    Forecast(fauna::TakeReading),
-}
-
-/// **How a denial raid ended** — and the reason
-/// `turns_to_collapse` is never a silent `None` (`docs/plan_denial_raid.md` §3): *"when the party
-/// cannot get there at all, it must say **that**, not show a blank."*
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DenialOutcome {
-    /// **The herd went past the point of no return** — under `ecology.collapse_fraction`, where the
-    /// growth flow is zeroed and it declines irreversibly at `collapse_rate` with the party gone.
-    /// This is the mission succeeding, and it is what `turns_to_collapse` counts to.
-    PastRecovery,
-    /// The herd was driven under its `extinction_floor` and **despawned** in the same projection —
-    /// the raid succeeding outright rather than walking away from a doomed remnant. It reports a
-    /// completion turn like [`Self::PastRecovery`], because the party comes home on it.
-    HerdLost,
-    /// **The party cannot get there** — at the end of the projection its kills per turn are at or
-    /// below the herd's own regrowth (§3), so the herd sits at an equilibrium the raid cannot push
-    /// past. A wary herd is the shipped way to reach this: the animals that break off before contact
-    /// cost the party hunter-turns and the herd nothing.
-    Repelled,
-    /// **Still grinding it down when the projection ran out** — the raid is winning (kills outpace
-    /// regrowth) but had not crossed `collapse_fraction` within `hunt.forecast_horizon_turns`.
-    /// Distinct from [`Self::Repelled`], which is a verdict about the party rather than about the
-    /// clock.
-    Horizon,
-}
-
-impl DenialOutcome {
-    /// **Every variant**, and therefore the list [`Self::from_wire`] parses against. It is the one
-    /// place the set is enumerated: `as_str` is an exhaustive `match`, so a new variant must be
-    /// given a key to compile, and adding it here is what makes that key *readable* again.
-    pub const ALL: [DenialOutcome; 4] = [
-        DenialOutcome::PastRecovery,
-        DenialOutcome::HerdLost,
-        DenialOutcome::Repelled,
-        DenialOutcome::Horizon,
-    ];
-
-    /// Stable wire/snapshot key (client discriminator), the `as_str` convention every wire enum in
-    /// this crate uses.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            DenialOutcome::PastRecovery => "past_recovery",
-            DenialOutcome::HerdLost => "herd_lost",
-            DenialOutcome::Repelled => "repelled",
-            DenialOutcome::Horizon => "horizon",
-        }
-    }
-
-    /// **The inverse of [`Self::as_str`]** — `None` for a key no variant publishes.
-    ///
-    /// It exists so a consumer holding the wire `String` (a `DenialRow::outcome`) can
-    /// ask the enum's own questions — [`Self::succeeded`] above all — instead of hand-writing a
-    /// second list of keys at the call site. That second list is exactly how the two directions
-    /// drift: `snapshot::subsistence::seeded_denial_party` once tested `!= "repelled"`, which
-    /// silently counted a [`Self::Horizon`] row (a raid the projection never saw finish) as a party
-    /// that works, and the launch sheet opened on it.
-    ///
-    /// **It reads [`Self::ALL`] rather than matching the strings**, so the round trip is total by
-    /// construction and no key is spelled twice.
-    pub fn from_wire(key: &str) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|outcome| outcome.as_str() == key)
-    }
-
-    /// Did the raid achieve what it was sent to do? Both success readings answer the same question
-    /// the player asked, so no consumer has to enumerate them.
-    pub fn succeeded(self) -> bool {
-        matches!(self, DenialOutcome::PastRecovery | DenialOutcome::HerdLost)
-    }
-}
-
-/// **What a denial raid does to a herd, before it is launched** — the mission's readout
-/// (`docs/plan_denial_raid.md` §1.1). Produced by
-/// [`denial_forecast`], a bounded forward simulation on the *same* [`expedition_take_biomass`] the
-/// live raid resolves through, so the preview cannot quote a raid the sim does not run.
-///
-/// **The headline is `turns_to_collapse`, not a food total.** A raid delivers a rounding error and
-/// wastes the rest; what the player is deciding is whether this party can push this herd past
-/// recovery, and how long it takes.
-pub struct DenialForecast {
-    /// **Turns until the herd is past recovery** at the take's expectation — and therefore turns
-    /// until the party comes home, because that is when a denial raid completes. `None` = it never
-    /// got there within `hunt.forecast_horizon_turns`; [`Self::outcome`] says which kind of never.
-    pub turns_to_collapse: Option<u32>,
-    /// The **optimistic** end of the range — the take resolved `+forecast_range_sigmas`, so more
-    /// animals stay and more strikes land, and the herd falls **sooner**
-    /// (`docs/plan_hunt_through_combat.md` §6.4).
-    pub turns_to_collapse_low: Option<u32>,
-    /// The **pessimistic** end — `−forecast_range_sigmas`, fewer kills, later or never. A `None`
-    /// here beside a `Some` likely is the honest *"on a bad run this party does not get there"*.
-    pub turns_to_collapse_high: Option<u32>,
-    /// **Why the projection ended** — never a silent `None`.
-    pub outcome: DenialOutcome,
-    /// Whole animals the raid **kills** before it walks away. The number the mission is really
-    /// about.
-    pub animals_killed: u32,
-    /// Food the party lands in its pack over the raid — **small, and non-zero**: the raid banks
-    /// whatever it can haul on the way home.
-    pub delivered_food: f32,
-    /// Food killed and left on the range — **the bulk of a raid's take**, and stated rather than
-    /// hidden (§3).
-    pub wasted_food: f32,
-    /// **What the raid actually LANDS, per material** — the same haul
-    /// [`Self::delivered_food`] converts, and on an **inedible** quarry the whole of it.
-    ///
-    /// Projected off the same `take.carried` accumulator `delivered_food` is, through the expression
-    /// the live arm's `credit_material_yield` is paid on — so a denial launch sheet's promise is
-    /// checkable against what the party brings home.
-    ///
-    /// **Its WASTE twin is deliberately absent**, and not for the reason the retired `wasted_trade`
-    /// was: a per-material vector states a projection perfectly well (this field proves it). Ray has
-    /// ruled the waste line out of scope — the waste is already legible as a percentage, so a
-    /// `wasted_material` buys a second reading of a fact the sheet states. Do **not** add a flat
-    /// "wasted materials" scalar: that is the retired trade axis under a new name.
-    pub delivered_material: Vec<crate::materials_config::MaterialPayoff>,
-    // **RETIRED: `delivered_trade` / `wasted_trade`** (arc #527), with the trade axis they were the
-    // two halves of. The delivered half was replaced by [`Self::delivered_material`] above; the
-    // waste half was **not**, and the reason is the ruling recorded on that field rather than an
-    // expressiveness problem — a per-material vector states a projection perfectly well, which is
-    // precisely what the field above does. What remains true is the consequence: on an inedible
-    // quarry a denial raid's whole destruction is in HIDES, and `wasted_food` reports `0` beside a
-    // large `animals_killed` for it.
-}
-
-/// One quantile's worth of [`denial_forecast`]'s forward simulation.
-struct DenialProjection {
-    turns: Option<u32>,
-    outcome: DenialOutcome,
-    animals_killed: u32,
-    delivered_food: f32,
-    wasted_food: f32,
-    /// The biomass the party carried home over the raid — what the material projection is the
-    /// conversion of, kept in biomass so there is one accumulator beside `delivered_food` and the
-    /// two readouts describe one haul.
-    carried_biomass: f32,
-}
-
-/// **The pre-launch denial readout**, evaluated at three quantiles of the take's own distribution —
-/// the shape slice 6 established for every yield readout (`docs/plan_hunt_through_combat.md` §6.4),
-/// applied to a turn count instead of a biomass.
-///
-/// **`low` is the FEWEST turns.** More animals staying and more strikes landing is the *optimistic*
-/// draw for a raid, and it drives the herd under sooner — so the `+sigmas` run produces
-/// [`DenialForecast::turns_to_collapse_low`] and the `−sigmas` run the high end. Getting that
-/// backwards would report a range that widens in the wrong direction on a wary herd, which is
-/// exactly the quarry the range exists for.
-///
-/// **A range is a POINT when the three agree**, the same reading every other range on the wire asks
-/// for: a species at `wariness 0` with no fight to roll takes its exact identity at every stage and all
-/// three runs return the same turn.
-///
-/// **Each run reads the kill off the retreat's outcomes** ([`RaidRoll::Forecast`]): the middle run at
-/// their mean, the two ends at [`fauna::retreat_band_edge`]'s quantiles of them, each turn — so an
-/// end of the band is a projection in which every turn's kill is one the retreat can produce, never a
-/// head count between two outcomes.
-///
-/// `range_sigmas` is `combat_config.forecast_range_sigmas`, a **readout width** — nothing the sim
-/// resolves reads it, so widening the band cannot move an animal.
-#[allow(clippy::too_many_arguments)] // every config the forward simulation reads is a lever
-pub fn denial_forecast(
-    workers: u32,
-    herd: &Herd,
-    fauna: &FaunaConfig,
-    // The party's per-hunter haul rate — its kit's *sled* tier, in the slot the whole `LaborConfig`
-    // used to occupy purely to be read for it. It moves only what comes home (`delivered_food` /
-    // `wasted_food`); the verdict is decided by kills, which the fight owns.
-    per_worker_haul: f32,
-    expedition: &ExpeditionConfig,
-    // The pack the people carries — a raid hauls what `carry_capacity` lets its party lift.
-    carry: &crate::carry::CarryConfig,
-    // The party that would go — its per-hunter profile (kit composed in) and the tuning it fights
-    // at. A raid quoted for a bare-handed party must project the bare-handed slaughter, which on a
-    // defended quarry is none at all.
-    party: &fauna::HuntingParty,
-    range_sigmas: f32,
-) -> DenialForecast {
-    let at = |reading: fauna::TakeReading| {
-        denial_projection_at(
-            workers,
-            herd,
-            fauna,
-            per_worker_haul,
-            expedition,
-            carry,
-            party,
-            RaidRoll::Forecast(reading),
-        )
-    };
-    let likely = at(fauna::TakeReading::Mean);
-    DenialForecast {
-        turns_to_collapse: likely.turns,
-        turns_to_collapse_low: at(fauna::TakeReading::Edge {
-            sigmas: range_sigmas.abs(),
-        })
-        .turns,
-        turns_to_collapse_high: at(fauna::TakeReading::Edge {
-            sigmas: -range_sigmas.abs(),
-        })
-        .turns,
-        outcome: likely.outcome,
-        animals_killed: likely.animals_killed,
-        delivered_food: likely.delivered_food,
-        wasted_food: likely.wasted_food,
-        // **The material half of the same haul** — the species' own rows over the biomass the
-        // likely projection carried, through the one seam the live credit is paid on.
-        delivered_material: crate::materials_config::material_yield_totals(
-            fauna.hunt_materials_for(&herd.species),
-            likely.carried_biomass,
-            EXPEDITION_OUTPUT_MULTIPLIER,
-        ),
-    }
-}
-
-/// **How much of the projection the headway verdict is read over** — the second half
-/// (`forecast_horizon_turns / 2`). Expressed as a divisor of the horizon rather than as a turn count
-/// so it scales with the one lever that sets the projection's length, and wide enough that the
-/// float noise around a converged equilibrium cannot decide the verdict.
-const DENIAL_PROGRESS_WINDOW_DIVISOR: u32 = 2;
-
-/// One quantile of the denial projection — the `Logistics` regrowth then the `Population` take, turn
-/// by turn, in the live order, until the herd is **past recovery** or the horizon runs out.
-///
-/// **The pack does not short-circuit it.** The pack decides only what comes home, so a party that
-/// can carry nothing still erases the herd and simply wastes all of it.
-#[allow(clippy::too_many_arguments)] // every config the forward simulation reads is a lever
-fn denial_projection_at(
-    workers: u32,
-    herd: &Herd,
-    fauna: &FaunaConfig,
-    // The party's per-hunter haul rate — see `denial_forecast`.
-    per_worker_haul: f32,
-    expedition: &ExpeditionConfig,
-    carry: &crate::carry::CarryConfig,
-    party: &fauna::HuntingParty,
-    roll: RaidRoll,
-) -> DenialProjection {
-    let hunt_yield = fauna::herd_hunt_yield(herd, fauna);
-    // The party's pack — a **carry** bound only, never a stop. There is no fill target to resolve:
-    // a raid that does not clamp to carry has no pack-fill stop for one to replace.
-    let cap = crate::carry::carry_capacity(workers, carry);
-    let horizon = expedition.hunt.forecast_horizon_turns;
-    // The projection runs on a private copy — the caller's live herd is never touched.
-    let mut quarry = herd.clone();
-    let ecology = herd_ecology(&quarry, fauna);
-    let capacity = herd_capacity(&quarry, fauna);
-    let engage_rate = fauna.engage_rate_for(&quarry.species);
-    // The rung's own retreat ([`fauna::herd_wariness`]) — an identity on a wild quarry.
-    let wariness = fauna::herd_wariness(&quarry, fauna);
-    // The one term that changes every projected turn (§4.2) — a raid spanning turns wears the quarry
-    // down, and a projection that froze the wounds could not see a multi-turn kill at all.
-    let mut quarry_fight = fauna::herd_quarry_fight(&quarry, fauna);
-    let mut larder = scalar_zero();
-    let mut animals_killed = 0u32;
-    let mut delivered_food = 0.0_f32;
-    // The biomass the party carries home — see `DenialProjection::carried_biomass`.
-    let mut carried_biomass = 0.0_f32;
-    let mut wasted_food = 0.0_f32;
-    // **The headway window** (§3's *"its kills per turn below the herd's regrowth"*): the herd's
-    // biomass halfway through the projection, so the verdict at the horizon is read over the whole
-    // second half rather than off one turn. A single turn cannot answer it — at the equilibrium a
-    // repelled raid settles into, one turn's kills and one turn's regrowth are equal by definition,
-    // and which side of the comparison the float lands on is noise.
-    let progress_window_opens = horizon / DENIAL_PROGRESS_WINDOW_DIVISOR;
-    let mut biomass_at_window_open = quarry.biomass;
-
-    for turn in 1..=horizon {
-        if turn == progress_window_opens {
-            biomass_at_window_open = quarry.biomass;
-        }
-        fauna::regrow_biomass(&mut quarry, fauna);
-        if quarry.biomass <= ecology.extinction_floor * capacity {
-            // `advance_herds` would despawn it here, and the live party's lost-herd guard turns it
-            // for home on the same turn.
-            return DenialProjection {
-                turns: Some(turn),
-                outcome: DenialOutcome::HerdLost,
-                animals_killed,
-                delivered_food,
-                wasted_food,
-                carried_biomass,
-            };
-        }
-
-        // The pack's remaining room, through the same [`carry_room_biomass`] the live arm and the
-        // hunt's projection use. **A denial party's pack is a real carry bound** — only its
-        // *engagement* is unbounded (`EngagementStop::Never` below) — so this is the ordinary
-        // conversion, and an inedible quarry is unbounded here for the ordinary *product* reason.
-        let carry_room = carry_room_biomass(cap - larder, &hunt_yield);
-        let outcome = expedition_take_biomass(
-            workers,
-            per_worker_haul,
-            // The escapement ceiling is the herd's whole standing stock.
-            STRIP_IT_BARE,
-            quarry.biomass,
-            capacity,
-            quarry.body_mass,
-            carry_room,
-            engage_rate,
-            wariness,
-            quarry_fight,
-            party,
-            roll,
-            fauna::EngagementStop::Never,
-            &mut quarry.hunt_credit,
-        );
-        let take = outcome.take;
-        quarry_fight = quarry_fight.with_wounds(outcome.fight.wounds);
-        quarry.biomass -= take.killed_biomass();
-        animals_killed += take.killed;
-        let landed = hunt_yield.apply(take.carried, EXPEDITION_OUTPUT_MULTIPLIER);
-        delivered_food += landed.provisions;
-        carried_biomass += take.carried;
-        // **The waste is FOOD ONLY, and that is a ruling rather than an omission.** The delivered
-        // pair above accumulates both products off one conversion; this deliberately does not, so an
-        // inedible quarry's waste reads `0` beside a large `animals_killed`. Ray ruled the
-        // per-material waste out of scope: the waste is already legible as a percentage, so a
-        // `wasted_material` vector buys a second reading of a fact the sheet states. **A flat
-        // "wasted materials" scalar is the one thing that must NOT be added here** — that is the
-        // retired trade axis under a new name. See `DenialForecast::delivered_material`.
-        let left_on_the_range = hunt_yield.apply(take.wasted, EXPEDITION_OUTPUT_MULTIPLIER);
-        wasted_food += left_on_the_range.provisions;
-        let room = (cap - larder).max(scalar_zero());
-        larder += scalar_from_f32(landed.provisions).min(room);
-
-        if fauna::herd_past_recovery(quarry.biomass, capacity, &ecology) {
-            return DenialProjection {
-                turns: Some(turn),
-                outcome: DenialOutcome::PastRecovery,
-                animals_killed,
-                delivered_food,
-                wasted_food,
-                carried_biomass,
-            };
-        }
-    }
-
-    DenialProjection {
-        turns: None,
-        // §3's verdict, stated as the design states it: a party whose kills do not outpace the
-        // herd's regrowth is not slow, it is **repelled** — the herd sits at an equilibrium above the
-        // line and waiting longer changes nothing. Measured as *net progress against the herd over
-        // the projection's second half*, in the herd's own quantum: a raid that could not take even
-        // **one more animal's worth** off the standing stock in half a horizon is not winning
-        // slowly, it is not winning.
-        outcome: if biomass_at_window_open - quarry.biomass < quarry.body_mass {
-            DenialOutcome::Repelled
-        } else {
-            DenialOutcome::Horizon
-        },
-        animals_killed,
-        delivered_food,
-        wasted_food,
-        carried_biomass,
-    }
 }
 
 #[cfg(test)]
@@ -4707,6 +4263,7 @@ mod hunt_report_tests {
             engaged: A_THIRD_OF_AN_ANIMAL,
             fled: A_QUARTER_OF_THAT_FLED,
             bound: HuntTakeBound::Engagement,
+            left_where_it_fell: false,
         };
         let entry = hunt_report_event(1, FactionId(1), "Wild Boar", &outcome)
             .expect("a reach above nothing is a hunt that happened");
@@ -4723,83 +4280,42 @@ mod hunt_report_tests {
 }
 
 #[cfg(test)]
-mod denial_outcome_tests {
-    //! The wire round trip of [`DenialOutcome`] — the enum a denial row publishes as a `String` and
-    //! that a consumer has to get *back* to in order to ask [`DenialOutcome::succeeded`].
-
-    use super::DenialOutcome;
-
-    /// **Every variant survives the round trip, and the keys are distinct.**
-    ///
-    /// The failure this guards is one-directional drift: a fifth verdict added to
-    /// [`DenialOutcome::as_str`] (which the compiler forces) but left out of
-    /// [`DenialOutcome::ALL`] (which it does not) would publish a key nothing can parse, and every
-    /// consumer asking `succeeded` about that row would quietly read *"it did not"*. The sweep runs
-    /// over `ALL`, so it also states that `ALL` is what `from_wire` searches.
-    #[test]
-    fn every_denial_outcome_round_trips_through_its_wire_key() {
-        for outcome in DenialOutcome::ALL {
-            assert_eq!(
-                DenialOutcome::from_wire(outcome.as_str()),
-                Some(outcome),
-                "{outcome:?} publishes `{}`, which must parse back to it",
-                outcome.as_str()
-            );
-        }
-
-        let mut keys: Vec<&'static str> = DenialOutcome::ALL.iter().map(|o| o.as_str()).collect();
-        keys.sort_unstable();
-        let distinct = keys.len();
-        keys.dedup();
-        assert_eq!(
-            keys.len(),
-            distinct,
-            "two verdicts sharing a wire key make the round trip lossy: {keys:?}"
-        );
-
-        assert_eq!(
-            DenialOutcome::from_wire("collapsed"),
-            None,
-            "a key no variant publishes is `None`, never a plausible-looking default"
-        );
-    }
-
-    /// **Success is `past_recovery` or `herd_lost`, and `horizon` is NOT success** — the distinction
-    /// the launch sheet's seed turns on (`snapshot::subsistence::seeded_denial_party`). `Horizon`
-    /// says the projection ran its whole length with the herd still standing, which is the *absence*
-    /// of a verdict about the party, not a win.
-    #[test]
-    fn only_a_finished_raid_counts_as_success() {
-        assert!(DenialOutcome::PastRecovery.succeeded());
-        assert!(DenialOutcome::HerdLost.succeeded());
-        assert!(!DenialOutcome::Repelled.succeeded());
-        assert!(
-            !DenialOutcome::Horizon.succeeded(),
-            "a raid still grinding when the forecast ran out has not driven the herd down"
-        );
-    }
-}
-
-#[cfg(test)]
 mod station_report_tests {
     use super::station_report_delay;
+    use crate::movement_config::TRAVEL_UNITS_PER_HEX;
+    use crate::travel::{PathOutcome, TravelPath};
+    use bevy::math::UVec2;
+    use std::sync::Arc;
 
-    /// Inside the comm range a report lands the turn it leaves; past it, it takes the band's walk —
-    /// the whole distance, at the shared pace.
+    const COMM: u32 = 2;
+    const HEX_A_TURN: u32 = TRAVEL_UNITS_PER_HEX;
+
+    /// A straight open walk of `hexes`.
+    fn open_walk(hexes: u32) -> Arc<PathOutcome> {
+        Arc::new(PathOutcome::Found(TravelPath {
+            tiles: (1..=hexes).map(|x| UVec2::new(x, 0)).collect(),
+            reached_at: (1..=hexes).map(|x| x * TRAVEL_UNITS_PER_HEX).collect(),
+            total: hexes * TRAVEL_UNITS_PER_HEX,
+        }))
+    }
+
+    fn delay(distance: u32, comm: u32, pace: u32) -> Option<u64> {
+        station_report_delay(distance, comm, pace, || open_walk(distance))
+    }
+
     #[test]
     fn a_report_is_instant_inside_the_comm_range_and_a_walk_beyond_it() {
-        const COMM: u32 = 2;
-        assert_eq!(station_report_delay(0, COMM, 1), 0);
+        assert_eq!(delay(0, COMM, HEX_A_TURN), Some(0));
         assert_eq!(
-            station_report_delay(COMM, COMM, 1),
-            0,
+            delay(COMM, COMM, HEX_A_TURN),
+            Some(0),
             "the range is inclusive"
         );
-        assert_eq!(station_report_delay(COMM + 1, COMM, 1), u64::from(COMM + 1));
+        assert_eq!(delay(COMM + 1, COMM, HEX_A_TURN), Some(1));
         assert_eq!(
-            station_report_delay(10, COMM, 3),
-            4,
-            "ceil(10 / 3): the walk rounds up to whole turns"
+            delay(10, COMM, HEX_A_TURN * 3),
+            Some(3),
+            "ceil(8 / 3): the hexes past the range, in whole turns"
         );
     }
 
@@ -4807,7 +4323,18 @@ mod station_report_tests {
     /// anywhere.
     #[test]
     fn a_wide_enough_range_makes_every_report_instant() {
-        assert_eq!(station_report_delay(40, 40, 1), 0);
-        assert_eq!(station_report_delay(40, 39, 1), 40);
+        assert_eq!(delay(40, 40, HEX_A_TURN), Some(0));
+        assert_eq!(delay(40, 39, HEX_A_TURN), Some(1));
+    }
+
+    #[test]
+    fn a_report_with_no_way_home_is_not_sent() {
+        let sealed = || {
+            Arc::new(PathOutcome::NoWayThrough {
+                nearest_open: UVec2::ZERO,
+                path: TravelPath::default(),
+            })
+        };
+        assert_eq!(station_report_delay(10, COMM, HEX_A_TURN, sealed), None);
     }
 }

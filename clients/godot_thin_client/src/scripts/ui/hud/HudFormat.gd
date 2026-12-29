@@ -18,8 +18,7 @@ class_name HudFormat
 ## `HudExpeditionVocab` and are read as `HudExpeditionVocab.X`, so there is still exactly one place a
 ## phrase is typed.
 ## Where a formatter needs HUD state it takes it as a PARAMETER rather than reaching for it — see
-## `panel_expedition_summary`'s `herd_label_for_id` Callable, the `HudWidgets.build_worker_stepper`
-## `current_turn` precedent.
+## the `HudWidgets.build_worker_stepper` `current_turn` precedent.
 
 ## A food module the table cannot name and whose key is empty — the tile carries no module at all.
 const FOOD_MODULE_UNKNOWN_LABEL := "Unknown"
@@ -36,11 +35,8 @@ const PEOPLE_DEPENDENCY_HEAVY_TOOLTIP := "\n⚠ More mouths than hands"
 ## Band/City panel "Active expeditions" mission glyphs — they mirror the map markers
 ## (MapView EXPEDITION_GLYPH).
 const PANEL_EXPEDITION_SCOUT_GLYPH := "⚑"
-## The DENIAL raid's mark (`docs/plan_denial_raid.md`) — the same 💀 its footer button and its map
-## marker wear, so the mission reads identically at every scale.
-const PANEL_EXPEDITION_DENY_GLYPH := "💀"
 ## The SHIPMENT's mark (arc #527) — the same 📦 its footer button and its map marker wear, the rule
-## the denial glyph above states: one mission, one glyph, at every scale.
+## being one mission, one glyph, at every scale.
 const PANEL_EXPEDITION_TRADE_GLYPH := "📦"
 ## The STATIONED party's mark (issue #774) — a party that has dropped anchor at a tied band. Text, not
 ## the FALLBACK only (`hud/station.png` is its art), and `expedition_mission_glyph` must not hand it
@@ -57,8 +53,6 @@ const PANEL_EXPEDITION_ENVOY_GLYPH := "✉"
 ## is the client's generic mark for one.
 static func expedition_mission_glyph(mission: String) -> String:
     var key := mission.strip_edges().to_lower()
-    if key == HudExpeditionVocab.EXPEDITION_MISSION_DENY:
-        return PANEL_EXPEDITION_DENY_GLYPH
     if key == HudExpeditionVocab.EXPEDITION_MISSION_TRADE:
         return PANEL_EXPEDITION_TRADE_GLYPH
     if key == HudExpeditionVocab.EXPEDITION_MISSION_STATION:
@@ -67,13 +61,11 @@ static func expedition_mission_glyph(mission: String) -> String:
         return PANEL_EXPEDITION_ENVOY_GLYPH
     return PANEL_EXPEDITION_SCOUT_GLYPH
 
-## The `HudSprites` mark id for a party on `mission` — `scout` / `deny` / `trade` / `station`, resolved
+## The `HudSprites` mark id for a party on `mission` — `scout` / `trade` / `station`, resolved
 ## by the same fork `expedition_mission_glyph` takes (an absent or unknown mission is the scout's), so
 ## a party's art and its fallback glyph cannot name two different missions.
 static func expedition_mission_mark(mission: String) -> String:
     var key := mission.strip_edges().to_lower()
-    if key == HudExpeditionVocab.EXPEDITION_MISSION_DENY:
-        return "deny"
     if key == HudExpeditionVocab.EXPEDITION_MISSION_TRADE:
         return "trade"
     if key == HudExpeditionVocab.EXPEDITION_MISSION_STATION:
@@ -284,31 +276,29 @@ static func city_join_line(entry: Dictionary) -> String:
     var left := int(entry.get(HudTribeVocab.KEY_CITY_JOIN_TURNS_LEFT, 0))
     if left <= 0 or int(entry.get(HudTribeVocab.KEY_CITY_ID, HudTribeVocab.NO_CITY)) != HudTribeVocab.NO_CITY:
         return ""
-    return HudTribeVocab.JOIN_BAND_LINE_FORMAT % [String(entry.get(HudTribeVocab.KEY_CITY_JOIN_TARGET_NAME, "")),
+    return HudTribeVocab.JOIN_BAND_LINE_FORMAT % [TribeRoster.city_title(String(entry.get(HudTribeVocab.KEY_CITY_JOIN_TARGET_NAME, ""))),
         join_clock_text(left)]
 
-## The city page's sub line off its first ward: `City · 3 wards · Mayor Tamsin`, or for an assembly
-## `City · 3 wards · City assembly — Tamsin speaks`; the head is dropped while the city has no head.
-static func city_subtitle(ward: Dictionary, ward_count: int) -> String:
-    var head := HudTribeVocab.CITY_SUBTITLE_ONE if ward_count == 1 else HudTribeVocab.CITY_SUBTITLE_FORMAT % ward_count
-    var mayor := String(ward.get(HudTribeVocab.KEY_CITY_MAYOR_NAME, "")).strip_edges()
-    if mayor == "":
-        return head
-    var who := HudTribeVocab.CITY_ASSEMBLY_FORMAT % mayor \
-        if int(ward.get(HudTribeVocab.KEY_CITY_MAYOR_KIND, 0)) == HudTribeVocab.MAYOR_KIND_ASSEMBLY \
-        else HudTribeVocab.CITY_MAYOR_FORMAT % mayor
-    return HudTribeVocab.SUB_LINE_SEPARATOR.join(PackedStringArray([head, who]))
+## A city's second header line: its ward count. Who leads it is the leader block right below.
+static func city_subtitle(ward_count: int) -> String:
+    return HudTribeVocab.CITY_SUBTITLE_ONE if ward_count == 1 else HudTribeVocab.CITY_SUBTITLE_FORMAT % ward_count
 
 ## `joins in 4 turns unless it moves`.
 static func join_clock_text(turns_left: int) -> String:
     return HudTribeVocab.JOIN_CLOCK_ONE if turns_left == 1 else HudTribeVocab.JOIN_CLOCK_FORMAT % turns_left
 
+## The ward whose leader holds the city's post. While the post is only stood in for (`tribe_leader_acting`) no ward is,
+## so the stand-in keeps their ward title.
+static func is_seat_ward(entry: Dictionary) -> bool:
+    var mayor := String(entry.get(HudTribeVocab.KEY_CITY_MAYOR_NAME, "")).strip_edges()
+    return mayor != "" and String(entry.get("leader_name", "")).strip_edges() == mayor \
+        and not bool(entry.get(HudLeaderVocab.KEY_TRIBE_LEADER_ACTING, false))
+
 ## A ward's leader (`docs/plan_city_from_tribe.md` §6): an Alderman / Ward council, and in the seat ward (its leader
 ## is the city's head) the Mayor / City assembly.
 static func _ward_leader_phrase(entry: Dictionary, leader_name: String) -> String:
     var council := int(entry.get("leader_kind", LEADER_KIND_NONE)) == LEADER_KIND_ELDER_COUNCIL
-    var is_seat := leader_name == String(entry.get(HudTribeVocab.KEY_CITY_MAYOR_NAME, "")).strip_edges()
-    if is_seat:
+    if is_seat_ward(entry):
         return HudTribeVocab.CITY_ASSEMBLY_LEADER_FORMAT % leader_name if council \
             else HudTribeVocab.MAYOR_FORMAT % leader_name
     return HudTribeVocab.WARD_COUNCIL_FORMAT % leader_name if council \
@@ -600,7 +590,7 @@ static func expedition_phase_suffix(phase: String, mission: String = "") -> Stri
         return "%s %s" % [suffix, expedition_phase_label(phase, mission)]
     return suffix
 
-## Compact one-line expedition summary: deny → `💀 <herd>  <phase glyph>`; trade →
+## Compact one-line expedition summary: trade →
 ## `📦 <destination>  <phase glyph>`; scout → `⚑ → (x, y)  <phase glyph>`. The phase reads as a GLYPH
 ## here exactly as it does on the Current-actions rows (one concept, one rendering, in both sections
 ## of the same panel); the words live in the tooltip. No mission carries a floor glyph (none of them
@@ -608,11 +598,6 @@ static func expedition_phase_suffix(phase: String, mission: String = "") -> Stri
 ## with no orphaned separator. Only `awaiting` keeps
 ## its words (`expedition_phase_suffix`). The next-delivery detail is NOT here — it lives on the
 ## parties inspector strip a row click opens (`_build_parties_inspector` → `BandDetailLines.expedition_summary_lines`).
-##
-## `herd_label_for_id` is the herd vocabulary, THREADED IN rather than reached for: resolving a herd id
-## to a species needs the roster + the current selection + the snapshot herd list, which is HUD state
-## this stateless layer must not hold (the `HudWidgets.build_worker_stepper` `current_turn` precedent).
-## It is called ONLY on the deny branch, so a scout or trade row resolves nothing.
 ## **WHAT A SHIPMENT'S DESTINATION IS CALLED** — the sim's published name when it has one, else
 ## whatever THIS CLIENT calls that band, joined on `expedition_destination_band`.
 ##
@@ -626,8 +611,7 @@ static func expedition_phase_suffix(phase: String, mission: String = "") -> Stri
 ## the day a second faction lands (#513) a foreign band's name can only come from the sim, because
 ## this client holds no roster to resolve one from.
 ##
-## `band_label_for_id` is `HudBandLaborState.band_label_for_id` threaded in as a PARAMETER, the
-## `herd_label_for_id` treatment: a stateless layer must not reach for the roster that resolver reads.
+## `band_label_for_id` is `HudBandLaborState.band_label_for_id` threaded in as a PARAMETER: a stateless layer must not reach for the roster that resolver reads.
 ## `""` when neither tier answers — a caller renders no destination at all rather than the raw
 ## `BandId`, which is a database key.
 static func expedition_destination_label(exp: Dictionary,
@@ -643,14 +627,10 @@ static func expedition_destination_label(exp: Dictionary,
 ## A party row's TEXT, with no mission mark in it: the mark is drawn beside this string by the host
 ## (`HudWidgets.build_mission_mark`, or a `Button.icon`), so the emoji of the fallback glyph never
 ## sits inside a plain Label string where each platform renders it differently.
-static func panel_expedition_summary(exp: Dictionary, herd_label_for_id: Callable,
+static func panel_expedition_summary(exp: Dictionary,
         band_label_for_id: Callable = Callable()) -> String:
     var mission := String(exp.get("expedition_mission", "")).strip_edges().to_lower()
     var phase_suffix := expedition_phase_suffix(expedition_phase_key(exp), mission)
-    # DENIAL — the quarry with the mission's own mark and NO floor glyph: the mission has no floor.
-    if mission == HudExpeditionVocab.EXPEDITION_MISSION_DENY:
-        var quarry := String(herd_label_for_id.call(String(exp.get("expedition_target_herd", "")).strip_edges()))
-        return "%s%s" % [quarry, phase_suffix]
     # A SHIPMENT names WHO IT IS FOR — never by `expedition_destination_band`, which is the key the
     # command addresses. `expedition_destination_label` is the one resolution (the sim's published
     # name, else this client's own label for that band), so this row, the drawer's `Bound for` row and
@@ -999,7 +979,15 @@ static func _tribe_formed(entry: Dictionary, tribe_name: String) -> Dictionary:
     tooltip.append(TRIBE_NAME_SEPARATOR.join(names))
     var leader := String(entry.get("tribe_leader_name", ""))
     var is_ward := int(entry.get(HudTribeVocab.KEY_CITY_ID, HudTribeVocab.NO_CITY)) != HudTribeVocab.NO_CITY
-    if is_ward:
+    var acting := bool(entry.get(HudLeaderVocab.KEY_TRIBE_LEADER_ACTING, false))
+    if acting:
+        # A stand-in's post is empty: the hover claims no title and states no reach for them.
+        var kind := "city" if is_ward else "tribe"
+        tooltip.append(String(HudLeaderVocab.NO_GOVERNMENT_LEADER[kind]))
+        var stand_in := String(entry.get(HudTribeVocab.KEY_CITY_MAYOR_NAME, "")) if is_ward else leader
+        tooltip.append(HudLeaderVocab.takes_over(stand_in,
+            int(entry.get(HudLeaderVocab.KEY_TRIBE_LEADER_TURNS, 0))))
+    elif is_ward:
         # A ward's tribe line is the CITY's (same bands): `City: Reedwater · 3 wards`, led by its Mayor / assembly.
         leader = String(entry.get(HudTribeVocab.KEY_CITY_MAYOR_NAME, ""))
         tooltip.append((HudTribeVocab.CITY_LED_ASSEMBLY_FORMAT
@@ -1011,11 +999,12 @@ static func _tribe_formed(entry: Dictionary, tribe_name: String) -> Dictionary:
                 tooltip.append(TRIBE_LED_PARAMOUNT_FORMAT % leader)
             TRIBE_LEADER_COUNCIL:
                 tooltip.append(TRIBE_LED_COUNCIL_FORMAT % leader)
-    var formed_text := HudTribeVocab.CITY_LINE_FORMAT % [String(entry.get(HudTribeVocab.KEY_CITY_NAME, "")), members.size()] \
+    var formed_text := HudTribeVocab.CITY_LINE_FORMAT % [TribeRoster.city_title(
+        String(entry.get(HudTribeVocab.KEY_CITY_NAME, ""))), members.size()] \
         if is_ward else TRIBE_FORMED_FORMAT % [tribe_name, members.size()]
     var line := "[color=#%s]%s[/color]" % [HudStyle.INK.to_html(false), formed_text]
     var reach := int(roundf(float(entry.get("tribe_leader_reach", 0.0))))
-    if reach > 0:
+    if reach > 0 and not acting:
         var load_bands := int(roundf(float(entry.get("tribe_leader_load", 0.0))))
         if load_bands > reach:
             tooltip.append(TRIBE_REACH_OVER_FORMAT % [leader, reach, load_bands])

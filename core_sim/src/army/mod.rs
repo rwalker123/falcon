@@ -14,6 +14,7 @@
 //!
 //! A unit's **size** (`level`) is stored: a child is always one below its parent.
 
+pub mod headquarters;
 pub mod march;
 pub mod muster;
 pub mod orders;
@@ -37,7 +38,8 @@ use crate::components::BandId;
 use crate::orders::FactionId;
 use crate::tribe::TribeId;
 
-pub use station::{attack_walk_turns, station_walk_turns, StationPlan};
+pub use headquarters::{Headquarters, HeadquartersGoal};
+pub use station::StationPlan;
 pub use system::{sync_order_of_battle, sync_order_of_battle_world, ArmyNames};
 
 /// A unit's identity. Never `0`, so a zero on the wire reads as "no unit".
@@ -112,7 +114,6 @@ pub struct Unit {
     pub city: bool,
     /// The player's name for it; `None` = the derived one ([`OrderOfBattle::unit_name`]).
     pub name: Option<String>,
-    pub leader: String,
     /// What the player set: a Squad's **want** (its soldiers asked of the levy), a war party's
     /// head count asked for. `0` on every unit that holds no soldiers.
     pub warriors: u32,
@@ -136,17 +137,34 @@ pub struct Unit {
     pub station: Option<BandId>,
     /// **A walk to a new station** under way; the unit defends no camp until it lands.
     pub station_walk: Option<StationWalk>,
+    /// **The headquarters of a unit above Squad size**, from the moment it exists; `None` for every
+    /// unit that holds soldiers itself, the root and a war party.
+    pub headquarters: Option<Headquarters>,
+    /// Military points banked toward this unit's next leader (`battle::aftermath`).
+    pub military_points: f64,
+    /// What the unit did to earn them, by side; goes wherever `military_points` goes.
+    pub deeds: crate::leaders::Deeds,
+    /// Military leaders this unit has raised; prices the next.
+    pub military_leaders: u32,
+    /// Soldiers of an away Squad left on its band's levy row when it set out (its wounded), until
+    /// the levy next restates the row: they are not headquarters people.
+    pub left_behind: u32,
+    /// Its leader died in the post and nobody has taken it since.
+    pub lost_leader: bool,
 }
 
 /// **A unit on its way to a new station**: the band whose camp it set out from, the band it is
-/// walking to, the turn it set out and the turn it arrives. Where it has got to on the map is
-/// [`StationPlan::walk_position`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// walking to and where it has got to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StationWalk {
     pub from: BandId,
     pub to: BandId,
-    pub since_turn: u64,
-    pub arrives_turn: u64,
+    /// The hex it stands on.
+    pub at: UVec2,
+    /// The travel time and remembered closed hexes of the walk.
+    pub progress: crate::travel::TravelProgress,
+    /// The turn it last walked, so a turn moves it once.
+    pub moved_turn: Option<u64>,
 }
 
 /// What a unit's group lost in the last battle it fought in.
@@ -186,6 +204,11 @@ pub enum MarchPhase {
     /// The party stands on its home camp's tile and nothing moves it; its people may see it
     /// there (`army_sighted`, status `assembling`). Not a holding phase: it is not in a battle.
     Assembling { since_turn: u64 },
+    /// **Holding a source** (`docs/plan_warn_off.md` §3): the unit stands ON the source it scattered
+    /// a crew from. `since_turn` is the turn it began to hold. Not `is_holding()` (a battle or its
+    /// aftermath): a holding unit eats, can be recalled or retargeted, and is in contact with other
+    /// peoples' armies like any unit in the field.
+    HoldingSource { since_turn: u64 },
 }
 
 impl MarchPhase {
@@ -208,7 +231,13 @@ impl MarchPhase {
                 | MarchPhase::Arrived
                 | MarchPhase::AtGates { .. }
                 | MarchPhase::Returning
+                | MarchPhase::HoldingSource { .. }
         )
+    }
+
+    /// Whether the unit stands on the source it holds.
+    pub fn is_holding_source(self) -> bool {
+        matches!(self, MarchPhase::HoldingSource { .. })
     }
 
     /// The wire word of the unit's status while away.
@@ -221,12 +250,17 @@ impl MarchPhase {
             MarchPhase::Engaged | MarchPhase::Meeting { .. } => "engaged",
             MarchPhase::AwaitingVictory { .. } => "awaiting_victory",
             MarchPhase::Assembling { .. } => "assembling",
+            MarchPhase::HoldingSource { .. } => STATUS_HOLDING,
         }
     }
 }
 
-/// **What an away unit is sent at**: a rival band's camp, or another people's army it sighted.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// The wire word of a unit that holds a source.
+pub const STATUS_HOLDING: &str = "holding";
+
+/// **What an away unit is sent at**: a rival band's camp, another people's army it sighted, or a
+/// source another people works.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MarchTarget {
     /// A band, by durable id; the party walks to the camp's current tile.
     Band(BandId),
@@ -235,29 +269,51 @@ pub enum MarchTarget {
     /// Another people's recon party (a scout party following an army), chased at its CURRENT tile
     /// each turn. `party` is the party's durable `BandId`.
     Recon { faction: FactionId, party: BandId },
+    /// Another people's headquarters, walked to at its CURRENT hex each turn.
+    Headquarters { faction: FactionId, unit: UnitId },
+    /// **A source another people works** (`docs/plan_warn_off.md` §3): `faction` is the people whose
+    /// crew is to be scattered. The unit halts ON the source (a herd's current tile) and holds it.
+    Source {
+        faction: FactionId,
+        source: crate::warn_off::SourceRef,
+    },
 }
 
 impl MarchTarget {
     /// The band this march is against, when it is against one.
-    pub fn band(self) -> Option<BandId> {
+    pub fn band(&self) -> Option<BandId> {
         match self {
-            MarchTarget::Band(band) => Some(band),
-            MarchTarget::Army { .. } | MarchTarget::Recon { .. } => None,
+            MarchTarget::Band(band) => Some(*band),
+            MarchTarget::Army { .. }
+            | MarchTarget::Recon { .. }
+            | MarchTarget::Headquarters { .. }
+            | MarchTarget::Source { .. } => None,
         }
     }
 
     /// The enemy unit this march chases, when it chases one.
-    pub fn army_unit(self) -> Option<UnitId> {
+    pub fn army_unit(&self) -> Option<UnitId> {
         match self {
-            MarchTarget::Army { unit, .. } => Some(unit),
-            MarchTarget::Band(_) | MarchTarget::Recon { .. } => None,
+            MarchTarget::Army { unit, .. } => Some(*unit),
+            MarchTarget::Band(_)
+            | MarchTarget::Recon { .. }
+            | MarchTarget::Headquarters { .. }
+            | MarchTarget::Source { .. } => None,
         }
     }
 
     /// The recon party this march chases, when it chases one.
-    pub fn recon_party(self) -> Option<BandId> {
+    pub fn recon_party(&self) -> Option<BandId> {
         match self {
-            MarchTarget::Recon { party, .. } => Some(party),
+            MarchTarget::Recon { party, .. } => Some(*party),
+            _ => None,
+        }
+    }
+
+    /// The people and source this march is against, when it is against a source.
+    pub fn source(&self) -> Option<(FactionId, &crate::warn_off::SourceRef)> {
+        match self {
+            MarchTarget::Source { faction, source } => Some((*faction, source)),
             _ => None,
         }
     }
@@ -283,6 +339,22 @@ pub struct UnitMarch {
     /// **Heading for where the target was last reported** (`sighting::last_reported_tile`): set when a
     /// mustered group sets off for an army that is out of sight, cleared the turn it is in sight again.
     pub by_report: bool,
+    /// The travel time and remembered closed hexes of the walk out. A party on its way home
+    /// carries them on its `BandTravel` instead.
+    pub progress: crate::travel::TravelProgress,
+    /// **What the crew this unit scattered at its source was doing** (the ended row with the most
+    /// hands), so a `take` opens that row and not whatever else the tile holds. Set by the scatter,
+    /// kept across a field fight's resume, cleared by a new order.
+    #[serde(default)]
+    pub crew: Option<ScatteredCrew>,
+}
+
+/// **The row a scattered crew worked**, as the assign order that would reopen it: the role and, for
+/// a deposit its material, for a tile improvement its branch, for a patch its committed species.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScatteredCrew {
+    pub role: String,
+    pub species: Option<String>,
 }
 
 /// The wire word of a unit that is gathering at its muster hex (walking there or waiting).
@@ -472,9 +544,19 @@ impl OrderOfBattle {
             .sum()
     }
 
-    /// **Each home Squad's actual soldiers**: the band's staffed levy row (`band_soldiers`) dealt to
-    /// its home Squads in unit-id order, each up to its want. An away Squad holds its party's heads.
-    pub fn squad_actuals(&self, band_soldiers: &BTreeMap<BandId, u32>) -> BTreeMap<UnitId, u32> {
+    /// The soldiers `band`'s away Squads left on its levy row when they set out (their wounded).
+    pub fn left_at_home(&self, band: BandId) -> u32 {
+        self.units
+            .values()
+            .filter(|unit| unit.band == Some(band) && unit.is_away())
+            .map(|unit| unit.left_behind)
+            .sum()
+    }
+
+    /// **Each home Squad's actual soldiers**: the band's WHOLE staffed levy row (`rows`), less its
+    /// headquarters people and what its away Squads left on it, dealt to its home Squads in unit-id
+    /// order, each up to its want. An away Squad holds its party's heads.
+    pub fn squad_actuals(&self, rows: &BTreeMap<BandId, u32>) -> BTreeMap<UnitId, u32> {
         let mut actuals = BTreeMap::new();
         let bands: std::collections::BTreeSet<BandId> = self
             .units
@@ -483,7 +565,10 @@ impl OrderOfBattle {
             .filter_map(|unit| unit.band)
             .collect();
         for band in bands {
-            let mut left = band_soldiers.get(&band).copied().unwrap_or(0);
+            let row = rows.get(&band).copied().unwrap_or(0);
+            let mut left = self
+                .soldier_row(band, row)
+                .saturating_sub(self.left_at_home(band));
             for id in self.home_squads(band) {
                 let want = self.units.get(&id).map_or(0, |unit| unit.warriors);
                 let given = want.min(left);
@@ -500,9 +585,9 @@ impl OrderOfBattle {
     /// **The band's wounded dealt to its home Squads** in unit-id order, each up to its soldiers
     /// (`actuals`). The one deal the snapshot's readings and the launch's "fit" check share.
     ///
-    /// The row's heads beyond the home Squads' summed wants (`row_soldiers` less `want_at`) are the
-    /// wounded of Squads that are away, left home when only their fit soldiers went; they are not
-    /// dealt to the Squads still at home.
+    /// The wounded of Squads that are away, left home when only their fit soldiers went, are not
+    /// dealt to the Squads still at home. They are `left_at_home`, or the row's heads beyond the home
+    /// Squads' summed wants where the levy has restated the row and not yet restaffed it.
     pub fn deal_wounded(
         &self,
         band: BandId,
@@ -510,7 +595,10 @@ impl OrderOfBattle {
         row_soldiers: u32,
         actuals: &BTreeMap<UnitId, u32>,
     ) -> Vec<(UnitId, u32)> {
-        let away_wounded = row_soldiers.saturating_sub(self.want_at(band));
+        let away_wounded = self
+            .soldier_row(band, row_soldiers)
+            .saturating_sub(self.want_at(band))
+            .max(self.left_at_home(band));
         let mut left = band_wounded.saturating_sub(away_wounded);
         self.home_squads(band)
             .into_iter()

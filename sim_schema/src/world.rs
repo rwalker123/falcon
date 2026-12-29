@@ -32,6 +32,7 @@ use crate::state::knowledge::{
     GreatDiscoveryTelemetryState, KnowledgeLedgerEntryState, KnowledgeMetricsState,
     KnowledgeTimelineEventState,
 };
+use crate::state::leaders::{LeaderState, LeaderStatisticDef};
 use crate::state::map::{
     ClimateBandsState, ElevationOverlayState, FloatRasterState, ScalarRasterState,
     StartMarkerState, TemperatureSurvivabilityState, TerrainOverlayState, TerrainSample, TileState,
@@ -48,6 +49,7 @@ use crate::state::subsistence::{
 };
 use crate::state::trade_history::TradeRecordState;
 use crate::state::treaties::{StandingLinkState, TreatyState};
+use crate::state::warn_off::WarnOffState;
 use ahash::RandomState;
 use serde::{Deserialize, Serialize};
 use std::hash::{BuildHasher, Hasher};
@@ -353,6 +355,11 @@ pub struct WorldSnapshot {
     /// kept road joins end to end, what `propose_treaty` needs. Rides `TreatySection`.
     #[serde(default)]
     pub standing_links: Vec<StandingLinkState>,
+    /// **The other peoples the viewer could make a treaty with now as far as tribes go**: every people
+    /// with a tribe that has a resident band one of the viewer's bands holds a live tie with, ascending.
+    /// Rides `TreatySection`.
+    #[serde(default)]
+    pub treaty_peoples: Vec<u32>,
     /// **The viewer's people's trade history**, oldest first (`docs/plan_early_diplomacy.md` §1).
     /// Another people's trades are theirs to know. Rides `TradeHistorySection`.
     #[serde(default)]
@@ -366,6 +373,12 @@ pub struct WorldSnapshot {
     /// `ArmySection`.
     #[serde(default)]
     pub army: Vec<UnitState>,
+    /// **The viewer's people's leaders**, id order. Rides `LeaderSection`.
+    #[serde(default)]
+    pub leaders: Vec<LeaderState>,
+    /// The configured leader statistics, by id. Rides `LeaderSection`.
+    #[serde(default)]
+    pub leader_statistics: Vec<LeaderStatisticDef>,
     /// **The armies of other peoples the viewer's people has sighted** (`docs/plan_battles.md`,
     /// "Armies that meet on the way"), in unit-id order. Viewer-scoped. Rides `ArmySection`.
     #[serde(default)]
@@ -401,6 +414,10 @@ pub struct WorldSnapshot {
     /// The word cuts the client draws `goodwill` with — published, never restated client-side.
     #[serde(default)]
     pub goodwill_cuts: GoodwillCutsState,
+    /// The warn-off state the viewer's people is party to, and the foreign workings in its sight.
+    /// Rides `WarnOffSection`.
+    #[serde(default)]
+    pub warn_off: WarnOffState,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -585,6 +602,9 @@ pub struct WorldDelta {
     /// `None` = unchanged this frame, on `connections`' own rules.
     #[serde(default)]
     pub standing_links: Option<Vec<StandingLinkState>>,
+    /// `None` = unchanged this frame; restated whole with the treaty section when it moves.
+    #[serde(default)]
+    pub treaty_peoples: Option<Vec<u32>>,
     /// `None` = unchanged this frame, on `connections`' own rules.
     #[serde(default)]
     pub trade_history: Option<Vec<TradeRecordState>>,
@@ -594,6 +614,10 @@ pub struct WorldDelta {
     /// `None` = unchanged this frame, on `connections`' own rules.
     #[serde(default)]
     pub army: Option<Vec<UnitState>>,
+    #[serde(default)]
+    pub leaders: Option<Vec<LeaderState>>,
+    #[serde(default)]
+    pub leader_statistics: Option<Vec<LeaderStatisticDef>>,
     /// `None` = unchanged this frame, on `connections`' own rules.
     #[serde(default)]
     pub sighted_armies: Option<Vec<SightedArmyState>>,
@@ -620,6 +644,9 @@ pub struct WorldDelta {
     /// `None` = unchanged this frame.
     #[serde(default)]
     pub goodwill_cuts: Option<GoodwillCutsState>,
+    /// `None` = unchanged this frame; `Some` restates every warn-off list.
+    #[serde(default)]
+    pub warn_off: Option<WarnOffState>,
 }
 
 pub fn hash_snapshot(snapshot: &WorldSnapshot) -> u64 {

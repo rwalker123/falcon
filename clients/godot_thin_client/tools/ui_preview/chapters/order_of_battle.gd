@@ -9,7 +9,9 @@ extends RefCounted
 ## the way the faction page builds it (`build_zone`) and hosted on a card here; the view opens through the one entry
 ## point, `open_view`.
 
-const EXPECTED_CHECKPOINTS := 109
+const EXPECTED_CHECKPOINTS := 111
+## The id the fixture gives a unit added with + New.
+const NEW_UNIT_ID := 990001
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
@@ -41,7 +43,7 @@ func run(harness) -> void:
 	h._hud.update_army_learning({})
 	await h._settle()
 
-## The Army tab for the current fixture: built as the faction page builds it, hosted on a card of the zone's width.
+## The Military tab for the current fixture: built as the faction page builds it, hosted on a card of the zone's width.
 func _tab(frame: String) -> OrderOfBattlePanel:
 	var oob = h._hud.order_of_battle()
 	var host := PanelContainer.new()
@@ -128,8 +130,8 @@ func _soldiers_want(oob) -> void:
 	oob.open_view(ArmyFx.HOME)
 	await h._settle()
 	var view: OrderOfBattleView = oob.view_node()
-	h._assert_hud("oob soldiers: standing 10 of want 28 reads '10 of 28' beside 'soldiers' (got '%s')" % _text_of(view, "SoldiersCount"),
-		_text_of(view, "SoldiersCount") == "10 of 28" and _text_of_caption(view) == "soldiers")
+	h._assert_hud("oob soldiers: standing 10 of want 28 reads '10 of 28' under the SOLDIERS title (got '%s')" % _text_of(view, "SoldiersCount"),
+		_text_of(view, "SoldiersCount") == "10 of 28" and _soldiers_titled(view))
 	h._assert_hud("oob soldiers: the levy line is shown under it",
 		_text_of(view, "LevyNote") == "More come from the bands each turn, as the levy allows.")
 	h._assert_hud("oob soldiers: the box's fill bar says '10 of 28 soldiers.' in its tooltip",
@@ -152,8 +154,8 @@ func _soldiers_want(oob) -> void:
 	oob.open_view(ArmyFx.HOME)
 	await h._settle()
 	view = oob.view_node()
-	h._assert_hud("oob soldiers: standing 8 of want 8 reads '8' beside 'soldiers' with no levy line",
-		_text_of(view, "SoldiersCount") == "8" and _text_of_caption(view) == "soldiers"
+	h._assert_hud("oob soldiers: standing 8 of want 8 reads '8' under the SOLDIERS title with no levy line",
+		_text_of(view, "SoldiersCount") == "8" and _soldiers_titled(view)
 		and view.find_child("LevyNote", true, false) == null)
 
 	# A fought unit: the bar and its tooltip are the battle's, whatever the want becomes.
@@ -206,10 +208,14 @@ func _soldiers_want(oob) -> void:
 	h._hud.update_army([])
 	await h._settle()
 
-func _text_of_caption(view: Node) -> String:
+## The count sits in the SOLDIERS group, whose title says the word so the row does not.
+func _soldiers_titled(view: Node) -> bool:
+	var group := view.find_child(HudLeaderVocab.SOLDIERS_CARD_NAME, true, false)
 	var count := view.find_child("SoldiersCount", true, false)
-	var row := count.get_parent()
-	return (row.get_child(1) as Label).text
+	if group == null or count == null or not group.is_ancestor_of(count):
+		return false
+	var next := count.get_parent().get_child(1)
+	return not next is Label or (next as Label).text != HudArmyVocab.SOLDIERS_CAPTION
 
 func _city(oob) -> void:
 	h._hud.update_army(ArmyFx.city_hundreds())
@@ -258,6 +264,28 @@ func _city(oob) -> void:
 		ghost != null and (ghost as ArmyGhost).is_enabled())
 	await h._save("oob_view_city")
 
+	# + New: the added unit is selected when the snapshot brings it, and a refused one changes nothing.
+	var army: Array = oob.units()
+	view.ghost_pressed.emit(ArmyFx.CITY_GUARD)
+	oob.update_army(army.duplicate(true))
+	h._assert_hud("oob view: + New keeps the parent selected until the new unit arrives", oob.selected_id() == ArmyFx.CITY_GUARD)
+	var grown: Array = army.duplicate(true)
+	var added: Dictionary = {}
+	for unit in grown:
+		if int((unit as Dictionary).get(HudArmyVocab.UNIT_PARENT_KEY, 0)) == ArmyFx.CITY_GUARD:
+			added = (unit as Dictionary).duplicate(true)
+	added[HudArmyVocab.UNIT_ID_KEY] = NEW_UNIT_ID
+	added[HudArmyVocab.UNIT_NAME_KEY] = "New Unit"
+	grown.append(added)
+	oob.update_army(grown)
+	await h._settle()
+	h._assert_hud("oob view: the unit just added is selected, on its Unit tab",
+		oob.selected_id() == NEW_UNIT_ID and oob.current_tab() == HudArmyVocab.TAB_UNIT)
+	oob.update_army(army)
+	oob.select_unit(ArmyFx.CITY_GUARD)
+	sent.clear()
+	await h._settle()
+
 	# The ⋯ menu, then rename in place.
 	(view.find_child("MenuButton", true, false) as Button).pressed.emit()
 	await h._settle()
@@ -287,6 +315,7 @@ func _city(oob) -> void:
 
 	# A Squad's stepper, then the chooser in the detail column.
 	oob.select_unit(ArmyFx.CITY_SQUAD_FIRST)
+	oob.select_tab(HudArmyVocab.TAB_UNIT)
 	await h._settle()
 	sent.clear()
 	(view.find_child("SoldiersMore", true, false) as Button).pressed.emit()
@@ -295,13 +324,14 @@ func _city(oob) -> void:
 	var chart_size: Vector2 = view.chart().size
 	(view.find_child("March", true, false) as Button).pressed.emit()
 	await h._settle()
-	h._assert_hud("oob view: March on… opens the chooser in the detail column and the chart does not resize",
-		view.find_child("Chooser", true, false) != null and view.chart().size.is_equal_approx(chart_size)
-		and view.detail().find_child("Chooser", true, false) != null)
-	await h._save("oob_view_chooser")
-	(view.find_child("ChooserCancel", true, false) as Button).pressed.emit()
+	h._assert_hud("oob view: March on… opens the send bar over the chart and the chart does not resize",
+		view.find_child(HudArmyVocab.SEND_BAR_NAME, true, false) != null and not oob.march().is_empty()
+		and is_equal_approx(view.chart().size.x, chart_size.x))
+	await h._save("oob_view_march_bar")
+	(view.find_child(HudArmyVocab.SEND_LEAVE_NAME, true, false) as Button).pressed.emit()
 	await h._settle()
-	h._assert_hud("oob view: Cancel puts the chooser away", view.find_child("Chooser", true, false) == null)
+	h._assert_hud("oob view: the bar's ✕ puts the mode away", view.find_child(HudArmyVocab.SEND_BAR_NAME, true, false) == null
+		and oob.march().is_empty())
 
 	# A tab row opens the view on that army.
 	oob.close()
@@ -397,11 +427,6 @@ func _at_home_names_the_band(oob) -> void:
 		ArmyReport.status_text(units, squad, {}) == HudArmyVocab.AT_HOME_TEXT
 		and ArmyReport.status_text(idle, idle[0], bands) == HudArmyVocab.AT_HOME_TEXT
 		and HudArmyVocab.status_line(squad) == HudArmyVocab.AT_HOME_TEXT)
-	var rows: Array = OrderOfBattleRoot.chooser_rows(units, HudArmyVocab.CHOOSER_MODE_MARCH, {}, bands)
-	var named := false
-	for row in rows:
-		named = named or (bool(row["squad"]) and String(row["label"]).contains(at_band))
-	h._assert_hud("at home: the March chooser rows read 'At <band>'", named)
 	var provider: Callable = oob._bands_provider
 	oob.set_bands_provider(func() -> Array: return [{"band_id": ArmyFx.BAND_ID, "name": HOME_BAND_NAME,
 		"faction": HudConst.PLAYER_FACTION_ID}])
@@ -409,9 +434,9 @@ func _at_home_names_the_band(oob) -> void:
 	oob.refresh_bands()
 	oob.open_view(ArmyFx.HOME)
 	await h._settle()
-	var status := oob.view_node().find_child(HudArmyVocab.STATUS_NAME, true, false) as Label
-	h._assert_hud("at home: the detail column's status reads 'At <its band>' (%s)" % (status.text if status != null else "none"),
-		status != null and status.text == at_band)
+	var place := oob.view_node().find_child(HudArmyVocab.STATION_AT_NAME, true, false) as Label
+	h._assert_hud("at home: the detail column's place reads 'Garrisoned at <its band>' (%s)" % (place.text if place != null else "none"),
+		place != null and place.text == HudLeaderVocab.STATIONED_FORMAT % HOME_BAND_NAME)
 	await h._save("oob_view_at_band")
 	oob.close()
 	oob.set_bands_provider(provider)
@@ -422,10 +447,8 @@ func _assert_command_lines() -> void:
 	h._assert_hud("oob cmd: new", f.call({"verb": "new", "faction": 0, "unit": 2}) == "unit_new 0 2")
 	h._assert_hud("oob cmd: resize", f.call({"verb": "resize", "faction": 0, "unit": 9, "warriors": 4}) == "unit_resize 0 9 4")
 	h._assert_hud("oob cmd: resize to nobody", f.call({"verb": "resize", "faction": 0, "unit": 9, "warriors": 0}) == "unit_resize 0 9 0")
-	h._assert_hud("oob cmd: war party", f.call({"verb": "war_party", "faction": 0, "band_id": 7, "warriors": 3,
-		"target_band": 31, "food": 5}) == "war_party 0 7 3 31 food=5")
-	h._assert_hud("oob cmd: war party without food", f.call({"verb": "war_party", "faction": 0, "band_id": 7,
-		"warriors": 3, "target_band": 31}) == "war_party 0 7 3 31")
+	h._assert_hud("oob cmd: war party carries no food", f.call({"verb": "war_party", "faction": 0, "band_id": 7,
+		"warriors": 3, "target_band": 31, "food": 5}) == "war_party 0 7 3 31")
 	h._assert_hud("oob cmd: disband", f.call({"verb": "disband", "faction": 0, "unit": 9}) == "unit_disband 0 9")
 	h._assert_hud("oob cmd: rename", f.call({"verb": "rename", "faction": 0, "unit": 9, "name": "Vanguard"})
 		== "unit_rename 0 9 Vanguard")
@@ -436,8 +459,8 @@ func _assert_command_lines() -> void:
 	h._assert_hud("oob cmd: request a count", f.call({"verb": "request", "faction": 0, "unit": 9, "item": "spear",
 		"count": 6}) == "unit_request 0 9 spear 6")
 	h._assert_hud("oob cmd: move", f.call({"verb": "move", "faction": 0, "unit": 9, "parent": 4}) == "unit_move 0 9 4")
-	h._assert_hud("oob cmd: march with food", f.call({"verb": "march", "faction": 0, "unit": 4, "target_band": 12,
-		"food": 6}) == "unit_march 0 4 12 food=6")
+	h._assert_hud("oob cmd: march carries no food", f.call({"verb": "march", "faction": 0, "unit": 4, "target_band": 12,
+		"food": 6}) == "unit_march 0 4 12")
 	h._assert_hud("oob cmd: recall", f.call({"verb": "recall", "faction": 0, "unit": 4}) == "unit_recall 0 4")
 	h._assert_hud("oob cmd: the retired draft verb builds no line", f.call({"verb": "draft", "faction": 0, "band_id": 7,
 		"warriors": 5}) == "")
@@ -498,6 +521,18 @@ func _unit_header(oob) -> void:
 		_chip_texts(block, "Warning") == ["Hungry", "Near breaking"])
 	_assert_icon_layout(view)
 	await h._save("oob_unit_header_warnings")
+	oob.select_tab(HudArmyVocab.TAB_ORDERS)
+	await h._settle()
+	_assert_switches(view)
+	_assert_tabs(view)
+	await h._save("oob_unit_orders")
+	oob.select_tab(HudArmyVocab.TAB_EQUIPMENT)
+	await h._settle()
+	var item := view.find_child("Item_" + ArmyFx.SPEARS, true, false)
+	h._assert_hud("oob equipment: an item wears its icon before its name",
+		item != null and item.get_child_count() == 2 and item.get_child(0) is TextureRect)
+	await h._save("oob_unit_equipment")
+	oob.select_tab(HudArmyVocab.TAB_UNIT)
 	oob.open_view(4)
 	await h._settle()
 	view = oob.view_node()
@@ -508,8 +543,27 @@ func _unit_header(oob) -> void:
 	h._hud.update_army([])
 	await h._settle()
 
-## The icon top bar, the switches that never wrap and the status that left the soldiers row (issue #1040).
-func _assert_icon_layout(view: OrderOfBattleView) -> void:
+## The name and the three tabs stand above the scroll; the open tab's body alone is inside it.
+func _assert_tabs(view: OrderOfBattleView) -> void:
+	var scroll := view.find_child("DetailScroll", true, false) as ScrollContainer
+	var row := view.find_child("UnitTabs", true, false) as Control
+	var title := view.find_child(HudArmyVocab.DETAIL_NAME_NAME, true, false) as Control
+	var words: Array = []
+	for tab in row.get_children():
+		words.append((tab.find_child("Text", true, false) as Label).text)
+	h._assert_hud("oob tabs: Unit, Orders, Equipment (got %s)" % [words],
+		words.size() == 3 and words[0] == "Unit" and words[1] == "Orders" and String(words[2]).begins_with("Equipment"))
+	h._assert_hud("oob tabs: the unit's name and the tabs stand above the scroll, so neither scrolls away",
+		title != null and not scroll.is_ancestor_of(title) and not scroll.is_ancestor_of(row)
+		and title.get_global_rect().end.y <= row.global_position.y
+		and row.get_global_rect().end.y <= scroll.global_position.y + 1.0)
+	h._assert_hud("oob tabs: Orders shows the orders and none of the Unit groups",
+		view.find_child("StanceRow", true, false) != null
+		and view.find_child(HudArmyVocab.SOLDIERS_ROW_NAME, true, false) == null
+		and view.find_child(HudArmyVocab.STATION_AT_NAME, true, false) == null)
+
+## The Orders tab's switches never wrap (issue #1040).
+func _assert_switches(view: OrderOfBattleView) -> void:
 	var column := view.find_child("DetailScroll", true, false) as Control
 	var columns := column.get_global_rect()
 	var pair_ok := func(first_name: String, second_name: String) -> bool:
@@ -526,18 +580,30 @@ func _assert_icon_layout(view: OrderOfBattleView) -> void:
 		pair_ok.call("Front_strike_hard", "Front_wear_down"))
 	h._assert_hud("oob switch: Pursue and Let them go share one row, both inside the detail column",
 		pair_ok.call("Pursue_on", "Pursue_off"))
+	# A unit that is away says where it is going, at the head of the tab.
+	var order := view.find_child("StatusLine", true, false) as Control
+	h._assert_hud("oob orders: its order sits inside the detail column",
+		order != null and order.get_global_rect().position.x >= columns.position.x and order.get_global_rect().end.x <= columns.end.x)
+
+## The icon top bar and the status that left the soldiers row (issue #1040).
+func _assert_icon_layout(view: OrderOfBattleView) -> void:
+	var columns := (view.find_child("DetailScroll", true, false) as Control).get_global_rect()
+	h._assert_hud("oob tabs: Unit shows no orders", view.find_child("StanceRow", true, false) == null)
 	var march := view.find_child("March", true, false) as Button
 	var recall := view.find_child("Recall", true, false) as Button
 	var close := view.find_child("Close", true, false) as Button
 	h._assert_hud("oob top bar: March and Recall are icon-only, Close shows the ✕ glyph with no icon",
 		march.text == "" and march.icon != null and recall.text == "" and recall.icon != null
 		and close.text == "✕" and close.tooltip_text == HudArmyVocab.VIEW_CLOSE_TOOLTIP)
-	var status := view.find_child(HudArmyVocab.STATUS_NAME, true, false) as Label
+	h._assert_hud("oob header: the place says it all for a unit that is away",
+		view.find_child(HudArmyVocab.STATUS_NAME, true, false) == null)
+	var status := view.find_child(HudArmyVocab.STATION_AT_NAME, true, false) as Label
 	var soldiers_row := view.find_child(HudArmyVocab.SOLDIERS_ROW_NAME, true, false)
-	h._assert_hud("oob header: the status is no longer a child of the soldiers row",
+	h._assert_hud("oob header: the place is not a child of the soldiers row",
 		status != null and soldiers_row != null and not soldiers_row.is_ancestor_of(status))
-	h._assert_hud("oob header: the long status ('%s') sits inside the detail column" % (status.text if status != null else ""),
-		status != null and columns.encloses(status.get_global_rect()))
+	h._assert_hud("oob header: the place ('%s') sits inside the detail column" % (status.text if status != null else ""),
+		status != null and status.get_global_rect().position.x >= columns.position.x
+		and status.get_global_rect().end.x <= columns.end.x)
 	var symbol := view.find_child(HudArmyVocab.FIGURE_SYMBOL_NAME, true, false) as Control
 	h._assert_hud("oob top bar: the learned figure's unit symbol is decoration (ignores the mouse)",
 		symbol != null and symbol.mouse_filter == Control.MOUSE_FILTER_IGNORE)
@@ -557,6 +623,15 @@ func _chip_texts(root: Node, kind: String) -> Array:
 	for chip in root.find_children(kind + "_*", "PanelContainer", true, false):
 		out.append(((chip as Node).find_child("Text", true, false) as Label).text)
 	return out
+
+## Whether a control sits in a scroller that lies inside the card: the part of it past the card is clipped away.
+func _clipped_by_card(control: Control, card: Rect2) -> bool:
+	var node := control.get_parent()
+	while node != null:
+		if node is ScrollContainer:
+			return card.grow(0.5).encloses((node as ScrollContainer).get_global_rect())
+		node = node.get_parent()
+	return false
 
 ## **THE ORDER OF BATTLE IS A STAGE WORK SCREEN**: a held entry with a strip tab, taking no click outside its card, toggled
 ## by B, and Esc is its inner steps first and then the stage's Back.
@@ -578,7 +653,7 @@ func _on_the_stage(oob) -> void:
 	for node in view.find_children("*", "Control", true, false):
 		var control := node as Control
 		if control.mouse_filter == Control.MOUSE_FILTER_STOP and control.is_visible_in_tree() \
-				and not card.grow(0.5).encloses(control.get_global_rect()):
+				and not card.grow(0.5).encloses(control.get_global_rect()) and not _clipped_by_card(control, card):
 			catchers.append(control.name)
 	h._assert_hud("stage: no input-catching control lies outside the card, so the map, docks and orb stay live (%s)"
 		% [catchers], catchers.is_empty() and view.mouse_filter == Control.MOUSE_FILTER_IGNORE

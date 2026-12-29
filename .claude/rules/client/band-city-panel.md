@@ -24,7 +24,7 @@ paths:
 
 | Script | Purpose |
 |--------|---------|
-| `ui/hud/BandPanelController.gd` | `RefCounted` controller (HUD decomposition Phase 2d, `docs/plan_hud_decomposition.md`) owning the **BAND/CITY PANEL's whole render path** — the last big mass to leave `Hud.gd`. It holds the panel HANDLE (`_panel`), the three public **zone builders** `build_band_zone` / `build_work_zone` / `build_parties_zone` and everything under them (the band zone's vitals/PEOPLE/food-outlook/WORKFORCE + role cards; the work zone's four collapsible sections, site rows, pool lines, inspector strip and source models; the parties zone's rows and inspector strip; and the **BAND VERBS** — their registration on the action bar, their `enabled` predicate, the one dispatch and the verb sheets' form builders, see "THE BAND VERBS"), the panel's **cycler + snapshot refresh** (`render_band` / `refresh_snapshot` / `rerender` / `cycle_band` / `focus_band` / `select_expedition` / `focus_labor_source` / `confirm_recall_expedition` / `_push_zone_badges`), and the **zone state that survives a snapshot** — `_collapsed_sections` / `_work_sort` / `_work_open_key` / `_work_policy_open` / `_work_zone_host` / `_work_zone_band` / `_party_open_key` / `_send_expedition_count` — ~1,580 lines, 72 moved functions. Hud holds it as `_bandpanel`, constructed in `_ready` after `_disclosures` (the vitals row wires its carets through it). **THE PANEL HANDLE IS PRIVATE** — the two non-moving `HudLayer` readers (`_refresh_disclosure_hosts`, `_render_occupant_drawer`) only ever asked "is a panel injected?", so they ask **`has_panel()`** instead of holding the node. **The injection surface is TWO Callables** (it was nine, then six; the three detail-line ones went with `BandDetailLines`, and the four send-expedition/quarry targeting ones went with `TargetingController`), each retained on HudLayer by the "an injection you still have to hold is relocated, not eliminated" test: `_emit_assign_labor` (owns the `assign_labor_requested` emit + optimistic pending write, so `assign_labor` stays INDIRECT) · `_herd_label_for_id`. Each is reached through a **typed adapter**. The band verbs' picks and sends (`begin_move_band` / `begin_verb_pick` / `send_expedition_to` / `begin_pick_quarry` / `disarm_verb_picks` / `is_expedition_quarry`) go through a typed **`TargetingController`** collaborator, not Callables. **THE IS-THIS-MINE TEST IS ONE STATIC ON `HudConst`, AND IT FAILS CLOSED.** `HudConst.is_player_unit(unit)` is a `class_name` static every host calls directly — no preload, no injection, no `Callable` through a constructor, which was the objection the six private `_is_player_unit` copies were justified by. A row that carries NO `faction` key defaults to `HudConst.NO_FACTION_ID` and is therefore NOT the player's; defaulting it to `PLAYER_FACTION_ID` made an unattributed row the player's own and exempted it from every foreign-disclosure gate. Collaborators: the SAME `_band_labor` / `_compose` model instances BY REFERENCE, `_selectioncard` (roster lookup + map pinning, for the cycler / labor-source / party jump routing, **plus `selected_terrain_label()`** — the one selection read the vitals rows need), `_disclosures` for `wire_label` ONLY, **`_banddetail` (a typed `BandDetailLines` ref — the vitals label and the parties inspector strip render through it; the three `*_fn` members `_unit_summary_lines_fn` / `_expedition_summary_lines_fn` / `_expedition_row_tooltip_fn` and their adapter wrappers are DELETED, the tooltip being a static `DetailFormat.expedition_row_tooltip` call now)**, and the HUD CanvasLayer as the **host** it `add_child`s its `ConfirmationDialog` into (a `RefCounted` cannot parent — the `TurnOrbController` pattern). **Every signal it emits is RELAYED by HudLayer** (the controller never emits a HudLayer signal), among them `cancel_order_requested` · `send_denial_raid_requested` · `send_trade_expedition_requested` · `recall_expedition_requested` · **`split_band_requested`** · `alert_focus_requested` · `roster_occupant_selected`. **`set_band_city_panel` / `cycle_panel_band` / `focus_panel_band` MUST stay callable on the HUD node** — `Main._wire_band_city_panel` probes all three with `has_method` and binds the latter two to `BandCityPanel`'s `cycle_requested` / `subject_activated`, and a failed probe fails SILENTLY — so HudLayer keeps them as thin delegators. **`_build_allocation_panel` does NOT live on this controller**: it writes the drawer's `%AllocationPanel` node, so it stays with the drawer render dispatch (it moved to `SubjectDrawerController` with that dispatch in Phase 2c-3, still a thin function stacking this controller's three public zone builders; its two siblings on that host, `_build_band_move_actions` / `_build_expedition_panel`, are branches of `_render_occupant_drawer` and travelled with it for the same reason). Word tables, formats and thresholds stay on `HudLayer` and are read back as `HudLayer.X`, the `HudWidgets`/`HudFormat`/`SelectionCardController`/`DrawerComposeController` convention. Behaviour identical to the old inlined band-panel code |
+| `ui/hud/BandPanelController.gd` | `RefCounted` controller (HUD decomposition Phase 2d, `docs/plan_hud_decomposition.md`) owning the **BAND/CITY PANEL's whole render path** — the last big mass to leave `Hud.gd`. It holds the panel HANDLE (`_panel`), the three public **zone builders** `build_band_zone` / `build_work_zone` / `build_parties_zone` and everything under them (the band zone's vitals/PEOPLE/food-outlook/WORKFORCE + role cards; the work zone's four collapsible sections, site rows, pool lines, inspector strip and source models; the parties zone's rows and inspector strip; and the **BAND VERBS** — their registration on the action bar, their `enabled` predicate, the one dispatch and the verb sheets' form builders, see "THE BAND VERBS"), the panel's **cycler + snapshot refresh** (`render_band` / `refresh_snapshot` / `rerender` / `cycle_band` / `focus_band` / `select_expedition` / `focus_labor_source` / `confirm_recall_expedition` / `_push_zone_badges`), and the **zone state that survives a snapshot** — `_collapsed_sections` / `_work_sort` / `_work_open_key` / `_work_policy_open` / `_work_zone_host` / `_work_zone_band` / `_party_open_key` / `_send_expedition_count` — ~1,580 lines, 72 moved functions. Hud holds it as `_bandpanel`, constructed in `_ready` after `_disclosures` (the vitals row wires its carets through it). **THE PANEL HANDLE IS PRIVATE** — the two non-moving `HudLayer` readers (`_refresh_disclosure_hosts`, `_render_occupant_drawer`) only ever asked "is a panel injected?", so they ask **`has_panel()`** instead of holding the node. **The injection surface is TWO Callables** (it was nine, then six; the three detail-line ones went with `BandDetailLines`, and the send-expedition targeting ones went with `TargetingController`), each retained on HudLayer by the "an injection you still have to hold is relocated, not eliminated" test: `_emit_assign_labor` (owns the `assign_labor_requested` emit + optimistic pending write, so `assign_labor` stays INDIRECT) · `_herd_label_for_id`. Each is reached through a **typed adapter**. The band verbs' picks and sends (`begin_move_band` / `begin_verb_pick` / `send_expedition_to` / `disarm_verb_picks`) go through a typed **`TargetingController`** collaborator, not Callables. **THE IS-THIS-MINE TEST IS ONE STATIC ON `HudConst`, AND IT FAILS CLOSED.** `HudConst.is_player_unit(unit)` is a `class_name` static every host calls directly — no preload, no injection, no `Callable` through a constructor, which was the objection the six private `_is_player_unit` copies were justified by. A row that carries NO `faction` key defaults to `HudConst.NO_FACTION_ID` and is therefore NOT the player's; defaulting it to `PLAYER_FACTION_ID` made an unattributed row the player's own and exempted it from every foreign-disclosure gate. Collaborators: the SAME `_band_labor` / `_compose` model instances BY REFERENCE, `_selectioncard` (roster lookup + map pinning, for the cycler / labor-source / party jump routing, **plus `selected_terrain_label()`** — the one selection read the vitals rows need), `_disclosures` for `wire_label` ONLY, **`_banddetail` (a typed `BandDetailLines` ref — the vitals label and the parties inspector strip render through it; the three `*_fn` members `_unit_summary_lines_fn` / `_expedition_summary_lines_fn` / `_expedition_row_tooltip_fn` and their adapter wrappers are DELETED, the tooltip being a static `DetailFormat.expedition_row_tooltip` call now)**, and the HUD CanvasLayer as the **host** it `add_child`s its `ConfirmationDialog` into (a `RefCounted` cannot parent — the `TurnOrbController` pattern). **Every signal it emits is RELAYED by HudLayer** (the controller never emits a HudLayer signal), among them `cancel_order_requested` · `send_trade_expedition_requested` · `recall_expedition_requested` · **`split_band_requested`** · `alert_focus_requested` · `roster_occupant_selected`. **`set_band_city_panel` / `cycle_panel_band` / `focus_panel_band` MUST stay callable on the HUD node** — `Main._wire_band_city_panel` probes all three with `has_method` and binds the latter two to `BandCityPanel`'s `cycle_requested` / `subject_activated`, and a failed probe fails SILENTLY — so HudLayer keeps them as thin delegators. **`_build_allocation_panel` does NOT live on this controller**: it writes the drawer's `%AllocationPanel` node, so it stays with the drawer render dispatch (it moved to `SubjectDrawerController` with that dispatch in Phase 2c-3, still a thin function stacking this controller's three public zone builders; its two siblings on that host, `_build_band_move_actions` / `_build_expedition_panel`, are branches of `_render_occupant_drawer` and travelled with it for the same reason). Word tables, formats and thresholds stay on `HudLayer` and are read back as `HudLayer.X`, the `HudWidgets`/`HudFormat`/`SelectionCardController`/`DrawerComposeController` convention. Behaviour identical to the old inlined band-panel code |
 | `ui/BandCityPanel.gd` / `.tscn` | The dockable **Band/City command center** CanvasLayer — persistent whenever ≥1 player band exists, dockable to any of the 4 edges (default left, persisted to `user://band_city_dock.cfg`) + collapse-to-rail (the rail runs along the dock's PLENTIFUL axis — stacked on L/R, one line with the restore toggle right-justified on T/B — and `COLLAPSED_SIZE` is a FLOOR on the strip it reserves, not an answer; see "The collapsed rail runs along the dock's plentiful axis"). Header (stage glyph/name/label + the band's hex coordinates + `◀ n/N ▶` cycler + 2×2 dock chooser + collapse) plus an **ACTION REGISTRY** — a registration seam (`register_action` / `action_invoked`) holding every verb the panel offers, the `⚒` included, rendered on its own BAR row under the header on a vertical dock, on the SUBJECT ROW itself on a horizontal one and on the COLLAPSED RAIL in either, taking zero height wherever it is not the live mount; see "The action registry is ONE list with THREE mount points" — body hosts **AN ORDERED LIST OF NAMED ZONES AT A FIXED CROSS-AXIS SIZE**, declared by the SUBJECT via **`set_zone_layout(specs)`** and filled by **`set_zones(contents)`** (keys `&"band"`/`&"work"`/`&"knowledge"`/`&"parties"`; the panel OWNS and frees them, and frees a content handed in for a zone the layout does not declare). A band declares three, the faction page four — see "THE BODY IS AN ORDERED LIST OF ZONES". Two shells, chosen by the panel's own **WIDTH** (`wide_shell_min_width()` — never a dock-edge test, so a resizable dock needs no special case). **That threshold is DERIVED FROM THE LIVE ZONE LIST, never hand-picked and never a fixed set of terms**: it sums each declared zone's flank (an EXPANDING zone contributing `ZONE_WORK_MIN_WIDTH`, the one readable board column the test exists to protect) plus **one `RAIL_SEPARATOR_SPAN` per GAP** plus `PANEL_CHROME_H` — so a band's three come to 380 + 380 + 354 + 2×25 + 26 = **1190** and the faction page's four to 380 + 380 + 354 + 354 + 3×25 + 26 = **1569**. **It is therefore PER-SUBJECT**: on a window between the two the faction page correctly tabs while a band's page stays abreast, which is also why `set_zone_layout` is called BEFORE the zone contents are built. `ZONE_WORK_MIN_WIDTH` (380) MIRRORS Hud's `WORK_COLUMN_MIN_WIDTH` — one readable board column — and `ZONE_WORK_MAX_WIDTH` (1520) is its upper bound. The chrome term is load-bearing because the threshold is tested against the panel's OUTER `_panel_extent().x` while the zones live in `_interior_size()`. It shipped hand-picked at **900**, which broke the whole 900–1055 band (the derived threshold was 1056 then, before the flanks widened): the work zone came out 224px, Hud clamped to one column, its labels clipped — and the NARROW shell would have given the board the full 874px, so flipping wide early made it ~4× narrower, degrading the thing the wide shell exists to improve. `PANEL_CHROME_H` is a `const`; `_wide_separator_span()` and `_fixed_zone_span()` are FUNCTIONS over `_zone_layout`, shared by `wide_shell_min_width()`, `_card_width()` and `zone_size()` so none of them can disagree about how much width the chrome eats. (`WIDE_SEPARATOR_SPAN`, the `const` that hard-wired TWO gaps, is deleted — it was the one term a fourth column could not have been added around.) **wide** (in practice T/B) = every declared zone side by side, the flanks fixed at `ZONE_BAND_WIDTH` (380) / `ZONE_PARTY_WIDTH` (354, its own measured value — see "The wide shell's flanks and the side dock's width are independent") / `ZONE_KNOWLEDGE_WIDTH` (the same 354, taking the same floor for the same rule), work EXPAND_FILL, `LINE_SOFT` hairlines in every gap, no tab bar; **narrow** (in practice L/R) = the subject's own tab bar under the header + exactly one zone beneath it (active tab = SIGNAL ink + a 2px SIGNAL underline, badges via `set_tab_badge(zone, text, hot)`, selection persisted as `CONFIG_KEY_TAB`). **The cross-axis size is FIXED** — `PANEL_WIDTH` 440 (L/R) / `_horizontal_panel_height()` = the body budget (`PANEL_HEIGHT_WIDE`, 418) **plus the active shell's own chrome** (`_shell_chrome_height()`: 0 wide, the tab bar narrow), clamped to `MAX_WIDE_HEIGHT_FRACTION` of the window (T/B) — see "The strip's height is `PANEL_HEIGHT_WIDE`, at every bottom dock" — so `current_reservation_size()` changes ONLY on dock/collapse/hide/viewport-resize and a content edit can no longer re-emit `reservation_changed` → `MapView.set_reserved_inset` → cache invalidation (the map flicker on every `+` press). **ONE `ScrollContainer` exists on screen — the page's own** (`PageScroll`: vertical on a side dock, horizontal on a bottom dock; see "One page, one scroll"), and `_assert_scroll_only_where_sanctioned` asserts exactly that. Nothing inside the page scrolls; a zone reads its box from **`work_zone_size()`** — a named reader of the KEYED **`zone_size(zone)`**, which is one answer with one parameter rather than a named accessor per zone that a fourth zone would have to add a fifth of — the zone's interior after chrome — e.g. 414×1107 in a 440 L dock, 789×300 in a 1920 bottom dock with the chrome rail sharing that row — and re-renders on the **`zones_resized`** signal). **Zone hosts are plain `Control`s, not containers**, so an over-wide zone content cannot push the card past its fixed cross-axis size; `clip_contents` keeps overflow inside its own zone. Reserves its edge via `reservation_changed(edge, size)` → `Main._apply_reservation(&"band_panel", …)`, which since issue #377 fans a HORIZONTAL dock's reservation to the map at 0 (the card floats over live map) and a TOP dock's to the HUD at 0 as well (its readouts belong beside the card, not below the strip). On a **BOTTOM** dock the strip also carries **a trailing CHROME RAIL** the HUD parks its stacked bottom-bar chrome into (`rail_slot_host` / `set_rail_width`, issue #324) — a SIBLING of the card, not a cell of its row, and bottom-only since #377 (a top dock never displaces `BottomBar`, so its chrome stays home). See "Band/City dockable panel". See "Band/City dockable panel" + `docs/plan_band_city_dock.md` |
 | `ui/hud/FlowColumns.gd` | The bottom dock's **column-major flow** `Container`: one zone's blocks, filled down to the strip height, then on into the next column; min width = columns × width + gaps. See "One page, one scroll" |
 | `ui/hud/DisclosureTriangle.gd` | The Work tab section head's fold control's MARK — a filled triangle (`▼` open, `▶` folded) DRAWN with `draw_colored_polygon`, its bounding box (`drawn_rect`) centred in its rect by geometry; laid full-rect over the ghost Button that is the hit area. See "THE SECTION HEAD'S TRIANGLE IS DRAWN" |
@@ -48,6 +48,13 @@ paths:
 | `ui/hud/RungLinkIcon.gd` | A supply link's rung as a glyph (path dotted, trail dashed, dirt road solid pigment, paved road double; open ground a faint dot) |
 | `ui/hud/hud_trade_vocab.gd` | `HudTradeVocab` — the crossing codes (direction / link / cause), the tab's thresholds, words and sizes |
 | `ui/PenStatus.gd` | Single source of truth for **"is this pen's herd starving?"** — `FULLY_FED` / `FED_EPSILON` + `fed_fraction(herd)` / `is_starving(fed)`, reading `HerdTelemetryState.penFedFraction` (`< 1` ⇒ the pen's own pasture plus the fodder carried in did not cover its demand, so the herd is SHRINKING every turn — it is never a bill the keeper failed to pay, human food not being animal feed). Plus `herd_is_starving(herd)` for a caller holding only the herd dict. The ONE test all three surfaces ask — the herd drawer's **`Fed:`** row (`DetailFormat.pen_feed_value`, which carries the mark, the fed share, the pasture/fodder split and the shortfall; the CORRAL row states the rung alone, see `herd-readouts.md`), the map's distress badge (`MapView._draw_herd`) and the turn orb's `starving_pen` producer — so they can never disagree about which pen is dying |
+## The band page's Peoples tab is read-only once there is a tribe
+
+`ConnectionsRoster` takes the diplomacy mode from the `diplomacy` bundle (`_peoples_diplomacy`):
+`MODE_READ_ONLY` with a tribe (no waiting answers, no strip, no places row), `MODE_NO_TRIBE` without (the
+band's own answers and the strip without `Propose a treaty`). The tab's hot badge counts waiting answers only
+while there is no tribe. The tribe and city pages own the rest (`tribe-panel.md` -> "The Peoples tab").
+
 ## One page, one scroll
 
 **The rule: all of a page's content is placed in order along the dock's long axis, and the whole page scrolls
@@ -111,7 +118,21 @@ command center**: shown whenever ≥1 player band exists, always displaying a
   width/height, `COLLAPSED_SIZE` when railed, or 0 when hidden), so the map + HUD
   reflow off the reserved edge. All geometry/typography are named constants +
   `HudStyle`; the map-facing edge gets a `SIGNAL_DEEP` accent seam.
-- **Header chrome.** Settlement **stage glyph + name + stage label + the band's hex coordinates**
+- **The header says what it is showing.** The title carries the type word at full size (`Rushford band`,
+  `Rushford ward`, `Velmar tribe`, `Velmar City`; the faction page keeps its own title), trimmed with an ellipsis and
+  whole on its tooltip. `set_header`'s `level` (`HudStyle.LEVEL_*`) picks the accent (`HudStyle.level_accent`: band
+  faint ink, ward pigment tan, tribe green, city blue, people violet, none of them a warning ink), drawn as a strip
+  along `_header_frame`'s top and a wash behind the emblem and title. A band's strip is thinner and its wash fainter
+  than the other four (`level_strip_width`, `level_wash`). The emblem is 32px; the collapsed rail's is
+  `RAIL_EMBLEM_SIZE`, the largest that leaves the rail `COLLAPSED_SIZE` on a top or bottom dock. `_header_height()`
+  measures `_header_frame`.
+- **Renaming** a tribe or city: `set_header` takes the bare name and the page key, which draws a pencil right
+  after the title: the solid `symbols/edit.png`, since the font's `✎` is thin outlines that blur at this size.
+  `_title_row` is a plain `Control` laid out by hand, so neither name, pencil nor field can widen the card.
+  The field sends on Enter (`rename_submitted`), and Esc is taken in its `gui_input`, so it never reaches
+  `Main.escape_claimant`. A re-render of the same page keeps what is typed; any other subject closes the
+  field.
+- **Header chrome.** Settlement **stage emblem + name + stage label + the band's hex coordinates**
   (`set_header` — glyph/label from `HudFormat.settlement_stage_view(band)`: the TRIBE's stage with its
   member count, `Village · 3 bands`, when the band is in a tribe — `tribe_settlement_stage_*` +
   `tribe_member_names` — else the band's own `settlement_stage_*`; neutral glyph fallback), a `◀ n/N ▶` **cycler**
@@ -154,11 +175,13 @@ command center**: shown whenever ≥1 player band exists, always displaying a
   (`HudWorkVocab.BAND_LEADER_BLOCK_META`): a `LeaderPortrait` square on the left, text on the right
   (`BandLeaderText`, autowrap, so nothing clips at the dock's reservation). The Work tab carries none of
   it. The wire gives
-  `leader_name`, `leader_kind` (0 none / 1 chief / 2 elder council), `leadership_threshold` (10),
+  `leader_name`, `leader_kind` (0 none / 1 chief / 2 elder council), `leadership_threshold` (the price of the band's next leader),
   `leadership_practice` and its five parts `leadership_from_builds` / `_splits` / `_herd` / `_stages` / `_tribe`
   (3 per finished Cultivate, Farm, Tame or Corral, 3 per player-ordered split credited to both
-  bands, 1 per hex walked following a herd, 5 the first time a settlement stage is reached; the sum
-  freezes once a leader exists). With a leader the text is `Chief Orrin` or
+  bands, 1 per hex walked following a herd, 5 the first time a settlement stage is reached; the bank
+  keeps filling after a leader exists, toward the next). **A band of the player's own with a leader
+  draws `LeaderBlock` and the NEXT LEADER row instead of this text** (`leaders.md`); what follows is
+  the block for a band with none, or a foreign one. With a leader that block's text is `Chief Orrin` or
   `Elders' council — Orrin speaks` in primary ink (`HudFormat.band_leader_phrase`) and the portrait is
   filled; a council's portrait also wears a small group badge (a disc with three dots) in its
   bottom-right corner. **A leader's reach (#870)** is a second line in the same text label
@@ -660,7 +683,9 @@ stretch, and widening it into that gap would put it over a live HUD column.
   prose trails.
   **The Warrior card carries a LIVE PACK ALERT** (Predators Phase 4): `_band_pack_alert_text(band, count)`
   replaces its static hint with `HudWorkVocab.WARRIOR_PACK_CLOSING_FORMAT` (`⚠ A pack is heading for camp — N
-  on guard`, crimson `HudStyle.THREAT_ACCENT`) when the cohort's `pack_closing` is true, else with the
+  on guard`, crimson `HudStyle.THREAT_ACCENT`) when the cohort's `pack_closing` is true, else, amber, with
+  `WARRIOR_PACK_ELSEWHERE_FORMAT` / `WARRIOR_PACKS_ELSEWHERE_FORMAT` (`⚠ A pack is heading for Nettlefen — N on
+  guard`) when `pack_heading_for_band` names another of our camps, else with the
   `WARRIOR_PACKS_IN_SIGHT_*` line (`⚠ N packs in sight — M on guard`, amber `HudStyle.WARN`) when
   `packs_in_sight` > 0, and adds nothing at 0. **Both are the sim's own per-cohort answers** (sighted packs
   within pursuit range of THIS camp; a sighted pack set off for it) — the client derives no distance and
@@ -738,7 +763,7 @@ stretch, and widening it into that gap would put it over a live HUD column.
   are verbs on the action bar (see "THE BAND VERBS").
   **A REAL RECALL CONFIRMS; A CANCEL DOES NOT** — see "THE RECALL VERB FOLLOWS THE SIM" below.
   `BandPanelController.confirm_recall_expedition(exp)` names the party (`_party_confirm_label`: its
-  `EXPEDITION_MISSION_LABELS` label lowercased, so "Recall this denial raid?" / "this scouting
+  `EXPEDITION_MISSION_LABELS` label lowercased, so "Recall this scouting
   expedition?" / "this trade party?" — one lookup, no branch per mission) through the shared `_confirm_destructive` on the recall branch and acts
   straight off the press on the cancel one, and every SINGLE-recall entry point (the row `✕`, the
   strip's link, the Occupants drawer's button) routes through it; `_on_recall_expedition_pressed` stays
@@ -855,9 +880,7 @@ stretch, and widening it into that gap would put it over a live HUD column.
   open; the page unchanged, the strip being a dialog) ·
   `band_panel_compose_scout` (the Scout verb's sheet on the band's drawer — party and kit, no target
   field — with its send armed and the SCOUT banner up). A BEHAVIOURAL assertion rides beside it:
-  `_assert_quarry_eligibility` drives the real `_try_pick_quarry` with a herd near the fixture band
-  (committed to the pick) and one at an UNKNOWN distance (refused, the pick stays armed). The GLOW is
-  MapView's, so its frame is `map_preview`'s `map_quarry_targeting` · `band_panel_no_idle` (Scout, Deny and Trade disabled on
+  `band_panel_no_idle` (Scout and Trade disabled on
   the bar with Move and Split live) · `band_panel_clear_confirm` · the **work-inspector policy-picker**
   PAIR, which is the only coverage that control has ever had (`_work_policy_open` was never set true in
   either harness): **`band_panel_work_policy_investment`** (a Hunt row that is BUILDING a pen —
@@ -959,7 +982,7 @@ Every verb the panel offers is a registration, and **where it renders is a LAYOU
 takes, never part of the registration**:
 
 - **A VERTICAL dock (L/R) mounts them on the ACTION BAR** — its own row between the subject row and
-  the tab strip. The card's content column reads **title → actions → tabs → content**.
+  the tab bar. The card's content column reads **title → actions → tabs → content**.
 - **A HORIZONTAL dock (T/B) mounts them on the SUBJECT ROW**, between the `◀ n/N ▶` cycler and the
   WINDOW controls, and the bar takes zero height there.
 - **A COLLAPSED panel mounts them on the RAIL, in EITHER orientation.** Both of the mounts above go
@@ -1207,7 +1230,7 @@ scrolling surface.
 
 ## THE FACTION PAGE IS A SUBJECT, AND A SUBJECT DECLARES ITS OWN ZONES (issue #450)
 
-> #### ⛔ THE PAGE DECLARES **FOUR** ZONES AGAIN — the fourth is the ARMY zone (the order of battle), not knowledge. Band, work, parties, army: threshold **1569**, tab strip `Faction · Work · Parties · Army`, `ZONE_ARMY` / `ZONE_ARMY_WIDTH` (354), no scroll of its own (the page scrolls as one). The zone is the read-only army report since #981 (figures, one row per army, problem lines, the button that opens the full-screen order of battle); it holds no chart and no controls, so nothing in it needs more than the column's width. The passage below describes the knowledge zone's retirement and still stands for that zone
+> #### ⛔ THE PAGE DECLARES **FOUR** ZONES AGAIN — the fourth is the ARMY zone (the order of battle), not knowledge. Band, work, parties, army: threshold **1569**, tab strip `Faction · Work · Parties · Military · Leaders` (the fifth, Leaders, is `leaders.md`'s), `ZONE_ARMY` / `ZONE_ARMY_WIDTH` (354), no scroll of its own (the page scrolls as one). The zone is the read-only army report since #981 (figures, one row per army, problem lines, the button that opens the full-screen order of battle); it holds no chart and no controls, so nothing in it needs more than the column's width. The passage below describes the knowledge zone's retirement and still stands for that zone
 >
 > #### ⛔ (history) THE PAGE DECLARED **THREE** ZONES AFTER KNOWLEDGE WENT — every "four" below is history of that column
 >
@@ -1681,35 +1704,21 @@ and both coordinates, a settle site its own line, and an unknown category no cat
 
 The parties inspector strip IS the detail panel for a launched party, and on a horizontal dock it lives
 in a `clip_contents` zone of ~300px that also owes a head and at least one party row. Its whole budget
-is therefore what `BandDetailLines.expedition_summary_lines` can light up at once. A denial party
-carrying every optional line at once renders **five**:
+is therefore what `BandDetailLines.expedition_summary_lines` can light up at once: `Mission`, `Phase`
+and `Provisions`, the last carrying the pack's materials.
 
-| line | its gate |
-|---|---|
-| `Mission` | unconditional |
-| `Target` + the target's live `(x, y)` | a denial party, a non-empty `expedition_target_herd`, the herd still in telemetry |
-| `Phase` | a non-empty `expedition_phase` |
-| `Carried` (`N / cap`, the PACK's material clause, then the `· FULL` badge) | a denial party, and a carry cap that is > 0 and met |
-| `Collapse` | a denial party with a live target and an answered forecast |
-
-**THE PACK'S MATERIALS RIDE THE `Carried:` ROW RATHER THAN BECOMING A LINE OF THEIR OWN** (arc #527
+**THE PACK'S MATERIALS RIDE THE `Provisions:` ROW RATHER THAN BECOMING A LINE OF THEIR OWN** (arc #527
 follow-up). `PopulationCohortState.materialBatches` is resolved with no resident-band gate, so a party
-in flight has carried them the whole trip. What the party is carrying home IS the `Carried:` sentence,
-so the clause rides that row: `Carried: 18 / 18 (5 turns) · 4.5 hide · 1.2 hide · FULL`. **A scout
-takes the same clause on its `Provisions:` row** — a scouting party that walks over a kill banks
-materials exactly as a raid does, and one spelling is what stops the two hosts wording the pack
-differently.
+in flight carries them the whole trip.
 
 **ONE TERM PER BATCH, NEVER MERGED BY MATERIAL.** A batch is one pile of one material AT ONE RATING,
 so two piles of `hide` at different readings are two terms; summing them rebuilds the retired trade
 scalar out of the very vector that replaced it. `band_panel_worst_case_party` carries the two-pile case
 and asserts that their SUM does not appear.
 
-**THE STRIP'S LINES ARE PLAIN LABELS, SO EACH IS STRIPPED OF BBCODE** (`BandPanelController._plain_text`).
-The `Collapse:` verdict carries its severity `[color]` for the Occupants drawer's RichTextLabel; in the
-strip every row reads in the one dim ink (the `Carried:` row's food-turns tint is dropped the same way),
-and a Label would print the tag literally. The party ROW's tooltip carries the same verdict and is
-stripped for the same reason. `band_panel_worst_case_party` asserts both carry no tag.
+**THE STRIP'S LINES ARE PLAIN LABELS, SO EACH IS STRIPPED OF BBCODE** (`BandPanelController._plain_text`):
+a tinted row reads in the one dim ink, and a Label would print a tag literally. The party ROW's tooltip
+is stripped for the same reason. `band_panel_worst_case_party` asserts the strip carries no tag.
 
 **`Position` IS IN THE PRODUCER AND CANNOT REACH THIS HOST.** It renders off `pos`, the MAP MARKER's
 own stamp; the parties zone reads the raw cohort dicts `update_band_alerts` pushes, and the decoder
@@ -1717,10 +1726,9 @@ emits `current_x`/`current_y` and no `pos` at all. The row is live in the Occupa
 reached through the marker.
 
 **The frame that pins it is `band_panel_worst_case_party`** — which REPORTS its extent beside asserting
-the fit, the `band_panel_vitals_worst_case` rule. It also asserts the strip really renders all five
+the fit, the `band_panel_vitals_worst_case` rule. It also asserts the strip really renders all its
 lines (`WORST_CASE_DETAIL_LINES`): a strip that quietly stopped emitting one is SHORTER, so it fits, and
-every assertion would go green on a state that had stopped measuring what it exists to measure. Its
-target herd carries a denial table so the `Collapse:` row answers.
+every assertion would go green on a state that had stopped measuring what it exists to measure.
 
 **ONE party row, deliberately.** A second costs the zone another 48px for a structural reason that has
 nothing to do with the strip's own height, and mixing the two would leave the reported number
@@ -2449,7 +2457,7 @@ card is a count stepper (`militia_requested`, sent as `warrior_settings ... mili
 band's `working_age`), the amber `⚠ N short of weapons` alert (opens the militia TOE grid, `militia_toe`), the
 militia skill bar (`militia_skill_tier`), one line `N of <band>'s people serve as soldiers, levied by <gov>`
 when `levied_soldiers > 0`, the live predator alert in place of the hint, and `War party…` for a band in no
-tribe (`war_party_requested`, spelled `war_party <f> <band> <count> <target> [food=<n>]`). There is no
+tribe (`war_party_requested`, spelled `war_party <f> <band> <count> <target>`; the form has no food box, the server's optional `food=` stays unused). There is no
 stance, front, break choice, army count or Order of battle link on it; the link lives on the tribe page's
 guard line. Strings and tokens are `hud_battle_vocab.gd`.
 
@@ -3276,8 +3284,8 @@ so folding it into the food figure would break the identity
 /turn +0.40 fodder` (`WORK_FODDER_TOTAL_TOOLTIP_FORMAT`, `Fodder +0.40/turn` over `Feeds pens, not people`, making the beside-not-in point) and a chip covering
 only hay-bearing patches reads `🌿 1 · 0.40 fodder` — via `SourceForecast.magnitude_components`, the
 bare-magnitude twin of `yield_components` (a chip states levels, not deltas, so no `+`). A kind whose
-whole set pays fodder alone drops the food term rather than printing a `0.00` denying its sources
-produce anything. **The word, never a glyph** — fodder has none, and the `⇄` that marked the retired
+whole set pays fodder alone drops the food term rather than printing a `0.00` implying its sources
+produce nothing. **The word, never a glyph** — fodder has none, and the `⇄` that marked the retired
 third sibling is gone with it (`WORK_TRADE_TOTAL_TOOLTIP` went too).
 `_work_component_sum(models, key)` is the zone's ONE summing primitive, so head and chips add the same
 rows the same way. Frames: `band_panel_work_fodder` for the positive and
@@ -3446,8 +3454,8 @@ before the shed does.
   costs no layout at all. `build_status_part` is a bare `Label` with no autowrap, so the note's
   LENGTH is a width budget in the 354px narrow-shell zone — keep a reworded note short, or the strip
   overruns its clipping host and `band_panel_preview`'s recursive bounds assertion says so.
-- **The herd DRAWER's own line took the same correction** (`DetailFormat.HERDERS_SHED_FORMAT`, now
-  *"…This herd wants N of the band's Husbandry hands."*). It is the same instruction one surface
+- **The herd DRAWER's own line took the same correction** (now the ⚠ row's hover,
+  `DetailFormat.HERDERS_SHED_HOVER_FORMAT`). It is the same instruction one surface
   over, and it has been stale twice for the same reason. See `herd-readouts.md` → the Herd staffing
   bullet.
 - **THE NOTE WINS THE `note` SLOT rather than yielding to whatever was in it.** It shares that slot
@@ -4102,48 +4110,42 @@ entirely) · `band_panel_rung_price_dear` (the SAME basket COMMITTED to the mino
 now at `150 work`). A Field row quoting a constant passes either price frame alone, and a picker
 quoting one price per patch passes every claim a one-crop basket can state.
 
-## THE BAND VERBS — five orders on the action bar, their sheets on the BAND's drawer (issue #529)
+## THE BAND VERBS — four orders on the action bar, their sheets on the BAND's drawer (issue #529)
 
-The band's orders are **Move ➜, Scout, Deny, Trade and Split ⌂**, in that order, described ONCE in
+The band's orders are **Move ➜, Scout, Trade and Split ⌂**, in that order, described ONCE in
 `HudComposeVocab.BAND_VERBS` (id, glyph, tooltip, mission mark) and registered on the action bar by
 `BandPanelController._register_band_verbs` — AHEAD of the `⚒` and `▲` (`register_action`'s
-`insert_at`; `ACTION_APPEND` keeps every other caller appending). Hunting is not a verb: a hunting
-party launches from the herd drawer's sheet.
+`insert_at`; `ACTION_APPEND` keeps every other caller appending). Hunting is not a verb: a herd is
+hunted from the herd drawer's sheet.
 
 - **One predicate, one dispatch, two surfaces.** Each registration's `enabled` is
-  `not _panel_is_faction and verb_enabled(verb, band)`: Scout, Deny and Trade need an idle worker,
+  `not _panel_is_faction and verb_enabled(verb, band)`: Scout and Trade need an idle worker,
   Split needs a pool that can fork (`_split_worker_pool`), Move is always live. `action_invoked` routes
   to `dispatch_verb(verb, band)`, which the tile panel's band drawer calls too, off the same list
   (`selection-card.md` → "THE BAND DRAWER'S VERB ROW"). `render_band` / `render_faction` call
   `_panel.refresh_actions()` so the bar re-reads the predicates on every subject change.
 - **The sheet first, the target last.** Move arms the tile pick and the click is the order. Scout,
-  Deny, Trade and Split open their sheet on the band's own hex — the band is selected there through the
+  Trade and Split open their sheet on the band's own hex — the band is selected there through the
   ordinary band-selection path (`_select_band_on_map`) and the pending verb is anchored on its tile
   (`ComposeState.open_verb`) — so the sheet renders in THAT band's drawer, under its verb row. The sheets
   keep their form builders in this controller (`build_verb_form`, over `_build_compose_sheet`): Scout is
-  party + kit, Deny party + kit, Trade party + cargo + the mass meter, Split its workers stepper. Deny
-  and Trade take an OPTIONAL target, pre-selected on the map (next bullet). The pick rules, banners,
-  hover, pre-selection and cancellation are `targeting.md` → "THE BAND VERBS' TARGET IS THE LAST STEP".
-- **A Deny or Trade target can be PRE-SELECTED on the map while the sheet is open.** The sheet
-  registers `TargetingController.set_preselect` on every render, so the map highlights every target its
-  pick would accept — every eligible herd, every band tied LIVE to this one — for as long as the sheet
-  is open, armed or not. While nothing is armed a click on a highlighted target sets the sheet's target
-  (`_set_denial_prey` → `ComposeState.set_party_quarry`; `_set_trade_destination` →
-  `_trade_destination`) and sends and selects nothing; another highlighted target replaces it. The sheet
-  then shows a read-only `Prey` / `To` row (`HudWidgets.build_read_only_field`) with a `✕`
-  (`HudWidgets.FIELD_CLEAR_META`, `_build_field_clear_button`) that clears it, and its Send COMMITS
-  straight away — no pick — through `_commit_denial` / `_commit_trade`.
-  Both targets are re-resolved live every render and dropped when the herd leaves the snapshot or the
-  tie parks, and both are reset with the verb.
-- **With no target, Scout's and Deny's send arms the pick; the click commits** (`_build_verb_send`).
-  It is a toggle that arms `TargetingController.begin_verb_pick` / `begin_pick_quarry` with the
-  sheet's values captured in a `commit` Callable — `_commit_denial`, and Scout's `send_expedition_to`
-  — and, for Deny, a `hover` Callable (`_deny_hover_detail`) that states in the banner what a click on
-  the hovered hex would commit to. **Trade's send has no pick**: with no destination it is greyed with
-  its reason ("ONE ROW PER GOOD"). The sheet stays open with its send drawn `armed`
+  party + kit, Trade party + cargo + the mass meter, Split its workers stepper. Trade takes an OPTIONAL
+  destination, pre-selected on the map (next bullet). The pick rules, banners, pre-selection and
+  cancellation are `targeting.md` → "THE BAND VERBS' TARGET IS THE LAST STEP".
+- **A Trade destination can be PRE-SELECTED on the map while the sheet is open.** The sheet registers
+  `TargetingController.set_preselect` on every render, so the map highlights every band tied LIVE to
+  this one for as long as the sheet is open. A click on a highlighted band sets the sheet's destination
+  (`_set_trade_destination` → `_trade_destination`) and sends and selects nothing. The sheet then shows
+  a read-only `To` row (`HudWidgets.build_read_only_field`) with a `✕` (`HudWidgets.FIELD_CLEAR_META`,
+  `_build_field_clear_button`), and its Send COMMITS straight away through `_commit_trade`. The
+  destination is re-resolved live every render, dropped when the tie parks, and reset with the verb.
+- **Scout's send arms the pick; the click commits** (`_build_verb_send`). It is a toggle that arms
+  `TargetingController.begin_verb_pick` with the sheet's values captured in a `commit` Callable
+  (`send_expedition_to`). **Trade's send has no pick**: with no destination it is greyed with its reason
+  ("ONE ROW PER GOOD"). The sheet stays open with its send drawn `armed`
   (`HudComposeVocab.VERB_SEND_ARMED_STYLE`), and re-arms on every render while armed, so an edit made
   while the pick is up is what the click sends. Split's button commits `split_band` itself. The labels
-  stay `Send scouting party` / `Send Denial Raid` / `Send shipment`.
+  stay `Send scouting party` / `Send shipment`.
 - **The panel's subject stays on the sender** while a verb is pending for the panel band
   (`holds_panel_subject`). A targeting click never moves it either: it commits without selecting.
 - **The sheet's lifetime.** A sheet's `✕`, a commit, a new verb pressed over it, a second Esc
@@ -4158,247 +4160,6 @@ party launches from the herd drawer's sheet.
   a parked tie and a band known only through a sibling both count). With none, it shows
   `COMPOSE_DESTINATION_NO_TIES` over a visible-and-disabled send; a pick armed for a manifest that
   becomes unsendable (no stores, empty, over cap) comes down with it (`_blocked_trade_send`).
-
-## DENIAL is a third MISSION, not a floor on a hunting party
-
-`docs/plan_denial_raid.md`, slice 2. `💀 Deny` is a verb of its own rather than a preset on a hunting
-party because **the thing it changes is a BOUND, not a number**: `fauna::quantise_animal_take` clamps
-a hunt's kill to what the party can carry, so `floor = 0` still only kills what it can haul and there
-was nothing for a floor to unclamp. `ExpeditionMission::Deny` drops that arm (`EngagementStop::Never`);
-the party never stops engaging.
-
-**WHAT THE FORM DOES NOT CARRY IS ITS SPECIFICATION.** `_fill_denial_compose_sheet` renders
-[PREY] → PARTY → KIT → (with a prey) verdict → caveat → take → send and **no floor picker, no floor
-hint, no crew preset and no max-useful cap**. Each absence has its own reason and none is an oversight:
-
-- A floor would be a control the **command grammar cannot express**.
-  `send_denial_raid <faction> <band> <party_workers> <fauna_id>` is closed at four tokens and a fifth
-  is a hard parse error, which is why `Main.format_send_denial_raid` is its own builder and why the
-  HUD carries a **separate `send_denial_raid_requested` signal** with a payload that has nowhere to
-  put one.
-- There is **no max-useful cap**: a denial raid has no payload to plateau, and more hands always break
-  the herd sooner.
-
-### The stepper's ceiling is the band's IDLE WORKERS, and its floor is the sim's own requirement
-
-**`max_expedition_party_size` is not a rules cap and NO launch form applies it.** It is the wire echo
-of the LAST RUNG of `expedition_config.estimate_party_sizes` — the top of the estimate tables' SAMPLED
-party axis, and the only quoting bound there is, having absorbed the retired `deny.max_party_quoted` —
-and the sim deleted the rules cap for all three launch verbs, so the client's own clamp was the last
-thing enforcing it: a band with 16 idle workers was clamped to 8 while the sheet's own refusal told it
-to send more hunters. Every launch sheet reads the band's idle workforce and nothing else — the
-Scout, Deny and Trade sheets take `idle` directly. `idle == 0` yields 0 everywhere, and the three
-expedition verbs grey on it. There is no supply helper: a function that clamps nothing is an
-invitation to put the clamp back.
-
-**The stepper SEEDS on the reply's `party_needed` once a prey is set** — the smallest party the sim
-quotes whose raid SUCCEEDS (`SourceForecast.denial_outcome_succeeds` over `DENIAL_SUCCESS_OUTCOMES` is
-the client's ONE spelling of that set). Three invariants:
-
-- **Seeded once per prey**, through `ComposeState`'s `arm_party_autofill` / `consume_party_autofill`
-  one-shot, armed by `_set_denial_prey` — so a manual `−`/`+` tick survives every later rerender — and
-  consumed only once the answer it is made of has landed (`ForecastQuery.answer_settled`).
-- **Never seeded to `SourceForecast.DENIAL_PARTY_NEEDED_NONE`.** `0` means the sim quotes no party at
-  all, not "send nobody", so the count stays where it was and the verdict line carries the answer.
-- **Clamped into `[WORKER_STEP, idle]`.** A requirement above the band's idle workers opens on the most
-  it can field, which is honest: the sheet shows both numbers and the verdict still says it is not
-  enough.
-
-With no prey the stepper opens at `HudConst.WORKER_STEP`, and a band that cannot field a hovered herd's
-requirement reads `SourceForecast.denial_short_handed_reason` in the banner in place of the verdict.
-
-**The `repelled` refusal names that party whenever there is one.** `DENIAL_VERDICTS`' repelled entry
-carries TWO reason strings and `denial_refusal_reason` picks between them on the herd's own
-`denial_party_needed`, never on the wording: `reason_counted` takes `[quarry, needed]` and states the
-count, and where the sim quotes none the numberless `reason` stands verbatim.
-
-### Every herd at a known distance is a quarry
-
-Reported from play: deer and rabbit a few tiles from camp were not offered as denial targets while
-herds further out were. Denial is not a way of GETTING food: it is a way of ERASING a herd, so **a
-denial raid may name any herd the band can see and reach, in reach or not.** With expedition hunting
-retired, that is the ONE quarry rule.
-
-- It stays an **EXPEDITION** and is deliberately not a labor assignment: the party detaches, spends
-  turns killing and comes home. That is a real cost in hunter-turns even at zero distance, and denial
-  has no floor and no rate to put on the assign dialog.
-- The rule has no mission parameter. `TargetingController.is_expedition_quarry(band, herd)` is its
-  one definition, bounded by `QUARRY_NO_REACH_BOUND`; spec in `targeting.md` → "Command Targeting".
-  Every quarry question (the map pick, the chooser, the hover banner, the passive highlight,
-  MapView's glow) goes through it.
-- **The verdict already reads correctly at zero travel** and nothing had to change for it:
-  `_denial_turns_from_launch` leaves both ends unshifted at `travel <= 0`, and `denial_turns_clause`
-  appends `DENIAL_TRAVEL_SPLIT_FORMAT` only where there IS travel to split off — so a quarry on the
-  band's own tile reads *"Rabbit Warren past recovery in ≈5–8 turns from launch"*, never
-  *"(0 of them travel)"*. That is why the sentinel for "no band supplied" is `-1` and not `0`.
-- **The server gates none of this.** `handle_send_denial_raid` → `outfit_raiding_party` validates a
-  resident band, a live herd and a legal party size, and nothing else. A `send_denial_raid` on a herd
-  beside the band is accepted.
-
-### The readout is a COLLAPSE VERDICT, not a delivery
-
-Its goal is not to kill every animal: it is to push the herd below `ecology.collapse_fraction`, where
-growth zeroes and the decline is irreversible, and walk away. So a denial party publishes **no
-delivery forecast and no floor at all** — it HAS no such lever.
-
-`SourceForecast` holds the layer, over the `denial_raid_forecast` query's reply (`ForecastQuery`):
-`denial_forecast` → `denial_verdict` (the ONE resolution of the outcome key) → `denial_verdict_text`
-(the hover banner) / `denial_verdict_bbcode` (the pre-selected sheet, the in-flight `Collapse:` row) /
-`denial_take_bbcode` / `denial_refusal_reason` / `style_send_denial_button`. **`DENIAL_VERDICTS` holds
-all four faces of an outcome in one entry** — line, whether it quotes turns, the button, the severity,
-the reason — the `HUNT_EMPTY_REFUSALS` idiom, and for the same reason: separate lookups are free to
-disagree.
-
-- **`repelled` and `horizon` are NOT interchangeable, and the arc has already shipped that confusion
-  twice.** `repelled` is a verdict about the **PARTY** (its kills do not outpace the herd's regrowth,
-  so no amount of waiting gets there — the remedy is HANDS); `horizon` is a verdict about the
-  **CLOCK**. Rendering one for the other blames the herd for the party's problem.
-- **NEITHER OUTCOME BLOCKS THE SEND, and the ONE case that does is not an outcome at all.** A raid
-  that cannot get there keeps working the herd until it is recalled (`plan_denial_raid.md` §6 Q2), so
-  the launch verdict warns (`armed`) and the player is trusted, exactly as a slow hunting raid is —
-  **including a party the player has deliberately stepped DOWN below the requirement**, which is the
-  `repelled` warn-and-trust case and keeps `Send Anyway (never collapses)`.
-  **`SourceForecast.denial_is_short_handed(needed, idle)` is the exception**: `denial_party_needed >
-  idle` with a `denial_party_needed > 0`, i.e. the band cannot field the party this herd REQUIRES
-  however it dials the stepper. That is a fact about the BAND rather than a choice, so the pre-selected
-  sheet's Send goes visible-and-disabled-with-its-reason (`DENIAL_SHORT_HANDED_BUTTON`, ghost), the
-  banner states `denial_short_handed_reason` (BOTH numbers) in place of the verdict, and an armed
-  click on that herd commits nothing. **`DENIAL_PARTY_NEEDED_NONE` never refuses** — `0` is not "not
-  enough hunters" but "no quoted party drives this herd down", which covers a quarry nothing can bring
-  into contact (wariness ≥ 1) where more hands never help. `denial_short_handed_reason`
-  **SUPERSEDES the repelled refusal rather than joining it**: both name the party the sim quotes.
-- **THE OUTCOME LEADS THE SENTENCE AND THE NUMBER IS A CLAUSE ON IT.** That is the structural form of
-  *"never render a blank turn count without its outcome"*: there is no branch in which the number can
-  render alone, and none in which its absence renders as silence. An outcome that quotes no turns
-  (`repelled`, `horizon`) carries `turns: false` in its entry and the clause is never appended.
-- **`0` ON A TURN FIELD MEANS "NOT WITHIN THE HORIZON" ON THAT END, never "immediately"**, and `low`
-  is the FEWEST turns.
-- **THE EXPECTATION LEADS THE SENTENCE WHEREVER THE SIM BOUNDED ONE, and the spread follows it.**
-  Every other number on this sheet — the kill count, the food hauled, the waste left on the range — is
-  priced at `turns_to_collapse`, so a verdict leading with any other draw describes a different raid
-  from the take line two rows beneath it. Reported from play: a Red Deer raid read *"≈12 turns on a
-  good run"* over a take of 180 kills, which is the FORTY-SEVEN-turn expectation's take. Both numbers
-  were individually true, which is why nothing caught it.
-- **AN UNBOUNDED END IS STATED AS UNBOUNDED, NEVER DROPPED.** The rule this replaced quoted `low`
-  alone whenever `high` ran past the horizon and printed no expectation at all — the one figure that
-  matched the rest of the sheet was the one never rendered. `denial_turns_clause` has five shapes and
-  no branch of it can print a lone optimistic number as though it were the answer:
-
-  | shape | reads |
-  |---|---|
-  | all three bounded | `in ≈20 turns from launch — between 12 and 31 depending on the run` |
-  | `high` unbounded | `in ≈47 turns from launch — as few as 12 on a good run, and a bad one may not finish` |
-  | the EXPECTATION unbounded | `only on a good run — ≈12 turns from launch, and the raid is not expected to finish inside the forecast` |
-  | `low == high` | the lead figure alone — a degenerate distribution, so `between 8 and 8` would be a spread for nothing |
-  | nothing bounded | no clause; the outcome word stands alone |
-
-  "On a good run" is the right words in the THIRD row and nowhere else — there the expectation itself
-  ran past the horizon, so luck genuinely is the only way there, and the clause says so outright.
-  `denial_turns_phrase` is the LEAD figure alone; the spread lives in the clause, so "which number
-  leads" is answerable in exactly one place.
-- **THE BAND IS AN ESTIMATE, NOT A PROMISE, AND THE SHEET SAYS SO.** `turns_to_collapse` is an
-  integral over many stochastic retreat draws, so a lucky run really can finish sooner than the reported
-  low (measured: a seeded raid landed on turn 7 against a reported low of 8). Every form wears `≈`, and
-  `DENIAL_ESTIMATE_CAVEAT` rides under any sheet verdict that quotes a number — and under none that does
-  not, since a caveat about an absent number reads as one that is there.
-
-### The waste is STATED, and it is not dressed as a warning
-
-On a hunt an unhauled kill is an occasional overflow and wears `HUNT_FORECAST_WARN_GLYPH`'s `⚠`; on a
-raid it is essentially the whole take and it is the **point** of the mission. `denial_take_bbcode` is
-therefore a quiet `INK_DIM` line — `kills ≈55 Wild Boar · brings home 6.00 food · leaves 214.00 on the
-range` — with each account rendered only when the quarry pays it (the render-only-when-non-zero rule),
-and no alarm glyph anywhere. It renders under the pre-selected sheet's verdict, and as the hover
-banner's TOOLTIP (the banner itself would pass 1500px with it beside the verdict).
-
-- **It salvages MATERIALS, one ` · brings home 22.00 hide` clause per material, never summed**: on an
-  inedible quarry that is the whole of what it brings home (`carry_room_biomass` answers
-  `NO_CARRY_BOUND` for a species paying no provisions, so the pack never fills). The verb is repeated
-  rather than shared with the food clause, which is optional.
-- **`SourceForecast.denial_waste_face` is the ONE spelling of "what was left on the range"**, and a
-  quarry that wastes nothing renders NO clause, not a zero.
-
-### The verdict counts from LAUNCH, and the span is named in the sentence
-
-`turns_to_collapse` counts the turns the party spends **working the herd**. Reported from play: the
-verdict read *"Wild Boar past recovery in ≈5–8 turns"* while the HUNT readout always adds its round
-trip (`HUNT_FORECAST_TRAVEL_BREAKDOWN`) — two missions quoting bare turn counts that meant different
-spans, and the denial one short by the walk.
-
-**The OUTBOUND leg is in scope and the RETURN leg is not**, and the asymmetry with the hunt readout is
-the reason. A hunt's payload only counts once it is carried home, so its headline is the whole round
-trip. A denial verdict is about the **herd crossing a threshold** — an event that happens on the range
-the moment the party arrives and starts killing — so the walk home falls after the event the sentence
-is about and adding it would over-state the wait for the thing being promised.
-
-- **`SourceForecast.outbound_travel_turns` is a READING of the round trip, never a second measurement**:
-  `ceil(round_trip / TRAVEL_LEGS_PER_ROUND_TRIP)`, which is exactly `ceil(one_way / move_rate)` by the
-  nested-division identity `ceil(ceil(x)/n) == ceil(x/n)`. There is one definition of travel in this
-  client and it mirrors the server's launch feed; a fresh `hex_distance ÷ move_rate` here would be a
-  second one free to drift.
-- **`denial_forecast` shifts every BOUNDED end and leaves `DENIAL_TURNS_BEYOND_HORIZON` alone.** `0` is
-  not a turn count — it says the projection never bounded that end — and turns of walking do not bound
-  it either.
-- **BOTH SURFACES NAME THEIR SPAN; neither is bare.** The launch hover passes the band and reads
-  *"…in ≈7–10 turns from launch (2 of them travel)"* (the split rendered only where there IS travel to
-  split off, the hunt breakdown's own rule); the in-flight drawer passes NO band, carries
-  `DENIAL_TRAVEL_UNKNOWN`, and reads *"…in ≈3–5 turns of raiding"*. The sentinel is `-1` rather than
-  `0` for the `HUNT_RATE_UNAVAILABLE` reason: a band standing on its quarry has a real zero-turn walk
-  and must still read *from launch*.
-- **The in-flight surface quotes the raiding span because it cannot honestly quote the other one.** A
-  denial mission publishes no arrival, so the party's REMAINING walk is not on the wire,
-  and adding the leg from the HOME BAND's tile would quote a distance the party may have finished turns
-  ago. Closing that needs a per-party arrival on the wire — server-side work.
-
-### The `horizon` verdict says HOW LONG the forecast is
-
-*"Wild Aurochs is still standing when the forecast runs out"* names a clock the player cannot see — the
-same hedge the hunt sheet's *"away many turns"* was, and unactionable for the same reason. Where the
-cohort carries `expeditionForecastHorizonTurns` the sentence quotes it:
-**`%s is still standing after %d turns%s`**, `line_bounded` on the `DENIAL_VERDICTS[horizon]` entry.
-
-- **The figure rides the SAME clock the turn clause would have.** It is shifted by
-  `_denial_turns_from_launch` and closed by `denial_span` — the ONE resolution of *from launch* vs *of
-  raiding*, extracted so the sentence and the clause beneath it cannot name two spans in one verdict.
-  A launch hover reads *"…after 68 turns from launch"*; the in-flight drawer, which passes no band,
-  reads *"…after 60 turns of raiding"* — **the HUNTING bound, named as such**, rather than a trip
-  figure it has no travel term to support.
-- **No `≈`, unlike every other collapse figure.** The band is an estimate over stochastic
-  draws; the horizon is a config constant and the walk is arithmetic, so the number is exact and
-  wearing the estimate glyph would misdescribe it.
-- **The `turns` flag stays `false`.** This outcome has no collapse figures to quote, and the clause
-  states the collapse band; what the sentence states is how long the projection ran before giving up.
-  The composition therefore lives in `denial_verdict_text` via `_denial_bounded_line`, not in the
-  clause.
-- **`denial_forecast` takes the horizon off whichever cohort the caller has** — the band on a launch
-  hover, the launched party through the trailing `horizon_cohort` argument in the in-flight drawer
-  (`DetailFormat.expedition_collapse_line`). It is a global lever echoed on every cohort, so any
-  cohort answers it; `horizon_cohort` is read for the horizon ONLY and never for travel, which is the
-  whole reason that caller passes no band.
-- **A cohort carrying no horizon keeps the bare `line`.** `0` would render *"after 0 turns"*, which is
-  worse than the hedge.
-- **PNG-less, driven, and asserted as a set** in `ui_preview`'s `chapters/band_expedition.gd`: the two
-  spans by EQUALITY against sentences spelled out there (the pair is the claim — a builder ignoring
-  `travel` satisfies the first alone, one that always shifted satisfies the second alone) plus the
-  no-lever fallback. There is no rendered `horizon` denial row in either harness, and a sentence is a
-  string: a frame would show a plausible verdict whichever clock it quoted.
-
-### The mission's mark is `💀`, on all three surfaces
-
-**Every party mission mark on the panel is `hud/` ART now.** The Parties row's body `Button` carries
-it on `icon` (`HudWidgets.set_button_mission_mark`), the parties inspector strip's title and the
-faction page's party rows put a `HudWidgets.build_mission_mark` `TextureRect` beside the text, and the
-selection card's party row takes it through `SelectionCardController._band_row_sprite`. The four marks
-are `hud/scout.png`, `deny.png`, `trade.png` and `station.png`, named by
-`HudFormat.expedition_mission_mark`; the text glyph is only the fallback on a null texture.
-`HudFormat.panel_expedition_summary` returns the row text with no mark in it, so no emoji sits inside
-a plain Label string. `ui_preview`'s `station_party_marks` frame draws all four on one Parties list.
-
-`HudComposeVocab.BAND_VERBS`' Deny entry (the verb button), `HudFormat.PANEL_EXPEDITION_DENY_GLYPH`
-(the Active-parties row) and `MapView.EXPEDITION_DENY_GLYPH` (the map marker) are one glyph, so the
-mission reads the same at every scale. The parties row deliberately renders **no floor glyph** — the
-mission has no floor. The map marker takes no phase decoration beyond the awaiting-orders pulse every
-party shares.
 
 ### THE RECALL VERB FOLLOWS THE SIM, AND A CANCEL ASKS NOTHING
 
@@ -4449,12 +4210,12 @@ band's own drawer, and pressing its confirm emits **`split_band_requested`**
 `split_band <faction> <band> <workers>`. No party can settle: a scouting party is composed for
 scouting, and no party surface carries a settle order.
 
-**IT IS GATED ON WORKERS, NOT ON IDLE WORKERS**, unlike Scout, Deny and Trade. A split divides the
+**IT IS GATED ON WORKERS, NOT ON IDLE WORKERS**, unlike Scout and Trade. A split divides the
 band; an assignment held by someone who leaves lapses with them, so a band whose every hand is busy
 may still split. `_split_worker_pool` is the cohort's `working_age` straight off the dict, which is
 the same quantity the sim bounds the command by (`available_workers`), so the stepper's ceiling and
 the server's refusal cannot disagree. `BandPanelController.verb_enabled` holds both gates, so on zero
-idle the three expedition verbs grey while `⌂ Split` stays live (`band_panel_no_idle`).
+idle the two expedition verbs grey while `⌂ Split` stays live (`band_panel_no_idle`).
 
 **THE SHEET IS THE STEPPER AND THE BUTTON, AND THE CONSEQUENCE RIDES THE `Workers` LABEL'S TOOLTIP,
 BECAUSE THE INPUT IS ONE NUMBER.** The tooltip (`BandPanelController._split_tooltip`, plain text, one
@@ -4522,25 +4283,7 @@ the expedition sheets want. This sheet passes `SPLIT_STEPPER_LABEL` (`Workers`):
 whole claim is *this is not a party* must not label its one input `Party`.
 
 
-### The KIT row rides the Deny and Scout sheets
-
-The Deny sheet mounts `KitRoster.build_kit_row` **directly under the party stepper (and its `of N
-idle` note)** — the spec, the effective-tier rule and the command token all live in `labor-ui.md` →
-"THE KIT IS CHOSEN ON THE SHEET". Three consequences are this sheet's own:
-
-- **The denial payload carries `kit_id` + `default_kit_id`** and nothing else; the four-token grammar
-  admits the named `kit <id>` pair and no positional. `_mount_kit_row` is `BandPanelController`'s
-  small helper for it.
-- **The kit is resolved against the PREY when one is set**, exactly as the row is mounted —
-  `resolve_selection` skips a kit this animal withholds, so a question asked without the herd could
-  settle on a kit the picker then greys out. With no prey nothing is withheld. The composed choice is
-  reset with a new prey (`set_party_quarry`) and with the verb.
-- **Until the forecast answers, the pre-selected sheet renders the COMBAT GATE and the pending (or
-  failed) line and NOTHING ELSE below the kit hint** (`_mount_kit_gate_line`) — no verdict, no caveat,
-  no take line. The Send stays live and plainly styled. With no prey the kit prices the hover instead:
-  the banner reads `DENIAL_FORECAST_PENDING` until the answer lands.
-
-### …and the SCOUT sheet mounts it too, on the `expedition` job
+### The KIT row rides the SCOUT sheet, on the `expedition` job
 
 A scouting party resolves `KitRoster.JOB_EXPEDITION` (the spec, the gear line and the no-withholding
 rule are in `labor-ui.md` → "The `expedition` job"), and three things are this sheet's own:
@@ -4555,7 +4298,7 @@ rule are in `labor-ui.md` → "The `expedition` job"), and three things are this
   `send_expedition_requested` with the pair. `Main.format_send_expedition` appends the tail through
   `_kit_token`, which OMITS it at the job default — so a composition that never touched the picker
   sends no kit and the sim resolves its own default. `HudWidgets.SEND_EXPEDITION_CONFIRM_META` is the
-  confirm's handle, the three missions' sends being different signals with non-interchangeable
+  confirm's handle, the missions' sends being different signals with non-interchangeable
   payloads.
 
 **THE TRADE SHEET QUOTES NO KIT AT ALL.** It mounts no picker, its payload carries
@@ -4564,63 +4307,8 @@ no `kit_id`, and `_kit_token` therefore emits nothing — so `send_trade_expedit
 
 ### Frames
 
-`band_panel_preview`: **`band_panel_compose_deny_kit`** (the picker CLOSED, on a band whose SLED has
-run dry — so the hint reads `attack 20.0 · carry 12.0 per hunter · spears 74 · sled dry` and a hint
-quoting the roster's fresh 40 fails there and nowhere else; the attack stays EQUIPPED on the same
-line, which is what stops "quote the bare tier for everything" passing instead) ·
-**`band_panel_compose_deny_kit_open`** (the popup — an embedded subwindow, so it lands in the capture;
-the structural claims ride the assertion, a screenshot being unable to say which item carries the
-radio dot: this verb's kits and only those, the default TAGGED, `none` LAST, exactly one marked) ·
-**`band_panel_compose_deny`** (the sheet on the band's drawer, no prey: party, kit, the plain send, and
-the three absent floor surfaces) · **`band_panel_deny_hover`** (the send armed and the pointer over the
-boar: `DENY Saltmarch → Wild Boar · <the range verdict>`) · **`band_panel_deny_hover_two_prey`** (a hex
-holding two eligible herds before the answer lands: `Rabbit Warren +1 more · Costing the raid's toll…`)
-· **`band_panel_compose_deny_prey`** (the boar pre-selected: the Prey row, the verdict, the caveat, the
-take, a plain live Send) · **`band_panel_compose_deny_short_handed`** (a herd needing eleven against
-three idle: `Not Enough Hunters`, disabled, the reason naming both numbers) ·
-**`band_panel_compose_deny_two_prey`** (the wolf chosen off a two-herd hex, the Prey row's `⋯` marking
-it). The repelled, zero-travel, open-high and short-handed verdicts are also asserted PNG-less on the
-hover banner, by equality, each against a table staged for it. `cargo xtask command-guard` carries the
-token's half — it composes a non-default kit on every grammar that takes one and parses every line with
-the real server parser, which is the only thing that can assert the four-token grammar. The in-flight
-half is `ui_preview`'s `expedition_denial_panel`.
-
-## A HEX CAN HOLD MORE THAN ONE HERD, AND THE MAP CLICK NAMES ONLY THE HEX
-
-Reported from play against the denial sheet: a tile holding a Rabbit warren **and** a Wolf pack picks
-one of them and offers no way to reach the other. The mechanism is structural, not a resolution bug —
-`TargetingController.try_dispatch` is handed a **`tile_info`**, so `_huntable_herd_on_tile` can only
-answer with the hex's first eligible herd, and re-clicking answers the same one. There was no input
-anywhere that named a herd within a tile.
-
-**The click opens a CHOOSER where the hex holds more than one eligible herd**
-(`TargetingController._open_quarry_chooser`): choosing a herd there commits under an armed pick, and
-pre-selects it as the sheet's prey under the passive highlight. The hover already names the first and
-counts the rest (`Rabbit Warren +1 more`), so the player knows before clicking that the click will
-ask. Once a prey is set, the Prey row carries its own `⋯` (`_build_quarry_choices_menu`,
-`HudWidgets.QUARRY_CHOICES_META`) listing the hex's eligible herds as radio-check items, the current one
-marked, so the choice between two herds on one hex can be made against the sheet's own forecast.
-
-- **It is a `PopupMenu` at the pointer**, parented into the HUD host and styled as the console's own
-  menu (`HudStyle.apply_popup_menu`), one entry per eligible herd named as the herd drawer names it,
-  with the species' bundled ART as the item icon where there is any (capped at
-  `HudWorkVocab.WORK_ROW_ICON_WIDTH`) — **Unicode ships ONE deer**, so an emoji-only menu would render
-  two roster species identically and defeat its own purpose. Dismissing it leaves the pick armed.
-- **It appears only where there is a choice** — one eligible herd commits straight from the click.
-- **`TargetingController.choose_quarry` is THE one adoption of a quarry**, shared by the single-herd
-  click and the chooser: same eligibility test, then the pick's commit. `eligible_quarries_on_tile`
-  derives the candidate set **LIVE from `world_herds`**, never stashed at the pick — herds migrate, and
-  a captured set goes on offering a herd that has walked off the tile. It reads the same snapshot array
-  `tile_info.herds` is built from, so the click's own resolution and the list cannot disagree about
-  what is standing there.
-
-### Frames
-
-`band_panel_deny_hover_two_prey` — a warren and a wolf pack on ONE hex, the hover naming the warren
-`+1 more`. The pair is deliberately a food quarry beside an **inedible** one: they differ in art and in
-name, so a chooser that offered one herd twice could not pass. Driven through the REAL `id_pressed`:
-the click opens the chooser and sends nothing, the chooser lists exactly two, and choosing the wolf
-sends ONE raid at the wolf, after which the pick is down and the sheet closed.
+`cargo xtask command-guard` composes a non-default kit on every grammar that takes one and parses every
+line with the real server parser.
 
 ## A SHIPMENT IS THE TRADE VERB, AND IT SHARES NO FIELD WITH A HUNTING PARTY (arc #527, issue #517)
 
@@ -4634,7 +4322,7 @@ set, the click the send arms.
 **The launch grammar is its own** — `send_trade_expedition <faction> <band> <party_workers>
 <destination_band_id> [food <amount>] [material <material_id> <amount>]... [kit <id>]` — whose tail
 is a REPEATED manifest, so the HUD carries a **`send_trade_expedition_requested`** signal of its own
-whose payload holds a cargo LIST. That is the `send_denial_raid_requested` precedent: a grammar no
+whose payload holds a cargo LIST. A grammar no
 other party verb's payload could express gets its own signal, and `Main.format_send_trade_expedition`
 is its own builder for the same reason.
 
@@ -5025,7 +4713,7 @@ ring caret's offer test.
 title `Label` that was already there, so the strip's reservation does not move; the label CLIPS, this
 zone's standing rule, and the clause is appended rather than given its own child precisely so it is
 the first thing to go. `DetailFormat.standing_rung_face` routes through **`rung_row_value`**, the same
-fork the tile card's rung row goes through — so the hazard mark, `slipping`/`drifting`, `not being built`,
+fork the tile card's rung row goes through — so the hazard mark, `not being built`,
 `Held`, `Reverting` and the floored percent all arrive already decided, and the two surfaces cannot
 word one rung differently. It takes **no `declared_rung` and no `build_crew`**: both are countdown
 terms and a STANDING rung returns on `rung_row_value`'s first branch, so accepting them would
@@ -5438,7 +5126,7 @@ frame the player adjusted it.
 `docs/plan_civilization_steps.md` §One work party. There is no hunting expedition: a herd past the
 band's apron is composed on the herd's OWN sheet as an ordinary hunt whose crew posts a caravan (`labor-ui.md` → "A FAR SOURCE IS AN ORDINARY SHEET"), so a
 second, detached way to hunt the same herd would be two answers to one question. The band verbs
-(`HudComposeVocab.BAND_VERBS`) are Move · Scout · Deny · Trade · Split, and neither the herd drawer
+(`HudComposeVocab.BAND_VERBS`) are Move · Scout · Trade · Split, and neither the herd drawer
 nor the Band panel launches a hunting party.
 
 ## The Peoples tab (issue #549)
@@ -5553,10 +5241,12 @@ none of them a new panel.
   state). Built by `_fill_station_compose_sheet`: `With <host> · N tiles <bearing>` (the shipment's
   `To` row sentence and remembered-sighting hover), a `People` stepper capped at the free workers,
   `N of M free workers · fed from <band>'s food`, and one explanation line. The lag in it is
-  `SourceForecast.station_news_delay_turns`, the sim's `station_report_delay`: the whole wrapped hex
-  distance from where the tie last saw the host to this band's live tile, `0` within the band's
-  `comm_range_tiles` (the line then reads `Their news reaches you the same turn.`), else
-  `ceil(distance / band_move_tiles_per_turn)`. It reads `a walk` where the band publishes no move rate.
+  `SourceForecast.station_news_delay_turns`, an estimate of the sim's `station_report_delay` (the sim
+  walks a path by travel time; the client has no path query): from the wrapped hex distance between
+  where the tie last saw the host and this band's live tile, `0` within the band's `comm_range_tiles`
+  (the line then reads `Their news reaches you the same turn.`), else
+  `ceil((distance - comm_range_tiles) / band_move_tiles_per_turn)`, worded `about N turns late`. It
+  reads `a walk` where the band publishes no pace.
   No kit row: the server defaults it, so `format_station_expedition` sends none.
 - **The order** rides its own `station_expedition_requested` signal (`BandPanelController` →
   `HudLayer` → `Main._on_hud_station_expedition`), the `send_trade_expedition_requested` precedent, and
@@ -6249,24 +5939,25 @@ its own epsilon (0.005) and a two-decimal format.
   sheet's shape) opens in the drawer of the band whose Peoples tab it was pressed from: tick road rights /
   hospitality, add **agreed-trade bundles** (`_mount_bundle_editor`: what a shipment carries, what the
   receiver pays back, both named and neither drawn, since a treaty binds both peoples and moves no goods
-  until a shipment is made), then send it where it can go. **A bundle must carry something** (the sim
+  until a shipment is made), then send it. Who sends, where it goes and how many walk are never asked (see `warn-off.md`): the send is
+`Propose treaty` by road and by envoy alike, an envoy being a party of one, and its hover says who goes. **A bundle must carry something** (the sim
   refuses an empty carried-side, which any cargo would cover); one that does not greys the send with the
   reason in amber beside it. **Over the road** (`propose_treaty <f> <band> <dest_band> ...`) when a
   published standing link joins this band to a band of theirs (`treaties.standing_links`, never computed
-  here; a choice row when several); otherwise **by an envoy** (`send_envoy <f> <band> <party> <dest_band>
-  ...`): the party stepper beside the trade party picker's, the destination one of the bands of theirs the
+  here); otherwise **by an envoy** (`send_envoy <f> <band> 1 <dest_band>
+  ...`): the destination the known band of theirs nearest the sender, drawn from the bands of theirs the
   client can name (`known_bands_of_people`: foreign bands in sight, standing-link ends, dealing parties,
   then the bands a LIVE tie remembers, filed under their people by the tie's `subject_faction` -- clock 1,
   0 is a real people; a parked tie is refused by the sim and left out; a people met only through such a
-  tie is a Peoples row via `remembered_factions`), greyed with its reason where none is known. The sending band is the band whose page the sheet was opened
-  from.
+  tie is a Peoples row via `remembered_factions`), greyed with its reason where none is known. The sending band is `_sender_for_people`'s answer when the sheet
+  opens on a tribe's page, else the band whose page the sheet was opened from.
 - **An envoy's row** in the Parties zone is `Brackwater · Road rights · Hospitality` (its destination and
   the terms it carries, from the cohort's `envoy_terms`), one line clipped by the row, with the whole
   proposal on its hover, under the `✉` mark (mission `envoy`: no bundled art, the glyph branch).
-- **The tab bar holds five tabs.** The Dealings tab once made six and the bar overran the strip (the card widened
-  past its reserved edge, so the dock's border ran through the tab bar and the rows). Font 11, separation 2,
-  tab padding 2 and badge padding 3 hold it at 303px of the 354px interior as a band normally wears its
-  badges and 347px with all five at two digits; `treaties.gd` asserts both.
+- **The band page's tab bar holds six tabs** (Band, Work, Parties, Stores, Trade, Peoples), each a `PanelTabs`
+  cell (`hud-modules.md` -> "Page tabs") sharing the side dock's strip equally, with its zone's mark
+  (`ZONE_SPEC_MARK`) above the word and the count badge laid over the mark, taking no width. `treaties.gd`
+  asserts the fit with every badge at two digits and the tabs' geometry.
 
 ### Frames
 
@@ -6319,7 +6010,7 @@ The card's content is therefore shorter than the Warrior's. Asserted in `_assert
 ## A city's page and a ward's header (#865)
 
 The panel's subject can be a city: `BandPanelController._city_page_id` is the tribe page's twin (`render_city`, the
-`TribePage` in city mode, `CITY_ZONE_LAYOUT` naming the first tab `City`). A ward's own panel titles itself
+`TribePage` in city mode, `CITY_ZONE_LAYOUT` naming the first tab `City`, then `Work` and `Military`). A ward's own panel titles itself
 `<name> ward` (`TribeRoster.band_label` in `render_band`'s `set_header`), its breadcrumb reads `‹ Reedwater › Greyfen
 ward` and returns to the city page, and the leader block words the head by `HudFormat.band_leader_phrase`
 (`Alderman` / `Ward council`, the seat's `Mayor` / `City assembly`). A band with a join clock states
@@ -6395,3 +6086,6 @@ are in `tribe-panel.md` -> "A city on screen".
 - A good's mark is `ProductionWidgets.icon_for`, the one good-id lookup shared with the bench:
   `provisions` is the HUD food mark, `fodder` the crop-role art, items and materials `hud/<id>`,
   plant goods their `FloraSprites` art. A good with none draws a faint dot.
+
+The Peoples row's name line ends with two `RegardFace`s, theirs then ours, in every mode; they replace the
+old goodwill and word cells. What they draw and say is in `warn-off.md` "Asks and answers".

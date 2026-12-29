@@ -3,7 +3,7 @@ extends RefCounted
 
 ## **THE CAMP-UNDER-ATTACK STORY** (`docs/plan_battles.md`, "Camp under attack"): the controller that turns the snapshot's
 ## sighted armies, order of battle, battles and occupations into the surfaces the player answers on -- the warning and the
-## gates -- and the map's reach ring, arrow, flag and battlefield mark. **The battle itself is `BattleController`'s one panel**
+## gates -- and the map's camp outline, arrow, flag and battlefield mark. **The battle itself is `BattleController`'s one panel**
 ## (replay, verdict, cost, live rows); this controller only publishes the map's marks (the battlefields are `BattleController`'s held battles, read through
 ## `set_battlefield_provider`) and says how the camp's morale moved (`morale_move`).
 ##
@@ -45,7 +45,7 @@ signal cancel_move_requested
 signal answers_changed(rows: Array)
 ## The End-turn control's caption: "End turn · battle at <camp>", or `""` when no camp has an army at its gates.
 signal end_turn_caption_changed(text: String)
-## The map's reach rings, arrows, flags and battlefield marks changed.
+## The map's threatened camps, arrows, flags and battlefield marks changed.
 signal map_story_changed(story: Dictionary)
 ## "See their army ›" on either card: the sighted entry whose enemy-army card the HUD opens.
 signal see_army_requested(army: Dictionary)

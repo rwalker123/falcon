@@ -22,6 +22,8 @@ const TAB_NAME_PREFIX := "StageTab_"
 
 ## The held surfaces, the showing one or the waiting questions changed: the orb's rows and the strip follow.
 signal changed
+## The stage stepped aside for a map pick, or came back. A surface that paints on the map follows it.
+signal suspended_changed
 ## The badge was pressed: `Hud` opens the orb's attention list.
 signal waiting_requested
 
@@ -84,6 +86,7 @@ func set_suspended(suspended: bool) -> void:
 		return
 	_suspended = suspended
 	_root.visible = not suspended
+	suspended_changed.emit()
 	if suspended:
 		return
 	if _history.is_empty() and not _queued.is_empty():
@@ -464,17 +467,18 @@ func _rebuild_strip() -> void:
 		_strip_row.add_child(_build_badge(held))
 	_size_strip(stage_rect())
 
-## Put the strip across the top of `rect`. TRIM FIRST, then the minimum, then the size: a Control's size is clamped to
+## Centre the strip along the top of `rect`, no wider than `STRIP_MAX_WIDTH`. TRIM FIRST, then the minimum, then the size: a Control's size is clamped to
 ## its current minimum, so a stage that narrowed would keep the strip as wide as its untrimmed tabs.
 func _size_strip(rect: Rect2) -> void:
-	_fit_strip()
-	_strip.position = rect.position
-	_strip.custom_minimum_size = Vector2(rect.size.x, HudStageVocab.STRIP_HEIGHT)
-	_strip.size = Vector2(rect.size.x, HudStageVocab.STRIP_HEIGHT)
+	var width := minf(rect.size.x, HudStageVocab.STRIP_MAX_WIDTH)
+	_fit_strip(width)
+	_strip.position = rect.position + Vector2(floorf((rect.size.x - width) * 0.5), 0.0)
+	_strip.custom_minimum_size = Vector2(width, HudStageVocab.STRIP_HEIGHT)
+	_strip.size = Vector2(width, HudStageVocab.STRIP_HEIGHT)
 
-## Titles too long for the stage (two peoples' names in a narrow room) trim, their tooltip having them whole; while the
+## Titles too long for a strip `width` wide (two peoples' names in a narrow room) trim, their tooltip having them whole; while the
 ## strip fits, every tab is its title's own width.
-func _fit_strip() -> void:
+func _fit_strip(width: float) -> void:
 	if _strip_row == null:
 		return
 	var tabs: Array[Button] = []
@@ -491,7 +495,7 @@ func _fit_strip() -> void:
 	if spacer == null:
 		return
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	if _strip_row.get_combined_minimum_size().x + 2.0 * HudStageVocab.STRIP_PAD_X <= stage_rect().size.x:
+	if _strip_row.get_combined_minimum_size().x + 2.0 * HudStageVocab.STRIP_PAD_X <= width:
 		return
 	spacer.size_flags_horizontal = Control.SIZE_FILL
 	for tab in tabs:
