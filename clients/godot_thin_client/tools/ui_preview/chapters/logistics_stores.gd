@@ -15,7 +15,7 @@ const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const BAND_PANEL_RESERVER := &"band_panel"
 
-const EXPECTED_CHECKPOINTS := 60
+const EXPECTED_CHECKPOINTS := 78
 
 var h
 
@@ -29,6 +29,8 @@ const PIT_BRANCH := "food_stores"
 const STORAGE := "storage"
 ## Pixel tolerance when a drawn colour is read back off the frame.
 const COLOUR_TOLERANCE := 0.08
+## Where the narrowest-column search starts (the side-dock screenshot in Ray's playtest note was about this wide).
+const STRESS_WIDTH := 300.0
 const TRIBE_ID := 3
 const TRIBE_NAME := "Redwater tribe"
 
@@ -109,12 +111,16 @@ func _find_all_meta(root: Node, meta, out: Array = []) -> Array:
 		_find_all_meta(child, meta, out)
 	return out
 
+## The line's ink: the rain mark's tint (white art, tinted with the line's ink).
 func _head_ink(zone: Node) -> Color:
-	for line in _find_all_meta(zone, HudStoresVocab.WEARING_LINE_META):
-		for child in line.get_children():
-			if child is Label:
-				return (child as Label).get_theme_color("font_color")
+	for rain in _find_all_meta(zone, HudStoresVocab.WEARING_RAIN_META):
+		return (rain as CanvasItem).modulate
 	return Color(0, 0, 0, 0)
+
+## The goods marks of the wearing-out line, in order, as ids.
+func _wearing_goods(zone: Node) -> Array:
+	return _find_all_meta(zone, HudStoresVocab.WEARING_GOOD_META).filter(func(n): return (n as Control).visible).map(
+		func(n): return String(n.get_meta(HudStoresVocab.WEARING_GOOD_META)))
 
 func _view_of(zone: Node, good: String) -> StoreRowView:
 	for node in _find_all_meta(zone, "store_good"):
@@ -184,9 +190,165 @@ func run(harness) -> void:
 	h._hud.update_ladder_knowledge([{"knowledge_id": STORAGE, "display_name": "Storage", "branch": PIT_BRANCH,
 		"order": 1, "is_step": true}])
 	await _stores_tab(panel)
+	await _icon_states(panel)
 	await _long_move_banner()
 	_flow_and_transfers()
 	await _work_rows_and_cards()
+
+# ---- THE ROW'S CELLS AS NUMBER + ICON ------------------------------------------------------------------------------
+
+## A roster with every status the right-hand cells draw: one good per state, seven of them wearing out in the open.
+func _status_rows() -> Array:
+	return [
+		_good("provisions", "food", 8.0, {"status": 0, "short": 22, "urgency": 1, "runout": 1.0}),
+		_good("fodder", "food", 20.0, {"status": 7}),
+		_good("hide", "material", 10.0, {"status": 1, "short": 3, "goal": 12.0, "making": 2, "open": 6.0, "used": _weather(0.4)}),
+		_good("fibre", "material", 10.0, {"status": 2, "goal": 14.0, "open": 9.0, "used": _weather(0.3)}),
+		_good("wood", "material", 20.0, {"status": 2, "goal": 40.0, "forecast": 26.0, "open": 12.0, "used": _weather(0.2)}),
+		_good("bone", "material", 8.0, {"open": 3.0, "used": _weather(0.05)}),
+		_good("stone", "material", 30.0, {"status": 3, "give_routine": 18, "open": 10.0, "used": _weather(0.04)}),
+		_good("cordage", "material", 5.0, {"status": 4}),
+		_good("leather", "material", 6.0, {"status": 5, "runout": 9.4, "in_stores": 10.0}),
+		_good("timber", "material", 14.0, {"status": 1, "short": 22, "coming": 22, "open": 4.0, "used": _weather(0.03)}),
+		_good("clay", "material", 22.0, {"leaving": 5}),
+		_good("spears", "kit", 14.0, {"status": 1, "short": 3, "coming": 2, "hands": 6.0, "goal": 8.0, "open": 8.0, "used": _weather(0.15)}),
+		_good("baskets", "kit", 7.0, {"hands": 5.0}),
+	]
+
+func _icon_band() -> Dictionary:
+	var band := _band(_status_rows(), [_save_row(true, false)])
+	band["transfer_crossings"] = [{"cause": HudTradeVocab.CAUSE_DELIVERED, "commodity": "baskets", "direction": HudTradeVocab.DIRECTION_IN,
+		"amount": 12.0, "counterparty_name": "Millstone", "counterparty_band_id": OTHER_BAND_ID}]
+	return band
+
+func _cell(zone: Node, good: String, slot: String) -> Dictionary:
+	var view := _view_of(zone, good)
+	if view == null:
+		return {}
+	var cells := HudStoresVocab.cells_in(view.cells(), slot)
+	return cells[0] if not cells.is_empty() else {}
+
+func _cell_is(cell: Dictionary, text: String, icon: String, ink: Color) -> bool:
+	return not cell.is_empty() and cell["text"] == text and cell["icon"] == icon and (cell["ink"] as Color).is_equal_approx(ink)
+
+func _icon_states(panel: BandCityPanel) -> void:
+	var bandpanel = h._hud._bandpanel
+	var band := _icon_band()
+	h._hud.update_band_alerts([band])
+	panel.set_dock(SIDE_LEFT)
+	bandpanel.render_band(band)
+	panel.set_active_tab(BandCityPanel.ZONE_STORES)
+	await h._settle()
+	await h._settle()
+	await h._settle()
+	await h._save("stores_icons_side")
+	var zone: Control = panel.block_host(BandCityPanel.ZONE_STORES, null)
+	var width: float = zone.get_global_rect().size.x
+	# The narrowest column every row still holds its name, bar and cells in: the dock must be at least that wide.
+	var narrowest := 0.0
+	for node in _find_all_meta(zone, "store_good"):
+		var view := node as StoreRowView
+		var before := view.size.x
+		var probe := STRESS_WIDTH
+		while probe < width:
+			view.size.x = probe
+			if view.fits():
+				break
+			probe += 4.0
+		narrowest = maxf(narrowest, probe)
+		view.size.x = before
+	h._assert_hud("every row keeps its name, bar and cells inside the side dock's %s px; the narrowest column that holds the fullest row is %s px" % [width, narrowest],
+		narrowest <= width)
+	var s := HudStoresVocab.SLOT_STATUS
+	var ink_short := HudStoresVocab.status_color(_view_of(zone, "hide")._row)
+	var no_art := _icons_without_art()
+	h._assert_hud("every icon the Stores tab names has art to draw (missing: %s)" % [no_art], no_art.is_empty())
+	var road := {"rung_key": "route:dirt_road", "display_name": "Dirt Road", "label": "Road", "source_kind": "road"}
+	h._assert_hud("a road's step keeps its own name; only a tile branch's reads its label",
+		HudRouteVocab.catalog_display_name(road) == "Dirt Road" and HudDepositVocab.catalog_display_name(road) == "Dirt Road")
+	h._assert_hud("each status is a number then an icon: +10 stores nearby, spare, unused",
+		_cell_is(_cell(zone, "leather", HudStoresVocab.SLOT_NEAR), "+10", HudStoresVocab.ICON_STORE, HudStyle.INK_DIM)
+		and _cell_is(_cell(zone, "stone", s), "18", HudStoresVocab.ICON_GIVE, HudStyle.INK_DIM)
+		and _cell_is(_cell(zone, "cordage", s), "5", HudStoresVocab.ICON_GIVE, HudStyle.INK_DIM))
+	h._assert_hud("…below goal is the amber flag alone, filling the dim flag alone, kept up the dim check alone",
+		_cell_is(_cell(zone, "fibre", s), "", HudStoresVocab.ICON_FLAG, HudStyle.WARN)
+		and _cell_is(_cell(zone, "wood", s), "", HudStoresVocab.ICON_FLAG, HudStyle.INK_DIM)
+		and _cell_is(_cell(zone, "bone", s), "", HudStoresVocab.ICON_CHECK, HudStyle.INK_DIM))
+	h._assert_hud("…short is the number and the warning in the status ink, hungry the number and the starving mark",
+		_cell_is(_cell(zone, "hide", s), "3", HudStoresVocab.ICON_WARN, ink_short)
+		and _cell_is(_cell(zone, "provisions", s), "22", HudStoresVocab.ICON_STARVING, HudStyle.DANGER))
+	h._assert_hud("…lasts is the turns and the hourglass, helps growth the hoofprint alone",
+		_cell_is(_cell(zone, "leather", s), "9", HudStoresVocab.ICON_HOURGLASS, HudStoresVocab.status_color(_view_of(zone, "leather")._row))
+		and _cell_is(_cell(zone, "fodder", s), "", HudStoresVocab.ICON_FOLLOW, HudStoresVocab.status_color(_view_of(zone, "fodder")._row)))
+	h._assert_hud("…coming is +N and the march mark (a covered row, then a queued move), leaving −N",
+		_cell_is(_cell(zone, "timber", s), "+22", HudStoresVocab.ICON_MARCH, HudStyle.HEALTHY)
+		and _cell_is(_cell(zone, "spears", HudStoresVocab.SLOT_MOVED), "+2", HudStoresVocab.ICON_MARCH, HudStyle.HEALTHY)
+		and _cell_is(_cell(zone, "clay", HudStoresVocab.SLOT_MOVED), "−5", HudStoresVocab.ICON_MARCH, HudStyle.INK_DIM))
+	var making := HudStoresVocab.cells_in(_view_of(zone, "hide").cells(), s)
+	h._assert_hud("…being made is +N and the craft mark joined to the status as a second pair, side by side (%d cells)" % making.size(),
+		making.size() == 2 and _cell_is(making[1], "+2", HudStoresVocab.ICON_CRAFT, HudStyle.INK_DIM))
+	var ordered_row := (_view_of(zone, "hide")._row as Dictionary).duplicate()
+	ordered_row.erase("making")
+	ordered_row["ordered"] = 2
+	h._assert_hud("…ordered at the bench reads the same +N and craft mark",
+		_cell_is(HudStoresVocab.cells_in(HudStoresVocab.row_cells(ordered_row), s)[1], "+2", HudStoresVocab.ICON_CRAFT, HudStyle.INK_DIM))
+	var chip := _cell(zone, "baskets", HudStoresVocab.SLOT_MOVED)
+	h._assert_hud("…last turn's chip is +N and the dim march mark, the band's name on its hover (%s)" % str(chip.get("tip", "")),
+		_cell_is(chip, "+12", HudStoresVocab.ICON_MARCH, HudStyle.INK_DIM) and String(chip["tip"]).contains("Millstone"))
+	# Every hover is the cell's own sentence, by position; no cell is cut or overlaps another.
+	var hovers_ok := true
+	var fits_ok := true
+	var clear_ok := true
+	for node in _find_all_meta(zone, "store_good"):
+		var view := node as StoreRowView
+		fits_ok = fits_ok and view.fits()
+		var last_end := -1.0
+		for entry in view.cell_rects():
+			var rect: Rect2 = entry["rect"]
+			hovers_ok = hovers_ok and view._get_tooltip(rect.get_center()) == String(entry["cell"]["tip"])
+			clear_ok = clear_ok and rect.position.x >= last_end and rect.end.x <= view.size.x
+			last_end = rect.end.x
+	h._assert_hud("every cell's hover is its own sentence, and at the narrow dock no cell is cut, no two overlap, every row fits (%s %s %s)" % [hovers_ok, fits_ok, clear_ok],
+		hovers_ok and fits_ok and clear_ok)
+	# The wearing-out line with seven goods at the narrow dock: as many as fit, then `+N`.
+	var line := _find_all_meta(zone, HudStoresVocab.WEARING_LINE_META)
+	var strip: StoreWearingGoods = null
+	for node in line[0].get_children():
+		if node is StoreWearingGoods:
+			strip = node
+	var total := _find_all_meta(zone, HudStoresVocab.WEARING_GOOD_META).size()
+	h._assert_hud("seven goods wear out; the narrow line shows as many marks as fit and counts the rest (%d of %d, `%s`)" % [strip.shown_count(), total, strip.more_text()],
+		total == 7 and strip.shown_count() >= 1 and (strip.shown_count() == 7 or strip.more_text() == "+%d" % (7 - strip.shown_count()))
+		and (strip.shown_count() == 7 or float(strip.shown_count()) * (HudStoresVocab.CELL_ICON_SIZE + HudStoresVocab.WEARING_GOOD_GAP) <= strip.size.x))
+	# A REAL press on a row opens its Supply sheet.
+	var hide_row := _view_of(zone, "hide")
+	var at := InputProbe.canvas_to_window(h.get_viewport(), h.get_window(), hide_row.get_global_rect().get_center() + Vector2(0.0, 0.0))
+	InputProbe.hover(h.get_viewport(), at)
+	InputProbe.press_left(h.get_viewport(), at)
+	InputProbe.release_left(h.get_viewport(), at)
+	await h._settle()
+	h._assert_hud("a REAL press on a row opens the Supply sheet on its good (%s)" % h._hud._supply.sheet().good(),
+		h._hud._supply.is_sheet_open() and h._hud._supply.sheet().good() == "hide")
+	h._hud._supply.close_sheet()
+	await h._settle()
+	panel.set_dock(SIDE_BOTTOM)
+	bandpanel.render_band(band)
+	await h._settle()
+	await h._settle()
+	await h._settle()
+	_scroll_to_stores(panel)
+	await h._settle()
+	await h._save("stores_icons_bottom")
+	var bottom: Control = panel.block_host(BandCityPanel.ZONE_STORES, null)
+	var every_fits := true
+	for node in _find_all_meta(bottom, "store_good"):
+		every_fits = every_fits and (node as StoreRowView).fits()
+	var bottom_strip: StoreWearingGoods = null
+	for node in _find_all_meta(bottom, HudStoresVocab.WEARING_LINE_META)[0].get_children():
+		if node is StoreWearingGoods:
+			bottom_strip = node
+	h._assert_hud("the bottom dock keeps every row whole and its wearing-out line shows all seven (%d)" % bottom_strip.shown_count(),
+		every_fits and bottom_strip.shown_count() == 7 and bottom_strip.more_text() == "")
 
 # ---- THE STORES TAB -----------------------------------------------------------------------------------------------
 
@@ -204,14 +366,23 @@ func _stores_tab(panel: BandCityPanel) -> void:
 	await h._save("stores_open_wide")
 	var zone: Control = panel.block_host(BandCityPanel.ZONE_STORES, null)
 	var line := _find_all_meta(zone, HudStoresVocab.WEARING_LINE_META)
-	h._assert_hud("the head line names the goods lost, most lost first, then counts the rest (%s)" % _texts(zone),
-		line.size() == 1 and _texts(line[0]).begins_with("Wearing out in the open: Hide, Fibre, Spears +2 more"))
+	var strip: StoreWearingGoods = null
+	for node in line[0].get_children():
+		if node is StoreWearingGoods:
+			strip = node
+	h._assert_hud("the wearing-out line is the rain mark, then the art of each good lost, most lost first (%s)" % str(_wearing_goods(zone)),
+		line.size() == 1 and _find_all_meta(zone, HudStoresVocab.WEARING_RAIN_META).size() == 1
+		and _wearing_goods(zone) == ["hide", "fibre", "spears", "wood", "bone"]
+		and strip != null and strip.more_text() == "")
+	h._assert_hud("…the rain mark says `Wearing out in the open` and a good says its name and how many lie in the open",
+		(_find_all_meta(zone, HudStoresVocab.WEARING_RAIN_META)[0] as Control).tooltip_text == "Wearing out in the open"
+		and String((_find_all_meta(zone, HudStoresVocab.WEARING_GOOD_META)[0] as Control).tooltip_text).begins_with("Hide · "))
 	var build := _find_all_meta(zone, HudStoresVocab.WEARING_BUILD_META)
-	h._assert_hud("…with the Storage lesson known and no storehouse kept or building, it offers `Build a storehouse`",
-		build.size() == 1 and (build[0] as Button).text == "Build a storehouse")
+	h._assert_hud("…with the Storage lesson known and no storehouse kept or building, it offers `Build` with the storehouse mark",
+		build.size() == 1 and (build[0] as Button).text == "Build" and (build[0] as Button).icon == StoreCellIcons.texture(HudStoresVocab.ICON_STORE))
 	h._assert_hud("…the head line is amber while the player can act on it", _head_ink(zone) == HudStyle.WARN)
-	h._assert_hud("…and its hover says what the storehouse would stop (%s)" % (build[0] as Button).tooltip_text,
-		(build[0] as Button).tooltip_text == "A storehouse would stop 2.4 a turn wearing out.")
+	h._assert_hud("…and its hover opens `Build a storehouse`, then says what it would stop (%s)" % (build[0] as Button).tooltip_text,
+		(build[0] as Button).tooltip_text == "Build a storehouse\nA storehouse would stop 2.4 a turn wearing out.")
 
 	# The two tones of the stock bar, read back off the frame.
 	var hide := _view_of(zone, "hide")
@@ -239,9 +410,10 @@ func _stores_tab(panel: BandCityPanel) -> void:
 	h._assert_hud("a row that is all under the roof has no second tone either",
 		cordage != null and HudStoresVocab.open_units(cordage._row) == 0.0)
 	var leather := _view_of(zone, "leather")
-	h._assert_hud("goods in stores nearby read `+12 in stores nearby`, with its own hover",
-		leather != null and HudStoresVocab.in_stores_text(leather._row) == "+12 in stores nearby"
-		and leather._get_tooltip(Vector2(float(leather._geometry()["near_x"]) + 4.0, 10.0)) == "Stores in reach that nobody else is using.")
+	var near_cells: Array = HudStoresVocab.cells_in(leather.cells(), HudStoresVocab.SLOT_NEAR) if leather != null else []
+	h._assert_hud("goods in stores nearby read `+12` and the storehouse mark, with the sentence on its hover (%s)" % str(near_cells),
+		near_cells.size() == 1 and near_cells[0]["text"] == "+12" and near_cells[0]["icon"] == HudStoresVocab.ICON_STORE
+		and leather._get_tooltip(Vector2(float(leather._geometry()["near_x"]) + 4.0, 10.0)) == "12 in stores nearby that nobody else is using")
 	h._assert_hud("…and a row with none in stores says nothing of them", hide != null and HudStoresVocab.in_stores_text(hide._row) == "")
 	var every_row_fits := true
 	for node in _find_all_meta(zone, "store_good"):
@@ -408,8 +580,17 @@ func _catalog() -> Array:
 		_rung("goods_stores:storehouse", STORE_BRANCH, 2, "Storehouse", "stow", "goods_stores:unstored"),
 	]
 
+## The id made into a title, as the server does (`knowledge_title_from_id`): `food_stores:unstored` -> `Unstored`, `storage_pit` -> `Storage Pit`.
+## The rung's `label` is the config's own word (`No store`); a fixture that put the label in `display_name` too could not tell which one a
+## reader used.
+static func _title_of_key(key: String) -> String:
+	var words: PackedStringArray = []
+	for word in key.get_slice(":", 1).split("_", false):
+		words.append(word.substr(0, 1).to_upper() + word.substr(1))
+	return " ".join(words)
+
 func _rung(key: String, branch: String, order: int, display: String, verb: String, requires: String) -> Dictionary:
-	return {"rung_key": key, "branch": branch, "order": order, "display_name": display, "label": display,
+	return {"rung_key": key, "branch": branch, "order": order, "display_name": _title_of_key(key), "label": display,
 		"label_fallback": display.to_lower(), "verb": verb, "source_kind": "tile",
 		"unlock_knowledge": STORAGE if verb != "" else "", "requires_rung": requires, "earns_knowledge": "",
 		"work_cost": 60.0 if verb != "" else 0.0, "build_material_cost": 0.0, "build_material_id": "",
@@ -537,3 +718,15 @@ func _work_rows_and_cards() -> void:
 		not foreign.contains("Owner") and not foreign.contains("Open to any"))
 	_stage(_band(_roster_rows(), []), [])
 	h._hud.update_tile_improvements([])
+
+## The `ICON_*` keys of the stores vocabulary that resolve to no texture (a glyph needs none).
+func _icons_without_art() -> Array:
+	var out: Array = []
+	var constants: Dictionary = (HudStoresVocab as GDScript).get_script_constant_map()
+	for key in constants:
+		var icon: Variant = constants[key]
+		if not String(key).begins_with("ICON_") or String(key).ends_with("_PREFIX") or not (icon is String):
+			continue
+		if not StoreCellIcons.is_glyph(icon) and StoreCellIcons.texture(icon) == null:
+			out.append(icon)
+	return out

@@ -949,6 +949,9 @@ static func catalog_order(entry: Dictionary) -> int:
 ## The sim's own word for this rung. **The raw wire key where the catalog carries none**, which is the
 ## honest answer rather than a blank row.
 static func catalog_display_name(entry: Dictionary) -> String:
+	var label := HudRouteVocab.tile_rung_label(entry)
+	if label != "":
+		return label
 	var name := String(entry.get(RUNG_CATALOG_DISPLAY_NAME, "")).strip_edges()
 	return name if name != "" else catalog_rung_key(entry)
 

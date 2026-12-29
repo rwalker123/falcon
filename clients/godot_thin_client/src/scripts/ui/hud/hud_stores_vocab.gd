@@ -1053,3 +1053,144 @@ const STORE_SHEET_BUTTON_TIP := "Set how much of each good this store takes from
 const FETCH_BUTTON := "Fetch"
 const FETCH_TIP := "Take goods from this store with the band you have open."
 const STORE_SHEET_CLOSE_META := &"store_goal_close"
+
+# ---- The row's right-hand cells as number + icon (#1077, Ray's playtest) ----------------------------------------------
+#
+# Every word in a row's right-hand cells is a NUMBER then an ICON, with the meaning on the cell's hover. `row_cells` is the one
+# reading of it: measure, draw, hover and the harness's assertions all read it. `status_text` and friends stay as the WORDS for
+# hovers and the Supply sheet.
+
+## A cell's icon is one of `hud:<mark>` (a coloured `HudSprites` mark, drawn untinted), `symbol:<key>` (white `SymbolSprites` art,
+## tinted with the cell's ink) or `glyph:<char>` (a bundled-font glyph, drawn in the cell's ink).
+const ICON_HUD_PREFIX := "hud:"
+const ICON_SYMBOL_PREFIX := "symbol:"
+const ICON_GLYPH_PREFIX := "glyph:"
+const ICON_STORE := "hud:storehouse"
+const ICON_GIVE := "symbol:give"
+const ICON_FLAG := "symbol:flag"
+const ICON_WARN := "symbol:warn"
+const ICON_STARVING := "hud:starving"
+const ICON_FOLLOW := "hud:follow"
+const ICON_MARCH := "hud:march"
+const ICON_CRAFT := "symbol:craft"
+const ICON_RAIN := "symbol:rain"
+const ICON_CHECK := "glyph:✓"
+const ICON_HOURGLASS := "glyph:⧗"
+const ICON_FOOD_GROUP := "hud:food"
+const ICON_MATERIAL_GROUP := "hud:timber"
+const ICON_KIT_GROUP := "hud:equipment"
+## Which of the row's three columns a cell sits in.
+const SLOT_NEAR := "near"
+const SLOT_MOVED := "moved"
+const SLOT_STATUS := "status"
+## The icon's side in a row, and the gaps: number to icon, and one pair to the next.
+const CELL_ICON_SIZE := 16.0
+const CELL_TEXT_GAP := 3.0
+const CELL_PAIR_GAP := 8.0
+## A head's icon, a touch under the row's.
+const HEAD_ICON_SIZE := 14.0
+## The hover of each cell: one short sentence with the number in it.
+const CELL_TIP_NEAR := "%d in stores nearby that nobody else is using"
+const CELL_TIP_SPARE := "%d to spare"
+const CELL_TIP_UNUSED := "Nobody uses it: all %d can go"
+const CELL_TIP_BELOW := "Below its goal"
+const CELL_TIP_FILLING := "Filling up toward its goal"
+const CELL_TIP_KEPT := "Kept up"
+const CELL_TIP_SHORT := "Short %d"
+const CELL_TIP_HUNGRY := "Hungry: short %d"
+const CELL_TIP_LASTS := "Lasts %s"
+const CELL_TIP_HELPS := "Helps growth"
+const CELL_TIP_MAKING := "%s is making %d for this band"
+const CELL_TIP_ORDERED := "%d ordered at the bench"
+const CELL_TIP_SUMMARY_SHORT := "%d short"
+const CELL_TIP_SUMMARY_BELOW := "%d below goal"
+const CELL_TIP_SUMMARY_FILLING := "%d filling"
+const CELL_TIP_SUMMARY_KEPT := "%d kept up"
+## The wearing-out line.
+const WEARING_RAIN_TIP := "Wearing out in the open"
+const WEARING_GOOD_TIP_FORMAT := "%s · %d lie in the open"
+const WEARING_MORE_CELL_FORMAT := "+%d"
+const WEARING_BUILD_FACE := "Build"
+const WEARING_BUILD_TIP_HEAD := "Build a storehouse"
+const WEARING_GOOD_GAP := 4.0
+const WEARING_GOOD_META := &"stores_wearing_good"
+const WEARING_MORE_META := &"stores_wearing_more"
+const WEARING_RAIN_META := &"stores_wearing_rain"
+
+static func cell(slot: String, text: String, icon: String, ink: Color, tip: String) -> Dictionary:
+    return {"slot": slot, "text": text, "icon": icon, "ink": ink, "tip": tip}
+
+## **A ROW'S RIGHT-HAND CELLS**, left to right: `[{slot, text, icon, ink, tip}]`. `chip_text` / `chip_tip` are last turn's moved
+## chip (`+12` and the band's name); `maker_name` names a neighbour's bench for the making cell's hover. An icon-alone cell has
+## `text == ""`.
+static func row_cells(row: Dictionary, chip_text: String = "", chip_tip: String = "", maker_name: String = HudFormat.ANOTHER_BAND_NAME) -> Array:
+    var cells: Array = []
+    var near := in_stores_of(row)
+    if near > 0.0:
+        cells.append(cell(SLOT_NEAR, "+%d" % whole_units(near), ICON_STORE, HudStyle.INK_DIM, CELL_TIP_NEAR % whole_units(near)))
+    var queued := queued_text(row)
+    if queued != "":
+        var arriving := coming_of(row) > 0 and not is_covered(row)
+        cells.append(cell(SLOT_MOVED, ("+%d" % coming_of(row)) if arriving else "−%d" % leaving_of(row), ICON_MARCH,
+            HudStyle.HEALTHY if arriving else HudStyle.INK_DIM, TIP_COMING_FORMAT % coming_of(row) if arriving else TIP_LEAVING_FORMAT % leaving_of(row)))
+    elif chip_text != "":
+        cells.append(cell(SLOT_MOVED, chip_text, ICON_MARCH, HudStyle.INK_DIM,
+            chip_tip if chip_tip != "" else chip_text))
+    cells.append_array(_status_cells(row))
+    var making := making_of(row)
+    if making > 0:
+        cells.append(cell(SLOT_STATUS, "+%d" % making, ICON_CRAFT, HudStyle.INK_DIM, CELL_TIP_MAKING % [maker_name, making]))
+    elif ordered_of(row) > 0 and (is_short(row) or is_below_goal(row)):
+        cells.append(cell(SLOT_STATUS, "+%d" % ordered_of(row), ICON_CRAFT, HudStyle.INK_DIM, CELL_TIP_ORDERED % ordered_of(row)))
+    return cells
+
+## The status as cells: the same cases as `status_text`, drawn as number + icon.
+static func _status_cells(row: Dictionary) -> Array:
+    var ink := status_color(row)
+    if is_covered(row):
+        return [cell(SLOT_STATUS, "+%d" % coming_of(row), ICON_MARCH, ink, TIP_COMING_FORMAT % coming_of(row))]
+    if is_filling(row):
+        return [cell(SLOT_STATUS, "", ICON_FLAG, HudStyle.INK_DIM, CELL_TIP_FILLING)]
+    var short := shown_short(row)
+    match int(row.get("status", STATUS_KEPT_UP)):
+        STATUS_HUNGRY:
+            return [cell(SLOT_STATUS, str(short), ICON_STARVING, ink, CELL_TIP_HUNGRY % short)]
+        STATUS_SHORT:
+            return [cell(SLOT_STATUS, str(short), ICON_WARN, ink, CELL_TIP_SHORT % short)]
+        STATUS_BELOW_GOAL:
+            return [cell(SLOT_STATUS, "", ICON_FLAG, ink, CELL_TIP_BELOW)]
+        STATUS_SPARE:
+            var spare := int(row.get("give_routine", 0))
+            return [cell(SLOT_STATUS, str(spare), ICON_GIVE, HudStyle.INK_DIM, CELL_TIP_SPARE % spare)]
+        STATUS_UNUSED:
+            var unused := int(floorf(float(row.get("stock", 0.0))))
+            return [cell(SLOT_STATUS, str(unused), ICON_GIVE, HudStyle.INK_DIM, CELL_TIP_UNUSED % unused)]
+        STATUS_FALLING:
+            var turns := int(floorf(float(row.get("runout", 0.0))))
+            return [cell(SLOT_STATUS, str(turns), ICON_HOURGLASS, ink, CELL_TIP_LASTS % turns_phrase(turns))]
+        STATUS_HELPS_GROWTH:
+            return [cell(SLOT_STATUS, "", ICON_FOLLOW, ink, CELL_TIP_HELPS)]
+    return [cell(SLOT_STATUS, "", ICON_CHECK, HudStyle.INK_DIM, CELL_TIP_KEPT)]
+
+## The cells of one slot, in order.
+static func cells_in(cells: Array, slot: String) -> Array:
+    return cells.filter(func(c: Dictionary) -> bool: return String(c["slot"]) == slot)
+
+## The STORES head's summary as cells: `2` short (its worst ink), `6` below goal (amber), `8` kept up (dim); a `3` filling flag when
+## nothing else is left to say. All kept up reads the one check.
+static func summary_cells(drawn: int, short: int, below: int, filling: int, short_ink: Color) -> Array:
+    var cells: Array = []
+    if short > 0:
+        cells.append(cell(SLOT_STATUS, str(short), ICON_WARN, short_ink, CELL_TIP_SUMMARY_SHORT % short))
+    if below > 0:
+        cells.append(cell(SLOT_STATUS, str(below), ICON_FLAG, HudStyle.WARN, CELL_TIP_SUMMARY_BELOW % below))
+    var kept := drawn - short - below - filling
+    if kept > 0:
+        cells.append(cell(SLOT_STATUS, str(kept), ICON_CHECK, HudStyle.INK_DIM, CELL_TIP_SUMMARY_KEPT % kept))
+    if cells.is_empty() and filling > 0:
+        cells.append(cell(SLOT_STATUS, str(filling), ICON_FLAG, HudStyle.INK_DIM, CELL_TIP_SUMMARY_FILLING % filling))
+    return cells
+
+## The hover over a good in the wearing-out line: its name and how many lie in the open.
+static func wearing_good_tip(row: Dictionary, names: Dictionary = {}) -> String:
+    return WEARING_GOOD_TIP_FORMAT % [good_title(String(row.get("good", "")), names), whole_units(open_of(row))]

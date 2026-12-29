@@ -70,11 +70,20 @@ func _catalog() -> Array:
 			"food_stores:unstored", 40.0, 0.0, "", 0.0),
 	]
 
+## The id made into a title, as the server does (`knowledge_title_from_id`): `food_stores:unstored` -> `Unstored`, `storage_pit` -> `Storage Pit`.
+## The rung's `label` is the config's own word (`No store`); a fixture that put the label in `display_name` too could not tell which one a
+## reader used.
+static func _title_of_key(key: String) -> String:
+	var words: PackedStringArray = []
+	for word in key.get_slice(":", 1).split("_", false):
+		words.append(word.substr(0, 1).to_upper() + word.substr(1))
+	return " ".join(words)
+
 func _rung(key: String, branch: String, order: int, display: String, fallback: String, verb: String,
 		unlock: String, requires: String, work: float, pile: float, pile_id: String,
 		min_belief: float) -> Dictionary:
 	return {
-		"rung_key": key, "branch": branch, "order": order, "display_name": display,
+		"rung_key": key, "branch": branch, "order": order, "display_name": _title_of_key(key),
 		"label": display, "label_fallback": fallback, "verb": verb, "source_kind": "tile",
 		"unlock_knowledge": unlock, "requires_rung": requires, "earns_knowledge": "",
 		"work_cost": work, "build_material_cost": pile, "build_material_id": pile_id,
@@ -344,7 +353,7 @@ func run(harness) -> void:
 		_row_key(BELIEF_BRANCH) == DetailFormat.SACRED_GROUND_ROW and _is_door(BELIEF_BRANCH))
 	h._assert_hud("…the store row is keyed by the catalog's branch name and reads the standing rung",
 		_row_key(STORES_BRANCH) == "Food stores" and _is_door(STORES_BRANCH)
-			and String(h._hud.tile_detail.text).contains("No store"))
+			and String(h._hud.tile_detail.text).contains("No store") and not String(h._hud.tile_detail.text).contains("Unstored"))
 	h._assert_hud("…the retired foot buttons are gone from the scene",
 		not _foot_stack_exists())
 	_row_order_claims(_tile(BELIEF_PRESENT), true, "a sacred-ground door")

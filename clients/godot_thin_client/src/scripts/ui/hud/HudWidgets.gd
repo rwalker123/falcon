@@ -904,10 +904,14 @@ static func box_pieces(blocks: Array[Control], base: StyleBoxFlat, first_is_box:
 ## would lose its hover on exactly the calm band that most needs the words. It goes through
 ## `set_label_tooltip` for that helper's own reason: a `Label` defaults to `MOUSE_FILTER_IGNORE`, so a
 ## bare `tooltip_text` here is a silent no-op.
-static func zone_head(title: String, readout: String, menu: MenuButton = null, readout_color: Color = HudStyle.INK_DIM, readout_tooltip: String = "", title_tooltip: String = "", clause: String = "", clause_color: Color = HudStyle.INK_DIM, clause_tooltip: String = "") -> HBoxContainer:
+static func zone_head(title: String, readout: String, menu: MenuButton = null, readout_color: Color = HudStyle.INK_DIM, readout_tooltip: String = "", title_tooltip: String = "", clause: String = "", clause_color: Color = HudStyle.INK_DIM, clause_tooltip: String = "", title_icon: Control = null, readout_control: Control = null) -> HBoxContainer:
     var head := HBoxContainer.new()
     head.custom_minimum_size = Vector2(0.0, HudWorkVocab.ZONE_HEAD_HEIGHT)
     head.add_theme_constant_override("separation", HudWorkVocab.ZONE_HEAD_SEPARATION)
+    # An optional icon ahead of the title (`title_icon`), and an optional control in place of the readout text (`readout_control`):
+    # a head that says its summary in number + icon pairs (the Stores tab).
+    if title_icon != null:
+        head.add_child(title_icon)
     var title_label := alloc_section_label(title)
     if title_tooltip != "":
         set_label_tooltip(title_label, title_tooltip)
@@ -916,7 +920,9 @@ static func zone_head(title: String, readout: String, menu: MenuButton = null, r
     spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
     head.add_child(spacer)
-    if readout != "":
+    if readout_control != null:
+        head.add_child(readout_control)
+    elif readout != "":
         var right := Label.new()
         right.text = readout
         right.add_theme_font_size_override("font_size", HudWorkVocab.ZONE_HEAD_FONT_SIZE)

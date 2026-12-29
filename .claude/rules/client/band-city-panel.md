@@ -6394,12 +6394,29 @@ What the player reads. Piece 2 (fetching from a store, the tribe store sheet) is
   the bar's ground, so a full roster before Storage is learned is not bright amber. The safe part is `INK_DIM`
   even where the short colour would otherwise fill the bar, or the open tone would be hidden. The hover over the bar is
   `HudStoresVocab.split_tip` (`4 in the storehouse · 6 in the open, wearing out`, the zero half dropped).
-  Food never splits (`has_open` is false for the food group). `in_stores > 0` adds `+12 in stores nearby`
-  after the stock figure (`StoreRowView.COL_NEAR`, measured with the other columns, so a row that shows none
-  keeps today's width), with its own hover.
+  Food never splits (`has_open` is false for the food group).
+- **A row's right-hand cells are a number then an icon, never words** (`HudStoresVocab.row_cells`, the one reading
+  that measure, draw, hover and the harness all use; `StoreRowView.cells()` / `cell_rects()`): `{slot, text, icon, ink,
+  tip}`, slot `near` / `moved` / `status`. `in_stores > 0` is `+10` and the storehouse mark (`near`); spare and unused are
+  the count and `symbols/give`; below goal is the amber flag alone and filling the dim flag; kept up is the dim check;
+  short is the count and `symbols/warn` in the status ink, hungry the count and `hud/starving`; lasts is the turns and the
+  hourglass (`⧗`, drawn by the bundled Noto Sans Math face); helps growth is `hud/follow`; coming / leaving is `+N` / `−N`
+  and `hud/march`; being made and ordered are `+N` and `symbols/craft`, a second pair beside the status; last turn's chip
+  is `+N` and the dim march mark with the band's name on its hover. An `icon` key is `hud:<mark>` (coloured, untinted),
+  `symbol:<key>` (white art, tinted with the ink) or `glyph:<char>` (`StoreCellIcons`). Each cell's hover is its own
+  sentence with the number in it and the row's hover covers the rest. `status_text` and friends stay the WORDS for the
+  hovers and the Supply sheet; `keep 15 turns · 75 food` while a handle is held stays words. The columns are measured
+  from the cells, so the bar takes the room up to `BAR_WIDTH`.
+- **The heads wear icons** (`HudWidgets.zone_head(..., title_icon, readout_control)`): STORES the storehouse mark, FOOD
+  AND FODDER `hud/food`, MATERIALS `hud/timber`, KIT `hud/equipment`, SHORT `symbols/warn` in the group's ink. The STORES
+  summary is pairs (`HudStoresVocab.summary_cells`): short, below goal (amber flag), kept up (dim check), or a dim
+  flag for filling; all kept up is the one check.
 - **The head line** (`BandStoresView._wearing_line`, meta `WEARING_LINE_META`) exists only while the band is
-  losing goods to the open: the up-to-three most lost goods and `+N more`. It is `WARN` while the Build button
-  shows and `INK_DIM` otherwise. The `Build a storehouse` button beside it (meta `WEARING_BUILD_META`) is
+  losing goods to the open: the rain mark (`symbols/rain`, tinted `WARN` while the Build button shows and `INK_DIM`
+  otherwise), then the ART of each good lost, most lost first, as many as fit and `+N` only for those that do not
+  (`StoreWearingGoods`, which lays its marks out by hand so a long list never widens the dock). The rain says
+  `Wearing out in the open`; a good says its name and how many lie in the open. The `Build` button (storehouse mark,
+  meta `WEARING_BUILD_META`; its hover opens `Build a storehouse`) is
   offered when the `goods_stores` `storage_saves` row is published, its lesson is known and no build is
   declared (`HudStoresVocab.offers_storehouse`). The sim sends that row only while the band has no storehouse of
   its own on its tile, and sends `tile_kept: true` on it always (it means the rung is a tile improvement, not

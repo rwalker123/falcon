@@ -108,8 +108,15 @@ func _rungs() -> Array:
 		_rung("goods_stores:storehouse", GOODS_BRANCH, 2, "Storehouse", "stow", "goods_stores:unstored"),
 	]
 
+## The id made into a title, as the server's `display_name` is (`food_stores:unstored` -> `Unstored`); the rung's `label` is the word shown.
+static func _title_of_key(key: String) -> String:
+	var words: PackedStringArray = []
+	for word in key.get_slice(":", 1).split("_", false):
+		words.append(word.substr(0, 1).to_upper() + word.substr(1))
+	return " ".join(words)
+
 func _rung(key: String, branch: String, order: int, display: String, verb: String, requires: String) -> Dictionary:
-	return {"rung_key": key, "branch": branch, "order": order, "display_name": display, "label": display,
+	return {"rung_key": key, "branch": branch, "order": order, "display_name": _title_of_key(key), "label": display,
 		"label_fallback": display.to_lower(), "verb": verb, "source_kind": "tile", "unlock_knowledge": "storage",
 		"requires_rung": requires, "earns_knowledge": "", "work_cost": 60.0, "build_material_cost": 0.0, "build_material_id": "",
 		"max_builders": 3, "upkeep_work_per_turn": 0.5, "min_belief": 0.0}

@@ -8,11 +8,25 @@ Every band has a **Stores** tab. It lists each good the band holds or uses, one 
 
 - the **bar** shows what the band has; a small **arrow** after the figures points up or down when the stock is about to rise or fall by a unit or more
 - the **mark** on the bar is the band's goal, or for kit in a band without a chief, how many its workers need; point at it to read it
-- the **status** says how it stands: *hungry · short 22*, *short 3*, *short 2 · 2 ordered*, *spare 68*, *lasts 8 turns*, *helps growth*, *below goal*, *filling*, *unused* or *kept up*
+- the **status** is a number and an icon, or an icon alone; point at it for the words
 
-Materials that lined-up crafting and building still need count too, so a band can be short of hide before it starts using it. When another band's bench is making kit for this one, the row says so (*short 3 · 2 being made*). When the band's own bench already has an order for it, the row says *ordered* instead; point at the row to see what the order is waiting for. For kit, a band without a chief counts as short only when someone is working without it, or standing idle for want of it.
+| Icon | Means |
+|---|---|
+| Empty bowl | Short of this much food, and hungry next turn |
+| Warning sign | Short of this many |
+| Amber flag | Below the goal, and not on the way up |
+| Grey flag | Below the goal, but filling |
+| Offering hand | This many to spare |
+| Hourglass | Lasts this many turns |
+| Hoofprint | Helps your tamed herds grow |
+| Tick | Kept up |
+| Crossed tools | This many being made |
+| Arrow | This many came, or are coming (+) or leaving (−) |
+| Storehouse | This many more in stores nearby that nobody else is using |
 
-*Below goal* is amber: the band holds less than its goal and the stock is not on the way up. A good that is under its goal but already rising reads a quiet *filling* instead, and the head's count leaves it out.
+Materials that lined-up crafting and building still need count too, so a band can be short of hide before it starts using it. The crossed tools count what is on order, at the band's own bench or another band's; point at them to see whose, and at the row to see what an order is waiting for. For kit, a band without a chief counts as short only when someone is working without it, or standing idle for want of it.
+
+The top line counts the goods that are short, below goal and kept up. A good that is filling is left out.
 
 Click a row to act on it. A short good opens the **Supply** sheet. A good below its goal opens the chief's order for it, whose sheet says at the top what is holding it up (*Falling — 12 hands short of keeping up*), or the **Production** overlay when it is kit the band can make; failing both, the **Supply** sheet when a camp in reach has some to give. A row that leads nowhere has no **›** and does nothing when clicked.
 
@@ -30,7 +44,7 @@ A **storehouse** stops it. Goods in a storehouse do not wear out, but it holds o
 | Granary | Dry food, more of it and for longer | On a storage pit, with Granaries |
 | Storehouse | Materials and kit, up to 200 weight | With Storage |
 
-They are built and kept up like any other improvement (see Food and work). On the **Stores** tab, the amber part of a good's bar is in the open, wearing out. Once your people know Storage, a **Build a storehouse** button shows there while goods are wearing out.
+They are built and kept up like any other improvement (see Food and work). On the **Stores** tab, the amber part of a good's bar is in the open, wearing out. Once your people know Storage, a **Build** button with a storehouse on it shows there while goods are wearing out, beside a rain cloud and the goods it is wearing.
 
 **Stores you walk away from.** A store stays where it was built. Once nobody keeps it, it starts to fall in, and when it has, everything still in it is lost. A storage pit lasts about 23 turns, a storehouse about 33 and a granary about 80. Until then its contents are safe, and any band of your people camped in reach can use them. When a band is short, it takes from these stores before it asks a neighbour, and you can take from them yourself: open the **Supply** sheet, or select the store's hex and press **Fetch**. The band that fetches does the carrying. If the band that built the store comes back in time, the store is its own again.
 

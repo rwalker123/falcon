@@ -86,6 +86,17 @@ func _roster() -> Array:
 func _panel() -> BandCityPanel:
 	return h._hud._bandpanel._panel
 
+## The STORES head's summary cells (`stores_summary_cells` meta): their icons and numbers, left to right.
+func _summary_cells(zone: Node) -> Array:
+	var found := _find_all_meta(zone, "stores_summary_cells")
+	return found[0].get_meta("stores_summary_cells") if not found.is_empty() else []
+
+func _summary_icons(zone: Node) -> Array:
+	return _summary_cells(zone).map(func(c): return String(c["icon"]))
+
+func _summary_texts(zone: Node) -> Array:
+	return _summary_cells(zone).map(func(c): return String(c["text"]))
+
 func _texts(root: Node) -> String:
 	var parts: Array[String] = []
 	_collect_texts(root, parts)
@@ -142,7 +153,10 @@ func run(harness) -> void:
 	h._assert_hud("Stores flows as a zone of the wide shell", zone != null and _texts(zone).contains("STORES"))
 	h._assert_hud("…SHORT first, then the groups", _texts(zone).find("SHORT") < _texts(zone).find("FOOD AND FODDER")
 		and HudStoresVocab.status_text(roster[0]["store_rows"][0]) == "hungry · short 22")
-	h._assert_hud("…the summary counts short, below goal and kept up", _texts(zone).contains("short ·") and _texts(zone).contains("kept up"))
+	var summary := _summary_icons(zone)
+	h._assert_hud("…the summary counts short, below goal and kept up as number + icon pairs (%s)" % str(summary),
+		summary.size() >= 2 and summary[0] == HudStoresVocab.ICON_WARN and summary[summary.size() - 1] == HudStoresVocab.ICON_CHECK
+		and not _texts(zone).contains("kept up"))
 	h._assert_hud("…no legend (no goal line, no hands words, no ▼), and it offers Send…", not _texts(zone).contains("hands that carry it")
 		and not _texts(zone).contains("drag to set") and not _texts(zone).contains("▼") and _texts(zone).contains("Send…"))
 	h._assert_hud("…no goal handle on a chiefless row", _find_all_meta(zone, "store_good").size() > 0)
@@ -466,7 +480,7 @@ func _queued_cases() -> void:
 		var zone: Control = panel.block_host(BandCityPanel.ZONE_STORES, null)
 		if int(dock[0]) == SIDE_BOTTOM or int(dock[0]) == SIDE_TOP:
 			h._assert_hud("%s dock: the summary and the group count only what is still short" % dock[1],
-				zone != null and _texts(zone).contains("2 short ·"))
+				zone != null and _summary_texts(zone).size() > 0 and _summary_texts(zone)[0] == "2" and _summary_icons(zone)[0] == HudStoresVocab.ICON_WARN)
 		h._assert_hud("%s dock: the tab badge counts only what is still short (got `%s`)" % [dock[1], str((panel._tab_badges.get(BandCityPanel.ZONE_STORES, {}) as Dictionary).get("text", ""))],
 			String((panel._tab_badges.get(BandCityPanel.ZONE_STORES, {}) as Dictionary).get("text", "")) == "2")
 	panel.set_dock(SIDE_BOTTOM)

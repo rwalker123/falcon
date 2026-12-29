@@ -58,6 +58,7 @@ const SPRITE_PATHS := {
 	"road": SPRITE_DIR + "road.png",
 	"follow": SPRITE_DIR + "follow.png",
 	"food": SPRITE_DIR + "food.png",
+	"timber": SPRITE_DIR + "timber.png",
 	"wood": SPRITE_DIR + "wood.png",
 	"stone": SPRITE_DIR + "stone.png",
 	"hide": SPRITE_DIR + "hide.png",
