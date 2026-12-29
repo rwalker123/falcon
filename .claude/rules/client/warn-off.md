@@ -69,9 +69,11 @@ click on a shaded place picks nothing. While hostile, a `none` place shows the h
 soldiers…** only, because the sim refuses a demand
 while hostile.
 
-**The three pictures.** The things to do at a shared site are icon buttons in their own colours on one row
+**The pictures.** The things to do at a shared site are icon buttons in their own colours on one row
 (`WarnPlacesController._drawn`, `HudWarnVocab.MARK_TELL` / `MARK_PAY` / `MARK_SOLDIERS`: a scroll, a goods sack, spears); the
-words lead the hover. An answer's buttons and the envoy's stay words, one under another. The spears stand greyed until
+words lead the hover. The answers are drawn too: Leave / Pay to stay… / Refuse to a demand, Accept / Counter… / Refuse
+to an offer (`MARK_LEAVE`, `MARK_ACCEPT`, `MARK_REFUSE`; a counter wears the goods sack). The envoy's button and the
+`Asked of you` card keep words: that card holds the turn, so it reads at a glance. The spears stand greyed until
 they refuse (`TIP_ASK_FIRST`), because `scatter_reason` lets a people with a tribe drive a crew out only after a refusal,
 under a contract or while hostile. State `none`, not hostile, with a tribe or city: **Tell them to leave** (`ACT_TELL`, primary) sends
 at once through `BandPanelController.send_demand_now`, and **Pay to stay…** (`ACT_STAY`, ghost; only where a

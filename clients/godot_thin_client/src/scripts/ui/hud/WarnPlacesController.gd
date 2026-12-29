@@ -401,12 +401,12 @@ func _fill_place(payload: Dictionary, place: Dictionary, places: Array, ctx: Dic
 	match state:
 		WarnOffPlaces.STATE_ANSWER:
 			if String(dealing.get("kind", "")) == HudWarnVocab.KIND_DEMAND:
-				actions.append(_act(ACT_LEAVE, HudWarnVocab.ACTION_LEAVE, "primary"))
-				actions.append(_act(ACT_PAY, HudWarnVocab.ACTION_PAY_TO_STAY, "ghost"))
+				actions.append(_drawn(_act(ACT_LEAVE, HudWarnVocab.ACTION_LEAVE, "primary"), HudWarnVocab.MARK_LEAVE))
+				actions.append(_drawn(_act(ACT_PAY, HudWarnVocab.ACTION_PAY_TO_STAY, "ghost"), HudWarnVocab.MARK_PAY))
 			else:
-				actions.append(_act(ACT_ACCEPT, HudWarnVocab.ACTION_ACCEPT_OFFER, "primary"))
-				actions.append(_act(ACT_COUNTER, HudWarnVocab.ACTION_COUNTER, "ghost"))
-			actions.append(_act(ACT_REFUSE, HudWarnVocab.ACTION_REFUSE, "ghost"))
+				actions.append(_drawn(_act(ACT_ACCEPT, HudWarnVocab.ACTION_ACCEPT_OFFER, "primary"), HudWarnVocab.MARK_ACCEPT))
+				actions.append(_drawn(_act(ACT_COUNTER, HudWarnVocab.ACTION_COUNTER, "ghost"), HudWarnVocab.MARK_PAY))
+			actions.append(_drawn(_act(ACT_REFUSE, HudWarnVocab.ACTION_REFUSE, "ghost"), HudWarnVocab.MARK_REFUSE))
 			if _sheet != "":
 				actions = []
 				payload[WarnPlacesPanel.P_FORM] = _form.build_warn_form()

@@ -295,6 +295,10 @@ const ACTION_SEPARATION := 6
 const MARK_TELL := "envoy"
 const MARK_PAY := "trade"
 const MARK_SOLDIERS := "spears"
+## The answers to what they asked are drawn the same way: feet walk off, hands clasp, a palm refuses; a counter is goods.
+const MARK_LEAVE := "leave"
+const MARK_ACCEPT := "accept"
+const MARK_REFUSE := "refuse"
 const ACTION_ICON_SIZE := 28
 const ACTION_ICON_HEIGHT := 40.0
 const ACTION_ICON_PADDING := 5

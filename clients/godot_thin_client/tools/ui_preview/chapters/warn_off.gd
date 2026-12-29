@@ -103,8 +103,8 @@ const FARMS_AMONG_MANY := 3
 const MARK_CENTRE_TOLERANCE := 1.5
 ## The tolerance on the place icon's box.
 const ICON_BOX_TOLERANCE := 1.0
-## The width tolerance of a full-width button against the column it sits in.
-const FULL_WIDTH_TOLERANCE := 2.0
+## The width tolerance between the picture buttons of one row.
+const EQUAL_WIDTH_TOLERANCE := 2.0
 const MAP_TERRAIN_ID := 5
 ## A good the player's band does not hold, named in a counter to a stay offer.
 const UNSTOCKED_GOOD := "obsidian"
@@ -261,6 +261,18 @@ func _action(id: String) -> Button:
 	return _node(WarnPlacesPanel.NODE_ACTION_PREFIX + id) as Button
 
 
+## The answers to what they asked are pictures on one row, each with its words on the hover.
+func _assert_answers_drawn(what: String, words: Dictionary) -> void:
+	var rows := {}
+	for id in words:
+		var button := _action(id)
+		h._assert_hud("answer: %s's '%s' is a picture with its words on the hover" % [what, words[id]], button != null
+			and button.icon != null and button.text == "" and button.tooltip_text == String(words[id]))
+		if button != null:
+			rows[roundi(button.global_position.y)] = true
+	h._assert_hud("answer: %s's answers share one row" % what, rows.size() == 1)
+
+
 ## A drawn action's hover: its words, then what it does or why it cannot.
 func _hover(words: String, tip: String) -> String:
 	return HudWarnVocab.ACTION_HOVER_FORMAT % [words, tip]
@@ -345,7 +357,7 @@ func _layout_checks(band: Dictionary) -> void:
 	h._assert_hud("shared: both are pictures with no words, the same width, side by side on one row",
 		_action("tell").icon != null and _action("stay").icon != null and _action("tell").text == "" and _action("stay").text == ""
 		and is_equal_approx(tell_box.position.y, stay_box.position.y) and stay_box.position.x >= tell_box.end.x
-		and absf(tell_box.size.x - stay_box.size.x) <= FULL_WIDTH_TOLERANCE)
+		and absf(tell_box.size.x - stay_box.size.x) <= EQUAL_WIDTH_TOLERANCE)
 	h._assert_hud("shared: the spears stand greyed and say to ask first (got '%s')" % _action("soldiers").tooltip_text,
 		_action("soldiers").disabled and is_equal_approx(_action("soldiers").get_global_rect().position.y, tell_box.position.y)
 		and _action("soldiers").tooltip_text == _hover(HudWarnVocab.ACTION_SEND_SOLDIERS, HudWarnVocab.TIP_ASK_FIRST))
@@ -407,27 +419,22 @@ func _layout_checks(band: Dictionary) -> void:
 		String(told.get("command", "")) == HudWarnVocab.COMMAND_DEMAND_LEAVE and int(told.get("envoy", -1)) == HudWarnVocab.ENVOY_PARTY
 		and int(told.get("dest_band", 0)) == THEIR_BAND and WarnOffState.same_source(told.get("source", {}), _source())
 		and int(told.get("band_id", -1)) == int(bands[0]["band_id"]))
-	# An answer's buttons are full-width words, one under another, at the panel's own size.
+	# An answer's pictures share one row, all as wide as each other.
 	h._hud.warn_places().close()
 	h._hud.update_band_alerts([band])
 	h._hud.show_unit_selection(band)
 	var demand := _incoming(DEMAND_ID, "demand", {"payer_faction": 0, "demander_faction": THEIRS})
 	h._hud.update_dealings([demand])
 	await _open(THEIRS, _source())
-	var column := _node("WarnActions")
-	var buttons: Array = column.get_children() if column != null else []
-	var stacked := buttons.size() >= 2
-	var full := true
-	var one_size := true
-	for index in buttons.size():
+	var row := _node("WarnActions")
+	var buttons: Array = row.get_children() if row != null else []
+	var level := buttons.size() >= 2
+	for index in range(1, buttons.size()):
 		var button := buttons[index] as Button
-		full = full and absf(button.size.x - column.size.x) <= FULL_WIDTH_TOLERANCE
-		one_size = one_size and button.get_theme_font_size("font_size") == HudWarnVocab.BODY_FONT_SIZE
-		if index > 0:
-			stacked = stacked and button.position.y > (buttons[index - 1] as Button).position.y \
-				and is_equal_approx(button.position.x, (buttons[index - 1] as Button).position.x)
-	h._assert_hud("actions: full-width buttons, one under another, at the panel's size (%d)" % HudWarnVocab.BODY_FONT_SIZE,
-		column is VBoxContainer and stacked and full and one_size)
+		var before := buttons[index - 1] as Button
+		level = level and is_equal_approx(button.position.y, before.position.y) and button.position.x > before.position.x \
+			and absf(button.size.x - before.size.x) <= EQUAL_WIDTH_TOLERANCE
+	h._assert_hud("actions: an answer's pictures share one row at one width", row is HBoxContainer and level)
 	# The form replaces the answer's buttons, with a Cancel that returns to them.
 	h._hud.warn_places().press_action(WarnPlacesController.ACT_PAY)
 	await h._settle()
@@ -674,8 +681,12 @@ func _panel_states(band: Dictionary) -> void:
 		"demander_faction": 0, "pay_goods": {"food": 6.0, "fodder": 0.0, "materials": []}})
 	await _state("warn_places_answer_demand", _section(), [demand], HudWarnVocab.STANDS_ANSWER_DEMAND,
 		["leave", "pay", "refuse"])
+	_assert_answers_drawn("a demand", {"leave": HudWarnVocab.ACTION_LEAVE, "pay": HudWarnVocab.ACTION_PAY_TO_STAY,
+		"refuse": HudWarnVocab.ACTION_REFUSE})
 	h._assert_hud("answer: the turns left ride the stands line", _label("WarnStandsSecond") == HudWarnVocab.turns_left_words(3))
 	await _state("warn_places_answer_offer", _section(), [offer], HudWarnVocab.STANDS_ANSWER_OFFER, ["accept", "counter", "refuse"])
+	_assert_answers_drawn("an offer", {"accept": HudWarnVocab.ACTION_ACCEPT_OFFER, "counter": HudWarnVocab.ACTION_COUNTER,
+		"refuse": HudWarnVocab.ACTION_REFUSE})
 	var no_deadline := demand.duplicate(true)
 	no_deadline.erase("turns_left")
 	await _state("warn_places_answer_no_deadline", _section(), [no_deadline], HudWarnVocab.STANDS_ANSWER_DEMAND, ["leave", "pay", "refuse"])
