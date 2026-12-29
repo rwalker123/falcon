@@ -136,6 +136,7 @@ func run(harness) -> void:
 	await _openings(oob)
 	await _march_orders(oob)
 	await _site_flow(oob)
+	await _march_breaks_a_deal(oob)
 	await _recall(oob)
 	await _frames(oob)
 	oob.close()
@@ -279,6 +280,47 @@ func _site_flow(oob) -> void:
 	h._hud.update_warn_off(_section())
 	h._hud.warn_places().close()
 	h._hud.update_muster_points([{"id": FORD_ID, "name": "Ford", "x": FORD_TILE.x, "y": FORD_TILE.y, "is_default": true}])
+
+## March on…'s map click on a site under a pay-to-stay deal asks first: No keeps the ticks and sends nothing, Yes sends. A site with
+## a refusal and no deal is sent at once.
+func _march_breaks_a_deal(oob) -> void:
+	oob.close()
+	h._hud.update_muster_points([])
+	var contract := {"id": 5, "payer": THEIRS, "demander": 0, "source": _source(), "turns": STAY_TURNS, "state": "running",
+		"ends_turn": CONTRACT_ENDS, "goods": {"food": 6.0, "materials": []}}
+	var orders := ["unit_march 0 %d %d tile %d %d" % [HOME_ONE, THEIR_BAND, SOURCE_X, SOURCE_Y],
+		"unit_march 0 %d %d tile %d %d" % [HOME_TWO, THEIR_BAND, SOURCE_X, SOURCE_Y]]
+	h._hud.update_warn_off(_section({"stay_contracts": [contract]}))
+	await _click_site(oob)
+	h._assert_hud("march on a deal: the game asks first and nothing is sent", _has_confirm() and sent.is_empty())
+	await h._save("oob_march_breaks_deal")
+	await _confirm(false)
+	h._assert_hud("march on a deal: No sends nothing and keeps the ticks", sent.is_empty() and not oob.march().is_empty()
+		and _picks() == [HOME_ONE, HOME_TWO])
+	h._assert_hud("march on a deal: after No the button offers the map pick again",
+		_go().text == HudArmyVocab.PICK_BUTTON_TEXT and not _go().disabled)
+	_go().pressed.emit()
+	h._hud.notify_targeting_click({"x": SOURCE_X, "y": SOURCE_Y})
+	await h._settle()
+	await _confirm(true)
+	h._assert_hud("march on a deal: Yes sends one order per ticked leaf (%s)" % str(_lines()), _lines() == orders)
+	h._assert_hud("march on a deal: then the mode ends", oob.march().is_empty() and oob.is_open())
+	h._hud.update_warn_off(_section({"refused_demands": [{"source": _source(), "refuser": THEIRS, "demander": 0}]}))
+	await _click_site(oob)
+	h._assert_hud("march on a refusal: no question, the orders go (%s)" % str(_lines()), not _has_confirm() and _lines() == orders)
+	h._hud.update_warn_off(_section())
+	h._hud.update_muster_points([{"id": FORD_ID, "name": "Ford", "x": FORD_TILE.x, "y": FORD_TILE.y, "is_default": true}])
+
+## March on… with the band's two leaves ticked, the pick armed and the shared site clicked.
+func _click_site(oob) -> void:
+	oob.open_view()
+	oob.select_unit(ArmyFx.BAND_UNIT)
+	oob.open_march()
+	await h._settle()
+	_go().pressed.emit()
+	sent.clear()
+	h._hud.notify_targeting_click({"x": SOURCE_X, "y": SOURCE_Y})
+	await h._settle()
 
 ## Recall: the units that are away, one order per tick, the view stays open.
 func _recall(oob) -> void:

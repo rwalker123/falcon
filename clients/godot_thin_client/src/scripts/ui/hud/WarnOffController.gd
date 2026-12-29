@@ -68,14 +68,20 @@ func send_soldiers(source: Dictionary, people: int) -> void:
 			_order_of_battle.open_march_on_source(source, target, _site_name(source), _our_band_nearest(source))
 		else:
 			_bandpanel.open_war_party_at_source(_lone_band(), source, target)
+	before_sending(source, people, open)
+
+
+## Runs `go`, asking first when it would break a pay-to-stay deal with `people` on `source`. Every way of sending soldiers at a
+## source passes here once: **Send soldiers…** before the chart opens, **March on…** when the map click lands on the source.
+func before_sending(source: Dictionary, people: int, go: Callable) -> void:
 	var contract := _band_labor.warn_off().contract_on(source, HudConst.PLAYER_FACTION_ID, people)
 	if contract.is_empty():
-		open.call()
+		go.call()
 		return
 	var name := FactionMark.faction_name(people)
 	var body := (HudWarnVocab.SEND_BREAKS_CONTRACT_FORMAT if int(contract.get("payer", -1)) == HudConst.PLAYER_FACTION_ID
 		else HudWarnVocab.SEND_BREAKS_CONTRACT_THEY_PAY_FORMAT) % name
-	_bandpanel.confirm_action(body, HudWarnVocab.SEND_BREAKS_OK, open)
+	_bandpanel.confirm_action(body, HudWarnVocab.SEND_BREAKS_OK, go)
 
 
 ## The site as Shared sites names it (a farm, a patch, a herd's species, land), never a coordinate.
@@ -102,7 +108,7 @@ func _our_band_nearest(source: Dictionary) -> int:
 
 
 ## The order of battle's map pick: a tile, or a herd standing on it, that another people works, where a reason to
-## march stands (a refused demand, hostility, or a contract with them). `{band, source}` or `{}`.
+## march stands (a refused demand, hostility, or a contract with them). `{band, source, people}` or `{}`.
 func source_target_at(tile: Vector2i) -> Dictionary:
 	var sources: Array = [WarnOffState.tile_source(tile.x, tile.y)]
 	for herd in _band_labor.world_herds():
@@ -117,5 +123,5 @@ func source_target_at(tile: Vector2i) -> Dictionary:
 					or not warn.contract_on(source, HudConst.PLAYER_FACTION_ID, people).is_empty():
 				var target := target_band_for(source, people)
 				if target != HudConst.NO_BAND_ID:
-					return {"band": target, "source": source}
+					return {"band": target, "source": source, "people": people}
 	return {}

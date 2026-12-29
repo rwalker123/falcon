@@ -1151,7 +1151,7 @@ func _ready() -> void:
     _build_dealing_asks()
     _bandpanel.warn_places_requested.connect(func(people: int, source: Dictionary) -> void:
         _warn_places.open_for(people, source))
-    _order_of_battle.set_source_provider(_warn_off.source_target_at)
+    _order_of_battle.set_source_provider(_warn_off.source_target_at, _warn_off.before_sending)
     _order_of_battle.set_source_tile_provider(_warn_off.place_of)
     _order_of_battle.place_requested.connect(
         func(tile: Vector2i) -> void: alert_focus_requested.emit(tile.x, tile.y))

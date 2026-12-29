@@ -985,11 +985,14 @@ func _commit_source_march() -> void:
 func has_squads() -> bool:
 	return not ArmyTree.squads_under(_units, ArmyTree.root_id(_units)).is_empty()
 
-## A provider `(tile: Vector2i) -> {band, source}` for a source another people works where a reason to march stands.
+## A provider `(tile: Vector2i) -> {band, source, people}` for a source another people works where a reason to march stands.
 var _source_provider: Callable = Callable()
+## `(source, people, go: Callable)`: runs `go`, asking first when the march would break a deal (`WarnOffController.before_sending`).
+var _source_gate: Callable = Callable()
 
-func set_source_provider(provider: Callable) -> void:
+func set_source_provider(provider: Callable, gate: Callable) -> void:
 	_source_provider = provider
+	_source_gate = gate
 
 ## The banner's subject: the people's box, standing on the first of its bands.
 func _origin_band() -> Dictionary:
@@ -1017,12 +1020,21 @@ func _march_target_at(tile: Vector2i) -> Dictionary:
 			return source_target
 	return {}
 
-## The map click: one `unit_march` / `unit_attack` per ticked leaf. Answers `PICK_COMMITTED` when the orders went, else the refusal.
+## The map click. Answers `PICK_COMMITTED` when it found a target, else the refusal. A source passes the gate first; a player who
+## says no there keeps the ticks and the send bar.
 func _commit_march(target: Dictionary) -> String:
 	var tile: Vector2i = target.get(TargetingController.PICK_TILE_KEY, Vector2i(-1, -1))
 	var found := _march_target_at(tile)
 	if found.is_empty():
 		return HudArmyVocab.PICK_REFUSAL_MARCH
+	if found.has("source"):
+		_source_gate.call(found["source"], int(found["people"]), _send_march.bind(found))
+	else:
+		_send_march(found)
+	return TargetingController.PICK_COMMITTED
+
+## One `unit_march` / `unit_attack` per ticked leaf at `found` (`_march_target_at`'s answer).
+func _send_march(found: Dictionary) -> void:
 	for id in _send_picks:
 		if found.has("army"):
 			var attack := {HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_ATTACK, HudArmyVocab.PAYLOAD_UNIT: int(id),
@@ -1039,7 +1051,6 @@ func _commit_march(target: Dictionary) -> String:
 	_select_sent()
 	_end_modes()
 	_render()
-	return TargetingController.PICK_COMMITTED
 
 ## After a send, a unit that was sent is the one on show, on its Orders tab: that is where its order reads.
 func _select_sent() -> void:

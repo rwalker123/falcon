@@ -202,8 +202,10 @@ Peoples tab and its badge, and never reach the Trade tab. A demand's **Leave** c
 the place start ticked (`WarnOffController._our_band_nearest`), the bar's button is `Send`, and the view closes on
 Send, ✕ and Esc so Shared sites is back; with none it opens the War party form of the lone band
 (`BandPanelController.open_war_party_at_source`, `war_party ... tile|herd`). It is greyed with its reason on hover when no band of theirs is known or no band can send
-(`WarnOffController.send_block`). Under a contract it confirms first. `March on…`'s map pick also takes a click
-on a tile or a herd another people works, tried after an army and a camp. A holding unit's Raze (only when
+(`WarnOffController.send_block`). `March on…`'s map pick also takes a click
+on a tile or a herd another people works, tried after an army and a camp. **Under a contract both ask first**, through
+the one `WarnOffController.before_sending`: before the chart opens for the button, on the map click for `March on…`,
+where No keeps the ticks. The button is offered while they pay us, because breaking the deal is a legal move. A holding unit's Raze (only when
 `can_raze`, confirming), Take… (only when `can_take`, `take_band` preselected, greyed with no band of ours) and
 Recall are in `ArmyDetailColumn` and nowhere else. A herd is named by its species (`WarnSourceNames`, filled from
 the world herds); a tile reads `land at (x, y)`. The held-against orb row covers herds and jumps to the herd's
