@@ -593,6 +593,14 @@ func compute_worked_workings() -> Dictionary:
 			}
 	return _worked_workings
 
+## The materials the player's crews are taking from a hex, off the set the last `compute_worked_workings` resolved.
+func materials_worked_at(tile: Vector2i) -> Array[String]:
+	var out: Array[String] = []
+	for working: Dictionary in _worked_workings.values():
+		if working["tile"] == tile:
+			out.append(String(working["material"]))
+	return out
+
 ## **THE WORKED PATCHES OFF A GATHERING SITE** (issue #979) — the tiles one of the player's bands works
 ## with a forage row (`workers > 0`) that carry NO food module, sorted (x then y) so the order never
 ## depends on band order. A Seed Selection / Worked Land patch is a `forage_patches` row without a food

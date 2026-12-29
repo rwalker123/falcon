@@ -11,16 +11,19 @@ paths:
 
 # The environment sounds
 
-The hex the player is looking at is heard: its ground, the people on it, the animals on it.
+The hex the player is looking at is heard: its ground, the people and the work on it, the animals on it. While the
+Production screen shows, its benches are heard instead.
 
 | Selected | Heard |
 |---|---|
 | A hex's land | The ground: sea, river, marsh, grass, forest or bare wind |
 | A band or an army | A fire and low talk in front, the ground faint behind |
+| A hex where the player's crews cut wood | An axe in front, the ground faint behind |
 | A herd | Its call now and then, the ground faint behind |
 | A herd with no recording yet | The ground alone, at its own level |
 | Nothing, or a selection scrolled out of view | The ground in the middle of the view, quieter |
 | A hex never seen | Nothing |
+| The Production screen, in front | The crafts being worked in the scope it shows; nothing for idle benches |
 
 ## Key scripts
 
@@ -29,6 +32,7 @@ The hex the player is looking at is heard: its ground, the people on it, the ani
 | `EnvironmentSound.gd` (autoload) | Fades the loops, times the calls, applies zoom and volume |
 | `EnvironmentSoundTable.gd` | Which recording belongs to which biome and species, and every level in the mix |
 | `MapView.sound_subject` | What is being looked at, with the fog applied |
+| `ProductionController.crafts_being_worked` | The crafts of the orders in state `WORKING` on the benches in view |
 | `scripts/sound/environment.py` | Cuts every recording from its source; `python3 scripts/sound/environment.py [name ...]` |
 | `tools/environment_sound_guard.gd` / `.tscn` | Headless gate: every row has its recording, the land drops behind, the fog hides a herd |
 
@@ -43,6 +47,13 @@ remembers, and answers `{}` for a hex never seen. The guard asserts both.
 
 It is an autoload so a run's sounds fade across the scene swap at its end, as the music does. It plays only
 under `Main.tscn`, so no harness makes a noise.
+
+## The benches
+
+The Production screen plays what is **being** worked, not what could be: any band can work all five crafts by hand
+from the first turn, so "what they can make" would never change. Zoom does not apply. The more crafts there are the
+softer each is, so a busy camp is fuller but not louder. A craft or a material with no row in `BENCH_BY_CRAFT` or
+`WORK_BY_MATERIAL` is silent.
 
 ## Loops and calls
 
@@ -71,6 +82,7 @@ Zoom scales everything: nearly silent with the whole map in view, full from `ZOO
 |---|---|
 | BigSoundBank (Joseph Sardin) | CC0 |
 | US National Park Service: wolf, elk | Public domain; asks for credit "where appropriate" |
+| Freesound 573812 (TRP): axe | CC0 |
 | Freesound 612995 (felix.blume): boar | CC0 |
 | Freesound 91560 (polymorpheva): seals | CC0 |
 | Freesound 157162 (inchadney): grouse | CC Attribution 4.0 |
@@ -88,3 +100,8 @@ title, the person, the page, the licence and that it was changed. Freesound's pa
 The mammoth is an elephant slowed down, the aurochs a cow slowed down, wild fowl borrow the geese and ibex
 the goat (`CALL_FILES`). The two invented species are slowed too: steppe runners a sheep, marsh grazers a goat. The talk is a modern crowd, layered three times and dulled so no word can be made
 out; keep it that way when changing `fireside`.
+
+The crafts are made from everyday recordings, one stroke at a time, laid out by `at_work` with a person's uneven
+rhythm: flint is a hammer on concrete, a hide is a rubbed coat, bone is a whetstone. That fails for heavy work
+outdoors, where a lone clean knock with an echo sounds like a ball being hit: use a recording of the real work
+whole, as `cutting_wood` does.

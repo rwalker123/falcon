@@ -1,15 +1,17 @@
 extends Node
 
 ## The sounds of the place the player is looking at (autoload `EnvironmentSound`; no `class_name`, which
-## would clash with that name): the ground, the people and the animals of the selected hex. It asks the map
-## what is selected rather than being told, because a selection changes by a dozen routes (a click, a dock
-## row, a new turn, fog). See `.claude/rules/client/environment-sound.md`.
+## would clash with that name): the ground, the people, the work and the animals of the selected hex, or the
+## benches while the Production screen shows. It asks what is being looked at rather than being told, because
+## that changes by a dozen routes (a click, a dock row, a new turn, fog). See `.claude/rules/client/environment-sound.md`.
 
 const Table := preload("res://src/scripts/EnvironmentSoundTable.gd")
 const RUN_SCENE_PATH := "res://src/Main.tscn"
 const HEADLESS_DISPLAY := "headless"
 
 const ASK_SECONDS := 0.1
+## The subject key the Production screen's crafts ride under.
+const CRAFTS := "crafts"
 const SILENT := 0.0
 ## Seconds from silence to full, for a loop coming or going.
 const BED_FADE_SECONDS := 1.5
@@ -29,6 +31,7 @@ const ZOOM_FULL := 3.0
 const ZOOM_FAR_GAIN := 0.08
 
 var _map: Node = null
+var _production: ProductionController = null
 var _since_asked := ASK_SECONDS
 ## Loop name -> its player, made when first heard; and how loud each is, and is heading to be.
 var _beds: Dictionary[String, AudioStreamPlayer] = {}
@@ -52,26 +55,35 @@ func _ready() -> void:
 	add_child(_call)
 
 
-## The run's map, asked from now on what is selected.
-func follow(map_view: Node) -> void:
+## The run's map and its Production screen, asked from now on what the player is looking at.
+func follow(map_view: Node, production: ProductionController) -> void:
 	_map = map_view
+	_production = production
 
 
 func leave_run() -> void:
 	_map = null
+	_production = null
 
 
 func _process(delta: float) -> void:
 	_since_asked += delta
 	if _since_asked >= ASK_SECONDS:
 		_since_asked = 0.0
-		_listen_to(_map.sound_subject() if _can_hear() else {})
+		_listen_to(_subject() if _can_hear() else {})
 	var volume := ClientSettings.environment_volume * MusicPlayer.duck()
 	_run_beds(delta, volume)
 	_run_calls(delta, volume)
 
 
-## `subject` is `MapView.sound_subject`, {} for silence.
+## The Production screen covers the map, so while it shows only the benches are heard.
+func _subject() -> Dictionary:
+	if _production != null and _production.is_showing():
+		return {CRAFTS: _production.crafts_being_worked()}
+	return _map.sound_subject()
+
+
+## `subject` is `MapView.sound_subject`, or the crafts under `CRAFTS`; {} for silence.
 func _listen_to(subject: Dictionary) -> void:
 	_targets = targets_for(subject)
 	_zoom_gain = zoom_gain(float(subject.get("zoom", ZOOM_FAR)))
@@ -89,17 +101,34 @@ static func targets_for(subject: Dictionary) -> Dictionary[String, float]:
 	var targets: Dictionary[String, float] = {}
 	if subject.is_empty():
 		return targets
+	if subject.has(CRAFTS):
+		return _bench_targets(subject[CRAFTS])
 	var near := zoom_gain(float(subject["zoom"]))
 	var people := bool(subject["people"])
 	if people:
 		targets[Table.PEOPLE] = float(Table.BED_GAIN[Table.PEOPLE]) * near
+	var in_front := people or Table.CALLS.has(subject["species"])
+	for material: String in subject["work"]:
+		if Table.WORK_BY_MATERIAL.has(material):
+			var bed: String = Table.WORK_BY_MATERIAL[material]
+			targets[bed] = float(Table.BED_GAIN[bed]) * near
+			in_front = true
 	var land := Table.land_for(int(subject["terrain_id"]))
 	if land != "":
-		var behind := people or Table.CALLS.has(subject["species"])
-		var share := LAND_BEHIND if behind else 1.0
+		var share := LAND_BEHIND if in_front else 1.0
 		if not bool(subject["chosen"]):
 			share *= LAND_UNCHOSEN
 		targets[land] = float(Table.BED_GAIN[land]) * share * near
+	return targets
+
+
+## Each bench is softer the more crafts are going, so a busy camp is fuller but not louder.
+static func _bench_targets(crafts: Array[String]) -> Dictionary[String, float]:
+	var targets: Dictionary[String, float] = {}
+	for craft in crafts:
+		if Table.BENCH_BY_CRAFT.has(craft):
+			var bed: String = Table.BENCH_BY_CRAFT[craft]
+			targets[bed] = float(Table.BED_GAIN[bed]) / sqrt(crafts.size())
 	return targets
 
 

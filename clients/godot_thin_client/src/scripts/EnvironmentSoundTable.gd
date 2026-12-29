@@ -8,6 +8,20 @@ const SUFFIX := ".mp3"
 
 const PEOPLE := "fireside"
 
+## What people at work on a hex sound like, by the material they are taking. No row, no sound.
+const WORK_BY_MATERIAL := {
+	"wood": "cutting_wood",
+}
+
+## What a bench sounds like, by the craft of the recipe on it (`recipes.json`).
+const BENCH_BY_CRAFT := {
+	"knapping": "knapping",
+	"tanning": "tanning",
+	"bone_working": "bone_working",
+	"woodworking": "woodworking",
+	"weaving": "weaving",
+}
+
 ## The ground under a biome, by its `terrain_config.json` name.
 const LAND_BY_TERRAIN := {
 	"deep_ocean": "sea",
@@ -60,6 +74,12 @@ const BED_GAIN := {
 	"forest": 0.6,
 	"marsh": 0.55,
 	PEOPLE: 0.7,
+	"cutting_wood": 0.7,
+	"knapping": 0.5,
+	"tanning": 0.5,
+	"bone_working": 0.4,
+	"woodworking": 0.5,
+	"weaving": 0.45,
 }
 
 const TAKES := "takes"

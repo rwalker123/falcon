@@ -520,7 +520,7 @@ func _ready() -> void:
     if map_view != null and inspector != null and map_view.has_signal("hex_selected") and inspector.has_method("focus_tile_from_map"):
         map_view.connect("hex_selected", Callable(inspector, "focus_tile_from_map"))
     if map_view != null:
-        EnvironmentSound.follow(map_view)
+        EnvironmentSound.follow(map_view, hud.production())
         if map_view.has_signal("hex_selected"):
             map_view.connect("hex_selected", Callable(self, "_on_map_hex_for_pick"))
         if map_view.has_signal("unit_selected") and not map_view.is_connected("unit_selected", Callable(self, "_on_map_unit_selected")):

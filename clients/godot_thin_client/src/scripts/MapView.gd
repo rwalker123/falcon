@@ -2829,7 +2829,7 @@ func _herd_by_id(herd_id: String) -> Dictionary:
 
 ## What the player is looking at, for `EnvironmentSound`: the selected band, army or herd with the ground it
 ## stands on, else the selected hex. With nothing selected, or the selection scrolled out of view, it is the
-## hex in the middle of the view and `chosen` is false. {} for a hex never seen. An animal the fog hides is
+## hex in the middle of the view and `chosen` is false. `work` is the materials crews are taking there. {} for a hex never seen. An animal the fog hides is
 ## left out, so a sound never says more than the map does.
 func sound_subject() -> Dictionary:
 	if terrain_overlay.is_empty() or grid_width <= 0:
@@ -2863,6 +2863,7 @@ func sound_subject() -> Dictionary:
 		"zoom": zoom_factor,
 		"chosen": chosen,
 		"people": people,
+		"work": _band_overlays.materials_worked_at(tile),
 		"herd_id": String(herd.get("id", "")),
 		"species": FoodIcons.species_key_for(String(herd.get("label", herd.get("id", "")))) if not herd.is_empty() else "",
 	}

@@ -220,6 +220,10 @@ func is_open() -> bool:
 func is_showing() -> bool:
 	return _active and _stage.is_showing(HudStageVocab.ID_PRODUCTION) and not _stage.is_suspended()
 
+## The crafts of the orders being worked now on the benches in view, each once: what `EnvironmentSound` plays.
+func crafts_being_worked() -> Array[String]:
+	return ProductionModel.crafts_worked(_members(_bands()), _book)
+
 ## **A LAUNCHER'S ASK** — the band header's ⚒ or the tribe page's ⚒ (a band dict carrying `open_tribe_entry`
 ## and a tribe id), or an order's kit clause. It scopes the overlay to that band, or to its tribe, and puts the
 ## tab in front, turning the overlay on if it was off; **the same launcher on the scope already in view turns it

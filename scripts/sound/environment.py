@@ -2,7 +2,7 @@
 
     python3 scripts/sound/environment.py [name ...]     # every sound, or only those named
 
-Two kinds come out. A BED loops without a seam and says where you are. A CALL is a few separate takes of one
+Two kinds come out. A BED loops without a seam and says where you are, or what people are doing there. A CALL is a few separate takes of one
 animal, so the game never has to play the same one twice running. Every recording may be sold
 inside a game; `manual/14_credits.md` thanks those who ask for it. They are downloaded into target/sound_samples
 the first time, except the ones in `recordings/`. Needs numpy, ffmpeg and curl.
@@ -33,6 +33,13 @@ SOURCES = {
     "stream": BIGSOUNDBANK.format("3222"),
     "fire": BIGSOUNDBANK.format("0989"),
     "talk": BIGSOUNDBANK.format("2969"),
+    "adze": BIGSOUNDBANK.format("0705"),
+    "stones": BIGSOUNDBANK.format("1022"),
+    "hammer": BIGSOUNDBANK.format("0006"),
+    "cloth": BIGSOUNDBANK.format("1104"),
+    "whetstone": BIGSOUNDBANK.format("0832"),
+    "saw": BIGSOUNDBANK.format("0559"),
+    "wicker": BIGSOUNDBANK.format("0865"),
     "goats": BIGSOUNDBANK.format("1377"),
     "horse": BIGSOUNDBANK.format("0859"),
     "cow_a": BIGSOUNDBANK.format("2385"),
@@ -42,6 +49,7 @@ SOURCES = {
     "sheep_c": BIGSOUNDBANK.format("2348"),
     "wolf": PARKS.format("nri/avElement/nri-WolfDENA"),
     "elk": PARKS.format("imr/avElement/yell-ElkBugle2"),
+    "axe": KEPT / "axe.flac",  # trp, Freesound 573812, CC0: 49 of its 60 seconds
     "boar": KEPT / "boar.flac",  # felix.blume, Freesound 612995, CC0: four bursts of its 246 seconds
     "seal": KEPT / "seal.flac",  # polymorpheva, Freesound 91560, CC0: its first 19 seconds, before a siren
     "grouse": KEPT / "grouse.flac",  # inchadney, Freesound 157162, CC Attribution 4.0: four calls of its 264 seconds
@@ -124,6 +132,38 @@ def even(x, target_seconds=3.0, amount=.6):
     return x * ((np.mean(power) / power) ** (amount / 2))[:, None]
 
 
+def strokes(name, count, seconds, low, high, speed=1.0, lead=.03):
+    """The `count` clearest strokes of a tool in a recording, each cut to `seconds`."""
+    x = band(recording(name), low, high)
+    n = RATE // 100
+    power = np.mean(x[:len(x) // n * n].reshape(-1, n * 2) ** 2, axis=1)
+    found = []
+    while len(found) < count and power.max() > 0:
+        at = int(power.argmax())
+        found.append(at)
+        power[max(0, at - int(seconds * 100)):at + int(seconds * 100)] = 0
+    cuts = [x[max(0, int(at * n - lead * RATE)):int(at * n + seconds * RATE)] for at in found]
+    return [slower(fade(c / np.abs(c).max(), .01, seconds * .4), speed) for c in cuts]
+
+
+def at_work(tools, every, seed, seconds=48, spell=(5, 11), rest=(1.5, 3.5), uneven=.14):
+    """Someone using a tool: strokes a little early or late, harder or softer, with a pause now and then."""
+    rng = np.random.default_rng(seed)
+    out = np.zeros((int(seconds * RATE), 2))
+    side = rng.uniform(-.35, .35)
+    now, left = rng.uniform(0, every), rng.integers(*spell)
+    while now < seconds:
+        x = slower(tools[rng.integers(len(tools))], rng.uniform(.95, 1.05)) * rng.uniform(.6, 1)
+        x = x * np.array([1 - side, 1 + side])
+        at = (int(now * RATE) + np.arange(len(x))) % len(out)
+        out[at] += x
+        now += every * rng.normal(1, uneven)
+        left -= 1
+        if left <= 0:
+            now, left = now + rng.uniform(*rest), rng.integers(*spell)
+    return out
+
+
 def write_wav(x, path):
     with wave.open(str(path), "wb") as w:
         w.setnchannels(2)
@@ -185,6 +225,46 @@ def fireside():
     fire = band(cut("fire", 2, 2 + n), 250, 9000)
     fire = np.tanh(fire / (6 * fire.std())) * 6 * fire.std()
     return talk / talk.std() + 1.1 * fire / fire.std()
+
+
+# ---- work: also beds, each already a loop ----
+
+def cutting_wood():
+    """An axe in a wood, just as it was recorded: chops cut out and re-timed sound like tennis."""
+    return loop(band(cut("axe", 0, 49), 45, 9000), 1.0)
+
+
+def knapping():
+    """Flint: quick light taps, and flakes dropping."""
+    taps = at_work(strokes("hammer", 14, .16, 700, 9000, 1.35), .55, 7, spell=(3, 8), rest=(1.0, 2.6), uneven=.25)
+    flakes = at_work(strokes("stones", 9, .5, 1200, 9000, 1.7), 2.6, 8)
+    return taps + .45 * flakes
+
+
+def tanning():
+    """A hide being scraped: long dull strokes."""
+    a = at_work(strokes("cloth", 8, .5, 250, 3800, .62, .12), 1.15, 9)
+    b = at_work(strokes("cloth", 8, .5, 250, 2500, .52, .12), 1.5, 10)
+    return a + .5 * b
+
+
+def bone_working():
+    """Bone ground to a point on a stone."""
+    return at_work(strokes("whetstone", 12, .42, 250, 4200, .72, .1), .82, 11, spell=(6, 14))
+
+
+def woodworking():
+    """A stone-toothed saw, and an adze tapping."""
+    saw = at_work(strokes("saw", 10, .45, 150, 4200, .8, .1), .85, 12, spell=(6, 12), rest=(3, 6))
+    adze = at_work(strokes("adze", 10, .4, 150, 5000, 1.45), .75, 13, spell=(3, 7), rest=(4, 8))
+    return .6 * saw + adze
+
+
+def weaving():
+    """Withies creaking as they are bent, and pulled through."""
+    creak = even(band(cut("wicker", .5, 40.5), 300, 6500), 2.0)
+    pull = at_work(strokes("cloth", 8, .5, 500, 5000, .9, .12), 2.4, 14, seconds=40)
+    return loop(creak / np.abs(creak).max() + .35 * pull)
 
 
 # ---- calls: each returns its takes ----
@@ -253,6 +333,7 @@ def geese():
 
 
 BEDS = [sea, grass, forest, marsh, bare, river, fireside]
+WORK = [cutting_wood, knapping, tanning, bone_working, woodworking, weaving]
 CALLS = [wolf, mammoth, elk, deer, boar, seal, horse, aurochs, sheep, goat, geese, grouse,
          steppe_runner, marsh_grazer]
 
@@ -276,6 +357,9 @@ def main(wanted):
     for make in BEDS:
         if not wanted or make.__name__ in wanted:
             save(level(loop(make()), BED_LUFS), make.__name__)
+    for make in WORK:
+        if not wanted or make.__name__ in wanted:
+            save(level(make(), BED_LUFS), make.__name__)
     for make in CALLS:
         if not wanted or make.__name__ in wanted:
             for i, take in enumerate(make(), 1):
