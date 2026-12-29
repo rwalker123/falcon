@@ -20,9 +20,6 @@ const BADGE_ROOM := Vector2(3.0, 1.0)
 const BADGE_SHIFT := 0.45
 ## Names of background trees and pebbles wait until a hex is this big.
 const MINOR_NAMES_FROM := 120.0
-const FOREIGN_INSET := 0.95
-const FOREIGN_WIDTH := 2.0
-const FOREIGN_ALPHA := 0.75
 const TREE_NAME := "Wood"
 const STONE_NAME := "Stone"
 const MONUMENT_NAME := "Monument"
@@ -33,13 +30,6 @@ var labels_drawn: Dictionary = {}
 
 func _init(view: MapView) -> void:
 	_view = view
-
-func draw_foreign_land(land: PackedInt32Array, radius: float, origin: Vector2) -> void:
-	for i in range(0, land.size(), LivingLandLayer.FOREIGN_STRIDE):
-		var color := MapView.faction_color(land[i + 2], MapView.BAND_FACTION_FALLBACK_COLOR)
-		color.a = FOREIGN_ALPHA
-		var center := _view._hex_center_wrapped(land[i], land[i + 1], radius, origin)
-		_view._outline_hex_at(center, radius * FOREIGN_INSET, color, FOREIGN_WIDTH)
 
 ## `taken` is the nameplates already on screen, which a label here never covers.
 func draw_labels(marks: Array, taken: Array[Rect2], radius: float, origin: Vector2) -> void:

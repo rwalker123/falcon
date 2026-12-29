@@ -18,11 +18,12 @@ use crate::state::population::{
     CulturePressureState, DrawnInputState, EquipmentBatchState, GenerationState, GoodFlowState,
     HarvestTaskState, HeldStoreState, KeepRaiseState, KeepingMealState, KeepingSpoilState,
     KitItemConditionState, KitNeedItemState, KitNeedRecipeState, KitNeedState, KitToeLineState,
-    LaborAssignmentState, MaterialAmountState, MaterialBatchState, MaterialShortfallState,
-    OpenAskState, PoolCrewLineState, PoolToeLineState, PoolingLinkState, PopulationCohortState,
-    PopulationDemographicsState, ScoutTaskState, SettlementProgressState, SettlementStageViewState,
-    SourcePriorityState, StorageSaveState, StoreRowState, TransferCrossingState,
-    TribeClosenessState, TribePairState, TribeProposalState, TribeWorkState, WorkKitWantState,
+    LaborAssignmentState, LeaderBankState, LeaderHelpState, MaterialAmountState,
+    MaterialBatchState, MaterialShortfallState, OpenAskState, PoolCrewLineState, PoolToeLineState,
+    PoolingLinkState, PopulationCohortState, PopulationDemographicsState, ScoutTaskState,
+    SettlementProgressState, SettlementStageViewState, SourcePriorityState, StorageSaveState,
+    StoreRowState, TransferCrossingState, TribeClosenessState, TribePairState, TribeProposalState,
+    TribeWorkState, WorkKitWantState,
 };
 use crate::state::subsistence::BuildLegState;
 use crate::world::{WorldDelta, WorldSnapshot};
@@ -647,6 +648,9 @@ fn create_populations<'a>(
             let transfer_crossings = create_transfer_crossings(builder, &cohort.transfer_crossings);
             let pooling_links = create_pooling_links(builder, &cohort.pooling_links);
             let store_rows = create_store_rows(builder, &cohort.store_rows);
+            let leader_banks = create_leader_banks(builder, &cohort.leader_banks);
+            let tribe_leader_banks = create_leader_banks(builder, &cohort.tribe_leader_banks);
+            let leader_help = create_leader_help(builder, &cohort.leader_help);
             let open_asks = create_open_asks(builder, &cohort.open_asks);
             // **What each offered kit grants THIS band** — the resolved answer, so the client does no
             // tier stepping. Nested vector, built before the parent table like the one above.
@@ -1262,6 +1266,16 @@ fn create_populations<'a>(
                     tribeMemberBands: Some(tribe_member_bands),
                     tribeProposal: Some(tribe_proposal),
                     foodMiscounted: cohort.food_miscounted,
+                    leaderId: cohort.leader_id,
+                    leadersEarned: cohort.leaders_earned,
+                    tribeLeaderId: cohort.tribe_leader_id,
+                    tribeLeaderActing: cohort.tribe_leader_acting,
+                    tribeLeaderActingTurnsLeft: cohort.tribe_leader_acting_turns_left,
+                    tribeLeadershipPractice: cohort.tribe_leadership_practice,
+                    tribeLeadershipThreshold: cohort.tribe_leadership_threshold,
+                    leaderBanks: Some(leader_banks),
+                    tribeLeaderBanks: Some(tribe_leader_banks),
+                    leaderHelp: Some(leader_help),
                     cityId: cohort.city_id,
                     cityName: Some(city_name),
                     cityWardBands: Some(city_ward_bands),
@@ -2482,6 +2496,16 @@ fn decode_population(
         tribe_leader_load: cohort.tribeLeaderLoad(),
         orders_carried_out: cohort.ordersCarriedOut(),
         leader_orders_carried_out: cohort.leaderOrdersCarriedOut(),
+        leader_id: cohort.leaderId(),
+        leaders_earned: cohort.leadersEarned(),
+        tribe_leader_id: cohort.tribeLeaderId(),
+        tribe_leader_acting: cohort.tribeLeaderActing(),
+        tribe_leader_acting_turns_left: cohort.tribeLeaderActingTurnsLeft(),
+        tribe_leadership_practice: cohort.tribeLeadershipPractice(),
+        tribe_leadership_threshold: cohort.tribeLeadershipThreshold(),
+        leader_banks: map_rows(cohort.leaderBanks(), decode_leader_bank),
+        tribe_leader_banks: map_rows(cohort.tribeLeaderBanks(), decode_leader_bank),
+        leader_help: map_rows(cohort.leaderHelp(), decode_leader_help),
         belief_anchor_weight: cohort.beliefAnchorWeight(),
         morale_cohesion: cohort.moraleCohesion(),
         cohesion_headcount: cohort.cohesionHeadcount(),
@@ -2968,6 +2992,30 @@ fn create_culture_pressures<'a>(
     builder.create_vector(&offsets)
 }
 
+/// `PopulationCohortState.leaderBanks` and `tribeLeaderBanks`.
+fn create_leader_banks<'a>(
+    builder: &mut FbBuilder<'a>,
+    banks: &[LeaderBankState],
+) -> WIPOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<fb::LeaderBankState<'a>>>> {
+    let offsets: Vec<_> = banks
+        .iter()
+        .map(|bank| {
+            let specialty = builder.shared_string(&bank.specialty);
+            let specialty_word = builder.shared_string(&bank.specialty_word);
+            fb::LeaderBankState::create(
+                builder,
+                &fb::LeaderBankStateArgs {
+                    specialty: Some(specialty),
+                    specialtyWord: Some(specialty_word),
+                    practice: bank.practice,
+                    threshold: bank.threshold,
+                },
+            )
+        })
+        .collect();
+    builder.create_vector(&offsets)
+}
+
 /// `StoreRowState.made` / `used`.
 fn create_good_flows<'a>(
     builder: &mut FbBuilder<'a>,
@@ -2987,6 +3035,50 @@ fn create_good_flows<'a>(
         })
         .collect();
     builder.create_vector(&offsets)
+}
+
+fn decode_leader_bank(row: fb::LeaderBankState<'_>) -> LeaderBankState {
+    LeaderBankState {
+        specialty: text(row.specialty()),
+        specialty_word: text(row.specialtyWord()),
+        practice: row.practice(),
+        threshold: row.threshold(),
+    }
+}
+
+/// `PopulationCohortState.leaderHelp`.
+fn create_leader_help<'a>(
+    builder: &mut FbBuilder<'a>,
+    rows: &[LeaderHelpState],
+) -> WIPOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<fb::LeaderHelpState<'a>>>> {
+    let offsets: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            let specialty = builder.shared_string(&row.specialty);
+            let specialty_word = builder.shared_string(&row.specialty_word);
+            fb::LeaderHelpState::create(
+                builder,
+                &fb::LeaderHelpStateArgs {
+                    specialty: Some(specialty),
+                    specialtyWord: Some(specialty_word),
+                    help: row.help,
+                    fromBandLeader: row.from_band_leader,
+                    fromTribeLeader: row.from_tribe_leader,
+                },
+            )
+        })
+        .collect();
+    builder.create_vector(&offsets)
+}
+
+fn decode_leader_help(row: fb::LeaderHelpState<'_>) -> LeaderHelpState {
+    LeaderHelpState {
+        specialty: text(row.specialty()),
+        specialty_word: text(row.specialtyWord()),
+        help: row.help(),
+        from_band_leader: row.fromBandLeader(),
+        from_tribe_leader: row.fromTribeLeader(),
+    }
 }
 
 fn decode_good_flows(

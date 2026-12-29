@@ -328,7 +328,6 @@ mod tests {
             title: String::new(),
             city: false,
             name: None,
-            leader: String::new(),
             warriors: 0,
             sent: 0,
             orders: None,
@@ -344,11 +343,18 @@ mod tests {
                 muster: hex,
                 by_report: false,
                 progress: Default::default(),
+                crew: None,
             }),
             last_battle: None,
             left_home_turn: 0,
             station: None,
             station_walk: None,
+            headquarters: None,
+            military_points: 0.0,
+            deeds: Default::default(),
+            military_leaders: 0,
+            left_behind: 0,
+            lost_leader: false,
         }
     }
 

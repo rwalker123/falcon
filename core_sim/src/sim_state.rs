@@ -73,6 +73,7 @@ use crate::{
     great_discovery::{GreatDiscoveryLedger, GreatDiscoveryReadiness, GreatDiscoveryTelemetry},
     influencers::{InfluencerImpacts, InfluentialRoster, InfluentialRosterCheckpoint},
     knowledge_ledger::{KnowledgeLedger, KnowledgeLedgerCheckpoint},
+    leaders::LeaderRegistry,
     leadership::BandLeadership,
     mobility::MobilityScore,
     resources::{
@@ -185,6 +186,8 @@ pub struct SimState {
     /// restore the bands but not the counters and the next band founded after a rollback is minted
     /// a name a living band already answers to.
     pub band_names: BandNameAllocator,
+    /// The world's one tribe-and-city name counter and the names it may not hand out again.
+    pub tribe_names: crate::tribe_names::TribeNameAllocator,
     pub beat_ledger: BeatLedger,
     pub capability_flags: CapabilityFlags,
     pub command_events: CommandEventLog,
@@ -202,6 +205,9 @@ pub struct SimState {
     /// (`tribe::TribeRegistry`). **State, not derived**: a tribe's identity and its leader persist
     /// across turns, and the Telling diffs the formation count.
     pub tribes: TribeRegistry,
+    /// Every leader of every people (`leaders::LeaderRegistry`, #956). **State, not derived**: who
+    /// they are, their experience and the post each holds.
+    pub leaders: LeaderRegistry,
     /// Every settlement's stage (`settlement::SettlementStages`). **State, not derived**: the
     /// stored stage is the edge gate of the stage-reached event, and the capture publishes it
     /// before a restored world has run a turn.
@@ -272,6 +278,15 @@ pub struct SimState {
     /// a treaty is a standing promise, so a restore that dropped it would quietly cancel it for
     /// both peoples.
     pub treaties: crate::treaties::Treaties,
+    /// **Every hostility between two peoples** (`crate::hostility`). State: it gates what the two may
+    /// ask of each other and cools on a clock nothing rebuilds.
+    pub hostilities: crate::hostility::Hostilities,
+    /// **Demands a people refused or ignored** (`crate::warn_off`). State.
+    pub refused_demands: crate::warn_off::RefusedDemands,
+    /// **Promises to leave a source** (`crate::warn_off`). State: automatic staffing honors them.
+    pub leave_promises: crate::warn_off::LeavePromises,
+    /// **Pay-to-stay contracts** (`crate::warn_off`). State: the goods may already be walking.
+    pub stay_contracts: crate::warn_off::StayContracts,
     /// **Every people's past trades, newest last** (`crate::trade_history`). State: the event feed keeps
     /// twenty turns, so this is the only record of an older trade, and nothing rebuilds it.
     pub trade_history: crate::trade_history::TradeHistory,
@@ -494,6 +509,9 @@ pub fn capture_sim_state(world: &World) -> SimState {
         bands,
         band_ids: *world.resource::<BandIdAllocator>(),
         band_names: world.resource::<BandNameAllocator>().clone(),
+        tribe_names: world
+            .resource::<crate::tribe_names::TribeNameAllocator>()
+            .clone(),
         active_crises: world.resource::<ActiveCrisisLedger>().checkpoint(),
         beat_ledger: world.resource::<BeatLedger>().clone(),
         capability_flags: *world.resource::<CapabilityFlags>(),
@@ -501,6 +519,7 @@ pub fn capture_sim_state(world: &World) -> SimState {
         connections: world.resource::<ConnectionLedger>().clone(),
         gatherings: world.resource::<GatheringLedger>().clone(),
         tribes: world.resource::<TribeRegistry>().clone(),
+        leaders: world.resource::<LeaderRegistry>().clone(),
         settlement_stages: world.resource::<SettlementStages>().clone(),
         cities: world.resource::<crate::city::CityRegistry>().clone(),
         roads: world.resource::<RoadRegistry>().clone(),
@@ -554,6 +573,22 @@ pub fn capture_sim_state(world: &World) -> SimState {
             .unwrap_or_default(),
         treaties: world
             .get_resource::<crate::treaties::Treaties>()
+            .cloned()
+            .unwrap_or_default(),
+        hostilities: world
+            .get_resource::<crate::hostility::Hostilities>()
+            .cloned()
+            .unwrap_or_default(),
+        refused_demands: world
+            .get_resource::<crate::warn_off::RefusedDemands>()
+            .cloned()
+            .unwrap_or_default(),
+        leave_promises: world
+            .get_resource::<crate::warn_off::LeavePromises>()
+            .cloned()
+            .unwrap_or_default(),
+        stay_contracts: world
+            .get_resource::<crate::warn_off::StayContracts>()
             .cloned()
             .unwrap_or_default(),
         trade_history: world
@@ -761,6 +796,7 @@ pub fn restore_sim_state(world: &mut World, state: &SimState) {
     // re-founded while replaying the log from its origin has to re-mint the very name it held in the
     // run being replayed.
     world.insert_resource(state.band_names.clone());
+    world.insert_resource(state.tribe_names.clone());
     world.insert_resource(state.beat_ledger.clone());
     world.insert_resource(state.capability_flags);
     // Installing the checkpoint's copy IS the truncation: the log is append-only, so the captured
@@ -769,6 +805,7 @@ pub fn restore_sim_state(world: &mut World, state: &SimState) {
     world.insert_resource(state.connections.clone());
     world.insert_resource(state.gatherings.clone());
     world.insert_resource(state.tribes.clone());
+    world.insert_resource(state.leaders.clone());
     world.insert_resource(state.settlement_stages.clone());
     world.insert_resource(state.roads.clone());
     world.insert_resource(state.route_traffic.clone());
@@ -800,6 +837,10 @@ pub fn restore_sim_state(world: &mut World, state: &SimState) {
     world.insert_resource(state.known_goodwill.clone());
     world.insert_resource(state.peoples_word.clone());
     world.insert_resource(state.treaties.clone());
+    world.insert_resource(state.hostilities.clone());
+    world.insert_resource(state.refused_demands.clone());
+    world.insert_resource(state.leave_promises.clone());
+    world.insert_resource(state.stay_contracts.clone());
     world.insert_resource(state.trade_history.clone());
     world.insert_resource(state.faction_names.clone());
     world.insert_resource(state.factions.clone());

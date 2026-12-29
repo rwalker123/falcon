@@ -1517,14 +1517,23 @@ fn a_battle_with_a_marching_attacker_survives_a_checkpoint() {
 // ---- What a winning unit does (`unit_victory`) --------------------------------------------------
 
 use core_sim::army::victory::apply_unit_victory;
-use core_sim::{CommandEventKind, CommandEventLog, TransferCause};
+use core_sim::{
+    check_leader_agreement, BandLeadership, CommandEventKind, CommandEventLog, LeaderRegistry,
+    TransferCause,
+};
 
 /// Food the rival camp is stocked with once it has fallen.
 const PLUNDER_FOOD: f32 = 500.0;
+/// Banked practice far past the price of a band's first leader.
+const CHIEF_PRACTICE: f64 = 100.0;
 
 /// March, fight and take the rival camp; the unit is left `AwaitingVictory` and the camp stocked.
 fn taken_camp() -> Rig {
-    let mut rig = rig();
+    take_the_camp(rig())
+}
+
+/// [`taken_camp`] from a rig already set up.
+fn take_the_camp(mut rig: Rig) -> Rig {
     march(&mut rig, Some(FIELD_FOOD)).expect("the unit marches");
     let battle = fight_at_the_camp(&mut rig);
     assert_eq!(
@@ -1677,6 +1686,33 @@ fn a_conquest_flips_the_people_and_sets_grievance() {
         .filter(|u| u.band == Some(rig.rival_id))
         .all(|u| u.faction == PLAYER));
     run_turn(&mut rig.app);
+}
+
+#[test]
+fn a_conquered_bands_leader_changes_people_with_it_at_once() {
+    let mut rig = rig();
+    // Practice enough for the first turn to raise the camp's chief.
+    rig.app.world.entity_mut(rig.rival).insert(BandLeadership {
+        from_builds: CHIEF_PRACTICE,
+        ..BandLeadership::default()
+    });
+    let mut rig = take_the_camp(rig);
+    let held = |app: &mut App, band: Entity| {
+        let leader = app
+            .world
+            .get::<BandLeadership>(band)
+            .and_then(|leadership| leadership.leader.as_ref().map(|l| l.id))
+            .expect("the band has a leader");
+        app.world
+            .resource::<LeaderRegistry>()
+            .get(leader)
+            .expect("the registry holds them")
+            .faction
+    };
+    assert_eq!(held(&mut rig.app, rig.rival), RIVAL);
+    order(&mut rig, PLAYER, "conquer").expect("conquer");
+    assert_eq!(held(&mut rig.app, rig.rival), PLAYER);
+    check_leader_agreement(&mut rig.app.world).expect("registry and posts agree");
 }
 
 #[test]

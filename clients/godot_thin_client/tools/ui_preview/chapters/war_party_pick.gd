@@ -20,7 +20,6 @@ const EVENT_DOCK_OVERLAY := &"event_dock"
 const MILITIA := 10
 const CAN_GO := 6
 const BAND_ID := 7
-const WAR_PARTY_FOOD := 4
 const ENEMY_UNIT := 900
 const GHOST_UNIT := 905
 const ENEMY_TILE := Vector2i(14, 9)
@@ -88,9 +87,9 @@ func _assert_command_lines() -> void:
 	h._assert_hud("war party cmd: a band target keeps the positional spelling",
 		line.call({"verb": "war_party", "faction": 0, "band_id": BAND_ID, "warriors": 3, "target_band": 31})
 		== "war_party 0 7 3 31")
-	h._assert_hud("war party cmd: an army target is spelled unit=<id>, food last",
+	h._assert_hud("war party cmd: an army target is spelled unit=<id> and no order carries food",
 		line.call({"verb": "war_party", "faction": 0, "band_id": BAND_ID, "warriors": 3,
-			"target_unit": ENEMY_UNIT, "food": WAR_PARTY_FOOD}) == "war_party 0 7 3 unit=900 food=4")
+			"target_unit": ENEMY_UNIT}) == "war_party 0 7 3 unit=900")
 	h._assert_hud("war party cmd: both targets, or neither, decline",
 		line.call({"verb": "war_party", "faction": 0, "band_id": BAND_ID, "warriors": 3,
 			"target_unit": ENEMY_UNIT, "target_band": 31}) == ""
@@ -102,7 +101,7 @@ func _form_popup() -> PopupPanel:
 	return h._hud.find_child(MilitiaCard.WAR_PARTY_POPOVER_NAME, true, false) as PopupPanel
 
 func _form() -> void:
-	MilitiaCard.open_war_party(h._hud, _band(CAN_GO), func(_people: int, _food: int) -> void: pass)
+	MilitiaCard.open_war_party(h._hud, _band(CAN_GO), func(_people: int) -> void: pass)
 	await h._settle()
 	var popup := _form_popup()
 	var spin := popup.find_child(HudBattleVocab.WAR_PARTY_NODE_COUNT, true, false) as SpinBox if popup != null else null
@@ -112,11 +111,12 @@ func _form() -> void:
 	h._assert_hud("form: it says '6 can go' beside the number",
 		can_go != null and can_go.text == HudArmyVocab.WAR_PARTY_CAN_GO_FORMAT % CAN_GO)
 	var send := popup.find_child(HudBattleVocab.WAR_PARTY_NODE_SEND, true, false) as Button if popup != null else null
-	h._assert_hud("form: Start is live", send != null and not send.disabled)
+	h._assert_hud("form: Start is live, and the form has no food box",
+		send != null and not send.disabled and popup.find_child("WarPartyFood", true, false) == null)
 	await h._save("war_party_form")
 	popup.hide()
 	await h._settle()
-	MilitiaCard.open_war_party(h._hud, _band(0), func(_people: int, _food: int) -> void: pass)
+	MilitiaCard.open_war_party(h._hud, _band(0), func(_people: int) -> void: pass)
 	await h._settle()
 	popup = _form_popup()
 	send = popup.find_child(HudBattleVocab.WAR_PARTY_NODE_SEND, true, false) as Button if popup != null else null
@@ -130,9 +130,9 @@ func _form() -> void:
 
 # ---- the pick -------------------------------------------------------------------------------------------------
 
-func _pick_commit(people: int, food: int) -> Callable:
+func _pick_commit(people: int) -> Callable:
 	var bandpanel = h._hud._bandpanel
-	return func() -> void: bandpanel._arm_war_party_pick(_band(CAN_GO), people, food)
+	return func() -> void: bandpanel._arm_war_party_pick(_band(CAN_GO), people)
 
 func _pick_and_banner() -> void:
 	h._hud.update_army(ArmyFx.marching())
@@ -159,7 +159,7 @@ func _pick_and_banner() -> void:
 	await h._settle()
 	await h._settle()
 	var targeting: TargetingController = h._hud._targeting
-	h._hud._bandpanel._arm_war_party_pick(_band(CAN_GO), CAN_GO, WAR_PARTY_FOOD)
+	h._hud._bandpanel._arm_war_party_pick(_band(CAN_GO), CAN_GO)
 	await h._settle()
 	await h._settle()
 	var banner := h._hud.find_child("TargetingBanner", true, false) as Control
@@ -202,18 +202,18 @@ func _pick_and_banner() -> void:
 	await h._settle()
 	var line := String(MAIN_SCRIPT.format_unit_order(_sent[0]).get("line", "")) if _sent.size() == 1 else ""
 	h._assert_hud("pick: a click on a sighted army sends the unit= form (got '%s')" % line,
-		line == "war_party 0 7 %d unit=%d food=%d" % [CAN_GO, ENEMY_UNIT, WAR_PARTY_FOOD])
+		line == "war_party 0 7 %d unit=%d" % [CAN_GO, ENEMY_UNIT])
 	h._assert_hud("pick: the pick ends with the order, and the hint with it",
 		not h._hud.is_targeting_active() and targeting.pick_hint_text() == "")
 	# A band: the positional form.
 	_sent.clear()
-	h._hud._bandpanel._arm_war_party_pick(_band(CAN_GO), 3, 0)
+	h._hud._bandpanel._arm_war_party_pick(_band(CAN_GO), 3)
 	h._hud.notify_targeting_click(_tile(BAND_TILE))
 	line = String(MAIN_SCRIPT.format_unit_order(_sent[0]).get("line", "")) if _sent.size() == 1 else ""
 	h._assert_hud("pick: a click on a known band sends the band form (got '%s')" % line,
 		line == "war_party 0 7 3 %d" % BAND_TARGET_ID)
 	# The refusal hint is the one path for every pick on this controller: the quarry pick shares it.
-	h._hud._bandpanel._arm_war_party_pick(_band(CAN_GO), 3, 0)
+	h._hud._bandpanel._arm_war_party_pick(_band(CAN_GO), 3)
 	h._hud.cancel_active_targeting()
 	h._assert_hud("pick: cancelling takes the banner and any hint down",
 		not h._hud.is_targeting_active() and targeting.pick_hint_text() == "")
@@ -236,8 +236,11 @@ func _assembling() -> void:
 	await h._settle()
 	var view: Control = oob.view_node()
 	var status := view.find_child("StatusLine", true, false) as Label if view != null else null
-	h._assert_hud("assembling: an own unit reads 'Assembling in camp' (got '%s')" % (status.text if status != null else "-"),
-		status != null and status.text == HudArmyVocab.STATUS_ASSEMBLING_TEXT)
+	h._assert_hud("assembling: with no target on the wire an own unit reads 'Assembling in camp' (got '%s')"
+		% (status.text if status != null else "-"), status != null and status.text == HudArmyVocab.STATUS_ASSEMBLING_TEXT)
+	var facts := view.find_child("OrderFacts", true, false) as Label if view != null else null
+	h._assert_hud("assembling: under it stands when it sets out (got '%s')" % (facts.text if facts != null else "-"),
+		facts != null and facts.text.begins_with(HudArmyVocab.ORDER_SETS_OUT_NEXT))
 	h._assert_hud("assembling: its chart tag says Assembling",
 		HudArmyVocab.status_tag(units[3]) == HudArmyVocab.STATUS_TAG_ASSEMBLING)
 	h._assert_hud("assembling: an assembling unit is away (drawn), is not a Recall, and can still be sent at an army",

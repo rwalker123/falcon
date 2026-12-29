@@ -2,28 +2,29 @@ class_name ProductionController
 extends RefCounted
 
 ## **THE PRODUCTION OVERLAY'S CONTROLLER** — ONE menu (`ProductionMenu`: the bar, a Goods on hand section and a
-## bench section) mounted in `HudLayer.floating_room`, open exactly while the Production channel is the active overlay.
+## bench section), a work surface on the panel stage: its tab is held exactly while the Production channel is the
+## active overlay.
 ##
 ## **ONE SWITCH, NO SECOND FLAG.** `note_channel` is told the active overlay key; the group is open iff that
 ## key's registry row says `"panels": true` (`OverlayChannels.brings_panels`). Nothing here names the
 ## channel. Closing is a REQUEST (`close_requested`): the owner clears the overlay, the overlay's own
-## legend signal comes back through `note_channel`, and the panels go. So the picker, the strip's ✕ and
-## Esc all close it the one way, and the map and the panels cannot disagree about whether it is open.
+## legend signal comes back through `note_channel`, and the tab goes. So the picker, the menu's ✕ and the
+## stage's Close and Esc all close it the one way, and the map and the tab cannot disagree about whether it is open.
+## With another tab in front, the channel, the map's outlines and the scope all stay as they are.
 ##
 ## **IT NEVER TOUCHES THE MAP'S VIEW.** Nothing pans, zooms or recentres when it opens or closes; the two
 ## sets it pushes (`focus_changed`) are only which hexes to ring.
 ##
-## **THE ROOM IS THE STAGE'S** (`StageController.stage_rect`): the floating room pulled off the lateral
-## columns and the bottom bar, which keeps the group clear of the band dock, event bar, selection card,
-## minimap and turn orb without naming any. The menu HIDES while a stage surface shows and returns after.
-## Layout arithmetic is `ProductionLayout`; the widgets are the `Production*` views, which this class
-## feeds and never reaches into.
+## **THE ROOM IS THE STAGE'S** (`StageController.region`, the stage rect under its strip), which keeps the menu
+## clear of the band dock, event bar, selection card, minimap and turn orb without naming any. The menu stands at
+## the region's left edge at its own width, so the map stays open beside it. Layout arithmetic is `ProductionLayout`;
+## the widgets are the `Production*` views, which this class feeds and never reaches into.
 ##
 ## **THE BENCH'S VERBS** leave as payload dictionaries, so `Main`'s
 ## `_on_hud_bench_*` formatting is the one it always was. Each names the band whose place is open, by its durable
 ## `band_id`; nothing goes out for a count below one or an order index the server would refuse.
 
-## The strip's ✕ / Esc / a request from anywhere: clear the overlay.
+## The menu's ✕ / the stage's Close or Esc / a launcher pressed again: clear the overlay.
 signal close_requested
 ## A launcher (the band header's ⚒, the tribe page's ⚒, an order's kit clause) asks for the overlay to be turned on;
 ## `Main` answers by switching the map's channel, and `note_channel` then lands on the launched scope.
@@ -59,6 +60,14 @@ signal bench_move_requested(payload: Dictionary)
 const NO_ENTITY := -1
 const ROOM_NAME := "ProductionRoom"
 
+## The node the stage holds: it covers the stage's region, and its `refit` is what keeps the stage from centring it.
+class Room extends Control:
+	var on_refit: Callable = Callable()
+
+	func refit() -> void:
+		if on_refit.is_valid():
+			on_refit.call()
+
 var _host: Node = null
 var _band_labor: HudBandLaborState = null
 var _stage: StageController = null
@@ -74,7 +83,9 @@ var _open_entity: int = NO_ENTITY
 ## The scope a launcher asked for while the overlay was still off; consumed by the opening that follows.
 var _launch_scope: Dictionary = {}
 
-var _room: Control = null
+var _room: Room = null
+## Whether the tab was the one in front at the stage's last change: coming forward renders.
+var _was_in_front: bool = false
 var _strip: ProductionStrip = null
 var _menu: ProductionMenu = null
 var _rail: ProductionRail = null
@@ -102,7 +113,8 @@ func setup(host: Node, floating_room: Control, band_labor: HudBandLaborState, st
 	_band_labor = band_labor
 	_stage = stage
 	_selected_unit = selected_unit
-	_room = Control.new()
+	_room = Room.new()
+	_room.on_refit = refit
 	_room.name = ROOM_NAME
 	# The room is only a coordinate frame and a bound: a click on it is a click on the map behind it.
 	_room.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -120,7 +132,7 @@ func _build_panels() -> void:
 	_strip.scope_chosen.connect(_on_scope_chosen)
 	_strip.walked.connect(_on_walked)
 	_strip.fold_toggled.connect(_on_fold_toggled)
-	_strip.close_requested.connect(func() -> void: close_requested.emit())
+	_strip.close_requested.connect(request_close)
 	_strip.stepped.connect(_on_running_out_stepped)
 	_menu.mount_bar(_strip)
 
@@ -182,46 +194,67 @@ func note_channel(key: String) -> void:
 	if now_open == _active:
 		return
 	_active = now_open
+	_menu.close_goods_page()
 	if _active:
 		_open_on_selection()
+		# The tab coming forward renders (`_on_stage_changed`).
+		_was_in_front = false
+		_stage.show_work(HudStageVocab.ID_PRODUCTION, _room, HudStageVocab.TITLE_PRODUCTION, _on_stage_closed)
 	else:
 		_open_entity = NO_ENTITY
 		_close_make()
 		focus_changed.emit([], NO_ENTITY)
-	render()
+		_stage.withdraw(HudStageVocab.ID_PRODUCTION)
+		render()
+
+## **THE PLAYER PICKED THE CHANNEL AGAIN** while its tab is behind another: bring the tab forward. Its own path
+## because `note_channel` is told the same key on every snapshot and must not move anything. Never closes.
+func on_channel_picked(key: String) -> void:
+	if OverlayChannels.brings_panels(key) and _active and not _stage.is_showing(HudStageVocab.ID_PRODUCTION):
+		_stage.bring_forward(HudStageVocab.ID_PRODUCTION)
 
 func is_open() -> bool:
 	return _active
 
-## The group is on screen: open, and no stage surface is covering the room.
+## The menu is on screen: its tab is in front and the stage has not stepped aside for a map pick.
 func is_showing() -> bool:
-	return _active and _room != null and _room.visible
+	return _active and _stage.is_showing(HudStageVocab.ID_PRODUCTION) and not _stage.is_suspended()
 
 ## **A LAUNCHER'S ASK** — the band header's ⚒ or the tribe page's ⚒ (a band dict carrying `open_tribe_entry`
-## and a tribe id), or an order's kit clause. It scopes the overlay to that band, or to its tribe, and turns the
-## overlay on; **the same launcher on the scope already showing turns it off**, as the ⚒ always did. A link
-## inside another surface (`toggles` false) only ever opens: it must not close what it was pressed beside.
+## and a tribe id), or an order's kit clause. It scopes the overlay to that band, or to its tribe, and puts the
+## tab in front, turning the overlay on if it was off; **the same launcher on the scope already in view turns it
+## off**, as the ⚒ always did. A link inside another surface (`toggles` false) only ever opens: it must not close
+## what it was pressed beside.
 func launch(band: Dictionary, toggles: bool = true) -> void:
 	if band.is_empty():
 		return
 	var scope := ProductionScope.of_band(int(band.get("entity", NO_ENTITY)))
 	if bool(band.get(HudTribeVocab.OPEN_TRIBE_KEY, false)):
 		scope = ProductionScope.of_tribe(TribeRoster.tribe_id_of(band))
-	if toggles and _active and ProductionScope.same(_scope, scope):
+	if not _active:
+		_launch_scope = scope
+		open_requested.emit()
+		return
+	if toggles and is_showing() and ProductionScope.same(_scope, scope):
 		request_close()
 		return
-	if _active:
-		_return = {}
-		_scope = ProductionScope.normalize(scope, _bands())
-		_picked = ""
-		_open_entity = NO_ENTITY
+	_return = {}
+	_scope = ProductionScope.normalize(scope, _bands())
+	_picked = ""
+	_open_entity = NO_ENTITY
+	_menu.close_goods_page()
+	if _stage.is_showing(HudStageVocab.ID_PRODUCTION):
 		render()
-		return
-	_launch_scope = scope
-	open_requested.emit()
+	else:
+		_stage.bring_forward(HudStageVocab.ID_PRODUCTION)
 
-## Ask for the overlay to be closed (Esc, a launcher). The owner clears it and `note_channel` follows.
+## Close the tab (the menu's ✕, a launcher): the stage takes it off and runs `_on_stage_closed`.
 func request_close() -> void:
+	if _active:
+		_stage.close(HudStageVocab.ID_PRODUCTION)
+
+## The stage's closer: ask the owner to clear the overlay, and `note_channel` follows.
+func _on_stage_closed() -> void:
 	if _active:
 		close_requested.emit()
 
@@ -235,6 +268,7 @@ func reset() -> void:
 	_picked = ""
 	_open_entity = NO_ENTITY
 	_fold_open = false
+	_menu.close_goods_page()
 	if _active:
 		render()
 
@@ -263,6 +297,7 @@ func on_unit_selected(unit: Dictionary) -> void:
 	if not _active or not _is_own_bench(unit):
 		return
 	_return = {}
+	_menu.close_goods_page()
 	_scope = ProductionScope.of_band(int(unit.get("entity", NO_ENTITY)))
 	_open_entity = int(unit.get("entity", NO_ENTITY))
 	render()
@@ -464,7 +499,7 @@ func _on_move(order: int, kit_order: int, level: String, place: int) -> void:
 func render() -> void:
 	if _room == null:
 		return
-	_room.visible = _active and (_stage == null or _stage.is_empty())
+	_room.visible = _active
 	if not _active:
 		return
 	var bands := _bands()
@@ -477,7 +512,7 @@ func render() -> void:
 		_picked = ""
 	var running_out := ProductionModel.running_out(groups, _book.stock_warning)
 	_strip.render(bands, _scope, _fold_open, ProductionModel.benches_in(members), ProductionModel.crafters_of(members),
-		running_out.size(), _position_in(running_out))
+		running_out.size(), _position_in(running_out), _menu.one_column())
 	_rail.render(ProductionModel.by_name(groups), _picked, _book.stock_warning)
 
 	var shown_band := _shown_band(bands)
@@ -492,7 +527,6 @@ func render() -> void:
 		_close_make()
 	if not shown_band.is_empty() and _make_open:
 		make_shown = true
-		_make_view.content_width = HudProductionVocab.GOOD_CONTENT_WIDTH
 		_make_view.render(shown_band, _book, _make_back(bands, groups, shown_band), _back_mark)
 		heading_text = _make_view.heading_text()
 		heading_mark = {ProductionScope.MARK_TEXTURE: _make_view.heading_texture(), ProductionScope.MARK_GLYPH: ""}
@@ -578,12 +612,11 @@ func _push_focus(members: Array, shown_band: Dictionary) -> void:
 	var making: Array = ProductionModel.making_entities(_picked, members, _book) if _picked != "" else []
 	focus_changed.emit(making, int(shown_band.get("entity", NO_ENTITY)) if not shown_band.is_empty() else NO_ENTITY)
 
-## Re-fit against the stage's room. Called from `Hud._refit_floating_cards`; geometry only, never a
+## Re-fit against the stage's region. The stage calls it through `Room.refit`; geometry only, never a
 ## re-render, so the player's scroll survives a window resize.
 func refit() -> void:
 	if _room == null or not _active:
 		return
-	_room.visible = _stage == null or _stage.is_empty()
 	_layout()
 	# A width that crossed a column count or a view's two-column threshold re-flows its content, in place.
 	if _sync_widths():
@@ -595,7 +628,7 @@ func _sync_widths() -> bool:
 	if _last_rects.is_empty():
 		return false
 	var menu_w: float = (_last_rects[ProductionLayout.KEY_MENU] as Rect2).size.x
-	var content := ProductionLayout.bench_content_width(menu_w, _menu.goods_shown())
+	var content := ProductionLayout.bench_content_width(menu_w, _menu.goods_beside_bench_open())
 	var place_level := ProductionOrderRow.level_for(content)
 	var changed := place_level != _place_view.level
 	# The good's page and the Make page are one column of GOOD_CONTENT_WIDTH: wider rooms leave them that wide, not
@@ -604,13 +637,14 @@ func _sync_widths() -> bool:
 	for view in [_good_view, _good_view.header, _good_view.footer, _make_view]:
 		(view as Control).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		(view as Control).custom_minimum_size.x = column
+	_make_view.content_width = column
 	_place_view.level = place_level
 	var width_changed := not is_equal_approx(content, _place_view.content_width)
 	_place_view.content_width = content
 	return changed or width_changed
 
 func _layout() -> void:
-	var rect := _stage.stage_rect() if _stage != null else Rect2()
+	var rect := _stage.region().get_global_rect()
 	if rect.size.x <= 0.0 or rect.size.y <= 0.0:
 		return
 	var parent := _room.get_parent() as Control
@@ -618,12 +652,17 @@ func _layout() -> void:
 	_room.position = rect.position - origin
 	_room.size = rect.size
 	var local := Rect2(Vector2.ZERO, rect.size)
+	_menu.set_one_column(ProductionLayout.one_column(local))
 	_menu.sync_goods()
 	_last_rects = ProductionLayout.compute(local, ProductionMenu.goods_open)
 	_menu.set_rect(_last_rects[ProductionLayout.KEY_MENU])
 
+## The tab came forward: draw it as things stand now.
 func _on_stage_changed() -> void:
-	if _active:
+	var in_front := _active and _stage.is_showing(HudStageVocab.ID_PRODUCTION)
+	var came_forward := in_front and not _was_in_front
+	_was_in_front = in_front
+	if came_forward:
 		render()
 
 # ---- navigation ------------------------------------------------------------------------------------
@@ -644,8 +683,11 @@ func _on_fold_toggled() -> void:
 	_fold_open = not _fold_open
 	render()
 
+## A tile pressed. In the tight room's goods view a pick returns to the bench and always shows the good.
 func _on_good_picked(key: String) -> void:
-	_picked = "" if key == _picked and _open_entity == NO_ENTITY else key
+	var from_goods_view := _menu.goods_page_open()
+	_menu.close_goods_page()
+	_picked = "" if key == _picked and _open_entity == NO_ENTITY and not from_goods_view else key
 	_open_entity = NO_ENTITY
 	render()
 
@@ -661,7 +703,11 @@ func _on_running_out_stepped(delta: int) -> void:
 	var next := (0 if delta > 0 else goods.size() - 1) if at == HudProductionVocab.NO_POSITION \
 		else posmod(at + delta, goods.size())
 	var key := String(goods[next][HudProductionVocab.GOOD_KEY])
-	if not ProductionMenu.goods_open:
+	if _menu.one_column():
+		# The tight room shows the page in the bench's place; the remembered fold is left alone.
+		if _menu.goods_page_open():
+			_menu.toggle_goods()
+	elif not ProductionMenu.goods_open:
 		_menu.toggle_goods()
 	# A second press on the open good's tile closes it, so a step onto it (a list of one) only shows it.
 	if key != _picked or not _good_page_open():
@@ -754,7 +800,7 @@ func _on_back_requested() -> void:
 ## `{menu}` global rect of what is on screen right now — empty while hidden.
 func screen_rects() -> Dictionary:
 	var out: Dictionary = {}
-	if _room == null or not _room.visible:
+	if not is_showing():
 		return out
 	out[ProductionLayout.KEY_MENU] = _menu.get_global_rect()
 	return out

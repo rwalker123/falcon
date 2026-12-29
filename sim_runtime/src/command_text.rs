@@ -3,8 +3,8 @@ use std::num::{ParseFloatError, ParseIntError};
 use thiserror::Error;
 
 use crate::commands::{
-    BandOrderAction, BandOrderRow, BenchMoveTarget, CityOrderAction, TribeOrderAction,
-    UnitOrderAction,
+    BandOrderAction, BandOrderRow, BenchMoveTarget, CityOrderAction, HeadquartersTarget,
+    LeaderPostTarget, TribeOrderAction, UnitOrderAction,
 };
 
 /// Describes a runtime command verb, its aliases, and usage hint.
@@ -108,7 +108,9 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
                 [fodder <amount>] [material <material_id> <amount>]... ask [food <amount>] \
                 [fodder <amount>] [material <material_id> <amount>]... | answer_dealing \
                 <faction_id> <dealing_id> counter [road_rights] [hospitality] [bundle give \
-                [goods]... ask [goods]...]... (a treaty proposal: the full terms asked for)",
+                [goods]... ask [goods]...]... (a treaty proposal: the full terms asked for) | \
+                answer_dealing <faction_id> <dealing_id> counter turns=<n> pay [goods]... (a \
+                demand or a stay offer: pay to stay)",
     },
     CommandVerbHelp {
         verb: "propose_treaty",
@@ -132,6 +134,34 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
                   answer when the envoy walks home.",
         usage: "send_envoy <faction_id> <band_id> <party_workers> <destination_band_id> \
                 [road_rights] [hospitality] [bundle give [goods]... ask [goods]...]...",
+    },
+    CommandVerbHelp {
+        verb: "demand_leave",
+        aliases: &[],
+        summary: "Tell another people to leave a source (a tile, or a herd): over a standing link \
+                  the turn it is made, or with an envoy that walks there. You must see them \
+                  working it now. They may leave, offer to pay to stay, or refuse; silence is a \
+                  refusal.",
+        usage: "demand_leave <faction_id> <band_id> <destination_band_id> tile <x> <y> | herd \
+                <herd_id> [envoy=<workers>]",
+    },
+    CommandVerbHelp {
+        verb: "offer_stay",
+        aliases: &[],
+        summary: "Offer another people goods to leave your people alone on a source for a number \
+                  of turns. Your people is the payer. The turns count from the turn the goods \
+                  arrive. Over a standing link, or with an envoy.",
+        usage: "offer_stay <faction_id> <band_id> <destination_band_id> tile <x> <y> | herd \
+                <herd_id> turns=<n> pay [food <amount>] [fodder <amount>] [material <material_id> \
+                <amount>]... [envoy=<workers>]",
+    },
+    CommandVerbHelp {
+        verb: "propose_peace",
+        aliases: &[],
+        summary: "Offer peace to a people hostile to yours, over a standing link or with an envoy. \
+                  An envoy may carry goods, handed over when peace is accepted.",
+        usage: "propose_peace <faction_id> <band_id> <destination_band_id> [envoy=<workers>] [give \
+                [food <amount>] [fodder <amount>] [material <material_id> <amount>]...]",
     },
     CommandVerbHelp {
         verb: "end_treaty",
@@ -259,6 +289,12 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
         aliases: &[],
         summary: "A TRIBE'S ONE SCOUTING RANGE, in tiles past the local range, ordered through one of its member bands (clamped as `assign_labor scout` is). Every member scouts its own stretch of the tribe's edge; a member's own `assign_labor scout` is refused `scouting_set_by_tribe` when it names a different range (the kit is still the band's to pick).",
         usage: "tribe_scout <faction_id> <band_id> <range>",
+    },
+    CommandVerbHelp {
+        verb: "tribe_rename",
+        aliases: &[],
+        summary: "NAME A TRIBE AND ITS CITY, ordered through one of its member bands or wards: everything after the band is the bare name (a trailing `tribe` or `City` is dropped), and the tribe and city take it together. A lone band's city is renamed the same way. Refused `empty_name`, `name_too_long` (`leadership_config.tribe_name_max_chars`), `name_taken` (another tribe or city), `name_is_a_band` (one of your bands), `no_such_band` and `band_not_in_tribe` (in neither a tribe nor a city).",
+        usage: "tribe_rename <faction_id> <band_id> <name>",
     },
     CommandVerbHelp {
         verb: "tribe_proposal",
@@ -413,8 +449,8 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
     CommandVerbHelp {
         verb: "war_party",
         aliases: &[],
-        summary: "RAISE A WAR PARTY: `<count>` people from a band's militia (its workers, not its levied soldiers) are sent at a rival band's camp or a sighted enemy army with `food=<turns>` of food (default: the walk there and back, the turn assembling, plus a margin). The party is a temporary unit under your people's box; it is removed when it folds home and the survivors go back to work. The target must be a band your people has met, of another people, or an army your people has sighted (`unit=<enemy_unit_id>`, the same sighting as `unit_attack`).",
-        usage: "war_party <faction_id> <band_id> <count> <target_band_id | unit=<enemy_unit_id>> [food=<turns>]",
+        summary: "RAISE A WAR PARTY: `<count>` people from a band's militia (its workers, not its levied soldiers) are sent at a rival band's camp or a sighted enemy army with `food=<turns>` of food (default: the walk there and back, the turn assembling, plus a margin). The party is a temporary unit under your people's box; it is removed when it folds home and the survivors go back to work. The target must be a band your people has met, of another people, or an army your people has sighted (`unit=<enemy_unit_id>`, the same sighting as `unit_attack`). `tile <x> <y>` or `herd <id>` after the band sends it at that source of the band's people, as `unit_march` does.",
+        usage: "war_party <faction_id> <band_id> <count> <target_band_id [tile <x> <y> | herd <herd_id>] | unit=<enemy_unit_id>> [food=<turns>]",
     },
     CommandVerbHelp {
         verb: "unit_resize",
@@ -453,16 +489,28 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
         usage: "unit_move <faction_id> <unit_id> <new_parent_unit_id>",
     },
     CommandVerbHelp {
+        verb: "assign_leader",
+        aliases: &[],
+        summary: "PUT A LEADER IN A POST: a band's, a tribe's or a unit's. The post's holder goes to the pool. `pool` takes a unit's leader out of its post. A unit left is left without a leader unless `fill=` is given. A band the chosen leader leaves takes `fill=<leader_id>` (a leader in the pool, the one just displaced included), else the pool's most experienced leader, else a new untried one. A tribe whose leader leaves is led by a stand-in again. Refused for a band that has never earned a leader.",
+        usage: "assign_leader <faction_id> <leader_id> band=<band_id>|tribe=<tribe_id>|unit=<unit_id>|pool [fill=<leader_id>]",
+    },
+    CommandVerbHelp {
         verb: "unit_station",
         aliases: &[],
         summary: "STATION A UNIT at a band of its guard's tribe: every Squad at or under the unit walks to that band's camp and defends it, while the band it was raised from keeps paying and feeding it. Choosing the band it stood at before the walk cancels the walk.",
         usage: "unit_station <faction_id> <unit_id> <band_id>",
     },
     CommandVerbHelp {
+        verb: "unit_headquarters",
+        aliases: &[],
+        summary: "SEND A UNIT'S HEADQUARTERS to a hex, to a member band's camp (it follows the camp) or with a soldier unit under it (it follows the unit). Only a unit above Squad size has one. Refused during a battle where it stands, and for a water or off-map hex.",
+        usage: "unit_headquarters <faction_id> <unit_id> at=<x>,<y>|band=<band_id>|with=<unit_id>",
+    },
+    CommandVerbHelp {
         verb: "unit_march",
         aliases: &[],
-        summary: "SEND A SQUAD (or a war party) AT A RIVAL BAND'S CAMP. The Squad's soldiers leave their band with its requested weapons and `food=<turns>` of food (default: the walk there and back plus a margin) and walks to the target band's camp, where it fights the camp's defence. The target must be a band your people has met, of another people.",
-        usage: "unit_march <faction_id> <unit_id> <target_band_id> [food=<turns>] [muster=<x>,<y>]",
+        summary: "SEND A SQUAD (or a war party) AT A RIVAL BAND'S CAMP. The Squad's soldiers leave their band with its requested weapons and `food=<turns>` of food (default: the walk there and back plus a margin) and walks to the target band's camp, where it fights the camp's defence. The target must be a band your people has met, of another people. Naming `tile <x> <y>` or `herd <id>` after the band sends the unit at that SOURCE of the band's people instead: it scatters their crew on arrival and holds the source (needs a refused demand, a broken promise, hostility or their pay-to-stay contract with you).",
+        usage: "unit_march <faction_id> <unit_id> <target_band_id> [tile <x> <y> | herd <herd_id>] [food=<turns>] [muster=<x>,<y>]",
     },
     CommandVerbHelp {
         verb: "unit_attack",
@@ -505,6 +553,12 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
         aliases: &[],
         summary: "ORDER A UNIT THAT TOOK A CAMP: `raid` takes goods and captives within its pack, `raze` raids then burns the stores and wrecks what is built, `conquer` takes the band over to your people with unrest, `withdraw` goes home. With no order the unit raids after a wait.",
         usage: "unit_victory <faction_id> <unit_id> raid|raze|conquer|withdraw",
+    },
+    CommandVerbHelp {
+        verb: "unit_source",
+        aliases: &[],
+        summary: "ORDER A UNIT HOLDING A SOURCE it scattered a crew from: `raze` wrecks what the scattered people built there (a patch or working goes to wild ground, a tile improvement is removed, a penned or tamed herd is set loose); `take` makes what is built there your people's and opens a row on it for the named band (default: your band nearest the source). The unit keeps holding after either. Giving neither order just holds.",
+        usage: "unit_source <faction_id> <unit_id> raze | take [band=<band_id>]",
     },
     CommandVerbHelp {
         verb: "battle_order",
@@ -616,7 +670,7 @@ pub const COMMAND_VERBS: &[CommandVerbHelp] = &[
         verb: "set_config_override",
         aliases: &[],
         summary: "Stage a sparse config patch, validated now and applied at the next new_game.",
-        usage: "set_config_override <simulation|labor|demographics|expedition|combat|materials|recipes|wellbeing|fauna|mobility|leadership|turn_pipeline|supply_network|connections|intensification_ladder|settlement_stage|control|diplomacy|logistics|movement> <json>",
+        usage: "set_config_override <simulation|labor|demographics|expedition|combat|materials|recipes|wellbeing|fauna|mobility|leadership|turn_pipeline|supply_network|connections|intensification_ladder|settlement_stage|control|diplomacy|logistics|command|movement> <json>",
     },
     CommandVerbHelp {
         verb: "clear_config_overrides",
@@ -696,6 +750,12 @@ const MUSTER_WORD_NONE: &str = "none";
 const UNIT_KEY_UNIT: &str = "unit";
 /// The orders a unit that took a camp may be given.
 const UNIT_VICTORY_WORDS: [&str; 4] = ["raid", "raze", "conquer", "withdraw"];
+/// The two orders a unit holding a source takes (`unit_source`).
+const UNIT_SOURCE_WORDS: [&str; 2] = ["raze", UNIT_SOURCE_TAKE];
+/// The `unit_source` order that takes what stands on the source for the unit's people.
+const UNIT_SOURCE_TAKE: &str = "take";
+/// The `band=<id>` key a `unit_source take` names its band with.
+const UNIT_KEY_BAND: &str = "band";
 /// The `warrior_settings` key naming the army's defence share.
 const WARRIOR_KEY_DEFENCE: &str = "defence";
 /// The `warrior_settings` key naming the militia call.
@@ -948,9 +1008,15 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 "accept" => crate::commands::DealingReply::Accept {
                     returned: parse_goods_lines(&rest, "answer_dealing")?,
                 },
-                // `counter give … ask …` is a trade counter; any other tail is a treaty counter's
-                // full terms.
+                // `counter give … ask …` is a trade counter; `counter turns=<n> pay …` a pay-to-stay
+                // counter; any other tail is a treaty counter's full terms.
                 "counter" => match rest.first() {
+                    Some(first) if first.to_ascii_lowercase().starts_with(TURNS_PREFIX) => {
+                        let turns =
+                            parse_u32(&first[TURNS_PREFIX.len()..], "answer_dealing turns")?;
+                        let pay = parse_pay(&rest[1..], "answer_dealing")?;
+                        crate::commands::DealingReply::CounterStay { turns, pay }
+                    }
                     Some(first) if !first.eq_ignore_ascii_case("give") => {
                         crate::commands::DealingReply::CounterTerms {
                             terms: parse_treaty_terms(&rest, "answer_dealing")?,
@@ -1044,6 +1110,72 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 party_workers: parse_u32(workers_str, "send_envoy party_workers")?,
                 destination_band_id: parse_u64(destination_str, "send_envoy destination_band_id")?,
                 terms: parse_treaty_terms(&rest, "send_envoy")?,
+            })
+        }
+        // `demand_leave <faction> <band> <dest_band> tile <x> <y> | herd <id> [envoy=<workers>]`
+        "demand_leave" => {
+            let (faction_id, band_id, destination_band_id, mut rest) =
+                parse_dealing_head(&mut parts, "demand_leave")?;
+            let envoy_workers = take_envoy(&mut rest, "demand_leave")?;
+            let (source, used) = parse_source(&rest, "demand_leave")?;
+            if let Some(extra) = rest.get(used) {
+                return Err(CommandParseError::UnexpectedArgument((*extra).to_string()));
+            }
+            Ok(CommandPayload::DemandLeave {
+                faction_id,
+                band_id,
+                destination_band_id,
+                source,
+                envoy_workers,
+            })
+        }
+        // `offer_stay <faction> <band> <dest_band> tile <x> <y> | herd <id> turns=<n> pay <goods...>
+        // [envoy=<workers>]`
+        "offer_stay" => {
+            let (faction_id, band_id, destination_band_id, mut rest) =
+                parse_dealing_head(&mut parts, "offer_stay")?;
+            let envoy_workers = take_envoy(&mut rest, "offer_stay")?;
+            let (source, used) = parse_source(&rest, "offer_stay")?;
+            let turns_token = rest
+                .get(used)
+                .ok_or(CommandParseError::MissingArgument("turns=<n>"))?;
+            if !turns_token.to_ascii_lowercase().starts_with(TURNS_PREFIX) {
+                return Err(CommandParseError::UnexpectedArgument(
+                    (*turns_token).to_string(),
+                ));
+            }
+            let turns = parse_u32(&turns_token[TURNS_PREFIX.len()..], "offer_stay turns")?;
+            let pay = parse_pay(&rest[used + 1..], "offer_stay")?;
+            Ok(CommandPayload::OfferStay {
+                faction_id,
+                band_id,
+                destination_band_id,
+                source,
+                turns,
+                pay,
+                envoy_workers,
+            })
+        }
+        // `propose_peace <faction> <band> <dest_band> [envoy=<workers>] [give <goods...>]`
+        "propose_peace" => {
+            let (faction_id, band_id, destination_band_id, mut rest) =
+                parse_dealing_head(&mut parts, "propose_peace")?;
+            let envoy_workers = take_envoy(&mut rest, "propose_peace")?;
+            let give = match rest.split_first() {
+                None => Vec::new(),
+                Some((first, goods)) if first.eq_ignore_ascii_case(GIVE_WORD) => {
+                    parse_goods_lines(goods, "propose_peace")?
+                }
+                Some((extra, _)) => {
+                    return Err(CommandParseError::UnexpectedArgument((*extra).to_string()));
+                }
+            };
+            Ok(CommandPayload::ProposePeace {
+                faction_id,
+                band_id,
+                destination_band_id,
+                envoy_workers,
+                give,
             })
         }
         "end_treaty" => {
@@ -1598,6 +1730,23 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 },
             })
         }
+        // `tribe_rename <f> <b> <name...>`: everything after the band is the name; the sim
+        // refuses an empty one.
+        "tribe_rename" => {
+            let faction_str = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("faction_id"))?;
+            let band_str = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("band_id"))?;
+            Ok(CommandPayload::TribeOrder {
+                faction_id: parse_u32(faction_str, "tribe_rename faction")?,
+                band_id: parse_u64(band_str, "tribe_rename band")?,
+                action: TribeOrderAction::Rename {
+                    name: parts.by_ref().collect::<Vec<_>>().join(" "),
+                },
+            })
+        }
         // **A CITY'S ORDERS** (#865): `city_focus <f> <b> <focus>` and `city_join <f> <b>`.
         "city_focus" => {
             let faction_str = parts
@@ -1628,6 +1777,44 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                 faction_id: parse_u32(faction_str, "city_join faction")?,
                 band_id: parse_u64(band_str, "city_join band")?,
                 action: CityOrderAction::Join,
+            })
+        }
+        // **ASSIGN A LEADER** (#956):
+        // `assign_leader <f> <leader_id> band=<id>|tribe=<id>|unit=<id>|pool [fill=<leader_id>]`.
+        "assign_leader" => {
+            let faction_str = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("faction_id"))?;
+            let leader_str = parts
+                .next()
+                .ok_or(CommandParseError::MissingArgument("leader_id"))?;
+            let post = parts.next().ok_or(CommandParseError::MissingArgument(
+                "band=<id>|tribe=<id>|unit=<id>|pool",
+            ))?;
+            let target = match post.split_once('=') {
+                Some(("band", id)) => LeaderPostTarget::Band(parse_u64(id, "assign_leader band")?),
+                Some(("unit", id)) => LeaderPostTarget::Unit(parse_u64(id, "assign_leader unit")?),
+                Some(("tribe", id)) => {
+                    LeaderPostTarget::Tribe(parse_u64(id, "assign_leader tribe")?)
+                }
+                None if post == "pool" => LeaderPostTarget::Pool,
+                _ => return Err(CommandParseError::UnexpectedToken(post.to_string())),
+            };
+            let fill = match parts.next() {
+                None => None,
+                Some(token) => match token.split_once('=') {
+                    Some(("fill", id)) => Some(parse_u64(id, "assign_leader fill")?),
+                    _ => return Err(CommandParseError::UnexpectedToken(token.to_string())),
+                },
+            };
+            if let Some(extra) = parts.next() {
+                return Err(CommandParseError::UnexpectedToken(extra.to_string()));
+            }
+            Ok(CommandPayload::AssignLeader {
+                faction_id: parse_u32(faction_str, "assign_leader faction")?,
+                leader_id: parse_u64(leader_str, "assign_leader leader")?,
+                target,
+                fill,
             })
         }
         // **THE TRIBE LEADER'S PROPOSAL** (#863) - `tribe_proposal <f> <b> approve|defer <key>`.
@@ -2220,7 +2407,7 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
         }
         "unit_new" | "war_party" | "unit_resize" | "unit_disband" | "unit_rename"
         | "unit_orders" | "unit_request" | "unit_move" | "unit_station" | "unit_march"
-        | "unit_attack" | "unit_recall" | "unit_victory" => {
+        | "unit_headquarters" | "unit_attack" | "unit_recall" | "unit_victory" | "unit_source" => {
             let faction_str = parts
                 .next()
                 .ok_or(CommandParseError::MissingArgument("faction_id"))?;
@@ -2253,13 +2440,23 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                         Some(unit) => (0, parse_u64(unit, "war_party target unit")?),
                         None => (parse_u64(target, "war_party target band")?, 0),
                     };
+                    let rest: Vec<&str> = parts.by_ref().collect();
+                    let (source, used) = parse_optional_source(&rest, "war_party")?;
+                    if source.is_some() && target_unit != 0 {
+                        return Err(CommandParseError::UnexpectedArgument(
+                            "war_party: a unit target takes no source".to_string(),
+                        ));
+                    }
                     let mut food_turns = None;
-                    if let Some(token) = parts.next() {
+                    if let Some(token) = rest.get(used) {
                         let value = token
                             .strip_prefix(UNIT_KEY_FOOD)
                             .and_then(|rest| rest.strip_prefix('='))
                             .ok_or_else(|| CommandParseError::UnexpectedToken(token.to_string()))?;
                         food_turns = Some(parse_u32(value, "war_party food")?);
+                    }
+                    if let Some(extra) = rest.get(used + 1) {
+                        return Err(CommandParseError::UnexpectedToken((*extra).to_string()));
                     }
                     UnitOrderAction::WarParty {
                         band_id: first_id,
@@ -2267,6 +2464,7 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                         target_band,
                         target_unit,
                         food_turns,
+                        source,
                     }
                 }
                 "unit_resize" => UnitOrderAction::Resize {
@@ -2355,12 +2553,16 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                             .ok_or(CommandParseError::MissingArgument("target_band_id"))?,
                         "unit_march target band",
                     )?;
-                    let (food_turns, muster) = parse_march_tokens(&mut parts, true)?;
+                    let rest: Vec<&str> = parts.by_ref().collect();
+                    let (source, used) = parse_optional_source(&rest, "unit_march")?;
+                    let (food_turns, muster) =
+                        parse_march_tokens(&mut rest[used..].iter().copied(), true)?;
                     UnitOrderAction::March {
                         unit: first_id,
                         target_band,
                         food_turns,
                         muster,
+                        source,
                     }
                 }
                 "unit_attack" => {
@@ -2388,6 +2590,40 @@ pub fn parse_command_line(input: &str) -> Result<CommandPayload, CommandParseErr
                         "unit_victory order",
                     )?,
                 },
+                "unit_headquarters" => {
+                    let token = parts
+                        .next()
+                        .ok_or(CommandParseError::MissingArgument("at=|band=|with="))?;
+                    UnitOrderAction::Headquarters {
+                        unit: first_id,
+                        target: parse_headquarters_target(token)?,
+                    }
+                }
+                "unit_source" => {
+                    let order = parse_word(
+                        parts
+                            .next()
+                            .ok_or(CommandParseError::MissingArgument("raze|take"))?,
+                        &UNIT_SOURCE_WORDS,
+                        "unit_source order",
+                    )?;
+                    let mut band = None;
+                    if let Some(token) = parts.next() {
+                        let value = token
+                            .strip_prefix(UNIT_KEY_BAND)
+                            .and_then(|rest| rest.strip_prefix('='))
+                            .ok_or_else(|| CommandParseError::UnexpectedToken(token.to_string()))?;
+                        if order != UNIT_SOURCE_TAKE {
+                            return Err(CommandParseError::UnexpectedToken(token.to_string()));
+                        }
+                        band = Some(parse_u64(value, "unit_source band")?);
+                    }
+                    UnitOrderAction::Source {
+                        unit: first_id,
+                        order,
+                        band,
+                    }
+                }
                 "unit_station" => UnitOrderAction::Station {
                     unit: first_id,
                     band: parse_u64(
@@ -3197,6 +3433,137 @@ fn parse_goods_lines(
 /// **A treaty's terms** — `[road_rights] [hospitality] [bundle give [goods...] ask [goods...]]...`,
 /// in any order, each term at most once (a bundle as often as named). An empty tail is the empty
 /// term set, which the server refuses on a proposal.
+/// The prefix of a pay-to-stay turn count: `turns=<n>`.
+const TURNS_PREFIX: &str = "turns=";
+/// The prefix of an envoy's party size: `envoy=<workers>`.
+const ENVOY_PREFIX: &str = "envoy=";
+/// The word that opens the goods a peace envoy carries.
+const GIVE_WORD: &str = "give";
+/// The word that opens the goods a stay offer pays.
+const PAY_WORD: &str = "pay";
+
+/// What a warn-off dealing verb opens with: faction, band, destination band, and the tokens after.
+type DealingHead<'a> = (u32, Option<u64>, u64, Vec<&'a str>);
+
+/// The three words every warn-off dealing verb opens with, and the tokens after them.
+fn parse_dealing_head<'a>(
+    parts: &mut impl Iterator<Item = &'a str>,
+    verb: &'static str,
+) -> Result<DealingHead<'a>, CommandParseError> {
+    let faction = parts
+        .next()
+        .ok_or(CommandParseError::MissingArgument("faction_id"))?;
+    let band = parts
+        .next()
+        .ok_or(CommandParseError::MissingArgument("band_id"))?;
+    let destination = parts
+        .next()
+        .ok_or(CommandParseError::MissingArgument("destination_band_id"))?;
+    Ok((
+        parse_u32(faction, verb)?,
+        Some(parse_u64(band, verb)?),
+        parse_u64(destination, verb)?,
+        parts.collect(),
+    ))
+}
+
+/// Remove an `envoy=<workers>` token from anywhere in `tokens` and return its count.
+fn take_envoy(
+    tokens: &mut Vec<&str>,
+    verb: &'static str,
+) -> Result<Option<u32>, CommandParseError> {
+    let Some(at) = tokens
+        .iter()
+        .position(|token| token.to_ascii_lowercase().starts_with(ENVOY_PREFIX))
+    else {
+        return Ok(None);
+    };
+    let token = tokens.remove(at);
+    Ok(Some(parse_u32(&token[ENVOY_PREFIX.len()..], verb)?))
+}
+
+/// A source: `tile <x> <y>` or `herd <id>`. Returns it and how many tokens it used.
+fn parse_source(
+    tokens: &[&str],
+    verb: &'static str,
+) -> Result<(crate::commands::DealingSource, usize), CommandParseError> {
+    use crate::commands::DealingSource;
+    let kind = tokens.first().ok_or(CommandParseError::MissingArgument(
+        "tile <x> <y> | herd <id>",
+    ))?;
+    match kind.to_ascii_lowercase().as_str() {
+        "tile" => {
+            let x = tokens
+                .get(1)
+                .ok_or(CommandParseError::MissingArgument("tile x"))?;
+            let y = tokens
+                .get(2)
+                .ok_or(CommandParseError::MissingArgument("tile y"))?;
+            Ok((
+                DealingSource::Tile {
+                    x: parse_u32(x, verb)?,
+                    y: parse_u32(y, verb)?,
+                },
+                3,
+            ))
+        }
+        "herd" => {
+            let id = tokens
+                .get(1)
+                .ok_or(CommandParseError::MissingArgument("herd id"))?;
+            Ok((
+                DealingSource::Herd {
+                    id: (*id).to_string(),
+                },
+                2,
+            ))
+        }
+        other => Err(CommandParseError::UnexpectedArgument(other.to_string())),
+    }
+}
+
+/// `pay <goods...>`: the goods a stay offer pays.
+fn parse_pay(
+    tokens: &[&str],
+    verb: &'static str,
+) -> Result<Vec<crate::TradeCargoItem>, CommandParseError> {
+    match tokens.split_first() {
+        Some((first, goods)) if first.eq_ignore_ascii_case(PAY_WORD) => {
+            parse_goods_lines(goods, verb)
+        }
+        Some((extra, _)) => Err(CommandParseError::UnexpectedArgument((*extra).to_string())),
+        None => Err(CommandParseError::MissingArgument("pay <goods...>")),
+    }
+}
+
+/// **A source a march names after its target band**, when the next token is `tile` or `herd`: the
+/// source and how many tokens it used (`0` when the tokens name none).
+fn parse_optional_source(
+    tokens: &[&str],
+    verb: &'static str,
+) -> Result<(Option<crate::commands::DealingSource>, usize), CommandParseError> {
+    match tokens.first().map(|token| token.to_ascii_lowercase()) {
+        Some(word) if word == "tile" || word == "herd" => {
+            let (source, used) = parse_source(tokens, verb)?;
+            Ok((Some(source), used))
+        }
+        _ => Ok((None, 0)),
+    }
+}
+
+fn push_source(line: &mut String, source: &crate::commands::DealingSource) {
+    match source {
+        crate::commands::DealingSource::Tile { x, y } => line.push_str(&format!(" tile {x} {y}")),
+        crate::commands::DealingSource::Herd { id } => line.push_str(&format!(" herd {id}")),
+    }
+}
+
+fn push_envoy(line: &mut String, workers: Option<u32>) {
+    if let Some(workers) = workers {
+        line.push_str(&format!(" {ENVOY_PREFIX}{workers}"));
+    }
+}
+
 fn parse_treaty_terms(
     tokens: &[&str],
     verb: &'static str,
@@ -3597,6 +3964,24 @@ fn parse_build_source(tokens: &[&str]) -> Result<BuildSourceTokens, CommandParse
 
 /// **The `key=` tokens a march takes after its target**, in any order: `food=<turns>` (only when
 /// `food_allowed`) and `muster=<x>,<y>`. A repeated or unknown token is refused.
+/// `at=<x>,<y>`, `band=<id>` or `with=<unit>`.
+fn parse_headquarters_target(token: &str) -> Result<HeadquartersTarget, CommandParseError> {
+    let unexpected = || CommandParseError::UnexpectedToken(token.to_string());
+    let (key, value) = token.split_once('=').ok_or_else(unexpected)?;
+    Ok(match key {
+        "at" => {
+            let (x, y) = value.split_once(',').ok_or_else(unexpected)?;
+            HeadquartersTarget::At {
+                x: parse_u32(x, "unit_headquarters x")?,
+                y: parse_u32(y, "unit_headquarters y")?,
+            }
+        }
+        "band" => HeadquartersTarget::Band(parse_u64(value, "unit_headquarters band")?),
+        "with" => HeadquartersTarget::With(parse_u64(value, "unit_headquarters unit")?),
+        _ => return Err(unexpected()),
+    })
+}
+
 #[allow(clippy::type_complexity)]
 fn parse_march_tokens<'a>(
     parts: &mut impl Iterator<Item = &'a str>,
@@ -3860,6 +4245,9 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             TribeOrderAction::DeferProposal { key } => {
                 format!("tribe_proposal {faction_id} {band_id} defer {key}")
             }
+            TribeOrderAction::Rename { name } => {
+                format!("tribe_rename {faction_id} {band_id} {name}")
+            }
         },
         CommandPayload::CityOrder {
             faction_id,
@@ -3871,6 +4259,24 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             }
             CityOrderAction::Join => format!("city_join {faction_id} {band_id}"),
         },
+        CommandPayload::AssignLeader {
+            faction_id,
+            leader_id,
+            target,
+            fill,
+        } => {
+            let post = match target {
+                LeaderPostTarget::Band(band) => format!("band={band}"),
+                LeaderPostTarget::Tribe(tribe) => format!("tribe={tribe}"),
+                LeaderPostTarget::Unit(unit) => format!("unit={unit}"),
+                LeaderPostTarget::Pool => "pool".to_string(),
+            };
+            let mut line = format!("assign_leader {faction_id} {leader_id} {post}");
+            if let Some(fill) = fill {
+                line.push_str(&format!(" fill={fill}"));
+            }
+            line
+        }
         CommandPayload::ApproveProposal {
             faction_id,
             band_id,
@@ -3996,6 +4402,7 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
                 target_band,
                 target_unit,
                 food_turns,
+                source,
             } => {
                 let mut line = if *target_unit != 0 {
                     format!(
@@ -4004,6 +4411,9 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
                 } else {
                     format!("war_party {faction_id} {band_id} {count} {target_band}")
                 };
+                if let Some(source) = source {
+                    push_source(&mut line, source);
+                }
                 if let Some(turns) = food_turns {
                     line.push_str(&format!(" {UNIT_KEY_FOOD}={turns}"));
                 }
@@ -4050,13 +4460,25 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             UnitOrderAction::Station { unit, band } => {
                 format!("unit_station {faction_id} {unit} {band}")
             }
+            UnitOrderAction::Headquarters { unit, target } => {
+                let target = match target {
+                    HeadquartersTarget::At { x, y } => format!("at={x},{y}"),
+                    HeadquartersTarget::Band(band) => format!("band={band}"),
+                    HeadquartersTarget::With(other) => format!("with={other}"),
+                };
+                format!("unit_headquarters {faction_id} {unit} {target}")
+            }
             UnitOrderAction::March {
                 unit,
                 target_band,
                 food_turns,
                 muster,
+                source,
             } => {
                 let mut line = format!("unit_march {faction_id} {unit} {target_band}");
+                if let Some(source) = source {
+                    push_source(&mut line, source);
+                }
                 if let Some(turns) = food_turns {
                     line.push_str(&format!(" {UNIT_KEY_FOOD}={turns}"));
                 }
@@ -4086,6 +4508,13 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             UnitOrderAction::Recall { unit } => format!("unit_recall {faction_id} {unit}"),
             UnitOrderAction::Victory { unit, order } => {
                 format!("unit_victory {faction_id} {unit} {order}")
+            }
+            UnitOrderAction::Source { unit, order, band } => {
+                let mut line = format!("unit_source {faction_id} {unit} {order}");
+                if let Some(band) = band {
+                    line.push_str(&format!(" {UNIT_KEY_BAND}={band}"));
+                }
+                line
             }
         },
         CommandPayload::BattleOrder {
@@ -4141,6 +4570,10 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
                     line.push_str(" counter");
                     push_treaty_terms(&mut line, terms);
                 }
+                DealingReply::CounterStay { turns, pay } => {
+                    line.push_str(&format!(" counter {TURNS_PREFIX}{turns} {PAY_WORD}"));
+                    push_goods_lines(&mut line, pay);
+                }
             }
             line
         }
@@ -4172,6 +4605,52 @@ pub fn render_command_line(payload: &CommandPayload) -> String {
             faction,
             other_faction,
         } => format!("end_treaty {faction} {other_faction}"),
+        CommandPayload::DemandLeave {
+            faction_id,
+            band_id,
+            destination_band_id,
+            source,
+            envoy_workers,
+        } => {
+            let band = band_id.map_or_else(|| NO_BAND.to_owned(), |band| band.to_string());
+            let mut line = format!("demand_leave {faction_id} {band} {destination_band_id}");
+            push_source(&mut line, source);
+            push_envoy(&mut line, *envoy_workers);
+            line
+        }
+        CommandPayload::OfferStay {
+            faction_id,
+            band_id,
+            destination_band_id,
+            source,
+            turns,
+            pay,
+            envoy_workers,
+        } => {
+            let band = band_id.map_or_else(|| NO_BAND.to_owned(), |band| band.to_string());
+            let mut line = format!("offer_stay {faction_id} {band} {destination_band_id}");
+            push_source(&mut line, source);
+            line.push_str(&format!(" {TURNS_PREFIX}{turns} {PAY_WORD}"));
+            push_goods_lines(&mut line, pay);
+            push_envoy(&mut line, *envoy_workers);
+            line
+        }
+        CommandPayload::ProposePeace {
+            faction_id,
+            band_id,
+            destination_band_id,
+            envoy_workers,
+            give,
+        } => {
+            let band = band_id.map_or_else(|| NO_BAND.to_owned(), |band| band.to_string());
+            let mut line = format!("propose_peace {faction_id} {band} {destination_band_id}");
+            push_envoy(&mut line, *envoy_workers);
+            if !give.is_empty() {
+                line.push_str(&format!(" {GIVE_WORD}"));
+                push_goods_lines(&mut line, give);
+            }
+            line
+        }
         CommandPayload::BenchAuto {
             faction_id,
             band_id,
@@ -5713,6 +6192,110 @@ mod tests {
         ));
     }
 
+    /// **The warn-off verbs render in the grammar and parse back**: a demand on a tile and on a herd,
+    /// by road and by envoy; a stay offer; peace with and without goods; and the pay-to-stay counter.
+    #[test]
+    fn warn_off_verbs_parse_and_render_round_trip() {
+        use crate::commands::DealingSource;
+        let food = |amount: f32| crate::TradeCargoItem {
+            id: crate::commands::FOOD_CARGO_KEY.to_string(),
+            is_material: false,
+            amount,
+        };
+        let hide = crate::TradeCargoItem {
+            id: "hide".to_string(),
+            is_material: true,
+            amount: 2.0,
+        };
+        for payload in [
+            CommandPayload::DemandLeave {
+                faction_id: 0,
+                band_id: Some(7),
+                destination_band_id: 12,
+                source: DealingSource::Tile { x: 3, y: 4 },
+                envoy_workers: None,
+            },
+            CommandPayload::DemandLeave {
+                faction_id: 0,
+                band_id: Some(7),
+                destination_band_id: 12,
+                source: DealingSource::Herd {
+                    id: "herd-9".to_string(),
+                },
+                envoy_workers: Some(2),
+            },
+            CommandPayload::OfferStay {
+                faction_id: 1,
+                band_id: Some(8),
+                destination_band_id: 3,
+                source: DealingSource::Tile { x: 1, y: 2 },
+                turns: 20,
+                pay: vec![food(5.0), hide],
+                envoy_workers: Some(3),
+            },
+            CommandPayload::ProposePeace {
+                faction_id: 1,
+                band_id: Some(8),
+                destination_band_id: 3,
+                envoy_workers: None,
+                give: Vec::new(),
+            },
+            CommandPayload::ProposePeace {
+                faction_id: 1,
+                band_id: Some(8),
+                destination_band_id: 3,
+                envoy_workers: Some(2),
+                give: vec![food(4.0)],
+            },
+            CommandPayload::AnswerDealing {
+                faction: 1,
+                dealing_id: 6,
+                reply: DealingReply::CounterStay {
+                    turns: 15,
+                    pay: vec![food(2.5)],
+                },
+            },
+        ] {
+            let line = render_command_line(&payload);
+            assert_eq!(
+                parse_command_line(&line).ok().as_ref(),
+                Some(&payload),
+                "{line}"
+            );
+        }
+        assert_eq!(
+            render_command_line(&CommandPayload::DemandLeave {
+                faction_id: 0,
+                band_id: Some(7),
+                destination_band_id: 12,
+                source: DealingSource::Tile { x: 3, y: 4 },
+                envoy_workers: Some(2),
+            }),
+            "demand_leave 0 7 12 tile 3 4 envoy=2"
+        );
+        // The grammar is closed: a source is named, turns and pay come with a stay offer.
+        assert!(matches!(
+            parse_command_line("demand_leave 0 7 12"),
+            Err(CommandParseError::MissingArgument(_))
+        ));
+        assert!(matches!(
+            parse_command_line("demand_leave 0 7 12 tile 3 4 extra"),
+            Err(CommandParseError::UnexpectedArgument(_))
+        ));
+        assert!(matches!(
+            parse_command_line("offer_stay 0 7 12 tile 3 4 pay food 2"),
+            Err(CommandParseError::UnexpectedArgument(_))
+        ));
+        assert!(matches!(
+            parse_command_line("offer_stay 0 7 12 tile 3 4 turns=5"),
+            Err(CommandParseError::MissingArgument(_))
+        ));
+        assert!(matches!(
+            parse_command_line("propose_peace 0 7 12 food 2"),
+            Err(CommandParseError::UnexpectedArgument(_))
+        ));
+    }
+
     /// **The bench's auto-craft verbs render in the grammar and parse back.**
     #[test]
     fn a_rendered_bench_auto_verb_parses_back_to_itself() {
@@ -7073,6 +7656,58 @@ mod tests {
                         target_band: 12,
                         food_turns: Some(6),
                         muster: None,
+                        source: None,
+                    },
+                },
+            ),
+            (
+                "unit_march 1 4 12 tile 3 4 food=6 muster=1,2",
+                CommandPayload::UnitOrder {
+                    faction_id: 1,
+                    action: UnitOrderAction::March {
+                        unit: 4,
+                        target_band: 12,
+                        food_turns: Some(6),
+                        muster: Some((1, 2)),
+                        source: Some(crate::commands::DealingSource::Tile { x: 3, y: 4 }),
+                    },
+                },
+            ),
+            (
+                "war_party 1 7 5 9 herd herd-3 food=4",
+                CommandPayload::UnitOrder {
+                    faction_id: 1,
+                    action: UnitOrderAction::WarParty {
+                        band_id: 7,
+                        count: 5,
+                        target_band: 9,
+                        target_unit: 0,
+                        food_turns: Some(4),
+                        source: Some(crate::commands::DealingSource::Herd {
+                            id: "herd-3".to_string(),
+                        }),
+                    },
+                },
+            ),
+            (
+                "unit_source 1 4 raze",
+                CommandPayload::UnitOrder {
+                    faction_id: 1,
+                    action: UnitOrderAction::Source {
+                        unit: 4,
+                        order: "raze".to_string(),
+                        band: None,
+                    },
+                },
+            ),
+            (
+                "unit_source 1 4 take band=9",
+                CommandPayload::UnitOrder {
+                    faction_id: 1,
+                    action: UnitOrderAction::Source {
+                        unit: 4,
+                        order: "take".to_string(),
+                        band: Some(9),
                     },
                 },
             ),
@@ -7096,6 +7731,7 @@ mod tests {
                         target_band: 12,
                         food_turns: None,
                         muster: None,
+                        source: None,
                     },
                 },
             ),
@@ -7151,6 +7787,10 @@ mod tests {
             "unit_request 1 4 spear default",
             "unit_move 1 4 2",
             "unit_station 1 4 3",
+            "unit_headquarters 1 4 at=0,7",
+            "unit_headquarters 1 4 band=3",
+            "unit_headquarters 1 4 with=9",
+            "assign_leader 1 2 unit=4 fill=3",
             "unit_march 1 4 12 food=6 muster=3,0",
             "unit_march 1 4 12 muster=3,0",
             "unit_attack 1 4 17 muster=5,6",
@@ -7248,6 +7888,60 @@ mod tests {
     }
 
     #[test]
+    fn assign_leader_parses_renders_back_and_round_trips_the_proto() {
+        use crate::commands::{CommandEnvelope, LeaderPostTarget};
+        let cases = [
+            (
+                "assign_leader 0 7 band=904",
+                LeaderPostTarget::Band(904),
+                None,
+            ),
+            (
+                "assign_leader 0 7 tribe=2",
+                LeaderPostTarget::Tribe(2),
+                None,
+            ),
+            (
+                "assign_leader 0 7 tribe=2 fill=9",
+                LeaderPostTarget::Tribe(2),
+                Some(9),
+            ),
+            ("assign_leader 0 7 unit=4", LeaderPostTarget::Unit(4), None),
+            ("assign_leader 0 7 pool", LeaderPostTarget::Pool, None),
+            (
+                "assign_leader 0 7 pool fill=9",
+                LeaderPostTarget::Pool,
+                Some(9),
+            ),
+        ];
+        for (line, target, fill) in cases {
+            let expected = CommandPayload::AssignLeader {
+                faction_id: 0,
+                leader_id: 7,
+                target,
+                fill,
+            };
+            let parsed = parse_command_line(line).expect(line);
+            assert_eq!(parsed, expected, "{line}");
+            assert_eq!(render_command_line(&parsed), line, "{line}");
+            let envelope = CommandEnvelope {
+                payload: parsed,
+                correlation_id: None,
+            };
+            let bytes = envelope.encode_to_vec().expect(line);
+            let decoded = CommandEnvelope::decode(&bytes).expect(line);
+            assert_eq!(decoded.payload, expected, "{line}");
+        }
+        for line in [
+            "assign_leader 0 7",
+            "assign_leader 0 7 city=1",
+            "assign_leader 0 7 band=904 9",
+        ] {
+            assert!(parse_command_line(line).is_err(), "{line}");
+        }
+    }
+
+    #[test]
     fn the_tribe_verbs_parse_and_render_back_and_round_trip_the_proto() {
         use crate::commands::{CommandEnvelope, TribeOrderAction};
         let cases = [
@@ -7286,6 +7980,12 @@ mod tests {
                 },
             ),
             ("tribe_scout 0 904 6", TribeOrderAction::Scout { range: 6 }),
+            (
+                "tribe_rename 0 904 New Oskar",
+                TribeOrderAction::Rename {
+                    name: "New Oskar".into(),
+                },
+            ),
             (
                 "tribe_proposal 0 904 approve monument@44,28",
                 TribeOrderAction::ApproveProposal {

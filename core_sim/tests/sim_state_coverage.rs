@@ -42,7 +42,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Mutated across turns, and a later turn reads it. A checkpoint that omits any of these produces
 /// a world that diverges from the one it claims to restore.
-const SIM_STATE_RESOURCES: [&str; 72] = [
+const SIM_STATE_RESOURCES: [&str; 78] = [
     "ActiveCrisisLedger",
     // Belief on every place. Only ever grows and outlives the bands whose dead put it there, so
     // nothing rebuilds it — the roads' reason exactly.
@@ -52,6 +52,7 @@ const SIM_STATE_RESOURCES: [&str; 72] = [
     // The per-faction band-NAME counters, on the same rule: restore the bands without them and the
     // next band founded is minted a name a living band already answers to.
     "BandNameAllocator",
+    "TribeNameAllocator",
     "BeatLedger",
     "CapabilityFlags",
     // Append-only. A restore must TRUNCATE this to the checkpoint's length, not replace it —
@@ -66,6 +67,7 @@ const SIM_STATE_RESOURCES: [&str; 72] = [
     // Every tribe: identity, members, name and the leader fixed at formation, plus the cumulative
     // formation count the Telling diffs. Nothing rebuilds a leader once chosen.
     "TribeRegistry",
+    "LeaderRegistry",
     // Every settlement's stage: the stage-reached event's edge gate, and published by the capture
     // before a restored world has run a turn.
     "SettlementStages",
@@ -111,6 +113,12 @@ const SIM_STATE_RESOURCES: [&str; 72] = [
     "PeoplesWord",
     // The treaties in force: a standing promise between two peoples, put back whole by a restore.
     "Treaties",
+    // Which peoples are at war, since when and under whom: it gates dealings and cools on a clock.
+    "Hostilities",
+    // Demands refused, promises to leave a source and pay-to-stay contracts: each steers later turns.
+    "RefusedDemands",
+    "LeavePromises",
+    "StayContracts",
     // Every people's past trades: the feed keeps twenty turns, so this is the only record of an older
     // one, put back whole by a restore.
     "TradeHistory",
@@ -296,7 +304,12 @@ const WORLD_STATIC_RESOURCES: [&str; 17] = [
 ];
 
 /// Infrastructure, session-scoped, or not understood. The last three are the honest ones.
-const NOT_SIM_STATE_RESOURCES: [(&str, &str); 15] = [
+const NOT_SIM_STATE_RESOURCES: [(&str, &str); 16] = [
+    (
+        "SkirmishQueue",
+        "recon skirmishes the battle pass queued this turn; drained by the hostility system in the \
+         same turn, so it is empty at every turn boundary a checkpoint can be taken at",
+    ),
     (
         "WorldgenHerdRoster",
         "what `spawn_initial_herds` made, kept for the scenario export to find a worldgen herd that \
@@ -376,10 +389,12 @@ const NOT_SIM_STATE_RESOURCES: [(&str, &str); 15] = [
 /// record beside each handle. `SimulationConfig` sits here because it is config the operator edits,
 /// not state the turn evolves — note the hot-reload path in `bin/server.rs` means a replay is only
 /// reproducible against the config it originally ran with.
-const CONFIG_RESOURCES: [&str; 52] = [
+const CONFIG_RESOURCES: [&str; 54] = [
     "BandNameCatalogHandle",
     "BandNameCatalogMetadata",
     "FactionNameCatalogHandle",
+    "TribeNameCatalogHandle",
+    "TribeNameCatalogMetadata",
     "FactionNameCatalogMetadata",
     "PersonalityCatalogHandle",
     "PersonalityCatalogMetadata",
@@ -433,11 +448,13 @@ const CONFIG_RESOURCES: [&str; 52] = [
 
 /// The remaining config handles, split out only because Rust array consts need a fixed length and
 /// one 50-entry literal reads worse than two.
-const CONFIG_RESOURCES_CONT: [&str; 39] = [
+const CONFIG_RESOURCES_CONT: [&str; 41] = [
     "ArmyConfigHandle",
     "MovementConfigHandle",
     "MovementConfigMetadata",
     "ArmyConfigMetadata",
+    "CommandConfigHandle",
+    "CommandConfigMetadata",
     "DiplomacyConfigHandle",
     "DiplomacyConfigMetadata",
     "LeaderNameCatalogHandle",

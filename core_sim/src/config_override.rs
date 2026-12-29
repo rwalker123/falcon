@@ -26,6 +26,7 @@ use thiserror::Error;
 
 use crate::{
     combat_config::{CombatConfig, BUILTIN_COMBAT_CONFIG},
+    command_config::{CommandConfig, BUILTIN_COMMAND_CONFIG},
     config_load::{clear_override_paths, override_path_for, set_override_path},
     connections_config::{ConnectionsConfig, BUILTIN_CONNECTIONS_CONFIG},
     control_config::{ControlConfig, BUILTIN_CONTROL_CONFIG},
@@ -211,6 +212,13 @@ pub fn spec_for(kind: ConfigOverrideKind) -> ConfigKindSpec {
             default_rel_path: "src/data/control_config.json",
             builtin_json: BUILTIN_CONTROL_CONFIG,
             validate: |json| erase(ControlConfig::from_json_str(json)),
+        },
+        ConfigOverrideKind::Command => ConfigKindSpec {
+            kind,
+            env_var: "COMMAND_CONFIG_PATH",
+            default_rel_path: "src/data/command_config.json",
+            builtin_json: BUILTIN_COMMAND_CONFIG,
+            validate: |json| erase(CommandConfig::from_json_str(json)),
         },
         ConfigOverrideKind::Diplomacy => ConfigKindSpec {
             kind,

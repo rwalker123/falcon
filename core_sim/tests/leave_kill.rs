@@ -480,6 +480,7 @@ fn crew_readings(distance: u32, leave_kill: bool, led: bool) -> CrewReadings {
     if led {
         app.world.entity_mut(band).insert(core_sim::BandLeadership {
             leader: Some(core_sim::BandLeader {
+                id: core_sim::LeaderId(1),
                 name: "Aro".to_string(),
                 kind: core_sim::LeaderKind::Chief,
                 since_turn: 0,

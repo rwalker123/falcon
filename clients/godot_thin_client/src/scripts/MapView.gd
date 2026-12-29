@@ -8,8 +8,12 @@ const TerrainDefinitions := preload("res://assets/terrain/TerrainDefinitions.gd"
 const KeyboardArbiter := preload("res://src/scripts/KeyboardArbiter.gd")
 
 signal hex_selected(col: int, row: int, terrain_id: int)
+## A left click landed on a hex while the places view is on: the "Shared sites" screen picks the place there, or clears its pick.
+signal place_pick_requested(col: int, row: int)
 signal tile_selected(info: Dictionary)
 signal overlay_legend_changed(legend: Dictionary)
+## The player picked a channel in the overlay picker, changed or not (`note_channel_picked`).
+signal overlay_channel_picked(key: String)
 ## A snapshot has been ingested, so the channel ROSTER may have changed and `active_overlay_key` has
 ## just been cleared by `_ingest_overlay_channels`. Distinct from `overlay_legend_changed`, which
 ## also fires on every ordinary channel change — and the distinction is what tells the minimap's
@@ -1277,6 +1281,8 @@ var _minimap: MinimapController = null
 ## `Node2D` with its own `_draw`/`_process`) — see `WorkBar` and `WorkTrailsLayer`. Created in `_ready`.
 var _work_bar: WorkBar = null
 var _work_trails: WorkTrailsLayer = null
+## The places view (`PlacesLayer`): the shade and marks the "Shared sites" screen puts on the map.
+var _places: PlacesLayer = null
 var _living_land: LivingLandLayer = null
 var _living_marks: LivingLandMarks = null
 ## The work overlay's highlight: the kind a bar chip is HOVERED over and the kind a click PINNED, and the
@@ -1293,6 +1299,7 @@ var _unit_symbols: UnitSymbolRenderer = null
 var _camp_story_marks: CampStoryRenderer = null
 ## The muster points' hex outlines (`MusterRenderer`), shown while the order of battle is open or a unit gathers.
 var _muster_marks: MusterRenderer = null
+var _command_range: CommandRangeRenderer = null
 # Selected-band / selected-herd overlays — range borders, worked-source highlights, the dashed-amber
 # pending overlay, the travel destination, the graze-range + pen-footprint rings, and the deferred
 # yield-label batch (owned by BandOverlayRenderer — see ui/BandOverlayRenderer.gd).
@@ -1442,6 +1449,7 @@ func _ready() -> void:
 	_unit_symbols = UnitSymbolRenderer.new(self)
 	_camp_story_marks = CampStoryRenderer.new(self)
 	_muster_marks = MusterRenderer.new(self)
+	_command_range = CommandRangeRenderer.new(self)
 	_band_overlays = BandOverlayRenderer.new(self)
 	_annotations = AnnotationRenderer.new(self)
 	_exchange_network = ExchangeNetworkRenderer.new(self)
@@ -1459,6 +1467,9 @@ func _ready() -> void:
 	_work_trails = WorkTrailsLayer.new()
 	_work_trails.setup(self)
 	add_child(_work_trails)
+	_places = PlacesLayer.new()
+	_places.setup(self)
+	add_child(_places)
 	_apply_ui_scale()
 	ClientSettings.changed.connect(_apply_ui_scale)
 	# A map-layer toggle (`MapToggles`) lives in the same store and is read live by its renderer, so
@@ -2284,7 +2295,6 @@ func _draw() -> void:
 
 	# The living land decides which markers are still needed, so it settles before any slot is given out.
 	_living_land.sync(radius, origin, viewport_size, _terrain.shader_active())
-	_living_marks.draw_foreign_land(_living_land.foreign_land(), radius, origin)
 
 	# === OVERLAYS (always drawn fresh) ===
 	# THE TEMPERATURE CHANNEL'S LETHAL PASS comes first, because it belongs to the tile FILL — over
@@ -2352,6 +2362,7 @@ func _draw() -> void:
 	# the corner icons, a double line just inside the hex edge. It takes no slot.
 	_camp_story_marks.draw_battlefields(radius, origin)
 	_muster_marks.draw_marks(radius, origin)
+	_command_range.draw_range(radius, origin)
 
 	# Selected + hovered hex outlines: the TOPMOST tile border, drawn after every per-tile overlay
 	# border above — each of those stamps an outline on EVERY tile of its disk, so a selection drawn
@@ -2404,6 +2415,8 @@ func _draw() -> void:
 	# every layer above the tile tints — herd/food glyphs, rings, band→herd links and the dashed
 	# pending overlays all used to scribble across the text. This call MUST stay LAST.
 	_band_overlays.flush_yield_labels()
+	# The places view follows this layout; it is a child, so it draws above everything above.
+	_places.sync()
 
 	# Profiling output — same `[TurnProfile]` prefix and `label=ms` shape as the per-snapshot line,
 	# so one grep collects the whole client-side turn picture.
@@ -2487,6 +2500,10 @@ func set_culture_layer_highlight(layer_ids: PackedInt32Array, context_label: Str
 		highlighted_culture_layer_set[int(id_value)] = true
 	queue_redraw()
 	_emit_overlay_legend()
+
+## The overlay picker's row was pressed. Only the pick is relayed; the channel itself is `set_overlay_channel`'s.
+func note_channel_picked(key: String) -> void:
+	overlay_channel_picked.emit(key)
 
 func set_overlay_channel(key: String) -> void:
 	# **BUILD A DEFERRED CHANNEL BEFORE ANYTHING ELSE LOOKS AT IT**, including the `overlay_channels`
@@ -2786,6 +2803,8 @@ func reset_world_state() -> void:
 		_camp_story_marks.reset()
 	if _muster_marks != null:
 		_muster_marks.reset()
+	if _command_range != null:
+		_command_range.reset()
 	_band_overlays.reset_world_state()
 	# The bar describes a band of the world we are leaving; its model is rebuilt from the next frame's
 	# selection, and until then it must not stand over the new map.
@@ -2797,6 +2816,7 @@ func reset_world_state() -> void:
 	if _work_trails != null:
 		_work_trails.set_trade({})
 		_work_trails.set_state([], Vector2.ZERO, 0.0)
+	set_places_view({"active": false})
 	queue_redraw()
 
 func _herd_by_id(herd_id: String) -> Dictionary:
@@ -3226,12 +3246,18 @@ func set_connections(rows: Variant) -> void:
 	_connection_ties = rows
 	queue_redraw()
 
+## The other peoples' workings in sight (`WarnOffState.rows("foreign_workings")`, relayed by `Main`): each gets
+## a tile outline in its people's colour. A delta without the `warn_off` section never calls this, so the last stands.
+func set_foreign_workings(rows: Array) -> void:
+	_band_overlays.set_foreign_workings(rows)
+	queue_redraw()
+
 ## The army section's units, whole: what `UnitSymbolRenderer` draws and `units_on_tile` lists.
 func set_army_units(list: Array) -> void:
 	army_units = list
 	queue_redraw()
 
-## The camp-under-attack marks (`CampStoryController.map_story()`): reach rings, arrows, flags, battlefield marks.
+## The camp-under-attack marks (`CampStoryController.map_story()`): threatened camps, arrows, flags, battlefield marks.
 func set_camp_story(story: Dictionary) -> void:
 	if _camp_story_marks != null:
 		_camp_story_marks.set_story(story)
@@ -3242,6 +3268,15 @@ func set_muster_marks(model: Dictionary) -> void:
 	if _muster_marks != null:
 		_muster_marks.set_model(model)
 	queue_redraw()
+
+## The selected headquarters' command range (`ArmyMapController.range_changed`, relayed by `Main`).
+func set_command_range(model: Dictionary) -> void:
+	if _command_range != null:
+		_command_range.set_model(model)
+	queue_redraw()
+
+func command_range_marks() -> CommandRangeRenderer:
+	return _command_range
 
 func muster_marks() -> MusterRenderer:
 	return _muster_marks
@@ -6096,6 +6131,10 @@ func terrain_ids() -> PackedInt32Array:
 func roads_only_material() -> ShaderMaterial:
 	return _terrain.roads_only_material()
 
+## The other peoples' fields and pens the living land draws: column, row and faction, three at a time.
+func living_foreign_land() -> PackedInt32Array:
+	return _living_land.foreign_land()
+
 func push_terrain_uniforms(material: ShaderMaterial) -> void:
 	_terrain.push_uniforms_to(material)
 
@@ -6109,6 +6148,12 @@ func living_land_draws_camp(tile: Vector2i, entity: int) -> bool:
 
 func living_land_shared_camps(tile: Vector2i) -> Array:
 	return _living_land.shared_camps(tile)
+
+func living_land_party_offset(tile: Vector2i) -> Vector2:
+	return _living_land.party_stand_offset(tile)
+
+func living_land_draws_party(tile: Vector2i, entity: int) -> bool:
+	return _living_land.draws_party(tile, entity)
 
 func crew_on_land(key: String) -> Dictionary:
 	return _band_overlays.crew_on_land(key)
@@ -6386,6 +6431,8 @@ func handle_hex_click(col: int, row: int, button_index: int) -> void:
 
 	if col < 0 or col >= grid_width or row < 0 or row >= grid_height:
 		return
+	if places_view_active():
+		place_pick_requested.emit(col, row)
 
 	# Select-then-cycle: re-clicking the current tile advances the selection through everything the
 	# tile panel lists — every band, every army, every herd, then the LAND — and any fresh tile resets to the top
@@ -6687,7 +6734,10 @@ func _recompute_insets() -> void:
 				_inset_right += size
 			SIDE_BOTTOM:
 				_inset_bottom += size
-func focus_on_tile(col: int, row: int) -> void:
+## `focus_on_tile` with `NO_FOCUS_POINT` centres the hex in the viewport; any other local point centres it there.
+const NO_FOCUS_POINT := Vector2(-1.0e9, -1.0e9)
+
+func focus_on_tile(col: int, row: int, focus_point: Vector2 = NO_FOCUS_POINT) -> void:
 	if grid_width == 0 or grid_height == 0:
 		return
 	if last_hex_radius <= 0:
@@ -6703,7 +6753,7 @@ func focus_on_tile(col: int, row: int) -> void:
 		# (consistent with indicator drawing)
 		var viewport_size := _get_adjusted_viewport_size()
 		var hex_width := SQRT3 * last_hex_radius
-		var current_center_col := (viewport_size.x * 0.5 - last_origin.x) / hex_width
+		var current_center_col := ((viewport_size.x * 0.5 if focus_point == NO_FOCUS_POINT else focus_point.x) - last_origin.x) / hex_width
 
 		# Find closest logical column: target_col, target_col - grid_width, or target_col + grid_width
 		var dist_direct := absf(float(target_col) - current_center_col)
@@ -6726,7 +6776,7 @@ func focus_on_tile(col: int, row: int) -> void:
 	# viewport_center = hex_center_at_base + pan_offset
 	# Therefore: pan_offset = viewport_center - hex_center_at_base
 	var viewport_size := _get_adjusted_viewport_size()
-	var viewport_center := viewport_size * 0.5
+	var viewport_center := viewport_size * 0.5 if focus_point == NO_FOCUS_POINT else focus_point
 	pan_offset = viewport_center - hex_center_at_base
 
 	_clamp_pan_offset()
@@ -6757,5 +6807,47 @@ func focus_and_select_tile(col: int, row: int) -> void:
 	if Vector2i(col, row) != selected_tile:
 		handle_hex_click(col, row, MOUSE_BUTTON_LEFT)
 	focus_on_tile(col, row)
+
+## **THE AREA THE PLAYER CAN SEE**, in map-local units: `clear` is a rect in canvas units (the HUD's: the stage region right of the
+## panel), converted through the one conversion pair so the interface scale and the dock insets count, and cut to the map's own
+## viewport. An empty `clear` is the whole viewport. When the cut leaves nothing the converted rect stands, so a hex is still
+## centred in it.
+func _clear_local(clear: Rect2) -> Rect2:
+	var viewport := Rect2(Vector2.ZERO, _get_adjusted_viewport_size())
+	if clear.size.x <= 0.0 and clear.size.y <= 0.0:
+		return viewport
+	var start := canvas_to_local(clear.position)
+	var local := Rect2(start, canvas_to_local(clear.end) - start)
+	var cut := local.intersection(viewport)
+	return cut if cut.size.x > 0.0 and cut.size.y > 0.0 else local
+
+## A hex is IN VIEW when the whole hex lies inside `area` (a hex partly under the panel is not).
+func _hex_inside(col: int, row: int, area: Rect2) -> bool:
+	return _hex_box_inside(_hex_center_wrapped(col, row, last_hex_radius, last_origin), area)
+
+func _hex_box_inside(centre: Vector2, area: Rect2) -> bool:
+	var half := Vector2(SQRT3 * last_hex_radius * 0.5, last_hex_radius)
+	return area.encloses(Rect2(centre - half, half * 2.0))
+
+## Select a tile as a click would, and bring it into the area the player can see only when it is not wholly inside it (a pick
+## from the "Shared sites" screen must not shove a hex that is already in view). A move centres the hex in that area.
+func select_and_reveal_tile(col: int, row: int, clear: Rect2 = Rect2()) -> void:
+	if Vector2i(col, row) != selected_tile:
+		handle_hex_click(col, row, MOUSE_BUTTON_LEFT)
+	var area := _clear_local(clear)
+	if not _hex_inside(col, row, area):
+		focus_on_tile(col, row, area.get_center())
+
+## The places view: `WarnPlacesController.view_now`'s answer, or `{active: false}`. On only while that screen is showing.
+func set_places_view(view: Dictionary) -> void:
+	_places.set_view(view)
+	_band_overlays.outlines_off = _places.is_active()
+	queue_redraw()
+
+func places_view_active() -> bool:
+	return _places != null and _places.is_active()
+
+func places_layer() -> PlacesLayer:
+	return _places
 
 # --- End 2D Minimap System ---

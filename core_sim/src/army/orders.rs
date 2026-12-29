@@ -41,8 +41,9 @@ pub(super) fn kind() -> CommandEventKind {
     CommandEventKind::BattleRound
 }
 
-/// The Warrior (levy) row's staffed count of every resident band: the soldiers it holds.
-pub fn band_soldiers(world: &mut World) -> BTreeMap<BandId, u32> {
+/// The Warrior (levy) row's staffed count of every resident band: its soldiers and the people of the
+/// headquarters homed there.
+pub fn levy_rows(world: &mut World) -> BTreeMap<BandId, u32> {
     world
         .query_filtered::<(&BandId, &LaborAllocation), bevy::prelude::With<ResidentBand>>()
         .iter(world)
@@ -73,26 +74,8 @@ pub(super) fn own_unit(
         .ok_or_else(|| refused(kind(), format!("Unit {unit} is not a unit of your army.")))
 }
 
-fn describe(world: &World, id: UnitId) -> String {
-    let oob = world.resource::<OrderOfBattle>();
-    let army = world
-        .get_resource::<crate::army_config::ArmyConfigHandle>()
-        .map(|handle| handle.get())
-        .unwrap_or_default();
-    let bands = world
-        .iter_entities()
-        .filter_map(|entity| {
-            let band = world.get::<BandId>(entity.id())?;
-            let name = world.get::<crate::components::BandName>(entity.id())?;
-            Some((*band, name.0.clone()))
-        })
-        .collect();
-    let names = super::ArmyNames::new(
-        &army,
-        world.get_resource::<crate::faction_names::FactionNames>(),
-        bands,
-    );
-    oob.unit_name(id, &names)
+pub(crate) fn describe(world: &World, id: UnitId) -> String {
+    crate::warn_soldiers::unit_label(world, id)
 }
 
 pub(super) fn applied(world: &World, id: UnitId, verb: &str) -> UnitApplied {
@@ -513,7 +496,7 @@ pub fn apply_unit_station(
         return Err(refused(
             kind(),
             format!(
-                "{VERB}: only a guard's units are stationed, not the people's box or a war party."
+                "{VERB}: only a guard's units garrison a camp, not the people's box or a war party."
             ),
         ));
     }

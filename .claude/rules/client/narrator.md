@@ -5,6 +5,9 @@ paths:
   - "clients/godot_thin_client/native/src/narrator/**"
   - "clients/godot_thin_client/native/tests/fixtures/phoneme_fixture.json"
   - "scripts/fetch_narrator_model.sh"
+  - "scripts/package_narrator_model.sh"
+  - "narrator_lexicon/**"
+  - "tools/narrator_lexicon_gen/**"
   - "clients/godot_thin_client/src/scripts/ui/LandingScreen.gd"
 ---
 
@@ -18,30 +21,61 @@ The page/card seams it listens to are `telling-panel.md`.
 
 | Script | Purpose |
 |--------|---------|
-| `native/src/narrator/engine.rs` | `NarratorEngine` (`#[godot_api]`): `configure(model, voices, espeak_lib, espeak_data) -> bool` (paths only), `warm_up()` (load the model on the worker now, non-blocking), `is_ready()`, `is_failed()` / `load_error()` (the worker's one load attempt failed — final), `request(text, voice, speed) -> id` (`-1` unconfigured), `poll() -> [{id, pcm16, sample_rate} \| {id, error}]`, `cancel_all()` |
-| `native/src/narrator/mod.rs` | The ONE worker thread, the request queue, the generation counter `cancel_all` bumps, the 64-entry cache keyed (voice, speed bits, text); the parity, synth and cache tests |
-| `native/src/narrator/espeak.rs` | espeak-ng `dlopen`ed via `libloading`, IPA phonemes, and a port of phonemizer's punctuation preserve/restore |
-| `native/src/narrator/kokoro.rs` · `tokenizer.rs` · `vocab.json` | The ORT session, the npz voices (style row = token count − 1), the 510-phoneme chunker, trim and inter-batch pauses, PCM16 out |
+| `native/src/narrator/engine.rs` | `NarratorEngine` (`#[godot_api]`): `configure(model, voices) -> bool` (paths only), `warm_up()` (load the model on the worker now, non-blocking), `is_ready()`, `is_failed()` / `load_error()` (the worker's one load attempt failed — final), `request(text, voice, speed) -> id` (`-1` unconfigured), `poll() -> [{id, pcm16, sample_rate} \| {id, error}]` (`unpronounceable: true` too when the lexicon lacks the line), `cancel_all()` |
+| `native/src/narrator/mod.rs` | The ONE worker thread, the request queue, the generation counter `cancel_all` bumps, the 64-entry cache keyed (voice, speed bits, text); the parity, unknown-text, synth and cache tests |
+| `native/src/narrator/kokoro.rs` · `tokenizer.rs` · `vocab.json` | The ORT session, text to phonemes through the lexicon and the vocabulary filter, the npz voices (style row = token count − 1), the 510-phoneme chunker, trim and inter-batch pauses, PCM16 out |
 | `ui/hud/NarratorController.gd` | `RefCounted` controller held by `HudLayer` as `_narrator`: the process-wide engine (static), its own `AudioStreamPlayer`, the page's line queue, the medium and the owning SOURCE. `speak(lines, source)` / `stop_source(source)` / `stop()` / `activate()` / `process(delta)`, and the static `warm_up(tree)` the landing screen calls |
-| `ui/hud/hud_narrator_vocab.gd` | `HudNarratorVocab`: the medium → `{voice, speed}` table with its `oral` fallback, the `SOURCE_*` ids, `LINE_PAUSE_SECONDS`, the path candidates and env var names, the one-shot log strings |
-| `scripts/fetch_narrator_model.sh` | Downloads the int8 model (default) or fp32 (`--fp32`; preferred over int8 when both are present) plus `voices-v1.0.bin` into the gitignored `clients/godot_thin_client/narrator_model/`; idempotent |
+| `ui/hud/hud_narrator_vocab.gd` | `HudNarratorVocab`: the medium → `{voice, speed}` table with its `oral` fallback, the `SOURCE_*` ids, `LINE_PAUSE_SECONDS`, the model directory and file names, the log strings |
+| `narrator_lexicon/` | The shared text pipeline (punctuation-free chunks, marks put back, as phonemizer does it), `Lexicon`, and the table `data/lexicon.tsv` |
+| `tools/narrator_lexicon_gen` | Developer tool that writes `lexicon.tsv` from the installed espeak-ng (`-- --check` writes nothing and fails on a difference; `-- --if-needed` writes only when coverage is off); its tests include the coverage check, which needs no espeak-ng |
+| `scripts/fetch_narrator_model.sh` | Downloads the int8 model (default) or fp32 (`--fp32`; preferred over int8 when both are present) plus `voices-v1.0.bin` into `~/.cache/falcon/narrator_model` (or `$NARRATOR_MODEL_DIR`), one copy for every checkout; idempotent |
+| `scripts/package_narrator_model.sh` | Puts the int8 model, only the voices in `HudNarratorVocab.VOICES` and the licence texts into a release package; `build_macos.sh` / `build_windows.sh` call it |
 
-## espeak-ng is LOADED, never linked
+## Pronunciations come from a checked-in lexicon
 
-Kokoro needs IPA phonemes and espeak-ng supplies them, and **espeak-ng is GPL-3**. So it is `dlopen`ed
-at runtime from wherever the machine has it (`NARRATOR_ESPEAK_LIB` / `NARRATOR_ESPEAK_DATA`, else the
-Homebrew and distro paths in `ESPEAK_LIB_CANDIDATES`, data at `<prefix>/share/espeak-ng-data`). It is
-never a build dependency, never statically linked, never bundled. **Absent, narration is off and the
-game is otherwise untouched** — one log line, no retry. The shippable replacement is a build-time
-pronunciation lexicon, issue #906.
+Kokoro needs IPA phonemes. `narrator_lexicon/data/lexicon.tsv` holds them, generated ahead of time
+and embedded in the native extension. **espeak-ng, which generates them, is GPL-3 and is a developer
+tool only: nothing in the game loads, links or bundles it.**
+
+- **Keyed by phrase, not word.** Neighbouring words change stress and vowels, and the
+  punctuation-free phrase is phonemizer's own unit, so the table is bit-exact.
+- **Text outside the lexicon is shown but not spoken.** A pronunciation is never guessed: the
+  request answers with an error, the line is skipped and the client logs it once per process.
+- **Any change to beat text, species, site or leader names or terrain adjectives needs the lexicon
+  regenerated**, and the result committed with it. `scripts/run_stack.sh` does it on every run that
+  starts a server, before it builds the client (`cargo run -p narrator_lexicon_gen -- --if-needed`);
+  without the flag the tool rewrites the file unconditionally. `--if-needed` writes only when a
+  phrase is missing or left over, so an ordinary launch rebuilds nothing. A failure there is a
+  warning, never a stopped launch.
+- **`--if-needed` never changes an existing row**: it adds the missing phrases and drops the leftover
+  ones. Under another espeak version it warns, adds the new phrases from that version and keeps the
+  version in the file's header, which describes the bulk of the table. Only a run with no flag moves
+  the whole table to a new version. A file that does not parse, or names no version, is
+  regenerated whole.
+- **Leader names run to the eighth pass over the name pool** (`SPOKEN_LEADER_NAME_PASSES`). The index
+  behind a leader's numeral is the world-wide `LeaderId`, which every people's leaders draw from, the
+  dead included, so the bound is the 512 leaders a world has ever had. A name past it is shown and
+  not spoken.
+- **Headcounts run 1..=500** (`MAX_SPOKEN_BAND_COUNT`), each in its own rows: British pronunciation
+  joins some numbers to their neighbours, so a number cannot be spliced into a phrase.
 
 **Phonemes must match the Python reference bit for bit.** Kokoro was trained on phonemizer's output,
 so a "close enough" phonemizer changes how the voice sounds. `phoneme_fixture.json` holds 16 real
-tellings × {en-us, en-gb} with kokoro-onnx's phonemes and tokens, and the parity test asserts an
-exact match (it skips, saying why, where espeak-ng is missing). The fixture was generated against
-espeak-ng 1.52.0; a different espeak version can legitimately move a phoneme, so a parity failure
-after an espeak upgrade means **regenerate the fixture from kokoro-onnx**, not loosen the test.
-Voice language follows the voice id's first letter: `a*` → `en-us`, `b*` → `en-gb`.
+tellings × {en-us, en-gb} with kokoro-onnx's phonemes and tokens. The native parity test asserts an
+exact match through the lexicon, and `narrator_lexicon_gen`'s tests assert the same of the lexicon
+and of espeak-ng itself (that last one skips, saying why, where espeak-ng is missing). The fixture
+was generated against espeak-ng 1.52.0; a different espeak version can legitimately move a phoneme,
+so a parity failure after an espeak upgrade means **regenerate the fixture from kokoro-onnx**, not
+loosen the test. Voice language follows the voice id's first letter: `a*` → `en-us`,
+`b*` → `en-gb`.
+
+## Where the model is looked for
+
+`NARRATOR_MODEL_DIR` if set. Else an exported build looks ONLY at the copy packaged with it
+(`Contents/Resources/narrator_model` in the macOS app, `narrator_model/` beside the executable
+elsewhere), so a broken package cannot look fine on a developer's machine; a source run uses the
+shared `$HOME/.cache/falcon/narrator_model`. **Packaged voices must be stored uncompressed**: the
+npz reader is built without deflate.
 
 ## One voice per MEDIUM
 
@@ -82,9 +116,9 @@ them. The engine is therefore configured only on a **non-headless display whose 
 in `HudNarratorVocab.NARRATION_SCENE_PATHS`** — `Main.tscn` and `LandingScreen.tscn`. Every harness
 runs under its own scene or headless, and none instances `LandingScreen`, so none configures the
 engine, let alone loads 88 MB of model. "Not one of those scenes yet" is not a verdict — the scene
-may simply not be current yet — so it is re-asked; a missing model, espeak or native class IS a
+may simply not be current yet — so it is re-asked; a missing model or native class IS a
 verdict, logged once and never retried. So is a model that is present but **fails to load** on the
-worker (wrong-architecture espeak, corrupt `.onnx`): the engine reports `is_failed()`, the
+worker (a corrupt `.onnx`, a broken voices file): the engine reports `is_failed()`, the
 controller warns once and drops the engine, rather than warning on every line of every page.
 
 ## One engine per PROCESS, warmed up in the menu

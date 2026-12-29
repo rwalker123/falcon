@@ -133,7 +133,7 @@ static func levied_text(band: Dictionary) -> String:
 	if levied <= 0:
 		return ""
 	var government := String(band.get(HudBattleVocab.LEVY_GOVERNMENT_KEY, ""))
-	var who := String(band.get(HudTribeVocab.KEY_CITY_NAME, "")) if government == HudArmyVocab.GUARD_GOVERNMENT_CITY \
+	var who := TribeRoster.city_title(String(band.get(HudTribeVocab.KEY_CITY_NAME, ""))) if government == HudArmyVocab.GUARD_GOVERNMENT_CITY \
 		else String(band.get("tribe_name", ""))
 	if who == "":
 		who = HudBattleVocab.MILITIA_LEVY_UNNAMED
@@ -200,10 +200,13 @@ static func open_equipment(host: Node, band: Dictionary, item_names: Dictionary)
 	popup.popup_centered()
 	return popup
 
-## The war-party form: how many of the militia and how many turns of food, then the button that arms the MAP pick for
-## the target (`targeting.md`) -- the click on a band commits. `on_pick(count, food)` arms it; the form closes first so
-## it never floats over the map being clicked.
-static func open_war_party(host: Node, band: Dictionary, on_pick: Callable) -> PopupPanel:
+## The war-party form: how many of the militia, then the button that arms the MAP pick for the target (`targeting.md`)
+## -- the click on a band commits. `on_pick(count)` arms it; the form closes first so it never floats over the map being
+## clicked. It carries no food: the sim packs the default for the trip.
+## A non-empty `send_text` makes it the form of a send already aimed (soldiers sent at a source another people
+## works): the button reads that and calls `on_pick` at once, with no map pick after it.
+static func open_war_party(host: Node, band: Dictionary, on_pick: Callable, send_text: String = "",
+		send_tip: String = "") -> PopupPanel:
 	var popup := PopupPanel.new()
 	popup.name = WAR_PARTY_POPOVER_NAME
 	var column := VBoxContainer.new()
@@ -233,29 +236,18 @@ static func open_war_party(host: Node, band: Dictionary, on_pick: Callable) -> P
 		can_go.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		can_go.custom_minimum_size = Vector2(HudBattleVocab.MILITIA_POPOVER_WIDTH, 0.0)
 		column.add_child(can_go)
-	var food_row := HBoxContainer.new()
-	food_row.add_child(_label(HudBattleVocab.WAR_PARTY_FOOD_KEY, HudStyle.INK_DIM, HudBattleVocab.CARD_ROW_FONT_SIZE))
-	var food := LineEdit.new()
-	food.name = HudBattleVocab.WAR_PARTY_NODE_FOOD
-	food.placeholder_text = HudBattleVocab.WAR_PARTY_FOOD_PLACEHOLDER
-	food.custom_minimum_size = Vector2(HudBattleVocab.WAR_PARTY_SPIN_WIDTH, 0.0)
-	HudStyle.apply_line_edit(food)
-	food_row.add_child(food)
-	column.add_child(food_row)
 	var buttons := HBoxContainer.new()
 	var pick := Button.new()
 	pick.name = HudBattleVocab.WAR_PARTY_NODE_SEND
-	pick.text = HudArmyVocab.PICK_BUTTON_TEXT
-	pick.tooltip_text = HudArmyVocab.PICK_BUTTON_TOOLTIP
+	pick.text = send_text if send_text != "" else HudArmyVocab.PICK_BUTTON_TEXT
+	pick.tooltip_text = send_tip if send_text != "" else HudArmyVocab.PICK_BUTTON_TOOLTIP
 	pick.focus_mode = Control.FOCUS_NONE
 	pick.disabled = cap <= 0
 	HudStyle.apply_button(pick, "primary")
 	pick.pressed.connect(func() -> void:
-		var turns := food.text.strip_edges()
 		var count := int(spin.value)
-		var food_turns := int(turns) if turns.is_valid_int() and int(turns) > 0 else 0
 		popup.hide()
-		on_pick.call(count, food_turns))
+		on_pick.call(count))
 	buttons.add_child(pick)
 	var cancel := Button.new()
 	cancel.text = HudBattleVocab.WAR_PARTY_CANCEL

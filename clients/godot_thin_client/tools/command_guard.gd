@@ -259,8 +259,10 @@ func _ready() -> void:
 	await _drive_work_priority()
 	_drive_band_order()
 	_drive_warrior_verbs()
+	_drive_warn_off()
 	_drive_chief_proposal()
 	_drive_tribe_scout()
+	_drive_tribe_rename()
 	await _drive_stop_labor()
 	await _drive_unqueue()
 	_assert_retired_kit_verbs()
@@ -274,6 +276,7 @@ func _ready() -> void:
 	await _drive_bench_queue()
 	await _drive_bench_kit_orders()
 	await _drive_diplomacy()
+	await _drive_assign_leader()
 	_drive_supply_verbs()
 
 	_assert_every_command_emitted()
@@ -290,6 +293,92 @@ func _ready() -> void:
 #
 # **THE BAND VERBS ARE DRIVEN FORM-FIRST** (issue #529): the verb opens its sheet in the band's own
 # drawer (`_hud.allocation_panel`), its Send arms the map pick, and the click on the target commits.
+
+## A leader picker opens only its first section: unfold the rest, so every leader has a row to press. A press
+## rebuilds the list, so each arrow is found afresh.
+func _open_picker_sections(sheet: LeaderSheet) -> void:
+	while true:
+		var closed := sheet.find_children("*", "Button", true, false).filter(func(fold: Node) -> bool:
+			return not fold.is_queued_for_deletion() and not bool(fold.get_meta(HudTribeVocab.FOLD_META, true)))
+		if closed.is_empty():
+			return
+		(closed[0] as Button).pressed.emit()
+		await _settle()
+
+## **`assign_leader`** (#956) in its three shapes - a band post, a tribe post, and a tribe post that leaves a
+## band post to be filled - each sent by pressing the real sheet's confirm button, so the payload is the one the
+## controller composes. Runs last: it replaces the roster.
+func _drive_assign_leader() -> void:
+	var tribe := {"tribe_id": LEADER_TRIBE_ID, "tribe_name": "Reedwater tribe",
+		"tribe_member_bands": [BAND_ID], "tribe_leader_id": LEADER_STAND_IN, "tribe_leader_acting": true,
+		"tribe_leader_acting_turns_left": 3, "leader_id": LEADER_STAND_IN, "leader_name": "Orrin",
+		"leader_kind": 1, "leaders_earned": 1}
+	var band := _band_fixture()
+	band.merge(tribe, true)
+	var leaders: Array = []
+	for row in [[LEADER_STAND_IN, "Orrin", 31.0, HudLeaderVocab.POST_BAND, BAND_ID],
+			[LEADER_FREE, "Hale", 44.0, HudLeaderVocab.POST_POOL, 0]]:
+		leaders.append({"id": row[0], "name": row[1], "specialty": "civic", "specialty_word": "Civic Leader",
+			"experience": row[2], "experience_by_kind": [{"specialty": "civic", "specialty_word": "Civic Leader",
+				"points": row[2], "help": 0.0, "help_at_home": 0.0}], "stage": "middle_aged", "statistics": [], "army": {}, "home_kind": HudLeaderVocab.HOME_BAND, "home_id": BAND_ID, "home_name": "Band 1",
+			"post_kind": row[3], "post_id": row[4]})
+	_hud.update_leaders(leaders)
+	_hud.update_band_alerts([band])
+	await _settle()
+	var controller: LeaderController = _hud._leaders
+	var tribe_key := LeaderRules.tribe_key(LEADER_TRIBE_ID)
+	var band_key := LeaderRules.band_key(BAND_ID)
+	var want := [
+		["assign_leader %d %d band=%d" % [FACTION, LEADER_FREE, BAND_ID], band_key, LEADER_FREE],
+		["assign_leader %d %d tribe=%d" % [FACTION, LEADER_FREE, LEADER_TRIBE_ID], tribe_key, LEADER_FREE],
+		["assign_leader %d %d tribe=%d fill=%d" % [FACTION, LEADER_STAND_IN, LEADER_TRIBE_ID, LEADER_FREE],
+			tribe_key, LEADER_STAND_IN],
+	]
+	for entry in want:
+		var before := _emitted.size()
+		controller.open_picker(String(entry[1]))
+		await _settle()
+		await _open_picker_sections(controller.sheet())
+		for row in controller.sheet().find_children("*", "Button", true, false):
+			if row.get_meta(HudLeaderVocab.ROW_META, HudLeaderVocab.NO_LEADER) == int(entry[2]):
+				(row as Button).pressed.emit()
+		await _settle()
+		for button in controller.sheet().find_children("*", "Button", true, false):
+			if button.has_meta(HudLeaderVocab.APPLY_META) and not button.is_queued_for_deletion():
+				(button as Button).pressed.emit()
+				break
+		await _settle()
+		var line := String(_emitted.back()["line"]) if _emitted.size() > before else ""
+		if line != String(entry[0]):
+			_fail("assign_leader: sent `%s`, wanted `%s`" % [line, entry[0]])
+		controller.close_sheet()
+	if not MAIN_SCRIPT.format_leader_command({HudLeaderVocab.CMD_FACTION: FACTION,
+			HudLeaderVocab.CMD_LEADER: LEADER_FREE}).is_empty():
+		_fail("assign_leader: a line was built with no post")
+	# The army forms (#956): a unit post, the pool, and the headquarters verb's three targets.
+	var unit_post := {HudLeaderVocab.CMD_FACTION: FACTION, HudLeaderVocab.CMD_LEADER: LEADER_FREE,
+		HudLeaderVocab.CMD_UNIT: LEADER_UNIT_ID}
+	var filled := unit_post.duplicate()
+	filled[HudLeaderVocab.CMD_FILL] = LEADER_STAND_IN
+	for entry in [["assign_leader %d %d unit=%d" % [FACTION, LEADER_FREE, LEADER_UNIT_ID], unit_post],
+			["assign_leader %d %d unit=%d fill=%d" % [FACTION, LEADER_FREE, LEADER_UNIT_ID, LEADER_STAND_IN], filled],
+			["assign_leader %d %d pool" % [FACTION, LEADER_FREE], LeaderRules.pool_command(FACTION, LEADER_FREE)]]:
+		var line := String(MAIN_SCRIPT.format_leader_command(entry[1]).get("line", ""))
+		if line != String(entry[0]):
+			_fail("assign_leader: sent `%s`, wanted `%s`" % [line, entry[0]])
+	var head := {HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_HEADQUARTERS, "faction": FACTION,
+		HudArmyVocab.PAYLOAD_UNIT: LEADER_UNIT_ID}
+	for entry in [["unit_headquarters %d %d at=4,9", {HudArmyVocab.PAYLOAD_X: 4, HudArmyVocab.PAYLOAD_Y: 9}],
+			["unit_headquarters %d %d band=0", {HudArmyVocab.PAYLOAD_BAND: 0}],
+			["unit_headquarters %d %d with=12", {HudArmyVocab.PAYLOAD_WITH: 12}]]:
+		var payload := head.duplicate()
+		payload.merge(entry[1], true)
+		var want_line := String(entry[0]) % [FACTION, LEADER_UNIT_ID]
+		var sent := String(MAIN_SCRIPT.format_unit_order(payload).get("line", ""))
+		if sent != want_line:
+			_fail("unit_headquarters: sent `%s`, wanted `%s`" % [sent, want_line])
+	if not MAIN_SCRIPT.format_unit_order(head).is_empty():
+		_fail("unit_headquarters: a line was built with nowhere to go")
 
 ## Stand the overlay up on `band`'s bench and hand back its place view, whose signals the verbs leave by.
 func _open_bench_place(band: Dictionary) -> ProductionPlaceView:
@@ -706,6 +795,21 @@ func _drive_tribe_scout() -> void:
 ## The range the tribe-scout drive sends, in tiles past the local range.
 const TRIBE_SCOUT_RANGE := 4
 
+## **`tribe_rename <faction> <band> <bare name>`** - the header pencil on a tribe or city page, addressed by the
+## first member band. Driven through the panel controller's own emitter.
+func _drive_tribe_rename() -> void:
+	var panel: BandPanelController = _hud._bandpanel
+	var send := func(p: Dictionary) -> void:
+		_record("tribe_rename", p, MAIN_SCRIPT.format_tribe_command(p))
+	panel.tribe_command_requested.connect(send)
+	panel._emit_tribe_command({HudTribeVocab.ACTION_KEY: HudTribeVocab.COMMAND_RENAME,
+		HudTribeVocab.RENAME_KEY: TRIBE_RENAME_TO}, [{"faction": HudConst.PLAYER_FACTION_ID, "band_id": BAND_ID,
+		"entity": 1}])
+	panel.tribe_command_requested.disconnect(send)
+
+## The name the rename drive sends: two words, so the line carries the rest of itself as the name.
+const TRIBE_RENAME_TO := "Old Velmar"
+
 func _drive_band_order() -> void:
 	var controller := BandOrdersController.new(_hud._band_labor)
 	var seen: Array = []
@@ -742,6 +846,54 @@ func _drive_band_order() -> void:
 ## settings (each sent alone, then all together) and a battle's orders, run through the builders and
 ## so through the real parser. The refusals beside them: a militia word the grammar lacks, a retreat
 ## ordered of the militia, the pack, and a payload that names no setting must each build NO line.
+## WARN OFF A SOURCE (#844): every new verb and every new form of an old one, through the real parser.
+## The warned people's band: the BandId the line must carry, and a different ECS entity handle.
+const WARN_DEST := {"destination_band_id": 31, "destination_entity": 32}
+
+func _drive_warn_off() -> void:
+	var tile := {"kind": HudWarnVocab.SOURCE_TILE, "x": 66, "y": 12, "herd_id": ""}
+	var herd := {"kind": HudWarnVocab.SOURCE_HERD, "x": 0, "y": 0, "herd_id": "herd-9"}
+	var base := {"faction": HudConst.PLAYER_FACTION_ID, "band_id": BAND_ID, "dest_band": 31, "people": "Brackfolk",
+		"source_words": "the land"}
+	var food := [{"id": "food", "is_material": false, "amount": 4.0}]
+	for source in [tile, herd]:
+		var demand := base.duplicate()
+		demand.merge({"command": HudWarnVocab.COMMAND_DEMAND_LEAVE, "source": source, "envoy": 2 if source == herd else 0})
+		_record("demand_leave", demand, MAIN_SCRIPT.format_diplomacy_command(demand), {}, WARN_DEST)
+		var stay := base.duplicate()
+		stay.merge({"command": HudWarnVocab.COMMAND_OFFER_STAY, "source": source, "turns": 5, "pay": food})
+		_record("offer_stay", stay, MAIN_SCRIPT.format_diplomacy_command(stay), {}, WARN_DEST)
+	var peace := base.duplicate()
+	peace.merge({"command": HudWarnVocab.COMMAND_PROPOSE_PEACE, "envoy": 2, "give": []})
+	_record("propose_peace", peace, MAIN_SCRIPT.format_diplomacy_command(peace), {}, WARN_DEST)
+	var peace_road := peace.duplicate()
+	peace_road["envoy"] = 0
+	_record("propose_peace", peace_road, MAIN_SCRIPT.format_diplomacy_command(peace_road), {}, WARN_DEST)
+	var peace_goods := peace.duplicate()
+	peace_goods["give"] = food
+	_record("propose_peace", peace_goods, MAIN_SCRIPT.format_diplomacy_command(peace_goods), {}, WARN_DEST)
+	var counter := {"command": HudDealingsVocab.COMMAND_ANSWER_DEALING, "faction": HudConst.PLAYER_FACTION_ID,
+		"dealing_id": 7, "answer": HudDealingsVocab.ANSWER_COUNTER, "turns": 5, "pay": food}
+	_record("answer_dealing", counter, MAIN_SCRIPT.format_diplomacy_command(counter), {}, {"expected_dealing_id": 7, "expected_reply": "counter_stay"})
+	for source in [tile, herd]:
+		var march := {"faction": HudConst.PLAYER_FACTION_ID, "verb": HudArmyVocab.VERB_MARCH, "unit": 5,
+			HudArmyVocab.PAYLOAD_TARGET: 31, HudArmyVocab.PAYLOAD_SOURCE: source}
+		_record("unit_march", march, MAIN_SCRIPT.format_unit_order(march))
+	var party_source := {"faction": HudConst.PLAYER_FACTION_ID, "verb": HudArmyVocab.VERB_WAR_PARTY,
+		HudArmyVocab.PAYLOAD_BAND: BAND_ID, HudArmyVocab.PAYLOAD_WARRIORS: 3, HudArmyVocab.PAYLOAD_TARGET: 31,
+		HudArmyVocab.PAYLOAD_SOURCE: tile}
+	_record("war_party", party_source, MAIN_SCRIPT.format_unit_order(party_source))
+	var raze := {"faction": HudConst.PLAYER_FACTION_ID, "verb": HudArmyVocab.VERB_SOURCE, "unit": 5,
+		HudArmyVocab.PAYLOAD_SOURCE_ORDER: HudWarnVocab.SOURCE_ORDER_RAZE}
+	_record("unit_source", raze, MAIN_SCRIPT.format_unit_order(raze))
+	var take := raze.duplicate()
+	take[HudArmyVocab.PAYLOAD_SOURCE_ORDER] = HudWarnVocab.SOURCE_ORDER_TAKE
+	take[HudArmyVocab.PAYLOAD_BAND] = 0
+	_record("unit_source", take, MAIN_SCRIPT.format_unit_order(take))
+	var unaimed := {"faction": HudConst.PLAYER_FACTION_ID, "verb": HudArmyVocab.VERB_SOURCE, "unit": 5}
+	if not MAIN_SCRIPT.format_unit_order(unaimed).is_empty():
+		_fail("unit_source: a line was built with no order")
+
 func _drive_warrior_verbs() -> void:
 	var base := {"faction": HudConst.PLAYER_FACTION_ID, "band_id": BAND_ID}
 	for settings in [
@@ -779,7 +931,7 @@ func _drive_warrior_verbs() -> void:
 	_record("war_party", party_band, MAIN_SCRIPT.format_unit_order(party_band))
 	var party_army := {"faction": HudConst.PLAYER_FACTION_ID, "verb": HudArmyVocab.VERB_WAR_PARTY,
 		HudArmyVocab.PAYLOAD_BAND: BAND_ID, HudArmyVocab.PAYLOAD_WARRIORS: 3,
-		HudArmyVocab.PAYLOAD_TARGET_UNIT: 900, HudArmyVocab.PAYLOAD_FOOD: 4}
+		HudArmyVocab.PAYLOAD_TARGET_UNIT: 900}
 	_record("war_party", party_army, MAIN_SCRIPT.format_unit_order(party_army))
 	var party_both := party_army.duplicate()
 	party_both[HudArmyVocab.PAYLOAD_TARGET] = 31
@@ -1090,6 +1242,8 @@ func _connect_recorders() -> void:
 		_record("unqueue", p, MAIN_SCRIPT.format_unqueue(p)))
 	_hud.cancel_order_requested.connect(func(band: Dictionary, scope: String) -> void:
 		_record("cancel_order", band, MAIN_SCRIPT.format_cancel_order(band, scope)))
+	_hud.leader_command_requested.connect(func(p: Dictionary) -> void:
+		_record("assign_leader", p, MAIN_SCRIPT.format_leader_command(p)))
 	_hud.abandon_requested.connect(func(p: Dictionary) -> void:
 		_record("abandon", p, MAIN_SCRIPT.format_abandon(p)))
 	_hud.set_starting_loadout_requested.connect(func(p: Dictionary) -> void:
@@ -1382,6 +1536,12 @@ func _record(kind: String, payload: Dictionary, formatted: Dictionary,
 	entry.merge(expectation, true)
 	_emitted.append(entry)
 
+## `_drive_assign_leader`'s tribe and leaders.
+const LEADER_UNIT_ID := 7
+const LEADER_TRIBE_ID := 7
+const LEADER_STAND_IN := 41
+const LEADER_FREE := 42
+
 ## **EVERY `Main.format_*` RESULT CARRIES BOTH KEYS.** `Main._send_formatted_command` indexes `formatted["line"]` AND
 ## `formatted["message"]`, so a builder that returned only a line was a script error at the send and NOTHING left the client
 ## (the logistics verbs shipped that way, #1075). A non-empty result with either key missing or empty fails here.
@@ -1567,7 +1727,7 @@ const EXPECTED_KINDS := {
 	# and walked home from, each a bare accept / refuse), TWO gift
 	# settings (off, on), the proposal over a link, the treaty proposal over a link, the envoy, ending a
 	# treaty, and the per-people hospitality both ways.
-	"answer_dealing": 7,
+	"answer_dealing": 8,
 	"set_accept_own_gifts": 2,
 	"propose_trade": 1,
 	"propose_treaty": 1,
@@ -1629,7 +1789,18 @@ const EXPECTED_KINDS := {
 	"supply_not_now": 1,
 	"band_goal": 1,
 	# The war party at a band, then at a sighted army (`unit=`).
-	"war_party": 2,
+	"war_party": 3,
+	# WARN OFF A SOURCE (#844): the demand and the stay offer at a tile and at a herd, peace by road, bare by envoy and with goods, a
+	# march at a tile and at a herd, and the holding unit's Raze and Take.
+	"demand_leave": 2,
+	"offer_stay": 2,
+	"propose_peace": 3,
+	"unit_march": 2,
+	"unit_source": 2,
+	# A band post, a tribe post, and a tribe post with the band post left behind filled. See `_drive_assign_leader`.
+	"assign_leader": 3,
+	# The header pencil on a tribe or city page.
+	"tribe_rename": 1,
 }
 
 func _assert_every_command_emitted() -> void:
@@ -1734,7 +1905,8 @@ func _push_diplomacy_world() -> void:
 		"treaties": [{"other_faction": FOREIGN_FACTION, "formed_turn": 5, "terms": {
 			"road_rights": true, "hospitality": true, "bundles": []}}],
 		"standing_links": [{"viewer_band": BAND_ID, "other_band": DESTINATION_ID,
-			"other_faction": FOREIGN_FACTION}]})
+			"other_faction": FOREIGN_FACTION}],
+		"treaty_peoples": [FOREIGN_FACTION, ENVOY_FACTION]})
 	_hud.update_goodwill({"known": [], "own": [], "cuts": {
 		"wary_below": GOODWILL_CUT_WARY, "friendly_above": GOODWILL_CUT_FRIENDLY}})
 	_hud.update_dealings(_dealing_fixtures())
@@ -1789,6 +1961,8 @@ func _show_tab(tab: StringName) -> void:
 	band["tile_info"] = {"x": tile.x, "y": tile.y, "visibility_state": "active"}
 	_panel.set_active_tab(tab)
 	_hud.show_unit_selection(band)
+	if _on_tribe_page:
+		_hud._bandpanel.render_tribe(GUARD_TRIBE)
 
 ## Every node under `root` carrying `meta`, in tree order.
 func _all_with_meta(root: Node, meta: StringName) -> Array:
@@ -2005,10 +2179,22 @@ func _drive_scout_pack() -> void:
 	_hud.notify_targeting_click({"x": TARGET_X, "y": TARGET_Y})
 	await _settle()
 
+## The tribe the guard's band joins for the Peoples strip.
+const GUARD_TRIBE := 7
+## While true `_show_tab` lands on the tribe's page, not the band's.
+var _on_tribe_page := false
+
 ## The Peoples tab's verbs: a treaty proposed over the road, one carried by an envoy, ended, and the
 ## per-people hospitality flipped both ways (the closing one confirming, for it breaches a treaty).
 func _drive_treaties_and_hospitality() -> void:
 	_hud._band_labor.reconcile_pending(_hud._band_labor.current_turn() + 1)
+	# The strip (propose, end, hospitality) is the tribe's page's: the band is a member of a tribe, and its page is up.
+	var tribal := _band_fixture()
+	tribal[HudTribeVocab.KEY_TRIBE_ID] = GUARD_TRIBE
+	tribal[HudTribeVocab.KEY_TRIBE_NAME] = "Ashfell"
+	_hud.update_band_alerts([tribal, _party_fixture()])
+	_on_tribe_page = true
+	_hud._bandpanel.render_tribe(GUARD_TRIBE)
 	# ---- over the road to the first people ---------------------------------------------------------
 	_show_tab(BandCityPanel.ZONE_PEOPLES)
 	await _settle()

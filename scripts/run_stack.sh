@@ -330,6 +330,18 @@ ensure_godot_import() {
   touch "$stamp"
 }
 
+# A Telling line or a name that changed needs a pronunciation before the narrator can say it, and the
+# client embeds them, so this runs BEFORE the client is built. It rewrites the checked-in lexicon
+# only when something is missing or left over; commit that change with the text that caused it. Only
+# with a server run: the check compiles the sim, which that run builds anyway. Never fatal — an
+# unpronounceable line is shown and not spoken (.claude/rules/client/narrator.md).
+if [[ "$RUN_SERVER" == true ]]; then
+  echo "[run_stack] Checking the narrator's pronunciations..."
+  if ! cargo run $SERVER_PROFILE_FLAG -p narrator_lexicon_gen -- --if-needed; then
+    echo "[run_stack] Warning: pronunciations not updated; new or changed Telling lines will not be spoken." >&2
+  fi
+fi
+
 if [[ "$RUN_CLIENT" == true || "$RUN_GODOT" == true ]]; then
   echo "[run_stack] Building Godot package..."
   cargo xtask godot-build

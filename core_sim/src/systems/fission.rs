@@ -249,9 +249,18 @@ fn credit_commanded_split(world: &mut World, parent: Entity, child: BandId) {
         .find(|(_, id)| **id == child)
         .map(|(entity, _)| entity);
     for entity in [Some(parent), child_entity].into_iter().flatten() {
-        if let Some(mut leadership) = world.get_mut::<crate::leadership::BandLeadership>(entity) {
-            leadership.credit_split(&config);
+        let Some(mut leadership) = world
+            .get::<crate::leadership::BandLeadership>(entity)
+            .cloned()
+        else {
+            continue;
+        };
+        leadership.credit_split(&config);
+        // A split is ordered between turns, so the holder's experience is handed over at once.
+        if let Some(mut leaders) = world.get_resource_mut::<crate::leaders::LeaderRegistry>() {
+            crate::leaders::flush_experience(&mut leaders, &mut leadership);
         }
+        world.entity_mut(entity).insert(leadership);
     }
 }
 

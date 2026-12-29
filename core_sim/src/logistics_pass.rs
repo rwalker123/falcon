@@ -143,6 +143,7 @@ pub fn bench_output_per_turn(
                     cfgs.materials,
                     cfgs.equipment,
                     wear,
+                    bench.work_rate(),
                 )
             });
         *made.shown_per_turn.entry(item.clone()).or_default() +=

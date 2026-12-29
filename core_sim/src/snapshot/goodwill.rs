@@ -32,6 +32,8 @@ pub(crate) fn goodwill_states(known: &KnownGoodwill, viewer: FactionId) -> Vec<G
                     link: news.components.link,
                     treaty: news.components.treaty,
                     breach: news.components.breach,
+                    demanded: news.components.demanded,
+                    attacked: news.components.attacked,
                     total: news.components.total(),
                     reported_turn: news.turn,
                     ..Default::default()
@@ -78,6 +80,8 @@ pub(crate) fn own_goodwill_states(
                     link: entry.link,
                     treaty: entry.treaty,
                     breach: entry.breach,
+                    demanded: entry.demanded,
+                    attacked: entry.attacked,
                     total: entry.total(),
                     reported_turn: tick,
                     ..Default::default()

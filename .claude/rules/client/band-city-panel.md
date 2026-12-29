@@ -48,6 +48,13 @@ paths:
 | `ui/hud/RungLinkIcon.gd` | A supply link's rung as a glyph (path dotted, trail dashed, dirt road solid pigment, paved road double; open ground a faint dot) |
 | `ui/hud/hud_trade_vocab.gd` | `HudTradeVocab` — the crossing codes (direction / link / cause), the tab's thresholds, words and sizes |
 | `ui/PenStatus.gd` | Single source of truth for **"is this pen's herd starving?"** — `FULLY_FED` / `FED_EPSILON` + `fed_fraction(herd)` / `is_starving(fed)`, reading `HerdTelemetryState.penFedFraction` (`< 1` ⇒ the pen's own pasture plus the fodder carried in did not cover its demand, so the herd is SHRINKING every turn — it is never a bill the keeper failed to pay, human food not being animal feed). Plus `herd_is_starving(herd)` for a caller holding only the herd dict. The ONE test all three surfaces ask — the herd drawer's **`Fed:`** row (`DetailFormat.pen_feed_value`, which carries the mark, the fed share, the pasture/fodder split and the shortfall; the CORRAL row states the rung alone, see `herd-readouts.md`), the map's distress badge (`MapView._draw_herd`) and the turn orb's `starving_pen` producer — so they can never disagree about which pen is dying |
+## The band page's Peoples tab is read-only once there is a tribe
+
+`ConnectionsRoster` takes the diplomacy mode from the `diplomacy` bundle (`_peoples_diplomacy`):
+`MODE_READ_ONLY` with a tribe (no waiting answers, no strip, no places row), `MODE_NO_TRIBE` without (the
+band's own answers and the strip without `Propose a treaty`). The tab's hot badge counts waiting answers only
+while there is no tribe. The tribe and city pages own the rest (`tribe-panel.md` -> "The Peoples tab").
+
 ## One page, one scroll
 
 **The rule: all of a page's content is placed in order along the dock's long axis, and the whole page scrolls
@@ -111,7 +118,21 @@ command center**: shown whenever ≥1 player band exists, always displaying a
   width/height, `COLLAPSED_SIZE` when railed, or 0 when hidden), so the map + HUD
   reflow off the reserved edge. All geometry/typography are named constants +
   `HudStyle`; the map-facing edge gets a `SIGNAL_DEEP` accent seam.
-- **Header chrome.** Settlement **stage glyph + name + stage label + the band's hex coordinates**
+- **The header says what it is showing.** The title carries the type word at full size (`Rushford band`,
+  `Rushford ward`, `Velmar tribe`, `Velmar City`; the faction page keeps its own title), trimmed with an ellipsis and
+  whole on its tooltip. `set_header`'s `level` (`HudStyle.LEVEL_*`) picks the accent (`HudStyle.level_accent`: band
+  faint ink, ward pigment tan, tribe green, city blue, people violet, none of them a warning ink), drawn as a strip
+  along `_header_frame`'s top and a wash behind the emblem and title. A band's strip is thinner and its wash fainter
+  than the other four (`level_strip_width`, `level_wash`). The emblem is 32px; the collapsed rail's is
+  `RAIL_EMBLEM_SIZE`, the largest that leaves the rail `COLLAPSED_SIZE` on a top or bottom dock. `_header_height()`
+  measures `_header_frame`.
+- **Renaming** a tribe or city: `set_header` takes the bare name and the page key, which draws a pencil right
+  after the title: the solid `symbols/edit.png`, since the font's `✎` is thin outlines that blur at this size.
+  `_title_row` is a plain `Control` laid out by hand, so neither name, pencil nor field can widen the card.
+  The field sends on Enter (`rename_submitted`), and Esc is taken in its `gui_input`, so it never reaches
+  `Main.escape_claimant`. A re-render of the same page keeps what is typed; any other subject closes the
+  field.
+- **Header chrome.** Settlement **stage emblem + name + stage label + the band's hex coordinates**
   (`set_header` — glyph/label from `HudFormat.settlement_stage_view(band)`: the TRIBE's stage with its
   member count, `Village · 3 bands`, when the band is in a tribe — `tribe_settlement_stage_*` +
   `tribe_member_names` — else the band's own `settlement_stage_*`; neutral glyph fallback), a `◀ n/N ▶` **cycler**
@@ -154,11 +175,13 @@ command center**: shown whenever ≥1 player band exists, always displaying a
   (`HudWorkVocab.BAND_LEADER_BLOCK_META`): a `LeaderPortrait` square on the left, text on the right
   (`BandLeaderText`, autowrap, so nothing clips at the dock's reservation). The Work tab carries none of
   it. The wire gives
-  `leader_name`, `leader_kind` (0 none / 1 chief / 2 elder council), `leadership_threshold` (10),
+  `leader_name`, `leader_kind` (0 none / 1 chief / 2 elder council), `leadership_threshold` (the price of the band's next leader),
   `leadership_practice` and its five parts `leadership_from_builds` / `_splits` / `_herd` / `_stages` / `_tribe`
   (3 per finished Cultivate, Farm, Tame or Corral, 3 per player-ordered split credited to both
-  bands, 1 per hex walked following a herd, 5 the first time a settlement stage is reached; the sum
-  freezes once a leader exists). With a leader the text is `Chief Orrin` or
+  bands, 1 per hex walked following a herd, 5 the first time a settlement stage is reached; the bank
+  keeps filling after a leader exists, toward the next). **A band of the player's own with a leader
+  draws `LeaderBlock` and the NEXT LEADER row instead of this text** (`leaders.md`); what follows is
+  the block for a band with none, or a foreign one. With a leader that block's text is `Chief Orrin` or
   `Elders' council — Orrin speaks` in primary ink (`HudFormat.band_leader_phrase`) and the portrait is
   filled; a council's portrait also wears a small group badge (a disc with three dots) in its
   bottom-right corner. **A leader's reach (#870)** is a second line in the same text label
@@ -959,7 +982,7 @@ Every verb the panel offers is a registration, and **where it renders is a LAYOU
 takes, never part of the registration**:
 
 - **A VERTICAL dock (L/R) mounts them on the ACTION BAR** — its own row between the subject row and
-  the tab strip. The card's content column reads **title → actions → tabs → content**.
+  the tab bar. The card's content column reads **title → actions → tabs → content**.
 - **A HORIZONTAL dock (T/B) mounts them on the SUBJECT ROW**, between the `◀ n/N ▶` cycler and the
   WINDOW controls, and the bar takes zero height there.
 - **A COLLAPSED panel mounts them on the RAIL, in EITHER orientation.** Both of the mounts above go
@@ -1207,7 +1230,7 @@ scrolling surface.
 
 ## THE FACTION PAGE IS A SUBJECT, AND A SUBJECT DECLARES ITS OWN ZONES (issue #450)
 
-> #### ⛔ THE PAGE DECLARES **FOUR** ZONES AGAIN — the fourth is the ARMY zone (the order of battle), not knowledge. Band, work, parties, army: threshold **1569**, tab strip `Faction · Work · Parties · Army`, `ZONE_ARMY` / `ZONE_ARMY_WIDTH` (354), no scroll of its own (the page scrolls as one). The zone is the read-only army report since #981 (figures, one row per army, problem lines, the button that opens the full-screen order of battle); it holds no chart and no controls, so nothing in it needs more than the column's width. The passage below describes the knowledge zone's retirement and still stands for that zone
+> #### ⛔ THE PAGE DECLARES **FOUR** ZONES AGAIN — the fourth is the ARMY zone (the order of battle), not knowledge. Band, work, parties, army: threshold **1569**, tab strip `Faction · Work · Parties · Military · Leaders` (the fifth, Leaders, is `leaders.md`'s), `ZONE_ARMY` / `ZONE_ARMY_WIDTH` (354), no scroll of its own (the page scrolls as one). The zone is the read-only army report since #981 (figures, one row per army, problem lines, the button that opens the full-screen order of battle); it holds no chart and no controls, so nothing in it needs more than the column's width. The passage below describes the knowledge zone's retirement and still stands for that zone
 >
 > #### ⛔ (history) THE PAGE DECLARED **THREE** ZONES AFTER KNOWLEDGE WENT — every "four" below is history of that column
 >
@@ -2434,7 +2457,7 @@ card is a count stepper (`militia_requested`, sent as `warrior_settings ... mili
 band's `working_age`), the amber `⚠ N short of weapons` alert (opens the militia TOE grid, `militia_toe`), the
 militia skill bar (`militia_skill_tier`), one line `N of <band>'s people serve as soldiers, levied by <gov>`
 when `levied_soldiers > 0`, the live predator alert in place of the hint, and `War party…` for a band in no
-tribe (`war_party_requested`, spelled `war_party <f> <band> <count> <target> [food=<n>]`). There is no
+tribe (`war_party_requested`, spelled `war_party <f> <band> <count> <target>`; the form has no food box, the server's optional `food=` stays unused). There is no
 stance, front, break choice, army count or Order of battle link on it; the link lives on the tribe page's
 guard line. Strings and tokens are `hud_battle_vocab.gd`.
 
@@ -3431,8 +3454,8 @@ before the shed does.
   costs no layout at all. `build_status_part` is a bare `Label` with no autowrap, so the note's
   LENGTH is a width budget in the 354px narrow-shell zone — keep a reworded note short, or the strip
   overruns its clipping host and `band_panel_preview`'s recursive bounds assertion says so.
-- **The herd DRAWER's own line took the same correction** (`DetailFormat.HERDERS_SHED_FORMAT`, now
-  *"…This herd wants N of the band's Husbandry hands."*). It is the same instruction one surface
+- **The herd DRAWER's own line took the same correction** (now the ⚠ row's hover,
+  `DetailFormat.HERDERS_SHED_HOVER_FORMAT`). It is the same instruction one surface
   over, and it has been stale twice for the same reason. See `herd-readouts.md` → the Herd staffing
   bullet.
 - **THE NOTE WINS THE `note` SLOT rather than yielding to whatever was in it.** It shares that slot
@@ -4690,7 +4713,7 @@ ring caret's offer test.
 title `Label` that was already there, so the strip's reservation does not move; the label CLIPS, this
 zone's standing rule, and the clause is appended rather than given its own child precisely so it is
 the first thing to go. `DetailFormat.standing_rung_face` routes through **`rung_row_value`**, the same
-fork the tile card's rung row goes through — so the hazard mark, `slipping`/`drifting`, `not being built`,
+fork the tile card's rung row goes through — so the hazard mark, `not being built`,
 `Held`, `Reverting` and the floored percent all arrive already decided, and the two surfaces cannot
 word one rung differently. It takes **no `declared_rung` and no `build_crew`**: both are countdown
 terms and a STANDING rung returns on `rung_row_value`'s first branch, so accepting them would
@@ -5904,24 +5927,25 @@ its own epsilon (0.005) and a two-decimal format.
   sheet's shape) opens in the drawer of the band whose Peoples tab it was pressed from: tick road rights /
   hospitality, add **agreed-trade bundles** (`_mount_bundle_editor`: what a shipment carries, what the
   receiver pays back, both named and neither drawn, since a treaty binds both peoples and moves no goods
-  until a shipment is made), then send it where it can go. **A bundle must carry something** (the sim
+  until a shipment is made), then send it. Who sends, where it goes and how many walk are never asked (see `warn-off.md`): the send is
+`Propose treaty` by road and by envoy alike, an envoy being a party of one, and its hover says who goes. **A bundle must carry something** (the sim
   refuses an empty carried-side, which any cargo would cover); one that does not greys the send with the
   reason in amber beside it. **Over the road** (`propose_treaty <f> <band> <dest_band> ...`) when a
   published standing link joins this band to a band of theirs (`treaties.standing_links`, never computed
-  here; a choice row when several); otherwise **by an envoy** (`send_envoy <f> <band> <party> <dest_band>
-  ...`): the party stepper beside the trade party picker's, the destination one of the bands of theirs the
+  here); otherwise **by an envoy** (`send_envoy <f> <band> 1 <dest_band>
+  ...`): the destination the known band of theirs nearest the sender, drawn from the bands of theirs the
   client can name (`known_bands_of_people`: foreign bands in sight, standing-link ends, dealing parties,
   then the bands a LIVE tie remembers, filed under their people by the tie's `subject_faction` -- clock 1,
   0 is a real people; a parked tie is refused by the sim and left out; a people met only through such a
-  tie is a Peoples row via `remembered_factions`), greyed with its reason where none is known. The sending band is the band whose page the sheet was opened
-  from.
+  tie is a Peoples row via `remembered_factions`), greyed with its reason where none is known. The sending band is `_sender_for_people`'s answer when the sheet
+  opens on a tribe's page, else the band whose page the sheet was opened from.
 - **An envoy's row** in the Parties zone is `Brackwater · Road rights · Hospitality` (its destination and
   the terms it carries, from the cohort's `envoy_terms`), one line clipped by the row, with the whole
   proposal on its hover, under the `✉` mark (mission `envoy`: no bundled art, the glyph branch).
-- **The tab bar holds five tabs.** The Dealings tab once made six and the bar overran the strip (the card widened
-  past its reserved edge, so the dock's border ran through the tab bar and the rows). Font 11, separation 2,
-  tab padding 2 and badge padding 3 hold it at 303px of the 354px interior as a band normally wears its
-  badges and 347px with all five at two digits; `treaties.gd` asserts both.
+- **The band page's tab bar holds six tabs** (Band, Work, Parties, Stores, Trade, Peoples), each a `PanelTabs`
+  cell (`hud-modules.md` -> "Page tabs") sharing the side dock's strip equally, with its zone's mark
+  (`ZONE_SPEC_MARK`) above the word and the count badge laid over the mark, taking no width. `treaties.gd`
+  asserts the fit with every badge at two digits and the tabs' geometry.
 
 ### Frames
 
@@ -5974,7 +5998,7 @@ The card's content is therefore shorter than the Warrior's. Asserted in `_assert
 ## A city's page and a ward's header (#865)
 
 The panel's subject can be a city: `BandPanelController._city_page_id` is the tribe page's twin (`render_city`, the
-`TribePage` in city mode, `CITY_ZONE_LAYOUT` naming the first tab `City`). A ward's own panel titles itself
+`TribePage` in city mode, `CITY_ZONE_LAYOUT` naming the first tab `City`, then `Work` and `Military`). A ward's own panel titles itself
 `<name> ward` (`TribeRoster.band_label` in `render_band`'s `set_header`), its breadcrumb reads `‹ Reedwater › Greyfen
 ward` and returns to the city page, and the leader block words the head by `HudFormat.band_leader_phrase`
 (`Alderman` / `Ward council`, the seat's `Mayor` / `City assembly`). A band with a join clock states
@@ -6050,3 +6074,6 @@ are in `tribe-panel.md` -> "A city on screen".
 - A good's mark is `ProductionWidgets.icon_for`, the one good-id lookup shared with the bench:
   `provisions` is the HUD food mark, `fodder` the crop-role art, items and materials `hud/<id>`,
   plant goods their `FloraSprites` art. A good with none draws a faint dot.
+
+The Peoples row's name line ends with two `RegardFace`s, theirs then ours, in every mode; they replace the
+old goodwill and word cells. What they draw and say is in `warn-off.md` "Asks and answers".

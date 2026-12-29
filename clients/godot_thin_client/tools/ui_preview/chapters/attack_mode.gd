@@ -222,7 +222,8 @@ func _no_bleed(oob) -> void:
 		oob.selected_id() == SQUAD_FOUR and oob.send_picks().is_empty() and _tick_count(view) == 0)
 	(view.find_child("March", true, false) as Button).pressed.emit()
 	await h._settle()
-	h._assert_hud("no bleed: March on… still opens its own chooser", not oob.chooser().is_empty() and oob.send_picks().is_empty())
+	h._assert_hud("no bleed: March on… opens its own mode on the selected unit alone",
+		not oob.march().is_empty() and oob.send_picks().keys() == [SQUAD_FOUR] and oob.attack().is_empty())
 	oob.escape()
 	await h._settle()
 
@@ -402,19 +403,20 @@ func _muster_chooser(oob) -> void:
 	await h._settle()
 	(oob.view_node().find_child("Recall", true, false) as Button).pressed.emit()
 	await h._settle()
-	h._assert_hud("muster no bleed: the recall chooser carries no picker", _picker(oob.view_node()) == null and not oob.chooser().is_empty())
+	h._assert_hud("muster no bleed: Recall carries no picker", _picker(oob.view_node()) == null and oob.recall_mode())
 	oob.escape()
+	oob.select_unit(PLATOON_ONE)
 	(oob.view_node().find_child("March", true, false) as Button).pressed.emit()
 	await h._settle()
 	view = oob.view_node()
 	var drop := _picker(view)
 	h._assert_hud("muster: the March on... chooser carries the picker, on the default point",
-		drop != null and drop.get_item_text(drop.selected) == "Ford" and not oob.chooser().is_empty())
+		drop != null and drop.get_item_text(drop.selected) == "Ford" and not oob.march().is_empty())
 	var chooser_icon := view.find_child(HudMusterVocab.PICKER_ICON_NAME, true, false) as TextureRect
 	h._assert_hud("muster: the March chooser's picker wears the muster icon too",
 		chooser_icon != null and chooser_icon.texture != null and chooser_icon.get_index() == 0
 		and chooser_icon.get_parent() == drop.get_parent())
-	var line := view.find_child(HudMusterVocab.ARRIVE_LINE_NAME, true, false) as Label
+	var line := view.find_child(HudArmyVocab.SEND_ARRIVAL_NAME, true, false) as Label
 	h._assert_hud("muster: the chooser says when the ticked Squads are all there (got '%s')" % [line.text if line != null else ""],
 		line != null and line.text.begins_with("All at Ford in "))
 	h._assert_hud("muster: the chooser's boxes show their turns to the point too (3rd Squad '%s')" % [_badge(view, SQUAD_THREE)],
@@ -437,14 +439,15 @@ func _muster_status(oob) -> void:
 	gathering["muster_of"] = 3
 	h._hud.update_army(units)
 	oob.select_unit(SQUAD_ONE)
+	oob.select_tab(HudArmyVocab.TAB_ORDERS)
 	await h._settle()
 	var view: OrderOfBattleView = oob.view_node()
 	var box := view.find_child("Unit_%d" % SQUAD_ONE, true, false)
 	var where := box.find_child(HudMusterVocab.BOX_LINE_NAME, true, false) as Label
-	var status := view.find_child(HudArmyVocab.STATUS_NAME, true, false) as Label
+	var status := view.find_child("OrderFacts", true, false) as Label
 	h._assert_hud("muster: a gathering unit's box says how many are in (got '%s')" % [where.text if where != null else ""],
 		where != null and where.text == "Mustering · 2 of 3 in")
-	h._assert_hud("muster: its status line says the same (got '%s')" % [status.text if status != null else ""],
+	h._assert_hud("muster: the line under its order says the same (got '%s')" % [status.text if status != null else ""],
 		status != null and status.text.begins_with("Mustering · 2 of 3 in"))
 	view.chart().fit()
 	await h._settle()

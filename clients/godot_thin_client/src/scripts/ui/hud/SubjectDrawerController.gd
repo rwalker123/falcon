@@ -144,7 +144,6 @@ var _subject_fit_last_height: float = NAN
 
 ## The sighted-army card's `Attack`: the HUD opens the order of battle in attack mode for this army.
 signal army_attack_requested(enemy_unit: int)
-
 func _init(selection: HudSelectionState, band_labor: HudBandLaborState,
         selectioncard: SelectionCardController, drawercompose: DrawerComposeController,
         bandpanel: BandPanelController, banddetail: BandDetailLines, host: Node,
@@ -1396,7 +1395,7 @@ func _tile_terrain_lines(tile_info: Dictionary,
         # the keeping hover below, which outranks it wherever a rung is both lapsed and under-kept.
         DetailFormat.note_lapsed_hover(ctx, row_key, value, progress,
             SourceForecast.meter_rot_per_turn(tile_info, prefix))
-        # **THE REMEDY IS THE ROW'S HOVER**: `slipping` on the row, and one sentence naming the role that
+        # **THE REMEDY IS THE ROW'S HOVER**: `⚠` on the row, and one sentence naming the role that
         # pays behind it.
         DetailFormat.note_under_kept_hover(ctx, row_key, tile_info, prefix,
             SourceForecast.SOURCE_KIND_FORAGE, verb)
@@ -1408,7 +1407,7 @@ func _tile_terrain_lines(tile_info: Dictionary,
                 _band_labor.working_floor_forage(tile_x, tile_y)))
     # **AND NOTHING BENEATH THEM ABOUT THE KEEPING.** The `At risk:` row that used to close this
     # producer — a shortfall, a countdown and an indented remedy — is retired: the state is on the rung
-    # row (`⚠ slipping`) and the remedy is that row's hover, so the card carries one row where it
+    # row (`⚠`) and the remedy is that row's hover, so the card carries one row where it
     # carried three, and no figure the player cannot act on from here.
     #
     # THE ROAD BLOCK CLOSES THE CARD, composed far above beside the rivers and held until now — see
@@ -1614,7 +1613,7 @@ func _render_occupant_drawer(from_selection: bool = false) -> void:
         # `BUILD_METER_HOLDS` is a crew treading water with a crew on it and a build parked on purpose
         # without one, and the producer cannot see which from the herd dict alone.
         # **AND THE CONTEXT GOES IN, for the rung rows' hovers** — the animal twin of the tile card's
-        # `⚠ drifting` row, whose remedy is that row's own `[hint=…]` since the `At risk:` row it used
+        # `⚠` row, whose remedy is that row's own `[hint=…]` since the `At risk:` row it used
         # to hang under is retired.
         lines = DetailFormat.herd_summary_lines(_selection.herd(), _band_labor.world_herds(),
             _band_labor.unstaffed_build_hunt(String(_selection.herd().get("id", "")),

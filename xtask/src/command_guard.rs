@@ -47,7 +47,9 @@ use std::process::Command;
 
 use serde_json::Value;
 use sim_runtime::commands::CommandPayload;
-use sim_runtime::{DealingReply, StrangersKind, TreatyTermsRequest, UnitOrderAction};
+use sim_runtime::{
+    DealingReply, LeaderPostTarget, StrangersKind, TreatyTermsRequest, UnitOrderAction,
+};
 
 /// Where the Godot half writes what it emitted.
 const EMITTED: &str = "clients/godot_thin_client/ui_preview_out/emitted_band_commands.json";
@@ -387,6 +389,9 @@ fn band_handle(payload: &CommandPayload) -> BandHandle {
         | CommandPayload::ProposeTrade { band_id, .. }
         | CommandPayload::ProposeTreaty { band_id, .. }
         | CommandPayload::SendEnvoy { band_id, .. }
+        | CommandPayload::DemandLeave { band_id, .. }
+        | CommandPayload::OfferStay { band_id, .. }
+        | CommandPayload::ProposePeace { band_id, .. }
         | CommandPayload::SplitBand { band_id, .. } => *band_id,
         // ⛔ **A `build` LINE NAMES A BAND ONLY FOR A SOURCE KIND WITH NO WORK ROW** (the road
         // branch, arc #532): a patch's keeper is whoever is already foraging it, but a road has no
@@ -425,6 +430,11 @@ fn band_handle(payload: &CommandPayload) -> BandHandle {
         // **A city's order is addressed by a ward** (#865): a focus names the ward it sets, a join the
         // offered band, so the handle is the durable `BandId`.
         CommandPayload::CityOrder { band_id, .. } => Some(*band_id),
+        // **A leader assignment names its post** (#956): a band by its durable id, or a tribe.
+        CommandPayload::AssignLeader {
+            target: LeaderPostTarget::Band(band_id),
+            ..
+        } => Some(*band_id),
         // **THE CHIEF'S PROPOSAL IS A BAND'S**: approving declares that band's build and Not now hides it
         // for that band, so both name it (the orb sends them with the band's durable id).
         CommandPayload::ApproveProposal { band_id, .. } => Some(*band_id),
@@ -473,6 +483,7 @@ fn band_handle(payload: &CommandPayload) -> BandHandle {
         // resolved among the commanding faction's units, so there is no band handle to check - a
         // stated fact about the parsed variant rather than a fall through to `_`.
         CommandPayload::UnitOrder { .. } => return BandHandle::FactionAddressed,
+        CommandPayload::AssignLeader { .. } => return BandHandle::FactionAddressed,
         CommandPayload::AnswerDealing { .. }
         | CommandPayload::EndTreaty { .. }
         | CommandPayload::SetHospitality { .. }
@@ -533,6 +544,7 @@ fn faction_addressed_failures(
                 DealingReply::Refuse => "refuse",
                 DealingReply::Counter { .. } => "counter",
                 DealingReply::CounterTerms { .. } => "counter_terms",
+                DealingReply::CounterStay { .. } => "counter_stay",
             };
             match map.get("expected_reply").and_then(Value::as_str) {
                 None => failures.push(missing(label, line, "expected_reply")),
@@ -652,6 +664,18 @@ fn diplomacy_field_failures(
             ..
         }
         | CommandPayload::SendEnvoy {
+            destination_band_id,
+            ..
+        }
+        | CommandPayload::DemandLeave {
+            destination_band_id,
+            ..
+        }
+        | CommandPayload::OfferStay {
+            destination_band_id,
+            ..
+        }
+        | CommandPayload::ProposePeace {
             destination_band_id,
             ..
         } => Some(*destination_band_id),

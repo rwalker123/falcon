@@ -383,7 +383,7 @@ const SHELL_THRESHOLD_HEIGHT := 900
 ## **`Know` IS GONE FROM IT, and that absence is half of what this const asserts.** The knowledge
 ## screen took the craft tracks off this panel (`docs/plan_knowledge_screen.md` §4), so a strip that
 ## still offered a fourth tab would be offering one with nothing behind it.
-const FACTION_TAB_LABELS: Array[String] = ["Faction", "Work", "Parties", "Army"]
+const FACTION_TAB_LABELS: Array[String] = ["Faction", "Work", "Parties", "Military", "Leaders"]
 ## The top bar's sedentarization seed, named because the faction page's SETTLING row renders the SAME
 ## figure — the page reads `FactionReadouts`' retained entry, which is the ONE place the wire array is
 ## filtered to the player faction, and the assertion has to know which number it is asserting.
@@ -5362,7 +5362,7 @@ func _collect_buttons(node: Node, into: Array[Node]) -> void:
 ## action bar occupies in the card's content column, read off the laid-out rects rather than off the
 ## bar's own minimum, so a hidden node that still took a slot would be visible here.
 func _header_to_body_gap() -> float:
-	return _panel._body_host.position.y - (_panel._header_full.position.y + _panel._header_full.size.y)
+	return _panel._body_host.position.y - (_panel._header_frame.position.y + _panel._header_frame.size.y)
 
 ## The parties zone's host in the WIDE shell — the one the worst-case party state renders into. (The
 ## NARROW shell swaps in `NarrowZoneHost`, which is why the band zone's own extent report carries a
@@ -8092,9 +8092,9 @@ func _assert_faction_work_at_scale() -> void:
 
 ## The hierarchy fixture: the scale roster's first nine bands as one city (4 wards), one tribe (3 bands) and two lone bands.
 const HIER_CITY_ID := 41
-const HIER_CITY_NAME := "Rushford"
+const HIER_CITY_NAME := "Velmar"
 const HIER_TRIBE_ID := 42
-const HIER_TRIBE_NAME := "Reedwater"
+const HIER_TRIBE_NAME := "Reedwater tribe"
 const HIER_WARDS := 4
 const HIER_TRIBE_BANDS := 3
 const HIER_LONE := 2
@@ -8164,7 +8164,7 @@ func _assert_faction_hierarchy() -> void:
 	_assert_zone_content_fits()
 	var zone: Node = _zone_of(BandCityPanel.ZONE_WORK)
 	# TOP LEVEL: cities, tribes, then lone bands, each group by name.
-	var want_titles: Array[String] = [HIER_CITY_NAME, HIER_TRIBE_NAME, SCALE_BAND_NAMES[HIER_WARDS + HIER_TRIBE_BANDS + 1],
+	var want_titles: Array[String] = [HudTribeVocab.CITY_LABEL_FORMAT % HIER_CITY_NAME, HIER_TRIBE_NAME, SCALE_BAND_NAMES[HIER_WARDS + HIER_TRIBE_BANDS + 1],
 		SCALE_BAND_NAMES[HIER_WARDS + HIER_TRIBE_BANDS]]
 	_assert_band_panel("hierarchy: the top level is the city, the tribe, then the two lone bands by name (%s)"
 		% str(_group_name_links(zone)), _group_name_links(zone) == want_titles)
@@ -9541,8 +9541,8 @@ func _assert_faction_zone_layout() -> void:
 	for child in _panel._wide_shell.get_children():
 		if String(child.name).begins_with("Zone_"):
 			hosts.append(String(child.name))
-	_assert_band_panel("faction layout: the wide shell hosts FOUR zone columns in order (got %s)" % str(hosts),
-		hosts == ["Zone_band", "Zone_work", "Zone_parties", "Zone_army"])
+	_assert_band_panel("faction layout: the wide shell hosts FIVE zone columns in order (got %s)" % str(hosts),
+		hosts == ["Zone_band", "Zone_work", "Zone_parties", "Zone_army", "Zone_leaders"])
 	var box: Vector2 = _panel.zone_size(BandCityPanel.ZONE_PARTIES)
 	_assert_band_panel("faction layout: the parties column is its declared %.0fpx flank (got %.0f)" % [
 			BandCityPanel.ZONE_PARTY_WIDTH, box.x],
@@ -16999,7 +16999,7 @@ func _assert_no_repair_offer(where: String) -> void:
 
 ## GUARD: **the eroded rung's CARD row states its badge, not the sim's `-1`.** The claim is that the
 ## sentinel never reaches this row at all — `rung_row_value` forks on `built` before it reads the
-## countdown — so the surface a player looks at states *Tended, 90%, slipping* rather than a hazard
+## countdown — so the surface a player looks at states *Tended, 90%, ⚠* rather than a hazard
 ## about a crew nobody put on it. Driven on the producer, a rung row being one short string among
 ## several in a `[table]` cell.
 ##

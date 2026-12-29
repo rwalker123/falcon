@@ -97,7 +97,6 @@ const PICKER_LABEL_TEXT := "Muster"
 const PICKER_NONE_TEXT := "None"
 const PICKER_TOOLTIP := "Units gather here first, then set off together."
 const ARRIVE_FORMAT := "All at %s in %s"
-const ARRIVE_LINE_NAME := "MusterArrival"
 
 ## The line on a chart box of a unit that is gathering.
 const BOX_LINE_NAME := "MusterLine"

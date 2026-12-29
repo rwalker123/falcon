@@ -70,6 +70,8 @@ fn create_dealings<'a>(
             let treaty = create_terms(builder, &dealing.treaty);
             let carrier = builder.shared_string(&dealing.carrier);
             let terms = builder.shared_string(&dealing.terms);
+            let source = crate::codec::warn_off::create_source(builder, &dealing.source);
+            let pay_goods = create_goods(builder, &dealing.pay_goods);
             fb::DealingState::create(
                 builder,
                 &fb::DealingStateArgs {
@@ -88,6 +90,12 @@ fn create_dealings<'a>(
                     carrier: Some(carrier),
                     partyBand: dealing.party_band,
                     terms: Some(terms),
+                    source: Some(source),
+                    stayTurns: dealing.stay_turns,
+                    payerFaction: dealing.payer_faction,
+                    demanderFaction: dealing.demander_faction,
+                    payGoods: Some(pay_goods),
+                    answersDemand: dealing.answers_demand,
                 },
             )
         })
@@ -177,5 +185,11 @@ fn decode_dealing(dealing: fb::DealingState<'_>) -> DealingState {
         carrier: text(dealing.carrier()),
         party_band: dealing.partyBand(),
         terms: text(dealing.terms()),
+        source: crate::codec::warn_off::decode_source(dealing.source()),
+        stay_turns: dealing.stayTurns(),
+        payer_faction: dealing.payerFaction(),
+        demander_faction: dealing.demanderFaction(),
+        pay_goods: decode_goods(dealing.payGoods()),
+        answers_demand: dealing.answersDemand(),
     }
 }

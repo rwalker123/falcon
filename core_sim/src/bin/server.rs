@@ -19,6 +19,7 @@ use core_sim::auto_craft::AutoSkipRefusal;
 use core_sim::log_stream::start_log_stream_server;
 use core_sim::port_alloc;
 use core_sim::requested_archetype_counts;
+use core_sim::telling::spoken::{command_failure_summary, TELLING_FEED_NAME};
 use core_sim::world_roster::{apply_start_profile, seed_faction_roster};
 
 use core_sim::grid_utils::hex_distance_wrapped;
@@ -1631,6 +1632,33 @@ enum Command {
         faction: FactionId,
         other_faction: FactionId,
     },
+    /// **Tell another people to leave a source** (`docs/plan_warn_off.md` §2), over a standing link
+    /// or by an envoy of `envoy_workers` hands.
+    DemandLeave {
+        faction: FactionId,
+        band_id: Option<u64>,
+        destination_band_id: u64,
+        source: sim_runtime::DealingSource,
+        envoy_workers: Option<u32>,
+    },
+    /// **Offer to pay to stay on a source** - the sender is the payer.
+    OfferStay {
+        faction: FactionId,
+        band_id: Option<u64>,
+        destination_band_id: u64,
+        source: sim_runtime::DealingSource,
+        turns: u32,
+        pay: Vec<TradeCargoItem>,
+        envoy_workers: Option<u32>,
+    },
+    /// **Offer peace** to a people hostile to the sender's.
+    ProposePeace {
+        faction: FactionId,
+        band_id: Option<u64>,
+        destination_band_id: u64,
+        envoy_workers: Option<u32>,
+        give: Vec<TradeCargoItem>,
+    },
     /// **The stationed party** (`docs/plan_contact_and_logistics.md` "Settled by #774") — part of a
     /// band posted at another band it holds a live tie with. Gated on the connection, and on the
     /// host's Hospitality only when the host is another people's.
@@ -1716,6 +1744,12 @@ enum Command {
         action: sim_runtime::CityOrderAction,
     },
     /// **A tribe's order** (#862), addressed by a member band. See `handle_tribe_order`.
+    AssignLeader {
+        faction: FactionId,
+        leader_id: u64,
+        target: sim_runtime::LeaderPostTarget,
+        fill: Option<u64>,
+    },
     TribeOrder {
         faction: FactionId,
         band_id: u64,
@@ -5219,7 +5253,8 @@ fn handle_send_trade_expedition(
 
 /// **Launch a trade party** — the body of `send_trade_expedition`, and the launch an accepted
 /// proposal or counter makes with `ShipmentTerms::Agreed`. Answers whether the party set out; every
-/// refusal has already been published as a command failure with its reason.
+/// refusal has already been published as a command failure with its reason. Answers the launched
+/// party's band id.
 #[allow(clippy::too_many_arguments)] // every launch order the verb accepts is a parameter
 fn launch_trade_party(
     app: &mut bevy::prelude::App,
@@ -5230,29 +5265,42 @@ fn launch_trade_party(
     cargo: ShipmentCargo<'_>,
     kit_id: Option<String>,
     terms: core_sim::ShipmentTerms,
-) -> bool {
+) -> Option<BandId> {
     const VERB: &str = "send_trade_expedition";
     // **The kit fails closed**, resolved before anything is drawn — A named kit is validated against the **expedition** job, but a trade party carries
     // NONE unless the command names one ([`resolve_trade_party_kit`]): its walk is provisioned from
     // the band's store, and the ranging kit is the scout's.
-    let Some(kit) = resolve_trade_party_kit(app, faction, VERB, kit_id.as_deref()) else {
-        return false;
-    };
+    let kit = resolve_trade_party_kit(app, faction, VERB, kit_id.as_deref())?;
     // The resident-band gate, the party bound and the cohort template — the seam every party verb
     // outfits through.
-    let Some(outfit) = outfit_detached_party(app, faction, band_id, party_workers, VERB) else {
-        return false;
-    };
-    let Some(shipment) = resolve_shipment(
+    let outfit = outfit_detached_party(app, faction, band_id, party_workers, VERB)?;
+    let shipment = resolve_shipment(
         app,
         faction,
         outfit.band.entity,
         party_workers,
         destination_band_id,
         cargo,
-    ) else {
-        return false;
+    )?;
+    // **Hostility forbids everything but a gift and an offer of peace** (offers, agreed trades,
+    // payments and every other envoy).
+    let mission_terms = ExpeditionMission::Trade {
+        destination_band: shipment.destination_band,
+        destination_faction: shipment.destination_faction,
+        destination_name: String::new(),
+        terms: terms.clone(),
     };
+    if !mission_terms.passes_hostile_camp() {
+        if let Err(reason) = core_sim::dealings::check_not_hostile(
+            &app.world,
+            faction,
+            shipment.destination_faction,
+            VERB,
+        ) {
+            emit_command_failure(app, CommandEventKind::Treaty, faction, reason);
+            return None;
+        }
+    }
 
     // --- everything above refused without drawing; from here the band is debited ---------------
     let band_pos = app
@@ -5290,7 +5338,7 @@ fn launch_trade_party(
                     outfit.band.label
                 ),
             );
-            return false;
+            return None;
         };
         // The cargo leaves in the band's own proportions (#706), then the walking larder.
         let (loaded, loaded_materials) = draw_goods(&mut band_cohort, &shipment.goods);
@@ -5302,7 +5350,9 @@ fn launch_trade_party(
     let band_durable_id = outfit.band.id;
     // An envoy's launch line says what it is going to propose, not a cargo it does not carry.
     let envoy_errand = match &terms {
-        core_sim::ShipmentTerms::Envoy { proposed, .. } => Some(proposed.describe()),
+        core_sim::ShipmentTerms::Envoy { errand, .. } => {
+            Some(errand.describe(&core_sim::HerdNames::of(&app.world)))
+        }
         _ => None,
     };
     let mission = ExpeditionMission::Trade {
@@ -5355,7 +5405,7 @@ fn launch_trade_party(
             faction,
             format!("{VERB}: {band_label} has no population to outfit from."),
         );
-        return false;
+        return None;
     };
     if let Some(mut expedition) = app.world.get_mut::<Expedition>(expedition_entity) {
         expedition.aim = Some(shipment.aim);
@@ -5434,7 +5484,8 @@ fn launch_trade_party(
             expedition_entity.to_bits()
         )),
     );
-    true
+    // A launched party always carries the id the launch gave it.
+    Some(party_band.expect("a launched party carries a band id"))
 }
 
 /// Order an expedition home: set its phase to `Returning` (it chases the home band's live tile and
@@ -5462,6 +5513,19 @@ fn handle_recall_expedition(
         return;
     };
     let label = starting_unit_label(app, entity);
+    // A soldiers' party holding a source: its hold ends by this order, and both peoples are told.
+    let held_unit = match app.world.get::<Expedition>(entity).map(|e| &e.mission) {
+        Some(ExpeditionMission::Attack { unit, .. }) => Some(*unit),
+        _ => None,
+    };
+    if let Some(unit) = held_unit {
+        core_sim::warn_soldiers::tell_hold_ended_by_order(
+            &mut app.world,
+            unit,
+            core_sim::warn_soldiers::REASON_RECALLED,
+            None,
+        );
+    }
     if let Some(mut expedition) = app.world.get_mut::<Expedition>(entity) {
         expedition.phase = ExpeditionPhase::Returning;
         // A recon party that is recalled stops following, or `follow_armies` would turn it round.
@@ -7134,14 +7198,16 @@ fn handle_unit_order(
             count,
             target_band,
             target_unit,
+            source,
             food_turns,
-        } => core_sim::army::march::apply_war_party(
+        } => core_sim::army::march::apply_war_party_on(
             world,
             faction,
             *band_id,
             *count,
             *target_band,
             *target_unit,
+            source.as_ref().map(source_ref_of),
             *food_turns,
         ),
         UnitOrderAction::Resize { unit, warriors } => {
@@ -7175,19 +7241,39 @@ fn handle_unit_order(
         UnitOrderAction::Station { unit, band } => {
             unit_orders::apply_unit_station(world, faction, *unit, *band)
         }
+        UnitOrderAction::Headquarters { unit, target } => {
+            use core_sim::army::headquarters::{apply_unit_headquarters, HeadquartersOrder};
+            let order = match *target {
+                sim_runtime::HeadquartersTarget::At { x, y } => {
+                    HeadquartersOrder::At(bevy::math::UVec2::new(x, y))
+                }
+                sim_runtime::HeadquartersTarget::Band(band) => {
+                    HeadquartersOrder::Band(BandId(band))
+                }
+                sim_runtime::HeadquartersTarget::With(other) => {
+                    HeadquartersOrder::With(core_sim::army::UnitId(other))
+                }
+            };
+            apply_unit_headquarters(world, faction, *unit, order)
+        }
         UnitOrderAction::March {
             unit,
             target_band,
+            source,
             food_turns,
             muster,
-        } => core_sim::army::march::apply_unit_march(
+        } => core_sim::army::march::apply_unit_march_on(
             world,
             faction,
             *unit,
             *target_band,
+            source.as_ref().map(source_ref_of),
             *food_turns,
             *muster,
         ),
+        UnitOrderAction::Source { unit, order, band } => {
+            core_sim::army::march::apply_unit_source(world, faction, *unit, order, *band)
+        }
         UnitOrderAction::Attack {
             unit,
             enemy_unit,
@@ -7885,6 +7971,9 @@ fn handle_tribe_order(
         TribeOrderAction::DeferProposal { key } => {
             core_sim::tribe_proposals::defer_tribe_proposal(&mut app.world, faction, band, &key)
         }
+        TribeOrderAction::Rename { name } => {
+            core_sim::tribe_names::rename_tribe(&mut app.world, faction, band, &name)
+        }
     };
     // The works or the ceiling may have moved: the leader's offer is re-derived (a proposal answer
     // already did).
@@ -7907,6 +7996,43 @@ fn handle_tribe_order(
             faction,
             format!("{} ({})", refusal.message, refusal.token),
         ),
+    }
+}
+
+/// **`assign_leader`** (#956): put a leader in a band's, a tribe's or a unit's post, or a
+/// unit's leader in the pool
+/// (`core_sim::leaders::assign_leader`, which writes the feed's lines). A refusal goes out as a command
+/// failure carrying its sentence, and changes nothing.
+fn handle_assign_leader(
+    app: &mut bevy::prelude::App,
+    faction: FactionId,
+    leader_id: u64,
+    target: sim_runtime::LeaderPostTarget,
+    fill: Option<u64>,
+) {
+    use core_sim::{leaders::assign_leader, LeaderId, LeaderPost, TribeId};
+    let post = match target {
+        sim_runtime::LeaderPostTarget::Band(band) => Some(LeaderPost::Band(BandId(band))),
+        sim_runtime::LeaderPostTarget::Tribe(tribe) => Some(LeaderPost::Tribe(TribeId(tribe))),
+        sim_runtime::LeaderPostTarget::Unit(unit) => {
+            Some(LeaderPost::Unit(core_sim::army::UnitId(unit)))
+        }
+        sim_runtime::LeaderPostTarget::Pool => None,
+    };
+    match assign_leader(
+        &mut app.world,
+        faction,
+        LeaderId(leader_id),
+        post,
+        fill.map(LeaderId),
+    ) {
+        Ok(()) => {
+            // A tribe's offer names its leader.
+            core_sim::tribe_proposals::refresh_tribe_proposals(&mut app.world);
+        }
+        Err(refusal) => {
+            emit_command_failure(app, CommandEventKind::LeaderPosted, faction, refusal.0)
+        }
     }
 }
 
@@ -8797,6 +8923,49 @@ fn command_from_payload(
             faction: FactionId(faction),
             other_faction: FactionId(other_faction),
         }),
+        ProtoCommandPayload::DemandLeave {
+            faction_id,
+            band_id,
+            destination_band_id,
+            source,
+            envoy_workers,
+        } => Some(Command::DemandLeave {
+            faction: FactionId(faction_id),
+            band_id,
+            destination_band_id,
+            source,
+            envoy_workers,
+        }),
+        ProtoCommandPayload::OfferStay {
+            faction_id,
+            band_id,
+            destination_band_id,
+            source,
+            turns,
+            pay,
+            envoy_workers,
+        } => Some(Command::OfferStay {
+            faction: FactionId(faction_id),
+            band_id,
+            destination_band_id,
+            source,
+            turns,
+            pay,
+            envoy_workers,
+        }),
+        ProtoCommandPayload::ProposePeace {
+            faction_id,
+            band_id,
+            destination_band_id,
+            envoy_workers,
+            give,
+        } => Some(Command::ProposePeace {
+            faction: FactionId(faction_id),
+            band_id,
+            destination_band_id,
+            envoy_workers,
+            give,
+        }),
         ProtoCommandPayload::AdjustCounterIntelBudget {
             faction,
             reserve,
@@ -9147,6 +9316,17 @@ fn command_from_payload(
             faction: FactionId(faction_id),
             band_id,
             action,
+        }),
+        ProtoCommandPayload::AssignLeader {
+            faction_id,
+            leader_id,
+            target,
+            fill,
+        } => Some(Command::AssignLeader {
+            faction: FactionId(faction_id),
+            leader_id,
+            target,
+            fill,
         }),
         ProtoCommandPayload::TribeOrder {
             faction_id,
@@ -9677,7 +9857,7 @@ fn command_failure_entry(
     detail: impl Into<String>,
 ) -> CommandEventEntry {
     let tick = app.world.resource::<SimulationTick>().0;
-    let summary = format!("{} failed", command_kind_display(kind));
+    let summary = command_failure_summary(command_kind_display(kind));
     CommandEventEntry::new(tick, kind, faction, summary, Some(detail.into()))
 }
 
@@ -9717,6 +9897,17 @@ fn command_kind_display(kind: CommandEventKind) -> &'static str {
         CommandEventKind::PredatorSighted => "Predator sighted",
         CommandEventKind::PredatorClosing => "Predator closing",
         CommandEventKind::BattleWitnessed => "Battle witnessed",
+        CommandEventKind::LeaderRose => "Leader risen",
+        CommandEventKind::LeaderPosted => "Leader assignment",
+        CommandEventKind::LeaderDied => "Leader died",
+        CommandEventKind::HeadquartersOverrun => "Headquarters overrun",
+        CommandEventKind::LeaderOld => "Leader grown old",
+        CommandEventKind::Hostility => "Hostility",
+        CommandEventKind::SourceScattered => "Source scattered",
+        CommandEventKind::SourceHoldEnded => "Source left",
+        CommandEventKind::SourceRazed => "Source razed",
+        CommandEventKind::SourceTaken => "Source taken",
+        CommandEventKind::ArmyGotAway => "Army got away",
         CommandEventKind::MilitiaShort => "Militia short of weapons",
         CommandEventKind::CancelOrder => "Cancel order",
         CommandEventKind::SiteDiscovered => "Site discovered",
@@ -9729,8 +9920,8 @@ fn command_kind_display(kind: CommandEventKind) -> &'static str {
         CommandEventKind::CityFell => "City fell",
         CommandEventKind::WardJoined => "Ward joined",
         CommandEventKind::WardLeft => "Ward left",
-        CommandEventKind::NarrativeBeat => "The Telling",
-        CommandEventKind::NarrativeFork => "The Telling",
+        CommandEventKind::NarrativeBeat => TELLING_FEED_NAME,
+        CommandEventKind::NarrativeFork => TELLING_FEED_NAME,
         CommandEventKind::ExpeditionSent => "Expedition sent",
         CommandEventKind::ExpeditionArrived => "Expedition arrived",
         CommandEventKind::ExpeditionRecalled => "Expedition recalled",
@@ -10005,6 +10196,9 @@ fn commanding_faction(command: &Command) -> Option<(FactionId, &'static str)> {
         Command::ProposeTreaty { faction, .. } => Some((*faction, "propose_treaty")),
         Command::SendEnvoy { faction, .. } => Some((*faction, "send_envoy")),
         Command::EndTreaty { faction, .. } => Some((*faction, "end_treaty")),
+        Command::DemandLeave { faction, .. } => Some((*faction, "demand_leave")),
+        Command::OfferStay { faction, .. } => Some((*faction, "offer_stay")),
+        Command::ProposePeace { faction, .. } => Some((*faction, "propose_peace")),
         Command::SpawnCrisis { faction, .. } => Some((*faction, "spawn_crisis")),
         Command::AssignLabor { faction, .. } => Some((*faction, "assign_labor")),
         Command::MoveBand { faction, .. } => Some((*faction, "move_band")),
@@ -10021,6 +10215,7 @@ fn commanding_faction(command: &Command) -> Option<(FactionId, &'static str)> {
         Command::StopLabor { faction, .. } => Some((*faction, "stop_labor")),
         Command::BandOrder { faction, .. } => Some((*faction, "band_order")),
         Command::TribeOrder { faction, .. } => Some((*faction, "tribe_order")),
+        Command::AssignLeader { faction, .. } => Some((*faction, "assign_leader")),
         Command::CityOrder { faction, .. } => Some((*faction, "city_order")),
         Command::ApproveProposal { faction, .. } => Some((*faction, "approve_proposal")),
         Command::DeferProposal { faction, .. } => Some((*faction, "defer_proposal")),
@@ -10115,6 +10310,7 @@ fn querying_faction(query: &QueryPayload) -> Option<(FactionId, &'static str)> {
         }
         QueryPayload::ForageCrewTake(ask) => Some((FactionId(ask.faction_id), "forage_crew_take")),
         QueryPayload::StaffingPreview(ask) => Some((FactionId(ask.faction_id), "staffing_preview")),
+        QueryPayload::CommandRange(ask) => Some((FactionId(ask.faction_id), "command_range")),
         // The save headers on disk, and the roster ceiling for a grid size. Neither reads a
         // faction's state, and both are asked from the landing screen — before a world, and
         // therefore before any seat — so a gate applied to them would close the load menu.
@@ -10309,6 +10505,60 @@ fn apply_command(app: &mut bevy::prelude::App, command: Command) {
             other_faction,
         } => {
             handle_end_treaty(app, faction, other_faction);
+        }
+        Command::DemandLeave {
+            faction,
+            band_id,
+            destination_band_id,
+            source,
+            envoy_workers,
+        } => {
+            handle_demand_leave(
+                app,
+                faction,
+                band_id,
+                destination_band_id,
+                source,
+                envoy_workers,
+            );
+        }
+        Command::OfferStay {
+            faction,
+            band_id,
+            destination_band_id,
+            source,
+            turns,
+            pay,
+            envoy_workers,
+        } => {
+            handle_offer_stay(
+                app,
+                faction,
+                StayOfferOrder {
+                    band_id,
+                    destination_band_id,
+                    source,
+                    turns,
+                    pay,
+                    envoy_workers,
+                },
+            );
+        }
+        Command::ProposePeace {
+            faction,
+            band_id,
+            destination_band_id,
+            envoy_workers,
+            give,
+        } => {
+            handle_propose_peace(
+                app,
+                faction,
+                band_id,
+                destination_band_id,
+                envoy_workers,
+                give,
+            );
         }
         Command::AdjustCounterIntelBudget {
             faction,
@@ -10557,6 +10807,14 @@ fn apply_command(app: &mut bevy::prelude::App, command: Command) {
             action,
         } => {
             handle_tribe_order(app, faction, band_id, action);
+        }
+        Command::AssignLeader {
+            faction,
+            leader_id,
+            target,
+            fill,
+        } => {
+            handle_assign_leader(app, faction, leader_id, target, fill);
         }
         Command::CityOrder {
             faction,
@@ -11132,7 +11390,19 @@ fn handle_send_envoy(
             VERB,
         )
         .and_then(|gate| {
-            core_sim::dealings::check_not_own_people(faction, gate.destination_faction, VERB)
+            core_sim::dealings::check_not_own_people(faction, gate.destination_faction, VERB)?;
+            core_sim::dealings::check_not_hostile(
+                &app.world,
+                faction,
+                gate.destination_faction,
+                VERB,
+            )?;
+            core_sim::dealings::check_tribes_for_treaty(
+                &app.world,
+                faction,
+                gate.destination_faction,
+                VERB,
+            )
         })
     });
     if let Err(reason) = checked {
@@ -11148,10 +11418,283 @@ fn handle_send_envoy(
         ShipmentCargo::Lines(&core_sim::GoodsLines::default()),
         None,
         core_sim::ShipmentTerms::Envoy {
-            proposed: terms,
+            errand: core_sim::EnvoyErrand::Treaty(terms),
             outcome: None,
         },
     );
+}
+
+/// The sim's name for a source a command names.
+fn source_ref_of(source: &sim_runtime::DealingSource) -> core_sim::SourceRef {
+    match source {
+        sim_runtime::DealingSource::Tile { x, y } => {
+            core_sim::SourceRef::tile(bevy::math::UVec2::new(*x, *y))
+        }
+        sim_runtime::DealingSource::Herd { id } => core_sim::SourceRef::Herd { id: id.clone() },
+    }
+}
+
+/// **Launch an envoy of a warn-off errand**: a party with no cargo (a peace envoy may carry goods)
+/// that walks to the destination and posts the errand on arrival.
+fn launch_errand_envoy(
+    app: &mut bevy::prelude::App,
+    faction: FactionId,
+    band_id: Option<u64>,
+    workers: u32,
+    destination_band_id: u64,
+    goods: &core_sim::GoodsLines,
+    errand: core_sim::EnvoyErrand,
+) {
+    launch_trade_party(
+        app,
+        faction,
+        band_id,
+        workers,
+        destination_band_id,
+        ShipmentCargo::Lines(goods),
+        None,
+        core_sim::ShipmentTerms::Envoy {
+            errand,
+            outcome: None,
+        },
+    );
+}
+
+/// **Tell another people to leave a source** - `demand_leave <faction> <band> <destination_band>
+/// tile <x> <y> | herd <id> [envoy=<workers>]`. Without `envoy=` a standing link is required, as for
+/// `propose_treaty`; every gate of [`core_sim::dealings`]' demand check runs when it is sent.
+fn handle_demand_leave(
+    app: &mut bevy::prelude::App,
+    faction: FactionId,
+    band_id: Option<u64>,
+    destination_band_id: u64,
+    source: sim_runtime::DealingSource,
+    envoy_workers: Option<u32>,
+) {
+    const VERB: &str = "demand_leave";
+    let Some(band) = select_starting_band(app, faction, band_id, VERB, CommandEventKind::Dealing)
+    else {
+        return;
+    };
+    let source = source_ref_of(&source);
+    let Some(&home_band) = app.world.get::<BandId>(band.entity) else {
+        emit_command_failure(
+            app,
+            CommandEventKind::Dealing,
+            faction,
+            format!("{VERB}: the band has no id to negotiate under."),
+        );
+        return;
+    };
+    match envoy_workers {
+        None => {
+            if let Err(reason) = core_sim::send_demand(
+                &mut app.world,
+                faction,
+                home_band,
+                BandId(destination_band_id),
+                source,
+            ) {
+                emit_command_failure(app, CommandEventKind::Dealing, faction, reason);
+            }
+        }
+        Some(workers) => {
+            if let Err(reason) = core_sim::gate_demand(
+                &mut app.world,
+                faction,
+                band.entity,
+                destination_band_id,
+                &source,
+                VERB,
+            ) {
+                emit_command_failure(app, CommandEventKind::Dealing, faction, reason);
+                return;
+            }
+            launch_errand_envoy(
+                app,
+                faction,
+                band_id,
+                workers,
+                destination_band_id,
+                &core_sim::GoodsLines::default(),
+                core_sim::EnvoyErrand::Demand { source },
+            );
+        }
+    }
+}
+
+/// What `offer_stay` names, gathered so the handler takes one argument beside the app and the faction.
+struct StayOfferOrder {
+    band_id: Option<u64>,
+    destination_band_id: u64,
+    source: sim_runtime::DealingSource,
+    turns: u32,
+    pay: Vec<TradeCargoItem>,
+    envoy_workers: Option<u32>,
+}
+
+/// **Offer to pay to stay on a source** - `offer_stay <faction> <band> <destination_band> tile <x>
+/// <y> | herd <id> turns=<n> pay <goods...> [envoy=<workers>]`. The sender is the payer. Without
+/// `envoy=` a standing link is required.
+fn handle_offer_stay(app: &mut bevy::prelude::App, faction: FactionId, order: StayOfferOrder) {
+    const VERB: &str = "offer_stay";
+    let Some(band) =
+        select_starting_band(app, faction, order.band_id, VERB, CommandEventKind::Dealing)
+    else {
+        return;
+    };
+    let source = source_ref_of(&order.source);
+    let Some(&home_band) = app.world.get::<BandId>(band.entity) else {
+        emit_command_failure(
+            app,
+            CommandEventKind::Dealing,
+            faction,
+            format!("{VERB}: the band has no id to negotiate under."),
+        );
+        return;
+    };
+    match order.envoy_workers {
+        None => {
+            if let Err(reason) = core_sim::send_stay_offer(
+                &mut app.world,
+                faction,
+                home_band,
+                BandId(order.destination_band_id),
+                source,
+                order.turns,
+                &order.pay,
+            ) {
+                emit_command_failure(app, CommandEventKind::Dealing, faction, reason);
+            }
+        }
+        Some(workers) => {
+            let terms = match core_sim::gate_stay_offer(
+                &mut app.world,
+                faction,
+                band.entity,
+                order.destination_band_id,
+                &source,
+                order.turns,
+                &order.pay,
+                VERB,
+            ) {
+                Ok((_, terms)) => terms,
+                Err(reason) => {
+                    emit_command_failure(app, CommandEventKind::Dealing, faction, reason);
+                    return;
+                }
+            };
+            launch_errand_envoy(
+                app,
+                faction,
+                order.band_id,
+                workers,
+                order.destination_band_id,
+                &core_sim::GoodsLines::default(),
+                core_sim::EnvoyErrand::StayOffer(terms),
+            );
+        }
+    }
+}
+
+/// **Offer peace** - `propose_peace <faction> <band> <destination_band> [envoy=<workers>] [give
+/// <goods...>]`. Allowed only while the two peoples are hostile. `give` rides only with an envoy.
+fn handle_propose_peace(
+    app: &mut bevy::prelude::App,
+    faction: FactionId,
+    band_id: Option<u64>,
+    destination_band_id: u64,
+    envoy_workers: Option<u32>,
+    give: Vec<TradeCargoItem>,
+) {
+    const VERB: &str = "propose_peace";
+    let Some(band) = select_starting_band(app, faction, band_id, VERB, CommandEventKind::Dealing)
+    else {
+        return;
+    };
+    let Some(&home_band) = app.world.get::<BandId>(band.entity) else {
+        emit_command_failure(
+            app,
+            CommandEventKind::Dealing,
+            faction,
+            format!("{VERB}: the band has no id to negotiate under."),
+        );
+        return;
+    };
+    match envoy_workers {
+        None => {
+            if !give.is_empty() {
+                emit_command_failure(
+                    app,
+                    CommandEventKind::Dealing,
+                    faction,
+                    format!("{VERB}: goods ride only with an envoy (envoy=<workers>)."),
+                );
+                return;
+            }
+            if let Err(reason) = core_sim::send_peace(
+                &mut app.world,
+                faction,
+                home_band,
+                BandId(destination_band_id),
+            ) {
+                emit_command_failure(app, CommandEventKind::Dealing, faction, reason);
+            }
+        }
+        Some(workers) => {
+            let checked = core_sim::check_destination(
+                &mut app.world,
+                faction,
+                band.entity,
+                destination_band_id,
+                VERB,
+            )
+            .and_then(|gate| {
+                core_sim::gate_peace(&app.world, faction, gate.destination_faction, VERB)
+            })
+            .and_then(|()| core_sim::GoodsLines::resolve(&app.world, &give, VERB));
+            let goods = match checked {
+                Ok(goods) => goods,
+                Err(reason) => {
+                    emit_command_failure(app, CommandEventKind::Dealing, faction, reason);
+                    return;
+                }
+            };
+            launch_errand_envoy(
+                app,
+                faction,
+                band_id,
+                workers,
+                destination_band_id,
+                &goods,
+                core_sim::EnvoyErrand::Peace,
+            );
+        }
+    }
+}
+
+/// **Send the payer's party out with a pay-to-stay contract's goods.** The contract is stored with
+/// the party's id once it has left; a party that cannot set out leaves no contract and the payer's
+/// word drops as an unpaid trade does.
+fn launch_stay_party(app: &mut bevy::prelude::App, launch: core_sim::StayLaunch) {
+    let party = launch_trade_party(
+        app,
+        launch.payer,
+        Some(launch.payer_band.0),
+        launch.workers,
+        launch.demander_band.0,
+        ShipmentCargo::Lines(&launch.goods),
+        None,
+        core_sim::ShipmentTerms::StayPayment {
+            contract: launch.contract,
+        },
+    );
+    match party {
+        Some(party) => {
+            core_sim::register_stay_payment(&mut app.world, &launch, party);
+        }
+        None => core_sim::fail_stay_payment(&mut app.world, &launch),
+    }
 }
 
 /// **Set a people's standing answer to a gift from its own people**
@@ -11218,6 +11761,9 @@ fn handle_answer(
         sim_runtime::DealingReply::CounterTerms { terms } => {
             core_sim::DealingAnswer::CounterTerms { terms }
         }
+        sim_runtime::DealingReply::CounterStay { turns, pay } => {
+            core_sim::DealingAnswer::CounterStay { turns, pay }
+        }
     };
     match core_sim::answer_dealing(
         &mut app.world,
@@ -11244,6 +11790,9 @@ fn handle_answer(
             }
             if let Some(agreement) = report.launch {
                 launch_agreed_party(app, report.id, report.kind, agreement);
+            }
+            if let Some(launch) = report.stay_launch {
+                launch_stay_party(app, launch);
             }
         }
         Err(reason) => {
@@ -11275,7 +11824,8 @@ fn launch_agreed_party(
             agreed_return: agreement.ask.clone(),
             dealing,
         },
-    );
+    )
+    .is_some();
     if !launched {
         let tick = app.world.resource::<SimulationTick>().0;
         core_sim::dealings::push_resolution_events(
@@ -14279,6 +14829,7 @@ mod tests {
                 count: 1,
                 target_band: 0,
                 target_unit: 0,
+                source: None,
                 food_turns: None,
             },
         );
@@ -15100,14 +15651,16 @@ mod tests {
             .clear_materials();
         app.world
             .entity_mut(entity)
-            .insert(core_sim::BandLeadership {
-                leader: chief.then(|| core_sim::BandLeader {
-                    name: "Orrin".to_string(),
-                    kind: core_sim::LeaderKind::Chief,
-                    since_turn: 0,
-                }),
-                ..Default::default()
-            });
+            .insert(core_sim::BandLeadership::default());
+        if chief {
+            core_sim::give_band_leader(
+                &mut app.world,
+                entity,
+                Some("Orrin"),
+                core_sim::LeaderKind::Chief,
+                0,
+            );
+        }
         core_sim::chief_proposals::refresh_proposals(&mut app.world, false);
         (app, faction, band)
     }
@@ -25046,6 +25599,35 @@ mod tests {
         }
     }
 
+    /// Only a tribe makes a treaty (#844): a tribe on paper for `people`, held by `band`.
+    fn give_a_tribe(app: &mut bevy::prelude::App, people: FactionId, band: core_sim::BandId) {
+        const PAPER_TRIBE_ID: u64 = 900;
+        let mut registry = app.world.resource_mut::<core_sim::TribeRegistry>();
+        registry.insert(core_sim::Tribe {
+            id: core_sim::TribeId(PAPER_TRIBE_ID + u64::from(people.0)),
+            faction: people,
+            name: "paper tribe".to_string(),
+            members: std::iter::once(band).collect(),
+            seat: band,
+            practice: 0.0,
+            leaders_earned: 0,
+            banks: Default::default(),
+            civic_help: 0.0,
+            leader: core_sim::TribeLeader {
+                id: core_sim::LeaderId(PAPER_TRIBE_ID),
+                name: "Paper".to_string(),
+                kind: core_sim::TribeLeaderKind::ParamountChief,
+                since_turn: 0,
+                acting: false,
+            },
+            since_turn: 0,
+            works: Vec::new(),
+            levy: core_sim::LevyCeiling::default(),
+            scouting_range: 0,
+            carriers: Vec::new(),
+        });
+    }
+
     fn road_rights_request() -> sim_runtime::TreatyTermsRequest {
         sim_runtime::TreatyTermsRequest {
             road_rights: true,
@@ -25093,6 +25675,32 @@ mod tests {
             "a refused envoy drew nothing"
         );
 
+        // No tribe on either side: refused with its own words, and nothing leaves.
+        handle_send_envoy(
+            &mut app,
+            faction,
+            Some(sender_id),
+            TRADE_PARTY,
+            destination.0,
+            road_rights_request(),
+        );
+        assert!(launched_party(&mut app).is_none(), "only a tribe sends one");
+        let sender_band = *app.world.get::<core_sim::BandId>(sender).expect("an id");
+        give_a_tribe(&mut app, faction, sender_band);
+        handle_send_envoy(
+            &mut app,
+            faction,
+            Some(sender_id),
+            TRADE_PARTY,
+            destination.0,
+            road_rights_request(),
+        );
+        assert!(
+            launched_party(&mut app).is_none(),
+            "their people has no tribe to make a treaty with"
+        );
+        give_a_tribe(&mut app, OTHER_PEOPLE, destination);
+
         handle_send_envoy(
             &mut app,
             faction,
@@ -25107,10 +25715,13 @@ mod tests {
         match &expedition.mission {
             ExpeditionMission::Trade {
                 destination_band,
-                terms: core_sim::ShipmentTerms::Envoy { proposed, outcome },
+                terms: core_sim::ShipmentTerms::Envoy { errand, outcome },
                 ..
             } => {
                 assert_eq!(*destination_band, destination);
+                let core_sim::EnvoyErrand::Treaty(proposed) = errand else {
+                    panic!("a treaty errand expected, got {errand:?}");
+                };
                 assert!(proposed.road_rights && !proposed.hospitality);
                 assert_eq!(*outcome, None, "no answer yet");
             }
@@ -25247,6 +25858,9 @@ mod tests {
         let sender_id = app.world.get::<core_sim::BandId>(sender).expect("an id").0;
         make_other_people(&mut app, destination, OTHER_PEOPLE);
         lay_the_road_under(&mut app, sender);
+        let sender_band = *app.world.get::<core_sim::BandId>(sender).expect("an id");
+        give_a_tribe(&mut app, faction, sender_band);
+        give_a_tribe(&mut app, OTHER_PEOPLE, destination);
 
         handle_propose_treaty(
             &mut app,
@@ -26379,6 +26993,20 @@ mod tests {
         for verb in [send_trade as fn(&mut LaunchRig), station, envoy] {
             let mut rig = launch_rig();
             let (first, host) = (rig.siblings[0], rig.host);
+            // A treaty envoy needs a tribe on both sides.
+            give_a_tribe(&mut rig.app, rig.faction, rig.sender_id);
+            let their_people = {
+                let mut bands = rig
+                    .app
+                    .world
+                    .query::<(&core_sim::BandId, &PopulationCohort)>();
+                bands
+                    .iter(&rig.app.world)
+                    .find(|(id, _)| **id == host)
+                    .map(|(_, cohort)| cohort.faction)
+                    .expect("the host band")
+            };
+            give_a_tribe(&mut rig.app, their_people, host);
             park_a_sighting(&mut rig.app, first, host, SEEN_BY_FIRST, OLDER_SIGHTING);
             seal_off(&mut rig.app, SEEN_BY_FIRST);
             verb(&mut rig);
@@ -28947,14 +29575,13 @@ mod tests {
             .is_empty());
 
         // A chief arrives; the managing pass (any restaff) gives him the stone at its opening target.
-        app.world.entity_mut(band).insert(core_sim::BandLeadership {
-            leader: Some(core_sim::BandLeader {
-                name: "Ash".to_string(),
-                kind: core_sim::LeaderKind::Chief,
-                since_turn: 0,
-            }),
-            ..Default::default()
-        });
+        core_sim::give_band_leader(
+            &mut app.world,
+            band,
+            Some("Ash"),
+            core_sim::LeaderKind::Chief,
+            0,
+        );
         send_command_line(&mut app, "band_order 0 7 hide set 10 normal");
         assert!(extraction_failure_contains(&app, "takes no order"));
         send_command_line(&mut app, "band_order 0 7 stone set 0 normal");
@@ -29048,14 +29675,13 @@ mod tests {
         let tile = seed_deposit_grid(&mut app, sim_runtime::TerrainType::AlpineMountain);
         let band = spawn_idle_band(&mut app, faction, tile);
         app.world.entity_mut(band).insert(BandId(7));
-        app.world.entity_mut(band).insert(core_sim::BandLeadership {
-            leader: Some(core_sim::BandLeader {
-                name: "Ash".to_string(),
-                kind: core_sim::LeaderKind::Chief,
-                since_turn: 0,
-            }),
-            ..Default::default()
-        });
+        core_sim::give_band_leader(
+            &mut app.world,
+            band,
+            Some("Ash"),
+            core_sim::LeaderKind::Chief,
+            0,
+        );
         send_command_line(&mut app, "band_order 0 7 stone set 60 high");
         let at = {
             let allocation = app.world.get::<LaborAllocation>(band).unwrap();
@@ -29141,14 +29767,13 @@ mod tests {
             query.iter(&app.world).next().expect("a band")
         };
         let band_id = app.world.get::<BandId>(band).expect("a band id").0;
-        app.world.entity_mut(band).insert(core_sim::BandLeadership {
-            leader: Some(core_sim::BandLeader {
-                name: "Ash".to_string(),
-                kind: core_sim::LeaderKind::Chief,
-                since_turn: 0,
-            }),
-            ..Default::default()
-        });
+        core_sim::give_band_leader(
+            &mut app.world,
+            band,
+            Some("Ash"),
+            core_sim::LeaderKind::Chief,
+            0,
+        );
         {
             // Hands enough that the chief's head budget lists a second source.
             let mut cohort = app.world.get_mut::<PopulationCohort>(band).unwrap();
@@ -29233,6 +29858,7 @@ mod tests {
         let keeper = core_sim::keep_on_hand::Keeper::of(
             Some(&core_sim::BandLeadership {
                 leader: Some(core_sim::BandLeader {
+                    id: core_sim::LeaderId(1),
                     name: "Ismay".to_string(),
                     kind: core_sim::LeaderKind::ElderCouncil,
                     since_turn: 0,
@@ -32248,11 +32874,17 @@ mod tests {
                 faction,
                 name: "Test tribe".to_string(),
                 members: [band, BandId(u64::MAX)].into_iter().collect(),
+                seat: band,
+                practice: 0.0,
+                leaders_earned: 0,
+                banks: Default::default(),
+                civic_help: 0.0,
                 leader: core_sim::TribeLeader {
+                    id: core_sim::LeaderId(1),
                     name: "Orrin".to_string(),
                     kind: core_sim::TribeLeaderKind::ParamountChief,
                     since_turn: 1,
-                    band,
+                    acting: false,
                 },
                 since_turn: 1,
                 works: Vec::new(),

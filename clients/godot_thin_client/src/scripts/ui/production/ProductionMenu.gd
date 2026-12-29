@@ -2,7 +2,7 @@ class_name ProductionMenu
 extends AutoSizingPanel
 
 ## **THE ONE PRODUCTION MENU** — the bar (scope, totals, close) across the top, and under it TWO COLUMNS: **Goods on
-## hand** on the left and the **bench** on the right, one card at the room's left edge. A free-floating card, so it is
+## hand** on the left and the **bench** on the right, one card centred in the room (`ProductionLayout`). A free-floating card, so it is
 ## an `AutoSizingPanel` (`panel-framework.md` → "the free-floating helper"), but its height is the taller of two
 ## scrolling columns, which the base class's single-scroll fit cannot express, so `_fit` sizes the columns itself and
 ## sets the card's height once.
@@ -17,6 +17,10 @@ extends AutoSizingPanel
 ## that much narrower (the bench keeps its width). The bench heading has no caret: the bench is always open.
 ##
 ## **THE FOLD IS REMEMBERED FOR THE SESSION** — static, so it survives the menu closing and a change of village.
+##
+## **A TIGHT ROOM SHOWS ONE COLUMN** (`ProductionLayout.one_column`): the bench beside the folded goods strip, and
+## the caret swaps in the goods column at the menu's full width, in the bench's place. That swap is its own flag and
+## never writes the remembered fold.
 
 ## The player turned the fold: the width of the menu changed, so the controller lays out and renders again.
 signal fold_toggled
@@ -48,8 +52,12 @@ var _goods_body: VBoxContainer = null
 var _bench_body: VBoxContainer = null
 var _rect: Rect2 = Rect2()
 var _fit_pending: bool = false
-## Whether the goods column is drawn open: `goods_open`, as of the last `sync_goods`.
+## Whether the goods column is drawn open, as of the last `sync_goods`.
 var _shown: bool = true
+## The room holds one column at a time, and whether the goods column is the one it holds.
+var _one_column: bool = false
+var _goods_page: bool = false
+var _rule: ColorRect = null
 var _bench_heading_icon: Callable = Callable()
 var _bench_heading_text: String = ""
 
@@ -93,12 +101,12 @@ func _ready() -> void:
 	_goods_body = _body_in(_goods_scroll, "ProductionGoodsBody")
 	_goods_col.add_child(_goods_scroll)
 
-	var rule := ColorRect.new()
-	rule.name = "ProductionColumnRule"
-	rule.color = Color(HudStyle.LINE, HudProductionVocab.GOODS_RULE_ALPHA)
-	rule.custom_minimum_size.x = HudProductionVocab.GOODS_RULE_WIDTH
-	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_split.add_child(rule)
+	_rule = ColorRect.new()
+	_rule.name = "ProductionColumnRule"
+	_rule.color = Color(HudStyle.LINE, HudProductionVocab.GOODS_RULE_ALPHA)
+	_rule.custom_minimum_size.x = HudProductionVocab.GOODS_RULE_WIDTH
+	_rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_split.add_child(_rule)
 
 	_bench_col = _column_box("ProductionBenchColumn")
 	_bench_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -289,21 +297,49 @@ func _fill_goods_head() -> void:
 
 ## The player pressed the goods heading.
 func toggle_goods() -> void:
-	goods_open = not goods_open
+	if _one_column:
+		_goods_page = not _goods_page
+	else:
+		goods_open = not goods_open
 	sync_goods()
 	fold_toggled.emit()
 
-## Draw goods as `goods_open` says (a harness can reset the memory under a live menu).
+func set_one_column(one: bool) -> void:
+	_one_column = one
+	if not one:
+		_goods_page = false
+
+func one_column() -> bool:
+	return _one_column
+
+## The tight room's goods view is up: the goods column stands in the bench's place.
+func goods_page_open() -> bool:
+	return _one_column and _goods_page
+
+## Back to the bench from the goods view; the next `sync_goods` draws it.
+func close_goods_page() -> void:
+	_goods_page = false
+
+## Whether the goods column stands open BESIDE the bench, which is what the bench's width is counted against.
+func goods_beside_bench_open() -> bool:
+	return goods_open and not _one_column
+
+## Draw goods as the fold, or the tight room's view, says (a harness can reset the memory under a live menu).
 func sync_goods() -> void:
-	if goods_open == _shown:
+	var shown := _goods_page if _one_column else goods_open
+	if shown == _shown and goods_page_open() != _bench_col.visible:
 		return
-	_shown = goods_open
+	_shown = shown
 	_fill_goods_head()
 	_apply_goods_shown()
 	_schedule_fit()
 
 func _apply_goods_shown() -> void:
-	_goods_col.custom_minimum_size.x = ProductionLayout.goods_width(_shown)
+	var page := goods_page_open()
+	_bench_col.visible = not page
+	_rule.visible = not page
+	_goods_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL if page else Control.SIZE_SHRINK_BEGIN
+	_goods_col.custom_minimum_size.x = 0.0 if page else ProductionLayout.goods_width(_shown)
 	_tabs_slot.visible = _shown
 	_goods_scroll.visible = _shown
 
@@ -352,7 +388,8 @@ func _schedule_fit() -> void:
 func _fit() -> void:
 	var chrome := HudStyle.card_stylebox().get_minimum_size()
 	var separation := float(HudProductionVocab.MENU_SEPARATION)
-	var bar_h := maxf(_bar_slot.get_combined_minimum_size().y, _bar_slot_content_height())
+	# The content's height alone: the slot's own minimum is this value from the last fit, and would never shrink.
+	var bar_h := _bar_slot_content_height()
 	_bar_slot.custom_minimum_size.y = bar_h
 	var room_h := minf(_rect.size.y, _height_ceiling())
 	# The bar and the columns are two children of the card's column, so one gap between them.
@@ -369,8 +406,11 @@ func _fit() -> void:
 		# Head, tabs and scroll: two gaps.
 		goods_fixed += _tabs_slot.get_combined_minimum_size().y + separation * 2.0
 		goods_natural = _goods_body.get_combined_minimum_size().y
-	var bench_fixed := head_h + separation + _slot_height(_header_slot) + _slot_height(_footer_slot)
-	var bench_natural := _bench_body.get_combined_minimum_size().y
+	var bench_fixed := 0.0
+	var bench_natural := 0.0
+	if _bench_col.visible:
+		bench_fixed = head_h + separation + _slot_height(_header_slot) + _slot_height(_footer_slot)
+		bench_natural = _bench_body.get_combined_minimum_size().y
 	var column_h := minf(maxf(goods_fixed + goods_natural, bench_fixed + bench_natural), body_room)
 	_split.custom_minimum_size.y = column_h
 	_size_body(_goods_scroll, _shown, column_h - goods_fixed, goods_natural)

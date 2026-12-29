@@ -24,9 +24,15 @@ pub const BUILTIN_LEADERSHIP_CONFIG: &str = include_str!("data/leadership_config
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LeadershipConfig {
-    /// The practice a band must bank before it accepts a leader.
+    /// The practice a place's first leader costs.
     pub practice_threshold: f64,
-    /// Practice one finished Cultivate, Sow, Tame or Corral build adds (`RungDef::directed_work`).
+    /// Each leader already earned raises the next one's cost by this share of the threshold.
+    pub practice_growth_per_leader: f64,
+    /// Turns a member-band leader acts for a tribe before being made its leader for good.
+    pub acting_leader_turns: u32,
+    /// The most characters a `tribe_rename` name (a tribe's or city's) may hold.
+    pub tribe_name_max_chars: u32,
+    /// Practice one finished Cultivate, Sow, Tame, Corral, storage or monument build adds (`RungDef::directed_work`).
     pub practice_per_directed_build: f64,
     /// Practice a commanded band split adds to EACH of the two bands.
     pub practice_per_split: f64,
@@ -86,6 +92,41 @@ pub struct LeadershipConfig {
     pub rites_belief_per_worker: f64,
     /// The spare-hand count at which the rites curve is half spent (`n / (n + this)`).
     pub rites_half_saturation: f64,
+    /// Religious points a band banks per unit of work it pays toward keeping a standing monument.
+    /// `0` switches it off.
+    pub practice_per_monument_keeping: f64,
+    /// Religious points per unit of belief a ward's rites add where a monument stands. `0` switches
+    /// it off.
+    pub practice_per_rites_belief: f64,
+    /// Engineer points per unit of work in an item a bench finishes. `0` switches it off.
+    pub practice_per_craft_work: f64,
+    /// Education points per whole lesson of progress a city's teachers add. `0` switches it off.
+    pub practice_per_lesson_taught: f64,
+    /// The share a leader's experience in a kind adds to that kind of work where they lead, per
+    /// point (`crate::leader_work`). `0` switches it off.
+    pub work_help_per_experience: f64,
+    /// What that help is multiplied by for a leader at home.
+    pub work_home_bonus: f64,
+    /// The share of a tribe leader's help that reaches a member band.
+    pub work_level_share: f64,
+    /// The youngest a person appears as a leader, in turns of age.
+    pub leader_age_youngest: u32,
+    /// The oldest a person appears as a leader; at least the youngest.
+    pub leader_age_oldest: u32,
+    /// The age middle age usually begins.
+    pub leader_middle_age: u32,
+    /// The age old age usually begins.
+    pub leader_old_age: u32,
+    /// How far either way one leader's stages can begin from the usual, as a share in `[0, 1)`.
+    pub leader_stage_spread: f64,
+    /// A young adult's chance of dying in one turn.
+    pub leader_death_young: f64,
+    /// A middle aged leader's chance of dying in one turn.
+    pub leader_death_middle: f64,
+    /// An old leader's chance of dying in the turn old age begins.
+    pub leader_death_old: f64,
+    /// What an old leader's chance rises by with each turn since.
+    pub leader_death_old_rise: f64,
 }
 
 /// The **only** `Default`: it parses the builtin JSON, so `default()` and the shipped tuning are
@@ -152,10 +193,30 @@ impl LeadershipConfig {
             ("tribe_weight_monument", self.tribe_weight_monument),
             ("tribe_weight_settlement", self.tribe_weight_settlement),
             ("practice_per_tribe_joined", self.practice_per_tribe_joined),
+            (
+                "practice_per_monument_keeping",
+                self.practice_per_monument_keeping,
+            ),
+            ("practice_per_rites_belief", self.practice_per_rites_belief),
+            ("practice_per_craft_work", self.practice_per_craft_work),
+            (
+                "practice_per_lesson_taught",
+                self.practice_per_lesson_taught,
+            ),
+            ("work_help_per_experience", self.work_help_per_experience),
+            ("work_home_bonus", self.work_home_bonus),
+            ("work_level_share", self.work_level_share),
         ] {
             if !(value.is_finite() && value >= 0.0) {
                 return Err(format!("{name} must be finite and >= 0, got {value}"));
             }
+        }
+        // Zero growth is a flat price; a negative one would make later leaders cheaper than free.
+        let growth = self.practice_growth_per_leader;
+        if !(growth.is_finite() && growth >= 0.0) {
+            return Err(format!(
+                "practice_growth_per_leader must be finite and >= 0, got {growth}"
+            ));
         }
         // The share of an order carried out past the reach: zero would refuse the order, and more
         // than one would make over-reaching pay.
@@ -183,6 +244,8 @@ impl LeadershipConfig {
             ));
         }
         for (name, value) in [
+            ("acting_leader_turns", self.acting_leader_turns),
+            ("tribe_name_max_chars", self.tribe_name_max_chars),
             ("city_decay_grace_turns", self.city_decay_grace_turns),
             ("city_join_offer_turns", self.city_join_offer_turns),
             ("city_join_auto_turns", self.city_join_auto_turns),
@@ -206,6 +269,48 @@ impl LeadershipConfig {
             return Err(format!(
                 "rites_half_saturation must be finite and > 0, got {}",
                 self.rites_half_saturation
+            ));
+        }
+        if self.leader_age_oldest < self.leader_age_youngest {
+            return Err(format!(
+                "leader_age_oldest ({}) must be >= leader_age_youngest ({})",
+                self.leader_age_oldest, self.leader_age_youngest
+            ));
+        }
+        let spread = self.leader_stage_spread;
+        if !(0.0..1.0).contains(&spread) {
+            return Err(format!(
+                "leader_stage_spread must be in [0, 1), got {spread}"
+            ));
+        }
+        let latest_middle = f64::from(self.leader_middle_age) * (1.0 + spread);
+        let earliest_old = f64::from(self.leader_old_age) * (1.0 - spread);
+        if latest_middle >= earliest_old {
+            return Err(format!(
+                "old age must begin after middle age: leader_middle_age can reach {latest_middle} \
+                 and leader_old_age can begin at {earliest_old}"
+            ));
+        }
+        if f64::from(self.leader_age_oldest) >= earliest_old {
+            return Err(format!(
+                "leader_age_oldest ({}) must be under the earliest old age ({earliest_old}), so \
+                 nobody appears old",
+                self.leader_age_oldest
+            ));
+        }
+        for (name, chance) in [
+            ("leader_death_young", self.leader_death_young),
+            ("leader_death_middle", self.leader_death_middle),
+            ("leader_death_old", self.leader_death_old),
+        ] {
+            if !(0.0..=1.0).contains(&chance) {
+                return Err(format!("{name} must be in [0, 1], got {chance}"));
+            }
+        }
+        let rise = self.leader_death_old_rise;
+        if !(rise.is_finite() && rise >= 0.0) {
+            return Err(format!(
+                "leader_death_old_rise must be finite and >= 0, got {rise}"
             ));
         }
         let full = self.tribe_acting_full_share;
@@ -363,12 +468,47 @@ mod tests {
     }
 
     #[test]
+    fn a_negative_growth_and_a_zero_acting_wait_are_refused() {
+        assert!(
+            LeadershipConfig::from_json_str(&with("practice_growth_per_leader", -0.5)).is_err()
+        );
+        assert!(LeadershipConfig::from_json_str(&with("practice_growth_per_leader", 0.0)).is_ok());
+        let mut json: serde_json::Value = serde_json::from_str(BUILTIN_LEADERSHIP_CONFIG).unwrap();
+        json["acting_leader_turns"] = serde_json::json!(0);
+        assert!(LeadershipConfig::from_json_str(&json.to_string()).is_err());
+    }
+
+    #[test]
     fn an_efficiency_above_one_is_refused_and_one_is_kept() {
         assert!(matches!(
             LeadershipConfig::from_json_str(&with("over_reach_efficiency", 1.5)),
             Err(LeadershipConfigError::Invalid(_))
         ));
         assert!(LeadershipConfig::from_json_str(&with("over_reach_efficiency", 1.0)).is_ok());
+    }
+
+    #[test]
+    fn leader_stages_that_could_overlap_and_impossible_chances_are_refused() {
+        for (key, value) in [
+            ("leader_age_youngest", serde_json::json!(51)),
+            ("leader_age_oldest", serde_json::json!(51)),
+            ("leader_middle_age", serde_json::json!(45)),
+            ("leader_old_age", serde_json::json!(50)),
+            ("leader_stage_spread", serde_json::json!(1.0)),
+            ("leader_stage_spread", serde_json::json!(-0.1)),
+            ("leader_death_young", serde_json::json!(-0.1)),
+            ("leader_death_middle", serde_json::json!(1.5)),
+            ("leader_death_old", serde_json::json!(2.0)),
+            ("leader_death_old_rise", serde_json::json!(-0.001)),
+        ] {
+            let mut json: serde_json::Value =
+                serde_json::from_str(BUILTIN_LEADERSHIP_CONFIG).expect("the builtin");
+            json[key] = value.clone();
+            assert!(
+                LeadershipConfig::from_json_str(&json.to_string()).is_err(),
+                "{key} = {value}"
+            );
+        }
     }
 
     #[test]

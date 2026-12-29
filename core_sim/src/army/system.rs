@@ -122,7 +122,6 @@ impl OrderOfBattle {
                 title: String::new(),
                 city: false,
                 name: None,
-                leader: String::new(),
                 warriors: 0,
                 sent: 0,
                 orders: None,
@@ -132,6 +131,12 @@ impl OrderOfBattle {
                 left_home_turn: 0,
                 station: None,
                 station_walk: None,
+                headquarters: None,
+                military_points: 0.0,
+                deeds: Default::default(),
+                military_leaders: 0,
+                left_behind: 0,
+                lost_leader: false,
             },
         );
         id
@@ -187,6 +192,9 @@ impl OrderOfBattle {
                 squad.left_home_turn = old.left_home_turn;
                 squad.station = old.station;
                 squad.station_walk = old.station_walk;
+                squad.military_points = old.military_points;
+                squad.deeds = old.deeds;
+                squad.military_leaders = old.military_leaders;
             }
             if let Some(unit) = self.units.get_mut(&guard) {
                 unit.band = None;
@@ -196,6 +204,9 @@ impl OrderOfBattle {
                 unit.left_home_turn = 0;
                 unit.station = None;
                 unit.station_walk = None;
+                unit.military_points = 0.0;
+                unit.deeds = Default::default();
+                unit.military_leaders = 0;
             }
         } else {
             for other in self.units.values_mut() {
@@ -337,6 +348,7 @@ impl OrderOfBattle {
         }
         self.prune_empty_units();
         self.advance_stations(&live, &tribe_facts, plan);
+        self.sync_headquarters(&tribe_facts, plan);
     }
 
     /// Remove every non-guard unit above Squad size that holds nothing, until none is left.
@@ -442,6 +454,8 @@ pub fn sync_order_of_battle(
     mut travel: crate::travel::Travel,
     tiles: Query<&crate::components::Tile>,
     mut event_log: ResMut<crate::resources::CommandEventLog>,
+    command: Option<Res<crate::command_config::CommandConfigHandle>>,
+    mut leaders: Option<ResMut<crate::leaders::LeaderRegistry>>,
 ) {
     let army = army.map(|handle| handle.get()).unwrap_or_default();
     let inputs = SyncInputs::new(&sim, profile.as_deref(), &army);
@@ -462,6 +476,11 @@ pub fn sync_order_of_battle(
                     .map(|tile| (*band, tile.position))
             })
             .collect(),
+        headquarters_people: command
+            .map(|handle| handle.get())
+            .unwrap_or_default()
+            .headquarters_people
+            .clone(),
     };
     oob.sync(
         &facts,
@@ -472,20 +491,12 @@ pub fn sync_order_of_battle(
     );
     // The turn's step of every station walk, after the sync has started and re-aimed them.
     for (faction, unit) in oob.step_station_walks(tick.0, &plan, &movement.get(), &mut travel) {
-        event_log.push(crate::resources::CommandEventEntry::new(
-            tick.0,
-            crate::resources::CommandEventKind::CancelOrder,
-            faction,
-            format!(
-                "{} The unit is heading home.",
-                crate::movement::NO_WAY_THROUGH
-            ),
-            Some(format!(
-                "status=returning reason={} unit={}",
-                crate::movement::NO_WAY_REASON,
-                unit.0
-            )),
+        event_log.push(super::station::turned_back_entry(
+            tick.0, faction, unit, "The unit",
         ));
+    }
+    if let Some(leaders) = leaders.as_deref_mut() {
+        crate::leaders::reconcile_units(leaders, &oob);
     }
 }
 
@@ -522,6 +533,7 @@ pub fn sync_order_of_battle_world(world: &mut World) {
         &|faction| inputs.ladder_for(faction),
         &plan,
     );
+    crate::leaders::reconcile_units_world(world);
 }
 
 #[cfg(test)]
@@ -681,6 +693,7 @@ mod tests {
                 .iter()
                 .map(|(band, x)| (BandId(*band), UVec2::new(*x, 0)))
                 .collect(),
+            headquarters_people: Vec::new(),
         }
     }
 

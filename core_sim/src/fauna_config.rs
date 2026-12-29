@@ -487,7 +487,7 @@ pub struct SpeciesDef {
     /// finite & in `[0, 1]`.
     #[serde(default)]
     pub aggression: f32,
-    /// **Hexes a turn this species covers** — the one number `crate::movement::hexes_this_turn`
+    /// **Hexes a turn this species covers** — the one number `crate::movement::outpaces`
     /// reads for a beast, so a battle's pursuit asks the function and never this field. `0` = the
     /// species never gives chase (every herbivore ships it); a species that raids a camp
     /// (a carnivore with `aggression > 0`) must be faster than nothing. Validated finite and `>= 0`.

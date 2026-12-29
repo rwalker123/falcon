@@ -17,13 +17,13 @@ thousandths of an open-ground hex (`TRAVEL_UNITS_PER_HEX`); config floats are co
 load, and no float reaches a search.
 
 Everything that walks goes by it: bands, scouts, every detached party, raids, army marches and
-station walks, work parties (`work-party.md` → "The walk") and station reports
+station walks, headquarters, work parties (`work-party.md` → "The walk") and station reports
 (`expeditions.md`). The wire's per-cohort `bandMoveTilesPerTurn` is that band's own pace in hexes a
 turn; a client or AI estimate of distance over it is approximate (#1194).
 
 A band following a herd it cannot reach keeps its order and is told once
 (`BandTravel::told_no_way`); a unit walking to a station it cannot reach turns for home and its
-people are told. A system that writes what the grounds read takes them first with
+people are told, and so does a headquarters. A system that writes what the grounds read takes them first with
 `TravelGrounds::hold` and reads paths through `PathSource`.
 
 ## Ground
@@ -75,8 +75,8 @@ labour pass has paid the bill, and it is saved, so an order's estimate and the w
   fighting party; envoy and station missions envoys).
 - `group_pace` is the slowest member's: an equipment item's optional `pace` (hexes a turn, no
   shipped item has one) holds for its holders. A detached party reads the gear it carries;
-  resident bands and station walks go at the traveller's own pace.
-- `TravelProgress` rides `BandTravel`, `UnitMarch` and `StationWalk`. A re-aim of the same errand
+  resident bands, station walks and headquarters go at the traveller's own pace.
+- `TravelProgress` rides `BandTravel`, `UnitMarch`, `StationWalk` and `Headquarters`. A re-aim of the same errand
   (`BandTravel::heading`) keeps it whole; a fresh order (`BandTravel::ordered`) keeps the leftover
   and forgets the closed hexes met. Arrival and cancel drop it.
 - `TurnWalks` is what each mover walked this turn (start, hexes with the time each was entered,
@@ -88,7 +88,7 @@ labour pass has paid the bill, and it is saved, so an order's estimate and the w
   following a herd keeps trying, silently); any other party and an army turn home with a feed
   line; a party already homeward keeps its order and tries each turn.
 - An order to a hex `known_sealed` for its people is refused at the command (move, scout, raid,
-  shipment, envoy, station party, army march and attack, unit station). Water nobody has seen is
+  shipment, envoy, station party, army march and attack, unit station, headquarters). Water nobody has seen is
   not sealed.
 - `outpaces` compares the two sides' slowest paces unrounded.
 

@@ -1500,7 +1500,9 @@ pub fn bench_tool_suggestions(
         let Some(tool_material) = tool_recipe.bench_material() else {
             continue;
         };
-        let tool_rate = bench_tiers(tool_material, materials, equipment, wear).speed;
+        // The leaders' help on the bench speeds the tool's saving and its cost alike.
+        let work_rate = bench.map_or(1.0, BandBench::work_rate);
+        let tool_rate = bench_tiers(tool_material, materials, equipment, wear).speed * work_rate;
         let per_pass: f32 = tool_recipe
             .outputs
             .iter()
@@ -1521,7 +1523,7 @@ pub fn bench_tool_suggestions(
                     .and_then(|def| def.hand_working)
                     .map(|hand| hand.rate)
                     .filter(|rate| *rate > 0.0 && with_tool > *rate)?;
-                Some(work * (1.0 / bare - 1.0 / with_tool))
+                Some(work * (1.0 / bare - 1.0 / with_tool) / work_rate)
             })
             .sum();
         let cost = tool_recipe.work / per_pass / tool_rate;
@@ -1712,6 +1714,7 @@ fn quoted_rate(
         .unwrap_or(UNSTAFFED_BENCH_QUOTE_CREW);
     let tiers = bench_tiers(material, inputs.materials, equipment, wear);
     rate_per_turn(0, crew, &recipes.crafting, tiers.speed, tiers.speed)
+        * bench.map_or(1.0, BandBench::work_rate)
 }
 
 /// **TURNS THE BENCH NEEDS TO FINISH THE WORK ALREADY QUEUED** - each order's remaining passes times

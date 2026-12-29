@@ -9,13 +9,19 @@ use bevy::prelude::*;
 use super::system::{best_home, BandFacts, TribeFacts};
 use super::{OrderOfBattle, StationWalk, UnitId};
 use crate::components::{BandId, PopulationCohort, ResidentBand, Tile};
+use crate::movement::{NO_WAY_REASON, NO_WAY_THROUGH};
 use crate::movement_config::MovementConfig;
+use crate::orders::FactionId;
+use crate::resources::{CommandEventEntry, CommandEventKind};
 use crate::travel::{walk_one_turn, Goal, Travel, TravelProgress, Traveller, WalkOutcome};
 
 /// **Where each band's camp stands**, which a sync reads to start and land walks.
 #[derive(Debug, Clone, Default)]
 pub struct StationPlan {
     pub tiles: BTreeMap<BandId, UVec2>,
+    /// Headquarters people by unit level (`command_config.json`), what a sync gives each new
+    /// headquarters its want from.
+    pub headquarters_people: Vec<u32>,
 }
 
 impl StationPlan {
@@ -30,7 +36,12 @@ impl StationPlan {
             .into_iter()
             .filter_map(|(band, tile)| world.get::<Tile>(tile).map(|t| (band, t.position)))
             .collect();
-        Self { tiles }
+        Self {
+            tiles,
+            headquarters_people: crate::leader_help::config_of_world(world)
+                .headquarters_people
+                .clone(),
+        }
     }
 
     /// The hex `unit` is on: where its walk has got to, else the camp it stands in.
@@ -40,6 +51,26 @@ impl StationPlan {
             None => self.tiles.get(&unit.station_or_home()?).copied(),
         }
     }
+}
+
+/// The feed line of `unit`'s people when `who` ("The unit", "The headquarters") found no way through
+/// and turned for home.
+pub(crate) fn turned_back_entry(
+    tick: u64,
+    faction: FactionId,
+    unit: UnitId,
+    who: &str,
+) -> CommandEventEntry {
+    CommandEventEntry::new(
+        tick,
+        CommandEventKind::CancelOrder,
+        faction,
+        format!("{NO_WAY_THROUGH} {who} is heading home."),
+        Some(format!(
+            "status=returning reason={NO_WAY_REASON} unit={}",
+            unit.0
+        )),
+    )
 }
 
 impl StationWalk {
@@ -144,7 +175,7 @@ impl OrderOfBattle {
         plan: &StationPlan,
         movement: &MovementConfig,
         travel: &mut Travel,
-    ) -> Vec<(crate::orders::FactionId, UnitId)> {
+    ) -> Vec<(FactionId, UnitId)> {
         let mut turned_back = Vec::new();
         let pace = Traveller::StationedUnit.pace(movement);
         for unit in self.units.values_mut() {

@@ -7,6 +7,8 @@ paths:
   - "core_sim/tests/faction_names.rs"
   - "core_sim/src/components.rs"
   - "core_sim/tests/band_names.rs"
+  - "core_sim/src/tribe_names.rs"
+  - "core_sim/src/data/tribe_names.json"
   # The four founding sites below. The mint/inherit split is this rule's centrepiece and these are
   # the ONLY files that can break it — a party spawn that minted instead of inheriting would take a
   # name slot its faction never founded a band for, and nothing else in the tree can do that.
@@ -108,11 +110,38 @@ equals its home band's. Either half alone is unfalsifiable — "every row has a 
 that minted a second one, and "the party matches its home band" passes on a frame where both are
 blank.
 
+## Tribe and city names
+
+A tribe is "`<X>` tribe" and the city that grows from it "`<X>`" (`tribe_names.rs`). `X` is a name of
+its own, never a member band's; bands keep theirs.
+
+- **The pool** (`data/tribe_names.json`) is invented single-word place names, disjoint from the band
+  and faction pools (a unit test asserts it). Its permutation is one per world,
+  `splitmix64(map_seed ^ TRIBE_NAME_SALT)`, through `band_names::permuted_name`.
+- **One world-wide counter** (`TribeNameAllocator`, `SimState::tribe_names`), so two peoples never
+  share a name. It also holds every name a tribe or city has ever had (lower-cased), and minting
+  passes over them: a dissolved tribe's name, minted, typed or from a scenario, is not minted again.
+- **Who mints.** `found_tribe` (a tribe of a city's wards takes the city's name instead) and
+  `advance_cities` for a lone band's city. A name is taken from the pool only once the tribe or city
+  is certain to be founded.
+- **A city and its tribe share the name.** `advance_tribes` renames a standing tribe whose members are
+  wards of a city to the city's name.
+- **`tribe_rename <faction> <band> <name...>`** (`rename_tribe`) renames the tribe and city together.
+  The name is the bare one (spaces collapsed, one trailing " tribe" or " City" dropped) and is refused
+  empty (`empty_name`), over `leadership_config.tribe_name_max_chars` (`name_too_long`), another
+  tribe's or city's (`name_taken`), or one of the people's bands' (`name_is_a_band`), compared without
+  case. A player may return to a name the tribe held before. Feed: "The Velmar tribe is now the Oskar
+  tribe"; a city: "Velmar City is now Oskar City".
+- **Derived names.** A guard's title (`army::system::guard_title`) is stored on the unit, so the verb
+  re-syncs the order of battle. Leader home and post names, `tribeName` and `cityName` are read from
+  the registries at capture. A sighted army's remembered name updates when it is next seen.
+
 ## Config files
 
 | File | Key | Purpose |
 |---|---|---|
 | `src/data/faction_names.json` | `names` (**40 entries**) | The pool a faction's name is drawn from. **Content, not tuning**, on the band pool's rules: distinct (`FactionNamesError::Duplicate` / `Empty`), digit- and space-free so a cycle suffix never collides with a bare name, and file order is an index space — editing it renames factions in a NEW world only, since a save carries its names. `FACTION_NAMES_PATH` override on the shared boot seam |
+| `src/data/tribe_names.json` | `names` (**129 entries**) | The pool a tribe's or lone city's name is drawn from. **Content, not tuning**, loaded on the shared boot seam with a `TRIBE_NAMES_PATH` override; a duplicate or empty pool is refused (`TribeNamesError`) |
 | `src/data/band_names.json` | `names` (**193 entries**) | The pool a band's name is drawn from. **Content, not tuning** — curated words evoking a stone-age people and the land they live on, not a syllable-masher. Loads on the shared boot seam (`config-loading.md`) with a `BAND_NAMES_PATH` override. **Entries must be distinct**: the uniqueness guarantee is a property of this list having no repeats, so `BandNameCatalog::from_json_str` returns `BandNamesError::Duplicate` rather than silently deduplicating, and an empty list is `BandNamesError::Empty`. Entries carry no digits — a decimal cycle suffix must not be confusable with a name |
 
 **Editing the list renumbers the world.** File order is the index space the permutation shuffles, so

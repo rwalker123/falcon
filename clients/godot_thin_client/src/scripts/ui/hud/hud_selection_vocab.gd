@@ -311,14 +311,14 @@ const BAND_PEOPLE_FORMAT := "%s, %s"
 # **THE MARK USED TO STAND ALONE**, because the three lines beneath it carried the meaning — an
 # `At risk:` row with a shortfall and a countdown, and an indented remedy. All three are retired
 # (`DetailFormat`'s own note), so a bare `⚠` would be a warning with nothing in it: the state has to
-# be ON the row. It is a STATE WORD and not a sentence — the sentence is the row's hover — so the row
-# stays one line on a card that clips.
-const RUNG_UNDER_KEPT_FORMAT := "%s %s %s"
+# be ON the row — and it is the mark alone (`🌾 Tended 92% ⚠`): the row's hover carries the sentence
+# (`HudWorkVocab.under_kept_tooltip_for_source`), so the row stays one short line on a card that clips.
+const RUNG_UNDER_KEPT_FORMAT := "%s %s"
 
 # The two webs' words, which are their own consequences rather than one shared adjective: ground goes
 # back to wild, animals walk away. Both are the verb out of the work board's own note
-# (`HudWorkVocab.WORK_ROW_UNDER_KEPT_NOTE` / `WORK_ROW_UNDER_HERDED_NOTE`), so the card's word and the
-# board's sentence name one failure. Lower-case: they land mid-value, after the percentage.
+# (`HudWorkVocab.WORK_ROW_UNDER_KEPT_NOTE` / `WORK_ROW_UNDER_HERDED_NOTE`). They no longer ride the
+# built rung row; the map's attention row (`BandOverlayRenderer._food_attention_text`) still wears them.
 const RUNG_UNDER_KEPT_PLANT_WORD := "slipping"
 
 const RUNG_UNDER_KEPT_ANIMAL_WORD := "drifting"

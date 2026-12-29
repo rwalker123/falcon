@@ -127,8 +127,13 @@ func _art_path() -> String:
                 return face
     return PORTRAIT_TEXTURE_PATH if ResourceLoader.exists(PORTRAIT_TEXTURE_PATH) else ""
 
+## The drawn square: the control's own side (a row may shrink it), `PORTRAIT_SIZE` before layout.
+func _side() -> float:
+    var side := minf(size.x, size.y)
+    return side if side > 0.0 else PORTRAIT_SIZE
+
 func _draw() -> void:
-    var box := Rect2(Vector2.ZERO, Vector2(PORTRAIT_SIZE, PORTRAIT_SIZE))
+    var box := Rect2(Vector2.ZERO, Vector2(_side(), _side()))
     draw_rect(box, HudStyle.GROUND_2, true)
     var alpha := EMPTY_ALPHA if _empty else FILLED_ALPHA
     # Through IconSprites' cache, never a bare `load`: a texture only this local holds is freed when
@@ -148,7 +153,7 @@ func _draw() -> void:
 func _draw_silhouette(alpha: float) -> void:
     var tint := MapView.faction_color(_faction, MapView.BAND_FACTION_FALLBACK_COLOR)
     tint.a = alpha
-    var side := PORTRAIT_SIZE
+    var side := _side()
     draw_circle(HEAD_CENTER * side, HEAD_RADIUS * side, tint)
     var points := PackedVector2Array()
     var centre := Vector2(0.5 * side, SHOULDER_CENTER_Y * side)
@@ -159,7 +164,7 @@ func _draw_silhouette(alpha: float) -> void:
 
 func _draw_badge() -> void:
     var inset := BADGE_RADIUS + BADGE_MARGIN
-    var centre := Vector2(PORTRAIT_SIZE - inset, PORTRAIT_SIZE - inset)
+    var centre := Vector2(_side() - inset, _side() - inset)
     draw_circle(centre, BADGE_RADIUS, HudStyle.PANEL_SOLID)
     draw_arc(centre, BADGE_RADIUS, 0.0, TAU, BADGE_ARC_POINTS, HudStyle.INK_DIM, BADGE_OUTLINE_WIDTH)
     var first := -BADGE_DOT_SPACING * float(BADGE_DOT_COUNT - 1) * 0.5

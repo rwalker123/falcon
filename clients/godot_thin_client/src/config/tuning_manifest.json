@@ -625,6 +625,17 @@
           "hint": "Extra lethality for a detached party. Never applied to a resident band."
         },
         {
+          "pointer": "/war/source_hold_turns",
+          "label": "Source hold turns",
+          "type": "float",
+          "min": 0,
+          "max": 40,
+          "step": 1,
+          "default": 10.0,
+          "unit": "turns",
+          "hint": "Turns of food soldiers sent at a source carry beyond the walk there and back: how long they can hold it. Low: they leave soon after scattering the crew. High: they hold it for long."
+        },
+        {
           "pointer": "/battle/rounds_per_turn",
           "label": "Rounds per turn",
           "type": "int",
@@ -791,7 +802,37 @@
           "max": 40,
           "step": 1,
           "default": 10.0,
-          "hint": "How many points a band must bank before it accepts a chief (or an elders' council). Once it has one it keeps it and the points stop counting."
+          "hint": "How many points a band's first chief (or elders' council) costs. It keeps earning afterwards, and later leaders join the pool."
+        },
+        {
+          "pointer": "/practice_growth_per_leader",
+          "label": "Each later leader costs more",
+          "type": "float",
+          "min": 0,
+          "max": 4,
+          "step": 0.25,
+          "default": 1.0,
+          "hint": "Each leader a band or tribe has earned raises the next one's price by this share of the first price. At 1 the prices run 10, 20, 30."
+        },
+        {
+          "pointer": "/acting_leader_turns",
+          "label": "Turns a stand-in leads a tribe",
+          "type": "int",
+          "min": 1,
+          "max": 20,
+          "step": 1,
+          "default": 5,
+          "hint": "How long you have to choose a leader for a tribe that has none. After this many turns its most experienced band leader takes over."
+        },
+        {
+          "pointer": "/tribe_name_max_chars",
+          "label": "Longest tribe name",
+          "type": "int",
+          "min": 1,
+          "max": 64,
+          "step": 1,
+          "default": 24,
+          "hint": "The most characters a name you give a tribe or city may hold."
         },
         {
           "pointer": "/practice_per_directed_build",
@@ -1072,6 +1113,479 @@
           "step": 1,
           "default": 50.0,
           "hint": "The spare-hand count at which a belief-focus ward's rites curve is half spent. Fewer: a few hands do most of the work."
+        },
+        {
+          "pointer": "/practice_per_monument_keeping",
+          "label": "Keeping a monument",
+          "type": "float",
+          "min": 0,
+          "max": 5,
+          "step": 0.05,
+          "default": 0.4,
+          "hint": "Religious Leader points per unit of work a band pays to keep a standing monument. 0 switches it off."
+        },
+        {
+          "pointer": "/practice_per_rites_belief",
+          "label": "Rites at a monument",
+          "type": "float",
+          "min": 0,
+          "max": 20,
+          "step": 0.5,
+          "default": 2.0,
+          "hint": "Religious Leader points per unit of belief a belief-focus ward adds where a monument stands. 0 switches it off."
+        },
+        {
+          "pointer": "/practice_per_craft_work",
+          "label": "Finished craft work",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "default": 0.05,
+          "hint": "Engineer points per unit of work in each item a bench finishes. 0 switches it off."
+        },
+        {
+          "pointer": "/practice_per_lesson_taught",
+          "label": "Lessons taught",
+          "type": "float",
+          "min": 0,
+          "max": 200,
+          "step": 5,
+          "default": 40.0,
+          "hint": "Education Leader points per whole lesson of progress a city's teachers add. 0 switches it off."
+        },
+        {
+          "pointer": "/work_help_per_experience",
+          "label": "Help per experience",
+          "type": "float",
+          "min": 0,
+          "max": 0.05,
+          "step": 0.001,
+          "default": 0.005,
+          "hint": "The share a leader's experience of a kind adds to that kind of work where they lead. 0 switches it off."
+        },
+        {
+          "pointer": "/work_home_bonus",
+          "label": "Help at home",
+          "type": "float",
+          "min": 1,
+          "max": 3,
+          "step": 0.05,
+          "default": 1.25,
+          "hint": "What a leader's help to work is multiplied by at home."
+        },
+        {
+          "pointer": "/work_level_share",
+          "label": "Help from the tribe leader",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.7,
+          "hint": "The share of a settled tribe leader's help that reaches each member band."
+        },
+        {
+          "pointer": "/leader_age_youngest",
+          "label": "Youngest new leader",
+          "type": "int",
+          "min": 18,
+          "max": 80,
+          "step": 1,
+          "default": 25,
+          "hint": "The youngest a person appears as a leader, in turns of age."
+        },
+        {
+          "pointer": "/leader_age_oldest",
+          "label": "Oldest new leader",
+          "type": "int",
+          "min": 18,
+          "max": 80,
+          "step": 1,
+          "default": 50,
+          "hint": "The oldest a person appears as a leader."
+        },
+        {
+          "pointer": "/leader_middle_age",
+          "label": "Middle age begins",
+          "type": "int",
+          "min": 20,
+          "max": 100,
+          "step": 1,
+          "default": 40,
+          "hint": "The age middle age usually begins."
+        },
+        {
+          "pointer": "/leader_old_age",
+          "label": "Old age begins",
+          "type": "int",
+          "min": 30,
+          "max": 150,
+          "step": 1,
+          "default": 60,
+          "hint": "The age old age usually begins."
+        },
+        {
+          "pointer": "/leader_stage_spread",
+          "label": "Life stage spread",
+          "type": "float",
+          "min": 0,
+          "max": 0.5,
+          "step": 0.01,
+          "default": 0.15,
+          "hint": "How far either way one leader's life stages can begin from the usual, as a share."
+        },
+        {
+          "pointer": "/leader_death_young",
+          "label": "Young adult death chance",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.001,
+          "default": 0.002,
+          "hint": "A young adult leader's chance of dying each turn."
+        },
+        {
+          "pointer": "/leader_death_middle",
+          "label": "Middle aged death chance",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.001,
+          "default": 0.007,
+          "hint": "A middle aged leader's chance of dying each turn."
+        },
+        {
+          "pointer": "/leader_death_old",
+          "label": "Old age death chance",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.005,
+          "default": 0.04,
+          "hint": "A leader's chance of dying each turn when old age begins."
+        },
+        {
+          "pointer": "/leader_death_old_rise",
+          "label": "Old age death rise",
+          "type": "float",
+          "min": 0,
+          "max": 0.05,
+          "step": 0.001,
+          "default": 0.002,
+          "hint": "What an old leader's chance of dying rises by each turn."
+        }
+      ]
+    },
+    {
+      "kind": "command",
+      "label": "Army leaders",
+      "env_var": "COMMAND_CONFIG_PATH",
+      "params": [
+        {
+          "pointer": "/leader_exposure",
+          "label": "Leader risk in battle",
+          "type": "float",
+          "min": 0,
+          "max": 2,
+          "step": 0.05,
+          "default": 0.4,
+          "hint": "How likely a Squad's leader is to die, against one of its soldiers. 1: the same risk. 0.4: less than half of it. A Squad that is wiped out always loses its leader."
+        },
+        {
+          "pointer": "/shaken_penalty",
+          "label": "Shaken by a leader's death",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.1,
+          "hint": "How much worse a Squad fights for the rest of a battle once its leader has died in it. 0.1 is 10% worse."
+        },
+        {
+          "pointer": "/headquarters_leader_death",
+          "label": "Leader dies when overrun",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 1.0,
+          "hint": "How often the leader dies when an enemy overruns their headquarters. 1: always."
+        },
+        {
+          "pointer": "/military_points_won",
+          "label": "Points for winning",
+          "type": "float",
+          "min": 0,
+          "max": 20,
+          "step": 1,
+          "default": 3.0,
+          "hint": "Points toward its next leader a unit earns when it wins a battle."
+        },
+        {
+          "pointer": "/military_points_lost",
+          "label": "Points for losing well",
+          "type": "float",
+          "min": 0,
+          "max": 20,
+          "step": 1,
+          "default": 5.0,
+          "hint": "Points a unit earns when it loses a battle but holds together."
+        },
+        {
+          "pointer": "/military_points_broke",
+          "label": "Points for breaking",
+          "type": "float",
+          "min": 0,
+          "max": 20,
+          "step": 1,
+          "default": 2.0,
+          "hint": "Points a unit earns when it breaks and runs."
+        },
+        {
+          "pointer": "/help_per_experience",
+          "label": "Help per experience",
+          "type": "float",
+          "min": 0,
+          "max": 0.02,
+          "step": 0.001,
+          "default": 0.003,
+          "hint": "How much better a unit fights for each point of its leader's Military experience. 0.003 is 0.3%."
+        },
+        {
+          "pointer": "/other_kind_share",
+          "label": "Other experience counts",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.5,
+          "hint": "What a point of experience of another kind is worth in the army, against a Military one."
+        },
+        {
+          "pointer": "/home_bonus",
+          "label": "At home bonus",
+          "type": "float",
+          "min": 1,
+          "max": 2,
+          "step": 0.05,
+          "default": 1.25,
+          "hint": "How much more help a leader gives where they come from. 1.25 is a quarter more."
+        },
+        {
+          "pointer": "/level_share",
+          "label": "Help passed down",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.7,
+          "hint": "The share of a leader's help that reaches each level further below them."
+        },
+        {
+          "pointer": "/range_first",
+          "label": "Smallest command range",
+          "type": "float",
+          "min": 1,
+          "max": 20,
+          "step": 1,
+          "default": 3.0,
+          "unit": "hexes",
+          "hint": "How far the smallest headquarters' word carries at full strength."
+        },
+        {
+          "pointer": "/range_growth",
+          "label": "Range growth per size",
+          "type": "float",
+          "min": 1,
+          "max": 3,
+          "step": 0.1,
+          "default": 1.5,
+          "hint": "How many times further each bigger headquarters reaches than the one below it."
+        },
+        {
+          "pointer": "/headquarters_units",
+          "label": "Units a headquarters handles",
+          "type": "int",
+          "min": 1,
+          "max": 20,
+          "step": 1,
+          "default": 4,
+          "hint": "The units with soldiers one headquarters handles before its leader's help thins."
+        },
+        {
+          "pointer": "/over_units_share",
+          "label": "Help past that many",
+          "type": "float",
+          "min": 0.05,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.5,
+          "hint": "What each unit past that many is worth of one within it."
+        },
+        {
+          "pointer": "/statistic_full",
+          "label": "Points for a full bar",
+          "type": "float",
+          "min": 5,
+          "max": 200,
+          "step": 5,
+          "default": 50,
+          "hint": "The statistic points that fill a leader's bar."
+        },
+        {
+          "pointer": "/range_fade_multiple",
+          "label": "Where help ends",
+          "type": "float",
+          "min": 1,
+          "max": 5,
+          "step": 0.25,
+          "default": 2.0,
+          "hint": "Help fades to nothing at this many times the command range."
+        },
+        {
+          "pointer": "/road_hex_cost",
+          "label": "Roads and command range",
+          "type": "float",
+          "min": 0.1,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.5,
+          "hint": "How much of a hex a built road counts as for command range. 0.5: word goes twice as far by road."
+        },
+        {
+          "pointer": "/exposed_tiles",
+          "label": "Warn when an enemy is near",
+          "type": "int",
+          "min": 1,
+          "max": 10,
+          "step": 1,
+          "default": 3,
+          "unit": "hexes",
+          "hint": "How close an enemy comes to an unguarded headquarters before you are warned."
+        }
+      ],
+      "tables": [
+        {
+          "pointer": "/statistics",
+          "rows": [
+            {
+              "id": "command",
+              "label": "Statistic: Command",
+              "defaults": {
+                "/grows_from/attacked": 0.0,
+                "/grows_from/defended": 0.0,
+                "/grows_from/commanded": 1.0,
+                "/gives/attacking": 0.0,
+                "/gives/defending": 0.0,
+                "/gives/hold": 0.0,
+                "/gives/range_hexes": 0.05,
+                "/gives/units": 0.05
+              }
+            },
+            {
+              "id": "daring",
+              "label": "Statistic: Daring",
+              "defaults": {
+                "/grows_from/attacked": 1.0,
+                "/grows_from/defended": 0.0,
+                "/grows_from/commanded": 0.0,
+                "/gives/attacking": 0.004,
+                "/gives/defending": 0.0,
+                "/gives/hold": 0.0,
+                "/gives/range_hexes": 0.0,
+                "/gives/units": 0.0
+              }
+            },
+            {
+              "id": "steadiness",
+              "label": "Statistic: Steadiness",
+              "defaults": {
+                "/grows_from/attacked": 0.0,
+                "/grows_from/defended": 1.0,
+                "/grows_from/commanded": 0.0,
+                "/gives/attacking": 0.0,
+                "/gives/defending": 0.0,
+                "/gives/hold": 0.01,
+                "/gives/range_hexes": 0.0,
+                "/gives/units": 0.0
+              }
+            }
+          ],
+          "params": [
+            {
+              "pointer": "/grows_from/attacked",
+              "label": "Grows from attacking",
+              "type": "float",
+              "min": 0,
+              "max": 5,
+              "step": 0.1,
+              "hint": "What each point earned attacking adds to the statistic."
+            },
+            {
+              "pointer": "/grows_from/defended",
+              "label": "Grows from defending",
+              "type": "float",
+              "min": 0,
+              "max": 5,
+              "step": 0.1,
+              "hint": "What each point earned defending adds to the statistic."
+            },
+            {
+              "pointer": "/grows_from/commanded",
+              "label": "Grows from commanding",
+              "type": "float",
+              "min": 0,
+              "max": 5,
+              "step": 0.1,
+              "hint": "What each point earned commanding adds to the statistic."
+            },
+            {
+              "pointer": "/gives/attacking",
+              "label": "Hits harder attacking",
+              "type": "float",
+              "min": 0,
+              "max": 0.05,
+              "step": 0.001,
+              "hint": "Attack added for each point, while attacking."
+            },
+            {
+              "pointer": "/gives/defending",
+              "label": "Tougher defending",
+              "type": "float",
+              "min": 0,
+              "max": 0.05,
+              "step": 0.001,
+              "hint": "Defence added for each point, while defending."
+            },
+            {
+              "pointer": "/gives/hold",
+              "label": "Breaks later",
+              "type": "float",
+              "min": 0,
+              "max": 0.05,
+              "step": 0.001,
+              "hint": "How much later a unit breaks, for each point."
+            },
+            {
+              "pointer": "/gives/range_hexes",
+              "label": "Command range",
+              "type": "float",
+              "min": 0,
+              "max": 0.5,
+              "step": 0.01,
+              "unit": "hexes",
+              "hint": "Hexes of command range for each point."
+            },
+            {
+              "pointer": "/gives/units",
+              "label": "Units handled",
+              "type": "float",
+              "min": 0,
+              "max": 0.5,
+              "step": 0.01,
+              "hint": "Units a headquarters handles for each point."
+            }
+          ]
         }
       ]
     },
@@ -1613,6 +2127,46 @@
           "step": 0.05,
           "default": 0.1,
           "hint": "A people whose word is over this reads as trusted."
+        },
+        {
+          "pointer": "/goodwill/complied_demand",
+          "label": "Left on demand",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.1,
+          "hint": "How much less a people thinks of the one that made it leave a source. High: a demand costs real standing."
+        },
+        {
+          "pointer": "/goodwill/attack",
+          "label": "Attack cost",
+          "type": "float",
+          "min": 0,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.4,
+          "hint": "How much less the people attacked thinks of the attacker, for each scatter or camp attack."
+        },
+        {
+          "pointer": "/stay/default_turns",
+          "label": "Pay-to-stay turns",
+          "type": "int",
+          "min": 1,
+          "max": 200,
+          "step": 1,
+          "default": 20,
+          "hint": "The turns a pay-to-stay offer opens at. Either side may change it in the deal."
+        },
+        {
+          "pointer": "/hostility/cool_turns",
+          "label": "Hostility cools after",
+          "type": "int",
+          "min": 1,
+          "max": 200,
+          "step": 1,
+          "default": 20,
+          "hint": "Turns without an attack before a hostility cools, once the leader who started it is gone."
         }
       ]
     }

@@ -533,6 +533,27 @@ The remainder is worth saying and is said ONCE, on the **turn orb**, which is th
 counts down to the advance that causes it. The preview chapter asserts the word `forfeit` is absent
 from the whole card, so a second copy cannot come back quietly.
 
+## THREE ARRANGEMENTS OF THE SAME THREE COLUMNS (#1185)
+
+The three columns want ~925px, and a 1920x1080 screen with the band panel docked left leaves the stage 768.
+`StartingLoadoutPanel.Arrangement` picks the widest that fits:
+
+| Arrangement | Layout |
+|---|---|
+| `THREE_ACROSS` | kits, resources, what the resources can build |
+| `TWO_OVER_ONE` | kits and resources across, the build list full width beneath a rule (the 1920x1080 case) |
+| `STACKED` | all three, one above the other |
+
+- **The choice compares the room with the columns' own minimum widths plus the card's chrome**
+  (`_arrangement_for`), never a trial layout. The minimums are measured at each build, so a take's wider
+  kit rows are counted.
+- **It is made again whenever the room changes** (`_arrangement_is_stale`), ahead of `refit`'s first frame,
+  so a re-arranged body still gets both frames of the fit below. A room that moved while a fit was in
+  flight had its own `refit()` dropped, so the end of the fit asks once more.
+- **In the two narrow ones the rows above and below the columns wrap**: the band tabs, the meter's legend
+  (on its own line under the figure) and the footer note.
+- The body scrolls; the meter and `Done` stay outside the scroll in every arrangement.
+
 ## ⛔ THE FIT IS TWO FRAMES, AND THE SECOND ONE IS NOT OPTIONAL
 
 Reported from the real client: **picking a single kit grew the card by roughly 400px**, all of it dead

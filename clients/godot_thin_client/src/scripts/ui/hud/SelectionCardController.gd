@@ -115,7 +115,76 @@ func _render_tile_card(tile_info: Dictionary) -> void:
 	if not tile_info.is_empty():
 		title_text = "(%d, %d)" % [int(tile_info.get("x", -1)), int(tile_info.get("y", -1))]
 	_tile_panel.set_card_title(title_text)
+	_render_people_marks(tile_info)
 	_build_tile_chips(tile_info)
+
+## **WHO ELSE WORKS HERE** (#844): the name of each other people with a place on this hex, on the title line, in that people's
+## colour beside a small hex outline. Where the place is a shared site (or we are hostile with them) the name is a link that opens
+## the "Shared sites" screen on that place; otherwise it is a plain label.
+signal people_mark_pressed(people: int, hex: Vector2i)
+
+## `(hex: Vector2i) -> Array` of `{people, link}` for the peoples (not us) with a place there; set by the HUD.
+var _peoples_on_hex: Callable = Callable()
+
+func set_peoples_on_hex(provider: Callable) -> void:
+	_peoples_on_hex = provider
+
+## The warn-off section changed: redraw the marks for the hex on show.
+func refresh_people_marks() -> void:
+	if _tile_panel != null and _tile_panel.visible:
+		_render_people_marks(_selection.tile_info())
+
+func _render_people_marks(tile_info: Dictionary) -> void:
+	var marks: Array = []
+	if not tile_info.is_empty() and _peoples_on_hex.is_valid():
+		var hex := Vector2i(int(tile_info.get("x", -1)), int(tile_info.get("y", -1)))
+		for entry in _peoples_on_hex.call(hex):
+			marks.append(_people_mark(int(entry["people"]), hex, bool(entry["link"])))
+	_tile_panel.set_header_trailing(marks)
+
+func _people_mark(people: int, hex: Vector2i, link: bool) -> Control:
+	if not link:
+		return _people_label(people)
+	var color := WarnOffPlaces.people_color(people)
+	var button := Button.new()
+	button.name = HudWarnVocab.NAME_CHIP_PREFIX + str(people)
+	button.text = FactionMark.faction_name(people)
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	button.tooltip_text = HudWarnVocab.NAME_TIP
+	HudStyle.apply_link_button(button, color)
+	button.add_theme_font_size_override("font_size", HudWarnVocab.NAME_CHIP_FONT_SIZE)
+	for item in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		button.add_theme_color_override(item, color)
+	# The shared link's own boxes, with room for the hex before the name.
+	for item in ["normal", "hover", "pressed", "focus"]:
+		var room := button.get_theme_stylebox(item).duplicate() as StyleBox
+		room.content_margin_left = HudStyle.LINK_PADDING_X + WarnHexMark.MARK_SIZE.x + HudWarnVocab.HEADER_GAP
+		button.add_theme_stylebox_override(item, room)
+	var outline := WarnHexMark.outline_of(people)
+	outline.size = WarnHexMark.MARK_SIZE
+	button.add_child(outline)
+	button.resized.connect(func() -> void:
+		outline.position = Vector2(HudStyle.LINK_PADDING_X, (button.size.y - outline.size.y) * 0.5))
+	button.pressed.connect(func() -> void: people_mark_pressed.emit(people, hex))
+	return button
+
+## The name of a people that works here but shares nothing with us: their hex outline and the name in their colour, with no
+## hand cursor, no hover and no tip.
+func _people_label(people: int) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = HudWarnVocab.NAME_CHIP_PREFIX + str(people)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_theme_constant_override("separation", HudWarnVocab.HEADER_GAP)
+	row.add_child(WarnHexMark.outline_of(people))
+	var label := Label.new()
+	label.name = "Name"
+	label.text = FactionMark.faction_name(people)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", HudWarnVocab.NAME_CHIP_FONT_SIZE)
+	label.add_theme_color_override("font_color", WarnOffPlaces.people_color(people))
+	row.add_child(label)
+	return row
 
 ## The sight state in plain words — the FULL form, which is the chip's tooltip. "" (FoW off) yields
 ## no chip at all.
@@ -354,6 +423,17 @@ func _on_army_row_pressed(row: Dictionary) -> void:
 func _select_army_row(row: Dictionary) -> void:
 	apply_army_row(row)
 	emit_signal("roster_occupant_selected", HudSelectionState.SUBJECT_ARMY, ArmyTree.occupant_key(row))
+
+## Light the player's own army on the selected hex without opening the order of battle, and tell the map. False when none
+## of my units stand there.
+func light_own_army() -> bool:
+	for row in armies_here():
+		if String((row as Dictionary)["side"]) == HudArmyVocab.SIDE_OWN:
+			_selection.note_choice_tile(_selected_tile_coords())
+			_selection.select_army((row as Dictionary).duplicate(true))
+			emit_signal("roster_occupant_selected", HudSelectionState.SUBJECT_ARMY, ArmyTree.occupant_key(row))
+			return true
+	return false
 
 ## The HUD half of choosing an army row, with NO echo to the map: mine opens the order of battle on that unit, another
 ## people's lights the read-only army card. The map-originated path (`Hud.show_army_selection`) calls this directly
@@ -1335,4 +1415,10 @@ func select_roster_occupant(kind: String, id: Variant) -> void:
 		_selection.select_unit(find_roster_unit(int(id)).duplicate(true))
 	else:
 		_selection.select_herd(find_roster_herd(String(id)).duplicate(true))
+	emit_signal("subject_changed")
+
+## Make a player band the lit subject when the selected hex's roster does not list it (a sheet's sending band on another hex than
+## the one the map is showing): the drawer mounts a pending verb's sheet for the band it is selecting, and nothing else moves.
+func select_unlisted_band(band: Dictionary) -> void:
+	_selection.select_unit(band.duplicate(true))
 	emit_signal("subject_changed")

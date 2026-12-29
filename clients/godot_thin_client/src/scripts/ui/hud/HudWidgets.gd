@@ -536,6 +536,19 @@ static func compact(control: Control, font_size: int, padding_v: int,
 ## because zero is a real trim a caller may ask for.
 const KEEP_BUTTON_PADDING_H := -1
 
+## **A WARN-OFF BUTTON AS ITS PICTURE** (#844), in the picture's own colours: the button's words become the first line of its
+## hover, over whatever hover it had. The one drawing every warn-off card, panel and form uses, so the same act looks the same.
+static func draw_as_picture(button: Button, mark: String) -> void:
+    button.tooltip_text = button.text if button.tooltip_text == "" \
+        else HudWarnVocab.ACTION_HOVER_FORMAT % [button.text, button.tooltip_text]
+    button.text = ""
+    button.icon = HudSprites.for_mark(mark)
+    button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    button.custom_minimum_size = Vector2(HudWarnVocab.ACTION_ICON_MIN_WIDTH, HudWarnVocab.ACTION_ICON_HEIGHT)
+    HudStyle.tint_button_icon(button, Color.WHITE, HudWarnVocab.ACTION_ICON_SIZE)
+    button.add_theme_color_override("icon_hover_color", Color.WHITE)
+    trim_button_padding(button, HudWarnVocab.ACTION_ICON_PADDING, HudWarnVocab.ACTION_ICON_PADDING)
+
 ## The chrome half of `compact`, on its own for a control that must keep its TYPE SIZE and trim only
 ## the box around it. Does nothing to a non-Button (a Label has no stylebox to squeeze).
 ##

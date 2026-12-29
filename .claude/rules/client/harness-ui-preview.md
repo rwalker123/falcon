@@ -2660,7 +2660,7 @@ this arc's cross-ref put those keys in.
 
 **The other three of the arc's seven were already covered** and are worth not re-covering:
 `improvements.gd`'s existing block authors `patch_upkeep_material_demand` /
-`patch_upkeep_material_supplied` and asserts the tended row wears `⚠ slipping`, and
+`patch_upkeep_material_supplied` and asserts the tended row wears `⚠` (the state word is gone, the hover says it), and
 `tile_meter_blocked_materials` authors `patch_build_material_cost` and asserts the refusal NAMES the
 good in DANGER ink. Those renderers were correct all along — only the cross-ref feeding them was
 missing, which is why the fix moved no frame: a clean run is **1614 `PASS`, exit 0**, five more than
@@ -3827,7 +3827,7 @@ Squads). The tab is checked through `build_zone()` hosted on a card, since the p
 page's army zone: `oob_tab_tribe_ten`, `oob_tab_city`, `oob_tab_city_again`, `oob_tab_nation`, `oob_tab_empty`. The
 full view: `oob_view_tribe_ten` (the greyed ghost slot), `oob_view_city` (the enabled slot), `oob_view_nation_default`
 (the default folds), `oob_view_nation_problem` (after one stepper step: branch unfolded, Squad selected, Equipment),
-`oob_view_nation_fit`, `oob_view_menu`, `oob_view_rename`, `oob_view_chooser`. Claims read the node names listed in
+`oob_view_nation_fit`, `oob_view_menu`, `oob_view_rename`, `oob_view_march_bar`. Claims read the node names listed in
 `hud-modules.md`'s order-of-battle row; the pick commit sends `unit_march` / `unit_attack` per ticked Squad by
 equality. `sighting.gd` drives the same pick for an army and for a last-seen band. `band_panel_preview`'s faction
 states expect four zones and the `Army` tab. Judge every run by exit status.
@@ -3864,3 +3864,32 @@ their surface: the `N recipes` popup and its owned-at-tier column (the Make pick
 it), the ledger's group folds, the Owned cell's tier-word negative, the shrug dimming (the overlay dims
 nothing for a shrug), the event-bar overlay bound and the re-render rect and scroll-offset pair (the overlay's
 panels mount once and keep their scroll; `ProductionLayout` is pure arithmetic over the room).
+
+## `chapters/stage_narrow.gd` and `stage_fit.gd` — surfaces inside their stage (#1185)
+
+Both hold every stage surface to its region. `stage_narrow.gd` stages each one once at a 568px region;
+`stage_fit.gd` stages the ones that RE-FORM for a narrow room, with full content, at that region and at the
+real one: a 1920x1080 window with the band panel docked left at its own width, asserted to be 768px.
+
+- **`StageNarrow.assert_inside` judges what is DRAWN.** It walks the surface's visible descendants, stopping
+  at a scroller or a clipping node (counting that node itself), and holds the furthest left and right edges
+  to the region; a scroller's content must also fit its width. The surface's own rect says nothing: an
+  `AutoSizingPanel` is a plain `Control`, which keeps the width it is given while the card inside spills out.
+  Sabotage-verified by forcing the wide knowledge form, the three-across outfitting card and the normal battle
+  box: each fails.
+- **`stage_fit.gd` is LAST in `CHAPTERS`.** It takes down the Band/City panel the logistics chapters leave
+  standing and pushes its own roster, turn and catalogues, which every later frame would carry.
+- **What it drives:** the knowledge screen's ways in and out of a reading in the tight form, by real clicks
+  (`‹ <list>`, a tab, a pill, `open_on_filter`, `close_detail`), the kept scroll offset and the card size that never
+  moves; the outfitting card as a grant and a take; the after-the-battle card; the battle panel through
+  a replay with 1100 against 1500, an onlooker's two long names and a victory choice; and the Production menu in
+  both rooms, with the tight room's goods view, a good's page and the Make page.
+- **Frames:** `stage_room_*` (768) and `stage_narrow_*` (568).
+
+## `chapters/send_modes.gd` (#844)
+
+March on…, Send soldiers… at a site and Recall… as order-of-battle send modes: each mode's opening ticks, the parent's
+tri-state, a box that cannot go and its reason, one command per ticked leaf by equality (army, camp, site hex and herd,
+recall; muster on each that has it; no `food=`), the site flow Shared sites -> chart -> Send / ✕ -> Shared sites, the
+contract confirm first, Esc, and no `CheckBox` in the view. Frames `oob_site_mode`, `oob_recall_mode`, `oob_march_mode`
+and the real 3840x1050 `oob_march_mode_wide`, `oob_recall_mode_wide`, `oob_site_mode_wide`.

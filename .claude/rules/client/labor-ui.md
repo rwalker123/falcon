@@ -4542,8 +4542,8 @@ question stopped being worth a row. `selection-card.md` → "RETIRED — `Keeper
 full autopsy, including the four-hazard rule that makes the resulting silence safe.
 
 **`upkeepWorkersNeeded` IS STILL PUBLISHED AND STILL A SIZE RATHER THAN AN ORDER** — what this
-source's keeping is worth in hands — and `keepers_wanted` still reads it, for the one line that
-survives the retirement: `HERDERS_SHED_FORMAT`, which quotes the count precisely because a head count
+source's keeping is worth in hands — and `keepers_wanted` still reads it, for the one place that
+survives the retirement: the herd card's ⚠ hover (`HERDERS_SHED_HOVER_FORMAT`), which quotes the count precisely because a head count
 only matters when it is short.
 
 **`keepers_wanted` / `is_under_kept` sit beside it over the same reader**, and the animal web's two

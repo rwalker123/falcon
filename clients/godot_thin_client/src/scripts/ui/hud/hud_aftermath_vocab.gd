@@ -219,3 +219,88 @@ static func summary(kind: String, detail: String) -> String:
 		return ""
 	var format := SUMMARY_GAINED_FORMAT if String(tokens["side"]) == HudEventVocab.SIDE_GAINED else SUMMARY_LOST_FORMAT
 	return format % SUMMARY_JOIN.join(parts)
+
+# ---- an army that got away (`army_got_away`) -------------------------------------------------------------------------
+# Detail tokens: `status=fell_back|gone unit= enemy_unit= against= fought=0|1 next=home|camp [camp=<band>] x= y=
+# enemy_name= unit_name=`; a name's spaces travel as underscores.
+const KEY_UNIT := "unit"
+const KEY_ENEMY_UNIT := "enemy_unit"
+const KEY_STATUS := "status"
+const KEY_FOUGHT := "fought"
+const KEY_NEXT := "next"
+const KEY_CAMP := "camp"
+const KEY_ENEMY_NAME := "enemy_name"
+const KEY_UNIT_NAME := "unit_name"
+const STATUS_GONE := "gone"
+const NEXT_CAMP := "camp"
+## `camp` of a unit that goes home (band id 0 is a real band).
+const NO_CAMP := -1
+const NAME_SPACE := "_"
+const ESCAPE_FELL_BACK := "They fell back."
+const ESCAPE_GONE := "They are gone."
+const ESCAPE_NO_FIGHT := " No fight."
+const ESCAPE_HOME_ONE_FORMAT := "%s is heading home."
+const ESCAPE_HOME_MANY_FORMAT := "Your %d units are heading home."
+const ESCAPE_CAMP_ONE_FORMAT := "%s goes on to %s."
+const ESCAPE_CAMP_MANY_FORMAT := "Your %d units go on to %s."
+const ESCAPE_CAMP_UNNAMED := "their camp"
+const ESCAPE_ROW_FELL_BACK := "%s fell back."
+const ESCAPE_ROW_GONE := "%s is gone."
+const SENTENCE_JOIN := " "
+
+## The tokens of one `army_got_away` row: `{unit, enemy_unit, gone, fought, camp, enemy_name, unit_name}`; `camp` is
+## `NO_CAMP` for a unit that goes home.
+static func parse_escape(detail: String) -> Dictionary:
+	var to_camp := HudEventVocab.detail_token(detail, KEY_NEXT) == NEXT_CAMP
+	return {
+		"unit": _int_token(detail, KEY_UNIT), "enemy_unit": _int_token(detail, KEY_ENEMY_UNIT),
+		"gone": HudEventVocab.detail_token(detail, KEY_STATUS) == STATUS_GONE,
+		"fought": _int_token(detail, KEY_FOUGHT) != 0,
+		"camp": _int_token(detail, KEY_CAMP) if to_camp else NO_CAMP,
+		"enemy_name": HudEventVocab.detail_token(detail, KEY_ENEMY_NAME).replace(NAME_SPACE, SENTENCE_JOIN),
+		"unit_name": HudEventVocab.detail_token(detail, KEY_UNIT_NAME).replace(NAME_SPACE, SENTENCE_JOIN),
+	}
+
+## `They fell back. No fight.`; without the last two words when a battle was fought on the way.
+static func escape_head(tokens: Dictionary) -> String:
+	var head := ESCAPE_GONE if bool(tokens["gone"]) else ESCAPE_FELL_BACK
+	return head if bool(tokens["fought"]) else head + ESCAPE_NO_FIGHT
+
+## The dock row's label: the panel's headline with the army as its subject.
+static func escape_label(detail: String) -> String:
+	var tokens := parse_escape(detail)
+	var label := (ESCAPE_ROW_GONE if bool(tokens["gone"]) else ESCAPE_ROW_FELL_BACK) % tokens["enemy_name"]
+	return label if bool(tokens["fought"]) else label + ESCAPE_NO_FIGHT
+
+## What the units that were after it do now: those going home in one sentence, those going on to a camp in another.
+## `chasers` are `parse_escape` rows, `camp_label` a `(band id) -> String`.
+static func escape_line(chasers: Array, camp_label: Callable) -> String:
+	var home: Array = []
+	var by_camp: Dictionary = {}
+	for chaser_variant in chasers:
+		var chaser: Dictionary = chaser_variant
+		var camp := int(chaser["camp"])
+		if camp == NO_CAMP:
+			home.append(chaser)
+		else:
+			by_camp[camp] = by_camp.get(camp, []) + [chaser]
+	var parts: Array[String] = []
+	if home.size() == 1:
+		parts.append(ESCAPE_HOME_ONE_FORMAT % home[0]["unit_name"])
+	elif not home.is_empty():
+		parts.append(ESCAPE_HOME_MANY_FORMAT % home.size())
+	for camp in by_camp:
+		var going: Array = by_camp[camp]
+		var label := String(camp_label.call(int(camp)))
+		if label == "":
+			label = ESCAPE_CAMP_UNNAMED
+		parts.append(ESCAPE_CAMP_ONE_FORMAT % [going[0]["unit_name"], label] if going.size() == 1
+			else ESCAPE_CAMP_MANY_FORMAT % [going.size(), label])
+	return SENTENCE_JOIN.join(parts)
+
+## The result panel's model for an army that got away, in `model`'s shape with no goods.
+static func escape_model(chasers: Array, camp_label: Callable) -> Dictionary:
+	var first: Dictionary = chasers[0]
+	var enemy := String(first["enemy_name"])
+	return {"title": enemy.to_upper(), "head": escape_head(first), "line": escape_line(chasers, camp_label),
+		"color": HudStyle.INK, "groups": [], "surface_title": HudStageVocab.TITLE_ESCAPE_FORMAT % enemy}

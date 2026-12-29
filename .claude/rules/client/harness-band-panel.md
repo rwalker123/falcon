@@ -2230,12 +2230,18 @@ per dock rather than per list: the Work sections (34-source fixture), the Band z
 parties), the Peoples roster (40 ties) and the Trade tab (40 history rows) each scroll the PAGE partway down
 on a side dock, plus a bottom-dock case that scrolls the page horizontally. Each case crops the viewport to
 the scroll's rect, pushes the SAME roster through `update_band_alerts` (what a turn does), and for each of
-the first three drawn frames (`await RenderingServer.frame_post_draw`) requires a NEW scroll node, a row at
+the first three drawn frames (`_drawn_frame`, below) requires a NEW scroll node, a row at
 the same global position, an equal offset (`scroll_vertical`, or `scroll_horizontal` on the bottom dock) and
 byte-identical pixels. **Preconditions** keep it honest: at least 120px of range and an offset of at least
 60px, else it would pass on an unscrolled page. **Sabotage-verified**: restoring the old
 `await process_frame` then setting the value fails drawn frame 1 of every case and passes frames 2 and 3 —
 which is the flash.
+
+**`_drawn_frame` forces its own draw and never awaits `RenderingServer.frame_post_draw`.** macOS posts no draws
+for a window that is fully covered (a game running full screen is enough), so that await hung the run there
+until the watchdog ended it, on an unchanged tree. It waits on a zero-second timer, which fires after the
+frame's processing and deferred layout but before the next `process_frame`; waiting on `process_frame`
+instead would let a one-frame-late correction land first and hide the flash.
 
 **The page-change half** (`_page_change`, through the real cycler): the page is scrolled on the first band,
 then a second band, the first again, and the faction page are visited, and the page must read offset 0 on

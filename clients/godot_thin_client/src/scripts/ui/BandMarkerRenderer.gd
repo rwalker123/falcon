@@ -117,8 +117,10 @@ func food_dots() -> Dictionary:
 func camp_on_tile(tile: Vector2i) -> Dictionary:
 	if not _groups_by_tile.has(tile):
 		return {}
-	var group: Array = _groups_by_tile[tile]
-	return group[_active_index(group)]
+	# A party the living land draws as people is on the ground already, so it is never a card.
+	var group: Array = (_groups_by_tile[tile] as Array).filter(func(unit: Dictionary) -> bool:
+		return not _view.living_land_draws_party(tile, int(unit.get("entity", -1))))
+	return group[_active_index(group)] if not group.is_empty() else {}
 
 ## The camp's art alone (its stage sprite or glyph), fitted into a `fit`-px box centred at `at` (a card's content).
 func draw_camp_art(unit: Dictionary, at: Vector2, fit: float, dim: bool) -> void:
@@ -530,6 +532,14 @@ func _draw_band_captions(active: Dictionary, center: Vector2, token_radius: floa
 
 func _draw_band_token(unit: Dictionary, center: Vector2, token_radius: float, dim: bool) -> void:
 	if bool(unit.get("is_expedition", false)):
+		# The living land draws a travelling party as people, so no disc over them.
+		var party_pos := Array(unit.get("pos", []))
+		var party_tile := Vector2i(int(party_pos[0]), int(party_pos[1])) if party_pos.size() == 2 else Vector2i(-1, -1)
+		if _view.living_land_draws_party(party_tile, int(unit.get("entity", -1))):
+			# The awaiting-orders pulse stays, round where the person stands.
+			_draw_expedition_phase_marks(unit,
+				center + _view.living_land_party_offset(party_tile) * _view.last_hex_radius, token_radius)
+			return
 		# A detached scouting party keeps its distinct hollow flag disc + awaiting-orders pulse
 		# (not a settlement glyph). Faction reads off the ring, so no nameplate banner is drawn
 		# (guarded in _draw_band_stack). Expeditions are lone on their tile, so `dim` is unused.

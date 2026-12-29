@@ -38,6 +38,9 @@ pub mod reference_basket;
 /// A tribe and its guard Squad, for tests that send a unit from home - see its own docs.
 pub mod army_rig;
 
+/// A tribe on paper, for a gate that asks `has_tribe`.
+pub mod tribe_stub;
+
 /// The player-process helpers the tests that drive a built `sim_ai` share — see its own docs.
 pub mod ai_process;
 
@@ -185,3 +188,6 @@ pub fn set_foot_pace(world: &mut bevy::prelude::World, hexes_per_turn: u32) {
     config.pace.on_foot = hexes_per_turn * core_sim::travel::TRAVEL_UNITS_PER_HEX;
     handle.replace(std::sync::Arc::new(config));
 }
+
+/// The three-people warn-off playtest's real-sockets harness (#844) - see its own docs.
+pub mod warn_off_play;

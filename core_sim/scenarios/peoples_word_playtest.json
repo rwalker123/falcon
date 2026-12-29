@@ -1,7 +1,7 @@
 {
   "name": "peoples_word_playtest",
   "opening": false,
-  "note": "The people's word. You are a band of 60 at (13, 11); the rival, a peaceful forager band of 40, camps four hexes east at (17, 11). A kept dirt road joins the camps, so offers and proposals travel at once. Both bands open fed and fully at work (no idle hand), and word is earned 0.02 a turn under treaty here (shipped 0.004), so trust reads in about six turns. You hold hide, fibre and bone the rival has none of, and plenty of stone and wood to give. 1) Send a trade party with an offer (hide, fibre, bone) and note the return the rival names; decline it. 2) Send gifts (stone and wood) until the rival's goodwill passes 0.2, then propose a treaty with road rights: it accepts. 3) Let the treaty stand until both peoples' word reads trusted. 4) End the treaty: your word reads doubted at once. 5) Send the same offer again: the return is smaller. 6) Gift the goodwill back above 0.2 and propose again: the rival refuses on your word alone.",
+  "note": "The people's word. You are a band of 60 at (13, 11) with a small second band (Millstone, 6) beside it, the two of them one tribe; the rival, a peaceful forager band of 40 with its own small second band, also one tribe, camps four hexes east at (17, 11). Only a tribe can make a treaty, so each people holds one. A kept dirt road joins the camps, so offers and proposals travel at once. Both bands open fed and fully at work (no idle hand), and word is earned 0.02 a turn under treaty here (shipped 0.004), so trust reads in about six turns. You hold hide, fibre and bone the rival has none of, and plenty of stone and wood to give. 1) Send a trade party with an offer (hide, fibre, bone) and note the return the rival names; decline it. 2) Send gifts (stone and wood) until the rival's goodwill passes 0.2, then propose a treaty with road rights: it accepts. 3) Let the treaty stand until both peoples' word reads trusted. 4) End the treaty: your word reads doubted at once. 5) Send the same offer again: the return is smaller. 6) Gift the goodwill back above 0.2 and propose again: the rival refuses on your word alone.",
   "world": {
     "preset": "earthlike",
     "width": 80,
@@ -110,6 +110,43 @@
               "wood": 80
             }
           }
+        },
+        {
+          "id": "home_two",
+          "militia": 0,
+          "at": [
+            12,
+            10
+          ],
+          "size": 6,
+          "ages": {
+            "children": 0.0,
+            "working": 0.9,
+            "elders": 0.1
+          },
+          "founding_lines": 8,
+          "larder": [
+            {
+              "class": "dry",
+              "amount": 200
+            }
+          ],
+          "auto_craft": true,
+          "stock": {
+            "kits": {
+              "gathering": 30,
+              "big_game": 6,
+              "trapping": 3,
+              "tillage": 10,
+              "sledding": 10
+            },
+            "items": {},
+            "materials": {
+              "wood": 200,
+              "stone": 200
+            }
+          },
+          "leader": true
         }
       ],
       "labor": [
@@ -164,6 +201,58 @@
         {
           "assign_labor": {
             "band": "home",
+            "role": "hunt",
+            "workers": 0,
+            "fauna_id": "boar",
+            "take_species": [],
+            "move_with_herd": false,
+            "leave_kill": false
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home",
+            "role": "roadwork",
+            "workers": 0,
+            "take_species": [],
+            "move_with_herd": false,
+            "leave_kill": false
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home_two",
+            "role": "forage",
+            "workers": 0,
+            "target_x": 12,
+            "target_y": 9,
+            "take_species": [],
+            "move_with_herd": false,
+            "leave_kill": false
+          }
+        },
+        {
+          "band_order": {
+            "band": "home_two",
+            "kind": "food",
+            "action": "release"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home_two",
+            "role": "forage",
+            "workers": 0,
+            "target_x": 12,
+            "target_y": 9,
+            "take_species": [],
+            "move_with_herd": false,
+            "leave_kill": false
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "home_two",
             "role": "forage",
             "workers": 0,
             "target_x": 12,
@@ -178,28 +267,7 @@
             "band": "home",
             "role": "hunt",
             "workers": 0,
-            "fauna_id": "boar",
-            "take_species": [],
-            "move_with_herd": false,
-            "leave_kill": false
-          }
-        },
-        {
-          "assign_labor": {
-            "band": "home",
-            "role": "hunt",
-            "workers": 0,
             "fauna_id": "sheep",
-            "take_species": [],
-            "move_with_herd": false,
-            "leave_kill": false
-          }
-        },
-        {
-          "assign_labor": {
-            "band": "home",
-            "role": "roadwork",
-            "workers": 0,
             "take_species": [],
             "move_with_herd": false,
             "leave_kill": false
@@ -249,7 +317,15 @@
         }
       ],
       "pens": [],
-      "bench": []
+      "bench": [],
+      "tribes": [
+        {
+          "bands": [
+            "home",
+            "home_two"
+          ]
+        }
+      ]
     },
     {
       "faction": 1,
@@ -340,6 +416,43 @@
             "items": {},
             "materials": {}
           }
+        },
+        {
+          "id": "rival_two",
+          "militia": 0,
+          "at": [
+            19,
+            10
+          ],
+          "size": 6,
+          "ages": {
+            "children": 0.0,
+            "working": 0.9,
+            "elders": 0.1
+          },
+          "founding_lines": 8,
+          "larder": [
+            {
+              "class": "dry",
+              "amount": 200
+            }
+          ],
+          "auto_craft": true,
+          "stock": {
+            "kits": {
+              "gathering": 30,
+              "big_game": 6,
+              "trapping": 3,
+              "tillage": 10,
+              "sledding": 10
+            },
+            "items": {},
+            "materials": {
+              "wood": 200,
+              "stone": 200
+            }
+          },
+          "leader": true
         }
       ],
       "labor": [
@@ -348,32 +461,20 @@
             "band": "rival",
             "role": "forage",
             "workers": 0,
+            "target_x": 18,
+            "target_y": 12,
+            "take_species": [],
+            "move_with_herd": false,
+            "leave_kill": false
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "rival",
+            "role": "forage",
+            "workers": 0,
             "target_x": 17,
             "target_y": 12,
-            "take_species": [],
-            "move_with_herd": false,
-            "leave_kill": false
-          }
-        },
-        {
-          "assign_labor": {
-            "band": "rival",
-            "role": "forage",
-            "workers": 0,
-            "target_x": 18,
-            "target_y": 12,
-            "take_species": [],
-            "move_with_herd": false,
-            "leave_kill": false
-          }
-        },
-        {
-          "assign_labor": {
-            "band": "rival",
-            "role": "forage",
-            "workers": 0,
-            "target_x": 18,
-            "target_y": 10,
             "take_species": [],
             "move_with_herd": false,
             "leave_kill": false
@@ -416,6 +517,49 @@
         },
         {
           "assign_labor": {
+            "band": "rival_two",
+            "role": "forage",
+            "workers": 0,
+            "target_x": 18,
+            "target_y": 10,
+            "take_species": [],
+            "move_with_herd": false,
+            "leave_kill": false
+          }
+        },
+        {
+          "band_order": {
+            "band": "rival_two",
+            "kind": "food",
+            "action": "release"
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "rival_two",
+            "role": "forage",
+            "workers": 0,
+            "target_x": 18,
+            "target_y": 10,
+            "take_species": [],
+            "move_with_herd": false,
+            "leave_kill": false
+          }
+        },
+        {
+          "assign_labor": {
+            "band": "rival_two",
+            "role": "forage",
+            "workers": 0,
+            "target_x": 18,
+            "target_y": 10,
+            "take_species": [],
+            "move_with_herd": false,
+            "leave_kill": false
+          }
+        },
+        {
+          "assign_labor": {
             "band": "rival",
             "role": "hunt",
             "workers": 0,
@@ -428,10 +572,26 @@
       ],
       "roads": [],
       "pens": [],
-      "bench": []
+      "bench": [],
+      "tribes": [
+        {
+          "bands": [
+            "rival",
+            "rival_two"
+          ]
+        }
+      ]
     }
   ],
-  "tiles": [],
+  "tiles": [
+    {
+      "at": [
+        13,
+        11
+      ],
+      "belief": 40.0
+    }
+  ],
   "herds": [
     {
       "id": "fowl",

@@ -17,6 +17,7 @@ WHAT'S IN HERE
   sim_ai.exe              a rival player (started automatically, one per rival)
   shadow_scale_godot.dll  game engine plug-in (leave it next to the client)
   *.pck                   game data (leave it next to the client)
+  narrator_model          the narrator's voice (leave it next to the client)
 
 Everything must stay in the same folder.
 

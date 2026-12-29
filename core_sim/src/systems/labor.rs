@@ -11,6 +11,7 @@ use crate::belief_config::{BeliefConfig, BeliefConfigHandle};
 use crate::components::{BandId, BandWorkforce, BuildCrew, ExcessRejoining};
 use crate::intensification::{CostScale, RungStanding, SourceKind};
 use crate::ladder_ids::BranchId;
+use crate::leaders::LeaderSpecialty;
 use crate::work_party::{WorkParty, WALKS_BACK_TO_ITS_ROW, WALKS_PLAIN};
 
 /// **"Is this crew actually working the source?"** — THE eligibility term that replaced the
@@ -380,6 +381,12 @@ pub struct PerTileWorks<'w> {
     /// What practice credited each people this turn - every lesson the pass credits to the ledger
     /// is recorded here too (`crate::knowledge_practice`).
     pub practice: ResMut<'w, crate::knowledge_practice::KnowledgePracticeThisTurn>,
+    /// The sources each people promised to leave: the chief's listing skips them
+    /// (`source_holders::SourceHolders`).
+    pub promises: Option<Res<'w, crate::warn_off::LeavePromises>>,
+    /// The soldiers holding sources against a people: the same keep-off as a promise
+    /// ([`crate::source_holders::SourceHolders::with_held`]).
+    pub order_of_battle: Option<Res<'w, crate::army::OrderOfBattle>>,
 }
 
 /// The config handles [`advance_labor_allocation`] reads, bundled into one `SystemParam` so the
@@ -6249,6 +6256,8 @@ pub fn advance_labor_allocation(
         visibility,
         cities,
         mut practice,
+        promises,
+        order_of_battle,
     } = per_tile;
     // # ⛔ THIS PASS MAY RUN ONCE PER LOGISTICS CLEAR, AND A SECOND RUN OVERSTATES THE KEEPING
     //
@@ -6472,12 +6481,16 @@ pub fn advance_labor_allocation(
             (parts.4.copied(), parts.1.faction, parts.2, camp)
         }),
         (grid_width, wrap_horizontal),
-    );
+    )
+    .with_promises(promises.as_deref().unwrap_or(&Default::default()))
+    .with_held(order_of_battle.as_deref());
     // **THE CHIEF ROWS A NEARER BAND TOOK THE SOURCE FROM AFTER THEIR OWN BAND HAD ALREADY RUN**: a
     // band settled earlier in band order cannot see a nearer band list a source later in the same
     // pass, so the nearer band names the rows to retire and they go once every band has run, before
     // anything is published.
     let mut trailing_rows: Vec<(BandId, String)> = Vec::new();
+    // The tribe works already credited this turn: two carriers of one work finish one build.
+    let mut credited_tribe_works: Vec<(crate::tribe::TribeId, BuildSource)> = Vec::new();
     for (_, band_entity) in band_order {
         let Ok((
             _,
@@ -11695,6 +11708,36 @@ pub fn advance_labor_allocation(
                         }
                         keeping.keep_hands
                     };
+                    // **Keeping a standing monument earns toward a Religious Leader**, by the work
+                    // paid: for the tribe when the monument is one of its works, else for the band.
+                    if let Some(leadership) = band_leadership.as_deref_mut() {
+                        if tile_improvements.holds_monument(*tile, &belief_cfg) {
+                            if keeping.kept > 0.0 {
+                                let help = leadership.work_help(LeaderSpecialty::Religious) as f32;
+                                if let Some(improvement) = tile_improvements.get_mut(*tile, *branch)
+                                {
+                                    improvement.keeper_help = improvement.keeper_help.max(help);
+                                }
+                            }
+                            let points = f64::from(keeping.kept)
+                                * leadership_cfg.practice_per_monument_keeping;
+                            let tribes_work = configs
+                                .tribes
+                                .as_deref()
+                                .and_then(|tribes| tribes.tribe_of(band_id?))
+                                .is_some_and(|tribe| {
+                                    tribe
+                                        .works
+                                        .iter()
+                                        .any(|work| work.same_site(*tile, *branch))
+                                });
+                            if tribes_work {
+                                leadership.park_for_tribe(LeaderSpecialty::Religious, points);
+                            } else {
+                                leadership.bank_points(LeaderSpecialty::Religious, points);
+                            }
+                        }
+                    }
                     charge_keeping_wear(
                         band_equipment.as_deref_mut(),
                         &equipment_cfg,
@@ -11808,6 +11851,12 @@ pub fn advance_labor_allocation(
                                 // into a rung nobody ordered.
                                 let position = (improvement.position() + accrual).min(base + width);
                                 improvement.set_position(position, &ladder);
+                                // The finished build leaves through the completion seam, which
+                                // announces it and banks the leadership practice it earned.
+                                if ladder.at_or_above(improvement.held_rung(), destination) {
+                                    completed
+                                        .push((tile_source.clone(), BuildJob::Climb(destination)));
+                                }
                             }
                             charge_build_wear(
                                 band_equipment.as_deref_mut(),
@@ -12372,6 +12421,16 @@ pub fn advance_labor_allocation(
         // its cost is the last building turn, exactly as the accrue-after-take ordering promises the
         // pre-commit forecast.
         for (source, job) in &completed {
+            // Read before the entry is retired: whether this was the tribe's build.
+            let tribe_work = configs.tribes.as_deref().and_then(|tribes| {
+                let tribe = tribes.tribe_of(band_id?)?;
+                crate::tribe_levy::build_is_levied(
+                    &crate::tribe_levy::tribe_levied_builds(tribe, &ladder),
+                    &allocation,
+                    source,
+                )
+                .then_some(tribe.id)
+            });
             // A completion another band finished retires nothing here and announces nothing: this
             // band never had the entry.
             if !allocation.stop_build(source) {
@@ -12381,10 +12440,24 @@ pub fn advance_labor_allocation(
             // quantum of practice toward a leader. A rung flag, not a test of which rung it is
             // (`RungDef::directed_work`); the pen's ring and a herd's output commitment are not
             // rung builds and bank nothing.
+            // A tribe work earns for the TRIBE, once however many members carried it, and not
+            // for the carrying band.
             if let (BuildJob::Climb(rung), Some(leadership)) = (job, band_leadership.as_deref_mut())
             {
                 if let Some(def) = ladder.rung_by_id(*rung) {
-                    leadership.credit_directed_build(&leadership_cfg, def);
+                    match tribe_work {
+                        None => leadership.credit_directed_build(&leadership_cfg, def),
+                        Some(tribe) if def.directed_work => {
+                            if !credited_tribe_works.contains(&(tribe, source.clone())) {
+                                credited_tribe_works.push((tribe, source.clone()));
+                                leadership.park_for_tribe(
+                                    LeaderSpecialty::Civic,
+                                    leadership_cfg.practice_per_directed_build,
+                                );
+                            }
+                        }
+                        Some(_) => {}
+                    }
                 }
             }
             let (channel, verb) = match job {
