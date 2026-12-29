@@ -33,9 +33,7 @@ SOURCES = {
     "stream": BIGSOUNDBANK.format("3222"),
     "fire": BIGSOUNDBANK.format("0989"),
     "talk": BIGSOUNDBANK.format("2969"),
-    "adze": BIGSOUNDBANK.format("0705"),
     "cloth": BIGSOUNDBANK.format("1104"),
-    "saw": BIGSOUNDBANK.format("0559"),
     "wicker": BIGSOUNDBANK.format("0865"),
     "goats": BIGSOUNDBANK.format("1377"),
     "horse": BIGSOUNDBANK.format("0859"),
@@ -49,6 +47,7 @@ SOURCES = {
     "axe": KEPT / "axe.flac",  # trp, Freesound 573812, CC0: 49 of its 60 seconds
     "boar": KEPT / "boar.flac",  # felix.blume, Freesound 612995, CC0: four bursts of its 246 seconds
     "bone": KEPT / "bone.flac",  # qubodup, Freesound 743230, CC0: all half a second
+    "carving": KEPT / "carving.flac",  # Benboncan, Freesound 59961, CC Attribution 4.0: 47 of its 153 seconds
     "seal": KEPT / "seal.flac",  # polymorpheva, Freesound 91560, CC0: its first 19 seconds, before a siren
     "grouse": KEPT / "grouse.flac",  # inchadney, Freesound 157162, CC Attribution 4.0: four calls of its 264 seconds
     "stone": KEPT / "stone.flac",  # qubodup, Freesound 184383, CC0: all 10 seconds
@@ -270,10 +269,8 @@ def bone_working():
 
 
 def woodworking():
-    """A stone-toothed saw, and an adze tapping."""
-    saw = at_work(strokes("saw", 10, .45, 150, 4200, .8, .1), .85, 12, spell=(6, 12), rest=(3, 6))
-    adze = at_work(strokes("adze", 10, .4, 150, 5000, 1.45), .75, 13, spell=(3, 7), rest=(4, 8))
-    return .6 * saw + adze
+    """A mallet on a chisel, just as it was recorded."""
+    return loop(band(recording("carving"), 70, 9000), .5)
 
 
 def weaving():
