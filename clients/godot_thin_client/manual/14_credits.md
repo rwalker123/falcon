@@ -8,6 +8,7 @@
 | Cutting wood | Axe chop sequence v2 MIXED.flac by TRP -- https://freesound.org/s/573812/ -- License: Creative Commons 0 |
 | Breaking stone, and chipping flint | Gathering Stone Resources.flac by qubodup -- https://freesound.org/s/184383/ -- License: Creative Commons 0 |
 | Carving wood | Wood Carving Off Mic.wav by Benboncan -- https://freesound.org/s/59961/ -- License: Attribution 4.0. Cut and filtered for the game |
+| Working hides | Frottement 2 05.wav by hubertmichel -- https://freesound.org/s/40540/ -- License: Attribution 3.0. Cut and filtered for the game |
 | Carving bone | Bone Carving by qubodup -- https://freesound.org/s/743230/ -- License: Creative Commons 0 |
 | Wild boar | Wild boars by felix.blume -- https://freesound.org/s/612995/ -- License: Creative Commons 0 |
 | Grouse | Black Grouse.wav by inchadney -- https://freesound.org/s/157162/ -- License: Attribution 4.0. Cut and filtered for the game |

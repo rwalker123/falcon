@@ -50,6 +50,7 @@ SOURCES = {
     "carving": KEPT / "carving.flac",  # Benboncan, Freesound 59961, CC Attribution 4.0: 47 of its 153 seconds
     "seal": KEPT / "seal.flac",  # polymorpheva, Freesound 91560, CC0: its first 19 seconds, before a siren
     "grouse": KEPT / "grouse.flac",  # inchadney, Freesound 157162, CC Attribution 4.0: four calls of its 264 seconds
+    "skin": KEPT / "skin.flac",  # hubertmichel, Freesound 40540, CC Attribution 3.0: a hand on a drum skin, all 2 seconds
     "stone": KEPT / "stone.flac",  # qubodup, Freesound 184383, CC0: all 10 seconds
     "stag": KEPT / "stag.flac",  # naturenotesuk, Freesound 757773, CC Attribution 4.0: four bouts of its 148 seconds
     "elephant": COMMONS.format("4/40/Elephant_voice_-_trumpeting.ogg"),  # Info-farmer, CC0
@@ -252,10 +253,12 @@ def knapping():
 
 
 def tanning():
-    """A hide being scraped: long dull strokes."""
-    a = at_work(strokes("cloth", 8, .5, 250, 3800, .62, .12), 1.15, 9)
-    b = at_work(strokes("cloth", 8, .5, 250, 2500, .52, .12), 1.5, 10)
-    return a + .5 * b
+    """A hide rubbed and scraped: a hand on a drum skin, above the note the drum hums."""
+    x = band(band(recording("skin"), 480, 6000), 480, 6000)
+    rubs = [slower(fade(x[int(a * RATE):int(b * RATE)], .06, .16), f)
+            for a, b in ((.03, .5), (.53, 1.0), (1.03, 1.52), (1.54, 2.05)) for f in (.68, .78, .9)]
+    return (at_work(rubs, .78, 9, spell=(5, 12), rest=(1.2, 2.8), uneven=.12)
+            + .45 * at_work(rubs, 1.05, 10, spell=(3, 7), rest=(2.0, 4.0)))
 
 
 def bone_working():

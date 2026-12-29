@@ -83,6 +83,7 @@ Zoom scales everything: nearly silent with the whole map in view, full from `ZOO
 | BigSoundBank (Joseph Sardin) | CC0 |
 | US National Park Service: wolf, elk | Public domain; asks for credit "where appropriate" |
 | Freesound 573812 (TRP): axe | CC0 |
+| Freesound 40540 (hubertmichel): hide | CC Attribution 3.0 |
 | Freesound 59961 (Benboncan): wood carving | CC Attribution 4.0 |
 | Freesound 184383 and 743230 (qubodup): stone and flint; bone | CC0 |
 | Freesound 612995 (felix.blume): boar | CC0 |
@@ -104,7 +105,7 @@ the goat (`CALL_FILES`). The two invented species are slowed too: steppe runners
 out; keep it that way when changing `fireside`.
 
 `at_work` lays out single strokes with a person's uneven rhythm, for a recording too short to loop whole. The crafts
-are cut the same way: a hide is a rubbed coat, flint is the lighter blows on rock, bone is one half-second stroke at
+are cut the same way: a hide is a hand on a drum skin, with the drum's own note filtered out, flint is the lighter blows on rock, bone is one half-second stroke at
 many speeds. A whetstone slowed down squeals like a pig. **A lone clean
 knock sounds like a ball being hit**, worse with an echo: use the real work, whole where it is long enough
 (`cutting_wood`, `woodworking`), and keep what crumbles after each blow where it is not (`breaking_stone`).
