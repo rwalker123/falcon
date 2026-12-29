@@ -35,7 +35,7 @@ pub const PORT_BLOCK_STRIDE: u16 = 10;
 pub const PORT_SLOT_COUNT: u16 = 100;
 
 /// Directory name used under the per-user app-data root for the ports file.
-const PORTS_FILE_DIR: &str = "ShadowScale";
+const PORTS_FILE_DIR: &str = "OutOfTheCradle";
 /// File name of the ports handshake file.
 const PORTS_FILE_NAME: &str = "ports.json";
 /// Relative fallback path under `$HOME` on Linux when `XDG_STATE_HOME` is unset.

@@ -168,8 +168,8 @@ if ! BUILD_NUMBER="$build_number" "$build_dir/scripts/build_windows.sh"; then
     echo "FAILED — the Windows package did not build. Nothing was published." >&2
     exit 1
 fi
-windows_zip="$build_dir/dist/windows/ShadowScale-windows-b$build_number.zip"
-macos_zip="$build_dir/dist/macos/ShadowScale-macos-b$build_number.zip"
+windows_zip="$build_dir/dist/windows/OutOfTheCradle-windows-b$build_number.zip"
+macos_zip="$build_dir/dist/macos/OutOfTheCradle-macos-b$build_number.zip"
 for zip_path in "$windows_zip" "$macos_zip"; do
     if [[ ! -f "$zip_path" ]]; then
         echo "FAILED — the build finished but $zip_path is missing. Nothing was published." >&2

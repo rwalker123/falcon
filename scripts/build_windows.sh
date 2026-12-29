@@ -5,15 +5,15 @@
 # Produces a self-contained ZIP a Windows playtester unzips and runs, with no
 # toolchain, no Godot, and no config files on their side:
 #
-#   ShadowScale-windows/
-#     ShadowScale.exe                # double-click THIS — starts the server, then the client
+#   OutOfTheCradle-windows/
+#     Out of the Cradle.exe                # double-click THIS — starts the server, then the client
 #     server.exe                     # core_sim server (binds 127.0.0.1:41001-41003)
-#     ShadowScaleClient.exe          # Godot thin client (+ its .pck)
+#     OutOfTheCradleClient.exe          # Godot thin client (+ its .pck)
 #     shadow_scale_godot.dll         # the GDExtension, beside the client exe
 #     README.txt
 #
 # This is a CLIENT/SERVER game: the Godot client connects to the server over TCP,
-# so the package ships BOTH and ShadowScale.exe starts them in order. The launcher
+# so the package ships BOTH and Out of the Cradle.exe starts them in order. The launcher
 # hands both halves an explicit SIM_PORTS_FILE so they rendezvous on whatever block
 # the server actually binds (see core_sim/src/port_alloc.rs), and puts the server in
 # a Job Object so Windows reaps it even if the launcher is killed.
@@ -41,15 +41,15 @@ DLL_NAME="shadow_scale_godot.dll"
 SERVER_NAME="server.exe"
 # The AI player program (crate `sim_ai`); the launcher starts one per rival seat.
 AI_NAME="sim_ai.exe"
-CLIENT_EXE="ShadowScaleClient.exe"
+CLIENT_EXE="OutOfTheCradleClient.exe"
 # cargo names the binary after the [[bin]] target; the package presents it as the
 # thing the player double-clicks, so it is renamed on copy.
-LAUNCHER_BIN="shadowscale_launcher.exe"
-LAUNCHER_EXE="ShadowScale.exe"
+LAUNCHER_BIN="outofthecradle_launcher.exe"
+LAUNCHER_EXE="Out of the Cradle.exe"
 PRESET="Windows Desktop"
 
 DIST_ROOT="$ROOT_DIR/dist/windows"
-PKG_NAME="ShadowScale-windows"
+PKG_NAME="OutOfTheCradle-windows"
 PKG_DIR="$DIST_ROOT/$PKG_NAME"
 
 # LLVM's lld-link + clang-cl come from the Homebrew llvm keg; put it on PATH so
@@ -61,7 +61,7 @@ elif [ -d /usr/local/opt/llvm/bin ]; then
 fi
 
 GODOT_BIN="${GODOT_BIN:-godot}"
-# When set (scripts/release_build.sh passes the build number), the zip is named ShadowScale-windows-b<N>.zip.
+# When set (scripts/release_build.sh passes the build number), the zip is named OutOfTheCradle-windows-b<N>.zip.
 BUILD_NUMBER="${BUILD_NUMBER:-}"
 
 info()  { printf '\033[1;36m[win-build]\033[0m %s\n' "$*"; }
@@ -135,4 +135,4 @@ info "Zipping package ..."
 info "Done."
 info "Package : $PKG_DIR"
 info "Zip     : $DIST_ROOT/$ZIP_NAME.zip"
-info "Hand the ZIP to a Windows playtester — they unzip and double-click ShadowScale.exe."
+info "Hand the ZIP to a Windows playtester — they unzip and double-click Out of the Cradle.exe."

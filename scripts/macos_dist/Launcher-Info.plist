@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Info.plist for the OUTER ShadowScale.app — the single bundle a macOS playtester
+  Info.plist for the OUTER Out of the Cradle.app — the single bundle a macOS playtester
   double-clicks. Its executable is the Rust launcher (crate `launcher`), which
   starts the server and the Godot client that live in Contents/Helpers/.
 
@@ -11,7 +11,7 @@
   PID and can reap the process tree on exit.
 
   CFBundleIdentifier must differ from the inner client's
-  (com.rwalker123.shadowscale.client, set in clients/godot_thin_client/export_presets.cfg)
+  (com.rwalker123.outofthecradle.client, set in clients/godot_thin_client/export_presets.cfg)
   — two bundles sharing one identifier confuses Launch Services.
 
   LSUIElement is deliberately NOT set: the launcher never touches the window
@@ -21,13 +21,13 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleName</key>
-	<string>ShadowScale</string>
+	<string>Out of the Cradle</string>
 	<key>CFBundleDisplayName</key>
-	<string>ShadowScale</string>
+	<string>Out of the Cradle</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.rwalker123.shadowscale</string>
+	<string>com.rwalker123.outofthecradle</string>
 	<key>CFBundleExecutable</key>
-	<string>shadowscale_launcher</string>
+	<string>outofthecradle_launcher</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleInfoDictionaryVersion</key>

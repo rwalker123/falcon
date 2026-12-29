@@ -36,7 +36,7 @@ const ENV_XDG_STATE_HOME := "XDG_STATE_HOME"
 ## Path fragments of the derived location. The server derives the same path from
 ## the same rules; keeping them as named constants avoids bare literals and makes
 ## a contract change greppable.
-const APP_DIR_NAME := "ShadowScale"
+const APP_DIR_NAME := "OutOfTheCradle"
 const PORTS_FILE_NAME := "ports.json"
 const MACOS_SUPPORT_FRAGMENT := "Library/Application Support"
 const LINUX_STATE_FRAGMENT := ".local/state"

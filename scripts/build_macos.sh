@@ -5,12 +5,12 @@
 # Produces a ZIP a macOS playtester unzips and runs, with no toolchain and no
 # config files on their side:
 #
-#   ShadowScale-macos/
-#     ShadowScale.app         # double-click — ONE bundle, everything inside it
-#       Contents/MacOS/shadowscale_launcher    # the launcher (crate `launcher`)
+#   OutOfTheCradle-macos/
+#     Out of the Cradle.app         # double-click — ONE bundle, everything inside it
+#       Contents/MacOS/outofthecradle_launcher    # the launcher (crate `launcher`)
 #       Contents/Helpers/server                # the core_sim server
 #       Contents/Helpers/sim_ai                # the AI player (crate `sim_ai`), one per rival
-#       Contents/Helpers/ShadowScaleClient.app # the Godot client (.dylib + data embedded)
+#       Contents/Helpers/OutOfTheCradleClient.app # the Godot client (.dylib + data embedded)
 #     README.txt
 #
 # Like the Windows build this is a CLIENT/SERVER package: the client connects to
@@ -24,7 +24,7 @@
 #
 # Env:
 #   GODOT_BIN      path to the godot binary (default: 'godot')
-#   BUILD_NUMBER   optional; when set, the zip is named ShadowScale-macos-b<N>.zip
+#   BUILD_NUMBER   optional; when set, the zip is named OutOfTheCradle-macos-b<N>.zip
 
 set -euo pipefail
 
@@ -37,14 +37,14 @@ DYLIB_NAME="libshadow_scale_godot.dylib"
 SERVER_NAME="server"
 # The AI player program (crate `sim_ai`); the launcher starts one per rival seat.
 AI_NAME="sim_ai"
-APP_NAME="ShadowScaleClient.app"
+APP_NAME="OutOfTheCradleClient.app"
 # The outer bundle the player double-clicks; the client .app nests inside it.
-LAUNCHER_APP="ShadowScale.app"
-LAUNCHER_NAME="shadowscale_launcher"
+LAUNCHER_APP="Out of the Cradle.app"
+LAUNCHER_NAME="outofthecradle_launcher"
 PRESET="macOS"
 
 DIST_ROOT="$ROOT_DIR/dist/macos"
-PKG_NAME="ShadowScale-macos"
+PKG_NAME="OutOfTheCradle-macos"
 PKG_DIR="$DIST_ROOT/$PKG_NAME"
 
 GODOT_BIN="${GODOT_BIN:-godot}"
@@ -74,6 +74,11 @@ LAUNCHER_SRC="$ROOT_DIR/target/release/$LAUNCHER_NAME"
 # --- 2. export the Godot client .app (headless) --------------------------------
 rm -rf "$PKG_DIR"
 mkdir -p "$PKG_DIR"
+# Import on its own first. An export in a checkout with no import cache imports as it goes, and Godot
+# has crashed (signal 11) part way through that. With the cache in place this takes seconds.
+info "Importing assets ..."
+"$GODOT_BIN" --headless --path "$GODOT_PROJECT" --import > /tmp/ss_godot_import_macos.log 2>&1 \
+  || die "Godot could not import the assets — see /tmp/ss_godot_import_macos.log"
 info "Exporting Godot client ('$PRESET') ..."
 # Godot can crash on SHUTDOWN after writing a perfectly good bundle, so the exit code alone
 # is not a trustworthy verdict — gate on the artifact and treat a late failure as a warning.
@@ -94,7 +99,7 @@ if [ "$godot_status" -ne 0 ]; then
   info "WARNING: Godot exited $godot_status but the export is complete — continuing."
 fi
 
-# --- 3. assemble the single ShadowScale.app bundle -----------------------------
+# --- 3. assemble the single Out of the Cradle.app bundle -----------------------------
 # One bundle, not a folder of loose pieces: the launcher is the bundle executable,
 # and the server + the Godot client .app ride along in Contents/Helpers/. The
 # player double-clicks ONE thing, and Gatekeeper has ONE thing to approve.

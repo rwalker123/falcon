@@ -16,14 +16,14 @@ server over local TCP (the client's default ports — snapshot `41002`, command
 is needed). Each package therefore ships **both** programs plus a launcher.
 
 ```
-ShadowScale-windows/                 ShadowScale-macos/
-  ShadowScale.exe    <- dbl-click       ShadowScale.app      <- dbl-click
-  ShadowScaleClient.exe                   Contents/MacOS/shadowscale_launcher
-  shadow_scale_godot.dll                  Contents/Helpers/server
-  ShadowScaleClient.pck                   Contents/Helpers/sim_ai
-  server.exe                              Contents/Helpers/ShadowScaleClient.app
-  sim_ai.exe                                Contents/Resources/narrator_model/
-  narrator_model/                       README.txt
+OutOfTheCradle-windows/              OutOfTheCradle-macos/
+  Out of the Cradle.exe  <- dbl-click  Out of the Cradle.app  <- dbl-click
+  OutOfTheCradleClient.exe               Contents/MacOS/outofthecradle_launcher
+  shadow_scale_godot.dll                 Contents/Helpers/server
+  OutOfTheCradleClient.pck               Contents/Helpers/sim_ai
+  server.exe                             Contents/Helpers/OutOfTheCradleClient.app
+  sim_ai.exe                               Contents/Resources/narrator_model/
+  narrator_model/                      README.txt
   README.txt
 ```
 
@@ -157,7 +157,7 @@ brew install llvm               # provides lld (the MSVC-ABI linker)
 ```
 
 ```bash
-scripts/build_windows.sh        # -> dist/windows/ShadowScale-windows.zip
+scripts/build_windows.sh        # -> dist/windows/OutOfTheCradle-windows.zip
 ```
 
 Everything targets the **MSVC ABI** (`x86_64-pc-windows-msvc`), matching Godot's
@@ -170,7 +170,7 @@ in the repo installs it), `flatc` on `PATH`, and Godot 4.7 with the macOS export
 templates. Then:
 
 ```bash
-scripts/build_macos.sh          # -> dist/macos/ShadowScale-macos.zip
+scripts/build_macos.sh          # -> dist/macos/OutOfTheCradle-macos.zip
 ```
 
 The client is exported as a **universal** `.app`, so it runs natively on Apple
