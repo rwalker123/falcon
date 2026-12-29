@@ -273,6 +273,93 @@ func _far_boar_spoiling_herd() -> Dictionary:
 	}
 	return herd
 
+## **LEAVE THE KILL** - far wolves at Everything, one hunter: the box unticked over a take of about 0,
+## ticked with a finish, and ticked with a crew that cannot finish. The band and the query seam are the
+## far-party states'.
+const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
+const LEAVE_KILL_HUNTERS := 1
+const LEAVE_KILL_FINISH_TURNS := 11
+
+func _far_wolf_herd(outcome: String, turns: int) -> Dictionary:
+	var herd := _pelt_only_wolf_herd()
+	herd["x"] = 74
+	herd["y"] = 18
+	var walk := {"posts_a_party": true, "rate_home": 0.0, "walk_tiles": FAR_PARTY_WALK_TILES,
+		"walk_turns": FAR_PARTY_WALK_TURNS}
+	herd[ForecastFx.WORK_PARTY_FORECAST_KEY] = walk
+	var leave := walk.duplicate()
+	leave["finish_outcome"] = outcome
+	leave["finish_turns_likely"] = turns
+	herd[ForecastFx.LEAVE_KILL_FORECAST_KEY] = leave
+	return herd
+
+func _leave_the_kill(h: Node) -> void:
+	var finishing := _far_wolf_herd("past_recovery", LEAVE_KILL_FINISH_TURNS)
+	h._hud._compose.reset_hunt_source()
+	h._show_herd(finishing)
+	h._compose_herd(finishing, LEAVE_KILL_HUNTERS, SourceForecast.FLOOR_MIN)
+	await h._settle()
+	await h._save("herd_hunt_leave_kill_unticked")
+	h._assert_compose_sheet_fits("herd_hunt_leave_kill_unticked")
+	var sheet: Control = h._hud._drawercompose._compose_sheet
+	var box := Q.find_meta_node(sheet, HudComposeVocab.LEAVE_KILL_BOX_META) as CheckBox
+	h._assert_hud("a far Everything hunt offers Leave the kill, unticked",
+		box != null and not box.button_pressed
+			and box.tooltip_text == HudComposeVocab.LEAVE_KILL_TOOLTIP)
+	h._assert_hud("...under a numbers section drawn even at a take of about 0 (title \"%s\")"
+			% Readout.yields_header(sheet),
+		Q.has_label_containing(sheet, HudComposeVocab.YIELD_HEADER_ONCE_RUNNING.to_upper()))
+	h._assert_hud("...and no floor hint on a hunt sheet",
+		not Q.has_label_containing(sheet, "Take everything —"))
+	h._assert_hud("...nor a regrowth line at Everything",
+		not Q.has_label_containing(sheet, "breeds back"))
+	if box == null:
+		return
+	box.button_pressed = true
+	# The card shrinks on its second fit, the party section having left it.
+	await h._settle()
+	await h._settle()
+	await h._save("herd_hunt_leave_kill_ticked")
+	h._assert_compose_sheet_fits("herd_hunt_leave_kill_ticked")
+	sheet = h._hud._drawercompose._compose_sheet
+	var want := HudComposeVocab.LEAVE_KILL_FINISHED_FORMAT % (
+		HudComposeVocab.LEAVE_KILL_TURNS_FORMAT % LEAVE_KILL_FINISH_TURNS)
+	h._assert_hud("ticked, one line states the finish (want \"%s\")" % want,
+		Q.has_label_containing(sheet, want))
+	h._assert_hud("...with no rate numbers, no work party section and no rot bullet",
+		Q.find_meta_node(sheet, HudWidgets.YIELDS_ROW_META) == null
+			and Q.find_meta_node(sheet, HudWidgets.WORK_PARTY_SECTION_META) == null
+			and Readout.work_party_rot(sheet)[0] == "")
+	var sent: Array = []
+	var record := func(payload: Dictionary) -> void: sent.append(payload)
+	h._hud.assign_labor_requested.connect(record)
+	Q.compose_commit_button(sheet).pressed.emit()
+	h._hud.assign_labor_requested.disconnect(record)
+	var line := "" if sent.is_empty() else String(MAIN_SCRIPT.format_assign_labor(sent[0]).get("line", ""))
+	h._assert_hud("...and the order carries leave_kill (got \"%s\")" % line,
+		line.ends_with(MAIN_SCRIPT.LEAVE_KILL_TOKEN))
+
+	var repelled := _far_wolf_herd(HudComposeVocab.FINISH_OUTCOME_REPELLED, 0)
+	# Its own id: the seam holds an answer per herd, and this is a different question.
+	repelled["id"] = "game_wolf_04"
+	h._hud._compose.reset_hunt_source()
+	h._show_herd(repelled)
+	h._compose_herd(repelled, LEAVE_KILL_HUNTERS, SourceForecast.FLOOR_MIN)
+	h._hud._compose.set_hunt_leave_kill(true)
+	h._compose_herd(repelled)
+	await h._settle()
+	await h._save("herd_hunt_leave_kill_repelled")
+	h._assert_compose_sheet_fits("herd_hunt_leave_kill_repelled")
+	h._assert_hud("a crew that cannot finish says so",
+		Q.has_label_containing(h._hud._drawercompose._compose_sheet,
+			HudComposeVocab.LEAVE_KILL_REPELLED))
+	h._hud._compose.set_hunt_floor(SourceForecast.FLOOR_FOOD_PEAK)
+	h._compose_herd(repelled)
+	await h._settle()
+	h._assert_hud("a floor other than Everything offers no box",
+		Q.find_meta_node(h._hud._drawercompose._compose_sheet,
+			HudComposeVocab.LEAVE_KILL_BOX_META) == null)
+
 ## The retired eat-first needles found ANYWHERE on `sheet` — every label on it, not just the party
 ## section, because a retired line surviving elsewhere is exactly the failure. `[]` is the pass.
 func _retired_eating_text(sheet: Node) -> Array[String]:
@@ -829,13 +916,13 @@ func run(harness) -> void:
 	h._assert_hud("…and no retired eating line survives anywhere on the sheet — found %s"
 			% str(_retired_eating_text(far_sheet)),
 		_retired_eating_text(far_sheet).is_empty())
-	# **THE BRANCHES OF THE COPY THE FRAME CANNOT REACH**, driven through the one producer: a road
-	# covering the run, a one-tile walk with a first load at one turn, and no first load at all.
+	# **THE BRANCHES OF THE COPY THE FRAME CANNOT REACH**, driven through the one producer: a reply
+	# with no walk, a one-tile walk with a first load at one turn, and no first load at all.
 	var road_lines := DrawerComposeController.work_party_section_lines({
 		"posts_a_party": true, "walk_tiles": 0, "walk_turns": 0,
 		"hunters_on_the_road": 0.2, "rate_home": FAR_PARTY_RATE_HOME, "first_load_turn": 1})
-	h._assert_hud("a road covering the run states the no-walk line alone — got %s" % str(road_lines),
-		road_lines == [HudComposeVocab.WORK_PARTY_NO_WALK])
+	h._assert_hud("a reply with no walk states no line — got %s" % str(road_lines),
+		road_lines.is_empty())
 	var one_lines := DrawerComposeController.work_party_section_lines({
 		"posts_a_party": true, "walk_tiles": 1, "walk_turns": 1,
 		"hunters_on_the_road": 2.4, "rate_home": FAR_PARTY_RATE_HOME, "first_load_turn": 1})
@@ -907,6 +994,7 @@ func run(harness) -> void:
 	h._assert_hud("...and the WORK PARTY section stays one line - got %s"
 			% str(Readout.work_party_lines(spoil_sheet)),
 		Readout.work_party_lines(spoil_sheet).size() == 1)
+	await _leave_the_kill(h)
 	ForecastFx.install(h._hud)
 	h._hud._compose.reset_hunt_source()
 

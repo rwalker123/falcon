@@ -142,7 +142,48 @@ func set_model(model: Dictionary) -> void:
 	_apply_view()
 	_flush_pending()
 
-## The send context of the model (`ArmySendPick.context_of`), `{}` outside attack and help mode.
+## What a box says about its leader (`ArmyBox.build`'s `led`), `{}` with no leadership or for the people and a war
+## party. A selected headquarters with a leader marks the units under it that it reaches, or does not.
+func _leadership_look(units: Array, unit: Dictionary, selected: int) -> Dictionary:
+	var leadership: LeaderController = _model.get("leadership")
+	if leadership == null or ArmyTree.is_root(unit) or ArmyTree.is_war_party(unit):
+		return {}
+	var reach := ""
+	var head: Dictionary = ArmyTree.index(units).get(selected, {})
+	if ArmyLeadership.has_hq(head) and ArmyLeadership.leader_id(head) != HudLeaderVocab.NO_LEADER \
+			and not ArmyLeadership.is_empty_hq(head):
+		reach = ArmyLeadership.reach_to(unit, selected)
+	var problem := ""
+	for entry in _model.get("problems", []):
+		if ArmyTree.id_of(entry[ArmyLeadership.PROBLEM_UNIT]) == ArmyTree.id_of(unit) \
+				and String(entry[ArmyLeadership.PROBLEM_TYPE]) != "":
+			problem = String(entry[ArmyLeadership.PROBLEM_TYPE])
+			break
+	var leader: Dictionary = leadership.leader_row(ArmyLeadership.leader_id(unit))
+	return ArmyLeadership.box_look(unit, leader, reach, problem,
+		LeaderPortrait.ERA_EARLY if leader.is_empty() else leadership.face_era(leader))
+
+## One line per leader above `unit`, what its range mark is read from: who, how far, and how far their full help goes.
+func _range_lines(by_id: Dictionary, unit: Dictionary) -> PackedStringArray:
+	var out := PackedStringArray()
+	var leadership: LeaderController = _model.get("leadership")
+	var distance: Callable = _model.get("distance", Callable())
+	if leadership == null:
+		return out
+	for row in ArmyLeadership.rows_above(unit):
+		var over: Dictionary = by_id.get(int(row.get("unit", HudArmyVocab.NO_UNIT)), {})
+		if over.is_empty():
+			continue
+		var leader_name := String(leadership.leader_row(int(row.get("leader_id", 0))).get(HudLeaderVocab.KEY_NAME, ""))
+		var away := HudLeaderVocab.away(ArmyLeadership.hex_of(over), ArmyLeadership.hex_of(unit), distance)
+		if ArmyLeadership.is_empty_hq(over):
+			out.append(HudLeaderVocab.HELPER_TITLE_FORMAT % [leader_name, away] + HudLeaderVocab.HELPER_EMPTY)
+			continue
+		out.append(HudLeaderVocab.RANGE_LINE_FORMAT % [leader_name, away,
+			HudLeaderVocab.hexes(int(over.get("command_range", 0)))])
+	return out
+
+## The send context of the model (`ArmySendPick.context_of`), `{}` outside a send mode.
 func _send_ctx() -> Dictionary:
 	return ArmySendPick.context_of(_model)
 
@@ -151,9 +192,9 @@ func _send_look(units: Array, id: int, ctx: Dictionary) -> Dictionary:
 	if ctx.is_empty():
 		return {}
 	var leaves := ArmySendPick.pickable_leaves(units, id, ctx)
-	var attack := String(ctx["mode"]) == HudArmyVocab.MODE_ATTACK
+	var tone := HudStyle.DANGER if ArmySendPick.is_strike(ctx) else HudStyle.SIGNAL
 	return {"tick": ArmySendPick.state_of(ctx["picks"], leaves) if not leaves.is_empty() else "",
-		"dim": ArmySendPick.is_dim(units, id, ctx), "color": HudStyle.DANGER if attack else HudStyle.SIGNAL}
+		"dim": ArmySendPick.is_dim(units, id, ctx), "color": tone}
 
 func _rebuild(units: Array, selected: int) -> void:
 	for child in _canvas.get_children():
@@ -182,7 +223,8 @@ func _rebuild(units: Array, selected: int) -> void:
 		var box := ArmyBox.build(unit, box_size, id == selected, ArmyReport.is_marching(units, id),
 			ArmyReport.has_problem_under(units, id), int(_model.get("turn", 0)),
 			ArmyStation.mark_of(units, id, _model.get("bands", {})), _badge(units, id, ctx),
-			_send_look(units, id, ctx))
+			_send_look(units, id, ctx), _leadership_look(units, unit, selected),
+			ArmyLeadership.range_state(unit))
 		box.position = rect.position
 		_canvas.add_child(box)
 		_box_rects[id] = rect
@@ -193,11 +235,11 @@ func _rebuild(units: Array, selected: int) -> void:
 	_lines.setup(_layout["lines"], Vector2(float(_layout["width"]), float(_layout["height"])))
 	_canvas.size = Vector2(float(_layout["width"]), float(_layout["height"]))
 
-## A box's arrival badge: the send mode's, else (a March chooser with a muster point chosen) the turns to that point.
+## A box's arrival badge: the send mode's, `{}` outside one.
 func _badge(units: Array, id: int, ctx: Dictionary) -> Dictionary:
 	if not ctx.is_empty():
 		return ArmySendPick.badge_of(units, id, ctx)
-	return ArmySendPick.chooser_badge(units, id, _model.get("chooser", {}))
+	return {}
 
 ## The little toggle centred on a box's bottom edge: `▾` open, `▸ N` folded (N = units hidden).
 func _fold_toggle(id: int, hidden: int, rect: Rect2) -> PanelContainer:
@@ -405,6 +447,8 @@ func _get_tooltip(at_position: Vector2) -> String:
 			var place := String(ArmyStation.mark_of(units, int(hit["id"]), _model.get("bands", {})).get("tip", ""))
 			if place != "":
 				tip += "\n" + place
+			for line in _range_lines(by_id, by_id.get(int(hit["id"]), {})):
+				tip += "\n" + line
 			var badge := _badge(units, int(hit["id"]), ctx)
 			if bool(badge.get("show", false)):
 				tip += "\n" + String(badge["tip"])

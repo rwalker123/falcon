@@ -17,8 +17,13 @@ extends RefCounted
 ## `AutoSizingPanel`'s `room_bounds`), so the card's own fit and centring run against the stage and not against the
 ## HUD. It is a `RefCounted` and cannot `add_child`: it parents its nodes into the HUD CanvasLayer `host`.
 
+## The node name every strip tab starts with.
+const TAB_NAME_PREFIX := "StageTab_"
+
 ## The held surfaces, the showing one or the waiting questions changed: the orb's rows and the strip follow.
 signal changed
+## The stage stepped aside for a map pick, or came back. A surface that paints on the map follows it.
+signal suspended_changed
 ## The badge was pressed: `Hud` opens the orb's attention list.
 signal waiting_requested
 
@@ -81,6 +86,7 @@ func set_suspended(suspended: bool) -> void:
 		return
 	_suspended = suspended
 	_root.visible = not suspended
+	suspended_changed.emit()
 	if suspended:
 		return
 	if _history.is_empty() and not _queued.is_empty():
@@ -116,11 +122,7 @@ func refit_room() -> void:
 	if _root == null:
 		return
 	var rect := stage_rect()
-	_strip.position = rect.position
-	# The minimum FIRST: a Control's size is clamped to its current minimum, so a stage that narrowed would
-	# keep the strip at the old, wider minimum if the size were assigned before it.
-	_strip.custom_minimum_size = Vector2(rect.size.x, HudStageVocab.STRIP_HEIGHT)
-	_strip.size = Vector2(rect.size.x, HudStageVocab.STRIP_HEIGHT)
+	_size_strip(rect)
 	var top := HudStageVocab.STRIP_HEIGHT + HudStageVocab.STRIP_GAP
 	_region.position = rect.position + Vector2(0.0, top)
 	_region.size = Vector2(rect.size.x, maxf(rect.size.y - top, 0.0))
@@ -464,12 +466,50 @@ func _rebuild_strip() -> void:
 	var held := _queued.size() + _parked.size()
 	if held > 0:
 		_strip_row.add_child(_build_badge(held))
+	_size_strip(stage_rect())
+
+## Centre the strip along the top of `rect`, no wider than `STRIP_MAX_WIDTH`. TRIM FIRST, then the minimum, then the size: a Control's size is clamped to
+## its current minimum, so a stage that narrowed would keep the strip as wide as its untrimmed tabs.
+func _size_strip(rect: Rect2) -> void:
+	var width := minf(rect.size.x, HudStageVocab.STRIP_MAX_WIDTH)
+	_fit_strip(width)
+	_strip.position = rect.position + Vector2(floorf((rect.size.x - width) * 0.5), 0.0)
+	_strip.custom_minimum_size = Vector2(width, HudStageVocab.STRIP_HEIGHT)
+	_strip.size = Vector2(width, HudStageVocab.STRIP_HEIGHT)
+
+## Titles too long for a strip `width` wide (two peoples' names in a narrow room) trim, their tooltip having them whole; while the
+## strip fits, every tab is its title's own width.
+func _fit_strip(width: float) -> void:
+	if _strip_row == null:
+		return
+	var tabs: Array[Button] = []
+	var spacer: Control = null
+	for child in _strip_row.get_children():
+		if child.name.begins_with(TAB_NAME_PREFIX):
+			tabs.append(child as Button)
+		elif not child is Button:
+			spacer = child as Control
+	for tab in tabs:
+		tab.clip_text = false
+		tab.size_flags_horizontal = Control.SIZE_FILL
+		tab.tooltip_text = ""
+	if spacer == null:
+		return
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if _strip_row.get_combined_minimum_size().x + 2.0 * HudStageVocab.STRIP_PAD_X <= width:
+		return
+	spacer.size_flags_horizontal = Control.SIZE_FILL
+	for tab in tabs:
+		tab.clip_text = true
+		tab.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.tooltip_text = tab.text
 
 func _build_tab(index: int) -> Button:
 	var entry: Dictionary = _history[index]
 	var lit := index == _showing
 	var tab := Button.new()
-	tab.name = "StageTab_%s" % String(entry["id"])
+	tab.name = TAB_NAME_PREFIX + String(entry["id"])
 	tab.text = String(entry["title"])
 	tab.add_theme_font_size_override("font_size", HudStageVocab.STRIP_FONT_SIZE)
 	HudStyle.apply_link_button(tab, HudStyle.TRADE if lit else HudStyle.INK_DIM)

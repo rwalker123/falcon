@@ -8,10 +8,9 @@
 
 use bevy::prelude::*;
 use core_sim::army::orders::{apply_unit_new, apply_unit_station};
-use core_sim::army::{
-    station_walk_turns, sync_order_of_battle_world, OrderOfBattle, UnitId, UnitKind,
-};
+use core_sim::army::{sync_order_of_battle_world, OrderOfBattle, UnitId, UnitKind};
 use core_sim::sim_state::{capture_sim_state, restore_sim_state};
+use core_sim::travel::{Goal, TravelGrounds, Traveller};
 use core_sim::{
     build_test_app, recapture_snapshot_in_place, run_turn, BandId, FactionId, LaborAllocation,
     LaborTarget, PopulationCohort, Scalar, SnapshotHistory, Tile,
@@ -133,19 +132,21 @@ fn rig() -> Rig {
     }
 }
 
-/// The turns the sim says a walk between two camps takes (the one `station_walk_turns` function).
+/// The turns the sim says a walk between two camps takes: the path between them at a station
+/// walk's pace.
 fn walk_between(rig: &mut Rig) -> u32 {
     let from = tile_of(&mut rig.app, rig.home);
     let to = tile_of(&mut rig.app, rig.kin);
-    let config = rig.app.world.resource::<core_sim::SimulationConfig>();
-    let (width, wrap) = (config.grid_size.x, config.map_topology.wrap_horizontal);
-    let pace = rig
-        .app
-        .world
-        .resource::<core_sim::LaborConfigHandle>()
-        .get()
-        .band_move_tiles_per_turn;
-    station_walk_turns(from, to, width, wrap, pace)
+    let traveller = Traveller::StationedUnit;
+    let pace = traveller.pace(
+        &rig.app
+            .world
+            .resource::<core_sim::MovementConfigHandle>()
+            .get(),
+    );
+    TravelGrounds::in_world(&rig.app.world)
+        .turns(PLAYER, traveller.class(), from, Goal::Hex(to), pace, 0)
+        .expect("there is a way between the camps")
 }
 
 fn unit_of(rig: &Rig) -> &core_sim::army::Unit {
@@ -272,6 +273,18 @@ fn the_levy_stays_on_the_home_band() {
 }
 
 #[test]
+fn a_walk_steps_once_a_turn_however_often_the_order_of_battle_is_synced() {
+    let mut rig = rig();
+    apply_unit_station(&mut rig.app.world, PLAYER, rig.guard.0, rig.kin.0).unwrap();
+    run_turns(&mut rig, 1);
+    let after_the_turn = unit_of(&rig).station_walk.clone().expect("still walking");
+    for _ in 0..SLACK_TURNS {
+        sync_order_of_battle_world(&mut rig.app.world);
+    }
+    assert_eq!(unit_of(&rig).station_walk, Some(after_the_turn));
+}
+
+#[test]
 fn re_picking_the_old_station_cancels_the_walk() {
     let mut rig = rig();
     apply_unit_station(&mut rig.app.world, PLAYER, rig.guard.0, rig.kin.0).unwrap();
@@ -318,7 +331,7 @@ fn a_container_stations_every_squad_under_it() {
     for squad in squads {
         let unit = &oob.units[&squad];
         assert_eq!(
-            unit.station_walk.map(|walk| walk.to),
+            unit.station_walk.as_ref().map(|walk| walk.to),
             Some(rig.kin),
             "every Squad walks to the station band"
         );
@@ -575,17 +588,13 @@ fn a_mixed_garrison_battle_trains_both_origin_bands() {
             .stores
             .add_food("dry", Scalar::from_f32(HOME_WORKERS * FOOD_PER_WORKER));
     }
-    if let Some(mut leadership) = rig
-        .app
-        .world
-        .get_mut::<core_sim::BandLeadership>(kin_entity)
-    {
-        leadership.leader = Some(core_sim::BandLeader {
-            name: "Tamsin".to_owned(),
-            kind: core_sim::LeaderKind::Chief,
-            since_turn: 0,
-        });
-    }
+    core_sim::give_band_leader(
+        &mut rig.app.world,
+        kin_entity,
+        Some("Tamsin"),
+        core_sim::LeaderKind::Chief,
+        0,
+    );
     let kin_squad = {
         let mut oob = rig.app.world.resource_mut::<OrderOfBattle>();
         let mut squad = oob.units[&guard].clone();
@@ -726,4 +735,72 @@ fn only_the_squad_that_fought_earns_the_home_bands_skill() {
         (home_gain - expected).abs() < group_gain * 0.01,
         "the home band earns its fighting Squad's half: gain {home_gain}, group {group_gain}"
     );
+}
+
+/// **A station walk with no way there turns for home, and its people are told once.**
+#[test]
+fn a_walk_with_no_way_turns_back_and_says_so_once() {
+    let mut rig = rig();
+    apply_unit_station(&mut rig.app.world, PLAYER, rig.guard.0, rig.kin.0).expect("it sets out");
+    let camp = tile_of(&mut rig.app, rig.kin);
+
+    // Close high mountain to walkers, ring the station with it, and lift the fog.
+    let mut movement = (*rig
+        .app
+        .world
+        .resource::<core_sim::MovementConfigHandle>()
+        .get())
+    .clone();
+    movement.modes.foot.closed_terrain = vec![sim_runtime::TerrainType::AlpineMountain];
+    rig.app
+        .world
+        .resource_mut::<core_sim::MovementConfigHandle>()
+        .replace(std::sync::Arc::new(movement));
+    rig.app
+        .world
+        .resource_mut::<core_sim::SimulationConfig>()
+        .fog_enabled = false;
+    let ring: Vec<Entity> = {
+        let registry = rig.app.world.resource::<core_sim::TileRegistry>();
+        (0..core_sim::grid_utils::HEX_DIRECTION_COUNT)
+            .filter_map(|side| {
+                core_sim::grid_utils::hex_neighbor(
+                    camp.x,
+                    camp.y,
+                    side,
+                    registry.width,
+                    registry.height,
+                    true,
+                )
+            })
+            .filter_map(|(x, y)| registry.index(x, y))
+            .collect()
+    };
+    for entity in ring {
+        rig.app.world.get_mut::<Tile>(entity).unwrap().terrain =
+            sim_runtime::TerrainType::AlpineMountain;
+    }
+
+    run_turns(&mut rig, KIN_DISTANCE + 4);
+    assert_eq!(unit_of(&rig).station, None, "it is back at home");
+    let said = rig
+        .app
+        .world
+        .resource::<core_sim::CommandEventLog>()
+        .iter()
+        .filter(|entry| entry.label.contains(core_sim::movement::NO_WAY_THROUGH))
+        .count();
+    assert_eq!(said, 1);
+}
+
+#[test]
+fn a_squad_stations_with_a_camp_on_a_river_hex() {
+    let mut rig = rig();
+    let camp = tile_of(&mut rig.app, rig.kin);
+    common::flood_tile(&mut rig.app.world, camp);
+    let ordered = apply_unit_station(&mut rig.app.world, PLAYER, rig.guard.0, rig.kin.0);
+    assert!(ordered.is_ok(), "{ordered:?}");
+    run_turns(&mut rig, KIN_DISTANCE + SLACK_TURNS);
+    assert_eq!(unit_of(&rig).station_walk, None, "the walk has landed");
+    assert_eq!(unit_of(&rig).station, Some(rig.kin));
 }

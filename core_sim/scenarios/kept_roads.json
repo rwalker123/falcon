@@ -17,7 +17,7 @@
       "labor": [
         { "assign_labor": {
           "band": "home", "role": "roadwork", "workers": 0,
-          "take_species": [], "move_with_herd": false } }
+          "take_species": [], "move_with_herd": false, "leave_kill": false } }
       ],
       "pens": [],
       "bench": [],

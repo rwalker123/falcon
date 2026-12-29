@@ -59,6 +59,7 @@ The full configuration lives in JSON files in `core_sim/src/data/` in the game's
 | `simulation_config.json` | World size, climate, rivers, growth, autosave, fog |
 | `labor_config.json` | Work range, how much hunting and foraging yield |
 | `demographics_config.json` | Births, how much people eat, starting food |
+| `movement_config.json` | How fast people walk, river crossings, ground nobody can cross |
 | `expedition_config.json` | Parties, carrying, scouting, settling |
 | `fauna_config.json` | Wild herds and hunting |
 | `flora_config.json` | Wild plants and regrowth |

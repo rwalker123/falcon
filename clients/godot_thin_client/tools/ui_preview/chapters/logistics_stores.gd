@@ -259,6 +259,8 @@ func _cell_is(cell: Dictionary, text: String, icon: String, ink: Color) -> bool:
 	return not cell.is_empty() and cell["text"] == text and cell["icon"] == icon and (cell["ink"] as Color).is_equal_approx(ink)
 
 func _icon_states(panel: BandCityPanel) -> void:
+	# The Stores tab states above leave the Compose sheet up; it is a full-screen STOP layer, so it would swallow the real press below.
+	h._hud._drawercompose.close_compose_sheet()
 	var bandpanel = h._hud._bandpanel
 	var band := _icon_band()
 	h._hud.update_band_alerts([band])
@@ -360,7 +362,9 @@ func _icon_states(panel: BandCityPanel) -> void:
 	var hide_row := _view_of(zone, "hide")
 	var at := InputProbe.canvas_to_window(h.get_viewport(), h.get_window(), hide_row.get_global_rect().get_center() + Vector2(0.0, 0.0))
 	InputProbe.hover(h.get_viewport(), at)
+	await h.get_tree().process_frame
 	InputProbe.press_left(h.get_viewport(), at)
+	await h.get_tree().process_frame
 	InputProbe.release_left(h.get_viewport(), at)
 	await h._settle()
 	h._assert_hud("a REAL press on a row opens the Supply sheet on its good (%s)" % h._hud._supply.sheet().good(),

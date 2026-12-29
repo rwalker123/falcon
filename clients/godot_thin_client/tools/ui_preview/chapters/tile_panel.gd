@@ -64,10 +64,10 @@ const TILE_PANEL_MOVE_BAND_ENTITY := 302
 const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
 
 # **THE BAND VERBS THE DRAWER'S ROW MUST CARRY, IN ORDER** (issue #529) — spelled out here rather than
-# read off `HudComposeVocab.BAND_VERBS`, because the claim is that the row offers exactly these five
+# read off `HudComposeVocab.BAND_VERBS`, because the claim is that the row offers exactly these four
 # and quoting the list under test would only assert that it equals itself.
 const EXPECTED_VERB_IDS: Array[StringName] = [
-	HudComposeVocab.VERB_MOVE, HudComposeVocab.VERB_SCOUT, HudComposeVocab.VERB_DENY,
+	HudComposeVocab.VERB_MOVE, HudComposeVocab.VERB_SCOUT,
 	HudComposeVocab.VERB_TRADE, HudComposeVocab.VERB_SPLIT,
 ]
 
@@ -530,17 +530,17 @@ func _crowded_bands_fixture() -> Array:
 
 # ---- A DISABLED CONTROL SAYS WHY (selection-card.md) ------------------------------------------------
 
-## The verbs a band with NO free hands cannot do — the three expeditions, staffed out of the idle.
+## The verbs a band with NO free hands cannot do — the two expeditions, staffed out of the idle.
 ## Move needs only a band and Split divides the working-age, so both stay live on the same band.
 const NO_IDLE_GREYED_VERBS: Array[StringName] = [
-	HudComposeVocab.VERB_SCOUT, HudComposeVocab.VERB_DENY, HudComposeVocab.VERB_TRADE]
+	HudComposeVocab.VERB_SCOUT, HudComposeVocab.VERB_TRADE]
 const NO_IDLE_LIVE_VERBS: Array[StringName] = [HudComposeVocab.VERB_MOVE, HudComposeVocab.VERB_SPLIT]
 ## How long past the engine's own tooltip delay the hover waits before looking for the popup.
 const TOOLTIP_SETTLE_SEC := 0.4
 const TOOLTIP_DELAY_SETTING := "gui/timers/tooltip_delay_sec"
 
 ## **EVERY GREYED VERB SAYS WHY, AND THE HOVER ACTUALLY SHOWS IT.** The band the drawer is on is made
-## fully staffed — every working-age hand on a work row — which greys exactly the three expedition
+## fully staffed — every working-age hand on a work row — which greys exactly the two expedition
 ## verbs. Each must lead its hover with the no-free-workers clause naming what the hand would be for;
 ## the two still-live verbs must keep their plain name. Then the Scout face is HOVERED through the real
 ## input pass and the engine's own tooltip popup is read back, because a `tooltip_text` the engine
@@ -551,7 +551,7 @@ func _assert_greyed_verbs_say_why(panel: BandCityPanel, roster: Array) -> void:
 	var hands := int(band.get("working_age", 0))
 	band["idle_workers"] = 0
 	# **HANDS ON A SIM-STAFFED ROW ARE STILL ORDERABLE**: the sim re-staffs from what a party leaves, so
-	# a band whose every hand is on a forage row can still send all three expeditions.
+	# a band whose every hand is on a forage row can still send both expeditions.
 	band["labor_assignments"] = [{"kind": "forage", "workers": hands, "target_x": 58,
 		"target_y": 24, "floor": 0.5}]
 	h._hud._selectioncard.select_roster_occupant("unit", TILE_PANEL_MOVE_BAND_ENTITY)
@@ -1385,9 +1385,9 @@ func run(harness) -> void:
 	await h._save("tile_panel_crowded")
 	# NO Band/City panel is injected here, so this is the legacy fallback path — it renders
 	# `%AllocationPanel` with the band's zones stacked flat, and the band's verb row under them. The
-	# row must be there exactly ONCE, with the five verbs in order: none offered strands the band, and
+	# row must be there exactly ONCE, with the four verbs in order: none offered strands the band, and
 	# two would offer every order twice.
-	h._assert_hud("the no-panel fallback shows ONE verb row — the five verbs, in order (%s)"
+	h._assert_hud("the no-panel fallback shows ONE verb row — the four verbs, in order (%s)"
 			% str(_verb_ids(h._hud.allocation_panel)),
 		_verb_ids(h._hud.allocation_panel) == EXPECTED_VERB_IDS)
 
@@ -2005,9 +2005,9 @@ func run(harness) -> void:
 	await h._settle()
 	await h._save("tile_panel_band")
 
-	# THE VERB ROW (§18, issue #529): the docked drawer offers the SAME five verbs the Band panel's
+	# THE VERB ROW (§18, issue #529): the docked drawer offers the SAME four verbs the Band panel's
 	# action bar does, in the same order.
-	h._assert_hud("the player-band drawer's verb row carries the five verbs, in order (%s)"
+	h._assert_hud("the player-band drawer's verb row carries the four verbs, in order (%s)"
 			% str(_verb_ids(h._hud.allocation_panel)),
 		_verb_ids(h._hud.allocation_panel) == EXPECTED_VERB_IDS)
 	# THE MOVE ASSERTION. Driven through the row's REAL button — calling `_targeting.begin_move_band`

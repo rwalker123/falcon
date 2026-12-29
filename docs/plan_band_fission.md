@@ -165,8 +165,8 @@ Three things follow, and they are the reason this is the model rather than per-b
 - **Both halves are viable in the same way the parent was.** Whatever ratio the parent was surviving
   on, both halves inherit — so a split never manufactures a #431 spiral on either side.
 
-**No travel-speed penalty for dependants.** Speed is not a property a band has: `BandTravel` is a
-bare `target` and every band moves at the single global `labor_config.band_move_tiles_per_turn`. A
+**No travel-speed penalty for dependants.** Speed is not a property a band has: every band
+walks at the one pace on foot (`movement_config.json` → `pace.on_foot`). A
 family group being slower would mean **making movement speed per-band**, new machinery built to
 express a cost that provisioning already expresses.
 

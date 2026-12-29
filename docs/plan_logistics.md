@@ -77,7 +77,7 @@ The network replaces all of these paths. Verified in code; file references are t
 | **Crafting and builds** `crafting.rs`, `tile_improvement.rs` | draw inputs from the band's own store; scarcity split by priority (`settle_scarce_store`) | no way to ask for inputs from elsewhere |
 | **Carry** `carry.rs` | one capacity model: 12 per person (the `porter` row), 40 per worker holding a sled (the `sled` row), travois ×1.5 on held sleds and baskets (never the porter), load = food + 0.5 fodder + items + materials | the raid pack and work-party packs are on this model (L0): one weight table (`materials.json`), one carrier table |
 | **Roads** `routes.rs` | per-tile rungs path/trail/dirt/paved; widen pooling reach and cut friction | **no capacity; no movement speed**; one keeper band; no depot |
-| **Movement** `systems::step_toward` | 1 tile a turn per axis for everything | no pathfinding, no terrain cost (`terrain.rs` `MovementProfile` foot/pack/mechanized/naval has zero readers), crosses water |
+| **Movement** `travel::walk_one_turn` | 1.5 plain hexes a turn on foot, 2 for scouts, by terrain and road | crosses water until #1193; the `pack`, `mechanized` and `naval` costs have no readers |
 | **Messengers** `messengers.rs` | scout reports return at walking pace | commands and requests act instantly anywhere |
 | **Command** `leadership.rs`, `tribe_levy.rs`, `army/` | chief → tribe → city; `LeaderReach` degrades orders past reach; army orders inherit from the nearest unit above | nation, tax, aid, postures and officials are design only |
 
@@ -327,10 +327,10 @@ reserve and a theatre's ammunition reserve are the same thing.
 
 #### Movement is a prerequisite, not part of the network
 
-Today every mover steps in a straight line at 1 tile a turn and reads no terrain
-(`systems::step_toward`), so bands and parties cross ocean (#282) and road work wears in across a
-lake (#601, through `routes::trace_path`). `terrain.rs`'s `MovementProfile` (foot, pack,
-mechanized, naval) is authored and has no readers.
+Every mover on foot pays each hex its travel time and takes the quickest way its people knows
+(`core_sim/src/travel/`, #1059). Bands and parties still cross ocean, slowly, until the closed list is
+switched on (#1193), and a supply link's road work wears in across a lake (#601, through
+`routes::trace_path`). `terrain.rs`'s `pack`, `mechanized` and `naval` costs have no readers.
 
 **Decision: terrain movement is its own work, the terrain movement arc (#1060), and logistics is
 one of its consumers.** Every mover uses it: band moves, scouts, trade and work parties, armies, road

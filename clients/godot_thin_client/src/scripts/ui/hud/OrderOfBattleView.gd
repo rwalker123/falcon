@@ -20,6 +20,7 @@ signal tab_requested(tab: String)
 signal command_requested(payload: Dictionary)
 signal battle_order_requested(battle_id: int, group_key: String, fields: Dictionary)
 signal battle_requested(unit_id: int)
+signal place_requested(tile: Vector2i)
 signal problem_step_requested(delta: int)
 signal march_requested
 signal recall_requested
@@ -29,15 +30,13 @@ signal rename_started
 signal rename_saved(unit_name: String)
 signal rename_cancelled
 signal draft_edited(text: String)
-signal leader_toggled
-signal chooser_toggled(ids: Array, on: bool)
-signal chooser_pick_requested
-signal chooser_food_edited(text: String)
+## A leader, headquarters or range control of the detail column (`ArmyLeaderCards.ACT_*`).
+signal leadership_action(action: String, id: int)
 signal chooser_confirmed
 signal chooser_cancelled
 signal station_requested
 signal station_band_picked(band_id: int)
-## SEND MODES (attack and help): a box ticked on the chart, the bar's button and its ✕.
+## SEND MODES (attack, help, march, recall): a box ticked on the chart, the bar's button and its ✕.
 signal send_toggled(unit_id: int)
 signal send_confirmed
 signal send_left
@@ -55,9 +54,12 @@ signal muster_add_saved(point_name: String)
 signal muster_add_cancelled
 
 var _chart: ArmyChart = null
+var _detail_head: VBoxContainer = null
 var _detail_scroll: ScrollContainer = null
 var _detail_host: VBoxContainer = null
 var _detail: ArmyDetailColumn = null
+## What the scroll last showed (tab, menu, chooser): it goes back to the top when this changes, and stays put otherwise.
+var _detail_shown: Array = []
 var _top_bar: HBoxContainer = null
 var _top_holder: Control = null
 var _top_scroll_box: ScrollContainer = null
@@ -118,12 +120,26 @@ func _ready() -> void:
 	divider.custom_minimum_size = Vector2(HudBattleVocab.CARD_RULE_THICKNESS, 0.0)
 	divider.add_theme_stylebox_override("panel", HudStyle.hairline_stylebox())
 	body.add_child(divider)
+	# The unit's header and the tabs stand above the scroll, so neither leaves the screen.
+	var side := VBoxContainer.new()
+	side.custom_minimum_size = Vector2(HudArmyVocab.DETAIL_COLUMN_WIDTH, 0.0)
+	side.add_theme_constant_override("separation", 0)
+	body.add_child(side)
+	var head_pad := MarginContainer.new()
+	head_pad.add_theme_constant_override("margin_left", HudArmyVocab.DETAIL_COLUMN_PADDING_H)
+	head_pad.add_theme_constant_override("margin_right", HudArmyVocab.DETAIL_COLUMN_PADDING_H)
+	head_pad.add_theme_constant_override("margin_top", HudArmyVocab.DETAIL_COLUMN_PADDING_V)
+	side.add_child(head_pad)
+	_detail_head = VBoxContainer.new()
+	_detail_head.name = HudArmyVocab.DETAIL_HEAD_NAME
+	_detail_head.add_theme_constant_override("separation", HudArmyVocab.SECTION_SEPARATION)
+	head_pad.add_child(_detail_head)
 	_detail_scroll = ScrollContainer.new()
 	_detail_scroll.name = "DetailScroll"
-	_detail_scroll.custom_minimum_size = Vector2(HudArmyVocab.DETAIL_COLUMN_WIDTH, 0.0)
+	_detail_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_detail_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	body.add_child(_detail_scroll)
+	side.add_child(_detail_scroll)
 	var pad := MarginContainer.new()
 	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pad.add_theme_constant_override("margin_left", HudArmyVocab.DETAIL_COLUMN_PADDING_H)
@@ -171,11 +187,15 @@ func chart() -> ArmyChart:
 func detail() -> ArmyDetailColumn:
 	return _detail
 
+## The unit's header and the tabs, above the scroll.
+func detail_head() -> Control:
+	return _detail_head
+
 func top_bar() -> Control:
 	return _top_bar
 
 ## `model`: `units`, `folds`, `selected`, `tab`, `learning`, `item_names`, `bands`, `chooser`, `problem_index`, `menu_open`,
-## `renaming`, `draft`, `leader_open`.
+## `renaming`, `draft`, `leadership`, `distance`, `problems`.
 func render(model: Dictionary) -> void:
 	_render_top_bar(model)
 	_render_send_bar(model)
@@ -185,44 +205,50 @@ func render(model: Dictionary) -> void:
 
 # ---- the top bar -----------------------------------------------------------------------------------------------
 
-## The top bar sits in a sideways scroll, so a stage narrower than its buttons never widens the card: the bar scrolls.
+## The figures sit in a sideways scroll, so a narrow stage never widens the card and the buttons and Close stay put.
 func _top_scroll() -> Control:
 	if _top_scroll_box == null:
 		_top_scroll_box = ScrollContainer.new()
 		_top_scroll_box.name = "TopBarScroll"
 		_top_scroll_box.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 		_top_scroll_box.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		_top_scroll_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return _top_scroll_box
 
 func _render_top_bar(model: Dictionary) -> void:
 	if _top_bar != null:
-		_top_scroll_box.remove_child(_top_bar)
+		_top_bar.remove_child(_top_scroll())
+		_top_holder.remove_child(_top_bar)
 		_top_bar.queue_free()
+		for old in _top_scroll_box.get_children():
+			_top_scroll_box.remove_child(old)
+			old.queue_free()
 	var units: Array = model.get("units", [])
 	var learning: Dictionary = model.get("learning", {})
 	_top_bar = HBoxContainer.new()
 	_top_bar.add_theme_constant_override("separation", HudArmyVocab.VIEW_TOPBAR_SEPARATION)
 	_top_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	if _top_scroll().get_parent() == null:
-		_top_holder.add_child(_top_scroll())
-	_top_scroll_box.add_child(_top_bar)
+	_top_holder.add_child(_top_bar)
+	_top_bar.add_child(_top_scroll())
+	var figures := HBoxContainer.new()
+	figures.add_theme_constant_override("separation", HudArmyVocab.VIEW_TOPBAR_SEPARATION)
+	_top_scroll_box.add_child(figures)
 	var title := VBoxContainer.new()
 	title.add_theme_constant_override("separation", 0)
-	_top_bar.add_child(title)
+	figures.add_child(title)
 	title.add_child(_text(HudArmyVocab.PANEL_TITLE, HudStyle.INK_FAINT, HudArmyVocab.VIEW_TITLE_FONT_SIZE))
 	var root: Dictionary = ArmyTree.index(units).get(ArmyTree.root_id(units), {})
 	var people := _text(String(root.get(HudArmyVocab.UNIT_NAME_KEY, "")), HudStyle.INK, HudArmyVocab.VIEW_PEOPLE_FONT_SIZE)
 	people.name = "PeopleName"
 	title.add_child(people)
-	_top_bar.add_child(ArmyFigures.build(units, learning, true))
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_top_bar.add_child(spacer)
-	var problems := ArmyReport.problem_squads(units)
+	var leadership: LeaderController = model.get("leadership")
+	figures.add_child(ArmyFigures.build(units, learning, true, Callable(),
+		leadership.free_military_count() if leadership != null else ArmyFigures.NO_LEADERSHIP))
+	var problems: Array = model.get("problems", [])
 	if not problems.is_empty():
-		_top_bar.add_child(_build_stepper(units, int(model.get("problem_index", -1))))
+		_top_bar.add_child(_build_stepper(units, problems, int(model.get("problem_index", -1))))
 	var any_home := ArmyTree.squads_under(units, ArmyTree.root_id(units)).any(
-		func(squad: Dictionary) -> bool: return OrderOfBattleRoot.squad_can_act(squad, HudArmyVocab.CHOOSER_MODE_MARCH))
+		func(squad: Dictionary) -> bool: return ArmySendPick.can_march(squad))
 	var away := ArmyTree.marching_squads(units)
 	var march_note := HudArmyVocab.ROOT_MARCH_NOTE if any_home else HudArmyVocab.ROOT_MARCH_NONE_NOTE
 	var march := _icon_button("March", HudArmyVocab.MARK_MARCH, "primary", HudArmyVocab.ROOT_TOOLTIP_FORMAT % [HudArmyVocab.ROOT_MARCH_TEXT, march_note])
@@ -242,9 +268,10 @@ func _render_top_bar(model: Dictionary) -> void:
 	_top_bar.add_child(_close_button())
 
 ## `‹ ⚠ 2 of 5 Squads short ›`, in an amber-edged box.
-func _build_stepper(units: Array, index: int) -> Control:
+func _build_stepper(units: Array, problems: Array, index: int) -> Control:
 	var box := PanelContainer.new()
 	box.name = HudArmyVocab.PROBLEM_STEPPER_NAME
+	box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var style := HudStyle.chip_stylebox(HudStyle.WARN.darkened(0.45))
 	style.bg_color = Color(0.0, 0.0, 0.0, 0.0)
 	style.set_border_width_all(HudArmyVocab.PROBLEM_STEPPER_BORDER)
@@ -256,7 +283,7 @@ func _build_stepper(units: Array, index: int) -> Control:
 	var previous := _link(HudArmyVocab.PROBLEM_PREV_NAME, HudArmyVocab.PROBLEM_PREV_TEXT, HudArmyVocab.PROBLEM_PREV_TOOLTIP)
 	previous.pressed.connect(func() -> void: problem_step_requested.emit(-1))
 	row.add_child(previous)
-	var text := _link(HudArmyVocab.PROBLEM_TEXT_NAME, ArmyReport.stepper_text(units, index), HudArmyVocab.PROBLEM_TEXT_TOOLTIP)
+	var text := _link(HudArmyVocab.PROBLEM_TEXT_NAME, ArmyReport.stepper_text(units, problems, index), HudArmyVocab.PROBLEM_TEXT_TOOLTIP)
 	text.pressed.connect(func() -> void: problem_step_requested.emit(1))
 	row.add_child(text)
 	var next := _link(HudArmyVocab.PROBLEM_NEXT_NAME, HudArmyVocab.PROBLEM_NEXT_TEXT, HudArmyVocab.PROBLEM_NEXT_TOOLTIP)
@@ -338,12 +365,13 @@ func _render_send_bar(model: Dictionary) -> void:
 	for child in _send_holder.get_children():
 		_send_holder.remove_child(child)
 		child.queue_free()
-	var attack := String(ctx["mode"]) == HudArmyVocab.MODE_ATTACK
+	var mode := String(ctx["mode"])
+	var attack := mode == HudArmyVocab.MODE_ATTACK
 	var bar := ArmySendPick.bar_of(model.get("units", []), ctx)
 	var frame := PanelContainer.new()
 	frame.name = HudArmyVocab.SEND_BAR_NAME
 	frame.custom_minimum_size = Vector2(0.0, HudArmyVocab.SEND_BAR_MIN_HEIGHT)
-	var tone := HudStyle.DANGER if attack else HudStyle.WARN
+	var tone := _send_tone(ctx)
 	var style := HudStyle.chip_stylebox(tone.darkened(HudArmyVocab.SEND_BAR_DARKEN))
 	style.set_content_margin(SIDE_LEFT, HudArmyVocab.SEND_BAR_PADDING_H)
 	style.set_content_margin(SIDE_RIGHT, HudArmyVocab.SEND_BAR_PADDING_H)
@@ -355,19 +383,49 @@ func _render_send_bar(model: Dictionary) -> void:
 	row.add_theme_constant_override("separation", HudArmyVocab.SEND_BAR_SEPARATION)
 	frame.add_child(row)
 	row.add_child(_send_title(model, ctx, attack, tone))
-	row.add_child(_send_tally(model, bar, attack))
+	row.add_child(_send_tally(model, bar, mode))
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(spacer)
-	# THE MUSTER PICKER is attack mode's and the March chooser's; help mode, which sends to a camp already held, carries none.
-	if attack:
+	# THE MUSTER PICKER is the modes that go somewhere new (attack, march, a site); help sends to a camp already held and a
+	# recall sends units home, so they carry none.
+	if [HudArmyVocab.MODE_ATTACK, HudArmyVocab.MODE_MARCH, HudArmyVocab.MODE_SITE].has(mode):
 		row.add_child(MusterManager.picker(model.get("muster", {}), func(id: int) -> void: muster_picked.emit(id)))
-	row.add_child(_send_go(bar, attack, tone))
-	var leave := _button(HudArmyVocab.SEND_LEAVE_NAME, HudArmyVocab.SEND_LEAVE_TEXT, "ghost",
-		HudArmyVocab.SEND_LEAVE_ATTACK_TOOLTIP if attack else HudArmyVocab.SEND_LEAVE_HELP_TOOLTIP)
+	row.add_child(_send_go(bar, mode, tone, bool(model.get("armed", false))))
+	var leave := _button(HudArmyVocab.SEND_LEAVE_NAME, HudArmyVocab.SEND_LEAVE_TEXT, "ghost", _leave_tip(mode))
 	leave.pressed.connect(func() -> void: send_left.emit())
 	row.add_child(leave)
 	_send_holder.add_child(frame)
+
+## The bar's tone: attack and a site wear the danger tone, help the warning one, march and recall the plain signal one.
+func _send_tone(ctx: Dictionary) -> Color:
+	if ArmySendPick.is_strike(ctx):
+		return HudStyle.DANGER
+	return HudStyle.WARN if String(ctx["mode"]) == HudArmyVocab.MODE_HELP else HudStyle.SIGNAL
+
+func _leave_tip(mode: String) -> String:
+	match mode:
+		HudArmyVocab.MODE_ATTACK:
+			return HudArmyVocab.SEND_LEAVE_ATTACK_TOOLTIP
+		HudArmyVocab.MODE_MARCH:
+			return HudArmyVocab.SEND_LEAVE_MARCH_TOOLTIP
+		HudArmyVocab.MODE_RECALL:
+			return HudArmyVocab.SEND_LEAVE_RECALL_TOOLTIP
+	return HudArmyVocab.SEND_LEAVE_HELP_TOOLTIP
+
+func _send_title_text(model: Dictionary, ctx: Dictionary) -> String:
+	match String(ctx["mode"]):
+		HudArmyVocab.MODE_ATTACK:
+			var army: Dictionary = model.get("attack_target", {})
+			return HudArmyVocab.SEND_ATTACK_TITLE_FORMAT % String(army.get(HudArmyVocab.SIGHTED_NAME_KEY,
+				HudArmyVocab.SEND_ATTACK_TARGET_FALLBACK))
+		HudArmyVocab.MODE_MARCH:
+			return HudArmyVocab.SEND_MARCH_TITLE
+		HudArmyVocab.MODE_SITE:
+			return HudArmyVocab.SEND_SITE_TITLE_FORMAT % String(ctx.get("label", ""))
+		HudArmyVocab.MODE_RECALL:
+			return HudArmyVocab.SEND_RECALL_TITLE
+	return HudArmyVocab.SEND_HELP_TITLE_FORMAT % String(ctx.get("camp", ""))
 
 ## Left: the mode and whose errand it is. An attack names THEIR army and, dim, how many they are.
 func _send_title(model: Dictionary, ctx: Dictionary, attack: bool, tone: Color) -> Control:
@@ -385,9 +443,7 @@ func _send_title(model: Dictionary, ctx: Dictionary, attack: bool, tone: Color) 
 		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		group.add_child(mark)
 	var army: Dictionary = model.get("attack_target", {})
-	var title_text := HudArmyVocab.SEND_ATTACK_TITLE_FORMAT % String(army.get(HudArmyVocab.SIGHTED_NAME_KEY,
-		HudArmyVocab.SEND_ATTACK_TARGET_FALLBACK)) if attack else HudArmyVocab.SEND_HELP_TITLE_FORMAT % String(ctx.get("camp", ""))
-	var title := _text(title_text, HudStyle.INK, HudArmyVocab.SEND_TITLE_FONT_SIZE)
+	var title := _text(_send_title_text(model, ctx), HudStyle.INK, HudArmyVocab.SEND_TITLE_FONT_SIZE)
 	title.name = HudArmyVocab.SEND_TITLE_NAME
 	group.add_child(title)
 	if attack and not army.is_empty():
@@ -398,7 +454,8 @@ func _send_title(model: Dictionary, ctx: Dictionary, attack: bool, tone: Color) 
 	return group
 
 ## Middle: `16 soldiers` (and `vs 9–15` in attack) over the arrival line, or the one instruction while nothing is ticked.
-func _send_tally(model: Dictionary, bar: Dictionary, attack: bool) -> Control:
+func _send_tally(model: Dictionary, bar: Dictionary, mode: String) -> Control:
+	var attack := mode == HudArmyVocab.MODE_ATTACK
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 0)
 	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -433,7 +490,7 @@ func _send_tally(model: Dictionary, bar: Dictionary, attack: bool) -> Control:
 		var ink := HudStyle.INK_DIM
 		if warn:
 			ink = HudStyle.WARN
-		elif not attack:
+		elif mode == HudArmyVocab.MODE_HELP:
 			ink = HudStyle.HEALTHY
 		var arrival := _text(text, ink, HudArmyVocab.NAME_FONT_SIZE)
 		arrival.name = HudArmyVocab.SEND_ARRIVAL_NAME
@@ -444,15 +501,31 @@ func _send_tally(model: Dictionary, bar: Dictionary, attack: bool) -> Control:
 
 ## Right: THE action. Solid fill in the mode's tone, so it cannot be mistaken for disabled chrome; greyed only while nothing
 ## is ticked.
-func _send_go(bar: Dictionary, attack: bool, tone: Color) -> Button:
-	var live := int(bar["picked"]) > 0
-	var go := _button(HudArmyVocab.SEND_GO_NAME, HudArmyVocab.SEND_GO_ATTACK_TEXT if attack else HudArmyVocab.SEND_GO_HELP_TEXT,
-		"primary", (HudArmyVocab.SEND_GO_ATTACK_TOOLTIP if attack else HudArmyVocab.SEND_GO_HELP_TOOLTIP) if live \
-		else HudArmyVocab.SEND_GO_NONE_TOOLTIP)
+func _send_go(bar: Dictionary, mode: String, tone: Color, armed: bool) -> Button:
+	var no_way := bool(bar["no_way"])
+	var live := int(bar["picked"]) > 0 and not no_way
+	var text := HudArmyVocab.SEND_GO_HELP_TEXT
+	var tip := HudArmyVocab.SEND_GO_HELP_TOOLTIP
+	match mode:
+		HudArmyVocab.MODE_ATTACK:
+			text = HudArmyVocab.SEND_GO_ATTACK_TEXT
+			tip = HudArmyVocab.SEND_GO_ATTACK_TOOLTIP
+		HudArmyVocab.MODE_MARCH:
+			text = HudArmyVocab.PICK_BUTTON_ARMED_TEXT if armed else HudArmyVocab.PICK_BUTTON_TEXT
+			tip = HudArmyVocab.PICK_BUTTON_TOOLTIP
+		HudArmyVocab.MODE_SITE:
+			text = HudWarnVocab.SEND_GO
+			tip = HudArmyVocab.SEND_GO_SITE_TOOLTIP
+		HudArmyVocab.MODE_RECALL:
+			text = HudArmyVocab.SEND_GO_RECALL_TEXT
+			tip = HudArmyVocab.RECALL_TOOLTIP
+	if not live:
+		tip = HudArmyVocab.NO_WAY_TEXT if no_way else HudArmyVocab.SEND_GO_NONE_TOOLTIP
+	var go := _button(HudArmyVocab.SEND_GO_NAME, text, "primary", tip)
 	go.custom_minimum_size = Vector2(HudArmyVocab.SEND_GO_MIN_WIDTH, HudArmyVocab.SEND_GO_MIN_HEIGHT)
 	go.disabled = not live
 	var fill := tone if live else HudStyle.PANEL_SOLID.lightened(HudArmyVocab.SEND_DISABLED_LIGHTEN)
-	if live and not attack:
+	if live and mode == HudArmyVocab.MODE_HELP:
 		fill = HudStyle.HEALTHY if bool(bar["arrival_before"]) else HudStyle.WARN
 	var ink := HudStyle.GROUND if live else HudStyle.INK_FAINT
 	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
@@ -467,7 +540,12 @@ func _send_go(bar: Dictionary, attack: bool, tone: Color) -> Button:
 # ---- the detail column ----------------------------------------------------------------------------------------------
 
 func _render_detail(model: Dictionary) -> void:
-	var scroll_at := _detail_scroll.scroll_vertical
+	var shown := [model.get("tab"), model.get("menu_open", false), (model.get("chooser", {}) as Dictionary).get("mode", "")]
+	var scroll_at := _detail_scroll.scroll_vertical if shown == _detail_shown else 0
+	_detail_shown = shown
+	for old in _detail_head.get_children():
+		_detail_head.remove_child(old)
+		old.queue_free()
 	if _detail != null:
 		_detail_host.remove_child(_detail)
 		_detail.queue_free()
@@ -478,24 +556,21 @@ func _render_detail(model: Dictionary) -> void:
 	_detail.battle_order_requested.connect(func(id: int, key: String, fields: Dictionary) -> void:
 		battle_order_requested.emit(id, key, fields))
 	_detail.battle_requested.connect(func(unit_id: int) -> void: battle_requested.emit(unit_id))
+	_detail.place_requested.connect(func(tile: Vector2i) -> void: place_requested.emit(tile))
 	_detail.menu_toggled.connect(func() -> void: menu_toggled.emit())
 	_detail.rename_started.connect(func() -> void: rename_started.emit())
 	_detail.rename_saved.connect(func(text: String) -> void: rename_saved.emit(text))
 	_detail.rename_cancelled.connect(func() -> void: rename_cancelled.emit())
 	_detail.draft_edited.connect(func(text: String) -> void: draft_edited.emit(text))
-	_detail.leader_toggled.connect(func() -> void: leader_toggled.emit())
-	_detail.chooser_toggled.connect(func(ids: Array, on: bool) -> void: chooser_toggled.emit(ids, on))
-	_detail.chooser_pick_requested.connect(func() -> void: chooser_pick_requested.emit())
-	_detail.chooser_food_edited.connect(func(text: String) -> void: chooser_food_edited.emit(text))
+	_detail.leadership_action.connect(func(action: String, id: int) -> void: leadership_action.emit(action, id))
 	_detail.chooser_confirmed.connect(func() -> void: chooser_confirmed.emit())
 	_detail.chooser_cancelled.connect(func() -> void: chooser_cancelled.emit())
-	_detail.muster_picked.connect(func(id: int) -> void: muster_picked.emit(id))
 	_detail.station_requested.connect(func() -> void: station_requested.emit())
 	_detail.station_band_picked.connect(func(band_id: int) -> void: station_band_picked.emit(band_id))
 	var detail_model := model.duplicate()
 	detail_model["unit"] = ArmyTree.index(units).get(int(model.get("selected", HudArmyVocab.NO_UNIT)), {})
 	_detail_host.add_child(_detail)
-	_detail.build(detail_model)
+	_detail.build(detail_model, _detail_head)
 	_detail_scroll.set_deferred("scroll_vertical", scroll_at)
 
 # ---- the muster points list -----------------------------------------------------------------------------------------

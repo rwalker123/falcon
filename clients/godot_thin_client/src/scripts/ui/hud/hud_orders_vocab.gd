@@ -155,6 +155,9 @@ const SUMMARY_TIP_ORDERS_FORMAT := "%d on %s orders"
 const SUMMARY_TIP_YOURS_FORMAT := "%d on yours"
 const SUMMARY_TIP_IDLE_FORMAT := "%d idle"
 const SUMMARY_TIP_PART_FORMAT := "%d %s"
+## A part named by a standing job reads `3 in roles`; one named by what the hands are doing reads `2 walking home`.
+const SUMMARY_TIP_JOB_PART_FORMAT := "%d in %s"
+const SUMMARY_TIP_JOB_PARTS: PackedStringArray = ["roles"]
 const SUMMARY_TIP_JOIN := ", "
 ## `Stone and Wood wait for free hands` / `Stone waits for free hands`; `Food is running down: not enough hands`.
 const SUMMARY_WAIT_HANDS_FORMAT := "%s %s for free hands"
@@ -246,7 +249,6 @@ const NEXT_TURN_BACK_FORMAT := "Back to %s in ≈%s."
 const NEXT_TURN_FALLS_FORMAT := "%s falls %.2f a turn."
 const AFTER_EATING_FORMAT := "%s after eating"
 
-const SHOW_ON_MAP := "Show on map"
 const CREW_IT_YOURSELF := "Crew it yourself"
 ## The tile sheet's per-stand strip (a chief's stand, a player's stand, an empty site) and the order
 ## sheet's whole-kind release.
@@ -723,7 +725,9 @@ static func summary_of(band: Dictionary, orders: Array, item_names: Dictionary =
             waiting.append(order_label)
             waiting_reasons.append(phrase)
     var total := int(band.get("working_age", 0))
-    var parts: Array[String] = [SUMMARY_TIP_ORDERS_FORMAT % [takes, possessive_lower(band)]] if takes > 0 else []
+    var parts: Array[String] = []
+    if takes > 0:
+        parts.append(SUMMARY_TIP_ORDERS_FORMAT % [takes, possessive_lower(band)])
     var named_total := 0
     for word in named:
         named_total += int(named[word])
@@ -732,7 +736,9 @@ static func summary_of(band: Dictionary, orders: Array, item_names: Dictionary =
         parts.append(SUMMARY_TIP_YOURS_FORMAT % yours)
     for word in named:
         if int(named[word]) > 0:
-            parts.append(SUMMARY_TIP_PART_FORMAT % [int(named[word]), String(word)])
+            var part_word := String(word).to_lower()
+            parts.append((SUMMARY_TIP_JOB_PART_FORMAT if part_word in SUMMARY_TIP_JOB_PARTS \
+                else SUMMARY_TIP_PART_FORMAT) % [int(named[word]), part_word])
     if idle > 0:
         parts.append(SUMMARY_TIP_IDLE_FORMAT % idle)
     var alert := ""

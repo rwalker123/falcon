@@ -723,7 +723,7 @@ pub fn apply_store_goal(
         .get_resource::<crate::tribe::TribeRegistry>()
         .and_then(|tribes| tribes.get(tribe_id))
         .filter(|tribe| tribe.faction == faction)
-        .map(|tribe| tribe.leader.band);
+        .map(|tribe| tribe.seat);
     let Some(leader_band) = leader_band else {
         return Err(format!(
             "The tribe that owned the store at ({x}, {y}) is gone - its goals are not set."

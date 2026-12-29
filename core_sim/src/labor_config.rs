@@ -551,13 +551,6 @@ pub struct LaborConfig {
     /// the sources they exploit, so those spots provide fog reveal like the band center and
     /// scout vantages do.
     pub worked_source_sight_range: u32,
-    /// Tiles a `move_band` order advances the band toward its target each turn.
-    ///
-    /// **It is also the work party's walking speed** (`crate::work_party::walk_turns`): the party
-    /// walks out, and each porter walks a pack home, at exactly the rate a band walks, because it is
-    /// the same people on the same ground. A second travel rate for a party would be two answers to
-    /// one question.
-    pub band_move_tiles_per_turn: u32,
     /// **HOW MANY TURNS A KEEP-ON-HAND DEFICIT IS SPREAD OVER** (`docs/plan_labor_at_scale.md` → "Two
     /// interfaces: what grows back, and what is mined"). A band holding a keep-on-hand target for a
     /// mined material digs at its per-turn draw plus `deficit / keep_on_hand_refill_turns`, so the
@@ -580,21 +573,24 @@ pub struct LaborConfig {
     /// **The forward-projection horizon for a source's steady `realized` yield**, in turns. Each
     /// source's `SourceYield::realized` is the *average food/turn it will deliver over the next N
     /// turns*, computed by simulating the herd/patch forward N turns from its CURRENT state under the
-    /// assignment's policy + worker count (the smooth policy RATE, not the lumpy kill-credit bank).
+    /// assignment's policy + worker count (the smooth policy RATE, not the lumpy whole-animal take).
     /// It is a **pure function of state** — no history, no cold-start — so the assign-time seed and
     /// the resolved row compute the identical number (exact forecast == actual). A larger horizon
     /// smooths a settled Sustain herd to flat ≈ MSY and lets a Surplus/Deplete projection see the
-    /// herd's decline within the window. Its own lever, distinct from the expedition
-    /// `forecast_horizon_turns` (a raid-length horizon, a different question). Validated `> 0`.
+    /// herd's decline within the window. Its own lever, distinct from
+    /// `finish_forecast_horizon_turns` (how long a herd takes to finish, a different question). Validated `> 0`.
     pub yield_average_horizon_turns: u32,
     /// **The forward-projection horizon for a source's ARRIVAL SCHEDULE**, in turns. Each source's
     /// `SourceYield::arrivals` is *what lands on each of the next N turns* — the same forward
-    /// simulation `yield_average_horizon_turns` drives, but run **WITH** the kill-credit bank, so it
+    /// simulation `yield_average_horizon_turns` drives, but read per turn with whole animals, so it
     /// answers the opposite question: not *how much per turn on average* but *on which turns does the
     /// food actually arrive*. That is why it is its **own** lever and deliberately shorter: a schedule
     /// is read turn-by-turn on a chart, so the horizon is a display span (how far ahead the player can
     /// plan their larder), where the average's horizon is a smoothing window. Validated `> 0`.
     pub arrivals_horizon_turns: u32,
+    /// **How far the finish forecast of a hunt that leaves its kill runs**, in turns: a herd not
+    /// finished by then reads "never". Validated `> 0`.
+    pub finish_forecast_horizon_turns: u32,
     pub forage: ForageLaborConfig,
     pub scout: ScoutLaborConfig,
 }
@@ -650,6 +646,13 @@ impl LaborConfig {
                     "be at least 1 (the arrival-schedule forward-projection horizon in turns)"
                         .to_string(),
                 value: self.arrivals_horizon_turns.to_string(),
+            });
+        }
+        if self.finish_forecast_horizon_turns == 0 {
+            return Err(LaborConfigError::Invalid {
+                field: "finish_forecast_horizon_turns",
+                constraint: "be at least 1 (the finish forecast's horizon in turns)".to_string(),
+                value: self.finish_forecast_horizon_turns.to_string(),
             });
         }
         // The refill rate divides the deficit by this.
@@ -753,16 +756,6 @@ impl LaborConfig {
         }
         // A party walks at the band's own pace, so a zero would make a far posting's walk never
         // end (`work_party::walk_turns` would divide by zero).
-        if self.band_move_tiles_per_turn == 0 {
-            return Err(LaborConfigError::Invalid {
-                field: "band_move_tiles_per_turn",
-                constraint:
-                    "be at least 1 (a band — and a work party — advances at least one tile \
-                             a turn)"
-                        .to_string(),
-                value: self.band_move_tiles_per_turn.to_string(),
-            });
-        }
         validate_plant_ladder_payoffs(&self.forage)
     }
 }
@@ -1148,7 +1141,6 @@ mod tests {
         let config = LaborConfig::builtin();
         assert!(config.band_work_range >= 1);
         assert!(config.worked_source_sight_range >= 1);
-        assert!(config.band_move_tiles_per_turn >= 1);
         // Depletable-forage levers (Intensification §0-ii).
         assert!(config.forage.per_worker_biomass_capacity > 0.0);
         assert!(config.forage.provisions_per_biomass > 0.0);

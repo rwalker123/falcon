@@ -244,7 +244,8 @@ pub fn guard_faults(frame: &WorldSnapshot, asked: u32) -> Vec<String> {
     faults
 }
 
-fn fold(snapshot: &mut WorldSnapshot, frame: FramePayload) {
+/// Fold one frame of the stream into the viewer's world: a full frame replaces it, a delta applies.
+pub fn fold(snapshot: &mut WorldSnapshot, frame: FramePayload) {
     match frame {
         FramePayload::Snapshot(full) => *snapshot = full,
         FramePayload::Delta(delta) => snapshot
@@ -253,7 +254,8 @@ fn fold(snapshot: &mut WorldSnapshot, frame: FramePayload) {
     }
 }
 
-fn rival_claims(log_path: &std::path::Path, faction: u32) -> usize {
+/// How many times the server's log says `faction`'s seat was claimed.
+pub fn rival_claims(log_path: &std::path::Path, faction: u32) -> usize {
     let log = fs::read_to_string(log_path).unwrap_or_default();
     strip_ansi(&log)
         .lines()

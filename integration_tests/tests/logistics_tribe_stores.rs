@@ -139,15 +139,15 @@ fn crossed(app: &App, band: Entity, cause: TransferCause, direction: TransferDir
 fn seat_tribe(p: &mut Pair) -> core_sim::TribeId {
     let anchor = tile_of(&p.app, p.giver);
     let giver = p.giver;
-    if let Some(mut leadership) = p.app.world.get_mut::<core_sim::BandLeadership>(giver) {
-        leadership.leader = Some(core_sim::BandLeader {
-            name: "Chief".to_string(),
-            kind: core_sim::LeaderKind::Chief,
-            since_turn: 1,
-        });
-    }
+    core_sim::give_band_leader(
+        &mut p.app.world,
+        giver,
+        Some("Chief"),
+        core_sim::LeaderKind::Chief,
+        1,
+    );
     let members: std::collections::BTreeSet<BandId> = [p.giver_id, p.taker_id].into();
-    core_sim::found_scenario_tribe(&mut p.app.world, p.faction, &members, anchor)
+    core_sim::found_scenario_tribe(&mut p.app.world, p.faction, &members, anchor, None)
         .expect("a tribe is founded")
 }
 

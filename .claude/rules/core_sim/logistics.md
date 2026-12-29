@@ -219,7 +219,7 @@ Goals live in `LaborAllocation.goals` (units) or a `BandOrder.target` (turns, fo
 only. Verbs: `supply_move`, `supply_fill`, `supply_not_now`, `band_goal`, and `store_goal` (a tribe store's goal, below)
 (`logistics_commands.rs`). `SimState.logistics`
 carries the snoozes, queued moves and the open asks. The battle wear window behind `fighting` is saved
-on the equipment ledger (`SAVE_FORMAT_VERSION` 126; the weather lines took it to 127).
+on the equipment ledger (`SAVE_FORMAT_VERSION` 126; the weather lines took it to 138).
 
 ## Wire
 
@@ -286,7 +286,7 @@ used and not stored, wears out.
   timber, hurdles and bone 240, stone 0 = never; every material is named, validated at boot against
   `materials.json`). Opening values, playtest dials, all Workbench rows. Ten idle spears lose one unit
   every six turns at the shipped values.
-- **One record, saved.** `GoodsWeather` (resource, in `SimState`, `SAVE_FORMAT_VERSION` 127) holds
+- **One record, saved.** `GoodsWeather` (resource, in `SimState`, `SAVE_FORMAT_VERSION` 138) holds
   per band the weather lines (`lines`: sheltered, open, lost per good), the weight lost
   (`lost_weight`), what each store sheltered (`stores`) and what a long move really lost this turn
   (`moved`, rebuilt every turn so it is credited once). The stores row's `weather` flow, `sheltered`
@@ -369,7 +369,7 @@ used and not stored, wears out.
   people only); `StoreRowState.inStores` (what open stores in reach hold of the good for that band);
   `TransferCrossingState.hasStore` / `storeX` / `storeY`. Native keys are the snake_case.
 - **Save**: `QueuedMove.store` and `TransferCrossing.store` ride the checkpoint (`SAVE_FORMAT_VERSION`
-  127).
+  138).
 - Pinned by `integration_tests/tests/logistics_open_stores.rs` and
   `core_sim/tests/settlement.rs` (the nearest-member credit).
 
@@ -403,7 +403,7 @@ Design: `docs/plan_logistics.md` §5.2. The mirror image of the open-store fetch
   so a unit put in is never drawn the same turn. Pinned over 20 turns in
   `integration_tests/tests/logistics_tribe_stores.rs`.
 - **`store_goal <faction_id> <x> <y> <branch> <good> <n|clear>`** (`logistics_commands::apply_store_goal`;
-  proto `StoreGoalCommand` field 117, `CommandPayload::StoreGoal`, `value: None` for `clear`; logged and replayed as
+  proto `StoreGoalCommand` field 121, `CommandPayload::StoreGoal`, `value: None` for `clear`; logged and replayed as
   its text line). `good` is `provisions` (or `food`), a material or an equipment id. Refused in words for: no store
   of that branch on the tile; a store of another people; a store that is not a tribe's; a tribe that is gone; a tribe
   whose leader band has no leader; setting a goal for a good this kind of store cannot hold (a food store takes
@@ -411,7 +411,7 @@ Design: `docs/plan_logistics.md` §5.2. The mirror image of the open-store fetch
   hold" it); clearing a good that has no goal.
 - **Wire** (append-only): `TileImprovementState.storeGoals` (`[StoreGoalState { good, value }]`, own people only;
   native key `store_goals`, each entry `{good, value}`).
-- **Save**: `store_goals` rides the improvement (`SAVE_FORMAT_VERSION` 127).
+- **Save**: `store_goals` rides the improvement (`SAVE_FORMAT_VERSION` 138).
 - **Which stores a band may fetch from** is published, not re-derived by the client:
   `PopulationCohortState.openStores` (`[OpenStoreRef { x, y, branch }]`, own resident bands, nearest first; native key
   `open_stores`) is `fixed_store::fetchable_over`, the same `may_fetch_over` test `supply_move ... store` applies, and

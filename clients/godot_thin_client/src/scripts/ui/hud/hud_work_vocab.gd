@@ -211,9 +211,11 @@ static func scouting_tooltip(state: Dictionary, watched: int, kept_off: int) -> 
 const WARRIOR_ROLE_HINT := "Guards the band — matters once threats arrive."
 
 # Predators Phase 4 — the LIVE Warrior-card hint when a wild pack is in sight of the camp. Both facts are
-# the sim's own per-cohort answers (`packs_in_sight`, `pack_closing`); the client derives nothing. `%d` is
+# the sim's own per-cohort answers (`packs_in_sight`, `pack_closing`, `pack_heading_for_band`); the client derives nothing. `%d` is
 # the band's on-guard warrior count (and, for the sighted line, the pack count first).
 const WARRIOR_PACK_CLOSING_FORMAT := "⚠ A pack is heading for camp — %d on guard"
+const WARRIOR_PACK_ELSEWHERE_FORMAT := "⚠ A pack is heading for %s — %d on guard"
+const WARRIOR_PACKS_ELSEWHERE_FORMAT := "⚠ %d packs in sight, one heading for %s — %d on guard"
 const WARRIOR_PACKS_IN_SIGHT_ONE_FORMAT := "⚠ 1 pack in sight — %d on guard"
 const WARRIOR_PACKS_IN_SIGHT_MANY_FORMAT := "⚠ %d packs in sight — %d on guard"
 
@@ -259,6 +261,15 @@ const ZONE_HEADER_PARTIES := "Parties"
 ## section heads above: a head titles a block INSIDE a zone and a tab names the zone, and the two
 ## coinciding on `Work` is a coincidence rather than a shared fact.
 const ZONE_TAB_BAND := "Band"
+## The `HudSprites` mark each tab draws above its word.
+const ZONE_MARK_BAND := "gathering"
+const ZONE_MARK_WORK := "workers"
+const ZONE_MARK_PARTIES := "scout"
+const ZONE_MARK_TRADE := "trade"
+const ZONE_MARK_PEOPLES := "envoy"
+const ZONE_MARK_FACTION := "cairn"
+const ZONE_MARK_ARMY := "warrior"
+const ZONE_MARK_LEADERS := "chief"
 
 const ZONE_TAB_WORK := "Work"
 
@@ -278,7 +289,7 @@ const ZONE_TAB_PEOPLES := "Peoples"
 ## who is OUT.
 const ZONE_TAB_FACTION := "Faction"
 ## The faction page's order-of-battle tab (issue #968).
-const ZONE_TAB_ARMY := "Army"
+const ZONE_TAB_ARMY := "Military"
 
 
 ## The FACTION page's other two band-zone blocks. **Settling is the sedentarization score under the
@@ -3002,6 +3013,7 @@ const WORK_SECTION_COLLAPSED_META := &"work_section_collapsed"
 ## `BAND_LEADER_TEXT_NAME` names its text label; `BAND_VITALS_LABEL_META` stays the handle on the vitals
 ## label beside it.
 const BAND_VITALS_LABEL_META := &"band_vitals_label"
+const ZONE_TAB_LEADERS := "Leaders"
 const BAND_LEADER_BLOCK_META := &"band_leader_block"
 const BAND_LEADER_BLOCK_NAME := "BandLeaderBlock"
 const BAND_LEADER_TEXT_NAME := "BandLeaderText"
@@ -3165,7 +3177,7 @@ static func site_keeping_hint(tending: Dictionary, kept: float, demand: float,
 ## there is nothing to roll back.
 const WORK_ROW_PRIORITY_PILL_FORMAT := "Priority: %s"
 const WORK_ROW_PRIORITY_PILL_META := &"work_row_priority_pill"
-const WORK_ROW_PRIORITY_PILL_TOOLTIP := "Priority for scarce tools\nClick: Normal → High → Low"
+const WORK_ROW_PRIORITY_PILL_TOOLTIP := "High gets people and tools first\nClick: Normal → High → Low"
 
 ## The cycle a click walks: Normal → High → Low → Normal. Normal first because it is the default, and
 ## High next because raising a claim is the commoner intent.

@@ -1,9 +1,10 @@
-//! ⛔ **THE STAFFING OF A BAND WITH NO LEADER, KEPT AS IT WAS ON MAIN.**
+//! ⛔ **THE STAFFING OF A BAND WITH NO LEADER.**
 //!
-//! A band whose `BandLeadership::leader` is `None` is dealt its hands by the passes below, exactly as
-//! `origin/main` dealt every band: keepers, then each group's builds and hold crews, the kit step, the
-//! chief-free bare fallback, reach, the useful crew, the food-first look-ahead and the round-robin.
-//! **This module is frozen.** It is not cleaned up and not merged with [`crate::staffing`], which is the
+//! A band whose `BandLeadership::leader` is `None` is dealt its hands by the passes below: keepers, then
+//! each priority group's builds and hold crews, the kit step, the chief-free bare fallback, reach, the
+//! useful crew, the food-first look-ahead and the round-robin. **A priority group is filled before a
+//! lower one gets anyone** ("Priority" below), as it is for a band with a leader; within one group the
+//! passes are their own. This module is not merged with [`crate::staffing`], which is the
 //! staffing of a band WITH a leader (closest site first, each site fully funded at its steady crew,
 //! `work-party.md` -> "Closest site first"). One switch at each per-band entry picks between them -
 //! the labor pass, `staffing::restaff_band*`, `systems::restaff_freed_hands` and the staffing
@@ -12,8 +13,6 @@
 //! The types that cross into the rest of the sim (`ScoutCrew`, `ScoutOffer`, `BenchStaffed`, `CampSite`,
 //! `KitWant`) are `crate::staffing`'s: the two staffings write the same rows, bench crews and scout
 //! reach onto the same allocation.
-//!
-//! The original header follows, verbatim.
 //!
 //! ⛔ **THE SIM STAFFS EVERY SOURCE FROM THE PLAYER'S FLOOR** (#871, `docs/plan_labor_at_scale.md`
 //! "Decided").
@@ -73,6 +72,14 @@
 //! first (ties by row index), until no row in the group wants another, the pool is empty or (for a
 //! kitted head) the shelf cannot arm one more; only then does the next lower group get that pass.
 //! Distance orders a round and never excludes a row.
+//!
+//! # Priority
+//!
+//! **High jobs fill first, then Normal, then Low** (`fill_group`). After the keepers, each group but the
+//! last is dealt in full before the next group gets anyone: its builds and bench orders to their caps and
+//! its rows to their full crews (`full_heads`: the hold crew, or the drawdown crew of a row the player set
+//! below Best), kitted heads, then the crafters of the kit those rows lack, then bare hands. Passes 2 and
+//! 3 then share out what is left. A band whose jobs all carry one priority has one group and no fill.
 //!
 //! # Two halves, so the passes can be tested without a world
 //!
@@ -233,6 +240,9 @@ pub struct StaffRowInput<'a> {
     /// **THE USEFUL TAKE** - the room above the floor (clear-it-now): the take past which more hands
     /// add nothing. Pass 3 staffs a row up to the crew that reaches it.
     pub useful_take: f32,
+    /// **THE PLAYER SET THIS ROW'S FLOOR BELOW BEST**: its full crew ([`full_heads`]) is the one that
+    /// draws the stock down to the floor, as in `crate::staffing`.
+    pub draws_down: bool,
     /// The kit's items the band can still arm with, each with the people one unit arms.
     pub kit_items: Vec<(Arc<str>, u32)>,
     /// **The take hands that reach `target` take per turn when the first `k` of them are armed**
@@ -499,6 +509,17 @@ fn useful_heads(row: &StaffRowInput<'_>, armed: u32) -> u32 {
     .max(hold_heads(row, armed))
 }
 
+/// **A ROW'S FULL CREW** - what its priority group is dealt before a lower group gets anyone: the hold
+/// crew, or for a row the player set below Best the crew that draws the stock down to its floor. The
+/// same reading as `crate::staffing`'s steady crew, so one High patch never soaks up the band.
+fn full_heads(row: &StaffRowInput<'_>, armed: u32, passes: Passes) -> u32 {
+    if row.draws_down && passes == Passes::All {
+        useful_heads(row, armed)
+    } else {
+        hold_heads(row, armed)
+    }
+}
+
 /// Which passes a staffing run deals.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Passes {
@@ -698,6 +719,7 @@ fn scout_arming_input(plan: &ScoutPlan) -> StaffRowInput<'static> {
         spare_hands_only: false,
         kitless: false,
         tile: None,
+        draws_down: false,
         food_keep_up: false,
         whole_hands: false,
         sustained: None,
@@ -1006,6 +1028,14 @@ enum BuildsDealt {
     Last,
 }
 
+/// **WHETHER A PRIORITY GROUP IS FILLED BEFORE THE NEXT ONE IS DEALT.** `Off` only for the dry run that
+/// strikes a tribe's levy budget, which is owed the hands pass 1 leaves without the fill.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GroupFill {
+    On,
+    Off,
+}
+
 /// A declared build (a bench order joins the passes like a build but is not one).
 fn is_a_build(row: &StaffRowInput<'_>) -> bool {
     row.is_build && !row.is_bench
@@ -1034,6 +1064,7 @@ fn deal_builds(
             opener_limit,
             Inputs::Every,
             kit_step,
+            GroupFill::On,
         );
     }
     let mut dealt = staff_passes_counted(
@@ -1045,6 +1076,7 @@ fn deal_builds(
         opener_limit,
         Inputs::AllButBuilds,
         kit_step,
+        GroupFill::On,
     );
     let spent: u32 = dealt.out.iter().map(StaffedCrew::total).sum::<u32>() + dealt.scout.total();
     // The builds' deal spends what the first deal left of the levy budget.
@@ -1065,6 +1097,7 @@ fn deal_builds(
         opener_limit,
         Inputs::BuildsOnly,
         kit_step,
+        GroupFill::On,
     );
     for (i, row) in rows.iter().enumerate() {
         if is_a_build(row) {
@@ -1107,8 +1140,10 @@ fn staff_passes(
 }
 
 /// **NO LIMIT ON HIGH BENCH OPENERS** - the real staffing deals every High order its first crafter;
-/// the counterfactual that names who took a hold crew's hand runs with fewer.
+/// the counterfactual that names who took a hold crew's hand runs with none.
 const EVERY_HIGH_OPENER: usize = usize::MAX;
+/// Every High bench order withheld: the counterfactual a row's lost hands are read against.
+const NO_HIGH_OPENER: usize = 0;
 
 /// [`staff_passes`] with the band's scouting range: the scouts are placed **first**, before pass 1a's
 /// keepers, out of the whole pool and shelf; every pass then staffs from what the scouts left.
@@ -1128,6 +1163,7 @@ fn staff_passes_scouting(
         EVERY_HIGH_OPENER,
         Inputs::Every,
         KitStep::On,
+        GroupFill::On,
     );
     (dealt.out, dealt.scout)
 }
@@ -1264,7 +1300,7 @@ fn kit_crafters_wanted(row: &StaffRowInput<'_>, lacks: &BTreeMap<Arc<str>, u32>)
 /// [`staff_passes_scouting`] that also reports where the hands went before pass 2 opened.
 /// `opener_limit` caps how many High bench orders take their first crafter in pass 1
 /// ([`EVERY_HIGH_OPENER`] for the real staffing). `inputs` names the rows dealt; the rest stay at
-/// nobody.
+/// nobody. `fill` is whether each priority group is filled before the next is dealt.
 #[allow(clippy::too_many_arguments)] // the pass's own inputs plus which of them to deal
 fn staff_passes_counted(
     rows: &[StaffRowInput<'_>],
@@ -1275,6 +1311,7 @@ fn staff_passes_counted(
     opener_limit: usize,
     inputs: Inputs,
     kit_step: KitStep,
+    fill: GroupFill,
 ) -> Dealt {
     let mut order: Vec<usize> = (0..rows.len())
         .filter(|&i| inputs.deals(&rows[i]))
@@ -1320,6 +1357,30 @@ fn staff_passes_counted(
         })
         .collect();
 
+    // **The tribe's levy is held back while the groups are filled**: its budget is struck over the hands
+    // pass 1 leaves without the fill, so a band's own priorities never shrink what its tribe takes.
+    let fills = fill == GroupFill::On && groups.len() > 1;
+    let levy_held = match &scouts.levy {
+        Some(plan) if fills => plan.fixed_budget.unwrap_or_else(|| {
+            let dry = staff_passes_counted(
+                rows,
+                pool,
+                &mut shelf.clone(),
+                passes,
+                scouts,
+                opener_limit,
+                inputs,
+                kit_step,
+                GroupFill::Off,
+            );
+            let dealt: u32 = dry.pass_one.iter().sum();
+            levy_budget(plan.share, plan.factor, pool.saturating_sub(dealt))
+        }),
+        _ => NOBODY,
+    }
+    .min(ledger.pool_left);
+    ledger.pool_left -= levy_held;
+
     // ## The scouts come off the top - before every keeper, builder and crew. The scouting range is
     // an explicit order of its own (one row per band, not a priority group), so it is dealt first
     // out of the whole pool and shelf and every pass below staffs from what is left.
@@ -1330,7 +1391,7 @@ fn staff_passes_counted(
         deal_scouts(scouts, &mut ledger.pool_left, None, shelf)
     };
     let mut first_call = crate::components::FirstCall {
-        scouting: pool - ledger.pool_left,
+        scouting: pool - levy_held - ledger.pool_left,
         pool,
         ..Default::default()
     };
@@ -1365,8 +1426,11 @@ fn staff_passes_counted(
     // started the build, so the game tries to staff it; kitted if the shelf can arm one, else bare),
     // THEN the group's kitted heads up to the hold crew. A Normal row's hold crew therefore never
     // beats a High build, and a Low build still beats the Low hold crews.
+    // Each group but the last is then FILLED before the next group gets anyone ([`fill_group`]).
     let mut openers: Vec<usize> = Vec::new();
-    for (group, (builds, sources)) in groups.iter().zip(&split_first) {
+    let mut kit_crafters = NOBODY;
+    let last_group = groups.len().saturating_sub(1);
+    for (at, (group, (builds, sources))) in groups.iter().zip(&split_first).enumerate() {
         if passes == Passes::All {
             for &i in builds.iter().filter(|&&i| !rows[i].is_bench) {
                 let row = &rows[i];
@@ -1406,6 +1470,29 @@ fn staff_passes_counted(
         deal_kitted(rows, sources, &mut ledger, shelf, |i, row, kmax| {
             hold_heads(row, kmax).saturating_sub(kept[i])
         });
+        if fills && at < last_group {
+            // A High order held back by `opener_limit` stays unstaffed, so the counterfactual still
+            // names every hand that order took.
+            let high = rows[group[0]].priority == SourcePriority::High;
+            let builds: Vec<usize> = builds
+                .iter()
+                .copied()
+                .filter(|&i| {
+                    passes == Passes::All && !(high && rows[i].is_bench && !openers.contains(&i))
+                })
+                .collect();
+            let kit = (passes == Passes::All && kit_step == KitStep::On).then_some(&order[..]);
+            kit_crafters += fill_group(
+                rows,
+                &mut ledger,
+                shelf,
+                &builds,
+                sources,
+                &kept,
+                passes,
+                kit,
+            );
+        }
     }
 
     // ## The kit step - after pass 1b and before pass 1c: a source row short of an equipment item the
@@ -1414,22 +1501,8 @@ fn staff_passes_counted(
     // source row is short of, or the bench tool that bounds the material such an item is made from;
     // dealt in bench rank order, kitted crafters where the shelf can arm one, else bare where a bare
     // hand works.
-    let mut kit_crafters = NOBODY;
     if passes == Passes::All && kit_step == KitStep::On {
-        let (lacks, reserved) = kit_lacks(rows, &order, &ledger, shelf);
-        if !lacks.is_empty() {
-            for &i in order.iter().filter(|&&i| rows[i].is_bench) {
-                let want = kit_crafters_wanted(&rows[i], &lacks);
-                // Only hands the shelf cannot arm: the heads for the units already on the shelf
-                // stay in the pool for pass 2's kitted reach heads.
-                while ledger.out[i].total() < want
-                    && ledger.pool_left > reserved
-                    && deal_bench_head(rows, &mut ledger, shelf, i)
-                {
-                    kit_crafters += 1;
-                }
-            }
-        }
+        kit_crafters += deal_kit_step(rows, &order, &order, &mut ledger, shelf);
     }
 
     // ## Pass 1c — the chief's FOOD order keeps its rows' hold crews up with bare hands, after every
@@ -1462,7 +1535,10 @@ fn staff_passes_counted(
         .filter(|&i| rows[i].is_build && !rows[i].is_bench)
         .map(|i| ledger.out[i].total())
         .sum();
-    first_call.crafting = openers.len() as u32 + kit_crafters;
+    first_call.crafting = (0..rows.len())
+        .filter(|&i| rows[i].is_bench)
+        .map(|i| ledger.out[i].total())
+        .sum();
     first_call.holding = (after_keepers - ledger.pool_left)
         .saturating_sub(first_call.building)
         .saturating_sub(first_call.crafting);
@@ -1473,8 +1549,10 @@ fn staff_passes_counted(
     // first builder and hold crew, every head counted against the budget. Passes 2 and 3 deal the
     // levy rows like any other, from what is left of it.
     if let Some(plan) = &scouts.levy {
+        ledger.pool_left += levy_held;
         let hands_left = ledger.pool_left;
         ledger.levy_budget = match plan.fixed_budget {
+            _ if fills => levy_held,
             Some(budget) => budget.min(hands_left),
             None => levy_budget(plan.share, plan.factor, hands_left),
         };
@@ -1618,6 +1696,72 @@ fn staff_passes_counted(
         openers,
         kit_crafters,
     }
+}
+
+/// **FILL ONE PRIORITY GROUP** before a lower one is dealt: its builds and bench orders to their caps,
+/// then its rows to their full crews ([`full_heads`]) - kitted heads, then the crafters of the kit those
+/// rows are short of (`kit_orders`, `None` where the kit step is off), then bare hands where one adds
+/// value. Returns the kit crafters seated.
+#[allow(clippy::too_many_arguments)] // the passes' running state
+fn fill_group(
+    rows: &[StaffRowInput<'_>],
+    ledger: &mut Ledger,
+    shelf: &mut BTreeMap<Arc<str>, u32>,
+    builds: &[usize],
+    sources: &[usize],
+    kept: &[u32],
+    passes: Passes,
+    kit_orders: Option<&[usize]>,
+) -> u32 {
+    deal_kitted(rows, builds, ledger, shelf, |_, row, _| cap_of(row));
+    deal_round_robin(builds, |i| {
+        ledger.deal_head(i, rows[i].bare_can_work, HeadKind::Bare)
+    });
+    deal_kitted(rows, sources, ledger, shelf, |i, row, kmax| {
+        full_heads(row, kmax, passes).saturating_sub(kept[i])
+    });
+    let crafters = kit_orders.map_or(NOBODY, |order| {
+        deal_kit_step(rows, order, sources, ledger, shelf)
+    });
+    let mut full: Vec<Option<u32>> = vec![None; rows.len()];
+    deal_round_robin(sources, |i| {
+        let row = &rows[i];
+        if !row.bare_can_work {
+            return false;
+        }
+        let kitted = ledger.out[i].kitted;
+        let want =
+            *full[i].get_or_insert_with(|| full_heads(row, kitted, passes).saturating_sub(kept[i]));
+        ledger.deal_head(i, kitted + ledger.out[i].bare < want, HeadKind::Bare)
+    });
+    crafters
+}
+
+/// **THE KIT STEP'S DEAL**: crafters for the bench orders of `order` that make what the rows of `sources`
+/// are short of, only from hands the shelf cannot arm (the heads for the units already on the shelf
+/// stay in the pool). Returns the crafters seated.
+fn deal_kit_step(
+    rows: &[StaffRowInput<'_>],
+    order: &[usize],
+    sources: &[usize],
+    ledger: &mut Ledger,
+    shelf: &mut BTreeMap<Arc<str>, u32>,
+) -> u32 {
+    let (lacks, reserved) = kit_lacks(rows, sources, ledger, shelf);
+    let mut crafters = NOBODY;
+    if lacks.is_empty() {
+        return crafters;
+    }
+    for &i in order.iter().filter(|&&i| rows[i].is_bench) {
+        let want = kit_crafters_wanted(&rows[i], &lacks);
+        while ledger.out[i].total() < want
+            && ledger.pool_left > reserved
+            && deal_bench_head(rows, ledger, shelf, i)
+        {
+            crafters += 1;
+        }
+    }
+    crafters
 }
 
 /// Which segment of a row's crew a head joins.
@@ -1915,7 +2059,7 @@ fn is_camp_kill(world: &StaffingWorld<'_>, target: &LaborTarget) -> bool {
             world.sources.herds,
             Some(camp.position),
             world.sources.labor,
-            (camp.grid_width, camp.wrap_horizontal),
+            &camp.ground,
         )
     })
 }
@@ -2166,34 +2310,42 @@ pub fn staff_rows<'a>(
     let source_rows = inputs.targets.len();
     let build_end = source_rows + inputs.builds.len();
     // **WHICH HIGH ORDER TOOK A HOLD CREW'S HANDS**: only when an opener took a pass-1 hand, rerun
-    // pass 1 with one opener fewer at a time; a row's loss to opener `j` is what its pass-1 crew
-    // gained when that opener was withheld.
+    // pass 1 with every opener withheld; what a row's pass-1 crew gained is its loss, charged to the
+    // openers last to first, each for no more than the crafters it held.
     let mut hold_losses: Vec<crate::components::HoldLoss> = Vec::new();
-    let mut with_openers = pass_one;
-    for (taken, &opener) in openers.iter().enumerate().rev() {
+    if !openers.is_empty() {
         let without = deal_builds(
             &inputs.rows,
             pool,
             &mut opening_shelf.clone(),
             &inputs.scouts,
-            taken,
+            NO_HIGH_OPENER,
             choice.builds,
             choice.kit,
         )
         .pass_one;
+        let mut held: Vec<(usize, u32)> = openers
+            .iter()
+            .rev()
+            .map(|&opener| (inputs.bench_orders[opener - build_end], pass_one[opener]))
+            .collect();
         for (row, target) in inputs.targets.iter().enumerate() {
-            let lost = without[row].saturating_sub(with_openers[row]);
-            if lost > NOBODY {
-                hold_losses.push(crate::components::HoldLoss {
-                    target: target.clone(),
-                    order: inputs.bench_orders[opener - build_end],
-                    hands: lost,
-                });
+            let mut lost = without[row].saturating_sub(pass_one[row]);
+            for (order, left) in &mut held {
+                let hands = lost.min(*left);
+                if hands > NOBODY {
+                    hold_losses.push(crate::components::HoldLoss {
+                        target: target.clone(),
+                        order: *order,
+                        hands,
+                    });
+                    *left -= hands;
+                    lost -= hands;
+                }
             }
         }
-        with_openers = without;
     }
-    // Bench order, then row order: the counterfactual walked the openers last to first.
+    // Bench order, then row order: the openers were charged last to first.
     hold_losses.sort_by_key(|loss| loss.order);
     let mut staffed = staffed;
     for ((crew, camp_kill), (row, target)) in staffed
@@ -2725,6 +2877,7 @@ fn build_staff_inputs<'a>(
             spare_hands_only: false,
             kitless: false,
             tile: crate::systems::party_source_position(&target, sources.herds),
+            draws_down: false,
             food_keep_up: allocation.keeps_food_up(&target),
             whole_hands: false,
             sustained: None,
@@ -2741,6 +2894,8 @@ fn build_staff_inputs<'a>(
         ) {
             input.distance = camp.distance_to(site);
         }
+        let far_posting = world.camp.is_some() && !camp_kills[idx];
+        let leaves_kill = crate::work_party::leaves_the_kill(&target, far_posting);
         match &target {
             LaborTarget::Forage {
                 tile,
@@ -2748,6 +2903,7 @@ fn build_staff_inputs<'a>(
                 take_species,
                 ..
             } => {
+                input.draws_down = *floor < crate::components::DEFAULT_ESCAPEMENT_FLOOR;
                 input.keep_hands =
                     planned_keep_hands(sources, band_kit, declared, &target, crew_bound);
                 forage_input(
@@ -2771,12 +2927,14 @@ fn build_staff_inputs<'a>(
             LaborTarget::Hunt {
                 fauna_id, floor, ..
             } => {
+                input.draws_down = *floor < crate::components::DEFAULT_ESCAPEMENT_FLOOR;
                 input.keep_hands =
                     planned_keep_hands(sources, band_kit, declared, &target, crew_bound);
                 hunt_input(
                     world, band_kit, kit, fauna_id, *floor, crew_float, &mut input,
                 );
-                if allocation.row_order(&target).is_some() {
+                // A hunt that leaves its kill is crewed to the kill, never to a food order's share.
+                if allocation.row_order(&target).is_some() && !leaves_kill {
                     apply_chief_share(&mut input, allocation.keep_share_of_herd(fauna_id));
                 }
             }
@@ -2785,6 +2943,8 @@ fn build_staff_inputs<'a>(
                 material,
                 floor,
             } => {
+                input.draws_down = allocation.row_order(&target).is_none()
+                    && *floor < crate::components::DEFAULT_ESCAPEMENT_FLOOR;
                 input.keep_hands =
                     planned_keep_hands(sources, band_kit, declared, &target, crew_bound);
                 extract_input(
@@ -2803,6 +2963,10 @@ fn build_staff_inputs<'a>(
                 input.keep_hands = roadwork_keepers(world, band_kit, crew_bound);
             }
             LaborTarget::Scout | LaborTarget::Warrior => continue,
+        }
+        // Nothing of a left kill lands, so its take feeds nobody.
+        if leaves_kill {
+            input.food_per_take = NO_FOOD;
         }
         rows.push(input);
         targets.push(target);
@@ -2860,6 +3024,7 @@ fn bench_inputs<'a>(world: &StaffingWorld<'a>, rows: &mut Vec<StaffRowInput<'a>>
             build_work_left: NO_HANDS,
             kitless: false,
             tile: None,
+            draws_down: false,
             food_keep_up: false,
         });
         queue_indices.push(index);
@@ -2981,6 +3146,7 @@ fn build_inputs<'a>(
             spare_hands_only: false,
             kitless: toe.tools().is_empty(),
             tile,
+            draws_down: false,
             food_keep_up: false,
             whole_hands: false,
             sustained: None,
@@ -3469,6 +3635,7 @@ pub(crate) fn probe_source(
         spare_hands_only: false,
         kitless: false,
         tile: None,
+        draws_down: false,
         food_keep_up: false,
         whole_hands: false,
         sustained: None,
@@ -3595,10 +3762,13 @@ pub(crate) fn camp_of(
         .get_resource::<crate::resources::SimulationConfig>()?
         .map_topology
         .wrap_horizontal;
+    let ground = crate::travel::TravelGrounds::in_world(world)
+        .ground(cohort.faction, crate::travel::Traveller::WorkParty.class());
     Some(CampSite {
         position,
         grid_width,
         wrap_horizontal,
+        ground,
     })
 }
 
@@ -3991,6 +4161,7 @@ mod tests {
             spare_hands_only: false,
             kitless: false,
             tile: None,
+            draws_down: false,
             food_keep_up: false,
             whole_hands: false,
             sustained: None,
@@ -4114,7 +4285,7 @@ mod tests {
     }
 
     #[test]
-    fn a_kitted_lower_priority_row_beats_a_bare_higher_priority_one() {
+    fn the_one_spear_arms_the_higher_priority_row() {
         // One spear. The High row is a hunt that needs 2 heads at the armed rate; the Low row also.
         let rows = vec![
             linear_row(SourcePriority::Low, None, 0, 4.0, 4.0, 4.0, 1.0, spears()),
@@ -4131,9 +4302,9 @@ mod tests {
     }
 
     #[test]
-    fn a_rows_kitted_heads_come_before_another_rows_bare_ones() {
-        // High row has no kit at all; Low row holds the only spear. Kitted-first across priorities:
-        // the spear goes to the row that can use it in pass 1, not to a bare head of a higher row.
+    fn a_high_rows_bare_heads_come_before_a_low_rows_kitted_ones() {
+        // The High row has no kit at all and the only spear is the Low row's: a High job is filled
+        // before a Low one takes anyone, armed or not.
         let rows = vec![
             linear_row(
                 SourcePriority::High,
@@ -4149,12 +4320,12 @@ mod tests {
         ];
         let mut units = shelf(1);
         let out = staff_band(&rows, 3, &mut units);
-        assert_eq!(out[1].kitted, 1);
-        assert_eq!(out[0].kitted, 0);
         assert_eq!(
-            out[0].bare, 2,
-            "the High row's bare heads take what is left of the pool"
+            (out[0].kitted, out[0].bare),
+            (0, 3),
+            "High takes the pool bare"
         );
+        assert_eq!(out[1].total(), 0, "Low waits for it");
     }
 
     /// A band short of gathering kit with sleds: a High stone refill (kitted heads only help it
@@ -4370,6 +4541,7 @@ mod tests {
             spare_hands_only: false,
             kitless: true,
             tile,
+            draws_down: false,
             food_keep_up: false,
             whole_hands: false,
             sustained: None,
@@ -4444,14 +4616,14 @@ mod tests {
     /// **ONLY A HIGH ORDER'S FIRST CRAFTER JOINS PASS ONE**: it goes ahead of the hold crews, so a
     /// band whose pool only covers a hold crew still crews it with one; Normal and Low wait.
     #[test]
-    fn only_a_high_bench_orders_first_crafter_joins_pass_one() {
+    fn only_a_high_bench_order_goes_ahead_of_a_hold_crew() {
         let rows = vec![
             holding(SourcePriority::Normal, 8.0, 0.0),
             a_bench_order(SourcePriority::High, 3, None),
         ];
         let out = staff_band(&rows, 2, &mut shelf(5));
-        assert_eq!(out[1].total(), 1, "the High order's opener beats the hold");
-        assert_eq!(out[0].total(), 1, "the hold crew gives up that hand");
+        assert_eq!(out[1].total(), 2, "the High order is filled first");
+        assert_eq!(out[0].total(), 0, "the Normal hold crew waits for it");
         let rows = vec![
             holding(SourcePriority::Normal, 8.0, 0.0),
             a_bench_order(SourcePriority::Normal, 3, None),
@@ -4898,8 +5070,12 @@ mod tests {
             (0, 2),
             "the fraction of a hand of keeping rides inside a gatherer's head"
         );
-        assert_eq!(out[2].total(), 1, "the High build's builder comes next");
-        assert_eq!(out[1].total(), 3, "the Normal hold crew takes what is left");
+        assert_eq!(
+            out[2].total(),
+            3,
+            "the High build is filled to its cap next"
+        );
+        assert_eq!(out[1].total(), 1, "the Normal hold crew takes what is left");
     }
 
     /// A Normal build does NOT beat a High row's hold crew; a Low build beats the Low hold crews but
@@ -5271,6 +5447,78 @@ mod tests {
         assert_eq!(crews(&out), vec![1, 3]);
     }
 
+    /// A hunt that clears a pack: nothing to hold, `heads` hands to reach the floor, spears only.
+    fn clearing_hunt<'a>(priority: SourcePriority, heads: f32) -> StaffRowInput<'a> {
+        const RATE: f32 = 4.0;
+        let mut row = linear_row(priority, None, 0, 0.0, 0.0, RATE, 1.0, spears());
+        row.useful_take = heads * RATE;
+        row.reach = ReachTarget::Take(heads * RATE);
+        row.draws_down = true;
+        row.bare_can_work = false;
+        row
+    }
+
+    /// Seven spears, a wolf pack to clear and boar worked to hold: at High the wolves are armed first,
+    /// at Normal the boar is, and the player's Max on the wolves hands the rest of the spears back.
+    #[test]
+    fn a_high_clearing_hunt_is_armed_before_a_normal_rows_hold_crew() {
+        const POOL: u32 = 10;
+        const SPEARS: u32 = 7;
+        let deal = |priority, max| {
+            let mut wolves = clearing_hunt(priority, 14.0);
+            wolves.max = max;
+            let mut boar = holding(SourcePriority::Normal, 24.0, 0.0);
+            boar.bare_can_work = false;
+            let out = staff_band(&[boar, wolves], POOL, &mut shelf(SPEARS));
+            (out[0].kitted, out[1].kitted)
+        };
+        assert_eq!(deal(SourcePriority::Normal, None), (6, 1));
+        assert_eq!(deal(SourcePriority::High, None), (0, 7));
+        assert_eq!(deal(SourcePriority::High, Some(3)), (4, 3));
+        assert_eq!(deal(SourcePriority::Low, None), (6, 1));
+    }
+
+    /// A High patch at Best is full at the crew that keeps up with its regrowth, so it leaves the Normal
+    /// patch its own full crew before it draws any stock down.
+    #[test]
+    fn a_high_row_at_best_does_not_soak_up_a_normal_rows_crew() {
+        const POOL: u32 = 8;
+        let patch = |priority| linear_row(priority, None, 0, 3.0, 40.0, 4.0, 1.0, Vec::new());
+        let rows = [
+            patch(SourcePriority::High),
+            patch(SourcePriority::Normal),
+            patch(SourcePriority::Low),
+        ];
+        let out = staff_band(&rows, POOL, &mut shelf(0));
+        assert_eq!(crews(&out), vec![5, 3, 0]);
+    }
+
+    /// A band's own High job never shrinks what its tribe levies.
+    #[test]
+    fn a_high_job_leaves_the_tribes_levy_whole() {
+        const POOL: u32 = 12;
+        let levied = |own: SourcePriority| {
+            let scouts = ScoutPlan {
+                levy: Some(LevyPlan {
+                    share: 0.5,
+                    factor: 1.0,
+                    fixed_budget: None,
+                    builds: Default::default(),
+                }),
+                ..ScoutPlan::default()
+            };
+            let mut hunt = clearing_hunt(own, 12.0);
+            hunt.bare_can_work = true;
+            let mut levy = holding(SourcePriority::Normal, 24.0, 0.0);
+            levy.levy = true;
+            let rows = [hunt, levy];
+            let (out, _) = staff_passes_scouting(&rows, POOL, &mut shelf(12), Passes::All, &scouts);
+            out[1].total()
+        };
+        assert_eq!(levied(SourcePriority::High), levied(SourcePriority::Normal));
+        assert!(levied(SourcePriority::High) > NOBODY);
+    }
+
     #[test]
     fn a_high_row_fills_before_the_normal_rows_get_anything() {
         let rows = vec![
@@ -5557,6 +5805,7 @@ mod tests {
             EVERY_HIGH_OPENER,
             Inputs::Every,
             KitStep::On,
+            GroupFill::On,
         )
     }
 
@@ -5637,6 +5886,7 @@ mod tests {
             EVERY_HIGH_OPENER,
             Inputs::Every,
             KitStep::On,
+            GroupFill::On,
         );
         assert_eq!(alone.scout.total(), 4, "pass 0 deals the whole range");
         assert_eq!(alone.out[0].total(), 0, "and the keepers get what is left");
@@ -5864,6 +6114,7 @@ mod tests {
             EVERY_HIGH_OPENER,
             Inputs::Every,
             kit_step,
+            GroupFill::On,
         )
     }
 

@@ -13,12 +13,14 @@ pub mod economy;
 pub mod goodwill;
 pub mod governance;
 pub mod knowledge;
+pub mod leaders;
 pub mod map;
 pub mod population;
 pub mod routes;
 pub mod subsistence;
 pub mod trade_history;
 pub mod treaties;
+pub mod warn_off;
 
 pub use army::*;
 pub use battles::*;
@@ -30,12 +32,14 @@ pub use economy::*;
 pub use goodwill::*;
 pub use governance::*;
 pub use knowledge::*;
+pub use leaders::*;
 pub use map::*;
 pub use population::*;
 pub use routes::*;
 pub use subsistence::*;
 pub use trade_history::*;
 pub use treaties::*;
+pub use warn_off::*;
 
 /// Hundredths, the precision the client stream is diffed at.
 ///

@@ -20,6 +20,7 @@ Things the orb warns about include:
 - a dealing from another people
 - a chief's proposal to build something (**Approve** or **Not now**)
 - an offer for a band to join a city
+- a unit that has just lost its leader, and again when a Military Leader is free to replace them
 
 ## Between turns
 

@@ -4,9 +4,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use super::atlas::{View, Walker};
-use super::draw::{Canvas, Look};
-use super::herd::turning;
+use super::atlas::Walker;
+use super::draw::Canvas;
+use super::figure::{Facing, Stand, CADENCE, SIZE};
 use super::lanes::Lane;
 use super::motion::smooth;
 
@@ -16,17 +16,8 @@ const MOST: usize = 4;
 /// Carriers already on the road when a camp first comes into view, and how far along each is.
 const ALREADY_OUT: [f32; 3] = [0.2, 0.45, 0.7];
 const RETRY: f32 = 1.0;
-const SIZE: f32 = 0.33;
-/// Loops of the walk per second.
-const CADENCE: f32 = 1.1;
-/// Seconds of a quarter turn.
-const QUARTER_TURN: f32 = 0.22;
 /// Closer than this at the camp's door is a crowd.
 const DOOR_GAP: f32 = 0.55;
-/// A path steeper than the first is walked in the front or back view, and flatter than the second
-/// from the side; between them a carrier keeps the view it has.
-const STEEP: f32 = 1.7;
-const FLAT: f32 = 1.3;
 /// How far ahead and behind the heading is read from.
 const LOOK_AHEAD: f32 = 0.3;
 const FADE_IN: f32 = 0.6;
@@ -48,9 +39,7 @@ struct Carrier {
     who: usize,
     lane: Arc<Lane>,
     start: f32,
-    left: bool,
-    view: View,
-    turn: Option<([View; 3], f32)>,
+    facing: Facing,
     /// Its site stopped being worked: fade out from here.
     dismissed: Option<f32>,
 }
@@ -119,9 +108,7 @@ impl Dispatcher {
             who,
             lane: route.lane.clone(),
             start: t - part * route.lane.length() / pace,
-            left: false,
-            view: View::Side,
-            turn: None,
+            facing: Facing::default(),
             dismissed: None,
         });
         self.last_sent.insert(route.site, t);
@@ -198,29 +185,15 @@ impl Dispatcher {
                 continue;
             }
             let size = SIZE * figures;
-            let turn = c.turn.and_then(|(views, at)| {
-                let u = (t - at) / QUARTER_TURN;
-                (u < 1.0)
-                    .then(|| turning(walker, &views, u))
-                    .flatten()
-                    .map(|(i, pose, squeeze)| (views[i], pose, squeeze))
-            });
-            let Some((view, pose, squeeze)) =
-                turn.or_else(|| walker.pose(c.view).map(|p| (c.view, p, 1.0)))
-            else {
-                continue;
-            };
-            // Front and back views are drawn whole, never mirrored: the load stays on one shoulder.
-            let square_on = matches!(view, View::Toward | View::Away);
-            let look = Look {
-                flip: !square_on && c.left,
-                alpha: a,
-                squeeze: (squeeze, 1.0),
-                ..Look::default()
-            };
             let phase = (d - length) / walker.stride(size);
-            canvas.walker_shadow(x + dx, y, size * pose.width * squeeze, a);
-            canvas.step(pose.strip, phase, x + dx, y, size, look);
+            let stand = Stand {
+                at: (x + dx, y),
+                size,
+                phase,
+                alpha: a,
+                shadow: None,
+            };
+            c.facing.draw(canvas, walker, t, stand);
         }
     }
 
@@ -236,33 +209,7 @@ impl Carrier {
             self.lane.at((d - LOOK_AHEAD).max(0.0)),
             self.lane.at(d + LOOK_AHEAD),
         );
-        let (dx, dy) = (front.0 - back.0, front.1 - back.1);
-        let steep = dy.abs() / (dx.abs() + 0.001);
-        let want = if steep > STEEP {
-            if dy > 0.0 {
-                View::Toward
-            } else {
-                View::Away
-            }
-        } else if steep < FLAT {
-            View::Side
-        } else {
-            self.view
-        };
-        let turning = self.turn.is_some_and(|(_, at)| t - at < QUARTER_TURN);
-        if want != self.view && !turning {
-            let leaves_front = if want == View::Side { self.view } else { want };
-            let between = if leaves_front == View::Toward {
-                View::Angled
-            } else {
-                View::AngledAway
-            };
-            self.turn = Some(([self.view, between, want], t));
-            self.view = want;
-        }
-        if self.view == View::Side && dx.abs() > 0.01 {
-            self.left = dx < 0.0;
-        }
+        self.facing.face(t, (front.0 - back.0, front.1 - back.1));
     }
 }
 

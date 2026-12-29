@@ -1,0 +1,18 @@
+{
+  "pace": {
+    "on_foot": 1.5,
+    "scouts": 2.0
+  },
+  "unseen_cost": 1.3,
+  "river_crossing": {
+    "minor": 0.25,
+    "major": 1.0
+  },
+  "modes": {
+    "foot": {
+      "cost_column": "foot",
+      "closed_tags": [],
+      "closed_terrain": []
+    }
+  }
+}

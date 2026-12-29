@@ -93,13 +93,12 @@ const ODDS_MIN := 0.001
 const PULSE_RATE := 3.0
 const PULSE_MIN_ALPHA := 0.35
 const CHOICE_MIN_HEIGHT := 72.0
-const REACH_RING_HEXES := 2.0
-const REACH_RING_WIDTH := 2.0
-const REACH_RING_DASH := 8.0
+const ARROW_DASH := 8.0
 const ARROW_WIDTH := 3.0
 const ARROW_HEAD := 12.0
 const ARROW_GAP_HEXES := 0.7
 const FLAG_HEIGHT := 1.0
+const FLAG_POLE_WIDTH := 2.0
 
 # ---- the battle drawn INTO its hex on the map (`CampStoryRenderer`) -----------------------------------------------------
 ## **THE BATTLE IS A MARK ON THE HEX AND TAKES NO SLOT**: large faint crossed swords behind the band token, a double line just
@@ -132,6 +131,9 @@ const BATTLE_OUTLINE_OUTER_INSET := (BATTLE_SELECTION_RING_WIDTH + BATTLE_OUTLIN
 	+ BATTLE_OUTLINE_SELECTION_GAP / HEX_EDGE_PER_CORNER
 const BATTLE_OUTLINE_INNER_INSET := BATTLE_OUTLINE_OUTER_INSET + BATTLE_OUTLINE_LINE_SPACING
 const BATTLE_OUTLINE_INNER_ALPHA := 0.7
+## A threatened camp's one amber line takes the battle's outer place, so it too clears the selection ring.
+const THREAT_OUTLINE_WIDTH := BATTLE_OUTLINE_OUTER_WIDTH
+const THREAT_OUTLINE_INSET := BATTLE_OUTLINE_OUTER_INSET
 ## A fighting line's stroke alpha swings between these.
 const BATTLE_OUTLINE_PULSE_MIN := 0.35
 const BATTLE_OUTLINE_PULSE_MAX := 1.0
@@ -373,6 +375,20 @@ const TRANSPORT_SLIDER_STEP := 0.01
 const TRANSPORT_MAX_LABELLED_MARKS := 10
 const TRANSPORT_SPEED_PADDING_H := 12
 const FIELD_STAND_FORMAT := "of %d standing"
+## **THE NARROW FIELD BOX** (`BattlePanel`): below this room width the normal one cannot hold two sides abreast (issue
+## #1185). Over the widest the normal form asks for, with hundreds a side and a multi-turn caption.
+const FIELD_NARROW_BELOW_ROOM := 720.0
+const FIELD_NARROW_STAND_FORMAT := "of %d"
+const FIELD_NARROW_PADDING := 8
+const FIELD_NARROW_GAP := 8
+const FIELD_NARROW_MID_WIDTH := 92.0
+const FIELD_NARROW_FLASH_WIDTH := 40.0
+const FIELD_NARROW_COUNT_SEPARATION := 8
+## Two lines of the dead / wounded / "line broke" words, held from the first frame so a late "line broke" moves nothing.
+const FIELD_NARROW_WORDS_HEIGHT := 40.0
+const FIELD_NARROW_HEIGHT := 196.0
+## The title's share of the narrow header against the spacer beside it, so it takes all the row and trims only then.
+const FIELD_NARROW_TITLE_STRETCH := 100.0
 const FIELD_FLASH_FORMAT := "−%d"
 const FIELD_BROKE := "line broke"
 const FIELD_ROUND_CAPTION := "ROUND"

@@ -3,7 +3,7 @@ paths:
   - "core_sim/src/{sites,sites_config,expedition_config}.rs"
   - "core_sim/src/systems/expeditions.rs"
   - "core_sim/src/data/{sites_config,expedition_config}.json"
-  - "core_sim/tests/{raiding_party,denial_raid,station_expedition}.rs"
+  - "core_sim/tests/{detached_party,station_expedition}.rs"
 ---
 
 <!-- Extracted verbatim from lines 52-53;4004-4381 of core_sim/CLAUDE.md at blob dcc757587f8c9308590997ee600abc64a34e6712
@@ -11,14 +11,14 @@ paths:
      core_sim/CLAUDE.md itself is now the hub, where the routing table lives).
      Regenerate with scripts/split_claude_md.sh -->
 
-# Expeditions — wondrous sites, scouting, raiding parties, shipments and stationed parties
+# Expeditions — wondrous sites, scouting, shipments and stationed parties
 
 ## Config files
 
 | File | Purpose |
 |------|---------|
 | `src/data/sites_config.json` | Wondrous Sites catalog (`catalog`: per-`site_id` `category`/`display_name`/`glyph`/`placement_rule`/`discovery_reward.morale_bonus`) + `placement` rules (per-rule `max_sites`, `min_spacing`, and the union of rule inputs: `min_relief`, `max_habitability_pressure`, `min_food_weight`). Loader `sites_config.rs`, env override `SITES_CONFIG_PATH`. Not wired into the `reload_config` hot-reload path (mirrors `fauna_config.json`) |
-| `src/data/expedition_config.json` | Expedition tuning. Scout: `comm_range_tiles` (discovery-report range), `comm_range_tech_factor` (stubbed 1.0 tech hook), `observe_sight_range` (**9** — the per-turn LOS radius a party maps at, and it is the **EQUIPPED** tier: the party resolves it through `EquipmentStat::ExpeditionSightRange` off the kit it launched with, and the `wayfinding` item declares the **bare** `6.0` that this key used to be flatly. **PLAYTEST DIAL**; see "A party's reach is its KIT's" below), `provision_draw_per_worker_per_tile` (launch larder draw = party × distance × this), `provision_upkeep_per_worker` (per-turn drain = party × this, scouts only). The `hunt` block is the **raiding party's** (the hunt *job's* party, whichever mission sends it — today the denial raid): `reach_tiles` (how close to the herd to take), `forecast_horizon_turns` (**60** — how far `denial_forecast` simulates a raid before reporting `horizon`/`repelled`; each projection costs `3 ×` this turn-steps; **echoed onto every cohort as `expeditionForecastHorizonTurns`**, and it bounds the raiding only, never the trip). A far **hunt** is not an expedition: it is a work party (`work-party.md`), tuned in `labor_config.json`. Scout replenish `replenish` block: `low_turns` (top up below party × upkeep × this), `reach_tiles`. Band-fission `settle` block: `min_founding_workers` (**4**) and `parent_min_workers` (**6**) — the two worker floors a `split_band` must clear, one on each half; the arc lives in `.claude/rules/core_sim/fission.md` and is nothing to do with an expedition (`parent_min_workers` is also the floor below which a band that lost people to another people goes over with them — `factions.md`). Party-defection `defection` block: `party_pull_threshold` (**0.3**) — its row is in `factions.md`'s config table. **Retired: `estimate_party_sizes` and the whole `deny` block (`requirement_rows`)** — both were sampling axes for the pre-computed estimate tables, and the forecast query answers exactly instead; see "The forecast is ASKED FOR". Loader `expedition_config.rs`, env override `EXPEDITION_CONFIG_PATH`. Not on the `reload_config` hot-reload path (mirrors `sites_config.json`). **Validated** — `ExpeditionConfig::validate()` runs inside `from_json_str`, so *every* load path is covered; a broken invariant is logged at **error** level (`expedition_config.invalid_rejected`) and the config refused, falling back to the builtin rather than silently disabling a feature. Enforced: `comm_range_tech_factor` finite & `> 0`, `observe_sight_range ≥ 1`, `provision_draw_per_worker_per_tile`/`provision_upkeep_per_worker` finite & `≥ 0`, `hunt.reach_tiles ≥ 1`, **`hunt.forecast_horizon_turns ≥ 1`** (at `0` the forecast's `1..=horizon` loop runs zero turns and every raid reports a verdict it never ran), `replenish.low_turns ≥ 1`, `replenish.reach_tiles ≥ 1`, `settle.min_founding_workers ≥ 1` (at `0` the gate cannot refuse anything — a silently disabled feature rather than a tuning; the "off for a playtest" value is `1`, which is a real band). **`settle.parent_min_workers` is deliberately NOT bounded below** — `0` there is a real policy ("the parent may give everything"), unlike its sibling, for which a band of nobody is not a band. Deliberately **left free**: `comm_range_tiles` (`0` = "walk back into camp to report") and the upper end of `forecast_horizon_turns` (it costs query time, on demand — an operator's call, not an invariant) |
+| `src/data/expedition_config.json` | Expedition tuning. Scout: `comm_range_tiles` (discovery-report range), `comm_range_tech_factor` (stubbed 1.0 tech hook), `observe_sight_range` (**9** — the per-turn LOS radius a party maps at, and it is the **EQUIPPED** tier: the party resolves it through `EquipmentStat::ExpeditionSightRange` off the kit it launched with, and the `wayfinding` item declares the **bare** `6.0` that this key used to be flatly. **PLAYTEST DIAL**; see "A party's reach is its KIT's" below), `provision_draw_per_worker_per_tile` (launch larder draw = party × distance × this), `provision_upkeep_per_worker` (per-turn drain = party × this, scouts only). A far **hunt** is not an expedition: it is a work party (`work-party.md`), tuned in `labor_config.json`. Scout replenish `replenish` block: `low_turns` (top up below party × upkeep × this), `reach_tiles`. Band-fission `settle` block: `min_founding_workers` (**4**) and `parent_min_workers` (**6**) — the two worker floors a `split_band` must clear, one on each half; the arc lives in `.claude/rules/core_sim/fission.md` and is nothing to do with an expedition (`parent_min_workers` is also the floor below which a band that lost people to another people goes over with them — `factions.md`). Party-defection `defection` block: `party_pull_threshold` (**0.3**) — its row is in `factions.md`'s config table. Loader `expedition_config.rs`, env override `EXPEDITION_CONFIG_PATH`. Not on the `reload_config` hot-reload path (mirrors `sites_config.json`). **Validated** — `ExpeditionConfig::validate()` runs inside `from_json_str`, so *every* load path is covered; a broken invariant is logged at **error** level (`expedition_config.invalid_rejected`) and the config refused, falling back to the builtin rather than silently disabling a feature. Enforced: `comm_range_tech_factor` finite & `> 0`, `observe_sight_range ≥ 1`, `provision_draw_per_worker_per_tile`/`provision_upkeep_per_worker` finite & `≥ 0`, `replenish.low_turns ≥ 1`, `replenish.reach_tiles ≥ 1`, `settle.min_founding_workers ≥ 1` (at `0` the gate cannot refuse anything — a silently disabled feature rather than a tuning; the "off for a playtest" value is `1`, which is a real band). **`settle.parent_min_workers` is deliberately NOT bounded below** — `0` there is a real policy ("the parent may give everything"), unlike its sibling, for which a band of nobody is not a band. Deliberately **left free**: `comm_range_tiles` (`0` = "walk back into camp to report") |
 ## Wondrous Sites
 
 Data-driven catalog of notable map features tiles can hold, hidden under fog until a faction's
@@ -74,11 +74,11 @@ category, display_name, glyph }] }]` on both `WorldSnapshot` and `WorldDelta` (`
 
 ---
 
-## Scouting expeditions and raiding parties
+## Scouting expeditions and the parties that share their machinery
 
 A **detached traveling party** a faction outfits and drives out — to **explore** (scout), to
-**erase a herd** (the denial raid, "Denial is a MISSION" below) or to **carry a shipment** (trade,
-"A shipment is a party that WALKS IT" below). One traveling-party system, three verbs. Authoritative
+**carry a shipment** (trade, "A shipment is a party that WALKS IT" below) or to hold a post
+("A stationed party" below). One traveling-party system. Authoritative
 design: `docs/plan_exploration_and_sites.md` §2 (scout) + the Implementation-model subsection.
 Config `src/data/expedition_config.json`, loader `expedition_config.rs` (`EXPEDITION_CONFIG_PATH`
 override, not on the hot-reload path).
@@ -86,12 +86,12 @@ override, not on the hot-reload path).
 **A far HUNT is not an expedition.** A hunt that leaves the band's apron is a **work party** posted
 by the band's own labour (`work-party.md`): it follows its herd anywhere, its take flows home, and
 the band feeds it. There is no hunting mission, no hunting launch verb and no hunt-trip forecast on
-this path — `ExpeditionMission` is `Scout | Deny | Trade | Station | Attack` (`Attack` is the party a marching army unit rides in, `battles.md` -> "War between peoples"; an **envoy** is a `Trade`
+this path — `ExpeditionMission` is `Scout | Trade | Station | Attack` (`Attack` is the party a marching army unit rides in, `battles.md` -> "War between peoples"; an **envoy** is a `Trade`
 whose `terms` are `ShipmentTerms::Envoy`, published as `"envoy"` — `diplomacy.md` → "Treaties").
 
 **An expedition is another `StartingUnit` band.** It reuses `PopulationCohort` + `BandTravel` /
 `advance_band_movement` + `LaborAllocation` + `StartingUnit`, tagged with the `Expedition` component
-(`components.rs`: `home_band`, `mission`, `phase: Outbound|AwaitingOrders|Returning|Hunting|Stationed`,
+(`components.rs`: `home_band`, `mission`, `phase: Outbound|AwaitingOrders|Returning|Stationed`,
 `announced`, `pending_reveal: Vec<UVec2>`) and **deliberately lacking `ResidentBand`**.
 Carrying `StartingUnit` is required: it makes the party a moving snapshot marker and lets `move_band`
 retarget it — but it is **excluded from live faction fog reveal** (`Without<Expedition>` in
@@ -119,29 +119,15 @@ whatever of it was genuinely new; **(b) comm check + flush** — when within `ef
 (= `comm_range_tiles × comm_range_tech_factor`, rounded) hex distance of the home band's **live**
 tile, promote every buffered tile to `Discovered` on the faction map (`FactionVisibilityMap::discover`,
 Unexplored→Discovered, never downgrading `Active`) and clear the buffer — so the map lights up **as a
-lump on return** (for a raiding party, at its `Returning` fold-back), and `discover_sites` records any
+lump on return**, and `discover_sites` records any
 `SiteTag` on the flushed tiles for free. **Provisioned parties** (scout, trade) then **(c)** drain
-provisions by `party × provision_upkeep_per_worker` (a raid lives off its kills; non-fatal at zero
+provisions by `party × provision_upkeep_per_worker` (non-fatal at zero
 in v1) + opportunistic replenish — **gather first, then hunt**, see below; **(d) phase transitions**
 — `Outbound` + arrived (no `BandTravel`) → `AwaitingOrders` + one-shot `ExpeditionArrived` feed;
 `Returning` → chase the home band's live tile (refresh `BandTravel`) and, once within comm range **or
 the moment that band cannot be resolved at all**, fold workers + leftover provisions back into the
 band + despawn (`ExpeditionReturned`, after the flush so the final findings report — see "One
-fold-back, two moments"); `AwaitingOrders` waits. A raiding party's own arm is `Hunting` — see
-"Denial is a MISSION".
-
-**The raid's take** (`systems::expeditions::expedition_take_biomass`) is the one function the live
-`Hunting` arm and the denial projection (`denial_forecast`) both resolve through, so a preview cannot
-quote a raid the sim does not run. It is **engagement-bounded exactly as a resident band is**
-(`docs/plan_hunt_through_combat.md` §1; §10 exempts only the pen): the party's reach
-(`fauna::animals_engaged`), the quarry's retreat (`fauna::animals_that_stay`, under the caller's
-`RaidRoll` — a per-event seed live, a reading of the distribution in a forecast) and the fight decide
-the kill, and the one quantiser seats it. A `credit` accumulator meters *when* the next whole animal
-is ready (a body heavier than one turn's processing throughput takes `body / throughput` turns) —
-the party's own processing bank, a different quantity from the retired resident one. Pinned by
-`denial_raid::a_denial_raid_and_a_resident_band_reach_the_same_animals`, which holds the fighting
-party fixed (the raid's own kit at its `expedition_tuning`) so the engagement stage is the only thing
-that could differ.
+fold-back, two moments"); `AwaitingOrders` waits.
 
 - **Shared take helpers** (`fauna.rs`): **`hunt_escapement_ceiling(floor, biomass,
   carrying_capacity)`** is THE take ceiling on the animal web — `max(0, B − floor·K)` — and
@@ -150,9 +136,9 @@ that could differ.
   than by convention; see "The hunt policy axis" in `fauna.md`. **`HuntYield::apply(take,
   output_multiplier)`** (via `FaunaConfig::hunt_yield_for`) is the single per-species biomass→food
   conversion. `hunt_take` (`systems.rs` — band Hunt labor + the **scout's opportunistic replenish**)
-  and the raid both call them, so no formula has a second copy. A raid applies **no** output
+  calls them, so no formula has a second copy. A detached party applies **no** output
   multiplier (`EXPEDITION_OUTPUT_MULTIPLIER` — a detached party carries no band morale modifier).
-- **A raid pays BOTH components of the species' `HuntYield`** (#337,
+- **A party's take pays BOTH components of the species' `HuntYield`** (#337,
   `docs/plan_hunt_yield_model.md`). Provisions go into the party's pack (`stores[FOOD]`,
   carry-capped) and fold into the home band's larder. **Materials** go into that same `LocalStore`
   as batches and move home with `LocalStore::drain_materials_into` at the `Returning` fold-back —
@@ -161,7 +147,7 @@ that could differ.
   Both scale off the biomass the party **carried**, never what it killed.
 - **`Expedition::carried_trade` is RETIRED** (arc #527) with the axis it banked; a material batch has
   the party's own store, which the checkpoint carries whole. The feed line's haul text reads
-  `systems::expeditions::materials_carried` — the party's own batch total — so a wolf raid coming home
+  `systems::expeditions::materials_carried` — the party's own batch total — so a party coming home
   with a pack full of hides is never called empty.
 - **The IN-FLIGHT half needs no sim work.** `PopulationCohortState.materialBatches` is resolved from
   `cohort.stores` with **no `ResidentBand` gate**, so a detached party's carried materials are on the
@@ -179,17 +165,9 @@ that could differ.
   provision_draw_per_worker_per_tile` provisions from the band larder (partial OK), removes the
   workers from `band.working`, and spawns the detached `Expedition` cohort. Feed `ExpeditionSent`.
   The **kit is a named trailing pair** (`kit <id>`, proto field `kit_id = 6`), on
-  `send_denial_raid`'s shape, and it **fails closed** — an unknown id, or one whose `jobs` does not
+  the shape every party verb shares, and it **fails closed** — an unknown id, or one whose `jobs` does not
   list `expedition`, is a command failure before anything is drawn off the band. Absent = the
   `expedition` job's default (`ranging`). Nothing else may follow it.
-- `send_denial_raid <faction> <band> <party_workers> <fauna_id> [kit <id>]` (`SendDenialRaidCommand`,
-  proto field **49**) — `server::outfit_raiding_party` is the one seam for the resident-band gate, the
-  live-herd lookup and the party bound. **Its grammar is CLOSED except for the kit**: there is no
-  floor to pass, so any other trailing token is a hard parse error rather than a value to ignore. The
-  named `kit <id>` pair is a property of the **party**, not of the mission, so it is the only order a
-  raid carrying no numbers still has to give (see `equipment.md` → "A kit is a MASK"). Feed
-  `ExpeditionSent`, whose detail carries `mission=deny outcome=… turns_to_collapse=… low=… high=…`
-  and **no `floor=`**. See "Denial is a MISSION, not a floor".
 - `recall_expedition <faction> <expedition_band_id>` — resolves the entity via
   `resolve_expedition_entity` (checks the `Expedition` component + faction), sets `phase = Returning`
   (works for every verb). Feed `ExpeditionRecalled`. **A party standing in its home band's own camp
@@ -206,14 +184,11 @@ that could differ.
 - **Retargeting a scout waypoint is just `move_band` on the expedition entity** — `handle_move_band`
   has a hook that re-arms a moved expedition to `Outbound` + `announced = false`.
 - `CommandEventKind` variants: `ExpeditionSent`, `ExpeditionArrived`, `ExpeditionRecalled`,
-  `ExpeditionReturned`, `BandFounded` (in `as_str` + the server label map); a raid's lost-herd and
-  completion feed lines reuse `Hunt`.
+  `ExpeditionReturned`, `BandFounded` (in `as_str` + the server label map).
 
 **Snapshot.** `PopulationCohortState` carries client discriminators `isExpedition` /
-`expeditionMission` (`"scout"`|`"deny"`|`"trade"`|`"station"`) / `expeditionPhase`
-(`outbound`|`awaiting`|`returning`|`hunting`|`stationed`) / `expeditionTargetHerd` (the raid's fauna_id — a
-**string**, since herd ids are non-numeric; the KEY, never rendered — its display twin
-`expeditionTargetSpecies` rides beside it, see "A raiding party carries its quarry's NAME") /
+`expeditionMission` (`"scout"`|`"trade"`|`"envoy"`|`"station"`|`"attack"`) / `expeditionPhase`
+(`outbound`|`awaiting`|`returning`|`stationed`) /
 `expeditionCarryCap` (`party ×` the per-worker carry of the pack the **mission** fills, `0` for a
 scout) and persistence-only `homeBandEntity` / `expeditionAnnounced` / `pendingRevealX` /
 `pendingRevealY` (`snapshot.fbs`, `sim_schema`). Capture fills them from `Option<&Expedition>`;
@@ -226,22 +201,13 @@ running after a rollback.
 `expeditionPerWorkerCarry`, `expeditionEtaTurns`, `expeditionProjectedDelivery`,
 `expeditionRecurring`, `expeditionFloor` and `expeditionTripBound` were deleted with the hunting
 expedition, and so was the `HuntTripForecastQuery` / `HuntTripForecastReply` / `HuntTripRow` query.
-**`PopulationCohortState` carries no `maxExpeditionPartySize`** either — see "A raiding party is
-bounded by the BAND".
+**`PopulationCohortState` carries no `maxExpeditionPartySize`** either — see "A party is bounded
+by the BAND".
 
-- **`PopulationCohortState.expeditionForecastHorizonTurns` — the SCALE the "never completed"
-  sentinels are relative to** (`expedition_config.hunt.forecast_horizon_turns`, **60**). A global
-  lever echoed onto **every** cohort, same idiom as `huntPerWorkerProvisions`. It is what lets the
-  client put a number on `DenialRow.turns_to_collapse{,_low,_high} == 0` rather than "away many
-  turns".
-  > **IT IS NOT A TRIP LENGTH.** The horizon bounds the **raiding** only and the round-trip travel is
-  > a separate, already-known term (`ceil(2 × hex_distance / bandMoveTilesPerTurn)`), so the floor on
-  > the whole trip is **`horizon + round-trip travel`** — *"Away more than 78 turns"*, never *"more
-  > than 60"*. Quoting the horizon alone understates the trip by the entire walk.
-  >
-  > Pinned on the **exported snapshot** by
-  > `raiding_party::every_cohort_publishes_the_forecast_horizon_on_the_wire`, which also asserts it
-  > is **positive** — a lever published as `0` would let the client render *"more than 0 turns"*.
+- **`PopulationCohortState.expeditionForecastHorizonTurns`** carries
+  `labor_config.finish_forecast_horizon_turns`, the scale the finish forecast's "never" is relative
+  to (`work-party.md` → "Leave the kill"). Pinned on the exported snapshot by
+  `detached_party::every_cohort_publishes_the_forecast_horizon_on_the_wire`.
 - `HerdTelemetryState.{provisionsPerBiomass, fodderPerBiomass}` — the **band / local-hunt** terms,
   from which the client composes the ceiling at **any** floor: `max(0, B − floor·K) × rate`. **THERE
   IS NO BUILD TERM ANYWHERE IN IT** — a build is staffed in its own right
@@ -264,137 +230,26 @@ really pays the band — healthy / clamp-binding depleted / collapsing herd × e
 swept floor × a unit and a discontent-reduced output multiplier. If the preview ever drifts from the
 take, that test fails.
 
-### A raiding party carries its quarry's NAME, not just its key
+### A party is bounded by the BAND, not by a config lever
 
-`ExpeditionMission::Deny` carries **`target_species`** — the herd's species display name
-(`"Red Deer"`) — beside the `fauna_id` that keys it. Published as `expeditionTargetSpecies`, and it is
-what the client renders; `expeditionTargetHerd` remains the key every command addresses the herd by,
-and a player never sees it.
-
-**The two are not redundant, because the party outlives the herd list.** Herd telemetry is fog-gated
-to hexes with `Active` visibility and pruned at local extinction, and a detached expedition is
-deliberately **not** a vision source (`calculate_visibility`, `Without<Expedition>` — comm-range gating
-means a party must not light up the faction map from wherever it stands). So a raiding party's own
-target routinely leaves the published list *while the party is still bound to it*, and a client joining
-the id against that list had nothing left to render but the raw id (issue #378).
-
-**Resolved at launch, in `outfit_raiding_party`** — the shared gate that already refuses a raid whose
-herd the registry cannot resolve, so a successful launch always has a name, from one place. That is also the only moment the name is reliable: a capture-time registry lookup
-would survive fog and still go blank on extinction, which prunes the registry itself.
-
-**The sim's own event feed obeys the same rule, through `ExpeditionMission::target_display`** — the
-species when it resolved, the `fauna_id` only as a last resort, one definition so no call site
-re-implements the fallback. Every player-facing raid line reads it: the launch line
-(`ExpeditionSent`), the lost-herd guard, and the completion line in the `Hunting` arm.
-**The `detail` tokens are untouched** — `herd=<fauna_id>` is the key the client addresses the event by,
-so a line names the species and its detail names the herd. The id tier is reachable only from a mission
-built without a resolved name (a fixture, or a restore of a frame that carried none), since
-`outfit_raiding_party` guarantees one on every real launch.
-
-It rides `ExpeditionRecord` like the rest of the mission, so a rollback restores it — necessarily,
-since it cannot be re-derived once the herd is gone
-(`harvest_floor_rollback::a_raids_target_round_trips_through_the_rollback`).
-`raiding_party::a_party_names_its_quarry_when_the_herd_has_left_the_snapshot`
-pins the whole chain on the encoded wire, with a positive control: the party's target is absent from
-the published herds while its hex is only `Discovered`, and present once the hex is `Active`.
-
-## Denial is a MISSION, not a floor — and it changes ONE line
-
-`ExpeditionMission::Deny { fauna_id, target_species }`, wire key `"deny"`, launched by
-`send_denial_raid <faction> <band> <party_workers> <fauna_id>` (`SendDenialRaidCommand`, proto field
-**49**). Authoritative design: `docs/plan_denial_raid.md`, which rides on
-`docs/plan_hunt_through_combat.md`.
-
-**It carries no floor and no rate, and that is why it is a mission.** `floor = 0` could not do this
-job for a reason that has nothing to do with the number: `fauna::quantise_animal_take` bounded the
-kill by the party's **carry**, so at any floor a party still only killed what it could haul. That is
-the right model of subsistence hunting and exactly the wrong model of denial, whose premise is
-killing what you have no intention of using. A *bound* is not reachable by any value of a *number*.
-
-**The one line is `fauna::EngagementStop`**, carried on the mission's orders
-(`ExpeditionMission::raid_orders` → `RaidOrders::stop`, `Never` for a denial raid) and read by the
-quantiser and `fauna::hunt_take_bound` together:
-
-```text
-hunt:    killed  = min(animals_the_pack_seats(room), brought_down)   // WhenPackFull
-denial:  killed  =                                   brought_down    // Never
-both:    carried = min(killed × body_mass, carry_room)               // IDENTICAL
-```
-
-**The room is not an arm of either line** — both spend it on `engaged`, before the retreat and the
-fight (`fauna::animals_affordable`), which is why a raid at its floor takes no casualties for
-animals it was never going to kill. `quantise_animal_take` holds no ceiling at all; see
-`fauna.md` → "THE ESCAPEMENT ROOM IS SPENT AT STEP 1".
-
-`carried` is untouched, so a raid still banks whatever it can haul on the way home — a rounding error
-against what it killed, which is the point, and the rest is `AnimalTake::wasted`. Everything else —
-outfitting, travel, the `Hunting`/`Returning` phases and the take path — is the shared detached-party
-machinery. `ExpeditionMission::raid_orders` is the one seam the `Hunting` arm resolves the raid's terms
-through.
-
-- **`raid_orders()` reports `STRIP_IT_BARE`** — the escapement ceiling is the herd's whole standing
-  stock. It is *derived*, never a lever, and **`floor` appears nowhere in the command, the feed line
-  or its detail**: the launch text takes four positional tokens plus an optional named `kit <id>`,
-  and refuses anything else (`CommandParseError::UnexpectedArgument`) rather than accepting a number
-  and dropping it.
-- **A raid hauls its real pack, however much it kills.** `carry_room_biomass` takes no floor argument
-  and `NO_CARRY_BOUND` means *inedible quarry* and nothing else; an unbounded pack would record the
-  party hauling home everything it killed, publish `wasted_biomass = 0` for a raid that left a range of
-  carcasses, and accrue hides off the whole kill — against the "both scale off what the party carries,
-  never what it killed" rule above. Pinned by
-  `denial_raid::a_denial_raid_hauls_only_its_pack_and_reports_the_waste`.
-- **An INEDIBLE quarry is a legitimate denial target** (a wolf). Nothing on the path divides by a
-  food rate it has not established positive: the pack is inert there for a *product* reason, and the
-  raid is paid in pelts. Pinned by `denial_raid::an_inedible_denial_raid_comes_home_with_pelts_and_no_food`
-  (hides bank into the party's store, no food, the completion line names materials and no provisions,
-  and the `Returning` fold-back drains them into the home band) and
-  `denial_raid::an_inedible_denial_raids_promised_material_is_what_the_trip_banks` (the answered
-  `DenialRow.delivered_material` is what the home band holds, per material, both directions). Both
-  hold the wolf's `ferocity` at `0` and its diet herbivore: the projection resolves the party once and
-  holds the herd and its `K` fixed, and a shipped wolf pack bleeds the party and pursues prey — eight
-  hunters quoted `past_recovery` in 10 turns were still short of the line after 60.
-
-### A raiding party is bounded by the BAND, not by a config lever
-
-`handle_send_expedition` and `outfit_raiding_party` bound a party by **`available_workers`** and
-nothing else, on every verb. Authoritative design: `docs/plan_denial_raid.md` §3.1.
-
-The lever they used to also consult (`max_party_size`) was doing two jobs under one name. The
-**rules-cap** half had no design note behind it and was deleted: at `8` it refused a party of **9**
-from a band holding **16**, against a Red Deer herd needing exactly
-`2.91 regrowth / 0.35 kills-per-hunter` = 9 — two unrelated eights, and the config one won. The
-**sampling** half (renamed `estimate_party_sizes`) survived it by one arc and is now gone too; see
-"The forecast is ASKED FOR" below.
-
-Pinned by `server::tests::a_raiding_party_is_bounded_by_the_band_and_not_by_the_sampling_lever`,
-which asserts a raid launches the party the band can field *and* still refuses a party past the band,
-so "the bound moved" cannot degrade into "the bound vanished".
-
-**Wary herds are therefore expensive, not undeniable.** Wariness raises the requirement; nothing caps
-it below what the band can field.
+`handle_send_expedition` and `server::outfit_detached_party` bound a party by
+**`available_workers`** and nothing else, on every verb. Pinned by
+`server::tests::a_party_is_bounded_by_the_band_alone`, which asserts a party the band can field
+launches *and* a party past the band is refused.
 
 ### The forecast is ASKED FOR, not pre-computed
 
 **The client sends a `QueryCommand` and the sim answers it on the same socket** — see
 `sim_runtime/proto/command.proto` for the wire and `core_sim/src/forecast_query.rs` for the answer.
-One question, one herd, one band, answered from the live world:
+`HuntCrewTakeQuery`, `ForageCrewTakeQuery`, `DepositCrewTakeQuery` and `WorkPartyForecastQuery` ride
+this channel and are documented with their arcs.
 
-```
-DenialRaidForecastQuery { faction, band, herd, kit, party_workers, max_party_workers }
-  -> DenialRaidForecastReply { at_composed, party_needed }
-```
-
-(The hunting expedition's `HuntTripForecastQuery` went with the mission; the resident band's own
-questions — `HuntCrewTakeQuery`, `ForageCrewTakeQuery`, `DepositCrewTakeQuery`,
-`WorkPartyForecastQuery` — ride the same channel and are documented with their arcs.)
-
-**The command socket answers now.** It was always an ordinary bidirectional TCP stream; "one-way" was
-a protocol choice. `handle_proto_client` `try_clone`s the stream, spawns a writer thread over a
-per-connection reply channel, and `Command::Query` carries a clone of that channel — so an answer
-reaches the connection that asked, correlated by `request_id`. A query is dispatched **ahead of** the
-generic command arm: it never enters the replay log (replaying a question reproduces nothing, into a
-channel whose connection is gone) and it `continue`s past the post-command recapture, because it
-changed nothing to republish.
+**The command socket answers.** `handle_proto_client` `try_clone`s the stream, spawns a writer thread
+over a per-connection reply channel, and `Command::Query` carries a clone of that channel — so an
+answer reaches the connection that asked, correlated by `request_id`. A query is dispatched **ahead
+of** the generic command arm: it never enters the replay log (replaying a question reproduces
+nothing, into a channel whose connection is gone) and it `continue`s past the post-command recapture,
+because it changed nothing to republish.
 
 **It fails closed, with a token.** `no_active_world`, `unknown_herd`, `unknown_band`, `unknown_kit`,
 `kit_wrong_job`, `invalid_floor`, `invalid_party` — named constants in
@@ -402,31 +257,18 @@ changed nothing to republish.
 drift. A kit is **never** quietly swapped for the job default, the same rule the launch commands
 follow: a party silently re-armed answers a different question than the one asked.
 
-**Every row echoes the party it answered.** That echo is what the retired
-`huntTripEstimatesKitId` / `denialEstimatesKitId` disclaimers were compensating for: a client can
-assert the answer is for its own question instead of trusting position in a list.
+**Every row echoes the party it answered**, so a client can assert the answer is for its own question
+instead of trusting position in a list.
 
 #### What the query replaced, and what it cost
 
-`HerdTelemetryState` used to carry `huntTripEstimates` (floors × party sizes), `denialEstimates` (party
-sizes), `denialPartyNeeded` and the two `*_kit_id` disclaimers. None of the five is on the wire.
-They were pre-computed **for every huntable herd, on every frame**, and they were
-wrong for anyone who had worn their gear or picked another kit:
+`HerdTelemetryState` carries no per-party estimate tables. Pre-computing them **for every huntable
+herd, on every frame** was wrong for anyone who had worn their gear or picked another kit, and it was
+most of snapshot capture.
 
-- **One kit for every band** — the hunt job's *default*, over a **fresh** component set. A band whose
-  spears have run dry hunts at the intrinsic `attack 1`, which against a Red Deer's `defense 1.0` is
-  an effective attack of **zero**: no party of any size works, while `denialPartyNeeded` quoted `9`.
-- **A detached raid priced at resident-hunt lethality** — the tables read `CombatConfig::tuning()`
-  where every other expedition path applies `expedition_danger_multiplier`. That under-states
-  casualties and so over-states the take. The multiplication now happens in exactly one place,
-  `CombatConfig::expedition_tuning()`, which `advance_expeditions`, the launch line and the query all
-  resolve through.
-- **Marks on a dial, not the player's numbers** — the client resolved its composed floor and party to
-  the nearest sampled rung and quoted *that* row.
-
-**The measurement, which is the whole argument.** Same harness before and after
-(`core_sim/tests/capture_cost.rs`, run with `--ignored --nocapture`): a fully-revealed 80×52 map, fog
-off, five captures after two warm-up turns, **debug** build.
+**The measurement, which is the whole argument** (`core_sim/tests/capture_cost.rs`, run with
+`--ignored --nocapture`): a fully-revealed 80×52 map, fog off, five captures after two warm-up turns,
+**debug** build.
 
 | phase | with the tables | without |
 |---|---|---|
@@ -434,237 +276,7 @@ off, five captures after two warm-up turns, **debug** build.
 | `snapshot.build.herds` | **46.22 ms** (93.4%) | **0.06 ms** (1.8%) |
 | `snapshot.build.forage_patches` | 1.35 ms | 1.31 ms |
 
-Capture is **15.7× cheaper** and the herd pass ~770×. The "after" run carried **131** huntable herds
-against the "before" run's **128** (the registry moves turn to turn), so the comparison is
-conservative. `forage_patches` is now the largest remaining section.
-
-**This reverses the decision this section used to record.** The old argument ran: the two tables are
-~95% of capture, a per-(band, herd) answer multiplies that by the band count (three bands ≈ 165 ms per
-turn), so repricing forces a structural choice rather than a parameter change — *"move the estimates
-off the per-turn capture, which the one-way command channel does not support today"*. That is exactly
-what happened: the channel learned to answer, and the multiplication never has to be paid because
-nobody asks 131 times a turn. `docs/plan_denial_raid.md` §3.1's three blockers are all resolved.
-
-#### The sampling ladders are gone with the tables
-
-`expedition_config.estimate_party_sizes` and `deny.requirement_rows` are **deleted**, with their
-validators and drift tests. Both existed only to make a pre-computed table affordable — sparse where
-it was expensive — and a query answers one herd for one band when a player asks, so the sampling buys
-nothing. What they were paying for is worth stating, because it is what "exact" now means:
-
-- **Every party size is answered exactly.** A sampled axis could only quote the nearest rung; the
-  query is asked for the party the player dialled, bounded by the band's own idle workers.
-  The scan is the **server's** half only — it needs the table the query replaced. The engagement-crew
-  floor the client maxes into it derives from fields the herd row still carries, so it stays
-  client-side with the prose that explains it.
-- **`party_needed` searches `1..=max_party_workers` upward and stops at the first party that
-  succeeds.** It is the forward simulation's answer, not the closed form's — `denial_party_needed` is
-  linear in the party and therefore blind to the whole-animal quantiser and to the fight, so it errs
-  and was only ever a bound on the search. The walk stops at the first success, so a deniable herd costs a handful of projections; a
-  herd nothing can deny costs the whole range, which is exactly the answer that has to be earned.
-- **The sentinel CHANGED MEANING, and it is a published number, so say so.** `party_needed == 0` now
-  means *"no party YOU can field drives this herd down"* — the search ran to the band's own last
-  worker and found none. The retired `denialPartyNeeded` had no notion of who was asking, so it could
-  name a party the band had no hope of raising and present that as the answer. Neither reading is
-  ever *"send nobody"*. Stated on `DenialRaidForecastReply::party_needed` and in the proto, because a
-  client that kept the old reading would render a solvable situation as hopeless or the reverse.
-
-`PopulationCohortState.maxExpeditionPartySize` went too, and it is worth saying why it was harmless
-and still wrong: it echoed the ladder's last rung, **capped nothing**, and every client site that read
-it said so in capitals ("IS NOT A RULES CAP AND MUST NOT BE APPLIED HERE"). A field whose name asserts
-a rule that four comments exist to deny is a field to delete.
-
-### `party_needed` — the party the sheet OPENS on
-
-`DenialRaidForecastReply.party_needed` is the **smallest party whose own raid `succeeded`** —
-`past_recovery` or `herd_lost` — so the sheet cannot open on a value whose verdict, one line below it,
-refuses to say the herd goes down. The stepper seeds there instead of at an arbitrary default, which
-turns the control from a guessing game into an adjustment.
-
-- **The test is `DenialOutcome::succeeded`, NOT "not `repelled`"**, and the two differ on exactly one
-  verdict: `horizon`, a raid the projection ran its whole length with the herd still standing. A
-  `!= repelled` seed quoted a Wild Aurochs party of **5** under its own verdict line *"Wild Aurochs is
-  still standing when the forecast runs out"* — a horizon row presented as the party that works, and
-  in play it was short. The gap is not one row: measured over the shipped roster it runs to **21
-  hunters** between the first non-repelled party and the first that actually crosses the line (Wild
-  Boar / Grey Wolf Pack at full `K`).
-- **The wire `String` gets back to the enum through `DenialOutcome::from_wire`, never through a
-  second list of keys at the call site.** `from_wire` searches `DenialOutcome::ALL` by `as_str`, so
-  the round trip is total by construction and no key is spelled twice — which is the drift that
-  produced the bug in the first place. Pinned by
-  `systems::expeditions::denial_outcome_tests::every_denial_outcome_round_trips_through_its_wire_key`.
-- **The closed form is DELETED, not kept beside the search.** `fauna::denial_party_needed` and its
-  input `fauna::herd_replacement_animals` are gone. A `pub fn` returning a *linear approximation* of a
-  number the sim now answers exactly is an invitation to call the wrong one — the same rule that
-  retired `HuntTripEstimateState`, with a sharper edge. What it knew now lives on
-  `forecast_query::seeded_denial_party_for`, because it explains why that walks a projection:
-  - **It erred low, being linear:** blind to the whole-animal quantiser and to the fight (a party
-    has to *land* its strikes; `defense` and `durability` decide how many turns a kill takes). It also
-    used to err *high*, being blind to `animals_engaged`'s `max(1)` floor — that floor is retired, so
-    the reach it approximates is now the linear thing it always assumed.
-  - **The number it divided was subtler than "the herd's regrowth"** — the replacement a raid must
-    out-kill is the **peak on the path down**, not the rate where the herd stands. The logistic curve
-    peaks at `K/2`, so a party sized on a *full* herd's instantaneous regrowth (which is **zero**)
-    reads one hunter, drives the herd to the food peak, and stalls there forever. Below `K/2` the
-    current stock binds and the raid accelerates. The forward simulation gets this for free: it *is*
-    the curve, running the same `regrow_biomass` + take pair the live raid does.
-  - **The rounding question disappeared with it.** The closed form had to round `floor(x) + 1`, never
-    `ceil(x)`, because a party that exactly *ties* with the replacement declines nothing and `ceil`
-    is wrong by one at precisely the round number a tuner is most likely to author (the reported Red
-    Deer: `2.91 / 0.35 = 8.3`, so **nine**). A search over whole parties never rounds — it asks each
-    one whether it succeeded, and a tie does not.
-
-**The party a forecast is quoted for is the ASKING BAND's**, at its own kit and its own live
-`BandEquipment` wear, and against **this** quarry — `hunter_profile_against`, not the tables'
-quarry-blind `hunter_profile_unbounded`, because a mass-bounded weapon is only a weapon against
-animals it can hold. A trapping party after a mammoth is quoted the bare hand's attack, which is the
-gate refusing the raid: the same answer the take will give.
-
-Guards: `denial_raid::{the_reported_red_deer_raid_is_staffable_and_its_seeded_party_declines_the_herd,
-a_herd_no_quoted_party_can_collapse_reports_no_viable_party_and_still_reads_repelled}` — the first
-verifies the seeded party by **driving real raids over seeds** rather than by re-reading the
-projection (the retreat is a draw and this herd is a near-run thing), paired with the ordering claim
-that one hunter fewer leaves the herd standing higher; the second pairs the sentinel with the
-requirement that every party still carries a verdict, so answering `0` by refusing to search would not
-pass. The rounding is pinned on the pure helper by
-`fauna::tests::a_requirement_of_eight_point_three_hunters_is_nine_and_a_tie_is_never_enough`. The
-search itself is pinned by
-`forecast_query::tests::{the_seed_is_the_smallest_party_that_actually_drives_the_herd_down,
-a_party_the_band_cannot_raise_seeds_the_sentinel, only_a_raid_that_finished_the_herd_counts_as_a_success}`
-— the first derives the seed and then re-runs the projection at every party below it, so it is a
-statement about the *search* rather than a pinned number.
-
-**Client-side:** every outfit stepper caps at the band's **`idleWorkers`**; the denial stepper
-additionally *seeds* at `party_needed`, rendering `0` as *"no party you can field can"* rather than as
-a party size. There is no nearest-rung lookup any more — the answer is for the size that was asked
-for, and it says so on the row.
-
-### Success is the point of no return, not zero
-
-`fauna::herd_past_recovery(biomass, K, ecology)` — biomass under `ecology.collapse_fraction × K`, read
-through the **same** `classify_ecology_phase` comparison the client's ecology band renders, so the
-raid's completion and the phase word cannot disagree about where the line is. Below it
-`net_biomass_delta` zeroes the growth flow and the herd declines irreversibly at `collapse_rate` with
-the party gone.
-
-So the `Hunting` arm's completion for a denial raid is `past_recovery`: **the party pushes the herd
-under the line and walks away**, rather than killing every animal. It never delivers mid-trip and
-never relaunches — there is nothing to come back for. That settles `plan_denial_raid.md` §6's second
-open question. Pinned by `denial_raid::a_denial_raid_reaches_collapse_and_the_herd_stays_down`.
-
-**Why ordinary hunting never does this by accident:** any escapement floor above `collapse_fraction`
-stops the take long before, by the arithmetic of `max(0, B − floor·K)`.
-
-### The forecast: `turns_to_collapse`, as a range
-
-`systems::denial_forecast` — a bounded forward simulation (`fauna::regrow_biomass` then
-`expedition_take_biomass`, in the live order) through the
-**same** helper, so a preview cannot quote a raid the sim does not run. It is evaluated at **three
-readings** of each turn's kill over the retreat's outcomes — their mean, and
-`fauna::retreat_band_edge` at `±combat_config.forecast_range_sigmas` — which is slice 6's shape
-applied to a turn count instead of a biomass (`docs/plan_hunt_through_combat.md` §6.4). An end of
-the band is a projection in which every turn's kill is one the retreat can produce.
-
-- **`low` is the FEWEST turns** — more animals staying and more strikes landing is the *optimistic*
-  draw for a raid, so `+sigmas` produces the low end. Getting that backwards would report a band that
-  widened in the wrong direction on exactly the wary quarry it exists for.
-- **A `None` end is honest, not a gap.** `turns_to_collapse_high = None` beside a `Some` likely reads
-  *"only on a good run"*; on the wire both are the `0` sentinel and `outcome` is what disambiguates.
-- **`DenialOutcome`** (`"past_recovery"` / `"herd_lost"` / `"repelled"` / `"horizon"`) is why the
-  readout is never a blank (§3). **`Repelled`** is the one the design insists on — the party's kills
-  do not outpace the herd's regrowth, a verdict about the *party*; `Horizon` is a statement about the
-  *clock*. It is measured as **net progress against the herd over the projection's second half, in the
-  herd's own body mass**: a raid that could not take one more animal's worth off the standing stock in
-  half a horizon is not winning slowly, it is not winning. Read off one turn it would be undecidable —
-  at the equilibrium a repelled raid settles into, one turn's kills and one turn's regrowth are equal
-  by definition.
-- **The projection does not model kit wear**: it is quoted for a `HuntingParty` resolved once. A raid long enough to run its spears dry therefore
-  outruns its own forecast — reachable only on a herd holding more animals than
-  `hunting_kit.starting_durability / wear_per_kill`.
-- **A TINY `K` is its own regime, and it is where `Repelled` was wrong rather than merely coarse.**
-  The projection resolves the retreat at its expectation, so on a herd of three animals it presents a
-  *fractional* standing count to the fight (`3 × (1 − wariness 0.60) = 1.2`, then `0.8`) — and the
-  damage ledger used to clamp its cross-turn bank to `standing × durability`, which below one body is
-  a permanent zero. Eight hunters on three Crag Goats were therefore reported repelled by a regrowth
-  of under one biomass a turn, while a driven raid erased the herd in two turns. The repair is the
-  ledger's (see `combat.md` → "Damage carries between turns"); what belongs here is that **the tiny-`K`
-  regime is the one to test a raid readout in** — most fixtures hold herds of dozens, where the mean
-  engagement is comfortably above one animal and the stall cannot appear. Guard:
-  `denial_raid::a_tiny_wary_herd_is_erased_and_the_forecast_no_longer_calls_it_repelled`, paired in
-  the same test with a genuine `Repelled` case so the verdict cannot be fixed by deletion.
-- **Whole-animal quantisation still holds a tiny herd above the line, and that is the model, not a
-  bug.** With `collapse_fraction × K` under one `body_mass` — three 6-biomass goats give a line at
-  `2.7` — the raid cannot cross it by taking a fraction of a goat: it kills whole animals off a stock
-  that regrows continuously, so the crossing happens on whichever kill leaves a remainder under the
-  line, and a herd standing between the line and one body mass is simply waited out
-  (`animals_affordable == 0`, the take reports `HuntTakeBound::Floor` — genuinely the floor here,
-  since the bank has caught up with a surplus that holds no whole body). It makes the projected turn
-  count lumpy on a herd of two or three, which is honest — a party cannot half-kill a goat.
-
-**Wire:** `DenialRaidForecastQuery` → `DenialRaidForecastReply { at_composed, party_needed }`, with
-**no floor axis**, because the mission carries none — you choose a herd and a party size, and that is
-the whole of the order. `at_composed` is one `denial_forecast` at the exact party asked for; each
-projection costs `3 × hunt.forecast_horizon_turns` turn-steps, the three being the reported band's
-quantiles. `party_needed` is the contiguous upward search — see "`party_needed` — the party the sheet
-OPENS on".
-
-This used to be `HerdTelemetryState.denialEstimates`, a row per sampled party size on every huntable
-herd on every frame.
-
-**The waste is a FOOD SCALAR again, and the gap that leaves is stated rather than hidden.**
-`DenialForecast::wasted_trade` and `delivered_trade` are **retired** with the trade axis (arc #527),
-and so is `denial_raid::a_denial_raids_waste_is_reported_in_both_products`, the test that pinned
-them. What that test said is still true and is no longer measured: **a carcass left on the range
-takes its hide with it**, so on an edible quarry whose pack binds hard, the raid's real destruction
-is under-reported by everything it did not bring home in materials.
-
-> **The same shape WOULD work here, and it is deliberately not built.** `DenialForecast::delivered_material`
-> proves a per-material vector states a projection perfectly well, so the
-> original reasoning — *"a material cannot be summed into this table"* — does not survive as an
-> argument against a `wasted_material` beside `wasted_food`. **Ray has ruled the waste line out of
-> scope**: the waste is already legible as a percentage, so the missing half buys a second reading of
-> a fact the sheet states. Recorded so the next person does not re-derive the wrong reason for it
-> being absent. What must NOT happen is a flat "wasted materials" scalar — that is the retired trade
-> axis under a new name.
->
-> The ruling is about the **waste** alone. `server::describe_denial_ledger` states the food ledger
-> **and one clause per delivered material**, off `DenialForecast::delivered_material` — the same
-> field the client's denial forecast (`SourceForecast.denial_forecast`) reads off the same reply. It
-> falls back to *"nothing worth hauling from this quarry"* only when there is neither food nor material
-> to weigh. Pinned as a pairing by
-> `server::tests::an_inedible_raids_ack_names_the_materials_its_forecast_promises`, because *"always
-> name the hides"* would otherwise be satisfiable by deleting the fallback.
-
-> **An INEDIBLE quarry is the wrong place to look for this, and not for the obvious reason.**
-> `carry_room_biomass` answers `NO_CARRY_BOUND` for a species paying no provisions, so a wolf raid's
-> pack **cannot bind**: it hauls every hide it takes and its waste is honestly `0`. The blindness
-> lives on an **edible** quarry, where the pack binds hard.
-
-**A LOST HERD IS ONE OF DENIAL'S TWO WINS, and the guard's line says so.** The lost-herd guard
-reports *"Denial raid wiped out the …"* with `reason=` **`DenialOutcome::HerdLost`'s own wire key**
-— the verdict `DenialOutcome::succeeded` returns true for and the launch sheet quotes as a win. The
-completion line's `status=` is `DenialOutcome::PastRecovery`'s key the same way. Both tokens are read
-off the enum rather than spelled, so the exit and the pre-launch verdict cannot name the outcome two
-ways. Pinned by `denial_raid::a_denial_raid_that_loses_its_herd_reports_a_win`.
-
-### What it costs, and the kit cost needed nothing new
-
-Travel, party exposure and a near-zero return are the listed costs. The fourth is the **kit**, and it
-holds for a denial party with no new mechanism: `advance_expeditions` already charges
-`wear_hunting(.., take.killed)` per animal **killed** and `wear_sled(.., take.carried)` per unit
-**hauled** — wear tracks *use*, never turns elapsed, which is what `plan_denial_raid.md` §1.2
-required. A denial raid is by construction the most kill-intensive act in the game, so it burns the
-most irreplaceable kit for no food return; a party that engaged nothing spends nothing. Pinned by
-`denial_raid::a_denial_raid_burns_kit_and_only_for_kills`.
-
-**Not in scope, settled rather than deferred:** no target faction (denial aims at a herd, not a
-player, so there is no nullable field nothing reads) and no plant twin (`reseed_floor_fraction`
-guarantees a stand returns and plants have no Allee term, so a herd can be erased permanently and a
-stand only set back).
-
-**A denial party publishes no delivery forecast**, deliberately: its readout is the collapse
-verdict, not a delivery ETA. Quoting "next delivery" for a raid whose whole point is that nothing
-comes home would be the food-only blindness the mission reverses.
+`forage_patches` is the largest remaining section.
 
 ## A party's reach is its KIT's — `observe_sight_range` is the EQUIPPED tier
 
@@ -708,7 +320,7 @@ there are three places the charge could have gone and only one of them is a *use
 | where | what it would actually price |
 |---|---|
 | at the **comm flush** | the turn the party walked back into camp — and a long trip lands its whole bill in one lump |
-| per **buffered tile** | re-crossing ground the party already mapped — a turn clock in a per-use costume, which `docs/plan_denial_raid.md` §1.2 forbids outright |
+| per **buffered tile** | re-crossing ground the party already mapped — a turn clock in a per-use costume, which `equipment.md` forbids outright |
 | **at observe, on new ground** | the looking that was actually done ✅ |
 
 So a tile is counted only if it is **not already in the party's own `pending_reveal` buffer** *and*
@@ -825,7 +437,7 @@ is"); it was merely unreachable. Guards:
 `server::tests::{a_party_recalled_in_camp_folds_back_without_waiting_a_turn,
 a_party_recalled_in_the_field_walks_home_and_folds_back}` — the pair, so "cancel at once" cannot
 become the only way a recall ever completes — and
-`raiding_party::a_returning_party_with_no_home_band_left_does_not_haunt_the_map`.
+`detached_party::a_returning_party_with_no_home_band_left_does_not_haunt_the_map`.
 
 ---
 
@@ -1073,9 +685,8 @@ trimmed manifest. Every check runs before anything is drawn, so a refused shipme
 exactly as it stood (asserted, not assumed).
 
 The band half of outfitting — the resident-band gate, the party bound, the cohort template — is
-`server::outfit_detached_party`, extracted out of `outfit_raiding_party` so a **fourth** verb could
-not acquire its own copy of them; the spawn is `launch_party_from_band`, which the raiding verbs now
-reach through a thin wrapper. `sim_runtime::FOOD_CARGO_KEY` restates this crate's `FOOD` because
+`server::outfit_detached_party`, so no verb
+acquires its own copy of them; the spawn is `launch_party_from_band`. `sim_runtime::FOOD_CARGO_KEY` restates this crate's `FOOD` because
 `sim_runtime` does not depend on the sim, and **the server does not trust it**: a non-material line
 whose id is not the larder's key is refused, so a drift fails loudly rather than shipping the wrong
 good.
@@ -1086,8 +697,7 @@ good.
 `PopulationCohortState.envoyTerms`), and `PopulationCohortState` gains four appended fields on both
 `WorldSnapshot` and `WorldDelta` (one `PopulationSection` serves both):
 `expeditionDestinationBand` (the key every command addresses the destination by, never rendered) /
-`expeditionDestinationName` (its display twin, on exactly the `expeditionTargetHerd` /
-`expeditionTargetSpecies` rule — the party outlives its target's presence in the viewer's world, so a
+`expeditionDestinationName` (its display twin — the party outlives its target's presence in the viewer's world, so a
 name resolvable only at launch has to be *carried*) / `expeditionCargoFood` /
 `expeditionCargoMaterials`, which **reuses `MaterialPayoff`** rather than minting a second table and
 carries the same three contracts as every material readout in this arc: never summed, empty is *"no
@@ -1214,12 +824,10 @@ whatever it later multiplies it by. `fodder_carry_weight` is asserted
 only **finite and `>= 0`**, because `0` is a legitimate setting on a *goods* weight (*"materials are
 weightless"*) and asserting positivity would pin a tuning as if it were a rule.
 
-**`expeditionCarryCap` resolves per mission**, and that is what stops a client reaching for the hunt
-lever: a raid's pack is the provisions ceiling of what it hauls home, and a shipment's is what its people can carry out; both are
-`carry::carry_capacity` — the **resolved** carry times the party, per the callout above. Two packs,
-arrived at two different ways, and the asymmetry is deliberate: the carrier side is the half expected
-to grow a model, the raid's provisions ceiling is not. `0` stays a scout's and a resident band's
-answer. Pinned by `trade_expedition::{every_cohort_publishes_the_shipment_mass_levers_on_the_wire,
+**`expeditionCarryCap` resolves per mission**: a trade party's and an army's packs are
+`carry::carry_capacity` — the **resolved** carry times the party, per the callout above. `0` is a
+scout's, a stationed party's and a resident band's answer.
+Pinned by `trade_expedition::{every_cohort_publishes_the_shipment_mass_levers_on_the_wire,
 a_trade_partys_carry_cap_is_quoted_at_the_resolved_shipment_carry}` — the first composes a real
 shipment's mass out of nothing but wire fields and checks it against the published cap, the second
 asserts the cap is `carry::carry_capacity`'s product **and not** the hunt lever's, after first asserting
@@ -1325,15 +933,18 @@ bundled into one `StationReport { land_turn, tiles, sightings }` on `Expedition:
 
 ```text
 d          = hex distance, the party's tile to the home band's LIVE tile, at dispatch
-delay      = 0                                   if d <= effective_comm_range()
-           = work_party::walk_turns(d, labor.band_move_tiles_per_turn)   otherwise
+delay      = 0                                        if d <= effective_comm_range()
+           = turns_for(path time past the first
+             effective_comm_range() hexes, runner pace)  otherwise
+           = no report yet                            with no way home
 land_turn  = dispatch turn + delay
 ```
 
-`station_report_delay` is that function. The walk is the **whole** distance, not the distance past
-the work apron: a runner is leaving the party, not working a source beside the camp. Each turn every
-report with `land_turn <= now` lands as the scout flush lands its buffer — tiles through
-`FactionVisibilityMap::discover` (`Discovered`, never `Active`), sightings through
+`station_report_delay` is that function. The runner walks by travel time (`travel.md`,
+`Traveller::Runner`), so closed ground and roads change the delay. With no way home the party keeps
+its buffers (`pending_reveal`, `pending_contacts`) and bundles them on the first turn there is one.
+Each turn every report with `land_turn <= now` lands as the scout flush lands its buffer — tiles
+through `FactionVisibilityMap::discover` (`Discovered`, never `Active`), sightings through
 `ContactsThisTurn::record` with the **observed** turn and so the landed turn on clocks 2 and 3. The
 home ledger's `last_seen_turn` therefore trails `last_contact_turn` by exactly the walk. Raising
 `comm_range_tech_factor` widens the instant zone until a report is instant anywhere; that is the hook,
@@ -1461,7 +1072,7 @@ control that sees the target.
 `core_sim/tests/station_expedition.rs` drives real turns: a far post's tie decaying until the first
 report lands, rising by exactly one contact per landed report to full and holding there for 100 post
 turns beside a control edge that bleeds out (the parked tie raised again included), with the host
-gaining no edge; the tie rising from the first report inside the comm range; the report lag equal to `walk_turns`;
+gaining no edge; the tie rising from the first report inside the comm range; the report lag equal to the runner's walk past the comm range;
 lag 0 under a widened comm range; `Discovered` not `Active`; the fold-back landing in-transit news;
 each ending, and a starving home band keeping its party; the meal against a twin world and the larder identity in fixed point; the checkpoint
 round trip with reports in transit; the mission, host and phase off the encoded frame. The launch

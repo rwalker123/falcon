@@ -1530,6 +1530,7 @@ fn restating_the_same_kind_of_job_cancels_nothing() {
         fauna_id: id.clone(),
         floor: SOURCE_NAMED_NOT_ASSIGNED,
         move_with_herd: false,
+        leave_kill: false,
     };
     // The ring declared again, as a restated order: the ring is still the herd's.
     queue_build_on_working_bands(&mut app.world, HOME, &keeper, BuildJob::ExtendPen);
@@ -2930,4 +2931,267 @@ fn a_held_store_key_is_refused_where_it_does_not_belong_or_does_not_fit() {
         held["store"] = json!({ "items": { "spears": 100000 } });
     });
     refused_at(&over_weight, ".held.store", "more than the store holds");
+}
+
+/// The leaders playtest file, as JSON to be broken one key at a time. Its `config` (the city row) is
+/// emptied: the leader keys do not read it, and the plain `load` builds no config layer.
+fn leaders_file() -> Value {
+    let mut file: Value =
+        serde_json::from_str(include_str!("../scenarios/leaders_playtest.json")).expect("JSON");
+    file["config"] = json!({});
+    file
+}
+
+/// Take a band's leader away, with every key that needs one.
+fn unlead(band: &mut Value) {
+    let band = band.as_object_mut().expect("a band");
+    for key in [
+        "leader",
+        "leader_experience",
+        "leader_middle_in",
+        "leader_old_in",
+        "leader_deeds",
+    ] {
+        band.remove(key);
+    }
+}
+
+/// The pass-1 refusal paths a file draws.
+fn refused_paths(file: &Value) -> Vec<String> {
+    pass_one(&file.to_string())
+        .err()
+        .map(|all| all.into_iter().map(|r| r.path).collect())
+        .unwrap_or_default()
+}
+
+#[test]
+fn the_leader_keys_load_onto_their_band_and_the_pool() {
+    use core_sim::{BandLeadership, CommandEventKind, CommandEventLog, LeaderHome, LeaderRegistry};
+    let mut file = leaders_file();
+    // A leaderless band's bank is the file's figure too.
+    let outlier = &mut file["factions"][0]["bands"][4];
+    unlead(outlier);
+    let outlier = outlier.as_object_mut().expect("a band");
+    outlier.insert("leadership_practice".into(), Value::from(4.5));
+    // Its `band_order` rows need a leader.
+    file["factions"][0]["labor"]
+        .as_array_mut()
+        .expect("rows")
+        .retain(|row| !row.to_string().contains("\"outlier\""));
+    let (mut app, applied) = load(&file.to_string()).expect("loads");
+    let east = applied.bands["east"];
+    let held: Vec<(BandId, BandLeadership)> = app
+        .world
+        .query::<(&BandId, &BandLeadership)>()
+        .iter(&app.world)
+        .map(|(id, leadership)| (*id, leadership.clone()))
+        .collect();
+    let record = |band: BandId| &held.iter().find(|(id, _)| *id == band).expect("the band").1;
+    assert_eq!(record(east).practice(), 27.0);
+    assert_eq!(record(applied.bands["outlier"]).practice(), 4.5);
+    assert_eq!(
+        record(east).leaders_earned,
+        2,
+        "the chief and one in the pool"
+    );
+
+    let registry = app.world.resource::<LeaderRegistry>();
+    let chief = record(east).leader.as_ref().expect("a chief").id;
+    assert_eq!(
+        registry.get(chief).expect("a person").total_experience(),
+        18.0
+    );
+    let pool: Vec<(LeaderHome, f64)> = registry
+        .pool_of(core_sim::FactionId(0))
+        .map(|leader| (leader.home, leader.total_experience()))
+        .collect();
+    let expected: Vec<(LeaderHome, f64)> = [
+        ("east", 44.0),
+        ("outlier", 27.0),
+        ("home", 12.0),
+        ("south", 6.0),
+        ("west", 3.0),
+        // One of each other kind.
+        ("home", 16.0),
+        ("west", 14.0),
+        ("south", 60.0),
+        ("outlier", 11.0),
+    ]
+    .into_iter()
+    .map(|(band, experience)| (LeaderHome::Band(applied.bands[band]), experience))
+    .collect();
+    assert_eq!(pool, expected, "the pool in file order");
+    let first_pooled = registry
+        .pool_of(core_sim::FactionId(0))
+        .map(|leader| leader.id)
+        .min()
+        .expect("a pool");
+    assert!(
+        held.iter()
+            .filter_map(|(_, leadership)| leadership.leader.as_ref())
+            .all(|leader| leader.id < first_pooled),
+        "the chiefs are minted before the pool"
+    );
+    let risen = app
+        .world
+        .resource::<CommandEventLog>()
+        .iter()
+        .any(|entry| entry.kind == CommandEventKind::LeaderRose);
+    assert!(!risen, "a person the file states has not newly risen");
+}
+
+#[test]
+fn leader_experience_needs_a_leader_and_is_never_negative() {
+    let path = "factions[0].bands[1].leader_experience";
+    let mut file = leaders_file();
+    file["factions"][0]["bands"][1]["leader_experience"] = Value::from(-1.0);
+    assert_eq!(refused_paths(&file), vec![path.to_string()]);
+    let mut file = leaders_file();
+    unlead(&mut file["factions"][0]["bands"][1]);
+    file["factions"][0]["bands"][1]["leader_experience"] = Value::from(1.0);
+    assert_eq!(refused_paths(&file), vec![path.to_string()]);
+}
+
+#[test]
+fn a_negative_leadership_practice_is_refused() {
+    let mut file = leaders_file();
+    file["factions"][0]["bands"][1]["leadership_practice"] = Value::from(-0.5);
+    assert_eq!(
+        refused_paths(&file),
+        vec!["factions[0].bands[1].leadership_practice".to_string()]
+    );
+}
+
+#[test]
+fn a_pool_leader_needs_a_home_band_of_its_faction_and_real_experience() {
+    let mut file = leaders_file();
+    file["factions"][0]["leader_pool"][1]["home"] = Value::from("nowhere");
+    file["factions"][0]["leader_pool"][2]["experience"] = Value::from(-3.0);
+    assert_eq!(
+        refused_paths(&file),
+        vec![
+            "factions[0].leader_pool[1].home".to_string(),
+            "factions[0].leader_pool[2].experience".to_string(),
+        ]
+    );
+    let mut file = leaders_file();
+    file["factions"][0]["leader_pool"][0]["name"] = Value::from("Orrin");
+    assert!(pass_one(&file.to_string()).is_err(), "an unknown key");
+}
+
+#[test]
+fn a_leaders_kind_and_other_experience_need_a_leader_and_name_other_kinds() {
+    let band = "factions[0].bands[1]";
+    let pool = "factions[0].leader_pool[0]";
+
+    let mut file = leaders_file();
+    unlead(&mut file["factions"][0]["bands"][1]);
+    let entry = file["factions"][0]["bands"][1]
+        .as_object_mut()
+        .expect("a band");
+    entry.insert("leader_kind".into(), json!("engineer"));
+    entry.insert("other_experience".into(), json!({ "civic": 1.0 }));
+    assert_eq!(
+        refused_paths(&file),
+        vec![
+            format!("{band}.leader_kind"),
+            format!("{band}.other_experience"),
+        ]
+    );
+
+    // Their own kind (civic when the kind is left out), an unknown kind, a negative figure.
+    let mut file = leaders_file();
+    file["factions"][0]["bands"][1]["other_experience"] =
+        json!({ "civic": 1.0, "military": -1.0, "piracy": 2.0 });
+    file["factions"][0]["leader_pool"][0]["kind"] = json!("religious");
+    file["factions"][0]["leader_pool"][0]["other_experience"] =
+        json!({ "education": -2.0, "piracy": 1.0, "religious": 3.0 });
+    assert_eq!(
+        refused_paths(&file),
+        vec![
+            format!("{band}.other_experience.civic"),
+            format!("{band}.other_experience.military"),
+            format!("{band}.other_experience.piracy"),
+            format!("{pool}.other_experience.education"),
+            format!("{pool}.other_experience.piracy"),
+            format!("{pool}.other_experience.religious"),
+        ]
+    );
+
+    // JSON has no non-finite number, so one is refused by the parse.
+    let text = leaders_file().to_string().replacen(
+        "\"leader\":true",
+        "\"leader\":true,\"other_experience\":{\"military\":1e999}",
+        1,
+    );
+    assert!(pass_one(&text).is_err(), "not finite");
+
+    let mut file = leaders_file();
+    file["factions"][0]["bands"][1]["leader_kind"] = json!("piracy");
+    assert!(pass_one(&file.to_string()).is_err(), "not a kind");
+}
+
+#[test]
+fn deeds_need_a_leader_and_figures_of_at_least_zero() {
+    let band = "factions[0].bands[1]";
+    let mut file = leaders_file();
+    unlead(&mut file["factions"][0]["bands"][1]);
+    file["factions"][0]["bands"][1]["leader_deeds"] = json!({ "attacked": 3 });
+    assert_eq!(refused_paths(&file), vec![format!("{band}.leader_deeds")]);
+    let mut file = leaders_file();
+    file["factions"][0]["bands"][1]["leader_deeds"] = json!({ "defended": -1 });
+    file["factions"][0]["leader_pool"][0]["deeds"] = json!({ "commanded": -2 });
+    assert_eq!(
+        refused_paths(&file),
+        vec![
+            format!("{band}.leader_deeds.defended"),
+            "factions[0].leader_pool[0].deeds.commanded".to_string(),
+        ]
+    );
+    let mut file = leaders_file();
+    file["factions"][0]["leader_pool"][0]["deeds"] = json!({ "daring": 2 });
+    assert!(
+        pass_one(&file.to_string()).is_err(),
+        "deeds, not statistics"
+    );
+}
+
+#[test]
+fn a_leaders_stage_keys_need_a_leader_and_an_order() {
+    let band = "factions[0].bands[1]";
+    let mut file = leaders_file();
+    unlead(&mut file["factions"][0]["bands"][1]);
+    let entry = file["factions"][0]["bands"][1]
+        .as_object_mut()
+        .expect("a band");
+    entry.insert("leader_middle_in".into(), json!(-4));
+    entry.insert("leader_old_in".into(), json!(5));
+    assert_eq!(
+        refused_paths(&file),
+        vec![
+            format!("{band}.leader_middle_in"),
+            format!("{band}.leader_old_in"),
+        ]
+    );
+    let mut file = leaders_file();
+    for entry in ["leader_middle_in", "leader_old_in"] {
+        file["factions"][0]["bands"][1][entry] = json!(5);
+    }
+    file["factions"][0]["leader_pool"][0]["middle_in"] = json!(9);
+    file["factions"][0]["leader_pool"][0]["old_in"] = json!(-9);
+    assert_eq!(
+        refused_paths(&file),
+        vec![
+            format!("{band}.leader_middle_in"),
+            "factions[0].leader_pool[0].middle_in".to_string(),
+        ]
+    );
+    for key in ["leader_middle_in", "leader_old_in"] {
+        let mut file = leaders_file();
+        file["factions"][0]["bands"][1][key] = json!(2.5);
+        assert!(
+            pass_one(&file.to_string()).is_err(),
+            "{key}: a whole number"
+        );
+    }
 }

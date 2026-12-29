@@ -1391,3 +1391,34 @@ style table — amber `HUNT_DANGER_ACCENT` for the sighting, crimson `THREAT_ACC
 Both stay on the default channel (a pack is not a battle). Their detail is hidden like `army_sighted`'s: the label names the species, the place and the
 camp, and `herd=` / `species=` are ids. The Warrior card reads the matching per-cohort fields
 (`packs_in_sight`, `pack_closing`) — see `band-city-panel.md`.
+
+## Leader lines (#956)
+
+`leader_rose` and `leader_posted` are Notable with their own mark; how their words and details are
+composed is `leaders.md`.
+
+`leader_old` is Notable. `leader_died` is an Alert, except two that are Notable: one of old age
+(`cause=age`), which `leader_old` told of beforehand, and any in the pool (`post=pool`), which leaves
+no post empty. So a sudden death (`cause=sudden`) of somebody who leads something is an Alert.
+`headquarters_overrun` is an Alert for its owner and Notable for the
+attacker: both copies carry the reader's faction, so the detail's `side=owner|attacker`
+(`HudEventVocab.OVERRUN_SIDE_ATTACKER`) tells them apart. `people=` is a head count. Both rows carry a
+`Show` (`army_event_link_requested`): the `hex=` on the map, else the unit in the order of battle.
+
+## The warn-off kinds (#844)
+
+`hostility`, `source_scattered`, `source_hold_ended`, `source_razed` and `source_taken` are in
+`HudEventVocab.RUNG_BY_KIND` and `KIND_STYLE`. A crew scattered and a people turning hostile are Alert
+rungs, a hold ending, a raze and a take are Notable. The detail keys `unit`, `source`, `against`, `bands` and
+`opened` are in `DETAIL_KEY_HIDDEN`: the sim composes the readable label itself and the dock only swaps
+`Faction N` for the people's name. The arc is `warn-off.md`. `by` (the promise lines) and `started_by`
+(hostility) are hidden for the same reason, and `by`, `started_by` and `against` are in `PEOPLE_ID_TOKEN_KEYS`
+so the label's `Faction N` is swapped for whichever of them carries the id.
+
+These five kinds, the army and pack sightings and `army_got_away` are in `HudEventVocab.LABEL_ONLY_KINDS`: the label says
+everything their tokens do, so no detail phrase is drawn beside it. `army_got_away` is Notable on the Battles channel
+and its label is composed client-side (`HudAftermathVocab.escape_label`: *Snowreach war party fell back. No fight.*).
+
+`is_notable_dealing_line` lifts a sender-side reply (`HudReplyVocab.parse`) and the promise lines
+(`promise_broken`, `paid`, `payment_failed`, `payment_lost`) to Notable; `Go there` shows for a `dealing` line
+that carries a `source=`.

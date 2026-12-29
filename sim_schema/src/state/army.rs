@@ -15,6 +15,16 @@ pub struct UnitItemState {
     pub has: u32,
 }
 
+/// One leader's help to a unit, the unit's own leader or one above it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct UnitHelperState {
+    pub unit: u64,
+    pub leader_id: u64,
+    pub percent: f32,
+    /// `"in"`, `"fading"` or `"out"`.
+    pub reach: String,
+}
+
 /// **One unit of the viewer's own army.**
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct UnitState {
@@ -95,6 +105,23 @@ pub struct UnitState {
     /// The tick the unit's current (or latest) trip away began (`0` = never left); kept once home.
     #[serde(default)]
     pub left_home_turn: u64,
+    /// The source the unit marches on or holds (`kind` 0 = none).
+    #[serde(default)]
+    pub target_source: crate::state::warn_off::WarnSourceState,
+    /// The people whose crew is scattered at `target_source` (valid when `has_target_source_faction`).
+    #[serde(default)]
+    pub target_source_faction: u32,
+    #[serde(default)]
+    pub has_target_source_faction: bool,
+    /// Whether `unit_source raze` would be accepted now.
+    #[serde(default)]
+    pub can_raze: bool,
+    /// Whether `unit_source take` would be accepted now.
+    #[serde(default)]
+    pub can_take: bool,
+    /// The band `unit_source take` defaults to (`0` = none).
+    #[serde(default)]
+    pub take_band: u64,
     /// Whether the unit has fought a battle (`last_battle_turn` may be turn 0).
     #[serde(default)]
     pub has_battle: bool,
@@ -139,6 +166,67 @@ pub struct UnitState {
     /// Units of its muster group (same hex, same target) standing on the hex now, and the group's size.
     pub muster_in: u32,
     pub muster_of: u32,
+    // The unit's leader, what he gives, and its headquarters (#956). Appended last.
+    #[serde(default)]
+    pub leader_id: u64,
+    /// Military points banked toward the unit's next leader, and that leader's price.
+    #[serde(default)]
+    pub leader_points: f32,
+    #[serde(default)]
+    pub leader_price: f32,
+    /// What leaders add to its attack and defence now, in percent (soldier units).
+    #[serde(default)]
+    pub help_percent: f32,
+    /// A soldier unit's leaders, its own first; a headquarters' leaders above it, `percent` 0.
+    #[serde(default)]
+    pub helpers: Vec<UnitHelperState>,
+    /// Its leader died in the battle it is in.
+    #[serde(default)]
+    pub shaken: bool,
+    #[serde(default)]
+    pub has_headquarters: bool,
+    #[serde(default)]
+    pub hq_people: u32,
+    #[serde(default)]
+    pub hq_want: u32,
+    #[serde(default)]
+    pub hq_x: u32,
+    #[serde(default)]
+    pub hq_y: u32,
+    #[serde(default)]
+    pub hq_goal_kind: String,
+    #[serde(default)]
+    pub hq_goal_band: u64,
+    #[serde(default)]
+    pub hq_goal_unit: u64,
+    #[serde(default)]
+    pub hq_goal_x: u32,
+    #[serde(default)]
+    pub hq_goal_y: u32,
+    #[serde(default)]
+    pub hq_turns_left: u32,
+    /// Command range in hexes of word travel, and the medium's word.
+    #[serde(default)]
+    pub command_range: u32,
+    #[serde(default)]
+    pub command_medium: String,
+    /// An enemy is in sight close by and nothing guards the headquarters; `hq_enemy_distance` then.
+    #[serde(default)]
+    pub hq_exposed: bool,
+    #[serde(default)]
+    pub hq_enemy_distance: u32,
+    /// Its leader died in the post and nobody has taken it since.
+    #[serde(default)]
+    pub lost_leader: bool,
+    /// An enemy in sight is near its headquarters, `hq_enemy_distance` hexes away, guarded or not.
+    #[serde(default)]
+    pub hq_enemy_near: bool,
+    /// The units directly under its headquarters that have soldiers, and how many its leader
+    /// handles; both `0` for a unit with no headquarters.
+    #[serde(default)]
+    pub hq_units: u32,
+    #[serde(default)]
+    pub hq_units_limit: u32,
 }
 
 /// **One walk between two member bands of a tribe**: the turns a unit takes to go from `from_band`

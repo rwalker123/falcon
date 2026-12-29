@@ -16,11 +16,10 @@ const LABEL_STEPS := 12
 const LABEL_REACH := 0.85
 ## Half the room a source's badge takes, round ends included, in its own font sizes.
 const BADGE_ROOM := Vector2(3.0, 1.0)
+## The furthest a badge moves down to clear a name, in hex radii: past this it is off its hex.
+const BADGE_SHIFT := 0.45
 ## Names of background trees and pebbles wait until a hex is this big.
 const MINOR_NAMES_FROM := 120.0
-const FOREIGN_INSET := 0.95
-const FOREIGN_WIDTH := 2.0
-const FOREIGN_ALPHA := 0.75
 const TREE_NAME := "Wood"
 const STONE_NAME := "Stone"
 const MONUMENT_NAME := "Monument"
@@ -31,13 +30,6 @@ var labels_drawn: Dictionary = {}
 
 func _init(view: MapView) -> void:
 	_view = view
-
-func draw_foreign_land(land: PackedInt32Array, radius: float, origin: Vector2) -> void:
-	for i in range(0, land.size(), LivingLandLayer.FOREIGN_STRIDE):
-		var color := MapView.faction_color(land[i + 2], MapView.BAND_FACTION_FALLBACK_COLOR)
-		color.a = FOREIGN_ALPHA
-		var center := _view._hex_center_wrapped(land[i], land[i + 1], radius, origin)
-		_view._outline_hex_at(center, radius * FOREIGN_INSET, color, FOREIGN_WIDTH)
 
 ## `taken` is the nameplates already on screen, which a label here never covers.
 func draw_labels(marks: Array, taken: Array[Rect2], radius: float, origin: Vector2) -> void:
@@ -64,9 +56,8 @@ func draw_labels(marks: Array, taken: Array[Rect2], radius: float, origin: Vecto
 			worked.append(label)
 		elif not bool(mark["minor"]) or radius >= MINOR_NAMES_FROM:
 			idle.append(label)
-		if bool(work["badged"]):
-			var room := BADGE_ROOM * MapView.MARKER_BADGE_FONT_SIZE
-			placed.append(Rect2(at - room, room * 2.0))
+		if counting and bool(work["badged"]):
+			placed.append(_badge_room(badge_spot(at, taken, radius)))
 	# Worked land first, so a name with no count never takes the spot of one that has it, and the
 	# hexes with the most counts before the rest.
 	var busy := {}
@@ -86,6 +77,21 @@ func draw_labels(marks: Array, taken: Array[Rect2], radius: float, origin: Vecto
 	if naming:
 		for label in idle:
 			_place(label, _name_of(label["mark"]), 0, placed, 0.0)
+
+static func _badge_room(at: Vector2) -> Rect2:
+	var room := BADGE_ROOM * MapView.MARKER_BADGE_FONT_SIZE
+	return Rect2(at - room, room * 2.0)
+
+## Where the badge of a source drawn at `at` goes: there, or clear of a band's name. Under the name is
+## open ground and over it is the camp, so under comes first, unless that is further than the hex reaches.
+static func badge_spot(at: Vector2, names: Array[Rect2], radius: float) -> Vector2:
+	for plate in names:
+		if not plate.intersects(_badge_room(at)):
+			continue
+		var half := BADGE_ROOM.y * MapView.MARKER_BADGE_FONT_SIZE + BADGE_GAP
+		var under := Vector2(at.x, plate.end.y + half)
+		return under if under.y - at.y <= radius * BADGE_SHIFT else Vector2(at.x, plate.position.y - half)
+	return at
 
 ## One order for the same map every time, or labels would trade places from turn to turn.
 func _goes_first(a: Dictionary, b: Dictionary, busy: Dictionary) -> bool:

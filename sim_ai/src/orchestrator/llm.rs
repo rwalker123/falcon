@@ -525,7 +525,9 @@ fn military_lines(
             unit.id,
             unit.warriors,
             unit.status,
-            if unit.target_band != 0 {
+            if unit.target_source.kind != sim_runtime::WARN_SOURCE_NONE {
+                ", on a source".to_owned()
+            } else if unit.target_band != 0 {
                 format!(", on band {}", unit.target_band)
             } else if unit.target_unit != 0 {
                 format!(", on army {}", unit.target_unit)
@@ -945,6 +947,10 @@ mod tests {
             quantity: 5 * FIXED_POINT_SCALE,
         }];
         snapshot.demographics[0].faction = FACTION;
+        // The armies are remembered, not in sight, so none of them is a threat.
+        for army in &mut snapshot.sighted_armies {
+            army.in_sight = false;
+        }
         SeatView {
             snapshot,
             last_acted_tick: None,

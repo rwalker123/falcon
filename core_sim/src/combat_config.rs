@@ -91,6 +91,11 @@ pub struct CombatConfig {
 pub struct WarConfig {
     /// Turns of food a march carries beyond the walk there and back. Finite, `>= 0`.
     pub food_margin_turns: f32,
+    /// Extra turns of food a march on a source carries, on top of the walk there and back
+    /// (`docs/plan_warn_off.md` §3): the time the soldiers can hold the source before the food no
+    /// longer covers the walk home. Bounded by the carry; `food=` overrides the whole figure.
+    /// Finite, `>= 0`.
+    pub source_hold_turns: f32,
     /// Hexes from the target camp at which a marching unit has arrived (`0` = the same tile).
     pub assault_radius: u32,
     /// Hexes within which two away units of different peoples, out of camp, open a battle in the
@@ -167,6 +172,7 @@ pub struct WarConfig {
 impl WarConfig {
     fn validate(&self) -> Result<(), CombatConfigError> {
         require_non_negative_finite("war.food_margin_turns", self.food_margin_turns)?;
+        require_non_negative_finite("war.source_hold_turns", self.source_hold_turns)?;
         if self.victory_order_wait_turns == 0 {
             return Err(CombatConfigError::Invalid {
                 field: "war.victory_order_wait_turns",
@@ -465,12 +471,7 @@ impl CombatConfig {
     /// by [`Self::expedition_danger_multiplier`]. A hunting party takes casualties like a resident
     /// band but bloodier: far from home and unsupported, so the same beast costs it more.
     ///
-    /// **It is a named constructor because the scaling was being open-coded, and one caller got it
-    /// wrong.** `advance_expeditions` (the live raid), the launch line and the in-flight ETA all
-    /// applied it; the per-herd estimate tables did not, so both pre-launch tables priced a detached
-    /// raid at *resident-hunt* lethality — under-stating casualties, and therefore over-stating the
-    /// take and under-stating the fill time, on every expedition and denial raid they quoted. With
-    /// one constructor there is no second copy of the multiplication to forget.
+    /// **A named constructor, so there is no second copy of the multiplication to forget.**
     ///
     /// Anything projecting or resolving an **expedition** reads this; a resident band reads
     /// [`Self::tuning`].

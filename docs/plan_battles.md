@@ -305,7 +305,7 @@ change; no battle call site moves.
 
 | Question | Function the battle calls | What it returns today |
 |---|---|---|
-| How far does this group get in a turn, going this way? | `movement::hexes_this_turn(group, from, toward)` | the opening value, a config lever; later the movement model |
+| How far does this group get in a turn, going this way? | `travel::walk_one_turn` at `movement::group_pace` | travel time by terrain and road |
 | How far does it get in one round? | derived from the above and the rounds per turn, in one place | — |
 | How many turns, or rounds, until it is within reach of that enemy? | `movement::rounds_to_reach(group, target)` | the above, stepped along the path |
 | How far can this group strike from where it stands? | `reach::strike_reach(group)` | read off the unit's `RangeBand`; melee reads as adjacent |
@@ -602,7 +602,7 @@ that, not a different model.
 - **A unit may have a leader, with a name and a portrait.** No unit starts with one: a unit with no
   leader marches and fights, and shows "No leader". **A band's chief leads its band's top unit** once
   the band has a chief. Every other leader comes from fighting (#956, "Where leaders come from"
-  below). Clicking the portrait opens the leader; statistics and command effectiveness are #956.
+  below). Clicking the portrait opens the leader.
 - **The chart shows the whole tree, and any branch folds.** It lives in a view of its own (#981),
   not a panel column: the tree only grows (a nation adds a host beside every guard, and
   the unit ladder runs on up), and a column has no room for it. The view pans and zooms; a folded
@@ -815,32 +815,45 @@ governments already use for work: nothing is borrowed.
 - **On turn 1 there is only the band**, so its militia is all the fighting it has; guards and the
   national army become real as a tribe, a city or a nation forms.
 - **Marching is ordered from the root of the order of battle.** March on… and Recall… sit in
-  the full view's top bar, for the whole people, never on a unit; a chooser lists every Squad,
-  grouped by its army and unit, and the player ticks who goes. A guard not called up can only
+  the full view's top bar, for the whole people, never on a unit; the chart ticks who goes (a tick square
+  on every unit that can go, a parent ticking its leaves; no food is asked, soldiers pack for the walk). A guard not called up can only
   be sent within its government's lands.
 
 ### Where leaders come from (#956)
 
-Agreed now, built in #956. A war leader is not handed out, as a chief is not: a chief comes from
-work that needs organising, a war leader from fighting.
+The whole leader system is #956 and `.claude/rules/core_sim/leadership.md`: one pool per people, posts
+at a band, a tribe, a city or an army unit. This is its military part. A war leader is not handed out,
+as a chief is not: a chief comes from work that needs organising, a war leader from fighting.
 
-- **No unit starts with a leader**; the chief is a people's first war leader, leading its band's top
-  unit (this much ships in #850).
-- **War leaders come from fighting.** A unit banks leadership points for every battle it fights, won
-  or lost — a beaten unit that held together learned the most, and leaders come from need, not from
-  winning. Past a threshold one of its own warriors becomes a leader. The more a people fights, the
-  more leaders it has.
-- **Leaders are a pool.** A new leader joins the people's pool; the player assigns any leader to any
-  unit on the Leader tab.
+- **No unit starts with a leader**, a new guard included.
+- **Military Leaders come from fighting.** A unit banks points for every battle it fights, won or lost;
+  a beaten unit that held together learned the most, and leaders come from need, not from winning. Past
+  a threshold one of its own warriors becomes a leader and joins the people's pool.
+- **The player chooses who leads a unit, always.** A unit post stays empty until then, and the turn orb
+  asks. In the field only a leader marching with the unit can take it; pool leaders wait until it is home.
+- **No leader means no bonus and no standing penalty.** Losing a leader in a battle shakes that unit for
+  the rest of that battle.
+- **Every unit above a Squad has a headquarters**: the leader's post and a few people, a unit on the map
+  drawn with NATO's headquarters mark. It moves on its own, and its people count toward the soldiers a
+  guard is allowed. Enemies can attack it and kill its leader, so it usually stands back from the front.
+- **Each level helps all the way down, less at each level**, within its **command range**: a default
+  distance that grows with the level, a little more for the leader, times how word travels
+  (`docs/plan_logistics.md` §3.8). Built roads carry word further along them.
 - **Leaders are people.** They age with the people's own clock, can die in battle, and grow old. They
   live longer than others by a config lever, and an old leader is announced a few turns before
   death, so it is not a surprise.
-- **Succession is not a chore.** When a leader dies, the most experienced free leader in the pool
-  takes the unit, the player is told in one line and can change it; with an empty pool the unit goes
-  on with no leader. The player acts only when they want to.
-- **Chiefs age and die by the same rule**, with the same automatic succession — today a chief never
-  dies. That is the leadership design's to build (`docs/plan_labor_at_scale.md`), decided together
-  with this.
+- **What a leader is good at is learned by doing.** Three statistics, for Military Leaders only for now:
+  Daring grows when their unit attacks and makes their units hit harder when attacking; Steadiness grows
+  when it defends and lets their units take more losses before they break; Command grows from battles
+  fought under their headquarters, which then reaches further and handles more units. They reach the units
+  below as help does. A new leader takes after what their unit did.
+- **The whole of the statistics is configuration**, every number of it a Workbench lever, and a new one is
+  a config entry: a name, what it grows from and what it gives. Civic statistics and other traits
+  (#905) and the Logistics one (#1080) join the same list.
+- **A headquarters handles a number of units directly under it well**, more with Command. Past that every
+  unit below it gets less help; nothing is refused.
+- **Bands, tribes and cities are never left without a leader**: someone acts or is raised at once, and
+  the player can change it. Only a unit post waits.
 - **The clock.** A turn has no stated length, and the people's ageing works out to about a year a
   turn: child to adult about 20 turns, adult to elder about 40, an elder about 5 (65 in all). A
   leader made in battle as an adult, at 1.5 times a normal life, leads for about 40–60 turns, so a
@@ -851,7 +864,7 @@ work that needs organising, a war leader from fighting.
 - [#955](https://github.com/rwalker123/falcon/issues/955) — the shared logistics network: requests
   up the chain of command, goods over the roads, every turn, for bands and armies alike.
 - [#956](https://github.com/rwalker123/falcon/issues/956) — leaders: where they come from (fighting),
-  the pool, ageing and succession, their statistics and command effectiveness.
+  the pool, ageing and succession, their statistics and how many units a headquarters handles.
 - [#957](https://github.com/rwalker123/falcon/issues/957) — replacements and training.
 - [#954](https://github.com/rwalker123/falcon/issues/954) — the diplomatic cost of an attack.
 
@@ -1084,8 +1097,8 @@ These are feel, and are tried in the prototypes rather than settled on paper.
    kills or carries them off, or takes stores. How much each costs is open, and is tuned with the
    weapons against beasts (open question 3: a spear militia must kill wolves easily).
 5. **The movement model.** A march reads the movement every mover shares, so the battle adds no
-   speed of its own, but that model is thin today: a band walks `band_move_tiles_per_turn` (1 hex a
-   turn) carrying everything it owns, and nothing yet varies it by terrain, road, vehicle or load.
+   speed of its own. A band walks `pace.on_foot` (1.5 plain hexes a turn) carrying everything it owns;
+   terrain and roads vary it, and nothing yet varies it by vehicle or load.
    An army carrying little should outpace a band moving camp, so load belongs in the model, as it
    already does in the carry. Until the model grows those inputs, the prototypes take a light group
    on foot at 3 hexes a turn (a hex a round), the pace the Flank order already uses.

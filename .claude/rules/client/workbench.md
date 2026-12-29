@@ -43,7 +43,7 @@ invisible yet still holding its reservation. It goes away with the Inspector.
 | `WorkbenchScenarioHost.gd` | `Main`'s end of the `scenario_request` and `pick_tile` services: the request table over the query drain and the one-shot map-pick latch |
 | `tools/workbench_scenario_chapter.gd` | The Scenario page's chapter of `workbench_preview` (fixtures in `tools/fixtures/scenario_schema.json` — the server's own `scenario_schema()` output — and `scenario_doc.json`, a checked-in scenario) |
 | `tools/scenario_live_probe.gd` / `.tscn` | The one scenario harness that needs a live server: the four verbs and the in-game world swap (see "Load swaps the world under a running client") |
-| `src/config/tuning_manifest.json` | What is tunable: per config kind a `kind`/`label`/`env_var` and rows of `{pointer, label, type, min, max, step, default, unit?, hint}` |
+| `src/config/tuning_manifest.json` | What is tunable: per config kind a `kind`/`label`/`env_var` and rows of `{pointer, label, type, min, max, step, default, unit?, hint}`, plus optional `tables` (see "Tables in the manifest") |
 | `tools/workbench_preview.gd` / `.tscn` | PNG preview harness for the surface (see `harness-menu-workbench.md`) |
 | `tools/workbench_shell_budget.gd` / `.tscn` | The decomposition guard — see "The shell cannot grow" |
 
@@ -217,6 +217,16 @@ replayed cached frame (above) reports the section unchanged, so a `changed`-only
 freshly-switched-to page permanently empty, and the same clause is what re-seeds a page after
 `reset()`. The four cases it has to cover are the first full snapshot, a steady delta, a
 replay-or-post-reset, and a world rebuild.
+
+## Tables in the manifest
+
+A kind may carry `tables: [{pointer, rows: [{id, label, defaults}], params}]` for rows of a config that
+share one list of parameters. `ConfigTuningPage` draws each table row as its own group, headed by the
+row's `label`, after its kind's group. Each entry of `params` becomes a parameter row whose pointer is
+`<table pointer>/<row id><param pointer>` and whose default is the row's `defaults[<param pointer>]`.
+Dots, Apply, Revert and patches treat it like any other parameter. A new row of such a config is a
+manifest row and no GDScript. Every table row carries the same parameter labels, so a harness finds one
+by its pointer in the page's `_rows`.
 
 ## A row that does not fit swells the whole column, silently
 

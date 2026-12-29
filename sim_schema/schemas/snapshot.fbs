@@ -620,8 +620,8 @@ table PopulationCohortState {
   // a PopulationCohort tagged `Expedition`; these fields are false/""/empty for a normal band.
   // Client-facing: distinct marker glyph/label + awaiting-orders marker state + a Recall affordance.
   isExpedition:bool = false;
-  expeditionMission:string;   // "scout" | "deny" | "trade"; empty for normal bands.
-  expeditionPhase:string;     // "outbound"|"awaiting"|"returning"|"hunting"; empty for normal bands.
+  expeditionMission:string;   // "scout" | "trade" | "envoy" | "station" | "attack"; empty for normal bands.
+  expeditionPhase:string;     // "outbound"|"awaiting"|"returning"|"stationed"; empty for normal bands.
   // Persistence-only (rollback restores an in-flight expedition + its unreported findings):
   homeBandEntity:ulong = 0;   // the real band that outfitted this party (entity bits).
   expeditionAnnounced:bool = false; // whether the arrival feed line has fired for this AwaitingOrders latch.
@@ -635,25 +635,16 @@ table PopulationCohortState {
   settlementStage:SettlementStageView;
   // THIS PARTY'S PACK: carry cap = party_workers × the per-worker carry of the pack its MISSION
   // fills. Capture-only, `0` for a scout and for a normal band. The client shows carried/cap
-  // (carried = stores/turnsOfFood for a raid, expeditionCargoFood + materials for a shipment) and a
-  // FULL state.
+  // (carried = expeditionCargoFood + materials for a shipment) and a FULL state.
   //
-  // *** WHAT FILLS IT DEPENDS ON THE MISSION, and that is the whole reason this is one field. ***
-  // A denial party fills its carry (`core_sim::carry_capacity` at the porter lift) — the provisions
-  // ceiling of what it hauls home. A TRADE party fills the RESOLVED per-worker shipment carry
-  // (`carryPerWorker` below) times the party — a different pack, measured in what its
-  // people can carry out rather than in food they can haul home. A client that reached for the hunt
-  // lever to price a shipment would be one config edit away from quoting a cap the launch command
-  // refuses.
+  // It is the RESOLVED per-worker carry (`carryPerWorker` below) times the party, for a shipment and
+  // for an army. A client that priced a shipment off a hunt's haul lever would be one config edit
+  // away from quoting a cap the launch command refuses.
   //
   // For the PRE-LAUNCH question — pricing a manifest for a party that does not exist yet — read
   // `carryPerWorker` below instead; there is no party to read a cap off.
   expeditionCarryCap:float = 0;
-  // Denial mission only: the target herd id (`HerdRegistry` fauna_id). Empty for scout/normal bands.
-  // A string (not uint) because herd ids are non-numeric (e.g. "herd_3_00") — matches
-  // LaborAssignment.faunaId. Persisted so a rollback reconstructs `Deny { fauna_id, .. }`. Appended last
-  // (append-only schema discipline — must follow every field shipped in earlier PRs).
-  expeditionTargetHerd:string;
+  expeditionTargetHerd:string (deprecated);  // retired: no expedition works a herd
   // The `move_band`/`BandTravel` destination tile while traveling (`isTraveling` gates it; `0,0`
   // when not traveling). Lets the client draw a destination hex + line from a selected band or
   // expedition to where it's headed. Appended last (append-only schema discipline).
@@ -673,10 +664,9 @@ table PopulationCohortState {
   //     per-hunter FOOD rate against them. DO NOT clamp a per-herd band preview with it: use the
   //     herd's own species-aware HerdTelemetryState.perWorkerYield / perWorkerTrade.
   huntPerWorkerProvisions:float = 0;    // one hunter's provisions/turn throughput (global rate)
-  // A band's move speed = labor_config.band_move_tiles_per_turn. Global config echoed per-cohort (same
-  // idiom as the lever above). The client adds a raid's round-trip travel to the band-agnostic
-  // pre-launch denial forecast as ceil(2 × hex_distance(selectedBand, herd) / bandMoveTilesPerTurn).
-  // Appended last (append-only schema discipline).
+  // This band's own pace, in open-ground hexes a turn (`movement_config.json` -> `pace`). A detached
+  // party goes at its slowest member's pace, which an item's optional `pace` can lower. An estimate
+  // from distance over this is approximate: closed ground and roads change a walk's time.
   bandMoveTilesPerTurn:float = 0;
   // The band's FODDER larder — the hay it has stored (Flora Roster F3). A second commodity key on the
   // same LocalStore as provisions: a hay Field harvests into it, every pen and tamed herd the band keeps draws it,
@@ -770,26 +760,10 @@ table PopulationCohortState {
   // Never empty: it always names a real roster entry.
   kitId:string;
   // --- THE SCALE BEHIND THE "NEVER COMPLETED" SENTINELS (appended last) -------------------------
-  // expedition_config.hunt.forecast_horizon_turns — HOW FAR every pre-launch raid projection in this
-  // snapshot was simulated before it gave up. A global config lever echoed per-cohort, same idiom as
-  // huntPerWorkerProvisions, populated for EVERY cohort because the outfit UI lives on the
-  // resident-band panel.
-  //
-  // It exists so the client can put a NUMBER on the projection's "it never finished" sentinels, which
-  // are horizon-relative and do not carry the horizon:
-  //   - DenialRow.turns_to_collapse{,_low,_high} == 0 (never past recovery within the horizon)
-  // (core_sim `denial_projection_at` reads this field.)
-  //
-  // *** IT IS NOT THE TRIP LENGTH, AND MUST NEVER BE QUOTED AS ONE. *** A bounded raid reads
-  // "Away ~36 turns - 18 raiding, 18 travel"; the unbounded case has to be a LOWER BOUND ON THE SAME
-  // SPAN or the two are not comparable and the player is worse off than with "many". The raiding
-  // alone is at least this many turns, and the round-trip travel is a separate, already-known term
-  // (ceil(2 x hex_distance / bandMoveTilesPerTurn)), so the floor on the whole trip is
-  //
-  //   forecast_horizon_turns + round-trip travel        e.g. "Away more than 78 turns"
-  //
-  // Quoting the horizon alone would understate the trip by the entire walk — a number wrong in the
-  // REASSURING direction, which is worse than the "many" it replaces.
+  // labor_config.finish_forecast_horizon_turns - how far the finish forecast of a hunt that leaves
+  // its kill is simulated before it gives up. It is what puts a number on the work-party forecast
+  // reply's "never" sentinel (`finish_turns_* == 0`), which does not carry the horizon. Turns count
+  // from now, the walk out included. A global lever echoed per cohort.
   expeditionForecastHorizonTurns:uint = 0;
   // --- THE TOE, ONE ROW PER ITEM (appended last) -------------------------------------------------
   // One row per item, config-driven. See the KitItemCondition table for what a row means and what
@@ -872,27 +846,7 @@ table PopulationCohortState {
   // published head count is its workers — a rounded-up phantom is not a person.
   childrenCount:uint = 0;
   eldersCount:uint = 0;
-  // THE TARGET HERD'S SPECIES DISPLAY NAME ("Red Deer") for a hunt/deny party -- what the client
-  // RENDERS for the quarry. "" for a scout or a normal band. Appended last (append-only discipline).
-  //
-  // *** IT IS NOT A DUPLICATE OF expeditionTargetHerd, AND NOT A DUPLICATE OF THE HERD LIST. ***
-  //
-  // expeditionTargetHerd is the KEY: it addresses the herd in every command, and a player must never
-  // see it (a fauna id means nothing to anyone). The NAME used to be reached by joining that key
-  // against HerdTelemetryState, but that list is fog-filtered to tiles the viewer can see RIGHT NOW
-  // and pruned at local extinction -- and a detached expedition is deliberately not a vision source
-  // (visibility_systems.rs, Without<Expedition>). So a hunting party's own quarry routinely leaves the
-  // list while the party is still bound to it, and the client had nothing left to render but the raw
-  // id (issue #378).
-  //
-  // Resolved at LAUNCH, where the herd is in the registry by construction, and carried on the mission
-  // for the party's life -- so it survives BOTH ways the target can vanish. A capture-time registry
-  // lookup would have survived fog and still gone blank on extinction, which prunes the registry.
-  //
-  // The herd list is still joined for the target's LIVE POSITION, which genuinely needs live
-  // telemetry: its absence is what "target herd lost" reports, and that stays a separate statement
-  // from not knowing the animal's name.
-  expeditionTargetSpecies:string;
+  expeditionTargetSpecies:string (deprecated);  // retired: no expedition works a herd
   // --- THE PARTLY-EQUIPPED PARTY (appended last) ------------------------------------------------
   // How this band's gear divides its HUNT workers - see BandKitCrew. Best-equipped first, workers
   // summing to the hunt head count, and NEVER EMPTY: a uniformly-equipped band publishes exactly one
@@ -907,7 +861,7 @@ table PopulationCohortState {
   // A trade expedition (`expeditionMission == "trade"`) walks a shipment to another band and hands
   // it over. All four are 0/""/empty for every other mission and for a resident band.
   //
-  // *** THE KEY AND ITS DISPLAY TWIN, the expeditionTargetHerd/expeditionTargetSpecies rule. ***
+  // *** THE KEY AND ITS DISPLAY TWIN. ***
   // expeditionDestinationBand is the BandId every command addresses the destination by, and a player
   // must never see a raw id. expeditionDestinationName is the name to render — resolved at LAUNCH
   // and carried on the mission, because the destination is exactly the thing a party outlives: a
@@ -1001,10 +955,6 @@ table PopulationCohortState {
   // that DOES NOT EXIST YET, so no per-party field can serve that screen, and `party_workers` is
   // what the stepper is choosing. Once the party is on the map its own pack is `expeditionCarryCap`
   // above — the same resolved carry, already multiplied out.
-  //
-  // *** IT IS NOT A RAID'S PACK. *** A raid's provisions ceiling is the raw hunt lever
-  // (`expeditionCarryCap` on a launched raid). A shipment's pack is a different number arrived at a
-  // different way.
   //
   // ALWAYS POSITIVE — an invariant of the RESOLVED value, not merely of the lever under it. The
   // lever is validated `> 0` at load and every future term has to preserve that, because a `0` here
@@ -1854,6 +1804,32 @@ table PopulationCohortState {
   // Practice toward a chief from becoming a member of a tribe, paid once ever to a band with no leader
   // (own bands only). The parts (`leadershipFromBuilds` .. `leadershipFromStages`, this) sum to `leadershipPractice`.
   leadershipFromTribe:float = 0;
+  // ONE LEADER POOL (#956), appended last; own bands only, a foreign band carries the defaults.
+  // `leaderId` is the holder of this band's post (0 none); `leadersEarned` how many leaders the band
+  // has earned (0: it cannot be given one). `leadershipThreshold` is the NEXT leader's price.
+  leaderId:ulong = 0;
+  leadersEarned:uint = 0;
+  // The band's tribe (all defaults in no tribe): who leads it, whether that is a member-band leader
+  // standing in until the player chooses, the turns before the stand-in is made leader for good, and
+  // the tribe's own leadership bank against its next leader's price.
+  tribeLeaderId:ulong = 0;
+  tribeLeaderActing:bool = false;
+  tribeLeaderActingTurnsLeft:uint = 0;
+  tribeLeadershipPractice:float = 0;
+  tribeLeadershipThreshold:float = 0;
+  // THE BANKS BY KIND OF LEADER (#956), appended last; own bands only, a foreign band carries the
+  // defaults (empty). `leaderBanks` is the band's, `tribeLeaderBanks` its tribe's (published to every
+  // own member band, as `tribeLeadershipPractice` is). Each list has Civic (the same figures as
+  // `leadershipPractice` / `leadershipThreshold`, the tribe's likewise) and every other kind the place
+  // can earn or holds points or a leader of, in kind order, zero practice included.
+  leaderBanks:[LeaderBankState];
+  tribeLeaderBanks:[LeaderBankState];
+  // What the leaders over the band give its Religious, Engineer and Education work (own bands only,
+  // kinds above 0, in kind order). Civic help shows through `leaderReach` / `tribeLeaderReach`.
+  leaderHelp:[LeaderHelpState];
+  // Of the packs `packsInSight` counts, the nearest that has set off for ANOTHER camp of this band's people:
+  // that camp's `bandId`, 0 = none. Own resident bands only. Appended last.
+  packHeadingForBand:ulong;
   // --- A LONG MOVE STORES WHAT IT CAN (appended last, #1077) ---
   // Of the shed a long move would make, what the stores in reach of the band's tile would take instead
   // of losing it: food units, whole item units, material units. `longMoveLeaves*` above now mean only
@@ -1879,6 +1855,34 @@ table OpenStoreRef {
   x:uint = 0;
   y:uint = 0;
   branch:string;
+}
+
+// ONE KIND'S LEADER BANK at a band or a tribe: the points banked toward the next leader of the kind
+// and that leader's price.
+table LeaderBankState {
+  specialty:string;
+  specialtyWord:string;
+  practice:float = 0;
+  threshold:float = 0;
+}
+
+// ONE KIND OF HELP the leaders over a band give its work, as a share added.
+table LeaderHelpState {
+  specialty:string;
+  specialtyWord:string;
+  help:float = 0;
+  fromBandLeader:float = 0;
+  fromTribeLeader:float = 0;
+}
+
+// ONE KIND OF A LEADER'S EXPERIENCE (kinds with points above 0 only).
+table LeaderExperienceState {
+  specialty:string;
+  specialtyWord:string;
+  points:float = 0;
+  // The work help this leader gives of the kind, away from home and at home (0 for military).
+  help:float = 0;
+  helpAtHome:float = 0;
 }
 
 // ONE GOOD AT ONE BAND, FORECAST (logistics L1) - a row of `PopulationCohortState.storeRows`.
@@ -1967,6 +1971,58 @@ table OpenAskState {
   runout:float = -1;
   // The turn a "Not now" hides it until; -1 = not snoozed.
   snoozedUntil:long = -1;
+}
+
+// ONE LEADER of the viewer's own people (#956).
+// One configured leader statistic.
+table LeaderStatisticDef {
+  id:string;
+  name:string;
+  description:string;
+}
+// A leader's standing in one statistic, 0 to 1 of a full bar.
+table LeaderStatisticState {
+  id:string;
+  fill:float = 0;
+}
+// What a leader gives away from home as the leader of a unit.
+table LeaderArmyState {
+  help:float = 0;
+  attacking:float = 0;
+  defending:float = 0;
+  hold:float = 0;
+  rangeHexes:uint = 0;
+  units:uint = 0;
+}
+table LeaderState {
+  id:ulong = 0;
+  name:string;
+  specialty:string;
+  specialtyWord:string;
+  // Total experience across specialties.
+  experience:float = 0;
+  // Where the leader was earned: 1 band, 2 tribe, 3 city, 4 unit.
+  homeKind:ubyte = 0;
+  homeId:ulong = 0;
+  homeName:string;
+  // The post held: 0 the pool, 1 a band, 2 a tribe, 3 a unit. `sinceTurn` is when it was taken (0 in the pool).
+  postKind:ubyte = 0;
+  postId:ulong = 0;
+  postName:string;
+  earnedTurn:ulong = 0;
+  sinceTurn:ulong = 0;
+  // The experience by kind, in kind order.
+  experienceByKind:[LeaderExperienceState];
+  // The stage of life they are in: "young_adult", "middle_aged" or "old".
+  stage:string;
+  // One row per configured statistic for a Military Leader and anyone with deeds, else empty.
+  statistics:[LeaderStatisticState];
+  army:LeaderArmyState;
+}
+table LeaderSection {
+  leaders:[LeaderState];
+  // The configured statistics, by id; sent whole.
+  statistics:[LeaderStatisticDef];
 }
 
 
@@ -2600,16 +2656,16 @@ table LaborAssignment {
   overdraws:bool = false;
   // THE STEADY per-turn income this source realizes = the honest long-run average of the lumpy
   // actualYield: min(workers × per-worker throughput, this policy's steady per-turn ceiling) — the
-  // pre-quantization rate the kill-credit bank is fed. On a whole-animal (hunt) source actualYield
+  // pre-quantization rate. On a whole-animal (hunt) source actualYield
   // pulses (0 on wait turns, spikes on kills) while this holds steady at ~MSY; on a continuous
   // forage/Field source the two are equal. The client's headline "Food /turn" reads this instead of
   // the jumpy actualYield. Derived per-turn at capture (0 on a rehydrated save before the next tick).
   // Appended (append-only).
   realizedYield:float = 0;
   // WHEN the food actually lands — the discrete twin of realizedYield, from the SAME forward
-  // simulation run WITH the kill-credit bank. Index i = the food delivered i+1 turns from now;
+  // simulation read per turn, whole animals and all. Index i = the food delivered i+1 turns from now;
   // length = labor_config.arrivals_horizon_turns (20); 0 on a turn nothing lands. A big-game Sustain
-  // hunt reads lumpy (zeros between hauls, whose total is ~ realizedYield x horizon — the bank moves
+  // hunt reads lumpy (zeros between hauls, whose total is ~ realizedYield x horizon — quantising moves
   // the timing, not the total); a forage patch or fast game is positive in every slot, which the
   // client draws as a solid run. A flat [float] deliberately, NOT a vector of {turn, amount} tables:
   // the INDEX IS the turn offset, so it needs no per-entry table and stays compact. Empty on a row
@@ -3113,6 +3169,9 @@ table LaborAssignment {
   // a tribe.
   scoutsLent:uint = 0;
   scoutsBorrowed:uint = 0;
+  // *** LEAVE THE KILL (appended last). *** A HUNT row only: the player's "Leave the kill" box. It
+  // takes effect at floor 0 on a herd beyond the band's work range.
+  leaveKill:bool = false;
 }
 
 // One commodity entry in a band's local goods store (fixed-point quantity, `Scalar::SCALE` = 1.0).
@@ -4688,7 +4747,7 @@ table HerdTelemetryState {
   //
   // The herd's ACCUMULATED wounds are deliberately NOT exported. Damage carries between turns
   // (combat::DamageLedger), so a part-worn quarry needs fewer turns than this states - but the sim
-  // already answers duration where it matters, in the denial forecast, and a second client-side
+  // already answers duration where it matters, in the finish forecast, and a second client-side
   // duration model reading a live accumulator would be a competing answer rather than a term.
   // 0 for a herd whose species the roster cannot resolve.
   durability:float = 0;
@@ -5153,6 +5212,9 @@ table HerdTelemetryState {
   // resets (a herd's shortfall below one whole animal is not neglect). Gate an "under-kept" alert on THIS,
   // never on `upkeepShortfall` and a threshold of the client's own. Read `hasNeglectGrace` first.
   upkeepNeglected:bool = false;
+  // The camp of the VIEWER'S OWN this wild pack has set off for (`bandId`), 0 = none. Read off the viewer's
+  // `SightedPacks`; a pack set off for another people's camp says nothing here. Appended last.
+  headingForBand:ulong;
 }
 
 table CommandEventState {
@@ -5302,7 +5364,7 @@ table PopulationSection {
   removedGenerations:[ushort]; // delta-only
 }
 
-// --- THE KIT ROSTER (docs/plan_denial_raid.md, equipment.json `kits`) --------------------------
+// --- THE KIT ROSTER (equipment.json `kits`) --------------------------
 // One named kit a party may be SENT OUT WITH. A kit is a MASK over the three consumable component
 // blocks (spears / sled / baskets): the tiers below are what THIS kit grants a party whose
 // components are all fresh, so the client renders real numbers without a second copy of the TOE
@@ -5424,7 +5486,7 @@ table BandKitCrew {
 }
 
 table KitOption {
-  // Stable roster id — what `assign_labor kit <id>` / `send_denial_raid kit <id>` /
+  // Stable roster id — what `assign_labor kit <id>` /
   // `send_expedition kit <id>` name, and what LaborAssignment.kitId / PopulationCohortState.kitId
   // carry.
   id:string;
@@ -7371,6 +7433,16 @@ table DealingState {
   // What the waiting party carries it as, on an OFFER-kind dealing: "gift" (the receiver's accept lands it
   // and takes no return) or "offer" (the receiver names a return). "" on every other kind. Appended.
   terms:string;
+  // WARN-OFF DEALINGS (docs/plan_warn_off.md): kinds "demand", "stay_offer" and "peace". `source` names the
+  // place a demand or stay offer is about (kind 0 = none, as on a peace dealing). `stayTurns`, `payerFaction`,
+  // `demanderFaction` and `payGoods` are the stay offer's terms (0 / empty on every other kind), and
+  // `answersDemand` says whether the offer answers a demand. Appended.
+  source:WarnSourceState;
+  stayTurns:uint;
+  payerFaction:uint;
+  demanderFaction:uint;
+  payGoods:DealingGoodsState;
+  answersDemand:bool;
 }
 
 table DealingsSection {
@@ -7398,6 +7470,9 @@ table GoodwillState {
   wordBroken:float;
   wordUnpaid:float;
   wordTotal:float;
+  // Appended (docs/plan_warn_off.md): the reasons a demand it complied with and an attack cost.
+  demanded:float;
+  attacked:float;
 }
 
 // THE WORD CUTS - published once so the client never restates them: below `waryBelow` reads wary,
@@ -7675,10 +7750,60 @@ table UnitState {
   musterOf:uint = 0;
   // Appended: the tick the unit's current (or latest) trip away began (0 = never left); kept once home.
   leftHomeTurn:ulong = 0;
+  // Appended: the unit's leader, what leaders add, and its headquarters (#956).
+  leaderId:ulong;
+  leaderPoints:float;
+  leaderPrice:float;
+  helpPercent:float;
+  helpers:[UnitHelperState];
+  shaken:bool;
+  hasHeadquarters:bool;
+  hqPeople:uint;
+  hqWant:uint;
+  hqX:uint;
+  hqY:uint;
+  hqGoalKind:string;
+  hqGoalBand:ulong;
+  hqGoalUnit:ulong;
+  hqGoalX:uint;
+  hqGoalY:uint;
+  hqTurnsLeft:uint;
+  commandRange:uint;
+  commandMedium:string;
+  hqExposed:bool;
+  hqEnemyDistance:uint;
+  // Appended: its leader died in the post and nobody has taken it since.
+  lostLeader:bool;
+  // Appended: an enemy in sight is near its headquarters, `hqEnemyDistance` hexes away, guarded or not.
+  hqEnemyNear:bool;
+  // Appended: the units directly under its headquarters that have soldiers, and how many its leader
+  // handles (0 for a unit with no headquarters).
+  hqUnits:uint;
+  hqUnitsLimit:uint;
+  // Appended (docs/plan_warn_off.md, #844): the source a unit marches on or holds (kind 0 = none), the people
+  // whose crew is scattered there (valid when `hasTargetSourceFaction`: faction 0 is real), whether `unit_source
+  // raze` / `take` would be accepted now (the unit holds a source with something of the scattered people's to
+  // act on / the unit holds a source), and the band `take` defaults to (0 = none).
+  targetSource:WarnSourceState;
+  targetSourceFaction:uint = 0;
+  hasTargetSourceFaction:bool = false;
+  canRaze:bool = false;
+  canTake:bool = false;
+  takeBand:ulong = 0;
+}
+
+// One leader over a unit and how much of their help gets to its hex. A soldier unit lists its own leader
+// too, with the percent each adds. A headquarters lists the leaders above it, `percent` 0 (it never fights).
+table UnitHelperState {
+  unit:ulong = 0;
+  leaderId:ulong = 0;
+  percent:float = 0;
+  // "in", "fading" or "out".
+  reach:string;
 }
 
 // ONE WALK BETWEEN TWO MEMBER BANDS OF A TRIBE: the turns a Squad takes to stand at `toBand` after
-// `fromBand`, from the one sim function (`army::station_walk_turns`). Viewer-scoped; 0 = arrives at once.
+// `fromBand`, by the path between the camps. No row when there is no way. Viewer-scoped; 0 = arrives at once.
 table StationWalkState {
   fromBand:ulong = 0;
   toBand:ulong = 0;
@@ -7687,7 +7812,7 @@ table StationWalkState {
 
 // ONE WALK FROM ONE OF THE VIEWER'S SOLDIER-HOLDING UNITS TO ONE SIGHTED ARMY IN SIGHT NOW: the turns
 // `unit` (a level-0 unit not in a battle, where it stands now) takes to reach `enemyUnit`'s present tile,
-// from the one sim function (`army::attack_walk_turns`). An estimate: the army moves. Viewer-scoped.
+// by the path over known ground (no row when there is no way). An estimate: the army moves. Viewer-scoped.
 table AttackWalkState {
   unit:ulong = 0;
   enemyUnit:ulong = 0;
@@ -7706,8 +7831,8 @@ table MusterPointState {
 }
 
 // ONE WALK FROM ONE OF THE VIEWER'S SOLDIER-HOLDING UNITS TO ONE OF ITS MUSTER POINTS: the turns `unit`
-// (a level-0 unit not in a battle, from its published tile) takes to reach the point's hex, from the
-// one sim function (`army::station_walk_turns`). Viewer-scoped.
+// (a level-0 unit not in a battle, from its published tile) takes to reach the point's hex, by the path
+// over known ground (no row when there is no way). Viewer-scoped.
 table MusterWalkState {
   unit:ulong = 0;
   point:uint = 0;
@@ -7857,6 +7982,106 @@ table OccupationState {
   decideByTurn:ulong = 0;
 }
 
+// --- Warn-off (docs/plan_warn_off.md, issue #844) -------------------------------------------------
+// A SOURCE a people can be warned off: a tile (kind 1: x, y) or a herd (kind 2: herdId). Kind 0 = none.
+table WarnSourceState {
+  kind:ubyte;
+  x:uint;
+  y:uint;
+  herdId:string;
+}
+
+// ONE HOSTILITY the viewer's people is party to. `warLeader` is the attacker's war leader's name, empty when
+// the attack had none.
+table HostilityState {
+  otherFaction:uint;
+  sinceTurn:ulong;
+  lastAttackTurn:ulong;
+  startedBy:uint;
+  warLeader:string;
+}
+
+// A DEMAND one of the pair refused or ignored.
+table RefusedDemandState {
+  demander:uint;
+  refuser:uint;
+  source:WarnSourceState;
+  turn:ulong;
+}
+
+// A PROMISE to leave a source, made by `promiser` to `to`.
+table LeavePromiseState {
+  promiser:uint;
+  to:uint;
+  source:WarnSourceState;
+  turn:ulong;
+}
+
+// ONE PAY-TO-STAY CONTRACT the viewer's people is party to. `state` is "awaiting_payment" or "running";
+// `endsTurn` is the turn a running one lapses on (0 while awaiting payment).
+table StayContractState {
+  id:ulong;
+  payer:uint;
+  demander:uint;
+  source:WarnSourceState;
+  goods:DealingGoodsState;
+  turns:uint;
+  state:string;
+  endsTurn:ulong;
+}
+
+// ANOTHER PEOPLE WORKING A SOURCE THE VIEWER HAS IN SIGHT NOW. Never hands, rungs, progress or yields.
+// `band` is the working band's id only when that band's own row is already published to the viewer, else 0.
+table ForeignWorkingState {
+  source:WarnSourceState;
+  x:uint;
+  y:uint;
+  faction:uint;
+  band:ulong;
+  // Whether the viewer's own people works or owns this source (`works_source`).
+  oursToo:bool;
+}
+
+// The warn-off section: viewer-scoped. A delta restates every list when any moves (the lists are present,
+// possibly empty, exactly when the section changed).
+table WarnOffSection {
+  hostilities:[HostilityState];
+  refusedDemands:[RefusedDemandState];
+  leavePromises:[LeavePromiseState];
+  stayContracts:[StayContractState];
+  foreignWorkings:[ForeignWorkingState];
+  // `diplomacy.stay.default_turns`, echoed so a client never restates it.
+  stayDefaultTurns:uint;
+  // Appended (#844): sources soldiers hold, seen by the holding people and the people held against only.
+  heldSources:[HeldSourceState];
+  // Appended: the SENDING people's own envoys still walking with a demand or a stay offer (the receiver learns
+  // nothing before arrival). Peace and treaties are not in it.
+  onTheWay:[WarnOnTheWayState];
+}
+
+// ONE ENVOY STILL WALKING WITH A MESSAGE ABOUT A SOURCE: `from` the sending people (the viewer), `to` the people
+// it is bound for, `kind` the `DealingState.kind` word (`demand` / `stay_offer`), `source` what it is about and
+// `party` the envoy party's band id. Appended: `returning` is true once the envoy has delivered and walks home
+// carrying an answer the sender has not heard (the answer itself is never on the wire); false while it walks out.
+table WarnOnTheWayState {
+  from:uint;
+  to:uint;
+  kind:string;
+  source:WarnSourceState;
+  party:ulong;
+  returning:bool;
+}
+
+// ONE SOURCE SOLDIERS HOLD: `holder` is the people whose unit stands on it, `against` the people that cannot
+// put anyone back, `unit` the holding unit's id and `sinceTurn` the turn it began holding.
+table HeldSourceState {
+  holder:uint;
+  against:uint;
+  source:WarnSourceState;
+  unit:ulong;
+  sinceTurn:ulong;
+}
+
 // --- Treaties (docs/plan_early_diplomacy.md §3, issue #233) --------------------------------------
 // ONE STANDING EXCHANGE of an agreed trade: a shipment carrying `sent` between the two peoples is
 // paid `returned` on arrival. `sent` is from the SHIPPING people's point of view. No ratings.
@@ -7891,6 +8116,9 @@ table StandingLinkState {
 table TreatySection {
   treaties:[TreatyState];
   standingLinks:[StandingLinkState];
+  // The other peoples the viewer could make a treaty with now as far as tribes go: every people with a
+  // tribe that has a resident band one of the viewer's bands holds a live tie with. Ascending.
+  treatyPeoples:[uint];
 }
 
 // ONE GOOD THAT CROSSED A BAND'S STORE, BY CAUSE - a row of `PopulationCohortState.transferCrossings`.
@@ -8088,6 +8316,11 @@ table WorldSnapshot {
   battles:BattlesSection;
   // The viewer's own army's order of battle, appended after battles: viewer-scoped.
   army:ArmySection;
+  // The viewer's people's leaders, appended after army: viewer-scoped.
+  leaders:LeaderSection;
+  // Warn-off state, appended after leaders: viewer-scoped (pairs the viewer's people is party to, and the
+  // sources it has in sight that another people works).
+  warnOff:WarnOffSection;
 }
 
 table WorldDelta {
@@ -8119,6 +8352,10 @@ table WorldDelta {
   battles:BattlesSection;
   // Mirrors `WorldSnapshot.army`; the whole list is re-sent when it changes.
   army:ArmySection;
+  // Mirrors `WorldSnapshot.leaders`; the whole list is re-sent when it changes.
+  leaders:LeaderSection;
+  // Mirrors `WorldSnapshot.warnOff`; every list is re-sent when any moves.
+  warnOff:WarnOffSection;
 }
 
 union SnapshotPayload {

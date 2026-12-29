@@ -23,6 +23,7 @@ const NO_ANCHOR := Vector2(INF, INF)
 const EVERYWHERE := 1.0e6
 const UNIT_SQUARE := 1.0
 const NO_FACTION := -1
+const NO_BAND := -1
 const FOREIGN_STRIDE := 3
 const KIND_PLANTS := "plants"
 const KIND_HERD := "herd"
@@ -46,8 +47,11 @@ var _shown_at: Array = []
 var _covers_ground := false
 var _marks: Array = []
 var _anchors: Dictionary = {}      # secondary marker key -> Vector2 from the hex centre, in hex radii
-var _camps: Dictionary = {}        # tile -> entity of the band whose camp is drawn there
+var _camps: Dictionary = {}        # tile -> entities of the bands whose camps are drawn there, the front one first
+var _front_band := NO_BAND         # the selection `_camps` was worked out for
 var _foreign: PackedInt32Array = PackedInt32Array()
+var _party_rows_last: Array = []   # what the engine was last handed as travelling parties
+var _parties: Dictionary = {}      # entity -> true for each party the engine draws as people
 
 func setup(view: MapView) -> void:
 	_view = view
@@ -133,7 +137,28 @@ func anchor_of(key: String) -> Vector2:
 ## ground and the token is still how you find it.
 func draws_camp(tile: Vector2i, entity: int) -> bool:
 	return visible and _view.last_hex_radius >= MapView.BAND_NAME_PILL_MIN_RADIUS \
-		and int(_camps.get(tile, -1)) == entity
+		and (_camps.get(tile, []) as Array).has(entity)
+
+## `{entity, at}` for each camp drawn on a hex that bands share, the one in front first: `at` is its fire,
+## from the hex centre in hex radii. Empty for a camp that has its hex to itself, or while tokens stand in.
+func shared_camps(tile: Vector2i) -> Array:
+	var here: Array = _camps.get(tile, [])
+	if here.size() < 2 or not draws_camp(tile, int(here[0])):
+		return []
+	var places := _engine.camp_places(here.size())
+	return range(here.size()).map(func(i: int) -> Dictionary: return {"entity": here[i], "at": places[i]})
+
+## Is this travelling party drawn as people on the map? The icon disc is skipped when this says yes, so a
+## party is never drawn twice and never lost: the same radius gates both, and the engine decides which parties
+## it can stand (dry ground, three to a hex; the layer drops fogged ones first).
+func draws_party(_tile: Vector2i, entity: int) -> bool:
+	return visible and _view.last_hex_radius >= MapView.BAND_NAME_PILL_MIN_RADIUS \
+		and _parties.has(entity)
+
+## Where a party drawn as people stands, from its hex centre in hex radii: in front of the camp when there is
+## one. The awaiting-orders pulse rings this spot.
+func party_stand_offset(tile: Vector2i) -> Vector2:
+	return Vector2(0.0, _engine.party_front_of_camp()) if _camps.has(tile) else Vector2.ZERO
 
 ## `{kind, tile, key, at, minor, seen, herd | species | site_id}` for everything drawn that has a name.
 func marks() -> Array:
@@ -158,8 +183,9 @@ func sync(radius: float, origin: Vector2, viewport_size: Vector2, art_showing: b
 	visible = art_showing and ClientSettings.is_map_toggle_on(MapToggles.LIVING_LAND)
 	if not visible:
 		return
-	if _stale:
+	if _stale or _front_changed():
 		_rebuild()
+	_take_parties()
 	if _shown_at != [radius, origin, viewport_size, _moves_off()]:
 		_delta = 0.0
 		_frame(radius, origin, viewport_size)
@@ -217,7 +243,6 @@ func _rebuild() -> void:
 	_engine.set_sacred(sacred)
 	_engine.set_wonders(_view.discovered_sites)
 	_engine.set_herds(_herd_rows())
-	_camps = _camps_alone()
 	_engine.set_people(_camp_rows(), _work_rows())
 	_engine.rebuild(_clock)
 	_marks = _engine.marks()
@@ -238,9 +263,9 @@ func _herd_rows() -> Array:
 			"pen_radius": int(herd.get("pen_radius", 0))})
 	return rows
 
-## A camp is drawn as a place when its band has the hex to itself; bands that share a hex keep their
-## tokens, because a token is how one of them is picked out.
-func _camps_alone() -> Dictionary:
+## Every band in sight with a camp, by the hex it stands on, the one in front first: the selected band,
+## else snapshot order.
+func _bands_by_tile() -> Dictionary:
 	var by_tile := {}
 	for unit in _view.units:
 		if bool(unit.get("is_expedition", false)) or _view._unit_hidden_by_fog(unit):
@@ -253,24 +278,82 @@ func _camps_alone() -> Dictionary:
 			continue
 		if not by_tile.has(tile):
 			by_tile[tile] = []
-		(by_tile[tile] as Array).append(unit)
-	var alone := {}
-	for tile in by_tile:
-		if (by_tile[tile] as Array).size() == 1:
-			alone[tile] = int((by_tile[tile][0] as Dictionary).get("entity", -1))
-	return alone
+		if int(unit.get("entity", -1)) == _view.selected_unit_id:
+			(by_tile[tile] as Array).push_front(unit)
+		else:
+			(by_tile[tile] as Array).append(unit)
+	return by_tile
 
-func _camp_rows() -> Array:
+## Every expedition party the icon would draw as a disc, by entity so the same three win a crowded hex. Armies
+## and recon parties are symbols and a stationed party on its host is a badge: none of those are walkers. On a hex
+## drawn as a deck a party still walks, because the deck shows one camp at most and would lose it.
+func _party_rows() -> Array:
+	var badged := {}
+	var badge_sources: Dictionary = _view.station_badges()
+	for tile in badge_sources:
+		for entity in badge_sources[tile]:
+			badged[int(entity)] = true
 	var rows := []
 	for unit in _view.units:
+		if not bool(unit.get("is_expedition", false)):
+			continue
+		if UnitSymbolRenderer.is_scout_party(unit) or HudExpeditionVocab.is_army_march_party(unit):
+			continue
+		var entity := int(unit.get("entity", -1))
+		if badged.has(entity) or _view._unit_hidden_by_fog(unit):
+			continue
 		var pos := Array(unit.get("pos", []))
 		if pos.size() != 2:
 			continue
 		var tile := Vector2i(int(pos[0]), int(pos[1]))
-		if int(_camps.get(tile, -1)) == int(unit.get("entity", -1)):
-			rows.append({"x": tile.x, "y": tile.y,
-				"stage": String(HudFormat.settlement_stage_view(unit)["id"])})
+		var row := {"id": entity, "x": tile.x, "y": tile.y,
+			"workers": int(unit.get("size", 1)),
+			"color": MapView.faction_color(unit.get("faction", ""), MapView.BAND_FACTION_FALLBACK_COLOR),
+			"camp": _camps.has(tile)}
+		if bool(unit.get("is_traveling", false)):
+			row["tx"] = int(unit.get("travel_target_x", tile.x))
+			row["ty"] = int(unit.get("travel_target_y", tile.y))
+		rows.append(row)
+	rows.sort_custom(func(a, b): return int(a["id"]) < int(b["id"]))
 	return rows
+
+## Hand the engine the parties when they have changed; what it takes is `_parties`.
+func _take_parties() -> void:
+	var rows := _party_rows()
+	if rows == _party_rows_last and not _stale:
+		return
+	_party_rows_last = rows
+	_parties.clear()
+	for entity in _engine.set_parties(rows, _clock):
+		_parties[int(entity)] = true
+	_shown_at = []
+
+## The camps the land draws, which also fills `_camps`.
+func _camp_rows() -> Array:
+	var rows := []
+	_camps.clear()
+	_front_band = _view.selected_unit_id
+	var by_tile := _bands_by_tile()
+	for tile in by_tile:
+		var drawn: Array = (by_tile[tile] as Array).slice(0, LivingLandEngine.MOST_CAMPS)
+		_camps[tile] = drawn.map(func(unit: Dictionary) -> int: return int(unit.get("entity", -1)))
+		for unit in drawn:
+			rows.append({"x": tile.x, "y": tile.y,
+				"stage": String(HudFormat.settlement_stage_view(unit)["id"]),
+				"improvements": Array(unit.get(HudStorageVocab.BAND_IMPROVEMENTS_KEY, []))})
+	return rows
+
+## Has the selection moved to or from a hex that bands share? The selected one's camp stands in front.
+func _front_changed() -> bool:
+	if _front_band == _view.selected_unit_id:
+		return false
+	for tile in _camps:
+		var here: Array = _camps[tile]
+		if here.size() > 1 and (here.has(_front_band) or here.has(_view.selected_unit_id) \
+				or here.size() == LivingLandEngine.MOST_CAMPS):
+			return true
+	_front_band = _view.selected_unit_id
+	return false
 
 func _work_rows() -> Array:
 	var rows := []

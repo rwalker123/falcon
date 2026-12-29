@@ -38,7 +38,7 @@ use crate::combat::{
     FightPayload, Force, ForceId, Posture, NEUTRAL_LANDING,
 };
 use crate::combat_config::BattleConfig;
-use crate::movement::{outpaces, MovementGrid, MovementTuning, Mover};
+use crate::movement::{outpaces, MovementTuning, Mover};
 
 /// The two forces of one `resolve_fight` call, by id.
 const SIDE_A: u64 = 0;
@@ -76,7 +76,6 @@ pub struct RoundContext<'a> {
     pub combat: &'a CombatTuning,
     pub battle: &'a BattleConfig,
     pub movement: MovementTuning,
-    pub grid: MovementGrid,
     /// The camp's hex — where the brawl is fought.
     pub camp: UVec2,
     /// The pack species' `speed`.
@@ -462,16 +461,17 @@ pub(crate) fn floored_break_point(share: f32, start_count: f32, config: &BattleC
     share.max(config.break_min_losses / start_count).min(1.0)
 }
 
-/// The break share before the floor: the group's own override, else its stances' weighted points.
+/// The break share before the floor: the group's own override, else its stances' weighted points
+/// raised by its leaders' `hold`.
 fn break_share(group: &BattleGroup, config: &BattleConfig) -> f32 {
     if let Some(own) = group.break_point {
         return own;
     }
     let standing = group.standing();
     if standing <= 0.0 {
-        return config.break_point_defence;
+        return config.break_point_defence * (1.0 + group.lead.hold);
     }
-    group
+    let blend: f32 = group
         .contingents
         .iter()
         .map(|b| {
@@ -481,7 +481,8 @@ fn break_share(group: &BattleGroup, config: &BattleConfig) -> f32 {
             };
             point * b.standing() / standing
         })
-        .sum()
+        .sum();
+    blend * (1.0 + group.lead.hold)
 }
 
 /// A group's share of the blows its side takes: the headcount it has engaged, cut to the regroup
@@ -763,10 +764,7 @@ fn pursue(
                     && outpaces(
                         &[ctx.mover(g.kind)],
                         &[ctx.mover(quarry_kind)],
-                        ctx.camp,
-                        ctx.camp,
                         ctx.movement,
-                        ctx.grid,
                     )
             })
             .collect();
@@ -927,11 +925,7 @@ mod tests {
     const WOLF_SPEED: f32 = 6.0;
     const SLOW_SPEED: f32 = 1.0;
     const FOOT: MovementTuning = MovementTuning {
-        people_on_foot: 3.0,
-    };
-    const GRID: MovementGrid = MovementGrid {
-        width: 40,
-        wrap: false,
+        people_on_foot: 3000,
     };
 
     fn config() -> BattleConfig {
@@ -1009,7 +1003,6 @@ mod tests {
             combat,
             battle,
             movement: FOOT,
-            grid: GRID,
             camp: UVec2::new(5, 5),
             pack_speed,
             people_tire_rate: 1.0,
@@ -1659,6 +1652,41 @@ mod tests {
                 < damage_taken(small.group(GroupKind::Army).unwrap()),
             "rotation spreads the strain over fresh fighters"
         );
+    }
+
+    #[test]
+    fn leaders_raise_the_side_a_group_is_on_and_its_break_point() {
+        let cfg = config();
+        let lead = crate::battle::Lead {
+            both: 0.0,
+            attacking: 0.1,
+            defending: 0.2,
+            hold: 0.5,
+        };
+        for (kind, attack, defense) in [(GroupKind::Unit, 1.1, 1.0), (GroupKind::Army, 1.0, 1.2)] {
+            // The muster builds an army; the attacking case is that army as a unit marching out.
+            let mut plain = group_of(GroupKind::Army, 10.0, false);
+            plain.kind = kind;
+            let mut led = plain.clone();
+            led.lead = lead;
+            let of = |g: &BattleGroup| effective(g, &g.contingents[0], 0.0, &cfg, false);
+            assert!(
+                (of(&led).attack - of(&plain).attack * attack).abs() < 1e-5,
+                "{kind:?}"
+            );
+            assert!(
+                (of(&led).defense - of(&plain).defense * defense).abs() < 1e-5,
+                "{kind:?}"
+            );
+            let share = break_share(&plain, &cfg);
+            assert!(
+                (break_share(&led, &cfg) - share * 1.5).abs() < 1e-6,
+                "{kind:?}"
+            );
+            // A group with its own break point keeps it.
+            led.break_point = Some(share);
+            assert_eq!(break_share(&led, &cfg), share);
+        }
     }
 
     #[test]

@@ -75,7 +75,7 @@ func run(harness) -> void:
 
 	var parties: Array = [h._band_fixture()]
 	for i in PARTY_COUNT:
-		var party: Dictionary = h._raid_party_fixture().duplicate(true)
+		var party: Dictionary = h._field_party_fixture().duplicate(true)
 		party["entity"] = PARTY_ENTITY_BASE + i
 		party["id"] = "Raiders %d" % (i + 1)
 		parties.append(party)
@@ -85,7 +85,7 @@ func run(harness) -> void:
 	# The second band keeps a run of parties of its own, so the list exists on the page cycled TO.
 	var other_parties: Array = []
 	for i in PARTY_COUNT:
-		var party: Dictionary = h._raid_party_fixture().duplicate(true)
+		var party: Dictionary = h._field_party_fixture().duplicate(true)
 		party["entity"] = PARTY_ENTITY_BASE + PARTY_COUNT + i
 		party["id"] = "Hunters %d" % (i + 1)
 		party["home_band_entity"] = OTHER_BAND_ENTITY
@@ -149,7 +149,7 @@ func _bottom_dock_carry() -> void:
 	var before := scroll.scroll_horizontal
 	h._push_bands(many)
 	for frame in FRAMES_AFTER_TURN:
-		await RenderingServer.frame_post_draw
+		await _drawn_frame()
 		var now := _find(h._panel, PAGE_SCROLL_NAME)
 		h._assert_band_panel("bottom dock page: drawn frame %d after the turn keeps scroll_horizontal (%d then, %d now)"
 				% [frame + 1, before, now.scroll_horizontal if now != null else -1],
@@ -165,6 +165,13 @@ func _bottom_dock_carry() -> void:
 	await h._settle()
 	h._push_bands([h._band_fixture()])
 	await h._settle()
+
+## Draw what THIS frame ends on, and return with it on screen. A zero-second timer fires after the frame's processing and
+## deferred layout and before the next `process_frame`, so a list corrected one frame late is still caught at the top.
+## Never `await RenderingServer.frame_post_draw`: macOS posts no draws for a covered window, so that await hangs the run.
+func _drawn_frame() -> void:
+	await h.get_tree().create_timer(0.0, true, false, true).timeout
+	RenderingServer.force_draw()
 
 ## One list: scroll it, re-render it the way a turn does, and watch the first drawn frames.
 func _carry(label: String, scroll_name: String, roster: Array) -> void:
@@ -189,7 +196,7 @@ func _carry(label: String, scroll_name: String, roster: Array) -> void:
 
 	h._push_bands(roster)
 	for frame in FRAMES_AFTER_TURN:
-		await RenderingServer.frame_post_draw
+		await _drawn_frame()
 		var now := _find(h._panel, scroll_name)
 		if now == null:
 			h._fail("%s: frame %d: the list vanished" % [label, frame + 1])

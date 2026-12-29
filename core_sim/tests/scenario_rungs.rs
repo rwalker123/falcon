@@ -385,6 +385,7 @@ fn a_held_pen_corrals_and_owns_the_herd_and_a_short_ceiling_is_refused() {
             fauna_id: short.clone(),
             floor: 0.0,
             move_with_herd: false,
+            leave_kill: false,
         },
         verb("corral"),
     )

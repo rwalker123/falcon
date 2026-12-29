@@ -85,6 +85,12 @@ var _handoff_seqs: Dictionary = {}
 ## de-duplicated on `seq` (the set above -- `seq` is global, so one set serves both), dropped whole
 ## when the turn changes. ONE per band. After a load there is no event for an old chief, so no row.
 var _leaders: Array[Dictionary] = []
+var _risen_leaders: Array[int] = []
+var _risen_rows: Callable = Callable()
+## The turn's life news (#956): who grew old, and the bands whose leader died of old age or suddenly (`{band_id, name, next_name}`).
+var _old_leaders: Array[int] = []
+var _dead_leaders: Array[Dictionary] = []
+var _life_rows: Callable = Callable()
 
 func _init(band_labor: HudBandLaborState, bandpanel: BandPanelController,
         herd_label_for_id: Callable) -> void:
@@ -192,6 +198,9 @@ func ingest_command_events(events_variant: Variant, turn: int) -> void:
         _handoffs.clear()
         _gatherings.clear()
         _leaders.clear()
+        _risen_leaders.clear()
+        _old_leaders.clear()
+        _dead_leaders.clear()
         _handoff_seqs.clear()
         _handoff_turn = turn
     for entry_variant in events_variant:
@@ -215,6 +224,15 @@ func ingest_command_events(events_variant: Variant, turn: int) -> void:
             continue
         if String(entry.get("kind", "")) == HudAttentionVocab.LEADER_EVENT_KIND:
             _ingest_leader_event(entry, detail)
+            continue
+        if String(entry.get("kind", "")) == HudLeaderVocab.EVENT_ROSE:
+            _ingest_risen_event(entry, detail)
+            continue
+        if String(entry.get("kind", "")) == HudLeaderVocab.EVENT_OLD:
+            _ingest_old_event(entry, detail)
+            continue
+        if String(entry.get("kind", "")) == HudLeaderVocab.EVENT_DIED:
+            _ingest_natural_death_event(entry, detail)
             continue
         if not detail.contains(HANDOFF_ACTION_TOKEN):
             continue
@@ -310,6 +328,70 @@ func _ingest_leader_event(entry: Dictionary, detail: String) -> void:
         leader_name = detail.substr(
             name_at + HudAttentionVocab.LEADER_DETAIL_NAME_TOKEN.length()).strip_edges()
     _leaders.append({"band_id": band_id, "kind": kind, "name": leader_name})
+
+## Hold the leader id of one `leader_rose` for the turn (#956). The words come from the leader's own row, which
+## `LeaderController` holds.
+func _ingest_risen_event(entry: Dictionary, detail: String) -> void:
+    var id := _new_leader_news(entry, detail)
+    if id != HudLeaderVocab.NO_LEADER and not _risen_leaders.has(id):
+        _risen_leaders.append(id)
+
+func _ingest_old_event(entry: Dictionary, detail: String) -> void:
+    var id := _new_leader_news(entry, detail)
+    if id != HudLeaderVocab.NO_LEADER and not _old_leaders.has(id):
+        _old_leaders.append(id)
+
+## Only a band's death of old age, or a sudden one, has a row: a tribe's and a unit's empty posts have their own.
+func _ingest_natural_death_event(entry: Dictionary, detail: String) -> void:
+    var tokens := detail.split(" ", false)
+    var natural := [HudLeaderVocab.EVENT_CAUSE_AGE, HudLeaderVocab.EVENT_CAUSE_SUDDEN].any(
+        func(cause: String) -> bool: return tokens.has("%s=%s" % [HudLeaderVocab.EVENT_CAUSE_KEY, cause]))
+    if not natural \
+            or not tokens.has("%s=%s" % [HudLeaderVocab.EVENT_POST_KEY, HudLeaderVocab.EVENT_POST_BAND]):
+        return
+    if _new_leader_news(entry, detail) == HudLeaderVocab.NO_LEADER:
+        return
+    var band_id := HudConst.NO_BAND_ID
+    for token in tokens:
+        if token.begins_with(HudLeaderVocab.EVENT_BAND_TOKEN):
+            band_id = int(token.trim_prefix(HudLeaderVocab.EVENT_BAND_TOKEN))
+    var name_at := detail.find(HudLeaderVocab.EVENT_NAME_TOKEN)
+    var next_at := detail.find(HudLeaderVocab.EVENT_NEXT_NAME_TOKEN)
+    if name_at < 0:
+        return
+    var from := name_at + HudLeaderVocab.EVENT_NAME_TOKEN.length()
+    var to := detail.length()
+    for token in HudLeaderVocab.EVENT_NAME_ENDS:
+        var at := detail.find(token, from)
+        if at >= 0:
+            to = mini(to, at)
+    _dead_leaders.append({"band_id": band_id, "name": detail.substr(from, to - from),
+        "next_name": "" if next_at < 0 else detail.substr(next_at + HudLeaderVocab.EVENT_NEXT_NAME_TOKEN.length())})
+
+## The `leader=` id of one of this turn's own leader lines, under the tick filter and `seq` de-dup the rows above
+## use; `NO_LEADER` for anything else or a line already seen.
+func _new_leader_news(entry: Dictionary, detail: String) -> int:
+    if int(entry.get(HANDOFF_TICK_KEY, HANDOFF_TICK_NONE)) != _handoff_turn - RESOLUTION_TICK_LAG:
+        return HudLeaderVocab.NO_LEADER
+    if entry.has("faction") and int(entry["faction"]) != HudConst.PLAYER_FACTION_ID:
+        return HudLeaderVocab.NO_LEADER
+    var at := detail.find(HudLeaderVocab.EVENT_LEADER_TOKEN)
+    if at < 0:
+        return HudLeaderVocab.NO_LEADER
+    var seq := int(entry.get(HANDOFF_SEQ_KEY, HANDOFF_SEQ_UNSEQUENCED))
+    if seq != HANDOFF_SEQ_UNSEQUENCED:
+        if _handoff_seqs.has(seq):
+            return HudLeaderVocab.NO_LEADER
+        _handoff_seqs[seq] = true
+    return int(detail.substr(at + HudLeaderVocab.EVENT_LEADER_TOKEN.length()).get_slice(" ", 0))
+
+## `Callable(old_ids, deaths) -> Array`: the orb rows for the turn's life news.
+func set_life_rows_provider(provider: Callable) -> void:
+    _life_rows = provider
+
+## `Callable(leader_ids) -> Array`: the orb rows for leaders who joined the pool this turn.
+func set_risen_rows_provider(provider: Callable) -> void:
+    _risen_rows = provider
 
 ## Turn-orb items for the bands that gained a leader this turn (#859). `info` news, located on the
 ## band's CURRENT tile (so it wears `Jump →`). The band is found in THIS snapshot's roster; a band
@@ -521,7 +603,8 @@ func tribe_proposal_attention(player_bands: Array) -> Array:
         var proposal: Variant = first.get(HudTribeVocab.KEY_PROPOSAL, {})
         if not (proposal is Dictionary) or String((proposal as Dictionary).get(HudTribeVocab.PROPOSAL_KEY, "")) == "":
             continue
-        var tribe_name := String(first.get(HudTribeVocab.KEY_TRIBE_NAME, ""))
+        var tribe_name := TribeRoster.city_title(String(first.get(HudTribeVocab.KEY_CITY_NAME, ""))) \
+            if TribeRoster.is_ward(first) else String(first.get(HudTribeVocab.KEY_TRIBE_NAME, ""))
         var tile_x := int((proposal as Dictionary).get(HudTribeVocab.PROPOSAL_TILE_X, -1))
         var tile_y := int((proposal as Dictionary).get(HudTribeVocab.PROPOSAL_TILE_Y, -1))
         var storehouse := HudAttentionVocab.is_storehouse_key(String((proposal as Dictionary).get(HudTribeVocab.PROPOSAL_KEY, "")))
@@ -560,7 +643,7 @@ func city_join_attention(player_bands: Array) -> Array:
             continue
         var left := int(band.get(HudTribeVocab.KEY_CITY_JOIN_TURNS_LEFT, 0))
         var label := HudTribeVocab.JOIN_OFFER_LABEL_FORMAT % [HudFormat.band_name(band),
-            String(band.get(HudTribeVocab.KEY_CITY_JOIN_TARGET_NAME, ""))]
+            TribeRoster.city_title(String(band.get(HudTribeVocab.KEY_CITY_JOIN_TARGET_NAME, "")))]
         rows.append({
             "kind": HudTribeVocab.ORB_JOIN_KIND,
             "owner": int(band.get("entity", -1)),
@@ -798,6 +881,10 @@ func event_attention() -> Array:
     var rows: Array = _crew_handoff_attention()
     rows.append_array(_gathering_attention())
     rows.append_array(_leader_emerged_attention(_band_labor.player_bands()))
+    if _risen_rows.is_valid():
+        rows.append_array(_risen_rows.call(_risen_leaders))
+    if _life_rows.is_valid():
+        rows.append_array(_life_rows.call(_old_leaders, _dead_leaders))
     return rows
 
 ## **THE DEALINGS HALF OF THE REGISTRY** (early diplomacy) -- one row per band with an item addressed to
@@ -807,8 +894,12 @@ func event_attention() -> Array:
 ##
 ## **NON-LOCATING AND CARRYING ITS BAND**: the row opens the receiving band's Dealings tab
 ## (`ATTENTION_PANEL_SUBJECT`), where the answer is given; a map jump would put the player on a hex
-## with nothing to press. `warn` and never `blocking` -- silence is a refusal, the sim's rule, and the
-## orb's job is to say what walking away costs, not to hold the turn. Capped like the awaiting rows.
+## with nothing to press. `warn` and never `blocking`. Only an item between OUR OWN bands is here: another people's ask
+## is `DealingAskController`'s, with a card of its own and a row that holds the turn. Capped like the awaiting rows.
+## The orb row's label: one waiting item reads generically, several say how many.
+func _dealing_attention_label(rows: Array) -> String:
+    return HudDealingsVocab.ATTENTION_LABEL if rows.size() == 1 else HudDealingsVocab.ATTENTION_LABEL_MANY_FORMAT % rows.size()
+
 func build_dealing_attention() -> Array:
     var per_band: Dictionary = {}
     var order: Array[int] = []
@@ -817,6 +908,9 @@ func build_dealing_attention() -> Array:
             continue
         var dealing: Dictionary = dealing_variant
         if int(dealing.get("receiver_faction", HudConst.NO_FACTION_ID)) != HudConst.PLAYER_FACTION_ID:
+            continue
+        # Another people's ask has its own card and its own rows (`DealingAskController`); what is left is our own bands'.
+        if HudAskVocab.is_ask(dealing):
             continue
         var band_id := int(dealing.get("receiver_band", HudConst.NO_BAND_ID))
         if band_id == HudConst.NO_BAND_ID:
@@ -846,11 +940,32 @@ func build_dealing_attention() -> Array:
             "kind": HudDealingsVocab.ATTENTION_KIND_DEALING,
             "owner": band_id,
             "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
-            "label": HudDealingsVocab.ATTENTION_LABEL if rows.size() == 1 \
-                else HudDealingsVocab.ATTENTION_LABEL_MANY_FORMAT % rows.size(),
+            "label": _dealing_attention_label(rows),
             "detail": HudDealingsVocab.ATTENTION_DETAIL_FORMAT % [people, band_name],
             HudAttentionVocab.ATTENTION_PANEL_SUBJECT: band_id,
             "x": HudAttentionVocab.ATTENTION_NON_LOCATING, "y": HudAttentionVocab.ATTENTION_NON_LOCATING,
+        })
+    # A source held against us by another people's soldiers is an alert that jumps to the place (#844).
+    for row in _band_labor.warn_off().rows("held_sources"):
+        var source: Dictionary = row.get("source", {})
+        if int(row.get("against", -1)) != HudConst.PLAYER_FACTION_ID \
+                or int(source.get("kind", HudWarnVocab.SOURCE_NONE)) == HudWarnVocab.SOURCE_NONE:
+            continue
+        # A tile jumps to itself; a herd to the hex it stands on while it is in view, else the row does not locate.
+        var at := Vector2i(int(source.get("x", 0)), int(source.get("y", 0)))
+        if int(source.get("kind", HudWarnVocab.SOURCE_NONE)) == HudWarnVocab.SOURCE_HERD:
+            var herd := _band_labor.find_world_herd(String(source.get("herd_id", "")))
+            at = Vector2i(int(herd.get("x", HudAttentionVocab.ATTENTION_NON_LOCATING)),
+                int(herd.get("y", HudAttentionVocab.ATTENTION_NON_LOCATING))) if not herd.is_empty() \
+                else Vector2i(HudAttentionVocab.ATTENTION_NON_LOCATING, HudAttentionVocab.ATTENTION_NON_LOCATING)
+        var holder := FactionMark.faction_name(int(row.get("holder", -1)))
+        items.append({
+            "kind": HudWarnVocab.ATTENTION_KIND_HELD,
+            "owner": int(row.get("unit", 0)),
+            "severity": HudAttentionVocab.ATTENTION_SEVERITY_CRITICAL,
+            "label": HudWarnVocab.ORB_HELD_FORMAT % holder,
+            "detail": HudWarnVocab.source_words(source),
+            "x": at.x, "y": at.y,
         })
     return items
 

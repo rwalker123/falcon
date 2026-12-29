@@ -101,11 +101,11 @@ const PARKED_LAST_SEEN := Vector2i(44, 9)
 const PARKED_LAST_SEEN_TURN := 12
 
 ## The band's own tile. Far enough from the remembered neighbour that the walk is a real number of
-## turns rather than zero, which is what makes the `≈ … out` line appear at all.
+## turns rather than zero, which is what makes the `About … out` line appear at all.
 const SHIPPER_TILE := Vector2i(71, 18)
 
 ## Tiles per turn, echoed per-cohort as the sim does. Without it there is no travel line at all —
-## the client quotes no fabricated arrival — so it is what makes the `≈` claim below checkable.
+## the client quotes no fabricated arrival — so it is what makes the "about" claim below checkable.
 const BAND_MOVE_TILES_PER_TURN := 2.0
 
 ## What the shipper holds. The larder is one commodity and so one row; the materials are FOUR PILES —
@@ -286,26 +286,11 @@ func run(harness) -> void:
 	h._hud.close_verb_form()
 	await h._settle()
 
-	# **A DENY SHEET CAPTURES NO BAND CLICK.** The band-click capture is the Trade descriptor's alone:
-	# under an open Deny sheet a click on a band's hex still selects it. Judged on the REAL descriptor
-	# the controller hands MapView, against a real MapView holding the bands.
+	# A real MapView holding the bands, which the click-capture claims below are judged on.
 	var capture_map: MapView = h.MAP_VIEW_SCRIPT.new()
 	h.add_child(capture_map)
 	capture_map.set_fow_enabled(false)
 	capture_map.units = _capture_units()
-	var deny_button := _verb_button(HudComposeVocab.VERB_DENY)
-	h._assert_hud("the band drawer offers Deny", deny_button != null)
-	if deny_button != null:
-		deny_button.emit_signal("pressed")
-	await h._settle()
-	capture_map.set_targeting(h._hud._targeting._current_targeting_info())
-	h._assert_hud("(e) with a Deny sheet open, a band's hex is NOT captured",
-		h._hud._targeting.is_preselect_on()
-			and not capture_map.targeting_click_captures(PARKED_STANDS_AT.x, PARKED_STANDS_AT.y)
-			and not capture_map.targeting_click_captures(STRANGER_TILE.x, STRANGER_TILE.y))
-	capture_map.set_targeting({})
-	h._hud.close_verb_form()
-	await h._settle()
 
 	# **STATE — THE DESTINATION PRE-SELECTED ON THE MAP.** While the sheet is open, armed or not, the
 	# map rings every band tied LIVE to the sender — the neighbour, never the parked tie — and a click
@@ -1158,9 +1143,8 @@ func _meter_text() -> String:
 	var meter := Q.find_meta_node(_parties_zone(), BandPanelController.TRADE_MASS_METER_META)
 	return (meter as Label).text if meter is Label else ""
 
-## The `≈` every figure derived from a REMEMBERED position wears. Read off the vocabulary's own format
-## rather than typed, so a reworded sentence that dropped the mark fails here.
-const TRADE_APPROXIMATE_MARK := "≈"
+## The word every walk estimate to a REMEMBERED position wears, so a reworded sentence that dropped it fails here.
+const TRADE_APPROXIMATE_MARK := "About "
 
 ## The `Orders:` key a shipment must not state. Spelled here because the assertion is an ABSENCE and
 ## there is no producer to read it from on this path.

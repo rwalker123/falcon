@@ -29,15 +29,19 @@ member's cohort dict with `tribe_member_bands` (band ids, parallel to `tribe_mem
 
 ## Drill-in
 
-A member's panel is its ordinary panel plus a breadcrumb above the title, `‹ Reedwater tribe › Greyfen`
-(`BandCityPanel.set_breadcrumb`, `breadcrumb_activated`); the `‹ tribe` half renders the tribe page. A member's
+A member's panel is titled `Greyfen band` and is otherwise its ordinary panel plus a breadcrumb above the
+title, `‹ Reedwater tribe`
+(`BandCityPanel.set_breadcrumb`, `breadcrumb_activated`), which renders the tribe page. A member's
 Scouting range is read-only there, `+N tiles · set by the tribe`; the stepper lives on the tribe page and reaches
 `tribe_scout_requested` through `_emit_tribe_scout`, addressed by the first member. A labor row with `for_tribe` wears a
 `for the tribe` mark beside its name on every Band panel (`_add_for_tribe_mark`, in the four row builders).
 
 ## The tribe page (`TribePage`)
 
-Two zones, `Tribe` and `Work`. The Tribe zone: the totalled People bar; the Food vital (stock and net summed; turns are
+Four zones, `Tribe`, `Work`, `Military` and `Peoples` (`CITY_ZONE_LAYOUT` names the first `City`; Peoples is "The
+Peoples tab" below); `MILITARY_ZONE` is
+`ZONE_SPEC_BEYOND_THRESHOLD`, so it is a column of its own on a wide dock and does not move the width at which the
+page tabs. The Tribe zone: the totalled People bar; the Food vital (stock and net summed; turns are
 summed stock over the summed `food_need`, since a tribe has no sim runway); the tribe's one scouting range (stepper
 clamped to `scouting_range_max`) with one line under it, either `N scouts out, all +T tiles watched` (every member's side
 watched; N is the sum of the Scout rows' `workers`, which already counts heads lent to another member's side, so lent
@@ -47,13 +51,9 @@ still short (`Not enough scouts: Greyfen's side sees only +1 of +2 tiles`, or `.
 0; `scouting_reach` already includes what was lent to that member). Members with `scouting_stretch` 0 have no side and
 are ignored. `scouting_stretch` is a fraction (the member's share of the edge), read as a float: an `int()` of it read
 every share below 1 as 0 and the line counted no scouts. A member's own Scout card states the tribe's range in tiles,
-not a head count, so lent heads do not change it. The levy ceiling is a
-four-way option picker. Under it, `TribePage._build_guard_line` names the tribe's guard **whenever the guard
-unit exists** (`ArmyTree.guard_unit`), never on its soldier count: the sim gives every tribe a guard each turn
-and removes it only with the tribe, so a guard at 0 soldiers (new, or wiped out) is the normal case the line
-must serve. It reads `<guard name> · N soldiers`, or `N of M soldiers` while the guard wants more than stand
-(`ArmyTree.guard_want`), plus `Order of battle →`, which opens the full view on `ArmyTree.guard_open_target` (the
-guard's one Squad, so its soldier stepper is in front of the player). No guard unit (a sub-turn gap) draws no line. No morale, growth or other per-band vital. The Work zone: a Bands section, then Shared works.
+not a head count, so lent heads do not change it. No morale, growth or other per-band vital on the page.
+
+The Work zone: a Bands section, then Shared works.
 
 - A band line: a `DisclosureTriangle` fold, the underlined name (drills in), `N jobs · N for the tribe · N idle` (zero
   parts dropped; standing roles are not jobs; "for the tribe" is a ROW count), and the crew number over a three-way bar
@@ -68,11 +68,10 @@ guard's one Squad, so its soldier stepper is in front of the player). No guard u
   docks with every member opened.
 - **Both tribe zones keep the band page's inset, and nothing in the Work zone may ask for more width than the zone.**
   The inset is the card's: the zone host sits 12px inside each edge of a card that is exactly the strip the dock
-  reserves (440 on a vertical dock). The tribe page once drew a 444px card, so its content ran flush against the dock
-  seam on both tabs: the header's second line was one unclipped label (`Tribe · 3 bands · gathering place (13, 11)`,
-  191px) and set the header row's minimum at 420, the card's at 420 + its chrome. The member count now rides the stage
-  slot and the gathering place the position slot (`ANCHOR_FORMAT`), the slot that trims with an ellipsis and carries
-  its whole text on a tooltip, as a band's coordinates do. The Work zone's scroll has horizontal scrolling off, so it
+  reserves (440 on a vertical dock). The header's second line (`3 bands · gathering place (13, 11)`, a city's `4 wards`)
+  rides the position slot, which trims with an ellipsis and carries its whole text on a tooltip; an unclipped label
+  there once set the header row's minimum past the card's width. The second line names no leader: the leader block is
+  directly below it. The Work zone's scroll has horizontal scrolling off, so it
   reports its content's minimum width as its own; content wider than the zone makes the scroll wider than its zone host
   and the host clips the right edge, while the card keeps its width. A band line's name is a button that shrinks to its
   text, so an unclipped sim-minted name was such a width: `TribePage.clipped_name` cuts it at `BAND_NAME_MAX_CHARS` with
@@ -96,9 +95,31 @@ guard's one Squad, so its soldier stepper is in front of the player). No guard u
   `target_rung` is empty); `handed to Greyfen` / `handed to Greyfen, then Pinewold` with the worker count; a `✕ Stop`.
 - The Guard box (#983) says where the guard STANDS and never lists units: `<N> soldiers[ in <k> units]` with `at <band>` /
   `at <n> bands` (wards for a city) from `ArmyStation.where_of`, a unit away reading its status line in amber as before,
-  and an amber `GuardWalking` line (`<k> unit(s) walking to a new station`). Each Defence box counts the soldiers STANDING
+  and an amber `GuardWalking` line (`<k> unit(s) walking to a new garrison`). Each Defence box counts the soldiers STANDING
   in the camp (the cohort's `stationed_soldiers`, whatever their home band), and when none stand there but a unit walks to
   it, amber `<unit> on the way · N turns` replaces `no soldiers`. Stationing itself is done only in the order of battle.
+
+**The Military zone** (`TribePage.build_military_zone`) holds the Guard box, then the Defence boxes. Its box grid
+takes its width from `military_zone_width`. The Guard box carries the levy ceiling, a four-way option picker, and
+names the tribe's guard **whenever the guard unit exists** (`ArmyTree.guard_unit`), never on its soldier count: the
+sim gives every tribe a guard each turn and removes it only with the tribe, so a guard at 0 soldiers (new, or wiped
+out) is the normal case the box must serve. It reads `N soldiers`, or `N of M soldiers` while the guard wants more
+than stand (`ArmyTree.guard_want`), plus `Order of battle →`, which opens the full view on
+`ArmyTree.guard_open_target` (the guard's one Squad, so its soldier stepper is in front of the player). No guard unit
+(a sub-turn gap) leaves the Levy picker alone in the box. A Defence box's `⚠ N short of weapons` alert is behind the
+tab, so the Military tab wears a hot badge counting the camps that show it (`camps_short_of_weapons`); every other
+page clears it.
+
+## The Peoples tab (#844)
+
+The tribe and city pages declare a last zone, `ZONE_PEOPLES` (not narrow-only: a tab after Military on a side
+dock, the last column, of `ZONE_PARTY_WIDTH` on a wide dock). `BandPanelController.build_group_peoples_zone`
+fills it: what waits on our answer for every band of the people (`DealingsRoster.build_group_treaty_block`,
+the same rows as a band's), then `PeoplesDiplomacy` in `MODE_FULL`. It is about the whole people, so every
+tribe's and city's page shows the same. The badge is the number waiting (hot), else nothing. A frame that
+moves its source (`_group_peoples_source_of`) re-renders the page from `refresh_connections`. The block is
+whole on a side dock and flow blocks on a wide one (`_mount_group_block`). Rationale for who may demand and
+where: `warn-off.md` -> "Who may warn off, and where".
 
 ## The `Band:` picker (tile card)
 
@@ -170,24 +191,29 @@ and `ward_focus` (0 none, 1 food, 2 crafts, 3 learning, 4 belief). A band that i
   band is a city with no tribe behind it, so the key cannot be `tribe_id`). `render_city` and `render_tribe` share
   `_render_group_page`; `render_tribe` of a tribe whose bands are wards renders the city, so a caller holding a
   `tribe_id` (the tile card's shared-works landing) lands on the right page. Every gate asks `_is_aggregate_page()`.
-- **`TribePage` in city mode** (`city_mode`): the header is the city name over `City · 3 wards · Mayor Tamsin` (an
-  assembly: `City · 3 wards · City assembly — Tamsin speaks`, `HudFormat.city_subtitle`, in the position slot that trims
-  with an ellipsis); the Tribe zone opens with ONE amber line while `city_failing_turns > 0`, `Failing: short of a
+- **`TribePage` in city mode** (`city_mode`): the header is `<name> City` over `3 wards`
+  (`HudFormat.city_subtitle`); the Tribe zone opens with ONE amber line while `city_failing_turns > 0`, `Failing: short of a
   granary · 14 turns left` (`TribePage.failing_text`: the `city_short_of` bits named in the row's own order and joined
   `A, B and C`; turns left = grace less failed, never below 1); the Work zone's Bands section is the **Wards** list: each
   line is the band line (fold, underlined `<name> ward` link that drills in, sub line, crew bar) plus a
   `Focus [None|Food|Crafts|Learning|Belief]` picker whose pick leaves through `tribe_command_requested` as
   `{action: city_focus, focus: <token>}` addressed by THAT ward, spelled `city_focus <f> <band> <token>` by
-  `Main.format_tribe_command`. Fold keys are `c<city_id>:<band_id>`. Works, levy and scouting are the tribe's, unchanged.
-- **Drilled in.** A ward's panel is titled `Greyfen ward` (`TribeRoster.band_label`), with the breadcrumb
-  `‹ Reedwater › Greyfen ward` (the `‹` half renders the city page), and the drilled walk is the city's wards.
+  `Main.format_tribe_command`. A ward on Learning or Belief with no idle workers wears the amber
+  warning mark beside the picker (`WARD_FOCUS_NOBODY_TIPS`): only idle workers teach or hold rites.
+  Fold keys are `c<city_id>:<band_id>`. Works, levy and scouting are the tribe's, unchanged.
+- **Drilled in.** A ward's panel is titled `Greyfen ward` (`TribeRoster.qualified_band_name`), with the breadcrumb
+  `‹ Reedwater City` (which renders the city page), and the drilled walk is the city's wards.
   `HudFormat.band_leader_phrase` words a ward's head by §6: `Alderman Orrin` / `Ward council — Orrin speaks`, and for the
-  seat ward (its `leader_name` equals `city_mayor_name`) `Mayor Tamsin` / `City assembly — Tamsin speaks`.
-- **`Band:` picker.** A city is the tribe-kind entry `Reedwater city` with its wards indented as `Greyfen ward`, picked
+  seat ward (`HudFormat.is_seat_ward`: its `leader_name` equals `city_mayor_name`, and the city's post is not merely
+  stood in for) `Mayor Tamsin` / `City assembly — Tamsin speaks`.
+- **`Band:` picker.** A city is the tribe-kind entry `Reedwater City` with its wards indented as `Greyfen ward`, picked
   and addressed exactly as the tribe is (the city's tribe id); a city with no tribe lists its ward as a plain band. The
   fold's tooltips say `city's wards`. The Production overlay walks a city as its tribe (`subject_index_of_tribe` matches a
   city entry by its tribe id).
-- **The join offer** is the orb row `Greyfen can join Reedwater` (`AttentionController.city_join_attention`, one per
+- **Names.** `city_name` is bare and every screen writes `TribeRoster.city_title` (`Reedwater City`); `tribe_name` already
+  ends in `tribe`. `tribe_rename <f> <first member band> <bare name>` comes from the header pencil
+  (`band-city-panel.md`), bare name prefilled and capped at `HudTribeVocab.RENAME_MAX_LENGTH`.
+- **The join offer** is the orb row `Greyfen can join Reedwater City` (`AttentionController.city_join_attention`, one per
   band whose `city_join_offer` is set, locating the band) with ONE button, **Join now** — no Not now, since moving the
   band is the only way to say no — and the line `joins in N turns unless it moves` (`HudFormat.join_clock_text`).
   The block carries `ORB_JOIN_FLAG`; `Main.format_chief_proposal` answers it `city_join <f> <b>`, never a proposal answer.
@@ -208,7 +234,7 @@ and `ward_focus` (0 none, 1 food, 2 crafts, 3 learning, 4 belief). A band that i
 |--------|---------|
 | `ui/hud/hud_tribe_vocab.gd` | `HudTribeVocab` — the wire keys, levy levels, command actions, every on-screen word and size the tribe surfaces use |
 | `ui/hud/TribeRoster.gd` | All-`static`: who is in a tribe or a city's wards, the switcher's subjects, member order, the gathering place, the three-way crew split |
-| `ui/hud/TribePage.gd` | Builds the tribe page's two zones from a `RefCounted` of collaborators and Callables; emits nothing itself; owns the fold button |
+| `ui/hud/TribePage.gd` | Builds the tribe page's zones from a `RefCounted` of collaborators and Callables; emits nothing itself; owns the fold button |
 | `ui/hud/TribePicker.gd` | All-`static`: the tribe-in-place-of-members entry list and the `Band:` row with its fold |
 | `tools/ui_preview/fixture_rushford_tribe.json` | Three real player bands from a playtest export (Rushford's 17 jobs and four orders, Millstone, Duskmere) with the herds and patches they work, read by the chapter's Rushford walk |
 | `tools/ui_preview/chapters/tribe_panel.gd` | The chapter: switcher count, tribe page, drill-in, both pickers' command lines, Crafting, the orb row |

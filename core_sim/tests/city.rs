@@ -5,12 +5,16 @@
 
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
+use core_sim::army::{OrderOfBattle, UnitKind};
 use core_sim::city::{city_focus, city_join, ward_stays_put_refusal, CityRegistry, WardFocus};
+use core_sim::save::{decode_save, encode_save};
 use core_sim::scenario::{build_scenario_world, parse_scenario, ScenarioContext};
+use core_sim::sim_state::{capture_sim_state, restore_sim_state};
+use core_sim::tribe_names::{rename_tribe, TribeNameAllocator};
 use core_sim::{
-    build_test_app, run_turn, BandId, BranchId, CommandEventKind, CommandEventLog,
-    EquipmentConfigHandle, LaborAllocation, LeadershipConfigHandle, PopulationCohort,
-    SettlementStages, TileImprovementRegistry, TribeRegistry,
+    build_test_app, run_turn, BandId, BandName, BranchId, CommandEventKind, CommandEventLog,
+    EquipmentConfigHandle, FactionId, LaborAllocation, LeaderSpecialty, LeadershipConfigHandle,
+    PopulationCohort, SettlementStages, TileImprovementRegistry, TribeId, TribeRegistry,
 };
 use serde_json::{json, Value};
 
@@ -141,11 +145,19 @@ fn a_city_forms_with_every_band_a_ward_and_the_tribe_leader_as_mayor() {
         city.mayor.name, tribe.leader.name,
         "the mayor is the tribe's leader"
     );
-    assert_eq!(city.seat, tribe.leader.band);
+    assert_eq!(city.seat, tribe.seat);
     assert_eq!(
         format!("{} tribe", city.name),
         tribe.name,
         "the city is named for its tribe"
+    );
+    let city_name = city.name.clone();
+    assert!(
+        app.world
+            .query::<&BandName>()
+            .iter(&app.world)
+            .all(|band| band.0 != city_name),
+        "{city_name} is a ward's name"
     );
     assert_eq!(count(&app, CommandEventKind::SettlementStageReached), 1);
     // It stays one line however long the city stands.
@@ -446,6 +458,7 @@ fn moving_or_following_a_herd_resets_the_clock() {
                 fauna_id: "a_herd".to_string(),
                 floor: 0.5,
                 move_with_herd: true,
+                leave_kill: false,
             },
             workers: 0,
             kit: None,
@@ -1171,4 +1184,389 @@ fn when_the_city_falls_the_cut_off_camp_and_the_old_tribe_merge_again() {
         )
     });
     println!("MERGED {merged_after} turns after the fall");
+}
+
+/// The faction's guard title, and its tribe's and city's names.
+fn names_on_screen(app: &App) -> (String, String, String) {
+    let guard = app
+        .world
+        .resource::<OrderOfBattle>()
+        .units
+        .values()
+        .find(|unit| unit.kind == UnitKind::Guard)
+        .expect("the guard")
+        .title
+        .clone();
+    let tribe = app.world.resource::<TribeRegistry>().iter().next().unwrap();
+    let city = app.world.resource::<CityRegistry>().iter().next().unwrap();
+    (guard, tribe.name.clone(), city.name.clone())
+}
+
+#[test]
+fn a_rename_moves_the_tribe_the_city_and_the_guard_and_survives_a_save() {
+    let mut app = load(CITY);
+    turns_until_a_city(&mut app, FORMING_CAP);
+    // The guard takes the city's title on the turn after the city forms.
+    run_turn(&mut app);
+    let (old_guard, old_tribe, old_city) = names_on_screen(&app);
+    assert!(old_guard.starts_with(&old_city), "{old_guard}");
+    let (faction, ward) = {
+        let city = app.world.resource::<CityRegistry>().iter().next().unwrap();
+        (city.faction, *city.wards.iter().next().unwrap())
+    };
+    let before = capture_sim_state(&app.world);
+
+    let line = rename_tribe(&mut app.world, faction, ward, " Zebulon City ").unwrap();
+    assert_eq!(
+        line,
+        format!("{old_city} City is now Zebulon City"),
+        "a typed suffix is dropped"
+    );
+    let (guard, tribe, city) = names_on_screen(&app);
+    assert_eq!(
+        (tribe.as_str(), city.as_str()),
+        ("Zebulon tribe", "Zebulon")
+    );
+    assert_eq!(guard, old_guard.replace(&old_city, "Zebulon"));
+    run_turn(&mut app);
+    assert_eq!(names_on_screen(&app), (guard.clone(), tribe, city));
+
+    let (_, payload) = decode_save(&encode_save(&app.world).expect("saves")).expect("decodes");
+    assert_eq!(payload.sim.tribes, *app.world.resource::<TribeRegistry>());
+    assert_eq!(payload.sim.cities, *app.world.resource::<CityRegistry>());
+    assert_eq!(
+        payload.sim.tribe_names,
+        *app.world.resource::<TribeNameAllocator>()
+    );
+    restore_sim_state(&mut app.world, &before);
+    assert_eq!(names_on_screen(&app), (old_guard, old_tribe, old_city));
+}
+
+#[test]
+fn a_rename_is_refused_in_plain_words() {
+    let mut app = load_with_a_straggler();
+    let straggler = id_of(&mut app, STRAGGLER);
+    let tribe = app
+        .world
+        .resource::<TribeRegistry>()
+        .iter()
+        .next()
+        .unwrap()
+        .clone();
+    let ward = tribe.seat;
+    let faction = tribe.faction;
+    let mut other = tribe.clone();
+    other.id = TribeId(tribe.id.0 + 1);
+    other.members.clear();
+    other.name = "Quillon tribe".to_string();
+    app.world.resource_mut::<TribeRegistry>().insert(other);
+    let band_name = app
+        .world
+        .query::<&BandName>()
+        .iter(&app.world)
+        .next()
+        .unwrap()
+        .0
+        .clone();
+    let long = "a".repeat(
+        app.world
+            .resource::<LeadershipConfigHandle>()
+            .get()
+            .tribe_name_max_chars as usize
+            + 1,
+    );
+    let mut refused = |faction: FactionId, band: BandId, name: &str| {
+        rename_tribe(&mut app.world, faction, band, name)
+            .expect_err("refused")
+            .token
+    };
+    assert_eq!(refused(faction, ward, "  "), "empty_name");
+    assert_eq!(refused(faction, ward, " City"), "empty_name");
+    assert_eq!(refused(faction, ward, &long), "name_too_long");
+    assert_eq!(refused(faction, ward, "quillon"), "name_taken");
+    assert_eq!(refused(faction, ward, &band_name), "name_is_a_band");
+    assert_eq!(
+        refused(FactionId(faction.0 + 1), ward, "Zebulon"),
+        "no_such_band"
+    );
+    assert_eq!(refused(faction, straggler, "Zebulon"), "band_not_in_tribe");
+    assert_eq!(
+        app.world
+            .resource::<TribeRegistry>()
+            .get(tribe.id)
+            .unwrap()
+            .name,
+        tribe.name,
+        "a refusal changes nothing"
+    );
+}
+
+#[test]
+fn a_scenario_names_its_tribe_and_the_city_keeps_that_name() {
+    let mut file: Value = serde_json::from_str(CITY).unwrap();
+    file["factions"][0]["tribes"][0]["name"] = json!("Zebulon");
+    let mut app = load(&file.to_string());
+    turns_until_a_city(&mut app, FORMING_CAP);
+    let (_, tribe, city) = names_on_screen(&app);
+    assert_eq!(
+        (tribe.as_str(), city.as_str()),
+        ("Zebulon tribe", "Zebulon")
+    );
+}
+
+/// Every Religious and Education point parked on a ward for the city's tribe, or banked by the tribe.
+fn tribe_points(app: &mut App, specialty: LeaderSpecialty) -> f64 {
+    let mut bands = app.world.query::<&core_sim::BandLeadership>();
+    let parked: f64 = bands
+        .iter(&app.world)
+        .filter_map(|band| band.pending_tribe_practice.get(&specialty))
+        .sum();
+    let tribe = app
+        .world
+        .resource::<TribeRegistry>()
+        .iter()
+        .next()
+        .map_or(0.0, |tribe| tribe.practice_of(specialty));
+    parked + tribe
+}
+
+/// **The hands a city puts on Learning and Belief earn for its tribe**: teaching by the lesson
+/// progress the teachers added and by nothing where nothing was practised, rites only where the
+/// ward's gathering place holds a standing monument.
+#[test]
+fn a_learning_ward_and_a_monuments_rites_earn_leader_points_for_the_tribe() {
+    let mut app = load(CITY);
+    turns_until_a_city(&mut app, FORMING_CAP);
+    let faction = app
+        .world
+        .resource::<CityRegistry>()
+        .iter()
+        .next()
+        .unwrap()
+        .faction;
+    let config = app.world.resource::<LeadershipConfigHandle>().get();
+    let named: Vec<BandId> = ["east", "west", "south", "southeast", "southwest", "farwest"]
+        .into_iter()
+        .map(|name| id_of(&mut app, name))
+        .collect();
+    let spare: Vec<BandId> = named
+        .into_iter()
+        .filter(|band| {
+            let entity = entity_of(&mut app, *band);
+            core_sim::BandWorkforce::resolve(
+                app.world.get::<PopulationCohort>(entity),
+                app.world.get::<LaborAllocation>(entity),
+                app.world.get::<core_sim::BandBench>(entity),
+            )
+            .idle()
+                > 0
+        })
+        .collect();
+    let (believer, learner) = (spare[0], spare[1]);
+    city_focus(&mut app.world, faction, believer, "belief").unwrap();
+    city_focus(&mut app.world, faction, learner, "learning").unwrap();
+    let focus = |app: &mut App| {
+        app.world
+            .run_system_once(core_sim::city::advance_ward_focus)
+    };
+    focus(&mut app);
+
+    let religious = tribe_points(&mut app, LeaderSpecialty::Religious);
+    let education = tribe_points(&mut app, LeaderSpecialty::Education);
+    focus(&mut app);
+    assert_eq!(
+        tribe_points(&mut app, LeaderSpecialty::Religious),
+        religious,
+        "rites with no monument earn nothing"
+    );
+    assert_eq!(
+        tribe_points(&mut app, LeaderSpecialty::Education),
+        education,
+        "nothing practised, nothing taught"
+    );
+
+    let base = app
+        .world
+        .resource::<core_sim::DiscoveryProgressLedger>()
+        .get_progress(faction, UNPRACTISED_LESSON)
+        .to_f32();
+    app.world
+        .resource_mut::<core_sim::DiscoveryProgressLedger>()
+        .add_progress(faction, UNPRACTISED_LESSON, core_sim::scalar_from_f32(0.1));
+    focus(&mut app);
+    let taught = app
+        .world
+        .resource::<core_sim::DiscoveryProgressLedger>()
+        .get_progress(faction, UNPRACTISED_LESSON)
+        .to_f32()
+        - base
+        - 0.1;
+    let earned = tribe_points(&mut app, LeaderSpecialty::Education) - education;
+    assert!(taught > 0.0);
+    assert!(
+        (earned - f64::from(taught) * config.practice_per_lesson_taught).abs() < 1e-3,
+        "{earned} points for {taught} of a lesson"
+    );
+
+    // A monument at the believer's gathering place: its rites now earn.
+    let entity = entity_of(&mut app, believer);
+    let (anchor, idle) = {
+        let cohort = app.world.get::<PopulationCohort>(entity).unwrap();
+        let idle = core_sim::BandWorkforce::resolve(
+            Some(cohort),
+            app.world.get::<LaborAllocation>(entity),
+            app.world.get::<core_sim::BandBench>(entity),
+        )
+        .idle();
+        (cohort.belief_anchor.unwrap(), idle)
+    };
+    let ladder = app.world.resource::<core_sim::LadderConfigHandle>().get();
+    let branch = BranchId::new("belief");
+    let (base, width) = core_sim::tile_rung_span("belief:monument".parse().unwrap(), &ladder);
+    {
+        let mut improvements = app.world.resource_mut::<TileImprovementRegistry>();
+        improvements.place(anchor, branch, faction, &ladder);
+        improvements
+            .get_mut(anchor, branch)
+            .unwrap()
+            .set_position(base + width, &ladder);
+    }
+    focus(&mut app);
+    let expected = f64::from(core_sim::city::rites_belief(
+        config.rites_belief_per_worker,
+        config.rites_half_saturation,
+        idle,
+    )) * config.practice_per_rites_belief;
+    let earned = tribe_points(&mut app, LeaderSpecialty::Religious) - religious;
+    assert!(expected > 0.0);
+    assert!(
+        (earned - expected).abs() < 1e-6,
+        "{earned} against {expected}"
+    );
+}
+
+/// **A ward's leader helps its rites and its teaching**: against the same ward unled, the rites add
+/// `1 + help` as much and each teacher counts for `1 + help`.
+#[test]
+fn a_wards_leader_help_multiplies_its_rites_and_its_teachers() {
+    const HELP: f64 = 0.5;
+    let outcome = |help: f64| {
+        let mut app = load(CITY);
+        turns_until_a_city(&mut app, FORMING_CAP);
+        let faction = app
+            .world
+            .resource::<CityRegistry>()
+            .iter()
+            .next()
+            .unwrap()
+            .faction;
+        let named: Vec<BandId> = ["east", "west", "south", "southeast", "southwest", "farwest"]
+            .into_iter()
+            .map(|name| id_of(&mut app, name))
+            .collect();
+        let spare: Vec<BandId> = named
+            .into_iter()
+            .filter(|band| {
+                let entity = entity_of(&mut app, *band);
+                core_sim::BandWorkforce::resolve(
+                    app.world.get::<PopulationCohort>(entity),
+                    app.world.get::<LaborAllocation>(entity),
+                    app.world.get::<core_sim::BandBench>(entity),
+                )
+                .idle()
+                    > 0
+            })
+            .collect();
+        let (believer, learner) = (spare[0], spare[1]);
+        city_focus(&mut app.world, faction, believer, "belief").unwrap();
+        city_focus(&mut app.world, faction, learner, "learning").unwrap();
+        for (band, specialty) in [
+            (believer, LeaderSpecialty::Religious),
+            (learner, LeaderSpecialty::Education),
+        ] {
+            let entity = entity_of(&mut app, band);
+            let mut leadership = app
+                .world
+                .get_mut::<core_sim::BandLeadership>(entity)
+                .unwrap();
+            leadership.work_help.clear();
+            leadership.work_help.insert(
+                specialty,
+                core_sim::leader_work::WorkHelp {
+                    from_band_leader: help,
+                    from_tribe_leader: 0.0,
+                },
+            );
+        }
+        let focus = |app: &mut App| {
+            app.world
+                .run_system_once(core_sim::city::advance_ward_focus)
+        };
+        focus(&mut app);
+        app.world
+            .resource_mut::<core_sim::DiscoveryProgressLedger>()
+            .add_progress(faction, UNPRACTISED_LESSON, core_sim::scalar_from_f32(0.1));
+        let believer_entity = entity_of(&mut app, believer);
+        let anchor = app
+            .world
+            .get::<PopulationCohort>(believer_entity)
+            .unwrap()
+            .belief_anchor
+            .unwrap();
+        let before = app.world.resource::<core_sim::BeliefRegistry>().get(anchor);
+        focus(&mut app);
+        let rose = app.world.resource::<core_sim::BeliefRegistry>().get(anchor) - before;
+        let taught = app
+            .world
+            .resource::<core_sim::DiscoveryProgressLedger>()
+            .get_progress(faction, UNPRACTISED_LESSON)
+            .to_f32()
+            - 0.1;
+        (rose, taught)
+    };
+    let (plain_rites, plain_taught) = outcome(0.0);
+    let (led_rites, led_taught) = outcome(HELP);
+    assert!((led_rites - plain_rites * (1.0 + HELP as f32)).abs() < 1e-3);
+    assert!((led_taught - plain_taught * (1.0 + HELP as f32)).abs() < 1e-5);
+}
+
+#[test]
+fn the_mayor_follows_a_tribe_leader_who_dies_of_old_age() {
+    let mut app = load(CITY);
+    turns_until_a_city(&mut app, FORMING_CAP);
+    let mayor = |app: &App| {
+        let city = app.world.resource::<CityRegistry>().iter().next().unwrap();
+        city.mayor.name.clone()
+    };
+    let tribe_leader = |app: &App| {
+        let tribes = app.world.resource::<TribeRegistry>();
+        let tribe = tribes.iter().next().unwrap();
+        (tribe.leader.id, tribe.leader.name.clone())
+    };
+    let (old, old_name) = tribe_leader(&app);
+    assert_eq!(mayor(&app), old_name);
+    let now = app.world.resource::<core_sim::SimulationTick>().0;
+    // Only the old die, so it is the tribe's leader who does.
+    let handle = app
+        .world
+        .resource::<core_sim::LeadershipConfigHandle>()
+        .get();
+    app.world
+        .insert_resource(core_sim::LeadershipConfigHandle::new(std::sync::Arc::new(
+            core_sim::LeadershipConfig {
+                leader_death_young: 0.0,
+                leader_death_middle: 0.0,
+                leader_death_old: 1.0,
+                ..(*handle).clone()
+            },
+        )));
+    app.world
+        .resource_mut::<core_sim::LeaderRegistry>()
+        .set_stages(old, now, None, Some(-1));
+    run_turn(&mut app);
+    run_turn(&mut app);
+    let (next, next_name) = tribe_leader(&app);
+    assert_ne!(next, old);
+    assert_eq!(mayor(&app), next_name);
+    core_sim::check_leader_agreement(&mut app.world).expect("the posts agree");
 }

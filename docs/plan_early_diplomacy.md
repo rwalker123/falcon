@@ -248,6 +248,13 @@ accept, refuse or counter with different terms. Accepted, the treaty is in force
 both peoples, since the proposer agreed by sending. The envoy walks the answer home, and the proposer
 learns of it on return. A road-carried answer lands at once.
 
+**Only a tribe makes a treaty.** Both peoples must hold a tribe (a city counts as one) for a
+proposal by road or by envoy: "only a tribe can make a treaty" for the proposer's own people, "their
+people have no tribe to make a treaty with" for the other. Answering, countering and ending a treaty
+are unchanged, and a treaty already in force stays in force when a people loses its last tribe. The
+frame lists, in `TreatySection.treatyPeoples`, every people with a tribe that has a resident band one
+of the viewer's bands holds a live tie with.
+
 **Amending a treaty is a new proposal.** Accepted, it replaces the old terms. Dropping a term by
 amendment both sides accepted is not a breach.
 
@@ -331,6 +338,7 @@ version. `Expedition` gains the scout pack, its order and the envoy's proposal; 
 
 ## See Also
 
+- `docs/plan_warn_off.md` — demands, pay to stay and hostility between peoples (#844)
 - `docs/plan_leagues.md` — leagues of several peoples, built on treaties and a people's word
 - `docs/plan_contact_and_logistics.md` — the substrate, and "Settled by #546" for the exchange design
 - `.claude/rules/core_sim/connections.md` — the connection primitive and the keystone

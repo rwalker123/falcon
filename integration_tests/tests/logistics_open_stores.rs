@@ -335,16 +335,15 @@ fn a_tribe_store_serves_only_its_members_and_a_dissolved_tribe_opens_it_to_all()
     let seat = |p: &mut Pair, members: Vec<BandId>| -> core_sim::TribeId {
         let anchor = tile_of(&p.app, p.giver);
         let giver = p.giver;
-        let leadership = p.app.world.get_mut::<core_sim::BandLeadership>(giver);
-        if let Some(mut leadership) = leadership {
-            leadership.leader = Some(core_sim::BandLeader {
-                name: "Chief".to_string(),
-                kind: core_sim::LeaderKind::Chief,
-                since_turn: 1,
-            });
-        }
+        core_sim::give_band_leader(
+            &mut p.app.world,
+            giver,
+            Some("Chief"),
+            core_sim::LeaderKind::Chief,
+            1,
+        );
         let members: std::collections::BTreeSet<BandId> = members.into_iter().collect();
-        core_sim::found_scenario_tribe(&mut p.app.world, p.faction, &members, anchor)
+        core_sim::found_scenario_tribe(&mut p.app.world, p.faction, &members, anchor, None)
             .expect("a tribe is founded")
     };
     // A tribe the taker is not in.
@@ -910,15 +909,15 @@ fn every_listed_store_is_accepted_by_the_verb_and_every_unlisted_one_is_refused(
     let tribe = {
         let anchor = tile_of(&p.app, p.giver);
         let giver = p.giver;
-        if let Some(mut leadership) = p.app.world.get_mut::<core_sim::BandLeadership>(giver) {
-            leadership.leader = Some(core_sim::BandLeader {
-                name: "Chief".to_string(),
-                kind: core_sim::LeaderKind::Chief,
-                since_turn: 1,
-            });
-        }
+        core_sim::give_band_leader(
+            &mut p.app.world,
+            giver,
+            Some("Chief"),
+            core_sim::LeaderKind::Chief,
+            1,
+        );
         let members = std::collections::BTreeSet::from([p.giver_id]);
-        core_sim::found_scenario_tribe(&mut p.app.world, p.faction, &members, anchor)
+        core_sim::found_scenario_tribe(&mut p.app.world, p.faction, &members, anchor, None)
             .expect("a tribe the taker is not in")
     };
     let nobody = BandId(u64::MAX);

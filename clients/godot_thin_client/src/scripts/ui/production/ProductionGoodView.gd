@@ -163,9 +163,8 @@ func _tabs_of(good: Dictionary, members: Array, book: ProductionBook) -> Array:
 	return [TAB_STOCK]
 
 func _tab_row(tabs: Array, shown: String) -> Control:
+	# As wide as the page's column, which the controller sizes to the room.
 	var row := ProductionWidgets.tab_row()
-	row.custom_minimum_size.x = HudProductionVocab.GOOD_CONTENT_WIDTH
-	row.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	for id in tabs:
 		row.add_child(ProductionWidgets.tab(String(id), String(HudProductionVocab.GOOD_TAB_NAMES[id]),
 			String(HudProductionVocab.GOOD_TAB_MARKS[id]), id == shown, _choose_tab.bind(String(id))))

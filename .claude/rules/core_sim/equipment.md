@@ -142,7 +142,7 @@ what a crew resolves to when nothing is named at a site with no assignment to re
 ### Each new kit's USE QUANTUM, which is the one genuinely new decision per kit
 
 `WearQuantum` gained `biomass_collected` and `tile_revealed` (and, briefly, `fight` — retired into
-`strike`, below). Still no `turn` variant — that is `docs/plan_denial_raid.md` §1.2 enforced by the
+`strike`, below). Still no `turn` variant — "wear tracks use" enforced by the
 type — and no JOB's gear is charged on another job's use, pinned by
 `each_kit_wears_on_a_use_quantum_of_its_own_job`. **Two weapons DO share `strike`**, and the kit mask
 is what keeps a hunt from blunting the camp's clubs; that test asserts it directly.
@@ -1196,9 +1196,7 @@ the next, and the two things it can do to feed itself are not two crews to equip
 **Which parties are on this job.** The **provisioned** missions — `ExpeditionMission::Scout` and
 `Trade`. They walk out with a larder, drain `provision_upkeep_per_worker` every turn, and are the only
 parties in the game that must replace what they eat while out of contact with their band
-(`expeditions.md` → "Gather first, then hunt"). **A raid is not**: `Hunt` and denial parties live off
-their kills, pay no upkeep, and resolve their kit off the **quarry's** derived default
-(`fauna::quarry_default_hunt_kit`), so they stay on `KitJob::Hunt`.
+(`expeditions.md` → "Gather first, then hunt").
 
 **It is not a "does everything" kit, because coverage arms each item independently.** A party of ten
 carrying four sleds and six baskets hauls at the sled tier on four crews and by hand on six, and
@@ -1286,7 +1284,7 @@ before the effects model existed.
   `HuntingParty::stay_fraction` (closed), never the bare `fauna::animals_that_stay` /
   `fauna::stay_fraction` with a species' `wariness`** — that pair is the primitive the party methods
   are built on, and calling it directly is how the kit's `dispersion` gets dropped. It was dropped, on
-  both take paths at once (`systems::hunt_take` and `systems::expeditions::expedition_take_biomass`),
+  the take path (`systems::hunt_take`),
   which charged a trapping party the full retreat while the forecast beside it
   (`fauna::forecast_production_and_take_at`) and the kit picker
   (`fauna::per_hunter_take_biomass`, which is how a Rabbit Warren publishes `trapping` as its default)
@@ -1399,7 +1397,7 @@ the party's own resolved attack, answered separately by `fauna::hunt_armed_crew`
 >
 > **The forecast query does not need this guarantee and does not rely on it either**: it has a quarry,
 > so it resolves `hunter_profile_against(.., herd.body_mass)` and a trapping party sent after a
-> mammoth is quoted the bare hand's attack — the gate refusing the raid, which is the same answer the
+> mammoth is quoted the bare hand's attack — the gate refusing the hunt, which is the same answer the
 > take will give.
 
 ### A kit resolves a multiplier as the MAX of what its LIVE items DECLARE
@@ -1494,8 +1492,8 @@ hunt arc is still moving, and no balance pass has made it; `equipment.json`'s
    once and asserts each exported tier is *the same number* at every point below expiry. **Quality
    tier and craft grade are discrete and fixed at craft time**, so neither reintroduces one: a batch's
    tier decides what it grants and its wear decides only *whether* it still does.
-2. **Wear is charged for USE, never for turns elapsed** (`docs/plan_denial_raid.md` §1.2 depends on
-   it: a turn clock charges an idle march the same as a slaughter, which makes denial free). **Each
+2. **Wear is charged for USE, never for turns elapsed** (a turn
+   clock would charge an idle march the same as a slaughter). **Each
    JOB has its own quantum** (table above), and the **kit mask** is what keeps two jobs' gear apart
    where they share one (`strike`). Pinned by `wear_is_charged_for_work_not_for_turns_elapsed` —
    same world, same turn count, a scouting band loses exactly zero — by
@@ -1706,7 +1704,7 @@ batch that did not go out) and `core_sim/tests/goods_weathering.rs`.
 
 **A party is no longer priced off the serving batch alone.** `EquipmentConfig::coverage(kit, workers,
 wear)` is the one seam that divides a party's people by the gear it holds, and every unevenly-equipped
-consumer reads it — the hunt, the raid, the haul, the assign-time seed and the in-flight ETA.
+consumer reads it — the hunt, the haul and the assign-time seed.
 
 - **`ItemDefinition::workers_per_unit`** (serde default `1`, `validate` rejects `0`) is the item's own
   statement of how many people one unit takes. Every shipped item is `1`; the axis exists because a
@@ -1794,8 +1792,8 @@ for tier in High, Normal, Low:
 > the claims as an argument, so no surface can settle on a head count. A brand-new row is settled on
 > its real claim on the frame it is staffed. The prospective rows strike the asked crew's claim the
 > same way: the hunt crew curve per crew size off its regrown quarry, the caravan pricing at the
-> staffed crew, the extraction quote per crew. **A detached party** (the trip and denial sheets)
-> claims its whole party: it takes the standing surplus until it is spent, so every raider is useful.
+> staffed crew, the extraction quote per crew. **A detached party** claims
+> its whole party: it takes the standing surplus until it is spent.
 >
 > **AND THE TAKE KIT IS SPREAD OVER THE TAKE HANDS.** Every take coverage — the turn's
 > `crew_coverage`, the seed's, the curves', the caravan's, the extraction quote's, the capture's
@@ -1886,8 +1884,8 @@ units(w, item) = the appended row's settlement of `item` over rows(w)      (the 
 
 **The prospective row's rank is its source row's** (`LaborAllocation::priority_on`, the default
 where the band works no row there), so the compose sheet quotes a High row armed ahead of the
-Normal rows beside it. **A detached party's forecast** (the trip and denial sheets) carries no mark
-and is settled at the default.
+Normal rows beside it. **A detached party** carries no mark and is
+settled at the default.
 
 **The exclusion is the whole of it.** A forecast, a seed and a take all describe one crew on one
 source, so leaving that source's own row in would count its head twice — once as itself, once as the
@@ -1901,7 +1899,6 @@ resolved kit and its head count"* both budgets are built from.
 | Reader | What it quotes | How the share reaches it |
 |---|---|---|
 | `bin/server.rs`'s `seed_source_yield` — **both** arms, forage and hunt | the row the assign command just committed | `set_assignment` has already landed the row, so the band's `LaborAllocation` *is* the post-assignment truth: plain `item_budget` + `share_for(workers, ..)`, the identical denominator next turn divides by |
-| `forecast_query::resolve_ask` — the trip and denial sheets | a party nobody has committed | the queried source may or may not hold a row, so it is excluded and the asked-for party added |
 | `fauna::hunt_crew_take_curve` / `hunt_armed_crew` | one row **per crew size** | `HuntCrewCurveInputs::other_rows` carries the rows and `curve_coverage` strikes the budget per crew |
 
 **A CURVE RECOMPUTES THE SHARE PER CREW SIZE, AND THAT IS WHY IT TAKES ROWS RATHER THAN A BUDGET.**
@@ -2104,7 +2101,7 @@ casualty loop already summed every non-quarry result.
 `KitCoverage::weighted_rate` is the one inversion, and **`advance_labor_allocation` resolves ONE
 coverage per assignment and reads all three terms through it** (the hunt haul, the gather, and the
 party itself), because the crew, its kit and the band's ledger are the same three things for every
-stat. The assign-time seed (`seed_source_yield`), the live raid, the forecast query and the
+stat. The assign-time seed (`seed_source_yield`), the forecast query and the
 in-flight ETA each resolve the same coverage for the same reason.
 
 > This heading read **"all three carries"** and the sentence **"reads all four terms through it (the
@@ -2265,9 +2262,7 @@ in `bin/server.rs`, and restored by `sim_state.rs` (`BandRecord::equipment`, car
   `hunt_useful_crew_on_the_wire::a_pens_take_neither_blunts_the_spear_nor_costs_the_keepers`, whose
   second arm sends the *same band, same species, same crew, same kit* out on the range and requires
   both costs to land there — so the two identities are about the fence and not about a dead path.
-- **A RAID never touches baskets; a PROVISIONED PARTY does.** The two halves of
-  `advance_expeditions` diverge here. A raid (`Hunt` / the denial verb) lives off its kills, so it
-  resolves the sled and the hunting kit and nothing else. A **provisioned** party (`Scout` / `Trade`,
+- **A PROVISIONED PARTY touches baskets.** A **provisioned** party (`Scout` / `Trade`,
   on [`KitJob::Expedition`]) has to replace what it eats out of contact with its band, so it gathers
   off a stand in reach before it hunts what it meets — `systems/expeditions.rs` resolves
   `forage_per_worker_biomass_capacity` through the party's own coverage and charges
@@ -2286,7 +2281,7 @@ is the seam the basket tier rides; sites with no band to resolve against (the pa
 
 ## A camp kill is not carry-bound, and every hunt keeps its whole kill
 
-`AnimalTake::wasted` is a raid's and an expedition's loss; a hunt or pen slaughter keeps
+`AnimalTake::wasted` is an expedition's loss and the kill of a hunt that leaves it; any other hunt or pen slaughter keeps
 `killed_biomass()`. **Where the pack matters is a POSTED hunt** (a herd past `band_work_range`): the
 sled raises the party's carry, which is its kill-stop (`fauna::animals_the_pack_seats`) and what its
 porters ferry, so a sledless posted party kills and lands less
@@ -2362,8 +2357,7 @@ stands that turn.
 - **A detached party resolves and wears its own kit.** `advance_expeditions` queries
   `&mut BandEquipment`, resolves the attack tier via `hunter_profile` and the haul tier via
   `hunt_per_worker_biomass_capacity`, and charges the weapon **per blow its crews landed** + the sled
-  per biomass hauled — the same use quanta a resident band pays. Before slice 4 a raid ran on free,
-  immortal equipment, which is the cost model `docs/plan_denial_raid.md` §1.2 depends on.
+  per biomass hauled — the same use quanta a resident band pays.
 - **The sled only decides a take where the fight leaves it room.** §4.6's per-hunter-turn ceiling is
   `min(engage_rate, expected_damage_per_blow / durability) × body_mass`; the sled is a lever only where that
   sits between the two haul rates (12 and 40). A Red Deer's is `11.4` — under both, so neither tier
@@ -2450,7 +2444,7 @@ charged strikes = strikes_landed × (damage_absorbed / damage_dealt)
   guarantees and are asserted separately**
   (`a_bare_handed_crew_is_charged_no_strikes`).
 - **`damage_absorbed` is `min(dealt, standing × durability)`** — `combat::damage_absorbed`, the one
-  home of the clamp `DamageLedger::strike` was already applying and the raid needs without a ledger.
+  home of the clamp `DamageLedger::strike` was already applying.
   The hunt reads it back off the ledger (`DamageLedger::strike_blow`) rather than recomputing it, so
   `standing` has one authority.
 - **Charged PER CREW, through each crew's own narrowed kit** — `fauna::StrikeCharge` rides out on
@@ -2502,7 +2496,7 @@ entirely, which is exactly how a site gets missed:
 | `systems/labor.rs` — the gather | baskets, per biomass gathered | the crew's kit supplies `forage_carry` |
 | `systems/labor.rs` — a pen harvest | the sled per biomass **hauled**, the handling gear per biomass **butchered**, and **no weapon** — a pen slaughters, so no `Strike` is landed to charge one for | each item's own live predicate |
 | `systems/labor.rs` — a wild hunt | spears/traps **per blow landed, per crew** (`HuntFight::charge_strike_wear`), the sled per biomass hauled | the crew's own narrowed kit for the weapon; the assignment's kit for the sled |
-| `systems/expeditions.rs` — the raid's take | the weapon per blow landed, per crew; the sled per biomass hauled | the party's launch-time kit, narrowed per crew for the weapon |
+| `systems/expeditions.rs` — a party's roadside take | the weapon per blow landed, per crew; the sled per biomass hauled | the party's launch-time kit, narrowed per crew for the weapon |
 | `systems/expeditions.rs` — the scout's roadside kill | likewise | likewise |
 | `systems/expeditions.rs` — a provisioned party's gather | baskets, per biomass gathered off the stand | the party's launch-time kit supplies `forage_carry` — a party sent out on `none` gathers by hand and wears nothing |
 | `visibility_systems.rs` — `calculate_visibility` | wayfinding, per tile first revealed | only a **scout vantage's** first sightings, and only for the band that posted it |
@@ -2545,15 +2539,13 @@ rates to two herds in the same turn; only the *mask* varies per assignment.
 | verb | grammar |
 |---|---|
 | `assign_labor` | `… forage <x> <y> [floor] [species] <workers> [kit <id>]` / `… hunt <herd> [floor] <workers> [kit <id>]` |
-| `send_denial_raid` | `… <party_workers> <fauna_id> [kit <id>]` |
+| `send_expedition` / `station_expedition` | `… [kit <id>]` |
 
 **`kit <id>` is a NAMED token, order-independent within the tail.** Named rather than positional
 because `assign_labor`'s per-role tails already carry optional positionals (`hunt <herd> [floor]
 <workers>`) and another would make one of them un-omittable; the space-separated `name value` shape is the repo's existing one
 (`queue_espionage_mission … owner 1 target 2 tier 2`, `counterintel_budget … reserve 40`) rather than
-an invented `kit=<id>`. It is also **the one token the denial raid's otherwise closed grammar
-admits** — a kit is a property of the *party*, not of the mission, so it is the only order a raid
-carrying no floor still has to give.
+an invented `kit=<id>`.
 
 **An unknown id, or one whose `jobs` does not cover the verb, is a command failure with a reason.**
 Never a silent fall back to the default: naming a kit is how the player *compares* tiers, so a quiet
@@ -2566,9 +2558,8 @@ There is no surface left that quotes one kit to everybody. The forecast query
 (`core_sim/src/forecast_query.rs`) takes `kit_id` as an **argument** and resolves the party against
 the **asking band's live `BandEquipment`**, so a band whose spears have run dry is quoted the attack
 it actually has — intrinsic `1`, which against a Red Deer's `defense 1.0` is an effective **zero** and
-no party of any size works. The launch feed line (`launch_forecast_party` + `launch_forecast_haul`),
-the in-flight delivery ETA and both assign-time compose seeds (`hunt_source_yield_preview` /
-`forage_source_yield_preview`) were already priced at the chosen kit.
+no party of any size works. Both assign-time compose seeds (`hunt_source_yield_preview` /
+`forage_source_yield_preview`) are priced at the chosen kit.
 
 **`defaultKitId` still rides that per-species quote, and it is what is left of the two retired
 tables' machinery.** `snapshot/capture.rs` resolves one `QuotedParty` per *species × source axis*
@@ -2576,15 +2567,6 @@ tables' machinery.** `snapshot/capture.rs` resolves one `QuotedParty` per *speci
 answer by construction. What went with the tables is the two id fields that used to disclaim them —
 the query takes the kit as an argument and echoes it on every row, so there is nothing left to
 disclaim.
-
-**This section used to say the opposite**, and the reason it could is worth keeping: the two per-herd
-estimate tables were quoted at the hunt job's default kit over a *fresh* component set, published
-`huntTripEstimatesKitId` / `denialEstimatesKitId` so a client could **refuse** to present them for
-another selection, and were ~95% of snapshot capture — so a kit axis multiplied a cost that was
-already dominant. Retiring the tables in favour of an on-demand query removed the cost and the
-disclaimer together: measured, capture went from **49.51 ms to 3.15 ms** and the herd pass from
-**46.22 ms to 0.06 ms** (`expeditions.md` → "What the query replaced, and what it cost"). A
-disclaimer is what you publish when you cannot answer the question; the answer is better.
 
 ## Which kit a QUARRY wants is DERIVED, never authored
 
@@ -2704,16 +2686,8 @@ failure, never a silent fall back"* exists to prevent, arriving through the **ab
 The named path is untouched and is still the only validated one. `LaborAssignment` stores the
 *resolved* choice, so a replayed command is unaffected.
 
-**The raiding verb resolves through the SAME seam** — `resolve_raid_kit` builds a
-`LaborTarget::Hunt` naming the raid's herd and hands it to `default_kit_for_target`, rather than
-carrying a second resolution. A raid that took `default_kits.hunt` on the absent token while the herd
-published its own is the launch-sheet form of the same defect: the client's sheet reads
-`defaultKitId` and asks its forecast at that id, so the forecast the player committed from would
-**not** be the one the party went out on. The
-kit is still resolved before the party is drawn off the band, so a bad id refuses the launch outright.
-
-`Expedition` stores the *resolved* choice and prices its whole life from it, so a raid launched on
-the herd's default keeps that kit even after the herd is penned or the roster is retuned.
+`Expedition` stores the *resolved* choice and prices its whole life from it, so a party keeps the kit
+it left with even after the roster is retuned.
 
 **`default_kits.hunt` stays the fallback and the answer for every surface with no quarry**: a
 Forage / Scout / Warrior row, a herd id the registry does not carry, a species the roster cannot
@@ -2729,7 +2703,6 @@ re-derivation, because the claim is that two surfaces agree and a re-derivation 
 | `kit_selection::a_warren_defaults_to_the_trap_and_a_deer_to_the_spear_on_the_wire` | the score, off the **encoded** envelope, with an `assert_ne!` liveness half |
 | `kit_selection::a_corralled_herd_defaults_to_the_pen_kit_and_a_wild_one_of_the_same_species_does_not` | the source axis — the same species, penned and ranging, compared **to each other**, so a constant fails |
 | `server::tests::a_hunt_row_with_no_kit_named_stores_the_kit_the_wire_published_for_that_herd` | `assign_labor`'s absent-token path |
-| `server::tests::a_raid_with_no_kit_named_launches_on_the_kit_the_wire_published_for_that_herd` | `send_denial_raid`'s, with the same `assert_ne!` against the job default |
 
 ## On the wire
 
@@ -2762,9 +2735,7 @@ picker could quote a fresh kit's numbers while no readout could state a scout's 
 warrior's actual tier, or the cliff when either runs dry.
 
 
-The kit selection adds the fields below, all append-only. `HerdTelemetryState` carries no
-`huntTripEstimatesKitId` / `denialEstimatesKitId`: such fields would only disclaim the estimate
-tables, which are gone.
+The kit selection adds the fields below, all append-only.
 
 | Field | Meaning |
 |---|---|
@@ -2774,7 +2745,7 @@ tables, which are gone.
 | `LaborAssignment.kitId:string` | The kit that row's yields are priced at, **resolved** — never "unspecified" and never `""`: a band-wide role publishes its own job's default now |
 | `LaborAssignment.kitWorkersHolding:float` | **Workers on THIS row holding a complete `kitId` kit**, over the `workers` already on the row — *"2 of 4 outfitted"*. Before it a work row structurally could not say it was short: it named its kit and nothing about how far that kit went. It is the **`min` over the kit's items** of that row's `workers_holding`, because three spears and no sled field *zero* stalking kits rather than three; the per-item reading is `KitItemCondition.workersHolding`, which is where a readout goes to name *which* thing is missing. **`== workers` when the kit carries nothing** — `none` has nothing to be short of, and a `0` there would read as *everybody short* |
 | `KitOption.itemIds:[string]` | **Which items the kit carries** — its `equipment.json` `uses` list verbatim, in config order (`big_game` → `["spears", "sled"]`). The tiers beside it are numbers and name no item, so without this a durability readout has to guess which component produced them — and the guess was `attack → "spears"`, which quoted a Trapping party the spears' condition. An **empty** list is a real answer (`none` carries nothing), never "unknown" |
-| `HerdTelemetryState.defaultKitId:string` | **The kit THIS HERD wants** — what the hunt compose sheet opens on, and what `assign_labor … hunt <herd> <n>` **and both raiding verbs** resolve with no `kit` token. Derived at the fresh tier from the take score against the species, *except* for a **corralled** herd, which takes the kit supplying `EquipmentStat::HuntCarry` (a pen has no stalk to score — see "A PEN is not a scoring question"). **It names the kit the sheet OPENS ON, never a rate**. Empty only for a species the roster cannot resolve, which falls back to `defaultHuntKitId`. See "Which kit a QUARRY wants is DERIVED" |
+| `HerdTelemetryState.defaultKitId:string` | **The kit THIS HERD wants** — what the hunt compose sheet opens on, and what `assign_labor … hunt <herd> <n>` resolves with no `kit` token. Derived at the fresh tier from the take score against the species, *except* for a **corralled** herd, which takes the kit supplying `EquipmentStat::HuntCarry` (a pen has no stalk to score — see "A PEN is not a scoring question"). **It names the kit the sheet OPENS ON, never a rate**. Empty only for a species the roster cannot resolve, which falls back to `defaultHuntKitId`. See "Which kit a QUARRY wants is DERIVED" |
 
 ### `huntCrews` — the composed party, because ONE tier per band says the reassuring half
 
@@ -2801,7 +2772,7 @@ head count.
   not a second path to the same answer.
 - **An in-flight party's head count is its own workers**, because a party carries one kit and works
   no sources: its `LaborAllocation` is empty, and reading a `0` off that would publish an outfitted
-  raid as holding nothing.
+  party as holding nothing.
 
 **`KitItemCondition.workersHolding` / `workersOnQuotedJob` are the same fact one level down, and
 they are ONE SENTENCE** — *"spears 87 · **10 of 17**"*, with no client dividing anything (it could

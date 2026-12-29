@@ -143,11 +143,8 @@ const WAR_PARTY_BUTTON := "War party…"
 const WAR_PARTY_TOOLTIP := "Send some of the militia to raid another people's band.\nThey do no work while away."
 const WAR_PARTY_TITLE := "WAR PARTY"
 const WAR_PARTY_COUNT_KEY := "People"
-const WAR_PARTY_FOOD_KEY := "Food (turns)"
-const WAR_PARTY_FOOD_PLACEHOLDER := "default"
 const WAR_PARTY_CANCEL := "Cancel"
 const WAR_PARTY_NODE_COUNT := "WarPartyCount"
-const WAR_PARTY_NODE_FOOD := "WarPartyFood"
 const WAR_PARTY_NODE_SEND := "WarPartySend"
 const WAR_PARTY_NODE_CAN_GO := "WarPartyCanGo"
 ## The cohort's own count of how many a war party can take this turn (militia and workers to spare).
@@ -353,6 +350,9 @@ const BATTLE_ROW_LABEL_WIDTH := 96.0
 const BATTLE_WHERE_WIDTH := 40.0
 const BATTLE_BAR_HEIGHT := 12.0
 const BATTLE_BAR_MIN_WIDTH := 120.0
+## The group rows' minimums in the narrow panel, where the three order buttons take most of the width.
+const BATTLE_BAR_NARROW_MIN_WIDTH := 72.0
+const BATTLE_ROW_LABEL_NARROW_WIDTH := 72.0
 const BATTLE_MARK_BOX := 16.0
 const BATTLE_MARK_FONT_SIZE := 13
 const BATTLE_TICK_WIDTH := 2.0

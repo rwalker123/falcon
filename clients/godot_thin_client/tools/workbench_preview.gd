@@ -93,6 +93,13 @@ func _ready() -> void:
 	await _settle()
 	await _save("workbench_tuning_comfortable")
 	_assert_rows_fit()
+	_assert_table_row_patch()
+	# The table groups themselves, one per configured row.
+	_shell._scroll.ensure_control_visible(_spin_at(_tuning_page(), TABLE_ROW_KIND, TABLE_ROW_POINTER))
+	await _settle()
+	await _save("workbench_tuning_table")
+	_shell._scroll.scroll_vertical = 0
+	await _settle()
 	# The END of the page, where the far-kin kinds (supply_network, connections, intensification_ladder)
 	# sit: scrolled to the bottom for one frame, then back to the top so later frames are unchanged.
 	_shell._scroll.scroll_vertical = int(_shell._scroll.get_v_scroll_bar().max_value)
@@ -268,6 +275,44 @@ func _assert_patch_is_sparse() -> void:
 		return
 	print("workbench_preview: assert OK — patch is sparse (%d kinds, %d pointers)"
 		% [patches.size(), DIRTY_EDITS.size()])
+
+
+## A row of a manifest `tables` entry and the value it is given.
+const TABLE_ROW_KIND := "command"
+const TABLE_ROW_POINTER := "/statistics/daring/gives/attacking"
+const TABLE_ROW_VALUE := 0.006
+
+func _spin_at(page: ConfigTuningPage, kind: String, pointer: String) -> SpinBox:
+	for row in page._rows:
+		if row["kind"] == kind and row["pointer"] == pointer:
+			return row["spin"]
+	_fail("no row at %s %s — the manifest moved" % [kind, pointer])
+	return null
+
+
+## **A TABLE ROW'S EDIT LANDS UNDER ITS OWN ID**, with its sibling rows and parameters left out. The row is
+## found by pointer, because every table row carries the same labels. The edit is taken back afterwards.
+func _assert_table_row_patch() -> void:
+	var page := _tuning_page()
+	if page == null:
+		return
+	var spin := _spin_at(page, TABLE_ROW_KIND, TABLE_ROW_POINTER)
+	if spin == null:
+		return
+	var before := spin.value
+	spin.value = TABLE_ROW_VALUE
+	var patches: Dictionary = page.build_patches()
+	spin.value = before
+	# Keys at every depth, and the value within a step's float error.
+	var effects: Dictionary = patches.get(TABLE_ROW_KIND, {}).get("statistics", {}).get("daring", {}) \
+		.get("gives", {})
+	if patches.keys() == [TABLE_ROW_KIND] and patches[TABLE_ROW_KIND].keys() == ["statistics"] \
+			and patches[TABLE_ROW_KIND]["statistics"].keys() == ["daring"] \
+			and patches[TABLE_ROW_KIND]["statistics"]["daring"].keys() == ["gives"] \
+			and effects.keys() == ["attacking"] and is_equal_approx(effects["attacking"], TABLE_ROW_VALUE):
+		print("workbench_preview: assert OK — a table row's edit patches %s alone" % TABLE_ROW_POINTER)
+	else:
+		_fail("table row patch is %s, expected %s alone at %s" % [patches, TABLE_ROW_VALUE, TABLE_ROW_POINTER])
 
 
 ## The row the staged-state assertion drives, and the two values it drives it between.

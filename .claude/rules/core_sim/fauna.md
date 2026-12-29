@@ -104,12 +104,8 @@ two slots, which the ordering check (`corral >= pastoral` — the pen breeds at 
 pastoral rung's `r × 2`) catches even on an inedible quarry, where there is no food sibling to tie
 to.
 
-**Deliberately out of scope: the denial raid's wasted materials.** A carcass left on the range takes
-its hide with it, and `DenialForecast` still says nothing about that. **The reason is a decision, not
-a shape problem** — `DenialRow.deliveredMaterial` proves a per-material vector states a projection
-fine, and the *delivered* half is built. The waste is already legible as a percentage, so its material
-twin buys a second reading of a fact the sheet states. Do not add a flat "wasted materials" scalar —
-see `expeditions.md`.
+**The kill a hunt leaves on the range states no materials.** Its `wasted` is the food it would have
+been; do not add a flat "wasted materials" scalar.
 
 ## Fauna & Wild Game
 
@@ -407,7 +403,7 @@ field today; a future tamed wolf→dog would keep its rung's `drift_to_owner`).
     `pursuit_radius` at 30%, a starving adjacent one at 100%.
   - **Walking in.** In the `Pursue` dispatch a pack with a `raid_target` whose band exists steps toward that camp
     through `fauna::march_on_camp`: `fauna::map_steps_this_turn` steps (the one seam for a pack's map pace, one
-    today; not the in-battle `movement::hexes_this_turn`) toward the camp tile at the species' own pace, `dwell_turns`
+    today; not the pace people travel by, `travel.md`) toward the camp tile at the species' own pace, `dwell_turns`
     cadence included (a turn with dwell left is spent standing, a move restarts the dwell: the same pace as roaming
     and pursuit; `wait_out_dwell` / `restart_dwell`), stopping on the camp, whose tile is always a legal step (a camp on
     barren ground does not turn the pack away). It is **exempt from the watched ring**: no push-out, no
@@ -495,10 +491,6 @@ verbs — a free-form `species` string means new species need no schema change).
 >   without a reader (`checkpoints.md` → "The client view carries no save state at all any more").
 > - **A hunted herd stays visible for free** — `calculate_visibility` reveals `worked_source_sight_range`
 >   around each worked Hunt herd's tile, so a herd your band is working is always `Active`.
-> - **Known gap:** a raiding party's target herd is *not* revealed (an expedition is
->   `Without<Expedition>`-excluded from live faction reveal; its discoveries are comm-range gated), so
->   a distant target is not published. The party names it anyway — `expeditionTargetSpecies` rides
->   the *cohort*, not the herd.
 > - **Per-faction snapshots are still a future arc.** The capture has ONE `ViewerFaction`, so this
 >   closes the leak for the single-viewer stream the game ships today; true competitive MP needs a
 >   per-faction capture.
@@ -745,19 +737,16 @@ deleted along with the Fog-of-Knowledge `fogRaster` overlay it existed to feed (
 > across B × {fast, slow}, and `forage::stance_probe`'s property tests sweep the whole dial on both
 > webs. **The regression guard against reintroducing a rate** — do not weaken it.
 >
-> **The kill-credit bank has LEFT the resident take path** (`Herd::hunt_credit`). Under escapement the
-> ceiling is a *stock*, and banking a stock compounds it — the herd would hand over its whole surplus
-> every turn plus everything it had already handed over. The accumulator the bank provided is now the
-> herd's **own standing biomass**: a mammoth held at floor `0.5` regrows ~120/turn against an 800 body,
-> so the room crosses one body after ~7 turns and `quantise_animal_take` pays exactly the
-> wait-then-one pulse the bank used to produce. Same cadence, one fewer piece of state. **The
-> expedition keeps its own use of the field** — `expedition_take_biomass` banks the *party's*
-> processing throughput to meter when the next whole animal is ready, a different quantity.
+> **No kill-credit is banked.** The escapement ceiling is a *stock*, and banking a stock compounds it
+> — the herd would hand over its whole surplus every turn plus everything it had already handed over.
+> The wait between kills is the herd's **own standing biomass**: a mammoth held at floor `0.5` regrows
+> ~120/turn against an 800 body, so the room crosses one body after ~7 turns and
+> `quantise_animal_take` pays a wait-then-one pulse.
 >
 > **A projection averages the kill over the retreat's outcomes; it never hands the fight the
 > retreat's mean.** `fauna::expected_kill_over_retreat` is the seam `HuntProjection::step` and
-> `project_arrivals_hunt` share, `fauna::kill_over_retreat` its band-edge form that the raid and
-> denial projections read (`systems::expeditions::RaidRoll::Forecast`), and the seeded row and the
+> `project_arrivals_hunt` share, `fauna::kill_over_retreat` its band-edge form that the finish
+> forecast reads, and the seeded row and the
 > crew curve read the same outcomes through `fauna::OutcomeKills` — because the fight's per-turn
 > clamp to the bodies standing is concave. No forecast path hands `HuntDraw::EXPECTED` or a
 > `HuntDraw::Quantile` to the retreat any more; the quantile reaches the **fight** only. See
@@ -786,28 +775,18 @@ deleted along with the Fog-of-Knowledge `fogRaster` overlay it existed to feed (
 >   by nobody, while the species' `materials` rows beside it named the same take's actual hide and
 >   bone. What a rung decides is still *how much biomass*; what a species decides is now its food
 >   rate **and what it is made of**.
-> - **A floor-`0` take pays a WINDFALL**, and the retired `delivers_food` predicate is gone (not adjusted).
->   Its premise — *"denial carries nothing home"* — is what the arc reverses: denial is the END STATE
->   (the species is gone, for you and everyone else), not a promise the carcasses were thrown away.
->   Its readers now ask the **species** (`HuntYield::edible`); the *intensity* fact it smuggled — the
->   strip case has no escapement floor to spend, so no party-side stop ends its trip — is stated as
->   `floor <= STRIP_IT_BARE` at the completion in `systems::expeditions` (the live arm and the
->   projection alike), a number rather than a variant. **It never meant "ignores the pack's carry
->   cap"**: a floor-`0` party hauls its real pack like every other, and the spell where it did not is
->   why its waste read `0` — see `expeditions.md` → "Denial is a MISSION, not a floor".
->   `FollowPolicy::Eradicate` is deleted, so the old `matches!(policy, Eradicate)` spelling this file
->   carried would not compile.
+> - **A floor-`0` take pays a WINDFALL**: taking everything is the END STATE (the species is gone,
+>   for you and everyone else), not a promise the carcasses were thrown away. Readers ask the
+>   **species** what it pays (`HuntYield::edible`), and a floor-`0` party hauls its real pack like
+>   every other.
 >
-> **THE ONE CLAUSE A DENIAL RAID DROPS.** `quantise_animal_take` takes a `fauna::EngagementStop`:
-> a hunt bounds the kill by what its pack seats (`fauna::animals_the_pack_seats`) — *hunters do not
-> kill what they cannot use* — and a **denial raid** does not, which is the single line separating
-> the two missions. `carried` is the same expression under both, so a raid still banks what it can
-> haul and the rest is `wasted`. (A hunt or pen slaughter reads only the kill-stop half of this: it
-> keeps `killed_biomass()`, never `carried` — see below.) The
+> **ONE CLAUSE A HUNT THAT LEAVES ITS KILL DROPS.** `quantise_animal_take` takes a
+> `fauna::EngagementStop`: a hunt bounds the kill by what its pack seats
+> (`fauna::animals_the_pack_seats`) — *hunters do not kill what they cannot use* — and one set to
+> leave its kill does not. `carried` is the same expression under both and the rest is `wasted`. The
 > escapement floor is a *number* and the pack is a *bound*, so no value of the first reaches the
-> second — which is why denial is a mission and not a floor preset. `fauna::herd_past_recovery` is
-> its win condition (`collapse_fraction · K`, read through `classify_ecology_phase`). Rationale:
-> `.claude/rules/core_sim/expeditions.md` → "Denial is a MISSION, not a floor".
+> second. `fauna::herd_past_recovery` is what ends such a hunt (`collapse_fraction · K`, read through
+> `classify_ecology_phase`). See `work-party.md` → "Leave the kill".
 >
 > **THE TAKE IS FOUR STEPS, AND THE WHOLE-ANIMAL QUANTUM SITS ON EXACTLY ONE OF THEM.**
 >
@@ -832,8 +811,8 @@ deleted along with the Fog-of-Knowledge `fogRaster` overlay it existed to feed (
 > The kill-stop (`quantise_animal_take` / `EngagementStop::WhenPackFull`) still binds a **posted**
 > kill — a party stops engaging once its pack seats the take — and the staffing plan
 > (`workers_needed`, `hunt_haul_workers`, `huntUsefulWorkers`) keeps its carriers on a camp row too,
-> because a herd near camp today may be beyond reach tomorrow; and `carried`/`wasted` survive on `AnimalTake` only for the
-> denial raid and expeditions, whose party walks away from the rest. A hunt's and a pen's row
+> because a herd near camp today may be beyond reach tomorrow; and `carried`/`wasted` survive on `AnimalTake` only for a
+> hunt that leaves its kill and for expeditions, whose party walks away from the rest. A hunt's and a pen's row
 > `wasted` (`wastedYield` on the wire) is a structural `0`; a big camp kill rots in the larder
 > (`spoilage::rot_band_larders`, at the end of its shelf life) rather than at the kill. The projections (`HuntProjection::step`,
 > `forecast_take_outcomes`, the arrival schedule) read `killed_biomass()` too, so forecast and turn
@@ -855,8 +834,7 @@ deleted along with the Fog-of-Knowledge `fogRaster` overlay it existed to feed (
 >   fractional the retreat keeps the part body in closed form (`animals_that_stay` draws the whole
 >   bodies and multiplies the remainder by `1 − wariness`), and `combat::DamageLedger` banks the damage
 >   struck at it — so a lone boar hunter finishes a body about every fourth turn instead of flooring to
->   zero for ever. `Herd::hunt_credit` stays the expedition's alone: fight progress is already
->   accumulated, and a second meter over the same wait would count it twice.
+>   zero for ever. That ledger is the only meter over the wait.
 > - **The carry arm rounds UP** (`fauna::animals_the_pack_seats`, `ceil`, never below one body). It was
 >   `floor(collection / body_mass)`, so a party able to carry `1.5` animals killed one and left half its
 >   pack idle every turn. It now kills the animal at the top of the load, hauls what fits and wastes the
@@ -1092,28 +1070,15 @@ deleted along with the Fog-of-Knowledge `fogRaster` overlay it existed to feed (
 >     and for why all six take/forecast paths call the one helper.
 >
 >     **WHICH bound actually ran out is an OUTPUT now** — `fauna::hunt_take_bound` →
->     `HuntTakeBound { Engagement, Floor, Throughput, Carry, Fight }`, carried on `HuntOutcome` beside
+>     `HuntTakeBound { Engagement, Floor, Carry, Fight }`, carried on `HuntOutcome` beside
 >     `engaged` and `fled` and published on the `hunt_report` feed line (`event-feed.md`). It is a
 >     *reading* of the same terms `quantise_animal_take` was handed, through the same helpers
 >     (`whole_animals` for the room, `animals_the_pack_seats` for the carry), so the named bound and
 >     the paid take cannot disagree about what "affordable" or "carryable" mean; ties resolve
->     `Floor/Throughput → Carry → Fight/Engagement`, stated on the function.
+>     `Floor → Carry → Fight/Engagement`, stated on the function.
 >
->     **`Throughput` is split out of `Floor`, and the function takes a SECOND ceiling to do it.** A
->     detached party's take ceiling is its kill-credit bank clamped to the herd's escapement room
->     (`systems::expedition_take_biomass`), not the room itself — so a raid banking toward one
->     800-unit mammoth body reported *"the herd could not spare another whole animal"* with fifteen
->     mammoths standing there. `hunt_take_bound` therefore takes `escapement_room` beside
->     `take_ceiling` and compares the two **in whole animals**: fewer affordable than sparable means
->     the party's own throughput bound the turn. The two readings have opposite remedies — `Floor`
->     says *leave*, `Throughput` says *bring more hands*. A resident band passes its ceiling for both
->     (its ceiling **is** the escapement stock), so `Throughput` is unreachable for it by construction
->     rather than by a flag. Pinned by
->     `denial_raid::a_bank_bound_raid_reports_its_throughput_and_not_the_herds_floor`, which read
->     `floor` on 60 of 60 reports before the split. It exists for §11's
->     first open question: for most species the escapement floor binds long before engagement does, so
->     an `engage_rate` authored too low silently becomes a **second floor** — and `bound=engagement`
->     is what makes that visible rather than mysterious.
+>     `bound=engagement` is what makes an `engage_rate` authored too low — a silent **second floor** —
+>     visible rather than mysterious.
 >
 >     **The fight is also the one bound with MEMORY.** Damage carries between turns on `Herd::wounds`
 >     (`combat::DamageLedger`), so a party whose blows are light against the body brings down
@@ -1328,7 +1293,7 @@ party that follows it (`work-party.md`). Scout extends the band's live sight ran
 in `calculate_visibility` by posting forward-observer vantages (posted out to the scouting range
 in all 6 hex directions, LOS revealed from each — re-marked Active every turn while scouts are
 staffed, posted at `scout_vantage_posting_distance` from the staffed reach); Warrior is inert until the predator slice. `move_band <faction> <band> <x> <y>` sets a `BandTravel` component that
-`advance_band_movement` steps at `band_move_tiles_per_turn`/turn. `assign_labor` sets one target's
+`advance_band_movement` walks by travel time (`travel.md`). `assign_labor` sets one target's
 worker count (0 unassigns; clamps to free headroom); **`cancel_order <faction_id> [band_id]
 [all|work|roles]`** clears the assignments its **scope** names — `all` (the default when the token is
 omitted, and the historical behaviour) clears every assignment **and** stops movement (fully idle),

@@ -38,6 +38,10 @@ const RUNG_ORDER: Array[String] = [RUNG_ALERT, RUNG_NOTABLE, RUNG_ROUTINE]
 ## since an unknown kind that defaulted to Alert would interrupt for anything the sim ever adds.
 const DEFAULT_RUNG := RUNG_ROUTINE
 
+## An army event's `hex=x,y` token, and the `side=` of an overrun headquarters the reader took.
+const HEX_TOKEN := "hex="
+const OVERRUN_SIDE_ATTACKER := "attacker"
+
 # ---- the three channels ----------------------------------------------------
 const CHANNEL_WORLD := "world"
 const CHANNEL_SYSTEM := "system"
@@ -100,6 +104,9 @@ const ARMY_SIGHTED_ATTACK_TEXT := "Attack"
 const ARMY_SIGHTED_KEEP_GOING_TEXT := "Keep going"
 const ARMY_SIGHTED_ATTACK_TOOLTIP := "Open the order of battle and pick who goes after this army."
 const ARMY_SIGHTED_KEEP_GOING_TOOLTIP := "Leave it be: nothing is sent."
+## **An army the viewer's unit was sent at got away** (`war.rs`): one row per unit that was after it. The dock's label and the
+## result panel word it through `HudAftermathVocab` (`escape_label`, `escape_model`).
+const KIND_ARMY_GOT_AWAY := "army_got_away"
 const KIND_CAMP_RAIDED := "camp_raided"
 const KIND_CAMP_RAZED := "camp_razed"
 const KIND_CAMP_CONQUERED := "camp_conquered"
@@ -109,6 +116,11 @@ const KIND_CAMP_WITHDRAWN := "camp_withdrawn"
 const KIND_BATTLE_WITNESSED := "battle_witnessed"
 ## The four victory outcomes, one `camp_*` event pair each.
 const CAMP_KINDS: Array[String] = [KIND_CAMP_RAIDED, KIND_CAMP_RAZED, KIND_CAMP_CONQUERED, KIND_CAMP_WITHDRAWN]
+## Kinds whose label says everything their tokens do (who, where, how far, what happened): no detail phrase is drawn.
+const LABEL_ONLY_KINDS := [KIND_ARMY_GOT_AWAY, KIND_ARMY_SIGHTED, KIND_SCOUTS_SIGHTED, KIND_ARMY_CLOSING,
+	KIND_ARMY_AT_GATES, KIND_PREDATOR_SIGHTED, KIND_PREDATOR_CLOSING, HudWarnVocab.KIND_HOSTILITY,
+	HudWarnVocab.KIND_SOURCE_SCATTERED, HudWarnVocab.KIND_SOURCE_HOLD_ENDED, HudWarnVocab.KIND_SOURCE_RAZED,
+	HudWarnVocab.KIND_SOURCE_TAKEN]
 const SIDE_LOST := "lost"
 const SIDE_GAINED := "gained"
 ## The label each row reads, composed client-side in the viewer's own words (the sim's "X was raided by Faction 1" says
@@ -286,6 +298,8 @@ const IGNORED_KINDS := {
 ##     or losing a person is the plainest such change there is — while a person having a birthday is
 ##     not, however consequential the bracket it moves them into.
 const RUNG_BY_KIND := {
+	HudLeaderVocab.EVENT_DIED: RUNG_ALERT,
+	HudLeaderVocab.EVENT_OVERRUN: RUNG_ALERT,
 	# Alert — violence, an investment lost, and the client's own faults.
 	KIND_BATTLE_STARTED: RUNG_ALERT,
 	KIND_BATTLE_GROUP_BROKE: RUNG_ALERT,
@@ -296,6 +310,15 @@ const RUNG_BY_KIND := {
 	# (the only per-row override matches a `key=value` fragment on ANY kind), so `side=lost` raids cannot be
 	# louder than `side=gained` ones.
 	KIND_CAMP_RAIDED: RUNG_NOTABLE,
+	# **WARN OFF A SOURCE** (#844): these two are Notable receipts, and an Alert only when the line is bad news for the
+	# viewer (a crew of OURS scattered, hostility someone else opened): `HudWarnVocab.is_bad_news`, read by the dock's
+	# `_resolve_rung`. A scatter WE did to them is not bad news. A hold ending, a raze and a take are Notable.
+	HudWarnVocab.KIND_HOSTILITY: RUNG_NOTABLE,
+	HudWarnVocab.KIND_SOURCE_SCATTERED: RUNG_NOTABLE,
+	HudWarnVocab.KIND_SOURCE_HOLD_ENDED: RUNG_NOTABLE,
+	HudWarnVocab.KIND_SOURCE_RAZED: RUNG_NOTABLE,
+	HudWarnVocab.KIND_SOURCE_TAKEN: RUNG_NOTABLE,
+	KIND_ARMY_GOT_AWAY: RUNG_NOTABLE,
 	KIND_ARMY_SIGHTED: RUNG_NOTABLE,
 	KIND_SCOUTS_SIGHTED: RUNG_NOTABLE,
 	KIND_ARMY_CLOSING: RUNG_ALERT,
@@ -367,6 +390,12 @@ const RUNG_BY_KIND := {
 	# "The elders' council forms; Orrin speaks for it") already names the person and the form, so
 	# `kind` (hidden below) and `name` add nothing as raw tokens.
 	"leader_emerged": RUNG_NOTABLE,
+	# **A LEADER JOINING THE POOL OR TAKING A POST** (#956): who speaks for whom changed, nothing is lost.
+	# Their `leader=` details are ids and repeats of the label, so `EventDockPanel.detail_phrase` shows none.
+	HudLeaderVocab.EVENT_ROSE: RUNG_NOTABLE,
+	HudLeaderVocab.EVENT_POSTED: RUNG_NOTABLE,
+	# A leader grown old: there is still time to choose who follows.
+	HudLeaderVocab.EVENT_OLD: RUNG_NOTABLE,
 	# **A TRIBE FORMING, A BAND JOINING OR LEAVING ONE, A TRIBE BREAKING UP** (#861, detail `tribe=<id>`,
 	# plus `kind=` / `leader=` on a forming). Notable, `leader_emerged`'s rung: the people's organisation
 	# changed and nothing is lost. Left unlisted they took `DEFAULT_RUNG` and a tribe formed silently.
@@ -468,6 +497,7 @@ const CHANNEL_BY_KIND := {
 	KIND_MILITIA_SHORT: CHANNEL_BATTLES,
 	# War news is the WORLD's news, not the running account of a fight, so it stays off the Battles channel.
 	KIND_CAMP_RAIDED: DEFAULT_CHANNEL,
+	KIND_ARMY_GOT_AWAY: CHANNEL_BATTLES,
 	KIND_ARMY_SIGHTED: CHANNEL_BATTLES,
 	KIND_SCOUTS_SIGHTED: CHANNEL_BATTLES,
 	KIND_ARMY_CLOSING: CHANNEL_BATTLES,
@@ -626,12 +656,26 @@ const DEALING_NOTABLE_STATUS_TOKENS: Array[String] = [
 	"status=failed",
 ]
 
+## The stay-offer and promise lines that matter as much: a payment made or lost, a promise broken (#844). The one
+## `left` that does is the other people's, and `HudReplyVocab.parse` reads that.
+const PROMISE_NOTABLE_STATUS_TOKENS: Array[String] = [
+	"status=promise_broken", "status=paid", "status=payment_failed", "status=payment_lost",
+]
+
 ## Is this line one of those moments? A treaty line is Notable only when it is `status=offered` to us (a
 ## treaty ending is `is_treaty_end`'s). It is decided here rather than in `DETAIL_STATUS_STYLE` because
 ## that table's glyph is the rung's WARNING mark (`▾` on Notable, "less than you had") and an answer is
 ## not a loss: the row takes the Notable rung's own `✦` and ink.
 static func is_notable_dealing_line(kind: String, detail: String) -> bool:
 	var tokens := detail.split(" ", false)
+	if kind == KIND_TREATY or kind == KIND_DEALING:
+		# An answer to what WE asked, told to the sender (`HudReplyVocab`), and the promises kept or broken (#844).
+		if not HudReplyVocab.parse({"kind": kind, "faction": HudConst.PLAYER_FACTION_ID, "detail": detail},
+				HudConst.PLAYER_FACTION_ID).is_empty():
+			return true
+		for promise_token in PROMISE_NOTABLE_STATUS_TOKENS:
+			if tokens.has(promise_token):
+				return true
 	if kind == KIND_TREATY:
 		return tokens.has(OFFERED_STATUS_TOKEN)
 	if kind != KIND_DEALING:
@@ -692,12 +736,20 @@ static func apply_palette() -> void:
 		RUNG_ROUTINE: {"glyph": "◦", "color": HudStyle.INK_FAINT},
 	}
 	KIND_STYLE = {
+		HudLeaderVocab.EVENT_ROSE: {"glyph": "★", "color": HudStyle.SIGNAL},
+		HudLeaderVocab.EVENT_POSTED: {"glyph": "★", "color": HudStyle.SIGNAL},
 		KIND_BATTLE_STARTED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		KIND_BATTLE_ROUND: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		KIND_BATTLE_GROUP_BROKE: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		KIND_BATTLE_ENDED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
 		KIND_MILITIA_SHORT: {"glyph": "⚠", "color": HudStyle.HUNT_DANGER_ACCENT},
 		KIND_CAMP_RAIDED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		HudWarnVocab.KIND_HOSTILITY: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		HudWarnVocab.KIND_SOURCE_SCATTERED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		HudWarnVocab.KIND_SOURCE_HOLD_ENDED: {"glyph": "⚔", "color": HudStyle.WARN},
+		HudWarnVocab.KIND_SOURCE_RAZED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		HudWarnVocab.KIND_SOURCE_TAKEN: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
+		KIND_ARMY_GOT_AWAY: {"glyph": "⚔", "color": HudStyle.WARN},
 		KIND_ARMY_SIGHTED: {"glyph": "⚔", "color": HudStyle.WARN},
 		KIND_SCOUTS_SIGHTED: {"glyph": "⚔", "color": HudStyle.WARN},
 		KIND_ARMY_CLOSING: {"glyph": "⚔", "color": HudStyle.WARN},
@@ -733,6 +785,10 @@ static func apply_palette() -> void:
 			"rung": RUNG_NOTABLE},
 		# The party's HOME band is gone: nobody is left to feed or hear them, so the post ends.
 		"reason=home_gone": {"glyph": STATUS_REDUCED_GLYPH, "color": HudStyle.WARN,
+			"rung": RUNG_NOTABLE},
+		# **NO WAY THROUGH** — a party turns home, or a band stops or keeps trying, without the player asking. A line
+		# that also carries `status=lapsed` matches that token first and keeps the Alert rung.
+		"reason=no_way_through": {"glyph": STATUS_REDUCED_GLYPH, "color": HudStyle.WARN,
 			"rung": RUNG_NOTABLE},
 		# **ARRIVING AT THE REMEMBERED PLACE AND FINDING NOBODY** — the host (station) or the receiving
 		# band (trade) was not where the tie last saw them. Same rung as `host_gone`: a post or a
@@ -886,7 +942,7 @@ const SIM_DESTINATION_LABEL_FORMAT := "band %d"
 ## `systems::population::faction_label`, output `Faction N` — byte-identical or the swap silently no-ops). `from=` / `to=`
 ## on `migrated`, `band_changed_hands` and `party_defected` are FACTION ids; `EventDockPanel` swaps the
 ## sim's `Faction <id>` for the faction's published name (`FactionMark.faction_name`).
-const PEOPLE_ID_TOKEN_KEYS: Array[String] = ["from", "to", "with", "breaker", "faction"]
+const PEOPLE_ID_TOKEN_KEYS: Array[String] = ["from", "to", "with", "breaker", "faction", "by", "started_by", "against"]
 const SIM_FACTION_LABEL_FORMAT := "Faction %d"
 
 const BAND_ID_TOKEN_LABELS := {
@@ -910,6 +966,12 @@ const BAND_ID_TOKEN_LABELS := {
 ## label, `count` is why the label reads "Two children…" / "Four left…", and an `expedition` entity
 ## id was never for reading.
 const DETAIL_KEY_HIDDEN := {
+	# The warn-off lines (#844) say the unit, the place and the people in their LABEL; these are the join keys.
+	"unit": true,
+	"source": true,
+	"against": true,
+	"bands": true,
+	"opened": true,
 	"band": true,
 	"count": true,
 	"expedition": true,
@@ -954,6 +1016,10 @@ const DETAIL_KEY_HIDDEN := {
 	"kind": true,
 	"with": true,
 	"breaker": true,
+	# The promise-book lines' `by=` (who left, broke its word or failed to pay) and a hostility's `started_by=` are people the
+	# label names ("You left ...", "Faction N has attacked you"), swapped through `PEOPLE_ID_TOKEN_KEYS`.
+	"by": true,
+	"started_by": true,
 	"carrier": true,
 	"reported": true,
 	# `culture_pull`'s `faction=` is the pulling people, named in the label the same way as `from=`/`to=`.

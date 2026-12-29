@@ -2864,6 +2864,10 @@ pub struct RungRoutePayoff {
     /// Validated finite and in `0.0..=1.0`: above `1.0` a road would make a haul *worse*, which is not
     /// a rung on this ladder.
     pub friction_multiplier: f32,
+    /// **What the road does to travel time**: entering a hex with a kept road of this rung costs
+    /// the terrain's time times this (`docs/plan_terrain_movement.md` §3). `1.0` = no help.
+    /// Validated finite, above `0.0` and at most `1.0`, and never higher than the rung below.
+    pub travel_multiplier: f32,
 }
 
 impl RungDef {
@@ -5527,6 +5531,16 @@ impl LadderConfig {
                 ),
             });
         }
+        if payoff.travel_multiplier > below.travel_multiplier {
+            return Err(LadderConfigError::Invalid {
+                field: where_.to_string(),
+                constraint: "be no slower to travel than the rung below it".to_string(),
+                value: format!(
+                    "travel_multiplier {} above {}'s {}",
+                    payoff.travel_multiplier, requires, below.travel_multiplier
+                ),
+            });
+        }
         Ok(())
     }
 
@@ -6067,6 +6081,15 @@ fn validate_route_payoff(
             value: payoff.friction_multiplier.to_string(),
         });
     }
+    if !(payoff.travel_multiplier > 0.0 && payoff.travel_multiplier <= TRAVEL_UNCHANGED) {
+        return Err(LadderConfigError::Invalid {
+            field: format!("{where_}.route_payoff.travel_multiplier"),
+            constraint: format!(
+                "keep the travel multiplier above 0 and at most {TRAVEL_UNCHANGED}"
+            ),
+            value: payoff.travel_multiplier.to_string(),
+        });
+    }
     Ok(())
 }
 
@@ -6311,6 +6334,8 @@ pub const NO_FRICTION_LEFT: f32 = 0.0;
 /// A road that takes nothing off the base friction — the multiplier's ceiling, and the **game
 /// trail**'s live reading rather than a parked dial.
 pub const FRICTION_UNCHANGED: f32 = 1.0;
+/// Travel no faster than over the bare terrain: the multiplier of no road, and the ceiling of any.
+pub const TRAVEL_UNCHANGED: f32 = 1.0;
 
 /// **SIZE TIERS AND KNOWLEDGE GAINS ARE ENCLOSED-HERD CONFIG, VALIDATED AT BOOT** - a tier reads a
 /// fence's rings, so only an `enclosed` rung can declare one; gains are positive finite multipliers

@@ -988,14 +988,13 @@ fn spoilage_world_ordered(
             .stores
             .add_food_aged(A_LARDER_CLASS, scalar_from_f32(A_FULL_LARDER), 0);
         if setup.leader {
-            app.world.entity_mut(band).insert(core_sim::BandLeadership {
-                leader: Some(core_sim::BandLeader {
-                    name: "Ash".to_string(),
-                    kind: core_sim::LeaderKind::Chief,
-                    since_turn: 0,
-                }),
-                ..Default::default()
-            });
+            core_sim::give_band_leader(
+                &mut app.world,
+                band,
+                Some("Ash"),
+                core_sim::LeaderKind::Chief,
+                0,
+            );
         }
     }
     let mut allocation = LaborAllocation::default();
@@ -1013,6 +1012,7 @@ fn spoilage_world_ordered(
         fauna_id: "the_unseen_herd".to_string(),
         floor: 0.5,
         move_with_herd: false,
+        leave_kill: false,
     };
     allocation.set_assignment(hunt.clone(), 1, CREW as u32, None);
     allocation.last_yields[0].realized = income;
@@ -1316,6 +1316,7 @@ fn chief_world(leader: bool, lesson: bool, spare: f32, runs: usize) -> (App, Ent
             fauna_id: "the_unseen_herd".to_string(),
             floor: 0.5,
             move_with_herd: false,
+            leave_kill: false,
         },
         1,
         CREW as u32,
@@ -1330,15 +1331,18 @@ fn chief_world(leader: bool, lesson: bool, spare: f32, runs: usize) -> (App, Ent
     );
     app.world.entity_mut(band).insert(allocation);
     app.world.get_mut::<PopulationCohort>(band).unwrap().working = scalar_from_f32(CREW + spare);
-    let mut leadership = core_sim::BandLeadership::default();
+    app.world
+        .entity_mut(band)
+        .insert(core_sim::BandLeadership::default());
     if leader {
-        leadership.leader = Some(core_sim::BandLeader {
-            name: "Orrin".to_string(),
-            kind: core_sim::LeaderKind::Chief,
-            since_turn: 0,
-        });
+        core_sim::give_band_leader(
+            &mut app.world,
+            band,
+            Some("Orrin"),
+            core_sim::LeaderKind::Chief,
+            0,
+        );
     }
-    app.world.entity_mut(band).insert(leadership);
     if lesson {
         app.world
             .resource_mut::<DiscoveryProgressLedger>()

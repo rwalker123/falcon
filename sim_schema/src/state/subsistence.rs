@@ -908,6 +908,9 @@ pub struct HerdTelemetryState {
     /// The band whose work last advanced this herd's build meter (`0` = none). Appended last.
     #[serde(default)]
     pub builder_band: u64,
+    /// The viewer's own camp this wild pack has set off for (a band id), `0` for none. Appended last.
+    #[serde(default)]
+    pub heading_for_band: u64,
 }
 
 /// The `-1` "no Corral queued" sentinel of the pen-site pair.
@@ -1029,6 +1032,7 @@ impl Default for HerdTelemetryState {
             pen_site_y: no_pen_site(),
             owner: None,
             builder_band: 0,
+            heading_for_band: 0,
         }
     }
 }

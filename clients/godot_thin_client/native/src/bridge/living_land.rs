@@ -7,16 +7,20 @@
 use godot::prelude::*;
 
 use crate::living_land::compose::{
-    CampSize, Keep, MarkKind, PlantRung, Sacred, StoneRung, Wonder, WoodRung,
+    camp_places, CampSize, Keep, MarkKind, PlantRung, Sacred, StoneRung, Wonder, WoodRung,
+    MOST_CAMPS,
 };
 use crate::living_land::draw::INSTANCE_FLOATS;
 use crate::living_land::facts::{
     CampFact, Facts, Foreign, HerdFact, Job, Ladder, Patch, Sight, Work, Working,
 };
-use crate::living_land::world::{Frame, World};
+use crate::living_land::party::{PartyRow, IN_FRONT_OF_CAMP};
+use crate::living_land::world::{Frame, World, PARTY_FROM};
 
 const NO_OWNER: i32 = -1;
 const MONUMENT_RUNG: &str = "belief:monument";
+const GRANARY_RUNG: &str = "food_stores:granary";
+const RACK_RUNG: &str = "camp_stores:drying_rack";
 /// Instance buffers grow in these steps, so a frame seldom resizes one.
 const LEAST_INSTANCES: usize = 256;
 
@@ -131,6 +135,18 @@ impl LivingLandEngine {
     #[constant]
     const INSTANCE_FLOATS: i64 = INSTANCE_FLOATS as i64;
 
+    /// The hex radius in pixels from which a travelling party is people instead of an icon.
+    #[func]
+    fn party_from(&self) -> f32 {
+        PARTY_FROM
+    }
+
+    /// Hex radii in front of its camp's centre that a party waits, which is where its pulse rings.
+    #[func]
+    fn party_front_of_camp(&self) -> f32 {
+        IN_FRONT_OF_CAMP
+    }
+
     /// Cell sizes and grids of the two textures, for the shaders.
     #[func]
     fn layout(&self) -> VarDictionary {
@@ -153,6 +169,17 @@ impl LivingLandEngine {
             out.set(key, value as i64);
         }
         out
+    }
+
+    #[constant]
+    const MOST_CAMPS: i32 = MOST_CAMPS as i32;
+
+    /// Where the camps on a hex stand when this many bands share it, from its centre in hex radii, the
+    /// one in front first.
+    #[func]
+    fn camp_places(&self, camps: i64) -> PackedVector2Array {
+        let places = camp_places(camps.max(0) as usize).iter();
+        places.map(|(x, y)| Vector2::new(*x, *y)).collect()
     }
 
     #[func]
@@ -235,13 +262,17 @@ impl LivingLandEngine {
             .collect();
     }
 
-    /// The snapshot's `tile_improvements` rows. Only a finished monument is drawn.
+    /// The snapshot's `tile_improvements` rows. Only a finished monument or granary is drawn.
     #[func]
     fn set_improvements(&mut self, improvements: VarArray) {
-        self.facts.monuments = rows(&improvements)
-            .filter(|i| text(i, "current_rung") == MONUMENT_RUNG)
-            .map(|i| (int(&i, "tile_x"), int(&i, "tile_y")))
-            .collect();
+        let holding = |rung| {
+            rows(&improvements)
+                .filter(|i| text(i, "current_rung") == rung)
+                .map(|i| (int(&i, "tile_x"), int(&i, "tile_y")))
+                .collect()
+        };
+        self.facts.monuments = holding(MONUMENT_RUNG);
+        self.facts.granaries = holding(GRANARY_RUNG);
     }
 
     /// The hexes the player's bands hold sacred.
@@ -286,14 +317,20 @@ impl LivingLandEngine {
             .collect();
     }
 
-    /// `camps`: `{x, y, stage}`. `work`: labor rows with their camp's `camp_x` / `camp_y`, and a hunt's
-    /// `target_x` / `target_y` moved to where the herd is now.
+    /// `camps`: `{x, y, stage, improvements}`, the last its band's `band_improvements` rows; of the camps on
+    /// one hex the first stands in front. `work`: labor
+    /// rows with their camp's `camp_x` / `camp_y`, and a hunt's `target_x` / `target_y` moved to where the
+    /// herd is now.
     #[func]
     fn set_people(&mut self, camps: VarArray, work: VarArray) {
         self.facts.camps = rows(&camps)
             .map(|c| CampFact {
                 at: (int(&c, "x"), int(&c, "y")),
                 size: camp_size(&text(&c, "stage")),
+                rack: c
+                    .get("improvements")
+                    .and_then(|v| v.try_to::<VarArray>().ok())
+                    .is_some_and(|held| rows(&held).any(|i| text(&i, "current_rung") == RACK_RUNG)),
             })
             .collect();
         self.facts.work = rows(&work)
@@ -306,6 +343,31 @@ impl LivingLandEngine {
                 })
             })
             .collect();
+    }
+
+    /// The travelling parties, `{id, x, y, workers, color, camp}` and `tx`/`ty` while one is heading
+    /// somewhere. Answers the ids drawn as people; the rest keep their icon.
+    #[func]
+    fn set_parties(&mut self, parties: VarArray, time: f32) -> PackedInt64Array {
+        let rows: Vec<PartyRow> = rows(&parties)
+            .map(|p| {
+                let color = p
+                    .get("color")
+                    .and_then(|c| c.try_to::<Color>().ok())
+                    .unwrap_or(Color::WHITE);
+                let (tx, ty) = (int(&p, "tx"), int(&p, "ty"));
+                PartyRow {
+                    id: number(&p, "id").unwrap_or(0.0) as i64,
+                    at: (int(&p, "x"), int(&p, "y")),
+                    toward: (tx != NO_OWNER && ty != NO_OWNER).then_some((tx, ty)),
+                    workers: int(&p, "workers").max(0) as u32,
+                    color: [color.r, color.g, color.b],
+                    camp: p.get("camp").and_then(|v| v.try_to::<bool>().ok()) == Some(true),
+                }
+            })
+            .collect();
+        let drawn = self.world.set_parties(&rows, time);
+        PackedInt64Array::from(drawn.as_slice())
     }
 
     /// Forget what was standing, so the next picture opens as it is instead of coming up.

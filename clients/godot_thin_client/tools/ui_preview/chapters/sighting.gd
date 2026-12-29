@@ -132,8 +132,10 @@ func _march_picker() -> void:
 	var panel: OrderOfBattleView = oob.view_node()
 	(panel.find_child("March", true, false) as Button).pressed.emit()
 	await h._settle()
-	var pick := panel.find_child("ChooserPick", true, false) as Button
-	h._assert_hud("sighting: the chooser arms a map pick for its target", pick != null)
+	oob.toggle_send(4)
+	await h._settle()
+	var pick := panel.find_child(HudArmyVocab.SEND_GO_NAME, true, false) as Button
+	h._assert_hud("sighting: March on… arms a map pick for its target from the send bar", pick != null and not pick.disabled)
 	if pick != null:
 		pick.pressed.emit()
 		await h._settle()
@@ -147,17 +149,22 @@ func _march_picker() -> void:
 				chases += 1
 		h._assert_hud("sighting: clicking a sighted army on the map sends unit_attack, not unit_march",
 			chases > 0 and chases == _sent_units.size())
+		h._assert_hud("sighting: after the send a unit that was sent is on show, on its Orders tab",
+			_sent_units.any(func(payload: Dictionary) -> bool:
+				return int(payload.get(HudArmyVocab.PAYLOAD_UNIT, 0)) == int(oob._selected))
+			and String(oob._tab) == HudArmyVocab.TAB_ORDERS)
 	var chasing := ArmyFx.marching()
 	chasing[4]["target_unit"] = SPEARS_UNIT
 	chasing[4]["target_band"] = 0
 	chasing[4]["target_name"] = "Riverfolk Spears"
-	h._assert_hud("sighting: a unit chasing an army reads 'Chasing the Riverfolk Spears' (got '%s')"
+	h._assert_hud("sighting: a unit sent at an army reads 'Marching on the Riverfolk Spears' (got '%s')"
 		% HudArmyVocab.status_line(chasing[4]),
-		HudArmyVocab.status_line(chasing[4]) == "Chasing the Riverfolk Spears")
+		HudArmyVocab.status_line(chasing[4]) == "Marching on the Riverfolk Spears")
 	h._hud.update_army(chasing)
 	oob.select_unit(CHASER)
 	await h._settle()
 	await h._save("sighting_chasing")
+	await _order_line_checks(oob, chasing)
 
 ## A LAST-SEEN army (`in_sight` false) is drawn on the map and read on its card, and is never a TARGET: the server
 ## refuses `unit_attack` on it (`not_sighted`), so no list or button may offer it.
@@ -172,7 +179,9 @@ func _last_seen_not_offered() -> void:
 	await h._settle()
 	(oob.view_node().find_child("March", true, false) as Button).pressed.emit()
 	await h._settle()
-	(oob.view_node().find_child("ChooserPick", true, false) as Button).pressed.emit()
+	oob.toggle_send(4)
+	await h._settle()
+	(oob.view_node().find_child(HudArmyVocab.SEND_GO_NAME, true, false) as Button).pressed.emit()
 	await h._settle()
 	_sent_units.clear()
 	h._hud.notify_targeting_click({"x": GHOST_TILE.x, "y": GHOST_TILE.y})
@@ -197,3 +206,50 @@ func _last_seen_not_offered() -> void:
 	dock.queue_free()
 	await h._settle()
 	h._hud.update_sighted_armies(_sighted())
+
+
+## The order is said once, at the head of the Orders tab: from the turn it is given, with a link to the place, and nothing about it
+## in the header. The link closes the view and asks for the army's hex.
+func _order_line_checks(oob, chasing: Array) -> void:
+	var gathering := chasing.duplicate(true)
+	for unit in gathering:
+		if int(unit["id"]) == CHASER:
+			unit["status"] = HudArmyVocab.STATUS_ASSEMBLING
+	h._hud.update_army(gathering)
+	oob.select_unit(CHASER)
+	oob.select_tab(HudArmyVocab.TAB_ORDERS)
+	await h._settle()
+	var view: Control = oob.view_node()
+	var line := view.find_child("StatusLine", true, false) as Button
+	h._assert_hud("order line: the turn it is given it already says where (got '%s')" % (line.text if line != null else "no link"),
+		line != null and line.text == HudArmyVocab.ORDER_LINK_FORMAT % "Marching on the Riverfolk Spears")
+	h._assert_hud("order line: the header has no second status for a unit that is away",
+		view.find_child(HudArmyVocab.STATUS_NAME, true, false) == null)
+	var facts := view.find_child("OrderFacts", true, false) as Label
+	h._assert_hud("order line: under it, when it sets out and its food (got '%s')" % (facts.text if facts != null else ""),
+		facts != null and facts.text.begins_with(HudArmyVocab.ORDER_SETS_OUT_NEXT + " · ") and facts.text.contains("of food"))
+	var source := view.find_child("OrdersSource", true, false) as Label
+	h._assert_hud("order line: whose fighting orders it follows stands on its own row over the Stance",
+		source != null and view.find_child("OrdersSourceRow", true, false).is_ancestor_of(source))
+	await h._save("sighting_order_line")
+	gathering = gathering.duplicate(true)
+	for unit in gathering:
+		if int(unit["id"]) == CHASER:
+			unit["in_supply"] = false
+	h._hud.update_army(gathering)
+	await h._settle()
+	facts = view.find_child("OrderFacts", true, false) as Label
+	h._assert_hud("order line: out of supply is said there, in amber (got '%s')" % (facts.text if facts != null else ""),
+		facts != null and facts.text.contains(HudArmyVocab.SUPPLY_OUT_TEXT)
+		and facts.get_theme_color("font_color") == HudStyle.WARN)
+	var asked: Array = []
+	var on_place := func(x: int, y: int) -> void: asked.append(Vector2i(x, y))
+	h._hud.alert_focus_requested.connect(on_place)
+	(view.find_child("StatusLine", true, false) as Button).pressed.emit()
+	await h._settle()
+	h._hud.alert_focus_requested.disconnect(on_place)
+	h._assert_hud("order line: pressed, it closes the view and shows the army's hex (got %s)" % str(asked),
+		asked == [SPEARS_TILE] and not oob.is_open())
+	h._hud.update_army(chasing)
+	oob.open_view(CHASER)
+	await h._settle()

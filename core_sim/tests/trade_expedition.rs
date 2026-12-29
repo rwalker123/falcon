@@ -2,7 +2,7 @@
 //! issue #517, `docs/plan_contact_and_logistics.md` §Q5).
 //!
 //! The launch **gates** (the tie, the carry cap, the fail-closed manifest) are tested where the
-//! command handler lives, in `core_sim/src/bin/server.rs`'s test module, beside the sibling raiding
+//! command handler lives, in `core_sim/src/bin/server.rs`'s test module, beside the sibling party
 //! verbs' gates. What is pinned here is everything the gates cannot see: that a shipment driven
 //! through real turns actually **lands in the destination band's store**, that its material ratings
 //! survive the trip unaveraged, that the cargo survives a rollback, and that a destination which
@@ -18,6 +18,8 @@
 //! logistics* and are never one number: two lines on the manifest, two accounts in the cargo, two
 //! credits at the destination, two ledgers. Anywhere below that a claim reads "food and materials",
 //! it is a claim about all three.
+
+mod common;
 
 use bevy::app::App;
 use bevy::math::UVec2;
@@ -65,6 +67,8 @@ const POOR_AMOUNT: f32 = 2.0;
 
 fn spawn_world() -> App {
     let mut app = build_test_app();
+    // These tests count the shipment's hide to the unit across turns: idle goods must not weather.
+    core_sim::make_weatherproof(&mut app);
     let mut config = app.world.resource::<SimulationConfig>().clone();
     config.map_preset_id = "earthlike".to_string();
     config.map_seed = MAP_SEED;
@@ -1381,5 +1385,56 @@ fn a_shipment_that_sees_a_destination_that_moved_a_little_delivers() {
     assert!(
         recall_details(&app).is_empty(),
         "nothing turned the party round"
+    );
+}
+
+/// Turns a shipment is given to reach a camp on water.
+const SHORE_TURNS: u32 = 8;
+/// Hexes east of the sender the shore camp stands: past the comm range.
+const SHORE_SPAN: u32 = 5;
+/// A stride that takes the party from outside the comm range to the shore in one turn.
+const SHORE_STRIDE: u32 = 6;
+
+#[test]
+fn a_shipment_reaches_a_camp_on_water() {
+    let mut app = spawn_world();
+    let sender = first_band(&mut app);
+    let (destination, destination_id) = split_off(&mut app, sender);
+    make_foreign(&mut app, destination);
+    let from = band_position(&app, sender);
+    let camp = shifted(&app, from, SHORE_SPAN);
+    place_at(&mut app, destination, camp);
+    common::flood_tile(&mut app.world, camp);
+    common::set_foot_pace(&mut app.world, SHORE_STRIDE);
+    let party = launch_shipment(
+        &mut app,
+        sender,
+        destination_id,
+        camp,
+        food_cargo(CARGO_FOOD),
+    );
+
+    for _ in 0..SHORE_TURNS {
+        run_turn(&mut app);
+        accept_pending(&mut app);
+        let cargo_left = app
+            .world
+            .get::<Expedition>(party)
+            .map(|expedition| expedition.cargo.get(FOOD).to_f32());
+        if cargo_left.is_none_or(|left| left == 0.0) {
+            break;
+        }
+    }
+    assert!(
+        recall_details(&app).is_empty(),
+        "{:?}",
+        recall_details(&app)
+    );
+    assert_eq!(
+        app.world
+            .get::<Expedition>(party)
+            .map(|expedition| expedition.cargo.get(FOOD).to_f32()),
+        Some(0.0),
+        "the cargo was handed over"
     );
 }

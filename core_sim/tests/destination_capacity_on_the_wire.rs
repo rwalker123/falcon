@@ -807,6 +807,7 @@ fn spawn_the_herding_band(
                     fauna_id: herd_id.to_string(),
                     floor: core_sim::MSY_BIOMASS_FRACTION,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers: hunters + keepers,
                 kit: None,

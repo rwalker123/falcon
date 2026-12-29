@@ -145,6 +145,7 @@ pub fn bench_output_per_turn(
                     cfgs.materials,
                     cfgs.equipment,
                     wear,
+                    bench.work_rate(),
                 )
             });
         *made.shown_per_turn.entry(item.clone()).or_default() +=
@@ -2922,6 +2923,7 @@ mod tests {
                 fauna_id: "game_deer_94".to_string(),
                 floor: 0.5,
                 move_with_herd: false,
+                leave_kill: false,
             },
             None,
             None,

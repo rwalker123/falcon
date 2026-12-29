@@ -6,11 +6,12 @@ use core_sim::army::march::apply_war_party;
 use core_sim::army::{sync_order_of_battle_world, MarchPhase, OrderOfBattle, UnitId};
 use core_sim::battle::{Battle, BattleSite, Battles, GroupKind};
 mod common;
+use common::{flatten_land, set_foot_pace};
 use core_sim::sim_state::{capture_sim_state, restore_sim_state};
 use core_sim::{
     build_test_app, recapture_snapshot_in_place, run_turn, split_band_from_parent, BandId,
-    FactionId, LaborAllocation, LaborConfigHandle, PopulationCohort, ResidentBand, Scalar,
-    SettleConfig, SnapshotHistory, Tile, TileRegistry, ViewerFaction,
+    FactionId, LaborAllocation, PopulationCohort, ResidentBand, Scalar, SettleConfig,
+    SnapshotHistory, Tile, TileRegistry, ViewerFaction,
 };
 use sim_schema::WorldSnapshot;
 
@@ -26,7 +27,7 @@ const BIG: u32 = 20;
 const SMALL: u32 = 3;
 const FIELD_FOOD: u32 = 40;
 const MAX_TURNS: u32 = 40;
-/// Hexes a party walks a turn: `labor_config.json` -> `band_move_tiles_per_turn`, which the rig sets
+/// Hexes a party walks a turn on the flat ground the rig lays, which the rig sets
 /// (the shipped 1 is too slow for these geometries and cannot out-run the contact radius).
 const STRIDE: u32 = 3;
 /// Hexes between the two camps so the parties (`STRIDE` a turn each) end their first marching turn
@@ -92,6 +93,7 @@ fn stock(app: &mut App, band: Entity, workers: f32) {
 fn rig(gap: u32) -> Rig {
     let mut app = build_test_app();
     run_turn(&mut app);
+    flatten_land(&mut app.world);
     let mut query = app
         .world
         .query_filtered::<(Entity, &BandId, &PopulationCohort), With<ResidentBand>>();
@@ -123,11 +125,7 @@ fn rig(gap: u32) -> Rig {
     let width = app.world.resource::<TileRegistry>().width;
     move_band(&mut app, rival, UVec2::new((at.x + gap) % width, at.y));
     sync_order_of_battle_world(&mut app.world);
-    let mut labor = (*app.world.resource::<LaborConfigHandle>().get()).clone();
-    labor.band_move_tiles_per_turn = STRIDE;
-    app.world
-        .resource_mut::<LaborConfigHandle>()
-        .replace(std::sync::Arc::new(labor));
+    set_foot_pace(&mut app.world, STRIDE);
     Rig {
         app,
         home,

@@ -20,12 +20,12 @@ use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
 use core_sim::sim_state::{capture_sim_state, restore_sim_state};
 use core_sim::{
     advance_tribes, points_per_turn, publish_baseline_snapshot, reconcile_band_culture_layers,
-    tile_rung_span, BandId, BandLeader, BandLeadership, BandName, BeliefRegistry, BranchId,
-    CommandEventEntry, CommandEventKind, CommandEventLog, ConnectionKey, ConnectionLedger,
-    ConnectionsConfigHandle, CultureManager, CultureOwner, FactionId, FoundingLines,
-    LadderConfigHandle, LeaderKind, LeadershipConfigHandle, PopulationCohort, ResidentBand, RungId,
-    Sighting, SimulationConfig, SimulationTick, SnapshotHistory, Tile, TileImprovementRegistry,
-    TribeLeaderKind, TribeRegistry, TribeStanding, CULTURE_TRAIT_AXES, CULTURE_TRAIT_SPAN,
+    tile_rung_span, BandId, BandLeadership, BandName, BeliefRegistry, BranchId, CommandEventEntry,
+    CommandEventKind, CommandEventLog, ConnectionKey, ConnectionLedger, ConnectionsConfigHandle,
+    CultureManager, CultureOwner, FactionId, FoundingLines, LadderConfigHandle, LeaderKind,
+    LeadershipConfigHandle, PopulationCohort, ResidentBand, RungId, Sighting, SimulationConfig,
+    SimulationTick, SnapshotHistory, Tile, TileImprovementRegistry, TribeLeaderKind, TribeRegistry,
+    TribeStanding, CULTURE_TRAIT_AXES, CULTURE_TRAIT_SPAN,
 };
 
 /// Test bands' ids start well clear of any worldgen band.
@@ -157,11 +157,7 @@ fn set_anchor(app: &mut App, band: Entity, anchor: Option<UVec2>) {
 
 /// Give a band a chief of its own (what `advance_leadership` would have made it).
 fn crown(app: &mut App, band: Entity, name: &str, kind: LeaderKind) {
-    app.world.get_mut::<BandLeadership>(band).unwrap().leader = Some(BandLeader {
-        name: name.to_string(),
-        kind,
-        since_turn: 1,
-    });
+    core_sim::give_band_leader(&mut app.world, band, Some(name), kind, 1);
 }
 
 /// One turn: advance the fixture tick and run the tribe system.
@@ -227,6 +223,28 @@ fn events(app: &App, kind: CommandEventKind) -> Vec<CommandEventEntry> {
         .collect()
 }
 
+/// The name of the tribe band 1 is in.
+fn tribe_name(app: &App) -> String {
+    registry(app)
+        .tribe_of(id(1))
+        .expect("band 1 is in a tribe")
+        .name
+        .clone()
+}
+
+/// The formation line with `leader` standing in.
+fn formed_label(app: &App, leader: &str) -> String {
+    let turns = app
+        .world
+        .resource::<LeadershipConfigHandle>()
+        .get()
+        .acting_leader_turns;
+    format!(
+        "{} forms; {leader} takes over in {turns} turns",
+        tribe_name(app)
+    )
+}
+
 fn registry(app: &App) -> &TribeRegistry {
     app.world.resource::<TribeRegistry>()
 }
@@ -258,44 +276,46 @@ fn a_fresh_split_becomes_a_tribe_when_its_bank_fills() {
     assert_eq!(ran, TURNS_TO_CLOSE_A_KIN_PAIR);
     let tribe = registry(&app).tribe_of(id(1)).expect("the bank closed it");
     assert_eq!(tribe.members.len(), 2);
-    assert_eq!(tribe.name, "Test2 tribe", "named for the largest band");
+    assert_eq!(tribe.name, tribe_name(&app), "a name of its own");
+    assert!(!tribe.name.starts_with("Test"), "{}", tribe.name);
 }
 
 #[test]
-fn the_leader_is_the_largest_chiefed_members_own_person_promoted() {
+fn a_members_own_leader_acts_for_a_new_tribe_and_is_its_seat() {
     let (mut app, _, _) = kin_pair();
     until_formed(&mut app);
     let tribe = registry(&app).tribe_of(id(1)).unwrap();
-    assert_eq!(tribe.leader.name, "Chief2", "band 2 is the larger");
-    assert_eq!(tribe.leader.band, id(2));
+    assert_eq!(
+        tribe.leader.name, "Chief1",
+        "nobody is more experienced, so the longest-standing leader acts"
+    );
+    assert!(tribe.leader.acting);
+    assert_eq!(tribe.seat, id(1));
     assert_eq!(tribe.leader.kind, TribeLeaderKind::ParamountChief);
     let formed = events(&app, CommandEventKind::TribeFormed);
     assert_eq!(formed.len(), 1);
     assert_eq!(formed[0].band, id(2).0);
-    assert_eq!(
-        formed[0].label,
-        "Test2 tribe forms; Chief2 is paramount chief"
-    );
+    assert_eq!(formed[0].label, formed_label(&app, "Chief1"));
     let detail = formed[0].detail.as_deref().unwrap();
     assert!(detail.contains("kind=paramount_chief"), "{detail}");
-    assert!(detail.contains("leader=Chief2"), "{detail}");
+    assert!(detail.contains("leader=Chief1"), "{detail}");
+    assert!(detail.contains("acting=1"), "{detail}");
 }
 
 #[test]
 fn a_council_is_promoted_to_a_council_of_chiefs() {
-    let (mut app, one, _) = kin_pair();
+    let (mut app, one, two) = kin_pair();
     // Band 1 is made the larger and an elders' council.
     app.world.get_mut::<PopulationCohort>(one).unwrap().size = 200;
     crown(&mut app, one, "Maren", LeaderKind::ElderCouncil);
+    // Re-crowned after her, so Maren is the longest-standing and acts.
+    crown(&mut app, two, "Chief2", LeaderKind::Chief);
     until_formed(&mut app);
     let tribe = registry(&app).tribe_of(id(1)).unwrap();
     assert_eq!(tribe.leader.name, "Maren");
     assert_eq!(tribe.leader.kind, TribeLeaderKind::CouncilOfChiefs);
     let formed = events(&app, CommandEventKind::TribeFormed);
-    assert_eq!(
-        formed[0].label,
-        "Test1 tribe forms; a council of chiefs gathers, Maren speaks for it"
-    );
+    assert_eq!(formed[0].label, formed_label(&app, "Maren"));
 }
 
 #[test]
@@ -600,7 +620,7 @@ fn a_third_band_joins_when_its_pairs_close_and_a_lapsed_tie_leaves() {
     assert_eq!(left.len(), 1);
     assert_eq!(
         left[0].label,
-        format!("Band {} leaves the Test2 tribe", id(3).0)
+        format!("Band {} leaves the {}", id(3).0, tribe_name(&app))
     );
     assert!(left[0]
         .detail
@@ -623,7 +643,7 @@ fn a_joining_band_is_announced_by_its_durable_id() {
     assert_eq!(joined.len(), 1);
     assert_eq!(
         joined[0].label,
-        format!("Band {} joins the Test2 tribe", id(3).0)
+        format!("Band {} joins the {}", id(3).0, tribe_name(&app))
     );
     assert!(joined[0]
         .detail
@@ -645,27 +665,29 @@ fn a_tribe_with_no_chiefed_member_left_dissolves() {
 }
 
 #[test]
-fn the_leader_is_re_promoted_quietly_when_its_band_leaves() {
+fn another_member_acts_when_the_acting_leaders_band_leaves() {
     let mut app = spawn_world();
     let sizes = [40, 90, 70];
     let entities: Vec<Entity> = (1..=3)
         .map(|n| member(&mut app, n, sizes[n as usize - 1], Some(PLACE_A), 1))
         .collect();
     tie_all(&mut app, &[1, 2, 3]);
-    turns(&mut app, TURNS_TO_FILL_BANK);
+    until_formed(&mut app);
     let tribe = registry(&app).tribe_of(id(1)).unwrap().clone();
-    assert_eq!(tribe.leader.name, "Chief2");
+    assert!(tribe.leader.acting);
+    assert_eq!(tribe.leader.name, "Chief1");
 
-    // The leader's band goes to another place; the tribe is the other two.
-    set_anchor(&mut app, entities[1], Some(PLACE_B));
+    // The acting leader's band goes to another place; the tribe is the other two.
+    set_anchor(&mut app, entities[0], Some(PLACE_B));
     turn(&mut app);
-    let kept = registry(&app).tribe_of(id(1)).unwrap();
+    let kept = registry(&app).tribe_of(id(2)).unwrap();
     assert_eq!(kept.id, tribe.id, "identity survives");
     assert_eq!(
-        kept.leader.name, "Chief3",
-        "the next largest chiefed member"
+        kept.leader.name, "Chief2",
+        "the next longest-standing member leader"
     );
-    assert_eq!(kept.leader.band, id(3));
+    assert!(kept.leader.acting);
+    assert_eq!(kept.seat, id(2), "the largest led member left");
     assert!(events(&app, CommandEventKind::TribeFormed).is_empty());
     assert_eq!(events(&app, CommandEventKind::TribeBandLeft).len(), 1);
 }
@@ -899,7 +921,7 @@ fn every_member_of_a_formed_tribe_publishes_it_chiefless_ones_included() {
     turns(&mut app, TURNS_TO_FILL_BANK);
     assert_eq!(registry(&app).len(), 1, "one tribe of three");
     let expected = (
-        "Test2 tribe".to_string(),
+        tribe_name(&app),
         vec![
             "Test2".to_string(),
             "Test3".to_string(),
@@ -1174,4 +1196,33 @@ fn reach_is_published_for_a_chiefed_band_a_tribe_member_and_a_chiefless_member()
     );
     // Neither leader nor tribe: nothing to show.
     assert_eq!(with_row(&mut app, 5, read), (0.0, 0.0, 0.0, 0.0, 0.0));
+}
+
+#[test]
+fn two_peoples_tribes_never_share_a_name_and_no_tribe_takes_a_bands_name() {
+    let mut app = spawn_world();
+    member(&mut app, 1, 40, Some(PLACE_A), 1);
+    member(&mut app, 2, 90, Some(PLACE_A), 1);
+    for (n, size) in [(3, 40), (4, 90)] {
+        let entity = member(&mut app, n, size, Some(PLACE_B), 3);
+        app.world
+            .get_mut::<PopulationCohort>(entity)
+            .unwrap()
+            .faction = FactionId(1);
+    }
+    tie_all(&mut app, &[1, 2]);
+    tie_all(&mut app, &[3, 4]);
+    turns(&mut app, TURNS_TO_FILL_BANK);
+    assert_eq!(registry(&app).len(), 2, "one tribe to each people");
+    let names: Vec<String> = registry(&app).iter().map(|t| t.name.clone()).collect();
+    assert_ne!(names[0], names[1]);
+    let bands: Vec<String> = app
+        .world
+        .query::<&BandName>()
+        .iter(&app.world)
+        .map(|band| format!("{} tribe", band.0))
+        .collect();
+    for name in &names {
+        assert!(!bands.contains(name), "{name} is a band's name");
+    }
 }

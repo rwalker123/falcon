@@ -380,27 +380,20 @@ the position the breadcrumb was.
 
 **It saves no PNG**; it ends on the herd-less snapshot and the next state re-fits the camera.
 
-### `map_deny_highlight` / `map_trade_highlight` — the verb sheets' PASSIVE highlight (issue #529)
+### `map_trade_highlight` — the Trade sheet's PASSIVE highlight (issue #529)
 
-An open Deny or Trade sheet highlights every target its pick would accept, with NO pick armed
-(`targeting.md` → "THE BAND VERBS' TARGET IS THE LAST STEP"). Both states set the passive descriptor
-straight after `map_quarry_targeting` and clear it again, so no later frame inherits it:
-
-- **`map_deny_highlight`** — `need: "herd"` at the denial raid's `QUARRY_NO_REACH_BOUND`, so BOTH herds
-  of the quarry snapshot glow (a hunt pick glows only the far one). Asserted: the overlay is drawn but
-  `is_targeting_active()` is false; `MapView.targeting_click_captures` takes a click on either glowing
-  herd and refuses one on an empty hex.
-- **`map_trade_highlight`** — `need: "tile"` with an explicit `TARGETING_HIGHLIGHT_TILES_KEY` set of one
-  hex, ringed the herd glow's way. Asserted: a click there is captured, a click on a herd or the band's
-  own hex is not.
-
-Both rings pulse off `delta`, so both frames rely on the frozen animation time above.
+An open Trade sheet highlights every band its Send could reach, with NO pick armed (`targeting.md` →
+"THE BAND VERBS' TARGET IS THE LAST STEP"). The state sets the passive descriptor over the two-herd
+snapshot and clears it again, so no later frame inherits it: `need: "tile"` with an explicit
+`TARGETING_HIGHLIGHT_TILES_KEY` set of one hex. Asserted: a click there is captured, a click on a herd
+or the band's own hex is not. The ring pulses off `delta`, so the frame relies on the frozen animation
+time above.
 
 ### `map_expedition_art` — the expedition markers' bundled art
 
-One party per mission beside the band: scout, deny, trade, station and envoy wear their
+One party per mission beside the band: scout, trade, station and envoy wear their
 `ExpeditionSprites` art in the disc and ring, and the trade party is AWAITING so its orders pulse
-draws over an art face. Asserted: scout, deny and trade resolve a texture, and station and envoy each
+draws over an art face. Asserted: scout and trade resolve a texture, and station and envoy each
 resolve their OWN texture rather than the scout's (an envoy wore the scout's art before it had a
 marker branch).
 
@@ -1013,8 +1006,7 @@ prove nothing) · **`map_worked_unstaffed`** (its A/B twin: the SAME three sourc
 patch's **`builders_staffed`** taken to zero (`_stamp_patch_builders`), so the one plate that can differ
 goes from `🌱42%` in the deep signal ink to `🌱⚠` in WARN — see `overlay-channels.md`. **The pair is the
 claim**, a plate that always warned passing either frame alone. **See the autopsy below — this pair went
-dead and both PNGs hashed the same for a while**) · `map_raid_party_quarry` (an outbound denial party's quarry marked beside a resident
-band's local hunt — two routes to a worked source, one grammar) · `map_overflow_worked` (three wonders
+dead and both PNGs hashed the same for a while**) · `map_overflow_worked` (three wonders
 take every visible slot, so both worked sources roll into the chip as `+2 ⌃`). **Both new states push
 `set_faction_knowledge` explicitly**: `map_preview` has no HUD, so without it every source reads "not
 ready" — the correct degradation, but an unreadable frame. `map_band_work`'s fixture gained a food site
@@ -1484,7 +1476,7 @@ the host token, and the stale party draws its own ⚓ expedition disc.
 
 ## `map_preview` camp story and scout symbols (#850)
 
-`map_camp_story` renders the reach ring and arrow, the occupier's flag and a battlefield mark through `MapView.set_camp_story`, and asserts an empty story draws nothing. The unit-symbol state gained an own scouting party following the raider (`map_unit_symbols_scouts`, caption Recon, `Ø`, arrow) and another people's sighted scouts (`map_unit_symbols_seen_scouts`, diamond, `their recon`).
+`map_camp_story` renders the threatened camp's outline and arrow, the occupier's flag and a battlefield mark through `MapView.set_camp_story`, and asserts an empty story draws nothing. The unit-symbol state gained an own scouting party following the raider (`map_unit_symbols_scouts`, caption Recon, `Ø`, arrow) and another people's sighted scouts (`map_unit_symbols_seen_scouts`, diamond, `their recon`).
 
 `_unit_symbol_camp_states` (`map_unit_symbols_camp|sally|gates_{near,mid,far}`) renders the band unit and home guard garrisoned (asserts no symbol), the guard sallied to an adjacent hex (asserts its symbol on that tile) and an enemy `at_gates` army with no band row (the sim publishes an army only as its sighted entry; asserts exactly one symbol and no band label on that hex), then the same army beside a real foreign camp on its hex (asserts the camp keeps its token).
 

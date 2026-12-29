@@ -66,7 +66,7 @@ section's `id`), mapped to the runtime id before the verb runs.
 
 | entry | keys | pass-1 refusals |
 |---|---|---|
-| `assign_labor` | required `band`, `role`, `workers`, `take_species`, `move_with_herd`; optional `target_x`, `target_y`, `fauna_id`, `species`, `floor`, `kit_id` | a band not of this faction; a target off the map, or naming one coordinate without the other; an unknown role; a kit not on the equipment roster; a `take_species` entry, or a forage row's `species`, not on the flora roster; a `fauna_id` the file's `herds` section does not declare (`labor[k].assign_labor.fauna_id`) |
+| `assign_labor` | required `band`, `role`, `workers`, `take_species`, `move_with_herd`, `leave_kill`; optional `target_x`, `target_y`, `fauna_id`, `species`, `floor`, `kit_id` | a band not of this faction; a target off the map, or naming one coordinate without the other; an unknown role; a kit not on the equipment roster; a `take_species` entry, or a forage row's `species`, not on the flora roster; a `fauna_id` the file's `herds` section does not declare (`labor[k].assign_labor.fauna_id`) |
 | `work_priority` | required `band`, `level`; optional `target_x`, `target_y`, `herd_id`, `material`, `branch` | a band not of this faction; a target off the map; a level other than `high`, `normal`, `low`; a `herd_id` the file's `herds` section does not declare (`labor[k].work_priority.herd_id`) |
 | `band_order` | required `band`, `kind`, `action` (`set`, `release` or `claim`); optional `target`, `priority` (a `set`'s two wire fields), `target_x` + `target_y` or `herd_id` (the one row a `release` or `claim` moves, a scenario herd id) | a band not of this faction; an action other than `set`, `release`, `claim`; a `set` missing `target` or `priority`, or naming a priority other than `high`, `normal`, `low`, or naming a row; a `release` or `claim` naming a `target` or `priority`, naming one coordinate without the other, naming a tile and a herd, or a `herd_id` the file's `herds` section does not declare (`labor[k].band_order.herd_id`) |
 
@@ -78,7 +78,7 @@ and the `assign_labor` after it is accepted. A release or claim of a row the chi
 refused by the verb's own text and stops the load at `factions[i].labor[k]`.
 
 A pool role names no tile: `{ "assign_labor": { "band": "home", "role": "roadwork", "workers": 3,
-"take_species": [], "move_with_herd": false } }` is the keepers of every road the band keeps
+"take_species": [], "move_with_herd": false, "leave_kill": false } }` is the keepers of every road the band keeps
 (`RoadRegistry::kept_by`). A kit on a pool row is refused by the verb, as on
 the server.
 
@@ -304,7 +304,7 @@ orders, so every ceiling a player-set crew clamps against counts them as availab
 the headroom. `assignable` (the pool less the walkers) and the published `idleWorkers` (what the deal left
 over, the bench's crew counted in the committed hands) keep their meaning. Every `assign_labor` and every
 bench command restaffs the band, so the sources give up the hands at once.
-The party verbs (`send_scout`, `send_expedition`, `send_denial_raid`, `station_expedition`,
+The party verbs (`send_scout`, `send_expedition`, `station_expedition`,
 `send_trade_expedition`) draw from `BandWorkforce::partyable` (pool less the player-set crews and the
 walkers) and restaff the band after the launch. A hunting-by-need muster is unchanged.
 
@@ -427,9 +427,9 @@ parser's own shapes (a seat's `decisions.jsonl` / `commands.jsonl` line parses b
 `Cost::claimed` gives a stop the row key of the `assign_labor` that sets the same row, so a stop and
 an assign on one row cannot both pass arbitration in a turn.
 
-## The staffing of a band with no leader: main's passes, kept as they were (`leaderless_staffing.rs`)
+## The staffing of a band with no leader: the passes (`leaderless_staffing.rs`)
 
-**A band with no leader (`BandLeadership::leader` is `None`; a chief and an elders' council both count as a leader) is dealt its hands by the passes below, exactly as they were before the closest-site-first deal, less the hex cap.** They live, frozen, in `core_sim/src/leaderless_staffing.rs` (`staff_band`, `staff_rows_settled`, `staff_band_food_first`, the kit step, the round-robin and the food-first look-ahead); the module's header says so, and the names in this section are that module's. One switch at each per-band entry picks the staffing (`staffing::band_has_a_leader`): the turn's labor pass, `staffing::restaff_band*` (the command restaff and `systems::restaff_freed_hands` at the end of a turn), and the staffing preview (`staffing::staff_allocation_copy`). Where a shared helper changed for the leader's deal (the keeping bill, the settle trim, the build gate's regrown read of a patch, a party's keepers staying at the site, the chief's gear queue and bench room, the one-builder-band rule of a declared build), a band with no leader reads the original. `BuildCrew::fed_first`, `BandBench::first_call` / `hold_losses` and `BuildGate::FeedingFirst` are written by these passes alone, and the leader's deal clears `first_call` / `hold_losses` so a band that gains a leader publishes none. The staffing of a band WITH a leader is "Closest site first" above.
+**A band with no leader (`BandLeadership::leader` is `None`; a chief and an elders' council both count as a leader) is dealt its hands by the passes below, not by the closest-site-first deal.** They live in `core_sim/src/leaderless_staffing.rs` (`staff_band`, `staff_rows_settled`, `staff_band_food_first`, the kit step, the round-robin and the food-first look-ahead); the module's header says so, and the names in this section are that module's. One switch at each per-band entry picks the staffing (`staffing::band_has_a_leader`): the turn's labor pass, `staffing::restaff_band*` (the command restaff and `systems::restaff_freed_hands` at the end of a turn), and the staffing preview (`staffing::staff_allocation_copy`). Where a shared helper changed for the leader's deal (the keeping bill, the settle trim, the build gate's regrown read of a patch, a party's keepers staying at the site, the chief's gear queue and bench room, the one-builder-band rule of a declared build), a band with no leader reads the original. `BuildCrew::fed_first`, `BandBench::first_call` / `hold_losses` and `BuildGate::FeedingFirst` are written by these passes alone, and the leader's deal clears `first_call` / `hold_losses` so a band that gains a leader publishes none. The staffing of a band WITH a leader is "Closest site first" above.
 
 **Shared with the leader's deal, as stated above:** the end-of-turn restaff, which rows are the sim's answer and the Max, the pool, sim-staffed crews never blocking a player-set order, the band-improvement row, a crew's heads rounding once, a hunt row's targets from `fauna::CrewCurve`, the kit a kitted hand holds and the camp-kill kit, what is written on the row, kit claims, and the commands. What differs is below.
 
@@ -482,6 +482,21 @@ cap 3), with hands for three 3 and 0; the build closest to done fills first what
 fills before a Normal build starts. The settle trim
 (`trim_one_hand`) runs the order in reverse: at equal priority the build holding the fewest builders gives its
 hand first (the build filled last), then the later index. A build's published `buildersCap` is its rung cap.
+
+**High jobs fill first, then Normal, then Low** (`leaderless_staffing::fill_group`), as in a band with a
+leader. After the keepers, each priority group but the last is dealt in full before the next group gets
+anyone: its pass 1b, its builds and bench orders to their caps, then its rows to their **full crew**
+(`full_heads`): the hold crew, or, for a row the player set below Best (`StaffRowInput::draws_down`), the
+crew that draws the stock down to its floor. Kitted heads go first, then the crafters of the kit those rows
+lack, then bare hands where one adds value. A High row at Best therefore leaves the other groups their hold
+crews; a High hunt on Everything takes the spears a Normal hunt would hold with, and the Max is what limits
+it. Passes 1c, 2 and 3 share out what is left, across the groups as below. A band whose jobs all carry one
+priority has one group and no fill. **A tribe's levy is held back during the fill**: its budget is struck by
+a dry run of pass 1 with the fill off, so a member's own priorities never shrink it. A row's
+`hold_losses` come from one rerun with every High opener withheld, charged to the openers last to first for
+no more than the crafters each held.
+Pinned by `leaderless_staffing::tests::{a_high_clearing_hunt_is_armed_before_a_normal_rows_hold_crew,
+a_high_row_at_best_does_not_soak_up_a_normal_rows_crew, a_high_job_leaves_the_tribes_levy_whole}`.
 
 **The reason for the order is what each head protects.** Only keepers guard the ground the band
 already has; a hold crew is a food take, so a Normal row's hold crew does not beat a High build, and
@@ -620,7 +635,7 @@ the faction's discovered tiles holding the material (the `deposit_states` fog ga
 reachable above `DEPOSIT_EMPTY`; opened or not (`ClaimSources::working` derives the unopened one).
 Candidates are filtered to the chief's fence and to ground that can hold the branch's working rung
 ("Closest site first"), then ordered **nearest to camp first** (`DigSiteInputs::distance`); only among equally
-near sites does `SiteRank` break the tie: most **net per hand** - what one hand brings HOME a turn: `per_hand` (`yield_per_worker_turn` of the working's ladder position plus the best `deposit_take_per_worker` among kits whose items the band holds live) run through the work-party caravan forecast (`work_party::forecast_caravan`, one hand posted over `resolve_walk`'s walk from the apron with the road bonus, the pack `material_pack(pack, weight)` at the best live kit's pack) - then **the most the tile can give a turn** (`gives`), then tile order. Pinned by `tests/keep_on_hand.rs::{a_site_that_can_hold_a_quarry_beats_a_nearer_scatter_and_a_tie_goes_to_the_nearer, a_thin_stand_nearer_than_a_big_forest_is_never_the_stores_site, a_far_face_past_the_fence_is_never_picked_whatever_the_kit, a_scatter_too_thin_for_a_quarry_is_never_a_store_site}`.
+near sites does `SiteRank` break the tie: most **net per hand** - what one hand brings HOME a turn: `per_hand` (`yield_per_worker_turn` of the working's ladder position plus the best `deposit_take_per_worker` among kits whose items the band holds live) run through the work-party caravan forecast (`work_party::forecast_caravan`, one hand posted over `resolve_walk`'s walk from the apron, the pack `material_pack(pack, weight)` at the best live kit's pack) - then **the most the tile can give a turn** (`gives`), then tile order. Pinned by `tests/keep_on_hand.rs::{a_site_that_can_hold_a_quarry_beats_a_nearer_scatter_and_a_tie_goes_to_the_nearer, a_thin_stand_nearer_than_a_big_forest_is_never_the_stores_site, a_far_face_past_the_fence_is_never_picked_whatever_the_kit, a_scatter_too_thin_for_a_quarry_is_never_a_store_site}`.
 
 **As many rows as the want needs.** Walking the ranking, each site gets a share of the want: up to its
 **cap** - what it gives a turn at the order's floor without drawing it down (for a site that regrows,
@@ -912,7 +927,7 @@ The earlier check alone
   **The chief works one site at a time** (see "A forageable site with a build is one site" under the food order).
 - **The next build site is ranked by what it brings home after the walk.** `Candidate::landed` is the
   candidate's food gain times `food_orders::patch_landed_share` (the food order's own caravan forecast for a hand
-  on that patch: the walk past the apron, the road bonus, the basket's transit rot; read through
+  on that patch: the walk past the apron, the basket's transit rot; read through
   `staffing::with_dig_site_inputs`), and `rank` sorts on it ahead of the raw `food_saved`. A far patch loses to a
   near one of similar land; inside the apron and for a build that is not on a patch the two are equal.
 - **Idle streak and the words.** `BandProposals::idle_turns` counts consecutive turns of idle hands (the
@@ -1219,11 +1234,13 @@ in `query_seat_gate.rs`, and `sim_runtime`'s `the_staffing_preview_round_trips`.
 
 | File | Purpose |
 |------|---------|
-| `src/data/labor_config.json` | `band_work_range` (**2**) is the apron: past it every job posts a party, and the walk is measured from it. `band_move_tiles_per_turn` (**1**) is read a second time as the party's walking speed — the walk out and every porter's walk home — and is validated `>= 1` for that reason. **No lever of this arc's own exists**: the share of a party on the road falls out of carry, take rate and distance |
+| `src/data/labor_config.json` | `band_work_range` (**2**) is the apron: past it every job posts a party, and the walk is measured from it. The walk out and every porter's walk home go at `movement_config.json` → `pace` for a work party (`travel.md`). **No lever of this arc's own exists**: the share of a party on the road falls out of carry, take rate and distance |
+| `src/data/labor_config.json` (leave the kill) | `finish_forecast_horizon_turns` (**60**, validated `>= 1`): how far `fauna::forecast_finish` runs; a herd not finished by then reads "never". Published per cohort as `expeditionForecastHorizonTurns` |
 | `src/data/labor_config.json` (a band with no leader) | `food_first_window_turns` (**5**, `0` = off, playtest dial): how many turns ahead `leaderless_staffing` looks for a meal the band would miss with its builders working; a Workbench row |
 | `src/data/labor_config.json` (keep-on-hand) | `store_refill_aggressiveness` (**0.25**, validated in `[0, 1]`, playtest dial): the share of a below-target store's deficit asked of it each turn, on top of last turn's draw. `keep_on_hand_refill_turns` (**10**, validated `>= 1`, playtest dial) is the turns a site's stock above its floor is spread over for its cap, and the turns the food order's deficit is spread over |
 | `src/data/labor_config.json` (`band_orders`) | `ordered_kinds` (**`["stone", "wood", "food", "fodder"]`**, playtest lever): the kinds a chief takes orders for - `food`, `fodder` or a material id; each listed kind needs a `starting_target` above zero. `starting_target` (**stone 30, wood 30, food 20, fodder 10**, playtest levers): the target a chief opens each kind at when he arrives, and a claim falls back to - units for a material, turns for food and fodder. `learning_floor` (**0.8**, validated in `(0.5, 1.0]`, playtest dial): the floor the chief works his food and fodder rows at while the order is at or above its target; it **must equal the client's Learning preset**, `SourceForecast.FLOOR_PRESET_VALUES[FLOOR_PRESET_LEARN]` (`0.80`, `clients/godot_thin_client/src/scripts/ui/hud/SourceForecast.gd`) - pinned by `food_orders::the_shipped_learning_floor_is_the_clients_learning_preset`, which reads the client file. Below the target he works Best. The `starting_target` values are Workbench rows (`/band_orders/starting_target/*`). `storage_build_min_saved` (**0.2**) gates a storage rung as a proposal candidate; `storehouse_build_min_saved` (**0.5**, finite and `>= 0`) gates the storehouse the same way on its `goodsSaved`. `proposal_idle_turns_notice` (**3**, `>= 1`), `proposal_idle_turns_wasted` (**8**, `>=` the notice) and `proposal_not_now_turns` (**20**, `>= 1`), and `proposal_low_yield_share` (**0.5**, finite and `> 0`: the share of one person's meal a chief food row's take head must reach not to count as low-yield) are the chief's build proposal levers ("A chief proposes a build"), all Workbench rows and playtest dials |
-| `src/data/supply_network_config.json` | Read, not written: `reach_tiles` is subtracted from `supply::free_pooling_reach_tiles` to give the **road bonus** — how much of a walk a road takes away. Distance is paid in walking |
+| `src/data/supply_network_config.json` | Read, not written: `reach_tiles` is the chief's site fence. No walk reads it |
+| `src/data/movement_config.json` | Read, not written: `pace` for the walk (`travel.md`) |
 | `src/data/materials.json` | Read, not written: every material's required **`weight`** — biomass-equivalent mass per unit, validated positive and finite — is what a deposit's pack is divided by (wood **2.4**, stone **3.0**; every value PROVISIONAL, stated in the file's `_comment_weight`) |
 | `src/data/equipment.json` | Read, not written: the extract kits `sledding` (`sled`), `woodcutting` (`sled` + `axe`) and `stonework` (`sled` + `wedges`), claimed whole like every job's kit, so a far working's porters haul on the sled on every rung |
 
@@ -1253,7 +1270,7 @@ only while that holds.
 on the road, the keeping paid only by the hands present). Every feature a local crew has, a party
 has, **Priority included**: its take-kit claim is settled at its row's own rank
 (`BandItemBudget`, `docs/plan_site_crews.md` §2.3), and every forecast that prices a party — the
-caravan (`CaravanPricing`), the trip and denial sheets, the compose query — ranks it at that row's
+caravan (`CaravanPricing`), the compose query — ranks it at that row's
 Priority, or at the default a new row is given where no row exists yet. Pinned by
 `kit_selection::a_high_party_beats_a_normal_local_row_for_a_scarce_kit`.
 
@@ -1443,20 +1460,28 @@ changes the *next* porter's walk, never the one already on the road.
 ### The walk
 
 ```text
-walk_tiles = max(0, hex_distance − band_work_range − road_bonus)
-road_bonus = supply::free_pooling_reach_tiles(..) − supply_network_config.reach_tiles
-walk_turns = ceil(walk_tiles / band_move_tiles_per_turn)
+in the apron : within band_work_range hexes a person can walk over open ground (work_party::in_apron)
+past it      : path  = quickest path, band hex to source (travel.md, Traveller::WorkParty)
+               walk_tiles = path hexes past its first band_work_range
+               walk_turns = turns_for(time of those hexes, work party pace)
+no path      : the row cannot be worked
 ```
 
-**Measured from the apron, never from `reach_tiles`.** An 8-hex source walks `8 − 2 = 6` each way, 12
-for the round trip — Ray's `(hexes × 2) − (localRange × 2)`. The hunt he playtested was quoted 16 by
-the old expedition sheet, which is the defect this formula replaces.
+**Measured from the apron, never from `reach_tiles`.** With the source 8 open hexes off, the walk is
+6 hexes each way: 4 turns at 1.5 hexes a turn.
 
-**A road shortens the walk through the seam two camps link through**, so what a road does for a
-caravan and what it does for the supply link are one reading of one road — the weakest-tile rule included. A
-road covering the whole run takes the walk to zero: every pack lands the turn it fills and nobody is
-ever absent. That is the promotion path the design turns on. A road raising a porter's *carry* is not
-modelled.
+**A road shortens the walk through the path's time, and only through it** (`travel.md`, `routes.md`).
+`walk_tiles` still counts the hexes. A road raising a porter's *carry* is not modelled.
+
+**The apron is walkable hexes, not hex distance** (`travel::hexes_within`), so a source across closed
+ground posts a party. With no terrain closed it is exactly the hex-distance disc. A source that
+cannot be stood on (known water, closed ground) is walked to the nearest open hex beside it, and
+counts one hex further than that hex.
+
+**No way there lapses the row** (`status=lapsed reason=no_way_through`): its hands return to the pool
+and a party on it walks home, as when a source is gone. A herd the band
+follows (`move_with_herd`) keeps its row and takes nothing while there is no way. The chief's site ranking reads it as a site
+that brings nothing home.
 
 `work_party::resolve_walk` is the one resolver; the turn, the seed and the query all read it.
 
@@ -1629,6 +1654,48 @@ direction over.
 
 Pinned by `labor_allocation::a_partys_take_is_credited_to_its_home_band_not_to_the_band_beside_it`.
 
+## Leave the kill — a far hunt that only wants the herd finished
+
+**It is a box on the hunt row, not an order.** `LaborTarget::Hunt::leave_kill` (wire:
+`AssignLaborCommand.leave_kill`, text token `leave_kill`, snapshot `LaborAssignment.leaveKill`,
+scenario key `assign_labor.leave_kill`, required). It is not part of the source's identity, and the
+command boundary refuses it on a floor above `0`.
+
+**One predicate says whether it is in effect**: `work_party::leaves_the_kill(target, far_posting)` —
+the flag, floor `0`, and a party posted past the band's work range. Inside the range bringing the
+kill home is free, so there the row is an ordinary hunt. The turn, the seed, the forecast, the
+staffing deal and the chief's food listing all ask it.
+
+While it is in effect:
+
+- **The kill never stops at a full pack** (`fauna::EngagementStop::Never`): the party engages for as
+  long as the herd can spare an animal and the fight can put it down. The sled and the walk home bound
+  nothing, the useful crew included.
+- **Nothing lands.** Every account on the row's `SourceYield` is zero, and the kill is reported in
+  `wasted` as the food it would have been. No food, materials or milk leave the herd for the band.
+- **The kit wears and hunters are hurt as on any far hunt** — wear tracks animals killed and biomass
+  hauled, so nothing hauled charges no carry wear.
+- **It is not a food site.** The staffing deal still crews the row by its priority; the chief's food
+  listing does not count it as income.
+- **It ends itself.** When `fauna::herd_past_recovery` turns true the row is removed, the party walks
+  home by the ordinary stand-down, and the feed says so (`status=finished reason=past_recovery`). The
+  floor on the collapse line, not zero animals, is the goal: under it the herd declines on its own.
+
+**It is crewed on the kill alone.** The crew curve has no pack bound, walk or porter term, so the
+turn's `workers_needed`, the deal and the staffing preview agree. No chief's food order lists, sizes
+or drops the row, and no food-order share caps it: nothing of the kill is food. `move_with_herd` with
+the box ticked is still a followed herd.
+
+**The forecast is the work-party query** (`WorkPartySource::Hunt { herd_id, leave_kill }`). The reply
+carries `finish_turns_low` / `_likely` / `_high` and `finish_outcome`
+(`past_recovery` | `herd_lost` | `repelled` | `horizon`), with every home rate zero.
+`fauna::forecast_finish` runs the herd forward on a clone at three quantiles of the take, counts
+turns **from now** (the walk out included), and fights at the base combat tuning. A turn count of `0`
+means "never inside the horizon" (`labor_config.finish_forecast_horizon_turns`, published per cohort
+as `expeditionForecastHorizonTurns`). An ordinary hunt at floor `0` answers no finish numbers.
+
+Tests: `tests/leave_kill.rs`.
+
 ## The deposit web: the cargo is the material
 
 **A far working posts a party exactly as a far patch does** — `party_source_position` answers the
@@ -1749,7 +1816,7 @@ Every party field on `LaborAssignment` (`snapshot.fbs`) reads `0` on a local row
 | `partyX` / `partyY` | the tile the workers stand on — the source's own position |
 | `partyWorkers` | every hand the posting holds |
 | `huntersOnTheRoad` | **live**, this turn: out with a pack or walking back. It moves `0, 1, 1, 0, 2…` and that is honest |
-| `walkTiles` | the one-way walk, from the apron, shortened by any road |
+| `walkTiles` | the hexes of the one-way walk past the apron |
 | `walkOutRemaining` | `> 0` while the whole party is still walking out; `0` for the rest of the posting |
 | `nextLoadHomeIn` | turns until the soonest pack lands; `0` = nobody is carrying a load home |
 | `loadHomeIn` | turns until the next landing counting the wait for a pack to fill; `0` = none within the forecast horizon |
@@ -2042,7 +2109,7 @@ stands on the herd's tile any `BandTravel` is removed; the herd gone from the re
 ### ⛔ Re-aiming keeps `departed`
 
 A band that already carries a `BandTravel` has its `target` updated **in place**. A fresh
-`BandTravel::to()` is `departed: false`, and `advance_band_movement` re-runs the long-move carry shed
+`BandTravel::to()` is `departed: false` (a re-aim of the same errand goes through `BandTravel::heading`, which keeps it), and `advance_band_movement` re-runs the long-move carry shed
 (`.claude/rules/core_sim/band-carry.md`) on the first step of a not-yet-departed order that starts
 beyond `carry::move_ferry_reach_tiles` — so replacing the order every turn would shed the packs again
 on every step of a far catch-up. Only a band with no order gets a fresh one, and a far start sheds
@@ -2391,7 +2458,6 @@ the rungs (false for these, since no rung waits on them), so `ladderKnowledge` a
 | `work_party::tests::an_eight_hex_source_walks_six_each_way`, `work_party_caravan::a_source_eight_hexes_out_walks_six_each_way` | Ray's formula, in the arithmetic and on the wire |
 | `work_party::tests::the_steady_share_at_the_source_is_pack_over_pack_plus_the_round_trip` | `L / (L + 2·w·r)` within tolerance, with a liveness conjunct |
 | `work_party::tests::more_hunters_land_the_first_load_sooner` | the first pack fills at the whole party's rate |
-| `work_party::tests::a_road_shortens_the_walk_and_one_covering_the_run_takes_it_to_zero` | over a real road registry, through `free_pooling_reach_tiles` |
 | `work_party::tests::departures_never_exceed_the_hunters_present` | a take wanting more packs than hunters leaves the rest in the load |
 | `work_party::tests::a_carcass_heavier_than_one_pack_goes_home_over_several_porters` | the big carcass: nothing wasted |
 | `work_party::tests::a_stood_down_party_walks_every_pack_and_the_load_home`, `…::a_party_walking_out_walks_back_what_it_covered` | `walk_home`'s groups: each porter's remaining walk, the load on the whole walk, and a load nobody is at the source to carry left behind |

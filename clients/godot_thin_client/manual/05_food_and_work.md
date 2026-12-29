@@ -20,11 +20,13 @@ You can also drag the floor line on the chart.
 
 Every place your people work shows them at it on the map, including fields sown away from a gathering site. The number on each is how many work there (**N** changes what is shown). A small tag appears on a place when its next step is ready or being built.
 
-Once a place is worked, the game manages its crew. You set the **maximum** number of workers and the **priority**, and **Stop working here** ends the work.
+Once a place is worked, the game manages its crew. You set the **maximum** number of workers and the **priority**: High jobs get their people first, then Normal, then Low. **Stop working here** ends the work.
 
 ## Distance
 
-Work far from camp becomes a **work party**. Workers walk the food home in packs, food can spoil on the way, and roads shorten the walk. A sled or a basket makes each pack much bigger, so fewer trips are needed.
+Work far from camp becomes a **work party**. Workers walk the food home in packs, food can spoil on the way, rough ground makes the walk longer, and roads make it quicker. A sled or a basket makes each pack much bigger, so fewer trips are needed.
+
+On a hunt set to **Everything**, for a herd more than 2 hexes from camp, you can tick **Leave the kill**. The hunters keep killing and bring nothing home, and the sheet says how long it takes to finish the herd. Then they come home.
 
 ## Improving land and herds
 
@@ -54,11 +56,11 @@ Once a band has a leader, the Work tab shows the chief's orders for food, fodder
 
 ## Keeping food
 
-Food spoils, faster or slower depending on how it is kept. Storage makes it last: a **drying rack** keeps meat and greens longer, and a dug **storage pit**, then a **granary**, keep dry food longer still. They are built like any other improvement (see **Improving land and herds**). The **Food outlook** chart shows what is coming, and the runway shows how many turns your stores will last.
+Food spoils, faster or slower depending on how it is kept. Storage makes it last: a **drying rack** keeps meat and greens longer, and a dug **storage pit**, then a **granary**, keep dry food longer still. They are built like any other improvement (see **Improving land and herds**). On the map, a drying rack stands in its band's camp and a granary stands where you built it. The **Food outlook** chart shows what is coming, and the runway shows how many turns your stores will last.
 
 ## Materials and crafting
 
-Production is a map overlay. Turn it on by pressing **⚒** on a band's action bar (press it again to turn it off), by pressing **⚒** on a tribe's page, or by choosing **Production** from the **◐** menu. Every bench is outlined on the map, and one menu opens on the left. It has a bar along its top, with the number of benches beside the bench mark and the number of crafters beside the crafter mark, a **Goods on hand** column on the left, and the bench or good you are looking at beside it. Press the Goods heading to fold the column to a thin strip or open it again; the menu remembers which you chose. The bar stays in view while each column scrolls on its own. A band's name wears the picture of its settlement stage, and a tribe's name wears the chief.
+Production is a map overlay. Turn it on by pressing **⚒** on a band's action bar (press it again to turn it off), by pressing **⚒** on a tribe's page, or by choosing **Production** from the **◐** menu. Every bench is outlined on the map, and one menu opens as a tab in the same place as your other screens (see [the stage and Back](10_controls.md)). It has a bar along its top, with the number of benches beside the bench mark and the number of crafters beside the crafter mark, a **Goods on hand** column on the left, and the bench or good you are looking at beside it. Press the Goods heading to fold the column to a thin strip or open it again; the menu remembers which you chose. When there is little room, the goods and the bench take turns in the same space: press the arrow to see the goods, then pick a good or press it again to go back. The bar stays in view while each column scrolls on its own. A band's name wears the picture of its settlement stage, and a tribe's name wears the chief.
 
 - **The bar** names whose production you are looking at: your entire faction, a tribe, or one band. Walk between them with the arrows or pick from the list.
 - **Goods on hand** shows every material and item as a picture, with what you hold under it and what is made each turn in green. Hover a picture for its name. While a stock is falling, a ring round the picture shows how long it has: it empties as the stock runs down, turns amber when it is getting low and red when it is nearly gone, and a small number counts the turns left once they are few. The goods stand in A to Z order, so each keeps its place. Tabs along the top (Gear, Bench tools, Materials) pick which goods show. Pick a good to open its page: what you hold and how long it lasts stand at the top, over its tabs.

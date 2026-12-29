@@ -46,6 +46,7 @@ const LEADER_CHIEF: u8 = 1;
 const LEADER_COUNCIL: u8 = 2;
 /// `SightedArmyState::kind` of a recon party (the other kind is `"army"`).
 const SIGHTED_SCOUTS: &str = "scouts";
+const SIGHTED_HEADQUARTERS: &str = "headquarters";
 /// The crew rows that keep a tile-kind / band-kind improvement (`core_sim` `TILE_ROLE_KEY` /
 /// `BAND_ROLE_KEY`).
 const ROLE_TILE: &str = "tile";
@@ -74,6 +75,9 @@ pub struct HelpDigestArgs {
     #[arg(long)]
     pub out: PathBuf,
 }
+
+/// The wire token of the Civic bank, whose line the report writes separately.
+const CIVIC_KIND: &str = "civic";
 
 #[derive(Debug, Serialize)]
 struct IndexRow {
@@ -228,6 +232,8 @@ fn faction_lines(view: &SeatView, seat: u32, row: &ScoreRow) -> Vec<String> {
             "{} sighted: {people} {} ({} to {} people) at {},{}",
             if army.kind == SIGHTED_SCOUTS {
                 "Scouts"
+            } else if army.kind == SIGHTED_HEADQUARTERS {
+                "Headquarters"
             } else {
                 "Army"
             },
@@ -541,6 +547,19 @@ fn band_lines(
                     round1(band.leadership_threshold)
                 ));
             }
+        }
+    }
+
+    // The other kinds of leader the band is banking toward, leader or not. Civic is above.
+    for bank in &band.leader_banks {
+        if bank.specialty != CIVIC_KIND && bank.practice > 0.0 {
+            lines.push(format!(
+                "  {}: {} practice {} of {}.",
+                bank.specialty_word,
+                bank.specialty,
+                round1(bank.practice),
+                round1(bank.threshold)
+            ));
         }
     }
 
@@ -913,6 +932,7 @@ pub fn run(args: HelpDigestArgs) -> Result<(), DigestError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sim_runtime::LeaderBankState;
 
     #[test]
     fn auto_takes_every_fifth_tick_from_two_and_the_last() {
@@ -1017,6 +1037,44 @@ mod tests {
             Default::default(),
         );
         assert!(!foraging.contains("Food work: none"), "{foraging}");
+    }
+
+    #[test]
+    fn a_leader_kind_line_is_printed_only_once_something_is_banked() {
+        let bank = |specialty: &str, word: &str, practice: f32| LeaderBankState {
+            specialty: specialty.to_owned(),
+            specialty_word: word.to_owned(),
+            practice,
+            threshold: 4.0,
+        };
+        let none = band_report(
+            PopulationCohortState {
+                leader_banks: vec![bank("military", "Military Leader", 0.0)],
+                ..Default::default()
+            },
+            Default::default(),
+        );
+        assert!(!none.contains("Military Leader"), "{none}");
+        let banking = band_report(
+            PopulationCohortState {
+                leader_banks: vec![
+                    bank("civic", "Civic Leader", 2.0),
+                    bank("military", "Military Leader", 1.0),
+                    bank("engineer", "Engineer", 3.0),
+                ],
+                ..Default::default()
+            },
+            Default::default(),
+        );
+        assert!(
+            banking.contains("  Military Leader: military practice 1.0 of 4.0."),
+            "{banking}"
+        );
+        assert!(
+            banking.contains("  Engineer: engineer practice 3.0 of 4.0."),
+            "{banking}"
+        );
+        assert!(!banking.contains("Civic Leader:"), "{banking}");
     }
 
     #[test]

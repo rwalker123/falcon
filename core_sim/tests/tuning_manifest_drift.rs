@@ -10,6 +10,7 @@
 //! kind of thing a designer trusts. This test is the drift guard: it loads the same file the client
 //! does and checks every entry against the config `core_sim` actually ships.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use core_sim::config_override_spec_for;
@@ -27,9 +28,35 @@ struct TuningKind {
     kind: String,
     env_var: String,
     params: Vec<TuningParam>,
+    /// Maps of like entries: one row per entry, the same params on each.
+    #[serde(default)]
+    tables: Vec<TuningTable>,
 }
 
 #[derive(Debug, Deserialize)]
+struct TuningTable {
+    pointer: String,
+    rows: Vec<TuningRow>,
+    params: Vec<TableParam>,
+}
+
+#[derive(Debug, Deserialize)]
+struct TuningRow {
+    id: String,
+    defaults: BTreeMap<String, f64>,
+}
+
+#[derive(Debug, Deserialize)]
+struct TableParam {
+    pointer: String,
+    #[serde(rename = "type")]
+    value_type: String,
+    min: f64,
+    max: f64,
+    step: f64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 struct TuningParam {
     pointer: String,
     #[serde(rename = "type")]
@@ -94,7 +121,12 @@ fn every_tuning_manifest_entry_matches_the_shipped_config() {
             kind_entry.kind
         );
 
-        for param in &kind_entry.params {
+        let mut params = kind_entry.params.clone();
+        for table in &kind_entry.tables {
+            params.extend(expand_table(&kind_entry.kind, table, &shipped));
+        }
+
+        for param in &params {
             let where_ = format!("{} {}", kind_entry.kind, param.pointer);
 
             let value = resolve(&shipped, &param.pointer).unwrap_or_else(|| {
@@ -144,4 +176,67 @@ fn every_tuning_manifest_entry_matches_the_shipped_config() {
             );
         }
     }
+}
+
+/// The numeric leaves under `value`, as pointers below it.
+fn numeric_leaves(value: &Value, at: &str, out: &mut BTreeSet<String>) {
+    match value {
+        Value::Object(map) => {
+            for (key, inner) in map {
+                numeric_leaves(inner, &format!("{at}/{key}"), out);
+            }
+        }
+        Value::Number(_) => {
+            out.insert(at.to_string());
+        }
+        _ => {}
+    }
+}
+
+/// **A table as plain rows** (`table + "/" + id + param`), failing when the manifest's ids differ
+/// from the shipped keys or a number in a shipped entry has no param.
+fn expand_table(kind: &str, table: &TuningTable, shipped: &Value) -> Vec<TuningParam> {
+    let where_ = format!("{kind} {}", table.pointer);
+    let entries = resolve(shipped, &table.pointer)
+        .and_then(Value::as_object)
+        .unwrap_or_else(|| panic!("{where_}: not a map in the shipped config"));
+    let listed: BTreeSet<&String> = table.rows.iter().map(|row| &row.id).collect();
+    let held: BTreeSet<&String> = entries.keys().collect();
+    assert_eq!(
+        listed,
+        held,
+        "{where_}: shipped entries with no manifest row {:?}, manifest rows with no entry {:?}",
+        held.difference(&listed).collect::<Vec<_>>(),
+        listed.difference(&held).collect::<Vec<_>>()
+    );
+    let params: BTreeSet<&str> = table.params.iter().map(|p| p.pointer.as_str()).collect();
+    let mut out = Vec::new();
+    for row in &table.rows {
+        let mut leaves = BTreeSet::new();
+        numeric_leaves(&entries[&row.id], "", &mut leaves);
+        let missing: Vec<&String> = leaves
+            .iter()
+            .filter(|leaf| !params.contains(leaf.as_str()))
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "{where_}/{}: no manifest param for {missing:?}",
+            row.id
+        );
+        for param in &table.params {
+            let default = *row
+                .defaults
+                .get(&param.pointer)
+                .unwrap_or_else(|| panic!("{where_}/{}: no default for {}", row.id, param.pointer));
+            out.push(TuningParam {
+                pointer: format!("{}/{}{}", table.pointer, row.id, param.pointer),
+                value_type: param.value_type.clone(),
+                min: param.min,
+                max: param.max,
+                step: param.step,
+                default,
+            });
+        }
+    }
+    out
 }

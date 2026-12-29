@@ -66,6 +66,10 @@ class_name OverlayPicker
 ## `_syncing` is what keeps the re-assert from recursing — its own `set_overlay_channel` emits the
 ## legend signal, and the adopt branch must not run on the picker's own echo.
 
+## **THE PLAYER PICKED A CHANNEL** (a row press, `select_channel`), whether or not the map's channel changed. A
+## snapshot's re-assert does not emit it. Wired to the view's `note_channel_picked` by `set_map_view`.
+signal channel_picked(key: String)
+
 const BUTTON_SIZE := 22.0
 const BUTTON_GAP := 4
 const CHANNEL_GLYPH := "◐"
@@ -216,6 +220,8 @@ func set_map_view(view: Node) -> void:
 			_map_view.disconnect("overlay_legend_changed", _on_overlay_legend_changed)
 		if _map_view.is_connected("overlay_channels_ingested", _on_overlay_channels_ingested):
 			_map_view.disconnect("overlay_channels_ingested", _on_overlay_channels_ingested)
+		if _map_view.has_method("note_channel_picked") and channel_picked.is_connected(_map_view.note_channel_picked):
+			channel_picked.disconnect(_map_view.note_channel_picked)
 	_map_view = view
 	if _map_view == null:
 		_roster = []
@@ -226,6 +232,8 @@ func set_map_view(view: Node) -> void:
 		_map_view.connect("overlay_legend_changed", _on_overlay_legend_changed)
 	if _map_view.has_signal("overlay_channels_ingested"):
 		_map_view.connect("overlay_channels_ingested", _on_overlay_channels_ingested)
+	if _map_view.has_method("note_channel_picked"):
+		channel_picked.connect(_map_view.note_channel_picked)
 	if _map_view.has_method("current_overlay_legend"):
 		_legend = _map_view.call("current_overlay_legend")
 	# ADOPT on attach, never re-assert: the MapView may already be painting a channel (a harness
@@ -366,6 +374,7 @@ func roster() -> Array[Dictionary]:
 func select_channel(key: String) -> void:
 	_selected_key = key
 	_apply_to_map()
+	channel_picked.emit(key)
 	_refresh_surfaces()
 
 func _open(kind: StringName, anchor: Button) -> void:

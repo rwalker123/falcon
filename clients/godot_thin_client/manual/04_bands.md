@@ -12,7 +12,7 @@ The band panel can be docked to any edge of the screen or collapsed. **◀ n / N
 | Work | What the band's people are doing, and any chief's orders |
 | Parties | Groups sent out into the field |
 | Trade | Shipments to other bands and peoples |
-| Peoples | The other peoples you know |
+| Peoples | The other peoples you know, and how you get on. Once you have a tribe or city, you deal with them on its page instead |
 
 On a wide screen, Trade and Peoples fold under Parties.
 
@@ -28,13 +28,12 @@ The action bar holds the band's orders. A greyed-out order explains why in its t
 |---|---|
 | ➜ Move | Move the band to a tile you click |
 | ⚑ Scout | Send a party with a kit to look at a tile |
-| 💀 Deny | Send a party to wipe out a herd, with a forecast of when it will collapse |
 | 📦 Trade | Send porters with food, fodder or materials to a band you know |
 | ⌂ Split | Divide the band where it stands; choose how many workers go, then move the new band |
 
 ### Outfitting a new band
 
-At the start of the game, the outfitting card shows what your people start with. How much that is depends on how many workers the band has; it is not what they can carry. If you split on the first turn, the new band starts with its share of that by its workers, and it can take less food to carry more kits and materials, up to all it can carry.
+At the start of the game, the outfitting card shows what your people start with. How much that is depends on how many workers the band has; it is not what they can carry. If you split on the first turn, the new band starts with its share of that by its workers, and it can take less food to carry more kits and materials, up to all it can carry. When there is less room, what the resources can build sits below the kits and resources; scroll down to see it.
 
 From the second turn on, when you split, the new band takes its kit and materials from the band it left. Its outfitting card names that home band at the top. Under each kit and resource, a bar shows what the home band holds: the light part is what the new band takes, the dark part is what stays home. A mark on the bar shows how many the home band's own work wants. When **+** is greyed out, hover it to see why: the home band has no more of that item, or there is no carry left. You can also drag the bar to set how many the new band takes.
 

@@ -18,12 +18,12 @@ use crate::state::population::{
     CulturePressureState, DrawnInputState, EquipmentBatchState, GenerationState, GoodFlowState,
     HarvestTaskState, HeldStoreState, KeepRaiseState, KeepingMealState, KeepingSpoilState,
     KitItemConditionState, KitNeedItemState, KitNeedRecipeState, KitNeedState, KitToeLineState,
-    LaborAssignmentState, MaterialAmountState, MaterialBatchState, MaterialShortfallState,
-    OpenAskState, OpenStoreRefState, PoolCrewLineState, PoolToeLineState, PoolingLinkState,
-    PopulationCohortState, PopulationDemographicsState, ScoutTaskState, SettlementProgressState,
-    SettlementStageViewState, SourcePriorityState, StorageSaveState, StoreRowState,
-    TransferCrossingState, TribeClosenessState, TribePairState, TribeProposalState, TribeWorkState,
-    WorkKitWantState,
+    LaborAssignmentState, LeaderBankState, LeaderHelpState, MaterialAmountState,
+    MaterialBatchState, MaterialShortfallState, OpenAskState, OpenStoreRefState, PoolCrewLineState,
+    PoolToeLineState, PoolingLinkState, PopulationCohortState, PopulationDemographicsState,
+    ScoutTaskState, SettlementProgressState, SettlementStageViewState, SourcePriorityState,
+    StorageSaveState, StoreRowState, TransferCrossingState, TribeClosenessState, TribePairState,
+    TribeProposalState, TribeWorkState, WorkKitWantState,
 };
 use crate::state::subsistence::BuildLegState;
 use crate::world::{WorldDelta, WorldSnapshot};
@@ -506,6 +506,7 @@ fn create_populations<'a>(
                                 homewardAllHomeIn: assignment.homeward_all_home_in,
                                 homewardFood: assignment.homeward_food,
                                 moveWithHerd: assignment.move_with_herd,
+                                leaveKill: assignment.leave_kill,
                                 musterCrew: assignment.muster_crew,
                                 lentToHunt: assignment.lent_to_hunt,
                                 turnsUntilHunt: assignment.turns_until_hunt,
@@ -647,6 +648,9 @@ fn create_populations<'a>(
             let transfer_crossings = create_transfer_crossings(builder, &cohort.transfer_crossings);
             let pooling_links = create_pooling_links(builder, &cohort.pooling_links);
             let store_rows = create_store_rows(builder, &cohort.store_rows);
+            let leader_banks = create_leader_banks(builder, &cohort.leader_banks);
+            let tribe_leader_banks = create_leader_banks(builder, &cohort.tribe_leader_banks);
+            let leader_help = create_leader_help(builder, &cohort.leader_help);
             let open_asks = create_open_asks(builder, &cohort.open_asks);
             // **What each offered kit grants THIS band** — the resolved answer, so the client does no
             // tier stepping. Nested vector, built before the parent table like the one above.
@@ -869,20 +873,8 @@ fn create_populations<'a>(
             } else {
                 Some(builder.shared_string(&cohort.expedition_phase))
             };
-            let expedition_target_herd = if cohort.expedition_target_herd.is_empty() {
-                None
-            } else {
-                Some(builder.shared_string(&cohort.expedition_target_herd))
-            };
-            // The NAME beside that key — absent rather than empty for a non-raiding cohort, the same
-            // convention the id above follows.
-            let expedition_target_species = if cohort.expedition_target_species.is_empty() {
-                None
-            } else {
-                Some(builder.shared_string(&cohort.expedition_target_species))
-            };
             // The destination NAME a shipment is bound for — absent rather than empty for every
-            // non-trade cohort, the same convention the quarry's name above follows.
+            // non-trade cohort, absent rather than empty.
             let expedition_destination_name = if cohort.expedition_destination_name.is_empty() {
                 None
             } else {
@@ -1028,7 +1020,6 @@ fn create_populations<'a>(
                     pendingRevealY: pending_reveal_y,
                     expeditionCarryCap: cohort.expedition_carry_cap,
                     // Appended after every earlier-shipped field (append-only wire discipline).
-                    expeditionTargetHerd: expedition_target_herd,
                     travelTargetX: cohort.travel_target_x,
                     travelTargetY: cohort.travel_target_y,
                     supplyNetworkId: cohort.supply_network_id,
@@ -1092,7 +1083,6 @@ fn create_populations<'a>(
                     // `workingAge`. `childrenCount + workingAge + eldersCount == size`.
                     childrenCount: cohort.children_count,
                     eldersCount: cohort.elders_count,
-                    expeditionTargetSpecies: expedition_target_species,
                     // The partly-equipped party — appended last. Always written, and never empty:
                     // a client must not have to tell "no crews" from "one crew holding nothing".
                     huntCrews: Some(hunt_crews),
@@ -1284,6 +1274,16 @@ fn create_populations<'a>(
                     tribeMemberBands: Some(tribe_member_bands),
                     tribeProposal: Some(tribe_proposal),
                     foodMiscounted: cohort.food_miscounted,
+                    leaderId: cohort.leader_id,
+                    leadersEarned: cohort.leaders_earned,
+                    tribeLeaderId: cohort.tribe_leader_id,
+                    tribeLeaderActing: cohort.tribe_leader_acting,
+                    tribeLeaderActingTurnsLeft: cohort.tribe_leader_acting_turns_left,
+                    tribeLeadershipPractice: cohort.tribe_leadership_practice,
+                    tribeLeadershipThreshold: cohort.tribe_leadership_threshold,
+                    leaderBanks: Some(leader_banks),
+                    tribeLeaderBanks: Some(tribe_leader_banks),
+                    leaderHelp: Some(leader_help),
                     cityId: cohort.city_id,
                     cityName: Some(city_name),
                     cityWardBands: Some(city_ward_bands),
@@ -1333,6 +1333,7 @@ fn create_populations<'a>(
                     militiaCanAnswer: cohort.militia_can_answer,
                     packsInSight: cohort.packs_in_sight,
                     packClosing: cohort.pack_closing,
+                    packHeadingForBand: cohort.pack_heading_for_band,
                     materialStorePanelsBuild: Some(material_store_panels_build),
                     materialStorePanelsUpkeep: Some(material_store_panels_upkeep),
                     storeRows: Some(store_rows),
@@ -1800,6 +1801,7 @@ fn decode_labor_assignment(
         homeward_all_home_in: assignment.homewardAllHomeIn(),
         homeward_food: assignment.homewardFood(),
         move_with_herd: assignment.moveWithHerd(),
+        leave_kill: assignment.leaveKill(),
         muster_crew: assignment.musterCrew(),
         lent_to_hunt: assignment.lentToHunt(),
         turns_until_hunt: assignment.turnsUntilHunt(),
@@ -1997,8 +1999,6 @@ fn decode_population(
         is_expedition: cohort.isExpedition(),
         expedition_mission: text(cohort.expeditionMission()),
         expedition_phase: text(cohort.expeditionPhase()),
-        expedition_target_herd: text(cohort.expeditionTargetHerd()),
-        expedition_target_species: text(cohort.expeditionTargetSpecies()),
         travel_target_x: cohort.travelTargetX(),
         travel_target_y: cohort.travelTargetY(),
         home_band_entity: cohort.homeBandEntity(),
@@ -2122,6 +2122,7 @@ fn decode_population(
         militia_can_answer: cohort.militiaCanAnswer(),
         packs_in_sight: cohort.packsInSight(),
         pack_closing: cohort.packClosing(),
+        pack_heading_for_band: cohort.packHeadingForBand(),
         material_store_panels_build: decode_material_payoffs(cohort.materialStorePanelsBuild()),
         material_store_panels_upkeep: decode_material_payoffs(cohort.materialStorePanelsUpkeep()),
         store_rows: map_rows(cohort.storeRows(), |row| StoreRowState {
@@ -2520,6 +2521,16 @@ fn decode_population(
         tribe_leader_load: cohort.tribeLeaderLoad(),
         orders_carried_out: cohort.ordersCarriedOut(),
         leader_orders_carried_out: cohort.leaderOrdersCarriedOut(),
+        leader_id: cohort.leaderId(),
+        leaders_earned: cohort.leadersEarned(),
+        tribe_leader_id: cohort.tribeLeaderId(),
+        tribe_leader_acting: cohort.tribeLeaderActing(),
+        tribe_leader_acting_turns_left: cohort.tribeLeaderActingTurnsLeft(),
+        tribe_leadership_practice: cohort.tribeLeadershipPractice(),
+        tribe_leadership_threshold: cohort.tribeLeadershipThreshold(),
+        leader_banks: map_rows(cohort.leaderBanks(), decode_leader_bank),
+        tribe_leader_banks: map_rows(cohort.tribeLeaderBanks(), decode_leader_bank),
+        leader_help: map_rows(cohort.leaderHelp(), decode_leader_help),
         belief_anchor_weight: cohort.beliefAnchorWeight(),
         morale_cohesion: cohort.moraleCohesion(),
         cohesion_headcount: cohort.cohesionHeadcount(),
@@ -3012,6 +3023,30 @@ fn create_culture_pressures<'a>(
     builder.create_vector(&offsets)
 }
 
+/// `PopulationCohortState.leaderBanks` and `tribeLeaderBanks`.
+fn create_leader_banks<'a>(
+    builder: &mut FbBuilder<'a>,
+    banks: &[LeaderBankState],
+) -> WIPOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<fb::LeaderBankState<'a>>>> {
+    let offsets: Vec<_> = banks
+        .iter()
+        .map(|bank| {
+            let specialty = builder.shared_string(&bank.specialty);
+            let specialty_word = builder.shared_string(&bank.specialty_word);
+            fb::LeaderBankState::create(
+                builder,
+                &fb::LeaderBankStateArgs {
+                    specialty: Some(specialty),
+                    specialtyWord: Some(specialty_word),
+                    practice: bank.practice,
+                    threshold: bank.threshold,
+                },
+            )
+        })
+        .collect();
+    builder.create_vector(&offsets)
+}
+
 /// `StoreRowState.made` / `used`.
 fn create_good_flows<'a>(
     builder: &mut FbBuilder<'a>,
@@ -3031,6 +3066,50 @@ fn create_good_flows<'a>(
         })
         .collect();
     builder.create_vector(&offsets)
+}
+
+fn decode_leader_bank(row: fb::LeaderBankState<'_>) -> LeaderBankState {
+    LeaderBankState {
+        specialty: text(row.specialty()),
+        specialty_word: text(row.specialtyWord()),
+        practice: row.practice(),
+        threshold: row.threshold(),
+    }
+}
+
+/// `PopulationCohortState.leaderHelp`.
+fn create_leader_help<'a>(
+    builder: &mut FbBuilder<'a>,
+    rows: &[LeaderHelpState],
+) -> WIPOffset<flatbuffers::Vector<'a, flatbuffers::ForwardsUOffset<fb::LeaderHelpState<'a>>>> {
+    let offsets: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            let specialty = builder.shared_string(&row.specialty);
+            let specialty_word = builder.shared_string(&row.specialty_word);
+            fb::LeaderHelpState::create(
+                builder,
+                &fb::LeaderHelpStateArgs {
+                    specialty: Some(specialty),
+                    specialtyWord: Some(specialty_word),
+                    help: row.help,
+                    fromBandLeader: row.from_band_leader,
+                    fromTribeLeader: row.from_tribe_leader,
+                },
+            )
+        })
+        .collect();
+    builder.create_vector(&offsets)
+}
+
+fn decode_leader_help(row: fb::LeaderHelpState<'_>) -> LeaderHelpState {
+    LeaderHelpState {
+        specialty: text(row.specialty()),
+        specialty_word: text(row.specialtyWord()),
+        help: row.help(),
+        from_band_leader: row.fromBandLeader(),
+        from_tribe_leader: row.fromTribeLeader(),
+    }
 }
 
 fn decode_good_flows(

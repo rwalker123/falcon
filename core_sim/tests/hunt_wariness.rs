@@ -208,7 +208,6 @@ fn headless_with_species(display_name: &str) -> (App, String, UVec2) {
         herd.carrying_capacity = TEST_CAPACITY;
         herd.biomass = TEST_CAPACITY;
         herd.biomass_before_regrowth = TEST_CAPACITY;
-        herd.hunt_credit = 0.0;
         herd.position()
     };
     // Re-emit the display telemetry, or the wire describes the herd this fixture replaced.
@@ -319,6 +318,7 @@ fn spawn_hunters(app: &mut App, pos: UVec2, fauna_id: &str, floor: f32) -> bevy:
                         fauna_id: fauna_id.to_string(),
                         floor,
                         move_with_herd: false,
+                        leave_kill: false,
                     },
                     workers: CREW,
                     kit: None,
@@ -360,6 +360,7 @@ fn seed_the_forecast(app: &mut App, band: bevy::prelude::Entity, fauna_id: &str,
         fauna_id: fauna_id.to_string(),
         floor,
         move_with_herd: false,
+        leave_kill: false,
     };
     app.world
         .get_mut::<LaborAllocation>(band)

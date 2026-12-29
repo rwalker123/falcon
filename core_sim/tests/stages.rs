@@ -14,6 +14,8 @@
 //!
 //! **Wire claims are asserted on the ENCODED frame**, through `root_as_envelope`.
 
+mod common;
+
 use std::sync::Arc;
 
 use bevy::app::App;
@@ -1900,4 +1902,101 @@ fn link_pass_cost() {
     println!(
         "link pass: {pass:?} per pass over {BANDS} bands / {PEOPLES} peoples; whole turn: {turn:?}"
     );
+}
+
+// Stage 1 - a stranger nobody can reach
+
+/// Hexes west of the sender the unreachable place lies: away from the stranger, so it is never
+/// sighted on the way.
+const DEAD_END_SPAN: u32 = 8;
+
+/// A scout already following the stranger to `aim`, where the stranger is not.
+fn launch_follower(scene: &mut Scene, aim: UVec2) -> Entity {
+    let scout = launch_scout(scene, StrangersOrder::Give, GIVE_FOOD);
+    let stranger = scene.receiver_id;
+    let mut party = scene
+        .app
+        .world
+        .get_mut::<Expedition>(scout)
+        .expect("the scout");
+    party.scout_pack.target = Some(stranger);
+    party.aim = Some(aim);
+    scene
+        .app
+        .world
+        .entity_mut(scout)
+        .insert(BandTravel::to(aim));
+    scout
+}
+
+fn west_of_sender(scene: &Scene, span: u32) -> UVec2 {
+    let width = scene.app.world.resource::<TileRegistry>().width;
+    let from = position(&scene.app, scene.sender);
+    UVec2::new((from.x + width - span) % width, from.y)
+}
+
+fn assert_the_stranger_is_dropped(scene: &mut Scene, scout: Entity) {
+    let dropped = run_until(&mut scene.app, |app| {
+        app.world
+            .get::<Expedition>(scout)
+            .is_some_and(|party| party.scout_pack.target.is_none())
+    });
+    assert!(dropped, "the scout gives the stranger up");
+    assert_eq!(
+        scout_phase(&scene.app, scout),
+        Some(ExpeditionPhase::AwaitingOrders)
+    );
+}
+
+#[test]
+fn a_stranger_last_seen_on_water_is_given_up() {
+    let mut scene = stranger_scene();
+    let aim = west_of_sender(&scene, DEAD_END_SPAN);
+    common::flood_tile(&mut scene.app.world, aim);
+    let scout = launch_follower(&mut scene, aim);
+    assert_the_stranger_is_dropped(&mut scene, scout);
+}
+
+#[test]
+fn a_stranger_last_seen_behind_a_closed_wall_is_given_up() {
+    let mut scene = stranger_scene();
+    let aim = west_of_sender(&scene, DEAD_END_SPAN);
+    let mut movement = (*scene
+        .app
+        .world
+        .resource::<core_sim::MovementConfigHandle>()
+        .get())
+    .clone();
+    movement.modes.foot.closed_terrain = vec![sim_runtime::TerrainType::AlpineMountain];
+    scene
+        .app
+        .world
+        .resource_mut::<core_sim::MovementConfigHandle>()
+        .replace(Arc::new(movement));
+    let ring: Vec<Entity> = {
+        let registry = scene.app.world.resource::<TileRegistry>();
+        (0..core_sim::grid_utils::HEX_DIRECTION_COUNT)
+            .filter_map(|side| {
+                core_sim::grid_utils::hex_neighbor(
+                    aim.x,
+                    aim.y,
+                    side,
+                    registry.width,
+                    registry.height,
+                    true,
+                )
+            })
+            .filter_map(|(x, y)| registry.index(x, y))
+            .collect()
+    };
+    for entity in ring {
+        scene
+            .app
+            .world
+            .get_mut::<core_sim::Tile>(entity)
+            .expect("a tile")
+            .terrain = sim_runtime::TerrainType::AlpineMountain;
+    }
+    let scout = launch_follower(&mut scene, aim);
+    assert_the_stranger_is_dropped(&mut scene, scout);
 }

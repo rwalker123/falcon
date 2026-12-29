@@ -726,6 +726,7 @@ fn hunt_target(id: &str, floor: f32) -> LaborTarget {
         fauna_id: id.to_string(),
         floor,
         move_with_herd: false,
+        leave_kill: false,
     }
 }
 
@@ -810,6 +811,30 @@ pub fn manage_food_orders(
     // **Whether the fodder order has anything to feed**: hay eaters and a chief-owned order. Where not, a
     // source giving ANY food is food whatever it gives of fodder, and a hay-only source is no candidate.
     let fodder_wanted = allocation.last_fodder_need > NOTHING && allocation.chief_owns(FODDER_KIND);
+
+    // **A HUNT THAT LEAVES ITS KILL IS NEVER THE CHIEF'S**: it feeds nobody, so no food order lists
+    // it, sizes it or drops it.
+    let left_kills: std::collections::BTreeSet<String> = allocation
+        .assignments
+        .iter()
+        .filter(|row| {
+            let far_posting = inputs.site.camp.is_some_and(|camp| {
+                !crate::hunt_by_need::camp_kill_hunt(
+                    &row.target,
+                    sources.herds,
+                    Some(camp.position),
+                    sources.labor,
+                    &camp.ground,
+                )
+            });
+            crate::work_party::leaves_the_kill(&row.target, far_posting)
+        })
+        .filter_map(|row| source_key(&row.target))
+        .collect();
+    for key in &left_kills {
+        allocation.order_rows.remove(key);
+        allocation.handed_rows.remove(key);
+    }
 
     // Every candidate source, in a stable order.
     let mut candidates: Vec<Candidate> = Vec::new();
@@ -938,7 +963,7 @@ pub fn manage_food_orders(
             let Some(key) = source_key(&target) else {
                 continue;
             };
-            if allocation.order_rows.contains_key(&key) {
+            if allocation.order_rows.contains_key(&key) || left_kills.contains(&key) {
                 continue;
             }
             let order = candidates

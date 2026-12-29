@@ -344,7 +344,7 @@ inside the row's hover (`_swap_hover_words`) so a stale `1 harvesting` never sit
     - **LIFECYCLE.** Opens on the drawer button; one sheet at a time. Closes on commit, the `✕`, a
       catcher click, `Esc`, a **selection change** (`show_*_selection` / `_select_roster_occupant` /
       `_on_land_row_selected` / `clear_selection`) or a **targeting flow starting** (`_on_move_band_
-      pressed` / `_on_send_expedition_pressed` / `_on_pick_quarry_pressed` — a sheet floating
+      pressed` / `_on_send_expedition_pressed` — a sheet floating
       over the map while the player is asked to click a hex is a trap). **A SNAPSHOT MUST NOT CLOSE
       IT** — `reapply_selection` runs every turn and closing would make the sheet unusable under
       autoplay; `_refresh_compose_sheet` (called from `_render_subject_drawer`, the snapshot
@@ -402,7 +402,7 @@ inside the row's hover (`_swap_hover_words`) so a stale `1 harvesting` never sit
   do). It briefly rode the row as a dim meta on the theory that the command feed named herds by
   it — the right fix was to stop the FEED leaking it (a launch handler notes `fauna_label`, the
   species, while the command line keeps `fauna_id`), not to teach the player the key. It stays
-  **data**: the row's `pressed` bind and every `assign_labor` / `tame` / `send_denial_raid` address
+  **data**: the row's `pressed` bind and every `assign_labor` / `tame` address
   the herd by it. Renders of it elsewhere are **fallbacks only**
   (`SourceForecast.herd_display_name` / `_herd_label_for_id` reach for `id` only when species AND label are
   both missing) — never the normal path.
@@ -430,7 +430,7 @@ inside the row's hover (`_swap_hover_words`) so a stale `1 harvesting` never sit
   is HEADING — and stays. The expedition's `Position` is NOT the same row: a party is somewhere
   other than the tile whose card you are reading. **The expedition's `Phase` keeps its WORDS** — the compact
   Active-expeditions row is where the glyph vocabulary belongs; the drawer IS the disclosure. **It
-  has no `Policy` or `Orders` row**: a denial raid carries no floor. In the drawer,
+  has no `Policy` or `Orders` row**. In the drawer,
   `%OccupantDetail` is the selected occupant's
   **detail** for **herds/expeditions** (`_herd_summary_lines` +
   `%HerdAssignControls`; expedition → `_build_expedition_panel` into
@@ -459,8 +459,8 @@ inside the row's hover (`_swap_hover_words`) so a stale `1 harvesting` never sit
 
 ## THE BAND DRAWER'S VERB ROW, AND THE VERB SHEET UNDER IT (issue #529)
 
-A selected PLAYER band's drawer offers the same five verbs the Band panel's action bar registers —
-Move, Scout, Deny, Trade, Split — built from **`HudComposeVocab.BAND_VERBS`**, in the same order, with
+A selected PLAYER band's drawer offers the same four verbs the Band panel's action bar registers —
+Move, Scout, Trade, Split — built from **`HudComposeVocab.BAND_VERBS`**, in the same order, with
 the same face (`BandCityPanel.make_icon_button`, public and `static` so the no-dock host needs no panel
 instance), the same `enabled` predicate (`BandPanelController.verb_enabled`) and the same dispatch
 (`dispatch_verb`). It replaced the single `Move` button that stood here.
@@ -620,8 +620,8 @@ surfaces stay in the same order so they cannot drift apart.
 
 **A DETACHED PARTY TAKES NO STAGE MARK.** A party is not a settlement and must not read as one — the
 map says so by returning early on `is_expedition` before any stage glyph is reached — so the row wears
-its MISSION's mark instead (`HudFormat.expedition_mission_glyph`: ⚑ scout, 💀 deny, 📦 trade,
-the scout flag for an absent or unrecognised mission). That resolver is the one place the four
+its MISSION's mark instead (`HudFormat.expedition_mission_glyph`: ⚑ scout, 📦 trade,
+the scout flag for an absent or unrecognised mission). That resolver is the one place the
 `PANEL_EXPEDITION_*_GLYPH` constants are chosen between, so a party's subject row, its Active-expeditions
 row and its map marker cannot name the same mission three different marks. Parties genuinely reach this
 row: `_assemble_roster` lists your OWN units even on an unseen hex precisely because a scouting party
@@ -1006,8 +1006,7 @@ phrase the tint tests are one string — the BUILT badges' own shape.
 
 **AND A FULL-WIDTH SENTENCE THAT LEADS WITH THE MARK IS A WARNING**, which is now a rule in
 `detail_bbcode` rather than a list of known sentences. It tested `line == OVERGRAZING_WARNING` by
-equality, so every other hazard sentence rendered in the muted `INK_DIM` a descriptive line gets —
-including `HERDERS_SHED_FORMAT`, the one line in the client that says animals are drifting off.
+equality, so every other hazard sentence rendered in the muted `INK_DIM` a descriptive line gets.
 
 ### RETIRED — `Keepers:`, `Keeping:`, and finally `At risk:` itself
 
@@ -1017,8 +1016,8 @@ including `HERDERS_SHED_FORMAT`, the one line in the client that says animals ar
 > panel. Again, way too wordy… get rid of the short 2 work… completely and make the tooltip be the
 > 'This ground is slipping…' text."*
 >
-> **What renders now is one row and one hover.** The rung row appends a state word —
-> `🌾 Tended 90% ⚠ slipping` (`🐄 Domesticated 100% ⚠ drifting` on the animal web) — and the block's
+> **What renders now is one row and one hover.** The rung row appends the hazard mark alone —
+> `🌾 Tended 90% ⚠` (`🐄 Domesticated 100% ⚠` on the animal web; the state word was dropped, the hover says it) — and the block's
 > `tooltip_text` carries the remedy alone: *"This ground is slipping — add hands to this row's
 > crew."* (it named the Agriculture role until `docs/plan_site_crews.md` retired the keeping pools).
 > **No shortfall figure and no countdown appear on this card at all.**
@@ -1051,7 +1050,7 @@ The rest of this section records how the row got there, and is superseded by the
   this rung is sliding back"* was the row saying a build's crew is under the rate, on a surface that is
   not the row the player would act on. `BUILD_TURNS_NEVER` says it where the meter is.
 - **`Keepers:` stated a DEMAND in hands, every turn, on a herd where nothing was wrong.** What a head
-  count is for is *am I short* — which `HERDERS_SHED_FORMAT` carries, with the count, and only when the
+  count is for is *am I short* — which the rung row's ⚠ hover carries, with the count, and only when the
   pool has failed to cover this herd. `KEEPERS_ROW`, `HERDERS_STAFFED_FORMAT`, `HERDERS_UNDER_FORMAT`,
   `herders_label` and `herders_value_hex` are gone.
 - **`At risk:` is WARN-inked now** (`_value_hex`'s own case). It fell through to neutral INK for as

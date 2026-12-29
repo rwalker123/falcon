@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 
-use super::orders::{applied, band_soldiers, kind, own_unit, UnitApplied};
+use super::orders::{applied, kind, levy_rows, own_unit, UnitApplied};
 use super::requested::default_requested;
 use super::system::sync_order_of_battle_world;
 use super::{MarchPhase, MarchTarget, OrderOfBattle, UnitId, UnitKind, UnitMarch};
@@ -28,13 +28,13 @@ use crate::components::{
 use crate::dealings::{check_destination, pack_of};
 use crate::equipment_config::{EquipmentConfig, EquipmentConfigHandle, KitJob};
 use crate::expedition_config::ExpeditionConfigHandle;
-use crate::grid_utils::hex_distance_wrapped;
 use crate::labor_commands::refused;
-use crate::leadership::BandLeadership;
-use crate::movement::{hexes_this_turn, MovementGrid, MovementTuning, Mover};
+use crate::movement::{group_pace, known_sealed, NO_WAY_THROUGH};
+use crate::movement_config::MovementConfigHandle;
 use crate::orders::FactionId;
 use crate::resources::{BandIdAllocator, SimulationConfig};
 use crate::scalar::Scalar;
+use crate::travel::{Goal, TravelGrounds, Traveller};
 
 /// The id of the item-less kit a marching party carries as its `Expedition::kit`: its weapons are
 /// the unit's own requested items, not a kit's.
@@ -119,10 +119,10 @@ fn wanted_items(
 
 /// A Squad's soldiers at home: its share of its band's staffed levy row.
 fn squad_soldiers(world: &mut World, unit: UnitId) -> u32 {
-    let soldiers = band_soldiers(world);
+    let rows = levy_rows(world);
     world
         .resource::<OrderOfBattle>()
-        .squad_actuals(&soldiers)
+        .squad_actuals(&rows)
         .get(&unit)
         .copied()
         .unwrap_or(0)
@@ -131,8 +131,8 @@ fn squad_soldiers(world: &mut World, unit: UnitId) -> u32 {
 /// A home Squad's soldiers fit to fight: its share of the band's staffed levy row, less its share
 /// of the band's wounded warriors (`OrderOfBattle::deal_wounded`, as the snapshot deals them).
 fn squad_fit_soldiers(world: &mut World, unit: UnitId, band: Option<BandId>) -> u32 {
-    let soldiers = band_soldiers(world);
-    let actuals = world.resource::<OrderOfBattle>().squad_actuals(&soldiers);
+    let rows = levy_rows(world);
+    let actuals = world.resource::<OrderOfBattle>().squad_actuals(&rows);
     let heads = actuals.get(&unit).copied().unwrap_or(0);
     let Some(band) = band else {
         return heads;
@@ -142,7 +142,7 @@ fn squad_fit_soldiers(world: &mut World, unit: UnitId, band: Option<BandId>) -> 
         .map_or(0, |cohort| {
             crate::wounds::whole_people(cohort.wounds.wounded_warriors())
         });
-    let row = soldiers.get(&band).copied().unwrap_or(0);
+    let row = rows.get(&band).copied().unwrap_or(0);
     let dealt = world
         .resource::<OrderOfBattle>()
         .deal_wounded(band, wounded, row, &actuals);
@@ -186,17 +186,45 @@ pub fn apply_unit_march(
     food_turns: Option<u32>,
     muster: Option<(u32, u32)>,
 ) -> Result<UnitApplied, CommandRefusal> {
+    apply_unit_march_on(world, faction, unit, target_band, None, food_turns, muster)
+}
+
+/// [`apply_unit_march`] with the source form: `source` names a tile or herd of the people the target
+/// band belongs to, and the march is at that source (`docs/plan_warn_off.md` §3).
+pub fn apply_unit_march_on(
+    world: &mut World,
+    faction: FactionId,
+    unit: u64,
+    target_band: u64,
+    source: Option<crate::warn_off::SourceRef>,
+    food_turns: Option<u32>,
+    muster: Option<(u32, u32)>,
+) -> Result<UnitApplied, CommandRefusal> {
     const VERB: &str = "unit_march";
     let found = own_unit(world, faction, unit)?;
     let muster_tile = muster_hex(world, muster, VERB)?;
-    if !found.holds_soldiers() {
+    if !(found.holds_soldiers() || (found.kind == super::UnitKind::WarParty && found.is_away())) {
         return Err(refused(
             kind(),
             format!("{VERB}: only a Squad can be sent; march a bigger unit by sending each of its Squads."),
         ));
     }
+    if let Some(source) = source {
+        return march_on_source(
+            world,
+            faction,
+            &found,
+            target_band,
+            source,
+            food_turns,
+            muster_tile,
+            VERB,
+        );
+    }
     let (band_entity, heads) = check_launchable(world, &found, VERB)?;
     let (gate, target_name) = check_target(world, faction, band_entity, target_band, VERB)?;
+    let from = launch_from(world, &found, band_entity);
+    check_way(world, faction, from, muster_tile, gate.aim)?;
     Ok(launch_party(
         world,
         faction,
@@ -209,6 +237,121 @@ pub fn apply_unit_march(
         food_turns,
         muster_tile,
     ))
+}
+
+/// Refuse an order whose legs (`from` through the muster hex to the target) this people knows to
+/// have no way through.
+fn check_way(
+    world: &World,
+    faction: FactionId,
+    from: Option<UVec2>,
+    muster: Option<UVec2>,
+    target: UVec2,
+) -> Result<(), CommandRefusal> {
+    let Some(from) = from else {
+        return Ok(());
+    };
+    let mut at = from;
+    // The muster hex is one the player picked; the target is a thing to get to.
+    let legs = muster
+        .map(Goal::Hex)
+        .into_iter()
+        .chain([Goal::Reach(target)]);
+    for leg in legs {
+        if known_sealed(world, faction, Traveller::FightingParty, at, leg) {
+            return Err(refused(kind(), NO_WAY_THROUGH.to_string()));
+        }
+        at = leg.tile();
+    }
+    Ok(())
+}
+
+/// Where a unit at home or at its station would set out from.
+fn launch_from(world: &mut World, unit: &super::Unit, band_entity: Entity) -> Option<UVec2> {
+    let tile = set_out_tile(world, unit).or_else(|| {
+        world
+            .get::<PopulationCohort>(band_entity)
+            .map(|cohort| cohort.current_tile)
+    })?;
+    world.get::<Tile>(tile).map(|tile| tile.position)
+}
+
+/// **Send a unit at a source** (`unit_march ... tile|herd ...`): the people is the one the named
+/// band belongs to, the gate is [`crate::warn_soldiers::gate_source_order`]. A unit already away is
+/// retargeted in place.
+#[allow(clippy::too_many_arguments)] // the verb's own words
+fn march_on_source(
+    world: &mut World,
+    faction: FactionId,
+    found: &super::Unit,
+    target_band: u64,
+    source: crate::warn_off::SourceRef,
+    food_turns: Option<u32>,
+    muster: Option<UVec2>,
+    verb: &str,
+) -> Result<UnitApplied, CommandRefusal> {
+    let names = crate::warn_off::HerdNames::of(world);
+    if found.is_away() {
+        let Some(entity) = band_entity(world, found.band.unwrap_or(BandId(target_band))) else {
+            return Err(refused(
+                kind(),
+                format!("{verb}: that unit has no home band."),
+            ));
+        };
+        let (people, tile) =
+            check_source_target(world, faction, entity, target_band, &source, verb)?;
+        let from = find_party(world, found.id)
+            .and_then(|party| world.get::<PopulationCohort>(party))
+            .and_then(|cohort| tile_position(world, cohort));
+        check_way(world, faction, from, muster, tile)?;
+        let target = MarchTarget::Source {
+            faction: people,
+            source: source.clone(),
+        };
+        return retarget(world, found, target, &source.describe(&names), muster, verb);
+    }
+    let (band_entity, heads) = check_launchable(world, found, verb)?;
+    let (people, tile) =
+        check_source_target(world, faction, band_entity, target_band, &source, verb)?;
+    let from = launch_from(world, found, band_entity);
+    check_way(world, faction, from, muster, tile)?;
+    Ok(launch_party(
+        world,
+        faction,
+        found,
+        heads,
+        band_entity,
+        MarchTarget::Source {
+            faction: people,
+            source: source.clone(),
+        },
+        &source.describe(&names),
+        tile,
+        food_turns,
+        muster,
+    ))
+}
+
+/// The people the named band belongs to, and the gated source's tile.
+fn check_source_target(
+    world: &mut World,
+    faction: FactionId,
+    band_entity: Entity,
+    target_band: u64,
+    source: &crate::warn_off::SourceRef,
+    verb: &str,
+) -> Result<(FactionId, UVec2), CommandRefusal> {
+    let gate = check_destination(world, faction, band_entity, target_band, verb)
+        .map_err(|reason| refused(kind(), reason))?;
+    let tile = crate::warn_soldiers::gate_source_order(
+        world,
+        faction,
+        gate.destination_faction,
+        source,
+        verb,
+    )
+    .map_err(|reason| refused(kind(), reason))?;
+    Ok((gate.destination_faction, tile))
 }
 
 /// The refusals every march on a band shares: the target must be a band this people has met and not
@@ -295,6 +438,30 @@ pub fn apply_war_party(
     target_unit: u64,
     food_turns: Option<u32>,
 ) -> Result<UnitApplied, CommandRefusal> {
+    apply_war_party_on(
+        world,
+        faction,
+        band,
+        count,
+        target_band,
+        target_unit,
+        None,
+        food_turns,
+    )
+}
+
+/// [`apply_war_party`] with the source form (`war_party <f> <band> <count> <target band> tile|herd ...`).
+#[allow(clippy::too_many_arguments)] // the verb's own words
+pub fn apply_war_party_on(
+    world: &mut World,
+    faction: FactionId,
+    band: u64,
+    count: u32,
+    target_band: u64,
+    target_unit: u64,
+    source: Option<crate::warn_off::SourceRef>,
+    food_turns: Option<u32>,
+) -> Result<UnitApplied, CommandRefusal> {
     const VERB: &str = "war_party";
     if (target_band == 0) == (target_unit == 0) {
         return Err(refused(
@@ -343,6 +510,19 @@ pub fn apply_war_party(
     let (target, target_name, aim) = if target_unit != 0 {
         let sighted = resolve_army_target(world, faction, target_unit, VERB)?;
         (sighted.target, sighted.name, sighted.tile)
+    } else if let Some(source) = source {
+        let names = crate::warn_off::HerdNames::of(world);
+        let (people, tile) =
+            check_source_target(world, faction, band_entity, target_band, &source, VERB)?;
+        let name = source.describe(&names);
+        (
+            MarchTarget::Source {
+                faction: people,
+                source,
+            },
+            name,
+            tile,
+        )
     } else {
         let (gate, target_name) = check_target(world, faction, band_entity, target_band, VERB)?;
         (
@@ -351,11 +531,10 @@ pub fn apply_war_party(
             gate.aim,
         )
     };
-    let leader = world
-        .get::<BandLeadership>(band_entity)
-        .and_then(|leadership| leadership.leader.as_ref())
-        .map(|leader| leader.name.clone())
-        .unwrap_or_default();
+    let from = world
+        .get::<PopulationCohort>(band_entity)
+        .and_then(|cohort| tile_position(world, cohort));
+    check_way(world, faction, from, None, aim)?;
     let party = {
         let mut oob = world.resource_mut::<OrderOfBattle>();
         let Some(root) = oob.root_of(faction) else {
@@ -367,7 +546,6 @@ pub fn apply_war_party(
         let id = oob.create(faction, Some(root), UnitKind::WarParty, 0, Some(band_id));
         if let Some(unit) = oob.units.get_mut(&id) {
             unit.warriors = count;
-            unit.leader = leader;
         }
         oob.get(id)
             .cloned()
@@ -429,9 +607,15 @@ fn resolve_army_target(
             faction: sighted.faction,
             party,
         },
-        _ => MarchTarget::Army {
-            faction: sighted.faction,
-            unit: enemy_id,
+        _ => match super::sighting::hq_unit_of(enemy_id) {
+            Some(unit) => MarchTarget::Headquarters {
+                faction: sighted.faction,
+                unit,
+            },
+            None => MarchTarget::Army {
+                faction: sighted.faction,
+                unit: enemy_id,
+            },
         },
     };
     Ok(ArmyTarget {
@@ -467,9 +651,15 @@ pub fn apply_unit_attack(
         ));
     }
     if found.is_away() {
+        let from = find_party(world, found.id)
+            .and_then(|party| world.get::<PopulationCohort>(party))
+            .and_then(|cohort| tile_position(world, cohort));
+        check_way(world, faction, from, muster_tile, sighted.tile)?;
         return retarget(world, &found, target, &sighted.name, muster_tile, VERB);
     }
     let (band_entity, heads) = check_launchable(world, &found, VERB)?;
+    let from = launch_from(world, &found, band_entity);
+    check_way(world, faction, from, muster_tile, sighted.tile)?;
     Ok(launch_party(
         world,
         faction,
@@ -512,6 +702,14 @@ fn retarget(
             format!("{verb}: every soldier in that unit is wounded."),
         ));
     }
+    let mut held_leftover = None;
+    // A hold sent elsewhere ends here, and both peoples are told before its phase changes.
+    crate::warn_soldiers::tell_hold_ended_by_order(
+        world,
+        found.id,
+        crate::warn_soldiers::REASON_ORDERED,
+        Some(&target),
+    );
     if let Some(party) = party_entity {
         if let Some(mut expedition) = world.get_mut::<Expedition>(party) {
             if let ExpeditionMission::Attack {
@@ -520,7 +718,7 @@ fn retarget(
                 ..
             } = &mut expedition.mission
             {
-                *party_target = target;
+                *party_target = target.clone();
                 *party_name = target_name.to_string();
             }
             // An assembling unit keeps assembling: the new target is taken without restarting it.
@@ -528,6 +726,9 @@ fn retarget(
                 expedition.phase = ExpeditionPhase::Outbound;
             }
         }
+        held_leftover = world
+            .get::<crate::components::BandTravel>(party)
+            .map(|travel| travel.progress.leftover);
         world
             .entity_mut(party)
             .remove::<crate::components::BandTravel>();
@@ -540,11 +741,14 @@ fn retarget(
     {
         // Turned aside from a camp to chase: the camp is remembered. A chase turned on another chase
         // keeps what it remembered; a new camp order replaces the old one.
-        march.resume = match (march.target, target) {
-            (_, MarchTarget::Band(_)) => None,
-            // A unit already turned for home has no march to resume.
-            (MarchTarget::Band(_), _) if march.phase != MarchPhase::Returning => {
-                Some((march.target, march.target_name.clone()))
+        march.resume = match (&march.target, &target) {
+            (_, MarchTarget::Band(_) | MarchTarget::Source { .. }) => None,
+            // A unit already turned for home has no march to resume. A march on a source is
+            // remembered exactly as a march on a camp is.
+            (MarchTarget::Band(_) | MarchTarget::Source { .. }, _)
+                if march.phase != MarchPhase::Returning =>
+            {
+                Some((march.target.clone(), march.target_name.clone()))
             }
             _ => march.resume.take(),
         };
@@ -554,6 +758,10 @@ fn retarget(
         // one when the order names a hex.
         march.muster = muster;
         march.by_report = false;
+        // A fresh order keeps the travel time in hand and forgets what the old one met.
+        march.progress.leftover = held_leftover.unwrap_or(march.progress.leftover);
+        march.progress.met_closed.clear();
+        march.crew = None;
         if !assembling {
             march.phase = MarchPhase::Marching;
         }
@@ -566,12 +774,12 @@ fn retarget(
 }
 
 /// **Where a unit sets out from**, the one answer the launch and its food sizing share. A walking
-/// unit stands where `StationPlan::walk_position` puts it now (the hex its row publishes); a
+/// unit stands where its walk has got to (the hex its row publishes); a
 /// stationed unit stands at its station band's camp, not its home's. `None` for a unit at home
 /// (the home band's own tile). The party still belongs to its home band: it walks home to fold back.
 fn set_out_tile(world: &mut World, unit: &super::Unit) -> Option<Entity> {
-    if let Some(walk) = unit.station_walk {
-        let at = super::StationPlan::of_world(world).walk_position(&walk)?;
+    if let Some(walk) = &unit.station_walk {
+        let at = walk.at;
         return world
             .resource::<crate::resources::TileRegistry>()
             .index(at.x, at.y);
@@ -663,43 +871,14 @@ pub(crate) fn launch_party(
         }
         (tile_position(world, &cohort), cohort)
     };
-    let sim = world.resource::<SimulationConfig>();
-    let grid = MovementGrid {
-        width: sim.grid_size.x,
-        wrap: sim.map_topology.wrap_horizontal,
-    };
     let from = band_pos.unwrap_or(aim_tile);
-    let labor = world
-        .resource::<crate::labor_config::LaborConfigHandle>()
-        .get();
-    let pace = hexes_this_turn(
-        &[Mover::People],
-        from,
-        aim_tile,
-        MovementTuning::from_labor(&labor),
-        grid,
-    );
-    // A mustering unit walks camp -> muster hex -> target.
-    let leg_turns = |from: UVec2, to: UVec2| -> f32 {
-        let leg = hex_distance_wrapped(from, to, grid.width, grid.wrap);
-        if leg == 0 || pace == 0 {
-            0.0
-        } else {
-            (leg as f32 / pace as f32).ceil()
-        }
-    };
-    let walk_turns = match muster {
-        Some(hex) => leg_turns(from, hex) + leg_turns(hex, aim_tile),
-        None => leg_turns(from, aim_tile),
-    };
-    // The default is the walk there and back, the turn spent assembling in camp (the party eats in
-    // every phase), and the configured margin on top, so the margin is what is left on arrival home.
-    let wanted_turns = food_turns.map_or_else(
-        || 2.0 * walk_turns + crate::war::ASSEMBLING_TURNS as f32 + battle.war.food_margin_turns,
-        |turns| turns as f32,
-    );
     let warriors = heads;
     let from_levy = found.kind != UnitKind::WarParty;
+    let left_behind = if from_levy {
+        squad_soldiers(world, found.id).saturating_sub(heads)
+    } else {
+        0
+    };
     let orders = world
         .resource::<OrderOfBattle>()
         .effective_orders(found.id, &battle.battle)
@@ -740,6 +919,51 @@ pub(crate) fn launch_party(
             weapon_units += gear.issue_item_to(item, *count, &mut party_gear);
         }
     }
+
+    // A mustering unit walks camp -> muster hex -> target, at the pace its own weapons allow.
+    let pace = group_pace(
+        Traveller::FightingParty,
+        &world.resource::<MovementConfigHandle>().get(),
+        &equipment,
+        Some(&party_gear),
+        warriors,
+    );
+    let walk_turns = {
+        let mut travel = TravelGrounds::in_world(world);
+        let mut leg_turns = |from: UVec2, goal: Goal| {
+            travel
+                .turns(
+                    faction,
+                    Traveller::FightingParty.class(),
+                    from,
+                    goal,
+                    pace,
+                    0,
+                )
+                .unwrap_or(0) as f32
+        };
+        match muster {
+            Some(hex) => leg_turns(from, Goal::Hex(hex)) + leg_turns(hex, Goal::Reach(aim_tile)),
+            None => leg_turns(from, Goal::Reach(aim_tile)),
+        }
+    };
+    // The default is the walk there and back, the turn spent assembling in camp (the party eats in
+    // every phase), and the configured margin on top, so the margin is what is left on arrival home.
+    // A march on a source also carries the turns it is to hold there.
+    let hold_turns = if matches!(target, MarchTarget::Source { .. }) {
+        battle.war.source_hold_turns
+    } else {
+        0.0
+    };
+    let wanted_turns = food_turns.map_or_else(
+        || {
+            2.0 * walk_turns
+                + crate::war::ASSEMBLING_TURNS as f32
+                + battle.war.food_margin_turns
+                + hold_turns
+        },
+        |turns| turns as f32,
+    );
 
     // Food, in the band's proportions, in the room the weapons leave in the one carry.
     let capacity = carry_capacity(warriors, &pack);
@@ -784,7 +1008,7 @@ pub(crate) fn launch_party(
         .expect("the roster ships the item-less `none` kit");
     let provisions_total = provisions.total().to_f32();
     let mission = ExpeditionMission::Attack {
-        target,
+        target: target.clone(),
         unit: found.id,
         target_name: target_name.clone(),
     };
@@ -824,14 +1048,17 @@ pub(crate) fn launch_party(
         .get_mut(&found.id)
     {
         unit.sent = heads;
+        unit.left_behind = left_behind;
         unit.left_home_turn = tick;
         unit.march = Some(UnitMarch {
-            target,
+            target: target.clone(),
             target_name: target_name.clone(),
             phase: MarchPhase::Assembling { since_turn: tick },
             resume: None,
             muster,
             by_report: false,
+            progress: Default::default(),
+            crew: None,
         });
     }
     let need = party_need_per_turn(warriors as f32, expedition_cfg.provision_upkeep_per_worker);
@@ -844,9 +1071,10 @@ pub(crate) fn launch_party(
     } else {
         String::new()
     };
-    let object = match target {
+    let object = match &target {
         MarchTarget::Band(band) if target_name.is_empty() => format!("band {}", band.0),
         MarchTarget::Army { unit, .. } if target_name.is_empty() => format!("unit {}", unit.0),
+        MarchTarget::Source { .. } => format!("the {target_name}"),
         _ => target_name,
     };
     applied(
@@ -857,6 +1085,145 @@ pub(crate) fn launch_party(
             supply.food_turns,
         ),
     )
+}
+
+/// **RAZE OR TAKE WHAT STANDS ON THE SOURCE A UNIT HOLDS** - `unit_source <faction> <unit> raze` /
+/// `take [band=<id>]` (`docs/plan_warn_off.md` §3). Refused unless the unit is the sender's and
+/// holding a source. It acts only on what the scattered people owns there (or what stands unowned),
+/// never a third people's; the unit keeps holding. Both are acts against that people but not a second
+/// attack: no goodwill, only a refreshed `last_attack_turn`.
+pub fn apply_unit_source(
+    world: &mut World,
+    faction: FactionId,
+    unit: u64,
+    order: &str,
+    band: Option<u64>,
+) -> Result<UnitApplied, CommandRefusal> {
+    const VERB: &str = "unit_source";
+    const ORDER_RAZE: &str = "raze";
+    const ORDER_TAKE: &str = "take";
+    let found = own_unit(world, faction, unit)?;
+    let target = found
+        .march
+        .as_ref()
+        .filter(|march| march.phase.is_holding_source())
+        .and_then(|march| march.target.source().map(|(p, s)| (p, s.clone())));
+    let Some((against, source)) = target else {
+        return Err(refused(
+            kind(),
+            format!("{VERB}: that unit is not holding a source."),
+        ));
+    };
+    let tick = world.resource::<crate::resources::SimulationTick>().0;
+    let token = crate::warn_soldiers::source_token(&source);
+    let detail = |status: &str, extra: String| {
+        format!(
+            "status={status} unit={unit} source={token} faction={} against={}{extra}",
+            faction.0, against.0
+        )
+    };
+    let name = crate::warn_soldiers::unit_label(world, found.id);
+    let names = crate::warn_off::HerdNames::of(world);
+    match order {
+        ORDER_RAZE => {
+            let count = crate::warn_soldiers::raze_source(world, against, &source);
+            if count == 0 {
+                return Err(refused(kind(), format!("{VERB}: nothing is built there.")));
+            }
+            world
+                .resource_mut::<crate::hostility::Hostilities>()
+                .touch(faction, against, tick);
+            crate::warn_soldiers::file_source_lines(
+                world,
+                crate::resources::CommandEventKind::SourceRazed,
+                faction,
+                against,
+                format!("{name} razed what stood on {}", source.describe(&names)),
+                format!(
+                    "Soldiers of Faction {} razed what stood on {}",
+                    faction.0,
+                    source.describe(&names)
+                ),
+                detail("razed", format!(" count={count}")),
+            );
+            Ok(applied(
+                world,
+                found.id,
+                &format!("razes what stands on {}", source.describe(&names)),
+            ))
+        }
+        ORDER_TAKE => {
+            let chosen = match band {
+                Some(id) => {
+                    let ok = crate::warn_soldiers::is_resident_band_of(world, faction, BandId(id));
+                    if !ok {
+                        return Err(refused(
+                            kind(),
+                            format!("{VERB}: band {id} is not one of your bands."),
+                        ));
+                    }
+                    Some(BandId(id))
+                }
+                None => None,
+            };
+            let crew = found.march.as_ref().and_then(|march| march.crew.clone());
+            let taken = crate::warn_soldiers::take_source(
+                world,
+                faction,
+                against,
+                &source,
+                chosen,
+                crew.as_ref(),
+            );
+            if taken.transferred == 0 && taken.band.is_none() {
+                return Err(refused(
+                    kind(),
+                    format!(
+                        "{VERB}: {}.",
+                        taken
+                            .refusal
+                            .unwrap_or_else(|| "there is nothing there to take".to_string())
+                    ),
+                ));
+            }
+            world
+                .resource_mut::<crate::hostility::Hostilities>()
+                .touch(faction, against, tick);
+            let by = taken
+                .band
+                .map_or(String::new(), |b| format!(" band={}", b.0));
+            crate::warn_soldiers::file_source_lines(
+                world,
+                crate::resources::CommandEventKind::SourceTaken,
+                faction,
+                against,
+                format!("{name} took {}", source.describe(&names)),
+                format!(
+                    "Soldiers of Faction {} took {}",
+                    faction.0,
+                    source.describe(&names)
+                ),
+                detail(
+                    "taken",
+                    format!(" count={}{by} opened={}", taken.transferred, taken.opened),
+                ),
+            );
+            // A take that changed hands but opened no row says why nobody is working it.
+            let unworked = match (&taken.band, &taken.refusal) {
+                (None, Some(reason)) => format!("; nobody is working it: {reason}"),
+                _ => String::new(),
+            };
+            Ok(applied(
+                world,
+                found.id,
+                &format!("takes {}{unworked}", source.describe(&names)),
+            ))
+        }
+        other => Err(refused(
+            kind(),
+            format!("{VERB}: '{other}' is not raze or take."),
+        )),
+    }
 }
 
 /// **TURN AN AWAY UNIT HOME** - `unit_recall <faction> <unit>`. The party walks home as any
@@ -871,6 +1238,12 @@ pub fn apply_unit_recall(
     if !found.is_away() {
         return Err(refused(kind(), "unit_recall: that unit is not away."));
     }
+    crate::warn_soldiers::tell_hold_ended_by_order(
+        world,
+        found.id,
+        crate::warn_soldiers::REASON_RECALLED,
+        None,
+    );
     send_home(world, found.id);
     Ok(applied(world, found.id, "is recalled and turns for home"))
 }
@@ -891,6 +1264,18 @@ pub fn send_home(world: &mut World, unit: UnitId) {
     if let Some(party) = find_party(world, unit) {
         if let Some(mut expedition) = world.get_mut::<Expedition>(party) {
             expedition.phase = ExpeditionPhase::Returning;
+        }
+        // A party already on its way home keeps the travel time it holds.
+        if let Some(travel) = world.get::<crate::components::BandTravel>(party) {
+            let progress = travel.progress.clone();
+            if let Some(march) = world
+                .resource_mut::<OrderOfBattle>()
+                .units
+                .get_mut(&unit)
+                .and_then(|u| u.march.as_mut())
+            {
+                march.progress = progress;
+            }
         }
         world
             .entity_mut(party)

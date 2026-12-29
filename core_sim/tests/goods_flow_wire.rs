@@ -340,9 +340,10 @@ fn a_chief_and_a_neighbour(crew: u32) -> (App, Entity, u64) {
         .find(|(_, other)| **other == split.band)
         .map(|(entity, _)| entity)
         .expect("the split's band");
-    for led in [band, neighbour] {
+    for (led, id) in [(band, 1), (neighbour, 2)] {
         app.world.entity_mut(led).insert(BandLeadership {
             leader: Some(BandLeader {
+                id: core_sim::LeaderId(id),
                 name: "Orrin".to_string(),
                 kind: LeaderKind::Chief,
                 since_turn: 0,

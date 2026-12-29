@@ -208,7 +208,8 @@ that also carries traffic wears in faster than it says by however much walks ove
 
 **Traffic converts to WORK UNITS**, the same currency `RungBuild::work_cost` is quoted in.
 `RouteTrafficLog` is **drained** by the accrual (`std::mem::take`), so a turn with no traffic wears
-nothing rather than re-wearing last turn's journeys.
+nothing rather than re-wearing last turn's journeys. A march is recorded after that turn's drain and
+waits for the next, so the log is in the checkpoint (`checkpoints.md`).
 
 ### THREE KINDS OF TRAFFIC, ONE LEVER EACH
 
@@ -219,7 +220,7 @@ the one that survives: **one lever per kind of thing that moves**, never one per
 | what moves | lever | recorded by |
 |---|---|---|
 | a **supply link a delivery crossed** — goods carried between two linked camps | `work_per_link_tile_per_turn`, **per link per turn** | `RouteTrafficLog::walked`, from `logistics_pass::advance_logistics` (each link a delivery crossed this turn, once) |
-| a **march** — anything travelling | `work_per_worker_tile`, **per worker** | `RouteTrafficLog::marched`, from `systems::advance_band_movement` |
+| a **march** — anything travelling | `work_per_worker_tile`, **per worker** | `RouteTrafficLog::marched` over the hexes walked, one journey per step (the hex left and the hex entered, so wear does not depend on pace), from `systems::advance_band_movement` |
 | a **migrating herd** — a `RoamState::Migrate` step | `work_per_herd_tile`, **per herd** | `RouteTrafficLog::herd_passed`, from `fauna::advance_herds` |
 | a **founding walk** — a commanded split's new band, on its first move order | `traffic_ceiling` per tile (a full trail), **not a lever** | `RouteTrafficLog::founding_march`, from `systems::advance_band_movement` (a `March`-source journey) |
 
@@ -386,6 +387,7 @@ meaningful.
 |---|---|---|
 | friction | **the MEAN over the tiles between two camps** | `routes::path_friction_multiplier`, over `trace_path`; read by nothing in the turn since L1 (#1075) retired pooling, its one reader |
 | reach (`holds_link_to_tiles`) | **the WEAKEST tile** | `routes::path_reach_tiles`, read by `supply::balance_supply_networks`' link test |
+| travel time (`travel_multiplier`) | each tile's own, on entering it | `routes::road_travel_multiplier`, read by the travel grounds (`travel.md`) |
 | the lesson a connection teaches | **the WEAKEST tile** | `routes::path_lesson_rung`, read by `routes::credit_route_lessons` |
 | `Seen` along a kept road | a per-rung yes/no | `Road::grants_sight` → `visibility_systems::light_kept_routes` |
 
@@ -400,6 +402,9 @@ the set of links and lower a loss, never the reverse*.
 >
 > It was an artifact of choosing among independent path objects. Reading a path of **tiles**, *best*
 > would call a thirty-tile dirt road with one paved tile a paved road.
+
+Travel time is the one payoff read between turns as well as during them, so it reads
+`Road::travel_kept`, the keeping as the last labour pass left it (`travel.md`).
 
 > ### ⛔ THE PAYOFF FILTER IS `keeping_is_met`, AND IT IS NOT `grants_sight`
 >
@@ -514,8 +519,8 @@ free floor's top rung's reach, read off the ladder (`trail_reach_tiles`).
 **Every caller says whose feet they are**, and the sweep is the rule: `supply::free_pooling_reach_tiles`
 and `link_holds` (the supply link, read as the *larder's* people), `WalkReach::within` / `region_around`
 (the unhappy trickle and the breeding shed through `walkable_destination`, the culture term's anchor
-and belief relay — the leavers' / kin's own people), `work_party::resolve_walk` (a posting, the
-assign-time seed and the compose query — the band's own people). Systems take the inputs as a
+and belief relay — the leavers' / kin's own people). A walking party's roads are read through its
+travel ground (`travel.md`) under the same rights. Systems take the inputs as a
 `RoadRights` `SystemParam` (`treaties` + the diplomacy config's share, both optional so a hand-rolled
 world reads no treaties and the builtin share); a `&World` caller uses `road_access_in_world`.
 

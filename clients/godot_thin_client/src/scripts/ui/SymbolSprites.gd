@@ -32,6 +32,8 @@ const KEY_INFO := "info"
 ## The Stores tab's cells (#1077): `rain` marks goods wearing out in the open, `give` what a band can spare. Neither replaces a text glyph.
 const KEY_RAIN := "rain"
 const KEY_GIVE := "give"
+## The solid pencil on a rename button. No `GLYPHS` entry: `✎` is never a mark inside a line of text.
+const KEY_EDIT := "edit"
 const SPRITE_PATHS := {
 	KEY_WARN: SPRITE_DIR + "warn.png",
 	KEY_FLAG: SPRITE_DIR + "flag.png",
@@ -42,6 +44,7 @@ const SPRITE_PATHS := {
 	KEY_INFO: SPRITE_DIR + "info.png",
 	KEY_RAIN: SPRITE_DIR + "rain.png",
 	KEY_GIVE: SPRITE_DIR + "give.png",
+	KEY_EDIT: SPRITE_DIR + "edit.png",
 }
 
 ## The text glyph each symbol replaces — the render-time swap's needle. `warn`, `flag` and `craft` read

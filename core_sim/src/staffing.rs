@@ -1144,11 +1144,13 @@ pub fn build_site_tile(source: &BuildSource, herds: &crate::fauna::HerdRegistry)
 }
 
 /// Where the band's camp is, and the grid the hex distance wraps over.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct CampSite {
     pub position: UVec2,
     pub grid_width: u32,
     pub wrap_horizontal: bool,
+    /// What the band's people know of the ground its parties walk.
+    pub ground: std::sync::Arc<crate::travel::Ground>,
 }
 
 impl CampSite {
@@ -1189,7 +1191,7 @@ fn is_camp_kill(world: &StaffingWorld<'_>, target: &LaborTarget) -> bool {
             world.sources.herds,
             Some(camp.position),
             world.sources.labor,
-            (camp.grid_width, camp.wrap_horizontal),
+            &camp.ground,
         )
     })
 }
@@ -1319,7 +1321,6 @@ fn herd_fingerprint(herd: &crate::fauna::Herd) -> u64 {
         herd.fodder_per_biomass,
         herd.regrowth_rate,
         herd.body_mass,
-        herd.hunt_credit,
         herd.taming_cost_multiplier,
         herd.breeding_gain,
     ] {
@@ -2492,6 +2493,8 @@ fn build_staff_inputs<'a>(
         ) {
             input.distance = camp.distance_to(site);
         }
+        let far_posting = world.camp.is_some() && !camp_kills[idx];
+        let leaves_kill = crate::work_party::leaves_the_kill(&target, far_posting);
         match &target {
             LaborTarget::Forage {
                 tile,
@@ -2529,7 +2532,8 @@ fn build_staff_inputs<'a>(
                 hunt_input(
                     world, band_kit, kit, fauna_id, *floor, crew_float, &mut input,
                 );
-                if allocation.row_order(&target).is_some() {
+                // A hunt that leaves its kill is crewed to the kill, never to a food order's share.
+                if allocation.row_order(&target).is_some() && !leaves_kill {
                     apply_chief_share(&mut input, allocation.keep_share_of_herd(fauna_id));
                 }
             }
@@ -2566,10 +2570,11 @@ fn build_staff_inputs<'a>(
             }
             LaborTarget::Scout => continue,
         }
+        // A hunt that leaves its kill brings no food in, so it is not dealt as a food site.
         input.food_site = matches!(
             target,
             LaborTarget::Forage { .. } | LaborTarget::Hunt { .. }
-        );
+        ) && !leaves_kill;
         if input.food_site {
             input.kit_wants = all_kit_items(kit, equipment);
         }
@@ -3260,10 +3265,13 @@ pub(crate) fn camp_of(
         .get_resource::<crate::resources::SimulationConfig>()?
         .map_topology
         .wrap_horizontal;
+    let ground = crate::travel::TravelGrounds::in_world(world)
+        .ground(cohort.faction, crate::travel::Traveller::WorkParty.class());
     Some(CampSite {
         position,
         grid_width,
         wrap_horizontal,
+        ground,
     })
 }
 
@@ -4028,7 +4036,6 @@ pub(crate) fn with_dig_site_inputs<R>(
         .get::<BandEquipment>(band)
         .cloned()
         .unwrap_or_else(|| BandEquipment::start_stocked_for(&equipment, available as f32));
-    let registry = world.get_resource::<crate::resources::TileRegistry>()?;
     let carry = crate::carry::faction_carry(world, faction);
     Some(crate::take_claims::with_world_sources(
         world,
@@ -4038,29 +4045,22 @@ pub(crate) fn with_dig_site_inputs<R>(
                 .resource::<crate::supply_network_config::SupplyNetworkConfigHandle>()
                 .get();
             let fence_tiles = chief_fence_tiles(world, band, &supply);
-            let access = crate::routes::road_access_in_world(world, faction, sources.ladder);
-            let widest_route_reach = crate::routes::max_route_reach_tiles(sources.ladder);
-            let geometry = (
-                registry.width,
-                registry.height,
-                world
-                    .resource::<crate::resources::SimulationConfig>()
-                    .map_topology
-                    .wrap_horizontal,
-            );
+            let movement = world
+                .resource::<crate::movement_config::MovementConfigHandle>()
+                .get();
+            let travel = std::cell::RefCell::new(crate::travel::TravelGrounds::in_world(world));
             let walk_to = |tile: UVec2| {
-                camp.as_ref().and_then(|camp| {
-                    crate::work_party::resolve_walk(
-                        camp.position,
-                        tile,
-                        sources.labor,
-                        &supply,
-                        world.resource::<crate::routes::RoadRegistry>(),
-                        &access,
-                        widest_route_reach,
-                        geometry,
-                    )
-                })
+                camp.as_ref()
+                    .map_or(crate::work_party::Walk::Apron, |camp| {
+                        crate::work_party::resolve_walk(
+                            &mut *travel.borrow_mut(),
+                            faction,
+                            camp.position,
+                            tile,
+                            sources.labor,
+                            &movement,
+                        )
+                    })
             };
             let inputs = crate::keep_on_hand::DigSiteInputs {
                 sources,

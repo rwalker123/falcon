@@ -6,7 +6,7 @@ extends RefCounted
 ## close and its dropping on the next turn, plus the camp battle's new verdict wording for both sides of a `camp_taken` and
 ## the dock staying collapsed when a battle starts.
 
-const EXPECTED_CHECKPOINTS := 39
+const EXPECTED_CHECKPOINTS := 50
 
 const BattleFx := preload("res://tools/ui_preview/fixtures_battle.gd")
 
@@ -168,6 +168,7 @@ func run(harness) -> void:
 	await h._settle()
 
 	await _large_haul()
+	await _got_away()
 	_verdict_wording()
 	await _dock_stays_collapsed()
 	FactionNames.reset()
@@ -192,6 +193,70 @@ func _verdict_wording() -> void:
 	var pack := BattleFx.pack_battle(OUR_CAMP, HudBattleVocab.OUTCOME_CAMP_TAKEN)
 	var pack_verdict := HudCampStoryVocab.verdict(pack, "Saltmarch", true, 4, {})
 	h._assert_hud("verdict (pack): keeps its own wording ('%s')" % pack_verdict["head"], pack_verdict["head"] == "YOUR LINE BROKE")
+
+const ENEMY_UNIT := 6
+const ESCAPE_TOKENS := "status=%s unit=%d enemy_unit=%d against=2 fought=%d next=%s x=17 y=12 enemy_name=Snowreach_war_party unit_name=%s"
+
+func _escape(tick: int, status: String, unit: int, fought: int, next: String, unit_name: String) -> Dictionary:
+	return _row_at(tick, HudEventVocab.KIND_ARMY_GOT_AWAY, OUR_PEOPLE, "Snowreach war party of Faction 2 fell back",
+		ESCAPE_TOKENS % [status, unit, ENEMY_UNIT, fought, next, unit_name])
+
+## An army we were after got away: the same panel says so, and that our unit is on its way home.
+func _got_away() -> void:
+	var aftermath = h._hud.aftermath()
+	h._hud.update_overlay(TURN + 20, {})
+	var row := _escape(TURN + 20, "fell_back", 4, 0, "home", "Rushford_tribe_Guard")
+	var id := await _file([row])
+	var panel := _panel(id)
+	h._assert_hud("got away: the panel opens on the stage", id != 0 and panel != null and panel.is_open())
+	h._assert_hud("got away: the headline is '%s'" % _label(panel, HudAftermathVocab.HEADLINE_NODE),
+		_label(panel, HudAftermathVocab.HEADLINE_NODE) == "They fell back. No fight.")
+	h._assert_hud("got away: the line is '%s'" % _label(panel, HudAftermathVocab.LINE_NODE),
+		_label(panel, HudAftermathVocab.LINE_NODE) == "Rushford tribe Guard is heading home.")
+	await h._save("aftermath_got_away")
+	await _file([row])
+	h._assert_hud("got away: the same row again asks nothing new", aftermath.outcome_ids().size() == 1)
+	await _file([_escape(TURN + 20, "fell_back", 9, 0, "home", "2nd_Squad")])
+	h._assert_hud("got away: a second unit joins the same panel ('%s')" % _label(panel, HudAftermathVocab.LINE_NODE),
+		aftermath.outcome_ids().size() == 1 and _label(panel, HudAftermathVocab.LINE_NODE) == "Your 2 units are heading home.")
+	await _close(id)
+	h._assert_hud("got away: closing leaves a way back in the orb", (aftermath._last_rows as Array).size() == 1
+		and String(aftermath._last_rows[0]["label"]) == "Snowreach war party got away")
+	h._hud.update_overlay(TURN + 21, {})
+	h._assert_hud("got away: the next turn drops it", aftermath.outcome_ids().is_empty() and (aftermath._last_rows as Array).is_empty())
+	var after_a_fight := await _file([_escape(TURN + 21, "fell_back", 4, 1, "home", "Rushford_tribe_Guard")])
+	h._assert_hud("got away after a fight: that battle had its own panel, so no second one", after_a_fight == 0)
+	h._hud.update_overlay(TURN + 22, {})
+	var onward := await _file([_escape(TURN + 22, "gone", 4, 0, "camp camp=9999", "Rushford_tribe_Guard")])
+	panel = _panel(onward)
+	h._assert_hud("got away: a destroyed army is gone, and a unit with a camp to go on to says so ('%s')" % _label(panel, HudAftermathVocab.LINE_NODE),
+		_label(panel, HudAftermathVocab.HEADLINE_NODE) == "They are gone. No fight."
+		and _label(panel, HudAftermathVocab.LINE_NODE) == "Rushford tribe Guard goes on to their camp.")
+	await _close(onward)
+	h._hud.update_overlay(TURN + 23, {})
+	await _dock_words(row)
+
+## The event bar's words for the same two events: no raw token, and a link to the place that was left.
+func _dock_words(escape: Dictionary) -> void:
+	var dock: EventDockPanel = preload("res://src/ui/EventDockPanel.tscn").instantiate()
+	h.add_child(dock)
+	await h.get_tree().process_frame
+	dock.reset()
+	dock.set_expanded(true)
+	dock.ingest_events([escape, _row_at(TURN + 20, HudWarnVocab.KIND_SOURCE_HOLD_ENDED, OUR_PEOPLE,
+		"Soldiers of Faction 2 left tile (18, 12)", "status=left reason=recalled unit=6 source=tile:18,12 faction=2 against=0")])
+	await h._settle()
+	var texts: Array[String] = []
+	for label in dock.find_children("*", "Label", true, false):
+		if (label as Label).is_visible_in_tree():
+			texts.append((label as Label).text)
+	h._assert_hud("dock: the army that got away reads '%s'" % "Snowreach war party fell back. No fight.",
+		texts.has("Snowreach war party fell back. No fight."))
+	h._assert_hud("dock: soldiers leaving a site are named by people, with no raw token beside it (%s)" % [texts],
+		texts.has("Soldiers of %s left tile (18, 12)" % RIVAL_NAME) and not texts.has("Left · Recalled"))
+	h._assert_hud("dock: that line links to the place", dock.find_children("PlaceLink", "Button", true, false).size() == 1)
+	dock.queue_free()
+	await h._settle()
 
 ## A battle starting records its rows and leaves the dock as the player had it.
 func _dock_stays_collapsed() -> void:

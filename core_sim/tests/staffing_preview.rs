@@ -71,6 +71,7 @@ fn hunt(id: &str) -> LaborTarget {
         fauna_id: id.to_string(),
         floor: FLOOR,
         move_with_herd: false,
+        leave_kill: false,
     }
 }
 
@@ -199,6 +200,7 @@ fn ask_for(priority: &str, max_workers: u32, faction: u32) -> StaffingPreviewQue
         band_id: BAND,
         source: WorkPartySource::Hunt {
             herd_id: NEW_HERD.0.to_string(),
+            leave_kill: false,
         },
         kit_id: String::new(),
         floor: FLOOR,
@@ -363,6 +365,7 @@ fn a_question_about_another_factions_band_or_a_bad_ask_is_refused_with_a_token()
     let mut no_herd = ask_for("normal", 0, FACTION.0);
     no_herd.source = WorkPartySource::Hunt {
         herd_id: "nobody".to_string(),
+        leave_kill: false,
     };
     assert_eq!(token(&mut app, no_herd), query_error::UNKNOWN_HERD);
     let mut no_patch = ask_for("normal", 0, FACTION.0);

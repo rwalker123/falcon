@@ -135,6 +135,8 @@ pub enum EnvoyOutcome {
     Expired,
     /// The receiving people asked for these terms instead.
     Countered(TreatyTerms),
+    /// The receiving people answered a demand or a stay offer with a stay offer of their own.
+    CounteredStay(crate::warn_dealings::StayTerms),
 }
 
 /// A treaty in force: its terms and the turn it took effect.

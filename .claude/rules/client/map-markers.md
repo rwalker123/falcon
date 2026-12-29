@@ -47,6 +47,8 @@ are grouped near the top of `MapView.gd`, after the FoW/height consts.)
   Beyond 3, a `×N` count pill folded onto the **right end of whichever nameplate is drawn**
   (nameplate-with-count) — one anchoring rule, fed the `Rect2` the bar or the pill returns.
   Food-days dot + the travel arrow draw on the active card only.
+  This stack is what a shared hex shows far out, or with the living land off. Closer in each band has its own
+  camp, name, food dot and arrow (`_draw_shared_camps`; `living-land.md` → "What is shown where").
 - **SECONDARY — herds / food sites (and a WORKED patch off a gathering site, #979) / wondrous sites / worked WORKINGS** ring the hex in **fixed edge
   slots**
   (`SECONDARY_SLOT_OFFSETS`, near the hex corners), computed once per frame in
@@ -328,7 +330,10 @@ flag-disc ring.
 
 ## An expedition's disc wears its MISSION's mark, and there are four of them
 
-`BandMarkerRenderer._draw_expedition_body`: ⚑ scout · 🏹 hunt · 💀 denial · **📦 trade** (arc #527).
+The disc is the icon view. Where the living land draws a trade party or an envoy as people
+(`living-land.md`), no disc is drawn for it.
+
+`BandMarkerRenderer._draw_expedition_body`: ⚑ scout · 🏹 hunt · **📦 trade** (arc #527).
 One mission, one glyph, on all three surfaces it appears on — the map marker, the parties-strip row
 (`HudFormat.PANEL_EXPEDITION_*_GLYPH`) and the band verb that launches it
 (`HudComposeVocab.BAND_VERBS`) — so a party's mark means the same thing at every scale.
@@ -337,7 +342,7 @@ One mission, one glyph, on all three surfaces it appears on — the map marker, 
 `MapView.EXPEDITION_STATION_MISSION` / `EXPEDITION_STATION_GLYPH` (⚓) key the lookup, and
 `ExpeditionSprites.for_mission("station")` resolves the PNG; the glyph is the fallback on a null load.
 `_draw_expedition_body` keys the art lookup on the mission — an unrecognised mission otherwise falls to
-the scout FLAG and sprite. `map_preview`'s `map_expedition_art` frame stages one beside the scout, deny
+the scout FLAG and sprite. `map_preview`'s `map_expedition_art` frame stages one beside the scout
 and trade parties, and asserts the station art resolves and differs from the scout's.
 
 **A STATIONED PARTY ON ITS HOST'S TILE IS A BADGE, NOT A DISC.** `MapView.station_badges()` is the one predicate:
@@ -354,9 +359,9 @@ The party stays in `units`, so the select-then-cycle ring and Occupants still li
 its host's drawn token (a stale ghost) is not badged and draws its own disc. `BandMarkerRenderer.station_badge_tiles()` / `station_badge_geometry()` report where the badge drew
 (`harness-map-probes.md` → `map_station_badge`).
 
-**THE MAP MARKER DRAWS ART, THE GLYPH IS ITS FALLBACK.** Scout, deny, trade, station and envoy resolve bundled PNGs
-through `ExpeditionSprites.for_mission` (`assets/icons/expeditions/` — the footprints, the animal
-skull, the cloth bundle and the rolled hide, the band verb's `hud/` subjects redrawn in the map-marker house style),
+**THE MAP MARKER DRAWS ART, THE GLYPH IS ITS FALLBACK.** Scout, trade, station and envoy resolve bundled PNGs
+through `ExpeditionSprites.for_mission` (`assets/icons/expeditions/` — the footprints, the cloth
+bundle and the rolled hide, the band verb's `hud/` subjects redrawn in the map-marker house style),
 drawn by `MapView._draw_marker_sprite` centred in the same dark disc and faction ring, in a box of
 `EXPEDITION_SPRITE_SIZE_FACTOR` × the marker's diameter. The keyed PNGs carry their own padding, so
 that box sits a little inside the ring where the glyph factor would overrun it. **Hunt has no art**
@@ -366,9 +371,8 @@ own default, so a party on none of the named missions reads as a scout on both f
 a scout this way until it took its own branch and art (`MapView.EXPEDITION_ENVOY_*`).
 
 **The phase decorations draw over whichever face the marker wears** (`_draw_expedition_phase_marks`),
-and they stay gated on `is_hunt`. The green pip means *"carrying a haul HOME"*; a denial party's haul
-is a rounding error it should not advertise, and a trade party's goods are going the OTHER way. Both
-therefore take none of the hunt decorations. The awaiting-orders pulse is not a hunt decoration and
+and they stay gated on `is_hunt`. The green pip means *"carrying a haul HOME"*; and a trade party's goods are going the OTHER way, so it
+therefore takes none of the hunt decorations. The awaiting-orders pulse is not a hunt decoration and
 rings every mission that is waiting on the player's ORDERS (`HudFormat.awaits_orders`): a shipment or envoy parked in a camp waits on an answer, needs no command, and draws no ring (the pulse's animation clock follows the same test).
 
 ## The LETHAL-GROUND mark — a ⚠ on a band standing where the sim is killing people (issue #614)
@@ -429,7 +433,13 @@ glyph.)
 | `ui/UnitSymbolRenderer.gd` | The map's unit symbols: `build_specs` (the pure model the harness asserts on), `draw_units` (grouping by hex, the battle ring, the deck or a lone symbol; one pass after the secondaries), `draw_symbol` (one symbol, also the legend's path). Holds only the `UnitSymbolStyle` interface |
 | `ui/UnitSymbolStyle.gd`, `ui/NatoSymbolStyle.gd` | The symbol style interface (frame by affiliation, function icon, level mark, modifiers) and its one implementation, NATO / APP-6 |
 | `ui/UnitSymbolIcons.gd` | The data-driven function-icon and modifier tables, procedural drawers |
+| `ui/CommandRangeRenderer.gd` | A headquarters' command range as hex outlines: solid rim for full help, dashed where help ends, amber on its units outside full help. Fed by `MapView.set_command_range`. No icon or badge on a hex |
 | `ui/ExpeditionSprites.gd` | Bundled art for the expedition map marker, keyed by mission id (`HudExpeditionVocab.EXPEDITION_MISSION_*`). `for_mission(mission) -> Texture2D`, `null` for hunt or an unknown mission, which is the renderer's cue to draw the glyph. The family's row is in `sprites-widgets.md` |
+
+**A headquarters** (#956) wears `MODIFIER_HEADQUARTERS` and counts its own people (`hq_people` over
+`hq_want`). One standing in a camp is part of the camp's symbol; anywhere else it draws and stacks like
+a unit. Another people's (`kind` headquarters) draws the same way and can be attacked. The size marks
+are the NATO row `• ••• I II X XX XXX XXXX` for levels 0..7 (`HudArmyVocab.LEVEL_MARKS`).
 
 ## MIGRATION MODE'S TWO MARKS — a 👣 on the band and a dashed ring on the herd (`docs/plan_roaming_bands.md`, #797)
 
@@ -558,7 +568,7 @@ list's leader line ended at the bare hex centre.
 - **The face is the generic forage face** (`face_for_food_site({})`), because that is what
   `compute_source_rows` already gives such a tile's row icon: the marker and its source-list row stay
   one face.
-- **Worked only.** An unworked patch (even a built Farm) and a foreign band's patch stay unmarked.
+- **Worked only.** An unworked patch (even a built Farm) and a foreign band's patch stay unmarked (no marker; a hex another people works still wears that people's tile outline, see `overlay-channels.md`).
   Nothing is held across frames, so the world reset needs no entry. Harness: `map_offsite_farm_worked`.
 
 ## Wonders
@@ -714,6 +724,6 @@ mortar, maintenance, cbrn, aviation_fixed, missile, signal, transportation and s
 
 ## Camp-under-attack marks and scout symbols (#850)
 
-`CampStoryRenderer` (owned by `MapView`, drawn after the unit symbols) draws from the story controller's `map_story()` pushed through `Hud.camp_story_map_changed` to `Main` to `MapView.set_camp_story`: a **dashed reach ring** (`REACH_RING_HEXES`) round a camp an army closes on with an arrow from the army, the occupier's **flag** over an occupied camp, and the **battlefield**: a battle is drawn INTO its hex (`draw_battlefields`, before the band tokens, labels and corner icons, so it takes no slot): two swords at +-45 degrees (blade, guard, grip, pommel, scaled with the hex radius), a double outline just inside the hex edge (outer `BATTLE_OUTER_WIDTH`, inner `BATTLE_INNER_WIDTH`, constant SCREEN width) and a faint wash. The `battlefields` entries are `{id, tile, state}` read from `BattleController.battle_marks()`, never a second record; one hex's loudest state wins (`BATTLE_STATE_PRECEDENCE`). **The state is the ink**: `fighting` `DANGER` and pulsing on the `MapView._symbol_time` clock (the map redraws on it only while some held battle fights, `has_fighting`), `held` `WARN` and still, `fallen` dark red over a darkened hex, `watching` (an onlooker's) grey and dashed. **Three zoom levels reuse the map's own thresholds** (`CampStoryRenderer.detail_for`): NEAR at `ICON_MIN_DETAIL_RADIUS` and above (swords faint, wash light), FAR below it (swords strong, wash stronger), REGION below `TEMPERATURE_HATCH_MIN_RADIUS` (no swords; the hex filled with the state colour, pulsing while fighting, a single outline). A mark lasts the turn the battle was on the wire (a settled one for one frame) and every turn an unsettled one fights. The story is replaced whole. Harness: `map_preview` `_camp_story_marks_state` (the three zooms and the detail level each reaches) and `chapters/battle_marks.gd` (the state per outcome).
+`CampStoryRenderer` (owned by `MapView`, drawn after the unit symbols) draws from the story controller's `map_story()` pushed through `Hud.camp_story_map_changed` to `Main` to `MapView.set_camp_story`: an **amber outline** in the hex of a camp an army closes on (`threatened_camps`: once per camp, and not where the hex holds a battle, whose own mark speaks) with an arrow from the army, the occupier's **flag** over an occupied camp, and the **battlefield**: a battle is drawn INTO its hex (`draw_battlefields`, before the band tokens, labels and corner icons, so it takes no slot): two swords at +-45 degrees (blade, guard, grip, pommel, scaled with the hex radius), a double outline just inside the hex edge (outer `BATTLE_OUTER_WIDTH`, inner `BATTLE_INNER_WIDTH`, constant SCREEN width) and a faint wash. The `battlefields` entries are `{id, tile, state}` read from `BattleController.battle_marks()`, never a second record; one hex's loudest state wins (`BATTLE_STATE_PRECEDENCE`). **The state is the ink**: `fighting` `DANGER` and pulsing on the `MapView._symbol_time` clock (the map redraws on it only while some held battle fights, `has_fighting`), `held` `WARN` and still, `fallen` dark red over a darkened hex, `watching` (an onlooker's) grey and dashed. **Three zoom levels reuse the map's own thresholds** (`CampStoryRenderer.detail_for`): NEAR at `ICON_MIN_DETAIL_RADIUS` and above (swords faint, wash light), FAR below it (swords strong, wash stronger), REGION below `TEMPERATURE_HATCH_MIN_RADIUS` (no swords; the hex filled with the state colour, pulsing while fighting, a single outline). A mark lasts the turn the battle was on the wire (a settled one for one frame) and every turn an unsettled one fights. The story is replaced whole. Harness: `map_preview` `_camp_story_marks_state` (the three zooms and the detail level each reaches) and `chapters/battle_marks.gd` (the state per outcome).
 
 **Scout parties are NATO symbols too.** `UnitSymbolRenderer.build_specs` takes the viewer's own scouting expeditions (an expedition on none of the named missions; an `attack` march party is never one — `HudExpeditionVocab.is_army_march_party` is the one predicate, shared with `MapView._units_on_tile` and `BandMarkerRenderer.draw_primary_bands`, so a march party draws neither a recon symbol nor a band token, only its army's symbol) as `KIND_SCOUTS` specs: the `reconnaissance` icon, the APP-6 team mark `Ø` in the level slot (`LEVEL_TEAM`), a heading arrow to the army it follows (`expedition_follow_unit`), caption `Recon` when following and `Scout` otherwise. Another people's sighted scouts (sighted `kind` = `scouts`) are a diamond in their colour captioned `their recon`; a scouts entry never raises a camp warning. `kind` (`SightedArmyState.kind`, "army" or "scouts"; a scouts entry has `levelWord` "recon", status "following" and a synthetic unit key near 2^62 + band id) and `expedition_follow_unit` (`PopulationCohortState.expeditionFollowUnit`, the followed army's key in the same key space as `SightedArmyState.unit`) are decoded by `dict/battles.rs` / `dict/population.rs`. A scouts entry is targetable like an army (`OrderOfBattleController._targetable`) and its picker option and card read hands, not warriors. A following own party reads "Recon (following <army>)" in `DetailFormat.party_mission_label`, naming the army through `HudBandLaborState.sighted_army_name`.

@@ -23,6 +23,7 @@
 | Mobility | How well your people have learned the roaming life |
 | Sacred site | Belief rooted in the land where your people's dead lie |
 | Chief, Elders' council | A band's leader |
+| Civic, Military, Religious, Engineer, Education | The five kinds of leader, by the work that earned them |
 | Tribe, City, Ward, Mayor | Bands joined together, and how they are run |
 | Drifting away | Bands out of touch and aggrieved, at risk of breaking away |
 | Station people | Post people with another people to keep in touch |

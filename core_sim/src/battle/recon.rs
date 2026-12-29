@@ -61,7 +61,7 @@ pub(super) fn resolve_recon_skirmishes(
             .units
             .get(&chaser.unit)
             .and_then(|u| u.march.as_ref())
-            .map(|m| m.target)
+            .map(|m| m.target.clone())
         else {
             continue;
         };
@@ -113,8 +113,19 @@ pub(super) fn resolve_recon_skirmishes(
         })
         .army;
         theirs.kind = GroupKind::Unit;
+        let own = BattleGroup {
+            lead: pass.leads.unit(chaser.unit),
+            ..own
+        };
         theirs.holds_side = true;
         theirs.break_point = Some(combat.war.scout_break_share);
+        pass.skirmishes
+            .borrow_mut()
+            .push(crate::hostility::SkirmishTrigger {
+                attacker: chaser.faction,
+                victim: recon_faction,
+                unit: chaser.unit,
+            });
         let mut battle = Battle {
             id: BattleId(chaser.unit.0),
             site: BattleSite::Field { tile: chaser.tile },
@@ -141,6 +152,7 @@ pub(super) fn resolve_recon_skirmishes(
             hidden_lost_this_turn: 0.0,
             carried: false,
             defenders: Vec::new(),
+            shaken: Default::default(),
         };
         let ctx = RoundContext {
             bodies: Bodies {
@@ -149,8 +161,7 @@ pub(super) fn resolve_recon_skirmishes(
             },
             combat: &combat.tuning(),
             battle: &combat.battle,
-            movement: crate::movement::MovementTuning::from_labor(&pass.configs.labor.get()),
-            grid: pass.grid,
+            movement: crate::movement::MovementTuning::from_config(&pass.configs.movement.get()),
             camp: chaser.tile,
             pack_speed: 0.0,
             hidden: 0.0,

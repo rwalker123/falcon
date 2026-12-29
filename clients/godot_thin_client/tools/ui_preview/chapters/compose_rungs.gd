@@ -58,7 +58,7 @@ const KIT_LIVENESS_FORAGERS := 2
 ## kits the picker's frames are judged on; a fourth entry would change the picker's contents on every
 ## rendered kit state, and what the hint SAYS is a string rather than a picture anyway — the sheet
 ## renders a plausible line whichever item it names. So the hint claim below is DRIVEN over this entry
-## appended to the shipped roster, the `_assert_denial_party_needed_skips_horizon` idiom.
+## appended to the shipped roster.
 ##
 ## It is the one kit that can see the defect: it supplies `attack` from `traps` where `big_game`
 ## supplies it from `spears`, so a hint that resolves the item from the AXIS names gear this kit does
@@ -1085,8 +1085,7 @@ func _kit_offer_states() -> void:
 	# alone, so the frame above cannot show a withheld row or the reason on it — which is the whole
 	# thing this state exists to make visible. Placed by hand rather than through `show_popup()`, which
 	# grabs input and can move focus mid-run; the popup is an EMBEDDED subwindow, so positioning it and
-	# calling `popup()` renders it into the same viewport the capture reads (`band_panel_preview`'s
-	# `band_panel_compose_deny_kit_open` idiom).
+	# calling `popup()` renders it into the same viewport the capture reads.
 	var deer_picker := Q.find_meta_node(deer_sheet, KitRoster.KIT_PICKER_META) as OptionButton
 	if deer_picker != null:
 		deer_picker.get_popup().position = Vector2i(

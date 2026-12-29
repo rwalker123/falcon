@@ -299,7 +299,7 @@ a label). Pinned by `server::tests::a_craft_line_names_the_band_by_its_durable_i
 ## The hunt report: facts, and the sim's guess at importance is deliberately absent
 
 `CommandEventKind::HuntReport` (`docs/plan_hunt_through_combat.md` §6.6) fires from every real hunt —
-the resident band's Hunt arm, the raid's `Hunting` arm, and the scout's opportunistic replenish —
+the resident band's Hunt arm and the scout's opportunistic replenish —
 through the one `systems::expeditions::hunt_report_event`, so a consumer reads **one shape** whichever
 way the hunt was run. Gated on `engaged > 0`, which is a **fact** gate (did a hunt happen) and not an
 importance one.
@@ -312,15 +312,13 @@ importance one.
   space-delimited `key=value` grammar it can only be the trailing remainder — which is where the
   `hunt_danger` line beside it already puts the same value. Read it as *everything after `species=`*.
 - **`carried_biomass` / `wasted_biomass` are BIOMASS, and the token says so.** Provisions is a
-  conversion that differs by path (a raid applies no output multiplier, a band applies its own), and
+  conversion that differs by path (a detached party applies no output multiplier, a band applies its own), and
   the food a band banked is already on its assignment row; the biomass is the unambiguous physical
   fact the event owes.
-- **`bound` is why this event exists at all.** `fauna::hunt_take_bound` names which of the take's five
-  limits ran out first — reach, the floor, the party's own **throughput**, carry, or the fight — read
+- **`bound` is why this event exists at all.** `fauna::hunt_take_bound` names which of the take's four
+  limits ran out first — reach, the floor, carry, or the fight — read
   off the same terms `quantise_animal_take` was handed, through the same `whole_animals` helper, with
-  the tie precedence `Floor/Throughput → Carry → Fight/Engagement` stated on the function.
-  `bound=throughput` is a **detached party only** (a resident band banks nothing between the herd and
-  the crew) and it is the reading that used to arrive as `bound=floor` — see `fauna.md`. `plan_hunt_through_combat.md` §11's first
+  the tie precedence `Floor → Carry → Fight/Engagement` stated on the function. `plan_hunt_through_combat.md` §11's first
   open question is that an `engage_rate` authored too low silently becomes a **second floor**;
   `bound=engagement` is what makes that legible instead of mysterious.
 

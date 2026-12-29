@@ -334,7 +334,7 @@ other knowledge. **No copy names the battle count**: `battles_per_size` is an op
 expects the bigger sizes to ask for more than battles (a Thousand needing the people's first leader,
 for one), so the reading says only *by fighting battles*. A size is learned by fighting, so it
 is never unspent-testable, stands under no verb and is never taught by contact; an absent or empty
-`army_learning` builds no domain. The Army tab's learned figure is a link that opens this screen.
+`army_learning` builds no domain. The Military tab's learned figure is a link that opens this screen.
 
 ### THE CARD IS A FIXED SIZE, AND ONLY ITS TWO SCROLLERS GROW
 
@@ -351,6 +351,43 @@ row's one line of text is trimmed with the full text as its tooltip.
 
 Asserted as a consequence, not as a mechanism: `_frame` in the chapter holds EVERY saved frame's
 `card().size` to the first frame's.
+
+### TWO FORMS, CHOSEN BY THE CARD'S WIDTH (#1185)
+
+The three columns need `HudKnowledgeVocab.WIDE_MIN_CONTENT_WIDTH` (the tab column, the reading and a
+middle of at least `MIDDLE_MIN_WIDTH`) plus the card's own chrome. A 1920x1080 screen with the band
+panel docked left leaves the stage 768px, which is less, so there the screen has two columns.
+`KnowledgePanel.is_tight()` answers which form the room asks for, from the width alone and never from
+the content.
+
+- **WIDE:** tabs, middle, reading.
+- **TIGHT:** tabs and ONE pane. The pane holds the list until a knowledge is selected, then its reading
+  in the list's place. The "Pick anything" invitation is never drawn, since the list is showing instead.
+
+**The way back is `‹ <list>`** (`BACK_TO_LIST_FORMAT`, found by `BACK_TO_LIST_META`), at the top of the
+reading in the tight form only. It names the list it returns to (`‹ Now`, `‹ Food`, `‹ Learning`) and is
+never "Back": the stage strip above has its own `‹ Back`, which changes surface. It emits
+`back_to_list_requested`, which runs the same `close_detail` as `Esc`.
+
+**A press that names a list has to show that list.** In the tight form an open reading covers it, so a tab,
+a pill or `open_on_filter` also clears the selection (`_leave_covering_reading`). The pill that is already on
+returns to its own list from a reading and only turns off when its list is in view. In the wide form
+both are on screen and the selection is kept.
+
+**The list keeps the player's place.** The body is rebuilt on every render and its scroll is hidden behind a
+tight reading, so the offset is held on the panel (`_middle_offset`) and put back once the rebuilt body
+has been laid out. It returns to the top only when the view (tab or pill) changes or the screen opens.
+The reading's offset returns to the top when the selected knowledge changes.
+
+**Rows are two abreast only where the list is at least `LIST_TWO_COLUMN_MIN_WIDTH` wide**, else one: two
+abreast at 768 cut the names off. A header with no room for everything drops the title, which the
+stage strip's tab already states, and never the pills or the close.
+
+**`is_detail_open` is true only while Knowledge is the tab in front**: it is what gives Esc its "close the reading" step,
+and a reading behind another tab must not take the key.
+
+A room that crosses a threshold while the screen is open re-forms it in place (`fit_now`), keeping the tab,
+the pill and the selection. Asserted by `chapters/stage_fit.gd` (`harness-ui-preview.md`).
 
 ## A TOKEN IS A `Control` THAT DRAWS ITSELF, A ROW AND A TAB ARE `PanelContainer`s WITH `gui_input`, NEVER `Button`s
 
@@ -377,9 +414,9 @@ The state the player has not noticed has to be legible on the surface: the `◇`
 `◇` on its area tab and in the header pill, and the READY TO USE section on Now. A tab also carries a small
 blue dot when anything in it is new this turn.
 
-## THE READING — nothing to spend, one fixed column
+## THE READING — nothing to spend, one column
 
-The right column (`READING_WIDTH`) says **"Pick anything to read what it does and how your people learn it."**
+In the wide form the right column (`READING_WIDTH`) says **"Pick anything to read what it does and how your people learn it."**
 until something is selected, then reads, top to bottom:
 
 - **Header** — a large token, the name, `Area · Branch` and a state line (`Learned this turn` / `Known` /
@@ -512,7 +549,8 @@ made this latent rather than absent.
 
 - **IT OPENS, IT NEVER TOGGLES.** The launcher glyph toggles; an attention row means *take me to this*, and a press
   that closed the screen because it was already open answers a question nobody asked. It re-renders either way.
-- **The SELECTION is left alone**: a view is a question about the list, not about the node being read.
+- **The SELECTION is left alone in the wide form**: a view is a question about the list, not about the node
+  being read. In the tight form the reading covers the list, so the hand-over clears it ("TWO FORMS").
 - **Selection is a toggle** — `_selected` is a key whose empty string means nothing, so pressing the open node
   closes its reading and pressing another MOVES it; only one reading is ever open. `Esc` closes the reading
   through `close_detail()` (`Main.escape_claimant`'s `ESC_KNOWLEDGE_DETAIL`), and claims the key only when a
@@ -584,7 +622,7 @@ states, the unknown channel, the rate, and the line on the open reading); the fr
 
 | Script | Purpose |
 |--------|---------|
-| `ui/hud/KnowledgePanel.gd` | The fixed-size card (`AutoSizingPanel`): header with the three pills, the tab column, the middle (Now sections, an area tab's domain rows, or a pill's grouped list) and the reading. Signals `closed`, `node_selected`, `pill_selected`, `pill_cleared`, `tab_selected`; payload keys `PAYLOAD_AREAS/SELECTED/TAB/PILL` |
+| `ui/hud/KnowledgePanel.gd` | The fixed-size card (`AutoSizingPanel`): header with the three pills, the tab column, the middle (Now sections, an area tab's domain rows, or a pill's grouped list) and the reading. Signals `closed`, `node_selected`, `pill_selected`, `pill_cleared`, `tab_selected`, `back_to_list_requested`; `is_tight()`; payload keys `PAYLOAD_AREAS/SELECTED/TAB/PILL` |
 | `ui/hud/KnowledgeToken.gd` | The self-drawing token (`class_name KnowledgeToken`): known / learning ring / not begun dashed, the mark art (else the letter), selection ring, `◇` and `NEW` marks |
 | `ui/hud/KnowledgeRoster.gd` | All-`static` derivation: `build_domains`, `group_areas`, `matches` / `count_matching` / `now_sections` / `pill_groups` / `area_summary`, the unspent derivation, requirements, hints and Pace inputs |
 | `ui/hud/KnowledgePanelController.gd` | Owns `_tab` / `_pill` / `_selected`, the turn diff, the model, `open_on_filter`, `close_detail` |

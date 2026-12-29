@@ -14,12 +14,12 @@ use bevy::prelude::{Entity, With};
 use core_sim::sim_state::{capture_sim_state, restore_sim_state};
 use core_sim::{
     advance_settlements, advance_tribes, reconcile_band_culture_layers, scalar_from_f32,
-    tile_rung_span, BandId, BandLeader, BandLeadership, BandName, BeliefRegistry, BranchId,
-    CommandEventEntry, CommandEventKind, CommandEventLog, ConnectionKey, ConnectionLedger,
-    CultureManager, CultureOwner, FactionId, FoundingLines, LadderConfigHandle, LeaderKind,
-    LeadershipConfigHandle, PopulationCohort, ResidentBand, RungId, SettlementStageConfigHandle,
-    SettlementStages, Sighting, SimulationConfig, SimulationTick, TileImprovementRegistry,
-    TribeRegistry, CULTURE_TRAIT_AXES,
+    tile_rung_span, BandId, BandLeadership, BandName, BeliefRegistry, BranchId, CommandEventEntry,
+    CommandEventKind, CommandEventLog, ConnectionKey, ConnectionLedger, CultureManager,
+    CultureOwner, FactionId, FoundingLines, LadderConfigHandle, LeaderKind, LeadershipConfigHandle,
+    PopulationCohort, ResidentBand, RungId, SettlementStageConfigHandle, SettlementStages,
+    Sighting, SimulationConfig, SimulationTick, TileImprovementRegistry, TribeRegistry,
+    CULTURE_TRAIT_AXES,
 };
 
 /// Test bands' ids start well clear of any worldgen band.
@@ -91,11 +91,7 @@ fn band(app: &mut App, n: u64, size: u32, origin: u64) -> Entity {
 }
 
 fn crown(app: &mut App, band: Entity, name: &str) {
-    app.world.get_mut::<BandLeadership>(band).unwrap().leader = Some(BandLeader {
-        name: name.to_string(),
-        kind: LeaderKind::Chief,
-        since_turn: 1,
-    });
+    core_sim::give_band_leader(&mut app.world, band, Some(name), LeaderKind::Chief, 1);
 }
 
 fn tie_all(app: &mut App, ns: &[u64]) {
@@ -628,4 +624,24 @@ fn a_member_out_of_reach_of_a_tribe_store_gets_no_credit_from_it() {
     );
     assert_eq!(band_stage(&app, 1), "village", "nobody is within reach");
     assert_eq!(band_stage(&app, 2), "village");
+}
+
+#[test]
+fn a_lone_bands_city_takes_its_own_name_and_can_be_renamed() {
+    let (mut app, one) = city_grade_band(CITY_PEOPLE, A_FULL_GRANARY, A_GREAT_URN);
+    crown(&mut app, one, "Chief1");
+    settle(&mut app);
+    app.world.run_system_once(core_sim::city::advance_cities);
+    let name = lone_city_name(&app);
+    assert_ne!(name, "Test1", "not the band's name");
+    let faction = faction_of(&app, one);
+    let line = core_sim::tribe_names::rename_tribe(&mut app.world, faction, id(1), "Zebulon")
+        .expect("a lone band's city is renamed");
+    assert_eq!(line, format!("{name} City is now Zebulon City"));
+    assert_eq!(lone_city_name(&app), "Zebulon");
+}
+
+fn lone_city_name(app: &App) -> String {
+    let cities = app.world.resource::<core_sim::city::CityRegistry>();
+    cities.iter().next().expect("a city").name.clone()
 }
