@@ -75,13 +75,14 @@ pub fn turns_for(time_left: u32, leftover: u32, pace: u32) -> u32 {
 }
 
 /// What a mover learns by looking at the six hexes around it: closed ones it did not know of, and
-/// whether an unseen destination is water.
+/// whether an unseen hex it could stop on is water (the destination, or for a [`Goal::Reach`] a hex
+/// beside it). Returns the closed hexes met and whether new water was seen.
 fn look(
     ground: &Ground,
     here: UVec2,
     goal: Goal,
     progress: &mut TravelProgress,
-    goal_seen_water: &mut bool,
+    seen_water: &mut Vec<UVec2>,
 ) -> (Vec<UVec2>, bool) {
     let mut met = Vec::new();
     let mut water_found = false;
@@ -97,15 +98,23 @@ fn look(
         if ground.closed_at(next) && progress.meet(tile) {
             met.push(tile);
         }
-        if matches!(goal, Goal::Hex(target) if target == tile)
-            && ground.water_at(next)
-            && !*goal_seen_water
-        {
-            *goal_seen_water = true;
+        let may_end_here = match goal {
+            Goal::Hex(target) => target == tile,
+            Goal::Reach(target) => target == tile || adjacent(ground, target, next),
+            Goal::Beside(_) => false,
+        };
+        if may_end_here && ground.water_at(next) && !seen_water.contains(&tile) {
+            seen_water.push(tile);
             water_found = true;
         }
     }
     (met, water_found)
+}
+
+/// Whether the hex at `index` is one of the six around `tile`.
+fn adjacent(ground: &Ground, tile: UVec2, index: usize) -> bool {
+    let centre = ground.index(tile);
+    (0..HEX_DIRECTION_COUNT).any(|dir| ground.neighbor(centre, dir) == Some(index))
 }
 
 /// Walk one turn from `from` toward `goal` with `pace` added to what is left over. Each hex is
@@ -124,16 +133,16 @@ pub fn walk_one_turn(
     let mut spent = 0u32;
     let mut here = from;
     let mut hexes = Vec::new();
-    let mut goal_seen_water = false;
-    look(ground, here, goal, progress, &mut goal_seen_water);
+    let mut seen_water = Vec::new();
+    look(ground, here, goal, progress, &mut seen_water);
     // Ends: every pass either returns, or has learnt something new (finitely many hexes), and each
     // hex entered spends time from a fixed budget.
     let outcome = 'search: loop {
-        let (path, stopped_at) =
-            match search(ground, here, goal, &progress.met_closed, goal_seen_water) {
-                PathOutcome::Found(path) => (path, None),
-                PathOutcome::NoWayThrough { nearest_open, path } => (path, Some(nearest_open)),
-            };
+        let (path, stopped_at) = match search(ground, here, goal, &progress.met_closed, &seen_water)
+        {
+            PathOutcome::Found(path) => (path, None),
+            PathOutcome::NoWayThrough { nearest_open, path } => (path, Some(nearest_open)),
+        };
         for (at, &tile) in path.tiles.iter().enumerate() {
             let index = ground.index(here);
             let next = ground.index(tile);
@@ -151,7 +160,7 @@ pub fn walk_one_turn(
                 tile,
                 at: spent.saturating_sub(carried).min(pace),
             });
-            let (met, water_found) = look(ground, here, goal, progress, &mut goal_seen_water);
+            let (met, water_found) = look(ground, here, goal, progress, &mut seen_water);
             let ahead = &path.tiles[at + 1..];
             if water_found || met.iter().any(|closed| ahead.contains(closed)) {
                 continue 'search;

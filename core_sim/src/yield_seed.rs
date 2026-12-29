@@ -221,6 +221,30 @@ pub fn forecast_source_seed(
         .get()
         .forecast_range_sigmas;
 
+    // **A source nobody can get to pays nothing** - not the local row's rate, which the absence of a
+    // caravan below would otherwise seed.
+    let source_pos = match target {
+        LaborTarget::Forage { tile, .. } | LaborTarget::Extract { tile, .. } => Some(*tile),
+        LaborTarget::Hunt { fauna_id, .. } => world
+            .resource::<HerdRegistry>()
+            .find(fauna_id)
+            .map(|herd| herd.position()),
+        _ => None,
+    };
+    let no_way = source_pos.is_some_and(|source| {
+        crate::work_party::resolve_walk(
+            &mut crate::travel::TravelGrounds::in_world(world),
+            faction,
+            band_pos,
+            source,
+            &labor,
+            &world.resource::<crate::MovementConfigHandle>().get(),
+        ) == crate::work_party::Walk::NoWay
+    });
+    if no_way {
+        return Some(crate::SourceYield::ZERO);
+    }
+
     let seeded = match target {
         // The three band-wide roles work no source, so there is nothing to price — see the arm at
         // the end of this match.

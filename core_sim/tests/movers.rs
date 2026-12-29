@@ -30,6 +30,8 @@ const FAR: u32 = 12;
 const PATIENCE: u32 = 40;
 /// The six sides of a hex.
 const SIDES: usize = 6;
+/// Ground anybody walks.
+const OPEN: TerrainType = TerrainType::AlluvialPlain;
 /// A terrain the tests close, to seal a hex off.
 const WALL: TerrainType = TerrainType::AlpineMountain;
 /// Hexes a turn for the walk whose middle is only ever passed through.
@@ -190,6 +192,46 @@ impl Rig {
                 .expect("a tile")
                 .terrain = WALL;
         }
+    }
+
+    /// Ring the hexes beside `centre` at one hex's remove, leaving a pocket a herd wanders in
+    /// without ever stepping onto the wall (beside which it could be reached).
+    fn seal_pocket(&mut self, centre: UVec2) {
+        let (width, height) = {
+            let registry = self.app.world.resource::<TileRegistry>();
+            (registry.width, registry.height)
+        };
+        let step = |from: UVec2, side: usize| {
+            let (x, y) = hex_neighbor(from.x, from.y, side, width, height, true).expect("a hex");
+            UVec2::new(x, y)
+        };
+        self.seal(centre);
+        let inner: Vec<UVec2> = (0..SIDES).map(|side| step(centre, side)).collect();
+        for &hex in &inner {
+            for side in 0..SIDES {
+                let outer = step(hex, side);
+                if outer != centre && !inner.contains(&outer) {
+                    self.set_terrain(outer, WALL);
+                }
+            }
+        }
+        for hex in inner {
+            self.set_terrain(hex, OPEN);
+        }
+    }
+
+    fn set_terrain(&mut self, at: UVec2, terrain: TerrainType) {
+        let entity = self
+            .app
+            .world
+            .resource::<TileRegistry>()
+            .index(at.x, at.y)
+            .expect("a tile");
+        self.app
+            .world
+            .get_mut::<Tile>(entity)
+            .expect("a tile")
+            .terrain = terrain;
     }
 
     fn said(&self, words: &str) -> bool {
@@ -496,7 +538,7 @@ impl Rig {
 fn a_band_following_a_herd_it_cannot_reach_says_so_once() {
     let mut rig = rig();
     let (id, target) = (rig.herd_id(), rig.east(SEALED_NEAR));
-    rig.seal(target);
+    rig.seal_pocket(target);
     rig.hunt(&id, true);
     for _ in 0..PATIENCE {
         rig.hold_herd(&id, target);

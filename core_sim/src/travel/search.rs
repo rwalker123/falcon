@@ -22,12 +22,16 @@ pub enum Goal {
     Hex(UVec2),
     /// On the nearest open neighbour of this hex: how a closed source is worked.
     Beside(UVec2),
+    /// To a thing on this hex: [`Self::Hex`] while the people believes it can be stood on (unseen
+    /// counts), [`Self::Beside`] once it is known water or closed, was met closed, or was seen to
+    /// be water during this walk.
+    Reach(UVec2),
 }
 
 impl Goal {
     pub fn tile(self) -> UVec2 {
         match self {
-            Self::Hex(tile) | Self::Beside(tile) => tile,
+            Self::Hex(tile) | Self::Beside(tile) | Self::Reach(tile) => tile,
         }
     }
 }
@@ -187,16 +191,17 @@ fn with_scratch<R>(len: usize, run: impl FnOnce(&mut Scratch) -> R) -> R {
 /// and remembers) as closed. The start hex may itself be closed. A goal hex known to be water is
 /// no way through unless the mover already stands on it.
 pub fn find_path(ground: &Ground, from: UVec2, goal: Goal, extra_closed: &[UVec2]) -> PathOutcome {
-    search(ground, from, goal, extra_closed, false)
+    search(ground, from, goal, extra_closed, &[])
 }
 
-/// `goal_seen_water` is a mover that has seen its unseen destination is water.
+/// `seen_water` holds the unseen hexes at or beside the goal that the mover has since seen are
+/// water.
 pub(super) fn search(
     ground: &Ground,
     from: UVec2,
     goal: Goal,
     extra_closed: &[UVec2],
-    goal_seen_water: bool,
+    seen_water: &[UVec2],
 ) -> PathOutcome {
     with_scratch(ground.len(), |scratch| {
         let generation = scratch.generation;
@@ -209,31 +214,39 @@ pub(super) fn search(
         // The direction from the target to each hex that ends the search, `NO_DIR` when it is the
         // target itself.
         let mut ends = [(usize::MAX, NO_DIR); HEX_DIRECTION_COUNT];
-        let beside = matches!(goal, Goal::Beside(_));
-        match goal {
-            Goal::Hex(_) => {
-                let water = start != target_index
-                    && (goal_seen_water
-                        || (ground.known_at(target_index) && ground.water_at(target_index)));
-                if !water {
-                    ends[0] = (target_index, NO_DIR);
+        let water = |index: usize| {
+            (ground.known_at(index) && ground.water_at(index))
+                || seen_water.contains(&ground.tile(index))
+        };
+        let beside = match goal {
+            Goal::Hex(_) => false,
+            Goal::Beside(_) => true,
+            Goal::Reach(_) => {
+                start != target_index
+                    && (water(target_index)
+                        || ground.believed_closed(target_index)
+                        || scratch.extra[target_index] == generation)
+            }
+        };
+        if beside {
+            for (dir, end) in ends.iter_mut().enumerate() {
+                let Some(next) = ground.neighbor(target_index, dir) else {
+                    continue;
+                };
+                let usable = if next == start {
+                    // A mover already there stays; one reaching for a thing does not stop on water.
+                    !(matches!(goal, Goal::Reach(_)) && ground.water_at(start))
+                } else {
+                    !(ground.believed_closed(next)
+                        || scratch.extra[next] == generation
+                        || water(next))
+                };
+                if usable {
+                    *end = (next, dir as u8);
                 }
             }
-            Goal::Beside(_) => {
-                for (dir, end) in ends.iter_mut().enumerate() {
-                    let Some(next) = ground.neighbor(target_index, dir) else {
-                        continue;
-                    };
-                    // A mover already there stays, whatever it stands on.
-                    let usable = next == start
-                        || !(ground.believed_closed(next)
-                            || scratch.extra[next] == generation
-                            || (ground.known_at(next) && ground.water_at(next)));
-                    if usable {
-                        *end = (next, dir as u8);
-                    }
-                }
-            }
+        } else if start == target_index || !water(target_index) {
+            ends[0] = (target_index, NO_DIR);
         }
         let cheapest = ground.cheapest_step();
         let estimate = |index: usize| {

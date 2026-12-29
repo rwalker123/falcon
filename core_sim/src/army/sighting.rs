@@ -696,7 +696,7 @@ pub fn advance_sightings(
                     people,
                     Traveller::FightingParty.class(),
                     army.tile,
-                    Goal::Hex(*pos),
+                    Goal::Reach(*pos),
                     marching_pace,
                     0,
                 )?;

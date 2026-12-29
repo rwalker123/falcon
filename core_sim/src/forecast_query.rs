@@ -1320,8 +1320,12 @@ fn work_party_forecast(
         &world
             .resource::<crate::movement_config::MovementConfigHandle>()
             .get(),
-    )
-    .party();
+    );
+    // Nobody can get there, so it yields nothing (the row would be given up).
+    if walk == crate::work_party::Walk::NoWay {
+        return QueryReply::WorkPartyForecast(WorkPartyForecastReply::default());
+    }
+    let walk = walk.party();
     // The gather's season and basket, off the tile — the same two readings the labor arm takes.
     let forage_ground = |tile: bevy::math::UVec2| {
         let entity = world

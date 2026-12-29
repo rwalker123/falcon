@@ -12,6 +12,7 @@ use core_sim::army::sighting::{advance_sightings, hq_key, SightedArmies};
 use core_sim::army::{sync_order_of_battle_world, MarchPhase, MarchTarget, OrderOfBattle, UnitId};
 use core_sim::battle::muster::pack_group;
 use core_sim::battle::orders::apply_unit_battle_order;
+use core_sim::battle::HqHeads;
 use core_sim::battle::{Attacker, BattleSite, Battles, GroupKind, GroupOrder};
 use core_sim::sim_state::{capture_sim_state, restore_sim_state};
 use core_sim::{
@@ -2677,7 +2678,16 @@ fn play_relief(
     pick: impl Fn(&[UnitId]) -> Vec<UnitId>,
     turns: u32,
 ) -> ReliefPlay {
-    let (mut rig, kin, _) = army_at_the_gates();
+    play_relief_at(army_at_the_gates(), distances, pick, turns)
+}
+
+/// [`play_relief`] on a siege already staged.
+fn play_relief_at(
+    (mut rig, kin, _): (Rig, Entity, BandId),
+    distances: &[u32],
+    pick: impl Fn(&[UnitId]) -> Vec<UnitId>,
+    turns: u32,
+) -> ReliefPlay {
     rig.app
         .world
         .get_mut::<LaborAllocation>(rig.home)
@@ -2738,6 +2748,28 @@ fn a_relief_in_place_by_the_opening_is_in_the_camp_battle_from_round_one() {
         battle.groups.iter().any(|g| g.kind == GroupKind::Militia),
         "the camp's militia stands in it"
     );
+}
+
+/// **A camp on water is relieved from the shore beside it**: nobody can stand on it.
+#[test]
+fn a_relief_beside_a_camp_on_water_stands_with_it() {
+    let mut siege = army_at_the_gates();
+    let water = position_of(&siege.0.app, siege.1);
+    common::flood_tile(&mut siege.0.app.world, water);
+    let (units, joined, mut rig) = play_relief_at(
+        siege,
+        &[RELIEF_NEAR, RELIEF_EDGE],
+        |u| u.to_vec(),
+        RELIEF_STANDOFF + 1,
+    );
+    for unit in &units[1..] {
+        let party = find_party(&mut rig.app.world, *unit).expect("a party");
+        let at = position_of(&rig.app, party);
+        assert_ne!(at, water, "it cannot stand on the camp");
+        let (_, site, holds_side) = joined.get(unit).copied().expect("the relief fights");
+        assert!(matches!(site, BattleSite::Camp(_)), "{site:?}");
+        assert!(holds_side, "it stands with the camp");
+    }
 }
 
 /// **A unit that is late joins the camp battle under way**, after it opened.
@@ -4192,4 +4224,180 @@ fn the_same_source_is_no_end_and_a_marching_unit_tells_nothing() {
         ),
         0
     );
+}
+
+// --- Armies and units on a river hex ---------------------------------------------------------------
+
+/// Hexes east of the camp the river hex lies: inside the home camp's sight.
+const RIVER_TILES: u32 = 2;
+/// Turns a chase or a headquarters walk is given to close on a river hex.
+const RIVER_TURNS: u32 = 8;
+/// A `since_turn` no run reaches, so an assembling army stands where it was put.
+const NEVER_SETS_OUT: u64 = u64::MAX / 2;
+
+#[test]
+fn a_unit_attacks_an_army_on_a_river_hex_from_beside_it() {
+    let mut rig = rival_out();
+    let camp = position_of(&rig.app, rig.home);
+    let river = east_of(&rig.app, camp, RIVER_TILES);
+    common::flood_tile(&mut rig.app.world, river);
+    let theirs = find_party(&mut rig.app.world, rig.theirs).expect("the rival party");
+    put(&mut rig.app, theirs, river);
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&rig.theirs)
+        .and_then(|unit| unit.march.as_mut())
+        .expect("marching")
+        .phase = MarchPhase::Assembling {
+        since_turn: NEVER_SETS_OUT,
+    };
+    sight(&mut rig.app);
+    attack(&mut rig.app, rig.mine, rig.theirs).expect("an army on a river hex can be attacked");
+    begin_march(&mut rig.app, rig.mine);
+    let mut closest = u32::MAX;
+    for _ in 0..RIVER_TURNS {
+        run_turn(&mut rig.app);
+        let Some(mine) = find_party(&mut rig.app.world, rig.mine) else {
+            break;
+        };
+        let width = rig.app.world.resource::<TileRegistry>().width;
+        let distance = core_sim::grid_utils::hex_distance_wrapped(
+            position_of(&rig.app, mine),
+            river,
+            width,
+            true,
+        );
+        closest = closest.min(distance);
+    }
+    assert_eq!(closest, 1, "it reaches the shore beside the army");
+}
+
+#[test]
+fn a_headquarters_goes_to_a_unit_on_a_river_hex_and_stays_beside_it() {
+    let mut rig = rig();
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .learned
+        .insert(PLAYER, 1);
+    sync_order_of_battle_world(&mut rig.app.world);
+    let squad = rig
+        .app
+        .world
+        .resource::<OrderOfBattle>()
+        .soldier_units_under(rig.mine)[0];
+    let kin = {
+        let mut query = rig.app.world.query::<(&BandId, &PopulationCohort)>();
+        query
+            .iter(&rig.app.world)
+            .find(|(id, c)| c.faction == PLAYER && **id != rig.home_id && **id != rig.rival_id)
+            .map(|(id, _)| *id)
+            .expect("the guard's kin band")
+    };
+    let kin_entity = find_band(&mut rig.app, kin);
+    let camp = position_of(&rig.app, rig.home);
+    let river = east_of(&rig.app, camp, RIVER_TILES);
+    common::flood_tile(&mut rig.app.world, river);
+    put(&mut rig.app, kin_entity, river);
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&squad)
+        .expect("the squad")
+        .station = Some(kin);
+    apply_unit_headquarters(
+        &mut rig.app.world,
+        PLAYER,
+        rig.mine.0,
+        HeadquartersOrder::With(squad),
+    )
+    .expect("a headquarters can go with a unit on a river hex");
+    for _ in 0..RIVER_TURNS {
+        run_turn(&mut rig.app);
+    }
+    let held = rig.app.world.resource::<OrderOfBattle>().units[&rig.mine]
+        .headquarters
+        .clone()
+        .expect("the headquarters");
+    assert_eq!(
+        held.goal,
+        HeadquartersGoal::With(squad),
+        "it did not turn back"
+    );
+    let width = rig.app.world.resource::<TileRegistry>().width;
+    assert_eq!(
+        core_sim::grid_utils::hex_distance_wrapped(held.tile, river, width, true),
+        1
+    );
+}
+
+/// Tiles from its camp a headquarters is stood, and sent out to.
+const HQ_AWAY_TILES: u32 = 3;
+/// A levy row larger than any headquarters asks for.
+const HQ_LEVY_ROW: u32 = 100;
+
+#[test]
+fn a_headquarters_walking_to_a_camp_on_a_river_hex_joins_it_and_can_leave() {
+    let mut rig = rig();
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .learned
+        .insert(PLAYER, 1);
+    sync_order_of_battle_world(&mut rig.app.world);
+    let camp = position_of(&rig.app, rig.home);
+    let river = east_of(&rig.app, camp, RIVER_TILES);
+    common::flood_tile(&mut rig.app.world, river);
+    put(&mut rig.app, rig.home, river);
+    let away = east_of(&rig.app, river, HQ_AWAY_TILES);
+    let unit = rig.mine;
+    rig.app
+        .world
+        .resource_mut::<OrderOfBattle>()
+        .units
+        .get_mut(&unit)
+        .and_then(|u| u.headquarters.as_mut())
+        .expect("a headquarters")
+        .tile = away;
+    apply_unit_headquarters(
+        &mut rig.app.world,
+        PLAYER,
+        unit.0,
+        HeadquartersOrder::Band(rig.home_id),
+    )
+    .expect("a headquarters can go to a camp on a river hex");
+    let held = |app: &App| {
+        app.world.resource::<OrderOfBattle>().units[&unit]
+            .headquarters
+            .clone()
+            .expect("the headquarters")
+    };
+    for _ in 0..RIVER_TURNS {
+        run_turn(&mut rig.app);
+    }
+    assert_eq!(held(&rig.app).tile, river, "it stands in the camp");
+    let heads = HqHeads::of(
+        Some(rig.app.world.resource::<OrderOfBattle>()),
+        rig.home_id,
+        HQ_LEVY_ROW,
+        Some(river),
+    );
+    assert!(heads.home > 0 && heads.away == 0, "{heads:?}");
+    run_turn(&mut rig.app);
+    assert_eq!(held(&rig.app).tile, river, "it stays");
+    assert_eq!(held(&rig.app).goal, HeadquartersGoal::Camp(rig.home_id));
+    apply_unit_headquarters(
+        &mut rig.app.world,
+        PLAYER,
+        unit.0,
+        HeadquartersOrder::At(away),
+    )
+    .expect("it can be sent out of the camp");
+    for _ in 0..RIVER_TURNS {
+        run_turn(&mut rig.app);
+    }
+    assert_eq!(held(&rig.app).tile, away);
 }

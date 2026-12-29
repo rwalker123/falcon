@@ -5064,7 +5064,7 @@ pub fn capture_snapshot(
                     viewer,
                     traveller.class(),
                     walk.at,
-                    crate::travel::Goal::Hex(to),
+                    crate::travel::Goal::Reach(to),
                     traveller.pace(&movement_config),
                     walk.progress.leftover,
                 )?;
@@ -5074,18 +5074,11 @@ pub fn capture_snapshot(
         let mut walk_turns = |unit: Option<crate::army::UnitId>,
                               traveller: crate::travel::Traveller,
                               from: UVec2,
-                              to: UVec2| {
+                              goal: crate::travel::Goal| {
             let (pace, leftover) = unit
                 .and_then(|unit| away_walkers.get(&unit).copied())
                 .unwrap_or((traveller.pace(&movement_config), 0));
-            travel.turns(
-                viewer,
-                traveller.class(),
-                from,
-                crate::travel::Goal::Hex(to),
-                pace,
-                leftover,
-            )
+            travel.turns(viewer, traveller.class(), from, goal, pace, leftover)
         };
         // **THE VIEWER'S OWN ARMY** - the order of battle of the viewer's faction only.
         let mut army_states = order_of_battle

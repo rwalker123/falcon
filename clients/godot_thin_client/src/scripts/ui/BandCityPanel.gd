@@ -1022,6 +1022,9 @@ func _restore_page_scroll() -> void:
 	_apply_page_scroll(_narrow_scroll.get_v_scroll_bar(), false)
 	_carry_pending = true
 	for _frame in range(CARRY_SETTLE_FRAMES):
+		# Leaving the game while this waits takes the panel out of the tree.
+		if not is_inside_tree():
+			break
 		await get_tree().process_frame
 	_carry_pending = false
 

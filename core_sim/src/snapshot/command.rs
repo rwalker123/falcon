@@ -100,13 +100,13 @@ pub(crate) fn fill_command(
             state.hq_goal_x = goal.x;
             state.hq_goal_y = goal.y;
             // On its way it has at least one turn left; it turns home the turn it finds no way.
-            state.hq_turns_left = if at == goal {
-                0
-            } else {
-                walk_turns(Some(unit.id), Traveller::StationedUnit, at, goal)
-                    .unwrap_or(0)
-                    .max(1)
-            };
+            state.hq_turns_left = walk_turns(
+                Some(unit.id),
+                Traveller::StationedUnit,
+                at,
+                headquarters.goal.travel_goal(goal),
+            )
+            .unwrap_or(1);
         }
         state.hq_units = view.headquarters_load(unit.id);
         state.hq_units_limit = view.headquarters_limit(unit.id, leader);

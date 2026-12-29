@@ -9450,8 +9450,9 @@ func _faction_work_zone_column(attention: Array) -> VBoxContainer:
     page.works_of = func(band: Dictionary) -> Array:
         return TribeRoster.works(TribeRoster.members(bands, TribeRoster.tribe_id_of(band))) \
             if TribeRoster.is_member(band) else []
-    page.severity_of = func(band: Dictionary) -> String:
+    var severity_of := func(band: Dictionary) -> String:
         return FactionRollup.worst_severity(by_owner.get(int(band.get("entity", -1)), []))
+    page.severity_of = severity_of
     page.split_blocks = _panel.is_wide_shell()
     page.work_zone_width = _panel.zone_size(BandCityPanel.ZONE_WORK).x
     page.work_mode = _faction_work_mode
@@ -9460,8 +9461,9 @@ func _faction_work_zone_column(attention: Array) -> VBoxContainer:
         rerender()
     page.build_by_work = _faction_by_work_blocks
     page.lead_blocks = _faction_lead_blocks(attention, bands)
+    # Captures the local, never `page`: a lambda stored on the page that holds the page is never freed.
     page.build_group = func(unit: Dictionary, zone_width: float) -> Control:
-        return _faction_group_column(unit, zone_width, page.severity_of)
+        return _faction_group_column(unit, zone_width, severity_of)
     page.on_open_group = func(unit: Dictionary) -> void:
         if String(unit[TribeRoster.SUBJECT_KIND]) == TribeRoster.SUBJECT_CITY:
             render_city(int(unit[TribeRoster.UNIT_ID]))

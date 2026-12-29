@@ -75,10 +75,7 @@ impl Ground {
         config: &MovementConfig,
         class: TravelClass,
     ) -> Self {
-        // Both classes travel on foot and are closed to the same hexes.
-        let mode = match class {
-            TravelClass::SmallParty | TravelClass::Everyone => &config.modes.foot,
-        };
+        let mode = class.mode(config);
         let count = tiles.len();
         debug_assert_eq!(count, (shape.width * shape.height) as usize);
         let terrain_time = TerrainType::VALUES.map(|terrain| {

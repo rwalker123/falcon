@@ -191,3 +191,14 @@ pub fn set_foot_pace(world: &mut bevy::prelude::World, hexes_per_turn: u32) {
 
 /// The three-people warn-off playtest's real-sockets harness (#844) - see its own docs.
 pub mod warn_off_play;
+
+/// Make `at` open water (an inland sea tile): a hex a walk may cross and no mover ends on.
+pub fn flood_tile(world: &mut bevy::prelude::World, at: bevy::prelude::UVec2) {
+    let entity = world
+        .resource::<core_sim::TileRegistry>()
+        .index(at.x, at.y)
+        .expect("a tile on the map");
+    let mut tile = world.get_mut::<core_sim::Tile>(entity).expect("a tile");
+    tile.terrain = sim_runtime::TerrainType::InlandSea;
+    tile.terrain_tags = sim_runtime::TerrainTags::WATER;
+}

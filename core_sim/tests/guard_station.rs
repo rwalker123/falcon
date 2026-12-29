@@ -792,3 +792,15 @@ fn a_walk_with_no_way_turns_back_and_says_so_once() {
         .count();
     assert_eq!(said, 1);
 }
+
+#[test]
+fn a_squad_stations_with_a_camp_on_a_river_hex() {
+    let mut rig = rig();
+    let camp = tile_of(&mut rig.app, rig.kin);
+    common::flood_tile(&mut rig.app.world, camp);
+    let ordered = apply_unit_station(&mut rig.app.world, PLAYER, rig.guard.0, rig.kin.0);
+    assert!(ordered.is_ok(), "{ordered:?}");
+    run_turns(&mut rig, KIN_DISTANCE + SLACK_TURNS);
+    assert_eq!(unit_of(&rig).station_walk, None, "the walk has landed");
+    assert_eq!(unit_of(&rig).station, Some(rig.kin));
+}

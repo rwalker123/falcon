@@ -19,9 +19,10 @@ use crate::command_seam::CommandRefusal;
 use crate::components::{BandId, LaborAllocation, LaborTarget, PopulationCohort, ResidentBand};
 use crate::equipment_config::{EquipmentConfigHandle, KitJob};
 use crate::labor_commands::refused;
-use crate::movement::{known_sealed, NO_WAY_THROUGH};
+use crate::movement::{at_target_in, known_sealed, NO_WAY_THROUGH};
 use crate::orders::FactionId;
 use crate::resources::CommandEventKind;
+use crate::travel::Goal;
 use crate::travel::Traveller;
 
 /// The longest a player-given unit name may be, in characters.
@@ -562,10 +563,31 @@ pub fn apply_unit_station(
         let Some(at) = plan.stands_on(squad) else {
             continue;
         };
-        if known_sealed(world, faction, Traveller::StationedUnit, at, target_tile) {
+        if known_sealed(
+            world,
+            faction,
+            Traveller::StationedUnit,
+            at,
+            Goal::Reach(target_tile),
+        ) {
             return Err(refused(kind(), NO_WAY_THROUGH.to_string()));
         }
     }
+    // Which of them already stand at the camp, on it or on the shore beside it.
+    let there: std::collections::BTreeSet<UnitId> = {
+        let oob = world.resource::<OrderOfBattle>();
+        soldiers
+            .iter()
+            .filter(|id| {
+                oob.get(**id)
+                    .and_then(|squad| plan.stands_on(squad))
+                    .is_some_and(|at| {
+                        at_target_in(world, faction, Traveller::StationedUnit, at, target_tile)
+                    })
+            })
+            .copied()
+            .collect()
+    };
     let mut oob = world.resource_mut::<OrderOfBattle>();
     for id in soldiers {
         let Some(squad) = oob.units.get_mut(&id) else {
@@ -586,7 +608,7 @@ pub fn apply_unit_station(
         let Some(at) = plan.stands_on(squad) else {
             continue;
         };
-        if at == target_tile {
+        if there.contains(&id) {
             squad.station = (target != home).then_some(target);
             squad.station_walk = None;
         } else {

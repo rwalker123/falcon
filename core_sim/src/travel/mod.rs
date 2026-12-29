@@ -10,7 +10,7 @@ mod walk;
 
 use bevy::prelude::UVec2;
 
-use crate::movement_config::MovementConfig;
+use crate::movement_config::{MovementConfig, TravelMode};
 
 pub use crate::movement_config::TRAVEL_UNITS_PER_HEX;
 pub(crate) use cache::Sources;
@@ -50,6 +50,15 @@ pub enum Traveller {
 pub enum TravelClass {
     SmallParty,
     Everyone,
+}
+
+impl TravelClass {
+    /// How this class travels. Both go on foot and are closed to the same hexes.
+    pub(crate) fn mode(self, config: &MovementConfig) -> &TravelMode {
+        match self {
+            Self::SmallParty | Self::Everyone => &config.modes.foot,
+        }
+    }
 }
 
 impl Traveller {

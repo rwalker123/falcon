@@ -24,6 +24,7 @@ use crate::demographics_config::DemographicsConfigHandle;
 use crate::expedition_config::ExpeditionConfigHandle;
 use crate::grid_utils::hex_distance_wrapped;
 use crate::leader_help::Standing;
+use crate::movement::{at_target, at_target_in};
 use crate::movement::{party_pace, MovementGrid, TurnWalks, Walked, NO_WAY_REASON, NO_WAY_THROUGH};
 use crate::orders::FactionId;
 use crate::resources::{SimulationConfig, TileRegistry};
@@ -230,7 +231,7 @@ pub fn follow_armies(world: &mut World) {
             people,
             Traveller::Scout.class(),
             at,
-            Goal::Hex(home),
+            Goal::Reach(home),
             pace,
             leftover,
         );
@@ -245,7 +246,7 @@ pub fn follow_armies(world: &mut World) {
             expedition.scout_pack.follow = Some(follow);
             expedition.phase = ExpeditionPhase::Outbound;
         }
-        if watch == at {
+        if at_target_in(world, people, Traveller::Scout, at, watch) {
             world
                 .entity_mut(entity)
                 .remove::<crate::components::BandTravel>();
@@ -282,7 +283,8 @@ pub fn aim_returning_parties(world: &mut World) {
                 let aimed = world
                     .get::<crate::components::BandTravel>(entity)
                     .is_some_and(|travel| travel.target == home);
-                (at != home && !aimed).then_some((entity, *unit, home))
+                let there = at_target_in(world, cohort.faction, Traveller::FightingParty, at, home);
+                (!there && !aimed).then_some((entity, *unit, home))
             })
             .collect()
     };
@@ -1083,6 +1085,13 @@ fn stop_at_contact(
         let halt = halt_at(war, &party.target).0;
         let short = aimed.get(&walker.unit).is_some_and(|&target| {
             hex_distance_wrapped(walker.at, target, grid.width, grid.wrap) > halt
+                && !at_target_in(
+                    world,
+                    party.faction,
+                    Traveller::FightingParty,
+                    walker.at,
+                    target,
+                )
         });
         if !walker.returning && short {
             set_phase(
@@ -1301,17 +1310,29 @@ fn step_party(
             }
         }
     }
-    let distance = hex_distance_wrapped(cur, target_pos, grid.width, grid.wrap);
+    let ground =
+        TravelGrounds::in_world(world).ground(party.faction, Traveller::FightingParty.class());
+    // A muster hex is one the player picked and is stood on; anything else counts from the shore
+    // beside it when nobody can stand on it.
+    let goal = match mustering {
+        Some(hex) => Goal::Hex(hex),
+        None => Goal::Reach(target_pos),
+    };
+    let within = |tile: UVec2| {
+        hex_distance_wrapped(tile, target_pos, grid.width, grid.wrap) <= halt
+            || (mustering.is_none() && at_target(&ground, tile, target_pos))
+    };
+    let there = within(cur);
     let mut walked_toward = None;
     // A party walked here is recorded only by this pass, so one that stands still has no walk.
     world.resource_mut::<TurnWalks>().0.remove(&party.entity);
-    if !holding && distance <= halt {
+    if !holding && there {
         // It is there: the walk is over and nothing carries on to the next one.
         set_march_progress(world, party.unit, TravelProgress::default());
     }
     if holding {
         // Fighting at the camp, or waiting on the victory order: the party stays where it stands.
-    } else if mustering.is_some() && distance <= halt {
+    } else if mustering.is_some() && there {
         // Standing on the muster hex: wait for the rest of the group.
         set_phase(
             world,
@@ -1319,7 +1340,7 @@ fn step_party(
             ExpeditionPhase::Outbound,
             MarchPhase::Marching,
         );
-    } else if distance <= halt && matches!(party.target, MarchTarget::Source { .. }) {
+    } else if there && matches!(party.target, MarchTarget::Source { .. }) {
         // Already on the source: [`arrive_at_sources`] scatters once the turn's contact is known.
         set_phase(
             world,
@@ -1327,7 +1348,7 @@ fn step_party(
             ExpeditionPhase::Outbound,
             MarchPhase::Marching,
         );
-    } else if distance <= halt {
+    } else if there {
         if at_the_gates {
             // Standing at the gates: the battle opens once the standoff has run its turns.
             match march_phase {
@@ -1357,13 +1378,9 @@ fn step_party(
         walked_toward = Some(target_pos);
         let mut progress = march_progress(world, party.unit);
         let pace = party_pace(world, party.entity);
-        let ground =
-            TravelGrounds::in_world(world).ground(party.faction, Traveller::FightingParty.class());
-        let mut walk = walk_one_turn(&ground, cur, Goal::Hex(target_pos), pace, &mut progress);
+        let mut walk = walk_one_turn(&ground, cur, goal, pace, &mut progress);
         // Never past the halt distance: the march stops at the first hex within it, so a march on
         // a camp stops at the gates, not on the camp.
-        let within =
-            |tile: UVec2| hex_distance_wrapped(tile, target_pos, grid.width, grid.wrap) <= halt;
         if let Some(at) = walk.hexes.iter().position(|hex| within(hex.tile)) {
             walk.hexes.truncate(at + 1);
         }
@@ -1385,6 +1402,7 @@ fn step_party(
                 start: cur,
                 hexes: walk.hexes,
                 pace,
+                blocked: sealed,
             },
         );
         let tile = world.resource::<TileRegistry>().index(next.x, next.y);
@@ -1523,10 +1541,15 @@ fn arrive_at_sources(
         let Some(source_tile) = target_position(world, &current) else {
             continue;
         };
-        let stands = world
-            .get::<PopulationCohort>(party.entity)
-            .and_then(|c| world.get::<Tile>(c.current_tile))
-            .is_some_and(|t| t.position == source_tile);
+        let stands = party_position(world, party).is_some_and(|at| {
+            at_target_in(
+                world,
+                party.faction,
+                Traveller::FightingParty,
+                at,
+                source_tile,
+            )
+        });
         if stands {
             arrive_at_source(world, &current, tick);
         }
@@ -1579,8 +1602,16 @@ fn hold_source(
     } else {
         0
     };
-    party_position(world, party)
-        .is_some_and(|at| hex_distance_wrapped(at, target_pos, grid.width, grid.wrap) > halt)
+    party_position(world, party).is_some_and(|at| {
+        hex_distance_wrapped(at, target_pos, grid.width, grid.wrap) > halt
+            && !at_target_in(
+                world,
+                party.faction,
+                Traveller::FightingParty,
+                at,
+                target_pos,
+            )
+    })
 }
 
 /// Where the party stands.
@@ -1609,7 +1640,7 @@ fn food_covers_the_walk_home(world: &World, party: &Party, upkeep_per_worker: f3
         party.faction,
         Traveller::FightingParty.class(),
         at,
-        Goal::Hex(home),
+        Goal::Reach(home),
         party_pace(world, party.entity),
         march_progress(world, party.unit).leftover,
     );

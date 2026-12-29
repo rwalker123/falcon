@@ -2017,6 +2017,7 @@ func _ready() -> void:
 	_assert_zone_content_fits()
 	_report_zone_content_extent("band_panel_faction")
 	_assert_faction_page()
+	await _assert_faction_redraw_frees_pages()
 	await _assert_faction_marks()
 	await _assert_faction_idle_card()
 	# **THE BAND ZONE'S SETTLING AND DISCOVERIES BLOCKS**, which came here when the Know tab was
@@ -9082,6 +9083,24 @@ func _assert_faction_cycler() -> void:
 	_hud.cycle_panel_band(BandCityPanel.CYCLE_NEXT)
 	_assert_band_panel("faction cycler: left on a band for the states that follow",
 		not _hud._bandpanel._panel_is_faction)
+
+## Redraws of the faction page, enough that one object kept per draw stands clear of zero.
+const FACTION_LEAK_REDRAWS := 40
+
+## A redrawn faction page frees the `TribePage` it replaces (#1221). The page is a local of the
+## controller, so the claim is made on the engine's object count: settled before and after.
+func _assert_faction_redraw_frees_pages() -> void:
+	_hud._bandpanel.render_faction()
+	await _settle()
+	await _settle()
+	var before := int(Performance.get_monitor(Performance.OBJECT_COUNT))
+	for _draw in FACTION_LEAK_REDRAWS:
+		_hud._bandpanel.render_faction()
+		await _settle()
+	await _settle()
+	var grown := int(Performance.get_monitor(Performance.OBJECT_COUNT)) - before
+	_assert_band_panel("faction redraw: %d redraws keep no objects (%d grown)" % [FACTION_LEAK_REDRAWS, grown],
+		grown < FACTION_LEAK_REDRAWS)
 
 ## CLICKING A FACTION CARET OPENS ITS POPOVER AND LEAVES THE PAGE UP.
 ##

@@ -26,7 +26,7 @@ use crate::grid_utils::hex_distance_wrapped;
 use crate::labor_commands::refused;
 use crate::leader_help::{config_of_world, Standing};
 use crate::leaders::{LeaderPost, LeaderRegistry};
-use crate::movement::{known_sealed, NO_WAY_THROUGH};
+use crate::movement::{at_target, known_sealed, NO_WAY_THROUGH};
 use crate::movement_config::MovementConfigHandle;
 use crate::orders::FactionId;
 use crate::resources::{
@@ -60,6 +60,14 @@ impl HeadquartersGoal {
             Self::Camp(_) => "camp",
             Self::Hex(_) => "hex",
             Self::With(_) => "with",
+        }
+    }
+
+    /// What the path search is asked: a picked hex is stood on, a camp or a unit is got to.
+    pub fn travel_goal(self, tile: UVec2) -> Goal {
+        match self {
+            Self::Hex(_) => Goal::Hex(tile),
+            Self::Camp(_) | Self::With(_) => Goal::Reach(tile),
         }
     }
 }
@@ -236,6 +244,16 @@ fn is_water(world: &World, at: UVec2) -> bool {
         .is_some_and(|tile| tile.terrain_tags.contains(TerrainTags::WATER))
 }
 
+/// **A headquarters that has got to a camp stands in it**, as a station does: beside a camp nobody
+/// can stand on, it moves onto the camp's own tile. Returns whether that moved it.
+fn join_camp(held: &mut Headquarters, camp: UVec2) -> bool {
+    let joins = matches!(held.goal, HeadquartersGoal::Camp(_)) && held.tile != camp;
+    if joins {
+        held.tile = camp;
+    }
+    joins
+}
+
 /// **Walk every headquarters one turn toward its goal**, by the path search every other walk uses.
 /// One with no way there makes for its home camp instead, and its people are told once.
 pub fn walk_headquarters(world: &mut World) {
@@ -260,23 +278,26 @@ pub fn walk_headquarters(world: &mut World) {
             let Some(target) = goal_tile(oob, &standing, &held) else {
                 continue;
             };
-            if held.tile == target {
-                if held.progress != TravelProgress::default() {
+            let ground = travel.ground(unit.faction, Traveller::StationedUnit.class());
+            let goal = held.goal.travel_goal(target);
+            // A picked hex is stood on; a camp or a unit counts from the shore beside it.
+            let there = match goal {
+                Goal::Hex(hex) => held.tile == hex,
+                _ => at_target(&ground, held.tile, target),
+            };
+            if there {
+                if join_camp(&mut held, target) || held.progress != TravelProgress::default() {
                     held.progress = TravelProgress::default();
                     walked.push((unit.id, held));
                 }
                 continue;
             }
-            let ground = travel.ground(unit.faction, Traveller::StationedUnit.class());
-            let turn = walk_one_turn(
-                &ground,
-                held.tile,
-                Goal::Hex(target),
-                pace,
-                &mut held.progress,
-            );
+            let turn = walk_one_turn(&ground, held.tile, goal, pace, &mut held.progress);
             if let Some(entered) = turn.hexes.last() {
                 held.tile = entered.tile;
+            }
+            if at_target(&ground, held.tile, target) {
+                join_camp(&mut held, target);
             }
             let home = HeadquartersGoal::Camp(held.band);
             if matches!(turn.outcome, WalkOutcome::NoWayThrough { .. }) && held.goal != home {
@@ -411,7 +432,7 @@ pub fn apply_unit_headquarters(
             faction,
             Traveller::StationedUnit,
             headquarters.tile,
-            to,
+            goal.travel_goal(to),
         )
     }) {
         return refuse(NO_WAY_THROUGH);

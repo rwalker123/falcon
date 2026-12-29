@@ -34,7 +34,7 @@ pub use skill::{BandSkill, SkillTier};
 pub use surprise::{is_surprised, WorldView};
 pub use system::{
     camp_preview, camp_strength_of, camp_weapons, guard_strength_of, muster_carried_battles,
-    pack_pursuit, record_last_camp_battle, resolve_battles, BattleConfigs, CampKit,
+    pack_pursuit, record_last_camp_battle, resolve_battles, BattleConfigs, CampKit, HqHeads,
 };
 
 use crate::army::{OrderOfBattle, UnitId};

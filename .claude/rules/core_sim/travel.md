@@ -39,13 +39,17 @@ One `Ground` per (people, `TravelClass`), flat arrays by tile index.
 - A hex the people has not seen is believed to cost `unseen_cost`, is never believed closed and
   shows no river or road. No visibility map for the people, or fog off, means everything is known.
 - Water is flagged apart from closure: a path may cross it while nothing closes it, but no mover
-  ends on it. A known water destination is no way through; an unseen one is walked toward and
-  refused once the mover sees it.
+  ends on it. What a mover does about a destination on water depends on its `Goal` (below).
 - `TravelClass` comes from `Traveller::class`, from what the mover was sent to do. Both classes
   travel the `foot` mode.
 
 ## Search and walk
 
+- **`Goal` says what counts as getting there.** `Hex` is a hex the player picked (a band's move, a
+  scout's waypoint, a muster hex, a headquarters sent to a hex): known water is no way through, and an
+  unseen one is walked toward and refused once the mover sees it. `Reach` is a thing (a band, army,
+  party, camp, source, herd): the hex itself, or a hex beside it when the thing is on ground nobody can
+  stand on, found out on the way included. `Beside` always stops one hex short.
 - `find_path` ranks by time, then hexes, and each step back along the result takes the lowest
   direction among equally good predecessors, so a suffix of a path is the path from there.
 - A failed search returns the known open land hex nearest the goal and the way to it.
@@ -87,9 +91,14 @@ labour pass has paid the bill, and it is saved, so an order's estimate and the w
 - With no way through: a scout counts as arrived at the nearest open hex; a band stops there (one
   following a herd keeps trying, silently); any other party and an army turn home with a feed
   line; a party already homeward keeps its order and tries each turn.
-- An order to a hex `known_sealed` for its people is refused at the command (move, scout, raid,
-  shipment, envoy, station party, army march and attack, unit station, headquarters). Water nobody has seen is
-  not sealed.
+- **Arrival at a thing** (`at_target`) is the same hex, or a neighbour of it when nobody can stand on
+  it. Soldiers at a shelf, lake or river source act from the bank. A station or headquarters bound for
+  a camp joins it from beside, and stands in the camp from then on.
+- A scout following a stranger gives up when it is not in sight and there is no way to where it was
+  last seen, and goes back to its own route.
+- An order `known_sealed` for its people (asked with the `Goal` its walk uses) is refused at the
+  command: move, scout, raid, shipment, envoy, station party, army march and attack, unit station,
+  headquarters. Water nobody has seen is not sealed.
 - `outpaces` compares the two sides' slowest paces unrounded.
 
 ## Config files

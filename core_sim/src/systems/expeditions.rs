@@ -7,7 +7,7 @@ use crate::fauna::AnimalTake;
 use crate::movement::{NO_WAY_REASON, NO_WAY_THROUGH};
 use crate::spoilage;
 use crate::travel::{
-    turns_for, walk_one_turn, Goal, PathOutcome, PathSource, Sources, Travel, Traveller,
+    turns_for, walk_one_turn, Goal, Ground, PathOutcome, PathSource, Sources, Travel, Traveller,
     WalkOutcome,
 };
 
@@ -89,7 +89,6 @@ enum TargetStep {
 /// it with the target nowhere in sight ends the trip. Arrival additionally requires the target to be
 /// known this turn: a party never "arrives" on a band it cannot see. One helper serves both the
 /// stationed party and the shipment so the two cannot drift.
-#[allow(clippy::too_many_arguments)]
 fn steer_toward_target(
     aim: &mut Option<UVec2>,
     exp_pos: UVec2,
@@ -97,27 +96,44 @@ fn steer_toward_target(
     own_people: bool,
     sees_target: bool,
     comm_range: u32,
-    grid_width: u32,
-    wrap_horizontal: bool,
+    ground: &Ground,
 ) -> TargetStep {
     let knows = own_people || sees_target;
     if knows {
         *aim = Some(target_live);
     }
     let aim_tile = aim.unwrap_or(target_live);
+    let shape = ground.shape();
     if knows
-        && crate::grid_utils::hex_distance_wrapped(
-            exp_pos,
-            target_live,
-            grid_width,
-            wrap_horizontal,
-        ) <= comm_range
+        && (crate::grid_utils::hex_distance_wrapped(exp_pos, target_live, shape.width, shape.wrap)
+            <= comm_range
+            || crate::movement::at_target(ground, exp_pos, target_live))
     {
         TargetStep::Arrived
-    } else if !knows && exp_pos == aim_tile {
+    } else if !knows && crate::movement::at_target(ground, exp_pos, aim_tile) {
         TargetStep::NotFound
     } else {
         TargetStep::Walk(aim_tile)
+    }
+}
+
+/// **What a travel order asks of the path search.** A hex the player picked (a band's move, a
+/// scout's waypoint) must be stood on; anything else is a thing to get to - the herd a band
+/// follows, and any party's camp, host, stranger, watch or home.
+fn travel_goal(party: Option<&Expedition>, followed_herd_at: Option<UVec2>, target: UVec2) -> Goal {
+    let picked = match party {
+        None => followed_herd_at != Some(target),
+        Some(party) => {
+            matches!(party.mission, ExpeditionMission::Scout)
+                && party.phase != ExpeditionPhase::Returning
+                && party.scout_pack.target.is_none()
+                && party.scout_pack.follow.is_none()
+        }
+    };
+    if picked {
+        Goal::Hex(target)
+    } else {
+        Goal::Reach(target)
     }
 }
 
@@ -998,7 +1014,19 @@ pub fn advance_band_movement(
             .get(cohort.current_tile)
             .map(|tile| tile.position)
             .unwrap_or(travel.target);
-        if current == travel.target {
+        let traveller = crate::movement::traveller_for(party.as_deref());
+        let ground = travel_grounds.ground(cohort.faction, traveller.class());
+        let followed_herd_at = allocation
+            .as_deref()
+            .and_then(|allocation| allocation.followed_herd())
+            .and_then(|id| params.herds.as_deref()?.find(id))
+            .map(|herd| herd.position());
+        let goal = travel_goal(party.as_deref(), followed_herd_at, travel.target);
+        let there = match goal {
+            Goal::Hex(hex) => current == hex,
+            _ => crate::movement::at_target(&ground, current, travel.target),
+        };
+        if there {
             commands.entity(entity).remove::<BandTravel>();
             if founding {
                 commands
@@ -1060,7 +1088,6 @@ pub fn advance_band_movement(
                 }
             }
         }
-        let traveller = crate::movement::traveller_for(party.as_deref());
         let pace = crate::movement::group_pace(
             traveller,
             &movement,
@@ -1072,18 +1099,12 @@ pub fn advance_band_movement(
             },
             cohort.work_pool(),
         );
-        let ground = travel_grounds.ground(cohort.faction, traveller.class());
-        let walk = walk_one_turn(
-            &ground,
-            current,
-            Goal::Hex(travel.target),
-            pace,
-            &mut travel.progress,
-        );
+        let walk = walk_one_turn(&ground, current, goal, pace, &mut travel.progress);
         let walked = crate::movement::Walked {
             start: current,
             hexes: walk.hexes,
             pace,
+            blocked: matches!(walk.outcome, WalkOutcome::NoWayThrough { .. }),
         };
         let next = walked.hexes.last().map_or(current, |hex| hex.tile);
         if let Some(tile_entity) = params.tile_registry.index(next.x, next.y) {
@@ -1243,6 +1264,7 @@ pub fn follow_hunted_herds(
     herds: Res<HerdRegistry>,
     cities: Res<crate::city::CityRegistry>,
     tiles: Query<&Tile>,
+    mut travel_grounds: Travel,
     mut bands: Query<FollowingBand, (With<ResidentBand>, Without<Expedition>)>,
 ) {
     for (entity, cohort, allocation, travel, band_id) in bands.iter_mut() {
@@ -1257,7 +1279,8 @@ pub fn follow_hunted_herds(
         let Ok(here) = tiles.get(cohort.current_tile).map(|tile| tile.position) else {
             continue;
         };
-        if here == target {
+        let ground = travel_grounds.ground(cohort.faction, Traveller::Band.class());
+        if crate::movement::at_target(&ground, here, target) {
             // In the herd already: nothing to walk.
             if travel.is_some() {
                 commands.entity(entity).remove::<BandTravel>();
@@ -1716,15 +1739,17 @@ pub fn advance_expeditions(
     let grid_width = tile_registry.width;
     let current_turn = tick.0;
     let comm_range = cfg.effective_comm_range();
-    // **The ground the stationed parties' runners cross**, taken before the pass writes what it
-    // reads (the parties' own sightings).
+    // **The ground each party walks and the stationed parties' runners cross**, taken before the
+    // pass writes what it reads (the parties' own sightings).
     let movement_cfg = configs.movement.get();
     let tile_of = |entity| tiles.get(entity).ok();
-    let mut runners = configs.travel_grounds.hold(
-        expeditions
-            .iter()
-            .filter(|party| matches!(party.3.mission, ExpeditionMission::Station { .. }))
-            .map(|party| (party.1.faction, Traveller::Runner.class())),
+    let mut grounds = configs.travel_grounds.hold(
+        expeditions.iter().flat_map(|party| {
+            let walker = crate::movement::traveller_for(Some(party.3));
+            let runner = matches!(party.3.mission, ExpeditionMission::Station { .. })
+                .then(|| (party.1.faction, Traveller::Runner.class()));
+            std::iter::once((party.1.faction, walker.class())).chain(runner)
+        }),
         &Sources {
             registry: &tile_registry,
             tile: &tile_of,
@@ -1802,6 +1827,10 @@ pub fn advance_expeditions(
         };
         let faction = cohort.faction;
         let workers = cohort.work_pool();
+        let party_ground = grounds.ground(
+            faction,
+            crate::movement::traveller_for(Some(&expedition)).class(),
+        );
         // **This party's two kit tiers, resolved ONCE per party per turn** — the same discipline
         // `advance_labor_allocation` applies to a resident band, through the same
         // `EquipmentConfig` seams.
@@ -2209,11 +2238,11 @@ pub fn advance_expeditions(
                             comm_range,
                             Traveller::Runner.pace(&movement_cfg),
                             || {
-                                runners.path(
+                                grounds.path(
                                     faction,
                                     Traveller::Runner.class(),
                                     exp_pos,
-                                    Goal::Hex(home),
+                                    Goal::Reach(home),
                                 )
                             },
                         ) {
@@ -2661,11 +2690,22 @@ pub fn advance_expeditions(
                                 false,
                                 sees_target,
                                 comm_range,
-                                grid_width,
-                                wrap_horizontal,
+                                &party_ground,
                             ),
                         )
                     });
+                // **No way to where the stranger was, and no stranger in sight**: the walk ended as
+                // near as the party can get, so there is nothing left to follow.
+                let given_up = !sees_target
+                    && configs
+                        .turn_walks
+                        .as_deref()
+                        .and_then(|walks| walks.0.get(&entity))
+                        .is_some_and(|walk| walk.blocked);
+                let step = step.map(|(host, step)| match step {
+                    TargetStep::Walk(_) if given_up => (host, TargetStep::NotFound),
+                    step => (host, step),
+                });
                 match step {
                     Some((_, TargetStep::Walk(aim))) => {
                         expedition.phase = ExpeditionPhase::Outbound;
@@ -2750,8 +2790,7 @@ pub fn advance_expeditions(
                         own_people,
                         sees_target,
                         comm_range,
-                        grid_width,
-                        wrap_horizontal,
+                        &party_ground,
                     ) {
                         TargetStep::Walk(aim) => {
                             commands
@@ -3132,8 +3171,7 @@ pub fn advance_expeditions(
                         own_people,
                         sees_target,
                         comm_range,
-                        grid_width,
-                        wrap_horizontal,
+                        &party_ground,
                     );
                     if let TargetStep::Walk(aim) = step {
                         commands
@@ -3181,7 +3219,7 @@ pub fn advance_expeditions(
                     .host_band()
                     .and_then(|host| resident_positions.get(&host))
                 {
-                    if exp_pos != host_pos {
+                    if !crate::movement::at_target(&party_ground, exp_pos, host_pos) {
                         commands
                             .entity(entity)
                             .insert(BandTravel::heading(travel, host_pos));

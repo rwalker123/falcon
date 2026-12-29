@@ -31,6 +31,7 @@ use crate::faction_names::FactionNames;
 use crate::movement::MovementGrid;
 use crate::orders::FactionId;
 use crate::snapshot::battles::{UnitInBattle, STEADY_MORALE};
+use crate::travel::Goal;
 use crate::travel::Traveller;
 
 /// The wire word of a unit at home.
@@ -117,7 +118,7 @@ pub(crate) struct HeldReading {
 /// party's own pace and travel time in hand), what it walks as, and the two hexes. `None` when
 /// there is no way through, and such a walk has no row.
 pub(crate) type WalkTurns<'a> =
-    dyn FnMut(Option<UnitId>, Traveller, UVec2, UVec2) -> Option<u32> + 'a;
+    dyn FnMut(Option<UnitId>, Traveller, UVec2, Goal) -> Option<u32> + 'a;
 
 /// **Every walk a guard's Squads can take**: each ordered pair of distinct member bands of every
 /// guard the viewer owns, timed by the path between the camps. `members` is a tribe's
@@ -147,9 +148,12 @@ pub(crate) fn station_walk_states(
                 .iter()
                 .filter(|band| *band != from && camps.contains_key(band))
             {
-                let Some(turns) =
-                    walk_turns(None, Traveller::StationedUnit, camps[from], camps[to])
-                else {
+                let Some(turns) = walk_turns(
+                    None,
+                    Traveller::StationedUnit,
+                    camps[from],
+                    Goal::Reach(camps[to]),
+                ) else {
                     continue;
                 };
                 rows.push(StationWalkState {
@@ -191,7 +195,7 @@ pub(crate) fn attack_walk_states(
                 Some(UnitId(unit.id)),
                 Traveller::FightingParty,
                 from,
-                UVec2::new(army.x, army.y),
+                Goal::Reach(UVec2::new(army.x, army.y)),
             ) else {
                 continue;
             };
@@ -629,7 +633,7 @@ pub(crate) fn muster_walk_states(
                 Some(UnitId(unit.id)),
                 Traveller::FightingParty,
                 from,
-                UVec2::new(point.x, point.y),
+                Goal::Hex(UVec2::new(point.x, point.y)),
             ) else {
                 continue;
             };
@@ -734,9 +738,12 @@ mod tests {
     }
 
     /// One hex a turn over an open map.
-    fn open_ground_turns(_: Option<UnitId>, _: Traveller, from: UVec2, to: UVec2) -> Option<u32> {
+    fn open_ground_turns(_: Option<UnitId>, _: Traveller, from: UVec2, to: Goal) -> Option<u32> {
         Some(crate::grid_utils::hex_distance_wrapped(
-            from, to, GRID_WIDTH, false,
+            from,
+            to.tile(),
+            GRID_WIDTH,
+            false,
         ))
     }
 

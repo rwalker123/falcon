@@ -538,3 +538,100 @@ fn the_class_comes_from_what_the_mover_was_sent_to_do() {
     assert_eq!(Traveller::Scout.pace(&config), 2000);
     assert_eq!(Traveller::Band.pace(&config), 1500);
 }
+
+/// Water on the given hexes of a plain 8x3 strip, all of them unseen when `unseen`.
+fn watered(water: &[UVec2], unseen: bool) -> Ground {
+    let mut map = Map::plain(8, 3, false);
+    for &tile in water {
+        map.set(tile.x, tile.y, TerrainType::InlandSea);
+        if unseen {
+            map.unseen(tile.x, tile.y);
+        }
+    }
+    map.ground()
+}
+
+#[test]
+fn reaching_a_hex_that_can_be_stood_on_ends_on_it() {
+    let ground = watered(&[], false);
+    let reached = found(find_path(&ground, at(0, 1), Goal::Reach(at(4, 1)), &[]));
+    assert_eq!(reached, path(&ground, at(0, 1), at(4, 1)));
+}
+
+#[test]
+fn reaching_known_water_ends_beside_it_while_a_picked_hex_is_refused() {
+    let ground = watered(&[at(4, 1)], false);
+    let reached = found(find_path(&ground, at(0, 1), Goal::Reach(at(4, 1)), &[]));
+    assert_eq!(reached.tiles.last(), Some(&at(3, 1)));
+    assert!(matches!(
+        find_path(&ground, at(0, 1), Goal::Hex(at(4, 1)), &[]),
+        PathOutcome::NoWayThrough { .. }
+    ));
+    // A mover already on the target stays.
+    let held = found(find_path(&ground, at(4, 1), Goal::Reach(at(4, 1)), &[]));
+    assert_eq!(held, TravelPath::default());
+}
+
+#[test]
+fn reaching_water_seen_on_the_way_ends_beside_it_in_the_turns_it_takes() {
+    let ground = watered(&[at(4, 1)], true);
+    // Unseen, it counts as a hex to stand on.
+    let believed = found(find_path(&ground, at(0, 1), Goal::Reach(at(4, 1)), &[]));
+    assert_eq!(believed.tiles.last(), Some(&at(4, 1)));
+    let mut progress = TravelProgress::default();
+    let walk = walk_one_turn(
+        &ground,
+        at(0, 1),
+        Goal::Reach(at(4, 1)),
+        30_000,
+        &mut progress,
+    );
+    assert_eq!(walk.outcome, WalkOutcome::Arrived);
+    assert_eq!(walk.hexes.last().map(|hex| hex.tile), Some(at(3, 1)));
+}
+
+#[test]
+fn reaching_water_never_stops_on_unseen_water_beside_it() {
+    let lake = [at(3, 1), at(4, 1)];
+    let ground = watered(&lake, true);
+    let mut progress = TravelProgress::default();
+    let (_, here, outcome) = walk_out(
+        &ground,
+        at(0, 1),
+        Goal::Reach(at(4, 1)),
+        PACE,
+        &mut progress,
+    );
+    assert_eq!(outcome, WalkOutcome::Arrived);
+    assert!(!ground.is_water(here), "{here:?}");
+    assert_eq!(
+        hex_distance_wrapped(here, at(4, 1), ground.shape().width, ground.shape().wrap),
+        1
+    );
+}
+
+#[test]
+fn reaching_a_closed_hex_ends_beside_it_whether_or_not_it_was_seen() {
+    for unseen in [false, true] {
+        let mut map = Map::plain(8, 3, false);
+        map.close_water_and_mountains();
+        map.set(4, 1, TerrainType::AlpineMountain);
+        if unseen {
+            map.unseen(4, 1);
+        }
+        let ground = map.ground();
+        let mut progress = TravelProgress::default();
+        let (_, here, outcome) = walk_out(
+            &ground,
+            at(0, 1),
+            Goal::Reach(at(4, 1)),
+            PACE,
+            &mut progress,
+        );
+        assert_eq!(
+            (here, outcome),
+            (at(3, 1), WalkOutcome::Arrived),
+            "{unseen}"
+        );
+    }
+}

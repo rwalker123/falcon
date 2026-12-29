@@ -1438,13 +1438,7 @@ pub fn resolve_walk(
     if in_apron(&ground, band_pos, source_pos, range) {
         return Walk::Apron;
     }
-    let beside = ground.believes_closed(source_pos)
-        || (ground.is_known(source_pos) && ground.is_water(source_pos));
-    let goal = if beside {
-        Goal::Beside(source_pos)
-    } else {
-        Goal::Hex(source_pos)
-    };
+    let goal = Goal::Reach(source_pos);
     match &*paths.path(faction, traveller.class(), band_pos, goal) {
         PathOutcome::Found(path) => {
             let (tiles, time) = beyond(path, range);

@@ -4336,3 +4336,67 @@ fn published_hunt_eaten(app: &App) -> (f32, f32) {
         .expect("the hunt row is on the wire");
     (row.realizedYield(), row.eatenShortfall())
 }
+
+/// Close every hex around `at`, so no walk reaches it.
+fn wall_in(app: &mut App, at: UVec2) {
+    let mut movement = (*app.world.resource::<core_sim::MovementConfigHandle>().get()).clone();
+    movement.modes.foot.closed_terrain = vec![sim_runtime::TerrainType::AlpineMountain];
+    app.world
+        .resource_mut::<core_sim::MovementConfigHandle>()
+        .replace(std::sync::Arc::new(movement));
+    app.world
+        .resource_mut::<core_sim::SimulationConfig>()
+        .fog_enabled = false;
+    let registry = app.world.resource::<TileRegistry>();
+    let ring: Vec<Entity> = (0..core_sim::grid_utils::HEX_DIRECTION_COUNT)
+        .filter_map(|side| {
+            core_sim::grid_utils::hex_neighbor(
+                at.x,
+                at.y,
+                side,
+                registry.width,
+                registry.height,
+                true,
+            )
+        })
+        .filter_map(|(x, y)| registry.index(x, y))
+        .collect();
+    for entity in ring {
+        app.world
+            .get_mut::<core_sim::Tile>(entity)
+            .expect("a tile")
+            .terrain = sim_runtime::TerrainType::AlpineMountain;
+    }
+}
+
+#[test]
+fn a_source_with_no_way_through_is_quoted_nothing() {
+    let (mut app, _) = world_hunting_at(5);
+    let quoted = ask_the_socket(&mut app);
+    assert!(quoted.rate_home > 0.0, "liveness: {quoted:?}");
+    wall_in(&mut app, UVec2::new(CAMP.x + 5, CAMP.y));
+    let quoted = ask_the_socket(&mut app);
+    assert_eq!(quoted.rate_home, 0.0, "{quoted:?}");
+    assert_eq!(quoted.take_next_turn, 0.0, "{quoted:?}");
+}
+
+#[test]
+fn a_source_with_no_way_through_is_seeded_at_nothing() {
+    let (mut app, band) = world_hunting_at(5);
+    let seeded = |app: &App| {
+        core_sim::yield_seed::forecast_source_seed(
+            &app.world,
+            app.world.get::<LaborAllocation>(band).expect("rows"),
+            band,
+            &hunt_target(),
+            None,
+            CREW,
+        )
+        .expect("a hunt row is seeded")
+    };
+    let open = seeded(&app);
+    assert!(!open.arrivals.is_empty(), "liveness: {open:?}");
+    wall_in(&mut app, UVec2::new(CAMP.x + 5, CAMP.y));
+    let sealed = seeded(&app);
+    assert_eq!(sealed, core_sim::SourceYield::ZERO);
+}

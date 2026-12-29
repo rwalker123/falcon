@@ -4074,7 +4074,7 @@ fn handle_move_band(
         CommandEventKind::CancelOrder,
         band.entity,
         traveller,
-        target,
+        core_sim::travel::Goal::Hex(target),
     ) {
         return;
     }
@@ -4283,7 +4283,7 @@ fn handle_send_scout(
         CommandEventKind::ExpeditionSent,
         band.entity,
         core_sim::travel::Traveller::Scout,
-        target,
+        core_sim::travel::Goal::Hex(target),
     ) {
         return;
     }
@@ -4910,7 +4910,7 @@ fn resolve_post(
         CommandEventKind::ExpeditionSent,
         home_entity,
         core_sim::travel::Traveller::Envoy,
-        aim,
+        core_sim::travel::Goal::Reach(aim),
     ) {
         return None;
     }
@@ -5083,7 +5083,7 @@ fn resolve_shipment(
         CommandEventKind::ExpeditionSent,
         home_entity,
         core_sim::travel::Traveller::Trader,
-        gate.aim,
+        core_sim::travel::Goal::Reach(gate.aim),
     ) {
         return None;
     }
@@ -9682,12 +9682,12 @@ fn refuse_if_sealed(
     kind: CommandEventKind,
     from: Entity,
     traveller: core_sim::travel::Traveller,
-    to: UVec2,
+    goal: core_sim::travel::Goal,
 ) -> bool {
     let Some(from) = tile_of_band(app, from) else {
         return false;
     };
-    let sealed = core_sim::movement::known_sealed(&app.world, faction, traveller, from, to);
+    let sealed = core_sim::movement::known_sealed(&app.world, faction, traveller, from, goal);
     if sealed {
         emit_command_failure(app, kind, faction, core_sim::movement::NO_WAY_THROUGH);
     }
@@ -27015,6 +27015,32 @@ mod tests {
         }
     }
 
+    fn flood(app: &mut bevy::prelude::App, at: UVec2) {
+        let entity = app
+            .world
+            .resource::<TileRegistry>()
+            .index(at.x, at.y)
+            .expect("a tile");
+        let mut tile = app.world.get_mut::<Tile>(entity).expect("a tile");
+        tile.terrain = sim_runtime::TerrainType::InlandSea;
+        tile.terrain_tags = sim_runtime::TerrainTags::WATER;
+    }
+
+    /// **A camp on water is still somewhere a party can be sent**: it walks to the shore beside it.
+    #[test]
+    fn a_party_to_a_camp_on_water_is_sent() {
+        for verb in [send_trade as fn(&mut LaunchRig), station] {
+            let mut rig = launch_rig();
+            let (first, host) = (rig.siblings[0], rig.host);
+            park_a_sighting(&mut rig.app, first, host, SEEN_BY_FIRST, OLDER_SIGHTING);
+            flood(&mut rig.app, SEEN_BY_FIRST);
+            rig.app.world.resource_mut::<SimulationConfig>().fog_enabled = false;
+            verb(&mut rig);
+            assert_eq!(no_way_refusals(&rig.app), 0);
+            assert!(launched_party(&mut rig.app).is_some(), "the party leaves");
+        }
+    }
+
     fn launched_aim(app: &mut bevy::prelude::App) -> Option<UVec2> {
         let party = launched_party(app)?;
         app.world.get::<Expedition>(party).and_then(|e| e.aim)
@@ -34730,6 +34756,27 @@ mod long_move_tests {
             None,
         );
         assert_eq!(refused(&app), 2);
+    }
+
+    /// **A move order names a hex to stand on**, so known water is refused.
+    #[test]
+    fn a_move_to_known_water_is_refused() {
+        let (mut app, band, band_id) = world();
+        let faction = app.world.get::<PopulationCohort>(band).unwrap().faction;
+        let from = position(&app, band);
+        let reach = ferry_reach(&app);
+        let target = land_tile_within(&mut app, from, 1..=reach);
+        let entity = app
+            .world
+            .resource::<TileRegistry>()
+            .index(target.x, target.y)
+            .expect("a tile");
+        let mut tile = app.world.get_mut::<Tile>(entity).expect("a tile");
+        tile.terrain = sim_runtime::TerrainType::InlandSea;
+        tile.terrain_tags = sim_runtime::TerrainTags::WATER;
+        app.world.resource_mut::<SimulationConfig>().fog_enabled = false;
+        handle_move_band(&mut app, faction, Some(band_id), target.x, target.y);
+        assert!(app.world.get::<BandTravel>(band).is_none());
     }
 
     /// **A SHORT MOVE LEAVES THE WINDOW OPEN** — within the ferry reach the band keeps everything

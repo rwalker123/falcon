@@ -252,11 +252,16 @@ fn check_way(
         return Ok(());
     };
     let mut at = from;
-    for leg in muster.into_iter().chain([target]) {
+    // The muster hex is one the player picked; the target is a thing to get to.
+    let legs = muster
+        .map(Goal::Hex)
+        .into_iter()
+        .chain([Goal::Reach(target)]);
+    for leg in legs {
         if known_sealed(world, faction, Traveller::FightingParty, at, leg) {
             return Err(refused(kind(), NO_WAY_THROUGH.to_string()));
         }
-        at = leg;
+        at = leg.tile();
     }
     Ok(())
 }
@@ -925,21 +930,21 @@ pub(crate) fn launch_party(
     );
     let walk_turns = {
         let mut travel = TravelGrounds::in_world(world);
-        let mut leg_turns = |from: UVec2, to: UVec2| {
+        let mut leg_turns = |from: UVec2, goal: Goal| {
             travel
                 .turns(
                     faction,
                     Traveller::FightingParty.class(),
                     from,
-                    Goal::Hex(to),
+                    goal,
                     pace,
                     0,
                 )
                 .unwrap_or(0) as f32
         };
         match muster {
-            Some(hex) => leg_turns(from, hex) + leg_turns(hex, aim_tile),
-            None => leg_turns(from, aim_tile),
+            Some(hex) => leg_turns(from, Goal::Hex(hex)) + leg_turns(hex, Goal::Reach(aim_tile)),
+            None => leg_turns(from, Goal::Reach(aim_tile)),
         }
     };
     // The default is the walk there and back, the turn spent assembling in camp (the party eats in

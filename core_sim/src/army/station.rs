@@ -193,14 +193,14 @@ impl OrderOfBattle {
             let turn = walk_one_turn(
                 &ground,
                 walk.at,
-                Goal::Hex(target),
+                Goal::Reach(target),
                 pace,
                 &mut walk.progress,
             );
             if let Some(entered) = turn.hexes.last() {
                 walk.at = entered.tile;
             }
-            if walk.at == target {
+            if crate::movement::at_target(&ground, walk.at, target) {
                 unit.station = (Some(walk.to) != unit.band).then_some(walk.to);
                 unit.station_walk = None;
             } else if matches!(turn.outcome, WalkOutcome::NoWayThrough { .. }) {

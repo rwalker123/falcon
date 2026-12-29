@@ -4,17 +4,22 @@
 
 use std::collections::BTreeMap;
 
+use sim_runtime::TerrainTags;
+
 use bevy::{
     math::UVec2,
     prelude::{Entity, Resource, World},
 };
 
 use crate::{
-    components::{BandEquipment, Expedition, ExpeditionMission, PopulationCohort, ShipmentTerms},
+    components::{
+        BandEquipment, Expedition, ExpeditionMission, PopulationCohort, ShipmentTerms, Tile,
+    },
     equipment_config::{EquipmentConfig, EquipmentConfigHandle},
+    grid_utils::hex_distance_wrapped,
     movement_config::{MovementConfig, MovementConfigHandle, TRAVEL_UNITS_PER_HEX},
     orders::FactionId,
-    travel::{Goal, PathOutcome, TravelGrounds, Traveller, WalkedHex},
+    travel::{Goal, Ground, PathOutcome, TravelGrounds, Traveller, WalkedHex},
 };
 
 /// What a player is told when there is no way to where a party was sent.
@@ -55,18 +60,82 @@ pub fn party_pace(world: &World, entity: Entity) -> u32 {
     )
 }
 
-/// Whether `faction` KNOWS there is no way from `from` to `to`: the order is refused. Ground it has
-/// not seen counts as open, so an order onto it is taken.
+/// **Whether a mover standing on `at` counts as at `target`**: on it, or on land beside it when
+/// nobody can stand on it (water, or closed to the class `ground` was built for).
+pub fn at_target(ground: &Ground, at: UVec2, target: UVec2) -> bool {
+    let shape = ground.shape();
+    let grid = MovementGrid {
+        width: shape.width,
+        wrap: shape.wrap,
+    };
+    counts_as_at(
+        grid,
+        at,
+        target,
+        ground.is_water(target) || ground.is_closed(target),
+        ground.is_water(at),
+    )
+}
+
+/// [`at_target`] for a fighting party, read off the two tiles by a system that holds no ground.
+pub fn at_target_tiles(
+    movement: &MovementConfig,
+    grid: MovementGrid,
+    at: &Tile,
+    target: &Tile,
+) -> bool {
+    let mode = Traveller::FightingParty.class().mode(movement);
+    let water = |tile: &Tile| tile.terrain_tags.contains(TerrainTags::WATER);
+    counts_as_at(
+        grid,
+        at.position,
+        target.position,
+        water(target) || mode.closes(target.terrain, target.terrain_tags),
+        water(at),
+    )
+}
+
+fn counts_as_at(
+    grid: MovementGrid,
+    at: UVec2,
+    target: UVec2,
+    nobody_stands_on_target: bool,
+    at_water: bool,
+) -> bool {
+    at == target
+        || (nobody_stands_on_target
+            && !at_water
+            && hex_distance_wrapped(at, target, grid.width, grid.wrap) == 1)
+}
+
+/// [`at_target`] for a holder of `&World`.
+pub fn at_target_in(
+    world: &World,
+    faction: FactionId,
+    traveller: Traveller,
+    at: UVec2,
+    target: UVec2,
+) -> bool {
+    at_target(
+        &TravelGrounds::in_world(world).ground(faction, traveller.class()),
+        at,
+        target,
+    )
+}
+
+/// Whether `faction` KNOWS there is no way from `from` to `goal`: the order is refused. Ground it
+/// has not seen counts as open, so an order onto it is taken. A hex the player picked is
+/// [`Goal::Hex`]; a thing to get to is [`Goal::Reach`].
 pub fn known_sealed(
     world: &World,
     faction: FactionId,
     traveller: Traveller,
     from: UVec2,
-    to: UVec2,
+    goal: Goal,
 ) -> bool {
     matches!(
         TravelGrounds::in_world(world)
-            .path(faction, traveller.class(), from, Goal::Hex(to))
+            .path(faction, traveller.class(), from, goal)
             .as_ref(),
         PathOutcome::NoWayThrough { .. }
     )
@@ -170,6 +239,8 @@ pub struct Walked {
     pub hexes: Vec<WalkedHex>,
     /// The travel time the party gained this turn, which [`WalkedHex::at`] is a share of.
     pub pace: u32,
+    /// The walk ended with no way through: the party stands as near as it can get.
+    pub blocked: bool,
 }
 
 impl Walked {

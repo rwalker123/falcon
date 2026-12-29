@@ -664,9 +664,9 @@ table PopulationCohortState {
   //     per-hunter FOOD rate against them. DO NOT clamp a per-herd band preview with it: use the
   //     herd's own species-aware HerdTelemetryState.perWorkerYield / perWorkerTrade.
   huntPerWorkerProvisions:float = 0;    // one hunter's provisions/turn throughput (global rate)
-  // This band's own pace, in open-ground hexes a turn (`movement_config.json` -> `pace`, lowered by
-  // travois for a party). An estimate from distance over this is approximate: closed ground and
-  // roads change a walk's time.
+  // This band's own pace, in open-ground hexes a turn (`movement_config.json` -> `pace`). A detached
+  // party goes at its slowest member's pace, which an item's optional `pace` can lower. An estimate
+  // from distance over this is approximate: closed ground and roads change a walk's time.
   bandMoveTilesPerTurn:float = 0;
   // The band's FODDER larder — the hay it has stored (Flora Roster F3). A second commodity key on the
   // same LocalStore as provisions: a hay Field harvests into it, every pen and tamed herd the band keeps draws it,

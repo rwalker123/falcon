@@ -301,7 +301,7 @@ faction's army is **one tree of units under the people's box**, held in the `Ord
   at, progress, moved_turn }>` is a walk under way. `Unit::stands_at()` is `None` while walking or away, else `station.or(band)`, so
   a walking unit defends no camp. A walk stands on the hex `at`, which `UnitState.x/y` reads, and
   `OrderOfBattle::step_station_walks` moves it along the path once a turn toward the `to` camp's current tile at the
-  stationed unit's pace; `advance_stations` lands it when it stands on that camp. A unit whose station or walk
+  stationed unit's pace; the walk lands when it gets to that camp (beside it, for a camp nobody can walk onto: `travel.md`, `Goal::Reach`). A unit whose station or walk
   target left the tribe (or no longer exists), or which finds no way to it, walks to the tribe's `best_home`. `unit_new` gives a new Squad the station
   of the first soldier-holding sibling, and `grow_guard` moves the guard's station and walk onto the new `1st Squad`.
 - **Learning.** `OrderOfBattle.learned[faction]` is the biggest unit size the people has learned (a ladder index) and
@@ -464,7 +464,7 @@ of another people as a detached party; the unit stays in the order of battle, ma
 - **A source is a target too** (#844, `warn-off.md` -> "Soldiers sent at a source"): `MarchTarget::Source { faction, source }`,
   sent with `unit_march ... tile <x> <y> | herd <id>` or `war_party ...` the same way, and `MarchPhase::HoldingSource
   { since_turn }` (wire word `holding`, not `is_holding()`) is where it ends; `unit_source <f> <unit> raze | take
-  [band=<id>]` acts on it. A march on a source halts on the tile (no gates). Lever: `war.source_hold_turns` (10).
+  [band=<id>]` acts on it. A march on a source halts on the tile, or beside it when nobody can stand there (no gates). Lever: `war.source_hold_turns` (10).
 - **`unit_recall <faction> <unit>`** (`apply_unit_recall`) turns an away unit's party `Returning` and marks the unit
   `Returning` (it is refused for a unit that is not away). `recall_expedition` on the party's own id has the same effect,
   and the unit reads `Returning` from the next turn.

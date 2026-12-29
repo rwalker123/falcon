@@ -2854,3 +2854,40 @@ fn an_army_that_finds_no_way_through_turns_home() {
     }
     assert!(said(&rig));
 }
+
+/// Hexes east of the home camp the river camp stands, inside the home people's sight.
+const SEEN_TILES: u32 = 2;
+
+#[test]
+fn a_march_on_a_camp_remembered_on_a_river_hex_is_taken() {
+    let mut rig = rig();
+    let home = tile_of(&rig.app, rig.home);
+    let river = UVec2::new(home.x + SEEN_TILES, home.y);
+    common::flood_tile(&mut rig.app.world, river);
+    move_band(&mut rig.app, rig.rival, river);
+    run_turn(&mut rig.app);
+    // The camp goes on out of sight; the people remember it on the river.
+    let far = far_from(&rig.app, far_from(&rig.app, home));
+    move_band(&mut rig.app, rig.rival, far);
+    march(&mut rig, Some(FIELD_FOOD)).expect("a march on a camp remembered on a river hex");
+}
+
+#[test]
+fn a_march_on_a_camp_on_a_river_hex_arrives_beside_it() {
+    let mut rig = rig();
+    let home = tile_of(&rig.app, rig.home);
+    let far = far_from(&rig.app, home);
+    common::flood_tile(&mut rig.app.world, far);
+    move_band(&mut rig.app, rig.rival, far);
+    march(&mut rig, Some(FIELD_FOOD)).expect("a march on a camp on a river hex");
+    for _ in 0..MAX_TURNS {
+        run_turn(&mut rig.app);
+        let at_gates = matches!(phase(&rig, rig.unit), MarchPhase::AtGates { .. });
+        if at_gates {
+            break;
+        }
+    }
+    let party = party_of(&mut rig).expect("the party is out");
+    assert!(matches!(phase(&rig, rig.unit), MarchPhase::AtGates { .. }));
+    assert_eq!(hexes(&rig.app, tile_of(&rig.app, party), far), 1);
+}
