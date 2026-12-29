@@ -69,6 +69,10 @@ fn spawn_world() -> App {
     app.world
         .insert_resource(core_sim::SupplyNetworkConfigHandle::default());
     app.world
+        .insert_resource(core_sim::travel::TravelGrounds::default());
+    app.world
+        .insert_resource(core_sim::MovementConfigHandle::default());
+    app.world
         .insert_resource(core_sim::FloraConfigHandle::default());
     app.world.insert_resource(LadderConfigHandle::default());
     // **The road ledger `advance_labor_allocation` counts spare road keepers against.** Empty
@@ -204,6 +208,7 @@ fn spawn_hunter(app: &mut App, herd_id: &str, policy: f32) -> bevy::prelude::Ent
                         fauna_id: herd_id.to_string(),
                         floor: policy,
                         move_with_herd: false,
+                        leave_kill: false,
                     },
                     workers: HUNT_WORKERS,
                     kit: None,

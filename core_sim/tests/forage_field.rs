@@ -184,6 +184,10 @@ fn spawn_world_on(grid_size: UVec2, seed: u64) -> App {
     app.world
         .insert_resource(core_sim::SupplyNetworkConfigHandle::default());
     app.world
+        .insert_resource(core_sim::travel::TravelGrounds::default());
+    app.world
+        .insert_resource(core_sim::MovementConfigHandle::default());
+    app.world
         .insert_resource(core_sim::FloraConfigHandle::default());
     app.world.insert_resource(whole_hand_keeping_ladder());
     // **The road ledger `advance_labor_allocation` counts spare road keepers against.** Empty

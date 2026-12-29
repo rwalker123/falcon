@@ -21,12 +21,6 @@
 //! [`crate::equipment_config::EquipmentConfig::hunter_profile_against`] — against *this* quarry's
 //! body mass — rather than through the tables' quarry-blind `hunter_profile_unbounded`.
 //!
-//! **And it fights at the EXPEDITION's lethality.** The tables priced a detached raid at
-//! resident-hunt lethality, which under-states its casualties and therefore over-states its take;
-//! this resolves the party through
-//! [`crate::combat_config::CombatConfig::expedition_tuning`], the one constructor
-//! `advance_expeditions` now also resolves the live raid through. See [`query_hunting_party`].
-//!
 //! # Nothing here mutates the world
 //!
 //! Every entry point is a read. `&mut World` appears only because Bevy's `World::query` caches its
@@ -43,22 +37,19 @@
 
 use bevy::prelude::World;
 use sim_runtime::commands::{
-    query_error, DenialRaidForecastQuery, DenialRaidForecastReply, DenialRow, DepositCrewTakeQuery,
-    DepositCrewTakeReply, DepositCrewTakeRow, HuntCrewTakeQuery, HuntCrewTakeReply,
-    HuntCrewTakeRow, QueryPayload, QueryReply, WorkPartyForecastQuery, WorkPartyForecastReply,
-    WorkPartySource,
+    query_error, DepositCrewTakeQuery, DepositCrewTakeReply, DepositCrewTakeRow, HuntCrewTakeQuery,
+    HuntCrewTakeReply, HuntCrewTakeRow, QueryPayload, QueryReply, WorkPartyForecastQuery,
+    WorkPartyForecastReply, WorkPartySource,
 };
 
 use crate::combat_config::CombatConfigHandle;
 use crate::components::{floor_is_valid, BandEquipment, BandId};
 use crate::creatures_config::CreaturesConfigHandle;
-use crate::equipment_config::{EquipmentConfig, EquipmentConfigHandle, KitJob};
-use crate::expedition_config::{ExpeditionConfig, ExpeditionConfigHandle};
-use crate::fauna::{Herd, HerdRegistry, HuntingParty};
-use crate::fauna_config::{FaunaConfig, FaunaConfigHandle};
+use crate::equipment_config::{EquipmentConfigHandle, KitJob};
+use crate::fauna::{Herd, HerdRegistry};
+use crate::fauna_config::FaunaConfigHandle;
 use crate::labor_config::LaborConfigHandle;
 use crate::orders::FactionId;
-use crate::systems::denial_forecast;
 use crate::PopulationCohort;
 
 /// **The whole query surface**: resolve what the ask names, or refuse with a token.
@@ -66,7 +57,6 @@ use crate::PopulationCohort;
 /// `&mut World` is a Bevy artefact, not an intent — see the module docs.
 pub fn answer_forecast_query(world: &mut World, query: &QueryPayload) -> QueryReply {
     match query {
-        QueryPayload::DenialRaidForecast(ask) => answer_denial_raid_forecast(world, ask),
         QueryPayload::HuntCrewTake(ask) => answer_hunt_crew_take(world, ask),
         QueryPayload::WorkPartyForecast(ask) => answer_work_party_forecast(
             world,
@@ -97,56 +87,6 @@ pub fn answer_forecast_query(world: &mut World, query: &QueryPayload) -> QueryRe
         // `world_epoch` locals - facts about the server, not about a world.
         QueryPayload::WorldStatus => QueryReply::Error(query_error::WRONG_ANSWERER.to_string()),
     }
-}
-
-/// Everything a raid answer is computed from, resolved once out of the live world — herd, band
-/// wear, kit, party — through one function, so it cannot drift into a second reading of "which band
-/// is asking".
-struct ResolvedAsk {
-    herd: Herd,
-    party: HuntingParty,
-    /// The chosen kit's per-hunter haul (sled) tier at this band's live wear.
-    per_worker_haul: f32,
-}
-
-/// Resolve a query's (band, herd, kit, party) against the live world, or answer with the token that
-/// says which one failed.
-///
-/// **The band's LIVE [`BandEquipment`] is what prices it.** A band is entitled to be told what *its*
-/// gear can do, and the query is the first thing on this wire that can say — the per-herd tables
-/// have one row for every band by construction.
-fn resolve_ask(
-    world: &mut World,
-    faction_id: u32,
-    band_id: u64,
-    herd_id: &str,
-    kit_id: &str,
-    party_workers: u32,
-) -> Result<ResolvedAsk, QueryReply> {
-    // **A party of nobody has no raid to project.** The launch verbs refuse it too; a forecast for
-    // zero hunters is not a cheap answer, it is a meaningless one.
-    if party_workers == 0 {
-        return Err(query_failure(query_error::INVALID_PARTY));
-    }
-    let AskedQuarry {
-        herd, wear, kit, ..
-    } = resolve_quarry_and_kit(world, faction_id, band_id, herd_id, kit_id)?;
-    // **The party is quoted on the kit the launch would ISSUE it** — `take_party_issue`'s counts,
-    // previewed off the band's live ledger — so the sheet and the raid that leaves describe the same
-    // people. A band short of spears is told the raid's real (bare or partial) yield.
-    let (party, per_worker_haul) = issued_raid_party(
-        world,
-        &wear,
-        &kit,
-        party_workers,
-        herd.body_mass,
-        FactionId(faction_id),
-    );
-    Ok(ResolvedAsk {
-        herd,
-        party,
-        per_worker_haul,
-    })
 }
 
 /// **What every query names before a party can be built** — the quarry, the asking band's live wear
@@ -219,6 +159,7 @@ fn resolve_quarry_and_kit(
         fauna_id: herd_id.to_string(),
         floor: SOURCE_IS_KEYED_BY_QUARRY_ALONE,
         move_with_herd: false,
+        leave_kill: false,
     };
     // **Every row's claim, struck the way the turn strikes it** ([`crate::take_claims`]).
     let other_rows =
@@ -345,191 +286,6 @@ fn muster_scene(world: &mut World, faction: FactionId, band_id: u64) -> Option<M
     })
 }
 
-/// **The party the answer is quoted for** — the same four `equipment.*` seams
-/// `snapshot::kit_roster_states` resolves a kit's published tiers through, but over the asking
-/// band's **live** wear and against **this** quarry.
-///
-/// Three deliberate differences from the roster's fresh-kit statement, and they are the query's whole
-/// point:
-///
-/// - `wear` is the band's own, so a worn-out kit is priced at the tier it actually delivers.
-/// - the attack resolves through `hunter_profile_against` rather than `hunter_profile_unbounded`,
-///   because a mass-bounded weapon is only a weapon against animals it can hold. The roster is
-///   quarry-blind because it has no quarry; a query always has one, so quoting the kit's best case
-///   here would promise a trapping party a Red Deer it cannot touch.
-/// - **the tuning is the EXPEDITION's**, not the base.
-///
-/// # The `expedition_danger_multiplier` belongs here, and the tables were wrong to omit it
-///
-/// A hunting party takes casualties like a resident band but **bloodier** — far from home and
-/// unsupported, so the same beast costs it more. `advance_expeditions` scales `lethality` by
-/// `combat.expedition_danger_multiplier` when it resolves a live raid, and both the launch line and
-/// the in-flight ETA scale it too, explicitly so the ETA and the turn agree.
-///
-/// The retired per-herd estimate tables did **not**: they priced a detached raid at
-/// *resident-hunt* lethality. That under-states casualties, and therefore over-states the take, on
-/// every raid quoted. It is not a second defensible reading — [`denial_forecast`] is only ever
-/// consumed for a detached party, so there is no caller for which the base tuning is correct.
-///
-/// Applied here **the same way `advance_expeditions` applies it** (scale `lethality` on the config's
-/// own `tuning()`), so a retune moves the forecast and the turn together. The pairing is held by a
-/// test rather than by this comment.
-fn query_hunting_party(
-    world: &World,
-    equipment: &EquipmentConfig,
-    coverage: &crate::equipment_config::KitCoverage,
-    wear: &BandEquipment,
-    quarry_body_mass: f32,
-    drives_known: bool,
-) -> HuntingParty {
-    let combat = world.resource::<CombatConfigHandle>().get();
-    let intrinsic = world.resource::<CreaturesConfigHandle>().get().person();
-    crate::fauna::PartyResolution {
-        equipment,
-        coverage,
-        wear,
-        intrinsic,
-        tuning: combat.expedition_tuning(),
-        hunt_injury_damage_per_animal: combat.hunt_injury_damage_per_animal,
-        drives_known,
-    }
-    .party_against(crate::equipment_config::Quarry::Mass(quarry_body_mass))
-}
-
-/// The haul half of [`query_hunting_party`] — the kit's *sled* tier at the band's live wear. Both
-/// halves have to move together: a bare-handed fight beside a kitted haul would promise a party that
-/// kills nothing and drags it home fast.
-fn query_per_worker_haul(
-    equipment: &EquipmentConfig,
-    coverage: &crate::equipment_config::KitCoverage,
-    wear: &BandEquipment,
-    carry: &crate::carry::CarryConfig,
-) -> f32 {
-    // **Weighted across the crews** — a party short of sleds hauls at the mean of what its people
-    // are actually dragging, not at the tier the best-equipped of them has.
-    coverage.weighted_rate(|kit| equipment.hunt_per_worker_biomass_capacity(carry, kit, wear))
-}
-
-/// **A raiding party as it would leave this band** — the fight it puts up and the haul it drags,
-/// resolved on the kit the launch issues it ([`BandEquipment::party_issue`] off `band_ledger`, the
-/// home band's live gear) and through the same coverage, party resolution and haul rate
-/// `advance_expeditions` reads a live party through. The ONE seam every pre-launch quote of a raid
-/// goes through — the launch line and the compose sheet's query alike — so a quote cannot promise
-/// gear the launch will not hand over.
-pub fn issued_raid_party(
-    world: &World,
-    band_ledger: &BandEquipment,
-    kit: &crate::equipment_config::KitChoice,
-    party_workers: u32,
-    quarry_body_mass: f32,
-    faction: FactionId,
-) -> (HuntingParty, f32) {
-    let equipment = world.resource::<EquipmentConfigHandle>().get();
-    let issued = band_ledger.party_issue(&equipment, kit, party_workers);
-    let coverage = equipment.coverage(kit, party_workers as f32, &issued);
-    (
-        query_hunting_party(
-            world,
-            &equipment,
-            &coverage,
-            &issued,
-            quarry_body_mass,
-            // The raid's people are the home band's: they drive if their faction has learned to.
-            crate::roaming_skills::world_faction_knows(
-                world,
-                faction,
-                crate::roaming_skills::DRIVES_DISCOVERY_ID,
-            ),
-        ),
-        query_per_worker_haul(
-            &equipment,
-            &coverage,
-            &issued,
-            &crate::carry::faction_carry(world, faction),
-        ),
-    )
-}
-
-/// Answer a denial-raid forecast: the exact party the query names, plus the party the sheet opens on.
-///
-/// **Two evaluations, because they answer two questions.** `at_composed` is the single-point
-/// projection at the party the player has dialled; `party_needed` is a property of the *herd*
-/// against this kit — the smallest quoted party whose own row succeeds — and it can only be read
-/// off the quoted axis, which is what [`seeded_denial_party_for`] walks. Recomputing it from the
-/// closed form instead would reintroduce exactly the bug that seam exists to prevent: the closed
-/// form is linear in the party and therefore blind to the whole-animal quantiser, to the fight, and
-/// to the engagement floor.
-fn answer_denial_raid_forecast(world: &mut World, ask: &DenialRaidForecastQuery) -> QueryReply {
-    let resolved = match resolve_ask(
-        world,
-        ask.faction_id,
-        ask.band_id,
-        &ask.herd_id,
-        &ask.kit_id,
-        ask.party_workers,
-    ) {
-        Ok(resolved) => resolved,
-        Err(failure) => return failure,
-    };
-
-    let fauna = world.resource::<FaunaConfigHandle>().get();
-    let expedition = world.resource::<ExpeditionConfigHandle>().get();
-    // The reported band's width — a readout lever, so widening it cannot move an animal.
-    let range_sigmas = world
-        .resource::<CombatConfigHandle>()
-        .get()
-        .forecast_range_sigmas;
-
-    let carry = crate::carry::faction_carry(world, FactionId(ask.faction_id));
-    let forecast = denial_forecast(
-        ask.party_workers,
-        &resolved.herd,
-        &fauna,
-        resolved.per_worker_haul,
-        &expedition,
-        &carry,
-        &resolved.party,
-        range_sigmas,
-    );
-    let party_needed = seeded_denial_party_for(
-        &resolved.herd,
-        &fauna,
-        &expedition,
-        &carry,
-        &resolved.party,
-        resolved.per_worker_haul,
-        range_sigmas,
-        ask.max_party_workers,
-    );
-
-    QueryReply::DenialRaidForecast(DenialRaidForecastReply {
-        at_composed: DenialRow {
-            party_workers: ask.party_workers,
-            turns_to_collapse: forecast.turns_to_collapse.unwrap_or(NEVER_PAST_RECOVERY),
-            turns_to_collapse_low: forecast
-                .turns_to_collapse_low
-                .unwrap_or(NEVER_PAST_RECOVERY),
-            turns_to_collapse_high: forecast
-                .turns_to_collapse_high
-                .unwrap_or(NEVER_PAST_RECOVERY),
-            outcome: forecast.outcome.as_str().to_string(),
-            animals_killed: forecast.animals_killed,
-            delivered_food: forecast.delivered_food,
-            wasted_food: forecast.wasted_food,
-            // What the raid lands, per material — the whole payload on an inedible quarry.
-            delivered_material: forecast
-                .delivered_material
-                .iter()
-                .map(|payoff| sim_runtime::commands::MaterialPayoff {
-                    material_id: payoff.material.clone(),
-                    amount: payoff.amount,
-                })
-                .collect(),
-        },
-        party_needed,
-    })
-}
-
 /// **THE HUNT TAKE CURVE** — one row per crew size, answering *"if I put N herders on this herd,
 /// how many animals a turn do they bring down?"* for every N the panel's stepper can reach.
 ///
@@ -560,7 +316,7 @@ fn answer_denial_raid_forecast(world: &mut World, ask: &DenialRaidForecastQuery)
 ///   `min(w × expected_damage_per_blow × lethality / durability, stayed)`, where `stayed` already carries
 ///   the retreat and the escapement room. One turn, evaluated at three quantiles, for every crew.
 /// - **[`crate::fauna::project_realized_hunt`]** is a *forward average over a changing stock*: it
-///   walks `hunt.forecast_horizon_turns` turns of regrow → take, so the herd it is quoting is not
+///   walks `yield_average_horizon_turns` turns of regrow → take, so the herd it is quoting is not
 ///   the herd it started from, and it additionally caps each turn by the crew's carry throughput.
 ///   It also sums the **quantised** kills, so up to one unfinished body sits on the ledger when the
 ///   horizon ends and is never counted.
@@ -598,12 +354,8 @@ fn answer_denial_raid_forecast(world: &mut World, ask: &DenialRaidForecastQuery)
 ///
 /// # It is the RESIDENT band's answer, at the base tuning
 ///
-/// [`answer_denial_raid_forecast`] prices a **detached** party at
-/// [`crate::combat_config::CombatConfig::expedition_tuning`] (1.5× lethality as shipped), because a
-/// raid far from home is bloodier. A band hunting its own range is not on a raid, so the party here
-/// resolves at the base tuning — the same one `advance_labor_allocation`'s Hunt arm fights at. The
-/// two differ by half again in the fight term; borrowing the raid sheet's rows for this panel would
-/// have been wrong by that much.
+/// The party here resolves at the base tuning — the same one `advance_labor_allocation`'s Hunt arm
+/// fights at — and not at [`crate::combat_config::CombatConfig::expedition_tuning`].
 ///
 /// # The party is re-resolved per crew size, and that is a term rather than an accident
 ///
@@ -649,33 +401,34 @@ fn answer_hunt_crew_take(world: &mut World, ask: &HuntCrewTakeQuery) -> QueryRep
     } else {
         None
     };
-    // Only a `follow` ask reads the donors' geometry; an ordinary ask needs none of it, and a
-    // hand-built world without a map has none to give.
     let labor = world.resource::<LaborConfigHandle>().get();
-    let grid = (
-        world
-            .get_resource::<crate::resources::TileRegistry>()
-            .map_or(0, |tiles| tiles.width),
-        world
-            .get_resource::<crate::SimulationConfig>()
-            .is_some_and(|config| config.map_topology.wrap_horizontal),
-    );
+    // The ground the donors' reach and the camp kill are read over; `None` with no band to stand on
+    // it, as in a hand-built world without a map.
+    let ground = band_tile.map(|_| {
+        crate::travel::TravelGrounds::in_world(world).ground(
+            FactionId(ask.faction_id),
+            crate::travel::Traveller::WorkParty.class(),
+        )
+    });
     let Some(herds) = world.get_resource::<HerdRegistry>() else {
         return query_failure(query_error::UNKNOWN_HERD);
     };
     let is_local = |target: &crate::components::LaborTarget| {
-        crate::hunt_by_need::source_is_local(
-            target,
-            herds,
-            scene.as_ref().and_then(|scene| scene.band_pos),
-            &labor,
-            grid,
-        )
+        ground.as_ref().is_some_and(|ground| {
+            crate::hunt_by_need::source_is_local(
+                target,
+                herds,
+                scene.as_ref().and_then(|scene| scene.band_pos),
+                &labor,
+                ground,
+            )
+        })
     };
     let herd_row = crate::components::LaborTarget::Hunt {
         fauna_id: ask.herd_id.clone(),
         floor: SOURCE_IS_KEYED_BY_QUARRY_ALONE,
         move_with_herd: true,
+        leave_kill: false,
     };
     let pricing = scene
         .as_ref()
@@ -744,7 +497,9 @@ fn answer_hunt_crew_take(world: &mut World, ask: &HuntCrewTakeQuery) -> QueryRep
         // keepers' own throughput off this baseline. A stalked one never reads it.
         carry: &carry,
         max_workers,
-        camp_kill: crate::hunt_by_need::camp_kill_hunt(&herd_row, herds, band_tile, &labor, grid),
+        camp_kill: ground.as_ref().is_some_and(|ground| {
+            crate::hunt_by_need::camp_kill_hunt(&herd_row, herds, band_tile, &labor, ground)
+        }),
         drives_known: crate::roaming_skills::world_faction_knows(
             world,
             FactionId(ask.faction_id),
@@ -843,6 +598,7 @@ fn answer_hunt_crew_take(world: &mut World, ask: &HuntCrewTakeQuery) -> QueryRep
                 faction_id: ask.faction_id,
                 band_id: ask.band_id,
                 source: WorkPartySource::Hunt {
+                    leave_kill: false,
                     herd_id: ask.herd_id.clone(),
                 },
                 kit_id: ask.kit_id.clone(),
@@ -1008,7 +764,6 @@ fn answer_deposit_crew_take(world: &mut World, ask: &DepositCrewTakeQuery) -> Qu
     else {
         return query_failure(query_error::UNKNOWN_DEPOSIT);
     };
-    let grid_width = registry.width;
     let extraction = world
         .resource::<crate::extraction_config::ExtractionConfigHandle>()
         .get();
@@ -1037,10 +792,6 @@ fn answer_deposit_crew_take(world: &mut World, ask: &DepositCrewTakeQuery) -> Qu
         });
     crate::extraction::renew_deposit(&mut working, &ground, &extraction, &ladder);
     let held_rung = working.rung();
-    let wrap = world
-        .resource::<crate::SimulationConfig>()
-        .map_topology
-        .wrap_horizontal;
     let labor = world.resource::<LaborConfigHandle>().get();
     // **What the crew can carry off, per unit of haul** — the hunt's carry over the material's
     // weight, a cap on every row's cut ([`crate::extraction::CrewLift`]).
@@ -1054,8 +805,13 @@ fn answer_deposit_crew_take(world: &mut World, ask: &DepositCrewTakeQuery) -> Qu
         return query_failure(query_error::UNKNOWN_DEPOSIT);
     };
     let work_range = labor.band_work_range;
-    let in_range =
-        crate::grid_utils::hex_distance_wrapped(band_pos, tile, grid_width, wrap) <= work_range;
+    let in_range = crate::work_party::in_apron(
+        &crate::travel::TravelGrounds::in_world(world)
+            .ground(faction, crate::travel::Traveller::WorkParty.class()),
+        band_pos,
+        tile,
+        work_range,
+    );
     let target = crate::components::LaborTarget::Extract {
         tile,
         material: ask.material.clone(),
@@ -1130,7 +886,7 @@ const MAX_CREW_TAKE_WORKERS: u32 = 1_000;
 /// ([`crate::work_party::material_pack`]); ground holding none of the material is refused
 /// `unknown_deposit`.
 ///
-/// It fights at the **base** tuning, like the crew-take curve and unlike the raid sheet: a party is
+/// It fights at the **base** tuning, like the crew-take curve: a party is
 /// the band's own people hunting their range, not a detached expedition.
 /// **What a source with no rung left to climb takes once "raised"** — nothing, stated rather than
 /// guessed (the forage twin answers the same `0` through an empty work-party reply).
@@ -1326,9 +1082,6 @@ fn work_party_forecast(
             crate::demographics_config::DemographicsConfig::builtin,
             |handle| handle.get(),
         );
-    let supply = world
-        .resource::<crate::supply_network_config::SupplyNetworkConfigHandle>()
-        .get();
     let ladder = world
         .resource::<crate::intensification::LadderConfigHandle>()
         .get();
@@ -1341,9 +1094,6 @@ fn work_party_forecast(
     .to_f32();
     let sim_config = world.resource::<crate::SimulationConfig>();
     let map_seed = sim_config.map_seed;
-    let wrap = sim_config.map_topology.wrap_horizontal;
-    let tile_registry = world.resource::<crate::resources::TileRegistry>();
-    let geometry = (tile_registry.width, tile_registry.height, wrap);
     let horizon = labor.yield_average_horizon_turns;
 
     // **The source and the job its kit must serve.** A herd id the registry does not carry, a tile
@@ -1365,7 +1115,10 @@ fn work_party_forecast(
         .resource::<crate::extraction_config::ExtractionConfigHandle>()
         .get();
     let (asked, target, job) = match &ask.source {
-        WorkPartySource::Hunt { herd_id } => {
+        WorkPartySource::Hunt {
+            herd_id,
+            leave_kill,
+        } => {
             let Some(herd) = world.resource::<HerdRegistry>().find(herd_id).cloned() else {
                 return query_failure(query_error::UNKNOWN_HERD);
             };
@@ -1375,6 +1128,7 @@ fn work_party_forecast(
                     fauna_id: herd_id.clone(),
                     floor: ask.floor,
                     move_with_herd: false,
+                    leave_kill: *leave_kill,
                 },
                 KitJob::Hunt,
             )
@@ -1558,15 +1312,20 @@ fn work_party_forecast(
         pricing.deposit_gear_per_worker(&equipment, &wear, rung.branch, &rung.wire_key())
     };
     let walk = crate::work_party::resolve_walk(
+        &mut crate::travel::TravelGrounds::in_world(world),
+        faction,
         band_pos,
         source_pos,
         &labor,
-        &supply,
-        world.resource::<crate::routes::RoadRegistry>(),
-        &crate::routes::road_access_in_world(world, faction, &ladder),
-        crate::routes::max_route_reach_tiles(&ladder),
-        geometry,
+        &world
+            .resource::<crate::movement_config::MovementConfigHandle>()
+            .get(),
     );
+    // Nobody can get there, so it yields nothing (the row would be given up).
+    if walk == crate::work_party::Walk::NoWay {
+        return QueryReply::WorkPartyForecast(WorkPartyForecastReply::default());
+    }
+    let walk = walk.party();
     // The gather's season and basket, off the tile — the same two readings the labor arm takes.
     let forage_ground = |tile: bevy::math::UVec2| {
         let entity = world
@@ -1795,6 +1554,38 @@ fn work_party_forecast(
         .and_then(|row| row.party.clone())
         .unwrap_or_else(|| crate::WorkParty::posted(source_pos, walk_tiles, walk_turns));
     party.restamp(source_pos, ask.workers, walk_tiles, walk_turns);
+    // **A HUNT THAT LEAVES ITS KILL** brings nothing home: what it answers is when the herd is
+    // finished, at the crew the keeping leaves and the walk this party still has to make.
+    if let (Asked::Hunt(herd), true) = (&asked, crate::work_party::leaves_the_kill(&target, true)) {
+        let hunters = pricing.hunters(
+            &equipment,
+            &wear,
+            &combat,
+            intrinsic,
+            herd.body_mass,
+            drives_known,
+        );
+        let finish = crate::fauna::forecast_finish(
+            herd,
+            &fauna,
+            &hunters,
+            take_hands,
+            party.walk_out_remaining,
+            labor.finish_forecast_horizon_turns,
+            combat.forecast_range_sigmas,
+        );
+        return QueryReply::WorkPartyForecast(WorkPartyForecastReply {
+            posts_a_party: true,
+            walk_tiles,
+            walk_turns,
+            keep_hands,
+            finish_turns_low: finish.turns_low,
+            finish_turns_likely: finish.turns_likely,
+            finish_turns_high: finish.turns_high,
+            finish_outcome: finish.outcome.as_str().to_string(),
+            ..WorkPartyForecastReply::default()
+        });
+    }
     let forecast = match &asked {
         Asked::Hunt(herd) => {
             let hunters = pricing.hunters(
@@ -1894,6 +1685,7 @@ fn work_party_forecast(
         first_load_turn: forecast.first_load_turn,
         take_next_turn,
         keep_hands,
+        ..WorkPartyForecastReply::default()
     })
 }
 
@@ -1906,141 +1698,13 @@ fn query_failure(reason: &str) -> QueryReply {
     QueryReply::Error(reason.to_string())
 }
 
-// ===========================================================================================
-// THE DENIAL AXIS, rehomed from `snapshot::subsistence`
-// ===========================================================================================
-//
-// **This used to be published, per herd, every frame.** It was the pre-launch denial table: one
-// simulated raid per quoted party size, three quantiles deep, for every huntable herd on the map —
-// and the client looked its answer up in it. Together with the hunt table beside it that was 46 ms
-// of a 49 ms capture on a fully-revealed 80x52 map with 128 huntable herds.
-//
-// **Only `party_needed` survived the move, and only because it cannot be computed any other way.**
-// The seeded party is the smallest quoted party whose *own row* succeeded, read off a forward
-// simulation rather than off the closed form — see [`seeded_denial_party`] for why the closed form
-// is a bound on the search and not the answer. So the search still runs; it just runs once, for one
-// herd, when a player asks, instead of 128 times a turn for nobody.
-
-/// **The party the launch sheet opens on** — the smallest party that genuinely drives this herd past
-/// recovery, found by walking `1..=max_party_workers` and stopping at the first one that
-/// **succeeds** (`docs/plan_denial_raid.md` §3.1).
-///
-/// # The test is success, not "not repelled"
-///
-/// [`crate::DenialOutcome::succeeded`] is `past_recovery` or `herd_lost`. Those two read the same as
-/// `!= Repelled` on three of the four verdicts and differ on the one that matters: a
-/// [`crate::DenialOutcome::Horizon`] result is a raid the projection ran to its whole length with the
-/// herd still standing, so it demonstrates nothing the sim will vouch for. Seeding there quoted a
-/// Wild Aurochs party of 5 under the verdict *"still standing when the forecast runs out"* — a
-/// number presented as the answer, one short of one.
-///
-/// # There WAS a closed form, and it is gone — deleted rather than left beside this
-///
-/// `fauna::denial_party_needed` computed the requirement as
-/// `floor(replacement_animals / (engage_rate × (1 − wariness))) + 1`, and it sized the sampled axis
-/// this search replaced. It is **deleted**, not kept as a fast path or a starting hint: a `pub fn`
-/// returning a *linear approximation* of a number the sim now answers exactly is an invitation to
-/// call the wrong one. What it knew is worth keeping, because it is why this walks a projection.
-///
-/// **It erred in BOTH directions, which is what makes it unusable as an answer.**
-///
-/// - **Too low.** It is linear in the party, so it sees neither the whole-animal quantiser (a raid
-///   kills whole animals, not fractions) nor the fight — a party has to *land* its strikes, and a
-///   quarry's `defense` and `durability` decide how many turns each kill takes.
-/// - **Too high.** It is also blind to [`crate::fauna::animals_engaged`]'s `max(1)` floor, which
-///   lets a lone hunter reach **one** mammoth where the arithmetic reads `0.05` — the closed form
-///   asks for a crowd against a quarry one person can in fact start working.
-///
-/// **And the number it divided is subtler than "the herd's regrowth".** The replacement a raid must
-/// out-kill is the **peak on the path down**, not the rate where the herd stands now: the logistic
-/// curve peaks at the food peak, so a herd above `K/2` regrows *faster* as the raid draws it down. A
-/// party sized on a full herd's instantaneous regrowth — which is **zero** — reads *one hunter*,
-/// drives the herd to `K/2`, and stalls there forever. Below `K/2` the current stock binds instead
-/// and the raid accelerates as it works. The forward simulation gets all of this for free, because
-/// it *is* the curve: each projected turn is the same `regrow_biomass` + take pair the live raid
-/// runs.
-///
-/// **The rounding question disappears with it.** The closed form had to round, and had to round the
-/// right way: `floor(x) + 1`, never `ceil(x)`, because a party whose kills exactly *tie* with the
-/// replacement declines nothing, and `ceil` is wrong by one at precisely the round value a tuner is
-/// most likely to author (the reported Red Deer: `2.91 / 0.35 = 8.3` hunters, so **nine**). A search
-/// over whole parties never rounds — it asks each one whether it succeeded, and a tie does not.
-///
-/// # Contiguous, because it can afford to be
-///
-/// The retired form sampled: the shared `estimate_party_sizes` ladder plus a short run of
-/// `deny.requirement_rows` parties around the closed form, so the seed could only be a **sampled**
-/// party — either a ladder rung or one of the few rows near a requirement that was not the answer.
-/// Both existed to bound a table the capture built for every huntable herd on every frame. A query
-/// runs once, for one herd, when a player asks, so it walks every party.
-///
-/// **`max_party_workers` is the band's own idle workers**, which is also where the sheet's stepper
-/// stops. Bounding there is what terminates the walk, and it changes what the sentinel means for the
-/// better: [`NO_VIABLE_DENIAL_PARTY`] now says *"no party you can field drives this herd down"* —
-/// something the player can act on — where the retired field could name a party the band had no
-/// hope of raising and call that an answer.
-///
-/// **The walk is short in the case that matters and long only where it must be.** It stops at the
-/// first success, so a deniable herd costs a handful of projections; a herd nothing can deny costs
-/// the whole range, which is exactly the answer that has to be earned.
-#[allow(clippy::too_many_arguments)] // one parameter per config the forecast reads
-fn seeded_denial_party_for(
-    herd: &Herd,
-    fauna: &FaunaConfig,
-    expedition: &ExpeditionConfig,
-    // The pack the asking band's people carries.
-    carry: &crate::carry::CarryConfig,
-    // **The ASKING BAND's party**, at its own kit and its own wear — the whole difference between
-    // this and the table it replaced, which quoted one default-kit party to every band on the map.
-    party: &HuntingParty,
-    // That same party's per-hunter haul tier.
-    per_worker_haul: f32,
-    // `combat_config.forecast_range_sigmas` — the reported band's width, a readout lever.
-    range_sigmas: f32,
-    // The largest party the asking band could field.
-    max_party_workers: u32,
-) -> u32 {
-    (1..=max_party_workers)
-        .find(|party_workers| {
-            crate::systems::denial_forecast(
-                *party_workers,
-                herd,
-                fauna,
-                per_worker_haul,
-                expedition,
-                carry,
-                party,
-                range_sigmas,
-            )
-            .outcome
-            .succeeded()
-        })
-        .unwrap_or(NO_VIABLE_DENIAL_PARTY)
-}
-
-/// **"No party this band can field drives this herd down"** — the `0` on
-/// `DenialRaidForecastReply::party_needed`. Named because a bare `0` beside a party count reads as
-/// *"send nobody"*, which is not what it means; the answered row's `outcome` carries the reason.
-///
-/// Three situations reach it and all three are honest: a quarry nothing can bring into contact
-/// (`wariness >= 1`), a herd whose regrowth out-runs every party the band could raise, and a band
-/// simply too small for this quarry. The client renders the verdict beside it, never a blank.
-const NO_VIABLE_DENIAL_PARTY: u32 = 0;
-
-/// **The wire's "this party never gets there"** — the `0` sentinel on
-/// [`sim_runtime::commands::DenialRow::turns_to_collapse`] and its two range ends. Named because a
-/// bare `0` beside
-/// a turn count reads as *"immediately"*, which is the opposite of what it means; the row's `outcome`
-/// carries the reason.
-///
-/// **It is horizon-relative** — `denial_projection_at` reads
-/// `expedition_config.hunt.forecast_horizon_turns` — and the one published lever
-/// `PopulationCohortState::expedition_forecast_horizon_turns` is the scale for this sentinel.
-const NEVER_PAST_RECOVERY: u32 = 0;
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::equipment_config::EquipmentConfig;
+    use crate::expedition_config::ExpeditionConfigHandle;
+    use crate::fauna::HuntingParty;
+    use crate::fauna_config::FaunaConfig;
     use crate::ladder_ids::shipped;
     use bevy::math::UVec2;
     use bevy::prelude::Entity;
@@ -2056,28 +1720,12 @@ mod tests {
     /// The hunt job's shipped default — the kit both retired estimate tables were quoted at, so it
     /// is the kit the port-fidelity comparison has to use.
     const DEFAULT_HUNT_KIT: &str = "big_game";
-    /// A **forage-only** roster entry, so naming it on a raid query is `kit_wrong_job` rather than
+    /// A **forage-only** roster entry, so naming it on a hunt query is `kit_wrong_job` rather than
     /// `unknown_kit`. The two failures are different facts and the client renders them differently.
     const FORAGE_ONLY_KIT: &str = "gathering";
-    const PARTY: u32 = 4;
     /// A floor mid-range, deliberately not a round rung — the point of the query is that it answers
     /// the floor it is asked for.
     const A_FLOOR: f32 = 0.30;
-    /// **One worker against the one-unit reference ledger**, which is exactly covered — so the
-    /// coverage below is a single fully-armed crew and the party it builds is `uniform`, the shape
-    /// every fixture in this module assumed before the partly-equipped party landed. The party is
-    /// scale-free (its crews carry *shares*), so quoting it at one worker and then projecting a
-    /// party of four is the same party.
-    const ONE_FULLY_ARMED_WORKER: f32 = 1.0;
-
-    /// The coverage of a party whose gear reaches everybody — see [`ONE_FULLY_ARMED_WORKER`].
-    fn fully_armed(
-        equipment: &EquipmentConfig,
-        kit: &crate::equipment_config::KitChoice,
-        wear: &BandEquipment,
-    ) -> crate::equipment_config::KitCoverage {
-        equipment.coverage(kit, ONE_FULLY_ARMED_WORKER, wear)
-    }
 
     /// Wild Boar's shipped shape, big enough that a party of four lands a real payload.
     fn test_herd() -> Herd {
@@ -2173,162 +1821,9 @@ mod tests {
             .id()
     }
 
-    /// A world with one band and one herd — the ordinary case every error test perturbs by exactly
-    /// one field.
-    fn world_with_band() -> World {
-        let mut world = test_world();
-        spawn_band(&mut world, FACTION, BAND);
-        world
-    }
-
-    fn denial_ask() -> DenialRaidForecastQuery {
-        DenialRaidForecastQuery {
-            faction_id: FACTION.0,
-            band_id: BAND,
-            herd_id: HERD.to_string(),
-            kit_id: DEFAULT_HUNT_KIT.to_string(),
-            party_workers: PARTY,
-            max_party_workers: PARTY,
-        }
-    }
-
-    fn error_token(reply: &QueryReply) -> &str {
-        match reply {
-            QueryReply::Error(reason) => reason.as_str(),
-            other => panic!("expected a QueryError, got {other:?}"),
-        }
-    }
-
     // --- the refusals -----------------------------------------------------------------------
 
-    /// One refusal case's edit to an otherwise-valid query. Named rather than written inline because
-    /// the boxed closure's type is what a `Vec` of these needs, and spelling it at the binding is
-    /// noise around the only thing the table is about — which field is broken, and which token that
-    /// must produce.
-    type Perturbation = Box<dyn Fn(&mut DenialRaidForecastQuery)>;
-
-    /// **Every refusal path, one table.** They are cheap individually and worth having together:
-    /// each is a distinct fact the client renders differently, and the failure mode this guards is a
-    /// resolution step that answers the *wrong* token — "unknown_herd" for a kit typo sends a player
-    /// looking at the map instead of at the picker.
-    #[test]
-    fn each_refusal_answers_its_own_token() {
-        let cases: Vec<(&str, Perturbation)> = vec![
-            (
-                query_error::UNKNOWN_HERD,
-                Box::new(|ask: &mut DenialRaidForecastQuery| ask.herd_id = "no_such_herd".into()),
-            ),
-            (
-                query_error::UNKNOWN_BAND,
-                Box::new(|ask: &mut DenialRaidForecastQuery| ask.band_id = BAND + 1),
-            ),
-            (
-                query_error::UNKNOWN_KIT,
-                Box::new(|ask: &mut DenialRaidForecastQuery| ask.kit_id = "no_such_kit".into()),
-            ),
-            (
-                query_error::KIT_WRONG_JOB,
-                Box::new(|ask: &mut DenialRaidForecastQuery| ask.kit_id = FORAGE_ONLY_KIT.into()),
-            ),
-            (
-                query_error::INVALID_PARTY,
-                Box::new(|ask: &mut DenialRaidForecastQuery| ask.party_workers = 0),
-            ),
-        ];
-
-        for (expected, perturb) in cases {
-            let mut world = world_with_band();
-            let mut ask = denial_ask();
-            perturb(&mut ask);
-            let reply = answer_forecast_query(&mut world, &QueryPayload::DenialRaidForecast(ask));
-            assert_eq!(
-                error_token(&reply),
-                expected,
-                "the perturbation for '{expected}' answered the wrong token"
-            );
-        }
-    }
-
-    /// **A band of ANOTHER faction is `unknown_band`, not someone else's forecast.** The band id is
-    /// real and resolves; only the ownership check stands between a player and a rival's readout.
-    #[test]
-    fn a_band_of_another_faction_does_not_resolve() {
-        let mut world = test_world();
-        spawn_band(&mut world, FactionId(FACTION.0 + 1), BAND);
-        let reply =
-            answer_forecast_query(&mut world, &QueryPayload::DenialRaidForecast(denial_ask()));
-        assert_eq!(error_token(&reply), query_error::UNKNOWN_BAND);
-    }
-
-    /// **The denial answer carries the party it was asked for and the party the sheet should open
-    /// on**, and those are two different numbers with two different meanings.
-    #[test]
-    fn a_denial_answer_carries_both_the_asked_party_and_the_seeded_one() {
-        let mut world = world_with_band();
-        let QueryReply::DenialRaidForecast(answer) =
-            answer_forecast_query(&mut world, &QueryPayload::DenialRaidForecast(denial_ask()))
-        else {
-            panic!("a well-formed denial query is answered");
-        };
-        assert_eq!(answer.at_composed.party_workers, PARTY);
-        assert!(
-            !answer.at_composed.outcome.is_empty(),
-            "every projection names its outcome — a blank verdict is the one thing the sheet \
-             cannot render"
-        );
-    }
-
     // --- the lethality contract -------------------------------------------------------------
-
-    /// **A quoted raid fights at the EXPEDITION's lethality**, which is the defect the estimate
-    /// tables carried: they priced a detached party at resident-hunt severity, under-stating its
-    /// casualties and so over-stating its take.
-    ///
-    /// Asserted **two ways on purpose**. Against `expedition_tuning()`, which is the seam
-    /// `advance_expeditions` resolves the live raid through — so forecast and turn cannot diverge.
-    /// And against a locally recomputed `tuning().lethality × expedition_danger_multiplier`, so the
-    /// constructor cannot quietly stop meaning that: with one shared function the two call sites can
-    /// no longer drift apart, and what is left to protect is that the multiply still happens exactly
-    /// once and still says what we think it says.
-    #[test]
-    fn a_quoted_raid_fights_at_expedition_lethality() {
-        let world = world_with_band();
-        let equipment = world.resource::<EquipmentConfigHandle>().get();
-        let combat = world.resource::<CombatConfigHandle>().get();
-        let kit = equipment
-            .resolve_kit_for_job(Some(DEFAULT_HUNT_KIT), KitJob::Hunt)
-            .expect("the shipped default hunt kit resolves");
-
-        let fresh = BandEquipment::start_stocked(&EquipmentConfig::builtin());
-        let party = query_hunting_party(
-            &world,
-            &equipment,
-            &fully_armed(&equipment, &kit, &fresh),
-            &fresh,
-            test_herd().body_mass,
-            false,
-        );
-
-        assert_eq!(
-            party.tuning,
-            combat.expedition_tuning(),
-            "the quoted party must fight at the same tuning `advance_expeditions` resolves the \
-             live raid at"
-        );
-        let mut recomputed = combat.tuning();
-        recomputed.lethality *= combat.expedition_danger_multiplier;
-        assert_eq!(
-            party.tuning, recomputed,
-            "`expedition_tuning` no longer means `tuning` with lethality scaled by the danger \
-             multiplier"
-        );
-        assert!(
-            party.tuning.lethality > combat.tuning().lethality,
-            "the shipped `expedition_danger_multiplier` is > 1, so a detached raid must be quoted \
-             bloodier than a resident hunt — if this fails the test fixture has stopped \
-             distinguishing the two cases at all"
-        );
-    }
 
     // --- THE HUNT TAKE CURVE ------------------------------------------------------------------
 
@@ -3202,8 +2697,8 @@ mod tests {
         );
     }
 
-    /// **A curve is answered at the RESIDENT tuning, never the expedition's.** The raid sheet beside
-    /// it prices a detached raid at `expedition_danger_multiplier` (1.5x lethality as shipped), and
+    /// **A curve is answered at the RESIDENT tuning, never the expedition's.** A detached party
+    /// fights at `expedition_danger_multiplier` (1.5x lethality as shipped), and
     /// borrowing those rows for the Assign Herders panel would over-quote the fight by half again.
     #[test]
     fn the_crew_curve_fights_at_resident_lethality_not_the_expeditions() {
@@ -3471,7 +2966,7 @@ mod tests {
     /// `SourceYield::realized` of ~`0.84` food while the compose panel, quoting the curve, said
     /// `0.00`. They are computed by genuinely different routes — the curve is one turn's expected
     /// rate at the herd's current stock, `project_realized_hunt` is a forward average over
-    /// `forecast_horizon_turns` turns of regrow → take — so they cannot be asserted equal, and this
+    /// `yield_average_horizon_turns` turns of regrow → take — so they cannot be asserted equal, and this
     /// pins the relationship instead.
     ///
     /// **`realized` runs at or below the curve by one unfinished body** spread over the horizon, plus
@@ -3489,11 +2984,7 @@ mod tests {
         const REPORTED_CREW: u32 = 8;
 
         let mut world = world_hunting(AUROCHS, AUROCHS_BODY);
-        let horizon = world
-            .resource::<ExpeditionConfigHandle>()
-            .get()
-            .hunt
-            .forecast_horizon_turns;
+        let horizon = crate::labor_config::LaborConfig::builtin().finish_forecast_horizon_turns;
         let rows = crew_curve(&mut world, &crew_ask(REPORTED_CREW, STRIP_IT_BARE));
         let published = rows[REPORTED_CREW as usize - 1].animals_likely;
 
@@ -3853,6 +3344,13 @@ mod tests {
         }
     }
 
+    fn error_token(reply: &QueryReply) -> &str {
+        match reply {
+            QueryReply::Error(token) => token,
+            other => panic!("expected a refusal, got {other:?}"),
+        }
+    }
+
     #[test]
     fn the_crew_curve_refuses_on_the_shared_tokens() {
         let mut world = world_hunting(BOAR, BOAR_BODY);
@@ -3864,6 +3362,11 @@ mod tests {
             (
                 query_error::UNKNOWN_BAND,
                 Box::new(|ask: &mut HuntCrewTakeQuery| ask.band_id = BAND + 1),
+            ),
+            // A band is named with its faction: another people's id does not resolve it.
+            (
+                query_error::UNKNOWN_BAND,
+                Box::new(|ask: &mut HuntCrewTakeQuery| ask.faction_id = FACTION.0 + 1),
             ),
             (
                 query_error::UNKNOWN_KIT,
@@ -3895,305 +3398,7 @@ mod tests {
         }
     }
 
-    // --- the denial seed ---------------------------------------------------------------------
-
-    /// **The seed's test is SUCCESS, not "not repelled"** — the reported Wild Aurochs defect
-    /// (`docs/plan_denial_raid.md` §3.1), asserted on the predicate the search actually calls.
-    ///
-    /// The two readings agree on three of the four verdicts and differ on the one that matters. A
-    /// [`crate::DenialOutcome::Horizon`] result is a raid the projection ran to its whole length
-    /// with the herd still standing, so it demonstrates nothing the sim will vouch for; seeding
-    /// there quoted a party of 5 under its own verdict line *"still standing when the forecast runs
-    /// out"* — a number offered as the answer while being one short of one.
-    ///
-    /// This used to be asserted by handing `seeded_denial_party` an array of rows with a `horizon`
-    /// row sitting below a success row. There is no array now — the search walks parties and stops
-    /// at the first success — so the claim is made where it lives: on the verdict itself.
-    #[test]
-    fn only_a_raid_that_finished_the_herd_counts_as_a_success() {
-        use crate::DenialOutcome;
-
-        assert!(DenialOutcome::PastRecovery.succeeded());
-        assert!(DenialOutcome::HerdLost.succeeded());
-        assert!(
-            !DenialOutcome::Horizon.succeeded(),
-            "a raid still running when the projection ended proves nothing — seeding there is the \
-             defect this predicate exists to prevent"
-        );
-        assert!(!DenialOutcome::Repelled.succeeded());
-    }
-
-    /// **The seed is the FIRST party that works, and every party below it does not** — the whole
-    /// contract of a contiguous upward search, asserted without pinning a number a retune would
-    /// have to chase.
-    ///
-    /// It is derived rather than hardcoded on purpose: the test computes the seed, then re-runs the
-    /// projection at every party below it and at the seed itself. That is a statement about the
-    /// **search**, so it holds whatever the fixture herd's requirement happens to be — and it is
-    /// exactly what a sampled axis could not promise, because the smallest *sampled* success is not
-    /// the smallest success.
-    #[test]
-    fn the_seed_is_the_smallest_party_that_actually_drives_the_herd_down() {
-        /// Well past the fixture boar's requirement, so the search has room to find one.
-        const BAND_CAN_FIELD: u32 = 40;
-
-        let world = world_with_band();
-        let herd = test_herd();
-        let equipment = world.resource::<EquipmentConfigHandle>().get();
-        let fauna = world.resource::<FaunaConfigHandle>().get();
-        let expedition = world.resource::<ExpeditionConfigHandle>().get();
-        let combat = world.resource::<CombatConfigHandle>().get();
-        let kit = equipment
-            .resolve_kit_for_job(Some(DEFAULT_HUNT_KIT), KitJob::Hunt)
-            .expect("the shipped default hunt kit resolves");
-        let fresh = BandEquipment::start_stocked(&EquipmentConfig::builtin());
-        let party = query_hunting_party(
-            &world,
-            &equipment,
-            &fully_armed(&equipment, &kit, &fresh),
-            &fresh,
-            herd.body_mass,
-            false,
-        );
-        let per_worker_haul = query_per_worker_haul(
-            &equipment,
-            &fully_armed(&equipment, &kit, &fresh),
-            &fresh,
-            &crate::expedition_config::ExpeditionConfig::builtin().carry,
-        );
-        let range_sigmas = combat.forecast_range_sigmas;
-
-        let succeeds = |party_workers: u32| {
-            crate::systems::denial_forecast(
-                party_workers,
-                &herd,
-                &fauna,
-                per_worker_haul,
-                &expedition,
-                &expedition.carry,
-                &party,
-                range_sigmas,
-            )
-            .outcome
-            .succeeded()
-        };
-
-        let seed = seeded_denial_party_for(
-            &herd,
-            &fauna,
-            &expedition,
-            &expedition.carry,
-            &party,
-            per_worker_haul,
-            range_sigmas,
-            BAND_CAN_FIELD,
-        );
-
-        assert_ne!(
-            seed, NO_VIABLE_DENIAL_PARTY,
-            "the fixture must be deniable by a party of {BAND_CAN_FIELD} or this test asserts \
-             nothing about the search"
-        );
-        assert!(
-            succeeds(seed),
-            "the seeded party {seed} must itself drive the herd past recovery"
-        );
-        for smaller in 1..seed {
-            assert!(
-                !succeeds(smaller),
-                "a party of {smaller} is below the seed {seed} and must NOT succeed — the seed is \
-                 the smallest party that works, not merely one that does"
-            );
-        }
-    }
-
-    /// **The sentinel is reached by searching and finding nothing, not by refusing to search.**
-    ///
-    /// A band that can field one hunter against a herd nothing that small can dent must read
-    /// [`NO_VIABLE_DENIAL_PARTY`], and so must a band that can field nobody at all. Paired with the
-    /// test above, which is what stops "answer 0 always" from passing.
-    #[test]
-    fn a_party_the_band_cannot_raise_seeds_the_sentinel() {
-        let world = world_with_band();
-        let herd = test_herd();
-        let equipment = world.resource::<EquipmentConfigHandle>().get();
-        let fauna = world.resource::<FaunaConfigHandle>().get();
-        let expedition = world.resource::<ExpeditionConfigHandle>().get();
-        let combat = world.resource::<CombatConfigHandle>().get();
-        let kit = equipment
-            .resolve_kit_for_job(Some(DEFAULT_HUNT_KIT), KitJob::Hunt)
-            .expect("the shipped default hunt kit resolves");
-        let fresh = BandEquipment::start_stocked(&EquipmentConfig::builtin());
-        let party = query_hunting_party(
-            &world,
-            &equipment,
-            &fully_armed(&equipment, &kit, &fresh),
-            &fresh,
-            herd.body_mass,
-            false,
-        );
-        let per_worker_haul = query_per_worker_haul(
-            &equipment,
-            &fully_armed(&equipment, &kit, &fresh),
-            &fresh,
-            &crate::expedition_config::ExpeditionConfig::builtin().carry,
-        );
-
-        let seed_at = |max_party_workers: u32| {
-            seeded_denial_party_for(
-                &herd,
-                &fauna,
-                &expedition,
-                &expedition.carry,
-                &party,
-                per_worker_haul,
-                combat.forecast_range_sigmas,
-                max_party_workers,
-            )
-        };
-
-        assert_eq!(
-            seed_at(0),
-            NO_VIABLE_DENIAL_PARTY,
-            "a band that can field nobody has no party to open on"
-        );
-        assert_eq!(
-            seed_at(1),
-            NO_VIABLE_DENIAL_PARTY,
-            "…and one hunter cannot deny a full boar range, so the sentinel is the honest answer \
-             rather than a party the player could send and watch fail"
-        );
-    }
-
     // --- the contiguous useful cap -------------------------------------------------------------
-
-    /// **THE SEEDED ROW'S BAND IS MADE OF OUTCOMES THE TAKE CAN PRODUCE** —
-    /// `fauna::forecast_take_range`, the band the assign-time row publishes, over the whole roster,
-    /// three wound levels and every crew up to [`SWEEP_CREW`]. What holds of a whole-body band:
-    ///
-    /// - `low <= high`;
-    /// - each edge **is** the take of some retreat outcome (`fauna::forecast_take_outcomes` at that
-    ///   edge's fight draw) — never a head count between two of them;
-    /// - the mean lies within the span of the outcomes' takes.
-    ///
-    /// **What does NOT hold is `low <= likely <= high`, and it must not be asserted.** An edge is a
-    /// quantile and `likely` is a mean, so where one outcome carries more than `Φ(sigmas)` of the
-    /// mass both edges sit on it and the mean, which still weighs in the rarer outcomes, sits outside
-    /// the band. On a fresh Wild Aurochs herd a crew of eighteen engages `3.06`; all three whole
-    /// bodies break off together with probability `0.2³ = 0.008`, and every other outcome — `0.992`
-    /// of the mass, above `Φ(2) ≈ 0.977` — brings down exactly one aurochs. The band is `7.2`–`7.2`
-    /// food and the mean `7.1424`: both edges correct quantiles, the mean correctly below them.
-    ///
-    /// The wound levels are there because the row reads next turn's take in whole bodies off the
-    /// herd's own wound ledger, so a herd already carrying part of a body is a different
-    /// distribution from a fresh one.
-    #[test]
-    fn the_seeded_band_edges_are_outcomes_and_its_mean_lies_within_them() {
-        /// Slack for two independently-summed float readings of one take.
-        const ORDER_EPSILON: f32 = 1e-4;
-        /// Damage already banked on the quarry, in bodies: an un-hunted herd, one half-way through
-        /// a body, and one a blow away from finishing it.
-        const WOUNDS_IN_BODIES: [f32; 3] = [0.0, 0.5, 0.9];
-
-        let roster: Vec<(String, f32)> = FaunaConfig::builtin()
-            .species
-            .values()
-            .map(|def| (def.display_name.clone(), def.body_mass))
-            .collect();
-        let mut violations = Vec::new();
-        let mut rows_checked = 0usize;
-        let mut rows_with_a_spread = 0usize;
-        for (species, body_mass) in &roster {
-            let world = world_hunting(species, *body_mass);
-            let fauna = world.resource::<FaunaConfigHandle>().get();
-            let sigmas = world
-                .resource::<CombatConfigHandle>()
-                .get()
-                .forecast_range_sigmas;
-            let profile = fauna.quarry_fight_for(species).profile;
-            for wounds in WOUNDS_IN_BODIES {
-                let mut herd = herd_of_biomass(species, *body_mass, FAT_HERD);
-                herd.wounds.bank_units(wounds, &profile);
-                for crew in 1..=SWEEP_CREW {
-                    let party = fixture_party(&world, *body_mass, crew);
-                    let forecast = crate::fauna::hunt_forecast(
-                        &herd,
-                        &fauna,
-                        RESIDENT_CARRY_PER_WORKER,
-                        &party,
-                        NEUTRAL_OUTPUT,
-                    );
-                    let Some(axis) = forecast.ratio_axis() else {
-                        continue;
-                    };
-                    rows_checked += 1;
-                    let range = crate::fauna::forecast_take_range(
-                        &forecast,
-                        crew as f32,
-                        STRIP_IT_BARE,
-                        sigmas,
-                    );
-                    let (low, likely, high) = (
-                        range.low.component(axis),
-                        range.likely.component(axis),
-                        range.high.component(axis),
-                    );
-                    let takes_at = |draw_sigmas: f32| -> Vec<f32> {
-                        crate::fauna::forecast_take_outcomes(
-                            &forecast,
-                            crew as f32,
-                            STRIP_IT_BARE,
-                            HuntDraw::Quantile {
-                                sigmas: draw_sigmas,
-                            },
-                        )
-                        .iter()
-                        .map(|outcome| outcome.actual.component(axis))
-                        .collect()
-                    };
-                    let slack = ORDER_EPSILON * likely.max(1.0);
-                    let is_an_outcome =
-                        |edge: f32, takes: &[f32]| takes.iter().any(|t| (t - edge).abs() <= slack);
-                    let row = format!(
-                        "{species} wounds {wounds} crew {crew}: low {low} likely {likely} high {high}"
-                    );
-                    if low > high + slack {
-                        violations.push(format!("{row} — low above high"));
-                    }
-                    if !is_an_outcome(low, &takes_at(-sigmas)) {
-                        violations.push(format!("{row} — low is no outcome's take"));
-                    }
-                    if !is_an_outcome(high, &takes_at(sigmas)) {
-                        violations.push(format!("{row} — high is no outcome's take"));
-                    }
-                    let expected = takes_at(crate::combat::EXPECTED_STRIKES);
-                    let least = expected.iter().copied().fold(f32::INFINITY, f32::min);
-                    let most = expected.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-                    if likely < least - slack || likely > most + slack {
-                        violations.push(format!(
-                            "{row} — mean outside the outcomes' span [{least}, {most}]"
-                        ));
-                    }
-                    if high > low + slack {
-                        rows_with_a_spread += 1;
-                    }
-                }
-            }
-        }
-        assert!(
-            rows_checked >= roster.len(),
-            "liveness: every species must publish a range"
-        );
-        assert!(
-            rows_with_a_spread > 0,
-            "liveness: some row must carry a real band, or every assertion above is about points"
-        );
-        assert!(
-            violations.is_empty(),
-            "the seeded band must be made of outcomes:\n{}",
-            violations.join("\n")
-        );
-    }
 
     // -----------------------------------------------------------------------------------------
     // Another hunter never lowers the take: each crew retreats at its own dispersion.

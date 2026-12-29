@@ -451,10 +451,9 @@ const FLORA_CROP_COMMITTED_HINT := "Already committed — the crop cannot be cha
 # capacity into a nearby wild herd (they drift off — tameness leaves with them, it is never decayed;
 # fauna neglect-escape arc). The row makes the deficit visible from the ACTUAL staffed count
 # (`assigned_keepers` — the MAINTAIN crews, never the hunting one and never a reconstruction from
-# `herded_fraction`); the under-herded HERD states it on the shed sentence now, `Keepers:` having
+# `herded_fraction`); the under-herded HERD states it on its rung row's ⚠ hover now, `Keepers:` having
 # been retired with issue #545, and
-# the shed consequence (`HERDERS_SHED_FORMAT`) is spelled out below it so the player knows the animals
-# are drifting off and which crew stops it.
+# that hover (`DetailFormat.HERDERS_SHED_HOVER_FORMAT`) says the animals are drifting off and how many hands stop it.
 # (Herd drawer combat-component rows, Predators Phase 0 — the whole `DANGER_*` family lives in
 # `DetailFormat` with `append_danger_component_lines`, its only reader. Strength is NOT danger: a
 # mammoth is deadly to HUNT yet no camp THREAT, so the drawer shows the four RAW components

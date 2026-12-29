@@ -188,6 +188,8 @@ func hover_move(tile_info: Dictionary) -> Variant:
 		var view := _leadership.range_view(_moving, 0, hex)
 		if String(view.get("state", "")) == ForecastQuery.STATE_READY:
 			var answer: Dictionary = view["answer"]
+			if bool(answer.get("no_way", false)):
+				return {HudArmyVocab.PICK_HOVER_TEXT: "", HudArmyVocab.PICK_HOVER_WARN: HudArmyVocab.NO_WAY_TEXT}
 			var away := V.turns(int(answer.get("turns_away", 0)))
 			text = V.MOVE_HOVER_BARE_FORMAT % away
 			var within: int = (answer.get("units_in", []) as Array).size()

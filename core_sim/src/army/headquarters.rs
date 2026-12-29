@@ -26,13 +26,15 @@ use crate::grid_utils::hex_distance_wrapped;
 use crate::labor_commands::refused;
 use crate::leader_help::{config_of_world, Standing};
 use crate::leaders::{LeaderPost, LeaderRegistry};
-use crate::movement::{hexes_this_turn, MovementGrid, MovementTuning, Mover};
+use crate::movement::{at_target, known_sealed, NO_WAY_THROUGH};
+use crate::movement_config::MovementConfigHandle;
 use crate::orders::FactionId;
 use crate::resources::{
     CommandEventEntry, CommandEventKind, CommandEventLog, SimulationConfig, SimulationTick,
     TileRegistry,
 };
 use crate::scalar::{scalar_from_f32, Scalar};
+use crate::travel::{walk_one_turn, Goal, TravelGrounds, TravelProgress, Traveller, WalkOutcome};
 
 const VERB: &str = "unit_headquarters";
 
@@ -60,10 +62,18 @@ impl HeadquartersGoal {
             Self::With(_) => "with",
         }
     }
+
+    /// What the path search is asked: a picked hex is stood on, a camp or a unit is got to.
+    pub fn travel_goal(self, tile: UVec2) -> Goal {
+        match self {
+            Self::Hex(_) => Goal::Hex(tile),
+            Self::Camp(_) | Self::With(_) => Goal::Reach(tile),
+        }
+    }
 }
 
 /// **A container unit's headquarters.**
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Headquarters {
     /// Its home band (its first Squad's home): where its people come from.
     pub band: BandId,
@@ -72,6 +82,18 @@ pub struct Headquarters {
     pub goal: HeadquartersGoal,
     /// The people it asks the levy for, besides the leader.
     pub want: u32,
+    /// The travel time and remembered closed hexes of its walk.
+    pub progress: TravelProgress,
+}
+
+impl Headquarters {
+    /// Set a goal. A new one keeps the travel time in hand and forgets what the old walk met.
+    fn make_for(&mut self, goal: HeadquartersGoal) {
+        if self.goal != goal {
+            self.goal = goal;
+            self.progress.met_closed.clear();
+        }
+    }
 }
 
 impl OrderOfBattle {
@@ -167,7 +189,7 @@ impl OrderOfBattle {
                 .and_then(|guard| guard.tribe)
                 .and_then(|tribe| tribes.get(&tribe))
                 .map(|tribe| &tribe.members);
-            let next = match self.get(id).and_then(|unit| unit.headquarters) {
+            let next = match self.get(id).and_then(|unit| unit.headquarters.clone()) {
                 Some(mut held) => {
                     let goal_stands = match held.goal {
                         HeadquartersGoal::Camp(band) => {
@@ -182,7 +204,7 @@ impl OrderOfBattle {
                     held.band = home;
                     held.want = want;
                     if !goal_stands {
-                        held.goal = HeadquartersGoal::Camp(home);
+                        held.make_for(HeadquartersGoal::Camp(home));
                     }
                     Some(held)
                 }
@@ -191,6 +213,7 @@ impl OrderOfBattle {
                     tile: *tile,
                     goal: HeadquartersGoal::Camp(home),
                     want,
+                    progress: TravelProgress::default(),
                 }),
             };
             if let Some(unit) = self.units.get_mut(&id) {
@@ -221,56 +244,86 @@ fn is_water(world: &World, at: UVec2) -> bool {
         .is_some_and(|tile| tile.terrain_tags.contains(TerrainTags::WATER))
 }
 
-/// The map and the walking pace.
-fn walking(world: &World) -> Option<(MovementGrid, MovementTuning)> {
-    let sim = world.get_resource::<SimulationConfig>()?;
-    let labor = world.get_resource::<crate::labor_config::LaborConfigHandle>()?;
-    Some((
-        MovementGrid {
-            width: sim.grid_size.x,
-            wrap: sim.map_topology.wrap_horizontal,
-        },
-        MovementTuning::from_labor(&labor.get()),
-    ))
+/// **A headquarters that has got to a camp stands in it**, as a station does: beside a camp nobody
+/// can stand on, it moves onto the camp's own tile. Returns whether that moved it.
+fn join_camp(held: &mut Headquarters, camp: UVec2) -> bool {
+    let joins = matches!(held.goal, HeadquartersGoal::Camp(_)) && held.tile != camp;
+    if joins {
+        held.tile = camp;
+    }
+    joins
 }
 
-/// **Walk every headquarters one turn toward its goal**, by the step a band takes; water is not
-/// entered.
+/// **Walk every headquarters one turn toward its goal**, by the path search every other walk uses.
+/// One with no way there makes for its home camp instead, and its people are told once.
 pub fn walk_headquarters(world: &mut World) {
-    let Some((grid, tuning)) = walking(world) else {
+    let Some(pace) = world
+        .get_resource::<MovementConfigHandle>()
+        .map(|movement| Traveller::StationedUnit.pace(&movement.get()))
+    else {
         return;
     };
     let standing = Standing::of_world(world);
     let Some(oob) = world.get_resource::<OrderOfBattle>() else {
         return;
     };
-    let steps: Vec<(UnitId, UVec2)> = oob
-        .units
-        .values()
-        .filter_map(|unit| {
-            let headquarters = unit.headquarters.as_ref()?;
-            let target = goal_tile(oob, &standing, headquarters)?;
-            let from = headquarters.tile;
-            let hexes = hexes_this_turn(&[Mover::People], from, target, tuning, grid);
-            let mut at = from;
-            for k in 1..=hexes {
-                let next = crate::systems::step_toward(from, target, k, grid.width, grid.wrap);
-                if is_water(world, next) {
-                    break;
+    let mut walked: Vec<(UnitId, Headquarters)> = Vec::new();
+    let mut turned_back: Vec<(FactionId, UnitId)> = Vec::new();
+    {
+        let mut travel = TravelGrounds::in_world(world);
+        for unit in oob.units.values() {
+            let Some(mut held) = unit.headquarters.clone() else {
+                continue;
+            };
+            let Some(target) = goal_tile(oob, &standing, &held) else {
+                continue;
+            };
+            let ground = travel.ground(unit.faction, Traveller::StationedUnit.class());
+            let goal = held.goal.travel_goal(target);
+            // A picked hex is stood on; a camp or a unit counts from the shore beside it.
+            let there = match goal {
+                Goal::Hex(hex) => held.tile == hex,
+                _ => at_target(&ground, held.tile, target),
+            };
+            if there {
+                if join_camp(&mut held, target) || held.progress != TravelProgress::default() {
+                    held.progress = TravelProgress::default();
+                    walked.push((unit.id, held));
                 }
-                at = next;
+                continue;
             }
-            (at != from).then_some((unit.id, at))
-        })
-        .collect();
+            let turn = walk_one_turn(&ground, held.tile, goal, pace, &mut held.progress);
+            if let Some(entered) = turn.hexes.last() {
+                held.tile = entered.tile;
+            }
+            if at_target(&ground, held.tile, target) {
+                join_camp(&mut held, target);
+            }
+            let home = HeadquartersGoal::Camp(held.band);
+            if matches!(turn.outcome, WalkOutcome::NoWayThrough { .. }) && held.goal != home {
+                held.make_for(home);
+                turned_back.push((unit.faction, unit.id));
+            }
+            walked.push((unit.id, held));
+        }
+    }
     let mut oob = world.resource_mut::<OrderOfBattle>();
-    for (unit, at) in steps {
-        if let Some(headquarters) = oob
-            .units
-            .get_mut(&unit)
-            .and_then(|u| u.headquarters.as_mut())
-        {
-            headquarters.tile = at;
+    for (unit, held) in walked {
+        if let Some(unit) = oob.units.get_mut(&unit) {
+            unit.headquarters = Some(held);
+        }
+    }
+    let tick = world
+        .get_resource::<SimulationTick>()
+        .map_or(0, |tick| tick.0);
+    if let Some(mut events) = world.get_resource_mut::<CommandEventLog>() {
+        for (faction, unit) in turned_back {
+            events.push(super::station::turned_back_entry(
+                tick,
+                faction,
+                unit,
+                "The headquarters",
+            ));
         }
     }
 }
@@ -365,13 +418,32 @@ pub fn apply_unit_headquarters(
             )
         }
     };
+    let known_goal = goal_tile(
+        world.resource::<OrderOfBattle>(),
+        &standing,
+        &Headquarters {
+            goal,
+            ..headquarters.clone()
+        },
+    );
+    if known_goal.is_some_and(|to| {
+        known_sealed(
+            world,
+            faction,
+            Traveller::StationedUnit,
+            headquarters.tile,
+            goal.travel_goal(to),
+        )
+    }) {
+        return refuse(NO_WAY_THROUGH);
+    }
     if let Some(held) = world
         .resource_mut::<OrderOfBattle>()
         .units
         .get_mut(&found.id)
         .and_then(|u| u.headquarters.as_mut())
     {
-        held.goal = goal;
+        held.make_for(goal);
     }
     Ok(applied(world, found.id, &summary))
 }
@@ -444,7 +516,10 @@ pub fn overrun_headquarters(world: &mut World, fallen: &[FallenGuard]) {
     else {
         return;
     };
-    let Some((grid, _)) = walking(world) else {
+    let Some((width, wrap)) = world
+        .get_resource::<SimulationConfig>()
+        .map(|sim| (sim.grid_size.x, sim.map_topology.wrap_horizontal))
+    else {
         return;
     };
     let enemies = fit_enemies(world);
@@ -454,7 +529,7 @@ pub fn overrun_headquarters(world: &mut World, fallen: &[FallenGuard]) {
     };
     let guards = soldier_hexes(oob, &standing);
     let registry = world.get_resource::<LeaderRegistry>();
-    let doomed: Vec<(UnitId, FactionId)> = oob
+    let doomed: Vec<(UnitId, FactionId, FactionId, Option<UnitId>)> = oob
         .units
         .values()
         .filter_map(|unit| {
@@ -474,7 +549,7 @@ pub fn overrun_headquarters(world: &mut World, fallen: &[FallenGuard]) {
                     && (guard.camp_taken || !standing.is_camp_of(unit.faction, at))
             });
             if let Some(guard) = by_fall {
-                return Some((unit.id, guard.enemy));
+                return Some((unit.id, unit.faction, guard.enemy, None));
             }
             if is_guarded(&standing, &guards, unit.faction, at) {
                 return None;
@@ -484,15 +559,27 @@ pub fn overrun_headquarters(world: &mut World, fallen: &[FallenGuard]) {
                 .iter()
                 .filter(|(_, faction, _)| *faction != unit.faction)
                 .map(|(enemy, faction, tile)| {
-                    let distance = hex_distance_wrapped(*tile, at, grid.width, grid.wrap);
+                    let distance = hex_distance_wrapped(*tile, at, width, wrap);
                     (distance, *enemy, *faction)
                 })
                 .filter(|(distance, ..)| *distance <= radius)
                 .min_by_key(|(distance, enemy, _)| (*distance, *enemy))
-                .map(|(.., faction)| (unit.id, faction))
+                .map(|(_, by, faction)| (unit.id, unit.faction, faction, Some(by)))
         })
         .collect();
-    for (unit, enemy) in doomed {
+    for (unit, owner, enemy, by) in doomed {
+        // An unguarded headquarters falls without a battle, so its people are attacked here.
+        let war_leader = by.and_then(|by| {
+            let oob = world.resource::<OrderOfBattle>().clone();
+            crate::hostility::leader_of_unit(world, &oob, by)
+        });
+        crate::hostility::open_hostility(
+            world,
+            enemy,
+            owner,
+            war_leader,
+            crate::hostility::HostilityCause::Field,
+        );
         overrun(world, unit, enemy);
     }
 }
@@ -515,7 +602,7 @@ fn overrun(world: &mut World, unit: UnitId, enemy: FactionId) {
     let (faction, headquarters, people) = {
         let oob = world.resource::<OrderOfBattle>();
         let Some(found) = oob.get(unit) else { return };
-        let Some(headquarters) = found.headquarters else {
+        let Some(headquarters) = found.headquarters.clone() else {
             return;
         };
         (
@@ -585,6 +672,7 @@ fn overrun(world: &mut World, unit: UnitId, enemy: FactionId) {
     {
         held.tile = camp.unwrap_or(held.tile);
         held.goal = HeadquartersGoal::Camp(held.band);
+        held.progress = TravelProgress::default();
     }
 
     // Whoever was sent at it marches on.

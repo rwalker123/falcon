@@ -4,7 +4,7 @@
 
 use sim_runtime::{
     ForagePatchState, HerdTelemetryState, KitOptionState, LaborAssignmentState,
-    PopulationCohortState, TerrainTags,
+    PopulationCohortState, TerrainTags, WarnSourceState, WARN_SOURCE_HERD, WARN_SOURCE_TILE,
 };
 
 use super::ledger::{regrowth_at, BEST_FLOOR};
@@ -279,6 +279,58 @@ pub(crate) fn worked_by_another_own_band(
     siblings.any(|other| bound_for(other, *tile) && (!mine || other.band_id < band.band_id))
 }
 
+/// **A source the seat promised to leave, or that soldiers hold against it, is not a source**
+/// (`docs/plan_warn_off.md` §2, §3): the sim refuses every player order to work it and ends the
+/// rows an automatic path opens, so no rule opens, restaffs or builds on it. `leave_promises` with
+/// this people as promiser, and `held_sources` with it as the people held against. Dropping or
+/// releasing a row on it stays allowed.
+pub(crate) fn barred_by_warn_off(view: &SeatView, faction: u32, key: &SourceKey) -> bool {
+    let warn = &view.snapshot.warn_off;
+    warn.leave_promises
+        .iter()
+        .any(|promise| promise.promiser == faction && key.names(&promise.source))
+        || warn
+            .held_sources
+            .iter()
+            .any(|held| held.against == faction && key.names(&held.source))
+}
+
+/// **Whether this people holds a live claim on `key`**: a source it has demanded of another people
+/// and is waiting on or has had refused, or one its soldiers hold. The `WarnOff` specialist opens
+/// each of these and the sim ends the claimant's own row on it only when the claim is spent, so the
+/// food rules never pick such a row as the merely lowest one to empty: dropping it would hand the
+/// source back the turn after it was won. A live claim is any of: a pending `demand` dealing sent by
+/// `faction` on the source (`snapshot.dealings`), a `refused_demands` record with `faction` as
+/// demander, or a `held_sources` record with `faction` as holder.
+pub(crate) fn has_live_claim(view: &SeatView, faction: u32, key: &SourceKey) -> bool {
+    let snapshot = &view.snapshot;
+    snapshot.dealings.iter().any(|dealing| {
+        dealing.kind == crate::specialists::dealings::KIND_DEMAND
+            && dealing.sender_faction == faction
+            && key.names(&dealing.source)
+    }) || snapshot
+        .warn_off
+        .refused_demands
+        .iter()
+        .any(|refusal| refusal.demander == faction && key.names(&refusal.source))
+        || snapshot
+            .warn_off
+            .held_sources
+            .iter()
+            .any(|held| held.holder == faction && key.names(&held.source))
+}
+
+/// **Whether `key` is closed to `band`** — the one question every place that picks a source asks:
+/// another band of its own people works it ([`worked_by_another_own_band`]), or the seat promised to
+/// leave it or soldiers hold it against the seat ([`barred_by_warn_off`]).
+pub(crate) fn source_closed_to(
+    view: &SeatView,
+    band: &PopulationCohortState,
+    key: &SourceKey,
+) -> bool {
+    worked_by_another_own_band(view, band, key) || barred_by_warn_off(view, band.faction, key)
+}
+
 /// Whether `cohort` camps on `tile` or is walking to it.
 fn bound_for(cohort: &PopulationCohortState, tile: Tile) -> bool {
     band_tile(cohort) == tile
@@ -427,7 +479,7 @@ fn cluster_take_by(
             (view.is_discovered(tile)
                 && grid.distance(standing, tile) <= band.work_range
                 && !foreign_band_at(view, band.faction, tile)
-                && !worked_by_another_own_band(view, band, &key)
+                && !source_closed_to(view, band, &key)
                 && !is_dead(&key))
             .then(|| workable_patch_at(view, tile))
             .flatten()
@@ -528,6 +580,13 @@ pub(crate) struct HerdStream<'v> {
 }
 
 impl HerdStream<'_> {
+    /// The turns until the sustained crew, camped here, brings its first kill home: the turns one
+    /// kill takes. `None` when it takes nothing.
+    pub fn first_food_turns(&self) -> Option<u32> {
+        let take = self.take(self.crew);
+        (take > 0.0).then(|| (self.curve.body_food / take).ceil().max(1.0) as u32)
+    }
+
     /// What a crew of `crew` lands that the band eats ([`kept_stream`]).
     pub fn take(&self, crew: u32) -> f32 {
         let crew = crew.min(self.crew);
@@ -594,7 +653,7 @@ pub(crate) fn herd_streams<'v>(
                 grid.distance(here, tile) <= memory.hunt_reach(band)
             };
             let key = SourceKey::Herd(herd.id.clone());
-            if !in_reach || is_dead(&key) || worked_by_another_own_band(view, band, &key) {
+            if !in_reach || is_dead(&key) || source_closed_to(view, band, &key) {
                 return None;
             }
             let curve = memory.crew_take(band.band_id, &herd.id)?;
@@ -778,7 +837,7 @@ pub(crate) fn cluster_sites<'v>(
             (view.is_discovered(tile)
                 && grid.distance(standing, tile) <= band.work_range
                 && !foreign_band_at(view, band.faction, tile)
-                && !worked_by_another_own_band(view, band, &key)
+                && !source_closed_to(view, band, &key)
                 && !is_dead(&key))
             .then(|| workable_patch_at(view, tile))
             .flatten()
@@ -890,6 +949,9 @@ pub(crate) fn eaten_realized(row: &LaborAssignmentState) -> f32 {
     row.realized_yield * (1.0 - row.eaten_shortfall)
 }
 
+/// The turns until a patch a band starts working pays it.
+pub(crate) const PATCH_FIRST_FOOD_TURNS: u32 = 1;
+
 /// **THE SHARE OF A LANDING STREAM THE BAND EATS BEFORE IT SPOILS** - `min(1, net_eat / likely)`:
 /// a crew landing `likely` a turn feeds a band that eats `net_eat` a turn of it, and the rest
 /// expires in the larder. `1` for a stream that lands nothing.
@@ -945,6 +1007,16 @@ impl SourceKey {
         }
     }
 
+    /// Whether this source is the one a warn-off record names (a tile, or a herd by id).
+    pub(crate) fn names(&self, source: &WarnSourceState) -> bool {
+        match self {
+            SourceKey::Patch(tile) => {
+                source.kind == WARN_SOURCE_TILE && source.x == tile.x && source.y == tile.y
+            }
+            SourceKey::Herd(id) => source.kind == WARN_SOURCE_HERD && source.herd_id == *id,
+        }
+    }
+
     pub(super) fn of_row(row: &LaborAssignmentState) -> Option<Self> {
         match row.kind.as_str() {
             ROLE_FORAGE => Some(SourceKey::Patch(Tile::new(row.target_x, row.target_y))),
@@ -993,6 +1065,34 @@ impl Source {
             Some(curve) => kept_stream(curve.likely(hands) * self.realization, self.eat_cap),
             None => crew_take(hands, self.per_worker_yield, self.ceiling),
         }
+    }
+
+    /// **What a crew of `hands` lands a turn**, eaten or not: a herd's curve at the rate that
+    /// lands home, never cut by what the band has room to eat; a patch's take.
+    pub fn landing(&self, hands: u32) -> f32 {
+        let hands = self.crew_cap.map_or(hands, |cap| hands.min(cap));
+        match &self.curve {
+            Some(curve) => curve.likely(hands) * self.realization,
+            None => self.expected(hands),
+        }
+    }
+
+    /// **The turns until a crew of `hands` first puts food in the larder**: a patch pays the turn
+    /// it is worked; a herd's first load lands after its walk (`first_load`) and then the turns
+    /// one kill takes. `None` when the crew lands nothing.
+    pub fn first_food_turns(&self, hands: u32) -> Option<u32> {
+        let hands = self.crew_cap.map_or(hands, |cap| hands.min(cap));
+        let landing = self.landing(hands);
+        if landing <= 0.0 {
+            return None;
+        }
+        Some(match &self.curve {
+            Some(curve) => {
+                let walk = curve.row(hands).map_or(0, |row| row.first_load);
+                walk + (curve.body_food / landing).ceil().max(1.0) as u32
+            }
+            None => PATCH_FIRST_FOOD_TURNS,
+        })
     }
 
     /// The source as a reason names it with a crew of `hands` on it: a patch as

@@ -23,6 +23,8 @@
 
 mod pen_materials_support;
 
+mod common;
+
 use bevy::app::App;
 use bevy::ecs::system::RunSystemOnce;
 use bevy::math::UVec2;
@@ -168,6 +170,10 @@ fn base_world() -> App {
         .insert_resource(core_sim::ExpeditionConfigHandle::default());
     app.world
         .insert_resource(core_sim::SupplyNetworkConfigHandle::default());
+    app.world
+        .insert_resource(core_sim::travel::TravelGrounds::default());
+    app.world
+        .insert_resource(core_sim::MovementConfigHandle::default());
     app.world
         .insert_resource(core_sim::FloraConfigHandle::default());
     app.world.insert_resource(LadderConfigHandle::default());
@@ -373,6 +379,7 @@ fn spawn_keeper(app: &mut App, herd_id: &str, tile: UVec2) -> Entity {
                             fauna_id: herd_id.to_string(),
                             floor: SUSTAIN_FLOOR,
                             move_with_herd: false,
+                            leave_kill: false,
                         },
                         workers: KEEPER_WORKERS + KEEPER_WORKERS,
                         kit: None,
@@ -1180,6 +1187,7 @@ fn seed_the_hunt_row(app: &mut App, keeper: Entity, herd_id: &str) {
         fauna_id: herd_id.to_string(),
         floor,
         move_with_herd: false,
+        leave_kill: false,
     };
     app.world
         .get_mut::<LaborAllocation>(keeper)
@@ -1372,6 +1380,9 @@ fn a_far_pens_milk_and_fleece_are_in_its_caravan_forecast() {
                 .is_some(),
             "fixture: the camp {distance} hexes along the row is on the map"
         );
+        // Flat ground at a hex a turn: the walk past the apron is one turn a hex.
+        common::flatten_land(&mut app.world);
+        common::set_foot_pace(&mut app.world, 1);
         level_footprint_pasture(&mut app, tile, PEN_RADIUS);
         let id = seat_herd(&mut app, tile, FLEECE_SPECIES, Rung::Penned, 1.0);
         let keeper = spawn_keeper(&mut app, &id, camp);
@@ -1513,6 +1524,7 @@ fn a_far_pens_milk_and_fleece_are_in_its_caravan_forecast() {
                             band_id: KEEPER_BAND,
                             source: sim_runtime::WorkPartySource::Hunt {
                                 herd_id: id.clone(),
+                                leave_kill: false,
                             },
                             kit_id: kit_id.clone(),
                             workers,

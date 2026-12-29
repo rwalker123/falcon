@@ -60,4 +60,22 @@ pub struct DealingState {
     /// `"gift"` or `"offer"` on an offer-kind dealing (a gift takes no return); `""` otherwise.
     #[serde(default)]
     pub terms: String,
+    /// **Warn-off dealings** (kinds `"demand"`, `"stay_offer"`, `"peace"`): the place a demand or
+    /// stay offer is about (`kind` 0 on a peace dealing).
+    #[serde(default)]
+    pub source: crate::state::warn_off::WarnSourceState,
+    /// A stay offer's turns; `0` on every other kind.
+    #[serde(default)]
+    pub stay_turns: u32,
+    /// A stay offer's payer and demander; `0` on every other kind.
+    #[serde(default)]
+    pub payer_faction: u32,
+    #[serde(default)]
+    pub demander_faction: u32,
+    /// A stay offer's pay, as unrated lines; empty on every other kind.
+    #[serde(default)]
+    pub pay_goods: DealingGoodsState,
+    /// Whether a stay offer answers a demand.
+    #[serde(default)]
+    pub answers_demand: bool,
 }

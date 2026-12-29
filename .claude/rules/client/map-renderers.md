@@ -108,7 +108,7 @@ were clicked", and a click on the ALREADY-SELECTED hex advances the cycle. So it
 the hex is already `selected_tile` and only centres it. Every band verb reaches it:
 `BandPanelController.dispatch_verb` → `_select_band_on_map` jumps to the band's own hex, which is the
 hex the player selected to see the band at all. The cycle moved the selection to the LAND,
-`note_selection_occupant` closed the verb the press had just opened, and Split, Scout, Deny and Trade
+`note_selection_occupant` closed the verb the press had just opened, and Split, Scout and Trade
 all did nothing. Guarded live by `live_seat_probe` (`harness-live-seat.md`), which reaches Split
 through a hex click and a pushed press.
 

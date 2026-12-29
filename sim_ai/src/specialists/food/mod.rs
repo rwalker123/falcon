@@ -68,6 +68,18 @@ use crate::profile::FoodFloors;
 use crate::view::{band_tile, row_key, SeatMemory, SeatView, WORKED_DEAD_AT_ONCE};
 use ledger::{Book, Reassignment, BEST_FLOOR};
 
+/// The food in `band`'s larder: `stores[FOOD_CARGO_KEY]`, the wire's fixed-point divided out as
+/// the scoreboard does.
+pub(crate) fn food_on_hand(band: &PopulationCohortState) -> f32 {
+    let raw: i64 = band
+        .stores
+        .iter()
+        .filter(|store| store.item == FOOD_CARGO_KEY)
+        .map(|store| store.quantity)
+        .sum();
+    raw as f32 / FIXED_POINT_SCALE as f32
+}
+
 /// **Is the band short of food?** The reading the `FoodShort` alarm and the storage rule share,
 /// and `Craft` too: the band's runway is below the profile's `food.runway_floor_turns`.
 pub(crate) fn short_of_food(band: &PopulationCohortState, runway_floor_turns: f32) -> bool {
@@ -75,9 +87,11 @@ pub(crate) fn short_of_food(band: &PopulationCohortState, runway_floor_turns: f3
 }
 
 pub(crate) use sources::{
-    best_sustained_cluster_within, cluster_take, cluster_take_sustained, foreign_band_at,
-    herd_kit_id, honest_ceiling, is_food_site, is_walkable, kit_units_held, patch_per_worker_yield,
-    sustained_hands, workable_patch_at, worked_by_another_own_band, ClusterTake, IsDead, SourceKey,
+    barred_by_warn_off, best_sustained_cluster_within, cluster_sites, cluster_take,
+    cluster_take_sustained, eaten_realized, foreign_band_at, herd_kit_id, herd_streams,
+    honest_ceiling, is_food_site, is_walkable, kit_units_held, patch_per_worker_yield,
+    source_closed_to, sustained_hands, workable_patch_at, ClusterTake, HerdStream, IsDead,
+    SourceKey, PATCH_FIRST_FOOD_TURNS,
 };
 use sources::{hunting_kits_held, Source};
 
@@ -245,7 +259,7 @@ impl Food {
                 view.is_discovered(tile)
                     && is_food_site(view, tile)
                     && grid.distance(here, tile) <= band.work_range
-                    && !sources::worked_by_another_own_band(view, band, &SourceKey::Patch(tile))
+                    && !sources::source_closed_to(view, band, &SourceKey::Patch(tile))
             })
             .map(|patch| Source {
                 key: SourceKey::Patch(Tile::new(patch.x, patch.y)),
@@ -283,11 +297,7 @@ impl Food {
                     grid.distance(here, Tile::new(herd.x, herd.y)) <= memory.hunt_reach(band)
                 })
                 .filter(|herd| {
-                    !sources::worked_by_another_own_band(
-                        view,
-                        band,
-                        &SourceKey::Herd(herd.id.clone()),
-                    )
+                    !sources::source_closed_to(view, band, &SourceKey::Herd(herd.id.clone()))
                 })
                 .filter_map(|herd| {
                     let kit = herd_kit_id(view, herd);
@@ -376,6 +386,34 @@ impl Food {
             .find(|row| SourceKey::of_row(row).as_ref() == Some(key))
             .map(|row| row.floor);
         self.assign_role(band, role, workers, target_x, target_y, fauna_id, floor)
+    }
+
+    /// Whether `command` opens, staffs or builds on a source barred by a promise or a hold
+    /// ([`barred_by_warn_off`]); a stop or a release is never one.
+    fn names_barred_source(view: &SeatView, faction: u32, command: &CommandPayload) -> bool {
+        let key = match command {
+            CommandPayload::AssignLabor {
+                role,
+                target_x: Some(x),
+                target_y: Some(y),
+                ..
+            } if role == ROLE_FORAGE => SourceKey::Patch(Tile::new(*x, *y)),
+            CommandPayload::AssignLabor {
+                role,
+                fauna_id: Some(id),
+                ..
+            } if role == ROLE_HUNT => SourceKey::Herd(id.clone()),
+            CommandPayload::BuildRung {
+                target_x: Some(x),
+                target_y: Some(y),
+                ..
+            } => SourceKey::Patch(Tile::new(*x, *y)),
+            CommandPayload::BuildRung {
+                herd_id: Some(id), ..
+            } => SourceKey::Herd(id.clone()),
+            _ => return false,
+        };
+        barred_by_warn_off(view, faction, &key)
     }
 
     /// Whether the band already holds a row on `key` (staffed or not).
@@ -481,6 +519,7 @@ impl Food {
             kit_id: None,
             take_species: Vec::new(),
             move_with_herd: false,
+            leave_kill: false,
         }
     }
 
@@ -514,17 +553,11 @@ impl Food {
         (plan.worker_share(SPECIALIST_FOOD) * pool as f32).floor() as u32
     }
 
-    /// The band's food book off the frame: the larder (`stores[FOOD_CARGO_KEY]`, the wire's
-    /// fixed-point divided out as the scoreboard does), its income and its consumption.
+    /// The band's food book off the frame: the larder ([`food_on_hand`]), its income and its
+    /// consumption.
     fn book(band: &PopulationCohortState) -> Book {
-        let raw: i64 = band
-            .stores
-            .iter()
-            .filter(|store| store.item == FOOD_CARGO_KEY)
-            .map(|store| store.quantity)
-            .sum();
         Book {
-            stock: raw as f32 / FIXED_POINT_SCALE as f32,
+            stock: food_on_hand(band),
             income: band.food_income,
             // What the people MUST eat, never what they managed to: a band whose larder was short at
             // meal time eats less than it needs, and a book built on that reads a starving band as
@@ -603,6 +636,15 @@ impl Specialist for Food {
             out.proposals.extend(self.build_storage(band));
             out.proposals.extend(self.answer_proposal(band));
         }
+        // **No rule opens, restaffs or builds on a source this people promised to leave or that is
+        // held against it** (`docs/plan_warn_off.md` §2, §3). The source lists already leave one
+        // out; this is the belt for a rule that re-issues a row it already holds.
+        out.proposals.retain(|proposal| {
+            !proposal
+                .commands
+                .iter()
+                .any(|command| Self::names_barred_source(view, self.faction, command))
+        });
         out
     }
 }
@@ -624,6 +666,8 @@ pub(crate) mod tests {
     /// The band stands here; the raster is 8×6, wrapped, everything discovered.
     pub const HERE: Tile = Tile::new(3, 2);
     pub const WORK_RANGE: u32 = 2;
+    /// The shipped pace on foot, in hexes a turn (`movement_config.json` → `pace.on_foot`).
+    pub const FIXTURE_PACE: f32 = 1.5;
     pub const NEAR_PATCH: Tile = Tile::new(4, 2);
     pub const RICH_PATCH: Tile = Tile::new(2, 3);
     pub const FAR_PATCH: Tile = Tile::new(7, 5);
@@ -754,6 +798,7 @@ pub(crate) mod tests {
             working_age: 17,
             idle_workers: 17,
             work_range: WORK_RANGE,
+            band_move_tiles_per_turn: FIXTURE_PACE,
             turns_of_food: 14.0,
             food_income: 0.0,
             food_consumption: CONSUMPTION,

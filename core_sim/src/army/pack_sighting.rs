@@ -46,6 +46,11 @@ impl SightedPacks {
     pub fn of_people(&self, people: FactionId) -> impl Iterator<Item = (&String, &SightedPack)> {
         self.by_people.get(&people).into_iter().flatten()
     }
+
+    /// The camp of `people`'s own that the pack `herd_id` has set off for, while they can see it.
+    pub fn heading_for(&self, people: FactionId, herd_id: &str) -> Option<BandId> {
+        self.by_people.get(&people)?.get(herd_id)?.closing_band
+    }
 }
 
 /// One camp as the sweep reads it: its id, name, people and tile.

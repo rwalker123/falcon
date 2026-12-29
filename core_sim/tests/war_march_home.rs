@@ -181,15 +181,19 @@ fn a_party_sent_home_by_a_fight_steps_home_at_once() {
 }
 
 /// A party raised on turn N is still on its camp's tile, `assembling`, at the end of N and is
-/// exactly `band_move_tiles_per_turn` hexes out at the end of N+1 (#969), on the shipped scenario.
+/// exactly one turn's whole hexes at the walking pace out at the end of N+1 (#969), on the shipped scenario.
 #[test]
 fn a_party_assembles_in_camp_then_steps_one_stride() {
     let mut war = war(FULL_PARTY);
     let camp = war.tile(war.rival_home);
-    let stride = {
-        let handle = war.app.world.resource::<core_sim::LaborConfigHandle>();
-        handle.get().band_move_tiles_per_turn
-    };
+    let stride = war
+        .app
+        .world
+        .resource::<core_sim::MovementConfigHandle>()
+        .get()
+        .pace
+        .on_foot
+        / core_sim::travel::TRAVEL_UNITS_PER_HEX;
     run_turn(&mut war.app);
     assert!(matches!(war.phase(), Some(MarchPhase::Assembling { .. })));
     assert_eq!(war.distance_home(), Some(0), "still on its own camp's tile");
@@ -198,4 +202,58 @@ fn a_party_assembles_in_camp_then_steps_one_stride() {
     run_turn(&mut war.app);
     assert_eq!(war.phase(), Some(MarchPhase::Marching));
     assert_eq!(war.distance_home(), Some(stride), "one stride out");
+}
+
+/// **A war party is refused a camp known to be sealed off**, and no unit is raised for it.
+#[test]
+fn a_march_on_a_camp_known_to_be_sealed_is_refused() {
+    let mut app = load_world(FILE);
+    let (mut human, mut rival) = (None, None);
+    let mut q = app
+        .world
+        .query_filtered::<(&BandId, &PopulationCohort), With<ResidentBand>>();
+    for (id, cohort) in q.iter(&app.world) {
+        if cohort.faction == PLAYER {
+            human = Some((*id, cohort.current_tile));
+        }
+        if cohort.faction == RIVAL {
+            rival = Some(*id);
+        }
+    }
+    let ((human, human_tile), rival) = (human.unwrap(), rival.unwrap());
+    let camp = app.world.get::<Tile>(human_tile).unwrap().position;
+
+    // Close high mountain to walkers and ring the target camp with it, fog off.
+    let mut movement = (*app.world.resource::<core_sim::MovementConfigHandle>().get()).clone();
+    movement.modes.foot.closed_terrain = vec![sim_runtime::TerrainType::AlpineMountain];
+    app.world
+        .resource_mut::<core_sim::MovementConfigHandle>()
+        .replace(std::sync::Arc::new(movement));
+    app.world.resource_mut::<SimulationConfig>().fog_enabled = false;
+    let registry = app.world.resource::<core_sim::TileRegistry>();
+    let ring: Vec<Entity> = (0..core_sim::grid_utils::HEX_DIRECTION_COUNT)
+        .filter_map(|side| {
+            core_sim::grid_utils::hex_neighbor(
+                camp.x,
+                camp.y,
+                side,
+                registry.width,
+                registry.height,
+                true,
+            )
+        })
+        .filter_map(|(x, y)| registry.index(x, y))
+        .collect();
+    for entity in ring {
+        app.world.get_mut::<Tile>(entity).unwrap().terrain =
+            sim_runtime::TerrainType::AlpineMountain;
+    }
+
+    let refusal = apply_war_party(&mut app.world, RIVAL, rival.0, FULL_PARTY, human.0, 0, None)
+        .expect_err("the war party is refused");
+    assert!(
+        format!("{refusal:?}").contains(core_sim::movement::NO_WAY_THROUGH),
+        "{refusal:?}"
+    );
+    assert!(find_party(&mut app.world, UnitId(1)).is_none());
 }

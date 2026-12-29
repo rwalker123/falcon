@@ -435,6 +435,7 @@
             "workers": 12,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 14,
             "target_y": 10
           }
@@ -453,6 +454,7 @@
             "workers": 12,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 12,
             "target_y": 12
           }
@@ -464,6 +466,7 @@
             "workers": 12,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 14,
             "target_y": 12
           }
@@ -475,6 +478,7 @@
             "workers": 12,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 12,
             "target_y": 9
           }
@@ -486,6 +490,7 @@
             "workers": 8,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "fauna_id": "home_aurochs"
           }
         },
@@ -496,6 +501,7 @@
             "workers": 8,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "fauna_id": "home_boar"
           }
         },
@@ -506,6 +512,7 @@
             "workers": 12,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 14,
             "target_y": 10
           }
@@ -581,6 +588,7 @@
             "workers": 12,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 15,
             "target_y": 14
           }
@@ -599,6 +607,7 @@
             "workers": 12,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 16,
             "target_y": 13
           }
@@ -610,6 +619,7 @@
             "workers": 12,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 17,
             "target_y": 13
           }
@@ -621,6 +631,7 @@
             "workers": 12,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 16,
             "target_y": 16
           }
@@ -632,6 +643,7 @@
             "workers": 12,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 15,
             "target_y": 14
           }
@@ -693,6 +705,7 @@
             "workers": 12,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 11,
             "target_y": 9
           }
@@ -711,6 +724,7 @@
             "workers": 12,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 9,
             "target_y": 11
           }
@@ -722,6 +736,7 @@
             "workers": 12,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 9,
             "target_y": 12
           }
@@ -733,6 +748,7 @@
             "workers": 8,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "fauna_id": "west_aurochs"
           }
         },
@@ -743,6 +759,7 @@
             "workers": 8,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "fauna_id": "west_boar"
           }
         },
@@ -753,6 +770,7 @@
             "workers": 12,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 11,
             "target_y": 9
           }
@@ -820,6 +838,7 @@
             "workers": 12,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 12,
             "target_y": 14
           }
@@ -838,6 +857,7 @@
             "workers": 12,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 14,
             "target_y": 16
           }
@@ -849,6 +869,7 @@
             "workers": 12,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 12,
             "target_y": 16
           }
@@ -860,6 +881,7 @@
             "workers": 12,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 11,
             "target_y": 14
           }
@@ -871,6 +893,7 @@
             "workers": 12,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 12,
             "target_y": 13
           }
@@ -882,6 +905,7 @@
             "workers": 8,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "fauna_id": "south_aurochs"
           }
         },
@@ -892,6 +916,7 @@
             "workers": 8,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "fauna_id": "south_boar"
           }
         },
@@ -902,6 +927,7 @@
             "workers": 12,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 12,
             "target_y": 14
           }

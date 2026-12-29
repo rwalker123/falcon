@@ -396,7 +396,7 @@ fn led_band_beside_a_hunter() -> String {
         .map(|herd| {
             serde_json::json!({ "assign_labor": {
                 "band": "other", "role": "hunt", "workers": 1, "fauna_id": herd,
-                "take_species": [], "move_with_herd": false
+                "take_species": [], "move_with_herd": false, "leave_kill": false
             }})
         })
         .collect();

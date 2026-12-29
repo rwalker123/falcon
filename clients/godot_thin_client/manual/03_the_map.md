@@ -20,7 +20,7 @@ With nothing selected, you hear the land in the middle of the screen. Set how lo
 
 ## What the land shows
 
-What a hex holds is drawn on the hex itself: the plants that grow there, herds grazing, woods, rock, and your camps.
+What a hex holds is drawn on the hex itself: the plants that grow there, herds grazing, woods, rock, and your camps. When bands share a hex, each has its own small camp and name, and the one you select comes to the front. The map fits three, and *+1* on a name means one more band is there.
 
 - **Food plants** look like what they are. A patch thins out as it is used up, and cut stubs mark what was taken.
 - **Tended ground** shows garden beds. **A farm** covers its hex in rows of its crop.
@@ -29,10 +29,10 @@ What a hex holds is drawn on the hex itself: the plants that grow there, herds g
 - **Camps** grow from tents to huts, a village, a town and a city.
 - **A sacred site** has a cairn with offerings. A **monument** you raise is a carved standing stone.
 - **Natural wonders** you have found stand on the land too: a Great Peak towers over the land around it, its summit gold above the clouds, and a Verdant Basin is a terraced spring under one giant tree. Snow or flowers spread onto the ground beside them.
-- **People** work where you sent them and walk home with what they gathered. More figures mean more hands.
-- **Another people's** fields and pens have a thin edge in their colour.
+- **People** work where you sent them and walk home with what they gathered. More figures mean more hands. A trade party or an envoy on its way is one to three figures walking across the hexes, in the colour of its people; zoom far out, or turn the living land off, and it is a small round mark again.
+- **Another people's** fields and pens, and every hex they are working, have a thin edge in their colour. Hexes you work have one in yours.
 
-A small tag shows how many people work each place. Press **N** to add the names of things, again to hide both, and again to bring the counts back. Your own fields and pens, the wood and stone you have found, sacred sites, monuments and wonders stay on ground you only remember. Herds and other people's land show only where you can see now.
+A small tag shows how many people work each place. While they build something there, the tag's edge fills green as the work goes on, and turns red if the build stalls. Press **N** to add the names of things, again to hide both, and again to bring the counts back. Your own fields and pens, the wood and stone you have found, sacred sites, monuments and wonders stay on ground you only remember. Herds and other people's land show only where you can see now.
 
 Icons still stand for anything a crowded hex has no room to draw.
 
@@ -41,6 +41,8 @@ Icons still stand for anything a crowded hex has no room to draw.
 Click a tile to select what is on it. If more than one thing is there, click the same tile again to step through each band, then each army, then each herd, then the land itself. An army shows as one line per people, and clicking yours opens the order of battle.
 
 **Selecting a band shows its work.** Every hex the band works gets an outline inside its border, in the colour of the job (food, a material, a build). The outline fills clockwise as hands are put on the job, and a faint remainder shows how many more it could use. A thin trail runs from each worked hex back to the camp, and small dots travelling along it are the goods coming home, each kind of good in its own colour. Point at a chip in the work bar to fade every other kind of work. A round mark on a hex's top corner means something needs you: red for a build that has stalled, amber for a source being over-cut, slipping or overstaffed, and gold when the next step is ready. A ring around the band's token splits by kind of work.
+
+**Worked hexes have a border in the colour of the people who work them,** yours included, whether or not a band is selected. Hexes that touch share one border round the group. A hex worked by two peoples wears both borders, one inside the other.
 
 **Hovering a hex shows a card.** Point at any hex and a card appears beside it: the terrain and its coordinates, small tags (the food kind, temperature, a river, `last seen` for ground you only remember, the name of each band working the hex), then a row for each herd, forage patch, working and job on the hex. Every figure names what it counts: `128 head`, `40 stone left`, `3 of 3 hunters`. A bar shows how full a herd, patch or seam is, or how well a job is staffed. A small pen or field icon after a name marks a penned herd or a cultivated patch. A wood stand that has been cut shows what it grows back each turn. A job that needs you says so beneath its name. The rates a job brings in appear only for the band you have selected; a build is named for what is being built and shows how much is done.
 
@@ -59,6 +61,19 @@ The selected tile's card is titled with its coordinates. Across its top are cond
 Below that is a list of what is here — the land, bands and wildlife — and a drawer with details for whichever one you have selected.
 
 In the land's details, a row you can put people to work on (Foraging, Wood, Stone, a road, Food stores) ends in a small worker figure and a **›**. A number between them is how many people work there now; with no number, nobody does, and the figure is dimmer. Hovering a row lights it, shows the pointing hand and turns the figure and **›** blue. Click the row to choose who works it. These work rows come first, together, with Grazing directly under them; a thin dashed rule then separates them from the land's facts (height, rivers, sacred site; the height and sacred site bars are drawn the same length, the bar first, then its number or words). A sacred site your people can work sits with the work rows. The Sacred site row's bar colours its filled blocks by where the belief came from (the dead, gatherings, a monument), and hovering the row names the sources.
+
+## Travel
+
+Everyone on foot takes the quickest way your people know, not the straightest. How far a turn takes them depends on the ground.
+
+- **On open ground** a band, an army or a party covers three hexes every two turns. **Scouts** cover two hexes a turn.
+- **Rough ground is slower**: woods, hills, marsh and dunes, and mountains and ice most of all.
+- **Roads are faster.** A trail helps a little, a dirt road more, and a paved road takes people almost three times as far. A built road only helps while it is kept up.
+- **Rivers take time to cross**, a great one much more than a small one. A dirt road or better on both banks takes that time away.
+- **Time left over** at the end of a turn is kept for the next one, so nothing is wasted by stopping short of a slow hex.
+- **Unexplored ground** is a guess. Your people expect it to be a little slow, and find a new way as they see more.
+
+A party on the move sees from every hex it crosses, not only from where it stops.
 
 ## Fog of war
 
@@ -104,7 +119,8 @@ Some places are remarkable: landmarks, and sites that invite your people to sett
 
 *To do: these are designed but not yet in the game.*
 
-- **Terrain that shapes movement.** Mountains to go around, great rivers to ford or bridge, and water bands cannot walk across. *Not built:* today bands can cross any ground. (#282, #1059, #1193, #1194, #1197)
+- **Ground nobody can cross.** Mountains to go around, and great rivers, lakes and seas that need a bridge or a raft. *Not built:* today rough ground and water slow people down but do not stop them. (#282, #1193, #1197)
+- **The way drawn on the map.** Point at a hex to see the way there and how many turns it takes. *Not built.* (#1194)
 - **Borders and territory.** Ground your people claim, which others can recognise or contest. *Not built.* (#695, #285)
 - **More wondrous sites.** Riches, ruins, other tribes, and landmarks spanning many tiles, each with its own reward. *Partly built:* two kinds of site exist. (#207)
 - **More sounds.** The Production screen sounding like what your people can make, and settlements that sound busier as they grow. *Not built:* only the map has sounds, and every settlement sounds the same. (#1216, #1217)

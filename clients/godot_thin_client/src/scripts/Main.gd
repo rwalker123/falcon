@@ -426,8 +426,6 @@ func _ready() -> void:
             hud.connect("move_band_requested", Callable(self, "_on_hud_move_band"))
         if hud.has_signal("send_expedition_requested") and not hud.is_connected("send_expedition_requested", Callable(self, "_on_hud_send_expedition")):
             hud.connect("send_expedition_requested", Callable(self, "_on_hud_send_expedition"))
-        if hud.has_signal("send_denial_raid_requested") and not hud.is_connected("send_denial_raid_requested", Callable(self, "_on_hud_send_denial_raid")):
-            hud.connect("send_denial_raid_requested", Callable(self, "_on_hud_send_denial_raid"))
         if hud.has_signal("send_trade_expedition_requested") and not hud.is_connected("send_trade_expedition_requested", Callable(self, "_on_hud_send_trade_expedition")):
             hud.connect("send_trade_expedition_requested", Callable(self, "_on_hud_send_trade_expedition"))
         if hud.has_signal("station_expedition_requested") and not hud.is_connected("station_expedition_requested", Callable(self, "_on_hud_station_expedition")):
@@ -548,7 +546,7 @@ func _ready() -> void:
         if map_view.has_signal("tile_hovered") and hud != null and hud.has_method("show_tooltip"):
             if not map_view.is_connected("tile_hovered", Callable(hud, "show_tooltip")):
                 map_view.connect("tile_hovered", Callable(hud, "show_tooltip"))
-        # …and the hex under the pointer feeds an armed Deny pick's banner.
+        # …and the hex under the pointer feeds an armed Move's banner.
         if map_view.has_signal("tile_hovered") and hud != null and hud.has_method("notify_hex_hovered"):
             if not map_view.is_connected("tile_hovered", Callable(hud, "notify_hex_hovered")):
                 map_view.connect("tile_hovered", Callable(hud, "notify_hex_hovered"))
@@ -586,6 +584,16 @@ func _ready() -> void:
         if hud != null and hud.has_signal("production_open_requested") and map_view.has_method("set_overlay_channel"):
             if not hud.is_connected("production_open_requested", Callable(self, "_on_production_open_requested")):
                 hud.connect("production_open_requested", Callable(self, "_on_production_open_requested"))
+        # The "Shared sites" screen's map view: the HUD emits, `Main` relays, `MapView` holds.
+        if hud != null and hud.has_signal("places_view_changed") and map_view.has_method("set_places_view"):
+            if not hud.is_connected("places_view_changed", Callable(map_view, "set_places_view")):
+                hud.connect("places_view_changed", Callable(map_view, "set_places_view"))
+        if hud != null and hud.has_signal("place_tile_requested") and map_view.has_method("select_and_reveal_tile"):
+            if not hud.is_connected("place_tile_requested", Callable(map_view, "select_and_reveal_tile")):
+                hud.connect("place_tile_requested", Callable(map_view, "select_and_reveal_tile"))
+        if hud != null and map_view.has_signal("place_pick_requested") and hud.has_method("pick_place_hex"):
+            if not map_view.is_connected("place_pick_requested", Callable(hud, "pick_place_hex")):
+                map_view.connect("place_pick_requested", Callable(hud, "pick_place_hex"))
         if hud != null and hud.has_signal("production_focus_changed") and map_view.has_method("set_production_focus"):
             if not hud.is_connected("production_focus_changed", Callable(map_view, "set_production_focus")):
                 hud.connect("production_focus_changed", Callable(map_view, "set_production_focus"))
@@ -1300,6 +1308,11 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
     # command (an AI's answer recapture) and so may arrive on a frame that moves nothing else.
     if snapshot.has("dealings") and SnapshotSections.changed(snapshot, "dealings"):
         _hud_invoke("update_dealings", [snapshot["dealings"]])
+    if snapshot.has("warn_off") and SnapshotSections.changed(snapshot, "warn_off"):
+        _hud_invoke("update_warn_off", [snapshot["warn_off"]])
+        # …and the map, which outlines every hex another people works in that people's colour.
+        if map_view != null and map_view.has_method("set_foreign_workings") and snapshot["warn_off"] is Dictionary:
+            map_view.set_foreign_workings(Array(snapshot["warn_off"].get("foreign_workings", [])))
     if snapshot.has("trade_history") and SnapshotSections.changed(snapshot, "trade_history"):
         _hud_invoke("update_trade_history", [snapshot["trade_history"]])
     if snapshot.has("goodwill") and SnapshotSections.changed(snapshot, "goodwill"):
@@ -1488,6 +1501,7 @@ func _reset_per_world_state() -> void:
     ClientSettings.set_fog_off_allowed(true)
     # The peoples' names belong to ONE world; the new world's full snapshot restates its own table.
     FactionNames.reset()
+    WarnSourceNames.reset()
     LineageWorld.reset()
     # The event dock needs no clear here: a world change always arrives on a FULL snapshot, and the
     # `command_events` dispatch below clears it on every one of those (see the note there — a
@@ -1680,6 +1694,12 @@ static func _take_species_token(payload: Dictionary) -> String:
         return ""
     return TAKE_SELECTION_PREFIX + TAKE_SELECTION_SEPARATOR.join(keys)
 
+## **LEAVE THE KILL** - the bare `leave_kill` token on a hunt line. A statement like `follow`: omitted
+## means off. The server refuses it on a floor above Everything, and the payload never carries it there.
+const LEAVE_KILL_TOKEN := " leave_kill"
+static func _leave_kill_token(payload: Dictionary) -> String:
+    return LEAVE_KILL_TOKEN if bool(payload.get("leave_kill", false)) else ""
+
 static func format_assign_labor(payload: Dictionary) -> Dictionary:
     var band_id := int(payload.get("band_id", HudConst.NO_BAND_ID))
     if band_id == HudConst.NO_BAND_ID:
@@ -1727,9 +1747,9 @@ static func format_assign_labor(payload: Dictionary) -> Dictionary:
             # of 0 is NOT an unassign when `follow` rides it.
             var need_row := workers == 0 and bool(payload.get("move_with_herd", false))
             return {
-                "line": "assign_labor %d %d hunt %s %s %d%s%s" % [
+                "line": "assign_labor %d %d hunt %s %s %d%s%s%s" % [
                     faction, band_id, herd_id, _format_floor(payload), workers,
-                    _kit_token(payload), _follow_token(payload)],
+                    _kit_token(payload), _follow_token(payload), _leave_kill_token(payload)],
                 "message": ("Camp follows %s and hunts it when the band needs meat." % herd_id)
                     if need_row else
                     "Assign %d hunter%s to %s, leaving %s standing." % [
@@ -1895,39 +1915,6 @@ static func format_send_expedition(payload: Dictionary) -> Dictionary:
     return {
         "line": line,
         "message": message,
-    }
-
-## `send_denial_raid <faction_id> <band_id> <party_workers> <fauna_id>` (`docs/plan_denial_raid.md`).
-##
-## **THE GRAMMAR IS CLOSED AT FOUR TOKENS AND A FIFTH IS A HARD PARSE ERROR** — which is the command
-## layer saying what the mission says: denial carries no floor and no fill target, so there is no
-## optional trailing token to append and none may be invented. That is also why this is a builder of
-## its own rather than a branch of the retired hunting-expedition builder, whose optional tails would be
-## rejected here.
-static func format_send_denial_raid(payload: Dictionary) -> Dictionary:
-    var band_id := int(payload.get("band_id", HudConst.NO_BAND_ID))
-    if band_id == HudConst.NO_BAND_ID:
-        return {}
-    var faction := int(payload.get("faction", HudConst.PLAYER_FACTION_ID))
-    var party_workers := int(payload.get("party_workers", 0))
-    var fauna_id := String(payload.get("fauna_id", "")).strip_edges()
-    if party_workers <= 0 or fauna_id == "":
-        return {}
-    # The COMMAND addresses the herd by its database key; the FEED NOTE names the species, the
-    # retired hunting-expedition builder's rule — `game_deer_07` must never reach a player-facing line.
-    var fauna_label := String(payload.get("fauna_label", "")).strip_edges()
-    if fauna_label == "":
-        fauna_label = fauna_id
-    return {
-        # **THE ONE THING THE CLOSED GRAMMAR ADMITS, AND IT IS NOT A NUMBER.** A kit is a property of
-        # the PARTY, not of the mission, so it is the only order a raid carrying no floor and no fill
-        # target still has to give — and it rides as a named pair rather than as the fifth positional
-        # the parser refuses.
-        "line": "send_denial_raid %d %d %d %s%s" % [faction, band_id, party_workers, fauna_id,
-            _kit_token(payload)],
-        # The receipt states the whole order, because the whole order is two things: a herd and a
-        # party. There is no third clause to quote and none to omit.
-        "message": "Send denial raid (%d) against %s." % [party_workers, fauna_label],
     }
 
 ## `station_expedition <faction_id> <band_id> <party_workers> <host_band_id>` (issue #774).
@@ -2183,6 +2170,11 @@ const IMPROVEMENT_NO_MATERIAL := ""
 
 ## The source kind a payload is shaped as when the catalog has no row for its verb: a herd id says
 ## `herd`, a material says `deposit`, a band says `road`, and a bare tile is a `patch`.
+## The source kind a build verb names: the ladder's own answer for the verb, else read off the payload.
+static func improvement_kind(payload: Dictionary, catalog: Array) -> String:
+    var kind := HudRouteVocab.source_kind_of_verb(catalog, String(payload.get("improvement", "")).strip_edges().to_lower())
+    return kind if kind != "" else _source_kind_of_payload(payload)
+
 static func _source_kind_of_payload(payload: Dictionary) -> String:
     if String(payload.get("herd_id", "")).strip_edges() != "":
         return HudRouteVocab.SOURCE_KIND_HERD
@@ -2200,9 +2192,7 @@ static func format_improvement(payload: Dictionary, catalog: Array = []) -> Dict
     if improvement == "":
         return {}
     var faction := int(payload.get("faction", HudConst.PLAYER_FACTION_ID))
-    var kind := HudRouteVocab.source_kind_of_verb(catalog, improvement)
-    if kind == "":
-        kind = _source_kind_of_payload(payload)
+    var kind := improvement_kind(payload, catalog)
     if kind == HudRouteVocab.SOURCE_KIND_HERD:
         var herd_id := String(payload.get("herd_id", "")).strip_edges()
         if herd_id == "":
@@ -3068,8 +3058,8 @@ static func format_unit_order(payload: Dictionary) -> Dictionary:
             return {}
         var party_line := "war_party %d %d %d %s" % [faction, band, people,
             HudArmyVocab.COMMAND_UNIT_FORMAT % aim_unit if has_unit else str(aim)]
-        if int(payload.get(HudArmyVocab.PAYLOAD_FOOD, 0)) > 0:
-            party_line += " " + HudArmyVocab.COMMAND_FOOD_FORMAT % int(payload[HudArmyVocab.PAYLOAD_FOOD])
+        if payload.has(HudArmyVocab.PAYLOAD_SOURCE) and has_band:
+            party_line += _source_tail(Dictionary(payload[HudArmyVocab.PAYLOAD_SOURCE]))
         return {"line": party_line, "message": HudArmyVocab.MESSAGE_WAR_PARTY}
     if unit == HudArmyVocab.NO_UNIT:
         return {}
@@ -3080,8 +3070,8 @@ static func format_unit_order(payload: Dictionary) -> Dictionary:
             if target == HudConst.NO_BAND_ID:
                 return {}
             var march_line := "%s %d" % [base, target]
-            if int(payload.get(HudArmyVocab.PAYLOAD_FOOD, 0)) > 0:
-                march_line += " " + HudArmyVocab.COMMAND_FOOD_FORMAT % int(payload[HudArmyVocab.PAYLOAD_FOOD])
+            if payload.has(HudArmyVocab.PAYLOAD_SOURCE):
+                march_line += _source_tail(Dictionary(payload[HudArmyVocab.PAYLOAD_SOURCE]))
             if MusterBook.order_token(payload) != "":
                 march_line += " " + MusterBook.order_token(payload)
             return {"line": march_line, "message": HudArmyVocab.MESSAGE_MARCH}
@@ -3117,6 +3107,16 @@ static func format_unit_order(payload: Dictionary) -> Dictionary:
                 return {}
             return {"line": "%s %s" % [base, victory],
                 "message": HudArmyVocab.MESSAGE_VICTORY_FORMAT % victory.capitalize()}
+        HudWarnVocab.VERB_SOURCE:
+            match String(payload.get(HudArmyVocab.PAYLOAD_SOURCE_ORDER, "")):
+                HudWarnVocab.SOURCE_ORDER_RAZE:
+                    return {"line": base + " raze", "message": HudWarnVocab.MESSAGE_RAZE}
+                HudWarnVocab.SOURCE_ORDER_TAKE:
+                    if not payload.has(HudArmyVocab.PAYLOAD_BAND):
+                        return {}
+                    return {"line": "%s take band=%d" % [base, int(payload[HudArmyVocab.PAYLOAD_BAND])],
+                        "message": HudWarnVocab.MESSAGE_TAKE}
+            return {}
         HudArmyVocab.VERB_NEW:
             return {"line": base, "message": HudArmyVocab.MESSAGE_NEW}
         HudArmyVocab.VERB_RESIZE:
@@ -3211,7 +3211,54 @@ static func format_diplomacy_command(payload: Dictionary) -> Dictionary:
             return format_end_treaty(payload)
         DIPLOMACY_SET_HOSPITALITY:
             return format_set_hospitality(payload)
+        HudWarnVocab.COMMAND_DEMAND_LEAVE, HudWarnVocab.COMMAND_OFFER_STAY, HudWarnVocab.COMMAND_PROPOSE_PEACE:
+            return format_warn_dealing(payload)
     return {}
+
+## `demand_leave|offer_stay <f> <band> <dest_band> tile <x> <y> | herd <id> [turns=<n> pay <goods>] [envoy=<w>]` and
+## `propose_peace <f> <band> <dest_band> [envoy=<w>] [give <goods>]` (#844). The dealing's own people are named by
+## the destination band; `envoy` is the party size when no standing link carries the word, 0 for the road.
+static func format_warn_dealing(payload: Dictionary) -> Dictionary:
+    var verb := String(payload.get("command", ""))
+    var band := int(payload.get("band_id", HudConst.NO_BAND_ID))
+    var dest := int(payload.get("dest_band", HudConst.NO_BAND_ID))
+    if band == HudConst.NO_BAND_ID or dest == HudConst.NO_BAND_ID:
+        return {}
+    var faction := int(payload.get("faction", HudConst.PLAYER_FACTION_ID))
+    var line := "%s %d %d %d" % [verb, faction, band, dest]
+    var envoy := int(payload.get("envoy", 0))
+    var envoy_token := (" " + HudWarnVocab.ENVOY_TOKEN_FORMAT % envoy) if envoy > 0 else ""
+    var message := ""
+    if verb == HudWarnVocab.COMMAND_PROPOSE_PEACE:
+        line += envoy_token
+        var give := cargo_manifest(Array(payload.get("give", [])))
+        if String(give["tail"]) != "":
+            line += " give" + String(give["tail"])
+        return {"line": line, "message": HudWarnVocab.MESSAGE_PEACE_FORMAT % String(payload.get("people", ""))}
+    var source := _source_tail(Dictionary(payload.get("source", {})))
+    if source == "":
+        return {}
+    line += source
+    if verb == HudWarnVocab.COMMAND_OFFER_STAY:
+        var pay := cargo_manifest(Array(payload.get("pay", [])))
+        var turns := int(payload.get("turns", 0))
+        if turns <= 0 or String(pay["tail"]) == "":
+            return {}
+        line += " " + HudWarnVocab.TURNS_TOKEN_FORMAT % turns + " pay" + String(pay["tail"])
+        message = HudWarnVocab.MESSAGE_STAY_FORMAT % [String(payload.get("people", "")), String(payload.get("source_words", ""))]
+    else:
+        message = HudWarnVocab.MESSAGE_DEMAND_FORMAT % [String(payload.get("people", "")), String(payload.get("source_words", ""))]
+    return {"line": line + envoy_token, "message": message}
+
+## ` tile <x> <y>` / ` herd <id>` -- the grammar's spelling of a wire source; "" for none.
+static func _source_tail(source: Dictionary) -> String:
+    match int(source.get("kind", HudWarnVocab.SOURCE_NONE)):
+        HudWarnVocab.SOURCE_TILE:
+            return " tile %d %d" % [int(source.get("x", 0)), int(source.get("y", 0))]
+        HudWarnVocab.SOURCE_HERD:
+            var herd := String(source.get("herd_id", ""))
+            return " herd %s" % herd if herd != "" else ""
+    return ""
 
 ## `answer_dealing <faction> <dealing_id> accept [goods] | refuse | counter give [goods] ask [goods]`
 ## (or `counter [road_rights] [hospitality] [bundle give … ask …]…` for a treaty proposal).
@@ -3243,6 +3290,14 @@ static func format_answer_dealing(payload: Dictionary) -> Dictionary:
                     else HudDealingsVocab.ANSWER_MESSAGE_ACCEPT_GIFT,
             }
         HudDealingsVocab.ANSWER_COUNTER:
+            if payload.has("pay"):
+                # A pay-to-stay counter: `counter turns=<n> pay <goods>` (a demand's Pay to stay, a stay offer's Counter).
+                var pay := cargo_manifest(Array(payload.get("pay", [])))
+                var stay_turns := int(payload.get("turns", 0))
+                if stay_turns <= 0 or String(pay["tail"]) == "":
+                    return {}
+                return {"line": line + " counter " + HudWarnVocab.TURNS_TOKEN_FORMAT % stay_turns + " pay" + String(pay["tail"]),
+                    "message": HudWarnVocab.MESSAGE_COUNTER_STAY}
             if payload.has("terms"):
                 return {"line": line + " counter" + _treaty_terms_tail(Dictionary(payload["terms"])),
                     "message": HudDealingsVocab.ANSWER_MESSAGE_COUNTER}
@@ -3391,6 +3446,19 @@ func _send_formatted_command(formatted: Dictionary) -> bool:
         return false
     return _send_runtime_command(String(formatted["line"]), String(formatted["message"]))
 
+## **THE BREAK-PROMISE GATE** (#844) is `PromiseGate`: it classifies a command against the sim's own rule for what
+## works a source, asks the HUD whether we promised to leave it, and holds the HUD's optimistic write while the
+## question is open. Made on first use so a harness can stand a `Main` up without a scene.
+var _gate: PromiseGate = null
+
+func _promise_gate() -> PromiseGate:
+    if _gate == null:
+        _gate = PromiseGate.new(hud,
+            func(source: Dictionary) -> int: return int(_hud_invoke("promised_to", [source])) if hud != null else -1,
+            func(formatted: Dictionary) -> bool: return _send_formatted_command(formatted),
+            func(method: String, payload: Dictionary) -> void: _hud_invoke(method, [payload]))
+    return _gate
+
 func _on_hud_cancel_order(band: Dictionary, scope: String) -> void:
     _send_formatted_command(format_cancel_order(band, scope))
 
@@ -3405,7 +3473,8 @@ func _on_hud_cancel_order(band: Dictionary, scope: String) -> void:
 ## Reached by `has_method` like every other HUD call from this script, so a client without the method
 ## simply keeps the old behaviour rather than erroring.
 func _on_hud_assign_labor(payload: Dictionary) -> void:
-    if not _send_formatted_command(format_assign_labor(payload)):
+    if not _promise_gate().send(format_assign_labor(payload), PromiseGate.labor_source(payload),
+            "drop_pending_assign", payload):
         _hud_invoke("drop_pending_assign", [payload])
 
 ## Early-Game Labor (slice 3b): relocate the band to a destination tile picked on the map.
@@ -3420,11 +3489,6 @@ func _on_hud_move_band(payload: Dictionary) -> void:
 ## detached party (rejects an over-cap party with a feed message).
 func _on_hud_send_expedition(payload: Dictionary) -> void:
     _send_formatted_command(format_send_expedition(payload))
-
-## Denial raid (`docs/plan_denial_raid.md`): outfit a party off a resident band and send it to break a
-## herd. Its own handler because its own command — see `format_send_denial_raid`.
-func _on_hud_send_denial_raid(payload: Dictionary) -> void:
-    _send_formatted_command(format_send_denial_raid(payload))
 
 ## The player loaded a shipment and sent it to another band. Its own handler because its own command
 ## — the manifest tail no other party verb has; see `format_send_trade_expedition`.
@@ -3457,7 +3521,9 @@ func _on_hud_extend_pen(payload: Dictionary) -> void:
 ## one entry. `format_improvement` never reads that key.
 func _on_hud_improvement(payload: Dictionary) -> void:
     var catalog: Variant = _hud_invoke("ladder_rungs")
-    if not _send_formatted_command(format_improvement(payload, catalog if catalog is Array else [])):
+    var rungs: Array = catalog if catalog is Array else []
+    var source := PromiseGate.improvement_source(payload, improvement_kind(payload, rungs))
+    if not _promise_gate().send(format_improvement(payload, rungs), source, "drop_pending_assign", payload):
         _hud_invoke("drop_pending_assign", [payload])
 
 ## WITHDRAW a declaration — the undo for the verb above, and its own handler because its own command
@@ -3504,7 +3570,7 @@ func _on_hud_tribe_scout(payload: Dictionary) -> void:
 
 ## Send a tribe-addressed command. No optimistic write: the next snapshot carries `tribe_works` and the ceiling.
 func _on_hud_tribe_command(payload: Dictionary) -> void:
-    _send_formatted_command(format_tribe_command(payload))
+    _promise_gate().send(format_tribe_command(payload), PromiseGate.tribe_source(payload), PromiseGate.NO_ROLLBACK, payload)
 
 func _on_hud_leader_command(payload: Dictionary) -> void:
     _send_formatted_command(format_leader_command(payload))
@@ -3536,7 +3602,7 @@ func _on_hud_unit_order(payload: Dictionary) -> void:
 func _on_hud_battle_order(payload: Dictionary) -> void:
     _send_formatted_command(format_battle_order(payload))
 
-## The camp-under-attack story's marks (reach rings, arrows, flags, battlefield marks) go to the map.
+## The camp-under-attack story's marks (threatened camps, arrows, flags, battlefield marks) go to the map.
 func _on_hud_camp_story_map_changed(story: Dictionary) -> void:
     if map_view != null and map_view.has_method("set_camp_story"):
         map_view.set_camp_story(story)
@@ -3562,7 +3628,11 @@ func _on_hud_bench_enqueue(payload: Dictionary) -> void:
     _send_formatted_command(format_bench_enqueue(payload))
 
 func _on_hud_chief_proposal(payload: Dictionary) -> void:
-    _send_formatted_command(format_chief_proposal(payload))
+    var state: Variant = _hud_invoke("band_labor_state")
+    var band: Dictionary = (state as HudBandLaborState).player_band_by_band_id(int(payload.get("band_id", -1))) \
+        if state is HudBandLaborState else {}
+    _promise_gate().send(format_chief_proposal(payload), PromiseGate.proposal_source(payload, band),
+        PromiseGate.NO_ROLLBACK, payload)
 
 ## Change how many one queued order asks for.
 func _on_hud_bench_order_count(payload: Dictionary) -> void:
@@ -4448,6 +4518,11 @@ func _connect_event_dock() -> void:
         event_dock.connect("band_work_tab_requested",
             Callable(self, "_on_event_dock_band_work_tab_requested"))
     # The army-sighted row's `Attack` button: open the HUD's unit picker for that army.
+    if event_dock.has_method("set_place_known"):
+        event_dock.call("set_place_known", func(token: String) -> bool: return bool(_hud_invoke("source_place_known", [token])))
+    if event_dock.has_signal("source_place_requested") and not event_dock.is_connected(
+            "source_place_requested", Callable(self, "_on_event_dock_source_place_requested")):
+        event_dock.connect("source_place_requested", Callable(self, "_on_event_dock_source_place_requested"))
     if event_dock.has_signal("army_attack_requested") and not event_dock.is_connected(
             "army_attack_requested", Callable(self, "_on_event_dock_army_attack_requested")):
         event_dock.connect("army_attack_requested", Callable(self, "_on_event_dock_army_attack_requested"))
@@ -4496,6 +4571,10 @@ func _push_event_dock_occupancy() -> void:
 
 func _on_band_labels_changed(labels: Dictionary) -> void:
     _event_dock_invoke("set_band_labels", [labels])
+
+## The dock's `Go there` link on a source-related warn-off row: the HUD resolves the place (a herd's is where it stands).
+func _on_event_dock_source_place_requested(token: String) -> void:
+    _hud_invoke("show_source_place", [token])
 
 ## The dock's `Attack` button on an army-sighted row: the HUD opens the order of battle in attack mode.
 func _on_event_dock_army_attack_requested(enemy_unit: int, near_unit: int, near_band: int) -> void:

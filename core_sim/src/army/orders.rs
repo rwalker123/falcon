@@ -19,8 +19,11 @@ use crate::command_seam::CommandRefusal;
 use crate::components::{BandId, LaborAllocation, LaborTarget, PopulationCohort, ResidentBand};
 use crate::equipment_config::{EquipmentConfigHandle, KitJob};
 use crate::labor_commands::refused;
+use crate::movement::{at_target_in, known_sealed, NO_WAY_THROUGH};
 use crate::orders::FactionId;
 use crate::resources::CommandEventKind;
+use crate::travel::Goal;
+use crate::travel::Traveller;
 
 /// The longest a player-given unit name may be, in characters.
 pub const MAX_UNIT_NAME_CHARS: usize = 40;
@@ -73,25 +76,7 @@ pub(super) fn own_unit(
 }
 
 pub(crate) fn describe(world: &World, id: UnitId) -> String {
-    let oob = world.resource::<OrderOfBattle>();
-    let army = world
-        .get_resource::<crate::army_config::ArmyConfigHandle>()
-        .map(|handle| handle.get())
-        .unwrap_or_default();
-    let bands = world
-        .iter_entities()
-        .filter_map(|entity| {
-            let band = world.get::<BandId>(entity.id())?;
-            let name = world.get::<crate::components::BandName>(entity.id())?;
-            Some((*band, name.0.clone()))
-        })
-        .collect();
-    let names = super::ArmyNames::new(
-        &army,
-        world.get_resource::<crate::faction_names::FactionNames>(),
-        bands,
-    );
-    oob.unit_name(id, &names)
+    crate::warn_soldiers::unit_label(world, id)
 }
 
 pub(super) fn applied(world: &World, id: UnitId, verb: &str) -> UnitApplied {
@@ -179,7 +164,7 @@ pub fn apply_unit_new(
             .units
             .values()
             .find(|unit| unit.parent == Some(found.id) && unit.id != id && unit.holds_soldiers())
-            .map(|unit| (unit.station_or_home(), unit.station_walk));
+            .map(|unit| (unit.station_or_home(), unit.station_walk.clone()));
         if let Some((stands, walk)) = sibling {
             if let Some(unit) = oob.units.get_mut(&id) {
                 unit.station = stands.filter(|band| Some(*band) != unit.band);
@@ -498,9 +483,8 @@ pub fn front_word_of(order: crate::battle::FrontOrder) -> &'static str {
 /// root, a war party, a unit in no guard, a container with no soldiers' unit under it, an away unit
 /// (or a container with one under it), and a band that is not a member of the guard's tribe.
 ///
-/// Per soldier-holding unit: already standing at `band` is unchanged; walking back to the band it
-/// stood at cancels the walk; otherwise a walk of [`super::station_walk_turns`] from where it stood
-/// before any walk in progress begins (`0` turns lands at once).
+/// Per soldier-holding unit: already standing at `band`, or already walking to it, is unchanged; a
+/// unit standing on that camp's hex lands at once; otherwise it walks there from where it is.
 pub fn apply_unit_station(
     world: &mut World,
     faction: FactionId,
@@ -567,6 +551,43 @@ pub fn apply_unit_station(
         ));
     }
     let plan = super::StationPlan::of_world(world);
+    let Some(&target_tile) = plan.tiles.get(&target) else {
+        return Err(refused(kind(), format!("{VERB}: that camp is gone.")));
+    };
+    // Refused before anything changes when any of them is known to have no way there.
+    for id in &soldiers {
+        let oob = world.resource::<OrderOfBattle>();
+        let Some(squad) = oob.get(*id) else {
+            continue;
+        };
+        let Some(at) = plan.stands_on(squad) else {
+            continue;
+        };
+        if known_sealed(
+            world,
+            faction,
+            Traveller::StationedUnit,
+            at,
+            Goal::Reach(target_tile),
+        ) {
+            return Err(refused(kind(), NO_WAY_THROUGH.to_string()));
+        }
+    }
+    // Which of them already stand at the camp, on it or on the shore beside it.
+    let there: std::collections::BTreeSet<UnitId> = {
+        let oob = world.resource::<OrderOfBattle>();
+        soldiers
+            .iter()
+            .filter(|id| {
+                oob.get(**id)
+                    .and_then(|squad| plan.stands_on(squad))
+                    .is_some_and(|at| {
+                        at_target_in(world, faction, Traveller::StationedUnit, at, target_tile)
+                    })
+            })
+            .copied()
+            .collect()
+    };
     let mut oob = world.resource_mut::<OrderOfBattle>();
     for id in soldiers {
         let Some(squad) = oob.units.get_mut(&id) else {
@@ -577,24 +598,27 @@ pub fn apply_unit_station(
         if squad.station_walk.is_none() && from == target {
             continue;
         }
-        if squad.station_walk.is_some() && from == target {
-            squad.station_walk = None;
+        if squad
+            .station_walk
+            .as_ref()
+            .is_some_and(|walk| walk.to == target)
+        {
             continue;
         }
-        if squad.station_walk.is_some_and(|walk| walk.to == target) {
+        let Some(at) = plan.stands_on(squad) else {
             continue;
-        }
-        let turns = plan.turns(from, target);
-        if turns == 0 {
+        };
+        if there.contains(&id) {
             squad.station = (target != home).then_some(target);
             squad.station_walk = None;
         } else {
-            squad.station_walk = Some(super::StationWalk {
-                from,
-                to: target,
-                since_turn: plan.tick,
-                arrives_turn: plan.tick + u64::from(turns),
-            });
+            // A new order keeps the travel time in hand and forgets what the old walk met.
+            let mut progress = crate::travel::TravelProgress::default();
+            let walking = squad.station_walk.take();
+            progress.leftover = walking.as_ref().map_or(0, |walk| walk.progress.leftover);
+            let mut walk = super::StationWalk::new(from, target, at, progress);
+            walk.moved_turn = walking.and_then(|walk| walk.moved_turn);
+            squad.station_walk = Some(walk);
         }
     }
     Ok(applied(world, found.id, "stationed"))

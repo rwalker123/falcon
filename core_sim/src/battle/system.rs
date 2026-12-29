@@ -60,8 +60,8 @@ pub struct BattleConfigs<'w> {
     pub creatures: Res<'w, CreaturesConfigHandle>,
     pub equipment: Res<'w, EquipmentConfigHandle>,
     pub belief: Res<'w, BeliefConfigHandle>,
-    /// The labor config: people on foot walk its `band_move_tiles_per_turn`.
-    pub labor: Res<'w, crate::labor_config::LaborConfigHandle>,
+    /// The movement config: a pursuit compares paces off it.
+    pub movement: Res<'w, crate::movement_config::MovementConfigHandle>,
     /// What leaders' help is read from.
     pub command: crate::leader_help::CommandReads<'w>,
 }
@@ -272,6 +272,8 @@ pub struct WitnessParams<'w, 's> {
     registry: Option<Res<'w, crate::orders::FactionRegistry>>,
     names: Option<Res<'w, crate::faction_names::FactionNames>>,
     band_name_rows: Query<'w, 's, (&'static BandId, &'static crate::components::BandName)>,
+    /// The recon skirmishes the pass fought, handed to the hostility system.
+    skirmish_queue: Option<ResMut<'w, crate::hostility::SkirmishQueue>>,
 }
 
 /// What the unit pass reads of detached parties, bundled for the same reason.
@@ -784,8 +786,9 @@ pub fn resolve_battles(
     mut parties: Query<PartyParts, Without<ResidentBand>>,
     party_walks: PartyWalkParams,
     army_config: Option<Res<crate::army_config::ArmyConfigHandle>>,
-    witness: WitnessParams,
+    mut witness: WitnessParams,
 ) {
+    let skirmishes = std::cell::RefCell::new(Vec::new());
     let recon_parties: BTreeMap<BandId, Entity> = party_walks
         .ids
         .iter()
@@ -860,7 +863,6 @@ pub fn resolve_battles(
                 }
             }
         }
-        standing.time_walks(tick, Some(&sim_config), Some(&configs.labor));
         configs.command.leads(
             tree,
             crate::leader_help::WordGrid {
@@ -886,6 +888,7 @@ pub fn resolve_battles(
                 recon_parties: &recon_parties,
                 marched: &marched,
                 leads: &leads,
+                skirmishes: &skirmishes,
             },
             &mut battles,
             tree,
@@ -1088,8 +1091,7 @@ pub fn resolve_battles(
             },
             combat: &tuning,
             battle: &combat.battle,
-            movement: crate::movement::MovementTuning::from_labor(&configs.labor.get()),
-            grid,
+            movement: crate::movement::MovementTuning::from_config(&configs.movement.get()),
             camp: camp_pos,
             pack_speed: def.speed,
             hidden,
@@ -1247,6 +1249,9 @@ pub fn resolve_battles(
         }
     }
 
+    if let Some(queue) = witness.skirmish_queue.as_deref_mut() {
+        queue.0.extend(skirmishes.into_inner());
+    }
     give_up_raids_that_opened_no_battle(&mut herds, &battles, &bands, &tiles);
 }
 

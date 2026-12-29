@@ -55,6 +55,7 @@ pub struct AssignLaborOrder {
     pub kit_id: Option<String>,
     pub take_species: Vec<String>,
     pub move_with_herd: bool,
+    pub leave_kill: bool,
 }
 
 /// **A band a command resolved to**, with the one spelling of it every event line uses.
@@ -429,7 +430,15 @@ pub fn validate_labor_policy(
             fauna_id,
             floor,
             move_with_herd,
+            leave_kill,
         } => {
+            // **LEAVING THE KILL IS AN EVERYTHING HUNT** - refused at any other floor. Whatever the
+            // herd's distance now: herds walk, and the box takes effect when the herd is far.
+            if *leave_kill && *floor > crate::fauna::NO_ESCAPEMENT {
+                return Err(
+                    "\"Leave the kill\" only works on a hunt that takes everything.".to_string(),
+                );
+            }
             // **MIGRATION MODE FOLLOWS A MIGRATORY HERD ONLY** (`docs/plan_roaming_bands.md`): a
             // resident herd never leaves its few tiles, so there is nothing to relocate for.
             if *move_with_herd {
@@ -456,8 +465,8 @@ pub fn validate_labor_policy(
                 .find(fauna_id)
                 .map(|herd| herd.species.clone());
             if let Some(species) = species {
-                let denial_only = crate::species_requires_denial(fauna.hunt_yield_for(&species));
-                if denial_only && *floor > crate::STRIP_IT_BARE {
+                let strip_only = crate::species_forces_floor_zero(fauna.hunt_yield_for(&species));
+                if strip_only && *floor > crate::STRIP_IT_BARE {
                     return Err(format!(
                         "The {} yields neither food nor trade goods — the only thing to do with \
                          it is eradicate it.",
@@ -828,6 +837,7 @@ pub fn apply_assign_labor(
         kit_id,
         take_species,
         move_with_herd,
+        leave_kill,
     } = order;
     // **DID THE PLAYER NAME A FLOOR AT ALL** — kept before the line below resolves absence to the
     // default, because the `extract` arm answers *absence* differently on ground that never renews
@@ -878,6 +888,7 @@ pub fn apply_assign_labor(
                 fauna_id: id,
                 floor,
                 move_with_herd,
+                leave_kill,
             },
             _ => {
                 return Err(refused(
@@ -1088,6 +1099,16 @@ pub fn apply_assign_labor(
     // **A STAFFED ROW IS NEVER UNSTAFFED BY A COUNT** (#871): its count is the player's Max and `0`
     // means no Max; `stop_labor` ends the row.
     let unstaffing = workers == 0 && !target.is_need_row() && !target.is_staffed();
+    // **A source soldiers hold against this people cannot be worked** (`warn_soldiers::held_against`):
+    // refused first, naming the soldiers' people and the place, and no promise is broken. Taking
+    // hands off it is never refused.
+    if !unstaffing {
+        if let Some(reason) = crate::warn_off::SourceRef::of_target(&target)
+            .and_then(|source| crate::warn_soldiers::held_refusal(world, faction, &source))
+        {
+            return Err(refused(event_kind, format!("assign_labor: {reason}")));
+        }
+    }
     let staffing_a_standing_pool = matches!(
         target,
         LaborTarget::Roadwork | LaborTarget::Tile { .. } | LaborTarget::Band { .. }
@@ -1288,6 +1309,16 @@ pub fn apply_assign_labor(
     // rather than losing what was on the road with the row.
     if let Some(row) = dropped_row.as_ref() {
         crate::bring_the_dropped_party_home(world, band.entity, row);
+    }
+    // **A PLAYER ORDER THAT WORKS A SOURCE BREAKS A PROMISE TO LEAVE IT** (`docs/plan_warn_off.md`
+    // §2), judged once the order has stood: it staffed hands, or it is a staffed row (which works
+    // with no hands), or it keeps a hunt by need (which musters by itself), and the row was not
+    // dropped. An order that staffs nobody and leaves no row breaks nothing, and a refused order
+    // never reaches here.
+    if dropped_row.is_none() && (applied > 0 || target.is_staffed() || target.is_need_row()) {
+        if let Some(source) = crate::warn_off::SourceRef::of_target(&target) {
+            crate::warn_dealings::break_promise_if_any(world, faction, &source);
+        }
     }
     if let (Some(rung), true) = (off_site_sow, applied > 0 || target.is_staffed()) {
         let ladder = world.resource::<LadderConfigHandle>().get();
@@ -2157,6 +2188,7 @@ impl BuildSourceRef {
                 fauna_id: herd_id.clone(),
                 floor: SOURCE_NAMED_NOT_ASSIGNED,
                 move_with_herd: false,
+                leave_kill: false,
             }),
             _ => None,
         }

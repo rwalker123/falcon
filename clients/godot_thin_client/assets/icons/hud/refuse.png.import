@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://5ti3at00hw2m"
-path="res://.godot/imported/deny.png-5fa8b3af49487356af7060fb9a49a3e6.ctex"
+uid="uid://da2c66dioa6i8"
+path="res://.godot/imported/refuse.png-dff746e5a3609c6390927f739249ac61.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/icons/hud/deny.png"
-dest_files=["res://.godot/imported/deny.png-5fa8b3af49487356af7060fb9a49a3e6.ctex"]
+source_file="res://assets/icons/hud/refuse.png"
+dest_files=["res://.godot/imported/refuse.png-dff746e5a3609c6390927f739249ac61.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

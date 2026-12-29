@@ -310,31 +310,6 @@ pub struct Herd {
     /// wire) so a restored herd keeps its quantum rather than reading `0` and being stripped whole in
     /// one turn.
     pub body_mass: f32,
-    /// **The kill-credit accumulator** — biomass a hunting **party** has *earned toward its next
-    /// whole animal* but not yet spent, in `[0, biomass]`.
-    ///
-    /// **THE RESIDENT BAND NO LONGER BANKS** (`docs/plan_harvest_floor.md` §1). Its ceiling is
-    /// [`hunt_escapement_ceiling`], a **stock** — the biomass standing above the floor — and banking a
-    /// stock compounds it: the herd would offer its whole surplus every turn *plus* everything it had
-    /// already handed over. The accumulator that role needed is the herd's own standing biomass, which
-    /// crosses one `body_mass` on exactly the cadence the bank used to meter.
-    ///
-    /// **Nor is it what a sub-body REACH banks in.** Since [`animals_engaged`] became a plain
-    /// `w × engage_rate`, a crew below `1 / engage_rate` engages a *fraction* of an animal and would
-    /// floor to nothing every turn — but the quantity that has to carry between those turns is the
-    /// party's **fight progress**, which [`crate::combat::DamageLedger`] on [`Herd::wounds`] already
-    /// banks, one accumulator for every party working the herd. Restoring a second bank here would
-    /// meter the same wait twice.
-    ///
-    /// Its one remaining writer is the hunting **expedition** (`systems::expedition_take_biomass`),
-    /// where it banks a different quantity: the *party's* per-turn processing throughput, metering
-    /// **when** the next whole animal is ready for a body heavier than one turn's work. That bank is
-    /// capped at the herd's standing surplus, so it can never fund a kill below the raid's floor.
-    ///
-    /// Authoritative sim state — rewound by rollback with the cloned registry (sim-side only, not on
-    /// the client wire), so a rollback rewinds a herd's progress toward its next kill rather than
-    /// resetting the wait.
-    pub hunt_credit: f32,
     /// **How far up the husbandry ladder this herd's species can climb** (Grazing 2d-δ), cached from
     /// the `SpeciesDef` at spawn (mirroring `regrowth_rate` / `fodder_per_biomass`). Gates the three
     /// husbandry seams without re-resolving config: taming accrual + the `tame` command (a `Wild` herd
@@ -745,8 +720,8 @@ pub struct Herd {
     /// bands working the same herd wear it down together. It heals in [`advance_herds`] on any turn
     /// nobody is in contact ([`crate::combat::DamageLedger::recover`]).
     ///
-    /// **This is not `hunt_credit` coming back.** That bank was deleted because the escapement
-    /// ceiling is a *stock* and accumulating a stock compounds it; damage is a **flow**, and an
+    /// **A stock is never banked** (accumulating the escapement ceiling compounds it); damage is a
+    /// **flow**, and an
     /// accumulator is the correct integral of a rate — see [`crate::combat::DamageLedger`], which
     /// carries the long form because it is the objection every reader will raise.
     ///
@@ -886,8 +861,6 @@ impl Herd {
             fodder_per_biomass,
             regrowth_rate,
             body_mass,
-            // A fresh herd has earned no kill-credit yet (slice 8b).
-            hunt_credit: 0.0,
             // No regrowth has run yet — pre-regrowth == current (slice 8b).
             biomass_before_regrowth: biomass,
             predator_eaten_this_turn: 0.0,
@@ -5084,7 +5057,7 @@ pub const NO_PACKS_KEPT_OFF: u32 = 0;
 /// species takes one today; a faster species changes this body and nothing that asks. The set-off walk
 /// ([`march_on_camp`], which keeps the species' dwell cadence like roaming and pursuit) and the
 /// drive-off ([`drive_pack_off`]) both ask it. Not the in-battle speed
-/// (`movement::hexes_this_turn`).
+/// (`movement::outpaces`).
 pub fn map_steps_this_turn(_def: Option<&SpeciesDef>) -> u32 {
     MAP_STEPS_PER_MOVE_TURN
 }
@@ -6322,14 +6295,32 @@ pub fn drop_holding_and_cancel_ring(
     band: Entity,
     target: &crate::components::LaborTarget,
 ) -> bool {
+    drop_holding_and_cancel_ring_losing(world, band, target, false)
+}
+
+/// [`drop_holding_and_cancel_ring`], optionally **losing the load lying at the source**
+/// (`lose_load`): a crew scattered by soldiers (`docs/plan_warn_off.md` §3) walks home with its
+/// hands, but what it had gathered and not yet carried stays and is lost. Packs already on the road
+/// keep theirs.
+pub fn drop_holding_and_cancel_ring_losing(
+    world: &mut World,
+    band: Entity,
+    target: &crate::components::LaborTarget,
+    lose_load: bool,
+) -> bool {
     let Some(mut allocation) = world.get_mut::<crate::components::LaborAllocation>(band) else {
         return false;
     };
     let entry = crate::components::BuildSource::of(target)
         .and_then(|source| allocation.build_declaration(&source).cloned());
-    let Some(row) = allocation.drop_source_row(target) else {
+    let Some(mut row) = allocation.drop_source_row(target) else {
         return false;
     };
+    if lose_load {
+        if let Some(party) = row.party.as_mut() {
+            party.load.clear();
+        }
+    }
     // **The holding's work party is stood down to walk home** — see `drop_source_row`.
     crate::systems::bring_the_dropped_party_home(world, band, &row);
     cancel_dropped_rings(&mut world.resource_mut::<HerdRegistry>(), entry.as_slice());
@@ -7362,7 +7353,7 @@ impl SourceYieldForecast {
 /// - **Continuous** (`body_mass_yield == 0` — every plant source): `min(collection, ceiling)`, the
 ///   composition `forage_take` pays. You gather grain by the handful.
 /// - **Quantised** (an animal source): [`quantise_animal_take`]'s `carried`, the composition
-///   `systems::hunt_take` / `expedition_take_biomass` / the pen's corral-tend branch pay. You take
+///   `systems::hunt_take` / the pen's corral-tend branch pay. You take
 ///   whole animals — so the preview shows the same **pulse**, including the honest `0.00` on a turn
 ///   the herd cannot spare one, rather than a smooth average the sim never actually hands over.
 ///
@@ -7624,7 +7615,7 @@ impl HuntProjection {
     pub fn new(herd: &Herd, fauna: &FaunaConfig) -> Self {
         let quarry = herd.clone();
         // Ecology and capacity cannot change under the projected take (the quarry is never
-        // tamed/penned mid-run), so resolve them once, exactly as `systems::denial_forecast` does.
+        // tamed/penned mid-run), so resolve them once.
         let ecology = herd_ecology(&quarry, fauna);
         let capacity = herd_capacity(&quarry, fauna);
         // The species' yield vector — resolved once; the quarry is never re-speciated.
@@ -7775,6 +7766,162 @@ impl HuntProjection {
     }
 }
 
+/// **How a hunt that leaves its kill ends**, and the reason a finish of `0` turns is never a silent
+/// blank.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FinishOutcome {
+    /// The herd goes past the point of no return ([`herd_past_recovery`]).
+    PastRecovery,
+    /// The herd falls under its `extinction_floor` and despawns in the same run.
+    HerdLost,
+    /// The party's kills do not outpace the herd's regrowth: it never gets there.
+    Repelled,
+    /// Still winning when the horizon runs out.
+    Horizon,
+}
+
+impl FinishOutcome {
+    /// **The wire key.**
+    pub fn as_str(self) -> &'static str {
+        match self {
+            FinishOutcome::PastRecovery => "past_recovery",
+            FinishOutcome::HerdLost => "herd_lost",
+            FinishOutcome::Repelled => "repelled",
+            FinishOutcome::Horizon => "horizon",
+        }
+    }
+}
+
+/// A run that never finishes the herd inside the horizon.
+pub const NEVER_FINISHED: u32 = 0;
+
+/// **Turns from now until a kill-leaving hunt finishes its herd**, at three quantiles of the take.
+/// `turns_low` is the FEWEST turns (the optimistic draw). Each is [`NEVER_FINISHED`] where that run
+/// never gets there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FinishForecast {
+    pub turns_low: u32,
+    pub turns_likely: u32,
+    pub turns_high: u32,
+    /// How the expected (`likely`) run ended.
+    pub outcome: FinishOutcome,
+}
+
+/// The second half of the horizon is what the headway verdict is read over: this is the divisor.
+const FINISH_PROGRESS_WINDOW_DIVISOR: u32 = 2;
+
+/// **HOW LONG UNTIL THE HERD IS FINISHED** by a party that kills without stopping at a full pack
+/// and keeps nothing: `regrow -> engage -> retreat -> fight` turn by turn, at floor `0`, until the
+/// herd is past recovery or `horizon` runs out. `walk_out` turns pass first with no hunter at the
+/// herd, and they count.
+///
+/// `party` fights at whatever tuning it was composed with, and `take_hands` is the crew left after
+/// keeping. `range_sigmas` sets the width of the band and nothing else.
+pub fn forecast_finish(
+    herd: &Herd,
+    fauna: &FaunaConfig,
+    party: &HuntingParty,
+    take_hands: f32,
+    walk_out: u32,
+    horizon: u32,
+    range_sigmas: f32,
+) -> FinishForecast {
+    let at = |reading: TakeReading| {
+        finish_run(herd, fauna, party, take_hands, walk_out, horizon, reading)
+    };
+    let (turns_likely, outcome) = at(TakeReading::Mean);
+    FinishForecast {
+        turns_low: at(TakeReading::Edge {
+            sigmas: range_sigmas.abs(),
+        })
+        .0,
+        turns_likely,
+        turns_high: at(TakeReading::Edge {
+            sigmas: -range_sigmas.abs(),
+        })
+        .0,
+        outcome,
+    }
+}
+
+/// One quantile of [`forecast_finish`], on a private copy of the herd.
+fn finish_run(
+    herd: &Herd,
+    fauna: &FaunaConfig,
+    party: &HuntingParty,
+    take_hands: f32,
+    walk_out: u32,
+    horizon: u32,
+    reading: TakeReading,
+) -> (u32, FinishOutcome) {
+    let mut quarry = herd.clone();
+    let ecology = herd_ecology(&quarry, fauna);
+    let capacity = herd_capacity(&quarry, fauna);
+    let wariness = herd_wariness(&quarry, fauna);
+    let mut kill = KillCarry::new(&quarry, fauna);
+    // The headway window: the stock half way through, so the verdict at the horizon is read over the
+    // whole second half rather than off one turn.
+    let window_opens = horizon / FINISH_PROGRESS_WINDOW_DIVISOR;
+    let mut biomass_at_window_open = quarry.biomass;
+    for turn in 1..=horizon {
+        if turn == window_opens {
+            biomass_at_window_open = quarry.biomass;
+        }
+        let predated_last_turn = quarry.predator_eaten_this_turn.max(0.0);
+        regrow_biomass(&mut quarry, fauna);
+        subtract_forecast_predation(&mut quarry, predated_last_turn, fauna);
+        if quarry.biomass <= ecology.extinction_floor * capacity {
+            return (turn, FinishOutcome::HerdLost);
+        }
+        if turn > walk_out {
+            let reached = engagement_reach(
+                &quarry,
+                fauna,
+                take_hands,
+                NO_ESCAPEMENT,
+                EngagementQuantum::WholeAnimals,
+                party.drives_known,
+            );
+            let bodies = match kill.quarry() {
+                Some(fight) => kill_over_retreat(
+                    Contact {
+                        reach: reached.reach,
+                        engaged: reached.engaged,
+                    },
+                    wariness,
+                    take_hands,
+                    party,
+                    Some(fight),
+                    fight.wounds,
+                    EngagementQuantum::WholeAnimals,
+                    reading,
+                ),
+                None => 0.0,
+            };
+            let take = quantise_animal_take(
+                NOTHING_COLLECTED,
+                quarry.body_mass,
+                kill.land(bodies),
+                EngagementStop::Never,
+            );
+            quarry.biomass -= take.killed_biomass();
+        }
+        if herd_past_recovery(quarry.biomass, capacity, &ecology) {
+            return (turn, FinishOutcome::PastRecovery);
+        }
+    }
+    // Net progress against the herd over the second half, in the herd's own quantum.
+    let outcome = if biomass_at_window_open - quarry.biomass < quarry.body_mass {
+        FinishOutcome::Repelled
+    } else {
+        FinishOutcome::Horizon
+    };
+    (NEVER_FINISHED, outcome)
+}
+
+/// The floor of a hunt that takes everything.
+pub const NO_ESCAPEMENT: f32 = 0.0;
+
 /// **WHEN the food lands for a hunt source — a FORWARD PROJECTION *with* the whole-animal
 /// quantisation.** The discrete sibling of [`project_realized_hunt`]: the same forward simulation,
 /// from the same herd state, under the same policy and crew — but run through
@@ -7820,8 +7967,8 @@ pub fn project_arrivals_hunt(
     // client reads as "no data" exactly like an unprojected row.
     let mut schedule = vec![0.0_f32; horizon as usize];
     // The projection runs on a private copy. Ecology and capacity cannot change under the projected
-    // take (the quarry is never tamed/penned mid-run), so resolve them once — as `project_realized_hunt`
-    // and `systems::denial_forecast` both do.
+    // take (the quarry is never tamed/penned mid-run), so resolve them once, as `project_realized_hunt`
+    // does.
     let mut quarry = herd.clone();
     let ecology = herd_ecology(&quarry, fauna);
     let capacity = herd_capacity(&quarry, fauna);
@@ -8324,8 +8471,8 @@ pub(crate) fn forecast_source_yield(
         } else {
             sustainable + standing
         },
-        // The discrete twin of `realized`, from the same forward simulation run with the kill-credit
-        // bank (`project_arrivals_hunt` / `project_arrivals_forage`) — also the caller's, for the same
+        // The discrete twin of `realized`, from the same forward simulation read per
+        // turn (`project_arrivals_hunt` / `project_arrivals_forage`) — also the caller's, for the same
         // reason: a pure function of the source state, so seed and resolved row agree.
         arrivals,
         // The steady headline: the forward-projected average food/turn over the next horizon turns
@@ -8541,17 +8688,13 @@ pub fn hunt_source_yield_preview(
 /// `forage::forage_escapement_ceiling` for why: dipping the ceiling made a deep floor build for
 /// free, because a fraction of a bigger stock still filled the crew's baskets.
 ///
-/// # It is a STOCK, not a rate — which is why the kill-credit bank left this path
+/// # It is a STOCK, not a rate
 ///
-/// The four stances used to be four ascending **multiples of MSY** banked into
-/// [`Herd::hunt_credit`] until the bank cleared one `body_mass`. A ceiling that is already a
-/// *stock* must not be banked: adding it to an accumulator would offer the herd's whole surplus
-/// **plus everything it had already handed over**, compounding a quantity that was never a flow. So
-/// [`crate::systems::hunt_take`] neither reads nor advances `hunt_credit`, and the accumulator the
-/// bank provided is the herd's **own standing biomass**: a mammoth held at floor `0.5` regrows
+/// A ceiling that is already a *stock* is never banked: an accumulator would offer the herd's whole
+/// surplus **plus everything it had already handed over**. The wait between kills is the herd's **own
+/// standing biomass** climbing back over one body: a mammoth held at floor `0.5` regrows
 /// ~120/turn against an 800 body mass, so `B − 0.5·K` crosses one body after ~7 turns and
-/// [`quantise_animal_take`] pays exactly the wait-then-one pulse the bank used to produce. Same
-/// cadence, one fewer piece of state.
+/// [`quantise_animal_take`] pays a wait-then-one pulse.
 ///
 /// **There are no arms at all any more.** "Take everything" was once its own branch, because it was a
 /// stock while the other three stances were rates; it is now simply `floor = 0` of the one
@@ -8668,16 +8811,16 @@ pub fn herd_standing_provisions(herd: &Herd, fauna: &FaunaConfig) -> f32 {
 ///
 /// The herd loses [`AnimalTake::killed_biomass`], and **a hunt or a pen slaughter keeps all of it** —
 /// within `band_work_range` the beast is a camp kill, beyond it the work party's porters ferry it
-/// home. `carried` is what the pack seats and `wasted` the remainder: the split a **denial raid**
-/// and an **expedition** still read, because their party walks away from the rest.
+/// home. `carried` is what the pack seats and `wasted` the remainder: the split a **hunt that leaves
+/// its kill** and an **expedition** read, because their party walks away from the rest.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct AnimalTake {
     /// Whole animals killed this turn. `0` = the herd could not spare one and the hunt **waited**.
     pub killed: u32,
-    /// Biomass the pack seats — what a raid or an expedition carries home. A hunt or pen slaughter
+    /// Biomass the pack seats — what an expedition carries home. A hunt or pen slaughter
     /// keeps [`Self::killed_biomass`], not this.
     pub carried: f32,
-    /// Biomass killed but **not** seated in the pack. A raid's or an expedition's loss; a hunt or
+    /// Biomass killed but **not** seated in the pack. An expedition's loss, and the whole kill of a hunt that leaves it; a hunt or
     /// pen slaughter keeps it.
     pub wasted: f32,
 }
@@ -8689,49 +8832,34 @@ impl AnimalTake {
     }
 }
 
-/// **Does the party's pack stop it engaging?** — the single line of behaviour that separates a
-/// denial raid from a hunt (`docs/plan_denial_raid.md` §1), carried as a type so the difference is
-/// stated once and read by [`quantise_animal_take`] and [`hunt_take_bound`] together.
+/// **Does the party's pack stop it engaging?** — the one line that separates a hunt that leaves its
+/// kill from any other, carried as a type so it is stated once and read by
+/// [`quantise_animal_take`] and [`hunt_take_bound`] together.
 ///
-/// ```text
-/// hunt:    carried = min(killed × body_mass, carry_capacity, carry_room)
-///          …and the party stops engaging once its pack is full
-///
-/// denial:  carried = min(killed × body_mass, carry_capacity, carry_room)   // identical
-///          …and the party never stops engaging
-/// ```
-///
-/// **It bounds the KILL, never the carry.** `carried` is the same expression under both, which is
-/// why a raid still banks whatever it can haul on the way home — a rounding error against what it
-/// killed, and the point of the mission. What denial removes is the clause that made
-/// *"hunters do not kill what they cannot use"* true, because killing what you have no intention of
-/// using is the entire premise.
-///
-/// **This is what `floor = 0` could never be** (§0). The escapement floor is a *number*; the pack is
-/// a *bound*, and no value of the number reaches it — which is why denial is a mission
-/// ([`crate::ExpeditionMission::Deny`]) rather than a preset on the assign dialog.
+/// It bounds the KILL, never the carry: `carried` is the same expression under both. The escapement
+/// floor is a number and the pack is a bound, so no floor value reaches it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EngagementStop {
     /// **A hunt** — the pack is a bound on the kill as well as on the haul, so a nearly-full party
     /// kills fewer animals rather than slaughtering one it has no room for
     /// (`systems::hunt_take`'s original rule, and the right model of subsistence hunting).
     WhenPackFull,
-    /// **A denial raid** — the pack bounds only what comes home. The party engages for as long as
-    /// the herd can spare an animal and the fight can put it down.
+    /// **A hunt that leaves its kill** — the party engages for as long as the herd can spare an
+    /// animal and the fight can put it down.
     Never,
 }
 
 /// **Is this herd past the point of no return?** — biomass under `ecology.collapse_fraction × K`,
 /// where [`net_biomass_delta`] zeroes the growth flow and the herd instead declines irreversibly at
-/// `collapse_rate` with no further pressure on it (`docs/plan_denial_raid.md` §1.1).
+/// `collapse_rate` with no further pressure on it.
 ///
-/// **It is the denial raid's success condition, and that is why it is not "zero".** A raid's goal is
+/// **It is what finishes a hunt that leaves its kill, and that is why it is not "zero".** The goal is
 /// to push the herd under this line and walk away, not to kill every animal — which is what lets a
 /// small party erase a large placid herd, and why ordinary subsistence hunting never does it by
 /// accident: any escapement floor above `collapse_fraction` stops the take long before.
 ///
 /// Read against the **same** comparison [`classify_ecology_phase`] makes ([`EcologyPhase::Collapsing`]),
-/// so the raid's completion and the ecology band a client renders cannot disagree about where the
+/// so the hunt's end and the ecology band a client renders cannot disagree about where the
 /// line is. A herd with no capacity is already non-viable.
 pub fn herd_past_recovery(biomass: f32, carrying_capacity: f32, ecology: &EcologyConfig) -> bool {
     classify_ecology_phase(biomass, carrying_capacity, ecology) == EcologyPhase::Collapsing
@@ -10125,8 +10253,7 @@ pub fn quarry_default_hunt_kit(
 }
 
 /// **Which kit THIS HERD wants** — the one seam every surface resolves a herd's no-kit-named default
-/// through: the wire's `HerdTelemetryState::default_kit_id`, `assign_labor … hunt` and both raiding
-/// verbs.
+/// through: the wire's `HerdTelemetryState::default_kit_id`, `assign_labor … hunt`.
 ///
 /// # A pen is a SOURCE AXIS, not a score
 ///
@@ -10393,7 +10520,7 @@ pub fn resolve_hunt_fight(
             fought: false,
             wounds: quarry.wounds,
             // **Nobody swung.** A pen, an empty engagement or a party of nobody wears no weapon —
-            // this is `docs/plan_denial_raid.md` §1.2's "never for turns elapsed", as a `Vec` that
+            // this is `.claude/rules/core_sim/equipment.md`'s "never for turns elapsed", as a `Vec` that
             // is simply empty.
             strike_charges: Vec::new(),
         };
@@ -10733,8 +10860,7 @@ pub const FORECAST_FIGHT_SEED: u64 = 0;
 
 /// **THE whole-animal quantiser** (intensification ladder slice 8) — the one place a take is rounded
 /// to animals, shared by **every rung**: `systems::hunt_take` (the resident band + the scout's
-/// replenish), `systems::expedition_take_biomass` (the hunting party + its forward-simulated
-/// forecast), the **pen**'s corral-tend branch of `advance_labor_allocation`, and
+/// replenish), the **pen**'s corral-tend branch of `advance_labor_allocation`, and
 /// [`forecast_expected_take`] (the pre-commit preview) — so no two hunters or keepers of a herd can
 /// disagree about what a kill is.
 ///
@@ -10747,7 +10873,7 @@ pub const FORECAST_FIGHT_SEED: u64 = 0;
 /// carryable = ceil(collection / body_mass), never below 1   // whole animals the party can haul
 /// killed    = min(carryable, brought_down)                  // …of the ones it put on the ground
 /// carried   = min(killed × body_mass, collection)   // what the pack seats
-/// wasted    = killed × body_mass − carried          // a raid's / expedition's loss; a hunt keeps it
+/// wasted    = killed × body_mass − carried          // an expedition's loss; a hunt keeps it unless it leaves it
 /// ```
 ///
 /// # ⛔ THE ESCAPEMENT ROOM IS NOT A BOUND HERE — EVERY CALLER SPENDS IT BEFORE THE TAKE
@@ -10808,7 +10934,7 @@ const ANIMAL_COUNT_EPSILON: f32 = 1e-6;
 ///
 /// That ordering is what makes **restraint free**. Bounding the kill instead would have a party at
 /// its floor engage normally, take casualties, wear its kit, and then decline to kill what it had
-/// already fought — and killing without taking is denial, not restraint.
+/// already fought — and killing without taking is not restraint.
 ///
 /// **EVERY path applies it, forecast paths included, and the retreat is why.** It used to be
 /// live-only, on the argument that the quantiser re-clamps the kill by this same `affordable`
@@ -10919,13 +11045,13 @@ fn whole_units(count: f32) -> f32 {
 /// a party able to carry `1.5` bodies killed `1`, carried `1`, and left half its capacity idle every
 /// turn of the game. Rounding up kills the animal the pack cannot seat whole — the general form of the
 /// `max(1)` arm that has always said *"a party that cannot carry one still takes one"*. A hunt keeps
-/// the whole carcass; a raid or an expedition carries what fits and wastes the rest. `ceil` and
+/// the whole carcass; an expedition carries what fits and wastes the rest. `ceil` and
 /// that floor are the same statement about the indivisibility of the animal, one of them stated for
 /// every load rather than only for a load under one body.
 ///
-/// **`max(1)` therefore only survives for a pack with no room at all** — a raid whose pack is
+/// **`max(1)` therefore only survives for a pack with no room at all** — a party whose pack is
 /// exactly full, where `ceil(0) == 0` would stall the trip instead of ending it on one forced
-/// partial kill (`systems::expeditions::expedition_take_biomass`).
+/// partial kill.
 ///
 /// The slop is [`ANIMAL_COUNT_EPSILON`]'s, applied **downward** because the rounding is upward: a
 /// collection of exactly three bodies must seat three, not four on a last-mantissa-bit overshoot.
@@ -10988,10 +11114,9 @@ pub fn quantise_animal_take(
     // every rung — so `killed` below stays integral and `killed_biomass` cannot disagree with the
     // reported count.
     //
-    // **The carry arm is the ONE thing a denial raid drops** ([`EngagementStop`],
-    // `docs/plan_denial_raid.md` §1): a hunting party stops engaging once its pack is full, a denial
-    // party never stops. The `carried` line below is untouched by the choice, so a raid still banks
-    // whatever it can haul and the rest becomes [`AnimalTake::wasted`].
+    // **The carry arm is the ONE thing a hunt that leaves its kill drops** ([`EngagementStop`]): a
+    // hunting party stops engaging once its pack is full, one leaving the kill never stops. The
+    // `carried` line below is untouched by the choice; the rest becomes [`AnimalTake::wasted`].
     let killed = match stop {
         EngagementStop::WhenPackFull => carryable.min(brought_down.max(0.0)),
         EngagementStop::Never => brought_down.max(0.0),
@@ -11022,19 +11147,6 @@ pub enum HuntTakeBound {
     /// **The escapement floor** — the herd could not spare another whole animal above where the crew
     /// stops. Also the bound of a turn that takes nothing at all and waits for regrowth.
     Floor,
-    /// **The party's own throughput** — the herd could spare another animal and the crew simply could
-    /// not process one yet, because its kill-credit bank (`systems::expedition_take_biomass`) has not
-    /// banked a whole body.
-    ///
-    /// **It is split out of [`Self::Floor`] because the two have opposite remedies**, and conflating
-    /// them was a real defect: an 8-hunter raid on a full Thunder Mammoth herd banks toward one
-    /// 800-unit body for several turns while fifteen mammoths stand there, and reporting *"the herd
-    /// could not spare another whole animal"* there is simply false. `Floor` says *leave, there is
-    /// nothing here*; `Throughput` says *bring more hands*.
-    ///
-    /// Only a **detached party** can report it — a resident band's ceiling is the escapement stock
-    /// itself, with no bank between the herd and the crew (`systems::hunt_take`).
-    Throughput,
     /// **Carry** — more went down than the party could haul, so the remainder is
     /// [`AnimalTake::wasted`].
     Carry,
@@ -11049,7 +11161,6 @@ impl HuntTakeBound {
         match self {
             HuntTakeBound::Engagement => "engagement",
             HuntTakeBound::Floor => "floor",
-            HuntTakeBound::Throughput => "throughput",
             HuntTakeBound::Carry => "carry",
             HuntTakeBound::Fight => "fight",
         }
@@ -11060,7 +11171,7 @@ impl HuntTakeBound {
 /// same [`whole_animals`] helper — so the reported bound and the paid take cannot disagree about
 /// what "affordable" or "carryable" mean.
 ///
-/// **Precedence on a tie is `Floor/Throughput → Carry → Fight/Engagement`, and it is stated rather
+/// **Precedence on a tie is `Floor → Carry → Fight/Engagement`, and it is stated rather
 /// than incidental.** Ties are common (a crew sized exactly to its ceiling), and the first arm is the
 /// one that is true of the *source*: when the herd has nothing more to spare, that is the fact the
 /// player needs whatever else was also tight.
@@ -11068,25 +11179,10 @@ impl HuntTakeBound {
 /// The last two arms split one `min`: `brought_down` is capped by `stayed` from above, so bringing
 /// down **everything that stayed** means reach was the limit, and bringing down less means the fight
 /// was.
-///
-/// # The first arm splits too, on `escapement_room`
-///
-/// `take_ceiling` is what the quantiser was handed, and on a **detached party** that is not the herd's
-/// escapement room: it is the party's kill-credit bank clamped to that room
-/// (`systems::expedition_take_biomass`). Reading the ceiling alone therefore cannot tell *"the herd
-/// has nothing left"* from *"the crew has not banked a body yet"* — it called both `Floor`, on a herd
-/// with fifteen animals standing in it. `escapement_room` is the herd-side number the ceiling was
-/// clamped against, and comparing the two **in whole animals** is what splits them: the bank only
-/// costs the party a kill when it holds back a *whole* body, which is the same granularity the take
-/// itself pays at.
 pub fn hunt_take_bound(
     // What [`quantise_animal_take`] was handed — the same term, so the report cannot name a bound the
     // take did not hit.
     take_ceiling: f32,
-    // **The herd's own room above the floor**, which `take_ceiling` may be smaller than. A resident
-    // band passes its ceiling here unchanged: its ceiling *is* the escapement stock, so `Throughput`
-    // is unreachable for it by construction rather than by a flag.
-    escapement_room: f32,
     collection: f32,
     body_mass: f32,
     stayed: f32,
@@ -11097,15 +11193,12 @@ pub fn hunt_take_bound(
         return HuntTakeBound::Floor;
     }
     let affordable = whole_animals(take_ceiling.max(0.0), body_mass);
-    // What the HERD could have spared. `<= affordable` (a band, or a raid whose bank has caught up
-    // with the surplus) leaves the first arm reading `Floor` exactly as it did.
-    let sparable = whole_animals(escapement_room.max(0.0), body_mass);
     // **The same [`animals_the_pack_seats`] the quantiser applies** — read through the one helper
     // rather than restated, so the reported bound and the paid take cannot disagree about how many
     // animals a load holds. A party that cannot carry a whole animal still takes one, so carry never
     // *binds* below one body — it produces waste instead.
     //
-    // **A denial raid can never be carry-bound**, because the quantiser's carry arm is exactly what
+    // **A hunt that leaves its kill can never be carry-bound**, because the quantiser's carry arm is exactly what
     // [`EngagementStop::Never`] drops: the pack still decides what comes home, but it stops no kill,
     // so reporting `Carry` here would name a bound the take did not hit.
     let carryable = match stop {
@@ -11114,13 +11207,7 @@ pub fn hunt_take_bound(
     };
     let brought_down = brought_down.max(0.0);
     if affordable <= carryable.min(brought_down) {
-        // The ceiling bound the take — but WHOSE ceiling? The bank held back a whole animal the herd
-        // could have spared, or it did not and the herd is genuinely the limit.
-        if affordable < sparable {
-            HuntTakeBound::Throughput
-        } else {
-            HuntTakeBound::Floor
-        }
+        HuntTakeBound::Floor
     } else if carryable <= brought_down {
         HuntTakeBound::Carry
     // **BOTH SIDES IN WHOLE ANIMALS.** `brought_down` is always whole (the kill arm floors it at
@@ -11813,9 +11900,8 @@ const NO_RESISTANCE_CHANGE: f32 = 1.0;
 ///
 /// # It is the OWNER's take, not a raider's
 ///
-/// `systems::expedition_take_biomass` is untouched: a detached party raiding somebody else's pen is
-/// not the pen's keeper, and the animals do not stand still for it. That path resolves its own
-/// quarry from scalars and never asks this seam.
+/// A detached party raiding somebody else's pen is not the pen's keeper, and the animals do not stand
+/// still for it: that path resolves its own quarry from scalars and never asks this seam.
 pub fn herd_fight_stage(herd: &Herd, fauna: &FaunaConfig) -> Option<QuarryFight> {
     (!herd.is_corralled()).then(|| herd_quarry_fight(herd, fauna))
 }
@@ -13031,7 +13117,7 @@ pub fn hunt_kill_progress(herd: &Herd, fauna: &FaunaConfig) -> f32 {
 /// It replaced `hunt_policies_for`, which returned the *list of stances* this predicate was really
 /// expressing — a list that could not survive the stances, and that a continuous floor cannot be
 /// checked against anyway (`0.42` is in no list).
-pub fn species_requires_denial(hunt_yield: HuntYield) -> bool {
+pub fn species_forces_floor_zero(hunt_yield: HuntYield) -> bool {
     hunt_yield.yields_nothing()
 }
 
@@ -13480,7 +13566,7 @@ pub fn hunt_take_overdraws(
 /// the caller despawns it once it falls below the viability floor.
 ///
 /// **`pub` because every consumer that runs a herd forward on a CLONE has to apply the same
-/// regrowth the live `advance_herds` does** — the denial projection (`systems::denial_forecast`),
+/// regrowth the live `advance_herds` does** — the finish forecast ([`forecast_finish`]),
 /// the two projections, and the measurement harness `core_sim/tests/food_economy_table.rs`, which
 /// drives the real `systems::hunt_take` turn by turn to read back which bound it hit. Re-deriving the
 /// curve at any of those sites would let the estimate drift from the sim, which is the whole reason
@@ -14609,38 +14695,19 @@ mod tests {
         /// Any of the three quantiser terms, made large enough not to bind.
         const SLACK: f32 = 1_000.0;
 
-        // Each case: (ceiling, escapement room, collection, stayed, brought_down) with exactly one
-        // term tight. **The first two differ only in the room**, which is the whole point of the
-        // split: the same four-animal ceiling is the herd's limit when the herd has no more to spare
-        // and the party's when it has.
+        // Each case: (ceiling, collection, stayed, brought_down) with exactly one term tight.
         let cases = [
-            (
-                4.0 * BODY,
-                4.0 * BODY,
-                SLACK,
-                SLACK,
-                SLACK,
-                HuntTakeBound::Floor,
-            ),
-            (
-                4.0 * BODY,
-                SLACK,
-                SLACK,
-                SLACK,
-                SLACK,
-                HuntTakeBound::Throughput,
-            ),
-            (SLACK, SLACK, 4.0 * BODY, SLACK, SLACK, HuntTakeBound::Carry),
+            (4.0 * BODY, SLACK, SLACK, SLACK, HuntTakeBound::Floor),
+            (SLACK, 4.0 * BODY, SLACK, SLACK, HuntTakeBound::Carry),
             // Reached ten, put four on the ground — the fight is the shortfall.
-            (SLACK, SLACK, SLACK, 10.0, 4.0, HuntTakeBound::Fight),
+            (SLACK, SLACK, 10.0, 4.0, HuntTakeBound::Fight),
             // Reached four and killed all four — reach is the shortfall.
-            (SLACK, SLACK, SLACK, 4.0, 4.0, HuntTakeBound::Engagement),
+            (SLACK, SLACK, 4.0, 4.0, HuntTakeBound::Engagement),
         ];
-        for (ceiling, room, collection, stayed, brought_down, expected) in cases {
+        for (ceiling, collection, stayed, brought_down, expected) in cases {
             assert_eq!(
                 hunt_take_bound(
                     ceiling,
-                    room,
                     collection,
                     BODY,
                     stayed,
@@ -14648,7 +14715,7 @@ mod tests {
                     EngagementStop::WhenPackFull
                 ),
                 expected,
-                "({ceiling}, {room}, {collection}, {stayed}, {brought_down}) must name {expected:?}"
+                "({ceiling}, {collection}, {stayed}, {brought_down}) must name {expected:?}"
             );
             // **The take as a CALLER runs it** — the room spent on what the party goes after
             // ([`room_clamped`], `resolve_hunt_engagement`'s clamp), then the quantiser. The
@@ -14666,11 +14733,7 @@ mod tests {
             // **Liveness / the relation**: relaxing the named term raises the take. Without this the
             // table above would only be asserting against itself.
             let relaxed = match expected {
-                // Both ceiling-side bounds relax the same way — they differ in *whose* ceiling it is,
-                // not in which term the quantiser read.
-                HuntTakeBound::Floor | HuntTakeBound::Throughput => {
-                    take_at(ceiling * 2.0, collection, brought_down)
-                }
+                HuntTakeBound::Floor => take_at(ceiling * 2.0, collection, brought_down),
                 HuntTakeBound::Carry => take_at(ceiling, collection * 2.0, brought_down),
                 HuntTakeBound::Fight | HuntTakeBound::Engagement => {
                     take_at(ceiling, collection, brought_down * 2.0)
@@ -14706,9 +14769,7 @@ mod tests {
         assert_eq!(take.killed, 0, "half a body cannot be taken");
         assert_eq!(
             hunt_take_bound(
-                BODY / 2.0,
-                // The herd's room IS the ceiling here — a resident band's wait turn, where half a
-                // body standing above the floor is genuinely all there is.
+                // Half a body standing above the floor is all there is.
                 BODY / 2.0,
                 f32::INFINITY,
                 BODY,
@@ -16391,8 +16452,7 @@ mod tests {
 
     /// **The forecast ceilings are the escapement stock the take actually pays, and they stay
     /// ORDERED** — pinned on a slow-breeder herd (Wild-Aurochs-shaped, `r ≈ 0.09`, one turn's regrowth
-    /// lighter than one body) carrying a stale `hunt_credit`, which the resident path must now ignore
-    /// completely (`Herd::hunt_credit` — the bank left with the rates it metered).
+    /// lighter than one body).
     ///
     /// What must hold at a single turn: `Sustain < Surplus < Deplete` (deeper floor ⇒ more standing
     /// stock takeable), and each build **dip** below the undipped stance it rides — the "Preparing +X"
@@ -16404,24 +16464,20 @@ mod tests {
     #[test]
     fn the_forecast_ceilings_are_the_escapement_stock_and_stay_ordered() {
         let fauna = FaunaConfig::builtin();
-        // A healthy slow breeder at capacity (Wild-Aurochs-shaped): MSY < body_mass, so it banks credit.
+        // A healthy slow breeder at capacity (Wild-Aurochs-shaped): MSY < body_mass, so a kill takes several turns of regrowth.
         let mut herd = herd_of_size(SizeClass::Big, 1000.0, 1000.0, 0.06);
         herd.species = "Wild Aurochs".to_string();
         herd.regrowth_rate = 0.09;
         herd.husbandry_ceiling = Some(shipped::animal_pen());
         herd.body_mass = 50.0;
         herd.biomass_before_regrowth = herd.biomass;
-        // Fill the kill-credit bank to a whole animal — the state that inflated the OLD ceiling. The
-        // steady forecast must ignore it.
-        herd.hunt_credit = herd.body_mass;
-
         let forecast = hunt_forecast(&herd, &fauna, 40.0, &HuntingParty::builtin_equipped(), 1.0);
 
-        // Extractive ladder — deeper floor, more stock standing above it, unperturbed by the stale bank.
+        // Extractive ladder — deeper floor, more stock standing above it.
         assert!(
             forecast.ceiling_at(PEAK_FLOOR).provisions < forecast.ceiling_at(0.3).provisions
                 && forecast.ceiling_at(0.3).provisions < forecast.ceiling_at(0.15).provisions,
-            "extractive ceilings must ascend with the floor, and must not read the stale bank: \
+            "extractive ceilings must ascend with the floor: \
              sustain {} surplus {} deplete {}",
             forecast.ceiling_at(PEAK_FLOOR).provisions,
             forecast.ceiling_at(0.3).provisions,
@@ -16467,7 +16523,7 @@ mod tests {
             forecast.pastoral_yield.provisions,
             forecast.managed_yield.provisions,
         );
-        // The stale bank changed nothing: the ceiling is exactly the escapement stock.
+        // The ceiling is exactly the escapement stock.
         assert!(
             (forecast.ceiling_at(PEAK_FLOOR).provisions
                 - herd.biomass * MSY_BIOMASS_FRACTION * fauna.hunt.provisions_per_biomass)
@@ -16826,6 +16882,7 @@ mod tests {
                 fauna_id: herd_id,
                 floor: crate::components::DEFAULT_ESCAPEMENT_FLOOR,
                 move_with_herd: false,
+                leave_kill: false,
             },
             workers,
             workers,
@@ -17084,8 +17141,6 @@ mod tests {
             .biomass;
         assert!(grazed < 240.0, "the herd's tile was grazed: {grazed}");
     }
-
-    // ---- The DENIAL requirement (`docs/plan_denial_raid.md` §3.1) --------------------------------
 
     // ---- The retreat is each CREW's own (`HuntingParty::contacts`) --------------------------------
 

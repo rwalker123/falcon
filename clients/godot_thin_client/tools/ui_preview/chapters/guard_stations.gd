@@ -10,7 +10,7 @@ extends RefCounted
 ## Fixtures are shaped as the native decoder shapes them (`station_band`, `has_station`, `walking_to`, `walk_turns_left`,
 ## `station_walks`, and the cohort's `militia`).
 
-const EXPECTED_CHECKPOINTS := 77
+const EXPECTED_CHECKPOINTS := 79
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -221,6 +221,20 @@ func _chooser(oob) -> void:
 	h._assert_hud("stations: a band holding no soldiers shows its militia alone (got '%s')" % _row_text(view, ASHBY),
 		_row_text(view, ASHBY).contains("4 militia") and not _row_text(view, ASHBY).contains("soldiers"))
 	await h._save("stations_chooser")
+	# No row from Millstone to Ashby: there is no way through, so Ashby cannot be picked.
+	h._hud.update_station_walks(_feed_walks().filter(func(row: Dictionary) -> bool:
+		return not (int(row["from_band"]) == MILLSTONE and int(row["to_band"]) == ASHBY)))
+	await h._settle()
+	view = oob.view_node()
+	var sealed := view.find_child(HudArmyVocab.STATION_ROW_NODE_FORMAT % ASHBY, true, false) as Button
+	h._assert_hud("stations: a band with no way through is greyed and cannot be picked", sealed != null and sealed.disabled)
+	h._assert_hud("stations: and its row says so, never `no walk` (got '%s')" % _row_text(view, ASHBY),
+		_row_text(view, ASHBY).contains(HudArmyVocab.NO_WAY_TEXT)
+		and not _row_text(view, ASHBY).contains(HudArmyVocab.STATION_WALK_NONE))
+	await h._save("stations_chooser_no_way")
+	h._hud.update_station_walks(_feed_walks())
+	await h._settle()
+	view = oob.view_node()
 	(view.find_child(HudArmyVocab.STATION_ROW_NODE_FORMAT % RUSHFORD, true, false) as Button).pressed.emit()
 	await h._settle()
 	view = oob.view_node()

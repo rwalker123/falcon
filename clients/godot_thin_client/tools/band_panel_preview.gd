@@ -108,9 +108,6 @@ const VITALS_TABLE_SEPARATION_THEME_KEY := "table_h_separation"
 ## `BandFx` rather than restated: `ui_preview`'s band fixtures stamp themselves with the same rule, and
 ## two harnesses deriving one handle two ways is how they come to address different bands.
 const FIXTURE_BAND_ID_OFFSET := BandFx.FIXTURE_BAND_ID_OFFSET
-## One Wild Boar's worth of yield in provisions (`HerdTelemetryState.foodPerAnimal`) — the quarry
-## fixture's delivered food is animals × this, so the sheet's forecast quotes a real food total.
-const QUARRY_FOOD_PER_ANIMAL := 4.0
 ## The INEDIBLE quarry on the work board (issue #337): its hunt row pays no food, and since arc #527
 ## retired the trade axis it pays nothing this board can state a rate for either.
 const TRADE_ONLY_HERD_ID := "game_wolf_03"
@@ -188,113 +185,6 @@ const FODDER_CONTROL_HUNT_RATE := 0.20
 ## the visible half of the accounts line no longer being a 46px slot.
 const FODDER_CONTROL_HUNT_FACE := "+0.20 /turn"
 
-# ---- THE COMBAT GATE's two herd terms on the quarry (`docs/plan_hunt_through_combat.md` §4.2) -----
-## `defense` is whether a hit counts at all — deliberately ABOVE the roster's bare-handed `attack`
-## (1.0) and far below the big-game kit's (20.0), so the gate's verdict FLIPS with the kit and the
-## kit-mismatch frame's line is a discriminator rather than a decoration.
-const QUARRY_DEFENSE := 2.0
-## …and `durability` is how many counting hits it takes. A round number well above the effective
-## attack, so the effort figure reads as a real several-hunter-turns rather than a rounding.
-const QUARRY_DURABILITY := 60.0
-
-# ---- THE DENIAL RAID's fixture (`docs/plan_denial_raid.md`) --------------------------------------
-## The party the two denial frames compose, i.e. which row of the table below they render. It is the
-## reference band's whole IDLE workforce, because that is the only ceiling this form has: the denial
-## sheet deliberately carries NO max-useful cap (a raid has no payload to plateau), so it renders a
-## party the HUNT sheet beside it would have clamped to the boar's raid plateau of 2 — which is the
-## rendered difference between the two forms. Set it above `_band_fixture`'s idle count and the
-## stepper clamps, leaving every assertion below answering for a row the frame never shows.
-const DENIAL_PARTY := 3
-## The VIABLE table's rows for parties 1..8. **More hands break the herd sooner** — the mission's only
-## lever — so the counts fall monotonically; the band widens where the retreat is chanciest. Party 4
-## reads `3–5`, the plan's own worked example.
-const DENIAL_TURNS_ROW := [11, 8, 6, 4, 4, 3, 3, 2]
-const DENIAL_LOW_ROW := [9, 6, 5, 3, 3, 2, 2, 2]
-const DENIAL_HIGH_ROW := [14, 10, 8, 5, 5, 4, 4, 3]
-const DENIAL_KILLS_ROW := [26, 42, 55, 66, 74, 82, 88, 94]
-## The REPELLED table's kills — non-zero, and that is the claim. A repelled party is not one that
-## kills nothing; it is one whose kills do not outpace the herd's regrowth, so the take readout must
-## still have something to state while the verdict says the herd is never pushed past recovery. Its
-## turn rows are all `0`, the wire's "not within the horizon on that end".
-const DENIAL_REPELLED_KILLS_ROW := [3, 5, 7, 9, 10, 11, 12, 13]
-## The party the sim quotes for the deep quarry (`denialPartyNeeded`): the smallest one whose kills
-## outpace the herd's regrowth — past ALL the reference band's sixteen hands (the ceiling is the hands the
-## player can still order, staffed rows included), so the Deny click on it is the short-handed refusal.
-const DENIAL_DEEP_PARTY_NEEDED := 17
-## **THE REPORTED SHAPE — a bounded expectation, a bounded good run, and a BAD run that never
-## finishes.** `high == 0` is the wire's "not within the horizon on that end", and no other denial
-## fixture in this file stages it: every table above bounds all three, so the frames could not show
-## what the old rule did here — it dropped the expectation entirely and quoted the LUCKY end alone,
-## beside a take line priced at the expectation. The spread between the two is deliberately wide,
-## because a low sitting near the expectation would render a defensible-looking sentence either way.
-const DENIAL_OPEN_HIGH_TURNS := 47
-const DENIAL_OPEN_HIGH_LOW := 12
-## The party this frame composes. Inside the reference band's idle workforce, so the stepper renders
-## it unclamped and the frame is judged on the sentence rather than on a cap.
-const DENIAL_OPEN_HIGH_PARTY := 2
-## Whole animals ONE raider of that party kills over the raid. A repelled party is not one that kills
-## nothing — it is one the herd outbreeds — so the sub-requirement rows carry a real take.
-const DENIAL_DEEP_KILLS_PER_WORKER := 3
-## The collapse band quoted for a party at or above the requirement. One row of the table is ever
-## rendered, so a flat band states everything the frame needs and nothing it does not.
-const DENIAL_DEEP_TURNS := 6
-const DENIAL_DEEP_TURNS_LOW := 5
-const DENIAL_DEEP_TURNS_HIGH := 8
-## Food ONE raider hauls home over the whole raid — tiny beside the kill, which IS the mission. A
-## fixture that hauled its whole kill would be a hunting raid wearing a denial outcome, and the waste
-## readout would have nothing to state.
-const DENIAL_CARRY_PER_WORKER := 2.0
-## **THE SHIPPED PARTY LADDER** — `expedition_config.estimate_party_sizes`, the SAMPLED party axis of
-## both estimate tables. It is restated here rather than read off a fixture because these assertions
-## are about the SHAPE the sim ships: dense at the low end where one hunter is a large proportional
-## change, sparse at the top where it is not. Every other estimate fixture in this file samples
-# The `LADDER_*` / `DENIAL_LADDER_*` constants went with the assertions they fed. They described the
-# SAMPLED party axis `expedition_config.estimate_party_sizes` published, which the forecast query
-# retired: a raid is costed for the party that was composed, so there is no rung to round to.
-
-## The quarry fixtures: the Wild Boar the Deny sheet raids, and a Roe Deer one tile from the band
-## beside it. A denial raid has no reach rule, so neither is refused for its distance.
-const QUARRY_FAR_HERD_ID := "game_boar_04"
-const QUARRY_FAR_X := 75
-const QUARRY_FAR_Y := 18
-const QUARRY_NEAR_HERD_ID := "game_deer_79"
-const QUARRY_NEAR_X := 72
-const QUARRY_NEAR_Y := 18
-## **A HERD ON THE BAND'S OWN TILE** — the extreme of "within hunt reach", and the case a DENIAL raid
-## must still be allowed to name (reported from play: the warren beside camp could not be broken,
-## because the quarry rule was the hunt's). It stands at the band fixture's own coordinates, so its
-## outbound walk is exactly ZERO turns — which is also the only geometry that exercises the verdict's
-## no-travel-split branch, a herd even one tile out costing a turn.
-const QUARRY_HOME_HERD_ID := "game_rabbit_18"
-const QUARRY_HOME_SPECIES := "Rabbit Warren"
-const QUARRY_HOME_X := 71
-const QUARRY_HOME_Y := 18
-## Stated rather than re-derived, like `DENIAL_OUTBOUND_TRAVEL_TURNS`: the band and the warren share a
-## tile, so the odd-r distance is 0 and `ceil(0 / move_rate)` is 0 whatever the move rate.
-const QUARRY_HOME_OUTBOUND_TRAVEL_TURNS := 0
-## **TWO HERDS ON ONE HEX** — the reported pair. A tile can hold more than one herd and a map click
-## names only the TILE, so the pick resolves to whichever the snapshot lists first and re-clicking
-## resolves to the same one; the Prey row's chooser is the way to the other. The pair is
-## deliberately a food quarry beside an INEDIBLE one: they differ in art, in name and in what the
-## raid brings home, so a chooser that offered one herd twice could not pass. Same row as the band
-## (71, 18) and seven columns out, i.e. far beyond `QUARRY_BAND_HUNT_REACH`.
-const SHARED_TILE_X := 78
-const SHARED_TILE_Y := 18
-const SHARED_TILE_FOOD_HERD_ID := "game_rabbit_11"
-const SHARED_TILE_FOOD_SPECIES := "Rabbit Warren"
-const SHARED_TILE_PELT_HERD_ID := "game_wolf_11"
-const SHARED_TILE_PELT_SPECIES := "Wolf Pack"
-## The two species' per-animal quanta. A rabbit is small and pays a little food; a wolf pays pelts
-## alone, so it carries NO food quantum at all — and, since arc #527 retired the trade axis, no
-## per-turn quantum this sheet can state.
-const SHARED_TILE_FOOD_PER_ANIMAL := 1.5
-## **THE WALK OUT TO THE FAR QUARRY, stated from the fixture's own geometry.** The band stands at
-## (71, 18) and the boar at (75, 18) — the same row, so the odd-r hex distance is the bare column
-## delta, 4 — and `_band_fixture` moves 2 tiles a turn, so the party arrives on turn `ceil(4 / 2)` = 2.
-## The denial verdict adds it to both ends of the collapse band, because the sim's table counts only
-## the turns spent working the herd. Written out rather than asked of `outbound_travel_turns`: an
-## expectation re-derived through the code under test asserts nothing.
-const DENIAL_OUTBOUND_TRAVEL_TURNS := 2
 # The two disclosure keys of `_band_fixture()` (entity 904) — the `[url]` meta payload its Food /
 # Morale rows carry, i.e. what `DetailFormat.breakdown_key` builds for that band.
 const BAND_FIXTURE_DISCLOSURE_FOOD := "food:904"
@@ -434,21 +324,15 @@ const RUNG_PENNED_HERDERS := 2
 const RUNG_MANY_TENDED_STRIDE := 4
 const RUNG_MANY_FIELD_STRIDE := 7
 
-# The two raid-party fixtures the parties-inspector states open (entities from the fixtures below).
-const RAID_PARTY_ENTITY := 952
-const RAID_SECOND_ENTITY := 953
-# A raid party whose target herd has DROPPED OUT of `_world_herds` (lost/replaced).
-const RAID_LOST_ENTITY := 954
-# The species that party declares for its vanished target. **Deliberately a species NO herd in
-# `_herd_fixtures()` carries**, so an assertion matching it proves the name came off the PARTY and not
-# from a herd-list join that happened to succeed.
-const LOST_RAID_TARGET_SPECIES := "Steppe Bison"
+# The two party fixtures the parties-inspector states open (entities from the fixtures below).
+const FIELD_PARTY_ENTITY := 952
+const SECOND_PARTY_ENTITY := 953
 # A party still standing in its home band's camp with no map report owed — the one shape a recall
 # CANCELS on the spot rather than walking home (`HudBandLaborState.party_cancels_in_camp`).
 const PARTY_IN_CAMP_ENTITY := 955
 # **THE TALLEST PARTY THE INSPECTOR STRIP CAN BE ASKED TO HOLD** — every optional line of
 # `BandDetailLines.expedition_summary_lines` live at once. See `_worst_case_party_fixture`.
-const RAID_WORST_CASE_ENTITY := 956
+const WORST_CASE_PARTY_ENTITY := 956
 # A scout that has arrived and is waiting to be told what to do next — the phase the parties rows
 # spell out in WARN amber.
 const SCOUT_AWAITING_ENTITY := 957
@@ -465,13 +349,8 @@ const SPLIT_TOO_FEW_WORKERS := 2
 # The squeezed band's assignable workers — small enough that a split under the new band's floor
 # also leaves the parent under its own, which is the only way one composition trips both.
 const SPLIT_SQUEEZED_WORKERS := 7
-# Its pack number: the carried figure EQUALS the cap so the `Carried:` row takes its longest form —
-# `N / cap` plus the `· FULL` badge — rather than the bare count a capless party gets.
-# Its quarry, one of `_herd_fixtures()`. Named so the fixture and the assertion's needles resolve the
-# SAME herd — the assertion reads the herd's live position and species back off `_world_herds` rather
-# than restating them.
-const WORST_CASE_TARGET_HERD_ID := "game_deer_79"
-const WORST_CASE_CARRY_CAP := 18
+# The provisions the worst-case party carries.
+const WORST_CASE_PACK_PROVISIONS := 18
 ## ---- ITS PACK'S MATERIALS -----------------------------------------------------------------------
 ## `PopulationCohortState.materialBatches` is resolved with no resident-band gate, so a party in
 ## flight has carried these the whole trip. **TWO BATCHES OF ONE MATERIAL, deliberately**: a batch is
@@ -479,24 +358,14 @@ const WORST_CASE_CARRY_CAP := 18
 ## states them as two terms. A fixture with one batch per material would pass just as well against a
 ## producer that summed them — which is the retired trade scalar rebuilt out of its own replacement.
 ## Sized apart so the two terms are distinguishable in the frame, and both clear the display floor.
-## What ONE killed wolf yields in hides on a DENIAL raid, and the id it yields them in. `hide` is a
-## real `materials.json` id; the catalogue ships no display name, so the id IS the display word.
-## Sized to clear the readout's two-decimal floor at every party size the table samples — a haul that
-## rounded to `0.00` would render no clause, which is indistinguishable from the defect.
-const DENIAL_PELT_MATERIAL_ID := "hide"
-const DENIAL_PELT_PER_ANIMAL := 0.4
-
 const WORST_CASE_PACK_MATERIAL_ID := "hide"
 const WORST_CASE_PACK_AMOUNTS := [4.5, 1.2]
-## How the strip's pack-bearing row opens. The clause rides `Carried:` on a raiding party and
-## `Provisions:` on a scout, so the assertion finds the row by its own prefix rather than by index —
-## a producer that moved the clause to a different line would then fail rather than pass on whichever
-## line happened to sit there.
-const PARTIES_CARRIED_ROW_PREFIX := "Carried:"
+## How the strip's pack-bearing row opens, so the assertion finds it by prefix rather than by index.
+const PARTIES_PACK_ROW_PREFIX := "Provisions:"
 # How many detail lines that party's strip must render. Stated here rather than counted from the render
 # so the state FAILS on a producer that quietly stops emitting one — a shorter strip fits its box, so
 # the extent report would go green on a fixture that had stopped being the worst case.
-const WORST_CASE_DETAIL_LINES := 5
+const WORST_CASE_DETAIL_LINES := 3
 # A 21:9 monitor — comfortably past the wide shell's content cap, which is the whole point of the state.
 const ULTRAWIDE_WIDTH := 3440
 const ULTRAWIDE_HEIGHT := 900
@@ -875,8 +744,8 @@ func _set_forage_patches(patches: Array) -> void:
 
 
 # A floor BELOW the food peak, for the frames that need "this crew is drawing the source down" — the
-# `deplete`/`surplus` stances these fixtures were written against. It is one of the sim's own raid
-# samples, so a converted raid table lands on a real row rather than an interpolated one.
+# `deplete`/`surplus` stances these fixtures were written against. It is one of the sim's own forecast
+# samples, so a converted table lands on a real row rather than an interpolated one.
 const DEEP_DRAW_FLOOR := 0.15
 
 func _ready() -> void:
@@ -1055,7 +924,7 @@ func _ready() -> void:
 	# exactly as the kit roster above is: an answerer installed per arc would give one chapter's sheets
 	# a forecast and the next chapter's none.
 	ForecastFx.install(_hud)
-	_push_bands([_scout_expedition_fixture(), _band_fixture(), _raid_party_fixture()])
+	_push_bands([_scout_expedition_fixture(), _band_fixture(), _field_party_fixture()])
 	print("band_panel_preview: cycler split — player_bands=%d (expect 1), player_expeditions=%d (expect 2)" % [
 		_hud._band_labor._player_bands.size(), _hud._band_labor._player_expeditions.size()])
 
@@ -1262,7 +1131,7 @@ func _ready() -> void:
 	# T/B PANEL_HEIGHT would allow. Dock top/bottom and confirm every column's bottom row is visible and
 	# the reserved strip grew to fit (map/HUD reflow is fanned onto the HUD as usual).
 	_hud.show_tile_selection({})   # clear the foreign selection so the panel band is the subject again
-	_push_bands([_starving_band_fixture(), _scout_expedition_fixture(), _raid_party_fixture()])
+	_push_bands([_starving_band_fixture(), _scout_expedition_fixture(), _field_party_fixture()])
 	for state in [
 		{"edge": SIDE_TOP, "name": "band_panel_top_tall"},
 		{"edge": SIDE_BOTTOM, "name": "band_panel_bottom_tall"},
@@ -1417,7 +1286,7 @@ func _ready() -> void:
 	# field, since a party crew outside `working_age` is the only configuration in which the Parties
 	# defect is visible at all. No frame of its own: this is arithmetic across two blocks, which an
 	# equality states and a thumbnail does not.
-	_push_bands([_scout_expedition_fixture(), _band_fixture(), _raid_party_fixture()])
+	_push_bands([_scout_expedition_fixture(), _band_fixture(), _field_party_fixture()])
 	_panel.set_active_tab(&"band")
 	await _settle()
 	await _save("band_panel_people_away")
@@ -1885,18 +1754,16 @@ func _ready() -> void:
 	_push_bands([_band_fixture()])
 
 	# ---- THE BAND VERBS (issue #529) ------------------------------------------------------------
-	# The Scout / Deny / Trade / Split buttons are verbs on the panel's ACTION BAR, where Move joins
+	# The Scout / Trade / Split buttons are verbs on the panel's ACTION BAR, where Move joins
 	# them. A verb's sheet opens on the band's OWN drawer; its send arms the map pick, and the click is
 	# the commit.
 	_hud.update_food_modules([{"x": 71, "y": 18, "module": "savanna_grassland", "kind": "gather"}])
-	_set_world_herds(_quarry_herd_fixtures())
-	_push_bands([_scout_expedition_fixture(), _band_fixture(), _raid_party_fixture()])
-	_assert_quarry_eligibility()
-	_assert_denial_quarry_eligibility()
-	_assert_denial_turn_clause_shapes()
+	_set_world_herds(_herd_fixtures())
+	_push_bands([_scout_expedition_fixture(), _band_fixture(), _field_party_fixture()])
 	# PNG-less and arithmetic: the retreat reaching the herd sheet's floor chart. It rode the dock's
 	# retired hunt form, and it is a claim about `floor_chart_model`, which the herd sheet still draws.
 	_assert_dock_chart_carries_the_kit()
+	_assert_kit_reprices_the_source()
 	_panel.set_active_tab(&"parties")
 	await _settle()
 	_assert_band_verbs_registered()
@@ -1920,131 +1787,6 @@ func _ready() -> void:
 	await _assert_escape_cancels_the_pick_first(HudWidgets.SEND_EXPEDITION_CONFIRM_META)
 	await _assert_scout_click_commits()
 
-	# **THE DENIAL FORM — the Deny verb** (`docs/plan_denial_raid.md` §3). Party and kit on the band's
-	# drawer, and nothing else: no floor picker, no floor hint, no fill target, no crew preset, and no
-	# herd — the herd is the click the send arms, and its verdict is the banner's.
-	await _open_verb_sheet(HudComposeVocab.VERB_DENY)
-	_hud._bandpanel._send_expedition_count = DENIAL_PARTY
-	_hud._bandpanel.rerender()
-	await _settle()
-	await _save("band_panel_compose_deny")
-	_assert_verb_sheet_mounted("band_panel_compose_deny", HudComposeVocab.COMPOSE_MISSION_DENY)
-	_assert_sheet_names_no_target("band_panel_compose_deny")
-	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
-	_assert_zone_content_fits()
-	_assert_denial_sheet_carries_no_floor()
-
-	# ---- THE KIT PICKER, on the sheet the roster was designed against ----------------------------
-	# **CLOSED.** The row sits directly under the party stepper, because a kit describes the crew and
-	# moves every figure the banner quotes. The band is re-pushed carrying real component CONDITIONS,
-	# so the hint line under the picker states this band's EFFECTIVE tier.
-	_push_bands([_scout_expedition_fixture(), _kit_worn_band_fixture(), _raid_party_fixture()])
-	_hud._compose.set_party_kit_id(BandFx.KIT_DEFAULT_HUNT)
-	_hud._bandpanel._send_expedition_count = DENIAL_PARTY
-	_hud._bandpanel.rerender()
-	await _settle()
-	await _save("band_panel_compose_deny_kit")
-	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
-	_assert_zone_content_fits()
-	_assert_kit_picker_closed()
-	_assert_kit_reprices_the_source()
-
-	# **OPEN.** The control is an `OptionButton` — a native selector, which also MARKS the current entry
-	# itself. The popup is an embedded subwindow, so it lands in the capture; the structural claims
-	# ride the assertion, since a screenshot cannot say which item carries the radio dot.
-	var kit_picker := _find_meta_control(_sheet_root(), KitRoster.KIT_PICKER_META) as OptionButton
-	if kit_picker != null:
-		var below := kit_picker.get_screen_position() + Vector2(0.0, kit_picker.size.y)
-		kit_picker.get_popup().position = Vector2i(below)
-		kit_picker.get_popup().popup()
-	await _settle()
-	await _save("band_panel_compose_deny_kit_open")
-	_assert_kit_picker_open(kit_picker)
-	if kit_picker != null:
-		kit_picker.get_popup().hide()
-	_push_bands([_scout_expedition_fixture(), _band_fixture(), _raid_party_fixture()])
-	_hud._compose.set_party_kit_id(BandFx.KIT_DEFAULT_HUNT)
-	_hud._bandpanel._send_expedition_count = DENIAL_PARTY
-	_hud._bandpanel.rerender()
-	await _settle()
-
-	# **THE SEND ARMS THE HERD PICK, AND THE HOVER STATES THE VERDICT.** Over the boar's hex the banner
-	# reads `DENY <band> → Wild Boar · <the collapse verdict>`, priced for the party and kit the sheet
-	# captured — the verdict the sheet used to carry, now said where the herd is chosen.
-	_press_verb_send(HudWidgets.SEND_DENIAL_CONFIRM_META)
-	await _settle()
-	_assert_send_armed("band_panel_deny_hover", HudComposeVocab.COMPOSE_MISSION_DENY,
-		HudWidgets.SEND_DENIAL_CONFIRM_META)
-	_hud.notify_hex_hovered(_quarry_tile_info(_quarry_herd_fixtures()[0]))
-	await _settle()
-	await _save("band_panel_deny_hover")
-	_assert_denial_viable()
-
-	# The SAME hover against a herd that outbreeds the party — the `repelled` verdict, a claim about the
-	# PARTY and not about the clock. Judged as a PAIR with the viable hover above.
-	_set_world_herds(_quarry_herd_fixtures(_denial_repelled_rows()))
-	_hud.notify_hex_hovered(_quarry_tile_info(_quarry_herd_fixtures()[0]))
-	await _settle()
-	_assert_denial_repelled()
-	_set_world_herds(_quarry_herd_fixtures())
-
-	# **A QUARRY THE BAND IS CAMPED ON TOP OF.** Denial erases a herd rather than harvesting one, so a
-	# herd inside the band's hunt reach is a legal target, and the walk out is ZERO: the verdict must
-	# still name its span and must not append "(0 of them travel)".
-	_hud.notify_hex_hovered(_quarry_tile_info(_quarry_herd_by_id(QUARRY_HOME_HERD_ID)))
-	await _settle()
-	_assert_denial_in_reach_verdict()
-
-	# **THE REPORTED VERDICT SHAPE — a bounded expectation over an UNBOUNDED bad run**, on its own party
-	# size: the sheet's stepper is set and the render re-captures it into the armed pick.
-	_set_world_herds(_quarry_herd_fixtures(_denial_open_high_rows()))
-	_hud._bandpanel._send_expedition_count = DENIAL_OPEN_HIGH_PARTY
-	_hud._bandpanel.rerender()
-	_hud.notify_hex_hovered(_quarry_tile_info(_quarry_herd_fixtures()[0]))
-	await _settle()
-	_assert_denial_open_high_verdict()
-	_set_world_herds(_quarry_herd_fixtures())
-	_hud._bandpanel._send_expedition_count = DENIAL_PARTY
-	_hud._bandpanel.rerender()
-	await _settle()
-
-	# **THE ONE CLICK THIS PICK REFUSES** — the reference band's three idle workers against a herd that
-	# needs eleven. The banner says so in both numbers, and the click commits nothing and stays armed.
-	var deep_herds := _quarry_herd_fixtures(_denial_needs_deep_party_rows())
-	_set_world_herds(deep_herds)
-	_hud.notify_hex_hovered(_quarry_tile_info(deep_herds[0]))
-	await _settle()
-	await _assert_denial_short_handed(deep_herds[0])
-	_set_world_herds(_quarry_herd_fixtures())
-
-	# **TWO HERDS ON ONE HEX, BEFORE THE SIM HAS ANSWERED.** The map click names a TILE, so the hover
-	# names the first eligible herd and counts the rest; and with the answerer uninstalled for this one
-	# hover the forecast is still being costed, so the line says so and states no verdict it has no
-	# answer for. (A herd no hover has asked about yet, because the seam serves a cached answer for a
-	# subject it has already costed.)
-	_set_world_herds(_shared_tile_quarry_fixtures())
-	_hud.forecast_query().set_sender(Callable())
-	_hud.notify_hex_hovered(_quarry_tile_info_all(_shared_tile_quarry_fixtures()))
-	await _settle()
-	await _save("band_panel_deny_hover_two_prey")
-	_assert_banner_states("two herds on one hex, unanswered", HudComposeVocab.VERB_HOVER_MORE_FORMAT % [
-		SHARED_TILE_FOOD_SPECIES, 1], HudComposeVocab.DENIAL_FORECAST_PENDING)
-	ForecastFx.install(_hud)
-	# …and the click opens the chooser; choosing a herd there commits.
-	await _assert_quarry_chooser()
-	_set_world_herds(_quarry_herd_fixtures())
-
-	# **THE COMMIT** — one herd on the hex, so the click sends `send_denial_raid` straight away with the
-	# captured party and kit, the sheet closes, and the band stays selected.
-	await _open_verb_sheet(HudComposeVocab.VERB_DENY)
-	_hud._bandpanel._send_expedition_count = DENIAL_PARTY
-	_hud._bandpanel.rerender()
-	_press_verb_send(HudWidgets.SEND_DENIAL_CONFIRM_META)
-	await _settle()
-	await _assert_denial_click_commits()
-
 	# **ONE PICK IS ARMED AT A TIME** (PR #749 review): a click reaching two armed picks sent two
 	# orders. Both orders of arming, judged on what one click emits and what the banner says.
 	await _assert_verb_pick_replaces_move()
@@ -2053,88 +1795,14 @@ func _ready() -> void:
 	# (to the land, to a herd) closes the verb, its highlight and its Esc claim with it.
 	await _assert_occupant_change_closes_the_verb()
 
-	# ---- THE PREY, PRE-SELECTED ON THE MAP ------------------------------------------------------
-	# **AN OPEN DENY SHEET HIGHLIGHTS EVERY ELIGIBLE HERD**, armed or not, and the highlight goes when
-	# the sheet does. It is the PASSIVE glow: drawn, but not targeting — no banner, and Esc and every
-	# other click behave normally.
-	await _open_verb_sheet(HudComposeVocab.VERB_DENY)
-	_hud._bandpanel._send_expedition_count = DENIAL_PARTY
-	_hud._bandpanel.rerender()
-	await _settle()
-	_assert_prey_highlight("the Deny sheet opens", true)
-	# **A CLICK ON A HIGHLIGHTED HERD PRE-SELECTS IT** — the prey stated on the sheet, nothing sent,
-	# the selection still the band — and the sheet then states everything the herd sets: the verdict,
-	# the caveat, the take.
-	var band_entity := int(_hud._band_labor.panel_band().get("entity", -1))
-	var preselect_sent: Array[Dictionary] = []
-	var record_preselect := func(payload: Dictionary) -> void: preselect_sent.append(payload)
-	_hud.send_denial_raid_requested.connect(record_preselect)
-	_hud.notify_targeting_click(_quarry_tile_info(_quarry_herd_fixtures()[0]))
-	_hud.send_denial_raid_requested.disconnect(record_preselect)
-	await _settle()
-	# **RE-PINNED, because pre-selecting a prey SEEDS the party** on the sim's requirement; stating the
-	# party is what keeps the verdict and take this frame asserts its own.
-	_hud._bandpanel._send_expedition_count = DENIAL_PARTY
-	_hud._bandpanel.rerender()
-	await _settle()
-	await _save("band_panel_compose_deny_prey")
-	_assert_band_panel("a click on a highlighted herd sends nothing (%d sent)" % preselect_sent.size(),
-		preselect_sent.is_empty())
-	_assert_band_panel("…leaves the band selected and the pick unarmed",
-		int(_hud._selection.unit().get("entity", -1)) == band_entity and not _hud.is_targeting_active())
-	_assert_prey_is_stated(QUARRY_FAR_HERD_ID)
-	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
-	_assert_zone_content_fits()
-	_assert_denial_sheet_viable()
-	_assert_denial_pelt_take()
-	# **WITH A PREY, THE SEND IS THE ORDER** — one raid at that herd, no pick, the sheet closed.
-	await _assert_prey_send_commits(QUARRY_FAR_HERD_ID)
-	_assert_prey_highlight("the Deny sheet closes", false)
-
-	# **THE ONE STATE IN WHICH THE SHEET REFUSES** — the reference band's three idle against a herd that
-	# needs eleven: Send disabled, the reason naming both numbers.
-	var deep_prey := _quarry_herd_fixtures(_denial_needs_deep_party_rows())
-	_set_world_herds(deep_prey)
-	await _open_verb_sheet(HudComposeVocab.VERB_DENY)
-	_hud.notify_targeting_click(_quarry_tile_info(deep_prey[0]))
-	await _settle()
-	await _save("band_panel_compose_deny_short_handed")
-	_assert_zones_within_bounds()
-	_assert_zone_content_fits()
-	_assert_denial_sheet_short_handed()
-	# **THE `✕` CLEARS THE PREY**, and the send goes back to arming the herd pick.
-	var clear := _find_meta_control(_sheet_root(), HudWidgets.FIELD_CLEAR_META) as Button
-	_assert_band_panel("the Prey row carries its ✕", clear != null)
-	if clear != null:
-		clear.emit_signal("pressed")
-	await _settle()
-	_assert_band_panel("…which clears the prey",
-		_find_meta_control(_sheet_root(), HudWidgets.READ_ONLY_FIELD_META) == null
-			and _hud._compose.party_quarry_id() == "")
-	_press_verb_send(HudWidgets.SEND_DENIAL_CONFIRM_META)
-	await _settle()
-	_assert_band_panel("…and the send then arms the herd pick",
-		_hud._targeting.is_verb_pick_armed(HudComposeVocab.COMPOSE_MISSION_DENY))
-	_hud._bandpanel.close_verb_form()
-	_set_world_herds(_quarry_herd_fixtures())
-
-	# **TWO HERDS ON ONE HEX** — the pre-selecting click opens the chooser; choosing the wolf makes it
-	# the prey, and the Prey row then offers the `⋯` to switch.
-	_set_world_herds(_shared_tile_quarry_fixtures())
-	await _open_verb_sheet(HudComposeVocab.VERB_DENY)
-	await _assert_prey_chooser()
-	await _save("band_panel_compose_deny_two_prey")
-	_set_world_herds(_quarry_herd_fixtures())
-
-	_push_bands([_scout_expedition_fixture(), _band_fixture(), _raid_party_fixture()])
-	_set_world_herds(_quarry_herd_fixtures())
+	_push_bands([_scout_expedition_fixture(), _band_fixture(), _field_party_fixture()])
+	_set_world_herds(_herd_fixtures())
 	_hud._bandpanel.close_verb_form()
 	_hud.notify_hex_hovered({})
 	_hud.show_tile_selection({})
 	await _settle()
 
-	# Zero idle workers: the three EXPEDITION verbs on the bar stay VISIBLE and DISABLED (a party is
+	# Zero idle workers: the two EXPEDITION verbs on the bar stay VISIBLE and DISABLED (a party is
 	# staffed out of idle hands), while Move and Split — which want a band and its workers — stay live.
 	_push_bands([_no_idle_band_fixture()])
 	await _settle()
@@ -2150,7 +1818,7 @@ func _ready() -> void:
 	]
 	_push_bands([staffed_band])
 	await _settle()
-	for id in [HudComposeVocab.VERB_SCOUT, HudComposeVocab.VERB_DENY, HudComposeVocab.VERB_TRADE]:
+	for id in [HudComposeVocab.VERB_SCOUT, HudComposeVocab.VERB_TRADE]:
 		var staffed_button: Button = _panel._action_buttons.get(id)
 		_assert_band_panel("hands all on a staffed row: %s stays live on the bar" % String(id),
 			staffed_button != null and not staffed_button.disabled)
@@ -2167,22 +1835,22 @@ func _ready() -> void:
 	_set_world_herds(_herd_fixtures())
 
 	# (a) WIDE shell (bottom dock): the strip renders in the height-capped T/B shell too → the
-	# raid party's readout. Reuses the work-heavy band fixture (the
+	# party's readout. Reuses the work-heavy band fixture (the
 	# `band_panel_work_wide` config) so the board is populated; its band zone fits the ~300px T/B cap
 	# for the same reason `_band_fixture`'s does — the SHORT tier drops the FOOD OUTLOOK chart (that
 	# gating is what `band_panel_arrivals_top`/`_bottom` guard with a chart-bearing fixture). The strip
 	# + a party row + footer fit because the strip replaces the bottom spacer (`_build_parties_zone_content`).
 	_hud.update_food_modules(_many_forage_modules())
-	_push_bands([_many_sources_band_fixture(), _raid_party_fixture()])
+	_push_bands([_many_sources_band_fixture(), _field_party_fixture()])
 	_panel.set_dock(SIDE_BOTTOM)
-	_hud._bandpanel._toggle_parties_inspector(str(RAID_PARTY_ENTITY))
+	_hud._bandpanel._toggle_parties_inspector(str(FIELD_PARTY_ENTITY))
 	await _settle()
 	await _save("band_panel_parties_inspector_wide")
 	_assert_zones_within_bounds()
 	_assert_work_zone_readable()
 	_assert_zone_content_fits()
 	_report_zone_content_extent("band_panel_parties_inspector_wide")
-	_hud._bandpanel._toggle_parties_inspector(str(RAID_PARTY_ENTITY))   # close before the next state
+	_hud._bandpanel._toggle_parties_inspector(str(FIELD_PARTY_ENTITY))   # close before the next state
 
 	# (a2) THE WORST-CASE PARTY — the same height-capped bottom dock, the same open strip, and a party
 	# carrying EVERY optional line of `BandDetailLines.expedition_summary_lines` at once (see
@@ -2198,7 +1866,7 @@ func _ready() -> void:
 	# It REPORTS its extent as well as asserting the fit — a near-miss and a comfortable fit are the
 	# same green line otherwise, and this zone has now been at the edge twice.
 	_push_bands([_many_sources_band_fixture(), _worst_case_party_fixture()])
-	_hud._bandpanel._toggle_parties_inspector(str(RAID_WORST_CASE_ENTITY))
+	_hud._bandpanel._toggle_parties_inspector(str(WORST_CASE_PARTY_ENTITY))
 	await _settle()
 	await _save("band_panel_worst_case_party")
 	_assert_zones_within_bounds()
@@ -2212,19 +1880,19 @@ func _ready() -> void:
 	_assert_scroll_only_where_sanctioned()
 	_assert_parties_list_scrolls_iff_it_overflows("band_panel_worst_case_party")
 	_report_zone_content_extent("band_panel_worst_case_party")
-	_hud._bandpanel._toggle_parties_inspector(str(RAID_WORST_CASE_ENTITY))
+	_hud._bandpanel._toggle_parties_inspector(str(WORST_CASE_PARTY_ENTITY))
 	# PUT THE PREVIOUS ROSTER BACK. `update_band_alerts` keeps a losing-population diff against the LAST
 	# roster pushed, so a state inserted here must leave the walk exactly where it found it or every
 	# following state diffs against a roster it never saw.
-	_push_bands([_many_sources_band_fixture(), _raid_party_fixture()])
+	_push_bands([_many_sources_band_fixture(), _field_party_fixture()])
 	await _settle()
 
 	# (b) NARROW shell (left dock, Parties tab): the tall L/R parties zone holds both parties + the strip
-	# with room to spare. Inspect the SECOND raid party.
-	_push_bands([_band_fixture(), _raid_party_fixture(), _second_raid_party_fixture()])
+	# with room to spare. Inspect the SECOND party.
+	_push_bands([_band_fixture(), _field_party_fixture(), _second_field_party_fixture()])
 	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(&"parties")
-	_hud._bandpanel._toggle_parties_inspector(str(RAID_SECOND_ENTITY))
+	_hud._bandpanel._toggle_parties_inspector(str(SECOND_PARTY_ENTITY))
 	await _settle()
 	await _save("band_panel_parties_inspector_narrow")
 	_assert_zones_within_bounds()
@@ -2235,29 +1903,7 @@ func _ready() -> void:
 	# list, which cannot tell "no bar because it fits" from "no bar because there is nothing in it".
 	_assert_scroll_only_where_sanctioned()
 	_assert_parties_list_scrolls_iff_it_overflows("band_panel_parties_inspector_narrow")
-	_hud._bandpanel._toggle_parties_inspector(str(RAID_SECOND_ENTITY))
-
-	# (b2) THE TARGET ROW. A raid party is bound to ONE herd (its `expedition_target_herd`) that
-	# MIGRATES and is often NOT the herd on the tile the player is looking at, so the Target row carries
-	# the target's live position — the player can SEE which herd the party is bound to — and a target
-	# gone from `_world_herds` is still NAMED, off the species the party carries (issue #378). Render all
-	# three parties + assert every line. `_world_herds` = _herd_fixtures(): game_deer_07 (@68,15) +
-	# game_deer_79 (@64,11); the LOST party targets an absent id.
-	_set_world_herds(_herd_fixtures())
-	_push_bands([
-		_band_fixture(), _raid_party_fixture(), _second_raid_party_fixture(),
-		_lost_target_raid_party_fixture(),
-	])
-	_panel.set_dock(SIDE_LEFT)
-	_panel.set_active_tab(&"parties")
-	_hud._bandpanel._toggle_parties_inspector(str(RAID_LOST_ENTITY))
-	await _settle()
-	await _save("band_panel_party_target_rows")
-	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
-	_assert_zone_content_fits()
-	_assert_party_target_rows()
-	_hud._bandpanel._toggle_parties_inspector(str(RAID_LOST_ENTITY))
+	_hud._bandpanel._toggle_parties_inspector(str(SECOND_PARTY_ENTITY))
 
 	# (d) The row ✕ recall must CONFIRM first (like "Recall all"), not emit immediately.
 	_assert_row_recall_confirms()
@@ -2266,7 +1912,7 @@ func _ready() -> void:
 	# frame passes against a Send that is disabled unconditionally. The SAME band composes all three
 	# states; what moves between them is the worker count on the stepper.
 	_set_world_herds(_herd_fixtures())
-	_push_bands([_band_fixture(), _awaiting_scout_expedition_fixture(), _raid_party_fixture()])
+	_push_bands([_band_fixture(), _awaiting_scout_expedition_fixture(), _field_party_fixture()])
 	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(&"parties")
 
@@ -2297,7 +1943,7 @@ func _ready() -> void:
 	# the first teaches the rules one refusal per attempt. Reached by narrowing the band rather than the
 	# stepper: one composition cannot trip both floors on a band of 16.
 	_push_bands([_split_squeezed_band_fixture(), _awaiting_scout_expedition_fixture(),
-		_raid_party_fixture()])
+		_field_party_fixture()])
 	await _open_split_sheet(SPLIT_TOO_FEW_WORKERS)
 	await _settle()
 	await _save("band_panel_split_blocked_both")
@@ -2307,12 +1953,11 @@ func _ready() -> void:
 	_assert_split_blocked("band_panel_split_blocked_both",
 		[_split_new_too_small_sentence(), _split_parent_too_small_sentence(SPLIT_SQUEEZED_WORKERS)])
 	_close_split_sheet()
-	_push_bands([_band_fixture(), _awaiting_scout_expedition_fixture(), _raid_party_fixture()])
+	_push_bands([_band_fixture(), _awaiting_scout_expedition_fixture(), _field_party_fixture()])
 
 	# PUT THE PREVIOUS ROSTER BACK — `update_band_alerts` diffs against the LAST roster pushed.
 	_push_bands([
-		_band_fixture(), _raid_party_fixture(), _second_raid_party_fixture(),
-		_lost_target_raid_party_fixture(),
+		_band_fixture(), _field_party_fixture(), _second_field_party_fixture(),
 	])
 	await _settle()
 
@@ -2372,6 +2017,7 @@ func _ready() -> void:
 	_assert_zone_content_fits()
 	_report_zone_content_extent("band_panel_faction")
 	_assert_faction_page()
+	await _assert_faction_redraw_frees_pages()
 	await _assert_faction_marks()
 	await _assert_faction_idle_card()
 	# **THE BAND ZONE'S SETTLING AND DISCOVERIES BLOCKS**, which came here when the Know tab was
@@ -5719,39 +5365,6 @@ func _collect_buttons(node: Node, into: Array[Node]) -> void:
 func _header_to_body_gap() -> float:
 	return _panel._body_host.position.y - (_panel._header_frame.position.y + _panel._header_frame.size.y)
 
-## GUARD: the Target row must carry the target's live position, and a target gone from telemetry
-## must still be NAMED (issue #378). Requires `_world_herds` already set to `_herd_fixtures()`. Drives
-## the shared `BandDetailLines.expedition_summary_lines` producer directly (the same one the strip and
-## the drawer use) and prints every rendered line.
-func _assert_party_target_rows() -> void:
-	# (1) target FOUND in telemetry → the Target row shows the herd's position.
-	var second := _second_raid_party_fixture()
-	_check_line("second party target", _summary_target_line(second), "Target: Red Deer (68, 15)")
-	# (2) target ABSENT from telemetry → **ITS `Target:` ROW STILL NAMES THE ANIMAL** (issue #378), off
-	# the species the party carries. NO POSITION on it: the coordinates need the herd to be in
-	# `_world_herds`, and it is not — naming the animal is a separate statement from knowing where it
-	# is standing.
-	var lost := _lost_target_raid_party_fixture()
-	_check_line("lost target", _summary_target_line(lost),
-		"Target: %s" % LOST_RAID_TARGET_SPECIES)
-	# (3) the first party → the Target row shows its herd's position.
-	var live := _raid_party_fixture()
-	_check_line("first party target", _summary_target_line(live), "Target: Roe Deer (64, 11)")
-
-## The `Target: …` line `BandDetailLines.expedition_summary_lines` emits for a party ("" if none).
-func _summary_target_line(party: Dictionary) -> String:
-	for line in _hud._banddetail.expedition_summary_lines(party):
-		if String(line).begins_with("Target:"):
-			return String(line)
-	return ""
-
-## Assert a rendered line equals what we want, printing the exact string either way.
-func _check_line(label: String, got: String, want: String) -> void:
-	if got == want:
-		print("band_panel_preview: assert OK — %s renders '%s'" % [label, got])
-	else:
-		_fail("%s expected '%s' but got '%s'" % [label, want, got])
-
 ## The parties zone's host in the WIDE shell — the one the worst-case party state renders into. (The
 ## NARROW shell swaps in `NarrowZoneHost`, which is why the band zone's own extent report carries a
 ## two-name list; this state is bottom-docked, so it is always this one.)
@@ -5770,52 +5383,18 @@ func _assert_worst_case_party_lines() -> void:
 	_assert_band_panel("worst-case party — the strip renders all %d detail lines (got %d: %s)" % [
 		WORST_CASE_DETAIL_LINES, lines.size(), ", ".join(lines)],
 		lines.size() == WORST_CASE_DETAIL_LINES)
-	# …and that each optional line is the one it is supposed to be, by the LONGEST form of its own
-	# gate — a strip rendering seven lines of which two are the wrong ones would pass a bare count.
-	# Each needle is composed from the fixture's own numbers or from the producer's own vocabulary, so
-	# a re-tune of either cannot leave the claim quietly matching nothing.
-	# The TARGET is read back out of the live herd list rather than restated, so the needles and the
-	# fixture cannot drift: a herd that migrated, was renamed or dropped out fails here instead of
-	# quietly matching nothing.
-	var target: Dictionary = _hud._band_labor.find_world_herd(WORST_CASE_TARGET_HERD_ID)
-	_assert_band_panel("worst-case party — its target herd is in the telemetry (else the Target row" \
-		+ " carries no position and this is not the worst case)", not target.is_empty())
 	var joined := "\n".join(lines)
-	# **THE STRIP'S LABELS ARE PLAIN TEXT**: the `Collapse:` verdict carries a `[color]` for the
-	# drawer's RichTextLabel, and a Label prints it literally.
 	_assert_band_panel("worst-case party — no BBCode tag reaches the strip's plain labels",
 		not joined.contains("[color") and not joined.contains("[/color]"))
-	# …and its row's hover, the same verdict through a tooltip, which renders tags literally too. The
-	# row BODY is the row's first child. Built off the PUSHED party, which carries the stamped `band_id`
-	# the denial question is asked about — the raw fixture carries none, so it asks nothing.
-	var pushed := {}
-	for exp_variant in _hud._band_labor.player_expeditions():
-		if int((exp_variant as Dictionary).get("entity", -1)) == RAID_WORST_CASE_ENTITY:
-			pushed = exp_variant
-	var party_row: HBoxContainer = _hud._bandpanel._build_party_row(pushed)
-	var row_tooltip := String((party_row.get_child(0) as Button).tooltip_text)
-	party_row.free()
-	_assert_band_panel("worst-case party — its row tooltip states the verdict with no BBCode (got '%s')"
-			% row_tooltip,
-		row_tooltip.contains(DetailFormat.DENIAL_COLLAPSE_ROW) and not row_tooltip.contains("[color"))
-	for needle in [
-		# The Target row's LIVE position, which needs the herd to still be in `_world_herds`.
-		"(%d, %d)" % [int(target.get("x", -1)), int(target.get("y", -1))],
-		# The Carried row at its ceiling, hence the FULL badge.
-		BandDetailLines.HUNT_FULL_BADGE,
-		# The denial party's own readout — the collapse verdict.
-		DetailFormat.DENIAL_COLLAPSE_ROW,
-	]:
-		_assert_band_panel("worst-case party — the strip states `%s`" % needle, joined.contains(needle))
 	# **THE PACK'S MATERIALS, AS A CLAUSE AND AS TWO TERMS.** Three claims, and the third is the one
 	# that matters: this party carries TWO piles of one material at two ratings, and they must render
 	# as two terms rather than as their sum. A `5.7` here would be the retired trade scalar rebuilt out
 	# of the very vector that replaced it.
 	var carried_line := ""
 	for line in lines:
-		if line.begins_with(PARTIES_CARRIED_ROW_PREFIX):
+		if line.begins_with(PARTIES_PACK_ROW_PREFIX):
 			carried_line = line
-	_assert_band_panel("worst-case party — the pack rides the Carried row, not a line of its own (got" \
+	_assert_band_panel("worst-case party — the pack rides the Provisions row, not a line of its own (got" \
 		+ " \"%s\")" % carried_line, carried_line.contains(WORST_CASE_PACK_MATERIAL_ID))
 	for amount in WORST_CASE_PACK_AMOUNTS:
 		var term: String = HudCraftingVocab.BATCH_AMOUNT_FORMAT % float(amount)
@@ -5883,11 +5462,10 @@ func _assert_row_recall_confirms() -> void:
 	_push_bands([_band_fixture(), _in_camp_with_report_owed_fixture()])
 	_assert_recall_press("camped party owing a report", _in_camp_with_report_owed_fixture(),
 		HudComposeVocab.PARTY_RECALL_VERB, HudComposeVocab.PARTY_RECALL_TOOLTIP, true)
-	_push_bands([_band_fixture(), _raid_party_fixture(), _second_raid_party_fixture(),
-		_lost_target_raid_party_fixture()])
+	_push_bands([_band_fixture(), _field_party_fixture(), _second_field_party_fixture()])
 	# **THE PROMPT NAMES EVERY MISSION BY ITS OWN LABEL** — each mission against the vocab's own label,
 	# so a resolver pinned to one word fails the other two.
-	for mission in [HudExpeditionVocab.EXPEDITION_MISSION_SCOUT, HudExpeditionVocab.EXPEDITION_MISSION_DENY,
+	for mission in [HudExpeditionVocab.EXPEDITION_MISSION_SCOUT, HudExpeditionVocab.EXPEDITION_MISSION_STATION,
 			HudExpeditionVocab.EXPEDITION_MISSION_TRADE]:
 		var want := String(HudExpeditionVocab.EXPEDITION_MISSION_LABELS[mission]).to_lower()
 		var got: String = _hud._bandpanel._party_confirm_label({"expedition_mission": mission})
@@ -5979,18 +5557,6 @@ func _press_verb_send(meta: String) -> void:
 		_fail("the verb sheet built no send carrying `%s`" % meta)
 		return
 	send.emit_signal("pressed")
-
-## The world herd with `id` out of the standing quarry fixtures, or `{}`.
-func _quarry_herd_by_id(id: String) -> Dictionary:
-	for herd in _quarry_herd_fixtures():
-		if String((herd as Dictionary).get("id", "")) == id:
-			return herd
-	return {}
-
-## The tile_info a hover or a click on a hex holding every herd in `herds` delivers.
-func _quarry_tile_info_all(herds: Array) -> Dictionary:
-	var first: Dictionary = herds[0]
-	return {"x": int(first["x"]), "y": int(first["y"]), "herds": herds}
 
 ## THE SHEET IS IN ITS BAND'S DRAWER, AS THE VERB THAT OPENED IT, AND NOWHERE ON THE PANEL.
 func _assert_verb_sheet_mounted(state_name: String, mission: String) -> void:
@@ -6089,91 +5655,102 @@ func _assert_scout_click_commits() -> void:
 func _record_orders(orders: Dictionary) -> Array[Callable]:
 	var on_move := func(_payload: Dictionary) -> void:
 		orders["move_band"] = int(orders.get("move_band", 0)) + 1
-	var on_deny := func(_payload: Dictionary) -> void:
-		orders["send_denial_raid"] = int(orders.get("send_denial_raid", 0)) + 1
+	var on_scout := func(_payload: Dictionary) -> void:
+		orders["send_expedition"] = int(orders.get("send_expedition", 0)) + 1
 	_hud.move_band_requested.connect(on_move)
-	_hud.send_denial_raid_requested.connect(on_deny)
-	return [on_move, on_deny]
+	_hud.send_expedition_requested.connect(on_scout)
+	return [on_move, on_scout]
 
 func _stop_recording_orders(recorders: Array[Callable]) -> void:
 	_hud.move_band_requested.disconnect(recorders[0])
-	_hud.send_denial_raid_requested.disconnect(recorders[1])
+	_hud.send_expedition_requested.disconnect(recorders[1])
 
-## **MOVE ARMED, THEN THE DENY SHEET'S SEND: THE DENY PICK REPLACES IT.** Move is armed straight through
-## `TargetingController.begin_move_band` — the action bar's Move closes the sheet first, so only the
-## entry point itself can put the two side by side — and the Send then arms the herd pick. One click
-## on the herd sends the raid and nothing else, and the banner says DENY.
+## **MOVE ARMED, THEN THE SCOUT SHEET'S SEND: THE SCOUT PICK REPLACES IT.** Move is armed straight
+## through `TargetingController.begin_move_band` — the action bar's Move closes the sheet first, so only
+## the entry point itself can put the two side by side — and the Send then arms the tile pick. One click
+## sends the scout and nothing else, and the banner says SCOUT.
 func _assert_verb_pick_replaces_move() -> void:
-	await _open_verb_sheet(HudComposeVocab.VERB_DENY)
-	_hud._bandpanel._send_expedition_count = DENIAL_PARTY
-	_hud._bandpanel.rerender()
-	await _settle()
+	await _open_verb_sheet(HudComposeVocab.VERB_SCOUT)
 	_hud._targeting.begin_move_band(_hud._band_labor.panel_band())
 	await _settle()
-	_assert_band_panel("precondition: Move is armed under the open Deny sheet (\"%s\")"
+	_assert_band_panel("precondition: Move is armed under the open Scout sheet (\"%s\")"
 			% _hud._targeting.banner_text(),
 		_hud._targeting.banner_text().begins_with(TargetingController.MOVE_COMMAND.to_upper())
 			and _verb_sheet() != null)
-	_press_verb_send(HudWidgets.SEND_DENIAL_CONFIRM_META)
+	_press_verb_send(HudWidgets.SEND_EXPEDITION_CONFIRM_META)
 	await _settle()
-	_assert_band_panel("the Deny send takes the banner off MOVE (\"%s\")" % _hud._targeting.banner_text(),
+	_assert_band_panel("the Scout send takes the banner off MOVE (\"%s\")" % _hud._targeting.banner_text(),
 		_hud._targeting.banner_text().begins_with(
-			TargetingController.DENY_PICK_COMMAND.to_upper()))
+			TargetingController.VERB_PICK_COMMAND_SCOUT.to_upper()))
 	var orders := {}
 	var recorders := _record_orders(orders)
-	_hud.notify_targeting_click(_quarry_tile_info(_quarry_herd_fixtures()[0]))
+	_hud.notify_targeting_click(_scout_click_tile_info())
 	_stop_recording_orders(recorders)
 	await _settle()
-	_assert_band_panel("…and the click sends the raid ALONE (%s)" % str(orders),
-		int(orders.get("send_denial_raid", 0)) == 1 and int(orders.get("move_band", 0)) == 0)
+	_assert_band_panel("…and the click sends the scout ALONE (%s)" % str(orders),
+		int(orders.get("send_expedition", 0)) == 1 and int(orders.get("move_band", 0)) == 0)
 	_assert_band_panel("…leaving nothing armed", not _hud.is_targeting_active())
 
-## **THE DENY PICK ARMED, THEN MOVE: MOVE REPLACES IT.** The displaced pick is announced
+## **THE SCOUT PICK ARMED, THEN MOVE: MOVE REPLACES IT.** The displaced pick is announced
 ## (`verb_pick_cancelled`), so the sheet re-renders with its send un-armed. One click sends the move and
 ## nothing else, and the banner says MOVE. The optimistic move it records is dropped again after.
 func _assert_move_replaces_verb_pick() -> void:
-	await _open_verb_sheet(HudComposeVocab.VERB_DENY)
-	_hud._bandpanel._send_expedition_count = DENIAL_PARTY
-	_hud._bandpanel.rerender()
-	await _settle()
-	_press_verb_send(HudWidgets.SEND_DENIAL_CONFIRM_META)
+	await _open_verb_sheet(HudComposeVocab.VERB_SCOUT)
+	_press_verb_send(HudWidgets.SEND_EXPEDITION_CONFIRM_META)
 	await _settle()
 	var band: Dictionary = _hud._band_labor.panel_band()
 	_hud._targeting.begin_move_band(band)
 	await _settle()
-	var send := _find_meta_control(_sheet_root(), HudWidgets.SEND_DENIAL_CONFIRM_META) as Button
-	_assert_band_panel("Move over an armed Deny pick takes the banner to MOVE (\"%s\")"
+	var send := _find_meta_control(_sheet_root(), HudWidgets.SEND_EXPEDITION_CONFIRM_META) as Button
+	_assert_band_panel("Move over an armed Scout pick takes the banner to MOVE (\"%s\")"
 			% _hud._targeting.banner_text(),
 		_hud._targeting.banner_text().begins_with(TargetingController.MOVE_COMMAND.to_upper())
-			and not _hud._targeting.is_verb_pick_armed(HudComposeVocab.COMPOSE_MISSION_DENY))
+			and not _hud._targeting.is_verb_pick_armed(HudComposeVocab.COMPOSE_MISSION_SCOUT))
 	_assert_band_panel("…and the sheet's send is no longer drawn armed",
 		send != null and not send.button_pressed)
 	var orders := {}
 	var recorders := _record_orders(orders)
-	var herd_tile := _quarry_tile_info(_quarry_herd_fixtures()[0])
-	_hud.notify_targeting_click(herd_tile)
+	_hud.notify_targeting_click(_scout_click_tile_info())
 	_stop_recording_orders(recorders)
 	await _settle()
 	_assert_band_panel("…and the click sends the move ALONE (%s)" % str(orders),
-		int(orders.get("move_band", 0)) == 1 and int(orders.get("send_denial_raid", 0)) == 0)
+		int(orders.get("move_band", 0)) == 1 and int(orders.get("send_expedition", 0)) == 0)
 	_hud.drop_pending_move({"pending_entity": int(band.get("entity", -1))})
 	_hud._bandpanel.close_verb_form()
 	await _settle()
 
+## The tile_info the scout click delivers.
+func _scout_click_tile_info() -> Dictionary:
+	return {"x": SCOUT_TARGET_TILE.x, "y": SCOUT_TARGET_TILE.y, "visibility_state": "active"}
+
+## The second band the occupant-change state adds.
+const NEIGHBOUR_BAND_ENTITY := 977
+
 ## **CYCLING OFF THE VERB'S BAND ON ITS OWN HEX ENDS THE VERB.** The sheet mounts only while the band
-## is the selection, so a verb kept past that would be a hidden form whose herd highlight, click capture
+## is the selection, so a verb kept past that would be a hidden form whose highlight, click capture
 ## and Esc claim all stayed live. Both stops a hex cycle offers besides the band — the land and a herd.
 func _assert_occupant_change_closes_the_verb() -> void:
 	var main_script: Script = load("res://src/scripts/Main.gd")
+	# A second band of the same people, so the Trade sheet has a hex to highlight.
+	var neighbour := _band_fixture()
+	neighbour["entity"] = NEIGHBOUR_BAND_ENTITY
+	neighbour["id"] = "Neighbour band"
+	neighbour.erase("band_id")
+	neighbour["current_x"] = SCOUT_TARGET_TILE.x
+	neighbour["current_y"] = SCOUT_TARGET_TILE.y
+	_push_bands([_band_fixture(), neighbour])
+	_select_panel_band_on_its_hex()
+	await _settle()
 	var band: Dictionary = _hud._band_labor.panel_band()
 	var tile := SourceForecast.band_tile(band)
-	var herd_here: Dictionary = (_quarry_herd_fixtures()[0] as Dictionary).duplicate(true)
+	var herd_here: Dictionary = (_herd_fixtures()[0] as Dictionary).duplicate(true)
 	herd_here["x"] = tile.x
 	herd_here["y"] = tile.y
+	herd_here["huntable"] = true
 	herd_here["tile_info"] = {"x": tile.x, "y": tile.y, "visibility_state": "active"}
 	for stop in ["land", "herd"]:
-		await _open_verb_sheet(HudComposeVocab.VERB_DENY)
-		_assert_band_panel("precondition (%s): the Deny sheet is open and its herds glow" % stop,
+		await _open_verb_sheet(HudComposeVocab.VERB_TRADE)
+		_assert_band_panel("precondition (%s): the Trade sheet is open and its highlight is up" % stop,
 			_hud.is_verb_form_open() and _hud._targeting.is_preselect_on())
 		if stop == "land":
 			_hud.show_land_selection()
@@ -6188,32 +5765,17 @@ func _assert_occupant_change_closes_the_verb() -> void:
 			main_script.escape_claimant(false, _hud.is_compose_sheet_open(),
 				_hud.is_targeting_active(), false, false, _hud.is_verb_form_open())
 				!= main_script.ESC_VERB_FORM)
+	_push_bands([_scout_expedition_fixture(), _band_fixture(), _field_party_fixture()])
 	_select_panel_band_on_its_hex()
 	await _settle()
 
 ## Where the scout click lands — an open tile away from the band and its herds.
 const SCOUT_TARGET_TILE := Vector2i(66, 14)
 
-## **WHAT THE BANNER SAYS OVER THE HOVERED HEX** — `<VERB> <band> → <subject> · <line>`, asserted on the
-## tail by EQUALITY so a banner carrying a second clause fails. `line == ""` asserts the subject alone.
-func _assert_banner_states(label: String, subject: String, line: String) -> void:
-	var banner: String = _hud._targeting.banner_text()
-	var band_name := HudFormat.band_name(_hud._band_labor.panel_band())
-	var lead := "%s %s " % [band_name, HudComposeVocab.VERB_HOVER_ARROW]
-	var at := banner.find(lead)
-	var tail := banner.substr(at + lead.length()) if at >= 0 else ""
-	if line == "":
-		_assert_band_panel("%s: the banner names %s — \"%s\"" % [label, subject, banner],
-			tail.begins_with(subject + HudComposeVocab.VERB_HOVER_JOIN))
-		return
-	var want := HudComposeVocab.VERB_HOVER_DETAIL_FORMAT % [subject, line]
-	_assert_band_panel("%s: the banner states \"%s\" — got \"%s\"" % [label, want, banner],
-		tail == want)
-
 ## **THE BAND VERBS LEAD THE ACTION BAR, IN ORDER, AHEAD OF THE PANEL'S OWN ⚒ AND ▲.** Spelled out
 ## rather than read off `HudComposeVocab.BAND_VERBS`, whose order is the claim.
 const EXPECTED_ACTION_IDS: Array[StringName] = [
-	HudComposeVocab.VERB_MOVE, HudComposeVocab.VERB_SCOUT, HudComposeVocab.VERB_DENY,
+	HudComposeVocab.VERB_MOVE, HudComposeVocab.VERB_SCOUT,
 	HudComposeVocab.VERB_TRADE, HudComposeVocab.VERB_SPLIT,
 	BandCityPanel.ACTION_PRODUCTION, BandCityPanel.ACTION_KNOWLEDGE,
 ]
@@ -6222,10 +5784,10 @@ func _assert_band_verbs_registered() -> void:
 	var ids: Array[StringName] = []
 	for spec in _panel._actions:
 		ids.append(StringName((spec as Dictionary)[BandCityPanel.ACTION_SPEC_ID]))
-	_assert_band_panel("the action bar carries the five band verbs, then ⚒ and ▲ (%s)" % str(ids),
+	_assert_band_panel("the action bar carries the four band verbs, then ⚒ and ▲ (%s)" % str(ids),
 		ids == EXPECTED_ACTION_IDS)
 
-## **THE PARTIES ZONE CARRIES NO COMMANDS.** Its list stays; the Scout/Deny/Trade/Split footer is gone,
+## **THE PARTIES ZONE CARRIES NO COMMANDS.** Its list stays; the Scout/Trade/Split footer is gone,
 ## so nothing under the zone is a verb button or a send.
 func _assert_parties_zone_has_no_footer() -> void:
 	var zone: Node = _zone_of(BandCityPanel.ZONE_PARTIES)
@@ -6234,14 +5796,13 @@ func _assert_parties_zone_has_no_footer() -> void:
 		return
 	_assert_band_panel("…and carries no command footer — no verb and no send under it",
 		_find_meta_control(zone, HudWidgets.VERB_BUTTON_META) == null
-			and _find_meta_control(zone, HudWidgets.SEND_EXPEDITION_CONFIRM_META) == null
-			and _find_meta_control(zone, HudWidgets.SEND_DENIAL_CONFIRM_META) == null)
+			and _find_meta_control(zone, HudWidgets.SEND_EXPEDITION_CONFIRM_META) == null)
 	_assert_band_panel("…while its list of parties stays",
 		_has_label_containing(zone, HudWorkVocab.ZONE_HEADER_PARTIES.to_upper()))
 
 ## **EVERY VERB'S PRESS REACHES THE ONE DISPATCH.** Each is pressed through the panel's REAL
 ## `action_invoked` edge and judged by what the dispatch does with it: Move arms its tile pick, and the
-## four sheet verbs open their sheet on the band's own hex with NO pick armed — the target is the
+## three sheet verbs open their sheet on the band's own hex with NO pick armed — the target is the
 ## sheet's last step. Each is then closed through the sheet's own close.
 func _assert_band_verbs_dispatch() -> void:
 	var band_entity := int(_hud._band_labor.panel_band().get("entity", -1))
@@ -6254,7 +5815,6 @@ func _assert_band_verbs_dispatch() -> void:
 		_hud._targeting.banner_text().contains(HudFormat.band_name(_hud._band_labor.panel_band())))
 	_hud.cancel_active_targeting()
 	for pair in [[HudComposeVocab.VERB_SCOUT, HudComposeVocab.COMPOSE_MISSION_SCOUT],
-			[HudComposeVocab.VERB_DENY, HudComposeVocab.COMPOSE_MISSION_DENY],
 			[HudComposeVocab.VERB_TRADE, HudComposeVocab.COMPOSE_MISSION_TRADE],
 			[HudComposeVocab.VERB_SPLIT, HudComposeVocab.COMPOSE_MISSION_SPLIT]]:
 		_panel.action_invoked.emit(pair[0])
@@ -6273,7 +5833,7 @@ func _assert_band_verbs_dispatch() -> void:
 func _assert_verbs_gate_on_idle() -> void:
 	var gates := {
 		HudComposeVocab.VERB_MOVE: true, HudComposeVocab.VERB_SCOUT: false,
-		HudComposeVocab.VERB_DENY: false, HudComposeVocab.VERB_TRADE: false,
+		HudComposeVocab.VERB_TRADE: false,
 		HudComposeVocab.VERB_SPLIT: true,
 	}
 	for id in gates:
@@ -7692,14 +7252,6 @@ func _collect_zone_overflow(node: Node, bounds: Rect2, failures: Array[String]) 
 ##
 # **THE PARTY-LADDER BLOCK IS GONE, AND SO IS EVERYTHING IT PINNED.**
 #
-# `_assert_party_past_the_rungs_is_quoted`, `_assert_party_ladder_rounding`, `_ladder_hunt_estimates`,
-# `_denial_ladder_rows`, `denial_herd_of` and the four `LADDER_*` / `DENIAL_LADDER_*` constants all
-# existed to pin ONE behaviour: the snapshot's estimate tables sampled floor x party on a ladder, so a
-# composed party usually fell between two rungs, the client quoted the nearest, and the sheet had to
-# NAME the party the figures were costed for. Every one of those claims is unreachable now — the sim
-# is asked for the exact party and answers it, so there is no rung, no rounding and no note. They are
-# deleted rather than repointed: an assertion that a value equals itself is not a test.
-
 ## Find a Control carrying `meta` with a specific VALUE — the identity handle on one of a family of
 ## controls built by a shared builder (the work inspector's priority rungs).
 func _find_meta_control_valued(node: Node, meta: String, value: Variant) -> Control:
@@ -8905,7 +8457,7 @@ func _faction_roster() -> Array:
 		{"material_id": BILL_MATERIAL, "amount": FACTION_SECOND_BAND_BILL_INCOME}]
 	second["material_store"] = [
 		{"material_id": BILL_MATERIAL, "amount": FACTION_SECOND_BAND_BILL_STORE}]
-	return [first, second, _raid_party_fixture()]
+	return [first, second, _field_party_fixture()]
 
 ## The roster's two standing bills, written as the ANSWERS the page has to come out at. The first
 ## band's bench exactly meets its pens (an ∞ runway on a live bill, which is a real state and not a
@@ -9448,8 +9000,8 @@ func _assert_faction_party_row_jumps_home(parties_zone: Node) -> void:
 	if link == null:
 		_assert_band_panel("faction page: the party row's name link is reachable", false)
 		return
-	var home := int(_raid_party_fixture().get("home_band_entity", -1))
-	var party := int(_raid_party_fixture().get("entity", -1))
+	var home := int(_field_party_fixture().get("home_band_entity", -1))
+	var party := int(_field_party_fixture().get("entity", -1))
 	link.emit_signal("pressed")
 	# **TWO CLAIMS, because the two failures look nothing alike and one of them is silent.** Binding the
 	# PARTY's entity to this link routes it through `jump_to_band_entity`, which cannot resolve a party
@@ -9531,6 +9083,24 @@ func _assert_faction_cycler() -> void:
 	_hud.cycle_panel_band(BandCityPanel.CYCLE_NEXT)
 	_assert_band_panel("faction cycler: left on a band for the states that follow",
 		not _hud._bandpanel._panel_is_faction)
+
+## Redraws of the faction page, enough that one object kept per draw stands clear of zero.
+const FACTION_LEAK_REDRAWS := 40
+
+## A redrawn faction page frees the `TribePage` it replaces (#1221). The page is a local of the
+## controller, so the claim is made on the engine's object count: settled before and after.
+func _assert_faction_redraw_frees_pages() -> void:
+	_hud._bandpanel.render_faction()
+	await _settle()
+	await _settle()
+	var before := int(Performance.get_monitor(Performance.OBJECT_COUNT))
+	for _draw in FACTION_LEAK_REDRAWS:
+		_hud._bandpanel.render_faction()
+		await _settle()
+	await _settle()
+	var grown := int(Performance.get_monitor(Performance.OBJECT_COUNT)) - before
+	_assert_band_panel("faction redraw: %d redraws keep no objects (%d grown)" % [FACTION_LEAK_REDRAWS, grown],
+		grown < FACTION_LEAK_REDRAWS)
 
 ## CLICKING A FACTION CARET OPENS ITS POPOVER AND LEAVES THE PAGE UP.
 ##
@@ -12195,6 +11765,7 @@ func _follow_row_states() -> void:
 	_assert_follow_toggle_resends()
 	await _need_row_states()
 	_assert_need_toggle_off_resends()
+	await _kill_left_row_state()
 
 ## The need-row band: the followed mammoth row holds NO standing hands (the sim's rule), the other two
 ## hunt rows and a forage row are the donors. `muster` 0 is a waiting row.
@@ -12541,6 +12112,57 @@ func _assert_need_toggle_off_resends() -> void:
 			+ "got %s" % str(lines))
 	else:
 		print("band_panel_preview: assert OK — following off sends an ordinary hunt (%s)" % lines[0])
+	_hud._band_labor._pending_labor.clear()
+	_push_bands([_follow_band_fixture(false)])
+
+## **A COMMITTED ROW THAT LEAVES ITS KILL** (`leaveKill`, floor Everything, a herd past the work range):
+## line two reads `Kill left` where a rate would be, nothing calls it overstaffed for paying 0, and a
+## re-send of the row carries the flag unless it states a floor above Everything.
+func _kill_left_row_state() -> void:
+	var herds := _follow_herd_fixtures(FOLLOW_BAND_TILE, FOLLOW_NO_NEXT)
+	var boar: Dictionary = herds[2]
+	boar["x"] = FOLLOW_BEHIND_TILE.x
+	_set_world_herds(herds)
+	var band := _follow_band_fixture(false)
+	var row: Dictionary = (band["labor_assignments"] as Array)[2]
+	row["floor"] = SourceForecast.FLOOR_MIN
+	row["leaveKill"] = true
+	row["actual_yield"] = 0.0
+	row["sustainable_yield"] = 0.0
+	row["realized_yield"] = 0.0
+	row["hunt_useful_workers"] = 0
+	_push_bands([band])
+	_panel.set_dock(SIDE_LEFT)
+	_panel.set_active_tab(&"work")
+	await _settle()
+	await _save("band_panel_kill_left")
+	_assert_zones_within_bounds()
+	_assert_work_zone_readable()
+	_assert_zone_content_fits()
+	var found: Array[String] = []
+	for node in _collect_meta_controls(_panel, HudWorkVocab.WORK_ROW_ACCOUNTS_META):
+		found.append(String(node.get_meta(HudWorkVocab.WORK_ROW_ACCOUNTS_META)))
+	var kill_left := found.filter(func(t: String) -> bool: return t.begins_with(SourceForecast.KILL_LEFT_TEXT))
+	_assert_band_panel("a row leaving its kill reads `Kill left` in place of a rate (%s)" % str(found),
+		kill_left.size() == 1)
+	var stamped: Dictionary = _hud._band_labor.player_band()
+	var models := _hud._bandpanel._work_source_models(stamped)
+	var model := {}
+	for candidate in models:
+		if String((candidate as Dictionary).get("herd_id", "")) == FOLLOW_RESIDENT_HERD_ID:
+			model = candidate
+	_assert_band_panel("…and is not called overstaffed for paying 0 (note \"%s\")" % model.get("note", ""),
+		String(model.get("note", "")) == "")
+	var lines: Array[String] = []
+	var recorder := func(p: Dictionary) -> void:
+		lines.append(String(MAIN_SCRIPT.format_assign_labor(p).get("line", "")))
+	_hud.assign_labor_requested.connect(recorder)
+	_hud._bandpanel._emit_work_assign(stamped, model, FOLLOW_CREW)
+	_hud._bandpanel._emit_work_assign(stamped, model, FOLLOW_CREW, SourceForecast.DEFAULT_HARVEST_FLOOR)
+	_hud.assign_labor_requested.disconnect(recorder)
+	_assert_band_panel("a re-send keeps leave_kill, and a floor above Everything drops it (%s)" % str(lines),
+		lines.size() == 2 and lines[0].ends_with(MAIN_SCRIPT.LEAVE_KILL_TOKEN)
+			and not lines[1].contains(MAIN_SCRIPT.LEAVE_KILL_TOKEN))
 	_hud._band_labor._pending_labor.clear()
 	_push_bands([_follow_band_fixture(false)])
 
@@ -13616,202 +13238,8 @@ func _assert_rung_offers_open_tracks() -> void:
 func _herd_fixtures() -> Array:
 	return [
 		{"id": "game_deer_07", "species": "Red Deer", "x": 68, "y": 15, "population": 120, "ecology_phase": "stressed"},
-		# Carries a denial table, so a raid party bound to it answers a `Collapse:` row.
-		{"id": "game_deer_79", "species": "Roe Deer", "x": 64, "y": 11, "population": 90, "ecology_phase": "thriving",
-			"denial_estimates": _denial_viable_rows()},
+		{"id": "game_deer_79", "species": "Roe Deer", "x": 64, "y": 11, "population": 90, "ecology_phase": "thriving"},
 	]
-
-## The QUARRY herd for the party compose sheet: a Wild Boar carrying the band FLOW ceilings and the
-## denial table. It sits 4 tiles from the band at (71,18), so the travel term is exercised too.
-## The two quarry herds the parties compose sheet is judged on. **`denial_rows` swaps the FAR herd's
-## denial table and nothing else** (`docs/plan_denial_raid.md`) — the viable and the repelled frames
-## must differ only in the sim's answer, or a "the verdict changed" assertion would be satisfied by
-## two different herds rather than by two different forecasts.
-func _quarry_herd_fixtures(denial_rows: Array = []) -> Array:
-	var herd := {
-		"id": QUARRY_FAR_HERD_ID, "species": "Wild Boar", "x": QUARRY_FAR_X, "y": QUARRY_FAR_Y,
-		"population": 140, "ecology_phase": "thriving", "huntable": true,
-		"per_worker_yield": 0.8, "food_per_animal": QUARRY_FOOD_PER_ANIMAL,
-		"hunt_policy_ceilings": {
-			"sustain": 0.30, "surplus": 1.20, "deplete": 0.60, "eradicate": 0.0,
-		},
-	}
-	var denial_table := denial_rows if not denial_rows.is_empty() else _denial_viable_rows()
-	herd["denial_estimates"] = denial_table
-	# The COMBAT GATE's two herd terms (`docs/plan_hunt_through_combat.md` §4.2). They exist here for
-	# the kit-mismatch frame, which suppresses the estimate tables and renders the gate in their place:
-	# without them the gate answers `stated == false` and the frame would show a sheet that says
-	# nothing at all. Chosen so the gate DISCRIMINATES between the kits — at the big-game tier (20) the
-	# effective attack is 18 and the line states the effort, bare-handed (1) it is 0 and the line
-	# refuses outright, which is exactly the `none` party's honest verdict.
-	herd["defense"] = QUARRY_DEFENSE
-	herd["durability"] = QUARRY_DURABILITY
-	# A second huntable herd near the band.
-	var near := {
-		"id": QUARRY_NEAR_HERD_ID, "species": "Roe Deer", "x": QUARRY_NEAR_X, "y": QUARRY_NEAR_Y,
-		"population": 90, "ecology_phase": "thriving", "huntable": true,
-		"per_worker_yield": 0.8,
-		"hunt_policy_ceilings": {"sustain": 0.20, "surplus": 0.80, "deplete": 0.40, "eradicate": 0.0},
-	}
-	# A third huntable herd standing ON THE BAND'S TILE. A DENIAL raid must take it, because denial
-	# erases a herd rather than harvesting one. It carries the same viable denial table as the boar, so
-	# the two frames differ only in the WALK, which is the term under test.
-	var home := {
-		"id": QUARRY_HOME_HERD_ID, "species": QUARRY_HOME_SPECIES,
-		"x": QUARRY_HOME_X, "y": QUARRY_HOME_Y,
-		"population": 260, "ecology_phase": "thriving", "huntable": true,
-		"per_worker_yield": 0.6, "food_per_animal": QUARRY_FOOD_PER_ANIMAL,
-		"hunt_policy_ceilings": {"sustain": 0.25, "surplus": 1.00, "deplete": 0.50, "eradicate": 0.0},
-		"denial_estimates": denial_table,
-	}
-	return [herd, near, home]
-
-## **TWO ELIGIBLE QUARRIES ON ONE HEX** — the reported pair; the picker accepts either. Their ORDER is the fixture's claim as much as their contents: the compose
-## sheet is staged on the FIRST (the warren, what a tile click would resolve to), and reaching the
-## second is exactly what the chooser exists for.
-##
-## The wolf is INEDIBLE, which is why it is the second herd rather than a second rabbit: it pays
-## pelts and no meat, so the two rows read differently at every register a live server would produce
-## them at — and a denial raid on it brings nothing home at all.
-func _shared_tile_quarry_fixtures() -> Array:
-	var food_herd := {
-		"id": SHARED_TILE_FOOD_HERD_ID, "species": SHARED_TILE_FOOD_SPECIES,
-		"x": SHARED_TILE_X, "y": SHARED_TILE_Y,
-		"population": 320, "ecology_phase": "thriving", "huntable": true,
-		"per_worker_yield": 0.9, "food_per_animal": SHARED_TILE_FOOD_PER_ANIMAL,
-		"hunt_policy_ceilings": {"sustain": 0.40, "surplus": 1.40, "deplete": 0.70, "eradicate": 0.0},
-		"denial_estimates": _denial_viable_rows(),
-	}
-	var pelt_herd := {
-		"id": SHARED_TILE_PELT_HERD_ID, "species": SHARED_TILE_PELT_SPECIES,
-		"x": SHARED_TILE_X, "y": SHARED_TILE_Y,
-		"population": 40, "ecology_phase": "thriving", "huntable": true,
-		# No food account at all — an inedible quarry's provisions rate is a structural zero, not a
-		# reading, so the whole food half is absent rather than set to 0.0.
-		"denial_estimates": _denial_pelt_only_rows(),
-	}
-	return [food_herd, pelt_herd]
-
-## The viable denial table with its FOOD accounts struck out — the inedible quarry's version. A raid
-## on a wolf pack kills the same animals and hauls the same pelts; there is no meat to bring home and
-## none to leave rotting on the range, so both food halves are zero rather than the boar's numbers.
-##
-## **AND IT WASTES NOTHING, WHICH IS A FACT ABOUT THE PRODUCT RATHER THAN ABOUT THE PARTY.**
-## `carry_room_biomass` answers `NO_CARRY_BOUND` for a species paying no provisions — the pack is
-## measured in provisions, so a quarry that pays none never fills it — and the sim's own take then
-## carries every kill (`take.wasted` is empty). So the party hauls the WHOLE pelt yield and both
-## waste halves are zero; inheriting the boar's food-bound carry share here would have quoted a wolf
-## pack losing three quarters of its hides to a pack it cannot fill.
-## **AND WHAT IT DOES BRING HOME IS `delivered_material`.** With the food halves struck out, this
-## table's take line stated its kills and stopped — a mission that destroys and salvages nothing,
-## which is false: the party hauls every pelt. Composed off the row's own kill count so the haul moves
-## with the party, exactly as the food half does on the boar table beside it.
-func _denial_pelt_only_rows() -> Array:
-	var rows: Array = []
-	for row_variant in _denial_viable_rows():
-		var row: Dictionary = (row_variant as Dictionary).duplicate(true)
-		row["delivered_food"] = 0.0
-		row["wasted_food"] = 0.0
-		row[SourceForecast.TRIP_DELIVERED_MATERIAL_KEY] = [
-			{"material_id": DENIAL_PELT_MATERIAL_ID,
-				"amount": float(row.get("animals_killed", 0)) * DENIAL_PELT_PER_ANIMAL},
-		]
-		rows.append(row)
-	return rows
-
-## The DENIAL raid's pre-launch table — an ARRAY with ONE row per party size and no other axis: denial
-## carries no floor and no fill target, so party size is the only thing there is to sample and a
-## row's `party_workers` is its id.
-##
-## `outcome` is on every row because the client renders nothing numeric without it, and a `0` turn
-## count means "not within the horizon on that end" rather than "immediately".
-## **`parties` states the AXIS where it is not `1..N`.** Every table below the ladder assertions samples
-## contiguously, which is what an empty `parties` means; the ladder fixture states its own rungs, since
-## the sampled axis is exactly what those assertions are about.
-func _denial_rows(outcome: String, turns_row: Array, low_row: Array, high_row: Array,
-		kills_row: Array, parties: Array = []) -> Array:
-	var rows: Array = []
-	for i in kills_row.size():
-		var party: int = int(parties[i]) if i < parties.size() else i + 1
-		var killed := int(kills_row[i])
-		var killed_food := float(killed) * QUARRY_FOOD_PER_ANIMAL
-		# What the pack holds, never what it killed: the raid banks a rounding error on the way home.
-		var hauled := minf(killed_food, float(party) * DENIAL_CARRY_PER_WORKER)
-		var hauled_share := (hauled / killed_food) if killed_food > 0.0 else 0.0
-		# **BOTH PRODUCTS COME OFF ONE CONVERSION OF THE SAME BIOMASS**, which is what the sim does
-		# (`hunt_yield.apply(take.carried)` beside `hunt_yield.apply(take.wasted)`): the pelts ride
-		# whichever share of the kill the pack held, and the rest is left on the range with the meat.
-		rows.append({
-			"party_workers": party,
-			"turns_to_collapse": int(turns_row[i]),
-			"turns_to_collapse_low": int(low_row[i]),
-			"turns_to_collapse_high": int(high_row[i]),
-			"outcome": outcome,
-			"animals_killed": killed,
-			"delivered_food": hauled,
-			"wasted_food": killed_food - hauled,
-		})
-	return rows
-
-## A raid that gets there: `past_recovery`, with a real turn band.
-func _denial_viable_rows() -> Array:
-	return _denial_rows(SourceForecast.DENIAL_OUTCOME_PAST_RECOVERY,
-		DENIAL_TURNS_ROW, DENIAL_LOW_ROW, DENIAL_HIGH_ROW, DENIAL_KILLS_ROW)
-
-## A raid that never gets there: `repelled`, every turn row `0` (not within the horizon on either
-## end) and a small but NON-ZERO kill count — the party is outbred, not incapable.
-func _denial_repelled_rows() -> Array:
-	var zeroes := [0, 0, 0, 0, 0, 0, 0, 0]
-	return _denial_rows(SourceForecast.DENIAL_OUTCOME_REPELLED,
-		zeroes, zeroes, zeroes, DENIAL_REPELLED_KILLS_ROW)
-
-## **THE OPEN-HIGH TABLE — every row bounded on the expectation and the good run, unbounded on the
-## bad one.** `high == 0` is the wire's own "not within the horizon on that end"; the sim really does
-## publish this shape (a raid whose unlucky draws run past the 60-turn projection), and it is the shape
-## the verdict copy shipped wrong. Flat across party sizes, since the claim is the SENTENCE and a
-## descending table would only invite an assertion about which row was read.
-func _denial_open_high_rows() -> Array:
-	var kills: Array = []
-	var turns: Array = []
-	var low: Array = []
-	var zeroes: Array = []
-	for i in DENIAL_KILLS_ROW.size():
-		kills.append(int(DENIAL_KILLS_ROW[i]))
-		turns.append(DENIAL_OPEN_HIGH_TURNS)
-		low.append(DENIAL_OPEN_HIGH_LOW)
-		zeroes.append(0)
-	return _denial_rows(SourceForecast.DENIAL_OUTCOME_PAST_RECOVERY, turns, low, zeroes, kills)
-
-## **A TABLE WITH THE REQUIREMENT INSIDE IT** — every party below `DENIAL_DEEP_PARTY_NEEDED` is
-## `repelled`, that party and up are `past_recovery`. This is the shape the sim publishes for a herd
-## whose requirement outruns `maxExpeditionPartySize`: the party axis runs to whichever of that
-## ceiling and `denialPartyNeeded` is larger (`snapshot.fbs`), so the table STOPS at the requirement
-## rather than at 8 — which is also why a stepper dialled past it quotes no verdict at all.
-func _denial_needs_deep_party_rows() -> Array:
-	var kills: Array = []
-	var turns: Array = []
-	var low: Array = []
-	var high: Array = []
-	var zeroes: Array = []
-	for i in DENIAL_DEEP_PARTY_NEEDED:
-		kills.append((i + 1) * DENIAL_DEEP_KILLS_PER_WORKER)
-		turns.append(DENIAL_DEEP_TURNS)
-		low.append(DENIAL_DEEP_TURNS_LOW)
-		high.append(DENIAL_DEEP_TURNS_HIGH)
-		zeroes.append(0)
-	# Composed through `_denial_rows` twice rather than by hand, so both halves carry the payload
-	# arithmetic (what the pack holds, what is left on the range) the rest of this fixture set uses.
-	var repelled := _denial_rows(SourceForecast.DENIAL_OUTCOME_REPELLED, zeroes, zeroes, zeroes, kills)
-	var viable := _denial_rows(SourceForecast.DENIAL_OUTCOME_PAST_RECOVERY, turns, low, high, kills)
-	var rows: Array = []
-	for i in kills.size():
-		rows.append(viable[i] if i + 1 >= DENIAL_DEEP_PARTY_NEEDED else repelled[i])
-	return rows
-
-# `_assert_denial_party_needed_skips_horizon` and `_denial_party_needed_for` went with the sampled
-# denial axis. The requirement is `DenialRaidForecastReply.party_needed` now — searched contiguously
-# to the asking band's own last worker, server-side — so "which sampled rung does the client pick?"
-# is not a question the client answers any more.
 
 ## The PARSED text of the first `RichTextLabel` under `node` containing `text`, or `""`. The verdict
 ## and take lines are BBCode (`HudWidgets.forecast_label`), which `_has_label_containing` — a `Label`
@@ -13828,16 +13256,8 @@ func _rich_text_containing(node: Node, text: String) -> String:
 			return found
 	return ""
 
-# ---- THE KIT PICKER (`docs/plan_denial_raid.md`) -------------------------------------------------
+# ---- THE KIT PICKER -------------------------------------------------------------------------------
 
-## The picker CLOSED: it exists, its face names the selected kit, and the hint beneath it states this
-## band's EFFECTIVE tier.
-##
-## **THE HINT IS THE CLAIM, and it is composed from the fixture's own numbers rather than through
-## `KitRoster.tier_hint`** — an expectation re-derived through the function under test asserts
-## nothing. The carry is the BARE tier while the roster publishes 40 for this kit, so a hint quoting
-## the fresh number fails here and nowhere else; the attack is the EQUIPPED one on the same line,
-## which is what stops "quote the bare tier for everything" passing instead.
 ## **SWITCHING KITS MOVES THE SHEET'S NUMBERS** — the substitution the whole compose readout rides on.
 ##
 ## Reported from play, twice, and both defects were the same shape: arithmetic that *looked* right
@@ -14193,539 +13613,6 @@ func _kit_hunt_forecast(quarry: Dictionary, dispersion: float) -> Dictionary:
 		SourceForecast.SOURCE_KIND_HERD, "",
 		SourceForecast.floor_for_preset(SourceForecast.FLOOR_PRESET_STRIP))
 
-## A kit picker's FACE, judged art-or-glyph (issue #249) — the one place both assertion sites agree
-## on what a face is, so a change to the mechanism moves them together.
-##
-## **THE TWO BRANCHES ARE DIFFERENT CLAIMS, and the art one is the stronger.** With a mark the face
-## is the kit's NAME ALONE and the mark rides the `OptionButton`'s `icon` property, so the assertion
-## checks both halves: a face that still carried the glyph would fail the text, and a face that
-## dropped the glyph while never setting the icon would render the job namelessly and fail the icon.
-## Checking only the text would pass on exactly that second bug.
-##
-## ⛔ **THE MARK IS RESOLVED EXACTLY AS `KitRoster.build_kit_row` RESOLVES IT, fallback and all.**
-## A job absent from `KIT_JOB_MARKS` still draws art — `KIT_JOB_MARK_FALLBACK`'s satchel — so a
-## harness that resolved the id without that default would take the glyph branch and assert a face
-## the picker never renders: a FALSE failure on a job the client simply has not heard of.
-##
-## With `kit_fallback.png` shipped, NO job reaches the glyph face any more; the branch below survives
-## only for a failed LOAD, which `HudSprites`' `warn: true` would already be shouting about.
-func _assert_kit_picker_face(picker: OptionButton, job: String, kit_name: String,
-		label: String) -> void:
-	var sprite := HudSprites.for_mark(String(HudComposeVocab.KIT_JOB_MARKS.get(job,
-		HudComposeVocab.KIT_JOB_MARK_FALLBACK)))
-	if sprite != null:
-		_assert_band_panel(label,
-			picker.text == HudComposeVocab.KIT_PICKER_FACE_FORMAT_SPRITE % kit_name
-				and picker.icon == sprite)
-		return
-	_assert_band_panel(label, picker.text == HudComposeVocab.KIT_PICKER_FACE_FORMAT % [
-		String(HudComposeVocab.KIT_JOB_GLYPHS[job]), kit_name])
-
-func _assert_kit_picker_closed() -> void:
-	var picker := _find_meta_control(_sheet_root(), KitRoster.KIT_PICKER_META) as OptionButton
-	_assert_band_panel("the denial sheet carries a Kit picker", picker != null)
-	if picker == null:
-		return
-	# **THE FACE CARRIES NO `(default)` SUFFIX AND NO CARET**, which is the whole of what the
-	# `OptionButton` conversion has to get right: `select()` writes the item's own text into `text`,
-	# so a face equal to the LIST entry means the override never ran, and the equality catches it.
-	_assert_kit_picker_face(picker, KitRoster.JOB_HUNT, "Stalking kit",
-		"…whose face names the selected kit (\"%s\")" % picker.text)
-	# ⛔ **THE HINT LINE IS A SHORTFALL WARNING NOW, AND THIS BAND IS FULLY COVERED, SO THERE IS NONE.**
-	# It asserted `attack 20.0 · carry 8.0 per hunter · spears 74 · sled dry` — a row of tiers and item
-	# conditions, every part of which is retired. A raw rate with no denominator told a player nothing
-	# and was wrong besides: a tier is what ONE EQUIPPED worker gets, quoted beside a whole crew.
-	#
-	# **The ABSENCE is the claim, and it is not vacuous**: `compose_rungs`'s
-	# `_assert_the_kit_line_is_a_shortfall_warning` renders the same control for a band that IS short
-	# and gets a sentence, so a line that never mounts fails there rather than passing here.
-	var rendered := _find_meta_control(_sheet_root(), KitRoster.KIT_HINT_META) as Label
-	_assert_band_panel("…and a fully covered crew is given NO kit line to read (%s)"
-			% ("none" if rendered == null else "\"%s\"" % rendered.text),
-		rendered == null)
-
-## The picker OPEN. A screenshot cannot say which entry carries the radio dot, so the structure rides
-## here: the roster's hunt kits and only those, the composed one marked, the job default TAGGED, and
-## `none` LAST — which it is because the ROSTER authors it last and this client sorts nothing.
-##
-## **The MARK is now the `OptionButton`'s own**, not a hand-rolled `MENU_ENTRY_CHECKED` — the control
-## builds radio-check items and checks the selected one itself — so this reads `is_item_checked` to
-## assert that the SELECTED INDEX handed to the builder reached the popup.
-func _assert_kit_picker_open(picker: OptionButton) -> void:
-	_assert_band_panel("the Kit picker opens a menu", picker != null)
-	if picker == null:
-		return
-	var popup := picker.get_popup()
-	var labels: Array[String] = []
-	for i in popup.item_count:
-		labels.append(popup.get_item_text(i))
-	# The GATHERING kit lists `forage` alone, so its absence is the filter working rather than a
-	# roster that happens to hold two entries.
-	var want_labels: Array[String] = [
-		"Stalking kit" + HudComposeVocab.KIT_DEFAULT_ENTRY_SUFFIX, "No kit"]
-	_assert_band_panel("…listing exactly this verb's kits, the default tagged, `none` last — %s"
-			% str(labels),
-		labels == want_labels)
-	var checked: Array[String] = []
-	for i in popup.item_count:
-		if popup.is_item_checked(i):
-			checked.append(popup.get_item_text(i))
-	_assert_band_panel("…marking exactly the composed kit (%s)" % str(checked),
-		checked.size() == 1 and String(checked[0]).begins_with("Stalking kit"))
-
-## **WHAT THE DENIAL SHEET DOES NOT CARRY IS ITS SPECIFICATION.** No floor picker and no Policy row —
-## a denial party never stops engaging — and a plain primary send, the one that arms the herd pick.
-## **The heading is matched UPPER-CASED because `alloc_section_label` upper-cases what it is given**, so
-## the vocabulary const as written would match nothing and the clause would be vacuous.
-func _assert_denial_sheet_carries_no_floor() -> void:
-	_assert_band_panel("the denial sheet offers NO floor picker and no Policy row",
-		_find_meta_control(_sheet_root(), HudWidgets.POLICY_RUNG_META) == null
-			and not _has_label_containing(_sheet_root(), HudComposeVocab.COMPOSE_FIELD_POLICY.to_upper()))
-	var send := _find_meta_control(_sheet_root(), HudWidgets.SEND_DENIAL_CONFIRM_META) as Button
-	_assert_band_panel("…and its send is the plain one, live",
-		send != null and not send.disabled and not send.button_pressed
-			and send.text == String(SourceForecast.DENIAL_VERDICTS[
-				SourceForecast.DENIAL_OUTCOME_PAST_RECOVERY]["button"]))
-
-## The VIABLE hover. The verdict is composed from the VOCABULARY, never from `denial_verdict_text` — an
-## expectation re-derived through the formatter under test asserts nothing.
-##
-## **THE RANGE IS FROM LAUNCH, SO BOTH ENDS CARRY THE WALK OUT.** The sim's table counts raiding turns;
-## the party has to get there first. The expectation is stated from the harness's side (the constant
-## below, derived from this fixture's own geometry) so the two arrive at one string from opposite ends.
-## **THE EXPECTATION LEADS AND THE SPREAD FOLLOWS IT.**
-func _assert_denial_viable() -> void:
-	var quarry := "Wild Boar"
-	var want := String(SourceForecast.DENIAL_VERDICTS[
-		SourceForecast.DENIAL_OUTCOME_PAST_RECOVERY]["line"]) % quarry
-	want += SourceForecast.DENIAL_TURNS_LEAD_FORMAT % [
-		SourceForecast.DENIAL_TURNS_ONE_FORMAT % (
-			DENIAL_TURNS_ROW[DENIAL_PARTY - 1] + DENIAL_OUTBOUND_TRAVEL_TURNS),
-		SourceForecast.DENIAL_SPAN_FROM_LAUNCH]
-	want += SourceForecast.DENIAL_SPREAD_RANGE_FORMAT % [
-		DENIAL_LOW_ROW[DENIAL_PARTY - 1] + DENIAL_OUTBOUND_TRAVEL_TURNS,
-		DENIAL_HIGH_ROW[DENIAL_PARTY - 1] + DENIAL_OUTBOUND_TRAVEL_TURNS]
-	want += SourceForecast.DENIAL_TRAVEL_SPLIT_FORMAT % DENIAL_OUTBOUND_TRAVEL_TURNS
-	_assert_banner_states("the viable hover leads with the EXPECTATION and states the spread",
-		quarry, want)
-
-## The IN-REACH hover — the same viable verdict on a quarry the band is camped on top of. **Its claim
-## is the TRAVEL TERM**: the walk out is genuinely zero, so both ends of the collapse band are the sim's
-## own numbers unshifted, the sentence still names its span ("from launch", never bare), and the
-## breakdown clause is ABSENT rather than reading "(0 of them travel)". Equality carries the absence.
-func _assert_denial_in_reach_verdict() -> void:
-	var want := String(SourceForecast.DENIAL_VERDICTS[
-		SourceForecast.DENIAL_OUTCOME_PAST_RECOVERY]["line"]) % QUARRY_HOME_SPECIES
-	want += SourceForecast.DENIAL_TURNS_LEAD_FORMAT % [
-		SourceForecast.DENIAL_TURNS_ONE_FORMAT % (
-			DENIAL_TURNS_ROW[DENIAL_PARTY - 1] + QUARRY_HOME_OUTBOUND_TRAVEL_TURNS),
-		SourceForecast.DENIAL_SPAN_FROM_LAUNCH]
-	want += SourceForecast.DENIAL_SPREAD_RANGE_FORMAT % [
-		DENIAL_LOW_ROW[DENIAL_PARTY - 1] + QUARRY_HOME_OUTBOUND_TRAVEL_TURNS,
-		DENIAL_HIGH_ROW[DENIAL_PARTY - 1] + QUARRY_HOME_OUTBOUND_TRAVEL_TURNS]
-	_assert_banner_states("a quarry inside hunt reach is raidable, and reads sensibly at zero travel",
-		QUARRY_HOME_SPECIES, want)
-
-## The REPELLED hover. **The verdict is about the PARTY, and the whole line is the outcome, with no turn
-## clause appended** — equality, so a line that also quoted a number fails.
-func _assert_denial_repelled() -> void:
-	var quarry := "Wild Boar"
-	var party_line := String(SourceForecast.DENIAL_VERDICTS[
-		SourceForecast.DENIAL_OUTCOME_REPELLED]["line"]) % quarry
-	_assert_banner_states("a repelled raid is named in the PARTY's terms, with no turn count",
-		quarry, party_line)
-
-## **THE REPORTED VERDICT — a bounded expectation over an unbounded bad run.** The sentence must LEAD
-## with the expectation and SAY the bad run may not finish rather than dropping that end.
-func _assert_denial_open_high_verdict() -> void:
-	var quarry := "Wild Boar"
-	var want := String(SourceForecast.DENIAL_VERDICTS[
-		SourceForecast.DENIAL_OUTCOME_PAST_RECOVERY]["line"]) % quarry
-	want += SourceForecast.DENIAL_TURNS_LEAD_FORMAT % [
-		SourceForecast.DENIAL_TURNS_ONE_FORMAT % (
-			DENIAL_OPEN_HIGH_TURNS + DENIAL_OUTBOUND_TRAVEL_TURNS),
-		SourceForecast.DENIAL_SPAN_FROM_LAUNCH]
-	want += SourceForecast.DENIAL_SPREAD_OPEN_HIGH_FORMAT % (
-		DENIAL_OPEN_HIGH_LOW + DENIAL_OUTBOUND_TRAVEL_TURNS)
-	want += SourceForecast.DENIAL_TRAVEL_SPLIT_FORMAT % DENIAL_OUTBOUND_TRAVEL_TURNS
-	_assert_banner_states("an unbounded bad run still leads with the expectation", quarry, want)
-
-## **THE FIVE CLAUSE SHAPES, DRIVEN DIRECTLY.** Only two of them are reachable from a rendered frame
-## (the ordinary range and the open high), and the other three are exactly the ends where a lone
-## optimistic number could reappear. PNG-less for the reason the horizon guard is: a turn clause is a
-## string, and the sheet renders a plausible-looking sentence whichever draw it led with.
-func _assert_denial_turn_clause_shapes() -> void:
-	var travel := 1
-	var of_raiding := SourceForecast.DENIAL_TRAVEL_UNKNOWN
-	# 1 — all three bounded: the expectation leads, the spread follows, the split closes.
-	var ordinary := SourceForecast.denial_turns_clause({
-		"turns": 20, "low": 12, "high": 31, SourceForecast.DENIAL_TRAVEL_KEY: travel})
-	var want_ordinary := SourceForecast.DENIAL_TURNS_LEAD_FORMAT % [
-			SourceForecast.DENIAL_TURNS_ONE_FORMAT % 20, SourceForecast.DENIAL_SPAN_FROM_LAUNCH] \
-		+ SourceForecast.DENIAL_SPREAD_RANGE_FORMAT % [12, 31] \
-		+ SourceForecast.DENIAL_TRAVEL_SPLIT_FORMAT % travel
-	_assert_band_panel("a bounded band leads with the expectation — \"%s\"" % ordinary,
-		ordinary == want_ordinary)
-	# 3 — the EXPECTATION itself is unbounded, so only luck gets there. This is the one shape whose
-	# lead is the good run, and it must SAY the raid is not expected to finish.
-	var lucky := SourceForecast.denial_turns_clause({
-		"turns": 0, "low": 12, "high": 0, SourceForecast.DENIAL_TRAVEL_KEY: travel})
-	var want_lucky := SourceForecast.DENIAL_ONLY_GOOD_RUN_LEAD_FORMAT % [
-			SourceForecast.DENIAL_TURNS_ONE_FORMAT % 12, SourceForecast.DENIAL_SPAN_FROM_LAUNCH] \
-		+ SourceForecast.DENIAL_SPREAD_NOT_EXPECTED \
-		+ SourceForecast.DENIAL_TRAVEL_SPLIT_FORMAT % travel
-	_assert_band_panel("an unbounded expectation says the raid is not expected to finish — \"%s\"" % lucky,
-		lucky == want_lucky)
-	# 4 — `low == high`: the distribution is degenerate, so the lead IS the whole answer and no spread
-	# renders. "between 8 and 8 depending on the run" is a spread for nothing.
-	var degenerate := SourceForecast.denial_turns_clause({
-		"turns": 8, "low": 8, "high": 8, SourceForecast.DENIAL_TRAVEL_KEY: 0})
-	_assert_band_panel("a degenerate band renders no spread — \"%s\"" % degenerate,
-		degenerate == SourceForecast.DENIAL_TURNS_LEAD_FORMAT % [
-			SourceForecast.DENIAL_TURNS_ONE_FORMAT % 8, SourceForecast.DENIAL_SPAN_FROM_LAUNCH])
-	# 5 — nothing bounded: no clause at all, so the outcome word stands alone. The structural half of
-	# "never a blank turn count without its outcome".
-	_assert_band_panel("a forecast bounded on no end renders no clause",
-		SourceForecast.denial_turns_clause({
-			"turns": 0, "low": 0, "high": 0, SourceForecast.DENIAL_TRAVEL_KEY: travel}) == "")
-	# **THE IN-FLIGHT SPAN IS THE OTHER HALF OF EVERY SHAPE**, and it is asserted here rather than left
-	# to the drawer's own frame: the span is chosen once for the whole clause, so a rewrite that named
-	# it per branch would leave the launch sheet right and the drawer quietly telling a party already
-	# out that its band starts when it leaves.
-	var in_flight := SourceForecast.denial_turns_clause({
-		"turns": 20, "low": 12, "high": 31, SourceForecast.DENIAL_TRAVEL_KEY: of_raiding})
-	_assert_band_panel("…and a bandless forecast names the RAIDING span, never the launch one",
-		in_flight.contains(SourceForecast.DENIAL_SPAN_OF_RAIDING)
-			and not in_flight.contains(SourceForecast.DENIAL_SPAN_FROM_LAUNCH)
-			and not in_flight.contains(SourceForecast.DENIAL_TRAVEL_SPLIT_FORMAT % 0))
-
-## **THE ONE CLICK THE DENY PICK REFUSES.** The band cannot field the party the herd requires at all —
-## no stepper setting reaches it — so the hover states BOTH numbers and the click commits nothing, the
-## pick staying armed. Composed from the VOCABULARY.
-func _assert_denial_short_handed(herd: Dictionary) -> void:
-	var quarry := "Wild Boar"
-	var idle := _hud._band_labor.orderable_hands(_hud._band_labor.panel_band())
-	_assert_band_panel("the band can field %d of the %d hunters this herd needs — the precondition"
-			% [idle, DENIAL_DEEP_PARTY_NEEDED],
-		idle < DENIAL_DEEP_PARTY_NEEDED)
-	_assert_banner_states("the short-handed hover names both numbers", quarry,
-		SourceForecast.DENIAL_SHORT_HANDED_REASON_FORMAT % [quarry, DENIAL_DEEP_PARTY_NEEDED, idle])
-	var caught: Array[Dictionary] = []
-	var record := func(payload: Dictionary) -> void: caught.append(payload)
-	_hud.send_denial_raid_requested.connect(record)
-	_hud.notify_targeting_click(_quarry_tile_info(herd))
-	_hud.send_denial_raid_requested.disconnect(record)
-	await _settle()
-	_assert_band_panel("…and the click on it sends nothing (%d sent) and leaves the pick armed"
-			% caught.size(),
-		caught.is_empty() and _hud._targeting.is_verb_pick_armed(HudComposeVocab.COMPOSE_MISSION_DENY))
-
-## **TWO HERDS ON ONE HEX: THE CLICK OPENS THE CHOOSER, AND CHOOSING COMMITS.** The map click names only
-## the hex, so it cannot say which herd; the chooser lists the hex's eligible herds, and choosing one —
-## through the popup's REAL `id_pressed` — sends the raid at THAT herd and nothing else.
-func _assert_quarry_chooser() -> void:
-	var caught: Array[Dictionary] = []
-	var record := func(payload: Dictionary) -> void: caught.append(payload)
-	_hud.send_denial_raid_requested.connect(record)
-	_hud.notify_targeting_click(_quarry_tile_info_all(_shared_tile_quarry_fixtures()))
-	await _settle()
-	var chooser: PopupMenu = _hud._targeting.quarry_chooser()
-	_assert_band_panel("a click on a hex holding two eligible herds opens the chooser, sending nothing",
-		chooser != null and caught.is_empty())
-	if chooser == null:
-		_hud.send_denial_raid_requested.disconnect(record)
-		return
-	_assert_band_panel("…offering exactly the hex's two eligible quarries (found %d)" % chooser.item_count,
-		chooser.item_count == 2)
-	var wolf := -1
-	for i in chooser.item_count:
-		if chooser.get_item_text(i).contains(SHARED_TILE_PELT_SPECIES):
-			wolf = i
-	chooser.id_pressed.emit(chooser.get_item_id(wolf))
-	_hud.send_denial_raid_requested.disconnect(record)
-	await _settle()
-	_assert_band_panel("…and choosing the wolf sends ONE raid, at the wolf (%s)" % str(caught),
-		caught.size() == 1 and String(caught[0].get("fauna_id", "")) == SHARED_TILE_PELT_HERD_ID)
-	_assert_band_panel("…after which the pick is down and the sheet closed",
-		not _hud.is_targeting_active() and _verb_sheet() == null)
-
-## **WHAT AN INEDIBLE QUARRY'S DENIAL RAID BRINGS HOME.** Its take line's food clause is correctly
-## absent — the render-only-when-non-zero rule, a wolf paying no meat — which for a release left the
-## line stating kills alone. The material clause is what it salvages, and it is asserted BY EQUALITY
-## over the whole line for `_assert_denial_sheet_viable`'s reason: half the claim is what the sentence must
-## not also say, and a `contains` passes on a line that also prints a false `0.00 food` or a
-## fabricated waste. The expectation is composed from the VOCABULARY and this fixture's own
-## arithmetic, never through `denial_take_bbcode`.
-##
-## **A WOLF WASTES NOTHING, and that is a fact about the PRODUCT** — `carry_room_biomass` answers
-## `NO_CARRY_BOUND` for a species paying no provisions, so the pack never fills and the party hauls
-## every kill. The absent waste clause is therefore part of the equality rather than an omission.
-func _assert_denial_pelt_take() -> void:
-	var quarry := SHARED_TILE_PELT_SPECIES
-	var killed: int = DENIAL_KILLS_ROW[DENIAL_PARTY - 1]
-	var row: Dictionary = _denial_pelt_only_rows()[DENIAL_PARTY - 1]
-	var forecast := SourceForecast.denial_forecast({}, row)
-	var got := SourceForecast.denial_take_bbcode(forecast, quarry)
-	var want := SourceForecast.DENIAL_TAKE_KILLS_FORMAT % [killed, quarry]
-	want += SourceForecast.DENIAL_TAKE_MATERIAL_FORMAT % [
-		SourceForecast.format_magnitude(float(killed) * DENIAL_PELT_PER_ANIMAL),
-		DENIAL_PELT_MATERIAL_ID]
-	_assert_band_panel(
-		"an inedible quarry's denial take states the pelts it salvages — want \"%s\", got \"%s\""
-			% [want, got],
-		got.contains(want))
-
-## THE PRE-SELECTED SHEET, VIABLE — the verdict, the take, the caveat, and the plain live Send.
-func _assert_denial_sheet_viable() -> void:
-	var quarry := "Wild Boar"
-	# Composed from the VOCABULARY, never from `denial_verdict_text` — an expectation re-derived
-	# through the formatter under test asserts nothing.
-	var want := String(SourceForecast.DENIAL_VERDICTS[
-		SourceForecast.DENIAL_OUTCOME_PAST_RECOVERY]["line"]) % quarry
-	# **THE RANGE IS FROM LAUNCH, SO BOTH ENDS CARRY THE WALK OUT.** The sim's table counts raiding
-	# turns; the party has to get there first, and the HUNT readout has always
-	# headlined a round-trip total — so an unqualified collapse count read as the same span and was
-	# short by the outbound leg. The expectation is stated from the harness's side (the constant
-	# below, derived from this fixture's own geometry) so the two arrive at one string from opposite
-	# ends; re-deriving it through `outbound_travel_turns` would assert nothing.
-	# **THE EXPECTATION LEADS AND THE SPREAD FOLLOWS IT**, because the take line under this sentence is
-	# priced at the expectation: a verdict leading with the lucky end describes a different raid from
-	# the kill count two rows down.
-	want += SourceForecast.DENIAL_TURNS_LEAD_FORMAT % [
-		SourceForecast.DENIAL_TURNS_ONE_FORMAT % (
-			DENIAL_TURNS_ROW[DENIAL_PARTY - 1] + DENIAL_OUTBOUND_TRAVEL_TURNS),
-		SourceForecast.DENIAL_SPAN_FROM_LAUNCH]
-	want += SourceForecast.DENIAL_SPREAD_RANGE_FORMAT % [
-		DENIAL_LOW_ROW[DENIAL_PARTY - 1] + DENIAL_OUTBOUND_TRAVEL_TURNS,
-		DENIAL_HIGH_ROW[DENIAL_PARTY - 1] + DENIAL_OUTBOUND_TRAVEL_TURNS]
-	want += SourceForecast.DENIAL_TRAVEL_SPLIT_FORMAT % DENIAL_OUTBOUND_TRAVEL_TURNS
-	_assert_band_panel("the denial form leads with the EXPECTATION and states the spread — \"%s\"" % want,
-		_rich_text_containing(_sheet_root(), want) == want)
-	# **THE WASTE IS STATED, IN EVERY PRODUCT IT IS WASTED IN, AND IS NOT DRESSED AS A WARNING.** On a
-	# hunt an unhauled kill wears `HUNT_FORECAST_WARN_GLYPH`; on a raid it IS the mission, so the line
-	# is quiet and factual. The whole line is asserted BY EQUALITY rather than by `contains`, because
-	# half the claim is what the sentence must not also say — a `contains` passes on a line carrying an
-	# extra clause. (It stated a second, trade-goods figure on both the delivered and the wasted half
-	# until arc #527 retired that account.) The expectation is composed from the VOCABULARY and from
-	# this fixture's own arithmetic, never through `denial_take_bbcode` — re-deriving it through the
-	# formatter under test asserts nothing.
-	var killed: int = DENIAL_KILLS_ROW[DENIAL_PARTY - 1]
-	var killed_food := float(killed) * QUARRY_FOOD_PER_ANIMAL
-	var hauled_food := minf(killed_food, float(DENIAL_PARTY) * DENIAL_CARRY_PER_WORKER)
-	var left := killed_food - hauled_food
-	var want_take := SourceForecast.DENIAL_TAKE_KILLS_FORMAT % [killed, quarry]
-	want_take += SourceForecast.DENIAL_TAKE_FOOD_FORMAT % SourceForecast.format_magnitude(hauled_food)
-	want_take += SourceForecast.DENIAL_TAKE_LEFT_FORMAT % SourceForecast.format_magnitude(left)
-	var take_line := _rich_text_containing(_sheet_root(),
-		SourceForecast.DENIAL_TAKE_KILLS_FORMAT % [killed, quarry])
-	_assert_band_panel("…and states the take PLAINLY, with its waste — wanted \"%s\", got \"%s\""
-			% [want_take, take_line],
-		take_line == want_take
-			and not take_line.contains(SourceForecast.HUNT_FORECAST_WARN_GLYPH))
-	# NO FLOOR ANYWHERE — not a picker, not even the row heading. Two surfaces,
-	# one claim. **The heading is matched UPPER-CASED because `alloc_section_label` upper-cases what it
-	# is given**, so the vocabulary const as written matches nothing and that clause would be vacuous
-	# — which is exactly how it first shipped, passing with a Policy row put back on the form.
-	_assert_band_panel("…and offers NO floor picker and no Policy row",
-		_find_meta_control(_sheet_root(), HudWidgets.POLICY_RUNG_META) == null
-			and not _has_label_containing(_sheet_root(), HudComposeVocab.COMPOSE_FIELD_POLICY.to_upper()))
-	# **THE BAND IS AN ESTIMATE, NOT A PROMISE, AND THE PANEL SAYS SO** — `turns_to_collapse` is an
-	# integral over many stochastic retreat draws, so a lucky run really can finish sooner than the
-	# reported low. The caveat rides under every verdict that quotes a number (and, per the repelled
-	# frame, under none that does not).
-	_assert_band_panel("…and words the band as an estimate rather than a promise",
-		_has_label_containing(_sheet_root(), SourceForecast.DENIAL_ESTIMATE_CAVEAT))
-	# The Send is the plain primary one and is ENABLED — this raid works.
-	var send := _find_meta_control(_sheet_root(), HudWidgets.SEND_DENIAL_CONFIRM_META) as Button
-	_assert_band_panel("…and its Send is the plain primary one, enabled",
-		send != null and not send.disabled
-			and send.text == String(SourceForecast.DENIAL_VERDICTS[
-				SourceForecast.DENIAL_OUTCOME_PAST_RECOVERY]["button"]))
-
-## **THE ONE STATE IN WHICH THIS SHEET REFUSES.** The band cannot field the party the herd requires at
-## all — there is no stepper setting that reaches it — so the Send goes visible-and-disabled with its
-## reason. Composed from the VOCABULARY, and read as a PAIR with `_assert_denial_sheet_viable`'s live
-## Send: a rule that disabled every raid would pass the disable claim alone.
-func _assert_denial_sheet_short_handed() -> void:
-	var quarry := "Wild Boar"
-	var idle := _hud._band_labor.orderable_hands(_hud._band_labor.panel_band())
-	_assert_band_panel("the band can field %d of the %d hunters this herd needs — the precondition"
-			% [idle, DENIAL_DEEP_PARTY_NEEDED],
-		idle < DENIAL_DEEP_PARTY_NEEDED)
-	var send := _find_meta_control(_sheet_root(), HudWidgets.SEND_DENIAL_CONFIRM_META) as Button
-	_assert_band_panel("…so the Send is DISABLED and says which shortfall it is",
-		send != null and send.disabled
-			and send.text == SourceForecast.DENIAL_SHORT_HANDED_BUTTON)
-	var want := SourceForecast.DENIAL_SHORT_HANDED_REASON_FORMAT % [
-		quarry, DENIAL_DEEP_PARTY_NEEDED, idle]
-	_assert_band_panel("…and the reason beneath it names BOTH numbers — \"%s\"" % want,
-		_has_label_containing(_sheet_root(), want))
-	# …and it SUPERSEDES the repelled refusal rather than printing beside it: both name the party the
-	# sim quotes, so a sheet carrying the pair states the requirement twice.
-	var counted := String(SourceForecast.DENIAL_VERDICTS[
-		SourceForecast.DENIAL_OUTCOME_REPELLED]["reason_counted"]) % [quarry, DENIAL_DEEP_PARTY_NEEDED]
-	_assert_band_panel("…and the counted refusal is not printed beside it",
-		not _has_label_containing(_sheet_root(), counted))
-
-## THE PREY IS STATED, NEVER OFFERED — a read-only row naming the herd the map click pre-selected, with
-## its `✕` to clear it.
-func _assert_prey_is_stated(herd_id: String) -> void:
-	var row := _find_meta_control(_sheet_root(), HudWidgets.READ_ONLY_FIELD_META)
-	var herd := _quarry_herd_by_id(herd_id)
-	_assert_band_panel("the Deny sheet states its prey read-only (%s)" % herd_id,
-		row != null and String(row.get_meta(HudWidgets.READ_ONLY_FIELD_META, ""))
-			== HudComposeVocab.COMPOSE_FIELD_PREY
-			and _has_label_containing(row, SourceForecast.herd_display_name(herd))
-			and _hud._compose.party_quarry_id() == herd_id)
-	_assert_band_panel("…with the ✕ that clears it",
-		row != null and _find_meta_control(row, HudWidgets.FIELD_CLEAR_META) != null)
-
-## **THE PASSIVE HIGHLIGHT FOLLOWS THE SHEET** — up while the Deny sheet is open, gone when it closes,
-## and never targeting: MapView reads `passive` off the descriptor and draws the herd glow alone.
-func _assert_prey_highlight(label: String, want: bool) -> void:
-	var info: Dictionary = _hud._targeting._current_targeting_info()
-	_assert_band_panel("%s: the herd highlight is %s" % [label, "up" if want else "down"],
-		_hud._targeting.is_preselect_on() == want
-			and (not want or (String(info.get("need", "")) == "herd"
-				and int(info.get("min_distance", 0)) == TargetingController.QUARRY_NO_REACH_BOUND)))
-	_assert_band_panel("%s: …and it is not targeting" % label, not _hud.is_targeting_active()
-		or _hud._targeting.is_verb_pick_armed(HudComposeVocab.COMPOSE_MISSION_DENY))
-
-## **WITH A PREY THE SEND IS THE ORDER** — exactly one `send_denial_raid` at that herd, no pick armed,
-## the sheet closed.
-func _assert_prey_send_commits(herd_id: String) -> void:
-	var caught: Array[Dictionary] = []
-	var record := func(payload: Dictionary) -> void: caught.append(payload)
-	_hud.send_denial_raid_requested.connect(record)
-	_press_verb_send(HudWidgets.SEND_DENIAL_CONFIRM_META)
-	_hud.send_denial_raid_requested.disconnect(record)
-	await _settle()
-	_assert_band_panel("the prey's Send sends ONE raid at it (%s)" % str(caught),
-		caught.size() == 1 and String(caught[0].get("fauna_id", "")) == herd_id)
-	_assert_band_panel("…arming no pick and closing the sheet",
-		not _hud.is_targeting_active() and _verb_sheet() == null)
-
-## **TWO HERDS ON ONE HEX: THE PRE-SELECTING CLICK OPENS THE CHOOSER.** Choosing the wolf through the
-## popup's REAL `id_pressed` makes it the prey and sends nothing, and the Prey row then carries the `⋯`
-## to switch — listing both, marking the wolf.
-func _assert_prey_chooser() -> void:
-	var caught: Array[Dictionary] = []
-	var record := func(payload: Dictionary) -> void: caught.append(payload)
-	_hud.send_denial_raid_requested.connect(record)
-	_hud.notify_targeting_click(_quarry_tile_info_all(_shared_tile_quarry_fixtures()))
-	await _settle()
-	var chooser: PopupMenu = _hud._targeting.quarry_chooser()
-	_assert_band_panel("a pre-selecting click on a two-herd hex opens the chooser (%s)"
-			% ("none" if chooser == null else "%d items" % chooser.item_count),
-		chooser != null and chooser.item_count == 2)
-	if chooser == null:
-		_hud.send_denial_raid_requested.disconnect(record)
-		return
-	var wolf := -1
-	for i in chooser.item_count:
-		if chooser.get_item_text(i).contains(SHARED_TILE_PELT_SPECIES):
-			wolf = i
-	chooser.id_pressed.emit(chooser.get_item_id(wolf))
-	_hud.send_denial_raid_requested.disconnect(record)
-	await _settle()
-	_assert_band_panel("…choosing the wolf makes it the prey and sends nothing",
-		_hud._compose.party_quarry_id() == SHARED_TILE_PELT_HERD_ID and caught.is_empty())
-	var menu := _find_meta_control(_sheet_root(), HudWidgets.QUARRY_CHOICES_META) as MenuButton
-	var checked := ""
-	if menu != null:
-		for i in menu.get_popup().item_count:
-			if menu.get_popup().is_item_checked(i):
-				checked = menu.get_popup().get_item_text(i)
-	_assert_band_panel("…and the Prey row offers the ⋯ over both, marking the wolf (%s)" % checked,
-		menu != null and menu.get_popup().item_count == 2 and checked.contains(SHARED_TILE_PELT_SPECIES))
-
-## **THE DENY CLICK COMMITS** — one herd on the hex, so exactly one `send_denial_raid` with the sheet's
-## captured party and kit, the pick down, the sheet closed, and the band still the selection.
-func _assert_denial_click_commits() -> void:
-	var band_entity := int(_hud._band_labor.panel_band().get("entity", -1))
-	var caught: Array[Dictionary] = []
-	var record := func(payload: Dictionary) -> void: caught.append(payload)
-	_hud.send_denial_raid_requested.connect(record)
-	_hud.notify_targeting_click(_quarry_tile_info(_quarry_herd_fixtures()[0]))
-	_hud.send_denial_raid_requested.disconnect(record)
-	await _settle()
-	_assert_band_panel("the deny click sends ONE raid (%d sent)" % caught.size(), caught.size() == 1)
-	if caught.size() == 1:
-		_assert_band_panel("…at the clicked herd, with the sheet's party and kit (%s)" % str(caught[0]),
-			String(caught[0]["fauna_id"]) == QUARRY_FAR_HERD_ID
-				and int(caught[0]["party_workers"]) == DENIAL_PARTY
-				and String(caught[0]["kit_id"]) == BandFx.KIT_DEFAULT_HUNT)
-	_assert_band_panel("…and the pick is down and the sheet closed",
-		not _hud.is_targeting_active() and _verb_sheet() == null)
-	_assert_band_panel("…while the selection is still the band",
-		int(_hud._selection.unit().get("entity", -1)) == band_entity)
-
-## The tile_info a map click on a herd's hex delivers (`TargetingController._huntable_herd_on_tile` reads `herds`).
-func _quarry_tile_info(herd: Dictionary) -> Dictionary:
-	return {"x": int(herd["x"]), "y": int(herd["y"]), "herds": [herd]}
-
-## An armed quarry pick whose commit records the herd it was handed — what the eligibility guards read.
-func _recording_quarry_pick(picked: Array[String]) -> Dictionary:
-	var pending := _pending_quarry_pick()
-	pending[TargetingController.PICK_COMMIT_KEY] = func(target: Dictionary) -> String:
-		picked.append(String((target[TargetingController.PICK_HERD_KEY] as Dictionary).get("id", "")))
-		return TargetingController.PICK_COMMITTED
-	return pending
-
-## **NO REACH BOUNDS A PICK.** The one mission that picks a herd is denial, whose rule admits every
-## herd the band can see. So the NEAR herd is taken, and what the picker refuses is a herd whose
-## distance the client cannot answer at all.
-## Behavioural, not pictorial: the accept and the refusal both happen at the click.
-func _assert_quarry_eligibility() -> void:
-	var herds := _quarry_herd_fixtures()
-	var near: Dictionary = herds[1]
-	_set_world_herds(herds)
-	var picked: Array[String] = []
-	# NEAR — beside the band: COMMITTED, and the pick ends targeting.
-	_hud._targeting._pending_pick_quarry = _recording_quarry_pick(picked)
-	_hud._targeting._try_pick_quarry(_quarry_tile_info(near))
-	assert(picked == [String(near["id"])],
-		"band_panel_preview: a herd near the band was refused as a quarry (%s)" % str(picked))
-	assert(_hud._targeting._pending_pick_quarry.is_empty(),
-		"band_panel_preview: the committed pick stayed armed instead of resolving")
-	# UNKNOWN — a herd the client cannot place: refused, and targeting stays armed.
-	var lost := near.duplicate()
-	lost["x"] = -1
-	lost["y"] = -1
-	picked.clear()
-	_hud._targeting._pending_pick_quarry = _recording_quarry_pick(picked)
-	_hud._targeting._try_pick_quarry({"x": 0, "y": 0, "herds": [lost]})
-	assert(picked.is_empty(),
-		"band_panel_preview: a herd at an UNKNOWN distance was committed as a quarry (%s)" % str(picked))
-	assert(not _hud._targeting._pending_pick_quarry.is_empty(),
-		"band_panel_preview: the refused pick dropped out of targeting instead of staying armed")
-	_hud._targeting._pending_pick_quarry = {}
-	print("band_panel_preview: assert OK — the herd pick commits the near herd, and refuses an unplaceable one")
-
-## **A DENIAL RAID MAY NAME THE HERD THE BAND IS CAMPED ON** (reported from play: deer and rabbit a few
-## tiles from camp were not offered as denial targets while herds further out were). A denial raid is a
-## way of ERASING a herd, so a quarry the band could work from home is a coherent order. The GLOW is
-## asserted too (`min_distance`, the number MapView filters on): the halo must never promise a target
-## the pick refuses nor hide one it would take.
-func _assert_denial_quarry_eligibility() -> void:
-	var herds := _quarry_herd_fixtures()
-	var home: Dictionary = herds[2]
-	_set_world_herds(herds)
-	var picked: Array[String] = []
-	_hud._targeting._pending_pick_quarry = _recording_quarry_pick(picked)
-	_hud._targeting._try_pick_quarry(_quarry_tile_info(home))
-	assert(picked == [QUARRY_HOME_HERD_ID],
-		"band_panel_preview: a DENIAL raid refused the herd on the band's own tile (%s)" % str(picked))
-	assert(_hud._targeting._pending_pick_quarry.is_empty(),
-		"band_panel_preview: the committed denial pick stayed armed instead of resolving")
-	_hud._targeting._pending_pick_quarry = _pending_quarry_pick()
-	var glow_min := int(_hud._targeting._current_targeting_info().get("min_distance", -99))
-	assert(glow_min == TargetingController.QUARRY_NO_REACH_BOUND,
-		"band_panel_preview: a quarry pick glows at min_distance %d, not %d (every visible herd)" \
-		% [glow_min, TargetingController.QUARRY_NO_REACH_BOUND])
-	_hud._targeting._pending_pick_quarry = {}
-	print("band_panel_preview: assert OK — denial takes the herd on the band's own tile, and the glow agrees")
-
 ## GUARD: **A CREW BIGGER THAN ITS SOURCE CAN USE IS FLAGGED ON THE WORK BOARD — and a crew that
 ## FITS is not.** Ray, from play: *"if I assign 5 woodcutters and only 4 are doing anything… we must
 ## fix that because we already do that for forage and hunters, we must have consistency."*
@@ -14923,10 +13810,6 @@ func _cap_demo_band_fixture_with_need_at_crew() -> Dictionary:
 ## The patch this fixture staffs EXACTLY to its ceiling (`ceil(0.30 / 0.10)` = 3 against 3 gatherers)
 ## — the control the over-staffed claim is only meaningful beside.
 const CAP_DEMO_AT_CAP_TILE := Vector2i(71, 18)
-
-## An armed quarry pick, in the shape `TargetingController.begin_pick_quarry` builds.
-func _pending_quarry_pick() -> Dictionary:
-	return {"band": _band_fixture()}
 
 ## Herds for the per-source-cap verify state: game_deer_07 carries the pre-commit forecast fields the
 ## Current-actions Hunt row reads via `HudBandLaborState.find_world_herd` + `SourceForecast.forecast_inputs` — `per_worker_yield`
@@ -15133,15 +14016,6 @@ const KIT_SHARED_SPEARS_CONDITION := 74.5
 const KIT_SHARED_SLED_CONDITION := 58.0
 const KIT_SHARED_BASKETS_CONDITION := 91.0
 
-# ---- THE KIT PICKER's band (`docs/plan_denial_raid.md`) ------------------------------------------
-## Condition on the two hunt components, and the whole point of the pair is that they DISAGREE.
-## Spears are worn but live; the SLED has run dry, so the big-game kit's carry has stepped down to the
-## bare-handed tier while its attack has not. That is what makes the picker's hint line assertable as
-## the EFFECTIVE tier rather than the roster's fresh one: `KitOption` publishes carry 40 for this kit
-## and the band gets 12, and a hint quoting 40 to this band would be a lie of exactly the class this
-## branch exists to remove.
-const KIT_FRAME_SPEARS_CONDITION := 74.5
-
 ## The sledded haul tier, i.e. the porter carrier's lift — which is BOTH the rate
 ## a herd publishes as its `per_worker_biomass` and the roster's own maximum on that axis. It is at file
 ## scope because the retreat's end-to-end helpers below `_assert_kit_reprices_the_source` price against
@@ -15151,46 +14025,6 @@ const RETREAT_REFERENCE_CARRY := 40.0
 ## Slack on a stock-fraction comparison — the projection walks 60 turns of float arithmetic, so two
 ## genuinely different settle points must differ by more than the accumulated noise to count.
 const STOCK_FRACTION_MARGIN := 0.001
-const KIT_FRAME_SLED_DRY := 0.0
-## The baskets are irrelevant to a hunt sheet and are left healthy, so nothing on these frames can
-## pass by reading the forage component on the hunt's row — the defect the three-kit split corrected.
-const KIT_FRAME_BASKETS_CONDITION := 91.0
-
-## The band the three Kit frames render against: the reference band plus a real, UNEVEN set of
-## component conditions.
-##
-## **A SEPARATE FIXTURE, and the separation is load-bearing.** `_band_fixture` states no kit at all,
-## and `DetailFormat.band_states_kit` is a bare `has()` on the spears key — so folding these onto it
-## would light the `Kit` vitals row in 13 other states and overflow `Zone_band` by 25px, which is what
-## `_kit_band_fixture`'s own note records. This one is that fixture's twin with the SLED run dry, kept
-## apart from it because the map-path state asserts a live `Sled 58` row.
-func _kit_worn_band_fixture() -> Dictionary:
-	var band := _band_fixture()
-	# The list is REPLACED rather than extended, so the expanded roster's three are restated here —
-	# a cohort the server publishes carries one row per item in the config's table, and dropping three
-	# of them would render a band no live world produces.
-	band["kit_item_conditions"] = [{"item_id": "spears", "remaining": KIT_FRAME_SPEARS_CONDITION}, {"item_id": "sled", "remaining": KIT_FRAME_SLED_DRY}, {"item_id": "baskets", "remaining": KIT_FRAME_BASKETS_CONDITION}, {"item_id": "traps", "remaining": KIT_FRAME_SPEARS_CONDITION}, {"item_id": "crook", "remaining": BandFx.KIT_CONDITION_CROOK}, {"item_id": "hoes", "remaining": BandFx.KIT_CONDITION_HOES}, {"item_id": "wayfinding", "remaining": BandFx.KIT_CONDITION_WAYFINDING}, {"item_id": "clubs", "remaining": BandFx.KIT_CONDITION_CLUBS}]
-	# The band's OWN resolved tiers, i.e. what it gets under the JOB DEFAULT. They are the cohort's
-	# statement and the `Kit` row reads them; the picker does NOT — it resolves the SELECTED kit's
-	# tiers off the roster — so they are set consistently with the conditions above rather than being
-	# what the picker's assertions read. The three the expanded roster added are inherited from
-	# `_band_fixture` unchanged: this fixture's twist is the SLED, and only the hunt carry moves with it.
-	band["hunter_attack"] = BandFx.KIT_ATTACK_EQUIPPED
-	band["hunt_carry_per_worker_biomass"] = BandFx.KIT_HUNT_CARRY_BARE
-	band["forage_carry_per_worker_biomass"] = BandFx.KIT_FORAGE_CARRY_EQUIPPED
-	# **THE PICKER READS THE BAND'S OWN `kit_tiers` ROWS, NOT THESE THREE SCALARS.** The scalars above
-	# answer for the job default alone; the hint is about whichever kit is SELECTED, and only the sim
-	# can say what a given kit grants a given ledger (`KitRoster.BAND_KIT_TIERS_KEY`). The rows say what
-	# the conditions above mean: the sled is dry, so every kit that carries one hauls at the bare tier
-	# while its weapon and the untouched baskets stay equipped.
-	# The clubs row is the club item's own wear row, not the hunt weapon: the sled running dry says nothing about
-	# what the camp is defended with, and quoting the spear's 20 there is the mis-pairing the per-kit
-	# rows exist to make impossible. The VANTAGE stays equipped for the same reason — this fixture's
-	# twist is the sled, and a scout's reach is bought by the wayfinding gear, which is untouched.
-	band["kit_tiers"] = BandFx.kit_tiers_rows(BandFx.KIT_ATTACK_EQUIPPED,
-		BandFx.KIT_HUNT_CARRY_BARE, BandFx.KIT_FORAGE_CARRY_EQUIPPED,
-		BandFx.KIT_SCOUT_VANTAGE_EQUIPPED)
-	return band
 
 ## Stamp a fixture cohort with the `band_id` the real wire carries, DELIBERATELY DIFFERENT from its
 ## `entity`. `band_id` is the durable handle every band-addressed command names
@@ -15291,17 +14125,11 @@ func _band_fixture() -> Dictionary:
 		# pen reads the sled's own equipped haul above.
 		"scout_vantage_range": BandFx.KIT_SCOUT_VANTAGE_EQUIPPED,
 		"warrior_attack": BandFx.KIT_ATTACK_CLUBS,
-		# The raid-forecast levers the sim echoes on every cohort: the slow-raid warn line and the
-		# move rate the client adds round-trip travel from. Without them the compose sheet's forecast
-		# degrades to hunting turns only and can never read "slow" — i.e. it would prove less.
-		# …and the horizon the "never completed" sentinels are relative to, without which the denial
-		# sheet's horizon verdict falls back to naming a clock the player cannot see.
+		# The forecast levers the sim echoes on every cohort: the horizon a "never completed" answer is
+		# relative to, and the move rate the client adds round-trip travel from.
 		"expedition_forecast_horizon_turns": BandFx.FORECAST_HORIZON_TURNS,
 		"band_move_tiles_per_turn": 2.0,
 		"work_range": 2,
-		# Deliberately SHORT: the quarry fixtures straddle it (Wild Boar 4 tiles out = a party's job,
-		# Roe Deer 1 tile out = a local hunt), which is what the quarry-eligibility assertion below
-		# tests. Only the herd drawer and `TargetingController.is_expedition_quarry` read it, so no other state moves.
 		# `settlement_stage_id` is the panel header's SPRITE key (the icon is only the emoji
 		# fallback for a stage with no bundled art) — see `StageSprites`.
 		"settlement_stage_id": "camp",
@@ -15452,7 +14280,7 @@ func _split_squeezed_band_fixture() -> Dictionary:
 	return band
 
 ## One expedition per PHASE, all homed on band 904 — the fixture set behind `band_panel_status_glyphs`:
-## the Active-expeditions rows must render a distinct, legible glyph for each (➤ outbound / ● hunting /
+## the Active-expeditions rows must render a distinct, legible glyph for each (➤ outbound /
 ## ◄ returning) and spell `awaiting` out in WARN amber (▮▮ Awaiting orders), since a
 ## parked party is a demand on the player, not a status.
 func _phase_expedition_fixtures() -> Array:
@@ -15465,8 +14293,7 @@ func _phase_expedition_fixtures() -> Array:
 	scout_returning["entity"] = 954
 	scout_returning["id"] = "Scouts 3"
 	scout_returning["expedition_phase"] = "returning"
-	var raid_hunting := _raid_party_fixture()
-	return [scout_outbound, scout_awaiting, scout_returning, raid_hunting]
+	return [scout_outbound, scout_awaiting, scout_returning]
 
 ## A LUMPY big-game hunt schedule: ~6-food hauls on scattered turns, zeros between them (the cadence a
 ## whole-animal hunt actually delivers). Length = arrivals_horizon_turns (20). Realized ≈ 2.7/turn.
@@ -15781,11 +14608,11 @@ func _arrivals_starving_band_fixture() -> Dictionary:
 ## A party outfitted by band 904 that HAS NOT LEFT: it stands on the band's own tile (71, 18) and owes
 ## it no map report, which is the sim's `cancel_party_standing_in_camp` exactly — so a recall folds it
 ## back the instant the command lands. It is the fixture the CANCEL branch of every single-party recall
-## surface is judged on, and it differs from `_raid_party_fixture` in its POSITION alone (plus the
+## surface is judged on, and it differs from `_field_party_fixture` in its POSITION alone (plus the
 ## explicit zero report), so the pair is a controlled A/B on the predicate rather than on the party.
 func _in_camp_expedition_fixture() -> Dictionary:
-	var exp := _raid_party_fixture()
-	exp["id"] = "Raiders 4"
+	var exp := _field_party_fixture()
+	exp["id"] = "Scouts 7"
 	exp["entity"] = PARTY_IN_CAMP_ENTITY
 	exp["current_x"] = 71
 	exp["current_y"] = 18
@@ -15794,10 +14621,10 @@ func _in_camp_expedition_fixture() -> Dictionary:
 	exp["pending_reveal_count"] = 0
 	return exp
 
-## The same party in the FIELD — `_raid_party_fixture` with the one term that is not about
+## The same party in the FIELD — `_field_party_fixture` with the one term that is not about
 ## position made explicit, so the Recall half of the A/B states all four terms too.
 func _in_field_expedition_fixture() -> Dictionary:
-	var exp := _raid_party_fixture()
+	var exp := _field_party_fixture()
 	exp["pending_reveal_count"] = 0
 	return exp
 
@@ -15809,10 +14636,10 @@ func _in_camp_with_report_owed_fixture() -> Dictionary:
 	exp["pending_reveal_count"] = 12
 	return exp
 
-## A detached DENIAL raid outfitted by band 904, following game_deer_79.
-func _raid_party_fixture() -> Dictionary:
+## A detached scouting party in the field, homed on band 904.
+func _field_party_fixture() -> Dictionary:
 	return {
-		"id": "Raiders 1",
+		"id": "Scouts 4",
 		"entity": 952,
 		"faction": 0,
 		"size": 6,
@@ -15820,16 +14647,15 @@ func _raid_party_fixture() -> Dictionary:
 		"current_y": 12,
 		"turns_of_food": 5.0,
 		"is_expedition": true,
-		"expedition_mission": "deny",
-		"expedition_phase": "hunting",
-		"expedition_target_herd": "game_deer_79",
+		"expedition_mission": "scout",
+		"expedition_phase": "outbound",
 		"home_band_entity": 904,
 	}
 
-## A second denial raid, on a different herd.
-func _second_raid_party_fixture() -> Dictionary:
+## A second party from the same band.
+func _second_field_party_fixture() -> Dictionary:
 	return {
-		"id": "Raiders 2",
+		"id": "Scouts 5",
 		"entity": 953,
 		"faction": 0,
 		"size": 4,
@@ -15837,79 +14663,36 @@ func _second_raid_party_fixture() -> Dictionary:
 		"current_y": 11,
 		"turns_of_food": 4.0,
 		"is_expedition": true,
-		"expedition_mission": "deny",
-		"expedition_phase": "hunting",
-		"expedition_target_herd": "game_deer_07",
+		"expedition_mission": "scout",
+		"expedition_phase": "outbound",
 		"home_band_entity": 904,
 	}
 
-## A raid party whose target herd is GONE from `_world_herds` (lost/replaced): `find_world_herd`
-## returns {} for the target id, so the Target row has only the party's own species name to go on.
-func _lost_target_raid_party_fixture() -> Dictionary:
-	return {
-		"id": "Raiders 3",
-		"entity": RAID_LOST_ENTITY,
-		"faction": 0,
-		"size": 5,
-		"current_x": 62,
-		"current_y": 9,
-		"turns_of_food": 6.0,
-		"is_expedition": true,
-		"expedition_mission": "deny",
-		"expedition_phase": "returning",
-		# NOT in `_herd_fixtures()` — the target the party launched at is no longer in the telemetry.
-		"expedition_target_herd": "game_deer_gone",
-		# **AND THE NAME THE PARTY CARRIES FOR IT** — the sim resolves this at launch and ships it on
-		# the party, precisely so a target that has left the telemetry is still nameable (issue #378).
-		# Without it every row and card about this party rendered the raw `game_deer_gone` id.
-		"expedition_target_species": LOST_RAID_TARGET_SPECIES,
-		"home_band_entity": 904,
-	}
-
-## **THE WORST CASE FOR THE PARTIES INSPECTOR STRIP — every optional line live at once.**
-##
-## The strip is the party's detail panel and it lives in a `clip_contents` zone capped at ~300px on a
-## horizontal dock, so what it costs is decided by how many of `BandDetailLines.expedition_summary_lines`'
-## conditional lines a single party can light up. This is the band-zone lesson
-## (`band_panel_vitals_worst_case`) applied one zone over — a state built from the PRODUCER's gates
-## rather than from the shape an existing fixture happens to have.
-##
-## The five lines, each with the gate that lights it:
-##  1. `Mission`        — unconditional
-##  2. `Target`         — a denial party + a non-empty `expedition_target_herd`; the live `(x, y)` needs
-##                        the herd to still be in `_world_herds`, hence `game_deer_79` from `_herd_fixtures`
-##  3. `Phase`          — a non-empty `expedition_phase`
-##  4. `Carried`        — a denial party; the carry cap is > 0 AND met, which is the LONGEST form (`/ cap`
-##                        plus the `· FULL` badge), and the pack's materials ride it as a clause
-##  5. `Collapse`       — a denial party with a live target and an answered forecast, which needs the
-##                        target herd to carry a denial table (`_herd_fixtures` stages one on it)
+## **THE WORST CASE FOR THE PARTIES INSPECTOR STRIP — every optional line a party in this zone can
+## light at once.** The strip lives in a `clip_contents` zone capped at ~300px on a horizontal dock, so a
+## state built from the PRODUCER's gates (`BandDetailLines.expedition_summary_lines`) is what measures it:
+## `Mission`, `Phase` and `Provisions`, the last carrying the pack's materials as a clause.
 ##
 ## **`Position` IS ABSENT AND THAT IS NOT AN OMISSION.** `expedition_summary_lines` renders it from
 ## `pos`, which is the MAP MARKER's stamp — `MapView._rebuild_unit_markers` writes it — while the
 ## parties zone reads the raw cohort dicts `update_band_alerts` pushed, and the native decoder emits no
-## `pos` key at all (`current_x`/`current_y` instead). Staging one here would inflate this zone's
-## requirement with a row it can never be handed, and the merge or the cut that paid for it would be
-## paid for nothing. The row is live in the OTHER host — the Occupants drawer, reached through the
+## `pos` key at all. The row is live in the OTHER host — the Occupants drawer, reached through the
 ## marker — which is why the producer keeps it.
 func _worst_case_party_fixture() -> Dictionary:
 	return {
-		"id": "Raiders 4",
-		"entity": RAID_WORST_CASE_ENTITY,
+		"id": "Scouts 7",
+		"entity": WORST_CASE_PARTY_ENTITY,
 		"faction": 0,
 		"size": 6,
 		"current_x": 65,
 		"current_y": 12,
 		"turns_of_food": 5.0,
 		"is_expedition": true,
-		"expedition_mission": "deny",
-		"expedition_phase": "hunting",
-		# In `_herd_fixtures()`, so the Target row carries its live position.
-		"expedition_target_herd": WORST_CASE_TARGET_HERD_ID,
+		"expedition_mission": "scout",
+		"expedition_phase": "outbound",
 		"home_band_entity": 904,
-		# The pack is FULL, which is the Carried row's longest form (`N / cap` + the `· FULL` badge).
-		"expedition_carry_cap": float(WORST_CASE_CARRY_CAP),
-		"stores": {"provisions": float(WORST_CASE_CARRY_CAP)},
-		# The pack's MATERIALS — a CLAUSE on that same `Carried:` row rather than a line of its own. Two piles of one material, at two ratings.
+		"stores": {"provisions": float(WORST_CASE_PACK_PROVISIONS)},
+		# The pack's MATERIALS — a CLAUSE on that same `Provisions:` row rather than a line of its own. Two piles of one material, at two ratings.
 		HudCraftingVocab.BAND_MATERIAL_BATCHES_KEY: [
 			{
 				HudCraftingVocab.BATCH_MATERIAL_ID_KEY: WORST_CASE_PACK_MATERIAL_ID,
@@ -18235,7 +17018,7 @@ func _assert_no_repair_offer(where: String) -> void:
 
 ## GUARD: **the eroded rung's CARD row states its badge, not the sim's `-1`.** The claim is that the
 ## sentinel never reaches this row at all — `rung_row_value` forks on `built` before it reads the
-## countdown — so the surface a player looks at states *Tended, 90%, slipping* rather than a hazard
+## countdown — so the surface a player looks at states *Tended, 90%, ⚠* rather than a hazard
 ## about a crew nobody put on it. Driven on the producer, a rung row being one short string among
 ## several in a `[table]` cell.
 ##

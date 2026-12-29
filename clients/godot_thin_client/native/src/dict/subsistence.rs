@@ -133,6 +133,8 @@ pub(crate) fn herds_to_array(
         let _ = dict.insert("has_owner", herd.hasOwner());
         let _ = dict.insert("owner", herd.owner() as i64);
         let _ = dict.insert("builder_band", herd.builderBand() as i64);
+        // The camp of ours this pack has set off for (a band id), 0 = none.
+        let _ = dict.insert("heading_for_band", herd.headingForBand() as i64);
         if let Some(ecology_phase) = herd.ecologyPhase() {
             let _ = dict.insert("ecology_phase", ecology_phase);
         }

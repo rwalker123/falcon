@@ -619,7 +619,7 @@ pub struct MaterialPayoff {
 ///
 /// **Every material QUOTE in the sim goes through here**: the crop picker's cash rows
 /// ([`crate::forage::commit_material_payoff`]), the herd row's per-biomass and per-worker rates, and
-/// a raid's projected haul. One expression, so a quote cannot drift from the credit it is quoting —
+/// a party's projected haul. One expression, so a quote cannot drift from the credit it is quoting —
 /// which is the whole reason a *resolved* row reports [`credit_material_yield`]'s own return instead
 /// of calling this.
 ///

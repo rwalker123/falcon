@@ -91,7 +91,7 @@ use crate::{
     tile_improvement::TileImprovementRegistry,
     tribe::TribeRegistry,
     victory::VictoryState,
-    visibility::{VisibilityLedger, VisibilitySweepTracker},
+    visibility::VisibilityLedger,
 };
 
 /// One tile, keyed by its position.
@@ -219,10 +219,12 @@ pub struct SimState {
     /// branch. **State, not derived** — for a stronger reason than the ties above it: a road is *in
     /// the ground* and outlives the bands that wore it in, so there is nothing to rebuild one
     /// **from**. A checkpoint that dropped it would restore a world whose roads had never been
-    /// walked, with every band's links silently back at the unrouted reach. Its
-    /// `RouteTrafficLog` twin is genuinely derived — written and drained inside one stage — and is
-    /// deliberately not here, which is `ContactsThisTurn`'s arrangement exactly.
+    /// walked, with every band's links silently back at the unrouted reach.
     pub roads: RoadRegistry,
+    /// The journeys walked and not yet worn into the roads (`routes::RouteTrafficLog`). **State,
+    /// not derived**: a march is recorded after that turn's roads pass has drained the log, so it
+    /// is still waiting between turns.
+    pub route_traffic: crate::routes::RouteTrafficLog,
     /// Every improvement standing on a tile-kind branch, with its keeper and its position. **State,
     /// not derived**, for the road's reason: it is in the ground, and nothing can rebuild it.
     pub tile_improvements: TileImprovementRegistry,
@@ -276,6 +278,15 @@ pub struct SimState {
     /// a treaty is a standing promise, so a restore that dropped it would quietly cancel it for
     /// both peoples.
     pub treaties: crate::treaties::Treaties,
+    /// **Every hostility between two peoples** (`crate::hostility`). State: it gates what the two may
+    /// ask of each other and cools on a clock nothing rebuilds.
+    pub hostilities: crate::hostility::Hostilities,
+    /// **Demands a people refused or ignored** (`crate::warn_off`). State.
+    pub refused_demands: crate::warn_off::RefusedDemands,
+    /// **Promises to leave a source** (`crate::warn_off`). State: automatic staffing honors them.
+    pub leave_promises: crate::warn_off::LeavePromises,
+    /// **Pay-to-stay contracts** (`crate::warn_off`). State: the goods may already be walking.
+    pub stay_contracts: crate::warn_off::StayContracts,
     /// **Every people's past trades, newest last** (`crate::trade_history`). State: the event feed keeps
     /// twenty turns, so this is the only record of an older trade, and nothing rebuilds it.
     pub trade_history: crate::trade_history::TradeHistory,
@@ -389,10 +400,6 @@ pub struct SimState {
     pub culture: CultureManagerCheckpoint,
     pub influencers: InfluentialRosterCheckpoint,
     pub knowledge: KnowledgeLedgerCheckpoint,
-
-    /// Previous-turn positions for the visibility corridor sweep, re-keyed from `Entity` to
-    /// [`BandId`] so they survive the respawn.
-    pub sweep_positions: Vec<(BandId, UVec2)>,
 }
 
 /// Read a checkpoint out of the world.
@@ -420,7 +427,7 @@ pub fn capture_sim_state(world: &World) -> SimState {
         .filter_map(|entity| Some((entity.id(), entity.get::<Tile>()?.position)))
         .collect();
 
-    // Band entity -> id, so an expedition's `home_band` and the sweep tracker can name bands.
+    // Band entity -> id, so an expedition's `home_band` can name its band.
     let band_ids_by_entity: HashMap<Entity, BandId> = world
         .iter_entities()
         .filter_map(|entity| Some((entity.id(), *entity.get::<BandId>()?)))
@@ -482,7 +489,7 @@ pub fn capture_sim_state(world: &World) -> SimState {
                 bench: entity.get::<BandBench>().cloned().unwrap_or_default(),
                 resident: entity.contains::<ResidentBand>(),
                 starting_unit: entity.get::<StartingUnit>().cloned(),
-                travel: entity.get::<BandTravel>().copied(),
+                travel: entity.get::<BandTravel>().cloned(),
                 expedition,
                 flow_accumulator: entity
                     .get::<DemographicFlowAccumulator>()
@@ -495,13 +502,6 @@ pub fn capture_sim_state(world: &World) -> SimState {
         })
         .collect();
     bands.sort_by_key(|record| record.id);
-
-    let sweep = world.resource::<VisibilitySweepTracker>();
-    let mut sweep_positions: Vec<(BandId, UVec2)> = band_ids_by_entity
-        .iter()
-        .filter_map(|(entity, id)| sweep.previous(*entity).map(|position| (*id, position)))
-        .collect();
-    sweep_positions.sort_by_key(|(id, _)| *id);
 
     SimState {
         tick: *world.resource::<SimulationTick>(),
@@ -523,6 +523,7 @@ pub fn capture_sim_state(world: &World) -> SimState {
         settlement_stages: world.resource::<SettlementStages>().clone(),
         cities: world.resource::<crate::city::CityRegistry>().clone(),
         roads: world.resource::<RoadRegistry>().clone(),
+        route_traffic: world.resource::<crate::routes::RouteTrafficLog>().clone(),
         tile_improvements: world.resource::<TileImprovementRegistry>().clone(),
         corruption: world.resource::<CorruptionLedgers>().clone(),
         corruption_telemetry: world.resource::<CorruptionTelemetry>().clone(),
@@ -572,6 +573,22 @@ pub fn capture_sim_state(world: &World) -> SimState {
             .unwrap_or_default(),
         treaties: world
             .get_resource::<crate::treaties::Treaties>()
+            .cloned()
+            .unwrap_or_default(),
+        hostilities: world
+            .get_resource::<crate::hostility::Hostilities>()
+            .cloned()
+            .unwrap_or_default(),
+        refused_demands: world
+            .get_resource::<crate::warn_off::RefusedDemands>()
+            .cloned()
+            .unwrap_or_default(),
+        leave_promises: world
+            .get_resource::<crate::warn_off::LeavePromises>()
+            .cloned()
+            .unwrap_or_default(),
+        stay_contracts: world
+            .get_resource::<crate::warn_off::StayContracts>()
             .cloned()
             .unwrap_or_default(),
         trade_history: world
@@ -638,7 +655,6 @@ pub fn capture_sim_state(world: &World) -> SimState {
         culture: world.resource::<CultureManager>().checkpoint(),
         influencers: world.resource::<InfluentialRoster>().checkpoint(),
         knowledge: world.resource::<KnowledgeLedger>().checkpoint(),
-        sweep_positions,
     }
 }
 
@@ -650,7 +666,7 @@ pub fn capture_sim_state(world: &World) -> SimState {
 ///
 /// 1. tiles — everything else names a tile by position,
 /// 2. bands — they resolve tile positions to the entities pass 1 created,
-/// 3. expeditions and the visibility sweep — both name a **band** by [`BandId`], so they need the
+/// 3. expeditions — they name a **band** by [`BandId`], so they need the
 ///    map pass 2 built,
 /// 4. resources, then the derived structures a system would otherwise rebuild a turn late.
 ///
@@ -715,7 +731,7 @@ pub fn restore_sim_state(world: &mut World, state: &SimState) {
         if let Some(marker) = &record.starting_unit {
             entity.insert(marker.clone());
         }
-        if let Some(travel) = record.travel {
+        if let Some(travel) = record.travel.clone() {
             entity.insert(travel);
         }
         if record.founding_walk {
@@ -753,15 +769,6 @@ pub fn restore_sim_state(world: &mut World, state: &SimState) {
         restored.home_band = home_band;
         world.entity_mut(entity).insert(restored);
     }
-
-    // --- pass 3c: the visibility corridor sweep -----------------------------------------------
-    let mut sweep = VisibilitySweepTracker::default();
-    for (band, position) in &state.sweep_positions {
-        if let Some(&entity) = band_entities.get(band) {
-            sweep.record(entity, *position);
-        }
-    }
-    world.insert_resource(sweep);
 
     // --- pass 4a: the tile registry -----------------------------------------------------------
     let grid_size = world
@@ -801,6 +808,7 @@ pub fn restore_sim_state(world: &mut World, state: &SimState) {
     world.insert_resource(state.leaders.clone());
     world.insert_resource(state.settlement_stages.clone());
     world.insert_resource(state.roads.clone());
+    world.insert_resource(state.route_traffic.clone());
     world
         .resource_mut::<crate::routes::RoadRegistry>()
         .clear_build_scratch();
@@ -829,6 +837,10 @@ pub fn restore_sim_state(world: &mut World, state: &SimState) {
     world.insert_resource(state.known_goodwill.clone());
     world.insert_resource(state.peoples_word.clone());
     world.insert_resource(state.treaties.clone());
+    world.insert_resource(state.hostilities.clone());
+    world.insert_resource(state.refused_demands.clone());
+    world.insert_resource(state.leave_promises.clone());
+    world.insert_resource(state.stay_contracts.clone());
     world.insert_resource(state.trade_history.clone());
     world.insert_resource(state.faction_names.clone());
     world.insert_resource(state.factions.clone());

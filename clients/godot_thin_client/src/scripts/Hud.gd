@@ -37,12 +37,6 @@ signal move_band_requested(payload: Dictionary)
 signal send_expedition_requested(payload: Dictionary)
 ## A herd past the band's apron is an ordinary hunt whose crew posts a caravan
 ## (`docs/plan_civilization_steps.md` §One work party); there is no hunting expedition.
-## DENIAL raid (`docs/plan_denial_raid.md`) — a mission launched from the parties zone's own
-## compose sheet. Payload keys: { faction, band_id, party_workers, fauna_id, fauna_label } and
-## **nothing else**: the command grammar `send_denial_raid <faction> <band> <party> <fauna_id>` is
-## CLOSED at four tokens, so a floor or a fill target on this payload would be a hard parse error
-## rather than an ignored extra. Main formats the `send_denial_raid …` command.
-signal send_denial_raid_requested(payload: Dictionary)
 ## TRADE shipment (arc #527, issue #517) — the fourth mission, launched from the parties zone's own
 ## compose sheet. Payload keys: { faction, band_id, party_workers, destination_band_id,
 ## destination_label, cargo }, where `cargo` is an ORDERED array of `{ id, is_material, amount }`
@@ -172,7 +166,7 @@ signal warrior_settings_requested(payload: Dictionary)
 signal battle_order_requested(payload: Dictionary)
 ## The battle panel closed (the player's close, or its battle is gone).
 signal battle_panel_closed
-## The camp-under-attack story's map marks (reach rings, arrows, flags, battlefield marks): `Main` hands them to MapView.
+## The camp-under-attack story's map marks (threatened camps, arrows, flags, battlefield marks): `Main` hands them to MapView.
 signal camp_story_map_changed(story: Dictionary)
 ## The muster points' map outline model, `{points, visible}` (`MusterController.map_changed`, relayed by the order of battle).
 signal muster_map_changed(model: Dictionary)
@@ -254,6 +248,10 @@ signal targeting_changed(info: Dictionary)
 ## Emitted when the player clicks a band alert; Main forwards it to
 ## MapView.focus_on_tile so the map pans to the band that raised the alert.
 signal alert_focus_requested(x: int, y: int)
+## The "Shared sites" screen's map view changed (`WarnPlacesController.places_view_changed`): `Main` hands it to MapView.
+signal places_view_changed(view: Dictionary)
+## A place was picked on that screen: `Main` selects the hex on the map and brings it into view when it is off screen.
+signal place_tile_requested(x: int, y: int, clear: Rect2)
 ## Emitted by the Beliefs popover's `show ▸`; Main forwards it to MapView.show_belief_place, which pans to the
 ## tile and shades the holder band's published reach until the band selection changes.
 signal belief_place_show_requested(x: int, y: int, holder_entity: int)
@@ -368,7 +366,6 @@ const STACK_ADDITIONAL_MARGIN := 16.0
 # — travelled to that module with BOTH its readers: the one renderer (`food_turns_text`) and the one
 # Food/Provisions/Carried threshold tint that recognizes the row by looking for that same unit word.
 # The tint went dead once already because the two drifted; they are now typed in one file.)
-const UI_BALANCE_CONFIG_PATH := "res://src/config/ui_balance.json"
 # Dock-card visibility preferences. Reuses the file `NarrativeForkPanel` already writes the voice
 # register into — one prefs file, its own section; the path/section constants are borrowed.
 const HUD_PANELS_CONFIG_SECTION := "hud_panels"
@@ -377,11 +374,9 @@ const CONFIG_KEY_VICTORY_SUPPRESSED := "victory_suppressed"
 # Terrain Types are look-it-up readouts the player opens on demand (V / L) rather than standing
 # furniture competing with the telling for dock height.
 const PANEL_SUPPRESSED_BY_DEFAULT := true
-const DEFAULT_TRAVEL_SPEED := 3.0
-const DEFAULT_TRAVEL_PREVIEW_LIMIT := 12
 # The narrative panel is owned by _telling; Hud delegates to it.
 ## The client-side note sink the three controllers that post one are handed (the top bar's
-## knowledge unlock, the turn orb's unanswered fork, targeting's two quarry refusals). It was a
+## knowledge unlock, the turn orb's unanswered fork, targeting's refusals). It was a
 ## `CommandFeedController` reference until that feed retired; a Callable onto `note_system_event`
 ## now, because the panel those notes land on is not the HUD's to hold.
 var _note_sink: Callable = Callable(self, "note_system_event")
@@ -455,12 +450,10 @@ var _banddetail: BandDetailLines = null
 # The forage / hunt / party compose state (the dialed worker counts, policies, crop, actor bands, the
 # party's quarry and the two autofill one-shots) lives on `_compose` — see `ComposeState`.
 # The COMMAND-TARGETING cluster (HUD decomposition): the three pending flows (move-band /
-# send-expedition / pick-quarry), the floating banner, and the dispatch. It emits its OWN signals;
+# send-expedition), the floating banner, and the dispatch. It emits its OWN signals;
 # HudLayer relays each. HudLayer keeps thin reflective delegators (`is_targeting_active` /
 # `cancel_active_targeting` / `notify_targeting_click`). Constructed AFTER `_drawercompose` + BEFORE `_bandpanel`.
 var _targeting: TargetingController = null
-var travel_tiles_per_turn: float = DEFAULT_TRAVEL_SPEED
-var travel_preview_turn_cap: int = DEFAULT_TRAVEL_PREVIEW_LIMIT
 var left_dock: PanelDock
 var right_dock: PanelDock
 # Edges reserved by docked panels (Inspector, Band/City panel). Each reserver
@@ -510,6 +503,8 @@ var _bandorders: BandOrdersController = null
 # connects to `begin_move_band`; a band's verbs go through `_bandpanel.dispatch_verb`). Constructed AFTER
 # `_bandpanel` — it dispatches into it and `_drawercompose`.
 var _drawer: SubjectDrawerController = null
+var _warn_off: WarnOffController = null
+var _warn_places: WarnPlacesController = null
 # The BAND/EXPEDITION ATTENTION PRODUCERS + orb jump-routing (HUD decomposition). Owns the OTHER half
 # of the turn-orb attention model from `TurnOrbController`: it PRODUCES the band/expedition rows
 # (`build_band_attention`, fed to `_turnorb.set_band_attention` from `update_band_alerts`) and ROUTES
@@ -534,6 +529,10 @@ var _aftermath: CampAftermathController = null
 # The orb's way-back rows of the two battle surfaces, merged into the one list the orb takes.
 var _battle_rows: Array = []
 var _aftermath_rows: Array = []
+# Another people's asks (a card each, their orb rows hold End Turn) and the answers to ours (one panel a turn): #844.
+var _asks: DealingAskController = null
+var _replies: DealingReplyController = null
+var _reply_rows: Array = []
 # The CAMP-UNDER-ATTACK story (`docs/plan_battles.md`): the warning, the gates, the battle replay and the aftermath.
 var _camp_story: CampStoryController = null
 # The ORDER OF BATTLE panel (the army tree, its orders and equipment): opened from the Warrior card's link
@@ -868,7 +867,7 @@ func _ready() -> void:
         _band_labor, _drawercompose, self, _resolve_assign_band, _after_pending_change)
     _targeting.targeting_changed.connect(func(info: Dictionary) -> void: targeting_changed.emit(info))
     # **WHILE A MAP PICK IS ARMED OR PRE-SELECTING THE STAGE STEPS ASIDE** (strip and surface): any non-empty targeting
-    # descriptor counts, the passive pre-select of an open Trade or Deny sheet included. It comes back as it was.
+    # descriptor counts, the passive pre-select of an open Trade sheet included. It comes back as it was.
     _targeting.targeting_changed.connect(func(info: Dictionary) -> void:
         _stage.set_suspended(not info.is_empty()))
     _targeting.move_band_requested.connect(func(payload: Dictionary) -> void: move_band_requested.emit(payload))
@@ -892,7 +891,7 @@ func _ready() -> void:
     # `BandPanelController`'s vitals label + parties inspector strip.
     # It takes NO faction-scope cluster: the dormant `Fodder:` row's hover is a fixed sentence
     # (`DetailFormat.fodder_dormant_row`).
-    _banddetail = BandDetailLines.new(_band_labor, _disclosures, _herd_label_for_id, _topbar.ladder_rungs,
+    _banddetail = BandDetailLines.new(_band_labor, _disclosures, _topbar.ladder_rungs,
         _topbar.faction_sedentarization)
     # The Band/City panel. Constructed AFTER `_disclosures` (the vitals row wires its carets through
     # it) and `_banddetail` (it renders its rows), and handed the SAME state models, the selection card
@@ -956,8 +955,6 @@ func _ready() -> void:
     # The WORK row's `⌃` is the DECLARATION now (`docs/plan_standing_upkeep.md` §4.7a ①), and this
     # relay carries its optimistic write — see `_on_work_row_improvement_requested`.
     _bandpanel.improvement_requested.connect(_on_work_row_improvement_requested)
-    _bandpanel.send_denial_raid_requested.connect(
-        func(payload: Dictionary) -> void: send_denial_raid_requested.emit(payload))
     _bandpanel.send_trade_expedition_requested.connect(
         func(payload: Dictionary) -> void: send_trade_expedition_requested.emit(payload))
     _bandpanel.station_expedition_requested.connect(
@@ -1032,12 +1029,12 @@ func _ready() -> void:
     # The panels put away are way-back rows in the turn orb (mediated here: the controllers never hold each other).
     _battles.battle_rows_changed.connect(func(rows: Array) -> void:
         _battle_rows = rows
-        _turnorb.set_battle_rows(_battle_rows + _aftermath_rows))
+        _turnorb.set_battle_rows(_battle_rows + _aftermath_rows + _reply_rows))
     _aftermath = CampAftermathController.new()
     _aftermath.setup(self, _band_labor, _stage)
     _aftermath.rows_changed.connect(func(rows: Array) -> void:
         _aftermath_rows = rows
-        _turnorb.set_battle_rows(_battle_rows + _aftermath_rows))
+        _turnorb.set_battle_rows(_battle_rows + _aftermath_rows + _reply_rows))
     _order_of_battle = OrderOfBattleController.new()
     _order_of_battle.setup(self, _stage)
     # **THE FACTION PAGE'S ARMY ZONE REPORTS; THE FULL VIEW COMMANDS** (mediated here: the two controllers never hold
@@ -1111,6 +1108,8 @@ func _ready() -> void:
             _battles.reopen(subject)
         elif surface_id == HudStageVocab.ID_AFTERMATH:
             _aftermath.reopen(subject)
+        elif surface_id == HudStageVocab.ID_REPLIES:
+            _replies.reopen()
         else:
             _camp_story.change_answer(surface_id, subject))
     var open_militia_band := func(band_id: int) -> void: _bandpanel.focus_band_id(band_id)
@@ -1119,6 +1118,30 @@ func _ready() -> void:
     _order_of_battle.set_battle_group_provider(func(unit_id: int) -> Dictionary: return _battles.battle_group_of_unit(unit_id))
     _order_of_battle.battle_order_requested.connect(
         func(id: int, key: String, fields: Dictionary) -> void: _battles.order_group(id, key, fields))
+    _warn_off = WarnOffController.new(_band_labor, _bandpanel, _order_of_battle)
+    # "Shared sites": the form is a SECOND band-panel controller with its own compose state, so its draft shares nothing
+    # with an open Trade, Treaty or Peace sheet. Its commands leave on the same relay as the dock's.
+    var warn_form := BandPanelController.new(
+        _band_labor, ComposeState.new(SourceForecast.DEFAULT_HARVEST_FLOOR), _selectioncard, _disclosures, _banddetail, self,
+        _emit_assign_labor, _herd_label_for_id, _targeting, _topbar)
+    warn_form.diplomacy_command_requested.connect(
+        func(payload: Dictionary) -> void: diplomacy_command_requested.emit(payload))
+    _selectioncard.set_peoples_on_hex(peoples_on_hex)
+    _selectioncard.people_mark_pressed.connect(func(people: int, hex: Vector2i) -> void:
+        _warn_places.open_for(people)
+        _warn_places.pick_hex(hex))
+    _warn_places = WarnPlacesController.new()
+    _warn_places.setup(self, _band_labor, _stage, warn_form, _warn_off, _order_of_battle)
+    _warn_places.places_view_changed.connect(func(view: Dictionary) -> void: places_view_changed.emit(view))
+    _warn_places.place_tile_requested.connect(func(x: int, y: int, clear: Rect2) -> void: place_tile_requested.emit(x, y, clear))
+    _band_labor.changed.connect(_on_labor_changed_for_places)
+    _build_dealing_asks()
+    _bandpanel.warn_places_requested.connect(func(people: int, source: Dictionary) -> void:
+        _warn_places.open_for(people, source))
+    _order_of_battle.set_source_provider(_warn_off.source_target_at, _warn_off.before_sending)
+    _order_of_battle.set_source_tile_provider(_warn_off.place_of)
+    _order_of_battle.place_requested.connect(
+        func(tile: Vector2i) -> void: alert_focus_requested.emit(tile.x, tile.y))
     _order_of_battle.set_targets_provider(func() -> Array: return _band_labor.known_foreign_bands())
     # A Squad's stepper names the band it levies from, which the cohort rows know.
     _order_of_battle.set_bands_provider(func() -> Array: return _band_labor.player_bands())
@@ -1187,7 +1210,7 @@ func _ready() -> void:
         func(x: int, y: int) -> void: alert_focus_requested.emit(x, y))
     # A "a people awaits your answer" orb row brings the receiving band's Trade (or Peoples) tab forward.
     _turnorb.dealings_focus_requested.connect(
-        func(band_id: int) -> void: _bandpanel.focus_dealings(band_id))
+        _open_dealings_for_band)
     # The faction page's Work and Parties tabs read the same alerts the orb does. Handed over HERE
     # rather than in `_bandpanel`'s construction because `_attention` takes `_bandpanel` itself, so the
     # two cannot both be constructed with the other in hand.
@@ -1199,26 +1222,15 @@ func _ready() -> void:
     # (`forecast_query()`), which is the coordinator's job and not a controller's.
     #
     # An answer arrives with no snapshot behind it (a query triggers no re-capture), so `answered` is
-    # the ONLY thing that tells a sheet to redraw. Both listen; whichever is not showing that subject
-    # rebuilds into the same pixels.
+    # the ONLY thing that tells a sheet to redraw.
     _drawercompose.set_forecast_query(_forecast_query)
     _leaders.set_query(_forecast_query)
-    _bandpanel.set_forecast_query(_forecast_query)
-    # …and the OCCUPANTS DRAWER, which renders a launched denial party's `Collapse:` row off the same
-    # seam. It is fanned out here rather than in `_drawer`'s own construction for the ordinary reason
-    # (`_drawer` is built below, after the controllers it dispatches into), and it re-renders only when
-    # the answer is about the party it is showing — a full drawer rebuild on every stepper tick's reply
-    # would reflow the card under the player while a compose sheet is being answered.
     # **AN ANSWER MAY RE-RENDER A SHEET AND MAY NEVER CLOSE ONE** (`may_close = false`). A reply is
     # about a question the sheet composed; only a SNAPSHOT can retire a subject, so the teardown
     # belongs to that path alone. See `DrawerComposeController.refresh_compose_sheet`.
     _forecast_query.answered.connect(func(subject: String) -> void:
         _drawercompose.refresh_compose_sheet(false)
-        _bandpanel.rerender()
-        _drawer.on_forecast_answered(subject)
-        _leaders.on_answered(subject)
-        # The Deny pick's hover banner prices the herd under the pointer through the same seam.
-        _targeting.refresh_hover())
+        _leaders.on_answered(subject))
     _turnorb.focus_requested.connect(_attention.on_turn_orb_focus)
     # The fight's cost on the orb and the Militia card reads ONE rule for "this turn": whether the battle controller still holds
     # the battle. The orb's Jump opens its panel through the same `reopen`.
@@ -1243,7 +1255,6 @@ func _ready() -> void:
     _drawer.army_attack_requested.connect(
         func(enemy: int) -> void: _order_of_battle.open_attack(enemy, HudArmyVocab.NO_UNIT, HudConst.NO_BAND_ID))
     _drawer.set_camp_story(_camp_story)
-    _load_ui_balance_config()
     _connect_zoom_rail()
     # AFTER `_connect_zoom_rail()`: that call applies the nav backing's stylebox, hence its padding,
     # hence its minimum size — and this controller's fit gate + declared rail widths are measurements
@@ -1324,8 +1335,8 @@ func notify_targeting_click(tile_info: Dictionary) -> void:
         return
     _targeting.try_dispatch(tile_info)
 
-## The hex under the pointer (`MapView.tile_hovered`, relayed by `Main`): an armed Deny pick
-## states what a click there would commit to in its banner. Reflective delegator, reached BY NAME.
+## The hex under the pointer (`MapView.tile_hovered`, relayed by `Main`): an armed Move
+## states what it would leave behind in its banner. Reflective delegator, reached BY NAME.
 func notify_hex_hovered(tile_info: Dictionary) -> void:
     _targeting.note_hover(tile_info)
 
@@ -1381,6 +1392,7 @@ func update_overlay(turn: int, metrics: Dictionary) -> void:
     _camp_story.set_turn(turn)
     _battles.set_turn(turn)
     _aftermath.set_turn(turn)
+    _replies.set_turn(turn)
     # **THE SNAPSHOT BOUNDARY the outfitting card needs.** `Main` calls this first in every snapshot,
     # before populations and command_events, so the card can tell a refusal read in the SAME snapshot
     # as a newer published state (no line) from one read later (a line).
@@ -1657,6 +1669,97 @@ func update_dealings(dealings_variant: Variant) -> void:
     _band_labor.set_dealings(dealings_variant)
     _turnorb.set_dealing_attention(_attention.build_dealing_attention())
     _bandpanel.refresh_dealings()
+    _asks.sync()
+    _replies.refresh()
+
+## **THE WARN-OFF SECTION** (#844) -- whole-section replace, reached BY NAME from `Main`. Re-renders the tile card
+## (its lines read it), the Peoples tab and the orb's dealing rows.
+func update_warn_off(section_variant: Variant) -> void:
+    _band_labor.set_warn_off(section_variant)
+    _turnorb.set_dealing_attention(_attention.build_dealing_attention())
+    _bandpanel.refresh_dealings()
+    _asks.sync()
+    _selectioncard.refresh_people_marks()
+
+## **ASKS AND ANSWERS** (#844): the ask cards and the answers panel, wired to the dock's own answer handlers.
+func _build_dealing_asks() -> void:
+    _asks = DealingAskController.new()
+    _asks.setup(self, _band_labor, _stage)
+    _asks.rows_changed.connect(func(rows: Array) -> void: _turnorb.set_ask_attention(rows))
+    _asks.action_requested.connect(_on_ask_action)
+    _turnorb.ask_focus_requested.connect(func(id: int) -> void: _asks.bring_forward(id))
+    _replies = DealingReplyController.new()
+    _replies.setup(self, _band_labor, _stage, _warn_off)
+    _replies.set_ask_finder(func(people: int, source: Dictionary) -> int: return _asks.find(people, source))
+    _replies.rows_changed.connect(func(rows: Array) -> void:
+        _reply_rows = rows
+        _turnorb.set_battle_rows(_battle_rows + _aftermath_rows + _reply_rows))
+    _replies.place_requested.connect(func(people: int, source: Dictionary) -> void: _warn_places.open_for(people, source))
+    _replies.hex_requested.connect(func(x: int, y: int) -> void: alert_focus_requested.emit(x, y))
+    _replies.answer_requested.connect(func(people: int, source: Dictionary) -> void:
+        _asks.bring_forward(_asks.find(people, source)))
+
+## A button on an ask card: the same handlers the Trade and Peoples tabs and the Shared sites screen use.
+func _on_ask_action(action: String, dealing: Dictionary) -> void:
+    var stay := String(dealing.get("kind", "")) == HudWarnVocab.KIND_STAY_OFFER
+    match action:
+        HudAskVocab.ACT_PLACE:
+            _warn_places.open_dealing(dealing)
+        HudAskVocab.ACT_PAY:
+            _warn_places.open_dealing(dealing)
+            _warn_places.press_action(WarnPlacesController.ACT_PAY)
+        HudAskVocab.ACT_COUNTER when stay:
+            _warn_places.open_dealing(dealing)
+            _warn_places.press_action(WarnPlacesController.ACT_COUNTER)
+        HudAskVocab.ACT_COUNTER:
+            _bandpanel.answer_dealing(dealing, HudDealingsVocab.ANSWER_COUNTER)
+        HudAskVocab.ACT_REFUSE:
+            _bandpanel.answer_dealing(dealing, HudDealingsVocab.ANSWER_REFUSE)
+        _:
+            _bandpanel.answer_dealing(dealing, HudDealingsVocab.ANSWER_ACCEPT)
+
+## The labor model changed: a refresh the "Shared sites" screen redraws on, and no other reason.
+func _on_labor_changed_for_places(reason: StringName) -> void:
+    if HudWarnVocab.PLACES_REFRESH_REASONS.has(reason):
+        _warn_places.on_labor_changed(reason)
+
+## An orb row for a people's answer: a band with exactly one demand or stay offer waiting opens that place on
+## the "Shared sites" screen; any other row opens the band's Dealings tab.
+func _open_dealings_for_band(band_id: int) -> void:
+    var waiting: Array = []
+    for dealing in _band_labor.dealings():
+        if dealing is Dictionary and int(dealing.get("receiver_band", -1)) == band_id \
+                and int(dealing.get("receiver_faction", -1)) == HudConst.PLAYER_FACTION_ID:
+            waiting.append(dealing)
+    var places: Array = waiting.filter(func(d: Dictionary) -> bool:
+        return d.get("kind", "") == HudWarnVocab.KIND_DEMAND or d.get("kind", "") == HudWarnVocab.KIND_STAY_OFFER)
+    if places.size() == 1 and waiting.size() == 1:
+        _warn_places.open_dealing(places[0])
+        return
+    _bandpanel.focus_dealings(band_id)
+
+## The "Shared sites" screen on a people (and a place of theirs when `source` is given), reached from the tile card's name
+## mark, the Peoples tab's row and the waiting line's `Answer →`.
+func open_warn_places(people: int, source: Dictionary = {}) -> void:
+    _warn_places.open_for(people, source)
+
+func warn_places() -> WarnPlacesController:
+    return _warn_places
+
+## The map was left-clicked on `hex`: a place of theirs picks it, any other hex clears the pick.
+func pick_place_hex(col: int, row: int) -> void:
+    _warn_places.pick_hex(Vector2i(col, row))
+
+## The people (not us) with a place on `hex`, for the tile card's name marks.
+func peoples_on_hex(hex: Vector2i) -> Array:
+    return WarnOffPlaces.peoples_on_hex(hex, WarnOffPlaces.context(_band_labor, HudConst.PLAYER_FACTION_ID))
+
+## The people we promised to leave `source`, or -1: the break-promise gate's question, reached BY NAME from `Main`.
+func promised_to(source: Dictionary) -> int:
+    for row in _band_labor.warn_off().our_promises(HudConst.PLAYER_FACTION_ID):
+        if WarnOffState.same_source(row.get("source", {}), source):
+            return int(row.get("to", -1))
+    return -1
 
 ## **THE VIEWER'S TRADE HISTORY** -- one record per trade that ended, oldest first, a whole-section
 ## replace. A thin delegator because `Main` reaches it BY NAME through `_hud_invoke`. A frame that moves
@@ -1716,7 +1819,7 @@ func update_tile_terrain_tags(tags: PackedInt32Array, width: int, river_edges: D
 func update_food_modules(modules_variant: Variant) -> void:
     _band_labor.set_food_modules(modules_variant)
 
-## The world's KIT ROSTER and the FIVE job defaults (`docs/plan_denial_raid.md`) — the compose
+## The world's KIT ROSTER and the FIVE job defaults — the compose
 ## sheets' picker list, ingested once per world onto `_band_labor` (`kits()` / `default_kit_id()`).
 ## `Main` forwards the wire keys together because they are one fact; a roster whose defaults named
 ## kits it did not contain would open every picker on an entry it cannot show. Scout
@@ -1803,6 +1906,13 @@ func camp_story() -> CampStoryController:
 ## The battles cluster, for the harnesses' assertions.
 func battles() -> BattleController:
     return _battles
+
+## The incoming asks and the answers panel, for the harnesses' assertions.
+func asks() -> DealingAskController:
+    return _asks
+
+func replies() -> DealingReplyController:
+    return _replies
 
 ## The after-the-battle cluster, for the harnesses' assertions.
 func aftermath() -> CampAftermathController:
@@ -2073,18 +2183,7 @@ func _hex_distance_wrapped(a_col: int, a_row: int, b_col: int, b_row: int) -> in
 ## snapshot-wide herd list (a hunted herd usually sits on a DIFFERENT hex than the one selected,
 ## so the roster alone left those rows reading the raw `game_deer_07` id).
 ##
-## **THE LAST TIER IS A PARTY'S OWN DECLARED NAME, AND IT IS WHY THE ID NO LONGER REACHES THE SCREEN.**
-## The three tiers above it all need the herd to be in a live array the player can currently see, and
-## the one case where that is *guaranteed to fail* is a raiding party's own quarry: herd telemetry is
-## fog-filtered to hexes lit right now, a detached party is deliberately not a vision source, and local
-## extinction prunes the herd outright — so the party outlives every array that could name its target
-## (issue #378). The sim resolves the species at launch and ships it on the party
-## (`expeditionTargetSpecies`), so the name survives the join failing.
-##
-## It is deliberately LAST: while the herd is visible, the live telemetry is the better answer (a
-## renamed or re-tagged species reads correctly), and the party's copy is a launch-time snapshot. The
-## bare id remains only for a herd nobody is bound to and nobody can see, which is not a state any row
-## renders.
+## The bare id remains only for a herd nobody can see, which is not a state any row renders.
 func _herd_label_for_id(herd_id: String) -> String:
     var herd := _selectioncard.find_roster_herd(herd_id)
     if not herd.is_empty():
@@ -2094,9 +2193,6 @@ func _herd_label_for_id(herd_id: String) -> String:
     var world_herd := _band_labor.find_world_herd(herd_id)
     if not world_herd.is_empty():
         return String(world_herd.get("species", world_herd.get("label", herd_id)))
-    var declared := _band_labor.expedition_target_label(herd_id)
-    if declared != "":
-        return declared
     return herd_id
 
 ## Emit an assign_labor request for the given band, and record it as an OPTIMISTIC pending
@@ -2115,7 +2211,7 @@ func _emit_assign_labor(band: Dictionary, kind: String, workers: int, x: int, y:
         improvement: String = SourceForecast.IMPROVEMENT_NONE,
         kit_id: String = KitRoster.NO_KIT_ID,
         take_species: PackedStringArray = PackedStringArray(),
-        move_with_herd: bool = false) -> void:
+        move_with_herd: bool = false, leave_kill: bool = false) -> void:
     # TWO handles, and they are not interchangeable. `band_id` is the DURABLE id the command names —
     # the sim resolves a band by it and by nothing else, because ECS entity bits are renumbered by a
     # rollback. `entity` is the CLIENT-LOCAL key the optimistic pending overlay is filed under (every
@@ -2162,7 +2258,8 @@ func _emit_assign_labor(band: Dictionary, kind: String, workers: int, x: int, y:
     var recorded_floor := SourceForecast.clamp_floor(floor) if names_floor \
         else SourceForecast.FLOOR_MIN
     _band_labor.record_pending_assign(entity, kind, clamped, x, y, herd_id, recorded_floor,
-        improvement, kit_id, material, move_with_herd)
+        improvement, kit_id, material, move_with_herd,
+        SourceForecast.leave_kill_for_floor(leave_kill, recorded_floor))
     _after_pending_change()
     var payload := {
         "faction": int(band.get("faction", HudConst.PLAYER_FACTION_ID)),
@@ -2190,7 +2287,9 @@ func _emit_assign_labor(band: Dictionary, kind: String, workers: int, x: int, y:
         # **MIGRATION MODE — the bare `follow` token on a hunt line** (`Main.format_assign_labor`). A
         # statement, not a delta, like the kit and the take selection: omitted means off.
         "move_with_herd": move_with_herd,
-        # **THE CREW'S KIT, AND THE DEFAULT IT IS MEASURED AGAINST** (`docs/plan_denial_raid.md`).
+        # **LEAVE THE KILL** - the bare `leave_kill` token, never on a floor above Everything.
+        "leave_kill": SourceForecast.leave_kill_for_floor(leave_kill, recorded_floor),
+        # **THE CREW'S KIT, AND THE DEFAULT IT IS MEASURED AGAINST.**
         # Both travel, because `Main._kit_token` OMITS the token when the two agree — that is what
         # keeps today's command lines byte-identical where the player named no kit, and the builder
         # cannot know the default on its own (it is world data, not payload data).
@@ -2251,7 +2350,8 @@ func _on_work_row_improvement_requested(payload: Dictionary) -> void:
             # the merged row, so omitting it would blank the kit of a row the player only declared a
             # rung on, exactly as omitting the crew would blank the crew.
             String(payload.get("kit_id", KitRoster.NO_KIT_ID)), "",
-            bool(payload.get("move_with_herd", false)))
+            bool(payload.get("move_with_herd", false)),
+            bool(payload.get("leave_kill", false)))
         _after_pending_change()
         # …and an OPEN compose sheet on that source flips OFFERED → DECLARED on the same frame. It
         # reads the declaration through the overlay (`build_verb`'s `composed` argument), and
@@ -2656,6 +2756,8 @@ func reset_world_state() -> void:
     # Battles are keyed to the old world's bands and camps.
     _battles.reset_world_state()
     _aftermath.reset_world_state()
+    _asks.reset_world_state()
+    _replies.reset_world_state()
     _camp_story.reset_world_state()
     _order_of_battle.reset_world_state()
     # The knowledge screen holds a per-TURN diff of what was learned, keyed to the OLD world's turn
@@ -2678,6 +2780,7 @@ func reset_world_state() -> void:
     _opening.reset_world_state()
     # Whatever the controllers left held or waiting on the stage belongs to the world that is gone.
     _stage.reset()
+    _warn_places.reset()
 
 ## **A BATTLE IS A STOP OF THE HEX'S CLICK CYCLE** (`.claude/rules/client/hud-modules.md` -> "One battle panel"): the map's
 ## select-then-cycle reached the battle `id` on the selected hex (or its "Battle this turn" row was pressed). The land card
@@ -2958,6 +3061,15 @@ func focus_panel_band() -> void:
 ## `BandPanelController.show_work_tab`'s own `>= 0` guard for that case to behave.
 const NO_BAND_ENTITY := -1
 
+## The event dock's `Go there` link on a warn-off row (#844): recentre the map on the source's place.
+func source_place_known(token: String) -> bool:
+    return _warn_off.place_of(HudWarnVocab.source_from_token(token)).x >= 0
+
+func show_source_place(token: String) -> void:
+    var at := _warn_off.place_of(HudWarnVocab.source_from_token(token))
+    if at.x >= 0:
+        alert_focus_requested.emit(at.x, at.y)
+
 ## **THE EVENT DOCK ASKS FOR A BAND'S WORK TAB** — the `Work tab` link on a row where the sim cut,
 ## dropped or narrowed one of that band's labor rows. `Main` relays `band_work_tab_requested` here;
 ## the strip never reaches the panel itself, exactly as the compose sheet never reaches the dock.
@@ -2989,53 +3101,6 @@ func clear_selection() -> void:
     else:
         _render_selection_panel(_selection.tile_info(), {}, {})
 
-func _travel_eta_hint(tile_info: Dictionary) -> String:
-    var distance := int(tile_info.get("nearest_unit_distance", -1))
-    if distance < 0:
-        return ""
-    var turns := _estimate_travel_turns(distance)
-    if turns < 0:
-        return ""
-    var label := String(tile_info.get("nearest_unit_label", "")).strip_edges()
-    if label == "":
-        label = "Band"
-    return "Nearest band %s is %d tiles away (~%d turns)." % [label, distance, turns]
-
-func _travel_turns_for_tile(tile_info: Dictionary) -> int:
-    var distance := int(tile_info.get("nearest_unit_distance", -1))
-    return _estimate_travel_turns(distance)
-
-func _estimate_travel_turns(distance: int) -> int:
-    if distance < 0:
-        return -1
-    if travel_tiles_per_turn <= 0.0:
-        return distance
-    var turns := int(ceil(float(distance) / travel_tiles_per_turn))
-    if travel_preview_turn_cap > 0:
-        turns = min(turns, travel_preview_turn_cap)
-    return turns
-
-func _load_ui_balance_config() -> void:
-    if not FileAccess.file_exists(UI_BALANCE_CONFIG_PATH):
-        return
-    var file := FileAccess.open(UI_BALANCE_CONFIG_PATH, FileAccess.READ)
-    if file == null:
-        return
-    var text := file.get_as_text()
-    file.close()
-    var data: Variant = JSON.parse_string(text)
-    if not (data is Dictionary):
-        return
-    var travel_dict_variant: Variant = data.get("travel", {})
-    if travel_dict_variant is Dictionary:
-        var travel_dict: Dictionary = travel_dict_variant
-        var speed_value := float(travel_dict.get("tiles_per_turn", travel_tiles_per_turn))
-        if speed_value > 0.0:
-            travel_tiles_per_turn = speed_value
-        var cap_value := int(travel_dict.get("max_preview_turns", travel_preview_turn_cap))
-        if cap_value > 0:
-            travel_preview_turn_cap = cap_value
-
 ## The Telling's half of the command-event stream. It filters for the kinds it OWNS (the split's one
 ## definition is `TellingPanel.handles_kind`), and the event dock — which `Main` feeds the same array
 ## — skips exactly those, so a kind can never be claimed by both surfaces or dropped by both.
@@ -3045,6 +3110,7 @@ func _load_ui_balance_config() -> void:
 func ingest_command_events(events_variant: Variant) -> void:
     _telling.ingest_events(events_variant)
     _aftermath.ingest_events(events_variant)
+    _replies.ingest_events(events_variant)
     _camp_story.ingest_events(events_variant)
     # The opening card reads the same beats — only tick 0's, once per world.
     _opening.ingest_command_events(events_variant)
@@ -3115,7 +3181,7 @@ func update_band_alerts(populations_variant: Variant) -> void:
     _refresh_tile_crew_counts()
     # The order of battle's "March on…" picker lists the foreign bands now in sight.
     _order_of_battle.refresh_targets()
-    # An open Deny / Trade sheet's highlight and an armed pick are derived from where the bands
+    # An open Trade sheet's highlight and an armed pick are derived from where the bands
     # stand, so they follow this roster (`TargetingController.refresh_live_targets`).
     _targeting.refresh_live_targets()
     # 3a. Publish this roster's band NAMES for the event dock (see `band_labels_changed`). Keyed by

@@ -15,6 +15,7 @@ signal command_requested(payload: Dictionary)
 signal battle_order_requested(battle_id: int, group_key: String, fields: Dictionary)
 ## The unit card's "Open battle" link: reopen the battle panel of the camp this unit took.
 signal battle_requested(unit_id: int)
+signal place_requested(tile: Vector2i)
 signal menu_toggled
 signal rename_started
 signal rename_saved(unit_name: String)
@@ -22,12 +23,8 @@ signal rename_cancelled
 signal draft_edited(text: String)
 ## A leader, headquarters or range control (`ArmyLeaderCards.ACT_*`) and the unit or leader it is about (#956).
 signal leadership_action(action: String, id: int)
-signal chooser_toggled(ids: Array, on: bool)
-signal chooser_pick_requested
-signal chooser_food_edited(text: String)
 signal chooser_confirmed
 signal chooser_cancelled
-signal muster_picked(point_id: int)
 signal station_requested
 signal station_band_picked(band_id: int)
 
@@ -52,17 +49,6 @@ func build(model: Dictionary, head: Control = null) -> void:
 			func() -> void: chooser_confirmed.emit(),
 			func() -> void: chooser_cancelled.emit()))
 		return
-	if not chooser.is_empty():
-		chooser = chooser.duplicate()
-		chooser["bands"] = model.get("bands", {})
-		add_child(OrderOfBattleRoot.build_chooser(_units, chooser,
-			func(ids: Array, on: bool) -> void: chooser_toggled.emit(ids, on),
-			func() -> void: chooser_pick_requested.emit(),
-			func(text: String) -> void: chooser_food_edited.emit(text),
-			func() -> void: chooser_confirmed.emit(),
-			func() -> void: chooser_cancelled.emit(),
-			func(id: int) -> void: muster_picked.emit(id)))
-		return
 	if _unit.is_empty():
 		return
 	var top := head if head != null else self
@@ -74,18 +60,22 @@ func build(model: Dictionary, head: Control = null) -> void:
 	# The menu's length follows the legal parents, so it opens in the scrolled part.
 	if bool(model.get("menu_open", false)):
 		add_child(_build_menu())
+	# On every tab: after a send the panel is on Orders, and these are the holding unit's next orders.
+	if String(_unit.get(HudArmyVocab.UNIT_STATUS_KEY, "")) == HudArmyVocab.STATUS_HOLDING:
+		add_child(_build_holding_block())
 	var led: bool = model.get("leadership") != null and not ArmyTree.is_root(_unit) and not ArmyTree.is_war_party(_unit)
 	if on_map or tab == HudArmyVocab.TAB_UNIT:
 		_build_unit_groups(led)
 		return
 	var body := UnitDetailView.new()
 	body.build({"units": _units, "unit": _unit, "tab": tab, "item_names": model.get("item_names", {}),
-		"battle": model.get("battle", {}), "turn": _turn(), "placed": led,
-		"leadership": model.get("leadership")})
+		"battle": model.get("battle", {}), "leadership": model.get("leadership"),
+		"target_tile": model.get("target_tile", OrderOfBattleController.NO_TILE)})
 	body.battle_order_requested.connect(func(id: int, key: String, fields: Dictionary) -> void:
 		battle_order_requested.emit(id, key, fields))
 	body.command_requested.connect(func(payload: Dictionary) -> void: command_requested.emit(payload))
 	body.battle_requested.connect(func(unit_id: int) -> void: battle_requested.emit(unit_id))
+	body.place_requested.connect(func(tile: Vector2i) -> void: place_requested.emit(tile))
 	add_child(body)
 
 ## The Unit tab, and the whole of the map's card. One group per question: who leads, the soldiers, where it is. A unit
@@ -360,6 +350,63 @@ func _build_stepper() -> Control:
 func _resize(wanted: int) -> void:
 	command_requested.emit({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_RESIZE, HudArmyVocab.PAYLOAD_UNIT: _id(),
 		HudArmyVocab.PAYLOAD_WARRIORS: maxi(wanted, 0)})
+
+## **HOLDING A SOURCE** (#844): Raze (only when the sim says `can_raze`; confirms), Take... (when `can_take`; a pick
+## among our bands with the sim's `take_band` marked) and Recall. The commands are `unit_source`/`unit_recall`; the
+## sim judges every refusal. Unit commands live HERE, in the order of battle, never on the tile card.
+func _build_holding_block() -> Control:
+	var frame := PanelContainer.new()
+	frame.name = HudWarnVocab.SOURCE_BLOCK_NAME
+	var style := HudStyle.card_stylebox()
+	style.bg_color = HudStyle.GROUND_2
+	style.set_content_margin_all(HudArmyVocab.LEADER_CARD_PADDING)
+	frame.add_theme_stylebox_override("panel", style)
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", HudArmyVocab.ROW_SEPARATION)
+	frame.add_child(row)
+	var unit_id := _id()
+	if bool(_unit.get("can_raze", false)):
+		var raze := _button("Raze", HudWarnVocab.ACTION_RAZE, "ghost", HudWarnVocab.TIP_RAZE)
+		raze.pressed.connect(func() -> void:
+			var dialog := ConfirmationDialog.new()
+			dialog.dialog_text = HudWarnVocab.RAZE_CONFIRM
+			dialog.ok_button_text = HudWarnVocab.RAZE_CONFIRM_OK
+			dialog.confirmed.connect(func() -> void: command_requested.emit({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_SOURCE,
+				HudArmyVocab.PAYLOAD_UNIT: unit_id, HudArmyVocab.PAYLOAD_SOURCE_ORDER: HudWarnVocab.SOURCE_ORDER_RAZE}))
+			dialog.canceled.connect(dialog.queue_free)
+			dialog.confirmed.connect(dialog.queue_free)
+			add_child(dialog)
+			dialog.popup_centered())
+		HudWidgets.draw_as_picture(raze, HudWarnVocab.MARK_RAZE)
+		row.add_child(raze)
+	if bool(_unit.get("can_take", false)):
+		var take := _button("Take", HudWarnVocab.ACTION_TAKE, "primary", HudWarnVocab.TIP_TAKE)
+		var menu := PopupMenu.new()
+		var bands: Dictionary = _model.get("bands", {})
+		var preselect := int(_unit.get("take_band", -1))
+		var ids: Array = []
+		for band_id in bands.keys():
+			ids.append(int(band_id))
+		ids.sort()
+		for band_id in ids:
+			menu.add_radio_check_item(ArmyStation.band_label(bands, band_id), band_id)
+			menu.set_item_checked(menu.get_item_index(band_id), band_id == preselect)
+		menu.id_pressed.connect(func(band_id: int) -> void: command_requested.emit({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_SOURCE,
+			HudArmyVocab.PAYLOAD_UNIT: unit_id, HudArmyVocab.PAYLOAD_SOURCE_ORDER: HudWarnVocab.SOURCE_ORDER_TAKE,
+			HudArmyVocab.PAYLOAD_BAND: band_id}))
+		take.add_child(menu)
+		if ids.is_empty():
+			take.disabled = true
+			take.tooltip_text = HudWarnVocab.TAKE_NO_BAND
+		take.pressed.connect(func() -> void: menu.popup(Rect2i(Vector2i(take.get_screen_position() + Vector2(0, take.size.y)), Vector2i.ZERO)))
+		HudWidgets.draw_as_picture(take, HudWarnVocab.MARK_TAKE)
+		row.add_child(take)
+	var recall := _button("Recall", HudWarnVocab.ACTION_RECALL, "ghost", HudWarnVocab.TIP_RECALL)
+	recall.pressed.connect(func() -> void: command_requested.emit({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_RECALL,
+		HudArmyVocab.PAYLOAD_UNIT: unit_id}))
+	HudWidgets.draw_as_picture(recall, HudWarnVocab.MARK_RECALL)
+	row.add_child(recall)
+	return frame
 
 ## Every walker under the unit is stationed at the band it set out from, which the sim takes as cancelling its walk.
 func _turn_back() -> void:

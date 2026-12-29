@@ -1327,6 +1327,8 @@ static func _place_text(before: String, answer: Dictionary) -> String:
 	var parts: Array[String] = []
 	if before != "":
 		parts.append(before)
+	elif bool(answer.get("no_way", false)):
+		return HudArmyVocab.NO_WAY_TEXT
 	else:
 		parts.append(V.STATION_AWAY_FORMAT % V.turns(int(answer.get("turns_away", 0))))
 	if bool(answer.get("has_enemy", false)):

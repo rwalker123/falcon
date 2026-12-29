@@ -66,7 +66,7 @@ fn band_tile(app: &mut App, id: BandId) -> UVec2 {
 fn forage_entry(x: u32, y: u32) -> Value {
     json!({ "assign_labor": {
         "band": HOME_BAND, "role": "forage", "workers": CREW,
-        "target_x": x, "target_y": y, "take_species": [], "move_with_herd": false
+        "target_x": x, "target_y": y, "take_species": [], "move_with_herd": false, "leave_kill": false
     } })
 }
 
@@ -176,7 +176,7 @@ fn labor_and_tiles_are_required_keys_and_an_unknown_one_is_refused() {
     );
     file = with_labor(vec![json!({ "assign_labor": {
         "band": HOME_BAND, "role": "forage", "workers": 1, "take_species": [],
-        "move_with_herd": false, "policy": "sustain"
+        "move_with_herd": false, "leave_kill": false, "policy": "sustain"
     } })]);
     assert!(pass_one(&file.to_string()).is_err(), "policy is retired");
     file = with_labor(vec![json!({ "assign_labor": {
@@ -294,23 +294,23 @@ fn pass_one_collects_every_labor_fault_in_one_load() {
         // an unknown band
         json!({ "assign_labor": {
             "band": "nobody", "role": "forage", "workers": 1, "take_species": [],
-            "move_with_herd": false } }),
+            "move_with_herd": false, "leave_kill": false } }),
         // a target off the map, and one coordinate without the other
         json!({ "assign_labor": {
             "band": HOME_BAND, "role": "forage", "workers": 1, "target_x": 5000,
-            "target_y": 5000, "take_species": [], "move_with_herd": false } }),
+            "target_y": 5000, "take_species": [], "move_with_herd": false, "leave_kill": false } }),
         json!({ "assign_labor": {
             "band": HOME_BAND, "role": "forage", "workers": 1, "target_x": 3,
-            "take_species": [], "move_with_herd": false } }),
+            "take_species": [], "move_with_herd": false, "leave_kill": false } }),
         // an unknown kit, species and take species
         json!({ "assign_labor": {
             "band": HOME_BAND, "role": "forage", "workers": 1, "kit_id": "no_such_kit",
             "species": NO_SUCH_PLANT, "take_species": [NO_SUCH_PLANT],
-            "move_with_herd": false } }),
+            "move_with_herd": false, "leave_kill": false } }),
         // an unknown role
         json!({ "assign_labor": {
             "band": HOME_BAND, "role": "sing", "workers": 1, "take_species": [],
-            "move_with_herd": false } }),
+            "move_with_herd": false, "leave_kill": false } }),
         // a work_priority with a bad level, band and target
         json!({ "work_priority": {
             "band": "nobody", "target_x": 5000, "target_y": 5000, "level": "urgent" } }),
@@ -336,7 +336,7 @@ fn a_known_role_and_level_pass_pass_one_whatever_the_case() {
     let file = with_labor(vec![
         json!({ "assign_labor": {
             "band": HOME_BAND, "role": "Warrior", "workers": 1, "take_species": [],
-            "move_with_herd": false } }),
+            "move_with_herd": false, "leave_kill": false } }),
         json!({ "work_priority": { "band": HOME_BAND, "target_x": 1, "target_y": 1,
             "level": "LOW" } }),
     ]);
@@ -654,7 +654,7 @@ const ROADWORK_MAX: u32 = 3;
 fn roadwork_entry(kit: Option<&str>) -> Value {
     let mut order = json!({
         "band": HOME_BAND, "role": "roadwork", "workers": ROADWORK_MAX,
-        "take_species": [], "move_with_herd": false
+        "take_species": [], "move_with_herd": false, "leave_kill": false
     });
     if let Some(kit) = kit {
         order["kit_id"] = json!(kit);

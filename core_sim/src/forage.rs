@@ -4840,7 +4840,7 @@ const REALIZED_PROJECTION_BIOMASS_EPSILON: f32 = 1e-4;
 /// order (Logistics regrow → Population take). A **pure function of the passed patch state**, so the
 /// assign-time seed and the resolved row compute the identical number (exact forecast == actual).
 ///
-/// Foraging was never lumpy — `forage_take` is already rate-based (no kill-credit bank) — so the
+/// Foraging was never lumpy — `forage_take` is already rate-based (no whole-animal quantum) — so the
 /// projection just reuses the *same* take path the real turn runs each simulated turn — **every
 /// rung, a Field included**, pays `forage_take`'s drawn-down policy gather. (This read *"a Field
 /// (rung 3) pays its managed `field_provisions` capped by the crew's throughput and never draws
@@ -4998,7 +4998,7 @@ impl ForageProjection {
 /// is the food delivered `i + 1` turns from now**.
 ///
 /// **A gather is continuous, so a healthy patch is positive in EVERY slot** — and that is the correct
-/// reading, not a degenerate one: `forage_take` has no kill-credit bank to quantise it, so the plant
+/// reading, not a degenerate one: `forage_take` has no whole-animal quantum, so the plant
 /// web's schedule is a solid run where the animal web's is a pulse. The pair still exists for the
 /// plant side because the *client* composes one larder projection out of every source's schedule, and
 /// a continuous source has to contribute its own turns rather than be special-cased there.

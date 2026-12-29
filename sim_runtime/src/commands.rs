@@ -50,6 +50,7 @@ pub const UNIT_ACTION_MARCH: &str = "march";
 pub const UNIT_ACTION_ATTACK: &str = "attack";
 pub const UNIT_ACTION_RECALL: &str = "recall";
 pub const UNIT_ACTION_VICTORY: &str = "victory";
+pub const UNIT_ACTION_SOURCE: &str = "source";
 pub const UNIT_ACTION_MUSTER_ADD: &str = "muster_add";
 pub const UNIT_ACTION_MUSTER_RENAME: &str = "muster_rename";
 pub const UNIT_ACTION_MUSTER_REMOVE: &str = "muster_remove";
@@ -71,6 +72,9 @@ pub enum UnitOrderAction {
         target_band: u64,
         target_unit: u64,
         food_turns: Option<u32>,
+        /// **Send it at a source** instead (`docs/plan_warn_off.md` §3): `target_band` then names a
+        /// band of the people whose crew is to be scattered, and `target_unit` is 0.
+        source: Option<DealingSource>,
     },
     /// Set a Squad's want: the soldiers the levy is asked for.
     Resize { unit: u64, warriors: u32 },
@@ -111,6 +115,9 @@ pub enum UnitOrderAction {
         /// **Gather first** (`muster=<x>,<y>`): the hex the unit marches to and waits at until every
         /// unit given the same hex and target stands on it.
         muster: Option<(u32, u32)>,
+        /// **Send it at a source** (`docs/plan_warn_off.md` §3): `target_band` then names a band of
+        /// the people whose crew is to be scattered.
+        source: Option<DealingSource>,
     },
     /// **Send a unit at another people's army its people has sighted** (`unit_attack`): a drafted
     /// unit (at home it marches out, away it is retargeted) or a home guard (its warriors march
@@ -133,6 +140,14 @@ pub enum UnitOrderAction {
     Recall { unit: u64 },
     /// The order a winning unit takes at the fallen camp: `raid`, `raze`, `conquer` or `withdraw`.
     Victory { unit: u64, order: String },
+    /// **An order to a unit holding a source** (`unit_source`, `docs/plan_warn_off.md` §3): `order` is
+    /// `raze` or `take`; `band` names the band that takes it (`None` = the nearest band of the unit's
+    /// people).
+    Source {
+        unit: u64,
+        order: String,
+        band: Option<u64>,
+    },
 }
 
 /// The wire tokens of a [`CommandPayload::TribeOrder`]'s action.
@@ -309,6 +324,36 @@ pub enum CommandPayload {
     EndTreaty {
         faction: u32,
         other_faction: u32,
+    },
+    /// **Tell another people to leave a source** (`docs/plan_warn_off.md` §2): over a standing link
+    /// the turn it is made, or by an envoy of `envoy_workers` hands. Proto field 118.
+    DemandLeave {
+        faction_id: u32,
+        band_id: Option<u64>,
+        /// The addressed band's `BandId` — a durable id, never an entity.
+        destination_band_id: u64,
+        source: DealingSource,
+        envoy_workers: Option<u32>,
+    },
+    /// **Offer to pay to stay on a source**: the sender is the payer, `pay` goods for `turns` turns.
+    /// Over a standing link or by an envoy. Proto field 119.
+    OfferStay {
+        faction_id: u32,
+        band_id: Option<u64>,
+        destination_band_id: u64,
+        source: DealingSource,
+        turns: u32,
+        pay: Vec<TradeCargoItem>,
+        envoy_workers: Option<u32>,
+    },
+    /// **Offer peace** to a people hostile to the sender's: over a standing link, or by an envoy
+    /// that may carry `give` goods. Proto field 120.
+    ProposePeace {
+        faction_id: u32,
+        band_id: Option<u64>,
+        destination_band_id: u64,
+        envoy_workers: Option<u32>,
+        give: Vec<TradeCargoItem>,
     },
     AdjustCounterIntelBudget {
         faction: u32,
@@ -792,6 +837,8 @@ pub enum CommandPayload {
         /// moves with the herd it hunts. Only a migratory herd can be followed; anything else is a
         /// command failure with a reason. Ignored by every other role.
         move_with_herd: bool,
+        /// **Leave the kill** on a hunt row (`work-party.md`).
+        leave_kill: bool,
     },
     MoveBand {
         faction_id: u32,
@@ -809,7 +856,7 @@ pub enum CommandPayload {
         /// **once** at launch and carried for the party's whole life. `None` = the **expedition**
         /// job's default (`ranging`), which arms both of the ways a provisioned party feeds itself;
         /// an unknown id, or one whose `jobs` does not include `expedition`, fails the command with
-        /// a reason. Same rule as [`Self::SendDenialRaid::kit_id`].
+        /// a reason. Same rule as [`Self::AssignLabor::kit_id`].
         kit_id: Option<String>,
         /// **The scout's pack** (`docs/plan_early_diplomacy.md` §1, stage 1): goods drawn from the
         /// band at launch, bounded by the party's carry. Empty carries nothing.
@@ -834,25 +881,6 @@ pub enum CommandPayload {
         band_id: Option<u64>,
         workers: u32,
     },
-    /// **Outfit and launch a DENIAL RAID** (`docs/plan_denial_raid.md`). Proto field 49.
-    ///
-    /// **It carries no floor, and cannot be given one.** Its escapement ceiling is the herd's whole
-    /// standing stock, so there is no floor to name — the order is *"this herd, this
-    /// many people"*: there is nothing here to validate and nothing to tune.
-    ///
-    /// **No target faction** — denial is aimed at a herd, not at a player.
-    SendDenialRaid {
-        faction_id: u32,
-        band_id: Option<u64>,
-        party_workers: u32,
-        fauna_id: String,
-        /// **The kit the raid is SENT OUT WITH** — the one thing there *is* to say about a mission
-        /// that carries no floor, because a kit is a property of the **party** rather than of the
-        /// mission. An `equipment.json` roster id, resolved **once** at launch and carried for the
-        /// party's whole life. `None` = the hunt job's default; an unknown id, or one whose `jobs`
-        /// does not include `hunt`, fails the command with a reason.
-        kit_id: Option<String>,
-    },
     /// **Outfit and launch a TRADE EXPEDITION** — the first rider on the connection primitive
     /// (`docs/plan_contact_and_logistics.md` §Q5, arc #527). Proto field 55.
     ///
@@ -872,7 +900,7 @@ pub enum CommandPayload {
         /// What the party is loaded with. **Empty is a command failure**, not an empty shipment.
         cargo: Vec<TradeCargoItem>,
         /// **The kit the party is sent out with**, resolved once at launch — same rule as
-        /// [`Self::SendDenialRaid::kit_id`].
+        /// [`Self::AssignLabor::kit_id`].
         kit_id: Option<String>,
         /// **An offer rather than a gift** (`docs/plan_early_diplomacy.md` §1): it always waits for
         /// the receiving people's answer. `false` is a gift, which lands on arrival when the
@@ -892,7 +920,7 @@ pub enum CommandPayload {
         /// The host's `BandId` — a durable id, never an entity.
         host_band_id: u64,
         /// **The kit the party is sent out with**, resolved once at launch — same rule as
-        /// [`Self::SendDenialRaid::kit_id`].
+        /// [`Self::AssignLabor::kit_id`].
         kit_id: Option<String>,
     },
     ExportMap {
@@ -1061,7 +1089,6 @@ pub const AUTOSAVE_SLOT: &str = "autosave";
 /// Which question a [`CommandPayload::Query`] asks. Mirrors the proto `QueryCommand.query` oneof.
 #[derive(Debug, Clone, PartialEq)]
 pub enum QueryPayload {
-    DenialRaidForecast(DenialRaidForecastQuery),
     HuntCrewTake(HuntCrewTakeQuery),
     /// *"What is on disk?"* Answered from each save's **header alone** — the format keeps the header
     /// in its own uncompressed document so a listing never inflates or decodes a world.
@@ -1120,6 +1147,8 @@ pub struct CommandRangeReply {
     pub turns_away: u32,
     /// The units the headquarters handles under the asked leader; `0` for a soldier unit.
     pub units_limit: u32,
+    /// Its headquarters has no way to the hex; `turns_away` is then `0`.
+    pub no_way: bool,
 }
 
 /// **THE DRY RUN OF THE REAL STAFFING** — *"if this band added (or re-stated) this row at this
@@ -1299,6 +1328,8 @@ pub struct DepositCrewTakeReply {
 pub enum WorkPartySource {
     Hunt {
         herd_id: String,
+        /// The row's "Leave the kill" box, as `AssignLabor::leave_kill`.
+        leave_kill: bool,
     },
     Forage {
         x: u32,
@@ -1310,11 +1341,7 @@ pub enum WorkPartySource {
     /// A deposit — the `extract` row's source. `material` is an `extraction.json` deposit id
     /// (`wood`, `stone`); ground holding none of it is refused as
     /// [`query_error::UNKNOWN_DEPOSIT`]. The reply's `rate_home` is in that material's own units.
-    Extract {
-        x: u32,
-        y: u32,
-        material: String,
-    },
+    Extract { x: u32, y: u32, material: String },
 }
 
 /// *"What does THIS crew, off THIS band, carrying THIS kit, bring home per turn off THIS source at
@@ -1376,6 +1403,14 @@ pub struct WorkPartyForecastReply {
     /// **A far row's materials per turn arriving home** — a basket's, or a hunt's hide, bone and
     /// sinew — one row per material. Empty inside the apron and on a deposit.
     pub materials_rate_home: Vec<MaterialPayoff>,
+    /// **Turns until a kill-leaving hunt finishes the herd**, counted from now (the walk out
+    /// included): the fewest (`_low`), the expected and the most. `0` = never inside the horizon,
+    /// and on every ask that forecasts no finish.
+    pub finish_turns_low: u32,
+    pub finish_turns_likely: u32,
+    pub finish_turns_high: u32,
+    /// `past_recovery` / `herd_lost` / `repelled` / `horizon`; empty when no finish was forecast.
+    pub finish_outcome: String,
 }
 
 /// One archetype's requested count in a [`CommandPayload::NewGame`].
@@ -1431,28 +1466,10 @@ pub struct ArchetypeCapacity {
     pub default_count: u32,
 }
 
-/// *"What does this raid, off this band, carrying this kit, do to this herd?"* No floor, because the
-/// mission carries none.
-#[derive(Debug, Clone, PartialEq)]
-pub struct DenialRaidForecastQuery {
-    pub faction_id: u32,
-    pub band_id: u64,
-    pub herd_id: String,
-    pub kit_id: String,
-    pub party_workers: u32,
-    /// **The largest party this band could field** — its idle workers. Bounds the `party_needed`
-    /// search, which walks `1..=max` and stops at the first party that drives the herd past
-    /// recovery; `0` answers the sentinel.
-    pub max_party_workers: u32,
-}
-
 /// *"How many animals does a **resident** band of each crew size bring down off this herd per turn,
 /// at this floor, carrying this kit?"* — the Assign Herders panel's question.
 ///
-/// **It is not the raid sheet's question.** [`DenialRaidForecastQuery`] answers one detached party
-/// and prices it at `combat_config.expedition_danger_multiplier` (1.5× lethality as shipped); a
-/// resident band hunting its own range fights at the **base** tuning. The two answers differ by half
-/// again in the fight term, so neither reply may borrow the other's rows.
+/// A resident band hunting its own range fights at the **base** tuning.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HuntCrewTakeQuery {
     pub faction_id: u32,
@@ -1494,7 +1511,6 @@ pub struct QueryReplyEnvelope {
 /// ([`query_error`]); the client owns the prose.
 #[derive(Debug, Clone, PartialEq)]
 pub enum QueryReply {
-    DenialRaidForecast(DenialRaidForecastReply),
     HuntCrewTake(HuntCrewTakeReply),
     Error(String),
     /// The slot list, newest first.
@@ -1787,6 +1803,46 @@ pub enum DealingReply {
     CounterTerms {
         terms: TreatyTermsRequest,
     },
+    /// **Answer a demand or a stay offer with a pay-to-stay offer**: stay `turns` turns for `pay`.
+    CounterStay {
+        turns: u32,
+        pay: Vec<TradeCargoItem>,
+    },
+}
+
+/// **A source a demand or a stay offer names** (`docs/plan_warn_off.md` §1): a tile or a herd.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DealingSource {
+    Tile { x: u32, y: u32 },
+    Herd { id: String },
+}
+
+impl DealingSource {
+    fn to_proto(&self) -> pb::DealingSourceMsg {
+        match self {
+            DealingSource::Tile { x, y } => pb::DealingSourceMsg {
+                herd_id: None,
+                x: *x,
+                y: *y,
+            },
+            DealingSource::Herd { id } => pb::DealingSourceMsg {
+                herd_id: Some(id.clone()),
+                x: 0,
+                y: 0,
+            },
+        }
+    }
+
+    fn from_proto(source: Option<pb::DealingSourceMsg>) -> Self {
+        let source = source.unwrap_or_default();
+        match source.herd_id {
+            Some(id) => DealingSource::Herd { id },
+            None => DealingSource::Tile {
+                x: source.x,
+                y: source.y,
+            },
+        }
+    }
 }
 
 /// **One standing exchange as a command names it**: a shipment carrying `give` is paid `ask`.
@@ -1921,40 +1977,6 @@ pub struct MaterialPayoff {
     pub amount: f32,
 }
 
-/// One answered denial-raid forecast. The row echoes the `party_workers` it was answered for.
-#[derive(Debug, Clone, PartialEq)]
-pub struct DenialRow {
-    pub party_workers: u32,
-    pub turns_to_collapse: u32,
-    pub turns_to_collapse_low: u32,
-    pub turns_to_collapse_high: u32,
-    pub outcome: String,
-    pub animals_killed: u32,
-    pub delivered_food: f32,
-    pub wasted_food: f32,
-    /// **What the raid lands, per material** — the same haul `delivered_food` converts, and on an
-    /// inedible quarry the whole of it. **Empty is "no row", never zero**, and it is never summed.
-    pub delivered_material: Vec<MaterialPayoff>,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct DenialRaidForecastReply {
-    pub at_composed: DenialRow,
-    /// **The party the sheet opens on** — the smallest party that actually drives this herd past
-    /// recovery, found by walking `1..=max_party_workers` and stopping at the first success. Seed
-    /// the stepper here: below the requirement a denial raid accomplishes literally nothing however
-    /// long it runs, so without it the control is a guessing game.
-    ///
-    /// **`0` means "NO PARTY YOU CAN FIELD drives this herd down", never "send nobody".** That
-    /// meaning changed with the query, and it changed for the better: the retired
-    /// `HerdTelemetryState.denialPartyNeeded` searched a *sampled* axis with no notion of who was
-    /// asking, so it could name a party the band had no hope of raising and present that as the
-    /// answer. This searches to the band's own last worker, so `0` is a fact the player can act on —
-    /// *raise more people, or pick another quarry*. Render the answered row's `outcome` beside it,
-    /// never a blank, and never a stepper seeded at `0`.
-    pub party_needed: u32,
-}
-
 /// **One crew size's answer on the hunt take curve.**
 ///
 /// `animals_*` is **animals a turn, as an EXPECTED RATE and deliberately not a whole number** —
@@ -1974,7 +1996,7 @@ pub struct DenialRaidForecastReply {
 /// # It is NOT `SourceYield::realized`, and the two are not interchangeable
 ///
 /// This is the **instantaneous** rate at the herd's current stock. `realized` is a *forward average*
-/// over `hunt.forecast_horizon_turns` turns of regrow → take, so it prices a herd that moves under
+/// over `yield_average_horizon_turns` turns of regrow → take, so it prices a herd that moves under
 /// the crew and it sums the quantised kills — which leaves up to one unfinished body uncounted at
 /// the horizon. `realized` therefore sits at or slightly below this curve, and the gap widens with
 /// drawdown. Show one or the other; never present them as one figure.
@@ -2210,6 +2232,8 @@ pub enum ConfigOverrideKind {
     Logistics,
     /// Army leaders, headquarters and command range (`command_config.json`, #956).
     Command,
+    /// Travel time (`movement_config.json`): paces, unseen ground, river crossings, travel modes.
+    Movement,
 }
 
 impl ConfigOverrideKind {
@@ -2236,6 +2260,7 @@ impl ConfigOverrideKind {
         ConfigOverrideKind::Diplomacy,
         ConfigOverrideKind::Logistics,
         ConfigOverrideKind::Command,
+        ConfigOverrideKind::Movement,
     ];
 
     /// The wire spelling, shared with the client's `tuning_manifest.json` `kind` field.
@@ -2261,6 +2286,7 @@ impl ConfigOverrideKind {
             ConfigOverrideKind::Diplomacy => "diplomacy",
             ConfigOverrideKind::Logistics => "logistics",
             ConfigOverrideKind::Command => "command",
+            ConfigOverrideKind::Movement => "movement",
         }
     }
 
@@ -2435,12 +2461,13 @@ impl CommandEnvelope {
                 dealing_id,
                 reply,
             } => {
-                let (answer, returned, give, ask, counter_terms) = match reply {
+                let (answer, returned, give, ask, counter_terms, stay) = match reply {
                     DealingReply::Accept { returned } => (
                         pb::DealingAnswerKind::Accept,
                         cargo_to_proto(returned),
                         Vec::new(),
                         Vec::new(),
+                        None,
                         None,
                     ),
                     DealingReply::Refuse => (
@@ -2449,12 +2476,14 @@ impl CommandEnvelope {
                         Vec::new(),
                         Vec::new(),
                         None,
+                        None,
                     ),
                     DealingReply::Counter { give, ask } => (
                         pb::DealingAnswerKind::Counter,
                         Vec::new(),
                         cargo_to_proto(give),
                         cargo_to_proto(ask),
+                        None,
                         None,
                     ),
                     DealingReply::CounterTerms { terms } => (
@@ -2463,7 +2492,20 @@ impl CommandEnvelope {
                         Vec::new(),
                         Vec::new(),
                         Some(terms_to_proto(terms)),
+                        None,
                     ),
+                    DealingReply::CounterStay { turns, pay } => (
+                        pb::DealingAnswerKind::Counter,
+                        Vec::new(),
+                        Vec::new(),
+                        Vec::new(),
+                        None,
+                        Some((*turns, cargo_to_proto(pay))),
+                    ),
+                };
+                let (counter_turns, pay) = match stay {
+                    Some((turns, pay)) => (Some(turns), pay),
+                    None => (None, Vec::new()),
                 };
                 pb::command_envelope::Command::AnswerDealing(pb::AnswerDealingCommand {
                     faction: *faction,
@@ -2473,6 +2515,8 @@ impl CommandEnvelope {
                     give,
                     ask,
                     counter_terms,
+                    counter_turns,
+                    pay,
                 })
             }
             CommandPayload::ProposeTrade {
@@ -2520,6 +2564,49 @@ impl CommandEnvelope {
             } => pb::command_envelope::Command::EndTreaty(pb::EndTreatyCommand {
                 faction: *faction,
                 other_faction: *other_faction,
+            }),
+            CommandPayload::DemandLeave {
+                faction_id,
+                band_id,
+                destination_band_id,
+                source,
+                envoy_workers,
+            } => pb::command_envelope::Command::DemandLeave(pb::DemandLeaveCommand {
+                faction_id: *faction_id,
+                band_id: *band_id,
+                destination_band_id: *destination_band_id,
+                source: Some(source.to_proto()),
+                envoy_workers: *envoy_workers,
+            }),
+            CommandPayload::OfferStay {
+                faction_id,
+                band_id,
+                destination_band_id,
+                source,
+                turns,
+                pay,
+                envoy_workers,
+            } => pb::command_envelope::Command::OfferStay(pb::OfferStayCommand {
+                faction_id: *faction_id,
+                band_id: *band_id,
+                destination_band_id: *destination_band_id,
+                source: Some(source.to_proto()),
+                turns: *turns,
+                pay: cargo_to_proto(pay),
+                envoy_workers: *envoy_workers,
+            }),
+            CommandPayload::ProposePeace {
+                faction_id,
+                band_id,
+                destination_band_id,
+                envoy_workers,
+                give,
+            } => pb::command_envelope::Command::ProposePeace(pb::ProposePeaceCommand {
+                faction_id: *faction_id,
+                band_id: *band_id,
+                destination_band_id: *destination_band_id,
+                envoy_workers: *envoy_workers,
+                give: cargo_to_proto(give),
             }),
             CommandPayload::AdjustCounterIntelBudget {
                 faction,
@@ -3035,6 +3122,7 @@ impl CommandEnvelope {
                         target_band,
                         target_unit,
                         food_turns,
+                        source,
                     } => {
                         cmd.action = UNIT_ACTION_WAR_PARTY.to_string();
                         cmd.band_id = *band_id;
@@ -3042,6 +3130,7 @@ impl CommandEnvelope {
                         cmd.target_band = *target_band;
                         cmd.target_unit = *target_unit;
                         cmd.count = *food_turns;
+                        cmd.source = source.as_ref().map(DealingSource::to_proto);
                     }
                     UnitOrderAction::Resize { unit, warriors } => {
                         cmd.action = UNIT_ACTION_RESIZE.to_string();
@@ -3105,12 +3194,14 @@ impl CommandEnvelope {
                         target_band,
                         food_turns,
                         muster,
+                        source,
                     } => {
                         cmd.action = UNIT_ACTION_MARCH.to_string();
                         cmd.unit = *unit;
                         cmd.band_id = *target_band;
                         cmd.count = *food_turns;
                         set_muster_hex(&mut cmd, *muster);
+                        cmd.source = source.as_ref().map(DealingSource::to_proto);
                     }
                     UnitOrderAction::Attack {
                         unit,
@@ -3148,6 +3239,12 @@ impl CommandEnvelope {
                         cmd.action = UNIT_ACTION_VICTORY.to_string();
                         cmd.unit = *unit;
                         cmd.item = order.clone();
+                    }
+                    UnitOrderAction::Source { unit, order, band } => {
+                        cmd.action = UNIT_ACTION_SOURCE.to_string();
+                        cmd.unit = *unit;
+                        cmd.item = order.clone();
+                        cmd.band_id = band.unwrap_or(0);
                     }
                 }
                 pb::command_envelope::Command::UnitOrder(cmd)
@@ -3237,6 +3334,7 @@ impl CommandEnvelope {
                 kit_id,
                 take_species,
                 move_with_herd,
+                leave_kill,
             } => pb::command_envelope::Command::AssignLabor(pb::AssignLaborCommand {
                 faction_id: *faction_id,
                 band_id: *band_id,
@@ -3251,6 +3349,7 @@ impl CommandEnvelope {
                 kit_id: kit_id.clone(),
                 take_species: take_species.clone(),
                 move_with_herd: *move_with_herd,
+                leave_kill: *leave_kill,
             }),
             CommandPayload::MoveBand {
                 faction_id,
@@ -3303,19 +3402,6 @@ impl CommandEnvelope {
                 faction_id: *faction_id,
                 band_id: *band_id,
                 workers: *workers,
-            }),
-            CommandPayload::SendDenialRaid {
-                faction_id,
-                band_id,
-                party_workers,
-                fauna_id,
-                kit_id,
-            } => pb::command_envelope::Command::SendDenialRaid(pb::SendDenialRaidCommand {
-                faction_id: *faction_id,
-                band_id: *band_id,
-                party_workers: *party_workers,
-                fauna_id: fauna_id.clone(),
-                kit_id: kit_id.clone(),
             }),
             CommandPayload::StationExpedition {
                 faction_id,
@@ -3470,18 +3556,6 @@ impl CommandEnvelope {
                 pb::command_envelope::Command::Query(pb::QueryCommand {
                     request_id: *request_id,
                     query: Some(match query {
-                        QueryPayload::DenialRaidForecast(ask) => {
-                            pb::query_command::Query::DenialRaidForecast(
-                                pb::DenialRaidForecastQuery {
-                                    faction_id: ask.faction_id,
-                                    band_id: ask.band_id,
-                                    herd_id: ask.herd_id.clone(),
-                                    kit_id: ask.kit_id.clone(),
-                                    party_workers: ask.party_workers,
-                                    max_party_workers: ask.max_party_workers,
-                                },
-                            )
-                        }
                         QueryPayload::HuntCrewTake(ask) => {
                             pb::query_command::Query::HuntCrewTake(pb::HuntCrewTakeQuery {
                                 faction_id: ask.faction_id,
@@ -3543,13 +3617,15 @@ impl CommandEnvelope {
                                 priority: ask.priority.clone(),
                                 max_workers: ask.max_workers,
                                 source: Some(match &ask.source {
-                                    WorkPartySource::Hunt { herd_id } => {
-                                        pb::staffing_preview_query::Source::Hunt(
-                                            pb::WorkPartyHuntSource {
-                                                herd_id: herd_id.clone(),
-                                            },
-                                        )
-                                    }
+                                    WorkPartySource::Hunt {
+                                        herd_id,
+                                        leave_kill,
+                                    } => pb::staffing_preview_query::Source::Hunt(
+                                        pb::WorkPartyHuntSource {
+                                            herd_id: herd_id.clone(),
+                                            leave_kill: *leave_kill,
+                                        },
+                                    ),
                                     WorkPartySource::Forage { x, y, take_species } => {
                                         pb::staffing_preview_query::Source::Forage(
                                             pb::WorkPartyForageSource {
@@ -3700,15 +3776,21 @@ impl CommandEnvelope {
                         returned: cargo_from_proto(cmd.returned),
                     },
                     Ok(pb::DealingAnswerKind::Refuse) => DealingReply::Refuse,
-                    Ok(pb::DealingAnswerKind::Counter) => match cmd.counter_terms {
-                        Some(terms) => DealingReply::CounterTerms {
-                            terms: terms_from_proto(Some(terms)),
-                        },
-                        None => DealingReply::Counter {
-                            give: cargo_from_proto(cmd.give),
-                            ask: cargo_from_proto(cmd.ask),
-                        },
-                    },
+                    Ok(pb::DealingAnswerKind::Counter) => {
+                        match (cmd.counter_terms, cmd.counter_turns) {
+                            (_, Some(turns)) => DealingReply::CounterStay {
+                                turns,
+                                pay: cargo_from_proto(cmd.pay),
+                            },
+                            (Some(terms), None) => DealingReply::CounterTerms {
+                                terms: terms_from_proto(Some(terms)),
+                            },
+                            (None, None) => DealingReply::Counter {
+                                give: cargo_from_proto(cmd.give),
+                                ask: cargo_from_proto(cmd.ask),
+                            },
+                        }
+                    }
                     _ => {
                         return Err(CommandDecodeError::InvalidEnum {
                             field: "AnswerDealingCommand.answer",
@@ -3746,6 +3828,29 @@ impl CommandEnvelope {
             pb::command_envelope::Command::EndTreaty(cmd) => CommandPayload::EndTreaty {
                 faction: cmd.faction,
                 other_faction: cmd.other_faction,
+            },
+            pb::command_envelope::Command::DemandLeave(cmd) => CommandPayload::DemandLeave {
+                faction_id: cmd.faction_id,
+                band_id: cmd.band_id,
+                destination_band_id: cmd.destination_band_id,
+                source: DealingSource::from_proto(cmd.source),
+                envoy_workers: cmd.envoy_workers,
+            },
+            pb::command_envelope::Command::OfferStay(cmd) => CommandPayload::OfferStay {
+                faction_id: cmd.faction_id,
+                band_id: cmd.band_id,
+                destination_band_id: cmd.destination_band_id,
+                source: DealingSource::from_proto(cmd.source),
+                turns: cmd.turns,
+                pay: cargo_from_proto(cmd.pay),
+                envoy_workers: cmd.envoy_workers,
+            },
+            pb::command_envelope::Command::ProposePeace(cmd) => CommandPayload::ProposePeace {
+                faction_id: cmd.faction_id,
+                band_id: cmd.band_id,
+                destination_band_id: cmd.destination_band_id,
+                envoy_workers: cmd.envoy_workers,
+                give: cargo_from_proto(cmd.give),
             },
             pb::command_envelope::Command::AdjustCounterIntelBudget(cmd) => {
                 CommandPayload::AdjustCounterIntelBudget {
@@ -4120,6 +4225,9 @@ impl CommandEnvelope {
                         target_band: cmd.target_band,
                         target_unit: cmd.target_unit,
                         food_turns: cmd.count,
+                        source: cmd
+                            .source
+                            .map(|source| DealingSource::from_proto(Some(source))),
                     },
                     UNIT_ACTION_RESIZE => UnitOrderAction::Resize {
                         unit: cmd.unit,
@@ -4165,6 +4273,9 @@ impl CommandEnvelope {
                         target_band: cmd.band_id,
                         food_turns: cmd.count,
                         muster: muster_hex(&cmd),
+                        source: cmd
+                            .source
+                            .map(|source| DealingSource::from_proto(Some(source))),
                     },
                     UNIT_ACTION_ATTACK => UnitOrderAction::Attack {
                         unit: cmd.unit,
@@ -4190,6 +4301,11 @@ impl CommandEnvelope {
                     UNIT_ACTION_VICTORY => UnitOrderAction::Victory {
                         unit: cmd.unit,
                         order: cmd.item,
+                    },
+                    UNIT_ACTION_SOURCE => UnitOrderAction::Source {
+                        unit: cmd.unit,
+                        order: cmd.item,
+                        band: (cmd.band_id != 0).then_some(cmd.band_id),
                     },
                     _ => {
                         return Err(CommandDecodeError::InvalidEnum {
@@ -4257,6 +4373,7 @@ impl CommandEnvelope {
                 kit_id: cmd.kit_id,
                 take_species: cmd.take_species,
                 move_with_herd: cmd.move_with_herd,
+                leave_kill: cmd.leave_kill,
             },
             pb::command_envelope::Command::MoveBand(cmd) => CommandPayload::MoveBand {
                 faction_id: cmd.faction_id,
@@ -4290,13 +4407,6 @@ impl CommandEnvelope {
                 faction_id: cmd.faction_id,
                 band_id: cmd.band_id,
                 workers: cmd.workers,
-            },
-            pb::command_envelope::Command::SendDenialRaid(cmd) => CommandPayload::SendDenialRaid {
-                faction_id: cmd.faction_id,
-                band_id: cmd.band_id,
-                party_workers: cmd.party_workers,
-                fauna_id: cmd.fauna_id,
-                kit_id: cmd.kit_id,
             },
             pb::command_envelope::Command::StationExpedition(cmd) => {
                 CommandPayload::StationExpedition {
@@ -4357,16 +4467,6 @@ impl CommandEnvelope {
                 // A query with no question is as empty as an envelope with no command, and fails the
                 // same way: there is nothing to answer and nothing to guess.
                 let query = match cmd.query.ok_or(CommandDecodeError::MissingPayload)? {
-                    pb::query_command::Query::DenialRaidForecast(ask) => {
-                        QueryPayload::DenialRaidForecast(DenialRaidForecastQuery {
-                            faction_id: ask.faction_id,
-                            band_id: ask.band_id,
-                            herd_id: ask.herd_id,
-                            kit_id: ask.kit_id,
-                            party_workers: ask.party_workers,
-                            max_party_workers: ask.max_party_workers,
-                        })
-                    }
                     pb::query_command::Query::ListSaves(_) => QueryPayload::ListSaves,
                     pb::query_command::Query::WorldStatus(_) => QueryPayload::WorldStatus,
                     pb::query_command::Query::CommandRange(ask) => {
@@ -4418,6 +4518,7 @@ impl CommandEnvelope {
                             pb::staffing_preview_query::Source::Hunt(hunt) => {
                                 WorkPartySource::Hunt {
                                     herd_id: hunt.herd_id,
+                                    leave_kill: hunt.leave_kill,
                                 }
                             }
                             pb::staffing_preview_query::Source::Forage(forage) => {
@@ -4574,12 +4675,6 @@ impl QueryReplyEnvelope {
 
     fn to_proto(&self) -> pb::QueryReplyEnvelope {
         let reply = Some(match &self.reply {
-            QueryReply::DenialRaidForecast(answer) => {
-                pb::query_reply_envelope::Reply::DenialRaidForecast(pb::DenialRaidForecastReply {
-                    at_composed: Some(denial_row_to_proto(&answer.at_composed)),
-                    party_needed: answer.party_needed,
-                })
-            }
             QueryReply::HuntCrewTake(answer) => {
                 pb::query_reply_envelope::Reply::HuntCrewTake(pb::HuntCrewTakeReply {
                     per_crew: answer
@@ -4696,6 +4791,10 @@ impl QueryReplyEnvelope {
                             amount: payoff.amount,
                         })
                         .collect(),
+                    finish_turns_low: answer.finish_turns_low,
+                    finish_turns_likely: answer.finish_turns_likely,
+                    finish_turns_high: answer.finish_turns_high,
+                    finish_outcome: answer.finish_outcome.clone(),
                 })
             }
             QueryReply::SaveOp(reply) => {
@@ -4740,6 +4839,7 @@ impl QueryReplyEnvelope {
                     help_percent: reply.help_percent,
                     turns_away: reply.turns_away,
                     units_limit: reply.units_limit,
+                    no_way: reply.no_way,
                 })
             }
             QueryReply::WorldStatus(reply) => {
@@ -4782,16 +4882,6 @@ impl QueryReplyEnvelope {
 
     fn try_from_proto(proto: pb::QueryReplyEnvelope) -> Result<Self, CommandDecodeError> {
         let reply = match proto.reply.ok_or(CommandDecodeError::MissingPayload)? {
-            pb::query_reply_envelope::Reply::DenialRaidForecast(answer) => {
-                QueryReply::DenialRaidForecast(DenialRaidForecastReply {
-                    at_composed: denial_row_from_proto(
-                        answer
-                            .at_composed
-                            .ok_or(CommandDecodeError::MissingPayload)?,
-                    ),
-                    party_needed: answer.party_needed,
-                })
-            }
             pb::query_reply_envelope::Reply::HuntCrewTake(answer) => {
                 QueryReply::HuntCrewTake(HuntCrewTakeReply {
                     per_crew: answer
@@ -4903,6 +4993,10 @@ impl QueryReplyEnvelope {
                             amount: payoff.amount,
                         })
                         .collect(),
+                    finish_turns_low: answer.finish_turns_low,
+                    finish_turns_likely: answer.finish_turns_likely,
+                    finish_turns_high: answer.finish_turns_high,
+                    finish_outcome: answer.finish_outcome,
                 })
             }
             pb::query_reply_envelope::Reply::ListSaves(reply) => QueryReply::ListSaves(
@@ -4951,6 +5045,7 @@ impl QueryReplyEnvelope {
                     help_percent: reply.help_percent,
                     turns_away: reply.turns_away,
                     units_limit: reply.units_limit,
+                    no_way: reply.no_way,
                 }))
             }
             pb::query_reply_envelope::Reply::WorldStatus(reply) => {
@@ -4987,48 +5082,6 @@ impl QueryReplyEnvelope {
             request_id: proto.request_id,
             reply,
         })
-    }
-}
-
-fn denial_row_to_proto(row: &DenialRow) -> pb::DenialRow {
-    pb::DenialRow {
-        party_workers: row.party_workers,
-        turns_to_collapse: row.turns_to_collapse,
-        turns_to_collapse_low: row.turns_to_collapse_low,
-        turns_to_collapse_high: row.turns_to_collapse_high,
-        outcome: row.outcome.clone(),
-        animals_killed: row.animals_killed,
-        delivered_food: row.delivered_food,
-        wasted_food: row.wasted_food,
-        delivered_material: row
-            .delivered_material
-            .iter()
-            .map(|payoff| pb::MaterialPayoff {
-                material_id: payoff.material_id.clone(),
-                amount: payoff.amount,
-            })
-            .collect(),
-    }
-}
-
-fn denial_row_from_proto(row: pb::DenialRow) -> DenialRow {
-    DenialRow {
-        party_workers: row.party_workers,
-        turns_to_collapse: row.turns_to_collapse,
-        turns_to_collapse_low: row.turns_to_collapse_low,
-        turns_to_collapse_high: row.turns_to_collapse_high,
-        outcome: row.outcome,
-        animals_killed: row.animals_killed,
-        delivered_food: row.delivered_food,
-        wasted_food: row.wasted_food,
-        delivered_material: row
-            .delivered_material
-            .into_iter()
-            .map(|payoff| MaterialPayoff {
-                material_id: payoff.material_id,
-                amount: payoff.amount,
-            })
-            .collect(),
     }
 }
 
@@ -5100,6 +5153,7 @@ fn config_override_kind_to_proto(kind: ConfigOverrideKind) -> pb::ConfigOverride
         ConfigOverrideKind::Diplomacy => pb::ConfigOverrideKind::Diplomacy,
         ConfigOverrideKind::Logistics => pb::ConfigOverrideKind::Logistics,
         ConfigOverrideKind::Command => pb::ConfigOverrideKind::Command,
+        ConfigOverrideKind::Movement => pb::ConfigOverrideKind::Movement,
     }
 }
 
@@ -5127,6 +5181,7 @@ fn config_override_kind_from_proto(value: i32) -> Result<ConfigOverrideKind, Com
         Ok(pb::ConfigOverrideKind::Diplomacy) => Ok(ConfigOverrideKind::Diplomacy),
         Ok(pb::ConfigOverrideKind::Logistics) => Ok(ConfigOverrideKind::Logistics),
         Ok(pb::ConfigOverrideKind::Command) => Ok(ConfigOverrideKind::Command),
+        Ok(pb::ConfigOverrideKind::Movement) => Ok(ConfigOverrideKind::Movement),
         Ok(pb::ConfigOverrideKind::Unspecified) | Err(_) => Err(CommandDecodeError::InvalidEnum {
             field: "ConfigOverrideKind",
             value,
@@ -5171,11 +5226,13 @@ fn work_party_query_to_proto(ask: &WorkPartyForecastQuery) -> pb::WorkPartyForec
         workers: ask.workers,
         floor: ask.floor,
         source: Some(match &ask.source {
-            WorkPartySource::Hunt { herd_id } => {
-                pb::work_party_forecast_query::Source::Hunt(pb::WorkPartyHuntSource {
-                    herd_id: herd_id.clone(),
-                })
-            }
+            WorkPartySource::Hunt {
+                herd_id,
+                leave_kill,
+            } => pb::work_party_forecast_query::Source::Hunt(pb::WorkPartyHuntSource {
+                herd_id: herd_id.clone(),
+                leave_kill: *leave_kill,
+            }),
             WorkPartySource::Forage { x, y, take_species } => {
                 pb::work_party_forecast_query::Source::Forage(pb::WorkPartyForageSource {
                     x: *x,
@@ -5202,6 +5259,7 @@ fn work_party_query_from_proto(
     let source = match ask.source.ok_or(CommandDecodeError::MissingPayload)? {
         pb::work_party_forecast_query::Source::Hunt(hunt) => WorkPartySource::Hunt {
             herd_id: hunt.herd_id,
+            leave_kill: hunt.leave_kill,
         },
         pb::work_party_forecast_query::Source::Forage(forage) => WorkPartySource::Forage {
             x: forage.x,
@@ -5429,6 +5487,7 @@ mod tests {
         for source in [
             WorkPartySource::Hunt {
                 herd_id: "boar_east".to_string(),
+                leave_kill: true,
             },
             WorkPartySource::Forage {
                 x: 4,
@@ -5594,6 +5653,7 @@ mod tests {
         for source in [
             WorkPartySource::Hunt {
                 herd_id: "aurochs_north".to_string(),
+                leave_kill: true,
             },
             WorkPartySource::Forage {
                 x: 17,
@@ -5646,6 +5706,10 @@ mod tests {
                     material_id: "tobacco".to_string(),
                     amount: 0.25,
                 }],
+                finish_turns_low: 13,
+                finish_turns_likely: 19,
+                finish_turns_high: 29,
+                finish_outcome: "past_recovery".to_string(),
             }),
         };
         let bytes = reply.encode_to_vec().expect("encode");
@@ -5933,6 +5997,69 @@ mod tests {
         }
     }
 
+    /// **The warn-off verbs survive the envelope**: both kinds of source, an envoy's party size, a
+    /// stay offer's turns and goods, peace with goods, and the pay-to-stay counter.
+    #[test]
+    fn the_warn_off_verbs_round_trip_through_the_envelope() {
+        let goods = vec![TradeCargoItem {
+            id: FOOD_CARGO_KEY.to_string(),
+            is_material: false,
+            amount: 4.0,
+        }];
+        for payload in [
+            CommandPayload::DemandLeave {
+                faction_id: 0,
+                band_id: Some(7),
+                destination_band_id: 12,
+                source: DealingSource::Tile { x: 3, y: 4 },
+                envoy_workers: None,
+            },
+            CommandPayload::DemandLeave {
+                faction_id: 0,
+                band_id: None,
+                destination_band_id: 12,
+                source: DealingSource::Herd {
+                    id: "herd-1".to_string(),
+                },
+                envoy_workers: Some(2),
+            },
+            CommandPayload::OfferStay {
+                faction_id: 1,
+                band_id: Some(8),
+                destination_band_id: 3,
+                source: DealingSource::Tile { x: 0, y: 0 },
+                turns: 20,
+                pay: goods.clone(),
+                envoy_workers: Some(2),
+            },
+            CommandPayload::ProposePeace {
+                faction_id: 1,
+                band_id: Some(8),
+                destination_band_id: 3,
+                envoy_workers: Some(2),
+                give: goods.clone(),
+            },
+            CommandPayload::AnswerDealing {
+                faction: 1,
+                dealing_id: 9,
+                reply: DealingReply::CounterStay {
+                    turns: 12,
+                    pay: goods,
+                },
+            },
+        ] {
+            let envelope = CommandEnvelope {
+                payload: payload.clone(),
+                correlation_id: None,
+            };
+            let bytes = envelope.encode_to_vec().expect("encode");
+            assert_eq!(
+                CommandEnvelope::decode(&bytes).expect("decode").payload,
+                payload
+            );
+        }
+    }
+
     /// The three save verbs survive the envelope, `request_id` and all — a reply that could not be
     /// correlated is a reply the client cannot show.
     #[test]
@@ -5996,6 +6123,9 @@ mod tests {
                     target_band: 9,
                     target_unit: 0,
                     food_turns: Some(4),
+                    source: Some(DealingSource::Herd {
+                        id: "herd-3".to_string(),
+                    }),
                 },
             },
             CommandPayload::UnitOrder {
@@ -6006,6 +6136,7 @@ mod tests {
                     target_band: 0,
                     target_unit: 17,
                     food_turns: None,
+                    source: None,
                 },
             },
             CommandPayload::UnitOrder {
@@ -6115,6 +6246,15 @@ mod tests {
                     target_band: 12,
                     food_turns: Some(6),
                     muster: Some((3, 0)),
+                    source: Some(DealingSource::Tile { x: 5, y: 6 }),
+                },
+            },
+            CommandPayload::UnitOrder {
+                faction_id: 1,
+                action: UnitOrderAction::Source {
+                    unit: 4,
+                    order: "take".to_string(),
+                    band: Some(9),
                 },
             },
             CommandPayload::UnitOrder {

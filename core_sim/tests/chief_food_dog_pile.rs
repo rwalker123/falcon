@@ -319,6 +319,9 @@ fn run_town(strip_baskets: bool) -> Run {
                         .recipe(&order.recipe_id)
                         .and_then(|recipe| recipe.output_equipment_id())
                         == Some(HOES)
+                        // A spare or a neighbour's order is stock-keeping: no build waits on it,
+                        // and the deal seats it last.
+                        && order.purpose == core_sim::ChiefOrderPurpose::Need
                 })
                 .collect();
             let fielded_heads: u32 = chief_rows

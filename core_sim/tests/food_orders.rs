@@ -2,6 +2,8 @@
 //! keeps an ordered material on hand" and "The food and fodder orders"). The band under test has a
 //! chief; the larder and the band's per-turn need are set directly so the order's turns are exact.
 
+mod common;
+
 use bevy::prelude::{App, Entity, With};
 use core_sim::food_orders::OrderReadings;
 use core_sim::keep_on_hand::{release_row, source_key};
@@ -1219,6 +1221,7 @@ fn pen_order_on_the_wire(intake_short_by: f32) -> (bool, f32, f32) {
                 fauna_id: "pen_dust".to_string(),
                 floor: DEFAULT_ESCAPEMENT_FLOOR,
                 move_with_herd: false,
+                leave_kill: false,
             },
             workers: PEN_KEEPERS,
             kit: None,
@@ -1731,6 +1734,9 @@ fn a_flesh_herd_whose_walk_outlasts_the_shelf_life_is_no_candidate() {
         .find(|row| row.0.starts_with("h:"))
         .expect("**LIVENESS**: the chief hunts a herd");
     let id = key.trim_start_matches("h:").to_string();
+    // Flat ground at a hex a turn: the walk past the apron is one turn a hex.
+    common::flatten_land(&mut app.world);
+    common::set_foot_pace(&mut app.world, 1);
     let (distance, range) = distance_and_range(&app, band);
     let (width, height) = {
         let registry = app.world.resource::<core_sim::TileRegistry>();

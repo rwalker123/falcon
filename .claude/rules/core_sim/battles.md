@@ -24,14 +24,10 @@ on which side with which weapon, calls the resolver once per round, and carries 
 - **No number lives in battle code.** Every tunable is a lever in `combat_config.json` → `battle`
   (`combat_config::BattleConfig`, validated in `from_json_str`, a broken value is a boot panic) or a species field.
 - **Movement and reach are asked of functions, never read as numbers.** `battle::is_fighting_group(&BattleGroup)` says
-  whether a group still fights; `movement::hexes_this_turn(group: &[Mover], from, toward, grid, tuning)` says how far a group
-  gets. **A group goes at its slowest member's stride** (an empty group's is 0); every caller today passes a one-member
-  group (`&[Mover::People]` for a party, a species beast for a pack), and a cart or mount joins a group there and
-  nowhere else. People on foot walk `labor_config.json` -> `band_move_tiles_per_turn`, the one pace bands and work
-  parties already use: `MovementTuning::from_labor(&LaborConfig)` is the one constructor every reader calls (the war
-  system, the battle systems through `BattleConfigs::labor`, the sighting sweep, the launch's food sizing). A future
-  movement design (terrain, roads, mounts) changes the function body and nothing that calls it.
-  `movement::outpaces(chaser, quarry, ..)` compares the two groups' uncapped strides, so a faster pack is never caught even when it stands adjacent.
+  whether a group still fights. A detached party's pace is `movement::group_pace` (its slowest member's, issued gear
+  included) and it walks by `travel::walk_one_turn` (`travel.md`). `movement::outpaces(chaser, quarry, tuning)` compares
+  two groups' slowest paces unrounded (`&[Mover::People]` for a party, `Mover::Beast` for a pack), so a faster pack is
+  never caught even when it stands adjacent; `MovementTuning::from_config(&MovementConfig)` carries the people's pace.
 - **`victor` and `disengaged` are not read inside a battle.** They are `resolve_fight` outputs for the callers that
   fight once; a battle keeps its own per-group ledgers and breaks groups on its own thresholds.
 - **State holds no `Entity`.** A battle names its camp by `BandId` and its attacker by herd id, so the `Battles`
@@ -302,14 +298,11 @@ faction's army is **one tree of units under the people's box**, held in the `Ord
   it); `stationed_squads(band)` is the Squads standing in that band's camp (`Unit::stands_at`), which the camp musters.
 - **A station is where a Squad stands; its home is who pays.** `Unit.station: Option<BandId>` is the member band of the
   guard's tribe whose camp the Squad defends (`None` = its home band); `Unit.station_walk: Option<StationWalk { from, to,
-  since_turn, arrives_turn }>` is a walk under way. `Unit::stands_at()` is `None` while walking or away, else `station.or(band)`, so
-  a walking unit defends no camp. `unit_station` times a walk with `army::station_walk_turns(from, to, grid_width, wrap,
-  tiles_per_turn)` (`work_party::walk_turns` of the hex distance at `band_move_tiles_per_turn`, `0` = there at once); the
-  sync (`OrderOfBattle::advance_stations`) lands a walk when `arrives_turn <= tick`, and a unit whose station or walk
-  target left the tribe (or no longer exists) walks to the tribe's `best_home`.
-  A walking unit has a place on the map: `StationPlan::walk_position` is `min(distance, (tick - since_turn) x pace)`
-  hexes along `systems::step_toward` (a band's own step) from the `from` camp toward the `to` camp's current tile, and
-  `UnitState.x/y` reads it while `station_walk` is set; at arrival it is the station camp's tile. `unit_new` gives a new Squad the station
+  at, progress, moved_turn }>` is a walk under way. `Unit::stands_at()` is `None` while walking or away, else `station.or(band)`, so
+  a walking unit defends no camp. A walk stands on the hex `at`, which `UnitState.x/y` reads, and
+  `OrderOfBattle::step_station_walks` moves it along the path once a turn toward the `to` camp's current tile at the
+  stationed unit's pace; the walk lands when it gets to that camp (beside it, for a camp nobody can walk onto: `travel.md`, `Goal::Reach`). A unit whose station or walk
+  target left the tribe (or no longer exists), or which finds no way to it, walks to the tribe's `best_home`. `unit_new` gives a new Squad the station
   of the first soldier-holding sibling, and `grow_guard` moves the guard's station and walk onto the new `1st Squad`.
 - **Learning.** `OrderOfBattle.learned[faction]` is the biggest unit size the people has learned (a ladder index) and
   `battles_fought[faction]` the battles it has fought in. `register_battle(faction, config)` (called by
@@ -348,11 +341,12 @@ faction's army is **one tree of units under the people's box**, held in the `Ord
   `unit_station <faction> <unit> <band>` (`UnitOrderAction::Station { unit, band }`, action `"station"`, `band_id = 3`):
   stations every soldier-holding unit under `unit` (a Squad, a size-0 guard or any container) at a member band of the
   guard's tribe. Per Squad: already there is unchanged; picking the band it stood at before a walk cancels the walk; else a
-  walk of `station_walk_turns` from that pre-walk band's camp begins. Refused for the root, a war party, a unit in no
+  walk from the hex it stands on begins (keeping the travel time in hand). A camp its people knows is sealed off is
+  refused. Refused for the root, a war party, a unit in no
   guard, a container with no Squad under it, an away unit or a container holding one ("that unit is away; recall it
   first."), and a band that is not a member of the tribe. A `unit_march` or `unit_attack` sent at a walking Squad replaces the walk
   (the newer order wins, as a retarget replaces a march target): `launch_party` cancels it (`station_walk = None`, the unit keeps the
-  station it set out from) and the party sets out from `StationPlan::walk_position` now, the hex the row publishes, which the
+  station it set out from) and the party sets out from the walk's `at`, the hex the row publishes, which the
   food sizing measures from (`set_out_tile`). A unit is
   resolved among the commanding faction's own units, so another people's id reads as not yours. An away unit is
   refused `unit_resize`, `unit_disband`, `unit_move` and `unit_request`.
@@ -367,13 +361,14 @@ faction's army is **one tree of units under the people's box**, held in the `Ord
   carries `stationBand` (`station.unwrap_or(home)`, valid when `hasStation`), `walkingTo` (`0` = not walking) and
   `walkTurnsLeft`; a container leaves them `0`, and `x`/`y` for a stationed unit is the station band's tile.
   `ArmySection.stationWalks: [StationWalkState { fromBand, toBand, turns }]` lists every ordered pair of distinct member
-  bands of each guard the viewer owns, timed by `station_walk_turns`.
+  bands of each guard the viewer owns, timed along the path over the ground the viewer knows (a pair with no way
+  has no row).
   `ArmySection.attackWalks: [AttackWalkState { unit, enemyUnit, turns }]` (native key `attack_walks`, `[{unit,
   enemy_unit, turns}]`) is one row per (the viewer's level-0 unit that holds a fit soldier, `warriors` above `wounded`, and is in no battle away from home) x (sighted
-  army `inSight` now, the set `unit_attack` accepts). `turns` is `army::attack_walk_turns` (`station_walk_turns` at
-  `band_move_tiles_per_turn`) from the unit's published `x`/`y` (its party's tile away, its walk's position walking,
-  its station camp at home) to the army's present tile: an estimate, since the army moves. The client states no
-  march speed of its own. `PopulationCohortState.stationedSoldiers` is the
+  army `inSight` now, the set `unit_attack` accepts). `turns` is the path time at a fighting
+  party's pace from the unit's published `x`/`y` (its party's tile away, its walk's hex walking,
+  its station camp at home) to the army's present tile: an estimate, since the army moves; no row with no way. The
+  client states no march speed of its own. `PopulationCohortState.stationedSoldiers` is the
   fighting soldiers standing in that band's camp wherever their home is (own resident bands only), beside
   `leviedSoldiers`, which stays the band's own staffed row. `ArmyLearningState
   { learnedLevel, learnedWord, nextWord, battlesFought, battlesToNext, guardCapTribe, guardCapCity, ladder, battlesPerSize }` is
@@ -426,7 +421,9 @@ of another people as a detached party; the unit stays in the order of battle, ma
   refusal is passed. `launch_party` then (1) takes the Squad's **fit** soldiers out of the band's cohort and its levy row (`check_launchable` returns `squad_fit_soldiers`: the Squad's soldiers less its dealt share of the band's wounded warriors; its wounded stay home on the Warrior row and in the band's `WoundLedger`, untouched, and heal there on the normal clock; `Unit.sent` is the fit heads and the food and kit sizing use them), (2) takes
   the unit's requested weapons per item through `BandEquipment::issue_item_to`, freshest first, a short stock staying
   short, (3) takes food by `LocalStore::take_food_mix` up to the **one carry**, the wanted turns being the `food=`
-  override or `2 x ceil(distance / pace) + war::ASSEMBLING_TURNS + war.food_margin_turns` (the walk there and back, the assembling turn in camp, then the margin; the `pace` is `hexes_this_turn(&[Mover::People], ..)`, the band walking pace), and (4) spawns the party
+  override or `2 x walk + war::ASSEMBLING_TURNS + war.food_margin_turns` (the walk there and back, the assembling
+  turn in camp, then the margin; `walk` is the path turns over known ground, camp to muster hex to target, at the
+  party's `group_pace` with the gear it was just issued), and (4) spawns the party
   (`ExpeditionMission::Attack { target, unit, target_name }`) **on its home camp's tile, `ExpeditionPhase::AwaitingOrders`, with `march.phase = Assembling { since_turn: tick }`**: nothing moves it (`advance_war`, `advance_expeditions` and `advance_band_movement` all leave it), and it eats as an away party does. `find_party(world, unit)` finds a unit's party by that mission.
 - **`war_party <faction> <band> <count> <target_band | unit=<enemy_unit>> [food=<turns>]`** (`apply_war_party`,
   `UnitOrderAction::WarParty { band_id, count, target_band, target_unit, food_turns }`) is the militia's way to war:
@@ -458,12 +455,16 @@ of another people as a detached party; the unit stays in the order of battle, ma
   on turn N is on its camp's tile, status `assembling`, at the end of N and one stride out at the end of N+1 (the people who can
   see the camp get `army_sighted` on turn N); the party eats `workers x provision_upkeep_per_worker` (`spoilage::eat_least_time_left`); the unit's
   `warriors` follow the party's working head count; a party that is not returning looks up its target among resident
-  bands and turns home (`send_home`) if the band is gone or is now of the marching people (no feed line is filed for it); **a party whose cohort has no fit soldier (`fight_pool() == 0`: every soldier wounded) while still marching, assembling, at the gates or arrived (not Returning, not `is_holding()`) is turned home the same way before it steps** (a party with no one at all is `end_empty_parties`'); otherwise it steps toward the
-  target's **current** tile by `movement::hexes_this_turn(&[Mover::People], ..)` (the band walking pace) and, within `war.assault_radius`, halts with
+  bands and turns home (`send_home`) if the band is gone or is now of the marching people (no feed line is filed for it); **a party whose cohort has no fit soldier (`fight_pool() == 0`: every soldier wounded) while still marching, assembling, at the gates or arrived (not Returning, not `is_holding()`) is turned home the same way before it steps** (a party with no one at all is `end_empty_parties`'); otherwise it walks a turn toward the
+  target's **current** tile (never past the halt distance; no way through turns it home with a feed line) and, within `war.assault_radius`, halts with
   phase `AwaitingOrders` and `march.phase = Arrived` (it stays out, eating); a party that had no food this turn loses
   `ceil(workers x war.starving_desertion_share)` soldiers, who go back into the home band's cohort as workers (the Squad's want is unchanged). A
   returning party is aimed at its home band by `war::aim_returning_parties` (before `advance_band_movement`, after `follow_armies`: every way a unit is turned home, a settled battle, a broken group, a recall, leaves the party `Returning` and it steps home on the very next movement step) and then left to `advance_expeditions`' ordinary `Returning` arm and fold-back; the turn after it folds, a
   unit whose party is gone has `march` cleared and `sent` zeroed (`settle_folded_units`): a Squad's survivors are workers again and the levy restaffs its row on the next turn; a war party is removed. **A party with no one left ends where it stands** (`war::end_empty_parties`, after `resolve_battles`, before `advance_tribe_levy`): an Attack party whose cohort holds no one (its working bracket is 0; a party's head count is whole from the launch and a battle kills whole soldiers, so it reaches 0 exactly; wounded are inside that bracket) is folded through `fold_party_into_band` (gear back on the home shelf, worn as it is) and settled the same turn, so the Squad reads home at once and the levy restaffs it next turn instead of after an empty walk. Any survivor, wounded included, still walks home. Pinned by `tests/war.rs` `a_party_that_loses_every_soldier_ends_where_it_stands_and_the_guard_refills` / `a_party_with_a_survivor_is_still_away`; whole losses by `a_battle_kills_and_wounds_whole_soldiers`.
+- **A source is a target too** (#844, `warn-off.md` -> "Soldiers sent at a source"): `MarchTarget::Source { faction, source }`,
+  sent with `unit_march ... tile <x> <y> | herd <id>` or `war_party ...` the same way, and `MarchPhase::HoldingSource
+  { since_turn }` (wire word `holding`, not `is_holding()`) is where it ends; `unit_source <f> <unit> raze | take
+  [band=<id>]` acts on it. A march on a source halts on the tile, or beside it when nobody can stand there (no gates). Lever: `war.source_hold_turns` (10).
 - **`unit_recall <faction> <unit>`** (`apply_unit_recall`) turns an away unit's party `Returning` and marks the unit
   `Returning` (it is refused for a unit that is not away). `recall_expedition` on the party's own id has the same effect,
   and the unit reads `Returning` from the next turn.
@@ -534,17 +535,16 @@ open.
   engine asks which side a group is on. Every Unit group keeps its own unit's effective orders, home-band skill, party
   casualties and weapon wear exactly as at a camp. `RoundContext.camp` is the field hex and `hidden` is 0.
   `BattleOutcome::CampTaken` reads "the attacking side prevailed", `CampHeld` "the other side held", `Spared` both broke.
-- **No passing through.** `war::stop_at_contact` replays the turn's marches in lockstep, one hex at a time, both sides
-  at once (`step_toward(start, target, k)`); the first hex at which two units of different peoples are within
-  `war.contact_radius` halts both there, a unit stopped short of its target being `Marching` rather
-  than `Arrived`, and the battle opens from where they stand. **A swap is judged first**: two units that swap hexes
-  in one step stop on the hexes they stood on before it, since at the hexes they swap to (within any radius of 1 or
-  more) they are already past each other. Two units that start a turn side by side are caught this way; that happens
-  when a recon skirmish kept one of them out of the contact pass the turn they ended adjacent (the war playtest of
-  #1048; `tests/field_battle.rs` `two_marching_parties_starting_side_by_side_meet_instead_of_swapping`). A returning party is walked by `advance_band_movement`
-  (before `advance_war`), which records each travelling party's start, target and stride in `war::PartyMoves`
-  (rewritten every turn, never saved); the replay reads the returning walk from it, so a returning party is
-  checked step by step like a marching one.
+- **No passing through.** `war::stop_at_contact` replays the turn's walks by time: a hex is entered at
+  `WalkedHex::at / pace` of the turn (compared by cross-multiplication), and each time one is, the parties of different
+  peoples are compared. The first moment two are within `war.contact_radius` stops both there, a unit stopped short of
+  its target being `Marching` rather than `Arrived`, and the battle opens from where they stand. **A swap is judged
+  first**: two units crossing between the same two hexes at overlapping times stop on the hexes they stood on before
+  it, since at the hexes they swap to (within any radius of 1 or more) they are already past each other
+  (`tests/field_battle.rs` `two_marching_parties_starting_side_by_side_meet_instead_of_swapping`). A stopped party's
+  walk is cut short in `TurnWalks` and its travel time in hand is dropped. A returning party was walked by
+  `advance_band_movement` (before `advance_war`), so the replay reads both kinds of walk from `TurnWalks`, and the
+  result does not depend on entity order.
 - **The march halts.** A unit in a field battle is `MarchPhase::Meeting { returning }` (`is_holding()`; the wire status
   word is `engaged`) and its party's `ExpeditionPhase` is `AwaitingOrders`, so neither `advance_war` nor
   `advance_expeditions` moves it; it eats and starves as any march does. `returning` remembers whether it was walking home.
@@ -622,6 +622,18 @@ and chooses what to do about it; nothing fights unless an order or a contact say
   sorties and fights it in the open. A unit homed at the camp but stationed elsewhere is not exempt, and one homed
   elsewhere but stationed at the camp is. A unit walking to defend is away, so it is never in the garrison the camp
   fields (`stands_at` is `None` while away): the camp battle's own side and the units joining it are disjoint. A chase of an army that is not at the gates of the chaser's own camp is unchanged.
+- **A chase that loses its army says so** (`CommandEventKind::ArmyGotAway`, `army_got_away`). `war::tell_chases_lost`
+  (exclusive, `.after(advance_expeditions)`, before `post_arrived_envoys`) finds each unit chasing an army
+  (`MarchTarget::Army`; `Marching`, `Arrived` or `AtGates`, never returning or fighting) whose target has no live party
+  and ends the chase through `end_lost_chase` (the one function `step_party` also ends a lost chase through): the unit
+  takes its camp back (`resume_march`) or goes home, and ONE line goes to the chaser's people. It runs the turn the enemy
+  folds, while the enemy unit is still in the tree (`settle_folded_units` removes it next turn); it changes orders only,
+  the walk starts next turn. Detail `status=fell_back|gone unit= enemy_unit= against= fought=0|1 next=home|camp [camp=]
+  x= y= enemy_name= unit_name=`; `fell_back` when the enemy unit was still marked returning, else `gone`; `fought` is
+  `last_battle.turn >= left_home_turn`; names ride last with spaces as underscores. The label reads `<enemy> of Faction n
+  fell back before <chaser>` or `<enemy> of Faction n is gone; <chaser> gives up the chase`; an enemy out of the tree is
+  named by the march's `target_name`. An army destroyed later in the stage (after the system ran) is told by the
+  `step_party` path next turn, through the same function.
 - **Last seen.** An enemy army that is still away but out of sight stays in the set with `in_sight` false at its last
   known tile, size, level and status for `war.last_seen_fade_turns` turns (`combat_config.json` -> `war`, opening **5**;
   kept while `tick - last_seen_turn <= fade`, `0` keeps none), then drops. It is **not a target**: `SightedArmies::get`
@@ -737,7 +749,7 @@ order carries the **hex**, never the point, so renaming or removing a point late
 - **The wire** (append-only): `ArmySection.musterPoints: [MusterPointState { id, name, x, y, isDefault }]` (native
   `muster_points`, `[{id,name,x,y,is_default}]`, the viewer's own list), `ArmySection.musterWalks:
   [MusterWalkState { unit, point, turns }]` (native `muster_walks`, `[{unit,point,turns}]`: each of the viewer's
-  soldier-holding level-0 units x each point, `station_walk_turns` from the unit's published hex), and `UnitState`
+  soldier-holding level-0 units x each point, path turns from the unit's published hex, no row with no way), and `UnitState`
   `hasMuster`, `musterX`, `musterY`, `musterIn` (group members standing on the hex now), `musterOf` (group size);
   native unit keys `has_muster`, `muster_x`, `muster_y`, `muster_in`, `muster_of`.
 - Pinned by `tests/sighting.rs` (the group waits and sets off together, an order change leaves the group, an
@@ -760,7 +772,8 @@ order carries the **hex**, never the point, so renaming or removing a point late
 - **The closing warning.** A sighted army that moved this sweep and got nearer one of the viewer's camps is `army_closing`
   (Alert), not `army_sighted` (Notable); the kind carries the difference because the client rung is per kind. Detail adds
   `toward_band`, `toward_band_name`, `hexes_away`, `turns_to_reach`; `SightedArmyState` gained `towardBand`,
-  `towardBandName`, `hexesAway`, `turnsToReach` (0 when not closing). The real target is never published: the camp is the
+  `towardBandName`, `hexesAway`, `turnsToReach` (0 when not closing; the path turns at a fighting party's pace, and an army
+  with no way to the camp is not marked closing). The real target is never published: the camp is the
   nearest of the viewer's own camps the observed motion approaches.
 - **Scouts follow an army (a recon party; the player-facing word is "Recon", the code says scouts).**
   `send_expedition <f> <band> <workers> <x> <y> [kit <id>] follow <enemy_unit> ...` (`SendExpedition.follow_unit`, proto
@@ -952,8 +965,10 @@ goal `Camp` / `Hex` / `With`, the people wanted). It opens in its home camp.
   row and leaves them out itself (so `garrison::Homes::row` is whole too); any other reader of the
   row as soldiers takes `OrderOfBattle::soldier_row`, never both. They never fight, are never called to the militia, and are not in
   camp while the headquarters is elsewhere (`battle::system::HqHeads`).
-- **It walks by itself** at the end of `advance_war`, people on foot, by the band's step; `Camp` and
-  `With` follow. Water is not entered. `unit_headquarters <faction> <unit>
+- **It walks by itself** at the end of `advance_war` through `walk_one_turn` (`travel.md`), at the
+  stationed unit's pace, its travel time in hand on `Headquarters.progress`; `Camp` and `With`
+  follow. A goal its people knows it has no way to is refused; one that turns out to have none sends
+  it back to its home camp, with one feed line. `unit_headquarters <faction> <unit>
   at=<x>,<y>|band=<id>|with=<unit>` sets the goal, refused during a battle on its hex.
 - **Command range** (`leader_help::command_range`): the level's range (3, 5, 7, 10, 15, 23, 34) plus
   the whole hexes its leader's statistics give (`range_hexes`), times the medium.
@@ -971,7 +986,8 @@ goal `Camp` / `Hex` / `With`, the people wanted). It opens in its home camp.
   their soldier units; then only when that camp is taken or a unit breaks there. The nearest
   enemy unit is credited, then the lowest unit id. The leader dies
   (`headquarters_leader_death`), its people die as combat casualties on the home band, it re-forms
-  at home for the levy to refill, and both peoples get `headquarters_overrun`.
+  at home for the levy to refill, and both peoples get `headquarters_overrun`. It is an attack, so
+  the two peoples are hostile (`warn-off.md` -> "Hostility").
 - **Sighted** outside a camp of its people like a recon party (`SightKind::Headquarters`, key
   `HQ_KEY_BASE`, count = its people), and a legal `unit_attack` target.
 - **Sent at.** The chaser halts within `war.contact_radius` of its hex. An away soldier unit of its
@@ -980,7 +996,8 @@ goal `Camp` / `Hex` / `With`, the people wanted). It opens in its home camp.
   went home: the chaser resumes the march it turned aside from, else goes home.
 - **Read**: the viewer's own `UnitState` rows (`snapshot/command.rs`) and the seat-gated
   `command_range` query, both off `leader_help::CommandView`, which the battle reads too.
-  The query also answers `turns_away`, the walk to the asked hex, and an enemy within `exposed_tiles`.
+  The query also answers `turns_away`, the path turns to the asked hex (`no_way` when there is no
+  way), and an enemy within `exposed_tiles`.
   A headquarters' own `helpers` rows are the leaders above it with the reach at its hex, `percent` 0:
   help goes to soldier units, so a headquarters states only where it stands
   (`CommandView::leaders_over`).
@@ -1001,5 +1018,5 @@ goal `Camp` / `Hex` / `With`, the people wanted). It opens in its home camp.
 
 | File | Purpose |
 |------|---------|
-| `src/data/combat_config.json` → `battle` | `rounds_per_turn` 3, `regroup_blow_share` 0.25, `stray_share` 0.1, `break_point_defence` 0.35, `break_point_attack` 0.2, `break_min_losses` 2, `pursuit_blow_share` 0.5, `militia_opening_share` 0.3, `opening_defence_share` 0.8, `tiredness_per_round` 0.15, `tiredness_floor` 0.4, `recovery_waiting` 0.1, `recovery_regroup` 0.05, `recovery_overnight` 0.8, `skill_max` 0.5, `skill_trained` 0.15, `train_rate_per_turn` 0.01, `battle_gain` 0.02, `skill_tier_trained` 0.10 / `skill_tier_seasoned` 0.25 / `skill_tier_veteran` 0.40, `surprise_ready_share` 0.5, `surprise_landing` 0.6. People on foot walk `labor_config.json` -> `band_move_tiles_per_turn` (1), the one pace bands and work parties walk (`movement::MovementTuning::from_labor`); the battle block has no speed of its own. All opening values to playtest; the block is required. |
+| `src/data/combat_config.json` → `battle` | `rounds_per_turn` 3, `regroup_blow_share` 0.25, `stray_share` 0.1, `break_point_defence` 0.35, `break_point_attack` 0.2, `break_min_losses` 2, `pursuit_blow_share` 0.5, `militia_opening_share` 0.3, `opening_defence_share` 0.8, `tiredness_per_round` 0.15, `tiredness_floor` 0.4, `recovery_waiting` 0.1, `recovery_regroup` 0.05, `recovery_overnight` 0.8, `skill_max` 0.5, `skill_trained` 0.15, `train_rate_per_turn` 0.01, `battle_gain` 0.02, `skill_tier_trained` 0.10 / `skill_tier_seasoned` 0.25 / `skill_tier_veteran` 0.40, `surprise_ready_share` 0.5, `surprise_landing` 0.6. People on foot go at `movement_config.json` `pace.on_foot` (`travel.md`); the battle block has no speed of its own. All opening values to playtest; the block is required. |
 | `src/data/army_config.json` | `ladders` (`decimal`: Ten, Hundred, Thousand, Ten-thousand, Host, Great Host, Grand Host, Army; `reed`: Hearth, Spear, Banner, Host, Great Host, Horde, Great Horde, Army; `modern`: the US Army chain, Squad, Platoon, Company, Battalion, Brigade, Division, Corps, Army) - the level words a faction's units take, one ladder per start archetype (`start_profiles.json` -> `unit_ladder`: `major` `decimal`, `minor` `reed`); a level past the end reads the last word. `guard_word` ("Guard"), `city_word` ("City") and `war_party_word` ("war party") (the words a guard, a city guard and a war party are named with), `battles_per_size` 3 (battles a people fights to learn the next unit size), `guard_cap_tribe` 2 and `guard_cap_city` 3 (the biggest unit size, a ladder index, a tribe's and a city's guard grows to), `muster_points_max` 12 (muster points a people may keep) and `muster_name_max_chars` 32 (the longest muster point name; both validated >= 1). Strict loader (`ARMY_CONFIG_PATH`); a blank id or word, a repeated word in a ladder, an empty file or an archetype naming an unknown ladder is a boot panic. Content, not tuning |

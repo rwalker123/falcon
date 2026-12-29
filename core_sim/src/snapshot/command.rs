@@ -11,7 +11,8 @@ use crate::grid_utils::hex_distance_wrapped;
 use crate::leader_help::CommandView;
 use crate::leadership::leader_threshold;
 use crate::leadership_config::LeadershipConfig;
-use crate::snapshot::army::card_break_point;
+use crate::snapshot::army::{card_break_point, WalkTurns};
+use crate::travel::Traveller;
 
 /// A share as the percent the wire carries.
 pub(crate) const PERCENT: f32 = 100.0;
@@ -25,13 +26,13 @@ pub(crate) fn nearest_enemy(at: UVec2, enemies: &[UVec2], width: u32, wrap: bool
 }
 
 /// Fill the command fields of the viewer's `units`. `enemies` are the hexes of the enemy sightings
-/// in sight now; `tiles_per_turn` the walking pace.
+/// in sight now; `walk_turns` times a headquarters' walk.
 pub(crate) fn fill_command(
     units: &mut [UnitState],
     view: &CommandView<'_>,
     leadership: &LeadershipConfig,
     enemies: &[UVec2],
-    tiles_per_turn: u32,
+    walk_turns: &mut WalkTurns<'_>,
     battle: &BattleConfig,
 ) {
     let oob = view.oob;
@@ -68,7 +69,7 @@ pub(crate) fn fill_command(
                 })
                 .collect();
         }
-        let Some(headquarters) = unit.headquarters else {
+        let Some(headquarters) = &unit.headquarters else {
             continue;
         };
         state.helpers = view
@@ -95,11 +96,17 @@ pub(crate) fn fill_command(
             HeadquartersGoal::With(other) => state.hq_goal_unit = other.0,
             HeadquartersGoal::Hex(_) => {}
         }
-        if let Some(goal) = goal_tile(oob, &view.standing, &headquarters) {
+        if let Some(goal) = goal_tile(oob, &view.standing, headquarters) {
             state.hq_goal_x = goal.x;
             state.hq_goal_y = goal.y;
-            state.hq_turns_left =
-                crate::army::station_walk_turns(at, goal, width, wrap, tiles_per_turn);
+            // On its way it has at least one turn left; it turns home the turn it finds no way.
+            state.hq_turns_left = walk_turns(
+                Some(unit.id),
+                Traveller::StationedUnit,
+                at,
+                headquarters.goal.travel_goal(goal),
+            )
+            .unwrap_or(1);
         }
         state.hq_units = view.headquarters_load(unit.id);
         state.hq_units_limit = view.headquarters_limit(unit.id, leader);

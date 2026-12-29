@@ -144,7 +144,6 @@ var _subject_fit_last_height: float = NAN
 
 ## The sighted-army card's `Attack`: the HUD opens the order of battle in attack mode for this army.
 signal army_attack_requested(enemy_unit: int)
-
 func _init(selection: HudSelectionState, band_labor: HudBandLaborState,
         selectioncard: SelectionCardController, drawercompose: DrawerComposeController,
         bandpanel: BandPanelController, banddetail: BandDetailLines, host: Node,
@@ -205,28 +204,6 @@ func render_subject_drawer(from_selection: bool = false) -> void:
     # reaches here, so this is a no-op there.
     _drawercompose.refresh_compose_sheet()
     fit_subject_drawer()
-
-## **A FORECAST ANSWER LANDED — redraw only if it is about the party this drawer is showing.**
-##
-## A query triggers no snapshot, so `ForecastQuery.answered` is the only thing that can tell the
-## occupant drawer its `Collapse:` row has an answer. It is deliberately SUBJECT-SCOPED rather than an
-## unconditional `render_subject_drawer()`: the same signal fires on every reply to a compose sheet's
-## stepper, and rebuilding this drawer (which re-runs the height fit) on each of those would reflow the
-## card under a player who is composing something else entirely.
-##
-## The subject is recomposed from the shown party the same way the ask composes it, so a renamed or
-## re-targeted party simply does not match and nothing is redrawn.
-func on_forecast_answered(subject: String) -> void:
-    var unit := _selection.unit()
-    if unit.is_empty() or not bool(unit.get("is_expedition", false)):
-        return
-    if String(unit.get("expedition_mission", "")) != HudExpeditionVocab.EXPEDITION_MISSION_DENY:
-        return
-    var shown := ForecastQuery.subject_of(ForecastQuery.KIND_DENIAL_RAID,
-        int(unit.get("band_id", HudConst.NO_BAND_ID)),
-        String(unit.get("expedition_target_herd", "")).strip_edges())
-    if shown == subject:
-        render_subject_drawer()
 
 ## **THE SIGHTED-ARMY CARD** -- read-only: the `EnemyArmyCard` scouting report, with `Attack` while it is in sight. The button asks the HUD (`army_attack_requested`) to open attack mode;
 ## this controller holds neither the order of battle nor the picker.
@@ -1418,7 +1395,7 @@ func _tile_terrain_lines(tile_info: Dictionary,
         # the keeping hover below, which outranks it wherever a rung is both lapsed and under-kept.
         DetailFormat.note_lapsed_hover(ctx, row_key, value, progress,
             SourceForecast.meter_rot_per_turn(tile_info, prefix))
-        # **THE REMEDY IS THE ROW'S HOVER**: `slipping` on the row, and one sentence naming the role that
+        # **THE REMEDY IS THE ROW'S HOVER**: `⚠` on the row, and one sentence naming the role that
         # pays behind it.
         DetailFormat.note_under_kept_hover(ctx, row_key, tile_info, prefix,
             SourceForecast.SOURCE_KIND_FORAGE, verb)
@@ -1430,7 +1407,7 @@ func _tile_terrain_lines(tile_info: Dictionary,
                 _band_labor.working_floor_forage(tile_x, tile_y)))
     # **AND NOTHING BENEATH THEM ABOUT THE KEEPING.** The `At risk:` row that used to close this
     # producer — a shortfall, a countdown and an indented remedy — is retired: the state is on the rung
-    # row (`⚠ slipping`) and the remedy is that row's hover, so the card carries one row where it
+    # row (`⚠`) and the remedy is that row's hover, so the card carries one row where it
     # carried three, and no figure the player cannot act on from here.
     #
     # THE ROAD BLOCK CLOSES THE CARD, composed far above beside the rivers and held until now — see
@@ -1620,12 +1597,8 @@ func _render_occupant_drawer(from_selection: bool = false) -> void:
     _occupant_detail.visible = true
     var lines: Array[String] = []
     if not _selection.unit().is_empty():
-        # A launched DENIAL party's `Collapse:` row is a forecast QUERY, and the ask belongs to a
-        # controller (`BandPanelController.launched_party_denial_view` — one seam, one request-id
-        # stream). It answers `{}` for anything else, which renders no row at all.
         lines = _banddetail.unit_summary_lines(
             _selection.unit(), _selectioncard.selected_terrain_label(), ctx, true,
-            _bandpanel.launched_party_denial_view(_selection.unit()),
             _band_labor.terrain_rating_at(int(_selection.unit().get("current_x", -1)),
                 int(_selection.unit().get("current_y", -1))) if _band_labor != null else "")
     elif not _selection.herd().is_empty():
@@ -1640,14 +1613,15 @@ func _render_occupant_drawer(from_selection: bool = false) -> void:
         # `BUILD_METER_HOLDS` is a crew treading water with a crew on it and a build parked on purpose
         # without one, and the producer cannot see which from the herd dict alone.
         # **AND THE CONTEXT GOES IN, for the rung rows' hovers** — the animal twin of the tile card's
-        # `⚠ drifting` row, whose remedy is that row's own `[hint=…]` since the `At risk:` row it used
+        # `⚠` row, whose remedy is that row's own `[hint=…]` since the `At risk:` row it used
         # to hang under is retired.
         lines = DetailFormat.herd_summary_lines(_selection.herd(), _band_labor.world_herds(),
             _band_labor.unstaffed_build_hunt(String(_selection.herd().get("id", "")),
                 SourceForecast.build_crew_staffed(_selection.herd(), HudComposeVocab.BARE_FORECAST_PREFIX)),
             SourceForecast.build_crew_staffed(_selection.herd(), HudComposeVocab.BARE_FORECAST_PREFIX), ctx,
             _band_labor.working_floor_hunt(String(_selection.herd().get("id", ""))),
-            _band_labor.builder_label(RungQuotes.builder_band(_selection.herd())))
+            _band_labor.builder_label(RungQuotes.builder_band(_selection.herd())),
+            _band_labor.builder_label(int(_selection.herd().get("heading_for_band", HudConst.NO_BAND_ID))))
     _occupant_detail.text = DetailFormat.detail_bbcode(lines, ctx)
     # …and the animal web's half of the same hover, on the drawer that describes one herd.
     DetailFormat.wire_row_hovers(_occupant_detail, ctx)

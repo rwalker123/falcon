@@ -106,11 +106,13 @@ pub(crate) fn serialize_treaties_section<'a>(
 ) -> WIPOffset<fb::TreatySection<'a>> {
     let treaties = create_treaties(builder, &snapshot.treaties);
     let standing_links = create_links(builder, &snapshot.standing_links);
+    let treaty_peoples = builder.create_vector(&snapshot.treaty_peoples);
     fb::TreatySection::create(
         builder,
         &fb::TreatySectionArgs {
             treaties: Some(treaties),
             standingLinks: Some(standing_links),
+            treatyPeoples: Some(treaty_peoples),
         },
     )
 }
@@ -128,11 +130,16 @@ pub(crate) fn serialize_treaties_section_delta<'a>(
         .standing_links
         .as_ref()
         .map(|links| create_links(builder, links));
+    let treaty_peoples = delta
+        .treaty_peoples
+        .as_ref()
+        .map(|peoples| builder.create_vector(peoples));
     fb::TreatySection::create(
         builder,
         &fb::TreatySectionArgs {
             treaties,
             standingLinks: standing_links,
+            treatyPeoples: treaty_peoples,
         },
     )
 }
@@ -163,6 +170,10 @@ pub(crate) fn decode_treaties_section(
 ) {
     snapshot.treaties = map_rows(section.treaties(), decode_treaty);
     snapshot.standing_links = map_rows(section.standingLinks(), decode_link);
+    snapshot.treaty_peoples = section
+        .treatyPeoples()
+        .map(|peoples| peoples.iter().collect())
+        .unwrap_or_default();
 }
 
 pub(crate) fn decode_treaties_section_delta(
@@ -172,4 +183,7 @@ pub(crate) fn decode_treaties_section_delta(
     // Absent is "unchanged this frame", exactly as the serializer left it.
     delta.treaties = map_rows_if_present(section.treaties(), decode_treaty);
     delta.standing_links = map_rows_if_present(section.standingLinks(), decode_link);
+    delta.treaty_peoples = section
+        .treatyPeoples()
+        .map(|peoples| peoples.iter().collect());
 }

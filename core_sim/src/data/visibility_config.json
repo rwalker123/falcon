@@ -27,8 +27,5 @@
     "threshold_people": 50,
     "people_per_tile": 25,
     "max_tiles": 4
-  },
-  "movement": {
-    "max_sweep_tiles": 8
   }
 }

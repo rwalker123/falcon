@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use bevy::math::UVec2;
 use bevy::prelude::World;
 
-use crate::army::{OrderOfBattle, StationPlan, UnitId, UnitKind};
+use crate::army::{OrderOfBattle, UnitId, UnitKind};
 use crate::battle::Lead;
 use crate::city::{CityId, CityRegistry};
 use crate::command_config::{CommandConfig, CommandConfigHandle, CommandMedium};
@@ -216,8 +216,6 @@ pub struct Standing {
     pub parties: BTreeMap<UnitId, UVec2>,
     /// Every band's Warrior (levy) row.
     pub rows: BTreeMap<BandId, u32>,
-    /// Times a station walk's position.
-    pub walks: StationPlan,
 }
 
 impl Standing {
@@ -246,35 +244,7 @@ impl Standing {
                 out.parties.insert(*unit, at);
             }
         }
-        out.time_walks(
-            world
-                .get_resource::<crate::resources::SimulationTick>()
-                .map_or(0, |tick| tick.0),
-            world.get_resource::<crate::resources::SimulationConfig>(),
-            world.get_resource::<crate::labor_config::LaborConfigHandle>(),
-        );
         out
-    }
-
-    /// Time station walks off the camps already read.
-    pub fn time_walks(
-        &mut self,
-        tick: u64,
-        sim: Option<&crate::resources::SimulationConfig>,
-        labor: Option<&crate::labor_config::LaborConfigHandle>,
-    ) {
-        self.walks = StationPlan {
-            tick,
-            tiles: self
-                .camps
-                .iter()
-                .map(|(band, (_, at))| (*band, *at))
-                .collect(),
-            grid_width: sim.map_or(0, |sim| sim.grid_size.x),
-            wrap: sim.is_some_and(|sim| sim.map_topology.wrap_horizontal),
-            tiles_per_turn: labor.map_or(1, |handle| handle.get().band_move_tiles_per_turn),
-            headquarters_people: Vec::new(),
-        };
     }
 
     /// **The hex a unit is at**: its headquarters for a unit that has one, else its party's while
@@ -287,8 +257,8 @@ impl Standing {
         if found.is_away() {
             return self.parties.get(&unit).copied();
         }
-        if let Some(walk) = found.station_walk {
-            return self.walks.walk_position(&walk);
+        if let Some(walk) = &found.station_walk {
+            return Some(walk.at);
         }
         found
             .station_or_home()

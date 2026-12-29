@@ -97,7 +97,7 @@ pub fn never_renewing_dig_without_a_count(
 /// **What a row runs on when the player names no kit** — the herd's own default for a Hunt on a
 /// resolvable quarry, the working's branch default for an Extract, the job's default for everything
 /// else. The same id the wire publishes (`HerdTelemetryState::default_kit_id`,
-/// `DepositState.defaultKitId`), so `assign_labor`, both raiding verbs and the preview cannot
+/// `DepositState.defaultKitId`), so `assign_labor`, the party verbs and the preview cannot
 /// disagree about what "no kit named" means.
 pub fn default_kit_for_target(
     world: &World,
@@ -150,7 +150,10 @@ fn refusal(token: &str) -> QueryReply {
 /// The labor row the ask names, built as `assign_labor` builds it.
 fn target_of(world: &World, ask: &StaffingPreviewQuery) -> Result<LaborTarget, QueryReply> {
     match &ask.source {
-        WorkPartySource::Hunt { herd_id } => {
+        WorkPartySource::Hunt {
+            herd_id,
+            leave_kill,
+        } => {
             if world
                 .get_resource::<HerdRegistry>()
                 .and_then(|herds| herds.find(herd_id))
@@ -162,6 +165,7 @@ fn target_of(world: &World, ask: &StaffingPreviewQuery) -> Result<LaborTarget, Q
                 fauna_id: herd_id.clone(),
                 floor: ask.floor,
                 move_with_herd: false,
+                leave_kill: *leave_kill,
             })
         }
         WorkPartySource::Forage { x, y, take_species } => {

@@ -50,7 +50,7 @@ var _player_band: Dictionary = {}
 # The band currently shown in the dockable Band/City panel; persists across selection changes and
 # re-resolves by entity each snapshot.
 var _panel_band: Dictionary = {}
-# The player-faction expedition cohorts (detached scout, denial and trade parties) captured each snapshot.
+# The player-faction expedition cohorts (detached scout and trade parties) captured each snapshot.
 var _player_expeditions: Array = []
 # Every herd in the snapshot — the live position + label source for hunted-herd rows (herds migrate).
 var _world_herds: Array = []
@@ -89,7 +89,7 @@ var _prev_band_sizes: Dictionary = {}
 var _forage_patch_lookup: Dictionary = {}
 # Snapshot food modules keyed by tile (a Forage row's resource glyph, matching the map marker).
 var _food_module_by_tile: Dictionary = {}
-# ---- THE KIT ROSTER (`docs/plan_denial_raid.md`) --------------------------------------------------
+# ---- THE KIT ROSTER --------------------------------------------------
 # The world's kit roster in `equipment.json` order, and the kit each verb uses when the player names
 # none. WORLD-level data rather than band-level: one roster serves every band and every sheet, so it
 # sits beside the grid scalars rather than being re-read per compose. The ORDER is the wire's and is
@@ -211,39 +211,6 @@ func find_world_herd(herd_id: String) -> Dictionary:
 		if herd is Dictionary and String((herd as Dictionary).get("id", "")) == herd_id:
 			return herd
 	return {}
-
-## The herd a raiding party is bound to, resolved from the live telemetry; {} for a scout party, a
-## party whose target was lost/replaced, or an unknown id. The stateless detail layer takes this as a
-## PARAMETER (`DetailFormat.expedition_row_tooltip`), so the id → herd step lives here rather than
-## being spelled at each of its call sites.
-func expedition_target_herd(exp: Dictionary) -> Dictionary:
-	return find_world_herd(String(exp.get("expedition_target_herd", "")).strip_edges())
-
-## **The species name a PARTY declares for the herd `herd_id`** — "" when no live party is bound to it.
-##
-## The sim resolves this at launch and carries it on the party for the party's whole life
-## (`expeditionTargetSpecies`), so it answers for a target that has left `_world_herds` entirely: herd
-## telemetry is fog-filtered to hexes the player can see right now and pruned at local extinction, and
-## a detached party is not a vision source — so a raiding party's own quarry routinely goes dark while
-## the party is still bound to it, and the id was all the HUD had left to render (issue #378).
-##
-## **A pure filter of `_player_expeditions`, NOT a cache of herd names.** It holds nothing and remembers
-## nothing: the parties array is replaced wholesale each snapshot, so this can only ever answer for a
-## herd some live party is hunting *now*, and it goes quiet the moment that party folds back. A
-## last-seen-name cache would answer for herds nobody is bound to any more and would go stale unnoticed.
-func expedition_target_label(herd_id: String) -> String:
-	if herd_id == "":
-		return ""
-	for party in _player_expeditions:
-		if not (party is Dictionary):
-			continue
-		var exp := party as Dictionary
-		if String(exp.get("expedition_target_herd", "")).strip_edges() != herd_id:
-			continue
-		var species := String(exp.get("expedition_target_species", "")).strip_edges()
-		if species != "":
-			return species
-	return ""
 
 ## The resource glyph for the food module on (x, y) — the same icon `MapView._draw_food_site` draws
 ## there. "" when the tile has no known module (undiscovered), so the row renders bare rather than
@@ -413,6 +380,7 @@ func set_grid(width: int, height: int, wrap_horizontal_flag: bool) -> void:
 
 func set_world_herds(herds: Array) -> void:
 	_world_herds = herds
+	WarnSourceNames.update(herds)
 	changed.emit(&"world_herds")
 
 ## Ingest the viewer's contact ties. A whole-section replace, like the herd list above: the sim
@@ -486,12 +454,25 @@ func set_material_catalog(materials_variant: Variant) -> void:
 func material_ids() -> Array:
 	return _material_ids
 
+## The warn-off section (#844), replaced whole when a frame carries it. The model is `WarnOffState`.
+var _warn_off := WarnOffState.new()
+
+func set_warn_off(section_variant: Variant) -> void:
+	if not (section_variant is Dictionary):
+		return
+	_warn_off.set_section(section_variant)
+	changed.emit(&"warn_off")
+
+func warn_off() -> WarnOffState:
+	return _warn_off
+
 ## Forget the three diplomacy sections -- a new world restarts its dealing ids and its band handles.
 func reset_diplomacy() -> void:
 	_dealings = []
 	_goodwill = {}
 	_treaties = {}
 	_trade_history = []
+	_warn_off.reset()
 	changed.emit(&"dealings")
 
 ## The goodwill section (`{known, own, cuts}`) and the treaty section (`{treaties, standing_links}`),
@@ -513,6 +494,34 @@ func set_treaties(treaties_variant: Variant) -> void:
 
 func treaties() -> Dictionary:
 	return _treaties
+
+## The other peoples a treaty can be proposed to as far as tribes go: the sim's own list (`treaty_peoples`), never derived. A people
+## is left out for one of two reasons (none of our bands holds a live tie with any of its bands, or it has no tribe), so the reason
+## is read apart (`in_touch_with`).
+func treaty_peoples() -> Array:
+	return Array(_treaties.get("treaty_peoples", []))
+
+func can_treat_with(faction: int) -> bool:
+	return treaty_peoples().has(faction)
+
+## **DO WE HAVE A TRIBE** -- any player band in a tribe or a city (a lone band can found a city with no tribe behind it). The one
+## question the warn-off voice and the treaty strip ask: demands, unasked offers to pay and treaties belong to a people with one.
+func has_tribe() -> bool:
+	for band_variant in current_player_bands():
+		var band: Dictionary = band_variant
+		if TribeRoster.tribe_id_of(band) != HudTribeVocab.NO_TRIBE or TribeRoster.city_id_of(band) != HudTribeVocab.NO_CITY:
+			return true
+	return false
+
+## Does any of OUR bands hold a live tie with any band of `faction`? (A parked tie, strength 0, is not in touch.)
+func in_touch_with(faction: int) -> bool:
+	for row_variant in _connections:
+		if not (row_variant is Dictionary):
+			continue
+		var tie: Dictionary = row_variant
+		if int(tie.get("subject_faction", HudConst.NO_FACTION_ID)) == faction and tie_is_live(tie):
+			return true
+	return false
 
 ## **THE DEALINGS THIS BAND TAKES PART IN** -- as sender, receiver or the party's shipper -- in the
 ## sim's id order (ids are monotonic, so the order is a pure function of the rows and two frames of
@@ -636,6 +645,29 @@ func treaty_with(faction: int) -> Dictionary:
 ## the wire states which people a band belongs to -- then, after those, the bands any tie of the people
 ## remembers under that people (`subject_faction`, clock 1), live or PARKED. An envoy's destination is picked
 ## from these; it is the people-level knowledge the Trade and Station surfaces read (`people_knows_band`).
+## The people a band that is not ours belongs to, read off whatever the wire names it by (a seen band, a standing link,
+## a dealing), or NO_FACTION_ID.
+func faction_of_band(band_id: int) -> int:
+	if _foreign_bands.has(band_id):
+		return int((_foreign_bands[band_id] as Dictionary).get("faction", HudConst.NO_FACTION_ID))
+	for link_variant in Array(_treaties.get("standing_links", [])):
+		if link_variant is Dictionary and int((link_variant as Dictionary).get("other_band", HudConst.NO_BAND_ID)) == band_id:
+			return int((link_variant as Dictionary).get("other_faction", HudConst.NO_FACTION_ID))
+	for row_variant in _dealings:
+		if not (row_variant is Dictionary):
+			continue
+		var row: Dictionary = row_variant
+		if int(row.get("sender_band", HudConst.NO_BAND_ID)) == band_id:
+			return int(row.get("sender_faction", HudConst.NO_FACTION_ID))
+		if int(row.get("receiver_band", HudConst.NO_BAND_ID)) == band_id:
+			return int(row.get("receiver_faction", HudConst.NO_FACTION_ID))
+	return HudConst.NO_FACTION_ID
+
+## Whether the people that owns `band_id` is hostile to us: the sim refuses an offer, a proposal or a trade to it.
+func is_band_hostile(band_id: int) -> bool:
+	var faction := faction_of_band(band_id)
+	return faction != HudConst.NO_FACTION_ID and _warn_off.is_hostile(faction)
+
 func known_bands_of_people(faction: int) -> Array:
 	var ids: Dictionary = {}
 	for band_id in _foreign_bands:
@@ -1355,7 +1387,7 @@ func pending_improvement_for(band: Dictionary, kind: String, x: int, y: int,
 func record_pending_assign(entity: int, kind: String, workers: int, x: int, y: int, herd_id: String,
 		floor: float, improvement: String = SourceForecast.IMPROVEMENT_NONE,
 		kit_id: String = KitRoster.NO_KIT_ID, material: String = "",
-		move_with_herd: bool = false) -> void:
+		move_with_herd: bool = false, leave_kill: bool = false) -> void:
 	if entity < 0:
 		return
 	var entry: Dictionary = _pending_labor.get(entity, {})
@@ -1369,6 +1401,8 @@ func record_pending_assign(entity: int, kind: String, workers: int, x: int, y: i
 		# token, absent = off), and the pending branch of `effective_worker_map` REPLACES the merged
 		# row, so a flag left off here would flash a followed hunt back to an ordinary one.
 		"move_with_herd": move_with_herd,
+		# LEAVE THE KILL rides it for the same reason: the command states it.
+		"leave_kill": leave_kill,
 	}
 	entry["assign"] = assigns
 	_pending_labor[entity] = entry
@@ -1612,6 +1646,9 @@ func effective_worker_map(band: Dictionary) -> Dictionary:
 			# MIGRATION MODE (`docs/plan_roaming_bands.md`): the band's camp moves with this hunt's
 			# migratory herd. A bool the decoder always writes; absent reads as off.
 			"move_with_herd": bool(a.get("move_with_herd", false)),
+			# LEAVE THE KILL (the decoder's key is `leaveKill`): whether it is IN EFFECT is
+			# `SourceForecast.leaves_the_kill`, which also asks how far the herd stands.
+			"leave_kill": bool(a.get("leaveKill", false)),
 			# **WHERE THE PLAYER PUT THIS ROW WHEN THE BAND RUNS SHORT** (`docs/plan_standing_upkeep.md`
 			# §4.9 item 9b) — one of the three WORDS the decoder writes, normalized here so no reader
 			# downstream has to decide what an unrecognised token means. It rides beside the floor for
@@ -1767,6 +1804,7 @@ func effective_worker_map(band: Dictionary) -> Dictionary:
 			"kit_id": String(pd.get("kit_id", KitRoster.NO_KIT_ID)),
 			# **AND THE FOLLOW FLAG THE COMMAND JUST CARRIED**, the kit's treatment: the command states it.
 			"move_with_herd": bool(pd.get("move_with_herd", false)),
+			"leave_kill": bool(pd.get("leave_kill", false)),
 			# **AND NO KIT COVERAGE EITHER** (`SourceForecast.ASSIGNMENT_KIT_WORKERS_HOLDING_KEY`),
 			# which is the good-shortfall pair's treatment and for the same reason: a `+`/`−` moves
 			# the very denominator the coverage is a fraction of, and it re-cuts the band's ledger

@@ -1,5 +1,5 @@
 {
-  "_comment": "EARLY DIPLOMACY (docs/plan_early_diplomacy.md §5; core_sim/src/diplomacy_config.rs). Every value is an opening guess, tuned from play. offers.offer_wait_turns and offers.standing_link_min_rung are read by the offer and stage slices; the goodwill and roads blocks are read as the slices that use them land. offer_wait_turns: turns a pending dealing waits for the receiving people's answer before silence refuses it. standing_link_min_rung: the lowest built road rung (a route-ladder wire key) every tile between two camps must carry, with its keeping met, for the link to stand. goodwill.*: fade_per_turn is the proportional fade toward zero; per_load, per_person_stationed, per_link and per_term are the credits (a gift or exchange, a stationed person, a standing link, a treaty term in force); broken_treaty is the drop a breach costs; wary_below / friendly_above are the word cuts on the -1..+1 scale. word.*: a people's word, how far it trusts another's promises (a second record beside goodwill that gifts, exchanges, posts and links never move): fade_per_turn is its proportional fade; kept_per_turn is gained each way for every turn a treaty stands, never lifting the kept part above kept_cap; broken_treaty is the drop a breached treaty costs the breaker's word; unpaid_trade is the drop when a people that agreed to pay for goods cannot pay when payment falls due; doubted_below / trusted_above are the word cuts on the -1..+1 scale. roads.foreign_road_share: a foreigner's share of a built road's payoff. history.trade_history_len: how many past trades the sim keeps per people (the oldest drops when the cap is passed). The AI's own levers are not here: the AI is a player process and cannot read sim config, so they live in sim_ai/data/ai_profiles.json.",
+  "_comment": "EARLY DIPLOMACY (docs/plan_early_diplomacy.md §5; core_sim/src/diplomacy_config.rs). Every value is an opening guess, tuned from play. offers.offer_wait_turns and offers.standing_link_min_rung are read by the offer and stage slices; the goodwill and roads blocks are read as the slices that use them land. offer_wait_turns: turns a pending dealing waits for the receiving people's answer before silence refuses it. standing_link_min_rung: the lowest built road rung (a route-ladder wire key) every tile between two camps must carry, with its keeping met, for the link to stand. goodwill.*: fade_per_turn is the proportional fade toward zero; per_load, per_person_stationed, per_link and per_term are the credits (a gift or exchange, a stationed person, a standing link, a treaty term in force); broken_treaty is the drop a breach costs; wary_below / friendly_above are the word cuts on the -1..+1 scale. word.*: a people's word, how far it trusts another's promises (a second record beside goodwill that gifts, exchanges, posts and links never move): fade_per_turn is its proportional fade; kept_per_turn is gained each way for every turn a treaty stands, never lifting the kept part above kept_cap; broken_treaty is the drop a breached treaty costs the breaker's word; unpaid_trade is the drop when a people that agreed to pay for goods cannot pay when payment falls due; doubted_below / trusted_above are the word cuts on the -1..+1 scale. roads.foreign_road_share: a foreigner's share of a built road's payoff. stay.default_turns: the turns a pay-to-stay offer opens at; hostility.cool_turns: turns without an attack before a hostility whose starting leader is gone cools by itself; goodwill.complied_demand: what a people that leaves a source on demand thinks less of the demander; goodwill.attack: what each scatter or camp attack costs the attacker with the attacked. history.trade_history_len: how many past trades the sim keeps per people (the oldest drops when the cap is passed). The AI's own levers are not here: the AI is a player process and cannot read sim config, so they live in sim_ai/data/ai_profiles.json.",
   "offers": {
     "offer_wait_turns": 1,
     "standing_link_min_rung": "route:dirt_road"
@@ -11,6 +11,8 @@
     "per_link": 0.004,
     "per_term": 0.002,
     "broken_treaty": 0.5,
+    "complied_demand": 0.1,
+    "attack": 0.4,
     "wary_below": -0.2,
     "friendly_above": 0.2
   },
@@ -22,6 +24,12 @@
     "unpaid_trade": 0.05,
     "doubted_below": -0.2,
     "trusted_above": 0.1
+  },
+  "stay": {
+    "default_turns": 20
+  },
+  "hostility": {
+    "cool_turns": 20
   },
   "roads": {
     "foreign_road_share": 0.9

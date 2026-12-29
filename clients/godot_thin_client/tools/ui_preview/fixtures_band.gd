@@ -117,7 +117,7 @@ static func band_fixture() -> Dictionary:
 		#   hunt_per_worker_provisions      — one hunter's throughput, used ONLY by the resident-band
 		#     LOCAL hunt preview, which IS arithmetic: min(workers × 0.8, band_ceiling) × output_mult.
 		"hunt_per_worker_provisions": 0.8,
-		#   expedition_forecast_horizon_turns — the SCALE the denial forecast's "never completed"
+		#   expedition_forecast_horizon_turns — the SCALE a forecast's "never completed"
 		#     sentinel is relative to, so an unbounded raid can be quoted a floor instead of "many turns".
 		"expedition_forecast_horizon_turns": FORECAST_HORIZON_TURNS,
 		"work_range": 2,
@@ -557,7 +557,7 @@ static func with_kit_in_the_store(band: Dictionary) -> Dictionary:
 static func hunt_crews_uniform(attack: float, item_ids: Array) -> Array:
 	return [{"workers": KIT_HUNT_HEADCOUNT, "hunter_attack": attack, "item_ids": item_ids}]
 
-# ---- THE KIT ROSTER (`docs/plan_denial_raid.md`, `SubsistenceSection.kits`) -----------------------
+# ---- THE KIT ROSTER (`SubsistenceSection.kits`) -----------------------
 # The ids the wire carries and the two job defaults. Named because the `kit <id>` COMMAND token is
 # asserted against them and because "which id is the default" is half of what the picker's frames
 # claim — a literal in two harnesses is how those two claims come apart.

@@ -30,7 +30,7 @@ wrapped `##` section instead. Follow the shape the file already uses.
 | `herd-readouts.md` | Fog gate, herd ecology, husbandry, corral, the pen | `PenStatus.gd`, `FaunaPanel.gd` |
 | `land-readouts.md` | Forage, "what grows here", the crop picker, pasture, the meters | `hud_flora_vocab.gd`, `FoodIcons.gd` |
 | `turn-orb.md` | Band alerts and the attention model | `AttentionController.gd`, `TurnOrbController.gd` |
-| `targeting.md` | Move-band and the band verbs' map picks (scout tile, denial quarry) | `TargetingController.gd` |
+| `targeting.md` | Move-band and the band verbs' map picks (scout tile) | `TargetingController.gd` |
 | `band-city-panel.md` | The 4-edge dockable command centre | `BandCityPanel.gd`, `BandPanelController.gd` |
 | `event-dock.md` | The notification bar: importance rungs, channels, the pinned alert, `seq` de-dup | `EventDockPanel.gd`, `hud_event_vocab.gd` |
 | `production-overlay.md` | The Production overlay: the one menu a map channel brings, one switch and the launchers that ask for it, the bench verbs, and the rule that the sim resolves the refusal | `ui/production/**`, `hud_production_vocab.gd`, `hud_crafting_vocab.gd` |
@@ -49,6 +49,7 @@ wrapped `##` section instead. Follow the shape the file already uses.
 | `extraction-workings.md` | The workings on the ground: the tile card's per-material rows, the two compose sheets, the deposit ladder, the Work tab's GROUNDWORK site rows | `hud_deposit_vocab.gd`, `dict/deposits.rs`, `ui_preview/chapters/workings.gd` |
 | `band-orders.md` | The chief's standing orders: the Work tab's orders group, the stone / wood / Food / Fodder sheets, the hunt and gather sheets' chief strips, and the `band_order` command | `BandOrdersController.gd`, `BandOrdersView.gd`, `BandOrdersSheets.gd`, `hud_orders_vocab.gd` |
 | `tribe-panel.md` | The tribe on screen: the tribe in place of its bands in the switcher and pickers, drill-in to a member, the tribe page's levy and scouting, its shared works, and the tribe leader's proposal row | `TribeRoster.gd`, `TribePage.gd`, `TribePicker.gd`, `hud_tribe_vocab.gd` |
+| `warn-off.md` | Warning another people off a source: the section and its model, the Shared sites screen and the map's places view, the tile card's name marks, the Tell them to leave and Pay to stay sheets, the answers, soldiers sent at a source, the break-your-word gate, hostility | `WarnOffState.gd`, `WarnOffPlaces.gd`, `WarnPlacesPanel.gd`, `PlacesLayer.gd`, `WarnOffController.gd`, `hud_warn_vocab.gd`, `chapters/warn_off.gd` |
 | `leaders.md` | The leader screens: the leader block and NEXT LEADER bar, the picker and assign panel with their fill strip, the faction page's Leaders tab, and the `assign_leader` command | `LeaderController.gd`, `LeaderRules.gd`, `LeaderSheet.gd`, `hud_leader_vocab.gd` |
 | `overlay-channels.md` | Selected-band/herd overlays, annotations, worked-source marks | `BandOverlayRenderer.gd`, `AnnotationRenderer.gd` |
 | `save-load-menu.md` | The save/load menu: the query-worker seam, the panes and their four list states, the load handoff, the config-drift notice | `SaveSlots.gd`, `ConfigDriftNotice.gd`, `MenuShell.gd`, `LandingScreen.gd` |
@@ -65,7 +66,7 @@ wrapped `##` section instead. Follow the shape the file already uses.
 | `sprites-widgets.md` | Sprites, icons, `HudStyle`, small widgets | `*Sprites.gd`, `HudStyle.gd`, `IconSprites.gd` |
 | `test-harnesses.md` | The shared harness contract: the exit-status verdict, the quiet window, the hang guard | `tools/**` |
 | `harness-ui-preview.md` | The HUD PNG walk, its chapters, its frame/`PASS` tally | `ui_preview.gd`, `ui_preview/**` |
-| `harness-band-panel.md` | The Band/City panel walk, the denial-raid and recall arcs, and `command_guard`'s shared kit roster | `band_panel_preview.gd`, `command_guard.gd` |
+| `harness-band-panel.md` | The Band/City panel walk, the recall arc, and `command_guard`'s shared kit roster | `band_panel_preview.gd`, `command_guard.gd` |
 | `harness-map-probes.md` | `map_preview` marker states, `blend_probe` edge blending | `map_preview.gd`, `blend_probe.gd` |
 | `harness-menu-workbench.md` | `MenuShell`, the workbench, the shell budget gate | `menu_preview.gd`, `workbench_*.gd` |
 | `harness-headless-guards.md` | The `--headless` decode/field/alias guards | `decode_guard.gd` + the five other `tools/*_guard.gd`/`.tscn` pairs it lists (NOT `command_guard.gd` — that is `harness-band-panel.md`) |

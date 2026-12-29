@@ -169,7 +169,8 @@ static func move_tree(units: Array, top: int, hex: Vector2i, marching: bool) -> 
 static func answer(units: Array, ask: Dictionary) -> Dictionary:
 	var row := _find(units, int(ask["unit"]))
 	var reply := {"ok": true, "kind": "command_range", "range": 0, "full": [], "fading": [], "units_in": [],
-		"units_fading": [], "units_out": [], "has_enemy": false, "enemy_distance": 0, "help_percent": 0.0, "turns_away": 0}
+		"units_fading": [], "units_out": [], "has_enemy": false, "enemy_distance": 0, "help_percent": 0.0, "turns_away": 0,
+		"no_way": false}
 	if row.is_empty():
 		return reply
 	var range_hexes := int(row.get("command_range", 0))

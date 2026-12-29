@@ -102,7 +102,7 @@ const BAND_ENTITY := 904
 ## The band's durable `PopulationCohortState.bandId`: the ONE handle a command may name.
 const BAND_ID := 71204
 
-## The same pair for a detached denial party — `recall_expedition` takes its band id too.
+## The same pair for a detached party — `recall_expedition` takes its band id too.
 const PARTY_ENTITY := 952
 const PARTY_ID := 71252
 
@@ -142,7 +142,7 @@ const FAR_HERD_Y := 20
 ## One Wild Boar's worth of food.
 const FOOD_PER_ANIMAL := 4.0
 ## The band's largest party.
-const RAID_MAX_PARTY := 8
+const MAX_PARTY := 8
 
 # ---- The SHIPMENT's fixture (arc #527, issue #517) ----------------------------------------------
 
@@ -255,11 +255,11 @@ func _ready() -> void:
 	await _drive_recall_expedition()
 	await _drive_split_band()
 	await _drive_far_herd_assign_labor()
-	await _drive_send_denial_raid()
 	await _drive_assign_labor_kits()
 	await _drive_work_priority()
 	_drive_band_order()
 	_drive_warrior_verbs()
+	_drive_warn_off()
 	_drive_chief_proposal()
 	_drive_tribe_scout()
 	_drive_tribe_rename()
@@ -586,7 +586,7 @@ func _drive_move_band() -> void:
 ## **A NON-DEFAULT KIT, so the line carries the `kit <id>` tail rather than omitting it.**
 ## `Main._kit_token` omits the token when the selection equals the job default — which is the shipped
 ## case and is byte-identical to the pre-picker line — so composing `ranging` here would assert
-## nothing about the kit at all. The hunt and denial drives take the same precaution for the same
+## nothing about the kit at all. The hunt drives take the same precaution for the same
 ## reason, and `_record` fails loudly if a drive ever composes the default by accident.
 func _drive_send_expedition() -> void:
 	var band: Dictionary = _hud._band_labor.panel_band()
@@ -623,26 +623,6 @@ func _drive_split_band() -> void:
 	_hud._bandpanel._on_split_band_pressed(_band_fixture(), SPLIT_WORKERS)
 	await _settle()
 
-## `send_denial_raid` (`docs/plan_denial_raid.md`) — the Deny verb's sheet on the band's drawer, its send
-## arming the herd pick, then the click on the herd. Its
-## own driver and its own confirm meta, because it is its own command: the grammar is CLOSED at four
-## tokens (`send_denial_raid <faction> <band> <party> <fauna_id>`) and a fifth is a hard parse error,
-## so a payload that picked up a floor or a fill target would be REJECTED by the real parser this
-## gate runs — which is exactly the assertion worth having, and one no client-side test can make.
-func _drive_send_denial_raid() -> void:
-	_hud._selection.clear()
-	var herd := _far_herd_fixture()
-	_open_verb_sheet(HudComposeVocab.COMPOSE_MISSION_DENY)
-	# The one order the closed four-token grammar still admits, and the reason this drive matters
-	# most: a `kit <id>` pair the parser refuses would be a hard parse error here.
-	_hud._compose.set_party_kit_id(BandFx.KIT_ID_NONE)
-	_hud._bandpanel.rerender()
-	await _settle()
-	_press_meta_button(_hud.allocation_panel, HudWidgets.SEND_DENIAL_CONFIRM_META, "deny verb sheet")
-	await _settle()
-	_hud.notify_targeting_click({"x": FAR_HERD_X, "y": FAR_HERD_Y, "herds": [herd]})
-	await _settle()
-
 ## **A HERD PAST THE APRON COMMITS `assign_labor`** — the herd drawer's sheet, pressed on a herd
 ## beyond the band's `band_work_range` (`docs/plan_civilization_steps.md` §One work party). The gate
 ## proves the far sheet emits the ordinary hunt line the real parser takes.
@@ -662,7 +642,7 @@ func _drive_far_herd_assign_labor() -> void:
 	_press_meta_button(_hud, HudWidgets.COMPOSE_COMMIT_META, "far herd compose")
 	await _settle()
 
-## `assign_labor` with the KIT TAIL, on ALL THREE grammars (`docs/plan_denial_raid.md`). The drive
+## `assign_labor` with the KIT TAIL, on ALL THREE grammars. The drive
 ## above emits the untailed line (it names no kit, so the job default stands and the token is
 ## omitted); this one emits the tailed twin of each, which is what puts `kit <id>` in front
 ## of the real parser on the forage grammar's two optional positionals, on the hunt grammar, and on a
@@ -690,6 +670,13 @@ func _drive_assign_labor_kits() -> void:
 		BandFx.KIT_ID_NONE, PackedStringArray(), true)
 	await _settle()
 	_assert_follow_token_is_last(band)
+	# **LEAVE THE KILL — the bare `leave_kill` token**, which only an Everything floor can send. Driven
+	# through the real emitter so the real parser reads the line the ticked sheet sends.
+	_hud._emit_assign_labor(band, SourceForecast.LABOR_KIND_HUNT, PARTY_WORKERS,
+		int(band.get("current_x", 0)), int(band.get("current_y", 0)), NEAR_HERD_ID,
+		SourceForecast.FLOOR_MIN, "", SourceForecast.IMPROVEMENT_NONE,
+		BandFx.KIT_ID_NONE, PackedStringArray(), false, true)
+	await _settle()
 	# **THE NEED ROW — `hunt <herd> <floor> 0 follow`** (hunting by need): a followed hunt row with NO
 	# standing workers, which the sim musters a crew for on its own. Driven through the real emitter so
 	# the real parser reads the zero-count line the ticked sheet sends.
@@ -859,6 +846,54 @@ func _drive_band_order() -> void:
 ## settings (each sent alone, then all together) and a battle's orders, run through the builders and
 ## so through the real parser. The refusals beside them: a militia word the grammar lacks, a retreat
 ## ordered of the militia, the pack, and a payload that names no setting must each build NO line.
+## WARN OFF A SOURCE (#844): every new verb and every new form of an old one, through the real parser.
+## The warned people's band: the BandId the line must carry, and a different ECS entity handle.
+const WARN_DEST := {"destination_band_id": 31, "destination_entity": 32}
+
+func _drive_warn_off() -> void:
+	var tile := {"kind": HudWarnVocab.SOURCE_TILE, "x": 66, "y": 12, "herd_id": ""}
+	var herd := {"kind": HudWarnVocab.SOURCE_HERD, "x": 0, "y": 0, "herd_id": "herd-9"}
+	var base := {"faction": HudConst.PLAYER_FACTION_ID, "band_id": BAND_ID, "dest_band": 31, "people": "Brackfolk",
+		"source_words": "the land"}
+	var food := [{"id": "food", "is_material": false, "amount": 4.0}]
+	for source in [tile, herd]:
+		var demand := base.duplicate()
+		demand.merge({"command": HudWarnVocab.COMMAND_DEMAND_LEAVE, "source": source, "envoy": 2 if source == herd else 0})
+		_record("demand_leave", demand, MAIN_SCRIPT.format_diplomacy_command(demand), {}, WARN_DEST)
+		var stay := base.duplicate()
+		stay.merge({"command": HudWarnVocab.COMMAND_OFFER_STAY, "source": source, "turns": 5, "pay": food})
+		_record("offer_stay", stay, MAIN_SCRIPT.format_diplomacy_command(stay), {}, WARN_DEST)
+	var peace := base.duplicate()
+	peace.merge({"command": HudWarnVocab.COMMAND_PROPOSE_PEACE, "envoy": 2, "give": []})
+	_record("propose_peace", peace, MAIN_SCRIPT.format_diplomacy_command(peace), {}, WARN_DEST)
+	var peace_road := peace.duplicate()
+	peace_road["envoy"] = 0
+	_record("propose_peace", peace_road, MAIN_SCRIPT.format_diplomacy_command(peace_road), {}, WARN_DEST)
+	var peace_goods := peace.duplicate()
+	peace_goods["give"] = food
+	_record("propose_peace", peace_goods, MAIN_SCRIPT.format_diplomacy_command(peace_goods), {}, WARN_DEST)
+	var counter := {"command": HudDealingsVocab.COMMAND_ANSWER_DEALING, "faction": HudConst.PLAYER_FACTION_ID,
+		"dealing_id": 7, "answer": HudDealingsVocab.ANSWER_COUNTER, "turns": 5, "pay": food}
+	_record("answer_dealing", counter, MAIN_SCRIPT.format_diplomacy_command(counter), {}, {"expected_dealing_id": 7, "expected_reply": "counter_stay"})
+	for source in [tile, herd]:
+		var march := {"faction": HudConst.PLAYER_FACTION_ID, "verb": HudArmyVocab.VERB_MARCH, "unit": 5,
+			HudArmyVocab.PAYLOAD_TARGET: 31, HudArmyVocab.PAYLOAD_SOURCE: source}
+		_record("unit_march", march, MAIN_SCRIPT.format_unit_order(march))
+	var party_source := {"faction": HudConst.PLAYER_FACTION_ID, "verb": HudArmyVocab.VERB_WAR_PARTY,
+		HudArmyVocab.PAYLOAD_BAND: BAND_ID, HudArmyVocab.PAYLOAD_WARRIORS: 3, HudArmyVocab.PAYLOAD_TARGET: 31,
+		HudArmyVocab.PAYLOAD_SOURCE: tile}
+	_record("war_party", party_source, MAIN_SCRIPT.format_unit_order(party_source))
+	var raze := {"faction": HudConst.PLAYER_FACTION_ID, "verb": HudArmyVocab.VERB_SOURCE, "unit": 5,
+		HudArmyVocab.PAYLOAD_SOURCE_ORDER: HudWarnVocab.SOURCE_ORDER_RAZE}
+	_record("unit_source", raze, MAIN_SCRIPT.format_unit_order(raze))
+	var take := raze.duplicate()
+	take[HudArmyVocab.PAYLOAD_SOURCE_ORDER] = HudWarnVocab.SOURCE_ORDER_TAKE
+	take[HudArmyVocab.PAYLOAD_BAND] = 0
+	_record("unit_source", take, MAIN_SCRIPT.format_unit_order(take))
+	var unaimed := {"faction": HudConst.PLAYER_FACTION_ID, "verb": HudArmyVocab.VERB_SOURCE, "unit": 5}
+	if not MAIN_SCRIPT.format_unit_order(unaimed).is_empty():
+		_fail("unit_source: a line was built with no order")
+
 func _drive_warrior_verbs() -> void:
 	var base := {"faction": HudConst.PLAYER_FACTION_ID, "band_id": BAND_ID}
 	for settings in [
@@ -896,7 +931,7 @@ func _drive_warrior_verbs() -> void:
 	_record("war_party", party_band, MAIN_SCRIPT.format_unit_order(party_band))
 	var party_army := {"faction": HudConst.PLAYER_FACTION_ID, "verb": HudArmyVocab.VERB_WAR_PARTY,
 		HudArmyVocab.PAYLOAD_BAND: BAND_ID, HudArmyVocab.PAYLOAD_WARRIORS: 3,
-		HudArmyVocab.PAYLOAD_TARGET_UNIT: 900, HudArmyVocab.PAYLOAD_FOOD: 4}
+		HudArmyVocab.PAYLOAD_TARGET_UNIT: 900}
 	_record("war_party", party_army, MAIN_SCRIPT.format_unit_order(party_army))
 	var party_both := party_army.duplicate()
 	party_both[HudArmyVocab.PAYLOAD_TARGET] = 31
@@ -1195,8 +1230,6 @@ func _connect_recorders() -> void:
 		_record("move_band", p, MAIN_SCRIPT.format_move_band(p)))
 	_hud.send_expedition_requested.connect(func(p: Dictionary) -> void:
 		_record("send_expedition", p, MAIN_SCRIPT.format_send_expedition(p), {}, _take_expectation()))
-	_hud.send_denial_raid_requested.connect(func(p: Dictionary) -> void:
-		_record("send_denial_raid", p, MAIN_SCRIPT.format_send_denial_raid(p)))
 	_hud.recall_expedition_requested.connect(func(p: Dictionary) -> void:
 		_record("recall_expedition", p, MAIN_SCRIPT.format_recall_expedition(p)))
 	_hud.split_band_requested.connect(func(p: Dictionary) -> void:
@@ -1460,7 +1493,6 @@ func _drive_road_abandon() -> void:
 ## answer means.
 const KIT_BEARING_KINDS := {
 	"assign_labor": true,
-	"send_denial_raid": true,
 	# The SCOUTING party's kit — the `expedition` job's, not the hunt one's. It joined this list when
 	# a ranging party stopped inheriting the hunt default and got a kit the player picks.
 	"send_expedition": true,
@@ -1572,7 +1604,7 @@ const ASSIGN_LABOR_UNKNOWN_ROLE := "stonemason"
 ## a tile, a material AND an optional floor, where every role in that list takes a bare worker count. It is
 ## driven here for the reason the whole sweep exists: a grammar the server's dispatch takes and
 ## `sim_runtime::command_text` does not is refused INSIDE the client, with nothing failing anywhere.
-const ASSIGN_LABOR_GRAMMAR_DRIVES := 12
+const ASSIGN_LABOR_GRAMMAR_DRIVES := 13
 
 ## …and the BARE `builders` line beside its tailed one — the exact line the pool's `+` emits — plus the
 ## FAR HERD's commit (`_drive_far_herd_assign_labor`), the hunt line a sheet past the apron sends.
@@ -1580,7 +1612,7 @@ const ASSIGN_LABOR_BARE_DRIVES := 1
 
 ## What `EXPECTED_KINDS` must say for `assign_labor`. Spelled here because a `const` initializer
 ## cannot call `Array.size()`, and re-derived at runtime so the two cannot drift.
-const ASSIGN_LABOR_EXPECTED := 16
+const ASSIGN_LABOR_EXPECTED := 17
 
 ## **THE LIST ABOVE IS THE WHOLE OF WHAT THE CLIENT CAN SAY, ASSERTED RATHER THAN TRUSTED.**
 ##
@@ -1688,8 +1720,6 @@ const EXPECTED_KINDS := {
 	# FIVE — every form a queue row can withdraw: patch, herd, working, road, and a band improvement's
 	# `branch=<id>` (one per band-kind branch in `BAND_BRANCHES`, which is one).
 	"unqueue": 5,
-	# ONE — the Deny verb's sheet, opened on the herd its pick landed on, is the raid's only launch site.
-	"send_denial_raid": 1,
 	# ONE — the Trade verb's sheet is the shipment's only launch site, and one line carries every pile.
 	"send_trade_expedition": 2,
 	# EARLY DIPLOMACY (#233) — see `_drive_diplomacy`. SEVEN answers (refuse, a bare accept, an offer's
@@ -1697,7 +1727,7 @@ const EXPECTED_KINDS := {
 	# and walked home from, each a bare accept / refuse), TWO gift
 	# settings (off, on), the proposal over a link, the treaty proposal over a link, the envoy, ending a
 	# treaty, and the per-people hospitality both ways.
-	"answer_dealing": 7,
+	"answer_dealing": 8,
 	"set_accept_own_gifts": 2,
 	"propose_trade": 1,
 	"propose_treaty": 1,
@@ -1759,7 +1789,14 @@ const EXPECTED_KINDS := {
 	"supply_not_now": 1,
 	"band_goal": 1,
 	# The war party at a band, then at a sighted army (`unit=`).
-	"war_party": 2,
+	"war_party": 3,
+	# WARN OFF A SOURCE (#844): the demand and the stay offer at a tile and at a herd, peace by road, bare by envoy and with goods, a
+	# march at a tile and at a herd, and the holding unit's Raze and Take.
+	"demand_leave": 2,
+	"offer_stay": 2,
+	"propose_peace": 3,
+	"unit_march": 2,
+	"unit_source": 2,
 	# A band post, a tribe post, and a tribe post with the band post left behind filled. See `_drive_assign_leader`.
 	"assign_leader": 3,
 	# The header pencil on a tribe or city page.
@@ -1868,7 +1905,8 @@ func _push_diplomacy_world() -> void:
 		"treaties": [{"other_faction": FOREIGN_FACTION, "formed_turn": 5, "terms": {
 			"road_rights": true, "hospitality": true, "bundles": []}}],
 		"standing_links": [{"viewer_band": BAND_ID, "other_band": DESTINATION_ID,
-			"other_faction": FOREIGN_FACTION}]})
+			"other_faction": FOREIGN_FACTION}],
+		"treaty_peoples": [FOREIGN_FACTION, ENVOY_FACTION]})
 	_hud.update_goodwill({"known": [], "own": [], "cuts": {
 		"wary_below": GOODWILL_CUT_WARY, "friendly_above": GOODWILL_CUT_FRIENDLY}})
 	_hud.update_dealings(_dealing_fixtures())
@@ -1923,6 +1961,8 @@ func _show_tab(tab: StringName) -> void:
 	band["tile_info"] = {"x": tile.x, "y": tile.y, "visibility_state": "active"}
 	_panel.set_active_tab(tab)
 	_hud.show_unit_selection(band)
+	if _on_tribe_page:
+		_hud._bandpanel.render_tribe(GUARD_TRIBE)
 
 ## Every node under `root` carrying `meta`, in tree order.
 func _all_with_meta(root: Node, meta: StringName) -> Array:
@@ -2139,10 +2179,22 @@ func _drive_scout_pack() -> void:
 	_hud.notify_targeting_click({"x": TARGET_X, "y": TARGET_Y})
 	await _settle()
 
+## The tribe the guard's band joins for the Peoples strip.
+const GUARD_TRIBE := 7
+## While true `_show_tab` lands on the tribe's page, not the band's.
+var _on_tribe_page := false
+
 ## The Peoples tab's verbs: a treaty proposed over the road, one carried by an envoy, ended, and the
 ## per-people hospitality flipped both ways (the closing one confirming, for it breaches a treaty).
 func _drive_treaties_and_hospitality() -> void:
 	_hud._band_labor.reconcile_pending(_hud._band_labor.current_turn() + 1)
+	# The strip (propose, end, hospitality) is the tribe's page's: the band is a member of a tribe, and its page is up.
+	var tribal := _band_fixture()
+	tribal[HudTribeVocab.KEY_TRIBE_ID] = GUARD_TRIBE
+	tribal[HudTribeVocab.KEY_TRIBE_NAME] = "Ashfell"
+	_hud.update_band_alerts([tribal, _party_fixture()])
+	_on_tribe_page = true
+	_hud._bandpanel.render_tribe(GUARD_TRIBE)
 	# ---- over the road to the first people ---------------------------------------------------------
 	_show_tab(BandCityPanel.ZONE_PEOPLES)
 	await _settle()
@@ -2243,7 +2295,7 @@ func _band_fixture() -> Dictionary:
 		"carry_fodder_weight": TRADE_FODDER_CARRY_WEIGHT,
 		"output_multiplier": 1.0,
 		"work_range": BAND_WORK_RANGE,
-		"max_expedition_party_size": RAID_MAX_PARTY,
+		"max_expedition_party_size": MAX_PARTY,
 		"band_move_tiles_per_turn": 1.0,
 		"hunt_per_worker_provisions": 0.4,
 		"labor_assignments": [],
@@ -2282,7 +2334,7 @@ func _connection_fixtures() -> Array:
 func _units(ticks: int) -> float:
 	return float(ticks) / pow(10.0, MAIN_SCRIPT.SIM_SCALAR_DECIMALS)
 
-## A detached denial party homed on the band above — the `recall_expedition` subject.
+## A detached scouting party homed on the band above — the `recall_expedition` subject.
 func _party_fixture() -> Dictionary:
 	return {
 		"id": "Hunters 1",
@@ -2294,9 +2346,8 @@ func _party_fixture() -> Dictionary:
 		"current_y": BAND_Y,
 		"turns_of_food": 8.0,
 		"is_expedition": true,
-		"expedition_mission": "deny",
-		"expedition_phase": "hunting",
-		"expedition_target_herd": FAR_HERD_ID,
+		"expedition_mission": "scout",
+		"expedition_phase": "outbound",
 		"home_band_entity": BAND_ENTITY,
 	}
 
@@ -2316,8 +2367,7 @@ func _near_herd_fixture() -> Dictionary:
 		"biomass": 90.0, "carrying_capacity": 100.0, "provisions_per_biomass": 0.0125,
 	}
 
-## A herd BEYOND the band's apron — so the herd drawer's compose posts a work party, and the Deny
-## verb's pick has a quarry to land on.
+## A herd BEYOND the band's apron — so the herd drawer's compose posts a work party.
 func _far_herd_fixture() -> Dictionary:
 	return {
 		"id": FAR_HERD_ID, "species": "Wild Boar",

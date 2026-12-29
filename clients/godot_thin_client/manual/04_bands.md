@@ -12,7 +12,7 @@ The band panel can be docked to any edge of the screen or collapsed. **◀ n / N
 | Work | What the band's people are doing, and any chief's orders |
 | Parties | Groups sent out into the field |
 | Trade | Shipments to other bands and peoples |
-| Peoples | The other peoples you know |
+| Peoples | The other peoples you know, and how you get on. Once you have a tribe or city, you deal with them on its page instead |
 
 On a wide screen, Trade and Peoples fold under Parties.
 
@@ -28,7 +28,6 @@ The action bar holds the band's orders. A greyed-out order explains why in its t
 |---|---|
 | ➜ Move | Move the band to a tile you click |
 | ⚑ Scout | Send a party with a kit to look at a tile |
-| 💀 Deny | Send a party to wipe out a herd, with a forecast of when it will collapse |
 | 📦 Trade | Send porters with food, fodder or materials to a band you know |
 | ⌂ Split | Divide the band where it stands; choose how many workers go, then move the new band |
 

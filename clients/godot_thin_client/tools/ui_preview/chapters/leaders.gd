@@ -14,7 +14,7 @@ const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const Lead := preload("res://tools/ui_preview/fixtures_leadership.gd")
 const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
 
-const EXPECTED_CHECKPOINTS := 415
+const EXPECTED_CHECKPOINTS := 416
 
 const TURN := 7
 const TICK := TURN - 1
@@ -1935,10 +1935,11 @@ func _send_query(request_id: int, ask: Dictionary) -> bool:
 	return true
 
 ## Answer every `command_range` question asked so far.
-func _answer_ranges() -> void:
+func _answer_ranges(no_way: bool = false) -> void:
 	var replies: Array = []
 	for entry in _asks:
 		var reply: Dictionary = Lead.answer(_army, entry[1])
+		reply["no_way"] = no_way
 		reply["request_id"] = entry[0]
 		replies.append(reply)
 	_asks.clear()
@@ -2482,6 +2483,11 @@ func _map_frames() -> void:
 	h._assert_hud("move: the banner names the headquarters and the hovered range",
 		targeting.banner_text().contains("headquarters go?") and targeting.banner_text().contains("in range"))
 	await h._save("leaders_army_move")
+	targeting.note_hover({"x": 13, "y": 13, "tags_mask": 0})
+	await h.get_tree().create_timer(0.3, true, false, true).timeout
+	await _answer_ranges(true)
+	h._assert_hud("move: a hex with no way to it says so, and gives no walk",
+		targeting.banner_text().contains(HudArmyVocab.NO_WAY_TEXT) and not targeting.banner_text().contains("away"))
 	var mover := _oob().map_view_controller()
 	mover.hover_move({"x": 1, "y": 1, "tags_mask": MapView.PASTURE_WATER_TAG})
 	h._assert_hud("move: water is refused",

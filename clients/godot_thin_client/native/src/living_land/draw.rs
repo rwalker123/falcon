@@ -16,7 +16,7 @@ pub type Rgba = [f32; 4];
 pub struct Instance {
     /// Draw order: things further down the map stand in front.
     pub order: f32,
-    x: f32,
+    pub(crate) x: f32,
     y: f32,
     w: f32,
     h: f32,
@@ -77,6 +77,14 @@ impl Shadow {
     const WIDTH: f32 = 1.08;
     const FLAT: f32 = 0.36;
     const DARK: f32 = 0.62;
+}
+
+/// The colour shadow under a party, as a share of the walker's width and height, and how solid it is.
+struct PartyMark;
+impl PartyMark {
+    const WIDTH: f32 = 1.5;
+    const FLAT: f32 = 0.42;
+    const OPACITY: f32 = 0.78;
 }
 
 /// Collects one frame.
@@ -185,6 +193,23 @@ impl Canvas {
     /// The shadow under a walker, whose cell is wider than its body.
     pub fn walker_shadow(&mut self, x: f32, y: f32, width: f32, alpha: f32) {
         self.shadow(x, y, width, Shadow::FLAT, alpha);
+    }
+
+    /// The mark under a travelling party: a shadow in the party's own colour, wider and darker than a
+    /// walker's, because it is the only thing that says whose they are.
+    pub fn party_mark(&mut self, x: f32, y: f32, width: f32, rgb: [f32; 3], alpha: f32) {
+        let w = width * PartyMark::WIDTH;
+        self.shadows.push(Instance {
+            order: y,
+            x,
+            y,
+            w,
+            h: w * PartyMark::FLAT,
+            pivot: (CENTRE, CENTRE),
+            spin: 0.0,
+            color: self.color(rgb, PartyMark::OPACITY * alpha),
+            custom: [self.disc.index as f32, 1.0, 1.0, NO_SWAY],
+        });
     }
 
     /// A soft round puff: smoke, dust, the glow of a fire.

@@ -10,7 +10,7 @@ extends RefCounted
 ## `Main.escape_claimant`, the stage's step in the chain.
 
 ## The checkpoints this chapter owes the walk (see `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 73
+const EXPECTED_CHECKPOINTS := 70
 
 const DocksLegend := preload("res://tools/ui_preview/chapters/docks_legend.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -265,9 +265,10 @@ func _hidden_during_pick(stage: StageController) -> void:
 	h._assert_hud("stage/pick: precondition: both screens held, Knowledge showing (%s)" % [held],
 		held == [HudStageVocab.ID_ARMY, HudStageVocab.ID_KNOWLEDGE] and showing == HudStageVocab.ID_KNOWLEDGE
 		and knowledge.is_visible_in_tree() and stage.strip().is_visible_in_tree())
-	h._hud._targeting.begin_pick_quarry(_band())
+	h._hud._targeting.begin_verb_pick(_band(), HudComposeVocab.COMPOSE_MISSION_SCOUT,
+		func(_target: Dictionary) -> String: return "")
 	await h._settle()
-	h._assert_hud("stage/pick: an armed denial pick hides the strip and the surface",
+	h._assert_hud("stage/pick: an armed scout pick hides the strip and the surface",
 		stage.is_suspended() and not stage.strip().is_visible_in_tree() and not knowledge.is_visible_in_tree())
 	var banner := h._hud.find_child("TargetingBanner", true, false) as Control
 	h._assert_hud("stage/pick: the banner is up", banner != null and banner.is_visible_in_tree())
@@ -325,8 +326,6 @@ func _every_arming_entry_point(stage: StageController, bar: EventDockPanel) -> v
 			"arm": func() -> void: h._hud._targeting.begin_move_band(band)},
 		{"name": "scout tile", "frame": "stage_hidden_during_scout_pick",
 			"arm": func() -> void: h._hud._targeting.begin_verb_pick(band, HudComposeVocab.COMPOSE_MISSION_SCOUT, no_commit)},
-		{"name": "deny quarry", "frame": "",
-			"arm": func() -> void: h._hud._targeting.begin_pick_quarry(band)},
 		{"name": "march", "frame": "",
 			"arm": func() -> void: h._hud._targeting.begin_verb_pick(band, HudArmyVocab.PICK_MISSION_MARCH, no_commit)},
 		{"name": "war party", "frame": "",

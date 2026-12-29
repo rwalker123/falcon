@@ -93,13 +93,12 @@ const ODDS_MIN := 0.001
 const PULSE_RATE := 3.0
 const PULSE_MIN_ALPHA := 0.35
 const CHOICE_MIN_HEIGHT := 72.0
-const REACH_RING_HEXES := 2.0
-const REACH_RING_WIDTH := 2.0
-const REACH_RING_DASH := 8.0
+const ARROW_DASH := 8.0
 const ARROW_WIDTH := 3.0
 const ARROW_HEAD := 12.0
 const ARROW_GAP_HEXES := 0.7
 const FLAG_HEIGHT := 1.0
+const FLAG_POLE_WIDTH := 2.0
 
 # ---- the battle drawn INTO its hex on the map (`CampStoryRenderer`) -----------------------------------------------------
 ## **THE BATTLE IS A MARK ON THE HEX AND TAKES NO SLOT**: large faint crossed swords behind the band token, a double line just
@@ -132,6 +131,9 @@ const BATTLE_OUTLINE_OUTER_INSET := (BATTLE_SELECTION_RING_WIDTH + BATTLE_OUTLIN
 	+ BATTLE_OUTLINE_SELECTION_GAP / HEX_EDGE_PER_CORNER
 const BATTLE_OUTLINE_INNER_INSET := BATTLE_OUTLINE_OUTER_INSET + BATTLE_OUTLINE_LINE_SPACING
 const BATTLE_OUTLINE_INNER_ALPHA := 0.7
+## A threatened camp's one amber line takes the battle's outer place, so it too clears the selection ring.
+const THREAT_OUTLINE_WIDTH := BATTLE_OUTLINE_OUTER_WIDTH
+const THREAT_OUTLINE_INSET := BATTLE_OUTLINE_OUTER_INSET
 ## A fighting line's stroke alpha swings between these.
 const BATTLE_OUTLINE_PULSE_MIN := 0.35
 const BATTLE_OUTLINE_PULSE_MAX := 1.0

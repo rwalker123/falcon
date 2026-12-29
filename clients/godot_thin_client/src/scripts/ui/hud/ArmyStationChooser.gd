@@ -43,6 +43,9 @@ static func build(units: Array, model: Dictionary, bands: Dictionary, walks: Arr
 	for row_variant in ArmyStation.chooser_rows(units, unit_id, bands, walks):
 		var row: Dictionary = row_variant
 		var band_id := int(row["band"])
+		# A snapshot may take the way away under a standing pick: the pick then stops counting.
+		if band_id == pick and bool(row["no_way"]):
+			pick = HudArmyVocab.NO_STATION_PICK
 		if band_id == pick:
 			picked_label = String(row["label"])
 		list.add_child(_build_row(row, band_id == pick, on_pick))
@@ -71,11 +74,14 @@ static func build(units: Array, model: Dictionary, bands: Dictionary, walks: Arr
 	column.add_child(buttons)
 	return column
 
-## One band row: radio, name over `held`, and the walk on the right. A band every leaf already stands at is greyed and
-## cannot be pressed.
+## One band row: radio, name over `held`, and the walk on the right. A band every leaf already stands at, or one
+## with no way through to it, is greyed and cannot be pressed.
 static func _build_row(row: Dictionary, picked: bool, on_pick: Callable) -> Control:
 	var band_id := int(row["band"])
+	# A band the unit already stands at, or has no way to, cannot be taken.
 	var already := bool(row["already"])
+	var no_way := bool(row["no_way"])
+	var off := already or no_way
 	# A panel that takes its height from its text, with a flat button laid over the whole row to take the press.
 	var holder := PanelContainer.new()
 	holder.name = "StationRowBox_%d" % band_id
@@ -88,7 +94,9 @@ static func _build_row(row: Dictionary, picked: bool, on_pick: Callable) -> Cont
 	button.name = HudArmyVocab.STATION_ROW_NODE_FORMAT % band_id
 	button.flat = true
 	button.focus_mode = Control.FOCUS_NONE
-	button.disabled = already
+	button.disabled = off
+	if no_way:
+		button.tooltip_text = HudArmyVocab.NO_WAY_TEXT
 	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
 		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	holder.add_child(button)
@@ -101,9 +109,9 @@ static func _build_row(row: Dictionary, picked: bool, on_pick: Callable) -> Cont
 	margin.add_theme_constant_override("margin_right", HudArmyVocab.STATION_ROW_PADDING_H)
 	margin.add_theme_constant_override("margin_top", HudArmyVocab.STATION_ROW_PADDING_V)
 	margin.add_theme_constant_override("margin_bottom", HudArmyVocab.STATION_ROW_PADDING_V)
-	var ink := HudStyle.INK_FAINT if already else HudStyle.INK
-	var sub_ink := HudStyle.INK_FAINT if already else HudStyle.INK_DIM
-	var radio := _label("" if already else (HudArmyVocab.STATION_RADIO_ON if picked else HudArmyVocab.STATION_RADIO_OFF),
+	var ink := HudStyle.INK_FAINT if off else HudStyle.INK
+	var sub_ink := HudStyle.INK_FAINT if off else HudStyle.INK_DIM
+	var radio := _label("" if off else (HudArmyVocab.STATION_RADIO_ON if picked else HudArmyVocab.STATION_RADIO_OFF),
 		ink, HudArmyVocab.SMALL_FONT_SIZE)
 	radio.custom_minimum_size = Vector2(HudArmyVocab.STATION_RADIO_WIDTH, 0.0)
 	radio.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -123,6 +131,6 @@ static func _build_row(row: Dictionary, picked: bool, on_pick: Callable) -> Cont
 	inner.add_child(walk)
 	margin.add_child(inner)
 	holder.add_child(margin)
-	if not already:
+	if not off:
 		button.pressed.connect(func() -> void: on_pick.call(band_id))
 	return holder

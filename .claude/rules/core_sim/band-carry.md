@@ -127,7 +127,7 @@ outfit (playtest: 5/5/7 split 6 → splinter 2/2/2, parent 3/3/5). The parent is
 
 ## A party's kit comes OUT of its band, and goes back
 
-`server::issue_party_kit` — the one seam every detached launch goes through (scout, denial raid,
+`server::issue_party_kit` — the one seam every detached launch goes through (scout,
 trade shipment) — **takes** the party's kit from its home band's `BandEquipment` with `take_units`
 (freshest first), `ceil(party_workers ÷ workers_per_unit)` of each item the chosen kit uses. A band
 short of an item sends what it has; nothing is minted. The launch forecast prices the same issued

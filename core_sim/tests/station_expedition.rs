@@ -13,9 +13,11 @@
 //!
 //! **Wire claims are asserted on the encoded envelope**, through the accessor chain a client uses.
 
+mod common;
 use bevy::app::App;
 use bevy::math::UVec2;
 use bevy::prelude::{Entity, With};
+use common::flatten_land;
 
 use core_sim::connections::{Connection, ConnectionKey, ConnectionLedger, FULL_TIE, NO_TIE};
 use core_sim::{
@@ -66,6 +68,7 @@ fn spawn_world() -> App {
     config.map_seed = MAP_SEED;
     app.world.insert_resource(config);
     app.update();
+    flatten_land(&mut app.world);
     app
 }
 
@@ -575,7 +578,7 @@ fn a_post_inside_comm_range_raises_its_tie_from_the_first_report() {
 // ---------------------------------------------------------------------------------------------
 
 /// **Report lag is exactly the walk.** With the host beyond the comm range, the home ledger's
-/// `last_seen_turn` trails the turn the news landed by `walk_turns(distance)`, while
+/// `last_seen_turn` trails the turn the news landed by the runner's walk past the comm range, while
 /// `last_contact_turn` is the current turn. The ground the party sees reaches the home faction as
 /// `Discovered`, never `Active`.
 #[test]
@@ -597,29 +600,44 @@ fn a_far_hosts_news_arrives_a_runners_walk_behind() {
 
     let home_pos = band_position(&rig.app, home);
     let comm = core_sim::ExpeditionConfig::builtin().effective_comm_range();
-    let tiles_per_turn = rig
+    let party_pos = band_position(&rig.app, party);
+    let registry_width = rig.app.world.resource::<TileRegistry>().width;
+    let wrap = rig
         .app
         .world
-        .resource::<core_sim::LaborConfigHandle>()
-        .get()
-        .band_move_tiles_per_turn;
-    let (width, wrap) = {
-        let registry = rig.app.world.resource::<TileRegistry>();
-        let wrap = rig
-            .app
-            .world
-            .resource::<SimulationConfig>()
-            .map_topology
-            .wrap_horizontal;
-        (registry.width, wrap)
-    };
-    let party_pos = band_position(&rig.app, party);
-    let distance = core_sim::grid_utils::hex_distance_wrapped(party_pos, home_pos, width, wrap);
+        .resource::<SimulationConfig>()
+        .map_topology
+        .wrap_horizontal;
+    let distance =
+        core_sim::grid_utils::hex_distance_wrapped(party_pos, home_pos, registry_width, wrap);
     assert!(
         distance > comm,
         "the fixture puts the host beyond the comm range"
     );
-    let delay = u64::from(core_sim::work_party::walk_turns(distance, tiles_per_turn));
+    let faction = rig
+        .app
+        .world
+        .get::<core_sim::PopulationCohort>(party)
+        .expect("the party")
+        .faction;
+    let runner = core_sim::travel::Traveller::Runner;
+    let outcome = core_sim::travel::TravelGrounds::in_world(&rig.app.world).path(
+        faction,
+        runner.class(),
+        party_pos,
+        core_sim::travel::Goal::Hex(home_pos),
+    );
+    let core_sim::travel::PathOutcome::Found(path) = &*outcome else {
+        panic!("the runner has a way home");
+    };
+    let beyond = path.total - path.reached_at[comm as usize - 1];
+    let pace = runner.pace(
+        &rig.app
+            .world
+            .resource::<core_sim::MovementConfigHandle>()
+            .get(),
+    );
+    let delay = u64::from(core_sim::travel::turns_for(beyond, 0, pace));
     assert!(delay > 0, "liveness: the walk takes real turns");
 
     // Long enough that every report in the pipeline was dispatched from the stationary post.

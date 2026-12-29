@@ -10,7 +10,7 @@ extends RefCounted
 ## rows this slice reads. Every command is asserted by EQUALITY through the real `Main` builders.
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
-const EXPECTED_CHECKPOINTS := 95
+const EXPECTED_CHECKPOINTS := 97
 
 const DEALINGS := preload("res://tools/ui_preview/chapters/dealings.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -20,6 +20,8 @@ const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
 
 var h
 var _fx
+## The peoples the sim names as treaty-capable (`treaty_peoples`): the sheets are composed against these; the greyed case narrows it.
+var _treaty_peoples: Array = [DEALINGS.BRACK_FACTION, DEALINGS.THORN_FACTION, DEALINGS.MOOR_FACTION, DEALINGS.ASH_FACTION]
 
 const PANEL_RESERVER := &"band_panel"
 
@@ -56,6 +58,9 @@ const COUNTER_BUNDLE_HIDE := 3.0
 const COUNTER_BUNDLE_FOOD := 1.0
 ## The envoy the Thornfolk sheet sends, and the party that walks one in the Parties zone.
 const ENVOY_PEOPLE := 2
+## What one worker carries and what the home band's larder holds in the peace sheet's goods states.
+const PEACE_CARRY_PER_WORKER := 4.0
+const PEACE_LARDER := 60.0
 const ENVOY_PARTY_ENTITY := 7391
 ## How long a tooltip needs to appear (the engine's own delay) and the margin the harness waits past it.
 const TOOLTIP_WAIT_SECONDS := 1.0
@@ -63,6 +68,14 @@ const TOOLTIP_WAIT_SECONDS := 1.0
 const TAB_WIDEST_BADGE := "88"
 
 var _commands: Array = []
+
+## Our people's tribe: the treaty strip, the places row and the waiting answers are on its page.
+const OUR_TRIBE := 7
+const OUR_TRIBE_NAME := "Ashfell"
+## A second band of the tribe, standing where it sees Thornfolk, and a treaty proposal addressed to it alone.
+const SECOND_ENTITY := 1299
+const SECOND_NAME := "Stonebank"
+const SECOND_PROPOSAL := 990
 
 
 func run(harness) -> void:
@@ -88,12 +101,13 @@ func run(harness) -> void:
 		{"faction": DEALINGS.MOOR_FACTION, "name": DEALINGS.MOOR_PEOPLE}])
 	h._hud.update_overlay(DEALINGS.TURN, {})
 	h._hud.update_connections(_fx._ties())
-	h._hud.update_band_alerts([_fx._home_band()])
+	h._hud.update_band_alerts([_tribal_home()])
 	h._hud.update_faction_policies([_policy([{"other_faction": DEALINGS.THORN_FACTION, "open": false}])])
 	h._hud.update_treaties(_treaties(true))
 	h._hud.update_goodwill(_goodwill())
 	h._hud.update_dealings(_fx._dealings())
-	h._hud.show_unit_selection(_fx._home_band())
+	h._hud.show_unit_selection(_tribal_home())
+	_to_tribe_page()
 	await h._settle()
 
 	await _peoples_states(panel)
@@ -105,6 +119,7 @@ func run(harness) -> void:
 	panel.set_dock(SIDE_LEFT)
 	await h._settle()
 	await _envoy_row_states(panel)
+	await _tribe_page_states(panel)
 	_command_states()
 
 	# Hand the reference band back, so a chapter appended after this one starts where the rest do.
@@ -134,22 +149,35 @@ func _peoples_states(panel: BandCityPanel) -> void:
 	var brack := _people_row(rows, DEALINGS.BRACK_FACTION)
 	var thorn := _people_row(rows, DEALINGS.THORN_FACTION)
 	var moor := _people_row(rows, DEALINGS.MOOR_FACTION)
-	h._assert_hud("peoples: friendly Brackfolk read `They: friendly` and `We: neutral`",
-		_text(brack).contains("They: friendly") and _text(brack).contains("We: neutral"))
-	var wary := _cell(thorn, "known")
-	h._assert_hud("peoples: wary Thornfolk read `They: wary`, in amber beside what it explains",
-		wary != null and wary.text == "They: wary" and wary.get_theme_color("font_color") == HudStyle.WARN)
-	h._assert_hud("peoples: …and we think well of them (`We: friendly`)", _text(thorn).contains("We: friendly"))
-	h._assert_hud("peoples: a people nobody has reported on has NO `They:` word (never a default neutral)",
-		_cell(moor, "known") == null and not _text(moor).contains("They:"))
-	h._assert_hud("peoples: …but our own opinion of it still reads", _text(moor).contains("We: neutral"))
-	var theirs: Label = _cell(brack, "known")
+	var b_they := _face(brack, RegardFace.SIDE_THEIRS)
+	var b_we := _face(brack, RegardFace.SIDE_OURS)
+	h._assert_hud("peoples: friendly Brackfolk show a smile in their colour, and ours is a flat mouth in ours",
+		b_they != null and b_they.spec()["mood"] == HudDealingsVocab.WORD_FRIENDLY
+		and b_they.spec()["color"] == WarnOffPlaces.people_color(DEALINGS.BRACK_FACTION)
+		and b_we != null and b_we.spec()["mood"] == HudDealingsVocab.WORD_NEUTRAL
+		and b_we.spec()["color"] == WarnOffPlaces.people_color(HudConst.PLAYER_FACTION_ID))
+	var t_they := _face(thorn, RegardFace.SIDE_THEIRS)
+	h._assert_hud("peoples: wary Thornfolk wear the lidded frown, and we think well of them",
+		t_they != null and t_they.spec()["mood"] == HudDealingsVocab.WORD_WARY
+		and _face(thorn, RegardFace.SIDE_OURS).spec()["mood"] == HudDealingsVocab.WORD_FRIENDLY)
+	var m_they := _face(moor, RegardFace.SIDE_THEIRS)
+	h._assert_hud("peoples: a people nobody has reported on is an outlined `?` (not heard), never a default neutral",
+		m_they != null and m_they.spec()["mood"] == RegardFace.MOOD_UNKNOWN
+		and m_they.tooltip_text == HudDealingsVocab.THEY_UNKNOWN_TIP)
+	var m_we := _face(moor, RegardFace.SIDE_OURS)
+	h._assert_hud("peoples: …but with no `own` row our face is neutral (a total of zero) and says nothing has moved it",
+		m_we != null and m_we.spec()["mood"] == HudDealingsVocab.WORD_NEUTRAL
+		and m_we.tooltip_text.contains(HudDealingsVocab.GOODWILL_REASONS_NONE)
+		and m_we.tooltip_text.contains(HudDealingsVocab.WE_FEEL_FORMAT[HudDealingsVocab.WORD_NEUTRAL] % DEALINGS.MOOR_PEOPLE))
+	var theirs: RegardFace = b_they
 	h._assert_hud("peoples: the hover says as of which turn and WHY, in words (\"%s\")" % theirs.tooltip_text.replace("\n", " | "),
 		theirs != null and theirs.tooltip_text.contains("on turn %d" % (DEALINGS.RESOLVED - 2))
 			and theirs.tooltip_text.contains("+0.8 gifts") and theirs.tooltip_text.contains("-0.4 a broken treaty")
 			and theirs.tooltip_text.contains("+0.2 a road between us"))
 	h._assert_hud("peoples: …strongest reason first", theirs != null
 		and theirs.tooltip_text.find("gifts") < theirs.tooltip_text.find("a road between us"))
+	h._assert_hud("peoples: the labels They:, We: and the word line are gone",
+		not _text(brack).contains("They:") and not _text(brack).contains("We:") and not _text(brack).contains("word"))
 	h._assert_hud("peoples: …and no raw number stands on the row itself",
 		not _text(brack).contains("0.6") and not _text(brack).contains("0.8"))
 	h._assert_hud("peoples: a treaty in force reads its terms in words",
@@ -178,53 +206,47 @@ func _peoples_states(panel: BandCityPanel) -> void:
 			and thorn_hospitality.tooltip_text == HudDealingsVocab.HOSPITALITY_OVERRIDE_TOOLTIP
 			and moor_hospitality.tooltip_text == HudDealingsVocab.HOSPITALITY_DEFAULT_TOOLTIP)
 	for row in rows:
-		h._assert_hud("peoples: every block is three lines of copy (regard, word, treaty) and a strip (%s)" % _text(row).left(30),
-			_copy_lines(row) == 3)
+		h._assert_hud("peoples: every block is two lines of copy (the name with its faces, the treaty) and a strip (%s)" % _text(row).left(30),
+			_copy_lines(row) == 2)
 	_word_states(brack, thorn, moor)
-	h._assert_hud("peoples: the ties list follows under its own label",
-		_text(panel).contains(HudDealingsVocab.BANDS_SECTION.to_upper())
-			or _text(panel).contains(HudDealingsVocab.BANDS_SECTION))
+	h._assert_hud("peoples: the tribe's page holds the diplomacy and no ties list (that is a band's)",
+		not _text(panel).contains(HudDealingsVocab.BANDS_SECTION.to_upper())
+			and not _text(panel).contains(HudDealingsVocab.BANDS_SECTION))
 	# A real hover: the engine's own tooltip, drawn over the row.
 	await _hover(theirs)
 	await h._save("treaties_peoples_hover")
 	_unhover()
 
 
-## A people's word: direction (own row -> THEIR word, known row -> OUR word), words, ink, hovers.
+## The faces: ring from each side's word (`known` row's word is OUR word on THEIR face, `own` row's THEIR word on OURS),
+## sides never swapped, hovers silent at `untested` and naming the right side at `doubted`.
 func _word_states(brack: Control, thorn: Control, moor: Control) -> void:
-	var b_theirs := _word_cell(brack, "own")
-	var b_ours := _word_cell(brack, "known")
-	h._assert_hud("word: Brackfolk read `Their word: trusted · Our word: untested`",
-		b_theirs != null and b_ours != null and b_theirs.text == "Their word: trusted"
-			and b_ours.text == "Our word: untested")
-	h._assert_hud("word: trusted is healthy, untested dim",
-		b_theirs != null and b_theirs.get_theme_color("font_color") == HudStyle.HEALTHY
-			and b_ours != null and b_ours.get_theme_color("font_color") == HudStyle.INK_DIM)
-	var t_theirs := _word_cell(thorn, "own")
-	var t_ours := _word_cell(thorn, "known")
-	h._assert_hud("word: Thornfolk read `Their word: doubted · Our word: trusted` (own row is THEIR word)",
-		t_theirs != null and t_ours != null and t_theirs.text == "Their word: doubted"
-			and t_ours.text == "Our word: trusted")
-	h._assert_hud("word: doubted is amber", t_theirs != null and t_theirs.get_theme_color("font_color") == HudStyle.WARN)
-	h._assert_hud("word: a people with no `known` row has no `Our word` cell, never a default",
-		_word_cell(moor, "known") == null and not _text(moor).contains("Our word"))
-	var m_theirs := _word_cell(moor, "own")
-	h._assert_hud("word: …but its own row, untested at 0, still reads `Their word: untested`",
-		m_theirs != null and m_theirs.text == "Their word: untested")
-	h._assert_hud("word: the hover names whose word it is (\"%s\")" % (b_ours.tooltip_text.replace("\n", " | ") if b_ours != null else ""),
-		b_theirs != null and b_theirs.tooltip_text.begins_with("Do they keep their promises to us? Their word is trusted.")
-			and b_ours != null and b_ours.tooltip_text.begins_with("Do we keep our promises to them?\nOur word was untested on turn %d." % (DEALINGS.RESOLVED - 2)))
-	h._assert_hud("word: a 0.02 reason is shown, to two decimals",
-		b_ours != null and b_ours.tooltip_text.contains("Because of:") and b_ours.tooltip_text.contains("+0.02 kept treaties"))
-	h._assert_hud("word: reasons are signed, strongest first (broken before unpaid)",
-		t_theirs != null and t_theirs.tooltip_text.contains("-0.30 a broken treaty")
-			and t_theirs.tooltip_text.contains("-0.03 unpaid shipments")
-			and t_theirs.tooltip_text.find("a broken treaty") < t_theirs.tooltip_text.find("unpaid shipments"))
-	h._assert_hud("word: a row with no reason says nothing has moved it",
-		m_theirs != null and m_theirs.tooltip_text.contains(HudDealingsVocab.WORD_REASONS_NONE))
-	var m_regard := _cell(moor, "own")
-	h._assert_hud("goodwill: a row with no reason says there are no strong feelings yet",
-		m_regard != null and m_regard.tooltip_text.contains(HudDealingsVocab.GOODWILL_REASONS_NONE))
+	var b_they := _face(brack, RegardFace.SIDE_THEIRS)
+	var b_we := _face(brack, RegardFace.SIDE_OURS)
+	h._assert_hud("faces: Brackfolk: their ring is none (our word is untested to them), ours is gold (their word is trusted)",
+		b_they.spec()["ring"] == RegardFace.RING_NONE and b_we.spec()["ring"] == RegardFace.RING_TRUSTED)
+	var t_they := _face(thorn, RegardFace.SIDE_THEIRS)
+	var t_we := _face(thorn, RegardFace.SIDE_OURS)
+	h._assert_hud("faces: Thornfolk: their ring is gold (they trust our word), ours is broken (we doubt theirs)",
+		t_they.spec()["ring"] == RegardFace.RING_TRUSTED and t_we.spec()["ring"] == RegardFace.RING_DOUBTED)
+	h._assert_hud("faces: the hover names the right side (\"%s\")" % t_we.tooltip_text.replace("\n", " | "),
+		t_we.tooltip_text.contains("You doubt their word.") and not t_we.tooltip_text.contains("They doubt")
+		and t_they.tooltip_text.contains("They trust your word.") and not t_they.tooltip_text.contains("You trust"))
+	h._assert_hud("faces: reasons are signed, strongest first (broken before unpaid)",
+		t_we.tooltip_text.contains("-0.30 a broken treaty") and t_we.tooltip_text.contains("-0.03 unpaid shipments")
+		and t_we.tooltip_text.find("a broken treaty") < t_we.tooltip_text.find("unpaid shipments"))
+	h._assert_hud("faces: at `untested` the hover is silent about the word",
+		not b_they.tooltip_text.contains("word") and not _face(moor, RegardFace.SIDE_OURS).tooltip_text.contains("word"))
+	h._assert_hud("faces: a 0.02 reason on an untested word is not shown", not b_they.tooltip_text.contains("kept treaties"))
+	var sizes := {}
+	for row in [brack, thorn, moor]:
+		var they := _face(row, RegardFace.SIDE_THEIRS)
+		var we := _face(row, RegardFace.SIDE_OURS)
+		sizes[snappedf(they.get_global_rect().end.x, 0.5)] = true
+		sizes[snappedf(we.get_global_rect().end.x, 0.5)] = true
+		h._assert_hud("faces: theirs then ours, one size", they.get_global_rect().position.x < we.get_global_rect().position.x
+			and they.custom_minimum_size == RegardFace.box_size() and we.custom_minimum_size == RegardFace.box_size())
+	h._assert_hud("faces: aligned down the list whatever the rings (%d right edges)" % sizes.size(), sizes.size() == 2)
 
 # ---- (b) END TREATY, THE BORDER TOGGLE, AND THEIR CONFIRMS ----------------------------------------
 
@@ -304,7 +326,8 @@ func _action_states(panel: BandCityPanel) -> void:
 
 func _sheet_states(panel: BandCityPanel) -> void:
 	panel.set_active_tab(BandCityPanel.ZONE_PEOPLES)
-	h._hud.show_unit_selection(_fx._home_band())
+	h._hud.show_unit_selection(_tribal_home())
+	_to_tribe_page()
 	await h._settle()
 	var rows := _people_rows(panel.find_child(HudDealingsVocab.PEOPLES_BLOCK_NAME, true, false))
 
@@ -317,9 +340,7 @@ func _sheet_states(panel: BandCityPanel) -> void:
 		form != null and String(form.get_meta(HudWidgets.VERB_FORM_META, "")) == HudDealingsVocab.COMPOSE_MISSION_TREATY)
 	var text := _text(form)
 	h._assert_hud("sheet: …titled with the people", text.contains(HudDealingsVocab.TREATY_SHEET_TITLE_FORMAT % DEALINGS.BRACK_PEOPLE))
-	h._assert_hud("sheet: …saying it goes over the road, to the band the sim published (\"%s\")" % text.left(0),
-		text.contains(HudDealingsVocab.TREATY_VIA_ROAD_FORMAT % DEALINGS.BRACK_NAME))
-	h._assert_hud("sheet: …with no party picker (nobody walks)", not text.contains(HudDealingsVocab.TREATY_ENVOY_PEOPLE_LABEL))
+	_assert_no_send_choices("road", form)
 	var send := Q.find_meta_node(form, HudDealingsVocab.TREATY_SEND_META) as Button
 	h._assert_hud("sheet: Propose is greyed with no term, and the reason is in amber beside it",
 		send != null and send.disabled and send.text == HudDealingsVocab.TREATY_PROPOSE_BUTTON
@@ -352,7 +373,8 @@ func _sheet_states(panel: BandCityPanel) -> void:
 	await h._save("treaties_sheet_road_filled")
 	var filled := Q.find_meta_node(_form(), HudDealingsVocab.TREATY_SEND_META) as Button
 	h._assert_hud("sheet: with a term and a bundle that carries something, Propose is live",
-		filled != null and not filled.disabled and filled.tooltip_text == HudDealingsVocab.TREATY_PROPOSE_HINT)
+		filled != null and not filled.disabled and filled.text == HudDealingsVocab.TREATY_PROPOSE_BUTTON
+			and filled.tooltip_text == HudWarnVocab.TIP_SEND_ROAD_FORMAT % _sender_name())
 	_commands.clear()
 	if filled != null:
 		filled.emit_signal("pressed")
@@ -373,17 +395,18 @@ func _sheet_states(panel: BandCityPanel) -> void:
 
 	# ---- by an envoy: Thornfolk have no road, but a band of theirs is named ----------------------------
 	panel.set_active_tab(BandCityPanel.ZONE_PEOPLES)
-	h._hud.show_unit_selection(_fx._home_band())
+	h._hud.show_unit_selection(_tribal_home())
+	_to_tribe_page()
 	await h._settle()
 	rows = _people_rows(panel.find_child(HudDealingsVocab.PEOPLES_BLOCK_NAME, true, false))
 	_action(_people_row(rows, DEALINGS.THORN_FACTION), HudDealingsVocab.PEOPLE_ACTION_PROPOSE).emit_signal("pressed")
 	await h._settle()
 	await h._save("treaties_sheet_envoy")
 	var envoy_text := _text(_form())
-	h._assert_hud("sheet: with no road the sheet says an envoy walks it, and to which band",
-		envoy_text.contains(HudDealingsVocab.TREATY_VIA_ENVOY_FORMAT % DEALINGS.THORN_NAME))
-	h._assert_hud("sheet: …and asks for the party, like the trade party picker",
-		envoy_text.contains(HudDealingsVocab.TREATY_ENVOY_PEOPLE_LABEL))
+	h._assert_hud("sheet: with no road the target is the known band of theirs (%s), unseen on the sheet" % DEALINGS.THORN_NAME,
+		String(h._hud._bandpanel._send_route(int(h._hud._bandpanel.verb_band().get("band_id", -1)), DEALINGS.THORN_FACTION, {})["label"])
+			== DEALINGS.THORN_NAME and not envoy_text.contains(DEALINGS.THORN_NAME + "."))
+	_assert_no_send_choices("envoy", _form())
 	var envoy_hospitality: CheckBox = _fx._check_named(_form(), HudDealingsVocab.SHEET_TREATY_HOSPITALITY)
 	if envoy_hospitality != null:
 		envoy_hospitality.button_pressed = true
@@ -392,12 +415,12 @@ func _sheet_states(panel: BandCityPanel) -> void:
 	if envoy_road != null:
 		envoy_road.button_pressed = true
 	await h._settle()
-	_fx._set_party(ENVOY_PEOPLE)
 	await h._settle()
 	await h._save("treaties_sheet_envoy_filled")
 	var envoy_send := Q.find_meta_node(_form(), HudDealingsVocab.TREATY_SEND_META) as Button
-	h._assert_hud("sheet: the envoy's send reads `Send envoy` and is live",
-		envoy_send != null and envoy_send.text == HudDealingsVocab.TREATY_ENVOY_BUTTON and not envoy_send.disabled)
+	h._assert_hud("sheet: the envoy's send reads `Propose treaty` too, is live, and its hover says who goes",
+		envoy_send != null and envoy_send.text == HudDealingsVocab.TREATY_PROPOSE_BUTTON and not envoy_send.disabled
+			and envoy_send.tooltip_text == HudWarnVocab.TIP_SEND_ENVOY_FORMAT % _sender_name())
 	_commands.clear()
 	if envoy_send != null:
 		envoy_send.emit_signal("pressed")
@@ -405,7 +428,7 @@ func _sheet_states(panel: BandCityPanel) -> void:
 	if _commands.size() == 1:
 		var line := String(MAIN_SCRIPT.format_diplomacy_command(_commands[0]).get("line", ""))
 		var want := "send_envoy 0 %d %d %d road_rights hospitality" % [
-			BandFx.FIXTURE_BAND_ID_OFFSET + DEALINGS.HOME_ENTITY, ENVOY_PEOPLE,
+			BandFx.FIXTURE_BAND_ID_OFFSET + DEALINGS.HOME_ENTITY, HudWarnVocab.ENVOY_PARTY,
 			BandFx.FIXTURE_BAND_ID_OFFSET + DEALINGS.THORN_ENTITY]
 		h._assert_hud("sheet: …`%s` (got `%s`)" % [want, line], line == want)
 
@@ -419,7 +442,8 @@ func _sheet_states(panel: BandCityPanel) -> void:
 		parked_ties.append(tie)
 	h._hud.update_connections(parked_ties)
 	panel.set_active_tab(BandCityPanel.ZONE_PEOPLES)
-	h._hud.show_unit_selection(_fx._home_band())
+	h._hud.show_unit_selection(_tribal_home())
+	_to_tribe_page()
 	await h._settle()
 	rows = _people_rows(panel.find_child(HudDealingsVocab.PEOPLES_BLOCK_NAME, true, false))
 	_action(_people_row(rows, DEALINGS.MOOR_FACTION), HudDealingsVocab.PEOPLE_ACTION_PROPOSE).emit_signal("pressed")
@@ -447,7 +471,8 @@ func _sheet_states(panel: BandCityPanel) -> void:
 	remembered_ties.append(_fx._tie(DEALINGS.ASH_ENTITY, DEALINGS.ASH_NAME, DEALINGS.ASH_SEEN,
 		DEALINGS.ASH_FACTION))
 	h._hud.update_connections(remembered_ties)
-	h._hud.show_unit_selection(_fx._home_band())
+	h._hud.show_unit_selection(_tribal_home())
+	_to_tribe_page()
 	await h._settle()
 	rows = _people_rows(panel.find_child(HudDealingsVocab.PEOPLES_BLOCK_NAME, true, false))
 	var ash_row = _people_row(rows, DEALINGS.ASH_FACTION)
@@ -464,7 +489,8 @@ func _sheet_states(panel: BandCityPanel) -> void:
 		var ash_send := Q.find_meta_node(_form(), HudDealingsVocab.TREATY_SEND_META) as Button
 		h._assert_hud("remembered: the envoy goes to the remembered band, named, send live",
 			ash_send != null and not ash_send.disabled
-				and _text(_form()).contains(HudDealingsVocab.TREATY_VIA_ENVOY_FORMAT % DEALINGS.ASH_NAME))
+				and String(h._hud._bandpanel._send_route(int(h._hud._bandpanel.verb_band().get("band_id", -1)),
+				DEALINGS.ASH_FACTION, {})["label"]) == DEALINGS.ASH_NAME)
 		h._hud.close_verb_form() if h._hud.has_method("close_verb_form") else null
 	# ...and a people known ONLY through a PARKED tie (strength 0) is offered too: the sim's launch aim accepts
 	# any edge from any band of the sender's people, so the envoy surface asks what the people knows.
@@ -472,7 +498,8 @@ func _sheet_states(panel: BandCityPanel) -> void:
 	parked_envoy_ties.append(_fx._tie(DEALINGS.ASH_ENTITY, DEALINGS.ASH_NAME, DEALINGS.ASH_SEEN,
 		DEALINGS.ASH_FACTION, 0.0))
 	h._hud.update_connections(parked_envoy_ties)
-	h._hud.show_unit_selection(_fx._home_band())
+	h._hud.show_unit_selection(_tribal_home())
+	_to_tribe_page()
 	await h._settle()
 	h._assert_hud("parked: the people known only through a parked tie is an envoy destination",
 		h._hud._band_labor.known_bands_of_people(DEALINGS.ASH_FACTION).size() == 1
@@ -487,7 +514,8 @@ func _sheet_states(panel: BandCityPanel) -> void:
 func _counter_states(panel: BandCityPanel) -> void:
 	# A treaty proposal waits on the Peoples tab, beside the treaties in force.
 	panel.set_active_tab(BandCityPanel.ZONE_PEOPLES)
-	h._hud.show_unit_selection(_fx._home_band())
+	h._hud.show_unit_selection(_tribal_home())
+	_to_tribe_page()
 	await h._settle()
 	var block := panel.find_child(HudDealingsVocab.TREATY_BLOCK_NAME, true, false) as Control
 	var counter: Button = _fx._action(_fx._row(_fx._rows(block), DEALINGS.TREATY_IN), HudDealingsVocab.ANSWER_COUNTER)
@@ -534,8 +562,8 @@ func _counter_states(panel: BandCityPanel) -> void:
 
 func _envoy_row_states(panel: BandCityPanel) -> void:
 	panel.set_active_tab(BandCityPanel.ZONE_PARTIES)
-	h._hud.update_band_alerts([_fx._home_band(), _envoy_party()])
-	h._hud.show_unit_selection(_fx._home_band())
+	h._hud.update_band_alerts([_tribal_home(), _envoy_party()])
+	h._hud.show_unit_selection(_tribal_home())
 	await h._settle()
 	await h._save("treaties_envoy_party")
 	var text := _text(panel)
@@ -563,8 +591,8 @@ func _envoy_row_states(panel: BandCityPanel) -> void:
 		panel._tab_bar.get_combined_minimum_size().x, interior],
 		panel._tab_bar.get_combined_minimum_size().x <= interior)
 	await _tab_geometry(panel)
-	h._hud.update_band_alerts([_fx._home_band()])
-	h._hud.show_unit_selection(_fx._home_band())
+	h._hud.update_band_alerts([_tribal_home()])
+	h._hud.show_unit_selection(_tribal_home())
 	await h._settle()
 
 
@@ -609,6 +637,238 @@ func _tab_geometry(panel: BandCityPanel) -> void:
 		after.append((node as Control).get_global_rect())
 	h._assert_hud("tabs: the open tab is the size of a closed one, so selecting moves nothing", after == rects)
 
+# ---- (f) THE TRIBE'S PAGE: answers for every band, the greyed treaty, the sheets and their sending band ----------------------------
+
+func _second_band() -> Dictionary:
+	var band: Dictionary = _tribal_home()
+	band["name"] = SECOND_NAME
+	band["id"] = SECOND_NAME
+	band["entity"] = SECOND_ENTITY
+	band = BandFx.with_band_id(band)
+	band["pos"] = [DEALINGS.THORN_SEEN.x, DEALINGS.THORN_SEEN.y]
+	return band
+
+
+func _tribe_page_states(panel: BandCityPanel) -> void:
+	var home := _tribal_home()
+	var second := _second_band()
+	var second_id := int(second["band_id"])
+	var home_id := int(home["band_id"])
+	var ties: Array = _fx._ties()
+	var near: Dictionary = _fx._tie(DEALINGS.THORN_ENTITY, DEALINGS.THORN_NAME, DEALINGS.THORN_SEEN, DEALINGS.THORN_FACTION)
+	near["observer_band_id"] = second_id
+	ties.append(near)
+	var proposal: Dictionary = _fx._dealing(SECOND_PROPOSAL, HudDealingsVocab.KIND_TREATY_PROPOSAL, DEALINGS.MOOR_FACTION,
+		DEALINGS.MOOR_ENTITY, 0, SECOND_ENTITY, _fx._goods(), _fx._goods(), 0, 0,
+		{"road_rights": true, "hospitality": false, "bundles": []})
+	var waiting: Array = _fx._dealings()
+	waiting.append(proposal)
+	h._hud.update_band_alerts([home, second])
+	h._hud.update_connections(ties)
+	h._hud.update_dealings(waiting)
+	panel.set_active_tab(BandCityPanel.ZONE_PEOPLES)
+	h._hud.show_unit_selection(home)
+	await h._settle()
+
+	# ---- what waits, for every band of the people, through the same rows ----
+	_to_tribe_page()
+	await h._settle()
+	var block := panel.find_child(HudDealingsVocab.TREATY_BLOCK_NAME, true, false) as Control
+	var rows: Array = _fx._rows(block)
+	h._assert_hud("tribe page: an answer for either band stands on it, each through the same row",
+		_fx._row(rows, DEALINGS.TREATY_IN) != null and _fx._row(rows, SECOND_PROPOSAL) != null
+		and _fx._action(_fx._row(rows, SECOND_PROPOSAL), HudDealingsVocab.ANSWER_ACCEPT) != null)
+	var owed: int = DealingsRoster.group_awaiting_count([home_id, second_id], h._hud._band_labor)
+	h._assert_hud("tribe page: the Peoples badge is the number waiting, hot (%d)" % owed,
+		owed >= 2 and String(panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("text", "")) == str(owed)
+		and bool(panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("hot", false)))
+	var people_rows := _people_rows(panel.find_child(HudDealingsVocab.PEOPLES_BLOCK_NAME, true, false))
+	h._assert_hud("tribe page: every tribe's page shows the same people", _row_factions(people_rows).size() >= 3)
+	_fx._action(_fx._row(rows, SECOND_PROPOSAL), HudDealingsVocab.ANSWER_REFUSE).emit_signal("pressed")
+	h._assert_hud("tribe page: answering for the second band is the same command as on its own page",
+		not _commands.is_empty())
+	_commands.clear()
+	# A band's own page, with a tribe, carries neither the answers nor the strip.
+	h._hud.show_unit_selection(second)
+	await h._settle()
+	h._assert_hud("band page with a tribe: no answers wait on it and its block has no strip",
+		panel.find_child(HudDealingsVocab.TREATY_BLOCK_NAME, true, false) == null
+		and Q.find_button_by_text(panel, HudDealingsVocab.TREATY_PROPOSE_LABEL) == null
+		and Q.find_button_by_text(panel, HudDealingsVocab.HOSPITALITY_OPEN_LABEL) == null)
+	await h._save("treaties_band_peoples_read_only")
+
+	# ---- Propose a treaty is greyed for a people the sim does not list, with the true reason on the hover ----
+	_treaty_peoples = [DEALINGS.BRACK_FACTION, DEALINGS.THORN_FACTION]
+	h._hud.update_treaties(_treaties(true))
+	_to_tribe_page()
+	await h._settle()
+	people_rows = _people_rows(panel.find_child(HudDealingsVocab.PEOPLES_BLOCK_NAME, true, false))
+	var moor_propose := _action(_people_row(people_rows, DEALINGS.MOOR_FACTION), HudDealingsVocab.PEOPLE_ACTION_PROPOSE)
+	h._assert_hud("greyed: a people the sim does not list has Propose a treaty greyed, not hidden",
+		moor_propose != null and moor_propose.disabled
+		and not _action(_people_row(people_rows, DEALINGS.BRACK_FACTION), HudDealingsVocab.PEOPLE_ACTION_PROPOSE).disabled
+		and not _action(_people_row(people_rows, DEALINGS.THORN_FACTION), HudDealingsVocab.PEOPLE_ACTION_PROPOSE).disabled)
+	h._assert_hud("greyed: with a live tie to them the hover says they have no tribe, in two lines (got '%s')" % (moor_propose.tooltip_text if moor_propose != null else ""),
+		moor_propose != null and moor_propose.tooltip_text == HudDealingsVocab.TREATY_NO_TRIBE_REASON
+		and moor_propose.tooltip_text.split("\n").size() == 2)
+	await _hover(moor_propose)
+	await h._save("treaties_greyed_no_tribe")
+	_unhover()
+	var parked: Array = []
+	for tie_variant in ties:
+		var tie: Dictionary = (tie_variant as Dictionary).duplicate()
+		if int(tie.get("subject_faction", -1)) == DEALINGS.MOOR_FACTION:
+			tie["strength"] = 0.0
+		parked.append(tie)
+	h._hud.update_connections(parked)
+	await h._settle()
+	people_rows = _people_rows(panel.find_child(HudDealingsVocab.PEOPLES_BLOCK_NAME, true, false))
+	moor_propose = _action(_people_row(people_rows, DEALINGS.MOOR_FACTION), HudDealingsVocab.PEOPLE_ACTION_PROPOSE)
+	h._assert_hud("greyed: with no live tie to any band of theirs the hover says none of our bands is in touch (got '%s')" % (moor_propose.tooltip_text if moor_propose != null else ""),
+		moor_propose != null and moor_propose.disabled and moor_propose.tooltip_text == HudDealingsVocab.TREATY_NO_TOUCH_REASON)
+	await _hover(moor_propose)
+	await h._save("treaties_greyed_no_touch")
+	_unhover()
+	h._hud.update_connections(ties)
+	_treaty_peoples = [DEALINGS.BRACK_FACTION, DEALINGS.THORN_FACTION, DEALINGS.MOOR_FACTION, DEALINGS.ASH_FACTION]
+	h._hud.update_treaties(_treaties(true))
+	_to_tribe_page()
+	await h._settle()
+
+	# ---- the sheet: the nearest member that knows them by default, the page stays the tribe's, a re-render keeps it ----
+	people_rows = _people_rows(panel.find_child(HudDealingsVocab.PEOPLES_BLOCK_NAME, true, false))
+	var bandpanel: BandPanelController = h._hud._bandpanel
+	_action(_people_row(people_rows, DEALINGS.THORN_FACTION), HudDealingsVocab.PEOPLE_ACTION_PROPOSE).emit_signal("pressed")
+	await h._settle()
+	h._assert_hud("from tribe: Propose a treaty opens the sheet and the page stays the tribe's",
+		_form() != null and bandpanel._tribe_page_id == OUR_TRIBE and bandpanel.is_faction_page())
+	h._assert_hud("from tribe: the default sender is the member nearest a band of theirs it knows (%s)" % SECOND_NAME,
+		int(bandpanel.verb_band().get("band_id", -1)) == second_id)
+	_assert_no_send_choices("from tribe", _form())
+	await h._save("treaties_sheet_from_tribe")
+	bandpanel.rerender()
+	await h._settle()
+	h._assert_hud("from tribe: the sheet survives a re-render of the same page, with the same sender",
+		_form() != null and bandpanel._tribe_page_id == OUR_TRIBE and int(bandpanel.verb_band().get("band_id", -1)) == second_id)
+	await _sender_rules(bandpanel, home, second)
+	h._hud.close_verb_form()
+	await h._settle()
+	await _sheet_through_the_map(bandpanel, home, second)
+	_to_tribe_page()
+	await h._settle()
+	h._assert_hud("from tribe: closing the sheet leaves the tribe's page", bandpanel._tribe_page_id == OUR_TRIBE and _form() == null)
+	_action(_people_row(_people_rows(panel.find_child(HudDealingsVocab.PEOPLES_BLOCK_NAME, true, false)), DEALINGS.BRACK_FACTION),
+		HudDealingsVocab.PEOPLE_ACTION_PROPOSE).emit_signal("pressed")
+	await h._settle()
+	h._assert_hud("from tribe: with a standing link to them the default sender is the member that has it",
+		int(bandpanel.verb_band().get("band_id", -1)) == home_id)
+	h._hud.close_verb_form()
+	# The peace sheet is the same control and the same rule.
+	h._hud.update_warn_off({"hostilities": [{"other_faction": DEALINGS.THORN_FACTION, "since_turn": 40, "last_attack_turn": 58,
+		"started_by": DEALINGS.THORN_FACTION, "war_leader": ""}], "refused_demands": [], "leave_promises": [], "stay_contracts": [],
+		"foreign_workings": [], "held_sources": [], "stay_default_turns": 5})
+	await h._settle()
+	var peace := Q.find_button_by_text(panel, HudWarnVocab.OFFER_PEACE_LABEL)
+	h._assert_hud("from tribe: a hostile people reads Offer peace… on the tribe's page", peace != null)
+	if peace != null:
+		peace.emit_signal("pressed")
+		await h._settle()
+		h._assert_hud("from tribe: the peace sheet is a form of its own and the page stays the tribe's",
+			_form() != null and bandpanel._tribe_page_id == OUR_TRIBE)
+		_assert_no_send_choices("peace from tribe", _form())
+		await h._save("treaties_peace_sheet_from_tribe")
+		h._assert_hud("peace: Paid by is on the sheet with two bands that could pay",
+			_form().find_child("WarnPaidByPicker", true, false) != null)
+		await _peace_rules(bandpanel, home, second)
+		h._hud.close_verb_form()
+	h._hud.update_warn_off({})
+	h._hud.update_band_alerts([_tribal_home()])
+	h._hud.update_connections(_fx._ties())
+	h._hud.update_dealings(_fx._dealings())
+	h._hud.show_unit_selection(_tribal_home())
+	await h._settle()
+
+
+## The peace sheet's send: by road with no goods, an envoy sized from the goods, each good capped by the free hands.
+func _peace_rules(bandpanel: BandPanelController, home: Dictionary, second: Dictionary) -> void:
+	var labor: HudBandLaborState = h._hud._band_labor
+	var carry := PEACE_CARRY_PER_WORKER
+	var carrying := home.duplicate()
+	carrying["carry_per_worker"] = carry
+	carrying["stores"] = {"provisions": PEACE_LARDER}
+	var companion := second.duplicate()
+	companion["carry_per_worker"] = carry
+	h._hud.update_band_alerts([carrying, companion])
+	var home_id := int(home["band_id"])
+	bandpanel.open_warn_sheet(HudWarnVocab.SHEET_PEACE, DEALINGS.BRACK_FACTION, {}, home_id, 0, "")
+	await h._settle()
+	var hands := labor.orderable_hands(carrying)
+	h._assert_hud("peace: the home band has free hands to carry goods (%d)" % hands, hands >= 2)
+	_assert_no_send_choices("peace road", _form())
+	var send := Q.find_meta_node(_form(), HudDealingsVocab.TREATY_SEND_META) as Button
+	h._assert_hud("peace: with a road the send's hover says word goes by road, and what they may answer",
+		send != null and not send.disabled and send.tooltip_text == HudWarnVocab.TIP_SEND_ROAD_FORMAT % _sender_name())
+	_commands.clear()
+	if send != null:
+		send.emit_signal("pressed")
+	var bare := String(MAIN_SCRIPT.format_diplomacy_command(_commands[0]).get("line", "")) if _commands.size() == 1 else ""
+	h._assert_hud("peace: a road and no goods sends no envoy (got `%s`)" % bare,
+		bare.begins_with("propose_peace ") and not bare.contains("envoy=") and not bare.contains(" give"))
+	# Goods ride only with an envoy: the party is the fewest who can carry them.
+	var parties: Array = []
+	for load in [carry * 0.5, carry * 1.5, carry * 2.5]:
+		bandpanel._trade_food = load
+		parties.append(bandpanel.peace_party_for(carrying, bandpanel._trade_cargo_rows(carrying)))
+	h._assert_hud("peace: the party grows with the goods, 1 then 2 then 3 (got %s)" % str(parties), parties == [1, 2, 3])
+	bandpanel.open_warn_sheet(HudWarnVocab.SHEET_PEACE, DEALINGS.BRACK_FACTION, {}, home_id, 0, "")
+	bandpanel._trade_food = carry * 1.5
+	bandpanel.rerender()
+	await h._settle()
+	await h._save("treaties_peace_sheet_goods")
+	_assert_no_send_choices("peace goods", _form())
+	h._assert_hud("peace: with goods the send's hover says someone goes to ask them",
+		(Q.find_meta_node(_form(), HudDealingsVocab.TREATY_SEND_META) as Button).tooltip_text
+			== HudWarnVocab.TIP_SEND_ENVOY_FORMAT % _sender_name())
+	h._assert_hud("peace: the pack meter is not on the sheet", not _text(_form()).contains("Pack"))
+	var rows: Array = bandpanel._trade_cargo_rows(carrying)
+	var ceiling: float = bandpanel._trade_good_max(carrying, rows, bandpanel._trade_cargo_goods(carrying, rows)[0])
+	h._assert_hud("peace: a good's + stops at what the free hands carry together (%.1f of %.1f)" % [ceiling, hands * carry],
+		is_equal_approx(ceiling, minf(PEACE_LARDER, hands * carry)))
+	_commands.clear()
+	(Q.find_meta_node(_form(), HudDealingsVocab.TREATY_SEND_META) as Button).emit_signal("pressed")
+	var line := String(MAIN_SCRIPT.format_diplomacy_command(_commands[0]).get("line", "")) if _commands.size() == 1 else ""
+	h._assert_hud("peace: goods send `envoy=2 give ...` (got `%s`)" % line, line.contains("envoy=2") and line.contains(" give"))
+	# Changing who pays keeps the goods picked.
+	bandpanel.open_warn_sheet(HudWarnVocab.SHEET_PEACE, DEALINGS.BRACK_FACTION, {}, home_id, 0, "")
+	bandpanel._trade_food = carry
+	bandpanel._pick_warn_band(int(second["band_id"]))
+	await h._settle()
+	h._assert_hud("peace: changing Paid by keeps the goods picked and moves the sender",
+		is_equal_approx(bandpanel._trade_food, carry) and int(bandpanel.verb_band().get("band_id", -1)) == int(second["band_id"]))
+	bandpanel.rerender()
+	await h._settle()
+	h._assert_hud("peace: a re-render leaves the sender where the player put it",
+		int(bandpanel.verb_band().get("band_id", -1)) == int(second["band_id"]))
+	# With one band of ours there is nobody to choose between.
+	h._hud.update_band_alerts([carrying])
+	bandpanel.open_warn_sheet(HudWarnVocab.SHEET_PEACE, DEALINGS.BRACK_FACTION, {}, home_id, 0, "")
+	await h._settle()
+	h._assert_hud("peace: Paid by is hidden with one band", _form().find_child("WarnPaidByPicker", true, false) == null)
+	# A payer with a road but no free hand: goods are greyed with their reason, an empty offer still goes.
+	var handless := carrying.duplicate()
+	handless["working_age"] = 0
+	handless["idle_workers"] = 0
+	h._hud.update_band_alerts([handless])
+	bandpanel.open_warn_sheet(HudWarnVocab.SHEET_PEACE, DEALINGS.BRACK_FACTION, {}, home_id, 0, "")
+	await h._settle()
+	var empty_send := Q.find_meta_node(_form(), HudDealingsVocab.TREATY_SEND_META) as Button
+	h._assert_hud("peace: no free hand greys the goods with a reason, the empty offer still goes by road",
+		_text(_form()).contains(HudWarnVocab.NO_HANDS_FOR_GOODS) and empty_send != null and not empty_send.disabled)
+	await h._save("treaties_peace_sheet_no_hands")
+	h._hud.update_band_alerts([carrying, companion])
+	h._hud.close_verb_form()
+
+
 func _command_states() -> void:
 	var terms := {"road_rights": true, "hospitality": false, "bundles": []}
 	h._assert_hud("commands: a treaty proposal with no terms builds nothing",
@@ -623,6 +883,103 @@ func _command_states() -> void:
 	h._assert_hud("commands: a per-people hospitality with no people builds nothing",
 		MAIN_SCRIPT.format_set_hospitality({"open": true}).is_empty())
 	h._assert_hud("commands: …nor with no state", MAIN_SCRIPT.format_set_hospitality({"other_faction": 2}).is_empty())
+
+
+# ---- the sheets ask neither who sends, nor where, nor how many ---------------------------------------
+
+const SEND_CHOICE_WORDS := ["From", "Send to", "Envoy", "Goes by road", "There's no road", "An envoy walks", "Over the road"]
+
+## Neither the treaty nor the peace sheet names a From row, a target row, an Envoy stepper or a route sentence.
+func _assert_no_send_choices(tag: String, form: Node) -> void:
+	var text := _text(form)
+	var found: Array = []
+	for word in SEND_CHOICE_WORDS:
+		if text.contains(word):
+			found.append(word)
+	h._assert_hud("%s: no From, Send to, Envoy or route sentence on the sheet (found %s)" % [tag, str(found)], found.is_empty())
+	# The section label uppercases itself, so the heading is matched without regard to case.
+	h._assert_hud("%s: no heading names a sending band" % tag, not _has(form, "· from"))
+	h._assert_hud("%s: no sender picker and no party stepper" % tag,
+		form.find_child("WarnFromPicker", true, false) == null and form.find_child("WarnEnvoyRow", true, false) == null)
+
+
+## The name the send's hover gives the sender: its tribe or city.
+func _sender_name() -> String:
+	var band: Dictionary = h._hud._bandpanel.verb_band()
+	return h._hud._bandpanel._government_name(band)
+
+
+## THE MAP ANSWERS A SHEET'S JUMP LIKE A CLICK: a sending band whose hex is not selected has its hex clicked, which selects the hex
+## and then whoever stands first on it. Neither sheet may lose its page, its sender or itself to that, even with another band first.
+func _sheet_through_the_map(bandpanel: BandPanelController, home: Dictionary, second: Dictionary) -> void:
+	var panel: BandCityPanel = bandpanel._panel
+	var placed: Array = []
+	for band in [home, second]:
+		var stood: Dictionary = (band as Dictionary).duplicate(true)
+		stood["current_x"] = int(stood["pos"][0])
+		stood["current_y"] = int(stood["pos"][1])
+		placed.append(stood)
+	h._hud.update_band_alerts(placed)
+	for first_there in [placed[1], placed[0]]:
+		var tag := "itself" if first_there == placed[1] else "another band"
+		var clicks: Array = []
+		var clicked := func(x: int, y: int) -> void:
+			var tile := {"x": x, "y": y}
+			clicks.append(tile)
+			h._hud.show_tile_selection(tile)
+			var unit: Dictionary = (first_there as Dictionary).duplicate(true)
+			unit["tile_info"] = tile
+			h._hud.show_unit_selection(unit)
+		h._hud.alert_focus_requested.connect(clicked)
+		for sheet in ["treaty", "peace"]:
+			# The panel last showed the other band, so nothing but the sheet can hold the page.
+			h._hud.show_unit_selection(placed[0])
+			_to_tribe_page()
+			clicks.clear()
+			await h._settle()
+			if sheet == "treaty":
+				bandpanel._on_people_propose_pressed(DEALINGS.THORN_FACTION)
+			else:
+				bandpanel._on_people_offer_peace_pressed(DEALINGS.THORN_FACTION)
+			await h._settle()
+			h._assert_hud("map jump, %s first on the hex: the %s sheet opens and the page stays the tribe's (page %d, %d jumps)" % [tag, sheet, bandpanel._tribe_page_id, clicks.size()],
+				not clicks.is_empty() and _form() != null and bandpanel._tribe_page_id == OUR_TRIBE
+				and panel.find_child(HudDealingsVocab.PEOPLES_BLOCK_NAME, true, false) != null)
+			h._assert_hud("map jump, %s first on the hex: the %s sheet's sender is the band selected" % [tag, sheet],
+				int(bandpanel.verb_band().get("band_id", -1)) == int(second["band_id"])
+				and int(h._hud._selection.unit().get("band_id", -1)) == int(second["band_id"]))
+			h._hud.close_verb_form()
+			await h._settle()
+		h._hud.alert_focus_requested.disconnect(clicked)
+	# The player's own click on the band is still the way to its page.
+	_to_tribe_page()
+	h._hud.show_unit_selection(placed[1])
+	await h._settle()
+	h._assert_hud("map jump: a band the player clicks still brings up its own page", bandpanel._tribe_page_id == HudTribeVocab.NO_TRIBE)
+	h._hud.update_band_alerts([home, second])
+
+
+## The one sender rule, with bands that have and lack a free hand.
+func _sender_rules(bandpanel: BandPanelController, home: Dictionary, second: Dictionary) -> void:
+	var home_id := int(home["band_id"])
+	var second_id := int(second["band_id"])
+	var members := [home.duplicate(), second.duplicate()]
+	var nearer_hands: int = h._hud._band_labor.orderable_hands(members[1])
+	var other_hands: int = h._hud._band_labor.orderable_hands(members[0])
+	h._assert_hud("sender: both fixture bands have a free hand (%d, %d)" % [nearer_hands, other_hands], nearer_hands > 0 and other_hands > 0)
+	h._assert_hud("sender: with a standing road to Brackwater the band that has it, though the other is nearer",
+		bandpanel._sender_for_people(DEALINGS.BRACK_FACTION, members) == home_id)
+	h._assert_hud("sender: the nearest band that knows Thornfolk and has a hand",
+		bandpanel._sender_for_people(DEALINGS.THORN_FACTION, members) == second_id)
+	var handless := (members[1] as Dictionary).duplicate()
+	handless["working_age"] = 0
+	h._assert_hud("sender: the nearest band without a free hand is passed over for one that has (%d hands)" % h._hud._band_labor.orderable_hands(handless),
+		h._hud._band_labor.orderable_hands(handless) == 0
+		and bandpanel._sender_for_people(DEALINGS.THORN_FACTION, [members[0], handless]) == home_id)
+	var knowing_only: int = bandpanel._sender_for_people(DEALINGS.THORN_FACTION, [handless])
+	h._assert_hud("sender: with nobody free the nearest that knows them is named, so the sheet gives the true reason",
+		knowing_only == second_id)
+
 
 
 # ---- finders ---------------------------------------------------------------------------------------
@@ -664,18 +1021,11 @@ func _label_with(root: Node, needle: String) -> Label:
 func _form() -> Control:
 	return _fx._form()
 
-## The regard cell of one row (`known` = They, `own` = We), or `null`.
-func _cell(row: Control, which: String) -> Label:
+## The regard face of one row (`known` = theirs, `own` = ours), or `null`.
+func _face(row: Control, which: String) -> RegardFace:
 	for node in _fx._find_meta_all(row, HudDealingsVocab.PEOPLE_GOODWILL_META):
-		if String(node.get_meta(HudDealingsVocab.PEOPLE_GOODWILL_META)) == which:
-			return node as Label
-	return null
-
-## The word cell of one row (`known` = Our word, `own` = Their word), or `null`.
-func _word_cell(row: Control, which: String) -> Label:
-	for node in _fx._find_meta_all(row, HudDealingsVocab.PEOPLE_WORD_META):
-		if String(node.get_meta(HudDealingsVocab.PEOPLE_WORD_META)) == which:
-			return node as Label
+		if node is RegardFace and String(node.get_meta(HudDealingsVocab.PEOPLE_GOODWILL_META)) == which:
+			return node as RegardFace
 	return null
 
 ## One action link of a people's strip, by its action id.
@@ -811,6 +1161,19 @@ func _goodwill() -> Dictionary:
 			"word_doubted_below": CUT_WORD_DOUBTED, "word_trusted_above": CUT_WORD_TRUSTED},
 	}
 
+## The home band, in our tribe: the Peoples tab that holds the whole diplomacy block is the tribe page's.
+func _tribal_home() -> Dictionary:
+	var band: Dictionary = _fx._home_band()
+	band[HudTribeVocab.KEY_TRIBE_ID] = OUR_TRIBE
+	band[HudTribeVocab.KEY_TRIBE_NAME] = OUR_TRIBE_NAME
+	return band
+
+
+## Show the tribe's page on its Peoples tab (the selection above put the band's own page up).
+func _to_tribe_page() -> void:
+	h._hud._bandpanel.render_tribe(OUR_TRIBE)
+
+
 func _treaties(with_treaty: bool) -> Dictionary:
 	var flint := {"material_id": "flint", "amount": BUNDLE_FLINT, "readings": [], "variety_name": ""}
 	var treaties: Array = []
@@ -822,7 +1185,8 @@ func _treaties(with_treaty: bool) -> Dictionary:
 	return {"treaties": treaties, "standing_links": [{
 		"viewer_band": BandFx.FIXTURE_BAND_ID_OFFSET + DEALINGS.HOME_ENTITY,
 		"other_band": BandFx.FIXTURE_BAND_ID_OFFSET + DEALINGS.BRACK_ENTITY,
-		"other_faction": DEALINGS.BRACK_FACTION}]}
+		"other_faction": DEALINGS.BRACK_FACTION}],
+		"treaty_peoples": _treaty_peoples}
 
 func _envoy_party() -> Dictionary:
 	return {

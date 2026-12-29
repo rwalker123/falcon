@@ -845,9 +845,8 @@ host reaches home, and news travels at the time a runner takes, not at the fact 
   not deleted, and a landing report still raises it; nothing ends a post because its tie is parked.
 - **The news travels.** What the party sees — the host's position and name, and the ground in its
   sight — goes home as a **report**, one dispatched every turn, landing after the time a runner
-  takes to walk it: the hex distance from the party to the home band's live tile, at the walking
-  pace a band and a work party already share (`labor_config.json` → `band_move_tiles_per_turn`,
-  `work_party::walk_turns`). Inside the effective comm range a report lands the turn it leaves,
+  takes to walk it: the quickest path from the party to the home band's live tile, past the comm
+  range, at the pace everyone on foot shares (`movement_config.json` → `pace.on_foot`). Inside the effective comm range a report lands the turn it leaves,
   which is the scouts' rule today. So the home band receives a steady stream that runs a walk
   behind, not one lump on return.
 - **Better communication shortens the walk.** The comm range is `comm_range_tiles ×

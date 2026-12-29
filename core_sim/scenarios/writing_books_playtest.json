@@ -269,6 +269,7 @@
             "workers": 2,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 13,
             "target_y": 10,
             "species": "food_stores"
@@ -281,6 +282,7 @@
             "workers": 2,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 16,
             "target_y": 10,
             "species": "food_stores"
@@ -293,6 +295,7 @@
             "workers": 2,
             "take_species": [],
             "move_with_herd": false,
+            "leave_kill": false,
             "target_x": 19,
             "target_y": 10,
             "species": "food_stores"

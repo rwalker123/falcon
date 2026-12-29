@@ -382,9 +382,8 @@ pub struct DigSiteInputs<'a> {
     pub sources: &'a ClaimSources<'a>,
     pub band_kit: &'a BandEquipment,
     pub camp: Option<&'a CampSite>,
-    /// **The walk from camp to a tile** - `(tiles, turns)` from the apron with the road bonus
-    /// ([`crate::work_party::resolve_walk`]), `None` inside the apron.
-    pub walk_to: &'a dyn Fn(UVec2) -> Option<(u32, u32)>,
+    /// **The walk from camp to a tile** ([`crate::work_party::resolve_walk`]).
+    pub walk_to: &'a dyn Fn(UVec2) -> crate::work_party::Walk,
     /// **The hands the band could field** ([`crate::components::available_workers`]): the head count a
     /// source is probed at, so the shelf's kit covers the share of that crew it would in the deal.
     pub hands: u32,
@@ -428,8 +427,11 @@ pub(crate) fn caravan_net_per_hand(
     bulk_per_hand: f32,
     rot: Option<&crate::work_party::TransitRot<'_>>,
 ) -> f32 {
-    let Some((walk_tiles, walk_turns)) = (inputs.walk_to)(tile) else {
-        return cargo_per_hand;
+    let (walk_tiles, walk_turns) = match (inputs.walk_to)(tile) {
+        crate::work_party::Walk::Apron => return cargo_per_hand,
+        // Nobody can get there, so it brings nothing home.
+        crate::work_party::Walk::NoWay => return NO_TAKE,
+        crate::work_party::Walk::Party { tiles, turns } => (tiles, turns),
     };
     let mut party = crate::work_party::WorkParty::posted(tile, walk_tiles, walk_turns);
     party.restamp(tile, ONE_HAND, walk_tiles, walk_turns);
@@ -451,6 +453,9 @@ pub(crate) fn caravan_net_per_hand(
 /// The rank of digging `material` at `tile`, `None` where nothing is reachable there.
 fn rank_site(inputs: &DigSiteInputs<'_>, tile: UVec2, material: &str) -> Option<SiteRank> {
     let sources = inputs.sources;
+    if (inputs.walk_to)(tile) == crate::work_party::Walk::NoWay {
+        return None;
+    }
     let (working, ground) = sources.working(tile, material)?;
     let payoff = deposit_payoff(working.standing(), sources.ladder);
     let capacity = tile_deposit_capacity(sources.extraction, material, &ground);

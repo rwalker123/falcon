@@ -27,7 +27,7 @@ use crate::dict::culture::{
     sentiment_to_dict,
 };
 use crate::dict::dealings::{
-    dealings_to_array, goodwill_to_dict, trade_history_to_array, treaties_to_dict,
+    dealings_to_array, goodwill_to_dict, trade_history_to_array, treaties_to_dict, warn_off_to_dict,
 };
 use crate::dict::deposits::deposits_to_array;
 use crate::dict::economy::faction_inventory_to_array;
@@ -1454,7 +1454,7 @@ pub(crate) fn snapshot_to_dict(
         let _ = dict.insert("deposits", &deposits_to_array(deposits));
     }
 
-    // **THE KIT ROSTER, once per world** (`docs/plan_denial_raid.md`) — the picker's list plus the
+    // **THE KIT ROSTER, once per world** — the picker's list plus the
     // two job defaults. Whole-section fields, so they must be decoded on BOTH this path and
     // `decode_delta_against`: the delta path having its own list of sections is exactly how
     // `food_modules` and `faction_inventory` went stale for the life of a world.
@@ -1662,6 +1662,10 @@ pub(crate) fn snapshot_to_dict(
     }
     if let Some(treaties) = snapshot.treaties() {
         let _ = dict.insert("treaties", &treaties_to_dict(treaties));
+    }
+    // **WARN-OFF** (#844): the whole section, every list restated together (see `dict/dealings.rs`).
+    if let Some(warn_off) = snapshot.warnOff() {
+        let _ = dict.insert("warn_off", &warn_off_to_dict(warn_off));
     }
     // The viewer's people's trade history, oldest first: a whole-section replace like `dealings`.
     if let Some(records) = snapshot.tradeHistory().and_then(|s| s.records()) {

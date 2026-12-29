@@ -659,7 +659,7 @@ on the button, with the existing spacer still holding `Set out` hard right. **ME
 
 On a fresh game the card opens itself and floats over the right-hand column of a band verb's sheet,
 which is where the Split sheet's stepper `+` and its confirm sit. So **every band verb that is
-dispatched — Move, Scout, Deny, Trade, Split — collapses the expanded card to its reopen pill**, the
+dispatched — Move, Scout, Trade, Split — collapses the expanded card to its reopen pill**, the
 same `collapse()` its own Done/✕ reaches through `_on_dismissed`. Nothing is lost: every pick was sent
 as it was made (`_write_pick` → `_send_order`), and the pill brings the card back.
 

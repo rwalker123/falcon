@@ -164,7 +164,7 @@ The side dock is 440 wide (`BandCityPanel.PANEL_WIDTH`); the wrapping is what ho
   exactly like Food / Fodder (`open_order_sheet`, anchored by `_order_anchor_rect`, titled `Wood  <Band name>`):
   `BandOrdersSheets.build_material_chief` -- the `Chief's order` box, Keep-on-hand stepper, Priority, the Diggers /
   Foresters box with every chief stand listed by its coordinates (`target_x` / `target_y`), Next turn, and a footer
-  of `Show on map`, `Crew all wood yourself` (tooltip `Takes Orrin's 3 wood stands back to you`, count = the chief's
+  of `Show on map` (the map picture, `HudWidgets.build_map_link`), `Crew all wood yourself` (tooltip `Takes Orrin's 3 wood stands back to you`, count = the chief's
   listed rows, whole-kind release) and, after the gap, `Done`. The release is at the left so it is never where a
   commit button sits.
 - **Food and Fodder** (`open_order_sheet`, `ComposeState.KIND_ORDER`): the stepper is in turns; the

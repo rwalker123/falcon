@@ -384,12 +384,14 @@ fn band_handle(payload: &CommandPayload) -> BandHandle {
         | CommandPayload::MoveBand { band_id, .. }
         | CommandPayload::ScoutArea { band_id, .. }
         | CommandPayload::SendExpedition { band_id, .. }
-        | CommandPayload::SendDenialRaid { band_id, .. }
         | CommandPayload::SendTradeExpedition { band_id, .. }
         | CommandPayload::StationExpedition { band_id, .. }
         | CommandPayload::ProposeTrade { band_id, .. }
         | CommandPayload::ProposeTreaty { band_id, .. }
         | CommandPayload::SendEnvoy { band_id, .. }
+        | CommandPayload::DemandLeave { band_id, .. }
+        | CommandPayload::OfferStay { band_id, .. }
+        | CommandPayload::ProposePeace { band_id, .. }
         | CommandPayload::SplitBand { band_id, .. } => *band_id,
         // ⛔ **A `build` LINE NAMES A BAND ONLY FOR A SOURCE KIND WITH NO WORK ROW** (the road
         // branch, arc #532): a patch's keeper is whoever is already foraging it, but a road has no
@@ -542,6 +544,7 @@ fn faction_addressed_failures(
                 DealingReply::Refuse => "refuse",
                 DealingReply::Counter { .. } => "counter",
                 DealingReply::CounterTerms { .. } => "counter_terms",
+                DealingReply::CounterStay { .. } => "counter_stay",
             };
             match map.get("expected_reply").and_then(Value::as_str) {
                 None => failures.push(missing(label, line, "expected_reply")),
@@ -663,6 +666,18 @@ fn diplomacy_field_failures(
         | CommandPayload::SendEnvoy {
             destination_band_id,
             ..
+        }
+        | CommandPayload::DemandLeave {
+            destination_band_id,
+            ..
+        }
+        | CommandPayload::OfferStay {
+            destination_band_id,
+            ..
+        }
+        | CommandPayload::ProposePeace {
+            destination_band_id,
+            ..
         } => Some(*destination_band_id),
         _ => None,
     };
@@ -772,7 +787,6 @@ enum KitToken {
 fn kit_token(payload: &CommandPayload) -> KitToken {
     let optional = match payload {
         CommandPayload::AssignLabor { kit_id, .. }
-        | CommandPayload::SendDenialRaid { kit_id, .. }
         | CommandPayload::SendTradeExpedition { kit_id, .. }
         | CommandPayload::StationExpedition { kit_id, .. }
         | CommandPayload::SendExpedition { kit_id, .. } => kit_id.clone(),
@@ -943,7 +957,7 @@ mod tests {
         for untailed in [
             "assign_labor 0 71204 hunt game_deer_07 0.5 2",
             "assign_labor 0 71204 forage 44 23 0.5 2",
-            "send_denial_raid 0 71204 1 game_boar_04",
+            "send_expedition 0 71204 1 44 23",
         ] {
             let failure = kit_failure("drive", untailed, &parse(untailed), COMPOSED_KIT)
                 .unwrap_or_else(|| {
@@ -965,7 +979,7 @@ mod tests {
         for tailed in [
             "assign_labor 0 71204 hunt game_deer_07 0.5 2 kit none",
             "assign_labor 0 71204 forage 44 23 0.5 2 kit none",
-            "send_denial_raid 0 71204 1 game_boar_04 kit none",
+            "send_expedition 0 71204 1 44 23 kit none",
         ] {
             assert!(
                 kit_failure("drive", tailed, &parse(tailed), COMPOSED_KIT).is_none(),

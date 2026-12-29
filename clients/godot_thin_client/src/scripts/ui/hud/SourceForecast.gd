@@ -3,13 +3,11 @@ class_name SourceForecast
 ## THE SHARED SOURCE FORECAST / ESTIMATE LAYER (docs/plan_hud_decomposition.md, phase 2c-2 precursor).
 ##
 ## WHAT THIS IS. The pure "what will this source give me?" math the HUD asks from THREE independent
-## places: the drawer's compose blocks, the Band panel's WORK zone, and the Band panel's PARTIES zone
-## (the raid cluster). It answers three families of question and nothing else:
+## places: the drawer's compose blocks, the Band panel's WORK zone, and the Band panel's PARTIES zone.
+## It answers three families of question and nothing else:
 ##   • POST-HOC — `source_yield_readout`: what a worked source actually produced this turn.
 ##   • PRE-COMMIT — `forecast_inputs` / `max_useful_workers` / `expected_yield`: what it WOULD produce
 ##     for N workers under a policy, and how many workers can usefully be pointed at it.
-##   • THE RAID — `denial_forecast` and friends: what a detached denial party does to a herd, over how
-##     many turns, and what it hauls home.
 ##   • THE FLOOR'S INSTRUMENT — `floor_chart_model` and the layer under it (`regrowth_at`,
 ##     `project_stock`, `crew_to_clear` / `crew_to_hold`): the projection the
 ##     compose sheet's chart draws and the two crew targets beneath it. One model, two readings, so
@@ -28,7 +26,7 @@ class_name SourceForecast
 ## THE ONE THING THAT ISN'T A PLAIN VALUE is the grid-wrap pair. Round-trip travel needs a wrap-aware
 ## hex distance, which needs (`grid_width`, `wrap_horizontal`) — snapshot facts `HudLayer` receives via
 ## `set_grid_dimensions`. They are threaded through as EXPLICIT PARAMETERS (`hex_distance_wrapped` →
-## `round_trip_travel_turns` → `outbound_travel_turns` → the denial readout) rather than held as
+## `round_trip_travel_turns` → `outbound_travel_turns` → the destination readout) rather than held as
 ## module state, so a stale grid can never be captured here. `HudLayer._hex_distance_wrapped` is a
 ## one-line pass-through that supplies its own members: ONE hex implementation, no duplication.
 ##
@@ -874,8 +872,7 @@ const ASSIGNMENT_KIT_TOE_KEY := "kit_toe"
 # `party_readout` below, which is what decides what a party's absence renders as.
 #
 # ⛔ **`ASSIGNMENT_PARTY_WORKERS_KEY == 0` IS THE SIM'S OWN "THERE IS NO PARTY"** — the ordinary local
-# row — and `ASSIGNMENT_WALK_TILES_KEY == 0` is NOT that test: a road covering the whole run takes a
-# real posting's walk to zero.
+# row; `ASSIGNMENT_WALK_TILES_KEY` is not that test.
 const ASSIGNMENT_PARTY_X_KEY := "party_x"
 const ASSIGNMENT_PARTY_Y_KEY := "party_y"
 const ASSIGNMENT_PARTY_WORKERS_KEY := "party_workers"
@@ -883,8 +880,8 @@ const ASSIGNMENT_PARTY_WORKERS_KEY := "party_workers"
 # turn to turn (`0, 1, 1, 0, 2…`) and that is honest: nobody is simulated as a unit, one hunter
 # leaves each time the take fills a pack.
 const ASSIGNMENT_HUNTERS_ON_THE_ROAD_KEY := "hunters_on_the_road"
-# The one-way walk, measured from the band's APRON and shortened by any road. A fact about where the
-# posting is; it does not count down.
+# The hexes of the one-way path past the band's APRON. A road makes the walk quicker, not shorter. A fact about
+# where the posting is; it does not count down.
 const ASSIGNMENT_WALK_TILES_KEY := "walk_tiles"
 # ⛔ **`> 0` ONLY WHILE THE WHOLE PARTY IS STILL WALKING OUT, AND `0` FOR THE REST OF THE POSTING.**
 # The walk out happens once and is never re-raised, so that zero drops the walking-out line outright.
@@ -914,10 +911,6 @@ const ASSIGNMENT_PARTY_KEYS: Array[String] = [
 	ASSIGNMENT_FODDER_RATE_HOME_KEY, ASSIGNMENT_MATERIALS_RATE_HOME_KEY,
 ]
 
-# **WHAT A WHOLE TRIP LANDS, PER MATERIAL** — on the `DenialRaidForecast` reply's row. It is a
-# PAYLOAD, not a rate: no `/turn`, projected off the same carried biomass `delivered_food` is, so the
-# two readouts of one raid cannot disagree. On an INEDIBLE quarry it is the ENTIRE payload.
-const TRIP_DELIVERED_MATERIAL_KEY := "delivered_material"
 # **THE CREW'S THROUGHPUT IN BIOMASS** — what ONE worker moves before any account conversion, and the
 # term everything on the crew side of the panel divides by. Published identically by both webs, which
 # is what lets the two worker targets be one expression. It folds the tile's seasonal weight in on the
@@ -1374,27 +1367,17 @@ const MAX_USEFUL_BARREN := 1
 # **A HUNT CREW IS SIZED ON A RATE** (`fauna::hunt_crew_for_take`): the target is meat per turn, the
 # animals a turn are `target / body`, and a crew term never reads below one hunter for a live source.
 const HUNT_CREW_AT_LEAST_ONE := 1
-# A herd past the apron is an ordinary hunt whose crew posts a caravan (`docs/plan_civilization_steps.md`
-# §One work party); the only raid the client composes is the DENIAL raid.
-#
-# **THE SCALE THE DENIAL FORECAST'S "NEVER COMPLETED" SENTINEL IS RELATIVE TO** — how many turns the
-# sim's raid projection runs before giving up (`expedition_config.hunt.forecast_horizon_turns`), echoed
-# onto EVERY cohort. `turnsToCollapse{,Low,High} == 0` is measured against this one number (the sim's
-# `denial_projection_at` reads it).
-#
-# **IT IS NOT A TRIP LENGTH, AND QUOTING IT AS ONE IS WORSE THAN THE HEDGE IT REPLACES.** It bounds the
-# RAIDING alone — travel is excluded — while the walk out is a separate, already-known term, so the
-# floor on the WHOLE span is `horizon + travel`: *"more than 78 turns"*, never *"more than 60"*. A number wrong in the REASSURING direction sends the player
-# out on a raid they would not have taken.
+# **HOW MANY TURNS THE SIM'S PROJECTIONS RUN BEFORE GIVING UP**
+# (`expedition_config.hunt.forecast_horizon_turns`), echoed onto EVERY cohort. A "finish this herd"
+# answer that never completed is measured against this one number.
 const COHORT_FORECAST_HORIZON_KEY := "expedition_forecast_horizon_turns"
 # The lever is absent (a fixture that predates it). A real horizon is always positive — the sim pins that
 # on the exported snapshot — so `0` reads unambiguously as "no bound to quote", and every surface falls
 # back to its hedge rather than printing "more than 0 turns".
 const FORECAST_HORIZON_UNKNOWN := 0
 
-## **HOW FAR THE SIM'S RAID PROJECTION RAN, off whichever cohort the caller has in hand** — the BAND on a
-## launch sheet, the launched PARTY in the in-flight drawer. It is a global lever echoed on every cohort,
-## so any cohort answers it; `FORECAST_HORIZON_UNKNOWN` when the dict carries none.
+## **HOW FAR THE SIM'S PROJECTION RAN, off a cohort.** A global lever echoed on every cohort, so any
+## cohort answers it; `FORECAST_HORIZON_UNKNOWN` when the dict carries none.
 static func forecast_horizon_turns(cohort: Dictionary) -> int:
     return maxi(FORECAST_HORIZON_UNKNOWN,
         int(cohort.get(COHORT_FORECAST_HORIZON_KEY, FORECAST_HORIZON_UNKNOWN)))
@@ -1625,8 +1608,7 @@ static func is_fought(engage_rate: float, corralled: bool) -> bool:
     return corralled or has_engagement_stage(engage_rate)
 
 # THE GATE's ONE verdict: **the refusal, then WHAT TO DO ABOUT IT.** It is also the honesty line the
-# `none` kit depends on (`docs/plan_denial_raid.md`): with the estimate tables suppressed for a kit
-# they are not quoted at, this is what still answers what the party can and cannot hurt.
+# `none` kit depends on: it is what answers what the party can and cannot hurt.
 #
 # > #### ⛔ THE ARITHMETIC IS RETIRED, AND SO IS THE SENTENCE THAT DEFENDED IT
 # >
@@ -1998,14 +1980,12 @@ static func compass_bearing(from_col: int, from_row: int, to_col: int, to_row: i
 const COMPASS_COLUMN_SPACING := 1.7320508
 const COMPASS_ROW_SPACING := 1.5
 
-## Round-trip TRAVEL turns for a raid party walking from `band` out to `herd` and back — the honest
-## remainder of the trip length the sim's answer does not carry: the forecast counts RAIDING turns
-## only, whichever band asked. Matches the sim launch feed EXACTLY: ceil(2 × wrap-aware hex_distance(band, herd)
-## / band_move_tiles_per_turn), from the SELECTED band's tile + the exported move rate.
-## Returns 0 — so the forecast degrades to raiding turns only, never a fabricated travel — when the move
-## rate isn't on the band dict or a position is unknown. `band_move_tiles_per_turn` (a LaborConfig scalar
-## echoed per-cohort) is now decoded in `native/src/lib.rs` and flowed onto the band marker, so this
-## lights up on the live wire; it degrades gracefully if a future snapshot omits it.
+## ESTIMATED round-trip TRAVEL turns for a raid party walking from `band` out to `herd` and back, which the
+## sim's forecast (RAIDING turns only) does not carry: ceil(2 × wrap-aware hex_distance / band_move_tiles_per_turn),
+## from the SELECTED band's tile. It is an estimate: the sim walks a searched path by travel time (rough ground,
+## roads, river crossings) and the client has no path query, so anything showing it says "about".
+## Returns 0 — so the forecast degrades to raiding turns only, never a fabricated travel — when the band
+## publishes no pace or a position is unknown.
 static func round_trip_travel_turns(band: Dictionary, herd: Dictionary,
         grid_width: int, wrap_horizontal: bool) -> int:
     var move_rate := float(band.get("band_move_tiles_per_turn", 0.0))
@@ -2025,15 +2005,12 @@ const TRAVEL_LEGS_PER_ROUND_TRIP := 2
 
 ## **THE OUTBOUND LEG ALONE — the walk OUT, taken from the round trip rather than measured again.**
 ##
-## There is exactly ONE definition of travel in this client (`round_trip_travel_turns`, which mirrors
-## the server's launch feed), and this is a reading of it, not a second one: for an integer `n`,
-## `ceil(ceil(x)/n) == ceil(x/n)`, so `ceil(round_trip / 2)` is EXACTLY `ceil(one_way / move_rate)` —
-## the turn the party arrives. A second `hex_distance ÷ move_rate` here would be a second definition
-## free to drift from the one the server uses.
+## There is exactly ONE estimate of travel in this client (`round_trip_travel_turns`), and this is a reading
+## of it, not a second one: for an integer `n`, `ceil(ceil(x)/n) == ceil(x/n)`, so `ceil(round_trip / 2)` is
+## EXACTLY `ceil(one_way / move_rate)`. A second `hex_distance ÷ move_rate` here would be free to drift.
 ##
-## **WHY THE OUTBOUND LEG RATHER THAN THE ROUND TRIP:** a DENIAL raid's verdict is about the HERD
-## crossing the point of no return — an event that happens on the range, the moment the party has
-## walked there and started killing — so the return leg falls outside the span the verdict is about.
+## **WHY THE OUTBOUND LEG RATHER THAN THE ROUND TRIP:** what it prices is an ARRIVAL (a shipment
+## reaching a band), which the return walk falls outside of.
 static func outbound_travel_turns(band: Dictionary, herd: Dictionary,
         grid_width: int, wrap_horizontal: bool) -> int:
     return int(ceil(float(round_trip_travel_turns(band, herd, grid_width, wrap_horizontal))
@@ -2054,17 +2031,19 @@ static func station_host_distance(band: Dictionary, host_x: int, host_y: int,
 static func station_host_in_reach(band: Dictionary, distance: int) -> bool:
     return distance >= 0 and distance <= int(band.get(COMM_RANGE_KEY, 0))
 
-## **HOW MANY TURNS LATE A STATIONED PARTY'S NEWS REACHES HOME** — the sim's `station_report_delay`,
-## mirrored exactly: a host within `comm_range_tiles` reports the SAME turn (0), otherwise
-## `ceil(distance / band_move_tiles_per_turn)` over the whole wrap-aware hex distance. `0` too when
-## the move rate is not published or a tile is unknown (the sheet tells those apart by the distance).
+## **ABOUT HOW MANY TURNS LATE A STATIONED PARTY'S NEWS REACHES HOME** — the client's estimate of the sim's
+## `station_report_delay`: a host within `comm_range_tiles` reports the SAME turn (0), otherwise
+## `ceil((distance - comm_range_tiles) / band_move_tiles_per_turn)` over the wrap-aware hex distance, where the sim
+## walks a path by travel time. `0` too when the pace is not published or a tile is unknown (the sheet tells
+## those apart by the distance).
 static func station_news_delay_turns(band: Dictionary, host_x: int, host_y: int,
         grid_width: int, wrap_horizontal: bool) -> int:
     var distance := station_host_distance(band, host_x, host_y, grid_width, wrap_horizontal)
     var move_rate := float(band.get("band_move_tiles_per_turn", 0.0))
     if distance < 0 or station_host_in_reach(band, distance) or move_rate <= 0.0:
         return 0
-    return int(ceil(float(distance) / move_rate))
+    var beyond := distance - int(band.get(COMM_RANGE_KEY, 0))
+    return int(ceil(float(beyond) / move_rate))
 
 ## **THE STOCK STANDING ABOVE `floor`, in biomass** — `max(0, B − floor·K)`, the client half of the
 ## one expression both take paths pay (`fauna::hunt_escapement_ceiling` /
@@ -3017,199 +2996,12 @@ static func crew_that_reaches(samples: PackedFloat32Array, biomass: float, capac
 # crew could do it. The crew and the floor are INDEPENDENT statements now, so the panel can compare
 # them and say which one is BINDING — and that sentence is the answer the sheet exists to give.
 #
-# Three states, three severities, in the raid verdict's own ok/slow/blocked vocabulary (a fourth,
+# Three states, three severities, in the ok/slow/blocked vocabulary (a fourth,
 # `blocked` with no crew at all, is the same shape and not a fourth claim).
 const VERDICT_OK := "ok"
 const VERDICT_SLOW := "slow"
 const VERDICT_BLOCKED := "blocked"
 
-# ---- THE DENIAL RAID — a MISSION, not a floor (`docs/plan_denial_raid.md`) -----------------------
-# **IT CARRIES NO FLOOR AND NO RATE.** A denial party publishes no delivery forecast, because its goal
-# is not a delivery — it is to push the herd BELOW `ecology.collapse_fraction`, where growth zeroes and
-# the decline is irreversible, and then walk away (§1.1). So its readout is a COLLAPSE VERDICT.
-# The requirement is `DenialRaidForecastReply.party_needed`, searched CONTIGUOUSLY to the asking band's
-# own last worker — so `0` says "no party YOU can field does this", a fact the player can act on,
-# rather than "no party anyone happened to sample did".
-# **`0` IS "NO QUOTED PARTY DRIVES THIS HERD DOWN", and it is NEVER "send nobody".** Three honest
-# situations reach it (a quarry nothing can bring into contact, a requirement past the sim's quoting
-# bound, a herd out-growing the whole table), all told apart by the rows' own `outcome` — so the
-# client renders the verdict, never seeds the stepper here, and never invents a figure for the copy.
-const DENIAL_PARTY_NEEDED_NONE := 0
-# **THE SHORT-HANDED FACE — the one state in which this sheet's Send is DISABLED.** Named for the
-# BAND's shortfall rather than for the raid's outcome, because that is what the player has to fix; the
-# `repelled` face beside it ("Send Anyway") would read as an offer the button is refusing to honour.
-const DENIAL_SHORT_HANDED_BUTTON := "Not Enough Hunters"
-# …and the reason beneath it, in the sheet's own hint register, stating BOTH numbers: what the herd
-# requires and what the band actually has. The stepper above it is already sitting at the second.
-const DENIAL_SHORT_HANDED_REASON_FORMAT := "%s needs %d hunters and this band has only %d to send. Free up workers before this raid can break the herd."
-# **`0` MEANS "NOT WITHIN THE HORIZON" ON THAT END, never "immediately".** `Low` is the FEWEST turns
-# — the optimistic draw, where more animals stay and more strikes land — so a positive `low` beside a
-# `0` `high` reads "only on a good run".
-const DENIAL_TURNS_BEYOND_HORIZON := 0
-# The sim's own `DenialOutcome` keys. `repelled` and `horizon` are the pair this arc insists on, and
-# they are NOT interchangeable: `repelled` is a verdict about the PARTY (its kills do not outpace the
-# herd's regrowth, so no amount of waiting gets there), `horizon` is a verdict about the CLOCK (the
-# projection ran out). Rendering one for the other blames the herd for the party's problem, which
-# this arc has already shipped twice.
-const DENIAL_OUTCOME_PAST_RECOVERY := "past_recovery"
-const DENIAL_OUTCOME_HERD_LOST := "herd_lost"
-const DENIAL_OUTCOME_REPELLED := "repelled"
-const DENIAL_OUTCOME_HORIZON := "horizon"
-# The unattributed key — an estimate row that carries no outcome at all. It names NEITHER side, for
-# the reason `HUNT_EMPTY_REFUSALS`' own unattributed entry does: guessing is the defect.
-const DENIAL_OUTCOME_NONE := ""
-# **THE TWO OUTCOMES IN WHICH THE RAID ACTUALLY WORKED** — the herd goes under the Allee threshold
-# and cannot come back, or falls past its extinction floor and despawns. Everything else is a raid
-# that did NOT get there, and the reason to name the set rather than to spell "not repelled" at each
-# reader is that those are DIFFERENT SETS: **`horizon` is not `repelled` and it is not a success
-# either.** A horizon row means the projection ran its whole length with the herd still standing —
-# the party may well get there after it, and it may not — so quoting one as the party that breaks
-# this herd promises an outcome the sim declined to state. That is exactly the defect this constant
-# exists to make unexpressible; it shipped as "the first row that is not `repelled`" and opened a
-# Wild Aurochs sheet on a party of 5 under the verdict *"still standing when the forecast runs out"*.
-#
-# **It is the same set the table below marks `VERDICT_OK`**, and must stay so: severity there is the
-# raid's verdict and not a tint choice — `denial_outcome_succeeds` and the Send button's primary face
-# are two readings of one question. `band_panel_preview` asserts the two agree entry by entry.
-const DENIAL_SUCCESS_OUTCOMES := [DENIAL_OUTCOME_PAST_RECOVERY, DENIAL_OUTCOME_HERD_LOST]
-
-# **THE TURN COUNT IS AN ESTIMATE, AND EVERY FORM OF IT WEARS `≈`.** `turns_to_collapse` is an
-# integral over many stochastic retreat draws, so a lucky run really can finish sooner than the
-# reported low (measured: a seeded raid landed on turn 7 against a reported low of 8). The band is a
-# claim about the EXPECTATION, not a promise per run — hence `≈` on both ends and the caveat below.
-# **THE LEAD FIGURE, AND IT IS THE EXPECTATION WHEREVER THE SIM BOUNDED ONE.** Every other number on
-# this sheet — the kill count, the food hauled, the waste left on the range — is priced at
-# `turns_to_collapse`, so a sentence leading with any other draw describes a different raid from the
-# take line beneath it. Reported from play: a Red Deer raid read *"≈12 turns on a good run"* over a
-# take of 180 kills, which is the forty-seven-turn expectation's take. The old rule dropped the
-# expectation entirely whenever `high` was unbounded — the one number that matched the rest of the
-# sheet was the one never printed.
-const DENIAL_TURNS_ONE_FORMAT := "≈%d turns"
-# **WHICH SPAN THE FIGURE IS IN, and neither surface may leave it to be inferred** (reported from play).
-# The collapse table counts turns spent WORKING the herd; the party still has to walk there, and the
-# hunt readout on the same sheet has always added its round trip. A pre-launch verdict states the total
-# FROM LAUNCH; an in-flight one quotes the table's own raiding turns, a launched party's remaining walk
-# not being knowable from the drawer's inputs.
-const DENIAL_SPAN_FROM_LAUNCH := " from launch"
-const DENIAL_SPAN_OF_RAIDING := " of raiding"
-# The clause the lead figure rides in, appended to the outcome sentence rather than baked into each
-# entry's format: an outcome that quotes no turns must still render its outcome (below).
-const DENIAL_TURNS_LEAD_FORMAT := " in %s%s"
-# **THE EXPECTATION ITSELF RAN PAST THE HORIZON, so only luck gets there at all.** This is the one
-# place "on a good run" is the right words — and it must still say outright that the raid is not
-# expected to finish, or a lone optimistic number reads as the answer.
-const DENIAL_ONLY_GOOD_RUN_LEAD_FORMAT := " only on a good run — %s%s"
-const DENIAL_SPREAD_NOT_EXPECTED := ", and the raid is not expected to finish inside the forecast"
-# **THE SPREAD, STATED AFTER THE EXPECTATION RATHER THAN INSTEAD OF IT.** The ordinary case names both
-# ends; the reported case names the good end and says the bad one is unbounded. An unbounded end is
-# always SAID to be unbounded — silently dropping it is what let a lucky-run figure stand alone.
-const DENIAL_SPREAD_RANGE_FORMAT := " — between %d and %d depending on the run"
-const DENIAL_SPREAD_OPEN_HIGH_FORMAT := " — as few as %d on a good run, and a bad one may not finish"
-# …and where there IS travel folded into that total, how much of it is the walk — the hunt line's
-# `(7 hunting + 3 travel)` split, in the one term a denial total actually adds. Rendered only when
-# there is travel to split off, exactly as the hunt breakdown is.
-const DENIAL_TRAVEL_SPLIT_FORMAT := " (%d of them travel)"
-# The forecast's own travel key, and the sentinel for "no band was supplied, so this forecast states
-# the AT-THE-HERD span". A real leg is never negative, so `-1` reads unambiguously as absent — the
-# `HUNT_RATE_UNAVAILABLE` idiom. It is NOT `0`: a band standing on its quarry has a real zero-turn
-# walk and must still read "from launch".
-const DENIAL_TRAVEL_KEY := "travel"
-const DENIAL_TRAVEL_UNKNOWN := -1
-# **HOW LONG THE FORECAST THAT "RAN OUT" ACTUALLY IS** — `expeditionForecastHorizonTurns`, carried onto
-# the forecast so the `horizon` verdict can say it. `FORECAST_HORIZON_UNKNOWN` (`0`) when the caller had
-# no cohort carrying the lever, in which case the verdict keeps its hedge.
-const DENIAL_HORIZON_TURNS_KEY := "horizon_turns"
-# The caveat, in the panel's own hint register. It is what keeps the band from reading as a guarantee.
-const DENIAL_ESTIMATE_CAVEAT := "An estimate over many raids — the fight is chancy, so a lucky run finishes sooner."
-
-# **THE VERDICT TABLE — one entry per outcome, all four faces of it in ONE place** (the
-# `HUNT_EMPTY_REFUSALS` idiom, and for the same reason: the line, the button and the spelled-out
-# reason are three views of one answer, and three lookups are free to disagree).
-#
-# `turns` is whether THIS outcome has a turn count to quote at all. A `repelled` party never gets
-# there, so quoting a number would be a promise the sim did not make; the outcome word is the whole
-# answer. **That is also the structural guarantee behind "never render a blank turn count without its
-# outcome"** — the line IS the outcome, and the turn clause is only ever appended to it.
-const DENIAL_VERDICTS := {
-    # It works: the herd goes under the Allee threshold and cannot come back. The mission's own
-    # success condition, so the send is the plain primary one.
-    DENIAL_OUTCOME_PAST_RECOVERY: {
-        "line": "%s past recovery",
-        "turns": true,
-        "button": "Send Denial Raid",
-        "severity": VERDICT_OK,
-        "reason": "",
-    },
-    # It works HARDER than asked: the herd falls past its extinction floor and despawns entirely. Not
-    # a failure — a bigger version of the same success, and the copy must not read as a warning.
-    DENIAL_OUTCOME_HERD_LOST: {
-        "line": "%s wiped out",
-        "turns": true,
-        "button": "Send Denial Raid",
-        "severity": VERDICT_OK,
-        "reason": "",
-    },
-    # **A VERDICT ABOUT THE PARTY.** Its kills per turn sit at or below the herd's own regrowth, so
-    # the raid never gets there however long it works — the remedy is HANDS, and the herd is not the
-    # thing to fix. It still LAUNCHES (a raid that cannot get there keeps working the herd until it
-    # is recalled, §6 Q2), so this warns and never blocks.
-    # **TWO REASONS, AND WHICH ONE RENDERS IS A FACT ABOUT THE SIM'S ANSWER, NOT ABOUT THE WORDING.**
-    # "Send more hunters" is correct on the merits and useless in hand: it prescribes hands without
-    # naming how many, while the reply's `party_needed` states the exact figure. So where there IS a
-    # number, `reason_counted` names it — `%s` the quarry, `%d` the party
-    # — and where there is not (`DENIAL_PARTY_NEEDED_NONE`), the bare `reason` stands verbatim,
-    # because inventing a figure there would be a promise the sim did not make.
-    DENIAL_OUTCOME_REPELLED: {
-        "line": "%s breeds back faster than this party kills — it is never pushed past recovery",
-        "turns": false,
-        "button": "Send Anyway (never collapses)",
-        "severity": VERDICT_SLOW,
-        "reason": "This party's kills do not outpace %s's regrowth. Send more hunters — the herd is not the problem.",
-        "reason_counted": "This party's kills do not outpace %s's regrowth. It takes %d hunters to push this herd past recovery — the herd is not the problem.",
-    },
-    # **A VERDICT ABOUT THE CLOCK.** The projection ran its whole length; the party may well get there
-    # after it. Deliberately worded so it cannot be mistaken for the party being outmatched.
-    #
-    # **`line_bounded` SAYS HOW LONG THAT LENGTH IS, IN THIS SHEET'S OWN SPAN.** "When the forecast runs
-    # out" names a clock the player cannot see, so where the horizon is on the wire the sentence quotes
-    # it — shifted onto the launch clock by the same outbound walk `denial_turns_clause` shifts its
-    # figures by, and closed by the same `from launch` / `of raiding` words, or the two spans on one
-    # sheet would mean different things. `%s` quarry, `%d` turns, `%s` span. The bare `line` stands where
-    # no cohort carried the lever: a hedge beats a number that is wrong in the reassuring direction.
-    DENIAL_OUTCOME_HORIZON: {
-        "line": "%s is still standing when the forecast runs out",
-        "line_bounded": "%s is still standing after %d turns%s",
-        "turns": false,
-        "button": "Send Anyway (no collapse in sight)",
-        "severity": VERDICT_SLOW,
-        "reason": "The forecast ran its whole length without %s going past recovery. A bigger party gets there sooner.",
-    },
-    DENIAL_OUTCOME_NONE: {
-        "line": "%s — the forecast does not say whether this raid breaks the herd",
-        "turns": false,
-        "button": "Send Denial Raid",
-        "severity": VERDICT_SLOW,
-        "reason": "This raid on %s has no stated outcome, so the forecast names neither the herd nor the party.",
-    },
-}
-
-# **THE WASTE READOUT — stated, never hidden, and never dressed as a warning** (§3). On a hunt
-# `wasted` on a hunt is always 0 (a kill is kept whole); on a raid it is essentially the whole take, and
-# it is the POINT of the mission. So it is a
-# quiet factual line — what the party kills, the little it hauls home, and what it leaves standing
-# dead on the range — in the aside's own ink rather than amber.
-#
-# **THE WASTE WAS A PAIR AND IS ONE FIGURE AGAIN** (arc #527). Its second half was the trade goods a
-# kill wasted beside its meat; that account is retired and the materials replacing it carry no raid
-# figure, so the line states the FOOD left standing dead on the range and nothing else.
-const DENIAL_TAKE_KILLS_FORMAT := "kills ≈%d %s"
-const DENIAL_TAKE_FOOD_FORMAT := " · brings home %s food"
-## Its MATERIAL twin, one clause per material — ` · brings home 3.20 hide`. The verb is repeated
-## rather than the two accounts sharing one "brings home", because the food clause is optional and a
-## shared verb would strand the materials on a quarry that pays no meat — which is precisely the
-## quarry this clause exists for.
-const DENIAL_TAKE_MATERIAL_FORMAT := " · brings home %s %s"
-const DENIAL_TAKE_LEFT_FORMAT := " · leaves %s on the range"
 # §7.2 — WORKERS ABOVE THE HOLD NUMBER ARE STILL NEVER RELEASED. At-the-floor is the most reversible
 # condition in the model (drop the floor, or let the season move the hold number, and they are wanted
 # again), and this repo only rewrites an assignment for PERMANENT conditions. What changed is that the
@@ -5655,8 +5447,31 @@ static func overstaff_hover(moved: int, workers: int, crew_noun: String) -> Stri
         + OVERSTAFF_FIX_FORMAT % moved
 const OVERSTAFF_DEFAULT_NOUN := "workers"
 
+## **LEAVE THE KILL** (`core_sim` `work_party::leaves_the_kill`) - the flag, a floor of Everything, and
+## a herd past the band's work range (`posted_far`). Inside the range the row is an ordinary hunt.
+static func leaves_the_kill(flag: bool, floor: float, posted_far: bool) -> bool:
+    return posted_far and leave_kill_for_floor(flag, floor)
+
+## The half of the rule an ORDER obeys: the server refuses the flag on a floor above Everything.
+static func leave_kill_for_floor(flag: bool, floor: float) -> bool:
+    return flag and is_strip_floor(floor)
+
+static func is_strip_floor(floor: float) -> bool:
+    return floor <= FLOOR_MIN + FLOOR_EPSILON
+
+## The row dict's "this row is leaving its kill" term, set by the caller (it knows the distance) and
+## read by `source_yield_readout`.
+const ROW_LEAVES_KILL_KEY := "leaves_kill"
+const KILL_LEFT_TEXT := "Kill left"
+
 static func source_yield_readout(m: Dictionary, kind: String, overstaff_ceiling: int,
         crew_noun: String = OVERSTAFF_DEFAULT_NOUN) -> Dictionary:
+    # **A ROW THAT LEAVES ITS KILL PAYS NOTHING ON PURPOSE** - it says so in place of a zero rate, and
+    # nothing about paying 0 (overstaffed, idle) is stated on it.
+    if bool(m.get(ROW_LEAVES_KILL_KEY, false)):
+        return {"label_suffix": " " + KILL_LEFT_TEXT, "warn": bool(m.get("overdraws", false)),
+            "note": "", "muted_note": "", "tooltip": "", "rate": 0.0, "fodder_rate": 0.0,
+            "material_rows": [] as Array[Dictionary]}
     var label_suffix := ""
     var warn := false
     var tooltip := ""
@@ -6372,326 +6187,3 @@ static func expected_materials(workers: float, forecast: Dictionary,
         })
     return out
 
-# ---- THE DENIAL RAID's readout (`docs/plan_denial_raid.md` §1.1 / §3) ---------------------------
-
-## What `workers` from this band do to `herd` on a DENIAL raid — the reply's row for the composed party,
-## plus the ONE term the sim's answer does not carry (the outbound walk). Returns
-## `{available, outcome, turns, low, high, travel, animals, food, wasted}`.
-##
-## **THE TURN COUNTS ARE FROM LAUNCH, AND THE OUTBOUND WALK IS WHY** (reported from play). The sim's
-## `turns_to_collapse` counts turns of RAIDING — the party has to reach the herd before it can kill
-## anything — so a bare "≈5–8 turns" beside a hunt line that HAS always added its round trip made two
-## missions on one sheet quote turn counts meaning different things. Each bounded end therefore gains
-## the outbound leg, and `DENIAL_SPAN_FROM_LAUNCH` names the span out loud.
-##
-## **THE RETURN LEG IS DELIBERATELY NOT IN IT.** The verdict is about the HERD crossing the point of no
-## return, which happens on the range the moment the party is there and killing; the walk home comes
-## after the event and is not part of the span the sentence is about. A hunt is the opposite case — its
-## payload only counts once carried home — which is exactly why it adds the whole round trip.
-##
-## **NO `band` = NO TRAVEL TERM, AND THAT IS A STATED SPAN, NOT A DEFAULT.** A launched party's
-## remaining walk is unknowable here (the sim publishes no per-party arrival for a denial mission), so
-## the in-flight caller passes no band, the forecast carries `DENIAL_TRAVEL_UNKNOWN`, and the sentence
-## says "of raiding" instead of "from launch". Both surfaces name their span; neither is bare.
-##
-## `available == false` = the snapshot carries no denial row for this party size (a non-huntable herd,
-## a party larger than the sim sampled) → the caller renders NO verdict at all rather than a blank.
-## **`horizon_cohort` IS FOR THE CALLER WITH NO BAND, AND IT IS READ FOR THE HORIZON ONLY.** The forecast
-## horizon is a global lever echoed onto EVERY cohort, so the launch sheet's `band` already answers it and
-## passes nothing here; the in-flight drawer, which deliberately passes no band (see the travel note
-## above), hands in the launched PARTY's own cohort. It is never consulted for travel — a launched party's
-## remaining walk is not on the wire, which is the whole reason that caller passes no band.
-static func denial_forecast(herd: Dictionary, row: Dictionary, band: Dictionary = {},
-        grid_width: int = 0, wrap_horizontal: bool = false,
-        horizon_cohort: Dictionary = {}) -> Dictionary:
-    if row.is_empty():
-        return {"available": false}
-    var travel := DENIAL_TRAVEL_UNKNOWN if band.is_empty() \
-        else outbound_travel_turns(band, herd, grid_width, wrap_horizontal)
-    return {
-        "available": true,
-        # The sim's own key, carried through untouched — every branch below asks THIS, never the
-        # numbers, because a `0` turn count is reachable from two unrelated outcomes.
-        "outcome": String(row.get("outcome", DENIAL_OUTCOME_NONE)).strip_edges().to_lower(),
-        # Each end shifted onto the launch clock, and `0` (beyond the horizon on that end) left alone —
-        # see `_denial_turns_from_launch`.
-        "turns": _denial_turns_from_launch(
-            int(row.get("turns_to_collapse", DENIAL_TURNS_BEYOND_HORIZON)), travel),
-        "low": _denial_turns_from_launch(
-            int(row.get("turns_to_collapse_low", DENIAL_TURNS_BEYOND_HORIZON)), travel),
-        "high": _denial_turns_from_launch(
-            int(row.get("turns_to_collapse_high", DENIAL_TURNS_BEYOND_HORIZON)), travel),
-        DENIAL_TRAVEL_KEY: travel,
-        # The lever off whichever cohort the caller had — the band on a launch sheet, the party in flight.
-        DENIAL_HORIZON_TURNS_KEY: forecast_horizon_turns(
-            horizon_cohort if not horizon_cohort.is_empty() else band),
-        "animals": int(row.get("animals_killed", 0)),
-        "food": float(row.get("delivered_food", 0.0)),
-        # …and the same haul per MATERIAL. A denial raid on an INEDIBLE quarry brings home nothing
-        # else, so without this its take line stated its kills and stopped — the mission's one
-        # consolation, unrendered.
-        TRIP_DELIVERED_MATERIAL_KEY: material_payoff_rows(
-            row.get(TRIP_DELIVERED_MATERIAL_KEY, [])),
-        # The FOOD wasted — killed and left standing dead on the range. It carried a trade twin until
-        # arc #527 retired that account; the sim states no per-material WASTE for a denial row, so the
-        # waste clause is food alone while the haul clause above is a vector.
-        "wasted": float(row.get("wasted_food", 0.0)),
-    }
-
-## A collapse turn count moved onto the clock the player is actually on — the raiding turns plus the
-## walk out. **`DENIAL_TURNS_BEYOND_HORIZON` (`0`) is not a turn count and must not be shifted**: it
-## means the projection never bounded that end, and `travel` turns of walking do not bound it either.
-## An unknown travel term (`DENIAL_TRAVEL_UNKNOWN`, the in-flight caller) leaves the count as the sim
-## stated it, which is what the "of raiding" clause then says.
-static func _denial_turns_from_launch(turns: int, travel: int) -> int:
-    if turns <= DENIAL_TURNS_BEYOND_HORIZON or travel <= 0:
-        return turns
-    return turns + travel
-
-## **THE ONE RESOLUTION OF THE OUTCOME KEY** — the `{line, turns, button, severity, reason}` entry
-## every surface of the verdict is composed from, so the sentence, the Send button's face and the
-## spelled-out reason are three views of one answer. An outcome this table cannot explain falls to the
-## unattributed entry rather than to a guess.
-static func denial_verdict(forecast: Dictionary) -> Dictionary:
-    var outcome := String(forecast.get("outcome", DENIAL_OUTCOME_NONE))
-    return DENIAL_VERDICTS.get(outcome, DENIAL_VERDICTS[DENIAL_OUTCOME_NONE])
-
-## **DID THIS PARTY'S RAID GET THERE?** — the ONE test over `DENIAL_SUCCESS_OUTCOMES`, so no reader
-## has to spell the set and none can spell it as "not `repelled`". `horizon` answers FALSE: a
-## projection that ran out is not a raid that worked, and treating it as one is what quoted a party
-## that never breaks the herd as the party that does.
-static func denial_outcome_succeeds(outcome: String) -> bool:
-    return DENIAL_SUCCESS_OUTCOMES.has(outcome)
-
-## **THE FIGURE THE SENTENCE LEADS ON — the EXPECTATION where the sim bounded it, the good run only
-## where it did not.** `0` is "beyond the horizon" on that end and never a turn count, so an unbounded
-## expectation falls through to `low`; both unbounded means the projection bounded nothing and there is
-## nothing to lead with.
-static func _denial_lead_turns(forecast: Dictionary) -> int:
-    var turns := int(forecast.get("turns", DENIAL_TURNS_BEYOND_HORIZON))
-    if turns > DENIAL_TURNS_BEYOND_HORIZON:
-        return turns
-    return int(forecast.get("low", DENIAL_TURNS_BEYOND_HORIZON))
-
-## That figure as a phrase, or `""` when the forecast has no number to give — which is also the gate
-## every caller uses to decide whether a verdict quotes a number at all (`DENIAL_ESTIMATE_CAVEAT`
-## qualifies a figure, so it must not print where there is none). It wears `≈` because the band is a
-## claim about many draws, not a promise about this one.
-##
-## **IT IS THE LEAD ALONE, NOT THE WHOLE RANGE.** The spread rides `denial_turns_clause`, which is what
-## keeps "which number leads" from being answerable in two places.
-static func denial_turns_phrase(forecast: Dictionary) -> String:
-    var lead := _denial_lead_turns(forecast)
-    if lead <= DENIAL_TURNS_BEYOND_HORIZON:
-        return ""
-    return DENIAL_TURNS_ONE_FORMAT % lead
-
-## **THE TURN CLAUSE — the EXPECTATION, its SPAN, then the spread.** `""` when the forecast has no
-## number to quote, so the outcome sentence stands alone. Five shapes, and the `0`-means-unbounded
-## convention holds on every end:
-##
-## 1. all three bounded — `" in ≈20 turns from launch — between 12 and 31 depending on the run"`
-## 2. `high` unbounded — `" in ≈47 turns from launch — as few as 12 on a good run, and a bad one may
-##    not finish"`
-## 3. the EXPECTATION unbounded — `" only on a good run — ≈12 turns from launch, and the raid is not
-##    expected to finish inside the forecast"`
-## 4. `low == high` — the distribution is degenerate, so the lead figure IS the whole answer and no
-##    spread renders
-## 5. nothing bounded — no clause at all
-##
-## **THE EXPECTATION LEADS WHEREVER IT EXISTS**, because every other number on the sheet is priced at
-## it; leading with the lucky end described a different raid from the take line two rows down (reported
-## from play). **AN UNBOUNDED END IS STATED, NEVER DROPPED** — the rule this replaced quoted `low`
-## alone whenever `high` ran past the horizon, which is how a lone optimistic figure came to read as
-## the answer. And no branch can produce a bare count: the span rides the lead figure in every one, the
-## hunt readout on the same sheet quoting a round-trip TOTAL that an unqualified denial count read as.
-##
-## The travel split renders only where there is travel to split off — a band standing beside its quarry
-## has none, and "(0 of them travel)" would be a term for nothing.
-static func denial_turns_clause(forecast: Dictionary) -> String:
-    var phrase := denial_turns_phrase(forecast)
-    if phrase == "":
-        return ""
-    var travel := int(forecast.get(DENIAL_TRAVEL_KEY, DENIAL_TRAVEL_UNKNOWN))
-    var span := denial_span(forecast)
-    var turns := int(forecast.get("turns", DENIAL_TURNS_BEYOND_HORIZON))
-    var low := int(forecast.get("low", DENIAL_TURNS_BEYOND_HORIZON))
-    var high := int(forecast.get("high", DENIAL_TURNS_BEYOND_HORIZON))
-    var clause := ""
-    if turns <= DENIAL_TURNS_BEYOND_HORIZON:
-        # The lead figure is the GOOD RUN (`_denial_lead_turns` fell through), so the sentence says so
-        # and says the raid is not expected to finish — never the bare optimistic number.
-        clause = DENIAL_ONLY_GOOD_RUN_LEAD_FORMAT % [phrase, span] + DENIAL_SPREAD_NOT_EXPECTED
-    else:
-        clause = DENIAL_TURNS_LEAD_FORMAT % [phrase, span]
-        if low > DENIAL_TURNS_BEYOND_HORIZON and high > DENIAL_TURNS_BEYOND_HORIZON:
-            # `low == high` is the degenerate distribution: the lead already IS both ends, and
-            # "between 8 and 8" would be a spread for nothing.
-            if low != high:
-                clause += DENIAL_SPREAD_RANGE_FORMAT % [low, high]
-        elif low > DENIAL_TURNS_BEYOND_HORIZON:
-            clause += DENIAL_SPREAD_OPEN_HIGH_FORMAT % low
-    if travel > 0:
-        clause += DENIAL_TRAVEL_SPLIT_FORMAT % travel
-    return clause
-
-## The verdict as one plain sentence — the OUTCOME always, the turn phrase only when that outcome has
-## one to quote and the sim bounded it. **The outcome leads and the number is a clause on it**, which
-## is the structural form of "never render a blank turn count without its outcome": there is no branch
-## in which the number can render alone, and none in which its absence renders as silence.
-static func denial_verdict_text(forecast: Dictionary, herd_name: String) -> String:
-    if not bool(forecast.get("available", false)):
-        return ""
-    var entry := denial_verdict(forecast)
-    # An outcome whose SENTENCE carries the forecast's own length (the `horizon` verdict) composes it here
-    # rather than through the turn clause: the clause states the collapse figures, and this outcome has
-    # none — what it states is how long the projection ran before giving up.
-    var bounded := _denial_bounded_line(entry, forecast, herd_name)
-    var text := bounded if bounded != "" else String(entry["line"]) % herd_name
-    if bool(entry["turns"]):
-        text += denial_turns_clause(forecast)
-    return text
-
-## **WHICH CLOCK THIS SHEET IS QUOTING** — `from launch` where the outbound walk is known, `of raiding`
-## where it is not (the in-flight drawer). The ONE resolution, so the turn clause and the horizon sentence
-## cannot name two different spans in one verdict.
-static func denial_span(forecast: Dictionary) -> String:
-    return DENIAL_SPAN_OF_RAIDING \
-        if int(forecast.get(DENIAL_TRAVEL_KEY, DENIAL_TRAVEL_UNKNOWN)) == DENIAL_TRAVEL_UNKNOWN \
-        else DENIAL_SPAN_FROM_LAUNCH
-
-## The outcome's sentence with the forecast's own LENGTH in it, or `""` when this outcome has no bounded
-## form or the wire carried no horizon. The figure is shifted onto the launch clock by
-## `_denial_turns_from_launch` — the same shift the collapse figures take — so the sentence and the clause
-## beneath it are on one clock; where travel is unknown it stays the raiding-turn count and says so.
-static func _denial_bounded_line(entry: Dictionary, forecast: Dictionary, herd_name: String) -> String:
-    var format := String(entry.get("line_bounded", ""))
-    var horizon := int(forecast.get(DENIAL_HORIZON_TURNS_KEY, FORECAST_HORIZON_UNKNOWN))
-    if format == "" or horizon <= FORECAST_HORIZON_UNKNOWN:
-        return ""
-    var travel := int(forecast.get(DENIAL_TRAVEL_KEY, DENIAL_TRAVEL_UNKNOWN))
-    return format % [herd_name, _denial_turns_from_launch(horizon, travel), denial_span(forecast)]
-
-## …and the same sentence tinted: SIGNAL cyan for a raid that gets there, WARN amber for one that does
-## not. It never reads DANGER — a denial raid that cannot break the herd is a bad bargain, not a
-## refusal (it still launches and keeps working the herd until recalled).
-static func denial_verdict_bbcode(forecast: Dictionary, herd_name: String) -> String:
-    var text := denial_verdict_text(forecast, herd_name)
-    if text == "":
-        return ""
-    var hex := HudStyle.SIGNAL_HEX if String(denial_verdict(forecast)["severity"]) == VERDICT_OK \
-        else HudStyle.WARN_HEX
-    return "[color=#%s]%s[/color]" % [hex, text]
-
-## **THE WASTE, STATED AND NOT ALARMED ABOUT** — what the raid kills, the little it hauls home, and
-## what it leaves dead on the range. Quiet ink, no `⚠`: on a hunt an unhauled kill is a mistake, on a
-## raid it is the mission. `""` when the forecast has no take to describe.
-static func denial_take_bbcode(forecast: Dictionary, herd_name: String) -> String:
-    if not bool(forecast.get("available", false)):
-        return ""
-    var animals := int(forecast.get("animals", 0))
-    if animals <= 0:
-        return ""
-    var text := DENIAL_TAKE_KILLS_FORMAT % [animals, herd_name]
-    # The food only when the quarry actually pays it — the render-only-when-non-zero rule, so an
-    # inedible quarry's raid states its kills alone rather than a false `0.00 food`.
-    var food := float(forecast.get("food", 0.0))
-    if has_component(food):
-        text += DENIAL_TAKE_FOOD_FORMAT % format_magnitude(food)
-    # …and what it brings home in MATERIALS, one clause per material under the same rule. On an
-    # inedible quarry this is the whole of the haul: the raid's kills used to be all its take line
-    # could state, which read as a mission that destroys and salvages nothing.
-    for row in material_payoff_rows(forecast.get(TRIP_DELIVERED_MATERIAL_KEY, [])):
-        var amount := float(row[MATERIAL_PAYOFF_AMOUNT_KEY])
-        if has_component(amount):
-            text += DENIAL_TAKE_MATERIAL_FORMAT % [
-                format_magnitude(amount), String(row[MATERIAL_PAYOFF_ID_KEY])]
-    # …and the waste under the same rule, so nothing here can render a fabricated `0.00`.
-    var wasted := denial_waste_face(forecast)
-    if wasted != "":
-        text += DENIAL_TAKE_LEFT_FORMAT % wasted
-    return "[color=#%s]%s[/color]" % [HudStyle.INK_DIM_HEX, text]
-
-## **WHAT THE RAID LEAVES ON THE RANGE** — the subject of the take line's waste clause, and the ONE
-## spelling of it, so any second surface that states a raid's waste states it in the same words. `""`
-## when the forecast wastes nothing measurable, which is the caller's signal to render no clause at all
-## rather than an empty one.
-##
-## It renders BARE, the take line's own order and the reading an edible quarry has always had, under
-## the render-only-when-non-zero rule the delivered figure one line above already follows — so a wolf
-## pack (which binds no carry and therefore wastes nothing) renders no clause instead of an
-## honest-looking zero. It stated a second, trade-goods term until arc #527 retired that account.
-static func denial_waste_face(forecast: Dictionary) -> String:
-    var food := float(forecast.get("wasted", 0.0))
-    return format_magnitude(food) if has_component(food) else ""
-
-## **THE ONE READING OF `DenialRaidForecastReply.party_needed`** — the smallest party the sim quotes whose raid actually
-## SUCCEEDS in driving this herd past recovery (never a `horizon` row, which only means the projection
-## ran out), `DENIAL_PARTY_NEEDED_NONE` when it quotes none. The stepper's seed and the
-## repelled refusal's count BOTH come through here, so the control and the sentence beside it cannot
-## disagree about the number. It is NOT a cap and may exceed the band's idle workers — that is the
-## honest "you need more people than you have", and only the stepper, which knows the band, clamps it.
-static func denial_party_needed(reply: Dictionary) -> int:
-    return int(reply.get("party_needed", DENIAL_PARTY_NEEDED_NONE))
-
-## The spelled-out reason a denial raid will not get there — `""` for the two outcomes that do, so the
-## sheet renders no line rather than an empty one.
-##
-## **THE REPELLED REFUSAL NAMES THE PARTY THE SIM QUOTES, WHENEVER IT QUOTES ONE.** Which of the
-## outcome's two reasons renders is decided by `denial_party_needed`, never by the wording: with a
-## figure the sentence carries `[quarry, needed]`, without one it falls back to the numberless form
-## that takes the quarry alone. An outcome with no counted variant (every other one) is unaffected.
-static func denial_refusal_reason(forecast: Dictionary, herd: Dictionary, needed: int) -> String:
-    var entry := denial_verdict(forecast)
-    var counted := String(entry.get("reason_counted", ""))
-    if counted != "" and needed > DENIAL_PARTY_NEEDED_NONE:
-        return counted % [herd_display_name(herd), needed]
-    var reason := String(entry["reason"])
-    return "" if reason == "" else reason % herd_display_name(herd)
-
-## **THE ONE CONDITION THAT DISABLES A DENIAL SEND: the band cannot field the party this herd
-## REQUIRES.** Not "the chosen party is too small" — that is the player's call to under-size a raid and
-## it is warned about, not blocked (see `style_send_denial_button`) — but "no party this band can put
-## in the field reaches the requirement at all", which is a fact about the BAND and not a choice.
-##
-## **`DENIAL_PARTY_NEEDED_NONE` IS NOT SHORT-HANDED.** `0` is not "not enough hunters": per
-## `snapshot.fbs` it also covers a quarry nothing can bring into contact (wariness ≥ 1), where more
-## hands never help, and a requirement past the sim's quoting bound. There is no number to compare, so
-## the verdict copy governs and the button behaves as it always has.
-static func denial_is_short_handed(needed: int, idle: int) -> bool:
-    return needed > DENIAL_PARTY_NEEDED_NONE and needed > idle
-
-## …and the sentence that says so, `""` when the band is not short-handed. Both numbers, off the SAME
-## `denial_party_needed` reading the stepper's seed and the repelled refusal use, so the sheet cannot
-## disable a Send over one figure while quoting another.
-static func denial_short_handed_reason(herd: Dictionary, needed: int, idle: int) -> String:
-    if not denial_is_short_handed(needed, idle):
-        return ""
-    return DENIAL_SHORT_HANDED_REASON_FORMAT % [herd_display_name(herd), needed, idle]
-
-## The denial Send button, off the SAME entry the verdict line came from. With no forecast at all (a
-## party size the sim did not sample) it takes the plain primary face rather than a warning it cannot
-## justify.
-##
-## **IT DISABLES IN EXACTLY ONE CASE, AND THE DISTINCTION IS THE WHOLE RULE.** A party the player has
-## CHOSEN to under-size still launches: a raid that cannot break the herd keeps working it until it is
-## recalled (§6 Q2), so a stepped-down `repelled` party warns and the player is trusted, exactly as a
-## slow hunting raid is. That reasoning does not carry to a band that cannot field the required party
-## AT ALL (`short_handed`) — there is no party to trust the player with, so the button goes
-## visible-and-disabled-with-its-reason, the same shape as the sheet's no-quarry branch.
-static func style_send_denial_button(button: Button, forecast: Dictionary,
-        short_handed: bool = false) -> void:
-    if short_handed:
-        button.disabled = true
-        button.text = DENIAL_SHORT_HANDED_BUTTON
-        HudStyle.apply_button(button, "ghost")
-        return
-    button.disabled = false
-    if not bool(forecast.get("available", false)):
-        button.text = String(DENIAL_VERDICTS[DENIAL_OUTCOME_PAST_RECOVERY]["button"])
-        HudStyle.apply_button(button, "primary")
-        return
-    var entry := denial_verdict(forecast)
-    button.text = String(entry["button"])
-    HudStyle.apply_button(button,
-        "primary" if String(entry["severity"]) == VERDICT_OK else "armed")

@@ -78,10 +78,9 @@ const SEAM_OUTLINE_MIN_PIXELS := 200
 const SEAM_BOX_RADII := 2.0
 const TRAVEL_EXPEDITION_ENTITY := 9301
 const HERD_ON_TILE_ID := "game_boar_03"   # herd id used by the selected-hex herd fixture
-# Quarry-targeting state: two herd offsets from the band, one near and one far — the denial pick has
-# no reach rule, so both are valid quarry.
-const QUARRY_NEAR_OFFSET := 2
-const QUARRY_FAR_OFFSET := 6
+# Two herd offsets from the band, one near and one far, for the Trade highlight's "no herd is captured".
+const HERD_NEAR_OFFSET := 2
+const HERD_FAR_OFFSET := 6
 # First worked forage tile of the work fixture — named because the draw-order guard (State A-overlap)
 # parks a herd on exactly this tile so its glyph collides with that tile's yield label.
 const FORAGE_A_X := 7
@@ -748,7 +747,7 @@ func _ready() -> void:
 	# frame that varies cannot be pixel-diffed to prove a refactor changed nothing. What it costs:
 	# every animation renders at a FIXED PHASE rather than being sampled wherever the clock happened
 	# to land. It affects 14 frames — the 11 `map_rivers*` (the shader's `TIME * river_flow_speed`
-	# channel scroll), `map_quarry_targeting` and `map_expeditions` (the `delta`-driven targeting and
+	# channel scroll), `map_trade_highlight` and `map_expeditions` (the `delta`-driven targeting and
 	# awaiting-expedition pulses); every other frame is byte-identical with or without it.
 	#
 	# Nothing is erased by freezing at phase 0, and that was checked against the draw code before it
@@ -1012,6 +1011,56 @@ func _ready() -> void:
 		and String(offsite_a_entry.get(BandOverlayRenderer.HELD_MARK_LABEL_KEY, "")) == "Farm")
 	_assert_map("map_offsite_farm_worked -- an UNWORKED off-site Farm stays unmarked (the control)",
 		_map.secondary_slot_of(offsite_idle_key) == -1)
+
+	# State A-people -- **A WORKED HEX IS OUTLINED IN THE PEOPLE'S COLOUR, FOR EVERY PEOPLE**. Our worked
+	# Farm and Cultivate hexes (band unselected) wear OUR people's outline whatever the job colour; a hex
+	# another people works, a herd another people works, and a hex worked by BOTH (the Farm hex, plus a
+	# second row from the same people that must not add a third outline) each wear one outline per people,
+	# nested in ascending faction id. Rows are `warn_off.foreign_workings` shaped.
+	var people_deer: Dictionary = _map._herd_by_id("game_deer_07")
+	var people_deer_tile := Vector2i(int(people_deer.get("x", -1)), int(people_deer.get("y", -1)))
+	var people_only_tile := Vector2i(OFFSITE_UNWORKED_X, OFFSITE_UNWORKED_Y)
+	var people_both_tile := Vector2i(FORAGE_A_X, FORAGE_A_Y)
+	_map.set_foreign_workings([
+		{"source": {"kind": 0, "x": people_only_tile.x, "y": people_only_tile.y, "herd_id": ""},
+			"x": people_only_tile.x, "y": people_only_tile.y, "faction": PEOPLE_FOREIGN_A, "band": 0},
+		{"source": {"kind": 1, "x": 0, "y": 0, "herd_id": "game_deer_07"},
+			"x": people_deer_tile.x, "y": people_deer_tile.y, "faction": PEOPLE_FOREIGN_B, "band": 0},
+		{"source": {"kind": 0, "x": people_both_tile.x, "y": people_both_tile.y, "herd_id": ""},
+			"x": people_both_tile.x, "y": people_both_tile.y, "faction": PEOPLE_FOREIGN_A, "band": 0},
+		{"source": {"kind": 1, "x": 0, "y": 0, "herd_id": "game_wolf_03"},
+			"x": people_both_tile.x, "y": people_both_tile.y, "faction": PEOPLE_FOREIGN_A, "band": 0},
+	])
+	await _settle()
+	await _save("map_people_outlines")
+	var people_image: Image = await _capture()
+	var people_on: Dictionary = _map._band_overlays._people_on_tiles
+	_assert_map("map_people_outlines -- our worked Farm hex is outlined for OUR people (faction %d)"
+			% HudConst.PLAYER_FACTION_ID,
+		_people_ids_on(people_on, Vector2i(WORK_CULTIVATE_X, WORK_CULTIVATE_Y))
+			== [HudConst.PLAYER_FACTION_ID])
+	_assert_map("map_people_outlines -- a hex another people works gets that people's outline alone",
+		_people_ids_on(people_on, people_only_tile) == [PEOPLE_FOREIGN_A])
+	_assert_map("map_people_outlines -- a herd another people works outlines the herd's tile (beside ours: we hunt it too)",
+		_people_ids_on(people_on, people_deer_tile) == [HudConst.PLAYER_FACTION_ID, PEOPLE_FOREIGN_B])
+	_assert_map("map_people_outlines -- a hex worked by both shows both, once each, in ascending id",
+		_people_ids_on(people_on, people_both_tile) == [HudConst.PLAYER_FACTION_ID, PEOPLE_FOREIGN_A])
+	_assert_people_outline_pixel("map_people_outlines -- the foreign hex's edge is drawn in its people's colour",
+		people_image, people_only_tile, 0, PEOPLE_FOREIGN_A)
+	_assert_people_outline_pixel("map_people_outlines -- the herd tile's edge is drawn in its people's colour",
+		people_image, people_deer_tile, 1, PEOPLE_FOREIGN_B)
+	_assert_people_outline_pixel("map_people_outlines -- our own worked hex's edge is OUR people's colour, not the job's",
+		people_image, Vector2i(WORK_CULTIVATE_X, WORK_CULTIVATE_Y), 0, HudConst.PLAYER_FACTION_ID)
+	_assert_people_outline_pixel("map_people_outlines -- the shared hex's outer outline is ours",
+		people_image, people_both_tile, 0, HudConst.PLAYER_FACTION_ID)
+	_assert_people_outline_pixel("map_people_outlines -- ...and the nested one inside it is theirs",
+		people_image, people_both_tile, 1, PEOPLE_FOREIGN_A)
+	await _assert_people_borders_join()
+	# A delta that omits the warn_off section never reaches the map, so the last rows stand; a world reset clears them.
+	_map._band_overlays.reset_world_state()
+	_assert_map("map_people_outlines -- the world reset clears the foreign workings",
+		_map._band_overlays._foreign_workings.is_empty())
+	_display_snapshot(offsite_snap)
 	_map.set_faction_knowledge({})  # leave the following states on the honest "knows nothing" default
 
 	# State A-far — the SAME worked band on a large grid so fitted hexes go tiny (radius <
@@ -1292,49 +1341,17 @@ func _ready() -> void:
 	_assert_map("…because the SCALED FACTION BAR is what the nameplate is at that zoom",
 		_frame_inks_red_below_hex(below_gate_frame, below_gate_tile, FACTION_BAR_INK_RED_MARGIN))
 
-	# State M2 — PREY targeting (the frame's name predates the row's rename, issue #650): the armed
-	# denial pick asks for a herd, and the map glows the VALID ones. The denial raid has no
-	# beyond-reach rule, so `min_distance` is `QUARRY_NO_REACH_BOUND` — the render-side mirror of
-	# `TargetingController.is_expedition_quarry` — and BOTH visible, huntable herds wear the ring.
+	# The two herds the Trade highlight below must NOT capture, one near the band and one far.
 	_map.set_fow_enabled(false)
-	_display_snapshot(_snapshot_quarry_targeting())
+	_display_snapshot(_snapshot_two_herds())
 	_map.selected_unit_id = -1
 	_map._fit_map_to_view()
-	_map.set_targeting({
-		"active": true, "command": TargetingController.DENY_PICK_COMMAND, "need": "herd",
-		"origin_x": BAND_X, "origin_y": BAND_Y,
-		"min_distance": TargetingController.QUARRY_NO_REACH_BOUND, "context_label": "Band 1",
-	})
-	await _settle()
-	await _save("map_quarry_targeting")
-	_map.set_targeting({})
-
-	# State M3 — THE DENY SHEET'S PASSIVE HIGHLIGHT (issue #529): an open Deny sheet glows every
-	# eligible herd — both here, the denial raid having no beyond-reach rule — with the pick UNARMED.
-	# It is drawn but it is not targeting: no reticle, and only a click on a glowing herd is captured
-	# (it pre-selects the sheet's prey); every other click selects as usual.
-	var near_herd := Vector2i(BAND_X + QUARRY_NEAR_OFFSET, BAND_Y)
-	var far_herd := Vector2i(BAND_X + QUARRY_FAR_OFFSET, BAND_Y)
-	_map.set_targeting({
-		"active": true, TargetingController.TARGETING_PASSIVE_KEY: true,
-		"command": TargetingController.DENY_PICK_COMMAND, "need": "herd",
-		"origin_x": BAND_X, "origin_y": BAND_Y,
-		"min_distance": TargetingController.QUARRY_NO_REACH_BOUND, "context_label": "Band 1",
-	})
-	await _settle()
-	await _save("map_deny_highlight")
-	_assert_map("the Deny highlight is drawn and is not targeting",
-		_map._annotations.has_targeting_overlay() and not _map._annotations.is_targeting_active())
-	_assert_map("…a click on either glowing herd is captured to pre-select it",
-		_map.targeting_click_captures(near_herd.x, near_herd.y)
-			and _map.targeting_click_captures(far_herd.x, far_herd.y))
-	_assert_map("…and a click anywhere else selects as usual",
-		not _map.targeting_click_captures(BAND_X, BAND_Y + 1))
-	_map.set_targeting({})
+	var near_herd := Vector2i(BAND_X + HERD_NEAR_OFFSET, BAND_Y)
+	var far_herd := Vector2i(BAND_X + HERD_FAR_OFFSET, BAND_Y)
 
 	# State M4 — THE TRADE SHEET'S PASSIVE HIGHLIGHT: the hexes of the bands tied LIVE to the sender,
-	# carried on the descriptor as an explicit set and ringed the herd glow's way.
-	var tied_tile := Vector2i(BAND_X + QUARRY_FAR_OFFSET, BAND_Y + 2)
+	# carried on the descriptor as an explicit set and ringed.
+	var tied_tile := Vector2i(BAND_X + HERD_FAR_OFFSET, BAND_Y + 2)
 	_map.set_targeting({
 		"active": true, TargetingController.TARGETING_PASSIVE_KEY: true,
 		"command": TargetingController.VERB_PICK_COMMAND_TRADE, "need": "tile",
@@ -1350,7 +1367,7 @@ func _ready() -> void:
 			and not _map.targeting_click_captures(BAND_X, BAND_Y))
 	_map.set_targeting({})
 
-	# State M5 — EXPEDITION MARKER ART: a scouting, a denying and a trading party wear their bundled
+	# State M5 — EXPEDITION MARKER ART: a scouting and a trading party wear their bundled
 	# `expeditions/` art centred in the dark disc and ring. The trading party is AWAITING, so its orders pulse draws over the art face.
 	_display_snapshot(_snapshot_expedition_art())
 	_map.selected_unit_id = -1
@@ -1365,9 +1382,8 @@ func _ready() -> void:
 		ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_ENVOY) != null
 			and ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_ENVOY)
 				!= ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_SCOUT))
-	_assert_map("scout, deny and trade parties resolve marker art",
+	_assert_map("scout and trade parties resolve marker art",
 		ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_SCOUT) != null
-			and ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_DENY) != null
 			and ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_TRADE) != null)
 
 	# State N — selected TRAVELLING band destination (non-wrapping map): the band reports
@@ -1469,16 +1485,6 @@ func _ready() -> void:
 	_map._fit_map_to_view()
 	await _settle()
 	await _save("map_travel_expedition")
-
-	# State — A RAIDING PARTY'S QUARRY IS MARKED (issue #412). The denial party is outbound to the wolf
-	# pack while the resident band hunts the deer locally: two different routes to a worked source,
-	# both wearing the same red ring and crew badge, because the mark describes the SOURCE and not who
-	# reached it.
-	_display_snapshot(_snapshot_raid_party_quarry())
-	_map.selected_unit_id = TRAVEL_EXPEDITION_ENTITY
-	_map._fit_map_to_view()
-	await _settle()
-	await _save("map_raid_party_quarry")
 
 	# State Q — MULTI-BIOME terrain + edge-blend (Approach B: per-pixel biome-blend shader). Four vertical
 	# bands of the four REAL base textures (the other 33 are noise placeholders): hot_desert_erg /
@@ -3145,6 +3151,177 @@ func _snapshot_ready_probe() -> Dictionary:
 		"herds": [],
 	}
 
+# ---- the "Shared sites" places view (#844) -------------------------------------------------------------------------------------
+## A flat wrapping world: small enough that the map repeats across the canvas (two wrap images), and a big one for far zoom.
+const PLACES_NEAR_W := 24
+const PLACES_NEAR_H := 16
+const PLACES_FAR_W := 220
+const PLACES_FAR_H := 140
+## The player is NOT faction 0 here, so an outline that came from a hard-coded colour would be the wrong one.
+const PLACES_US := 4
+const PLACES_THEM := 1
+## The shade's share of darkness the pixel probe must find over an unlit hex (the shader's alpha).
+const PLACES_SHADE_ALPHA := 0.68
+const PLACES_SHADE_TOLERANCE := 0.06
+## Three mutually touching hexes: 18 edges less the three shared pairs.
+const PEOPLE_BLOCK_EDGES := 12
+## How near, in pixels, two line ends must be to be one border.
+const PEOPLE_JOIN_TOLERANCE := 0.5
+## How near, per channel, a sampled outline pixel must be to the colour it is asserted to be.
+const PLACES_COLOUR_TOLERANCE := 0.12
+## One place hex per state, spread over the near map.
+const PLACES_STATES_AT := {
+	"answer": Vector2i(4, 3), "waiting": Vector2i(9, 3), "refused": Vector2i(14, 3), "paying": Vector2i(19, 3),
+	"held_ours": Vector2i(4, 9), "held_theirs": Vector2i(9, 9), "none": Vector2i(19, 9),
+}
+const PLACES_FAR_RADIUS_CEILING := 10.0
+const PLACES_WORKED_AT := Vector2i(12, 6)
+const PLACES_UNLIT_AT := Vector2i(7, 6)
+const PLACES_SEAM_RIGHT := Vector2i(PLACES_NEAR_W - 1, 6)
+const PLACES_SEAM_LEFT := Vector2i(0, 6)
+## A lit hex must read at least this many times brighter than the shaded ground beside it.
+const PLACES_LIT_BRIGHTER := 1.6
+## The scan around the outline vertex, in pixels, for an anti-aliased line a pixel or two wide.
+const PLACES_OUTLINE_SCAN := 3
+
+
+func _places_flat_snapshot(width: int, height: int) -> Dictionary:
+	var ids: Array = []
+	ids.resize(width * height)
+	var tiles: Array = []
+	for row in height:
+		for col in width:
+			ids[row * width + col] = TERRAIN_ID
+			tiles.append({"entity": row * width + col, "x": col, "y": row, "terrain": TERRAIN_ID})
+	return {"grid": {"width": width, "height": height, "wrap_horizontal": true},
+		"overlays": {"terrain": ids, "channels": {}, "channel_order": PackedStringArray([])},
+		"tiles": tiles, "populations": [], "herds": []}
+
+
+func _places_view(picked: Vector2i) -> Dictionary:
+	var places: Array = []
+	for state in PLACES_STATES_AT:
+		var at: Vector2i = PLACES_STATES_AT[state]
+		places.append({"x": at.x, "y": at.y, "state": state})
+	return {"active": true, "us": PLACES_US, "people": PLACES_THEM, "places": places, "picked": picked,
+		"worked": [PLACES_WORKED_AT]}
+
+
+## The pixel of a hex's centre in the captured image. The map draws in the stretched viewport's units, and the capture
+## is in window pixels, so the scale is the capture's width over the viewport's.
+func _places_pixel(image: Image, hex: Vector2i) -> Vector2i:
+	var centre: Vector2 = _map._hex_center_wrapped(hex.x, hex.y, _map.last_hex_radius, _map.last_origin)
+	var scale := float(image.get_width()) / get_viewport_rect().size.x
+	return Vector2i(int(centre.x * scale), int(centre.y * scale))
+
+
+func _places_ok(condition: bool, label: String) -> void:
+	_assert_map(label, condition)
+
+
+func _places_near(a: Color, b: Color) -> bool:
+	return absf(a.r - b.r) <= PLACES_COLOUR_TOLERANCE and absf(a.g - b.g) <= PLACES_COLOUR_TOLERANCE \
+		and absf(a.b - b.b) <= PLACES_COLOUR_TOLERANCE
+
+
+const PLACES_BAND_AT := Vector2i(2, 12)
+
+
+func _places_view_states() -> void:
+	_map.set_process_unhandled_input(false)
+	_display_snapshot(_places_flat_snapshot(PLACES_NEAR_W, PLACES_NEAR_H))
+	_map._fit_map_to_view()
+	_map.set_places_view({"active": false})
+	await _settle()
+	await _save("map_places_off")
+	var bare: Image = await _capture()
+	var layer: PlacesLayer = _map.places_layer()
+	_places_ok(not _map.places_view_active() and not layer.visible, "places: the view is off until the screen shows")
+	_map.set_places_view(_places_view(Vector2i(-1, -1)))
+	await _settle()
+	_places_ok(_map.places_view_active() and layer.visible, "places: the view is on while the screen shows")
+	for state in PLACES_STATES_AT:
+		var at: Vector2i = PLACES_STATES_AT[state]
+		_places_ok(layer.state_at(at) == state and layer.is_lit(at), "places: %s hex wears its state and is unshaded" % state)
+	_places_ok(not layer.is_lit(PLACES_BAND_AT) and not layer.is_lit(PLACES_UNLIT_AT),
+		"places: a hex with no place on it is shaded, a band's own hex included")
+	_places_ok(layer.glows() and layer.is_processing(), "places: the answer hex glows on the layer's own process, not the map's")
+	var shade := layer.shade_material()
+	_places_ok(is_equal_approx(float(shade.get_shader_parameter("radius")), _map.last_hex_radius)
+		and Vector2(shade.get_shader_parameter("origin")) == _map.last_origin,
+		"places: the shade follows the map's own layout")
+	var bar: WorkBar = _map._work_bar
+	var shade_layer := layer.get_canvas_layer_node()
+	var shade_index: int = shade_layer.layer if shade_layer != null else 0
+	_places_ok(bar != null and bar.canvas_layer != null and bar.get_parent() == bar.canvas_layer
+		and bar.canvas_layer.layer == WorkBar.LAYER_INDEX and bar.canvas_layer.layer > shade_index,
+		"places: the work bar rides a canvas layer above the shade (%d over %d), so the shade never dims it" % [WorkBar.LAYER_INDEX, shade_index])
+	var shaded: Image = await _capture()
+	if bare != null and shaded != null:
+		var unlit := _places_pixel(shaded, PLACES_UNLIT_AT)
+		var before := bare.get_pixelv(unlit)
+		var after := shaded.get_pixelv(unlit)
+		var darker := 1.0 - (after.get_luminance() / maxf(before.get_luminance(), 0.0001))
+		_places_ok(absf(darker - PLACES_SHADE_ALPHA) <= PLACES_SHADE_TOLERANCE,
+			"places: an unlit hex is shaded by %.2f (got %.2f)" % [PLACES_SHADE_ALPHA, darker])
+		# Our own worked hex keeps a thin outline in OUR people's colour (the lookup's, for a player that is not faction 0).
+		var ours := WarnOffPlaces.people_color(PLACES_US)
+		var default_ours := WarnOffPlaces.people_color(HudConst.PLAYER_FACTION_ID)
+		_places_ok(not _places_near(ours, default_ours), "places: precondition, the player's colour is not the default faction's")
+		var corner: Vector2 = _map._hex_center(PLACES_WORKED_AT.x, PLACES_WORKED_AT.y, _map.last_hex_radius, _map.last_origin) \
+			+ Vector2(0.0, -_map.last_hex_radius * PlacesLayer.WORKED_INSET)
+		var scale := float(shaded.get_width()) / get_viewport_rect().size.x
+		var hit := false
+		var bright := false
+		for dy in range(-PLACES_OUTLINE_SCAN, PLACES_OUTLINE_SCAN + 1):
+			for dx in range(-PLACES_OUTLINE_SCAN, PLACES_OUTLINE_SCAN + 1):
+				var sample := shaded.get_pixelv(Vector2i(int(corner.x * scale) + dx, int(corner.y * scale) + dy))
+				hit = hit or _places_near(sample, ours.darkened(PLACES_SHADE_ALPHA))
+				bright = bright or _places_near(sample, ours)
+		_places_ok(hit and not bright and not layer.is_lit(PLACES_WORKED_AT),
+			"places: a shaded worked hex's outline is the player's own colour, shaded with it")
+		var lit_hex: Vector2i = PLACES_STATES_AT["none"]
+		_places_ok(layer.worked_color(lit_hex) == ours, "places: a lit hex keeps the player's colour at full strength")
+		_places_ok(PlacesLayer.PICKED_COLOR == Color.WHITE, "places: the picked hex's outline is white")
+	await _save("map_places_states")
+	# The wrap seam: with the seam in the middle of the screen, the hexes on both sides of it are place hexes and both are lit.
+	var seam_places: Array = [{"x": PLACES_SEAM_RIGHT.x, "y": PLACES_SEAM_RIGHT.y, "state": "answer"},
+		{"x": PLACES_SEAM_LEFT.x, "y": PLACES_SEAM_LEFT.y, "state": "none"}]
+	_map.set_places_view({"active": true, "us": PLACES_US, "people": PLACES_THEM, "places": seam_places,
+		"picked": Vector2i(-1, -1), "worked": []})
+	_map.focus_on_tile(PLACES_SEAM_LEFT.x, PLACES_SEAM_LEFT.y)
+	await _settle()
+	var seam: Image = await _capture()
+	if seam != null:
+		var ground := seam.get_pixelv(_places_pixel(seam, Vector2i(PLACES_SEAM_LEFT.x + 3, 6))).get_luminance()
+		for hex in [PLACES_SEAM_LEFT, PLACES_SEAM_RIGHT]:
+			var lit := seam.get_pixelv(_places_pixel(seam, hex)).get_luminance()
+			_places_ok(lit > ground * PLACES_LIT_BRIGHTER, "places: seam hex %s is lit across the wrap (%.2f over ground %.2f)" % [hex, lit, ground])
+	await _save("map_places_wrap")
+	_map._fit_map_to_view()
+	# The picked hex.
+	_map.set_places_view(_places_view(PLACES_STATES_AT["refused"]))
+	await _settle()
+	await _save("map_places_picked")
+	# Other peoples' outlines are not drawn in this view, and they come back with it off.
+	_places_ok(_map._band_overlays.outlines_off, "places: other peoples' outlines are off while the view is on")
+	_map.set_places_view({"active": false})
+	_places_ok(not _map._band_overlays.outlines_off, "places: and back when it is off")
+	# Far zoom: hexes a few pixels wide, at a world far bigger than the canvas.
+	_display_snapshot(_places_flat_snapshot(PLACES_FAR_W, PLACES_FAR_H))
+	_map._fit_map_to_view()
+	var far_places: Array = []
+	for i in 60:
+		far_places.append({"x": (11 + i * 7) % PLACES_FAR_W, "y": 6 + (i * 13) % (PLACES_FAR_H - 12), "state": "none" if i % 5 else "answer"})
+	_map.set_places_view({"active": true, "us": PLACES_US, "people": PLACES_THEM, "places": far_places,
+		"picked": Vector2i(-1, -1), "worked": []})
+	await _settle()
+	_places_ok(_map.places_view_active() and _map.last_hex_radius < PLACES_FAR_RADIUS_CEILING,
+		"places: far zoom, the hexes are %.1f px and the view still draws" % _map.last_hex_radius)
+	await _save("map_places_far")
+	_map.set_places_view({"active": false})
+	await _settle()
+
 ## The ONE failure sink, so `_failures` cannot drift from what was printed. Every caller passes the
 ## text AFTER the `FAIL` token, which is what the output scanning keys on.
 func _fail(message: String) -> void:
@@ -3409,6 +3586,92 @@ func _tokens_all_in(text: String, haystack: String) -> bool:
 		if not have.has(token):
 			return false
 	return true
+
+## Two foreign peoples for the people-outline state; ids chosen so ascending order differs from insertion order.
+const PEOPLE_FOREIGN_A := 1
+const PEOPLE_FOREIGN_B := 2
+## How near (RGB distance) the sampled pixel must be to the people's colour. The outline is drawn at
+## `WORKED_TILE_OUTLINE_ALPHA` over terrain, so the residual is the terrain's share of the blend.
+const PEOPLE_PROBE_TOLERANCE := 0.3
+
+## The faction ids drawn on one hex, ascending (what the renderer noted this frame).
+func _people_ids_on(people_on: Dictionary, tile: Vector2i) -> Array:
+	if not people_on.has(tile):
+		return []
+	var ids: Array = ((people_on[tile] as Dictionary)["factions"] as Dictionary).keys()
+	ids.sort()
+	return ids
+
+## Sample the frame on the `nest`-th outline of `tile` and require it to be near `faction`'s colour from
+## the one lookup, `MapView.faction_color`.
+## **TOUCHING HEXES OF ONE PEOPLE SHARE ONE OUTER BORDER.** A block of three, a lone hex, and a second people against the block:
+## the shared edges draw nothing, every line's end meets another's, and where the two peoples touch each keeps its own line.
+func _assert_people_borders_join() -> void:
+	var block: Array[Vector2i] = [Vector2i(6, 1), Vector2i(7, 1), Vector2i(7, 2)]
+	var lone := Vector2i(1, 1)
+	var beside := Vector2i(8, 1)
+	var rows: Array = []
+	for hex in block + [lone]:
+		rows.append({"x": hex.x, "y": hex.y, "faction": PEOPLE_FOREIGN_A, "band": 0, "source": {}})
+	rows.append({"x": beside.x, "y": beside.y, "faction": PEOPLE_FOREIGN_B, "band": 0, "source": {}})
+	_map.set_foreign_workings(rows)
+	await _settle()
+	await _save("map_people_borders_join")
+	var overlays: BandOverlayRenderer = _map._band_overlays
+	var radius: float = _map.last_hex_radius
+	var edges := 0
+	var ends: Array[Vector2] = []
+	for hex in block:
+		for run in overlays.people_outline_runs(hex, PEOPLE_FOREIGN_A, radius):
+			edges += run.size() - 1
+			ends.append(run[0])
+			ends.append(run[run.size() - 1])
+	var hanging := 0
+	for i in ends.size():
+		var met := false
+		for j in ends.size():
+			met = met or (i != j and ends[i].distance_to(ends[j]) <= PEOPLE_JOIN_TOLERANCE)
+		hanging += 0 if met else 1
+	_assert_map("map_people_borders_join -- three touching hexes draw %d edges (their outer %d of 18)" % [edges, PEOPLE_BLOCK_EDGES],
+		edges == PEOPLE_BLOCK_EDGES)
+	_assert_map("map_people_borders_join -- the border closes: %d of %d line ends hang" % [hanging, ends.size()],
+		not ends.is_empty() and hanging == 0)
+	var alone := overlays.people_outline_runs(lone, PEOPLE_FOREIGN_A, radius)
+	_assert_map("map_people_borders_join -- a lone hex keeps its whole outline",
+		alone.size() == 1 and alone[0].size() == 7 and alone[0][0] == alone[0][6])
+	var theirs := overlays.people_outline_runs(beside, PEOPLE_FOREIGN_B, radius)
+	_assert_map("map_people_borders_join -- another people's hex against the block joins nothing and keeps its own line",
+		theirs.size() == 1 and theirs[0].size() == 7)
+
+
+func _assert_people_outline_pixel(label: String, image: Image, tile: Vector2i, nest: int, faction: int) -> void:
+	if image == null:
+		_assert_map(label, false)
+		return
+	var radius: float = _map.last_hex_radius
+	var noted: Dictionary = _map._band_overlays._people_on_tiles.get(tile, {})
+	if noted.is_empty():
+		_assert_map(label + " (hex not noted)", false)
+		return
+	var center: Vector2 = noted["center"]
+	var points: PackedVector2Array = _map._hex_points(center,
+		radius * (1.0 - BandOverlayRenderer.PEOPLE_OUTLINE_INSET - BandOverlayRenderer.PEOPLE_OUTLINE_INSET_STEP * nest))
+	# Marker plates dock on some edges, so the claim is that the BEST of the six edge midpoints carries
+	# the people's colour.
+	var want: Color = MAP_VIEW.faction_color(faction, Color.MAGENTA)
+	var dist := INF
+	for edge in range(points.size()):
+		var probe: Vector2 = (points[edge] + points[(edge + 1) % points.size()]) * 0.5
+		# The map draws in its own local space (the interface scale is counter-applied to it), so the probe
+		# goes through the map's transform to reach a pixel of the captured viewport.
+		probe = _map.get_global_transform_with_canvas() * probe
+		probe = get_viewport().get_final_transform() * probe
+		var px := Vector2i(int(round(probe.x)), int(round(probe.y)))
+		if px.x < 0 or px.y < 0 or px.x >= image.get_width() or px.y >= image.get_height():
+			continue
+		var sampled: Color = image.get_pixelv(px)
+		dist = minf(dist, Vector3(sampled.r - want.r, sampled.g - want.g, sampled.b - want.b).length())
+	_assert_map("%s (distance %.2f)" % [label, dist], dist <= PEOPLE_PROBE_TOLERANCE)
 
 func _assert_map(label: String, condition: bool) -> void:
 	if condition:
@@ -4652,27 +4915,6 @@ func _expedition(entity: int, x: int, y: int, phase: String) -> Dictionary:
 		"is_traveling": phase != "awaiting",
 	}
 
-## A RAIDING party and its quarry (issue #412). A denial party carries its target on the COHORT
-## (`expedition_target_herd`) rather than in `labor_assignments`, so before this it was the one kind of
-## work the map never marked: the party walked and the map never said what it was walking to. The
-## resident band beside it hunts a DIFFERENT herd locally, so the frame shows both routes to a marked
-## source in one picture — and the party is still `outbound`, which is exactly when "this herd is
-## already claimed" is worth knowing.
-func _snapshot_raid_party_quarry() -> Dictionary:
-	var snap := _base_snapshot(_band([
-		{"kind": "hunt", "workers": 3, "fauna_id": "game_deer_07", "floor": WORK_PEAK_FLOOR,
-			"target_x": 13, "target_y": 6, "actual_yield": 0.20, "sustainable_yield": 0.20,
-			"overdraws": false},
-	], 2, 0), [_deer_herd(), _pelt_only_wolf_herd()])
-	var party := _expedition(TRAVEL_EXPEDITION_ENTITY, 8, 5, "outbound")
-	party["id"] = "Raid Party"
-	party["expedition_mission"] = HudExpeditionVocab.EXPEDITION_MISSION_DENY
-	party["expedition_target_herd"] = "game_wolf_03"
-	party["travel_target_x"] = 11
-	party["travel_target_y"] = 4
-	snap["populations"].append(party)
-	return snap
-
 func _snapshot_expeditions() -> Dictionary:
 	var snap := _base_snapshot(_band([], 2, 5), [])
 	# Two expeditions alongside the resident band: one outbound, one awaiting (pulsing ring).
@@ -5090,23 +5332,19 @@ func _snapshot_far_zoom() -> Dictionary:
 		"food_modules": [{"x": cx - 1, "y": cy + 1, "module": "berry_patch", "kind": "forage"}],
 	}
 
-## Two huntable, visible herds, one near the band and one far: the denial pick admits both, so both
-## wear the ring.
-func _snapshot_quarry_targeting() -> Dictionary:
+## Two huntable, visible herds, one near the band and one far.
+func _snapshot_two_herds() -> Dictionary:
 	return _base_snapshot(_band([], 2, 5), [
 		{"id": "game_deer_79", "label": "Roe Deer (game_deer_79)",
-			"x": BAND_X + QUARRY_NEAR_OFFSET, "y": BAND_Y, "biomass": 500.0, "huntable": true},
+			"x": BAND_X + HERD_NEAR_OFFSET, "y": BAND_Y, "biomass": 500.0, "huntable": true},
 		{"id": "game_boar_04", "label": "Wild Boar (game_boar_04)",
-			"x": BAND_X + QUARRY_FAR_OFFSET, "y": BAND_Y, "biomass": 800.0, "huntable": true},
+			"x": BAND_X + HERD_FAR_OFFSET, "y": BAND_Y, "biomass": 800.0, "huntable": true},
 	])
 
-## One party per mission for the marker-art frame: scout, deny, trade and station.
+## One party per mission for the marker-art frame: scout, trade and station.
 func _snapshot_expedition_art() -> Dictionary:
 	var snap := _base_snapshot(_band([], 2, 5), [_deer_herd()])
 	snap["populations"].append(_expedition(9211, 11, 3, "outbound"))
-	var deny := _expedition(9212, 5, 9, "outbound")
-	deny["expedition_mission"] = HudExpeditionVocab.EXPEDITION_MISSION_DENY
-	snap["populations"].append(deny)
 	var trade := _expedition(9213, 10, 8, "awaiting")
 	trade["expedition_mission"] = HudExpeditionVocab.EXPEDITION_MISSION_TRADE
 	snap["populations"].append(trade)
@@ -8683,6 +8921,7 @@ func _unit_symbol_states() -> void:
 	await _station_walk_state()
 	await _home_guard_badge_states()
 	await _unit_symbol_legend_state()
+	await _places_view_states()
 
 ## **ONE HEX, EVERY OCCUPANT -- A CITY BAND, AN OWN UNIT, A HERD AND A WOOD WORKING.** The unit symbol's fan is an
 ## occupant of the hex's secondary slot system (it claims a slot ahead of herds, food and workings), so on a crowded
@@ -9781,7 +10020,7 @@ func _command_range_state() -> void:
 		(_map.command_range_marks().model().get("full", []) as Array).size() == full.size())
 	_map.set_command_range({})
 
-## **THE CAMP-UNDER-ATTACK MARKS** (`CampStoryRenderer`): a dashed reach ring round the camp an army closes on and an
+## **THE CAMP-UNDER-ATTACK MARKS** (`CampStoryRenderer`): an amber outline in the hex of the camp an army closes on and an
 ## arrow from the army, the occupier's flag over an occupied camp, and a battle drawn INTO its hex (swords, a double outline
 ## and a wash) in the state's ink, at the three zoom levels the map's own radius thresholds give.
 const STORY_FIELD_BATTLE_ID := 2
@@ -9803,8 +10042,12 @@ func _camp_story_marks_state() -> void:
 	await _settle()
 	await _save("map_camp_story")
 	var story: Dictionary = _map.camp_story_marks().story()
-	_assert_map("camp story - the map holds a reach ring and arrow, a flag and a battlefield mark",
+	_assert_map("camp story - the map holds a threatened camp and arrow, a flag and a battlefield mark",
 		story["closing"].size() == 1 and story["occupied"].size() == 1 and story["battlefields"].size() == 1)
+	_assert_map("camp story - the camp an army closes on is outlined once, though two come",
+		_threatened_by([STORY_THREAT_CAMP, STORY_THREAT_CAMP], []) == [STORY_THREAT_CAMP])
+	_assert_map("camp story - a hex that holds a battle keeps the battle's mark alone",
+		_threatened_by([STORY_THREAT_CAMP], [STORY_THREAT_CAMP]).is_empty())
 	_assert_map("camp story - a fighting battle keeps the map redrawing for its pulse",
 		_map.camp_story_marks().has_fighting())
 	# One battle in each state, side by side, at the three zoom levels.
@@ -9842,6 +10085,15 @@ func _camp_story_marks_state() -> void:
 	_map.set_camp_story({})
 	await _settle()
 	_assert_map("camp story - an empty story draws nothing", _map.camp_story_marks().story().is_empty())
+
+const STORY_THREAT_CAMP := Vector2i(4, 4)
+
+## The camps a story outlines, given where its armies are heading and which hexes hold a battle.
+func _threatened_by(camps: Array, battles: Array) -> Array:
+	var marks := CampStoryRenderer.new(_map)
+	marks.set_story({"closing": camps.map(func(tile: Vector2i) -> Dictionary: return {"from": Vector2i.ZERO, "to": tile}),
+		"battlefields": battles.map(func(tile: Vector2i) -> Dictionary: return {"tile": tile})})
+	return marks.threatened_camps()
 
 func _unit_symbol_legend_state() -> void:
 	var legend := UnitSymbolLegend.new()

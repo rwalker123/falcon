@@ -168,11 +168,12 @@ const WORKED_ONCE: u32 = 1;
 /// tick, nearest first, so the decide budget is never spent on questions.
 pub const CREW_TAKE_ASKS_PER_TICK: u32 = 8;
 
-/// **How far a band walks in a turn**, restated from `core_sim/src/data/labor_config.json` →
-/// `band_move_tiles_per_turn` (`1`), which is also a work party's walking speed: the seat cannot
-/// read the sim's config, and a split's travel and a party's walk are priced in turns. The
-/// server's value is the authority.
-pub(crate) const BAND_MOVE_TILES_PER_TURN: u32 = 1;
+/// **The turns `band` takes to walk `tiles` hexes of open ground** at the pace its frame publishes
+/// (`bandMoveTilesPerTurn`, hexes a turn). Closed ground and roads change a real walk's time, so
+/// this is an estimate.
+pub(crate) fn turns_to_walk(band: &PopulationCohortState, tiles: u32) -> u32 {
+    (tiles as f32 / band.band_move_tiles_per_turn).ceil() as u32
+}
 
 /// A work party's pack walks the posting's distance twice before it counts: out with the crew,
 /// home with the load.
@@ -549,8 +550,10 @@ impl SeatMemory {
                 let curve_first_load = curve
                     .row(row.workers)
                     .map_or(0, |at_crew| at_crew.first_load);
-                let first_load = curve_first_load
-                    .max(PARTY_LEGS * row.walk_tiles.div_ceil(BAND_MOVE_TILES_PER_TURN));
+                let first_load = curve_first_load.max(
+                    view.band(band_id)
+                        .map_or(0, |band| PARTY_LEGS * turns_to_walk(band, row.walk_tiles)),
+                );
                 (
                     likely,
                     first_load + (curve.body_food / likely).ceil().max(1.0) as u32,
@@ -1254,6 +1257,9 @@ mod tests {
     }
 
     /// A view at `tick` whose raster has tile (1, 0) active, (2, 0) discovered, the rest unexplored.
+    /// The walking pace a fixture band publishes, in hexes a turn.
+    const PACE: f32 = 1.5;
+
     fn a_view_at(tick: u64) -> SeatView {
         let mut snapshot = WorldSnapshot::default();
         snapshot.header.tick = tick;
@@ -2110,11 +2116,13 @@ mod tests {
         view.snapshot.populations.push(PopulationCohortState {
             faction: FACTION,
             band_id: BAND,
+            band_move_tiles_per_turn: PACE,
             ..Default::default()
         });
         a_hunt_of(&mut view, CREW, 0.0);
         view.snapshot.populations[0].labor_assignments[0].walk_tiles = WALK_TILES;
-        let window = PARTY_LEGS * WALK_TILES.div_ceil(BAND_MOVE_TILES_PER_TURN) + KILL_WINDOW;
+        let window =
+            PARTY_LEGS * turns_to_walk(&view.snapshot.populations[0], WALK_TILES) + KILL_WINDOW;
         for turn in 1..=window {
             memory.observe(&view, FACTION);
             let record = memory.realized(&herd).unwrap();

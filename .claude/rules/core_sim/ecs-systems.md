@@ -139,18 +139,14 @@ Per-faction visibility tracking with three states: `Unexplored` (never seen), `D
 
 **Turn Flow** (`TurnStage::Visibility` after Population, before Crisis):
 1. `clear_active_visibility` - Reset Active tiles to Discovered
-2. `prune_sweep_tracker` - Forget sweep positions of despawned cohorts
-3. `calculate_visibility` - Compute visibility from units/settlements
-4. `apply_visibility_decay` - Decay old Discovered tiles to Unexplored (disabled by default; permanent memory)
-5. `discover_sites` - Record any `SiteTag` tile a faction has ever seen into `DiscoveredSites`, apply the reward, push a `SiteDiscovered` feed entry (see "Wondrous Sites")
+2. `calculate_visibility` - Compute visibility from units/settlements
+3. `apply_visibility_decay` - Decay old Discovered tiles to Unexplored (disabled by default; permanent memory)
+4. `discover_sites` - Record any `SiteTag` tile a faction has ever seen into `DiscoveredSites`, apply the reward, push a `SiteDiscovered` feed entry (see "Wondrous Sites")
 
 **Visibility Sources**:
 - **Units**: `PopulationCohort` with `StartingUnit` marker provides sight from its
-  `current_tile`. Because a unit can move several tiles in one turn (see
-  `estimate_travel_turns`, travel interpolation), `calculate_visibility` reveals
-  the whole **corridor** it swept from its previous position (tracked in
-  `VisibilitySweepTracker`) to the current one — not just the endpoint — so
-  passed-over tiles are seen (`corridor_tiles`).
+  `current_tile`, and from every hex it walked this turn (`movement::TurnWalks`), so passed-over tiles are
+  seen. A unit with no walk record sees from where it stands.
 - **Worked sources** (labor): a band's workers are physically out at the sources they
   work, so those spots provide fog reveal too. For each assignment in the cohort's
   `LaborAllocation`, `calculate_visibility` adds a worked source tile — a **Forage**
@@ -225,7 +221,6 @@ to compensate**: narrowing the diagonals is the fix.
 - `line_of_sight`: `enabled`, `blocking_terrain_tags`
 - `terrain_detection`: `tiles_per_unit` — the scale that turns `detection_modifier` into tiles (`connections.md`)
 - `size_sight_bonus`: `threshold_people`, `people_per_tile`, `max_tiles` — the large-group bonus (`connections.md`)
-- `movement`: `max_sweep_tiles` (cap on the corridor length revealed for a single-turn move; keep above the real max per-turn move distance so genuine moves sweep fully — see `corridor_tiles`)
 
 **Snapshot Export**: `visibility_raster` emits a per-faction `ScalarRasterState` (fixed-point i64 samples) encoding Unexplored=0.0, Discovered=0.5, Active=1.0; the client decodes these to floats and renders black / cloudy / full-color. (`FactionVisibilityMap::to_byte_raster` still exists as a 0/1/2 byte view, but is not the snapshot export.)
 

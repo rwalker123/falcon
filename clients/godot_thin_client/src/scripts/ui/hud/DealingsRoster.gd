@@ -38,8 +38,10 @@ static func direction_of(dealing: Dictionary, band_id: int) -> int:
 		return DIRECTION_INCOMING
 	return DIRECTION_OUTGOING
 
+## A dealing that waits on the PEOPLES tab, never the Trade tab: a treaty proposal, a demand to leave, a
+## stay offer or an offer of peace (`HudWarnVocab.NON_TRADE_KINDS`).
 static func is_treaty(dealing: Dictionary) -> bool:
-	return String(dealing.get("kind", "")) == HudDealingsVocab.KIND_TREATY_PROPOSAL
+	return HudWarnVocab.NON_TRADE_KINDS.has(String(dealing.get("kind", "")))
 
 ## A gift: an offer-kind dealing the sender made with no return in mind (`terms == gift`). It is read as
 ## a gift and accepted bare, like a reply -- there is nothing to name back.
@@ -56,9 +58,18 @@ static func trade_rows(band_id: int, band_labor: HudBandLaborState) -> Array:
 	return band_labor.dealings_for_band(band_id).filter(
 		func(dealing: Dictionary) -> bool: return not is_treaty(dealing))
 
+## What waits on this band on the Peoples tab: the treaty proposals, offers of peace, and the demands and stay offers
+## addressed to it. **A demand or stay offer this band SENT is not listed**: it prints a place and grows without limit,
+## and the "Shared sites" panel's Waiting count holds it.
 static func treaty_rows(band_id: int, band_labor: HudBandLaborState) -> Array:
 	return band_labor.dealings_for_band(band_id).filter(
-		func(dealing: Dictionary) -> bool: return is_treaty(dealing))
+		func(dealing: Dictionary) -> bool:
+			return is_treaty(dealing) and not (direction_of(dealing, band_id) == DIRECTION_OUTGOING
+				and is_source_dealing(dealing)))
+
+## A demand or a stay offer: the two dealings that are about a place.
+static func is_source_dealing(dealing: Dictionary) -> bool:
+	return [HudWarnVocab.KIND_DEMAND, HudWarnVocab.KIND_STAY_OFFER].has(String(dealing.get("kind", "")))
 
 ## **THE ROSTER'S ORDER**: what waits on this band first (ids ascending: the sim's monotonic ids make
 ## it a pure function of the rows), then what this band waits on.
@@ -171,6 +182,50 @@ static func build_treaty_block(band_id: int, band_labor: HudBandLaborState,
 	var rows := _make_rows_box()
 	block.add_child(rows)
 	_fill_rows(rows, rows_data, band_labor, band_id, actions)
+	return block
+
+## **WHAT WAITS ON A WHOLE PEOPLE** (the tribe and city pages' Peoples tab): every band's treaty rows, once each, answers owed
+## first. Each entry is `{dealing, band_id}`, the band being the one whose seat the row reads from.
+static func group_treaty_rows(band_ids: Array, band_labor: HudBandLaborState) -> Array:
+	var incoming: Array = []
+	var outgoing: Array = []
+	var seen: Dictionary = {}
+	for band_id in band_ids:
+		for dealing_variant in ordered(treaty_rows(int(band_id), band_labor), int(band_id)):
+			var dealing: Dictionary = dealing_variant
+			var id := int(dealing.get("id", 0))
+			if seen.has(id):
+				continue
+			seen[id] = true
+			var entry := {"dealing": dealing, "band_id": int(band_id)}
+			if direction_of(dealing, int(band_id)) == DIRECTION_INCOMING:
+				incoming.append(entry)
+			else:
+				outgoing.append(entry)
+	incoming.append_array(outgoing)
+	return incoming
+
+## How many of those wait on OUR answer: the Peoples tab's badge (hot).
+static func group_awaiting_count(band_ids: Array, band_labor: HudBandLaborState) -> int:
+	var count := 0
+	for entry in group_treaty_rows(band_ids, band_labor):
+		if direction_of(entry["dealing"], int(entry["band_id"])) == DIRECTION_INCOMING:
+			count += 1
+	return count
+
+## The block for those rows, `null` where none waits.
+static func build_group_treaty_block(band_ids: Array, band_labor: HudBandLaborState,
+		actions: Dictionary = {}) -> VBoxContainer:
+	var entries := group_treaty_rows(band_ids, band_labor)
+	if entries.is_empty():
+		return null
+	var block := HudWidgets.make_zone_block()
+	block.name = HudDealingsVocab.TREATY_BLOCK_NAME
+	block.add_child(_build_head(entries.size()))
+	var rows := _make_rows_box()
+	block.add_child(rows)
+	for entry in entries:
+		rows.add_child(_build_row(entry["dealing"], band_labor, int(entry["band_id"]), actions))
 	return block
 
 # ---- ON THE ROAD -------------------------------------------------------------------------------------
@@ -367,6 +422,19 @@ static func what_text(dealing: Dictionary, direction: int, band_id: int,
 		var terms := HudDealingsVocab.terms_text(Dictionary(dealing.get("treaty", {})))
 		return (HudDealingsVocab.TREATY_IN_FORMAT if incoming \
 			else HudDealingsVocab.TREATY_OUT_FORMAT) % terms
+	if kind == HudWarnVocab.KIND_DEMAND:
+		var noun := HudWarnVocab.source_noun(Dictionary(dealing.get("source", {})))
+		return HudWarnVocab.ANSWER_DEMAND_FORMAT % noun
+	if kind == HudWarnVocab.KIND_STAY_OFFER:
+		var stay_noun := HudWarnVocab.source_noun(Dictionary(dealing.get("source", {})))
+		var pay := HudDealingsVocab.goods_text(Dictionary(dealing.get("pay_goods", {})))
+		return HudWarnVocab.ANSWER_STAY_FORMAT % [pay, stay_noun, int(dealing.get("stay_turns", 0))]
+	if kind == HudWarnVocab.KIND_PEACE:
+		var given := HudDealingsVocab.goods_text(Dictionary(dealing.get("goods_sent", {})))
+		var has_goods := not HudDealingsVocab.goods_are_empty(Dictionary(dealing.get("goods_sent", {})))
+		if not incoming:
+			return HudWarnVocab.OUT_PEACE
+		return HudWarnVocab.ANSWER_PEACE_GOODS_FORMAT % given if has_goods else HudWarnVocab.ANSWER_PEACE
 	var sent := HudDealingsVocab.goods_text(Dictionary(dealing.get("goods_sent", {})))
 	if is_gift(dealing):
 		return (HudDealingsVocab.GIFT_IN_FORMAT if incoming else HudDealingsVocab.GIFT_OUT_FORMAT) % sent
@@ -399,9 +467,11 @@ static func what_text(dealing: Dictionary, direction: int, band_id: int,
 ## Every line is one line, clipped with an ellipsis, so a row cannot wrap to a third; the hover carries
 ## the whole sentence.
 static func _build_row(dealing: Dictionary, band_labor: HudBandLaborState, band_id: int,
-		actions: Dictionary) -> VBoxContainer:
+		actions: Dictionary) -> Control:
 	var direction := direction_of(dealing, band_id)
 	var incoming := direction == DIRECTION_INCOMING
+	if incoming and is_source_dealing(dealing):
+		return _build_places_line(dealing, actions)
 	var reply := is_reply(dealing)
 	var turns := int(dealing.get("turns_left", 0))
 	var who := who_text(dealing, direction, band_labor)
@@ -470,6 +540,37 @@ static func _build_row(dealing: Dictionary, band_labor: HudBandLaborState, band_
 	row.add_child(_build_actions(dealing, actions, party))
 	return row
 
+## A demand or a stay offer waiting on us is ONE line: who, what, the turns left (only when the wire carries them) and
+## `Answer →`, which opens the "Shared sites" screen on that place. Its answers live there.
+static func _build_places_line(dealing: Dictionary, actions: Dictionary) -> HBoxContainer:
+	var line := HBoxContainer.new()
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_theme_constant_override("separation", HudWorkVocab.ZONE_HEAD_SEPARATION)
+	line.set_meta(HudDealingsVocab.ROW_META, int(dealing.get("id", 0)))
+	var name := FactionMark.faction_name(int(dealing.get("sender_faction", HudConst.NO_FACTION_ID)))
+	var format := HudWarnVocab.ORB_DEMAND_FORMAT if String(dealing.get("kind", "")) == HudWarnVocab.KIND_DEMAND \
+		else HudWarnVocab.ORB_STAY_FORMAT
+	line.add_child(_cell(HudDealingsVocab.INCOMING_GLYPH, HudStyle.SIGNAL))
+	var words := _line_label(format % name, HudStyle.INK, HudWorkVocab.WORK_ROW_FONT_SIZE)
+	words.name = HudWarnVocab.WAITING_LINE_NAME_PREFIX + "Words"
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(words)
+	if dealing.has("turns_left"):
+		var window := _cell(HudDealingsVocab.turns_left_text(int(dealing["turns_left"])), HudStyle.WARN)
+		HudWidgets.set_label_tooltip(window, HudDealingsVocab.TURNS_LEFT_TOOLTIP)
+		line.add_child(window)
+	var callback: Callable = actions.get(HudDealingsVocab.ANSWER_PLACES, Callable())
+	var link := HudWidgets.build_inline_link(HudWarnVocab.ACTION_ANSWER_LINK, HudStyle.SIGNAL,
+		func() -> void:
+			if callback.is_valid():
+				callback.call(dealing))
+	link.name = HudWarnVocab.WAITING_LINE_NAME_PREFIX + "Answer"
+	link.tooltip_text = HudWarnVocab.TIP_ANSWER_LINK
+	link.set_meta(HudDealingsVocab.ACTION_META, HudDealingsVocab.ANSWER_PLACES)
+	link.disabled = not callback.is_valid()
+	line.add_child(link)
+	return line
+
 ## The incoming row's strip: `Accept · Refuse · Counter`. An offer cannot be countered (the receiver
 ## names the return in its accept); a REPLY cannot either, and names nothing -- it is `Take it · Walk
 ## home`, which send the same accept and refuse. Every other kind has all three. Each is greyed with its
@@ -483,7 +584,15 @@ static func _build_actions(dealing: Dictionary, actions: Dictionary,
 	var is_offer := String(dealing.get("kind", "")) == HudDealingsVocab.KIND_OFFER
 	var gift := is_gift(dealing)
 	var entries: Array[Dictionary] = []
-	if is_reply(dealing):
+	var kind := String(dealing.get("kind", ""))
+	if kind == HudWarnVocab.KIND_PEACE:
+		entries = [
+			{"id": HudDealingsVocab.ANSWER_ACCEPT, "text": HudWarnVocab.ACTION_ACCEPT,
+				"tip": HudWarnVocab.TIP_ACCEPT_PEACE, "ink": HudStyle.HEALTHY},
+			{"id": HudDealingsVocab.ANSWER_REFUSE, "text": HudWarnVocab.ACTION_REFUSE,
+				"tip": HudWarnVocab.TIP_REFUSE, "ink": HudStyle.DANGER},
+		]
+	elif is_reply(dealing):
 		entries = [
 			{"id": HudDealingsVocab.ANSWER_ACCEPT, "text": HudDealingsVocab.ACTION_TAKE_IT,
 				"tip": HudDealingsVocab.TAKE_IT_TOOLTIP, "ink": HudStyle.HEALTHY},

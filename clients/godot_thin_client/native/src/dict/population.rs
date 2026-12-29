@@ -1036,7 +1036,7 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
     // `hunt_carry_per_worker_biomass` above.
     let _ = dict.insert("scout_vantage_range", cohort.scoutVantageRange() as f64);
     let _ = dict.insert("warrior_attack", cohort.warriorAttack() as f64);
-    // **THE KIT THE HUNT TIERS ABOVE ARE RESOLVED THROUGH** (`docs/plan_denial_raid.md`). For an
+    // **THE KIT THE HUNT TIERS ABOVE ARE RESOLVED THROUGH**. For an
     // IN-FLIGHT PARTY it is the kit it was SENT OUT WITH, decided at launch and carried for the
     // party's whole life — the drawer's answer to "what did I send them with?", and the tier the
     // party really fights and hauls at, every tier on the row included. For a RESIDENT BAND it is
@@ -1320,7 +1320,7 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
                 .map(crate::dict::strings_to_variant_array)
                 .unwrap_or_default();
             let _ = entry.insert("take_species", &take_species);
-            // **THE KIT THIS CREW IS WORKING UNDER** (`docs/plan_denial_raid.md`) — the roster id the
+            // **THE KIT THIS CREW IS WORKING UNDER** — the roster id the
             // row's yields are priced at: what the player named on `assign_labor`, or the job's
             // default when they named none, already RESOLVED (the sim never publishes
             // "unspecified"). `""` on a band-wide role (scout / warrior), which consumes no kit
@@ -1483,6 +1483,7 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
             let _ = entry.insert("rejoining_food", f64::from(assignment.rejoiningFood()));
             // Migration mode: this hunt row moves the band's camp with its migratory herd.
             let _ = entry.insert("move_with_herd", assignment.moveWithHerd());
+            let _ = entry.insert("leaveKill", assignment.leaveKill());
             // Hunting by need (#798): a need row's crew next turn (0 = waiting), what a donor row
             // lends, the wait until a crew goes out (u32::MAX = never), the turns to bring the
             // animal down, and the herd's banked wounds as a fraction of the body.
@@ -1585,34 +1586,14 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
         "pending_reveal_count",
         cohort.pendingRevealX().map_or(0, |coords| coords.len()) as i64,
     );
-    // Denial raid (docs/plan_denial_raid.md): the herd a raiding party follows (fauna_id string like
-    // "game_deer_57", mirrors LaborAssignment.faunaId); "" for a scout / trade party / normal band.
-    // A raid's `expedition_mission` is "deny" and its `expedition_phase` takes "hunting" while it
-    // works the herd — same string fields already decoded above.
-    let _ = dict.insert(
-        "expedition_target_herd",
-        cohort.expeditionTargetHerd().unwrap_or(""),
-    );
-    // THE NAME OF THAT HERD ("Red Deer"), resolved by the sim at launch and carried for the party's
-    // life — what the HUD renders for the quarry, while the id above stays the key it addresses
-    // commands by. It exists because the herd list the client used to join the id against is
-    // fog-filtered and extinction-pruned, and a detached party is not a vision source, so a party's
-    // own target routinely leaves that list and left the raw id on screen (issue #378). "" for a
-    // scout or a resident band.
-    let _ = dict.insert(
-        "expedition_target_species",
-        cohort.expeditionTargetSpecies().unwrap_or(""),
-    );
     // The carry ceiling (0 for scouts/bands), which the party panel shows as "Carried X / cap" plus
-    // a FULL state. What fills it depends on the mission — a raid's provisions pack, a shipment's
-    // resolved trade carry.
+    // a FULL state.
     let _ = dict.insert(
         "expedition_carry_cap",
         f64::from(cohort.expeditionCarryCap()),
     );
     // --- THE SHIPMENT A TRADE PARTY IS CARRYING (arc #527, issue #517) ----------------------------
-    // **THE KEY AND ITS DISPLAY TWIN**, the `expedition_target_herd` / `expedition_target_species`
-    // rule: `expedition_destination_band` is the `BandId` `send_trade_expedition` addresses and must
+    // **THE KEY AND ITS DISPLAY TWIN**: `expedition_destination_band` is the `BandId` `send_trade_expedition` addresses and must
     // NEVER be rendered, `expedition_destination_name` is what a readout shows — resolved at LAUNCH
     // and carried, because the destination is exactly the thing a party outlives (a band walks away,
     // leaves the viewer's sight, or is gone while the shipment is still bound for it).
@@ -1693,20 +1674,15 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
         "hunt_per_worker_provisions",
         f64::from(cohort.huntPerWorkerProvisions()),
     );
-    // **HOW LONG THE SIM'S RAID PROJECTION RUNS** — the SCALE the denial forecast's "never completed"
-    // sentinel (`turns_to_collapse{,_low,_high} == 0`) is relative to (the sim's
-    // `denial_projection_at` reads `expedition_config.hunt.forecast_horizon_turns`).
-    //
-    // **IT IS NOT A TRIP LENGTH.** It bounds the RAIDING only — travel is excluded — so a client
-    // quoting it as a trip figure understates the trip by the entire walk. The floor on a raid's
-    // whole span is `this + travel`.
+    // **HOW LONG THE SIM'S FINISH FORECAST RUNS** — the scale the work-party reply's "never"
+    // sentinel (`finish_turns_* == 0`) is relative to. Turns count from now, the walk out included.
     let _ = dict.insert(
         "expedition_forecast_horizon_turns",
         cohort.expeditionForecastHorizonTurns() as i64,
     );
-    // Band move speed (tiles/turn, LaborConfig scalar echoed per-cohort). The denial-raid
-    // forecast's round-trip TRAVEL turns are `ceil(2 × hex_distance(band, herd) / this)` — without
-    // it the travel breakdown reads 0 and degrades to raiding-turns-only. 0/absent = no travel line.
+    // Band move speed (tiles/turn, LaborConfig scalar echoed per-cohort). A party's
+    // round-trip TRAVEL turns are `ceil(2 × hex_distance(band, herd) / this)` — without
+    // it the travel breakdown reads 0. 0/absent = no travel line.
     let _ = dict.insert(
         "band_move_tiles_per_turn",
         f64::from(cohort.bandMoveTilesPerTurn()),
@@ -2582,6 +2558,8 @@ fn population_to_dict(cohort: fb::PopulationCohortState<'_>) -> VarDictionary {
     // `predators.pursuit_radius` of this camp, and whether one has set off for this camp.
     let _ = dict.insert("packs_in_sight", i64::from(cohort.packsInSight()));
     let _ = dict.insert("pack_closing", cohort.packClosing());
+    // The other camp of ours the nearest pack in sight here has set off for (a band id), 0 = none.
+    let _ = dict.insert("pack_heading_for_band", cohort.packHeadingForBand() as i64);
     let _ = dict.insert("levied_soldiers", i64::from(cohort.leviedSoldiers()));
     let _ = dict.insert(
         "levy_government",

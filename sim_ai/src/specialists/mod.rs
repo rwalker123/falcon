@@ -20,6 +20,7 @@ pub mod stores;
 pub mod supply;
 pub mod targeting;
 pub mod war;
+pub mod warn_off;
 
 use std::fmt::Display;
 
@@ -59,6 +60,9 @@ pub const SPECIALIST_SUPPLY: SpecialistId = "supply";
 pub const SPECIALIST_STORES: SpecialistId = "stores";
 /// The seat's pick of a tribe's leader. Always on, like [`SPECIALIST_DEALINGS`].
 pub const SPECIALIST_LEADERS: SpecialistId = "leaders";
+/// The seat's warn-off of another people from a source: demand, scatter, take, peace. Always on,
+/// like [`SPECIALIST_CRAFT`]; gated by `will_raid` at the arbiter for its `raid` intents.
+pub const SPECIALIST_WARN_OFF: SpecialistId = "warn_off";
 /// Every specialist a `--disable` may name.
 pub const DISABLEABLE_SPECIALISTS: [SpecialistId; 2] = [SPECIALIST_FOOD, SPECIALIST_LAND];
 
@@ -367,6 +371,7 @@ mod tests {
                 kit_id: None,
                 take_species: Vec::new(),
                 move_with_herd: false,
+                leave_kill: false,
             }
         };
         let commands = vec![

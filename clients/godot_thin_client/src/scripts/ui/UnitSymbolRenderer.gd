@@ -301,7 +301,7 @@ static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles:
 			SPEC_COMMAND: hq or not ArmyTree.children_of(army, id).is_empty(),
 			SPEC_BROKEN: bool(unit.get("routed", false)),
 			SPEC_ENGAGED: int(unit.get(HudArmyVocab.UNIT_BATTLE_KEY, 0)) != 0,
-			SPEC_OUT_OF_SUPPLY: (status == HudArmyVocab.STATUS_MARCHING or status == HudArmyVocab.STATUS_ARRIVED)
+			SPEC_OUT_OF_SUPPLY: (status == HudArmyVocab.STATUS_MARCHING or status == HudArmyVocab.STATUS_ARRIVED or status == HudArmyVocab.STATUS_HOLDING)
 				and not bool(unit.get("in_supply", true)),
 			SPEC_IN_SIGHT: true,
 			SPEC_TURNS_AGO: 0,
@@ -398,7 +398,7 @@ static func is_scout_party(unit: Dictionary) -> bool:
 	if HudExpeditionVocab.is_army_march_party(unit):
 		return false
 	var mission := String(unit.get("expedition_mission", ""))
-	return not (mission == MapView.EXPEDITION_DENY_MISSION or mission == MapView.EXPEDITION_TRADE_MISSION \
+	return not (mission == MapView.EXPEDITION_TRADE_MISSION \
 		or mission == MapView.EXPEDITION_STATION_MISSION or mission == MapView.EXPEDITION_ENVOY_MISSION)
 
 ## The tiles a sighted army or recon party stands on (an army at home is not on the march and is not one).

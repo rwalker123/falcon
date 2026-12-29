@@ -644,6 +644,8 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
                 .position(|candidate| candidate == branch)
                 .unwrap_or_default();
             let apron = crate::work_party::party_begins_past(&labor);
+            let ground = crate::travel::TravelGrounds::in_world(world)
+                .ground(view.faction, crate::travel::Traveller::WorkParty.class());
             let fog = sim_config.fog_enabled;
             let visibility = world.get_resource::<crate::visibility::VisibilityLedger>();
             let sites = world.get_resource::<crate::FoodSiteRegistry>();
@@ -662,7 +664,11 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
                 let unseen = fog
                     && !visibility
                         .is_some_and(|ledger| ledger.is_discovered(view.faction, tile.x, tile.y));
-                if distance > apron.min(fence) || worked || unseen {
+                if distance > fence
+                    || !crate::work_party::in_apron(&ground, at, tile, apron)
+                    || worked
+                    || unseen
+                {
                     continue;
                 }
                 // **A site two of the player's bands want goes to the band whose camp is closer**: a nearer
@@ -759,6 +765,13 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
                 candidate.landed = Some(food * share);
             }
         }
+    });
+    // **A source this people promised to leave is no build's ground**: the chief offers nothing on it
+    // (`docs/plan_warn_off.md` §2), whichever trigger asks.
+    // Nor a source soldiers hold against it (`warn_soldiers::held_against`).
+    found.retain(|candidate| {
+        crate::warn_off::SourceRef::of_target(&candidate.target)
+            .is_none_or(|source| !crate::warn_off::promised_or_held(world, view.faction, &source))
     });
     found
 }
@@ -947,6 +960,8 @@ fn low_yield_hands(cohort: &PopulationCohort, allocation: &LaborAllocation, shar
                     == Some(crate::keep_on_hand::FOOD_KIND)
             })
         })
+        // A hunt that leaves its kill pays nothing on purpose.
+        .filter(|(_, row)| !crate::work_party::leaves_the_kill(&row.target, row.party.is_some()))
         .filter_map(|(index, row)| {
             let heads = row.staffing.kitted + row.staffing.bare;
             if heads == 0 {
@@ -1719,6 +1734,11 @@ pub fn approve_proposal(world: &mut World, faction: FactionId, band: BandId) -> 
         false
     };
     commit_approval(world, faction, band, &approval, declared)?;
+    // **A player's approval puts the band's hands on that source**: a promise to leave it is broken
+    // (`docs/plan_warn_off.md` §2), once the approval has stood.
+    if let Some(source) = crate::warn_off::SourceRef::of_target(&approval.candidate.target) {
+        crate::warn_dealings::break_promise_if_any(world, faction, &source);
+    }
     if let Some(entity) = resident_bands(world)
         .iter()
         .find(|view| view.id == band && view.faction == faction)

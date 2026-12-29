@@ -42,10 +42,10 @@
 # resolver, and `hud/` has both: `ui/HudSprites.gd` resolves `for_mark(mark_id)` against a
 # table now holding all NINETEEN committed PNGs — `cairn` (issue #581), `storage_pit` / `monument` (the tile
 # branches' built rungs, #709), the twelve wired by
-# issue #249 (`forage`, `hunt`, `scout`, `warrior`, `deny`, `trade`, `workers`, `starving`,
+# issue #249 (`forage`, `hunt`, `scout`, `warrior`, `trade`, `workers`, `starving`,
 # `children`, `working_age`, `elders`, `kit_fallback`), `move` / `split` (the band verb row) and
 # `gathering` (the turn orb's `gathering_held` campfire, #698) and
-# `station` (the stationed party's mission mark; `scout` / `deny` / `trade` double as the party
+# `station` (the stationed party's mission mark; `scout` / `trade` double as the party
 # mission marks on the Parties rows and the selection card's party rows). Every path in it has a call site, which
 # is the condition that lets it take `IconSprites.texture_for`'s `warn: true` honestly.
 # The HUD / ACTIVITY MARKS block at the BOTTOM of this file holds their prompts and the
@@ -1312,7 +1312,7 @@ cave_fungi: Flat vector game icon of a single mushroom seen from the side, one s
 # (`TurnOrb.KIND_ICON[KIND_STARVING_PEN]` = `FoodIcons.POLICY_ICONS[POLICY_CORRAL]`), in the very
 # same row column that `cairn` / `workers` / `starving` draw art into. It is held by the ladder
 # vocabulary question in THE #249 GAP LIST at the end of this file, not by a missing file.
-# `assets/icons/hud/{cairn,storage_pit,monument,forage,hunt,scout,warrior,deny,trade,workers,starving,children,
+# `assets/icons/hud/{cairn,storage_pit,monument,forage,hunt,scout,warrior,trade,workers,starving,children,
 # working_age,elders,kit_fallback,gathering}.png` are keyed, imported, committed and listed in
 # `ui/HudSprites.gd`, this directory's lookup script. The cairn came first (#581) on the two
 # surfaces that need different mechanisms — a `Button.icon` on the action-bar launcher, a
@@ -1543,8 +1543,8 @@ scout: Flat vector interface mark of two bare human footprints in the dirt, one 
 #                                                                            written to end.
 #                                                                            HIGHEST VALUE HERE.
 #
-#   deny        ✅ DONE     the parties footer's mission-launch buttons       (done together, as
-#   trade       ✅ DONE     (`HudComposeVocab.COMPOSE_MISSION_LABEL_*`)       this row said they
+#   trade       ✅ DONE     the parties footer's mission-launch buttons       (done together, as
+#                            (`HudComposeVocab.COMPOSE_MISSION_LABEL_*`)       this row said they
 #                                                                            and `⌂ Split` are
 #                                                                            text-presentation
 #                                                                            SYMBOLIC glyphs and
@@ -1696,11 +1696,9 @@ scout: Flat vector interface mark of two bare human footprints in the dirt, one 
 #     warrior   cool slate blue    half-keyed at 240, clean at 200
 #     trade     warm gold/amber    half-keyed at 240, clean at 200   <- the warm one that broke it
 #     workers   warm pale tan      keyed at 200 (not retested at 240)
-#     deny      bone-white         CLEAN at 240 — the prediction here said it would probably fail
 #     forage    sage green         clean at 240, and it is the ~110deg outlier that explains why
 #
-# So `deny` was predicted to fail and did not, and `trade` was predicted to be safe and did not
-# key. **The prompt's colour words predict nothing.** The cheap and correct move is to key at
+# `trade` was predicted to be safe and did not key. **The prompt's colour words predict nothing.** The cheap and correct move is to key at
 # `--hi 200` FIRST — it costs the subject nothing anywhere it has been measured (the clear fraction
 # moves by ~0.2 points across the whole 240..140 sweep) — and then confirm on the histogram.
 #
@@ -1739,24 +1737,6 @@ scout: Flat vector interface mark of two bare human footprints in the dirt, one 
 warrior: Flat vector interface mark of a simple round-topped wooden shield seen straight on from the front in a symmetrical upright pose, one broad rounded shape tapering to a blunt point at the bottom with a single plain horizontal band across its middle, no sword, no spear, no axe, no bow, no arrow, no weapon of any kind, no hand, no arm, no heraldry, no emblem, no crest, no animal, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in a cool pale slate blue-grey and a light silver in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, at most one interior division line, the band no thinner than one sixth of the icon width, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the shield on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
 
 
-# deny.png — the parties footer's `💀 Deny` mission button (a denial raid).
-# STATUS: SHIPPED at `assets/icons/hud/deny.png` and WIRED on the parties footer's mission grid.
-# Keyed `--size 256 --lo 85 --hi 240` — this one really was clean at 240; coverage 37.6%, magenta
-# residual 0, bbox 181x225.
-# THE CHOSEN RENDER — of two, the one with the LARGER, ROUNDER sockets AND a magenta nasal. The
-# rejected twin drew smaller ovals and filled the nasal in MID GREY, and at 13px both washed out:
-# grey-on-cream is a ~95 luma step where a keyed hole against the panel is ~221, so its whole lower
-# face flattened into a blob while this one still reads as two eyes and a nose. Judge a skull on its
-# HOLES, never on its outline — they are the only features it has.
-# ⚠ THE EYE SOCKETS ARE DRAWN IN THE BACKGROUND MAGENTA, NOT IN A DARK TONE, and that is the
-# whole trick: the keyer turns magenta transparent, so they come out as real holes with the
-# near-black panel showing through. Painted dark instead they would key as fill and close up into
-# a blank lump at 13px, which is the failure that would make this icon unreadable.
-# It shares bone-white with `scout` and `cairn` and is separated by silhouette; none of the three
-# ever share a surface.
-deny: Flat vector interface mark of an animal skull seen straight on from the front in a symmetrical upright pose, one broad rounded cranium above a short blunt muzzle, with two large simple oval eye sockets, no horns, no antlers, no teeth, no jawbone detail, no crossbones, no weapon, no hand, no helmet, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in a pale bone-white and a cool mid grey in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, the two eye sockets filled with the SAME flat magenta as the background so they read as holes cut clean through the skull, and drawn large and round enough to stay open when the icon is 13 pixels across, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the skull on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
-
-
 # trade.png — the parties footer's `📦 Trade` mission button (a shipment party).
 # STATUS: SHIPPED at `assets/icons/hud/trade.png` and WIRED on the mission grid.
 # Keyed `--size 256 --lo 85 --hi 200` — a WARM gold that half-keyed at 240, and the render that
@@ -1784,7 +1764,7 @@ trade: Flat vector interface mark of a bound cloth bundle of trade goods, a plum
 # CHOSEN RENDER: -1, keyed `--size 256 --lo 85 --hi 240`, ink coverage 24.7% against -0's 21.5%: its
 # wider stock and shank hold the cross and keep the ring open at 13px, where -0's thinned to a smudge.
 # ⚠ THE RING HOLE IS THE ONE PIECE THAT CAN CLOSE. At 13px an anchor's ring is two or three pixels
-# across, so it is specified LARGE and keyed magenta, the `deny` sockets' treatment; the crossbar
+# across, so it is specified LARGE and keyed magenta; the crossbar
 # and arms carry the one-sixth-width floor every stroke in this batch does.
 # ⚠ IT SITS ON THE SAME ROW AS `trade` AND SHARES ITS WARM LANE, deliberately: shape separates them
 # (a vertical shank with two upswept arms against a rounded gathered mass), which is the rule
@@ -1802,7 +1782,7 @@ station: Flat vector interface mark of a simple heavy anchor seen straight on fr
 # THE ROW'S NEIGHBOURS FIX THE SUBJECTS. `scout` is footprints, so Move must not be feet or a walker.
 # `cairn` sits on the same bar and exists to stop reading as a triangle, so neither mark may be a
 # cone, a tent or a peak. `trade` is a bundle, so Move must not be a pack.
-# HUE LANES: bone-cream (scout / deny / cairn), amber (hunt), gold (trade), green (forage) and slate
+# HUE LANES: bone-cream (scout / cairn), amber (hunt), gold (trade), green (forage) and slate
 # (warrior) are taken. Move takes TERRACOTTA and Split takes PALE TEAL. Teal is cool, and warm red
 # sits near the key's hue on the far side, so expect `--hi 200` for both (the warrior lesson above).
 
@@ -1828,7 +1808,7 @@ move: Flat vector interface mark of a single broad curved arrow sweeping up and 
 # bar's 24px button face caps its drawn size, so it does not outgrow its neighbours.
 # The read is ONE THING BECOMING TWO: a round mass cut into two unequal halves pulled apart. The gap
 # is drawn in the background MAGENTA so it keys to a real cut with the panel showing through — the
-# `deny` sockets' trick. Painted dark, it would key as fill and close up at 16px. The halves are
+# keyed-hole trick. Painted dark, it would key as fill and close up at 16px. The halves are
 # unequal because the new band is always the smaller party.
 split: Flat vector interface mark of a single round pebble-like disc split vertically into two unequal halves that are pulled slightly apart, the left half clearly larger than the right, the two halves separated by a clean straight gap no thinner than one sixth of the icon width that is filled with the SAME flat magenta as the background so it reads as a cut clean through the shape, no crack lines, no jagged edge, no figures, no people, no huts, no tent, no house, no arrow, no hand, drawn as two bold solid shapes with NO outline of any kind and no dark border, filled in a pale teal and a light mint-cream in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching both halves on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 16 pixels, strategy game interface icon
 
@@ -1925,8 +1905,8 @@ gathering: Flat vector interface mark of a single small campfire seen straight o
 # in doubt: head is 51% of the child's ink and 7-9% of the adult's.
 #
 # ⛔ **THE ELDER PICK WAS DECIDED BY A KEYING DEFECT, and it is the one to learn from.** The rejected
-# twin drew a MAGENTA OUTLINE separating the head from the body — which is the same trick `deny.png`
-# uses deliberately for its eye sockets, and here it was a defect: the key turned it into a
+# twin drew a MAGENTA OUTLINE separating the head from the body — which is the trick used elsewhere
+# for a deliberate hole, and here it was a defect: the key turned it into a
 # transparent ring, so the head detached and floated. It read as the BETTER candidate at 13px right
 # up until the join was inspected at full size, because the halo made its head look more prominent.
 # **A magenta line inside a subject is a HOLE. Check every interior magenta region is one you want.**
@@ -2026,7 +2006,7 @@ stone: Flat vector game icon of a small stack of three squared cut stone blocks 
 #
 # The map marker a detached party wears while it is out, centred on a dark backing disc
 # (`EXPEDITION_DISC_ALPHA` 0.55) inside a faction-tinted ring. The glyphs it replaces —
-# `MapView.EXPEDITION_GLYPH` (⚑, scout), `EXPEDITION_DENY_GLYPH` (💀) and
+# `MapView.EXPEDITION_GLYPH` (⚑, scout) and
 # `EXPEDITION_TRADE_GLYPH` (📦) — stay as the fallback. The hunt party's 🏹 has no prompt:
 # expedition hunt is being retired.
 #
@@ -2035,28 +2015,23 @@ stone: Flat vector game icon of a small stack of three squared cut stone blocks 
 # charcoal outline, and the pale fill sits inside it. Front-on, since none of them has a facing.
 #
 # THE SUBJECT IS THE `hud/` MARK'S SUBJECT, redrawn in the map style. One activity, one mark: the
-# party's Scout / Deny / Trade button and its map marker must be recognisably the same thing, so the
-# footprints, the animal skull and the cloth bundle carry over and only the style changes.
+# party's Scout / Trade button and its map marker must be recognisably the same thing, so the
+# footprints and the cloth bundle carry over and only the style changes.
 #
 # Pipeline: the fauna pipeline at the top of this file — key at `--size 256 --lo 55 --hi 170`, fix
 # the `.import` sidecar (mipmaps on, `size_limit=64`) and judge at true marker size (24-41px),
 # composited over a dark disc over terrain, never at 1024.
 #
-# STATUS: SHIPPED AND WIRED. `ui/ExpeditionSprites.for_mission(mission)` resolves the four PNGs
-# (scout, deny, trade, station) by mission id and answers `null` for hunt; `BandMarkerRenderer._draw_expedition_body` draws the
+# STATUS: SHIPPED AND WIRED. `ui/ExpeditionSprites.for_mission(mission)` resolves the PNGs
+# (scout, trade, station) by mission id and answers `null` for hunt; `BandMarkerRenderer._draw_expedition_body` draws the
 # texture in the disc and ring and falls back to the glyph on `null`.
 #
 # CHOSEN RENDERS, all keyed `--size 256 --lo 55 --hi 170`:
-#   scout -0   coverage 13%, the faintest of the three: two small footprints.
-#   deny  -0   rounder skull, wider sockets.
+#   scout -0   coverage 13%, the faintest of them: two small footprints.
 #   trade -0   body alpha 255, where -1 was 241 at the rim.
 
 # scout.png — a scouting party out on the map.
 scout: Flat vector game icon of two bare human footprints one ahead of the other as if walking away, seen from directly above, each footprint a simple bold rounded sole shape with a single separated toe pad and no individual toes, no boot tread, no compass, no flag, no arrow, no map, drawn as a bold simplified silhouette with a thick dark charcoal outline around each footprint, flat limited color palette in pale bone-cream with a warm mid tan inner sole, simple two-tone shading that stays clearly lighter than the outline, crisp clean edges, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the footprints on every side, no ground, no shadow, minimal graphic style that stays clearly readable when scaled down to 24 pixels, strategy game map marker icon
-
-# deny.png — a denial raid out on the map.
-# The eye sockets are drawn in the background MAGENTA so they key to real holes, as in `hud/deny.png`.
-deny: Flat vector game icon of an animal skull seen straight on from the front in a symmetrical upright pose, one broad rounded cranium above a short blunt muzzle, with two large simple oval eye sockets and a small nasal hole, no horns, no antlers, no teeth, no jawbone detail, no crossbones, no weapon, drawn as a bold simplified silhouette with a thick dark charcoal outline around the entire skull, flat limited color palette in pale bone-white with cool mid grey shading, simple two-tone shading that stays clearly lighter than the outline, the eye sockets and nasal hole filled with the SAME flat magenta as the background so they read as holes cut clean through the skull, drawn large enough to stay open at 24 pixels, crisp clean edges, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the skull on every side, no ground, no shadow, minimal graphic style that stays clearly readable when scaled down to 24 pixels, strategy game map marker icon
 
 # trade.png — a trade shipment out on the map.
 # A gathered cloth bundle, never a box: a squared crate centred in the frame reads as a tile.
@@ -2068,8 +2043,8 @@ trade: Flat vector game icon of a bound cloth bundle of trade goods, a plump rou
 # same ⚓ as text (`HudFormat.PANEL_EXPEDITION_STATION_GLYPH`), so the subject is the anchor it shows.
 # An anchor is all thin strokes, which is the shape that dies at 24px: the shank, stock and arms are
 # specified THICK and the flukes BROAD, and the top ring is drawn in MAGENTA so it keys to a real hole,
-# the `deny` sockets' trick. Bronze is the free hue lane — bone-cream is scout's, gold is trade's,
-# bone-white is deny's — and it stays well away from the magenta key, so the warm `--hi 170` holds.
+# a keyed hole. Bronze is the free hue lane — bone-cream is scout's, gold is trade's,
+# and it stays well away from the magenta key, so the warm `--hi 170` holds.
 station: Flat vector game icon of a simple heavy anchor seen straight on from the front in a symmetrical upright pose, a round ring at the top, a short straight crossbar stock just below the ring, one thick straight vertical shank, and two thick curved arms sweeping up on each side at the bottom ending in broad spade-shaped flukes, every part drawn chunky and thick, the shank and arms no thinner than one sixth of the icon width, the hole inside the ring filled with the SAME flat magenta as the background so it reads as a hole cut clean through, drawn large enough to stay open at 24 pixels, no rope, no chain, no water, no waves, no ship, no seaweed, no rust streaks, no rivets, no text, drawn as a bold simplified silhouette with a thick dark charcoal outline around the entire anchor, flat limited color palette in warm aged bronze with a lighter sandy-bronze highlight down one side, no purple, no pink, no blue, simple two-tone shading that stays clearly lighter than the outline, crisp clean edges, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the anchor on every side, no ground, no shadow, minimal graphic style that stays clearly readable when scaled down to 24 pixels, strategy game map marker icon
 
 # ============================================================================
@@ -2092,7 +2067,7 @@ station: Flat vector game icon of a simple heavy anchor seen straight on from th
 # an urn has no facing.
 #
 # AN URN, NEVER A GRAVESTONE OR A SKULL. The place holds the dead as a pull to come back to, not a
-# threat — a skull is already `deny`'s, and a headstone or cross reads as a modern cemetery.
+# threat — a skull reads as one, and a headstone or cross reads as a modern cemetery.
 #
 # NO PURPLE IN THE SUBJECT, even though the outline around it is purple. Purple and plum sit close
 # to the magenta key colour, and `--hi 170` would eat a plum band into a half-transparent smear. The
@@ -2272,7 +2247,7 @@ stone: Flat vector interface mark of a single chunky angular block of quarried s
 hide: Flat vector interface mark of a single flat stretched animal hide seen from directly above, a broad rounded body shape with four short stubby leg flaps reaching out at the four corners and a short tail flap at the bottom, perfectly flat and symmetrical, no head, no face, no animal, no fur texture, no frame, no stakes, no lacing, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in a warm tan leather and a pale buff centre in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the hide on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
 
 # bone.png — the Bone by-product (🦴 today). One long bone with knobbed ends, laid DIAGONALLY so its
-# length uses the square; bone-white, separated from `deny`'s skull by being a bar.
+# length uses the square; bone-white, a bar rather than a round mass.
 # SHIPPED: the one-tone render, keyed --lo 50 --hi 110.
 bone: Flat vector interface mark of a single long animal bone laid diagonally from lower left to upper right, a thick straight shaft with two rounded double-knobbed ends, no skull, no crossbones, no meat, no dog, no second bone, drawn as a single bold solid shape with NO outline of any kind and no dark border, filled in a pale bone-white and a light warm ivory in two flat tones so the fill alone carries the silhouette against a very dark near-black interface panel, the shaft no thinner than one sixth of the icon width, no ground, no shadow, no background scenery, no text, centered with even padding on a plain solid magenta background, no rounded square, no tile, no card, no badge, no frame, no border, the flat magenta touching the bone on every side, an extremely simple graphic shape that stays clearly readable when scaled down to 13 pixels, strategy game interface icon
 
@@ -2354,7 +2329,7 @@ envoy: Flat vector game icon of a single rolled-up hide message bundle lying hor
 #   * ONE TONE, PURE WHITE. Any second tone becomes a darker shade of the tint and reads as dirt.
 #   * INTERIOR DETAIL IS A HOLE, NEVER A COLOUR. The exclamation mark in the triangle, the gap
 #     between crossed handles, the urn's band: drawn in the background MAGENTA so they key to
-#     transparency (the `deny` sockets' trick, used for everything here).
+#     transparency (used for everything here).
 #   * NO OUTLINE, front-on, nothing thinner than one sixth of the icon width — as `hud/`.
 #
 # PIPELINE: key `--size 256 --lo 85 --hi 200`, then CHECK IT IS ONE TONE — every pixel with alpha
@@ -2631,3 +2606,18 @@ crafter: Flat vector interface mark of one big clenched human fist gripping the 
 # 33.0%, 44.8% and 24.3%. GPT Image 2, MEDIUM, 1024x1024, style None, prompt enhance OFF. The longhouse is not used: beside
 # the settlement art it reads as a camp, not as soldiers posted to one.
 location_1: Four separate flat vector interface marks on one plain solid magenta background, arranged as an even two-by-two grid with wide empty magenta space between them, each mark centered in its own quarter of the image and none touching or crossing into another quarter. Top left: one round Stone Age camp palisade seen straight on from the front, a short wall of five very thick upright pointed timber stakes standing side by side and joined by one thick horizontal binding rail, the middle stake tallest, warm tan wood with paler cream points. Top right: one Stone Age war-camp longhouse seen straight on from the front, a wide low gabled hut with a big steep thatched roof reaching almost to the ground and one large open doorway, two thick crossed poles at the ridge, straw-gold and cream. Bottom left: one hide map unrolled flat, a wide irregular pale cream animal hide with a single thick winding warm brown trail across it ending in one large bold X mark, curled left and right edges in darker tan. Bottom right: one simple chart of command, one solid rounded block at the top centre joined by thick straight bars to two equal solid rounded blocks side by side below it, pale cream top block and warm tan lower blocks. All four drawn in exactly the same style: a single bold solid shape with NO outline of any kind and no dark border, filled in two or three flat light warm tones so the fill alone carries the silhouette against a very dark near-black interface panel, thick sturdy strokes with nothing thinner than one sixth of the mark's width, any gap or hole inside a mark filled with the SAME flat magenta as the background, no gradient, no texture, no person, no hand, no animal, no ground, no shadow, no scenery, no text, no labels, no numbers, no grid lines, no dividing lines, no rounded square, no tile, no card, no badge, no frame around the marks, the flat magenta touching every mark on every side, extremely simple graphic shapes that stay clearly readable when scaled down to 22 pixels, stone age strategy game interface icons
+
+# answers_1: leave, refuse, accept, (crossed) (top left, top right, bottom left, bottom right) — the answers to another
+# people's demand or offer on the Shared sites screen (`HudWarnVocab.MARK_LEAVE` / `MARK_REFUSE` / `MARK_ACCEPT`).
+# STATUS: SHIPPED at `hud/leave.png` (candidate 2), `hud/refuse.png` and `hud/accept.png` (candidate 1, for the plainer
+# fingers), cut and keyed as the goods sheets are (`--size 256 --lo 55 --hi 170`), coverage 22.6%, 25.4% and 24.6%.
+# GPT Image 2, MEDIUM, 1024x1024, style None, prompt enhance OFF. The crossed forearms are not used: beside the open
+# palm they read as a fight.
+answers_1: Four separate flat vector interface marks on one plain solid magenta background, arranged as an even two-by-two grid with wide empty magenta space between them, each mark centered in its own quarter of the image and none touching or crossing into another quarter. Top left: two bare human footprints walking away, seen from directly above, one stepping ahead of the other toward the upper right, each a chunky sole with five short fat round toes, warm tan and pale cream. Top right: one open human hand held up flat, palm facing straight out in a firm refusing gesture, four thick fingers held close together pointing straight up and one thick thumb out to the side, a short wide wrist with one hide cuff, warm tan hand with a reddish-brown cuff. Bottom left: two human hands clasped in a handshake seen from the side, one coming from the left and one from the right, simple chunky fingers, one hand warm tan and the other pale cream, each with one short plain hide cuff. Bottom right: two thick human forearms crossed in a bold X with clenched fists at the top, seen straight on from the front, warm tan with reddish-brown hide cuffs. All four drawn in exactly the same style: a single bold solid shape with NO outline of any kind and no dark border, filled in two or three flat light warm tones so the fill alone carries the silhouette against a very dark near-black interface panel, thick sturdy strokes with nothing thinner than one sixth of the mark's width, any gap or hole inside a mark filled with the SAME flat magenta as the background, no gradient, no texture, no whole person, no animal, no ground line, no shadow, no scenery, no text, no labels, no numbers, no grid lines, no dividing lines, no rounded square, no tile, no card, no badge, no frame around the marks, the flat magenta touching every mark on every side, extremely simple graphic shapes that stay clearly readable when scaled down to 22 pixels, stone age strategy game interface icons
+
+# answers_2: (torch), take, back, raze (top left, top right, bottom left, bottom right) — soldiers holding a source
+# (`HudWarnVocab.MARK_RAZE` / `MARK_TAKE`) and the pay form's way back (`MARK_BACK`).
+# STATUS: SHIPPED at `hud/raze.png` (the burning hut), `hud/take.png` and `hud/back.png`, all candidate 2, cut and keyed as
+# `answers_1`, coverage 40.6%, 28.9% and 32.5%. The flag is keyed `--lo 35 --hi 80`: the wider
+# ramp leaves its red cloth half see-through. The torch is not used: at 28px it reads as a light, not as burning a place down. Same recipe as `answers_1`.
+answers_2: Four separate flat vector interface marks on one plain solid magenta background, arranged as an even two-by-two grid with wide empty magenta space between them, each mark centered in its own quarter of the image and none touching or crossing into another quarter. Top left: one burning wooden torch held upright, a thick short tapered timber handle bound near the top with one wide hide wrap, and one big bold three-tongued flame above it, orange and pale yellow flame, warm tan handle. Top right: one hide banner planted in the ground, a very thick upright timber pole with one large swallow-tailed hide flag flying to the right from its top and a small rounded mound of earth at its foot, reddish-orange flag, warm tan pole, pale cream mound. Bottom left: one thick bold arrow that turns back on itself, a single wide band curving from the lower right up and over in a half circle to a large triangular arrowhead pointing left, pale cream. Bottom right: one small gabled Stone Age hut on fire seen straight on from the front, a simple warm tan hut with one dark-free cream doorway and two big bold orange and pale yellow flames rising from its roof. All four drawn in exactly the same style: a single bold solid shape with NO outline of any kind and no dark border, filled in two or three flat light warm tones so the fill alone carries the silhouette against a very dark near-black interface panel, thick sturdy strokes with nothing thinner than one sixth of the mark's width, any gap or hole inside a mark filled with the SAME flat magenta as the background, no gradient, no texture, no person, no hand, no animal, no ground line, no shadow, no scenery, no text, no labels, no numbers, no grid lines, no dividing lines, no rounded square, no tile, no card, no badge, no frame around the marks, the flat magenta touching every mark on every side, extremely simple graphic shapes that stay clearly readable when scaled down to 22 pixels, stone age strategy game interface icons

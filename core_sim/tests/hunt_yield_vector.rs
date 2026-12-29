@@ -149,6 +149,10 @@ fn spawn_world() -> App {
         .insert_resource(core_sim::ExpeditionConfigHandle::default());
     app.world
         .insert_resource(core_sim::SupplyNetworkConfigHandle::default());
+    app.world
+        .insert_resource(core_sim::travel::TravelGrounds::default());
+    app.world
+        .insert_resource(core_sim::MovementConfigHandle::default());
     app.world.insert_resource(FloraConfigHandle::default());
     app.world.insert_resource(LadderConfigHandle::default());
     // **The road ledger `advance_labor_allocation` counts spare road keepers against.** Empty
@@ -215,7 +219,6 @@ fn reshape_first_herd(app: &mut App, display_name: &str) -> (String, UVec2) {
         // The take sizes Sustain's rate against the PRE-regrowth biomass; without `advance_herds`
         // having run this turn that field is stale, and every rate would read 0.
         herd.biomass_before_regrowth = TEST_CAPACITY;
-        herd.hunt_credit = 0.0;
         herd.position()
     };
     (id, pos)
@@ -297,6 +300,7 @@ fn spawn_hunters(
                         fauna_id: fauna_id.to_string(),
                         floor,
                         move_with_herd: false,
+                        leave_kill: false,
                     },
                     workers,
                     kit: None,
@@ -427,7 +431,7 @@ fn food_is_byte_identical_to_pre_arc_for_a_defaulting_species() {
 
 /// **4. Eradicate pays the windfall, and the herd is gone afterwards.**
 ///
-/// `delivers_food` is retired: denial is the END STATE (the species is gone, for you and everyone
+/// `delivers_food` is retired: taking everything is the END STATE (the species is gone, for you and everyone
 /// else), never a promise that the party threw the carcasses away. Eradicate takes the whole
 /// standing stock, so it must yield *strictly more* food than the same herd's Sustain skim — and
 /// still leave nothing behind.
@@ -449,7 +453,7 @@ fn eradicate_pays_a_windfall_and_still_ends_the_herd() {
     );
     assert!(
         materials(&app, band) > 0.0,
-        "denial banks its hides too — every rung is paid the species' whole vector"
+        "taking everything banks its hides too — every rung is paid the species' whole vector"
     );
     let left = herd_biomass(&app, &id);
     assert!(
@@ -543,7 +547,7 @@ fn a_hunt_row_reports_no_fodder_because_no_animal_pays_it() {
 /// The only pruning rule in the picker: a pure pest, worth neither meat nor material, has no
 /// meaningful *rate* at which to collect nothing — the one coherent verb left is *make it stop*. No
 /// shipped species is this today (a wolf is a pelt and a bone), so it is pinned on a synthetic
-/// config, and it is asserted through [`core_sim::species_requires_denial`] — the single seam the
+/// config, and it is asserted through [`core_sim::species_forces_floor_zero`] — the single seam the
 /// `assign_labor` validator and the snapshot both read, so the two can never disagree.
 ///
 /// **The synthetic pest must strip the MATERIAL rows as well as the food rate.** Until arc #527 the
@@ -561,7 +565,7 @@ fn a_yields_nothing_species_may_only_be_worked_at_floor_zero() {
     let pest = config.hunt_yield_for("Red Deer");
     assert!(pest.yields_nothing(), "the synthetic deer yields nothing");
     assert!(
-        core_sim::species_requires_denial(pest),
+        core_sim::species_forces_floor_zero(pest),
         "a worthless quarry may only be worked at floor 0 — there is nothing else to do with it"
     );
 
@@ -571,7 +575,7 @@ fn a_yields_nothing_species_may_only_be_worked_at_floor_zero() {
     let wolf = config.hunt_yield_for("Grey Wolf Pack");
     assert!(!wolf.edible() && wolf.yields_materials);
     assert!(
-        !core_sim::species_requires_denial(wolf),
+        !core_sim::species_forces_floor_zero(wolf),
         "a wolf may be worked at any floor and is paid in hide and bone"
     );
 }
@@ -662,7 +666,6 @@ fn headless_with_species(display_name: &str) -> (App, String, UVec2) {
         // The forecast expects last turn's predation to repeat before the hunt, but this file runs
         // only the labor pass, so predation never happens: clear the setup turn's meal.
         herd.predator_eaten_this_turn = 0.0;
-        herd.hunt_credit = 0.0;
         herd.position()
     };
     // **Re-emit the display telemetry, or the WIRE describes the herd this fixture replaced.**
@@ -792,6 +795,7 @@ fn spawn_resident_crew(
                         fauna_id: fauna_id.to_string(),
                         floor,
                         move_with_herd: false,
+                        leave_kill: false,
                     },
                     workers,
                     kit: None,
@@ -1247,8 +1251,8 @@ fn the_forecast_equals_the_paid_take_with_a_build_in_flight_at_every_floor() {
 ///
 /// **The "and it is still huntable" half is what the retirement of the trade axis put at risk**
 /// (arc #527): the wolf's whole scalar payload was the trade rate, so a picker rule that tested
-/// only food would have pruned every floor but denial off it. It reads its material rows instead,
-/// which is what `species_requires_denial` is asserted against here.
+/// only food would have pruned every floor but 0 off it. It reads its material rows instead,
+/// which is what `species_forces_floor_zero` is asserted against here.
 #[test]
 fn a_wolves_exported_rate_reads_no_food_and_it_is_still_huntable_at_every_floor() {
     let (mut app, id, _pos) = headless_with_species(INEDIBLE_SPECIES);
@@ -1271,7 +1275,7 @@ fn a_wolves_exported_rate_reads_no_food_and_it_is_still_huntable_at_every_floor(
         .get()
         .hunt_yield_for(INEDIBLE_SPECIES);
     assert!(
-        hunt_yield.yields_materials && !core_sim::species_requires_denial(hunt_yield),
+        hunt_yield.yields_materials && !core_sim::species_forces_floor_zero(hunt_yield),
         "a wolf is a pelt and a bone, so every floor is a meaningful depth to work it at"
     );
     // **Composed at every floor the herd actually stands above.** A floor above the standing stock
@@ -1452,7 +1456,7 @@ const MATERIAL_RATE_TOLERANCE: f32 = 0.01;
 
 /// **9. A composed ceiling carries the windfall at floor `0`.**
 ///
-/// Denial once quoted a zeroed food row, on the premise it carries nothing home — the premise #337
+/// Floor 0 once quoted a zeroed food row, on the premise it carries nothing home — the premise #337
 /// reversed. There is no row to zero any more: the client composes `max(0, B − f·K) × rate` from the
 /// exported per-biomass vector (`docs/plan_harvest_floor.md` §5), so floor `0` is simply the whole
 /// standing stock and must top the ladder.
@@ -1480,7 +1484,7 @@ fn a_composed_ceiling_carries_the_windfall_at_floor_zero() {
     let deep = ceiling_at(standing_fraction * 0.5);
     assert!(
         strip > 0.0,
-        "floor 0 composes the windfall, not a zeroed denial row: {strip}"
+        "floor 0 composes the windfall, not a zeroed row: {strip}"
     );
     assert!(
         strip > deep && deep > 0.0,

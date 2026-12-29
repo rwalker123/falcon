@@ -487,7 +487,7 @@ pub struct SpeciesDef {
     /// finite & in `[0, 1]`.
     #[serde(default)]
     pub aggression: f32,
-    /// **Hexes a turn this species covers** — the one number `crate::movement::hexes_this_turn`
+    /// **Hexes a turn this species covers** — the one number `crate::movement::outpaces`
     /// reads for a beast, so a battle's pursuit asks the function and never this field. `0` = the
     /// species never gives chase (every herbivore ships it); a species that raids a camp
     /// (a carnivore with `aggression > 0`) must be faster than nothing. Validated finite and `>= 0`.
@@ -1139,12 +1139,12 @@ impl HuntYield {
 
     /// **The degenerate species: a pure pest, worth neither meat nor hide.** No shipped species is
     /// this today — a wolf is inedible and is still a pelt and a bone — but the picker rule
-    /// ([`crate::fauna::species_requires_denial`]) is stated in terms of it so it derives correctly
+    /// ([`crate::fauna::species_forces_floor_zero`]) is stated in terms of it so it derives correctly
     /// the day one arrives, instead of being retro-fitted then.
     ///
     /// **The materials half is what keeps the wolf huntable.** Until arc #527 this read *"neither
     /// edible nor tradeable"* and the wolf's whole payload was the retired trade scalar, so testing
-    /// food alone would prune every rung but denial off a species a band genuinely hunts for hides.
+    /// food alone would prune every floor but 0 off a species a band genuinely hunts for hides.
     pub fn yields_nothing(self) -> bool {
         !self.edible() && !self.yields_materials
     }
@@ -3879,7 +3879,7 @@ mod tests {
     /// `> 0` bound here would make the inedible species unrepresentable.
     ///
     /// **And the wolf is still worth hunting**, on its hide and its bone: `yields_nothing` counts
-    /// materials since arc #527, so retiring the trade axis did not prune every rung but denial off
+    /// materials since arc #527, so retiring the trade axis did not prune every floor but 0 off
     /// the one shipped species that reads `0` food.
     #[test]
     fn a_zero_hunt_yield_component_is_accepted_and_reads_as_inedible() {

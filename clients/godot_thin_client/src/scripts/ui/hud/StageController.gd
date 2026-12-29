@@ -22,6 +22,8 @@ const TAB_NAME_PREFIX := "StageTab_"
 
 ## The held surfaces, the showing one or the waiting questions changed: the orb's rows and the strip follow.
 signal changed
+## The stage stepped aside for a map pick, or came back. A surface that paints on the map follows it.
+signal suspended_changed
 ## The badge was pressed: `Hud` opens the orb's attention list.
 signal waiting_requested
 
@@ -84,6 +86,7 @@ func set_suspended(suspended: bool) -> void:
 		return
 	_suspended = suspended
 	_root.visible = not suspended
+	suspended_changed.emit()
 	if suspended:
 		return
 	if _history.is_empty() and not _queued.is_empty():

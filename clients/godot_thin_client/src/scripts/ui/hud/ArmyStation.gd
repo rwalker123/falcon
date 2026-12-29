@@ -165,6 +165,7 @@ static func walking_count(units: Array, id: int) -> int:
 
 # ---- the walk table ----------------------------------------------------------------------------------------
 
+## `-1` when the server sent no row: there is no way through.
 static func walk_turns(walks: Array, from_band: int, to_band: int) -> int:
 	if from_band == to_band:
 		return 0
@@ -172,7 +173,7 @@ static func walk_turns(walks: Array, from_band: int, to_band: int) -> int:
 		var row: Dictionary = row_variant
 		if int(row.get(HudArmyVocab.WALK_FROM_KEY, -1)) == from_band and int(row.get(HudArmyVocab.WALK_TO_KEY, -1)) == to_band:
 			return int(row.get(HudArmyVocab.WALK_TURNS_KEY, 0))
-	return 0
+	return -1
 
 # ---- the chooser ---------------------------------------------------------------------------------------------
 
@@ -216,26 +217,34 @@ static func leaf_turns(leaf: Dictionary, band_id: int, walks: Array) -> int:
 static func can_reach(units: Array, unit: Dictionary, band_id: int, bands: Dictionary) -> bool:
 	return offers_station(units, unit) and member_bands(units, ArmyTree.id_of(unit), bands).has(band_id)
 
-## **THE ARRIVALS OF A SELECTION** (a LIST of unit ids, so a multi-select just passes more): `{go, turns, min, max, before, answered}`.
+## Whether there is a way for `leaf` to `band_id`: it stands or is walking there already, or the walk table has a row.
+static func has_way(leaf: Dictionary, band_id: int, walks: Array) -> bool:
+	return destination(leaf) == band_id or leaf_turns(leaf, band_id, walks) >= 0
+
+## **THE ARRIVALS OF A SELECTION** (a LIST of unit ids, so a multi-select just passes more): `{go, turns, min, max, before,
+## answered, no_way}`. A leaf with no way through adds no turns, sets `no_way` and does not count towards `go`.
 ## `turns` lists the leaves that still have to walk (a leaf already standing needs none and is EXCLUDED, so a range never
 ## reads `0–3`); `min` / `max` are over them; `before` is true when every one of them is strictly under `army_turns` (the army's
 ## turns to the camp; 0 at the gates, so never); `go` is true when any listed unit can go; `answered` when every leaf of every
 ## listed unit stands at or walks to the camp.
 static func help_arrivals(units: Array, unit_ids: Array, band_id: int, bands: Dictionary, walks: Array, army_turns: int) -> Dictionary:
 	var by_id := ArmyTree.index(units)
-	var out := {"go": false, "turns": [], "min": 0, "max": 0, "before": false, "answered": false}
+	var out := {"go": false, "turns": [], "min": 0, "max": 0, "before": false, "answered": false, "no_way": false}
 	var all_there := true
 	var any_leaf := false
 	for id in unit_ids:
 		var unit: Dictionary = by_id.get(int(id), {})
 		if unit.is_empty() or not can_reach(units, unit, band_id, bands):
 			continue
-		out["go"] = true
 		for leaf_variant in leaves(units, int(id)):
 			var leaf: Dictionary = leaf_variant
 			any_leaf = true
 			if destination(leaf) != band_id:
 				all_there = false
+			if not has_way(leaf, band_id, walks):
+				out["no_way"] = true
+				continue
+			out["go"] = true
 			var needs := leaf_turns(leaf, band_id, walks)
 			if needs >= 0:
 				(out["turns"] as Array).append(needs)
@@ -302,6 +311,7 @@ static func chooser_rows(units: Array, unit_id: int, bands: Dictionary, walks: A
 		var already := not moving_leaves.is_empty()
 		var longest := 0
 		var cancels := false
+		var no_way := false
 		for leaf in moving_leaves:
 			if destination(leaf) != band_id:
 				already = false
@@ -309,6 +319,7 @@ static func chooser_rows(units: Array, unit_id: int, bands: Dictionary, walks: A
 			var origin := destination_from(leaf) if is_walking(leaf) else destination(leaf)
 			cancels = cancels or (is_walking(leaf) and origin == band_id)
 			longest = maxi(longest, walk_turns(walks, origin, band_id))
+			no_way = no_way or (destination(leaf) != band_id and walk_turns(walks, origin, band_id) < 0)
 		var walk := HudArmyVocab.STATION_WALK_NONE
 		if cancels and longest == 0:
 			walk = HudArmyVocab.STATION_WALK_BACK
@@ -316,8 +327,10 @@ static func chooser_rows(units: Array, unit_id: int, bands: Dictionary, walks: A
 			walk = HudArmyVocab.STATION_WALK_ONE
 		elif longest > 1:
 			walk = HudArmyVocab.STATION_WALK_FORMAT % longest
+		if no_way:
+			walk = HudArmyVocab.NO_WAY_TEXT
 		rows.append({"band": band_id, "label": band_label(bands, band_id), "held": held,
-			"walk": HudArmyVocab.STATION_HERE if already else walk, "already": already})
+			"walk": HudArmyVocab.STATION_HERE if already else walk, "already": already, "no_way": no_way})
 	return rows
 
 ## The amber lines for the pick: each band the move would leave with no soldiers but its militia.

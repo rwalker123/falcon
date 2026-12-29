@@ -34,7 +34,7 @@ keeps two worktrees adding states to different harnesses off the same file.
 | Rule file | Covers | Loads when you touch |
 |---|---|---|
 | `harness-ui-preview.md` | The HUD PNG walk, its chapters, its frame/`PASS` tally | `ui_preview.gd`, `ui_preview/**` |
-| `harness-band-panel.md` | The Band/City panel walk, the denial-raid and recall arcs, and `command_guard`'s shared kit roster | `band_panel_preview.gd`, `command_guard.gd`, `ui_preview/chapters/band_expedition.gd` |
+| `harness-band-panel.md` | The Band/City panel walk, the recall arc, and `command_guard`'s shared kit roster | `band_panel_preview.gd`, `command_guard.gd`, `ui_preview/chapters/band_expedition.gd` |
 | `harness-map-probes.md` | `map_preview` marker states, `blend_probe` edge blending | `map_preview.gd`, `blend_probe.gd` |
 | `living-land.md` | `living_land_preview`, the map with its contents drawn on the land | `living_land_preview.gd` |
 | `harness-menu-workbench.md` | `MenuShell`, the workbench, the shell budget gate | `menu_preview.gd`, `workbench_*.gd` |

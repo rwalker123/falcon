@@ -63,9 +63,10 @@ priority get that pass. Two equal sources split the band evenly, and an odd work
 one. Distance never drops a source: the player asked for it, so a far source is dealt every round,
 just after the nearer ones. Each source's Max and each pass's crew still bound what it gets.
 
-**Kitted first, across priorities.** A lower-priority source worked with gear is preferred to a
-higher-priority source worked bare-handed. Gear is what makes a worker productive, so a kit should
-never sit unused in the band's pile while someone works bare-handed elsewhere.
+**High jobs fill first, then Normal, then Low.** Each priority group gets its full crew, armed or not,
+before a lower group gets anyone. A full crew is the hold crew, or the crew that reaches the floor where
+the player set one below Best. Keepers still come first on every site. What is left is then shared out by
+the passes. Within one priority, a worker with gear is placed before one without.
 
 **"Kitted" means kitted for that source's job.** A worker is kitted for a source when the band's pooled
 items can arm them under the source's kit — the same coverage the sim already resolves per row, with
@@ -134,8 +135,8 @@ parallel**.
   improvement, a source at its floor) gets `ceil(keep_hands)` heads. `keepersStaffed` counts the
   heads whose turn is entirely keeping (`floor(keep_hands)`, plus one when the row has no other
   head).
-- **Then builders round-robin within a priority.** In passes 2 and 3, High builds each take one more
-  builder in turn until every High build is at its cap; only then Normal, then Low. Within a priority
+- **Then builders round-robin within a priority.** High builds each take one more
+  builder in turn until every High build is at its cap; only then do Normal jobs get anyone, then Low. Within a priority
   group, builds are staffed before sources reach toward their floor.
 - **A bare-handed builder builds**: build gear adds to what each builder delivers, it is not required
   to deliver anything. So builds are pass-3 destinations too, and "kitted" for a build means holding
@@ -157,8 +158,9 @@ the Crafters stepper is retired like the Builders one.
   (#852): 1 for a thing one person holds and shapes (spears, clubs, hoes, snares, the awl), 2 for a
   thing a second pair of hands holds while the first lashes or weaves (the sled, baskets, hurdles, the
   tanning frame, the loom, the road tool sets).
-- **Orders are staffed the way builds are.** A High order's first crafter in pass 1, ahead of the hold
-  crews; then one crafter on every other workable order at the top of pass 2, at any priority; then round-robin within High up to each order's cap, then Normal, then Low.
+- **Orders are staffed the way builds are.** A High order is filled to its cap ahead of every Normal and
+  Low job. Within one priority, an order's first crafter waits for the hold crews, then the orders fill
+  round-robin up to their caps.
 - **Each order carries a priority**, and it ranks against sources on the one priority list. So a High
   craft order can take kitted workers ahead of a Normal source's reach crew — some kitted workers are
   spared for the crafting the player asked for.
@@ -176,11 +178,10 @@ the Crafters stepper is retired like the Builders one.
   loom goes to the higher priority.
 - **The bench fills itself only when crafters are free**, and only with the gear the band is shortest
   of — `auto_craft_fill` must not flood a bench that can run several orders.
-- **The bench has no hold crew, but a High order's first crafter goes ahead of the hold crews.** The
-  player's way to say "work this one" is the order's Priority = High: that order takes one crafter in
-  pass 1, after the keepers and builders and before any hold crew; the row whose hold crew came up
-  short names the order. Normal and Low orders are staffed from pass 2 (and pass 3 where bare hands
-  help). A bare-handed crafter crafts, so the bench is a pass-3 destination.
+- **The bench has no hold crew, but a High order goes ahead of the hold crews.** The
+  player's way to say "work this one" is the order's Priority = High: that order is filled to its cap
+  after the keepers and before any Normal or Low hold crew; the row whose hold crew came up short names
+  the order. A Normal order waits behind its own group's hold crews. A bare-handed crafter crafts.
 - **"Kitted" for the bench means holding its bench tool** (the tanning frame, the awl, the billet).
 - **On screen, each running order shows the work strip's crew bar**: crafters at the bench tool, by
   hand, and the room left under the order's cap. The work figures move into tooltips.
