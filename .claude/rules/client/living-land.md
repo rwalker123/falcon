@@ -66,14 +66,19 @@ land does not draw.
   on a hex at a time, and the pit (flat) and the granary (tall) each have spots of their own;
   the storehouse is the goods branch, so it can share the hex. Spots are `store_spot` (`compose.rs`, the
   `Spots` tables): **a store with the hex to itself is its subject** (near the middle, 0.75 to 0.85 of
-  a hex; two share the middle at 0.65 each), and **among buildings it is small (0.3) and stands where
-  no building, camp name or food dot covers more than a quarter of its picture**. A town or city's store
-  takes the place of the house it stands on (`STORE_TAKES_HOUSE`). A store going up lies on worn ground
+  a hex; two share the middle at 0.65 each), and **among buildings it is 0.45 (tents, village), 0.4 to 0.42
+  (town and city, where the granary is 0.4) or 0.4 (shared camps), and stands where
+  no building, camp name or food dot covers more than a quarter of its picture**. A store takes the place of any house
+  within `STORE_TAKES_HOUSE` of it (a nomadic camp's stores stand in front, so it keeps both tents). A store going up lies on worn ground
   (`FRAME_GROUND`) at the same size as the finished one. The test
   `no_store_is_hidden_by_a_building_a_name_or_a_food_dot` holds the quarter for every camp size, shared
   camps, sacred places and every food store (the name is judged at a 40 px hex, the pill being a fixed
   pixel size), and `a_storehouse_stands_clear_of_everything_and_of_the_other_store_branch` holds the
-  spacing. A store going up shows its meter: `stores()` rows carry `progress` (the row's `build_fraction`) and `stalled`, drawn as a `NN%` plate at its mark with the build edge (`SecondaryMarkerRenderer._draw_store_plate`); main's source badge does not hang on a store, which is a tile improvement and not a worked source. A store falling in keeps its finished picture.
+  spacing. A store going up shows its meter: `stores()` rows carry `progress` (the row's `build_fraction`) and
+  `stalled`, drawn as a `NN%` plate at its mark (the store's foot, so the plate hangs under the building,
+  clear of the camp's name and the band's food dot) with the build edge
+  (`SecondaryMarkerRenderer._draw_store_plate`); main's source badge does not hang on a store, which is a tile
+  improvement and not a worked source. A store falling in keeps its finished picture.
 - **Every store has a mark** (`MarkKind::Store`, key `store:<x>,<y>:<branch>` from
   `SecondaryMarkerRenderer.store_key`), named `Storage pit`, `Granary` or `Storehouse`, so where the land
   draws it the icon takes no slot. `LivingLandEngine.stores()` lists them from the same facts for the

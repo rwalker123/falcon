@@ -738,7 +738,7 @@ the living land's own facts (`LivingLandLayer.store_places`, pushed in by `MapVi
 shows them (they stay in the mist); where the land draws the store it has an anchor and takes no slot.
 The icon is the store's `hud` mark (`storage_pit`, `granary`, `storehouse`) at the secondary icon size; one
 going up is dimmed (`STORE_GOING_ALPHA`) and ringed: the ring is the build meter (`progress`, the tile row's
-`build_fraction`), filling clockwise from the top over a faint whole ring, red when `stalled` (the row names a
+`build_fraction`), filling clockwise from the top over a faint whole ring (a stalled one is a whole red ring), at the build edge's width and full strength over the dimmed icon, red when `stalled` (the row names a
 `build_blocked_reason`, or is queued with no `builders_staffed`; a tribe's levy raising it is never red). Where the land draws the store, a going-up one carries a `NN%`
 plate at its mark with the same edge (`BandOverlayRenderer.draw_build_edge`), put away with the other counts.
 Stores count toward `SECONDARY_VISIBLE_CAP`; the `+N` chip rolls up worked sources only, so a hidden store adds no mark.

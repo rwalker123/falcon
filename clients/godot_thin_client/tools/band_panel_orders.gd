@@ -306,6 +306,11 @@ func run(harness) -> void:
 	h._assert_band_panel("…never At target below the target", not _has("At target"))
 	h._assert_band_panel("…and the summary names Food (amber)",
 		_alert_tip() == "Food waits for free hands" and _alert_ink() == HudStyle.WARN)
+	# The same short orders at the LEFT dock: the count and its alert icon beside it.
+	h._panel.set_dock(SIDE_LEFT)
+	await _show(chief_band(rising), "band_orders_work_alert_left")
+	h._panel.set_dock(SIDE_RIGHT)
+	await h._settle()
 
 	var short := _all_orders()
 	short[0]["hold_heads"] = 5

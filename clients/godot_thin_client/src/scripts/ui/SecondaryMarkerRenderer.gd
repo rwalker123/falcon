@@ -26,8 +26,11 @@ var _store_places: Array = []
 ## round a `NN%` plate hung on the store's mark.
 const STORE_GOING_ALPHA := 0.55
 const STORE_RING_FACTOR := 0.62
-const STORE_RING_WIDTH := 1.5
+## As thick as the build edge of a source's plate, and drawn at full strength over the dimmed icon.
+const STORE_RING_WIDTH := BandOverlayRenderer.BADGE_EDGE_WIDTH
 const STORE_RING_SEGMENTS := 24
+## How far under the store's foot its plate hangs, in plate heights.
+const STORE_PLATE_DROP := 0.9
 
 ## The WORKED workings this frame, pushed in by `MapView._draw` — see `set_worked_workings`.
 ##   key (`working_key`) -> {"tile": Vector2i, "material": String, "crew": int}
@@ -344,8 +347,9 @@ func draw_stores(radius: float, origin: Vector2) -> void:
 		if going:
 			var color: Color = HudStyle.DANGER if bool(place.get("stalled", false)) else HudStyle.HEALTHY
 			var ring := float(size) * STORE_RING_FACTOR
-			_view.draw_arc(icon_center, ring, 0.0, TAU, STORE_RING_SEGMENTS,
-				Color(color, color.a * BandOverlayRenderer.RING_TRACK_ALPHA_FACTOR), STORE_RING_WIDTH)
+			# A stalled build's whole ring is red, so it reads even before any of it has come on.
+			var track_alpha := 1.0 if bool(place.get("stalled", false)) else BandOverlayRenderer.RING_TRACK_ALPHA_FACTOR
+			_view.draw_arc(icon_center, ring, 0.0, TAU, STORE_RING_SEGMENTS, Color(color, color.a * track_alpha), STORE_RING_WIDTH)
 			var start := BandOverlayRenderer.RING_ARC_START_ANGLE
 			_view.draw_arc(icon_center, ring, start, start + clampf(float(place.get("progress", 0.0)), 0.0, 1.0) * TAU,
 				STORE_RING_SEGMENTS, color, STORE_RING_WIDTH)
@@ -363,7 +367,13 @@ func _draw_store_plate(key: String, place: Dictionary, radius: float, origin: Ve
 	var text := "%d%%" % HudFormat.progress_percent(float(place.get("progress", 0.0)))
 	var run: Vector2 = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, MapView.MARKER_BADGE_FONT_SIZE)
 	var at: Vector2 = _view._hex_center_wrapped(tile.x, tile.y, radius, origin) + anchor * radius
-	var center := LivingLandMarks.badge_spot(at, _view.nameplates(), radius)
+	# The plate hangs at the store's foot (its mark), clear of the camp's name and of the band's food dot.
+	var blocked: Array[Rect2] = _view.nameplates().duplicate()
+	var token := radius * MapView.BAND_TOKEN_RADIUS_FACTOR
+	var dot_radius := token * _view.BAND_FOOD_DOT_RADIUS_FACTOR
+	var dot_at: Vector2 = _view._hex_center_wrapped(tile.x, tile.y, radius, origin) + Vector2(token, -token) * _view.BAND_FOOD_DOT_OFFSET_FACTOR
+	blocked.append(Rect2(dot_at - Vector2(dot_radius, dot_radius), Vector2(dot_radius, dot_radius) * 2.0))
+	var center := LivingLandMarks.badge_spot(at + Vector2(0.0, run.y * STORE_PLATE_DROP), blocked, radius)
 	var box: Rect2 = _view._draw_pill_plate(center, run, MapView.MARKER_BADGE_PAD_X, MapView.MARKER_BADGE_BG)
 	_view._band_overlays.draw_build_edge(box, float(place.get("progress", 0.0)), bool(place.get("stalled", false)))
 	_view.draw_string(font, center + Vector2(-run.x * 0.5, run.y * BandOverlayRenderer.BADGE_BASELINE_FACTOR), text,

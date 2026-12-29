@@ -703,11 +703,13 @@ const ALONE: Spots = [(0.0, 0.34, 0.75), (0.0, 0.4, 0.85), (0.0, 0.38, 0.85)];
 const ALONE_IN_PAIR: Spots = [(-0.38, 0.32, 0.65), (-0.38, 0.36, 0.65), (0.38, 0.32, 0.65)];
 /// On a hex that something else works or keeps: behind the animals and the hunters, in the back of the hex.
 const ALONE_AMONG_WORK: Spots = [(-0.12, -0.4, 0.5), (-0.12, -0.4, 0.5), (0.34, -0.34, 0.5)];
-const AMONG_TENTS: Spots = [(0.68, -0.12, 0.3), (0.68, -0.16, 0.3), (-0.68, -0.12, 0.3)];
-const AMONG_LONGHOUSES: Spots = [(0.16, 0.08, 0.3), (0.16, 0.12, 0.3), (0.68, -0.2, 0.3)];
-const AMONG_TOWNHOUSES: Spots = [(-0.52, 0.3, 0.34), (-0.52, 0.3, 0.34), (0.52, 0.3, 0.34)];
-const AMONG_TWO_CAMPS: Spots = [(-0.64, 0.32, 0.3), (-0.64, 0.32, 0.3), (0.4, -0.2, 0.3)];
-const AMONG_THREE_CAMPS: Spots = [(-0.64, 0.48, 0.3), (-0.64, 0.48, 0.3), (0.68, 0.12, 0.3)];
+/// In front of a wandering band's tents: it has only two, so a store never takes a tent's place.
+const AMONG_NOMADS: Spots = [(-0.56, 0.4, 0.45), (-0.56, 0.4, 0.45), (0.56, 0.4, 0.45)];
+const AMONG_TENTS: Spots = [(-0.56, 0.36, 0.45), (-0.56, 0.04, 0.45), (0.56, 0.04, 0.45)];
+const AMONG_LONGHOUSES: Spots = [(-0.5, -0.2, 0.45), (-0.64, 0.38, 0.45), (0.4, 0.34, 0.45)];
+const AMONG_TOWNHOUSES: Spots = [(0.12, 0.08, 0.42), (0.12, 0.16, 0.4), (-0.62, 0.4, 0.42)];
+const AMONG_TWO_CAMPS: Spots = [(-0.56, 0.34, 0.4), (-0.56, 0.34, 0.4), (0.42, -0.22, 0.4)];
+const AMONG_THREE_CAMPS: Spots = [(-0.64, 0.48, 0.4), (-0.6, 0.52, 0.4), (0.64, 0.2, 0.4)];
 
 /// How near a store's foot a house's foot may stand before the house gives way to it.
 const STORE_TAKES_HOUSE: f32 = 0.28;
@@ -736,7 +738,8 @@ fn store_spot(h: &HexInput, store: Store) -> Spot {
         (None, _) => ALONE,
         (Some(_), 1) => AMONG_TWO_CAMPS,
         (Some(_), n) if n > 1 => AMONG_THREE_CAMPS,
-        (Some(CampSize::Nomadic | CampSize::Camp), _) => AMONG_TENTS,
+        (Some(CampSize::Nomadic), _) => AMONG_NOMADS,
+        (Some(CampSize::Camp), _) => AMONG_TENTS,
         (Some(CampSize::Village), _) => AMONG_LONGHOUSES,
         (Some(CampSize::Town | CampSize::City), _) => AMONG_TOWNHOUSES,
     };
@@ -1293,7 +1296,7 @@ fn raise(
         p.rank = Rank::Hero;
     }
     clear.push((x, y, z * 0.7));
-    b.mark(MarkKind::Store(kind), x, y - z, false);
+    b.mark(MarkKind::Store(kind), x, y, false);
 }
 
 /// What the food-store branch shows on this hex: its picture, and what it is called. A granary going up over a finished pit shows
@@ -2565,6 +2568,30 @@ mod tests {
         failures.sort();
         failures.dedup();
         assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    /// A wandering band has only two tents, and both stores together must leave them standing.
+    #[test]
+    fn a_wandering_band_keeps_its_tents_beside_its_stores() {
+        let atlas = Atlas::bundled();
+        let tents = |h: &HexInput| {
+            compose(h, &atlas)
+                .props
+                .iter()
+                .filter(|p| p.still == atlas.still("tent"))
+                .count()
+        };
+        let bare = HexInput {
+            camp: Some(CampSize::Nomadic),
+            ..HexInput::default()
+        };
+        let stocked = HexInput {
+            granary: true,
+            storehouse: Some(Raised::Standing),
+            ..bare.clone()
+        };
+        assert_eq!(tents(&bare), NOMADS.len());
+        assert_eq!(tents(&stocked), NOMADS.len());
     }
 
     #[test]

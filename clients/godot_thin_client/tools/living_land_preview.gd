@@ -73,6 +73,12 @@ func _shoot(title: String, folder: String = OUT_DIR) -> void:
 	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [folder, title])
 	print("living_land_preview: saved ", title, ".png  hex ", snappedf(_map.last_hex_radius, 0.1), " px")
 
+## A frame once the land has come up: a camp and its stores grow in over a second or so after the view moves.
+func _shoot_grown(title: String) -> void:
+	for i in COST_FRAMES:
+		await get_tree().process_frame
+	await _shoot(title)
+
 func _check(what: String, ok: bool) -> void:
 	print("living_land_preview: ", "ok   " if ok else "FAIL ", what)
 	if not ok:
@@ -544,11 +550,11 @@ func _check_stores() -> void:
 	for i in COST_FRAMES:
 		await get_tree().process_frame
 	_look_at(Vector2(7.0, 21.0), STORE_ZOOM)
-	await _shoot("living_stores_bare")
+	await _shoot_grown("living_stores_bare")
 	_look_at(Vector2(6.0, 23.0), STORE_ZOOM)
-	await _shoot("living_stores_camps")
+	await _shoot_grown("living_stores_camps")
 	_look_at(Vector2(2.0, 25.0), STORE_ZOOM)
-	await _shoot("living_stores_farm")
+	await _shoot_grown("living_stores_farm")
 	var drawn_on_land := true
 	var drawn_names := []
 	for entry in STORES:
@@ -568,11 +574,11 @@ func _check_stores() -> void:
 	# THE ICONS, with the land off: every store has its place in the ring, standing or going up, last in order.
 	_toggle(MapToggles.LIVING_LAND, false)
 	_look_at(Vector2(7.0, 21.0), STORE_ZOOM)
-	await _shoot("icons_stores_bare")
+	await _shoot_grown("icons_stores_bare")
 	_look_at(Vector2(6.0, 23.0), STORE_ZOOM)
-	await _shoot("icons_stores_camps")
+	await _shoot_grown("icons_stores_camps")
 	_look_at(Vector2(2.0, 25.0), STORE_ZOOM)
-	await _shoot("icons_stores_farm")
+	await _shoot_grown("icons_stores_farm")
 	var iconed := true
 	for entry in STORES:
 		for store in ["pit", "storehouse"]:
@@ -585,7 +591,7 @@ func _check_stores() -> void:
 		_map.secondary_slot_of(_map.secondary_belief_key(7, 23)) == 0
 		and _map.secondary_slot_of(_map.secondary_store_key(7, 23, "food_stores")) > 0)
 	_look_at(Vector2(3.0, 25.0), STORE_ZOOM)
-	await _shoot("icons_stores_over_the_cap")
+	await _shoot_grown("icons_stores_over_the_cap")
 	_check("on a hex over the cap the stores fall into the chip",
 		_map._secondary_markers.overflow_at(STORE_OVER_CAP) > 0)
 	_toggle(MapToggles.LIVING_LAND, true)
@@ -599,7 +605,7 @@ func _check_stores() -> void:
 	_map.set_fow_enabled(true)
 	_map.display_snapshot(RUNG_FX.stamp_snapshot(snap))
 	_look_at(Vector2(7.0, 21.0), STORE_ZOOM)
-	await _shoot("living_stores_fog")
+	await _shoot_grown("living_stores_fog")
 	_check("a store on remembered ground stays, in the mist", _on_land(_map.secondary_store_key(3, 21, "food_stores"))
 		and _on_land(_map.secondary_store_key(5, 21, "goods_stores")))
 	_check("one on ground nobody has seen does not show", not _on_land(_map.secondary_store_key(9, 21, "food_stores"))
