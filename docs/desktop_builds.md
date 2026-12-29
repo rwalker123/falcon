@@ -109,8 +109,9 @@ to proceed (macOS needs a one-time approval in System Settings ▸ Privacy & Sec
 
 ## Download storage
 
-Players download from **https://outofthecradlegame.com/playtest** (`site/playtest.html`). The page
-is public; the files it links to are not. They are in the R2 bucket `outofthecradle-builds`, served
+Players download from the buttons at the top of **https://outofthecradlegame.com** (the stable
+build) or from its `/playtest` page (`site/playtest.html`: both builds and first-launch help). The
+pages are public; the files they link to are not. They are in the R2 bucket `outofthecradle-builds`, served
 at `downloads.outofthecradlegame.com` behind a Cloudflare Access login that emails a code to
 invited addresses only.
 
