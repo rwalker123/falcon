@@ -3192,7 +3192,13 @@ func _build_tile_row(band: Dictionary, model: Dictionary) -> PanelContainer:
     var col: VBoxContainer = shell[SITE_ROW_SHELL_COLUMN]
     var line: HBoxContainer = shell[SITE_ROW_SHELL_LINE]
     row.set_meta(HudWorkVocab.TILE_ROW_META, "%d,%d:%s" % [tile.x, tile.y, branch])
-    row.mouse_filter = Control.MOUSE_FILTER_PASS
+    # A click goes to the hex and opens the branch's sheet, as a harvest or working row's does; the strip's own
+    # buttons (the ladder chip) stop their press before it reaches here.
+    row.mouse_filter = Control.MOUSE_FILTER_STOP
+    row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+    row.gui_input.connect(func(event: InputEvent) -> void:
+        if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+            _open_source_sheet(model))
     # The icon slot wears the mark of the branch's built rung (read off the catalog); a branch whose rung has
     # no art keeps an empty slot so the name stays in the site rows' column.
     var row_ladder := HudTileVocab.tile_ladder(_topbar.ladder_rungs() if _topbar != null else [])
@@ -3691,8 +3697,12 @@ func show_source_on_map(kind: String, x: int, y: int, herd_id: String) -> void:
 ## from this controller's, so the request leaves as a signal and `Hud` relays it.
 func _open_source_sheet(model: Dictionary) -> void:
     _focus_work_source(model)
-    source_sheet_requested.emit(String(model.get("kind", "")), int(model.get("x", -1)),
-        int(model.get("y", -1)), String(model.get("herd_id", "")), String(model.get("material", "")))
+    var kind := String(model.get("kind", ""))
+    # A tile crew names its branch where an extract row names its material: the signal's last slot.
+    var slot := String(model.get("branch", "")) if kind == HudConst.LABOR_KIND_TILE \
+        else String(model.get("material", ""))
+    source_sheet_requested.emit(kind, int(model.get("x", -1)),
+        int(model.get("y", -1)), String(model.get("herd_id", "")), slot)
 
 ## **ONE PRIORITY PILL** — `Priority: High` / `Build: Normal`, a text-only ghost button that CYCLES the
 ## level on a press. No optimistic write: both marks are captured live, so the new level arrives on the

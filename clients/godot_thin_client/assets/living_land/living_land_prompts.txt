@@ -449,3 +449,26 @@ a low clump of magenta and pink wildflowers with green leaves; a low clump of wh
 ferns; a big lush fern with broad leaves; a patch of low moss with tiny blue flowers. Row 4: a low drift of
 fresh snow with an icy blue edge and a few dark stones; a cluster of upright pale blue ice crystals in snow;
 a dark jagged rock capped with snow; a small wind-bent snow-covered pine.
+
+
+== art/stores.png ==
+
+(Reference image: art/works.png on white.)
+
+Game asset sprite sheet, 16 separate objects in a strict 4 columns by 4 rows grid, each centred in its own
+equal cell with generous empty margin, nothing touching another cell, no text, no grid lines, no ground plate,
+no cast shadow. Style: exactly the hand-painted strategy game map miniatures of the reference sheet (like
+Civilization VI improvements), painterly with crisp readable silhouettes, chunky proportions so they read when
+tiny, rich saturated natural colour, soft light from the top-left, high three-quarter bird's-eye camera at
+about 50 degrees, every object seen from the same camera. Subject: the stores of an early people. Row 1, four
+versions of a finished food storage pit, low and wide on the ground: a round pit lined with stones, half
+covered by a round woven straw lid, showing baskets of grain and roots inside, a ring of dug earth around it.
+Row 2, four versions of the same pit still being dug: a raw round hole in the earth with heaps of loose soil
+beside it, digging sticks and a basket of earth, no lid, nothing stored. Row 3, four versions of a finished
+storehouse for goods: a low broad open-fronted timber shed with a steep hide-and-bark roof, clearly full of
+stacked bundled hides, tied bundles of spears, coils of rope and stacked wood; no hay, no grain, no doors,
+brown and tan rather than golden, so it does not look like a barn or a house. Row 4, buildings half built:
+first and second, the same broad storehouse as a bare timber frame of posts and rafters with a few roof poles
+and a pile of cut poles beside it, no roof covering and no walls; third and fourth, a round raised granary on
+stilts half built, stilts and round platform with bare upright posts, no roof, a ladder and a pile of poles
+beside it.

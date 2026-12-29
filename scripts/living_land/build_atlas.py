@@ -31,6 +31,7 @@ SHEETS = {
     "herd3": "ibex ibex2 - - rabbit rabbit2 - - hare hare2 - - seal seal2 - -",
     "places": "offerings - - - - - - - - - - - - - - -",
     "wonder_life": "cloud cloud2 cloud3 cloud4 egret egret2 egret3 egret4 blossom daisies bigfern moss drift ice snowrock snowpine",
+    "stores": "- - storage_pit - - - - pit_dug - - - storehouse storehouse_frame - granary_frame -",
 }
 WONDERS = "great_peak verdant_basin".split()              # one whole painting each, drawn larger than a hex
 WONDER_CELL, WONDER_COLS, WONDER_BASE = 768, 4, 2048      # their own grid under the walks, numbered from WONDER_BASE

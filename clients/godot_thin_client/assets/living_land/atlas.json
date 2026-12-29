@@ -1,12 +1,12 @@
 {
  "width": 3072,
- "height": 4992,
+ "height": 5184,
  "cell": 192,
  "cols": 16,
- "walk_top": 1536,
+ "walk_top": 1728,
  "walk_cell": 128,
  "walk_cols": 24,
- "wonder_top": 4224,
+ "wonder_top": 4416,
  "wonder_cell": 768,
  "wonder_cols": 4,
  "patch_cols": 4,
@@ -647,8 +647,33 @@
    "w": 1.0,
    "h": 0.9336
   },
-  "disc": {
+  "storage_pit": {
    "i": 127,
+   "w": 1.0,
+   "h": 0.75
+  },
+  "pit_dug": {
+   "i": 128,
+   "w": 1.0,
+   "h": 0.6758
+  },
+  "storehouse": {
+   "i": 129,
+   "w": 1.0,
+   "h": 0.8711
+  },
+  "storehouse_frame": {
+   "i": 130,
+   "w": 1.0,
+   "h": 0.957
+  },
+  "granary_frame": {
+   "i": 131,
+   "w": 0.9375,
+   "h": 1.0
+  },
+  "disc": {
+   "i": 132,
    "w": 1,
    "h": 1
   },

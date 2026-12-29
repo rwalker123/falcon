@@ -295,7 +295,9 @@ static func tile_store_row(tile_row: Dictionary, next_key: String, root_key: Str
 	if bool(tile_row.get("is_queued", false)) and destination != "":
 		return {"rung_key": destination, "state": StoreState.BUILDING}
 	var held := _bare_rung(String(tile_row.get("current_rung", "")))
-	if held != "" and held != root_key:
+	# `root_key` is the catalog's FULL key (`goods_stores:unhoused`), `held` the bare rung: compare like with like,
+	# or the root rung reads as a store already BUILT.
+	if held != "" and held != _bare_rung(root_key):
 		return {"rung_key": held, "state": StoreState.BUILT}
 	return {"rung_key": next_key, "state": tile_store_state(tile_row, next_key)}
 

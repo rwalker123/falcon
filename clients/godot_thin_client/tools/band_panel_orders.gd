@@ -109,6 +109,23 @@ func _has(needle: String) -> bool:
 			return true
 	return false
 
+## The summary row's number (`56 / 80`), its hover, and the alert mark's hover (`""` when no alert shows).
+func _summary_number() -> String:
+	var found: Array = h._collect_meta_controls(h._panel, String(HudOrdersVocab.ORDER_SUMMARY_META))
+	return String(found[0].get_meta(HudOrdersVocab.ORDER_SUMMARY_META)) if not found.is_empty() else ""
+
+func _summary_tip() -> String:
+	var found: Array = h._collect_meta_controls(h._panel, String(HudOrdersVocab.ORDER_SUMMARY_META))
+	return (found[0] as Control).tooltip_text if not found.is_empty() else ""
+
+func _alert_tip() -> String:
+	var found: Array = h._collect_meta_controls(h._panel, String(HudOrdersVocab.ORDER_SUMMARY_ALERT_META))
+	return (found[0] as Control).tooltip_text if not found.is_empty() else ""
+
+func _alert_ink() -> Color:
+	var found: Array = h._collect_meta_controls(h._panel, String(HudOrdersVocab.ORDER_SUMMARY_ALERT_META))
+	return (found[0] as CanvasItem).modulate if not found.is_empty() else Color(0, 0, 0, 0)
+
 func _group_count() -> int:
 	return h._collect_meta_controls(h._panel, String(HudOrdersVocab.ORDER_GROUP_META)).size()
 
@@ -182,7 +199,11 @@ func run(harness) -> void:
 	h._assert_band_panel("…the refilling state with its ETA", _has("Refilling · back to") and _has("20 turns") and _has("in ≈"))
 	h._assert_band_panel("…every order starts FOLDED: no site rows, no Also lines, no reserve line",
 		not _has("↳ Also") and _carets_open() == [false, false, false, false] and _reserve_lines().is_empty())
-	h._assert_band_panel("…the summary line", _has("Orrin's orders take 31 of 34 workers."))
+	h._assert_band_panel("…the summary is `31 / 34` with its hover and no alert", _summary_number() == "31 / 34" and _summary_tip().begins_with("31 on Orrin's orders") and _alert_tip() == "")
+	var tip_sum := 0
+	for part in _summary_tip().split(", "):
+		tip_sum += int(part.split(" ")[0])
+	h._assert_band_panel("…its hover splits ALL the working-age hands (%s)" % _summary_tip(), tip_sum == 34)
 	h._assert_band_panel("…the by-products", _has("Hide · 14 on hand") and _has("+0.4 a turn from hunting"))
 	h._assert_band_panel("…and the player's row under Yours", h._collect_meta_controls(h._panel,
 		String(HudWorkVocab.WORK_SECTION_HEAD_META)).size() >= 2)
@@ -265,7 +286,7 @@ func run(harness) -> void:
 	await _show(chief_band(slow), "band_orders_work_slow")
 	h._assert_band_panel("band orders: no hands to refill reads Holding", _has("Holding — no hands to refill (7 wanted)"))
 	h._assert_band_panel("…and a slow refill names the hands short", _has("Refilling slowly — 2 hands short"))
-	h._assert_band_panel("…the summary names the orders that wait", _has("Not enough hands for every order — Stone and Wood wait."))
+	h._assert_band_panel("…the alert's hover names the orders that wait", _alert_tip() == "Stone and Wood wait for free hands" and _alert_ink() == HudStyle.WARN)
 
 	# Food short on hands AND on refill crew, but its take outruns its draw: it is rising, not falling.
 	var rising := _all_orders()
@@ -278,7 +299,7 @@ func run(harness) -> void:
 		_has("Falling 39.6 a turn — the patches give too little"))
 	h._assert_band_panel("…never At target below the target", not _has("At target"))
 	h._assert_band_panel("…and the summary names Food (amber)",
-		_has("Not enough hands for every order — Food waits."))
+		_alert_tip() == "Food waits for free hands" and _alert_ink() == HudStyle.WARN)
 
 	var short := _all_orders()
 	short[0]["hold_heads"] = 5
@@ -289,7 +310,7 @@ func run(harness) -> void:
 	await _show(chief_band(short), "band_orders_work_short")
 	h._assert_band_panel("band orders: a short keep-up crew with the take under the draw reads Falling", _has("Falling — 3 hands short of keeping up"))
 	h._assert_band_panel("…wood's stands that regrow too little say so", _has("Falling 0.8 a turn — the stands regrow too little"))
-	h._assert_band_panel("…and the summary goes red, naming the orders", _has("Not enough hands to keep up — Food and Stone are running down."))
+	h._assert_band_panel("…and the summary goes red, naming the orders", _alert_tip() == "Food and Stone are running down: not enough hands" and _alert_ink() == HudStyle.DANGER)
 
 	await _kit_and_doors()
 
@@ -337,7 +358,7 @@ func _released_wood() -> void:
 		and _descendant_meta_count(wood_line, HudOrdersVocab.ORDER_CREW_BAR_META) == 0
 		and _descendant_meta_count(wood_line, HudOrdersVocab.ORDER_CARET_META) == 0)
 	h._assert_band_panel("…the summary counts the other three orders only",
-		_has("Orrin's orders take 21 of 34 workers"))
+		_summary_number() == "21 / 34")
 	var sent: Array = []
 	orders.band_order_requested.connect(func(payload: Dictionary) -> void: sent.append(payload))
 	var hand := _meta_button(HudOrdersVocab.ORDER_HAND_BACK_META, "wood")
@@ -568,14 +589,14 @@ func _limits_falling_and_slow() -> void:
 		_has("Falling — the stands near camp give 4.2 a turn at most"))
 	h._assert_band_panel("…falling on hands keeps the hand count", _has("Falling — 2 hands short of keeping up"))
 	h._assert_band_panel("…several falling orders: the bare summary, no cause",
-		_has("Food, Fodder, Stone and Wood are running down."))
+		_alert_tip() == "Food, Fodder, Stone and Wood are running down")
 	# One order falling on a kit: the summary gives its reason as the line words it.
 	var lone := _all_orders()
 	lone[0].merge({"draw": 4.0, "take": 3.0, "sustainable": 8.0, "limit": "kit", "limit_item": BASKET,
 		"limit_count": KIT_SHORT_COUNT}, true)
 	await _show(chief_band(lone), "band_orders_work_falling_kit")
 	h._assert_band_panel("…one order falling on a kit: the summary names the kit",
-		_has("Food is running down — short 7 baskets."))
+		_alert_tip() == "Food is running down — short 7 baskets")
 	h._assert_band_panel("…and never says hands", not _has("hands to keep up"))
 	# Refilling slowly with the take above the draw: a kit short, with no hands short.
 	var slow := _all_orders()
@@ -584,7 +605,7 @@ func _limits_falling_and_slow() -> void:
 	h._assert_band_panel("…kit limit below target reads Refilling slowly, not green Refilling",
 		_has("Refilling slowly — short 7 baskets"))
 	h._assert_band_panel("…the waiting summary names no hands",
-		_has("Food waits — short 7 baskets.") and not _has("Not enough hands"))
+		_alert_tip() == "Food waits — short 7 baskets" and not _alert_tip().contains("free hands"))
 	var solo := _all_orders()
 	solo[0].merge({"on_hand": 12.0, "limit": "kit", "limit_item": BASKET, "limit_count": KIT_SHORT_COUNT}, true)
 	await _show(chief_band(solo), "band_orders_work_slow_kit")
