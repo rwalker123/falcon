@@ -8,7 +8,7 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 192
+const EXPECTED_CHECKPOINTS := 200
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
@@ -19,6 +19,7 @@ const Readout := preload("res://tools/ui_preview/readouts.gd")
 const TileFx := preload("res://tools/ui_preview/fixtures_tile.gd")
 ## The test tree's one transcription of the sim's rung derivation: a fixture states its standing
 ## rung off its own flags through this, and re-stamps after any mutation of them.
+const CrewFx := preload("res://tools/ui_preview/fixtures_crew.gd")
 const RungFx := preload("res://tools/ui_preview/fixtures_rung.gd")
 
 ## The `ui_preview` harness node: the HUD under test, plus `_settle` / `_save` / `_assert_hud`.
@@ -1780,6 +1781,8 @@ func run(harness) -> void:
 	# PNG-less and appended LAST on purpose: it renders no frame and mounts nothing, so it cannot move
 	# a single capture that follows this chapter.
 	_a_plant_rungs_material_price_is_stated()
+	await _a_part_built_rung_nobody_ordered_is_not_a_stop()
+	await _a_repair_reads_needs_repair_on_the_tile_card()
 
 ##
 ## **WHAT SURVIVES OF IT IS ONE HALF, AND IT IS ASSERTED ELSEWHERE**: a fully-allocated band must
@@ -2639,3 +2642,85 @@ func _tile_card_hovers() -> String:
 		if sentence != "" and not sentences.has(sentence):
 			sentences.append(sentence)
 	return "\n".join(sentences)
+
+const PART_BUILT_FRACTION := 0.95
+const PART_BUILT_FRAME_ORIGIN := Vector2(320.0, 80.0)
+const PART_BUILT_FRAME_GAP := 24
+
+## A rung part-built with NO declaration (a farm that slipped to 95%) is a rung to pick, never a stop; a declared one is the stop.
+func _a_part_built_rung_nobody_ordered_is_not_a_stop() -> void:
+	# The rung card reads a BARE-keyed patch (the wire row), as `BandPanelController._bare_patch_of` hands it.
+	var prefix := HudComposeVocab.BARE_FORECAST_PREFIX
+	var cross_ref := BaseFx.food_tile_fixture()
+	cross_ref["patch_cultivation_progress"] = PART_BUILT_FRACTION
+	RungFx.stamp_patch(cross_ref, HudComposeVocab.FORAGE_FORECAST_PREFIX)
+	var patch := {}
+	for key in cross_ref:
+		var name := String(key)
+		patch[name.trim_prefix(HudComposeVocab.FORAGE_FORECAST_PREFIX) if name.begins_with(HudComposeVocab.FORAGE_FORECAST_PREFIX) else name] = cross_ref[key]
+	# The reference tile is mid-build, so state "nobody ordered it" outright.
+	patch[SourceForecast.FORECAST_IS_QUEUED_KEY] = false
+	patch[SourceForecast.FORECAST_BUILDERS_CAP_KEY] = SourceForecast.BUILD_CREW_NONE
+	var undeclared := RungLadder.track(SourceForecast.LABOR_KIND_FORAGE, patch, prefix,
+		SourceForecast.IMPROVEMENT_NONE, _both_plant_tracks_known())
+	h._assert_hud("part-built and undeclared: no rung row is a stop (%s)" % RungLadder.route_building_verb(undeclared),
+		RungLadder.route_building_verb(undeclared) == "" and SourceForecast.build_is_in_flight(patch, prefix, SourceForecast.SOURCE_KIND_FORAGE))
+	var declared := patch.duplicate(true)
+	declared[SourceForecast.FORECAST_IS_QUEUED_KEY] = true
+	var stop_rows := RungLadder.track(SourceForecast.LABOR_KIND_FORAGE, declared, prefix,
+		SourceForecast.IMPROVEMENT_NONE, _both_plant_tracks_known())
+	h._assert_hud("…and once declared the same rung is the stop",
+		RungLadder.route_building_verb(stop_rows) != "")
+	# The two cards side by side: the undeclared rung is a pick ("Take it to"), the declared one the stop.
+	var frame := HBoxContainer.new()
+	frame.position = PART_BUILT_FRAME_ORIGIN
+	frame.add_theme_constant_override("separation", PART_BUILT_FRAME_GAP)
+	for rows in [undeclared, stop_rows]:
+		var card := PanelContainer.new()
+		card.add_child(RungLadder.build_track(rows, func(_rung: String) -> void: pass, HudWorkVocab.RUNG_TRACK_TITLE, {}, func() -> void: pass))
+		frame.add_child(card)
+	h._hud.add_child(frame)
+	await h._settle()
+	await h._save("rung_card_part_built_undeclared_then_declared")
+	frame.queue_free()
+	await h._settle()
+
+## A declared build that is a repair reads `95% · needs repair` on the tile card, and `being repaired` once someone builds it; with no
+## `is_repair` the same meter reads as a first build.
+func _a_repair_reads_needs_repair_on_the_tile_card() -> void:
+	h._hud._band_labor._player_band = BandFx.band_fixture()
+	# An earlier chapter may have dialled the crew; this test authors its own.
+	CrewFx.staffed = CrewFx.UNSET
+	var tile := BaseFx.food_tile_fixture()
+	tile["patch_cultivation_progress"] = PART_BUILT_FRACTION
+	tile["patch_is_queued"] = true
+	tile["patch_builders_cap"] = 2
+	tile["patch_is_repair"] = true
+	tile["patch_builders_staffed"] = 0
+	RungFx.stamp_patch(tile, HudComposeVocab.FORAGE_FORECAST_PREFIX)
+	h._show_tile(tile)
+	await h._settle()
+	var text: String = h._hud.tile_detail.get_parsed_text()
+	h._assert_hud("tile card: a declared repair nobody is on reads `needs repair`",
+		text.contains(HudSelectionVocab.RUNG_NEEDS_REPAIR_FORMAT % 95))
+	tile = tile.duplicate(true)
+	tile["patch_builders_staffed"] = 2
+	tile.erase("patch_rung_quotes")
+	RungFx.stamp_patch(tile, HudComposeVocab.FORAGE_FORECAST_PREFIX)
+	h._show_tile(tile)
+	await h._settle()
+	var staffed_text: String = h._hud.tile_detail.get_parsed_text()
+	var cultivation_line := ""
+	for line in staffed_text.split("\n"):
+		if line.contains("%"):
+			cultivation_line += line + " | "
+	h._assert_hud("tile card: …and with builders on it `being repaired` (%s; staffed %d, repair %s)" % [cultivation_line, SourceForecast.build_crew_staffed(tile, HudComposeVocab.FORAGE_FORECAST_PREFIX), SourceForecast.build_is_repair(tile, HudComposeVocab.FORAGE_FORECAST_PREFIX)],
+		staffed_text.contains(HudSelectionVocab.RUNG_BEING_REPAIRED_FORMAT % 95))
+	tile = tile.duplicate(true)
+	tile["patch_is_repair"] = false
+	tile.erase("patch_rung_quotes")
+	RungFx.stamp_patch(tile, HudComposeVocab.FORAGE_FORECAST_PREFIX)
+	h._show_tile(tile)
+	await h._settle()
+	h._assert_hud("tile card: …and the same meter without `is_repair` is no repair",
+		not h._hud.tile_detail.get_parsed_text().contains("repair"))

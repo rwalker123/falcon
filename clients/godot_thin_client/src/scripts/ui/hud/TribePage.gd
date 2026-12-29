@@ -29,6 +29,11 @@ var on_stop: Callable = Callable()
 ## `Callable(x, y, branch)`: opens the tribe store's goal sheet. A work that IS one of the tribe's stores wears a `Goals` button.
 var store_of: Callable = Callable()
 var on_store: Callable = Callable()
+## `Callable(work: Dictionary)` — a press on a shared work's row, outside its buttons: go to its hex, and open its sheet where it has one.
+var on_open_work: Callable = Callable()
+## `Callable(x, y, branch) -> Dictionary`: `{name, state}` of a shared work that is a store (the thing itself and where it stands),
+## `{}` for any other work.
+var store_lines: Callable = Callable()
 ## `Callable() -> Array[Control]` — this government's leader block and NEXT LEADER bar (#956).
 var leader_blocks: Callable = Callable()
 ## `Callable(band) -> Control` — the band's rows exactly as the Band panel builds them.
@@ -1273,6 +1278,14 @@ func _build_work_row(work: Dictionary, names: Dictionary) -> PanelContainer:
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_theme_stylebox_override("panel", HudStyle.work_row_stylebox(false))
 	row.set_meta(HudTribeVocab.WORK_ROW_META, "%d,%d:%s" % [x, y, branch])
+	# The whole row goes to its hex, as the band's tile row does; the buttons stop their own press, and the labels let it through.
+	row.mouse_filter = Control.MOUSE_FILTER_STOP
+	row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	row.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed \
+				and on_open_work.is_valid():
+			on_open_work.call(work))
+	var store: Dictionary = store_lines.call(x, y, branch) if store_lines.is_valid() else {}
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", HudTribeVocab.BAND_LINE_SEPARATION)
 	row.add_child(line)
@@ -1281,14 +1294,18 @@ func _build_work_row(work: Dictionary, names: Dictionary) -> PanelContainer:
 	col.add_theme_constant_override("separation", HudTribeVocab.WORK_ROW_SEPARATION)
 	line.add_child(col)
 	var title := Label.new()
-	title.text = HudTribeVocab.WORK_NAME_FORMAT % [String(branch_label.call(branch)), x, y]
+	title.text = HudTribeVocab.WORK_NAME_FORMAT % [
+		String(store.get("name", "")) if not store.is_empty() else String(branch_label.call(branch)), x, y]
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title.add_theme_font_size_override("font_size", HudTribeVocab.BAND_LINE_FONT_SIZE)
 	title.add_theme_color_override("font_color", HudStyle.INK)
 	title.clip_text = true
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	col.add_child(title)
 	var rung := Label.new()
-	rung.text = String(rung_line.call(x, y, branch, String(work.get(HudTribeVocab.WORK_TARGET_RUNG, ""))))
+	rung.text = String(store.get("state", "")) if not store.is_empty() \
+		else String(rung_line.call(x, y, branch, String(work.get(HudTribeVocab.WORK_TARGET_RUNG, ""))))
+	rung.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rung.add_theme_font_size_override("font_size", HudTribeVocab.SUB_LINE_FONT_SIZE)
 	rung.add_theme_color_override("font_color", HudStyle.INK_DIM)
 	col.add_child(rung)
@@ -1302,6 +1319,7 @@ func _build_work_row(work: Dictionary, names: Dictionary) -> PanelContainer:
 	hands.add_theme_color_override("font_color", HudStyle.INK_DIM)
 	hands.clip_text = true
 	hands.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	hands.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(hands)
 	if store_of.is_valid() and on_store.is_valid() and SupplyController.is_tribe_store(store_of.call(x, y, branch)):
 		var goals := Button.new()

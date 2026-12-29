@@ -100,6 +100,10 @@ signal unqueue_requested(payload: Dictionary)
 # compose controller, which resolves the selected source and opens the right sheet.
 signal source_sheet_requested(kind: String, x: int, y: int, herd_id: String, material: String)
 
+# A shared work's row on a tribe's page was pressed: open that tile branch's crew sheet FOR THE TRIBE, not for one member band
+# (`source_sheet_requested` is the band's own row and opens for the band crewing it).
+signal tribe_work_sheet_requested(tribe_id: int, x: int, y: int, branch: String)
+
 # Another ring was declared around a pen (`docs/plan_standing_upkeep.md` §4.9 item 12c) — relayed to
 # HudLayer.extend_pen_requested and formatted by `Main.format_extend_pen`, both unchanged.
 #
@@ -2951,6 +2955,10 @@ func _workings_roster_tooltip(band: Dictionary, model: Dictionary, cutters: int)
     var lines: Array[String] = HudWorkVocab.party_block_lines(party,
         HudDepositVocab.crew_noun(HudDepositVocab.branch_of(deposit)).to_lower(),
         HudWorkVocab.WORK_ROW_PARTY_WALK_TARGET_WORKING)
+    var load_line := HudWorkVocab.row_homeward_line(
+        _band_labor.extract_assignment_of(band, tile.x, tile.y, material))
+    if load_line != "":
+        lines.append(load_line)
     lines.append(HudWorkVocab.WORK_ROW_PARTY_RATE_HOME_FORMAT % [
         SourceForecast.format_signed(float(party[SourceForecast.ASSIGNMENT_NET_RATE_HOME_KEY])),
         material])
@@ -3086,7 +3094,8 @@ func _tile_model(band: Dictionary, x: int, y: int, branch: String, assignment: D
         model["rung_name"] = HudStorageVocab.state_line(state,
             float(row.get("build_fraction", HudStorageVocab.NO_BUILD_FRACTION)),
             # `held_stores` is scoped to the tile the band keeps, so only the camp tile's row reads its shelf life.
-            HudStorageVocab.held_rows_of(band, branch) if distance == 0 else [])
+            HudStorageVocab.held_rows_of(band, branch) if distance == 0 else [],
+            SourceForecast.build_is_repair(row, SourceForecast.BARE_SOURCE_PREFIX))
     _put_staffed_fields(model, _band_labor.effective_worker_map(band).get(key, {}), assignment)
     return model
 
@@ -3342,6 +3351,9 @@ func _build_tile_row(band: Dictionary, model: Dictionary) -> PanelContainer:
     if SourceForecast.party_is_posted(party):
         var lines: Array[String] = HudWorkVocab.party_block_lines(party, HudWorkVocab.TILE_CREW_NOUN,
             HudWorkVocab.WORK_ROW_PARTY_WALK_TARGET_TILE)
+        var tile_load_line := HudWorkVocab.row_homeward_line(assignment)
+        if tile_load_line != "":
+            lines.append(tile_load_line)
         for party_line in lines:
             col.add_child(_build_working_yield_line(party_line, HudStyle.INK_DIM,
                 HudWorkVocab.WORK_ROW_PARTY_META))
@@ -3410,6 +3422,8 @@ func _put_tile_ladder_chip(strip_row: Dictionary, improvement: Dictionary, tile:
         strip_row["building_name"] = HudDepositVocab.catalog_display_name(next_entry)
         strip_row["building_policy"] = verb
         strip_row["building_progress"] = HudDepositVocab.build_fraction_of(site)
+        strip_row[WorkStrip.ROW_REPAIR_KEY] = SourceForecast.build_is_repair(improvement, SourceForecast.BARE_SOURCE_PREFIX)
+        strip_row[WorkStrip.ROW_DECLARED_KEY] = SourceForecast.build_is_declared(improvement, SourceForecast.BARE_SOURCE_PREFIX)
         strip_row[WorkStrip.ROW_BUILDERS_KEY] = SourceForecast.build_crew_staffed(improvement,
             SourceForecast.BARE_SOURCE_PREFIX)
         strip_row[WorkStrip.ROW_BUILD_TIP_KEY] = DetailFormat.build_crew_tooltip(improvement,
@@ -3526,6 +3540,8 @@ func _extract_strip_row(model: Dictionary, deposit: Dictionary, ladder: Array[Di
         row["building_policy"] = verb
         row["building_progress"] = meter
         # The working's own build crew (`builders_staffed` on its `deposits` row) and the hover it states.
+        row[WorkStrip.ROW_REPAIR_KEY] = SourceForecast.build_is_repair(deposit, SourceForecast.BARE_SOURCE_PREFIX)
+        row[WorkStrip.ROW_DECLARED_KEY] = SourceForecast.build_is_declared(deposit, SourceForecast.BARE_SOURCE_PREFIX)
         row[WorkStrip.ROW_BUILDERS_KEY] = SourceForecast.build_crew_staffed(deposit,
             SourceForecast.BARE_SOURCE_PREFIX)
         row[WorkStrip.ROW_BUILD_TIP_KEY] = DetailFormat.build_crew_tooltip(deposit,
@@ -4356,7 +4372,10 @@ func _build_work_row_accounts(band: Dictionary, model: Dictionary) -> MarginCont
     if bool(model.get("follow_offered", false)):
         column.add_child(_build_follow_toggle(band, model))
     for line in _work_row_party_lines_text(model):
-        column.add_child(_build_work_row_party_line(String(line)))
+        var party_label := _build_work_row_party_line(String(line))
+        if String(line) == String(model.get("homeward_line", "")):
+            party_label.tooltip_text = HudWorkVocab.row_homeward_tip(model)
+        column.add_child(party_label)
     margin.add_child(column)
     return margin
 
@@ -5241,6 +5260,8 @@ func _work_source_model(band: Dictionary, key: Variant, m: Dictionary, kind: Str
         # **THE SITE'S OWN BUILD CREW, AND THE HOVER COMPOSED FROM IT**: the strip's phase is
         # `builders_staffed` (nobody on the build = stalled) and its ladder chip hovers `build_tip`.
         WorkStrip.ROW_BUILDERS_KEY: builders,
+        WorkStrip.ROW_REPAIR_KEY: SourceForecast.build_is_repair(rung_source, HudComposeVocab.BARE_FORECAST_PREFIX),
+        WorkStrip.ROW_DECLARED_KEY: SourceForecast.build_is_declared(rung_source, HudComposeVocab.BARE_FORECAST_PREFIX),
         WorkStrip.ROW_BUILD_TIP_KEY: DetailFormat.build_crew_tooltip(rung_source,
             HudComposeVocab.BARE_FORECAST_PREFIX, _item_display_names, false) \
             if not building.is_empty() else "",
@@ -9899,6 +9920,8 @@ func _group_work_page(members: Array, group_id: int, is_city: bool) -> TribePage
     page.on_store = func(x: int, y: int, branch: String) -> void:
         if _supply != null:
             _supply.open_store_sheet(x, y, branch)
+    page.on_open_work = func(work: Dictionary) -> void: _open_tribe_work(members, work)
+    page.store_lines = func(x: int, y: int, branch: String) -> Dictionary: return _tribe_store_lines(members, x, y, branch)
     return page
 
 func _render_group_page(members: Array, group_id: int, is_city: bool) -> void:
@@ -10024,6 +10047,35 @@ func _item_blocks(node: Control, keep: bool) -> Array[Control]:
 
 func _tribe_branch_label(branch: String) -> String:
     return HudRouteVocab.branch_name(_topbar.ladder_branches() if _topbar != null else [], branch)
+
+## **A PRESS ON A SHARED WORK'S ROW**: the hex first, as every Work-tab row does. A road has no sheet of its own off the band's
+## page (its inspector is the band's), so it goes to the hex alone; every other branch opens its crew sheet for the tribe.
+func _open_tribe_work(members: Array, work: Dictionary) -> void:
+    var x := int(work.get(HudTribeVocab.WORK_X, -1))
+    var y := int(work.get(HudTribeVocab.WORK_Y, -1))
+    var branch := String(work.get(HudTribeVocab.WORK_BRANCH, ""))
+    focus_labor_source(x, y)
+    if branch == HudTribeVocab.ROAD_BRANCH or members.is_empty():
+        return
+    tribe_work_sheet_requested.emit(TribeRoster.tribe_id_of(members[0]), x, y, branch)
+
+## What a shared work's row calls itself when the work is a store: the thing (`Storehouse`, `Storage pit`, `Granary`) and its state
+## (`62 / 200 stored`, `building, 30%`), the band's own row's words. `{}` for any other work.
+func _tribe_store_lines(members: Array, x: int, y: int, branch: String) -> Dictionary:
+    var row := _band_labor.tile_improvement_at(x, y, branch)
+    var kind := HudStorageVocab.store_kind_name(row)
+    if kind != "":
+        var stored := HudWorkVocab.stored_line(row)
+        return {"name": kind, "state": stored if stored != "" else HudStorageVocab.STORE_BUILT_LINE}
+    var destination := String(row.get(HudStorageVocab.BUILD_DESTINATION_KEY, ""))
+    var is_store := branch == HudStorageVocab.GOODS_BRANCH or (not members.is_empty() and HudStorageVocab.is_store_branch(members[0], branch))
+    if not is_store or destination == "" or not bool(row.get("is_queued", false)):
+        return {}
+    var catalog: Array = _topbar.ladder_rungs() if _topbar != null else []
+    return {"name": HudRouteVocab.rung_name_in(catalog, destination.split(HudStorageVocab.RUNG_ID_SEPARATOR)[-1]),
+        "state": HudStorageVocab.state_line(HudStorageVocab.StoreState.BUILDING,
+            float(row.get("build_fraction", HudStorageVocab.NO_BUILD_FRACTION)), [],
+            SourceForecast.build_is_repair(row, SourceForecast.BARE_SOURCE_PREFIX))}
 
 ## The rung line of a shared work: the target rung's name, or - when the work keeps what stands - the
 ## improvement the tile holds now.

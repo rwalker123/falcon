@@ -20,6 +20,8 @@ const ROW_BUILD_CREW := "build_crew"
 const ROW_BUILD_WANTED := "build_wanted"
 const ROW_BUILD_PROGRESS := "build_progress"
 const ROW_BUILDING := "building"
+## The build in flight is a repair of a rung that slipped (`SourceForecast.build_is_repair`).
+const ROW_REPAIR := "repair"
 const ROW_ACCOUNTS := "accounts"
 const ROW_MARK := "mark"
 const ROW_MARK_TEXT := "mark_text"

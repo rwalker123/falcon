@@ -81,9 +81,18 @@ paths:
   `current_x`/`current_y` so Jump locates it) — the folded-in Alerts panel, plus the expedition one. The
   first three run in one loop over the player faction's BANDS:
   - **`starving`** (critical) — `BandFoodStatus.is_critical(turns)` **or the band came short of its meal this turn** (`food_shortfall > 0`, `DetailFormat.band_is_starving`); label `"<band> starving"`. On a shortfall the detail names it — `"short 0.40 food — more hands on food"` (`HudAttentionVocab.STARVING_SHORTFALL_DETAIL_FORMAT`) — else `_food_turns_text(turns)`. ⛔ **The shortfall arm is the hand-to-mouth fix**: the sim eats `min(need, larder)` BEFORE the turn's take lands, so a band whose income beats its need on average goes hungry every turn with a runway nowhere near the critical line, and the runway test alone never fired for it. `ui_preview`'s `turn_orb_hand_to_mouth` pins it against a fed twin on the same runway.
-  - **`losing_population`** (warn) — shrank vs the previous snapshot (`_prev_band_sizes`); label `"<band> losing population"`, detail = `_decline_reason(days, morale, morale_cause, last_emigrated, x, y, short_of_food)` (`— starving` / `— people leaving` / `— harsh terrain|climate|unrest` / `— low morale`). `starving` is answered by the SHORTFALL first, then by the runway threshold — a shrinking hand-to-mouth band is shrinking of hunger whatever its runway reads.
-    **A fight is the first reason asked** (#975): when the band's `has_last_battle` is true, `BattleController.holds(last_battle_id)` is true and
-    `last_battle_killed > 0`, the detail is `HudAttentionVocab.DECLINE_REASON_BATTLE_FORMAT` (`7 of Rushford's people fell (T2)`, the band's whole loss, worded apart from the Militia card's militia-only `6 fell at the gates`). The
+  - **`losing_population`** (warn) — the band shrank vs the previous snapshot (`_prev_band_sizes`) AND something this turn killed or
+    drove out its people; label `"<band> losing population"`, detail = `_decline_reason(band)`. A shrink with no such cause raises NO row
+    (old age, a scout, envoy, party or levy sent out, a split he ordered, low morale: morale kills nobody), and a row never has an empty
+    detail. The drop is remembered in `_shrunk` for the turn it was seen, so later builds (the faction page's) still see it after ingest.
+    The causes, in order: a **fight** (below), **cold** / **heat** / **hunger** from the turn's `died` events' `cause=` (never inferred from
+    the larder or the hex; `age` never counts; hunger is skipped when a starving row already stands for the band), **hunters killed** (a
+    `hunt_danger` event, whose `species=` names it: `killed hunting red deer`), **`last_emigrated > 0`** (`people leaving`). A
+    `band_broke_away` event names the band that LEFT, never the band it left, so it gives a reason to nobody. `AttentionController.ingest_command_events` gathers them under the same tick and `seq` filters as
+    the other event rows. **The events ride the frame after the populations**, so `HudLayer.ingest_command_events` rebuilds the losing rows
+    on the orb through `refresh_losing_rows`. A `hunt_danger` event carries `band=` like `died`, and only that band is named; one with no band counts for nobody.
+    **A fight is the first reason asked** (#975): when the band's `has_last_battle` is true, `BattleController.holds(last_battle_id)` is true,
+    the fight is of the turn just resolved (`last_battle_turn >= turn - RESOLUTION_TICK_LAG`) and `last_battle_killed > 0`, the detail is `HudAttentionVocab.DECLINE_REASON_BATTLE_FORMAT` (`7 of Rushford's people fell (T2)`, the band's whole loss, worded apart from the Militia card's militia-only `6 fell at the gates`). The
     row's Jump (`on_turn_orb_focus`) opens the battle panel through the `reopen` callable `HudLayer` hands `AttentionController.set_battle_hooks` (the
     tile of such a row is remembered in `_battle_jumps` each pass); when `reopen` answers false it recentres as any row does.
   - **`idle_workers`** (warn) — `idle_workers > 0`; label `"N idle workers"`, detail = band name. Supersedes the old `activity == idle` alert (a worker count is more actionable). The count is `HudBandLaborState.people_idle(band)` — the SAME pending-aware number the People bar's idle segment and the idle card show (`band-city-panel.md`), which nets out the idle hands the next hunting-by-need muster takes; a band whose idle hands all go out hunting raises no row. `band_panel_preview`'s `_assert_idle_attention_nets_the_muster` pins the pair. **Two orderings keep the orb and the bar on one answer:** `update_band_alerts` runs `_reconcile_pending()` BEFORE it builds attention, so a snapshot's orb never counts the previous turn's overlay; and `_after_pending_change` re-runs only the idle rows (`AttentionController.refresh_idle_rows`) so a stepper press moves the orb on the same frame — a full rebuild there would drop every losing-population row, `prev_band_sizes` being already overwritten. `_assert_orb_idle_follows_pending` pins both.
@@ -556,41 +565,14 @@ other direction: until the knowledge turn-diff was fixed
 after a load *grew* three false `"<Track> learned"` rows for knowledge earned long before the save.
 A count that changes across a load is expected; rows that appear out of nothing were the defect.
 
-## ⛔ "I KNEW PEOPLE WERE DYING, BUT I DIDN'T KNOW WHY" — the decline reason had no cold branch
+## "I knew people were dying, but I didn't know why" — and the row that had no reason
 
-`_decline_reason` names why a band is shrinking under the `<band> losing population` row, and it could
-say exactly four things: **starving** (larder below critical), **people leaving** (`last_emigrated > 0`),
-a **morale-cause** label, or **low morale**. A band freezing to death satisfies none of them —
-temperature mortality is FOOD-INDEPENDENT and leaves morale clamped at 100 % — so it fell through to
-`return ""` and the row rendered with an **empty detail line**. Reported from play in exactly those
-words (issue #614).
-
-**The reason-list was simply never given cold as an input.** Nothing about the producer, the row or
-the sim was wrong; the branch did not exist. So:
-
-- `DECLINE_REASON_LETHAL_COLD` / `_LETHAL_HEAT` read **`lethal cold` / `lethal heat`** — the tile
-  chip's own words (`⚠ Lethal cold`) minus the mark, so a player who reads the orb row and then opens
-  the hex meets one vocabulary rather than two names for one fact.
-- **Priority: directly under starving, above `people leaving`.** Ground removing up to 10 % of every
-  bracket per turn is outranked only by an empty larder; emigration and low morale are quieter
-  stories than freezing to death. `ui_preview` asserts both neighbours — a band that is freezing AND
-  emigrating must read `lethal cold`, and one that is freezing AND starving must still read
-  `starving`, because a branch inserted at the wrong height still answers a non-empty string and
-  would look fixed.
-- **`TileSurvivability.is_lethal` is the test**, the same authority the tile chip's ⚠ and the
-  temperature overlay's hatch read. A tile with no reading is NOT lethal: `temperature_at` answers
-  `null` there, and unknown is not deadly.
-
-### The temperature seam needed no new wire data
-
-`_decline_reason` needed a temperature for the band's `current_x`/`current_y`, and the client already
-had one: **`MapView.tile_temperature`, decoded from the `tiles` section the map has always read.**
-`Main` forwards that dict to the HUD (`update_tile_temperatures` → `HudBandLaborState`), gated on the
-`tiles` section changing — the same shape as the line above it, which forwards `map_view.food_sites`
-rather than the raw `food_modules` array, and for the same reason: a second decode is a second thing
-that could disagree with the hex the player is looking at. **No new field, no schema change, no sim
-work.** The lethality VERDICT is not cached with it — `TileSurvivability` owns that, so the card, the
-map and the orb cannot disagree about which ground kills.
+A band freezing to death once raised the losing-population row with an empty detail (issue #614), and a band whose one
+elder died of old age raised it with a morale guess (playtest 016). Both came from inferring the reason from the larder, the
+hex's temperature and morale. The row now reads the sim's own account of the turn (the `died` events' `cause=`, see the
+producer above) and raises only when there is one, so there is no inference left: no temperature seam, no morale fallback.
+`DECLINE_REASON_LETHAL_COLD` / `_LETHAL_HEAT` keep the tile chip's words (`lethal cold`), so the orb row and the hex name one fact.
+The `turn_orb` chapter asserts each cause and each non-cause (old age, scout, envoy, party, morale).
 
 ## The dealings half of the registry (early diplomacy, issue #233)
 

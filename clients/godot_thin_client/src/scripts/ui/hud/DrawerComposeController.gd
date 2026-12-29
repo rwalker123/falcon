@@ -190,6 +190,8 @@ var _road_ladder_band_entity: int = ComposeState.NO_BAND_ENTITY
 ## crew sheet's twin below, and the fold both pickers share - it starts CLOSED each time a card opens.
 var _road_ladder_tribe_id: int = HudTribeVocab.NO_TRIBE
 var _tile_tribe_id: int = HudTribeVocab.NO_TRIBE
+## The tribe a shared work's row opened the tile sheet for, only while that sheet is being opened.
+var _tile_tribe_pin: int = HudTribeVocab.NO_TRIBE
 var _tribe_picker_open: bool = false
 var _road_ladder_tile: Dictionary = {}
 var _road_ladder_index: int = -1
@@ -4431,6 +4433,17 @@ func open_source_sheet(kind: String, x: int, y: int, herd_id: String, material: 
             # The branch rides the `material` slot, as it does in `pending_key`.
             open_tile_compose(_selection.tile_info(), material)
 
+## **A SHARED WORK'S ROW ON A TRIBE'S PAGE** opens the branch's crew sheet FOR THE TRIBE (`Band:` on the tribe), where the band's own
+## row opens it for the band crewing it. The row has already selected the hex; the tribe is pinned for the open and no longer.
+func open_tribe_tile_sheet(tribe_id: int, x: int, y: int, branch: String) -> void:
+    var tile_info := _selection.tile_info()
+    if int(tile_info.get("x", -1)) != x or int(tile_info.get("y", -1)) != y:
+        return
+    _tile_tribe_pin = tribe_id
+    _tile_tribe_id = tribe_id
+    open_tile_compose(tile_info, branch)
+    _tile_tribe_pin = HudTribeVocab.NO_TRIBE
+
 func open_forage_compose(tile_info: Dictionary) -> void:
     if not _forage_compose_available(tile_info):
         return
@@ -5529,6 +5542,9 @@ func _build_tile_assign_controls(tile_info: Dictionary, branch: String, target: 
 ## that band. Only a band in a tribe has a tribe to default to.
 func _seed_tile_tribe(x: int, y: int, branch: String, resolved: Dictionary) -> void:
     _tile_tribe_id = HudTribeVocab.NO_TRIBE
+    if _tile_tribe_pin != HudTribeVocab.NO_TRIBE:
+        _tile_tribe_id = _tile_tribe_pin
+        return
     for band_variant in _band_labor.current_player_bands():
         if band_variant is Dictionary and _band_labor.has_tile_row(band_variant as Dictionary, x, y, branch):
             return

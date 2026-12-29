@@ -164,6 +164,18 @@ const HANDOFF_TICK_NONE := -1
 ## Filtering on `tick == turn` matched nothing live (the harness stamped `tick == turn`, which is why it
 ## passed). The turn a row must name is `turn - RESOLUTION_TICK_LAG`.
 const RESOLUTION_TICK_LAG := 1
+
+## The turn's events that say why people were lost: `died` (its `cause=`), a hunt that cost lives (`hunt_danger`: `killed=<k> wounded=<w> band=<id> species=<s>`, the species last and possibly several words).
+const EVENT_KIND_DIED := "died"
+const EVENT_KIND_HUNT_DANGER := "hunt_danger"
+const EVENT_TOKEN_CAUSE := "cause="
+const EVENT_TOKEN_COUNT := "count="
+const EVENT_TOKEN_SPECIES := "species="
+## The turn a drop was seen on, by band entity: `{turn, from}`.
+var _shrunk: Dictionary = {}
+## This turn's deaths by band id and cause (old age left out), the species whose hunt cost lives.
+var _deaths: Dictionary = {}
+var _hunt_deaths: Dictionary = {}   # band id -> species of a hunt that cost it lives
 ## **INGEST THE TURN'S BUILD HAND-OFFS** (`docs/plan_standing_upkeep.md` §2.3) — the completions whose
 ## crew moved, off the same `command_events` array the Telling and the event dock read.
 ##
@@ -201,6 +213,8 @@ func ingest_command_events(events_variant: Variant, turn: int) -> void:
         _risen_leaders.clear()
         _old_leaders.clear()
         _dead_leaders.clear()
+        _deaths.clear()
+        _hunt_deaths.clear()
         _handoff_seqs.clear()
         _handoff_turn = turn
     for entry_variant in events_variant:
@@ -208,6 +222,9 @@ func ingest_command_events(events_variant: Variant, turn: int) -> void:
             continue
         var entry: Dictionary = entry_variant
         var detail := String(entry.get("detail", ""))
+        if [EVENT_KIND_DIED, EVENT_KIND_HUNT_DANGER].has(String(entry.get("kind", ""))):
+            _ingest_loss_event(entry, detail)
+            continue
         if String(entry.get("kind", "")) == HudAttentionVocab.GATHERING_EVENT_KIND:
             if int(entry.get(HANDOFF_TICK_KEY, HANDOFF_TICK_NONE)) != _handoff_turn - RESOLUTION_TICK_LAG:
                 continue
@@ -340,6 +357,37 @@ func _ingest_old_event(entry: Dictionary, detail: String) -> void:
     var id := _new_leader_news(entry, detail)
     if id != HudLeaderVocab.NO_LEADER and not _old_leaders.has(id):
         _old_leaders.append(id)
+
+## One of this turn's events that says why people were lost, under the tick filter and `seq` de-dup the rows above use.
+func _ingest_loss_event(entry: Dictionary, detail: String) -> void:
+    if int(entry.get(HANDOFF_TICK_KEY, HANDOFF_TICK_NONE)) != _handoff_turn - RESOLUTION_TICK_LAG:
+        return
+    var seq := int(entry.get(HANDOFF_SEQ_KEY, HANDOFF_SEQ_UNSEQUENCED))
+    if seq != HANDOFF_SEQ_UNSEQUENCED:
+        if _handoff_seqs.has(seq):
+            return
+        _handoff_seqs[seq] = true
+    match String(entry.get("kind", "")):
+        EVENT_KIND_DIED:
+            var cause := _token_of(detail, EVENT_TOKEN_CAUSE)
+            if cause == HudAttentionVocab.DEATH_CAUSE_AGE or cause == "":
+                return
+            var band_id := int(entry.get(EVENT_BAND_KEY, HudConst.NO_BAND_ID))
+            var by_cause: Dictionary = _deaths.get(band_id, {})
+            by_cause[cause] = int(by_cause.get(cause, 0)) + maxi(int(_token_of(detail, EVENT_TOKEN_COUNT)), 1)
+            _deaths[band_id] = by_cause
+        EVENT_KIND_HUNT_DANGER:
+            # The event names its band (`band=`, as `died` does); one with none is about nobody and counts for nobody.
+            var hunter_band := int(entry.get(EVENT_BAND_KEY, HudConst.NO_BAND_ID))
+            if hunter_band != HudConst.NO_BAND_ID:
+                _hunt_deaths[hunter_band] = detail.substr(maxi(detail.find(EVENT_TOKEN_SPECIES), 0) + EVENT_TOKEN_SPECIES.length()).strip_edges()
+
+## The value of a `key=` token in an event's detail, `""` when absent.
+static func _token_of(detail: String, key: String) -> String:
+    for token in detail.split(" ", false):
+        if token.begins_with(key):
+            return token.trim_prefix(key)
+    return ""
 
 ## Only a band's death of old age, or a sudden one, has a row: a tribe's and a unit's empty posts have their own.
 func _ingest_natural_death_event(entry: Dictionary, detail: String) -> void:
@@ -804,17 +852,13 @@ func build_band_attention(player_bands: Array, player_expeditions: Array) -> Arr
                     else DetailFormat.food_turns_text(turns),
                 "x": x, "y": y,
             })
-        # Producer 2 — losing population: shrank vs the previous snapshot (amber/warn). Reads the
-        # PRE-INGEST `prev_band_sizes` — this runs before `update_band_alerts` ingests.
-        if _band_labor.prev_band_sizes().has(entity) and size < int(_band_labor.prev_band_sizes()[entity]):
-            attention.append({
-                "kind": HudAttentionVocab.ATTENTION_KIND_LOSING_POPULATION,
-                "owner": entity,
-                "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
-                "label": "%s losing population" % band_name,
-                "detail": _decline_reason(turns, morale, morale_cause, last_emigrated, x, y, short, entry),
-                "x": x, "y": y,
-            }.merged(_battle_subject(entry)))
+        # Producer 2 — losing population: the band shrank AND something this turn killed or drove out its people (amber/warn).
+        # Reads the PRE-INGEST `prev_band_sizes` — this runs before `update_band_alerts` ingests — and remembers the drop
+        # for the rest of the turn, so a later build (and the event half) sees it after the ingest has overwritten them.
+        _note_shrink(entity, size)
+        var losing := _losing_row(entry)
+        if not losing.is_empty():
+            attention.append(losing)
         # Producer 3 — idle labor: working-age workers unassigned (amber/warn). Supersedes
         # the old activity==idle alert (a worker count is more actionable than a state flag).
         # The SAME idle the People bar and its idle card state (`HudBandLaborState.people_idle`:
@@ -1422,60 +1466,87 @@ func _awaiting_expedition_at(x: int, y: int) -> Dictionary:
             return exp
     return {}
 
-## Why a band is shrinking: a food crisis (larder below critical) reads "starving" first; then
-## LETHAL GROUND, then — since morale no longer kills (discontent relocates people — see
-## docs/plan_civ_wellbeing.md) — a shrink with emigrants last turn reads "people leaving". Otherwise
-## the dominant morale cause names it in plain language ("harsh terrain" / "harsh climate" /
-## "unrest"). When no cause is attributed (morale steady/rising — e.g. a rehydrated save, or an aging
-## cohort at healthy morale) only say "low morale" if morale is actually low, else leave it plain
-## rather than asserting a false reason.
-##
-## ⛔ **THE LETHAL-GROUND BRANCH IS THE ONE THIS FUNCTION WAS MISSING** (issue #614), and its absence
-## was the whole of the reported bug: temperature mortality is food-independent and leaves morale
-## clamped at 100 %, so a band freezing to death satisfied NO test here and fell through to `""` — the
-## row rendered with an empty detail line, i.e. *people are dying* with the "why" blank.
-##
-## It sits **directly under starving and above people-leaving** because that is the order of the
-## stories: only an empty larder outranks ground removing up to 10 % of every bracket per turn, and
-## emigration and low morale are quieter than freezing to death.
-##
-## **`TileSurvivability.is_lethal` IS THE TEST, never a threshold re-derived here** — the same
-## authority the tile chip's ⚠ and the map overlay's hatch read, so the three surfaces cannot disagree
-## about which ground kills. A tile the world has no reading for is NOT lethal: `temperature_at`
-## answers `null` there, and a missing reading is unknown rather than deadly.
-##
-## **`starving` IS ASKED OF THE SHORTFALL FIRST.** A band that came short of its meal is shrinking of
-## hunger whatever its runway reads — the hand-to-mouth band's runway can sit above the threshold on a
-## positive average rate while people die of the meal they could not eat.
 ## The held battle that cost this band people, or 0: the decline row's reason is that fight, and the row carries its id.
 func _battle_loss_of(band: Dictionary) -> int:
     var battle := _held_battle_of(band)
-    return battle if battle != 0 and MilitiaCard.last_battle_killed(band) > 0 else 0
+    # The band keeps its last battle for later turns; only a fight of the turn just resolved is why it shrank now.
+    var fresh := MilitiaCard.last_battle_turn(band) >= _band_labor.current_turn() - RESOLUTION_TICK_LAG
+    return battle if battle != 0 and fresh and MilitiaCard.last_battle_killed(band) > 0 else 0
 
 ## The decline row's battle, as the panel subject the orb hands back on Jump (`{}` when the reason is not a fight).
 func _battle_subject(band: Dictionary) -> Dictionary:
     var battle := _battle_loss_of(band)
     return {HudAttentionVocab.ATTENTION_PANEL_SUBJECT: battle} if battle != 0 else {}
 
-func _decline_reason(turns: float, morale: float, morale_cause: int, last_emigrated: int,
-        x: int, y: int, short_of_food: bool = false, band: Dictionary = {}) -> String:
+## The losing-population row of a band that shrank this turn for a real cause, `{}` when it did not or nothing killed or drove out its
+## people (old age, a party, scout, envoy or levy sent out, a split he ordered, morale alone).
+func _losing_row(entry: Dictionary) -> Dictionary:
+    var entity := int(entry.get("entity", -1))
+    var drop: Dictionary = _shrunk.get(entity, {})
+    if drop.is_empty() or int(drop["turn"]) != _band_labor.current_turn() or int(entry.get("size", 0)) >= int(drop["from"]):
+        return {}
+    var detail := _decline_reason(entry)
+    if detail == "":
+        return {}
+    var x := int(entry.get("current_x", -1))
+    var y := int(entry.get("current_y", -1))
+    return {
+        "kind": HudAttentionVocab.ATTENTION_KIND_LOSING_POPULATION,
+        "owner": entity,
+        "severity": HudAttentionVocab.ATTENTION_SEVERITY_WARN,
+        "label": "%s losing population" % HudFormat.band_name(entry),
+        "detail": detail,
+        "x": x, "y": y,
+    }.merged(_battle_subject(entry))
+
+## Remember a drop against the previous snapshot for the rest of the turn.
+func _note_shrink(entity: int, size: int) -> void:
+    var prev: Dictionary = _band_labor.prev_band_sizes()
+    if prev.has(entity) and size < int(prev[entity]):
+        _shrunk[entity] = {"turn": _band_labor.current_turn(), "from": int(prev[entity])}
+
+## The orb's band half with every losing-population row rebuilt against the events now ingested. The events ride the frame AFTER the
+## populations (`Main` ingests them second), so the row built with the band half could not yet know a death's cause.
+func refresh_losing_rows(attention: Array, player_bands: Array) -> Array:
+    var out: Array = []
+    for row_variant in attention:
+        if row_variant is Dictionary and String((row_variant as Dictionary).get("kind", "")) \
+                == HudAttentionVocab.ATTENTION_KIND_LOSING_POPULATION:
+            continue
+        out.append(row_variant)
+    for band_variant in player_bands:
+        if band_variant is Dictionary:
+            var row := _losing_row(band_variant)
+            if not row.is_empty():
+                out.append(row)
+    return out
+
+## Why a band that shrank this turn is losing people, `""` when nothing did. **ONLY A CAUSE THAT KILLS OR DRIVES OUT PEOPLE COUNTS**, read off this turn's
+## own events where the sim states them: a fight at the camp, hunger, cold or heat (the `died` events' `cause=`, never inferred from the larder or the hex),
+## hunters killed, people leaving, a group breaking away. Old age never counts, nor does morale alone (it kills nobody), nor people the player sent
+## away himself. A band already shown starving gets no second "starving" row.
+func _decline_reason(band: Dictionary) -> String:
     if _battle_loss_of(band) != 0:
         return HudAttentionVocab.DECLINE_REASON_BATTLE_FORMAT % [MilitiaCard.last_battle_killed(band),
             HudFormat.band_name(band), HudBattleVocab.turn_stamp(MilitiaCard.last_battle_turn(band))]
-    if short_of_food:
-        return HudAttentionVocab.DECLINE_REASON_STARVING
-    if BandFoodStatus.is_limited(turns) and turns < BandFoodStatus.critical_turns():
-        return HudAttentionVocab.DECLINE_REASON_STARVING
-    var temperature: Variant = _band_labor.temperature_at(x, y)
-    if temperature != null and TileSurvivability.is_lethal(float(temperature)):
-        return HudAttentionVocab.DECLINE_REASON_LETHAL_COLD \
-            if TileSurvivability.is_cold(float(temperature)) \
-            else HudAttentionVocab.DECLINE_REASON_LETHAL_HEAT
-    if last_emigrated > 0:
+    var deaths := _deaths_of(band)
+    if int(deaths.get(HudAttentionVocab.DEATH_CAUSE_COLD, 0)) > 0:
+        return HudAttentionVocab.DECLINE_REASON_LETHAL_COLD
+    if int(deaths.get(HudAttentionVocab.DEATH_CAUSE_HEAT, 0)) > 0:
+        return HudAttentionVocab.DECLINE_REASON_LETHAL_HEAT
+    if int(deaths.get(HudAttentionVocab.DEATH_CAUSE_HUNGER, 0)) > 0 and not DetailFormat.band_has_starving_alert(band):
+        return HudAttentionVocab.DECLINE_REASON_HUNGER
+    var hunted: String = _hunt_deaths.get(int(band.get("band_id", HudConst.NO_BAND_ID)), "")
+    if hunted != "" and _handoff_turn == _band_labor.current_turn():
+        return HudAttentionVocab.DECLINE_REASON_KILLED_HUNTING_FORMAT % hunted.to_lower()
+    if int(band.get("last_emigrated", 0)) > 0:
         return HudAttentionVocab.DECLINE_REASON_PEOPLE_LEAVING
-    var cause_label := DetailFormat.morale_cause_label(morale_cause, _band_labor.terrain_rating_at(x, y))
-    if cause_label != "":
-        return cause_label
-    if morale < BandFoodStatus.warn_morale():
-        return HudAttentionVocab.DECLINE_REASON_LOW_MORALE
+    # `band_broke_away` names the band that LEFT (`band=`, `from=`, `to=`, `side=`), never the band it left, so no shrunk band can
+    # be told it was the one: the break-away gives a reason to nobody.
     return ""
+
+## This turn's non-age deaths of a band by cause (`{}` when the events of the turn have not arrived or none named it).
+func _deaths_of(band: Dictionary) -> Dictionary:
+    if _handoff_turn != _band_labor.current_turn():
+        return {}
+    return _deaths.get(int(band.get("band_id", HudConst.NO_BAND_ID)), {})

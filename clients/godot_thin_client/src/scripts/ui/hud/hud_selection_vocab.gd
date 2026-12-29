@@ -407,6 +407,11 @@ const RUNG_STALLED_FORMAT := "%s Stalled %d%%"
 # remedies: a stall wants the gate cleared, a lapse wants the job declared again.
 #
 # ⛔ **WHETHER THE RUNG WAS ONCE FINISHED IS NOT ON THE WIRE**, so the face cannot say *Field lost*.
+## A rung that fell out of repair: `95% · needs repair` while nobody is on it, `95% · being repaired` while someone is. The one word
+## `repair` is what tells the row's ink apart (`DetailFormat.rung_value_hex`).
+const RUNG_NEEDS_REPAIR_FORMAT := "%d%% · needs repair"
+const RUNG_BEING_REPAIRED_FORMAT := "%d%% · being repaired"
+const RUNG_REPAIR_PHRASE := "repair"
 const RUNG_UNQUEUED_FORMAT := "%d%% built · not being built"
 
 # …and the same state where the meter IS losing work every turn — the one case that earns the mark.

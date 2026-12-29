@@ -79,6 +79,18 @@ land does not draw.
   clear of the camp's name and the band's food dot) with the build edge
   (`SecondaryMarkerRenderer._draw_store_plate`); main's source badge does not hang on a store, which is a tile
   improvement and not a worked source. A store falling in keeps its finished picture.
+- **A store never stands behind a deposit.** On a hex with stone or wood drawn on it, `place_stores`
+  (`compose.rs`) chooses each store's spot instead of fixing it: the table's spot first, then a short list
+  of candidates (back, front, edge, sides) at 0.5, 0.42 and 0.34. It takes the first where the deposit's
+  rock, trees and logs cover no more than a tenth of the picture and the store hides nobody at work, else
+  the one covered least. A camp's houses, name, food dot and fire count for the candidates and not for the
+  table's spot, so a camp's store stays where it was tuned unless a deposit is in its way. The choice is made
+  on the hex composed twice, with nobody on the deposit and untouched (every tree stands) and with a full
+  crew (where the people stand), so a store never moves with the crew or with what is left; laying a crew's
+  worn ground draws from a stream of its own (`worn_apart`) for the same reason. Tests:
+  `no_store_stands_behind_a_deposit` (every wood and stone rung and tier, with and without hands, fresh and
+  worked down, in every camp size, against every store state, over eight hexes' jitter) and
+  `a_store_stays_where_it_is_whatever_the_crew_and_what_is_left`. Herds are left out of both.
 - **Every store has a mark** (`MarkKind::Store`, key `store:<x>,<y>:<branch>` from
   `SecondaryMarkerRenderer.store_key`), named `Storage pit`, `Granary` or `Storehouse`, so where the land
   draws it the icon takes no slot. `LivingLandEngine.stores()` lists them from the same facts for the

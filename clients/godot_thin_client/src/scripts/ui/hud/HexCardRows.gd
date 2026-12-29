@@ -25,11 +25,13 @@ static func build(info: Dictionary, band_labor: HudBandLaborState) -> Dictionary
 	model[V.MODEL_TAGS] = _tags(info, work_rows)
 	var rows: Array = model[V.MODEL_ROWS]
 	_band_rows(info, rows)
+	# The things the map draws on the hex (stores, a sacred site, a wonder) claim their build's work row before any source does.
+	var claimed := {}
+	_place_rows(info, band_labor, work_rows, claimed, rows)
 	_remembered_rows(info, band_labor, rows)
 	# ONE ROW PER SOURCE: a source being worked takes its work rows into its own row (the crew is the
 	# figure and the bar, the stock moves to the second line); `claimed` marks the work rows taken, and only
 	# a work row whose source has no row of its own here is drawn on its own.
-	var claimed := {}
 	_herd_rows(info, work_rows, claimed, rows)
 	_patch_row(info, work_rows, claimed, rows)
 	_working_rows(info, work_rows, claimed, rows)
@@ -37,6 +39,64 @@ static func build(info: Dictionary, band_labor: HudBandLaborState) -> Dictionary
 	_trade_rows(info, rows)
 	_ground_rows(info, rows)
 	return model
+
+## **WHAT THE MAP DRAWS ON THE HEX THAT IS NOT A BAND, A HERD OR A SOURCE**: each store (with what it holds, or how far it is built),
+## the sacred site (a Monument where one stands) and a wonder. Each is drawn from the same list and test the living land and the secondary
+## markers use, so the card never names what the map does not show. Remembered ground gets the name and no figure.
+static func _place_rows(info: Dictionary, band_labor: HudBandLaborState, work_rows: Array, claimed: Dictionary, rows: Array) -> void:
+	var x := int(info.get("x", -1))
+	var y := int(info.get("y", -1))
+	var seen := String(info.get("visibility_state", "")) != HudConst.VISIBILITY_DISCOVERED
+	for place in info.get(V.INFO_STORES, []):
+		var kind_name := String(HudStorageVocab.STORE_NAMES.get(String(place["store"]), ""))
+		var row := _row(V.ROW_KIND_STORE, HudSprites.for_mark(String(HudStorageVocab.STORE_ART.get(String(place["store"]), ""))), "", kind_name)
+		var improvement := band_labor.tile_improvement_at(x, y, String(place["branch"])) if band_labor != null else {}
+		if bool(place.get("going", false)):
+			var percent := HudFormat.progress_percent(float(place.get("progress", 0.0)))
+			var repair := SourceForecast.build_is_repair(improvement, SourceForecast.BARE_SOURCE_PREFIX)
+			# The builders are the source row's own `builders_staffed`, as the work rows' build crew is.
+			var repairing := SourceForecast.build_crew_staffed(improvement, SourceForecast.BARE_SOURCE_PREFIX) > 0
+			row[V.ROW_FIGURE] = ((V.BEING_REPAIRED_FORMAT if repairing else V.NEEDS_REPAIR_FORMAT) if repair else V.BUILT_FORMAT) % percent
+			row[V.ROW_BAR] = clampf(float(place.get("progress", 0.0)), 0.0, 1.0)
+			row[V.ROW_BAR_COLOR] = HudStyle.DANGER if bool(place.get("stalled", false)) else HudStyle.HEALTHY
+			_apply_work(row, _claim(work_rows, claimed, func(work: Dictionary) -> bool:
+				return bool(work.get(WorkOverlayModel.ROW_BUILDING, false)) \
+					and String(work.get(WorkOverlayModel.ROW_BUILD_NAME, "")).to_lower() == kind_name.to_lower()), info)
+		elif seen:
+			_stored_figure(row, improvement)
+		rows.append(row)
+	if bool(info.get(V.INFO_SACRED, false)):
+		var monument := band_labor != null and _holds_rung(band_labor, x, y, V.MONUMENT_RUNG)
+		var icon: Variant = BeliefSprites.urn()
+		var sacred := _row(V.ROW_KIND_SACRED, icon, BandOverlayRenderer.ANCESTORS_GLYPH if icon == null else "",
+			V.MONUMENT_NAME if monument else V.SACRED_NAME)
+		rows.append(sacred)
+	var wonder := String(info.get("site_name", ""))
+	if wonder != "":
+		var site_id := String(info.get(V.INFO_WONDER_ID, ""))
+		var sprite: Variant = WonderSprites.for_site_id(site_id)
+		var glyph := String(info.get(V.INFO_WONDER_GLYPH, ""))
+		# The map draws a wonder only when it has art or a glyph; the card names no more than it shows.
+		if sprite != null or glyph != "":
+			rows.append(_row(V.ROW_KIND_WONDER, sprite, "" if sprite != null else glyph, wonder))
+
+static func _holds_rung(band_labor: HudBandLaborState, x: int, y: int, rung: String) -> bool:
+	for row in band_labor.tile_improvements():
+		if row is Dictionary and int(row.get("tile_x", -1)) == x and int(row.get("tile_y", -1)) == y \
+				and String(row.get("current_rung", "")) == rung:
+			return true
+	return false
+
+## `3 / 400 stored` with the bar as how full it is, the Work tab's words. A store the sim publishes no contents for (another
+## people's) gets neither.
+static func _stored_figure(row: Dictionary, improvement: Dictionary) -> void:
+	var capacity := float(improvement.get("store_capacity", 0.0))
+	if capacity <= 0.0:
+		return
+	row[V.ROW_FIGURE] = HudWorkVocab.WORK_ROW_STORED_FORMAT % [HudWorkVocab.stored_amount(improvement), int(roundf(capacity))]
+	row[V.ROW_BAR] = clampf(float(HudWorkVocab.stored_amount(improvement)) / capacity, 0.0, 1.0)
+	var warn := HudWorkVocab.stored_line_is_warn(improvement)
+	row[V.ROW_BAR_COLOR] = HudStyle.WARN if warn else HudStyle.HEALTHY
 
 ## The herds whose next-ground mark is drawn on this hex (`SecondaryMarkerRenderer.herds_bound_for`).
 static func _ground_rows(info: Dictionary, rows: Array) -> void:
@@ -306,7 +366,9 @@ static func _apply_work(row: Dictionary, works: Array, info: Dictionary) -> void
 			var percent := int(round(float(work.get(WorkOverlayModel.ROW_BUILD_PROGRESS, 0.0)) * 100.0))
 			var build_name := String(work.get(WorkOverlayModel.ROW_BUILD_NAME, ""))
 			# An unclaimed build row is already named for its build; a source row names it in the line.
-			if build_name != "" and String(row[V.ROW_KIND]) != V.ROW_KIND_WORK:
+			if bool(work.get(WorkOverlayModel.ROW_REPAIR, false)):
+				progress_parts.append((V.BEING_REPAIRED_FORMAT if built_by > 0 else V.NEEDS_REPAIR_FORMAT) % percent)
+			elif build_name != "" and String(row[V.ROW_KIND]) != V.ROW_KIND_WORK:
 				progress_parts.append(V.BUILT_NAMED_FORMAT % [build_name, percent])
 			else:
 				progress_parts.append(V.BUILT_FORMAT % percent)

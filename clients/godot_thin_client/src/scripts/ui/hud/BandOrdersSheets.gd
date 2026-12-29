@@ -473,9 +473,11 @@ static func build_order_sheet(target: VBoxContainer, ctx: Dictionary, order: Dic
         box.add_child(BandOrdersView.text(HudOrdersVocab.CUT_BEST_FORMAT % who, HudOrdersVocab.LINE_FONT_SIZE,
             HudStyle.INK_DIM, true))
     else:
-        var ease := (HudOrdersVocab.EASE_LEARNING_FORMAT % [current_target, who]) if above \
-            else HudOrdersVocab.EASE_BEST_FORMAT % who
-        box.add_child(BandOrdersView.text(ease, HudOrdersVocab.LINE_FONT_SIZE, HudStyle.INK_DIM, true))
+        # The line states what the chief (or the elders) does, so it is shown only while the chief owns the order.
+        if HudOrdersVocab.is_chief_owned(order):
+            var ease := (HudOrdersVocab.EASE_LEARNING_FORMAT % current_target) if above \
+                else HudOrdersVocab.EASE_BEST_FORMAT
+            box.add_child(BandOrdersView.text(ease, HudOrdersVocab.LINE_FONT_SIZE, HudStyle.INK_DIM, true))
     # Next turn.
     var take := float(order.get("take", 0.0))
     var net := take - draw

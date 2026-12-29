@@ -723,7 +723,7 @@ row with a caravan (`pack_units > 0`) states it through `HudWorkVocab.dig_load_l
 (`DIG_LOAD_LINE_META`, one party line of extra height) and under the readout on a worked deposit sheet.
 The load is floored and the pack rounded to whole units. `load_home_in` 0 (no landing within the sim's
 horizon) drops the `· home in N turns` clause, and so does a pack already on the road (`next_load_home_in > 0`),
-whose countdown is the party block's `Next load home in` line. A row with no caravan draws no line.
+whose countdown is the row's one load line (`Load in N turns`). A row with no caravan draws no line.
 
 ### ⛔ THE CREW CURVE — THE TAKE AND THE DEAL ARE THE SIM'S, AT THE STEPPER'S CREW
 

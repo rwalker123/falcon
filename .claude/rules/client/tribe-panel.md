@@ -247,3 +247,15 @@ and `ward_focus` (0 none, 1 food, 2 crafts, 3 learning, 4 belief). A band that i
 (`store_of`, `on_store` wired in `BandPanelController._group_work_page`); it opens the tribe store sheet
 (`band-city-panel.md`, "Fetching from a store").
 
+## Shared works: a press on the row goes to its hex
+
+A press on a works row outside its buttons goes to the hex (`focus_labor_source`) through `TribePage.on_open_work`,
+wired in `BandPanelController._group_work_page` (so the tribe, city and faction pages all do it). A road goes to
+the hex alone: its inspector is the band's. Every other branch also emits `tribe_work_sheet_requested`, which `Hud`
+relays to `DrawerComposeController.open_tribe_tile_sheet`. That opens the tile crew sheet with the tribe pinned
+(`_tile_tribe_pin`), so `Band:` reads the tribe and not the member band that crews the work (which
+`_seed_tile_tribe` would otherwise pick). The row's labels ignore the mouse, so the press reaches the row; Goals
+and Stop stop their own press.
+
+A work that is a store names the thing, `Storehouse (13, 12)` or `Storage pit (x, y)`, with its state under it
+(`62 / 200 stored`, `building, 30%`) from `_tribe_store_lines`; any other work keeps the branch name and rung line.

@@ -1745,6 +1745,7 @@ func _work_facts(key: String, tile: Vector2i, hex: Vector2, job: String, ring_ki
 		WorkOverlayModel.ROW_BUILD_WANTED: maxi(maxi(SourceForecast.build_crew_cap(source, prefix), builders), 1),
 		WorkOverlayModel.ROW_BUILD_PROGRESS: float(badge.get("building_progress", 0.0)),
 		WorkOverlayModel.ROW_BUILDING: building,
+		WorkOverlayModel.ROW_REPAIR: building and SourceForecast.build_is_repair(source, prefix),
 		WorkOverlayModel.ROW_BUILD_NAME: _build_name(job, source, String(badge.get("building_verb", "")), building),
 		WorkOverlayModel.ROW_ACCOUNTS: accounts,
 		WorkOverlayModel.ROW_SEEN: seen,

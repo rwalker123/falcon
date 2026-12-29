@@ -59,6 +59,12 @@ const M_HANDS_TO_BENCH := "hands_to_bench"
 ## hover composed from it.
 const ROW_BUILDERS_KEY := "builders_staffed"
 const ROW_BUILD_TIP_KEY := "build_tip"
+## The build in flight is a repair of a rung that slipped (`SourceForecast.build_is_repair`).
+const ROW_REPAIR_KEY := "building_repair"
+const M_LADDER_REPAIR := "ladder_repair"
+## Whether a build is DECLARED on the source (absent reads as declared). A part-built rung nobody ordered is not being built.
+const ROW_DECLARED_KEY := "building_declared"
+const M_LADDER_DECLARED := "ladder_declared"
 
 ## The ladder slot's three kinds, the `WORK_ROW_BUILD_KIND_*` words.
 const LADDER_NONE := HudWorkVocab.WORK_ROW_BUILD_KIND_NONE
@@ -142,6 +148,8 @@ static func model_from_row(row: Dictionary) -> Dictionary:
         M_RING_OFFERED: bool(row.get("ring_offered", false)),
         M_LADDER_KIND: kind, M_LADDER_GLYPH: glyph, M_LADDER_MARK: mark, M_LADDER_NAME: rung_name if bool(row.get("chip_named", false)) else "",
         M_LADDER_PROGRESS: progress, M_LADDER_TIP: tip,
+        M_LADDER_REPAIR: building_glyph != "" and bool(row.get(ROW_REPAIR_KEY, false)),
+        M_LADDER_DECLARED: bool(row.get(ROW_DECLARED_KEY, true)),
         M_FLOOR_GLYPH: floor_glyph, M_FLOOR_TIP: floor_tip,
         M_WARN_LINES: lines, M_INFO_TIP: info_tip,
         M_KEEPERS: keepers, M_BUILDERS: builders, M_KITTED: kitted, M_BARE: bare,
@@ -294,6 +302,17 @@ static func _add_ladder(marks: HBoxContainer, model: Dictionary, handlers: Dicti
         face_text = HudWorkVocab.WORK_ROW_BUILDING_SPRITE_FORMAT % progress_pct if building \
             else HudWorkVocab.WORK_ROW_READY_SPRITE_TEXT
     var chip_tip := String(model.get(M_LADDER_TIP, ""))
+    var repair := building and bool(model.get(M_LADDER_REPAIR, false))
+    if repair:
+        # By icon and colour, never a longer label: the mallet, the percent, the WARN fill.
+        art = HudSprites.for_mark(HudWorkVocab.WORK_ROW_REPAIR_MARK)
+        face_text = HudWorkVocab.WORK_ROW_BUILDING_SPRITE_FORMAT % progress_pct if art != null else face
+        chip_tip = HudWorkVocab.WORK_ROW_REPAIR_TIP
+        # Staffed like any build: the line under it is what a regular build says, with its crew or with nobody on it.
+        chip_tip += SourceForecast.TOOLTIP_LINE_SEPARATOR + String(model.get(M_LADDER_TIP, ""))
+    if building and not repair and not bool(model.get(M_LADDER_DECLARED, true)):
+        # Part-built and nobody ordered it: the press chooses how to build it, it does not stop anything.
+        chip_tip += (SourceForecast.TOOLTIP_LINE_SEPARATOR if chip_tip != "" else "") + HudWorkVocab.WORK_ROW_UNORDERED_TIP
     var rung_name := String(model.get(M_LADDER_NAME, ""))
     if rung_name != "":
         # NAMED CHIP (the tile crew sheet): the name leads the text; it clips with an ellipsis, so the full
@@ -302,10 +321,11 @@ static func _add_ladder(marks: HBoxContainer, model: Dictionary, handlers: Dicti
             else HudWorkVocab.WORK_ROW_NAMED_READY_FORMAT % rung_name
         chip_tip = rung_name if chip_tip == "" else HudWorkVocab.WORK_ROW_NAMED_TIP_FORMAT % [rung_name, chip_tip]
     var chip := build_chip(face_text, float(model.get(M_LADDER_PROGRESS, 0.0)) if building else 0.0,
-        chip_tip, building, kind == LADDER_STALLED,
+        chip_tip, building, kind == LADDER_STALLED or repair,
         func(anchor: Control) -> void:
             if on_ladder.is_valid():
-                on_ladder.call(anchor), art, rung_name != "")
+                on_ladder.call(anchor), art, rung_name != "", repair)
+    chip.set_meta(HudWorkVocab.WORK_STRIP_REPAIR_META, repair)
     chip.set_meta(HudWorkVocab.WORK_STRIP_LADDER_META, kind)
     chip.set_meta(HudWorkVocab.WORK_ROW_BUILD_KIND_META, kind)
     chip.set_meta(HudWorkVocab.WORK_ROW_BUILD_STATE_META, face)
@@ -316,7 +336,7 @@ static func _add_ladder(marks: HBoxContainer, model: Dictionary, handlers: Dicti
 ## FIRST so it draws beneath), the progress fill, then the face, transparent to the pointer so every
 ## click lands on the button. `on_press` receives the container as the anchor for the rung card.
 static func build_chip(face: String, progress: float, tip: String, filled: bool, warn: bool,
-        on_press: Callable, sprite: Texture2D = null, named: bool = false) -> PanelContainer:
+        on_press: Callable, sprite: Texture2D = null, named: bool = false, repair: bool = false) -> PanelContainer:
     var chip := PanelContainer.new()
     chip.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
     chip.custom_minimum_size = Vector2(HudWorkVocab.WORK_STRIP_LADDER_MIN_WIDTH, 0.0)
@@ -335,8 +355,9 @@ static func build_chip(face: String, progress: float, tip: String, filled: bool,
     button.pressed.connect(func() -> void: on_press.call(chip))
     chip.add_child(button)
     if filled:
-        chip.add_child(fill_layer(progress))
-    chip.add_child(_chip_face(face, warn, sprite, named))
+        chip.add_child(fill_layer(progress, HudStyle.WARN if repair else HudStyle.SIGNAL_DEEP))
+    # A repair's fill is WARN, so its figure takes the plain ink: WARN on WARN cannot be read.
+    chip.add_child(_chip_face(face, warn and not repair, sprite, named))
     if named:
         chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     return chip
@@ -376,13 +397,13 @@ static func _chip_face(face: String, warn: bool, sprite: Texture2D = null,
 
 ## **THE PROGRESS FILL**: a full-rect layer whose coloured child spans the left `progress` of it. Stamped
 ## with the progress it was drawn at so a harness reads the number and not the pixels.
-static func fill_layer(progress: float) -> Control:
+static func fill_layer(progress: float, fill: Color = HudStyle.SIGNAL_DEEP) -> Control:
     var layer := Control.new()
     layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
     var amount := clampf(progress, 0.0, 1.0)
     var bar := ColorRect.new()
     bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    bar.color = Color(HudStyle.SIGNAL_DEEP, HudWorkVocab.WORK_STRIP_FILL_ALPHA)
+    bar.color = Color(fill, HudWorkVocab.WORK_STRIP_FILL_ALPHA)
     bar.anchor_left = 0.0
     bar.anchor_top = 0.0
     bar.anchor_bottom = 1.0

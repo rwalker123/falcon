@@ -645,28 +645,44 @@ const REJOINING_FOOD_KEY := "rejoining_food"
 const ROW_REJOINING_LINE_FORMAT := "%d walking back%s — here %s"
 const ROW_REJOINING_HERE_NEXT_TURN := "in 1 turn"
 const ROW_REJOINING_HERE_IN_FORMAT := "in %d turns"
-## `3 walking home with 2.40 food — free next turn`; the food clause only when they carry any. It says
-## *free* where the band's line says *all home*, because the row's question is when these hands can be
-## put back to work. Args: `[workers, (food clause), free phrase]`.
-const ROW_HOMEWARD_LINE_FORMAT := "%d walking home%s — free %s"
-const ROW_HOMEWARD_FREE_NEXT_TURN := "next turn"
-const ROW_HOMEWARD_FREE_IN_FORMAT := "in %d turns"
+## **ONE LOAD LINE PER ROW**, `Load in 1 turn · 1 free next turn`: when the soonest pack lands home and when the walkers
+## are free to be posted again. Only the half that applies is shown. Where the times differ it reads
+## `Load in 3 turns · 2 free in 2 turns`. What the walkers carry rides the hover (`row_homeward_tip`).
+const ROW_LOAD_JOIN := " · "
+const ROW_LOAD_FORMAT := "Load in %s"
+const ROW_LOAD_NEXT_TURN := "1 turn"
+const ROW_LOAD_IN_FORMAT := "%d turns"
+const ROW_FREE_FORMAT := "%d free %s"
+const ROW_FREE_NEXT_TURN := "next turn"
+const ROW_FREE_IN_FORMAT := "in %d turns"
+const ROW_HOMEWARD_TIP_FORMAT := "%d walking home%s"
 
 ## Does this row (a wire `labor_assignments` entry or a work-board model) have hands walking home?
 static func row_homeward_workers(row: Dictionary) -> int:
     return int(row.get(HOMEWARD_WORKERS_KEY, 0))
 
-## The row's one walker line, or `""` while nobody is walking home from its source. An
+## The row's one load line, or `""` where no pack is on the road and nobody is walking home. A
 ## `homeward_all_home_in` of 0 or 1 both read *next turn* — the sim's 0 means *no walk*, which the
-## worker gate above has already ruled out, so a 0 beside walkers is the soonest answer there is.
+## worker gate has already ruled out, so a 0 beside walkers is the soonest answer there is.
 static func row_homeward_line(row: Dictionary) -> String:
+    var parts: Array[String] = []
+    var next_load := int(row.get(SourceForecast.ASSIGNMENT_NEXT_LOAD_HOME_IN_KEY, 0))
+    if next_load > 0:
+        parts.append(ROW_LOAD_FORMAT % (ROW_LOAD_IN_FORMAT % next_load \
+            if next_load > WORK_ROW_PARTY_TURNS_SINGULAR else ROW_LOAD_NEXT_TURN))
+    var workers := row_homeward_workers(row)
+    if workers > 0:
+        var all_home := int(row.get(HOMEWARD_ALL_HOME_IN_KEY, 0))
+        parts.append(ROW_FREE_FORMAT % [workers, ROW_FREE_IN_FORMAT % all_home \
+            if all_home > WORK_ROW_PARTY_TURNS_SINGULAR else ROW_FREE_NEXT_TURN])
+    return ROW_LOAD_JOIN.join(PackedStringArray(parts))
+
+## What the walkers carry, for the line's hover; `""` while nobody is walking home.
+static func row_homeward_tip(row: Dictionary) -> String:
     var workers := row_homeward_workers(row)
     if workers <= 0:
         return ""
-    var all_home := int(row.get(HOMEWARD_ALL_HOME_IN_KEY, 0))
-    var free := ROW_HOMEWARD_FREE_IN_FORMAT % all_home \
-        if all_home > WORK_ROW_PARTY_TURNS_SINGULAR else ROW_HOMEWARD_FREE_NEXT_TURN
-    return ROW_HOMEWARD_LINE_FORMAT % [workers, _homeward_food_clause(row), free]
+    return ROW_HOMEWARD_TIP_FORMAT % [workers, _homeward_food_clause(row)]
 
 ## Hands of this row walking back to it, `0` while none are.
 static func row_rejoining_workers(row: Dictionary) -> int:
@@ -1187,14 +1203,6 @@ const TILE_CREW_NOUN := "workers"
 ## Args: `[signed rate, material]`.
 const WORK_ROW_PARTY_RATE_HOME_FORMAT := "Arriving home: %s %s a turn"
 
-## **WHEN THE SOONEST PACK ON THE ROAD LANDS HOME** (`nextLoadHomeIn`). ⛔ **`0` IS "NOBODY IS
-## CARRYING A LOAD HOME"**, never "lands this turn", so it drops the line exactly as the walk-out's
-## zero does. It moves as packs fill and land, which is the caravan working, not the row flickering.
-const WORK_ROW_PARTY_NEXT_LOAD_FORMAT := "Next load home in %d turns"
-
-## …and its singular, for the walk-out line's reason.
-const WORK_ROW_PARTY_NEXT_LOAD_ONE_FORMAT := "Next load home in 1 turn"
-
 ## **THE LOAD WAITING AT A DIG SITE** - a slow dig fills a whole pack before its first stone lands home,
 ## so the stone sits at the site and looked lost. `8 of 13 stone in the load`, then ` · home in 6 turns`
 ## where the sim names a landing (`load_home_in`; `0` = none within its forecast horizon, which drops the
@@ -1423,11 +1431,7 @@ static func party_block_lines(party: Dictionary, crew_noun: String,
         lines.append(WORK_ROW_PARTY_WALKING_OUT_ONE_FORMAT % walk_target)
     elif walking > 0:
         lines.append(WORK_ROW_PARTY_WALKING_OUT_FORMAT % [walk_target, walking])
-    var next_load := int(party[SourceForecast.ASSIGNMENT_NEXT_LOAD_HOME_IN_KEY])
-    if next_load == WORK_ROW_PARTY_TURNS_SINGULAR:
-        lines.append(WORK_ROW_PARTY_NEXT_LOAD_ONE_FORMAT)
-    elif next_load > 0:
-        lines.append(WORK_ROW_PARTY_NEXT_LOAD_FORMAT % next_load)
+    # The soonest load home is the row's one load line (`row_homeward_line`), not a line of the party block.
     var rot := rot_line(float(party.get(SourceForecast.ASSIGNMENT_SPOILED_RATE_HOME_KEY, 0.0)),
         float(party.get(SourceForecast.ASSIGNMENT_NET_RATE_HOME_KEY, 0.0)),
         WORK_ROW_PARTY_SPOILS_LEAD)
@@ -3584,3 +3588,13 @@ const WORK_STRIP_STOP_SUFFIX := " — click to stop"
 const WORK_STRIP_STOP_META := &"work_strip_stop"
 ## The hover lines of the one `⚠` are joined one per line.
 const WORK_STRIP_WARN_SEPARATOR := "\n"
+
+# ---- A BUILD THAT IS A REPAIR (a finished rung that slipped) ------------------------------------------------
+## The chip wears the mallet mark (`stone_dressing`: a mallet beside a dressed stone, the nearest the icon set has) and the WARN fill,
+## with the percent, where a first build wears its rung's mark and the signal fill.
+const WORK_ROW_REPAIR_MARK := "stone_dressing"
+const WORK_ROW_REPAIR_TIP := "Fell out of repair"
+## A chip on a part-built rung nobody ordered: what its press does.
+const WORK_ROW_UNORDERED_TIP := "Not being built · press to choose how"
+## Set on a ladder chip whose build is a repair (`true`) or a first build (`false`).
+const WORK_STRIP_REPAIR_META := "work_strip_repair"

@@ -131,6 +131,8 @@ const STORE_NOT_BUILT_LINE := "not built"
 const STORE_BUILDING_LINE := "building"
 const STORE_BUILDING_PERCENT_FORMAT := "building, %d%%"
 const STORE_BUILT_LINE := "built"
+## A store that slipped and is being put right, in the tile card's words (`%d%% · needs repair`).
+const STORE_REPAIR_PERCENT_FORMAT := "needs repair, %d%%"
 const STORE_KEEPS_FORMAT := "%s keeps %d turns"
 ## Each further class on a rung that keeps several: `meat keeps 20 turns, greens 30`.
 const STORE_KEEPS_MORE_FORMAT := "%s %d"
@@ -321,11 +323,13 @@ static func held_line(held_rows: Array) -> String:
 	return STORE_KEEPS_JOIN.join(parts)
 
 ## `held_rows` are the band's `held_stores` rows for a BUILT store: with none, the line is plain `built`.
-static func state_line(state: int, fraction: float = NO_BUILD_FRACTION, held_rows: Array = []) -> String:
+static func state_line(state: int, fraction: float = NO_BUILD_FRACTION, held_rows: Array = [], repair: bool = false) -> String:
 	match state:
 		StoreState.BUILT:
 			return held_line(held_rows) if not held_rows.is_empty() else STORE_BUILT_LINE
 		StoreState.BUILDING:
+			if repair and fraction >= 0.0:
+				return STORE_REPAIR_PERCENT_FORMAT % roundi(fraction * PERCENT_SCALE)
 			if fraction < 0.0:
 				return STORE_BUILDING_LINE
 			return STORE_BUILDING_PERCENT_FORMAT % roundi(fraction * PERCENT_SCALE)

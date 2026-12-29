@@ -2416,7 +2416,7 @@ the Workforce zone and the fund mode.
   `homeward_workers` / `homeward_all_home_in` / `homeward_food` (the row's share; the band keys stay
   the total, so a walk whose row is gone is stated on the Workforce zone alone). When
   `homeward_workers > 0` the row's party block closes on one `INK_DIM` line,
-  `HudWorkVocab.row_homeward_line`: `3 walking home with 2.40 food — free next turn` (`free in 3
+  `HudWorkVocab.row_homeward_line`: `Load in 1 turn · 3 free next turn` (one line, only the half that applies; the food they carry is the hover) (`free in 3
   turns` past one; the food clause is `homeward_lines`' own `_homeward_food_clause`). It is counted
   in `_work_row_party_lines_text`, so the row's height and the board's reservation pay for it. The
   stepper stays the ASSIGNMENT — walkers are on no row. **A row at crew 0 with walkers is admitted
@@ -5044,7 +5044,7 @@ count, so a line added to the block is paid for without a second edit anywhere.
 3. `Walking out — reaches the herd in <N> turns` (`…the patch…` on forage, `in 1 turn` at one) —
    **only while `walkOutRemaining > 0`.** The walk out happens once; `0` is what the field reads for
    the rest of the posting's life, and it drops the line.
-4. `Next load home in <N> turns` (`in 1 turn` at one) — **only while `nextLoadHomeIn > 0`.** `0` is
+4. `Load in <N> turns` (`1 turn` at one), joined to `<M> free ...` where hands walk home — **only while `nextLoadHomeIn > 0`.** `0` is
    *"nobody is carrying a load home"*, never *"lands this turn"*.
 5. The rot line (#706, `HudWorkVocab.rot_line`, shared with the compose sheet's PER TURN bullet) —
    **only while `spoiledRateHome` clears `has_component`**: `Every pack rots before it gets home`

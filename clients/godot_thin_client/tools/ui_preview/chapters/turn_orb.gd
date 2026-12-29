@@ -8,7 +8,7 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 77
+const EXPECTED_CHECKPOINTS := 124
 
 ## **THE BANDS' NAMES, ONE PER PRODUCER.** The sim sends every cohort a name (issue #615) and every
 ## attention row is composed from it, so a fixture without one renders `HudFormat`'s `Band #<id>` tell
@@ -550,47 +550,37 @@ func _assert_handoff_ingest_windows_on_one_turn() -> void:
 	h._hud._band_labor.set_turn(prior_turn)
 	h._hud._attention.ingest_command_events([], prior_turn)
 
-# ---- THE DECLINE REASON ON FREEZING GROUND (issue #614) ----------------------------------------
+# ---- THE DECLINE ROW SAYS WHY, AND ONLY FOR A REAL CAUSE ------------------------------------------
 #
-# `_decline_reason` could say four things — starving, people leaving, a morale cause, low morale —
-# and a band freezing to death hits NONE of them: temperature mortality is food-independent and
-# leaves morale clamped at 100 %. The `losing population` row therefore rendered with an EMPTY detail
-# line, which is exactly the reported *"I knew people were dying, but I didn't know why."*
+# A band that shrank raises `<band> losing population` only when something this turn killed or drove out its people:
+# the turn's `died` events (cold, heat, hunger; never age), hunters lost on a hunt, people leaving. A scout, envoy or
+# party sent out, old age and low morale shrink or sadden a band without being a loss to warn of. Every band below
+# SHRINKS between the baseline and the live fixture, so a row's absence is the claim and not a missing drop.
 
-## Five bands, each isolating one branch of the priority order. Every one of them SHRINKS between the
-## baseline and the live fixture, so the row exists in all five cases and only its reason differs.
-const DECLINE_COLD_ENTITY := 801       # the reported case: freezing, benign on every other axis
-const DECLINE_HEAT_ENTITY := 802       # the symmetric tail
-const DECLINE_MILD_ENTITY := 803       # survivable ground — the negative, still says nothing
-const DECLINE_BOTH_ENTITY := 804       # freezing AND emigrating — lethal must win
-const DECLINE_STARVING_ENTITY := 805   # freezing AND starving — an empty larder must still win
-
-const DECLINE_COLD_TILE := Vector2i(14, 5)
-const DECLINE_HEAT_TILE := Vector2i(15, 5)
-const DECLINE_MILD_TILE := Vector2i(16, 5)
-
-## Read against the prologue's shipped tuning — the survivable band is `[0.0, 40.0]` °C, two
-## independent onsets rather than a spread around an ambient. Deliberately well past the onset on
-## each side: this state is about which REASON answers, not about the rate's printing.
-##
-## The heat reading is above what worldgen can produce today (it tops out near 31 °C); the heat onset
-## is calibrated to the range issue #622 opens up, so a "corrected" reachable value would fall inside
-## the survivable band and this state would silently stop covering the heat tail.
-const DECLINE_LETHAL_COLD_TEMPERATURE := -4.0
-const DECLINE_LETHAL_HEAT_TEMPERATURE := 45.0
-const DECLINE_SURVIVABLE_TEMPERATURE := 18.0
-
-## Morale at its ceiling — the value a freezing band really carries, and the reason the morale
-## branches cannot answer for it.
-const DECLINE_FULL_MORALE := 1.0
-## Below `BandFoodStatus.critical_turns()`, so the starving branch genuinely fires.
-const DECLINE_STARVING_TURNS := 2.0
+const DECLINE_TURN := 77
+const DECLINE_AGE_ENTITY := 801          # one elder died of old age (a child was born the same turn)
+const DECLINE_SCOUT_ENTITY := 802        # a scout sent out
+const DECLINE_ENVOY_ENTITY := 803        # an envoy sent out
+const DECLINE_PARTY_ENTITY := 804        # a party sent out
+const DECLINE_MORALE_ENTITY := 805       # low morale and a morale cause, nobody dead
+const DECLINE_COLD_ENTITY := 806
+const DECLINE_HEAT_ENTITY := 807
+const DECLINE_HUNGER_ENTITY := 808       # died of hunger, no starving row standing
+const DECLINE_STARVING_ENTITY := 809     # died of hunger WITH a starving row: that row says it
+const DECLINE_HUNT_ENTITY := 810         # hunters killed
+const DECLINE_LEAVING_ENTITY := 811      # people leaving
+const DECLINE_HUNT_OTHER_ENTITY := 813   # also shrank with hunters out, but the event names the other band
+const DECLINE_STARVING_AND_COLD_ENTITY := 812   # starving AND freezing: the cold still shows
+const DECLINE_ID_OFFSET := 9000          # `band_id` = entity + this, as the sim's events name a band
 const DECLINE_BASELINE_SIZE := 60
 const DECLINE_LIVE_SIZE := 54
 const DECLINE_EMIGRATED := 6
+const DECLINE_STARVING_TURNS := 2.0
+const DECLINE_LOW_MORALE := 0.2
+const DECLINE_ENTITIES := [DECLINE_AGE_ENTITY, DECLINE_SCOUT_ENTITY, DECLINE_ENVOY_ENTITY, DECLINE_PARTY_ENTITY,
+	DECLINE_MORALE_ENTITY, DECLINE_COLD_ENTITY, DECLINE_HEAT_ENTITY, DECLINE_HUNGER_ENTITY, DECLINE_STARVING_ENTITY,
+	DECLINE_HUNT_ENTITY, DECLINE_HUNT_OTHER_ENTITY, DECLINE_LEAVING_ENTITY, DECLINE_STARVING_AND_COLD_ENTITY]
 
-## The prior snapshot, so every band below has a size to have shrunk FROM — the producer reads
-## `prev_band_sizes`, and without this pass there is no `losing population` row to inspect at all.
 func _decline_baseline_fixture() -> Array:
 	var bands: Array = []
 	for band in _decline_live_fixture():
@@ -599,37 +589,51 @@ func _decline_baseline_fixture() -> Array:
 		bands.append(prior)
 	return bands
 
-## The live snapshot. **The first three are benign on every axis but temperature** — full larder, no
-## emigrants, morale 1.0, no morale cause — which is what makes the cold one the reported screen and
-## the mild one an honest negative. The last two carry a SECOND cause each, so a lethal branch
-## inserted at the wrong priority still answers a non-empty string and would look fixed.
 func _decline_live_fixture() -> Array:
-	return [
-		_decline_band(DECLINE_COLD_ENTITY, DECLINE_COLD_TILE),
-		_decline_band(DECLINE_HEAT_ENTITY, DECLINE_HEAT_TILE),
-		_decline_band(DECLINE_MILD_ENTITY, DECLINE_MILD_TILE),
-		_decline_band(DECLINE_BOTH_ENTITY, DECLINE_COLD_TILE, DECLINE_EMIGRATED),
-		_decline_band(DECLINE_STARVING_ENTITY, DECLINE_COLD_TILE, 0, DECLINE_STARVING_TURNS),
-	]
+	var bands: Array = []
+	for entity in DECLINE_ENTITIES:
+		var band := _decline_band(entity)
+		match entity:
+			DECLINE_MORALE_ENTITY:
+				band["morale"] = DECLINE_LOW_MORALE
+				band["morale_cause"] = DetailFormat.MORALE_CAUSE_NONE + 1
+			DECLINE_STARVING_ENTITY, DECLINE_STARVING_AND_COLD_ENTITY:
+				band["turns_of_food"] = DECLINE_STARVING_TURNS
+			DECLINE_LEAVING_ENTITY:
+				band["last_emigrated"] = DECLINE_EMIGRATED
+			DECLINE_HUNT_ENTITY, DECLINE_HUNT_OTHER_ENTITY:
+				band["labor_assignments"] = [{"kind": "hunt", "workers": 3, "fauna_id": "game_deer_07",
+					"target_x": 31, "target_y": 21}]
+		bands.append(band)
+	return bands
 
-func _decline_band(entity: int, tile: Vector2i, emigrated: int = 0,
-		turns: float = BandFoodStatus.UNLIMITED_TURNS) -> Dictionary:
+func _decline_band(entity: int) -> Dictionary:
 	return {
-		"faction": 0, "entity": entity, "size": DECLINE_LIVE_SIZE,
-		"turns_of_food": turns, "morale": DECLINE_FULL_MORALE,
+		"faction": 0, "entity": entity, "band_id": entity + DECLINE_ID_OFFSET, "size": DECLINE_LIVE_SIZE,
+		"turns_of_food": BandFoodStatus.UNLIMITED_TURNS, "morale": 1.0,
 		"morale_cause": DetailFormat.MORALE_CAUSE_NONE,
-		"last_emigrated": emigrated, "activity": "forage",
-		"current_x": tile.x, "current_y": tile.y,
+		"last_emigrated": 0, "activity": "forage",
+		"current_x": 30 + entity % 7, "current_y": 20,
 	}
 
-## The `losing population` row this band produced, or `{}` — read off the registry the ORB was HANDED
-## (`TurnOrb._entries`), not by re-running the producer.
-##
-## ⛔ **RE-RUNNING IT HERE WOULD ANSWER NOTHING, AND SILENTLY.** Producer 2 compares the live size
-## against `_band_labor.prev_band_sizes()`, which `update_band_alerts` OVERWRITES with the live sizes
-## immediately after building the attention array — so a second call sees every band at its own
-## current size, finds no decline anywhere, and hands back an empty list that looks like "no such
-## row". The build is a one-shot on the pre-ingest sizes; the registry is where its output lives.
+## One `died` event of the turn just resolved, as the sim words it.
+func _decline_died(entity: int, cause: String, seq: int) -> Dictionary:
+	return {"kind": "died", "tick": DECLINE_TURN - 1, "seq": seq, "band": entity + DECLINE_ID_OFFSET, "label": "died",
+		"detail": "band=%d count=1 bracket=working cause=%s" % [entity + DECLINE_ID_OFFSET, cause]}
+
+func _decline_events() -> Array:
+	return [
+		_decline_died(DECLINE_AGE_ENTITY, "age", 1),
+		_decline_died(DECLINE_COLD_ENTITY, "cold", 2),
+		_decline_died(DECLINE_HEAT_ENTITY, "heat", 3),
+		_decline_died(DECLINE_HUNGER_ENTITY, "hunger", 4),
+		_decline_died(DECLINE_STARVING_ENTITY, "hunger", 5),
+		_decline_died(DECLINE_STARVING_AND_COLD_ENTITY, "cold", 6),
+		{"kind": "hunt_danger", "tick": DECLINE_TURN - 1, "seq": 7, "band": DECLINE_HUNT_ENTITY + DECLINE_ID_OFFSET, "label": "The Red Deer hunt cost 1 life",
+			"detail": "killed=1 wounded=0 band=%d species=Red Deer" % (DECLINE_HUNT_ENTITY + DECLINE_ID_OFFSET)},
+	]
+
+## The `losing population` row of this band on the orb the player has (`TurnOrb._entries`), or `{}`.
 func _decline_row_for(entity: int) -> Dictionary:
 	for item_variant in h._hud.turn_orb._entries:
 		var item: Dictionary = item_variant
@@ -641,14 +645,13 @@ func _decline_row_for(entity: int) -> Dictionary:
 func _decline_detail_for(entity: int) -> String:
 	return String(_decline_row_for(entity).get("detail", "<no losing-population row>"))
 
-## The live band entry itself, so the preconditions can be asserted off the same fixture the row was
-## built from rather than restated as literals here.
-func _decline_band_for(entity: int) -> Dictionary:
-	for band_variant in _decline_live_fixture():
-		var band: Dictionary = band_variant
-		if int(band.get("entity", -1)) == entity:
-			return band
-	return {}
+func _decline_starving_rows_for(entity: int) -> int:
+	var count := 0
+	for item_variant in h._hud.turn_orb._entries:
+		var item: Dictionary = item_variant
+		if String(item.get("kind", "")) == HudAttentionVocab.ATTENTION_KIND_STARVING and int(item.get("owner", -1)) == entity:
+			count += 1
+	return count
 
 func run(harness) -> void:
 	h = harness
@@ -1519,50 +1522,47 @@ func _assert_knowledge_producers(inherited_tracks: Dictionary) -> void:
 	_assert_knowledge_half_silent("the chapter hands on with the knowledge producer silent again")
 	h._hud.turn_orb.set_attention([])
 
-	# State 7z — **"I KNEW PEOPLE WERE DYING, BUT I DIDN'T KNOW WHY."** (issue #614) The reported
-	# playtest case, reproduced exactly: a band on ground the sim is freezing, with a FULL LARDER, NO
-	# emigrants and morale at 100 %. Temperature mortality reaches none of `_decline_reason`'s tests —
-	# it is food-independent and leaves morale clamped — so the `losing population` row rendered with
-	# an EMPTY detail line, which IS the bug: *people are dying* with the why blank.
-	#
-	# The detail is the claim, so it is asserted rather than left to the frame; a blank line and a
-	# filled one are a few pixels apart in a popover, and the blank one is what shipped.
+	# State 7z — **A BAND THAT SHRANK RAISES THE ROW ONLY FOR A REAL CAUSE** (playtest 016: one elder died of old age and
+	# "Foxhollow losing population" fired with no reason). The events ride the frame AFTER the populations, as the shipped
+	# path does, so the reason is read off the orb the player has once both have landed.
+	var decline_turn_before: int = h._hud._band_labor.current_turn()
 	h._hud.turn_orb.set_attention([])
-	h._hud._band_labor.set_tile_temperatures({
-		Vector2i(DECLINE_COLD_TILE.x, DECLINE_COLD_TILE.y): DECLINE_LETHAL_COLD_TEMPERATURE,
-		Vector2i(DECLINE_HEAT_TILE.x, DECLINE_HEAT_TILE.y): DECLINE_LETHAL_HEAT_TEMPERATURE,
-		Vector2i(DECLINE_MILD_TILE.x, DECLINE_MILD_TILE.y): DECLINE_SURVIVABLE_TEMPERATURE,
-	})
+	h._hud.update_overlay(DECLINE_TURN, {})
 	h._hud.update_band_alerts(_decline_baseline_fixture())
 	h._hud.update_band_alerts(_decline_live_fixture())
+	h._hud.ingest_command_events(_decline_events())
 	h._hud.turn_orb.open_popover()
 	await h._settle()
 	await h._save("turn_orb_decline_lethal_cold")
-	h._assert_hud("a band shrinking on FREEZING ground says so, where the row used to say nothing",
+	for quiet in [DECLINE_AGE_ENTITY, DECLINE_SCOUT_ENTITY, DECLINE_ENVOY_ENTITY, DECLINE_PARTY_ENTITY, DECLINE_MORALE_ENTITY]:
+		h._assert_hud("band %d shrank for no real cause (old age, a party sent out, low morale): no row (got %s)"
+			% [quiet, _decline_detail_for(quiet)], _decline_row_for(quiet).is_empty())
+	h._assert_hud("a death in the cold names the cold",
 		_decline_detail_for(DECLINE_COLD_ENTITY) == HudAttentionVocab.DECLINE_REASON_LETHAL_COLD)
-	h._assert_hud("…the heat tail names ITS tail, not the cold one",
+	h._assert_hud("a death in the heat names the heat",
 		_decline_detail_for(DECLINE_HEAT_ENTITY) == HudAttentionVocab.DECLINE_REASON_LETHAL_HEAT)
-	# **THE THREE PRECONDITIONS THAT MAKE THE CLAIM MEAN ANYTHING.** Without them the row could be
-	# reading "starving" or "people leaving" and passing for the wrong reason entirely — the fixture
-	# is deliberately benign on every other axis, which is what made the original blank possible.
-	h._assert_hud("precondition: the freezing band is NOT starving, NOT emigrating and at full morale",
-		_decline_band_for(DECLINE_COLD_ENTITY).get("turns_of_food") == BandFoodStatus.UNLIMITED_TURNS \
-			and int(_decline_band_for(DECLINE_COLD_ENTITY).get("last_emigrated", 0)) == 0 \
-			and float(_decline_band_for(DECLINE_COLD_ENTITY).get("morale", 0.0)) == DECLINE_FULL_MORALE)
-	# …and the other half of the gate: SURVIVABLE ground with the same benign band still says nothing,
-	# so the new branch cannot be firing on every shrinking band.
-	h._assert_hud("…while the same band on survivable ground still reports no reason at all",
-		_decline_detail_for(DECLINE_MILD_ENTITY) == "")
-	# **LETHAL OUTRANKS EMIGRATION, AND ONLY AN EMPTY LARDER OUTRANKS LETHAL.** The freezing band here
-	# also has emigrants and a morale cause, so a branch inserted in the wrong place still answers a
-	# non-empty string and would look fixed.
-	h._assert_hud("lethal ground outranks people-leaving on a band doing both",
-		_decline_detail_for(DECLINE_BOTH_ENTITY) == HudAttentionVocab.DECLINE_REASON_LETHAL_COLD)
-	h._assert_hud("…and starving still outranks lethal ground",
-		_decline_detail_for(DECLINE_STARVING_ENTITY) == HudAttentionVocab.DECLINE_REASON_STARVING)
+	h._assert_hud("a death of hunger with no starving row says so",
+		_decline_detail_for(DECLINE_HUNGER_ENTITY) == HudAttentionVocab.DECLINE_REASON_HUNGER)
+	h._assert_hud("a death of hunger on a band already shown starving adds no second row (starving rows: %d)"
+		% _decline_starving_rows_for(DECLINE_STARVING_ENTITY),
+		_decline_row_for(DECLINE_STARVING_ENTITY).is_empty() and _decline_starving_rows_for(DECLINE_STARVING_ENTITY) == 1)
+	h._assert_hud("a starving band that also froze still shows the cold (%s)" % _decline_detail_for(DECLINE_STARVING_AND_COLD_ENTITY),
+		_decline_detail_for(DECLINE_STARVING_AND_COLD_ENTITY) == HudAttentionVocab.DECLINE_REASON_LETHAL_COLD)
+	h._assert_hud("hunters killed names the hunt (%s)" % _decline_detail_for(DECLINE_HUNT_ENTITY),
+		_decline_detail_for(DECLINE_HUNT_ENTITY) == HudAttentionVocab.DECLINE_REASON_KILLED_HUNTING_FORMAT % "red deer")
+	h._assert_hud("a second shrunk band with hunters out, not named by the event, has no row (%s)" % _decline_detail_for(DECLINE_HUNT_OTHER_ENTITY),
+		_decline_row_for(DECLINE_HUNT_OTHER_ENTITY).is_empty())
+	h._assert_hud("people leaving still names it",
+		_decline_detail_for(DECLINE_LEAVING_ENTITY) == HudAttentionVocab.DECLINE_REASON_PEOPLE_LEAVING)
+	var no_empty_detail := true
+	for entity in DECLINE_ENTITIES:
+		var row := _decline_row_for(entity)
+		no_empty_detail = no_empty_detail and (row.is_empty() or String(row.get("detail", "")) != "")
+	h._assert_hud("no losing-population row has an empty detail", no_empty_detail)
 	h._hud.turn_orb.toggle_popover()   # the orb's only close seam; leaves the walk as it found it
 	h._hud.turn_orb.set_attention([])
-	h._hud._band_labor.set_tile_temperatures({})
+	h._hud._band_labor.set_turn(decline_turn_before)
+	h._hud._attention.ingest_command_events([], decline_turn_before)
 	await _assert_gathering_row()
 	await _chief_proposal_states()
 

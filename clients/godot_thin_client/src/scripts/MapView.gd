@@ -6601,6 +6601,16 @@ func work_highlight_kind() -> String:
 ## coordinates for placement, and the work bar's rect so the card clears it.
 func _add_hex_card_payload(info: Dictionary, tile: Vector2i) -> void:
 	info[HudHexCardVocab.INFO_GROUND_HERDS] = _secondary_markers.herds_bound_for(tile)
+	# What the map draws here that is no band, herd or source: the same lists the map reads, so the card names nothing it does not show.
+	# Never-seen ground draws none of it (`HexCardRows` is only asked about explored hexes).
+	var stores: Array = _living_land.store_places().filter(func(place: Dictionary) -> bool: return place["tile"] == tile)
+	stores.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return String(a["branch"]) < String(b["branch"]))
+	info[HudHexCardVocab.INFO_STORES] = stores
+	info[HudHexCardVocab.INFO_SACRED] = sacred_places().has(tile)
+	if discovered_site_lookup.has(tile):
+		var wonder: Dictionary = discovered_site_lookup[tile]
+		info[HudHexCardVocab.INFO_WONDER_ID] = String(wonder.get("site_id", ""))
+		info[HudHexCardVocab.INFO_WONDER_GLYPH] = String(wonder.get("glyph", ""))
 	if String(info.get("visibility_state", "")) not in [HudConst.VISIBILITY_DISCOVERED, HudConst.VISIBILITY_UNEXPLORED]:
 		info[HudHexCardVocab.INFO_WORK_ROWS] = _band_overlays.work_rows_on_tile(tile, last_hex_radius, last_origin)
 		info[HudHexCardVocab.INFO_TRADE_ROWS] = _band_overlays.trade_rows_on_tile(tile)

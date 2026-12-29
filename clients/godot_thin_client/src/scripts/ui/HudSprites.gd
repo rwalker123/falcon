@@ -94,6 +94,8 @@ const SPRITE_PATHS := {
 	"muster": SPRITE_DIR + "muster.png",
 	"strike_hard": SPRITE_DIR + "strike_hard.png",
 	"wear_down": SPRITE_DIR + "wear_down.png",
+	# The repair chip's mallet (a finished rung that slipped), `HudWorkVocab.WORK_ROW_REPAIR_MARK`.
+	"stone_dressing": SPRITE_DIR + "stone_dressing.png",
 	"defend": SPRITE_DIR + "defend.png",
 	"let_go": SPRITE_DIR + "let_go.png",
 	"equipment": SPRITE_DIR + "equipment.png",

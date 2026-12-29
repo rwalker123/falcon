@@ -16,7 +16,7 @@ const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const BAND_PANEL_RESERVER := &"band_panel"
 
-const EXPECTED_CHECKPOINTS := 80
+const EXPECTED_CHECKPOINTS := 91
 
 var h
 
@@ -520,6 +520,106 @@ func _goal_sheet() -> void:
 	await h._settle()
 	h._assert_hud("…and a REAL press opens the same store sheet", sheet.is_open() and _find_all_meta(sheet, "store_goal_row").size() == 21)
 	h._hud._supply.close_sheet()
+	await _shared_work_row_click(band)
+
+## A PRESS ON A SHARED WORK'S ROW goes to its hex and opens the branch's sheet for the tribe; its buttons do only their own.
+func _shared_work_row_click(band: Dictionary) -> void:
+	var road_x := CAMP_X + 1
+	band["tribe_works"] = [
+		{"x": HOUSE_X, "y": HOUSE_Y, "branch": GOODS_BRANCH, "target_rung": "goods_stores:storehouse",
+			"priority": "normal", "bands": [ASHFELL], "workers": 2},
+		{"x": road_x, "y": CAMP_Y, "branch": "route", "target_rung": "", "priority": "normal", "bands": [ASHFELL], "workers": 1}]
+	_stage([band], [_full_store()])
+	h._hud._supply.refresh([band], 1)
+	h._hud._bandpanel.render_tribe(TRIBE_ID)
+	await h._settle()
+	var focused: Array = []
+	var sheets: Array = []
+	var commands: Array = []
+	var panel_node = h._hud._bandpanel
+	panel_node.alert_focus_requested.connect(func(x: int, y: int) -> void: focused.append(Vector2i(x, y)))
+	panel_node.tribe_work_sheet_requested.connect(func(tribe: int, x: int, y: int, branch: String) -> void: sheets.append([tribe, x, y, branch]))
+	panel_node.tribe_command_requested.connect(func(payload: Dictionary) -> void: commands.append(payload))
+	var rows := _find_all_meta(_panel(), "tribe_work_row")
+	h._assert_hud("two shared works draw two rows", rows.size() == 2)
+	var store_row: Control = rows[0]
+	var road_row: Control = rows[1]
+	var titles := _texts(store_row)
+	h._assert_hud("the store's row is named for the thing, `Storehouse (%d, %d)`, with its state under it (%s)" % [HOUSE_X, HOUSE_Y, titles],
+		titles.contains("Storehouse (%d, %d)" % [HOUSE_X, HOUSE_Y]) and not titles.contains("Goods stores") and titles.contains("stored"))
+	h._assert_hud("a work's row shows a hand cursor", store_row.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND)
+	var edge := InputProbe.canvas_to_window(h.get_viewport(), h.get_window(),
+		store_row.get_global_rect().position + Vector2(24.0, store_row.size.y / 2.0))
+	InputProbe.hover(h.get_viewport(), edge)
+	InputProbe.press_left(h.get_viewport(), edge)
+	InputProbe.release_left(h.get_viewport(), edge)
+	await h._settle()
+	h._assert_hud("a real press on the store's row (not its buttons) goes to its hex (%s)" % [focused],
+		focused == [Vector2i(HOUSE_X, HOUSE_Y)])
+	h._assert_hud("…and asks for the branch's sheet FOR THE TRIBE (%s)" % [sheets], sheets == [[TRIBE_ID, HOUSE_X, HOUSE_Y, GOODS_BRANCH]])
+	focused.clear()
+	sheets.clear()
+	# The store press opened the tribe's tile sheet over the page; put it away before the next press.
+	h._hud._drawercompose.close_compose_sheet()
+	# The road row sits below the fold when both works are listed, so it is pressed with only it listed.
+	var both: Array = band["tribe_works"]
+	band["tribe_works"] = [both[1]]
+	_stage([band], [_full_store()])
+	h._hud._supply.refresh([band], 1)
+	h._hud._bandpanel.render_tribe(TRIBE_ID)
+	await h._settle()
+	road_row = _find_all_meta(_panel(), "tribe_work_row")[0]
+	var road_edge := InputProbe.canvas_to_window(h.get_viewport(), h.get_window(),
+		road_row.get_global_rect().position + Vector2(24.0, road_row.size.y / 2.0))
+	InputProbe.hover(h.get_viewport(), road_edge)
+	InputProbe.press_left(h.get_viewport(), road_edge)
+	InputProbe.release_left(h.get_viewport(), road_edge)
+	await h._settle()
+	h._assert_hud("a road's row goes to its hex and opens no sheet (%s / %s)" % [focused, sheets],
+		focused == [Vector2i(road_x, CAMP_Y)] and sheets.is_empty())
+	focused.clear()
+	band["tribe_works"] = both
+	_stage([band], [_full_store()])
+	h._hud._supply.refresh([band], 1)
+	h._hud._bandpanel.render_tribe(TRIBE_ID)
+	await h._settle()
+	store_row = _find_all_meta(_panel(), "tribe_work_row")[0]
+	for button in _find_all_meta(store_row, "tribe_work_goals"):
+		_press(button as Button)
+	await h._settle()
+	h._assert_hud("`Goals` does only its own thing: no hex, no tribe sheet", focused.is_empty() and sheets.is_empty())
+	h._hud._supply.close_sheet()
+	var stops: Array = []
+	road_row = _find_all_meta(_panel(), "tribe_work_row")[1]
+	_find_buttons_named(road_row, "Stop", stops)
+	h._assert_hud("a work row has a Stop", stops.size() == 1)
+	for stop in stops:
+		_press(stop as Button)
+	await h._settle()
+	h._assert_hud("`Stop` does only its own thing: a stop command, no hex, no sheet (%s)" % [commands],
+		focused.is_empty() and sheets.is_empty() and commands.size() == 1)
+	await _repair_words_on_a_store(band)
+
+const REPAIR_FRACTION := 0.95
+
+## A store that slipped and is being put right reads the tile card's words, on the Stores tab's line and the tribe page's store row.
+func _repair_words_on_a_store(band: Dictionary) -> void:
+	var row := {"tile_x": HOUSE_X, "tile_y": HOUSE_Y, "branch": GOODS_BRANCH, "current_rung": "", "is_queued": true,
+		"build_destination_rung": "goods_stores:storehouse", "build_fraction": REPAIR_FRACTION, "is_repair": true}
+	h._hud.update_tile_improvements([row])
+	var repair := HudStorageVocab.state_line(HudStorageVocab.StoreState.BUILDING, REPAIR_FRACTION, [], true)
+	var first := HudStorageVocab.state_line(HudStorageVocab.StoreState.BUILDING, REPAIR_FRACTION, [], false)
+	h._assert_hud("stores tab: a repair's state line says repair, a first build's does not (`%s` / `%s`)" % [repair, first],
+		repair.contains("repair") and not first.contains("repair"))
+	var lines: Dictionary = h._hud._bandpanel._tribe_store_lines([band], HOUSE_X, HOUSE_Y, GOODS_BRANCH)
+	h._assert_hud("tribe page: a store being repaired reads the same words (%s)" % [lines],
+		String(lines.get("state", "")) == repair)
+
+func _find_buttons_named(root: Node, word: String, out: Array) -> void:
+	if root is Button and (root as Button).text.contains(word):
+		out.append(root)
+	for child in root.get_children():
+		_find_buttons_named(child, word, out)
 
 # ---- 4b. A GOAL FOR A GOOD THE STORE DOES NOT HOLD YET ------------------------------------------------------------
 

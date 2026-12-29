@@ -199,11 +199,8 @@ func _bench(band: Dictionary, book: ProductionBook) -> Control:
 		# An idle bench says so, and with Auto on says why Auto queued nothing.
 		section.add_child(ProductionWidgets.label(HudCraftingVocab.BENCH_IDLE_TITLE,
 			HudProductionVocab.BODY_FONT_SIZE, HudStyle.INK))
-		var idle_sub := HudCraftingVocab.BENCH_IDLE_SUB
-		if auto_on:
-			idle_sub = HudCraftingVocab.AUTO_WAIT_FORMAT % wait_reason if wait_reason != "" \
-				else HudCraftingVocab.AUTO_IDLE_SUB
-		section.add_child(ProductionWidgets.note(idle_sub))
+		var idle_sub := ProductionBenchRows.idle_auto_sub(bench)
+		section.add_child(ProductionWidgets.note(idle_sub if idle_sub != "" else HudCraftingVocab.BENCH_IDLE_SUB))
 	elif auto_on and wait_reason != "":
 		section.add_child(ProductionWidgets.note(HudCraftingVocab.AUTO_WAIT_FORMAT % wait_reason))
 	if orders.is_empty():

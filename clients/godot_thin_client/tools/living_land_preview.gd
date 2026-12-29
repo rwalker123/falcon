@@ -214,6 +214,13 @@ const STORES := [
 	[1, 25, {"grow": "wild_emmer", "plant": "plant:farm", "crew": 2, "pit": "standing", "storehouse": "standing"}],
 	[3, 25, {"grow": "berry_scrub", "site": true, "sacred": true, "herds": ["Wild Boar", "Red Deer"], "pit": "standing",
 		"storehouse": "standing"}],
+	# Beside rock and trees, which must not stand in front of a store.
+	[8, 25, {"stone": 2500.0, "crew": 4, "storehouse": "standing"}],
+	[10, 25, {"stone": 900.0, "pit": "standing", "storehouse": "standing"}],
+	[12, 25, {"wood": 600.0, "crew": 4, "pit": "standing", "storehouse": "going"}],
+	[14, 25, {"wood": 600.0, "stone": 2500.0, "stone_rung": "extraction:quarry", "storehouse": "standing"}],
+	[16, 25, {"camp": "camp", "rack": true, "stone": 900.0, "pit": "standing", "storehouse": "standing"}],
+	[18, 25, {"camp": "village", "rack": true, "stone": 900.0, "wood": 600.0, "pit": "standing", "storehouse": "standing"}],
 ]
 
 ## Hexes that bands share, on a map of their own.
@@ -555,6 +562,8 @@ func _check_stores() -> void:
 	await _shoot_grown("living_stores_camps")
 	_look_at(Vector2(2.0, 25.0), STORE_ZOOM)
 	await _shoot_grown("living_stores_farm")
+	_look_at(Vector2(14.0, 24.0), STORE_ZOOM)
+	await _shoot_grown("living_stores_rock")
 	var drawn_on_land := true
 	var drawn_names := []
 	for entry in STORES:

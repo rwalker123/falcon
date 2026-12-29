@@ -8122,3 +8122,18 @@ Where a held figure is in panels the player sees the raw count first (`DetailFor
 `HudWorkVocab.MATERIAL_HELD_WORTH_FORMAT`): `10 hurdles (worth 15)`, plain when the two read alike. It shows in
 the rung stall clause and the upkeep popover's shelf line. The dock's Upkeep ROW and the faction roll-up row
 show the raw count only: `(worth N)` made the row wrap to two lines in the dock column.
+
+## A repair is told apart from a first build
+
+The sim publishes `is_repair` beside `is_queued` on a source row (`SourceForecast.build_is_repair`). A repair
+is a finished rung that slipped, not a first build, and every surface that prints a build's percent says so:
+
+- The work-row ladder chip (`WorkStrip._add_ladder`) wears the mallet mark (`stone_dressing`, the nearest the
+  icon set has) and the WARN fill and border. The label stays the percent. Hover: `Fell out of repair`, then
+  then what a regular build says (its crew, or nobody on it). A repair is staffed like any build. The press is unchanged.
+- The tile card (`DetailFormat.rung_row_value`) reads `95% · needs repair` or `95% · being repaired`, in WARN ink.
+- The hex card, the Stores tab and the tribe page's store rows use the same words.
+- The map adds no mark; the work overlay row only carries `WorkOverlayModel.ROW_REPAIR`.
+
+- The sim declares a repair only while the site is being kept. A slipped site whose keeping is short has no
+  `is_repair`, so it shows the under-kept warning as before, never `needs repair`.

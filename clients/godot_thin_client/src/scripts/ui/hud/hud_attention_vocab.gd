@@ -381,7 +381,13 @@ const DECLINE_REASON_STARVING := "starving"
 ## Kept to the orb row's detail width (it clips with an ellipsis past ~40 characters at 1500px).
 const STARVING_SHORTFALL_DETAIL_FORMAT := "short %s food — more hands on food"
 
-const DECLINE_REASON_LOW_MORALE := "low morale"
+## The `cause=` words of a `died` event. Old age is never why a band is "losing population".
+const DEATH_CAUSE_AGE := "age"
+const DEATH_CAUSE_HUNGER := "hunger"
+const DEATH_CAUSE_COLD := "cold"
+const DEATH_CAUSE_HEAT := "heat"
+const DECLINE_REASON_HUNGER := "died of hunger"
+const DECLINE_REASON_KILLED_HUNTING_FORMAT := "killed hunting %s"
 
 # Morale-driven loss is now emigration/relocation (people don't die of low morale —
 # see docs/plan_civ_wellbeing.md), so a shrink with emigrants last turn reads this.

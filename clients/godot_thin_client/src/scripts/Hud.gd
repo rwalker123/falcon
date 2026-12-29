@@ -921,6 +921,7 @@ func _ready() -> void:
     # A click on a Work-tab row opens that source's sheet (issue #877): the row has already selected
     # the source, and the compose controller resolves the selection and opens the right sheet.
     _bandpanel.source_sheet_requested.connect(_drawercompose.open_source_sheet)
+    _bandpanel.tribe_work_sheet_requested.connect(_drawercompose.open_tribe_tile_sheet)
     _bandpanel.cancel_order_requested.connect(
         func(band: Dictionary, scope: String) -> void: cancel_order_requested.emit(band, scope))
     _bandpanel.upkeep_mode_requested.connect(
@@ -3137,6 +3138,8 @@ func ingest_command_events(events_variant: Variant) -> void:
     # ingested — `Main` runs `update_band_alerts` first, so the band build cannot carry them.
     _attention.ingest_command_events(events_variant, _band_labor.current_turn())
     _turnorb.set_event_attention(_attention.event_attention())
+    # …and the losing-population rows, whose reasons are in this same array (the populations came a step earlier).
+    _turnorb.set_band_attention(_attention.refresh_losing_rows(_turnorb.band_attention(), _band_labor.player_bands()))
     # …and the outfitting card takes its REFUSALS off it: a refused `set_starting_loadout` moves no
     # band row, so this row is the only word the card gets that its optimistic picks were turned down.
     _loadout.ingest_command_events(events_variant, _band_labor.current_turn())
