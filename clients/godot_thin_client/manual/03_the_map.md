@@ -107,4 +107,5 @@ Some places are remarkable: landmarks, and sites that invite your people to sett
 - **Terrain that shapes movement.** Mountains to go around, great rivers to ford or bridge, and water bands cannot walk across. *Not built:* today bands can cross any ground. (#282, #1059, #1193, #1194, #1197)
 - **Borders and territory.** Ground your people claim, which others can recognise or contest. *Not built.* (#695, #285)
 - **More wondrous sites.** Riches, ruins, other tribes, and landmarks spanning many tiles, each with its own reward. *Partly built:* two kinds of site exist. (#207)
+- **More sounds.** The Production screen sounding like what your people can make, and settlements that sound busier as they grow. *Not built:* only the map has sounds, and every settlement sounds the same. (#1216, #1217)
 - **Minerals.** Salt, clay, obsidian, copper, tin and gold, found where the rocks put them. *Not built.* (#325)
