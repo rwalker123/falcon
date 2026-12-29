@@ -125,6 +125,10 @@ fn base_world() -> App {
     app.world
         .insert_resource(core_sim::SupplyNetworkConfigHandle::default());
     app.world
+        .insert_resource(core_sim::travel::TravelGrounds::default());
+    app.world
+        .insert_resource(core_sim::MovementConfigHandle::default());
+    app.world
         .insert_resource(core_sim::FloraConfigHandle::default());
     app.world.insert_resource(LadderConfigHandle::default());
     // **The road ledger `advance_labor_allocation` counts spare road keepers against.** Empty
@@ -214,6 +218,7 @@ fn hunt_row(herd_id: &str, priority: SourcePriority) -> LaborAssignment {
             fauna_id: herd_id.to_string(),
             floor: SUSTAIN,
             move_with_herd: false,
+            leave_kill: false,
         },
         workers: KEEPER_WORKERS,
         kit: None,
@@ -398,6 +403,7 @@ fn edit_the_big_row(app: &mut App, keeper: Entity, rank: SourcePriority) {
             fauna_id: "pen_big".to_string(),
             floor: SUSTAIN,
             move_with_herd: false,
+            leave_kill: false,
         },
         KEEPER_WORKERS,
         KEEPER_WORKERS,

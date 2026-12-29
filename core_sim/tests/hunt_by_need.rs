@@ -252,6 +252,7 @@ fn hunt_row(herd: &str, workers: u32, priority: SourcePriority, follow: bool) ->
             fauna_id: herd.to_string(),
             floor: FLOOR,
             move_with_herd: follow,
+            leave_kill: false,
         },
         workers,
         kit: None,
@@ -3316,6 +3317,7 @@ fn the_camp_kill_stamp_on_a_mustered_row_lasts_only_the_muster() {
             fauna_id: NEED_HERD.to_string(),
             floor: FLOOR,
             move_with_herd: true,
+            leave_kill: false,
         };
         allocation.assignments[idx].workers = 0;
         allocation.assignments[idx].max_workers = None;
@@ -3350,23 +3352,25 @@ fn a_need_row_past_the_apron_musters_nobody() {
 /// reply.)
 #[test]
 fn a_hunt_is_a_camp_kill_exactly_within_the_apron() {
-    let (mut app, _band) = world(Stock::ROOMY);
+    let (mut app, band) = world(Stock::ROOMY);
     let range = app
         .world
         .resource::<core_sim::LaborConfigHandle>()
         .get()
         .band_work_range;
     let labor = app.world.resource::<core_sim::LaborConfigHandle>().get();
-    let width = app.world.resource::<TileRegistry>().width;
-    let wrap = app
+    let faction = app
         .world
-        .resource::<core_sim::SimulationConfig>()
-        .map_topology
-        .wrap_horizontal;
+        .get::<core_sim::PopulationCohort>(band)
+        .expect("the band")
+        .faction;
+    let ground = core_sim::travel::TravelGrounds::in_world(&app.world)
+        .ground(faction, core_sim::travel::Traveller::WorkParty.class());
     let target = LaborTarget::Hunt {
         fauna_id: NEED_HERD.to_string(),
         floor: FLOOR,
         move_with_herd: false,
+        leave_kill: false,
     };
     fn stand_herd_east_of_camp(app: &mut App, tiles: u32) {
         let mut registry = app.world.resource_mut::<HerdRegistry>();
@@ -3381,25 +3385,13 @@ fn a_hunt_is_a_camp_kill_exactly_within_the_apron() {
     stand_herd_east_of_camp(&mut app, range);
     let registry = app.world.resource::<HerdRegistry>();
     assert!(
-        core_sim::hunt_by_need::camp_kill_hunt(
-            &target,
-            registry,
-            Some(CAMP),
-            &labor,
-            (width, wrap)
-        ),
+        core_sim::hunt_by_need::camp_kill_hunt(&target, registry, Some(CAMP), &labor, &ground),
         "a herd at the edge of the apron is a camp kill"
     );
     stand_herd_east_of_camp(&mut app, range + 1);
     let registry = app.world.resource::<HerdRegistry>();
     assert!(
-        !core_sim::hunt_by_need::camp_kill_hunt(
-            &target,
-            registry,
-            Some(CAMP),
-            &labor,
-            (width, wrap)
-        ),
+        !core_sim::hunt_by_need::camp_kill_hunt(&target, registry, Some(CAMP), &labor, &ground),
         "one hex past it posts a party"
     );
     assert!(
@@ -3408,7 +3400,7 @@ fn a_hunt_is_a_camp_kill_exactly_within_the_apron() {
             registry,
             Some(CAMP),
             &labor,
-            (width, wrap)
+            &ground
         ),
         "a role row is never a camp-kill hunt"
     );

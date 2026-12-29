@@ -30,14 +30,14 @@ const MIN_TURNS_UNTIL_HUNT: u32 = 1;
 
 /// **IS THIS SOURCE WITHIN THE BAND'S WORK RANGE?** — the geometric test a donor row must pass, on
 /// the one threshold ([`crate::work_party::party_begins_past`]) `post_a_party` posts a party past. A
-/// source the band cannot place (a role row, a herd gone, no band position) is not local.
-/// `grid` is `(width, wrap_horizontal)`.
+/// source the band cannot place (a role row, a herd gone, no band position) is not local. `ground`
+/// is what the band's people know, so closed ground between them puts a source out of range.
 pub(crate) fn source_is_local(
     target: &crate::LaborTarget,
     herds: &crate::HerdRegistry,
     band_pos: Option<bevy::math::UVec2>,
     labor: &crate::LaborConfig,
-    grid: (u32, bool),
+    ground: &crate::travel::Ground,
 ) -> bool {
     let (Some(band), Some(source)) = (
         band_pos,
@@ -45,8 +45,12 @@ pub(crate) fn source_is_local(
     ) else {
         return false;
     };
-    crate::grid_utils::hex_distance_wrapped(band, source, grid.0, grid.1)
-        <= crate::work_party::party_begins_past(labor)
+    crate::work_party::in_apron(
+        ground,
+        band,
+        source,
+        crate::work_party::party_begins_past(labor),
+    )
 }
 
 /// **IS THIS A CAMP-KILL HUNT?** - a hunt target whose herd stands within the work range
@@ -57,10 +61,10 @@ pub fn camp_kill_hunt(
     herds: &crate::HerdRegistry,
     band_pos: Option<bevy::math::UVec2>,
     labor: &crate::LaborConfig,
-    grid: (u32, bool),
+    ground: &crate::travel::Ground,
 ) -> bool {
     matches!(target, crate::LaborTarget::Hunt { .. })
-        && source_is_local(target, herds, band_pos, labor, grid)
+        && source_is_local(target, herds, band_pos, labor, ground)
 }
 
 /// The crew cap of a kit that names no item: nothing can run short of it, so it never caps.

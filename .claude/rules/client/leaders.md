@@ -45,7 +45,7 @@ revision bumped whenever the rows move). Hex distance is the one geometry done h
 - **The map card** (`ArmyMapController`) is the unit's header and Unit groups, with no tabs. It draws
   the selected headquarters' range and arms **Move…**, a verb pick with its own banner title; the
   hover asks once the pointer rests on a hex and shows the walk (`turns_away`), the units in range
-  and any enemy near.
+  and any enemy near; on `no_way` it shows `HudArmyVocab.NO_WAY_TEXT` alone.
 - **Show on the map** (`OrderOfBattleController.locate_requested`) sends the map to the unit's hex, a
   headquarters' own, and lights the player's army row there in place of the band a fresh hex opens
   on. The card keeps the unit asked for, though the row is named after the unit above everyone on the

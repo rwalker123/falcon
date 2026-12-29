@@ -1,4 +1,4 @@
-//! Travelling parties (envoys, trade, denial and station parties; scouts are unit symbols) as people crossing their hex, in
+//! Travelling parties (envoys, trade and station parties; scouts are unit symbols) as people crossing their hex, in
 //! place of an icon disc. A party is drawn as a strength (one, two or three people, one behind another), never
 //! a head count, and the colour of the shadow at its feet says whose it is.
 

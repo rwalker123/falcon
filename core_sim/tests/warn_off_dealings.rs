@@ -21,10 +21,10 @@ use core_sim::{
     split_band_from_parent, war_leader_is_gone, works_source, BandId, CommandEventKind,
     CommandEventLog, DealingAnswer, DealingId, DealingKind, DiplomacyConfigHandle, EnvoyErrand,
     FactionId, GoodsLines, Goodwill, Hostilities, Hostility, HostilityCause, LaborAllocation,
-    LaborAssignment, LaborConfigHandle, LaborTarget, LeavePromises, PendingDealings,
-    PopulationCohort, RefusedDemands, ResidentBand, Scalar, SettleConfig, ShipmentTerms,
-    SimulationTick, SourcePriority, SourceRef, StayContract, StayContracts, StayState, StayTerms,
-    Treaties, TreatyTerms, WarLeader, DEFAULT_ESCAPEMENT_FLOOR, NOBODY_THERE,
+    LaborAssignment, LaborTarget, LeavePromises, PendingDealings, PopulationCohort, RefusedDemands,
+    ResidentBand, Scalar, SettleConfig, ShipmentTerms, SimulationTick, SourcePriority, SourceRef,
+    StayContract, StayContracts, StayState, StayTerms, Treaties, TreatyTerms, WarLeader,
+    DEFAULT_ESCAPEMENT_FLOOR, NOBODY_THERE,
 };
 use sim_runtime::{TradeCargoItem, TreatyTermsRequest, FOOD_CARGO_KEY};
 
@@ -112,11 +112,8 @@ fn rig() -> Rig {
         cohort.home = tile;
     }
     sync_order_of_battle_world(&mut app.world);
-    let mut labor = (*app.world.resource::<LaborConfigHandle>().get()).clone();
-    labor.band_move_tiles_per_turn = STRIDE;
-    app.world
-        .resource_mut::<LaborConfigHandle>()
-        .replace(std::sync::Arc::new(labor));
+    common::flatten_land(&mut app.world);
+    common::set_foot_pace(&mut app.world, STRIDE);
     Rig {
         app,
         home,
@@ -167,6 +164,7 @@ fn hunt(id: &str) -> LaborTarget {
         fauna_id: id.to_string(),
         floor: DEFAULT_ESCAPEMENT_FLOOR,
         move_with_herd: false,
+        leave_kill: false,
     }
 }
 

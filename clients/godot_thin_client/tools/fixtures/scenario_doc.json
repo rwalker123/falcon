@@ -42,7 +42,7 @@
           "band": "home", "kind": "food", "action": "release", "herd_id": "flock" } },
         { "assign_labor": {
           "band": "home", "role": "hunt", "workers": 2, "fauna_id": "flock",
-          "take_species": [], "move_with_herd": false } }
+          "take_species": [], "move_with_herd": false, "leave_kill": false } }
       ],
       "roads": [],
       "pens": [
@@ -60,5 +60,6 @@
     { "id": "flock", "species": "fowl", "at": [16, 11], "stock": 1.0, "origin": "worldgen" }
   ],
   "rivals": [],
+  "config": {},
   "deposits": []
 }

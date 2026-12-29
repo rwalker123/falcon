@@ -342,6 +342,7 @@ mod tests {
                 resume: None,
                 muster: hex,
                 by_report: false,
+                progress: Default::default(),
                 crew: None,
             }),
             last_battle: None,

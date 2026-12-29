@@ -48,7 +48,8 @@ Two phases, both the herd's own (`RoamState` in `fauna.rs`):
   other hunts, does whatever local work it would do anywhere. The only difference is where it stands:
   every hunt of that herd is a camp kill.
 - **The herd migrates** (`Migrate`, one hex a turn to the next anchor). **The band moves with it.** A
-  band also walks one hex a turn (`band_move_tiles_per_turn`), so it keeps pace.
+  band walks by travel time (`movement_config.json` → `pace.on_foot`, 1.5 plain hexes a turn), so it
+  keeps pace on all but the roughest ground.
 
 **The band keeps up independently of hunting.** Staying near the herd is the mode's own movement, not
 a side effect of a kill: the herd moves, the band moves.

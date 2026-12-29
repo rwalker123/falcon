@@ -28,7 +28,7 @@ use std::collections::{HashMap, HashSet};
 /// registries against the fauna run in `Logistics`, telemetry against the movement run in
 /// `Population`, and so on. If one of these starts reaching the other, a stage went back to being
 /// a chain.
-const MUST_BE_CONCURRENT: [(&str, &str); 8] = [
+const MUST_BE_CONCURRENT: [(&str, &str); 7] = [
     // Logistics: `ForageRegistry`/`GrazeRegistry` vs. the `HerdRegistry` backbone.
     ("advance_forage_regrowth", "advance_herds"),
     ("advance_graze_regrowth", "advance_predation"),
@@ -43,8 +43,6 @@ const MUST_BE_CONCURRENT: [(&str, &str); 8] = [
     ("mobility_tick", "advance_culture_pressure"),
     // GreatDiscovery: capability effects vs. the reporting tail.
     ("apply_capability_effects", "export_great_discovery_metrics"),
-    // Visibility: the sweep tracker vs. the ledger clear.
-    ("prune_sweep_tracker", "clear_active_visibility"),
 ];
 
 /// Orderings that must survive — the negative control.

@@ -57,6 +57,16 @@ static func all_there_turns(walks: Array, unit_ids: Array, point: int) -> int:
 		worst = maxi(worst, walk_turns(walks, int(id), point))
 	return worst
 
+## Whether one of `unit_ids` could be sent (`ArmyTree.can_attack`, the units the server times) yet has no row to `point`:
+## there is no way through.
+static func has_no_way(walks: Array, units: Array, unit_ids: Array, point: int) -> bool:
+	var by_id := ArmyTree.index(units)
+	for id in unit_ids:
+		var unit: Dictionary = by_id.get(int(id), {})
+		if not unit.is_empty() and ArmyTree.can_attack(units, unit) and walk_turns(walks, int(id), point) < 0:
+			return true
+	return false
+
 ## `All at <point> in N turns`, "" when nobody ticked has a walk to it.
 static func arrival_text(point_name: String, turns: int) -> String:
 	if turns < 0:

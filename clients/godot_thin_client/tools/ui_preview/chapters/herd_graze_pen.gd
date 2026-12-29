@@ -625,6 +625,20 @@ func run(harness) -> void:
 	assert(wolf_text.contains("Wild predator — hunt only"))
 	assert(not wolf_text.contains("Big game"))
 	assert(not wolf_text.contains("Wild game"))
+	h._assert_hud("a pack bound for no camp of ours says nothing about it", not wolf_text.contains("Heading for"))
+	# …and one that has set off for a camp of ours names it, first on its card.
+	var bound := _predator_herd_fixture()
+	var camp := BandFx.band_fixture()
+	var bands_before: Array = h._hud._band_labor._player_bands
+	h._hud._band_labor._player_bands = [camp]
+	bound["heading_for_band"] = int(camp["band_id"])
+	h._show_herd(bound)
+	await h._settle()
+	await h._save("herd_predator_heading")
+	h._assert_hud("a pack that has set off names the camp on its card",
+		h._hud.occupant_detail.text.contains("Heading for %s"
+			% HudFormat.band_name(camp)))
+	h._hud._band_labor._player_bands = bands_before
 	# A HERBIVORE (the deer, prey_sense_radius absent/0) is byte-for-byte unchanged — still "game".
 	var deer_size_lines = DetailFormat.herd_summary_lines(HerdFx.herd_fixture(), h._hud._band_labor.world_herds())
 	assert("\n".join(deer_size_lines).contains("game"))

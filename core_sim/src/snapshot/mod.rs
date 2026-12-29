@@ -319,7 +319,7 @@ where
 ///
 /// **This class does not self-heal**, which is what separates it from the within-tick reverts a
 /// keyed section shrugs off. The worked example is the one that found it: a launch verb
-/// (`send_expedition`, `send_denial_raid`) spawns a detached party (published on a held frame), `recall_expedition` cancels it in camp and
+/// (`send_expedition`) spawns a detached party (published on a held frame), `recall_expedition` cancels it in camp and
 /// despawns it in the same tick (published on the next held frame) — and every frame from then on,
 /// forever, is silent about it. The party row stays on the client's Band panel, its ✕ sends the
 /// `BandId` it still holds, and the sim answers `Expedition N does not exist in the simulation` on
@@ -1039,6 +1039,7 @@ mod tests {
             // The fog fixtures queue nothing, so no source names a builders kit.
             build_kits: &crate::snapshot::subsistence::QueuedBuildSources::default(),
             upkeep_kits: &crate::snapshot::subsistence::WorkedSources::default(),
+            sighted_packs: None,
         })
     }
 
@@ -1557,8 +1558,7 @@ mod tests {
             materials: &materials_config,
             carry_fodder_weight: 0.0,
             hunt_per_worker_provisions: 0.0,
-            hunt_forecast_horizon_turns: 0,
-            band_move_tiles_per_turn: 0,
+            finish_forecast_horizon_turns: 0,
             settle_min_founding_workers: 0,
             settle_parent_min_workers: 0,
             move_ferry_reach_tiles: 0,
@@ -1618,6 +1618,7 @@ mod tests {
             supply_membership: &membership,
             band_names: &crate::snapshot::population::BandNameLookup::default(),
             work_range: 0,
+            move_pace: 1.0,
             pack_watch: crate::snapshot::population::PackWatch::default(),
             expedition_levers: &levers,
             settlement_stage_config: &stages,
@@ -1675,6 +1676,7 @@ mod tests {
                         fauna_id: "game_1".to_string(),
                         floor: 0.5,
                         move_with_herd: false,
+                        leave_kill: false,
                     },
                     workers: 5,
                     kit: None,
@@ -1873,6 +1875,7 @@ mod tests {
                         fauna_id: "game_1".to_string(),
                         floor: 0.5,
                         move_with_herd: false,
+                        leave_kill: false,
                     },
                     workers: 5,
                     kit: None,

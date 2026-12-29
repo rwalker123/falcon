@@ -78,10 +78,9 @@ const SEAM_OUTLINE_MIN_PIXELS := 200
 const SEAM_BOX_RADII := 2.0
 const TRAVEL_EXPEDITION_ENTITY := 9301
 const HERD_ON_TILE_ID := "game_boar_03"   # herd id used by the selected-hex herd fixture
-# Quarry-targeting state: two herd offsets from the band, one near and one far — the denial pick has
-# no reach rule, so both are valid quarry.
-const QUARRY_NEAR_OFFSET := 2
-const QUARRY_FAR_OFFSET := 6
+# Two herd offsets from the band, one near and one far, for the Trade highlight's "no herd is captured".
+const HERD_NEAR_OFFSET := 2
+const HERD_FAR_OFFSET := 6
 # First worked forage tile of the work fixture — named because the draw-order guard (State A-overlap)
 # parks a herd on exactly this tile so its glyph collides with that tile's yield label.
 const FORAGE_A_X := 7
@@ -748,7 +747,7 @@ func _ready() -> void:
 	# frame that varies cannot be pixel-diffed to prove a refactor changed nothing. What it costs:
 	# every animation renders at a FIXED PHASE rather than being sampled wherever the clock happened
 	# to land. It affects 14 frames — the 11 `map_rivers*` (the shader's `TIME * river_flow_speed`
-	# channel scroll), `map_quarry_targeting` and `map_expeditions` (the `delta`-driven targeting and
+	# channel scroll), `map_trade_highlight` and `map_expeditions` (the `delta`-driven targeting and
 	# awaiting-expedition pulses); every other frame is byte-identical with or without it.
 	#
 	# Nothing is erased by freezing at phase 0, and that was checked against the draw code before it
@@ -1342,49 +1341,17 @@ func _ready() -> void:
 	_assert_map("…because the SCALED FACTION BAR is what the nameplate is at that zoom",
 		_frame_inks_red_below_hex(below_gate_frame, below_gate_tile, FACTION_BAR_INK_RED_MARGIN))
 
-	# State M2 — PREY targeting (the frame's name predates the row's rename, issue #650): the armed
-	# denial pick asks for a herd, and the map glows the VALID ones. The denial raid has no
-	# beyond-reach rule, so `min_distance` is `QUARRY_NO_REACH_BOUND` — the render-side mirror of
-	# `TargetingController.is_expedition_quarry` — and BOTH visible, huntable herds wear the ring.
+	# The two herds the Trade highlight below must NOT capture, one near the band and one far.
 	_map.set_fow_enabled(false)
-	_display_snapshot(_snapshot_quarry_targeting())
+	_display_snapshot(_snapshot_two_herds())
 	_map.selected_unit_id = -1
 	_map._fit_map_to_view()
-	_map.set_targeting({
-		"active": true, "command": TargetingController.DENY_PICK_COMMAND, "need": "herd",
-		"origin_x": BAND_X, "origin_y": BAND_Y,
-		"min_distance": TargetingController.QUARRY_NO_REACH_BOUND, "context_label": "Band 1",
-	})
-	await _settle()
-	await _save("map_quarry_targeting")
-	_map.set_targeting({})
-
-	# State M3 — THE DENY SHEET'S PASSIVE HIGHLIGHT (issue #529): an open Deny sheet glows every
-	# eligible herd — both here, the denial raid having no beyond-reach rule — with the pick UNARMED.
-	# It is drawn but it is not targeting: no reticle, and only a click on a glowing herd is captured
-	# (it pre-selects the sheet's prey); every other click selects as usual.
-	var near_herd := Vector2i(BAND_X + QUARRY_NEAR_OFFSET, BAND_Y)
-	var far_herd := Vector2i(BAND_X + QUARRY_FAR_OFFSET, BAND_Y)
-	_map.set_targeting({
-		"active": true, TargetingController.TARGETING_PASSIVE_KEY: true,
-		"command": TargetingController.DENY_PICK_COMMAND, "need": "herd",
-		"origin_x": BAND_X, "origin_y": BAND_Y,
-		"min_distance": TargetingController.QUARRY_NO_REACH_BOUND, "context_label": "Band 1",
-	})
-	await _settle()
-	await _save("map_deny_highlight")
-	_assert_map("the Deny highlight is drawn and is not targeting",
-		_map._annotations.has_targeting_overlay() and not _map._annotations.is_targeting_active())
-	_assert_map("…a click on either glowing herd is captured to pre-select it",
-		_map.targeting_click_captures(near_herd.x, near_herd.y)
-			and _map.targeting_click_captures(far_herd.x, far_herd.y))
-	_assert_map("…and a click anywhere else selects as usual",
-		not _map.targeting_click_captures(BAND_X, BAND_Y + 1))
-	_map.set_targeting({})
+	var near_herd := Vector2i(BAND_X + HERD_NEAR_OFFSET, BAND_Y)
+	var far_herd := Vector2i(BAND_X + HERD_FAR_OFFSET, BAND_Y)
 
 	# State M4 — THE TRADE SHEET'S PASSIVE HIGHLIGHT: the hexes of the bands tied LIVE to the sender,
-	# carried on the descriptor as an explicit set and ringed the herd glow's way.
-	var tied_tile := Vector2i(BAND_X + QUARRY_FAR_OFFSET, BAND_Y + 2)
+	# carried on the descriptor as an explicit set and ringed.
+	var tied_tile := Vector2i(BAND_X + HERD_FAR_OFFSET, BAND_Y + 2)
 	_map.set_targeting({
 		"active": true, TargetingController.TARGETING_PASSIVE_KEY: true,
 		"command": TargetingController.VERB_PICK_COMMAND_TRADE, "need": "tile",
@@ -1400,7 +1367,7 @@ func _ready() -> void:
 			and not _map.targeting_click_captures(BAND_X, BAND_Y))
 	_map.set_targeting({})
 
-	# State M5 — EXPEDITION MARKER ART: a scouting, a denying and a trading party wear their bundled
+	# State M5 — EXPEDITION MARKER ART: a scouting and a trading party wear their bundled
 	# `expeditions/` art centred in the dark disc and ring. The trading party is AWAITING, so its orders pulse draws over the art face.
 	_display_snapshot(_snapshot_expedition_art())
 	_map.selected_unit_id = -1
@@ -1415,9 +1382,8 @@ func _ready() -> void:
 		ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_ENVOY) != null
 			and ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_ENVOY)
 				!= ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_SCOUT))
-	_assert_map("scout, deny and trade parties resolve marker art",
+	_assert_map("scout and trade parties resolve marker art",
 		ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_SCOUT) != null
-			and ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_DENY) != null
 			and ExpeditionSprites.for_mission(HudExpeditionVocab.EXPEDITION_MISSION_TRADE) != null)
 
 	# State N — selected TRAVELLING band destination (non-wrapping map): the band reports
@@ -1519,16 +1485,6 @@ func _ready() -> void:
 	_map._fit_map_to_view()
 	await _settle()
 	await _save("map_travel_expedition")
-
-	# State — A RAIDING PARTY'S QUARRY IS MARKED (issue #412). The denial party is outbound to the wolf
-	# pack while the resident band hunts the deer locally: two different routes to a worked source,
-	# both wearing the same red ring and crew badge, because the mark describes the SOURCE and not who
-	# reached it.
-	_display_snapshot(_snapshot_raid_party_quarry())
-	_map.selected_unit_id = TRAVEL_EXPEDITION_ENTITY
-	_map._fit_map_to_view()
-	await _settle()
-	await _save("map_raid_party_quarry")
 
 	# State Q — MULTI-BIOME terrain + edge-blend (Approach B: per-pixel biome-blend shader). Four vertical
 	# bands of the four REAL base textures (the other 33 are noise placeholders): hot_desert_erg /
@@ -4959,27 +4915,6 @@ func _expedition(entity: int, x: int, y: int, phase: String) -> Dictionary:
 		"is_traveling": phase != "awaiting",
 	}
 
-## A RAIDING party and its quarry (issue #412). A denial party carries its target on the COHORT
-## (`expedition_target_herd`) rather than in `labor_assignments`, so before this it was the one kind of
-## work the map never marked: the party walked and the map never said what it was walking to. The
-## resident band beside it hunts a DIFFERENT herd locally, so the frame shows both routes to a marked
-## source in one picture — and the party is still `outbound`, which is exactly when "this herd is
-## already claimed" is worth knowing.
-func _snapshot_raid_party_quarry() -> Dictionary:
-	var snap := _base_snapshot(_band([
-		{"kind": "hunt", "workers": 3, "fauna_id": "game_deer_07", "floor": WORK_PEAK_FLOOR,
-			"target_x": 13, "target_y": 6, "actual_yield": 0.20, "sustainable_yield": 0.20,
-			"overdraws": false},
-	], 2, 0), [_deer_herd(), _pelt_only_wolf_herd()])
-	var party := _expedition(TRAVEL_EXPEDITION_ENTITY, 8, 5, "outbound")
-	party["id"] = "Raid Party"
-	party["expedition_mission"] = HudExpeditionVocab.EXPEDITION_MISSION_DENY
-	party["expedition_target_herd"] = "game_wolf_03"
-	party["travel_target_x"] = 11
-	party["travel_target_y"] = 4
-	snap["populations"].append(party)
-	return snap
-
 func _snapshot_expeditions() -> Dictionary:
 	var snap := _base_snapshot(_band([], 2, 5), [])
 	# Two expeditions alongside the resident band: one outbound, one awaiting (pulsing ring).
@@ -5397,23 +5332,19 @@ func _snapshot_far_zoom() -> Dictionary:
 		"food_modules": [{"x": cx - 1, "y": cy + 1, "module": "berry_patch", "kind": "forage"}],
 	}
 
-## Two huntable, visible herds, one near the band and one far: the denial pick admits both, so both
-## wear the ring.
-func _snapshot_quarry_targeting() -> Dictionary:
+## Two huntable, visible herds, one near the band and one far.
+func _snapshot_two_herds() -> Dictionary:
 	return _base_snapshot(_band([], 2, 5), [
 		{"id": "game_deer_79", "label": "Roe Deer (game_deer_79)",
-			"x": BAND_X + QUARRY_NEAR_OFFSET, "y": BAND_Y, "biomass": 500.0, "huntable": true},
+			"x": BAND_X + HERD_NEAR_OFFSET, "y": BAND_Y, "biomass": 500.0, "huntable": true},
 		{"id": "game_boar_04", "label": "Wild Boar (game_boar_04)",
-			"x": BAND_X + QUARRY_FAR_OFFSET, "y": BAND_Y, "biomass": 800.0, "huntable": true},
+			"x": BAND_X + HERD_FAR_OFFSET, "y": BAND_Y, "biomass": 800.0, "huntable": true},
 	])
 
-## One party per mission for the marker-art frame: scout, deny, trade and station.
+## One party per mission for the marker-art frame: scout, trade and station.
 func _snapshot_expedition_art() -> Dictionary:
 	var snap := _base_snapshot(_band([], 2, 5), [_deer_herd()])
 	snap["populations"].append(_expedition(9211, 11, 3, "outbound"))
-	var deny := _expedition(9212, 5, 9, "outbound")
-	deny["expedition_mission"] = HudExpeditionVocab.EXPEDITION_MISSION_DENY
-	snap["populations"].append(deny)
 	var trade := _expedition(9213, 10, 8, "awaiting")
 	trade["expedition_mission"] = HudExpeditionVocab.EXPEDITION_MISSION_TRADE
 	snap["populations"].append(trade)

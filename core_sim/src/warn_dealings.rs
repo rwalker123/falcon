@@ -1945,17 +1945,6 @@ pub(crate) fn end_rows_on_source(
         }
         affected.push(band);
     }
-    // A detached party raiding the herd turns for home, as a recall sends it.
-    if let SourceRef::Herd { id } = source {
-        let mut parties = world.query::<(&PopulationCohort, &mut Expedition)>();
-        for (cohort, mut expedition) in parties.iter_mut(world) {
-            if cohort.faction == people
-                && matches!(&expedition.mission, ExpeditionMission::Deny { fauna_id, .. } if fauna_id == id)
-            {
-                expedition.phase = ExpeditionPhase::Returning;
-            }
-        }
-    }
     if let SourceRef::Tile { x, y } = source {
         crate::tribe_levy::drop_works_on_tile(world, people, UVec2::new(*x, *y));
     }
@@ -1964,8 +1953,7 @@ pub(crate) fn end_rows_on_source(
 
 /// **Leave a source** (`docs/plan_warn_off.md` §2): every labor row of `leaver`'s people on it ends
 /// (all resident bands; a tile covers forage, extract and tile rows, a herd its hunt rows), the
-/// declared builds go with the rows, a detached raiding party of theirs after the herd turns for
-/// home, and ownership of what stands there is released (`ForagePatch::owner`, `Herd::owner`: the
+/// declared builds go with the rows, and ownership of what stands there is released (`ForagePatch::owner`, `Herd::owner`: the
 /// rung and progress stay as they were). A tile improvement's `faction` is not optional, so it
 /// stays as it is and [`works_source`] stops counting it while the leave promise stands. A leave
 /// promise is recorded and the leaver's goodwill toward the demander takes `goodwill.complied_demand`.

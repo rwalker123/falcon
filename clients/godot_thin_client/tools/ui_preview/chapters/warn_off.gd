@@ -2382,7 +2382,6 @@ const GATE_PROMISED_TILE_Y := 12
 const GATE_FREE_TILE_X := 70
 const GATE_FREE_TILE_Y := 14
 const GATE_FLOOR := 0.5
-const GATE_PARTY := 3
 
 
 ## **THE GATE THROUGH THE REAL PATH**: a `Main` (no scene, so no `_ready`) wired to the HUD's own signals, the HUD's own
@@ -2402,7 +2401,6 @@ func _gate_states() -> void:
 		[hud.assign_labor_requested, main._on_hud_assign_labor],
 		[hud.improvement_requested, main._on_hud_improvement],
 		[hud.tribe_command_requested, main._on_hud_tribe_command],
-		[hud.send_denial_raid_requested, main._on_hud_send_denial_raid],
 		[hud.chief_proposal_requested, main._on_hud_chief_proposal],
 		[hud.stop_labor_requested, main._on_hud_stop_labor],
 	]
@@ -2439,9 +2437,6 @@ func _gate_states() -> void:
 				"build_key": "tended@66,12"})],
 		["the tribe leader's approval of a monument on the promised tile", true, "tribe_proposal 0 %d approve monument@66,12" % band_id,
 			func() -> void: hud.chief_proposal_requested.emit(tribe_approval)],
-		["a denial raid on the promised herd", true, "send_denial_raid 0 %d %d %s" % [band_id, GATE_PARTY, GATE_HERD],
-			func() -> void: hud.send_denial_raid_requested.emit({"band_id": band_id, "faction": 0,
-				"party_workers": GATE_PARTY, "fauna_id": GATE_HERD, "fauna_label": "Deer"})],
 		["a hunt kept by need (follow, no hands) on the promised herd", true, "assign_labor 0 %d hunt %s" % [band_id, GATE_HERD],
 			func() -> void: hud._emit_assign_labor(band, "hunt", 0, -1, -1, GATE_HERD, GATE_FLOOR,
 				"", SourceForecast.IMPROVEMENT_NONE, KitRoster.NO_KIT_ID, PackedStringArray(), true)],

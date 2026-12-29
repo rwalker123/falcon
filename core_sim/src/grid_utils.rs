@@ -126,14 +126,21 @@ fn axial_distance(a: (i32, i32), b: (i32, i32)) -> u32 {
 /// distance 2, and — unlike Chebyshev on offset coords, which measures a *square* whose corners
 /// are actually 3 hex-steps away — the corner of a Chebyshev range-2 box is correctly distance 3.
 ///
-/// Wrap: the shortest wrapped column delta (`shortest_delta_x`) brings `b` into `a`'s local
-/// column frame first, so a tile just across the seam is near (not `width`-far). Y never wraps.
+/// Wrap: both ways round are measured and the smaller taken, so a tile just across the seam is near
+/// (not `width`-far). The shorter column delta is not always the shorter hex walk: near half the map
+/// width the row shear can make the longer way round one step less. Y never wraps.
 #[inline]
 pub fn hex_distance_wrapped(a: UVec2, b: UVec2, width: u32, wrap: bool) -> u32 {
-    let b_col = a.x as i32 + shortest_delta_x(a.x, b.x, width, wrap);
     let a_axial = offset_to_axial(a.x as i32, a.y as i32);
-    let b_axial = offset_to_axial(b_col, b.y as i32);
-    axial_distance(a_axial, b_axial)
+    let at_column = |col: i32| axial_distance(a_axial, offset_to_axial(col, b.y as i32));
+    if !wrap {
+        return at_column(b.x as i32);
+    }
+    let direct = b.x as i32;
+    let width = width as i32;
+    at_column(direct)
+        .min(at_column(direct - width))
+        .min(at_column(direct + width))
 }
 
 /// Every tile within odd-r hex distance `radius` of `center` — the hex "disk" of that radius.
@@ -747,5 +754,26 @@ mod tests {
         assert_eq!(neighbors.len(), 5); // Loses N, NE, NW
         assert!(neighbors.contains(&(79, 0))); // W wraps
         assert!(neighbors.contains(&(79, 1))); // SW wraps
+    }
+
+    #[test]
+    fn a_wrapped_distance_takes_the_shorter_way_round_at_half_the_width() {
+        for (width, to) in [
+            (8, UVec2::new(4, 1)),
+            (80, UVec2::new(40, 1)),
+            (256, UVec2::new(128, 1)),
+        ] {
+            let from = UVec2::new(0, 0);
+            assert_eq!(
+                hex_distance_wrapped(from, to, width, true),
+                width / 2,
+                "width {width}"
+            );
+            assert_eq!(
+                hex_distance_wrapped(to, from, width, true),
+                width / 2,
+                "width {width}"
+            );
+        }
     }
 }

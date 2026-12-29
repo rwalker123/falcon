@@ -4,7 +4,7 @@ extends RefCounted
 ## **THE BREAK-PROMISE GATE** (#844). A player command that works a source we promised another people to leave
 ## asks first. The classifiers below say which commands those are, and mirror the sim exactly: a labor row on a
 ## patch, working, tile improvement or herd (`SourceRef::of_target`), a build on one (`of_build`), a tribe work on
-## a tile, a denial raid on a herd and an approved proposal. A band-wide role, a road and a band improvement name
+## a tile and an approved proposal. A band-wide role, a road and a band improvement name
 ## no source, and neither does lowering or stopping a row. The classifiers are all-`static`; the instance owns the
 ## question, the dialog and what happens after each button.
 
@@ -109,11 +109,6 @@ static func tribe_source(payload: Dictionary) -> Dictionary:
 	var x := int(payload.get("x", -1))
 	var y := int(payload.get("y", -1))
 	return tile_source(x, y) if x >= 0 and y >= 0 else {}
-
-## A denial raid draws on its herd.
-static func raid_source(payload: Dictionary) -> Dictionary:
-	var herd_id := String(payload.get("fauna_id", "")).strip_edges()
-	return herd_source(herd_id) if herd_id != "" else {}
 
 ## An approved proposal, and ONLY an approval (deferring never asks). A chief's offer names its tile on the band's own
 ## published row (`has_tile`); an offer with no tile builds on a band improvement or a herd the wire does not name, and

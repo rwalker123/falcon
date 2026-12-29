@@ -17,7 +17,10 @@ pub(crate) struct GreatDiscoverySnapshotParam<'w, 's> {
 }
 
 #[derive(SystemParam)]
-pub struct SnapshotContext<'w> {
+pub struct SnapshotContext<'w, 's> {
+    /// Every walk estimate on the wire is a path over the viewer's ground.
+    pub travel: crate::travel::Travel<'w, 's>,
+    pub movement: Res<'w, crate::movement_config::MovementConfigHandle>,
     pub config: Res<'w, SimulationConfig>,
     pub tick: Res<'w, SimulationTick>,
     /// The monotonic world-build counter, stamped onto the snapshot header so a client can tell a
@@ -2974,6 +2977,8 @@ pub fn capture_snapshot(
     // O(1) in world size — it touches no entity.
     let prelude_scope = crate::turn_profile::scope("snapshot.build.prelude");
     let SnapshotContext {
+        mut travel,
+        movement,
         config,
         tick,
         world_epoch,
@@ -3557,8 +3562,7 @@ pub fn capture_snapshot(
                 viewer_carry.equipped_reference_lift(&equipment_config),
                 &fauna_config,
             ),
-            hunt_forecast_horizon_turns: expedition_cfg.hunt.forecast_horizon_turns,
-            band_move_tiles_per_turn: labor_config.band_move_tiles_per_turn,
+            finish_forecast_horizon_turns: labor_config.finish_forecast_horizon_turns,
             settle_min_founding_workers: expedition_cfg.settle.min_founding_workers,
             settle_parent_min_workers: expedition_cfg.settle.parent_min_workers,
             move_ferry_reach_tiles: crate::carry::move_ferry_reach_tiles(&supply_network_cfg),
@@ -3693,6 +3697,18 @@ pub fn capture_snapshot(
                     .collect()
             }
         };
+        // What each people knows of the ground its work parties walk, and each band's own pace.
+        let movement_levers = movement.get();
+        let walk_grounds: std::collections::BTreeMap<FactionId, _> = populations
+            .iter()
+            .map(|(_, cohort, ..)| cohort.faction)
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .map(|faction| {
+                let class = crate::travel::Traveller::WorkParty.class();
+                (faction, travel.ground(faction, class))
+            })
+            .collect();
         let mut population_states: Vec<PopulationCohortState> = populations
             .iter()
             .filter_map(
@@ -4054,6 +4070,14 @@ pub fn capture_snapshot(
                             config.map_topology.wrap_horizontal,
                         ),
                         expedition_levers: &expedition_levers,
+                        move_pace: crate::movement::group_pace(
+                            crate::movement::traveller_for(expedition),
+                            &movement_levers,
+                            &equipment_config,
+                            expedition.and(equipment),
+                            cohort.work_pool(),
+                        ) as f32
+                            / crate::travel::TRAVEL_UNITS_PER_HEX as f32,
                         settlement_stage_config: &settlement_stage_config,
                         travel_target,
                         equipment,
@@ -4211,6 +4235,7 @@ pub fn capture_snapshot(
                             map_seed: config.map_seed,
                             flora: &flora_config,
                             grid: (tile_registry.width, config.map_topology.wrap_horizontal),
+                            walk_ground: walk_grounds.get(&cohort.faction).map(|ground| &**ground),
                         },
                     }))
                 },
@@ -4692,12 +4717,13 @@ pub fn capture_snapshot(
             // **This prices the per-worker YIELD row only.** The two pre-launch estimate tables that
             // used to be quoted here are gone — `crate::forecast_query` answers them per band, per kit,
             // per exact party and floor, on demand — and with them went the sled tier only they read
-            // and `range_sigmas` (the denial readout's band width).
+            // and `range_sigmas`.
             parties: &quoted_parties,
             penned_parties: &penned_parties,
             fallback_party: &quoted_fallback,
             build_kits: &build_kit_ids,
             upkeep_kits: &upkeep_kit_ids,
+            sighted_packs: sighted_packs.as_deref(),
         });
         drop(herds_scope);
         let faction_inventory_state = snapshot_faction_inventory(&faction_inventory, viewer);
@@ -4982,27 +5008,77 @@ pub fn capture_snapshot(
                     .collect()
             })
             .unwrap_or_default();
-        // **WHERE A STATION WALK IS TIMED**: the turn, the map and each own camp's tile.
-        let station_plan = crate::army::StationPlan {
-            tick: tick.0,
-            tiles: populations
-                .iter()
-                .filter(|(_, cohort, _, _, expedition, band_id, ..)| {
-                    cohort.faction == viewer && expedition.is_none() && band_id.is_some()
-                })
-                .filter_map(|(_, cohort, _, _, _, band_id, ..)| {
-                    Some((
-                        *band_id?,
-                        tile_positions
-                            .get(&cohort.current_tile.to_bits())
-                            .copied()?,
-                    ))
-                })
-                .collect(),
-            grid_width: config.grid_size.x,
-            wrap: config.map_topology.wrap_horizontal,
-            tiles_per_turn: labor_config.band_move_tiles_per_turn,
-            headquarters_people: Vec::new(),
+        // **What every walk on the wire is timed from**: each own camp's tile, the movement config,
+        // and each away unit's own pace and travel time in hand.
+        let movement_config = movement.get();
+        let camp_tiles: std::collections::BTreeMap<BandId, UVec2> = populations
+            .iter()
+            .filter(|(_, cohort, _, _, expedition, band_id, ..)| {
+                cohort.faction == viewer && expedition.is_none() && band_id.is_some()
+            })
+            .filter_map(|(_, cohort, _, _, _, band_id, ..)| {
+                Some((
+                    *band_id?,
+                    tile_positions
+                        .get(&cohort.current_tile.to_bits())
+                        .copied()?,
+                ))
+            })
+            .collect();
+        let away_walkers: std::collections::BTreeMap<crate::army::UnitId, (u32, u32)> = populations
+            .iter()
+            .filter(|(_, cohort, ..)| cohort.faction == viewer)
+            .filter_map(|(_, cohort, _, walking, expedition, _, _, gear, ..)| {
+                let crate::components::ExpeditionMission::Attack { unit, .. } =
+                    &expedition?.mission
+                else {
+                    return None;
+                };
+                let pace = crate::movement::group_pace(
+                    crate::travel::Traveller::FightingParty,
+                    &movement_config,
+                    &equipment_config,
+                    gear,
+                    cohort.work_pool(),
+                );
+                let leftover = walking.map(|held| held.progress.leftover).or_else(|| {
+                    order_of_battle
+                        .as_deref()
+                        .and_then(|oob| oob.get(*unit))
+                        .and_then(|unit| unit.march.as_ref())
+                        .map(|march| march.progress.leftover)
+                });
+                Some((*unit, (pace, leftover.unwrap_or(0))))
+            })
+            .collect();
+        let walk_turns_left: std::collections::BTreeMap<crate::army::UnitId, u32> = order_of_battle
+            .as_deref()
+            .into_iter()
+            .flat_map(|oob| oob.units.values())
+            .filter(|unit| unit.faction == viewer)
+            .filter_map(|unit| {
+                let walk = unit.station_walk.as_ref()?;
+                let to = *camp_tiles.get(&walk.to)?;
+                let traveller = crate::travel::Traveller::StationedUnit;
+                let turns = travel.turns(
+                    viewer,
+                    traveller.class(),
+                    walk.at,
+                    crate::travel::Goal::Reach(to),
+                    traveller.pace(&movement_config),
+                    walk.progress.leftover,
+                )?;
+                Some((unit.id, turns.max(1)))
+            })
+            .collect();
+        let mut walk_turns = |unit: Option<crate::army::UnitId>,
+                              traveller: crate::travel::Traveller,
+                              from: UVec2,
+                              goal: crate::travel::Goal| {
+            let (pace, leftover) = unit
+                .and_then(|unit| away_walkers.get(&unit).copied())
+                .unwrap_or((traveller.pace(&movement_config), 0));
+            travel.turns(viewer, traveller.class(), from, goal, pace, leftover)
         };
         // **THE VIEWER'S OWN ARMY** - the order of battle of the viewer's faction only.
         let mut army_states = order_of_battle
@@ -5246,7 +5322,11 @@ pub fn capture_snapshot(
                         person: &army_person,
                         tuning: &army_tuning,
                         war: &combat_config.war,
-                        station_plan: &station_plan,
+                        walk_turns_left: &walk_turns_left,
+                        grid: crate::movement::MovementGrid {
+                            width: config.grid_size.x,
+                            wrap: config.map_topology.wrap_horizontal,
+                        },
                         holds: &held_readings,
                     },
                 )
@@ -5284,7 +5364,6 @@ pub fn capture_snapshot(
                         expedition.is_none().then_some((*band_id?, row))
                     })
                     .collect(),
-                walks: station_plan.clone(),
             };
             let command_cfg = command_config.as_deref().map_or_else(
                 crate::command_config::CommandConfig::builtin,
@@ -5328,11 +5407,11 @@ pub fn capture_snapshot(
                 &view,
                 &leadership,
                 &enemies,
-                labor_config.band_move_tiles_per_turn,
+                &mut walk_turns,
                 &combat_config.battle,
             );
         }
-        // **THE WALKS BETWEEN A GUARD'S MEMBER BANDS**, from the one `station_walk_turns` function.
+        // **THE WALKS BETWEEN A GUARD'S MEMBER BANDS**, each the path between the two camps.
         let station_walk_states = order_of_battle
             .as_deref()
             .zip(tribes.as_deref())
@@ -5341,13 +5420,22 @@ pub fn capture_snapshot(
                     .iter()
                     .map(|tribe| (tribe.id, tribe.members.clone()))
                     .collect();
-                crate::snapshot::army::station_walk_states(oob, viewer, &members, &station_plan)
+                crate::snapshot::army::station_walk_states(
+                    oob,
+                    viewer,
+                    &members,
+                    &camp_tiles,
+                    &mut walk_turns,
+                )
             })
             .unwrap_or_default();
-        // **THE WALKS FROM EACH OF THE VIEWER'S UNITS TO EACH ARMY IN SIGHT**, timed by the one
-        // `attack_walk_turns` function off the tiles the published unit rows already carry.
-        let attack_walk_states =
-            crate::snapshot::army::attack_walk_states(&army_states, &sighted_states, &station_plan);
+        // **THE WALKS FROM EACH OF THE VIEWER'S UNITS TO EACH ARMY IN SIGHT**, timed off the tiles
+        // the published unit rows already carry.
+        let attack_walk_states = crate::snapshot::army::attack_walk_states(
+            &army_states,
+            &sighted_states,
+            &mut walk_turns,
+        );
         // **THE VIEWER'S MUSTER POINTS AND THE WALKS FROM EACH OF ITS UNITS TO EACH.**
         let muster_point_states = order_of_battle
             .as_deref()
@@ -5356,7 +5444,7 @@ pub fn capture_snapshot(
         let muster_walk_states = crate::snapshot::army::muster_walk_states(
             &army_states,
             &muster_point_states,
-            &station_plan,
+            &mut walk_turns,
         );
         let leader_command_config = command_config.as_deref().map_or_else(
             crate::command_config::CommandConfig::builtin,

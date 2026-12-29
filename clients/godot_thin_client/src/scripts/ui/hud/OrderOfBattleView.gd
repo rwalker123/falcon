@@ -502,7 +502,8 @@ func _send_tally(model: Dictionary, bar: Dictionary, mode: String) -> Control:
 ## Right: THE action. Solid fill in the mode's tone, so it cannot be mistaken for disabled chrome; greyed only while nothing
 ## is ticked.
 func _send_go(bar: Dictionary, mode: String, tone: Color, armed: bool) -> Button:
-	var live := int(bar["picked"]) > 0
+	var no_way := bool(bar["no_way"])
+	var live := int(bar["picked"]) > 0 and not no_way
 	var text := HudArmyVocab.SEND_GO_HELP_TEXT
 	var tip := HudArmyVocab.SEND_GO_HELP_TOOLTIP
 	match mode:
@@ -518,7 +519,9 @@ func _send_go(bar: Dictionary, mode: String, tone: Color, armed: bool) -> Button
 		HudArmyVocab.MODE_RECALL:
 			text = HudArmyVocab.SEND_GO_RECALL_TEXT
 			tip = HudArmyVocab.RECALL_TOOLTIP
-	var go := _button(HudArmyVocab.SEND_GO_NAME, text, "primary", tip if live else HudArmyVocab.SEND_GO_NONE_TOOLTIP)
+	if not live:
+		tip = HudArmyVocab.NO_WAY_TEXT if no_way else HudArmyVocab.SEND_GO_NONE_TOOLTIP
+	var go := _button(HudArmyVocab.SEND_GO_NAME, text, "primary", tip)
 	go.custom_minimum_size = Vector2(HudArmyVocab.SEND_GO_MIN_WIDTH, HudArmyVocab.SEND_GO_MIN_HEIGHT)
 	go.disabled = not live
 	var fill := tone if live else HudStyle.PANEL_SOLID.lightened(HudArmyVocab.SEND_DISABLED_LIGHTEN)

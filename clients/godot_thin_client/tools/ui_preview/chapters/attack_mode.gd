@@ -8,7 +8,7 @@ extends RefCounted
 ## **THE COMMAND LINES ARE ASSERTED BY EQUALITY** through the real `Main.format_unit_order`. Help mode's multi-select is
 ## asserted in `guard_stations.gd`, beside its fixtures.
 
-const EXPECTED_CHECKPOINTS := 67
+const EXPECTED_CHECKPOINTS := 69
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
@@ -107,6 +107,7 @@ func run(harness) -> void:
 	await _empty_and_send(oob)
 	await _no_bleed(oob)
 	await _ends(oob)
+	await _no_way(oob)
 	await _muster_picker(oob)
 	await _muster_manager(oob)
 	oob.close()
@@ -255,6 +256,34 @@ func _ends(oob) -> void:
 	await h._settle()
 	h._assert_hud("attack: closing the view ends the mode; a normal open carries no send node",
 		oob.attack().is_empty() and oob.send_picks().is_empty() and _tick_count(oob.view_node()) == 0)
+
+## A unit the server sends no walk row for has no way through: it cannot be ticked, and a muster point it cannot reach
+## stops the send.
+func _no_way(oob) -> void:
+	oob.close()
+	h._hud.update_attack_walks(_walks().filter(func(row: Dictionary) -> bool: return int(row["unit"]) != SQUAD_TWO))
+	h._hud.show_attack_mode(ENEMY, SQUAD_ONE, 0)
+	await h._settle()
+	await h._settle()
+	var view: OrderOfBattleView = oob.view_node()
+	var tip: String = view.chart()._get_tooltip(view.chart().box_screen_rect(SQUAD_TWO).get_center())
+	h._assert_hud("attack: a unit with no way to the army cannot be ticked and says why (got '%s')" % tip,
+		_tick(view, SQUAD_TWO) == "" and tip.contains(HudArmyVocab.NO_WAY_TEXT))
+	view.chart().fit()
+	await h._settle()
+	await h._save("oob_attack_mode_no_way")
+	h._hud.update_muster_points(_points())
+	h._hud.update_muster_walks(_muster_walks().filter(func(row: Dictionary) -> bool: return int(row["unit"]) != SQUAD_ONE))
+	oob.muster().choose(FORD)
+	await h._settle()
+	view = oob.view_node()
+	h._assert_hud("muster: a ticked unit with no way to the point stops the send (got '%s')" % _text(view, HudArmyVocab.SEND_ARRIVAL_NAME),
+		_text(view, HudArmyVocab.SEND_ARRIVAL_NAME).ends_with(HudArmyVocab.NO_WAY_TEXT) and _go(view).disabled)
+	await h._save("oob_muster_no_way")
+	oob.close()
+	h._hud.update_muster_points([])
+	h._hud.update_muster_walks([])
+	h._hud.update_attack_walks(_walks())
 
 # ---- muster points (#987) ------------------------------------------------------------------------------------------
 

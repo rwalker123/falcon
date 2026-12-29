@@ -428,6 +428,7 @@ fn holding_unit(
             resume: None,
             muster: None,
             by_report: false,
+            progress: Default::default(),
             crew: None,
         }),
         last_battle: None,

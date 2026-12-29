@@ -50,7 +50,7 @@ var _player_band: Dictionary = {}
 # The band currently shown in the dockable Band/City panel; persists across selection changes and
 # re-resolves by entity each snapshot.
 var _panel_band: Dictionary = {}
-# The player-faction expedition cohorts (detached scout, denial and trade parties) captured each snapshot.
+# The player-faction expedition cohorts (detached scout and trade parties) captured each snapshot.
 var _player_expeditions: Array = []
 # Every herd in the snapshot — the live position + label source for hunted-herd rows (herds migrate).
 var _world_herds: Array = []
@@ -89,7 +89,7 @@ var _prev_band_sizes: Dictionary = {}
 var _forage_patch_lookup: Dictionary = {}
 # Snapshot food modules keyed by tile (a Forage row's resource glyph, matching the map marker).
 var _food_module_by_tile: Dictionary = {}
-# ---- THE KIT ROSTER (`docs/plan_denial_raid.md`) --------------------------------------------------
+# ---- THE KIT ROSTER --------------------------------------------------
 # The world's kit roster in `equipment.json` order, and the kit each verb uses when the player names
 # none. WORLD-level data rather than band-level: one roster serves every band and every sheet, so it
 # sits beside the grid scalars rather than being re-read per compose. The ORDER is the wire's and is
@@ -211,39 +211,6 @@ func find_world_herd(herd_id: String) -> Dictionary:
 		if herd is Dictionary and String((herd as Dictionary).get("id", "")) == herd_id:
 			return herd
 	return {}
-
-## The herd a raiding party is bound to, resolved from the live telemetry; {} for a scout party, a
-## party whose target was lost/replaced, or an unknown id. The stateless detail layer takes this as a
-## PARAMETER (`DetailFormat.expedition_row_tooltip`), so the id → herd step lives here rather than
-## being spelled at each of its call sites.
-func expedition_target_herd(exp: Dictionary) -> Dictionary:
-	return find_world_herd(String(exp.get("expedition_target_herd", "")).strip_edges())
-
-## **The species name a PARTY declares for the herd `herd_id`** — "" when no live party is bound to it.
-##
-## The sim resolves this at launch and carries it on the party for the party's whole life
-## (`expeditionTargetSpecies`), so it answers for a target that has left `_world_herds` entirely: herd
-## telemetry is fog-filtered to hexes the player can see right now and pruned at local extinction, and
-## a detached party is not a vision source — so a raiding party's own quarry routinely goes dark while
-## the party is still bound to it, and the id was all the HUD had left to render (issue #378).
-##
-## **A pure filter of `_player_expeditions`, NOT a cache of herd names.** It holds nothing and remembers
-## nothing: the parties array is replaced wholesale each snapshot, so this can only ever answer for a
-## herd some live party is hunting *now*, and it goes quiet the moment that party folds back. A
-## last-seen-name cache would answer for herds nobody is bound to any more and would go stale unnoticed.
-func expedition_target_label(herd_id: String) -> String:
-	if herd_id == "":
-		return ""
-	for party in _player_expeditions:
-		if not (party is Dictionary):
-			continue
-		var exp := party as Dictionary
-		if String(exp.get("expedition_target_herd", "")).strip_edges() != herd_id:
-			continue
-		var species := String(exp.get("expedition_target_species", "")).strip_edges()
-		if species != "":
-			return species
-	return ""
 
 ## The resource glyph for the food module on (x, y) — the same icon `MapView._draw_food_site` draws
 ## there. "" when the tile has no known module (undiscovered), so the row renders bare rather than
@@ -1420,7 +1387,7 @@ func pending_improvement_for(band: Dictionary, kind: String, x: int, y: int,
 func record_pending_assign(entity: int, kind: String, workers: int, x: int, y: int, herd_id: String,
 		floor: float, improvement: String = SourceForecast.IMPROVEMENT_NONE,
 		kit_id: String = KitRoster.NO_KIT_ID, material: String = "",
-		move_with_herd: bool = false) -> void:
+		move_with_herd: bool = false, leave_kill: bool = false) -> void:
 	if entity < 0:
 		return
 	var entry: Dictionary = _pending_labor.get(entity, {})
@@ -1434,6 +1401,8 @@ func record_pending_assign(entity: int, kind: String, workers: int, x: int, y: i
 		# token, absent = off), and the pending branch of `effective_worker_map` REPLACES the merged
 		# row, so a flag left off here would flash a followed hunt back to an ordinary one.
 		"move_with_herd": move_with_herd,
+		# LEAVE THE KILL rides it for the same reason: the command states it.
+		"leave_kill": leave_kill,
 	}
 	entry["assign"] = assigns
 	_pending_labor[entity] = entry
@@ -1677,6 +1646,9 @@ func effective_worker_map(band: Dictionary) -> Dictionary:
 			# MIGRATION MODE (`docs/plan_roaming_bands.md`): the band's camp moves with this hunt's
 			# migratory herd. A bool the decoder always writes; absent reads as off.
 			"move_with_herd": bool(a.get("move_with_herd", false)),
+			# LEAVE THE KILL (the decoder's key is `leaveKill`): whether it is IN EFFECT is
+			# `SourceForecast.leaves_the_kill`, which also asks how far the herd stands.
+			"leave_kill": bool(a.get("leaveKill", false)),
 			# **WHERE THE PLAYER PUT THIS ROW WHEN THE BAND RUNS SHORT** (`docs/plan_standing_upkeep.md`
 			# §4.9 item 9b) — one of the three WORDS the decoder writes, normalized here so no reader
 			# downstream has to decide what an unrecognised token means. It rides beside the floor for
@@ -1832,6 +1804,7 @@ func effective_worker_map(band: Dictionary) -> Dictionary:
 			"kit_id": String(pd.get("kit_id", KitRoster.NO_KIT_ID)),
 			# **AND THE FOLLOW FLAG THE COMMAND JUST CARRIED**, the kit's treatment: the command states it.
 			"move_with_herd": bool(pd.get("move_with_herd", false)),
+			"leave_kill": bool(pd.get("leave_kill", false)),
 			# **AND NO KIT COVERAGE EITHER** (`SourceForecast.ASSIGNMENT_KIT_WORKERS_HOLDING_KEY`),
 			# which is the good-shortfall pair's treatment and for the same reason: a `+`/`−` moves
 			# the very denominator the coverage is a fraction of, and it re-cuts the band's ledger

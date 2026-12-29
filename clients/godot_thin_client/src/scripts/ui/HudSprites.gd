@@ -16,7 +16,7 @@ class_name HudSprites
 ##
 ## **THE TABLE CARRIES ALL THE MARKS `assets/icons/hud/` CALL SITES NAME** (plus `orders_tab` and `city_stage`, art from other families under its full path) — the `cairn` of issue #581,
 ## the twelve wired by issue #249: `forage` / `hunt` / `scout` / `warrior` (activities and kit
-## faces), `deny` / `trade` (band verbs, which are also the party MISSION marks the Parties rows and the selection card's party rows draw, with `station` the stationed party's and `envoy` the envoy's),  `workers` (turn-orb rows, and the tile card's door rows at 16px, `DetailFormat.door_mark`) / `starving` (turn-orb rows), `children` /
+## faces), `trade` (band verbs, which are also the party MISSION marks the Parties rows and the selection card's party rows draw, with `station` the stationed party's and `envoy` the envoy's),  `workers` (turn-orb rows, and the tile card's door rows at 16px, `DetailFormat.door_mark`) / `starving` (turn-orb rows), `children` /
 ## `working_age` / `elders` (the PEOPLE key) and `kit_fallback`; and `move` / `split`, which close
 ## the band verb row of issue #529; and `gathering` (the turn orb's `gathering_held` row, issue #698); and `storage_pit` / `monument`, the tile branches' built rungs (the Work tab's tile row icon and its ladder chip, issue #709); and `road` (the Work tab's road rows, the road inspector's head and the road crew line); and `follow` (the hunt row's Move camp with the herd toggle and the band token's migration badge); and `food` / `wood` / `stone` (the Work tab's order lines, `HudOrdersVocab.ORDER_MARKS`); and `hide` / `bone` / `fibre` (its Also coming in lines, `HudOrdersVocab.BY_PRODUCT_MARKS`); and `trap` (the outfitting card's Trapping kit row, `HudLoadoutVocab.KIT_MARKS`); and the seven improvement-ladder VERBS `cultivate` / `sow` / `tame` / `corral` / `fell` / `coppice` / `quarry` (the mark id is the verb itself, asked through `for_policy`). It held the cairn alone while the
 ## rest had no call site, because a path nothing loads is dead data rather than coverage; giving
@@ -51,7 +51,6 @@ const SPRITE_PATHS := {
 	"trap": SPRITE_DIR + "trap.png",
 	"scout": SPRITE_DIR + "scout.png",
 	"warrior": SPRITE_DIR + "warrior.png",
-	"deny": SPRITE_DIR + "deny.png",
 	"trade": SPRITE_DIR + "trade.png",
 	"station": SPRITE_DIR + "station.png",
 	"envoy": SPRITE_DIR + "envoy.png",

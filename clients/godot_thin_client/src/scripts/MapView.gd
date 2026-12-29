@@ -378,6 +378,13 @@ const BAND_STACK_CARD_STEP := Vector2(0.10, -0.10)   # per-card offset (× hex r
 # alpha < 1 fades. Scale lever: back-card token radius × this factor (< 1 pushes them "back").
 const BAND_STACK_BEHIND_TINT := Color(0.28, 0.28, 0.28, 1.0)
 const BAND_STACK_BEHIND_SCALE := 0.75   # back-card size vs the front card (perspective shrink)
+# BANDS THAT SHARE A HEX, each drawn as its own small camp (`LivingLandLayer.shared_camps`). A camp's marks
+# are a lone camp's, at this share of the size, round a point above its fire. The front camp's name hangs
+# under its fire and the others' stand over their roofs, so no name covers the camp in front.
+const BAND_SHARED_CAMP_SCALE := 0.55
+const BAND_SHARED_CAMP_LIFT := 0.12          # × hex radius
+const BAND_SHARED_CAMP_FOOT := 0.07          # × hex radius
+const BAND_SHARED_CAMP_ROOF := 0.4           # × hex radius
 # REMEMBERED BANDS (peoples the viewer holds a tie to but cannot currently see — drawn at the tile
 # they were last seen on). Opacity fades with the AGE OF THE NEWS, never with tie strength (strength is
 # how well you know them, not how fresh the sighting is): `lerp(MAX, MIN, clamp(age / FADE_TURNS, 0, 1))`
@@ -782,12 +789,8 @@ const EXPEDITION_AWAITING_PULSE_AMPLITUDE := 0.22
 const EXPEDITION_AWAITING_PULSE_SPEED := 3.2
 
 const EXPEDITION_AWAITING_RING_WIDTH := 2.5
-# DENIAL raid (docs/plan_denial_raid.md) — its own marker, distinct from the scout's flag. 💀 is the
-# mark it wears everywhere else (the Deny verb, the parties row), so the three surfaces agree.
-const EXPEDITION_DENY_MISSION := "deny"
-const EXPEDITION_DENY_GLYPH := "💀"
-# TRADE shipment (arc #527) — its own marker. It carries goods to another band and comes home empty,
-# so the skull would misdescribe it: 📦 is the mark it wears on its Trade verb and its parties row
+# TRADE shipment (arc #527) — its own marker. It carries goods to another band and comes home empty:
+# 📦 is the mark it wears on its Trade verb and its parties row
 # too, so the three surfaces agree.
 const EXPEDITION_TRADE_MISSION := "trade"
 const EXPEDITION_TRADE_GLYPH := "📦"
@@ -3817,7 +3820,7 @@ func _draw_arrowhead(start: Vector2, end: Vector2, color: Color, size: float = 8
 	draw_polygon(pts, PackedColorArray([color, color, color]))
 
 ## **DOES A LEFT CLICK ON (col, row) GO TO `targeting_clicked` RATHER THAN SELECT?** Every click while a
-## command is targeting; and, under the PASSIVE highlight an open Deny or Trade sheet draws, a click on
+## command is targeting; and, under the PASSIVE highlight an open Trade sheet draws, a click on
 ## a highlighted target only — it pre-selects the sheet's target, and every other click selects as
 ## usual. The Trade sheet rings every band the people knows, so a click on any of them chooses it.
 func targeting_click_captures(col: int, row: int) -> bool:
@@ -6009,7 +6012,7 @@ func _process(delta: float) -> void:
 			var viewport_center: Vector2 = screen_size_local() * 0.5
 			_apply_zoom(zoom_direction * KEYBOARD_ZOOM_SPEED * ClientSettings.zoom_speed_multiplier * delta, viewport_center)
 	# Animate the targeting overlay (pulsing glow / reticle) while a command is being targeted, and
-	# the passive herd highlight while a Deny sheet is open.
+	# the passive highlight while a Trade sheet is open.
 	if _annotations.has_targeting_overlay():
 		_annotations.advance_targeting_time(delta)
 		queue_redraw()
@@ -6113,6 +6116,10 @@ func ready_for_improvement_facts() -> PackedStringArray:
 func band_label_tiles() -> Array:
 	return _band_markers.placed_label_tiles()
 
+## The screen rects of the band names drawn this frame.
+func nameplates() -> Array[Rect2]:
+	return _band_markers.placed_labels()
+
 # ---- the living land's seams: what it needs of the map, and what the marker renderers ask of it ----
 
 func sacred_places() -> Dictionary:
@@ -6138,6 +6145,9 @@ func living_anchor(key: String) -> Vector2:
 
 func living_land_draws_camp(tile: Vector2i, entity: int) -> bool:
 	return _living_land.draws_camp(tile, entity)
+
+func living_land_shared_camps(tile: Vector2i) -> Array:
+	return _living_land.shared_camps(tile)
 
 func living_land_party_offset(tile: Vector2i) -> Vector2:
 	return _living_land.party_stand_offset(tile)
@@ -6791,7 +6801,7 @@ func show_belief_place(col: int, row: int, holder_entity: int) -> void:
 ## and never what a jump means. Every band verb reaches here through
 ## `BandPanelController._select_band_on_map`, on the band's own hex — the hex the player selected to
 ## see the band at all — so the cycle moved the selection to the LAND, and
-## `note_selection_occupant` then closed the verb the press had just opened: Split, Scout, Deny and
+## `note_selection_occupant` then closed the verb the press had just opened: Split, Scout and
 ## Trade all did nothing. The hex is already selected, so there is nothing to select; only centre it.
 func focus_and_select_tile(col: int, row: int) -> void:
 	if Vector2i(col, row) != selected_tile:

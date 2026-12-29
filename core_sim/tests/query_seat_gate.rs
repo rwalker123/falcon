@@ -34,8 +34,8 @@ use std::time::{Duration, Instant};
 
 use core_sim::{apply_port_base, SimulationConfig};
 use sim_runtime::commands::{
-    query_error, DenialRaidForecastQuery, DepositCrewTakeQuery, FactionCapacityQuery,
-    HuntCrewTakeQuery, QueryPayload, SeatClaimReply, StaffingPreviewQuery, WorkPartySource,
+    query_error, DepositCrewTakeQuery, FactionCapacityQuery, HuntCrewTakeQuery, QueryPayload,
+    SeatClaimReply, StaffingPreviewQuery, WorkPartySource,
 };
 use sim_runtime::{CommandEnvelope, CommandPayload, QueryReply, QueryReplyEnvelope};
 
@@ -82,7 +82,6 @@ const HUNT_KIT: &str = "big_game";
 /// A band id, a party and a floor that are all *valid* — the point is to reach the herd check, and
 /// an invalid floor or an empty party would be refused ahead of it.
 const ANY_BAND: u64 = 1;
-const ANY_PARTY: u32 = 3;
 const ANY_FLOOR: f32 = 0.25;
 const ANY_CREW_CAP: u32 = 4;
 
@@ -276,19 +275,6 @@ fn error_token(reply: &QueryReply, what: &str) -> String {
     }
 }
 
-/// A denial-raid question about `faction_id`. Valid in every respect except the herd, so the sim's
-/// own answer to it is [`query_error::UNKNOWN_HERD`] — see [`NO_SUCH_HERD`].
-fn denial_raid_about(faction_id: u32) -> QueryPayload {
-    QueryPayload::DenialRaidForecast(DenialRaidForecastQuery {
-        faction_id,
-        band_id: ANY_BAND,
-        herd_id: NO_SUCH_HERD.to_string(),
-        kit_id: HUNT_KIT.to_string(),
-        party_workers: ANY_PARTY,
-        max_party_workers: 0,
-    })
-}
-
 fn crew_take_about(faction_id: u32) -> QueryPayload {
     QueryPayload::HuntCrewTake(HuntCrewTakeQuery {
         faction_id,
@@ -324,6 +310,7 @@ fn staffing_preview_about(faction_id: u32) -> QueryPayload {
         band_id: ANY_BAND,
         source: WorkPartySource::Hunt {
             herd_id: NO_SUCH_HERD.to_string(),
+            leave_kill: false,
         },
         kit_id: String::new(),
         floor: ANY_FLOOR,
@@ -529,7 +516,7 @@ fn a_question_about_another_seats_faction_is_refused_over_the_socket() {
     // the token proves the question reached the *sim* rather than being refused by the gate.
     let own = home.ask(
         HOME_ASKS_ITS_OWN_ID,
-        denial_raid_about(HOME_SEAT),
+        crew_take_about(HOME_SEAT),
         "the home seat's question about its own faction",
     );
     assert_eq!(
@@ -540,11 +527,6 @@ fn a_question_about_another_seats_faction_is_refused_over_the_socket() {
     );
 
     for (request_id, query, label) in [
-        (
-            HOME_ASKS_THE_RIVALS_ID,
-            denial_raid_about(RIVAL_SEAT),
-            "denial_raid_forecast",
-        ),
         (
             HOME_ASKS_THE_RIVALS_ID + REQUEST_ID_STRIDE,
             crew_take_about(RIVAL_SEAT),
@@ -586,7 +568,7 @@ fn a_question_about_another_seats_faction_is_refused_over_the_socket() {
     );
     let refused = rival.ask(
         RIVAL_ASKS_THE_HOMES_ID,
-        denial_raid_about(HOME_SEAT),
+        crew_take_about(HOME_SEAT),
         "the rival seat's question about the HOME faction",
     );
     assert_eq!(
@@ -595,7 +577,7 @@ fn a_question_about_another_seats_faction_is_refused_over_the_socket() {
     );
     let own = rival.ask(
         RIVAL_ASKS_ITS_OWN_ID,
-        denial_raid_about(RIVAL_SEAT),
+        crew_take_about(RIVAL_SEAT),
         "the rival seat's question about its own faction",
     );
     assert_eq!(
@@ -635,7 +617,7 @@ fn a_question_about_another_seats_faction_is_refused_over_the_socket() {
     // seat is holding nobody's private state.
     let refused = unseated.ask(
         UNSEATED_ASKS_A_FACTION_ID,
-        denial_raid_about(HOME_SEAT),
+        crew_take_about(HOME_SEAT),
         "an unseated connection's faction-bearing question",
     );
     assert_eq!(

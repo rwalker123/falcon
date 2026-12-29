@@ -697,39 +697,8 @@ func draw_worked_source_marks(radius: float, origin: Vector2) -> void:
 		var eff_col := _view._band_effective_col(band_col, radius, origin)
 		# The SELECTED band's own sources read louder — selection still wins the eye.
 		var selected := int(band.get("entity", -1)) == _view.selected_unit_id
-		# A RAIDING EXPEDITION IS WORK ON A SOURCE TOO, and its quarry rides the COHORT rather than a
-		# `labor_assignments` row — a detached party follows one herd, so the sim carries the target on
-		# the party itself (`expedition_target_herd`). Without this branch a raided herd wore no mark at
-		# all: the map showed the party walking and never said what it was walking to.
-		#
-		# Marked at EVERY phase, outbound included. "This herd is claimed" is exactly what the player
-		# needs before assigning a second crew to it, and a party three turns from arrival has claimed
-		# it as surely as one standing on it.
+		# A party carries no `labor_assignments` of its own.
 		if bool(band.get("is_expedition", false)):
-			var quarry := String(band.get("expedition_target_herd", "")).strip_edges()
-			if quarry != "":
-				var qherd := _view._herd_by_id(quarry)
-				if not qherd.is_empty():
-					var qx := int(qherd.get("x", -1))
-					var qrow := int(qherd.get("y", -1))
-					if qx >= 0 and qrow >= 0 and qrow < _view.grid_height:
-						var qcol := eff_col + _view._wrapped_col_delta(band_col, qx)
-						var qkey := _view.secondary_herd_key(quarry)
-						# The party's own people are the crew on that herd, and they SUM with any
-						# resident band hunting it — one source, one number.
-						crew[qkey] = int(crew.get(qkey, 0)) + int(band.get("size", 0))
-						# A DETACHED PARTY BUILDS NOTHING — it follows the herd, so its improvement
-						# axis is structurally empty and its quarry's badge can only ever show a rung
-						# on OFFER, never one under way (issue #442).
-						var qcenter := _view._hex_center(qcol, qrow, radius, origin)
-						_queue_source_badge(qcenter, qkey, LABOR_KIND_HUNT, qherd,
-							SourceForecast.IMPROVEMENT_NONE, int(crew[qkey]), radius, origin,
-							HUNT_WORKED_COLOR, selected)
-						_note_selected_source(qkey, selected)
-						_draw_worked_mark(qcenter, Vector2i(qx, qrow), qkey, HUNT_WORKED_COLOR, selected, radius)
-						_note_if_hidden(qkey, Vector2i(qx, qrow), LABOR_KIND_HUNT, qherd,
-							SourceForecast.IMPROVEMENT_NONE, false)
-			# A party carries no `labor_assignments` of its own; its one source is the quarry above.
 			continue
 		for entry_variant in _labor_assignments_of_marker(band):
 			if not (entry_variant is Dictionary):
@@ -1030,17 +999,45 @@ func crew_on_land(key: String) -> Dictionary:
 static func badge_font_size(radius: float) -> int:
 	return int(clampf(radius * BADGE_FONT_SIZE_FACTOR, BADGE_FONT_SIZE_MIN, BADGE_FONT_SIZE_MAX))
 
-## How far a build has come, along the foot of its badge. An icon carries this on the ring round it
-## (`_draw_build_arc`), and a source drawn on the land has no ring.
-const BADGE_PROGRESS_HEIGHT := 3.0
+## How far a build has come, as the edge of its badge filling from the middle of the top clockwise. An icon
+## carries this on the ring round it (`_draw_build_arc`), and a source drawn on the land has no ring. The
+## faint whole edge shows first, so an early build reads as a start and not as a speck.
+const BADGE_EDGE_WIDTH := 2.5
 
-func _draw_badge_progress(box: Rect2, entry: Dictionary, color: Color) -> void:
-	# Under the pill's straight edge only, clear of its round ends.
+func _draw_badge_progress(box: Rect2, entry: Dictionary) -> void:
+	var color := HudStyle.DANGER if bool(entry.get("stalled", false)) else HudStyle.HEALTHY
+	var edge := box.grow(BADGE_EDGE_WIDTH * 0.5)
+	_view.draw_polyline(pill_edge(edge, 1.0), Color(color, color.a * RING_TRACK_ALPHA_FACTOR), BADGE_EDGE_WIDTH, true)
+	var done := pill_edge(edge, float(entry.get("building_progress", 0.0)))
+	if done.size() > 1:
+		_view.draw_polyline(done, color, BADGE_EDGE_WIDTH, true)
+
+## The first `share` of the way round a pill, clockwise from the middle of its top.
+static func pill_edge(box: Rect2, share: float) -> PackedVector2Array:
 	var cap := box.size.y * 0.5
-	var bar := Rect2(box.position.x + cap, box.end.y, box.size.x - cap * 2.0, BADGE_PROGRESS_HEIGHT)
-	_view.draw_rect(bar, MapView.MARKER_BADGE_BG, true)
-	bar.size.x *= clampf(float(entry.get("building_progress", 0.0)), 0.0, 1.0)
-	_view.draw_rect(bar, HudStyle.DANGER if bool(entry.get("stalled", false)) else color, true)
+	var middle := box.get_center()
+	var right := Vector2(maxf(box.end.x - cap, middle.x), middle.y)
+	var left := Vector2(minf(box.position.x + cap, middle.x), middle.y)
+	var whole := PackedVector2Array([Vector2(middle.x, box.position.y)])
+	for end in [[right, RING_ARC_START_ANGLE], [left, -RING_ARC_START_ANGLE]]:
+		for step in WORKED_RING_SEGMENTS + 1:
+			whole.append(end[0] + Vector2.from_angle(end[1] + PI * step / WORKED_RING_SEGMENTS) * cap)
+	whole.append(whole[0])
+	var length := 0.0
+	for k in range(1, whole.size()):
+		length += whole[k - 1].distance_to(whole[k])
+	var left_to_go := length * clampf(share, 0.0, 1.0)
+	if left_to_go <= 0.0:
+		return PackedVector2Array()
+	var done := PackedVector2Array([whole[0]])
+	for k in range(1, whole.size()):
+		var span := whole[k - 1].distance_to(whole[k])
+		if span >= left_to_go:
+			done.append(whole[k - 1].move_toward(whole[k], left_to_go))
+			break
+		done.append(whole[k])
+		left_to_go -= span
+	return done
 
 func _badge_center(hex_center: Vector2, key: String, slot: int, radius: float) -> Vector2:
 	if slot >= 0:
@@ -1117,6 +1114,9 @@ func _draw_source_badge(entry: Dictionary) -> void:
 	var on_land := bool(entry.get(BADGE_ON_LAND_KEY, false))
 	if int(entry.get("slot", -1)) < 0 and not on_land:
 		return
+	# On the land it is one of the count labels, and N puts it away with them.
+	if on_land and not ClientSettings.is_map_toggle_on(MapToggles.LIVING_COUNTS):
+		return
 	var radius := float(entry.get("radius", 0.0))
 	var crew := int(entry.get("crew", 0))
 	if crew <= 0:
@@ -1163,7 +1163,7 @@ func _draw_source_badge(entry: Dictionary) -> void:
 	# camp's name pill occupies and touches it. Above the icon is taken by the upper slot's icon, so outward is the side with room.
 	var slot_offset: Vector2 = Vector2.UP if on_land else _view.SECONDARY_SLOT_OFFSETS[int(entry["slot"])]
 	if on_land:
-		center = entry["center"]
+		center = LivingLandMarks.badge_spot(entry["center"], _view.nameplates(), radius)
 	elif absf(slot_offset.y) <= BADGE_FLANK_MAX_Y:
 		var icon := float(_view.secondary_icon_size(radius))
 		center = entry["center"] + Vector2(signf(slot_offset.x) * (icon * 0.5 + BADGE_FLANK_GAP + half.x), 0.0)
@@ -1171,7 +1171,7 @@ func _draw_source_badge(entry: Dictionary) -> void:
 	var box: Rect2 = _view._draw_pill_plate(center, run, MapView.MARKER_BADGE_PAD_X, MapView.MARKER_BADGE_BG)
 	_source_badge_rects.append(box)
 	if on_land and String(entry.get("building_glyph", "")) != "":
-		_draw_badge_progress(box, entry, rung_color)
+		_draw_badge_progress(box, entry)
 	var baseline := center + Vector2(-run.x * 0.5, run.y * BADGE_BASELINE_FACTOR)
 	if rung_art != null:
 		if prefix_text != "":
@@ -1423,6 +1423,7 @@ func compute_source_rows(radius: float, origin: Vector2, band_override: Dictiona
 	if pos.size() != 2:
 		return rows
 	var band_col := int(pos[0])
+	var band_row := int(pos[1])
 	var eff_col := _view._band_effective_col(band_col, radius, origin)
 	for entry_variant in _labor_assignments_of_marker(band):
 		if not (entry_variant is Dictionary):
@@ -1495,6 +1496,15 @@ func compute_source_rows(radius: float, origin: Vector2, band_override: Dictiona
 			# the row and the panel can never disagree.
 			var hunt_rate := float(entry["realized_yield"]) if entry.has("realized_yield") \
 				else float(entry.get("sustainable_yield", 0.0))
+			# A row leaving its kill says so in place of a rate, and is never called overstaffed for it.
+			var leaves_kill := SourceForecast.leaves_the_kill(bool(entry.get("leaveKill", false)),
+				float(entry.get("floor", SourceForecast.DEFAULT_HARVEST_FLOOR)),
+				SourceForecast.hex_distance_wrapped(band_col, band_row, hx, hrow,
+					_view.grid_width, _view._wrap_horizontal) > int(band.get("work_range", 0)))
+			if leaves_kill:
+				entry = entry.duplicate()
+				entry[SourceForecast.ROW_LEAVES_KILL_KEY] = true
+				hunt_rate = 0.0
 			row = _source_row(key, Vector2i(hx, hrow),
 				_work_facts(key, Vector2i(hx, hrow), _view._hex_center(
 					eff_col + _view._wrapped_col_delta(band_col, hx), hrow, radius, origin),
@@ -1507,7 +1517,8 @@ func compute_source_rows(radius: float, origin: Vector2, band_override: Dictiona
 				HUNT_WORKED_COLOR, entry, hunt_rate, 0.0, materials, zero_account,
 				MARKER_NAMES_NO_MATERIAL, _entry_floor_glyph(entry),
 				_food_attention_text(herd, SourceForecast.SOURCE_KIND_HERD),
-				food_overstaffed_text(entry, herd, SourceForecast.SOURCE_KIND_HERD),
+				"" if leaves_kill else food_overstaffed_text(entry, herd,
+					SourceForecast.SOURCE_KIND_HERD),
 				hunt_rate)
 		elif kind == HudConst.LABOR_KIND_EXTRACT:
 			var material := String(entry.get("material", "")).strip_edges()
@@ -1579,7 +1590,9 @@ func _source_row(key: String, tile: Vector2i, facts: Dictionary, face: Dictionar
 	# Composed EXACTLY as the retired pill composed it, through the same function: the rate, then the
 	# overdraw flag, then the floor mark. `""` where the source pays into no account at all —
 	# `row_zero_account`'s own caller contract, and the row then states no rate.
-	var rate_text := _yield_label_rate_text(food, fodder, materials, zero_account, names_material)
+	var rate_text := SourceForecast.KILL_LEFT_TEXT \
+		if bool(entry.get(SourceForecast.ROW_LEAVES_KILL_KEY, false)) \
+		else _yield_label_rate_text(food, fodder, materials, zero_account, names_material)
 	if rate_text != "":
 		if overdraw:
 			rate_text += " " + YIELD_OVERHUNT_FLAG

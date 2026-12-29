@@ -133,6 +133,7 @@ func _print_frame_time(state: String) -> void:
 const BOARD := [
 	[0, 1, {"monument": true}],
 	[12, 1, {"sacred": true}],
+	[11, 1, {"granary": true}],
 	[1, 1, {"wood": 600.0, "crew": 4}],
 	[2, 1, {"wood": 600.0, "rung": "forestry:felling", "crew": 6}],
 	[3, 1, {"wood": 600.0, "rung": "forestry:felling", "left": 0.2}],
@@ -142,7 +143,7 @@ const BOARD := [
 	[8, 1, {"stone": 2500.0, "crew": 6}],
 	[9, 1, {"stone": 2500.0, "rung": "extraction:quarry", "crew": 6}],
 	[10, 1, {"stone": 2500.0, "rung": "extraction:quarry", "left": 0.2}],
-	[1, 3, {"grow": "berry_scrub", "site": true, "sacred": true}],
+	[1, 3, {"grow": "berry_scrub", "site": true, "sacred": true, "crew": 2, "building": 0.6, "stalled": true}],
 	[2, 3, {"grow": "berry_scrub", "crew": 4, "fill": 0.45, "building": 0.42}],
 	[3, 3, {"grow": "wild_tubers", "plant": "plant:tended", "crew": 4}],
 	[4, 3, {"grow": "hay_grass", "plant": "plant:tended", "crew": 2}],
@@ -154,11 +155,12 @@ const BOARD := [
 	[10, 3, {"grow": "flax", "plant": "plant:farm", "owner": RIVAL}],
 	[11, 3, {"grow": "kelp", "site": true, "sea": true}],
 	[12, 3, {"grow": "flax", "site": true, "crew": 2, "herd": "Wild Boar", "hunters": 6, "wood": 180.0}],
-	[0, 5, {"grow": "wild_emmer", "site": true, "crew": 4, "wood": 180.0}],
-	[1, 5, {"camp": "nomadic", "wood": 180.0, "crew": 2, "grow": "hazel", "site": true}],
-	[3, 5, {"camp": "camp", "stone": 900.0, "sacred": true}],
-	[5, 5, {"camp": "village", "wood": 600.0, "rung": "forestry:felling", "monument": true}],
-	[7, 5, {"camp": "town", "herd": "Wild Goats", "herd_rung": "animal:pastoral", "hunters": 2, "sacred": true}],
+	[0, 5, {"grow": "wild_emmer", "site": true, "crew": 4, "wood": 180.0, "building": 0.8}],
+	[1, 5, {"camp": "nomadic", "rack": true, "wood": 180.0, "crew": 2, "grow": "hazel", "site": true,
+		"building": 0.05}],
+	[3, 5, {"camp": "camp", "rack": true, "granary": true, "stone": 900.0, "sacred": true}],
+	[5, 5, {"camp": "village", "rack": true, "granary": true, "wood": 600.0, "rung": "forestry:felling", "monument": true}],
+	[7, 5, {"camp": "town", "rack": true, "granary": true, "herd": "Wild Goats", "herd_rung": "animal:pastoral", "hunters": 2, "sacred": true}],
 	[9, 5, {"camp": "city", "herds": ["Aurochs", "Junglefowl"]}],
 	[11, 5, {"grow": "wild_emmer", "plant": "plant:farm", "crew": 4, "wood": 600.0,
 		"rung": "forestry:felling", "stone": 2500.0, "stone_rung": "extraction:quarry", "herd": "Red Deer"}],
@@ -170,7 +172,7 @@ const BOARD := [
 	[12, 7, {"herds": ["Woolly Mammoths", "Junglefowl"], "grow": "berry_scrub", "site": true}],
 	[0, 9, {"wonder": "verdant_basin", "wood": 900.0, "crew": 3}],
 	[1, 9, {"wonder": "great_peak"}],
-	[2, 9, {"grow": "wild_emmer", "plant": "plant:farm", "crew": 2}],
+	[2, 9, {"grow": "wild_emmer", "plant": "plant:farm", "crew": 2, "granary": true}],
 	[3, 9, {"wonder": "verdant_basin"}],
 	[4, 9, {"wonder": "great_peak", "herd": "Red Deer", "hunters": 5}],
 	[6, 9, {"wonder": "verdant_basin", "camp": "village"}],
@@ -179,6 +181,26 @@ const BOARD := [
 	[10, 9, {"wonder": "verdant_basin", "grow": "berry_scrub", "site": true, "crew": 4, "herd": "Wild Boar"}],
 	[12, 9, {"wonder": "great_peak", "stone": 2200.0, "crew": 4}],
 ]
+
+## Hexes that bands share, on a map of their own.
+const SHARED := [
+	[15, 3, {"camp": "nomadic", "with": ["nomadic"]}],
+	[17, 3, {"camp": "nomadic", "with": ["nomadic", "nomadic"]}],
+	[19, 3, {"camp": "camp", "rack": true, "with": ["nomadic"]}],
+	[21, 3, {"camp": "village", "rack": true, "with": ["camp", "nomadic", "nomadic"]}],
+	[16, 5, {"camp": "nomadic", "with": ["nomadic"], "herd": "Wild Goats", "herd_rung": "animal:pastoral",
+		"hunters": 2, "sacred": true}],
+	[18, 5, {"camp": "town", "with": ["village"], "granary": true}],
+	[20, 5, {"camp": "nomadic", "with": ["nomadic"], "wood": 600.0, "stone": 900.0, "grow": "berry_scrub",
+		"site": true, "crew": 3}],
+	[22, 5, {"camp": "nomadic", "with": ["nomadic", "camp"], "wonder": "great_peak"}],
+]
+
+## The bands that share a hex with its first one, by their place in `with`: name, and whose they are.
+const OTHERS := [["Tanglebrook", RIVAL], ["Ashby", HudConst.PLAYER_FACTION_ID], ["Thornhollow", HudConst.PLAYER_FACTION_ID]]
+const OTHERS_ENTITY := 1000
+const TWO_BANDS := Vector2i(15, 3)
+const FOUR_BANDS := Vector2i(21, 3)
 
 ## Country that is stone from edge to edge, with one crew at work in the middle of it.
 const ROCKY := Rect2i(1, 10, 12, 7)
@@ -217,11 +239,14 @@ func _board() -> void:
 	await _shoot("living_board_close_top_left")
 	_look_at(Vector2(8.5, 2.0), 150.0)
 	await _shoot("living_board_close_top_right")
+	await _check_shared()
 	_look_at(Vector2(6.0, 4.0), 74.0)
 	_check("no label is drawn with both layers off", _map._living_marks.labels_drawn.is_empty())
+	_check("and no badge", _map.source_badge_rects().is_empty())
 	_check_label_steps()
 	_toggle(MapToggles.LIVING_COUNTS, true)
 	await _shoot("living_board_counts")
+	_check_badges("up close")
 	_check_counts("with no names")
 	_toggle(MapToggles.LIVING_NAMES, true)
 	await _shoot("living_board_names")
@@ -231,10 +256,11 @@ func _board() -> void:
 	_check_counts("at a common playing zoom")
 	_toggle(MapToggles.LIVING_NAMES, false)
 	await _shoot("living_board_counts_small")
+	_check_badges("at a common playing zoom")
 	_check_counts("with no names, at a common playing zoom")
 	_look_at(Vector2(6.0, 4.0), MapView.ICON_MIN_DETAIL_RADIUS * 1.25)
 	await _shoot("living_board_counts_far")
-	_check_counts("far out", 1.6)   # a hex this small is shorter than the counts of three jobs
+	_check_counts("far out", 1.8)   # a hex this small is shorter than a name, a badge and a count
 	_look_at(Vector2(6.0, 4.0), 74.0)
 	_map.selected_unit_id = _band_at(Vector2i(5, 5))
 	await _shoot("living_board_selected")
@@ -264,6 +290,48 @@ func _shoot_rocky() -> void:
 func _toggle(key: String, on: bool) -> void:
 	ClientSettings.map_toggles[key] = on   # never the setter: it writes the player's own file
 	_map.queue_redraw()
+
+## Bands on one hex: a camp and a name each, the selected one in front.
+func _check_shared() -> void:
+	_map.display_snapshot(RUNG_FX.stamp_snapshot(_board_snapshot(SHARED)))
+	_look_at(Vector2(18.5, 4.0), 150.0)
+	for i in COST_FRAMES:
+		await get_tree().process_frame   # the camps come up over a second or so
+	await _shoot("living_shared_close")
+	_look_at(Vector2(18.5, 4.0), 88.0)
+	await _shoot("living_shared")
+	var other := _other_at(TWO_BANDS, 0)
+	_check("both bands have a camp", _map.living_land_shared_camps(TWO_BANDS).size() == 2)
+	_check("and a name", _named(_band_at(TWO_BANDS)) and _named(other))
+	_check("the first is in front until another is selected", _front_at(TWO_BANDS) == _band_at(TWO_BANDS))
+	var last := _other_at(FOUR_BANDS, 2)
+	_check("a fourth band waits its turn", not _map.living_land_draws_camp(FOUR_BANDS, last))
+	_map.selected_unit_id = other
+	_map.queue_redraw()
+	await _shoot("living_shared_selected")
+	_check("the selected band is in front", _front_at(TWO_BANDS) == other)
+	_map.selected_unit_id = last
+	_map.queue_redraw()
+	await _settle()
+	_check("a fourth band selected gets a camp, in front, with its name",
+		_front_at(FOUR_BANDS) == last and _named(last))
+	_map.selected_unit_id = -1
+	_look_at(Vector2(18.5, 4.0), 48.0)
+	await _shoot("living_shared_small")
+	_check("at a common playing zoom both are still named", _named(_band_at(TWO_BANDS)) and _named(other))
+	_map.display_snapshot(RUNG_FX.stamp_snapshot(_board_snapshot()))
+	_look_at(Vector2(6.0, 4.0), 74.0)
+	for i in COST_FRAMES:
+		await get_tree().process_frame   # and the board comes up again
+
+func _other_at(tile: Vector2i, place: int) -> int:
+	return OTHERS_ENTITY + tile.x * 10 + place
+
+func _front_at(tile: Vector2i) -> int:
+	return int(_map.living_land_shared_camps(tile)[0]["entity"])
+
+func _named(entity: int) -> bool:
+	return _map._band_markers.shared_camp_names().has(entity)
 
 ## An icon is gone exactly where its subject stands on the land.
 func _check_markers() -> void:
@@ -356,6 +424,19 @@ func _check_counts(when: String, reach: float = 1.0) -> void:
 	_check("every label is on its own hex %s, %s" % [when, strayed], strayed.is_empty())
 	_check("all %d worked sources show their count %s, missing %s" % [worked, when, bare],
 		worked > 0 and bare.is_empty())
+
+## A badge says how a build is going, and never on top of the name of the band that is building.
+func _check_badges(when: String) -> void:
+	var over := []
+	for badge in _map.source_badge_rects():
+		if _map.nameplates().any(func(plate: Rect2) -> bool: return plate.intersects(badge)):
+			over.append(badge)
+	_check("%d badges are clear of every band's name %s, %s" % [_map.source_badge_rects().size(), when, over],
+		_map.source_badge_rects().size() >= 4 and over.is_empty())
+	var whole := BandOverlayRenderer.pill_edge(Rect2(0, 0, 40, 10), 1.0)
+	var half := BandOverlayRenderer.pill_edge(Rect2(0, 0, 40, 10), 0.5)
+	_check("a build half done has filled half the edge", whole[0].is_equal_approx(whole[-1])
+		and half[-1].is_equal_approx(Vector2(20, 10)) and BandOverlayRenderer.pill_edge(Rect2(0, 0, 40, 10), 0.0).is_empty())
 
 func _on_land(key: String) -> bool:
 	return _map.living_anchor(key) != LivingLandLayer.NO_ANCHOR and _map.secondary_slot_of(key) < 0
@@ -537,7 +618,7 @@ func _check_icons_return() -> void:
 	await _settle()
 	_check("and the land returns after it", _map.secondary_slot_of(key) < 0)
 
-func _board_snapshot() -> Dictionary:
+func _board_snapshot(board: Array = BOARD) -> Dictionary:
 	var terrain := PackedInt32Array()
 	for row in ROWS:
 		for col in COLS:
@@ -549,6 +630,7 @@ func _board_snapshot() -> Dictionary:
 	var herds := []
 	var sites := []
 	var bands := []
+	var others := []
 	var work := []
 	var sacred := []
 	var improvements := []
@@ -557,7 +639,7 @@ func _board_snapshot() -> Dictionary:
 		for col in range(ROCKY.position.x, ROCKY.end.x):
 			deposits.append({"tile_x": col, "tile_y": row, "material": "stone", "capacity": 2200.0, "stock": 2200.0,
 				"rung": "extraction:gathering"})
-	for entry in BOARD:
+	for entry in board:
 		var at := {"x": entry[0], "y": entry[1]}
 		var here: Dictionary = entry[2]
 		var crew := int(here.get("crew", 0))
@@ -572,7 +654,8 @@ func _board_snapshot() -> Dictionary:
 				"committed_species": here["grow"] if kept else "",
 				"is_cultivated": kept, "is_field": rung == "plant:farm",
 				"cultivation_progress": 1.0 if kept else float(here.get("building", 0.0)),
-				"builders_staffed": 2 if here.has("building") else 0, "builders_kitted": 2, "builders_cap": 2,
+				"builders_staffed": 2 if here.has("building") else 0,
+				"build_turns_remaining": SourceForecast.BUILD_TURNS_ROTS if here.has("stalled") else 5, "builders_kitted": 2, "builders_cap": 2,
 				"composition": [{"species": here["grow"], "display_name": String(here["grow"]).capitalize()},
 					{"species": "wild_tubers", "display_name": "Wild Tubers"}]}).merged(
 						owned if kept else {"has_owner": false}))
@@ -587,6 +670,9 @@ func _board_snapshot() -> Dictionary:
 		if here.has("monument"):
 			improvements.append({"tile_x": at["x"], "tile_y": at["y"], "branch": "belief",
 				"current_rung": "belief:monument"})
+		if here.has("granary"):
+			improvements.append({"tile_x": at["x"], "tile_y": at["y"], "branch": "food_stores",
+				"current_rung": "food_stores:granary"})
 		if here.has("site"):
 			sites.append(at.merged({"module": "berry_patch", "kind": "forage", "terrain_id": PLAINS}))
 		for material in ["wood", "stone"]:
@@ -616,8 +702,15 @@ func _board_snapshot() -> Dictionary:
 			bands.append({"entity": _band_at(tile), "name": String(here["camp"]).capitalize(),
 				"faction": HudConst.PLAYER_FACTION_ID, "current_x": tile.x, "current_y": tile.y, "size": 40,
 				"settlement_stage_id": here["camp"], "settlement_stage_icon": "🛖",
+				"band_improvements": [{"branch": "camp_stores",
+					"current_rung": "camp_stores:drying_rack" if here.has("rack") else ""}],
 				"turns_of_food": 12.0, "labor_assignments": []})
+			for place in Array(here.get("with", [])).size():
+				others.append((bands[-1] as Dictionary).merged({"entity": _other_at(tile, place),
+					"name": OTHERS[place][0], "faction": OTHERS[place][1], "band_improvements": [],
+					"settlement_stage_id": here["with"][place]}, true))
 	bands[2]["labor_assignments"] = work
+	bands.append_array(others)
 	for i in sacred.size():
 		bands[i].merge({"has_belief_anchor": true, "belief_anchor_x": sacred[i]["x"], "belief_anchor_y": sacred[i]["y"]})
 	return {"grid": {"width": COLS, "height": ROWS, "wrap_horizontal": false},

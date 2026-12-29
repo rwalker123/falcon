@@ -460,6 +460,7 @@ fn climb_held(world: &mut World, faction: FactionId, held: &HeldRung) -> Result<
                     fauna_id: id.to_string(),
                     floor: SOURCE_NAMED_NOT_ASSIGNED,
                     move_with_herd: false,
+                    leave_kill: false,
                 };
                 (ladder.at_or_above(herd.standing().held, laid_id), target)
             }

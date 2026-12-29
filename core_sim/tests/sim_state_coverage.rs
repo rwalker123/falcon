@@ -174,6 +174,7 @@ const SIM_STATE_RESOURCES: [&str; 78] = [
     // rebuilds one — a restore that dropped this would hand back a world whose roads had never been
     // walked, with every band's links silently back at the unrouted reach.
     "RoadRegistry",
+    "RouteTrafficLog",
     // **The tile-kind improvements.** Like a road, an improvement is in the ground and its keeper and
     // position are facts nothing can recompute, so a restore that dropped this would hand back a
     // world whose improvements had never been built.
@@ -224,8 +225,6 @@ const SIM_STATE_RESOURCES: [&str; 78] = [
     // turns; the open asks are re-derived every pass but published, so the first frame after a load
     // needs them. All Entity-free (bands are named by `BandId`).
     "LogisticsState",
-    // Previous-turn positions, so `calculate_visibility` can sweep the corridor a band crossed.
-    "VisibilitySweepTracker",
 ];
 
 /// Rebuilt from scratch every turn by the named system, **and read by nothing in between**.
@@ -252,17 +251,18 @@ const DERIVED_RESOURCES: [(&str, &str); 11] = [
     // DRAINED by `mobility_tick` later in the same Population chain, so it is empty at the end of
     // every turn.
     ("HerdFollowSteps", "mobility::mobility_tick"),
-    // Cleared and refilled by `advance_band_movement` every turn (each travelling party's start and
-    // target) and read only by `advance_war` in the same Population chain, so a restore never needs it.
-    ("PartyMoves", "systems::advance_band_movement"),
+    // Cleared and refilled by `advance_band_movement` every turn (the hexes each mover walked) and
+    // read only later in the same turn (contact, expedition sight, the visibility sweep), so a
+    // restore never needs it.
+    ("TurnWalks", "systems::advance_band_movement"),
     ("MarchedThisTurn", "war::advance_war"),
     // Filled by `advance_expeditions` from its own sight sweep and DRAINED by
     // `advance_party_defection` later in the same Population chain, so it is empty at the end of
     // every turn — `ContactsThisTurn`'s shape.
     ("PartySightings", "advance_party_defection"),
-    // Written by `balance_supply_networks` and DRAINED by `advance_routes` in the SAME stage, so it
-    // is empty at the end of every turn — `ContactsThisTurn`'s shape exactly, one arc over.
-    ("RouteTrafficLog", "routes::advance_routes"),
+    // A cache over the tiles, roads, visibility and movement config, compared against them and
+    // rebuilt on demand by whoever reads it.
+    ("TravelGrounds", "travel::TravelGrounds::refresh"),
 ];
 
 /// Written once when the world is built and never again.
@@ -448,8 +448,10 @@ const CONFIG_RESOURCES: [&str; 54] = [
 
 /// The remaining config handles, split out only because Rust array consts need a fixed length and
 /// one 50-entry literal reads worse than two.
-const CONFIG_RESOURCES_CONT: [&str; 39] = [
+const CONFIG_RESOURCES_CONT: [&str; 41] = [
     "ArmyConfigHandle",
+    "MovementConfigHandle",
+    "MovementConfigMetadata",
     "ArmyConfigMetadata",
     "CommandConfigHandle",
     "CommandConfigMetadata",

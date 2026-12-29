@@ -191,6 +191,7 @@ fn keeper_row(herd_id: &str) -> LaborAssignment {
             fauna_id: herd_id.to_string(),
             floor: SUSTAIN,
             move_with_herd: false,
+            leave_kill: false,
         },
         workers: KEEPERS,
         kit: None,

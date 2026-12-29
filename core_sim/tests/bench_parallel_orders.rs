@@ -108,12 +108,12 @@ fn work_the_bench(app: &mut App) {
     app.world.run_system_once(advance_crafting);
 }
 
-/// **1. Every workable order runs at once; each gets its first crafter before either gets a second,
-/// and a High order is filled to its cap before a Normal order's second crafter.**
+/// **1. Every workable order runs at once, and a High order is filled to its cap before a Normal order
+/// gets anyone.**
 #[test]
-fn every_workable_order_gets_a_first_crafter_and_high_fills_before_normal_gets_a_second() {
-    // Three hands, two orders: one each first, then the third goes to the High order.
-    let (mut app, band) = world(3);
+fn a_high_order_is_filled_before_a_normal_order_gets_a_crafter() {
+    // The High order's cap is eight (four items at two each); one hand more opens the Normal order.
+    let (mut app, band) = world(9);
     bank(&mut app, band, HIDE, PLENTY, &HIDE_AXES);
     bank(&mut app, band, FIBRE, PLENTY, &FIBRE_AXES);
     queue(&mut app, band, SLED, 4, SourcePriority::Normal);
@@ -125,11 +125,7 @@ fn every_workable_order_gets_a_first_crafter_and_high_fills_before_normal_gets_a
         1,
         "the Normal order has its first crafter and no more"
     );
-    assert_eq!(
-        orders[1].crew.total(),
-        2,
-        "the High order took the third hand"
-    );
+    assert_eq!(orders[1].crew.total(), 8, "the High order is at its cap");
     // Liveness: both really work in one turn.
     work_the_bench(&mut app);
     let orders = &bench(&app, band).orders;
@@ -286,7 +282,7 @@ fn removing_an_order_returns_its_set_aside_exactly() {
 /// grade ceiling, one wear on completion); the other works by hand at the material's bare rate.
 #[test]
 fn one_tool_goes_to_the_higher_order_and_the_other_works_by_hand() {
-    let (mut app, band) = world(2);
+    let (mut app, band) = world(3);
     bank(&mut app, band, HIDE, PLENTY, &HIDE_AXES);
     bank(&mut app, band, FIBRE, PLENTY, &FIBRE_AXES);
     app.world
@@ -294,13 +290,13 @@ fn one_tool_goes_to_the_higher_order_and_the_other_works_by_hand() {
         .unwrap()
         .stock(TANNING_FRAME, 1, PLAIN_TIER, None);
     queue(&mut app, band, SLED, 4, SourcePriority::Normal);
-    queue(&mut app, band, SLED, 4, SourcePriority::High);
+    queue(&mut app, band, SLED, 1, SourcePriority::High);
     staff(&mut app, band);
     let orders = &bench(&app, band).orders;
     assert_eq!(
         (orders[1].crew.at_tool, orders[1].crew.by_hand),
-        (1, 0),
-        "the High order's crafter holds the frame"
+        (1, 1),
+        "one of the High order's two crafters holds the frame"
     );
     assert_eq!(
         (orders[0].crew.at_tool, orders[0].crew.by_hand),
@@ -386,7 +382,7 @@ fn auto_craft_adds_nothing_while_an_order_is_below_its_cap() {
 /// rate and set-aside, and the bench's `workers` and `setAside` agree with the sim.**
 #[test]
 fn the_encoded_frame_carries_the_staffed_orders() {
-    let (mut app, band) = world(6);
+    let (mut app, band) = world(8);
     bank(&mut app, band, HIDE, PLENTY, &HIDE_AXES);
     bank(&mut app, band, FIBRE, PLENTY, &FIBRE_AXES);
     queue(&mut app, band, SLED, 3, SourcePriority::Low);
@@ -888,17 +884,17 @@ fn hold_band_with_orders(spare: u32, orders: &[(&str, SourcePriority)]) -> (App,
     (app, band, hold)
 }
 
-/// **1. A High order takes one crafter off the hold crew, and the row names the order.**
+/// **1. A High order takes its crafters off the hold crew, and the row names the order.**
 #[test]
 fn a_high_order_takes_a_hand_from_the_hold_crew_and_the_row_names_it() {
     let (mut app, band, hold) =
         hold_band_with_orders(0, &[(FIRST_ORDER_RECIPE, SourcePriority::High)]);
     let frame = read_first_frame(&mut app, band);
     let (name, crew, reason) = frame.orders[0].clone();
-    assert_eq!(crew, 1, "the High order has its first crafter");
+    assert_eq!(crew, 2, "the High order is filled to its cap");
     assert_eq!(reason, "");
-    assert_eq!(frame.forage.0, hold - 1, "the hold crew gave up one hand");
-    assert_eq!(frame.forage.1, format!("1 to the {name} order"));
+    assert_eq!(frame.forage.0, hold - 2, "the hold crew gave up two hands");
+    assert_eq!(frame.forage.1, format!("2 to the {name} order"));
 }
 
 /// **2. Control: the same band with the order at Normal gives it nobody.**
@@ -1009,7 +1005,7 @@ fn a_crewless_normal_order_names_the_high_crafting_ahead_of_it() {
     let frame = read_first_frame(&mut app, band);
     assert_eq!(frame.orders[1].1, 0, "the Normal order has no crafter");
     let first_call = app.world.get::<BandBench>(band).unwrap().first_call;
-    assert_eq!(first_call.crafting, 1, "one High opener dealt");
+    assert_eq!(first_call.crafting, 2, "the High order is filled");
     assert!(
         frame.orders[1].2.ends_with(HIGH_CRAFTING_WORD),
         "got {:?}",

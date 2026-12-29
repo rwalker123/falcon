@@ -507,6 +507,8 @@ const SEND_CANNOT_ATTACK_TIP := "Cannot attack right now."
 ## An attack-mode box whose soldiers are all wounded: it holds some, none can fight.
 const SEND_ALL_WOUNDED_TIP := "All wounded"
 const SEND_CANNOT_HELP_TIP := "Cannot reach this camp."
+## The server sends no walk row for a unit with no way to the place; the choice wears this and cannot be taken.
+const NO_WAY_TEXT := "There is no way through to there."
 const SEND_STANDS_TIP := "Already answered."
 const SEND_AWAY_TIP := "Already away"
 const SEND_NO_SOLDIERS_TIP := "No soldiers"

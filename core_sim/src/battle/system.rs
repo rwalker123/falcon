@@ -60,8 +60,8 @@ pub struct BattleConfigs<'w> {
     pub creatures: Res<'w, CreaturesConfigHandle>,
     pub equipment: Res<'w, EquipmentConfigHandle>,
     pub belief: Res<'w, BeliefConfigHandle>,
-    /// The labor config: people on foot walk its `band_move_tiles_per_turn`.
-    pub labor: Res<'w, crate::labor_config::LaborConfigHandle>,
+    /// The movement config: a pursuit compares paces off it.
+    pub movement: Res<'w, crate::movement_config::MovementConfigHandle>,
     /// What leaders' help is read from.
     pub command: crate::leader_help::CommandReads<'w>,
 }
@@ -863,7 +863,6 @@ pub fn resolve_battles(
                 }
             }
         }
-        standing.time_walks(tick, Some(&sim_config), Some(&configs.labor));
         configs.command.leads(
             tree,
             crate::leader_help::WordGrid {
@@ -1092,8 +1091,7 @@ pub fn resolve_battles(
             },
             combat: &tuning,
             battle: &combat.battle,
-            movement: crate::movement::MovementTuning::from_labor(&configs.labor.get()),
-            grid,
+            movement: crate::movement::MovementTuning::from_config(&configs.movement.get()),
             camp: camp_pos,
             pack_speed: def.speed,
             hidden,

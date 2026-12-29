@@ -84,7 +84,7 @@ use crate::{
         build_fraction, interpolate, neglect_grace_remaining, rung_work_done, upkeep_shortfall,
         CostScale, LadderConfig, RungDef, RungId, RungRoutePayoff, RungStanding,
         FRICTION_UNCHANGED, NEGLECT_NONE, NO_CREW_ON_THIS_ACTIVITY, NO_RUNG_WORK_BANKED,
-        NO_UPKEEP_DECAY, NO_UPKEEP_DEMAND, PER_WORKER_OUTPUT, RUNG_UNSTARTED,
+        NO_UPKEEP_DECAY, NO_UPKEEP_DEMAND, PER_WORKER_OUTPUT, RUNG_UNSTARTED, TRAVEL_UNCHANGED,
     },
     orders::FactionId,
     resources::TileRegistry,
@@ -221,6 +221,11 @@ pub struct Road {
     /// below it: a part-built meter rotting to empty was never had, so it is not "lost"
     /// (`intensification::settle_achieved_losses`). `None` = nothing above the branch's root.
     pub peak_rung: Option<crate::intensification::RungId>,
+    /// **Whether the road speeds travel**: [`Self::keeping_is_met`] as it read once the last
+    /// labour pass had paid it. The bill itself is cleared by [`advance_roads`] before movement
+    /// runs and restamped after it, so a reader of the live pair would answer differently at order
+    /// time and on the walk; this one reads the same at both. A road no pass has judged is kept.
+    pub travel_kept: bool,
     /// **Work units earned from traffic this turn**, banked into [`Self::position`] by the accrual
     /// pass and then cleared. A within-turn accumulator across the several journeys that may cross
     /// one tile, not persisted state in its own right.
@@ -325,6 +330,7 @@ impl Road {
             upkeep_supplied: NO_UPKEEP_DEMAND,
             neglect_turns: NEGLECT_NONE,
             peak_rung: None,
+            travel_kept: true,
             traffic_work: NO_TRAFFIC,
             idle_turns: NEGLECT_NONE,
             herd_idle_turns: NO_HERD_HAS_CROSSED,
@@ -489,6 +495,13 @@ impl RoadRegistry {
         self.roads.get_mut(&(tile.y, tile.x))
     }
 
+    /// Settle every road's [`Road::travel_kept`] from what this turn's labour pass paid it.
+    pub fn record_travel_keeping(&mut self) {
+        for road in self.iter_mut() {
+            road.travel_kept = road.keeping_is_met();
+        }
+    }
+
     /// **The road on this tile, laying a path where there was none** — what traffic does the
     /// first time anything walks a tile.
     pub fn road_or_trail(&mut self, tile: UVec2, ladder: &LadderConfig) -> &mut Road {
@@ -559,7 +572,7 @@ impl RoadRegistry {
 /// recorded a stage later than a delivery's link; a **herd** step is recorded earlier in the same
 /// Logistics stage (`advance_herds` runs before the link and logistics passes) and lands the same turn.
 /// Each is banked exactly once, since this log has one drain.
-#[derive(Resource, Default, Debug, Clone)]
+#[derive(Resource, Default, Debug, Clone, Serialize, Deserialize)]
 pub struct RouteTrafficLog {
     /// The journeys that carried traffic this turn. Unordered within a pair — a road has no
     /// direction — and duplicates are meaningful: two journeys over one tile are twice the traffic.
@@ -572,10 +585,13 @@ pub struct RouteTrafficLog {
 /// kinds of traffic bank at three rates — a link a delivery crossed (once per turn), a march per worker, a
 /// migrating herd per herd — and the alternative to a weight here is three logs, three drains and
 /// three chances for one of them to be forgotten.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RouteJourney {
     pub from: UVec2,
     pub to: UVec2,
+    /// The hexes really walked, both ends included. Empty for a link or a herd step, whose tiles
+    /// are [`trace_path`]'s between the two ends.
+    pub walked: Vec<UVec2>,
     /// **What EACH TILE of this journey banks**, in the work units `RungBuild::work_cost` is quoted
     /// in — already resolved against the ladder at the moment the journey was recorded.
     pub work_per_tile: f32,
@@ -588,7 +604,7 @@ pub struct RouteJourney {
 /// **WHICH OF THE THREE THINGS THAT MOVE MADE A JOURNEY** — one per recorder on
 /// [`RouteTrafficLog`], so the one log and its one drain can still tell a herd's corridor from
 /// people's feet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TrafficSource {
     /// A supply link a delivery crossed this turn — [`RouteTrafficLog::walked`].
     Link,
@@ -617,31 +633,44 @@ impl RouteTrafficLog {
         );
     }
 
-    /// **Record a party MARCHING between two tiles** — `work_per_worker_tile × workers` on each tile
-    /// it crossed, because a march **is** people and the boots are the whole of what wears the
-    /// ground.
+    /// **Record a party's MARCH over the hexes it walked**, both ends included —
+    /// `work_per_worker_tile × workers` on each, because a march **is** people and the boots are the
+    /// whole of what wears the ground.
     ///
-    /// Every travelling thing in the game reaches this through one hook
-    /// (`systems::advance_band_movement`): a band moving camp, a scout, a hunt party and a **trade
+    /// Every travelling band and party reaches this through one hook
+    /// (`systems::advance_band_movement`): a band moving camp, a scout and a **trade
     /// shipment** are all a `PopulationCohort` carrying a `BandTravel`, so *a shipment walking a
     /// connection* and *ordinary band movement* are one mechanism rather than two paths.
-    pub fn marched(&mut self, from: UVec2, to: UVec2, workers: u32, ladder: &LadderConfig) {
-        self.record(
-            from,
-            to,
+    pub fn marched(&mut self, walked: &[UVec2], workers: u32, ladder: &LadderConfig) {
+        self.record_walk(
+            walked,
             ladder.route_traffic.work_per_worker_tile * workers as f32,
-            TrafficSource::March,
         );
     }
 
-    /// **Record a FOUNDING WALK crossing between two tiles** (`docs/plan_far_kin.md` §2) - a
+    /// **Record a FOUNDING WALK over the hexes it walked** (`docs/plan_far_kin.md` §2) - a
     /// commanded split's new band on its first move order. Each tile it crosses banks
     /// [`traffic_ceiling`], the top of the free floor, so the walk lays a full trail at once instead
     /// of `work_per_worker_tile` a worker. It is ordinary march traffic from there on
     /// ([`TrafficSource::March`]): capped at the ceiling like every journey, and it resets the idle
     /// count, so disuse and the road lessons treat it as they treat any march.
-    pub fn founding_march(&mut self, from: UVec2, to: UVec2, ladder: &LadderConfig) {
-        self.record(from, to, traffic_ceiling(ladder), TrafficSource::March);
+    pub fn founding_march(&mut self, walked: &[UVec2], ladder: &LadderConfig) {
+        self.record_walk(walked, traffic_ceiling(ladder));
+    }
+
+    /// **Each hex step is one journey** - the hex left and the hex entered - so what a walk wears
+    /// depends on the hexes it crosses and never on how many a turn's pace covered. A march that
+    /// entered no hex walked nothing.
+    fn record_walk(&mut self, walked: &[UVec2], work_per_tile: f32) {
+        for step in walked.windows(2) {
+            self.journeys.push(RouteJourney {
+                from: step[0],
+                to: step[1],
+                walked: step.to_vec(),
+                work_per_tile,
+                source: TrafficSource::March,
+            });
+        }
     }
 
     /// **Record a migratory HERD stepping along a `Migrate` leg** — `work_per_herd_tile` on each tile
@@ -677,6 +706,7 @@ impl RouteTrafficLog {
             self.journeys.push(RouteJourney {
                 from,
                 to,
+                walked: Vec::new(),
                 work_per_tile,
                 source,
             });
@@ -858,6 +888,8 @@ pub struct ForeignRoads {
     /// What a trail holds open: the floor under a foreign reading, because a path and a trail are
     /// public (traffic made them) at full value.
     pub trail_reach: u32,
+    /// What a trail does to travel time: the slowest a foreigner reads a built road as.
+    pub trail_travel_multiplier: f32,
 }
 
 impl ForeignRoads {
@@ -866,6 +898,7 @@ impl ForeignRoads {
     pub const NEUTRAL: ForeignRoads = ForeignRoads {
         share: 1.0,
         trail_reach: NO_REACH_HELD_OPEN,
+        trail_travel_multiplier: TRAVEL_UNCHANGED,
     };
 
     /// The rule for this ladder at this share: the floor is the free floor's top rung's reach.
@@ -873,6 +906,9 @@ impl ForeignRoads {
         Self {
             share,
             trail_reach: trail_reach_tiles(ladder),
+            trail_travel_multiplier: free_floor_top_rung(ladder)
+                .route_payoff
+                .map_or(TRAVEL_UNCHANGED, |payoff| payoff.travel_multiplier),
         }
     }
 }
@@ -936,22 +972,47 @@ impl RoadAccess<'static> {
 /// [`standing_link`], is untouched: a foreign kept road is still a kept road.
 pub fn road_reach_for(road: &Road, access: &RoadAccess<'_>) -> u32 {
     let full = road.payoff().holds_link_to_tiles;
-    if !road.is_built() {
-        return full;
-    }
-    let Some(keeper) = road.keeper else {
-        return full;
-    };
-    let walker = &access.walker;
-    if keeper.faction == walker.people
-        || walker
-            .treaties
-            .is_some_and(|treaties| treaties.road_rights(keeper.faction, walker.people))
-    {
+    if reads_road_in_full(road, &access.walker) {
         return full;
     }
     let shared = (full as f32 * access.foreign.share).floor() as u32;
     shared.max(access.foreign.trail_reach).min(full)
+}
+
+/// Whether the walker has everything this road gives: every road but a built one kept by another
+/// people with no road-rights treaty between the two.
+fn reads_road_in_full(road: &Road, walker: &Walker<'_>) -> bool {
+    if !road.is_built() {
+        return true;
+    }
+    let Some(keeper) = road.keeper else {
+        return true;
+    };
+    keeper.faction == walker.people
+        || walker
+            .treaties
+            .is_some_and(|treaties| treaties.road_rights(keeper.faction, walker.people))
+}
+
+/// **What the road on one tile does to the walking people's travel time**, as a multiple of the
+/// terrain's. A road whose keeping is not met does nothing. On another people's built road the
+/// speed (one over the multiplier) is the same share [`road_reach_for`] reads, never slower than a
+/// trail and never faster than the road.
+pub fn road_travel_multiplier(road: &Road, access: &RoadAccess<'_>) -> f32 {
+    if !road.travel_kept {
+        return TRAVEL_UNCHANGED;
+    }
+    let full = road.payoff().travel_multiplier;
+    if reads_road_in_full(road, &access.walker) {
+        return full;
+    }
+    let trail = access.foreign.trail_travel_multiplier;
+    let shared = if access.foreign.share > 0.0 {
+        full / access.foreign.share
+    } else {
+        trail
+    };
+    shared.min(trail).max(full)
 }
 
 /// **The lowest road rung a standing link needs, resolved against the ladder once** — what
@@ -1690,11 +1751,12 @@ pub fn advance_roads(
     let journeys: Vec<(Vec<UVec2>, f32, TrafficSource)> = std::mem::take(&mut traffic.journeys)
         .into_iter()
         .map(|journey| {
-            (
-                trace_path(journey.from, journey.to, width, height, wrap, &registry),
-                journey.work_per_tile,
-                journey.source,
-            )
+            let path = if journey.walked.is_empty() {
+                trace_path(journey.from, journey.to, width, height, wrap, &registry)
+            } else {
+                journey.walked
+            };
+            (path, journey.work_per_tile, journey.source)
         })
         .collect();
     // **The tiles a herd crossed this turn** — the only thing the source is read for. A local set
@@ -1934,6 +1996,59 @@ mod tests {
     /// slips the turn its position leaves the paved rung's top (`status=slipping`), says nothing more
     /// while it bleeds, and is announced lost once (`status=feral`, `… lost — back to a road`) the
     /// turn the position reaches the dirt road's top.
+    /// A road's speed as the walking people reads it: its own rung's, a foreigner's share of a
+    /// built one, never slower than a trail, and nothing while its keeping is unpaid.
+    #[test]
+    fn a_roads_travel_multiplier_follows_the_foreign_road_rule() {
+        let ladder = LadderConfig::builtin();
+        let tile = UVec2::new(1, 1);
+        let mut registry = RoadRegistry::default();
+        seat_a_kept_dirt_road(&mut registry, tile, &ladder);
+        let road = registry.road_mut(tile).expect("seated");
+        let keeper = FactionId(1);
+        road.keeper = Some(RoadKeeper {
+            faction: keeper,
+            band: BandId(1),
+        });
+        let stranger = FactionId(keeper.0 + 1);
+        let treaties = crate::treaties::Treaties::default();
+        let access = |people, share| RoadAccess {
+            walker: Walker::new(people, &treaties),
+            foreign: ForeignRoads::new(share, &ladder),
+        };
+        let multiplier =
+            |road: &Road, people, share| road_travel_multiplier(road, &access(people, share));
+        assert_eq!(multiplier(road, keeper, 0.9), 0.6);
+        assert_eq!(multiplier(road, stranger, 1.0), 0.6);
+        assert!((multiplier(road, stranger, 0.9) - 0.6 / 0.9).abs() < 1.0e-6);
+        // A small share is floored at what a trail gives.
+        assert_eq!(multiplier(road, stranger, 0.1), 0.85);
+        assert_eq!(multiplier(road, stranger, 0.0), 0.85);
+
+        let mut treaties = crate::treaties::Treaties::default();
+        treaties.set(
+            keeper,
+            stranger,
+            crate::treaties::TreatyTerms {
+                road_rights: true,
+                ..Default::default()
+            },
+            0,
+        );
+        let with_rights = RoadAccess {
+            walker: Walker::new(stranger, &treaties),
+            foreign: ForeignRoads::new(0.5, &ladder),
+        };
+        assert_eq!(road_travel_multiplier(road, &with_rights), 0.6);
+
+        road.upkeep_demanded = Some(1.0);
+        road.upkeep_supplied = NO_UPKEEP_DEMAND;
+        // Travel reads what the last keeping pass recorded, not the bill standing this instant.
+        assert_eq!(multiplier(road, keeper, 0.9), 0.6);
+        road.travel_kept = road.keeping_is_met();
+        assert_eq!(multiplier(road, keeper, 0.9), TRAVEL_UNCHANGED);
+    }
+
     #[test]
     fn a_kept_road_slipping_is_one_info_line_and_losing_its_rung_one_alert() {
         use crate::resources::{CommandEventLog, SimulationTick};

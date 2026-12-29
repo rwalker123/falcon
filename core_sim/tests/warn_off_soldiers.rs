@@ -21,9 +21,9 @@ use core_sim::{
     build_test_app, open_hostility, recapture_snapshot_in_place, run_turn, scalar_from_f32,
     split_band_from_parent, BandId, CommandEventKind, CommandEventLog, DiplomacyConfigHandle,
     FactionId, GoodsLines, Goodwill, Hostilities, HostilityCause, LaborAllocation, LaborAssignment,
-    LaborConfigHandle, LaborTarget, PopulationCohort, RefusedDemands, ResidentBand, Scalar,
-    SettleConfig, SimulationConfig, SnapshotHistory, SourcePriority, SourceRef, StayContract,
-    StayContracts, StayState, ViewerFaction, DEFAULT_ESCAPEMENT_FLOOR,
+    LaborTarget, PopulationCohort, RefusedDemands, ResidentBand, Scalar, SettleConfig,
+    SimulationConfig, SnapshotHistory, SourcePriority, SourceRef, StayContract, StayContracts,
+    StayState, ViewerFaction, DEFAULT_ESCAPEMENT_FLOOR,
 };
 use shadow_scale_flatbuffers::generated::shadow_scale::sim as fb;
 
@@ -148,11 +148,8 @@ fn rig() -> Rig {
     }
     place(&mut app, home, off);
     sync_order_of_battle_world(&mut app.world);
-    let mut labor = (*app.world.resource::<LaborConfigHandle>().get()).clone();
-    labor.band_move_tiles_per_turn = STRIDE;
-    app.world
-        .resource_mut::<LaborConfigHandle>()
-        .replace(std::sync::Arc::new(labor));
+    common::flatten_land(&mut app.world);
+    common::set_foot_pace(&mut app.world, STRIDE);
     app.world.resource_mut::<SimulationConfig>().fog_enabled = false;
     let rival_id = id_of(&app, rival);
     Rig {
@@ -1082,6 +1079,7 @@ fn hunt_row(id: &str) -> LaborAssignment {
             fauna_id: id.to_string(),
             floor: DEFAULT_ESCAPEMENT_FLOOR,
             move_with_herd: false,
+            leave_kill: false,
         },
         CREW,
     )
@@ -2011,4 +2009,98 @@ fn a_camp_standing_on_the_tile_on_arrival_sends_the_unit_home_unscattered() {
         .resource::<Hostilities>()
         .is_hostile(PLAYER, RIVAL));
     assert_eq!(attacked(&rig.app), 0.0);
+}
+
+// ---- a source nobody can stand on -----------------------------------------------------------
+
+/// Turns a hold is watched once it has begun.
+const HELD_TURNS: u32 = 4;
+
+/// Where the war party of `unit` stands.
+fn party_at(rig: &mut Rig, unit: UnitId) -> UVec2 {
+    let party = core_sim::army::march::find_party(&mut rig.app.world, unit).expect("the party");
+    let tile = rig
+        .app
+        .world
+        .get::<PopulationCohort>(party)
+        .unwrap()
+        .current_tile;
+    rig.app.world.get::<core_sim::Tile>(tile).unwrap().position
+}
+
+fn distance_to_source(rig: &mut Rig, unit: UnitId) -> u32 {
+    let at = party_at(rig, unit);
+    let width = rig.app.world.resource::<core_sim::TileRegistry>().width;
+    core_sim::grid_utils::hex_distance_wrapped(at, rig.source, width, true)
+}
+
+/// The rig with the source turned to water, a reason standing and both rival bands working it.
+fn water_rig() -> Rig {
+    let mut rig = rig();
+    let source = rig.source;
+    common::flood_tile(&mut rig.app.world, source);
+    let (rival, rival_b, third) = (rig.rival, rig.rival_b, rig.third);
+    work(&mut rig, &[rival, rival_b, third]);
+    refuse_demand(&mut rig);
+    rig
+}
+
+fn assert_holds_from_beside(rig: &mut Rig, unit: UnitId) {
+    assert_eq!(
+        distance_to_source(rig, unit),
+        1,
+        "beside the water, not on it"
+    );
+    for _ in 0..HELD_TURNS {
+        run_turn(&mut rig.app);
+    }
+    assert!(holding(&rig.app, unit), "{:?}", phase(&rig.app, unit));
+    assert_eq!(distance_to_source(rig, unit), 1);
+    assert_eq!(rows_on(&rig.app, rig.rival), 0, "the crew is scattered");
+    let source = src(rig);
+    assert_eq!(held_against(&rig.app.world, RIVAL, &source), Some(PLAYER));
+}
+
+#[test]
+fn soldiers_at_a_source_on_known_water_hold_it_from_beside() {
+    let mut rig = water_rig();
+    let unit = send(&mut rig).expect("soldiers are sent at a source on water");
+    march_until_holding(&mut rig, unit);
+    assert_holds_from_beside(&mut rig, unit);
+}
+
+#[test]
+fn soldiers_at_a_source_on_unseen_water_hold_it_from_beside() {
+    let mut rig = water_rig();
+    rig.app.world.resource_mut::<SimulationConfig>().fog_enabled = true;
+    let source = rig.source;
+    rig.app
+        .world
+        .resource_mut::<core_sim::VisibilityLedger>()
+        .get_faction_mut(PLAYER)
+        .expect("the player's map")
+        .mark_unexplored(source.x, source.y);
+    let unit = send(&mut rig).expect("an unseen source is walked toward");
+    march_until_holding(&mut rig, unit);
+    assert_holds_from_beside(&mut rig, unit);
+}
+
+#[test]
+fn soldiers_raze_and_take_a_water_source_from_beside() {
+    for order in ["raze", "take"] {
+        let mut rig = water_rig();
+        let unit = send(&mut rig).expect("sent");
+        march_until_holding(&mut rig, unit);
+        own_patch(&mut rig);
+        let band = (order == "take").then_some(rig.home_id.0);
+        let applied = apply_unit_source(&mut rig.app.world, PLAYER, unit.0, order, band);
+        assert!(applied.is_ok(), "{order}: {applied:?}");
+        assert_eq!(distance_to_source(&mut rig, unit), 1);
+    }
+}
+
+#[test]
+fn soldiers_at_a_source_on_land_stand_on_it() {
+    let (mut rig, unit) = holding_rig();
+    assert_eq!(distance_to_source(&mut rig, unit), 0);
 }

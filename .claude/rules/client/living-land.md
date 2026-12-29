@@ -41,9 +41,20 @@ land does not draw.
   `BandOverlayRenderer._note_foreign_land` adds them to the one people-outline set, so a hex wears one edge per
   people (`warn-off.md` -> "The map outline").
 - **A pen** is one meadow with one fence round its whole footprint, across the map's seam too.
-- **A camp** is a place when its band has the hex to itself. Bands sharing a hex keep their tokens, since a
-  token is how one is picked out. Below `BAND_NAME_PILL_MIN_RADIUS` every band keeps its token, because a few
-  huts cannot be found at that size.
+- **A camp** is drawn for every band in sight. Below `BAND_NAME_PILL_MIN_RADIUS` the bands on a hex keep
+  their token, because a few huts cannot be found at that size.
+- **Bands that share a hex** have a small camp each: a few houses round a fire, up to `MOST_CAMPS`, and a
+  `+N` on the front name for the rest. The selected band's camp stands in front (else the first in the
+  snapshot), so a band past the cap is drawn once it is selected. `camp_places` in `compose.rs` is the one
+  list of where the fires stand, and `LivingLandLayer.shared_camps` hands it to `BandMarkerRenderer`, which
+  hangs each band's own name and marks there. The front name is at its camp's foot and the others are over
+  their roofs, so no name covers the camp in front. No camp makes way for animals: they take
+  `YARD_AMONG_CAMPS`. Changing which camp is in front does not bring its houses up again (`Placed::born`).
+- **A drying rack or a granary** is drawn only once it is built, never as camp scenery. The rack comes from
+  the band's `band_improvements` (`camp_stores:drying_rack`) and moves with its camp. The granary comes from
+  `tile_improvements` (`food_stores:granary`), so it stands on its hex with or without a camp, and stays in
+  the mist. Another people's band publishes no improvements, so their camp never shows a rack. Neither makes
+  way for animals, so their spots in `compose.rs` keep clear of `YARD`. A storage pit has no picture.
 - **Water** takes no ground patch.
 - **A sacred place** of the player's is a cairn with offerings, and **a raised monument** (anyone's, from
   `tile_improvements` at rung `belief:monument`) is the carved standing stone. A monument stands for the
@@ -52,7 +63,7 @@ land does not draw.
 - **A wonder** the player has found (`discovered_sites`) is a gold-tipped peak or a terraced spring under a
   giant tree, and stays in the mist. `Wonder::PAINTED` lists the ones with art by `site_id`; any other keeps
   its icon. How it is drawn is below.
-- **A travelling party** (a trade party, an envoy, a denial party; not a scout, an army or a stationed party) is
+- **A travelling party** (a trade party or an envoy; not a scout, an army or a stationed party) is
   one to three people walking its hex along the way to the next, coloured by a ground mark in its people's
   colour: one person up to a party of one, two to five, three from six (a strength, never a head count).
   `Parties` in `party.rs`. They are drawn from `PARTY_FROM` (the radius the name pill appears at, so the disc and the
@@ -114,7 +125,10 @@ drawn twice and never lost, and a fourth herd on a hex keeps its icon by falling
 
 On drawn land a badge appears only for what the picture cannot say: a step ready, a build under way, a
 stalled build, a pen's size tier.
-A build's progress is a bar along the badge's foot, since there is no ring round an icon to carry it.
+A build's progress is the badge's own edge, filling green from the middle of its top clockwise over a faint
+whole edge (`pill_edge`), since there is no ring round an icon to carry it. A stalled build's is red. The
+badge moves off a band's name (`LivingLandMarks.badge_spot`: under it, or over it when that is off the hex),
+and goes away with the worker counts when **N** turns them off.
 
 A mark takes its icon off the map, so what it names must be visible at every zoom an icon was. `Builder::mark`
 makes the biggest prop of its section a `Hero` when the section has none; `Minor` props fade out far away.

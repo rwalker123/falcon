@@ -104,6 +104,7 @@ pub mod metrics;
 mod mobility;
 mod mobility_config;
 pub mod movement;
+mod movement_config;
 pub mod network;
 mod orders;
 pub mod personalities;
@@ -153,6 +154,7 @@ pub mod telling;
 mod terrain;
 pub mod tile_improvement;
 pub mod trade_history;
+pub mod travel;
 pub mod treaties;
 mod tribe;
 pub mod tribe_levy;
@@ -334,7 +336,7 @@ pub use fauna::{
     project_realized_hunt, quantise_animal_take, quarry_default_hunt_kit, raid_draw,
     raid_probability, raid_proximity, regrow_biomass, regrowth_delta_at, repopulate_fauna,
     resolve_hunt_engagement, resolve_hunt_fight, retreat_band_edge, retreat_mean, retreat_seed,
-    roll_predator_raids, spawn_initial_herds, species_requires_denial, stamp_breeding_gains,
+    roll_predator_raids, spawn_initial_herds, species_forces_floor_zero, stamp_breeding_gains,
     stamp_migratory_game_trails, stay_fraction, sustainable_yield, taken_pen_tiles,
     unqueue_build_and_cancel_ring, viable_marginal_animals, wild_herd_capacity,
     would_be_herders_needed, AnimalTake, Contact, CrewContact, CrewCurve, CrewKeeping,
@@ -528,6 +530,11 @@ pub use mobility::{mobility_tick, HerdFollowSteps, MobilityEntry, MobilityScore}
 pub use mobility_config::{
     load_mobility_config_from_env, MobilityConfig, MobilityConfigHandle, MobilityConfigMetadata,
 };
+pub use movement_config::{
+    load_movement_config_from_env, CostColumn, MovementConfig, MovementConfigError,
+    MovementConfigHandle, MovementConfigMetadata, PaceConfig, RiverCrossingConfig, TravelMode,
+    TravelModes, BUILTIN_MOVEMENT_CONFIG,
+};
 pub use recipes_config::{
     load_recipes_config_from_env, CraftingTuning, RecipeDef, RecipeGrade, RecipeInput,
     RecipeOutput, RecipesConfig, RecipesConfigError, RecipesConfigHandle, RecipesConfigMetadata,
@@ -664,16 +671,16 @@ pub use systems::{
     advance_population_migration, advance_tick, announce_bench_material_short, band_label,
     bench_input_rate, bench_made_rate, bench_material_rate, bench_plan, bench_tiers,
     bill_and_stock_roads, break_off_breeding_excess, bring_the_dropped_party_home,
-    culture_strength, deliver_bench_output, denial_forecast, expedition_returned_event,
-    fold_party_into_band, follow_hunted_herds, grow_faction_roster, hunt_per_worker_provisions,
-    hunt_report_event, hunt_take, joining_pressure, order_rate, output_multiplier,
+    culture_strength, deliver_bench_output, expedition_returned_event, fold_party_into_band,
+    follow_hunted_herds, grow_faction_roster, hunt_per_worker_provisions, hunt_report_event,
+    hunt_take, hunt_take_stopping, joining_pressure, order_rate, output_multiplier,
     party_owes_a_report, prospective_keep_hands, publish_turn_transfers, settle_bands_roadwork,
     settle_scarce_tools, shed_breeding_excess, simulate_population, simulate_power,
     source_has_a_meter_at_risk, split_band_from_parent, split_band_from_parent_with,
     split_refusals, BenchPlan, BenchTiers, BreakOffAsk, BreedingBreakOffs, CulturePressureLedger,
-    CulturePressureReading, DenialForecast, DenialOutcome, HeartLedger, HeartReading, HuntOutcome,
-    JoiningPhase, LineDivision, PartyGear, PartySightings, PoolToolPlan, PowerSimParams, RaidRoll,
-    SplitBand, SplitRefusal, SplitRefusals, ToolClaimStage, TradeDiffusionEvent, POST_RECALLED,
+    CulturePressureReading, HeartLedger, HeartReading, HuntOutcome, JoiningPhase, LineDivision,
+    PartyGear, PartySightings, PoolToolPlan, PowerSimParams, SplitBand, SplitRefusal,
+    SplitRefusals, ToolClaimStage, TradeDiffusionEvent, POST_RECALLED,
 };
 pub use systems::{
     apply_biome_palette_clamp, apply_tag_budget_solver, bias_food_sites_toward_fresh_water,
@@ -937,6 +944,8 @@ pub fn build_headless_app() -> App {
     let control_handle = control_config::ControlConfigHandle::new(control_config);
     let (mobility_config, mobility_metadata) = mobility_config::load_mobility_config_from_env();
     let mobility_handle = mobility_config::MobilityConfigHandle::new(mobility_config);
+    let (movement_config, movement_metadata) = movement_config::load_movement_config_from_env();
+    let movement_handle = movement_config::MovementConfigHandle::new(movement_config);
     let (settlement_stage_config, settlement_stage_metadata) =
         settlement_stage_config::load_settlement_stage_config_from_env();
     let settlement_stage_handle =
@@ -1214,7 +1223,10 @@ pub fn build_headless_app() -> App {
         .insert_resource(mobility_metadata)
         .insert_resource(mobility::MobilityScore::default())
         .insert_resource(mobility::HerdFollowSteps::default())
-        .insert_resource(war::PartyMoves::default())
+        .insert_resource(movement_handle)
+        .insert_resource(movement_metadata)
+        .init_resource::<travel::TravelGrounds>()
+        .insert_resource(movement::TurnWalks::default())
         .insert_resource(war::MarchedThisTurn::default())
         .insert_resource(beat_config_handle)
         .insert_resource(beat_config_metadata)
@@ -1253,7 +1265,6 @@ pub fn build_headless_app() -> App {
         .insert_resource(logistics::LogisticsState::default())
         .insert_resource(writing::FactionBooks::default())
         .insert_resource(visibility::VisibilityLedger::default())
-        .insert_resource(visibility::VisibilitySweepTracker::default())
         .insert_resource(connections::ConnectionLedger::default())
         .insert_resource(connections::GatheringLedger::default())
         .insert_resource(tribe::TribeRegistry::default())
@@ -1988,10 +1999,6 @@ pub fn build_headless_app() -> App {
                     army::pack_sighting::advance_pack_sightings,
                 )
                     .chain(),
-                // Touches only `VisibilitySweepTracker`, so it overlaps the ledger clear rather
-                // than sitting between the two.
-                visibility_systems::prune_sweep_tracker
-                    .before(visibility_systems::calculate_visibility),
                 // **The knowledge rider** reads the tie this turn's contact just refreshed, so it
                 // follows the system that folds contact into the ledger. Its other two channels'
                 // inputs — a shipment landing, a road's keeping paid — are final by this stage

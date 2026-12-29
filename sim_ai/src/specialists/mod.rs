@@ -371,6 +371,7 @@ mod tests {
                 kit_id: None,
                 take_species: Vec::new(),
                 move_with_herd: false,
+                leave_kill: false,
             }
         };
         let commands = vec![

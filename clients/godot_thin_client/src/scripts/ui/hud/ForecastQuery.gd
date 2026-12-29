@@ -4,16 +4,11 @@ class_name ForecastQuery
 ## **THE FORECAST QUERY SEAM** — the client's half of the command socket's second direction
 ## (`sim_runtime/proto/command.proto` → "THE QUERY CHANNEL").
 ##
-## The two pre-launch raid forecasts used to ride the per-turn snapshot: every huntable herd carried a
-## (floor × party) table and a (party) table, pre-computed for ONE kit over a FRESH component set. They
-## were ~93% of a turn's capture and they were WRONG for anyone who had worn their gear or picked
-## another kit. The sheets now ASK, and are answered for their exact (band, kit, party, floor).
+## A forecast that depends on the band, the kit and the crew is ASKED, and answered for exactly those.
 ##
-## **WHY IT IS ITS OWN OBJECT.** Three sheets across two controllers compose a raid — the Band panel's
-## hunting-party and denial forms and the herd drawer's expedition branch — and every one of them needs
-## the same four things: a request id, a rule for which reply is still wanted, a rule for what to show
-## while waiting, and a re-render when the answer lands. That is a seam, not a helper, and two copies of
-## it would drift the moment one sheet learned to keep its last answer and the other did not.
+## **WHY IT IS ITS OWN OBJECT.** Every sheet that asks needs the same four things: a request id, a rule
+## for which reply is still wanted, a rule for what to show while waiting, and a re-render when the answer
+## lands. That is a seam, not a helper, and two copies of it would drift.
 ##
 ## **IT OWNS NO SOCKET.** `Main` injects a sender and pumps the replies in (`set_sender` / `deliver`),
 ## the coordinator-mediation rule: this layer is reachable from the HUD, and the HUD does not reach the
@@ -28,13 +23,9 @@ class_name ForecastQuery
 ## listener re-reads through `view()` and cannot render a reply the seam has already superseded.
 signal answered(subject: String)
 
-# ---- the questions, spelled as `bridge/query.rs` matches them -------------------------------------
-const KIND_DENIAL_RAID := "denial_raid_forecast"
 ## **THE RESIDENT CREW'S TAKE CURVE** — one row per crew size, each row the WHOLE crew's animals per
 ## turn with the engagement, the retreat and the FIGHT already resolved. It is the Assign Herders
-## panel's question, and it is not the trip sheet's: a raid is priced at
-## `combat_config.expedition_danger_multiplier` and a band hunting its own range is not, so the two
-## replies differ by half again in the fight term and neither may borrow the other's rows.
+## panel's question.
 const KIND_HUNT_CREW_TAKE := "hunt_crew_take"
 ## **THE WORK PARTY'S QUESTION** — what a crew brings HOME per turn off a source past the band's
 ## apron, how far it walks, how many are on the road at a time and when the first load lands. One kind
@@ -238,20 +229,6 @@ func _view(subject: String, key: String, accept_stale: bool) -> Dictionary:
 			and Time.get_ticks_msec() - int(entry.get("asked_at", 0)) < STALE_AFTER_MSEC:
 		return {"state": STATE_READY, "answer": answer, "error": ""}
 	return {"state": STATE_PENDING, "answer": {}, "error": ""}
-
-## **HAS THIS QUESTION STOPPED BEING IN FLIGHT?** — true for an answer and for a refusal, false only
-## while one is still coming.
-##
-## It exists for the ONE-SHOT problem, and the sheets' crew auto-fill is what has it: a promise to fill
-## the stepper with the SIM'S plateau is a promise about a number that rides the reply, while the render
-## that ARMS the one-shot is by construction the render that has just asked. Spending it there fills the
-## party from the no-answer fallback and the real answer lands a frame later with nothing left to apply
-## it to — the fill silently becomes "as many hands as the band has", which is a different promise.
-##
-## **A FAILURE COUNTS AS SETTLED**, deliberately: a question that will never be answered must not leave
-## a one-shot armed for the rest of the composing act.
-static func answer_settled(view: Dictionary) -> bool:
-	return String(view.get("state", STATE_PENDING)) != STATE_PENDING
 
 ## Pump the native drain (`CommandBridge.poll_query_replies`) in. Called once a frame by `Main`; an
 ## empty array is the ordinary case and costs nothing.

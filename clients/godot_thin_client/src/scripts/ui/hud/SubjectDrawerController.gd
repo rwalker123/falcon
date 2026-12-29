@@ -205,28 +205,6 @@ func render_subject_drawer(from_selection: bool = false) -> void:
     _drawercompose.refresh_compose_sheet()
     fit_subject_drawer()
 
-## **A FORECAST ANSWER LANDED — redraw only if it is about the party this drawer is showing.**
-##
-## A query triggers no snapshot, so `ForecastQuery.answered` is the only thing that can tell the
-## occupant drawer its `Collapse:` row has an answer. It is deliberately SUBJECT-SCOPED rather than an
-## unconditional `render_subject_drawer()`: the same signal fires on every reply to a compose sheet's
-## stepper, and rebuilding this drawer (which re-runs the height fit) on each of those would reflow the
-## card under a player who is composing something else entirely.
-##
-## The subject is recomposed from the shown party the same way the ask composes it, so a renamed or
-## re-targeted party simply does not match and nothing is redrawn.
-func on_forecast_answered(subject: String) -> void:
-    var unit := _selection.unit()
-    if unit.is_empty() or not bool(unit.get("is_expedition", false)):
-        return
-    if String(unit.get("expedition_mission", "")) != HudExpeditionVocab.EXPEDITION_MISSION_DENY:
-        return
-    var shown := ForecastQuery.subject_of(ForecastQuery.KIND_DENIAL_RAID,
-        int(unit.get("band_id", HudConst.NO_BAND_ID)),
-        String(unit.get("expedition_target_herd", "")).strip_edges())
-    if shown == subject:
-        render_subject_drawer()
-
 ## **THE SIGHTED-ARMY CARD** -- read-only: the `EnemyArmyCard` scouting report, with `Attack` while it is in sight. The button asks the HUD (`army_attack_requested`) to open attack mode;
 ## this controller holds neither the order of battle nor the picker.
 func _render_army_drawer() -> void:
@@ -1619,12 +1597,8 @@ func _render_occupant_drawer(from_selection: bool = false) -> void:
     _occupant_detail.visible = true
     var lines: Array[String] = []
     if not _selection.unit().is_empty():
-        # A launched DENIAL party's `Collapse:` row is a forecast QUERY, and the ask belongs to a
-        # controller (`BandPanelController.launched_party_denial_view` — one seam, one request-id
-        # stream). It answers `{}` for anything else, which renders no row at all.
         lines = _banddetail.unit_summary_lines(
             _selection.unit(), _selectioncard.selected_terrain_label(), ctx, true,
-            _bandpanel.launched_party_denial_view(_selection.unit()),
             _band_labor.terrain_rating_at(int(_selection.unit().get("current_x", -1)),
                 int(_selection.unit().get("current_y", -1))) if _band_labor != null else "")
     elif not _selection.herd().is_empty():
@@ -1646,7 +1620,8 @@ func _render_occupant_drawer(from_selection: bool = false) -> void:
                 SourceForecast.build_crew_staffed(_selection.herd(), HudComposeVocab.BARE_FORECAST_PREFIX)),
             SourceForecast.build_crew_staffed(_selection.herd(), HudComposeVocab.BARE_FORECAST_PREFIX), ctx,
             _band_labor.working_floor_hunt(String(_selection.herd().get("id", ""))),
-            _band_labor.builder_label(RungQuotes.builder_band(_selection.herd())))
+            _band_labor.builder_label(RungQuotes.builder_band(_selection.herd())),
+            _band_labor.builder_label(int(_selection.herd().get("heading_for_band", HudConst.NO_BAND_ID))))
     _occupant_detail.text = DetailFormat.detail_bbcode(lines, ctx)
     # …and the animal web's half of the same hover, on the drawer that describes one herd.
     DetailFormat.wire_row_hovers(_occupant_detail, ctx)

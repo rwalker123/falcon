@@ -644,6 +644,8 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
                 .position(|candidate| candidate == branch)
                 .unwrap_or_default();
             let apron = crate::work_party::party_begins_past(&labor);
+            let ground = crate::travel::TravelGrounds::in_world(world)
+                .ground(view.faction, crate::travel::Traveller::WorkParty.class());
             let fog = sim_config.fog_enabled;
             let visibility = world.get_resource::<crate::visibility::VisibilityLedger>();
             let sites = world.get_resource::<crate::FoodSiteRegistry>();
@@ -662,7 +664,11 @@ fn candidates(world: &World, view: &BandView, bands: &[BandView]) -> Vec<Candida
                 let unseen = fog
                     && !visibility
                         .is_some_and(|ledger| ledger.is_discovered(view.faction, tile.x, tile.y));
-                if distance > apron.min(fence) || worked || unseen {
+                if distance > fence
+                    || !crate::work_party::in_apron(&ground, at, tile, apron)
+                    || worked
+                    || unseen
+                {
                     continue;
                 }
                 // **A site two of the player's bands want goes to the band whose camp is closer**: a nearer
@@ -954,6 +960,8 @@ fn low_yield_hands(cohort: &PopulationCohort, allocation: &LaborAllocation, shar
                     == Some(crate::keep_on_hand::FOOD_KIND)
             })
         })
+        // A hunt that leaves its kill pays nothing on purpose.
+        .filter(|(_, row)| !crate::work_party::leaves_the_kill(&row.target, row.party.is_some()))
         .filter_map(|(index, row)| {
             let heads = row.staffing.kitted + row.staffing.bare;
             if heads == 0 {

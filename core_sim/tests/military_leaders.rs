@@ -29,9 +29,9 @@ use core_sim::{
     advance_leadership, build_test_app, check_leader_agreement, leader_threshold,
     recapture_snapshot_in_place, run_turn, BandId, BandLeadership, CommandConfig,
     CommandConfigHandle, CommandEventKind, CommandEventLog, Deeds, FactionId, LaborAllocation,
-    LaborConfigHandle, LaborTarget, LeaderHome, LeaderId, LeaderNameCatalogHandle, LeaderPost,
-    LeaderRegistry, LeaderSpecialty, LeadershipConfigHandle, PopulationCohort, Scalar,
-    SimulationConfig, SimulationTick, SnapshotHistory, Tile, TileRegistry, ViewerFaction,
+    LaborTarget, LeaderHome, LeaderId, LeaderNameCatalogHandle, LeaderPost, LeaderRegistry,
+    LeaderSpecialty, LeadershipConfigHandle, PopulationCohort, Scalar, SimulationConfig,
+    SimulationTick, SnapshotHistory, Tile, TileRegistry, ViewerFaction,
 };
 use sim_runtime::{CommandRangeQuery, QueryPayload, QueryReply};
 use sim_schema::{UnitState, WorldSnapshot};
@@ -99,6 +99,7 @@ fn move_band(app: &mut App, entity: Entity, to: UVec2) {
 fn squad_rig() -> Rig {
     let mut app = build_test_app();
     run_turn(&mut app);
+    common::flatten_land(&mut app.world);
     let (entity, tile) = {
         let mut query = app
             .world
@@ -778,7 +779,7 @@ fn a_short_levy_staffs_the_headquarters_before_the_squads() {
 fn a_headquarters_walks_to_each_kind_of_goal_and_follows_it() {
     let mut rig = rig();
     let (guard, squad, kin) = (rig.guard, rig.squad, rig.kin);
-    let hq = |rig: &Rig| oob(rig).units[&guard].headquarters.unwrap();
+    let hq = |rig: &Rig| oob(rig).units[&guard].headquarters.clone().unwrap();
     let walk = |rig: &mut Rig| {
         for _ in 0..(FAR * 3) {
             walk_headquarters(&mut rig.app.world);
@@ -842,6 +843,94 @@ fn a_headquarters_walks_to_each_kind_of_goal_and_follows_it() {
     .is_err());
 }
 
+/// Rings `at` with high mountain that nobody on foot may cross, and lifts the fog.
+fn seal_off(rig: &mut Rig, at: UVec2) {
+    let mut movement = (*rig
+        .app
+        .world
+        .resource::<core_sim::MovementConfigHandle>()
+        .get())
+    .clone();
+    movement.modes.foot.closed_terrain = vec![sim_runtime::TerrainType::AlpineMountain];
+    rig.app
+        .world
+        .resource_mut::<core_sim::MovementConfigHandle>()
+        .replace(Arc::new(movement));
+    rig.app.world.resource_mut::<SimulationConfig>().fog_enabled = false;
+    let ring: Vec<Entity> = {
+        let registry = rig.app.world.resource::<TileRegistry>();
+        (0..core_sim::grid_utils::HEX_DIRECTION_COUNT)
+            .filter_map(|side| {
+                core_sim::grid_utils::hex_neighbor(
+                    at.x,
+                    at.y,
+                    side,
+                    registry.width,
+                    registry.height,
+                    true,
+                )
+            })
+            .filter_map(|(x, y)| registry.index(x, y))
+            .collect()
+    };
+    for entity in ring {
+        rig.app.world.get_mut::<Tile>(entity).unwrap().terrain =
+            sim_runtime::TerrainType::AlpineMountain;
+    }
+}
+
+/// **A headquarters whose way closes turns for its home camp, its people are told once, and the same
+/// hex is then refused as an order and answered as out of reach.**
+#[test]
+fn a_headquarters_with_no_way_turns_back_and_the_hex_is_then_refused() {
+    let mut rig = rig();
+    let guard = rig.guard;
+    let hex = UVec2::new(rig.at.x, rig.at.y + FAR);
+    let order = |rig: &mut Rig| {
+        apply_unit_headquarters(
+            &mut rig.app.world,
+            PLAYER,
+            guard.0,
+            HeadquartersOrder::At(hex),
+        )
+    };
+    let hq = |rig: &Rig| oob(rig).units[&guard].headquarters.clone().unwrap();
+    order(&mut rig).expect("the way is open");
+    walk_headquarters(&mut rig.app.world);
+    assert_ne!(hq(&rig).tile, rig.at, "it set out");
+
+    seal_off(&mut rig, hex);
+    for _ in 0..(FAR * 3) {
+        walk_headquarters(&mut rig.app.world);
+    }
+    assert_eq!(hq(&rig).tile, rig.at, "it is back in its home camp");
+    assert_eq!(hq(&rig).goal, HeadquartersGoal::Camp(rig.home));
+    let said = rig
+        .app
+        .world
+        .resource::<CommandEventLog>()
+        .iter()
+        .filter(|entry| entry.label.contains(core_sim::movement::NO_WAY_THROUGH))
+        .count();
+    assert_eq!(said, 1);
+
+    let refusal = order(&mut rig).expect_err("its people know there is no way");
+    assert!(format!("{refusal:?}").contains(core_sim::movement::NO_WAY_THROUGH));
+    assert_eq!(hq(&rig).goal, HeadquartersGoal::Camp(rig.home));
+
+    let query = QueryPayload::CommandRange(CommandRangeQuery {
+        faction_id: PLAYER.0,
+        unit_id: guard.0,
+        leader_id: 0,
+        x: hex.x,
+        y: hex.y,
+    });
+    match answer_forecast_query(&mut rig.app.world, &query) {
+        QueryReply::CommandRange(reply) => assert!(reply.no_way),
+        other => panic!("{other:?}"),
+    }
+}
+
 #[test]
 fn an_unguarded_headquarters_is_overrun_and_a_guarded_one_holds_until_its_guard_falls() {
     let mut rig = rig();
@@ -892,7 +981,7 @@ fn an_unguarded_headquarters_is_overrun_and_a_guarded_one_holds_until_its_guard_
         .get::<PopulationCohort>(rig.home_entity)
         .unwrap();
     assert!(cohort.working < people_before, "its people die");
-    let held = oob(&rig).units[&guard].headquarters.unwrap();
+    let held = oob(&rig).units[&guard].headquarters.clone().unwrap();
     assert_eq!(held.goal, HeadquartersGoal::Camp(rig.home));
 
     // Out in the open, unguarded, the enemy beside it.
@@ -1075,6 +1164,8 @@ fn a_squad_on_its_hex_guards_a_headquarters_until_it_breaks() {
 #[test]
 fn the_query_answers_what_the_battle_applies() {
     let mut rig = rig();
+    // Unseen ground costs more, so the walk is timed over ground its people see.
+    rig.app.world.resource_mut::<SimulationConfig>().fog_enabled = false;
     let leader = mint(&mut rig.app, PLAYER, SEASONED);
     let (guard, squad) = (rig.guard, rig.squad);
     assign(&mut rig, leader, guard).unwrap();
@@ -1095,16 +1186,21 @@ fn the_query_answers_what_the_battle_applies() {
     let here = ask(&mut rig, at.x, at.y);
     assert_eq!(here.units_in, vec![squad.0]);
     assert!(here.full.contains(&(at.x, at.y)));
-    let far = ask(&mut rig, at.x, at.y + here.range * 2);
+    let far_hexes = here.range * 2;
+    let far = ask(&mut rig, at.x, at.y + far_hexes);
     assert_eq!(far.units_out, vec![squad.0]);
     let pace = rig
         .app
         .world
-        .resource::<LaborConfigHandle>()
+        .resource::<core_sim::MovementConfigHandle>()
         .get()
-        .band_move_tiles_per_turn;
+        .pace
+        .on_foot;
     assert_eq!(here.turns_away, 0);
-    assert_eq!(far.turns_away, (here.range * 2).div_ceil(pace));
+    assert_eq!(
+        far.turns_away,
+        (far_hexes * core_sim::travel::TRAVEL_UNITS_PER_HEX).div_ceil(pace)
+    );
     assert!(lead_of(&rig, squad) > 0.0);
 
     // A Squad's answer is what it would fight at with that leader: what it then does fight at.

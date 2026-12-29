@@ -610,14 +610,17 @@ impl Placed {
     }
 
     /// When the prop standing here, if it is the same one, first came up. A wonder is the same one
-    /// wherever on its hex it stands.
+    /// wherever on its hex it stands, and so are the houses of bands that share a hex: selecting another
+    /// band brings its camp to the front, which builds nothing.
     fn born(&self, prop: &Prop) -> Option<f32> {
+        let shared = !self.input.beside.is_empty();
         self.scene
             .props
             .iter()
             .position(|p| {
                 p.still == prop.still
                     && (prop.rank == Rank::Wonder
+                        || (shared && p.fixed && prop.fixed)
                         || ((p.x - prop.x).abs() < SAME_PLACE && (p.y - prop.y).abs() < SAME_PLACE))
             })
             .map(|i| self.prop_born[i])
@@ -810,7 +813,8 @@ fn smoke(canvas: &mut Canvas, x: f32, y: f32, size: f32, t: f32, seed: f32, alph
 #[cfg(test)]
 mod tests {
     use super::super::compose::{
-        Deposit, HerdInput, Keep, PlantRung, Plants, Side, Wonder, WoodRung, SIDES,
+        CampInput, CampSize, Deposit, HerdInput, Keep, PlantRung, Plants, Side, Wonder, WoodRung,
+        SIDES,
     };
     use super::*;
 
@@ -989,6 +993,30 @@ mod tests {
         };
         let there = painted(&mut w, still);
         assert!(near(there.1, end.1) && near(there.2, end.2));
+    }
+
+    #[test]
+    fn bringing_another_camp_to_the_front_builds_nothing() {
+        let mut w = world();
+        let village = CampInput {
+            size: CampSize::Village,
+            rack: false,
+        };
+        let tents = CampInput {
+            size: CampSize::Nomadic,
+            rack: false,
+        };
+        let hex = |front: CampInput, behind| HexInput {
+            col: 2,
+            row: 2,
+            seen: true,
+            camp: Some(front.size),
+            beside: vec![behind],
+            ..HexInput::default()
+        };
+        w.set_scene(vec![hex(village, tents)], &[], 0.0);
+        w.set_scene(vec![hex(tents, village)], &[], 50.0);
+        assert!(w.hexes[&(2, 2)].prop_born.iter().all(|t| *t == ALWAYS));
     }
 
     #[test]

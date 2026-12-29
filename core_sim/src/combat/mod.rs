@@ -1120,7 +1120,7 @@ const WHOLE_UNIT_EPSILON: f32 = 1e-4;
 ///
 /// # Banking damage is legitimate where banking a ceiling was not
 ///
-/// `Herd::hunt_credit`'s resident-band arm was deleted because the escapement ceiling is a **stock**
+/// The escapement ceiling is never banked, because it is a **stock**
 /// — the biomass standing above the floor — and accumulating a stock compounds it: the herd would
 /// hand over its whole surplus every turn *plus* everything it had already given (§7). **Damage is a
 /// flow**, a rate of harm per turn, and an accumulator is the correct integral of a rate. A stock
@@ -1181,8 +1181,8 @@ impl DamageLedger {
     /// but a projection reads the same binomial's **mean** — so a party working three wary goats
     /// presents `standing = 1.2` one turn and `0.8` the next. Banking across those turns is what
     /// makes the projected kill rate equal the expectation the live take pays; clamping the total
-    /// made every such projection report a raid that kills nothing, for ever — a
-    /// `DenialOutcome::Repelled` on a herd a real party erases in two turns.
+    /// made every such projection report a party that kills nothing, for ever —
+    /// "repelled" on a herd a real party erases in two turns.
     pub fn strike(&mut self, damage: f32, profile: &CombatStats, standing: f32) -> f32 {
         self.strike_blow(damage, profile, standing).units_down
     }
@@ -2061,7 +2061,7 @@ mod tests {
     }
 
     /// **A FRACTIONAL standing count still completes a body, at the rate it implies.** The root
-    /// cause of the denial forecast reporting *"never collapses"* on a herd a real party erased in
+    /// cause of a finish forecast reporting *"never collapses"* on a herd a real party erased in
     /// two turns: a projection's retreat reads the binomial's **mean**, so it presents a `standing`
     /// below one animal, and clamping the running bank to `standing × durability` put that bank
     /// permanently under one body's worth — `down == 0` on every turn, for any damage, for ever.

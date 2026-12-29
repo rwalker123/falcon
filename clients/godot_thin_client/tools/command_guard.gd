@@ -102,7 +102,7 @@ const BAND_ENTITY := 904
 ## The band's durable `PopulationCohortState.bandId`: the ONE handle a command may name.
 const BAND_ID := 71204
 
-## The same pair for a detached denial party — `recall_expedition` takes its band id too.
+## The same pair for a detached party — `recall_expedition` takes its band id too.
 const PARTY_ENTITY := 952
 const PARTY_ID := 71252
 
@@ -142,7 +142,7 @@ const FAR_HERD_Y := 20
 ## One Wild Boar's worth of food.
 const FOOD_PER_ANIMAL := 4.0
 ## The band's largest party.
-const RAID_MAX_PARTY := 8
+const MAX_PARTY := 8
 
 # ---- The SHIPMENT's fixture (arc #527, issue #517) ----------------------------------------------
 
@@ -255,7 +255,6 @@ func _ready() -> void:
 	await _drive_recall_expedition()
 	await _drive_split_band()
 	await _drive_far_herd_assign_labor()
-	await _drive_send_denial_raid()
 	await _drive_assign_labor_kits()
 	await _drive_work_priority()
 	_drive_band_order()
@@ -587,7 +586,7 @@ func _drive_move_band() -> void:
 ## **A NON-DEFAULT KIT, so the line carries the `kit <id>` tail rather than omitting it.**
 ## `Main._kit_token` omits the token when the selection equals the job default — which is the shipped
 ## case and is byte-identical to the pre-picker line — so composing `ranging` here would assert
-## nothing about the kit at all. The hunt and denial drives take the same precaution for the same
+## nothing about the kit at all. The hunt drives take the same precaution for the same
 ## reason, and `_record` fails loudly if a drive ever composes the default by accident.
 func _drive_send_expedition() -> void:
 	var band: Dictionary = _hud._band_labor.panel_band()
@@ -624,26 +623,6 @@ func _drive_split_band() -> void:
 	_hud._bandpanel._on_split_band_pressed(_band_fixture(), SPLIT_WORKERS)
 	await _settle()
 
-## `send_denial_raid` (`docs/plan_denial_raid.md`) — the Deny verb's sheet on the band's drawer, its send
-## arming the herd pick, then the click on the herd. Its
-## own driver and its own confirm meta, because it is its own command: the grammar is CLOSED at four
-## tokens (`send_denial_raid <faction> <band> <party> <fauna_id>`) and a fifth is a hard parse error,
-## so a payload that picked up a floor or a fill target would be REJECTED by the real parser this
-## gate runs — which is exactly the assertion worth having, and one no client-side test can make.
-func _drive_send_denial_raid() -> void:
-	_hud._selection.clear()
-	var herd := _far_herd_fixture()
-	_open_verb_sheet(HudComposeVocab.COMPOSE_MISSION_DENY)
-	# The one order the closed four-token grammar still admits, and the reason this drive matters
-	# most: a `kit <id>` pair the parser refuses would be a hard parse error here.
-	_hud._compose.set_party_kit_id(BandFx.KIT_ID_NONE)
-	_hud._bandpanel.rerender()
-	await _settle()
-	_press_meta_button(_hud.allocation_panel, HudWidgets.SEND_DENIAL_CONFIRM_META, "deny verb sheet")
-	await _settle()
-	_hud.notify_targeting_click({"x": FAR_HERD_X, "y": FAR_HERD_Y, "herds": [herd]})
-	await _settle()
-
 ## **A HERD PAST THE APRON COMMITS `assign_labor`** — the herd drawer's sheet, pressed on a herd
 ## beyond the band's `band_work_range` (`docs/plan_civilization_steps.md` §One work party). The gate
 ## proves the far sheet emits the ordinary hunt line the real parser takes.
@@ -663,7 +642,7 @@ func _drive_far_herd_assign_labor() -> void:
 	_press_meta_button(_hud, HudWidgets.COMPOSE_COMMIT_META, "far herd compose")
 	await _settle()
 
-## `assign_labor` with the KIT TAIL, on ALL THREE grammars (`docs/plan_denial_raid.md`). The drive
+## `assign_labor` with the KIT TAIL, on ALL THREE grammars. The drive
 ## above emits the untailed line (it names no kit, so the job default stands and the token is
 ## omitted); this one emits the tailed twin of each, which is what puts `kit <id>` in front
 ## of the real parser on the forage grammar's two optional positionals, on the hunt grammar, and on a
@@ -691,6 +670,13 @@ func _drive_assign_labor_kits() -> void:
 		BandFx.KIT_ID_NONE, PackedStringArray(), true)
 	await _settle()
 	_assert_follow_token_is_last(band)
+	# **LEAVE THE KILL — the bare `leave_kill` token**, which only an Everything floor can send. Driven
+	# through the real emitter so the real parser reads the line the ticked sheet sends.
+	_hud._emit_assign_labor(band, SourceForecast.LABOR_KIND_HUNT, PARTY_WORKERS,
+		int(band.get("current_x", 0)), int(band.get("current_y", 0)), NEAR_HERD_ID,
+		SourceForecast.FLOOR_MIN, "", SourceForecast.IMPROVEMENT_NONE,
+		BandFx.KIT_ID_NONE, PackedStringArray(), false, true)
+	await _settle()
 	# **THE NEED ROW — `hunt <herd> <floor> 0 follow`** (hunting by need): a followed hunt row with NO
 	# standing workers, which the sim musters a crew for on its own. Driven through the real emitter so
 	# the real parser reads the zero-count line the ticked sheet sends.
@@ -1244,8 +1230,6 @@ func _connect_recorders() -> void:
 		_record("move_band", p, MAIN_SCRIPT.format_move_band(p)))
 	_hud.send_expedition_requested.connect(func(p: Dictionary) -> void:
 		_record("send_expedition", p, MAIN_SCRIPT.format_send_expedition(p), {}, _take_expectation()))
-	_hud.send_denial_raid_requested.connect(func(p: Dictionary) -> void:
-		_record("send_denial_raid", p, MAIN_SCRIPT.format_send_denial_raid(p)))
 	_hud.recall_expedition_requested.connect(func(p: Dictionary) -> void:
 		_record("recall_expedition", p, MAIN_SCRIPT.format_recall_expedition(p)))
 	_hud.split_band_requested.connect(func(p: Dictionary) -> void:
@@ -1509,7 +1493,6 @@ func _drive_road_abandon() -> void:
 ## answer means.
 const KIT_BEARING_KINDS := {
 	"assign_labor": true,
-	"send_denial_raid": true,
 	# The SCOUTING party's kit — the `expedition` job's, not the hunt one's. It joined this list when
 	# a ranging party stopped inheriting the hunt default and got a kit the player picks.
 	"send_expedition": true,
@@ -1621,7 +1604,7 @@ const ASSIGN_LABOR_UNKNOWN_ROLE := "stonemason"
 ## a tile, a material AND an optional floor, where every role in that list takes a bare worker count. It is
 ## driven here for the reason the whole sweep exists: a grammar the server's dispatch takes and
 ## `sim_runtime::command_text` does not is refused INSIDE the client, with nothing failing anywhere.
-const ASSIGN_LABOR_GRAMMAR_DRIVES := 12
+const ASSIGN_LABOR_GRAMMAR_DRIVES := 13
 
 ## …and the BARE `builders` line beside its tailed one — the exact line the pool's `+` emits — plus the
 ## FAR HERD's commit (`_drive_far_herd_assign_labor`), the hunt line a sheet past the apron sends.
@@ -1629,7 +1612,7 @@ const ASSIGN_LABOR_BARE_DRIVES := 1
 
 ## What `EXPECTED_KINDS` must say for `assign_labor`. Spelled here because a `const` initializer
 ## cannot call `Array.size()`, and re-derived at runtime so the two cannot drift.
-const ASSIGN_LABOR_EXPECTED := 16
+const ASSIGN_LABOR_EXPECTED := 17
 
 ## **THE LIST ABOVE IS THE WHOLE OF WHAT THE CLIENT CAN SAY, ASSERTED RATHER THAN TRUSTED.**
 ##
@@ -1737,8 +1720,6 @@ const EXPECTED_KINDS := {
 	# FIVE — every form a queue row can withdraw: patch, herd, working, road, and a band improvement's
 	# `branch=<id>` (one per band-kind branch in `BAND_BRANCHES`, which is one).
 	"unqueue": 5,
-	# ONE — the Deny verb's sheet, opened on the herd its pick landed on, is the raid's only launch site.
-	"send_denial_raid": 1,
 	# ONE — the Trade verb's sheet is the shipment's only launch site, and one line carries every pile.
 	"send_trade_expedition": 2,
 	# EARLY DIPLOMACY (#233) — see `_drive_diplomacy`. SEVEN answers (refuse, a bare accept, an offer's
@@ -2314,7 +2295,7 @@ func _band_fixture() -> Dictionary:
 		"carry_fodder_weight": TRADE_FODDER_CARRY_WEIGHT,
 		"output_multiplier": 1.0,
 		"work_range": BAND_WORK_RANGE,
-		"max_expedition_party_size": RAID_MAX_PARTY,
+		"max_expedition_party_size": MAX_PARTY,
 		"band_move_tiles_per_turn": 1.0,
 		"hunt_per_worker_provisions": 0.4,
 		"labor_assignments": [],
@@ -2353,7 +2334,7 @@ func _connection_fixtures() -> Array:
 func _units(ticks: int) -> float:
 	return float(ticks) / pow(10.0, MAIN_SCRIPT.SIM_SCALAR_DECIMALS)
 
-## A detached denial party homed on the band above — the `recall_expedition` subject.
+## A detached scouting party homed on the band above — the `recall_expedition` subject.
 func _party_fixture() -> Dictionary:
 	return {
 		"id": "Hunters 1",
@@ -2365,9 +2346,8 @@ func _party_fixture() -> Dictionary:
 		"current_y": BAND_Y,
 		"turns_of_food": 8.0,
 		"is_expedition": true,
-		"expedition_mission": "deny",
-		"expedition_phase": "hunting",
-		"expedition_target_herd": FAR_HERD_ID,
+		"expedition_mission": "scout",
+		"expedition_phase": "outbound",
 		"home_band_entity": BAND_ENTITY,
 	}
 
@@ -2387,8 +2367,7 @@ func _near_herd_fixture() -> Dictionary:
 		"biomass": 90.0, "carrying_capacity": 100.0, "provisions_per_biomass": 0.0125,
 	}
 
-## A herd BEYOND the band's apron — so the herd drawer's compose posts a work party, and the Deny
-## verb's pick has a quarry to land on.
+## A herd BEYOND the band's apron — so the herd drawer's compose posts a work party.
 func _far_herd_fixture() -> Dictionary:
 	return {
 		"id": FAR_HERD_ID, "species": "Wild Boar",

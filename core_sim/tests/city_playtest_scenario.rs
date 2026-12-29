@@ -364,6 +364,7 @@ fn a_drying_rack_queued_in_every_band_is_crewed_on_the_next_turn() {
             kit_id: None,
             take_species: Vec::new(),
             move_with_herd: false,
+            leave_kill: false,
         };
         core_sim::labor_commands::apply_assign_labor(&mut app.world, *faction, Some(band.0), crew)
             .unwrap_or_else(|refusal| {

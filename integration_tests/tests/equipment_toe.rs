@@ -160,6 +160,7 @@ fn hunting_world_at(
                     fauna_id: HERD_ID.to_string(),
                     floor: SHALLOW_FLOOR,
                     move_with_herd: false,
+                    leave_kill: false,
                 },
                 workers: crew.unwrap_or(workers).max(1),
                 kit: None,
@@ -962,7 +963,7 @@ fn the_sled_does_not_touch_foraging() {
     );
 }
 
-/// **Each kit wears on its OWN quantum, and only on it** (`docs/plan_denial_raid.md` §1.2 — wear
+/// **Each kit wears on its OWN quantum, and only on it** (`.claude/rules/core_sim/equipment.md` — wear
 /// tracks USE). A band that hunts but does not gather must finish the run with whole baskets, and one
 /// that gathers but does not hunt with a whole sled. Both directions, with the used kit's wear
 /// asserted positive so the untouched one is a real absence rather than a dead system.
@@ -1116,8 +1117,8 @@ fn the_durability_cliff_is_a_step_not_a_taper() {
 // ---------------------------------------------------------------------------------------------
 
 /// **A party that swings at nothing loses no durability, however long it works.**
-/// `plan_denial_raid.md` §1.2 depends on this: a turn-based clock would charge an idle march the same
-/// as a slaughter, which would make denial free. Same world, same turn count, different *work*.
+/// The wear rule depends on this: a turn-based clock would charge an idle march the same
+/// as a slaughter. Same world, same turn count, different *work*.
 #[test]
 fn wear_is_charged_for_work_not_for_turns_elapsed() {
     // Posted, so the hunt hauls and its sled is in play beside its spears.
@@ -1518,7 +1519,7 @@ fn worn(entries: &[(&str, f32)]) -> BandEquipment {
 /// ring every single turn. If `WearQuantum::TileRevealed` had been charged for *tiles seen* — or for
 /// any reveal rather than a scout vantage's — a camp that never staffed a scout would still spend
 /// wayfinding gear simply by existing, which is exactly the "an idle march costs the same as a
-/// slaughter" failure `docs/plan_denial_raid.md` §1.2 forbids.
+/// slaughter" failure `.claude/rules/core_sim/equipment.md` forbids.
 ///
 /// So: same world, same turn count, same fog being revealed by the band itself — **the difference is
 /// solely whether anyone is staffing Scout**. Paired with the liveness half in
@@ -2177,6 +2178,7 @@ fn report_the_strike_wear_the_shipped_opening_pays() {
                 // the run measures a steady hunt rather than a herd being stripped to nothing.
                 floor: core_sim::MSY_BIOMASS_FRACTION,
                 move_with_herd: false,
+                leave_kill: false,
             },
             workers: workers.max(1),
             kit: None,

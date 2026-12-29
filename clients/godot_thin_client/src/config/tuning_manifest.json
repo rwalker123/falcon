@@ -89,17 +89,6 @@
           "hint": "How far from camp a crew may work a source."
         },
         {
-          "pointer": "/band_move_tiles_per_turn",
-          "label": "Band move rate",
-          "type": "int",
-          "min": 1,
-          "max": 6,
-          "step": 1,
-          "default": 1,
-          "unit": "hexes/turn",
-          "hint": "Tiles a band covers per turn when relocating."
-        },
-        {
           "pointer": "/food_first_window_turns",
           "label": "Food-first look-ahead (turns)",
           "type": "int",
@@ -691,6 +680,68 @@
       ]
     },
     {
+      "kind": "movement",
+      "label": "Movement",
+      "env_var": "MOVEMENT_CONFIG_PATH",
+      "params": [
+        {
+          "pointer": "/pace/on_foot",
+          "label": "Walking pace",
+          "type": "float",
+          "min": 0.1,
+          "max": 10,
+          "step": 0.1,
+          "default": 1.5,
+          "unit": "hexes/turn",
+          "hint": "Hexes of open ground a party on foot covers in a turn."
+        },
+        {
+          "pointer": "/pace/scouts",
+          "label": "Scouts' pace",
+          "type": "float",
+          "min": 0.1,
+          "max": 10,
+          "step": 0.1,
+          "default": 2.0,
+          "unit": "hexes/turn",
+          "hint": "Hexes of open ground a scout party covers in a turn."
+        },
+        {
+          "pointer": "/unseen_cost",
+          "label": "Unseen ground",
+          "type": "float",
+          "min": 0.1,
+          "max": 10,
+          "step": 0.05,
+          "default": 1.3,
+          "unit": "open hexes",
+          "hint": "What a party expects a hex nobody has seen to cost, counted in hexes of open ground."
+        },
+        {
+          "pointer": "/river_crossing/minor",
+          "label": "Minor river crossing",
+          "type": "float",
+          "min": 0,
+          "max": 10,
+          "step": 0.05,
+          "default": 0.25,
+          "unit": "open hexes",
+          "hint": "Extra walking it takes to cross a minor river, counted in hexes of open ground."
+        },
+        {
+          "pointer": "/river_crossing/major",
+          "label": "Major river crossing",
+          "type": "float",
+          "min": 0,
+          "max": 10,
+          "step": 0.05,
+          "default": 1.0,
+          "unit": "open hexes",
+          "hint": "Extra walking it takes to cross a major river, counted in hexes of open ground."
+        }
+      ]
+    },
+    {
       "kind": "mobility",
       "label": "Mobility",
       "env_var": "MOBILITY_CONFIG_PATH",
@@ -732,7 +783,7 @@
           "min": 0.5,
           "max": 6,
           "step": 0.5,
-          "default": 1.0,
+          "default": 1.5,
           "unit": "hexes",
           "hint": "Hexes a band must step in one turn, following a herd (grazing or migrating), to earn the full distance points. Matches a band's walking speed, so walking every turn saturates it."
         }
@@ -1810,7 +1861,7 @@
     },
     {
       "kind": "intensification_ladder",
-      "label": "Messengers",
+      "label": "Messengers and roads",
       "env_var": "INTENSIFICATION_LADDER_PATH",
       "params": [
         {
@@ -1845,6 +1896,39 @@
           "default": 80,
           "unit": "practice",
           "hint": "Practice a people needs to learn Messengers. Low: learned almost at once. High: a long wait."
+        },
+        {
+          "pointer": "/rungs/7/route_payoff/travel_multiplier",
+          "label": "Trail walking cost",
+          "type": "float",
+          "min": 0.05,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.85,
+          "unit": "× time",
+          "hint": "Time to walk onto a hex with a trail, as a share of the bare ground's. 1: no faster. A better road may not be slower than a worse one."
+        },
+        {
+          "pointer": "/rungs/8/route_payoff/travel_multiplier",
+          "label": "Dirt road walking cost",
+          "type": "float",
+          "min": 0.05,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.6,
+          "unit": "× time",
+          "hint": "Time to walk onto a hex with a dirt road, as a share of the bare ground's. 1: no faster. A better road may not be slower than a worse one."
+        },
+        {
+          "pointer": "/rungs/9/route_payoff/travel_multiplier",
+          "label": "Paved road walking cost",
+          "type": "float",
+          "min": 0.05,
+          "max": 1,
+          "step": 0.05,
+          "default": 0.35,
+          "unit": "× time",
+          "hint": "Time to walk onto a hex with a paved road, as a share of the bare ground's. 1: no faster. A better road may not be slower than a worse one."
         }
       ]
     },

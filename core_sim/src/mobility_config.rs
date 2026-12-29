@@ -217,10 +217,10 @@ mod tests {
 
     #[test]
     fn the_distance_reference_matches_the_shipped_walking_pace() {
-        let labor = crate::labor_config::LaborConfig::builtin();
+        let movement = crate::movement_config::MovementConfig::builtin();
         assert_eq!(
             MobilityConfig::builtin().references.hexes_per_turn,
-            labor.band_move_tiles_per_turn as f32,
+            movement.pace.on_foot as f32 / crate::travel::TRAVEL_UNITS_PER_HEX as f32,
             "a band walking every turn at full pace saturates the distance input"
         );
     }

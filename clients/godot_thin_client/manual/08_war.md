@@ -45,7 +45,7 @@ The **Military** tab of your people's page (a fourth column beside Work and Part
 - **Command range.** A headquarters with a leader gives full help to its Squads within its range, less further out, and none past that. Roads between your camps carry word further. Select a headquarters to see the split, and **Show on the map** to see the range drawn: a solid line where full help ends, a dashed line where help stops, and an amber outline on your Squads outside full help.
 - **The range mark.** In the order of battle, three small bars beside a unit's leader show whether the leaders above it are close enough. All green: each one gives all their help there. Part filled: only some do. Empty and amber: none do. Hover the unit to see how far away each one is.
 - **How many units it handles.** A headquarters handles **4 units** directly under it well. A leader with more **Command** handles more, and reaches further. Past that every unit below it gets less help, and the count turns amber, as in *6 of 4 Squads*. A unit with no soldiers does not count.
-- **Moving it.** **Move** picks any dry hex, and the headquarters walks there while its Squads stay. **Garrison** sends it to a camp, with its whole unit if you ask, or to stand with one of its units.
+- **Moving it.** **Move** picks any dry hex, and the headquarters walks there at a band's pace while its Squads stay. It cannot be sent where your people know there is no way through. **Garrison** sends it to a camp, with its whole unit if you ask, or to stand with one of its units.
 - **Overrun.** An enemy that reaches a headquarters in the open, with none of your soldiers there, overruns it: the leader and its people die, it forms again at home, and the two peoples are hostile. A headquarters in a camp falls only if the camp does.
 
 ## Sending soldiers out
@@ -53,7 +53,7 @@ The **Military** tab of your people's page (a fourth column beside Work and Part
 In the order of battle press **March on…** (the spear-tipped arrow at the top right). The chart shows a tick square on every unit that can go: tick who goes (a box that cannot go is faded and says why, for example *Already away*), press **Pick the target on the map** and click a band your people has met (or a sighted army). **Recall…** (the horn beside it) works the same way: tick the units that are away and press **Recall**. **Send soldiers…** on the Shared sites screen opens the same chart for that place, with the soldiers standing at your nearest band already ticked, and a **Send** button; it takes you back to Shared sites afterwards. Soldiers pack for the walk both ways and a stay of about ten turns at a site, so there is nothing to fill in. If the food runs out on a march, a quarter of them leave each turn. They follow the band if it moves and can be called back at any time. A Squad that is not marching reads *At <its band's name>* (for example *At Rushford*) in the order of battle, so you can see where it is based.
 
 - **They assemble first.** Soldiers sent out spend their first turn gathering in their own camp and set out the turn after. Anyone who can see that camp sees the army gathering a turn before it leaves.
-- **They walk at a band's pace**, one hex a turn, the same as a band on the move.
+- **They walk at a band's pace**, the same as a band on the move: slower over rough ground, faster along a kept road. See **Travel** in *The Map*.
 - **After a battle**, those sent home start walking back the next turn.
 
 When they arrive, they fight the camp's army and militia.

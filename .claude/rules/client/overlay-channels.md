@@ -1033,8 +1033,7 @@ a phantom marker. A renewing wood is unchanged and reads the zone it is set to.
 only where the ground grows back, so a finite working's row carries `DEFAULT_HARVEST_FLOOR` — 0.5,
 which is exactly the value that classifies as the peak. The mark was drawn at its most confident on
 the one working that has no floor at all. **The silence is the established answer**, not a new one:
-`HudFormat.panel_expedition_summary` drops the glyph from a DENIAL row because that mission's floor is
-a real zone belonging to a floor it never chose. What a finite working's warning IS remains the
+What a finite working's warning IS remains the
 RUNWAY, which the tile card and the roster state and a hex-sized pill has never had room for.
 
 **The same fork reaches the drawer's standing summary** (`DrawerComposeController._standing_summary_model`
@@ -1275,7 +1274,7 @@ tracks a new world reuses (`.claude/rules/core_sim/world-handoff.md`).
 
 Frames: `map_band_work` (both webs ringed, badges, the people-colour outline),
 `map_worked_ready` (the ⌃ contrast — a tended patch offers Sow, a tamed pen-ceiling deer offers
-Corral, a wild-ceiling wolf offers nothing), `map_raid_party_quarry`, `map_overflow_worked`,
+Corral, a wild-ceiling wolf offers nothing), `map_overflow_worked`,
 `map_band_label_overlap` (the slot-anchored labels), and the workings' own four in `map-markers.md`
 — of which `map_working_beside_herd` is the PARITY frame, a worked working and a hunted herd in one
 picture with each hex probed for its own web's mark colour and for the absence of the other's.

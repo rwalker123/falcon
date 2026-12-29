@@ -1,6 +1,8 @@
 //! **Warn-off state and hostility** (`docs/plan_warn_off.md`, slice 1): the "works a source" test,
 //! the four books, `open_hostility` and what it does, the gates while hostile, cooling and the drops.
 
+mod common;
+
 use bevy::app::App;
 use bevy::math::UVec2;
 use bevy::prelude::{Entity, With};
@@ -14,7 +16,7 @@ use core_sim::{
     build_test_app, open_hostility, propose_trade, propose_treaty, run_turn, scalar_from_f32,
     split_band_from_parent, war_leader_is_gone, works_source, BandId, CommandEventKind,
     CommandEventLog, DiplomacyConfigHandle, FactionId, Goodwill, Hostilities, Hostility,
-    HostilityCause, LaborAllocation, LaborAssignment, LaborConfigHandle, LaborTarget, LeaderHome,
+    HostilityCause, LaborAllocation, LaborAssignment, LaborTarget, LeaderHome,
     LeaderNameCatalogHandle, LeaderRegistry, LeaderSpecialty, LeavePromises, PendingDealings,
     PopulationCohort, RefusedDemands, ResidentBand, Scalar, SettleConfig, SimulationConfig,
     SimulationTick, SourcePriority, SourceRef, StayContract, StayContracts, StayState, Treaties,
@@ -105,11 +107,8 @@ fn rig() -> Rig {
         cohort.home = tile;
     }
     sync_order_of_battle_world(&mut app.world);
-    let mut labor = (*app.world.resource::<LaborConfigHandle>().get()).clone();
-    labor.band_move_tiles_per_turn = STRIDE;
-    app.world
-        .resource_mut::<LaborConfigHandle>()
-        .replace(std::sync::Arc::new(labor));
+    common::flatten_land(&mut app.world);
+    common::set_foot_pace(&mut app.world, STRIDE);
     Rig {
         app,
         home,
@@ -160,6 +159,7 @@ fn hunt(id: &str) -> LaborTarget {
         fauna_id: id.to_string(),
         floor: DEFAULT_ESCAPEMENT_FLOOR,
         move_with_herd: false,
+        leave_kill: false,
     }
 }
 

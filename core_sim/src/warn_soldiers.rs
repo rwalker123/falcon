@@ -719,6 +719,7 @@ pub fn row_orders_in(
         kit_id: None,
         take_species: Vec::new(),
         move_with_herd: false,
+        leave_kill: false,
     };
     let (x, y) = match source {
         SourceRef::Herd { id } => {

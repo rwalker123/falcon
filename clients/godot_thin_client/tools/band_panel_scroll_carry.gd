@@ -75,7 +75,7 @@ func run(harness) -> void:
 
 	var parties: Array = [h._band_fixture()]
 	for i in PARTY_COUNT:
-		var party: Dictionary = h._raid_party_fixture().duplicate(true)
+		var party: Dictionary = h._field_party_fixture().duplicate(true)
 		party["entity"] = PARTY_ENTITY_BASE + i
 		party["id"] = "Raiders %d" % (i + 1)
 		parties.append(party)
@@ -85,7 +85,7 @@ func run(harness) -> void:
 	# The second band keeps a run of parties of its own, so the list exists on the page cycled TO.
 	var other_parties: Array = []
 	for i in PARTY_COUNT:
-		var party: Dictionary = h._raid_party_fixture().duplicate(true)
+		var party: Dictionary = h._field_party_fixture().duplicate(true)
 		party["entity"] = PARTY_ENTITY_BASE + PARTY_COUNT + i
 		party["id"] = "Hunters %d" % (i + 1)
 		party["home_band_entity"] = OTHER_BAND_ENTITY

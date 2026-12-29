@@ -122,7 +122,8 @@ const SHEET_CREW_NUMBER_META := &"sheet_crew_number"
 ## The commit button of a source the band already works (#871): the count slot is a Max, so the only way
 ## to end a staffed row is `stop_labor`.
 const STOP_WORKING_BUTTON := "Stop working here"
-## The sheet's camera link, beside `Stop working here`: it recentres the map on the source and nothing else.
+## The sheet's camera button, drawn as the map picture with this on its hover: it recentres the map on the
+## source and nothing else.
 const SHOW_ON_MAP_LABEL := "Show on map"
 const SHOW_ON_MAP_META := &"compose_show_on_map"
 
@@ -719,6 +720,34 @@ const STANDING_SUMMARY_SEPARATOR := " ·"
 ## band whose row has it on. A resident herd's sheet has no box.
 const MOVE_CAMP_LABEL := "Move camp with the herd"
 const MOVE_CAMP_HINT := "Camp in the herd, travel with it, hunt it when you need meat."
+
+## **LEAVE THE KILL** - the box on a far hunt at Everything, drawn under the numbers section's title.
+## Ticked, one line takes the rate numbers' place.
+const LEAVE_KILL_LABEL := "Leave the kill"
+const LEAVE_KILL_TOOLTIP := "The hunters keep killing and bring nothing home."
+const LEAVE_KILL_BOX_META := &"compose_leave_kill_box"
+const LEAVE_KILL_LINE_META := &"compose_leave_kill_line"
+const LEAVE_KILL_FINISHED_FORMAT := "Nothing brought home · herd finished in about %s"
+const LEAVE_KILL_TURN_ONE := "1 turn"
+const LEAVE_KILL_TURNS_FORMAT := "%d turns"
+const LEAVE_KILL_REPELLED := "Nothing brought home · these hunters cannot finish the herd"
+const LEAVE_KILL_HORIZON_FORMAT := "Nothing brought home · herd not finished in %d turns"
+## `finish_outcome` words off the work-party reply that pick a sentence of their own.
+const FINISH_OUTCOME_REPELLED := "repelled"
+const FINISH_OUTCOME_HORIZON := "horizon"
+## A finish count of `0` is the sim's *never inside the horizon*.
+const FINISH_TURNS_NEVER := 0
+
+## The one line a ticked box states, off a READY work-party reply.
+static func leave_kill_line(answer: Dictionary, horizon_turns: int) -> String:
+    var outcome := String(answer.get("finish_outcome", ""))
+    if outcome == FINISH_OUTCOME_REPELLED:
+        return LEAVE_KILL_REPELLED
+    var turns := int(answer.get("finish_turns_likely", FINISH_TURNS_NEVER))
+    if outcome == FINISH_OUTCOME_HORIZON or turns == FINISH_TURNS_NEVER:
+        return LEAVE_KILL_HORIZON_FORMAT % horizon_turns
+    return LEAVE_KILL_FINISHED_FORMAT % (
+        LEAVE_KILL_TURN_ONE if turns == 1 else LEAVE_KILL_TURNS_FORMAT % turns)
 const STANDING_SUMMARY_MOVING_CLAUSE := " · moving with the herd"
 
 ## **HUNTING BY NEED — the Assign hunters sheet with the box ticked** (`docs/plan_roaming_bands.md`
@@ -816,7 +845,7 @@ const PARTY_RECALL_CONFIRM_OK := "Recall all"
 ## the shared emit `_on_recall_expedition_pressed` (which "Recall all" already loops under its OWN one
 ## confirm — confirming inside the emit would pop N prompts after a confirmed "Recall all").
 ## `%s` is the party's mission label, lowercased (`HudExpeditionVocab.EXPEDITION_MISSION_LABELS`), so
-## every mission reads by its own name: "Recall this denial raid?", "Recall this trade party?".
+## every mission reads by its own name: "Recall this trade party?".
 const PARTY_RECALL_ONE_CONFIRM_FORMAT := "Recall this %s? It walks home carrying what it has."
 
 const PARTY_RECALL_ONE_CONFIRM_OK := "Recall"
@@ -927,17 +956,11 @@ const PARTIES_INSPECTOR_LINE_SEPARATION := 2
 
 ## The compose sheet's MISSION — which of the band verbs opened it. The sheet is always already on
 ## one: a verb names its mission, and the sheet opens on the band's own tile. The target is its last
-## step — Send arms the map pick, unless Deny or Trade already has one pre-selected.
+## step — Send arms the map pick, unless Trade already has one pre-selected.
 ##
 ## There is no hunt mission: game past the apron is an ordinary hunt whose crew posts a work party,
 ## composed on the herd's own sheet (`docs/plan_civilization_steps.md` §One work party).
 const COMPOSE_MISSION_SCOUT := "scout"
-
-## **THE DENIAL VERB** (`docs/plan_denial_raid.md` §3). Denial is a MISSION rather than a floor on an
-## ordinary hunt, because the thing it changes is a BOUND and not a number: the party never stops
-## engaging, so it carries no floor, no fill target and no crew preset — a herd and a party size, and
-## nothing else. `floor` must never appear anywhere in its UI.
-const COMPOSE_MISSION_DENY := "deny"
 
 ## **THE VERB THAT IS NOT A MISSION AT ALL** — a split makes a band rather than sending a party, so
 ## it takes no target: it opens on the band's own hex. Nothing else about it is an expedition.
@@ -965,6 +988,7 @@ const STATION_PEOPLE_SUB_FORMAT := "%d of %d free workers · fed from %s's food"
 const STATION_PEOPLE_AT_MAX_REASON := "No more free workers. Take someone off a work row to station another."
 ## The sheet's one explanation: the tie stays full, and what they see reaches home a walk late.
 const STATION_NEWS_LATE_FORMAT := "Keeps the tie from fading. Their news reaches you about %d turns late."
+const STATION_NEWS_LATE_ONE := "Keeps the tie from fading. Their news reaches you about 1 turn late."
 const STATION_NEWS_SAME_TURN := "Keeps the tie from fading. Their news reaches you the same turn."
 const STATION_NEWS_LATE_UNKNOWN := "Keeps the tie from fading. Their news reaches you a walk late."
 const STATION_SEND_BUTTON := "Station them"
@@ -988,7 +1012,6 @@ const STATION_SEND_ALREADY_REASON := "Your people are already posted with them."
 ## `StringName`s and carry a `verb_` prefix that keeps them apart from the panel's own `⚒` / `▲`.
 const VERB_MOVE := &"verb_move"
 const VERB_SCOUT := &"verb_scout"
-const VERB_DENY := &"verb_deny"
 const VERB_TRADE := &"verb_trade"
 const VERB_SPLIT := &"verb_split"
 
@@ -1002,7 +1025,7 @@ const VERB_KEY_MISSION := "mission"
 const VERB_KEY_GLYPH := "glyph"
 const VERB_KEY_TOOLTIP := "tooltip"
 ## The `HudSprites` mark the face wears where the verb has bundled ART — `""` for none, in which case
-## the glyph is the face. Scout, Deny and Trade share the marks their parties wear on the roster row
+## the glyph is the face. Scout and Trade share the marks their parties wear on the roster row
 ## and the map, so one mission is drawn one way wherever it is spoken about. `⌂` is a symbolic text
 ## glyph and Move has no mark in this client's vocabulary, so both stay text.
 const VERB_KEY_MARK := "mark"
@@ -1028,9 +1051,6 @@ const BAND_VERBS := [
     {VERB_KEY_ID: VERB_SCOUT, VERB_KEY_MISSION: COMPOSE_MISSION_SCOUT,
         VERB_KEY_GLYPH: "⚑", VERB_KEY_TOOLTIP: "Scout", VERB_KEY_MARK: "scout",
         VERB_KEY_ACTION: "scout"},
-    {VERB_KEY_ID: VERB_DENY, VERB_KEY_MISSION: COMPOSE_MISSION_DENY,
-        VERB_KEY_GLYPH: "💀", VERB_KEY_TOOLTIP: "Deny", VERB_KEY_MARK: "deny",
-        VERB_KEY_ACTION: "send a denial party"},
     {VERB_KEY_ID: VERB_TRADE, VERB_KEY_MISSION: COMPOSE_MISSION_TRADE,
         VERB_KEY_GLYPH: "📦", VERB_KEY_TOOLTIP: "Trade", VERB_KEY_MARK: "trade",
         VERB_KEY_ACTION: "send a trade party"},
@@ -1061,14 +1081,8 @@ const VERB_FORM_HEADER_FORMAT := "%s · from %s"
 ## `armed` is the HUD's own face for "an action awaiting its target or its cancellation".
 const VERB_SEND_STYLE := "primary"
 const VERB_SEND_ARMED_STYLE := "armed"
-## **THE HOVER BANNER** (issue #529): over a hex a click would commit to, an armed Deny pick's
-## banner reads `DENY Saltmarch → Wild Boar · <verdict>` — the arrow, then the target and what is known
-## about it, joined by the middle dot. A hex holding several eligible herds names the first and counts
-## the rest, because the click opens the chooser that tells them apart.
+## The arrow between a banner's band and what a click there would mean (the armed Move's warning).
 const VERB_HOVER_ARROW := "→"
-const VERB_HOVER_JOIN := " · "
-const VERB_HOVER_DETAIL_FORMAT := "%s · %s"
-const VERB_HOVER_MORE_FORMAT := "%s +%d more"
 ## ⛔ **A LONG MOVE LEAVES BEHIND WHAT THE BAND CANNOT CARRY** (#732). Over a hex farther than the
 ## band's `move_ferry_reach_tiles`, an armed Move's banner states the sim's own forecast
 ## (`long_move_leaves_*`) as an AMBER hover detail — never a client mirror of the shedding rule. Each
@@ -1085,23 +1099,6 @@ const MOVE_FERRY_REACH_KEY := "move_ferry_reach_tiles"
 const MOVE_LEAVES_FOOD_KEY := "long_move_leaves_food"
 const MOVE_LEAVES_ITEMS_KEY := "long_move_leaves_items"
 const MOVE_LEAVES_MATERIALS_KEY := "long_move_leaves_materials"
-## The Deny pick's herd chooser's node name — a `PopupMenu` at the pointer, opened by a click on a hex
-## holding more than one eligible herd (`TargetingController._open_quarry_chooser`).
-const QUARRY_CHOOSER_NAME := "QuarryChooser"
-
-## **THE DENY SHEET'S PREY ROW** — the herd pre-selected on the map while the sheet is open, stated
-## read-only. ⛔ **`Prey`, NOT `Quarry` (issue #650)**: `quarry` is the extraction ladder's own rung,
-## its command verb and the word every deposit readout uses.
-const COMPOSE_FIELD_PREY := "Prey"
-## A prey face (and a chooser entry) for a species with no bundled art: its emoji, then its name.
-const COMPOSE_PREY_LABEL_FORMAT := "%s %s"
-## The prey's bundled ART on the row, capped — the source PNGs are 256px.
-const COMPOSE_PREY_ICON_MAX_WIDTH := 20
-## The `⋯` beside the prey when its hex holds more than one eligible herd.
-const COMPOSE_PREY_CHOICES_TOOLTIP := "Another herd shares this hex — choose which one to raid."
-## The row's `✕`: clear the prey, after which the send arms the herd pick instead.
-const COMPOSE_PREY_CLEAR_TOOLTIP := "Clear the prey — Send then asks for a herd on the map."
-
 const COMPOSE_TITLE_TRADE := "Load a shipment"
 
 ## The send's hover text. It names the one thing that gates the verb — a live tie — because a player
@@ -1139,7 +1136,8 @@ const COMPOSE_DESTINATION_REMEMBERED_LABEL_FORMAT := "Band near (%d, %d)"
 ## The approximate walk, off the remembered position. `≈` is load-bearing: the distance is measured
 ## to where they WERE, so the party may arrive to find nobody and walk on. Omitted entirely when the
 ## band publishes no move rate or either tile is unknown, rather than quoting a fabricated 0.
-const COMPOSE_DESTINATION_ETA_FORMAT := "≈%d turns out, if they are still there."
+const COMPOSE_DESTINATION_ETA_FORMAT := "About %d turns out, if they are still there."
+const COMPOSE_DESTINATION_ETA_ONE := "About 1 turn out, if they are still there."
 
 const COMPOSE_CARGO_SECTION := "Cargo"
 
@@ -1282,18 +1280,7 @@ const TRADE_SEND_REASON_SEPARATOR := " "
 
 const COMPOSE_TITLE_SCOUT := "Setup a scouting party…"
 
-const COMPOSE_TITLE_DENY := "Setup a denial raid…"
-
 const COMPOSE_TITLE_SPLIT := "Form a new band…"
-
-## The send's hover text. It names the deal the whole mission is — kills without stopping,
-## brings almost nothing home — because that is the ONE thing a player must know before pressing it.
-const SEND_DENIAL_RAID_HINT := "Detach a party to break a herd. It never stops engaging, so it kills far more than it can carry and brings almost nothing home."
-
-## The denial form's own prey hint. The hunt form's says the rest of the form follows from the
-## prey; on this form the prey and the party size ARE the whole form, so it says what the number
-## under it will answer instead.
-const COMPOSE_DENY_PREY_HINT := "Choose a herd to break — the collapse estimate follows from it."
 
 ## **THE WIDTH EVERY FIELD ROW'S KEY LABEL RESERVES, so the three controls line up as one stack.**
 ## `Band:`, `Kit` and `Prey` are three different words in front of three different widget types
@@ -1325,19 +1312,12 @@ const PARTY_AT_MAX_REASON := "That is every free worker — take someone off a w
 
 const COMPOSE_FIELD_POLICY := "Policy"
 
-## The PREY is the hunt form's FIRST question: the herd sets the useful party size, the per-policy
-## take and the trip length, so every field below it is unanswerable until it is picked.
-##
-## The quarry pick's refusal hint -- a map click that named no huntable herd, shown at the cursor
-## (`TargetingController.show_pick_hint`).
-const PREY_PICK_MISS := "No huntable herd there — click on a herd."
-
 const COMPOSE_OF_IDLE_FORMAT := "of %d idle"
 
-# ---- THE KIT (`docs/plan_denial_raid.md`, `equipment.json` `kits`) -------------------------------
+# ---- THE KIT (`equipment.json` `kits`) -------------------------------
 ## **A KIT DESCRIBES THE CREW, SO ITS ROW SITS DIRECTLY UNDER THE CREW STEPPER AND ABOVE EVERY
 ## FORECAST** — it moves the fight (the attack tier) and the haul (the carry tier), so every figure
-## below it is a function of it. One row, four sheets: the hunting-party form, the denial form, the
+## below it is a function of it. One row, several sheets: the party forms, the
 ## herd drawer's assign-hunters block and the land drawer's assign-foragers block.
 const COMPOSE_FIELD_KIT := "Kit"
 
@@ -1639,11 +1619,6 @@ const KIT_TIER_DECIMALS := 1
 # refuse to show them. The sim is asked now, and answers the exact (band, kit, party, floor) — there
 # is no nearest rung to name and no other kit's raid to disown. A sheet's numbers are always its own.
 
-## The denial twin. Two lines rather than one because the two sheets state different things (a payload
-## and a collapse), and a shared "waiting…" would be the only word on either that did not name what it
-## was waiting for.
-const DENIAL_FORECAST_PENDING := "Costing the raid's toll on the herd…"
-
 ## **THE ONE FAILURE LINE, AND IT IS DELIBERATELY NOT SEVEN.** The server's refusal tokens
 ## (`sim_runtime::commands::query_error`) are all CLIENT BUGS if they ever fire in normal play — the
 ## sheet composes the request out of the band, herd, kit and party it is already rendering — so prose
@@ -1800,9 +1775,7 @@ const HUNT_CADENCE_DECIMALS := 1
 ## sentence now, and a middot strip inside one reads as a fragment of the strip this stopped being.
 const HUNT_TAKE_BAND_FORMAT := " (%s – %s)"
 
-## **WHILE THE ANSWER IS IN FLIGHT** — the local hunt's twin of `DENIAL_FORECAST_PENDING`, and separate
-## from it for one reason: the two sheets are waiting on different questions, and a shared "waiting…"
-## would be the only word on either that did not name what it was waiting for. It stands in
+## **WHILE THE ANSWER IS IN FLIGHT** — it names what the sheet is waiting for. It stands in
 ## place of the readout's numbers; the chart, the crew targets and the combat gate above it are
 ## composed from wire terms and stay.
 const HUNT_TAKE_PENDING := "Costing what this crew brings down…"
@@ -1931,9 +1904,6 @@ const WORK_PARTY_SECTION_LABEL := "Work party"
 ## tile count, and a load that rots is the PER TURN box's amber bullet (`_with_home_rate`).
 const WORK_PARTY_AWAY_FORMAT := "%s away"
 const WORK_PARTY_FIRST_LOAD_CLAUSE_FORMAT := " · first load home in %s"
-
-## A posting whose whole run is covered by road walks nowhere: every pack lands the turn it fills.
-const WORK_PARTY_NO_WALK := "A road covers the walk — each load lands home the turn it fills"
 
 ## The counted phrases, singular at one.
 const WORK_PARTY_TILES_FORMAT := "%d tiles"

@@ -10,17 +10,13 @@ class_name HudExpeditionVocab
 # resident band's allocation panel.
 const EXPEDITION_MISSION_SCOUT := "scout"
 
-## The DENIAL raid (`docs/plan_denial_raid.md`) — the one mission that works a herd. It carries no
-## floor and no delivery forecast; what a denial party shows is its COLLAPSE VERDICT.
-const EXPEDITION_MISSION_DENY := "deny"
-
 ## **THE SHIPMENT** (arc #527, issue #517) — a shipment is a party that WALKS IT. It names no
 ## herd and takes no floor; what it names is another BAND, and what it carries is a manifest drawn
 ## off its home band's stores (`expedition_cargo_food` + `expedition_cargo_fodder` +
 ## `expedition_cargo_materials` — three accounts that never convert, and are never summed on screen).
 ##
-## **THE DESTINATION HAS A KEY AND A DISPLAY TWIN, and only one of them may be rendered** — the
-## denial raid's quarry rule exactly: `expedition_destination_band` is the `BandId`
+## **THE DESTINATION HAS A KEY AND A DISPLAY TWIN, and only one of them may be rendered**:
+## `expedition_destination_band` is the `BandId`
 ## `send_trade_expedition` addresses, `expedition_destination_name` is the string a readout shows,
 ## resolved sim-side at launch and carried for the party's life because the party outlives its
 ## destination's presence in the viewer's world.
@@ -60,13 +56,10 @@ const EXPEDITION_PHASE_OUTBOUND := "outbound"
 # One source: the phase key `awaiting` is also the status-glyph key + the orb producer's key.
 const EXPEDITION_PHASE_AWAITING := FoodIcons.STATUS_AWAITING
 
-const EXPEDITION_PHASE_HUNTING := "hunting"
-
 const EXPEDITION_PHASE_RETURNING := "returning"
 
 const EXPEDITION_MISSION_LABELS := {
 	"scout": "Scouting expedition",
-	"deny": "Denial raid",
 	"trade": "Trade party",
 	"station": "Stationed people",
 	"envoy": "Envoy",
@@ -88,9 +81,6 @@ const PARTY_RECON_LABEL := "Recon"
 const PARTY_RECON_FOLLOWING_FORMAT := "Recon (following %s)"
 const PARTY_SHORT_LABELS := {
 	"scout": "Scout",
-	# A denial raid's parenthetical is `Raid`, not `Deny`: the key is the sim's mission id, the word is
-	# what the player calls the thing (the same split `EXPEDITION_MISSION_LABELS` makes above).
-	"deny": "Raid",
 	"trade": "Trade",
 	"station": "Station",
 	"envoy": "Envoy",
@@ -110,7 +100,6 @@ const EXPEDITION_PHASE_LABELS := {
 	"outbound": "Outbound",
 	"awaiting": "Awaiting orders",
 	"returning": "Returning",
-	"hunting": "Hunting",
 	"stationed": "Stationed",
 }
 
@@ -145,7 +134,6 @@ const STATUS_HINTS := {
 	FoodIcons.STATUS_WORKING: "",
 	EXPEDITION_PHASE_OUTBOUND: "heading to the target",
 	EXPEDITION_PHASE_AWAITING: "parked at the objective — it needs an order",
-	EXPEDITION_PHASE_HUNTING: "taking food from the herd",
 	EXPEDITION_PHASE_RETURNING: "heading home",
 	EXPEDITION_PHASE_STATIONED: "staying with the host, fed from home",
 }

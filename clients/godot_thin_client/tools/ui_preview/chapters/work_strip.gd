@@ -130,8 +130,10 @@ func _worked_sheet_strip() -> void:
 	h._assert_hud("…and the chip's hover carries the site's builders and the sim's turn estimate (got \"%s\")" % chip_tip,
 		chip_tip.contains(HudWorkVocab.BUILD_CREW_STAFFED_FORMAT % [SITE_BUILDERS, SITE_BUILDERS_CAP])
 			and chip_tip.contains(HudWorkVocab.BUILD_CREW_DONE_FORMAT.split("%s")[1]))
-	h._assert_hud("…and links `Show on map` in the footer",
-		_find_meta(sheet, HudComposeVocab.SHOW_ON_MAP_META) != null)
+	var map_link := _find_meta(sheet, HudComposeVocab.SHOW_ON_MAP_META) as Button
+	h._assert_hud("…and its footer shows `Show on map` as the map picture, the words on its hover",
+		map_link != null and map_link.icon == HudSprites.for_mark(HudWarnVocab.MARK_MAP) and map_link.icon != null
+			and map_link.text == "" and map_link.tooltip_text == HudComposeVocab.SHOW_ON_MAP_LABEL)
 
 ## A take row whose hold crew gave hands to a bench order: the strip says so in amber beside the crew figure
 ## (`LaborAssignment.handsToBench`, the sim's sentence), clipped to one line with the whole sentence on the

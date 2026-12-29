@@ -170,5 +170,35 @@ pub fn mentions_key(value: &Value, key: &str) -> bool {
 /// The shared body of the two war playtests (#968) - see its own docs.
 pub mod war_playtest;
 
+/// Flat ground, for tests whose subject is who meets or arrives when: every hex is open dry plain
+/// with no river, so a hex costs one hex of travel and nothing has to be walked round.
+pub fn flatten_land(world: &mut bevy::prelude::World) {
+    let mut tiles = world.query::<&mut core_sim::Tile>();
+    for mut tile in tiles.iter_mut(world) {
+        tile.terrain = sim_runtime::TerrainType::AlluvialPlain;
+        tile.terrain_tags = sim_runtime::TerrainTags::FERTILE;
+        tile.river_edges = 0;
+    }
+}
+
+/// Set the pace of everyone who travels on foot, in whole hexes a turn.
+pub fn set_foot_pace(world: &mut bevy::prelude::World, hexes_per_turn: u32) {
+    let mut handle = world.resource_mut::<core_sim::MovementConfigHandle>();
+    let mut config = (*handle.get()).clone();
+    config.pace.on_foot = hexes_per_turn * core_sim::travel::TRAVEL_UNITS_PER_HEX;
+    handle.replace(std::sync::Arc::new(config));
+}
+
 /// The three-people warn-off playtest's real-sockets harness (#844) - see its own docs.
 pub mod warn_off_play;
+
+/// Make `at` open water (an inland sea tile): a hex a walk may cross and no mover ends on.
+pub fn flood_tile(world: &mut bevy::prelude::World, at: bevy::prelude::UVec2) {
+    let entity = world
+        .resource::<core_sim::TileRegistry>()
+        .index(at.x, at.y)
+        .expect("a tile on the map");
+    let mut tile = world.get_mut::<core_sim::Tile>(entity).expect("a tile");
+    tile.terrain = sim_runtime::TerrainType::InlandSea;
+    tile.terrain_tags = sim_runtime::TerrainTags::WATER;
+}

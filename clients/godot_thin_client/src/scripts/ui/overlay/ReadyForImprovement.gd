@@ -232,14 +232,7 @@ static func worked_sources(view: Object) -> Dictionary:
 		var band: Dictionary = unit_variant
 		if not HudConst.is_player_unit(band):
 			continue
-		# A DETACHED PARTY'S QUARRY IS A WORKED SOURCE and rides the cohort rather than an assignment
-		# row (`expedition_target_herd`) — the same branch the worked-mark pass makes, and for the same
-		# reason: a party three turns out has claimed that herd as surely as one standing on it. A
-		# party builds nothing, so its improvement axis is structurally empty.
 		if bool(band.get("is_expedition", false)):
-			var quarry := String(band.get("expedition_target_herd", "")).strip_edges()
-			if quarry != "":
-				_claim(out, view.secondary_herd_key(quarry), SourceForecast.IMPROVEMENT_NONE)
 			continue
 		var assignments: Variant = band.get("labor_assignments", [])
 		if not (assignments is Array):

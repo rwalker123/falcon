@@ -102,6 +102,7 @@ pub struct AssignLaborEntry {
     pub kit_id: Option<String>,
     pub take_species: Vec<String>,
     pub move_with_herd: bool,
+    pub leave_kill: bool,
 }
 
 /// `CommandPayload::WorkPriority`, less `faction_id` and with `band_id` replaced by `band`.
@@ -209,6 +210,7 @@ pub(super) fn reservations(
                         fauna_id: runtime_id.clone(),
                         floor: DEFAULT_ESCAPEMENT_FLOOR,
                         move_with_herd: false,
+                        leave_kill: false,
                     }
                 }
                 (Some(LaborRole::Extract), Some(tile)) => {
@@ -460,6 +462,7 @@ fn assign_entry(
         kit_id: row.kit.as_ref().map(|kit| kit.id().to_string()),
         take_species: Vec::new(),
         move_with_herd: false,
+        leave_kill: false,
     };
     match &row.target {
         LaborTarget::Forage {
@@ -478,6 +481,7 @@ fn assign_entry(
             fauna_id,
             floor,
             move_with_herd,
+            leave_kill,
         } => {
             let Some(herd) = ids.herd(fauna_id) else {
                 notes.push(format!(
@@ -489,6 +493,7 @@ fn assign_entry(
             entry.fauna_id = Some(herd.to_string());
             entry.floor = Some(round_export(*floor));
             entry.move_with_herd = *move_with_herd;
+            entry.leave_kill = *leave_kill;
         }
         LaborTarget::Scout => entry.workers = allocation.scouting_range_tiles(),
         LaborTarget::Warrior | LaborTarget::Roadwork => {}

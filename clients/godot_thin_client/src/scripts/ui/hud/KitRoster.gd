@@ -1,12 +1,12 @@
 class_name KitRoster
 
-## THE KIT ROSTER LAYER (`docs/plan_denial_raid.md`, `equipment.json` `kits`) — the read over
+## THE KIT ROSTER LAYER (`equipment.json` `kits`) — the read over
 ## `SubsistenceSection.kits`, the EFFECTIVE tier a given band gets under a given kit, the test of
 ## whether a kit is any use on a given quarry, and the picker row every surface that names a kit
 ## mounts.
 ##
-## WHY IT IS ITS OWN FILE. The control appears on FOUR sheets across TWO controllers (the Band panel's
-## hunting-party and denial forms, the herd drawer's assign-hunters block, the land drawer's
+## WHY IT IS ITS OWN FILE. The control appears on several sheets across TWO controllers (the Band panel's
+## party forms, the herd drawer's assign-hunters block, the land drawer's
 ## assign-foragers block) **and on the WORKFORCE zone's two band-wide role CARDS**. A kit describes the
 ## crew, so the row sits directly under the crew stepper and above every forecast on all four — and a
 ## row that has to read identically in six places is exactly the thing that must have one
@@ -364,7 +364,7 @@ const JOB_SCOUT := "scout"
 ## item buys real reach and joined the kit. Anything counting this kit's items or its complete
 ## outfits counts four.
 ##
-## ⛔ **A HUNT OR DENIAL PARTY IS NOT ON IT.** Those live off their kills, draw no provisions, and
+## ⛔ **A HUNT CREW IS NOT ON IT.** Those live off their kills, draw no provisions, and
 ## resolve their kit off the QUARRY's derived default (`HERD_DEFAULT_KIT_KEY`) — so they stay on
 ## `JOB_HUNT`, and the per-quarry greying that goes with it stays theirs.
 ##
@@ -535,12 +535,11 @@ static func default_kit_for(job: String, source: Dictionary, job_default_id: Str
 ## verb may be sent on **and one this quarry can be worked with**, otherwise this QUARRY'S default
 ## (`default_kit_for` — the herd's own, else the job's), otherwise the first kit the job lists. The
 ## fall-through is what lets one composed id survive a world rebuild, a roster edit, and a sheet
-## switching between a herd's hunt sheet and the Deny sheet (which share the `hunt` job) without ever naming a
+## switching between herds' hunt sheets without ever naming a
 ## kit the command would refuse.
 ##
 ## **THE COMPOSED CHOICE STILL OUTRANKS THE DEFAULT, and that is why the composed id is dropped on a
-## SOURCE CHANGE rather than being overridden here** (`ComposeState.reset_hunt_kit`, and the Deny sheet's
-## kit reset with its verb). A player who picked `none` on this animal to compare bare-handed must keep it
+## SOURCE CHANGE rather than being overridden here** (`ComposeState.reset_hunt_kit`). A player who picked `none` on this animal to compare bare-handed must keep it
 ## across the re-render their own click causes; what they must not keep is a choice made about a
 ## DIFFERENT animal, since the default is now a fact about the quarry.
 ##

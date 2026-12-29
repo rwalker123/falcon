@@ -131,9 +131,8 @@ they are made, else with an envoy that waits in the receiver's camp. Silence ref
 `break_promise_if_any(world, faction, source)` is what a player's own order calls. A promise breaks only
 after the order succeeds: a refused order keeps it. The orders: `assign_labor` that opens or staffs a
 row on the source (a hunt by need too: its row stands with no hands and musters by itself), a build or deposit verb on it (`command_seam::break_promise_of_build`),
-`approve_proposal` (a chief offer on it), `tribe_work` for a tile work (also via `tribe_proposal approve`; a road
-over the tile is no work on the source and keeps the promise), and
-`send_denial_raid` at a promised herd. The break costs the breaker's word.
+`approve_proposal` (a chief offer on it), and `tribe_work` for a tile work (also via `tribe_proposal approve`; a
+road over the tile is no work on the source and keeps the promise). The break costs the breaker's word.
 
 ## The one seam that keeps automatic paths off
 
@@ -184,9 +183,9 @@ share one gate, `warn_soldiers::scatter_reason`, and it is re-checked on arrival
 - **Food.** The default is the march's own default plus `war.source_hold_turns`, bounded by the carry;
   `food=` overrides. A holding unit turns home the turn food no longer covers the walk home plus one turn
   (no desertion); the feed line says it left for want of food.
-- **Arrival.** The unit halts ON the tile (no gates). `advance_war` runs `arrive_at_sources` AFTER the steps
+- **Arrival.** The unit halts ON the tile (no gates), or beside a tile nobody can stand on (`travel.md`, `Goal::Reach`). `advance_war` runs `arrive_at_sources` AFTER the steps
   and `stop_at_contact`, beside `announce_at_gates`: every living `Marching` unit whose target is a source and
-  whose party stands on the source's tile that turn (a herd's tile where it is now) goes through
+  whose party is at the source's tile that turn (a herd's tile where it is now) goes through
   `arrive_at_source`, the turn it gets there. A unit in contact with an enemy army that turn does not scatter
   that turn. The reason must still stand, and no camp of that people may stand on a TILE source by then
   (a herd's is waited for beside it); else the unit goes home, scattering and holding nothing, with no feed line.

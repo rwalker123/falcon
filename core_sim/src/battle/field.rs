@@ -527,8 +527,7 @@ fn fight_field(
         },
         combat: &combat.tuning(),
         battle: &combat.battle,
-        movement: crate::movement::MovementTuning::from_labor(&pass.configs.labor.get()),
-        grid: pass.grid,
+        movement: crate::movement::MovementTuning::from_config(&pass.configs.movement.get()),
         camp: site,
         pack_speed: 0.0,
         hidden: 0.0,
@@ -736,7 +735,7 @@ fn headquarters_guard(
     tiles: &Query<&Tile>,
 ) -> Option<UnitId> {
     let served = oob.units.get(&unit)?;
-    let at = served.headquarters?.tile;
+    let at = served.headquarters.as_ref()?.tile;
     oob.units
         .iter()
         .find(|(id, guard)| {

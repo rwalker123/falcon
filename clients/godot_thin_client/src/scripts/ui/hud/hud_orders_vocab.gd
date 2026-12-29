@@ -235,7 +235,6 @@ const NEXT_TURN_BACK_FORMAT := "Back to %s in ≈%s."
 const NEXT_TURN_FALLS_FORMAT := "%s falls %.2f a turn."
 const AFTER_EATING_FORMAT := "%s after eating"
 
-const SHOW_ON_MAP := "Show on map"
 const CREW_IT_YOURSELF := "Crew it yourself"
 ## The tile sheet's per-stand strip (a chief's stand, a player's stand, an empty site) and the order
 ## sheet's whole-kind release.

@@ -14,7 +14,7 @@ The zoom rail beside the minimap has **＋** and **－** buttons, the current zo
 
 ## What the land shows
 
-What a hex holds is drawn on the hex itself: the plants that grow there, herds grazing, woods, rock, and your camps.
+What a hex holds is drawn on the hex itself: the plants that grow there, herds grazing, woods, rock, and your camps. When bands share a hex, each has its own small camp and name, and the one you select comes to the front. The map fits three, and *+1* on a name means one more band is there.
 
 - **Food plants** look like what they are. A patch thins out as it is used up, and cut stubs mark what was taken.
 - **Tended ground** shows garden beds. **A farm** covers its hex in rows of its crop.
@@ -26,7 +26,7 @@ What a hex holds is drawn on the hex itself: the plants that grow there, herds g
 - **People** work where you sent them and walk home with what they gathered. More figures mean more hands. A trade party or an envoy on its way is one to three figures walking across the hexes, in the colour of its people; zoom far out, or turn the living land off, and it is a small round mark again.
 - **Another people's** fields and pens, and every hex they are working, have a thin edge in their colour. Hexes you work have one in yours.
 
-A small tag shows how many people work each place. Press **N** to add the names of things, again to hide both, and again to bring the counts back. Your own fields and pens, the wood and stone you have found, sacred sites, monuments and wonders stay on ground you only remember. Herds and other people's land show only where you can see now.
+A small tag shows how many people work each place. While they build something there, the tag's edge fills green as the work goes on, and turns red if the build stalls. Press **N** to add the names of things, again to hide both, and again to bring the counts back. Your own fields and pens, the wood and stone you have found, sacred sites, monuments and wonders stay on ground you only remember. Herds and other people's land show only where you can see now.
 
 Icons still stand for anything a crowded hex has no room to draw.
 
@@ -55,6 +55,19 @@ The selected tile's card is titled with its coordinates. Across its top are cond
 Below that is a list of what is here — the land, bands and wildlife — and a drawer with details for whichever one you have selected.
 
 In the land's details, a row you can put people to work on (Foraging, Wood, Stone, a road, Food stores) ends in a small worker figure and a **›**. A number between them is how many people work there now; with no number, nobody does, and the figure is dimmer. Hovering a row lights it, shows the pointing hand and turns the figure and **›** blue. Click the row to choose who works it. These work rows come first, together, with Grazing directly under them; a thin dashed rule then separates them from the land's facts (height, rivers, sacred site; the height and sacred site bars are drawn the same length, the bar first, then its number or words). A sacred site your people can work sits with the work rows. The Sacred site row's bar colours its filled blocks by where the belief came from (the dead, gatherings, a monument), and hovering the row names the sources.
+
+## Travel
+
+Everyone on foot takes the quickest way your people know, not the straightest. How far a turn takes them depends on the ground.
+
+- **On open ground** a band, an army or a party covers three hexes every two turns. **Scouts** cover two hexes a turn.
+- **Rough ground is slower**: woods, hills, marsh and dunes, and mountains and ice most of all.
+- **Roads are faster.** A trail helps a little, a dirt road more, and a paved road takes people almost three times as far. A built road only helps while it is kept up.
+- **Rivers take time to cross**, a great one much more than a small one. A dirt road or better on both banks takes that time away.
+- **Time left over** at the end of a turn is kept for the next one, so nothing is wasted by stopping short of a slow hex.
+- **Unexplored ground** is a guess. Your people expect it to be a little slow, and find a new way as they see more.
+
+A party on the move sees from every hex it crosses, not only from where it stops.
 
 ## Fog of war
 
@@ -100,7 +113,8 @@ Some places are remarkable: landmarks, and sites that invite your people to sett
 
 *To do: these are designed but not yet in the game.*
 
-- **Terrain that shapes movement.** Mountains to go around, great rivers to ford or bridge, and water bands cannot walk across. *Not built:* today bands can cross any ground. (#282, #1059, #1193, #1194, #1197)
+- **Ground nobody can cross.** Mountains to go around, and great rivers, lakes and seas that need a bridge or a raft. *Not built:* today rough ground and water slow people down but do not stop them. (#282, #1193, #1197)
+- **The way drawn on the map.** Point at a hex to see the way there and how many turns it takes. *Not built.* (#1194)
 - **Borders and territory.** Ground your people claim, which others can recognise or contest. *Not built.* (#695, #285)
 - **More wondrous sites.** Riches, ruins, other tribes, and landmarks spanning many tiles, each with its own reward. *Partly built:* two kinds of site exist. (#207)
 - **Minerals.** Salt, clay, obsidian, copper, tin and gold, found where the rocks put them. *Not built.* (#325)

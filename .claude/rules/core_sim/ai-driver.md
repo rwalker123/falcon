@@ -740,6 +740,17 @@ fired and what the ledger said. The rules, in `propose` order:
 > runway drains by. The instruments (`scoreboard.jsonl`, `observations.jsonl`, the bench measures)
 > still record `food_consumption`: a record of what was eaten is a fact, not a decision.
 
+> **What a rule may take off a food row** (`Food::still_fed`). *Negative income*'s moves off a row (the
+> lowest or troubled row onto another source, alone or with the free hands), *feed while moving* and
+> *spare hands into hunts* each leave the band fed: the hands give up their rows' **steady** yield
+> (`eaten_realized`, a kill's lump spread over its interval; a surplus hand gives up nothing, nor does a
+> dead row, one with no useful crew or one whose packs are all lost), and either the steady income left
+> still covers `food_need`, or the larder carries the shortfall for the new crew's first-food turns and
+> the steady income after the swap covers the need or beats the income before. First-food turns
+> (`Source::first_food_turns`) are one turn for a patch, and for a herd the curve's `first_load` plus
+> `ceil(body_food / landing)`; no safety margin is added. What the new source lands (`Source::landing`) is the curve's home take, not cut by the stream
+> keep. The guard changes no source's price.
+
 - **negative income** (`food:assign:<band>`) — fires on `food_income < food_need` **or**
   `idle_workers > 0` **or** a row with surplus (idle and surplus hands alike are negative income
   against what they could earn). Weighs three reassignments within budget — (a) the free hands,
@@ -841,7 +852,9 @@ fired and what the ledger said. The rules, in `propose` order:
   The child appears on the parent's tile next turn (`split_band_from_parent`,
   `core_sim/src/systems/fission.rs`); `SeatMemory` matches it and **settle** walks it there with
   `move_band` under `food:settle:<child>` every turn until arrival (the commitment bonus), the
-  travel priced at `BAND_MOVE_TILES_PER_TURN` (restated from `labor_config.json`, 1 tile a turn).
+  travel priced by `view::turns_to_walk` off the band's published pace (`bandMoveTilesPerTurn`).
+  Estimates by hex distance over that pace are approximate until #1194: closed ground and roads
+  change a walk's time.
   The refusal memory is the belt behind the floors: a split can be refused for a reason the floors
   do not state, the refusal shows in the failed-command log, the pending entry expires — and the
   memory learns from the frame that a band of *that* size cannot split, so the rule is silent
@@ -1050,7 +1063,7 @@ the published per-worker rate alone.** Three facts of the frame forced this:
    curve's likely (the rate that lands home) at the crew, **after the turns until the first pack lands**
    (`first_load`: the walk out and the pack filling, so a far row is not judged before anything could
    have been credited and its hands moved, which restarted the walk; **floored by the row's own
-   `walk_tiles`**, out and back at `BAND_MOVE_TILES_PER_TURN`, because a herd steps before the
+   `walk_tiles`**, out and back at the band's published pace (`view::turns_to_walk`), because a herd steps before the
    labor pass runs: one shuttling on the apron's edge is priced inside it and resolves a tile out,
    the crew spends its first turn walking and a one-turn window read it dead — seed 37 t7, `took
    0.00 of 2.34 expected over 1 turns`) — on a hunt row, and the profile's `food.dead_row_turns` on
@@ -1157,11 +1170,17 @@ shuffle's lesson — and the departure memory refuses the one move the margin ca
 the tile whose reading is a forecast rather than the rate the band is realizing now. Neither guard
 alone closed it; a tile can out-pay by the whole margin on a forecast the band's own arrival will
 disprove.
+  **A new walk is started only on food that lasts it** (`Land::affords_the_walk`, for both targets):
+  `food on hand >= food_need x (walk + first food)`, the walk `view::turns_to_walk` over the hex distance
+  plus `UNSEEN_GROUND_SLACK_TURNS` (1: the frame publishes no terrain cost) and first food one turn
+  where the target reaches a workable patch, else the quickest herd's `ceil(body_food / take)`. A band
+  whose own cluster takes nothing and can afford no candidate walks to the nearest one. A walk already
+  under way is not re-checked, and the `land_short` alarm does not read the larder.
 - *rejoin* (`Land::rejoin`) — an own resident band walks back within logistics reach of help. **A new walk starts only
   when all four hold**: (1) the band is short of food (`specialists::food::short_of_food`, the `FoodShort` alarm's own
   predicate) and has no `pooling_links`; (2) `food_income < food_need` (a positive net is recovering); (3)
   `cluster_take_sustained(here, working_age).total < food_need` (the ground it stands on cannot feed it at the
-  sustained take - the observation's `ground.sustained_take_here`); (4) the walk, `ceil(hex distance / BAND_MOVE_TILES_PER_TURN)`,
+  sustained take - the observation's `ground.sustained_take_here`); (4) the walk, `ceil(hex distance / the band's published pace)` (`view::turns_to_walk`),
   is at most `turns_of_food` (a walking band earns nothing). The helper is the nearest other own resident band that is
   not short of food (ties to the lower band id); the target is the discovered, walkable, foreign-free tile nearest the
   hungry band within `LINK_REACH_TILES` (3) of the helper's tile (`geometry` distance, wrapped; ties to the lower

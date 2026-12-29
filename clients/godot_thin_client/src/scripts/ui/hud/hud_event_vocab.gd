@@ -786,6 +786,10 @@ static func apply_palette() -> void:
 		# The party's HOME band is gone: nobody is left to feed or hear them, so the post ends.
 		"reason=home_gone": {"glyph": STATUS_REDUCED_GLYPH, "color": HudStyle.WARN,
 			"rung": RUNG_NOTABLE},
+		# **NO WAY THROUGH** — a party turns home, or a band stops or keeps trying, without the player asking. A line
+		# that also carries `status=lapsed` matches that token first and keeps the Alert rung.
+		"reason=no_way_through": {"glyph": STATUS_REDUCED_GLYPH, "color": HudStyle.WARN,
+			"rung": RUNG_NOTABLE},
 		# **ARRIVING AT THE REMEMBERED PLACE AND FINDING NOBODY** — the host (station) or the receiving
 		# band (trade) was not where the tie last saw them. Same rung as `host_gone`: a post or a
 		# delivery ended without the player asking. `destination=<id>` / `host=<id>` carry the band.

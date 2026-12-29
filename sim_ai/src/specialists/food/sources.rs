@@ -580,6 +580,13 @@ pub(crate) struct HerdStream<'v> {
 }
 
 impl HerdStream<'_> {
+    /// The turns until the sustained crew, camped here, brings its first kill home: the turns one
+    /// kill takes. `None` when it takes nothing.
+    pub fn first_food_turns(&self) -> Option<u32> {
+        let take = self.take(self.crew);
+        (take > 0.0).then(|| (self.curve.body_food / take).ceil().max(1.0) as u32)
+    }
+
     /// What a crew of `crew` lands that the band eats ([`kept_stream`]).
     pub fn take(&self, crew: u32) -> f32 {
         let crew = crew.min(self.crew);
@@ -942,6 +949,9 @@ pub(crate) fn eaten_realized(row: &LaborAssignmentState) -> f32 {
     row.realized_yield * (1.0 - row.eaten_shortfall)
 }
 
+/// The turns until a patch a band starts working pays it.
+pub(crate) const PATCH_FIRST_FOOD_TURNS: u32 = 1;
+
 /// **THE SHARE OF A LANDING STREAM THE BAND EATS BEFORE IT SPOILS** - `min(1, net_eat / likely)`:
 /// a crew landing `likely` a turn feeds a band that eats `net_eat` a turn of it, and the rest
 /// expires in the larder. `1` for a stream that lands nothing.
@@ -1055,6 +1065,34 @@ impl Source {
             Some(curve) => kept_stream(curve.likely(hands) * self.realization, self.eat_cap),
             None => crew_take(hands, self.per_worker_yield, self.ceiling),
         }
+    }
+
+    /// **What a crew of `hands` lands a turn**, eaten or not: a herd's curve at the rate that
+    /// lands home, never cut by what the band has room to eat; a patch's take.
+    pub fn landing(&self, hands: u32) -> f32 {
+        let hands = self.crew_cap.map_or(hands, |cap| hands.min(cap));
+        match &self.curve {
+            Some(curve) => curve.likely(hands) * self.realization,
+            None => self.expected(hands),
+        }
+    }
+
+    /// **The turns until a crew of `hands` first puts food in the larder**: a patch pays the turn
+    /// it is worked; a herd's first load lands after its walk (`first_load`) and then the turns
+    /// one kill takes. `None` when the crew lands nothing.
+    pub fn first_food_turns(&self, hands: u32) -> Option<u32> {
+        let hands = self.crew_cap.map_or(hands, |cap| hands.min(cap));
+        let landing = self.landing(hands);
+        if landing <= 0.0 {
+            return None;
+        }
+        Some(match &self.curve {
+            Some(curve) => {
+                let walk = curve.row(hands).map_or(0, |row| row.first_load);
+                walk + (curve.body_food / landing).ceil().max(1.0) as u32
+            }
+            None => PATCH_FIRST_FOOD_TURNS,
+        })
     }
 
     /// The source as a reason names it with a crew of `hands` on it: a patch as

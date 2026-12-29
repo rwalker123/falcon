@@ -151,6 +151,7 @@ fn band(app: &mut App, pos: UVec2, fauna_id: &str) -> bevy::prelude::Entity {
                         fauna_id: fauna_id.to_string(),
                         floor: FLOOR,
                         move_with_herd: false,
+                        leave_kill: false,
                     },
                     workers: ROW_MAX,
                     kit: None,
@@ -380,6 +381,7 @@ fn a_wild_herd_at_its_floor_does_not_draw_hands_off_a_herd_with_room() {
                 fauna_id: id.clone(),
                 floor: FLOOR,
                 move_with_herd: false,
+                leave_kill: false,
             };
             allocation.assignments.push(row);
         }

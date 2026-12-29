@@ -8,11 +8,12 @@ use sim_runtime::{query_error, CommandRangeQuery, CommandRangeReply, QueryReply}
 
 use crate::army::sighting::SightedArmies;
 use crate::army::UnitId;
-use crate::labor_config::LaborConfigHandle;
 use crate::leader_help::{config_of_world, reach_factor, view_of_world, HelpReach};
 use crate::leaders::LeaderId;
+use crate::movement_config::MovementConfigHandle;
 use crate::orders::FactionId;
 use crate::snapshot::command::PERCENT;
+use crate::travel::{Goal, TravelGrounds, Traveller};
 
 fn failure(token: &str) -> QueryReply {
     QueryReply::Error(token.to_string())
@@ -41,7 +42,7 @@ pub(crate) fn answer_command_range(world: &mut World, ask: &CommandRangeQuery) -
             None => return failure(query_error::UNKNOWN_LEADER),
         }
     };
-    let Some(headquarters) = found.headquarters else {
+    let Some(headquarters) = &found.headquarters else {
         if !found.holds_soldiers() {
             return failure(query_error::NO_HEADQUARTERS);
         }
@@ -58,19 +59,20 @@ pub(crate) fn answer_command_range(world: &mut World, ask: &CommandRangeQuery) -
             .get(&hex)
             .map_or(0.0, |d| reach_factor(view.config, *d, range))
     };
-    let tiles_per_turn = world
-        .get_resource::<LaborConfigHandle>()
-        .map_or(1, |handle| handle.get().band_move_tiles_per_turn);
+    let walker = Traveller::StationedUnit;
+    let turns_away = TravelGrounds::in_world(world).turns(
+        faction,
+        walker.class(),
+        headquarters.tile,
+        Goal::Hex(from),
+        walker.pace(&world.resource::<MovementConfigHandle>().get()),
+        headquarters.progress.leftover,
+    );
     let mut reply = CommandRangeReply {
         range,
         units_limit: view.headquarters_limit(unit, leader),
-        turns_away: crate::army::station_walk_turns(
-            headquarters.tile,
-            from,
-            view.grid.width,
-            view.grid.wrap,
-            tiles_per_turn,
-        ),
+        turns_away: turns_away.unwrap_or(0),
+        no_way: turns_away.is_none(),
         ..CommandRangeReply::default()
     };
     for hex in distances.keys() {

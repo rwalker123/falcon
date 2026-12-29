@@ -13,7 +13,7 @@
 //!
 //! Which connection it holds open is decided by [`names_a_faction`]:
 //!
-//! - **The faction-bearing questions** (`DenialRaidForecast`, `HuntCrewTake`, `WorkPartyForecast`,
+//! - **The faction-bearing questions** (`HuntCrewTake`, `WorkPartyForecast`,
 //!   `DepositCrewTake`, `ForageCrewTake`) go out on the **seated command link**
 //!   (`bridge/command_link.rs`). Each names a `faction_id` and is answered with that faction's private
 //!   state — a band's live equipment wear, its idle workers, its take curve — so asking from an
@@ -46,10 +46,10 @@
 
 use godot::prelude::*;
 use sim_runtime::{
-    CommandEncodeError, CommandEnvelope, CommandPayload, CommandRangeQuery,
-    DenialRaidForecastQuery, DepositCrewTakeQuery, FactionCapacityQuery, ForageCrewTakeQuery,
-    HuntCrewTakeQuery, QueryPayload, QueryReply, QueryReplyEnvelope, StaffingPreviewQuery,
-    WorkPartyForecastQuery, WorkPartySource, MAX_PROTO_FRAME,
+    CommandEncodeError, CommandEnvelope, CommandPayload, CommandRangeQuery, DepositCrewTakeQuery,
+    FactionCapacityQuery, ForageCrewTakeQuery, HuntCrewTakeQuery, QueryPayload, QueryReply,
+    QueryReplyEnvelope, StaffingPreviewQuery, WorkPartyForecastQuery, WorkPartySource,
+    MAX_PROTO_FRAME,
 };
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -90,9 +90,6 @@ const SAVE_REPLY_TIMEOUT: Duration = Duration::from_secs(60);
 /// slower than a save header read, so it is given twice the save channel's patience.
 const SCENARIO_REPLY_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// The questions, spelled as the GDScript seam spells them. They are matched on rather than
-/// compared to literals at the call site so a typo cannot become a silently unsent query.
-pub(crate) const QUERY_KIND_DENIAL_RAID: &str = "denial_raid_forecast";
 /// The **resident** crew's take curve — the Assign Herders panel's question, and NOT the trip
 /// sheet's: a resident band fights at the base tuning where an expedition is priced at
 /// `combat_config.expedition_danger_multiplier`, so the two replies may never borrow each other's
@@ -308,14 +305,6 @@ pub(crate) fn dispatch(
         _ => {}
     }
     let query = match kind.as_str() {
-        QUERY_KIND_DENIAL_RAID => QueryPayload::DenialRaidForecast(DenialRaidForecastQuery {
-            faction_id: dict_u32(ask, "faction_id"),
-            band_id: dict_u64(ask, "band_id"),
-            herd_id: dict_string(ask, "herd_id"),
-            kit_id: dict_string(ask, "kit_id"),
-            party_workers: dict_u32(ask, "party_workers"),
-            max_party_workers: dict_u32(ask, "max_party_workers"),
-        }),
         QUERY_KIND_HUNT_CREW_TAKE => QueryPayload::HuntCrewTake(HuntCrewTakeQuery {
             faction_id: dict_u32(ask, "faction_id"),
             band_id: dict_u64(ask, "band_id"),
@@ -439,6 +428,7 @@ fn work_party_source(ask: &VarDictionary) -> Result<WorkPartySource, String> {
     Ok(match dict_string(ask, "source_kind").as_str() {
         WORK_PARTY_SOURCE_HUNT => WorkPartySource::Hunt {
             herd_id: dict_string(ask, "herd_id"),
+            leave_kill: dict_bool(ask, "leave_kill"),
         },
         WORK_PARTY_SOURCE_FORAGE => WorkPartySource::Forage {
             x: dict_u32(ask, "x"),
@@ -465,8 +455,7 @@ fn names_a_faction(query: &QueryPayload) -> bool {
     match query {
         // Each carries a client-supplied `faction_id` and is answered with that faction's private
         // state: a named band's live equipment wear, its idle workers, its take curve.
-        QueryPayload::DenialRaidForecast(_)
-        | QueryPayload::HuntCrewTake(_)
+        QueryPayload::HuntCrewTake(_)
         | QueryPayload::WorkPartyForecast(_)
         | QueryPayload::DepositCrewTake(_)
         | QueryPayload::ForageCrewTake(_)
@@ -651,12 +640,6 @@ fn answer_to_dict(answer: &QueryAnswer) -> VarDictionary {
     let mut dict = VarDictionary::new();
     let _ = dict.insert("request_id", answer.request_id as i64);
     match &answer.reply {
-        Ok(QueryReply::DenialRaidForecast(reply)) => {
-            let _ = dict.insert("ok", true);
-            let _ = dict.insert("kind", QUERY_KIND_DENIAL_RAID);
-            let _ = dict.insert("at_composed", &denial_row_to_dict(&reply.at_composed));
-            let _ = dict.insert("party_needed", i64::from(reply.party_needed));
-        }
         Ok(QueryReply::HuntCrewTake(reply)) => {
             let _ = dict.insert("ok", true);
             let _ = dict.insert("kind", QUERY_KIND_HUNT_CREW_TAKE);
@@ -729,6 +712,13 @@ fn answer_to_dict(answer: &QueryAnswer) -> VarDictionary {
             let _ = dict.insert("hunters_on_the_road", f64::from(reply.hunters_on_the_road));
             // 1-based; `0` = no load lands within the forecast's horizon.
             let _ = dict.insert("first_load_turn", i64::from(reply.first_load_turn));
+            // Turns, from now, until a hunt that leaves its kill finishes the herd: the pessimistic
+            // quantile is `high`. `0` = never inside the horizon. `finish_outcome` is
+            // `past_recovery`, `herd_lost`, `repelled` or `horizon`; empty for every other source.
+            let _ = dict.insert("finish_turns_low", i64::from(reply.finish_turns_low));
+            let _ = dict.insert("finish_turns_likely", i64::from(reply.finish_turns_likely));
+            let _ = dict.insert("finish_turns_high", i64::from(reply.finish_turns_high));
+            let _ = dict.insert("finish_outcome", reply.finish_outcome.as_str());
         }
         Ok(QueryReply::StaffingPreview(reply)) => {
             let _ = dict.insert("ok", true);
@@ -838,6 +828,7 @@ fn answer_to_dict(answer: &QueryAnswer) -> VarDictionary {
             let _ = dict.insert("help_percent", f64::from(reply.help_percent));
             let _ = dict.insert("turns_away", i64::from(reply.turns_away));
             let _ = dict.insert("units_limit", i64::from(reply.units_limit));
+            let _ = dict.insert("no_way", reply.no_way);
         }
         Ok(QueryReply::WorldStatus(reply)) => {
             let _ = dict.insert("ok", true);
@@ -998,37 +989,6 @@ fn material_payoffs_to_array(rows: &[sim_runtime::commands::MaterialPayoff]) -> 
     materials
 }
 
-fn denial_row_to_dict(row: &sim_runtime::DenialRow) -> VarDictionary {
-    let mut dict = VarDictionary::new();
-    let _ = dict.insert("party_workers", i64::from(row.party_workers));
-    let _ = dict.insert("turns_to_collapse", i64::from(row.turns_to_collapse));
-    let _ = dict.insert(
-        "turns_to_collapse_low",
-        i64::from(row.turns_to_collapse_low),
-    );
-    let _ = dict.insert(
-        "turns_to_collapse_high",
-        i64::from(row.turns_to_collapse_high),
-    );
-    let _ = dict.insert("outcome", row.outcome.as_str());
-    let _ = dict.insert("animals_killed", i64::from(row.animals_killed));
-    let _ = dict.insert("delivered_food", f64::from(row.delivered_food));
-    let _ = dict.insert("wasted_food", f64::from(row.wasted_food));
-    // WHAT THE RAID LANDS, PER MATERIAL (arc #527) — the same haul `delivered_food` converts, and on
-    // an inedible quarry the whole of it. An ARRAY of `{ material_id, amount }` dicts; EMPTY means
-    // "no row", never "zero". Its WASTE twin does not exist by decision — the waste is already
-    // legible as a percentage — so do not synthesize one.
-    let mut materials = VarArray::new();
-    for payoff in &row.delivered_material {
-        let mut entry = VarDictionary::new();
-        let _ = entry.insert("material_id", payoff.material_id.as_str());
-        let _ = entry.insert("amount", f64::from(payoff.amount));
-        materials.push(&entry.to_variant());
-    }
-    let _ = dict.insert("delivered_material", &materials);
-    dict
-}
-
 fn dict_string(dict: &VarDictionary, key: &str) -> String {
     dict.get(key)
         .map(|value| value.to::<GString>().to_string())
@@ -1112,14 +1072,6 @@ mod tests {
         // connection that holds that faction's seat — the same disclosure the seat gate closes on
         // commands.
         for query in [
-            QueryPayload::DenialRaidForecast(DenialRaidForecastQuery {
-                faction_id: 0,
-                band_id: 1,
-                herd_id: String::new(),
-                kit_id: String::new(),
-                party_workers: 0,
-                max_party_workers: 0,
-            }),
             QueryPayload::HuntCrewTake(HuntCrewTakeQuery {
                 faction_id: 0,
                 band_id: 1,
@@ -1135,6 +1087,7 @@ mod tests {
                 band_id: 1,
                 source: WorkPartySource::Hunt {
                     herd_id: String::new(),
+                    leave_kill: false,
                 },
                 kit_id: String::new(),
                 workers: 0,
@@ -1166,6 +1119,7 @@ mod tests {
                 band_id: 1,
                 source: WorkPartySource::Hunt {
                     herd_id: String::new(),
+                    leave_kill: false,
                 },
                 kit_id: String::new(),
                 floor: 0.0,

@@ -20,11 +20,13 @@ You can also drag the floor line on the chart.
 
 Every place your people work shows them at it on the map, including fields sown away from a gathering site. The number on each is how many work there (**N** changes what is shown). A small tag appears on a place when its next step is ready or being built.
 
-Once a place is worked, the game manages its crew. You set the **maximum** number of workers and the **priority**, and **Stop working here** ends the work.
+Once a place is worked, the game manages its crew. You set the **maximum** number of workers and the **priority**: High jobs get their people first, then Normal, then Low. **Stop working here** ends the work.
 
 ## Distance
 
-Work far from camp becomes a **work party**. Workers walk the food home in packs, food can spoil on the way, and roads shorten the walk. A sled or a basket makes each pack much bigger, so fewer trips are needed.
+Work far from camp becomes a **work party**. Workers walk the food home in packs, food can spoil on the way, rough ground makes the walk longer, and roads make it quicker. A sled or a basket makes each pack much bigger, so fewer trips are needed.
+
+On a hunt set to **Everything**, for a herd more than 2 hexes from camp, you can tick **Leave the kill**. The hunters keep killing and bring nothing home, and the sheet says how long it takes to finish the herd. Then they come home.
 
 ## Improving land and herds
 
@@ -54,7 +56,7 @@ Once a band has a leader, the Work tab shows the chief's orders for food, fodder
 
 ## Keeping food
 
-Food spoils, faster or slower depending on how it is kept. Storage makes it last: a **drying rack** keeps meat and greens longer, and a dug **storage pit**, then a **granary**, keep dry food longer still. They are built like any other improvement (see **Improving land and herds**). The **Food outlook** chart shows what is coming, and the runway shows how many turns your stores will last.
+Food spoils, faster or slower depending on how it is kept. Storage makes it last: a **drying rack** keeps meat and greens longer, and a dug **storage pit**, then a **granary**, keep dry food longer still. They are built like any other improvement (see **Improving land and herds**). On the map, a drying rack stands in its band's camp and a granary stands where you built it. The **Food outlook** chart shows what is coming, and the runway shows how many turns your stores will last.
 
 ## Materials and crafting
 

@@ -214,10 +214,10 @@ hex while it is in view.
 ## Breaking a promise
 
 `PromiseGate` stands where the player's own commands leave `Main` (labor, build and deposit verbs, tribe
-works, a chief or tribe proposal, a denial raid). Its classifiers mirror the sim's `SourceRef::of_target`
+works, a chief or tribe proposal). Its classifiers mirror the sim's `SourceRef::of_target`
 (forage, extract and tile rows; any hunt row, a need-row that follows the herd included, since it musters by
 itself), `of_build`
-(no road), the tribe work's tile, the raid's herd and an approved proposal's tile (read from the band's
+(no road), the tribe work's tile and an approved proposal's tile (read from the band's
 `chief_proposals` row, or the `@x,y` of a tribe `build_key`). Any count asks, `No max` included; stopping a row,
 a road, a scout, a band-wide role and a deferral never ask. The HUD's optimistic write is held while the question
 is open; `Cancel` rolls it back as a refused send does. A tile-less chief proposal for a herd cannot be gated:

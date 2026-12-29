@@ -29,6 +29,7 @@ use crate::components::{
 };
 use crate::equipment_config::WearQuantum;
 use crate::grid_utils::hex_distance_wrapped;
+use crate::movement::at_target_tiles;
 use crate::movement::MovementGrid;
 use crate::orders::FactionId;
 use crate::resources::{CommandEventEntry, CommandEventKind, CommandEventLog};
@@ -231,6 +232,7 @@ pub(super) fn resolve_unit_battles(
             // as its own Unit group on the defending side.
             let camp_at = tiles.get(camp_tile).map(|t| t.position).ok();
             let assault_radius = combat.war.assault_radius;
+            let movement = pass.configs.movement.get();
             let reliefs: Vec<UnitId> = oob
                 .units
                 .values()
@@ -253,11 +255,15 @@ pub(super) fn resolve_unit_battles(
                     let at = parties
                         .get_mut(party_of[&unit.id])
                         .ok()
-                        .and_then(|(_, _, cohort, _)| tiles.get(cohort.current_tile).ok())
-                        .map(|t| t.position);
-                    at.zip(camp_at).is_some_and(|(at, camp)| {
-                        hex_distance_wrapped(at, camp, pass.grid.width, pass.grid.wrap)
-                            <= assault_radius
+                        .and_then(|(_, _, cohort, _)| tiles.get(cohort.current_tile).ok());
+                    at.zip(tiles.get(camp_tile).ok()).is_some_and(|(at, camp)| {
+                        hex_distance_wrapped(
+                            at.position,
+                            camp.position,
+                            pass.grid.width,
+                            pass.grid.wrap,
+                        ) <= assault_radius
+                            || at_target_tiles(&movement, pass.grid, at, camp)
                     })
                 })
                 .map(|unit| unit.id)
@@ -504,8 +510,7 @@ fn fight_camp(
         },
         combat: tuning,
         battle: &combat.battle,
-        movement: crate::movement::MovementTuning::from_labor(&pass.configs.labor.get()),
-        grid: pass.grid,
+        movement: crate::movement::MovementTuning::from_config(&pass.configs.movement.get()),
         camp: camp_pos,
         pack_speed: 0.0,
         hidden: (camp.in_camp() - militia_standing).max(0.0),

@@ -77,7 +77,7 @@ fn scenario(profile: &str, human_militia: u32, rival_militia: u32) -> Value {
         labor.retain(|row| row["assign_labor"]["role"] != "hunt");
         labor.push(json!({"assign_labor": {
             "band": band, "role": "hunt", "workers": HERD_WORKERS, "fauna_id": SHARED_HERD,
-            "take_species": [], "move_with_herd": false
+            "take_species": [], "move_with_herd": false, "leave_kill": false
         }}));
     }
     file
