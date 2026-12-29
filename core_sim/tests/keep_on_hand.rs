@@ -1666,3 +1666,236 @@ fn a_chief_never_lists_a_working_another_band_of_his_people_holds() {
         stone_rows(&app, band)
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// The chief stays with the stand he is already working among equally close ones.
+// ---------------------------------------------------------------------------------------------
+
+/// How many equally close stands the stickiness fixtures lay down.
+const EQUAL_STANDS: usize = 5;
+/// Turns a steady order is run for, long enough for an untouched neighbour to overtake a worked stand
+/// on what it can give.
+const STEADY_TURNS: usize = 8;
+/// The share of one stand's cap a steady order asks a turn at its start: well inside one stand, so a
+/// second stand is never needed.
+const WITHIN_ONE_STAND: f32 = 0.5;
+/// How far under its target a store may read and still count as at it: the order's last turns close on
+/// the target without crossing it.
+const AT_TARGET_SLACK: f32 = 1.0;
+/// The share of one stand's cap a heavy order asks: past one stand, inside two.
+const PAST_ONE_STAND: f32 = 1.5;
+
+/// A leader world whose camp is ringed by `EQUAL_STANDS` woodland tiles all one hex away.
+fn ring_world() -> (App, Entity, UVec2, Vec<UVec2>) {
+    let (mut app, band, camp, width) = wood_ranking_world();
+    let mut ring = Vec::new();
+    for dy in 0..3u32 {
+        for dx in 0..3u32 {
+            let tile = UVec2::new((camp.x + width + dx - 1) % width, camp.y + dy - 1);
+            if app
+                .world
+                .resource::<TileRegistry>()
+                .index(tile.x, tile.y)
+                .is_some()
+                && core_sim::grid_utils::hex_distance_wrapped(camp, tile, width, true) == 1
+            {
+                ring.push(tile);
+            }
+        }
+    }
+    ring.truncate(EQUAL_STANDS);
+    assert_eq!(ring.len(), EQUAL_STANDS, "the camp has the neighbours");
+    for tile in &ring {
+        reground(&mut app, *tile, WOODLAND);
+    }
+    (app, band, camp, ring)
+}
+
+/// The stand the managing pass ranked first this turn.
+fn first_ranked(app: &App, band: Entity) -> Option<UVec2> {
+    app.world
+        .get::<LaborAllocation>(band)
+        .expect("allocation")
+        .last_keep_site
+        .get(WOOD)
+        .copied()
+}
+
+/// What one stand can be asked for a turn, read the way the other wood fixtures read it, with the
+/// order then cleared back to nothing so a test sets its own.
+fn one_stand_cap(app: &mut App, band: Entity, stands: usize) -> f32 {
+    keep_wood(app, band, A_BIG_TARGET * 20);
+    let reach = app.world.get::<LaborAllocation>(band).unwrap().keep_reach[WOOD];
+    reach.gives.expect("wood regrows") / stands as f32
+}
+
+/// Run one real turn and return `(first ranked, listed stands, hands on them)`.
+fn turn_and_read(app: &mut App, band: Entity) -> (Option<UVec2>, Vec<UVec2>, u32) {
+    core_sim::run_turn(app);
+    let rows = wood_rows(app, band);
+    (
+        first_ranked(app, band),
+        rows.iter().map(|row| row.0).collect(),
+        rows.iter().map(|row| row.2).sum(),
+    )
+}
+
+/// **FIVE EQUAL STANDS, A STEADY WANT ONE STAND COVERS: THE SAME STAND EVERY TURN.** The worked
+/// stand's cap falls as it is cut, so on what a tile can give alone it lost to its untouched
+/// neighbours and the chief cut a different hex each turn.
+#[test]
+fn a_chief_keeps_cutting_the_stand_he_works_among_equally_close_ones() {
+    let (mut app, band, _camp, _ring) = ring_world();
+    let cap = one_stand_cap(&mut app, band, EQUAL_STANDS);
+    assert!(cap > 0.0, "**LIVENESS**: a stand gives something");
+    keep_wood(&mut app, band, deficit_for(cap * WITHIN_ONE_STAND));
+    let mut seen = Vec::new();
+    let mut cut = 0;
+    for _ in 0..STEADY_TURNS {
+        let (first, listed, hands) = turn_and_read(&mut app, band);
+        assert_eq!(listed.len(), 1, "one stand covers the want: {listed:?}");
+        assert_eq!(
+            first,
+            listed.first().copied(),
+            "the first ranked is the row"
+        );
+        seen.push(first.expect("a stand is ranked"));
+        cut += hands;
+    }
+    assert!(cut > 0, "**LIVENESS**: hands cut the stand");
+    assert!(
+        seen.iter().all(|tile| *tile == seen[0]),
+        "the chief hopped between stands: {seen:?}"
+    );
+}
+
+/// **WHEN THE WORKED STAND CANNOT GIVE THE WHOLE WANT A SECOND IS ADDED AND THE FIRST IS KEPT.**
+#[test]
+fn a_second_stand_is_added_beside_the_worked_one_and_the_first_is_kept() {
+    let (mut app, band, _camp, _ring) = ring_world();
+    let cap = one_stand_cap(&mut app, band, EQUAL_STANDS);
+    keep_wood(&mut app, band, deficit_for(cap * WITHIN_ONE_STAND));
+    let mut worked = None;
+    for _ in 0..3 {
+        let (first, listed, _) = turn_and_read(&mut app, band);
+        assert_eq!(listed.len(), 1);
+        worked = first;
+    }
+    let worked = worked.expect("a stand is worked");
+    keep_wood(&mut app, band, deficit_for(cap * PAST_ONE_STAND));
+    for _ in 0..2 {
+        let (first, listed, _) = turn_and_read(&mut app, band);
+        assert_eq!(first, Some(worked), "the worked stand stays first");
+        assert!(
+            listed.len() >= 2 && listed.contains(&worked),
+            "a second stand joins and the first stays: {listed:?}"
+        );
+    }
+}
+
+/// **A CLOSER STAND STILL WINS OVER THE WORKED ONE.** Distance stays the first key.
+#[test]
+fn a_closer_stand_still_wins_over_the_one_he_works() {
+    let (mut app, band, camp, width) = wood_ranking_world();
+    let near = UVec2::new((camp.x + 1) % width, camp.y);
+    let far = UVec2::new((camp.x + 2) % width, camp.y);
+    reground(&mut app, far, WOODLAND);
+    keep_wood(&mut app, band, A_BIG_TARGET);
+    for _ in 0..3 {
+        turn_and_read(&mut app, band);
+    }
+    assert_eq!(
+        first_ranked(&app, band),
+        Some(far),
+        "**LIVENESS**: the far stand is worked"
+    );
+    reground(&mut app, near, WOODLAND);
+    let (first, _, _) = turn_and_read(&mut app, band);
+    assert_eq!(
+        first,
+        Some(near),
+        "the closer stand is ranked ahead of the worked one"
+    );
+}
+
+/// **AN EQUALLY CLOSE STAND WITH A BETTER NET PER HAND STILL WINS.** Net per hand stays ahead of the
+/// worked rank.
+#[test]
+fn an_equally_close_stand_with_a_better_net_per_hand_still_wins() {
+    let (mut app, band, _camp, ring) = ring_world();
+    // Only the last stand is wood to begin with.
+    for tile in &ring[..EQUAL_STANDS - 1] {
+        reground(&mut app, *tile, BARREN);
+    }
+    let worked = ring[EQUAL_STANDS - 1];
+    keep_wood(&mut app, band, A_BIG_TARGET);
+    for _ in 0..3 {
+        turn_and_read(&mut app, band);
+    }
+    assert_eq!(
+        first_ranked(&app, band),
+        Some(worked),
+        "**LIVENESS**: it is worked"
+    );
+    let better = ring[0];
+    reground(&mut app, better, WOODLAND);
+    seat_wood(&mut app, better, shipped::forestry_felling());
+    let (first, _, _) = turn_and_read(&mut app, band);
+    assert_eq!(
+        first,
+        Some(better),
+        "the better rung wins at the same distance"
+    );
+}
+
+/// **A STORE AT ITS TARGET FOR A TURN, WHERE NOBODY CUTS, KEEPS ITS STAND WHEN IT FALLS BELOW AGAIN.**
+#[test]
+fn a_store_at_target_for_a_turn_keeps_its_stand_when_it_falls_below_again() {
+    let (mut app, band, _camp, _ring) = ring_world();
+    let cap = one_stand_cap(&mut app, band, EQUAL_STANDS);
+    keep_wood(&mut app, band, deficit_for(cap * WITHIN_ONE_STAND));
+    let mut seen = Vec::new();
+    let mut idle_at_target = false;
+    for _ in 0..STEADY_TURNS * 3 {
+        let (first, _, hands) = turn_and_read(&mut app, band);
+        seen.extend(first);
+        let home = app
+            .world
+            .get::<PopulationCohort>(band)
+            .unwrap()
+            .stores
+            .material_total(WOOD)
+            .to_f32();
+        let target = app
+            .world
+            .get::<LaborAllocation>(band)
+            .unwrap()
+            .order_for(WOOD)
+            .unwrap()
+            .target as f32;
+        idle_at_target |= home >= target - AT_TARGET_SLACK && hands == 0;
+    }
+    assert!(
+        idle_at_target,
+        "**LIVENESS**: the store reached its target and nobody cut"
+    );
+    let home = app
+        .world
+        .get::<PopulationCohort>(band)
+        .unwrap()
+        .stores
+        .material_total(WOOD)
+        .to_f32();
+    keep_wood(
+        &mut app,
+        band,
+        home as u32 + deficit_for(cap * WITHIN_ONE_STAND),
+    );
+    for _ in 0..STEADY_TURNS {
+        seen.extend(turn_and_read(&mut app, band).0);
+    }
+    assert!(
+        seen.iter().all(|tile| *tile == seen[0]),
+        "the chief changed stands across the pause: {seen:?}"
+    );
+}

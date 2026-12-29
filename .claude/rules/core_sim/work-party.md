@@ -635,7 +635,19 @@ the faction's discovered tiles holding the material (the `deposit_states` fog ga
 reachable above `DEPOSIT_EMPTY`; opened or not (`ClaimSources::working` derives the unopened one).
 Candidates are filtered to the chief's fence and to ground that can hold the branch's working rung
 ("Closest site first"), then ordered **nearest to camp first** (`DigSiteInputs::distance`); only among equally
-near sites does `SiteRank` break the tie: most **net per hand** - what one hand brings HOME a turn: `per_hand` (`yield_per_worker_turn` of the working's ladder position plus the best `deposit_take_per_worker` among kits whose items the band holds live) run through the work-party caravan forecast (`work_party::forecast_caravan`, one hand posted over `resolve_walk`'s walk from the apron, the pack `material_pack(pack, weight)` at the best live kit's pack) - then **the most the tile can give a turn** (`gives`), then tile order. Pinned by `tests/keep_on_hand.rs::{a_site_that_can_hold_a_quarry_beats_a_nearer_scatter_and_a_tie_goes_to_the_nearer, a_thin_stand_nearer_than_a_big_forest_is_never_the_stores_site, a_far_face_past_the_fence_is_never_picked_whatever_the_kit, a_scatter_too_thin_for_a_quarry_is_never_a_store_site}`.
+near sites does `SiteRank` break the tie: most **net per hand** - what one hand brings HOME a turn: `per_hand` (`yield_per_worker_turn` of the working's ladder position plus the best `deposit_take_per_worker` among kits whose items the band holds live) run through the work-party caravan forecast (`work_party::forecast_caravan`, one hand posted over `resolve_walk`'s walk from the apron, the pack `material_pack(pack, weight)` at the best live kit's pack) - then **the site he already works** (`keep_on_hand::Held`: his listed row there had hands or a
+party last turn, else is listed standing with nobody on it - a store at its target keeps its place - else none, read off
+the row's `staffing` stamp, which the last deal wrote and the managing pass reads before the labor pass clears the
+crews, so no field of its own) - then **the most the tile can give a turn** (`gives`), then tile order. **The worked
+rank sits ahead of `gives` because a renewing stand's `gives` is its cap, which falls as a turn's cutting draws the
+stock down**: without it the worked stand lost the tie to its untouched neighbours and the chief cut a different hex
+every turn. Net per hand does not move with the stock (it is the rung's take through the caravan forecast), so a
+better rung at the same distance still wins; distance stays first. Among equally close stands the chief therefore
+stays with the one he works until it cannot give the whole want, and the next is then added by the same deal. Pinned by
+`tests/keep_on_hand.rs::{a_chief_keeps_cutting_the_stand_he_works_among_equally_close_ones,
+a_second_stand_is_added_beside_the_worked_one_and_the_first_is_kept, a_closer_stand_still_wins_over_the_one_he_works,
+an_equally_close_stand_with_a_better_net_per_hand_still_wins,
+a_store_at_target_for_a_turn_keeps_its_stand_when_it_falls_below_again}`; also pinned by `tests/keep_on_hand.rs::{a_site_that_can_hold_a_quarry_beats_a_nearer_scatter_and_a_tie_goes_to_the_nearer, a_thin_stand_nearer_than_a_big_forest_is_never_the_stores_site, a_far_face_past_the_fence_is_never_picked_whatever_the_kit, a_scatter_too_thin_for_a_quarry_is_never_a_store_site}`.
 
 **As many rows as the want needs.** Walking the ranking, each site gets a share of the want: up to its
 **cap** - what it gives a turn at the order's floor without drawing it down (for a site that regrows,
