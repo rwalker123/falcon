@@ -18,7 +18,7 @@ Production screen shows, its benches are heard instead.
 |---|---|
 | A hex's land | The ground: sea, river, marsh, grass, forest or bare wind |
 | A band or an army | A fire and low talk in front, the ground faint behind |
-| A hex where the player's crews cut wood | An axe in front, the ground faint behind |
+| A hex where the player's crews cut wood or break stone | The axe or the pick in front, the ground faint behind |
 | A herd | Its call now and then, the ground faint behind |
 | A herd with no recording yet | The ground alone, at its own level |
 | Nothing, or a selection scrolled out of view | The ground in the middle of the view, quieter |
@@ -83,6 +83,7 @@ Zoom scales everything: nearly silent with the whole map in view, full from `ZOO
 | BigSoundBank (Joseph Sardin) | CC0 |
 | US National Park Service: wolf, elk | Public domain; asks for credit "where appropriate" |
 | Freesound 573812 (TRP): axe | CC0 |
+| Freesound 184383 (qubodup): stone, flint | CC0 |
 | Freesound 612995 (felix.blume): boar | CC0 |
 | Freesound 91560 (polymorpheva): seals | CC0 |
 | Freesound 157162 (inchadney): grouse | CC Attribution 4.0 |
@@ -101,7 +102,7 @@ The mammoth is an elephant slowed down, the aurochs a cow slowed down, wild fowl
 the goat (`CALL_FILES`). The two invented species are slowed too: steppe runners a sheep, marsh grazers a goat. The talk is a modern crowd, layered three times and dulled so no word can be made
 out; keep it that way when changing `fireside`.
 
-The crafts are made from everyday recordings, one stroke at a time, laid out by `at_work` with a person's uneven
-rhythm: flint is a hammer on concrete, a hide is a rubbed coat, bone is a whetstone. That fails for heavy work
-outdoors, where a lone clean knock with an echo sounds like a ball being hit: use a recording of the real work
-whole, as `cutting_wood` does.
+`at_work` lays out single strokes with a person's uneven rhythm, for a recording too short to loop whole. The crafts
+are everyday things: a hide is a rubbed coat, bone is a whetstone, flint is the lighter blows on rock. **A lone clean
+knock sounds like a ball being hit**, worse with an echo: use the real work, whole where it is long enough
+(`cutting_wood`), and keep what crumbles after each blow where it is not (`breaking_stone`).

@@ -11,6 +11,7 @@ const PEOPLE := "fireside"
 ## What people at work on a hex sound like, by the material they are taking. No row, no sound.
 const WORK_BY_MATERIAL := {
 	"wood": "cutting_wood",
+	"stone": "breaking_stone",
 }
 
 ## What a bench sounds like, by the craft of the recipe on it (`recipes.json`).
@@ -75,6 +76,7 @@ const BED_GAIN := {
 	"marsh": 0.55,
 	PEOPLE: 0.7,
 	"cutting_wood": 0.7,
+	"breaking_stone": 0.55,
 	"knapping": 0.5,
 	"tanning": 0.5,
 	"bone_working": 0.4,

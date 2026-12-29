@@ -14,7 +14,7 @@ The zoom rail beside the minimap has **＋** and **－** buttons, the current zo
 
 ## What you hear
 
-Select a hex and you hear it: surf, wind in the grass, birds in a forest, frogs in a marsh. Select a band and you hear people around their fire. Select a herd and you hear the animals, though some kinds have no sound yet. Where your people are cutting wood, you hear the axe. Zoom in to hear more, and out to hear less.
+Select a hex and you hear it: surf, wind in the grass, birds in a forest, frogs in a marsh. Select a band and you hear people around their fire. Select a herd and you hear the animals, though some kinds have no sound yet. Where your people are cutting wood or breaking stone, you hear them at it. Zoom in to hear more, and out to hear less.
 
 With nothing selected, you hear the land in the middle of the screen. On the Production screen you hear the crafts being worked on: flint being chipped, hides scraped, bone ground, wood sawn, baskets woven.
 

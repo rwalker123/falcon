@@ -34,8 +34,6 @@ SOURCES = {
     "fire": BIGSOUNDBANK.format("0989"),
     "talk": BIGSOUNDBANK.format("2969"),
     "adze": BIGSOUNDBANK.format("0705"),
-    "stones": BIGSOUNDBANK.format("1022"),
-    "hammer": BIGSOUNDBANK.format("0006"),
     "cloth": BIGSOUNDBANK.format("1104"),
     "whetstone": BIGSOUNDBANK.format("0832"),
     "saw": BIGSOUNDBANK.format("0559"),
@@ -53,11 +51,13 @@ SOURCES = {
     "boar": KEPT / "boar.flac",  # felix.blume, Freesound 612995, CC0: four bursts of its 246 seconds
     "seal": KEPT / "seal.flac",  # polymorpheva, Freesound 91560, CC0: its first 19 seconds, before a siren
     "grouse": KEPT / "grouse.flac",  # inchadney, Freesound 157162, CC Attribution 4.0: four calls of its 264 seconds
+    "stone": KEPT / "stone.flac",  # qubodup, Freesound 184383, CC0: all 10 seconds
     "stag": KEPT / "stag.flac",  # naturenotesuk, Freesound 757773, CC Attribution 4.0: four bouts of its 148 seconds
     "elephant": COMMONS.format("4/40/Elephant_voice_-_trumpeting.ogg"),  # Info-farmer, CC0
     "geese": COMMONS.format("a/aa/Geese_Honking_%28loud%29.ogg"),  # US Fish and Wildlife Service, public domain
 }
 
+STONE_BLOWS = (.4, 1.25, 2.1, 2.9, 3.7, 4.5, 5.35, 6.15, 6.9, 7.65, 8.45, 9.15, 9.95, 10.65)  # the last is the end
 GOAT_BLEATS = ((1.5, 2.2), (6.1, 6.95), (10.7, 11.7))
 
 BED_LUFS = -24.0
@@ -234,11 +234,22 @@ def cutting_wood():
     return loop(band(cut("axe", 0, 49), 45, 9000), 1.0)
 
 
+def blows(low, high, speed, lead=.12):
+    """Each blow on the rock with all that crumbles after it, up to the next blow."""
+    x = band(recording("stone"), low, high)
+    return [slower(fade(x[int((a - lead) * RATE):int((b - lead) * RATE)], .04, .12), speed)
+            for a, b in zip(STONE_BLOWS, STONE_BLOWS[1:])]
+
+
+def breaking_stone():
+    """A pick on rock. The recording is 10 seconds long, so its blows come in a new order, a little deeper."""
+    return at_work(blows(60, 8000, .88), 1.15, 4, spell=(5, 10), rest=(1.2, 2.6), uneven=.1)
+
+
 def knapping():
-    """Flint: quick light taps, and flakes dropping."""
-    taps = at_work(strokes("hammer", 14, .16, 700, 9000, 1.35), .55, 7, spell=(3, 8), rest=(1.0, 2.6), uneven=.25)
-    flakes = at_work(strokes("stones", 9, .5, 1200, 9000, 1.7), 2.6, 8)
-    return taps + .45 * flakes
+    """Flint chipped: the lighter blows, quicker and with no weight in them."""
+    return at_work([fade(b[:int(.45 * RATE)]) for b in blows(500, 9000, 1.3)[:7]], .75, 7,
+                   spell=(3, 8), rest=(1.0, 2.6), uneven=.25)
 
 
 def tanning():
@@ -333,7 +344,7 @@ def geese():
 
 
 BEDS = [sea, grass, forest, marsh, bare, river, fireside]
-WORK = [cutting_wood, knapping, tanning, bone_working, woodworking, weaving]
+WORK = [cutting_wood, breaking_stone, knapping, tanning, bone_working, woodworking, weaving]
 CALLS = [wolf, mammoth, elk, deer, boar, seal, horse, aurochs, sheep, goat, geese, grouse,
          steppe_runner, marsh_grazer]
 
