@@ -15,7 +15,7 @@ const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const BAND_PANEL_RESERVER := &"band_panel"
 
-const EXPECTED_CHECKPOINTS := 78
+const EXPECTED_CHECKPOINTS := 88
 
 var h
 
@@ -111,16 +111,42 @@ func _find_all_meta(root: Node, meta, out: Array = []) -> Array:
 		_find_all_meta(child, meta, out)
 	return out
 
-## The line's ink: the rain mark's tint (white art, tinted with the line's ink).
-func _head_ink(zone: Node) -> Color:
-	for rain in _find_all_meta(zone, HudStoresVocab.WEARING_RAIN_META):
-		return (rain as CanvasItem).modulate
-	return Color(0, 0, 0, 0)
+## The rain cloud cell of a row, `{}` when it has none.
+func _cloud(zone: Node, good: String) -> Dictionary:
+	var view := _view_of(zone, good)
+	if view == null:
+		return {}
+	var cells := HudStoresVocab.cells_in(view.cells(), HudStoresVocab.SLOT_WEARING)
+	return cells[0] if not cells.is_empty() else {}
 
-## The goods marks of the wearing-out line, in order, as ids.
-func _wearing_goods(zone: Node) -> Array:
-	return _find_all_meta(zone, HudStoresVocab.WEARING_GOOD_META).filter(func(n): return (n as Control).visible).map(
-		func(n): return String(n.get_meta(HudStoresVocab.WEARING_GOOD_META)))
+## The goods whose rows carry a cloud, in the order the tab draws them.
+func _cloud_goods(zone: Node) -> Array:
+	var out: Array = []
+	for node in _find_all_meta(zone, "store_good"):
+		if not HudStoresVocab.cells_in((node as StoreRowView).cells(), HudStoresVocab.SLOT_WEARING).is_empty():
+			out.append(String(node.get_meta("store_good")))
+	return out
+
+## The STORES head: the HBox holding the summary cells box.
+func _stores_head(zone: Node) -> Control:
+	var found := _find_all_meta(zone, "stores_summary_cells")
+	return found[0].get_parent() as Control if not found.is_empty() else null
+
+## Is the Build button in the head, after the summary and before `Send…` (when there is one), all inside the zone and not overlapping?
+func _head_in_order(zone: Control) -> bool:
+	var head := _stores_head(zone)
+	var builds := _find_all_meta(zone, HudStoresVocab.WEARING_BUILD_META)
+	if head == null or builds.size() != 1 or (builds[0] as Control).get_parent() != head:
+		return false
+	var summary := head.get_children().filter(func(c): return c.has_meta("stores_summary_cells"))[0] as Control
+	var build := builds[0] as Control
+	var ok := build.get_index() > summary.get_index() and build.get_global_rect().position.x >= summary.get_global_rect().end.x
+	ok = ok and build.get_global_rect().end.x <= zone.get_global_rect().end.x + 0.5
+	for child in head.get_children():
+		if child is Button and child.has_meta("stores_send"):
+			ok = ok and child.get_index() > build.get_index() and child.get_global_rect().position.x >= build.get_global_rect().end.x
+			ok = ok and child.get_global_rect().end.x <= zone.get_global_rect().end.x + 0.5
+	return ok
 
 func _view_of(zone: Node, good: String) -> StoreRowView:
 	for node in _find_all_meta(zone, "store_good"):
@@ -191,6 +217,7 @@ func run(harness) -> void:
 		"order": 1, "is_step": true}])
 	await _stores_tab(panel)
 	await _icon_states(panel)
+	await _trend_states(panel)
 	await _long_move_banner()
 	_flow_and_transfers()
 	await _work_rows_and_cards()
@@ -206,8 +233,8 @@ func _status_rows() -> Array:
 		_good("fibre", "material", 10.0, {"status": 2, "goal": 14.0, "open": 9.0, "used": _weather(0.3)}),
 		_good("wood", "material", 20.0, {"status": 2, "goal": 40.0, "forecast": 26.0, "open": 12.0, "used": _weather(0.2)}),
 		_good("bone", "material", 8.0, {"open": 3.0, "used": _weather(0.05)}),
-		_good("stone", "material", 30.0, {"status": 3, "give_routine": 18, "open": 10.0, "used": _weather(0.04)}),
-		_good("cordage", "material", 5.0, {"status": 4}),
+		_good("stone", "material", 30.0, {"status": 3, "give_routine": 18}),
+		_good("cordage", "material", 5.0, {"status": 4, "open": 5.0, "used": _weather(0.02)}),
 		_good("leather", "material", 6.0, {"status": 5, "runout": 9.4, "in_stores": 10.0}),
 		_good("timber", "material", 14.0, {"status": 1, "short": 22, "coming": 22, "open": 4.0, "used": _weather(0.03)}),
 		_good("clay", "material", 22.0, {"leaving": 5}),
@@ -310,16 +337,25 @@ func _icon_states(panel: BandCityPanel) -> void:
 			last_end = rect.end.x
 	h._assert_hud("every cell's hover is its own sentence, and at the narrow dock no cell is cut, no two overlap, every row fits (%s %s %s)" % [hovers_ok, fits_ok, clear_ok],
 		hovers_ok and fits_ok and clear_ok)
-	# The wearing-out line with seven goods at the narrow dock: as many as fit, then `+N`.
-	var line := _find_all_meta(zone, HudStoresVocab.WEARING_LINE_META)
-	var strip: StoreWearingGoods = null
-	for node in line[0].get_children():
-		if node is StoreWearingGoods:
-			strip = node
-	var total := _find_all_meta(zone, HudStoresVocab.WEARING_GOOD_META).size()
-	h._assert_hud("seven goods wear out; the narrow line shows as many marks as fit and counts the rest (%d of %d, `%s`)" % [strip.shown_count(), total, strip.more_text()],
-		total == 7 and strip.shown_count() >= 1 and (strip.shown_count() == 7 or strip.more_text() == "+%d" % (7 - strip.shown_count()))
-		and (strip.shown_count() == 7 or float(strip.shown_count()) * (HudStoresVocab.CELL_ICON_SIZE + HudStoresVocab.WEARING_GOOD_GAP) <= strip.size.x))
+	# Seven goods wear out: each row says so with its own cloud, the number a whole count of what lies in the open, in one column.
+	var cloud_goods := _cloud_goods(zone)
+	var cloud_x := {}
+	var clouds_ok := true
+	for node in _find_all_meta(zone, "store_good"):
+		var view := node as StoreRowView
+		var cloud := _cloud(zone, String(node.get_meta("store_good")))
+		if not cloud.is_empty():
+			clouds_ok = clouds_ok and cloud["icon"] == HudStoresVocab.ICON_RAIN and cloud["text"] == str(HudStoresVocab.whole_units(HudStoresVocab.open_of(view._row))) \
+				and cloud["tip"] == "%s in the open, wearing out" % cloud["text"] and (cloud["ink"] as Color).is_equal_approx(HudStoresVocab.open_tone())
+			cloud_x[snappedf(float(view._geometry()["wearing_x"]), 0.01)] = true
+	h._assert_hud("seven goods wear out and each of their rows has a cloud (%s)" % str(cloud_goods),
+		cloud_goods.size() == 7 and clouds_ok)
+	h._assert_hud("…every cloud reads the whole units in the open, in the bar's open colour, with its own hover", clouds_ok)
+	h._assert_hud("…and the clouds stand in ONE column (%s)" % str(cloud_x.keys()), cloud_x.size() == 1)
+	h._assert_hud("…none on stone, food, fodder or a good with nothing in the open",
+		_cloud(zone, "stone").is_empty() and _cloud(zone, "provisions").is_empty() and _cloud(zone, "fodder").is_empty()
+		and _cloud(zone, "leather").is_empty() and _cloud(zone, "clay").is_empty() and _cloud(zone, "baskets").is_empty())
+	h._assert_hud("…Build sits in the STORES head after the summary and before Send…, whole inside the %s px dock" % width, _head_in_order(zone))
 	# A REAL press on a row opens its Supply sheet.
 	var hide_row := _view_of(zone, "hide")
 	var at := InputProbe.canvas_to_window(h.get_viewport(), h.get_window(), hide_row.get_global_rect().get_center() + Vector2(0.0, 0.0))
@@ -343,12 +379,70 @@ func _icon_states(panel: BandCityPanel) -> void:
 	var every_fits := true
 	for node in _find_all_meta(bottom, "store_good"):
 		every_fits = every_fits and (node as StoreRowView).fits()
-	var bottom_strip: StoreWearingGoods = null
-	for node in _find_all_meta(bottom, HudStoresVocab.WEARING_LINE_META)[0].get_children():
-		if node is StoreWearingGoods:
-			bottom_strip = node
-	h._assert_hud("the bottom dock keeps every row whole and its wearing-out line shows all seven (%d)" % bottom_strip.shown_count(),
-		every_fits and bottom_strip.shown_count() == 7 and bottom_strip.more_text() == "")
+	h._assert_hud("the bottom dock keeps every row whole and Build in the head, in order, with the summary's three pairs",
+		every_fits and _head_in_order(bottom) and _summary_pairs(bottom) == 3 and _cloud_goods(bottom).size() == 7)
+
+func _summary_pairs(zone: Node) -> int:
+	var found := _find_all_meta(zone, "stores_summary_cells")
+	return (found[0].get_meta("stores_summary_cells") as Array).size() if not found.is_empty() else 0
+
+# ---- THE TREND ARROW'S COLOUR ---------------------------------------------------------------------------------------
+
+## How many pixels of the trend arrow's rect on the frame are within tolerance of a colour.
+func _arrow_pixels(view: StoreRowView, colour: Color) -> int:
+	var image: Image = h.get_viewport().get_texture().get_image()
+	var canvas: Vector2 = h.get_viewport().get_visible_rect().size
+	var scale: Vector2 = Vector2(image.get_size()) / canvas
+	var rect: Rect2 = view.trend_rect()
+	var origin := view.get_global_rect().position + rect.position
+	var found := 0
+	for y in range(int(origin.y * scale.y), int((origin.y + rect.size.y) * scale.y)):
+		for x in range(int(origin.x * scale.x), int((origin.x + rect.size.x) * scale.x) + 1):
+			if _close(image.get_pixel(x, y), colour):
+				found += 1
+	return found
+
+func _trend_states(panel: BandCityPanel) -> void:
+	var rows := [
+		_good("hide", "material", 10.0, {"goal": 14.0, "forecast": 13.0}),
+		_good("fibre", "material", 10.0, {"goal": 10.0, "forecast": 7.0}),
+		_good("wood", "material", 20.0, {"goal": 10.0, "forecast": 16.0}),
+		_good("bone", "material", 8.0, {"forecast": 5.0, "status": 1, "short": 2}),
+		_good("stone", "material", 30.0, {"forecast": 20.0}),
+		_good("clay", "material", 22.0, {"forecast": 22.0}),
+		_good("provisions", "food", 12.0, {"forecast": 8.0, "status": 5, "runout": 4.0}),
+	]
+	panel.set_dock(SIDE_LEFT)
+	h._hud._bandpanel.render_band(_band(rows, []))
+	panel.set_active_tab(BandCityPanel.ZONE_STORES)
+	await h._settle()
+	await h._settle()
+	await h._settle()
+	await h._save("stores_trend_colours")
+	var zone: Control = panel.block_host(BandCityPanel.ZONE_STORES, null)
+	var up := HudStoresVocab.trend_color(rows[0])
+	h._assert_hud("a rising row's arrow is green and says `Rising`",
+		up == HudStyle.HEALTHY and HudStoresVocab.trend_tip(rows[0]) == "Rising")
+	h._assert_hud("falling with no more than the goal in hand is red (10 of 10) and says `Falling`",
+		HudStoresVocab.trend_color(rows[1]) == HudStyle.DANGER and HudStoresVocab.trend_tip(rows[1]) == "Falling")
+	h._assert_hud("falling but still above the goal is the grey it was (20 of 10) and says so",
+		HudStoresVocab.trend_color(rows[2]) == HudStyle.INK_DIM and HudStoresVocab.trend_tip(rows[2]) == "Falling, but still above its goal")
+	h._assert_hud("falling on a row with no goal: red only when short or running out, else grey",
+		HudStoresVocab.trend_color(rows[3]) == HudStyle.DANGER and HudStoresVocab.trend_color(rows[6]) == HudStyle.DANGER
+		and HudStoresVocab.trend_color(rows[4]) == HudStyle.INK_DIM and HudStoresVocab.trend_tip(rows[4]) == "Falling"
+		and HudStoresVocab.trend_tip(rows[5]) == "")
+	var views := {}
+	for node in _find_all_meta(zone, "store_good"):
+		views[String(node.get_meta("store_good"))] = node
+	var hide_view: StoreRowView = views["hide"]
+	h._assert_hud("the arrow's hover is by position, through the row's cell mechanism",
+		hide_view._get_tooltip(hide_view.trend_rect().get_center()) == "Rising"
+		and (views["wood"] as StoreRowView)._get_tooltip((views["wood"] as StoreRowView).trend_rect().get_center()) == "Falling, but still above its goal")
+	h._assert_hud("the drawn arrows carry their colours: green, red and grey, and not the others",
+		_arrow_pixels(hide_view, HudStyle.HEALTHY) > 0 and _arrow_pixels(hide_view, HudStyle.DANGER) == 0
+		and _arrow_pixels(views["fibre"], HudStyle.DANGER) > 0 and _arrow_pixels(views["fibre"], HudStyle.HEALTHY) == 0
+		and _arrow_pixels(views["wood"], HudStyle.INK_DIM) > 0 and _arrow_pixels(views["wood"], HudStyle.DANGER) == 0
+		and _arrow_pixels(views["wood"], HudStyle.HEALTHY) == 0)
 
 # ---- THE STORES TAB -----------------------------------------------------------------------------------------------
 
@@ -365,22 +459,23 @@ func _stores_tab(panel: BandCityPanel) -> void:
 	await h._settle()
 	await h._save("stores_open_wide")
 	var zone: Control = panel.block_host(BandCityPanel.ZONE_STORES, null)
-	var line := _find_all_meta(zone, HudStoresVocab.WEARING_LINE_META)
-	var strip: StoreWearingGoods = null
-	for node in line[0].get_children():
-		if node is StoreWearingGoods:
-			strip = node
-	h._assert_hud("the wearing-out line is the rain mark, then the art of each good lost, most lost first (%s)" % str(_wearing_goods(zone)),
-		line.size() == 1 and _find_all_meta(zone, HudStoresVocab.WEARING_RAIN_META).size() == 1
-		and _wearing_goods(zone) == ["hide", "fibre", "spears", "wood", "bone"]
-		and strip != null and strip.more_text() == "")
-	h._assert_hud("…the rain mark says `Wearing out in the open` and a good says its name and how many lie in the open",
-		(_find_all_meta(zone, HudStoresVocab.WEARING_RAIN_META)[0] as Control).tooltip_text == "Wearing out in the open"
-		and String((_find_all_meta(zone, HudStoresVocab.WEARING_GOOD_META)[0] as Control).tooltip_text).begins_with("Hide · "))
+	var clouds := {"hide": "6", "fibre": "9", "wood": "30", "bone": "3", "spears": "8"}
+	var cloud_ok := _cloud_goods(zone).size() == clouds.size()
+	for good in clouds:
+		var c := _cloud(zone, good)
+		cloud_ok = cloud_ok and not c.is_empty() and c["text"] == clouds[good] and c["icon"] == HudStoresVocab.ICON_RAIN \
+			and c["tip"] == "%s in the open, wearing out" % clouds[good] and (c["ink"] as Color).is_equal_approx(HudStoresVocab.open_tone())
+	h._assert_hud("each good wearing out has the cloud on its own row, with the units in the open (%s)" % str(_cloud_goods(zone)), cloud_ok)
+	var hide_view := _view_of(zone, "hide")
+	var cloud_rect: Rect2 = hide_view.cell_rects()[0]["rect"]
+	h._assert_hud("…its hover, by position, is the sentence with the number, and the cloud stands before the stores-nearby cell",
+		hide_view._get_tooltip(cloud_rect.get_center()) == "6 in the open, wearing out"
+		and float(hide_view._geometry()["wearing_x"]) < float(hide_view._geometry()["near_x"]))
+	h._assert_hud("…the head line is gone: no row of words above the goods", _find_all_meta(zone, &"stores_wearing_line").is_empty())
 	var build := _find_all_meta(zone, HudStoresVocab.WEARING_BUILD_META)
-	h._assert_hud("…with the Storage lesson known and no storehouse kept or building, it offers `Build` with the storehouse mark",
-		build.size() == 1 and (build[0] as Button).text == "Build" and (build[0] as Button).icon == StoreCellIcons.texture(HudStoresVocab.ICON_STORE))
-	h._assert_hud("…the head line is amber while the player can act on it", _head_ink(zone) == HudStyle.WARN)
+	h._assert_hud("…with the Storage lesson known and no storehouse kept or building, the STORES head offers `Build` with the storehouse mark",
+		build.size() == 1 and (build[0] as Button).text == "Build" and (build[0] as Button).icon == StoreCellIcons.texture(HudStoresVocab.ICON_STORE)
+		and _head_in_order(zone))
 	h._assert_hud("…and its hover opens `Build a storehouse`, then says what it would stop (%s)" % (build[0] as Button).tooltip_text,
 		(build[0] as Button).tooltip_text == "Build a storehouse\nA storehouse would stop 2.4 a turn wearing out.")
 
@@ -448,16 +543,31 @@ func _stores_tab(panel: BandCityPanel) -> void:
 		await h._settle()
 		await h._settle()
 		var again: Control = panel.block_host(BandCityPanel.ZONE_STORES, null)
-		h._assert_hud("no `Build a storehouse` button with %s, but the line still reads" % case[0],
-			_find_all_meta(again, HudStoresVocab.WEARING_BUILD_META).is_empty()
-			and _find_all_meta(again, HudStoresVocab.WEARING_LINE_META).size() == 1)
-		h._assert_hud("…and with %s the head line is the dim ink, not amber" % case[0], _head_ink(again) == HudStyle.INK_DIM)
+		h._assert_hud("no `Build` button with %s, but the clouds still stand on their rows" % case[0],
+			_find_all_meta(again, HudStoresVocab.WEARING_BUILD_META).is_empty() and _cloud_goods(again).size() == 5)
 	var calm := _roster_rows().filter(func(r): return float(r["open"]) == 0.0)
 	bandpanel.render_band(_band(calm, [_save_row(true, false)]))
 	await h._settle()
 	await h._settle()
-	h._assert_hud("a band losing nothing has no head line at all",
-		_find_all_meta(panel.block_host(BandCityPanel.ZONE_STORES, null), HudStoresVocab.WEARING_LINE_META).is_empty())
+	var calm_zone: Control = panel.block_host(BandCityPanel.ZONE_STORES, null)
+	var calm_view := _view_of(calm_zone, "stone")
+	h._assert_hud("a band losing nothing has no cloud, no cloud column and no Build even with the lesson known",
+		_cloud_goods(calm_zone).is_empty() and _find_all_meta(calm_zone, HudStoresVocab.WEARING_BUILD_META).is_empty()
+		and calm_view != null and float(calm_view._geometry()["wearing_x"]) == float(calm_view._geometry()["near_x"]))
+	# ONE predicate: weather without anything in the open, open stock the weather leaves alone, and food, are none of them wearing.
+	var no_open := _good("wood", "material", 10.0, {"used": _weather(0.2)})
+	var no_weather := _good("wood", "material", 10.0, {"open": 6.0})
+	var food_open := _good("provisions", "food", 10.0, {"open": 6.0, "used": _weather(0.2)})
+	var wearing := _good("wood", "material", 10.0, {"open": 6.0, "used": _weather(0.2)})
+	h._assert_hud("a row is wearing only with both weather loss and stock in the open: neither alone, nor food, is a cloud",
+		not HudStoresVocab.is_wearing(no_open) and not HudStoresVocab.is_wearing(no_weather) and not HudStoresVocab.is_wearing(food_open)
+		and HudStoresVocab.is_wearing(wearing) and HudStoresVocab.cells_in(HudStoresVocab.row_cells(no_open), HudStoresVocab.SLOT_WEARING).is_empty()
+		and HudStoresVocab.cells_in(HudStoresVocab.row_cells(no_weather), HudStoresVocab.SLOT_WEARING).is_empty())
+	bandpanel.render_band(_band([no_weather, _good("stone", "material", 30.0)], [_save_row(true, false)]))
+	await h._settle()
+	await h._settle()
+	h._assert_hud("…and with nothing wearing there is no Build, however ready the lesson",
+		_find_all_meta(panel.block_host(BandCityPanel.ZONE_STORES, null), HudStoresVocab.WEARING_BUILD_META).is_empty())
 
 	# NARROW: the tab.
 	panel.set_dock(SIDE_LEFT)
@@ -467,9 +577,8 @@ func _stores_tab(panel: BandCityPanel) -> void:
 	await h._settle()
 	await h._save("stores_open_narrow")
 	var narrow: Control = panel.block_host(BandCityPanel.ZONE_STORES, null)
-	h._assert_hud("the narrow tab carries the head line and the button too",
-		_find_all_meta(narrow, HudStoresVocab.WEARING_LINE_META).size() == 1
-		and _find_all_meta(narrow, HudStoresVocab.WEARING_BUILD_META).size() == 1)
+	h._assert_hud("the narrow tab carries the clouds and the head's button too",
+		_cloud_goods(narrow).size() == 5 and _find_all_meta(narrow, HudStoresVocab.WEARING_BUILD_META).size() == 1 and _head_in_order(narrow))
 
 # ---- THE LONG-MOVE BANNER -----------------------------------------------------------------------------------------
 

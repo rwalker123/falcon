@@ -6407,17 +6407,23 @@ What the player reads. Piece 2 (fetching from a store, the tribe store sheet) is
   sentence with the number in it and the row's hover covers the rest. `status_text` and friends stay the WORDS for the
   hovers and the Supply sheet; `keep 15 turns · 75 food` while a handle is held stays words. The columns are measured
   from the cells, so the bar takes the room up to `BAR_WIDTH`.
+- **The trend arrow is coloured** (`HudStoresVocab.trend_color`, read by `StoreRowView._draw_trend` and the harness): up `HEALTHY`;
+  down `DANGER` when the stock as printed is at or below the row's mark (`trend_mark`: its goal, or a kit's hands), grey while above
+  it; on a row with no mark, down is `DANGER` only for short, hungry or `lasts N turns`. Its hover (`trend_tip`) is by position, like
+  the cells: `Rising`, `Falling`, `Falling, but still above its goal`.
 - **The heads wear icons** (`HudWidgets.zone_head(..., title_icon, readout_control)`): STORES the storehouse mark, FOOD
   AND FODDER `hud/food`, MATERIALS `hud/timber`, KIT `hud/equipment`, SHORT `symbols/warn` in the group's ink. The STORES
   summary is pairs (`HudStoresVocab.summary_cells`): short, below goal (amber flag), kept up (dim check), or a dim
   flag for filling; all kept up is the one check.
-- **The head line** (`BandStoresView._wearing_line`, meta `WEARING_LINE_META`) exists only while the band is
-  losing goods to the open: the rain mark (`symbols/rain`, tinted `WARN` while the Build button shows and `INK_DIM`
-  otherwise), then the ART of each good lost, most lost first, as many as fit and `+N` only for those that do not
-  (`StoreWearingGoods`, which lays its marks out by hand so a long list never widens the dock). The rain says
-  `Wearing out in the open`; a good says its name and how many lie in the open. The `Build` button (storehouse mark,
-  meta `WEARING_BUILD_META`; its hover opens `Build a storehouse`) is
-  offered when the `goods_stores` `storage_saves` row is published, its lesson is known and no build is
+- **The rain cloud is a cell on the row of each good wearing out** (`SLOT_WEARING`, the first column after the figures, before
+  `near`; `HudStoresVocab.is_wearing`: weather took some this turn AND some of the stock lies in the open, never food). It reads
+  the whole units in the open and `symbols/rain` in the bar's open colour (`open_tone()`), hover `12 in the open, wearing
+  out`. `StoreRowView.COL_WEARING` is `0` wide when no row has one. Where the fullest row no longer fits, the bar gives up the
+  width, down to `BAR_MIN_WIDTH`. There is no head line of words above the goods. `is_wearing` is the one predicate the cloud and
+  `wearing_goods` (the band's wearing rows) both read.
+- **`Build` sits in the STORES head** between the summary and `Send...` (`BandStoresView._build_button`, storehouse mark and word,
+  meta `WEARING_BUILD_META`; its hover opens `Build a storehouse`). It is
+  offered when something is wearing out, the `goods_stores` `storage_saves` row is published, its lesson is known and no build is
   declared (`HudStoresVocab.offers_storehouse`). The sim sends that row only while the band has no storehouse of
   its own on its tile, and sends `tile_kept: true` on it always (it means the rung is a tile improvement, not
   that one stands), so `tile_kept` is never read for this offer. It arms

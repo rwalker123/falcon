@@ -3915,7 +3915,7 @@ holding only spears. Frames: `fetch_unrowed_spears`, `fetch_unrowed_only_store`.
 
 `logistics_stores.gd` also walks the Stores tab's icons (`_icon_states`): a band with every status in the table, read as data
 through `StoreRowView.cells()`, each cell's hover by position, every row inside the side dock's width (and the narrowest
-column that holds the fullest row), the wearing-out line with seven goods, and a REAL press on a row. Frames:
+column that holds the fullest row), a cloud on each of seven wearing rows (one column, none on stone or food), Build in the STORES head in both docks, and a REAL press on a row. Frames:
 `stores_icons_side`, `stores_icons_bottom`. Its rung catalog fixtures carry the id as a title in `display_name` (as the
 server does) and the config's word in `label`, so the tile card's `No store` is only reachable through `label`.
 

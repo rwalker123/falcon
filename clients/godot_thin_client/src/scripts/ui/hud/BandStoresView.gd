@@ -19,9 +19,6 @@ static func build_zone(raw_band: Dictionary, names: Dictionary, _turn: int, call
 	var head := _head(band, parts, leader, callbacks)
 	FlowColumns.keep_with_next(head)
 	col.add_child(head)
-	var wearing := _wearing_line(band, names, callbacks)
-	if wearing != null:
-		col.add_child(wearing)
 	if drawn == 0:
 		col.add_child(HudWidgets.alloc_hint_label(HudStoresVocab.EMPTY_LINE))
 		return col
@@ -62,7 +59,7 @@ static func _moved_by_good(band: Dictionary, callbacks: Dictionary) -> Dictionar
 			out[String((entry as Dictionary)["good"])] = entry
 	return out
 
-## The head: STORES, the summary, and (on a chiefless band with something to spare) the Send… button, all on the head's one line.
+## The head: STORES, the summary, `Build` (where a storehouse is on offer) and (on a chiefless band with something to spare) the Send… button, all on the head's one line.
 static func _head(band: Dictionary, parts: Dictionary, leader: bool, callbacks: Dictionary) -> Control:
 	var short := (parts["short"] as Array).size()
 	var drawn := int(parts["drawn"]) - HudStoresVocab.helps_growth_count(parts)
@@ -71,6 +68,8 @@ static func _head(band: Dictionary, parts: Dictionary, leader: bool, callbacks: 
 		HudStoresVocab.filling_count(parts), short_ink))
 	var head := HudWidgets.zone_head(HudStoresVocab.HEAD_TITLE, "", null, HudStoresVocab.summary_color(parts), "", "", "",
 		HudStyle.INK_DIM, "", _head_icon(HudStoresVocab.ICON_STORE, HudStyle.INK_FAINT), summary)
+	if callbacks.has("build_storehouse") and HudStoresVocab.offers_storehouse(band):
+		head.add_child(_build_button(band, callbacks))
 	if not leader and callbacks.has("send") and _has_spare(band):
 		var send := Button.new()
 		send.text = HudStoresVocab.SEND_BUTTON
@@ -83,50 +82,24 @@ static func _head(band: Dictionary, parts: Dictionary, leader: bool, callbacks: 
 		head.add_child(send)
 	return head
 
-## **THE WEARING-OUT LINE** (#1077), only while the band loses goods to the open: the rain mark, then the ART of each good wearing out
-## (most wear first, as many as fit, then `+N` only when some do not), and, where the Storage lesson is known and no storehouse is kept
-## or being raised, a `Build` button wearing the storehouse mark. Hovers: the rain says `Wearing out in the open`, a good says its name
-## and how many lie in the open; the button's hover starts `Build a storehouse`.
-static func _wearing_line(band: Dictionary, names: Dictionary, callbacks: Dictionary) -> Control:
-	var goods := HudStoresVocab.wearing_goods(band)
-	if goods.is_empty():
-		return null
-	var line := HBoxContainer.new()
-	line.set_meta(HudStoresVocab.WEARING_LINE_META, true)
-	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	line.add_theme_constant_override("separation", HudStoresVocab.ROW_CELL_GAP)
-	line.custom_minimum_size = Vector2(0.0, HudStoresVocab.ROW_HEIGHT)
-	# Amber only when the player can act on it: with no Build button the line is information, in the dim ink.
-	var can_build := callbacks.has("build_storehouse") and HudStoresVocab.offers_storehouse(band)
-	var ink := HudStyle.WARN if can_build else HudStyle.INK_DIM
-	var rain := StoreCellIcons.icon_control(HudStoresVocab.ICON_RAIN, HudStoresVocab.CELL_ICON_SIZE, ink)
-	rain.mouse_filter = Control.MOUSE_FILTER_STOP
-	rain.tooltip_text = HudStoresVocab.WEARING_RAIN_TIP
-	rain.set_meta(HudStoresVocab.WEARING_RAIN_META, true)
-	rain.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	line.add_child(rain)
-	var strip := StoreWearingGoods.new()
-	strip.setup(goods.map(func(entry: Dictionary) -> Dictionary:
-		var row := HudStoresVocab.row_of(band, String(entry["good"]))
-		return {"good": String(entry["good"]), "tip": HudStoresVocab.wearing_good_tip(row, names)}), ink)
-	line.add_child(strip)
-	if can_build:
-		var build := Button.new()
-		build.text = HudStoresVocab.WEARING_BUILD_FACE
-		build.icon = StoreCellIcons.texture(HudStoresVocab.ICON_STORE)
-		build.add_theme_constant_override("icon_max_width", int(HudStoresVocab.CELL_ICON_SIZE))
-		var saves := HudStorageVocab.goods_saves_text(band)
-		build.tooltip_text = HudStoresVocab.WEARING_BUILD_TIP_HEAD + "\n" + (saves if saves != "" else HudStoresVocab.WEARING_BUILD_TIP)
-		build.focus_mode = Control.FOCUS_NONE
-		HudStyle.apply_button(build, "ghost")
-		HudWidgets.compact(build, HudStoresVocab.SMALL_FONT_SIZE, HudStoresVocab.SEND_PADDING_V)
-		# The storehouse mark is coloured art: no tint on any state.
-		for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color"]:
-			build.add_theme_color_override(state, Color.WHITE)
-		build.set_meta(HudStoresVocab.WEARING_BUILD_META, true)
-		build.pressed.connect(func() -> void: (callbacks["build_storehouse"] as Callable).call(band))
-		line.add_child(build)
-	return line
+## The head's `Build` button: the storehouse mark and the word, offered where something is wearing out, the Storage lesson is known and no
+## storehouse is kept or being raised (`HudStoresVocab.offers_storehouse`). Its hover opens `Build a storehouse`, then says what it would save.
+static func _build_button(band: Dictionary, callbacks: Dictionary) -> Button:
+	var build := Button.new()
+	build.text = HudStoresVocab.WEARING_BUILD_FACE
+	build.icon = StoreCellIcons.texture(HudStoresVocab.ICON_STORE)
+	build.add_theme_constant_override("icon_max_width", int(HudStoresVocab.CELL_ICON_SIZE))
+	var saves := HudStorageVocab.goods_saves_text(band)
+	build.tooltip_text = HudStoresVocab.WEARING_BUILD_TIP_HEAD + "\n" + (saves if saves != "" else HudStoresVocab.WEARING_BUILD_TIP)
+	build.focus_mode = Control.FOCUS_NONE
+	HudStyle.apply_button(build, "ghost")
+	HudWidgets.compact(build, HudStoresVocab.SMALL_FONT_SIZE, HudStoresVocab.SEND_PADDING_V)
+	# The storehouse mark is coloured art: no tint on any state.
+	for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color"]:
+		build.add_theme_color_override(state, Color.WHITE)
+	build.set_meta(HudStoresVocab.WEARING_BUILD_META, true)
+	build.pressed.connect(func() -> void: (callbacks["build_storehouse"] as Callable).call(band))
+	return build
 
 ## A head's icon: the group's own art, or white art in the head's ink.
 static func _head_icon(icon: String, ink: Color) -> Control:

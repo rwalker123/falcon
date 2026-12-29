@@ -749,6 +749,43 @@ static func trend(row: Dictionary) -> int:
         return -1
     return 0
 
+## The mark the row's bar carries, in the units the row prints: its goal, or for a kit with no goal the hands its workers need;
+## `-1.0` when the row has neither.
+static func trend_mark(row: Dictionary) -> float:
+    if float(row.get("goal", 0.0)) > 0.0:
+        return roundf(float(row.get("goal", 0.0)))
+    if is_kit(row) and float(row.get("hands", 0.0)) > 0.0:
+        return roundf(float(row.get("hands", 0.0)))
+    return -1.0
+
+## **THE TREND ARROW'S COLOUR.** Up is `HEALTHY`. Down is `DANGER` when the band holds no more than the row's mark (have, as printed, at or
+## below it), and the calm grey while it is still above it. A row with no mark at all is `DANGER` only when it is short, hungry or
+## running out (`lasts N turns`), else grey.
+static func trend_color(row: Dictionary) -> Color:
+    var direction := trend(row)
+    if direction > 0:
+        return HudStyle.HEALTHY
+    if direction == 0:
+        return HudStyle.INK_DIM
+    var mark := trend_mark(row)
+    if mark >= 0.0:
+        return HudStyle.DANGER if floorf(float(row.get("stock", 0.0))) <= mark else HudStyle.INK_DIM
+    var status := int(row.get("status", STATUS_KEPT_UP))
+    return HudStyle.DANGER if status == STATUS_SHORT or status == STATUS_HUNGRY or status == STATUS_FALLING else HudStyle.INK_DIM
+
+const TREND_TIP_RISING := "Rising"
+const TREND_TIP_FALLING := "Falling"
+const TREND_TIP_FALLING_ABOVE_GOAL := "Falling, but still above its goal"
+
+## The arrow's hover, `""` when the row has no arrow.
+static func trend_tip(row: Dictionary) -> String:
+    var direction := trend(row)
+    if direction > 0:
+        return TREND_TIP_RISING
+    if direction < 0:
+        return TREND_TIP_FALLING if trend_color(row) == HudStyle.DANGER or trend_mark(row) < 0.0 else TREND_TIP_FALLING_ABOVE_GOAL
+    return ""
+
 ## The hover over a leader row's goal handle.
 static func handle_tip(row: Dictionary, value: int, names: Dictionary = {}, count_names: Dictionary = {}) -> String:
     var good := String(row.get("good", ""))
@@ -852,19 +889,11 @@ const IN_STORES_FORMAT := "+%d in stores nearby"
 const IN_STORES_TIP := "Stores in reach that nobody else is using."
 ## The bar's second tone, the part of the stock lying in the open, is `HudStyle.WARN`.
 
-## The head line over the Stores tab, only while the band loses goods to the open.
-const WEARING_HEAD_FORMAT := "Wearing out in the open: %s"
-const WEARING_NAMES_JOIN := ", "
-const WEARING_MORE_FORMAT := "%s +%d more"
-## The most goods the head line names before it counts the rest.
 ## How much of the warning amber the open part of a bar carries over the bar's own ground: a second tone against the
 ## calm safe part that does not make every material row bright amber before a people has learned Storage.
 const OPEN_TONE_STRENGTH := 0.55
-const WEARING_NAMES_SHOWN := 3
-const WEARING_BUILD_BUTTON := "Build a storehouse"
 const WEARING_BUILD_TIP := "Spare goods under a storehouse's roof do not wear out."
 const WEARING_BUILD_META := &"stores_build_storehouse"
-const WEARING_LINE_META := &"stores_wearing_line"
 ## The storage branch a storehouse stands on, and the pick's mission and banner word.
 const STOREHOUSE_BRANCH := HudStorageVocab.GOODS_BRANCH
 const STOREHOUSE_PICK_MISSION := "storehouse"
@@ -925,41 +954,36 @@ static func weather_loss(row: Dictionary) -> float:
             total += float((entry as Dictionary).get(KEY_FLOW_AMOUNT, 0.0))
     return total
 
-## The goods the band loses to the open, most lost first (ties by good id): `[{good, lost}]`.
+## **THE ONE PREDICATE for "this good is wearing out in the open"**: the weather took some of it this turn AND some of the stock lies
+## in the open (food never does). The cloud on a row, the whole-unit number it shows and the band's offer of a storehouse all read it,
+## so a Build button never stands with no cloud on any row and a cloud never reads 0.
+static func is_wearing(row: Dictionary) -> bool:
+    return has_open(row) and weather_loss(row) > 0.0
+
+## The rows wearing out in the open, most lost first (ties by good id): `[{good, lost}]`. Empty when the band loses nothing.
 static func wearing_goods(band: Dictionary) -> Array:
     var out: Array = []
     for row_variant in rows_of(band):
-        var lost := weather_loss(row_variant as Dictionary)
-        if lost > 0.0:
-            out.append({"good": String((row_variant as Dictionary).get("good", "")), "lost": lost})
+        var row: Dictionary = row_variant
+        if is_wearing(row):
+            out.append({"good": String(row.get("good", "")), "lost": weather_loss(row)})
     out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
         if not is_equal_approx(float(a["lost"]), float(b["lost"])):
             return float(a["lost"]) > float(b["lost"])
         return String(a["good"]) < String(b["good"]))
     return out
 
-## The head line's text, `""` when the band loses nothing: up to three names, then `+N more`.
-static func wearing_text(band: Dictionary, names: Dictionary = {}) -> String:
-    var goods := wearing_goods(band)
-    if goods.is_empty():
-        return ""
-    var shown: Array[String] = []
-    for index in range(mini(goods.size(), WEARING_NAMES_SHOWN)):
-        shown.append(good_title(String((goods[index] as Dictionary)["good"]), names))
-    var text := WEARING_NAMES_JOIN.join(shown)
-    if goods.size() > WEARING_NAMES_SHOWN:
-        text = WEARING_MORE_FORMAT % [text, goods.size() - WEARING_NAMES_SHOWN]
-    return WEARING_HEAD_FORMAT % text
-
 ## The colour of the part of a bar wearing out in the open.
 static func open_tone() -> Color:
     return HudStyle.LINE_SOFT.lerp(HudStyle.WARN, OPEN_TONE_STRENGTH)
 
-## Does the head line offer a storehouse build? The band's published `storage_saves` row for the storehouse is sent
+## Does the STORES head offer a storehouse build? Something must be wearing out (`wearing_goods`), and the band's published `storage_saves` row for the storehouse is sent
 ## only while this band has no storehouse of its own on its tile, so its presence with the lesson known and no build
 ## declared is the offer. `tile_kept` is NOT a "one stands here" flag: it says the rung is a tile improvement and
 ## the sim sends it `true` on every storehouse row.
 static func offers_storehouse(band: Dictionary) -> bool:
+    if wearing_goods(band).is_empty():
+        return false
     var save := HudStorageVocab.save_of(band, STOREHOUSE_BRANCH)
     return not save.is_empty() and bool(save.get(HudStorageVocab.LESSON_KNOWN_KEY, false)) \
         and not bool(save.get(HudStorageVocab.DECLARED_KEY, false))
@@ -1080,6 +1104,7 @@ const ICON_FOOD_GROUP := "hud:food"
 const ICON_MATERIAL_GROUP := "hud:timber"
 const ICON_KIT_GROUP := "hud:equipment"
 ## Which of the row's three columns a cell sits in.
+const SLOT_WEARING := "wearing"
 const SLOT_NEAR := "near"
 const SLOT_MOVED := "moved"
 const SLOT_STATUS := "status"
@@ -1106,16 +1131,10 @@ const CELL_TIP_SUMMARY_SHORT := "%d short"
 const CELL_TIP_SUMMARY_BELOW := "%d below goal"
 const CELL_TIP_SUMMARY_FILLING := "%d filling"
 const CELL_TIP_SUMMARY_KEPT := "%d kept up"
-## The wearing-out line.
-const WEARING_RAIN_TIP := "Wearing out in the open"
-const WEARING_GOOD_TIP_FORMAT := "%s · %d lie in the open"
-const WEARING_MORE_CELL_FORMAT := "+%d"
+## The rain cloud on a row wearing out in the open, and the head's Build button.
+const CELL_TIP_WEARING := "%d in the open, wearing out"
 const WEARING_BUILD_FACE := "Build"
 const WEARING_BUILD_TIP_HEAD := "Build a storehouse"
-const WEARING_GOOD_GAP := 4.0
-const WEARING_GOOD_META := &"stores_wearing_good"
-const WEARING_MORE_META := &"stores_wearing_more"
-const WEARING_RAIN_META := &"stores_wearing_rain"
 
 static func cell(slot: String, text: String, icon: String, ink: Color, tip: String) -> Dictionary:
     return {"slot": slot, "text": text, "icon": icon, "ink": ink, "tip": tip}
@@ -1125,6 +1144,8 @@ static func cell(slot: String, text: String, icon: String, ink: Color, tip: Stri
 ## `text == ""`.
 static func row_cells(row: Dictionary, chip_text: String = "", chip_tip: String = "", maker_name: String = HudFormat.ANOTHER_BAND_NAME) -> Array:
     var cells: Array = []
+    if is_wearing(row):
+        cells.append(cell(SLOT_WEARING, str(whole_units(open_of(row))), ICON_RAIN, open_tone(), CELL_TIP_WEARING % whole_units(open_of(row))))
     var near := in_stores_of(row)
     if near > 0.0:
         cells.append(cell(SLOT_NEAR, "+%d" % whole_units(near), ICON_STORE, HudStyle.INK_DIM, CELL_TIP_NEAR % whole_units(near)))
@@ -1190,7 +1211,3 @@ static func summary_cells(drawn: int, short: int, below: int, filling: int, shor
     if cells.is_empty() and filling > 0:
         cells.append(cell(SLOT_STATUS, str(filling), ICON_FLAG, HudStyle.INK_DIM, CELL_TIP_SUMMARY_FILLING % filling))
     return cells
-
-## The hover over a good in the wearing-out line: its name and how many lie in the open.
-static func wearing_good_tip(row: Dictionary, names: Dictionary = {}) -> String:
-    return WEARING_GOOD_TIP_FORMAT % [good_title(String(row.get("good", "")), names), whole_units(open_of(row))]

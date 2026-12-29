@@ -6,7 +6,7 @@ Food, fodder, materials and kit stay where they are made until someone moves the
 
 Every band has a **Stores** tab. It lists each good the band holds or uses, one row per good:
 
-- the **bar** shows what the band has; a small **arrow** after the figures points up or down when the stock is about to rise or fall by a unit or more
+- the **bar** shows what the band has; a small **arrow** after the figures points up or down when the stock is about to rise or fall by a unit or more: green is rising, red is falling with no more than the goal (or the kit's need) in hand, and grey is falling with plenty left
 - the **mark** on the bar is the band's goal, or for kit in a band without a chief, how many its workers need; point at it to read it
 - the **status** is a number and an icon, or an icon alone; point at it for the words
 
@@ -22,6 +22,7 @@ Every band has a **Stores** tab. It lists each good the band holds or uses, one 
 | Tick | Kept up |
 | Crossed tools | This many being made |
 | Arrow | This many came, or are coming (+) or leaving (−) |
+| Rain cloud | This many are in the open, wearing out |
 | Storehouse | This many more in stores nearby that nobody else is using |
 
 Materials that lined-up crafting and building still need count too, so a band can be short of hide before it starts using it. The crossed tools count what is on order, at the band's own bench or another band's; point at them to see whose, and at the row to see what an order is waiting for. For kit, a band without a chief counts as short only when someone is working without it, or standing idle for want of it.
@@ -44,7 +45,7 @@ A **storehouse** stops it. Goods in a storehouse do not wear out, but it holds o
 | Granary | Dry food, more of it and for longer | On a storage pit, with Granaries |
 | Storehouse | Materials and kit, up to 200 weight | With Storage |
 
-They are built and kept up like any other improvement (see Food and work). On the **Stores** tab, the amber part of a good's bar is in the open, wearing out. Once your people know Storage, a **Build** button with a storehouse on it shows there while goods are wearing out, beside a rain cloud and the goods it is wearing.
+They are built and kept up like any other improvement (see Food and work). On the **Stores** tab, the amber part of a good's bar is in the open, wearing out. Once your people know Storage, a **Build** button with a storehouse on it shows in the Stores header while goods are wearing out. Each good that is wearing out has a rain cloud on its own row, with how many of it lie in the open.
 
 **Stores you walk away from.** A store stays where it was built. Once nobody keeps it, it starts to fall in, and when it has, everything still in it is lost. A storage pit lasts about 23 turns, a storehouse about 33 and a granary about 80. Until then its contents are safe, and any band of your people camped in reach can use them. When a band is short, it takes from these stores before it asks a neighbour, and you can take from them yourself: open the **Supply** sheet, or select the store's hex and press **Fetch**. The band that fetches does the carrying. If the band that built the store comes back in time, the store is its own again.
 
