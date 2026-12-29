@@ -195,6 +195,11 @@ def elk():
     return [fade(band(cut("elk", a, b), 200, 7000), .05, .2) for a, b in ((1.8, 5.0), (12.7, 16.3))]
 
 
+def deer():
+    """A stag's roar, until there is a recording of one: the hoarser elk call, slowed to a bellow."""
+    return [slower(fade(band(cut("elk", a, b), 200, 3000), .08, .35), f) for a, b, f in ((2.5, 4.0, .38), (3.1, 4.6, .43))]
+
+
 def horse():
     return [fade(band(cut("horse", a, b), 200, 7000)) for a, b in ((.05, 1.9), (3.4, 5.2), (6.45, 8.35))]
 
@@ -216,7 +221,7 @@ def geese():
 
 
 BEDS = [sea, grass, forest, marsh, bare, river, fireside]
-CALLS = [wolf, mammoth, elk, horse, aurochs, sheep, goat, geese]
+CALLS = [wolf, mammoth, elk, deer, horse, aurochs, sheep, goat, geese]
 
 
 def save(x, name):

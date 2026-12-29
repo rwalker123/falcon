@@ -74,6 +74,7 @@ const CALLS := {
 	"wolf": {TAKES: 1, GAIN: 0.55, QUIET_MIN: 25.0, QUIET_MAX: 50.0},
 	# A bull elk's bugle is a scream: softer and rarer than the rest.
 	"elk": {TAKES: 2, GAIN: 0.3, QUIET_MIN: 30.0, QUIET_MAX: 60.0},
+	"deer": {TAKES: 2, GAIN: 0.35, QUIET_MIN: 30.0, QUIET_MAX: 60.0},
 	"horse": {TAKES: 3, GAIN: 0.5, QUIET_MIN: 14.0, QUIET_MAX: 32.0},
 	"aurochs": {TAKES: 2, GAIN: 0.55, QUIET_MIN: 14.0, QUIET_MAX: 32.0},
 	"sheep": {TAKES: 3, GAIN: 0.5, QUIET_MIN: 8.0, QUIET_MAX: 22.0},

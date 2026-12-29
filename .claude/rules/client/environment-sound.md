@@ -76,6 +76,6 @@ They are downloaded into `target/sound_samples` and are not checked in. A new so
 allows sale inside a game. Freesound and OpenGameArt do not allow automated tools, so a recording from
 either is downloaded by a person.
 
-The mammoth is an elephant slowed down, the aurochs a cow slowed down, wild fowl borrow the geese and ibex
+The mammoth is an elephant slowed down, the aurochs a cow slowed down, the red deer an elk slowed to a bellow, wild fowl borrow the geese and ibex
 the goat (`CALL_FILES`). The talk is a modern crowd, layered three times and dulled so no word can be made
 out; keep it that way when changing `fireside`.
