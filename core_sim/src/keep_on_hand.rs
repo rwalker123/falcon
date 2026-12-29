@@ -332,7 +332,7 @@ pub fn discovered_deposit_tiles<'a>(
 /// the last deal stamped on it, so no new saved field. Declared worst to best: the derived order is
 /// the ranking's order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Held {
+pub(crate) enum Held {
     /// No listed row of his stands on the site.
     Not,
     /// His listed row stands there with nobody on it (a store at its target, where nobody cuts, keeps
@@ -345,7 +345,7 @@ enum Held {
 /// The chief's hold on the site of `key`: [`Held::Crewed`] when his listed row there had hands (its
 /// keepers included) or a party last turn, [`Held::Standing`] when it is listed with nobody on it,
 /// [`Held::Not`] otherwise.
-fn site_held(allocation: &LaborAllocation, key: &str, material: &str) -> Held {
+pub(crate) fn site_held(allocation: &LaborAllocation, key: &str, material: &str) -> Held {
     allocation
         .assignments
         .iter()

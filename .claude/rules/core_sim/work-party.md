@@ -233,8 +233,15 @@ reachable stock or the player's Max cannot cover it), and the chief then offers 
 build on it by the normal proposal path.
 
 **The chief picks his food sites closest first** (`food_orders::manage_food_orders`): candidates rank by distance from
-camp, ties by richer net food per hand, then the most the source gives, then the key, and are listed until the want is
-covered or the hands run out. A source whose food rots on the walk, or that a crew cannot take anything from, is no
+camp, ties by richer net food per hand, then **the patch he already works** (`keep_on_hand::site_held`, the one
+definition the wood and stone sites use: his listed row there had hands or a party last turn), then the most the source
+gives, then the key, and are listed until the want is covered or the hands run out. The worked rank sits ahead of the
+cap because a patch's cap falls as a turn's take draws it down, so on the cap alone the chief hopped between equal
+patches. Net food per hand does not move with the stock on a patch whose cap is at least one kitted hand's take, so
+those stay put; on a thin patch net per hand really falls as it is eaten and moving to a better one is correct (no
+tolerance). Pinned by `tests/food_orders.rs::{a_chief_keeps_gathering_the_patch_he_works_among_equally_close_ones,
+a_closer_patch_still_wins_over_the_one_he_works_for_food,
+an_equally_close_patch_with_a_better_net_per_hand_still_wins_for_food}`. A source whose food rots on the walk, or that a crew cannot take anything from, is no
 candidate; one band takes a source (the nearest); a gathering site's season rule stands. A row a closer candidate
 displaces is dropped like any unlisted row (a party already out walks home by the usual return rules; `source_pinned`
 cargo rules stand).
