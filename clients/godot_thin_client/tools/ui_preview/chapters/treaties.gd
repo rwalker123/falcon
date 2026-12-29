@@ -753,6 +753,9 @@ func _tribe_page_states(panel: BandCityPanel) -> void:
 	await _sender_rules(bandpanel, home, second)
 	h._hud.close_verb_form()
 	await h._settle()
+	await _sheet_through_the_map(bandpanel, home, second)
+	_to_tribe_page()
+	await h._settle()
 	h._assert_hud("from tribe: closing the sheet leaves the tribe's page", bandpanel._tribe_page_id == OUR_TRIBE and _form() == null)
 	_action(_people_row(_people_rows(panel.find_child(HudDealingsVocab.PEOPLES_BLOCK_NAME, true, false)), DEALINGS.BRACK_FACTION),
 		HudDealingsVocab.PEOPLE_ACTION_PROPOSE).emit_signal("pressed")
@@ -904,6 +907,56 @@ func _assert_no_send_choices(tag: String, form: Node) -> void:
 func _sender_name() -> String:
 	var band: Dictionary = h._hud._bandpanel.verb_band()
 	return h._hud._bandpanel._government_name(band)
+
+
+## THE MAP ANSWERS A SHEET'S JUMP LIKE A CLICK: a sending band whose hex is not selected has its hex clicked, which selects the hex
+## and then whoever stands first on it. Neither sheet may lose its page, its sender or itself to that, even with another band first.
+func _sheet_through_the_map(bandpanel: BandPanelController, home: Dictionary, second: Dictionary) -> void:
+	var panel: BandCityPanel = bandpanel._panel
+	var placed: Array = []
+	for band in [home, second]:
+		var stood: Dictionary = (band as Dictionary).duplicate(true)
+		stood["current_x"] = int(stood["pos"][0])
+		stood["current_y"] = int(stood["pos"][1])
+		placed.append(stood)
+	h._hud.update_band_alerts(placed)
+	for first_there in [placed[1], placed[0]]:
+		var tag := "itself" if first_there == placed[1] else "another band"
+		var clicks: Array = []
+		var clicked := func(x: int, y: int) -> void:
+			var tile := {"x": x, "y": y}
+			clicks.append(tile)
+			h._hud.show_tile_selection(tile)
+			var unit: Dictionary = (first_there as Dictionary).duplicate(true)
+			unit["tile_info"] = tile
+			h._hud.show_unit_selection(unit)
+		h._hud.alert_focus_requested.connect(clicked)
+		for sheet in ["treaty", "peace"]:
+			# The panel last showed the other band, so nothing but the sheet can hold the page.
+			h._hud.show_unit_selection(placed[0])
+			_to_tribe_page()
+			clicks.clear()
+			await h._settle()
+			if sheet == "treaty":
+				bandpanel._on_people_propose_pressed(DEALINGS.THORN_FACTION)
+			else:
+				bandpanel._on_people_offer_peace_pressed(DEALINGS.THORN_FACTION)
+			await h._settle()
+			h._assert_hud("map jump, %s first on the hex: the %s sheet opens and the page stays the tribe's (page %d, %d jumps)" % [tag, sheet, bandpanel._tribe_page_id, clicks.size()],
+				not clicks.is_empty() and _form() != null and bandpanel._tribe_page_id == OUR_TRIBE
+				and panel.find_child(HudDealingsVocab.PEOPLES_BLOCK_NAME, true, false) != null)
+			h._assert_hud("map jump, %s first on the hex: the %s sheet's sender is the band selected" % [tag, sheet],
+				int(bandpanel.verb_band().get("band_id", -1)) == int(second["band_id"])
+				and int(h._hud._selection.unit().get("band_id", -1)) == int(second["band_id"]))
+			h._hud.close_verb_form()
+			await h._settle()
+		h._hud.alert_focus_requested.disconnect(clicked)
+	# The player's own click on the band is still the way to its page.
+	_to_tribe_page()
+	h._hud.show_unit_selection(placed[1])
+	await h._settle()
+	h._assert_hud("map jump: a band the player clicks still brings up its own page", bandpanel._tribe_page_id == HudTribeVocab.NO_TRIBE)
+	h._hud.update_band_alerts([home, second])
 
 
 ## The one sender rule, with bands that have and lack a free hand.

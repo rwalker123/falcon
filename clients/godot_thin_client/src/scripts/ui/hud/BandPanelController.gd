@@ -323,6 +323,8 @@ var _dealing_terms: Dictionary = {}
 ## (`{road_rights, hospitality, bundles: [{give: leg, ask: leg}]}`, a leg being `key -> amount`). Reset with the verb.
 var _treaty_people: int = HudConst.NO_FACTION_ID
 var _treaty_draft: Dictionary = {}
+## True only while a sheet opened from a tribe or city page puts its sending band on the map (`_seat_sheet_band`).
+var _seating_sheet: bool = false
 ## **THE WARN-OFF SHEET'S DRAFT** (#844): which sheet (`HudWarnVocab.SHEET_*`), the source and people it is about,
 ## the sending band picked, the stay turns, and -- for an answer's counter -- the dealing being countered.
 var _warn_sheet: String = ""
@@ -7478,7 +7480,10 @@ func _seat_sheet_band(band: Dictionary) -> void:
     var x := int(band.get("current_x", -1))
     var y := int(band.get("current_y", -1))
     if x >= 0 and y >= 0:
+        # The map answers a jump to an unselected hex as a click: it selects whoever stands first there.
+        _seating_sheet = true
         emit_signal("alert_focus_requested", x, y)
+        _seating_sheet = false
     if not _selectioncard.find_roster_unit(entity).is_empty():
         _selectioncard.select_roster_occupant("unit", entity)
         emit_signal("roster_occupant_selected", "unit", entity)
@@ -9319,7 +9324,10 @@ func has_pending_verb() -> bool:
 
 ## **WHILE A VERB IS PENDING THE PANEL STAYS ON THE BAND IT IS FOR**, so a selection made elsewhere while
 ## its sheet is open cannot put a different band on the panel under a sheet composing for this one.
+## While a sheet seats its band from a tribe or city page, the map's answer is no pick of the player's and the page stands.
 func holds_panel_subject() -> bool:
+    if _seating_sheet:
+        return true
     return _compose.has_verb() \
         and _compose.verb_band_entity() == int(_band_labor.panel_band().get("entity", -1))
 
@@ -9360,7 +9368,7 @@ func note_selection_tile(tile_info: Dictionary) -> void:
 ## or a herd therefore ends the verb by the same path leaving the hex does. The TILE-level half is
 ## `note_selection_tile`, which cannot decide this: a map click selects the hex before its occupant.
 func note_selection_occupant(unit: Dictionary) -> void:
-    if not _compose.has_verb():
+    if _seating_sheet or not _compose.has_verb():
         return
     if int(unit.get("entity", -1)) == _compose.verb_band_entity():
         return

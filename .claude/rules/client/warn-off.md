@@ -258,7 +258,9 @@ saying soldiers left a site links to it, for their soldiers and ours.
   answer for a people with a tribe opens the tribe's or city's page on its Peoples tab (a lone band: the
   nearest tribe's); with no tribe, the band's own tab.
 - **Sheets opened from a tribe page** seat their sending band on the map selection without leaving the page
-  (`_seat_sheet_band`, `SelectionCardController.select_unlisted_band` when the hex's roster lacks it), carry
+  (`_seat_sheet_band`, `SelectionCardController.select_unlisted_band` when the hex's roster lacks it). The map
+  answers that jump as a click on an unselected hex, which selects whoever stands first there, so `_seating_sheet`
+  holds the page and the sheet until it has answered. They carry
   the `Paid by` picker (`_build_paid_by_row`, peace and the panel's forms only, and only with more than one band
   that could pay), are sent by ONE sender rule for demand, treaty and peace (`_sender_for_people`: a member with a
   standing road, else the nearest member that knows them and has a free hand, else the nearest that knows them,
