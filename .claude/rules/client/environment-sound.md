@@ -73,6 +73,7 @@ Zoom scales everything: nearly silent with the whole map in view, full from `ZOO
 | US National Park Service: wolf, elk | Public domain; asks for credit "where appropriate" |
 | Freesound 612995 (felix.blume): boar | CC0 |
 | Freesound 91560 (polymorpheva): seals | CC0 |
+| Freesound 157162 (inchadney): grouse | CC Attribution 4.0 |
 | Freesound 757773 (naturenotesuk): red deer | CC Attribution 4.0 |
 | Wikimedia Commons: elephant (Info-farmer), geese (US Fish and Wildlife Service) | CC0; public domain |
 
@@ -85,5 +86,5 @@ NonCommercial. **An Attribution recording needs its row in `manual/14_credits.md
 title, the person, the page, the licence and that it was changed. Freesound's page gives the exact text to use.
 
 The mammoth is an elephant slowed down, the aurochs a cow slowed down, wild fowl borrow the geese and ibex
-the goat (`CALL_FILES`). The talk is a modern crowd, layered three times and dulled so no word can be made
+the goat (`CALL_FILES`). The two invented species are slowed too: steppe runners a sheep, marsh grazers a goat. The talk is a modern crowd, layered three times and dulled so no word can be made
 out; keep it that way when changing `fireside`.

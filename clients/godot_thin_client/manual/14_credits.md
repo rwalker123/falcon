@@ -6,6 +6,7 @@
 |---|---|
 | Red deer | Red Deer Stag Bellowing by naturenotesuk -- https://freesound.org/s/757773/ -- License: Attribution 4.0. Cut and filtered for the game |
 | Wild boar | Wild boars by felix.blume -- https://freesound.org/s/612995/ -- License: Creative Commons 0 |
+| Grouse | Black Grouse.wav by inchadney -- https://freesound.org/s/157162/ -- License: Attribution 4.0. Cut and filtered for the game |
 | Seals | seals_fishermans_wharf_san_francisco.mp3 by polymorpheva -- https://freesound.org/s/91560/ -- License: Creative Commons 0 |
 | Wolf and elk | The US National Park Service |
 | Geese | The US Fish and Wildlife Service |

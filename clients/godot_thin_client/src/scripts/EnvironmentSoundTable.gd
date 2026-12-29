@@ -83,9 +83,17 @@ const CALLS := {
 	"goat": {TAKES: 3, GAIN: 0.5, QUIET_MIN: 8.0, QUIET_MAX: 22.0},
 	"ibex": {TAKES: 3, GAIN: 0.4, QUIET_MIN: 14.0, QUIET_MAX: 32.0},
 	"fowl": {TAKES: 2, GAIN: 0.45, QUIET_MIN: 12.0, QUIET_MAX: 28.0},
+	"grouse": {TAKES: 4, GAIN: 0.4, QUIET_MIN: 14.0, QUIET_MAX: 32.0},
+	"steppe runner": {TAKES: 3, GAIN: 0.45, QUIET_MIN: 14.0, QUIET_MAX: 32.0},
+	"marsh grazer": {TAKES: 3, GAIN: 0.45, QUIET_MIN: 14.0, QUIET_MAX: 32.0},
 }
-## The animals that borrow another's recording: species keyword -> file name.
-const CALL_FILES := {"ibex": "goat", "fowl": "geese"}
+## The animals whose files go by another name: species keyword -> file name.
+const CALL_FILES := {
+	"ibex": "goat",
+	"fowl": "geese",
+	"steppe runner": "steppe_runner",
+	"marsh grazer": "marsh_grazer",
+}
 
 
 ## The loop for a biome id, "" for ground with none (unexplored).

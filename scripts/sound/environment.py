@@ -44,6 +44,7 @@ SOURCES = {
     "elk": PARKS.format("imr/avElement/yell-ElkBugle2"),
     "boar": KEPT / "boar.flac",  # felix.blume, Freesound 612995, CC0: four bursts of its 246 seconds
     "seal": KEPT / "seal.flac",  # polymorpheva, Freesound 91560, CC0: its first 19 seconds, before a siren
+    "grouse": KEPT / "grouse.flac",  # inchadney, Freesound 157162, CC Attribution 4.0: four calls of its 264 seconds
     "stag": KEPT / "stag.flac",  # naturenotesuk, Freesound 757773, CC Attribution 4.0: four bouts of its 148 seconds
     "elephant": COMMONS.format("4/40/Elephant_voice_-_trumpeting.ogg"),  # Info-farmer, CC0
     "geese": COMMONS.format("a/aa/Geese_Honking_%28loud%29.ogg"),  # US Fish and Wildlife Service, public domain
@@ -231,12 +232,29 @@ def goat():
     return [fade(band(cut("goats", a, b), 200, 7000), .03, .1) for a, b in GOAT_BLEATS]
 
 
+def grouse():
+    # Above 450 Hz: all below is wind.
+    return [fade(band(band(cut("grouse", a, b), 450, 5500), 450, 5500), .05, .15)
+            for a, b in ((.15, 2.45), (2.7, 5.35), (5.75, 8.1), (8.35, 11.2))]
+
+
+def steppe_runner():
+    """No such animal: a dry-country antelope with the hoarse bleat of a saiga. Sheep, a little slowed."""
+    return [slower(x, f) for x, f in zip(sheep(), (.8, .74, .77))]
+
+
+def marsh_grazer():
+    """No such animal: a big wading antelope. Goats, slowed further."""
+    return [slower(x, f) for x, f in zip(goat(), (.62, .66, .6))]
+
+
 def geese():
     return [fade(band(cut("geese", a, b), 250, 7000), .3, .8) for a, b in ((0, 4.5), (4, 8.2))]
 
 
 BEDS = [sea, grass, forest, marsh, bare, river, fireside]
-CALLS = [wolf, mammoth, elk, deer, boar, seal, horse, aurochs, sheep, goat, geese]
+CALLS = [wolf, mammoth, elk, deer, boar, seal, horse, aurochs, sheep, goat, geese, grouse,
+         steppe_runner, marsh_grazer]
 
 
 def save(x, name):
