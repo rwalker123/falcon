@@ -6,6 +6,7 @@ paths:
   - "clients/godot_thin_client/tools/environment_sound_guard.tscn"
   - "clients/godot_thin_client/assets/sound/**"
   - "scripts/sound/**"
+  - "clients/godot_thin_client/manual/14_credits.md"
 ---
 
 # The environment sounds
@@ -70,12 +71,17 @@ Zoom scales everything: nearly silent with the whole map in view, full from `ZOO
 |---|---|
 | BigSoundBank (Joseph Sardin) | CC0 |
 | US National Park Service: wolf, elk | Public domain; asks for credit "where appropriate" |
+| Freesound 757773 (naturenotesuk): red deer | CC Attribution |
 | Wikimedia Commons: elephant (Info-farmer), geese (US Fish and Wildlife Service) | CC0; public domain |
 
-They are downloaded into `target/sound_samples` and are not checked in. A new source needs a licence that
-allows sale inside a game. Freesound and OpenGameArt do not allow automated tools, so a recording from
-either is downloaded by a person.
+They are downloaded into `target/sound_samples` and are not checked in. Freesound and OpenGameArt do not
+allow automated tools: a recording from either is downloaded by a person, and the part used is checked in under
+`scripts/sound/recordings/`, with no metadata.
 
-The mammoth is an elephant slowed down, the aurochs a cow slowed down, the red deer an elk slowed to a bellow, wild fowl borrow the geese and ibex
+A new source needs a licence that allows sale inside a game: CC0, public domain or Attribution, never
+NonCommercial. **An Attribution recording needs its row in `manual/14_credits.md` in the same PR**, naming the
+title, the person, the page, the licence and that it was changed.
+
+The mammoth is an elephant slowed down, the aurochs a cow slowed down, wild fowl borrow the geese and ibex
 the goat (`CALL_FILES`). The talk is a modern crowd, layered three times and dulled so no word can be made
 out; keep it that way when changing `fireside`.

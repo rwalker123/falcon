@@ -3,8 +3,9 @@
     python3 scripts/sound/environment.py [name ...]     # every sound, or only those named
 
 Two kinds come out. A BED loops without a seam and says where you are. A CALL is a few separate takes of one
-animal, so the game never has to play the same one twice running. Every recording is CC0 or public domain, and
-is downloaded into target/sound_samples the first time. Needs numpy, ffmpeg and curl.
+animal, so the game never has to play the same one twice running. Every recording may be sold
+inside a game; `manual/14_credits.md` thanks those who ask for it. They are downloaded into target/sound_samples
+the first time, except the ones in `recordings/`. Needs numpy, ffmpeg and curl.
 """
 import subprocess
 import sys
@@ -17,6 +18,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / "target/sound_samples"
 ASSETS = ROOT / "clients/godot_thin_client/assets/sound"
+KEPT = ROOT / "scripts/sound/recordings"  # those a person had to download, so they are checked in
 RATE = 44100
 
 BIGSOUNDBANK = "https://bigsoundbank.com/UPLOAD/bwf-en/{}.wav"  # Joseph Sardin, CC0
@@ -40,6 +42,7 @@ SOURCES = {
     "sheep_c": BIGSOUNDBANK.format("2348"),
     "wolf": PARKS.format("nri/avElement/nri-WolfDENA"),
     "elk": PARKS.format("imr/avElement/yell-ElkBugle2"),
+    "stag": KEPT / "stag.flac",  # naturenotesuk, Freesound 757773, CC Attribution: four bouts of its 148 seconds
     "elephant": COMMONS.format("4/40/Elephant_voice_-_trumpeting.ogg"),  # Info-farmer, CC0
     "geese": COMMONS.format("a/aa/Geese_Honking_%28loud%29.ogg"),  # US Fish and Wildlife Service, public domain
 }
@@ -56,8 +59,9 @@ MP3_BITRATE = "160k"
 def recording(name):
     """One recording as stereo samples; downloaded the first time."""
     url = SOURCES[name]
-    file = CACHE / (name + Path(url).suffix)
-    if not file.exists():
+    kept = isinstance(url, Path)
+    file = url if kept else CACHE / (name + Path(url).suffix)
+    if not kept and not file.exists():
         CACHE.mkdir(parents=True, exist_ok=True)
         part = file.with_suffix(".part")
         subprocess.run(["curl", "-sSf", "--retry", "3", "-A", "sound-build/1.0", "-o", part, url], check=True)
@@ -196,8 +200,7 @@ def elk():
 
 
 def deer():
-    """A stag's roar, until there is a recording of one: the hoarser elk call, slowed to a bellow."""
-    return [slower(fade(band(cut("elk", a, b), 200, 3000), .08, .35), f) for a, b, f in ((2.5, 4.0, .38), (3.1, 4.6, .43))]
+    return [fade(band(cut("stag", a, b), 90, 6000), .08, .3) for a, b in ((.2, 2.55), (3.2, 8.0), (8.3, 12.25), (12.4, 16.9))]
 
 
 def horse():
