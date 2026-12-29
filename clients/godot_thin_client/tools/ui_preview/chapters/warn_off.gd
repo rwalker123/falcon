@@ -273,6 +273,17 @@ func _assert_answers_drawn(what: String, words: Dictionary) -> void:
 	h._assert_hud("answer: %s's answers share one row" % what, rows.size() == 1)
 
 
+## Is this button a picture whose hover opens with `words`?
+func _reads(button: Button, words: String) -> bool:
+	return button != null and button.icon != null and button.text == "" and button.tooltip_text.split("\n")[0] == words
+
+
+## A button of the holding block, by its name.
+func _order_button(view: Node, node_name: String) -> Button:
+	var block := view.find_child(HudWarnVocab.SOURCE_BLOCK_NAME, true, false)
+	return block.find_child(node_name, true, false) as Button if block != null else null
+
+
 ## A drawn action's hover: its words, then what it does or why it cannot.
 func _hover(words: String, tip: String) -> String:
 	return HudWarnVocab.ACTION_HOVER_FORMAT % [words, tip]
@@ -384,7 +395,7 @@ func _layout_checks(band: Dictionary) -> void:
 		_node("WarnFromPicker") == null and _node("WarnEnvoyRow") == null and _node("WarnToPicker") == null
 		and not _has_text(_panel(), "An envoy walks to"))
 	h._assert_hud("pay step: Cancel stands and the buttons are gone", _node(WarnPlacesPanel.NODE_CANCEL) != null and _node("WarnActions") == null)
-	h._assert_hud("pay step: the send reads Offer to pay", _send_button() != null and _send_button().text == HudWarnVocab.BUTTON_STAY)
+	h._assert_hud("pay step: the send reads Offer to pay", _reads(_send_button(), HudWarnVocab.BUTTON_STAY))
 	h._assert_hud("pay step: no pack meter, since nobody carries these goods until the offer is taken",
 		not _has_text(_panel(), HudComposeVocab.TRADE_PACK_LABEL))
 	await h._save("warn_places_form_demand")
@@ -666,7 +677,7 @@ func _panel_states(band: Dictionary) -> void:
 	await h._settle()
 	await h._settle()
 	h._assert_hud("none ours: Pay to stay… opens the pay step in place", _send_button() != null and _node(WarnPlacesPanel.NODE_CANCEL) != null
-		and _send_button().text == HudWarnVocab.BUTTON_STAY)
+		and _reads(_send_button(), HudWarnVocab.BUTTON_STAY))
 	h._assert_hud("none ours: one band only, so no Paid by", _node("WarnPaidByPicker") == null)
 	await h._save("warn_places_none_stay")
 	# Ours by ownership, nobody of ours on it: the line says whose it is.
@@ -695,14 +706,13 @@ func _panel_states(band: Dictionary) -> void:
 	await _state("warn_places_waiting_offer", _section(), [_outgoing(STAY_OFFER_ID, "stay_offer")], HudWarnVocab.STANDS_WAITING_OFFER, [])
 	for kind in ["demand", "stay_offer"]:
 		var way := {"on_the_way": [{"from": 0, "to": THEIRS, "kind": kind, "source": _source(), "party": 7, "returning": false}]}
-		await _state("warn_places_on_the_way_" + kind, _section(way), [], "", ["on_the_way"])
-		var button := _action("on_the_way")
-		h._assert_hud("on the way (%s): one greyed button reads '%s'" % [kind, HudWarnVocab.ACTION_ON_THE_WAY],
-			button != null and button.disabled and button.text == HudWarnVocab.ACTION_ON_THE_WAY)
-		h._assert_hud("on the way (%s): the hover says word reaches them when the envoy does" % kind,
-			button != null and button.tooltip_text == HudWarnVocab.TIP_ON_THE_WAY)
-		h._assert_hud("on the way (%s): nothing else can be sent and no line says what stands" % kind,
-			_action("tell") == null and _action("stay") == null and _node("WarnStands") == null)
+		await _state("warn_places_on_the_way_" + kind, _section(way), [],
+			HudWarnVocab.STANDS_WAITING_DEMAND if kind == "demand" else HudWarnVocab.STANDS_WAITING_OFFER, [])
+		h._assert_hud("on the way (%s): the box says '%s', and its hover that word reaches them when the envoy does" % [kind, HudWarnVocab.STANDS_ON_THE_WAY],
+			_label("WarnStandsSecond") == HudWarnVocab.STANDS_ON_THE_WAY
+			and (_node("WarnStands") as Control).tooltip_text == HudWarnVocab.TIP_ON_THE_WAY)
+		h._assert_hud("on the way (%s): nothing else can be sent" % kind,
+			_action("tell") == null and _action("stay") == null)
 	var way_gone := _section()
 	await _state("warn_places_on_the_way_gone", way_gone, [], "", ["tell", "soldiers"])
 	h._assert_hud("on the way: it returns to the ordinary buttons when the row goes with nothing delivered",
@@ -971,7 +981,7 @@ func _shared_site_states(panel: BandCityPanel, band: Dictionary) -> void:
 	await h._settle()
 	await h._settle()
 	h._assert_hud("pay step answering a demand: the same form, '%s', with no Paid by and no From" % HudWarnVocab.BUTTON_COUNTER,
-		_send_button() != null and _send_button().text == HudWarnVocab.BUTTON_COUNTER and _node("WarnPaidByPicker") == null
+		_reads(_send_button(), HudWarnVocab.BUTTON_COUNTER) and _node("WarnPaidByPicker") == null
 		and _node("WarnFromPicker") == null)
 	h._hud.warn_places().close()
 	h._hud.update_dealings([])
@@ -1591,7 +1601,7 @@ func _pay_cap_states(band: Dictionary) -> void:
 	h._assert_hud("counter on a demand: we pay (the form reads 'You pay', not 'They pay')",
 		_has_text(_panel(), HudWarnVocab.SECTION_PAY.to_upper()) or _has_text(_panel(), HudWarnVocab.SECTION_PAY))
 	h._assert_hud("counter on a demand: no 'They pay' heading", _node("WarnTheyPay") == null)
-	h._assert_hud("counter on a demand: it sends as 'Pay to stay'", _send_button() != null and _send_button().text == HudWarnVocab.BUTTON_COUNTER)
+	h._assert_hud("counter on a demand: it sends as 'Pay to stay'", _reads(_send_button(), HudWarnVocab.BUTTON_COUNTER))
 	h._assert_hud("counter on a demand: it has the same cap", is_equal_approx(bp._trade_carry_cap(live), pool_cap))
 	bp._write_cargo(live, rows, String((goods[0] as Dictionary).get("key", "")), PAY_FOOD)
 	bp.rerender()
@@ -1624,7 +1634,7 @@ func _pay_cap_states(band: Dictionary) -> void:
 	h._assert_hud("counter on an offer: it has no pack meter", _panel().find_children("*", "ProgressBar", true, false).is_empty())
 	h._assert_hud("counter on an offer: it opens on the turns they offered", bp._warn_turns == STAY_TURNS)
 	h._assert_hud("counter on an offer: it opens on the goods they offered", is_equal_approx(float(bp._warn_their_leg.get("food", 0.0)), 6.0))
-	h._assert_hud("counter on an offer: it sends as 'Ask for this'", _send_button() != null and _send_button().text == HudWarnVocab.BUTTON_ASK)
+	h._assert_hud("counter on an offer: it sends as 'Ask for this'", _reads(_send_button(), HudWarnVocab.BUTTON_ASK))
 	bp._warn_their_leg["material:%s" % UNSTOCKED_GOOD] = UNSTOCKED_AMOUNT
 	bp.rerender()
 	await h._settle()
@@ -1785,7 +1795,7 @@ func _assert_foot_in_card(label: String) -> void:
 	var card: Rect2 = _panel().card().get_global_rect()
 	h._assert_hud("%s: the card is inside the stage (%s in %s)" % [label, str(card), str(stage)], stage.encloses(card))
 	for button: Button in [_node(WarnPlacesPanel.NODE_CANCEL), _send_button()]:
-		h._assert_hud("%s: %s is in view" % [label, button.text], card.encloses(button.get_global_rect()) and button.size.x > 0.0)
+		h._assert_hud("%s: %s is in view" % [label, button.tooltip_text], card.encloses(button.get_global_rect()) and button.size.x > 0.0)
 
 
 # ---- real scale over a real MapView ---------------------------------------------------------------------------------------------
@@ -2177,21 +2187,21 @@ func _holding_states() -> void:
 	await h._settle()
 	await h._settle()
 	var view = oob.view_node()
-	h._assert_hud("holding: Raze, Take and Recall are offered", Q.find_button_by_text(view, HudWarnVocab.ACTION_RAZE) != null
-		and Q.find_button_by_text(view, HudWarnVocab.ACTION_TAKE) != null and Q.find_button_by_text(view, HudWarnVocab.ACTION_RECALL) != null)
+	h._assert_hud("holding: Raze, Take and Recall are offered, each a picture", _reads(_order_button(view, "Raze"), HudWarnVocab.ACTION_RAZE)
+		and _reads(_order_button(view, "Take"), HudWarnVocab.ACTION_TAKE) and _reads(_order_button(view, "Recall"), HudWarnVocab.ACTION_RECALL))
 	await h._save("warn_holding_unit_tab")
 	oob.select_tab(HudArmyVocab.TAB_ORDERS)
 	await h._settle()
 	view = oob.view_node()
 	h._assert_hud("holding: ...and still on the Orders tab, where a send leaves the panel",
-		Q.find_button_by_text(view, HudWarnVocab.ACTION_RAZE) != null)
+		_order_button(view, "Raze") != null)
 	var order := view.find_child("StatusLine", true, false) as Button
 	h._assert_hud("holding: its order says holding, with a link to the place (got '%s')" % (order.text if order != null else ""),
 		order != null and order.text.begins_with(HudWarnVocab.TAG_HOLDING) and not _has_text(view, HudArmyVocab.AT_HOME_TEXT + " "))
 	await h._save("warn_holding_unit")
 	# Raze: Cancel sends nothing, the confirm sends `unit_source <f> <unit> raze`.
 	sent.clear()
-	Q.find_button_by_text(view, HudWarnVocab.ACTION_RAZE).pressed.emit()
+	_order_button(view, "Raze").pressed.emit()
 	await h._settle()
 	var dialog := _open_dialog(view)
 	h._assert_hud("holding: Raze asks first", dialog != null and dialog.dialog_text == HudWarnVocab.RAZE_CONFIRM)
@@ -2199,7 +2209,7 @@ func _holding_states() -> void:
 		dialog.get_cancel_button().pressed.emit()
 		await h._settle()
 		h._assert_hud("holding: Cancel on Raze sends nothing", sent.is_empty())
-		Q.find_button_by_text(view, HudWarnVocab.ACTION_RAZE).pressed.emit()
+		_order_button(view, "Raze").pressed.emit()
 		await h._settle()
 		dialog = _open_dialog(view)
 		dialog.get_ok_button().pressed.emit()
@@ -2208,7 +2218,7 @@ func _holding_states() -> void:
 			sent.size() == 1 and String(MAIN_SCRIPT.format_unit_order(sent[0]).get("line", "")) == "unit_source 0 %d raze" % HOLD_UNIT)
 	# Take: the menu lists our bands with the sim's choice checked, and choosing one sends it.
 	sent.clear()
-	var take := Q.find_button_by_text(view, HudWarnVocab.ACTION_TAKE)
+	var take := _order_button(view, "Take")
 	var menu: PopupMenu = take.get_child(0) as PopupMenu
 	h._assert_hud("holding: Take lists both of our bands, the sim's pick checked",
 		menu != null and menu.item_count == 2 and menu.is_item_checked(menu.get_item_index(ArmyFx.BAND_ID))
@@ -2222,15 +2232,15 @@ func _holding_states() -> void:
 	h._hud.update_band_alerts(_our_bands(1))
 	await h._settle()
 	view = oob.view_node()
-	var lone_menu: PopupMenu = Q.find_button_by_text(view, HudWarnVocab.ACTION_TAKE).get_child(0) as PopupMenu
+	var lone_menu: PopupMenu = _order_button(view, "Take").get_child(0) as PopupMenu
 	h._assert_hud("holding: a people with one band is offered that band", lone_menu != null and lone_menu.item_count == 1)
 	# No bands: Take is greyed with the reason.
 	h._hud.update_band_alerts([])
 	await h._settle()
 	view = oob.view_node()
-	var none_take := Q.find_button_by_text(view, HudWarnVocab.ACTION_TAKE)
+	var none_take := _order_button(view, "Take")
 	h._assert_hud("holding: with no band to give it to, Take is greyed and says why",
-		none_take != null and none_take.disabled and none_take.tooltip_text == HudWarnVocab.TAKE_NO_BAND)
+		none_take != null and none_take.disabled and none_take.tooltip_text == _hover(HudWarnVocab.ACTION_TAKE, HudWarnVocab.TAKE_NO_BAND))
 	# The sim says no: neither Raze nor Take.
 	var plain := _army_with_holder()
 	(plain.back() as Dictionary)["can_raze"] = false
@@ -2239,7 +2249,7 @@ func _holding_states() -> void:
 	await h._settle()
 	view = oob.view_node()
 	h._assert_hud("holding: Raze and Take are absent when the sim says no",
-		Q.find_button_by_text(view, HudWarnVocab.ACTION_RAZE) == null and Q.find_button_by_text(view, HudWarnVocab.ACTION_TAKE) == null)
+		_order_button(view, "Raze") == null and _order_button(view, "Take") == null)
 	h._hud.unit_order_requested.disconnect(relay)
 	oob.close()
 	h._hud.update_army([])
@@ -2259,7 +2269,7 @@ func _open_dialog(root: Node) -> ConfirmationDialog:
 func _cancel_beside_send() -> bool:
 	var cancel := _node(WarnPlacesPanel.NODE_CANCEL) as Button
 	var send := _send_button()
-	return cancel != null and send != null and cancel.text == HudWarnVocab.CANCEL_LABEL \
+	return cancel != null and send != null and _reads(cancel, HudWarnVocab.CANCEL_LABEL) \
 		and cancel.get_parent() == send.get_parent() and cancel.get_index() < send.get_index() \
 		and not _node("WarnScroll").is_ancestor_of(send)
 

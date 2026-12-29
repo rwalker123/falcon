@@ -126,6 +126,7 @@ func _action(index: int, row: Dictionary, action: String) -> Button:
 	button.tooltip_text = String(row.get("action_tip", ""))
 	button.focus_mode = Control.FOCUS_NONE
 	HudStyle.apply_button(button, "ghost")
+	HudWidgets.draw_as_picture(button, String(row.get("action_mark", "")))
 	if bool(row.get("action_disabled", false)):
 		button.disabled = true
 	else:

@@ -207,12 +207,22 @@ func _assert_goods_icons(frame: String, id: int) -> void:
 		drawn and first_is_food)
 
 
-## The `Show on map` link is body type.
+## `Show on map` is the map picture beside the place, and every answer is a picture on one row, its words on the hover.
 func _assert_card_link(frame: String, id: int) -> void:
 	var link := _card(id).find_child(HudAskVocab.NODE_PLACE_LINK, true, false) as Button
 	if link != null:
-		h._assert_hud("%s: Show on map is body size" % frame,
-			link.get_theme_font_size("font_size") == HudAskVocab.BODY_FONT_SIZE)
+		h._assert_hud("%s: Show on map is the map picture" % frame, _reads(link, HudAskVocab.PLACE_LINK)
+			and link.icon == HudSprites.for_mark(HudWarnVocab.MARK_MAP))
+	var box := _card(id).find_child(HudAskVocab.NODE_ACTIONS, true, false)
+	var drawn := box is HBoxContainer and box.get_child_count() > 0
+	for child in box.get_children():
+		drawn = drawn and (child as Button).icon != null and (child as Button).text == "" and (child as Button).tooltip_text != ""
+	h._assert_hud("%s: the answers are pictures on one row" % frame, drawn)
+
+
+## Is this button a picture whose hover opens with `words`?
+func _reads(button: Button, words: String) -> bool:
+	return button != null and button.icon != null and button.text == "" and button.tooltip_text.split("\n")[0] == words
 
 
 func _button_ids(id: int) -> Array:
@@ -671,10 +681,10 @@ func _reply_actions() -> void:
 	var answer := panel.find_child("%s_1" % HudReplyVocab.NODE_ACTION, true, false) as Button
 	var block: String = h._hud._warn_off.send_block(_source(), THEIRS)
 	h._assert_hud("actions: Send soldiers is on the refused demand, greyed with its reason as Shared sites does",
-		soldiers != null and soldiers.text == HudWarnVocab.ACTION_SEND_SOLDIERS and soldiers.disabled == (block != "")
-		and (block == "" or soldiers.tooltip_text == block))
+		_reads(soldiers, HudWarnVocab.ACTION_SEND_SOLDIERS) and soldiers.disabled == (block != "")
+		and (block == "" or soldiers.tooltip_text.ends_with(block)))
 	h._assert_hud("actions: Answer is on the counter while their ask stands",
-		answer != null and answer.text == HudWarnVocab.ACTION_ANSWER_LINK)
+		_reads(answer, HudReplyVocab.ANSWER_LABEL))
 	await _settle_frames()
 	_assert_list_fits("two answers, one with a button", 2)
 	_assert_place_rows("two answers")
@@ -992,10 +1002,10 @@ func _envoy_walk() -> void:
 	h._hud.open_warn_places(THEIRS, _source())
 	await h._settle()
 	var panel: WarnPlacesPanel = h._hud.warn_places().panel()
-	var walking := panel.find_child(WarnPlacesPanel.NODE_ACTION_PREFIX + "on_the_way", true, false) as Button
-	h._assert_hud("envoy: walking out reads Envoy on the way, greyed, with the dashed mark",
-		walking != null and walking.text == HudWarnVocab.ACTION_ON_THE_WAY and walking.disabled
-		and panel.find_child(WarnPlacesPanel.NODE_ACTION_MARK, true, false) != null and not _plain_buttons())
+	var walking := panel.find_child("WarnStandsSecond", true, false) as Label
+	h._assert_hud("envoy: walking out reads Envoy on the way, with the dashed mark",
+		walking != null and walking.text == HudWarnVocab.STANDS_ON_THE_WAY
+		and panel.find_child(WarnPlacesPanel.NODE_STANDS_MARK, true, false) != null and not _plain_buttons())
 	# The envoy stands in their camp while the offer is pending: still waiting, no plain buttons.
 	h._hud.update_warn_off(_section())
 	h._hud.update_dealings([_ask(FIRST_ID + 20, "stay_offer", {"sender_faction": 0, "receiver_faction": THEIRS,
@@ -1008,10 +1018,10 @@ func _envoy_walk() -> void:
 	h._hud.update_warn_off(_on_the_way(true))
 	h._hud.warn_places().render()
 	await h._settle()
-	var home := panel.find_child(WarnPlacesPanel.NODE_ACTION_PREFIX + "on_the_way", true, false) as Button
+	var home := panel.find_child("WarnStandsSecond", true, false) as Label
 	h._assert_hud("envoy: coming home reads Envoy coming home with its hover, still waiting and not the plain buttons",
-		home != null and home.text == HudWarnVocab.ACTION_COMING_HOME and home.disabled
-		and home.tooltip_text == HudWarnVocab.TIP_COMING_HOME and not _plain_buttons())
+		home != null and home.text == HudWarnVocab.STANDS_COMING_HOME
+		and (panel.find_child("WarnStands", true, false) as Control).tooltip_text == HudWarnVocab.TIP_COMING_HOME and not _plain_buttons())
 	var refused := _section()
 	refused["refused_demands"] = [{"source": _source(), "faction": THEIRS}]
 	h._assert_hud("envoy: a refused demand does not show while the envoy walks home",

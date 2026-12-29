@@ -67,7 +67,7 @@ When another people works a source you told them to leave and they refused, or y
 - **They go home on arrival** when the reason is gone: for example, a refused demand where the crew has since left.
 - **Then they hold the source.** A holding unit reads *Holding the land* (or *the <species>*) in the order of battle and eats from the food it carried. It goes home while it still has food for the walk back. It follows a herd as it moves. If the herd strays onto a camp of that people, the soldiers wait beside the camp until it moves off.
 - **While they hold it**, the people cannot put anyone back on the source. When they leave, both peoples get a line in the event dock with a **Go there** link.
-- **Raze** (only where you may) destroys what is built on the source. **Take…** gives the source to a band you choose. **Recall** sends the soldiers home. You find them in the order of battle, when you select the holding unit.
+- **Raze** (the burning hut, only where you may) destroys what is built on the source. **Take…** (the flag) gives the source to a band you choose. **Recall** (the horn) sends the soldiers home. You find them in the order of battle, when you select the holding unit.
 - **Scattering a crew makes you hostile.** The two peoples are then hostile. See **Other Peoples**.
 
 ## Battles

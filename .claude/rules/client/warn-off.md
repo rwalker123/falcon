@@ -51,8 +51,8 @@ band's name is in the sentence below, never a second line). Under it: `<n> hex <
 the hex is unknown), then `<Their band> and <our band> both work here.` (their people's name when the band's name is unknown;
 `<Their band> works here. It is yours.` for a site ours by ownership with no crew, where `our_band` is -1; no
 line where we do
-not work it). **No worker count is on the screen.** A box states what stands (`none` has no box), then the actions:
-pictures on one row, or full-width words one under another at the panel's text size (14).
+not work it). **No worker count is on the screen.** A box states what stands (`none` has no box), then the actions,
+pictures on one row.
 `WarnPlacesController` owns it: `open_for(people, source)`, `open_dealing`, `pick_hex`, the
 stepper, the chips, and `view_now()`, which is the map's whole input (`active`, `us`, `people`, `places`,
 `picked`, `worked`). `open_for` publishes again after its first pick, or a cold open would leave the map with no
@@ -69,11 +69,14 @@ click on a shaded place picks nothing. While hostile, a `none` place shows the h
 soldiers…** only, because the sim refuses a demand
 while hostile.
 
-**The pictures.** The things to do at a shared site are icon buttons in their own colours on one row
-(`WarnPlacesController._drawn`, `HudWarnVocab.MARK_TELL` / `MARK_PAY` / `MARK_SOLDIERS`: a scroll, a goods sack, spears); the
-words lead the hover. The answers are drawn too: Leave / Pay to stay… / Refuse to a demand, Accept / Counter… / Refuse
-to an offer (`MARK_LEAVE`, `MARK_ACCEPT`, `MARK_REFUSE`; a counter wears the goods sack). The envoy's button and the
-`Asked of you` card keep words: that card holds the turn, so it reads at a glance. The spears stand greyed until
+**The pictures.** Every button on a warn-off card, panel or form is a picture in its own colours, drawn by
+`HudWidgets.draw_as_picture` (28 px, the words the first line of the hover) from one mark per act (`HudWarnVocab.MARK_*`),
+so the same act looks the same everywhere: scroll (tell them, or answer theirs), goods sack (pay, or counter), spears
+(send soldiers), footprints (leave), handshake (accept), raised palm (refuse), chart (order of battle), map (show on
+map), turn-back arrow (the pay form's Cancel), and for soldiers holding a source a burning hut (raze), a planted flag
+(take) and the horn (recall). A button's words are never drawn beside it. What is NOT a button stays in words: what
+stands at a site, and the rows of the Peoples and Trade tabs with their inline links. Confirm boxes and the order of
+battle's own `Send` keep words too. The spears stand greyed until
 they refuse (`TIP_ASK_FIRST`), because `scatter_reason` lets a people with a tribe drive a crew out only after a refusal,
 under a contract or while hostile. State `none`, not hostile, with a tribe or city: **Tell them to leave** (`ACT_TELL`, primary) sends
 at once through `BandPanelController.send_demand_now`, and **Pay to stay…** (`ACT_STAY`, ghost; only where a
@@ -90,9 +93,9 @@ road.` / `sends someone to ask them.`, then `They may accept or refuse.`; with n
 
 **Envoy on the way.** While a demand or a stay offer is still walking to them (`warn_off.on_the_way`, decoded in
 `dict/dealings.rs`, one row per envoy with `from`, `to`, `kind`, `source`, `party`, present only while it
-walks out and gone on delivery and on recall), the place is `waiting` and the actions are one greyed full-width
-button, `Envoy on the way` (`HudWarnVocab.ACTION_ON_THE_WAY`, hover `TIP_ON_THE_WAY`), the same for a demand and
-an offer. The stands box is not drawn for it. The party itself is walked on the map by the living land
+walks out and gone on delivery and on recall), the place is `waiting` with no buttons, and the stands box says what
+was asked (the row's own `kind`: there is no dealing yet) over `Envoy on the way` (`HudWarnVocab.STANDS_ON_THE_WAY`,
+hover `TIP_ON_THE_WAY`). The party itself is walked on the map by the living land
 (`living-land.md`).
 
 **The form is the panel's own.** Pay to stay and Counter compose in a SECOND
@@ -281,7 +284,7 @@ saying soldiers left a site links to it, for their soldiers and ours.
 (`HudAskVocab.is_ask`), as the stage question `ask:<id>`. A second ask waits behind the first; `Not now`
 parks the card but its orb row (`ask_answer`, blocking) still holds the turn. Each dealing is asked once
 while it stands (`_asked`; the id leaves with its dealing). Buttons come from `HudAskVocab.buttons` per
-kind; a place-naming ask also offers `Show on map` (opens Shared sites on that place), and `Pay to stay...`
+kind; a place-naming ask also has the map button beside its place (opens Shared sites on that place), and `Pay to stay...`
 and a stay offer's `Counter` open the Shared sites form. The orb lists at most `ATTENTION_MAX_ROWS` asks and
 one overflow row (`N more want your answer`) that blocks when any ask it stands for does.
 **`Open` on an ask row always puts that ask's card in front** (`bring_forward`), whether it was parked,
@@ -300,18 +303,18 @@ centres the hex on the map (`hex_requested`), and a herd out of view has a plain
 **The Answers list is sized from its laid-out rows** (`DealingRepliesPanel._fit_list`: the first
 `ROWS_MAX_VISIBLE` rows' measured heights plus the gaps, re-measured two frames on), never from a row-height
 guess; up to six rows never scroll, past it the list scrolls and ends on a whole row, and a `SCROLLBAR_GAP`
-keeps the bar off the answer word. A place's name sits left beside its icon in body type and stays a link;
-`Show on map` is body type too. **A good's art comes from `HudSprites.for_good`** (`provisions` is the `food`
+keeps the bar off the answer word. A place's name sits left beside its icon in body type and stays a link.
+**A good's art comes from `HudSprites.for_good`** (`provisions` is the `food`
 mark; a good with no art draws `HudWidgets.good_mark`'s dot, never a hole).
 
 **Marks on the card.** The Shared sites card leads with the `WarnHexMark` the Peoples row draws: the stands
-box with the state's mark, the greyed `Envoy on the way` button with the dashed waiting mark, the people's
+box with the state's mark (dashed while an envoy walks), the people's
 name with `WarnHexMark.outline_of`, all at `CARD_MARK_SIZE`, vertically centred. The replies panel uses the
 outline before the name and the refused mark on a refused demand's place.
 
 **The envoy walking home.** A `warn_off.on_the_way` row carries `returning`. A place with such a row stays
-`waiting` (same dashed mark and count) and wins over `refused` until the envoy is home; its one greyed
-button reads `Envoy coming home` (`ACTION_COMING_HOME`, hover `TIP_COMING_HOME`). The key is read as-is.
+`waiting` (same dashed mark and count) and wins over `refused` until the envoy is home; its box reads
+`Envoy coming home` (`STANDS_COMING_HOME`, hover `TIP_COMING_HOME`). The key is read as-is.
 
 **Regard faces.** `RegardFace` is one 20 px control: a disc in the colour of the people whose feeling it is,
 dark ink features, the goodwill word as the expression (wary: half-closed lids and a frown; neutral: flat

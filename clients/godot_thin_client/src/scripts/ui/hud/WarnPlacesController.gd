@@ -20,7 +20,6 @@ const ACT_PAY := "pay"
 ## The two buttons of a shared site nobody has spoken about: tell them to leave (sent at once), and the pay step.
 const ACT_TELL := "tell"
 const ACT_STAY := "stay"
-const ACT_ON_THE_WAY := "on_the_way"
 const ACT_REFUSE := "refuse"
 const ACT_ACCEPT := "accept"
 const ACT_COUNTER := "counter"
@@ -392,7 +391,7 @@ func _fill_place(payload: Dictionary, place: Dictionary, places: Array, ctx: Dic
 	payload[WarnPlacesPanel.P_WORKERS] = _who_works(place)
 	var state := String(place["state"])
 	var on_the_way: bool = not (place.get("on_the_way", {}) as Dictionary).is_empty()
-	if state != WarnOffPlaces.STATE_NONE and not on_the_way:
+	if state != WarnOffPlaces.STATE_NONE:
 		payload[WarnPlacesPanel.P_STANDS] = _stands(place)
 	var actions: Array = []
 	var hostile: bool = (ctx["warn"] as WarnOffState).is_hostile(_people)
@@ -427,19 +426,12 @@ func _fill_place(payload: Dictionary, place: Dictionary, places: Array, ctx: Dic
 		WarnOffPlaces.STATE_WAITING:
 			if on_the_way:
 				_sheet = ""
-				var home := bool((place["on_the_way"] as Dictionary)["returning"])
-				var action := _act(ACT_ON_THE_WAY, HudWarnVocab.ACTION_COMING_HOME if home else HudWarnVocab.ACTION_ON_THE_WAY,
-					"ghost", HudWarnVocab.TIP_COMING_HOME if home else HudWarnVocab.TIP_ON_THE_WAY)
-				action["disabled"] = true
-				action["mark_state"] = WarnOffPlaces.STATE_WAITING
-				action["mark_people"] = _people
-				actions.append(action)
 		WarnOffPlaces.STATE_PAYING:
 			if int((place.get("contract", {}) as Dictionary).get("payer", -1)) != int(ctx["us"]):
 				actions.append(_soldiers_action(place))
 		WarnOffPlaces.STATE_HELD_OURS:
-			actions.append(_act(ACT_OOB, HudWarnVocab.ACTION_ORDER_OF_BATTLE, "ghost",
-				HudWarnVocab.TIP_ORDER_OF_BATTLE))
+			actions.append(_drawn(_act(ACT_OOB, HudWarnVocab.ACTION_ORDER_OF_BATTLE, "ghost",
+				HudWarnVocab.TIP_ORDER_OF_BATTLE), HudWarnVocab.MARK_ORDER_OF_BATTLE))
 		WarnOffPlaces.STATE_HELD_THEIRS:
 			if may_send:
 				actions.append(_soldiers_action(place))
@@ -529,6 +521,7 @@ func _stands(place: Dictionary) -> Dictionary:
 	var us := HudConst.PLAYER_FACTION_ID
 	var text := ""
 	var second := turn_words
+	var tip := ""
 	match String(place["state"]):
 		WarnOffPlaces.STATE_ANSWER:
 			var demand := String(dealing.get("kind", "")) == HudWarnVocab.KIND_DEMAND
@@ -550,13 +543,21 @@ func _stands(place: Dictionary) -> Dictionary:
 			text = HudWarnVocab.STANDS_WE_PAY if we_pay else HudWarnVocab.STANDS_THEY_PAY
 			second = turn_words if turn_words != "" else HudWarnVocab.PAYMENT_ON_ITS_WAY
 		WarnOffPlaces.STATE_WAITING:
-			text = HudWarnVocab.STANDS_WAITING_DEMAND if String(dealing.get("kind", "")) == HudWarnVocab.KIND_DEMAND \
+			# Until the envoy arrives there is no dealing yet, and on the way home it is over: the walk itself says what was asked.
+			var walk: Dictionary = place.get("on_the_way", {})
+			var asked: Dictionary = dealing if walk.is_empty() else walk
+			text = HudWarnVocab.STANDS_WAITING_DEMAND if String(asked.get("kind", "")) == HudWarnVocab.KIND_DEMAND \
 				else HudWarnVocab.STANDS_WAITING_OFFER
-			second = turn_words if turn_words != "" else HudWarnVocab.STANDS_WAITING_SECOND
+			if not walk.is_empty():
+				var home := bool(walk["returning"])
+				second = HudWarnVocab.STANDS_COMING_HOME if home else HudWarnVocab.STANDS_ON_THE_WAY
+				tip = HudWarnVocab.TIP_COMING_HOME if home else HudWarnVocab.TIP_ON_THE_WAY
+			else:
+				second = turn_words if turn_words != "" else HudWarnVocab.STANDS_WAITING_SECOND
 		_:
 			text = HudWarnVocab.STANDS_REFUSED
 			second = ""
-	return {"text": text, "second": second, "state": String(place["state"])}
+	return {"text": text, "second": second, "state": String(place["state"]), "tip": tip}
 
 
 # ---- the map's view --------------------------------------------------------------------------------------------------------

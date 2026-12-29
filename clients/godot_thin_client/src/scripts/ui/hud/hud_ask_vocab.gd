@@ -41,7 +41,7 @@ const COUNTER_LABEL := "Counter…"
 const REFUSE_LABEL := "Refuse"
 const TAKE_LABEL := "Take it"
 const REJECT_LABEL := "Reject it"
-const PLACE_LINK := "Show on map →"
+const PLACE_LINK := "Show on map"
 const PLACE_LINK_TIP := "Open the shared sites on this place."
 const STAY_TURNS_FORMAT := "For %d turns"
 const REFUSE_TIP := "Say no."
@@ -118,6 +118,11 @@ static func what_of(dealing: Dictionary) -> String:
 static func sentence(dealing: Dictionary) -> String:
 	return NAME_FORMAT % [FactionMark.faction_name(int(dealing.get("sender_faction", HudConst.NO_FACTION_ID))),
 		what_of(dealing)]
+
+
+## Each answer's picture (`HudWidgets.draw_as_picture`): the same ones the Shared sites screen draws.
+const ACT_MARKS := {ACT_ACCEPT: HudWarnVocab.MARK_ACCEPT, ACT_LEAVE: HudWarnVocab.MARK_LEAVE, ACT_PAY: HudWarnVocab.MARK_PAY,
+	ACT_COUNTER: HudWarnVocab.MARK_PAY, ACT_REFUSE: HudWarnVocab.MARK_REFUSE}
 
 
 ## The buttons the kind offers, in order: `[{id, text, variant, tip}]`. Every kind has a no.

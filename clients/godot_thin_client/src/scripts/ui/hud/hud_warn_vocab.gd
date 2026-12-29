@@ -113,12 +113,12 @@ const ACTION_TELL := "Tell them to leave"
 const TIP_TELL_ENVOY_FORMAT := "%s sends someone to tell them.\nSilence is a refusal."
 const TIP_TELL_ROAD_FORMAT := "%s sends word by road.\nSilence is a refusal."
 ## What replaces Tell them to leave while the envoy walks, for a demand and an offer alike; word reaches them when it arrives.
-const ACTION_ON_THE_WAY := "Envoy on the way"
+const STANDS_ON_THE_WAY := "Envoy on the way"
 const TIP_ON_THE_WAY := "Your people's word reaches them when the envoy does."
 ## The envoy has said it and walks home with the answer: the site stays waiting until it is back.
-const ACTION_COMING_HOME := "Envoy coming home"
+const STANDS_COMING_HOME := "Envoy coming home"
 const TIP_COMING_HOME := "You hear their answer when the envoy is back."
-const ACTION_ORDER_OF_BATTLE := "Order of battle →"
+const ACTION_ORDER_OF_BATTLE := "Order of battle"
 const ACTION_SEND_SOLDIERS := "Send soldiers…"
 const ACTION_ANSWER_LINK := "Answer →"
 const ACTION_ACCEPT_OFFER := "Accept"
@@ -299,8 +299,17 @@ const MARK_SOLDIERS := "spears"
 const MARK_LEAVE := "leave"
 const MARK_ACCEPT := "accept"
 const MARK_REFUSE := "refuse"
+## Soldiers holding a source: burn it, plant our flag on it, call them home; the chart opens the order of battle.
+const MARK_RAZE := "raze"
+const MARK_TAKE := "take"
+const MARK_RECALL := "recall"
+const MARK_ORDER_OF_BATTLE := "order_of_battle"
+## The pay form's way back to the buttons, and an ask's place on the map.
+const MARK_BACK := "back"
+const MARK_MAP := "map"
 const ACTION_ICON_SIZE := 28
 const ACTION_ICON_HEIGHT := 40.0
+const ACTION_ICON_MIN_WIDTH := 56.0
 const ACTION_ICON_PADDING := 5
 const ACTION_HOVER_FORMAT := "%s\n%s"
 const BODY_FONT_SIZE := 14

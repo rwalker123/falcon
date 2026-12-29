@@ -8010,6 +8010,7 @@ func _build_warn_panel_form(band: Dictionary, idle: int) -> Dictionary:
         send.pressed.connect(func() -> void:
             _send_warn(band, target, workers, lines, people)
             _end_warn_send())
+    HudWidgets.draw_as_picture(send, HudWarnVocab.MARK_PAY)
     var row := HBoxContainer.new()
     row.name = "WarnFootRow"
     row.add_theme_constant_override("separation", HudWarnVocab.ACTION_SEPARATION)

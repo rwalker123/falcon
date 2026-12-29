@@ -377,6 +377,7 @@ func _build_holding_block() -> Control:
 			dialog.confirmed.connect(dialog.queue_free)
 			add_child(dialog)
 			dialog.popup_centered())
+		HudWidgets.draw_as_picture(raze, HudWarnVocab.MARK_RAZE)
 		row.add_child(raze)
 	if bool(_unit.get("can_take", false)):
 		var take := _button("Take", HudWarnVocab.ACTION_TAKE, "primary", HudWarnVocab.TIP_TAKE)
@@ -398,10 +399,12 @@ func _build_holding_block() -> Control:
 			take.disabled = true
 			take.tooltip_text = HudWarnVocab.TAKE_NO_BAND
 		take.pressed.connect(func() -> void: menu.popup(Rect2i(Vector2i(take.get_screen_position() + Vector2(0, take.size.y)), Vector2i.ZERO)))
+		HudWidgets.draw_as_picture(take, HudWarnVocab.MARK_TAKE)
 		row.add_child(take)
 	var recall := _button("Recall", HudWarnVocab.ACTION_RECALL, "ghost", HudWarnVocab.TIP_RECALL)
 	recall.pressed.connect(func() -> void: command_requested.emit({HudArmyVocab.VERB_KEY: HudArmyVocab.VERB_RECALL,
 		HudArmyVocab.PAYLOAD_UNIT: unit_id}))
+	HudWidgets.draw_as_picture(recall, HudWarnVocab.MARK_RECALL)
 	row.add_child(recall)
 	return frame
 

@@ -143,12 +143,14 @@ func _view_of(row: Dictionary, ctx: Dictionary) -> Dictionary:
 			var blocked := _warn.send_block(source, people)
 			view["action"] = HudReplyVocab.ACTION_SOLDIERS
 			view["action_text"] = HudReplyVocab.SOLDIERS_LABEL
+			view["action_mark"] = HudWarnVocab.MARK_SOLDIERS
 			view["action_tip"] = blocked if blocked != "" else HudWarnVocab.TIP_SEND_SOLDIERS
 			view["action_disabled"] = blocked != ""
 		HudReplyVocab.ACTION_ANSWER:
 			if _ask_finder.is_valid() and int(_ask_finder.call(people, source)) > 0:
 				view["action"] = HudReplyVocab.ACTION_ANSWER
 				view["action_text"] = HudReplyVocab.ANSWER_LABEL
+				view["action_mark"] = HudWarnVocab.MARK_TELL
 				view["action_tip"] = HudReplyVocab.ANSWER_TIP
 	return view
 

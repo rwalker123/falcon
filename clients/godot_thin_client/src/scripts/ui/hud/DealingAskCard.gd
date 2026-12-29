@@ -4,7 +4,7 @@ class_name DealingAskCard
 ## **THE CARD AN INCOMING ASK OPENS** (#844, `.claude/rules/client/warn-off.md` -> "Asks and answers"): another people asks
 ## us something and this takes the middle of the screen. The people's name in its colour and what it wants, the place under
 ## it for a demand or a stay offer (heading and distance exactly as the Shared sites screen draws them, via
-## `WarnPlaceHeader`) with a `Show on map →` link, the terms, then the buttons. No countdown and no sentence about what
+## `WarnPlaceHeader`) with the map button at its right, the terms, then the answers as pictures on one row. No countdown and no sentence about what
 ## silence means. Pure view: `render(model)` takes `HudAskVocab.model`; presses go out as `action_pressed`.
 
 ## A button was pressed: `HudAskVocab.ACT_*`.
@@ -19,9 +19,10 @@ func render(model: Dictionary) -> void:
 	body.add_child(_headline(model))
 	var place: Dictionary = model.get("place", {})
 	if not place.is_empty():
-		body.add_child(WarnPlaceHeader.header(place))
+		var head := WarnPlaceHeader.header(place)
+		head.add_child(_place_link())
+		body.add_child(head)
 		body.add_child(WarnPlaceHeader.nearest_label(String(model.get("nearest", ""))))
-		body.add_child(_place_link())
 	var goods: Array = model.get("goods", [])
 	if not goods.is_empty():
 		body.add_child(_goods(goods))
@@ -49,12 +50,15 @@ func _headline(model: Dictionary) -> Control:
 
 
 func _place_link() -> Button:
-	var link := HudWidgets.build_inline_link(HudAskVocab.PLACE_LINK, HudStyle.SIGNAL,
-		func() -> void: action_pressed.emit(HudAskVocab.ACT_PLACE))
+	var link := Button.new()
 	link.name = HudAskVocab.NODE_PLACE_LINK
-	link.add_theme_font_size_override("font_size", HudAskVocab.BODY_FONT_SIZE)
+	link.text = HudAskVocab.PLACE_LINK
 	link.tooltip_text = HudAskVocab.PLACE_LINK_TIP
-	link.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	link.focus_mode = Control.FOCUS_NONE
+	link.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	HudStyle.apply_button(link, "ghost")
+	HudWidgets.draw_as_picture(link, HudWarnVocab.MARK_MAP)
+	link.pressed.connect(func() -> void: action_pressed.emit(HudAskVocab.ACT_PLACE))
 	return link
 
 
@@ -75,9 +79,9 @@ func _goods(goods: Array) -> Control:
 
 
 func _actions(buttons: Array) -> Control:
-	var column := VBoxContainer.new()
-	column.name = HudAskVocab.NODE_ACTIONS
-	column.add_theme_constant_override("separation", HudAskVocab.ACTION_SEPARATION)
+	var row := HBoxContainer.new()
+	row.name = HudAskVocab.NODE_ACTIONS
+	row.add_theme_constant_override("separation", HudAskVocab.ACTION_SEPARATION)
 	for entry_variant in buttons:
 		var entry: Dictionary = entry_variant
 		var button := Button.new()
@@ -85,8 +89,10 @@ func _actions(buttons: Array) -> Control:
 		button.text = String(entry["text"])
 		button.tooltip_text = String(entry.get("tip", ""))
 		button.focus_mode = Control.FOCUS_NONE
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		HudStyle.apply_button(button, String(entry.get("variant", "ghost")))
 		var id := String(entry["id"])
+		HudWidgets.draw_as_picture(button, String(HudAskVocab.ACT_MARKS[id]))
 		button.pressed.connect(func() -> void: action_pressed.emit(id))
-		column.add_child(button)
-	return column
+		row.add_child(button)
+	return row

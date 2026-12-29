@@ -50,7 +50,6 @@ const NODE_CANCEL := "WarnCancel"
 ## The hex marks the card leads with: before the people's name, before what stands, before the envoy button.
 const NODE_PEOPLE_MARK := "WarnPeopleMark"
 const NODE_STANDS_MARK := "WarnStandsMark"
-const NODE_ACTION_MARK := "WarnActionMark"
 
 var _card: PanelContainer = null
 var _top: VBoxContainer = null
@@ -325,13 +324,12 @@ func _build_body(payload: Dictionary) -> void:
 		_build_form(payload[P_FORM])
 	var actions: Array = payload.get(P_ACTIONS, [])
 	if not actions.is_empty():
-		var drawn := actions.all(func(action: Dictionary) -> bool: return action.has("mark"))
-		var column: BoxContainer = HBoxContainer.new() if drawn else VBoxContainer.new()
-		column.name = "WarnActions"
-		column.add_theme_constant_override("separation", HudWarnVocab.ACTION_SEPARATION)
-		_body.add_child(column)
+		var row := HBoxContainer.new()
+		row.name = "WarnActions"
+		row.add_theme_constant_override("separation", HudWarnVocab.ACTION_SEPARATION)
+		_body.add_child(row)
 		for action in actions:
-			column.add_child(_action(action))
+			row.add_child(_action(action))
 
 
 ## The picked place's header: its icon at `ICON_BOX` left of its name.
@@ -346,6 +344,7 @@ func _build_form(form: Dictionary) -> void:
 	cancel.text = HudWarnVocab.CANCEL_LABEL
 	cancel.add_theme_font_size_override("font_size", HudWarnVocab.FORM_FONT_SIZE)
 	HudStyle.apply_button(cancel, "ghost")
+	HudWidgets.draw_as_picture(cancel, HudWarnVocab.MARK_BACK)
 	cancel.pressed.connect(func() -> void: cancel_pressed.emit())
 	_foot.visible = true
 	if form.is_empty():
@@ -379,6 +378,7 @@ func _stands(stands: Dictionary, people: int) -> PanelContainer:
 	style.set_border_width_all(HudWarnVocab.STAND_BORDER)
 	style.set_content_margin_all(HudWarnVocab.STAND_PADDING)
 	box.add_theme_stylebox_override("panel", style)
+	box.tooltip_text = String(stands.get("tip", ""))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", HudWarnVocab.STAND_PADDING)
 	box.add_child(row)
@@ -407,44 +407,13 @@ func _action(action: Dictionary) -> Button:
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var variant := String(action.get("variant", "ghost"))
 	HudStyle.apply_button(button, variant)
-	var mark_state := String(action.get("mark_state", ""))
-	if mark_state != "":
-		_lead_with_mark(button, mark_state, int(action.get("mark_people", HudConst.NO_FACTION_ID)))
 	button.tooltip_text = String(action.get("tip", ""))
-	if action.has("mark"):
-		_draw_action(button, String(action["mark"]))
+	HudWidgets.draw_as_picture(button, String(action["mark"]))
 	if bool(action.get("disabled", false)):
 		button.disabled = true
 	else:
 		button.pressed.connect(func() -> void: action_pressed.emit(id))
 	return button
-
-
-## The button as its picture in its own colours, its words the first line of the hover. The pictures of one place share a row.
-func _draw_action(button: Button, mark: String) -> void:
-	button.tooltip_text = button.text if button.tooltip_text == "" \
-		else HudWarnVocab.ACTION_HOVER_FORMAT % [button.text, button.tooltip_text]
-	button.text = ""
-	button.icon = HudSprites.for_mark(mark)
-	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	button.custom_minimum_size.y = HudWarnVocab.ACTION_ICON_HEIGHT
-	HudStyle.tint_button_icon(button, Color.WHITE, HudWarnVocab.ACTION_ICON_SIZE)
-	button.add_theme_color_override("icon_hover_color", Color.WHITE)
-	HudWidgets.trim_button_padding(button, HudWarnVocab.ACTION_ICON_PADDING, HudWarnVocab.ACTION_ICON_PADDING)
-
-
-## A button that leads with a state's hex: room in every box of the button's own, the mark vertically centred in it.
-func _lead_with_mark(button: Button, state: String, people: int) -> void:
-	for item in ["normal", "hover", "pressed", "focus", "disabled"]:
-		var room := button.get_theme_stylebox(item).duplicate() as StyleBox
-		room.content_margin_left = HudWarnVocab.STAND_PADDING + WarnHexMark.CARD_MARK_SIZE.x + HudWarnVocab.HEADER_GAP
-		button.add_theme_stylebox_override(item, room)
-	var mark := WarnHexMark.for_state(state, HudConst.PLAYER_FACTION_ID, people, WarnHexMark.CARD_MARK_SIZE)
-	mark.name = NODE_ACTION_MARK
-	mark.size = WarnHexMark.CARD_MARK_SIZE
-	button.add_child(mark)
-	button.resized.connect(func() -> void:
-		mark.position = Vector2(HudWarnVocab.STAND_PADDING, (button.size.y - mark.size.y) * 0.5))
 
 
 # ---- small builders -----------------------------------------------------------------------------------------------
